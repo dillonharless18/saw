@@ -28,6 +28,12 @@ wait on any of this.
   decoded into, with no lock held, before it began. `play_session` takes it
   under the session only to clone the pool out, and lets it go before it
   takes the engine.
+- The lock on the audio file picked for import (`audio_picks`, ticket 52)
+  is taken after every other lock it is held with: `replace_session`
+  takes it after the pool's and forgets the pick, so a file picked for one
+  project is never placed in another; `would_set_aside` takes it under the
+  session to find the pick. Picking a file (`take_in`) takes it alone, after
+  the copy is decoded, and the file panel is never open with any lock held.
 - The keyboard's lock (`KeysShowing`, the track the keys play and the
   live-key queue) comes after the session: `track_showing` holds the
   session while it checks the track, then takes the keyboard's lock. The

@@ -898,6 +898,7 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
     let mut engine = lock(&state.engine, "engine")?;
     let mut voice = lock(&state.voice, "voice")?;
     let mut pool = lock(&state.audio, "audio")?;
+    let mut picks = lock(&state.audio_picks, "audio picks")?;
     *session = with_the_switch_of(&session, replacement);
     *where_saved = WhereSaved::from(folder);
     state.opened.fetch_add(1, Ordering::SeqCst);
@@ -908,6 +909,7 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
     engine.metronome(session.project().metronome());
     engine.seek(0);
     *pool = audio;
+    *picks = importing::AudioPicks::default();
     Ok(ProjectView::of(&session))
 }
 
@@ -1232,8 +1234,7 @@ fn hand_step(project: &Project, picks: &importing::AudioPicks, step: HandStepDto
         HandStepDto::AddTrack { sound } => HandStep::Edit(vec![track_added(project, kind_called(&sound)?)]),
         HandStepDto::DuplicateTrack { track_id } => HandStep::Edit(vec![track_duplicated(project, TrackId(track_id))]),
         HandStepDto::ImportAudio { pick, track_id, bar } => {
-            let picked = picks.picked(pick).ok_or_else(importing::nothing_picked)?;
-            HandStep::Edit(vec![project.audio_placed(track_id.map(TrackId), bar, picked).map_err(|e| e.to_string())?])
+            HandStep::Edit(vec![project.audio_placed(track_id.map(TrackId), bar, importing::waiting(picks, pick)?).map_err(|e| e.to_string())?])
         }
     })
 }

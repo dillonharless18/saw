@@ -2202,7 +2202,7 @@ impl Session {
         let onto = track.map(|name| self.track_for_clip_change(name)).transpose()?.map(|on| on.id);
         let import = self.project.audio_import(onto, bar, audio).map_err(ClipChangeError::Refused)?;
         let onto_words = match &import.onto {
-            AudioOnto::Track(_) => quoted_name(track.unwrap_or_default()),
+            AudioOnto::Track(id) => quoted_name(self.project.track_with(*id).map_or("", |on| on.name.as_str())),
             AudioOnto::NewTrack(name) => format!("a new audio track {}", quoted_name(name)),
         };
         let bars = self.project.bars_of(import.landing.span.clone());

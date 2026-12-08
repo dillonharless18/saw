@@ -6,7 +6,7 @@ use saw_core::{Command, Project, Session, TimeSignature, TrackId, TrackKind};
 use saw_engine::{AudioId, AudioProcessor, Stereo, wav_file};
 
 use super::{replace_with_opened, save_in};
-use crate::importing::{AudioPicked, imported, picked_for, take_in, with_the_picked_audio};
+use crate::importing::{AudioPicked, imported, picked_for, take_in};
 use crate::testing::{app_state_on_an_engine, page_json};
 use crate::{AppState, change};
 
@@ -160,13 +160,24 @@ fn an_import_saved_and_opened_again_plays_from_the_projects_own_folder() {
 }
 
 #[test]
+fn a_pick_taken_before_another_project_is_opened_is_never_placed_in_it() {
+    let importing = a_saved_song("stale");
+    let picked = importing.taken_in(&importing.a_wav_on_the_desktop("Vox.wav", 1));
+
+    replace_with_opened(&importing.state, storage::open(&importing.folder).unwrap(), &importing.folder).unwrap();
+
+    assert!(imported(&importing.state, Importing::pick_of(&picked), None, 1).is_err());
+    assert!(importing.audio_tracks().is_empty());
+}
+
+#[test]
 fn claudes_import_places_the_audio_the_user_picked_onto_a_new_audio_track() {
     let importing = a_saved_song("claude");
     let picked = importing.taken_in(&importing.a_wav_on_the_desktop("Vox.wav", 1));
     let asked = ClipChangeAsked::Import { track: None, bar: 3, pick: Some(Importing::pick_of(&picked)) };
     let audio = picked_for(&importing.state, Importing::pick_of(&picked)).unwrap();
 
-    let made = importing.state.session.lock().unwrap().change_clip(with_the_picked_audio(asked.as_change(), Some(&audio))).unwrap();
+    let made = importing.state.session.lock().unwrap().change_clip(asked.as_change().with_audio(Some(&audio))).unwrap();
 
     assert_eq!(made.changes, ["Imported \"Vox\" onto a new audio track \"Audio\", bar 3"]);
 }

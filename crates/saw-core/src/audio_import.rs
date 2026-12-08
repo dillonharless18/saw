@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use crate::commands::bar_number;
 use crate::cut::{Cut, cuts_over};
-use crate::{AudioSource, Clip, ClipPlacement, Command, CommandError, Project, TrackId, TrackKind};
+use crate::{AudioSource, ClipChange, Clip, ClipPlacement, Command, CommandError, NoteRef, Project, TrackId, TrackKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PickedAudio {
@@ -19,7 +19,15 @@ impl PickedAudio {
             _ => file_name.to_string(),
         }
     }
+}
 
+impl<'a> ClipChange<'a> {
+    pub fn with_audio(self, picked: Option<&'a PickedAudio>) -> ClipChange<'a> {
+        match self {
+            ClipChange::Import { track, bar, .. } => ClipChange::Import { track, bar, audio: picked },
+            other => other,
+        }
+    }
 }
 
 impl From<PickedAudio> for AudioSource {
@@ -101,7 +109,7 @@ impl Project {
         Ok(AudioLanding { span, cuts })
     }
 
-    pub(crate) fn place_audio(&mut self, onto: AudioOnto, start_tick: u64, clip: Clip) -> Result<(Vec<crate::NoteRef>, Command), CommandError> {
+    pub(crate) fn place_audio(&mut self, onto: AudioOnto, start_tick: u64, clip: Clip) -> Result<(Vec<NoteRef>, Command), CommandError> {
         let landing = self.audio_landing(&onto, start_tick, &clip)?;
         let placed = |id| ClipPlacement::at(id, landing.span.start);
         match onto {

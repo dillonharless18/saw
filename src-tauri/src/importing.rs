@@ -4,7 +4,7 @@ use std::io::BufReader;
 use std::path::Path;
 
 use saw_core::storage;
-use saw_core::{ClipChange, PickedAudio, Session, TrackId};
+use saw_core::{PickedAudio, Session, TrackId};
 use saw_engine::{AudioId, ReadError, wav_shape};
 use serde::Serialize;
 use tauri::AppHandle;
@@ -16,6 +16,7 @@ use crate::{AppState, EditResult, change, lock};
 const WAV_ENDINGS: [&str; 2] = ["wav", "wave"];
 const SAVE_FIRST: &str = "Save the project first: imported audio is copied into the project's folder.";
 const NOTHING_PICKED: &str = "No audio file is waiting to be imported: choose File > Import Audio… again.";
+const NOTHING_PICKED_FOR_CLAUDE: &str = "nothing was imported and nothing changed: the file the user picked is no longer waiting to be imported. Ask the user whether to import again.";
 
 #[derive(Default)]
 pub(crate) struct AudioPicks {
@@ -85,12 +86,12 @@ fn read_words(error: ReadError) -> String {
     }
 }
 
-pub(crate) fn nothing_picked() -> String {
-    NOTHING_PICKED.to_string()
+pub(crate) fn picked_for(state: &AppState, pick: u32) -> Result<PickedAudio, String> {
+    lock(&state.audio_picks, "audio picks")?.picked(pick).cloned().ok_or_else(|| NOTHING_PICKED_FOR_CLAUDE.to_string())
 }
 
-pub(crate) fn picked_for(state: &AppState, pick: u32) -> Result<PickedAudio, String> {
-    lock(&state.audio_picks, "audio picks")?.picked(pick).cloned().ok_or_else(nothing_picked)
+pub(crate) fn waiting(picks: &AudioPicks, pick: u32) -> Result<&PickedAudio, String> {
+    picks.picked(pick).ok_or_else(|| NOTHING_PICKED.to_string())
 }
 
 #[tauri::command]
@@ -99,16 +100,9 @@ pub(crate) fn import_audio(state: tauri::State<'_, AppState>, pick: u32, track_i
 }
 
 pub(crate) fn imported(state: &AppState, pick: u32, onto: Option<TrackId>, bar: u32) -> Result<EditResult, String> {
-    let picked = picked_for(state, pick)?;
+    let picked = waiting(&*lock(&state.audio_picks, "audio picks")?, pick)?.clone();
     change(state, |session| {
         let place = session.project().audio_placed(onto, bar, &picked)?;
         session.edit(vec![place])
     })
-}
-
-pub(crate) fn with_the_picked_audio<'a>(change: ClipChange<'a>, picked: Option<&'a PickedAudio>) -> ClipChange<'a> {
-    match change {
-        ClipChange::Import { track, bar, .. } => ClipChange::Import { track, bar, audio: picked },
-        other => other,
-    }
 }

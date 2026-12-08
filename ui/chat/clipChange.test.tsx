@@ -370,6 +370,23 @@ describe("audio Claude imports", () => {
     expect(screen.queryByRole("group", { name: "Project changed" })).toBeNull();
   });
 
+  it("is cancelled, opening no panel, while the user's own save or open is under way", async () => {
+    const bridge = createFakeBridge(project);
+    bridge.savedAs = "Song";
+    let finishSaving = () => {};
+    bridge.saveGate = new Promise<void>((resolve) => (finishSaving = resolve));
+    const { provider, user } = await renderApp([asks(importCall), says("Nothing was imported.")], bridge);
+    await act(async () => bridge.chooseFromFileMenu("save"));
+
+    await user.click(await screen.findByLabelText("Ask Claude"));
+    await user.keyboard("import my vocal take{Enter}");
+    await screen.findByText("Nothing was imported.");
+    await act(async () => finishSaving());
+
+    expect(bridge.pickAudioCalls).toBe(0);
+    expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("cancelled: nothing was imported");
+  });
+
   it("asks to save a never-saved project first, and a cancel there is a cancelled import too", async () => {
     const bridge = createFakeBridge(project);
     const { provider, user } = await renderApp([asks(importCall), says("Nothing was imported.")], bridge);

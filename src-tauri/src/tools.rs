@@ -303,7 +303,7 @@ fn audio_picked_for(state: &AppState, change: &ClipChangeAsked) -> Result<Option
 pub(crate) fn change_clip(state: tauri::State<'_, AppState>, change: ClipChangeAsked) -> Result<SettingsResult, String> {
     let picked = audio_picked_for(&state, &change)?;
     let mut session = lock(&state.session, "session")?;
-    let (summary, made) = clip_changed(&mut session, importing::with_the_picked_audio(change.as_change(), picked.as_ref()))?;
+    let (summary, made) = clip_changed(&mut session, change.as_change().with_audio(picked.as_ref()))?;
     play_session(&state, &session)?;
     Ok(SettingsResult::of(summary, made, &session))
 }

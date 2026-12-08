@@ -465,6 +465,15 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     }
     return bridge.pickAudio();
   }, [askToSaveFirst, bridge, showSaved]);
+  const pickAudioForClaude = useCallback(async (): Promise<AudioPicked | null> => {
+    if (projectWorkUnderWay.current) return null;
+    projectWorkUnderWay.current = true;
+    try {
+      return await pickAudio();
+    } finally {
+      projectWorkUnderWay.current = false;
+    }
+  }, [pickAudio]);
 
   const openNewDialog = useCallback(() => {
     if (projectWorkUnderWay.current) return;
@@ -1368,7 +1377,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onReject={rejectProposal}
           onHear={hear}
           onPickVariation={pickVariation}
-          onPickAudio={pickAudio}
+          onPickAudio={pickAudioForClaude}
         />
       </div>
       {creating && !leaving && (

@@ -234,6 +234,62 @@ fn change_clip_reads_each_operation_and_refuses_a_clip_that_ends_before_it_start
 }
 
 #[test]
+fn change_clip_reads_split_rename_delete_loop_and_unloop_by_their_track_and_a_bar_the_clip_plays() {
+    let clip = |operation: &str| json!({ "operation": operation, "track": "Synth", "bar": 3 });
+    assert_eq!(asked("change_clip", clip("split")), json!({ "type": "split", "track": "Synth", "bar": 3 }));
+    assert_eq!(asked("change_clip", clip("delete")), json!({ "type": "delete", "track": "Synth", "bar": 3 }));
+    assert_eq!(asked("change_clip", clip("unloop")), json!({ "type": "unloop", "track": "Synth", "bar": 3 }));
+    assert_eq!(
+        asked("change_clip", json!({ "operation": "rename", "track": "Synth", "bar": 3, "name": " Hook " })),
+        json!({ "type": "rename", "track": "Synth", "bar": 3, "name": "Hook" })
+    );
+    assert_eq!(
+        asked("change_clip", json!({ "operation": "loop", "track": "Synth", "bar": 3, "end_bar": 8 })),
+        json!({ "type": "loop", "track": "Synth", "bar": 3, "endBar": 8 })
+    );
+}
+
+#[test]
+fn change_clip_reads_duplicate_resize_and_create_with_what_is_left_out_as_not_given() {
+    assert_eq!(
+        asked("change_clip", json!({ "operation": "duplicate", "track": "Synth", "bar": 3 })),
+        json!({ "type": "duplicate", "track": "Synth", "bar": 3, "toBar": null, "toTrack": null })
+    );
+    assert_eq!(
+        asked("change_clip", json!({ "operation": "duplicate", "track": "Synth", "bar": 3, "to_bar": 9, "to_track": " Bass " })),
+        json!({ "type": "duplicate", "track": "Synth", "bar": 3, "toBar": 9, "toTrack": "Bass" })
+    );
+    assert_eq!(
+        asked("change_clip", json!({ "operation": "resize", "track": "Synth", "bar": 3, "end_bar": 6 })),
+        json!({ "type": "resize", "track": "Synth", "bar": 3, "startBar": null, "endBar": 6 })
+    );
+    assert_eq!(
+        asked("change_clip", json!({ "operation": "create", "track": "Synth", "start_bar": 2, "end_bar": 4, "name": " Hook " })),
+        json!({ "type": "create", "track": "Synth", "startBar": 2, "endBar": 4, "name": "Hook" })
+    );
+}
+
+#[test]
+fn change_clip_refuses_an_operation_it_does_not_know_or_one_without_what_it_acts_on() {
+    let needs = "INVALID_INPUT: change_clip needs operation with what it acts on: ";
+    for fields in [
+        json!({ "operation": "stretch", "track": "Synth", "bar": 3 }),
+        json!({ "track": "Synth", "bar": 3 }),
+        json!({ "operation": "split", "track": "", "bar": 3 }),
+        json!({ "operation": "split", "track": "Synth", "bar": 0 }),
+        json!({ "operation": "rename", "track": "Synth", "bar": 3, "name": "" }),
+        json!({ "operation": "move", "track": "Synth", "bar": 3, "to_bar": 0 }),
+        json!({ "operation": "loop", "track": "Synth", "bar": 3, "end_bar": 0 }),
+        json!({ "operation": "create", "track": "", "start_bar": 2, "end_bar": 4 }),
+        json!({ "operation": "create", "track": "Synth", "start_bar": 0, "end_bar": 4 }),
+    ] {
+        let words = refusal("change_clip", fields.clone());
+        assert!(words.starts_with(needs), "{fields}: {words}");
+        assert!(words.ends_with(&format!("Got {fields}")), "{fields}: {words}");
+    }
+}
+
+#[test]
 fn mix_track_needs_a_track_and_something_to_change() {
     assert_eq!(
         asked("mix_track", json!({ "track": "Bass", "muted": true, "volume": 80 })),

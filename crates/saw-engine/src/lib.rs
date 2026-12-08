@@ -46,13 +46,13 @@ mod when_heard;
 #[path = "../tests/counting/mod.rs"]
 mod counting;
 #[cfg(test)]
+mod a_track_played_through_an_instrument;
+#[cfg(test)]
 mod each_strip_pans;
 #[cfg(test)]
 mod each_track_on_its_own_strip;
 #[cfg(test)]
 mod live_notes;
-#[cfg(test)]
-mod a_track_played_through_an_instrument;
 #[cfg(test)]
 mod recording_stamps_what_is_played;
 #[cfg(test)]
@@ -67,8 +67,8 @@ mod the_strips_meet_on_the_master_bus;
 pub use audio_clips::{audio_files, audio_missing, audio_regions, grouped_by_file};
 pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
 pub use effect::Effect;
-pub use instrument::{Instrument, MOST_FRAMES_A_BLOCK, NoteEvent, SinePerNote};
 pub use hum::{Heard, SungNote, hear, hear_analysed_at, hear_latest};
+pub use instrument::{Instrument, MOST_FRAMES_A_BLOCK, NoteEvent, SinePerNote};
 pub use keyboard::{FakeKeyboard, InputId, KeptOpen, KeyboardInput, Keyboards, KeysHeard, KeysRouted, KeysShowing, Listed, MidiInputs, Port, play_keys};
 pub use live::LiveKeys;
 pub use mic::DefaultMic;
@@ -109,10 +109,14 @@ use when_heard::HeardLatest;
 
 const COMMAND_QUEUE_CAPACITY: usize = 256;
 const HANDED_BACK_QUEUE_CAPACITY: usize = 16;
-const INSTRUMENTS_AT_ONCE: usize = LEVEL_SLOTS;
+
 const FADE_SECONDS: f32 = 0.02;
 const LEVEL_SLOTS: usize = 64;
 const LAST_SLOT: usize = LEVEL_SLOTS - 1;
+const INSTRUMENTS_AT_ONCE: usize = LEVEL_SLOTS;
+const INSTRUMENTS_HANDED_BACK_AT_ONCE: usize = COMMAND_QUEUE_CAPACITY;
+#[cfg(test)]
+const A_CALL_OF_ONE_FRAME: usize = 1;
 const FULL_LEVEL: f32 = 1.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -398,8 +402,8 @@ impl Sequence {
             .map(|n| n.heard_until)
     }
 
-    fn next_change_for_an_instrument(&self, next: usize) -> impl Iterator<Item = u64> {
-        self.notes.get(next).map(|n| n.start_frame).into_iter().chain([self.cycle.end()])
+    fn next_change_for_an_instrument(&self, next: usize, position: u64) -> impl Iterator<Item = u64> {
+        self.notes.get(next).map(|n| n.start_frame).into_iter().chain(self.cycle.next_change_after(position))
     }
 
     fn place_heard_at(&self, key: NoteKey, frame: u64) -> Option<Place> {
@@ -614,7 +618,6 @@ pub struct AudioProcessor {
     drums: DrumKit,
     samples: SamplePlayer,
     instruments: Vec<PlayedThrough>,
-    frames_left_in_the_call: usize,
     auditioned: DrumKit,
     auditioned_strips: ChannelStrips,
     live: LiveVoices,
@@ -637,7 +640,7 @@ pub struct AudioProcessor {
 pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
     let (command_tx, command_rx) = RingBuffer::new(COMMAND_QUEUE_CAPACITY);
     let (handed_back_tx, handed_back_rx) = RingBuffer::new(HANDED_BACK_QUEUE_CAPACITY);
-    let (instruments_handed_back_tx, instruments_handed_back_rx) = RingBuffer::new(COMMAND_QUEUE_CAPACITY);
+    let (instruments_handed_back_tx, instruments_handed_back_rx) = RingBuffer::new(INSTRUMENTS_HANDED_BACK_AT_ONCE);
     let published = Arc::new(Published::default());
     let (live_keys, played_live) = live_key_queue();
     let (recorder, recorded) = recorded_queue();
@@ -670,7 +673,6 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             drums: DrumKit::new(sample_rate),
             samples: SamplePlayer::new(sample_rate),
             instruments: Vec::with_capacity(INSTRUMENTS_AT_ONCE),
-            frames_left_in_the_call: 0,
             auditioned: DrumKit::new(sample_rate),
             auditioned_strips: ChannelStrips::as_written(sample_rate),
             live: LiveVoices::new(sample_rate),
@@ -813,10 +815,9 @@ impl AudioProcessor {
     }
 
     fn each_frame_of_a_call<F>(&mut self, frames: impl ExactSizeIterator<Item = F>, mut write: impl FnMut(F, Stereo)) {
-        self.frames_left_in_the_call = frames.len();
-        for frame in frames {
-            write(frame, self.next_frame());
-            self.frames_left_in_the_call = self.frames_left_in_the_call.saturating_sub(1);
+        let frames_in_the_call = frames.len();
+        for (written, frame) in frames.enumerate() {
+            write(frame, self.next_frame_of_a_call(frames_in_the_call - written));
         }
     }
 
@@ -826,7 +827,12 @@ impl AudioProcessor {
         self.fade_gain = FULL_LEVEL;
     }
 
+    #[cfg(test)]
     fn next_frame(&mut self) -> Stereo {
+        self.next_frame_of_a_call(A_CALL_OF_ONE_FRAME)
+    }
+
+    fn next_frame_of_a_call(&mut self, frames_left: usize) -> Stereo {
         self.frames_rendered += 1;
         self.strips.clear();
         self.advance_fade();
@@ -836,7 +842,7 @@ impl AudioProcessor {
             self.rewind_when_silent();
             self.glide_the_mix();
         } else {
-            self.fill_the_strips_from_the_sequence();
+            self.fill_the_strips_from_the_sequence(frames_left);
         }
         self.strips.take_all(self.live.next_samples());
         let beside_the_strips = self.next_beside_the_strips(click);
@@ -1178,7 +1184,7 @@ impl AudioProcessor {
         self.fade_gain = faded_towards(self.fade_gain, target, self.fade_step);
     }
 
-    fn fill_the_strips_from_the_sequence(&mut self) {
+    fn fill_the_strips_from_the_sequence(&mut self, frames_left: usize) {
         self.start_due_notes();
         self.start_due_regions();
         self.glide_the_mix();
@@ -1187,7 +1193,7 @@ impl AudioProcessor {
         let one_note = self.one_note.next_samples(position);
         let hits = self.drums.next_samples();
         let fade = self.fade_gain;
-        let played_through = Self::next_samples_played_through(&mut self.instruments, &self.sequence, self.next_note, position, self.frames_left_in_the_call);
+        let played_through = Self::next_samples_played_through(&mut self.instruments, &self.sequence, self.next_note, position, frames_left);
         let sources = chords.chain(one_note).chain(hits).chain(self.samples.next_samples()).chain(played_through);
         self.strips.take_all(sources.map(|(route, sample)| (route, sample * fade)));
         self.step_on_round_the_cycle();
@@ -1201,9 +1207,10 @@ impl AudioProcessor {
         frames_left: usize,
     ) -> impl Iterator<Item = (Route, Stereo)> + 'a {
         for through in instruments.iter_mut().filter(|through| through.needs_a_run()) {
-            let changes = sequence.next_change_for_an_instrument(next_note).chain(through.ends_held());
+            through.let_go_of_the_notes_ended_by(position);
+            let changes = sequence.next_change_for_an_instrument(next_note, position).chain(through.ends_held());
             let frames = frames_of_the_next_run(position, frames_left, changes);
-            through.render_a_run(position, frames);
+            through.render_a_run(frames);
         }
         instruments.iter_mut().map(PlayedThrough::next_sample)
     }

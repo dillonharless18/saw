@@ -42,6 +42,10 @@ _Avoid_: Recording (for the notes), session
 How long a track whose sound plays one note at a time takes to slide its pitch into a note that starts before the one before it ends: a whole number of milliseconds from 0 to 1000, 50 at first, 0 for no slide. Each track keeps its own, even while its sound plays chords; setting it is an undo step. The code calls it `GlideTime`, the file `glide_ms`, and change_track's set_glide gives it as `amount`.
 _Avoid_: Portamento, slide time, legato time
 
+**Played through**:
+A track is played through an instrument when the engine sends its notes, as note-ons and note-offs, to something other than the built-in sounds, which writes the track's sound into its channel strip in blocks. For now only the engine's test instrument, a sine per note, does it; a plugin will. The code's shape for it is `Instrument` in `saw-engine`. This is not the same thing as an instrument track, which is any track that plays notes rather than audio.
+_Avoid_: Calling the thing a track plays through "an instrument" where "instrument track" could be meant.
+
 ### Clips
 
 **Audio clip**:

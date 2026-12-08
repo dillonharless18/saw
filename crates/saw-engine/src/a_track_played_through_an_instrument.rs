@@ -1,3 +1,6 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
 use saw_core::{Clip, Note, Project, Sound, TimeSignature, TrackId, TrackSetting};
 
 use crate::each_track_on_its_own_strip::{
@@ -25,9 +28,72 @@ fn project_playing(notes: Vec<Note>, loop_end: u64) -> (Project, TrackId) {
     (p, track)
 }
 
+#[derive(Clone, Default)]
+struct WhatItHeard {
+    events: Arc<Mutex<Vec<NoteEvent>>>,
+    sounding: Arc<AtomicUsize>,
+}
+
+impl WhatItHeard {
+    fn events(&self) -> Vec<NoteEvent> {
+        self.events.lock().unwrap().clone()
+    }
+
+    fn sounding(&self) -> usize {
+        self.sounding.load(Ordering::Relaxed)
+    }
+}
+
+struct Overheard {
+    sines: SinePerNote,
+    heard: WhatItHeard,
+}
+
+impl Overheard {
+    fn told(&self) {
+        self.heard.sounding.store(self.sines.sounding(), Ordering::Relaxed);
+    }
+}
+
+impl Instrument for Overheard {
+    fn hear(&mut self, event: NoteEvent) {
+        self.heard.events.lock().unwrap().push(event);
+        self.sines.hear(event);
+        self.told();
+    }
+
+    fn process(&mut self, out: &mut [Stereo]) {
+        self.sines.process(out);
+    }
+
+    fn reset(&mut self) {
+        self.sines.reset();
+        self.told();
+    }
+
+    fn latency_frames(&self) -> u32 {
+        self.sines.latency_frames()
+    }
+
+    fn tail_frames(&self) -> u32 {
+        self.sines.tail_frames()
+    }
+}
+
 fn played_through_sines(p: &Project, track: TrackId, pan: Pan) -> (EngineHandle, AudioProcessor) {
+    played_through(p, track, pan, Box::new(SinePerNote::new(SAMPLE_RATE)))
+}
+
+fn played_through_what_hears(p: &Project, track: TrackId) -> (EngineHandle, AudioProcessor, WhatItHeard) {
+    let heard = WhatItHeard::default();
+    let overheard = Overheard { sines: SinePerNote::new(SAMPLE_RATE), heard: heard.clone() };
+    let (handle, processor) = played_through(p, track, Pan::CENTRE, Box::new(overheard));
+    (handle, processor, heard)
+}
+
+fn played_through(p: &Project, track: TrackId, pan: Pan, instrument: Box<dyn Instrument>) -> (EngineHandle, AudioProcessor) {
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
-    handle.play_through(track, Box::new(SinePerNote::new(SAMPLE_RATE)));
+    handle.play_through(track, instrument);
     handle.load(sequence_of(p).panned(track, pan));
     handle.play();
     processor.apply_pending_commands();
@@ -122,9 +188,10 @@ fn stop_ends_an_instrument_tracks_notes_as_it_ends_the_synths() {
         p.place_clip(track, clip, 0);
         track
     });
-    let (mut handle, mut processor) = played_through_sines(&p, tracks[SECOND], Pan::CENTRE);
+    let (mut handle, mut processor, heard) = played_through_what_hears(&p, tracks[SECOND]);
     let before = frames(&mut processor, HALF_A_SECOND);
     assert!(before[PAST_THE_FADE_IN..].iter().all(|frame| frame.strips[FIRST] != Stereo::SILENCE && frame.strips[SECOND] != Stereo::SILENCE));
+    assert_eq!(heard.sounding(), 1);
 
     handle.stop();
     processor.apply_pending_commands();
@@ -132,7 +199,19 @@ fn stop_ends_an_instrument_tracks_notes_as_it_ends_the_synths() {
 
     assert!(after[AFTER_THE_FADE_OUT / 2..].iter().all(|frame| frame.out == Stereo::SILENCE));
     assert!(processor.synth.is_silent(), "the synth holds nothing");
-    assert!(processor.instruments.iter().all(|through| through.ends_held().next().is_none()), "the instrument holds nothing");
+    assert_eq!(heard.sounding(), 0, "the instrument sounds nothing");
+}
+
+#[test]
+fn a_note_starting_on_a_pitch_already_held_lets_the_held_one_go_first() {
+    let overlapping = vec![Note::new(C4, 0, BEAT, LOUD), Note::new(C4, BEAT / 2, BEAT, LOUD)];
+    let (p, track) = project_playing(overlapping, TWO_BARS);
+    let (_handle, mut processor, heard) = played_through_what_hears(&p, track);
+    frames(&mut processor, 2 * A_SECOND);
+
+    let on = NoteEvent::On { pitch: C4, velocity: LOUD };
+    let off = NoteEvent::Off { pitch: C4 };
+    assert_eq!(heard.events(), vec![on, off, on, off]);
 }
 
 #[test]

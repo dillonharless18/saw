@@ -67,6 +67,13 @@ impl Cycle {
         }
     }
 
+    pub fn next_change_after(self, frame: u64) -> Option<u64> {
+        match self.at_the_end {
+            AtTheEnd::WrapToTheStart => Some(self.end.max(frame + 1)),
+            AtTheEnd::Stop | AtTheEnd::RunOn => (frame < self.end).then_some(self.end),
+        }
+    }
+
     fn plays_at(self, frame: u64) -> bool {
         frame < self.end
     }
@@ -163,6 +170,23 @@ mod tests {
         assert_eq!(to_the_end.play_from(END - 1, Some(START)), END - 1);
         assert_eq!(to_the_end.play_from(END, Some(START)), START);
         assert_eq!(to_the_end.play_from(END + 5, None), 0);
+    }
+
+    #[test]
+    fn a_cycle_next_changes_playback_at_its_end_and_once_past_it_a_wrap_comes_on_the_next_frame() {
+        assert_eq!(from_100_to_1_000().next_change_after(START), Some(END));
+        assert_eq!(from_100_to_1_000().next_change_after(END - 1), Some(END));
+        assert_eq!(from_100_to_1_000().next_change_after(END + 5), Some(END + 6));
+    }
+
+    #[test]
+    fn with_the_cycle_off_playback_next_changes_at_the_end_and_never_once_past_it() {
+        for to_the_end in [Cycle::stopping_at(END), Cycle::running_on_to(END)] {
+            assert_eq!(to_the_end.next_change_after(START), Some(END));
+            assert_eq!(to_the_end.next_change_after(END), None);
+            assert_eq!(to_the_end.next_change_after(END + 5), None);
+        }
+        assert_eq!(Cycle::OFF.next_change_after(START), Some(u64::MAX));
     }
 
     #[test]

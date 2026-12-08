@@ -21,7 +21,7 @@ pub trait Instrument: Send {
     fn tail_frames(&self) -> u32;
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Clone, Copy)]
 struct Sine {
     phase: f32,
     step: f32,
@@ -66,8 +66,17 @@ impl SinePerNote {
 impl Instrument for SinePerNote {
     fn hear(&mut self, event: NoteEvent) {
         match event {
-            NoteEvent::On { pitch, velocity } => self.sines[usize::from(pitch) % PITCHES] = Some(self.sine_of(pitch, velocity)),
-            NoteEvent::Off { pitch } => self.sines[usize::from(pitch) % PITCHES] = None,
+            NoteEvent::On { pitch, velocity } => {
+                let sine = self.sine_of(pitch, velocity);
+                if let Some(held) = self.sines.get_mut(usize::from(pitch)) {
+                    *held = Some(sine);
+                }
+            }
+            NoteEvent::Off { pitch } => {
+                if let Some(held) = self.sines.get_mut(usize::from(pitch)) {
+                    *held = None;
+                }
+            }
         }
     }
 
@@ -137,11 +146,13 @@ impl PlayedThrough {
     }
 
     pub fn note_on(&mut self, key: NoteKey, velocity: u8, heard_until: u64, route: Route) {
-        let held = &mut self.held[usize::from(key.pitch) % PITCHES];
+        let Some(held) = self.held.get_mut(usize::from(key.pitch)) else { return };
         if held.is_some_and(|held| held.key == key) {
             return;
         }
-        *held = Some(HeldNote { key, heard_until });
+        if held.replace(HeldNote { key, heard_until }).is_some() {
+            self.instrument.hear(NoteEvent::Off { pitch: key.pitch });
+        }
         self.route = route;
         self.instrument.hear(NoteEvent::On { pitch: key.pitch, velocity });
     }
@@ -156,12 +167,13 @@ impl PlayedThrough {
 
     pub fn keep(&mut self, heard_until_of: impl Fn(NoteKey) -> Option<u64>, rerouted: impl Fn(Route, u32) -> Route) {
         self.route = rerouted(self.route, self.track);
-        for held in self.held.iter_mut().flatten() {
-            if let Some(heard_until) = heard_until_of(held.key) {
-                held.heard_until = heard_until;
+        for held in self.held.iter_mut() {
+            let Some(note) = *held else { continue };
+            *held = heard_until_of(note.key).map(|heard_until| HeldNote { heard_until, ..note });
+            if held.is_none() {
+                self.instrument.hear(NoteEvent::Off { pitch: note.key.pitch });
             }
         }
-        self.let_go_where(|held| heard_until_of(held.key).is_none());
     }
 
     pub fn reset(&mut self) {
@@ -178,8 +190,11 @@ impl PlayedThrough {
         self.next == self.run
     }
 
-    pub fn render_a_run(&mut self, position: u64, frames: usize) {
+    pub fn let_go_of_the_notes_ended_by(&mut self, position: u64) {
         self.let_go_where(|held| held.heard_until <= position);
+    }
+
+    pub fn render_a_run(&mut self, frames: usize) {
         self.run = frames.min(MOST_FRAMES_A_BLOCK);
         self.next = 0;
         self.instrument.process(&mut self.rendered[..self.run]);
@@ -242,6 +257,14 @@ mod tests {
         sines.hear(NoteEvent::Off { pitch: A4 });
         sines.process(&mut out);
         assert!(out.iter().all(|frame| *frame == Stereo::SILENCE));
+    }
+
+    #[test]
+    fn the_test_instrument_sounds_no_pitch_past_midis_highest() {
+        let mut sines = SinePerNote::new(SAMPLE_RATE);
+        sines.hear(NoteEvent::On { pitch: 128, velocity: LOUD });
+        sines.hear(NoteEvent::On { pitch: u8::MAX, velocity: LOUD });
+        assert_eq!(sines.sounding(), 0);
     }
 
     #[test]

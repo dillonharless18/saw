@@ -3,12 +3,11 @@ use std::path::Path;
 use tauri::menu::{CheckMenuItem, Menu, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Wry};
 
-use crate::menus;
+use crate::menus::{self, EDIT_MENU_TITLE};
 use crate::settings::{AppSettings, change_settings_in, settings_file, settings_in};
 
 pub(crate) const MENU_ID: &str = "askBeforeDiscardingAProposal";
 const MENU_TEXT: &str = "Ask Before Discarding a Proposal";
-const EDIT_MENU_TITLE: &str = "Edit";
 const EDIT_MENU_POSITION_AFTER_FILE: usize = 2;
 const ASKING_CHANGED: &str = "asking-before-discarding";
 
@@ -42,8 +41,7 @@ pub(crate) fn add_asking_item(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Resul
 }
 
 fn asking_item(app: &AppHandle) -> Option<CheckMenuItem<Wry>> {
-    let edit = menus::submenu_titled(&app.menu()?, EDIT_MENU_TITLE).ok()??;
-    edit.get(MENU_ID)?.as_check_menuitem().cloned()
+    menus::edit_check_item(app, MENU_ID)
 }
 
 fn asking_now(app: &AppHandle) -> bool {

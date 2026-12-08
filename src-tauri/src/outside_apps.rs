@@ -10,7 +10,8 @@ use tauri::{AppHandle, Manager, Wry};
 
 use crate::settings::{AppSettings, change_settings_in, settings_file, settings_in};
 use crate::where_saved::WhereSaved;
-use crate::{AppState, PageEditor, menus};
+use crate::menus::{self, EDIT_MENU_TITLE};
+use crate::{AppState, PageEditor};
 
 mod allowed;
 
@@ -18,7 +19,6 @@ pub(crate) use allowed::{take_back, taken_back};
 
 pub(crate) const MENU_ID: &str = "letAiAppsConnect";
 const MENU_TEXT: &str = "Let AI Apps Connect";
-const EDIT_MENU_TITLE: &str = "Edit";
 
 pub(crate) struct OpenProject {
     session: Arc<Mutex<Session>>,
@@ -74,8 +74,7 @@ pub(crate) fn add_switch(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()>
 }
 
 fn switch_item(app: &AppHandle) -> Option<CheckMenuItem<Wry>> {
-    let edit = menus::submenu_titled(&app.menu()?, EDIT_MENU_TITLE).ok()??;
-    edit.get(MENU_ID)?.as_check_menuitem().cloned()
+    menus::edit_check_item(app, MENU_ID)
 }
 
 pub(crate) fn switch_chosen(app: &AppHandle) {

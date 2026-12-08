@@ -441,7 +441,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         if (opened === null) return;
         startOn(opened.project);
         setSavedAs(opened.name);
-        setNotice(null);
+        setNotice(opened.notice);
       }),
     );
   }, [bridge, claudeBusy, leave, startOn, withFile]);

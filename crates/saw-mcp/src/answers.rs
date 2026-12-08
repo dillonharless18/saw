@@ -1,7 +1,7 @@
 use std::time::SystemTime;
 
 use saw_core::tool_input::{BarsAsked, Fields, read_region};
-use saw_core::{Project, Proposer, Session};
+use saw_core::{MissingAudio, Project, Proposer, Session};
 use serde_json::Value;
 
 use crate::editor::{NO_EDITOR, NO_EDITOR_TO_SHOW, Seen};
@@ -51,7 +51,7 @@ fn no_such_tool(tool: &str) -> String {
 }
 
 pub fn overview(session: &Session, by: &Proposer) -> String {
-    session.project().overview() + &session.open_proposal_told_to(by).unwrap_or_default()
+    session.project().overview_with(session.audio_missing()) + &session.open_proposal_told_to(by).unwrap_or_default()
 }
 
 pub fn proposals(session: &Session, by: &Proposer, at: SystemTime) -> String {
@@ -59,13 +59,13 @@ pub fn proposals(session: &Session, by: &Proposer, at: SystemTime) -> String {
     format!("{}{open}{}\n", no_longer_open_told(session, by), session.set_aside_in_words(at))
 }
 
-pub fn bars(project: &Project, fields: &Value) -> Result<String, String> {
+pub fn bars(project: &Project, missing: &MissingAudio, fields: &Value) -> Result<String, String> {
     let said = serde_json::to_string(fields).unwrap_or_default();
-    bars_asked(project, read_region(Fields::of(fields), &said)?)
+    bars_asked(project, missing, read_region(Fields::of(fields), &said)?)
 }
 
-fn bars_asked(project: &Project, BarsAsked { start_bar, end_bar }: BarsAsked) -> Result<String, String> {
-    let read = |end_bar: u32| project.read_region(start_bar, end_bar).map_err(|refused| format!("INVALID_INPUT: {refused}"));
+fn bars_asked(project: &Project, missing: &MissingAudio, BarsAsked { start_bar, end_bar }: BarsAsked) -> Result<String, String> {
+    let read = |end_bar: u32| project.read_region_with(start_bar, end_bar, missing).map_err(|refused| format!("INVALID_INPUT: {refused}"));
     let all = read(end_bar)?;
     if all.len() <= MOST_CHARS_A_RESULT {
         return Ok(all);

@@ -16,6 +16,7 @@ export type DrawnBlock = ClipLabel & {
 
 export type ClipBlock = DrawnBlock & {
   id: ClipId;
+  missing: boolean;
 };
 
 export const NEW_CLIP = "New clip";
@@ -34,9 +35,11 @@ function placedOn(name: string, span: TickRange, view: TimeAxis, ticksPerBar: nu
   };
 }
 
+const isMissing = (clip: ClipView) => clip.kind === "missingAudio";
+
 function blockOf(clip: ClipView, view: TimeAxis, ticksPerBar: number): ClipBlock | null {
   const placed = placedOn(clip.name, clip, view, ticksPerBar);
-  return placed && { id: clip.id, ...placed };
+  return placed && { id: clip.id, missing: isMissing(clip), ...placed };
 }
 
 export function clipBlocks(clips: readonly ClipView[], view: TimeAxis, ticksPerBar: number): ClipBlock[] {
@@ -48,7 +51,7 @@ export const REPEATS = "Repeats of";
 function repeatBlockOf(clip: ClipView, view: TimeAxis, ticksPerBar: number): ClipBlock | null {
   const repeats = repeatsOf(clip);
   const placed = repeats && placedOn(`${REPEATS} \u201c${clip.name}\u201d`, repeats, view, ticksPerBar);
-  return placed ? { id: clip.id, ...placed } : null;
+  return placed ? { id: clip.id, missing: isMissing(clip), ...placed } : null;
 }
 
 export function repeatBlocks(clips: readonly ClipView[], view: TimeAxis, ticksPerBar: number): ClipBlock[] {
@@ -67,6 +70,12 @@ export const proposedBlock = (proposed: TickRange, view: TimeAxis, ticksPerBar: 
   placedOn(PROPOSED_CLIP, proposed, view, ticksPerBar);
 
 export const clipBlockName = ({ name, firstBar, lastBar }: ClipLabel) => `${name}, ${barsText(firstBar, lastBar)}`;
+
+export const ITS_AUDIO_FILE_IS_MISSING = "its audio file is missing";
+
+export const SILENT_UNTIL_ITS_FILE_IS_BACK = "Its audio file is missing or cannot be read, so it is silent. Put the file back in the project folder and open the project again.";
+
+export const placedClipName = (block: ClipBlock) => (block.missing ? `${clipBlockName(block)}: ${ITS_AUDIO_FILE_IS_MISSING}` : clipBlockName(block));
 
 
 export function gapsBetween(clips: readonly ClipView[], lengthTicks: number): TickRange[] {

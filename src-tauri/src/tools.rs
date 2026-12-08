@@ -644,9 +644,10 @@ pub(crate) fn tool_request(tool: String, fields: serde_json::Value, said: String
 
 #[tauri::command]
 pub(crate) fn read_region(state: tauri::State<'_, AppState>, start_bar: u32, end_bar: u32) -> Result<String, String> {
-    lock(&state.session, "session")?
+    let session = lock(&state.session, "session")?;
+    session
         .project()
-        .read_region(start_bar, end_bar)
+        .read_region_with(start_bar, end_bar, session.audio_missing())
         .map_err(|e| e.to_string())
 }
 

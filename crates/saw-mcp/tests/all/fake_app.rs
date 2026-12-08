@@ -176,7 +176,7 @@ async fn an_app_lists_the_tools_and_reads_the_overview_bars_and_proposals(versio
     assert_eq!(cursor.call("project_overview", json!({})).await, (overview(&session, &app("Cursor")), false));
     assert_eq!(
         cursor.call("read_bars", json!({ "start_bar": 1, "end_bar": 3 })).await,
-        (bars(session.project(), &json!({ "start_bar": 1, "end_bar": 3 })).unwrap(), false)
+        (bars(session.project(), session.audio_missing(), &json!({ "start_bar": 1, "end_bar": 3 })).unwrap(), false)
     );
     let (listed, refused) = cursor.call("list_proposals", json!({})).await;
     assert_eq!((listed.as_str(), refused), (proposals(&session, &app("Cursor"), SystemTime::now()).as_str(), false));

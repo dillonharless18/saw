@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 
 use saw_core::storage::{AudioFileFound, FileIdentity};
-use saw_core::{AudioSource, ClipOnTimeline, FrameClock, Project, Track};
+use saw_core::{AudioSource, ClipOnTimeline, FrameClock, MissingAudio, Project, Track};
 
 use crate::pool::{AudioId, FileToRead};
 use crate::regions::AudioRegion;
@@ -12,6 +12,10 @@ use crate::wav::ReadError;
 pub fn audio_files(project: &Project) -> Vec<&str> {
     let mut listed = HashSet::new();
     placed_audio(project).map(|(_, source)| source.file.as_str()).filter(|file| listed.insert(*file)).collect()
+}
+
+pub fn audio_missing(project: &Project, has_buffer: impl Fn(&AudioId) -> bool) -> MissingAudio {
+    MissingAudio::of(audio_files(project).into_iter().filter(|file| !has_buffer(&AudioId::new(*file))).map(str::to_string))
 }
 
 pub fn grouped_by_file<'a>(found: impl IntoIterator<Item = (&'a str, io::Result<AudioFileFound>)>) -> (Vec<FileToRead>, Vec<ReadError>) {
@@ -126,6 +130,22 @@ mod tests {
         project.add_clip(Clip::audio(BAR, source("audio/never placed.wav", 0, 100, 44_100)));
 
         assert_eq!(audio_files(&project), vec![TAKE, OTHER]);
+    }
+
+    #[test]
+    fn a_file_is_missing_when_no_buffer_is_held_for_it() {
+        let mut project = bars_long(8);
+        with_audio(&mut project, 0, BAR, source(TAKE, 0, 100, 44_100));
+        with_audio(&mut project, BAR, BAR, source(OTHER, 0, 100, 44_100));
+        with_audio(&mut project, 2 * BAR, BAR, source(TAKE, 50, 10, 44_100));
+        let notes = project.add_track_playing("Synth", Sound::Synth);
+        let clip = project.add_clip(Clip::midi(BAR, Vec::new()));
+        project.place_clip(notes, clip, 0);
+
+        let missing = audio_missing(&project, |id| *id == AudioId::new(OTHER));
+
+        assert_eq!(missing, MissingAudio::of([TAKE.to_string()]));
+        assert_eq!(audio_missing(&project, |_| true), MissingAudio::none());
     }
 
     #[test]

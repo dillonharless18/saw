@@ -113,7 +113,7 @@ export interface TrackView {
 
 export type ClipId = number;
 
-export type ClipKind = "midi" | "audio";
+export type ClipKind = "midi" | "audio" | "missingAudio";
 
 export interface ClipView {
   id: ClipId;
@@ -204,6 +204,10 @@ export interface StepUndoResult extends EditResult {
 export interface NamedProject {
   project: ProjectView;
   name: string;
+}
+
+export interface OpenedProject extends NamedProject {
+  notice: string | null;
 }
 
 export type ChatSaved = "written" | "waitingForFirstSave" | "waitingForMusicSave";
@@ -495,7 +499,7 @@ export interface Bridge {
   newFromDemo(): Promise<ProjectView>;
   projectName(): Promise<string | null>;
   saveProject(saveAs: boolean): Promise<NamedProject | null>;
-  openProject(): Promise<NamedProject | null>;
+  openProject(): Promise<OpenedProject | null>;
   loadChat(): Promise<SavedChatEntry[]>;
   saveChat(entries: SavedChatEntry[]): Promise<ChatSaved>;
   launchNotice(): Promise<string | null>;
@@ -598,7 +602,7 @@ export const tauriBridge: Bridge = {
   newFromDemo: () => invoke<ProjectView>("new_from_demo"),
   projectName: () => invoke<string | null>("project_name"),
   saveProject: (saveAs) => invoke<NamedProject | null>("save_project", { saveAs }),
-  openProject: () => invoke<NamedProject | null>("open_saved_project"),
+  openProject: () => invoke<OpenedProject | null>("open_saved_project"),
   loadChat: () => invoke<SavedChatEntry[]>("load_chat"),
   saveChat: (entries) => invoke<ChatSaved>("save_chat", { entries }),
   launchNotice: () => invoke<string | null>("launch_notice"),

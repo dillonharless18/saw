@@ -21,7 +21,7 @@ import type { TrackSliders } from "./trackSliders";
 import { MOST_GLIDE_MS } from "./model/toolRequests";
 import { NameBox, renamedUnlessKept } from "./NameBox";
 import { NumberField } from "./NumberField";
-import { clipBlockName, overviewBlocks } from "./pianoRoll/clipBlocks";
+import { SILENT_UNTIL_ITS_FILE_IS_BACK, overviewBlocks, placedClipName, type ClipBlock } from "./pianoRoll/clipBlocks";
 
 export interface TrackListProps {
   tracks: readonly TrackView[];
@@ -266,6 +266,14 @@ interface ClipsOverviewProps {
 
 const percent = (share: number) => `${share}%`;
 
+const overviewBlockClass = (block: ClipBlock, selected: boolean) =>
+  ["track-clip-block", block.missing && "is-missing", selected && "is-selected"].filter(Boolean).join(" ");
+
+const overviewBlockTitle = (block: ClipBlock, trackName: string) => {
+  const show = `Show ${trackName} in the editor with this clip selected.`;
+  return block.missing ? `${SILENT_UNTIL_ITS_FILE_IS_BACK} ${show}` : show;
+};
+
 function ClipsOverview({ track, lengthTicks, ticksPerBar, selectedClip, onShowClip }: ClipsOverviewProps) {
   return (
     <ul className="track-clips" aria-label={`${track.name}: clips`}>
@@ -275,10 +283,10 @@ function ClipsOverview({ track, lengthTicks, ticksPerBar, selectedClip, onShowCl
           <li key={block.id} className="track-clip" style={{ left: percent(block.left), width: percent(block.width) }}>
             <button
               type="button"
-              className={selected ? "track-clip-block is-selected" : "track-clip-block"}
-              aria-label={clipBlockName(block)}
+              className={overviewBlockClass(block, selected)}
+              aria-label={placedClipName(block)}
               aria-current={selected || undefined}
-              title={`Show ${track.name} in the editor with this clip selected.`}
+              title={overviewBlockTitle(block, track.name)}
               onClick={clickGivingKeysBack(() => onShowClip(block.id))}
             />
           </li>

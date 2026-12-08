@@ -2,7 +2,7 @@ use std::future::{Future, ready};
 use std::ops::Range;
 
 use saw_core::tool_input::ViewChangeAsked;
-use saw_core::{ClipId, NoteRef, OutsideWork, Project, Session, TrackId, quoted_name};
+use saw_core::{ClipId, MissingAudio, NoteRef, OutsideWork, Project, Session, TrackId, quoted_name};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Selected {
@@ -55,13 +55,13 @@ start_bar and end_bar.";
 
 pub const ONLY_THE_VIEW: &str = "This is the user's view of the project: the music has not changed, and there is nothing here to undo.";
 
-pub fn seen_in_words(project: &Project, seen: &Seen) -> String {
+pub fn seen_in_words(project: &Project, missing: &MissingAudio, seen: &Seen) -> String {
     let selected = match &seen.selected {
         Selected::Notes(notes) => match still_there(project, notes).as_slice() {
             [] => NOTHING_SELECTED.to_string(),
             notes => project.selection_in_words(notes),
         },
-        Selected::Clip(clip) => project.selected_clip_words(*clip),
+        Selected::Clip(clip) => project.selected_clip_words(*clip, missing),
     };
     selected + &view_in_words(project, seen)
 }

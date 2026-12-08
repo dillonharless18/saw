@@ -145,6 +145,28 @@ describe("opening a saved project", () => {
     expect(bridge.openCalls).toBe(2);
   });
 
+  it("says on the notice line which audio clips are silent because their files are missing", async () => {
+    const { bridge, user } = await renderApp();
+    bridge.pickedInOpenPanel = waltz;
+    bridge.noticeOnOpen = "The audio clip \u201cVox\u201d is silent: its file audio/vox.wav is missing or cannot be read.";
+    await user.keyboard(OPEN);
+
+    await waitFor(() => expect(name()).toBe("Waltz"));
+    expect(screen.getByRole("alert").textContent).toBe(bridge.noticeOnOpen);
+  });
+
+  it("clears the notice line when the project opened has everything", async () => {
+    const { bridge, user } = await renderApp();
+    bridge.pickedInOpenPanel = waltz;
+    bridge.noticeOnOpen = "The audio clip \u201cVox\u201d is silent.";
+    await user.keyboard(OPEN);
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    bridge.noticeOnOpen = null;
+    await user.keyboard(OPEN);
+
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
   it("then saves in place, without asking where", async () => {
     const { bridge, user } = await renderApp();
     bridge.pickedInOpenPanel = waltz;

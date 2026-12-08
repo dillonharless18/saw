@@ -345,6 +345,11 @@ describe("what Claude can do to the project", () => {
     expect(SYSTEM_PROMPT).toContain("The track list in <project_context> gives a track's pan when it is not centred.");
   });
 
+  it("is told that an audio clip whose file is missing is silent, and what brings it back", () => {
+    expect(SYSTEM_PROMPT).toContain("When <project_context> says an audio clip's file is missing, that clip is silent and nothing you do can bring its sound back");
+    expect(SYSTEM_PROMPT).toContain("putting the file back in the project folder and opening the project again makes it play");
+  });
+
   it("is offered set_send as one more change_track operation through amount, with no tool or field added, none optional, none of more than one type, within the API's limits", async () => {
     const { provider, user } = await renderApp();
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");

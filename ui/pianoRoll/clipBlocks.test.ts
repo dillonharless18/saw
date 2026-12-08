@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ClipView } from "../bridge";
 import { clipOverBars } from "../testing/fakeBridge";
-import { clipBlocks, clipBlockName, drawnBlock, gapsBetween, overviewBlocks, proposedBlock } from "./clipBlocks";
+import { clipBlocks, clipBlockName, drawnBlock, gapsBetween, overviewBlocks, placedClipName, proposedBlock, repeatBlocks } from "./clipBlocks";
 
 const BAR = 3_840;
 const LENGTH = 8 * BAR;
@@ -16,23 +16,23 @@ const blocksOf = (clips: ClipView[], view = fittedView) => clipBlocks(clips, vie
 describe("a clip's block", () => {
   it("lines up with the bars the clip covers", () => {
     expect(blocksOf([clip(1, 3, 2), clip(2, 7, 2)])).toEqual([
-      { id: 1, name: "Clip 1", left: 2 * PX_PER_BAR, width: 2 * PX_PER_BAR, firstBar: 3, lastBar: 4 },
-      { id: 2, name: "Clip 2", left: 6 * PX_PER_BAR, width: 2 * PX_PER_BAR, firstBar: 7, lastBar: 8 },
+      { id: 1, missing: false, name: "Clip 1", left: 2 * PX_PER_BAR, width: 2 * PX_PER_BAR, firstBar: 3, lastBar: 4 },
+      { id: 2, missing: false, name: "Clip 2", left: 6 * PX_PER_BAR, width: 2 * PX_PER_BAR, firstBar: 7, lastBar: 8 },
     ]);
   });
 
   it("follows the view as it zooms and scrolls", () => {
     const barsTwoToFive = { startTick: BAR, endTick: 5 * BAR, width: 800 };
 
-    expect(blocksOf([clip(1, 3, 2)], barsTwoToFive)).toEqual([{ id: 1, name: "Clip 1", left: 200, width: 400, firstBar: 3, lastBar: 4 }]);
+    expect(blocksOf([clip(1, 3, 2)], barsTwoToFive)).toEqual([{ id: 1, missing: false, name: "Clip 1", left: 200, width: 400, firstBar: 3, lastBar: 4 }]);
   });
 
   it("is cut where the view ends, and keeps the bars of the whole clip", () => {
     const barsFourToFive = { startTick: 3 * BAR, endTick: 5 * BAR, width: 800 };
 
     expect(blocksOf([clip(1, 3, 2), clip(2, 5, 2)], barsFourToFive)).toEqual([
-      { id: 1, name: "Clip 1", left: 0, width: 400, firstBar: 3, lastBar: 4 },
-      { id: 2, name: "Clip 2", left: 400, width: 400, firstBar: 5, lastBar: 6 },
+      { id: 1, missing: false, name: "Clip 1", left: 0, width: 400, firstBar: 3, lastBar: 4 },
+      { id: 2, missing: false, name: "Clip 2", left: 400, width: 400, firstBar: 5, lastBar: 6 },
     ]);
   });
 
@@ -45,7 +45,7 @@ describe("a clip's block", () => {
   it("ends where the clip stops being heard, though the clip runs past it", () => {
     const cutAtTheProjectsEnd = { ...clip(1, 1, 12), endTick: LENGTH };
 
-    expect(blocksOf([cutAtTheProjectsEnd])).toEqual([{ id: 1, name: "Clip 1", left: 0, width: 8 * PX_PER_BAR, firstBar: 1, lastBar: 8 }]);
+    expect(blocksOf([cutAtTheProjectsEnd])).toEqual([{ id: 1, missing: false, name: "Clip 1", left: 0, width: 8 * PX_PER_BAR, firstBar: 1, lastBar: 8 }]);
   });
 
   it("is left out when the clip starts past the project's end", () => {
@@ -69,6 +69,20 @@ describe("a clip block's name", () => {
 
   it("carries the clip's name", () => {
     expect(blocksOf([{ ...clip(1, 3, 2), name: "Chorus" }])[0]).toMatchObject({ name: "Chorus" });
+  });
+});
+
+describe("an audio clip whose file is missing", () => {
+  const missing = { ...clip(1, 3, 2), name: "Vox", kind: "missingAudio" as const };
+
+  it("is a missing block, and so are its repeats", () => {
+    expect(blocksOf([missing])[0]).toMatchObject({ missing: true });
+    expect(repeatBlocks([{ ...missing, loopEndTick: 8 * BAR }], { startTick: 0, endTick: LENGTH, width: 1200 }, BAR)[0]).toMatchObject({ missing: true });
+  });
+
+  it("is named as missing, where one whose audio is there is not", () => {
+    expect(placedClipName(blocksOf([missing])[0])).toBe("Vox, bars 3 to 4: its audio file is missing");
+    expect(placedClipName(blocksOf([{ ...missing, kind: "audio" }])[0])).toBe("Vox, bars 3 to 4");
   });
 });
 
@@ -128,14 +142,14 @@ describe("a clip's block in the overview", () => {
 
   it("spans the share of the whole project that its bars take", () => {
     expect(overviewBlocks([clip(1, 1, 2), clip(2, 5, 4)], LENGTH, BAR)).toEqual([
-      { id: 1, name: "Clip 1", left: 0, width: 2 * PERCENT_PER_BAR, firstBar: 1, lastBar: 2 },
-      { id: 2, name: "Clip 2", left: 4 * PERCENT_PER_BAR, width: 4 * PERCENT_PER_BAR, firstBar: 5, lastBar: 8 },
+      { id: 1, missing: false, name: "Clip 1", left: 0, width: 2 * PERCENT_PER_BAR, firstBar: 1, lastBar: 2 },
+      { id: 2, missing: false, name: "Clip 2", left: 4 * PERCENT_PER_BAR, width: 4 * PERCENT_PER_BAR, firstBar: 5, lastBar: 8 },
     ]);
   });
 
   it("is cut at the project's end", () => {
     expect(overviewBlocks([clip(1, 7, 4), clip(2, 9, 1)], LENGTH, BAR)).toEqual([
-      { id: 1, name: "Clip 1", left: 6 * PERCENT_PER_BAR, width: 2 * PERCENT_PER_BAR, firstBar: 7, lastBar: 10 },
+      { id: 1, missing: false, name: "Clip 1", left: 6 * PERCENT_PER_BAR, width: 2 * PERCENT_PER_BAR, firstBar: 7, lastBar: 10 },
     ]);
   });
 });

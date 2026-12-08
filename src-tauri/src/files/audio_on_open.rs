@@ -1,12 +1,12 @@
 use std::path::{Path, PathBuf};
 
 use saw_core::storage;
-use saw_core::{AudioSource, Clip, Command, Project, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
+use saw_core::{AudioSource, Clip, Command, MissingAudio, Note, Project, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
 use saw_engine::{AudioId, AudioProcessor, Stereo, wav_file};
 
-use super::{audio_read_for, replace_with_opened};
-use crate::testing::app_state_on_an_engine;
-use crate::{AppState, track_setting_set};
+use super::{audio_read_for, replace_with_opened, save_in};
+use crate::testing::{app_state_on_an_engine, page_json};
+use crate::{AppState, ProjectView, track_setting_set};
 
 const DEVICE_RATE: u32 = 48_000;
 const FILE_RATE: u32 = 44_100;
@@ -32,9 +32,17 @@ fn a_steady_take(seconds: u32) -> Vec<Stereo> {
 }
 
 fn a_take_on_bar_2() -> Project {
+    a_take_on_bar_2_after(Vec::new())
+}
+
+fn a_take_on_bar_2_after(synth_notes: Vec<Note>) -> Project {
     let mut project = Project::new(120.0, TimeSignature::new(4, 4));
     project.apply(Command::SetLength { bars: 4 }).unwrap();
-    project.add_track_playing("Synth", Sound::Synth);
+    let synth = project.add_track_playing("Synth", Sound::Synth);
+    if !synth_notes.is_empty() {
+        let notes = project.add_clip(Clip::midi(BAR, synth_notes));
+        project.place_clip(synth, notes, 0);
+    }
     let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
     let source = AudioSource { file: TAKE.to_string(), start_frame: 0, frames: u64::from(2 * FILE_RATE), rate: FILE_RATE };
     let take = project.add_clip(Clip::audio(BAR, source));
@@ -43,12 +51,25 @@ fn a_take_on_bar_2() -> Project {
 }
 
 fn saved_with_its_take(test: &str) -> PathBuf {
+    saved_as(test, &a_take_on_bar_2())
+}
+
+fn saved_as(test: &str, project: &Project) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("saw-audio-{}-{test}", std::process::id())).join("Song.saw");
     let _ = std::fs::remove_dir_all(&folder);
-    storage::save(&folder, &a_take_on_bar_2()).unwrap();
-    let take = storage::audio_file_in(&folder, TAKE);
+    storage::save(&folder, project).unwrap();
+    put_the_take_back(&folder);
+    folder
+}
+
+fn put_the_take_back(folder: &Path) {
+    let take = storage::audio_file_in(folder, TAKE);
     std::fs::create_dir_all(take.parent().unwrap()).unwrap();
     std::fs::write(take, wav_file(&a_steady_take(2), FILE_RATE)).unwrap();
+}
+
+fn take_removed(folder: PathBuf) -> PathBuf {
+    std::fs::remove_file(storage::audio_file_in(&folder, TAKE)).unwrap();
     folder
 }
 
@@ -58,10 +79,28 @@ fn track_named(state: &AppState, name: &str) -> TrackId {
 
 impl Opened {
     fn from(folder: &Path) -> Opened {
+        Self::told_from(folder).0
+    }
+
+    fn told_from(folder: &Path) -> (Opened, Option<String>) {
         let (state, processor) = app_state_on_an_engine(Session::new(Project::empty(TimeSignature::new(4, 4))), DEVICE_RATE);
-        replace_with_opened(&state, storage::open(folder).unwrap(), folder).unwrap();
+        let notice = replace_with_opened(&state, storage::open(folder).unwrap(), folder).unwrap().notice;
         let (synth, vocals) = (track_named(&state, "Synth"), track_named(&state, "Vocals"));
-        Opened { state, processor, synth, vocals }
+        (Opened { state, processor, synth, vocals }, notice)
+    }
+
+    fn reopened(self, folder: &Path) -> Opened {
+        replace_with_opened(&self.state, storage::open(folder).unwrap(), folder).unwrap();
+        self
+    }
+
+    fn audio_missing(&self) -> MissingAudio {
+        self.state.session.lock().unwrap().audio_missing().clone()
+    }
+
+    fn take_as_the_page_sees_it(&self) -> serde_json::Value {
+        let view = page_json(ProjectView::of(&self.state.session.lock().unwrap()));
+        view["tracks"][1]["clips"][0]["kind"].clone()
     }
 
     fn set(&self, track: TrackId, setting: TrackSetting) {
@@ -193,4 +232,65 @@ fn a_take_that_links_outside_the_project_folder_is_not_read() {
     let pool = read_without_waiting(&folder).unwrap();
 
     assert!(pool.buffer(&AudioId::new(TAKE)).is_none());
+}
+
+fn a_synth_beat_on_bar_1() -> Vec<Note> {
+    vec![Note { pitch: 69, start_tick: 0, duration_ticks: 960, velocity: 100 }]
+}
+
+const TOLD: &str = "The audio clip “Vocals” is silent: its file audio/take.wav is missing or cannot be read. Put it back in the project folder and open the project again.";
+
+#[test]
+fn a_project_whose_audio_file_is_gone_opens_with_its_clip_marked_missing_and_told() {
+    let folder = take_removed(saved_with_its_take("gone-marked"));
+
+    let (opened, notice) = Opened::told_from(&folder);
+
+    assert_eq!(opened.audio_missing(), MissingAudio::of([TAKE.to_string()]));
+    assert_eq!(opened.take_as_the_page_sees_it(), "missingAudio");
+    assert_eq!(notice.as_deref(), Some(TOLD));
+}
+
+#[test]
+fn a_project_whose_audio_file_cannot_be_decoded_opens_with_its_clip_marked_missing() {
+    let folder = saved_with_its_take("undecodable");
+    std::fs::write(storage::audio_file_in(&folder, TAKE), b"not a wav file").unwrap();
+
+    let (opened, notice) = Opened::told_from(&folder);
+
+    assert_eq!(opened.take_as_the_page_sees_it(), "missingAudio");
+    assert_eq!(notice.as_deref(), Some(TOLD));
+}
+
+#[test]
+fn a_project_whose_audio_is_all_there_is_told_nothing_and_its_clip_is_audio() {
+    let (opened, notice) = Opened::told_from(&saved_with_its_take("all-there"));
+
+    assert_eq!((opened.audio_missing(), notice), (MissingAudio::none(), None));
+    assert_eq!(opened.take_as_the_page_sees_it(), "audio");
+}
+
+#[test]
+fn the_rest_of_a_project_whose_audio_is_missing_still_plays() {
+    let folder = take_removed(saved_as("rest-plays", &a_take_on_bar_2_after(a_synth_beat_on_bar_1())));
+    let mut opened = Opened::from(&folder);
+
+    let (bar_1, bar_2) = opened.played_over_bars_1_and_2();
+
+    assert!(bar_1 > HEARD, "the synth is heard on bar 1: {bar_1}");
+    assert!(bar_2 < HEARD, "the missing take is silent on bar 2: {bar_2}");
+}
+
+#[test]
+fn resaved_in_place_and_its_file_put_back_the_clip_plays_on_the_next_open() {
+    let folder = take_removed(saved_with_its_take("put-back"));
+    let opened = Opened::from(&folder);
+
+    save_in(&opened.state, folder.clone()).unwrap();
+    put_the_take_back(&folder);
+    let mut opened = opened.reopened(&folder);
+
+    assert_eq!(opened.audio_missing(), MissingAudio::none());
+    assert_eq!(opened.take_as_the_page_sees_it(), "audio");
+    assert!((opened.loudness_on_bar_2() - LEVEL).abs() < NEAR);
 }

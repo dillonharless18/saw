@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use saw_core::{Clip, Command, Note, NotesWrite, PPQ, Project, Proposer, Session, TimeSignature};
+use saw_core::{Clip, Command, MissingAudio, Note, NotesWrite, PPQ, Project, Proposer, Session, TimeSignature};
 use serde_json::{Value, json};
 
 use super::{Asked, MOST_CHARS_A_RESULT, answer, asking_app, bars, last_that_fits, overview, proposals};
@@ -35,7 +35,7 @@ fn stopped_after(page: &str) -> Option<u32> {
 }
 
 fn read(p: &Project, start_bar: u32, end_bar: u32) -> Result<String, String> {
-    bars(p, &json!({ "start_bar": start_bar, "end_bar": end_bar }))
+    bars(p, &MissingAudio::none(), &json!({ "start_bar": start_bar, "end_bar": end_bar }))
 }
 
 #[test]
@@ -90,7 +90,7 @@ fn a_bar_too_dense_for_one_result_is_refused_saying_what_to_do() {
 fn a_bad_bar_range_is_refused_by_the_shared_check_quoting_what_was_sent() {
     let p = project(8, 4);
 
-    let refused = bars(&p, &json!({ "start_bar": 0, "end_bar": 2 })).unwrap_err();
+    let refused = bars(&p, &MissingAudio::none(), &json!({ "start_bar": 0, "end_bar": 2 })).unwrap_err();
 
     assert_eq!(refused, "INVALID_INPUT: start_bar and end_bar must be whole numbers from 1, got {\"end_bar\":2,\"start_bar\":0}");
 }

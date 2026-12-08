@@ -414,7 +414,7 @@ fn may_delete(tool: Tool, answer: fn(&mut Session, &Asked) -> Answered) -> SawTo
 pub fn saw_tools() -> Vec<SawTool> {
     vec![
         reads(Tool::new(PROJECT_OVERVIEW, OVERVIEW_SAYS, no_fields()), |session, asked| Ok(overview(session, asked.by))),
-        reads(Tool::new(READ_BARS, READ_BARS_SAYS, bar_range()), |session, asked| bars(session.project(), asked.fields)),
+        reads(Tool::new(READ_BARS, READ_BARS_SAYS, bar_range()), |session, asked| bars(session.project(), session.audio_missing(), asked.fields)),
         reads(Tool::new(LIST_PROPOSALS, LIST_PROPOSALS_SAYS, no_fields()), |session, asked| Ok(proposals(session, asked.by, asked.at))),
         changes(Tool::new(WRITE_NOTES, WRITE_NOTES_SAYS, write_fields()), proposing::write),
         changes(Tool::new(COPY_BARS, COPY_BARS_SAYS, copy_fields()), proposing::copy),
@@ -427,7 +427,7 @@ pub fn saw_tools() -> Vec<SawTool> {
         may_delete(Tool::new(CHANGE_CLIP, change_clip_says(), clip_fields()), changing::clip),
         changes(Tool::new(MIX_TRACK, MIX_TRACK_SAYS, mix_fields()), changing::mix),
         reads_the_editor(Tool::new(SELECTION_AND_VIEW, SELECTION_AND_VIEW_SAYS, no_fields()), |session, asked| {
-            Ok(seen_in_words(session.project(), seen_by(asked)?))
+            Ok(seen_in_words(session.project(), session.audio_missing(), seen_by(asked)?))
         }),
         changes_the_view(Tool::new(SET_VIEW, SET_VIEW_SAYS, view_fields()), |asked| {
             set_view(Fields::of(asked.fields), &said(asked.fields)).map(ViewChangeAsked::View)

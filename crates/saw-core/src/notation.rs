@@ -4,7 +4,7 @@ use std::ops::{Range, RangeInclusive};
 
 use crate::repeats::reaches_into;
 
-use crate::{Clip, ClipId, Cycling, Key, MASTER_AT_REST, Metronome, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
+use crate::{Clip, ClipId, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -157,10 +157,21 @@ struct HeardClip<'a> {
 enum ClipSound {
     Notes,
     Audio,
+    AudioMissing,
 }
 
-fn sound_of(clip: &Clip) -> ClipSound {
-    if clip.is_audio() { ClipSound::Audio } else { ClipSound::Notes }
+fn sound_of(clip: &Clip, missing: &MissingAudio) -> ClipSound {
+    match clip.audio_source() {
+        None => ClipSound::Notes,
+        Some(source) if missing.holds(source) => ClipSound::AudioMissing,
+        Some(_) => ClipSound::Audio,
+    }
+}
+
+const ITS_FILE_IS_MISSING: &str = ": its file is missing, so it is silent";
+
+fn said_of_missing_audio(said_of_the_clip: String) -> String {
+    format!("audio {said_of_the_clip}{ITS_FILE_IS_MISSING}")
 }
 
 fn said_of_audio(said_of_the_clip: String) -> String {
@@ -181,6 +192,7 @@ impl HeardClip<'_> {
 fn clip_in_words(clip: &HeardClip, ticks_per_bar: u64) -> String {
     match clip.sound {
         ClipSound::Audio => said_of_audio(format!("clip {} plays {}", quoted_name(clip.name), covered_bars(&clip.heard, ticks_per_bar))),
+        ClipSound::AudioMissing => said_of_missing_audio(format!("clip {}, {}", quoted_name(clip.name), covered_bars(&clip.heard, ticks_per_bar))),
         ClipSound::Notes => format!("{} {}{}", quoted_name(clip.name), clip_bars_in_words(&clip.heard, ticks_per_bar), repeated_in(&clip.repeats, ticks_per_bar)),
     }
 }
@@ -481,6 +493,10 @@ impl Project {
     }
 
     pub fn read_region(&self, start_bar: u32, end_bar: u32) -> Result<String, RegionError> {
+        self.read_region_with(start_bar, end_bar, &MissingAudio::none())
+    }
+
+    pub fn read_region_with(&self, start_bar: u32, end_bar: u32, missing: &MissingAudio) -> Result<String, RegionError> {
         let (start_tick, end_tick) = self.bar_range(start_bar, end_bar)?;
         let ticks_read = start_tick..end_tick;
         let notes: Vec<TimelineNote> = self
@@ -491,7 +507,7 @@ impl Project {
         let repeats: Vec<RepeatsHeard> = self.tracks.iter().flat_map(|track| self.repeats_heard_within(track, &ticks_read)).collect();
         let bars_read = bars(start_bar, end_bar);
         let mut text = self.facts();
-        text.push_str(&self.clips_by_track(&bars_read, ticks_read));
+        text.push_str(&self.clips_by_track(&bars_read, ticks_read, missing));
         if notes.is_empty() && repeats.is_empty() {
             text.push_str(&format!("No notes start in {bars_read}.\n"));
         }
@@ -518,26 +534,27 @@ impl Project {
         format!("Selected: {}, {span}\n{}", count(notes.len()), self.by_track(&notes, ""))
     }
 
-    pub fn describe_selected_clip(&self, clip: ClipId) -> String {
-        self.facts() + &self.selected_clip_words(clip)
+    pub fn describe_selected_clip(&self, clip: ClipId, missing: &MissingAudio) -> String {
+        self.facts() + &self.selected_clip_words(clip, missing)
     }
 
-    pub fn selected_clip_words(&self, clip: ClipId) -> String {
-        match self.selected_clip_in_words(clip) {
+    pub fn selected_clip_words(&self, clip: ClipId, missing: &MissingAudio) -> String {
+        match self.selected_clip_in_words(clip, missing) {
             Some(words) => format!("Selected: {words}\n"),
             None => "Nothing is selected.\n".to_string(),
         }
     }
 
-    fn selected_clip_in_words(&self, clip: ClipId) -> Option<String> {
+    fn selected_clip_in_words(&self, clip: ClipId, missing: &MissingAudio) -> Option<String> {
         let (track, on) = self
             .tracks
             .iter()
             .find_map(|track| Some((track, self.clips_on(track).into_iter().find(|on| on.placement.clip == clip)?)))?;
         let covered = covered_bars(&on.placement.ticks_played(on.clip.length_ticks), self.time_signature.ticks_per_bar());
         let said = format!("clip {} on {}, {covered}", quoted_name(on.clip.name()), quoted_name(&track.name));
-        Some(match sound_of(on.clip) {
+        Some(match sound_of(on.clip, missing) {
             ClipSound::Audio => said_of_audio(said),
+            ClipSound::AudioMissing => said_of_missing_audio(said),
             ClipSound::Notes => said,
         })
     }
@@ -608,25 +625,29 @@ impl Project {
     }
 
     pub fn overview(&self) -> String {
-        self.facts() + &self.tracks_in_words(None)
+        self.overview_with(&MissingAudio::none())
     }
 
-    pub(crate) fn tracks_in_words(&self, showing: Option<TrackId>) -> String {
+    pub fn overview_with(&self, missing: &MissingAudio) -> String {
+        self.facts() + &self.tracks_in_words(None, missing)
+    }
+
+    pub(crate) fn tracks_in_words(&self, showing: Option<TrackId>, missing: &MissingAudio) -> String {
         let notes = self.timeline_notes();
         let any_soloed = self.tracks.iter().any(|t| t.soloed);
         let mut text = TRACKS_HEADING.to_string();
         for track in &self.tracks {
-            text.push_str(&self.track_line(track, &notes, any_soloed));
+            text.push_str(&self.track_line(track, &notes, any_soloed, missing));
         }
         text.push_str(&self.what_holds_for_every_track(any_soloed, showing));
         text
     }
 
-    fn track_line(&self, track: &Track, notes: &[TimelineNote], any_soloed: bool) -> String {
+    fn track_line(&self, track: &Track, notes: &[TimelineNote], any_soloed: bool, missing: &MissingAudio) -> String {
         let bar = self.time_signature.ticks_per_bar();
         let counts = bar_counts(notes.iter().filter(|n| n.track == track.id).map(|n| n.start_tick / bar + 1));
         let said_of_it = said_of(track, any_soloed);
-        let clips = self.clips_of(track, self.whole_project());
+        let clips = self.clips_of(track, self.whole_project(), missing);
         let kind = kind_in_words(track.kind, !track.placements.is_empty());
         format!("{} ({kind}{said_of_it}): {clips}; {counts}\n", quoted_name(&track.name))
     }
@@ -635,7 +656,7 @@ impl Project {
         0..self.length_ticks()
     }
 
-    fn clips_of(&self, track: &Track, touching: Range<u64>) -> String {
+    fn clips_of(&self, track: &Track, touching: Range<u64>, missing: &MissingAudio) -> String {
         let clips: Vec<HeardClip> = self
             .clips_on(track)
             .into_iter()
@@ -643,18 +664,18 @@ impl Project {
                 name: on.clip.name(),
                 repeats: on.placement.repeats_heard(on.clip.length_ticks, self.length_ticks()),
                 heard: on.heard,
-                sound: sound_of(on.clip),
+                sound: sound_of(on.clip, missing),
             })
             .filter(|clip| clip.reaches_into(&touching))
             .collect();
         clips_in_words(&clips, self.time_signature.ticks_per_bar(), self.length_ticks())
     }
 
-    fn clips_by_track(&self, bars_read: &str, touching: Range<u64>) -> String {
+    fn clips_by_track(&self, bars_read: &str, touching: Range<u64>, missing: &MissingAudio) -> String {
         let lines: String = self
             .tracks
             .iter()
-            .map(|track| format!("{}{}: {}\n", quoted_name(&track.name), marked_if_audio(track), self.clips_of(track, touching.clone())))
+            .map(|track| format!("{}{}: {}\n", quoted_name(&track.name), marked_if_audio(track), self.clips_of(track, touching.clone(), missing)))
             .collect();
         format!("Clips that reach into {bars_read}, each given whole, by track:\n{lines}")
     }
@@ -900,7 +921,7 @@ impl Project {
 #[cfg(test)]
 mod tests {
     use super::{ClipSound, HeardClip, bar_counts, beat_name, clips_in_words, kept_on_one_line_inside_the_context, pad_called, two_words_meant_as_a_pad};
-    use crate::{Clip, Note, PPQ, Pad, Project, Sound, TimeSignature, TrackId, TrackSetting};
+    use crate::{Clip, MissingAudio, Note, PPQ, Pad, Project, Sound, TimeSignature, TrackId, TrackSetting};
 
     const BAR: u64 = 4 * PPQ;
     const C4: u8 = 60;
@@ -1036,7 +1057,7 @@ mod tests {
     fn a_track_at_rest_is_told_by_its_sound_and_counts_alone() {
         let project = one_track_named("Synth");
 
-        assert_eq!(project.tracks_in_words(None), format!("{TRACKS_HEADING}\"Synth\" (a synth): no clips; no notes\n"));
+        assert_eq!(project.tracks_in_words(None, &MissingAudio::none()), format!("{TRACKS_HEADING}\"Synth\" (a synth): no clips; no notes\n"));
     }
 
     #[test]
@@ -1064,7 +1085,7 @@ mod tests {
         project.set_others_shown(false);
 
         assert_eq!(
-            project.tracks_in_words(Some(lead)),
+            project.tracks_in_words(Some(lead), &MissingAudio::none()),
             format!(
                 "{TRACKS_HEADING}\
                  \"Synth\" (a synth; silent while another track is soloed): one clip, \"Synth\" every bar; 2 notes, by bar 1:1 3:1\n\
@@ -1085,7 +1106,7 @@ mod tests {
     fn a_track_shown_that_is_not_in_the_project_is_not_named() {
         let project = one_track_named("Synth");
 
-        assert_eq!(project.tracks_in_words(Some(TrackId(999))), project.tracks_in_words(None));
+        assert_eq!(project.tracks_in_words(Some(TrackId(999)), &MissingAudio::none()), project.tracks_in_words(None, &MissingAudio::none()));
     }
 
     #[test]

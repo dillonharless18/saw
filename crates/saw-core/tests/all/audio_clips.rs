@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{BAR, four_four_bars_long, quarter_note, saved_json, C4};
-use saw_core::{AudioSource, Clip, ClipId, Command, Project, Session, Sound, TrackId, TrackKind};
+use saw_core::{AudioSource, Clip, ClipId, Command, MissingAudio, Project, Session, Sound, TrackId, TrackKind, missing_audio_notice};
 use serde_json::Value;
 
 const TAKE: &str = "take 2";
@@ -295,6 +295,74 @@ fn claude_is_told_an_audio_clip_by_name_and_bars_and_never_its_file() {
     for text in [&context, &read, &selected] {
         assert!(!text.contains("take 2.wav") && !text.contains("audio/"), "{text}");
     }
+}
+
+fn take_missing() -> MissingAudio {
+    MissingAudio::of([TAKE_FILE.to_string()])
+}
+
+#[test]
+fn claude_is_told_an_audio_clip_whose_file_is_missing_is_silent() {
+    let with = a_take_on_an_audio_track();
+    let take = with.take;
+    let s = Session::new(with.project).with_audio_missing(take_missing());
+
+    let context = s.chat_context(&[], None);
+    let read = s.project().read_region_with(17, 24, s.audio_missing()).unwrap();
+    let selected = s.clip_chat_context(take, None);
+
+    let said = "audio clip \"take 2\", bars 17 to 24: its file is missing, so it is silent";
+    assert!(context.contains(&format!("\"Vocals\" (an audio track: it holds no notes): one clip, {said}; no notes\n")), "{context}");
+    assert!(read.contains(&format!("\"Vocals\" (an audio track): one clip, {said}\n")), "{read}");
+    assert!(selected.contains("Selected: audio clip \"take 2\" on \"Vocals\", bars 17 to 24: its file is missing, so it is silent\n"), "{selected}");
+    for text in [&context, &read, &selected] {
+        assert!(!text.contains("cannot hear or read") && !text.contains("audio/"), "{text}");
+    }
+}
+
+#[test]
+fn an_audio_clip_is_heard_when_only_another_file_is_missing() {
+    let with = a_take_on_an_audio_track();
+    let s = Session::new(with.project).with_audio_missing(MissingAudio::of(["audio/other.wav".to_string()]));
+
+    assert!(s.chat_context(&[], None).contains("audio clip \"take 2\" plays bars 17 to 24 (you cannot hear or read audio)"));
+}
+
+#[test]
+fn a_session_starts_with_no_audio_missing() {
+    assert_eq!(Session::new(a_take_on_an_audio_track().project).audio_missing(), &MissingAudio::none());
+}
+
+#[test]
+fn the_notice_names_the_silent_clip_and_its_file() {
+    let with = a_take_on_an_audio_track();
+
+    assert_eq!(
+        missing_audio_notice(&with.project, &take_missing()).as_deref(),
+        Some("The audio clip “take 2” is silent: its file audio/take 2.wav is missing or cannot be read. Put it back in the project folder and open the project again.")
+    );
+}
+
+#[test]
+fn the_notice_names_every_silent_clip_in_track_order() {
+    let mut with = a_take_on_an_audio_track();
+    let other = AudioSource { file: "audio/vox.wav".to_string(), ..take_source() };
+    let vox = with.project.add_clip(Clip::audio(BAR, other).named("Vox"));
+    with.project.place_clip(with.vocals, vox, 0);
+    let missing = MissingAudio::of([TAKE_FILE.to_string(), "audio/vox.wav".to_string()]);
+
+    assert_eq!(
+        missing_audio_notice(&with.project, &missing).as_deref(),
+        Some("2 audio clips are silent because their files are missing or cannot be read: “Vox” (audio/vox.wav), “take 2” (audio/take 2.wav). Put them back in the project folder and open the project again.")
+    );
+}
+
+#[test]
+fn no_notice_when_no_clip_names_a_missing_file() {
+    let with = a_take_on_an_audio_track();
+
+    assert_eq!(missing_audio_notice(&with.project, &MissingAudio::none()), None);
+    assert_eq!(missing_audio_notice(&with.project, &MissingAudio::of(["audio/gone.wav".to_string()])), None);
 }
 
 #[test]

@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use saw_core::{
-    BringBackError, Changed, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Cycling, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, Metronome, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
+    BringBackError, Changed, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Cycling, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -365,19 +365,21 @@ struct ClipView {
 enum ClipKindView {
     Midi,
     Audio,
+    MissingAudio,
 }
 
-impl From<&ClipContent> for ClipKindView {
-    fn from(content: &ClipContent) -> Self {
+impl ClipKindView {
+    fn of(content: &ClipContent, missing: &MissingAudio) -> Self {
         match content {
             ClipContent::Midi { .. } => ClipKindView::Midi,
+            ClipContent::Audio(source) if missing.holds(source) => ClipKindView::MissingAudio,
             ClipContent::Audio(_) => ClipKindView::Audio,
         }
     }
 }
 
 impl ClipView {
-    fn of(on: ClipOnTimeline) -> Self {
+    fn of(on: ClipOnTimeline, missing: &MissingAudio) -> Self {
         ClipView {
             id: on.placement.clip.0,
             name: on.clip.name().to_string(),
@@ -385,13 +387,13 @@ impl ClipView {
             length_ticks: on.clip.length_ticks,
             end_tick: on.heard.end,
             loop_end_tick: if on.repeats_heard.is_empty() { on.heard.end } else { on.repeats_heard.end },
-            kind: (&on.clip.content).into(),
+            kind: ClipKindView::of(&on.clip.content, missing),
         }
     }
 }
 
 impl TrackView {
-    fn of(project: &Project, track: &Track) -> Self {
+    fn of(project: &Project, track: &Track, missing: &MissingAudio) -> Self {
         TrackView {
             id: track.id.0,
             name: track.name.clone(),
@@ -404,7 +406,7 @@ impl TrackView {
             volume: track.volume,
             shown_on_others: track.shown_on_others,
             shows_others: track.shows_others,
-            clips: project.clips_on(track).into_iter().map(ClipView::of).collect(),
+            clips: project.clips_on(track).into_iter().map(|on| ClipView::of(on, missing)).collect(),
         }
     }
 }
@@ -563,7 +565,7 @@ impl ProjectView {
             },
             cycle_on: project.cycling().is_on(),
             key: project.key().map(Into::into),
-            tracks: project.tracks().iter().map(|track| TrackView::of(project, track)).collect(),
+            tracks: project.tracks().iter().map(|track| TrackView::of(project, track, session.audio_missing())).collect(),
             others_shown: project.others_shown(),
             record_input: project.record_input(),
             key_snap: project.key_snap(),

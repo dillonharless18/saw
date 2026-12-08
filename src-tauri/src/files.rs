@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use saw_core::storage::{self, ChatEntry, StorageError};
-use saw_core::{Project, SavePoint, Session, SetAside};
-use saw_engine::{AudioPool, ReadError, audio_files, grouped_by_file};
+use saw_core::{Project, SavePoint, Session, SetAside, missing_audio_notice};
+use saw_engine::{AudioPool, audio_files, audio_missing, grouped_by_file};
 use serde::Serialize;
 use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Manager};
@@ -188,12 +188,19 @@ pub(crate) struct NamedProject {
     name: String,
 }
 
+#[derive(Serialize)]
+pub(crate) struct OpenedProject {
+    project: ProjectView,
+    name: String,
+    notice: Option<String>,
+}
+
 #[tauri::command(async)]
 pub(crate) fn open_saved_project(
     app: AppHandle,
     window: tauri::WebviewWindow,
     state: tauri::State<'_, AppState>,
-) -> Result<Option<NamedProject>, String> {
+) -> Result<Option<OpenedProject>, String> {
     let mut panel = app.dialog().file().set_parent(&window).set_title("Open project");
     if let Some(folder) = projects_folder(&app).filter(|folder| folder.is_dir()) {
         panel = panel.set_directory(folder);
@@ -203,9 +210,9 @@ pub(crate) fn open_saved_project(
     };
     let name = storage::project_name(&folder);
     let project = storage::open(&folder).map_err(|e| could_not_open_words(&name, &e))?;
-    let project = replace_with_opened(&state, project, &folder)?;
+    let opened = replace_with_opened(&state, project, &folder)?;
     remember_as_last(&app, &folder);
-    Ok(Some(NamedProject { project, name }))
+    Ok(Some(OpenedProject { project: opened.view, name, notice: opened.notice }))
 }
 
 fn could_not_open_words(name: &str, error: &StorageError) -> String {
@@ -219,16 +226,25 @@ fn could_not_open_words(name: &str, error: &StorageError) -> String {
     format!("Could not open “{name}”: {error}{hint}")
 }
 
-fn replace_with_opened(state: &AppState, project: Project, folder: &Path) -> Result<ProjectView, String> {
+struct Opened {
+    view: ProjectView,
+    notice: Option<String>,
+}
+
+fn replace_with_opened(state: &AppState, project: Project, folder: &Path) -> Result<Opened, String> {
     let audio = audio_read_for(&project, folder, state.sample_rate);
-    replace_session(state, session_opened_from(project, folder), Some(folder.to_path_buf()), audio)
+    let missing = audio_missing(&project, |id| audio.buffer(id).is_some());
+    let notice = missing_audio_notice(&project, &missing);
+    let session = session_opened_from(project, folder).with_audio_missing(missing);
+    let view = replace_session(state, session, Some(folder.to_path_buf()), audio)?;
+    Ok(Opened { view, notice })
 }
 
 fn audio_read_for(project: &Project, folder: &Path, sample_rate: u32) -> AudioPool {
     let pool = AudioPool::new(sample_rate);
     let found = audio_files(project).into_iter().map(|file| (file, storage::audio_file_to_read(folder, file)));
-    let (to_read, refused) = grouped_by_file(found);
-    let _left_silent_until_51_says_why: Vec<ReadError> = refused.into_iter().chain(pool.read_each(to_read)).collect();
+    let (to_read, _refused) = grouped_by_file(found);
+    pool.read_each(to_read);
     pool
 }
 
@@ -329,22 +345,22 @@ pub(crate) fn reopen_last_project(app: &AppHandle, state: &AppState) {
         storage::open(folder)
             .map_err(|e| why_not_reopened(e, folder, || folder.exists()))
             .and_then(|project| replace_with_opened(state, project, folder))
-            .map(drop)
+            .map(|opened| opened.notice)
     };
-    if let Some(not_reopened) = reopened_as_noted(&marker, reopen)
+    if let Some(told) = reopened_as_noted(&marker, reopen)
         && let Ok(mut notice) = state.launch_notice.lock()
     {
-        *notice = Some(not_reopened);
+        *notice = Some(told);
     }
 }
 
-fn reopened_as_noted(marker: &Path, reopen: impl FnOnce(&Path) -> Result<(), String>) -> Option<String> {
+fn reopened_as_noted(marker: &Path, reopen: impl FnOnce(&Path) -> Result<Option<String>, String>) -> Option<String> {
     let folder = storage::last_project(marker)?;
     storage::forget_last(marker);
     match reopen(&folder) {
-        Ok(()) => {
+        Ok(notice) => {
             storage::remember_last(marker, &folder);
-            None
+            notice
         }
         Err(why) => Some(not_reopened_notice(&storage::project_name(&folder), &why)),
     }
@@ -424,6 +440,14 @@ mod tests {
                 name: String::new(),
             })),
             ["name", "project"]
+        );
+        assert_eq!(
+            keys_of(&page_json(OpenedProject {
+                project: ProjectView::of(&demo_session()),
+                name: String::new(),
+                notice: None,
+            })),
+            ["name", "notice", "project"]
         );
     }
 
@@ -562,10 +586,19 @@ mod tests {
 
         let notice = reopened_as_noted(&marker, |folder| {
             assert_eq!(folder, song);
-            Ok(())
+            Ok(None)
         });
 
         assert_eq!((notice, storage::last_project(&marker)), (None, Some(song)));
+    }
+
+    #[test]
+    fn a_last_project_reopened_with_audio_missing_is_kept_and_its_notice_told() {
+        let (marker, song) = marker_noting_a_song("reopened-missing");
+
+        let notice = reopened_as_noted(&marker, |_| Ok(Some("The audio clip “Vox” is silent.".to_string())));
+
+        assert_eq!((notice, storage::last_project(&marker)), (Some("The audio clip “Vox” is silent.".to_string()), Some(song)));
     }
 
     #[test]

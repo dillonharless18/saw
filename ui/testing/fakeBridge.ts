@@ -24,6 +24,7 @@ import type {
   NoteView,
   NotesWrite,
   NamedProject,
+  OpenedProject,
   NoteRef,
   OutsideWork,
   ProjectSettings,
@@ -834,7 +835,8 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     openCalls: 0,
     pickedInOpenPanel: null as NamedProject | null,
     refuseOpen: null as string | null,
-    async openProject(): Promise<NamedProject | null> {
+    noticeOnOpen: null as string | null,
+    async openProject(): Promise<OpenedProject | null> {
       fake.openCalls += 1;
       if (fake.pickedInOpenPanel === null) return null;
       if (fake.refuseOpen !== null) throw fake.refuseOpen;
@@ -842,7 +844,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       reportStopped();
       forgetProposals();
       keepWhatTheChatFileKept(fake.pickedInOpenPanel.name);
-      return fake.pickedInOpenPanel;
+      return { ...fake.pickedInOpenPanel, notice: fake.noticeOnOpen };
     },
     async scales() {
       return [

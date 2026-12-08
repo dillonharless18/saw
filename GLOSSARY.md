@@ -52,6 +52,10 @@ _Avoid_: Region, sample clip, wave clip
 A track that holds audio and no notes, beside the instrument tracks that play their notes with a sound. It has no sound, starts with no clip, and stays empty until audio is imported; no clip of notes is ever made on it. The code holds a track's kind as `TrackKind`, and the page and Claude name an audio track by the word `audio` where a sound's word would go.
 _Avoid_: Sample track, recording track, wave track
 
+**Missing audio**:
+An audio clip whose file could not be read when its project was opened: the file is gone, is not an ordinary file inside the project folder, or does not decode. The project opens anyway. The clip stays in the project and in the saved file, plays nothing, and is drawn with a dashed outline, and the notice line names it with its file. Claude is told that "its file is missing" (never the file's name). The session holds these files as `MissingAudio`, which is never saved. A file put back plays from the next open.
+_Avoid_: Offline clip, broken clip
+
 **Duplicate**:
 A new clip made from another on the same track, with its name, length and notes, under its own id, so its notes change apart from the original's. It is placed straight after the original or at a bar asked for, and cuts what it lands on as a moved clip does. Not a second placement of the same clip, and not a repeat.
 _Avoid_: Linked copy, clone, repeat

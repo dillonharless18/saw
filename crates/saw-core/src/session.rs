@@ -4,6 +4,7 @@ use std::time::SystemTime;
 
 use crate::commands::{BarSpan, clip_at_bars_words, clip_name_as_given, span_words, split_in_words};
 use crate::cut::Cut;
+use crate::MissingAudio;
 use crate::record_input::RecordInput;
 use crate::recorded::{PassCommands, PassJoined, pass_commands};
 use crate::drag::{Drag, LiveSetting};
@@ -1303,6 +1304,7 @@ pub struct Session {
     saved_at: SavePoint,
     changes_outside_undo: u64,
     drag: Option<Drag>,
+    audio_missing: MissingAudio,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1334,7 +1336,16 @@ impl Session {
             saved_at: SavePoint::UNTOUCHED,
             changes_outside_undo: 0,
             drag: None,
+            audio_missing: MissingAudio::none(),
         }
+    }
+
+    pub fn with_audio_missing(self, audio_missing: MissingAudio) -> Self {
+        Self { audio_missing, ..self }
+    }
+
+    pub fn audio_missing(&self) -> &MissingAudio {
+        &self.audio_missing
     }
 
     pub fn drag(&mut self, setting: LiveSetting) -> Result<(), CommandError> {
@@ -1519,11 +1530,11 @@ impl Session {
     }
 
     pub fn clip_chat_context(&self, clip: ClipId, track_in_editor: Option<TrackId>) -> String {
-        self.context_after(self.project.describe_selected_clip(clip), track_in_editor)
+        self.context_after(self.project.describe_selected_clip(clip, &self.audio_missing), track_in_editor)
     }
 
     fn context_after(&self, selection_words: String, track_in_editor: Option<TrackId>) -> String {
-        let tracks = self.project.tracks_in_words(track_in_editor);
+        let tracks = self.project.tracks_in_words(track_in_editor, &self.audio_missing);
         let open = self.open_proposal_told_to(ASSISTANT).unwrap_or_default();
         format!("{selection_words}{tracks}{open}")
     }

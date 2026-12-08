@@ -156,3 +156,21 @@ fn every_audio_file_named_is_listed_once() {
 
     assert_eq!(storage::audio_files_named(&takes.project), vec![TAKE, SECOND_TAKE]);
 }
+
+#[test]
+fn a_project_whose_audio_file_is_gone_still_opens_and_saved_in_place_keeps_naming_it() {
+    let folder = scratch("gone").join("Song.saw");
+    let takes = two_takes_in_two_folders();
+    saved_with_its_audio(&folder, &takes.project, &[TAKE, SECOND_TAKE]);
+    fs::remove_file(storage::audio_file_in(&folder, TAKE)).unwrap();
+
+    let opened = storage::open(&folder).unwrap();
+    storage::save_carrying_audio(Some(&folder), &folder, &opened).unwrap();
+    let reopened = storage::open(&folder).unwrap();
+
+    assert!(storage::audio_file_to_read(&folder, TAKE).is_err());
+    assert_eq!(reopened, takes.project);
+    assert_eq!(reopened.clip(takes.first).unwrap().audio_source(), Some(&source(TAKE)));
+    put(&folder, TAKE);
+    assert_eq!(read_back(&folder, TAKE), bytes_of(TAKE));
+}

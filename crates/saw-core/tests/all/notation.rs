@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{BAR, C4, E4, four_four, project_with, refs, two_clips_with_a_gap};
-use saw_core::{Clip, Command, Note, Position, Project, RegionError, Session, TimeSignature};
+use saw_core::{Clip, Command, MissingAudio, Note, Position, Project, RegionError, Session, TimeSignature};
 
 const G4: u8 = 67;
 const QUARTER: u64 = 960;
@@ -371,7 +371,7 @@ fn a_bass_track_with_a_clip_over_bars_3_to_4() -> (Project, saw_core::ClipId) {
 fn a_selected_clip_is_named_with_its_track_and_the_bars_it_covers() {
     let (p, verse) = a_bass_track_with_a_clip_over_bars_3_to_4();
 
-    let text = p.describe_selected_clip(verse);
+    let text = p.describe_selected_clip(verse, &MissingAudio::none());
 
     assert!(text.contains("Selected: clip \"Verse\" on \"Bass\", bars 3 to 4\n"), "{text}");
     assert!(!text.contains("3.1.000 C4"), "a clip is one thing selected, not its notes: {text}");
@@ -385,7 +385,7 @@ fn a_selected_clip_of_one_bar_says_bar() {
     let hit = p.add_clip(Clip::midi(BAR, vec![]).named("Fill"));
     p.place_clip(bass, hit, BAR);
 
-    assert!(p.describe_selected_clip(hit).contains("Selected: clip \"Fill\" on \"Bass\", bar 2\n"));
+    assert!(p.describe_selected_clip(hit, &MissingAudio::none()).contains("Selected: clip \"Fill\" on \"Bass\", bar 2\n"));
 }
 
 #[test]
@@ -393,7 +393,7 @@ fn a_selected_clip_that_is_gone_says_nothing_is_selected() {
     let (p, _) = a_bass_track_with_a_clip_over_bars_3_to_4();
     let not_a_clip = saw_core::ClipId(999);
 
-    let text = p.describe_selected_clip(not_a_clip);
+    let text = p.describe_selected_clip(not_a_clip, &MissingAudio::none());
 
     assert!(text.contains("Nothing is selected.\n"), "{text}");
     assert!(!text.contains("Selected: clip"), "{text}");

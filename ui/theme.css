@@ -630,6 +630,12 @@ button:disabled {
   cursor: pointer;
 }
 
+.track-clip-block.is-missing {
+  border-style: dashed;
+  border-color: var(--recording);
+  background: color-mix(in srgb, var(--recording) 10%, transparent);
+}
+
 .track-clip-block.is-selected {
   border-color: var(--note-selected);
   background: color-mix(in srgb, var(--note-selected) 32%, transparent);
@@ -847,6 +853,13 @@ button:disabled {
   white-space: nowrap;
   text-overflow: ellipsis;
   cursor: grab;
+}
+
+.clip-block.is-missing {
+  border-style: dashed;
+  border-color: var(--recording);
+  background: color-mix(in srgb, var(--recording) 10%, transparent);
+  color: var(--text-muted);
 }
 
 .clip-block.is-resizing {

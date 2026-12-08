@@ -4,7 +4,7 @@ import type { ClipId, ClipView, DuplicateClip, MoveClip } from "../bridge";
 import { NameBox, renamedUnlessKept } from "../NameBox";
 import { ClipMenu, type ClipMenuAt } from "./ClipMenu";
 import { copiedToTrack, movedToTrack, type TrackChoice } from "./clipToTrack";
-import { clipBlockName, clipBlocks, drawnBlock, proposedBlock, repeatBlocks, type ClipBlock, type DrawnBlock } from "./clipBlocks";
+import { SILENT_UNTIL_ITS_FILE_IS_BACK, clipBlockName, clipBlocks, drawnBlock, placedClipName, proposedBlock, repeatBlocks, type ClipBlock, type DrawnBlock } from "./clipBlocks";
 import type { TickRange, Viewport } from "./geometry";
 
 export interface ClipStripProps {
@@ -56,10 +56,22 @@ function OpenClipMenu({ open, clips, tracks, onMoveToTrack, onCopyToTrack, onClo
   );
 }
 
-const blockClass = (selected: boolean, renaming: boolean, moving: boolean, resizing: boolean, looping: boolean) =>
-  ["clip-block", selected && "is-selected", renaming && "is-renaming", moving && "is-moving", resizing && "is-resizing", looping && "is-looping"]
+const blockClass = (missing: boolean, selected: boolean, renaming: boolean, moving: boolean, resizing: boolean, looping: boolean) =>
+  [
+    "clip-block",
+    missing && "is-missing",
+    selected && "is-selected",
+    renaming && "is-renaming",
+    moving && "is-moving",
+    resizing && "is-resizing",
+    looping && "is-looping",
+  ]
     .filter(Boolean)
     .join(" ");
+
+const HOW_TO_CHANGE_IT = "Drag to move it. Double-click to rename it. Right-click for more.";
+
+const blockTitle = (block: ClipBlock) => (block.missing ? `${SILENT_UNTIL_ITS_FILE_IS_BACK} ${HOW_TO_CHANGE_IT}` : HOW_TO_CHANGE_IT);
 
 interface BlockNameProps {
   block: ClipBlock;
@@ -182,10 +194,10 @@ export function ClipStrip({
           return (
             <li
               key={block.id}
-              className={blockClass(block.id === selected, isRenaming, block.id === moving, block.id === resizing, block.id === looping)}
-              aria-label={clipBlockName(block)}
+              className={blockClass(block.missing, block.id === selected, isRenaming, block.id === moving, block.id === resizing, block.id === looping)}
+              aria-label={placedClipName(block)}
               aria-current={block.id === selected || undefined}
-              title="Drag to move it. Double-click to rename it. Right-click for more."
+              title={blockTitle(block)}
               style={{ left: block.left, width: block.width }}
               onMouseDown={isRenaming ? undefined : (event) => onPress(block.id, event)}
               onDoubleClick={() => setRenaming(block.id)}

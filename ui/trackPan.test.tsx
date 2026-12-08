@@ -1,9 +1,3 @@
-// Seam: each track row's pan slider, through the UI.
-//
-// The bridge is faked at the IPC boundary: its `dragSetting` plays the core
-// panning a track live during a drag, `endDrag` keeps the drag as one undo
-// step, and `applyCommand` takes an arrow key's or an Option-click's step.
-
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

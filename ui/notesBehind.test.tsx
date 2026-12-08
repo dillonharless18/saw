@@ -1,10 +1,3 @@
-// Seam: the switches that turn the other tracks' notes on and off behind the
-// track being edited, through the UI.
-//
-// The bridge is faked at the IPC boundary. A canvas cannot be read in tests,
-// so the roll says how many notes it was given to draw behind in an
-// attribute, and the rule itself is tested in tracks.test.tsx.
-
 import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -22,17 +15,18 @@ afterEach(cleanup);
 const SYNTH = 1;
 const BASS = 2;
 const bassNote: NoteView = { clipId: 2, noteId: 1, trackId: BASS, pitch: 60, startTick: 1_920, durationTicks: 960, velocity: 100 };
-/** Two notes on the synth track, one on the bass. */
-const twoTracks: ProjectView = {
+const SYNTH_NOTES = [low, high];
+const BASS_NOTES = [bassNote];
+const twoSynthNotesAndOneBassNote: ProjectView = {
   ...project,
   tracks: [
     track(SYNTH, "Synth"),
     track(BASS, "Bass"),
   ],
-  notes: [low, high, bassNote],
+  notes: [...SYNTH_NOTES, ...BASS_NOTES],
 };
 
-async function renderApp(open: ProjectView = twoTracks) {
+async function renderApp(open: ProjectView = twoSynthNotesAndOneBassNote) {
   const bridge = createFakeBridge(open);
   await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
   return { bridge, user: userEvent.setup() };
@@ -41,13 +35,10 @@ async function renderApp(open: ProjectView = twoTracks) {
 const trackList = () => screen.getByRole("navigation", { name: "Tracks" });
 const isOutermostItem = (item: HTMLElement) => item.parentElement?.closest("li") === null;
 const trackRows = () => within(trackList()).getAllByRole("listitem").filter(isOutermostItem);
-/** How many notes of other tracks the roll was given to draw behind. */
-const drawnBehind = () => Number(screen.getByLabelText("Piano roll").getAttribute("data-notes-behind"));
+const otherTracksNotesGivenToDrawBehind = () => Number(screen.getByLabelText("Piano roll").getAttribute("data-notes-behind"));
 const allSwitch = () => within(trackList()).getByRole("button", { name: "Show other tracks" });
-/** "On others": this track's notes are drawn behind the other tracks. */
-const seenSwitch = (track: string) => within(trackList()).getByRole("button", { name: `${track}: on others` });
-/** "Others here": the other tracks' notes are drawn behind this one. */
-const seesSwitch = (track: string) => within(trackList()).getByRole("button", { name: `${track}: others here` });
+const onOthersSwitch = (track: string) => within(trackList()).getByRole("button", { name: `${track}: on others` });
+const othersHereSwitch = (track: string) => within(trackList()).getByRole("button", { name: `${track}: others here` });
 const isOn = (button: HTMLElement) => button.getAttribute("aria-pressed") === "true";
 const showTrackNamed = (user: ReturnType<typeof userEvent.setup>, name: string) =>
   user.click(within(trackList()).getByRole("button", { name }));
@@ -56,12 +47,11 @@ describe("the other tracks' notes", () => {
   it("are all drawn behind to begin with, and every switch is on", async () => {
     await renderApp();
 
-    // The synth is showing: the bass's one note is behind it.
-    expect(drawnBehind()).toBe(1);
+    expect(otherTracksNotesGivenToDrawBehind()).toBe(BASS_NOTES.length);
     expect(isOn(allSwitch())).toBe(true);
     for (const track of ["Synth", "Bass"]) {
-      expect(isOn(seenSwitch(track))).toBe(true);
-      expect(isOn(seesSwitch(track))).toBe(true);
+      expect(isOn(onOthersSwitch(track))).toBe(true);
+      expect(isOn(othersHereSwitch(track))).toBe(true);
     }
   });
 
@@ -70,12 +60,12 @@ describe("the other tracks' notes", () => {
 
     await user.click(allSwitch());
     expect(isOn(allSwitch())).toBe(false);
-    expect(drawnBehind()).toBe(0);
+    expect(otherTracksNotesGivenToDrawBehind()).toBe(0);
     await showTrackNamed(user, "Bass");
-    expect(drawnBehind()).toBe(0);
+    expect(otherTracksNotesGivenToDrawBehind()).toBe(0);
 
     await user.click(allSwitch());
-    expect(drawnBehind()).toBe(2);
+    expect(otherTracksNotesGivenToDrawBehind()).toBe(SYNTH_NOTES.length);
   });
 });
 
@@ -83,14 +73,12 @@ describe("a track that is not to be seen from the others", () => {
   it("has its notes drawn nowhere but on itself", async () => {
     const { user } = await renderApp();
 
-    await user.click(seenSwitch("Bass"));
+    await user.click(onOthersSwitch("Bass"));
 
-    expect(isOn(seenSwitch("Bass"))).toBe(false);
-    // With the synth showing, the bass's note is no longer behind it.
-    expect(drawnBehind()).toBe(0);
-    // The bass itself still sees the synth's two.
+    expect(isOn(onOthersSwitch("Bass"))).toBe(false);
+    expect(otherTracksNotesGivenToDrawBehind()).toBe(0);
     await showTrackNamed(user, "Bass");
-    expect(drawnBehind()).toBe(2);
+    expect(otherTracksNotesGivenToDrawBehind()).toBe(SYNTH_NOTES.length);
   });
 });
 
@@ -98,12 +86,12 @@ describe("a track that is not to see the others", () => {
   it("has no other track's notes drawn behind it, and is still seen from them", async () => {
     const { user } = await renderApp();
 
-    await user.click(seesSwitch("Bass"));
+    await user.click(othersHereSwitch("Bass"));
 
-    expect(isOn(seesSwitch("Bass"))).toBe(false);
-    expect(drawnBehind()).toBe(1);
+    expect(isOn(othersHereSwitch("Bass"))).toBe(false);
+    expect(otherTracksNotesGivenToDrawBehind()).toBe(BASS_NOTES.length);
     await showTrackNamed(user, "Bass");
-    expect(drawnBehind()).toBe(0);
+    expect(otherTracksNotesGivenToDrawBehind()).toBe(0);
   });
 });
 
@@ -114,7 +102,6 @@ describe("a track in the list", () => {
     const items = trackRows();
     expect(items).toHaveLength(2);
     const bass = items[1];
-    // The block's first line is the name, then the menu of the track's sound.
     const nameLine = bass.firstElementChild;
     expect(nameLine?.firstElementChild?.textContent).toBe("Bass");
     expect(nameLine?.firstElementChild?.className).toContain("track");
@@ -145,8 +132,8 @@ describe("the switches", () => {
     await renderApp();
 
     expect(allSwitch().textContent).toBe("Show other tracks");
-    expect(seenSwitch("Bass").textContent).toBe("On others");
-    expect(seesSwitch("Bass").textContent).toBe("Others here");
+    expect(onOthersSwitch("Bass").textContent).toBe("On others");
+    expect(othersHereSwitch("Bass").textContent).toBe("Others here");
   });
 
   it("are not offered in a project with one track, where there are no other tracks", async () => {
@@ -161,42 +148,42 @@ describe("the switches", () => {
 
     await user.click(allSwitch());
 
-    for (const each of [seenSwitch("Bass"), seesSwitch("Bass")]) {
+    for (const each of [onOthersSwitch("Bass"), othersHereSwitch("Bass")]) {
       expect(each.className).toContain("is-overruled");
       expect(each.title).toMatch(/Show other tracks/);
     }
     await user.click(allSwitch());
-    expect(seenSwitch("Bass").className).not.toContain("is-overruled");
+    expect(onOthersSwitch("Bass").className).not.toContain("is-overruled");
   });
 
   it("can be worked from the keyboard: Space flips one without starting playback, and the keyboard stays on it", async () => {
     const { bridge } = await renderApp();
-    const bassSees = seesSwitch("Bass");
+    const bassSees = othersHereSwitch("Bass");
     bassSees.focus();
 
     await pressKey(" ", { code: "Space" }, bassSees);
 
-    expect(isOn(seesSwitch("Bass"))).toBe(false);
+    expect(isOn(othersHereSwitch("Bass"))).toBe(false);
     expect(bridge.toggleCalls).toBe(0);
-    expect(document.activeElement).toBe(seesSwitch("Bass"));
+    expect(document.activeElement).toBe(othersHereSwitch("Bass"));
   });
 
   it("keep each track's setting while the switch for all tracks is off", async () => {
     const { user } = await renderApp();
-    await user.click(seenSwitch("Bass"));
+    await user.click(onOthersSwitch("Bass"));
 
     await user.click(allSwitch());
     await user.click(allSwitch());
 
-    expect(isOn(seenSwitch("Bass"))).toBe(false);
-    expect(drawnBehind()).toBe(0);
+    expect(isOn(onOthersSwitch("Bass"))).toBe(false);
+    expect(otherTracksNotesGivenToDrawBehind()).toBe(0);
   });
 
   it("do not change which track is showing, or edit anything", async () => {
     const { bridge, user } = await renderApp();
 
-    await user.click(seenSwitch("Bass"));
-    await user.click(seesSwitch("Bass"));
+    await user.click(onOthersSwitch("Bass"));
+    await user.click(othersHereSwitch("Bass"));
     await user.click(allSwitch());
 
     expect(within(trackList()).getByRole("button", { current: true }).textContent).toBe("Synth");
@@ -207,7 +194,7 @@ describe("the switches", () => {
   it("give the keyboard back, so the app's keys work straight after", async () => {
     const { bridge, user } = await renderApp();
 
-    await user.click(seesSwitch("Synth"));
+    await user.click(othersHereSwitch("Synth"));
     await pressKey("a", { metaKey: true }, document.activeElement ?? undefined);
     await pressKey("Delete", {}, document.activeElement ?? undefined);
 

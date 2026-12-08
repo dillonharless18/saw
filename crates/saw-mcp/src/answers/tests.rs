@@ -141,7 +141,7 @@ fn an_unknown_tool_is_refused_naming_the_tools() {
 
     assert_eq!(
         answer(&mut s, &asked),
-        Err("INVALID_INPUT: there is no tool \"play\". The tools are project_overview, read_bars, list_proposals, write_notes, copy_bars, transform_notes, finish_proposal, bring_back, last_proposal, set_project, change_track, change_clip, mix_track, selection_and_view, set_view.".to_string())
+        Err("INVALID_INPUT: there is no tool \"play\". The tools are project_overview, read_bars, list_proposals, write_notes, copy_bars, transform_notes, finish_proposal, bring_back, last_proposal, set_project, change_track, change_clip, mix_track, selection_and_view, set_view, set_notes_behind.".to_string())
     );
 }
 

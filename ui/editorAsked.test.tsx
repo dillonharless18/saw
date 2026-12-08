@@ -74,6 +74,26 @@ describe("what the shell asks the page for an outside app", () => {
     expect(showing()).toBe("Synth");
   });
 
+  it("sets the switches for other tracks' notes as the assistant's set_notes_behind does, and says what was done", async () => {
+    const bridge = await renderApp();
+
+    const shown = await answered(bridge.askEditor({ type: "show", change: { behindAll: false, behindTrack: "Bass", onOthers: null, othersHere: false } }));
+
+    expect(shown).toMatchObject({ type: "shown" });
+    expect(bridge.othersShownCalls).toEqual([false]);
+    expect(bridge.trackSettingCalls).toEqual([{ trackId: BASS, setting: { type: "showsOthers", on: false } }]);
+  });
+
+  it("refuses the switches of a track there is none of in the assistant's words, and nothing changes", async () => {
+    const bridge = await renderApp();
+
+    const shown = await answered(bridge.askEditor({ type: "show", change: { behindAll: null, behindTrack: "Keys", onOthers: true, othersHere: null } }));
+
+    expect(shown).toEqual({ type: "refused", words: 'nothing was changed: there is no track named "Keys". The tracks are: "Synth", "Bass".' });
+    expect(bridge.othersShownCalls).toEqual([]);
+    expect(bridge.trackSettingCalls).toEqual([]);
+  });
+
   it("brings the bars asked for into view, and the next ask reads them in view", async () => {
     const bridge = await renderApp();
     const BAR_TICKS = project.ticksPerBar;

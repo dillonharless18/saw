@@ -1,6 +1,6 @@
 use std::thread;
 
-use saw_core::tool_input::{Fields, ViewChangeAsked, set_view};
+use saw_core::tool_input::{Fields, ViewChangeAsked, set_notes_behind, set_view};
 use saw_core::{ClipId, NoteId, NoteRef};
 use serde_json::json;
 
@@ -74,6 +74,18 @@ fn the_page_hears_each_ask_by_its_number_and_type() {
     assert_eq!(heard["ask"]["type"], json!("show"));
     assert_eq!(heard["ask"]["change"], serde_json::to_value(grid_of_an_eighth()).unwrap());
     assert_eq!(serde_json::to_value(EditorAsk::Seen).unwrap(), json!({ "type": "seen" }));
+}
+
+#[test]
+fn an_apps_notes_behind_reaches_the_page_as_the_assistants_does() {
+    for asked in [json!({ "all": false }), json!({ "track": "Bass", "on_others": true, "others_here": false })] {
+        let change = ViewChangeAsked::NotesBehind(set_notes_behind(Fields::of(&asked), "").unwrap());
+        let assistants = crate::tools::tool_request("set_notes_behind".to_string(), asked, String::new()).unwrap();
+
+        let heard = serde_json::to_value(EditorAsked { id: 1, ask: EditorAsk::Show { change } }).unwrap();
+
+        assert_eq!(heard["ask"], json!({ "type": "show", "change": assistants }));
+    }
 }
 
 #[test]

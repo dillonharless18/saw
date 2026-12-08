@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
-use saw_core::tool_input::{Fields, ViewChangeAsked, set_view};
+use saw_core::tool_input::{Fields, ViewChangeAsked, set_notes_behind, set_view};
 use saw_core::{AUDIO_WORD, MAX_BARS, MAX_GLIDE_MS, MAX_TEMPO, MIN_TEMPO, NOTE_NAMES, SCALES, SOUNDS, Session};
 use serde_json::{Value, json};
 
@@ -25,6 +25,7 @@ pub const CHANGE_CLIP: &str = "change_clip";
 pub const MIX_TRACK: &str = "mix_track";
 pub const SELECTION_AND_VIEW: &str = "selection_and_view";
 pub const SET_VIEW: &str = "set_view";
+pub const SET_NOTES_BEHIND: &str = "set_notes_behind";
 
 const OVERVIEW_SAYS: &str = "What is in the project open in SAW: its tempo, time signature, cycle, length and key, where \
 notes sound, each track in order with what it plays, its clips and how many notes start in each of its bars, and any \
@@ -81,6 +82,15 @@ the Grid step, the bars in view (show_start_bar and show_end_bar), and what is s
 (record_input) and whether a hum snaps to the key (key_snap). Give only the ones to change. It changes nothing in the music \
 and is not a proposal. Use it only when the user asks (\"show me the bass\", \"select the last two bars\"): showing another \
 track lets go of what they had selected, and what is selected is what their next key acts on.";
+
+const SET_NOTES_BEHIND_SAYS: &str = "Set whether other tracks' notes are drawn faintly behind the track the user is \
+editing in SAW, as the switches in its track list do. all is the switch for every track at once (\"Show other tracks\"). \
+For one track, name it in track and give on_others (whether its notes are drawn behind the other tracks), others_here \
+(whether the other tracks' notes are drawn behind it), or both. Give only the ones to change. A track's own switches have \
+no effect while all is off. Notes are only drawn behind a track of the same kind: a drum kit's hits are not drawn behind \
+a track of pitches, nor pitches behind a kit. It changes nothing in the music and is not a proposal; it is saved with the \
+project and is not an undo step. Use it only when the user asks (\"hide the other tracks\", \"show me the bass behind \
+the chords\").";
 
 const AT_ONCE: &str = "It is not a proposal: it takes effect at once, the user sees it in SAW and can undo it there, and \
 an open proposal stays open unless this says otherwise. Change it only when the user asks for it.";
@@ -312,6 +322,23 @@ fn view_fields() -> Arc<JsonObject> {
     }))
 }
 
+fn switch(says: &str) -> Value {
+    json!({ "type": "boolean", "description": says })
+}
+
+fn notes_behind_fields() -> Arc<JsonObject> {
+    schema(json!({
+        "type": "object",
+        "properties": {
+            "all": switch("Whether other tracks' notes are drawn behind the track showing at all."),
+            "track": text("The track on_others and others_here are for, named as the overview gives it. Only with one of them."),
+            "on_others": switch("Whether that track's notes are drawn behind the other tracks."),
+            "others_here": switch("Whether the other tracks' notes are drawn behind that track.")
+        },
+        "additionalProperties": false
+    }))
+}
+
 fn proposal_number() -> Arc<JsonObject> {
     schema(json!({
         "type": "object",
@@ -398,6 +425,9 @@ pub fn saw_tools() -> Vec<SawTool> {
         }),
         changes_the_view(Tool::new(SET_VIEW, SET_VIEW_SAYS, view_fields()), |asked| {
             set_view(Fields::of(asked.fields), &said(asked.fields)).map(ViewChangeAsked::View)
+        }),
+        changes_the_view(Tool::new(SET_NOTES_BEHIND, SET_NOTES_BEHIND_SAYS, notes_behind_fields()), |asked| {
+            set_notes_behind(Fields::of(asked.fields), &said(asked.fields)).map(ViewChangeAsked::NotesBehind)
         }),
     ]
 }

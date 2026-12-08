@@ -130,6 +130,7 @@ pub fn set_view(fields: Fields, said: &str) -> Result<ViewAsked, String> {
 #[serde(untagged)]
 pub enum ViewChangeAsked {
     View(ViewAsked),
+    NotesBehind(NotesBehindAsked),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

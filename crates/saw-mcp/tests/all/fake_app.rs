@@ -3,7 +3,7 @@ use std::future::{Future, ready};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 
-use saw_core::tool_input::{Fields, ViewChangeAsked, set_view};
+use saw_core::tool_input::{Fields, ViewChangeAsked, set_notes_behind, set_view};
 use saw_core::{Clip, Note, NoteRef, NotesWrite, OutsideWork, PPQ, Project, Proposer, Session, SteppedChange, TimeSignature};
 use saw_mcp::{
     Answer, CHANGE_HELD, Doorkeeper, Editor, Gate, INSTRUCTIONS, LinesDone, Listed, User, asking_in_words, not_let_in_words, NOTHING_SELECTED, NO_NOTES_SELECTED, OpenSession, Opened, SawMcp, Seen, Selected, another_project_opened, bars,
@@ -170,7 +170,8 @@ async fn an_app_lists_the_tools_and_reads_the_overview_bars_and_proposals(versio
         "change_clip",
         "mix_track",
         "selection_and_view",
-        "set_view"
+        "set_view",
+        "set_notes_behind"
     ]);
     assert_eq!(cursor.call("project_overview", json!({})).await, (overview(&session, &app("Cursor")), false));
     assert_eq!(
@@ -619,6 +620,66 @@ async fn an_app_changes_the_view_through_the_editor(version: Version) {
     assert_eq!(open_proposal(&session), None);
 }
 
+fn notes_behind(asked: &Value) -> ViewChangeAsked {
+    ViewChangeAsked::NotesBehind(set_notes_behind(Fields::of(asked), "").unwrap())
+}
+
+async fn an_app_sets_the_notes_behind_through_the_editor_and_its_proposal_stays_open(version: Version) {
+    let session = Arc::new(Mutex::new(test_session()));
+    let editor = FakeEditor::seeing(Selected::Notes(vec![]));
+    let mut cursor = cursor_seeing(version, &session, &editor).await;
+    let asks = [json!({ "all": false }), json!({ "all": true }), json!({ "track": "Synth", "on_others": false, "others_here": true })];
+    let open_before = open_proposal(&session);
+
+    let mut answers = Vec::new();
+    for asked in &asks {
+        answers.push(cursor.call("set_notes_behind", asked.clone()).await);
+    }
+
+    let done = format!("Done: {}. {}", SHOWN.join("; "), saw_mcp::ONLY_THE_VIEW);
+    assert_eq!(answers, vec![(done.clone(), false), (done.clone(), false), (done, false)]);
+    assert_eq!(*editor.shown.lock().unwrap(), asks.iter().map(notes_behind).collect::<Vec<_>>());
+    assert_eq!(open_proposal(&session), open_before);
+    assert_eq!(open_before, Some((2, app("Cursor"))));
+}
+
+async fn a_notes_behind_call_the_core_refuses_never_reaches_the_editor(version: Version) {
+    let session = shared();
+    let editor = FakeEditor::seeing(Selected::Notes(vec![]));
+    let mut cursor = cursor_seeing(version, &session, &editor).await;
+    let asked = json!({ "track": "Synth" });
+
+    let answered = cursor.call("set_notes_behind", asked.clone()).await;
+
+    assert_eq!(answered, (set_notes_behind(Fields::of(&asked), &asked.to_string()).unwrap_err(), true));
+    assert!(editor.shown.lock().unwrap().is_empty());
+}
+
+const NO_KEYS_TRACK: &str = "nothing was changed: there is no track named \"Keys\". The tracks are: \"Synth\".";
+
+struct RefusesEveryChange;
+
+impl Editor for RefusesEveryChange {
+    fn seen(&self) -> impl Future<Output = Result<Seen, String>> + Send {
+        ready(Err(saw_mcp::NO_EDITOR.to_string()))
+    }
+
+    fn show(&self, _: ViewChangeAsked) -> impl Future<Output = Result<LinesDone, String>> + Send {
+        ready(Err(NO_KEYS_TRACK.to_string()))
+    }
+
+    fn worked(&self, _: OutsideWork, _: &Session) {}
+}
+
+async fn the_windows_refusal_of_an_unknown_track_reaches_the_app_in_its_words(version: Version) {
+    let mut cursor = FakeApp::connect_seeing(version, "Cursor", SawMcp::over(shared()).seeing(RefusesEveryChange)).await;
+    cursor.open().await;
+
+    let answered = cursor.call("set_notes_behind", json!({ "track": "Keys", "on_others": true })).await;
+
+    assert_eq!(answered, (NO_KEYS_TRACK.to_string(), true));
+}
+
 async fn with_nothing_selected_the_app_is_told_so_in_words_for_the_model(version: Version) {
     let session = shared();
     let editor = FakeEditor::seeing(Selected::Notes(vec![]));
@@ -667,9 +728,11 @@ async fn without_a_window_an_app_is_told_it_cannot_see_the_editor(version: Versi
 
     let (seen, refused) = cursor.call("selection_and_view", json!({})).await;
     let (shown, shown_refused) = cursor.call("set_view", json!({ "grid": "1/8" })).await;
+    let behind = cursor.call("set_notes_behind", json!({ "all": false })).await;
 
     assert_eq!((seen.as_str(), refused), (saw_mcp::NO_EDITOR, true));
     assert_eq!((shown.as_str(), shown_refused), (saw_mcp::NO_EDITOR_TO_SHOW, true));
+    assert_eq!(behind, (saw_mcp::NO_EDITOR_TO_SHOW.to_string(), true));
 }
 
 #[tokio::test]
@@ -700,6 +763,36 @@ async fn over_2025_11_25_an_app_changes_the_view_through_the_editor() {
 #[tokio::test]
 async fn over_2026_07_28_an_app_changes_the_view_through_the_editor() {
     an_app_changes_the_view_through_the_editor(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_an_app_sets_the_notes_behind_through_the_editor_and_its_proposal_stays_open() {
+    an_app_sets_the_notes_behind_through_the_editor_and_its_proposal_stays_open(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_an_app_sets_the_notes_behind_through_the_editor_and_its_proposal_stays_open() {
+    an_app_sets_the_notes_behind_through_the_editor_and_its_proposal_stays_open(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_a_notes_behind_call_the_core_refuses_never_reaches_the_editor() {
+    a_notes_behind_call_the_core_refuses_never_reaches_the_editor(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_a_notes_behind_call_the_core_refuses_never_reaches_the_editor() {
+    a_notes_behind_call_the_core_refuses_never_reaches_the_editor(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_the_windows_refusal_of_an_unknown_track_reaches_the_app_in_its_words() {
+    the_windows_refusal_of_an_unknown_track_reaches_the_app_in_its_words(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_the_windows_refusal_of_an_unknown_track_reaches_the_app_in_its_words() {
+    the_windows_refusal_of_an_unknown_track_reaches_the_app_in_its_words(Version::Stateless).await;
 }
 
 #[tokio::test]

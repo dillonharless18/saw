@@ -1,7 +1,7 @@
 use std::future::{Future, ready};
 use std::ops::Range;
 
-use saw_core::tool_input::ViewAsked;
+use saw_core::tool_input::ViewChangeAsked;
 use saw_core::{ClipId, NoteRef, OutsideWork, Project, Session, TrackId, quoted_name};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,7 +21,7 @@ pub type LinesDone = Vec<String>;
 
 pub trait Editor: Send + Sync + 'static {
     fn seen(&self) -> impl Future<Output = Result<Seen, String>> + Send;
-    fn show(&self, change: ViewAsked) -> impl Future<Output = Result<LinesDone, String>> + Send;
+    fn show(&self, change: ViewChangeAsked) -> impl Future<Output = Result<LinesDone, String>> + Send;
     fn worked(&self, work: OutsideWork, session: &Session);
 }
 
@@ -38,7 +38,7 @@ impl Editor for NoEditor {
         ready(Err(NO_EDITOR.to_string()))
     }
 
-    fn show(&self, _: ViewAsked) -> impl Future<Output = Result<LinesDone, String>> + Send {
+    fn show(&self, _: ViewChangeAsked) -> impl Future<Output = Result<LinesDone, String>> + Send {
         ready(Err(NO_EDITOR_TO_SHOW.to_string()))
     }
 

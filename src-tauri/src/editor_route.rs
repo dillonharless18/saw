@@ -5,7 +5,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use saw_core::tool_input::ViewAsked;
+use saw_core::tool_input::ViewChangeAsked;
 use saw_core::{ClipId, OutsideWork, Session, SteppedChange, TrackId};
 use saw_mcp::{Editor, LinesDone, Seen, Selected};
 use serde::{Deserialize, Serialize};
@@ -25,7 +25,7 @@ Nothing was changed or proposed. Try once more; if it fails again, tell the user
 #[serde(tag = "type", rename_all = "camelCase")]
 pub(crate) enum EditorAsk {
     Seen,
-    Show { change: ViewAsked },
+    Show { change: ViewChangeAsked },
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -172,7 +172,7 @@ impl Editor for PageEditor {
         async move { seen_of(asking.await?) }
     }
 
-    fn show(&self, change: ViewAsked) -> impl Future<Output = Result<LinesDone, String>> + Send {
+    fn show(&self, change: ViewChangeAsked) -> impl Future<Output = Result<LinesDone, String>> + Send {
         let asking = self.ask(EditorAsk::Show { change });
         async move { shown_of(asking.await?) }
     }

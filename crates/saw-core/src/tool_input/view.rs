@@ -127,6 +127,12 @@ pub fn set_view(fields: Fields, said: &str) -> Result<ViewAsked, String> {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum ViewChangeAsked {
+    View(ViewAsked),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NotesBehindAsked {
     pub behind_all: Option<bool>,

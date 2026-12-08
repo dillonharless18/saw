@@ -11,7 +11,7 @@ pub use fields::Fields;
 pub use notes::{BarsAsked, CopyAsked, NotesTransformAsked, SUMMARY_EXAMPLE, Summarised, TransformAsked, WriteAsked, copy_bars, read_region, transform_notes, write_notes};
 pub use placeholders::fields_read_for;
 pub use settings::{ClipChangeAsked, KeyAsked, MixAsked, SettingsAsked, TrackChangeAsked, change_clip, change_track, mix_track, set_project};
-pub use view::{NotesBehindAsked, SelectAsked, SetAsideAsked, VariationPickAsked, ViewAsked, pick_variation, set_aside_proposals, set_notes_behind, set_view};
+pub use view::{NotesBehindAsked, SelectAsked, SetAsideAsked, VariationPickAsked, ViewAsked, ViewChangeAsked, pick_variation, set_aside_proposals, set_notes_behind, set_view};
 
 fn as_value(asked: Result<impl Serialize, String>) -> Result<Value, String> {
     asked.map(|asked| serde_json::to_value(asked).expect("a request the core reads is plain data"))

@@ -3,7 +3,7 @@ use std::future::{Future, ready};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 
-use saw_core::tool_input::{Fields, ViewAsked, set_view};
+use saw_core::tool_input::{Fields, ViewChangeAsked, set_view};
 use saw_core::{Clip, Note, NoteRef, NotesWrite, OutsideWork, PPQ, Project, Proposer, Session, SteppedChange, TimeSignature};
 use saw_mcp::{
     Answer, CHANGE_HELD, Doorkeeper, Editor, Gate, INSTRUCTIONS, LinesDone, Listed, User, asking_in_words, not_let_in_words, NOTHING_SELECTED, NO_NOTES_SELECTED, OpenSession, Opened, SawMcp, Seen, Selected, another_project_opened, bars,
@@ -404,7 +404,7 @@ impl Editor for OpensAnotherWhileAnswering {
         ready(Ok(Seen { selected: Selected::Notes(notes), showing: None, in_view: None }))
     }
 
-    fn show(&self, _: ViewAsked) -> impl Future<Output = Result<LinesDone, String>> + Send {
+    fn show(&self, _: ViewChangeAsked) -> impl Future<Output = Result<LinesDone, String>> + Send {
         ready(Ok(Vec::new()))
     }
 
@@ -533,7 +533,7 @@ async fn over_2026_07_28_a_bad_change_is_refused_and_changes_nothing() {
 #[derive(Clone)]
 struct FakeEditor {
     seen: Seen,
-    shown: Arc<Mutex<Vec<ViewAsked>>>,
+    shown: Arc<Mutex<Vec<ViewChangeAsked>>>,
     worked: Arc<Mutex<Vec<OutsideWork>>>,
 }
 
@@ -551,7 +551,7 @@ impl Editor for FakeEditor {
         ready(Ok(self.seen.clone()))
     }
 
-    fn show(&self, change: ViewAsked) -> impl Future<Output = Result<LinesDone, String>> + Send {
+    fn show(&self, change: ViewChangeAsked) -> impl Future<Output = Result<LinesDone, String>> + Send {
         self.shown.lock().unwrap().push(change);
         ready(Ok(SHOWN.map(str::to_string).to_vec()))
     }
@@ -615,7 +615,7 @@ async fn an_app_changes_the_view_through_the_editor(version: Version) {
             false
         )
     );
-    assert_eq!(*editor.shown.lock().unwrap(), [set_view(Fields::of(&asked), "").unwrap()]);
+    assert_eq!(*editor.shown.lock().unwrap(), [ViewChangeAsked::View(set_view(Fields::of(&asked), "").unwrap())]);
     assert_eq!(open_proposal(&session), None);
 }
 

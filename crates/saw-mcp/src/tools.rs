@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
-use saw_core::tool_input::{Fields, ViewAsked, set_view};
+use saw_core::tool_input::{Fields, ViewChangeAsked, set_view};
 use saw_core::{AUDIO_WORD, MAX_BARS, MAX_GLIDE_MS, MAX_TEMPO, MIN_TEMPO, NOTE_NAMES, SCALES, SOUNDS, Session};
 use serde_json::{Value, json};
 
@@ -331,7 +331,7 @@ pub type Answered = Result<String, String>;
 pub enum Answers {
     Reads(fn(&Session, &Asked) -> Answered),
     Changes(fn(&mut Session, &Asked) -> Answered),
-    Shows(fn(&Asked) -> Result<ViewAsked, String>),
+    Shows(fn(&Asked) -> Result<ViewChangeAsked, String>),
 }
 
 pub type SeesTheEditor = fn(&Value) -> bool;
@@ -362,7 +362,7 @@ fn reads_the_editor(tool: Tool, answer: fn(&Session, &Asked) -> Answered) -> Saw
     SawTool { sees: always, ..reads(tool, answer) }
 }
 
-fn changes_the_view(tool: Tool, change: fn(&Asked) -> Result<ViewAsked, String>) -> SawTool {
+fn changes_the_view(tool: Tool, change: fn(&Asked) -> Result<ViewChangeAsked, String>) -> SawTool {
     SawTool { tool: tool.with_annotations(changes_deleting_nothing().idempotent(true)), answers: Answers::Shows(change), sees: never }
 }
 
@@ -396,7 +396,9 @@ pub fn saw_tools() -> Vec<SawTool> {
         reads_the_editor(Tool::new(SELECTION_AND_VIEW, SELECTION_AND_VIEW_SAYS, no_fields()), |session, asked| {
             Ok(seen_in_words(session.project(), seen_by(asked)?))
         }),
-        changes_the_view(Tool::new(SET_VIEW, SET_VIEW_SAYS, view_fields()), |asked| set_view(Fields::of(asked.fields), &said(asked.fields))),
+        changes_the_view(Tool::new(SET_VIEW, SET_VIEW_SAYS, view_fields()), |asked| {
+            set_view(Fields::of(asked.fields), &said(asked.fields)).map(ViewChangeAsked::View)
+        }),
     ]
 }
 

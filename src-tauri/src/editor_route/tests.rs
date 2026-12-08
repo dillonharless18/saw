@@ -1,6 +1,6 @@
 use std::thread;
 
-use saw_core::tool_input::{Fields, set_view};
+use saw_core::tool_input::{Fields, ViewChangeAsked, set_view};
 use saw_core::{ClipId, NoteId, NoteRef};
 use serde_json::json;
 
@@ -8,8 +8,8 @@ use super::*;
 
 const NO_TIME: Duration = Duration::from_millis(20);
 
-fn grid_of_an_eighth() -> ViewAsked {
-    set_view(Fields::of(&json!({ "grid": "1/8" })), "").expect("a view change")
+fn grid_of_an_eighth() -> ViewChangeAsked {
+    ViewChangeAsked::View(set_view(Fields::of(&json!({ "grid": "1/8" })), "").expect("a view change"))
 }
 
 fn shown(done: &[&str]) -> EditorAnswer {

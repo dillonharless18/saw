@@ -89,6 +89,19 @@ describe("recording a take onto the track showing", () => {
     expect(recordButton().disabled).toBe(false);
   });
 
+  it("the engine stopping by itself at the project's end turns Recording to Stopped with no stop asked", async () => {
+    const { bridge, user } = await renderApp();
+    await user.keyboard("r");
+    expect(screen.getByText("Recording")).toBeTruthy();
+
+    await engineReports(bridge, { playing: false, recording: false });
+
+    expect(screen.getByText("Stopped")).toBeTruthy();
+    expect(transportButton()).toBe("Play");
+    expect(recordButton().disabled).toBe(false);
+    expect(bridge.toggleCalls).toBe(0);
+  });
+
   it("Space stops a recording", async () => {
     const { bridge, user } = await renderApp();
     await user.keyboard("r");

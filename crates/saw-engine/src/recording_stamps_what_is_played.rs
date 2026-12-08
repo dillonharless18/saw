@@ -1,4 +1,4 @@
-use saw_core::{Command, Pad, Project, Sound, TimeSignature, TrackId};
+use saw_core::{Command, Cycling, Pad, Project, Sound, TimeSignature, TrackId};
 
 use crate::recording::RECORDED_QUEUE_CAPACITY;
 use crate::{AudioProcessor, EngineHandle, KeyEvent, LiveKeys, Moment, OutputTimestamp, Recorded, RecordedNote, RecordedNotes, Sequence, create_engine};
@@ -217,6 +217,30 @@ fn stop_ends_held_notes_where_it_is_heard_and_sends_the_end_of_the_take() {
 
     let held_from = BEAT - LATENCY_TICKS;
     assert_eq!(take.so_far(), vec![note(track, C4, held_from, BEAT), note(track, E4, held_from, BEAT), Recorded::EndOfTake]);
+}
+
+fn a_bar_long_with_the_cycle_off() -> (Project, TrackId) {
+    let (mut p, track) = with_a_track(1, Sound::Synth);
+    p.apply(Command::SetLength { bars: 1 }).unwrap();
+    p.apply(Command::SetCycling { cycling: Cycling::Off }).unwrap();
+    (p, track)
+}
+
+#[test]
+fn with_the_cycle_off_a_note_held_at_the_projects_end_ends_there_and_the_end_of_the_take_follows() {
+    let (p, track) = a_bar_long_with_the_cycle_off();
+    let mut take = Take::of(&p, A_LATENCY_OF_25_MS);
+    take.sent(|handle| handle.record(track));
+    take.run(A_BEAT_OF_FRAMES);
+
+    take.down(track, C4);
+    take.run(A_BAR_OF_FRAMES);
+    let held_from = BEAT - LATENCY_TICKS;
+    assert_eq!(take.so_far(), vec![note(track, C4, held_from, BAR - held_from), Recorded::EndOfTake]);
+    assert!(!take.handle.is_recording(), "the take is over at the end");
+
+    take.up(track, C4);
+    assert_eq!(take.so_far(), vec![], "the key let go after the end starts and ends nothing");
 }
 
 #[test]

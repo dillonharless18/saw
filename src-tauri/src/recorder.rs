@@ -304,6 +304,13 @@ mod tests {
             Self::built(&[KEYS], |project| project.set_loop(0, BAR))
         }
 
+        fn a_bar_long_with_the_cycle_off() -> Recording {
+            Self::built(&[KEYS], |project| {
+                project.apply(Command::SetLength { bars: 1 }).unwrap();
+                project.apply(Command::SetCycling { cycling: saw_core::Cycling::Off }).unwrap();
+            })
+        }
+
         fn with_keyboards(names: &[&str]) -> Recording {
             Self::built(names, |_| {})
         }
@@ -870,6 +877,26 @@ mod tests {
 
         assert_eq!(recording.state.keys.recording(), None);
         assert!(!recording.is_recording());
+    }
+
+    #[test]
+    fn with_the_cycle_off_recording_stops_by_itself_at_the_projects_end_and_the_take_is_kept_as_one_undo_step() {
+        let mut recording = Recording::a_bar_long_with_the_cycle_off();
+        recording.record_the_track_showing(0);
+
+        recording.play_a_beat_of(C4);
+        recording.play_a_beat_of(E4);
+        recording.rest(2);
+        let at_the_end = recording.hand_over();
+
+        assert_eq!(at_the_end.len(), 1, "the take joins at the end with no stop");
+        assert!(!recording.is_recording());
+        assert!(!recording.state.engine.lock().unwrap().is_playing(), "the transport stopped itself");
+        assert_eq!(recording.state.keys.recording(), None, "the take is over");
+        assert_eq!(recording.notes_on(0), vec![(C4, 0, BEAT), (E4, BEAT, BEAT)]);
+        assert_eq!(recording.state.session.lock().unwrap().project().length_bars(), 1, "the project is not lengthened");
+        recording.undo();
+        assert_eq!(recording.notes_on(0), vec![], "one undo takes the whole take away");
     }
 
     #[test]

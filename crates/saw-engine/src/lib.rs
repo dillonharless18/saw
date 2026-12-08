@@ -1281,7 +1281,15 @@ impl AudioProcessor {
         self.run_on_past_the_end(next);
         if self.playing {
             self.ran_to_the_end = self.play_in_progress;
+            self.end_the_take_at_the_cycles_end();
             self.stop();
+        }
+    }
+
+    fn end_the_take_at_the_cycles_end(&mut self) {
+        if self.recording.is_some() {
+            self.end_the_take_at(self.cycle_end_tick());
+            self.recording = None;
         }
     }
 

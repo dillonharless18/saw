@@ -130,7 +130,7 @@ fn apply_all_or_nothing(
             Err(error) => return Err(reversed(project, inverse, error)),
         }
     }
-    if let Err(error) = project.heard_within_reach() {
+    if let Err(error) = project.within_what_saves() {
         return Err(reversed(project, inverse, error));
     }
     inverse.reverse();

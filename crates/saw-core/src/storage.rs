@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::commands::looped_clip_shorter_than_a_beat;
 use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
 use crate::{
@@ -871,11 +872,8 @@ fn check_placements(tracks: &[Track], clips: &[(ClipId, Clip)]) -> Result<(), St
 }
 
 fn check_looping_clips_last_a_beat_at_least(tracks: &[Track], clips: &[(ClipId, Clip)], time_signature: TimeSignature) -> Result<(), StorageError> {
-    let lengths = clip_lengths(clips);
-    let beat = time_signature.ticks_per_beat();
-    let mut looped = tracks.iter().flat_map(|t| &t.placements).filter(|placed| placed.loop_ticks > 0);
-    match looped.find(|placed| lengths.get(&placed.clip).is_some_and(|length| *length < beat)) {
-        Some(placed) => Err(damaged(format!("clip {} loops, and is shorter than a beat", placed.clip.0))),
+    match looped_clip_shorter_than_a_beat(tracks, clips, time_signature) {
+        Some(clip) => Err(damaged(format!("clip {} loops, and is shorter than a beat", clip.0))),
         None => Ok(()),
     }
 }

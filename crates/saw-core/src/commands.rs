@@ -3,7 +3,7 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::{
-    Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId, TrackKind,
+    Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, TimeSignature, Track, TrackId, TrackKind,
     clip_name, clip_spans, in_order, track_name,
 };
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
@@ -1624,7 +1624,7 @@ impl Project {
         self.restore_clips(vec![(track, placements)], two_parts_in_the_list(place, (clip, first), (second_part.clip, second)).to_vec())
     }
 
-    pub(crate) fn heard_within_reach(&self) -> Result<(), CommandError> {
+    pub(crate) fn within_what_saves(&self) -> Result<(), CommandError> {
         if let Some(heard) = self.notes_heard_past_reach() {
             return Err(CommandError::TooManyNotesHeard { heard });
         }
@@ -2122,6 +2122,13 @@ impl Project {
     fn note_mut(&mut self, r: NoteRef) -> Option<&mut Note> {
         self.clip_mut(r.clip)?.note_mut(r.note)
     }
+}
+
+pub(crate) fn looped_clip_shorter_than_a_beat(tracks: &[Track], clips: &[(ClipId, Clip)], time_signature: TimeSignature) -> Option<ClipId> {
+    let lengths: HashMap<ClipId, u64> = clips.iter().map(|(id, clip)| (*id, clip.length_ticks)).collect();
+    let beat = time_signature.ticks_per_beat();
+    let mut looped = tracks.iter().flat_map(|track| &track.placements).filter(|placed| placed.loop_ticks > 0);
+    looped.find(|placed| lengths.get(&placed.clip).is_some_and(|length| *length < beat)).map(|placed| placed.clip)
 }
 
 #[cfg(test)]

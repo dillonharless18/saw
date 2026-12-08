@@ -1882,7 +1882,7 @@ impl Session {
     fn refused_on_a_copy(&self, command: &Command) -> Result<(), CommandError> {
         let mut copy = self.project.clone();
         copy.apply(command.clone())?;
-        copy.heard_within_reach()
+        copy.within_what_saves()
     }
 
     fn check_on_a_copy(&self, command: &Command) -> Result<(), TrackChangeError> {
@@ -2286,7 +2286,7 @@ impl Session {
             let added_at = tick_of_note_added(&command);
             applied.apply_in_a_run(command, &mut lookup).map_err(|reason| Refusal { position: self.position_of_note_added(added_at), reason })?;
         }
-        applied.heard_within_reach().map_err(|reason| Refusal { position: String::new(), reason })?;
+        applied.within_what_saves().map_err(|reason| Refusal { position: String::new(), reason })?;
         Ok(applied)
     }
 

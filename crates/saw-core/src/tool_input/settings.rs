@@ -300,38 +300,30 @@ fn bars_in_order(start_bar: u32, end_bar: u32) -> Option<(u32, u32)> {
 }
 
 fn clip_change_asked(fields: Fields) -> Option<ClipChangeAsked> {
-    let bar = |field: &str| fields.needed(field, bar_number);
+    let operation = fields.needed("operation", text)?;
+    let track = named(fields, "track")?;
+    if operation == "create" {
+        return clip_created(fields, track);
+    }
+    let bar = fields.needed("bar", bar_number)?;
+    let bar_named = |field: &str| fields.needed(field, bar_number);
     let bar_if_given = |field: &str| fields.optional(field, bar_number);
-    Some(match fields.needed("operation", text)? {
-        "split" => ClipChangeAsked::Split { track: named(fields, "track")?, bar: bar("bar")? },
-        "rename" => ClipChangeAsked::Rename { track: named(fields, "track")?, bar: bar("bar")?, name: trimmed(&named(fields, "name")?) },
-        "delete" => ClipChangeAsked::Delete { track: named(fields, "track")?, bar: bar("bar")? },
-        "move" => ClipChangeAsked::Move {
-            track: named(fields, "track")?,
-            bar: bar("bar")?,
-            to_bar: bar("to_bar")?,
-            to_track: named_if_given(fields, "to_track")?,
-        },
-        "duplicate" => ClipChangeAsked::Duplicate {
-            track: named(fields, "track")?,
-            bar: bar("bar")?,
-            to_bar: bar_if_given("to_bar")?,
-            to_track: named_if_given(fields, "to_track")?,
-        },
-        "resize" => ClipChangeAsked::Resize {
-            track: named(fields, "track")?,
-            bar: bar("bar")?,
-            start_bar: bar_if_given("start_bar")?,
-            end_bar: bar_if_given("end_bar")?,
-        },
-        "loop" => ClipChangeAsked::Loop { track: named(fields, "track")?, bar: bar("bar")?, end_bar: bar("end_bar")? },
-        "unloop" => ClipChangeAsked::Unloop { track: named(fields, "track")?, bar: bar("bar")? },
-        "create" => {
-            let (start_bar, end_bar) = bars_in_order(bar("start_bar")?, bar("end_bar")?)?;
-            ClipChangeAsked::Create { track: named(fields, "track")?, start_bar, end_bar, name: named_if_given(fields, "name")?.unwrap_or_default() }
-        }
+    Some(match operation {
+        "split" => ClipChangeAsked::Split { track, bar },
+        "rename" => ClipChangeAsked::Rename { track, bar, name: trimmed(&named(fields, "name")?) },
+        "delete" => ClipChangeAsked::Delete { track, bar },
+        "move" => ClipChangeAsked::Move { track, bar, to_bar: bar_named("to_bar")?, to_track: named_if_given(fields, "to_track")? },
+        "duplicate" => ClipChangeAsked::Duplicate { track, bar, to_bar: bar_if_given("to_bar")?, to_track: named_if_given(fields, "to_track")? },
+        "resize" => ClipChangeAsked::Resize { track, bar, start_bar: bar_if_given("start_bar")?, end_bar: bar_if_given("end_bar")? },
+        "loop" => ClipChangeAsked::Loop { track, bar, end_bar: bar_named("end_bar")? },
+        "unloop" => ClipChangeAsked::Unloop { track, bar },
         _ => return None,
     })
+}
+
+fn clip_created(fields: Fields, track: String) -> Option<ClipChangeAsked> {
+    let (start_bar, end_bar) = bars_in_order(fields.needed("start_bar", bar_number)?, fields.needed("end_bar", bar_number)?)?;
+    Some(ClipChangeAsked::Create { track, start_bar, end_bar, name: named_if_given(fields, "name")?.unwrap_or_default() })
 }
 
 const CHANGE_CLIP_NEEDS: &str = "INVALID_INPUT: change_clip needs operation with what it acts on: split with track (its name) and bar \

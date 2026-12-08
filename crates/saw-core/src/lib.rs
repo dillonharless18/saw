@@ -544,7 +544,7 @@ pub struct Project {
     record_input: RecordInput,
     key_snap: bool,
     master_volume: u8,
-    reverb_room: ReverbRoom,
+    reverb_settings: ReverbSettings,
     next_id: u32,
 }
 
@@ -564,7 +564,7 @@ impl Project {
             record_input: RecordInput::Keys,
             key_snap: false,
             master_volume: MASTER_AT_REST,
-            reverb_room: ReverbRoom::AT_REST,
+            reverb_settings: ReverbSettings::AT_REST,
             next_id: 1,
         };
         Self { loop_range: project.whole_project_cycle(), ..project }
@@ -916,8 +916,8 @@ mod midi_file;
 mod mix;
 mod named_notes;
 mod pan;
-mod reverb_room;
 mod reverb_send;
+mod reverb_settings;
 mod sound;
 mod notation;
 mod outside_agent;
@@ -947,8 +947,8 @@ pub use commands::{BarSpan, Command, CommandError, NoNotesOnAudio};
 pub use drag::LiveSetting;
 pub use glide::{GlideTime, MAX_GLIDE_MS};
 pub use pan::{HARD_SIDE, Pan};
-pub use reverb_room::{MOST_REVERB, REVERB_AT_REST, ReverbPart};
-use reverb_room::ReverbRoom;
+pub use reverb_settings::{MOST_REVERB, REVERB_AT_REST, ReverbPart};
+use reverb_settings::ReverbSettings;
 pub use reverb_send::{MOST_SENT, ReverbSend};
 pub use history::History;
 pub use hummed::{PlacedSungNote, heard_note, hummed_pass};

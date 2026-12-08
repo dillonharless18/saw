@@ -10,7 +10,7 @@ use crate::glide::{GlideTime, MAX_GLIDE_MS};
 use crate::pan::{HARD_SIDE, Pan};
 use crate::reverb_send::{MOST_SENT, ReverbSend};
 use crate::mix::MASTER_AT_REST;
-use crate::reverb_room::ReverbPart;
+use crate::reverb_settings::ReverbPart;
 use crate::cut::{Cut, LoopCut, cuts_over, cuts_under, loops_cut_short, parts_added};
 use crate::repeats::RepeatsHeard;
 use crate::notation::{its_notes, join_with_and, pads_with_pitches, quoted_name};

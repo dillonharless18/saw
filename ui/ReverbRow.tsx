@@ -1,6 +1,6 @@
 import type { ReverbPart } from "./bridge";
 import { Slider } from "./Slider";
-import { MOST_REVERB, REVERB_AT_REST, REVERB_PARTS } from "./reverbRoom";
+import { MOST_REVERB, REVERB_AT_REST, REVERB_PARTS } from "./reverbSettings";
 
 export interface ReverbRowProps {
   size: number;

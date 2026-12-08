@@ -1,7 +1,7 @@
 import { AUDIO, isBringBackRefused, type Bridge, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView } from "../bridge";
 import { messageOf } from "../errors";
 import { HARD_SIDE } from "../pan";
-import { MOST_REVERB } from "../reverbRoom";
+import { MOST_REVERB } from "../reverbSettings";
 import { MOST_SENT } from "../reverbSend";
 import { NO_VIEW_CHANGE, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
@@ -376,13 +376,13 @@ export function setProjectTool(
           reverb_size: {
             type: "integer",
             description:
-              `The size of the shared reverb's room: 0 (a small room) to ${MOST_REVERB} (a large hall), or ${LEAVE_VOLUME} to leave it. ` +
+              `The shared reverb's size: 0 (a small room) to ${MOST_REVERB} (a large hall), or ${LEAVE_VOLUME} to leave it. ` +
               "Only when the user asks for a bigger or smaller room.",
           },
           reverb_mix: {
             type: "integer",
             description:
-              `How loud the shared reverb is heard, over every track sent to it: 0 (none) to ${MOST_REVERB}, or ${LEAVE_VOLUME} to leave it. ` +
+              `How loud the shared reverb is heard, over every track sent to it: 0 (none of it heard) to ${MOST_REVERB}, or ${LEAVE_VOLUME} to leave it. ` +
               "Only when the user asks for more or less reverb overall; more on one track is that track's send, with change_track.",
           },
         },

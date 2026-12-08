@@ -9,7 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::commands::{clip_lengths, looped_clip_shorter_than_a_beat};
 use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
-use crate::reverb_room::ReverbRoom;
+use crate::reverb_settings::ReverbSettings;
 use crate::{
     AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
     HARD_SIDE, MASTER_AT_REST, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, Project, ReverbSend, REST_VOLUME, REVERB_AT_REST, RecordInput, ReverbPart, Sound, TimeSignature, Track, TrackId, TrackKind,
@@ -729,7 +729,7 @@ impl ProjectFile {
         let time_signature = self.time_signature.into_time_signature()?;
         check_tempo(self.tempo_bpm)?;
         check_master_volume(self.master_volume)?;
-        let reverb_room = reverb_room_of(self.reverb_size, self.reverb_mix)?;
+        let reverb_settings = reverb_settings_of(self.reverb_size, self.reverb_mix)?;
         check_length(self.length_bars)?;
         let loop_range = self.loop_range.inside(project_length_ticks(self.length_bars, time_signature))?;
         check_cycle_length(loop_range, time_signature)?;
@@ -759,7 +759,7 @@ impl ProjectFile {
             record_input: self.record_input,
             key_snap: self.key_snap,
             master_volume: self.master_volume,
-            reverb_room,
+            reverb_settings,
             next_id: self.next_id,
         };
         check_heard_notes(&project)?;
@@ -801,12 +801,12 @@ fn check_master_volume(percent: u8) -> Result<(), StorageError> {
     Ok(())
 }
 
-fn reverb_room_of(size: u8, mix: u8) -> Result<ReverbRoom, StorageError> {
-    let read = |room: ReverbRoom, part: ReverbPart, percent: u8| {
-        room.with(part, percent)
+fn reverb_settings_of(size: u8, mix: u8) -> Result<ReverbSettings, StorageError> {
+    let read = |settings: ReverbSettings, part: ReverbPart, percent: u8| {
+        settings.with(part, percent)
             .ok_or_else(|| damaged(format!("the reverb's {} is {percent}; it must be 0 to {MOST_REVERB}", part.in_words())))
     };
-    read(read(ReverbRoom::AT_REST, ReverbPart::Size, size)?, ReverbPart::Mix, mix)
+    read(read(ReverbSettings::AT_REST, ReverbPart::Size, size)?, ReverbPart::Mix, mix)
 }
 
 fn check_length(length_bars: u32) -> Result<(), StorageError> {

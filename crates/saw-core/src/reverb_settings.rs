@@ -26,16 +26,16 @@ impl ReverbPart {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ReverbRoom {
+pub(crate) struct ReverbSettings {
     size: u8,
     mix: u8,
 }
 
-impl ReverbRoom {
-    pub(crate) const AT_REST: ReverbRoom = ReverbRoom { size: REVERB_AT_REST, mix: REVERB_AT_REST };
+impl ReverbSettings {
+    pub(crate) const AT_REST: ReverbSettings = ReverbSettings { size: REVERB_AT_REST, mix: REVERB_AT_REST };
 
-    pub(crate) fn of(size: u8, mix: u8) -> Option<ReverbRoom> {
-        (size <= MOST_REVERB && mix <= MOST_REVERB).then_some(ReverbRoom { size, mix })
+    pub(crate) fn of(size: u8, mix: u8) -> Option<ReverbSettings> {
+        (size <= MOST_REVERB && mix <= MOST_REVERB).then_some(ReverbSettings { size, mix })
     }
 
     pub(crate) fn part(self, part: ReverbPart) -> u8 {
@@ -45,23 +45,23 @@ impl ReverbRoom {
         }
     }
 
-    pub(crate) fn with(self, part: ReverbPart, percent: u8) -> Option<ReverbRoom> {
+    pub(crate) fn with(self, part: ReverbPart, percent: u8) -> Option<ReverbSettings> {
         match part {
-            ReverbPart::Size => ReverbRoom::of(percent, self.mix),
-            ReverbPart::Mix => ReverbRoom::of(self.size, percent),
+            ReverbPart::Size => ReverbSettings::of(percent, self.mix),
+            ReverbPart::Mix => ReverbSettings::of(self.size, percent),
         }
     }
 }
 
 impl Project {
     pub fn reverb(&self, part: ReverbPart) -> u8 {
-        self.reverb_room.part(part)
+        self.reverb_settings.part(part)
     }
 
     pub(crate) fn replace_reverb(&mut self, part: ReverbPart, percent: u8) -> Result<u8, CommandError> {
-        let room = self.reverb_room.with(part, percent).ok_or(CommandError::BadReverb { part })?;
+        let settings = self.reverb_settings.with(part, percent).ok_or(CommandError::BadReverb { part })?;
         let was = self.reverb(part);
-        self.reverb_room = room;
+        self.reverb_settings = settings;
         Ok(was)
     }
 }

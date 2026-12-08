@@ -26,7 +26,7 @@ import {
 import { changeFrom, operationsChecking, type Operation } from "./operationFields";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import { HARD_SIDE } from "../pan";
-import { MOST_REVERB } from "../reverbRoom";
+import { MOST_REVERB } from "../reverbSettings";
 import { MOST_SENT } from "../reverbSend";
 import type { Bars, ViewChange } from "../viewChange";
 import { SOUNDS } from "./fakeBridge";

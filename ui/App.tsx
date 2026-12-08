@@ -40,7 +40,7 @@ import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
 import { MASTER_AT_REST } from "./MasterRow";
 import { masterSlider } from "./masterSlider";
-import { REVERB_AT_REST } from "./reverbRoom";
+import { REVERB_AT_REST } from "./reverbSettings";
 import { reverbSliders } from "./reverbSliders";
 import { useLiveSlider } from "./useLiveSlider";
 import { trackSliders } from "./trackSliders";

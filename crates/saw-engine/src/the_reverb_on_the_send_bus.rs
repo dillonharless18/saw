@@ -1,4 +1,4 @@
-use saw_core::{Pad, Project, ReverbPart, Sound, TrackId, TrackSetting};
+use saw_core::{Command, Pad, Project, ReverbPart, Sound, TrackId, TrackSetting};
 
 use crate::counting::allocations_and_frees_while;
 use crate::each_track_on_its_own_strip::{
@@ -251,15 +251,15 @@ fn a_track_muted_in_the_project_takes_its_reverb_with_it() {
 }
 
 fn with_the_reverb_at(mut p: Project, size: u8, mix: u8) -> Project {
-    p.apply(saw_core::Command::SetReverb { part: ReverbPart::Size, percent: size }).unwrap();
-    p.apply(saw_core::Command::SetReverb { part: ReverbPart::Mix, percent: mix }).unwrap();
+    p.apply(Command::SetReverb { part: ReverbPart::Size, percent: size }).unwrap();
+    p.apply(Command::SetReverb { part: ReverbPart::Mix, percent: mix }).unwrap();
     p
 }
 
 #[test]
 fn the_reverbs_size_and_mix_in_the_project_are_what_the_reverb_plays_at() {
     let (mut p, track) = a_snare_at(0);
-    p.apply(saw_core::Command::SetTrackSend { track, send: 100 }).unwrap();
+    p.apply(Command::SetTrackSend { track, send: 100 }).unwrap();
     for (size, mix, as_set) in [(0, 50, SMALL), (100, 50, LARGE), (50, 0, SILENT_MIX), (100, 100, LARGE_AND_LOUD), (50, 50, ReverbSetting::AT_REST)] {
         let from_the_project = with_the_reverb_at(p.clone(), size, mix);
         let heard = played(&mut settled_then_playing(sequence_of(&from_the_project)).1, A_SECOND);

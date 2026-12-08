@@ -293,8 +293,12 @@ describe("what Claude can do to the project", () => {
     expect(Object.keys(properties).slice(-3)).toEqual(["master_volume", "reverb_size", "reverb_mix"]);
     expect(properties.reverb_size.type).toBe("integer");
     expect(properties.reverb_mix.type).toBe("integer");
+    expect(Object.keys(properties)).toHaveLength(12);
     expect(required).toEqual(Object.keys(properties));
     expect(tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
+    const offered = whatTheApiCounts(tools);
+    expect(offered.optional).toEqual([]);
+    expect(offered.ofMoreThanOneType).toBe(0);
   });
 
   it("is told a bigger room is the size, less reverb overall the mix, and more on one track that track's send", () => {

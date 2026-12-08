@@ -190,3 +190,29 @@ fn a_reading_let_go_of_unwatched_still_puts_its_audio_in_the_pool() {
 
     assert_eq!(held.map(|b| b.frames().to_vec()), Some(vec![Stereo { left: 0.5, right: -0.5 }; 10]));
 }
+
+#[test]
+fn a_file_whose_header_names_a_rate_outside_what_is_read_is_refused_as_not_decodable_and_nothing_is_held() {
+    const BELOW_THE_LOWEST: u32 = 999;
+    const ABOVE_THE_HIGHEST: u32 = 768_001;
+    const FAR_ABOVE: u32 = 10_000_019;
+    for rate in [1, BELOW_THE_LOWEST, ABOVE_THE_HIGHEST, FAR_ABOVE] {
+        let pool = AudioPool::new(DEVICE_RATE);
+
+        let refused = pool.read_from(AudioId::new("take"), move || Ok(Cursor::new(wav_bytes(rate, 1)))).finished();
+
+        assert!(matches!(refused, Err(ReadError::CannotDecode(_))), "{rate}: {refused:?}");
+        assert!(pool.buffer(&AudioId::new("take")).is_none(), "{rate}");
+    }
+}
+
+#[test]
+fn a_file_at_the_lowest_or_the_highest_rate_read_is_read() {
+    for rate in [1_000, 768_000] {
+        let pool = AudioPool::new(DEVICE_RATE);
+
+        let read = pool.read_from(AudioId::new("take"), move || Ok(Cursor::new(wav_bytes(rate, 1_000)))).finished();
+
+        assert!(read.is_ok(), "{rate}: {read:?}");
+    }
+}

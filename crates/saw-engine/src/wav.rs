@@ -1,6 +1,8 @@
 use std::io::{Cursor, Read};
+use std::ops::RangeInclusive;
 
 use hound::{SampleFormat, WavReader, WavSpec, WavWriter};
+use saw_core::storage::MAX_AUDIO_RATE;
 
 use crate::stereo::Stereo;
 
@@ -9,6 +11,7 @@ const WRITTEN_BITS: u16 = 24;
 const STEPS_TO_FULL_SCALE_IN_24_BITS: i32 = 1 << (WRITTEN_BITS - 1);
 const LOWEST_24_BIT_SAMPLE: i32 = -STEPS_TO_FULL_SCALE_IN_24_BITS;
 const HIGHEST_24_BIT_SAMPLE: i32 = STEPS_TO_FULL_SCALE_IN_24_BITS - 1;
+const RATES_READ: RangeInclusive<u32> = 1_000..=MAX_AUDIO_RATE;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Decoded {
@@ -25,8 +28,20 @@ pub enum ReadError {
 pub fn wav_frames(reader: impl Read) -> Result<Decoded, ReadError> {
     let mut wav = WavReader::new(reader).map_err(cannot_decode)?;
     let spec = wav.spec();
+    check_rate_read(spec.sample_rate)?;
     let samples = full_scale_samples(&mut wav, spec)?;
     Ok(Decoded { frames: in_frames(&samples, spec.channels), rate: spec.sample_rate })
+}
+
+fn check_rate_read(rate: u32) -> Result<(), ReadError> {
+    if !RATES_READ.contains(&rate) {
+        return Err(ReadError::CannotDecode(format!(
+            "its rate is {rate} a second, and SAW reads audio from {} to {} a second",
+            RATES_READ.start(),
+            RATES_READ.end()
+        )));
+    }
+    Ok(())
 }
 
 fn full_scale_samples(wav: &mut WavReader<impl Read>, spec: WavSpec) -> Result<Vec<f32>, ReadError> {

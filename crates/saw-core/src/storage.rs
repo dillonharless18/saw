@@ -247,7 +247,7 @@ impl ClipKindFile {
     }
 }
 
-const MAX_AUDIO_RATE: u32 = 768_000;
+pub const MAX_AUDIO_RATE: u32 = 768_000;
 
 #[derive(Serialize, Deserialize)]
 struct NoteFile {

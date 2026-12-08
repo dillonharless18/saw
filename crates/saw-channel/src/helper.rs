@@ -49,46 +49,70 @@ async fn write_line(to: &mut (impl AsyncWrite + Unpin), line: &str) -> io::Resul
     to.flush().await
 }
 
-async fn sent(sending: Vec<To>, app: &mut (impl AsyncWrite + Unpin), behind: &mut Behind) -> io::Result<bool> {
-    let mut behind_took_all = true;
-    for to in sending {
-        match to {
-            To::App(line) => write_line(app, &line).await?,
-            To::Behind(line) => behind_took_all &= write_line(&mut behind.to, &line).await.is_ok(),
+struct Helping<App> {
+    relay: Relay,
+    app: App,
+    behind: Behind,
+}
+
+impl<App: AsyncWrite + Unpin> Helping<App> {
+    async fn sent(&mut self, sending: Vec<To>) -> io::Result<bool> {
+        let mut behind_took_all = true;
+        for to in sending {
+            match to {
+                To::App(line) => write_line(&mut self.app, &line).await?,
+                To::Behind(line) => behind_took_all &= write_line(&mut self.behind.to, &line).await.is_ok(),
+            }
         }
+        Ok(behind_took_all)
     }
-    Ok(behind_took_all)
+
+    async fn now_behind(&mut self, now: Behind) -> io::Result<()> {
+        let was = std::mem::replace(&mut self.behind, now).server;
+        let sending = self.relay.behind_changed(was);
+        self.sent(sending).await?;
+        Ok(())
+    }
+
+    async fn line_from_app<Reached>(&mut self, line: &str, reach: impl Fn() -> Reached) -> io::Result<()>
+    where
+        Reached: Future<Output = Option<Behind>>,
+    {
+        if self.behind.server == Server::StandIn && let Some(saw) = reach().await {
+            self.now_behind(saw).await?;
+        }
+        let to_behind = self.relay.from_app(line);
+        if !self.sent(vec![to_behind]).await? {
+            self.now_behind(stand_in()).await?;
+        }
+        Ok(())
+    }
+
+    async fn line_from_behind(&mut self, line: io::Result<Option<String>>) -> io::Result<()> {
+        let Ok(Some(line)) = line else {
+            return self.now_behind(stand_in()).await;
+        };
+        let to_app = self.relay.from_behind(&line).into_iter().collect();
+        self.sent(to_app).await?;
+        Ok(())
+    }
 }
 
-async fn changed(relay: &mut Relay, app: &mut (impl AsyncWrite + Unpin), behind: &mut Behind, now: Behind) -> io::Result<()> {
-    let was = std::mem::replace(behind, now).server;
-    sent(relay.behind_changed(was), app, behind).await?;
-    Ok(())
-}
-
-pub async fn help<Reach, Reached>(app_in: impl AsyncRead + Unpin, mut app_out: impl AsyncWrite + Unpin, reach: Reach) -> io::Result<()>
+pub async fn help<Reach, Reached>(app_in: impl AsyncRead + Unpin, app_out: impl AsyncWrite + Unpin, reach: Reach) -> io::Result<()>
 where
     Reach: Fn() -> Reached,
     Reached: Future<Output = Option<Behind>>,
 {
-    let mut relay = Relay::default();
     let mut from_app = BufReader::new(app_in).lines();
-    let mut behind = reach().await.unwrap_or_else(stand_in);
+    let behind = reach().await.unwrap_or_else(stand_in);
+    let mut helping = Helping { relay: Relay::default(), app: app_out, behind };
     loop {
         tokio::select! {
             line = from_app.next_line() => {
                 let Some(line) = line? else { return Ok(()) };
-                if behind.server == Server::StandIn && let Some(saw) = reach().await {
-                    changed(&mut relay, &mut app_out, &mut behind, saw).await?;
-                }
-                if !sent(vec![relay.from_app(&line)], &mut app_out, &mut behind).await? {
-                    changed(&mut relay, &mut app_out, &mut behind, stand_in()).await?;
-                }
+                helping.line_from_app(&line, &reach).await?;
             }
-            line = behind.from.next_line() => match line {
-                Ok(Some(line)) => sent(relay.from_behind(&line).into_iter().collect(), &mut app_out, &mut behind).await.map(|_| ())?,
-                _ => changed(&mut relay, &mut app_out, &mut behind, stand_in()).await?,
-            }
+            line = helping.behind.from.next_line() => helping.line_from_behind(line).await?,
         }
     }
 }

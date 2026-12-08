@@ -1,11 +1,12 @@
 use std::io::Cursor;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+use saw_core::storage;
 use saw_core::{AudioSource, Clip, Command, Project, TimeSignature, TrackKind};
-use saw_engine::{AudioId, AudioPool, READERS_AT_ONCE, Stereo, audio_files, audio_to_read, wav_file};
+use saw_engine::{AudioId, AudioPool, FileToRead, READERS_AT_ONCE, ReadError, Stereo, audio_files, grouped_by_file, wav_file};
 
 const DEVICE_RATE: u32 = 48_000;
 const BAR: u64 = 3_840;
@@ -34,6 +35,10 @@ fn folder_with_one_take(test: &str) -> PathBuf {
     folder
 }
 
+fn to_read_in(folder: &Path, project: &Project) -> (Vec<FileToRead>, Vec<ReadError>) {
+    grouped_by_file(audio_files(project).into_iter().map(|file| (file, storage::audio_file_to_read(folder, file))))
+}
+
 #[test]
 fn every_name_that_reaches_one_file_is_read_once_and_holds_the_same_buffer() {
     let folder = folder_with_one_take("names-for-one-file");
@@ -42,7 +47,7 @@ fn every_name_that_reaches_one_file_is_read_once_and_holds_the_same_buffer() {
     let project = one_clip_a_bar_naming(&names);
     let pool = AudioPool::new(DEVICE_RATE);
 
-    let (to_read, refused) = audio_to_read(&folder, &audio_files(&project));
+    let (to_read, refused) = to_read_in(&folder, &project);
     let refused_while_reading = pool.read_each(to_read.clone());
 
     assert!(refused.is_empty() && refused_while_reading.is_empty(), "{refused:?} {refused_while_reading:?}");
@@ -57,7 +62,7 @@ fn a_name_that_reaches_no_readable_file_is_refused_and_the_others_are_read() {
     let folder = folder_with_one_take("one-missing");
     let project = one_clip_a_bar_naming(&[TAKE, "audio/missing.wav"]);
 
-    let (to_read, refused) = audio_to_read(&folder, &audio_files(&project));
+    let (to_read, refused) = to_read_in(&folder, &project);
 
     assert_eq!(to_read.iter().map(|file| file.names.clone()).collect::<Vec<_>>(), vec![vec![AudioId::new(TAKE)]]);
     assert_eq!(refused.len(), 1);

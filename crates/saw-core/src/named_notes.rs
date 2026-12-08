@@ -43,7 +43,7 @@ struct OnTheTrack<'a> {
     track: &'a Track,
     sound: Sound,
     notes: Vec<TimelineNote>,
-    at: HashMap<(u64, u8), Vec<NoteRef>>,
+    at_place: HashMap<(u64, u8), Vec<NoteRef>>,
     by_id: HashMap<NoteRef, usize>,
     in_timeline_order: Vec<usize>,
     repeats: Vec<Repeating>,
@@ -52,15 +52,15 @@ struct OnTheTrack<'a> {
 
 impl<'a> OnTheTrack<'a> {
     fn new(track: &'a Track, sound: Sound, notes: Vec<TimelineNote>, repeats: Vec<Repeating>) -> Self {
-        let mut at: HashMap<(u64, u8), Vec<NoteRef>> = HashMap::new();
+        let mut at_place: HashMap<(u64, u8), Vec<NoteRef>> = HashMap::new();
         let mut by_id = HashMap::new();
         for (index, note) in notes.iter().enumerate() {
-            at.entry((note.start_tick, note.pitch)).or_default().push(note.id);
+            at_place.entry((note.start_tick, note.pitch)).or_default().push(note.id);
             by_id.entry(note.id).or_insert(index);
         }
         let mut in_timeline_order: Vec<usize> = (0..notes.len()).collect();
         in_timeline_order.sort_by_key(|index| notes[*index].timeline_order());
-        OnTheTrack { track, sound, notes, at, by_id, in_timeline_order, repeats, played_in_repeats: OnceCell::new() }
+        OnTheTrack { track, sound, notes, at_place, by_id, in_timeline_order, repeats, played_in_repeats: OnceCell::new() }
     }
 
     fn repeats_covering(&self, tick: u64) -> Option<&Repeating> {
@@ -79,12 +79,12 @@ impl<'a> OnTheTrack<'a> {
         let mut before = from;
         let mut taken_before = 0;
         while taken_before < NEAREST_TO_NAME && before > 0 {
-            let at = start_of(&order[before - 1]);
-            let first_at = order[..before].partition_point(|index| start_of(index) < at);
-            let take = (NEAREST_TO_NAME - taken_before).min(before - first_at);
-            nearest.extend(order[first_at..first_at + take].iter().map(|index| &self.notes[*index]));
+            let latest_start = start_of(&order[before - 1]);
+            let first_starting_then = order[..before].partition_point(|index| start_of(index) < latest_start);
+            let take = (NEAREST_TO_NAME - taken_before).min(before - first_starting_then);
+            nearest.extend(order[first_starting_then..first_starting_then + take].iter().map(|index| &self.notes[*index]));
             taken_before += take;
-            before = first_at;
+            before = first_starting_then;
         }
         nearest.sort_by_key(|note| (note.start_tick.abs_diff(tick), note.timeline_order()));
         nearest.truncate(NEAREST_TO_NAME);
@@ -145,7 +145,7 @@ impl Project {
         let (position, pitch) = position_and_pitch_of(line)?;
         let tick = self.parse_position(position)?;
         let pitch = pitch_or_pad(&pitch, on.sound)?;
-        if let Some(there) = on.at.get(&(tick, pitch)) {
+        if let Some(there) = on.at_place.get(&(tick, pitch)) {
             return Ok(there.clone());
         }
         match on.repeats_covering(tick) {

@@ -2132,10 +2132,14 @@ impl Project {
 }
 
 pub(crate) fn looped_clip_shorter_than_a_beat(tracks: &[Track], clips: &[(ClipId, Clip)], time_signature: TimeSignature) -> Option<ClipId> {
-    let lengths: HashMap<ClipId, u64> = clips.iter().map(|(id, clip)| (*id, clip.length_ticks)).collect();
+    let lengths = clip_lengths(clips);
     let beat = time_signature.ticks_per_beat();
     let mut looped = tracks.iter().flat_map(|track| &track.placements).filter(|placed| placed.loop_ticks > 0);
     looped.find(|placed| lengths.get(&placed.clip).is_some_and(|length| *length < beat)).map(|placed| placed.clip)
+}
+
+pub(crate) fn clip_lengths(clips: &[(ClipId, Clip)]) -> HashMap<ClipId, u64> {
+    clips.iter().map(|(id, clip)| (*id, clip.length_ticks)).collect()
 }
 
 #[cfg(test)]

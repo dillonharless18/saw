@@ -61,7 +61,7 @@ mod the_metronome;
 #[cfg(test)]
 mod the_strips_meet_on_the_master_bus;
 
-pub use audio_clips::{audio_files, audio_regions, audio_to_read};
+pub use audio_clips::{audio_files, audio_regions, grouped_by_file};
 pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
 pub use effect::Effect;
 pub use hum::{Heard, SungNote, hear, hear_analysed_at, hear_latest};

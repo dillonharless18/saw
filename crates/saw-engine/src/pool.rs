@@ -43,7 +43,7 @@ enum Outcome {
 }
 
 impl Reading {
-    pub fn refused(error: ReadError) -> Self {
+    fn refused(error: ReadError) -> Self {
         Reading(Outcome::Already(Err(error)))
     }
 
@@ -91,20 +91,26 @@ impl AudioPool {
         &self,
         files: impl IntoIterator<Item = (Vec<AudioId>, impl FnOnce() -> io::Result<R> + Send + 'static)>,
     ) -> Vec<ReadError> {
-        let mut files = files.into_iter().filter_map(|(names, open)| Some((names.split_first().map(|(id, also)| (id.clone(), also.to_vec()))?, open)));
+        let mut files = files.into_iter().filter_map(|(names, open)| Some((first_and_rest(names)?, open)));
         let mut refused = Vec::new();
         loop {
             let at_once: Vec<(Vec<AudioId>, Reading)> =
-                files.by_ref().take(READERS_AT_ONCE).map(|((id, also), open)| (also, self.read_from(id, open))).collect();
+                files.by_ref().take(READERS_AT_ONCE).map(|((first, rest), open)| (rest, self.read_from(first, open))).collect();
             if at_once.is_empty() {
                 return refused;
             }
-            for (also, reading) in at_once {
+            for (other_names, reading) in at_once {
                 match reading.finished() {
-                    Ok(buffer) => also.into_iter().for_each(|name| drop(self.kept(name, buffer.clone()))),
+                    Ok(buffer) => self.hold_under_each(other_names, &buffer),
                     Err(error) => refused.push(error),
                 }
             }
+        }
+    }
+
+    fn hold_under_each(&self, names: Vec<AudioId>, buffer: &SampleBuffer) {
+        for name in names {
+            self.kept(name, buffer.clone());
         }
     }
 
@@ -119,6 +125,14 @@ impl AudioPool {
     fn held(&self) -> MutexGuard<'_, Held> {
         self.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+fn first_and_rest(mut names: Vec<AudioId>) -> Option<(AudioId, Vec<AudioId>)> {
+    if names.is_empty() {
+        return None;
+    }
+    let first = names.remove(0);
+    Some((first, names))
 }
 
 fn cannot_open(error: io::Error) -> ReadError {

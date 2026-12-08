@@ -11,7 +11,8 @@ const WRITTEN_BITS: u16 = 24;
 const STEPS_TO_FULL_SCALE_IN_24_BITS: i32 = 1 << (WRITTEN_BITS - 1);
 const LOWEST_24_BIT_SAMPLE: i32 = -STEPS_TO_FULL_SCALE_IN_24_BITS;
 const HIGHEST_24_BIT_SAMPLE: i32 = STEPS_TO_FULL_SCALE_IN_24_BITS - 1;
-const RATES_READ: RangeInclusive<u32> = 1_000..=MAX_AUDIO_RATE;
+const LOWEST_RATE_READ: u32 = 1_000;
+const RATES_READ: RangeInclusive<u32> = LOWEST_RATE_READ..=MAX_AUDIO_RATE;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Decoded {

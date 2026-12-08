@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::io;
 
-use saw_core::storage::{self, FileIdentity};
+use saw_core::storage::{AudioFileFound, FileIdentity};
 use saw_core::{AudioSource, ClipOnTimeline, FrameClock, Project, Track};
 
 use crate::pool::{AudioId, FileToRead};
@@ -14,17 +14,17 @@ pub fn audio_files(project: &Project) -> Vec<&str> {
     placed_audio(project).map(|(_, source)| source.file.as_str()).filter(|file| listed.insert(*file)).collect()
 }
 
-pub fn audio_to_read(folder: &Path, files: &[&str]) -> (Vec<FileToRead>, Vec<ReadError>) {
+pub fn grouped_by_file<'a>(found: impl IntoIterator<Item = (&'a str, io::Result<AudioFileFound>)>) -> (Vec<FileToRead>, Vec<ReadError>) {
     let mut to_read: Vec<FileToRead> = Vec::new();
-    let mut at: HashMap<FileIdentity, usize> = HashMap::new();
+    let mut read_as: HashMap<FileIdentity, usize> = HashMap::new();
     let mut refused = Vec::new();
-    for file in files {
-        match storage::audio_file_to_read(folder, file) {
-            Ok(found) => match at.get(&found.identity) {
-                Some(index) => to_read[*index].names.push(AudioId::new(*file)),
+    for (name, found) in found {
+        match found {
+            Ok(found) => match read_as.get(&found.identity) {
+                Some(index) => to_read[*index].names.push(AudioId::new(name)),
                 None => {
-                    at.insert(found.identity, to_read.len());
-                    to_read.push(FileToRead { names: vec![AudioId::new(*file)], path: found.path });
+                    read_as.insert(found.identity, to_read.len());
+                    to_read.push(FileToRead { names: vec![AudioId::new(name)], path: found.path });
                 }
             },
             Err(error) => refused.push(ReadError::CannotOpen(error.to_string())),
@@ -175,10 +175,10 @@ mod tests {
     #[test]
     fn a_start_too_far_into_its_file_to_place_makes_no_sound_and_no_overflow() {
         const LOWEST_RATE: u32 = 1;
-        const A_START_THAT_WRAPS_TO_JUST_BELOW_THE_LAST_FRAME: u64 = 31_897_494_960_789_433;
+        const A_START_PAST_ANY_FRAME_A_BUFFER_HOLDS: u64 = 31_897_494_960_789_433;
         let mut project = bars_long(8);
         let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
-        let clip = project.add_clip(Clip::audio(BAR, source(TAKE, A_START_THAT_WRAPS_TO_JUST_BELOW_THE_LAST_FRAME, 1, LOWEST_RATE)));
+        let clip = project.add_clip(Clip::audio(BAR, source(TAKE, A_START_PAST_ANY_FRAME_A_BUFFER_HOLDS, 1, LOWEST_RATE)));
         project.place(vocals, ClipPlacement { offset_ticks: BEAT, ..ClipPlacement::at(clip, BAR) });
 
         let region = &audio_regions(&project, DEVICE, every_file_known(&buffer()))[0];

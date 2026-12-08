@@ -3,7 +3,7 @@ use std::time::SystemTime;
 
 use saw_core::storage::{self, ChatEntry, StorageError};
 use saw_core::{Project, SavePoint, Session, SetAside};
-use saw_engine::{AudioPool, ReadError, audio_files, audio_to_read};
+use saw_engine::{AudioPool, ReadError, audio_files, grouped_by_file};
 use serde::Serialize;
 use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Manager};
@@ -218,7 +218,8 @@ fn replace_with_opened(state: &AppState, project: Project, folder: &Path) -> Res
 
 fn audio_read_for(project: &Project, folder: &Path, sample_rate: u32) -> AudioPool {
     let pool = AudioPool::new(sample_rate);
-    let (to_read, refused) = audio_to_read(folder, &audio_files(project));
+    let found = audio_files(project).into_iter().map(|file| (file, storage::audio_file_to_read(folder, file)));
+    let (to_read, refused) = grouped_by_file(found);
     let _left_silent_until_51_says_why: Vec<ReadError> = refused.into_iter().chain(pool.read_each(to_read)).collect();
     pool
 }

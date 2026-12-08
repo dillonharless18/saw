@@ -72,7 +72,7 @@ join it afterwards.
 ## Consequences
 
 - The refusals are worded for Claude (ADR 3) and pinned word for word in
-  `tests/transform.rs`.
+  `tests/all/transform.rs`.
 - A transform's part spans whole bars, from the bar of the earliest start
   to the bar of the latest, before or after the change.
 - A transform never adds notes, so it can never be refused for gaining

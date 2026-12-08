@@ -50,8 +50,8 @@ words for Claude and read back from them.
 ## Consequences
 
 - These words are Claude's tool answers and context, so they are
-  behaviour: tests pin them (`tests/notation.rs`, `notation.rs`'s own
-  tests, and the context tests in `tests/sounds.rs` and `tests/mix.rs`).
+  behaviour: tests pin them (`tests/all/notation.rs`, `notation.rs`'s own
+  tests, and the context tests in `tests/all/sounds.rs` and `tests/all/mix.rs`).
 - What the formatter writes parses back to the same notes, and a test
   keeps it so.
 - The system prompt in `ui/chat/systemPrompt.ts` describes the same

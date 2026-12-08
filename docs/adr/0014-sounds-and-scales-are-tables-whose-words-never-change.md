@@ -49,10 +49,10 @@ build.
 ## Consequences
 
 - Tests pin every sound's word, name, rows and what Claude is told
-  (`tests/sounds.rs` and `sound.rs`'s own tests), and every scale's word
-  and steps (`tests/key.rs`).
+  (`tests/all/sounds.rs` and `sound.rs`'s own tests), and every scale's word
+  and steps (`tests/all/key.rs`).
 - A file from a build with a sound this one does not know does not open
-  (`tests/sounds.rs`).
+  (`tests/all/sounds.rs`).
 - Moving the pads changed what a saved drum track's notes mean, so it
   came with a new file version: the project file and the chat file went
   to version 3, and a version 1 or 2 file's drum hits, set-aside ones

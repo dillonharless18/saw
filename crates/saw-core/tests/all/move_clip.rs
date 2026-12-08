@@ -1,0 +1,246 @@
+use crate::common;
+
+use common::{four_four_bars_long, heard_from, newest_set_aside, open_proposal_on, placed, quarter_note, ticks_heard_from, BAR, C4, E4, G4, QUARTER};
+use saw_core::{Clip, ClipChange, ClipId, Command, HandStep, NoteRef, Project, Session, TrackId, WhySetAside};
+
+const BARS: u32 = 16;
+const FOUR_BARS: u64 = 4 * BAR;
+const BAR_3: u64 = 2 * BAR;
+const BAR_5: u64 = 4 * BAR;
+const BAR_9: u64 = 8 * BAR;
+const BAR_13: u64 = 12 * BAR;
+const BAR_15: u64 = 14 * BAR;
+const BAR_17: u64 = 16 * BAR;
+const THIRD_BAR_OF_THE_CLIP: u64 = 2 * BAR;
+const NOT_A_CLIP: ClipId = ClipId(99);
+
+struct Keys {
+    session: Session,
+    track: TrackId,
+    verse: ClipId,
+    chorus: ClipId,
+}
+
+fn verse_then_a_gap_then_chorus() -> Keys {
+    let mut project = four_four_bars_long(BARS);
+    let track = project.add_track("Keys");
+    let verse = project.add_clip(Clip::midi(FOUR_BARS, vec![quarter_note(C4, 0)]).named("Verse"));
+    let chorus_notes = vec![quarter_note(C4, 0), quarter_note(E4, QUARTER), quarter_note(G4, THIRD_BAR_OF_THE_CLIP)];
+    let chorus = project.add_clip(Clip::midi(FOUR_BARS, chorus_notes).named("Chorus"));
+    project.place_clip(track, verse, 0);
+    project.place_clip(track, chorus, BAR_9);
+    Keys { session: Session::new(project), track, verse, chorus }
+}
+
+fn move_clip(session: &mut Session, clip: ClipId, start_tick: u64) -> Result<(), String> {
+    session
+        .edit(vec![Command::MoveClip { clip, start_tick, to_track: None }])
+        .map(|notes| assert_eq!(notes, vec![], "a move reports no notes to select"))
+        .map_err(|refusal| refusal.to_string())
+}
+
+fn placements_as_stored(p: &Project, track: TrackId) -> Vec<(ClipId, u64)> {
+    let track = p.tracks().iter().find(|t| t.id == track).expect("the track is there");
+    track.placements.iter().map(|placed| (placed.clip, placed.start_tick)).collect()
+}
+
+fn change_clip(keys: &mut Keys, bar: u32, to_bar: u32) -> Result<String, String> {
+    keys.session
+        .change_clip(ClipChange::Move { track: "Keys", bar, to_bar, to_track: None })
+        .map(|made| made.changes.join("\n"))
+        .map_err(|refusal| refusal.to_string())
+}
+
+fn open_proposal(keys: &mut Keys) -> saw_core::Proposal {
+    open_proposal_on(&mut keys.session, "Keys", 3)
+}
+
+#[test]
+fn a_move_by_hand_puts_the_clip_at_its_new_start_as_one_step() {
+    let mut keys = verse_then_a_gap_then_chorus();
+
+    move_clip(&mut keys.session, keys.chorus, BAR_5).unwrap();
+
+    let p = keys.session.project();
+    assert_eq!(placed(p, keys.track), vec![(keys.verse, 0, FOUR_BARS), (keys.chorus, BAR_5, FOUR_BARS)]);
+    assert_eq!(keys.session.done_step_ids().len(), 1);
+}
+
+#[test]
+fn undo_restores_the_clip_where_it_was_and_redo_moves_it_again() {
+    let mut keys = verse_then_a_gap_then_chorus();
+    let before = keys.session.project().clone();
+    move_clip(&mut keys.session, keys.chorus, BAR_5).unwrap();
+    let moved = keys.session.project().clone();
+
+    keys.session.undo().unwrap();
+
+    assert_eq!(keys.session.project(), &before);
+
+    keys.session.redo().unwrap();
+
+    assert_eq!(keys.session.project(), &moved);
+}
+
+#[test]
+fn the_notes_keep_their_refs_and_are_heard_at_the_new_bars() {
+    let mut keys = verse_then_a_gap_then_chorus();
+    let before = heard_from(keys.session.project(), keys.chorus);
+
+    move_clip(&mut keys.session, keys.chorus, BAR_5).unwrap();
+
+    let after = heard_from(keys.session.project(), keys.chorus);
+    let refs = |heard: &[(NoteRef, u64)]| heard.iter().map(|(r, _)| *r).collect::<Vec<_>>();
+    assert_eq!(refs(&after), refs(&before));
+    let shifted: Vec<(NoteRef, u64)> = before.iter().map(|(r, tick)| (*r, tick - BAR_9 + BAR_5)).collect();
+    assert_eq!(after, shifted);
+}
+
+#[test]
+fn a_move_to_where_the_clip_already_starts_is_no_undo_step() {
+    let mut keys = verse_then_a_gap_then_chorus();
+    let before = keys.session.project().clone();
+
+    move_clip(&mut keys.session, keys.chorus, BAR_9).unwrap();
+
+    assert_eq!(keys.session.project(), &before);
+    assert_eq!(keys.session.done_step_ids(), Vec::<u64>::new());
+}
+
+#[test]
+fn the_track_keeps_its_placements_in_the_order_they_start() {
+    let mut keys = verse_then_a_gap_then_chorus();
+
+    move_clip(&mut keys.session, keys.verse, BAR_13).unwrap();
+
+    assert_eq!(placements_as_stored(keys.session.project(), keys.track), vec![(keys.chorus, BAR_9), (keys.verse, BAR_13)]);
+}
+
+fn verse_placed_again_at_bar_5() -> Keys {
+    let keys = verse_then_a_gap_then_chorus();
+    let mut project = keys.session.project().clone();
+    project.place_clip(keys.track, keys.verse, BAR_5);
+    Keys { session: Session::new(project), ..keys }
+}
+
+const COVERS_ITSELF: &str = "the clip \"Verse\" on \"Keys\" cannot move to bars 3 to 6: it would cover itself, where the same clip also plays in bars 5 to 8";
+
+#[test]
+fn a_move_over_another_place_the_same_clip_plays_is_refused_in_words_and_changes_nothing() {
+    let mut keys = verse_placed_again_at_bar_5();
+    let before = keys.session.project().clone();
+
+    assert_eq!(move_clip(&mut keys.session, keys.verse, BAR_3), Err(COVERS_ITSELF.to_string()));
+    assert_eq!(keys.session.project(), &before);
+    assert_eq!(keys.session.done_step_ids(), Vec::<u64>::new());
+}
+
+#[test]
+fn a_move_to_start_at_or_past_the_project_end_is_refused() {
+    let mut keys = verse_then_a_gap_then_chorus();
+
+    assert_eq!(
+        move_clip(&mut keys.session, keys.chorus, BAR_17),
+        Err("the project is 16 bars long, so a clip cannot start at bar 17; start it at bar 16 or earlier".to_string())
+    );
+    assert_eq!(keys.session.done_step_ids(), Vec::<u64>::new());
+}
+
+#[test]
+fn a_move_that_reaches_past_the_project_end_hides_the_notes_there() {
+    let mut keys = verse_then_a_gap_then_chorus();
+
+    move_clip(&mut keys.session, keys.chorus, BAR_15).unwrap();
+
+    assert_eq!(ticks_heard_from(keys.session.project(), keys.chorus), vec![BAR_15, BAR_15 + QUARTER], "the note in the clip's third bar lies past bar 16");
+    assert_eq!(keys.session.project().clip(keys.chorus).expect("the clip is there").notes().len(), 3, "and is kept");
+}
+
+#[test]
+fn moving_a_clip_that_is_not_there_is_refused() {
+    let mut keys = verse_then_a_gap_then_chorus();
+
+    assert_eq!(move_clip(&mut keys.session, NOT_A_CLIP, BAR_5), Err("there is no clip 99".to_string()));
+}
+
+#[test]
+fn the_gate_asks_before_a_move_by_hand_with_a_proposal_open() {
+    let mut keys = verse_then_a_gap_then_chorus();
+    open_proposal(&mut keys);
+
+    assert!(keys.session.would_set_aside(&HandStep::Edit(vec![Command::MoveClip { clip: keys.chorus, start_tick: BAR_5, to_track: None }])));
+}
+
+#[test]
+fn claudes_move_names_the_clip_its_track_and_its_bars_before_and_after_and_its_card_undoes_it() {
+    let mut keys = verse_then_a_gap_then_chorus();
+    let before = keys.session.project().clone();
+
+    let made = keys.session.change_clip(ClipChange::Move { track: "Keys", bar: 10, to_bar: 5, to_track: None }).unwrap();
+
+    assert_eq!(made.changes, vec!["Moved \"Chorus\" on \"Keys\" from bars 9 to 12 to bars 5 to 8".to_string()]);
+    assert_eq!(placed(keys.session.project(), keys.track)[1], (keys.chorus, BAR_5, FOUR_BARS));
+    assert_eq!(keys.session.undo_step(made.step), Ok(true));
+    assert_eq!(keys.session.project(), &before);
+}
+
+#[test]
+fn claudes_move_to_where_the_clip_already_starts_is_refused_and_leaves_a_proposal_open() {
+    let mut keys = verse_then_a_gap_then_chorus();
+    let open = open_proposal(&mut keys);
+
+    assert_eq!(
+        change_clip(&mut keys, 12, 9),
+        Err("nothing was changed: the clip \"Chorus\" on \"Keys\" already starts at bar 9".to_string())
+    );
+    assert_eq!(keys.session.proposal().map(|p| p.id), Some(open.id));
+    assert_eq!(keys.session.done_step_ids(), Vec::<u64>::new());
+}
+
+#[test]
+fn claudes_move_over_another_place_the_same_clip_plays_is_refused_in_words() {
+    let mut keys = verse_placed_again_at_bar_5();
+
+    assert_eq!(change_clip(&mut keys, 1, 3), Err(format!("nothing was changed: {COVERS_ITSELF}")));
+}
+
+#[test]
+fn claudes_move_past_the_end_or_to_bar_zero_is_refused() {
+    let mut keys = verse_then_a_gap_then_chorus();
+
+    assert_eq!(change_clip(&mut keys, 9, 17), Err("nothing was changed: the project is 16 bars long, so a clip cannot start at bar 17; start it at bar 16 or earlier".to_string()));
+    assert_eq!(change_clip(&mut keys, 9, 0), Err("nothing was changed: bars count from 1, so there is no bar 0".to_string()));
+    assert_eq!(keys.session.done_step_ids(), Vec::<u64>::new());
+}
+
+#[test]
+fn claudes_move_of_a_one_bar_clip_names_its_bars_singly() {
+    let mut keys = verse_then_a_gap_then_chorus();
+    keys.session.edit(vec![Command::SplitClip { clip: keys.chorus, bar: 12 }]).unwrap();
+
+    assert_eq!(change_clip(&mut keys, 12, 14), Ok("Moved \"Chorus\" on \"Keys\" from bar 12 to bar 14".to_string()));
+}
+
+#[test]
+fn claudes_move_keeps_a_clip_off_the_bar_line_off_it_by_as_much() {
+    let mut project = four_four_bars_long(BARS);
+    let track = project.add_track("Keys");
+    let clip = project.add_clip(Clip::midi(BAR, Vec::new()).named("Pickup"));
+    project.place_clip(track, clip, BAR_9 + QUARTER);
+    let mut session = Session::new(project);
+
+    session.change_clip(ClipChange::Move { track: "Keys", bar: 10, to_bar: 5, to_track: None }).unwrap();
+
+    assert_eq!(placed(session.project(), track), vec![(clip, BAR_5 + QUARTER, BAR)]);
+}
+
+#[test]
+fn claudes_move_sets_an_open_proposal_aside_as_a_clip_change() {
+    let mut keys = verse_then_a_gap_then_chorus();
+    let open = open_proposal(&mut keys);
+
+    let made = keys.session.change_clip(ClipChange::Move { track: "Keys", bar: 9, to_bar: 5, to_track: None }).unwrap();
+
+    assert_eq!(made.proposal_set_aside, Some(open.id));
+    assert_eq!(newest_set_aside(&keys.session), (&open, WhySetAside::ClipChange));
+}

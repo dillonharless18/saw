@@ -28,7 +28,7 @@ as they were.
 ## Consequences
 
 - The wording is part of the tool's behaviour. Tests pin each message
-  exactly (`tests/refusals.rs`, and the tests of each tool), and a change
+  exactly (`tests/all/refusals.rs`, and the tests of each tool), and a change
   to the words is a change of behaviour.
 - When several things are wrong, the order in which they are checked is
   the order the model hears about them, and is pinned too.

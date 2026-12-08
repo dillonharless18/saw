@@ -101,16 +101,29 @@ pub(crate) fn allowed_submenu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
     Submenu::with_id(app, ALLOWED_MENU_ID, ALLOWED_MENU_TEXT, true)
 }
 
+#[derive(Debug, PartialEq)]
+enum AllowedItem {
+    NoneYet,
+    App { id: String, text: String },
+}
+
+fn allowed_items(listed: &[Listed]) -> Vec<AllowedItem> {
+    if listed.is_empty() {
+        return vec![AllowedItem::NoneYet];
+    }
+    listed.iter().map(|allowed| AllowedItem::App { id: take_back_id(&allowed.name), text: item_text(allowed) }).collect()
+}
+
 fn show_in_menu(app: &AppHandle, listed: &[Listed]) -> tauri::Result<()> {
     let Some(submenu) = allowed_submenu_in(app)? else {
         return Ok(());
     };
     while submenu.remove_at(0)?.is_some() {}
-    if listed.is_empty() {
-        return submenu.append(&MenuItem::new(app, NONE_ALLOWED, false, None::<&str>)?);
-    }
-    for allowed in listed {
-        submenu.append(&CheckMenuItem::with_id(app, take_back_id(&allowed.name), item_text(allowed), true, true, None::<&str>)?)?;
+    for item in allowed_items(listed) {
+        match item {
+            AllowedItem::NoneYet => submenu.append(&MenuItem::new(app, NONE_ALLOWED, false, None::<&str>)?)?,
+            AllowedItem::App { id, text } => submenu.append(&CheckMenuItem::with_id(app, id, text, true, true, None::<&str>)?)?,
+        }
     }
     Ok(())
 }

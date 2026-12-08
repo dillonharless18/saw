@@ -91,6 +91,15 @@ pub fn selected_notes(seen: &Seen) -> Result<&[NoteRef], String> {
     }
 }
 
-pub fn shown_in_words(done: &[String]) -> String {
-    format!("Done: {}. {ONLY_THE_VIEW}", done.join("; "))
+pub const SAVED_NOT_AN_UNDO_STEP: &str = "It is saved with the project and is not an undo step.";
+
+fn kept_as(change: &ViewChangeAsked) -> String {
+    match change {
+        ViewChangeAsked::View(_) => String::new(),
+        ViewChangeAsked::NotesBehind(_) => format!("{SAVED_NOT_AN_UNDO_STEP} "),
+    }
+}
+
+pub fn shown_in_words(change: &ViewChangeAsked, done: &[String]) -> String {
+    format!("Done: {}. {}{ONLY_THE_VIEW}", done.join("; "), kept_as(change))
 }

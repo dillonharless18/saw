@@ -122,7 +122,7 @@ impl<S: OpenSession, E: Editor, G: Gate> SawMcp<S, E, G> {
             Answers::Changes(answer) => self.open.change(|session| self.worked_on(session, asked, answer))?,
             Answers::Shows(change) => {
                 let change = change(asked)?;
-                Ok(shown_in_words(&self.editor.show(change).await?))
+                Ok(shown_in_words(&change, &self.editor.show(change.clone()).await?))
             }
         }
     }

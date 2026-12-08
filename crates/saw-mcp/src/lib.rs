@@ -11,7 +11,7 @@ mod tools;
 
 pub use answers::{Asked, MOST_CHARS_A_RESULT, answer, bars, overview, proposals};
 pub use doorkeeper::{Answer, Doorkeeper, Gate, NoGate, User};
-pub use editor::{Editor, LinesDone, NO_EDITOR, NO_EDITOR_TO_SHOW, NOTHING_SELECTED, NO_NOTES_SELECTED, NoEditor, ONLY_THE_VIEW, Seen, Selected, seen_in_words, shown_in_words};
+pub use editor::{Editor, LinesDone, NO_EDITOR, NO_EDITOR_TO_SHOW, NOTHING_SELECTED, NO_NOTES_SELECTED, NoEditor, ONLY_THE_VIEW, SAVED_NOT_AN_UNDO_STEP, Seen, Selected, seen_in_words, shown_in_words};
 pub use instructions::INSTRUCTIONS;
 pub use opened::{CHANGE_HELD, Opened, another_project_opened};
 pub use permission::{Connection, Listed, asking_in_words, not_let_in_words};

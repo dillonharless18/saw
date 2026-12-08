@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
-use saw_core::tool_input::{Fields, ViewChangeAsked, set_notes_behind, set_view};
+use saw_core::tool_input::{Fields, ViewChangeAsked, fields_read_for, set_notes_behind, set_view};
 use saw_core::{AUDIO_WORD, MAX_BARS, MAX_GLIDE_MS, MAX_TEMPO, MIN_TEMPO, NOTE_NAMES, SCALES, SOUNDS, Session};
 use serde_json::{Value, json};
 
@@ -323,20 +323,25 @@ fn view_fields() -> Arc<JsonObject> {
 }
 
 fn switch(says: &str) -> Value {
-    json!({ "type": "boolean", "description": says })
+    json!({ "type": "string", "enum": ["on", "off", "unchanged"], "description": format!("{says} \"unchanged\", or left out, leaves it.") })
 }
 
 fn notes_behind_fields() -> Arc<JsonObject> {
     schema(json!({
         "type": "object",
         "properties": {
-            "all": switch("Whether other tracks' notes are drawn behind the track showing at all."),
+            "all": switch("\"on\" to draw other tracks' notes behind the track showing at all, \"off\" for none."),
             "track": text("The track on_others and others_here are for, named as the overview gives it. Only with one of them."),
-            "on_others": switch("Whether that track's notes are drawn behind the other tracks."),
-            "others_here": switch("Whether the other tracks' notes are drawn behind that track.")
+            "on_others": switch("Whether that track's notes are drawn behind the other tracks: \"on\" or \"off\"."),
+            "others_here": switch("Whether the other tracks' notes are drawn behind that track: \"on\" or \"off\".")
         },
         "additionalProperties": false
     }))
+}
+
+fn notes_behind_asked(asked: &Asked) -> Result<ViewChangeAsked, String> {
+    let read = fields_read_for(SET_NOTES_BEHIND, asked.fields);
+    set_notes_behind(Fields::of(&read), &said(asked.fields)).map(ViewChangeAsked::NotesBehind)
 }
 
 fn proposal_number() -> Arc<JsonObject> {
@@ -426,9 +431,7 @@ pub fn saw_tools() -> Vec<SawTool> {
         changes_the_view(Tool::new(SET_VIEW, SET_VIEW_SAYS, view_fields()), |asked| {
             set_view(Fields::of(asked.fields), &said(asked.fields)).map(ViewChangeAsked::View)
         }),
-        changes_the_view(Tool::new(SET_NOTES_BEHIND, SET_NOTES_BEHIND_SAYS, notes_behind_fields()), |asked| {
-            set_notes_behind(Fields::of(asked.fields), &said(asked.fields)).map(ViewChangeAsked::NotesBehind)
-        }),
+        changes_the_view(Tool::new(SET_NOTES_BEHIND, SET_NOTES_BEHIND_SAYS, notes_behind_fields()), notes_behind_asked),
     ]
 }
 

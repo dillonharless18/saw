@@ -620,27 +620,32 @@ async fn an_app_changes_the_view_through_the_editor(version: Version) {
     assert_eq!(open_proposal(&session), None);
 }
 
-fn notes_behind(asked: &Value) -> ViewChangeAsked {
-    ViewChangeAsked::NotesBehind(set_notes_behind(Fields::of(asked), "").unwrap())
+fn notes_behind(read: Value) -> ViewChangeAsked {
+    ViewChangeAsked::NotesBehind(set_notes_behind(Fields::of(&read), "").unwrap())
 }
 
 async fn an_app_sets_the_notes_behind_through_the_editor_and_its_proposal_stays_open(version: Version) {
     let session = Arc::new(Mutex::new(test_session()));
     let editor = FakeEditor::seeing(Selected::Notes(vec![]));
     let mut cursor = cursor_seeing(version, &session, &editor).await;
-    let asks = [json!({ "all": false }), json!({ "all": true }), json!({ "track": "Synth", "on_others": false, "others_here": true })];
+    let asks = [json!({ "all": "off" }), json!({ "all": "on" }), json!({ "track": "Synth", "on_others": "off", "others_here": "on" }), json!({ "track": "Synth", "on_others": "unchanged", "others_here": "off" })];
     let open_before = open_proposal(&session);
+    assert_eq!(open_before, Some((2, app("Cursor"))));
 
     let mut answers = Vec::new();
     for asked in &asks {
         answers.push(cursor.call("set_notes_behind", asked.clone()).await);
     }
 
-    let done = format!("Done: {}. {}", SHOWN.join("; "), saw_mcp::ONLY_THE_VIEW);
-    assert_eq!(answers, vec![(done.clone(), false), (done.clone(), false), (done, false)]);
-    assert_eq!(*editor.shown.lock().unwrap(), asks.iter().map(notes_behind).collect::<Vec<_>>());
+    let done = format!("Done: {}. {} {}", SHOWN.join("; "), saw_mcp::SAVED_NOT_AN_UNDO_STEP, saw_mcp::ONLY_THE_VIEW);
+    assert_eq!(answers, vec![(done, false); 4]);
+    assert_eq!(*editor.shown.lock().unwrap(), [
+        notes_behind(json!({ "all": false })),
+        notes_behind(json!({ "all": true })),
+        notes_behind(json!({ "track": "Synth", "on_others": false, "others_here": true })),
+        notes_behind(json!({ "track": "Synth", "others_here": false })),
+    ]);
     assert_eq!(open_proposal(&session), open_before);
-    assert_eq!(open_before, Some((2, app("Cursor"))));
 }
 
 async fn a_notes_behind_call_the_core_refuses_never_reaches_the_editor(version: Version) {
@@ -652,6 +657,7 @@ async fn a_notes_behind_call_the_core_refuses_never_reaches_the_editor(version: 
     let answered = cursor.call("set_notes_behind", asked.clone()).await;
 
     assert_eq!(answered, (set_notes_behind(Fields::of(&asked), &asked.to_string()).unwrap_err(), true));
+    assert!(answered.0.contains("on_others and others_here (\"on\", \"off\", or \"unchanged\""), "{}", answered.0);
     assert!(editor.shown.lock().unwrap().is_empty());
 }
 
@@ -675,7 +681,7 @@ async fn the_windows_refusal_of_an_unknown_track_reaches_the_app_in_its_words(ve
     let mut cursor = FakeApp::connect_seeing(version, "Cursor", SawMcp::over(shared()).seeing(RefusesEveryChange)).await;
     cursor.open().await;
 
-    let answered = cursor.call("set_notes_behind", json!({ "track": "Keys", "on_others": true })).await;
+    let answered = cursor.call("set_notes_behind", json!({ "track": "Keys", "on_others": "on" })).await;
 
     assert_eq!(answered, (NO_KEYS_TRACK.to_string(), true));
 }
@@ -728,7 +734,7 @@ async fn without_a_window_an_app_is_told_it_cannot_see_the_editor(version: Versi
 
     let (seen, refused) = cursor.call("selection_and_view", json!({})).await;
     let (shown, shown_refused) = cursor.call("set_view", json!({ "grid": "1/8" })).await;
-    let behind = cursor.call("set_notes_behind", json!({ "all": false })).await;
+    let behind = cursor.call("set_notes_behind", json!({ "all": "off" })).await;
 
     assert_eq!((seen.as_str(), refused), (saw_mcp::NO_EDITOR, true));
     assert_eq!((shown.as_str(), shown_refused), (saw_mcp::NO_EDITOR_TO_SHOW, true));

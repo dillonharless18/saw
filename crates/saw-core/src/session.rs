@@ -968,6 +968,7 @@ pub struct MixChange<'a> {
 }
 
 const FADER_TOP_PERCENT: u8 = 100;
+const MIX_ASKED_IS_ON_THE_TRACK: &str = "the track is there and the volume is one a fader has";
 
 impl MixChange<'_> {
     fn asks_nothing(&self) -> bool {
@@ -1449,13 +1450,13 @@ impl Session {
         let commands = settings.map(|setting| Command::SetTrackSetting { track: id, setting }).collect();
         self.history
             .apply(&mut self.project, commands)
-            .expect("the track is there and the volume is one a fader has");
+            .expect(MIX_ASKED_IS_ON_THE_TRACK);
         self.history.undo_step_id().expect("a change that changes something is a step")
     }
 
     fn apply_mix_outside_undo(&mut self, id: TrackId, settings: impl Iterator<Item = TrackSetting>) -> Option<u64> {
         for setting in settings {
-            self.set_track_setting(id, setting).expect("the track is there and the volume is one a fader has");
+            self.set_track_setting(id, setting).expect(MIX_ASKED_IS_ON_THE_TRACK);
         }
         None
     }

@@ -707,3 +707,28 @@ fn the_notes_starting_in_a_range_of_a_track_that_is_not_there_are_refused() {
 
     assert_eq!(p.notes_starting_in(not_a_track, 0..BAR, ""), Err(NotesStartingInError::Track(CommandError::UnknownTrack(not_a_track))));
 }
+
+#[test]
+fn a_track_setting_reverses_to_the_value_it_replaced_and_setting_the_same_value_changes_nothing() {
+    use saw_core::{REST_VOLUME, TrackSetting};
+    let (mut p, track) = project_with(vec![]);
+    let mut history = History::new();
+
+    history.apply(&mut p, vec![Command::SetTrackSetting { track, setting: TrackSetting::Volume(0.5) }]).unwrap();
+    assert_eq!(p.tracks()[0].volume, 0.5);
+    history.undo(&mut p).unwrap();
+    assert_eq!(p.tracks()[0].volume, REST_VOLUME);
+
+    let steps = history.done_step_ids();
+    history.apply(&mut p, vec![Command::SetTrackSetting { track, setting: TrackSetting::Muted(false) }]).unwrap();
+    assert_eq!(history.done_step_ids(), steps, "an unmuted track unmuted again is no step");
+}
+
+#[test]
+fn a_track_setting_off_the_fader_or_on_a_track_that_is_not_there_is_refused() {
+    use saw_core::TrackSetting;
+    let (mut p, track) = project_with(vec![]);
+
+    assert_eq!(p.apply(Command::SetTrackSetting { track, setting: TrackSetting::Volume(1.5) }), Err(CommandError::BadVolume));
+    assert_eq!(p.apply(Command::SetTrackSetting { track: TrackId(99), setting: TrackSetting::Soloed(true) }), Err(CommandError::UnknownTrack(TrackId(99))));
+}

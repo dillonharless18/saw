@@ -17,7 +17,7 @@ impl AppChange {
         AppChange { by: by.clone(), step: Some(made.step), changes: made.changes.clone(), proposal_set_aside: made.proposal_set_aside }
     }
 
-    fn mixed(by: &Proposer, changes: &[String], step: Option<u64>) -> Self {
+    fn mix_change(by: &Proposer, changes: &[String], step: Option<u64>) -> Self {
         AppChange { by: by.clone(), step, changes: changes.to_vec(), proposal_set_aside: None }
     }
 }
@@ -71,7 +71,7 @@ impl OutsideAgent<'_> {
 
     pub fn mix_track(&mut self, change: MixChange) -> Result<Vec<String>, MixError> {
         let (done, step) = self.session.mix_track_stepped(change)?;
-        self.session.record_app_change(AppChange::mixed(&self.by, &done, step));
+        self.session.record_app_change(AppChange::mix_change(&self.by, &done, step));
         Ok(done)
     }
 

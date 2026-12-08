@@ -885,7 +885,7 @@ fn get_project(state: tauri::State<'_, AppState>) -> Result<ProjectView, String>
     Ok(ProjectView::of(&*lock(&state.session, "session")?))
 }
 
-fn with_the_switches_of(old: &Session, mut new: Session) -> Session {
+fn with_the_switch_of(old: &Session, mut new: Session) -> Session {
     new.set_mix_changes_undoable(old.mix_changes_are_undo_steps());
     new
 }
@@ -896,7 +896,7 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
     let mut engine = lock(&state.engine, "engine")?;
     let mut voice = lock(&state.voice, "voice")?;
     let mut pool = lock(&state.audio, "audio")?;
-    *session = with_the_switches_of(&session, replacement);
+    *session = with_the_switch_of(&session, replacement);
     *where_saved = WhereSaved::from(folder);
     state.opened.fetch_add(1, Ordering::SeqCst);
     state.keys.take_ended();
@@ -2162,8 +2162,8 @@ mod tests {
         let mut old = demo_session();
         old.set_mix_changes_undoable(true);
 
-        assert!(with_the_switches_of(&old, demo_session()).mix_changes_are_undo_steps());
-        assert!(!with_the_switches_of(&demo_session(), demo_session()).mix_changes_are_undo_steps());
+        assert!(with_the_switch_of(&old, demo_session()).mix_changes_are_undo_steps());
+        assert!(!with_the_switch_of(&demo_session(), demo_session()).mix_changes_are_undo_steps());
     }
 
     #[test]

@@ -377,17 +377,38 @@ pub(crate) fn set_window_title(window: tauri::WebviewWindow, title: String) -> R
 }
 
 const FILE_MENU_CHOSEN: &str = "file-menu";
-pub(crate) const FILE_MENU_ITEMS: [(&str, &str, &str); 4] = [
-    ("new", "New…", "CmdOrCtrl+N"),
-    ("open", "Open…", "CmdOrCtrl+O"),
-    ("save", "Save", "CmdOrCtrl+S"),
-    ("saveAs", "Save As…", "CmdOrCtrl+Shift+S"),
+type FileItem = (&'static str, &'static str, &'static str);
+
+const FILE_MENU_GROUPS: [&[FileItem]; 2] = [
+    &[("new", "New…", "CmdOrCtrl+N"), ("open", "Open…", "CmdOrCtrl+O")],
+    &[("save", "Save", "CmdOrCtrl+S"), ("saveAs", "Save As…", "CmdOrCtrl+Shift+S")],
 ];
 
+pub(crate) fn is_a_file_item(id: &str) -> bool {
+    file_item_ids().any(|item| item == id)
+}
+
+pub(crate) fn file_item_ids() -> impl Iterator<Item = &'static str> {
+    FILE_MENU_GROUPS.into_iter().flatten().map(|(id, _, _)| *id)
+}
+
+enum FileMenuEntry {
+    Item(MenuItem<tauri::Wry>),
+    Separator(PredefinedMenuItem<tauri::Wry>),
+}
+
+impl FileMenuEntry {
+    fn as_menu_item(&self) -> &dyn IsMenuItem<tauri::Wry> {
+        match self {
+            FileMenuEntry::Item(item) => item,
+            FileMenuEntry::Separator(separator) => separator,
+        }
+    }
+}
+
 pub(crate) fn add_file_items(app: &AppHandle, menu: &Menu<tauri::Wry>) -> tauri::Result<()> {
-    let [new, open, save, save_as] = own_file_items(app)?;
-    let (after_open, after_save) = two_separators(app)?;
-    let items: [&dyn IsMenuItem<tauri::Wry>; 6] = [&new, &open, &after_open, &save, &save_as, &after_save];
+    let entries = file_menu_entries(app)?;
+    let items: Vec<&dyn IsMenuItem<tauri::Wry>> = entries.iter().map(FileMenuEntry::as_menu_item).collect();
 
     match menus::submenu_titled(menu, FILE_MENU_TITLE)? {
         Some(file) => file.prepend_items(&items),
@@ -407,14 +428,15 @@ pub(crate) fn file_item_chosen(app: &AppHandle, id: &str) {
     }
 }
 
-fn own_file_items(app: &AppHandle) -> tauri::Result<[MenuItem<tauri::Wry>; 4]> {
-    let [new, open, save, save_as] = FILE_MENU_ITEMS
-        .map(|(id, text, shortcut)| MenuItem::with_id(app, id, text, true, Some(shortcut)));
-    Ok([new?, open?, save?, save_as?])
-}
-
-fn two_separators(app: &AppHandle) -> tauri::Result<(PredefinedMenuItem<tauri::Wry>, PredefinedMenuItem<tauri::Wry>)> {
-    Ok((PredefinedMenuItem::separator(app)?, PredefinedMenuItem::separator(app)?))
+fn file_menu_entries(app: &AppHandle) -> tauri::Result<Vec<FileMenuEntry>> {
+    let mut entries = Vec::new();
+    for group in FILE_MENU_GROUPS {
+        for (id, text, shortcut) in group {
+            entries.push(FileMenuEntry::Item(MenuItem::with_id(app, *id, *text, true, Some(*shortcut))?));
+        }
+        entries.push(FileMenuEntry::Separator(PredefinedMenuItem::separator(app)?));
+    }
+    Ok(entries)
 }
 
 const FILE_MENU_TITLE: &str = "File";
@@ -454,7 +476,7 @@ mod tests {
     #[test]
     fn the_file_menus_items_are_the_ones_the_page_listens_for() {
         assert_eq!(FILE_MENU_CHOSEN, "file-menu");
-        assert_eq!(FILE_MENU_ITEMS.map(|(id, _, _)| id), ["new", "open", "save", "saveAs"]);
+        assert_eq!(file_item_ids().collect::<Vec<_>>(), ["new", "open", "save", "saveAs"]);
     }
 
     #[test]
@@ -626,12 +648,10 @@ mod tests {
     #[test]
     fn the_file_menus_items_read_and_are_reached_as_on_a_mac() {
         assert_eq!(
-            FILE_MENU_ITEMS,
+            FILE_MENU_GROUPS,
             [
-                ("new", "New…", "CmdOrCtrl+N"),
-                ("open", "Open…", "CmdOrCtrl+O"),
-                ("save", "Save", "CmdOrCtrl+S"),
-                ("saveAs", "Save As…", "CmdOrCtrl+Shift+S"),
+                &[("new", "New…", "CmdOrCtrl+N"), ("open", "Open…", "CmdOrCtrl+O")][..],
+                &[("save", "Save", "CmdOrCtrl+S"), ("saveAs", "Save As…", "CmdOrCtrl+Shift+S")][..],
             ]
         );
         assert_eq!((FILE_MENU_TITLE, FILE_MENU_POSITION_AFTER_THE_APP_MENU), ("File", 1));

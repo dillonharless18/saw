@@ -939,7 +939,7 @@ enum MenuChoice<'a> {
 fn menu_choice(id: &str) -> MenuChoice<'_> {
     if id == quit::MENU_ID {
         MenuChoice::Quit
-    } else if files::FILE_MENU_ITEMS.iter().any(|(item, _, _)| *item == id) {
+    } else if files::is_a_file_item(id) {
         MenuChoice::FileItem(id)
     } else if id == asking::MENU_ID {
         MenuChoice::AskingSwitch
@@ -2146,7 +2146,7 @@ mod tests {
     #[test]
     fn each_menu_id_is_ours_to_quit_a_file_item_a_switch_or_not_ours() {
         assert_eq!(menu_choice("quit"), MenuChoice::Quit);
-        for (id, _, _) in files::FILE_MENU_ITEMS {
+        for id in files::file_item_ids() {
             assert_eq!(menu_choice(id), MenuChoice::FileItem(id));
         }
         assert_eq!(menu_choice("askBeforeDiscardingAProposal"), MenuChoice::AskingSwitch);

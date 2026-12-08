@@ -15,6 +15,8 @@ use crate::{AppState, ProjectView, lock, replace_session};
 
 #[cfg(test)]
 mod audio_on_open;
+#[cfg(test)]
+mod save_carries_audio;
 
 const PROJECTS_FOLDER_IN_MUSIC: &str = "SAW";
 const UNTITLED: &str = "Untitled";
@@ -149,8 +151,9 @@ pub(crate) fn save_project(
 
 fn save_in(state: &AppState, folder: PathBuf) -> Result<NamedProject, String> {
     let name = storage::project_name(&folder);
+    let saved_before = known_folder(state)?;
     let (project, point) = end_drag_and_copy_to_save(&mut *lock(&state.session, "session")?);
-    storage::save(&folder, &project).map_err(|e| could_not_save_words(&name, &e))?;
+    storage::save_carrying_audio(saved_before.as_deref(), &folder, &project).map_err(|e| could_not_save_words(&name, &e))?;
     let project = mark_saved_in(state, point, folder)?;
     Ok(NamedProject { project, name })
 }

@@ -1250,9 +1250,73 @@ pub(crate) fn note_fault(pitch: u8, velocity: u8, duration_ticks: u64) -> Option
 }
 
 pub fn save(folder: &Path, project: &Project) -> Result<(), StorageError> {
+    write_whole(folder, PROJECT_FILE, &text_that_opens_again(project)?, &PROJECT_KIND)
+}
+
+pub fn save_carrying_audio(from: Option<&Path>, to: &Path, project: &Project) -> Result<(), StorageError> {
+    let text = text_that_opens_again(project)?;
+    if let Some(from) = from.filter(|from| !is_the_same_folder(from, to)) {
+        audio_files_named(project).into_iter().try_for_each(|file| carry_audio(from, to, file))?;
+    }
+    write_whole(to, PROJECT_FILE, &text, &PROJECT_KIND)
+}
+
+pub fn audio_files_named(project: &Project) -> Vec<&str> {
+    let mut listed = HashSet::new();
+    project
+        .clips
+        .iter()
+        .filter_map(|(_, clip)| clip.audio_source())
+        .map(|source| source.file.as_str())
+        .filter(|file| listed.insert(*file))
+        .collect()
+}
+
+fn text_that_opens_again(project: &Project) -> Result<String, StorageError> {
     let text = project.to_file_text();
     check_opens_again(&text)?;
-    write_whole(folder, PROJECT_FILE, &text, &PROJECT_KIND)
+    Ok(text)
+}
+
+fn is_the_same_folder(one: &Path, other: &Path) -> bool {
+    matches!((fs::canonicalize(one), fs::canonicalize(other)), (Ok(one), Ok(other)) if one == other)
+}
+
+fn carry_audio(from: &Path, to: &Path, file: &str) -> Result<(), StorageError> {
+    copied_into_place(from, to, file)
+        .map_err(|why| StorageError::NotWritten(format!("the audio file {file} could not be copied: {why}")))
+}
+
+fn copied_into_place(from: &Path, to: &Path, file: &str) -> Result<(), String> {
+    let source = audio_file_to_read(from, file).map_err(|e| e.to_string())?.path;
+    let finished = audio_file_in(to, file);
+    let (Some(folder), Some(name)) = (finished.parent(), finished.file_name()) else {
+        return Err("it has no name".to_string());
+    };
+    fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    if is_a_folder(&finished) {
+        return Err("a folder of that name is in the way in the new project folder".to_string());
+    }
+    let unfinished = unfinished_name_clear_of_folders(folder, &name.to_string_lossy()).map_err(|e| why_not_written(&e))?;
+    copy_beside_then_move_into_place(folder, &source, &unfinished, &finished).map_err(|e| {
+        let _ = fs::remove_file(&unfinished);
+        e.to_string()
+    })
+}
+
+fn why_not_written(error: &StorageError) -> String {
+    match error {
+        StorageError::NotWritten(why) => why.clone(),
+        other => other.to_string(),
+    }
+}
+
+fn copy_beside_then_move_into_place(folder: &Path, source: &Path, unfinished: &Path, finished: &Path) -> std::io::Result<()> {
+    clear_away(unfinished)?;
+    fs::copy(source, unfinished)?;
+    File::open(unfinished)?.sync_all()?;
+    fs::rename(unfinished, finished)?;
+    flush_folder_to_disk(folder)
 }
 
 fn check_opens_again(text: &str) -> Result<(), StorageError> {

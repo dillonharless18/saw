@@ -1,0 +1,158 @@
+use crate::common;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use common::{BAR, four_four_bars_long};
+use saw_core::storage;
+use saw_core::{AudioSource, Clip, ClipId, Project, TrackKind};
+
+const TAKE: &str = "audio/take 1.wav";
+const SECOND_TAKE: &str = "audio/more/take 2.wav";
+const RATE: u32 = 44_100;
+
+fn source(file: &str) -> AudioSource {
+    AudioSource { file: file.to_string(), start_frame: 0, frames: u64::from(RATE), rate: RATE }
+}
+
+fn bytes_of(file: &str) -> Vec<u8> {
+    format!("the samples of {file}").into_bytes()
+}
+
+struct WithTakes {
+    project: Project,
+    first: ClipId,
+    second: ClipId,
+}
+
+fn two_takes_in_two_folders() -> WithTakes {
+    let mut project = four_four_bars_long(4);
+    let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
+    let first = project.add_clip(Clip::audio(BAR, source(TAKE)).named("Take 1"));
+    project.place_clip(vocals, first, BAR);
+    let second = project.add_clip(Clip::audio(BAR, source(SECOND_TAKE)).named("Take 2"));
+    project.place_clip(vocals, second, 3 * BAR);
+    WithTakes { project, first, second }
+}
+
+fn scratch(test: &str) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("saw-save-as-{}-{test}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+    folder
+}
+
+fn put(folder: &Path, file: &str) {
+    let path = storage::audio_file_in(folder, file);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, bytes_of(file)).unwrap();
+}
+
+fn saved_with_its_audio(folder: &Path, project: &Project, files: &[&str]) {
+    storage::save(folder, project).unwrap();
+    files.iter().for_each(|file| put(folder, file));
+}
+
+fn read_back(folder: &Path, file: &str) -> Vec<u8> {
+    fs::read(storage::audio_file_to_read(folder, file).unwrap().path).unwrap()
+}
+
+fn names_in(folder: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn after_save_as_and_the_old_folder_deleted_the_project_reopens_with_its_audio() {
+    let scratch = scratch("carried");
+    let (old, new) = (scratch.join("Song.saw"), scratch.join("Song copy.saw"));
+    let takes = two_takes_in_two_folders();
+    saved_with_its_audio(&old, &takes.project, &[TAKE, SECOND_TAKE]);
+
+    storage::save_carrying_audio(Some(&old), &new, &takes.project).unwrap();
+    fs::remove_dir_all(&old).unwrap();
+    let reopened = storage::open(&new).unwrap();
+
+    assert_eq!(reopened, takes.project);
+    assert_eq!(reopened.clip(takes.first).unwrap().audio_source(), Some(&source(TAKE)));
+    assert_eq!(reopened.clip(takes.second).unwrap().audio_source(), Some(&source(SECOND_TAKE)));
+    assert_eq!(read_back(&new, TAKE), bytes_of(TAKE));
+    assert_eq!(read_back(&new, SECOND_TAKE), bytes_of(SECOND_TAKE));
+}
+
+#[test]
+fn a_copy_that_fails_leaves_no_project_file_in_the_new_folder() {
+    let scratch = scratch("missing-take");
+    let (old, new) = (scratch.join("Song.saw"), scratch.join("Song copy.saw"));
+    let takes = two_takes_in_two_folders();
+    saved_with_its_audio(&old, &takes.project, &[TAKE]);
+
+    let refused = storage::save_carrying_audio(Some(&old), &new, &takes.project).unwrap_err();
+
+    assert!(refused.to_string().starts_with(&format!("it could not be written: the audio file {SECOND_TAKE} could not be copied: ")), "{refused}");
+    assert!(!new.join(storage::PROJECT_FILE).exists());
+}
+
+#[test]
+fn a_folder_in_the_way_of_a_copy_leaves_the_project_file_there_before_unchanged() {
+    let scratch = scratch("folder-in-the-way");
+    let (old, new) = (scratch.join("Song.saw"), scratch.join("Other.saw"));
+    let takes = two_takes_in_two_folders();
+    saved_with_its_audio(&old, &takes.project, &[TAKE, SECOND_TAKE]);
+    let before = four_four_bars_long(2);
+    storage::save(&new, &before).unwrap();
+    fs::create_dir_all(storage::audio_file_in(&new, SECOND_TAKE)).unwrap();
+
+    let refused = storage::save_carrying_audio(Some(&old), &new, &takes.project).unwrap_err();
+
+    assert!(refused.to_string().contains(SECOND_TAKE), "{refused}");
+    assert_eq!(storage::open(&new).unwrap(), before);
+}
+
+#[test]
+fn a_copy_lands_whole_under_its_name_with_nothing_left_beside_it() {
+    let scratch = scratch("nothing-beside");
+    let (old, new) = (scratch.join("Song.saw"), scratch.join("Song copy.saw"));
+    let takes = two_takes_in_two_folders();
+    saved_with_its_audio(&old, &takes.project, &[TAKE, SECOND_TAKE]);
+
+    storage::save_carrying_audio(Some(&old), &new, &takes.project).unwrap();
+
+    assert_eq!(names_in(&new.join("audio")), vec!["more", "take 1.wav"]);
+    assert_eq!(names_in(&new.join("audio").join("more")), vec!["take 2.wav"]);
+}
+
+#[test]
+fn saving_again_in_the_same_folder_copies_nothing_and_writes_the_project() {
+    let scratch = scratch("same-folder");
+    let folder = scratch.join("Song.saw");
+    let takes = two_takes_in_two_folders();
+    saved_with_its_audio(&folder, &four_four_bars_long(2), &[TAKE, SECOND_TAKE]);
+    let the_same_folder_another_way = scratch.join(".").join("Song.saw");
+
+    storage::save_carrying_audio(Some(&the_same_folder_another_way), &folder, &takes.project).unwrap();
+
+    assert_eq!(storage::open(&folder).unwrap(), takes.project);
+    assert_eq!(read_back(&folder, TAKE), bytes_of(TAKE));
+    assert_eq!(names_in(&folder.join("audio")), vec!["more", "take 1.wav"]);
+}
+
+#[test]
+fn a_first_save_has_nowhere_to_carry_audio_from_and_writes_the_project() {
+    let folder = scratch("first-save").join("Song.saw");
+    let takes = two_takes_in_two_folders();
+
+    storage::save_carrying_audio(None, &folder, &takes.project).unwrap();
+
+    assert_eq!(storage::open(&folder).unwrap(), takes.project);
+}
+
+#[test]
+fn every_audio_file_named_is_listed_once() {
+    let mut takes = two_takes_in_two_folders();
+    let vocals = takes.project.tracks().iter().find(|track| track.kind == TrackKind::Audio).unwrap().id;
+    let again = takes.project.add_clip(Clip::audio(BAR, source(TAKE)).named("Take 1 again"));
+    takes.project.place_clip(vocals, again, 2 * BAR);
+
+    assert_eq!(storage::audio_files_named(&takes.project), vec![TAKE, SECOND_TAKE]);
+}

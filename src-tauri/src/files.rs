@@ -142,12 +142,17 @@ pub(crate) fn save_project(
     let Some(folder) = folder_to_save_in(&app, &window, &state, save_as)? else {
         return Ok(None);
     };
+    let saved = save_in(&state, folder.clone())?;
+    remember_as_last(&app, &folder);
+    Ok(Some(saved))
+}
+
+fn save_in(state: &AppState, folder: PathBuf) -> Result<NamedProject, String> {
     let name = storage::project_name(&folder);
     let (project, point) = end_drag_and_copy_to_save(&mut *lock(&state.session, "session")?);
     storage::save(&folder, &project).map_err(|e| could_not_save_words(&name, &e))?;
-    remember_as_last(&app, &folder);
-    let project = mark_saved_in(&state, point, folder)?;
-    Ok(Some(NamedProject { project, name }))
+    let project = mark_saved_in(state, point, folder)?;
+    Ok(NamedProject { project, name })
 }
 
 fn folder_to_save_in(

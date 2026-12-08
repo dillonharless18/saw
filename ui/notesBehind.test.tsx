@@ -158,10 +158,10 @@ describe("the switches", () => {
 
   it("can be worked from the keyboard: Space flips one without starting playback, and the keyboard stays on it", async () => {
     const { bridge } = await renderApp();
-    const bassSees = othersHereSwitch("Bass");
-    bassSees.focus();
+    const bassOthersHere = othersHereSwitch("Bass");
+    bassOthersHere.focus();
 
-    await pressKey(" ", { code: "Space" }, bassSees);
+    await pressKey(" ", { code: "Space" }, bassOthersHere);
 
     expect(isOn(othersHereSwitch("Bass"))).toBe(false);
     expect(bridge.toggleCalls).toBe(0);

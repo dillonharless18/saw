@@ -770,7 +770,17 @@ async fn an_app_switches_the_metronome_on_through_the_editor_as_true() {
     let (told, refused) = cursor.call("set_view", json!({ "metronome": true })).await;
 
     assert!(!refused, "{told}");
-    assert_eq!(editor.shown.lock().unwrap().iter().map(|asked| asked.metronome).collect::<Vec<_>>(), [Some(true)]);
+    assert_eq!(editor
+            .shown
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|asked| match asked {
+                ViewChangeAsked::View(view) => view.metronome,
+                ViewChangeAsked::NotesBehind(_) => None,
+            })
+            .collect::<Vec<_>>(),
+        [Some(true)]);
 }
 
 #[tokio::test]

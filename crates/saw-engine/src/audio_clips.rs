@@ -61,17 +61,21 @@ fn region_of(track: &Track, on: &ClipOnTimeline<'_>, source: &AudioSource, buffe
         start_tick: on.heard.start,
         end_tick: on.heard.end,
         buffer,
-        source_start: start_at_rate(source.start_frame, source.rate, device_rate) + trimmed,
+        source_start: start_at_rate(source.start_frame, source.rate, device_rate).saturating_add(trimmed),
         source_frames: (length_at_rate(source.frames, source.rate, device_rate)).saturating_sub(trimmed),
     }
 }
 
 fn start_at_rate(frame: u64, from: u32, to: u32) -> usize {
-    ((frame as u128 * u128::from(to) + u128::from(from) / 2) / u128::from(from)) as usize
+    as_far_as_usize_reaches((frame as u128 * u128::from(to) + u128::from(from) / 2) / u128::from(from))
 }
 
 fn length_at_rate(frames: u64, from: u32, to: u32) -> usize {
-    (frames as u128 * u128::from(to)).div_ceil(u128::from(from)) as usize
+    as_far_as_usize_reaches((frames as u128 * u128::from(to)).div_ceil(u128::from(from)))
+}
+
+fn as_far_as_usize_reaches(frames: u128) -> usize {
+    usize::try_from(frames).unwrap_or(usize::MAX)
 }
 
 #[cfg(test)]
@@ -166,6 +170,21 @@ mod tests {
 
         assert_eq!((region.start_tick, region.source_start), (BAR, BEAT as usize * FRAMES_A_TICK));
         assert_eq!(region.source_frames, 96_000 - BEAT as usize * FRAMES_A_TICK);
+    }
+
+    #[test]
+    fn a_start_too_far_into_its_file_to_place_makes_no_sound_and_no_overflow() {
+        const LOWEST_RATE: u32 = 1;
+        const A_START_THAT_WRAPS_TO_JUST_BELOW_THE_LAST_FRAME: u64 = 31_897_494_960_789_433;
+        let mut project = bars_long(8);
+        let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
+        let clip = project.add_clip(Clip::audio(BAR, source(TAKE, A_START_THAT_WRAPS_TO_JUST_BELOW_THE_LAST_FRAME, 1, LOWEST_RATE)));
+        project.place(vocals, ClipPlacement { offset_ticks: BEAT, ..ClipPlacement::at(clip, BAR) });
+
+        let region = &audio_regions(&project, DEVICE, every_file_known(&buffer()))[0];
+
+        assert_eq!(region.source_start, usize::MAX);
+        assert!(crate::regions::regions_in_frames(std::slice::from_ref(region), |tick| tick * FRAMES_A_TICK as u64, |_| Some(0)).is_empty());
     }
 
     #[test]

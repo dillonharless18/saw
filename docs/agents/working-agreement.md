@@ -8,11 +8,23 @@ These are the rules for work in SAW, whether it is a ticket, an ad-hoc change or
 2. **Branch.** Create `<feature>-<NN>-<slug>` from `main`.
 3. **Tidy first.** Use the skill `tidy-first`. The tidy gets its own commit with structure changes only.
 4. **Tests first.** Use the skill `mattpocock-skills:tdd` at the seams the plan names. Where a test would cost more than it shows, skip it and say so in the plan. If you are unsure, ask the user.
-5. **Checks.** As you go, run `npx tsc --noEmit -p .` and single test files. Run `npm run test:all` once at the end.
+5. **Checks.** As you go, run `npx tsc --noEmit -p .` and single test files. Before the review, run the affected tests. See [Checks](#checks).
 6. **Commit, then the two-agent review.** Use the skill `mattpocock-skills:code-review`, with `main` as the fixed point and the ticket as the spec. It runs two reviewers in parallel, **Standards** and **Spec**. Wait for both. Fix every real finding in further commits, then rerun the full suite. The plan gets a `## Review` section with a `### Standards` part and a `### Spec` part, each saying what that reviewer found, what you fixed, and what you left and why.
 7. **Report** (see [Reports](#reports)). The user hand-checks the work and says "merge". Then run `git switch main && git merge --ff-only <branch>`.
 
 The definition of done: every acceptance criterion is met by a passing test, or the plan says why it has none. Claude's version is built. The full suite is green. The review has no must-fix open.
+
+## Checks
+
+The Rust tests run with `cargo nextest run`, which runs each test in its own process, across every crate at once. Each crate's integration tests are one test program, `tests/all/`, with one module per file.
+
+- **One file's tests:** `cargo nextest run -p <crate> --test all <file>::`, for example `cargo nextest run -p saw-core --test all loop_repeats::`. One test: add its name after the `::`. With `cargo test`, it is `cargo test -p saw-core --test all loop_repeats::`.
+- **One crate's tests:** `cargo nextest run -p <crate>`. Several crates: repeat `-p`, for example `cargo nextest run -p saw-engine -p saw` (`src-tauri`'s package is `saw`).
+- **The affected tests:** the Rust tests of every crate the change touches, plus every crate that depends on one; and `npx tsc --noEmit -p .` with `npx vitest run` if the change touches a UI input. The crates depend on each other in this order: `saw-core` ← `saw-engine`, `saw-mcp` ← `saw-channel` ← `src-tauri`. So a `saw-core` change runs every crate, a `saw-engine` change runs `saw-engine` and `src-tauri`, a `saw-mcp` change runs `saw-mcp`, `saw-channel` and `src-tauri`, and a change only to the UI runs no Rust. UI inputs are everything except Rust-only files and docs, and include the `.json` files under `crates/`, which `ui/` imports.
+- **The full suite:** `npm run test:all`. The coordinator runs it before each merge. A leg runs it only when it changes the test setup itself (a `Cargo.toml` profile, `package.json`'s scripts, the test layout or this section).
+- **Doctests:** nextest skips them. The workspace has none. If one is added, `test:all` also runs `cargo test --workspace --doc`.
+
+Test and dev builds are lightly optimised (`opt-level = 1` in the workspace `Cargo.toml`), with debug assertions and overflow checks kept on, so arithmetic that overflows still panics in tests. Release builds are unchanged.
 
 ## Claude's version
 

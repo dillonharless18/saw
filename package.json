@@ -10,7 +10,7 @@
     "tauri": "tauri",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:all": "cargo test --workspace && vitest run"
+    "test:all": "cargo nextest run --workspace && vitest run"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",

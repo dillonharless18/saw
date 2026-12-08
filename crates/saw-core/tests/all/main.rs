@@ -1,7 +1,9 @@
 mod common;
 
+use common::counting::CountingAllocator;
+
 #[global_allocator]
-static COUNTING: common::counting::CountingAllocator = common::counting::CountingAllocator;
+static COUNTING: CountingAllocator = CountingAllocator;
 
 mod audio_clips;
 mod audio_tracks;

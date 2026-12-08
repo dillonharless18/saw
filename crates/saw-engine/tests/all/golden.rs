@@ -9,7 +9,7 @@ const A_BLOCK: usize = 256;
 const ACROSS_MACHINES_TOLERANCE: f32 = 1e-3;
 const UPDATE_GOLDEN: &str = "UPDATE_GOLDEN";
 const AFTER_AN_INTENDED_CHANGE: &str =
-    "if the sound was meant to change, listen, then regenerate with UPDATE_GOLDEN=1 cargo test -p saw-engine --test all golden";
+    "if the sound was meant to change, listen, then regenerate with UPDATE_GOLDEN=1 cargo test -p saw-engine --test all golden::";
 
 fn golden_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden/demo_two_bars.i16")

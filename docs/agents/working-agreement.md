@@ -9,10 +9,10 @@ These are the rules for work in SAW, whether it is a ticket, an ad-hoc change or
 3. **Tidy first.** Use the skill `tidy-first`. The tidy gets its own commit with structure changes only.
 4. **Tests first.** Use the skill `mattpocock-skills:tdd` at the seams the plan names. Where a test would cost more than it shows, skip it and say so in the plan. If you are unsure, ask the user.
 5. **Checks.** As you go, run `npx tsc --noEmit -p .` and single test files. Before the review, run the affected tests. See [Checks](#checks).
-6. **Commit, then the two-agent review.** Use the skill `mattpocock-skills:code-review`, with `main` as the fixed point and the ticket as the spec. It runs two reviewers in parallel, **Standards** and **Spec**. Wait for both. Fix every real finding in further commits, then rerun the full suite. The plan gets a `## Review` section with a `### Standards` part and a `### Spec` part, each saying what that reviewer found, what you fixed, and what you left and why.
+6. **Commit, then the two-agent review.** Use the skill `mattpocock-skills:code-review`, with `main` as the fixed point and the ticket as the spec. It runs two reviewers in parallel, **Standards** and **Spec**. Wait for both. Fix every real finding in further commits, then rerun the affected tests, or the full suite if the change touches the test setup (see [Checks](#checks)). The plan gets a `## Review` section with a `### Standards` part and a `### Spec` part, each saying what that reviewer found, what you fixed, and what you left and why.
 7. **Report** (see [Reports](#reports)). The user hand-checks the work and says "merge". Then run `git switch main && git merge --ff-only <branch>`.
 
-The definition of done: every acceptance criterion is met by a passing test, or the plan says why it has none. Claude's version is built. The full suite is green. The review has no must-fix open.
+The definition of done: every acceptance criterion is met by a passing test, or the plan says why it has none. Claude's version is built. The affected tests are green, and the full suite is green before the merge: in a relay the coordinator runs it, and otherwise you run it before the report. The review has no must-fix open.
 
 ## Checks
 

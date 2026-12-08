@@ -77,7 +77,7 @@ Until you turn the switch on, the app is told SAW can't be reached.
 ```bash
 npx tsc --noEmit -p .    # typecheck
 npx vitest run           # interface tests
-cargo test --workspace   # Rust tests
+cargo nextest run --workspace   # Rust tests (see Checks in the working agreement)
 npm run test:all         # everything
 ```
 

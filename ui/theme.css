@@ -630,7 +630,8 @@ button:disabled {
   cursor: pointer;
 }
 
-.track-clip-block.is-missing {
+.track-clip-block.is-missing,
+.clip-block.is-missing {
   border-style: dashed;
   border-color: var(--recording);
   background: color-mix(in srgb, var(--recording) 10%, transparent);
@@ -856,9 +857,6 @@ button:disabled {
 }
 
 .clip-block.is-missing {
-  border-style: dashed;
-  border-color: var(--recording);
-  background: color-mix(in srgb, var(--recording) 10%, transparent);
   color: var(--text-muted);
 }
 

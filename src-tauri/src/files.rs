@@ -226,18 +226,18 @@ fn could_not_open_words(name: &str, error: &StorageError) -> String {
     format!("Could not open “{name}”: {error}{hint}")
 }
 
-struct Opened {
+struct OpenedSession {
     view: ProjectView,
     notice: Option<String>,
 }
 
-fn replace_with_opened(state: &AppState, project: Project, folder: &Path) -> Result<Opened, String> {
+fn replace_with_opened(state: &AppState, project: Project, folder: &Path) -> Result<OpenedSession, String> {
     let audio = audio_read_for(&project, folder, state.sample_rate);
     let missing = audio_missing(&project, |id| audio.buffer(id).is_some());
     let notice = missing_audio_notice(&project, &missing);
     let session = session_opened_from(project, folder).with_audio_missing(missing);
     let view = replace_session(state, session, Some(folder.to_path_buf()), audio)?;
-    Ok(Opened { view, notice })
+    Ok(OpenedSession { view, notice })
 }
 
 fn audio_read_for(project: &Project, folder: &Path, sample_rate: u32) -> AudioPool {

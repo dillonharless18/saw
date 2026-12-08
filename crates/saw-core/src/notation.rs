@@ -161,10 +161,10 @@ enum ClipSound {
 }
 
 fn sound_of(clip: &Clip, missing: &MissingAudio) -> ClipSound {
-    match clip.audio_source() {
-        None => ClipSound::Notes,
-        Some(source) if missing.holds(source) => ClipSound::AudioMissing,
-        Some(_) => ClipSound::Audio,
+    match clip.is_audio() {
+        false => ClipSound::Notes,
+        true if missing.silences(clip) => ClipSound::AudioMissing,
+        true => ClipSound::Audio,
     }
 }
 

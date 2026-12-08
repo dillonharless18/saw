@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use crate::{AudioSource, Project};
+use crate::{Clip, Project};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MissingAudio(BTreeSet<String>);
@@ -14,8 +14,8 @@ impl MissingAudio {
         Self(files.into_iter().collect())
     }
 
-    pub fn holds(&self, source: &AudioSource) -> bool {
-        self.0.contains(&source.file)
+    pub fn silences(&self, clip: &Clip) -> bool {
+        clip.audio_source().is_some_and(|source| self.0.contains(&source.file))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -33,10 +33,8 @@ fn silent_clips<'a>(project: &'a Project, missing: &'a MissingAudio) -> Vec<Sile
         .tracks()
         .iter()
         .flat_map(|track| project.clips_on(track))
-        .filter_map(|on| {
-            let source = on.clip.audio_source().filter(|source| missing.holds(source))?;
-            Some(SilentClip { name: on.clip.name(), file: &source.file })
-        })
+        .filter(|on| missing.silences(on.clip))
+        .filter_map(|on| Some(SilentClip { name: on.clip.name(), file: &on.clip.audio_source()?.file }))
         .collect()
 }
 

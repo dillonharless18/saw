@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use saw_core::{
-    BringBackError, Changed, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Cycling, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
+    BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Cycling, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -369,10 +369,10 @@ enum ClipKindView {
 }
 
 impl ClipKindView {
-    fn of(content: &ClipContent, missing: &MissingAudio) -> Self {
-        match content {
+    fn of(clip: &Clip, missing: &MissingAudio) -> Self {
+        match clip.content {
             ClipContent::Midi { .. } => ClipKindView::Midi,
-            ClipContent::Audio(source) if missing.holds(source) => ClipKindView::MissingAudio,
+            ClipContent::Audio(_) if missing.silences(clip) => ClipKindView::MissingAudio,
             ClipContent::Audio(_) => ClipKindView::Audio,
         }
     }
@@ -387,7 +387,7 @@ impl ClipView {
             length_ticks: on.clip.length_ticks,
             end_tick: on.heard.end,
             loop_end_tick: if on.repeats_heard.is_empty() { on.heard.end } else { on.repeats_heard.end },
-            kind: ClipKindView::of(&on.clip.content, missing),
+            kind: ClipKindView::of(on.clip, missing),
         }
     }
 }

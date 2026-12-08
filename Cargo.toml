@@ -8,3 +8,8 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+[profile.dev]
+opt-level = 1
+debug-assertions = true
+overflow-checks = true

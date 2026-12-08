@@ -21,3 +21,21 @@ fn choosing_an_allowed_app_takes_its_permission_back_by_its_name() {
     assert_eq!(taken_back(&take_back_id("an: odd name")), Some("an: odd name"));
     assert_eq!(taken_back("letAiAppsConnect"), None);
 }
+
+#[test]
+fn with_no_app_allowed_the_submenu_says_so_and_nothing_else() {
+    assert_eq!(allowed_items(&[]), vec![AllowedItem::NoneYet]);
+}
+
+#[test]
+fn each_allowed_app_is_one_take_back_item_in_the_order_listed() {
+    let listed = [Listed { name: "Zed".to_string(), connected: false }, Listed { name: "Cursor".to_string(), connected: true }];
+
+    assert_eq!(
+        allowed_items(&listed),
+        vec![
+            AllowedItem::App { id: take_back_id("Zed"), text: "Zed".to_string() },
+            AllowedItem::App { id: take_back_id("Cursor"), text: "Cursor (connected now)".to_string() },
+        ]
+    );
+}

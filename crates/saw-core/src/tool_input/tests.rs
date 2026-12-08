@@ -191,6 +191,34 @@ fn change_track_reads_each_operation() {
 }
 
 #[test]
+fn change_track_reads_duplicate_rename_delete_and_set_sound_by_the_track_they_act_on() {
+    assert_eq!(asked("change_track", json!({ "operation": "duplicate", "track": "Bass" })), json!({ "type": "duplicate", "track": "Bass", "name": null }));
+    assert_eq!(
+        asked("change_track", json!({ "operation": "duplicate", "track": "Bass", "name": " Low " })),
+        json!({ "type": "duplicate", "track": "Bass", "name": "Low" })
+    );
+    assert_eq!(asked("change_track", json!({ "operation": "rename", "track": "Bass", "name": " Low " })), json!({ "type": "rename", "track": "Bass", "name": "Low" }));
+    assert_eq!(asked("change_track", json!({ "operation": "delete", "track": "Bass" })), json!({ "type": "delete", "track": "Bass" }));
+    assert_eq!(asked("change_track", json!({ "operation": "set_sound", "track": "Bass", "sound": "drums" })), json!({ "type": "setSound", "track": "Bass", "sound": "drums" }));
+}
+
+#[test]
+fn change_track_refuses_an_operation_it_does_not_know_or_one_without_its_track() {
+    for fields in [
+        json!({ "operation": "mute", "track": "Bass" }),
+        json!({ "track": "Bass" }),
+        json!({ "operation": "delete" }),
+        json!({ "operation": "add" }),
+        json!({ "operation": "rename", "track": "Bass" }),
+        json!({ "operation": "set_pan", "track": "Bass" }),
+    ] {
+        let words = refusal("change_track", fields.clone());
+        assert!(words.starts_with("INVALID_INPUT: change_track needs operation with what it acts on: "), "{fields}: {words}");
+        assert!(words.ends_with(&format!("Got {fields}")), "{fields}: {words}");
+    }
+}
+
+#[test]
 fn change_track_refuses_an_operation_without_what_it_acts_on() {
     assert_eq!(
         refusal("change_track", json!({ "operation": "set_glide", "track": "Bass", "amount": 1001 })),

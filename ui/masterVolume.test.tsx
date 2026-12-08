@@ -64,7 +64,7 @@ describe("the Master row", () => {
   it("sits at the foot of the track list with a slider from 0 to 100, at the project's master volume", async () => {
     await renderApp({ ...project, masterVolume: 70 });
 
-    expect(trackList().lastElementChild).toBe(masterRow());
+    expect(trackList().lastElementChild?.lastElementChild).toBe(masterRow());
     expect(master().getAttribute("aria-valuemin")).toBe("0");
     expect(master().getAttribute("aria-valuemax")).toBe("100");
     expect(position()).toBe(70);

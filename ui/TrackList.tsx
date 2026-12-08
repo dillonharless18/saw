@@ -566,7 +566,9 @@ export function TrackList({
         ))}
         <option value={AUDIO}>Audio</option>
       </select>
-      <MasterRow {...master} />
+      <div className="bus-rows">
+        <MasterRow {...master} />
+      </div>
     </nav>
   );
 }

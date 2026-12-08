@@ -541,8 +541,12 @@ impl Project {
             self.where_notes_sound(),
             bars_long(self.length_bars),
             key_in_words(self.key),
-            self.master_volume_unless_at_rest(),
+            self.the_mix_unless_at_rest(),
         )
+    }
+
+    fn the_mix_unless_at_rest(&self) -> String {
+        self.master_volume_unless_at_rest()
     }
 
     fn master_volume_unless_at_rest(&self) -> String {

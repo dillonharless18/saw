@@ -11,8 +11,8 @@ export interface MasterRowProps {
 
 export function MasterRow({ volume, onVolume, onDragStart, onDragEnd }: MasterRowProps) {
   return (
-    <div className="master-row" role="group" aria-label="Master">
-      <span className="master-name">Master</span>
+    <div className="bus-row" role="group" aria-label="Master">
+      <span className="bus-name">Master</span>
       <Slider
         name="Master: volume"
         min={0}

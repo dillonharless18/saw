@@ -721,16 +721,22 @@ button:disabled {
   visibility: hidden;
 }
 
-.master-row {
+.bus-rows {
   display: flex;
+  flex-direction: column;
   gap: 8px;
-  align-items: center;
   margin-top: auto;
   padding-top: 8px;
   border-top: 1px solid var(--border);
 }
 
-.master-name {
+.bus-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.bus-name {
   flex: none;
   font-size: 12px;
 }

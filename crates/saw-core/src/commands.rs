@@ -302,6 +302,7 @@ pub enum CommandError {
     TooManyTracks { max: usize },
     NoIdsLeft,
     TooManyNotesHeard { heard: u64 },
+    LoopShorterThanABeat { clip: String },
     NoProposalNumbersLeft,
     SoundChangeNeedsNoNotes { track: TrackId },
     BadVolume,
@@ -342,7 +343,7 @@ impl fmt::Display for NoNotesOnAudio {
 
 impl CommandError {
     pub(crate) fn names_no_note(&self) -> bool {
-        matches!(self, CommandError::TooManyNotesHeard { .. } | CommandError::NoProposalNumbersLeft)
+        matches!(self, CommandError::TooManyNotesHeard { .. } | CommandError::LoopShorterThanABeat { .. } | CommandError::NoProposalNumbersLeft)
     }
 }
 
@@ -386,6 +387,9 @@ impl fmt::Display for CommandError {
                 f,
                 "the project would play {heard} notes, counting every repeat of a looped clip, and a project plays at most {MAX_HEARD_NOTES}; remove notes from a looped clip, or shorten a loop or the project"
             ),
+            CommandError::LoopShorterThanABeat { clip } => {
+                write!(f, "{} is shorter than a beat, and a clip loops only if it lasts a beat at least: lengthen it first", quoted_name(clip))
+            }
             CommandError::SoundChangeNeedsNoNotes { .. } => f.write_str(SOUND_CHANGE_NEEDS_NO_NOTES),
             CommandError::BadVolume => f.write_str("a track's volume is from 0 (silent) to 1"),
             CommandError::BadMasterVolume => write!(
@@ -1627,6 +1631,9 @@ impl Project {
     pub(crate) fn within_what_saves(&self) -> Result<(), CommandError> {
         if let Some(heard) = self.notes_heard_past_reach() {
             return Err(CommandError::TooManyNotesHeard { heard });
+        }
+        if let Some(clip) = looped_clip_shorter_than_a_beat(&self.tracks, &self.clips, self.time_signature) {
+            return Err(CommandError::LoopShorterThanABeat { clip: self.clip_name(clip) });
         }
         Ok(())
     }

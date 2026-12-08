@@ -119,3 +119,18 @@ fn a_whole_number_past_any_bound_is_refused_and_the_session_still_takes_changes(
     assert!(matches!(&answered, Ok(Ok(Err(refused))) if refused.starts_with("INVALID_INPUT")), "{answered:?}");
     assert!(!open.is_poisoned());
 }
+
+#[test]
+fn looping_a_clip_shorter_than_a_beat_is_refused_and_the_project_still_saves() {
+    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    p.apply(Command::SetLength { bars: 8 }).unwrap();
+    let vocals = p.add_track("Vocals");
+    let blip = p.add_clip(Clip::midi(PPQ - 1, vec![Note::new(C4, 0, PPQ / 4, 100)]));
+    p.place_clip(vocals, blip, 0);
+    let mut s = Session::new(p);
+
+    let answered = called(&mut s, "change_clip", json!({ "operation": "loop", "track": "Vocals", "bar": 1, "end_bar": 8 }));
+
+    assert!(answered.as_ref().is_err_and(|refused| refused.contains("shorter than a beat")), "{answered:?}");
+    assert!(Project::from_file_text(&s.project().to_file_text()).is_ok());
+}

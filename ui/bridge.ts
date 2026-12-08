@@ -59,6 +59,7 @@ export interface ProjectView {
   othersShown: boolean;
   recordInput: RecordInput;
   keySnap: boolean;
+  metronomeOn: boolean;
   masterVolume: number;
   reverbSize: number;
   reverbMix: number;
@@ -481,6 +482,7 @@ export interface Bridge {
   record(trackId: TrackId): Promise<RecordAnswer>;
   setRecordInput(input: RecordInput): Promise<ProjectView>;
   setKeySnap(on: boolean): Promise<ProjectView>;
+  setMetronome(on: boolean): Promise<ProjectView>;
   micName(): Promise<string | null>;
   startDictation(): Promise<DictationAnswer>;
   stopDictation(): Promise<void>;
@@ -583,6 +585,7 @@ export const tauriBridge: Bridge = {
   record: (trackId) => invoke<RecordAnswer>("record", { trackId }),
   setRecordInput: (input) => invoke<ProjectView>("set_record_input", { input }),
   setKeySnap: (on) => invoke<ProjectView>("set_key_snap", { on }),
+  setMetronome: (on) => invoke<ProjectView>("set_metronome", { on }),
   micName: () => invoke<string | null>("mic_name"),
   startDictation: () => invoke<DictationAnswer>("start_dictation"),
   stopDictation: () => invoke<void>("stop_dictation"),

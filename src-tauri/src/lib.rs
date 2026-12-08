@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use saw_core::{
-    BringBackError, Changed, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Cycling, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
+    BringBackError, Changed, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Cycling, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, Metronome, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -35,6 +35,8 @@ mod reporter;
 mod settings;
 #[cfg(test)]
 mod testing;
+#[cfg(test)]
+mod the_metronome_switch;
 mod tools;
 mod where_saved;
 
@@ -71,6 +73,7 @@ struct ProjectView {
     others_shown: bool,
     record_input: RecordInput,
     key_snap: bool,
+    metronome_on: bool,
     master_volume: u8,
     reverb_size: u8,
     reverb_mix: u8,
@@ -564,6 +567,7 @@ impl ProjectView {
             others_shown: project.others_shown(),
             record_input: project.record_input(),
             key_snap: project.key_snap(),
+            metronome_on: project.metronome().is_on(),
             master_volume: project.master_volume(),
             reverb_size: project.reverb(ReverbPart::Size),
             reverb_mix: project.reverb(ReverbPart::Mix),
@@ -891,6 +895,7 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
     voice.drop_the_take();
     engine.stop();
     engine.load(sequence_of(&session, &audio, state.sample_rate));
+    engine.metronome(session.project().metronome());
     engine.seek(0);
     *pool = audio;
     Ok(ProjectView::of(&session))
@@ -1152,6 +1157,18 @@ fn set_key_snap(state: tauri::State<'_, AppState>, on: bool) -> Result<ProjectVi
 }
 
 #[tauri::command]
+fn set_metronome(state: tauri::State<'_, AppState>, on: bool) -> Result<ProjectView, String> {
+    metronome_set(&state, Metronome::on_if(on))
+}
+
+fn metronome_set(state: &AppState, metronome: Metronome) -> Result<ProjectView, String> {
+    let mut session = lock(&state.session, "session")?;
+    session.set_metronome(metronome);
+    lock(&state.engine, "engine")?.metronome(metronome);
+    Ok(ProjectView::of(&session))
+}
+
+#[tauri::command]
 fn mic_name(state: tauri::State<'_, AppState>) -> Result<Option<String>, String> {
     Ok(lock(&state.voice, "voice")?.mic_name())
 }
@@ -1339,6 +1356,7 @@ pub fn run() {
             set_others_shown,
             set_record_input,
             set_key_snap,
+            set_metronome,
             mic_name,
             add_track,
             duplicate_track,
@@ -1760,7 +1778,7 @@ mod tests {
         assert_eq!(
             keys_of(&project),
             [
-                "cycleOn", "cycleRange", "doneSteps", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterVolume", "notes", "othersShown", "pads", "proposal",
+                "cycleOn", "cycleRange", "doneSteps", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterVolume", "metronomeOn", "notes", "othersShown", "pads", "proposal",
                 "recordInput", "redoStep", "repeats", "restVolume", "reverbMix", "reverbSize", "setAside", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
                 "tracks", "unsaved",
             ]

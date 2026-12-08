@@ -25,7 +25,7 @@ Any MIDI input SAW has open, a virtual one included, whose keys play as live key
 _Avoid_: MIDI device, controller, port
 
 **Metronome**:
-A click on every count of the meter while the transport runs (quarters in 4/4, eighths in 6/8), the first count of each bar louder and higher. It is heard through the master volume and the limiter only: no track's fader, mute, solo, pan or send reaches it, it is not in the reverb, and it is never in an export. The engine calls each beat a `Count`, accented or plain, and the sound struck on it a `Click`.
+A click on every count of the meter while the transport runs (quarters in 4/4, eighths in 6/8), the first count of each bar louder and higher. It is heard through the master volume and the limiter only: no track's fader, mute, solo, pan or send reaches it, it is not in the reverb, and it is never in an export. It is switched on and off with K or the Metronome button; the switch is saved with the project, off in a new one, and is not an undo step. The engine calls each beat a `Count`, accented or plain, and the sound struck on it a `Click`.
 _Avoid_: Click track, beat, tick (a tick is the project's smallest step of time)
 
 **Pass**:

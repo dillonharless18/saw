@@ -25,6 +25,7 @@ pub struct ViewAsked {
     pub select: Option<SelectAsked>,
     pub record_input: Option<&'static str>,
     pub key_snap: Option<bool>,
+    pub metronome: Option<bool>,
 }
 
 fn bars_of(fields: Fields, start: &str, end: &str) -> Option<Option<BarsAsked>> {
@@ -101,13 +102,14 @@ fn view_asked(fields: Fields) -> Option<ViewAsked> {
         select: selection_asked(fields)?,
         record_input: record_input_of(fields)?,
         key_snap: fields.optional("key_snap", yes_or_no)?,
+        metronome: fields.optional("metronome", yes_or_no)?,
     };
     asked.asks_for_any().then_some(asked)
 }
 
 impl ViewAsked {
     fn asks_for_any(&self) -> bool {
-        self.track.is_some() || self.grid_ticks.is_some() || self.bars.is_some() || self.select.is_some() || self.record_input.is_some() || self.key_snap.is_some()
+        self.track.is_some() || self.grid_ticks.is_some() || self.bars.is_some() || self.select.is_some() || self.record_input.is_some() || self.key_snap.is_some() || self.metronome.is_some()
     }
 }
 
@@ -117,8 +119,8 @@ fn set_view_needs() -> String {
         "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid \
          ({grids}, or \"{UNCHANGED}\"), show_start_bar with show_end_bar (whole numbers from 1 \
          in order, or both 0), select (\"{UNCHANGED}\", \"none\", \"bars\" with select_start_bar and \
-         select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or \"\" for every pitch; \"clip\" with select_start_bar alone; or \"notes\" with select_notes naming them, one per line; select_pitches is \"\" unless select is \"bars\"), record_input (\"keys\", \"voice\", or \"{UNCHANGED}\"), and \
-         key_snap (\"on\", \"off\", or \"{UNCHANGED}\")."
+         select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or \"\" for every pitch; \"clip\" with select_start_bar alone; or \"notes\" with select_notes naming them, one per line; select_pitches is \"\" unless select is \"bars\"), record_input (\"keys\", \"voice\", or \"{UNCHANGED}\"), \
+         key_snap (\"on\", \"off\", or \"{UNCHANGED}\"), and metronome (\"on\", \"off\", or \"{UNCHANGED}\")."
     )
 }
 

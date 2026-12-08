@@ -136,6 +136,7 @@ const TRACK_NOT_DUPLICATED = "Could not duplicate the track";
 const SOUND_NOT_CHANGED = "Could not change the sound";
 const GLIDE_NOT_CHANGED = "Could not change the glide time";
 const TRACK_NOT_CHANGED = "Could not change the track";
+const METRONOME_NOT_SWITCHED = "Could not switch the metronome";
 const TRACK_DELETED = "Deleted ";
 const CLAUDE_IS_ANSWERING =
   "Claude is answering. Stop it (⌘.) or wait for it to finish before starting or opening a project.";
@@ -210,6 +211,20 @@ function CycleSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
       onClick={onToggle}
     >
       Cycle
+    </button>
+  );
+}
+
+function MetronomeSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      className="quiet toolbar-switch"
+      aria-pressed={on}
+      title={on ? "Metronome on: it clicks while playing or recording (K)" : "Metronome off: no click while playing or recording (K)"}
+      onClick={onToggle}
+    >
+      Metronome
     </button>
   );
 }
@@ -735,6 +750,10 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const setKeySnap = useCallback((on: boolean) => showSetting(bridge.setKeySnap(on)), [bridge, showSetting]);
 
+  const toggleMetronome = useCallback(() => {
+    if (whole) void showSetting(bridge.setMetronome(!whole.metronomeOn), METRONOME_NOT_SWITCHED);
+  }, [whole, bridge, showSetting]);
+
   const volumesOnTheirWay = useRef(new Map<number, { latest: number; caughtUp: Promise<void> }>());
 
   const setTrackVolume = useCallback(
@@ -780,10 +799,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, [proposalId]);
 
   const settingsCallsFor = useCallback(
-    ({ othersShown, recordInput, keySnap, settings }: ViewPlan): (() => Promise<ProjectView>)[] => [
+    ({ othersShown, recordInput, keySnap, metronome, settings }: ViewPlan): (() => Promise<ProjectView>)[] => [
       ...(othersShown === null ? [] : [() => bridge.setOthersShown(othersShown)]),
       ...(recordInput === null ? [] : [() => bridge.setRecordInput(recordInput)]),
       ...(keySnap === null ? [] : [() => bridge.setKeySnap(keySnap)]),
+      ...(metronome === null ? [] : [() => bridge.setMetronome(metronome)]),
       ...settings.map(({ trackId, setting }) => () => bridge.setTrackSetting(trackId, setting)),
     ],
     [bridge],
@@ -1088,6 +1108,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       pencilOff: () => setPencil(false),
       togglePlayback: () => toggle(),
       toggleCycle,
+      toggleMetronome,
       record: () => record(),
     };
     function onKeyDown(event: KeyboardEvent) {
@@ -1117,6 +1138,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     handStep,
     toggle,
     toggleCycle,
+    toggleMetronome,
     record,
     recording,
     edit,
@@ -1177,6 +1199,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       >
         <PlayControls transport={transport} onToggle={toggle} onRecord={record} />
         {whole && <CycleSwitch on={whole.cycleOn} onToggle={toggleCycle} />}
+        {whole && <MetronomeSwitch on={whole.metronomeOn} onToggle={toggleMetronome} />}
         {whole && (
           <RecordInputControls bridge={bridge} whole={whole} shownTrack={shownTrack} onDrumTrack={onDrumTrack} onPickInput={pickRecordInput} onSetKeySnap={setKeySnap} />
         )}

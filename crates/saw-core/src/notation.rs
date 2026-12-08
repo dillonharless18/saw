@@ -4,7 +4,7 @@ use std::ops::{Range, RangeInclusive};
 
 use crate::repeats::reaches_into;
 
-use crate::{ClipId, Cycling, Key, MASTER_AT_REST, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
+use crate::{ClipId, Cycling, Key, MASTER_AT_REST, Metronome, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -246,6 +246,13 @@ fn when_the_cycle_is_off(cycling: Cycling) -> &'static str {
     match cycling {
         Cycling::On => "",
         Cycling::Off => ", turned off, so play runs from the playhead to the end of the project",
+    }
+}
+
+fn when_the_metronome_is_on(metronome: Metronome) -> &'static str {
+    match metronome {
+        Metronome::On => " The metronome is on: it clicks while the transport runs.",
+        Metronome::Off => "",
     }
 }
 
@@ -540,7 +547,7 @@ impl Project {
     fn facts(&self) -> String {
         let ts = self.time_signature;
         format!(
-            "{LEGEND}\nTempo {} bpm, time signature {}/{}{}. Cycle: {} up to {}{}. {} The project is {} long. {}{}\n",
+            "{LEGEND}\nTempo {} bpm, time signature {}/{}{}. Cycle: {} up to {}{}. {} The project is {} long. {}{}{}\n",
             self.tempo_bpm,
             ts.numerator,
             ts.denominator,
@@ -552,6 +559,7 @@ impl Project {
             bars_long(self.length_bars),
             key_in_words(self.key),
             self.the_mix_unless_at_rest(),
+            when_the_metronome_is_on(self.metronome),
         )
     }
 

@@ -25,6 +25,7 @@ mod hidden;
 mod history;
 mod key;
 mod key_snap;
+mod metronome;
 mod kinds_of_change;
 mod length;
 mod loop_a_clip;

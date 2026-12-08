@@ -130,6 +130,7 @@ describe("planView, every part at once and at its edges", () => {
         othersHere: false,
         recordInput: "voice",
         keySnap: true,
+        metronome: true,
       }),
     ).toEqual({
       showTrack: BASS,
@@ -139,6 +140,7 @@ describe("planView, every part at once and at its edges", () => {
       othersShown: true,
       recordInput: "voice",
       keySnap: true,
+      metronome: true,
       settings: [
         { trackId: SYNTH, setting: { type: "shownOnOthers", on: true } },
         { trackId: SYNTH, setting: { type: "showsOthers", on: false } },
@@ -153,6 +155,7 @@ describe("planView, every part at once and at its edges", () => {
         '"Synth": the other tracks\' notes are not drawn behind it',
         "R records a hum from the microphone on an instrument track",
         "A hum's notes snap to the nearest note in the project's key",
+        "The metronome is on: it clicks while playing or recording",
       ],
     });
   });
@@ -163,6 +166,10 @@ describe("planView, every part at once and at its edges", () => {
 
   it("says key snap off in words", () => {
     expect(plan({ keySnap: false })).toMatchObject({ keySnap: false, done: ["A hum's notes round to the nearest semitone, not to the key"] });
+  });
+
+  it("says the metronome off in words", () => {
+    expect(plan({ metronome: false })).toMatchObject({ metronome: false, done: ["The metronome is off"] });
   });
 
   it("says each switch's other setting in words", () => {
@@ -191,6 +198,7 @@ describe("planView, every part at once and at its edges", () => {
       othersShown: null,
       recordInput: null,
       keySnap: null,
+      metronome: null,
       settings: [],
       done: ["The Grid is 480 ticks"],
     });

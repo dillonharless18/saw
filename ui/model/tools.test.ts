@@ -1854,6 +1854,31 @@ describe("the set_view tool", () => {
     expect(spec.inputSchema.required).toContain("key_snap");
   });
 
+  it("asks for the metronome on, off, or left as it is", async () => {
+    const { asked, onView } = recording();
+    const tool = setViewTool(createFakeBridge(), onView);
+
+    await tool.run(call({ metronome: "on" }));
+    await tool.run(call({ metronome: "off", key_snap: "on" }));
+    await tool.run(call({ track: "Bass", metronome: "unchanged" }));
+
+    expect(asked).toEqual([
+      { ...NO_VIEW_CHANGE, metronome: true },
+      { ...NO_VIEW_CHANGE, keySnap: true, metronome: false },
+      { ...NO_VIEW_CHANGE, track: "Bass" },
+    ]);
+  });
+
+  it("says the metronome is saved with the project and is not an undo step", () => {
+    const { spec } = setViewTool(createFakeBridge(), recording().onView);
+    const field = (spec.inputSchema as { properties: { metronome: { enum: string[]; description: string } } }).properties.metronome;
+
+    expect(field.enum).toEqual(["on", "off", "unchanged"]);
+    expect(field.description).toContain("Whether the metronome clicks while the transport runs, playing or recording");
+    expect(field.description).toContain("saved with the project and is not an undo step");
+    expect(spec.inputSchema.required).toContain("metronome");
+  });
+
   it("refuses malformed input without asking the app", async () => {
     const { asked, onView } = recording();
     const tool = setViewTool(createFakeBridge(), onView);
@@ -1870,6 +1895,7 @@ describe("the set_view tool", () => {
       call({ select: "clip", select_start_bar: 2, select_end_bar: 3 }),
       call({ record_input: "kazoo" }),
       call({ key_snap: "yes" }),
+      call({ metronome: "loud" }),
     ];
 
     for (const input of malformed) await expect(tool.run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");

@@ -44,6 +44,7 @@ export interface ViewChangeSelecting<Select> {
   othersHere: boolean | LeftAsItIs;
   recordInput: RecordInput | LeftAsItIs;
   keySnap: boolean | LeftAsItIs;
+  metronome: boolean | LeftAsItIs;
 }
 
 export type ViewChange = ViewChangeSelecting<PitchesInBars | ClipAtBar | NamedNotes>;
@@ -61,6 +62,7 @@ export const NO_VIEW_CHANGE: ViewChange = {
   othersHere: null,
   recordInput: null,
   keySnap: null,
+  metronome: null,
 };
 
 type NothingToDo = null;
@@ -75,6 +77,7 @@ export interface ViewPlan {
   othersShown: boolean | NothingToDo;
   recordInput: RecordInput | NothingToDo;
   keySnap: boolean | NothingToDo;
+  metronome: boolean | NothingToDo;
   settings: { trackId: TrackId; setting: TrackSetting }[];
   done: LineForClaude[];
 }
@@ -112,6 +115,7 @@ const EMPTY_PLAN: ViewPlan = {
   othersShown: null,
   recordInput: null,
   keySnap: null,
+  metronome: null,
   settings: [],
   done: [],
 };
@@ -291,6 +295,11 @@ const keySnapPart = (keySnap: boolean | null): PlanPart =>
         done: [keySnap ? "A hum's notes snap to the nearest note in the project's key" : "A hum's notes round to the nearest semitone, not to the key"],
       };
 
+const metronomePart = (metronome: boolean | null): PlanPart =>
+  metronome === null
+    ? NOTHING_TO_DO
+    : { metronome, done: [metronome ? "The metronome is on: it clicks while playing or recording" : "The metronome is off"] };
+
 type BehindSwitch = "shownOnOthers" | "showsOthers";
 
 const SWITCH_WORDS: Record<BehindSwitch, (name: string, on: boolean) => string> = {
@@ -332,6 +341,7 @@ export function planView(
     ...trackSwitchParts(change, whole),
     recordInputPart(change.recordInput),
     keySnapPart(change.keySnap),
+    metronomePart(change.metronome),
   ]);
   if (plan.done.length === 0) throw new Error("nothing was changed: nothing was asked for.");
   return plan;

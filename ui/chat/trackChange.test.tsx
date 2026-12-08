@@ -651,6 +651,26 @@ describe("the view Claude changes", () => {
     expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("A hum's notes snap to the nearest note in the project's key");
   });
 
+  it("includes the metronome, which the core is asked to save, and the Metronome switch follows", async () => {
+    const clicks: Script[] = [asks(viewCall("m1", { metronome: "on" })), says("The metronome is on.")];
+    const bridge = withBass();
+    const { provider, user } = await renderApp(clicks, bridge);
+
+    await askClaude(user, "give me a click", "The metronome is on.");
+
+    expect(bridge.metronomeCalls).toEqual([true]);
+    expect(screen.getByRole("button", { name: "Metronome" }).getAttribute("aria-pressed")).toBe("true");
+    expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("The metronome is on: it clicks while playing or recording");
+  });
+
+  it("is told that the metronome is set_view's to switch, and that the context says when it is on", async () => {
+    const { provider, user } = await renderApp();
+
+    await askClaude(user, "I need a bass", "I added a bass track.");
+
+    expect(provider.requests[0].system).toContain("set_view metronome switches it when the user asks, and <project_context> says when it is on");
+  });
+
   it("includes the switches for other tracks' notes, which the core is asked to set", async () => {
     const hides: Script[] = [
       asks({ id: "b1", name: "set_notes_behind", input: { all: false, track: "Bass", on_others: null, others_here: false } }),

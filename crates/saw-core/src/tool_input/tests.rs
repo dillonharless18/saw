@@ -354,7 +354,7 @@ fn set_view_reads_what_to_show_and_select() {
         asked("set_view", json!({ "grid": "1/16", "select": "bars", "select_start_bar": 2, "select_end_bar": 3, "select_pitches": "C4, kick" })),
         json!({
             "track": null, "gridTicks": 240, "bars": null,
-            "select": { "startBar": 2, "endBar": 3, "pitches": "C4, kick" }, "recordInput": null, "keySnap": null
+            "select": { "startBar": 2, "endBar": 3, "pitches": "C4, kick" }, "recordInput": null, "keySnap": null, "metronome": null
         })
     );
     assert_eq!(asked("set_view", json!({ "select": "clip", "select_start_bar": 4 }))["select"], json!({ "clipAtBar": 4 }));
@@ -367,8 +367,8 @@ fn set_view_refuses_asking_for_nothing_or_fields_that_do_not_go_together() {
     let words = "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid (1/4, 1/8, 1/16, 1/32, or \"unchanged\"), \
 show_start_bar with show_end_bar (whole numbers from 1 in order, or both 0), select (\"unchanged\", \"none\", \"bars\" with select_start_bar and select_end_bar, \
 and select_pitches naming the pitches or pads to keep to, separated by commas, or \"\" for every pitch; \"clip\" with select_start_bar alone; or \"notes\" with \
-select_notes naming them, one per line; select_pitches is \"\" unless select is \"bars\"), record_input (\"keys\", \"voice\", or \"unchanged\"), and key_snap \
-(\"on\", \"off\", or \"unchanged\"). Got ";
+select_notes naming them, one per line; select_pitches is \"\" unless select is \"bars\"), record_input (\"keys\", \"voice\", or \"unchanged\"), key_snap \
+(\"on\", \"off\", or \"unchanged\"), and metronome (\"on\", \"off\", or \"unchanged\"). Got ";
     for fields in [
         json!({}),
         json!({ "show_start_bar": 3, "show_end_bar": 2 }),

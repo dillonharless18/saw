@@ -562,7 +562,7 @@ const isRecordInput = (value: unknown): value is RecordInput => RECORD_INPUTS.so
 const isRecordInputOrLeft = orNull(isRecordInput);
 
 function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]> {
-  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_notes, select_pitches, record_input, key_snap } = fields;
+  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_notes, select_pitches, record_input, key_snap, metronome } = fields;
   const gridTicks = gridAsked(grid);
   const bars = barsOf(show_start_bar, show_end_bar);
   const selection = selectionAsked({ select, startBar: select_start_bar, endBar: select_end_bar, lines: select_notes, pitches: select_pitches });
@@ -573,18 +573,19 @@ function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]
     selection === MALFORMED ||
     !isRecordInputOrLeft(record_input) ||
     !isSwitchOrLeft(key_snap) ||
-    noneAsked(track, gridTicks, bars, selection, record_input, key_snap)
+    !isSwitchOrLeft(metronome) ||
+    noneAsked(track, gridTicks, bars, selection, record_input, key_snap, metronome)
   ) {
     return refusedQuoting(
       said,
       "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid " +
         `(${Object.keys(STEP_TICKS).join(", ")}, or "${UNCHANGED}"), show_start_bar with show_end_bar (whole numbers from 1 ` +
         `in order, or both 0), select ("${UNCHANGED}", "none", "bars" with select_start_bar and ` +
-        `select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or "" for every pitch; "clip" with select_start_bar alone; or "notes" with select_notes naming them, one per line; select_pitches is "" unless select is "bars"), record_input ("keys", "voice", or "${UNCHANGED}"), and ` +
-        `key_snap ("on", "off", or "${UNCHANGED}").`,
+        `select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or "" for every pitch; "clip" with select_start_bar alone; or "notes" with select_notes naming them, one per line; select_pitches is "" unless select is "bars"), record_input ("keys", "voice", or "${UNCHANGED}"), ` +
+        `key_snap ("on", "off", or "${UNCHANGED}"), and metronome ("on", "off", or "${UNCHANGED}").`,
     );
   }
-  return { request: { track, gridTicks, bars, select: selection, recordInput: record_input, keySnap: key_snap } };
+  return { request: { track, gridTicks, bars, select: selection, recordInput: record_input, keySnap: key_snap, metronome } };
 }
 
 function setNotesBehind(fields: Fields, said: string): Checked<ToolRequests["set_notes_behind"]> {

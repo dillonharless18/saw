@@ -11,7 +11,7 @@ use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
 use crate::reverb_settings::ReverbSettings;
 use crate::{
-    AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
+    AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
     HARD_SIDE, MASTER_AT_REST, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, Project, ReverbSend, REST_VOLUME, REVERB_AT_REST, RecordInput, ReverbPart, Sound, TimeSignature, Track, TrackId, TrackKind,
 };
 
@@ -75,6 +75,8 @@ struct ProjectFile {
     record_input: RecordInput,
     #[serde(default, skip_serializing_if = "is_off")]
     key_snap: bool,
+    #[serde(default, skip_serializing_if = "is_off")]
+    metronome_on: bool,
     #[serde(default = "master_at_rest", skip_serializing_if = "master_is_at_rest")]
     master_volume: u8,
     #[serde(default = "reverb_at_rest", skip_serializing_if = "reverb_is_at_rest")]
@@ -288,6 +290,7 @@ impl Project {
             others_shown: self.others_shown,
             record_input: self.record_input,
             key_snap: self.key_snap,
+            metronome_on: self.metronome.is_on(),
             master_volume: self.master_volume,
             reverb_size: self.reverb(ReverbPart::Size),
             reverb_mix: self.reverb(ReverbPart::Mix),
@@ -758,6 +761,7 @@ impl ProjectFile {
             others_shown: self.others_shown,
             record_input: self.record_input,
             key_snap: self.key_snap,
+            metronome: Metronome::on_if(self.metronome_on),
             master_volume: self.master_volume,
             reverb_settings,
             next_id: self.next_id,

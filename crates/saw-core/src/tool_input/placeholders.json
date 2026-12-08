@@ -39,7 +39,7 @@
       "select_pitches": "",
       "record_input": "unchanged"
     },
-    "switches": ["key_snap"]
+    "switches": ["key_snap", "metronome"]
   },
   "set_notes_behind": { "unused": { "track": "" }, "switches": ["all", "on_others", "others_here"] },
   "set_aside_proposals": { "unused": { "proposal": 0 } },

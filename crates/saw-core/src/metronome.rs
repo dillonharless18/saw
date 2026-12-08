@@ -1,3 +1,6 @@
+use crate::Project;
+use crate::mix::set_reporting_change;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Metronome {
     On,
@@ -14,12 +17,12 @@ impl Metronome {
     }
 }
 
-impl crate::Project {
+impl Project {
     pub fn metronome(&self) -> Metronome {
         self.metronome
     }
 
     pub fn set_metronome(&mut self, metronome: Metronome) -> bool {
-        crate::mix::set_reporting_change(&mut self.metronome, metronome)
+        set_reporting_change(&mut self.metronome, metronome)
     }
 }

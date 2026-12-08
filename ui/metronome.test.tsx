@@ -51,6 +51,18 @@ describe("the metronome switch", () => {
     expect(pressed()).toBe("true");
   });
 
+  it("says so when the switch is refused, and the button stays as it was", async () => {
+    const { bridge } = await renderApp();
+    bridge.setMetronome = async () => {
+      throw new Error("the session is busy");
+    };
+
+    await pressKey("k");
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not switch the metronome: the session is busy");
+    expect(pressed()).toBe("false");
+  });
+
   it("leaves ⌘K to go to the chat", async () => {
     const { bridge } = await renderApp();
 

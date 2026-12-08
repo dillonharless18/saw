@@ -5,8 +5,10 @@ use crate::testing::{app_state_on_an_engine, page_json};
 use crate::{AppState, ProjectView, metronome_set, replace_session};
 
 const SAMPLE_RATE: u32 = 48_000;
+const AT_120_BPM: f64 = 120.0;
+const SECONDS_A_MINUTE: f64 = 60.0;
 const STEREO: usize = 2;
-const A_BEAT_AT_120: usize = SAMPLE_RATE as usize / 2;
+const A_BEAT_AT_120: usize = (SAMPLE_RATE as f64 * SECONDS_A_MINUTE / AT_120_BPM) as usize;
 const HEARD: f32 = 1e-3;
 
 struct Switched {
@@ -15,7 +17,7 @@ struct Switched {
 }
 
 fn silent_project() -> Project {
-    Project::new(120.0, TimeSignature::new(4, 4))
+    Project::new(AT_120_BPM, TimeSignature::new(4, 4))
 }
 
 fn with_the_metronome(metronome: Metronome) -> Project {
@@ -90,7 +92,7 @@ fn opening_a_project_saved_with_the_metronome_on_sends_the_engine_its_saved_stat
     switched.opened(with_the_metronome(Metronome::On));
     let heard = switched.loudest_over_a_beat_of_play();
 
-    assert!(page_json(ProjectView::of(&switched.state.session.lock().unwrap()))["metronomeOn"] == true);
+    assert_eq!(page_json(ProjectView::of(&switched.state.session.lock().unwrap()))["metronomeOn"], true);
     assert!(heard > HEARD, "{heard}");
 }
 

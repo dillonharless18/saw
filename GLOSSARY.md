@@ -56,6 +56,9 @@ _Avoid_: Region, sample clip, wave clip
 A track that holds audio and no notes, beside the instrument tracks that play their notes with a sound. It has no sound, starts with no clip, and stays empty until audio is imported; no clip of notes is ever made on it. The code holds a track's kind as `TrackKind`, and the page and Claude name an audio track by the word `audio` where a sound's word would go.
 _Avoid_: Sample track, recording track, wave track
 
+**Import (audio)**:
+Bringing a WAV file into a saved project as an audio clip. The user picks the file in SAW's own file panel (File > Import Audio…, or when Claude's `change_clip` import opens it); SAW copies it into the project folder's `audio/` folder, under a number when the name is taken, and the clip plays that copy. The clip goes on an audio track, or a new one, from a bar, named after the file and as many whole bars long as hold it. Placing it is one undo step, and undoing it leaves the copied file. A project never saved is saved first. The page and Claude are told only the clip's name, never the file. The shell holds the picked file as `PickedAudio`, and the edit is `Command::PlaceAudio`.
+
 **Missing audio**:
 An audio clip whose file could not be read when its project was opened: the file is gone, is not an ordinary file inside the project folder, or does not decode. The project opens anyway. The clip stays in the project and in the saved file, plays nothing, and is drawn with a dashed outline, and the notice line names it with its file. Claude is told that "its file is missing" (never the file's name). The session holds these files as `MissingAudio`, which is never saved. A file put back plays from the next open.
 _Avoid_: Offline clip, broken clip

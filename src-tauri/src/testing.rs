@@ -70,6 +70,7 @@ pub(crate) fn app_state_on_an_engine(session: Session, sample_rate: u32) -> (App
         dictation: Mutex::new(Dictation::from(Box::new(FakeRecognizer::granted()), Box::new(NoMic))),
         editor: Arc::default(),
         audio: Mutex::new(AudioPool::new(sample_rate)),
+        audio_picks: Mutex::default(),
         sample_rate,
     };
     (state, processor)

@@ -276,7 +276,18 @@ fn change_clip_reads_each_operation_and_refuses_a_clip_that_ends_before_it_start
     );
     let backwards = refusal("change_clip", json!({ "operation": "create", "track": "Synth", "start_bar": 4, "end_bar": 3 }));
     assert!(backwards.starts_with("INVALID_INPUT: change_clip needs operation with what it acts on: split with track (its name) and bar"), "{backwards}");
-    assert!(backwards.contains("create with track, start_bar and end_bar (whole numbers from 1, the end not before the start) and name (\"\" for the track's name). Got "));
+    assert!(backwards.contains("create with track, start_bar and end_bar (whole numbers from 1, the end not before the start) and name (\"\" for the track's name), or import"));
+    assert!(backwards.contains("import with track (an audio track, or \"\" for a new one) and bar (a whole number from 1, where the audio starts). Got "));
+}
+
+#[test]
+fn change_clip_reads_import_with_an_audio_track_or_none_for_a_new_one_and_no_pick_yet() {
+    assert_eq!(
+        asked("change_clip", json!({ "operation": "import", "track": " Vocals ", "bar": 5 })),
+        json!({ "type": "import", "track": "Vocals", "bar": 5 })
+    );
+    assert_eq!(asked("change_clip", json!({ "operation": "import", "bar": 1 })), json!({ "type": "import", "track": null, "bar": 1 }));
+    assert!(refusal("change_clip", json!({ "operation": "import", "track": "Vocals" })).starts_with("INVALID_INPUT: change_clip needs"));
 }
 
 #[test]

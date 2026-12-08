@@ -4,7 +4,7 @@ use std::time::SystemTime;
 
 use crate::commands::{BarSpan, clip_at_bars_words, clip_name_as_given, span_words, split_in_words};
 use crate::cut::Cut;
-use crate::MissingAudio;
+use crate::{AudioOnto, MissingAudio, PickedAudio};
 use crate::record_input::RecordInput;
 use crate::recorded::{PassCommands, PassJoined, pass_commands};
 use crate::drag::{Drag, LiveSetting};
@@ -1123,6 +1123,7 @@ pub enum ClipChange<'a> {
     Loop { track: &'a str, bar: u32, end_bar: u32 },
     Unloop { track: &'a str, bar: u32 },
     Create { track: &'a str, start_bar: u32, end_bar: u32, name: &'a str },
+    Import { track: Option<&'a str>, bar: u32, audio: Option<&'a PickedAudio> },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1138,6 +1139,7 @@ pub enum ClipChangeError {
     AlreadyLoops { clip: String, track: String, bar: u32 },
     DoesNotLoop { clip: String, track: String },
     NoRoomToLoop { clip: String, track: String, next: String },
+    NoAudioPicked,
     Refused(CommandError),
 }
 
@@ -1184,6 +1186,9 @@ impl fmt::Display for ClipChangeError {
                 quoted_name(track),
                 quoted_name(next)
             ),
+            ClipChangeError::NoAudioPicked => {
+                f.write_str("only the user can pick an audio file to import, in SAW's own file panel, and none was picked")
+            }
             ClipChangeError::Refused(reason) => write!(f, "{reason}"),
         }
     }
@@ -2009,6 +2014,7 @@ impl Session {
             ClipChange::Loop { track, bar, end_bar } => self.looping_clip(track, bar, end_bar),
             ClipChange::Unloop { track, bar } => self.unlooping_clip(track, bar),
             ClipChange::Create { track, start_bar, end_bar, name } => self.creating_clip(track, start_bar..=end_bar, name),
+            ClipChange::Import { track, bar, audio } => self.importing_audio(track, bar, audio.ok_or(ClipChangeError::NoAudioPicked)?),
         }
     }
 
@@ -2187,6 +2193,21 @@ impl Session {
             lines: self.with_cut_lines(made_line, &making.cuts),
             command: Command::CreateClip { track: on.id, start_tick: ticks.start, end_tick: ticks.end, name: name.to_string() },
         })
+    }
+
+    fn importing_audio(&self, track: Option<&str>, bar: u32, audio: &PickedAudio) -> Result<CardedStep, ClipChangeError> {
+        if bar == 0 {
+            return Err(ClipChangeError::NoBarZero);
+        }
+        let onto = track.map(|name| self.track_for_clip_change(name)).transpose()?.map(|on| on.id);
+        let import = self.project.audio_import(onto, bar, audio).map_err(ClipChangeError::Refused)?;
+        let onto_words = match &import.onto {
+            AudioOnto::Track(_) => quoted_name(track.unwrap_or_default()),
+            AudioOnto::NewTrack(name) => format!("a new audio track {}", quoted_name(name)),
+        };
+        let bars = self.project.bars_of(import.landing.span.clone());
+        let imported = format!("Imported {} onto {onto_words}, {}", quoted_name(import.clip.name()), span_words(&bars));
+        Ok(CardedStep { lines: self.with_cut_lines(imported, &import.landing.cuts), command: import.into_command() })
     }
 
     fn with_cut_lines(&self, first: String, cuts: &[Cut]) -> Vec<String> {

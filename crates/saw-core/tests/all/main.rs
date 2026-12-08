@@ -23,6 +23,7 @@ mod duplicate_clip_to_track;
 mod fill_gaps;
 mod glide_time;
 mod hidden;
+mod import_audio;
 mod history;
 mod key;
 mod key_snap;

@@ -1,4 +1,4 @@
-import { AUDIO, isBringBackRefused, type Bridge, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView } from "../bridge";
+import { AUDIO, isBringBackRefused, type AudioPicked, type Bridge, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView } from "../bridge";
 import { messageOf } from "../errors";
 import { HARD_SIDE } from "../pan";
 import { MOST_REVERB } from "../reverbSettings";
@@ -489,7 +489,16 @@ export function changeTrackTool(
   };
 }
 
-export function changeClipTool(bridge: Pick<Bridge, "changeClip" | "toolRequest">, onApplied: (result: SettingsResult) => void): Tool {
+export const IMPORT_CANCELLED =
+  "cancelled: nothing was imported and nothing changed, as no audio file was picked (the user closed the file panel, or did not save the project first).";
+
+const NO_AUDIO_PICKED = async (): Promise<AudioPicked | null> => null;
+
+export function changeClipTool(
+  bridge: Pick<Bridge, "changeClip" | "toolRequest">,
+  onApplied: (result: SettingsResult) => void,
+  pickAudio: () => Promise<AudioPicked | null> = NO_AUDIO_PICKED,
+): Tool {
   return {
     spec: {
       name: "change_clip",
@@ -525,6 +534,10 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip" | "toolRequest"
         "copied onto them shortens its loop to end where that clip starts, and the result says so; moving it away again does " +
         "not bring the repeats back. A copy of a looped clip loops too, and with to_bar 0 it lands after the repeats. A looped " +
         "clip cannot be split: unloop it first. unloop: stop the clip's repeats. For loop and unloop, bar may be any bar the clip or its repeats play in. " +
+        "import: open SAW's file panel for the user to pick a WAV file, then put it as an audio clip from the start of bar on the audio track " +
+        "track names, or on a new audio track when track is \"\"; the clip is named after the file and is as many whole bars long as hold it. " +
+        "Only when the user asks to import audio. You never see or give the file: the user picks it, the call waits while they do, and the " +
+        "result names the clip and its bars, or says cancelled when they picked none, in which case nothing changed. You cannot hear the audio. " +
         "The result has a line for each clip cut: say " +
         "what was cut. Never move a clip over another to make room unless the user asked for that. A move must start " +
         "inside the project; notes it carries past the project's end are kept but not heard. A new clip must lie " +
@@ -545,18 +558,19 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip" | "toolRequest"
               "duplicate: copy the clip playing in bar to to_bar, or straight after it, on its own track or on to_track. " +
               "resize: make the clip playing in bar start at start_bar and end at the end of end_bar. " +
               "loop: repeat the clip playing in bar up to the end of end_bar. unloop: stop the clip playing in bar from repeating. " +
-              "create: make an empty clip over start_bar to end_bar.",
+              "create: make an empty clip over start_bar to end_bar. import: let the user pick a WAV file and put it on an audio track from bar.",
           },
           track: {
             type: "string",
-            description: "The track whose clip it is, named exactly as the user's message lists it.",
+            description:
+              'The track whose clip it is, named exactly as the user\'s message lists it. For import: the audio track the audio goes on, or "" for a new audio track.',
           },
           bar: {
             type: "integer",
             description:
               "For split: the bar the second part starts at, counted from 1. The clip is the one playing in that bar, and " +
               "the bar cannot be the clip's first. For rename, delete, move, duplicate or resize: any bar the clip plays in. " +
-              "For loop and unloop: any bar the clip or its repeats play in. Otherwise 0.",
+              "For loop and unloop: any bar the clip or its repeats play in. For import: the bar the audio starts at, counted from 1. Otherwise 0.",
           },
           name: {
             type: "string",
@@ -593,7 +607,11 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip" | "toolRequest"
       },
     },
     async run(input) {
-      return summaryOnceDone(bridge.changeClip(await fromCore(askedOf(bridge, "change_clip", input))), onApplied);
+      const asked = await fromCore(askedOf(bridge, "change_clip", input));
+      if (asked.type !== "import") return summaryOnceDone(bridge.changeClip(asked), onApplied);
+      const picked = await fromCore(pickAudio());
+      if (picked === null) return IMPORT_CANCELLED;
+      return summaryOnceDone(bridge.changeClip({ ...asked, pick: picked.pick }), onApplied);
     },
   };
 }
@@ -972,6 +990,7 @@ export interface ToolWiring {
   onApplied: (result: SettingsResult) => void;
   onMixed: (project: ProjectView) => void;
   onView: (change: ViewChange) => Promise<ViewChanged>;
+  pickAudio: () => Promise<AudioPicked | null>;
   onSelected: (selection: Selected) => void;
   onBroughtBack: (from: number, project: ProjectView) => void;
   onPicked: (project: ProjectView) => void;
@@ -987,6 +1006,7 @@ export function claudeTools({
   onApplied,
   onMixed,
   onView,
+  pickAudio,
   onSelected,
   onBroughtBack,
   onPicked,
@@ -998,7 +1018,7 @@ export function claudeTools({
     transformNotesTool(bridge, onProposed, asked),
     setProjectTool(bridge, onApplied, scales),
     changeTrackTool(bridge, onApplied, sounds),
-    changeClipTool(bridge, onApplied),
+    changeClipTool(bridge, onApplied, pickAudio),
     mixTrackTool(bridge, onMixed),
     setViewTool(bridge, onView, onSelected),
     setNotesBehindTool(bridge, onView),

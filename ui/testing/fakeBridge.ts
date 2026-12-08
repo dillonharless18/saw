@@ -1,4 +1,6 @@
 import type {
+  AudioPick,
+  AudioPicked,
   EditorAnswer,
   EditorAsk,
   EditorAsked,
@@ -612,6 +614,8 @@ function cannedClipChangeLine(change: ClipChange): string {
       return `Unlooped the clip at bar ${change.bar} of "${change.track}"`;
     case "create":
       return `Made an empty clip "${change.name || change.track}" on "${change.track}", bars ${change.startBar} to ${change.endBar}`;
+    case "import":
+      return `Imported "Vox" onto ${change.track === null ? 'a new audio track "Audio"' : `"${change.track}"`}, bar ${change.bar}`;
   }
 }
 
@@ -845,6 +849,28 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       forgetProposals();
       keepWhatTheChatFileKept(fake.pickedInOpenPanel.name);
       return { ...fake.pickedInOpenPanel, notice: fake.noticeOnOpen };
+    },
+    pickAudioCalls: 0,
+    pickedInAudioPanel: { pick: 1, name: "Vox" } as AudioPicked | null,
+    refusePickAudio: null as string | null,
+    audioPanelGate: null as Promise<void> | null,
+    async pickAudio(): Promise<AudioPicked | null> {
+      fake.pickAudioCalls += 1;
+      if (fake.audioPanelGate) await fake.audioPanelGate;
+      if (fake.refusePickAudio !== null) throw fake.refusePickAudio;
+      return fake.pickedInAudioPanel;
+    },
+    importAudioCalls: [] as { pick: AudioPick; trackId: number | null; bar: number }[],
+    respondImportAudio: (trackId: number | null): EditResult => {
+      stepsMade += 1;
+      const tracks = trackId === null ? [...afterSteps.tracks, addedTrack(nextId(afterSteps.tracks.map((t) => t.id)), "Audio", AUDIO)] : afterSteps.tracks;
+      afterSteps = { ...afterSteps, tracks, unsaved: true, doneSteps: [...afterSteps.doneSteps, stepsMade], redoStep: null };
+      return { project: { ...afterSteps, proposal: null }, notes: [] };
+    },
+    async importAudio(pick: AudioPick, trackId: number | null, bar: number): Promise<EditResult> {
+      fake.importAudioCalls.push({ pick, trackId, bar });
+      if (fake.openProposal !== null) setOpenAside("handEdit");
+      return fake.respondImportAudio(trackId);
     },
     async scales() {
       return [

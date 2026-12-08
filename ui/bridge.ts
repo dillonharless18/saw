@@ -188,7 +188,8 @@ export type ClipChange =
   | { type: "resize"; track: string; bar: number; startBar: number | null; endBar: number | null }
   | { type: "loop"; track: string; bar: number; endBar: number }
   | { type: "unloop"; track: string; bar: number }
-  | { type: "create"; track: string; startBar: number; endBar: number; name: string };
+  | { type: "create"; track: string; startBar: number; endBar: number; name: string }
+  | { type: "import"; track: string | null; bar: number; pick?: AudioPick };
 
 export interface SettingsResult {
   summary: string;
@@ -208,6 +209,13 @@ export interface NamedProject {
 
 export interface OpenedProject extends NamedProject {
   notice: string | null;
+}
+
+export type AudioPick = number;
+
+export interface AudioPicked {
+  pick: AudioPick;
+  name: string;
 }
 
 export type ChatSaved = "written" | "waitingForFirstSave" | "waitingForMusicSave";
@@ -433,7 +441,7 @@ export interface RepeatView {
   velocity: Velocity;
 }
 
-export type FileMenuItem = "new" | "open" | "save" | "saveAs";
+export type FileMenuItem = "new" | "open" | "save" | "saveAs" | "importAudio";
 
 export type EditCommand =
   | { type: "addNote"; trackId: TrackId; pitch: Pitch; startTick: Tick; durationTicks: Tick; velocity: Velocity }
@@ -500,6 +508,8 @@ export interface Bridge {
   projectName(): Promise<string | null>;
   saveProject(saveAs: boolean): Promise<NamedProject | null>;
   openProject(): Promise<OpenedProject | null>;
+  pickAudio(): Promise<AudioPicked | null>;
+  importAudio(pick: AudioPick, trackId: TrackId | null, bar: number): Promise<EditResult>;
   loadChat(): Promise<SavedChatEntry[]>;
   saveChat(entries: SavedChatEntry[]): Promise<ChatSaved>;
   launchNotice(): Promise<string | null>;
@@ -575,7 +585,8 @@ export type HandStep =
   | { type: "redo" }
   | { type: "undoStep"; step: StepId }
   | { type: "addTrack"; sound: Sound }
-  | { type: "duplicateTrack"; trackId: TrackId };
+  | { type: "duplicateTrack"; trackId: TrackId }
+  | { type: "importAudio"; pick: AudioPick; trackId: TrackId | null; bar: number };
 
 function subscribe<Payload>(event: string, onPayload: (payload: Payload) => void): Unsubscribe {
   const unlisten = listen<Payload>(event, (heard) => onPayload(heard.payload));
@@ -603,6 +614,8 @@ export const tauriBridge: Bridge = {
   projectName: () => invoke<string | null>("project_name"),
   saveProject: (saveAs) => invoke<NamedProject | null>("save_project", { saveAs }),
   openProject: () => invoke<OpenedProject | null>("open_saved_project"),
+  pickAudio: () => invoke<AudioPicked | null>("pick_audio"),
+  importAudio: (pick, trackId, bar) => invoke<EditResult>("import_audio", { pick, trackId, bar }),
   loadChat: () => invoke<SavedChatEntry[]>("load_chat"),
   saveChat: (entries) => invoke<ChatSaved>("save_chat", { entries }),
   launchNotice: () => invoke<string | null>("launch_notice"),

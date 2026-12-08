@@ -277,6 +277,12 @@ pub enum ClipChangeAsked {
     Loop { track: String, bar: u32, end_bar: u32 },
     Unloop { track: String, bar: u32 },
     Create { track: String, start_bar: u32, end_bar: u32, name: String },
+    Import {
+        track: Option<String>,
+        bar: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pick: Option<u32>,
+    },
 }
 
 impl ClipChangeAsked {
@@ -299,6 +305,7 @@ impl ClipChangeAsked {
             ClipChangeAsked::Create { track, start_bar, end_bar, name } => {
                 ClipChange::Create { track, start_bar: *start_bar, end_bar: *end_bar, name }
             }
+            ClipChangeAsked::Import { track, bar, .. } => ClipChange::Import { track: track.as_deref(), bar: *bar, audio: None },
         }
     }
 }
@@ -309,6 +316,9 @@ fn bars_in_order(start_bar: u32, end_bar: u32) -> Option<(u32, u32)> {
 
 fn clip_change_asked(fields: Fields) -> Option<ClipChangeAsked> {
     let operation = fields.needed("operation", text)?;
+    if operation == "import" {
+        return Some(ClipChangeAsked::Import { track: named_if_given(fields, "track")?, bar: fields.needed("bar", bar_number)?, pick: None });
+    }
     let track = named(fields, "track")?;
     if operation == "create" {
         return clip_created(fields, track);
@@ -341,9 +351,9 @@ plays), to_bar (a whole number from 1, the bar its first bar moves to) and to_tr
 clip plays), to_bar (the copy's first bar, or 0 for straight after the clip, or for the same bars on another track) and to_track (the track it is copied to, or \"\" for its own), resize with track, bar (any bar \
 the clip plays), start_bar (its new first bar, or 0 to keep its start) and end_bar (its new last bar, or 0 to keep its end), loop with track, \
 bar (any bar the clip or its repeats play) and end_bar (a whole number from 1, the last bar its repeats reach), unloop with track and bar (any \
-bar the clip or its repeats play), or \
-create with track, start_bar and \
-end_bar (whole numbers from 1, the end not before the start) and name (\"\" for the track's name).";
+bar the clip or its repeats play), create with track, start_bar and \
+end_bar (whole numbers from 1, the end not before the start) and name (\"\" for the track's name), or import with track (an audio track, \
+or \"\" for a new one) and bar (a whole number from 1, where the audio starts).";
 
 pub fn change_clip(fields: Fields, said: &str) -> Result<ClipChangeAsked, String> {
     clip_change_asked(fields).ok_or_else(|| refused_quoting(CHANGE_CLIP_NEEDS, said))

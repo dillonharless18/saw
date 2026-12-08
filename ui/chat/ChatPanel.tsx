@@ -3,6 +3,7 @@ import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState,
 import type { ViewChange, ViewChanged } from "../viewChange";
 import {
   NOTHING_SELECTED,
+  type AudioPicked,
   type Bridge,
   type Hearing,
   type KindOfChangeView,
@@ -111,6 +112,7 @@ export interface ChatPanelProps {
   onReject(): void;
   onHear(side: Hearing): void;
   onPickVariation(trackId: TrackId | null, index: number): void;
+  onPickAudio(): Promise<AudioPicked | null>;
   recording: boolean;
 }
 
@@ -191,6 +193,7 @@ export function ChatPanel({
   onReject,
   onHear,
   onPickVariation,
+  onPickAudio,
   recording,
 }: ChatPanelProps) {
   const { key, apiKey, keyDraft, keyError, setKeyDraft, saveKey, keepKey, changeKey, askForAnotherKey } = useApiKey(bridge);
@@ -240,6 +243,8 @@ export function ChatPanel({
   reportProject.current = onProject;
   const changeView = useRef(onView);
   changeView.current = onView;
+  const pickAudio = useRef(onPickAudio);
+  pickAudio.current = onPickAudio;
   const openProposal = useRef(proposal);
   openProposal.current = proposal;
   const appliedThisAnswer = useRef<SettingsChange[]>([]);
@@ -269,6 +274,7 @@ export function ChatPanel({
       onApplied,
       onMixed: (project) => reportProject.current(project),
       onView: (change) => changeView.current(change),
+      pickAudio: () => pickAudio.current(),
       onSelected: (selected) => (selectedAsked.current = selected),
       onBroughtBack: (from, project) => {
         setBroughtBack((already) => new Set(already).add(from));

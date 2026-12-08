@@ -1,16 +1,6 @@
-import { useCallback, useState } from "react";
+import { useQuestion } from "./useQuestion";
 
 export function useDiscardQuestion() {
-  const [discardAnswer, setDiscardAnswer] = useState<((discard: boolean) => void) | null>(null);
-  const askToDiscard = useCallback(
-    () =>
-      new Promise<boolean>((answer) =>
-        setDiscardAnswer(() => (discard: boolean) => {
-          setDiscardAnswer(null);
-          answer(discard);
-        }),
-      ),
-    [],
-  );
-  return { discardAnswer, askToDiscard };
+  const { answer, ask } = useQuestion();
+  return { discardAnswer: answer, askToDiscard: ask };
 }

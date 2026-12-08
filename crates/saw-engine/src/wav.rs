@@ -26,6 +26,22 @@ pub enum ReadError {
     CannotDecode(String),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WavShape {
+    pub frames: u64,
+    pub rate: u32,
+}
+
+pub fn wav_shape(reader: impl Read) -> Result<WavShape, ReadError> {
+    let wav = WavReader::new(reader).map_err(cannot_decode)?;
+    let rate = wav.spec().sample_rate;
+    check_rate_read(rate)?;
+    match u64::from(wav.duration()) {
+        0 => Err(ReadError::CannotDecode("it holds no sound".to_string())),
+        frames => Ok(WavShape { frames, rate }),
+    }
+}
+
 pub fn wav_frames(reader: impl Read) -> Result<Decoded, ReadError> {
     let mut wav = WavReader::new(reader).map_err(cannot_decode)?;
     let spec = wav.spec();
@@ -117,6 +133,20 @@ mod tests {
         writer.finalize().unwrap();
         file.set_position(0);
         file
+    }
+
+    #[test]
+    fn a_wavs_shape_is_its_frames_and_rate_read_from_its_header() {
+        let stereo = wav(2, 16, SampleFormat::Int, &[1i16, 2, 3, 4, 5, 6]);
+        assert_eq!(wav_shape(stereo), Ok(WavShape { frames: 3, rate: RATE }));
+        let mono = wav(1, 32, SampleFormat::Float, &[0.5f32; 7]);
+        assert_eq!(wav_shape(mono), Ok(WavShape { frames: 7, rate: RATE }));
+    }
+
+    #[test]
+    fn a_file_that_is_no_wav_or_holds_no_sound_has_no_shape() {
+        assert!(matches!(wav_shape(Cursor::new(b"not a wav".to_vec())), Err(ReadError::CannotDecode(_))));
+        assert!(matches!(wav_shape(wav::<i16>(1, 16, SampleFormat::Int, &[])), Err(ReadError::CannotDecode(_))));
     }
 
     fn assert_refused_as_not_decodable(read: Result<Decoded, ReadError>) {

@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -319,5 +319,76 @@ describe("what Claude is told about the clips it changes", () => {
     expect(SYSTEM_PROMPT).toContain("a deleted clip's bars are left with no clip until notes are written there");
     expect(SYSTEM_PROMPT).not.toContain("Notes go only where a track has a clip");
     expect(SYSTEM_PROMPT).not.toContain("so notes cannot be written there");
+  });
+});
+
+const importCall: ToolCall = { id: "i1", name: "change_clip", input: { operation: "import", track: "", bar: 3, name: "", to_bar: 0, start_bar: 0, end_bar: 0, to_track: "" } };
+const IMPORTED = "I imported it at bar 3.";
+
+function savedBridgeWithAFilePanel() {
+  const bridge = createFakeBridge(project);
+  bridge.savedAs = "Song";
+  let close = () => {};
+  bridge.audioPanelGate = new Promise<void>((resolve) => (close = resolve));
+  return { bridge, closeThePanel: () => act(async () => close()) };
+}
+
+describe("audio Claude imports", () => {
+  it("waits while the user picks a file in SAW's panel, then imports it and says only its name", async () => {
+    const { bridge, closeThePanel } = savedBridgeWithAFilePanel();
+    const { provider, user } = await renderApp([asks(importCall), says(IMPORTED)], bridge);
+
+    await user.click(await screen.findByLabelText("Ask Claude"));
+    await user.keyboard("import my vocal take at bar 3{Enter}");
+    await waitFor(() => expect(bridge.pickAudioCalls).toBe(1));
+    expect(bridge.clipChanges).toEqual([]);
+    expect(provider.requests).toHaveLength(1);
+
+    await closeThePanel();
+    await screen.findByText(IMPORTED);
+
+    expect(bridge.clipChanges).toEqual([{ type: "import", track: null, bar: 3, pick: 1 }]);
+    expect(within(await card()).getByText('Imported "Vox" onto a new audio track "Audio", bar 3')).toBeTruthy();
+    expect(JSON.stringify(provider.requests[1].messages.at(-1))).not.toMatch(/\.wav|audio\//);
+  });
+
+  it("tells Claude it was cancelled, and changes nothing, when the user closes the panel", async () => {
+    const { bridge, closeThePanel } = savedBridgeWithAFilePanel();
+    bridge.pickedInAudioPanel = null;
+    const { provider, user } = await renderApp([asks(importCall), says("Nothing was imported.")], bridge);
+
+    await user.click(await screen.findByLabelText("Ask Claude"));
+    await user.keyboard("import my vocal take{Enter}");
+    await closeThePanel();
+    await screen.findByText("Nothing was imported.");
+
+    expect(bridge.clipChanges).toEqual([]);
+    expect(provider.requests[1].messages.at(-1)).toEqual({
+      role: "toolResults",
+      results: [{ callId: "i1", content: expect.stringMatching(/^cancelled: nothing was imported and nothing changed/), isError: false }],
+    });
+    expect(screen.queryByRole("group", { name: "Project changed" })).toBeNull();
+  });
+
+  it("asks to save a never-saved project first, and a cancel there is a cancelled import too", async () => {
+    const bridge = createFakeBridge(project);
+    const { provider, user } = await renderApp([asks(importCall), says("Nothing was imported.")], bridge);
+
+    await user.click(await screen.findByLabelText("Ask Claude"));
+    await user.keyboard("import my vocal take{Enter}");
+    await user.click(within(await screen.findByRole("alertdialog", { name: "Save the project first?" })).getByRole("button", { name: "Cancel" }));
+    await screen.findByText("Nothing was imported.");
+
+    expect(bridge.pickAudioCalls).toBe(0);
+    expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("cancelled: nothing was imported");
+  });
+});
+
+describe("what Claude is told about importing audio", () => {
+  it("imports only when asked, the user picking the file, and cannot hear it", () => {
+    expect(SYSTEM_PROMPT).toContain("import only when the user asks you to");
+    expect(SYSTEM_PROMPT).toContain("The user picks the file in SAW's own file panel");
+    expect(SYSTEM_PROMPT).toContain("you never see the file or where it was, and you cannot hear audio");
+    expect(SYSTEM_PROMPT).toContain("the result says the import was cancelled and nothing changed");
   });
 });

@@ -1375,17 +1375,36 @@ fn is_the_same_folder(one: &Path, other: &Path) -> bool {
 }
 
 fn carry_audio(from: &Path, to: &Path, file: &str) -> Result<(), StorageError> {
-    copied_into_place(from, to, file)
+    audio_file_to_read(from, file)
+        .map_err(|e| e.to_string())
+        .and_then(|found| copied_into_place(&found.path, to, file))
         .map_err(|why| StorageError::NotWritten(format!("the audio file {file} could not be copied: {why}")))
 }
 
-fn copied_into_place(from: &Path, to: &Path, file: &str) -> Result<(), String> {
-    let source = audio_file_to_read(from, file).map_err(|e| e.to_string())?.path;
+pub const AUDIO_FOLDER: &str = "audio";
+const AUDIO_ENDING: &str = "wav";
+const NAME_OF_AN_UNNAMED_FILE: &str = "audio";
+
+pub fn free_audio_file(chosen: &str, taken: impl Fn(&str) -> bool) -> String {
+    let stem = chosen.rsplit_once('.').map_or(chosen, |(stem, _)| stem).replace(['/', '\\', ':'], "-");
+    let stem = if stem.trim().is_empty() { NAME_OF_AN_UNNAMED_FILE.to_string() } else { stem };
+    std::iter::once(String::new())
+        .chain((2u32..).map(|n| format!(" {n}")))
+        .map(|number| format!("{AUDIO_FOLDER}/{stem}{number}.{AUDIO_ENDING}"))
+        .find(|file| !taken(file))
+        .expect("there are more numbers than files")
+}
+
+pub fn copy_audio_in(folder: &Path, from: &Path, file: &str) -> Result<(), StorageError> {
+    copied_into_place(from, folder, file).map_err(|why| StorageError::NotWritten(format!("the audio could not be copied into the project: {why}")))
+}
+
+fn copied_into_place(source: &Path, to: &Path, file: &str) -> Result<(), String> {
     let (folders_inside, file_name) = file.rsplit_once('/').unwrap_or(("", file));
     let folder = audio_file_in(to, folders_inside);
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     put_beside_then_move_into_place(&folder, file_name, |unfinished| {
-        fs::copy(&source, unfinished)?;
+        fs::copy(source, unfinished)?;
         File::open(unfinished)?.sync_all()
     })
 }

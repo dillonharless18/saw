@@ -56,6 +56,9 @@ import { afterSavingToLeave, SOMETHING_CHANGED_WHILE_SAVING } from "./leavingAft
 import { DiscardProposalDialog } from "./DiscardProposalDialog";
 import { useAskingSwitch } from "./useAskingSwitch";
 import { useDiscardQuestion } from "./useDiscardQuestion";
+import { useQuestion } from "./useQuestion";
+import { SaveFirstDialog } from "./SaveFirstDialog";
+import { importPlace } from "./audioImport";
 import { useOpenedKeyboards } from "./useOpenedKeyboards";
 import { RECORDING_REFUSALS, recordingAsked, whyRecordingIsRefused } from "./recordRefusal";
 import { MicReadout } from "./MicReadout";
@@ -82,6 +85,7 @@ import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from ".
 import type { View } from "./pianoRoll/view";
 import {
   type AddNote,
+  type AudioPicked,
   type EditCommand,
   type FileMenuItem,
   type ScaleInfo,
@@ -130,6 +134,7 @@ const NOTES_NOT_MOVED = "Could not move the notes";
 const CANT_BRING_BACK = "Can't bring back";
 const NONE_SET_ASIDE: SetAsideView[] = [];
 const TRACK_NOT_ADDED = "Could not add a track";
+const AUDIO_NOT_IMPORTED = "Could not import the audio";
 const TRACK_NOT_RENAMED = "Could not rename the track";
 const TRACK_NOT_DELETED = "Could not delete the track";
 const TRACK_NOT_DUPLICATED = "Could not duplicate the track";
@@ -312,6 +317,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const latest = useRef({ whole, shownTrack, onDrumTrack, keyboards, onScreen: NOTHING_ON_SCREEN });
   latest.current = { ...latest.current, whole, shownTrack, onDrumTrack, keyboards };
   const [playheadTick, setPlayheadTick] = useState(0);
+  const playheadNow = useRef(playheadTick);
+  playheadNow.current = playheadTick;
   const [picked, setPicked] = useState<Selected>(NOTHING_SELECTED);
   const selectNotes = useCallback((notes: NoteRef[]) => setPicked({ notes }), []);
   const selectClip = useCallback((clip: ClipId) => setPicked({ clip }), []);
@@ -363,6 +370,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, []);
 
   const [savedAs, setSavedAs] = useState<string | null>(null);
+  const savedAsNow = useRef(savedAs);
+  savedAsNow.current = savedAs;
   const projectName = savedAs ?? UNTITLED;
   const [notice, setNotice] = useState<string | null>(null);
   const unsaved = hasUnsavedWork(project, conversationWaitingForFirstSave);
@@ -446,6 +455,17 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     );
   }, [bridge, claudeBusy, leave, startOn, withFile]);
 
+  const { answer: saveFirstAnswer, ask: askToSaveFirst } = useQuestion();
+  const pickAudio = useCallback(async (): Promise<AudioPicked | null> => {
+    if (savedAsNow.current === null) {
+      if (!(await askToSaveFirst())) return null;
+      const saved = await bridge.saveProject(false);
+      if (saved === null) return null;
+      await showSaved(saved);
+    }
+    return bridge.pickAudio();
+  }, [askToSaveFirst, bridge, showSaved]);
+
   const openNewDialog = useCallback(() => {
     if (projectWorkUnderWay.current) return;
     if (claudeBusy) return sayClaudeIsAnswering();
@@ -467,6 +487,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       open,
       save: () => save(false),
       saveAs: () => save(true),
+      importAudio: () => importAudio.current(),
     };
     choices[item]?.();
   };
@@ -678,6 +699,19 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     },
     [handStep, showOrSay, chooseTrack],
   );
+
+  const importAudio = useRef(() => {});
+  importAudio.current = () =>
+    withFile(async () => {
+      const picked = await pickAudio();
+      const { whole, shownTrack } = latest.current;
+      if (picked === null || whole === null) return;
+      const { trackId, bar } = importPlace(whole, shownTrack, playheadNow.current);
+      await showOrSay(handStep({ type: "importAudio", pick: picked.pick, trackId, bar }), AUDIO_NOT_IMPORTED, (made) => {
+        const added = made.project.tracks.at(-1);
+        if (trackId === null && added) chooseTrack(added.id);
+      });
+    });
 
   const stepOrSay = useCallback(
     (step: HandStep, refused: string) => showOrSay(handStep(step), refused, () => {}),
@@ -1181,7 +1215,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const selectedNotes = whereDraggedTo(chosenNotes, dragEffect?.landedNotes);
 
-  const dialogIsUp = creating || leaving !== null || discardAnswer !== null;
+  const dialogIsUp = creating || leaving !== null || discardAnswer !== null || saveFirstAnswer !== null;
 
   return (
     <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>
@@ -1334,6 +1368,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onReject={rejectProposal}
           onHear={hear}
           onPickVariation={pickVariation}
+          onPickAudio={pickAudio}
         />
       </div>
       {creating && !leaving && (
@@ -1345,6 +1380,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onCancel={() => opening || setCreating(false)}
         />
       )}
+      {saveFirstAnswer && <SaveFirstDialog onSave={() => saveFirstAnswer(true)} onCancel={() => saveFirstAnswer(false)} />}
       {discardAnswer && (
         <DiscardProposalDialog
           onDiscard={(dontAskAgain) => {

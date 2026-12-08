@@ -3,12 +3,12 @@ use std::time::SystemTime;
 
 use saw_core::tool_input::{ClipChangeAsked, MixAsked, SettingsAsked, TrackChangeAsked};
 use saw_core::{
-    BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipId, KeyChange, NoteRef, NotesWrite, Picked, Proposal, Session, SettingsChange, Track, TrackId, Transform,
+    BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, KeyChange, NoteRef, NotesWrite, Picked, PickedAudio, Proposal, Session, SettingsChange, Track, TrackId, Transform,
     TransformTarget, Variation, open_proposal_set_aside_in_words, quoted_name,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{AppState, EditResult, HearingDto, NoteRefDto, ProjectView, change, lock, play_session, refs, track_of};
+use crate::{AppState, EditResult, HearingDto, importing, NoteRefDto, ProjectView, change, lock, play_session, refs, track_of};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -287,15 +287,23 @@ fn clip_change_summary(made: &SettingsChange) -> String {
     done_words(&made.changes) + &open_proposal_set_aside_in_words(made.proposal_set_aside)
 }
 
-fn clip_changed(session: &mut Session, change: &ClipChangeAsked) -> Result<(String, SettingsChange), String> {
-    let made = session.change_clip(change.as_change()).map_err(|e| e.to_string())?;
+fn clip_changed(session: &mut Session, change: ClipChange) -> Result<(String, SettingsChange), String> {
+    let made = session.change_clip(change).map_err(|e| e.to_string())?;
     Ok((clip_change_summary(&made), made))
+}
+
+fn audio_picked_for(state: &AppState, change: &ClipChangeAsked) -> Result<Option<PickedAudio>, String> {
+    match change {
+        ClipChangeAsked::Import { pick: Some(pick), .. } => importing::picked_for(state, *pick).map(Some),
+        _ => Ok(None),
+    }
 }
 
 #[tauri::command]
 pub(crate) fn change_clip(state: tauri::State<'_, AppState>, change: ClipChangeAsked) -> Result<SettingsResult, String> {
+    let picked = audio_picked_for(&state, &change)?;
     let mut session = lock(&state.session, "session")?;
-    let (summary, made) = clip_changed(&mut session, &change)?;
+    let (summary, made) = clip_changed(&mut session, importing::with_the_picked_audio(change.as_change(), picked.as_ref()))?;
     play_session(&state, &session)?;
     Ok(SettingsResult::of(summary, made, &session))
 }
@@ -1213,7 +1221,7 @@ mod tests {
     fn clip_changed_over_an_open_proposal(change: &str) -> (u32, Result<String, String>) {
         let mut session = demo_session();
         let open = rewrite_bar_1(&mut session);
-        (open, clip_changed(&mut session, &clip_change(change)).map(|(summary, _)| summary))
+        (open, clip_changed(&mut session, clip_change(change).as_change()).map(|(summary, _)| summary))
     }
 
     #[test]

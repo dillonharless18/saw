@@ -25,6 +25,7 @@ mod dictation;
 mod editor_route;
 mod files;
 mod humming;
+mod importing;
 mod keyboard;
 mod menus;
 mod outside_apps;
@@ -55,6 +56,7 @@ struct AppState {
     dictation: Mutex<dictation::Dictation>,
     editor: Arc<editor_route::EditorRoute>,
     audio: Mutex<AudioPool>,
+    audio_picks: Mutex<importing::AudioPicks>,
     sample_rate: u32,
 }
 
@@ -1217,9 +1219,10 @@ enum HandStepDto {
     UndoStep { step: u64 },
     AddTrack { sound: String },
     DuplicateTrack { track_id: u32 },
+    ImportAudio { pick: u32, track_id: Option<u32>, bar: u32 },
 }
 
-fn hand_step(project: &Project, step: HandStepDto) -> Result<HandStep, String> {
+fn hand_step(project: &Project, picks: &importing::AudioPicks, step: HandStepDto) -> Result<HandStep, String> {
     Ok(match step {
         HandStepDto::Command { command } => HandStep::Edit(vec![Command::try_from(command)?]),
         HandStepDto::Commands { commands } => HandStep::Edit(commands_read(commands)?),
@@ -1228,13 +1231,17 @@ fn hand_step(project: &Project, step: HandStepDto) -> Result<HandStep, String> {
         HandStepDto::UndoStep { step } => HandStep::UndoStep(step),
         HandStepDto::AddTrack { sound } => HandStep::Edit(vec![track_added(project, kind_called(&sound)?)]),
         HandStepDto::DuplicateTrack { track_id } => HandStep::Edit(vec![track_duplicated(project, TrackId(track_id))]),
+        HandStepDto::ImportAudio { pick, track_id, bar } => {
+            let picked = picks.picked(pick).ok_or_else(importing::nothing_picked)?;
+            HandStep::Edit(vec![project.audio_placed(track_id.map(TrackId), bar, picked).map_err(|e| e.to_string())?])
+        }
     })
 }
 
 #[tauri::command]
 fn would_set_aside(state: tauri::State<'_, AppState>, step: HandStepDto) -> Result<bool, String> {
     let session = lock(&state.session, "session")?;
-    let step = hand_step(session.project(), step)?;
+    let step = hand_step(session.project(), &*lock(&state.audio_picks, "audio picks")?, step)?;
     Ok(session.would_set_aside(&step))
 }
 
@@ -1324,6 +1331,7 @@ pub fn run() {
         dictation: Mutex::new(dictation::Dictation::from(Box::new(apple_speech::AppleSpeech), Box::new(DefaultMic::default()))),
         editor: Arc::default(),
         audio: Mutex::new(AudioPool::new(info.sample_rate)),
+        audio_picks: Mutex::default(),
         sample_rate: info.sample_rate,
     };
     let engine = Arc::clone(&state.engine);
@@ -1356,6 +1364,8 @@ pub fn run() {
             files::project_name,
             files::save_project,
             files::open_saved_project,
+            importing::pick_audio,
+            importing::import_audio,
             files::load_chat,
             files::save_chat,
             files::launch_notice,
@@ -2181,7 +2191,7 @@ mod tests {
     }
 
     fn hand_step_read(project: &Project, json: &str) -> Result<HandStep, String> {
-        hand_step(project, serde_json::from_str::<HandStepDto>(json).expect("the page's words for a hand step"))
+        hand_step(project, &importing::AudioPicks::default(), serde_json::from_str::<HandStepDto>(json).expect("the page's words for a hand step"))
     }
 
     #[test]

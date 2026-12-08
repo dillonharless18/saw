@@ -16,6 +16,8 @@ use crate::{AppState, ProjectView, lock, replace_session};
 #[cfg(test)]
 mod audio_on_open;
 #[cfg(test)]
+mod import_audio;
+#[cfg(test)]
 mod save_carries_audio;
 
 const PROJECTS_FOLDER_IN_MUSIC: &str = "SAW";
@@ -171,7 +173,7 @@ fn folder_to_save_in(
     }
 }
 
-fn known_folder(state: &AppState) -> Result<Option<PathBuf>, String> {
+pub(crate) fn known_folder(state: &AppState) -> Result<Option<PathBuf>, String> {
     Ok(lock(&state.where_saved, "where saved")?.folder().map(Path::to_path_buf))
 }
 
@@ -379,9 +381,10 @@ pub(crate) fn set_window_title(window: tauri::WebviewWindow, title: String) -> R
 const FILE_MENU_CHOSEN: &str = "file-menu";
 type FileItem = (&'static str, &'static str, &'static str);
 
-const FILE_MENU_GROUPS: [&[FileItem]; 2] = [
+const FILE_MENU_GROUPS: [&[FileItem]; 3] = [
     &[("new", "New…", "CmdOrCtrl+N"), ("open", "Open…", "CmdOrCtrl+O")],
     &[("save", "Save", "CmdOrCtrl+S"), ("saveAs", "Save As…", "CmdOrCtrl+Shift+S")],
+    &[("importAudio", "Import Audio…", "CmdOrCtrl+Shift+I")],
 ];
 
 pub(crate) fn is_a_file_item(id: &str) -> bool {
@@ -476,7 +479,7 @@ mod tests {
     #[test]
     fn the_file_menus_items_are_the_ones_the_page_listens_for() {
         assert_eq!(FILE_MENU_CHOSEN, "file-menu");
-        assert_eq!(file_item_ids().collect::<Vec<_>>(), ["new", "open", "save", "saveAs"]);
+        assert_eq!(file_item_ids().collect::<Vec<_>>(), ["new", "open", "save", "saveAs", "importAudio"]);
     }
 
     #[test]
@@ -652,6 +655,7 @@ mod tests {
             [
                 &[("new", "New…", "CmdOrCtrl+N"), ("open", "Open…", "CmdOrCtrl+O")][..],
                 &[("save", "Save", "CmdOrCtrl+S"), ("saveAs", "Save As…", "CmdOrCtrl+Shift+S")][..],
+                &[("importAudio", "Import Audio…", "CmdOrCtrl+Shift+I")][..],
             ]
         );
         assert_eq!((FILE_MENU_TITLE, FILE_MENU_POSITION_AFTER_THE_APP_MENU), ("File", 1));

@@ -82,7 +82,7 @@ pub use sample_buffer::SampleBuffer;
 pub use stereo::Stereo;
 pub use voice::{FakeVoice, InputInfo, Listening, PreparedBlock, VoiceInput};
 pub use voice_take::{SungPass, heard_lately, passes_sung, sung_in_frames};
-pub use wav::{ReadError, wav_file};
+pub use wav::{ReadError, WavShape, wav_file, wav_shape};
 pub use when_heard::{Moment, OutputTimestamp, WhenHeard};
 
 use by_tick::starting_on;

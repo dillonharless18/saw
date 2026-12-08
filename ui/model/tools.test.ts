@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Selected } from "../bridge";
+import type { AudioPicked, Selected } from "../bridge";
 import { createFakeBridge, emptyProject, settingsAsked, SOUNDS, track } from "../testing/fakeBridge";
 import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
 import { changeClipTool, changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, pickVariationTool, readRegionTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
@@ -1044,6 +1044,57 @@ describe("the change_clip tool", () => {
     return { bridge, applied, run: changeClipTool(bridge, ({ changes }) => applied.push(changes)).run };
   };
 
+  describe("import", () => {
+    const importing = (picked: AudioPicked | null) => {
+      const bridge = createFakeBridge();
+      const applied: string[][] = [];
+      const panelsOpened: number[] = [];
+      const pickAudio = async () => {
+        panelsOpened.push(1);
+        return picked;
+      };
+      return { bridge, applied, panelsOpened, run: changeClipTool(bridge, ({ changes }) => applied.push(changes), pickAudio).run };
+    };
+
+    it("opens the file panel, then imports what the user picked onto a new audio track, with no path anywhere", async () => {
+      const { bridge, applied, panelsOpened, run } = importing({ pick: 4, name: "Vox" });
+
+      const result = await run(strictCall({ operation: "import", track: "", bar: 5 }));
+
+      expect(panelsOpened).toEqual([1]);
+      expect(bridge.clipChanges).toEqual([{ type: "import", track: null, bar: 5, pick: 4 }]);
+      expect(applied).toEqual([['Imported "Vox" onto a new audio track "Audio", bar 5']]);
+      expect(result).toBe('Done: Imported "Vox" onto a new audio track "Audio", bar 5.');
+    });
+
+    it("imports onto the audio track named", async () => {
+      const { bridge, run } = importing({ pick: 2, name: "Vox" });
+
+      await run(strictCall({ operation: "import", track: "Vocals", bar: 1 }));
+
+      expect(bridge.clipChanges).toEqual([{ type: "import", track: "Vocals", bar: 1, pick: 2 }]);
+    });
+
+    it("returns cancelled and changes nothing when the user picks no file", async () => {
+      const { bridge, applied, panelsOpened, run } = importing(null);
+
+      const result = await run(strictCall({ operation: "import", track: "", bar: 5 }));
+
+      expect(result).toMatch(/^cancelled: nothing was imported and nothing changed/);
+      expect(panelsOpened).toEqual([1]);
+      expect(bridge.clipChanges).toEqual([]);
+      expect(applied).toEqual([]);
+    });
+
+    it("opens no panel for a call the core refuses", async () => {
+      const { panelsOpened, run } = importing({ pick: 1, name: "Vox" });
+
+      await expect(run(strictCall({ operation: "import", track: "", bar: 0 }))).rejects.toThrow("change_clip needs operation");
+
+      expect(panelsOpened).toEqual([]);
+    });
+  });
+
   it("splits the clip a track plays in a bar, taking every field as strict tool use sends it", async () => {
     const { bridge, run } = tool();
 
@@ -1337,11 +1388,11 @@ describe("the change_clip tool", () => {
     expect(applied).toEqual([]);
   });
 
-  it("offers nine operations, split, rename, delete, move, duplicate, resize, loop, unloop and create, with every field required and no field of more than one type", () => {
+  it("offers ten operations, split, rename, delete, move, duplicate, resize, loop, unloop, create and import, with every field required and no field of more than one type", () => {
     const { inputSchema } = changeClipTool(createFakeBridge(), () => {}).spec;
     const { properties, required } = inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }>; required: string[] };
 
-    expect(properties.operation).toMatchObject({ type: "string", enum: ["split", "rename", "delete", "move", "duplicate", "resize", "loop", "unloop", "create"] });
+    expect(properties.operation).toMatchObject({ type: "string", enum: ["split", "rename", "delete", "move", "duplicate", "resize", "loop", "unloop", "create", "import"] });
     expect(properties.track.type).toBe("string");
     expect(properties.bar.type).toBe("integer");
     expect(properties.name.type).toBe("string");
@@ -1489,6 +1540,7 @@ describe("every tool the model is offered", () => {
     onApplied: () => {},
     onMixed: () => {},
     onView: async () => ({ done: [], selection: null }),
+    pickAudio: async () => null,
     onSelected: () => {},
     onBroughtBack: () => {},
     onPicked: () => {},

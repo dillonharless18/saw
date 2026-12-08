@@ -3,7 +3,7 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::{
-    Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, TimeSignature, Track, TrackId, TrackKind,
+    AudioOnto, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, TimeSignature, Track, TrackId, TrackKind,
     clip_name, clip_spans, in_order, track_name,
 };
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
@@ -168,6 +168,11 @@ pub enum Command {
         start_tick: u64,
         end_tick: u64,
     },
+    PlaceAudio {
+        onto: AudioOnto,
+        start_tick: u64,
+        clip: Clip,
+    },
 }
 
 impl Command {
@@ -209,7 +214,8 @@ impl Command {
             | Command::ResizeClip { .. }
             | Command::LoopClip { .. }
             | Command::CreateClip { .. }
-            | Command::FillGaps { .. } => false,
+            | Command::FillGaps { .. }
+            | Command::PlaceAudio { .. } => false,
         }
     }
 }
@@ -234,7 +240,7 @@ impl BarSpan {
     }
 }
 
-fn bar_number(tick: u64, ticks_per_bar: u64) -> u32 {
+pub(crate) fn bar_number(tick: u64, ticks_per_bar: u64) -> u32 {
     (tick / ticks_per_bar + 1) as u32
 }
 
@@ -1016,6 +1022,7 @@ impl Project {
             Command::LoopClip { clip, end_tick } => self.loop_clip(clip, end_tick),
             Command::CreateClip { track, start_tick, end_tick, name } => self.create_clip(track, start_tick..end_tick, &name),
             Command::FillGaps { track, start_tick, end_tick } => self.fill_gaps(track, start_tick..end_tick),
+            Command::PlaceAudio { onto, start_tick, clip } => self.place_audio(onto, start_tick, clip),
         }
     }
 
@@ -1053,6 +1060,14 @@ impl Project {
             TrackKind::Audio => self.add_empty_audio_track(&wanted)?,
         };
         Ok((Vec::new(), Command::RemoveTrack { track }))
+    }
+
+    pub(crate) fn add_empty_audio_track_named(&mut self, name: &str) -> Result<TrackId, CommandError> {
+        self.check_room_for_a_track()?;
+        let wanted = self.usable_track_name(name, None)?;
+        let one_clip = 1;
+        self.check_ids_left(ids_for_a_track_with(one_clip))?;
+        Ok(self.add_track_of_kind(&wanted, TrackKind::Audio))
     }
 
     fn add_empty_audio_track(&mut self, name: &str) -> Result<TrackId, CommandError> {
@@ -1356,7 +1371,7 @@ impl Project {
         self.place_new_clip(landing.track, &landing.cuts, copied, |copy| ClipPlacement { clip: copy, ..landing.to })
     }
 
-    fn place_new_clip(&mut self, track: TrackId, cuts: &[Cut], new: Clip, placed: impl FnOnce(ClipId) -> ClipPlacement) -> Result<Applied, CommandError> {
+    pub(crate) fn place_new_clip(&mut self, track: TrackId, cuts: &[Cut], new: Clip, placed: impl FnOnce(ClipId) -> ClipPlacement) -> Result<Applied, CommandError> {
         let cut = self.cut_on(track, cuts, 1)?;
         let id = cut.new_ids[0];
         let at_the_end_of_the_list = self.clips.len();
@@ -1463,7 +1478,7 @@ impl Project {
         }
     }
 
-    fn placed_on(&self, track: &Track) -> Vec<(ClipPlacement, u64)> {
+    pub(crate) fn placed_on(&self, track: &Track) -> Vec<(ClipPlacement, u64)> {
         with_lengths(&track.placements, |clip| self.length_of(clip))
     }
 

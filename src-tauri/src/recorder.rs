@@ -345,6 +345,7 @@ mod tests {
                 dictation: Mutex::new(Dictation::from(Box::new(recognizer.clone()), Box::new(mic_hearing(&sine(A4_HZ, 1.0), CLOCK_STARTS)))),
                 editor: Arc::default(),
                 audio: Mutex::new(saw_engine::AudioPool::new(SAMPLE_RATE)),
+                audio_picks: Mutex::default(),
                 sample_rate: SAMPLE_RATE,
             };
             Recording { state, processor, recorded, gathering: Vec::new(), keyboard, recognizer, tracks, rendered: 0 }

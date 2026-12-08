@@ -33,6 +33,7 @@ const SPLITTING = verb("Splitting", "Split", "split");
 const MOVING = verb("Moving", "Moved", "move");
 const RESIZING = verb("Resizing", "Resized", "resize");
 const MAKING = verb("Making", "Made", "make");
+const IMPORTING = verb("Importing", "Imported", "import");
 const PICKING = verb("Picking", "Picked", "pick");
 const BRINGING_BACK = verb("Bringing back", "Brought back", "bring back");
 const LOOKING = verb("Looking", "Looked", "look");
@@ -82,6 +83,7 @@ const CLIP_CHANGES: Record<string, Describe> = {
   duplicate: (input) => step(COPYING, `${theClip(input)} to ${input.to_bar ? `bar ${input.to_bar}` : "just after it"}`),
   resize: (input) => step(RESIZING, `${theClip(input)} to ${resizedTo(input)}`),
   create: (input) => step(MAKING, `${withArticle(String(input.track))} clip over ${barRange(input)}`),
+  import: (input) => step(IMPORTING, `audio at bar ${input.bar}${input.track ? ` onto ${input.track}` : ""}`),
 };
 
 const byOperation =

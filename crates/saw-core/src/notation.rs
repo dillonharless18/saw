@@ -4,7 +4,7 @@ use std::ops::{Range, RangeInclusive};
 
 use crate::repeats::reaches_into;
 
-use crate::{ClipId, Cycling, Key, MASTER_AT_REST, Metronome, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
+use crate::{Clip, ClipId, Cycling, Key, MASTER_AT_REST, Metronome, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -150,7 +150,17 @@ struct HeardClip<'a> {
     name: &'a str,
     heard: Range<u64>,
     repeats: Range<u64>,
-    audio: bool,
+    sound: ClipSound,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum ClipSound {
+    Notes,
+    Audio,
+}
+
+fn sound_of(clip: &Clip) -> ClipSound {
+    if clip.is_audio() { ClipSound::Audio } else { ClipSound::Notes }
 }
 
 fn said_of_audio(said_of_the_clip: String) -> String {
@@ -169,10 +179,10 @@ impl HeardClip<'_> {
 }
 
 fn clip_in_words(clip: &HeardClip, ticks_per_bar: u64) -> String {
-    if clip.audio {
-        return said_of_audio(format!("clip {} plays {}", quoted_name(clip.name), covered_bars(&clip.heard, ticks_per_bar)));
+    match clip.sound {
+        ClipSound::Audio => said_of_audio(format!("clip {} plays {}", quoted_name(clip.name), covered_bars(&clip.heard, ticks_per_bar))),
+        ClipSound::Notes => format!("{} {}{}", quoted_name(clip.name), clip_bars_in_words(&clip.heard, ticks_per_bar), repeated_in(&clip.repeats, ticks_per_bar)),
     }
-    format!("{} {}{}", quoted_name(clip.name), clip_bars_in_words(&clip.heard, ticks_per_bar), repeated_in(&clip.repeats, ticks_per_bar))
 }
 
 fn repeated_in(repeats: &Range<u64>, ticks_per_bar: u64) -> String {
@@ -182,7 +192,7 @@ fn repeated_in(repeats: &Range<u64>, ticks_per_bar: u64) -> String {
 fn clips_in_words(clips: &[HeardClip], ticks_per_bar: u64, project_ticks: u64) -> String {
     match clips {
         [] => "no clips".to_string(),
-        [only] if !only.audio && only.heard == (0..project_ticks) => format!("one clip, {} every bar", quoted_name(only.name)),
+        [only] if only.sound == ClipSound::Notes && only.heard == (0..project_ticks) => format!("one clip, {} every bar", quoted_name(only.name)),
         [only] => format!("one clip, {}", clip_in_words(only, ticks_per_bar)),
         many => format!(
             "{} clips, {}",
@@ -526,7 +536,10 @@ impl Project {
             .find_map(|track| Some((track, self.clips_on(track).into_iter().find(|on| on.placement.clip == clip)?)))?;
         let covered = covered_bars(&on.placement.ticks_played(on.clip.length_ticks), self.time_signature.ticks_per_bar());
         let said = format!("clip {} on {}, {covered}", quoted_name(on.clip.name()), quoted_name(&track.name));
-        Some(if on.clip.is_audio() { said_of_audio(said) } else { said })
+        Some(match sound_of(on.clip) {
+            ClipSound::Audio => said_of_audio(said),
+            ClipSound::Notes => said,
+        })
     }
 
     fn by_track(&self, notes: &[TimelineNote], scope: &str) -> String {
@@ -630,7 +643,7 @@ impl Project {
                 name: on.clip.name(),
                 repeats: on.placement.repeats_heard(on.clip.length_ticks, self.length_ticks()),
                 heard: on.heard,
-                audio: on.clip.is_audio(),
+                sound: sound_of(on.clip),
             })
             .filter(|clip| clip.reaches_into(&touching))
             .collect();
@@ -886,7 +899,7 @@ impl Project {
 
 #[cfg(test)]
 mod tests {
-    use super::{HeardClip, bar_counts, beat_name, clips_in_words, kept_on_one_line_inside_the_context, pad_called, two_words_meant_as_a_pad};
+    use super::{ClipSound, HeardClip, bar_counts, beat_name, clips_in_words, kept_on_one_line_inside_the_context, pad_called, two_words_meant_as_a_pad};
     use crate::{Clip, Note, PPQ, Pad, Project, Sound, TimeSignature, TrackId, TrackSetting};
 
     const BAR: u64 = 4 * PPQ;
@@ -942,7 +955,7 @@ mod tests {
     }
 
     fn named_clips(named: &[(&'static str, std::ops::Range<u64>)]) -> String {
-        let clips: Vec<HeardClip> = named.iter().map(|(name, heard)| HeardClip { name, heard: heard.clone(), repeats: 0..0, audio: false }).collect();
+        let clips: Vec<HeardClip> = named.iter().map(|(name, heard)| HeardClip { name, heard: heard.clone(), repeats: 0..0, sound: ClipSound::Notes }).collect();
         clips_in_words(&clips, BAR, EIGHT_BARS)
     }
 

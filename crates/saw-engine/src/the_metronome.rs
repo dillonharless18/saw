@@ -3,11 +3,11 @@ use std::collections::HashSet;
 use saw_core::{Command, FrameClock, PADS, Project, Sound, TimeSignature, TrackSetting};
 
 use crate::each_track_on_its_own_strip::{ROUNDING, SAMPLE_RATE, apart, peak, sequence_of, two_tracks};
-use crate::metronome::{Click, Count, Metronome, frames_of_a_click};
+use crate::metronome::{Click, Count, frames_of_a_click};
 use crate::reverb::given::LARGE_AND_LOUD;
 use crate::pan::Pan;
 use crate::stereo::Stereo;
-use crate::{AudioProcessor, EngineHandle, Sequence, create_engine};
+use crate::{AudioProcessor, EngineHandle, Metronome, Sequence, create_engine};
 
 const AT_120_BPM: f64 = 120.0;
 const AT_90_BPM: f64 = 90.0;

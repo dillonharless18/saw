@@ -3,12 +3,6 @@ use std::f32::consts::TAU;
 use saw_core::{FrameClock, TimeSignature};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Metronome {
-    On,
-    Off,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Count {
     Accented,
     Plain,

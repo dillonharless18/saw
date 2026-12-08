@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use rtrb::{Consumer, Producer, RingBuffer};
-pub use saw_core::Cycling;
+pub use saw_core::{Cycling, Metronome};
 use saw_core::{FrameClock, GlideTime, Pad, Project, Sound, TimeSignature, TimelineNote, TrackId};
 
 mod audio_clips;
@@ -67,7 +67,6 @@ pub use effect::Effect;
 pub use hum::{Heard, SungNote, hear, hear_analysed_at, hear_latest};
 pub use keyboard::{FakeKeyboard, InputId, KeptOpen, KeyboardInput, Keyboards, KeysHeard, KeysRouted, KeysShowing, Listed, MidiInputs, Port, play_keys};
 pub use live::LiveKeys;
-pub use metronome::Metronome;
 pub use mic::DefaultMic;
 pub use midi::{KeyEvent, MidiReader};
 pub use offline::{RENDER_SAMPLE_RATE, Render, render_offline, render_stem, render_to_the_end};

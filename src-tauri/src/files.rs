@@ -218,10 +218,16 @@ fn replace_with_opened(state: &AppState, project: Project, folder: &Path) -> Res
 
 fn audio_read_for(project: &Project, folder: &Path, sample_rate: u32) -> AudioPool {
     let pool = AudioPool::new(sample_rate);
-    let readings: Vec<Reading> =
-        audio_files(project).into_iter().map(|file| pool.read(AudioId::new(file), storage::audio_file_in(folder, file))).collect();
+    let readings: Vec<Reading> = audio_files(project).into_iter().map(|file| reading_of(&pool, folder, file)).collect();
     let _left_silent_until_51_says_why: Vec<ReadError> = readings.into_iter().filter_map(|reading| reading.finished().err()).collect();
     pool
+}
+
+fn reading_of(pool: &AudioPool, folder: &Path, file: &str) -> Reading {
+    match storage::audio_file_to_read(folder, file) {
+        Ok(found) => pool.read(AudioId::new(file), found.path),
+        Err(refused) => Reading::refused(ReadError::CannotOpen(refused.to_string())),
+    }
 }
 
 fn session_opened_from(project: Project, folder: &Path) -> Session {

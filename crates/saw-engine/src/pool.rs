@@ -35,6 +35,10 @@ enum Outcome {
 }
 
 impl Reading {
+    pub fn refused(error: ReadError) -> Self {
+        Reading(Outcome::Already(Err(error)))
+    }
+
     pub fn finished(self) -> Result<SampleBuffer, ReadError> {
         match self.0 {
             Outcome::Already(outcome) => outcome,
@@ -64,7 +68,7 @@ impl AudioPool {
         });
         match reader {
             Ok(thread) => Reading(Outcome::Running(thread)),
-            Err(error) => Reading(Outcome::Already(Err(cannot_open(error)))),
+            Err(error) => Reading::refused(cannot_open(error)),
         }
     }
 

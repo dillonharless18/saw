@@ -153,3 +153,44 @@ fn a_project_whose_audio_cannot_be_read_still_opens_and_plays_nothing_for_it() {
 
     assert!(heard < HEARD, "{heard}");
 }
+
+#[cfg(unix)]
+fn read_without_waiting(folder: &Path) -> Option<saw_engine::AudioPool> {
+    let (send, read) = std::sync::mpsc::channel();
+    let reading = folder.to_path_buf();
+    std::thread::spawn(move || {
+        let project = storage::open(&reading).unwrap();
+        let _ = send.send(audio_read_for(&project, &reading, DEVICE_RATE));
+    });
+    read.recv_timeout(std::time::Duration::from_secs(5)).ok()
+}
+
+#[cfg(unix)]
+#[test]
+fn a_take_that_is_a_pipe_is_not_read_and_the_project_opens_without_waiting() {
+    let folder = saved_with_its_take("pipe");
+    let take = storage::audio_file_in(&folder, TAKE);
+    std::fs::remove_file(&take).unwrap();
+    assert!(std::process::Command::new("mkfifo").arg(&take).status().unwrap().success());
+
+    let pool = read_without_waiting(&folder);
+    if pool.is_none() {
+        let _ = std::fs::OpenOptions::new().write(true).open(&take);
+    }
+
+    assert!(pool.is_some_and(|pool| pool.buffer(&AudioId::new(TAKE)).is_none()));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_take_that_links_outside_the_project_folder_is_not_read() {
+    let folder = saved_with_its_take("links-outside");
+    let take = storage::audio_file_in(&folder, TAKE);
+    let outside = folder.parent().unwrap().join("outside.wav");
+    std::fs::rename(&take, &outside).unwrap();
+    std::os::unix::fs::symlink(&outside, &take).unwrap();
+
+    let pool = read_without_waiting(&folder).unwrap();
+
+    assert!(pool.buffer(&AudioId::new(TAKE)).is_none());
+}

@@ -1875,3 +1875,64 @@ fn a_file_whose_loops_play_more_notes_than_a_project_plays_is_damaged_and_one_at
     assert_eq!(said, format!("it is damaged: its clips play {} notes, counting every repeat, and a project plays at most {MAX_HEARD_NOTES}", 32 * TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_MAX_BARS_OF_32_16));
     assert_eq!(Project::from_file_text(&at_the_limit.to_file_text()).unwrap(), at_the_limit);
 }
+
+#[cfg(unix)]
+fn folder_with_audio(test: &str) -> PathBuf {
+    let folder = song_folder(test);
+    fs::create_dir_all(folder.join("audio")).unwrap();
+    fs::write(folder.join("audio").join("take.wav"), "a take").unwrap();
+    folder
+}
+
+#[cfg(unix)]
+#[test]
+fn an_audio_file_that_is_a_pipe_or_links_to_one_is_refused_without_waiting() {
+    let folder = folder_with_audio("audio-is-a-pipe");
+    let pipe = folder.join("audio").join("pipe.wav");
+    make_pipe(&pipe);
+    std::os::unix::fs::symlink("pipe.wav", folder.join("audio").join("to-the-pipe.wav")).unwrap();
+
+    for file in ["audio/pipe.wav", "audio/to-the-pipe.wav"] {
+        let reading = folder.clone();
+        let refused = answered_without_waiting(&pipe, move || storage::audio_file_to_read(&reading, file)).unwrap_err();
+        assert_eq!(refused.to_string(), "the audio file is not an ordinary file", "{file}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn an_audio_file_that_links_outside_the_project_folder_is_refused() {
+    let folder = folder_with_audio("audio-links-outside");
+    fs::write(folder.parent().unwrap().join("elsewhere.wav"), "not the project's").unwrap();
+    std::os::unix::fs::symlink(Path::new("..").join("..").join("elsewhere.wav"), folder.join("audio").join("linked.wav")).unwrap();
+
+    let refused = storage::audio_file_to_read(&folder, "audio/linked.wav").unwrap_err();
+
+    assert_eq!(refused.to_string(), "the audio file lies outside the project folder");
+}
+
+#[cfg(unix)]
+#[test]
+fn an_audio_file_inside_the_folder_is_found_at_its_resolved_path_and_every_name_for_it_is_one_file() {
+    let folder = folder_with_audio("audio-names-for-one-file");
+    let audio = folder.join("audio");
+    std::os::unix::fs::symlink("take.wav", audio.join("linked.wav")).unwrap();
+    fs::hard_link(audio.join("take.wav"), audio.join("hard-linked.wav")).unwrap();
+    fs::write(audio.join("other.wav"), "another take").unwrap();
+    let take = storage::audio_file_to_read(&folder, "audio/take.wav").unwrap();
+
+    assert_eq!(take.path, fs::canonicalize(audio.join("take.wav")).unwrap());
+    assert_eq!(storage::audio_file_to_read(&folder, "audio/linked.wav").unwrap(), take);
+    assert_eq!(storage::audio_file_to_read(&folder, "audio/hard-linked.wav").unwrap().identity, take.identity);
+    assert_ne!(storage::audio_file_to_read(&folder, "audio/other.wav").unwrap().identity, take.identity);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn an_audio_file_named_in_another_letter_case_is_the_same_file() {
+    let folder = folder_with_audio("audio-in-another-case");
+
+    let as_named = storage::audio_file_to_read(&folder, "audio/take.wav").unwrap();
+
+    assert_eq!(storage::audio_file_to_read(&folder, "audio/TAKE.wav").unwrap(), as_named);
+}

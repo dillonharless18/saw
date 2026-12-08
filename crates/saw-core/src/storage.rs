@@ -1418,6 +1418,41 @@ pub fn audio_file_in(folder: &Path, file: &str) -> PathBuf {
     file.split('/').fold(folder.to_path_buf(), |path, part| path.join(part))
 }
 
+const AUDIO_FILE_CALLED: &str = "audio file";
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct FileIdentity(Identity);
+
+#[cfg(unix)]
+type Identity = (u64, u64);
+
+#[cfg(not(unix))]
+type Identity = PathBuf;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AudioFileFound {
+    pub path: PathBuf,
+    pub identity: FileIdentity,
+}
+
+pub fn audio_file_to_read(folder: &Path, file: &str) -> std::io::Result<AudioFileFound> {
+    let named = audio_file_in(folder, file);
+    let found = ordinary_file_at(&named, AUDIO_FILE_CALLED)?;
+    let path = inside(folder, &named, AUDIO_FILE_CALLED)?;
+    Ok(AudioFileFound { identity: identity_of(&found, &path), path })
+}
+
+#[cfg(unix)]
+fn identity_of(found: &fs::Metadata, _path: &Path) -> FileIdentity {
+    use std::os::unix::fs::MetadataExt;
+    FileIdentity((found.dev(), found.ino()))
+}
+
+#[cfg(not(unix))]
+fn identity_of(_found: &fs::Metadata, path: &Path) -> FileIdentity {
+    FileIdentity(path.to_path_buf())
+}
+
 pub fn project_name(folder: &Path) -> String {
     let named = if folder.extension().is_some_and(|e| e == FOLDER_EXTENSION) {
         folder.file_stem()

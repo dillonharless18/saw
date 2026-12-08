@@ -1025,12 +1025,12 @@ impl TrackFile {
                 "track \"{}\" is an audio track, so it has no instrument, but the file gives it \"{}\"",
                 self.name, plugin.id
             ))),
-            (Some(plugin), TrackKind::Instrument(_)) => plugin.to_plugin(&self.name, "an instrument").map(Some),
+            (Some(plugin), TrackKind::Instrument(_)) => plugin.to_plugin(&self.name, PluginPlace::Instrument).map(Some),
         }
     }
 
     fn effects(&self) -> Result<Vec<PluginRef>, StorageError> {
-        (1..).zip(&self.effects).map(|(n, effect)| effect.to_plugin(&self.name, &format!("effect {n}"))).collect()
+        (1..).zip(&self.effects).map(|(n, effect)| effect.to_plugin(&self.name, PluginPlace::Effect(n))).collect()
     }
 
     fn is_unnamed(&self) -> bool {
@@ -1146,8 +1146,22 @@ impl TrackFile {
     }
 }
 
+enum PluginPlace {
+    Instrument,
+    Effect(usize),
+}
+
+impl std::fmt::Display for PluginPlace {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PluginPlace::Instrument => write!(f, "an instrument"),
+            PluginPlace::Effect(n) => write!(f, "effect {n}"),
+        }
+    }
+}
+
 impl PluginFile {
-    fn to_plugin(&self, its_track: &str, which: &str) -> Result<PluginRef, StorageError> {
+    fn to_plugin(&self, its_track: &str, which: PluginPlace) -> Result<PluginRef, StorageError> {
         if is_blank(&self.id) {
             return Err(damaged(format!("track \"{its_track}\" has {which} with no plugin id")));
         }

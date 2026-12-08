@@ -3,7 +3,10 @@ use serde_json::{Value, json};
 
 const SYNTH: usize = 0;
 const VOCALS: usize = 1;
-const EVERY_BYTE: fn() -> Vec<u8> = || (0..=255).collect();
+
+fn every_byte() -> impl Iterator<Item = u8> + Clone {
+    0..=255
+}
 
 fn saved_with_an_audio_track() -> Value {
     let mut p = Project::empty(TimeSignature::new(4, 4));
@@ -61,7 +64,7 @@ fn a_track_with_two_effects_saves_and_reopens_with_both_in_order_with_their_stat
 #[test]
 fn every_byte_of_a_state_comes_back_whatever_its_length() {
     for length in [0, 1, 2, 3, 4, 255, 256] {
-        let state: Vec<u8> = EVERY_BYTE().into_iter().cycle().skip(7).take(length).collect();
+        let state: Vec<u8> = every_byte().cycle().skip(7).take(length).collect();
         let mut file = saved_with_an_audio_track();
         file["tracks"][SYNTH]["instrument"] = json!({ "id": "aumu:Smpl:ACME", "state": standard_base64(&state) });
 
@@ -114,6 +117,21 @@ fn a_damaged_plugin_is_refused_saying_what_is_wrong() {
         (
             "cut state",
             |f| f["tracks"][SYNTH]["instrument"] = json!({ "id": "aumu:Smpl:ACME", "state": "aGVsbG8" }),
+            "track \"Synth\" has an instrument whose saved state is not base64",
+        ),
+        (
+            "bits left over after one pad",
+            |f| f["tracks"][SYNTH]["instrument"] = json!({ "id": "aumu:Smpl:ACME", "state": "aGVsbG9=" }),
+            "track \"Synth\" has an instrument whose saved state is not base64",
+        ),
+        (
+            "bits left over after two pads",
+            |f| f["tracks"][SYNTH]["instrument"] = json!({ "id": "aumu:Smpl:ACME", "state": "AB==" }),
+            "track \"Synth\" has an instrument whose saved state is not base64",
+        ),
+        (
+            "pad before the end",
+            |f| f["tracks"][SYNTH]["instrument"] = json!({ "id": "aumu:Smpl:ACME", "state": "AA==AAAA" }),
             "track \"Synth\" has an instrument whose saved state is not base64",
         ),
         (

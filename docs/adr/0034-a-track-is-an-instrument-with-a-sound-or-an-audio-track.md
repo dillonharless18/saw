@@ -47,3 +47,10 @@ made a clip of notes on one would put MIDI notes on an audio track.
 - The word `"audio"` can never be used as a sound's word.
 - When audio clips come, an audio track's placements hold them; the
   load check refuses only clips of notes there.
+- **A track's plugin instrument is a field beside the kind, not inside
+  it** (file version 5, ADR 4). `TrackKind` stays a small `Copy` value
+  that every reader matches on, and a plugin's saved state is a block of
+  bytes. So `Track::instrument` could hold a plugin on an audio track:
+  opening a file refuses one as damaged, as it refuses a sound there, and
+  the command that sets a track's plugin must refuse it too. The track
+  keeps its sound beside a plugin, and plays it while no plugin is set.

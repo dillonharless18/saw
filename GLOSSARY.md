@@ -80,7 +80,11 @@ _Avoid_: Copy, ghost, echo (an echo is a delay), pass
 
 **Effect**:
 A stage the stereo sound passes through and is changed by, such as the master limiter and the reverb. It is made when the engine starts, with all the memory it needs, so it never allocates while it plays. The code's shape for it is `Effect` in `saw-engine`.
-_Avoid_: FX, processor, plugin (a plugin is one kind of effect)
+_Avoid_: FX, processor, plugin (a plugin is someone else's program, which may be an effect or an instrument)
+
+**Plugin**:
+A program from another maker that SAW loads to play a track's notes (its instrument) or to change its sound (one of its effects). The project keeps each one as its id and its saved state, `PluginRef` in `saw-core`, and never looks inside the state. A track's plugin instrument is not the same thing as an instrument track.
+_Avoid_: AU, VST (formats a plugin comes in), extension
 
 **Master volume**:
 The Master fader at the foot of the track list, from 0 (silent) to 100 (as written, where it rests). It turns down everything heard, the pad preview included, ahead of the limiter, and cannot make anything louder. A drag of it is one undo step. Exported stems leave it out.

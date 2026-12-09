@@ -606,9 +606,13 @@ function setNotesBehind(fields: Fields, said: string): Checked<ToolRequests["set
   return { request: { behindAll: all, behindTrack: track, onOthers: on_others, othersHere: others_here } };
 }
 
+const SET_ASIDE_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, (proposal: unknown) => SetAsideRequest | null>>>("set_aside_proposals", {
+  list: (proposal) => (proposal === null ? { operation: "list" } : null),
+  bring_back: (proposal) => (isProposalNumber(proposal) ? { operation: "bring_back", proposal } : null),
+});
+
 function setAsideAsked(operation: unknown, proposal: unknown): SetAsideRequest | null {
-  if (operation === "list" && proposal === null) return { operation };
-  return operation === "bring_back" && isProposalNumber(proposal) ? { operation, proposal } : null;
+  return typeof operation === "string" && Object.hasOwn(SET_ASIDE_OPERATION_TABLE, operation) ? SET_ASIDE_OPERATION_TABLE[operation](proposal) : null;
 }
 
 function setAsideProposals(fields: Fields, said: string): Checked<SetAsideRequest> {

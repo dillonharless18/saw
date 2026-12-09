@@ -1,4 +1,4 @@
-import { listedOperations, namesAsListed, type ToolName } from "../model/toolRequests";
+import { listedOperations, throwUnlessAsListed, type ToolName } from "../model/toolRequests";
 
 type FieldUse = "needed" | "optional";
 
@@ -18,7 +18,7 @@ export interface Operation<Change> {
 export type OperationTable<Change> = Readonly<Record<string, Operation<Change>>>;
 
 export function everyListedOperation<Table extends Readonly<Record<string, unknown>>>(tool: ToolName, table: Table): Table {
-  namesAsListed(`the fake core's ${tool} operations`, listedOperations(tool), Object.keys(table));
+  throwUnlessAsListed(`the fake core's ${tool} operations`, listedOperations(tool), Object.keys(table));
   return table;
 }
 

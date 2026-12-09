@@ -48,7 +48,7 @@ export function fieldsReadFor(tool: ToolName, input: unknown): Record<string, un
   return fieldsInUse(input, unused, switches);
 }
 
-export function namesAsListed(what: string, listed: readonly string[], given: readonly string[]): void {
+export function throwUnlessAsListed(what: string, listed: readonly string[], given: readonly string[]): void {
   const unlisted = given.filter((name) => !listed.includes(name));
   const missing = listed.filter((name) => !given.includes(name));
   if (unlisted.length > 0 || missing.length > 0) {
@@ -57,7 +57,7 @@ export function namesAsListed(what: string, listed: readonly string[], given: re
 }
 
 export function propertiesOf<Form>(tool: ToolName, forms: Readonly<Record<string, Form>>): Record<string, Form> {
-  namesAsListed(`${tool}'s fields`, listedFields(tool), Object.keys(forms));
+  throwUnlessAsListed(`${tool}'s fields`, listedFields(tool), Object.keys(forms));
   return Object.fromEntries(listedFields(tool).map((field) => [field, forms[field]]));
 }
 

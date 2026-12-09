@@ -335,3 +335,36 @@ fn the_metronome_neither_allocates_nor_frees_switched_on_and_off_through_play_se
     handle.stop();
     assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
 }
+
+const A_BAR_OF_FRAMES: usize = TWO_BARS_OF_FRAMES / 2;
+const PROCESSED_THROUGH_A_BAR: usize = A_BAR_OF_FRAMES / (BLOCK_FRAMES * BLOCKS) + 1;
+
+#[test]
+fn a_count_in_neither_allocates_nor_frees_through_its_bar_keys_the_take_after_it_and_a_stop_during_one() {
+    let p = synth_bass_and_drums();
+    let recorded_track = p.tracks()[0].id;
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut keys = handle.take_live_keys().unwrap();
+    let mut recorded = handle.take_recorded().unwrap();
+    let mut buffer = a_block();
+    handle.load(sequence_of(&p));
+    processed(&mut processor, &mut buffer);
+
+    handle.record_counting_in(recorded_track);
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "record counting in");
+    keys.key(recorded_track, KeyEvent::Down { pitch: A4, velocity: LOUD });
+    for block in 0..PROCESSED_THROUGH_A_BAR {
+        assert_eq!(processed(&mut processor, &mut buffer), 0, "through the count-in into the take, {block}");
+    }
+    keys.key(recorded_track, KeyEvent::Up { pitch: A4 });
+    keys.key(recorded_track, KeyEvent::Down { pitch: C5, velocity: LOUD });
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a key in the take");
+    handle.stop();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
+    assert!(recorded.by_ref().count() > 0, "the take came back");
+
+    handle.record_counting_in(recorded_track);
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "counting in again");
+    handle.stop();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "stop during the count-in");
+}

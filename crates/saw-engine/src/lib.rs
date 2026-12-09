@@ -9,6 +9,7 @@ use saw_core::{FrameClock, GlideTime, Pad, Project, Sound, TimeSignature, Timeli
 mod audio_clips;
 mod by_tick;
 mod capture;
+mod count_in;
 mod cycle;
 mod drums;
 mod effect;
@@ -49,6 +50,8 @@ mod counting;
 #[cfg(test)]
 mod a_track_played_through_an_instrument;
 #[cfg(test)]
+mod counting_in_a_bar;
+#[cfg(test)]
 mod each_strip_pans;
 #[cfg(test)]
 mod each_track_on_its_own_strip;
@@ -88,6 +91,7 @@ pub use wav::{ReadError, WavShape, wav_file, wav_shape};
 pub use when_heard::{Moment, OutputTimestamp, WhenHeard};
 
 use by_tick::starting_on;
+use count_in::CountIn;
 use cycle::{Cycle, Step};
 use drums::DrumKit;
 use effect::through;
@@ -538,6 +542,7 @@ fn slots_of(tracks: &[TrackMix]) -> HashMap<u32, usize> {
 }
 
 const SILENT: f32 = 0.0;
+const NO_COUNT_IN_BEAT: u64 = 0;
 const METER_OF_AN_EMPTY_SEQUENCE: TimeSignature = TimeSignature { numerator: 4, denominator: 4 };
 
 const AUDITION_SLOT: usize = 0;
@@ -563,6 +568,7 @@ enum Command {
     Seek(u64),
     Audition(Pad, u8),
     Record(TrackId, PlayNumber),
+    RecordCountingIn(TrackId, PlayNumber),
     Metronome(Metronome),
     PlayThrough(u32, Box<dyn Instrument>),
 }
@@ -587,6 +593,7 @@ struct Published {
     playhead_tick: AtomicU64,
     playing: AtomicBool,
     recording: AtomicBool,
+    count_in_beat: AtomicU64,
     ran_to_the_end: AtomicU64,
     when_heard: HeardLatest,
 }
@@ -634,6 +641,7 @@ pub struct AudioProcessor {
     frames_rendered: u64,
     latency_frames: u64,
     recording: Option<Recording>,
+    counting_in: Option<(TrackId, CountIn)>,
     recorder: Recorder,
     metronome: Metronome,
     click: Click,
@@ -689,6 +697,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             frames_rendered: 0,
             latency_frames: 0,
             recording: None,
+            counting_in: None,
             recorder,
             metronome: Metronome::Off,
             click: Click::SILENT,
@@ -716,6 +725,11 @@ impl EngineHandle {
     pub fn record(&mut self, track: TrackId) {
         let play = self.ask_to_play();
         self.send(Command::Record(track, play));
+    }
+
+    pub fn record_counting_in(&mut self, track: TrackId) {
+        let play = self.ask_to_play();
+        self.send(Command::RecordCountingIn(track, play));
     }
 
     pub fn toggle(&mut self) {
@@ -777,6 +791,11 @@ impl EngineHandle {
 
     pub fn is_recording(&self) -> bool {
         self.published.recording.load(Ordering::Relaxed)
+    }
+
+    pub fn count_in_beat(&self) -> Option<u32> {
+        let beat = self.published.count_in_beat.load(Ordering::Relaxed);
+        (beat != NO_COUNT_IN_BEAT).then_some(beat as u32)
     }
 
     pub fn when_heard(&self) -> Option<WhenHeard> {
@@ -851,6 +870,7 @@ impl AudioProcessor {
         let returned = self.next_reverb_return();
         let (master, heard) = self.master.carrying(self.strips.mixed() + returned, beside_the_strips, self.sequence.master_level);
         self.master = master;
+        self.record_once_counted_in();
         heard
     }
 
@@ -870,7 +890,12 @@ impl AudioProcessor {
         sample
     }
 
-    fn count_heard_now(&self) -> Option<Count> {
+    fn count_heard_now(&mut self) -> Option<Count> {
+        if let Some((track, count_in)) = self.counting_in {
+            let (counted_on, count) = count_in.step();
+            self.counting_in = Some((track, counted_on));
+            return count;
+        }
         let counted = self.playing && self.metronome == Metronome::On;
         if counted { self.sequence.count_at(self.position) } else { None }
     }
@@ -887,6 +912,8 @@ impl AudioProcessor {
         published.playhead_tick.store(self.sequence.tick_at(self.position), Ordering::Relaxed);
         published.playing.store(self.playing, Ordering::Relaxed);
         published.recording.store(self.recording.is_some(), Ordering::Relaxed);
+        let beat = self.counting_in.map_or(NO_COUNT_IN_BEAT, |(_, count_in)| u64::from(count_in.beat()));
+        published.count_in_beat.store(beat, Ordering::Relaxed);
         published.publish_ran_to_the_end(self.ran_to_the_end);
     }
 
@@ -974,6 +1001,22 @@ impl AudioProcessor {
         self.recording = Some(Recording::of(track, self.frames_rendered, self.position));
     }
 
+    fn record_counting_in(&mut self, track: TrackId) {
+        if self.counting_in.is_some() || self.recording.is_some() {
+            return;
+        }
+        match self.sequence.clock {
+            Some(clock) if !self.playing => self.counting_in = Some((track, CountIn::a_bar(clock, self.sequence.meter))),
+            _ => self.record(track),
+        }
+    }
+
+    fn record_once_counted_in(&mut self) {
+        let Some((track, _)) = self.counting_in.filter(|(_, count_in)| count_in.is_over()) else { return };
+        self.counting_in = None;
+        self.record(track);
+    }
+
     fn stop(&mut self) {
         self.stop_ending_any_take_at(self.tick_heard_while_recording());
     }
@@ -988,9 +1031,10 @@ impl AudioProcessor {
 
     fn apply(&mut self, command: Command) {
         match command {
-            Command::Play(play) => self.numbered(play).play(),
-            Command::Stop => self.stop(),
-            Command::Record(track, play) => self.numbered(play).record(track),
+            Command::Play(play) => self.numbered(play).without_a_count_in().play(),
+            Command::Stop => self.without_a_count_in().stop(),
+            Command::Record(track, play) => self.numbered(play).without_a_count_in().record(track),
+            Command::RecordCountingIn(track, play) => self.numbered(play).record_counting_in(track),
             Command::Load(sequence) => self.load(sequence),
             Command::Audition(pad, velocity) => {
                 self.auditioned.strike(pad, AUDITION, AUDITION_SLOT, velocity, self.auditioned_strips.heard_at())
@@ -1280,6 +1324,11 @@ impl AudioProcessor {
             Step::End(next) => self.run_on_past_the_end(next),
             Step::Stop(next) => self.stop_at_the_end(next),
         }
+    }
+
+    fn without_a_count_in(&mut self) -> &mut Self {
+        self.counting_in = None;
+        self
     }
 
     fn numbered(&mut self, play: PlayNumber) -> &mut Self {

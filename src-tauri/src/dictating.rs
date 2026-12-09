@@ -21,7 +21,7 @@ pub(crate) fn stop_dictation(state: tauri::State<'_, AppState>) -> Result<(), St
 }
 
 fn is_recording(state: &AppState) -> Result<bool, String> {
-    Ok(lock(&state.engine, "engine")?.is_recording() || lock(&state.voice, "voice")?.is_humming())
+    Ok(state.keys.recording().is_some() || lock(&state.engine, "engine")?.is_recording() || lock(&state.voice, "voice")?.is_humming())
 }
 
 pub(crate) fn begin_dictation(state: &AppState) -> Result<DictationAnswer, String> {

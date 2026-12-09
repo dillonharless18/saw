@@ -39,14 +39,16 @@ const PLAYHEAD_EVENT: &str = "playhead";
 const TRANSPORT_EVENT: &str = "transport";
 
 #[derive(Serialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "camelCase")]
 struct TransportView {
     playing: bool,
     recording: bool,
+    count_in_beat: Option<u32>,
 }
 
 impl TransportView {
     fn of(engine: &EngineHandle) -> Self {
-        Self { playing: engine.is_playing(), recording: engine.is_recording() }
+        Self { playing: engine.is_playing(), recording: engine.is_recording(), count_in_beat: engine.count_in_beat() }
     }
 }
 
@@ -88,18 +90,24 @@ mod tests {
     }
 
     #[test]
-    fn whether_the_engine_plays_and_records_is_sent_to_the_page_once_at_first_and_then_only_when_it_changes() {
-        let stopped = TransportView { playing: false, recording: false };
-        let playing = TransportView { playing: true, recording: false };
-        let recording = TransportView { playing: true, recording: true };
+    fn whether_the_engine_plays_records_or_counts_in_is_sent_to_the_page_once_at_first_and_then_only_when_it_changes() {
+        let stopped = TransportView { playing: false, recording: false, count_in_beat: None };
+        let playing = TransportView { playing: true, recording: false, count_in_beat: None };
+        let recording = TransportView { playing: true, recording: true, count_in_beat: None };
+        let counting_in = |beat| TransportView { playing: false, recording: false, count_in_beat: Some(beat) };
         let mut transport = LastSent::default();
         assert!(transport.changed_to(stopped), "the page hears where the engine starts");
         assert!(!transport.changed_to(stopped));
         assert!(transport.changed_to(playing));
         assert!(!transport.changed_to(playing));
+        assert!(transport.changed_to(stopped));
+        assert!(transport.changed_to(counting_in(1)));
+        assert!(!transport.changed_to(counting_in(1)));
+        assert!(transport.changed_to(counting_in(2)));
         assert!(transport.changed_to(recording));
         assert!(transport.changed_to(stopped));
         assert_eq!(TRANSPORT_EVENT, "transport");
-        assert_eq!(page_json(recording), serde_json::json!({ "playing": true, "recording": true }));
+        assert_eq!(page_json(recording), serde_json::json!({ "playing": true, "recording": true, "countInBeat": null }));
+        assert_eq!(page_json(counting_in(3)), serde_json::json!({ "playing": false, "recording": false, "countInBeat": 3 }));
     }
 }

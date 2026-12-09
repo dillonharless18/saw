@@ -656,7 +656,7 @@ function mixLines({ track, muted, soloed, volumePercent }: MixChange, was: Track
 }
 
 export function createFakeBridge(project: ProjectView = emptyProject) {
-  let transport: TransportView = { playing: false, recording: false };
+  let transport: TransportView = { playing: false, recording: false, countInBeat: null };
   let afterSteps = project;
   let afterMixing = project;
   let stepsMade = 0;
@@ -670,16 +670,18 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     respondHistory: (): EditResult => ({ project: afterMixing, notes: [] }),
     async toggle() {
       fake.toggleCalls += 1;
-      reportTransport({ playing: !transport.playing, recording: false });
+      reportTransport({ playing: !transport.playing, recording: false, countInBeat: null });
     },
     recordCalls: [] as number[],
+    recordCountIns: [] as boolean[],
     micNamed: "Built-in Microphone" as string | null,
-    async record(trackId: number): Promise<RecordAnswer> {
+    async record(trackId: number, countIn: boolean): Promise<RecordAnswer> {
       fake.recordCalls.push(trackId);
+      fake.recordCountIns.push(countIn);
       const showing = afterMixing.tracks.find((track) => track.id === trackId);
       const hums = afterMixing.recordInput === "voice" && showing?.sound !== "drums";
       if (hums && fake.micNamed === null) return "noMicrophone";
-      reportTransport({ playing: true, recording: true });
+      reportTransport({ playing: true, recording: true, countInBeat: null });
       return "recording";
     },
     recordInputCalls: [] as RecordInput[],
@@ -1437,12 +1439,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
   }
 
   function reportTransport(next: TransportView) {
-    if (next.playing === transport.playing && next.recording === transport.recording) return;
+    if (next.playing === transport.playing && next.recording === transport.recording && next.countInBeat === transport.countInBeat) return;
     transport = next;
     fake.emitTransport(transport);
   }
   function reportStopped() {
-    reportTransport({ playing: false, recording: false });
+    reportTransport({ playing: false, recording: false, countInBeat: null });
   }
   return fake;
 }

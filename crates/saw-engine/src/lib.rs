@@ -1042,8 +1042,8 @@ impl AudioProcessor {
 
     fn apply(&mut self, command: Command) {
         match command {
-            Command::Play(play) => self.numbered(play).without_a_count_in().play(),
-            Command::Stop => self.without_a_count_in().stop(),
+            Command::Play(play) => self.numbered(play).ending_any_count_in().play(),
+            Command::Stop => self.ending_any_count_in().stop(),
             Command::Record(track, play) => self.numbered(play).without_a_count_in().record(track),
             Command::RecordCountingIn(track, play) => self.numbered(play).record_counting_in(track),
             Command::Load(sequence) => self.load(sequence),
@@ -1339,6 +1339,13 @@ impl AudioProcessor {
 
     fn without_a_count_in(&mut self) -> &mut Self {
         self.counting_in = None;
+        self
+    }
+
+    fn ending_any_count_in(&mut self) -> &mut Self {
+        if self.counting_in.take().is_some() {
+            self.recorder.send(Recorded::EndOfTake);
+        }
         self
     }
 

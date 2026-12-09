@@ -154,7 +154,7 @@ export interface AppProps {
 
 const claudeProvider = (apiKey: string) => createClaudeProvider({ apiKey });
 
-const STOPPED: TransportView = { playing: false, recording: false };
+const STOPPED: TransportView = { playing: false, recording: false, countInBeat: null };
 
 const takesARecordInput = (whole: ProjectView, shownTrack: TrackId | null, onDrumTrack: boolean) => {
   const showing = trackOf(whole, shownTrack);
@@ -188,18 +188,22 @@ function RecordInputControls({
   );
 }
 
-const transportWords = ({ playing, recording }: TransportView) => (recording ? "Recording" : playing ? "Playing" : "Stopped");
+const isCountingIn = ({ countInBeat }: TransportView) => countInBeat !== null;
+const aTakeIsUnderway = (transport: TransportView) => transport.recording || isCountingIn(transport);
+const transportWords = ({ playing, recording, countInBeat }: TransportView) =>
+  countInBeat !== null ? `Count-in ${countInBeat}` : recording ? "Recording" : playing ? "Playing" : "Stopped";
 
 function PlayControls({ transport, onToggle, onRecord }: { transport: TransportView; onToggle: () => void; onRecord: () => void }) {
+  const underway = aTakeIsUnderway(transport);
   return (
     <>
       <button type="button" className="primary" onClick={onToggle}>
-        {transport.playing ? "Stop" : "Play"}
+        {transport.playing || isCountingIn(transport) ? "Stop" : "Play"}
       </button>
-      <button type="button" className="quiet" title="Record what you play onto the track showing (R)" disabled={transport.recording} onClick={onRecord}>
+      <button type="button" className="quiet" title="Record what you play onto the track showing, after a bar's count-in when stopped (R)" disabled={underway} onClick={onRecord}>
         Record
       </button>
-      <p className={transport.recording ? undefined : "muted"} style={{ margin: 0, color: transport.recording ? "var(--recording)" : undefined }}>
+      <p className={underway ? undefined : "muted"} style={{ margin: 0, color: underway ? "var(--recording)" : undefined }}>
         {transportWords(transport)}
       </p>
     </>
@@ -309,6 +313,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const chat = useRef<ChatHandle>(null);
   const [transport, setTransport] = useState<TransportView>(STOPPED);
   const { playing, recording } = transport;
+  const takeUnderway = aTakeIsUnderway(transport);
   const [whole, setWhole] = useState<ProjectView | null>(null);
   const [wantedTrack, setWantedTrack] = useState<number | null>(null);
   const shown = useMemo(() => (whole ? showTrack(whole, wantedTrack) : null), [whole, wantedTrack]);
@@ -608,7 +613,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     setNotice(clearedIfStartsWith(...RECORDING_REFUSALS, ...VOICE_NOTICES));
     const hums = whole !== null && recordsVoice(whole, shownTrack, onDrumTrack);
     bridge
-      .record(shownTrack)
+      .record(shownTrack, true)
       .then((answer) => {
         if (answer === "noMicrophone") return setNotice(NO_MICROPHONE);
         if (!hums || headphonesTold()) return;
@@ -1190,7 +1195,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         textSelectedOnPage: textIsSelectedOnPage(),
         pencil,
         clipSelected: selectedClip !== null,
-        recording,
+        recording: takeUnderway,
       });
       if (preventDefault) event.preventDefault();
       if (action) runKeyAction(handlers, action);
@@ -1203,7 +1208,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     toggleCycle,
     toggleMetronome,
     record,
-    recording,
+    takeUnderway,
     edit,
     show,
     selection,
@@ -1371,7 +1376,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         </div>
         <ChatPanel
           ref={chat}
-          recording={recording}
+          recording={takeUnderway}
           key={projectsOpened}
           onBusy={setClaudeBusy}
           musicUnsaved={project?.unsaved ?? false}

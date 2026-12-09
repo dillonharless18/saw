@@ -168,7 +168,7 @@ fn keys_played_during_the_count_in_are_heard_but_not_stamped_and_keys_after_it_a
 }
 
 #[test]
-fn stop_during_the_count_in_leaves_the_playhead_where_it_was_records_nothing_and_counts_no_further() {
+fn stop_during_the_count_in_leaves_the_playhead_where_it_was_records_nothing_ends_the_take_that_never_began_and_counts_no_further() {
     let (p, track) = silent(TimeSignature::new(4, 4));
     let mut counted = Engine::at_the_playhead(&p, Metronome::Off);
     counted.sent(|handle| handle.record_counting_in(track));
@@ -180,7 +180,34 @@ fn stop_during_the_count_in_leaves_the_playhead_where_it_was_records_nothing_and
     assert_eq!(counted.processor.position, PLAYHEAD);
     assert!(after.iter().all(|frame| *frame == Stereo::SILENCE), "no click after the stop");
     assert!(counted.processor.recording.is_none() && !counted.processor.playing);
-    assert_eq!(counted.so_far(), vec![], "no pass and no end of take");
+    assert_eq!(counted.so_far(), vec![Recorded::EndOfTake], "no notes, and the take that never began is over");
+}
+
+#[test]
+fn play_during_the_count_in_ends_the_take_that_never_began_and_plays_without_recording() {
+    let (p, track) = silent(TimeSignature::new(4, 4));
+    let mut counted = Engine::at_the_playhead(&p, Metronome::Off);
+    counted.sent(|handle| handle.record_counting_in(track));
+    counted.frames(A_BEAT);
+
+    counted.sent(EngineHandle::play);
+    counted.frames(A_BAR);
+
+    assert!(counted.processor.playing && counted.processor.recording.is_none());
+    assert_eq!(counted.so_far(), vec![Recorded::EndOfTake]);
+}
+
+#[test]
+fn stop_with_no_count_in_and_no_take_sends_nothing() {
+    let (p, _) = silent(TimeSignature::new(4, 4));
+    let mut stopped = Engine::at_the_playhead(&p, Metronome::Off);
+    stopped.sent(EngineHandle::play);
+    stopped.frames(A_BEAT);
+
+    stopped.sent(EngineHandle::stop);
+    stopped.frames(A_BEAT);
+
+    assert_eq!(stopped.so_far(), vec![]);
 }
 
 #[test]

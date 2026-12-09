@@ -20,7 +20,7 @@ async function renderApp(opened: ProjectView = project) {
 const transportButton = () => screen.getByRole("button", { name: /^(Play|Stop)$/ }).textContent;
 const hearing = () => screen.getByRole("status", { name: "Now hearing" }).textContent;
 const engineReports = async (bridge: ReturnType<typeof createFakeBridge>, playing: boolean) => {
-  await act(async () => bridge.emitTransport({ playing, recording: false }));
+  await act(async () => bridge.emitTransport({ playing, recording: false, countInBeat: null }));
 };
 
 const saved: NamedProject = { name: "Saved", project };

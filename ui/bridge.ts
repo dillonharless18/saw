@@ -516,7 +516,7 @@ export interface EditResult {
 
 export interface Bridge {
   toggle(): Promise<void>;
-  record(trackId: TrackId): Promise<RecordAnswer>;
+  record(trackId: TrackId, countIn: boolean): Promise<RecordAnswer>;
   setRecordInput(input: RecordInput): Promise<ProjectView>;
   setKeySnap(on: boolean): Promise<ProjectView>;
   setMetronome(on: boolean): Promise<ProjectView>;
@@ -604,6 +604,7 @@ export interface RecordedView {
 export interface TransportView {
   playing: boolean;
   recording: boolean;
+  countInBeat: number | null;
 }
 
 export type HandStep =
@@ -625,7 +626,7 @@ function subscribe<Payload>(event: string, onPayload: (payload: Payload) => void
 
 export const tauriBridge: Bridge = {
   toggle: () => invoke<void>("toggle_playback"),
-  record: (trackId) => invoke<RecordAnswer>("record", { trackId }),
+  record: (trackId, countIn) => invoke<RecordAnswer>("record", { trackId, countIn }),
   setRecordInput: (input) => invoke<ProjectView>("set_record_input", { input }),
   setKeySnap: (on) => invoke<ProjectView>("set_key_snap", { on }),
   setMetronome: (on) => invoke<ProjectView>("set_metronome", { on }),

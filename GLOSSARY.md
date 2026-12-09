@@ -28,6 +28,10 @@ _Avoid_: MIDI device, controller, port
 A click on every count of the meter while the transport runs (quarters in 4/4, eighths in 6/8), the first count of each bar louder and higher. It is heard through the master volume and the limiter only: no track's fader, mute, solo, pan or send reaches it, it is not in the reverb, and it is never in an export. It is switched on and off with K or the Metronome button; the switch is saved with the project, off in a new one, and is not an undo step. The engine calls each beat a `Count`, accented or plain, and the sound struck on it a `Click`.
 _Avoid_: Click track, beat, tick (a tick is the project's smallest step of time)
 
+**Count-in**:
+The one bar of metronome clicks, first count accented, that R gives from stopped before the take begins, whatever the metronome switch says. The transport and the playhead hold still during it, and the toolbar shows `Count-in` and the beat. Keys played during it sound but are not recorded. Stop or Space during it cancels it: nothing is recorded and no undo step is made. Play, and R while playing, never count in. The engine calls it `CountIn` and publishes its beat as `count_in_beat`.
+_Avoid_: Pre-roll, lead-in
+
 **Pass**:
 One run through the music while recording, from where recording began or the cycle's start to the cycle's end (a wrap), to Stop, or with the cycle off to the project's end. The engine ends each pass when it is heard and sends an end-of-pass marker after its notes.
 _Avoid_: Loop, lap, round

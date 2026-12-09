@@ -76,14 +76,62 @@ describe("recording a take onto the track showing", () => {
   it("the toolbar says Recording in red and offers Stop while the engine says it records, and follows it back", async () => {
     const { bridge } = await renderApp();
 
-    await engineReports(bridge, { playing: true, recording: true });
+    await engineReports(bridge, { playing: true, recording: true, countInBeat: null });
     const words = screen.getByText("Recording");
     expect(words.style.color).toBe("var(--recording)");
     expect(transportButton()).toBe("Stop");
     expect(recordButton().disabled).toBe(true);
 
-    await engineReports(bridge, { playing: false, recording: false });
+    await engineReports(bridge, { playing: false, recording: false, countInBeat: null });
     expect(screen.queryByText("Recording")).toBeNull();
+    expect(screen.getByText("Stopped")).toBeTruthy();
+    expect(transportButton()).toBe("Play");
+    expect(recordButton().disabled).toBe(false);
+  });
+
+  it("R asks to record with a count-in", async () => {
+    const { bridge, user } = await renderApp();
+
+    await user.keyboard("r");
+
+    expect(bridge.recordCountIns).toEqual([true]);
+  });
+
+  it("the Record button asks for a count-in too", async () => {
+    const { bridge, user } = await renderApp();
+
+    await user.click(recordButton());
+
+    expect(bridge.recordCountIns).toEqual([true]);
+  });
+
+  it("the toolbar counts the beats in from the transport event, offers Stop and no second Record, then says Recording", async () => {
+    const { bridge, user } = await renderApp();
+
+    await engineReports(bridge, { playing: false, recording: false, countInBeat: 1 });
+    expect(screen.getByText("Count-in 1").style.color).toBe("var(--recording)");
+    expect(transportButton()).toBe("Stop");
+    expect(recordButton().disabled).toBe(true);
+    await user.keyboard("r");
+    expect(bridge.recordCalls).toEqual([]);
+
+    await engineReports(bridge, { playing: false, recording: false, countInBeat: 2 });
+    expect(screen.getByText("Count-in 2")).toBeTruthy();
+    expect(screen.queryByText("Count-in 1")).toBeNull();
+
+    await engineReports(bridge, { playing: true, recording: true, countInBeat: null });
+    expect(screen.queryByText(/Count-in/)).toBeNull();
+    expect(screen.getByText("Recording")).toBeTruthy();
+  });
+
+  it("Space during the count-in asks the engine to stop, and the toolbar goes back to Stopped", async () => {
+    const { bridge, user } = await renderApp();
+    await engineReports(bridge, { playing: false, recording: false, countInBeat: 3 });
+
+    await user.keyboard(" ");
+    expect(bridge.toggleCalls).toBe(1);
+    await engineReports(bridge, { playing: false, recording: false, countInBeat: null });
+
     expect(screen.getByText("Stopped")).toBeTruthy();
     expect(transportButton()).toBe("Play");
     expect(recordButton().disabled).toBe(false);
@@ -94,7 +142,7 @@ describe("recording a take onto the track showing", () => {
     await user.keyboard("r");
     expect(screen.getByText("Recording")).toBeTruthy();
 
-    await engineReports(bridge, { playing: false, recording: false });
+    await engineReports(bridge, { playing: false, recording: false, countInBeat: null });
 
     expect(screen.getByText("Stopped")).toBeTruthy();
     expect(transportButton()).toBe("Play");

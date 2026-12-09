@@ -42,11 +42,11 @@ enum Ended {
 }
 
 #[tauri::command]
-pub(crate) fn record(state: tauri::State<'_, AppState>, track_id: u32) -> Result<RecordAnswer, String> {
-    begin_recording(&state, track_id)
+pub(crate) fn record(state: tauri::State<'_, AppState>, track_id: u32, count_in: bool) -> Result<RecordAnswer, String> {
+    begin_recording(&state, track_id, count_in)
 }
 
-fn begin_recording(state: &AppState, track_id: u32) -> Result<RecordAnswer, String> {
+fn begin_recording(state: &AppState, track_id: u32, count_in: bool) -> Result<RecordAnswer, String> {
     let (track, hums) = {
         let session = lock(&state.session, "session")?;
         let track = recordable(&session, track_id)?;
@@ -55,15 +55,20 @@ fn begin_recording(state: &AppState, track_id: u32) -> Result<RecordAnswer, Stri
     if !state.keys.record_onto(track) {
         return Ok(RecordAnswer::Recording);
     }
-    start_the_take(state, track, hums)
+    start_the_take(state, track, hums, count_in)
 }
 
-fn start_the_take(state: &AppState, track: TrackId, hums: bool) -> Result<RecordAnswer, String> {
+fn start_the_take(state: &AppState, track: TrackId, hums: bool, count_in: bool) -> Result<RecordAnswer, String> {
     if hums && let Err(not_started) = lock(&state.voice, "voice")?.start() {
         state.keys.take_ended();
         return answer_when_the_mic_did_not_open(not_started);
     }
-    lock(&state.engine, "engine")?.record(track);
+    let mut engine = lock(&state.engine, "engine")?;
+    if count_in && !hums {
+        engine.record_counting_in(track);
+    } else {
+        engine.record(track);
+    }
     Ok(RecordAnswer::Recording)
 }
 
@@ -404,7 +409,20 @@ mod tests {
 
         fn record_the_track_showing(&self, index: usize) {
             self.show(index);
-            begin_recording(&self.state, self.tracks[index].0).unwrap();
+            begin_recording(&self.state, self.tracks[index].0, false).unwrap();
+        }
+
+        fn count_in_and_record_the_track_showing(&self, index: usize) {
+            self.show(index);
+            begin_recording(&self.state, self.tracks[index].0, true).unwrap();
+        }
+
+        fn count_in_beat(&self) -> Option<u32> {
+            self.state.engine.lock().unwrap().count_in_beat()
+        }
+
+        fn is_playing(&self) -> bool {
+            self.state.engine.lock().unwrap().is_playing()
         }
 
         fn seek_to_tick(&self, tick: u64) {
@@ -587,7 +605,7 @@ mod tests {
         recording.record_the_track_showing(0);
         recording.play_a_beat_of(C4);
 
-        begin_recording(&recording.state, recording.tracks[1].0).unwrap();
+        begin_recording(&recording.state, recording.tracks[1].0, false).unwrap();
         recording.play_a_beat_of(E4);
         recording.stop();
         recording.hand_over();
@@ -601,6 +619,16 @@ mod tests {
         let mut recording = Recording::of_two_synths_with_the_second_muted();
         recording.record_the_track_showing(0);
         recording.play_a_beat_of(C4);
+
+        assert_eq!(begin_dictation(&recording.state), Ok(DictationAnswer::Recording));
+        assert!(!recording.state.dictation.lock().unwrap().is_listening());
+    }
+
+    #[test]
+    fn dictation_cannot_start_while_counting_in() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.count_in_and_record_the_track_showing(0);
+        recording.run(BLOCK_FRAMES);
 
         assert_eq!(begin_dictation(&recording.state), Ok(DictationAnswer::Recording));
         assert!(!recording.state.dictation.lock().unwrap().is_listening());
@@ -700,11 +728,67 @@ mod tests {
     }
 
     #[test]
+    fn r_counting_in_clicks_a_bar_with_the_transport_held_then_records_the_keys_played_after_it_from_the_playhead() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.seek_to_tick(BEAT);
+        recording.count_in_and_record_the_track_showing(0);
+        recording.run(BLOCK_FRAMES);
+        assert_eq!(recording.count_in_beat(), Some(1));
+        assert!(!recording.is_playing() && !recording.is_recording());
+
+        recording.play_a_beat_of(E4);
+        recording.run(3 * A_BEAT_OF_FRAMES - BLOCK_FRAMES);
+        assert_eq!(recording.count_in_beat(), None);
+        assert!(recording.is_recording());
+        recording.play_a_beat_of(C4);
+        recording.stop();
+        recording.hand_over();
+
+        assert_eq!(recording.notes_on(0), vec![(C4, BEAT, BEAT)], "only the key after the count-in, from where recording began");
+    }
+
+    #[test]
+    fn space_during_the_count_in_cancels_it_with_no_undo_step_and_frees_the_keys_for_the_next_take() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.count_in_and_record_the_track_showing(0);
+        recording.play_a_beat_of(C4);
+
+        recording.stop();
+        let handed_over = recording.hand_over();
+        recording.rest(4);
+
+        assert_eq!(handed_over.len(), 0, "nothing is sent to the page");
+        assert_eq!(recording.undo(), None, "no step to undo");
+        assert_eq!(recording.state.keys.recording(), None, "the take that never began is over");
+        assert!(!recording.is_playing() && !recording.is_recording());
+        assert_eq!(recording.count_in_beat(), None);
+        assert_eq!(recording.notes_on(0), vec![]);
+
+        recording.record_the_track_showing(0);
+        recording.play_a_beat_of(E4);
+        recording.stop();
+        recording.hand_over();
+        assert_eq!(recording.notes_on(0), vec![(E4, 0, BEAT)], "R records again after a cancelled count-in");
+    }
+
+    #[test]
+    fn play_never_counts_in() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+
+        recording.play();
+        recording.run(BLOCK_FRAMES);
+
+        assert!(recording.is_playing());
+        assert_eq!(recording.count_in_beat(), None);
+        assert!(recording.playhead_tick() > 0, "the transport moves at once");
+    }
+
+    #[test]
     fn a_track_that_takes_no_notes_cannot_be_recorded_onto() {
         let recording = Recording::of_two_synths_with_the_second_muted();
         let not_there = recording.tracks[KIT].0 + 1;
 
-        assert!(begin_recording(&recording.state, not_there).is_err());
+        assert!(begin_recording(&recording.state, not_there, false).is_err());
         assert_eq!(recording.state.keys.recording(), None);
     }
 
@@ -883,7 +967,7 @@ mod tests {
         recording.records_voice();
         recording.show(0);
 
-        assert_eq!(begin_recording(&recording.state, recording.tracks[0].0), Ok(RecordAnswer::NoMicrophone));
+        assert_eq!(begin_recording(&recording.state, recording.tracks[0].0, false), Ok(RecordAnswer::NoMicrophone));
         recording.run(BLOCK_FRAMES);
 
         assert_eq!(recording.state.keys.recording(), None);

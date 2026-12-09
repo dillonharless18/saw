@@ -92,9 +92,17 @@ describe("⇧⌘D", () => {
     expect(bridge.dictationStops).toBe(0);
   });
 
+  it("the Dictate button is disabled during a count-in, as while recording", async () => {
+    const { bridge } = await renderApp();
+
+    await act(async () => bridge.emitTransport({ playing: false, recording: false, countInBeat: 2 }));
+
+    expect((micButton() as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("while recording, says dictation waits instead of listening", async () => {
     const { bridge, user } = await renderApp();
-    await act(async () => bridge.emitTransport({ playing: true, recording: true }));
+    await act(async () => bridge.emitTransport({ playing: true, recording: true, countInBeat: null }));
     bridge.dictationAnswer = "recording";
 
     await pressDictationKey(user);
@@ -210,7 +218,7 @@ describe("what stops dictation", () => {
     await act(async () => fireEvent.click(screen.getByRole("button", { name: /Record/ })));
     expect(listening()).toBe(false);
 
-    await act(async () => bridge.emitTransport({ playing: false, recording: false }));
+    await act(async () => bridge.emitTransport({ playing: false, recording: false, countInBeat: null }));
     await pressMic();
     (document.activeElement as HTMLElement).blur();
     await user.keyboard("r");
@@ -221,7 +229,7 @@ describe("what stops dictation", () => {
 
   it("cannot start while recording", async () => {
     const { bridge } = await renderApp();
-    await act(async () => bridge.emitTransport({ playing: true, recording: true }));
+    await act(async () => bridge.emitTransport({ playing: true, recording: true, countInBeat: null }));
 
     expect(micButton().hasAttribute("disabled")).toBe(true);
   });

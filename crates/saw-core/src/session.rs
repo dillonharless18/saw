@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::time::SystemTime;
 
-use crate::commands::{BarSpan, clip_at_bars_words, clip_name_as_given, span_words, split_in_words};
+use crate::commands::{BarSpan, FILE_STAYS, clip_at_bars_words, clip_words, clip_name_as_given, span_words, split_in_words};
 use crate::cut::Cut;
 use crate::{AudioOnto, Clip, MissingAudio, PickedAudio};
 use crate::record_input::RecordInput;
@@ -1250,12 +1250,16 @@ fn deleted_card(name: &str, notes: usize) -> String {
 
 fn deleted_clip_card(clip: &Clip, plays: &BarSpan, track: &str) -> String {
     let notes = clip.notes().len();
-    let with = if notes == 0 { ", which had no notes".to_string() } else { format!(", with {}", its_notes(notes)) };
-    format!("Deleted the clip {} ({}) on {}{with}", quoted_name(clip.name()), span_words(plays), quoted_name(track))
+    let (clip, with) = match clip.is_audio() {
+        true => (clip_words(clip), FILE_STAYS.to_string()),
+        false if notes == 0 => (format!("the clip {}", quoted_name(clip.name())), ", which had no notes".to_string()),
+        false => (format!("the clip {}", quoted_name(clip.name())), format!(", with {}", its_notes(notes))),
+    };
+    format!("Deleted {clip} ({}) on {}{with}", span_words(plays), quoted_name(track))
 }
 
 fn moved_clip_card(clip: &Clip, (from, plays): (&str, &BarSpan), (to, lands): (Option<&str>, &BarSpan)) -> String {
-    let (clip, from) = (quoted_name(clip.name()), quoted_name(from));
+    let (clip, from) = (clip_words(clip), quoted_name(from));
     match to.map(quoted_name) {
         None => format!("Moved {clip} on {from} from {} to {}", span_words(plays), span_words(lands)),
         Some(to) if plays == lands => format!("Moved {clip} from {from} to {to}, {}", span_words(lands)),
@@ -1278,7 +1282,7 @@ fn keeps_an_open_proposal(step: &[Command], project: &Project, open: &Proposal) 
     !step.is_empty()
         && step
             .iter()
-            .all(|command| command.leaves_the_notes_alone() && !changes_what_its_notes_mean(command, project, open))
+            .all(|command| command.leaves_the_notes_alone(project) && !changes_what_its_notes_mean(command, project, open))
 }
 
 fn changes_what_its_notes_mean(command: &Command, project: &Project, open: &Proposal) -> bool {

@@ -1,0 +1,243 @@
+use crate::common;
+
+use common::{BAR, four_four_bars_long, open_proposal_on, placed, quarter_note, C4};
+use saw_core::{AudioOnto, AudioSource, Clip, ClipChange, ClipId, Command, HandStep, Project, Session, Sound, TrackId, TrackKind};
+
+const FOUR_BARS: u64 = 4 * BAR;
+const BAR_3: u64 = 2 * BAR;
+const BAR_5: u64 = 4 * BAR;
+const BAR_7: u64 = 6 * BAR;
+const BAR_9: u64 = 8 * BAR;
+const BAR_14: u64 = 13 * BAR;
+
+struct Takes {
+    session: Session,
+    riff: ClipId,
+    vocals: TrackId,
+    verse: ClipId,
+    chorus: ClipId,
+}
+
+fn source(file: &str) -> AudioSource {
+    AudioSource { file: file.to_string(), start_frame: 4_410, frames: 705_600, rate: 44_100 }
+}
+
+fn verse_take() -> Clip {
+    Clip::audio(FOUR_BARS, source("audio/verse.wav")).named("Verse take")
+}
+
+fn chorus_take() -> Clip {
+    Clip::audio(FOUR_BARS, source("audio/chorus.wav")).named("Chorus take")
+}
+
+fn a_synth_and_two_takes() -> Takes {
+    takes_and(|_, _| ())
+}
+
+fn takes_and(more: impl FnOnce(&mut Project, TrackId)) -> Takes {
+    let mut project = four_four_bars_long(16);
+    let synth = project.add_track_playing("Synth", Sound::Synth);
+    let riff = project.add_clip(Clip::midi(BAR, vec![quarter_note(C4, 0)]).named("Riff"));
+    project.place_clip(synth, riff, 0);
+    let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
+    let verse = project.add_clip(verse_take());
+    let chorus = project.add_clip(chorus_take());
+    project.place_clip(vocals, verse, 0);
+    project.place_clip(vocals, chorus, BAR_9);
+    more(&mut project, vocals);
+    Takes { session: Session::new(project), riff, vocals, verse, chorus }
+}
+
+fn moved(clip: ClipId, start_tick: u64) -> Vec<Command> {
+    vec![Command::MoveClip { clip, start_tick, to_track: None }]
+}
+
+fn claude(takes: &mut Takes, change: ClipChange) -> Result<Vec<String>, String> {
+    takes.session.change_clip(change).map(|made| made.changes).map_err(|refused| refused.to_string())
+}
+
+fn source_of(p: &Project, clip: ClipId) -> AudioSource {
+    p.clip(clip).and_then(Clip::audio_source).cloned().expect("an audio clip")
+}
+
+fn open_proposal_id(takes: &mut Takes) -> u32 {
+    open_proposal_on(&mut takes.session, "Synth", 3).id
+}
+
+fn proposal_open(takes: &Takes) -> Option<u32> {
+    takes.session.proposal().map(|open| open.id)
+}
+
+fn refused_landing_in(clip_and_bars: &str) -> String {
+    format!("the audio clip {clip_and_bars} on \"Vocals\" cannot be split or trimmed yet, so no clip can land inside it or over its start; land over its end or all of it, or in bars with no clip")
+}
+
+fn refused_landing_in_the_verse() -> String {
+    refused_landing_in("\"Verse take\" (bars 1 to 4)")
+}
+
+#[test]
+fn an_audio_clip_moved_by_hand_starts_at_its_new_bar_as_one_step_and_undo_and_redo_take_it_back_and_forth() {
+    let mut takes = a_synth_and_two_takes();
+    let before = takes.session.project().clone();
+
+    takes.session.edit(moved(takes.chorus, BAR_5)).unwrap();
+    let after = takes.session.project().clone();
+
+    assert_eq!(placed(&after, takes.vocals), vec![(takes.verse, 0, FOUR_BARS), (takes.chorus, BAR_5, FOUR_BARS)]);
+    assert_eq!(source_of(&after, takes.chorus), source("audio/chorus.wav"));
+    assert_eq!(takes.session.done_step_ids().len(), 1);
+    takes.session.undo().unwrap();
+    assert_eq!(takes.session.project(), &before);
+    takes.session.redo().unwrap();
+    assert_eq!(takes.session.project(), &after);
+}
+
+#[test]
+fn an_audio_clip_deleted_by_hand_is_gone_and_undo_brings_it_back_exactly() {
+    let mut takes = a_synth_and_two_takes();
+    let before = takes.session.project().clone();
+
+    takes.session.edit(vec![Command::DeleteClip { clip: takes.chorus }]).unwrap();
+
+    assert_eq!(placed(takes.session.project(), takes.vocals), vec![(takes.verse, 0, FOUR_BARS)]);
+    assert!(takes.session.project().clip(takes.chorus).is_none());
+    takes.session.undo().unwrap();
+    assert_eq!(takes.session.project(), &before);
+}
+
+#[test]
+fn claudes_move_of_an_audio_clip_by_track_and_bar_says_audio_clip() {
+    let mut takes = a_synth_and_two_takes();
+
+    let lines = claude(&mut takes, ClipChange::Move { track: "Vocals", bar: 10, to_bar: 5, to_track: None });
+
+    assert_eq!(lines, Ok(vec!["Moved the audio clip \"Chorus take\" on \"Vocals\" from bars 9 to 12 to bars 5 to 8".to_string()]));
+    assert_eq!(placed(takes.session.project(), takes.vocals)[1], (takes.chorus, BAR_5, FOUR_BARS));
+}
+
+#[test]
+fn claudes_delete_of_an_audio_clip_says_audio_clip_and_that_its_file_stays() {
+    let mut takes = a_synth_and_two_takes();
+
+    let lines = claude(&mut takes, ClipChange::Delete { track: "Vocals", bar: 12 });
+
+    assert_eq!(lines, Ok(vec!["Deleted the audio clip \"Chorus take\" (bars 9 to 12) on \"Vocals\"; its file stays in the project folder".to_string()]));
+    assert_eq!(placed(takes.session.project(), takes.vocals), vec![(takes.verse, 0, FOUR_BARS)]);
+}
+
+#[test]
+fn a_clip_moved_over_an_audio_clips_end_shortens_it_so_less_of_its_file_plays_and_undo_restores_it() {
+    let mut takes = a_synth_and_two_takes();
+    let before = takes.session.project().clone();
+
+    let lines = claude(&mut takes, ClipChange::Move { track: "Vocals", bar: 9, to_bar: 3, to_track: None });
+
+    assert_eq!(
+        lines,
+        Ok(vec![
+            "Moved the audio clip \"Chorus take\" on \"Vocals\" from bars 9 to 12 to bars 3 to 6".to_string(),
+            "It cut the audio clip \"Verse take\" (bars 1 to 4) to bars 1 to 2; its audio in 3 to 4 is hidden, not deleted".to_string(),
+        ])
+    );
+    let p = takes.session.project();
+    assert_eq!(placed(p, takes.vocals), vec![(takes.verse, 0, 2 * BAR), (takes.chorus, BAR_3, FOUR_BARS)]);
+    assert_eq!(source_of(p, takes.verse), source("audio/verse.wav"));
+    takes.session.undo().unwrap();
+    assert_eq!(takes.session.project(), &before);
+}
+
+#[test]
+fn a_clip_moved_over_all_of_an_audio_clip_takes_it_out() {
+    let mut takes = a_synth_and_two_takes();
+
+    let lines = claude(&mut takes, ClipChange::Move { track: "Vocals", bar: 9, to_bar: 1, to_track: None });
+
+    assert_eq!(
+        lines,
+        Ok(vec![
+            "Moved the audio clip \"Chorus take\" on \"Vocals\" from bars 9 to 12 to bars 1 to 4".to_string(),
+            "It took out the audio clip \"Verse take\" (bars 1 to 4); its file stays in the project folder".to_string(),
+        ])
+    );
+    assert_eq!(placed(takes.session.project(), takes.vocals), vec![(takes.chorus, 0, FOUR_BARS)]);
+}
+
+#[test]
+fn a_clip_landing_inside_an_audio_clip_is_refused_and_nothing_changes() {
+    let mut hit = None;
+    let mut takes = takes_and(|project, vocals| {
+        let placed = project.add_clip(Clip::audio(BAR, source("audio/hit.wav")).named("Hit"));
+        project.place_clip(vocals, placed, BAR_14);
+        hit = Some(placed);
+    });
+    let hit = hit.expect("the hit is placed");
+    let before = takes.session.project().clone();
+
+    let by_hand = takes.session.edit(moved(hit, BAR)).map_err(|refused| refused.to_string());
+    let by_claude = claude(&mut takes, ClipChange::Move { track: "Vocals", bar: 14, to_bar: 2, to_track: None });
+
+    assert_eq!(by_hand, Err(refused_landing_in_the_verse()));
+    assert_eq!(by_claude, Err(format!("nothing was changed: {}", refused_landing_in_the_verse())));
+    assert_eq!(takes.session.project(), &before);
+}
+
+#[test]
+fn a_clip_landing_over_an_audio_clips_start_is_refused_and_nothing_changes() {
+    let mut takes = a_synth_and_two_takes();
+    let before = takes.session.project().clone();
+
+    let refused = takes.session.edit(moved(takes.verse, BAR_7)).map_err(|refused| refused.to_string());
+
+    assert_eq!(refused, Err(refused_landing_in("\"Chorus take\" (bars 9 to 12)")));
+    assert_eq!(takes.session.project(), &before);
+}
+
+#[test]
+fn audio_imported_inside_an_audio_clip_is_refused_too() {
+    let mut takes = a_synth_and_two_takes();
+    let before = takes.session.project().clone();
+
+    let refused = takes.session.edit(vec![Command::PlaceAudio { onto: AudioOnto::Track(takes.vocals), start_tick: BAR, clip: Clip::audio(BAR, source("audio/hit.wav")) }]);
+
+    assert_eq!(refused.map_err(|refused| refused.to_string()), Err(refused_landing_in_the_verse()));
+    assert_eq!(takes.session.project(), &before);
+}
+
+#[test]
+fn an_open_proposal_stays_open_through_an_audio_clips_move_and_delete_by_hand_and_their_undo() {
+    let mut takes = a_synth_and_two_takes();
+    let open = Some(open_proposal_id(&mut takes));
+    let delete = vec![Command::DeleteClip { clip: takes.verse }];
+
+    assert!(!takes.session.would_set_aside(&HandStep::Edit(moved(takes.chorus, BAR_5))));
+    assert!(!takes.session.would_set_aside(&HandStep::Edit(delete.clone())));
+    takes.session.edit(moved(takes.chorus, BAR_5)).unwrap();
+    takes.session.edit(delete).unwrap();
+    assert_eq!(proposal_open(&takes), open);
+    assert!(!takes.session.would_set_aside(&HandStep::Undo));
+    takes.session.undo().unwrap();
+    takes.session.undo().unwrap();
+    assert!(!takes.session.would_set_aside(&HandStep::Redo));
+    takes.session.redo().unwrap();
+    assert_eq!(proposal_open(&takes), open);
+}
+
+#[test]
+fn claudes_move_and_delete_of_an_audio_clip_leave_an_open_proposal_open() {
+    let mut takes = a_synth_and_two_takes();
+    let open = Some(open_proposal_id(&mut takes));
+
+    let moved = takes.session.change_clip(ClipChange::Move { track: "Vocals", bar: 9, to_bar: 5, to_track: None }).unwrap();
+    let deleted = takes.session.change_clip(ClipChange::Delete { track: "Vocals", bar: 1 }).unwrap();
+
+    assert_eq!((moved.proposal_set_aside, deleted.proposal_set_aside), (None, None));
+    assert_eq!(proposal_open(&takes), open);
+}
+
+#[test]
+fn moving_a_clip_of_notes_still_asks_with_a_proposal_open() {
+    let mut takes = a_synth_and_two_takes();
+    open_proposal_id(&mut takes);
+    assert!(takes.session.would_set_aside(&HandStep::Edit(moved(takes.riff, BAR_5))));
+}

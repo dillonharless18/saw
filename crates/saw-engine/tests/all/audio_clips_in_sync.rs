@@ -24,8 +24,8 @@ fn a_click_half_a_second_in() -> Vec<Stereo> {
     frames
 }
 
-fn written_in_a_folder_of_its_own() -> PathBuf {
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("audio_clips_in_sync.saw");
+fn written_in_a_folder_of_its_own(test: &str) -> PathBuf {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("audio_clips_in_sync-{test}.saw"));
     std::fs::create_dir_all(folder.join("audio")).unwrap();
     std::fs::write(folder.join(TAKE), wav_file(&a_click_half_a_second_in(), FILE_RATE)).unwrap();
     folder
@@ -53,7 +53,7 @@ fn loudest_frame(frames: &[Stereo]) -> u64 {
 
 #[test]
 fn a_44_1_khz_wav_in_a_48_khz_session_plays_in_time_from_its_bar() {
-    let folder = written_in_a_folder_of_its_own();
+    let folder = written_in_a_folder_of_its_own("in-time");
     let project = a_take_from_bar_3();
     let pool = AudioPool::new(RENDER_SAMPLE_RATE);
     assert_eq!(audio_files(&project), vec![TAKE]);
@@ -66,4 +66,22 @@ fn a_44_1_khz_wav_in_a_48_khz_session_plays_in_time_from_its_bar() {
     let click_after_the_source_start = ((CLICK_AT_SECONDS - SOURCE_START_SECONDS) * f64::from(RENDER_SAMPLE_RATE)) as u64;
     assert!(loudest_frame(&render.frames).abs_diff(bar_3 + click_after_the_source_start) <= WITHIN_FRAMES);
     assert!(render.frames[..bar_3 as usize].iter().all(|frame| frame.left.abs() < HEARD && frame.right.abs() < HEARD));
+}
+
+#[test]
+fn an_audio_clip_moved_to_bar_6_plays_from_bar_6_and_is_silent_where_it_was() {
+    let folder = written_in_a_folder_of_its_own("moved");
+    let mut project = a_take_from_bar_3();
+    let take = project.tracks()[0].placements[0].clip;
+    project.apply(Command::MoveClip { clip: take, start_tick: 5 * BAR, to_track: None }).unwrap();
+    let pool = AudioPool::new(RENDER_SAMPLE_RATE);
+    pool.read(AudioId::new(TAKE), folder.join(TAKE)).finished().unwrap();
+
+    let regions = audio_regions(&project, RENDER_SAMPLE_RATE, |id| pool.buffer(id));
+    let render = render_to_the_end(&project, &regions);
+
+    let bar_6 = 5 * BAR * FRAMES_A_TICK;
+    let click_after_the_source_start = ((CLICK_AT_SECONDS - SOURCE_START_SECONDS) * f64::from(RENDER_SAMPLE_RATE)) as u64;
+    assert!(loudest_frame(&render.frames).abs_diff(bar_6 + click_after_the_source_start) <= WITHIN_FRAMES);
+    assert!(render.frames[..bar_6 as usize].iter().all(|frame| frame.left.abs() < HEARD && frame.right.abs() < HEARD));
 }

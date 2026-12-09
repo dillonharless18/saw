@@ -40,6 +40,7 @@ mod meter;
 mod metronome;
 mod midi_file;
 mod mix;
+mod move_audio_clip;
 mod move_clip;
 mod move_clip_to_track;
 mod notation;

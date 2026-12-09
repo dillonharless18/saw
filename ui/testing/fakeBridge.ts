@@ -602,10 +602,19 @@ function commandsOf(step: HandStep): EditCommand[] | null {
   return null;
 }
 
-function keepsAProposalOpen(step: HandStep): boolean {
+const audioClipIds = (project: ProjectView): ReadonlySet<number> =>
+  new Set(project.tracks.flatMap((each) => each.clips).filter((clip) => clip.kind !== "midi").map((clip) => clip.id));
+
+function leavesTheNotesAlone(command: EditCommand, audioClips: ReadonlySet<number>): boolean {
+  if (command.type === "moveClip" || command.type === "deleteClip") return audioClips.has(command.clipId);
+  return COMMANDS_THE_CORE_KEEPS_A_PROPOSAL_FOR.has(command.type);
+}
+
+function keepsAProposalOpen(step: HandStep, project: ProjectView): boolean {
   if (step.type === "duplicateTrack") return true;
   const commands = commandsOf(step);
-  return commands !== null && commands.length > 0 && commands.every(({ type }) => COMMANDS_THE_CORE_KEEPS_A_PROPOSAL_FOR.has(type));
+  const audioClips = audioClipIds(project);
+  return commands !== null && commands.length > 0 && commands.every((command) => leavesTheNotesAlone(command, audioClips));
 }
 
 function cannedClipChangeLine(change: ClipChange): string {
@@ -1117,7 +1126,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       return fake.respondStepUndo(step);
     },
     wouldSetAsideCalls: [] as HandStep[],
-    respondWouldSetAside: (step: HandStep): boolean => !keepsAProposalOpen(step),
+    respondWouldSetAside: (step: HandStep): boolean => !keepsAProposalOpen(step, afterSteps),
     async wouldSetAside(step: HandStep): Promise<boolean> {
       fake.wouldSetAsideCalls.push(step);
       return fake.respondWouldSetAside(step);

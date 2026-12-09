@@ -110,16 +110,16 @@ fn audio_running_past_the_projects_end_keeps_its_whole_length() {
 }
 
 #[test]
-fn audio_placed_over_another_audio_clip_cuts_it() {
+fn audio_placed_over_another_audio_clips_end_cuts_it_short() {
     let Song { mut session, vocals, .. } = a_song_with_a_vocal_track();
     let first = session.project().audio_placed(Some(vocals), 1, &vox(4 * FRAMES_IN_A_BAR_AT_120)).unwrap();
     session.edit(vec![first]).unwrap();
 
-    let second = session.project().audio_placed(Some(vocals), 3, &vox(FRAMES_IN_A_BAR_AT_120)).unwrap();
+    let second = session.project().audio_placed(Some(vocals), 3, &vox(2 * FRAMES_IN_A_BAR_AT_120)).unwrap();
     session.edit(vec![second]).unwrap();
 
     let spans: Vec<(u64, u64)> = placed(session.project(), vocals).into_iter().map(|(_, start, length)| (start, length)).collect();
-    assert_eq!(spans, [(0, 2 * BAR), (2 * BAR, BAR), (3 * BAR, BAR)]);
+    assert_eq!(spans, [(0, 2 * BAR), (2 * BAR, 2 * BAR)]);
 }
 
 #[test]
@@ -141,10 +141,12 @@ fn claudes_import_onto_an_audio_track_names_it_and_says_what_it_cut() {
     let long = vox(4 * FRAMES_IN_A_BAR_AT_120);
     session.change_clip(ClipChange::Import { track: Some("Vocals"), bar: 1, audio: Some(&long) }).unwrap();
 
-    let made = session.change_clip(ClipChange::Import { track: Some("Vocals"), bar: 2, audio: Some(&vox(1)) }).unwrap();
+    let made = session.change_clip(ClipChange::Import { track: Some("Vocals"), bar: 4, audio: Some(&vox(1)) }).unwrap();
 
-    assert_eq!(made.changes[0], "Imported \"Vox take\" onto \"Vocals\", bar 2");
-    assert_eq!(made.changes.len(), 2, "{:?}", made.changes);
+    assert_eq!(
+        made.changes,
+        ["Imported \"Vox take\" onto \"Vocals\", bar 4", "It cut the audio clip \"Vox take\" (bars 1 to 4) to bars 1 to 3; its audio in bar 4 is hidden, not deleted"]
+    );
 }
 
 #[test]

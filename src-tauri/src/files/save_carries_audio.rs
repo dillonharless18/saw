@@ -80,3 +80,16 @@ fn a_take_that_cannot_be_copied_stops_the_save_and_leaves_the_project_where_it_w
     assert_eq!(where_saved(&state), WhereSaved::In(old));
     assert!(unsaved(&state));
 }
+
+#[test]
+fn deleting_the_take_and_saving_leaves_its_file_in_the_project_folder() {
+    let folder = scratch("deleted").join("Song.saw");
+    let state = saved_in(&folder, true);
+    let take = state.session.lock().unwrap().project().tracks()[0].placements[0].clip;
+    state.session.lock().unwrap().edit(vec![Command::DeleteClip { clip: take }]).unwrap();
+
+    save_in(&state, folder.clone()).unwrap();
+
+    assert!(storage::open(&folder).unwrap().tracks()[0].placements.is_empty());
+    assert_eq!(std::fs::read(storage::audio_file_in(&folder, TAKE)).unwrap(), SAMPLES);
+}

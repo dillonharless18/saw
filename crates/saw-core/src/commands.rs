@@ -180,7 +180,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub(crate) fn leaves_the_notes_alone(&self) -> bool {
+    pub(crate) fn leaves_the_notes_alone(&self, project: &Project) -> bool {
         match self {
             Command::SetLoop { .. }
             | Command::SetCycling { .. }
@@ -200,6 +200,8 @@ impl Command {
             | Command::SetTrackSend { .. }
             | Command::SetTrackSetting { .. }
             | Command::DuplicateTrack { .. } => true,
+            Command::DeleteClip { clip } | Command::MoveClip { clip, .. } => project.is_audio_clip(*clip),
+            Command::RestoreClips { tracks, clips } => project.restores_audio_alone(tracks, clips),
             Command::AddNote { .. }
             | Command::MoveNotes { .. }
             | Command::ResizeNotes { .. }
@@ -210,11 +212,8 @@ impl Command {
             | Command::AddTrack { .. }
             | Command::RemoveTrack { .. }
             | Command::RestoreTrack { .. }
-            | Command::RestoreClips { .. }
             | Command::RestoreNotes { .. }
             | Command::SplitClip { .. }
-            | Command::DeleteClip { .. }
-            | Command::MoveClip { .. }
             | Command::DuplicateClip { .. }
             | Command::ResizeClip { .. }
             | Command::LoopClip { .. }
@@ -348,6 +347,7 @@ pub enum CommandError {
     NotesOnAudio { clip: String, track: String },
     NotesOffTheKit { clip: String, track: String },
     AudioOnAnInstrument { clip: String, track: String },
+    CutsIntoAudio { clip: String, plays: BarSpan, track: String },
     AudioTrackHasNoSound { name: String },
     AudioTrackHasNoInstrument { name: String },
     NoPluginId,
@@ -450,6 +450,14 @@ impl fmt::Display for CommandError {
                 f,
                 "the clip {} is audio, and {} is an instrument track, which holds notes alone; put it on an audio track",
                 quoted_name(clip),
+                quoted_name(track)
+            ),
+            CommandError::CutsIntoAudio { clip, plays, track } => write!(
+                f,
+                "the audio clip {} ({}) on {} cannot be split or trimmed yet, so no clip can land inside it or over its start; \
+                 land over its end or all of it, or in bars with no clip",
+                quoted_name(clip),
+                span_words(plays),
                 quoted_name(track)
             ),
             CommandError::NotesOffTheKit { clip, track } => write!(
@@ -568,8 +576,12 @@ struct Shortened {
 }
 
 fn shortened_words(clip: &Clip, plays: &BarSpan, shortened: &Shortened) -> String {
-    let hidden = hidden_words(shortened.hidden, &bars_without_the_word(&shortened.hidden_in), ", not deleted");
-    format!("It cut {} ({}) to {}; {hidden}", quoted_name(clip.name()), span_words(plays), span_words(&shortened.to))
+    let in_bars = bars_without_the_word(&shortened.hidden_in);
+    let hidden = match clip.is_audio() {
+        true => format!("its audio in {in_bars} is hidden, not deleted"),
+        false => hidden_words(shortened.hidden, &in_bars, ", not deleted"),
+    };
+    format!("It cut {} ({}) to {}; {hidden}", clip_words(clip), span_words(plays), span_words(&shortened.to))
 }
 
 struct Trimmed {
@@ -606,8 +618,12 @@ fn bars_without_the_word(span: &BarSpan) -> String {
 
 fn taken_out_words(clip: &Clip, plays: &BarSpan) -> String {
     let notes = clip.notes().len();
-    let with = if notes == 0 { ", which had no notes".to_string() } else { format!(" with {}", its_notes(notes)) };
-    format!("It took out {} ({}){with}", quoted_name(clip.name()), span_words(plays))
+    let with = match clip.is_audio() {
+        true => FILE_STAYS.to_string(),
+        false if notes == 0 => ", which had no notes".to_string(),
+        false => format!(" with {}", its_notes(notes)),
+    };
+    format!("It took out {} ({}){with}", clip_words(clip), span_words(plays))
 }
 
 fn split_around_words(name: &str, plays: &BarSpan, before: &BarSpan, after: &BarSpan) -> String {
@@ -627,6 +643,15 @@ fn into_parts_words(plays: &BarSpan, first: &BarSpan, second: &BarSpan) -> Strin
         bars_words(&[first.clone(), second.clone()])
     };
     format!("({}) into {parts}", span_words(plays))
+}
+
+pub(crate) const FILE_STAYS: &str = "; its file stays in the project folder";
+
+pub(crate) fn clip_words(clip: &Clip) -> String {
+    match clip.is_audio() {
+        true => format!("the audio clip {}", quoted_name(clip.name())),
+        false => quoted_name(clip.name()),
+    }
 }
 
 pub(crate) fn clip_at_bars_words(plays: &BarSpan, track: &str) -> String {
@@ -1512,6 +1537,9 @@ impl Project {
 
     fn cut_on(&mut self, track: TrackId, cuts: &[Cut], new_clip_count: usize) -> Result<TrackCut, CommandError> {
         let index = self.track_index(track)?;
+        if let Some(cut) = cuts.iter().find(|cut| self.cuts_into_audio(cut)) {
+            return Err(self.cuts_into_audio_refused(&self.tracks[index], cut.placement()));
+        }
         let mut new_ids = self.fresh_clip_ids(new_clip_count + parts_added(cuts))?;
         let parts_after = new_ids.split_off(new_clip_count);
         let (placements, clips) = self.after_cuts(&self.tracks[index], cuts, parts_after.clone());
@@ -1552,6 +1580,24 @@ impl Project {
             .filter_map(|clip| self.place_of_clip(clip).map(|place| (place, clip, None)));
         let clips = in_the_order_to_apply(changed.into_iter().chain(gone).collect(), &parts_after);
         (placements, clips)
+    }
+
+    pub(crate) fn is_audio_clip(&self, clip: ClipId) -> bool {
+        self.clip(clip).is_some_and(Clip::is_audio)
+    }
+
+    pub(crate) fn restores_audio_alone(&self, tracks: &[TrackPlacements], clips: &[MaybeClipAt]) -> bool {
+        let on_an_audio_track = |track: &TrackId| self.track_with(*track).is_some_and(|on| on.sound().is_none());
+        let audio_or_none = |clip: Option<&Clip>| clip.is_none_or(Clip::is_audio);
+        tracks.iter().all(|(track, _)| on_an_audio_track(track)) && clips.iter().all(|(_, id, clip)| audio_or_none(self.clip(*id)) && audio_or_none(clip.as_ref()))
+    }
+
+    fn cuts_into_audio(&self, cut: &Cut) -> bool {
+        cut.leaves_a_later_start() && self.is_audio_clip(cut.placement().clip)
+    }
+
+    fn cuts_into_audio_refused(&self, on: &Track, placement: ClipPlacement) -> CommandError {
+        CommandError::CutsIntoAudio { clip: self.clip_name(placement.clip), plays: self.bars_played_by(placement), track: on.name.clone() }
     }
 
     fn place_and_clip(&self, clip: ClipId) -> (usize, &Clip) {
@@ -2251,7 +2297,7 @@ mod tests {
 
     #[test]
     fn whether_a_command_leaves_the_notes_alone_is_said_for_each_command_with_no_catch_all() {
-        let answer = text_between(THIS_FILE, "pub(crate) fn leaves_the_notes_alone(&self) -> bool {", "\n    }\n");
+        let answer = text_between(THIS_FILE, "pub(crate) fn leaves_the_notes_alone(&self, project: &Project) -> bool {", "\n    }\n");
         let variants = every_command_variant();
 
         let arms = answer.lines().map(str::trim).filter(|line| !line.is_empty() && *line != "}");

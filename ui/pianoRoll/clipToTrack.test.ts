@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { AUDIO } from "../bridge";
 import { clipOverBars, track } from "../testing/fakeBridge";
-import { copiedToTrack, movedToTrack, tracksToSendTo } from "./clipToTrack";
+import { copiedToTrack, movedToTrack, noTrackToSendTo, tracksToSendTo } from "./clipToTrack";
 
 const BAR = 3840;
 
@@ -18,6 +18,17 @@ describe("the tracks a clip can be moved or copied to", () => {
 
   it("are none when no other track plays notes", () => {
     expect(tracksToSendTo([track(1, "Synth"), track(2, "Vox", { sound: AUDIO })], 1)).toEqual([]);
+  });
+
+  it("are the other audio tracks alone for an audio track's clip", () => {
+    const tracks = [track(1, "Vox", { sound: AUDIO }), track(2, "Synth"), track(3, "Drums", { sound: "drums" }), track(4, "Backing", { sound: AUDIO })];
+
+    expect(tracksToSendTo(tracks, 1)).toEqual([{ id: 4, name: "Backing" }]);
+  });
+
+  it("say why there are none in words for the clip's kind", () => {
+    expect(noTrackToSendTo({ kind: "audio" })).toBe("No other audio track.");
+    expect(noTrackToSendTo({ kind: "midi" })).toBe("No other track plays notes.");
   });
 });
 

@@ -2,10 +2,16 @@ import { AUDIO, type ClipView, type DuplicateClip, type MoveClip, type TrackId, 
 
 export type TrackChoice = Pick<TrackView, "id" | "name">;
 
-const playsNotes = (track: Pick<TrackView, "sound">) => track.sound !== AUDIO;
+const holdsAudio = (track: Pick<TrackView, "sound">) => track.sound === AUDIO;
 
 export function tracksToSendTo(tracks: readonly Pick<TrackView, "id" | "name" | "sound">[], from: TrackId | null): TrackChoice[] {
-  return tracks.filter((track) => track.id !== from && playsNotes(track)).map(({ id, name }) => ({ id, name }));
+  const fromTrack = tracks.find((track) => track.id === from);
+  const sameKind = (track: Pick<TrackView, "sound">) => fromTrack === undefined || holdsAudio(track) === holdsAudio(fromTrack);
+  return tracks.filter((track) => track.id !== from && sameKind(track)).map(({ id, name }) => ({ id, name }));
+}
+
+export function noTrackToSendTo(clip: Pick<ClipView, "kind">): string {
+  return clip.kind === "audio" ? "No other audio track." : "No other track plays notes.";
 }
 
 export function movedToTrack(clip: Pick<ClipView, "id" | "startTick">, track: TrackId): MoveClip {

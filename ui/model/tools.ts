@@ -588,7 +588,7 @@ export function changeClipTool(
             description:
               "For move: the track the clip moves to, named exactly as the user's message lists it, at the bar to_bar (its first " +
               "bar now, for the same bars), or \"\" to move it along its own track. For duplicate: the track the copy goes on, named the same way, " +
-              "or \"\" for its own track. Otherwise \"\".",
+              "or \"\" for its own track. An audio clip goes only onto another audio track, a clip of notes only onto a track that plays notes. Otherwise \"\".",
           },
         }),
         required: [...listedFields("change_clip")],

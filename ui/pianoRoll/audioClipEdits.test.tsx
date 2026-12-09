@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -20,6 +20,8 @@ const BARS = 8;
 const PX_PER_BAR = 768 / BARS;
 const SYNTH = 1;
 const VOCALS = 2;
+const DRUMS = 3;
+const BACKING = 4;
 const VERSE_TAKE = 1;
 const CHORUS_TAKE = 2;
 const IN_THE_CHORUS_TAKE = GUTTER + 4 * PX_PER_BAR + 10;
@@ -34,8 +36,29 @@ const synthAndTwoTakes: ProjectView = {
   tracks: [
     track(SYNTH, "Synth"),
     track(VOCALS, "Vocals", { sound: "audio", clips: [audioOverBars(VERSE_TAKE, "Verse take", 1, 2), audioOverBars(CHORUS_TAKE, "Chorus take", 5, 2)] }),
+    track(DRUMS, "Drums", { sound: "drums" }),
+    track(BACKING, "Backing", { sound: "audio" }),
   ],
 };
+
+const withoutBacking: ProjectView = { ...synthAndTwoTakes, tracks: synthAndTwoTakes.tracks.filter((each) => each.id !== BACKING) };
+
+async function showingVocals(project: ProjectView = synthAndTwoTakes) {
+  const bridge = createFakeBridge(project);
+  await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+  const user = userEvent.setup();
+  await user.click(within(screen.getByRole("navigation", { name: "Tracks" })).getByRole("button", { name: "Vocals" }));
+  return { bridge, user };
+}
+
+async function rightClickTheChorusTake() {
+  await act(async () => {
+    fireEvent.contextMenu(blockNamed("Chorus take"), { clientX: 300, clientY: 30 });
+  });
+}
+
+const menuItem = (menu: string, item: string) => within(screen.getByRole("menu", { name: menu })).getByRole("menuitem", { name: item });
+const itemsOf = (menu: string) => within(screen.getByRole("menu", { name: menu })).getAllByRole("menuitem").map((item) => item.textContent);
 
 async function withAProposalOpenShowingVocals() {
   const bridge = createFakeBridge(synthAndTwoTakes);
@@ -104,6 +127,59 @@ describe("an audio clip with a proposal open", () => {
     await waitFor(() => expect(sentOfType(bridge, "renameClip")).toEqual([renamed]));
     expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: renamed }]);
     expect(discardPrompt()).toBeNull();
+    expect(stillOpen(card)).toBeTruthy();
+  });
+});
+
+describe("an audio clip's menu", () => {
+  it.each(["Move to track", "Copy to track"])("lists only the other audio tracks under %s…", async (label) => {
+    const { user } = await showingVocals();
+    await rightClickTheChorusTake();
+
+    await user.click(menuItem("Clip", `${label}…`));
+
+    expect(itemsOf(label)).toEqual(["Backing"]);
+  });
+
+  it("cannot move or copy when there is no other audio track, and says so", async () => {
+    await showingVocals(withoutBacking);
+
+    await rightClickTheChorusTake();
+
+    for (const label of ["Move to track…", "Copy to track…"]) {
+      const item = menuItem("Clip", label) as HTMLButtonElement;
+      expect(item.disabled).toBe(true);
+      expect(item.title).toBe("No other audio track.");
+    }
+  });
+});
+
+describe("an audio clip moved or copied to another audio track with a proposal open", () => {
+  it("is moved without asking, and the proposal stays open", async () => {
+    const { bridge, card, user } = await withAProposalOpenShowingVocals();
+    await rightClickTheChorusTake();
+
+    await user.click(menuItem("Clip", "Move to track…"));
+    await user.click(menuItem("Move to track", "Backing"));
+
+    const moved = { type: "moveClip", clipId: CHORUS_TAKE, startTick: 4 * BAR, toTrackId: BACKING };
+    expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: moved }]);
+    expect(discardPrompt()).toBeNull();
+    expect(sentOfType(bridge, "moveClip")).toEqual([moved]);
+    expect(stillOpen(card)).toBeTruthy();
+  });
+
+  it("is copied without asking, and the proposal stays open", async () => {
+    const { bridge, card, user } = await withAProposalOpenShowingVocals();
+    await rightClickTheChorusTake();
+
+    await user.click(menuItem("Clip", "Copy to track…"));
+    await user.click(menuItem("Copy to track", "Backing"));
+
+    const copied = { type: "duplicateClip", clipId: CHORUS_TAKE, startTick: 4 * BAR, toTrackId: BACKING };
+    expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: copied }]);
+    expect(discardPrompt()).toBeNull();
+    expect(sentOfType(bridge, "duplicateClip")).toEqual([copied]);
     expect(stillOpen(card)).toBeTruthy();
   });
 });

@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { ClipId, ClipView, DuplicateClip, MoveClip } from "../bridge";
 import { NameBox, renamedUnlessKept } from "../NameBox";
 import { ClipMenu, type ClipMenuAt } from "./ClipMenu";
-import { copiedToTrack, movedToTrack, type TrackChoice } from "./clipToTrack";
+import { copiedToTrack, movedToTrack, noTrackToSendTo, type TrackChoice } from "./clipToTrack";
 import { SILENT_UNTIL_ITS_FILE_IS_BACK, clipBlockName, clipBlocks, drawnBlock, placedClipName, proposedBlock, repeatBlocks, type ClipBlock, type DrawnBlock } from "./clipBlocks";
 import type { TickRange, Viewport } from "./geometry";
 import type { PeaksHeld } from "./usePeaks";
@@ -52,6 +52,7 @@ function OpenClipMenu({ open, clips, tracks, onMoveToTrack, onCopyToTrack, onClo
     <ClipMenu
       at={open.at}
       tracks={tracks}
+      noTrack={noTrackToSendTo(clip)}
       onMoveToTrack={(track) => onMoveToTrack(movedToTrack(clip, track))}
       onCopyToTrack={(track) => onCopyToTrack(copiedToTrack(clip, track))}
       onClose={onClose}

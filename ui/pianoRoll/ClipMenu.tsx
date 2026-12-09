@@ -11,6 +11,7 @@ export interface ClipMenuAt {
 interface ClipMenuProps {
   at: ClipMenuAt;
   tracks: readonly TrackChoice[];
+  noTrack: string;
   onMoveToTrack(track: TrackId): void;
   onCopyToTrack(track: TrackId): void;
   onClose(): void;
@@ -20,8 +21,6 @@ interface ToTrack {
   label: string;
   onChoose(track: TrackId): void;
 }
-
-const NO_OTHER_TRACK = "No other track plays notes.";
 
 function useClosedByEscapeOrAPressOutside(menu: React.RefObject<HTMLElement | null>, onClose: () => void) {
   const latestClose = useRef(onClose);
@@ -51,13 +50,13 @@ function useFirstItemFocused(menu: React.RefObject<HTMLElement | null>, showing:
   }, [menu, showing]);
 }
 
-function ToTrackItem({ toTrack, tracks, onList }: { toTrack: ToTrack; tracks: readonly TrackChoice[]; onList(toTrack: ToTrack): void }) {
+function ToTrackItem({ toTrack, tracks, noTrack, onList }: { toTrack: ToTrack; tracks: readonly TrackChoice[]; noTrack: string; onList(toTrack: ToTrack): void }) {
   return (
     <button
       type="button"
       role="menuitem"
       disabled={tracks.length === 0}
-      title={tracks.length === 0 ? NO_OTHER_TRACK : undefined}
+      title={tracks.length === 0 ? noTrack : undefined}
       onClick={() => onList(toTrack)}
     >
       {toTrack.label}…
@@ -65,7 +64,7 @@ function ToTrackItem({ toTrack, tracks, onList }: { toTrack: ToTrack; tracks: re
   );
 }
 
-export function ClipMenu({ at, tracks, onMoveToTrack, onCopyToTrack, onClose }: ClipMenuProps) {
+export function ClipMenu({ at, tracks, noTrack, onMoveToTrack, onCopyToTrack, onClose }: ClipMenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   const [listingTracks, setListingTracks] = useState<ToTrack | null>(null);
   useClosedByEscapeOrAPressOutside(menu, onClose);
@@ -74,8 +73,8 @@ export function ClipMenu({ at, tracks, onMoveToTrack, onCopyToTrack, onClose }: 
   if (listingTracks === null) {
     return (
       <div ref={menu} role="menu" aria-label="Clip" className="clip-menu" style={style}>
-        <ToTrackItem toTrack={{ label: "Move to track", onChoose: onMoveToTrack }} tracks={tracks} onList={setListingTracks} />
-        <ToTrackItem toTrack={{ label: "Copy to track", onChoose: onCopyToTrack }} tracks={tracks} onList={setListingTracks} />
+        <ToTrackItem toTrack={{ label: "Move to track", onChoose: onMoveToTrack }} tracks={tracks} noTrack={noTrack} onList={setListingTracks} />
+        <ToTrackItem toTrack={{ label: "Copy to track", onChoose: onCopyToTrack }} tracks={tracks} noTrack={noTrack} onList={setListingTracks} />
       </div>
     );
   }

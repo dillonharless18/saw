@@ -1333,6 +1333,21 @@ describe("the change_clip tool", () => {
     );
   });
 
+  it.each([
+    ["move", "an audio clip onto an instrument track", "Vocals", "Synth", 'nothing was changed: the clip "Chorus take" is audio, and "Synth" is an instrument track, which holds notes alone; put it on an audio track'],
+    ["duplicate", "an audio clip onto an instrument track", "Vocals", "Synth", 'nothing was changed: the clip "Chorus take" is audio, and "Synth" is an instrument track, which holds notes alone; put it on an audio track'],
+    ["move", "a clip of notes onto an audio track", "Synth", "Vocals", 'nothing was changed: the clip "Riff" holds notes, and "Vocals" is an audio track, which holds audio alone; put it on a track that plays notes'],
+    ["duplicate", "a clip of notes onto an audio track", "Synth", "Vocals", 'nothing was changed: the clip "Riff" holds notes, and "Vocals" is an audio track, which holds audio alone; put it on a track that plays notes'],
+  ])("passes on the core's worded refusal of a %s of %s, and reports no change", async (operation, _what, track, toTrack, refusal) => {
+    const bridge = createFakeBridge();
+    bridge.refuseClipChange = refusal;
+    const { applied, run } = tool(bridge);
+
+    await expect(run(strictCall({ operation, track, bar: 1, to_bar: 1, to_track: toTrack }))).rejects.toThrow(refusal);
+
+    expect(applied).toEqual([]);
+  });
+
   it("passes on the core's refusal of a delete in a bar no clip plays, which names the track's clips", async () => {
     const bridge = createFakeBridge();
     bridge.refuseClipChange = 'nothing was changed: "Drums" has no clip at bars 9 to 12. Its clips are bars 1 to 8 and 13 to 16.';

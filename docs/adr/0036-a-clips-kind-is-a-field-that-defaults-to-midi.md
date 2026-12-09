@@ -28,8 +28,8 @@ next save.
   the same on every system and cannot point outside the project.
 - **An audio clip only ever sits on an audio track,** and a clip of
   notes only on an instrument track: open refuses either the other way
-  round, and moving a clip to another track refuses an audio clip onto
-  an instrument track, so a project that opened always saves.
+  round, and moving or copying a clip to another track refuses either
+  onto a track of the other kind, so a project that opened always saves.
 
 ## Consequences
 

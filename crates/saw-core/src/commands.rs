@@ -673,19 +673,21 @@ pub(crate) fn clip_words(clip: &Clip) -> String {
 
 fn refused_by_kind(moving: &Clip, on: &Track) -> Option<CommandError> {
     let names = || (moving.name().to_string(), on.name.clone());
-    let Some(sound) = on.sound() else {
-        let (clip, track) = names();
-        return Some(CommandError::NotesOnAudio { clip, track });
-    };
-    if moving.is_audio() {
-        let (clip, track) = names();
-        return Some(CommandError::AudioOnAnInstrument { clip, track });
+    match (moving.is_audio(), on.sound()) {
+        (true, None) => None,
+        (true, Some(_)) => {
+            let (clip, track) = names();
+            Some(CommandError::AudioOnAnInstrument { clip, track })
+        }
+        (false, None) => {
+            let (clip, track) = names();
+            Some(CommandError::NotesOnAudio { clip, track })
+        }
+        (false, Some(sound)) => (!moving.notes().iter().all(|(_, note)| sound.plays(note.pitch))).then(|| {
+            let (clip, track) = names();
+            CommandError::NotesOffTheKit { clip, track }
+        }),
     }
-    if !moving.notes().iter().all(|(_, note)| sound.plays(note.pitch)) {
-        let (clip, track) = names();
-        return Some(CommandError::NotesOffTheKit { clip, track });
-    }
-    None
 }
 
 pub(crate) fn clip_at_bars_words(plays: &BarSpan, track: &str) -> String {

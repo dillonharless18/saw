@@ -34,12 +34,14 @@ import { useClipDrag, type ClipDrag } from "./useClipDrag";
 import { useClipDraw } from "./useClipDraw";
 import { useClipResize } from "./useClipResize";
 import { useClipLoop } from "./useClipLoop";
+import { usePeaks, type PeaksOf } from "./usePeaks";
 import type { View, ViewLimits } from "./view";
 
 const KEY_GUTTER = 44;
 export const PAD_GUTTER = 76;
 const NONE_BEHIND: readonly NoteView[] = [];
 const NO_CLIPS: readonly ClipView[] = [];
+const NO_PEAKS: PeaksOf = async () => null;
 
 export { WHEEL_ZOOM_RATE } from "./view";
 
@@ -70,6 +72,7 @@ export interface PianoRollProps {
   pads?: readonly PadView[] | null;
   home?: PitchRange | null;
   audio?: boolean;
+  peaksOf?: PeaksOf;
   playheadTick: number;
   selection: readonly NoteRef[];
   selectedClip: ClipId | null;
@@ -106,6 +109,7 @@ export function PianoRoll({
   pads = null,
   home = null,
   audio = false,
+  peaksOf = NO_PEAKS,
   playheadTick,
   selection,
   selectedClip,
@@ -163,6 +167,9 @@ export function PianoRoll({
     context: () => ({ ticksPerBar: project.ticksPerBar, lengthTicks: project.lengthTicks }),
     onDraw: onDrawClip,
   });
+
+  const peaks = usePeaks(clips, peaksOf);
+  const clipsShown = clipsWhileLooping(clipsWhileResizing(clipsWhileMoving(clips, clipDrag.moving), clipResize.resizing), clipLoop.looping);
 
   const latest = useRef({ vp, project, selection, grid, onEdit, onSelect });
   latest.current = { vp, project, selection, grid, onEdit, onSelect };
@@ -341,7 +348,8 @@ export function PianoRoll({
         onCycle={setCycle}
       />
       <ClipStrip
-        clips={clipsWhileLooping(clipsWhileResizing(clipsWhileMoving(clips, clipDrag.moving), clipResize.resizing), clipLoop.looping)}
+        clips={clipsShown}
+        peaks={peaks}
         moving={clipDrag.moving?.clipId ?? null}
         resizing={clipResize.resizing?.clipId ?? null}
         looping={clipLoop.looping?.clipId ?? null}
@@ -364,7 +372,7 @@ export function PianoRoll({
       />
       <div ref={containerRef} style={{ flex: 1, minHeight: 0, position: "relative" }}>
         {audio ? (
-          <AudioLane />
+          <AudioLane clips={clipsShown} peaks={peaks} viewport={vp} gutter={gutter} />
         ) : (
           <canvas
             ref={canvasRef}

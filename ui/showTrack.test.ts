@@ -91,7 +91,7 @@ describe("showTrack, at its edges", () => {
   });
 
   it("hands over the clips of the track showing, and none for a track not there", () => {
-    const synthClip = { id: 5, name: "Synth", startTick: 0, lengthTicks: 3_840, endTick: 3_840, loopEndTick: 3_840, kind: "midi" as const };
+    const synthClip = { id: 5, name: "Synth", startTick: 0, lengthTicks: 3_840, endTick: 3_840, loopEndTick: 3_840, kind: "midi" as const, waveform: null };
     const bassClip = { ...synthClip, id: 6 };
     const clipped: ProjectView = {
       ...kit,

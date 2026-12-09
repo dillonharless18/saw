@@ -1,4 +1,4 @@
-import type { ClipId, ClipView, ResizeClip, Tick } from "../bridge";
+import type { ClipId, ClipView, ResizeClip, Tick, WaveformSource } from "../bridge";
 import { clamp } from "./extent";
 import type { TimeAxis } from "./geometry";
 
@@ -41,7 +41,16 @@ export function resizeDrop(clip: Pick<ClipView, "id"> & Placed, { startTick, end
   return { type: "resizeClip", clipId: clip.id, startTick, endTick: endKept ? fullEnd(clip) : endTick };
 }
 
-const resizedTo = (clip: ClipView, { startTick, endTick }: Edges): ClipView => ({ ...clip, startTick, lengthTicks: endTick - startTick, endTick });
+const startMoved = (waveform: WaveformSource | null, ticks: Tick): WaveformSource | null =>
+  waveform && { ...waveform, firstFrame: waveform.firstFrame + ticks * waveform.framesATick };
+
+const resizedTo = (clip: ClipView, { startTick, endTick }: Edges): ClipView => ({
+  ...clip,
+  startTick,
+  lengthTicks: endTick - startTick,
+  endTick,
+  waveform: startMoved(clip.waveform, startTick - clip.startTick),
+});
 
 export function clipsWhileResizing(clips: readonly ClipView[], resizing: Resizing | null): readonly ClipView[] {
   if (!resizing) return clips;

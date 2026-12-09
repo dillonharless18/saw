@@ -10,7 +10,7 @@ const axis = { startTick: 0, endTick: 16 * BAR, width: 16 * PX_PER_BAR };
 const clip = (id: number, name: string, firstBar: number, bars: number, loopedToBar?: number): ClipView => {
   const startTick = (firstBar - 1) * BAR;
   const endTick = startTick + bars * BAR;
-  return { id, name, startTick, lengthTicks: bars * BAR, endTick, loopEndTick: loopedToBar ? loopedToBar * BAR : endTick, kind: "midi" };
+  return { id, name, startTick, lengthTicks: bars * BAR, endTick, loopEndTick: loopedToBar ? loopedToBar * BAR : endTick, kind: "midi", waveform: null };
 };
 
 const beat = clip(1, "Beat", 1, 1);

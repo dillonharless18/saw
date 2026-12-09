@@ -64,6 +64,9 @@ _Avoid_: Load, add file, drag in
 An audio clip whose file could not be read when its project was opened: the file is gone, is not an ordinary file inside the project folder, or does not decode. The project opens anyway. The clip stays in the project and in the saved file, plays nothing, and is drawn with a dashed outline, and the notice line names it with its file. Claude is told that "its file is missing" (never the file's name). The session holds these files as `MissingAudio`, which is never saved. A file put back plays from the next open.
 _Avoid_: Offline clip, broken clip
 
+**Waveform**:
+The shape of an audio clip's sound, drawn in the audio lane and on the clip's block, lined up with the bars at any zoom. It is drawn from the file's **peaks**: the lowest and highest sample of every 256 frames, worked out once per file in the audio pool, off the main thread, the first time the clip is shown. The page names the file by a key (`fileKey`), never by its name, and draws one upright line a pixel from the peaks under it. A missing audio clip has none. Claude is not told of it.
+
 **Duplicate**:
 A new clip made from another on the same track, with its name, length and notes, under its own id, so its notes change apart from the original's. It is placed straight after the original or at a bar asked for, and cuts what it lands on as a moved clip does. Not a second placement of the same clip, and not a repeat.
 _Avoid_: Linked copy, clone, repeat

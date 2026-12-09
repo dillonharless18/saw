@@ -1,4 +1,5 @@
 import type {
+  AudioFileKey,
   AudioPick,
   AudioPicked,
   EditorAnswer,
@@ -10,6 +11,7 @@ import type {
   ClipView,
   MixChange,
   MixResult,
+  PeaksView,
   AcceptResult,
   Bridge,
   EditCommand,
@@ -170,6 +172,7 @@ export function clipOverBars(id: number, name: string, firstBar: number, bars: n
     endTick: (firstBar - 1 + bars) * ticksPerBar,
     loopEndTick: (firstBar - 1 + bars) * ticksPerBar,
     kind: "midi",
+    waveform: null,
   };
 }
 
@@ -901,6 +904,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.importAudioCalls.push({ pick, trackId, bar });
       if (fake.openProposal !== null) setOpenAside("handEdit");
       return fake.respondImportAudio(trackId);
+    },
+    peaksOfFiles: new Map<AudioFileKey, PeaksView>(),
+    audioPeaksCalls: [] as AudioFileKey[],
+    async audioPeaks(fileKey: AudioFileKey): Promise<PeaksView | null> {
+      fake.audioPeaksCalls.push(fileKey);
+      return fake.peaksOfFiles.get(fileKey) ?? null;
     },
     async scales() {
       return [

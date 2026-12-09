@@ -5,7 +5,7 @@ use std::thread::{self, ThreadId};
 use std::time::Duration;
 
 use hound::{SampleFormat, WavSpec, WavWriter};
-use saw_engine::{AudioId, AudioPool, ReadError, Stereo};
+use saw_engine::{AudioId, AudioPool, FRAMES_A_PEAK, ReadError, Stereo};
 
 const DEVICE_RATE: u32 = 48_000;
 const CD_RATE: u32 = 44_100;
@@ -215,4 +215,36 @@ fn a_file_at_the_lowest_or_the_highest_rate_read_is_read() {
 
         assert!(read.is_ok(), "{rate}: {read:?}");
     }
+}
+
+fn held_at_the_device_rate(pool: &AudioPool, name: &str, frames: usize) {
+    pool.read_from(AudioId::new(name), move || Ok(Cursor::new(wav_bytes(DEVICE_RATE, frames)))).finished().unwrap();
+}
+
+#[test]
+fn a_held_files_peaks_cover_it_a_peak_for_each_stretch_of_frames_at_the_level_it_reaches_either_way() {
+    let pool = AudioPool::new(DEVICE_RATE);
+    held_at_the_device_rate(&pool, "take", 2 * FRAMES_A_PEAK + 1);
+
+    let peaks = pool.peaks(&AudioId::new("take")).unwrap();
+
+    assert_eq!(peaks.peaks.len(), 3);
+    assert!(peaks.peaks.iter().all(|peak| peak.low == -0.5 && peak.high == 0.5), "{:?}", peaks.peaks);
+    assert_eq!(peaks.peaks_a_second, f64::from(DEVICE_RATE) / FRAMES_A_PEAK as f64);
+}
+
+#[test]
+fn a_files_peaks_are_worked_out_once_and_the_same_peaks_are_handed_back_after() {
+    let pool = AudioPool::new(DEVICE_RATE);
+    held_at_the_device_rate(&pool, "take", 1_000);
+
+    let first = pool.peaks(&AudioId::new("take")).unwrap();
+    let again = pool.clone().peaks(&AudioId::new("take")).unwrap();
+
+    assert!(std::sync::Arc::ptr_eq(&first.peaks, &again.peaks));
+}
+
+#[test]
+fn a_file_the_pool_does_not_hold_has_no_peaks() {
+    assert!(AudioPool::new(DEVICE_RATE).peaks(&AudioId::new("never read")).is_none());
 }

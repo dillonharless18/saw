@@ -6,9 +6,12 @@ import { ClipMenu, type ClipMenuAt } from "./ClipMenu";
 import { copiedToTrack, movedToTrack, type TrackChoice } from "./clipToTrack";
 import { SILENT_UNTIL_ITS_FILE_IS_BACK, clipBlockName, clipBlocks, drawnBlock, placedClipName, proposedBlock, repeatBlocks, type ClipBlock, type DrawnBlock } from "./clipBlocks";
 import type { TickRange, Viewport } from "./geometry";
+import type { PeaksHeld } from "./usePeaks";
+import { Waveform, WaveformFrame } from "./WaveformDrawing";
 
 export interface ClipStripProps {
   clips: readonly ClipView[];
+  peaks: PeaksHeld;
   viewport: Viewport | null;
   gutter: number;
   ticksPerBar: number;
@@ -141,6 +144,15 @@ function Repeats({ clips, viewport, ticksPerBar, onPressRepeats }: Pick<ClipStri
   ));
 }
 
+function BlockWaveform({ clip, peaks, viewport, block }: { clip: ClipView | undefined; peaks: PeaksHeld; viewport: Viewport; block: ClipBlock }) {
+  if (!clip?.waveform) return null;
+  return (
+    <WaveformFrame width={block.width} className="clip-waveform">
+      <Waveform clip={clip} peaks={peaks} axis={viewport} left={block.left} />
+    </WaveformFrame>
+  );
+}
+
 function DashedBlock({ block, className }: { block: DrawnBlock; className: string }) {
   return <li className={`clip-block ${className}`} aria-label={clipBlockName(block)} style={{ left: block.left, width: block.width }} />;
 }
@@ -158,6 +170,7 @@ function ProposedClips({ proposed, viewport, ticksPerBar }: Pick<ClipStripProps,
 
 export function ClipStrip({
   clips,
+  peaks,
   viewport,
   gutter,
   ticksPerBar,
@@ -206,6 +219,7 @@ export function ClipStrip({
                 setMenu({ clip: block.id, at: { x: event.clientX, y: event.clientY } });
               }}
             >
+              {viewport && <BlockWaveform clip={clips.find((clip) => clip.id === block.id)} peaks={peaks} viewport={viewport} block={block} />}
               <BlockName block={block} renaming={isRenaming} onRename={onRename} onRenamed={() => setRenaming(null)} />
               {!isRenaming && (
                 <>

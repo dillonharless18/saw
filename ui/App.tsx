@@ -1332,6 +1332,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               pads={shown.pads}
               home={shown.home}
               audio={shown.audio}
+              peaksOf={bridge.audioPeaks}
               playheadTick={playheadTick}
               selection={selection}
               selectedClip={selectedClip}

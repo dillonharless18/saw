@@ -50,6 +50,24 @@ pub fn audio_regions(project: &Project, device_rate: u32, buffer_of: impl Fn(&Au
         .collect()
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AudioWindow {
+    pub rate: u32,
+    pub first_frame: u64,
+    pub end_frame: u64,
+    pub frames_a_tick: f64,
+}
+
+pub fn audio_window(project: &Project, on: &ClipOnTimeline<'_>, source: &AudioSource) -> AudioWindow {
+    let clock = project.clock(source.rate);
+    AudioWindow {
+        rate: source.rate,
+        first_frame: source.start_frame.saturating_add(clock.frame_at(on.placement.offset_ticks)),
+        end_frame: source.start_frame.saturating_add(source.frames),
+        frames_a_tick: clock.frames_per_tick(),
+    }
+}
+
 fn placed_audio(project: &Project) -> impl Iterator<Item = (ClipOnTimeline<'_>, &AudioSource)> {
     project.tracks().iter().flat_map(move |track| audio_on(project, track))
 }
@@ -239,6 +257,43 @@ mod tests {
         let regions = audio_regions(&project, DEVICE, |id| (*id == AudioId::new(OTHER)).then(|| buffer.clone()));
 
         assert_eq!(regions.iter().map(|region| region.start_tick).collect::<Vec<_>>(), vec![BAR]);
+    }
+
+    fn the_window_of(project: &Project, track: TrackId) -> AudioWindow {
+        let on = &project.clips_on(project.tracks().iter().find(|each| each.id == track).unwrap())[0];
+        audio_window(project, on, on.clip.audio_source().unwrap())
+    }
+
+    #[test]
+    fn a_clips_window_on_its_file_runs_from_its_source_start_to_its_end_in_the_files_own_frames_at_the_tempo() {
+        let mut project = bars_long(8);
+        let vocals = with_audio(&mut project, BAR, BAR, source(TAKE, 4_410, 44_100, 44_100));
+
+        assert_eq!(the_window_of(&project, vocals), AudioWindow { rate: 44_100, first_frame: 4_410, end_frame: 48_510, frames_a_tick: 44_100.0 / (2.0 * BEAT as f64) });
+    }
+
+    #[test]
+    fn a_clip_with_its_start_trimmed_shows_its_file_from_that_far_in() {
+        let mut project = bars_long(8);
+        let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
+        let clip = project.add_clip(Clip::audio(BAR, source(TAKE, 100, 96_000, DEVICE)));
+        project.place(vocals, ClipPlacement { offset_ticks: BEAT, ..ClipPlacement::at(clip, BAR) });
+
+        let window = the_window_of(&project, vocals);
+
+        assert_eq!((window.first_frame, window.end_frame), (100 + BEAT * FRAMES_A_TICK as u64, 96_100));
+    }
+
+    #[test]
+    fn a_window_too_far_into_its_file_to_count_stops_at_the_last_frame_that_can_be_counted() {
+        let mut project = bars_long(8);
+        let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
+        let clip = project.add_clip(Clip::audio(BAR, source(TAKE, u64::MAX - 1, 10, DEVICE)));
+        project.place(vocals, ClipPlacement { offset_ticks: BEAT, ..ClipPlacement::at(clip, BAR) });
+
+        let window = the_window_of(&project, vocals);
+
+        assert_eq!((window.first_frame, window.end_frame), (u64::MAX, u64::MAX));
     }
 
     #[test]

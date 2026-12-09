@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 
+use crate::peaks::{FRAMES_A_PEAK, Peak, peaks_of};
 use crate::resample::at_rate;
 use crate::sample_buffer::SampleBuffer;
 use crate::stereo::Stereo;
@@ -29,10 +30,19 @@ impl AudioId {
 
 type Held = HashMap<AudioId, SampleBuffer>;
 
+type PeaksHeld = HashMap<AudioId, Arc<[Peak]>>;
+
 #[derive(Clone)]
 pub struct AudioPool {
     held: Arc<Mutex<Held>>,
+    peaks: Arc<Mutex<PeaksHeld>>,
     device_rate: u32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FilePeaks {
+    pub peaks: Arc<[Peak]>,
+    pub peaks_a_second: f64,
 }
 
 pub struct Reading(Outcome);
@@ -57,7 +67,7 @@ impl Reading {
 
 impl AudioPool {
     pub fn new(device_rate: u32) -> Self {
-        Self { held: Arc::new(Mutex::new(Held::new())), device_rate }
+        Self { held: Arc::new(Mutex::new(Held::new())), peaks: Arc::new(Mutex::new(PeaksHeld::new())), device_rate }
     }
 
     pub fn read(&self, id: AudioId, path: PathBuf) -> Reading {
@@ -116,6 +126,23 @@ impl AudioPool {
 
     pub fn buffer(&self, id: &AudioId) -> Option<SampleBuffer> {
         self.held().get(id).cloned()
+    }
+
+    pub fn peaks(&self, id: &AudioId) -> Option<FilePeaks> {
+        let already = self.peaks_held().get(id).cloned();
+        let peaks = match already {
+            Some(peaks) => peaks,
+            None => self.peaks_kept(id.clone(), peaks_of(self.buffer(id)?.frames(), FRAMES_A_PEAK).into()),
+        };
+        Some(FilePeaks { peaks, peaks_a_second: f64::from(self.device_rate) / FRAMES_A_PEAK as f64 })
+    }
+
+    fn peaks_kept(&self, id: AudioId, peaks: Arc<[Peak]>) -> Arc<[Peak]> {
+        self.peaks_held().entry(id).or_insert(peaks).clone()
+    }
+
+    fn peaks_held(&self) -> MutexGuard<'_, PeaksHeld> {
+        self.peaks.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn kept(&self, id: AudioId, buffer: SampleBuffer) -> SampleBuffer {

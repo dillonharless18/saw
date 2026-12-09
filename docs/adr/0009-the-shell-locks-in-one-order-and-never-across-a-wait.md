@@ -27,7 +27,9 @@ wait on any of this.
   changes anything, and puts in the pool the opened project's audio was
   decoded into, with no lock held, before it began. `play_session` takes it
   under the session only to clone the pool out, and lets it go before it
-  takes the engine.
+  takes the engine. `audio_peaks` (clips 53) holds the session alone to
+  find the file it was asked for, lets it go, then holds the pool's lock
+  alone to clone the pool, and works the peaks out with no lock held.
 - The lock on the audio file picked for import (`audio_picks`, ticket 52)
   is taken after every other lock it is held with: `replace_session`
   takes it after the pool's and forgets the pick, so a file picked for one

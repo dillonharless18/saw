@@ -115,6 +115,22 @@ export type ClipId = number;
 
 export type ClipKind = "midi" | "audio" | "missingAudio";
 
+export type AudioFileKey = number;
+
+export interface WaveformSource {
+  fileKey: AudioFileKey;
+  rate: number;
+  firstFrame: number;
+  endFrame: number;
+  framesATick: number;
+}
+
+export interface PeaksView {
+  peaksASecond: number;
+  lows: number[];
+  highs: number[];
+}
+
 export interface ClipView {
   id: ClipId;
   name: string;
@@ -123,6 +139,7 @@ export interface ClipView {
   endTick: Tick;
   loopEndTick: Tick;
   kind: ClipKind;
+  waveform: WaveformSource | null;
 }
 
 export type TrackSetting =
@@ -518,6 +535,7 @@ export interface Bridge {
   exportToLogic(): Promise<string | null>;
   pickAudio(): Promise<AudioPicked | null>;
   importAudio(pick: AudioPick, trackId: TrackId | null, bar: number): Promise<EditResult>;
+  audioPeaks(fileKey: AudioFileKey): Promise<PeaksView | null>;
   loadChat(): Promise<SavedChatEntry[]>;
   saveChat(entries: SavedChatEntry[]): Promise<ChatSaved>;
   launchNotice(): Promise<string | null>;
@@ -625,6 +643,7 @@ export const tauriBridge: Bridge = {
   exportToLogic: () => invoke<string | null>("export_to_logic"),
   pickAudio: () => invoke<AudioPicked | null>("pick_audio"),
   importAudio: (pick, trackId, bar) => invoke<EditResult>("import_audio", { pick, trackId, bar }),
+  audioPeaks: (fileKey) => invoke<PeaksView | null>("audio_peaks", { fileKey }),
   loadChat: () => invoke<SavedChatEntry[]>("load_chat"),
   saveChat: (entries) => invoke<ChatSaved>("save_chat", { entries }),
   launchNotice: () => invoke<string | null>("launch_notice"),

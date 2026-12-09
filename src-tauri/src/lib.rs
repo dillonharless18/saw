@@ -41,6 +41,7 @@ mod testing;
 #[cfg(test)]
 mod the_metronome_switch;
 mod tools;
+mod waveforms;
 mod where_saved;
 mod while_recording;
 
@@ -363,6 +364,7 @@ struct ClipView {
     end_tick: u64,
     loop_end_tick: u64,
     kind: ClipKindView,
+    waveform: Option<waveforms::WaveformView>,
 }
 
 #[derive(Serialize)]
@@ -384,8 +386,9 @@ impl ClipKindView {
 }
 
 impl ClipView {
-    fn of(on: ClipOnTimeline, missing: &MissingAudio) -> Self {
+    fn of(project: &Project, on: ClipOnTimeline, missing: &MissingAudio) -> Self {
         ClipView {
+            waveform: waveforms::WaveformView::of(project, &on, missing),
             id: on.placement.clip.0,
             name: on.clip.name().to_string(),
             start_tick: on.placement.start_tick,
@@ -411,7 +414,7 @@ impl TrackView {
             volume: track.volume,
             shown_on_others: track.shown_on_others,
             shows_others: track.shows_others,
-            clips: project.clips_on(track).into_iter().map(|on| ClipView::of(on, missing)).collect(),
+            clips: project.clips_on(track).into_iter().map(|on| ClipView::of(project, on, missing)).collect(),
         }
     }
 }
@@ -1370,6 +1373,7 @@ pub fn run() {
             files::open_saved_project,
             importing::pick_audio,
             importing::import_audio,
+            waveforms::audio_peaks,
             files::load_chat,
             files::save_chat,
             files::launch_notice,
@@ -1817,7 +1821,7 @@ mod tests {
             keys_of(&project["tracks"][0]),
             ["clips", "glideMs", "id", "muted", "name", "pan", "reverbSend", "shownOnOthers", "showsOthers", "soloed", "sound", "volume"]
         );
-        assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["endTick", "id", "kind", "lengthTicks", "loopEndTick", "name", "startTick"]);
+        assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["endTick", "id", "kind", "lengthTicks", "loopEndTick", "name", "startTick", "waveform"]);
         assert_eq!(keys_of(&project["sounds"][0]), ["highPitch", "id", "kit", "lowPitch", "name", "oneNoteAtATime"]);
         assert_eq!(keys_of(&project["pads"][0]), ["name", "pitch"]);
         assert_eq!(
@@ -1844,7 +1848,8 @@ mod tests {
                     "lengthTicks": project.length_ticks(),
                     "endTick": project.length_ticks(),
                     "loopEndTick": project.length_ticks(),
-                    "kind": "midi"
+                    "kind": "midi",
+                    "waveform": null
                 }]),
                 "{}",
                 track.name
@@ -1854,7 +1859,7 @@ mod tests {
     }
 
     #[test]
-    fn an_audio_clip_reaches_the_page_as_audio_with_no_file() {
+    fn an_audio_clip_reaches_the_page_as_audio_with_no_file_name() {
         let mut project = Project::new(120.0, TimeSignature::new(4, 4));
         let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
         let bar = project.time_signature().ticks_per_bar();
@@ -1864,7 +1869,9 @@ mod tests {
 
         let clips = page_json(ProjectView::of(&Session::new(project)))["tracks"][0]["clips"].clone();
 
-        assert_eq!(clips, serde_json::json!([{ "id": take.0, "name": "take 2", "startTick": 0, "lengthTicks": bar, "endTick": bar, "loopEndTick": bar, "kind": "audio" }]));
+        assert_eq!(clips[0]["kind"], "audio");
+        assert_eq!(clips[0]["waveform"]["fileKey"], waveforms::file_key("audio/take.wav"));
+        assert!(!clips.to_string().contains("take.wav"));
     }
 
     #[test]
@@ -1884,9 +1891,9 @@ mod tests {
         assert_eq!(
             clips,
             serde_json::json!([
-                { "id": first.0, "name": "Verse", "startTick": 0, "lengthTicks": 2 * bar, "endTick": 2 * bar, "loopEndTick": 2 * bar, "kind": "midi" },
-                { "id": running_past_the_end.0, "name": "Verse", "startTick": 3 * bar, "lengthTicks": 2 * bar, "endTick": 4 * bar, "loopEndTick": 4 * bar, "kind": "midi" },
-                { "id": past_the_end.0, "name": "Outro", "startTick": 5 * bar, "lengthTicks": bar, "endTick": 5 * bar, "loopEndTick": 5 * bar, "kind": "midi" },
+                { "id": first.0, "name": "Verse", "startTick": 0, "lengthTicks": 2 * bar, "endTick": 2 * bar, "loopEndTick": 2 * bar, "kind": "midi", "waveform": null },
+                { "id": running_past_the_end.0, "name": "Verse", "startTick": 3 * bar, "lengthTicks": 2 * bar, "endTick": 4 * bar, "loopEndTick": 4 * bar, "kind": "midi", "waveform": null },
+                { "id": past_the_end.0, "name": "Outro", "startTick": 5 * bar, "lengthTicks": bar, "endTick": 5 * bar, "loopEndTick": 5 * bar, "kind": "midi", "waveform": null },
             ])
         );
     }

@@ -25,6 +25,7 @@ mod midi;
 mod offline;
 pub mod output;
 mod pan;
+mod peaks;
 mod pool;
 mod recording;
 mod refused;
@@ -64,7 +65,7 @@ mod the_metronome;
 #[cfg(test)]
 mod the_strips_meet_on_the_master_bus;
 
-pub use audio_clips::{audio_files, audio_missing, audio_regions, grouped_by_file};
+pub use audio_clips::{AudioWindow, audio_files, audio_missing, audio_regions, audio_window, grouped_by_file};
 pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
 pub use effect::Effect;
 pub use hum::{Heard, SungNote, hear, hear_analysed_at, hear_latest};
@@ -74,7 +75,8 @@ pub use live::LiveKeys;
 pub use mic::DefaultMic;
 pub use midi::{KeyEvent, MidiReader};
 pub use offline::{RENDER_SAMPLE_RATE, Render, render_offline, render_stem, render_to_the_end, render_to_the_end_playing_through};
-pub use pool::{AudioId, AudioPool, FileToRead, READERS_AT_ONCE, Reading};
+pub use peaks::{FRAMES_A_PEAK, Peak, peaks_of};
+pub use pool::{AudioId, AudioPool, FilePeaks, FileToRead, READERS_AT_ONCE, Reading};
 pub use recording::{Recorded, RecordedNote, RecordedNotes};
 pub use refused::MicState;
 pub use regions::AudioRegion;

@@ -52,6 +52,7 @@ import { answerTo, NOTHING_ON_SCREEN } from "./editorAsked";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { afterSavingToLeave, SOMETHING_CHANGED_WHILE_SAVING } from "./leavingAfterSave";
+import { askedToLeave, askedToQuit, cancelled, leavingRequest, type LeavingRequest } from "./leavingRequest";
 import { DiscardProposalDialog } from "./DiscardProposalDialog";
 import { useAskingSwitch } from "./useAskingSwitch";
 import { useDiscardQuestion } from "./useDiscardQuestion";
@@ -397,14 +398,14 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     bridge.setWindowTitle(title).catch(() => {});
   }, [bridge, projectName, unsaved]);
 
-  const [leaving, setLeaving] = useState<{ then: () => void } | null>(null);
+  const [leaving, setLeaving] = useState<LeavingRequest | null>(null);
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const [savingToLeave, setSavingToLeave] = useState(false);
   const leave = useCallback(
     (then: () => void) => {
       if (!unsaved) return then();
       setLeaveError(null);
-      setLeaving((already) => already ?? { then });
+      setLeaving((already) => askedToLeave(already, leavingRequest(then)));
     },
     [unsaved],
   );
@@ -542,7 +543,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     () =>
       bridge.onQuitRequested(() => {
         setLeaveError(null);
-        setLeaving({ then: () => void bridge.quit() });
+        setLeaving((already) => askedToQuit(already, leavingRequest(() => void bridge.quit())));
       }),
     [bridge],
   );
@@ -569,8 +570,10 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const goAhead = useCallback(() => {
     if (!leaving) return;
     setLeaving(null);
-    leaving.then();
+    leaving.goAhead();
   }, [leaving]);
+
+  const cancelLeaving = useCallback(() => setLeaving(cancelled(leaving)), [leaving]);
 
   const saveThenLeave = useCallback(async () => {
     if (!leaving) return;
@@ -1147,7 +1150,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     const handlers: KeyHandlers = {
       stopClaude: () => chat.current?.stop(),
       keepProposal: () => discardAnswer?.(false),
-      cancelLeaving: () => setLeaving(null),
+      cancelLeaving,
       closeNewDialog: () => setCreating(false),
       newProject: () => openNewDialog(),
       save: ({ saveAs }) => save(saveAs),
@@ -1244,6 +1247,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     fit,
     creating,
     leaving,
+    cancelLeaving,
     savingToLeave,
     opening,
     openNewDialog,
@@ -1449,7 +1453,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           saving={savingToLeave}
           onSave={saveThenLeave}
           onDiscard={leaveWithoutSaving}
-          onCancel={() => setLeaving(null)}
+          onCancel={cancelLeaving}
         />
       )}
     </main>

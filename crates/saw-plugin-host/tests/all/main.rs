@@ -3,6 +3,7 @@ mod common;
 mod allocation;
 #[cfg(target_os = "macos")]
 mod audio_unit;
+#[cfg(target_os = "macos")]
 mod audio_unit_codes;
 mod fake_renders;
 mod load;

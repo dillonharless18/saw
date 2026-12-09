@@ -13,9 +13,13 @@ known to sit in another process.
 
 ## Decision
 
-- **The host is its own crate, `saw-plugin-host`, with no dependencies.**
-  It runs alone in the helper process, without the engine, its audio
-  device or the core.
+- **The host is its own crate, `saw-plugin-host`, with no dependencies
+  but the Audio Unit format's.** It runs alone in the helper process,
+  without the engine, its audio device or the core. On macOS only, its
+  Audio Unit module (13b) binds AudioToolbox through
+  `objc2-audio-toolbox`, `objc2-core-audio-types` and
+  `objc2-core-foundation`, the `objc2` family the user approved
+  (plugins-and-voice decision 11); elsewhere it depends on nothing.
 - **It has its own `Plugin` trait and `Frame`,** not the engine's
   `Instrument`, `Effect` or `Stereo`. A plugin is driven a block at a
   time, with the block's notes each at a frame inside it, because the

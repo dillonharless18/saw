@@ -1,5 +1,3 @@
-#![cfg(target_os = "macos")]
-
 use saw_plugin_host::audio_unit::{ComponentCodes, codes_of, four_char_code, frames_of, interleave, midi_of, offset_within};
 use saw_plugin_host::{Frame, NoteEvent, Refused};
 

@@ -52,6 +52,7 @@ pub struct AudioUnitPlugin {
     right: Box<[f32]>,
     list: StereoBufferList,
     sample_time: f64,
+    initialised: bool,
 }
 
 unsafe impl Send for AudioUnitPlugin {}
@@ -96,6 +97,30 @@ fn empty_buffer() -> AudioBuffer {
     }
 }
 
+fn channel_buffer(samples: &mut [f32], byte_size: u32) -> AudioBuffer {
+    AudioBuffer {
+        mNumberChannels: ONE_CHANNEL,
+        mDataByteSize: byte_size,
+        mData: samples.as_mut_ptr().cast::<c_void>(),
+    }
+}
+
+fn stereo_list(left: &mut [f32], right: &mut [f32], byte_size: u32) -> StereoBufferList {
+    StereoBufferList {
+        number_buffers: CHANNELS,
+        buffers: [channel_buffer(left, byte_size), channel_buffer(right, byte_size)],
+    }
+}
+
+fn holds_samples(buffer: &AudioBuffer, byte_size: u32) -> bool {
+    let samples = buffer.mData.cast::<f32>();
+    !samples.is_null() && samples.is_aligned() && buffer.mDataByteSize >= byte_size
+}
+
+fn rendered_whole(status: OsStatus, list: &StereoBufferList, byte_size: u32) -> bool {
+    status == NO_ERROR && list.buffers.iter().all(|buffer| holds_samples(buffer, byte_size))
+}
+
 fn byte_size_of(frames: usize) -> u32 {
     u32::try_from(frames).unwrap_or(u32::MAX).saturating_mul(BYTES_A_SAMPLE)
 }
@@ -113,7 +138,7 @@ impl AudioUnitPlugin {
             unsafe { AudioComponentInstanceNew(component, NonNull::from(&mut unit)) },
             "make an instance",
         )?;
-        let plugin = AudioUnitPlugin {
+        let mut plugin = AudioUnitPlugin {
             unit,
             sample_rate: setup.sample_rate,
             most_frames: setup.most_frames_a_block,
@@ -124,6 +149,7 @@ impl AudioUnitPlugin {
                 buffers: [empty_buffer(), empty_buffer()],
             },
             sample_time: 0.0,
+            initialised: false,
         };
         plugin.prepare()?;
         Ok(plugin)
@@ -136,7 +162,7 @@ impl AudioUnitPlugin {
         )
     }
 
-    fn prepare(&self) -> Result<(), Refused> {
+    fn prepare(&mut self) -> Result<(), Refused> {
         let format = stereo_float_at(self.sample_rate);
         succeeded(
             self.set_property(kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, &format),
@@ -148,7 +174,9 @@ impl AudioUnitPlugin {
             self.set_property(kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, &most),
             "take blocks this long",
         )?;
-        succeeded(unsafe { AudioUnitInitialize(self.unit) }, "initialise")
+        succeeded(unsafe { AudioUnitInitialize(self.unit) }, "initialise")?;
+        self.initialised = true;
+        Ok(())
     }
 
     fn set_property<T>(&self, id: AudioUnitPropertyID, scope: AudioUnitScope, value: &T) -> OsStatus {
@@ -192,17 +220,7 @@ impl AudioUnitPlugin {
 
     fn rendered_into_channels(&mut self, frames: usize) -> bool {
         let byte_size = byte_size_of(frames);
-        self.list.number_buffers = CHANNELS;
-        self.list.buffers[0] = AudioBuffer {
-            mNumberChannels: ONE_CHANNEL,
-            mDataByteSize: byte_size,
-            mData: self.left.as_mut_ptr().cast::<c_void>(),
-        };
-        self.list.buffers[1] = AudioBuffer {
-            mNumberChannels: ONE_CHANNEL,
-            mDataByteSize: byte_size,
-            mData: self.right.as_mut_ptr().cast::<c_void>(),
-        };
+        self.list = stereo_list(&mut self.left, &mut self.right, byte_size);
         let stamp = self.time_stamp();
         let mut flags = AudioUnitRenderActionFlags(0);
         let status = unsafe {
@@ -215,7 +233,7 @@ impl AudioUnitPlugin {
                 NonNull::from(&mut self.list).cast::<AudioBufferList>(),
             )
         };
-        status == NO_ERROR && self.list.buffers.iter().all(|buffer| !buffer.mData.is_null() && buffer.mDataByteSize >= byte_size)
+        rendered_whole(status, &self.list, byte_size)
     }
 
     fn channel(&self, which: usize, frames: usize) -> &[f32] {
@@ -281,9 +299,9 @@ impl Plugin for AudioUnitPlugin {
 
 impl Drop for AudioUnitPlugin {
     fn drop(&mut self) {
-        unsafe {
-            AudioUnitUninitialize(self.unit);
-            AudioComponentInstanceDispose(self.unit);
+        if self.initialised {
+            let _an_ending_has_nothing_to_report = unsafe { AudioUnitUninitialize(self.unit) };
         }
+        let _a_disposal_has_nothing_to_report = unsafe { AudioComponentInstanceDispose(self.unit) };
     }
 }

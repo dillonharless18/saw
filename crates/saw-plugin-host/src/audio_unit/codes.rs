@@ -20,8 +20,8 @@ pub fn four_char_code(part: &str) -> Option<u32> {
 }
 
 pub fn codes_of(name: &str) -> Result<ComponentCodes, Refused> {
-    let parts: Vec<&str> = name.split(PART_SEPARATOR).collect();
-    let [kind, subtype, manufacturer] = parts[..] else {
+    let mut parts = name.splitn(4, PART_SEPARATOR);
+    let (Some(kind), Some(subtype), Some(manufacturer), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
         return Err(Refused(format!(
             "an Audio Unit is named by its type, subtype and manufacturer, not {name:?}"
         )));

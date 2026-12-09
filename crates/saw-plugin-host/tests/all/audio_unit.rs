@@ -7,12 +7,13 @@ use saw_plugin_host::{Frame, Host, Plugin, Reply, Request, Setup};
 use crate::common::mallocs::mallocs_and_frees_while;
 use crate::common::{A4, BLOCK, MOST_FRAMES_A_BLOCK, SAMPLE_RATE, first_sounding, host_with, loaded_with, off, on, rendered};
 
-const DLS_MUSIC_DEVICE: &str = "au:aumu:dls :appl";
-const PEAK_LIMITER: &str = "aufx:lmtr:appl";
+const DLS_CODES: &str = "aumu:dls :appl";
+const PEAK_LIMITER_CODES: &str = "aufx:lmtr:appl";
 const LIMITER_ATTACK: u32 = 0;
 const TEN_MILLISECONDS: f32 = 0.010;
 const TWO_MILLISECONDS_AT_48_KHZ: u32 = 96;
 const TEN_MILLISECONDS_AT_48_KHZ: u32 = 480;
+const A_TENTH_OF_A_SECOND_AT_48_KHZ: u32 = 4800;
 const AUDIBLE: f32 = 0.001;
 const NOTE_FRAME: u32 = 100;
 const BLOCKS_TO_HEAR: usize = 8;
@@ -21,8 +22,12 @@ fn setup() -> Setup {
     Setup { sample_rate: SAMPLE_RATE, most_frames_a_block: MOST_FRAMES_A_BLOCK }
 }
 
+fn audio_unit_id(codes: &str) -> String {
+    format!("au:{codes}")
+}
+
 fn dls() -> Host {
-    loaded_with(audio_unit::FORMAT, DLS_MUSIC_DEVICE)
+    loaded_with(audio_unit::FORMAT, &audio_unit_id(DLS_CODES))
 }
 
 fn loudest(block: &[Frame]) -> f32 {
@@ -41,34 +46,30 @@ fn dls_music_device_is_silent_without_a_note() {
 fn dls_music_device_sounds_a_note_from_its_frame() {
     let mut host = dls();
     let first = rendered(&mut host, &[on(NOTE_FRAME, A4)]);
-    assert!(first[..NOTE_FRAME as usize].iter().all(|frame| *frame == Frame::SILENCE));
+    assert!(first_sounding(&first).is_some_and(|frame| frame >= NOTE_FRAME as usize));
     let later: Vec<Frame> = (0..BLOCKS_TO_HEAR).flat_map(|_| rendered(&mut host, &[])).collect();
     assert!(loudest(&first).max(loudest(&later)) > AUDIBLE);
 }
 
 #[test]
-fn dls_music_device_reports_its_latency_and_tail() {
-    let Reply::Report { latency_frames, tail_frames } = dls().answer(Request::Report) else {
-        panic!("a report");
-    };
-    let plugin = AudioUnitPlugin::load("aumu:dls :appl", setup()).expect("DLSMusicDevice loads");
-    assert_eq!((latency_frames, tail_frames), (plugin.latency_frames(), plugin.tail_frames()));
+fn dls_music_device_reports_no_latency_and_no_tail() {
+    assert_eq!(dls().answer(Request::Report), Reply::Report { latency_frames: 0, tail_frames: 0 });
 }
 
 #[test]
-fn a_latency_is_read_again_after_a_change() {
-    let mut limiter = AudioUnitPlugin::load(PEAK_LIMITER, setup()).expect("AUPeakLimiter loads");
-    assert_eq!(limiter.latency_frames(), TWO_MILLISECONDS_AT_48_KHZ);
+fn a_latency_and_tail_are_read_again_after_a_change() {
+    let mut limiter = AudioUnitPlugin::load(PEAK_LIMITER_CODES, setup()).expect("AUPeakLimiter loads");
+    assert_eq!((limiter.latency_frames(), limiter.tail_frames()), (TWO_MILLISECONDS_AT_48_KHZ, A_TENTH_OF_A_SECOND_AT_48_KHZ));
     limiter.set_parameter(LIMITER_ATTACK, TEN_MILLISECONDS).expect("the attack is set");
-    assert_eq!(limiter.latency_frames(), TEN_MILLISECONDS_AT_48_KHZ);
+    assert_eq!((limiter.latency_frames(), limiter.tail_frames()), (TEN_MILLISECONDS_AT_48_KHZ, A_TENTH_OF_A_SECOND_AT_48_KHZ));
 }
 
 #[test]
-fn a_tail_is_read_through_the_host() {
-    let Reply::Report { tail_frames, .. } = loaded_with(audio_unit::FORMAT, &format!("au:{PEAK_LIMITER}")).answer(Request::Report) else {
-        panic!("a report");
-    };
-    assert!(tail_frames > 0);
+fn a_latency_and_tail_are_reported_through_the_host() {
+    assert_eq!(
+        loaded_with(audio_unit::FORMAT, &audio_unit_id(PEAK_LIMITER_CODES)).answer(Request::Report),
+        Reply::Report { latency_frames: TWO_MILLISECONDS_AT_48_KHZ, tail_frames: A_TENTH_OF_A_SECOND_AT_48_KHZ }
+    );
 }
 
 #[test]
@@ -82,21 +83,41 @@ fn the_counter_sees_an_allocation_inside_a_system_library() {
 }
 
 #[test]
+fn the_counter_sees_an_allocation_inside_a_framework_on_a_fresh_thread() {
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFDataCreate(allocator: *const std::ffi::c_void, bytes: *const u8, length: isize) -> *const std::ffi::c_void;
+        fn CFRelease(object: *const std::ffi::c_void);
+    }
+    let bytes = [1_u8; 64];
+    let counted = thread::spawn(move || {
+        mallocs_and_frees_while(|| unsafe { CFRelease(black_box(CFDataCreate(std::ptr::null(), bytes.as_ptr(), 64))) })
+    })
+    .join()
+    .expect("the counting thread ends");
+    assert!(counted > 0);
+}
+
+#[test]
 fn rendering_dls_music_device_allocates_nothing_on_a_fresh_thread() {
     let mut host = dls();
-    let counted = thread::spawn(move || {
+    let (counted, loudest_first) = thread::spawn(move || {
         let mut out = vec![Frame::SILENCE; BLOCK];
         let notes = [on(0, A4), on(10, A4 + 4), off(300, A4), off(BLOCK as u32 + 9, A4 + 4)];
-        mallocs_and_frees_while(|| {
+        let mut loudest_first = 0.0;
+        let counted = mallocs_and_frees_while(|| {
             host.render(&notes, &mut out).expect("a block within the most");
+            loudest_first = loudest(&out);
             for _ in 0..BLOCKS_TO_HEAR {
                 host.render(&[], &mut out).expect("a block within the most");
             }
-        })
+        });
+        (counted, loudest_first)
     })
     .join()
     .expect("the render thread ends");
     assert_eq!(counted, 0);
+    assert!(loudest_first > AUDIBLE);
 }
 
 #[test]
@@ -142,3 +163,4 @@ fn a_reset_silences_a_held_note() {
     let after: Vec<Frame> = (0..BLOCKS_TO_HEAR).flat_map(|_| rendered(&mut host, &[])).collect();
     assert!(loudest(&after[BLOCK..]) < AUDIBLE);
 }
+

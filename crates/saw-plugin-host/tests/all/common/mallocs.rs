@@ -21,10 +21,12 @@ unsafe extern "C" fn count(kind: u32, _zone: usize, _first: usize, _second: usiz
 }
 
 pub fn mallocs_and_frees_while(work: impl FnOnce()) -> usize {
+    let before = unsafe { malloc_logger };
     unsafe { malloc_logger = Some(count) };
     COUNTED.store(0, Ordering::Relaxed);
     WATCHED.store(unsafe { pthread_self() }, Ordering::Relaxed);
     work();
     WATCHED.store(NO_THREAD, Ordering::Relaxed);
+    unsafe { malloc_logger = before };
     COUNTED.load(Ordering::Relaxed)
 }

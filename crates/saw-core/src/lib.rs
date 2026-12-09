@@ -456,18 +456,6 @@ pub struct Track {
     pub effects: Vec<PluginRef>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PluginRef {
-    pub id: String,
-    pub state: Vec<u8>,
-}
-
-impl PluginRef {
-    pub(crate) fn has_no_id(&self) -> bool {
-        storage::is_blank(&self.id)
-    }
-}
-
 impl Track {
     pub(crate) fn new(id: TrackId, name: &str, kind: TrackKind) -> Track {
         Track {
@@ -970,6 +958,7 @@ mod outside_work;
 mod picks;
 mod proposer;
 mod pitches_named;
+mod plugin;
 mod key_snap;
 mod quantise;
 mod cycling;
@@ -1009,6 +998,7 @@ pub use mix::{MASTER_AT_REST, REST_VOLUME, TrackSetting};
 pub use named_notes::{MAX_NAMED_NOTE_LINES, NamedNotesError};
 pub use sound::{AUDIO_WORD, PADS, Pad, SOUNDS, Sound, TrackKind};
 pub use picks::Picks;
+pub use plugin::PluginRef;
 pub use pitches_named::{BadName, NotesStartingInError};
 pub use notation::{BadLine, NOTE_NAMES, NotesError, RegionError, quoted_name};
 pub use record_input::RecordInput;

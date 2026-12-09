@@ -1403,7 +1403,7 @@ fn copied_into_place(source: &Path, to: &Path, file: &str) -> Result<(), String>
     let (folders_inside, file_name) = file.rsplit_once('/').unwrap_or(("", file));
     let folder = audio_file_in(to, folders_inside);
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    put_beside_then_move_into_place(&folder, file_name, |unfinished| {
+    put_beside_then_move_into_place(&folder, file_name, &SAVING, |unfinished| {
         fs::copy(source, unfinished)?;
         File::open(unfinished)?.sync_all()
     })
@@ -1426,20 +1426,28 @@ fn write_whole(folder: &Path, file_name: &str, text: &str, kind: &FileKind) -> R
         ));
     }
     fs::create_dir_all(folder).map_err(not_written)?;
-    put_beside_then_move_into_place(folder, file_name, |unfinished| write_and_flush_to_disk(unfinished, text))
+    put_beside_then_move_into_place(folder, file_name, &SAVING, |unfinished| write_and_flush_to_disk(unfinished, text.as_bytes()))
         .map_err(StorageError::NotWritten)
 }
 
-fn put_beside_then_move_into_place(
+pub(crate) struct Writing {
+    pub(crate) folder: &'static str,
+    pub(crate) again: &'static str,
+}
+
+const SAVING: Writing = Writing { folder: "the project folder", again: "save again" };
+
+pub(crate) fn put_beside_then_move_into_place(
     folder: &Path,
     file_name: &str,
+    writing: &Writing,
     put: impl FnOnce(&Path) -> std::io::Result<()>,
 ) -> Result<(), String> {
     let finished = folder.join(file_name);
     if is_a_folder(&finished) {
-        return Err(format!("a folder named {file_name} is in the way in the project folder; move it and save again"));
+        return Err(format!("a folder named {file_name} is in the way in {}; move it and {}", writing.folder, writing.again));
     }
-    let unfinished = unfinished_name_clear_of_folders(folder, file_name)?;
+    let unfinished = unfinished_name_clear_of_folders(folder, file_name, writing)?;
     put_then_move(folder, &unfinished, &finished, put).map_err(|e| {
         let _ = fs::remove_file(&unfinished);
         e.to_string()
@@ -1460,7 +1468,7 @@ fn is_a_folder(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|found| found.is_dir())
 }
 
-fn unfinished_name_clear_of_folders(folder: &Path, file_name: &str) -> Result<PathBuf, String> {
+fn unfinished_name_clear_of_folders(folder: &Path, file_name: &str, writing: &Writing) -> Result<PathBuf, String> {
     let unfinished = format!("{file_name}{UNFINISHED_SUFFIX}");
     std::iter::once(unfinished.clone())
         .chain((1..UNFINISHED_NAMES_TRIED).map(|n| format!("{unfinished}-{n}")))
@@ -1468,8 +1476,10 @@ fn unfinished_name_clear_of_folders(folder: &Path, file_name: &str) -> Result<Pa
         .find(|path| !is_a_folder(path))
         .ok_or_else(|| {
             format!(
-                "folders named {unfinished} and {unfinished}-1 to -{} are in the way in the project folder; move them and save again",
-                UNFINISHED_NAMES_TRIED - 1
+                "folders named {unfinished} and {unfinished}-1 to -{} are in the way in {}; move them and {}",
+                UNFINISHED_NAMES_TRIED - 1,
+                writing.folder,
+                writing.again
             )
         })
 }
@@ -1488,9 +1498,9 @@ fn flush_folder_to_disk(_folder: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn write_and_flush_to_disk(path: &Path, text: &str) -> std::io::Result<()> {
+pub(crate) fn write_and_flush_to_disk(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut file = File::create_new(path)?;
-    file.write_all(text.as_bytes())?;
+    file.write_all(bytes)?;
     file.sync_all()
 }
 

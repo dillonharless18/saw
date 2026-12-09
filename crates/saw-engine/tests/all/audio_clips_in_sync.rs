@@ -88,21 +88,20 @@ fn an_audio_clip_moved_to_bar_6_plays_from_bar_6_and_is_silent_where_it_was() {
 
 const TONE: &str = "audio/tone.wav";
 const TONE_SECONDS: usize = 6;
-const TONE_HZ: f32 = 441.0;
 const EDGE_FADE_FRAMES: usize = (0.003 * RENDER_SAMPLE_RATE as f64) as usize;
 
-fn a_tone() -> Vec<Stereo> {
-    let rate = RENDER_SAMPLE_RATE as f32;
-    (0..TONE_SECONDS * RENDER_SAMPLE_RATE as usize)
+fn a_rise_that_never_repeats() -> Vec<Stereo> {
+    let frames = TONE_SECONDS * RENDER_SAMPLE_RATE as usize;
+    (0..frames)
         .map(|frame| {
-            let level = 0.5 * (std::f32::consts::TAU * TONE_HZ * frame as f32 / rate).sin();
+            let level = 0.1 + 0.8 * frame as f32 / frames as f32;
             Stereo { left: level, right: level }
         })
         .collect()
 }
 
 fn a_tone_over_bars_1_to_2(folder: &std::path::Path) -> (Project, AudioPool) {
-    std::fs::write(folder.join(TONE), wav_file(&a_tone(), RENDER_SAMPLE_RATE)).unwrap();
+    std::fs::write(folder.join(TONE), wav_file(&a_rise_that_never_repeats(), RENDER_SAMPLE_RATE)).unwrap();
     let mut project = Project::new(120.0, TimeSignature::new(4, 4));
     project.apply(Command::SetLength { bars: 4 }).unwrap();
     let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
@@ -133,8 +132,10 @@ fn a_split_audio_clip_plays_its_file_on_from_the_cut_as_it_did_whole_fading_out_
     assert_eq!(split.len(), whole.len());
     let differs = (0..whole.len()).filter(|frame| split[*frame] != whole[*frame]).collect::<Vec<_>>();
     assert!(differs.iter().all(|frame| around_the_cut.contains(frame)), "differs outside the fades: {:?}", differs.iter().find(|frame| !around_the_cut.contains(frame)));
-    assert!(split[cut].left.abs() < HEARD && split[cut - 1].left.abs() < 0.5 / EDGE_FADE_FRAMES as f32, "silent at the cut");
-    let quieter_towards_the_cut = |from: usize| split[from].left.abs() <= whole[from].left.abs();
-    assert!(around_the_cut.clone().all(quieter_towards_the_cut));
-    assert!(whole[cut - 5..cut + 5].iter().any(|frame| frame.left.abs() > 0.1), "the whole clip is heard at the cut");
+    let gain = |frame: usize| split[frame].left / whole[frame].left;
+    let halfway = EDGE_FADE_FRAMES / 2;
+    assert!(gain(cut) < HEARD && gain(cut - 1) < 2.0 / EDGE_FADE_FRAMES as f32, "silent at the cut");
+    assert!((gain(cut - halfway) - 0.5).abs() < 0.02, "half way through the fade out: {}", gain(cut - halfway));
+    assert!((gain(cut + halfway) - 0.5).abs() < 0.02, "half way through the fade in: {}", gain(cut + halfway));
+    assert!(whole[cut].left > 0.3, "the whole clip is heard at the cut");
 }

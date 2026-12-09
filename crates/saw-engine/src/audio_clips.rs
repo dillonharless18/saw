@@ -298,9 +298,9 @@ mod tests {
         assert_eq!((window.first_frame, window.end_frame), (u64::MAX, u64::MAX));
     }
 
-    fn split_at_bar_4(file_rate: u32) -> (Project, TrackId) {
+    fn split_at_bar_4() -> (Project, TrackId) {
         let mut project = bars_long(8);
-        let vocals = with_audio(&mut project, BAR, 4 * BAR, source(TAKE, 4_410, 441_000, file_rate));
+        let vocals = with_audio(&mut project, BAR, 4 * BAR, source(TAKE, 4_410, 441_000, 44_100));
         let take = project.tracks()[0].placements[0].clip;
         project.apply(Command::SplitClip { clip: take, bar: 4 }).unwrap();
         (project, vocals)
@@ -308,7 +308,7 @@ mod tests {
 
     #[test]
     fn the_second_part_of_a_split_reads_its_file_on_from_the_sample_the_cut_falls_on() {
-        let (project, _) = split_at_bar_4(44_100);
+        let (project, _) = split_at_bar_4();
         let two_bars_at_the_device = 2 * BAR as usize * FRAMES_A_TICK;
 
         let regions = audio_regions(&project, DEVICE, every_file_known(&buffer()));
@@ -320,7 +320,7 @@ mod tests {
 
     #[test]
     fn the_second_part_of_a_split_shows_its_file_from_the_sample_the_cut_falls_on_in_the_files_own_frames() {
-        let (project, vocals) = split_at_bar_4(44_100);
+        let (project, vocals) = split_at_bar_4();
         let two_bars_in_the_file = 4 * 44_100;
 
         let windows: Vec<AudioWindow> = project
@@ -330,6 +330,19 @@ mod tests {
             .collect();
 
         assert_eq!(windows.iter().map(|window| (window.first_frame, window.end_frame)).collect::<Vec<_>>(), vec![(4_410, 445_410), (4_410 + two_bars_in_the_file, 445_410)]);
+    }
+
+    #[test]
+    fn the_two_parts_of_a_split_still_meet_on_the_same_sample_after_the_tempo_changes() {
+        let (mut project, _) = split_at_bar_4();
+        project.apply(Command::SetTempo { bpm: 100.0 }).unwrap();
+        let clock = project.clock(DEVICE);
+
+        let regions = audio_regions(&project, DEVICE, every_file_known(&buffer()));
+
+        let [first, second] = &regions[..] else { panic!("two parts: {regions:?}") };
+        let first_reads = clock.frame_at(first.end_tick) - clock.frame_at(first.start_tick);
+        assert_eq!(second.source_start, first.source_start + first_reads as usize);
     }
 
     #[test]

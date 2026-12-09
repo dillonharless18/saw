@@ -26,8 +26,13 @@ describe("the tracks a clip can be moved or copied to", () => {
     expect(tracksToSendTo(tracks, 1)).toEqual([{ id: 4, name: "Backing" }]);
   });
 
+  it("are the tracks that play notes when the track the clip is on is not known", () => {
+    expect(tracksToSendTo([track(1, "Synth"), track(2, "Vox", { sound: AUDIO })], null)).toEqual([{ id: 1, name: "Synth" }]);
+  });
+
   it("say why there are none in words for the clip's kind", () => {
     expect(noTrackToSendTo({ kind: "audio" })).toBe("No other audio track.");
+    expect(noTrackToSendTo({ kind: "missingAudio" })).toBe("No other audio track.");
     expect(noTrackToSendTo({ kind: "midi" })).toBe("No other track plays notes.");
   });
 });

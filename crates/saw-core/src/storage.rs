@@ -1361,7 +1361,8 @@ pub fn save(folder: &Path, project: &Project) -> Result<(), StorageError> {
 pub fn save_carrying_audio(from: Option<&Path>, to: &Path, project: &Project) -> Result<(), StorageError> {
     let text = text_that_opens_again(project)?;
     if let Some(from) = from.filter(|from| !is_the_same_folder(from, to)) {
-        audio_files_named(project).into_iter().try_for_each(|file| carry_audio(from, to, file))?;
+        let mut carried = HashMap::new();
+        audio_files_named(project).into_iter().try_for_each(|file| carry_audio(from, to, file, &mut carried))?;
     }
     write_whole(to, PROJECT_FILE, &text, &PROJECT_KIND)
 }
@@ -1387,11 +1388,29 @@ fn is_the_same_folder(one: &Path, other: &Path) -> bool {
     matches!((fs::canonicalize(one), fs::canonicalize(other)), (Ok(one), Ok(other)) if one == other)
 }
 
-fn carry_audio(from: &Path, to: &Path, file: &str) -> Result<(), StorageError> {
+fn carry_audio(from: &Path, to: &Path, file: &str, carried: &mut HashMap<FileIdentity, PathBuf>) -> Result<(), StorageError> {
+    let carry = |found: AudioFileFound| match carried.get(&found.identity) {
+        Some(copy) => linked_into_place(copy, to, file),
+        None => copied_into_place(&found.path, to, file).map(|()| {
+            carried.insert(found.identity, audio_file_in(to, file));
+        }),
+    };
     audio_file_to_read(from, file)
         .map_err(|e| e.to_string())
-        .and_then(|found| copied_into_place(&found.path, to, file))
+        .and_then(carry)
         .map_err(|why| StorageError::NotWritten(format!("the audio file {file} could not be copied: {why}")))
+}
+
+fn linked_into_place(copy: &Path, to: &Path, file: &str) -> Result<(), String> {
+    let named = audio_file_in(to, file);
+    if is_the_same_file(copy, &named) {
+        return Ok(());
+    }
+    put_into_its_folder(to, file, |unfinished| fs::hard_link(copy, unfinished))
+}
+
+fn is_the_same_file(one: &Path, other: &Path) -> bool {
+    matches!((fs::metadata(one), fs::metadata(other)), (Ok(a), Ok(b)) if identity_of(&a, one) == identity_of(&b, other))
 }
 
 pub const AUDIO_FOLDER: &str = "audio";
@@ -1413,13 +1432,17 @@ pub fn copy_audio_in(folder: &Path, from: &Path, file: &str) -> Result<(), Stora
 }
 
 fn copied_into_place(source: &Path, to: &Path, file: &str) -> Result<(), String> {
-    let (folders_inside, file_name) = file.rsplit_once('/').unwrap_or(("", file));
-    let folder = audio_file_in(to, folders_inside);
-    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    put_beside_then_move_into_place(&folder, file_name, &SAVING, |unfinished| {
+    put_into_its_folder(to, file, |unfinished| {
         fs::copy(source, unfinished)?;
         File::open(unfinished)?.sync_all()
     })
+}
+
+fn put_into_its_folder(to: &Path, file: &str, put: impl FnOnce(&Path) -> std::io::Result<()>) -> Result<(), String> {
+    let (folders_inside, file_name) = file.rsplit_once('/').unwrap_or(("", file));
+    let folder = audio_file_in(to, folders_inside);
+    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    put_beside_then_move_into_place(&folder, file_name, &SAVING, put)
 }
 
 fn check_opens_again(text: &str) -> Result<(), StorageError> {

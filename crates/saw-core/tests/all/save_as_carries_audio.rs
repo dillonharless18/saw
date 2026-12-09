@@ -174,3 +174,65 @@ fn a_project_whose_audio_file_is_gone_still_opens_and_saved_in_place_keeps_namin
     put(&folder, TAKE);
     assert_eq!(read_back(&folder, TAKE), bytes_of(TAKE));
 }
+
+fn a_take_a_bar_naming(files: &[impl AsRef<str>]) -> Project {
+    let mut project = four_four_bars_long(files.len() as u32);
+    let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
+    for (file, bar) in files.iter().zip(0..) {
+        let clip = project.add_clip(Clip::audio(BAR, source(file.as_ref())).named(&format!("Take {bar}")));
+        project.place_clip(vocals, clip, bar * BAR);
+    }
+    project
+}
+
+fn one_file_under_many_names(names: usize) -> (Project, Vec<String>) {
+    let files: Vec<String> = (0..names).map(|n| format!("audio/name {n}.wav")).collect();
+    (a_take_a_bar_naming(&files), files)
+}
+
+#[cfg(unix)]
+fn ordinary_files_and_their_bytes(folder: &Path) -> (usize, u64) {
+    use std::os::unix::fs::MetadataExt;
+    let mut inodes = std::collections::HashSet::new();
+    let entries = fs::read_dir(folder).unwrap().map(|entry| fs::symlink_metadata(entry.unwrap().path()).unwrap());
+    let ordinary: Vec<fs::Metadata> = entries.filter(fs::Metadata::is_file).collect();
+    let bytes = ordinary.iter().filter(|found| inodes.insert(found.ino())).map(fs::Metadata::len).sum();
+    (ordinary.len(), bytes)
+}
+
+#[cfg(unix)]
+#[test]
+fn every_name_for_one_audio_file_is_carried_as_one_copy_on_disk() {
+    let scratch = scratch("one-file-many-names");
+    let (old, new) = (scratch.join("Song.saw"), scratch.join("Song copy.saw"));
+    let (project, files) = one_file_under_many_names(60);
+    storage::save(&old, &project).unwrap();
+    put(&old, &files[0]);
+    std::os::unix::fs::symlink("name 0.wav", storage::audio_file_in(&old, &files[1])).unwrap();
+    for file in &files[2..] {
+        fs::hard_link(storage::audio_file_in(&old, &files[0]), storage::audio_file_in(&old, file)).unwrap();
+    }
+    let opened = storage::open(&old).unwrap();
+
+    storage::save_carrying_audio(Some(&old), &new, &opened).unwrap();
+
+    assert_eq!(ordinary_files_and_their_bytes(&new.join("audio")), (60, bytes_of(&files[0]).len() as u64));
+    for file in &files {
+        assert_eq!(read_back(&new, file), bytes_of(&files[0]), "{file}");
+    }
+    assert_eq!(storage::open(&new).unwrap(), project);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn names_of_one_audio_file_in_other_letter_cases_are_carried_as_the_one_file() {
+    let scratch = scratch("one-file-letter-cases");
+    let (old, new) = (scratch.join("Song.saw"), scratch.join("Song copy.saw"));
+    let project = a_take_a_bar_naming(&["audio/take.wav", "audio/TAKE.wav", "audio/Take.wav"]);
+    saved_with_its_audio(&old, &project, &["audio/take.wav"]);
+
+    storage::save_carrying_audio(Some(&old), &new, &project).unwrap();
+
+    assert_eq!(names_in(&new.join("audio")), vec!["take.wav"]);
+    assert_eq!(read_back(&new, "audio/Take.wav"), bytes_of("audio/take.wav"));
+}

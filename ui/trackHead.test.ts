@@ -23,6 +23,7 @@ describe("a track's head in the track list", () => {
 
   it("lets the sound menu give way so the name keeps a share of the row", () => {
     expect(declares(".track-list .track", "min-width", "40%")).toBe(true);
+    expect(declares(".track-name-box", "min-width", "40%")).toBe(true);
     expect(declares(".track-sound", "flex", "0 1 auto")).toBe(true);
     expect(declares(".track-sound", "min-width", "0")).toBe(true);
   });

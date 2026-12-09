@@ -701,7 +701,7 @@ button:disabled {
 
 .track-name-box {
   flex: 1;
-  min-width: 0;
+  min-width: 40%;
   font: inherit;
   color: var(--text);
   background: var(--bg);

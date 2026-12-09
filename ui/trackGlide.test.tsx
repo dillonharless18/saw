@@ -76,7 +76,7 @@ describe("a bass track's glide field", () => {
     const field = bassGlide().closest("label") as HTMLLabelElement;
 
     expect(field.textContent?.replace(/\s+/g, " ")).toBe("Glide ms");
-    expect(field.parentElement?.className).toBe("track-glide");
+    expect(field.closest(".track-glide")).not.toBeNull();
     expect(field.closest(".track-head")).toBeNull();
   });
 

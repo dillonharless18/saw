@@ -1,3 +1,4 @@
+use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::storage::{StorageError, UNTITLED, Writing, write_and_flush_to_disk, write_into_folder};
@@ -19,9 +20,17 @@ fn safe_for_a_file(name: &str) -> String {
 }
 
 pub fn export_midi(folder: &Path, project: &Project, name: &str) -> Result<PathBuf, StorageError> {
-    let file_name = midi_file_name(name);
-    write_into_folder(folder, &file_name, &EXPORTING, |unfinished| write_and_flush_to_disk(unfinished, &midi_file(project, name)))?;
+    let bytes = midi_file(project, name);
+    export_file(folder, &midi_file_name(name), |unfinished| write_bytes(unfinished, &bytes))
+}
+
+pub fn export_file(folder: &Path, file_name: &str, put: impl FnOnce(&Path) -> io::Result<()>) -> Result<PathBuf, StorageError> {
+    write_into_folder(folder, file_name, &EXPORTING, put)?;
     Ok(folder.join(file_name))
+}
+
+pub fn write_bytes(unfinished: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_and_flush_to_disk(unfinished, bytes)
 }
 
 #[cfg(test)]

@@ -998,7 +998,7 @@ pub use mix::{MASTER_AT_REST, REST_VOLUME, TrackSetting};
 pub use named_notes::{MAX_NAMED_NOTE_LINES, NamedNotesError};
 pub use sound::{AUDIO_WORD, PADS, Pad, SOUNDS, Sound, TrackKind};
 pub use picks::Picks;
-pub use plugin::PluginRef;
+pub use plugin::{AudioUnitId, FourCharCode, PluginFormat, PluginId, PluginIdRefused, PluginRef};
 pub use pitches_named::{BadName, NotesStartingInError};
 pub use notation::{BadLine, NOTE_NAMES, NotesError, RegionError, quoted_name};
 pub use record_input::RecordInput;

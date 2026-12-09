@@ -1,0 +1,131 @@
+use std::f32::consts::TAU;
+
+use crate::host::Format;
+use crate::plugin::{Frame, NoteAt, NoteEvent, Plugin, Refused, Setup};
+
+pub const FORMAT: Format = Format {
+    prefix: "fake",
+    load,
+};
+
+const TONE: &str = "tone";
+const PITCHES: usize = 128;
+const A4_HZ: f32 = 440.0;
+const A4_PITCH: f32 = 69.0;
+const SEMITONES_AN_OCTAVE: f32 = 12.0;
+const LOUDEST_SINE: f32 = 0.25;
+const MOST_VELOCITY: f32 = 127.0;
+const FULL_LEVEL: f32 = 1.0;
+
+fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
+    if name != TONE {
+        return Err(Refused(format!(
+            "the fake format has only {TONE:?}, not {name:?}"
+        )));
+    }
+    Ok(Box::new(Tone {
+        sines: [None; PITCHES],
+        sample_rate: setup.sample_rate as f32,
+        level: FULL_LEVEL,
+    }))
+}
+
+#[derive(Clone, Copy)]
+struct Sine {
+    phase: f32,
+    step: f32,
+    gain: f32,
+}
+
+struct Tone {
+    sines: [Option<Sine>; PITCHES],
+    sample_rate: f32,
+    level: f32,
+}
+
+fn level_from(state: &[u8]) -> Result<f32, Refused> {
+    let bytes: [u8; 4] = state.try_into().map_err(|_| {
+        Refused(format!(
+            "the fake tone's state is 4 bytes, not {}",
+            state.len()
+        ))
+    })?;
+    let level = f32::from_le_bytes(bytes);
+    if level.is_finite() && level >= 0.0 {
+        Ok(level)
+    } else {
+        Err(Refused(format!("the fake tone's level cannot be {level}")))
+    }
+}
+
+fn frame_within(note: &NoteAt, from: usize, frames: usize) -> usize {
+    usize::try_from(note.frame)
+        .unwrap_or(usize::MAX)
+        .clamp(from, frames)
+}
+
+impl Tone {
+    fn sine_of(&self, pitch: u8, velocity: u8) -> Sine {
+        let hz = A4_HZ * 2f32.powf((f32::from(pitch) - A4_PITCH) / SEMITONES_AN_OCTAVE);
+        Sine {
+            phase: 0.0,
+            step: hz / self.sample_rate,
+            gain: LOUDEST_SINE * f32::from(velocity) / MOST_VELOCITY,
+        }
+    }
+
+    fn hear(&mut self, event: NoteEvent) {
+        let (pitch, sine) = match event {
+            NoteEvent::On { pitch, velocity } => (pitch, Some(self.sine_of(pitch, velocity))),
+            NoteEvent::Off { pitch } => (pitch, None),
+        };
+        if let Some(held) = self.sines.get_mut(usize::from(pitch)) {
+            *held = sine;
+        }
+    }
+
+    fn play(&mut self, out: &mut [Frame]) {
+        for frame in out {
+            let mut sum = 0.0;
+            for sine in self.sines.iter_mut().flatten() {
+                sum += (sine.phase * TAU).sin() * sine.gain;
+                sine.phase = (sine.phase + sine.step).fract();
+            }
+            *frame = Frame::centred(sum * self.level);
+        }
+    }
+}
+
+impl Plugin for Tone {
+    fn render(&mut self, notes: &[NoteAt], out: &mut [Frame]) {
+        let mut from = 0;
+        for note in notes {
+            let at = frame_within(note, from, out.len());
+            self.play(&mut out[from..at]);
+            self.hear(note.event);
+            from = at;
+        }
+        self.play(&mut out[from..]);
+    }
+
+    fn state(&self) -> Vec<u8> {
+        self.level.to_le_bytes().to_vec()
+    }
+
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
+        self.level = level_from(state)?;
+        Ok(())
+    }
+
+    fn latency_frames(&self) -> u32 {
+        0
+    }
+
+    fn tail_frames(&self) -> u32 {
+        0
+    }
+
+    fn reset(&mut self) {
+        self.sines = [None; PITCHES];
+    }
+}

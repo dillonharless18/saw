@@ -101,6 +101,13 @@ _Avoid_: FX, processor, plugin (a plugin is someone else's program, which may be
 A program from another maker that SAW loads to play a track's notes (its instrument) or to change its sound (one of its effects). The project keeps each one as its id and its saved state, `PluginRef` in `saw-core`, and never looks inside the state. A track's plugin instrument is not the same thing as an instrument track.
 _Avoid_: AU, VST (formats a plugin comes in), extension
 
+**Plugin id**:
+The text that says which plugin a track uses, its format first and then that format's own parts, such as `au:aumu:dls :appl` for an Audio Unit (its type, subtype and maker). The core reads it as `PluginId` and, for now, refuses any format but Audio Units with a reason.
+
+**Plugin host**:
+The part of SAW that loads one plugin by its id and plays it a block at a time: it hands the plugin the block's notes, each at its frame, and gets and sets the plugin's state as bytes. It knows a format only by the prefix of the id, so its interface and its messages name no format. The code is the `saw-plugin-host` crate, whose fake format (`fake:tone`) plays a plain tone per note for tests.
+_Avoid_: plugin server, sandbox
+
 **Master volume**:
 The Master fader at the foot of the track list, from 0 (silent) to 100 (as written, where it rests). It turns down everything heard, the pad preview included, ahead of the limiter, and cannot make anything louder. A drag of it is one undo step. Exported stems leave it out.
 _Avoid_: main volume, output gain, master level (the level is what the engine hears from the volume)

@@ -1,0 +1,58 @@
+use std::fmt;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoteEvent {
+    On { pitch: u8, velocity: u8 },
+    Off { pitch: u8 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NoteAt {
+    pub frame: u32,
+    pub event: NoteEvent,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Frame {
+    pub left: f32,
+    pub right: f32,
+}
+
+impl Frame {
+    pub const SILENCE: Frame = Frame {
+        left: 0.0,
+        right: 0.0,
+    };
+
+    pub fn centred(sample: f32) -> Frame {
+        Frame {
+            left: sample,
+            right: sample,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Setup {
+    pub sample_rate: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refused(pub String);
+
+impl fmt::Display for Refused {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+pub trait Plugin: Send {
+    fn render(&mut self, notes: &[NoteAt], out: &mut [Frame]);
+    fn state(&self) -> Vec<u8>;
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused>;
+    fn latency_frames(&self) -> u32;
+    fn tail_frames(&self) -> u32;
+    fn reset(&mut self);
+}

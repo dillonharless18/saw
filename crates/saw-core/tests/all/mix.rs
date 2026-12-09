@@ -294,10 +294,10 @@ fn the_model_mutes_solos_and_sets_the_volume_of_a_track_by_name_in_one_go() {
     let bass = &s.project().tracks()[1];
     assert!(bass.muted && !bass.soloed);
     assert_eq!(bass.volume, 0.6 * REST_VOLUME);
-    assert_eq!(done, ["\"Bass\" muted", "\"Bass\" volume 100% → 60%"]);
+    assert_eq!(done, ["Muted \"Bass\"", "Volume \"Bass\" 100% → 60%"]);
 
     let done = s.mix_track(MixChange { muted: Some(false), soloed: Some(true), ..asking_nothing_of("Bass") }).unwrap();
-    assert_eq!(done, ["\"Bass\" unmuted", "\"Bass\" soloed"]);
+    assert_eq!(done, ["Unmuted \"Bass\"", "Soloed \"Bass\""]);
     assert_eq!(levels_in_list_order(&s), [0.0, 0.36, 0.0], "the bass alone, at its volume");
 }
 
@@ -350,7 +350,7 @@ fn only_what_changed_is_said() {
 
     let done = s.mix_track(MixChange { muted: Some(true), soloed: Some(true), ..asking_nothing_of("Bass") }).unwrap();
 
-    assert_eq!(done, ["\"Bass\" soloed"]);
+    assert_eq!(done, ["Soloed \"Bass\""]);
 }
 
 #[test]
@@ -435,7 +435,7 @@ fn unsoloing_a_track_says_it_is_no_longer_soloed() {
 
     let done = s.mix_track(MixChange { soloed: Some(false), ..asking_nothing_of("Bass") }).unwrap();
 
-    assert_eq!(done, ["\"Bass\" no longer soloed"]);
+    assert_eq!(done, ["Unsoloed \"Bass\""]);
 }
 
 #[test]

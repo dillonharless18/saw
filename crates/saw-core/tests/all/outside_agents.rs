@@ -472,7 +472,7 @@ fn each_change_an_app_makes_applies_at_once() {
     assert_eq!(track_names(&s), ["Synth", "Low end"]);
     assert_eq!(clips_on_synth(&s), 2);
     assert!(s.project().tracks()[1].muted);
-    assert_eq!(mixed, ["\"Low end\" muted"]);
+    assert_eq!(mixed, ["Muted \"Low end\""]);
 }
 
 #[test]
@@ -515,7 +515,7 @@ fn each_change_an_app_makes_records_the_app() {
     expected.push((app(ZED), None));
     assert_eq!(recorded, expected);
     assert_eq!(s.app_changes()[0].changes, made[0].changes);
-    assert_eq!(s.app_changes()[4].changes, ["\"Synth\" volume 100% → 50%"]);
+    assert_eq!(s.app_changes()[4].changes, ["Volume \"Synth\" 100% → 50%"]);
 }
 
 #[test]

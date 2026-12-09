@@ -53,7 +53,7 @@ fn a_change_after_the_apps_proposal_was_accepted_says_so_first() {
     let told = called(&mut s, "mix_track", json!({ "track": "Synth", "volume": 50 })).unwrap();
 
     assert!(told.starts_with("The user accepted your last proposal, number 1"), "{told}");
-    assert!(told.ends_with("Done: \"Synth\" volume 100% → 50%. It took effect at once and the user sees it in SAW's track list. It is not an undo step: to take it back, set it back."), "{told}");
+    assert!(told.ends_with("Done: Volume \"Synth\" 100% → 50%. It took effect at once and the user sees it in SAW's track list. It is not an undo step: to take it back, set it back."), "{told}");
 }
 
 #[test]
@@ -144,6 +144,6 @@ fn a_mix_change_is_said_to_be_an_undo_step_only_while_the_user_has_made_it_one()
     let on = called(&mut s, "mix_track", json!({ "track": "Synth", "volume": 40 })).unwrap();
 
     assert!(off.ends_with("It is not an undo step: to take it back, set it back."), "{off}");
-    assert!(on.ends_with("Done: \"Synth\" volume 50% → 40%. It took effect at once and the user sees it in SAW's track list. It is one undo step: the user can undo it in SAW."), "{on}");
+    assert!(on.ends_with("Done: Volume \"Synth\" 50% → 40%. It took effect at once and the user sees it in SAW's track list. It is one undo step: the user can undo it in SAW."), "{on}");
     assert_eq!(s.done_step_ids().len(), 1);
 }

@@ -263,9 +263,9 @@ describe("outside work in the chat", () => {
   });
 
   it("names the app, and shows a mix change as a step line", () => {
-    expect(withOutsideWork([said], { ...nothing, steps: ['"Synth" muted'] }, 2)).toEqual([
+    expect(withOutsideWork([said], { ...nothing, steps: ['Muted "Synth"'] }, 2)).toEqual([
       said,
-      { id: 2, from: "notice", text: "From Cursor", app: "Cursor", proposal: undefined, settings: undefined, steps: ['"Synth" muted'] },
+      { id: 2, from: "notice", text: "From Cursor", app: "Cursor", proposal: undefined, settings: undefined, steps: ['Muted "Synth"'] },
     ]);
   });
 

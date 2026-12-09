@@ -1,4 +1,4 @@
-import { AUDIO, isBringBackRefused, type AudioPicked, type Bridge, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView } from "../bridge";
+import { AUDIO, isBringBackRefused, type AudioPicked, type Bridge, type MixResult, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView } from "../bridge";
 import { messageOf } from "../errors";
 import { HARD_SIDE } from "../pan";
 import { MOST_REVERB } from "../reverbSettings";
@@ -694,7 +694,15 @@ export function copyBarsTool(
   };
 }
 
-export function mixTrackTool(bridge: Pick<Bridge, "mixTrack" | "toolRequest">, onChanged: (project: ProjectView) => void): Tool {
+export function steppedMix({ step, ...made }: MixResult): SettingsResult | null {
+  return step === null ? null : { ...made, step };
+}
+
+export function mixTrackTool(
+  bridge: Pick<Bridge, "mixTrack" | "toolRequest">,
+  onChanged: (project: ProjectView) => void,
+  onApplied: (result: SettingsResult) => void,
+): Tool {
   return {
     spec: {
       name: "mix_track",
@@ -729,7 +737,11 @@ export function mixTrackTool(bridge: Pick<Bridge, "mixTrack" | "toolRequest">, o
       },
     },
     async run(input) {
-      return summaryOnceDone(bridge.mixTrack(await fromCore(askedOf(bridge, "mix_track", input))), ({ project }) => onChanged(project));
+      return summaryOnceDone(bridge.mixTrack(await fromCore(askedOf(bridge, "mix_track", input))), (mixed) => {
+        const stepped = steppedMix(mixed);
+        if (stepped) onApplied(stepped);
+        else onChanged(mixed.project);
+      });
     },
   };
 }
@@ -1019,7 +1031,7 @@ export function claudeTools({
     setProjectTool(bridge, onApplied, scales),
     changeTrackTool(bridge, onApplied, sounds),
     changeClipTool(bridge, onApplied, pickAudio),
-    mixTrackTool(bridge, onMixed),
+    mixTrackTool(bridge, onMixed, onApplied),
     setViewTool(bridge, onView, onSelected),
     setNotesBehindTool(bridge, onView),
     pickVariationTool(bridge, onPicked),

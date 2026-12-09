@@ -447,7 +447,7 @@ async fn an_app_changes_the_tempo_tracks_a_clip_and_the_mix_at_once(version: Ver
     assert!(renamed.starts_with("Done: Renamed the track \"Bass\" to \"Low end\""), "{renamed}");
     assert!(split.starts_with("Done: Split"), "{split}");
     assert!(!refused, "{muted}");
-    assert!(muted.starts_with("Done: \"Low end\" muted. It took effect at once"), "{muted}");
+    assert!(muted.starts_with("Done: Muted \"Low end\". It took effect at once"), "{muted}");
     let s = session.lock().unwrap();
     assert_eq!(s.project().tempo_bpm(), 100.0);
     assert_eq!(s.project().tracks().iter().map(|track| track.name.as_str()).collect::<Vec<_>>(), ["Synth", "Low end"]);
@@ -1255,7 +1255,7 @@ async fn the_window_is_told_of_each_change_an_app_makes(version: Version) {
             OutsideWork { proposal: Some(1), ..by_cursor() },
             by_cursor(),
             OutsideWork { settings: vec![SteppedChange { step: steps[0], changes: vec!["Tempo 96 → 100 bpm".to_string()] }], ..by_cursor() },
-            OutsideWork { mixed: vec!["\"Synth\" muted".to_string()], ..by_cursor() },
+            OutsideWork { mixed: vec!["Muted \"Synth\"".to_string()], ..by_cursor() },
             OutsideWork { settings: vec![SteppedChange { step: steps[1], changes: added }], ..by_cursor() },
             OutsideWork { settings: vec![SteppedChange { step: steps[2], changes: split }], ..by_cursor() },
             by_cursor(),

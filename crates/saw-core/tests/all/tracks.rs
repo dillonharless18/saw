@@ -1090,7 +1090,7 @@ fn what_a_mix_changed_names_the_track_as_one_escaped_string() {
 
     let said = s.mix_track(MixChange { track: ODD_TRACK, muted: Some(true), soloed: Some(true), volume_percent: Some(50) }).unwrap().join("\n");
 
-    holds_each_only_as_one_escaped_string(&said, &[ODD_TRACK], &[&format!("{ODD_TRACK_QUOTED} muted"), &format!("{ODD_TRACK_QUOTED} soloed")]);
+    holds_each_only_as_one_escaped_string(&said, &[ODD_TRACK], &[&format!("Muted {ODD_TRACK_QUOTED}"), &format!("Soloed {ODD_TRACK_QUOTED}")]);
 }
 
 #[test]

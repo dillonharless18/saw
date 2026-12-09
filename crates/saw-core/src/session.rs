@@ -987,13 +987,14 @@ impl MixChange<'_> {
 }
 
 fn mix_settings(change: &MixChange, was_percent: u8) -> Vec<(TrackSetting, String)> {
+    let track = quoted_name(change.track);
     [
-        change.muted.map(|on| (TrackSetting::Muted(on), mute_said(on).to_string())),
-        change.soloed.map(|on| (TrackSetting::Soloed(on), solo_said(on).to_string())),
+        change.muted.map(|on| (TrackSetting::Muted(on), format!("{} {track}", mute_said(on)))),
+        change.soloed.map(|on| (TrackSetting::Soloed(on), format!("{} {track}", solo_said(on)))),
         change
             .volume_percent
             .filter(|percent| *percent != was_percent)
-            .map(|percent| (volume_setting(percent), format!("volume {was_percent}% → {percent}%"))),
+            .map(|percent| (volume_setting(percent), format!("Volume {track} {was_percent}% → {percent}%"))),
     ]
     .into_iter()
     .flatten()
@@ -1009,11 +1010,11 @@ fn mix_undo_in_words(undoable: bool) -> &'static str {
 }
 
 fn mute_said(on: bool) -> &'static str {
-    if on { "muted" } else { "unmuted" }
+    if on { "Muted" } else { "Unmuted" }
 }
 
 fn solo_said(on: bool) -> &'static str {
-    if on { "soloed" } else { "no longer soloed" }
+    if on { "Soloed" } else { "Unsoloed" }
 }
 
 fn volume_setting(percent: u8) -> TrackSetting {
@@ -1425,7 +1426,7 @@ impl Session {
         self.mix_track_stepped(change).map(|done| done.changes)
     }
 
-    pub(crate) fn mix_track_stepped(&mut self, change: MixChange) -> Result<MixDone, MixError> {
+    pub fn mix_track_stepped(&mut self, change: MixChange) -> Result<MixDone, MixError> {
         let track = self.track_or(change.track, |name, known| MixError::UnknownTrack { name, known })?;
         let (id, was_percent) = (track.id, track.volume_percent());
         let as_it_is = MixError::AlreadySo {
@@ -1443,8 +1444,8 @@ impl Session {
         if changing.is_empty() {
             return Err(as_it_is);
         }
-        let changes = changing.iter().map(|(_, said)| format!("{} {said}", quoted_name(change.track))).collect();
-        let settings = changing.into_iter().map(|(setting, _)| setting);
+        let (settings, changes): (Vec<TrackSetting>, Vec<String>) = changing.into_iter().unzip();
+        let settings = settings.into_iter();
         let step = if self.mix_changes_undoable { Some(self.apply_mix_as_one_step(id, settings)) } else { self.apply_mix_outside_undo(id, settings) };
         Ok(MixDone { changes, step })
     }

@@ -58,6 +58,7 @@ import type {
   VariationView,
   WhySetAside,
   WriteResult,
+  MixResult,
 } from "../bridge";
 import { HARD_SIDE, PAN_CENTRE, panInWords } from "../pan";
 import { MOST_SENT, NOTHING_SENT } from "../reverbSend";
@@ -641,6 +642,15 @@ function listenedBy<T>(setEmit: (emit: (value: T) => void) => void) {
   };
 }
 
+function mixLines({ track, muted, soloed, volumePercent }: MixChange, wasPercent: number): string[] {
+  const named = `"${track}"`;
+  return [
+    muted === null ? null : `${muted ? "Muted" : "Unmuted"} ${named}`,
+    soloed === null ? null : `${soloed ? "Soloed" : "Unsoloed"} ${named}`,
+    volumePercent === null ? null : `Volume ${named} ${wasPercent}% → ${volumePercent}%`,
+  ].filter((line) => line !== null);
+}
+
 export function createFakeBridge(project: ProjectView = emptyProject) {
   let transport: TransportView = { playing: false, recording: false };
   let afterSteps = project;
@@ -1125,7 +1135,8 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
     mixCalls: [] as MixChange[],
     refuseMix: null as string | null,
-    async mixTrack(change: MixChange): Promise<WriteResult> {
+    mixChangesUndoable: false,
+    async mixTrack(change: MixChange): Promise<MixResult> {
       fake.mixCalls.push(change);
       if (fake.refuseMix !== null) throw fake.refuseMix;
       const set: Partial<TrackView> = {
@@ -1133,8 +1144,14 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         ...(change.soloed === null ? {} : { soloed: change.soloed }),
         ...(change.volumePercent === null ? {} : { volume: (change.volumePercent / 100) * REST_VOLUME }),
       };
+      const was = afterMixing.tracks.find(named(change.track));
+      const changes = mixLines(change, Math.round(((was?.volume ?? REST_VOLUME) / REST_VOLUME) * 100));
       afterMixing = { ...afterMixing, unsaved: true, tracks: afterMixing.tracks.map((t) => (t.name === change.track ? { ...t, ...set } : t)) };
-      return { summary: `Done: "${change.track}" set.`, project: afterMixing };
+      const summary = `Done: "${change.track}" set.`;
+      if (!fake.mixChangesUndoable) return { summary, changes, step: null, project: afterMixing };
+      stepsMade += 1;
+      afterMixing = { ...afterMixing, doneSteps: [...afterMixing.doneSteps, stepsMade], redoStep: null };
+      return { summary, changes, step: stepsMade, project: afterMixing };
     },
     copyCalls: [] as BarsCopy[],
     refuseCopy: null as string | null,

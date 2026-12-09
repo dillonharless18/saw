@@ -312,13 +312,16 @@ describe("what Claude is told about the glide time", () => {
 });
 
 describe("a track Claude mutes", () => {
-  it("is muted at once, as the track list shows, with no card: it is not a step to undo", async () => {
-    const mutes: Script[] = [
-      asks({ id: "m1", name: "mix_track", input: { track: "Synth", muted: true, soloed: null, volume: null } }),
-      says("I muted the synth."),
-    ];
+  const mixCall = (id: string, input: object): ToolCall => ({
+    id,
+    name: "mix_track",
+    input: { track: "Synth", muted: null, soloed: null, volume: null, ...input },
+  });
+  const mutes: Script[] = [asks(mixCall("m1", { muted: true })), says("I muted the synth.")];
+  const mute = () => screen.getByRole("button", { name: "Synth: mute" });
+
+  it("is muted at once, as the track list shows, with no card while its mix changes are not undo steps", async () => {
     const { bridge, user } = await renderApp(mutes);
-    const mute = () => screen.getByRole("button", { name: "Synth: mute" });
     expect(mute().getAttribute("aria-pressed")).toBe("false");
 
     await askClaude(user, "mute the synth", "I muted the synth.");
@@ -326,6 +329,35 @@ describe("a track Claude mutes", () => {
     expect(bridge.mixCalls).toEqual([{ track: "Synth", muted: true, soloed: null, volumePercent: null }]);
     expect(mute().getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByRole("group", { name: "Project changed" })).toBeNull();
+  });
+
+  it("has a card with Undo while its mix changes are undo steps, and the card's Undo unmutes it", async () => {
+    const bridge = createFakeBridge(project);
+    bridge.mixChangesUndoable = true;
+    const { user } = await renderApp(mutes, bridge);
+
+    await askClaude(user, "mute the synth", "I muted the synth.");
+
+    const shown = await card();
+    expect(within(shown).getByText('Muted "Synth"')).toBeTruthy();
+    expect(mute().getAttribute("aria-pressed")).toBe("true");
+    await user.click(within(shown).getByRole("button", { name: "Undo" }));
+    expect(bridge.stepUndoCalls).toEqual([FIRST_STEP]);
+    await waitFor(() => expect(mute().getAttribute("aria-pressed")).toBe("false"));
+    expect(within(await card()).getByText(/Undone/)).toBeTruthy();
+  });
+
+  it("gives a solo and a volume change each a card worded as the other settings cards are", async () => {
+    const bridge = createFakeBridge(project);
+    bridge.mixChangesUndoable = true;
+    const solosAndTurnsDown: Script[] = [asks(mixCall("m1", { soloed: true })), asks(mixCall("m2", { volume: 60 })), says("Soloed and turned down.")];
+    const { user } = await renderApp(solosAndTurnsDown, bridge);
+
+    await askClaude(user, "solo the synth and turn it down", "Soloed and turned down.");
+
+    const cards = await screen.findAllByRole("group", { name: "Project changed" });
+    expect(cards.map((each) => each.querySelector("li")?.textContent)).toEqual(['Soloed "Synth"', 'Volume "Synth" 100% → 60%']);
+    expect(cards.map((each) => within(each).queryByRole("button", { name: "Undo" }) !== null)).toEqual([false, true]);
   });
 });
 

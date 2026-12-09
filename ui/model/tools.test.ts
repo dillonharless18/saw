@@ -1656,7 +1656,7 @@ describe("the mix_track tool", () => {
   const HALF = 50;
 
   it("says whether it is an undo step is the Edit menu's switch, told in the user's message", () => {
-    const { description } = mixTrackTool(createFakeBridge(), () => {}).spec;
+    const { description } = mixTrackTool(createFakeBridge(), () => {}, () => {}).spec;
 
     expect(description).toContain("Whether it is an undo step the user sets in the Edit menu (Undo Claude's Mix Changes)");
     expect(description).toContain("the user's message says which way it is set");
@@ -1666,7 +1666,7 @@ describe("the mix_track tool", () => {
   it("sets what the model names and leaves the rest, and reports the project and the core's summary", async () => {
     const bridge = createFakeBridge();
     const seen: boolean[] = [];
-    const tool = mixTrackTool(bridge, (project) => seen.push(project.unsaved));
+    const tool = mixTrackTool(bridge, (project) => seen.push(project.unsaved), () => {});
 
     const result = await tool.run(call({ muted: true, volume: HALF }));
     await tool.run(call({ soloed: false }));
@@ -1681,7 +1681,7 @@ describe("the mix_track tool", () => {
 
   it("refuses malformed input without the core acting on it", async () => {
     const bridge = createFakeBridge();
-    const tool = mixTrackTool(bridge, () => {});
+    const tool = mixTrackTool(bridge, () => {}, () => {});
     const malformed = [
       null,
       call({}),
@@ -1702,7 +1702,7 @@ describe("the mix_track tool", () => {
     bridge.refuseMix = 'nothing was changed: there is no track named "Bass". The tracks are: "Synth".';
     const seen: unknown[] = [];
 
-    await expect(mixTrackTool(bridge, (project) => seen.push(project)).run(call({ muted: true }))).rejects.toThrow(
+    await expect(mixTrackTool(bridge, (project) => seen.push(project), () => {}).run(call({ muted: true }))).rejects.toThrow(
       'there is no track named "Bass"',
     );
     expect(seen).toEqual([]);
@@ -1713,12 +1713,12 @@ describe("the mix_track tool", () => {
     bridge.refuseMix = "nothing was changed: a track's volume is from 0 (silent) to 100. A track cannot be made louder than written: turn the others down.";
     const PAST_THE_TOP = 120;
 
-    await expect(mixTrackTool(bridge, () => {}).run(call({ volume: PAST_THE_TOP }))).rejects.toThrow("turn the others down");
+    await expect(mixTrackTool(bridge, () => {}, () => {}).run(call({ volume: PAST_THE_TOP }))).rejects.toThrow("turn the others down");
     expect(bridge.mixCalls).toEqual([{ track: "Bass", muted: null, soloed: null, volumePercent: PAST_THE_TOP }]);
   });
 
   it("has a schema strict tool use accepts", () => {
-    const { inputSchema } = mixTrackTool(createFakeBridge(), () => {}).spec;
+    const { inputSchema } = mixTrackTool(createFakeBridge(), () => {}, () => {}).spec;
     expect(inputSchema).toMatchObject({ required: ["track", "muted", "soloed", "volume"], additionalProperties: false });
   });
 });
@@ -2161,7 +2161,7 @@ describe("a field of a tool that is not in use", () => {
   it("is a word for a switch (on, off, unchanged) and -1 for a volume, 0 being silence", async () => {
     const LEAVE_VOLUME = -1;
     const bridge = createFakeBridge();
-    const mix = mixTrackTool(bridge, () => {});
+    const mix = mixTrackTool(bridge, () => {}, () => {});
     await mix.run({ track: "Bass", muted: "on", soloed: LEFT_AS_IT_IS, volume: LEAVE_VOLUME });
     await mix.run({ track: "Bass", muted: LEFT_AS_IT_IS, soloed: "off", volume: 0 });
     const asked: ViewChange[] = [];
@@ -2187,7 +2187,7 @@ describe("a field of a tool that is not in use", () => {
   it("is refused when it is none of those: a switch that is some other word", async () => {
     const bridge = createFakeBridge();
 
-    await expect(mixTrackTool(bridge, () => {}).run({ track: "Bass", muted: "yes", soloed: LEFT_AS_IT_IS, volume: -1 })).rejects.toThrow(
+    await expect(mixTrackTool(bridge, () => {}, () => {}).run({ track: "Bass", muted: "yes", soloed: LEFT_AS_IT_IS, volume: -1 })).rejects.toThrow(
       "INVALID_INPUT",
     );
     expect(bridge.mixCalls).toEqual([]);

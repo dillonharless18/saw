@@ -3,7 +3,7 @@ use std::time::SystemTime;
 
 use saw_core::tool_input::{ClipChangeAsked, MixAsked, SettingsAsked, TrackChangeAsked};
 use saw_core::{
-    BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, KeyChange, NoteRef, NotesWrite, Picked, PickedAudio, Proposal, Session, SettingsChange, Track, TrackId, Transform,
+    BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesWrite, Picked, PickedAudio, Proposal, Session, SettingsChange, Track, TrackId, Transform,
     TransformTarget, Variation, open_proposal_set_aside_in_words, quoted_name,
 };
 use serde::{Deserialize, Serialize};
@@ -18,6 +18,26 @@ pub(crate) struct SettingsResult {
     changes: Vec<String>,
     step: u64,
     project: ProjectView,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MixResult {
+    summary: String,
+    changes: Vec<String>,
+    step: Option<u64>,
+    project: ProjectView,
+}
+
+impl MixResult {
+    fn of(done: MixDone, session: &Session) -> Self {
+        MixResult {
+            summary: mix_summary(&done.changes, done.step.is_some()),
+            changes: done.changes,
+            step: done.step,
+            project: ProjectView::of(session),
+        }
+    }
 }
 
 fn done_words(changes: &[String]) -> String {
@@ -331,7 +351,7 @@ fn clip_change_asked(state: &AppState, change: ClipChangeAsked) -> Result<Settin
 
 fn mix_summary(done: &[String], undoable: bool) -> String {
     let undo = if undoable {
-        "It is saved with the project and is one undo step: the user can undo it with Command-Z."
+        "It is saved with the project and is one undo step: the user can undo it with Command-Z or with the Undo on its card in the chat."
     } else {
         "It is saved with the project but is not an undo step: to take it back, set it back."
     };
@@ -339,15 +359,15 @@ fn mix_summary(done: &[String], undoable: bool) -> String {
 }
 
 #[tauri::command]
-pub(crate) fn mix_track(state: tauri::State<'_, AppState>, change: MixAsked) -> Result<WriteResult, String> {
+pub(crate) fn mix_track(state: tauri::State<'_, AppState>, change: MixAsked) -> Result<MixResult, String> {
     mix_asked(&state, change)
 }
 
-fn mix_asked(state: &AppState, change: MixAsked) -> Result<WriteResult, String> {
+fn mix_asked(state: &AppState, change: MixAsked) -> Result<MixResult, String> {
     let mut session = lock(&state.session, "session")?;
-    let done = session.mix_track(change.as_change()).map_err(|e| e.to_string())?;
+    let done = session.mix_track_stepped(change.as_change()).map_err(|e| e.to_string())?;
     play_session(state, &session)?;
-    Ok(WriteResult::of(mix_summary(&done, session.mix_changes_are_undo_steps()), &session))
+    Ok(MixResult::of(done, &session))
 }
 
 #[derive(Deserialize)]
@@ -1391,6 +1411,31 @@ mod tests {
         );
     }
 
+    fn first_track_muted(undoable: bool) -> serde_json::Value {
+        let mut session = demo_session();
+        session.set_mix_changes_undoable(undoable);
+        let track = session.project().tracks()[0].name.clone();
+        let done = session.mix_track_stepped(MixChange { track: &track, muted: Some(true), soloed: None, volume_percent: None }).unwrap();
+        serde_json::to_value(MixResult::of(done, &session)).unwrap()
+    }
+
+    #[test]
+    fn a_mix_change_that_is_an_undo_step_comes_back_with_its_step_and_card_lines() {
+        let result = first_track_muted(true);
+
+        assert!(result["step"].is_u64(), "{result}");
+        assert_eq!(result["changes"], serde_json::json!(["Muted \"Synth\""]));
+        assert!(result["summary"].as_str().unwrap().contains("is one undo step"), "{result}");
+    }
+
+    #[test]
+    fn a_mix_change_that_is_not_an_undo_step_comes_back_with_no_step() {
+        let result = first_track_muted(false);
+
+        assert!(result["step"].is_null(), "{result}");
+        assert!(result["summary"].as_str().unwrap().contains("is not an undo step"), "{result}");
+    }
+
     #[test]
     fn a_mix_summary_says_the_change_is_saved_and_whether_it_is_an_undo_step() {
         let done = ["Muted \"Bass\"".to_string(), "Volume 60%".to_string()];
@@ -1402,7 +1447,8 @@ mod tests {
         assert_eq!(
             mix_summary(&done, true),
             "Done: Muted \"Bass\"; Volume 60%. It took effect at once and the user sees it in the track list. It is \
-             saved with the project and is one undo step: the user can undo it with Command-Z."
+             saved with the project and is one undo step: the user can undo it with Command-Z or with the Undo on its card \
+             in the chat."
         );
     }
 

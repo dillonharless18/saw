@@ -198,6 +198,13 @@ export interface SettingsResult {
   project: ProjectView;
 }
 
+export interface MixResult {
+  summary: string;
+  changes: string[];
+  step: StepId | null;
+  project: ProjectView;
+}
+
 export interface StepUndoResult extends EditResult {
   undone: boolean;
 }
@@ -544,7 +551,7 @@ export interface Bridge {
   notesStartingIn(trackId: TrackId, startTick: Tick, endTick: Tick, pitches: string): Promise<NoteRef[]>;
   notesNamed(trackId: TrackId, lines: string): Promise<NoteRef[]>;
   writeNotes(write: NotesWrite): Promise<WriteResult>;
-  mixTrack(change: MixChange): Promise<WriteResult>;
+  mixTrack(change: MixChange): Promise<MixResult>;
   copyBars(copy: BarsCopy): Promise<WriteResult>;
   transformNotes(request: NotesTransform): Promise<WriteResult>;
   acceptProposal(id: ProposalId): Promise<AcceptResult>;
@@ -653,7 +660,7 @@ export const tauriBridge: Bridge = {
   writeNotes: (write) => invoke<WriteResult>("write_notes", { write }),
   transformNotes: (request) => invoke<WriteResult>("transform_notes", { request }),
   copyBars: (copy) => invoke<WriteResult>("copy_bars", { copy }),
-  mixTrack: (change) => invoke<WriteResult>("mix_track", { change }),
+  mixTrack: (change) => invoke<MixResult>("mix_track", { change }),
   acceptProposal: (id) => invoke<AcceptResult>("accept_proposal", { id }),
   rejectProposal: () => invoke<ProjectView>("reject_proposal"),
   bringBack: (id) => invoke<WriteResult>("bring_back", { id }),

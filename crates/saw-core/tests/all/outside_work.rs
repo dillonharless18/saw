@@ -73,7 +73,7 @@ fn an_apps_stepped_changes_and_mix_are_its_work() {
 
     let stepped = s.done_step_ids()[0];
     assert_eq!(work.settings, [SteppedChange { step: stepped, changes: vec!["Tempo 120 → 90 bpm".to_string()] }]);
-    assert_eq!(work.mixed, ["\"Synth\" muted"]);
+    assert_eq!(work.mixed, ["Muted \"Synth\""]);
 }
 
 #[test]

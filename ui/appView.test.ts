@@ -9,6 +9,7 @@ import {
   latestStepOf,
   onScreenOf,
   proposedTracksOf,
+  mixOf,
   soundsOf,
   undoHistoryOf,
   gridLabel,
@@ -29,6 +30,8 @@ import {
 } from "./appView";
 import type { NoteView, ProjectView } from "./bridge";
 import { track } from "./testing/fakeBridge";
+import { MASTER_AT_REST } from "./MasterRow";
+import { REVERB_AT_REST } from "./reverbSettings";
 import { high, low, openProposal, project, ref } from "./testing/rollFixture";
 import { showTrack } from "./tracks";
 
@@ -221,5 +224,10 @@ describe("the project as a whole", () => {
   it("has its sounds, or none before it has said", () => {
     expect(soundsOf(project)).toBe(project.sounds);
     expect(soundsOf(null)).toEqual([]);
+  });
+
+  it("has its mix, or the master and the reverb at rest before it has loaded", () => {
+    expect(mixOf({ ...project, masterVolume: 80, reverbSize: 30, reverbMix: 20 })).toEqual({ masterVolume: 80, reverbSize: 30, reverbMix: 20 });
+    expect(mixOf(null)).toEqual({ masterVolume: MASTER_AT_REST, reverbSize: REVERB_AT_REST, reverbMix: REVERB_AT_REST });
   });
 });

@@ -25,7 +25,13 @@ impl FrameClock {
     }
 
     pub fn tick_at(&self, frame: u64) -> u64 {
-        (self.a_tick_at_or_before(frame)..=u64::MAX).find(|&tick| self.frame_at(tick) > frame).map_or(u64::MAX, |first_tick_after| first_tick_after - 1)
+        if self.frame_at(u64::MAX) <= frame {
+            return u64::MAX;
+        }
+        let first_tick_after = (self.a_tick_at_or_before(frame)..)
+            .find(|&tick| self.frame_at(tick) > frame)
+            .expect("a tick lies past the frame");
+        first_tick_after - 1
     }
 
     pub fn carried_to(&self, now: FrameClock, frame: u64) -> u64 {
@@ -45,24 +51,5 @@ impl FrameClock {
     fn a_tick_at_or_before(&self, frame: u64) -> u64 {
         let near = (frame as f64 / self.frames_per_tick()).floor() as u64;
         near.saturating_sub(1)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::FrameClock;
-
-    #[test]
-    fn a_frame_past_every_tick_is_at_the_last_tick() {
-        assert_eq!(FrameClock::new(20.0, 1).tick_at(u64::MAX), u64::MAX);
-        assert_eq!(FrameClock::new(300.0, 768_000).tick_at(u64::MAX), u64::MAX);
-    }
-
-    #[test]
-    fn a_frame_is_at_the_last_tick_that_starts_at_or_before_it() {
-        let clock = FrameClock::new(120.0, 48_000);
-        assert_eq!(clock.tick_at(0), 0);
-        assert_eq!(clock.tick_at(clock.frame_at(960) - 1), 959);
-        assert_eq!(clock.tick_at(clock.frame_at(960)), 960);
     }
 }

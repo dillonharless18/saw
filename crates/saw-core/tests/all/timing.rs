@@ -156,3 +156,9 @@ fn a_clock_at_a_sample_rate_of_nothing_has_no_frames() {
     assert!(!FrameClock::new(120.0, no_device_rate).has_frames());
     assert!(FrameClock::new(120.0, SAMPLE_RATE).has_frames());
 }
+
+#[test]
+fn a_frame_past_every_tick_is_at_the_last_tick() {
+    assert_eq!(FrameClock::new(MIN_TEMPO, 1).tick_at(u64::MAX), u64::MAX);
+    assert_eq!(FrameClock::new(MAX_TEMPO, 768_000).tick_at(u64::MAX), u64::MAX);
+}

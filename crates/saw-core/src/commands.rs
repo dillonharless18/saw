@@ -671,6 +671,23 @@ pub(crate) fn clip_words(clip: &Clip) -> String {
     if clip.is_audio() { format!("the audio clip {}", quoted_name(clip.name())) } else { quoted_name(clip.name()) }
 }
 
+fn refused_by_kind(moving: &Clip, on: &Track) -> Option<CommandError> {
+    let names = || (moving.name().to_string(), on.name.clone());
+    let Some(sound) = on.sound() else {
+        let (clip, track) = names();
+        return Some(CommandError::NotesOnAudio { clip, track });
+    };
+    if moving.is_audio() {
+        let (clip, track) = names();
+        return Some(CommandError::AudioOnAnInstrument { clip, track });
+    }
+    if !moving.notes().iter().all(|(_, note)| sound.plays(note.pitch)) {
+        let (clip, track) = names();
+        return Some(CommandError::NotesOffTheKit { clip, track });
+    }
+    None
+}
+
 pub(crate) fn clip_at_bars_words(plays: &BarSpan, track: &str) -> String {
     format!("the clip at {} of {}", span_words(plays), quoted_name(track))
 }
@@ -1397,20 +1414,7 @@ impl Project {
     fn track_that_can_hold(&self, clip: ClipId, track: TrackId) -> Result<&Track, CommandError> {
         let on = &self.tracks[self.track_index(track)?];
         let moving = self.clip(clip).ok_or(CommandError::UnknownClip(clip))?;
-        let names = || (moving.name().to_string(), on.name.clone());
-        let Some(sound) = on.sound() else {
-            let (clip, track) = names();
-            return Err(CommandError::NotesOnAudio { clip, track });
-        };
-        if moving.is_audio() {
-            let (clip, track) = names();
-            return Err(CommandError::AudioOnAnInstrument { clip, track });
-        }
-        if !moving.notes().iter().all(|(_, note)| sound.plays(note.pitch)) {
-            let (clip, track) = names();
-            return Err(CommandError::NotesOffTheKit { clip, track });
-        }
-        Ok(on)
+        refused_by_kind(moving, on).map_or(Ok(on), Err)
     }
 
     fn landing_on(&self, leaves: TrackId, on: &Track, from: ClipPlacement, to: ClipPlacement) -> Result<Landing, CommandError> {

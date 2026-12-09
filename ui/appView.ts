@@ -1,7 +1,9 @@
 import { noteKey, noteKeys, type KindOfChangeView, type NoteRef, type PadView, type ProjectView, type ProposalView, type SoundView } from "./bridge";
+import { MASTER_AT_REST } from "./MasterRow";
 import type { PlacedNote } from "./pianoRoll/editing";
 import { barsText, noteText, spanText, type Meter } from "./pianoRoll/noteText";
 import type { View } from "./pianoRoll/view";
+import { REVERB_AT_REST } from "./reverbSettings";
 import type { ShownProject } from "./tracks";
 
 export const GRID_OPTIONS = [
@@ -128,6 +130,12 @@ export const soundsOf = (whole: ProjectView | null): SoundView[] => whole?.sound
 const NO_KINDS_BEFORE_LOAD: KindOfChangeView[] = [];
 
 export const kindsOf = (whole: ProjectView | null): KindOfChangeView[] => whole?.kindsOfChange ?? NO_KINDS_BEFORE_LOAD;
+
+export const mixOf = (whole: ProjectView | null) => ({
+  masterVolume: whole?.masterVolume ?? MASTER_AT_REST,
+  reverbSize: whole?.reverbSize ?? REVERB_AT_REST,
+  reverbMix: whole?.reverbMix ?? REVERB_AT_REST,
+});
 
 export const undoHistoryOf = (project: ProjectView | null) => ({
   doneSteps: project?.doneSteps ?? NO_DONE_STEPS_BEFORE_LOAD,

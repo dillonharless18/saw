@@ -13,6 +13,7 @@ import {
   proposedTracksOf,
   soundsOf,
   kindsOf,
+  mixOf,
   undoHistoryOf,
   GRID_OPTIONS,
   gridLabel,
@@ -38,9 +39,7 @@ import { KeyboardStatus } from "./KeyboardStatus";
 import { keyPressOf, textIsSelectedOnPage } from "./keyPress";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
-import { MASTER_AT_REST } from "./MasterRow";
 import { masterSlider } from "./masterSlider";
-import { REVERB_AT_REST } from "./reverbSettings";
 import { reverbSliders } from "./reverbSliders";
 import { useLiveSlider } from "./useLiveSlider";
 import { trackSliders } from "./trackSliders";
@@ -807,10 +806,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, []);
 
   const slider = useLiveSlider({ bridge, showSetting, editOrSay });
-  const masterVolume = whole?.masterVolume ?? MASTER_AT_REST;
+  const { masterVolume, reverbSize, reverbMix } = mixOf(whole);
   const master = useMemo(() => masterSlider(masterVolume, slider), [masterVolume, slider]);
-  const reverbSize = whole?.reverbSize ?? REVERB_AT_REST;
-  const reverbMix = whole?.reverbMix ?? REVERB_AT_REST;
   const reverb = useMemo(() => reverbSliders(reverbSize, reverbMix, slider), [reverbSize, reverbMix, slider]);
   const sliders = useMemo(() => trackSliders(slider), [slider]);
 

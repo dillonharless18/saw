@@ -32,6 +32,7 @@ mod history;
 mod key;
 mod key_snap;
 mod kinds_of_change;
+mod landing_on_audio_clips;
 mod length;
 mod loop_a_clip;
 mod loop_repeats;

@@ -280,7 +280,6 @@ fn gap_around(tick: u64, clip_spans: &[Range<u64>], project_end: u64) -> Range<u
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AudioCut {
-    LandingInside,
     EarlierStart,
 }
 
@@ -474,7 +473,6 @@ impl fmt::Display for CommandError {
                 span_words(plays),
                 quoted_name(track),
                 match asked {
-                    AudioCut::LandingInside => ", so no clip can land inside it or over its start; land over its end or all of it, or in bars with no clip",
                     AudioCut::EarlierStart => ", so it cannot start before its audio does",
                 }
             ),
@@ -616,9 +614,10 @@ struct Trimmed {
     hidden: usize,
 }
 
-fn trimmed_words(name: &str, trimmed: &Trimmed) -> String {
-    let hidden = hidden_words(trimmed.hidden, &span_words(&trimmed.hidden_in), "");
-    format!("It trimmed {} to start at bar {}; {hidden}", quoted_name(name), trimmed.starts_at_bar)
+fn trimmed_words(clip: &Clip, trimmed: &Trimmed) -> String {
+    let in_bars = span_words(&trimmed.hidden_in);
+    let hidden = if clip.is_audio() { audio_hidden_words(&in_bars) } else { hidden_words(trimmed.hidden, &in_bars, "") };
+    format!("It trimmed {} to start at bar {}; {hidden}", clip_words(clip), trimmed.starts_at_bar)
 }
 
 fn hidden_words(hidden: usize, in_bars: &str, ending: &str) -> String {
@@ -662,8 +661,8 @@ fn taken_out_words(clip: &Clip, plays: &BarSpan) -> String {
     format!("It took out {} ({}){with}", clip_words(clip), span_words(plays))
 }
 
-fn split_around_words(name: &str, plays: &BarSpan, before: &BarSpan, after: &BarSpan) -> String {
-    format!("It split {} {}", quoted_name(name), into_parts_words(plays, before, after))
+fn split_around_words(clip: &Clip, plays: &BarSpan, before: &BarSpan, after: &BarSpan) -> String {
+    format!("It split {} {}", clip_words(clip), into_parts_words(plays, before, after))
 }
 
 pub(crate) fn split_in_words(plays: &BarSpan, at_bar: u32) -> String {
@@ -1581,9 +1580,6 @@ impl Project {
 
     fn cut_on(&mut self, track: TrackId, cuts: &[Cut], new_clip_count: usize) -> Result<TrackCut, CommandError> {
         let index = self.track_index(track)?;
-        if let Some(cut) = cuts.iter().find(|cut| self.cuts_into_audio(cut)) {
-            return Err(self.cuts_into_audio_refused(&self.tracks[index], cut.placement(), AudioCut::LandingInside));
-        }
         let mut new_ids = self.fresh_clip_ids(new_clip_count + parts_added(cuts))?;
         let parts_after = new_ids.split_off(new_clip_count);
         let (placements, clips) = self.after_cuts(&self.tracks[index], cuts, parts_after.clone());
@@ -1634,10 +1630,6 @@ impl Project {
         let on_an_audio_track = |track: &TrackId| self.track_with(*track).is_some_and(|on| on.sound().is_none());
         let audio_or_none = |clip: Option<&Clip>| clip.is_none_or(Clip::is_audio);
         tracks.iter().all(|(track, _)| on_an_audio_track(track)) && clips.iter().all(|(_, id, clip)| audio_or_none(self.clip(*id)) && audio_or_none(clip.as_ref()))
-    }
-
-    fn cuts_into_audio(&self, cut: &Cut) -> bool {
-        cut.leaves_a_later_start() && self.clip(cut.placement().clip).is_some_and(|clip| !clip.can_shift_what_it_plays())
     }
 
     fn end_its_audio_reaches(&self, placement: ClipPlacement) -> Option<u64> {
@@ -1695,7 +1687,7 @@ impl Project {
             Cut::Split { ends_at, after_starts, .. } => {
                 let before = self.bars_within(placement, played.start..ends_at);
                 let after = self.bars_within(placement, after_starts..played.end);
-                split_around_words(clip.name(), &plays, &before, &after)
+                split_around_words(clip, &plays, &before, &after)
             }
             Cut::Trimmed { starts_at, .. } => {
                 let trimmed = Trimmed {
@@ -1703,7 +1695,7 @@ impl Project {
                     hidden_in: self.bars_within(placement, played.start..starts_at),
                     hidden: clip.notes_starting_within(played.start..starts_at),
                 };
-                trimmed_words(clip.name(), &trimmed)
+                trimmed_words(clip, &trimmed)
             }
         }
     }

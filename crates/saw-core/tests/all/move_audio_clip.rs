@@ -1,34 +1,15 @@
 use crate::common;
 
-use common::audio_takes::{Takes, a_synth_and_two_takes, claude, open_proposal_id, proposal_open, source, source_of, takes_and};
+use common::audio_takes::{a_synth_and_two_takes, claude, open_proposal_id, proposal_open, source, source_of};
 use common::{BAR, BAR_9, FOUR_BARS, clips_on_track, placed, refused_changing_nothing};
-use saw_core::{AudioOnto, Clip, ClipChange, ClipId, Command, HandStep};
+use saw_core::{ClipChange, ClipId, Command, HandStep};
 
 const BAR_3: u64 = 2 * BAR;
 const BAR_5: u64 = 4 * BAR;
 const BAR_7: u64 = 6 * BAR;
-const BAR_14: u64 = 13 * BAR;
 
 fn moved(clip: ClipId, start_tick: u64) -> Vec<Command> {
     vec![Command::MoveClip { clip, start_tick, to_track: None }]
-}
-
-fn takes_and_a_hit_at_bar_14() -> (Takes, ClipId) {
-    let mut hit = None;
-    let takes = takes_and(|project, vocals| {
-        let placed = project.add_clip(Clip::audio(BAR, source("audio/hit.wav")).named("Hit"));
-        project.place_clip(vocals, placed, BAR_14);
-        hit = Some(placed);
-    });
-    (takes, hit.expect("the hit is placed"))
-}
-
-fn refused_landing_in(clip_and_bars: &str) -> String {
-    format!("the audio clip {clip_and_bars} on \"Vocals\" cannot be split or trimmed yet, so no clip can land inside it or over its start; land over its end or all of it, or in bars with no clip")
-}
-
-fn refused_landing_in_the_verse() -> String {
-    refused_landing_in("\"Verse take\" (bars 1 to 4)")
 }
 
 #[test]
@@ -119,38 +100,6 @@ fn a_clip_moved_over_all_of_an_audio_clip_takes_it_out() {
 }
 
 #[test]
-fn a_clip_landing_inside_an_audio_clip_is_refused_and_nothing_changes() {
-    let (mut takes, hit) = takes_and_a_hit_at_bar_14();
-    let before = takes.session.project().clone();
-
-    let by_hand = refused_changing_nothing(&mut takes.session, moved(hit, BAR));
-    let by_claude = claude(&mut takes, ClipChange::Move { track: "Vocals", bar: 14, to_bar: 2, to_track: None });
-
-    assert_eq!(by_hand, refused_landing_in_the_verse());
-    assert_eq!(by_claude, Err(format!("nothing was changed: {}", refused_landing_in_the_verse())));
-    assert_eq!(takes.session.project(), &before);
-}
-
-#[test]
-fn a_clip_landing_over_an_audio_clips_start_is_refused_and_nothing_changes() {
-    let mut takes = a_synth_and_two_takes();
-
-    let refused = refused_changing_nothing(&mut takes.session, moved(takes.verse, BAR_7));
-
-    assert_eq!(refused, refused_landing_in("\"Chorus take\" (bars 9 to 12)"));
-}
-
-#[test]
-fn audio_imported_inside_an_audio_clip_is_refused_too() {
-    let mut takes = a_synth_and_two_takes();
-    let import_at_bar_2 = Command::PlaceAudio { onto: AudioOnto::Track(takes.vocals), start_tick: BAR, clip: Clip::audio(BAR, source("audio/hit.wav")) };
-
-    let refused = refused_changing_nothing(&mut takes.session, vec![import_at_bar_2]);
-
-    assert_eq!(refused, refused_landing_in_the_verse());
-}
-
-#[test]
 fn an_open_proposal_stays_open_through_an_audio_clips_move_and_delete_by_hand_and_their_undo() {
     let mut takes = a_synth_and_two_takes();
     let open = Some(open_proposal_id(&mut takes));
@@ -186,27 +135,6 @@ fn moving_a_clip_of_notes_still_asks_with_a_proposal_open() {
     let mut takes = a_synth_and_two_takes();
     open_proposal_id(&mut takes);
     assert!(takes.session.would_set_aside(&HandStep::Edit(moved(takes.riff, BAR_5))));
-}
-
-#[test]
-fn a_duplicate_landing_inside_an_audio_clip_is_refused_too() {
-    let (mut takes, hit) = takes_and_a_hit_at_bar_14();
-    let copy_at_bar_2 = Command::DuplicateClip { clip: hit, start_tick: BAR, to_track: None };
-
-    let refused = refused_changing_nothing(&mut takes.session, vec![copy_at_bar_2]);
-
-    assert_eq!(refused, refused_landing_in_the_verse());
-}
-
-#[test]
-fn an_audio_clip_lengthened_over_another_audio_clips_start_is_refused_too() {
-    let mut takes = a_synth_and_two_takes();
-    takes.session.edit(moved(takes.chorus, BAR_7)).unwrap();
-    let verse_to_bar_8 = Command::ResizeClip { clip: takes.verse, start_tick: 0, end_tick: BAR_9 };
-
-    let refused = refused_changing_nothing(&mut takes.session, vec![verse_to_bar_8]);
-
-    assert_eq!(refused, refused_landing_in("\"Chorus take\" (bars 7 to 10)"));
 }
 
 #[test]

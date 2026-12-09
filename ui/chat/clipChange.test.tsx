@@ -409,3 +409,12 @@ describe("what Claude is told about importing audio", () => {
     expect(SYSTEM_PROMPT).toContain("the result says the import was cancelled and nothing changed");
   });
 });
+
+describe("what Claude is told about clips landing on audio clips", () => {
+  it("says a clip landing inside an audio clip splits it and one over its start trims it, each part playing its file where it did", () => {
+    expect(SYSTEM_PROMPT).toContain(
+      "A clip landing inside an audio clip splits it around itself, and one over its start trims it to start where that clip ends, as with any clip: each part plays its file where it did, so nothing else heard moves.",
+    );
+    expect(SYSTEM_PROMPT).not.toContain("no clip can land inside an audio clip");
+  });
+});

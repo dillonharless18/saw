@@ -18,10 +18,6 @@ impl Cut {
         }
     }
 
-    pub(crate) fn leaves_a_later_start(&self) -> bool {
-        matches!(self, Cut::Split { .. } | Cut::Trimmed { .. })
-    }
-
     pub(crate) fn adds_a_part(&self) -> bool {
         matches!(self, Cut::Split { .. })
     }

@@ -670,10 +670,13 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     respondHistory: (): EditResult => ({ project: afterMixing, notes: [] }),
     async toggle() {
       fake.toggleCalls += 1;
-      reportTransport({ playing: !transport.playing, recording: false, countInBeat: null });
+      reportTransport({ playing: !transport.playing && transport.countInBeat === null, recording: false, countInBeat: null });
     },
     recordCalls: [] as number[],
     recordCountIns: [] as boolean[],
+    countsIn(beat: number) {
+      reportTransport({ playing: false, recording: false, countInBeat: beat });
+    },
     micNamed: "Built-in Microphone" as string | null,
     async record(trackId: number, countIn: boolean): Promise<RecordAnswer> {
       fake.recordCalls.push(trackId);

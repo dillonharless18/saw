@@ -190,8 +190,8 @@ function RecordInputControls({
 
 const isCountingIn = ({ countInBeat }: TransportView) => countInBeat !== null;
 const aTakeIsUnderway = (transport: TransportView) => transport.recording || isCountingIn(transport);
-const transportWords = ({ playing, recording, countInBeat }: TransportView) =>
-  countInBeat !== null ? `Count-in ${countInBeat}` : recording ? "Recording" : playing ? "Playing" : "Stopped";
+const transportWords = (transport: TransportView) =>
+  isCountingIn(transport) ? `Count-in ${transport.countInBeat}` : transport.recording ? "Recording" : transport.playing ? "Playing" : "Stopped";
 
 function PlayControls({ transport, onToggle, onRecord }: { transport: TransportView; onToggle: () => void; onRecord: () => void }) {
   const underway = aTakeIsUnderway(transport);

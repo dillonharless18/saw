@@ -64,12 +64,21 @@ fn start_the_take(state: &AppState, track: TrackId, hums: bool, count_in: bool) 
         return answer_when_the_mic_did_not_open(not_started);
     }
     let mut engine = lock(&state.engine, "engine")?;
-    if count_in && !hums {
-        engine.record_counting_in(track);
-    } else {
-        engine.record(track);
+    match how_the_take_starts(count_in, hums) {
+        TakeStart::CountingIn => engine.record_counting_in(track),
+        TakeStart::AtOnce => engine.record(track),
     }
     Ok(RecordAnswer::Recording)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TakeStart {
+    CountingIn,
+    AtOnce,
+}
+
+fn how_the_take_starts(count_in: bool, hums: bool) -> TakeStart {
+    if count_in && !hums { TakeStart::CountingIn } else { TakeStart::AtOnce }
 }
 
 fn answer_when_the_mic_did_not_open(not_started: NotStarted) -> Result<RecordAnswer, String> {
@@ -728,7 +737,7 @@ mod tests {
     }
 
     #[test]
-    fn r_counting_in_clicks_a_bar_with_the_transport_held_then_records_the_keys_played_after_it_from_the_playhead() {
+    fn r_counts_in_a_bar_with_the_transport_held_then_records_the_keys_played_after_it_from_the_playhead() {
         let mut recording = Recording::of_two_synths_with_the_second_muted();
         recording.seek_to_tick(BEAT);
         recording.count_in_and_record_the_track_showing(0);
@@ -915,6 +924,27 @@ mod tests {
 
         assert!(loudest > HEARD, "the keys sound");
         assert_eq!(pitches_on(&recording, 0), vec![C4, E4, G4]);
+    }
+
+    #[test]
+    fn a_take_counts_in_only_when_asked_and_a_hum_never_does_yet() {
+        assert_eq!(how_the_take_starts(true, false), TakeStart::CountingIn);
+        assert_eq!(how_the_take_starts(false, false), TakeStart::AtOnce);
+        assert_eq!(how_the_take_starts(true, true), TakeStart::AtOnce);
+        assert_eq!(how_the_take_starts(false, true), TakeStart::AtOnce);
+    }
+
+    #[test]
+    fn r_with_voice_asking_for_a_count_in_records_the_hum_at_once() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.records_voice();
+        recording.mic_will_hear(&sine(A4_HZ, 1.0));
+
+        recording.count_in_and_record_the_track_showing(0);
+        recording.run(BLOCK_FRAMES);
+
+        assert!(recording.is_humming() && recording.is_recording());
+        assert_eq!(recording.count_in_beat(), None);
     }
 
     #[test]

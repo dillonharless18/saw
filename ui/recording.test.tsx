@@ -126,11 +126,12 @@ describe("recording a take onto the track showing", () => {
 
   it("Space during the count-in asks the engine to stop, and the toolbar goes back to Stopped", async () => {
     const { bridge, user } = await renderApp();
-    await engineReports(bridge, { playing: false, recording: false, countInBeat: 3 });
+    await act(async () => bridge.countsIn(3));
+    expect(screen.getByText("Count-in 3")).toBeTruthy();
 
     await user.keyboard(" ");
+
     expect(bridge.toggleCalls).toBe(1);
-    await engineReports(bridge, { playing: false, recording: false, countInBeat: null });
 
     expect(screen.getByText("Stopped")).toBeTruthy();
     expect(transportButton()).toBe("Play");

@@ -20,15 +20,15 @@ pub(crate) fn stop_dictation(state: tauri::State<'_, AppState>) -> Result<(), St
     Ok(())
 }
 
-fn is_recording(state: &AppState) -> Result<bool, String> {
+fn a_take_is_underway(state: &AppState) -> Result<bool, String> {
     Ok(state.keys.recording().is_some() || lock(&state.engine, "engine")?.is_recording() || lock(&state.voice, "voice")?.is_humming())
 }
 
 pub(crate) fn begin_dictation(state: &AppState) -> Result<DictationAnswer, String> {
     let hints = hints_for(lock(&state.session, "session")?.project());
-    let recording = is_recording(state)?;
+    let recording = a_take_is_underway(state)?;
     let answer = lock(&state.dictation, "dictation")?.start(recording, &hints)?;
-    if answer == DictationAnswer::Listening && is_recording(state)? {
+    if answer == DictationAnswer::Listening && a_take_is_underway(state)? {
         lock(&state.dictation, "dictation")?.stop();
         return Ok(DictationAnswer::Recording);
     }

@@ -71,6 +71,18 @@ async function dragTheVerseBy(travel: number) {
 }
 
 describe("moving a clip by dragging its block", () => {
+  it("marks only the block being moved, and only until it is let go", async () => {
+    await renderApp();
+    await pressTheChorus();
+
+    await moveThePointerBy(NOT_QUITE_TWO_BARS_LEFT);
+
+    expect(blockNamed("Chorus").classList.contains("is-moving")).toBe(true);
+    expect(blockNamed("Verse").classList.contains("is-moving")).toBe(false);
+    await letGoAfter(NOT_QUITE_TWO_BARS_LEFT);
+    expect(blockNamed("Chorus").classList.contains("is-moving")).toBe(false);
+  });
+
   it("sends one move, to the nearest whole bar", async () => {
     const { bridge } = await renderApp();
 

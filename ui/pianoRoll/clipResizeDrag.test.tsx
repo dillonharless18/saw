@@ -61,6 +61,18 @@ async function dragTheVersesEndBy(travel: number) {
 }
 
 describe("resizing a clip by dragging its end", () => {
+  it("marks only the block being resized, and only until it is let go", async () => {
+    await renderApp();
+    await pressInTheStrip(endHandleOf("Verse"), AT_THE_VERSES_END);
+
+    await moveThePointerTo(AT_THE_VERSES_END + NOT_QUITE_TWO_BARS_LATER);
+
+    expect(blockNamed("Verse").classList.contains("is-resizing")).toBe(true);
+    expect(blockNamed("Chorus").classList.contains("is-resizing")).toBe(false);
+    await letGoAt(AT_THE_VERSES_END + NOT_QUITE_TWO_BARS_LATER);
+    expect(blockNamed("Verse").classList.contains("is-resizing")).toBe(false);
+  });
+
   it("sends one resize, to the nearest bar line", async () => {
     const { bridge } = await renderApp();
 

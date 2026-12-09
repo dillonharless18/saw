@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { ClipView, ProjectView } from "../bridge";
 import { expectSetAsideByAnEdit, openBarOneProposal, PROPOSES_BAR_1, respondSettingTheProposalAside } from "../testing/barOneProposal";
-import { blockNamed, dragInTheStrip } from "../testing/clipStrip";
+import { blockNamed, dragInTheStrip, letGoAt, moveThePointerTo, pressInTheStrip } from "../testing/clipStrip";
 import { answerDiscardPrompt, discardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
@@ -53,6 +53,17 @@ async function dragTheVersesCornerBy(travel: number) {
 }
 
 describe("looping a clip by dragging its corner", () => {
+  it("marks only the block being looped, and only until it is let go", async () => {
+    await renderApp();
+    await pressInTheStrip(loopHandleOf("Verse"), AT_THE_VERSES_END);
+
+    await moveThePointerTo(AT_THE_VERSES_END + 1.6 * PX_PER_BAR);
+
+    expect(blockNamed("Verse").classList.contains("is-looping")).toBe(true);
+    await letGoAt(AT_THE_VERSES_END + 1.6 * PX_PER_BAR);
+    expect(blockNamed("Verse").classList.contains("is-looping")).toBe(false);
+  });
+
   it("sends one loop, to the nearest bar line", async () => {
     const { bridge } = await renderApp();
 

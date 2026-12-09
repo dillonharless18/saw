@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 
+use super::fields::STEPS;
 use super::{TransformAsked, notes, operations_of, tool_request};
 use crate::Transform;
 
@@ -437,7 +438,8 @@ fn transform_notes_refuses_a_whole_number_at_either_end_of_what_json_holds_for_e
 }
 
 #[test]
-fn transform_notes_reads_its_largest_count_at_its_coarsest_step_as_ticks_well_inside_i64_and_refuses_one_more() {
+fn transform_notes_reads_its_largest_count_at_its_coarsest_step_a_quarter_note_and_refuses_one_more() {
+    assert_eq!(STEPS.iter().map(|(_, ticks)| *ticks).max(), Some(960));
     let on = |operation: &str, count: i64| json!({ "target": "selection", "operation": operation, "step": "1/4", "count": count, "summary": "x" });
     for (operation, counts) in [("move", &[-32_000, 32_000][..]), ("change_length", &[-32_000, 32_000]), ("set_length", &[32_000])] {
         for &count in counts {

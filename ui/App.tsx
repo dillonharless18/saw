@@ -141,6 +141,7 @@ const SOUND_NOT_CHANGED = "Could not change the sound";
 const GLIDE_NOT_CHANGED = "Could not change the glide time";
 const TRACK_NOT_CHANGED = "Could not change the track";
 const METRONOME_NOT_SWITCHED = "Could not switch the metronome";
+const COUNT_IN_NOT_SWITCHED = "Could not switch the count-in";
 const TRACK_DELETED = "Deleted ";
 const CLAUDE_IS_ANSWERING =
   "Claude is answering. Stop it (⌘.) or wait for it to finish before starting or opening a project.";
@@ -192,14 +193,19 @@ const aTakeIsUnderway = (transport: TransportView) => transport.recording || isC
 const transportWords = (transport: TransportView) =>
   isCountingIn(transport) ? `Count-in ${transport.countInBeat}` : transport.recording ? "Recording" : transport.playing ? "Playing" : "Stopped";
 
-function PlayControls({ transport, onToggle, onRecord }: { transport: TransportView; onToggle: () => void; onRecord: () => void }) {
+const RECORD_TITLES = {
+  countingIn: "Record what you play onto the track showing, after a bar's count-in when stopped (R)",
+  atOnce: "Record what you play onto the track showing, at once (R)",
+};
+
+function PlayControls({ transport, countIn, onToggle, onRecord }: { transport: TransportView; countIn: boolean; onToggle: () => void; onRecord: () => void }) {
   const underway = aTakeIsUnderway(transport);
   return (
     <>
       <button type="button" className="primary" onClick={onToggle}>
         {transport.playing || isCountingIn(transport) ? "Stop" : "Play"}
       </button>
-      <button type="button" className="quiet" title="Record what you play onto the track showing, after a bar's count-in when stopped (R)" disabled={underway} onClick={onRecord}>
+      <button type="button" className="quiet" title={countIn ? RECORD_TITLES.countingIn : RECORD_TITLES.atOnce} disabled={underway} onClick={onRecord}>
         Record
       </button>
       <p className={underway ? undefined : "muted"} style={{ margin: 0, color: underway ? "var(--recording)" : undefined }}>
@@ -225,6 +231,12 @@ const METRONOME_WORDS: SwitchWords = {
   label: "Metronome",
   whenOn: "Metronome on: it clicks while playing or recording (K)",
   whenOff: "Metronome off: no click while playing or recording (K)",
+};
+
+const COUNT_IN_WORDS: SwitchWords = {
+  label: "Count-in",
+  whenOn: "Count-in on: R from stopped clicks one bar before recording",
+  whenOff: "Count-in off: R from stopped records at once",
 };
 
 function ToolbarSwitch({ words, on, onToggle }: { words: SwitchWords; on: boolean; onToggle: () => void }) {
@@ -610,7 +622,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     setNotice(clearedIfStartsWith(...RECORDING_REFUSALS, ...VOICE_NOTICES));
     const hums = whole !== null && recordsVoice(whole, shownTrack, onDrumTrack);
     bridge
-      .record(shownTrack, true)
+      .record(shownTrack, whole?.countInOn ?? true)
       .then((answer) => {
         if (answer === "noMicrophone") return setNotice(NO_MICROPHONE);
         if (!hums || headphonesTold()) return;
@@ -817,6 +829,10 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     if (whole) void showSetting(bridge.setMetronome(!whole.metronomeOn), METRONOME_NOT_SWITCHED);
   }, [whole, bridge, showSetting]);
 
+  const toggleCountIn = useCallback(() => {
+    if (whole) void showSetting(bridge.setCountIn(!whole.countInOn), COUNT_IN_NOT_SWITCHED);
+  }, [whole, bridge, showSetting]);
+
   const volumesOnTheirWay = useRef(new Map<number, { latest: number; caughtUp: Promise<void> }>());
 
   const setTrackVolume = useCallback(
@@ -862,11 +878,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, [proposalId]);
 
   const settingsCallsFor = useCallback(
-    ({ othersShown, recordInput, keySnap, metronome, settings }: ViewPlan): (() => Promise<ProjectView>)[] => [
+    ({ othersShown, recordInput, keySnap, metronome, countIn, settings }: ViewPlan): (() => Promise<ProjectView>)[] => [
       ...(othersShown === null ? [] : [() => bridge.setOthersShown(othersShown)]),
       ...(recordInput === null ? [] : [() => bridge.setRecordInput(recordInput)]),
       ...(keySnap === null ? [] : [() => bridge.setKeySnap(keySnap)]),
       ...(metronome === null ? [] : [() => bridge.setMetronome(metronome)]),
+      ...(countIn === null ? [] : [() => bridge.setCountIn(countIn)]),
       ...settings.map(({ trackId, setting }) => () => bridge.setTrackSetting(trackId, setting)),
     ],
     [bridge],
@@ -1260,11 +1277,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           borderBottom: "1px solid var(--border)",
         }}
       >
-        <PlayControls transport={transport} onToggle={toggle} onRecord={record} />
+        <PlayControls transport={transport} countIn={whole?.countInOn ?? true} onToggle={toggle} onRecord={record} />
         {whole && (
           <>
             <ToolbarSwitch words={CYCLE_WORDS} on={whole.cycleOn} onToggle={toggleCycle} />
             <ToolbarSwitch words={METRONOME_WORDS} on={whole.metronomeOn} onToggle={toggleMetronome} />
+            <ToolbarSwitch words={COUNT_IN_WORDS} on={whole.countInOn} onToggle={toggleCountIn} />
             <RecordInputControls bridge={bridge} whole={whole} shownTrack={shownTrack} onDrumTrack={onDrumTrack} onPickInput={pickRecordInput} onSetKeySnap={setKeySnap} />
           </>
         )}

@@ -707,6 +707,46 @@ describe("the view Claude changes", () => {
     expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("The metronome is on: it clicks while playing or recording");
   });
 
+  it("includes the count-in, which the core is asked to save, and the Count-in switch follows, off then on", async () => {
+    const switches: Script[] = [
+      asks(viewCall("c1", { count_in: "off" })),
+      says("The count-in is off."),
+      asks(viewCall("c2", { count_in: "on" })),
+      says("The count-in is on."),
+    ];
+    const bridge = withBass();
+    const { provider, user } = await renderApp(switches, bridge);
+    const countIn = () => screen.getByRole("button", { name: "Count-in" }).getAttribute("aria-pressed");
+
+    await askClaude(user, "no count-in please", "The count-in is off.");
+    expect(bridge.countInCalls).toEqual([false]);
+    expect(countIn()).toBe("false");
+    expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("The count-in is off: R from stopped records at once");
+
+    await askClaude(user, "count me in again", "The count-in is on.");
+    expect(bridge.countInCalls).toEqual([false, true]);
+    expect(countIn()).toBe("true");
+  });
+
+  it("leaves the count-in as it is when set_view asks for it unchanged", async () => {
+    const leaves: Script[] = [asks(viewCall("c1", { metronome: "on", count_in: "unchanged" })), says("The metronome is on.")];
+    const bridge = withBass();
+    const { user } = await renderApp(leaves, bridge);
+
+    await askClaude(user, "give me a click", "The metronome is on.");
+
+    expect(bridge.countInCalls).toEqual([]);
+    expect(screen.getByRole("button", { name: "Count-in" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("is told that the count-in is set_view's to switch, and that the context says when it is off", async () => {
+    const { provider, user } = await renderApp();
+
+    await askClaude(user, "I need a bass", "I added a bass track.");
+
+    expect(provider.requests[0].system).toContain("set_view count_in switches it when the user asks, and <project_context> says when it is off");
+  });
+
   it("is told that the metronome is set_view's to switch, and that the context says when it is on", async () => {
     const { provider, user } = await renderApp();
 

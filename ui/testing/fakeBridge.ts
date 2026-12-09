@@ -216,6 +216,7 @@ export const emptyProject: ProjectView = {
   recordInput: "keys",
   keySnap: false,
   metronomeOn: false,
+  countInOn: true,
   masterVolume: MASTER_AT_REST,
   reverbSize: REVERB_AT_REST,
   reverbMix: REVERB_AT_REST,
@@ -713,6 +714,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async setMetronome(on: boolean): Promise<ProjectView> {
       fake.metronomeCalls.push(on);
       afterMixing = { ...afterMixing, unsaved: true, metronomeOn: on };
+      return afterMixing;
+    },
+    countInCalls: [] as boolean[],
+    async setCountIn(on: boolean): Promise<ProjectView> {
+      fake.countInCalls.push(on);
+      afterMixing = { ...afterMixing, unsaved: true, countInOn: on };
       return afterMixing;
     },
     async micName(): Promise<string | null> {

@@ -59,6 +59,7 @@ describe("the fields the page hands the core", () => {
     });
     expect(fieldsReadFor("set_view", { key_snap: "off" })).toMatchObject({ key_snap: false });
     expect(fieldsReadFor("set_view", { metronome: "on" })).toMatchObject({ metronome: true });
+    expect(fieldsReadFor("set_view", { count_in: "off" })).toMatchObject({ count_in: false });
   });
 
   it("keep a switch that is not one of its words as it is, for the core to refuse", () => {

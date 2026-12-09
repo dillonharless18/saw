@@ -751,7 +751,7 @@ export function setViewTool(
         "Change what the user is looking at in the editor, as they do by hand: which track is showing, the Grid " +
         "step (where their clicks land and how far the arrow keys move a note), which bars are in view (to zoom " +
         "or scroll to a passage; every bar of the project to show it all), and what is selected: some notes, " +
-        `or one clip; what R records on an instrument track, the keyboard or the user's hummed voice; whether a hum snaps to the key; and whether the metronome clicks. Give the ones to change and "", 0 or "${UNCHANGED}" for the rest. It changes nothing in the ` +
+        `or one clip; what R records on an instrument track, the keyboard or the user's hummed voice; whether a hum snaps to the key; whether the metronome clicks; and whether R from stopped counts in a bar first. Give the ones to change and "", 0 or "${UNCHANGED}" for the rest. It changes nothing in the ` +
         "music and is not a proposal. Use it when the user asks (\"show me the bass\", \"zoom in on bars 5 to 8\", " +
         "\"select the last two bars\", \"select only the hats in bars 1 to 4\", \"select the verse clip\", \"select the high C in bar 3\"). Select a clip or notes only when the user asks, " +
         "and do not change the track showing unasked: the user is working there, showing another track lets go " +
@@ -825,6 +825,14 @@ export function setViewTool(
               `Whether the metronome clicks while the transport runs, playing or recording: "on", "off", or "${UNCHANGED}". ` +
               "It is saved with the project and is not an undo step. The count-in before a recording clicks either way. " +
               "Set it only when the user asks; you still cannot play or record.",
+          },
+          count_in: {
+            type: "string",
+            enum: [...SWITCH],
+            description:
+              `Whether R from stopped counts in one bar of clicks before recording: "on" counts in, "off" records at once, "${UNCHANGED}" leaves it. ` +
+              "R while playing, and a hummed take, always start at once. It is saved with the project and is not an undo step. " +
+              "Set it only when the user asks; you still cannot record.",
           },
         }),
         required: [...listedFields("set_view")],

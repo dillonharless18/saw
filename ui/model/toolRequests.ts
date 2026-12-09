@@ -129,7 +129,7 @@ export type TransformAsked = (
   | { readonly target: "bars"; readonly track: string; readonly startBar: number; readonly endBar: number; readonly transform: NoteTransform }
 ) & { readonly summary: string };
 
-export type ViewAsked = Pick<ViewChange, "track" | "gridTicks" | "bars" | "select" | "recordInput" | "keySnap" | "metronome">;
+export type ViewAsked = Pick<ViewChange, "track" | "gridTicks" | "bars" | "select" | "recordInput" | "keySnap" | "metronome" | "countIn">;
 
 export type NotesBehindAsked = Pick<ViewChange, "behindAll" | "behindTrack" | "onOthers" | "othersHere">;
 

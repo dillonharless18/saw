@@ -45,6 +45,7 @@ export interface ViewChangeSelecting<Select> {
   recordInput: RecordInput | LeftAsItIs;
   keySnap: boolean | LeftAsItIs;
   metronome: boolean | LeftAsItIs;
+  countIn: boolean | LeftAsItIs;
 }
 
 export type ViewChange = ViewChangeSelecting<PitchesInBars | ClipAtBar | NamedNotes>;
@@ -63,6 +64,7 @@ export const NO_VIEW_CHANGE: ViewChange = {
   recordInput: null,
   keySnap: null,
   metronome: null,
+  countIn: null,
 };
 
 type NothingToDo = null;
@@ -78,6 +80,7 @@ export interface ViewPlan {
   recordInput: RecordInput | NothingToDo;
   keySnap: boolean | NothingToDo;
   metronome: boolean | NothingToDo;
+  countIn: boolean | NothingToDo;
   settings: { trackId: TrackId; setting: TrackSetting }[];
   done: LineForClaude[];
 }
@@ -116,6 +119,7 @@ const EMPTY_PLAN: ViewPlan = {
   recordInput: null,
   keySnap: null,
   metronome: null,
+  countIn: null,
   settings: [],
   done: [],
 };
@@ -300,6 +304,11 @@ const metronomePart = (metronome: boolean | null): PlanPart =>
     ? NOTHING_TO_DO
     : { metronome, done: [metronome ? "The metronome is on: it clicks while playing or recording" : "The metronome is off"] };
 
+const countInPart = (countIn: boolean | null): PlanPart =>
+  countIn === null
+    ? NOTHING_TO_DO
+    : { countIn, done: [countIn ? "The count-in is on: R from stopped counts in one bar first" : "The count-in is off: R from stopped records at once"] };
+
 type BehindSwitch = "shownOnOthers" | "showsOthers";
 
 const SWITCH_WORDS: Record<BehindSwitch, (name: string, on: boolean) => string> = {
@@ -342,6 +351,7 @@ export function planView(
     recordInputPart(change.recordInput),
     keySnapPart(change.keySnap),
     metronomePart(change.metronome),
+    countInPart(change.countIn),
   ]);
   if (plan.done.length === 0) throw new Error("nothing was changed: nothing was asked for.");
   return plan;

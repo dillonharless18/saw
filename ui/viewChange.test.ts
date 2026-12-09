@@ -131,6 +131,7 @@ describe("planView, every part at once and at its edges", () => {
         recordInput: "voice",
         keySnap: true,
         metronome: true,
+        countIn: false,
       }),
     ).toEqual({
       showTrack: BASS,
@@ -141,6 +142,7 @@ describe("planView, every part at once and at its edges", () => {
       recordInput: "voice",
       keySnap: true,
       metronome: true,
+      countIn: false,
       settings: [
         { trackId: SYNTH, setting: { type: "shownOnOthers", on: true } },
         { trackId: SYNTH, setting: { type: "showsOthers", on: false } },
@@ -156,6 +158,7 @@ describe("planView, every part at once and at its edges", () => {
         "R records a hum from the microphone on an instrument track",
         "A hum's notes snap to the nearest note in the project's key",
         "The metronome is on: it clicks while playing or recording",
+        "The count-in is off: R from stopped records at once",
       ],
     });
   });
@@ -170,6 +173,10 @@ describe("planView, every part at once and at its edges", () => {
 
   it("says the metronome off in words", () => {
     expect(plan({ metronome: false })).toMatchObject({ metronome: false, done: ["The metronome is off"] });
+  });
+
+  it("says the count-in on in words", () => {
+    expect(plan({ countIn: true })).toMatchObject({ countIn: true, done: ["The count-in is on: R from stopped counts in one bar first"] });
   });
 
   it("says each switch's other setting in words", () => {
@@ -199,6 +206,7 @@ describe("planView, every part at once and at its edges", () => {
       recordInput: null,
       keySnap: null,
       metronome: null,
+      countIn: null,
       settings: [],
       done: ["The Grid is 480 ticks"],
     });

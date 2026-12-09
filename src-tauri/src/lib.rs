@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use saw_core::{
-    BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Cycling, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
+    BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Cycling, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, CountIn, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -38,6 +38,8 @@ mod reporter;
 mod settings;
 #[cfg(test)]
 mod testing;
+#[cfg(test)]
+mod the_count_in_switch;
 #[cfg(test)]
 mod the_metronome_switch;
 mod tools;
@@ -81,6 +83,7 @@ struct ProjectView {
     record_input: RecordInput,
     key_snap: bool,
     metronome_on: bool,
+    count_in_on: bool,
     master_volume: u8,
     reverb_size: u8,
     reverb_mix: u8,
@@ -579,6 +582,7 @@ impl ProjectView {
             record_input: project.record_input(),
             key_snap: project.key_snap(),
             metronome_on: project.metronome().is_on(),
+            count_in_on: project.count_in().is_on(),
             master_volume: project.master_volume(),
             reverb_size: project.reverb(ReverbPart::Size),
             reverb_mix: project.reverb(ReverbPart::Mix),
@@ -1192,6 +1196,17 @@ fn metronome_set(state: &AppState, metronome: Metronome) -> Result<ProjectView, 
 }
 
 #[tauri::command]
+fn set_count_in(state: tauri::State<'_, AppState>, on: bool) -> Result<ProjectView, String> {
+    count_in_set(&state, CountIn::on_if(on))
+}
+
+fn count_in_set(state: &AppState, count_in: CountIn) -> Result<ProjectView, String> {
+    let mut session = lock(&state.session, "session")?;
+    session.set_count_in(count_in);
+    Ok(ProjectView::of(&session))
+}
+
+#[tauri::command]
 fn mic_name(state: tauri::State<'_, AppState>) -> Result<Option<String>, String> {
     Ok(lock(&state.voice, "voice")?.mic_name())
 }
@@ -1391,6 +1406,7 @@ pub fn run() {
             set_record_input,
             set_key_snap,
             set_metronome,
+            set_count_in,
             mic_name,
             add_track,
             duplicate_track,
@@ -1812,7 +1828,7 @@ mod tests {
         assert_eq!(
             keys_of(&project),
             [
-                "cycleOn", "cycleRange", "doneSteps", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterVolume", "metronomeOn", "notes", "othersShown", "pads", "proposal",
+                "countInOn", "cycleOn", "cycleRange", "doneSteps", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterVolume", "metronomeOn", "notes", "othersShown", "pads", "proposal",
                 "recordInput", "redoStep", "repeats", "restVolume", "reverbMix", "reverbSize", "setAside", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
                 "tracks", "unsaved",
             ]

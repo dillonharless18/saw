@@ -120,7 +120,7 @@ describe("recording a take onto the track showing", () => {
     expect(screen.queryByText("Count-in 1")).toBeNull();
 
     await engineReports(bridge, { playing: true, recording: true, countInBeat: null });
-    expect(screen.queryByText(/Count-in/)).toBeNull();
+    expect(screen.queryByText(/Count-in \d/)).toBeNull();
     expect(screen.getByText("Recording")).toBeTruthy();
   });
 

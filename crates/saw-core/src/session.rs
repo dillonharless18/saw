@@ -16,7 +16,7 @@ use crate::proposer::{Became, LastProposal, Proposer};
 use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
 use crate::notation::{AN_AUDIO_TRACK, SettingsInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
 use crate::{
-    AUDIO_WORD, Changed, ClipId, ClipPlacement, Cycling, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Position, Project, RegionError, RepeatsHeard, ReverbPart, SOUNDS, Sound,
+    AUDIO_WORD, Changed, ClipId, ClipPlacement, Cycling, CountIn, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Position, Project, RegionError, RepeatsHeard, ReverbPart, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId, TrackKind,
     TrackSetting, Transform, TransformError, TransformTarget, track_name,
 };
@@ -1495,6 +1495,10 @@ impl Session {
 
     pub fn set_metronome(&mut self, metronome: Metronome) -> bool {
         self.set_outside_undo(|project| project.set_metronome(metronome))
+    }
+
+    pub fn set_count_in(&mut self, count_in: CountIn) -> bool {
+        self.set_outside_undo(|project| project.set_count_in(count_in))
     }
 
     fn set_outside_undo(&mut self, set: impl FnOnce(&mut Project) -> bool) -> bool {

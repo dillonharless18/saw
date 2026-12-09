@@ -29,7 +29,7 @@ A click on every count of the meter while the transport runs (quarters in 4/4, e
 _Avoid_: Click track, beat, tick (a tick is the project's smallest step of time)
 
 **Count-in**:
-The one bar of metronome clicks, first count accented, that R gives from stopped before the take begins, whatever the metronome switch says. The transport and the playhead hold still during it, and the toolbar shows `Count-in` and the beat. Keys played during it sound but are not recorded. Stop or Space during it cancels it: nothing is recorded and no undo step is made. Play, and R while playing, never count in. The engine calls it `CountIn` and publishes its beat as `count_in_beat`.
+The one bar of metronome clicks, first count accented, that R gives from stopped before the take begins while the Count-in switch is on, whatever the metronome switch says. The switch, beside the Metronome button with no key, is saved with the project, on in a new one and in older files, and is not an undo step; with it off, R from stopped records at once. The core holds the switch as `CountIn`. The transport and the playhead hold still during it, and the toolbar shows `Count-in` and the beat. Keys played during it sound but are not recorded. Stop or Space during it cancels it: nothing is recorded and no undo step is made. Play, and R while playing, never count in. The engine calls the bar itself `CountIn` too and publishes its beat as `count_in_beat`.
 _Avoid_: Pre-roll, lead-in
 
 **Pass**:

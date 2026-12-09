@@ -1929,6 +1929,32 @@ describe("the set_view tool", () => {
     ]);
   });
 
+  it("asks for the count-in on, off, or left as it is", async () => {
+    const { asked, onView } = recording();
+    const tool = setViewTool(createFakeBridge(), onView);
+
+    await tool.run(call({ count_in: "off" }));
+    await tool.run(call({ count_in: "on", metronome: "on" }));
+    await tool.run(call({ track: "Bass", count_in: "unchanged" }));
+
+    expect(asked).toEqual([
+      { ...NO_VIEW_CHANGE, countIn: false },
+      { ...NO_VIEW_CHANGE, metronome: true, countIn: true },
+      { ...NO_VIEW_CHANGE, track: "Bass" },
+    ]);
+  });
+
+  it("says the count-in is saved with the project, is not an undo step, and does not let Claude record", () => {
+    const { spec } = setViewTool(createFakeBridge(), recording().onView);
+    const field = (spec.inputSchema as { properties: { count_in: { enum: string[]; description: string } } }).properties.count_in;
+
+    expect(field.enum).toEqual(["on", "off", "unchanged"]);
+    expect(field.description).toContain("Whether R from stopped counts in one bar of clicks before recording");
+    expect(field.description).toContain("saved with the project and is not an undo step");
+    expect(field.description).toContain("you still cannot record");
+    expect(spec.inputSchema.required).toContain("count_in");
+  });
+
   it("says the metronome is saved with the project and is not an undo step", () => {
     const { spec } = setViewTool(createFakeBridge(), recording().onView);
     const field = (spec.inputSchema as { properties: { metronome: { enum: string[]; description: string } } }).properties.metronome;

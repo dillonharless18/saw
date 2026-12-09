@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::audio_takes::{Takes, a_synth_and_two_takes, claude, open_proposal_id, proposal_open, source, source_of};
-use common::{BAR, BAR_9, FOUR_BARS, clip_ids_in_list_order, clips_on_track, refused_changing_nothing};
+use common::{BAR, BAR_9, FOUR_BARS, clips_on_track, refused_changing_nothing};
 use saw_core::{ClipChange, ClipId, Command, HandStep, Project};
 
 const BAR_11: u64 = 10 * BAR;
@@ -31,10 +31,7 @@ fn resized_with_exact_undo(takes: &mut Takes, start_tick: u64, end_tick: u64) ->
     let played = chorus_played(&after, takes);
 
     takes.session.undo().unwrap();
-    let undone = takes.session.project();
-    assert_eq!(undone.tracks(), before.tracks());
-    assert_eq!(clip_ids_in_list_order(undone), clip_ids_in_list_order(&before));
-    assert_eq!(undone.clip(takes.chorus), before.clip(takes.chorus));
+    assert_eq!(takes.session.project(), &before);
     takes.session.redo().unwrap();
     assert_eq!(takes.session.project(), &after);
     assert_eq!(source_of(&after, takes.chorus), source("audio/chorus.wav"));
@@ -106,6 +103,9 @@ fn a_part_split_from_later_in_the_file_reaches_the_files_end_sooner() {
     takes.session.edit(vec![Command::ResizeClip { clip: second_part, start_tick: BAR_11, end_tick: BAR_17 }]).unwrap();
 
     assert_eq!(refused, refused_past_its_audio("bars 11 to 12", 16));
+    let reaching = clips_on_track(takes.session.project(), takes.vocals)[2].placement;
+    assert_eq!((reaching.start_tick, reaching.offset_ticks), (BAR_11, 2 * BAR));
+    assert_eq!(takes.session.project().clip(second_part).map(|clip| clip.length_ticks), Some(6 * BAR));
 }
 
 #[test]
@@ -121,6 +121,16 @@ fn at_a_slower_tempo_its_file_ends_in_an_earlier_bar_and_a_clip_past_it_may_stil
 }
 
 #[test]
+fn a_clip_past_the_end_of_its_file_may_have_its_start_trimmed_with_its_end_where_it_is() {
+    let mut takes = a_synth_and_two_takes();
+    takes.session.edit(vec![Command::SetTempo { bpm: 40.0 }]).unwrap();
+
+    takes.session.edit(chorus_over(takes.chorus, BAR_11, BAR_13)).unwrap();
+
+    assert_eq!(chorus_played(takes.session.project(), &takes), (BAR_11, 2 * BAR, 2 * BAR));
+}
+
+#[test]
 fn claudes_cards_for_an_audio_clip_say_what_of_its_audio_is_hidden_or_heard_again() {
     let mut takes = takes_in_a_longer_project();
 
@@ -130,9 +140,9 @@ fn claudes_cards_for_an_audio_clip_say_what_of_its_audio_is_hidden_or_heard_agai
     let extended = claude(&mut takes, ClipChange::Resize { track: "Vocals", bar: 10, start_bar: Some(9), end_bar: None });
 
     assert_eq!(shortened, Ok(vec!["Shortened the audio clip \"Chorus take\" on \"Vocals\" to bars 9 to 10; its audio in bars 11 to 12 is hidden, not deleted".to_string()]));
-    assert_eq!(lengthened, Ok(vec!["Lengthened the audio clip \"Chorus take\" on \"Vocals\" to bars 9 to 14; its audio in bars 11 to 14 is heard again".to_string()]));
+    assert_eq!(lengthened, Ok(vec!["Lengthened the audio clip \"Chorus take\" on \"Vocals\" to bars 9 to 14; its audio in bars 11 to 14 is heard".to_string()]));
     assert_eq!(trimmed, Ok(vec!["Trimmed the audio clip \"Chorus take\" on \"Vocals\" to start at bar 10; its audio in bar 9 is hidden, not deleted".to_string()]));
-    assert_eq!(extended, Ok(vec!["Extended the audio clip \"Chorus take\" on \"Vocals\" to start at bar 9; its audio in bar 9 is heard again".to_string()]));
+    assert_eq!(extended, Ok(vec!["Extended the audio clip \"Chorus take\" on \"Vocals\" to start at bar 9; its audio in bar 9 is heard".to_string()]));
 }
 
 #[test]

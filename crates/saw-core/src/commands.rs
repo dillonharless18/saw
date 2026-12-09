@@ -634,6 +634,14 @@ fn heard_again_words(notes: usize, in_bars: &str) -> String {
     format!("{} in {in_bars} {verb} heard again", its_notes(notes))
 }
 
+fn audio_hidden_words(in_bars: &str) -> String {
+    format!("its audio in {in_bars} is hidden, not deleted")
+}
+
+fn audio_heard_words(in_bars: &str) -> String {
+    format!("; its audio in {in_bars} is heard")
+}
+
 fn heard_again_or_nothing(notes: usize, in_bars: &str) -> String {
     if notes == 0 { String::new() } else { format!("; {}", heard_again_words(notes, in_bars)) }
 }
@@ -1497,8 +1505,8 @@ impl Project {
         let (offset_ticks, notes_later_by) = start_within_what_it_plays(from, to.start);
         let (_, clip) = self.place_and_clip(from.clip);
         let shifted = clip.with_notes_later_by(notes_later_by).ok_or_else(|| self.cuts_into_audio_refused(on, from, AudioCut::EarlierStart))?;
-        if to.end > played.end && self.end_its_audio_reaches(from).is_some_and(|reach| to.end > reach) {
-            return Err(self.past_its_audio_refused(on, from));
+        if let Some(reach) = self.end_its_audio_reaches(from).filter(|reach| to.end > played.end && to.end > *reach) {
+            return Err(self.past_its_audio_refused(on, from, reach));
         }
         let cuts = cuts_under(&self.placed_on(on), to.clone(), from).map_err(|its_own| self.covers_itself(on, from, from, its_own))?;
         Ok(Resizing { track, from, played, to, cuts, offset_ticks, shifted })
@@ -1639,8 +1647,7 @@ impl Project {
         Some(file_ends.div_ceil(ticks_per_bar) * ticks_per_bar)
     }
 
-    fn past_its_audio_refused(&self, on: &Track, placement: ClipPlacement) -> CommandError {
-        let reach = self.end_its_audio_reaches(placement).unwrap_or_default();
+    fn past_its_audio_refused(&self, on: &Track, placement: ClipPlacement, reach: u64) -> CommandError {
         CommandError::PastItsAudio {
             clip: self.clip_name(placement.clip),
             plays: self.bars_played_by(placement),
@@ -1732,12 +1739,12 @@ impl Project {
 
     fn hidden_by_a_resize(&self, clip: &Clip, from: ClipPlacement, ticks: Range<u64>) -> String {
         let (notes, bars) = self.notes_and_bars_in(clip, from, ticks);
-        if clip.is_audio() { format!("its audio in {bars} is hidden, not deleted") } else { hidden_words(notes, &bars, ", not deleted") }
+        if clip.is_audio() { audio_hidden_words(&bars) } else { hidden_words(notes, &bars, ", not deleted") }
     }
 
     fn heard_again_by_a_resize(&self, clip: &Clip, from: ClipPlacement, ticks: Range<u64>) -> String {
         let (notes, bars) = self.notes_and_bars_in(clip, from, ticks);
-        if clip.is_audio() { format!("; its audio in {bars} is heard again") } else { heard_again_or_nothing(notes, &bars) }
+        if clip.is_audio() { audio_heard_words(&bars) } else { heard_again_or_nothing(notes, &bars) }
     }
 
     fn bars_within(&self, placement: ClipPlacement, clip_ticks: Range<u64>) -> BarSpan {

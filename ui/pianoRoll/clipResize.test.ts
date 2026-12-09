@@ -50,6 +50,11 @@ describe("where a dragged clip end lands", () => {
     expect(endAfter(take, 10 * PX_PER_BAR)).toBe(11 * BAR);
   });
 
+  it("lets an audio clip end in the bar after a bar line its file ends just past, as the core does", () => {
+    const justPast = { ...take, waveform: { ...take.waveform, endFrame: 500 + 5 * BAR * FRAMES_A_TICK + 1 } };
+    expect(endAfter(justPast, 10 * PX_PER_BAR)).toBe(11 * BAR);
+  });
+
   it("lets an audio clip already past the end of its file be shortened, and taken back as far as it reached", () => {
     const pastItsFile = { ...take, lengthTicks: 9 * BAR, endTick: 15 * BAR };
     expect(endAfter(pastItsFile, -PX_PER_BAR)).toBe(14 * BAR);

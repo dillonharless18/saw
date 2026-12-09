@@ -25,13 +25,17 @@ const ticksDragged = (travelPx: number, axis: TimeAxis): Tick => (travelPx * (ax
 
 const nearestBarLine = (tick: Tick, ticksPerBar: Tick): Tick => Math.round(tick / ticksPerBar) * ticksPerBar;
 
-const ticksOfFrames = (frames: number, waveform: WaveformSource): Tick => Math.round(frames / waveform.framesATick);
+const ticksToFrame = (frames: number, { framesATick }: WaveformSource): Tick => Math.round(frames / framesATick);
 
-const endItsAudioReaches = ({ startTick, waveform }: Placed, ticksPerBar: Tick): Tick =>
-  waveform ? firstBarLineAtOrAfter(startTick + ticksOfFrames(waveform.endFrame - waveform.firstFrame, waveform), ticksPerBar) : Infinity;
+const ticksReachingFrame = (frames: number, { framesATick }: WaveformSource): Tick => Math.ceil((frames - 0.5) / framesATick);
 
 const startOfItsAudio = ({ startTick, waveform }: Placed): Tick =>
-  waveform ? startTick - ticksOfFrames(waveform.firstFrame - waveform.sourceStartFrame, waveform) : 0;
+  waveform ? startTick - ticksToFrame(waveform.firstFrame - waveform.sourceStartFrame, waveform) : 0;
+
+const endItsAudioReaches = (clip: Placed, ticksPerBar: Tick): Tick =>
+  clip.waveform
+    ? firstBarLineAtOrAfter(startOfItsAudio(clip) + ticksReachingFrame(clip.waveform.endFrame - clip.waveform.sourceStartFrame, clip.waveform), ticksPerBar)
+    : Infinity;
 
 const firstBarLineAtOrAfter = (tick: Tick, ticksPerBar: Tick): Tick => Math.ceil(tick / ticksPerBar) * ticksPerBar;
 

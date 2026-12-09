@@ -8,6 +8,7 @@ use saw_core::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::while_recording::{claude_waits, claude_waits_unless, settings_only_mix, track_change_only_mix};
 use crate::{AppState, EditResult, HearingDto, importing, NoteRefDto, ProjectView, change, lock, play_session, refs, track_of};
 
 #[derive(Serialize)]
@@ -75,6 +76,7 @@ pub(crate) fn set_project(state: tauri::State<'_, AppState>, settings: SettingsA
 }
 
 fn project_set(state: &AppState, settings: SettingsAsked) -> Result<SettingsResult, String> {
+    claude_waits_unless(settings_only_mix(&settings), state)?;
     let settings = settings.as_settings()?;
     let mut session = lock(&state.session, "session")?;
     let change = session.set_project(settings).map_err(|e| e.to_string())?;
@@ -244,6 +246,7 @@ pub(crate) fn transform_notes(state: tauri::State<'_, AppState>, request: NotesT
 }
 
 fn notes_transform_asked(state: &AppState, request: NotesTransformDto) -> Result<WriteResult, String> {
+    claude_waits(state)?;
     let NotesTransformDto {
         notes,
         track,
@@ -289,6 +292,7 @@ pub(crate) fn change_track(state: tauri::State<'_, AppState>, change: TrackChang
 }
 
 fn track_change_asked(state: &AppState, change: TrackChangeAsked) -> Result<SettingsResult, String> {
+    claude_waits_unless(track_change_only_mix(&change), state)?;
     let mut session = lock(&state.session, "session")?;
     let (summary, made) = track_changed(&mut session, &change)?;
     play_session(state, &session)?;
@@ -317,6 +321,7 @@ pub(crate) fn change_clip(state: tauri::State<'_, AppState>, change: ClipChangeA
 }
 
 fn clip_change_asked(state: &AppState, change: ClipChangeAsked) -> Result<SettingsResult, String> {
+    claude_waits(state)?;
     let picked = audio_picked_for(state, &change)?;
     let mut session = lock(&state.session, "session")?;
     let (summary, made) = clip_changed(&mut session, change.as_change().with_audio(picked.as_ref()))?;
@@ -424,6 +429,7 @@ pub(crate) fn copy_bars(state: tauri::State<'_, AppState>, copy: BarsCopyDto) ->
 }
 
 fn copy_asked(state: &AppState, copy: BarsCopyDto) -> Result<WriteResult, String> {
+    claude_waits(state)?;
     let mut session = lock(&state.session, "session")?;
     let summary = bars_copied(&mut session, &copy)?;
     play_session(state, &session)?;
@@ -531,6 +537,7 @@ pub(crate) fn write_notes(state: tauri::State<'_, AppState>, write: NotesWriteDt
 }
 
 fn write_asked(state: &AppState, write: NotesWriteDto) -> Result<WriteResult, String> {
+    claude_waits(state)?;
     let mut session = lock(&state.session, "session")?;
     let summary = notes_written(&mut session, &write)?;
     play_session(state, &session)?;
@@ -1736,5 +1743,120 @@ mod tests {
             "Picked variation \"Sparse\" for the track \"Bass\". The user hears it and decides whether to accept; the music has not changed. \
              The card shows: \"Synth\": 11 note(s) (2 new, 9 removed); \"Bass\": 1 note(s) (1 new)."
         );
+    }
+
+    mod while_the_user_records {
+        use serde::de::DeserializeOwned;
+        use serde_json::json;
+
+        use super::*;
+        use crate::testing::app_state_on_an_engine;
+        use crate::while_recording::CLAUDE_WAITS;
+
+        const RATE: u32 = 48_000;
+
+        fn recording() -> AppState {
+            recording_on(demo_session())
+        }
+
+        fn recording_on(session: Session) -> AppState {
+            let (state, _processor) = app_state_on_an_engine(session, RATE);
+            let first = lock(&state.session, "session").unwrap().project().tracks()[0].id;
+            assert!(state.keys.record_onto(first));
+            state
+        }
+
+        fn project_now(state: &AppState) -> serde_json::Value {
+            page_json(ProjectView::of(&lock(&state.session, "session").unwrap()))
+        }
+
+        fn asked<T: DeserializeOwned>(json: serde_json::Value) -> T {
+            serde_json::from_value(json).expect("the page's words")
+        }
+
+        fn settings(json: serde_json::Value) -> SettingsAsked {
+            let mut all = json!({
+                "lengthBars": null, "cycleStartBar": null, "cycleEndBar": null, "cycleStartBeat": null, "cycleEndBeat": null,
+                "cycleOn": null, "tempoBpm": null, "key": null, "clearKey": false, "masterVolume": null, "reverbSize": null, "reverbMix": null
+            });
+            all.as_object_mut().unwrap().extend(json.as_object().unwrap().clone());
+            asked(all)
+        }
+
+        fn write() -> NotesWriteDto {
+            asked(json!({ "track": "Synth", "startBar": 1, "endBar": 1, "notes": DEMO_BAR_1_REWRITE, "variation": null, "into": null, "summary": "A test change." }))
+        }
+
+        fn refused_and_unchanged<T>(state: &AppState, command: impl FnOnce(&AppState) -> Result<T, String>, what: &str) {
+            let before = project_now(state);
+            let answer = command(state).map(|_| ());
+            assert_eq!(answer, Err(CLAUDE_WAITS.to_string()), "{what}");
+            assert_eq!(project_now(state), before, "{what} changed nothing");
+        }
+
+        #[test]
+        fn each_change_that_would_move_the_take_or_close_a_proposal_is_refused_and_changes_nothing() {
+            let state = recording();
+
+            refused_and_unchanged(&state, |state| write_asked(state, write()), "write_notes");
+            refused_and_unchanged(
+                &state,
+                |state| notes_transform_asked(state, asked(json!({ "notes": null, "track": "Synth", "startBar": 1, "endBar": 1, "transform": { "type": "transpose", "semitones": 2 }, "summary": "Up." }))),
+                "transform_notes",
+            );
+            refused_and_unchanged(
+                &state,
+                |state| copy_asked(state, asked(json!({ "track": "Synth", "fromStartBar": 1, "fromEndBar": 1, "toStartBar": 2, "times": 1, "variation": null, "into": null, "summary": "Again." }))),
+                "copy_bars",
+            );
+            refused_and_unchanged(&state, |state| clip_change_asked(state, asked(json!({ "type": "split", "track": "Synth", "bar": 1 }))), "change_clip");
+            for change in [
+                json!({ "type": "add", "name": null, "sound": "pad" }),
+                json!({ "type": "duplicate", "track": "Synth", "name": null }),
+                json!({ "type": "rename", "track": "Synth", "name": "Lead" }),
+                json!({ "type": "delete", "track": "Synth" }),
+                json!({ "type": "setSound", "track": "Synth", "sound": "pad" }),
+            ] {
+                refused_and_unchanged(&state, |state| track_change_asked(state, asked(change.clone())), &format!("change_track {change}"));
+            }
+            for change in [
+                json!({ "tempoBpm": 100.0 }),
+                json!({ "lengthBars": 12 }),
+                json!({ "cycleStartBar": 1, "cycleEndBar": 2, "cycleStartBeat": 0, "cycleEndBeat": 0 }),
+                json!({ "cycleOn": false }),
+                json!({ "key": { "root": 0, "scale": "major" } }),
+                json!({ "tempoBpm": 100.0, "masterVolume": 80 }),
+            ] {
+                refused_and_unchanged(&state, |state| project_set(state, settings(change.clone())), &format!("set_project {change}"));
+            }
+        }
+
+        #[test]
+        fn the_mix_still_works_while_the_user_records() {
+            let mut bass = demo_session();
+            bass.change_track(TrackChange::SetSound { track: "Synth", sound: "bass" }).unwrap();
+            let state = recording_on(bass);
+
+            assert!(mix_asked(&state, asked(json!({ "track": "Synth", "muted": true, "soloed": null, "volumePercent": 60 }))).is_ok());
+            for change in [
+                json!({ "type": "setPan", "track": "Synth", "pan": -20 }),
+                json!({ "type": "setSend", "track": "Synth", "send": 40 }),
+                json!({ "type": "setGlide", "track": "Synth", "ms": 120 }),
+            ] {
+                let answer = track_change_asked(&state, asked(change.clone())).map(|_| ());
+                assert_eq!(answer, Ok(()), "change_track {change}");
+            }
+            assert!(project_set(&state, settings(json!({ "masterVolume": 80, "reverbSize": 30, "reverbMix": 20 }))).is_ok());
+            let after = project_now(&state);
+            assert_eq!(after["masterVolume"], 80, "{after}");
+        }
+
+        #[test]
+        fn once_the_take_ends_claude_can_write_again() {
+            let state = recording();
+            state.keys.take_ended();
+
+            assert!(write_asked(&state, write()).is_ok());
+        }
     }
 }

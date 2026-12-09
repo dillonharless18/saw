@@ -345,6 +345,12 @@ describe("what Claude can do to the project", () => {
     expect(SYSTEM_PROMPT).toContain("The track list in <project_context> gives a track's pan when it is not centred.");
   });
 
+  it("is told that while the user records its changes wait, and only reading, the view and the mix still work", () => {
+    expect(SYSTEM_PROMPT).toContain("While they record, every change that would move their take or close a proposal is refused");
+    expect(SYSTEM_PROMPT).toContain("change_track other than set_pan, set_send and set_glide, and set_project other than the master volume and the reverb");
+    expect(SYSTEM_PROMPT).toContain("say what you would do, and do it once they stop; reading, set_view, set_notes_behind and the mix still work.");
+  });
+
   it("is told that an audio clip whose file is missing is silent, and what brings it back", () => {
     expect(SYSTEM_PROMPT).toContain("When <project_context> says an audio clip's file is missing, that clip is silent and nothing you do can bring its sound back");
     expect(SYSTEM_PROMPT).toContain("putting the file back in the project folder and opening the project again makes it play");

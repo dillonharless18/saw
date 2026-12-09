@@ -566,6 +566,17 @@ export const settingsAsked = (changed: Partial<ProjectSettings>): ProjectSetting
   ...changed,
 });
 
+export const CLAUDE_WAITS = "The user is recording. Say what you would do, and do it once they stop.";
+
+const MIX_SETTINGS: readonly (keyof ProjectSettings)[] = ["masterVolume", "reverbSize", "reverbMix"];
+
+const settingsOnlyMix = (settings: ProjectSettings) =>
+  Object.entries(settingsAsked({})).every(([field, empty]) => MIX_SETTINGS.includes(field as keyof ProjectSettings) || settings[field as keyof ProjectSettings] === empty);
+
+const MIX_TRACK_CHANGES: readonly TrackChange["type"][] = ["setPan", "setSend", "setGlide"];
+
+const trackChangeOnlyMix = (change: TrackChange) => MIX_TRACK_CHANGES.includes(change.type);
+
 const COMMANDS_THE_CORE_KEEPS_A_PROPOSAL_FOR: ReadonlySet<EditCommand["type"]> = new Set([
   "setLength",
   "setCycle",
@@ -1014,8 +1025,13 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       afterSteps = { ...after, doneSteps: [...afterSteps.doneSteps, stepsMade], redoStep: null };
       return { summary: `Done: ${changes.join("; ")}.`, changes, step: stepsMade, project: afterSteps };
     },
+    recording: false,
+    claudeWaitsUnless(onlyMix: boolean) {
+      if (fake.recording && !onlyMix) throw CLAUDE_WAITS;
+    },
     async setProject(settings: ProjectSettings): Promise<SettingsResult> {
       fake.settingsCalls.push(settings);
+      fake.claudeWaitsUnless(settingsOnlyMix(settings));
       if (fake.refuseSettings !== null) throw fake.refuseSettings;
       return fake.respondSettings(settings);
     },
@@ -1029,6 +1045,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
     async changeTrack(change: TrackChange): Promise<SettingsResult> {
       fake.trackChanges.push(change);
+      fake.claudeWaitsUnless(trackChangeOnlyMix(change));
       if (fake.refuseTrackChange !== null) throw fake.refuseTrackChange;
       return fake.respondTrackChange(change);
     },
@@ -1042,6 +1059,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
     async changeClip(change: ClipChange): Promise<SettingsResult> {
       fake.clipChanges.push(change);
+      fake.claudeWaitsUnless(false);
       if (fake.refuseClipChange !== null) throw fake.refuseClipChange;
       return fake.respondClipChange(change);
     },
@@ -1086,6 +1104,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
     async writeNotes(write: NotesWrite): Promise<WriteResult> {
       fake.writeCalls.push(write);
+      fake.claudeWaitsUnless(false);
       if (fake.refuseWrite !== null) throw fake.refuseWrite;
       const label = write.variation ?? NO_LABEL;
       const part: FakePart = { ...fake.nextProposal, trackId: idOfTrackNamed(project, write.track) ?? fake.proposalTrack, summary: write.summary };
@@ -1110,6 +1129,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     refuseCopy: null as string | null,
     async copyBars(copy: BarsCopy): Promise<WriteResult> {
       fake.copyCalls.push(copy);
+      fake.claudeWaitsUnless(false);
       if (fake.refuseCopy !== null) throw fake.refuseCopy;
       if (copy.track !== null && !project.tracks.some(named(copy.track))) {
         throw `nothing was copied: there is no track named "${copy.track}".`;
@@ -1121,6 +1141,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     refuseTransform: null as string | null,
     async transformNotes(request: NotesTransform): Promise<WriteResult> {
       fake.transformCalls.push(request);
+      fake.claudeWaitsUnless(false);
       if (fake.refuseTransform !== null) throw fake.refuseTransform;
       fake.openProposal = opened(NO_LABEL, { ...fake.nextProposal, trackId: fake.proposalTrack, summary: request.summary });
       return { summary: "Proposed a transform.", project: { ...project, proposal: fake.openProposal } };

@@ -41,6 +41,7 @@ mod testing;
 mod the_metronome_switch;
 mod tools;
 mod where_saved;
+mod while_recording;
 
 
 struct AppState {

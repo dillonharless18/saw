@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AudioPicked, Selected } from "../bridge";
-import { createFakeBridge, emptyProject, settingsAsked, SOUNDS, track } from "../testing/fakeBridge";
+import { CLAUDE_WAITS, createFakeBridge, emptyProject, settingsAsked, SOUNDS, track } from "../testing/fakeBridge";
 import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
 import { changeClipTool, changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, pickVariationTool, readRegionTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
 import { TRANSFORM_OPERATION_TABLE } from "../testing/fakeToolChecks";
@@ -2416,4 +2416,54 @@ describe("the summary each proposing tool takes for the track it changes", () =>
       expect(spec.inputSchema).toMatchObject({ required: expect.arrayContaining(["summary"]), properties: { summary: { type: "string" } } });
     });
   }
+});
+
+describe("Claude's changes while the user records", () => {
+  const LEFT_AS_THEY_ARE = {
+    length_bars: 0,
+    cycle_start_bar: 0,
+    cycle_end_bar: 0,
+    cycle_start_beat: 0,
+    cycle_end_beat: 0,
+    tempo_bpm: 0,
+    key_root: "unchanged",
+    key_scale: "unchanged",
+    master_volume: -1,
+    reverb_size: -1,
+    reverb_mix: -1,
+  };
+  const recording = () => {
+    const bridge = createFakeBridge({ ...emptyProject, tracks: [track(1, "Synth"), track(2, "Hats", { sound: "drums" })] });
+    bridge.recording = true;
+    return bridge;
+  };
+
+  it("refuses write_notes with the words that tell Claude to wait, and proposes nothing", async () => {
+    const bridge = recording();
+    const proposed: unknown[] = [];
+
+    await expect(
+      writeNotesTool(bridge, (project) => proposed.push(project)).run({ track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 C4 1/4 v100", summary: "A test change." }),
+    ).rejects.toThrow(CLAUDE_WAITS);
+    expect(proposed).toEqual([]);
+    expect(bridge.openProposal).toBeNull();
+  });
+
+  it("refuses set_project with a tempo, even beside the master volume", async () => {
+    const bridge = recording();
+    const applied: unknown[] = [];
+
+    await expect(setProjectTool(bridge, (result) => applied.push(result)).run({ ...LEFT_AS_THEY_ARE, tempo_bpm: 100, master_volume: 70 })).rejects.toThrow(CLAUDE_WAITS);
+    expect(applied).toEqual([]);
+  });
+
+  it("still sets the mix: mix_track, change_track set_pan and set_project with only the master volume", async () => {
+    const bridge = recording();
+
+    await expect(mixTrackTool(bridge, () => {}).run({ track: "Hats", muted: true, soloed: null, volume: null })).resolves.toBe('Done: "Hats" set.');
+    await expect(
+      changeTrackTool(bridge, () => {}, SOUNDS).run({ operation: "set_pan", track: "Hats", name: null, sound: "none", amount: -30 }),
+    ).resolves.toBe('Done: Panned "Hats" C → L30.');
+    await expect(setProjectTool(bridge, () => {}).run({ ...LEFT_AS_THEY_ARE, master_volume: 70 })).resolves.toBe("Done: Master volume 100% → 70%.");
+  });
 });

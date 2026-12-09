@@ -7,6 +7,7 @@ type WidthInCharacters = number;
 
 export interface NumberFieldProps {
   label: string;
+  caption?: string;
   value: number | NoOneValue;
   placeholder?: ShownInAnEmptyBoxForNoOneValue;
   revision: ChangesWheneverTheCoreHasAnswered;
@@ -46,6 +47,7 @@ function useDraftFollowingTheCore(value: number | NoOneValue, revision: ChangesW
 
 export function NumberField({
   label,
+  caption = label,
   value,
   placeholder,
   revision,
@@ -86,7 +88,7 @@ export function NumberField({
 
   return (
     <label className="muted" title={range}>
-      {label}{" "}
+      {caption}{" "}
       <input
         aria-label={label}
         className="number-field"

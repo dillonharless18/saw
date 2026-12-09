@@ -42,7 +42,7 @@ export function resizeDrop(clip: Pick<ClipView, "id"> & Placed, { startTick, end
 }
 
 const startMoved = (waveform: WaveformSource | null, ticks: Tick): WaveformSource | null =>
-  waveform && { ...waveform, firstFrame: waveform.firstFrame + ticks * waveform.framesATick };
+  waveform && { ...waveform, firstFrame: Math.max(waveform.sourceStartFrame, waveform.firstFrame + ticks * waveform.framesATick) };
 
 const resizedTo = (clip: ClipView, { startTick, endTick }: Edges): ClipView => ({
   ...clip,

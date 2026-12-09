@@ -53,6 +53,7 @@ pub fn audio_regions(project: &Project, device_rate: u32, buffer_of: impl Fn(&Au
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AudioWindow {
     pub rate: u32,
+    pub source_start_frame: u64,
     pub first_frame: u64,
     pub end_frame: u64,
     pub frames_a_tick: f64,
@@ -62,6 +63,7 @@ pub fn audio_window(project: &Project, on: &ClipOnTimeline<'_>, source: &AudioSo
     let clock = project.clock(source.rate);
     AudioWindow {
         rate: source.rate,
+        source_start_frame: source.start_frame,
         first_frame: source.start_frame.saturating_add(clock.frame_at(on.placement.offset_ticks)),
         end_frame: source.start_frame.saturating_add(source.frames),
         frames_a_tick: clock.frames_per_tick(),
@@ -269,7 +271,7 @@ mod tests {
         let mut project = bars_long(8);
         let vocals = with_audio(&mut project, BAR, BAR, source(TAKE, 4_410, 44_100, 44_100));
 
-        assert_eq!(the_window_of(&project, vocals), AudioWindow { rate: 44_100, first_frame: 4_410, end_frame: 48_510, frames_a_tick: 44_100.0 / (2.0 * BEAT as f64) });
+        assert_eq!(the_window_of(&project, vocals), AudioWindow { rate: 44_100, source_start_frame: 4_410, first_frame: 4_410, end_frame: 48_510, frames_a_tick: 44_100.0 / (2.0 * BEAT as f64) });
     }
 
     #[test]

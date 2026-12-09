@@ -22,7 +22,7 @@ export function usePeaks(clips: readonly ClipView[], peaksOf: PeaksOf): PeaksHel
     for (const file of filesIn(files).filter((each) => !asked.current.has(each))) {
       asked.current.add(file);
       peaksOf(file)
-        .then((peaks) => peaks && setHeld((before) => new Map(before).set(file, peaks)))
+        .then((peaks) => (peaks ? setHeld((before) => new Map(before).set(file, peaks)) : asked.current.delete(file)))
         .catch((error) => console.error("could not read an audio file's peaks:", error));
     }
   }, [files, peaksOf]);

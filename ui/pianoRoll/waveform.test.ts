@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { PeaksView, WaveformSource } from "../bridge";
 import { waveformColumns, waveformPath, type HeardAudio } from "./waveform";
 
-const ONE_FRAME_A_TICK: WaveformSource = { fileKey: 1, rate: 100, firstFrame: 0, endFrame: 1_000_000, framesATick: 1 };
+const ONE_FRAME_A_TICK: WaveformSource = { fileKey: 1, rate: 100, sourceStartFrame: 0, firstFrame: 0, endFrame: 1_000_000, framesATick: 1 };
 const TEN_FRAMES_A_PEAK = 10;
 
 function peaksRising(count: number): PeaksView {
@@ -62,7 +62,7 @@ describe("an audio clip's waveform columns", () => {
     expect(columns.map((column) => column.high)).toEqual([1, 3, 5, 7, 9, 11, 13, 15, 17, 19]);
   });
 
-  it("leave out the pixels before the file begins, as when a clip's start is dragged earlier than its audio", () => {
+  it("leave out the pixels before the file begins, as a window that begins before the file", () => {
     const columns = waveformColumns(clip(200, 500, { firstFrame: -100 }), peaksRising(100), tenTicksAPixel);
 
     expect(columns[0]).toEqual({ x: 30, low: -0, high: 0 });

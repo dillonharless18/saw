@@ -20,6 +20,7 @@ pub(crate) fn file_key(file: &str) -> u64 {
 pub(crate) struct WaveformView {
     file_key: u64,
     rate: u32,
+    source_start_frame: u64,
     first_frame: u64,
     end_frame: u64,
     frames_a_tick: f64,
@@ -32,6 +33,7 @@ impl WaveformView {
         Some(WaveformView {
             file_key: file_key(&source.file),
             rate: window.rate,
+            source_start_frame: window.source_start_frame,
             first_frame: window.first_frame,
             end_frame: window.end_frame,
             frames_a_tick: window.frames_a_tick,
@@ -110,7 +112,7 @@ mod tests {
 
         assert_eq!(
             clip["waveform"],
-            serde_json::json!({ "fileKey": file_key(TAKE), "rate": 44_100, "firstFrame": 441 + 22_050, "endFrame": 441 + 88_200, "framesATick": 44_100.0 / (2.0 * BEAT as f64) })
+            serde_json::json!({ "fileKey": file_key(TAKE), "rate": 44_100, "sourceStartFrame": 441, "firstFrame": 441 + 22_050, "endFrame": 441 + 88_200, "framesATick": 44_100.0 / (2.0 * BEAT as f64) })
         );
         assert!(!clip.to_string().contains("take.wav"));
     }

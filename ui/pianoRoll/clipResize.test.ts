@@ -124,11 +124,19 @@ describe("the clips drawn while an edge is dragged", () => {
   });
 
   it("keeps an audio clip's waveform where its audio plays while its start is dragged", () => {
-    const vox = { ...verse, kind: "audio" as const, waveform: { fileKey: 1, rate: 48_000, firstFrame: 1_000, endFrame: 500_000, framesATick: 25 } };
+    const vox = { ...verse, kind: "audio" as const, waveform: { fileKey: 1, rate: 48_000, sourceStartFrame: 500, firstFrame: 1_000, endFrame: 500_000, framesATick: 25 } };
 
     const [dragged] = clipsWhileResizing([vox], { clipId: vox.id, startTick: vox.startTick + BAR, endTick: vox.endTick });
 
     expect(dragged.waveform).toEqual({ ...vox.waveform, firstFrame: 1_000 + 25 * BAR });
+  });
+
+  it("starts an audio clip dragged earlier than its audio begins from the beginning of its audio, as it plays after the drop", () => {
+    const vox = { ...chorus, kind: "audio" as const, waveform: { fileKey: 1, rate: 48_000, sourceStartFrame: 500, firstFrame: 1_000, endFrame: 500_000, framesATick: 25 } };
+
+    const [, dragged] = clipsWhileResizing([verse, vox], { clipId: vox.id, startTick: vox.startTick - BAR, endTick: vox.endTick });
+
+    expect(dragged.waveform?.firstFrame).toBe(500);
   });
 
   it("draws the clips as they are with no drag", () => {

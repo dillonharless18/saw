@@ -120,6 +120,7 @@ export type AudioFileKey = number;
 export interface WaveformSource {
   fileKey: AudioFileKey;
   rate: number;
+  sourceStartFrame: number;
   firstFrame: number;
   endFrame: number;
   framesATick: number;

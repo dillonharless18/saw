@@ -20,7 +20,7 @@ const DEVICE_RATE = 48_000;
 const FRAMES_A_PEAK = 256;
 const BAR = emptyProject.ticksPerBar;
 
-const take = (fileKey: number): WaveformSource => ({ fileKey, rate: DEVICE_RATE, firstFrame: 0, endFrame: 4 * DEVICE_RATE, framesATick: 25 });
+const take = (fileKey: number): WaveformSource => ({ fileKey, rate: DEVICE_RATE, sourceStartFrame: 0, firstFrame: 0, endFrame: 4 * DEVICE_RATE, framesATick: 25 });
 
 const audioClip = (id: number, name: string, firstBar: number, fileKey: number): ClipView => ({
   ...clipOverBars(id, name, firstBar, 1, BAR),
@@ -95,6 +95,21 @@ describe("waveforms on audio clips", () => {
 
     expect(laneWaveforms()).toHaveLength(1);
     expect(bridge.audioPeaksCalls).toEqual([TAKE]);
+  });
+
+  it("are asked for again, once the clips shown change, for a file that had no peaks yet", async () => {
+    const bridge = createFakeBridge(withVocals([audioClip(1, "Vox", 1, TAKE)]));
+    await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+    const user = userEvent.setup();
+    const tracks = within(screen.getByRole("navigation", { name: "Tracks" }));
+    await user.click(tracks.getByRole("button", { name: "Vocals" }));
+    bridge.peaksOfFiles.set(TAKE, swelling);
+
+    await user.click(tracks.getByRole("button", { name: "Synth" }));
+    await user.click(tracks.getByRole("button", { name: "Vocals" }));
+
+    expect(bridge.audioPeaksCalls).toEqual([TAKE, TAKE]);
+    expect(laneWaveforms()).toHaveLength(1);
   });
 
   it("are not drawn for a clip whose audio is missing", async () => {

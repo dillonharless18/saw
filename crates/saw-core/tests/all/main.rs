@@ -62,6 +62,7 @@ mod record_input;
 mod recorded_pass;
 mod refusals;
 mod rename;
+mod resize_audio_clip;
 mod resize_clip;
 mod reverb_settings;
 mod save_as_carries_audio;

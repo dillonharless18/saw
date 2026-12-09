@@ -98,7 +98,7 @@ bars each of them took, so the bars between them stay the user's.
   names every command, with no catch-all, so a new command must say whether
   it leaves the notes alone; a test fails on an arm that names none. It
   sees the project, so a clip command can answer by the kind of clip or
-  track it touches: a move, duplicate, split or delete of an audio clip, and a restore of
+  track it touches: a move, duplicate, split, resize or delete of an audio clip, and a restore of
   clips on audio tracks alone, leave the notes alone. A
   listed command that can still change what an open proposal's notes mean
   is caught as well, in `changes_what_its_notes_mean` in `session.rs`,

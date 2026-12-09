@@ -615,6 +615,8 @@ const COMMANDS_THAT_ALWAYS_LEAVE_THE_NOTES_ALONE: ReadonlySet<EditCommand["type"
   "setTrackSend",
 ]);
 
+const CLIP_EDITS_THAT_LEAVE_AUDIO_CLIPS_NOTES_ALONE: ReadonlySet<EditCommand["type"]> = new Set(["moveClip", "deleteClip", "duplicateClip", "splitClip", "resizeClip"]);
+
 function commandsOf(step: HandStep): EditCommand[] | null {
   if (step.type === "command") return [step.command];
   if (step.type === "commands") return step.commands;
@@ -625,7 +627,7 @@ const audioClipIds = (project: ProjectView): ReadonlySet<number> =>
   new Set(project.tracks.flatMap((each) => each.clips).filter((clip) => clip.kind !== "midi").map((clip) => clip.id));
 
 function leavesTheNotesAlone(command: EditCommand, audioClips: ReadonlySet<number>): boolean {
-  if (command.type === "moveClip" || command.type === "deleteClip" || command.type === "duplicateClip" || command.type === "splitClip") {
+  if (CLIP_EDITS_THAT_LEAVE_AUDIO_CLIPS_NOTES_ALONE.has(command.type) && "clipId" in command) {
     return audioClips.has(command.clipId);
   }
   return COMMANDS_THAT_ALWAYS_LEAVE_THE_NOTES_ALONE.has(command.type);

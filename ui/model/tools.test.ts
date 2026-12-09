@@ -1327,6 +1327,16 @@ describe("the change_clip tool", () => {
     await expect(tool(bridge).run(strictCall({ operation: "loop", track: "Drums", bar: 10, end_bar: 12 }))).rejects.toThrow("has no clip at bars 9 to 12");
   });
 
+  it("passes on the core's refusal of an audio clip lengthened past its file, saying the bar its file ends in", async () => {
+    const bridge = createFakeBridge();
+    bridge.refuseClipChange = 'nothing was changed: the audio clip "Chorus take" (bars 9 to 12) on "Vocals" cannot end after bar 16, where its audio file ends';
+
+    await expect(tool(bridge).run(strictCall({ operation: "resize", track: "Vocals", bar: 9, start_bar: 0, end_bar: 17 }))).rejects.toThrow(
+      "cannot end after bar 16, where its audio file ends",
+    );
+    expect(bridge.clipChanges).toEqual([{ type: "resize", track: "Vocals", bar: 9, startBar: null, endBar: 17 }]);
+  });
+
   it("passes on the core's refusal of a clip past the project's end", async () => {
     const bridge = createFakeBridge();
     bridge.refuseClipChange = "nothing was changed: the project is 16 bars long, so a clip cannot end at bar 20; end it at bar 16 or earlier";

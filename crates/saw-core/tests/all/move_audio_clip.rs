@@ -201,11 +201,12 @@ fn a_duplicate_landing_inside_an_audio_clip_is_refused_too() {
 #[test]
 fn an_audio_clip_lengthened_over_another_audio_clips_start_is_refused_too() {
     let mut takes = a_synth_and_two_takes();
-    let verse_to_bar_10 = Command::ResizeClip { clip: takes.verse, start_tick: 0, end_tick: BAR_9 + BAR };
+    takes.session.edit(moved(takes.chorus, BAR_7)).unwrap();
+    let verse_to_bar_8 = Command::ResizeClip { clip: takes.verse, start_tick: 0, end_tick: BAR_9 };
 
-    let refused = refused_changing_nothing(&mut takes.session, vec![verse_to_bar_10]);
+    let refused = refused_changing_nothing(&mut takes.session, vec![verse_to_bar_8]);
 
-    assert_eq!(refused, refused_landing_in("\"Chorus take\" (bars 9 to 12)"));
+    assert_eq!(refused, refused_landing_in("\"Chorus take\" (bars 7 to 10)"));
 }
 
 #[test]

@@ -67,7 +67,7 @@ impl Project {
         ticks.div_ceil(ticks_per_bar).max(1) as u32
     }
 
-    fn ticks_reaching_frame(&self, frame: u64, rate: u32) -> u64 {
+    pub(crate) fn ticks_reaching_frame(&self, frame: u64, rate: u32) -> u64 {
         let ticks = self.tick_at_frame(frame, rate);
         if self.frame_at_tick(ticks, rate) < frame { ticks + 1 } else { ticks }
     }

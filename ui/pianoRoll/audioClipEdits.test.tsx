@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { ClipView, ProjectView } from "../bridge";
 import { openBarOneProposal, PROPOSES_BAR_1 } from "../testing/barOneProposal";
-import { blockNamed, letGoAt, moveThePointerTo, pressBlock, pressInTheStrip } from "../testing/clipStrip";
+import { blockNamed, dragInTheStrip, letGoAt, moveThePointerTo, pressBlock, pressInTheStrip } from "../testing/clipStrip";
 import { discardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
@@ -126,6 +126,20 @@ describe("an audio clip with a proposal open", () => {
     expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: split }]);
     expect(discardPrompt()).toBeNull();
     expect(sentOfType(bridge, "splitClip")).toEqual([split]);
+    expect(stillOpen(card)).toBeTruthy();
+  });
+
+  it("is shortened by dragging its end without asking, and the proposal stays open", async () => {
+    const { bridge, card } = await withAProposalOpenShowingVocals();
+    const atItsEnd = GUTTER + 6 * PX_PER_BAR - 2;
+    const endHandle = within(blockNamed("Chorus take")).getByTitle("Drag to change where it ends.");
+
+    await dragInTheStrip(endHandle, atItsEnd, atItsEnd - PX_PER_BAR);
+
+    const shortened = { type: "resizeClip", clipId: CHORUS_TAKE, startTick: 4 * BAR, endTick: 5 * BAR };
+    expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: shortened }]);
+    expect(discardPrompt()).toBeNull();
+    expect(sentOfType(bridge, "resizeClip")).toEqual([shortened]);
     expect(stillOpen(card)).toBeTruthy();
   });
 

@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use saw_core::{AudioSource, Clip, Command, Project, TimeSignature, TrackKind};
-use saw_engine::{AudioId, AudioPool, RENDER_SAMPLE_RATE, Stereo, audio_files, audio_regions, render_to_the_end, wav_file};
+use saw_engine::{AudioId, AudioPool, RENDER_SAMPLE_RATE, Sequence, Stereo, audio_files, audio_regions, create_engine, render_to_the_end, wav_file};
 
 const FILE_RATE: u32 = 44_100;
 const TAKE: &str = "audio/click.wav";
@@ -138,4 +138,39 @@ fn a_split_audio_clip_plays_its_file_on_from_the_cut_as_it_did_whole_fading_out_
     assert!((gain(cut - halfway) - 0.5).abs() < 0.02, "half way through the fade out: {}", gain(cut - halfway));
     assert!((gain(cut + halfway) - 0.5).abs() < 0.02, "half way through the fade in: {}", gain(cut + halfway));
     assert!(whole[cut].left > 0.3, "the whole clip is heard at the cut");
+}
+
+const PART_WAY_INTO_BAR_2: u64 = 30_000;
+const A_TENTH_OF_A_SECOND: usize = RENDER_SAMPLE_RATE as usize / 10;
+const PAST_THE_PLAY_FADE: usize = RENDER_SAMPLE_RATE as usize / 10;
+
+fn heard_after_a_seek(project: &Project, pool: &AudioPool, frame: u64) -> Vec<Stereo> {
+    let regions = audio_regions(project, RENDER_SAMPLE_RATE, |id| pool.buffer(id));
+    let (mut handle, mut processor) = create_engine(RENDER_SAMPLE_RATE);
+    handle.load(Sequence::from_project_with_audio(project, RENDER_SAMPLE_RATE, &regions));
+    handle.seek(frame);
+    let mut render = |frames: usize| {
+        let mut interleaved = vec![f32::NAN; frames * 2];
+        processor.process(&mut interleaved, 2);
+        interleaved.chunks(2).map(|frame| Stereo { left: frame[0], right: frame[1] }).collect::<Vec<_>>()
+    };
+    render(A_TENTH_OF_A_SECOND);
+    handle.play();
+    render(PAST_THE_PLAY_FADE);
+    render(A_TENTH_OF_A_SECOND)
+}
+
+#[test]
+fn a_seek_into_a_clip_trimmed_to_start_at_bar_2_plays_the_sample_the_whole_clip_played_there() {
+    let folder = written_in_a_folder_of_its_own("trimmed-seek");
+    let (mut project, pool) = a_tone_over_bars_1_to_2(&folder);
+    let seek_to = BAR * FRAMES_A_TICK + PART_WAY_INTO_BAR_2;
+    let whole = heard_after_a_seek(&project, &pool, seek_to);
+    let tone = project.tracks()[0].placements[0].clip;
+
+    project.apply(Command::ResizeClip { clip: tone, start_tick: BAR, end_tick: 2 * BAR }).unwrap();
+    let trimmed = heard_after_a_seek(&project, &pool, seek_to);
+
+    assert!(whole[0].left > 0.3, "the whole clip is heard after the seek");
+    assert_eq!(trimmed, whole);
 }

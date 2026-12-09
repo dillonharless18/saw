@@ -14,6 +14,10 @@ const chorus = clipOverBars(2, "Chorus", 9, 4, BAR);
 const pastTheEnd = { ...clipOverBars(4, "Outro", 15, 4, BAR), endTick: LENGTH };
 const offTheBarLine = { ...clipOverBars(3, "Pickup", 9, 1, BAR), startTick: 8 * BAR + BEAT, endTick: 9 * BAR + BEAT };
 
+const FRAMES_A_TICK = 25;
+const takeFile = { fileKey: 1, rate: 48_000, sourceStartFrame: 500, endFrame: 500 + 5.5 * BAR * FRAMES_A_TICK, framesATick: FRAMES_A_TICK };
+const take = { ...clipOverBars(5, "Take", 7, 2, BAR), kind: "audio" as const, waveform: { ...takeFile, firstFrame: 500 + BAR * FRAMES_A_TICK } };
+
 const endAfter = (clip: typeof verse, travelPx: number) => resizedEnd(clip, travelPx, fittedView, BAR, LENGTH);
 const startAfter = (clip: typeof verse, travelPx: number) => resizedStart(clip, travelPx, fittedView, BAR);
 
@@ -41,6 +45,16 @@ describe("where a dragged clip end lands", () => {
   it("snaps an off-bar end to a bar line", () => {
     expect(endAfter(offTheBarLine, 0.4 * PX_PER_BAR)).toBe(10 * BAR);
   });
+
+  it("stops an audio clip at the bar its file ends in", () => {
+    expect(endAfter(take, 10 * PX_PER_BAR)).toBe(11 * BAR);
+  });
+
+  it("lets an audio clip already past the end of its file be shortened, and taken back as far as it reached", () => {
+    const pastItsFile = { ...take, lengthTicks: 9 * BAR, endTick: 15 * BAR };
+    expect(endAfter(pastItsFile, -PX_PER_BAR)).toBe(14 * BAR);
+    expect(endAfter(pastItsFile, PX_PER_BAR)).toBe(15 * BAR);
+  });
 });
 
 describe("where a dragged clip start lands", () => {
@@ -61,6 +75,10 @@ describe("where a dragged clip start lands", () => {
 
   it("snaps an off-bar start to a bar line", () => {
     expect(startAfter(offTheBarLine, -0.4 * PX_PER_BAR)).toBe(8 * BAR);
+  });
+
+  it("stops an audio clip where its audio starts", () => {
+    expect(startAfter(take, -4 * PX_PER_BAR)).toBe(5 * BAR);
   });
 });
 

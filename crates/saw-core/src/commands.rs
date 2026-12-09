@@ -203,7 +203,8 @@ impl Command {
             Command::DeleteClip { clip }
             | Command::MoveClip { clip, .. }
             | Command::DuplicateClip { clip, .. }
-            | Command::SplitClip { clip, .. } => project.is_audio_clip(*clip),
+            | Command::SplitClip { clip, .. }
+            | Command::ResizeClip { clip, .. } => project.is_audio_clip(*clip),
             Command::RestoreClips { tracks, clips } => project.restores_audio_alone(tracks, clips),
             Command::AddNote { .. }
             | Command::MoveNotes { .. }
@@ -216,7 +217,6 @@ impl Command {
             | Command::RemoveTrack { .. }
             | Command::RestoreTrack { .. }
             | Command::RestoreNotes { .. }
-            | Command::ResizeClip { .. }
             | Command::LoopClip { .. }
             | Command::CreateClip { .. }
             | Command::FillGaps { .. }
@@ -362,6 +362,7 @@ pub enum CommandError {
     NotesOffTheKit { clip: String, track: String },
     AudioOnAnInstrument { clip: String, track: String },
     CutsIntoAudio { clip: String, plays: BarSpan, track: String, asked: AudioCut },
+    PastItsAudio { clip: String, plays: BarSpan, track: String, last_bar: u32 },
     AudioTrackHasNoSound { name: String },
     AudioTrackHasNoInstrument { name: String },
     NoPluginId,
@@ -476,6 +477,13 @@ impl fmt::Display for CommandError {
                     AudioCut::LandingInside => ", so no clip can land inside it or over its start; land over its end or all of it, or in bars with no clip",
                     AudioCut::EarlierStart => ", so it cannot start before its audio does",
                 }
+            ),
+            CommandError::PastItsAudio { clip, plays, track, last_bar } => write!(
+                f,
+                "the audio clip {} ({}) on {} cannot end after bar {last_bar}, where its audio file ends",
+                quoted_name(clip),
+                span_words(plays),
+                quoted_name(track)
             ),
             CommandError::NotesOffTheKit { clip, track } => write!(
                 f,
@@ -1489,6 +1497,9 @@ impl Project {
         let (offset_ticks, notes_later_by) = start_within_what_it_plays(from, to.start);
         let (_, clip) = self.place_and_clip(from.clip);
         let shifted = clip.with_notes_later_by(notes_later_by).ok_or_else(|| self.cuts_into_audio_refused(on, from, AudioCut::EarlierStart))?;
+        if to.end > played.end && self.end_its_audio_reaches(from).is_some_and(|reach| to.end > reach) {
+            return Err(self.past_its_audio_refused(on, from));
+        }
         let cuts = cuts_under(&self.placed_on(on), to.clone(), from).map_err(|its_own| self.covers_itself(on, from, from, its_own))?;
         Ok(Resizing { track, from, played, to, cuts, offset_ticks, shifted })
     }
@@ -1621,6 +1632,23 @@ impl Project {
         cut.leaves_a_later_start() && self.clip(cut.placement().clip).is_some_and(|clip| !clip.can_shift_what_it_plays())
     }
 
+    fn end_its_audio_reaches(&self, placement: ClipPlacement) -> Option<u64> {
+        let source = self.clip(placement.clip)?.audio_source()?;
+        let ticks_per_bar = self.time_signature.ticks_per_bar();
+        let file_ends = placement.to_timeline(self.ticks_reaching_frame(source.frames, source.rate));
+        Some(file_ends.div_ceil(ticks_per_bar) * ticks_per_bar)
+    }
+
+    fn past_its_audio_refused(&self, on: &Track, placement: ClipPlacement) -> CommandError {
+        let reach = self.end_its_audio_reaches(placement).unwrap_or_default();
+        CommandError::PastItsAudio {
+            clip: self.clip_name(placement.clip),
+            plays: self.bars_played_by(placement),
+            track: on.name.clone(),
+            last_bar: bar_number(reach.saturating_sub(1), self.time_signature.ticks_per_bar()),
+        }
+    }
+
     fn cuts_into_audio_refused(&self, on: &Track, placement: ClipPlacement, asked: AudioCut) -> CommandError {
         CommandError::CutsIntoAudio { clip: self.clip_name(placement.clip), plays: self.bars_played_by(placement), track: on.name.clone(), asked }
     }
@@ -1676,7 +1704,7 @@ impl Project {
     pub(crate) fn resized_in_words(&self, resizing: &Resizing, track: &str) -> Vec<String> {
         let Some(clip) = self.clip(resizing.from.clip) else { return Vec::new() };
         let Resizing { from, played, to, .. } = resizing;
-        let named = format!("{} on {}", quoted_name(clip.name()), quoted_name(track));
+        let named = format!("{} on {}", clip_words(clip), quoted_name(track));
         let hidden_in = |ticks| self.hidden_by_a_resize(clip, *from, ticks);
         let heard_in = |ticks| self.heard_again_by_a_resize(clip, *from, ticks);
         let start_line = (to.start != played.start).then(|| {
@@ -1704,12 +1732,12 @@ impl Project {
 
     fn hidden_by_a_resize(&self, clip: &Clip, from: ClipPlacement, ticks: Range<u64>) -> String {
         let (notes, bars) = self.notes_and_bars_in(clip, from, ticks);
-        hidden_words(notes, &bars, ", not deleted")
+        if clip.is_audio() { format!("its audio in {bars} is hidden, not deleted") } else { hidden_words(notes, &bars, ", not deleted") }
     }
 
     fn heard_again_by_a_resize(&self, clip: &Clip, from: ClipPlacement, ticks: Range<u64>) -> String {
         let (notes, bars) = self.notes_and_bars_in(clip, from, ticks);
-        heard_again_or_nothing(notes, &bars)
+        if clip.is_audio() { format!("; its audio in {bars} is heard again") } else { heard_again_or_nothing(notes, &bars) }
     }
 
     fn bars_within(&self, placement: ClipPlacement, clip_ticks: Range<u64>) -> BarSpan {

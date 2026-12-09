@@ -7,6 +7,7 @@ export const SPEECH_REFUSED = "SAW can't recognise speech: allow it in System Se
 export const NOT_ON_DEVICE = "This Mac can't recognise speech on the Mac itself, so dictation is off";
 export const NOT_WHILE_RECORDING = "Dictation waits until recording stops";
 export const DICTATION_FAILED = "Dictation stopped: the Mac's speech recogniser gave up";
+export const DICTATION_OFF = "Dictation needs macOS Dictation turned on: System Settings, Keyboard, Dictation.";
 
 export interface Dictating {
   before: string;
@@ -37,13 +38,14 @@ export function draftOf({ before, heard, after }: Dictating): DraftAndCursor {
 
 export type DictationRefusal = Exclude<DictationAnswer, "listening"> | DictationEnded;
 
-const NOTICES: Record<DictationRefusal, string> = {
+const NOTICES: Record<Exclude<DictationRefusal, { stopped: string }>, string> = {
   refused: SPEECH_REFUSED,
   notOnDevice: NOT_ON_DEVICE,
   noMicrophone: NO_MICROPHONE,
   recording: NOT_WHILE_RECORDING,
   micRefused: MIC_REFUSED,
   failed: DICTATION_FAILED,
+  dictationOff: DICTATION_OFF,
 };
 
-export const noticeFor = (why: DictationRefusal): string => NOTICES[why];
+export const noticeFor = (why: DictationRefusal): string => (typeof why === "string" ? NOTICES[why] : `Dictation stopped: ${why.stopped}`);

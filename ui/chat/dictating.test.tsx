@@ -8,7 +8,7 @@ import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider, says } from "../testing/scriptedProvider";
 import { MIC_REFUSED } from "../voiceNotices";
-import { DICTATION_FAILED, NOT_ON_DEVICE, NOT_WHILE_RECORDING, SILENCE_ENDS_DICTATION_MS, SPEECH_REFUSED } from "./dictation";
+import { DICTATION_FAILED, DICTATION_OFF, NOT_ON_DEVICE, NOT_WHILE_RECORDING, SILENCE_ENDS_DICTATION_MS, SPEECH_REFUSED } from "./dictation";
 
 beforeEach(useFixedRollSize);
 afterEach(() => {
@@ -271,6 +271,8 @@ describe("when dictation cannot start or has to end", () => {
   it.each([
     ["the mic refused", "micRefused", MIC_REFUSED],
     ["the recogniser failing", "failed", DICTATION_FAILED],
+    ["macOS Dictation turned off", "dictationOff", DICTATION_OFF],
+    ["Apple refusing for another reason", { stopped: "Failed to initialize recognizer" }, "Dictation stopped: Failed to initialize recognizer"],
   ] as const)("%s ends it with a notice, keeping the words", async (_, why, notice) => {
     const { bridge } = await renderApp();
     await pressMic();

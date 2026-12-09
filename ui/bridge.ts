@@ -38,7 +38,7 @@ export type RecordInput = "keys" | "voice";
 
 export type RecordAnswer = "recording" | "noMicrophone";
 export type DictationAnswer = "listening" | "refused" | "notOnDevice" | "noMicrophone" | "recording";
-export type DictationEnded = "micRefused" | "failed";
+export type DictationEnded = "micRefused" | "failed" | "dictationOff" | { stopped: string };
 
 export interface MicHeardView {
   level: number;

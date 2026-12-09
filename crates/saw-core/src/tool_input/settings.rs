@@ -211,7 +211,7 @@ impl TrackChangeAsked {
 }
 
 fn named(fields: Fields, field: &str) -> Option<String> {
-    fields.needed(field, name).map(str::to_string)
+    fields.needed(field, name).map(trimmed)
 }
 
 fn named_if_given(fields: Fields, field: &str) -> Option<Option<String>> {

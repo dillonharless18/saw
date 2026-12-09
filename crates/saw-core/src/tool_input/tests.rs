@@ -490,12 +490,12 @@ fn each_transform_asked_for_becomes_the_cores_transform_of_the_same_name_and_amo
 }
 
 #[test]
-fn known_bug_62_a_clip_or_track_change_keeps_the_spaces_round_its_track_though_not_round_to_track() {
+fn a_clip_or_track_change_trims_the_spaces_round_its_track_as_round_to_track() {
     assert_eq!(
         asked("change_clip", json!({ "operation": "move", "track": " Synth ", "bar": 2, "to_bar": 5, "to_track": " Bass " })),
-        json!({ "type": "move", "track": " Synth ", "bar": 2, "toBar": 5, "toTrack": "Bass" })
+        json!({ "type": "move", "track": "Synth", "bar": 2, "toBar": 5, "toTrack": "Bass" })
     );
-    assert_eq!(asked("change_track", json!({ "operation": "delete", "track": " Bass " })), json!({ "type": "delete", "track": " Bass " }));
+    assert_eq!(asked("change_track", json!({ "operation": "delete", "track": " Bass " })), json!({ "type": "delete", "track": "Bass" }));
 }
 
 #[test]

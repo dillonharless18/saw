@@ -181,6 +181,11 @@ const trackOperation = operationsChecking({ track: isName, name: isName, sound: 
 
 const trimmed = (name: string | null) => (name === null ? null : name.trim());
 
+const NAMED_FIELDS = new Set(["track", "sound"]);
+
+const withNamesTrimmed = (fields: Fields): Fields =>
+  Object.fromEntries(Object.entries(fields).map(([field, value]) => [field, NAMED_FIELDS.has(field) && isText(value) ? value.trim() : value]));
+
 const TRACK_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Operation<TrackChange>>>>("change_track", {
   add: trackOperation({ name: "optional", sound: "needed" }, ({ name, sound }) => ({ type: "add", name: trimmed(name), sound })),
   duplicate: trackOperation({ track: "needed", name: "optional" }, ({ track, name }) => ({ type: "duplicate", track, name: trimmed(name) })),
@@ -248,7 +253,7 @@ const CLIP_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Operat
 
 function changeClip(fields: Fields, said: string): Checked<ClipChange> {
   const { operation, ...rest } = fields;
-  const change = changeFrom(CLIP_OPERATION_TABLE, operation, rest);
+  const change = changeFrom(CLIP_OPERATION_TABLE, operation, withNamesTrimmed(rest));
   if (!change) {
     return refusedQuoting(
       said,
@@ -479,7 +484,7 @@ function setProject(fields: Fields, said: string): Checked<ProjectSettings> {
 
 function changeTrack(fields: Fields, said: string): Checked<TrackChange> {
   const { operation, ...rest } = fields;
-  const change = changeFrom(TRACK_OPERATION_TABLE, operation, rest);
+  const change = changeFrom(TRACK_OPERATION_TABLE, operation, withNamesTrimmed(rest));
   if (!change) {
     return refusedQuoting(
       said,
@@ -508,7 +513,7 @@ function mixTrack(fields: Fields, said: string): Checked<MixChange> {
         `or "off") and volume (a whole number from 0 to ${FULL_VOLUME}); "${UNCHANGED}" leaves a switch as it is, and ${LEAVE_VOLUME} the volume.`,
     );
   }
-  return { request: { track, muted, soloed, volumePercent: volume } };
+  return { request: { track: track.trim(), muted, soloed, volumePercent: volume } };
 }
 
 const isNameOrNone = orNull(isName);

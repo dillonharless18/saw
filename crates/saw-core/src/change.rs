@@ -38,8 +38,8 @@ pub const KINDS_OF_CHANGE: [KindOfChange; 8] = [
     KindOfChange { name: "transposed", wording: "transposed", test: is_transposed },
     KindOfChange { name: "pad", wording: "on another pad", test: is_on_another_pad },
     KindOfChange { name: "length", wording: "longer or shorter", test: is_longer_or_shorter },
-    KindOfChange { name: "louder", wording: "harder", test: is_louder },
-    KindOfChange { name: "quieter", wording: "softer", test: is_quieter },
+    KindOfChange { name: "louder", wording: "harder", test: is_harder },
+    KindOfChange { name: "quieter", wording: "softer", test: is_softer },
 ];
 
 fn is_new(change: &NoteBeforeAndAfter) -> bool {
@@ -70,11 +70,11 @@ fn is_longer_or_shorter(change: &NoteBeforeAndAfter) -> bool {
     kept_but(change, |before, after| before.duration_ticks != after.duration_ticks)
 }
 
-fn is_louder(change: &NoteBeforeAndAfter) -> bool {
+fn is_harder(change: &NoteBeforeAndAfter) -> bool {
     kept_but(change, |before, after| after.velocity > before.velocity)
 }
 
-fn is_quieter(change: &NoteBeforeAndAfter) -> bool {
+fn is_softer(change: &NoteBeforeAndAfter) -> bool {
     kept_but(change, |before, after| after.velocity < before.velocity)
 }
 
@@ -235,7 +235,7 @@ mod tests {
     }
 
     #[test]
-    fn a_velocity_change_is_worded_harder_or_softer_as_claude_says_it_leaving_louder_and_quieter_to_the_fader() {
+    fn a_velocity_change_is_worded_harder_or_softer_as_claude_says_it() {
         let wording = |name: &str| KINDS_OF_CHANGE.iter().find(|kind| kind.name == name).map(|kind| kind.wording);
 
         assert_eq!((wording("louder"), wording("quieter")), (Some("harder"), Some("softer")));
@@ -272,7 +272,7 @@ mod tests {
     }
 
     #[test]
-    fn a_higher_velocity_is_louder_and_a_lower_one_quieter() {
+    fn a_higher_velocity_is_harder_and_a_lower_one_softer() {
         assert_eq!(kinds_of(Some(synth(1, C4, 0)), Some(Note::new(C4, 0, BEAT, 110))), ["louder"]);
         assert_eq!(kinds_of(Some(synth(1, C4, 0)), Some(Note::new(C4, 0, BEAT, 90))), ["quieter"]);
     }

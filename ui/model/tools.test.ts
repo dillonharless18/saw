@@ -1478,7 +1478,7 @@ describe("the transform_notes tool moving notes, changing their length, moving h
     expect(bridge.transformCalls).toEqual([]);
   });
 
-  it("makes notes louder or, negative, quieter by an amount given in velocity", async () => {
+  it("makes notes harder or, negative, softer by an amount given in velocity", async () => {
     expect(await run({ operation: "change_velocity", velocity: 10 })).toEqual([{ type: "changeVelocity", amount: 10 }]);
     expect(await run({ operation: "change_velocity", velocity: -126 })).toEqual([{ type: "changeVelocity", amount: -126 }]);
   });

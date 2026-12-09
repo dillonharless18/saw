@@ -169,7 +169,7 @@ describe("what Claude is told about transforming", () => {
     expect(SYSTEM_PROMPT).toMatch(/velocit/);
   });
 
-  it("is told that a nudge louder or quieter is change_velocity, one press of the keys is 10, and when to set or scale instead", () => {
+  it("is told that a nudge harder or softer is change_velocity, one press of the keys is 10, and when to set or scale instead", () => {
     expect(SYSTEM_PROMPT).toMatch(/change_velocity[^.]*one press of Option-Up or Option-Down[^.]*is 10/);
     expect(SYSTEM_PROMPT).toMatch(/"a little"[^.]*about 10/);
     expect(SYSTEM_PROMPT).toMatch(/set_velocity[^.]*"all the same"/);

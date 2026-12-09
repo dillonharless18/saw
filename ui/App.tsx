@@ -599,6 +599,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge],
   );
 
+  const goToStart = useCallback(() => {
+    seek(0);
+    setViewRequest((last) => ({ serial: last.serial + 1, show: "start" }));
+  }, [seek]);
+
   useEffect(() => {
     bridge.getProject().then(setWhole);
     bridge.projectName().then(setSavedAs);
@@ -1195,6 +1200,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       togglePencil,
       pencilOff: () => setPencil(false),
       togglePlayback: () => toggle(),
+      goToStart,
       toggleCycle,
       toggleMetronome,
       record: () => record(),
@@ -1225,6 +1231,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, [
     handStep,
     toggle,
+    goToStart,
     toggleCycle,
     toggleMetronome,
     record,

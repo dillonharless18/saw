@@ -82,6 +82,7 @@ export type KeyAction =
   | { type: "togglePencil" }
   | { type: "pencilOff" }
   | { type: "togglePlayback" }
+  | { type: "goToStart" }
   | { type: "toggleCycle" }
   | { type: "toggleMetronome" }
   | { type: "record" };
@@ -320,6 +321,11 @@ const escapeLetsGo: Rule = (press) => (press.key === "Escape" ? passedOn({ type:
 
 const spacePlays: Rule = (press) => (press.code === "Space" ? takenOnce(press, { type: "togglePlayback" }) : NEXT_RULE);
 
+const bareEnter = (press: KeyPress) => press.key === "Enter" && noModifier(press) && !press.shiftKey && !press.target.control;
+
+const enterGoesToStart: Rule = (press, state) =>
+  bareEnter(press) && !state.proposal ? takenOnce(press, { type: "goToStart" }) : NEXT_RULE;
+
 const RULES_IN_ORDER: readonly Rule[] = [
   stopClaude,
   discardPromptOwnsKeys,
@@ -338,6 +344,7 @@ const RULES_IN_ORDER: readonly Rule[] = [
   undoRedo,
   escapeLetsGo,
   spacePlays,
+  enterGoesToStart,
 ];
 
 export function keyOutcome(press: KeyPress, state: KeyState): KeyOutcome {

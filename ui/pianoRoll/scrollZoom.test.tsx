@@ -142,13 +142,13 @@ describe("fitting", () => {
   });
 });
 
-describe("following playback", () => {
-  async function play() {
-    await act(async () => {
-      fireEvent.keyDown(window, { code: "Space", key: " " });
-    });
-  }
+async function play() {
+  await act(async () => {
+    fireEvent.keyDown(window, { code: "Space", key: " " });
+  });
+}
 
+describe("following playback", () => {
   it("pages to the playhead when it runs off the view while playing", async () => {
     const { bridge, canvas } = await renderApp();
     await showTicks0To1920(canvas);
@@ -206,6 +206,50 @@ describe("following playback", () => {
     await showTicks5760To7680(canvas);
     await play();
     expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(0);
+  });
+});
+
+describe("Enter going back to the start", () => {
+  async function pressEnter(init: object = {}) {
+    await act(async () => {
+      fireEvent.keyDown(window, { code: "Enter", key: "Enter", ...init });
+    });
+  }
+  const transport = () => screen.getByRole("button", { name: /^(Play|Stop)$/ }).textContent;
+
+  it("puts the playhead at bar 1 when stopped, and the roll shows it there", async () => {
+    const { bridge, canvas } = await renderApp();
+    await showTicks5760To7680(canvas);
+    await act(async () => bridge.emitPlayhead(6_000));
+
+    await pressEnter();
+
+    expect(bridge.seekCalls).toEqual([0]);
+    expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(0);
+    expect(transport()).toBe("Play");
+    expect(bridge.toggleCalls).toBe(0);
+  });
+
+  it("carries on playing from bar 1 when playing, and the roll follows it there", async () => {
+    const { bridge, canvas } = await renderApp();
+    await showTicks5760To7680(canvas);
+    await act(async () => bridge.emitPlayhead(6_000));
+    await play();
+    await act(async () => bridge.emitPlayhead(6_500));
+
+    await pressEnter();
+
+    expect(bridge.seekCalls).toEqual([0]);
+    expect(bridge.toggleCalls).toBe(1);
+    expect(transport()).toBe("Stop");
+    expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(0);
+  });
+
+  it("goes back once for a held Enter", async () => {
+    const { bridge } = await renderApp();
+    await pressEnter();
+    await pressEnter({ repeat: true });
+    expect(bridge.seekCalls).toEqual([0]);
   });
 });
 

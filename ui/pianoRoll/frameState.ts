@@ -5,7 +5,7 @@ export interface FrameState {
   fitted: boolean;
 }
 
-export type Shown = "all" | View;
+export type Shown = "all" | "start" | View;
 
 export type FrameChange =
   | { kind: "wheel"; wheel: Wheel; width: number }
@@ -30,8 +30,17 @@ function noLongerFitted(frame: FrameState): FrameState {
   return frame.fitted ? { ...frame, fitted: false } : frame;
 }
 
-function viewShown(show: Shown, limits: ViewLimits): View {
-  return show === "all" ? fitted(limits) : showing(show, limits);
+const START_TICK = 0;
+
+function viewShown(view: View, show: Shown, limits: ViewLimits): View {
+  if (show === "all") return fitted(limits);
+  if (show === "start") return follow(view, START_TICK, limits);
+  return showing(show, limits);
+}
+
+function shownFrame(frame: FrameState, show: Shown, limits: ViewLimits): FrameState {
+  const view = viewShown(frame.view, show, limits);
+  return view === frame.view ? frame : framed(view, limits);
 }
 
 function pagedToPlayhead(frame: FrameState, fromTick: number, toTick: number, limits: ViewLimits): FrameState {
@@ -44,7 +53,7 @@ export function frameAfter(frame: FrameState, change: FrameChange, limits: ViewL
     case "wheel":
       return framed(wheelView(frame.view, change.wheel, change.width, limits), limits);
     case "show":
-      return framed(viewShown(change.show, limits), limits);
+      return shownFrame(frame, change.show, limits);
     case "playheadMoved":
       return pagedToPlayhead(frame, change.fromTick, change.toTick, limits);
     case "playing":

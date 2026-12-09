@@ -33,6 +33,13 @@ describe("the frame", () => {
     expect(frameAfter(zoomedIn, { kind: "show", show: { startTick: 0, endTick: 20 * BAR } }, limits)).toEqual({ view: whole, fitted: true });
   });
 
+  it("shows the start on request, keeping the zoom, and moves nothing when the start is already in view", () => {
+    expect(frameAfter(zoomedIn, { kind: "show", show: "start" }, limits)).toEqual({ view: { startTick: 0, endTick: 2 * BAR }, fitted: false });
+    const fromTheStart: FrameState = { view: { startTick: 0, endTick: 2 * BAR }, fitted: false };
+    expect(frameAfter(fromTheStart, { kind: "show", show: "start" }, limits)).toBe(fromTheStart);
+    expect(frameAfter(fittedFrame(limits), { kind: "show", show: "start" }, limits)).toEqual(fittedFrame(limits));
+  });
+
   it("pages to the playhead that ran off it, and is no longer fitted even when the view could not move", () => {
     expect(frameAfter(zoomedIn, { kind: "playheadMoved", fromTick: 3 * BAR, toTick: 5 * BAR }, limits)).toEqual({
       view: { startTick: 5 * BAR, endTick: 7 * BAR },

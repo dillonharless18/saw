@@ -71,7 +71,7 @@ fn files_named_by_clips(session: &Session) -> HashSet<String> {
 }
 
 fn decoded_into_the_pool(state: &AppState, folder: &Path, file: &str) -> Result<(), String> {
-    let copy = storage::audio_file_in(folder, file);
+    let copy = storage::audio_file_to_read(folder, file).map_err(|e| read_words(ReadError::CannotOpen(e.to_string())))?.path;
     let pool = lock(&state.audio, "audio")?.clone();
     pool.read(AudioId::new(file), copy.clone()).finished().map(|_| ()).map_err(|e| {
         let _ = std::fs::remove_file(&copy);

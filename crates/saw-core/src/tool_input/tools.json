@@ -37,8 +37,8 @@
     "switches": ["muted", "soloed"]
   },
   "set_view": {
-    "fields": ["track", "grid", "show_start_bar", "show_end_bar", "select", "select_start_bar", "select_end_bar", "select_notes", "select_pitches", "record_input", "key_snap", "metronome", "count_in"],
-    "unused": {"track": "", "grid": "unchanged", "show_start_bar": 0, "show_end_bar": 0, "select": "unchanged", "select_start_bar": 0, "select_end_bar": 0, "select_notes": "", "select_pitches": "", "record_input": "unchanged"},
+    "fields": ["track", "grid", "show_start_bar", "show_end_bar", "select", "select_start_bar", "select_end_bar", "select_notes", "select_pitches", "select_start_beat", "select_end_beat", "record_input", "key_snap", "metronome", "count_in"],
+    "unused": {"track": "", "grid": "unchanged", "show_start_bar": 0, "show_end_bar": 0, "select": "unchanged", "select_start_bar": 0, "select_end_bar": 0, "select_notes": "", "select_pitches": "", "select_start_beat": 0, "select_end_beat": 0, "record_input": "unchanged"},
     "switches": ["key_snap", "metronome", "count_in"]
   },
   "set_notes_behind": {

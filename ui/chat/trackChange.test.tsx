@@ -549,6 +549,31 @@ describe("the view Claude changes", () => {
     expect(bridge.commands.at(-1)).toEqual({ type: "deleteNotes", notes: hats.map(({ clipId, noteId }) => ({ clipId, noteId })) });
   });
 
+  it("selects only the notes that start in the last beat of a bar when asked for that beat, so the user's next key acts on them alone", async () => {
+    const beat = project.ticksPerBeat;
+    const quarter = (noteId: number, pitch: number, startTick: number) => ({ clipId: 2, noteId, trackId: BASS, pitch, startTick, durationTicks: beat, velocity: 100 });
+    const lastBeat = [quarter(4, 43, 3 * beat), quarter(5, 47, 3 * beat + beat / 2)];
+    const bridge = createFakeBridge({
+      ...project,
+      tracks: [...project.tracks, track(BASS, "Bass", { sound: "bass" })],
+      notes: [...project.notes, quarter(1, 40, 0), quarter(2, 41, beat), quarter(3, 42, 2 * beat), ...lastBeat],
+    });
+    const { provider, user } = await renderApp(
+      [
+        asks(viewCall("v1", { track: "Bass", select: "bars", select_start_bar: 1, select_end_bar: 1, select_start_beat: 4, select_end_beat: 4 })),
+        says("The last beat."),
+      ],
+      bridge,
+    );
+
+    await askClaude(user, "select the last beat of bar 1 of the bass", "The last beat.");
+
+    expect(screen.getByText("2 notes selected")).toBeTruthy();
+    expect(provider.requests[1].messages.at(-1)).toMatchObject({ role: "toolResults", results: [{ callId: "v1", isError: false }] });
+    await pressKey("Delete");
+    expect(bridge.commands.at(-1)).toEqual({ type: "deleteNotes", notes: lastBeat.map(({ clipId, noteId }) => ({ clipId, noteId })) });
+  });
+
   describe("a clip Claude selects", () => {
     const BAR = project.ticksPerBar;
     const BARS = 4;

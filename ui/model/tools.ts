@@ -753,7 +753,7 @@ export function setViewTool(
         "or scroll to a passage; every bar of the project to show it all), and what is selected: some notes, " +
         `or one clip; what R records on an instrument track, the keyboard or the user's hummed voice; whether a hum snaps to the key; whether the metronome clicks; and whether R from stopped counts in a bar first. Give the ones to change and "", 0 or "${UNCHANGED}" for the rest. It changes nothing in the ` +
         "music and is not a proposal. Use it when the user asks (\"show me the bass\", \"zoom in on bars 5 to 8\", " +
-        "\"select the last two bars\", \"select only the hats in bars 1 to 4\", \"select the verse clip\", \"select the high C in bar 3\"). Select a clip or notes only when the user asks, " +
+        "\"select the last two bars\", \"select the last beat of bar 4\", \"select only the hats in bars 1 to 4\", \"select the verse clip\", \"select the high C in bar 3\"). Select a clip or notes only when the user asks, " +
         "and do not change the track showing unasked: the user is working there, showing another track lets go " +
         "of what they had selected, and what is selected is what their next key (Delete, the arrows) acts on. " +
         "Selecting a clip lets go of the notes selected, and selecting notes lets go of a clip. Selecting notes " +
@@ -778,7 +778,7 @@ export function setViewTool(
             enum: [UNCHANGED, "none", "bars", "clip", "notes"],
             description:
               `"none" to select nothing; "bars" to select the notes that start in select_start_bar to ` +
-              `select_end_bar of the track showing (the one named in track, if you name one), only those of select_pitches if it names any; "clip" to select ` +
+              `select_end_bar of the track showing (the one named in track, if you name one), from select_start_beat to select_end_beat if they are not 0, only those of select_pitches if it names any; "clip" to select ` +
               `the clip of that track playing in select_start_bar, which can be any bar it plays in; "notes" to select ` +
               `exactly the notes named in select_notes, on that track; or "${UNCHANGED}".`,
           },
@@ -787,6 +787,18 @@ export function setViewTool(
             description: 'With select "bars": the first bar. With select "clip": a bar the clip plays in. Otherwise 0.',
           },
           select_end_bar: { type: "integer", description: 'With select "bars": the last bar, inclusive. Otherwise 0.' },
+          select_start_beat: {
+            type: "integer",
+            description:
+              'With select "bars": the beat of select_start_bar the selection starts on, counted from 1 as the time signature counts beats ' +
+              "(in 6/8 a beat is an eighth note), or 0 to start at the bar line. Otherwise 0.",
+          },
+          select_end_beat: {
+            type: "integer",
+            description:
+              'With select "bars": the last beat of select_end_bar in the selection, included, counted as select_start_beat is, or 0 for ' +
+              'the whole bar ("the last beat of bar 4" in 4/4: bars 4 to 4, beats 4 to 4). A beat past the time signature is refused. Otherwise 0.',
+          },
           select_notes: {
             type: "string",
             description:

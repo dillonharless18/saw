@@ -1,6 +1,6 @@
 import type { Bridge, ProjectView, TrackId } from "./bridge";
 import { messageOf } from "./errors";
-import { isBars, isClipAtBar, isNamedNotes, trackToFindNotesOn, whereTheClipIs, whereTheNotesAre, type ViewChange, type ViewToPlan } from "./viewChange";
+import { isBars, isClipAtBar, isNamedNotes, trackToFindNotesOn, trackToSelectBarsOn, whereTheClipIs, type ViewChange, type ViewToPlan } from "./viewChange";
 
 type CoreLookups = Pick<Bridge, "clipAt" | "notesStartingIn" | "notesNamed">;
 
@@ -20,8 +20,9 @@ export async function viewToPlan(change: ViewChange, whole: ProjectView, showing
     return { ...change, select: { clip } };
   }
   if (isBars(select)) {
-    const { trackId, ticks } = whereTheNotesAre(change, whole, showing, select);
-    const notes = await inTheCoresWords(() => core.notesStartingIn(trackId, ticks.startTick, ticks.endTick, select.pitches));
+    const trackId = trackToSelectBarsOn(change, whole, showing, select);
+    const { startBar, startBeat, endBar, endBeat, pitches } = select;
+    const notes = await inTheCoresWords(() => core.notesStartingIn(trackId, { startBar, startBeat, endBar, endBeat }, pitches));
     return { ...change, select: { bars: select, notes } };
   }
   if (isNamedNotes(select)) {

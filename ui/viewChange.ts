@@ -1,4 +1,4 @@
-import { NOTHING_SELECTED, type ClipId, type LeftAsItIs, type NoteRef, type ProjectView, type RecordInput, type Selected, type Tick, type TrackId, type TrackSetting, type TrackView } from "./bridge";
+import { NOTHING_SELECTED, type BarsAndBeats, type ClipId, type LeftAsItIs, type NoteRef, type ProjectView, type RecordInput, type Selected, type Tick, type TrackId, type TrackSetting, type TrackView } from "./bridge";
 import type { TickRange } from "./pianoRoll/geometry";
 import { barOf } from "./pianoRoll/noteText";
 import { quotedName } from "./quotedName";
@@ -10,7 +10,7 @@ export interface Bars {
 
 type TrackName = string;
 
-export type PitchesInBars = Bars & { pitches: string };
+export type PitchesInBars = BarsAndBeats & { pitches: string };
 
 export interface ClipAtBar {
   clipAtBar: number;
@@ -95,12 +95,18 @@ export interface ClipToFind {
   tick: Tick;
 }
 
-export interface NotesToFind {
-  trackId: TrackId;
-  ticks: TickRange;
-}
 
 const inWords = ({ startBar, endBar }: Bars) => (startBar === endBar ? `bar ${startBar}` : `bars ${startBar} to ${endBar}`);
+
+const FIRST_BEAT = 1;
+
+function spanInWords({ startBar, startBeat, endBar, endBeat }: BarsAndBeats, beatsPerBar: number): string {
+  const first = startBeat ?? FIRST_BEAT;
+  const last = endBeat ?? beatsPerBar;
+  if (first === FIRST_BEAT && last === beatsPerBar) return inWords({ startBar, endBar });
+  if (startBar !== endBar) return `beat ${first} of bar ${startBar} to beat ${last} of bar ${endBar}`;
+  return first === last ? `beat ${first} of bar ${startBar}` : `beats ${first} to ${last} of bar ${startBar}`;
+}
 
 const capitalised = (words: string) => `${words[0].toUpperCase()}${words.slice(1)}`;
 
@@ -215,8 +221,10 @@ export function trackToFindNotesOn(change: Pick<ViewChange, "track" | "bars">, w
   return trackToSelectOn(whole, onTrack, "notes").id;
 }
 
-export function whereTheNotesAre(change: Pick<ViewChange, "track" | "bars">, whole: ProjectView, showing: TrackId | null, bars: Bars): NotesToFind {
-  return { trackId: trackToFindNotesOn(change, whole, showing), ticks: ticksOfBars(whole, bars) };
+export function trackToSelectBarsOn(change: Pick<ViewChange, "track" | "bars">, whole: ProjectView, showing: TrackId | null, bars: Bars): TrackId {
+  const trackId = trackToFindNotesOn(change, whole, showing);
+  ticksOfBars(whole, bars);
+  return trackId;
 }
 
 export const isNamedNotes = (select: ViewChange["select"]): select is NamedNotes =>
@@ -255,15 +263,14 @@ function notesInWords(count: number, pitches: string): string {
   return named.length === 0 ? `${count} note(s)` : `${count} note(s) of ${named.join(", ")}`;
 }
 
-function notesSelectionPart(onTrack: TrackView, { bars, notes: there }: FoundNotes): PlanPart {
+function notesSelectionPart(whole: ProjectView, onTrack: TrackView, { bars, notes: there }: FoundNotes): PlanPart {
+  const where = spanInWords(bars, whole.timeSignature.numerator);
   if (there.length === 0) {
-    throw new Error(
-      `nothing was changed: no notes start in ${inWords(bars)} of the track ${quotedName(onTrack.name)}, so there is nothing to select there.`,
-    );
+    throw new Error(`nothing was changed: no notes start in ${where} of the track ${quotedName(onTrack.name)}, so there is nothing to select there.`);
   }
   return {
     selection: { notes: there },
-    done: [`${notesInWords(there.length, bars.pitches)} selected in ${inWords(bars)} of ${quotedName(onTrack.name)}`],
+    done: [`${notesInWords(there.length, bars.pitches)} selected in ${where} of ${quotedName(onTrack.name)}`],
   };
 }
 
@@ -272,7 +279,7 @@ function selectionPart(select: ViewToPlan["select"], whole: ProjectView, onTrack
   if (select === "none") return { selection: NOTHING_SELECTED, done: ["Nothing is selected"] };
   if (isChosenClip(select)) return clipSelectionPart(whole, trackToSelectOn(whole, onTrack, "a clip"), select);
   if (isFoundByName(select)) return namedSelectionPart(trackToSelectOn(whole, onTrack, "notes"), select);
-  return notesSelectionPart(trackToSelectOn(whole, onTrack, "notes"), select);
+  return notesSelectionPart(whole, trackToSelectOn(whole, onTrack, "notes"), select);
 }
 
 const behindAllPart = (behindAll: boolean | null): PlanPart =>

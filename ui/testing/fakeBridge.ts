@@ -5,6 +5,7 @@ import type {
   EditorAnswer,
   EditorAsk,
   EditorAsked,
+  BarsAndBeats,
   BarsCopy,
   ChatSaved,
   ClipChange,
@@ -185,10 +186,25 @@ const isOfPitchesNamed = (pitch: number, pitches: string) => {
   return named.length === 0 || fakePitchWords(pitch).some((word) => named.includes(word));
 };
 
-export const fakeNotesStartingIn = ({ notes }: ProjectView, trackId: number, startTick: number, endTick: number, pitches: string): NoteRef[] =>
-  notes
+const FAKE_FIRST_BEAT = 1;
+
+function fakeTicksOfBeats({ timeSignature, ticksPerBar, ticksPerBeat }: ProjectView, { startBar, startBeat, endBar, endBeat }: BarsAndBeats) {
+  const beatsPerBar = timeSignature.numerator;
+  const past = [startBeat, endBeat].find((beat) => beat !== null && (beat < FAKE_FIRST_BEAT || beat > beatsPerBar));
+  if (past !== undefined) throw `a bar of ${beatsPerBar}/${timeSignature.denominator} has ${beatsPerBar} beats (got beat ${past}), so nothing is selected`;
+  const first = startBeat ?? FAKE_FIRST_BEAT;
+  const last = endBeat ?? beatsPerBar;
+  if (startBar === endBar && first > last) throw `in bar ${startBar} the selection would start on beat ${first} and end after beat ${last}, so nothing is selected`;
+  const tickOf = (bar: number, beat: number) => (bar - 1) * ticksPerBar + (beat - 1) * ticksPerBeat;
+  return { startTick: tickOf(startBar, first), endTick: tickOf(endBar, last) + ticksPerBeat };
+}
+
+export function fakeNotesStartingIn(whole: ProjectView, trackId: number, span: BarsAndBeats, pitches: string): NoteRef[] {
+  const { startTick, endTick } = fakeTicksOfBeats(whole, span);
+  return whole.notes
     .filter((note) => note.trackId === trackId && note.startTick >= startTick && note.startTick < endTick && isOfPitchesNamed(note.pitch, pitches))
     .map(({ clipId, noteId }) => ({ clipId, noteId }));
+}
 
 const fakeLineFor = (note: ProjectView["notes"][number], whole: ProjectView) => `${positionText(note.startTick, whole)} ${pitchName(note.pitch)}`;
 
@@ -1308,9 +1324,9 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (!playing) throw `the fake core has no clip at tick ${tick} of track ${trackId}`;
       return playing.id;
     },
-    async notesStartingIn(trackId: number, startTick: number, endTick: number, pitches: string): Promise<NoteRef[]> {
+    async notesStartingIn(trackId: number, span: BarsAndBeats, pitches: string): Promise<NoteRef[]> {
       if (!afterSteps.tracks.some((each) => each.id === trackId)) throw `the fake core has no track ${trackId}`;
-      return fakeNotesStartingIn(afterSteps, trackId, startTick, endTick, pitches);
+      return fakeNotesStartingIn(afterSteps, trackId, span, pitches);
     },
     async notesNamed(trackId: number, lines: string): Promise<NoteRef[]> {
       if (!afterSteps.tracks.some((each) => each.id === trackId)) throw `the fake core has no track ${trackId}`;

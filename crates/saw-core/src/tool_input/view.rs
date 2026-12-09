@@ -13,7 +13,7 @@ pub enum SelectAsked {
     Nothing(&'static str),
     ClipAtBar { clip_at_bar: u32 },
     NamedNotes { named_notes: String },
-    PitchesInBars { start_bar: u32, end_bar: u32, pitches: String },
+    PitchesInBars { start_bar: u32, end_bar: u32, start_beat: Option<u32>, end_beat: Option<u32>, pitches: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -44,16 +44,24 @@ fn grid_of(fields: Fields) -> Option<Option<u64>> {
     })
 }
 
+const ONLY_WITH_BARS: [&str; 3] = ["select_pitches", "select_start_beat", "select_end_beat"];
+
+fn any_given_only_with_bars(fields: Fields) -> bool {
+    ONLY_WITH_BARS.iter().any(|name| fields.is_given(name))
+}
+
 fn named_notes_asked(fields: Fields) -> Option<SelectAsked> {
     let lines = fields.needed("select_notes", text)?;
     let no_bars = bars_of(fields, "select_start_bar", "select_end_bar") == Some(None);
-    (!fields.is_given("select_pitches") && no_bars).then(|| SelectAsked::NamedNotes { named_notes: lines.to_string() })
+    (!any_given_only_with_bars(fields) && no_bars).then(|| SelectAsked::NamedNotes { named_notes: lines.to_string() })
 }
 
 fn pitches_in_bars_asked(fields: Fields) -> Option<SelectAsked> {
     let BarsAsked { start_bar, end_bar } = bars_of(fields, "select_start_bar", "select_end_bar")??;
+    let start_beat = fields.optional("select_start_beat", whole_from_one)?;
+    let end_beat = fields.optional("select_end_beat", whole_from_one)?;
     let pitches = fields.optional("select_pitches", text)?.unwrap_or_default();
-    Some(SelectAsked::PitchesInBars { start_bar, end_bar, pitches: pitches.to_string() })
+    Some(SelectAsked::PitchesInBars { start_bar, end_bar, start_beat, end_beat, pitches: pitches.to_string() })
 }
 
 fn clip_asked(fields: Fields) -> Option<SelectAsked> {
@@ -72,7 +80,7 @@ fn selection_asked(fields: Fields) -> Option<Option<SelectAsked>> {
     if select == Some(Some("bars")) {
         return pitches_in_bars_asked(fields).map(Some);
     }
-    if fields.is_given("select_pitches") {
+    if any_given_only_with_bars(fields) {
         return None;
     }
     if select == Some(Some("clip")) {
@@ -121,7 +129,8 @@ fn set_view_needs() -> String {
         "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid \
          ({grids}, or \"{UNCHANGED}\"), show_start_bar with show_end_bar (whole numbers from 1 \
          in order, or both 0), select (\"{UNCHANGED}\", \"none\", \"bars\" with select_start_bar and \
-         select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or \"\" for every pitch; \"clip\" with select_start_bar alone; or \"notes\" with select_notes naming them, one per line; select_pitches is \"\" unless select is \"bars\"), record_input (\"keys\", \"voice\", or \"{UNCHANGED}\"), \
+         select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or \"\" for every pitch; \"clip\" with select_start_bar alone; or \"notes\" with select_notes naming them, one per line; select_pitches is \"\" unless select is \"bars\"; with \"bars\", select_start_beat and select_end_beat \
+         are the first beat of the first bar and the last beat of the last bar, whole numbers from 1, or 0 for the whole bar, and are 0 otherwise), record_input (\"keys\", \"voice\", or \"{UNCHANGED}\"), \
          key_snap (\"on\", \"off\", or \"{UNCHANGED}\"), metronome (\"on\", \"off\", or \"{UNCHANGED}\"), and count_in (\"on\", \"off\", or \"{UNCHANGED}\")."
     )
 }

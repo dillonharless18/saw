@@ -532,25 +532,33 @@ function namedNotesAsked(lines: unknown, startBar: unknown, endBar: unknown): Vi
   return isText(lines) && !barsNamed(startBar, endBar) ? { namedNotes: lines } : MALFORMED;
 }
 
-function pitchesInBarsAsked(startBar: unknown, endBar: unknown, pitches: unknown): ViewChange["select"] | Malformed {
+const isBeatOrWholeBar = orNull(isBeatNumber);
+
+function pitchesInBarsAsked({ startBar, endBar, startBeat, endBeat, pitches }: SelectionFields): ViewChange["select"] | Malformed {
   const bars = barsOf(startBar, endBar);
   const named = pitches ?? EVERY_PITCH;
-  return bars !== null && bars !== MALFORMED && isText(named) ? { ...bars, pitches: named } : MALFORMED;
+  if (bars === null || bars === MALFORMED || !isText(named) || !isBeatOrWholeBar(startBeat) || !isBeatOrWholeBar(endBeat)) return MALFORMED;
+  return { ...bars, startBeat, endBeat, pitches: named };
 }
 
 interface SelectionFields {
   select: unknown;
   startBar: unknown;
   endBar: unknown;
+  startBeat: unknown;
+  endBeat: unknown;
   lines: unknown;
   pitches: unknown;
 }
 
-function selectionAsked({ select, startBar, endBar, lines, pitches }: SelectionFields): ViewChange["select"] | Malformed {
-  if (select === "notes") return pitches === null ? namedNotesAsked(lines, startBar, endBar) : MALFORMED;
+const anyGivenOnlyWithBars = ({ pitches, startBeat, endBeat }: SelectionFields) => pitches !== null || startBeat !== null || endBeat !== null;
+
+function selectionAsked(fields: SelectionFields): ViewChange["select"] | Malformed {
+  const { select, startBar, endBar, lines } = fields;
+  if (select === "notes") return anyGivenOnlyWithBars(fields) ? MALFORMED : namedNotesAsked(lines, startBar, endBar);
   if (lines !== null) return MALFORMED;
-  if (select === "bars") return pitchesInBarsAsked(startBar, endBar, pitches);
-  if (pitches !== null) return MALFORMED;
+  if (select === "bars") return pitchesInBarsAsked(fields);
+  if (anyGivenOnlyWithBars(fields)) return MALFORMED;
   if (select === "clip") return clipAsked(startBar, endBar);
   if (barsNamed(startBar, endBar)) return MALFORMED;
   return isNoneOrLeft(select) ? select : MALFORMED;
@@ -561,10 +569,19 @@ const isRecordInput = (value: unknown): value is RecordInput => RECORD_INPUTS.so
 const isRecordInputOrLeft = orNull(isRecordInput);
 
 function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]> {
-  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_notes, select_pitches, record_input, key_snap, metronome, count_in } = fields;
+  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_start_beat, select_end_beat, select_notes, select_pitches, record_input, key_snap, metronome, count_in } =
+    fields;
   const gridTicks = gridAsked(grid);
   const bars = barsOf(show_start_bar, show_end_bar);
-  const selection = selectionAsked({ select, startBar: select_start_bar, endBar: select_end_bar, lines: select_notes, pitches: select_pitches });
+  const selection = selectionAsked({
+    select,
+    startBar: select_start_bar,
+    endBar: select_end_bar,
+    startBeat: select_start_beat,
+    endBeat: select_end_beat,
+    lines: select_notes,
+    pitches: select_pitches,
+  });
   if (
     !isNameOrNone(track) ||
     gridTicks === MALFORMED ||
@@ -581,7 +598,7 @@ function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]
       "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid " +
         `(${Object.keys(STEP_TICKS).join(", ")}, or "${UNCHANGED}"), show_start_bar with show_end_bar (whole numbers from 1 ` +
         `in order, or both 0), select ("${UNCHANGED}", "none", "bars" with select_start_bar and ` +
-        `select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or "" for every pitch; "clip" with select_start_bar alone; or "notes" with select_notes naming them, one per line; select_pitches is "" unless select is "bars"), record_input ("keys", "voice", or "${UNCHANGED}"), ` +
+        `select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or "" for every pitch; "clip" with select_start_bar alone; or "notes" with select_notes naming them, one per line; select_pitches is "" unless select is "bars"; with "bars", select_start_beat and select_end_beat are the first beat of the first bar and the last beat of the last bar, whole numbers from 1, or 0 for the whole bar, and are 0 otherwise), record_input ("keys", "voice", or "${UNCHANGED}"), ` +
         `key_snap ("on", "off", or "${UNCHANGED}"), metronome ("on", "off", or "${UNCHANGED}"), and count_in ("on", "off", or "${UNCHANGED}").`,
     );
   }

@@ -3,7 +3,8 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::commands::{CommandError, span_words};
-use crate::notation::{pad_in_two_words, pitch_in_words, pitch_or_pad, quoted_name};
+use crate::bars_and_beats::{BarsAndBeats, BeatRefused};
+use crate::notation::{beat_name, pad_in_two_words, pitch_in_words, pitch_or_pad, quoted_name};
 use crate::session::notes_starting_in;
 use crate::{NoteRef, Project, Sound, TimelineNote, Track, TrackId};
 
@@ -20,6 +21,7 @@ pub enum NotesStartingInError {
     Track(CommandError),
     Names(Vec<BadName>),
     NoneThere { track: String, bars: String, asked: Vec<String>, there: Vec<String>, repeats_heard: bool },
+    Beats(BeatRefused),
 }
 
 impl fmt::Display for NotesStartingInError {
@@ -38,11 +40,35 @@ impl fmt::Display for NotesStartingInError {
                     (true, false) => write!(f, "no notes start there at all. Name other bars"),
                 }
             }
+            NotesStartingInError::Beats(BeatRefused::PastTheMeter { beat, time_signature }) => write!(
+                f,
+                "a bar of {numerator}/{denominator} has {numerator} beats, each {}, so a beat of the selection is 1 to {numerator}, \
+                 or 0 for the whole bar (got beat {beat}), so nothing is selected",
+                beat_name(time_signature.denominator),
+                numerator = time_signature.numerator,
+                denominator = time_signature.denominator,
+            ),
+            NotesStartingInError::Beats(BeatRefused::StartsAfterItsEnd { bar, start_beat, end_beat }) => write!(
+                f,
+                "the selection must start before it ends, but in bar {bar} it would start on beat {start_beat} and end after \
+                 beat {end_beat}, so nothing is selected. Give an end beat the same as the start beat or later"
+            ),
         }
     }
 }
 
 impl std::error::Error for NotesStartingInError {}
+
+impl NotesStartingInError {
+    fn naming(self, where_asked: String) -> Self {
+        match self {
+            NotesStartingInError::NoneThere { track, asked, there, repeats_heard, .. } => {
+                NotesStartingInError::NoneThere { track, bars: where_asked, asked, there, repeats_heard }
+            }
+            other => other,
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Pitches {
@@ -102,6 +128,11 @@ impl Project {
             Pitches::Only { pitches, sound } if kept.is_empty() => Err(self.none_there(found, ticks, (&pitches, sound), &there)),
             _ => Ok(kept),
         }
+    }
+
+    pub fn notes_starting_in_beats(&self, track: TrackId, span: BarsAndBeats, pitches: &str) -> Result<Vec<NoteRef>, NotesStartingInError> {
+        let ticks = span.ticks_in(self).map_err(NotesStartingInError::Beats)?;
+        self.notes_starting_in(track, ticks, pitches).map_err(|refused| refused.naming(span.in_words(self.time_signature())))
     }
 
     fn none_there(&self, track: &Track, ticks: Range<u64>, (asked, sound): (&BTreeSet<u8>, Sound), there: &[TimelineNote]) -> NotesStartingInError {

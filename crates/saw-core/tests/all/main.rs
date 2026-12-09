@@ -47,6 +47,7 @@ mod move_audio_clip_to_track;
 mod move_clip;
 mod move_clip_to_track;
 mod notation;
+mod notes_in_beats;
 mod notes_named;
 mod outside_agents;
 mod outside_work;

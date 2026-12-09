@@ -8,7 +8,7 @@ import {
   isBars,
   planView,
   whereTheClipIs,
-  whereTheNotesAre,
+  trackToSelectBarsOn,
   type PitchesInBars,
   type ChosenClip,
   type ClipAtBar,
@@ -38,8 +38,8 @@ type ViewWithTheClipFound = ViewChangeSelecting<PitchesInBars | ChosenClip>;
 function withNotesTheFakeCoreFinds(change: ViewWithTheClipFound, whole: ProjectView, showing: number | null): ViewToPlan {
   const { select } = change;
   if (!isBars(select)) return { ...change, select };
-  const { trackId, ticks } = whereTheNotesAre(change, whole, showing, select);
-  return { ...change, select: { bars: select, notes: fakeNotesStartingIn(whole, trackId, ticks.startTick, ticks.endTick, select.pitches) } };
+  const trackId = trackToSelectBarsOn(change, whole, showing, select);
+  return { ...change, select: { bars: select, notes: fakeNotesStartingIn(whole, trackId, select, select.pitches) } };
 }
 
 const planOn = (whole: ProjectView, change: Partial<ViewWithTheClipFound>, showing: number | null) =>
@@ -79,23 +79,40 @@ describe("a change of view Claude asks for", () => {
   });
 
   it("selects the notes that start in the bars, on the track showing or the one it is told to show", () => {
-    const onSynth = plan({ select: { startBar: 1, endBar: 1, pitches: "" } });
+    const onSynth = plan({ select: { startBar: 1, endBar: 1, startBeat: null, endBeat: null, pitches: "" } });
     expect(onSynth.selection).toEqual({ notes: [{ clipId: project.notes[0].clipId, noteId: project.notes[0].noteId }] });
     expect(onSynth.done).toEqual(['1 note(s) selected in bar 1 of "Synth"']);
 
-    const onBass = plan({ track: "Bass", select: { startBar: 2, endBar: 2, pitches: "" } });
+    const onBass = plan({ track: "Bass", select: { startBar: 2, endBar: 2, startBeat: null, endBeat: null, pitches: "" } });
     expect(onBass.selection).toEqual({ notes: [{ clipId: bassNoteInBar2.clipId, noteId: bassNoteInBar2.noteId }] });
     expect(plan({ select: "none" })).toMatchObject({ selection: { notes: [] }, done: ["Nothing is selected"] });
   });
 
   it("says which pitches it selected in the bars when only some were named", () => {
     const found = { clipId: bassNoteInBar2.clipId, noteId: bassNoteInBar2.noteId };
-    const bars = { startBar: 2, endBar: 2, pitches: " E2,G2 , " };
+    const bars = { startBar: 2, endBar: 2, startBeat: null, endBeat: null, pitches: " E2,G2 , " };
 
     const planned = planView({ ...NO_VIEW_CHANGE, track: "Bass", select: { bars, notes: [found] } }, fixtureSynthInBars1And2WithABass, SYNTH, gridLabel);
 
     expect(planned.selection).toEqual({ notes: [found] });
     expect(planned.done).toEqual(['The editor shows the track "Bass"', '1 note(s) of E2, G2 selected in bar 2 of "Bass"']);
+  });
+
+  it("says which beats of the bars it selected in, as the meter counts them", () => {
+    const found = [{ clipId: bassNoteInBar2.clipId, noteId: bassNoteInBar2.noteId }];
+    const within = (startBar: number, startBeat: number | null, endBar: number, endBeat: number | null) =>
+      planView({ ...NO_VIEW_CHANGE, select: { bars: { startBar, startBeat, endBar, endBeat, pitches: "" }, notes: found } }, fixtureSynthInBars1And2WithABass, BASS, gridLabel).done;
+
+    expect(within(2, 4, 2, 4)).toEqual(['1 note(s) selected in beat 4 of bar 2 of "Bass"']);
+    expect(within(2, 3, 2, null)).toEqual(['1 note(s) selected in beats 3 to 4 of bar 2 of "Bass"']);
+    expect(within(1, 3, 2, 4)).toEqual(['1 note(s) selected in beat 3 of bar 1 to beat 4 of bar 2 of "Bass"']);
+    expect(within(1, 1, 2, 4)).toEqual(['1 note(s) selected in bars 1 to 2 of "Bass"']);
+  });
+
+  it("refuses beats where no note starts, naming the beats", () => {
+    expect(() => plan({ track: "Bass", select: { startBar: 2, endBar: 2, startBeat: 2, endBeat: 4, pitches: "" } })).toThrow(
+      'no notes start in beats 2 to 4 of bar 2 of the track "Bass"',
+    );
   });
 
   it("sets the switch for all tracks, and a track's own two", () => {
@@ -109,7 +126,7 @@ describe("a change of view Claude asks for", () => {
   it("refuses what cannot be done, saying what there is", () => {
     expect(() => plan({ track: "Keys" })).toThrow('there is no track named "Keys". The tracks are: "Synth", "Bass".');
     expect(() => plan({ bars: { startBar: 2, endBar: 9 } })).toThrow("the project, which has bars 1 to 2");
-    expect(() => plan({ select: { startBar: 1, endBar: 1, pitches: "" } }, BASS)).toThrow('no notes start in bar 1 of the track "Bass"');
+    expect(() => plan({ select: { startBar: 1, endBar: 1, startBeat: null, endBeat: null, pitches: "" } }, BASS)).toThrow('no notes start in bar 1 of the track "Bass"');
     expect(() => plan({ onOthers: true })).toThrow("name the track they are for");
     expect(() => plan({ behindTrack: "Bass" })).toThrow('say what to set for "Bass"');
     expect(() => plan({})).toThrow("nothing was asked for");
@@ -123,7 +140,7 @@ describe("planView, every part at once and at its edges", () => {
         track: "Bass",
         gridTicks: 240,
         bars: { startBar: 1, endBar: 2 },
-        select: { startBar: 2, endBar: 2, pitches: "" },
+        select: { startBar: 2, endBar: 2, startBeat: null, endBeat: null, pitches: "" },
         behindAll: true,
         behindTrack: "Synth",
         onOthers: true,
@@ -221,7 +238,7 @@ describe("planView, every part at once and at its edges", () => {
   });
 
   it("refuses to select notes when no track is showing", () => {
-    expect(() => plan({ select: { startBar: 1, endBar: 1, pitches: "" } }, 99)).toThrow(
+    expect(() => plan({ select: { startBar: 1, endBar: 1, startBeat: null, endBeat: null, pitches: "" } }, 99)).toThrow(
       'nothing was changed: no track is showing to select notes on. The tracks are: "Synth", "Bass".',
     );
   });
@@ -231,7 +248,7 @@ describe("planView, every part at once and at its edges", () => {
       `nothing was changed: ${from === to ? `bar ${from}` : `bars ${from} to ${to}`} is not a run of bars in the project, which has bars 1 to 2.`;
     expect(() => plan({ bars: { startBar: 0, endBar: 1 } })).toThrow(words(0, 1));
     expect(() => plan({ bars: { startBar: 2, endBar: 1 } })).toThrow(words(2, 1));
-    expect(() => plan({ select: { startBar: 3, endBar: 3, pitches: "" } })).toThrow(words(3, 3));
+    expect(() => plan({ select: { startBar: 3, endBar: 3, startBeat: null, endBeat: null, pitches: "" } })).toThrow(words(3, 3));
   });
 
   it("refuses with the first thing wrong, in the order the parts are listed", () => {
@@ -242,7 +259,7 @@ describe("planView, every part at once and at its edges", () => {
   });
 
   it("refuses in full words", () => {
-    expect(() => plan({ select: { startBar: 1, endBar: 1, pitches: "" } }, BASS)).toThrow(
+    expect(() => plan({ select: { startBar: 1, endBar: 1, startBeat: null, endBeat: null, pitches: "" } }, BASS)).toThrow(
       'nothing was changed: no notes start in bar 1 of the track "Bass", so there is nothing to select there.',
     );
     expect(() => plan({ onOthers: true })).toThrow(
@@ -314,11 +331,11 @@ describe("names in a change of view's answers", () => {
 
   it("hold a track's or a clip's name only in its escaped form", () => {
     expectOnlyEscaped(refusal({ track: "Lead" }));
-    expectOnlyEscaped(refusal({ select: { startBar: 1, endBar: 1, pitches: "" } }, null));
+    expectOnlyEscaped(refusal({ select: { startBar: 1, endBar: 1, startBeat: null, endBeat: null, pitches: "" } }, null));
     expectOnlyEscaped(planOdd({ track: ODD }).done.join(" "));
     expectOnlyEscaped(planOdd({ select: { clip: SYNTH_CLIP } }).done.join(" "));
     expectOnlyEscaped(planOdd({ behindTrack: ODD, onOthers: false }).done.join(" "));
-    expectOnlyEscaped(refusal({ select: { startBar: 2, endBar: 2, pitches: "" } }));
+    expectOnlyEscaped(refusal({ select: { startBar: 2, endBar: 2, startBeat: null, endBeat: null, pitches: "" } }));
     expectOnlyEscaped(refusal({ behindTrack: ODD }));
   });
 });

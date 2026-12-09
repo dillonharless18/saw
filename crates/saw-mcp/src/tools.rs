@@ -77,7 +77,7 @@ the selected notes, use transform_notes with target \"selection\".";
 
 const SET_VIEW_SAYS: &str = "Change what the user is looking at in SAW's editor, as they do by hand: the track showing, \
 the Grid step, the bars in view (show_start_bar and show_end_bar), and what is selected: the notes of a track in some bars \
-(select \"bars\", only select_pitches if given), one clip (select \"clip\" and a bar it plays in), named notes (select \
+(select \"bars\", from a beat of the first bar to a beat of the last with select_start_beat and select_end_beat, only select_pitches if given), one clip (select \"clip\" and a bar it plays in), named notes (select \
 \"notes\" with select_notes, one per line as read_bars gives them) or \"none\"; what R records on an instrument track \
 (record_input), whether a hum snaps to the key (key_snap), whether the metronome clicks (metronome) and whether R from stopped counts in a bar first (count_in). Give only the ones to change. It changes nothing in the music \
 and is not a proposal. Use it only when the user asks (\"show me the bass\", \"select the last two bars\"): showing another \
@@ -333,6 +333,8 @@ fn view_fields() -> Arc<JsonObject> {
             "select_end_bar" => whole_from_one("With select \"bars\": the last bar, included."),
             "select_notes" => text("With select \"notes\": the notes, one per line, each by its position and pitch (or pad), as read_bars gives them."),
             "select_pitches" => text("With select \"bars\": the pitches or pads to keep to, separated by commas (\"closed-hat, open-hat\", \"G2\")."),
+            "select_start_beat" => whole_from_one("With select \"bars\": the beat of select_start_bar the selection starts on, counted as the meter counts beats. Left out, the whole of that bar."),
+            "select_end_beat" => whole_from_one("With select \"bars\": the last beat of select_end_bar in the selection, included. Left out, the whole of that bar."),
             "record_input" => json!({ "type": "string", "enum": ["keys", "voice"], "description": "What R records on an instrument track. Only when the user asks." }),
             "key_snap" => json!({ "type": "string", "enum": ["on", "off"], "description": "Whether a hum's notes snap to the project's key. Only when the user asks." }),
             "metronome" => json!({ "type": "boolean", "description": "true to turn the metronome on, so it clicks while the transport runs, playing or recording; false to turn it off. It is saved with the project and is not an undo step. Only when the user asks." }),

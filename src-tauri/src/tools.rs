@@ -1,9 +1,8 @@
-use std::ops::Range;
 use std::time::SystemTime;
 
 use saw_core::tool_input::{ClipChangeAsked, MixAsked, SettingsAsked, TrackChangeAsked};
 use saw_core::{
-    BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesWrite, Picked, PickedAudio, Proposal, Session, SettingsChange, Track, TrackId, Transform,
+    BarsAndBeats, BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesWrite, Picked, PickedAudio, Proposal, Session, SettingsChange, Track, TrackId, Transform,
     TransformTarget, Variation, open_proposal_set_aside_in_words, quoted_name,
 };
 use serde::{Deserialize, Serialize};
@@ -755,14 +754,29 @@ pub(crate) fn clip_at(state: tauri::State<'_, AppState>, track_id: u32, tick: u6
     clip_id_at(&session, TrackId(track_id), tick)
 }
 
-fn note_ids_starting_in(session: &Session, track: TrackId, ticks: Range<u64>, pitches: &str) -> Result<Vec<NoteRefDto>, String> {
-    refs_for_the_page(session.project().notes_starting_in(track, ticks, pitches))
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BarsAndBeatsDto {
+    start_bar: u32,
+    start_beat: Option<u32>,
+    end_bar: u32,
+    end_beat: Option<u32>,
+}
+
+impl From<BarsAndBeatsDto> for BarsAndBeats {
+    fn from(BarsAndBeatsDto { start_bar, start_beat, end_bar, end_beat }: BarsAndBeatsDto) -> Self {
+        BarsAndBeats { start_bar, start_beat, end_bar, end_beat }
+    }
+}
+
+fn note_ids_starting_in(session: &Session, track: TrackId, span: BarsAndBeats, pitches: &str) -> Result<Vec<NoteRefDto>, String> {
+    refs_for_the_page(session.project().notes_starting_in_beats(track, span, pitches))
 }
 
 #[tauri::command]
-pub(crate) fn notes_starting_in(state: tauri::State<'_, AppState>, track_id: u32, start_tick: u64, end_tick: u64, pitches: String) -> Result<Vec<NoteRefDto>, String> {
+pub(crate) fn notes_starting_in(state: tauri::State<'_, AppState>, track_id: u32, span: BarsAndBeatsDto, pitches: String) -> Result<Vec<NoteRefDto>, String> {
     let session = lock(&state.session, "session")?;
-    note_ids_starting_in(&session, TrackId(track_id), start_tick..end_tick, &pitches)
+    note_ids_starting_in(&session, TrackId(track_id), span.into(), &pitches)
 }
 
 fn note_ids_named(session: &Session, track: TrackId, lines: &str) -> Result<Vec<NoteRefDto>, String> {
@@ -859,7 +873,7 @@ mod tests {
     }
 
     #[test]
-    fn the_page_is_given_the_notes_of_the_pitches_starting_in_a_range_or_the_cores_refusal() {
+    fn the_page_is_given_the_notes_of_the_pitches_starting_in_some_bars_or_the_cores_refusal() {
         let session = demo_session();
         let track = &session.project().tracks()[0];
         let bar = session.project().time_signature().ticks_per_bar();
@@ -868,13 +882,31 @@ mod tests {
         let of_that_pitch = session.project().notes_starting_in(track.id, 0..bar, pitch).expect("the demo's first track");
         let not_a_pitch = "H9";
 
-        let found = page_json(note_ids_starting_in(&session, track.id, 0..bar, pitch).expect("the core answers"));
+        let found = page_json(note_ids_starting_in(&session, track.id, BAR_1, pitch).expect("the core answers"));
 
         assert!(!of_that_pitch.is_empty(), "the demo has notes in bar 1");
         assert_eq!(found, serde_json::json!(of_that_pitch.iter().map(|r| serde_json::json!({ "clipId": r.clip.0, "noteId": r.note.0 })).collect::<Vec<_>>()));
         assert_eq!(
-            note_ids_starting_in(&session, track.id, 0..bar, not_a_pitch).map(|_| ()),
+            note_ids_starting_in(&session, track.id, BAR_1, not_a_pitch).map(|_| ()),
             Err(session.project().notes_starting_in(track.id, 0..bar, not_a_pitch).expect_err("no such pitch").to_string())
+        );
+    }
+
+    const BAR_1: BarsAndBeats = BarsAndBeats { start_bar: 1, start_beat: None, end_bar: 1, end_beat: None };
+
+    #[test]
+    fn the_page_asks_in_bars_and_beats_and_the_core_reads_them_against_the_meter() {
+        let session = demo_session();
+        let track = &session.project().tracks()[0];
+        let span: BarsAndBeatsDto = serde_json::from_value(serde_json::json!({ "startBar": 1, "startBeat": 2, "endBar": 1, "endBeat": null })).expect("the page's span");
+        let past_the_meter = BarsAndBeats { start_beat: Some(9), ..BAR_1 };
+
+        let found = note_ids_starting_in(&session, track.id, span.into(), "").map(|refs| refs.len());
+
+        assert_eq!(found, Ok(session.project().notes_starting_in_beats(track.id, BarsAndBeats { start_beat: Some(2), ..BAR_1 }, "").expect("the core answers").len()));
+        assert_eq!(
+            note_ids_starting_in(&session, track.id, past_the_meter, "").map(|_| ()),
+            Err(session.project().notes_starting_in_beats(track.id, past_the_meter, "").expect_err("no beat 9").to_string())
         );
     }
 

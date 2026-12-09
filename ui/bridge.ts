@@ -291,6 +291,13 @@ export interface OutsideWork {
   project: ProjectView;
 }
 
+export interface BarsAndBeats {
+  startBar: number;
+  startBeat: number | null;
+  endBar: number;
+  endBeat: number | null;
+}
+
 export interface TimeSignature {
   numerator: number;
   denominator: number;
@@ -570,7 +577,7 @@ export interface Bridge {
   toolRequest(tool: string, fields: Readonly<Record<string, unknown>>, said: string): Promise<unknown>;
   chatContext(selected: Selected, showing: TrackId | null): Promise<string>;
   clipAt(trackId: TrackId, tick: Tick): Promise<ClipId>;
-  notesStartingIn(trackId: TrackId, startTick: Tick, endTick: Tick, pitches: string): Promise<NoteRef[]>;
+  notesStartingIn(trackId: TrackId, span: BarsAndBeats, pitches: string): Promise<NoteRef[]>;
   notesNamed(trackId: TrackId, lines: string): Promise<NoteRef[]>;
   writeNotes(write: NotesWrite): Promise<WriteResult>;
   mixTrack(change: MixChange): Promise<MixResult>;
@@ -681,7 +688,7 @@ export const tauriBridge: Bridge = {
   toolRequest: (tool, fields, said) => invoke<unknown>("tool_request", { tool, fields, said }),
   chatContext: (selected, showing) => invoke<string>("chat_context", { selected, showing }),
   clipAt: (trackId, tick) => invoke<ClipId>("clip_at", { trackId, tick }),
-  notesStartingIn: (trackId, startTick, endTick, pitches) => invoke<NoteRef[]>("notes_starting_in", { trackId, startTick, endTick, pitches }),
+  notesStartingIn: (trackId, span, pitches) => invoke<NoteRef[]>("notes_starting_in", { trackId, span, pitches }),
   notesNamed: (trackId, lines) => invoke<NoteRef[]>("notes_named", { trackId, lines }),
   writeNotes: (write) => invoke<WriteResult>("write_notes", { write }),
   transformNotes: (request) => invoke<WriteResult>("transform_notes", { request }),

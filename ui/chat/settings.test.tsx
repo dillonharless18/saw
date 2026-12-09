@@ -448,6 +448,11 @@ describe("what Claude can do to the project", () => {
     expect(SYSTEM_PROMPT).toContain("Count beats as the meter does (in 6/8 a bar has six beats, each an eighth note), and give 0 for the bar line or the whole bar");
   });
 
+  it("is told that positions inside a bar are given in beats, to select part of a bar with 0 for the whole bar", () => {
+    expect(SYSTEM_PROMPT).toContain("Positions inside a bar are given in beats, counted as the time signature counts them (in 6/8 a beat is an eighth note)");
+    expect(SYSTEM_PROMPT).toContain("select_start_beat, the first beat of select_start_bar, and select_end_beat, the last beat of select_end_bar, included, each 0 for the whole bar");
+  });
+
   it("is told it can bring back a proposal set aside, listing first and only when the user asks for it", () => {
     expect(SYSTEM_PROMPT).toContain("A proposal of yours that the user did not accept is set aside, and the set_aside_proposals tool can bring it back");
     expect(SYSTEM_PROMPT).toContain("Use it only when the user refers to an earlier proposal");

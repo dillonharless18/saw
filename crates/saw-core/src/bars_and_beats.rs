@@ -19,6 +19,20 @@ pub enum BeatRefused {
 const FIRST_BEAT: u32 = 1;
 
 impl BarsAndBeats {
+    pub(crate) fn in_words(self, time_signature: TimeSignature) -> String {
+        let Self { start_bar, start_beat, end_bar, end_beat } = self;
+        let first = start_beat.unwrap_or(FIRST_BEAT);
+        let last = end_beat.unwrap_or(time_signature.beats_per_bar());
+        let whole_bars = first == FIRST_BEAT && last == time_signature.beats_per_bar();
+        match (whole_bars, start_bar == end_bar, first == last) {
+            (true, true, _) => format!("bar {start_bar}"),
+            (true, false, _) => format!("bars {start_bar} to {end_bar}"),
+            (false, true, true) => format!("beat {first} of bar {start_bar}"),
+            (false, true, false) => format!("beats {first} to {last} of bar {start_bar}"),
+            (false, false, _) => format!("beat {first} of bar {start_bar} to beat {last} of bar {end_bar}"),
+        }
+    }
+
     pub(crate) fn ticks_in(self, project: &Project) -> Result<Range<u64>, BeatRefused> {
         let Self { start_bar, start_beat, end_bar, end_beat } = self;
         let time_signature = project.time_signature();

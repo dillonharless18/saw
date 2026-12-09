@@ -1771,7 +1771,7 @@ describe("the set_view tool", () => {
     expect(asked).toEqual([
       { ...NO_VIEW_CHANGE, track: "Bass", gridTicks: EIGHTH_TICKS },
       { ...NO_VIEW_CHANGE, bars: { startBar: 5, endBar: 8 } },
-      { ...NO_VIEW_CHANGE, select: { startBar: 1, endBar: 2, pitches: "" } },
+      { ...NO_VIEW_CHANGE, select: { startBar: 1, endBar: 2, startBeat: null, endBeat: null, pitches: "" } },
       { ...NO_VIEW_CHANGE, select: "none" },
     ]);
     expect(result).toContain('Done: The editor shows the track "Bass".');
@@ -1873,8 +1873,39 @@ describe("the set_view tool", () => {
     await tool.run(call({ select: "bars", select_start_bar: 1, select_end_bar: 4, select_pitches: "closed-hat, open-hat" }));
     const refused = await tool.run(call({ select: "none", select_pitches: "closed-hat" })).then(String, (refusal: Error) => refusal.message);
 
-    expect(asked).toEqual([{ ...NO_VIEW_CHANGE, select: { startBar: 1, endBar: 4, pitches: "closed-hat, open-hat" } }]);
+    expect(asked).toEqual([{ ...NO_VIEW_CHANGE, select: { startBar: 1, endBar: 4, startBeat: null, endBeat: null, pitches: "closed-hat, open-hat" } }]);
     expect(refused).toMatch(/INVALID_INPUT: set_view takes at least one of track/);
+  });
+
+  it("offers the first and last beat of a selection in bars, whole numbers with 0 for the whole bar, and says to select part of a bar when asked", () => {
+    const { spec } = setViewTool(createFakeBridge(), recording().onView);
+    const { properties, required } = spec.inputSchema as { properties: Record<string, { type: string; description: string }>; required: string[] };
+
+    expect(properties.select_start_beat.type).toBe("integer");
+    expect(properties.select_end_beat.type).toBe("integer");
+    expect(properties.select_start_beat.description).toContain("0 to start at the bar line");
+    expect(properties.select_end_beat.description).toContain("0 for the whole bar");
+    expect(required).toEqual(expect.arrayContaining(["select_start_beat", "select_end_beat"]));
+    expect(spec.description).toContain("select the last beat of bar 4");
+  });
+
+  it("asks the app for the beats of the bars, and refuses a beat field with select \"none\"", async () => {
+    const { asked, onView } = recording();
+    const tool = setViewTool(createFakeBridge(), onView);
+
+    await tool.run(call({ select: "bars", select_start_bar: 4, select_end_bar: 4, select_start_beat: 4, select_end_beat: 4 }));
+    await tool.run(call({ select: "bars", select_start_bar: 7, select_end_bar: 8, select_start_beat: 3, select_end_beat: 0 }));
+    const refusals = await Promise.all(
+      [{ select: "none", select_start_beat: 4 }, { select: "none", select_end_beat: 4 }].map((fields) =>
+        tool.run(call(fields)).then(String, (refusal: Error) => refusal.message),
+      ),
+    );
+
+    expect(asked).toEqual([
+      { ...NO_VIEW_CHANGE, select: { startBar: 4, endBar: 4, startBeat: 4, endBeat: 4, pitches: "" } },
+      { ...NO_VIEW_CHANGE, select: { startBar: 7, endBar: 8, startBeat: 3, endBeat: null, pitches: "" } },
+    ]);
+    refusals.forEach((refused) => expect(refused).toMatch(/INVALID_INPUT: set_view takes at least one of track/));
   });
 
   it("asks for what R records, keys or voice, alone or beside another change", async () => {
@@ -2145,7 +2176,7 @@ describe("a field of a tool that is not in use", () => {
     expect(asked).toEqual([
       { ...NO_VIEW_CHANGE, gridTicks: 480 },
       { ...NO_VIEW_CHANGE, bars: { startBar: 5, endBar: 8 } },
-      { ...NO_VIEW_CHANGE, track: "Bass", select: { startBar: 1, endBar: 2, pitches: "" } },
+      { ...NO_VIEW_CHANGE, track: "Bass", select: { startBar: 1, endBar: 2, startBeat: null, endBeat: null, pitches: "" } },
     ]);
     await expect(tool.run(nothing)).rejects.toThrow("INVALID_INPUT");
   });

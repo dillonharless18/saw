@@ -2049,13 +2049,13 @@ impl Project {
             Command::SetReverb { part, percent } => *percent == self.reverb(*part),
             Command::SetKey { key } => *key == self.key,
             Command::RenameTrack { track, name } => {
-                self.tracks.iter().any(|t| t.id == *track && t.name == track_name(name.trim()))
+                self.track_with(*track).is_some_and(|t| t.name == track_name(name.trim()))
             }
-            Command::SetTrackSound { track, sound } => self.tracks.iter().any(|t| t.id == *track && t.sound() == Some(*sound)),
-            Command::SetGlideTime { track, ms } => self.tracks.iter().any(|t| t.id == *track && u64::from(t.glide_time.ms()) == *ms),
-            Command::SetTrackPan { track, pan } => self.tracks.iter().any(|t| t.id == *track && t.pan.towards_the_right() == *pan),
-            Command::SetTrackSend { track, send } => self.tracks.iter().any(|t| t.id == *track && t.reverb_send.percent() == *send),
-            Command::SetTrackSetting { track, setting } => self.tracks.iter().any(|t| t.id == *track && t.setting_like(*setting) == *setting),
+            Command::SetTrackSound { track, sound } => self.track_with(*track).is_some_and(|t| t.sound() == Some(*sound)),
+            Command::SetGlideTime { track, ms } => self.track_with(*track).is_some_and(|t| u64::from(t.glide_time.ms()) == *ms),
+            Command::SetTrackPan { track, pan } => self.track_with(*track).is_some_and(|t| t.pan.towards_the_right() == *pan),
+            Command::SetTrackSend { track, send } => self.track_with(*track).is_some_and(|t| t.reverb_send.percent() == *send),
+            Command::SetTrackSetting { track, setting } => self.track_with(*track).is_some_and(|t| t.setting_like(*setting) == *setting),
             Command::RenameClip { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == clip_name_as_given(name)),
             Command::RestoreClipName { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == name),
             Command::MoveClip { clip, start_tick, to_track } => self

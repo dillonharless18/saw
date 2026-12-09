@@ -6,16 +6,18 @@ export const FADER_END_INSET = SLIDER_END_INSET;
 
 interface FaderProps {
   name: string;
+  label: string;
   title: string;
   volume: number;
   restVolume: number;
   onVolume(volume: number): Promise<void>;
 }
 
-export function Fader({ name, title, volume, restVolume, onVolume }: FaderProps) {
+export function Fader({ name, label, title, volume, restVolume, onVolume }: FaderProps) {
   return (
     <Slider
       name={name}
+      label={label}
       min={0}
       max={FADER_STEPS}
       rest={FADER_STEPS}

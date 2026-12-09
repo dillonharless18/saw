@@ -15,6 +15,7 @@ export function MasterRow({ volume, onVolume, onDragStart, onDragEnd }: MasterRo
       <span className="bus-name">Master</span>
       <Slider
         name="Master: volume"
+        label="Vol"
         min={0}
         max={MASTER_AT_REST}
         rest={MASTER_AT_REST}

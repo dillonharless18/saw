@@ -146,7 +146,9 @@ export function Slider(props: SliderProps) {
   if (label === undefined) return slider;
   return (
     <div className="labelled-slider">
-      <span className="slider-label">{label}</span>
+      <span className="slider-label" aria-hidden="true">
+        {label}
+      </span>
       {slider}
     </div>
   );

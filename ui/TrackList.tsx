@@ -322,6 +322,7 @@ function TrackMix({ track, restVolume, onTrackSetting, sliders }: TrackMixProps)
       />
       <Fader
         name={`${track.name}: volume`}
+        label="Vol"
         title={`${track.name}\u2019s volume: all the way up is as written. Option-click to put it back there.`}
         volume={track.volume}
         restVolume={restVolume}
@@ -330,6 +331,7 @@ function TrackMix({ track, restVolume, onTrackSetting, sliders }: TrackMixProps)
       <div className="track-pan">
         <Slider
           name={`${track.name}: pan`}
+          label="Pan"
           min={-HARD_SIDE}
           max={HARD_SIDE}
           rest={PAN_CENTRE}
@@ -344,6 +346,7 @@ function TrackMix({ track, restVolume, onTrackSetting, sliders }: TrackMixProps)
       <div className="track-send">
         <Slider
           name={`${track.name}: reverb send`}
+          label="Send"
           min={NOTHING_SENT}
           max={MOST_SENT}
           rest={NOTHING_SENT}

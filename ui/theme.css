@@ -724,6 +724,10 @@ button:disabled {
   grid-column: 3;
 }
 
+.track-mix .slider-label {
+  width: 28px;
+}
+
 .track-pan .slider-fill {
   visibility: hidden;
 }
@@ -755,6 +759,7 @@ button:disabled {
   flex: none;
   font-size: 11px;
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .bus-name {

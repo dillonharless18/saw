@@ -441,7 +441,7 @@ export interface RepeatView {
   velocity: Velocity;
 }
 
-export type FileMenuItem = "new" | "open" | "save" | "saveAs" | "importAudio";
+export type FileMenuItem = "new" | "open" | "save" | "saveAs" | "exportToLogic" | "importAudio";
 
 export type EditCommand =
   | { type: "addNote"; trackId: TrackId; pitch: Pitch; startTick: Tick; durationTicks: Tick; velocity: Velocity }
@@ -508,6 +508,7 @@ export interface Bridge {
   projectName(): Promise<string | null>;
   saveProject(saveAs: boolean): Promise<NamedProject | null>;
   openProject(): Promise<OpenedProject | null>;
+  exportToLogic(): Promise<string | null>;
   pickAudio(): Promise<AudioPicked | null>;
   importAudio(pick: AudioPick, trackId: TrackId | null, bar: number): Promise<EditResult>;
   loadChat(): Promise<SavedChatEntry[]>;
@@ -614,6 +615,7 @@ export const tauriBridge: Bridge = {
   projectName: () => invoke<string | null>("project_name"),
   saveProject: (saveAs) => invoke<NamedProject | null>("save_project", { saveAs }),
   openProject: () => invoke<OpenedProject | null>("open_saved_project"),
+  exportToLogic: () => invoke<string | null>("export_to_logic"),
   pickAudio: () => invoke<AudioPicked | null>("pick_audio"),
   importAudio: (pick, trackId, bar) => invoke<EditResult>("import_audio", { pick, trackId, bar }),
   loadChat: () => invoke<SavedChatEntry[]>("load_chat"),

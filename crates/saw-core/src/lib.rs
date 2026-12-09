@@ -923,6 +923,7 @@ mod commands;
 mod cut;
 mod demo;
 mod drag;
+pub mod export;
 mod glide;
 mod history;
 mod hummed;

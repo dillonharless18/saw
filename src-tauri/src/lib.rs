@@ -23,6 +23,7 @@ mod mix_undo;
 mod dictating;
 mod dictation;
 mod editor_route;
+mod exporting;
 mod files;
 mod humming;
 mod importing;
@@ -1365,6 +1366,7 @@ pub fn run() {
             new_from_demo,
             files::project_name,
             files::save_project,
+            exporting::export_to_logic,
             files::open_saved_project,
             importing::pick_audio,
             importing::import_audio,

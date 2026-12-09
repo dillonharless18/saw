@@ -442,6 +442,15 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge, showSaved, withFile],
   );
 
+  const exportToLogic = useCallback(
+    () =>
+      withFile(async () => {
+        const exported = await bridge.exportToLogic();
+        if (exported !== null) setNotice(exported);
+      }),
+    [bridge, withFile],
+  );
+
   const open = useCallback(() => {
     if (claudeBusy) return sayClaudeIsAnswering();
     leave(() =>
@@ -496,6 +505,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       open,
       save: () => save(false),
       saveAs: () => save(true),
+      exportToLogic,
       importAudio: () => importAudio.current(),
     };
     choices[item]?.();

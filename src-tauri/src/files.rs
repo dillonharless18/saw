@@ -21,7 +21,7 @@ mod import_audio;
 mod save_carries_audio;
 
 const PROJECTS_FOLDER_IN_MUSIC: &str = "SAW";
-const UNTITLED: &str = "Untitled";
+pub(crate) const UNTITLED: &str = "Untitled";
 
 const LAST_PROJECT_MARKER: &str = "last-project.txt";
 
@@ -33,7 +33,7 @@ fn last_project_marker_in(config: &Path) -> PathBuf {
     config.join(LAST_PROJECT_MARKER)
 }
 
-fn projects_folder(app: &AppHandle) -> Option<PathBuf> {
+pub(crate) fn projects_folder(app: &AppHandle) -> Option<PathBuf> {
     app.path().audio_dir().ok().map(|music| projects_folder_in(&music))
 }
 
@@ -379,12 +379,16 @@ pub(crate) fn set_window_title(window: tauri::WebviewWindow, title: String) -> R
 }
 
 const FILE_MENU_CHOSEN: &str = "file-menu";
-type FileItem = (&'static str, &'static str, &'static str);
+type FileItem = (&'static str, &'static str, Option<&'static str>);
 
 const FILE_MENU_GROUPS: [&[FileItem]; 3] = [
-    &[("new", "New…", "CmdOrCtrl+N"), ("open", "Open…", "CmdOrCtrl+O")],
-    &[("save", "Save", "CmdOrCtrl+S"), ("saveAs", "Save As…", "CmdOrCtrl+Shift+S")],
-    &[("importAudio", "Import Audio…", "CmdOrCtrl+Shift+I")],
+    &[("new", "New…", Some("CmdOrCtrl+N")), ("open", "Open…", Some("CmdOrCtrl+O"))],
+    &[
+        ("save", "Save", Some("CmdOrCtrl+S")),
+        ("saveAs", "Save As…", Some("CmdOrCtrl+Shift+S")),
+        ("exportToLogic", "Export to Logic…", None),
+    ],
+    &[("importAudio", "Import Audio…", Some("CmdOrCtrl+Shift+I"))],
 ];
 
 pub(crate) fn is_a_file_item(id: &str) -> bool {
@@ -435,7 +439,7 @@ fn file_menu_entries(app: &AppHandle) -> tauri::Result<Vec<FileMenuEntry>> {
     let mut entries = Vec::new();
     for group in FILE_MENU_GROUPS {
         for (id, text, shortcut) in group {
-            entries.push(FileMenuEntry::Item(MenuItem::with_id(app, *id, *text, true, Some(*shortcut))?));
+            entries.push(FileMenuEntry::Item(MenuItem::with_id(app, *id, *text, true, *shortcut)?));
         }
         entries.push(FileMenuEntry::Separator(PredefinedMenuItem::separator(app)?));
     }
@@ -479,7 +483,7 @@ mod tests {
     #[test]
     fn the_file_menus_items_are_the_ones_the_page_listens_for() {
         assert_eq!(FILE_MENU_CHOSEN, "file-menu");
-        assert_eq!(file_item_ids().collect::<Vec<_>>(), ["new", "open", "save", "saveAs", "importAudio"]);
+        assert_eq!(file_item_ids().collect::<Vec<_>>(), ["new", "open", "save", "saveAs", "exportToLogic", "importAudio"]);
     }
 
     #[test]
@@ -653,9 +657,13 @@ mod tests {
         assert_eq!(
             FILE_MENU_GROUPS,
             [
-                &[("new", "New…", "CmdOrCtrl+N"), ("open", "Open…", "CmdOrCtrl+O")][..],
-                &[("save", "Save", "CmdOrCtrl+S"), ("saveAs", "Save As…", "CmdOrCtrl+Shift+S")][..],
-                &[("importAudio", "Import Audio…", "CmdOrCtrl+Shift+I")][..],
+                &[("new", "New…", Some("CmdOrCtrl+N")), ("open", "Open…", Some("CmdOrCtrl+O"))][..],
+                &[
+                    ("save", "Save", Some("CmdOrCtrl+S")),
+                    ("saveAs", "Save As…", Some("CmdOrCtrl+Shift+S")),
+                    ("exportToLogic", "Export to Logic…", None),
+                ][..],
+                &[("importAudio", "Import Audio…", Some("CmdOrCtrl+Shift+I"))][..],
             ]
         );
         assert_eq!((FILE_MENU_TITLE, FILE_MENU_POSITION_AFTER_THE_APP_MENU), ("File", 1));

@@ -861,6 +861,14 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       keepWhatTheChatFileKept(fake.pickedInOpenPanel.name);
       return { ...fake.pickedInOpenPanel, notice: fake.noticeOnOpen };
     },
+    exportCalls: 0,
+    noticeOnExport: "Exported to “Untitled Export”: drag “Untitled.mid” into Logic." as string | null,
+    refuseExport: null as string | null,
+    async exportToLogic(): Promise<string | null> {
+      fake.exportCalls += 1;
+      if (fake.refuseExport !== null) throw fake.refuseExport;
+      return fake.noticeOnExport;
+    },
     pickAudioCalls: 0,
     pickedInAudioPanel: { pick: 1, name: "Vox" } as AudioPicked | null,
     refusePickAudio: null as string | null,

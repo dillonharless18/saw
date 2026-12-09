@@ -1,4 +1,4 @@
-// Seam: New, Open, Save and Save As, chosen from the File menu in the Mac
+// Seam: New, Open, Save, Save As and Export to Logic, chosen from the File menu in the Mac
 // menu bar, through the UI.
 //
 // The bridge is faked at the IPC boundary: `chooseFromFileMenu` plays the
@@ -93,6 +93,48 @@ describe("choosing from the File menu", () => {
     await choose("new");
     expect(unsavedPrompt()).not.toBeNull();
     expect(newDialog()).toBeNull();
+  });
+});
+
+describe("Export to Logic", () => {
+  it("asks for an export and shows the notice naming the folder", async () => {
+    const { bridge, choose } = await renderApp();
+    bridge.noticeOnExport = "Exported to “Song Export”: drag “Song.mid” into Logic.";
+
+    await choose("exportToLogic");
+
+    expect(bridge.exportCalls).toBe(1);
+    await waitFor(() => expect(notice()).toBe("Exported to “Song Export”: drag “Song.mid” into Logic."));
+    expect(bridge.saveCalls).toEqual([]);
+  });
+
+  it("shows nothing when the panel is cancelled", async () => {
+    const { bridge, choose } = await renderApp();
+    bridge.noticeOnExport = null;
+
+    await choose("exportToLogic");
+
+    expect(bridge.exportCalls).toBe(1);
+    expect(notice()).toBeNull();
+  });
+
+  it("says why when the export fails", async () => {
+    const { bridge, choose } = await renderApp();
+    bridge.refuseExport = "Could not export “Song”: it could not be written: the disk is full";
+
+    await choose("exportToLogic");
+
+    await waitFor(() => expect(notice()).toBe("Could not export “Song”: it could not be written: the disk is full"));
+  });
+
+  it("still exports while Claude is answering, as Save still saves", async () => {
+    const { bridge, provider, choose, user } = await renderApp(project, [says("Done thinking.")]);
+    provider.gate = new Promise<void>(() => {});
+    await user.type(screen.getByLabelText("Ask Claude"), "hello{Enter}");
+
+    await choose("exportToLogic");
+
+    expect(bridge.exportCalls).toBe(1);
   });
 });
 

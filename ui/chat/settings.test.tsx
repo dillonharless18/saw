@@ -460,4 +460,8 @@ describe("what Claude can do to the project", () => {
     expect(SYSTEM_PROMPT).toContain("set_project");
     expect(SYSTEM_PROMPT).toMatch(/cannot save, open or create projects/);
   });
+
+  it("is told it cannot export, and that the user exports from the File menu", () => {
+    expect(SYSTEM_PROMPT).toContain("you cannot export (the user exports from File > Export to Logic…)");
+  });
 });

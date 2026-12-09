@@ -921,6 +921,7 @@ fn original_of_copy(name: &str) -> &str {
 pub const MIDI_MAX: u8 = 127;
 
 mod audio_import;
+mod bars_and_beats;
 mod base64;
 mod bring_back;
 mod change;
@@ -964,6 +965,7 @@ pub mod tool_input;
 mod transform;
 
 pub use audio_import::{AudioOnto, PickedAudio};
+pub use bars_and_beats::{BarsAndBeats, BeatRefused};
 pub use bring_back::{BringBackError, BroughtBack};
 pub use change::{Changed, KINDS_OF_CHANGE, KindCount, KindOfChange};
 pub use clock::FrameClock;

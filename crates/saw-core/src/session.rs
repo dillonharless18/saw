@@ -3,6 +3,7 @@ use std::fmt;
 use std::time::SystemTime;
 
 use crate::commands::{BarSpan, FILE_STAYS, clip_at_bars_words, clip_words, clip_name_as_given, span_words, split_in_words};
+use crate::bars_and_beats::{BarsAndBeats, BeatRefused};
 use crate::cut::Cut;
 use crate::{AudioOnto, Clip, MissingAudio, PickedAudio};
 use crate::record_input::RecordInput;
@@ -16,7 +17,7 @@ use crate::proposer::{Became, LastProposal, Proposer};
 use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
 use crate::notation::{AN_AUDIO_TRACK, SettingsInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
 use crate::{
-    AUDIO_WORD, Changed, ClipId, ClipPlacement, Cycling, CountInSwitch, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Position, Project, RegionError, RepeatsHeard, ReverbPart, SOUNDS, Sound,
+    AUDIO_WORD, Changed, ClipId, ClipPlacement, Cycling, CountInSwitch, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Project, RegionError, RepeatsHeard, ReverbPart, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId, TrackKind,
     TrackSetting, Transform, TransformError, TransformTarget, track_name,
 };
@@ -711,33 +712,8 @@ impl CycleAsked {
                 length_bars,
             });
         }
-        let time_signature = project.time_signature();
-        let first_beat = beat_or(start_beat, FIRST_BEAT, time_signature)?;
-        let last_beat = beat_or(end_beat, time_signature.beats_per_bar(), time_signature)?;
-        if start_bar == end_bar && first_beat > last_beat {
-            return Err(SettingsError::CycleStartsAfterItsEnd {
-                bar: start_bar,
-                start_beat: first_beat,
-                end_beat: last_beat,
-            });
-        }
-        let start_tick = project.tick_at(Position::new(start_bar, first_beat, 0));
-        let after_the_last_beat = project.tick_at(Position::new(end_bar, last_beat, 0)) + time_signature.ticks_per_beat();
-        Ok((start_tick, after_the_last_beat))
-    }
-}
-
-const FIRST_BEAT: u32 = 1;
-
-fn beat_or(asked: Option<u32>, at_the_bar_line: u32, time_signature: TimeSignature) -> Result<u32, SettingsError> {
-    asked.map_or(Ok(at_the_bar_line), |beat| beat_within(beat, time_signature))
-}
-
-fn beat_within(beat: u32, time_signature: TimeSignature) -> Result<u32, SettingsError> {
-    if (1..=time_signature.beats_per_bar()).contains(&beat) {
-        Ok(beat)
-    } else {
-        Err(SettingsError::BeatPastTheMeter { beat, time_signature })
+        let ticks = BarsAndBeats { start_bar, start_beat, end_bar, end_beat }.ticks_in(project)?;
+        Ok((ticks.start, ticks.end))
     }
 }
 
@@ -790,6 +766,15 @@ impl fmt::Display for SettingsError {
 }
 
 impl std::error::Error for SettingsError {}
+
+impl From<BeatRefused> for SettingsError {
+    fn from(refused: BeatRefused) -> Self {
+        match refused {
+            BeatRefused::PastTheMeter { beat, time_signature } => SettingsError::BeatPastTheMeter { beat, time_signature },
+            BeatRefused::StartsAfterItsEnd { bar, start_beat, end_beat } => SettingsError::CycleStartsAfterItsEnd { bar, start_beat, end_beat },
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BarsCopy<'a> {

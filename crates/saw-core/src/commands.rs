@@ -1591,7 +1591,7 @@ impl Project {
                     let (before, after) = clip.split_at(played.clone(), after_starts).expect("cut_on refuses a cut into audio");
                     let before = Clip { length_ticks: ends_at - played.start, ..before };
                     changed.extend(two_parts_in_the_list(place, (placement.clip, before), (after_id, after)));
-                    let after_placed = ClipPlacement::at(after_id, placement.to_timeline(after_starts));
+                    let after_placed = placement.part_after(after_id, after_starts);
                     placements = with_placements_in_order(&placements, &[after_placed]);
                 }
                 Cut::Trimmed { placement, starts_at } => {
@@ -1761,7 +1761,7 @@ impl Project {
     fn put_in_two_parts(&mut self, track: TrackId, placement: ClipPlacement, (first, second): (Clip, Clip), clip_tick: u64) -> Result<Applied, CommandError> {
         let clip = placement.clip;
         let place = self.place_of_clip(clip).expect("a placed clip is in the list");
-        let second_part = ClipPlacement::at(ClipId(self.fresh_id()), placement.to_timeline(clip_tick));
+        let second_part = placement.part_after(ClipId(self.fresh_id()), clip_tick);
         let placements = with_part_after(&self.tracks[self.track_index(track)?].placements, clip, second_part);
         self.restore_clips(vec![(track, placements)], two_parts_in_the_list(place, (clip, first), (second_part.clip, second)).to_vec())
     }

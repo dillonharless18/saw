@@ -344,6 +344,10 @@ impl ClipPlacement {
         (self.start_tick + clip_tick).saturating_sub(self.offset_ticks)
     }
 
+    pub(crate) fn part_after(self, clip: ClipId, clip_tick: u64) -> Self {
+        ClipPlacement::at(clip, self.to_timeline(clip_tick))
+    }
+
     pub(crate) fn clip_ticks(self, length_ticks: u64) -> Range<u64> {
         self.offset_ticks..self.offset_ticks + length_ticks
     }

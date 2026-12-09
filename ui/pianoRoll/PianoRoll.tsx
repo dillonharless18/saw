@@ -102,6 +102,8 @@ export { NO_VIEW_REQUEST, type ViewRequest } from "./timelineFrame";
 
 export type { DragEffect };
 
+const clipHeldBy = (gesture: { clipId: ClipId } | null): ClipId | null => gesture?.clipId ?? null;
+
 export function PianoRoll({
   project,
   behind = NONE_BEHIND,
@@ -350,9 +352,9 @@ export function PianoRoll({
       <ClipStrip
         clips={clipsShown}
         peaks={peaks}
-        moving={clipDrag.moving?.clipId ?? null}
-        resizing={clipResize.resizing?.clipId ?? null}
-        looping={clipLoop.looping?.clipId ?? null}
+        moving={clipHeldBy(clipDrag.moving)}
+        resizing={clipHeldBy(clipResize.resizing)}
+        looping={clipHeldBy(clipLoop.looping)}
         drawing={clipDraw.drawing}
         proposed={proposedClips(clips, project.proposal?.parts ?? [], project.ticksPerBar, project.lengthTicks)}
         viewport={vp}

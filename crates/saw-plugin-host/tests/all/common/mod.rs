@@ -1,6 +1,6 @@
 pub mod counting;
 
-use saw_plugin_host::{Frame, Host, NoteAt, NoteEvent, Reply, Request, Setup, fake};
+use saw_plugin_host::{Format, Frame, Host, NoteAt, NoteEvent, Reply, Request, Setup, fake};
 
 pub const SAMPLE_RATE: u32 = 48_000;
 pub const BLOCK: usize = 512;
@@ -9,14 +9,22 @@ pub const A4: u8 = 69;
 pub const LOUD: u8 = 127;
 pub const FAKE_TONE: &str = "fake:tone";
 
+pub fn host_with(format: Format) -> Host {
+    Host::new([format], Setup { sample_rate: SAMPLE_RATE, most_frames_a_block: MOST_FRAMES_A_BLOCK })
+}
+
 pub fn host_with_the_fake() -> Host {
-    Host::new([fake::FORMAT], Setup { sample_rate: SAMPLE_RATE, most_frames_a_block: MOST_FRAMES_A_BLOCK })
+    host_with(fake::FORMAT)
+}
+
+pub fn loaded_with(format: Format, id: &str) -> Host {
+    let mut host = host_with(format);
+    assert_eq!(host.answer(Request::Load { id: id.to_string() }), Reply::Loaded);
+    host
 }
 
 pub fn loaded(id: &str) -> Host {
-    let mut host = host_with_the_fake();
-    assert_eq!(host.answer(Request::Load { id: id.to_string() }), Reply::Loaded);
-    host
+    loaded_with(fake::FORMAT, id)
 }
 
 pub fn on(frame: u32, pitch: u8) -> NoteAt {

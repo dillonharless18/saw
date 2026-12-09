@@ -71,10 +71,14 @@ impl SettingsResult {
 
 #[tauri::command]
 pub(crate) fn set_project(state: tauri::State<'_, AppState>, settings: SettingsAsked) -> Result<SettingsResult, String> {
+    project_set(&state, settings)
+}
+
+fn project_set(state: &AppState, settings: SettingsAsked) -> Result<SettingsResult, String> {
     let settings = settings.as_settings()?;
     let mut session = lock(&state.session, "session")?;
     let change = session.set_project(settings).map_err(|e| e.to_string())?;
-    play_session(&state, &session)?;
+    play_session(state, &session)?;
     let summary = settings_summary(&change, settings.key);
     Ok(SettingsResult::of(summary, change, &session))
 }
@@ -236,6 +240,10 @@ fn notes_transformed(session: &mut Session, chosen: &NotesToTransform, transform
 
 #[tauri::command]
 pub(crate) fn transform_notes(state: tauri::State<'_, AppState>, request: NotesTransformDto) -> Result<WriteResult, String> {
+    notes_transform_asked(&state, request)
+}
+
+fn notes_transform_asked(state: &AppState, request: NotesTransformDto) -> Result<WriteResult, String> {
     let NotesTransformDto {
         notes,
         track,
@@ -247,7 +255,7 @@ pub(crate) fn transform_notes(state: tauri::State<'_, AppState>, request: NotesT
     let chosen = NotesToTransform::asked(notes, track, start_bar, end_bar)?;
     let mut session = lock(&state.session, "session")?;
     let summary = notes_transformed(&mut session, &chosen, Transform::from(transform), &summary)?;
-    play_session(&state, &session)?;
+    play_session(state, &session)?;
     Ok(WriteResult::of(summary, &session))
 }
 
@@ -277,9 +285,13 @@ fn track_changed(session: &mut Session, change: &TrackChangeAsked) -> Result<(St
 
 #[tauri::command]
 pub(crate) fn change_track(state: tauri::State<'_, AppState>, change: TrackChangeAsked) -> Result<SettingsResult, String> {
+    track_change_asked(&state, change)
+}
+
+fn track_change_asked(state: &AppState, change: TrackChangeAsked) -> Result<SettingsResult, String> {
     let mut session = lock(&state.session, "session")?;
     let (summary, made) = track_changed(&mut session, &change)?;
-    play_session(&state, &session)?;
+    play_session(state, &session)?;
     Ok(SettingsResult::of(summary, made, &session))
 }
 
@@ -301,10 +313,14 @@ fn audio_picked_for(state: &AppState, change: &ClipChangeAsked) -> Result<Option
 
 #[tauri::command]
 pub(crate) fn change_clip(state: tauri::State<'_, AppState>, change: ClipChangeAsked) -> Result<SettingsResult, String> {
-    let picked = audio_picked_for(&state, &change)?;
+    clip_change_asked(&state, change)
+}
+
+fn clip_change_asked(state: &AppState, change: ClipChangeAsked) -> Result<SettingsResult, String> {
+    let picked = audio_picked_for(state, &change)?;
     let mut session = lock(&state.session, "session")?;
     let (summary, made) = clip_changed(&mut session, change.as_change().with_audio(picked.as_ref()))?;
-    play_session(&state, &session)?;
+    play_session(state, &session)?;
     Ok(SettingsResult::of(summary, made, &session))
 }
 
@@ -319,9 +335,13 @@ fn mix_summary(done: &[String], undoable: bool) -> String {
 
 #[tauri::command]
 pub(crate) fn mix_track(state: tauri::State<'_, AppState>, change: MixAsked) -> Result<WriteResult, String> {
+    mix_asked(&state, change)
+}
+
+fn mix_asked(state: &AppState, change: MixAsked) -> Result<WriteResult, String> {
     let mut session = lock(&state.session, "session")?;
     let done = session.mix_track(change.as_change()).map_err(|e| e.to_string())?;
-    play_session(&state, &session)?;
+    play_session(state, &session)?;
     Ok(WriteResult::of(mix_summary(&done, session.mix_changes_are_undo_steps()), &session))
 }
 
@@ -400,9 +420,13 @@ fn bars_copied(session: &mut Session, copy: &BarsCopyDto) -> Result<String, Stri
 
 #[tauri::command]
 pub(crate) fn copy_bars(state: tauri::State<'_, AppState>, copy: BarsCopyDto) -> Result<WriteResult, String> {
+    copy_asked(&state, copy)
+}
+
+fn copy_asked(state: &AppState, copy: BarsCopyDto) -> Result<WriteResult, String> {
     let mut session = lock(&state.session, "session")?;
     let summary = bars_copied(&mut session, &copy)?;
-    play_session(&state, &session)?;
+    play_session(state, &session)?;
     Ok(WriteResult::of(summary, &session))
 }
 
@@ -503,9 +527,13 @@ fn notes_written(session: &mut Session, write: &NotesWriteDto) -> Result<String,
 
 #[tauri::command]
 pub(crate) fn write_notes(state: tauri::State<'_, AppState>, write: NotesWriteDto) -> Result<WriteResult, String> {
+    write_asked(&state, write)
+}
+
+fn write_asked(state: &AppState, write: NotesWriteDto) -> Result<WriteResult, String> {
     let mut session = lock(&state.session, "session")?;
     let summary = notes_written(&mut session, &write)?;
-    play_session(&state, &session)?;
+    play_session(state, &session)?;
     Ok(WriteResult::of(summary, &session))
 }
 

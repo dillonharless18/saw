@@ -56,7 +56,7 @@ describe("what the shell asks the page for an outside app", () => {
   it("is a view change the page shows at once, answered with what was done", async () => {
     const bridge = await renderApp();
 
-    const shown = await answered(bridge.askEditor({ type: "show", change: { gridTicks: 480, select: { startBar: 1, endBar: 2, startBeat: null, endBeat: null, pitches: "" } } }));
+    const shown = await answered(bridge.askEditor({ type: "show", change: { gridTicks: 480, select: { startBar: 1, endBar: 2, startBeat: null, endBeat: null, pitches: "", how: "replace" } } }));
 
     expect(shown).toEqual({ type: "shown", done: ["The Grid is 1/8", "2 note(s) selected in bars 1 to 2 of \"Synth\""] });
     expect((screen.getByLabelText("Grid") as HTMLSelectElement).selectedOptions[0].textContent).toBe("1/8");

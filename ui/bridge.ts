@@ -582,6 +582,7 @@ export interface Bridge {
   clipAt(trackId: TrackId, tick: Tick): Promise<ClipId>;
   notesStartingIn(trackId: TrackId, span: BarsAndBeats, pitches: string): Promise<NoteRef[]>;
   notesNamed(trackId: TrackId, lines: string): Promise<NoteRef[]>;
+  selectionInWords(notes: NoteRef[]): Promise<string>;
   writeNotes(write: NotesWrite): Promise<WriteResult>;
   mixTrack(change: MixChange): Promise<MixResult>;
   copyBars(copy: BarsCopy): Promise<WriteResult>;
@@ -695,6 +696,7 @@ export const tauriBridge: Bridge = {
   clipAt: (trackId, tick) => invoke<ClipId>("clip_at", { trackId, tick }),
   notesStartingIn: (trackId, span, pitches) => invoke<NoteRef[]>("notes_starting_in", { trackId, span, pitches }),
   notesNamed: (trackId, lines) => invoke<NoteRef[]>("notes_named", { trackId, lines }),
+  selectionInWords: (notes) => invoke<string>("selection_in_words", { notes }),
   writeNotes: (write) => invoke<WriteResult>("write_notes", { write }),
   transformNotes: (request) => invoke<WriteResult>("transform_notes", { request }),
   copyBars: (copy) => invoke<WriteResult>("copy_bars", { copy }),

@@ -1347,6 +1347,9 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (!afterSteps.tracks.some((each) => each.id === trackId)) throw `the fake core has no track ${trackId}`;
       return fakeNotesNamedByPitch(afterSteps, trackId, lines);
     },
+    async selectionInWords(notes: NoteRef[]): Promise<string> {
+      return notes.length === 0 ? "Nothing is selected.\n" : `Selected: ${notes.length} notes\n`;
+    },
     async getApiKey(): Promise<string | null> {
       return fake.apiKey;
     },

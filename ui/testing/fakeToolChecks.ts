@@ -26,7 +26,7 @@ import { NOTE_NAMES } from "../pianoRoll/noteText";
 import { HARD_SIDE } from "../pan";
 import { MOST_REVERB } from "../reverbSettings";
 import { MOST_SENT } from "../reverbSend";
-import type { Bars, ViewChange } from "../viewChange";
+import { REPLACE, SELECT_HOWS, type Bars, type SelectHow, type ViewChange } from "../viewChange";
 import { SOUNDS } from "./fakeBridge";
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -533,17 +533,25 @@ const isNoneWord = (value: unknown): value is "none" => value === "none";
 
 const isNoneOrLeft = orNull(isNoneWord);
 
-function namedNotesAsked(lines: unknown, startBar: unknown, endBar: unknown): ViewChange["select"] | Malformed {
-  return isText(lines) && !barsNamed(startBar, endBar) ? { namedNotes: lines } : MALFORMED;
+const isSelectHow = (value: unknown): value is SelectHow => SELECT_HOWS.some((how) => how === value);
+
+const howAsked = (how: unknown): SelectHow | Malformed => (how === null ? REPLACE : isSelectHow(how) ? how : MALFORMED);
+
+function namedNotesAsked({ lines, startBar, endBar, how }: SelectionFields): ViewChange["select"] | Malformed {
+  const asked = howAsked(how);
+  return isText(lines) && !barsNamed(startBar, endBar) && asked !== MALFORMED ? { namedNotes: lines, how: asked } : MALFORMED;
 }
 
 const isBeatOrWholeBar = orNull(isBeatNumber);
 
-function pitchesInBarsAsked({ startBar, endBar, startBeat, endBeat, pitches }: SelectionFields): ViewChange["select"] | Malformed {
+function pitchesInBarsAsked({ startBar, endBar, startBeat, endBeat, pitches, how }: SelectionFields): ViewChange["select"] | Malformed {
   const bars = barsOf(startBar, endBar);
   const named = pitches ?? EVERY_PITCH;
-  if (bars === null || bars === MALFORMED || !isText(named) || !isBeatOrWholeBar(startBeat) || !isBeatOrWholeBar(endBeat)) return MALFORMED;
-  return { ...bars, startBeat, endBeat, pitches: named };
+  const asked = howAsked(how);
+  if (bars === null || bars === MALFORMED || !isText(named) || !isBeatOrWholeBar(startBeat) || !isBeatOrWholeBar(endBeat) || asked === MALFORMED) {
+    return MALFORMED;
+  }
+  return { ...bars, startBeat, endBeat, pitches: named, how: asked };
 }
 
 interface SelectionFields {
@@ -554,16 +562,17 @@ interface SelectionFields {
   endBeat: unknown;
   lines: unknown;
   pitches: unknown;
+  how: unknown;
 }
 
 const anyGivenOnlyWithBars = ({ pitches, startBeat, endBeat }: SelectionFields) => pitches !== null || startBeat !== null || endBeat !== null;
 
 function selectionAsked(fields: SelectionFields): ViewChange["select"] | Malformed {
-  const { select, startBar, endBar, lines } = fields;
-  if (select === "notes") return anyGivenOnlyWithBars(fields) ? MALFORMED : namedNotesAsked(lines, startBar, endBar);
-  if (lines !== null) return MALFORMED;
+  const { select, startBar, endBar } = fields;
+  if (select === "notes") return anyGivenOnlyWithBars(fields) ? MALFORMED : namedNotesAsked(fields);
+  if (fields.lines !== null) return MALFORMED;
   if (select === "bars") return pitchesInBarsAsked(fields);
-  if (anyGivenOnlyWithBars(fields)) return MALFORMED;
+  if (anyGivenOnlyWithBars(fields) || fields.how !== null) return MALFORMED;
   if (select === "clip") return clipAsked(startBar, endBar);
   if (barsNamed(startBar, endBar)) return MALFORMED;
   return isNoneOrLeft(select) ? select : MALFORMED;
@@ -574,7 +583,7 @@ const isRecordInput = (value: unknown): value is RecordInput => RECORD_INPUTS.so
 const isRecordInputOrLeft = orNull(isRecordInput);
 
 function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]> {
-  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_start_beat, select_end_beat, select_notes, select_pitches, record_input, key_snap, metronome, count_in, record_snap } =
+  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_start_beat, select_end_beat, select_notes, select_pitches, select_how, record_input, key_snap, metronome, count_in, record_snap } =
     fields;
   const gridTicks = gridAsked(grid);
   const bars = barsOf(show_start_bar, show_end_bar);
@@ -586,6 +595,7 @@ function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]
     endBeat: select_end_beat,
     lines: select_notes,
     pitches: select_pitches,
+    how: select_how,
   });
   if (
     !isNameOrNone(track) ||
@@ -604,7 +614,7 @@ function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]
       "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid " +
         `(${Object.keys(STEP_TICKS).join(", ")}, or "${UNCHANGED}"), show_start_bar with show_end_bar (whole numbers from 1 ` +
         `in order, or both 0), select ("${UNCHANGED}", "none", "bars" with select_start_bar and ` +
-        `select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or "" for every pitch; "clip" with select_start_bar alone; or "notes" with select_notes naming them, one per line; select_pitches is "" unless select is "bars"; with "bars", select_start_beat and select_end_beat are the first beat of the first bar and the last beat of the last bar, whole numbers from 1, or 0 for the whole bar, and are 0 otherwise), record_input ("keys", "voice", or "${UNCHANGED}"), ` +
+        `select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or "" for every pitch; "clip" with select_start_bar alone; or "notes" with select_notes naming them, one per line; select_how is "${REPLACE}" to make those notes the selection, or with "bars" or "notes" "add" to add them to it or "remove" to take them out of it, and "${REPLACE}" otherwise; select_pitches is "" unless select is "bars"; with "bars", select_start_beat and select_end_beat are the first beat of the first bar and the last beat of the last bar, whole numbers from 1, or 0 for the whole bar, and are 0 otherwise), record_input ("keys", "voice", or "${UNCHANGED}"), ` +
         `key_snap ("on", "off", or "${UNCHANGED}"), metronome ("on", "off", or "${UNCHANGED}"), count_in ("on", "off", or "${UNCHANGED}"), and record_snap ("on", "off", or "${UNCHANGED}").`,
     );
   }

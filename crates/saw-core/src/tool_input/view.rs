@@ -6,14 +6,16 @@ use super::settings::UNCHANGED;
 
 const RECORD_INPUTS: [&str; 2] = ["keys", "voice"];
 const NO_SELECTION: &str = "none";
+const REPLACE: &str = "replace";
+const SELECT_HOWS: [&str; 3] = [REPLACE, "add", "remove"];
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged, rename_all_fields = "camelCase")]
 pub enum SelectAsked {
     Nothing(&'static str),
     ClipAtBar { clip_at_bar: u32 },
-    NamedNotes { named_notes: String },
-    PitchesInBars { start_bar: u32, end_bar: u32, start_beat: Option<u32>, end_beat: Option<u32>, pitches: String },
+    NamedNotes { named_notes: String, how: &'static str },
+    PitchesInBars { start_bar: u32, end_bar: u32, start_beat: Option<u32>, end_beat: Option<u32>, pitches: String, how: &'static str },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -51,10 +53,19 @@ fn any_given_only_with_bars(fields: Fields) -> bool {
     ONLY_WITH_BARS.iter().any(|name| fields.is_given(name))
 }
 
+fn how_of(fields: Fields) -> Option<&'static str> {
+    let how = fields.optional("select_how", |value| {
+        let how = text(value)?;
+        SELECT_HOWS.into_iter().find(|each| *each == how)
+    })?;
+    Some(how.unwrap_or(REPLACE))
+}
+
 fn named_notes_asked(fields: Fields) -> Option<SelectAsked> {
     let lines = fields.needed("select_notes", text)?;
+    let how = how_of(fields)?;
     let no_bars = bars_of(fields, "select_start_bar", "select_end_bar") == Some(None);
-    (!any_given_only_with_bars(fields) && no_bars).then(|| SelectAsked::NamedNotes { named_notes: lines.to_string() })
+    (!any_given_only_with_bars(fields) && no_bars).then(|| SelectAsked::NamedNotes { named_notes: lines.to_string(), how })
 }
 
 fn pitches_in_bars_asked(fields: Fields) -> Option<SelectAsked> {
@@ -62,7 +73,8 @@ fn pitches_in_bars_asked(fields: Fields) -> Option<SelectAsked> {
     let start_beat = fields.optional("select_start_beat", whole_from_one)?;
     let end_beat = fields.optional("select_end_beat", whole_from_one)?;
     let pitches = fields.optional("select_pitches", text)?.unwrap_or_default();
-    Some(SelectAsked::PitchesInBars { start_bar, end_bar, start_beat, end_beat, pitches: pitches.to_string() })
+    let how = how_of(fields)?;
+    Some(SelectAsked::PitchesInBars { start_bar, end_bar, start_beat, end_beat, pitches: pitches.to_string(), how })
 }
 
 fn clip_asked(fields: Fields) -> Option<SelectAsked> {
@@ -81,7 +93,7 @@ fn selection_asked(fields: Fields) -> Option<Option<SelectAsked>> {
     if select == Some(Some("bars")) {
         return pitches_in_bars_asked(fields).map(Some);
     }
-    if any_given_only_with_bars(fields) {
+    if any_given_only_with_bars(fields) || fields.is_given("select_how") {
         return None;
     }
     if select == Some(Some("clip")) {
@@ -131,7 +143,7 @@ fn set_view_needs() -> String {
         "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid \
          ({grids}, or \"{UNCHANGED}\"), show_start_bar with show_end_bar (whole numbers from 1 \
          in order, or both 0), select (\"{UNCHANGED}\", \"none\", \"bars\" with select_start_bar and \
-         select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or \"\" for every pitch; \"clip\" with select_start_bar alone; or \"notes\" with select_notes naming them, one per line; select_pitches is \"\" unless select is \"bars\"; with \"bars\", select_start_beat and select_end_beat \
+         select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or \"\" for every pitch; \"clip\" with select_start_bar alone; or \"notes\" with select_notes naming them, one per line; select_how is \"{REPLACE}\" to make those notes the selection, or with \"bars\" or \"notes\" \"add\" to add them to it or \"remove\" to take them out of it, and \"{REPLACE}\" otherwise; select_pitches is \"\" unless select is \"bars\"; with \"bars\", select_start_beat and select_end_beat \
          are the first beat of the first bar and the last beat of the last bar, whole numbers from 1, or 0 for the whole bar, and are 0 otherwise), record_input (\"keys\", \"voice\", or \"{UNCHANGED}\"), \
          key_snap (\"on\", \"off\", or \"{UNCHANGED}\"), metronome (\"on\", \"off\", or \"{UNCHANGED}\"), count_in (\"on\", \"off\", or \"{UNCHANGED}\"), and record_snap (\"on\", \"off\", or \"{UNCHANGED}\")."
     )

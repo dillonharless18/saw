@@ -28,7 +28,7 @@ export async function viewToPlan(change: ViewChange, whole: ProjectView, showing
   if (isNamedNotes(select)) {
     const trackId = trackToFindNotesOn(change, whole, showing);
     const foundByName = await inTheCoresWords(() => core.notesNamed(trackId, select.namedNotes));
-    return { ...change, select: { foundByName } };
+    return { ...change, select: { foundByName, how: select.how } };
   }
   return { ...change, select };
 }

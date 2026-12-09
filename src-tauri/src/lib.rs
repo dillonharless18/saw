@@ -1459,6 +1459,7 @@ pub fn run() {
             tools::clip_at,
             tools::notes_starting_in,
             tools::notes_named,
+            tools::selection_in_words,
             tools::change_track,
             tools::change_clip,
             tools::write_notes,

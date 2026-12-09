@@ -1793,7 +1793,7 @@ describe("the set_view tool", () => {
     expect(asked).toEqual([
       { ...NO_VIEW_CHANGE, track: "Bass", gridTicks: EIGHTH_TICKS },
       { ...NO_VIEW_CHANGE, bars: { startBar: 5, endBar: 8 } },
-      { ...NO_VIEW_CHANGE, select: { startBar: 1, endBar: 2, startBeat: null, endBeat: null, pitches: "" } },
+      { ...NO_VIEW_CHANGE, select: { startBar: 1, endBar: 2, startBeat: null, endBeat: null, pitches: "", how: "replace" } },
       { ...NO_VIEW_CHANGE, select: "none" },
     ]);
     expect(result).toContain('Done: The editor shows the track "Bass".');
@@ -1873,7 +1873,7 @@ describe("the set_view tool", () => {
       ].map((input) => tool.run(input).then(String, (refusal: Error) => refusal.message)),
     );
 
-    expect(asked).toEqual([{ ...NO_VIEW_CHANGE, select: { namedNotes: "3.2.240 C5" } }]);
+    expect(asked).toEqual([{ ...NO_VIEW_CHANGE, select: { namedNotes: "3.2.240 C5", how: "replace" } }]);
     for (const refusal of refusals) expect(refusal).toMatch(/INVALID_INPUT: set_view takes at least one of track/);
   });
 
@@ -1895,8 +1895,41 @@ describe("the set_view tool", () => {
     await tool.run(call({ select: "bars", select_start_bar: 1, select_end_bar: 4, select_pitches: "closed-hat, open-hat" }));
     const refused = await tool.run(call({ select: "none", select_pitches: "closed-hat" })).then(String, (refusal: Error) => refusal.message);
 
-    expect(asked).toEqual([{ ...NO_VIEW_CHANGE, select: { startBar: 1, endBar: 4, startBeat: null, endBeat: null, pitches: "closed-hat, open-hat" } }]);
+    expect(asked).toEqual([{ ...NO_VIEW_CHANGE, select: { startBar: 1, endBar: 4, startBeat: null, endBeat: null, pitches: "closed-hat, open-hat", how: "replace" } }]);
     expect(refused).toMatch(/INVALID_INPUT: set_view takes at least one of track/);
+  });
+
+  it("offers adding to the selection or taking out of it, with \"replace\" when not in use, and gives the whole selection afterwards", () => {
+    const { spec } = setViewTool(createFakeBridge(), recording().onView);
+    const field = (spec.inputSchema as { properties: { select_how: { type: string; enum: string[]; description: string } } }).properties.select_how;
+
+    expect(field.type).toBe("string");
+    expect(field.enum).toEqual(["replace", "add", "remove"]);
+    expect(field.description).toContain("only on the track showing");
+    expect(field.description).toContain("gives the whole selection afterwards");
+    expect(field.description).toContain('Otherwise "replace".');
+    expect(spec.inputSchema.required).toContain("select_how");
+  });
+
+  it("asks the app to add notes named or in bars, and refuses select_how other than \"replace\" with select \"none\" or \"clip\"", async () => {
+    const { asked, onView } = recording();
+    const tool = setViewTool(createFakeBridge(), onView);
+
+    await tool.run(call({ select: "notes", select_notes: "2.1.000 C4", select_how: "add" }));
+    await tool.run(call({ select: "bars", select_start_bar: 2, select_end_bar: 2, select_how: "remove" }));
+    const refusals = await Promise.all(
+      [
+        call({ select: "none", select_how: "add" }),
+        call({ select: "clip", select_start_bar: 1, select_how: "remove" }),
+        call({ select: "unchanged", grid: "1/8", select_how: "add" }),
+      ].map((input) => tool.run(input).then(String, (refusal: Error) => refusal.message)),
+    );
+
+    expect(asked).toEqual([
+      { ...NO_VIEW_CHANGE, select: { namedNotes: "2.1.000 C4", how: "add" } },
+      { ...NO_VIEW_CHANGE, select: { startBar: 2, endBar: 2, startBeat: null, endBeat: null, pitches: "", how: "remove" } },
+    ]);
+    for (const refusal of refusals) expect(refusal).toMatch(/INVALID_INPUT: set_view takes at least one of track.*select_how is "replace"/);
   });
 
   it("offers the first and last beat of a selection in bars, whole numbers with 0 for the whole bar, and says to select part of a bar when asked", () => {
@@ -1924,8 +1957,8 @@ describe("the set_view tool", () => {
     );
 
     expect(asked).toEqual([
-      { ...NO_VIEW_CHANGE, select: { startBar: 4, endBar: 4, startBeat: 4, endBeat: 4, pitches: "" } },
-      { ...NO_VIEW_CHANGE, select: { startBar: 7, endBar: 8, startBeat: 3, endBeat: null, pitches: "" } },
+      { ...NO_VIEW_CHANGE, select: { startBar: 4, endBar: 4, startBeat: 4, endBeat: 4, pitches: "", how: "replace" } },
+      { ...NO_VIEW_CHANGE, select: { startBar: 7, endBar: 8, startBeat: 3, endBeat: null, pitches: "", how: "replace" } },
     ]);
     refusals.forEach((refused) => expect(refused).toMatch(/INVALID_INPUT: set_view takes at least one of track/));
   });
@@ -2224,7 +2257,7 @@ describe("a field of a tool that is not in use", () => {
     expect(asked).toEqual([
       { ...NO_VIEW_CHANGE, gridTicks: 480 },
       { ...NO_VIEW_CHANGE, bars: { startBar: 5, endBar: 8 } },
-      { ...NO_VIEW_CHANGE, track: "Bass", select: { startBar: 1, endBar: 2, startBeat: null, endBeat: null, pitches: "" } },
+      { ...NO_VIEW_CHANGE, track: "Bass", select: { startBar: 1, endBar: 2, startBeat: null, endBeat: null, pitches: "", how: "replace" } },
     ]);
     await expect(tool.run(nothing)).rejects.toThrow("INVALID_INPUT");
   });

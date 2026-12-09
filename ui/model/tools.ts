@@ -3,7 +3,7 @@ import { messageOf } from "../errors";
 import { HARD_SIDE } from "../pan";
 import { MOST_REVERB } from "../reverbSettings";
 import { MOST_SENT } from "../reverbSend";
-import { NO_VIEW_CHANGE, type ViewChange, type ViewChanged } from "../viewChange";
+import { NO_VIEW_CHANGE, REPLACE, SELECT_HOWS, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Tool } from "./chat";
 import {
@@ -756,7 +756,7 @@ export function setViewTool(
         "\"select the last two bars\", \"select the last beat of bar 4\", \"select only the hats in bars 1 to 4\", \"select the verse clip\", \"select the high C in bar 3\"). Select a clip or notes only when the user asks, " +
         "and do not change the track showing unasked: the user is working there, showing another track lets go " +
         "of what they had selected, and what is selected is what their next key (Delete, the arrows) acts on. " +
-        "Selecting a clip lets go of the notes selected, and selecting notes lets go of a clip. Selecting notes " +
+        "Selecting a clip lets go of the notes selected, and selecting notes lets go of a clip. Notes can also be added to the selection or taken out of it (select_how). Selecting notes " +
         "makes them the selection for transform_notes too. A proposal already brings a track it changes into " +
         "view, so do not use this to show what you proposed.",
       inputSchema: {
@@ -806,6 +806,15 @@ export function setViewTool(
               'or its pad on a drum kit\'s track ("3.2.240 C5", "5.1.000 snare"); a whole read_region line is fine too. If a line ' +
               'names no note there, nothing is selected and you are told which line and what starts near it. A note heard only ' +
               'in a loop\'s repeats cannot be selected. Otherwise "".',
+          },
+          select_how: {
+            type: "string",
+            enum: [...SELECT_HOWS],
+            description:
+              `With select "bars" or "notes": "${REPLACE}" to make the notes found the selection; "add" to add them to what is selected, as Shift-box does ` +
+              `("add the kick in bar 2 to that"); "remove" to take them out of it, as Shift-click does ("leave the last note out"). Adding lets go of a ` +
+              `clip selected. Adding or taking out works only on the track showing, since a selection is of one track; taking out a note that is not ` +
+              `selected, or adding only notes already selected, changes nothing and is refused. The answer gives the whole selection afterwards. Otherwise "${REPLACE}".`,
           },
           select_pitches: {
             type: "string",

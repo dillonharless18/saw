@@ -7,7 +7,7 @@ import type { ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
 import { clipOverBars, createFakeBridge, PADS, SOUNDS, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { addNoteByHand, click, GUTTER, high, onLow, pressKey, project, useFixedRollSize } from "../testing/rollFixture";
+import { addNoteByHand, click, GUTTER, high, low, onLow, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, offeredTool, says, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
@@ -503,6 +503,28 @@ describe("the view Claude changes", () => {
     expect(provider.requests[1].messages.at(-1)).toMatchObject({ role: "toolResults", results: [{ callId: "v1", isError: false }] });
     await pressKey("Delete");
     expect(bridge.commands.at(-1)).toEqual({ type: "deleteNotes", notes: [{ clipId: high.clipId, noteId: high.noteId }] });
+  });
+
+  it("adds a note to the selection, and a transform of the selection then acts on every note selected", async () => {
+    const transposeSelection: ToolCall = {
+      id: "t1",
+      name: "transform_notes",
+      input: { target: "selection", operation: "transpose", track: null, start_bar: null, end_bar: null, semitones: 12, step: "none", velocity: null, percent: null, summary: "Up an octave." },
+    };
+    const { bridge, provider, user } = await renderApp([
+      asks(viewCall("v1", { select: "notes", select_notes: "1.1.000 D3" })),
+      asks(viewCall("v2", { select: "notes", select_notes: "2.1.000 A4", select_how: "add" })),
+      asks(transposeSelection),
+      says("Both up an octave."),
+    ]);
+
+    await askClaude(user, "select the D, add the A in bar 2 to that, and move them up an octave", "Both up an octave.");
+
+    expect(provider.requests[2].messages.at(-1)).toMatchObject({
+      role: "toolResults",
+      results: [{ callId: "v2", isError: false, content: expect.stringContaining("1 note(s) added to the selection on \"Synth\"; Selected: 2 notes") }],
+    });
+    expect(bridge.transformCalls.map((request) => request.notes)).toEqual([[ref(low), ref(high)]]);
   });
 
   it("selects on the track it is asked to show, in one call", async () => {

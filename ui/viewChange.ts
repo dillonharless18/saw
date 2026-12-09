@@ -1,4 +1,4 @@
-import { NOTHING_SELECTED, type BarsAndBeats, type ClipId, type LeftAsItIs, type NoteRef, type ProjectView, type RecordInput, type Selected, type Tick, type TrackId, type TrackSetting, type TrackView } from "./bridge";
+import { NOTHING_SELECTED, sameNote, type BarsAndBeats, type ClipId, type LeftAsItIs, type NoteRef, type ProjectView, type RecordInput, type Selected, type Tick, type TrackId, type TrackSetting, type TrackView } from "./bridge";
 import type { TickRange } from "./pianoRoll/geometry";
 import { barOf } from "./pianoRoll/noteText";
 import { quotedName } from "./quotedName";
@@ -10,7 +10,13 @@ export interface Bars {
 
 type TrackName = string;
 
-export type PitchesInBars = BarsAndBeats & { pitches: string };
+export const SELECT_HOWS = ["replace", "add", "remove"] as const;
+
+export type SelectHow = (typeof SELECT_HOWS)[number];
+
+export const REPLACE: Extract<SelectHow, "replace"> = "replace";
+
+export type PitchesInBars = BarsAndBeats & { pitches: string; how: SelectHow };
 
 export interface ClipAtBar {
   clipAtBar: number;
@@ -22,10 +28,12 @@ export interface ChosenClip {
 
 export interface NamedNotes {
   namedNotes: string;
+  how: SelectHow;
 }
 
 export interface NotesFoundByName {
   foundByName: NoteRef[];
+  how: SelectHow;
 }
 
 export interface FoundNotes {
@@ -78,6 +86,7 @@ export interface ViewPlan {
   gridTicks: Tick | NothingToDo;
   range: TickRange | NothingToDo;
   selection: Selected | NothingToDo;
+  selectionToTell: NoteRef[] | NothingToDo;
   othersShown: boolean | NothingToDo;
   recordInput: RecordInput | NothingToDo;
   keySnap: boolean | NothingToDo;
@@ -123,6 +132,7 @@ const EMPTY_PLAN: ViewPlan = {
   gridTicks: null,
   range: null,
   selection: null,
+  selectionToTell: null,
   othersShown: null,
   recordInput: null,
   keySnap: null,
@@ -256,8 +266,17 @@ const isFoundByName = (select: ViewToPlan["select"]): select is NotesFoundByName
 
 const notesPicked = (notes: NoteRef[], words: string): PlanPart => ({ selection: { notes }, done: [words] });
 
-const namedSelectionPart = (onTrack: TrackView, { foundByName }: NotesFoundByName): PlanPart =>
-  notesPicked(foundByName, `${foundByName.length} note(s) selected on ${quotedName(onTrack.name)}`);
+interface NotesFound {
+  notes: NoteRef[];
+  how: SelectHow;
+  replacedInWords: string;
+}
+
+const namedNotesFound = (onTrack: TrackView, { foundByName, how }: NotesFoundByName): NotesFound => ({
+  notes: foundByName,
+  how,
+  replacedInWords: `${foundByName.length} note(s) selected on ${quotedName(onTrack.name)}`,
+});
 
 const pitchesNamed = (pitches: string) =>
   pitches
@@ -270,20 +289,72 @@ function notesInWords(count: number, pitches: string): string {
   return named.length === 0 ? `${count} note(s)` : `${count} note(s) of ${named.join(", ")}`;
 }
 
-function notesSelectionPart(whole: ProjectView, onTrack: TrackView, { bars, notes: there }: FoundNotes): PlanPart {
+function notesFoundInBars(whole: ProjectView, onTrack: TrackView, { bars, notes: there }: FoundNotes): NotesFound {
   const where = spanInWords(bars, whole.timeSignature.numerator);
   if (there.length === 0) {
     throw new Error(`nothing was changed: no notes start in ${where} of the track ${quotedName(onTrack.name)}, so there is nothing to select there.`);
   }
-  return notesPicked(there, `${notesInWords(there.length, bars.pitches)} selected in ${where} of ${quotedName(onTrack.name)}`);
+  return { notes: there, how: bars.how, replacedInWords: `${notesInWords(there.length, bars.pitches)} selected in ${where} of ${quotedName(onTrack.name)}` };
 }
 
-function selectionPart(select: ViewToPlan["select"], whole: ProjectView, onTrack: TrackView | null): PlanPart {
+export interface OnScreenNow {
+  showing: TrackId | null;
+  selected: Selected;
+}
+
+type Changing = Exclude<SelectHow, "replace">;
+
+const CHANGED_WORDS: Record<Changing, string> = { add: "added to", remove: "taken out of" };
+
+const NOTHING_TO_CHANGE: Record<Changing, (track: string) => string> = {
+  add: (track) => `every one of those notes is selected already on ${track}, so there is nothing to add`,
+  remove: (track) => `none of those notes is selected on ${track}, so there is nothing to take out`,
+};
+
+const isIn = (notes: readonly NoteRef[], note: NoteRef) => notes.some((each) => sameNote(each, note));
+
+function selectionAfter(how: Changing, selected: readonly NoteRef[], found: readonly NoteRef[]): NoteRef[] {
+  if (how === "add") return [...selected, ...found.filter((note) => !isIn(selected, note))];
+  return selected.filter((note) => !isIn(found, note));
+}
+
+const selectedNotes = (selected: Selected): NoteRef[] => ("notes" in selected ? selected.notes : []);
+
+function refuseAnotherTrack(whole: ProjectView, onTrack: TrackView, showing: TrackId | null): void {
+  if (onTrack.id === showing) return;
+  const shown = whole.tracks.find((each) => each.id === showing);
+  const showingWords = shown === undefined ? ", and no track is showing" : `, ${quotedName(shown.name)}`;
+  throw new Error(
+    `nothing was changed: a selection is of one track, so notes are added to it or taken out of it only on the track showing${showingWords}. ` +
+      `To select notes on ${quotedName(onTrack.name)}, select them with select_how "${REPLACE}".`,
+  );
+}
+
+function changedSelectionPart(whole: ProjectView, onTrack: TrackView, how: Changing, found: readonly NoteRef[], { showing, selected }: OnScreenNow): PlanPart {
+  refuseAnotherTrack(whole, onTrack, showing);
+  const before = selectedNotes(selected);
+  const after = selectionAfter(how, before, found);
+  const changed = Math.abs(after.length - before.length);
+  if (changed === 0) throw new Error(`nothing was changed: ${NOTHING_TO_CHANGE[how](quotedName(onTrack.name))}.`);
+  return {
+    selection: { notes: after },
+    selectionToTell: after,
+    done: [`${changed} note(s) ${CHANGED_WORDS[how]} the selection on ${quotedName(onTrack.name)}`],
+  };
+}
+
+function notesFoundPart(whole: ProjectView, onTrack: TrackView, { notes, how, replacedInWords }: NotesFound, onScreen: OnScreenNow): PlanPart {
+  if (how === REPLACE) return notesPicked(notes, replacedInWords);
+  return changedSelectionPart(whole, onTrack, how, notes, onScreen);
+}
+
+function selectionPart(select: ViewToPlan["select"], whole: ProjectView, onTrack: TrackView | null, onScreen: OnScreenNow): PlanPart {
   if (select === null) return NOTHING_TO_DO;
   if (select === "none") return { selection: NOTHING_SELECTED, done: ["Nothing is selected"] };
   if (isChosenClip(select)) return clipSelectionPart(whole, trackToSelectOn(whole, onTrack, "a clip"), select);
-  if (isFoundByName(select)) return namedSelectionPart(trackToSelectOn(whole, onTrack, "notes"), select);
-  return notesSelectionPart(whole, trackToSelectOn(whole, onTrack, "notes"), select);
+  const onNotesTrack = trackToSelectOn(whole, onTrack, "notes");
+  const found = isFoundByName(select) ? namedNotesFound(onNotesTrack, select) : notesFoundInBars(whole, onNotesTrack, select);
+  return notesFoundPart(whole, onNotesTrack, found, onScreen);
 }
 
 const behindAllPart = (behindAll: boolean | null): PlanPart =>
@@ -349,6 +420,7 @@ export function planView(
   change: ViewToPlan,
   whole: ProjectView,
   showing: TrackId | null,
+  selected: Selected,
   gridLabel: (ticks: Tick) => string,
 ): ViewPlan {
   const { onTrack, part: shown } = shownTrackPart(change, whole, showing);
@@ -356,7 +428,7 @@ export function planView(
     shown,
     gridPart(change.gridTicks, gridLabel),
     inViewPart(change.bars, whole),
-    selectionPart(change.select, whole, onTrack),
+    selectionPart(change.select, whole, onTrack, { showing, selected }),
     behindAllPart(change.behindAll),
     ...trackSwitchParts(change, whole),
     recordInputPart(change.recordInput),

@@ -793,6 +793,16 @@ pub(crate) fn notes_named(state: tauri::State<'_, AppState>, track_id: u32, line
     note_ids_named(&session, TrackId(track_id), &lines)
 }
 
+fn selection_words(session: &Session, notes: Vec<NoteRefDto>) -> String {
+    session.project().selection_in_words(&refs(notes))
+}
+
+#[tauri::command]
+pub(crate) fn selection_in_words(state: tauri::State<'_, AppState>, notes: Vec<NoteRefDto>) -> Result<String, String> {
+    let session = lock(&state.session, "session")?;
+    Ok(selection_words(&session, notes))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -927,6 +937,19 @@ mod tests {
             note_ids_named(&session, track.id, nothing_there).map(|_| ()),
             Err(session.project().notes_named(track.id, nothing_there).expect_err("nothing there").to_string())
         );
+    }
+
+    #[test]
+    fn the_page_is_given_the_selection_in_the_words_claudes_context_gives_it() {
+        let session = demo_session();
+        let track = &session.project().tracks()[0];
+        let bar_1 = session.project().read_region(1, 1).expect("the demo has a bar 1");
+        let line = bar_1.lines().find(|line| line.starts_with("1.")).expect("a note line in bar 1");
+        let named = session.project().notes_named(track.id, line).expect("the core finds it");
+        let from_the_page: Vec<NoteRefDto> = serde_json::from_value(serde_json::json!(named.iter().map(|r| serde_json::json!({ "clipId": r.clip.0, "noteId": r.note.0 })).collect::<Vec<_>>())).expect("the page's notes");
+
+        assert_eq!(selection_words(&session, from_the_page), session.project().selection_in_words(&named));
+        assert!(selection_words(&session, Vec::new()).starts_with("Nothing is selected"));
     }
 
     #[test]

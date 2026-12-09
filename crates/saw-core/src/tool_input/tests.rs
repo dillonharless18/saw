@@ -366,23 +366,39 @@ fn set_view_reads_what_to_show_and_select() {
         asked("set_view", json!({ "grid": "1/16", "select": "bars", "select_start_bar": 2, "select_end_bar": 3, "select_pitches": "C4, kick" })),
         json!({
             "track": null, "gridTicks": 240, "bars": null,
-            "select": { "startBar": 2, "endBar": 3, "startBeat": null, "endBeat": null, "pitches": "C4, kick" }, "recordInput": null, "keySnap": null, "metronome": null, "countIn": null, "recordSnap": null
+            "select": { "startBar": 2, "endBar": 3, "startBeat": null, "endBeat": null, "pitches": "C4, kick", "how": "replace" }, "recordInput": null, "keySnap": null, "metronome": null, "countIn": null, "recordSnap": null
         })
     );
     assert_eq!(asked("set_view", json!({ "select": "clip", "select_start_bar": 4 }))["select"], json!({ "clipAtBar": 4 }));
-    assert_eq!(asked("set_view", json!({ "select": "notes", "select_notes": "1.1.000 C4" }))["select"], json!({ "namedNotes": "1.1.000 C4" }));
+    assert_eq!(asked("set_view", json!({ "select": "notes", "select_notes": "1.1.000 C4" }))["select"], json!({ "namedNotes": "1.1.000 C4", "how": "replace" }));
     assert_eq!(asked("set_view", json!({ "select": "none" }))["select"], json!("none"));
+}
+
+#[test]
+fn set_view_reads_adding_to_the_selection_or_taking_out_of_it_with_replace_when_not_in_use() {
+    assert_eq!(
+        asked("set_view", json!({ "select": "notes", "select_notes": "1.1.000 C4", "select_how": "add" }))["select"],
+        json!({ "namedNotes": "1.1.000 C4", "how": "add" })
+    );
+    assert_eq!(
+        asked("set_view", json!({ "select": "bars", "select_start_bar": 2, "select_end_bar": 2, "select_how": "remove" }))["select"],
+        json!({ "startBar": 2, "endBar": 2, "startBeat": null, "endBeat": null, "pitches": "", "how": "remove" })
+    );
+    assert_eq!(
+        asked("set_view", json!({ "select": "notes", "select_notes": "1.1.000 C4", "select_how": "replace" }))["select"],
+        json!({ "namedNotes": "1.1.000 C4", "how": "replace" })
+    );
 }
 
 #[test]
 fn set_view_reads_the_beats_of_a_selection_in_bars_with_none_for_the_whole_bar() {
     assert_eq!(
         asked("set_view", json!({ "select": "bars", "select_start_bar": 4, "select_end_bar": 4, "select_start_beat": 4, "select_end_beat": 4 }))["select"],
-        json!({ "startBar": 4, "endBar": 4, "startBeat": 4, "endBeat": 4, "pitches": "" })
+        json!({ "startBar": 4, "endBar": 4, "startBeat": 4, "endBeat": 4, "pitches": "", "how": "replace" })
     );
     assert_eq!(
         asked("set_view", json!({ "select": "bars", "select_start_bar": 7, "select_end_bar": 8, "select_start_beat": 3 }))["select"],
-        json!({ "startBar": 7, "endBar": 8, "startBeat": 3, "endBeat": null, "pitches": "" })
+        json!({ "startBar": 7, "endBar": 8, "startBeat": 3, "endBeat": null, "pitches": "", "how": "replace" })
     );
 }
 
@@ -391,13 +407,16 @@ fn set_view_refuses_asking_for_nothing_or_fields_that_do_not_go_together() {
     let words = "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid (1/4, 1/8, 1/16, 1/32, or \"unchanged\"), \
 show_start_bar with show_end_bar (whole numbers from 1 in order, or both 0), select (\"unchanged\", \"none\", \"bars\" with select_start_bar and select_end_bar, \
 and select_pitches naming the pitches or pads to keep to, separated by commas, or \"\" for every pitch; \"clip\" with select_start_bar alone; or \"notes\" with \
-select_notes naming them, one per line; select_pitches is \"\" unless select is \"bars\"; with \"bars\", select_start_beat and select_end_beat \
+select_notes naming them, one per line; select_how is \"replace\" to make those notes the selection, or with \"bars\" or \"notes\" \"add\" to add them to it or \"remove\" to take them out of it, and \"replace\" otherwise; select_pitches is \"\" unless select is \"bars\"; with \"bars\", select_start_beat and select_end_beat \
 are the first beat of the first bar and the last beat of the last bar, whole numbers from 1, or 0 for the whole bar, and are 0 otherwise), record_input (\"keys\", \"voice\", or \"unchanged\"), key_snap \
 (\"on\", \"off\", or \"unchanged\"), metronome (\"on\", \"off\", or \"unchanged\"), count_in (\"on\", \"off\", or \"unchanged\"), and record_snap (\"on\", \"off\", or \"unchanged\"). Got ";
     for fields in [
         json!({}),
         json!({ "show_start_bar": 3, "show_end_bar": 2 }),
         json!({ "select": "clip", "select_start_bar": 1, "select_end_bar": 2 }),
+        json!({ "select": "clip", "select_start_bar": 1, "select_how": "add" }),
+        json!({ "select": "none", "select_how": "remove" }),
+        json!({ "select": "notes", "select_notes": "1.1.000 C4", "select_how": "toggle" }),
         json!({ "select": "none", "select_pitches": "C4" }),
         json!({ "select": "none", "select_start_beat": 4 }),
         json!({ "select": "clip", "select_start_bar": 1, "select_end_beat": 2 }),

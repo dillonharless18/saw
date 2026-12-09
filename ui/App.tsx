@@ -935,9 +935,10 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const changeView = useCallback(
     async (change: ViewChange): Promise<ViewChanged> => {
-      const { whole: now, shownTrack } = latest.current;
+      const { whole: now, shownTrack, onScreen } = latest.current;
       if (!now) throw new Error("nothing was changed: no project is open");
-      const plan = planView(await viewToPlan(change, now, shownTrack, bridge), now, shownTrack, gridLabel);
+      const plan = planView(await viewToPlan(change, now, shownTrack, bridge), now, shownTrack, onScreen.selected, gridLabel);
+      const told = plan.selectionToTell === null ? [] : [(await bridge.selectionInWords(plan.selectionToTell)).trim()];
       for (const set of settingsCallsFor(plan)) {
         try {
           setWhole(await set());
@@ -946,7 +947,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         }
       }
       showPlannedView(plan);
-      return { done: plan.done, selection: plan.selection };
+      if (plan.selection !== null) latest.current.onScreen = { ...latest.current.onScreen, selected: plan.selection };
+      return { done: [...plan.done, ...told], selection: plan.selection };
     },
     [bridge, settingsCallsFor, showPlannedView],
   );

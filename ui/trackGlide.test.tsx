@@ -71,6 +71,15 @@ describe("a bass track's glide field", () => {
     await waitFor(() => expect(bassGlide().value).toBe("50"));
   });
 
+  it("reads Glide, the box and ms on a line of its own under the name, still named for its track", async () => {
+    await renderApp();
+    const field = bassGlide().closest("label") as HTMLLabelElement;
+
+    expect(field.textContent?.replace(/\s+/g, " ")).toBe("Glide ms");
+    expect(field.parentElement?.className).toBe("track-glide");
+    expect(field.closest(".track-head")).toBeNull();
+  });
+
   it("steps by 10 ms with the arrow keys, sending each step", async () => {
     const { bridge, user } = await renderApp();
 

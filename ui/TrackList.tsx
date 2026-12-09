@@ -178,53 +178,54 @@ function TrackName({ track, isShown, isRenaming, onShow, onStartRename, onRename
 
 function TrackHead({ track, isProposed, sounds, onSound, onGlide, ...naming }: TrackHeadProps) {
   return (
-    <div className="track-head">
-      <TrackName track={track} {...naming} />
-      {isProposed && (
-        <span
-          className="track-proposed"
-          role="img"
-          aria-label={`${track.name}: the open proposal changes this track`}
-          title="The open proposal changes this track."
-        >
-          ●
-        </span>
-      )}
-      <TrackSound track={track} sounds={sounds} onSound={onSound} onGlide={onGlide} />
-    </div>
-  );
-}
-
-type TrackSoundProps = Pick<TrackHeadProps, "track" | "sounds" | "onSound" | "onGlide">;
-
-function TrackSound({ track, sounds, onSound, onGlide }: TrackSoundProps) {
-  if (isAudioTrack(track)) return <AudioKind track={track} />;
-  return (
     <>
-      <SoundPicker track={track} sounds={sounds} onSound={onSound} />
+      <div className="track-head">
+        <TrackName track={track} {...naming} />
+        {isProposed && (
+          <span
+            className="track-proposed"
+            role="img"
+            aria-label={`${track.name}: the open proposal changes this track`}
+            title="The open proposal changes this track."
+          >
+            ●
+          </span>
+        )}
+        <TrackSound track={track} sounds={sounds} onSound={onSound} />
+      </div>
       {playsOneNoteAtATime(track, sounds) && <GlideField track={track} onGlide={onGlide} />}
     </>
   );
 }
 
+type TrackSoundProps = Pick<TrackHeadProps, "track" | "sounds" | "onSound">;
+
+function TrackSound({ track, sounds, onSound }: TrackSoundProps) {
+  if (isAudioTrack(track)) return <AudioKind track={track} />;
+  return <SoundPicker track={track} sounds={sounds} onSound={onSound} />;
+}
+
 const WHOLE_MS = /^\d+$/;
 const GLIDE_STEP_MS = 10;
 
-function GlideField({ track, onGlide }: Pick<TrackSoundProps, "track" | "onGlide">) {
+function GlideField({ track, onGlide }: Pick<TrackHeadProps, "track" | "onGlide">) {
   return (
-    <NumberField
-      label={`${track.name}: glide`}
-      value={track.glideMs}
-      revision={track}
-      min={0}
-      max={MOST_GLIDE_MS}
-      pattern={WHOLE_MS}
-      range={`How long ${track.name} slides into a note that overlaps the one before: a whole number from 0 to ${MOST_GLIDE_MS} ms, 0 for no slide`}
-      size={4}
-      unit="ms"
-      step={GLIDE_STEP_MS}
-      onChange={(ms) => onGlide(track.id, ms)}
-    />
+    <div className="track-glide">
+      <NumberField
+        label={`${track.name}: glide`}
+        caption="Glide"
+        value={track.glideMs}
+        revision={track}
+        min={0}
+        max={MOST_GLIDE_MS}
+        pattern={WHOLE_MS}
+        range={`How long ${track.name} slides into a note that overlaps the one before: a whole number from 0 to ${MOST_GLIDE_MS} ms, 0 for no slide`}
+        size={4}
+        unit="ms"
+        step={GLIDE_STEP_MS}
+        onChange={(ms) => onGlide(track.id, ms)}
+      />
+    </div>
   );
 }
 

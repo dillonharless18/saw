@@ -554,9 +554,15 @@ button:disabled {
 
 .track-list .track {
   flex: 1;
-  min-width: 0;
+  min-width: 40%;
   text-align: left;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track-glide {
+  white-space: nowrap;
 }
 
 .track-proposed {
@@ -573,7 +579,11 @@ button:disabled {
   font-size: 12px;
 }
 
-.track-sound,
+.track-sound {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .track-kind {
   flex: none;
 }

@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
-use saw_core::tool_input::{Fields, ViewChangeAsked, fields_read_for, set_notes_behind, set_view};
-use saw_core::{AUDIO_WORD, MAX_BARS, MAX_GLIDE_MS, MAX_TEMPO, MIN_TEMPO, NOTE_NAMES, SCALES, SOUNDS, Session};
-use serde_json::{Value, json};
+use saw_core::tool_input::{Fields, ViewChangeAsked, fields_of, fields_read_for, operations_of, set_notes_behind, set_view};
+use saw_core::{AUDIO_WORD, HARD_SIDE, MASTER_AT_REST, MAX_BARS, MAX_GLIDE_MS, MAX_TEMPO, MIN_TEMPO, MOST_REVERB, MOST_SENT, NOTE_NAMES, SCALES, SOUNDS, Session};
+use serde_json::{Map, Value, json};
 
 use crate::answers::{Asked, bars, overview, proposals, seen_by};
 use crate::editor::seen_in_words;
@@ -98,11 +98,14 @@ an open proposal stays open unless this says otherwise. Change it only when the 
 fn set_project_says() -> String {
     format!(
         "Change the project's settings: its length in bars, the bars the cycle plays (or beats of them), whether the \
-         cycle is on, the tempo and the key. Give only the ones to change; together they are one step for the user to undo. Length, then cycle, then \
+         cycle is on, the tempo, the key, the master volume, and the size and mix of the one reverb every track's send \
+         feeds. Give only the ones to change; together they are one step for the user to undo. Length, then cycle, then \
          tempo apply in that order, so the cycle may name bars that only exist at the new length. Shortening the project \
          hides the notes past its new end without deleting them, and sets aside an open proposal that reaches past it; \
          lengthening brings them back and adds no clip. The key is a guide (its notes are marked in the editor) and \
-         changes no notes. Limits: 1 to {MAX_BARS} bars, {MIN_TEMPO} to {MAX_TEMPO} bpm. {AT_ONCE}"
+         changes no notes. The master volume turns the whole song down, never one track (that is mix_track's volume). Limits: \
+         1 to {MAX_BARS} bars, {MIN_TEMPO} to {MAX_TEMPO} bpm, 0 to {MASTER_AT_REST} for the master volume and 0 to \
+         {MOST_REVERB} for the reverb's size and mix. {AT_ONCE}"
     )
 }
 
@@ -113,9 +116,11 @@ fn change_track_says() -> String {
          straight after it, with its notes and settings, called name (or \"<track> copy\"). rename: call track name. delete: \
          take track away with its notes, only when the user asked for that track to be deleted. set_sound: have track play \
          sound; a track with notes cannot change to or from the drum kit. set_glide: how long a track playing one note at a \
-         time slides into an overlapping note, amount milliseconds from 0 to {MAX_GLIDE_MS}. Adding or deleting a track \
-         sets an open proposal aside (the user can bring it back), and so does changing a track it writes to into or out of \
-         the drum kit. {AT_ONCE}"
+         time slides into an overlapping note, amount milliseconds from 0 to {MAX_GLIDE_MS}. set_pan: place track between the \
+         left and right speakers, amount from -{HARD_SIDE} (hard left) through 0 (the centre) to {HARD_SIDE} (hard right). \
+         set_send: how much of track goes into the one shared reverb, amount from 0 (none, where every track starts) to \
+         {MOST_SENT}. Adding or deleting a track sets an open proposal aside (the user can bring it back), and so does \
+         changing a track it writes to into or out of the drum kit. {AT_ONCE}"
     )
 }
 
@@ -154,14 +159,38 @@ fn no_fields() -> Arc<JsonObject> {
     schema(json!({ "type": "object", "properties": {}, "additionalProperties": false }))
 }
 
+const READ_REGION: &str = "read_region";
+
+const OPERATIONS_NOT_OFFERED: [(&str, &str); 1] = [(CHANGE_CLIP, "import")];
+
+const FIELDS_NOT_OFFERED: [(&str, &str); 2] = [(WRITE_NOTES, "extend"), (COPY_BARS, "extend")];
+
+fn offered(tool: &str, listed: &'static [String], not_offered: &[(&str, &str)]) -> Vec<&'static str> {
+    listed.iter().map(String::as_str).filter(|name| !not_offered.contains(&(tool, *name))).collect()
+}
+
+fn operations(tool: &str) -> Value {
+    json!({ "type": "string", "enum": offered(tool, operations_of(tool), &OPERATIONS_NOT_OFFERED) })
+}
+
+fn listed_fields(tool: &str, required: &[&str], form: impl Fn(&str) -> Option<Value>) -> Arc<JsonObject> {
+    let properties: Map<String, Value> = offered(tool, fields_of(tool), &FIELDS_NOT_OFFERED)
+        .into_iter()
+        .map(|field| (field.to_string(), form(field).unwrap_or_else(|| panic!("saw-mcp has no form for {tool}'s field {field}"))))
+        .collect();
+    let mut fields = json!({ "type": "object", "properties": properties, "additionalProperties": false });
+    if !required.is_empty() {
+        fields["required"] = json!(required);
+    }
+    schema(fields)
+}
+
 fn bar_range() -> Arc<JsonObject> {
-    let bar = |says: &str| json!({ "type": "integer", "minimum": 1, "description": says });
-    schema(json!({
-        "type": "object",
-        "properties": { "start_bar": bar("The first bar to read, from 1."), "end_bar": bar("The last bar to read, included.") },
-        "required": ["start_bar", "end_bar"],
-        "additionalProperties": false
-    }))
+    listed_fields(READ_REGION, &["start_bar", "end_bar"], |field| match field {
+        "start_bar" => Some(whole_from_one("The first bar to read, from 1.")),
+        "end_bar" => Some(whole_from_one("The last bar to read, included.")),
+        _ => None,
+    })
 }
 
 fn whole_from_one(says: &str) -> Value {
@@ -176,152 +205,140 @@ const SUMMARY: &str = "What this changes in the music, in plain words.";
 const VARIATION: &str = "A short label for one of several alternatives, or \"\" for none.";
 
 fn write_fields() -> Arc<JsonObject> {
-    schema(json!({
-        "type": "object",
-        "properties": {
-            "track": text("The track's name, as the overview gives it."),
-            "start_bar": whole_from_one("The first bar replaced, from 1."),
-            "end_bar": whole_from_one("The last bar replaced, included."),
-            "notes": text("Note lines, one per line, each starting in those bars."),
-            "variation": text(VARIATION),
-            "summary": text(SUMMARY)
-        },
-        "required": ["track", "start_bar", "end_bar", "notes", "summary"],
-        "additionalProperties": false
-    }))
+    listed_fields(WRITE_NOTES, &["track", "start_bar", "end_bar", "notes", "summary"], |field| {
+        Some(match field {
+            "track" => text("The track's name, as the overview gives it."),
+            "start_bar" => whole_from_one("The first bar replaced, from 1."),
+            "end_bar" => whole_from_one("The last bar replaced, included."),
+            "notes" => text("Note lines, one per line, each starting in those bars."),
+            "variation" => text(VARIATION),
+            "summary" => text(SUMMARY),
+            _ => return None,
+        })
+    })
 }
 
 fn copy_fields() -> Arc<JsonObject> {
-    schema(json!({
-        "type": "object",
-        "properties": {
-            "track": text("The track to copy on. Leave it out, or give \"\", with every_track true."),
-            "every_track": { "type": "boolean", "description": "true to copy on every track that takes notes." },
-            "from_start_bar": whole_from_one("The first bar copied."),
-            "from_end_bar": whole_from_one("The last bar copied, included."),
-            "to_start_bar": whole_from_one("Where the first copy starts."),
-            "times": { "type": "integer", "minimum": 1, "maximum": 999, "description": "How many copies, one after another." },
-            "variation": text(VARIATION),
-            "summary": text(SUMMARY)
-        },
-        "required": ["from_start_bar", "from_end_bar", "to_start_bar", "times", "summary"],
-        "additionalProperties": false
-    }))
+    listed_fields(COPY_BARS, &["from_start_bar", "from_end_bar", "to_start_bar", "times", "summary"], |field| {
+        Some(match field {
+            "track" => text("The track to copy on. Leave it out, or give \"\", with every_track true."),
+            "every_track" => json!({ "type": "boolean", "description": "true to copy on every track that takes notes." }),
+            "from_start_bar" => whole_from_one("The first bar copied."),
+            "from_end_bar" => whole_from_one("The last bar copied, included."),
+            "to_start_bar" => whole_from_one("Where the first copy starts."),
+            "times" => json!({ "type": "integer", "minimum": 1, "maximum": 999, "description": "How many copies, one after another." }),
+            "variation" => text(VARIATION),
+            "summary" => text(SUMMARY),
+            _ => return None,
+        })
+    })
 }
 
 fn transform_fields() -> Arc<JsonObject> {
-    let operations = ["transpose", "quantise", "snap_ends", "set_velocity", "scale_velocity", "change_velocity", "move", "set_length", "change_length", "scale_length", "shift_pad"];
-    schema(json!({
-        "type": "object",
-        "properties": {
-            "target": { "type": "string", "enum": ["selection", "bars"], "description": "\"selection\" for the notes the user has selected in SAW, or \"bars\" with track, start_bar and end_bar." },
-            "track": text("With target \"bars\": the track whose notes change."),
-            "start_bar": whole_from_one("With target \"bars\": the first bar whose notes change."),
-            "end_bar": whole_from_one("With target \"bars\": the last bar whose notes change, included."),
-            "operation": { "type": "string", "enum": operations },
-            "semitones": { "type": "integer", "description": "For transpose: not 0, at most 127 either way." },
-            "step": { "type": "string", "enum": ["1/4", "1/8", "1/16", "1/32"], "description": "For quantise, snap_ends, move, set_length and change_length." },
-            "count": { "type": "integer", "description": "Steps for move, set_length and change_length; pads for shift_pad." },
-            "velocity": { "type": "integer", "description": "For set_velocity (1 to 127) and change_velocity (not 0)." },
-            "percent": { "type": "integer", "minimum": 1, "description": "For scale_velocity and scale_length." },
-            "summary": text(SUMMARY)
-        },
-        "required": ["target", "operation", "summary"],
-        "additionalProperties": false
-    }))
+    listed_fields(TRANSFORM_NOTES, &["target", "operation", "summary"], |field| {
+        Some(match field {
+            "target" => json!({ "type": "string", "enum": ["selection", "bars"], "description": "\"selection\" for the notes the user has selected in SAW, or \"bars\" with track, start_bar and end_bar." }),
+            "track" => text("With target \"bars\": the track whose notes change."),
+            "start_bar" => whole_from_one("With target \"bars\": the first bar whose notes change."),
+            "end_bar" => whole_from_one("With target \"bars\": the last bar whose notes change, included."),
+            "operation" => operations(TRANSFORM_NOTES),
+            "semitones" => json!({ "type": "integer", "description": "For transpose: not 0, at most 127 either way." }),
+            "step" => json!({ "type": "string", "enum": ["1/4", "1/8", "1/16", "1/32"], "description": "For quantise, snap_ends, move, set_length and change_length." }),
+            "count" => json!({ "type": "integer", "description": "Steps for move, set_length and change_length; pads for shift_pad." }),
+            "velocity" => json!({ "type": "integer", "description": "For set_velocity (1 to 127) and change_velocity (not 0)." }),
+            "percent" => json!({ "type": "integer", "minimum": 1, "description": "For scale_velocity and scale_length." }),
+            "summary" => text(SUMMARY),
+            _ => return None,
+        })
+    })
 }
 
-fn whole_from_zero(says: &str) -> Value {
-    json!({ "type": "integer", "minimum": 0, "description": says })
+fn whole_up_to(most: u8, says: &str) -> Value {
+    json!({ "type": "integer", "minimum": 0, "maximum": most, "description": says })
 }
 
 fn settings_fields() -> Arc<JsonObject> {
     let roots: Vec<&str> = NOTE_NAMES.iter().copied().chain(["none"]).collect();
     let scales: Vec<&str> = SCALES.iter().map(|scale| scale.id).collect();
-    schema(json!({
-        "type": "object",
-        "properties": {
-            "length_bars": whole_from_one("The project's new length in bars."),
-            "cycle_start_bar": whole_from_one("The cycle's first bar. Give both cycle bars or neither."),
-            "cycle_end_bar": whole_from_one("The cycle's last bar, included."),
-            "cycle_start_beat": whole_from_one("With the cycle bars: the beat of cycle_start_bar the cycle starts on, counted as the meter counts beats. Left out, it starts at the bar line."),
-            "cycle_end_beat": whole_from_one("With the cycle bars: the last beat of cycle_end_bar the cycle plays, included. Left out, it plays the whole bar."),
-            "cycle": { "type": "boolean", "description": "true to turn the cycle on, false to turn it off, so that play runs from the playhead to the end of the project and stops. Giving the cycle's bars (with or without its beats) turns the cycle on as well, unless this is false." },
-            "tempo_bpm": { "type": "number", "description": "The new tempo in quarter notes a minute. Fractions are allowed." },
-            "key_root": { "type": "string", "enum": roots, "description": "The key's root, with sharps (A# for B flat), with key_scale; or \"none\" alone to take the project out of its key." },
-            "key_scale": { "type": "string", "enum": scales, "description": "The key's scale, with a key_root note." }
-        },
-        "additionalProperties": false
-    }))
+    listed_fields(SET_PROJECT, &[], |field| {
+        Some(match field {
+            "length_bars" => whole_from_one("The project's new length in bars."),
+            "cycle_start_bar" => whole_from_one("The cycle's first bar. Give both cycle bars or neither."),
+            "cycle_end_bar" => whole_from_one("The cycle's last bar, included."),
+            "cycle_start_beat" => whole_from_one("With the cycle bars: the beat of cycle_start_bar the cycle starts on, counted as the meter counts beats. Left out, it starts at the bar line."),
+            "cycle_end_beat" => whole_from_one("With the cycle bars: the last beat of cycle_end_bar the cycle plays, included. Left out, it plays the whole bar."),
+            "cycle" => json!({ "type": "boolean", "description": "true to turn the cycle on, false to turn it off, so that play runs from the playhead to the end of the project and stops. Giving the cycle's bars (with or without its beats) turns the cycle on as well, unless this is false." }),
+            "tempo_bpm" => json!({ "type": "number", "description": "The new tempo in quarter notes a minute. Fractions are allowed." }),
+            "key_root" => json!({ "type": "string", "enum": roots, "description": "The key's root, with sharps (A# for B flat), with key_scale; or \"none\" alone to take the project out of its key." }),
+            "key_scale" => json!({ "type": "string", "enum": scales, "description": "The key's scale, with a key_root note." }),
+            "master_volume" => whole_up_to(MASTER_AT_REST, &format!("The master fader, which turns the whole song down: {MASTER_AT_REST} plays as written, 0 is silent. Only when the user asks for the whole song to be quieter, never to fix one track.")),
+            "reverb_size" => whole_up_to(MOST_REVERB, &format!("The shared reverb's size: 0 is a small room, {MOST_REVERB} a large hall. Only when the user asks for a bigger or smaller room.")),
+            "reverb_mix" => whole_up_to(MOST_REVERB, "How loud the shared reverb is heard, over every track sent to it: 0 is none of it. Only when the user asks for more or less reverb overall; more on one track is that track's send, with change_track set_send."),
+            _ => return None,
+        })
+    })
 }
 
 fn track_fields() -> Arc<JsonObject> {
     let sounds: Vec<&str> = SOUNDS.iter().map(|sound| sound.id()).chain([AUDIO_WORD]).collect();
-    schema(json!({
-        "type": "object",
-        "properties": {
-            "operation": { "type": "string", "enum": ["add", "duplicate", "rename", "delete", "set_sound", "set_glide"] },
-            "track": text("The track changed, named as the overview gives it. Not for add."),
-            "name": text("For rename: the new name. For add and duplicate: the new track's name, or left out for the usual one."),
-            "sound": { "type": "string", "enum": sounds, "description": "For add and set_sound: what the track plays." },
-            "amount": whole_from_zero("For set_glide: the glide time in milliseconds (0 is no slide).")
-        },
-        "required": ["operation"],
-        "additionalProperties": false
-    }))
+    listed_fields(CHANGE_TRACK, &["operation"], |field| {
+        Some(match field {
+            "operation" => operations(CHANGE_TRACK),
+            "track" => text("The track changed, named as the overview gives it. Not for add."),
+            "name" => text("For rename: the new name. For add and duplicate: the new track's name, or left out for the usual one."),
+            "sound" => json!({ "type": "string", "enum": sounds, "description": "For add and set_sound: what the track plays." }),
+            "amount" => json!({ "type": "integer", "minimum": -i64::from(HARD_SIDE), "description": format!("For set_glide: the glide time in milliseconds (0 is no slide). For set_pan: -{HARD_SIDE} (hard left) to {HARD_SIDE} (hard right), 0 at the centre. For set_send: how much of the track goes to the shared reverb, 0 (none) to {MOST_SENT}.") }),
+            _ => return None,
+        })
+    })
 }
 
 fn clip_fields() -> Arc<JsonObject> {
-    schema(json!({
-        "type": "object",
-        "properties": {
-            "operation": { "type": "string", "enum": ["split", "rename", "delete", "move", "duplicate", "resize", "loop", "unloop", "create"] },
-            "track": text("The clip's track, named as the overview gives it."),
-            "bar": whole_from_one("Any bar the clip plays in; for split, the bar the second part starts at. Not for create."),
-            "name": text("For rename: the clip's new name. For create: its name, or left out to name it after its track."),
-            "to_bar": whole_from_one("For move and duplicate: where its first bar goes."),
-            "to_track": text("For move and duplicate: the track it goes onto, or left out for its own."),
-            "start_bar": whole_from_one("For create and resize: its first bar."),
-            "end_bar": whole_from_one("For create and resize: its last bar, included. For loop: the last bar its repeats reach.")
-        },
-        "required": ["operation", "track"],
-        "additionalProperties": false
-    }))
+    listed_fields(CHANGE_CLIP, &["operation", "track"], |field| {
+        Some(match field {
+            "operation" => operations(CHANGE_CLIP),
+            "track" => text("The clip's track, named as the overview gives it."),
+            "bar" => whole_from_one("Any bar the clip plays in; for split, the bar the second part starts at. Not for create."),
+            "name" => text("For rename: the clip's new name. For create: its name, or left out to name it after its track."),
+            "to_bar" => whole_from_one("For move and duplicate: where its first bar goes."),
+            "to_track" => text("For move and duplicate: the track it goes onto, or left out for its own."),
+            "start_bar" => whole_from_one("For create and resize: its first bar."),
+            "end_bar" => whole_from_one("For create and resize: its last bar, included. For loop: the last bar its repeats reach."),
+            _ => return None,
+        })
+    })
 }
 
 fn mix_fields() -> Arc<JsonObject> {
-    schema(json!({
-        "type": "object",
-        "properties": {
-            "track": text("The track, named as the overview gives it."),
-            "muted": { "type": "boolean", "description": "true to mute the track, false to unmute it." },
-            "soloed": { "type": "boolean", "description": "true to solo the track, false to end its solo." },
-            "volume": { "type": "integer", "minimum": 0, "maximum": 100, "description": "The fader: 100 plays as written, 0 is silent." }
-        },
-        "required": ["track"],
-        "additionalProperties": false
-    }))
+    listed_fields(MIX_TRACK, &["track"], |field| {
+        Some(match field {
+            "track" => text("The track, named as the overview gives it."),
+            "muted" => json!({ "type": "boolean", "description": "true to mute the track, false to unmute it." }),
+            "soloed" => json!({ "type": "boolean", "description": "true to solo the track, false to end its solo." }),
+            "volume" => json!({ "type": "integer", "minimum": 0, "maximum": 100, "description": "The fader: 100 plays as written, 0 is silent." }),
+            _ => return None,
+        })
+    })
 }
 
 fn view_fields() -> Arc<JsonObject> {
-    schema(json!({
-        "type": "object",
-        "properties": {
-            "track": text("The track to show, named as the overview gives it."),
-            "grid": { "type": "string", "enum": ["1/4", "1/8", "1/16", "1/32"], "description": "The Grid step, as a note value." },
-            "show_start_bar": whole_from_one("The first bar to bring into view. Give both show bars or neither."),
-            "show_end_bar": whole_from_one("The last bar to bring into view, included."),
-            "select": { "type": "string", "enum": ["none", "bars", "clip", "notes"], "description": "What to select, on the track showing (or the one named in track)." },
-            "select_start_bar": whole_from_one("With select \"bars\": the first bar. With select \"clip\": a bar the clip plays in."),
-            "select_end_bar": whole_from_one("With select \"bars\": the last bar, included."),
-            "select_notes": text("With select \"notes\": the notes, one per line, each by its position and pitch (or pad), as read_bars gives them."),
-            "select_pitches": text("With select \"bars\": the pitches or pads to keep to, separated by commas (\"closed-hat, open-hat\", \"G2\")."),
-            "record_input": { "type": "string", "enum": ["keys", "voice"], "description": "What R records on an instrument track. Only when the user asks." },
-            "key_snap": { "type": "string", "enum": ["on", "off"], "description": "Whether a hum's notes snap to the project's key. Only when the user asks." },
-            "metronome": { "type": "boolean", "description": "true to turn the metronome on, so it clicks while the transport runs, playing or recording; false to turn it off. It is saved with the project and is not an undo step. Only when the user asks." }
-        },
-        "additionalProperties": false
-    }))
+    listed_fields(SET_VIEW, &[], |field| {
+        Some(match field {
+            "track" => text("The track to show, named as the overview gives it."),
+            "grid" => json!({ "type": "string", "enum": ["1/4", "1/8", "1/16", "1/32"], "description": "The Grid step, as a note value." }),
+            "show_start_bar" => whole_from_one("The first bar to bring into view. Give both show bars or neither."),
+            "show_end_bar" => whole_from_one("The last bar to bring into view, included."),
+            "select" => json!({ "type": "string", "enum": ["none", "bars", "clip", "notes"], "description": "What to select, on the track showing (or the one named in track)." }),
+            "select_start_bar" => whole_from_one("With select \"bars\": the first bar. With select \"clip\": a bar the clip plays in."),
+            "select_end_bar" => whole_from_one("With select \"bars\": the last bar, included."),
+            "select_notes" => text("With select \"notes\": the notes, one per line, each by its position and pitch (or pad), as read_bars gives them."),
+            "select_pitches" => text("With select \"bars\": the pitches or pads to keep to, separated by commas (\"closed-hat, open-hat\", \"G2\")."),
+            "record_input" => json!({ "type": "string", "enum": ["keys", "voice"], "description": "What R records on an instrument track. Only when the user asks." }),
+            "key_snap" => json!({ "type": "string", "enum": ["on", "off"], "description": "Whether a hum's notes snap to the project's key. Only when the user asks." }),
+            "metronome" => json!({ "type": "boolean", "description": "true to turn the metronome on, so it clicks while the transport runs, playing or recording; false to turn it off. It is saved with the project and is not an undo step. Only when the user asks." }),
+            _ => return None,
+        })
+    })
 }
 
 fn switch(says: &str) -> Value {
@@ -329,16 +346,15 @@ fn switch(says: &str) -> Value {
 }
 
 fn notes_behind_fields() -> Arc<JsonObject> {
-    schema(json!({
-        "type": "object",
-        "properties": {
-            "all": switch("\"on\" to draw other tracks' notes behind the track showing at all, \"off\" for none."),
-            "track": text("The track on_others and others_here are for, named as the overview gives it. Only with one of them."),
-            "on_others": switch("Whether that track's notes are drawn behind the other tracks: \"on\" or \"off\"."),
-            "others_here": switch("Whether the other tracks' notes are drawn behind that track: \"on\" or \"off\".")
-        },
-        "additionalProperties": false
-    }))
+    listed_fields(SET_NOTES_BEHIND, &[], |field| {
+        Some(match field {
+            "all" => switch("\"on\" to draw other tracks' notes behind the track showing at all, \"off\" for none."),
+            "track" => text("The track on_others and others_here are for, named as the overview gives it. Only with one of them."),
+            "on_others" => switch("Whether that track's notes are drawn behind the other tracks: \"on\" or \"off\"."),
+            "others_here" => switch("Whether the other tracks' notes are drawn behind that track: \"on\" or \"off\"."),
+            _ => return None,
+        })
+    })
 }
 
 fn notes_behind_asked(asked: &Asked) -> Result<ViewChangeAsked, String> {

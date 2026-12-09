@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use saw_core::tool_input::{Fields, ViewChangeAsked, set_notes_behind, set_view};
-use saw_core::{Clip, Note, NoteRef, NotesWrite, OutsideWork, PPQ, Project, Proposer, Session, SteppedChange, TimeSignature};
+use saw_core::{Clip, Note, NoteRef, NotesWrite, OutsideWork, PPQ, Pan, Project, Proposer, ReverbPart, ReverbSend, Session, SteppedChange, TimeSignature};
 use saw_mcp::{
     Answer, CHANGE_HELD, Doorkeeper, Editor, Gate, INSTRUCTIONS, LinesDone, Listed, User, asking_in_words, not_let_in_words, NOTHING_SELECTED, NO_NOTES_SELECTED, OpenSession, Opened, SawMcp, Seen, Selected, another_project_opened, bars,
     overview, proposals, serve,
@@ -1294,4 +1294,23 @@ async fn over_2025_11_25_the_window_is_told_which_proposal_an_app_brought_back()
 #[tokio::test]
 async fn over_2026_07_28_the_window_is_told_which_proposal_an_app_brought_back() {
     the_window_is_told_which_proposal_an_app_brought_back(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn an_app_pans_a_track_sends_it_to_the_reverb_and_sets_the_master_volume_and_the_reverb() {
+    let session = shared();
+    let mut cursor = cursor_on(Version::Stateless, &session).await;
+
+    let (panned, pan_refused) = cursor.call("change_track", json!({ "operation": "set_pan", "track": "Synth", "amount": -50 })).await;
+    let (sent, send_refused) = cursor.call("change_track", json!({ "operation": "set_send", "track": "Synth", "amount": 30 })).await;
+    let (mixed, mix_refused) = cursor.call("set_project", json!({ "master_volume": 80, "reverb_size": 70, "reverb_mix": 40 })).await;
+
+    assert!(!pan_refused && panned.starts_with("Done: Panned \"Synth\""), "{panned}");
+    assert!(!send_refused && sent.starts_with("Done: Reverb send on \"Synth\""), "{sent}");
+    assert!(!mix_refused && mixed.starts_with("Done: "), "{mixed}");
+    let s = session.lock().unwrap();
+    let synth = &s.project().tracks()[0];
+    assert_eq!((synth.pan, synth.reverb_send), (Pan::of(-50).unwrap(), ReverbSend::of(30).unwrap()));
+    assert_eq!(s.project().master_volume(), 80);
+    assert_eq!((s.project().reverb(ReverbPart::Size), s.project().reverb(ReverbPart::Mix)), (70, 40));
 }

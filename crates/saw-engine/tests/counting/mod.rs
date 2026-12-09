@@ -6,6 +6,12 @@ struct CountedOnThisThread;
 thread_local! {
     static COUNTING: Cell<bool> = const { Cell::new(false) };
     static COUNTED: Cell<usize> = const { Cell::new(0) };
+    static LIVE_BYTES: Cell<usize> = const { Cell::new(0) };
+    static PEAK_BYTES: Cell<usize> = const { Cell::new(0) };
+}
+
+fn held(change: impl FnOnce(&Cell<usize>, &Cell<usize>)) {
+    let _outside_a_thread_there_is_nothing_to_hold = LIVE_BYTES.try_with(|live| PEAK_BYTES.try_with(|peak| change(live, peak)));
 }
 
 fn count() {
@@ -19,11 +25,16 @@ fn count() {
 unsafe impl GlobalAlloc for CountedOnThisThread {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         count();
+        held(|live, peak| {
+            live.set(live.get() + layout.size());
+            peak.set(peak.get().max(live.get()));
+        });
         unsafe { System.alloc(layout) }
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         count();
+        held(|live, _| live.set(live.get().saturating_sub(layout.size())));
         unsafe { System.dealloc(ptr, layout) }
     }
 }
@@ -37,4 +48,13 @@ pub fn allocations_and_frees_while(work: impl FnOnce()) -> usize {
     work();
     COUNTING.with(|counting| counting.set(false));
     COUNTED.with(Cell::get)
+}
+
+pub const MIB: usize = 1 << 20;
+
+pub fn most_bytes_held_while<T>(work: impl FnOnce() -> T) -> (T, usize) {
+    let before = LIVE_BYTES.with(Cell::get);
+    PEAK_BYTES.with(|peak| peak.set(before));
+    let done = work();
+    (done, PEAK_BYTES.with(Cell::get).saturating_sub(before))
 }

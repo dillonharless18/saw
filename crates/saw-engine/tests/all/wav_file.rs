@@ -1,7 +1,7 @@
 use std::io::Cursor;
 
 use hound::{SampleFormat, WavReader};
-use saw_engine::{RENDER_SAMPLE_RATE, Stereo, wav_file};
+use saw_engine::{MOST_FRAMES_A_WAV_FILE_HOLDS, RENDER_SAMPLE_RATE, Stereo, WavFileWriter, wav_file};
 
 const ONE_24_BIT_STEP: f32 = 1.0 / 8_388_608.0;
 const HIGHEST_24_BIT: i32 = 8_388_607;
@@ -59,4 +59,34 @@ fn an_empty_render_is_a_wav_with_no_samples() {
 
     assert_eq!(spec.channels, 2);
     assert!(samples.is_empty());
+}
+
+fn scratch(test: &str) -> std::path::PathBuf {
+    let folder = std::env::temp_dir().join(format!("saw-wav-file-{}-{test}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+#[test]
+fn a_wav_written_to_its_file_in_blocks_then_padded_with_silence_is_the_wav_of_it_all_at_once() {
+    let sounding: Vec<Stereo> = (0..1_000).map(|i| Stereo { left: (i as f32 / 100.0).sin() * 0.5, right: -0.25 }).collect();
+    let mut whole = sounding.clone();
+    whole.resize(3_500, Stereo::SILENCE);
+    let file = scratch("blocks-then-silence").join("stem.wav");
+
+    let mut writer = WavFileWriter::create(&file, RENDER_SAMPLE_RATE).unwrap();
+    sounding.chunks(256).try_for_each(|block| writer.put(block)).unwrap();
+    writer.finish().unwrap();
+    let mut padding = WavFileWriter::append_to(&file).unwrap();
+    padding.put_silence(2_500).unwrap();
+    padding.finish().unwrap();
+
+    assert_eq!(std::fs::read(&file).unwrap(), rendered(&whole));
+}
+
+#[test]
+fn a_wav_file_holds_at_most_four_gibibytes_of_24_bit_stereo() {
+    assert!(MOST_FRAMES_A_WAV_FILE_HOLDS * 6 < u64::from(u32::MAX));
+    assert!(MOST_FRAMES_A_WAV_FILE_HOLDS / u64::from(RENDER_SAMPLE_RATE) / 3_600 == 4, "about four hours at 48 kHz");
 }

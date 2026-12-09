@@ -1,8 +1,10 @@
 use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature, TrackId, TrackSetting};
 use saw_engine::{
-    AudioRegion, RENDER_SAMPLE_RATE, Render, SampleBuffer, Sequence, SinePerNote, Stereo, create_engine, render_stem, render_stems, render_to_the_end,
-    render_to_the_end_playing_through,
+    AudioRegion, RENDER_SAMPLE_RATE, Render, SampleBuffer, Sequence, SinePerNote, Stereo, create_engine, most_frames_a_stem_runs, render_stem, render_stem_into,
+    render_stems, render_to_the_end, render_to_the_end_playing_through,
 };
+
+use crate::counting::{MIB, most_bytes_held_while};
 
 const BAR: u64 = 3_840;
 const QUARTER: u64 = BAR / 4;
@@ -313,4 +315,44 @@ fn an_offline_render_plays_a_tracks_instrument_as_playback_does() {
     let built_in = render_to_the_end(&project, &[]);
     assert!(furthest_apart(&render.frames[..two_bars], &built_in.frames[..two_bars]) > AUDIBLE, "the instrument is heard, not the built-in sound");
     assert!(furthest_apart(&render.frames[A_TENTH_OF_A_SECOND..two_bars], &played[A_TENTH_OF_A_SECOND..]) <= AS_PLAYED);
+}
+
+#[test]
+fn a_stem_handed_over_a_block_at_a_time_is_the_stem_rendered_whole() {
+    let ThreeTracks { project, synth, bass, drums } = synth_bass_and_drums_well_below_full_scale();
+
+    for track in [synth, bass, drums] {
+        let mut handed_over = Vec::new();
+        let frames = render_stem_into(&project, track, &[], |block| {
+            assert!(block.len() <= RING_OUT_BLOCK_FRAMES);
+            handed_over.extend_from_slice(block);
+            Ok::<(), ()>(())
+        });
+
+        assert_eq!(frames, Ok(handed_over.len() as u64));
+        assert_eq!(handed_over, render_stem(&project, track, &[]).frames);
+    }
+}
+
+#[test]
+fn a_stem_handed_over_a_block_at_a_time_holds_a_few_blocks_however_long_the_song() {
+    let mut project = with_notes(eight_bars_at_120_bpm_cycling(1, 3), Sound::Bass, vec![Note::new(A1, bar(1), BAR, MODERATE)]);
+    project.apply(Command::SetLength { bars: 120 }).unwrap();
+    let bass = project.tracks()[0].id;
+    let held_whole = 120 * BAR_FRAMES_AT_120_BPM * std::mem::size_of::<Stereo>();
+
+    let (frames, most_held) = most_bytes_held_while(|| render_stem_into(&project, bass, &[], |_| Ok::<(), ()>(())).unwrap());
+
+    assert!(frames >= 120 * BAR_FRAMES_AT_120_BPM as u64);
+    assert!(most_held < 4 * MIB, "{most_held} bytes held at most, where the whole stem is {held_whole}");
+}
+
+#[test]
+fn a_stem_runs_at_most_the_songs_length_and_the_longest_ring_out() {
+    let ThreeTracks { project, synth, bass, drums } = synth_bass_and_drums_well_below_full_scale();
+
+    let most = most_frames_a_stem_runs(&project);
+
+    assert_eq!(most, (PROJECT_END_FRAME + 4 * RENDER_SAMPLE_RATE as usize) as u64);
+    assert!([synth, bass, drums].iter().all(|&track| render_stem(&project, track, &[]).frames.len() as u64 <= most));
 }

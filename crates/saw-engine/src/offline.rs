@@ -3,7 +3,7 @@ use std::convert::Infallible;
 use saw_core::{Project, TrackId};
 
 use crate::wav::rounds_to_zero_in_24_bits;
-use crate::{AudioRegion, Instrument, Sequence, Stereo, create_engine};
+use crate::{AudioProcessor, AudioRegion, Instrument, Sequence, Stereo, create_engine, end_frame_of};
 
 const OFFLINE_BLOCK_FRAMES: usize = 256;
 const MONO: usize = 1;
@@ -39,20 +39,33 @@ pub fn render_to_the_end_playing_through(
     regions: &[AudioRegion],
     instruments: Vec<(TrackId, Box<dyn Instrument>)>,
 ) -> Render {
-    let sample_rate = RENDER_SAMPLE_RATE;
-    let (mut handle, mut processor) = create_engine(sample_rate);
+    let (mut processor, end) = playing_to_the_end(project, regions, instruments);
+    Render { sample_rate: RENDER_SAMPLE_RATE, frames: rung_out(|block| processor.render(block), end, RING_OUT_CAP) }
+}
+
+fn playing_to_the_end(project: &Project, regions: &[AudioRegion], instruments: Vec<(TrackId, Box<dyn Instrument>)>) -> (AudioProcessor, usize) {
+    let (mut handle, mut processor) = create_engine(RENDER_SAMPLE_RATE);
     for (track, instrument) in instruments {
         handle.play_through(track, instrument);
     }
     processor.apply_pending_commands();
-    let sequence = Sequence::to_the_end_of(project, sample_rate, regions);
+    let sequence = Sequence::to_the_end_of(project, RENDER_SAMPLE_RATE, regions);
     let end = sequence.cycle.end() as usize;
     processor.play_at_full_level(sequence);
-    Render { sample_rate, frames: rung_out(|block| processor.render(block), end, RING_OUT_CAP) }
+    (processor, end)
 }
 
 pub fn render_stem(project: &Project, track: TrackId, regions: &[AudioRegion]) -> Render {
     render_to_the_end(&project.track_alone(track), regions)
+}
+
+pub fn render_stem_into<E>(project: &Project, track: TrackId, regions: &[AudioRegion], put: impl FnMut(&[Stereo]) -> Result<(), E>) -> Result<u64, E> {
+    let (mut processor, end) = playing_to_the_end(&project.track_alone(track), regions, Vec::new());
+    rung_out_into(|block| processor.render(block), end, RING_OUT_CAP, put).map(|frames| frames as u64)
+}
+
+pub fn most_frames_a_stem_runs(project: &Project) -> u64 {
+    end_frame_of(project, RENDER_SAMPLE_RATE).saturating_add(RING_OUT_CAP as u64)
 }
 
 pub fn render_stems(project: &Project, tracks: &[TrackId], regions: &[AudioRegion]) -> Vec<Render> {

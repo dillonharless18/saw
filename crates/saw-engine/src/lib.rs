@@ -77,7 +77,7 @@ pub use keyboard::{FakeKeyboard, InputId, KeptOpen, KeyboardInput, Keyboards, Ke
 pub use live::LiveKeys;
 pub use mic::DefaultMic;
 pub use midi::{KeyEvent, MidiReader};
-pub use offline::{RENDER_SAMPLE_RATE, Render, render_offline, render_stem, render_stems, render_to_the_end, render_to_the_end_playing_through};
+pub use offline::{RENDER_SAMPLE_RATE, Render, most_frames_a_stem_runs, render_offline, render_stem, render_stem_into, render_stems, render_to_the_end, render_to_the_end_playing_through};
 pub use peaks::{FRAMES_A_PEAK, Peak, peaks_of};
 pub use pool::{AudioId, AudioPool, FilePeaks, FileToRead, READERS_AT_ONCE, Reading};
 pub use recording::{Recorded, RecordedNote, RecordedNotes};
@@ -87,7 +87,7 @@ pub use sample_buffer::SampleBuffer;
 pub use stereo::Stereo;
 pub use voice::{FakeVoice, InputInfo, Listening, PreparedBlock, VoiceInput};
 pub use voice_take::{SungPass, heard_lately, passes_sung, sung_in_frames};
-pub use wav::{ReadError, WavShape, wav_file, wav_shape};
+pub use wav::{MOST_FRAMES_A_WAV_FILE_HOLDS, ReadError, WavFileWriter, WavShape, wav_file, wav_shape};
 pub use when_heard::{Moment, OutputTimestamp, WhenHeard};
 
 use by_tick::starting_on;

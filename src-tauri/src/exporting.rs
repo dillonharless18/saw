@@ -3,10 +3,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use saw_core::export::{export_file, export_midi, instrument_stems, midi_file_name, write_bytes};
+use saw_core::export::{StemToWrite, export_file, export_midi, instrument_stems, midi_file_name};
 use saw_core::storage::{self, StorageError, UNTITLED};
-use saw_core::{Project, TrackId};
-use saw_engine::{render_stems, wav_file};
+use saw_core::Project;
+use saw_engine::{MOST_FRAMES_A_WAV_FILE_HOLDS, RENDER_SAMPLE_RATE, WavFileWriter, most_frames_a_stem_runs, render_stem_into};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_dialog::DialogExt;
 
@@ -17,6 +17,8 @@ const EXPORT_FOLDER_SUFFIX: &str = " Export";
 const PANEL_TITLE: &str = "Export to Logic";
 const EXPORT_FINISHED: &str = "export-finished";
 const ALREADY_UNDER_WAY: &str = "An export is already under way; wait for it to finish.";
+const RENDERING_SUFFIX: &str = ".rendering";
+const SECONDS_AN_HOUR: u64 = 3_600;
 
 #[derive(Debug, PartialEq)]
 struct ExportPanel {
@@ -63,6 +65,11 @@ fn could_not_export_words(project_name: &str, error: &StorageError) -> String {
     format!("Could not export “{project_name}”: {error}")
 }
 
+fn too_long_words(project_name: &str) -> String {
+    let hours = MOST_FRAMES_A_WAV_FILE_HOLDS / u64::from(RENDER_SAMPLE_RATE) / SECONDS_AN_HOUR;
+    format!("Could not export “{project_name}”: it lasts longer than a WAV file can hold, about {hours} hours; shorten the song or raise its tempo, then export again.")
+}
+
 fn could_not_start_words(project_name: &str, error: &io::Error) -> String {
     format!("Could not export “{project_name}”: the export could not start: {error}")
 }
@@ -94,27 +101,70 @@ fn take_export(state: &AppState, folder: &Path, project_name: &str) -> Result<Ex
     Ok(ExportJob { project, folder: folder.to_path_buf(), project_name: project_name.to_string(), _under_way: under_way })
 }
 
-struct StemFile {
+struct RenderedStem {
     file_name: String,
-    wav: Vec<u8>,
+    rendered: PathBuf,
+    frames: u64,
 }
 
-fn stem_files(project: &Project) -> Vec<StemFile> {
-    let stems = instrument_stems(project);
-    let tracks: Vec<TrackId> = stems.iter().map(|stem| stem.track).collect();
-    let renders = render_stems(project, &tracks, &[]);
-    stems.into_iter().zip(renders).map(|(stem, render)| StemFile { file_name: stem.file_name, wav: wav_file(&render.frames, render.sample_rate) }).collect()
+struct RenderedStems(Vec<RenderedStem>);
+
+impl RenderedStems {
+    fn longest(&self) -> u64 {
+        self.0.iter().map(|stem| stem.frames).max().unwrap_or(0)
+    }
 }
 
-fn run_export(job: ExportJob, put_stem: impl Fn(&Path, &[u8]) -> io::Result<()>) -> Result<String, String> {
+impl Drop for RenderedStems {
+    fn drop(&mut self) {
+        for stem in &self.0 {
+            let _ = std::fs::remove_file(&stem.rendered);
+        }
+    }
+}
+
+fn rendered_beside(folder: &Path, project: &Project, stem: StemToWrite) -> Result<RenderedStem, StorageError> {
+    let mut frames = 0;
+    let rendered = export_file(folder, &format!("{}{RENDERING_SUFFIX}", stem.file_name), |unfinished| {
+        let mut wav = WavFileWriter::create(unfinished, RENDER_SAMPLE_RATE)?;
+        frames = render_stem_into(project, stem.track, &[], |block| wav.put(block))?;
+        wav.finish()
+    })?;
+    Ok(RenderedStem { file_name: stem.file_name, rendered, frames })
+}
+
+fn rendered_stems(folder: &Path, project: &Project) -> Result<RenderedStems, StorageError> {
+    let mut rendered = RenderedStems(Vec::new());
+    for stem in instrument_stems(project) {
+        rendered.0.push(rendered_beside(folder, project, stem)?);
+    }
+    Ok(rendered)
+}
+
+fn too_long_for_a_wav(project: &Project) -> bool {
+    !instrument_stems(project).is_empty() && most_frames_a_stem_runs(project) > MOST_FRAMES_A_WAV_FILE_HOLDS
+}
+
+fn put_stem(rendered: &Path, silence_after: u64, unfinished: &Path) -> io::Result<()> {
+    std::fs::rename(rendered, unfinished)?;
+    let mut padding = WavFileWriter::append_to(unfinished)?;
+    padding.put_silence(silence_after)?;
+    padding.finish()
+}
+
+fn run_export(job: ExportJob, put_stem: impl Fn(&Path, u64, &Path) -> io::Result<()>) -> Result<String, String> {
     let ExportJob { project, folder, project_name, .. } = &job;
     let failed = |error: StorageError| could_not_export_words(project_name, &error);
-    export_midi(folder, project, project_name).map_err(failed)?;
-    let stems = stem_files(project);
-    for stem in &stems {
-        export_file(folder, &stem.file_name, |unfinished| put_stem(unfinished, &stem.wav)).map_err(failed)?;
+    if too_long_for_a_wav(project) {
+        return Err(too_long_words(project_name));
     }
-    Ok(exported_words(folder, project_name, stems.len()))
+    export_midi(folder, project, project_name).map_err(failed)?;
+    let stems = rendered_stems(folder, project).map_err(failed)?;
+    let longest = stems.longest();
+    for stem in &stems.0 {
+        export_file(folder, &stem.file_name, |unfinished| put_stem(&stem.rendered, longest - stem.frames, unfinished)).map_err(failed)?;
+    }
+    Ok(exported_words(folder, project_name, stems.0.len()))
 }
 
 #[tauri::command(async)]
@@ -130,7 +180,7 @@ pub(crate) fn export_to_logic(app: AppHandle, window: tauri::WebviewWindow, stat
     std::thread::Builder::new()
         .name("export".to_string())
         .spawn(move || {
-            let finished = run_export(job, write_bytes).unwrap_or_else(|failed| failed);
+            let finished = run_export(job, put_stem).unwrap_or_else(|failed| failed);
             if let Err(error) = app.emit(EXPORT_FINISHED, finished) {
                 eprintln!("the export's end was not shown: {error}");
             }
@@ -150,8 +200,8 @@ fn ask_where_to_export(app: &AppHandle, window: &tauri::WebviewWindow, panel: &E
 #[cfg(test)]
 mod tests {
     use super::*;
-    use saw_core::{Clip, Command, Hearing, Note, Session, Sound, TimeSignature, midi_file};
-    use saw_engine::{Render, wav_shape};
+    use saw_core::{Clip, Command, Hearing, Note, Session, Sound, TimeSignature, TrackId, midi_file};
+    use saw_engine::{Render, render_stems, wav_file, wav_shape};
 
     use crate::testing::{app_state_on_an_engine, demo_session, rewrite_bar_1};
 
@@ -164,7 +214,7 @@ mod tests {
     const KICK: u8 = 36;
 
     fn export_into(state: &AppState, folder: &Path, name: &str) -> Result<String, String> {
-        run_export(take_export(state, folder, name)?, write_bytes)
+        run_export(take_export(state, folder, name)?, put_stem)
     }
 
     fn names_in(folder: &Path) -> Vec<String> {
@@ -226,7 +276,7 @@ mod tests {
 
         let job = take_export(&state, &folder, "Song").unwrap();
         state.session.lock().unwrap().edit(vec![Command::SetTempo { bpm: 60.0 }]).unwrap();
-        run_export(job, write_bytes).unwrap();
+        run_export(job, put_stem).unwrap();
 
         let rendered = stems_of(&as_taken);
         let slower = stems_of(state.session.lock().unwrap().project());
@@ -245,7 +295,7 @@ mod tests {
         let rendering = take_export(&state, &folder, "Song").unwrap();
 
         assert_eq!(take_export(&state, &folder, "Song").err(), Some(ALREADY_UNDER_WAY.to_string()));
-        run_export(rendering, write_bytes).unwrap();
+        run_export(rendering, put_stem).unwrap();
         assert!(take_export(&state, &folder, "Song").is_ok());
     }
 
@@ -254,11 +304,12 @@ mod tests {
         let (state, _processor) = app_state_on_an_engine(keys_bass_and_kit(), RATE);
         let folder = scratch("second-stem-fails");
         let stems_put = std::cell::Cell::new(0);
-        let second_fails_half_written = |unfinished: &Path, bytes: &[u8]| {
+        let second_fails_half_written = |rendered: &Path, silence_after: u64, unfinished: &Path| {
             stems_put.set(stems_put.get() + 1);
             if stems_put.get() < 2 {
-                return write_bytes(unfinished, bytes);
+                return put_stem(rendered, silence_after, unfinished);
             }
+            let bytes = std::fs::read(rendered)?;
             std::fs::write(unfinished, &bytes[..bytes.len() / 2])?;
             Err(io::Error::other("the disk is full"))
         };
@@ -363,5 +414,40 @@ mod tests {
             export_into(&state, &folder, "Song"),
             Err("Could not export “Song”: it could not be written: there is a file of that name, which is not a folder".to_string())
         );
+    }
+
+    fn longer_than_a_wav_holds() -> Session {
+        let mut project = Project::new(20.0, TimeSignature::new(32, 2));
+        project.apply(Command::SetLength { bars: 999 }).unwrap();
+        project.add_track_playing("Keys", Sound::Synth);
+        Session::new(project)
+    }
+
+    #[test]
+    fn a_song_longer_than_a_wav_file_holds_is_refused_before_anything_is_written() {
+        let (state, _processor) = app_state_on_an_engine(longer_than_a_wav_holds(), RATE);
+        let folder = scratch("too-long");
+
+        let refused = export_into(&state, &folder, "Song");
+
+        assert_eq!(
+            refused,
+            Err("Could not export “Song”: it lasts longer than a WAV file can hold, about 4 hours; shorten the song or raise its tempo, then export again.".to_string())
+        );
+        assert!(!folder.exists());
+        assert!(take_export(&state, &folder, "Song").is_ok(), "a refused export is no longer under way");
+    }
+
+    #[test]
+    fn a_song_with_no_instrument_tracks_exports_its_midi_file_however_long() {
+        let mut project = Project::new(20.0, TimeSignature::new(4, 4));
+        project.apply(Command::SetLength { bars: 999 }).unwrap();
+        let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
+        let folder = scratch("long-no-stems");
+
+        let notice = export_into(&state, &folder, "Song").unwrap();
+
+        assert_eq!(notice, "Exported “Song.mid” and no stems to “Song Export”: drag them into Logic at bar 1.");
+        assert_eq!(names_in(&folder), ["Song.mid"]);
     }
 }

@@ -193,6 +193,8 @@ const aTakeIsUnderway = (transport: TransportView) => transport.recording || isC
 const transportWords = (transport: TransportView) =>
   isCountingIn(transport) ? `Count-in ${transport.countInBeat}` : transport.recording ? "Recording" : transport.playing ? "Playing" : "Stopped";
 
+const countsIn = (whole: ProjectView | null) => whole?.countInOn ?? true;
+
 const RECORD_TITLES = {
   countingIn: "Record what you play onto the track showing, after a bar's count-in when stopped (R)",
   atOnce: "Record what you play onto the track showing, at once (R)",
@@ -622,7 +624,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     setNotice(clearedIfStartsWith(...RECORDING_REFUSALS, ...VOICE_NOTICES));
     const hums = whole !== null && recordsVoice(whole, shownTrack, onDrumTrack);
     bridge
-      .record(shownTrack, whole?.countInOn ?? true)
+      .record(shownTrack, countsIn(whole))
       .then((answer) => {
         if (answer === "noMicrophone") return setNotice(NO_MICROPHONE);
         if (!hums || headphonesTold()) return;
@@ -1277,7 +1279,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           borderBottom: "1px solid var(--border)",
         }}
       >
-        <PlayControls transport={transport} countIn={whole?.countInOn ?? true} onToggle={toggle} onRecord={record} />
+        <PlayControls transport={transport} countIn={countsIn(whole)} onToggle={toggle} onRecord={record} />
         {whole && (
           <>
             <ToolbarSwitch words={CYCLE_WORDS} on={whole.cycleOn} onToggle={toggleCycle} />

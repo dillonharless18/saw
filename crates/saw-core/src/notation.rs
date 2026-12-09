@@ -4,7 +4,7 @@ use std::ops::{Range, RangeInclusive};
 
 use crate::repeats::reaches_into;
 
-use crate::{Clip, ClipId, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountIn, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
+use crate::{Clip, ClipId, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -281,10 +281,10 @@ fn when_the_metronome_is_on(metronome: Metronome) -> &'static str {
     }
 }
 
-fn when_the_count_in_is_off(count_in: CountIn) -> &'static str {
+fn when_the_count_in_is_off(count_in: CountInSwitch) -> &'static str {
     match count_in {
-        CountIn::On => "",
-        CountIn::Off => " The count-in is off: a recording started from stopped begins at once.",
+        CountInSwitch::On => "",
+        CountInSwitch::Off => " The count-in is off: a recording started from stopped begins at once.",
     }
 }
 

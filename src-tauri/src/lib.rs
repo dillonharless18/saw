@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use saw_core::{
-    BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Cycling, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, CountIn, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
+    BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Cycling, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, CountInSwitch, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -1197,10 +1197,10 @@ fn metronome_set(state: &AppState, metronome: Metronome) -> Result<ProjectView, 
 
 #[tauri::command]
 fn set_count_in(state: tauri::State<'_, AppState>, on: bool) -> Result<ProjectView, String> {
-    count_in_set(&state, CountIn::on_if(on))
+    count_in_set(&state, CountInSwitch::on_if(on))
 }
 
-fn count_in_set(state: &AppState, count_in: CountIn) -> Result<ProjectView, String> {
+fn count_in_set(state: &AppState, count_in: CountInSwitch) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
     session.set_count_in(count_in);
     Ok(ProjectView::of(&session))

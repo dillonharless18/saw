@@ -2,27 +2,27 @@ use crate::Project;
 use crate::mix::set_reporting_change;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CountIn {
+pub enum CountInSwitch {
     On,
     Off,
 }
 
-impl CountIn {
+impl CountInSwitch {
     pub fn on_if(on: bool) -> Self {
-        if on { CountIn::On } else { CountIn::Off }
+        if on { CountInSwitch::On } else { CountInSwitch::Off }
     }
 
     pub fn is_on(self) -> bool {
-        self == CountIn::On
+        self == CountInSwitch::On
     }
 }
 
 impl Project {
-    pub fn count_in(&self) -> CountIn {
+    pub fn count_in(&self) -> CountInSwitch {
         self.count_in
     }
 
-    pub fn set_count_in(&mut self, count_in: CountIn) -> bool {
+    pub fn set_count_in(&mut self, count_in: CountInSwitch) -> bool {
         set_reporting_change(&mut self.count_in, count_in)
     }
 }

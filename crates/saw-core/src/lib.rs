@@ -558,7 +558,7 @@ pub struct Project {
     record_input: RecordInput,
     key_snap: bool,
     metronome: Metronome,
-    count_in: CountIn,
+    count_in: CountInSwitch,
     master_volume: u8,
     reverb_settings: ReverbSettings,
     next_id: u32,
@@ -580,7 +580,7 @@ impl Project {
             record_input: RecordInput::Keys,
             key_snap: false,
             metronome: Metronome::Off,
-            count_in: CountIn::On,
+            count_in: CountInSwitch::On,
             master_volume: MASTER_AT_REST,
             reverb_settings: ReverbSettings::AT_REST,
             next_id: 1,
@@ -969,7 +969,7 @@ pub use change::{Changed, KINDS_OF_CHANGE, KindCount, KindOfChange};
 pub use clock::FrameClock;
 pub use cycling::Cycling;
 pub use metronome::Metronome;
-pub use count_in::CountIn;
+pub use count_in::CountInSwitch;
 pub use commands::{AudioCut, BarSpan, Command, CommandError, NoNotesOnAudio};
 pub use drag::LiveSetting;
 pub use glide::{GlideTime, MAX_GLIDE_MS};

@@ -1,4 +1,4 @@
-use crate::plugin::{Frame, NoteAt, Plugin, Refused, Setup};
+use crate::plugin::{BlockTooLong, Frame, NoteAt, Plugin, Refused, Setup};
 
 const FORMAT_SEPARATOR: char = ':';
 
@@ -72,11 +72,17 @@ impl Host {
         self.answered(request).unwrap_or_else(Reply::from)
     }
 
-    pub fn render(&mut self, notes: &[NoteAt], out: &mut [Frame]) {
+    pub fn render(&mut self, notes: &[NoteAt], out: &mut [Frame]) -> Result<(), BlockTooLong> {
+        let most = self.setup.most_frames_a_block;
+        if out.len() > most {
+            out.fill(Frame::SILENCE);
+            return Err(BlockTooLong { frames: out.len(), most });
+        }
         match &mut self.plugin {
             Some(plugin) => plugin.render(notes, out),
             None => out.fill(Frame::SILENCE),
         }
+        Ok(())
     }
 
     fn answered(&mut self, request: Request) -> Result<Reply, Refused> {

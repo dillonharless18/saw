@@ -1,0 +1,23 @@
+use saw_plugin_host::{Reply, Request};
+
+use crate::common::host_with_the_fake;
+
+fn refusal_of(id: &str) -> String {
+    let Reply::Refused { reason } = host_with_the_fake().answer(Request::Load { id: id.to_string() }) else { panic!("{id} refused") };
+    reason
+}
+
+#[test]
+fn a_format_the_host_was_not_given_is_refused_in_words() {
+    assert_eq!(refusal_of("vst3:0123"), "this host has no plugin format \"vst3\"");
+}
+
+#[test]
+fn an_id_with_no_format_is_refused_in_words() {
+    assert_eq!(refusal_of("tone"), "\"tone\" names no plugin format before a colon");
+}
+
+#[test]
+fn the_fake_format_loads_only_its_tone() {
+    assert_eq!(refusal_of("fake:choir"), "the fake format has only \"tone\", not \"choir\"");
+}

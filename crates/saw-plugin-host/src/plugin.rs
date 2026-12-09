@@ -35,6 +35,13 @@ impl Frame {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Setup {
     pub sample_rate: u32,
+    pub most_frames_a_block: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BlockTooLong {
+    pub frames: usize,
+    pub most: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

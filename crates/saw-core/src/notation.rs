@@ -221,8 +221,11 @@ const TRACKS_HEADING: &str = "Tracks, in order, each with its clips and then how
 
 const VOLUME_AT_REST_PERCENT: u8 = 100;
 
-fn how_it_plays(track: &Track) -> Option<String> {
-    track.sound().is_some_and(Sound::plays_one_note_at_a_time).then(|| format!("glide {} ms", track.glide_time.ms()))
+fn how_it_plays(track: &Track) -> [Option<String>; 2] {
+    [
+        track.instrument.as_ref().map(|plugin| format!("plays the plugin {} in place of its built-in sound", quoted_name(&plugin.id))),
+        track.sound().is_some_and(Sound::plays_one_note_at_a_time).then(|| format!("glide {} ms", track.glide_time.ms())),
+    ]
 }
 
 fn how_it_is_heard(track: &Track, any_soloed: bool) -> [Option<String>; 6] {
@@ -246,7 +249,7 @@ fn how_it_is_shown(track: &Track) -> [Option<String>; 2] {
 }
 
 fn said_of(track: &Track, any_soloed: bool) -> String {
-    let said: Vec<String> = [how_it_plays(track)]
+    let said: Vec<String> = how_it_plays(track)
         .into_iter()
         .chain(how_it_is_heard(track, any_soloed))
         .chain(how_it_is_shown(track))

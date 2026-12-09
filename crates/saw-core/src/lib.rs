@@ -442,6 +442,12 @@ pub struct PluginRef {
     pub state: Vec<u8>,
 }
 
+impl PluginRef {
+    pub(crate) fn has_no_id(&self) -> bool {
+        self.id.trim().is_empty()
+    }
+}
+
 impl Track {
     pub(crate) fn new(id: TrackId, name: &str, kind: TrackKind) -> Track {
         Track {

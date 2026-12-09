@@ -3,7 +3,7 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::{
-    AudioOnto, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, TimeSignature, Track, TrackId, TrackKind,
+    AudioOnto, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, PluginRef, Project, Sound, TimeSignature, Track, TrackId, TrackKind,
     clip_name, clip_spans, in_order, track_name,
 };
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
@@ -80,6 +80,10 @@ pub enum Command {
     SetTrackPan {
         track: TrackId,
         pan: i8,
+    },
+    SetTrackInstrument {
+        track: TrackId,
+        instrument: Option<PluginRef>,
     },
     SetTrackSend {
         track: TrackId,
@@ -192,6 +196,7 @@ impl Command {
             | Command::SetTrackSound { .. }
             | Command::SetGlideTime { .. }
             | Command::SetTrackPan { .. }
+            | Command::SetTrackInstrument { .. }
             | Command::SetTrackSend { .. }
             | Command::SetTrackSetting { .. }
             | Command::DuplicateTrack { .. } => true,
@@ -344,6 +349,8 @@ pub enum CommandError {
     NotesOffTheKit { clip: String, track: String },
     AudioOnAnInstrument { clip: String, track: String },
     AudioTrackHasNoSound { name: String },
+    AudioTrackHasNoInstrument { name: String },
+    NoPluginId,
     NoGlide { name: String, plays: Option<Sound> },
     BadGlideTime { ms: u64 },
     BadPan { pan: i8 },
@@ -454,6 +461,8 @@ impl fmt::Display for CommandError {
                 pads_with_pitches()
             ),
             CommandError::AudioTrackHasNoSound { name } => write!(f, "{} is an audio track, so it has no sound to change", quoted_name(name)),
+            CommandError::AudioTrackHasNoInstrument { name } => write!(f, "{} is an audio track, so it plays no plugin instrument", quoted_name(name)),
+            CommandError::NoPluginId => f.write_str("a plugin needs an id"),
             CommandError::NoGlide { name, plays } => f.write_str(&no_glide_words(name, *plays)),
             CommandError::BadPan { pan } => write!(
                 f,
@@ -997,6 +1006,7 @@ impl Project {
             Command::SetTrackSound { track, sound } => self.set_track_sound(track, sound),
             Command::SetGlideTime { track, ms } => self.set_glide_time(track, ms),
             Command::SetTrackPan { track, pan } => self.set_track_pan(track, pan),
+            Command::SetTrackInstrument { track, instrument } => self.set_track_instrument(track, instrument),
             Command::SetTrackSend { track, send } => self.set_track_send(track, send),
             Command::SetTrackSetting { track, setting } => self.replace_track_setting(track, setting),
             Command::RemoveTrack { track } => self.remove_track(track),
@@ -1179,6 +1189,18 @@ impl Project {
         let pan = Pan::of(pan).ok_or(CommandError::BadPan { pan })?;
         let was = std::mem::replace(&mut self.tracks[index].pan, pan);
         Ok((Vec::new(), Command::SetTrackPan { track, pan: was.towards_the_right() }))
+    }
+
+    fn set_track_instrument(&mut self, track: TrackId, instrument: Option<PluginRef>) -> Result<Applied, CommandError> {
+        let index = self.track_index(track)?;
+        if !self.tracks[index].takes_notes() {
+            return Err(CommandError::AudioTrackHasNoInstrument { name: self.tracks[index].name.clone() });
+        }
+        if instrument.as_ref().is_some_and(PluginRef::has_no_id) {
+            return Err(CommandError::NoPluginId);
+        }
+        let was = std::mem::replace(&mut self.tracks[index].instrument, instrument);
+        Ok((Vec::new(), Command::SetTrackInstrument { track, instrument: was }))
     }
 
     fn replace_track_setting(&mut self, track: TrackId, setting: TrackSetting) -> Result<Applied, CommandError> {
@@ -2054,6 +2076,7 @@ impl Project {
             Command::SetTrackSound { track, sound } => self.track_with(*track).is_some_and(|t| t.sound() == Some(*sound)),
             Command::SetGlideTime { track, ms } => self.track_with(*track).is_some_and(|t| u64::from(t.glide_time.ms()) == *ms),
             Command::SetTrackPan { track, pan } => self.track_with(*track).is_some_and(|t| t.pan.towards_the_right() == *pan),
+            Command::SetTrackInstrument { track, instrument } => self.track_with(*track).is_some_and(|t| t.instrument == *instrument),
             Command::SetTrackSend { track, send } => self.track_with(*track).is_some_and(|t| t.reverb_send.percent() == *send),
             Command::SetTrackSetting { track, setting } => self.track_with(*track).is_some_and(|t| t.setting_like(*setting) == *setting),
             Command::RenameClip { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == clip_name_as_given(name)),

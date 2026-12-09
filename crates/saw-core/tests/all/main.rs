@@ -69,6 +69,7 @@ mod tempo;
 mod timing;
 mod tool_input;
 mod track_pan;
+mod track_plugin;
 mod track_send;
 mod tracks;
 mod transform;

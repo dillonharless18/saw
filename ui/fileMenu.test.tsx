@@ -110,6 +110,16 @@ describe("Export to Logic", () => {
     expect(bridge.saveCalls).toEqual([]);
   });
 
+  it("keeps the finished notice when the export finishes before the exporting reply arrives", async () => {
+    const { bridge, choose } = await renderApp();
+    bridge.finishedBeforeReplying = "Exported “Untitled.mid” and no stems to “Untitled Export”: drag them into Logic at bar 1.";
+
+    await choose("exportToLogic");
+
+    await waitFor(() => expect(bridge.exportCalls).toBe(1));
+    expect(notice()).toBe("Exported “Untitled.mid” and no stems to “Untitled Export”: drag them into Logic at bar 1.");
+  });
+
   it("shows why a second export is refused while one is under way", async () => {
     const { bridge, choose } = await renderApp();
     bridge.refuseExport = "An export is already under way; wait for it to finish.";

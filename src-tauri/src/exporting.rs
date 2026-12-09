@@ -63,6 +63,10 @@ fn could_not_export_words(project_name: &str, error: &StorageError) -> String {
     format!("Could not export “{project_name}”: {error}")
 }
 
+fn could_not_start_words(project_name: &str, error: &io::Error) -> String {
+    format!("Could not export “{project_name}”: the export could not start: {error}")
+}
+
 struct ExportUnderWay(Arc<AtomicBool>);
 
 impl ExportUnderWay {
@@ -90,15 +94,25 @@ fn take_export(state: &AppState, folder: &Path, project_name: &str) -> Result<Ex
     Ok(ExportJob { project, folder: folder.to_path_buf(), project_name: project_name.to_string(), _under_way: under_way })
 }
 
-fn run_export(job: ExportJob, put: impl Fn(&Path, &[u8]) -> io::Result<()>) -> Result<String, String> {
+struct StemFile {
+    file_name: String,
+    wav: Vec<u8>,
+}
+
+fn stem_files(project: &Project) -> Vec<StemFile> {
+    let stems = instrument_stems(project);
+    let tracks: Vec<TrackId> = stems.iter().map(|stem| stem.track).collect();
+    let renders = render_stems(project, &tracks, &[]);
+    stems.into_iter().zip(renders).map(|(stem, render)| StemFile { file_name: stem.file_name, wav: wav_file(&render.frames, render.sample_rate) }).collect()
+}
+
+fn run_export(job: ExportJob, put_stem: impl Fn(&Path, &[u8]) -> io::Result<()>) -> Result<String, String> {
     let ExportJob { project, folder, project_name, .. } = &job;
     let failed = |error: StorageError| could_not_export_words(project_name, &error);
     export_midi(folder, project, project_name).map_err(failed)?;
-    let stems = instrument_stems(project);
-    let tracks: Vec<TrackId> = stems.iter().map(|stem| stem.track).collect();
-    for (stem, render) in stems.iter().zip(render_stems(project, &tracks, &[])) {
-        let wav = wav_file(&render.frames, render.sample_rate);
-        export_file(folder, &stem.file_name, |unfinished| put(unfinished, &wav)).map_err(failed)?;
+    let stems = stem_files(project);
+    for stem in &stems {
+        export_file(folder, &stem.file_name, |unfinished| put_stem(unfinished, &stem.wav)).map_err(failed)?;
     }
     Ok(exported_words(folder, project_name, stems.len()))
 }
@@ -121,7 +135,7 @@ pub(crate) fn export_to_logic(app: AppHandle, window: tauri::WebviewWindow, stat
                 eprintln!("the export's end was not shown: {error}");
             }
         })
-        .map_err(|error| could_not_export_words(&panel.project_name, &StorageError::NotWritten(error.to_string())))?;
+        .map_err(|error| could_not_start_words(&panel.project_name, &error))?;
     Ok(Some(exporting_words(&folder)))
 }
 
@@ -289,6 +303,10 @@ mod tests {
         assert_eq!(
             exported_words(Path::new("/Music/SAW/Song Export"), "Song", 3),
             "Exported “Song.mid” and 3 stems to “Song Export”: drag them into Logic at bar 1."
+        );
+        assert_eq!(
+            could_not_start_words("Song", &io::Error::other("no threads left")),
+            "Could not export “Song”: the export could not start: no threads left"
         );
         assert_eq!(stems_words(1), "1 stem");
         assert_eq!(stems_words(0), "no stems");

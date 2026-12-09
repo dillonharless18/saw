@@ -112,7 +112,7 @@ _Avoid_: aux, wet amount
 ### Export
 
 **Stem**:
-One track rendered by itself, from bar 1 to the project's end and its ring-out, with no other track's notes or audio. It is heard at the track's own volume, as in playback, whatever its mute and solo and every other track's, and goes through the master's limiter. The code renders it with `render_stem`, from `Project::track_alone`.
+One track rendered by itself, from bar 1 to the project's end and its ring-out, with no other track's notes or audio. It is heard at the track's own volume, as in playback, whatever its mute and solo and every other track's, and goes through the master's limiter. The code renders it with `render_stem`, from `Project::track_alone`. An export's stems are padded with silence to the longest of them, so all are one length (`render_stems`).
 _Avoid_: Track bounce, track export, solo render
 
 ### Chat

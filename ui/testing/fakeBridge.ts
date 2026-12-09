@@ -878,9 +878,11 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     exportCalls: 0,
     noticeOnExport: "Exporting to “Untitled Export”…" as string | null,
     refuseExport: null as string | null,
+    finishedBeforeReplying: null as string | null,
     async exportToLogic(): Promise<string | null> {
       fake.exportCalls += 1;
       if (fake.refuseExport !== null) throw fake.refuseExport;
+      if (fake.finishedBeforeReplying !== null) fake.finishExport(fake.finishedBeforeReplying);
       return fake.noticeOnExport;
     },
     finishExport: (_notice: string) => {},

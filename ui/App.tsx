@@ -442,11 +442,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge, showSaved, withFile],
   );
 
+  const exportsFinished = useRef(0);
   const exportToLogic = useCallback(
     () =>
       withFile(async () => {
-        const exported = await bridge.exportToLogic();
-        if (exported !== null) setNotice(exported);
+        const finishedBefore = exportsFinished.current;
+        const exporting = await bridge.exportToLogic();
+        if (exporting !== null && exportsFinished.current === finishedBefore) setNotice(exporting);
       }),
     [bridge, withFile],
   );
@@ -511,7 +513,14 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     choices[item]?.();
   };
   useEffect(() => bridge.onFileMenu((item) => chooseFromFileMenu.current(item)), [bridge]);
-  useEffect(() => bridge.onExportFinished(setNotice), [bridge]);
+  useEffect(
+    () =>
+      bridge.onExportFinished((finished) => {
+        exportsFinished.current += 1;
+        setNotice(finished);
+      }),
+    [bridge],
+  );
 
   useEffect(
     () =>

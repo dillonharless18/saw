@@ -230,7 +230,7 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
     let track = named(fields, "track")?;
     Some(match operation {
         "duplicate" => TrackChangeAsked::Duplicate { track, name: named_if_given(fields, "name")? },
-        "rename" => TrackChangeAsked::Rename { track, name: trimmed(&named(fields, "name")?) },
+        "rename" => TrackChangeAsked::Rename { track, name: named(fields, "name")? },
         "delete" => TrackChangeAsked::Delete { track },
         "set_sound" => TrackChangeAsked::SetSound { track, sound: named(fields, "sound")? },
         "set_glide" => TrackChangeAsked::SetGlide { track, ms: amount_in(fields, 0, i64::from(MAX_GLIDE_MS))? as u64 },
@@ -328,7 +328,7 @@ fn clip_change_asked(fields: Fields) -> Option<ClipChangeAsked> {
     let another_bar_if_given = |field: &str| fields.optional(field, bar_number);
     Some(match operation {
         "split" => ClipChangeAsked::Split { track, bar },
-        "rename" => ClipChangeAsked::Rename { track, bar, name: trimmed(&named(fields, "name")?) },
+        "rename" => ClipChangeAsked::Rename { track, bar, name: named(fields, "name")? },
         "delete" => ClipChangeAsked::Delete { track, bar },
         "move" => ClipChangeAsked::Move { track, bar, to_bar: another_bar("to_bar")?, to_track: named_if_given(fields, "to_track")? },
         "duplicate" => ClipChangeAsked::Duplicate { track, bar, to_bar: another_bar_if_given("to_bar")?, to_track: named_if_given(fields, "to_track")? },

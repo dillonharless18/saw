@@ -1263,10 +1263,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         }}
       >
         <PlayControls transport={transport} onToggle={toggle} onRecord={record} />
-        {whole && <CycleSwitch on={whole.cycleOn} onToggle={toggleCycle} />}
-        {whole && <MetronomeSwitch on={whole.metronomeOn} onToggle={toggleMetronome} />}
         {whole && (
-          <RecordInputControls bridge={bridge} whole={whole} shownTrack={shownTrack} onDrumTrack={onDrumTrack} onPickInput={pickRecordInput} onSetKeySnap={setKeySnap} />
+          <>
+            <CycleSwitch on={whole.cycleOn} onToggle={toggleCycle} />
+            <MetronomeSwitch on={whole.metronomeOn} onToggle={toggleMetronome} />
+            <RecordInputControls bridge={bridge} whole={whole} shownTrack={shownTrack} onDrumTrack={onDrumTrack} onPickInput={pickRecordInput} onSetKeySnap={setKeySnap} />
+          </>
         )}
         <MicReadout bridge={bridge} recording={recording} />
         <SelectedCount count={selection.length} />

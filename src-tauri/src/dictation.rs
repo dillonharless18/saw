@@ -20,10 +20,23 @@ pub(crate) enum Availability {
     Unavailable,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RecogniserError {
+    pub(crate) domain: String,
+    pub(crate) code: isize,
+    pub(crate) reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Ended {
+    Final,
+    Error(RecogniserError),
+}
+
 pub(crate) trait Recognition: Send {
     fn hear(&mut self, samples: &[f32]);
     fn words(&self) -> Option<String>;
-    fn is_over(&self) -> bool;
+    fn over(&self) -> Option<Ended>;
     fn start_again(&mut self) -> Availability;
     fn end(self: Box<Self>);
 }
@@ -140,7 +153,7 @@ impl Live {
         if samples.is_empty() {
             return;
         }
-        if self.recognition.is_over() {
+        if self.recognition.over().is_some() {
             self.kept = joined_words(&self.kept, self.recognition.words().as_deref()).unwrap_or_default();
             self.failed = self.recognition.start_again() == Availability::Unavailable;
         }
@@ -203,13 +216,13 @@ impl Dictation {
 pub(crate) mod fake {
     use std::sync::{Arc, Mutex};
 
-    use super::{Availability, Permission, Recognition, Recognizer};
+    use super::{Availability, Ended, Permission, Recognition, Recognizer};
 
     #[derive(Debug, Default)]
     pub(crate) struct Heard {
         pub(crate) words: Option<String>,
         pub(crate) samples: usize,
-        pub(crate) over: bool,
+        pub(crate) over: Option<Ended>,
         pub(crate) unavailable: bool,
         pub(crate) begun: usize,
         pub(crate) restarted: usize,
@@ -234,7 +247,7 @@ pub(crate) mod fake {
         }
 
         pub(crate) fn ends_the_task(&self) {
-            self.heard.lock().unwrap().over = true;
+            self.heard.lock().unwrap().over = Some(Ended::Final);
         }
 
         pub(crate) fn becomes_unavailable(&self) {
@@ -291,15 +304,15 @@ pub(crate) mod fake {
             self.0.lock().unwrap().words.clone()
         }
 
-        fn is_over(&self) -> bool {
-            self.0.lock().unwrap().over
+        fn over(&self) -> Option<Ended> {
+            self.0.lock().unwrap().over.clone()
         }
 
         fn start_again(&mut self) -> Availability {
             let mut heard = self.0.lock().unwrap();
             heard.restarted += 1;
             heard.words = None;
-            heard.over = false;
+            heard.over = None;
             if heard.unavailable { Availability::Unavailable } else { Availability::Available }
         }
 

@@ -8,14 +8,14 @@ use objc2_avf_audio::{AVAudioFormat, AVAudioPCMBuffer};
 use objc2_foundation::{NSArray, NSError, NSString};
 use objc2_speech::{SFSpeechAudioBufferRecognitionRequest, SFSpeechRecognitionResult, SFSpeechRecognitionTask, SFSpeechRecognizer, SFSpeechRecognizerAuthorizationStatus};
 
-use crate::dictation::{Availability, Permission, Recognition, Recognizer};
+use crate::dictation::{Availability, Ended, Permission, Recognition, RecogniserError, Recognizer};
 
 pub(crate) struct AppleSpeech;
 
 #[derive(Default)]
 struct Heard {
     words: Option<String>,
-    over: bool,
+    over: Option<Ended>,
 }
 
 struct Task {
@@ -79,10 +79,18 @@ fn result_handler(heard: Arc<Mutex<Heard>>) -> RcBlock<dyn Fn(*mut SFSpeechRecog
         let Ok(mut heard) = heard.lock() else { return };
         if let Some(result) = unsafe { result.as_ref() } {
             heard.words = Some(autoreleasepool(|_| unsafe { result.bestTranscription().formattedString() }.to_string()));
-            heard.over |= unsafe { result.isFinal() };
+            if unsafe { result.isFinal() } {
+                heard.over.get_or_insert(Ended::Final);
+            }
         }
-        heard.over |= !error.is_null();
+        if let Some(error) = unsafe { error.as_ref() } {
+            heard.over = Some(Ended::Error(recogniser_error(error)));
+        }
     })
+}
+
+fn recogniser_error(error: &NSError) -> RecogniserError {
+    autoreleasepool(|_| RecogniserError { domain: error.domain().to_string(), code: error.code(), reason: error.localizedDescription().to_string() })
 }
 
 fn contextual_strings(hints: &[String]) -> Retained<NSArray<NSString>> {
@@ -112,8 +120,8 @@ impl Task {
         self.heard.lock().ok()?.words.clone()
     }
 
-    fn is_over(&self) -> bool {
-        self.heard.lock().is_ok_and(|heard| heard.over)
+    fn over(&self) -> Option<Ended> {
+        self.heard.lock().ok()?.over.clone()
     }
 
     fn end(&self) {
@@ -157,8 +165,8 @@ impl Recognition for AppleRecognition {
         self.task.words()
     }
 
-    fn is_over(&self) -> bool {
-        self.task.is_over()
+    fn over(&self) -> Option<Ended> {
+        self.task.over()
     }
 
     fn start_again(&mut self) -> Availability {

@@ -97,15 +97,26 @@ describe("choosing from the File menu", () => {
 });
 
 describe("Export to Logic", () => {
-  it("asks for an export and shows the notice naming the folder", async () => {
+  it("says it is exporting, then that it has finished, with the number of stems", async () => {
     const { bridge, choose } = await renderApp();
-    bridge.noticeOnExport = "Exported to “Song Export”: drag “Song.mid” into Logic.";
+    bridge.noticeOnExport = "Exporting to “Song Export”…";
 
     await choose("exportToLogic");
 
     expect(bridge.exportCalls).toBe(1);
-    await waitFor(() => expect(notice()).toBe("Exported to “Song Export”: drag “Song.mid” into Logic."));
+    await waitFor(() => expect(notice()).toBe("Exporting to “Song Export”…"));
+    act(() => bridge.finishExport("Exported “Song.mid” and 3 stems to “Song Export”: drag them into Logic at bar 1."));
+    expect(notice()).toBe("Exported “Song.mid” and 3 stems to “Song Export”: drag them into Logic at bar 1.");
     expect(bridge.saveCalls).toEqual([]);
+  });
+
+  it("shows why a second export is refused while one is under way", async () => {
+    const { bridge, choose } = await renderApp();
+    bridge.refuseExport = "An export is already under way; wait for it to finish.";
+
+    await choose("exportToLogic");
+
+    await waitFor(() => expect(notice()).toBe("An export is already under way; wait for it to finish."));
   });
 
   it("shows nothing when the panel is cancelled", async () => {

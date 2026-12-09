@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use saw_core::{
@@ -60,6 +60,7 @@ struct AppState {
     editor: Arc<editor_route::EditorRoute>,
     audio: Mutex<AudioPool>,
     audio_picks: Mutex<importing::AudioPicks>,
+    exporting: Arc<AtomicBool>,
     sample_rate: u32,
 }
 
@@ -1338,6 +1339,7 @@ pub fn run() {
         editor: Arc::default(),
         audio: Mutex::new(AudioPool::new(info.sample_rate)),
         audio_picks: Mutex::default(),
+        exporting: Arc::default(),
         sample_rate: info.sample_rate,
     };
     let engine = Arc::clone(&state.engine);

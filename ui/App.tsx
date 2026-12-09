@@ -511,6 +511,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     choices[item]?.();
   };
   useEffect(() => bridge.onFileMenu((item) => chooseFromFileMenu.current(item)), [bridge]);
+  useEffect(() => bridge.onExportFinished(setNotice), [bridge]);
 
   useEffect(
     () =>

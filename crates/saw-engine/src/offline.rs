@@ -53,6 +53,17 @@ pub fn render_stem(project: &Project, track: TrackId, regions: &[AudioRegion]) -
     render_to_the_end(&project.track_alone(track), regions)
 }
 
+pub fn render_stems(project: &Project, tracks: &[TrackId], regions: &[AudioRegion]) -> Vec<Render> {
+    let stems: Vec<Render> = tracks.iter().map(|&track| render_stem(project, track, regions)).collect();
+    let longest = stems.iter().map(|stem| stem.frames.len()).max().unwrap_or(0);
+    stems.into_iter().map(|stem| padded_with_silence(stem, longest)).collect()
+}
+
+fn padded_with_silence(mut render: Render, frames: usize) -> Render {
+    render.frames.resize(frames, Stereo::SILENCE);
+    render
+}
+
 fn rung_out(mut render_block: impl FnMut(&mut [Stereo]), end: usize, cap: usize) -> Vec<Stereo> {
     let mut frames = vec![Stereo::SILENCE; end];
     for block in frames.chunks_mut(OFFLINE_BLOCK_FRAMES) {

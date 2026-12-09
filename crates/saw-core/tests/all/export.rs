@@ -1,9 +1,9 @@
 use std::fs;
 use std::path::PathBuf;
 
-use saw_core::export::{export_midi, midi_file_name};
+use saw_core::export::{StemToWrite, export_midi, instrument_stems, midi_file_name, stem_file_name};
 use saw_core::storage::StorageError;
-use saw_core::{Project, midi_file};
+use saw_core::{Project, Sound, TimeSignature, TrackKind, midi_file};
 
 fn scratch(test: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("saw-export-{}-{test}", std::process::id()));
@@ -93,5 +93,32 @@ fn a_folder_in_the_way_of_the_midi_file_is_named_in_the_exports_own_words() {
         Err(StorageError::NotWritten(
             "a folder named Song.mid is in the way in the export folder; move it and export again".to_string()
         ))
+    );
+}
+
+#[test]
+fn a_stem_is_named_with_its_tracks_number_in_two_digits_and_its_name_made_safe() {
+    assert_eq!(stem_file_name(1, "Bass"), "01 Bass.wav");
+    assert_eq!(stem_file_name(12, "Keys"), "12 Keys.wav");
+    assert_eq!(stem_file_name(123, "Lead"), "123 Lead.wav");
+    assert_eq!(stem_file_name(3, "Verse: Pad/2"), "03 Verse- Pad-2.wav");
+    assert_eq!(stem_file_name(4, " "), "04 Untitled.wav");
+}
+
+#[test]
+fn every_instrument_track_has_a_stem_numbered_by_its_place_in_the_track_list_and_audio_tracks_have_none_yet() {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let synth = project.add_track_playing("Keys", Sound::Synth);
+    project.add_track_of_kind("Vox", TrackKind::Audio);
+    let bass = project.add_track_playing("Bass", Sound::Bass);
+    let drums = project.add_track_playing("Kit", Sound::DrumKit);
+
+    assert_eq!(
+        instrument_stems(&project),
+        [
+            StemToWrite { track: synth, file_name: "01 Keys.wav".to_string() },
+            StemToWrite { track: bass, file_name: "03 Bass.wav".to_string() },
+            StemToWrite { track: drums, file_name: "04 Kit.wav".to_string() },
+        ]
     );
 }

@@ -2,15 +2,34 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::storage::{StorageError, UNTITLED, Writing, write_and_flush_to_disk, write_into_folder};
-use crate::{Project, midi_file};
+use crate::{Project, TrackId, TrackKind, midi_file};
 
 const MIDI_ENDING: &str = "mid";
+const STEM_ENDING: &str = "wav";
 const NOT_IN_A_FILE_NAME: [char; 3] = ['/', '\\', ':'];
 const IN_THEIR_PLACE: char = '-';
 const EXPORTING: Writing = Writing { a_folder: "a folder", place_words: "the export folder", retry_words: "export again" };
 
 pub fn midi_file_name(project_name: &str) -> String {
     format!("{}.{MIDI_ENDING}", safe_for_a_file(project_name))
+}
+
+pub fn stem_file_name(number: usize, track_name: &str) -> String {
+    format!("{number:02} {}.{STEM_ENDING}", safe_for_a_file(track_name))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StemToWrite {
+    pub track: TrackId,
+    pub file_name: String,
+}
+
+pub fn instrument_stems(project: &Project) -> Vec<StemToWrite> {
+    let numbered = project.tracks().iter().zip(1..);
+    numbered
+        .filter(|(track, _)| matches!(track.kind, TrackKind::Instrument(_)))
+        .map(|(track, number)| StemToWrite { track: track.id, file_name: stem_file_name(number, &track.name) })
+        .collect()
 }
 
 fn safe_for_a_file(name: &str) -> String {

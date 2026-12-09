@@ -1,6 +1,6 @@
 use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature, TrackId, TrackSetting};
 use saw_engine::{
-    AudioRegion, RENDER_SAMPLE_RATE, Render, SampleBuffer, Sequence, SinePerNote, Stereo, create_engine, render_stem, render_to_the_end,
+    AudioRegion, RENDER_SAMPLE_RATE, Render, SampleBuffer, Sequence, SinePerNote, Stereo, create_engine, render_stem, render_stems, render_to_the_end,
     render_to_the_end_playing_through,
 };
 
@@ -170,6 +170,19 @@ fn the_stems_of_three_tracks_below_full_scale_sum_to_the_whole_render() {
     assert!(sounds_in_its_first_quarter(bass_stem));
     assert_eq!(heard_from(drum_stem, 0, frame_of_bar(4)), 0.0, "the drums' stem holds no synth or bass");
     assert_eq!(heard_from(synth_stem, frame_of_bar(4), BAR_FRAMES_AT_120_BPM), 0.0, "the synth's stem holds no kick");
+}
+
+#[test]
+fn stems_are_padded_with_silence_to_the_longest_so_all_are_one_length() {
+    let ThreeTracks { project, synth, bass, drums } = synth_bass_and_drums_well_below_full_scale();
+    let alone = [synth, bass, drums].map(|track| render_stem(&project, track, &[]));
+    let longest = alone.iter().map(|stem| stem.frames.len()).max().unwrap_or(0);
+    assert!(alone.iter().any(|stem| stem.frames.len() < longest), "the bass held past the end rings out longer than the others");
+
+    let stems = render_stems(&project, &[synth, bass, drums], &[]);
+
+    let padded: Vec<Render> = alone.iter().map(|stem| Render { sample_rate: stem.sample_rate, frames: padded_to(stem, longest) }).collect();
+    assert_eq!(stems, padded);
 }
 
 fn set_on_project(project: &mut Project, track: TrackId, setting: TrackSetting) {

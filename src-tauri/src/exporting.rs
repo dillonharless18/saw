@@ -1,8 +1,13 @@
+use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use saw_core::export::{export_midi, midi_file_name};
+use saw_core::export::{export_file, export_midi, instrument_stems, midi_file_name, write_bytes};
 use saw_core::storage::{self, StorageError, UNTITLED};
-use tauri::AppHandle;
+use saw_core::{Project, TrackId};
+use saw_engine::{render_stems, wav_file};
+use tauri::{AppHandle, Emitter};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::files::{known_folder, projects_folder};
@@ -10,6 +15,8 @@ use crate::{AppState, lock};
 
 const EXPORT_FOLDER_SUFFIX: &str = " Export";
 const PANEL_TITLE: &str = "Export to Logic";
+const EXPORT_FINISHED: &str = "export-finished";
+const ALREADY_UNDER_WAY: &str = "An export is already under way; wait for it to finish.";
 
 #[derive(Debug, PartialEq)]
 struct ExportPanel {
@@ -27,11 +34,28 @@ fn export_panel(known: Option<&Path>, projects: Option<PathBuf>) -> ExportPanel 
     }
 }
 
-fn exported_words(folder: &Path, project_name: &str) -> String {
+fn folder_name(folder: &Path) -> String {
+    folder.file_name().unwrap_or(folder.as_os_str()).to_string_lossy().into_owned()
+}
+
+fn exporting_words(folder: &Path) -> String {
+    format!("Exporting to “{}”…", folder_name(folder))
+}
+
+fn stems_words(count: usize) -> String {
+    match count {
+        0 => "no stems".to_string(),
+        1 => "1 stem".to_string(),
+        many => format!("{many} stems"),
+    }
+}
+
+fn exported_words(folder: &Path, project_name: &str, stems: usize) -> String {
     format!(
-        "Exported to “{}”: drag “{}” into Logic.",
-        folder.file_name().unwrap_or(folder.as_os_str()).to_string_lossy(),
-        midi_file_name(project_name)
+        "Exported “{}” and {} to “{}”: drag them into Logic at bar 1.",
+        midi_file_name(project_name),
+        stems_words(stems),
+        folder_name(folder)
     )
 }
 
@@ -39,19 +63,66 @@ fn could_not_export_words(project_name: &str, error: &StorageError) -> String {
     format!("Could not export “{project_name}”: {error}")
 }
 
-fn export_into(state: &AppState, folder: &Path, project_name: &str) -> Result<String, String> {
+struct ExportUnderWay(Arc<AtomicBool>);
+
+impl ExportUnderWay {
+    fn take(exporting: &Arc<AtomicBool>) -> Option<Self> {
+        exporting.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).ok().map(|_| Self(Arc::clone(exporting)))
+    }
+}
+
+impl Drop for ExportUnderWay {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+struct ExportJob {
+    project: Project,
+    folder: PathBuf,
+    project_name: String,
+    _under_way: ExportUnderWay,
+}
+
+fn take_export(state: &AppState, folder: &Path, project_name: &str) -> Result<ExportJob, String> {
+    let under_way = ExportUnderWay::take(&state.exporting).ok_or_else(|| ALREADY_UNDER_WAY.to_string())?;
     let project = lock(&state.session, "session")?.project().clone();
-    export_midi(folder, &project, project_name).map_err(|e| could_not_export_words(project_name, &e))?;
-    Ok(exported_words(folder, project_name))
+    Ok(ExportJob { project, folder: folder.to_path_buf(), project_name: project_name.to_string(), _under_way: under_way })
+}
+
+fn run_export(job: ExportJob, put: impl Fn(&Path, &[u8]) -> io::Result<()>) -> Result<String, String> {
+    let ExportJob { project, folder, project_name, .. } = &job;
+    let failed = |error: StorageError| could_not_export_words(project_name, &error);
+    export_midi(folder, project, project_name).map_err(failed)?;
+    let stems = instrument_stems(project);
+    let tracks: Vec<TrackId> = stems.iter().map(|stem| stem.track).collect();
+    for (stem, render) in stems.iter().zip(render_stems(project, &tracks, &[])) {
+        let wav = wav_file(&render.frames, render.sample_rate);
+        export_file(folder, &stem.file_name, |unfinished| put(unfinished, &wav)).map_err(failed)?;
+    }
+    Ok(exported_words(folder, project_name, stems.len()))
 }
 
 #[tauri::command(async)]
 pub(crate) fn export_to_logic(app: AppHandle, window: tauri::WebviewWindow, state: tauri::State<'_, AppState>) -> Result<Option<String>, String> {
+    if state.exporting.load(Ordering::Acquire) {
+        return Err(ALREADY_UNDER_WAY.to_string());
+    }
     let panel = export_panel(known_folder(&state)?.as_deref(), projects_folder(&app));
     let Some(folder) = ask_where_to_export(&app, &window, &panel) else {
         return Ok(None);
     };
-    export_into(&state, &folder, &panel.project_name).map(Some)
+    let job = take_export(&state, &folder, &panel.project_name)?;
+    std::thread::Builder::new()
+        .name("export".to_string())
+        .spawn(move || {
+            let finished = run_export(job, write_bytes).unwrap_or_else(|failed| failed);
+            if let Err(error) = app.emit(EXPORT_FINISHED, finished) {
+                eprintln!("the export's end was not shown: {error}");
+            }
+        })
+        .map_err(|error| could_not_export_words(&panel.project_name, &StorageError::NotWritten(error.to_string())))?;
+    Ok(Some(exporting_words(&folder)))
 }
 
 fn ask_where_to_export(app: &AppHandle, window: &tauri::WebviewWindow, panel: &ExportPanel) -> Option<PathBuf> {
@@ -65,11 +136,125 @@ fn ask_where_to_export(app: &AppHandle, window: &tauri::WebviewWindow, panel: &E
 #[cfg(test)]
 mod tests {
     use super::*;
-    use saw_core::{Command, Hearing, midi_file};
+    use saw_core::{Clip, Command, Hearing, Note, Session, Sound, TimeSignature, midi_file};
+    use saw_engine::{Render, wav_shape};
 
     use crate::testing::{app_state_on_an_engine, demo_session, rewrite_bar_1};
 
     const RATE: u32 = 44_100;
+    const BAR: u64 = 3_840;
+    const QUARTER: u64 = BAR / 4;
+    const MODERATE: u8 = 64;
+    const A1: u8 = 33;
+    const A4: u8 = 69;
+    const KICK: u8 = 36;
+
+    fn export_into(state: &AppState, folder: &Path, name: &str) -> Result<String, String> {
+        run_export(take_export(state, folder, name)?, write_bytes)
+    }
+
+    fn names_in(folder: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        names
+    }
+
+    fn keys_bass_and_kit() -> Session {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        project.apply(Command::SetLength { bars: 2 }).unwrap();
+        let parts = [
+            ("Keys", Sound::Synth, vec![Note::new(A4, 0, BAR, MODERATE)]),
+            ("Bass", Sound::Bass, vec![Note::new(A1, BAR, 4 * BAR, MODERATE)]),
+            ("Kit", Sound::DrumKit, vec![Note::new(KICK, 0, QUARTER, MODERATE)]),
+        ];
+        for (name, sound, notes) in parts {
+            let clip = project.add_clip(Clip::midi(2 * BAR, notes));
+            let track = project.add_track_playing(name, sound);
+            project.place_clip(track, clip, 0);
+        }
+        Session::new(project)
+    }
+
+    fn stems_of(project: &Project) -> Vec<Render> {
+        let tracks: Vec<TrackId> = project.tracks().iter().map(|track| track.id).collect();
+        render_stems(project, &tracks, &[])
+    }
+
+    fn frames_in(file: &Path) -> u64 {
+        wav_shape(std::fs::File::open(file).unwrap()).unwrap().frames
+    }
+
+    const STEMS: [&str; 3] = ["01 Keys.wav", "02 Bass.wav", "03 Kit.wav"];
+
+    #[test]
+    fn an_export_writes_the_midi_file_and_a_stem_for_each_instrument_track_numbered_named_and_one_length() {
+        let session = keys_bass_and_kit();
+        let project = session.project().clone();
+        let (state, _processor) = app_state_on_an_engine(session, RATE);
+        let folder = scratch("three-stems");
+
+        let notice = export_into(&state, &folder, "Song").unwrap();
+
+        assert_eq!(notice, "Exported “Song.mid” and 3 stems to “Song Export”: drag them into Logic at bar 1.");
+        assert_eq!(names_in(&folder), ["01 Keys.wav", "02 Bass.wav", "03 Kit.wav", "Song.mid"]);
+        let lengths: Vec<u64> = STEMS.iter().map(|stem| frames_in(&folder.join(stem))).collect();
+        assert!(lengths.iter().all(|&frames| frames == lengths[0]), "every stem is {} frames: {lengths:?}", lengths[0]);
+        for (stem, render) in STEMS.iter().zip(stems_of(&project)) {
+            assert_eq!(std::fs::read(folder.join(stem)).unwrap(), wav_file(&render.frames, render.sample_rate), "{stem}");
+        }
+    }
+
+    #[test]
+    fn an_edit_made_while_the_stems_render_is_not_in_them() {
+        let (state, _processor) = app_state_on_an_engine(keys_bass_and_kit(), RATE);
+        let as_taken = state.session.lock().unwrap().project().clone();
+        let folder = scratch("edit-meanwhile");
+
+        let job = take_export(&state, &folder, "Song").unwrap();
+        state.session.lock().unwrap().edit(vec![Command::SetTempo { bpm: 60.0 }]).unwrap();
+        run_export(job, write_bytes).unwrap();
+
+        let rendered = stems_of(&as_taken);
+        let slower = stems_of(state.session.lock().unwrap().project());
+        assert_ne!(rendered[0].frames.len(), slower[0].frames.len(), "the edit changes the stems");
+        for (stem, render) in STEMS.iter().zip(rendered) {
+            assert_eq!(std::fs::read(folder.join(stem)).unwrap(), wav_file(&render.frames, render.sample_rate), "{stem}");
+        }
+        assert_eq!(std::fs::read(folder.join("Song.mid")).unwrap(), midi_file(&as_taken, "Song"));
+    }
+
+    #[test]
+    fn a_second_export_while_one_is_rendering_is_refused_and_one_after_it_is_taken() {
+        let (state, _processor) = app_state_on_an_engine(keys_bass_and_kit(), RATE);
+        let folder = scratch("twice");
+
+        let rendering = take_export(&state, &folder, "Song").unwrap();
+
+        assert_eq!(take_export(&state, &folder, "Song").err(), Some(ALREADY_UNDER_WAY.to_string()));
+        run_export(rendering, write_bytes).unwrap();
+        assert!(take_export(&state, &folder, "Song").is_ok());
+    }
+
+    #[test]
+    fn a_failure_on_the_second_stem_leaves_no_file_of_its_name_and_writes_no_stem_after_it() {
+        let (state, _processor) = app_state_on_an_engine(keys_bass_and_kit(), RATE);
+        let folder = scratch("second-stem-fails");
+        let stems_put = std::cell::Cell::new(0);
+        let second_fails_half_written = |unfinished: &Path, bytes: &[u8]| {
+            stems_put.set(stems_put.get() + 1);
+            if stems_put.get() < 2 {
+                return write_bytes(unfinished, bytes);
+            }
+            std::fs::write(unfinished, &bytes[..bytes.len() / 2])?;
+            Err(io::Error::other("the disk is full"))
+        };
+
+        let failed = run_export(take_export(&state, &folder, "Song").unwrap(), second_fails_half_written);
+
+        assert_eq!(failed, Err("Could not export “Song”: it could not be written: the disk is full".to_string()));
+        assert_eq!(names_in(&folder), ["01 Keys.wav", "Song.mid"]);
+        assert!(take_export(&state, &folder, "Song").is_ok(), "a failed export is no longer under way");
+    }
 
     fn scratch(test: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("saw-exporting-{}-{test}", std::process::id()));
@@ -100,7 +285,13 @@ mod tests {
 
     #[test]
     fn an_export_names_the_folder_and_the_file_to_drag_or_says_why_it_failed() {
-        assert_eq!(exported_words(Path::new("/Music/SAW/Song Export"), "Song"), "Exported to “Song Export”: drag “Song.mid” into Logic.");
+        assert_eq!(exporting_words(Path::new("/Music/SAW/Song Export")), "Exporting to “Song Export”…");
+        assert_eq!(
+            exported_words(Path::new("/Music/SAW/Song Export"), "Song", 3),
+            "Exported “Song.mid” and 3 stems to “Song Export”: drag them into Logic at bar 1."
+        );
+        assert_eq!(stems_words(1), "1 stem");
+        assert_eq!(stems_words(0), "no stems");
         assert_eq!(
             could_not_export_words("Song", &StorageError::NotWritten("the disk is full".to_string())),
             "Could not export “Song”: it could not be written: the disk is full"
@@ -122,7 +313,7 @@ mod tests {
 
         let notice = export_into(&state, &folder, "Song").unwrap();
 
-        assert_eq!(notice, "Exported to “Song Export”: drag “Song.mid” into Logic.");
+        assert_eq!(notice, "Exported “Song.mid” and 1 stem to “Song Export”: drag them into Logic at bar 1.");
         assert_eq!(as_it_was(&state), before);
         assert_eq!(before.3, Some(proposal));
         assert_eq!(std::fs::read(folder.join("Song.mid")).unwrap(), midi_file(&before.4, "Song"));

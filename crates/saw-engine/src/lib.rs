@@ -77,7 +77,7 @@ pub use keyboard::{FakeKeyboard, InputId, KeptOpen, KeyboardInput, Keyboards, Ke
 pub use live::LiveKeys;
 pub use mic::DefaultMic;
 pub use midi::{KeyEvent, MidiReader};
-pub use offline::{RENDER_SAMPLE_RATE, Render, render_offline, render_stem, render_to_the_end, render_to_the_end_playing_through};
+pub use offline::{RENDER_SAMPLE_RATE, Render, render_offline, render_stem, render_stems, render_to_the_end, render_to_the_end_playing_through};
 pub use peaks::{FRAMES_A_PEAK, Peak, peaks_of};
 pub use pool::{AudioId, AudioPool, FilePeaks, FileToRead, READERS_AT_ONCE, Reading};
 pub use recording::{Recorded, RecordedNote, RecordedNotes};

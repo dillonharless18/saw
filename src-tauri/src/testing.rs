@@ -72,6 +72,7 @@ pub(crate) fn app_state_on_an_engine(session: Session, sample_rate: u32) -> (App
         editor: Arc::default(),
         audio: Mutex::new(AudioPool::new(sample_rate)),
         audio_picks: Mutex::default(),
+        exporting: Arc::default(),
         sample_rate,
     };
     (state, processor)

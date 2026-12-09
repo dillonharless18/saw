@@ -534,6 +534,7 @@ export interface Bridge {
   saveProject(saveAs: boolean): Promise<NamedProject | null>;
   openProject(): Promise<OpenedProject | null>;
   exportToLogic(): Promise<string | null>;
+  onExportFinished(callback: (notice: string) => void): Unsubscribe;
   pickAudio(): Promise<AudioPicked | null>;
   importAudio(pick: AudioPick, trackId: TrackId | null, bar: number): Promise<EditResult>;
   audioPeaks(fileKey: AudioFileKey): Promise<PeaksView | null>;
@@ -642,6 +643,7 @@ export const tauriBridge: Bridge = {
   saveProject: (saveAs) => invoke<NamedProject | null>("save_project", { saveAs }),
   openProject: () => invoke<OpenedProject | null>("open_saved_project"),
   exportToLogic: () => invoke<string | null>("export_to_logic"),
+  onExportFinished: (callback) => subscribe<string>("export-finished", callback),
   pickAudio: () => invoke<AudioPicked | null>("pick_audio"),
   importAudio: (pick, trackId, bar) => invoke<EditResult>("import_audio", { pick, trackId, bar }),
   audioPeaks: (fileKey) => invoke<PeaksView | null>("audio_peaks", { fileKey }),

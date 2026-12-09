@@ -95,7 +95,6 @@ export interface ClipToFind {
   tick: Tick;
 }
 
-
 const inWords = ({ startBar, endBar }: Bars) => (startBar === endBar ? `bar ${startBar}` : `bars ${startBar} to ${endBar}`);
 
 const FIRST_BEAT = 1;
@@ -213,7 +212,11 @@ export function whereTheClipIs(change: ViewChange, whole: ProjectView, showing: 
 export const isBars = (select: ViewChangeSelecting<object>["select"]): select is PitchesInBars =>
   typeof select === "object" && select !== null && "startBar" in select;
 
-const refuseBarsToShowOutside = (whole: ProjectView, toShow: Bars | null) => toShow === null || ticksOfBars(whole, toShow);
+function refuseBarsOutside(whole: ProjectView, bars: Bars): void {
+  ticksOfBars(whole, bars);
+}
+
+const refuseBarsToShowOutside = (whole: ProjectView, toShow: Bars | null) => toShow === null || refuseBarsOutside(whole, toShow);
 
 export function trackToFindNotesOn(change: Pick<ViewChange, "track" | "bars">, whole: ProjectView, showing: TrackId | null): TrackId {
   const onTrack = trackInEditorAfter(change.track, whole, showing);
@@ -223,7 +226,7 @@ export function trackToFindNotesOn(change: Pick<ViewChange, "track" | "bars">, w
 
 export function trackToSelectBarsOn(change: Pick<ViewChange, "track" | "bars">, whole: ProjectView, showing: TrackId | null, bars: Bars): TrackId {
   const trackId = trackToFindNotesOn(change, whole, showing);
-  ticksOfBars(whole, bars);
+  refuseBarsOutside(whole, bars);
   return trackId;
 }
 

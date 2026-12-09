@@ -24,6 +24,10 @@ _Avoid_: Live note event, MIDI note, input note
 Any MIDI input SAW has open, a virtual one included, whose keys play as live keys: those there at launch, and any plugged in since, until it is pulled out. The toolbar names it; the code calls the inputs opened `Keyboards` and the log says `midi input`.
 _Avoid_: MIDI device, controller, port
 
+**Beat**:
+One count of the meter: a quarter note in 4/4, an eighth note in 6/8 (`ticks_per_beat`). A position inside a bar, for the cycle and for a selection Claude makes in bars, is given as a beat counted from 1, the last beat included; Claude gives 0 for the bar line at the start or the whole bar at the end. The core reads bars and beats into ticks with `BarsAndBeats`, and refuses a beat past the meter or a start after the end within one bar.
+_Avoid_: Count (the metronome's word for the beat it clicks), step (a Grid step)
+
 **Metronome**:
 A click on every count of the meter while the transport runs (quarters in 4/4, eighths in 6/8), the first count of each bar louder and higher. It is heard through the master volume and the limiter only: no track's fader, mute, solo, pan or send reaches it, it is not in the reverb, and it is never in an export. It is switched on and off with K or the Metronome button; the switch is saved with the project, off in a new one, and is not an undo step. The engine calls each beat a `Count`, accented or plain, and the sound struck on it a `Click`.
 _Avoid_: Click track, beat, tick (a tick is the project's smallest step of time)

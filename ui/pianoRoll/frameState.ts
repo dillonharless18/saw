@@ -1,4 +1,4 @@
-import { fitted, follow, isFitted, keepInside, ranOffView, showing, wheelView, type View, type ViewLimits, type Wheel } from "./view";
+import { fitted, follow, isFitted, keepInside, ranOffView, showing, START_TICK, wheelView, type View, type ViewLimits, type Wheel } from "./view";
 
 export interface FrameState {
   view: View;
@@ -29,8 +29,6 @@ function withView(frame: FrameState, view: View): FrameState {
 function noLongerFitted(frame: FrameState): FrameState {
   return frame.fitted ? { ...frame, fitted: false } : frame;
 }
-
-const START_TICK = 0;
 
 function viewShown(view: View, show: Shown, limits: ViewLimits): View {
   if (show === "all") return fitted(limits);

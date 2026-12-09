@@ -210,7 +210,7 @@ describe("following playback", () => {
 });
 
 describe("Enter going back to the start", () => {
-  async function pressEnter(init: object = {}) {
+  async function pressEnter(init: Partial<KeyboardEventInit> = {}) {
     await act(async () => {
       fireEvent.keyDown(window, { code: "Enter", key: "Enter", ...init });
     });

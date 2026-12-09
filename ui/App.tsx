@@ -82,7 +82,8 @@ import { repeatsUnderAStart, repeatWords } from "./pianoRoll/clipLoop";
 import { clipNudge, type NudgeWay } from "./pianoRoll/clipMove";
 import { tracksToSendTo } from "./pianoRoll/clipToTrack";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
-import type { View } from "./pianoRoll/view";
+import { START_TICK, type View } from "./pianoRoll/view";
+import type { Shown } from "./pianoRoll/frameState";
 import {
   type AddNote,
   type AudioPicked,
@@ -353,7 +354,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [coreAnswers, setCoreAnswers] = useState(0);
   const [viewRequest, setViewRequest] = useState<ViewRequest>(NO_VIEW_REQUEST);
   const [inView, setInView] = useState<View | null>(null);
-  const fit = useCallback(() => setViewRequest((last) => ({ serial: last.serial + 1, show: "all" })), []);
+  const requestView = useCallback((show: Shown) => setViewRequest((last) => ({ serial: last.serial + 1, show })), []);
+  const fit = useCallback(() => requestView("all"), [requestView]);
   const [dragEffect, setDragEffect] = useState<DragEffect | null>(null);
   const [acceptedProposals, setAcceptedProposals] = useState<AcceptedProposal[]>([]);
   const [creating, setCreating] = useState(false);
@@ -600,9 +602,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   );
 
   const goToStart = useCallback(() => {
-    seek(0);
-    setViewRequest((last) => ({ serial: last.serial + 1, show: "start" }));
-  }, [seek]);
+    seek(START_TICK);
+    requestView("start");
+  }, [seek, requestView]);
 
   useEffect(() => {
     bridge.getProject().then(setWhole);
@@ -907,10 +909,10 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       if (plan.showTrack !== null) chooseTrack(plan.showTrack);
       if (plan.gridTicks !== null) setGrid(plan.gridTicks);
       const range = plan.range;
-      if (range !== null) setViewRequest((last) => ({ serial: last.serial + 1, show: range }));
+      if (range !== null) requestView(range);
       if (plan.selection !== null) setPicked(plan.selection);
     },
-    [chooseTrack],
+    [chooseTrack, requestView],
   );
 
   const changeView = useCallback(

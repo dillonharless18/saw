@@ -10,6 +10,8 @@ export interface ViewLimits {
   minSpanTicks: number;
 }
 
+export const START_TICK = 0;
+
 const spanOf = (view: View) => view.endTick - view.startTick;
 const shows = (view: View, tick: number) => tick >= view.startTick && tick < view.endTick;
 const narrowestSpan = (limits: ViewLimits) => Math.min(limits.minSpanTicks, limits.lengthTicks);

@@ -181,15 +181,15 @@ const trackOperation = operationsChecking({ track: isName, name: isName, sound: 
 
 const trimmed = (name: string | null) => (name === null ? null : name.trim());
 
-const NAMED_FIELDS = new Set(["track", "sound"]);
+const NAMED_FIELDS = new Set(["track", "sound", "name", "to_track"]);
 
 const withNamesTrimmed = (fields: Fields): Fields =>
   Object.fromEntries(Object.entries(fields).map(([field, value]) => [field, NAMED_FIELDS.has(field) && isText(value) ? value.trim() : value]));
 
 const TRACK_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Operation<TrackChange>>>>("change_track", {
-  add: trackOperation({ name: "optional", sound: "needed" }, ({ name, sound }) => ({ type: "add", name: trimmed(name), sound })),
-  duplicate: trackOperation({ track: "needed", name: "optional" }, ({ track, name }) => ({ type: "duplicate", track, name: trimmed(name) })),
-  rename: trackOperation({ track: "needed", name: "needed" }, ({ track, name }) => ({ type: "rename", track, name: name.trim() })),
+  add: trackOperation({ name: "optional", sound: "needed" }, ({ name, sound }) => ({ type: "add", name, sound })),
+  duplicate: trackOperation({ track: "needed", name: "optional" }, ({ track, name }) => ({ type: "duplicate", track, name })),
+  rename: trackOperation({ track: "needed", name: "needed" }, ({ track, name }) => ({ type: "rename", track, name })),
   delete: trackOperation({ track: "needed" }, ({ track }) => ({ type: "delete", track })),
   set_sound: trackOperation({ track: "needed", sound: "needed" }, ({ track, sound }) => ({ type: "setSound", track, sound })),
   set_glide: trackOperation(
@@ -221,21 +221,21 @@ const clipOperation = operationsChecking({
 
 const CLIP_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Operation<ClipChange>>>>("change_clip", {
   split: clipOperation({ track: "needed", bar: "needed" }, ({ track, bar }) => ({ type: "split", track, bar })),
-  rename: clipOperation({ track: "needed", bar: "needed", name: "needed" }, ({ track, bar, name }) => ({ type: "rename", track, bar, name: name.trim() })),
+  rename: clipOperation({ track: "needed", bar: "needed", name: "needed" }, ({ track, bar, name }) => ({ type: "rename", track, bar, name })),
   delete: clipOperation({ track: "needed", bar: "needed" }, ({ track, bar }) => ({ type: "delete", track, bar })),
   move: clipOperation({ track: "needed", bar: "needed", to_bar: "needed", to_track: "optional" }, ({ track, bar, to_bar, to_track }) => ({
     type: "move",
     track,
     bar,
     toBar: to_bar,
-    toTrack: trimmed(to_track),
+    toTrack: to_track,
   })),
   duplicate: clipOperation({ track: "needed", bar: "needed", to_bar: "optional", to_track: "optional" }, ({ track, bar, to_bar, to_track }) => ({
     type: "duplicate",
     track,
     bar,
     toBar: to_bar,
-    toTrack: trimmed(to_track),
+    toTrack: to_track,
   })),
   resize: clipOperation(
     { track: "needed", bar: "needed", start_bar: "optional", end_bar: "optional" },
@@ -245,10 +245,10 @@ const CLIP_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Operat
   unloop: clipOperation({ track: "needed", bar: "needed" }, ({ track, bar }) => ({ type: "unloop", track, bar })),
   create: clipOperation(
     { track: "needed", start_bar: "needed", end_bar: "needed", name: "optional" },
-    ({ track, start_bar, end_bar, name }) => ({ type: "create", track, startBar: start_bar, endBar: end_bar, name: trimmed(name) ?? "" }),
+    ({ track, start_bar, end_bar, name }) => ({ type: "create", track, startBar: start_bar, endBar: end_bar, name: name ?? "" }),
     ({ start_bar, end_bar }) => end_bar >= start_bar,
   ),
-  import: clipOperation({ track: "optional", bar: "needed" }, ({ track, bar }) => ({ type: "import", track: trimmed(track), bar })),
+  import: clipOperation({ track: "optional", bar: "needed" }, ({ track, bar }) => ({ type: "import", track, bar })),
 });
 
 function changeClip(fields: Fields, said: string): Checked<ClipChange> {
@@ -505,7 +505,7 @@ function changeTrack(fields: Fields, said: string): Checked<TrackChange> {
 const isSwitchOrLeft = orNull(isBoolean);
 
 function mixTrack(fields: Fields, said: string): Checked<MixChange> {
-  const { track, muted, soloed, volume } = fields;
+  const { track, muted, soloed, volume } = withNamesTrimmed(fields);
   if (!isName(track) || !isSwitchOrLeft(muted) || !isSwitchOrLeft(soloed) || !isVolumeOrLeft(volume) || noneAsked(muted, soloed, volume)) {
     return refusedQuoting(
       said,
@@ -513,7 +513,7 @@ function mixTrack(fields: Fields, said: string): Checked<MixChange> {
         `or "off") and volume (a whole number from 0 to ${FULL_VOLUME}); "${UNCHANGED}" leaves a switch as it is, and ${LEAVE_VOLUME} the volume.`,
     );
   }
-  return { request: { track: track.trim(), muted, soloed, volumePercent: volume } };
+  return { request: { track, muted, soloed, volumePercent: volume } };
 }
 
 const isNameOrNone = orNull(isName);

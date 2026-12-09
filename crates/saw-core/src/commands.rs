@@ -603,7 +603,7 @@ struct Shortened {
 fn shortened_words(clip: &Clip, plays: &BarSpan, shortened: &Shortened) -> String {
     let in_bars = bars_without_the_word(&shortened.hidden_in);
     let hidden = if clip.is_audio() {
-        format!("its audio in {in_bars} is hidden, not deleted")
+        audio_hidden_words(&in_bars)
     } else {
         hidden_words(shortened.hidden, &in_bars, ", not deleted")
     };

@@ -351,7 +351,7 @@ fn clip_change_asked(state: &AppState, change: ClipChangeAsked) -> Result<Settin
 
 fn mix_summary(done: &[String], undoable: bool) -> String {
     let undo = if undoable {
-        "It is saved with the project and is one undo step: the user can undo it with Command-Z or with the Undo on its card in the chat."
+        "It is saved with the project and is one undo step: the user can undo it with Command-Z, or with the Undo on its card in the chat while it is the latest change."
     } else {
         "It is saved with the project but is not an undo step: to take it back, set it back."
     };
@@ -1447,8 +1447,8 @@ mod tests {
         assert_eq!(
             mix_summary(&done, true),
             "Done: Muted \"Bass\"; Volume 60%. It took effect at once and the user sees it in the track list. It is \
-             saved with the project and is one undo step: the user can undo it with Command-Z or with the Undo on its card \
-             in the chat."
+             saved with the project and is one undo step: the user can undo it with Command-Z, or with the Undo on its card \
+             in the chat while it is the latest change."
         );
     }
 

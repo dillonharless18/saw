@@ -694,7 +694,7 @@ export function copyBarsTool(
   };
 }
 
-export function steppedMix({ step, ...made }: MixResult): SettingsResult | null {
+function steppedMix({ step, ...made }: MixResult): SettingsResult | null {
   return step === null ? null : { ...made, step };
 }
 

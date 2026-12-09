@@ -347,7 +347,7 @@ describe("a track Claude mutes", () => {
     expect(within(await card()).getByText(/Undone/)).toBeTruthy();
   });
 
-  it("gives a solo and a volume change each a card worded as the other settings cards are", async () => {
+  it("gives a solo and a volume change each a card worded as the other settings cards are, the newest one keeping the Undo", async () => {
     const bridge = createFakeBridge(project);
     bridge.mixChangesUndoable = true;
     const solosAndTurnsDown: Script[] = [asks(mixCall("m1", { soloed: true })), asks(mixCall("m2", { volume: 60 })), says("Soloed and turned down.")];

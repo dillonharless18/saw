@@ -429,7 +429,7 @@ fn the_context_tells_the_model_which_tracks_notes_are_not_drawn_behind_others() 
 }
 
 #[test]
-fn unsoloing_a_track_says_it_is_no_longer_soloed() {
+fn unsoloing_a_track_says_it_is_unsoloed() {
     let (mut s, _) = synth_bass_and_lead();
     s.mix_track(MixChange { soloed: Some(true), ..asking_nothing_of("Bass") }).unwrap();
 

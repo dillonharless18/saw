@@ -9,6 +9,7 @@ import type {
   ClipChange,
   ClipView,
   MixChange,
+  MixResult,
   AcceptResult,
   Bridge,
   EditCommand,
@@ -58,7 +59,6 @@ import type {
   VariationView,
   WhySetAside,
   WriteResult,
-  MixResult,
 } from "../bridge";
 import { HARD_SIDE, PAN_CENTRE, panInWords } from "../pan";
 import { MOST_SENT, NOTHING_SENT } from "../reverbSend";
@@ -642,12 +642,13 @@ function listenedBy<T>(setEmit: (emit: (value: T) => void) => void) {
   };
 }
 
-function mixLines({ track, muted, soloed, volumePercent }: MixChange, wasPercent: number): string[] {
+function mixLines({ track, muted, soloed, volumePercent }: MixChange, was: TrackView | undefined): string[] {
   const named = `"${track}"`;
+  const wasPercent = Math.round(((was?.volume ?? REST_VOLUME) / REST_VOLUME) * 100);
   return [
-    muted === null ? null : `${muted ? "Muted" : "Unmuted"} ${named}`,
-    soloed === null ? null : `${soloed ? "Soloed" : "Unsoloed"} ${named}`,
-    volumePercent === null ? null : `Volume ${named} ${wasPercent}% → ${volumePercent}%`,
+    muted === null || muted === was?.muted ? null : `${muted ? "Muted" : "Unmuted"} ${named}`,
+    soloed === null || soloed === was?.soloed ? null : `${soloed ? "Soloed" : "Unsoloed"} ${named}`,
+    volumePercent === null || volumePercent === wasPercent ? null : `Volume ${named} ${wasPercent}% → ${volumePercent}%`,
   ].filter((line) => line !== null);
 }
 
@@ -1144,8 +1145,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         ...(change.soloed === null ? {} : { soloed: change.soloed }),
         ...(change.volumePercent === null ? {} : { volume: (change.volumePercent / 100) * REST_VOLUME }),
       };
-      const was = afterMixing.tracks.find(named(change.track));
-      const changes = mixLines(change, Math.round(((was?.volume ?? REST_VOLUME) / REST_VOLUME) * 100));
+      const changes = mixLines(change, afterMixing.tracks.find(named(change.track)));
       afterMixing = { ...afterMixing, unsaved: true, tracks: afterMixing.tracks.map((t) => (t.name === change.track ? { ...t, ...set } : t)) };
       const summary = `Done: "${change.track}" set.`;
       if (!fake.mixChangesUndoable) return { summary, changes, step: null, project: afterMixing };

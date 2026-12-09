@@ -242,20 +242,31 @@ impl Clip {
         matches!(self.content, ClipContent::Midi { .. })
     }
 
-    pub(crate) fn split_at(&self, played: Range<u64>, clip_tick: u64) -> Option<(Clip, Clip)> {
-        self.can_shift_what_it_plays().then(|| self.split_notes_at(played, clip_tick))
+    pub(crate) fn split_at(&self, played: Range<u64>, clip_tick: u64) -> SplitParts {
+        match &self.content {
+            ClipContent::Midi { .. } => self.split_notes_at(played, clip_tick),
+            ClipContent::Audio(_) => self.split_audio_at(played, clip_tick),
+        }
     }
 
-    fn split_notes_at(&self, played: Range<u64>, clip_tick: u64) -> (Clip, Clip) {
+    fn split_notes_at(&self, played: Range<u64>, clip_tick: u64) -> SplitParts {
         let (kept, moved): (Vec<_>, Vec<_>) = self.notes().iter().copied().partition(|(_, note)| note.start_tick < clip_tick);
-        let first = Clip {
+        let before = Clip {
             length_ticks: clip_tick - played.start,
             content: ClipContent::Midi { notes: kept },
             ..self.clone()
         };
         let moved_back = moved.into_iter().map(|(_, note)| Note { start_tick: note.start_tick - clip_tick, ..note }).collect();
-        let second = Clip::midi(played.end - clip_tick, moved_back).named(&self.name);
-        (first, second)
+        let after = Clip::midi(played.end - clip_tick, moved_back).named(&self.name);
+        SplitParts { before, after, after_plays_from: 0 }
+    }
+
+    fn split_audio_at(&self, played: Range<u64>, clip_tick: u64) -> SplitParts {
+        SplitParts {
+            before: Clip { length_ticks: clip_tick - played.start, ..self.clone() },
+            after: Clip { length_ticks: played.end - clip_tick, ..self.clone() },
+            after_plays_from: clip_tick,
+        }
     }
 
     pub(crate) fn with_notes_later_by(&self, ticks: u64) -> Option<Clip> {
@@ -317,6 +328,13 @@ impl Clip {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct SplitParts {
+    pub(crate) before: Clip,
+    pub(crate) after: Clip,
+    pub(crate) after_plays_from: u64,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ClipId(pub u32);
 
@@ -344,8 +362,8 @@ impl ClipPlacement {
         (self.start_tick + clip_tick).saturating_sub(self.offset_ticks)
     }
 
-    pub(crate) fn part_after(self, clip: ClipId, clip_tick: u64) -> Self {
-        ClipPlacement::at(clip, self.to_timeline(clip_tick))
+    pub(crate) fn part_after(self, clip: ClipId, clip_tick: u64, plays_from: u64) -> Self {
+        ClipPlacement { offset_ticks: plays_from, ..ClipPlacement::at(clip, self.to_timeline(clip_tick)) }
     }
 
     pub(crate) fn clip_ticks(self, length_ticks: u64) -> Range<u64> {

@@ -85,3 +85,56 @@ fn an_audio_clip_moved_to_bar_6_plays_from_bar_6_and_is_silent_where_it_was() {
     assert!(loudest_frame(&render.frames).abs_diff(bar_6 + click_after_the_source_start) <= WITHIN_FRAMES);
     assert!(render.frames[..bar_6 as usize].iter().all(|frame| frame.left.abs() < HEARD && frame.right.abs() < HEARD));
 }
+
+const TONE: &str = "audio/tone.wav";
+const TONE_SECONDS: usize = 6;
+const TONE_HZ: f32 = 441.0;
+const EDGE_FADE_FRAMES: usize = (0.003 * RENDER_SAMPLE_RATE as f64) as usize;
+
+fn a_tone() -> Vec<Stereo> {
+    let rate = RENDER_SAMPLE_RATE as f32;
+    (0..TONE_SECONDS * RENDER_SAMPLE_RATE as usize)
+        .map(|frame| {
+            let level = 0.5 * (std::f32::consts::TAU * TONE_HZ * frame as f32 / rate).sin();
+            Stereo { left: level, right: level }
+        })
+        .collect()
+}
+
+fn a_tone_over_bars_1_to_2(folder: &std::path::Path) -> (Project, AudioPool) {
+    std::fs::write(folder.join(TONE), wav_file(&a_tone(), RENDER_SAMPLE_RATE)).unwrap();
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    project.apply(Command::SetLength { bars: 4 }).unwrap();
+    let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
+    let source = AudioSource { file: TONE.to_string(), start_frame: 0, frames: (TONE_SECONDS * RENDER_SAMPLE_RATE as usize) as u64, rate: RENDER_SAMPLE_RATE };
+    let tone = project.add_clip(Clip::audio(2 * BAR, source));
+    project.place_clip(vocals, tone, 0);
+    let pool = AudioPool::new(RENDER_SAMPLE_RATE);
+    pool.read(AudioId::new(TONE), folder.join(TONE)).finished().unwrap();
+    (project, pool)
+}
+
+fn rendered(project: &Project, pool: &AudioPool) -> Vec<Stereo> {
+    render_to_the_end(project, &audio_regions(project, RENDER_SAMPLE_RATE, |id| pool.buffer(id))).frames
+}
+
+#[test]
+fn a_split_audio_clip_plays_its_file_on_from_the_cut_as_it_did_whole_fading_out_and_in_over_three_ms_at_the_cut() {
+    let folder = written_in_a_folder_of_its_own("split");
+    let (mut project, pool) = a_tone_over_bars_1_to_2(&folder);
+    let whole = rendered(&project, &pool);
+    let tone = project.tracks()[0].placements[0].clip;
+
+    project.apply(Command::SplitClip { clip: tone, bar: 2 }).unwrap();
+    let split = rendered(&project, &pool);
+
+    let cut = (BAR * FRAMES_A_TICK) as usize;
+    let around_the_cut = cut - EDGE_FADE_FRAMES..cut + EDGE_FADE_FRAMES;
+    assert_eq!(split.len(), whole.len());
+    let differs = (0..whole.len()).filter(|frame| split[*frame] != whole[*frame]).collect::<Vec<_>>();
+    assert!(differs.iter().all(|frame| around_the_cut.contains(frame)), "differs outside the fades: {:?}", differs.iter().find(|frame| !around_the_cut.contains(frame)));
+    assert!(split[cut].left.abs() < HEARD && split[cut - 1].left.abs() < 0.5 / EDGE_FADE_FRAMES as f32, "silent at the cut");
+    let quieter_towards_the_cut = |from: usize| split[from].left.abs() <= whole[from].left.abs();
+    assert!(around_the_cut.clone().all(quieter_towards_the_cut));
+    assert!(whole[cut - 5..cut + 5].iter().any(|frame| frame.left.abs() > 0.1), "the whole clip is heard at the cut");
+}

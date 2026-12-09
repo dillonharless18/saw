@@ -220,29 +220,12 @@ fn undoing_or_redoing_a_clip_of_notes_move_or_delete_still_asks_with_a_proposal_
     assert!(takes.session.would_set_aside(&HandStep::Redo));
 }
 
-fn refused_split_of_the_verse() -> String {
-    "the audio clip \"Verse take\" (bars 1 to 4) on \"Vocals\" cannot be split or trimmed yet".to_string()
-}
-
 fn refused_earlier_start_of_the_chorus() -> String {
     "the audio clip \"Chorus take\" (bars 9 to 12) on \"Vocals\" cannot be split or trimmed yet, so it cannot start before its audio does".to_string()
 }
 
 fn chorus_from(chorus: ClipId, start_tick: u64) -> Command {
     Command::ResizeClip { clip: chorus, start_tick, end_tick: BAR_9 + FOUR_BARS }
-}
-
-#[test]
-fn an_audio_clip_split_by_hand_or_by_claude_is_refused_and_nothing_changes() {
-    let mut takes = a_synth_and_two_takes();
-    let before = takes.session.project().clone();
-
-    let by_hand = refused_changing_nothing(&mut takes.session, vec![Command::SplitClip { clip: takes.verse, bar: 3 }]);
-    let by_claude = claude(&mut takes, ClipChange::Split { track: "Vocals", bar: 3 });
-
-    assert_eq!(by_hand, refused_split_of_the_verse());
-    assert_eq!(by_claude, Err(format!("nothing was changed: {}", refused_split_of_the_verse())));
-    assert_eq!(takes.session.project(), &before);
 }
 
 #[test]

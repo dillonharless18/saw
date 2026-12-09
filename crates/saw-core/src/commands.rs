@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use crate::{
     AudioOnto, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, PluginRef, Project, Sound, TimeSignature, Track, TrackId, TrackKind,
-    clip_name, clip_spans, in_order, track_name,
+    SplitParts, clip_name, clip_spans, in_order, track_name,
 };
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
 use crate::pan::{HARD_SIDE, Pan};
@@ -200,7 +200,10 @@ impl Command {
             | Command::SetTrackSend { .. }
             | Command::SetTrackSetting { .. }
             | Command::DuplicateTrack { .. } => true,
-            Command::DeleteClip { clip } | Command::MoveClip { clip, .. } | Command::DuplicateClip { clip, .. } => project.is_audio_clip(*clip),
+            Command::DeleteClip { clip }
+            | Command::MoveClip { clip, .. }
+            | Command::DuplicateClip { clip, .. }
+            | Command::SplitClip { clip, .. } => project.is_audio_clip(*clip),
             Command::RestoreClips { tracks, clips } => project.restores_audio_alone(tracks, clips),
             Command::AddNote { .. }
             | Command::MoveNotes { .. }
@@ -213,7 +216,6 @@ impl Command {
             | Command::RemoveTrack { .. }
             | Command::RestoreTrack { .. }
             | Command::RestoreNotes { .. }
-            | Command::SplitClip { .. }
             | Command::ResizeClip { .. }
             | Command::LoopClip { .. }
             | Command::CreateClip { .. }
@@ -279,7 +281,6 @@ fn gap_around(tick: u64, clip_spans: &[Range<u64>], project_end: u64) -> Range<u
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AudioCut {
     LandingInside,
-    Split,
     EarlierStart,
 }
 
@@ -473,7 +474,6 @@ impl fmt::Display for CommandError {
                 quoted_name(track),
                 match asked {
                     AudioCut::LandingInside => ", so no clip can land inside it or over its start; land over its end or all of it, or in bars with no clip",
-                    AudioCut::Split => "",
                     AudioCut::EarlierStart => ", so it cannot start before its audio does",
                 }
             ),
@@ -1370,8 +1370,7 @@ impl Project {
             .split_point_in(placement, whole.length_ticks, bar)
             .ok_or_else(|| self.not_a_split_point(track, placement, bar))?;
         self.check_ids_left(1)?;
-        let on = &self.tracks[self.track_index(track)?];
-        let parts = whole.split_at(placement.clip_ticks(whole.length_ticks), clip_tick).ok_or_else(|| self.cuts_into_audio_refused(on, placement, AudioCut::Split))?;
+        let parts = whole.split_at(placement.clip_ticks(whole.length_ticks), clip_tick);
         self.put_in_two_parts(track, placement, parts, clip_tick)
     }
 
@@ -1588,10 +1587,10 @@ impl Project {
                     let after_id = ids_after.next().expect("an id is drawn for each part after");
                     let (place, clip) = self.place_and_clip(placement.clip);
                     let played = placement.clip_ticks(clip.length_ticks);
-                    let (before, after) = clip.split_at(played.clone(), after_starts).expect("cut_on refuses a cut into audio");
-                    let before = Clip { length_ticks: ends_at - played.start, ..before };
-                    changed.extend(two_parts_in_the_list(place, (placement.clip, before), (after_id, after)));
-                    let after_placed = placement.part_after(after_id, after_starts);
+                    let parts = clip.split_at(played.clone(), after_starts);
+                    let before = Clip { length_ticks: ends_at - played.start, ..parts.before };
+                    let after_placed = placement.part_after(after_id, after_starts, parts.after_plays_from);
+                    changed.extend(two_parts_in_the_list(place, (placement.clip, before), (after_id, parts.after)));
                     placements = with_placements_in_order(&placements, &[after_placed]);
                 }
                 Cut::Trimmed { placement, starts_at } => {
@@ -1758,12 +1757,12 @@ impl Project {
         after_its_start.then_some(clip_tick)
     }
 
-    fn put_in_two_parts(&mut self, track: TrackId, placement: ClipPlacement, (first, second): (Clip, Clip), clip_tick: u64) -> Result<Applied, CommandError> {
+    fn put_in_two_parts(&mut self, track: TrackId, placement: ClipPlacement, parts: SplitParts, clip_tick: u64) -> Result<Applied, CommandError> {
         let clip = placement.clip;
         let place = self.place_of_clip(clip).expect("a placed clip is in the list");
-        let second_part = placement.part_after(ClipId(self.fresh_id()), clip_tick);
+        let second_part = placement.part_after(ClipId(self.fresh_id()), clip_tick, parts.after_plays_from);
         let placements = with_part_after(&self.tracks[self.track_index(track)?].placements, clip, second_part);
-        self.restore_clips(vec![(track, placements)], two_parts_in_the_list(place, (clip, first), (second_part.clip, second)).to_vec())
+        self.restore_clips(vec![(track, placements)], two_parts_in_the_list(place, (clip, parts.before), (second_part.clip, parts.after)).to_vec())
     }
 
     pub(crate) fn within_what_saves(&self) -> Result<(), CommandError> {

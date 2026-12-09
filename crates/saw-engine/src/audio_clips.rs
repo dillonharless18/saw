@@ -298,6 +298,40 @@ mod tests {
         assert_eq!((window.first_frame, window.end_frame), (u64::MAX, u64::MAX));
     }
 
+    fn split_at_bar_4(file_rate: u32) -> (Project, TrackId) {
+        let mut project = bars_long(8);
+        let vocals = with_audio(&mut project, BAR, 4 * BAR, source(TAKE, 4_410, 441_000, file_rate));
+        let take = project.tracks()[0].placements[0].clip;
+        project.apply(Command::SplitClip { clip: take, bar: 4 }).unwrap();
+        (project, vocals)
+    }
+
+    #[test]
+    fn the_second_part_of_a_split_reads_its_file_on_from_the_sample_the_cut_falls_on() {
+        let (project, _) = split_at_bar_4(44_100);
+        let two_bars_at_the_device = 2 * BAR as usize * FRAMES_A_TICK;
+
+        let regions = audio_regions(&project, DEVICE, every_file_known(&buffer()));
+
+        let start_at_the_device = start_at_rate(4_410, 44_100, DEVICE);
+        let read = regions.iter().map(|region| (region.start_tick, region.end_tick, region.source_start)).collect::<Vec<_>>();
+        assert_eq!(read, vec![(BAR, 3 * BAR, start_at_the_device), (3 * BAR, 5 * BAR, start_at_the_device + two_bars_at_the_device)]);
+    }
+
+    #[test]
+    fn the_second_part_of_a_split_shows_its_file_from_the_sample_the_cut_falls_on_in_the_files_own_frames() {
+        let (project, vocals) = split_at_bar_4(44_100);
+        let two_bars_in_the_file = 4 * 44_100;
+
+        let windows: Vec<AudioWindow> = project
+            .clips_on(project.tracks().iter().find(|each| each.id == vocals).unwrap())
+            .iter()
+            .map(|on| audio_window(&project, on, on.clip.audio_source().unwrap()))
+            .collect();
+
+        assert_eq!(windows.iter().map(|window| (window.first_frame, window.end_frame)).collect::<Vec<_>>(), vec![(4_410, 445_410), (4_410 + two_bars_in_the_file, 445_410)]);
+    }
+
     #[test]
     fn clips_of_notes_make_no_regions_and_name_no_files() {
         let mut project = bars_long(8);

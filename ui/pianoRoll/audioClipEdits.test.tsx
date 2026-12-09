@@ -115,6 +115,20 @@ describe("an audio clip with a proposal open", () => {
     expect(stillOpen(card)).toBeTruthy();
   });
 
+  it("is split with ⌘T at the playhead without asking, and the proposal stays open", async () => {
+    const { bridge, card } = await withAProposalOpenShowingVocals();
+    await pressBlock("Chorus take");
+    await act(async () => bridge.emitPlayhead(5 * BAR + BAR / 2));
+
+    await pressKey("t", { metaKey: true });
+
+    const split = { type: "splitClip", clipId: CHORUS_TAKE, bar: 6 };
+    expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: split }]);
+    expect(discardPrompt()).toBeNull();
+    expect(sentOfType(bridge, "splitClip")).toEqual([split]);
+    expect(stillOpen(card)).toBeTruthy();
+  });
+
   it("is renamed with a double-click without asking, and the proposal stays open", async () => {
     const { bridge, card, user } = await withAProposalOpenShowingVocals();
     await user.dblClick(blockNamed("Chorus take"));

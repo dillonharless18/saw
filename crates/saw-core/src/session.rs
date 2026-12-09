@@ -2238,8 +2238,8 @@ impl Session {
     }
 
     fn split_card(&self, placement: ClipPlacement, bar: u32) -> String {
-        let name = self.project.clip(placement.clip).map_or("", |clip| clip.name());
-        format!("Split {} {}", quoted_name(name), split_in_words(&self.project.bars_played_by(placement), bar))
+        let clip = self.project.clip(placement.clip).expect("a placed clip is in the list");
+        format!("Split {} {}", clip_words(clip), split_in_words(&self.project.bars_played_by(placement), bar))
     }
 
     pub fn write_notes(&mut self, write: NotesWrite) -> Result<&Proposal, WriteError> {

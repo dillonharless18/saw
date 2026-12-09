@@ -68,6 +68,7 @@ mod set_aside;
 mod settings;
 mod sounds;
 mod split;
+mod split_audio_clip;
 mod storage;
 mod summaries;
 mod tempo;

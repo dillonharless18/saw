@@ -1103,6 +1103,18 @@ describe("the change_clip tool", () => {
     expect(bridge.clipChanges).toEqual([{ type: "split", track: "Bass", bar: 9 }]);
   });
 
+  it("splits an audio clip as any clip, reporting the core's card, which calls it an audio clip", async () => {
+    const { bridge, applied, run } = tool();
+    const line = 'Split the audio clip "Verse take" (bars 1 to 4) into bars 1 to 2 and 3 to 4';
+    bridge.respondClipChange = () => ({ summary: `Done: ${line}.`, changes: [line], step: 1, project: emptyProject });
+
+    const result = await run(strictCall({ operation: "split", track: "Vocals", bar: 3 }));
+
+    expect(bridge.clipChanges).toEqual([{ type: "split", track: "Vocals", bar: 3 }]);
+    expect(applied).toEqual([[line]]);
+    expect(result).toBe(`Done: ${line}.`);
+  });
+
   it("renames the clip a track plays in a bar, taking every field as strict tool use sends it", async () => {
     const { bridge, applied, run } = tool();
 

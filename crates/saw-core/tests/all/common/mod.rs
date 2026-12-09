@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub mod audio_takes;
 pub mod counting;
 pub mod verse_and_chorus;
 

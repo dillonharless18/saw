@@ -1,59 +1,16 @@
 use crate::common;
 
-use common::{BAR, clips_on_track, four_four_bars_long, open_proposal_on, placed, quarter_note, refused_changing_nothing, C4};
-use saw_core::{AudioOnto, AudioSource, Clip, ClipChange, ClipId, Command, HandStep, Project, Session, Sound, TrackId, TrackKind};
+use common::audio_takes::{Takes, a_synth_and_two_takes, claude, open_proposal_id, proposal_open, source, source_of, takes_and};
+use common::{BAR, BAR_9, FOUR_BARS, clips_on_track, placed, refused_changing_nothing};
+use saw_core::{AudioOnto, Clip, ClipChange, ClipId, Command, HandStep};
 
-const FOUR_BARS: u64 = 4 * BAR;
 const BAR_3: u64 = 2 * BAR;
 const BAR_5: u64 = 4 * BAR;
 const BAR_7: u64 = 6 * BAR;
-const BAR_9: u64 = 8 * BAR;
 const BAR_14: u64 = 13 * BAR;
-
-struct Takes {
-    session: Session,
-    riff: ClipId,
-    vocals: TrackId,
-    verse: ClipId,
-    chorus: ClipId,
-}
-
-fn source(file: &str) -> AudioSource {
-    AudioSource { file: file.to_string(), start_frame: 4_410, frames: 705_600, rate: 44_100 }
-}
-
-fn verse_take() -> Clip {
-    Clip::audio(FOUR_BARS, source("audio/verse.wav")).named("Verse take")
-}
-
-fn chorus_take() -> Clip {
-    Clip::audio(FOUR_BARS, source("audio/chorus.wav")).named("Chorus take")
-}
-
-fn a_synth_and_two_takes() -> Takes {
-    takes_and(|_, _| ())
-}
-
-fn takes_and(more: impl FnOnce(&mut Project, TrackId)) -> Takes {
-    let mut project = four_four_bars_long(16);
-    let synth = project.add_track_playing("Synth", Sound::Synth);
-    let riff = project.add_clip(Clip::midi(BAR, vec![quarter_note(C4, 0)]).named("Riff"));
-    project.place_clip(synth, riff, 0);
-    let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
-    let verse = project.add_clip(verse_take());
-    let chorus = project.add_clip(chorus_take());
-    project.place_clip(vocals, verse, 0);
-    project.place_clip(vocals, chorus, BAR_9);
-    more(&mut project, vocals);
-    Takes { session: Session::new(project), riff, vocals, verse, chorus }
-}
 
 fn moved(clip: ClipId, start_tick: u64) -> Vec<Command> {
     vec![Command::MoveClip { clip, start_tick, to_track: None }]
-}
-
-fn claude(takes: &mut Takes, change: ClipChange) -> Result<Vec<String>, String> {
-    takes.session.change_clip(change).map(|made| made.changes).map_err(|refused| refused.to_string())
 }
 
 fn takes_and_a_hit_at_bar_14() -> (Takes, ClipId) {
@@ -64,18 +21,6 @@ fn takes_and_a_hit_at_bar_14() -> (Takes, ClipId) {
         hit = Some(placed);
     });
     (takes, hit.expect("the hit is placed"))
-}
-
-fn source_of(p: &Project, clip: ClipId) -> AudioSource {
-    p.clip(clip).and_then(Clip::audio_source).cloned().expect("an audio clip")
-}
-
-fn open_proposal_id(takes: &mut Takes) -> u32 {
-    open_proposal_on(&mut takes.session, "Synth", 3).id
-}
-
-fn proposal_open(takes: &Takes) -> Option<u32> {
-    takes.session.proposal().map(|open| open.id)
 }
 
 fn refused_landing_in(clip_and_bars: &str) -> String {

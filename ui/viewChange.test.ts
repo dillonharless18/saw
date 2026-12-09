@@ -170,10 +170,11 @@ describe("adding notes to the selection, or taking them out, as Claude asks", ()
     );
   });
 
-  it("refuses to add notes that are all selected already, as changing nothing", () => {
-    expect(() => byNameOn("add", [noteRef(1)], THREE_SELECTED)).toThrow(
-      'nothing was changed: every one of those notes is selected already on "Synth", so there is nothing to add.',
-    );
+  it("says the notes added were all selected already, leaving the selection as it was, as Shift-box over them does", () => {
+    const planned = byNameOn("add", [noteRef(1)], THREE_SELECTED);
+
+    expect(planned.selection).toEqual(THREE_SELECTED);
+    expect(planned.done).toEqual(['Every one of those notes was selected already on "Synth", so the selection is as it was']);
   });
 
   it("lets a selected clip go when adding notes, as a click on a note does, leaving only notes selected", () => {

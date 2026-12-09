@@ -939,6 +939,11 @@ mod tests {
         );
     }
 
+    fn as_the_page_sends(notes: &[NoteRef]) -> Vec<NoteRefDto> {
+        let sent = notes.iter().map(|r| serde_json::json!({ "clipId": r.clip.0, "noteId": r.note.0 })).collect::<Vec<_>>();
+        serde_json::from_value(serde_json::json!(sent)).expect("the page's notes")
+    }
+
     #[test]
     fn the_page_is_given_the_selection_in_the_words_claudes_context_gives_it() {
         let session = demo_session();
@@ -946,9 +951,7 @@ mod tests {
         let bar_1 = session.project().read_region(1, 1).expect("the demo has a bar 1");
         let line = bar_1.lines().find(|line| line.starts_with("1.")).expect("a note line in bar 1");
         let named = session.project().notes_named(track.id, line).expect("the core finds it");
-        let from_the_page: Vec<NoteRefDto> = serde_json::from_value(serde_json::json!(named.iter().map(|r| serde_json::json!({ "clipId": r.clip.0, "noteId": r.note.0 })).collect::<Vec<_>>())).expect("the page's notes");
-
-        assert_eq!(selection_words(&session, from_the_page), session.project().selection_in_words(&named));
+        assert_eq!(selection_words(&session, as_the_page_sends(&named)), session.project().selection_in_words(&named));
         assert!(selection_words(&session, Vec::new()).starts_with("Nothing is selected"));
     }
 

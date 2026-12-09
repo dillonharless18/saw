@@ -922,15 +922,28 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge],
   );
 
+  const pickAtOnce = useCallback((selected: Selected) => {
+    setPicked(selected);
+    latest.current.onScreen = { ...latest.current.onScreen, selected };
+  }, []);
+
+  const showAtOnce = useCallback(
+    (trackId: TrackId) => {
+      chooseTrack(trackId);
+      latest.current = { ...latest.current, shownTrack: trackId, onScreen: { ...latest.current.onScreen, showing: trackId } };
+    },
+    [chooseTrack],
+  );
+
   const showPlannedView = useCallback(
     (plan: ViewPlan) => {
-      if (plan.showTrack !== null) chooseTrack(plan.showTrack);
+      if (plan.showTrack !== null) showAtOnce(plan.showTrack);
       if (plan.gridTicks !== null) setGrid(plan.gridTicks);
       const range = plan.range;
       if (range !== null) requestView(range);
-      if (plan.selection !== null) setPicked(plan.selection);
+      if (plan.selection !== null) pickAtOnce(plan.selection);
     },
-    [chooseTrack, requestView],
+    [showAtOnce, requestView, pickAtOnce],
   );
 
   const changeView = useCallback(
@@ -947,7 +960,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         }
       }
       showPlannedView(plan);
-      if (plan.selection !== null) latest.current.onScreen = { ...latest.current.onScreen, selected: plan.selection };
       return { done: [...plan.done, ...told], selection: plan.selection };
     },
     [bridge, settingsCallsFor, showPlannedView],

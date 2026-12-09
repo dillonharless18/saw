@@ -527,6 +527,24 @@ describe("the view Claude changes", () => {
     expect(bridge.transformCalls.map((request) => request.notes)).toEqual([[ref(low), ref(high)]]);
   });
 
+  it("adds only on the track the call before showed, even before the editor has drawn it, so a selection never mixes tracks", async () => {
+    const bassNote = { clipId: 2, noteId: 1, trackId: BASS, pitch: 40, startTick: 0, durationTicks: 960, velocity: 100 };
+    const bridge = createFakeBridge({ ...project, tracks: [...project.tracks, track(BASS, "Bass", { sound: "bass" })], notes: [...project.notes, bassNote] });
+    const { provider, user } = await renderApp(
+      [
+        asks(viewCall("v1", { track: "Bass", select: "bars", select_start_bar: 1, select_end_bar: 1 }), viewCall("v2", { select: "notes", select_notes: "1.1.000 D3", select_how: "add" })),
+        says("The bass."),
+      ],
+      bridge,
+    );
+
+    await askClaude(user, "select the bass in bar 1 and add the D", "The bass.");
+
+    expect(showing()).toBe("Bass");
+    expect(screen.getByText("1 note selected")).toBeTruthy();
+    expect(provider.requests[1].messages.at(-1)).toMatchObject({ role: "toolResults", results: [{ callId: "v1", isError: false }, { callId: "v2", isError: true }] });
+  });
+
   it("selects on the track it is asked to show, in one call", async () => {
     const bassNote = { clipId: 2, noteId: 1, trackId: BASS, pitch: 40, startTick: 0, durationTicks: 960, velocity: 100 };
     const bridge = createFakeBridge({

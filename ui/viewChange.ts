@@ -1,4 +1,5 @@
 import { NOTHING_SELECTED, sameNote, type BarsAndBeats, type ClipId, type LeftAsItIs, type NoteRef, type ProjectView, type RecordInput, type Selected, type Tick, type TrackId, type TrackSetting, type TrackView } from "./bridge";
+import type { OnScreen } from "./editorAsked";
 import type { TickRange } from "./pianoRoll/geometry";
 import { barOf } from "./pianoRoll/noteText";
 import { quotedName } from "./quotedName";
@@ -297,19 +298,15 @@ function notesFoundInBars(whole: ProjectView, onTrack: TrackView, { bars, notes:
   return { notes: there, how: bars.how, replacedInWords: `${notesInWords(there.length, bars.pitches)} selected in ${where} of ${quotedName(onTrack.name)}` };
 }
 
-export interface OnScreenNow {
-  showing: TrackId | null;
-  selected: Selected;
-}
+type OnScreenNow = Pick<OnScreen, "showing" | "selected">;
 
 type Changing = Exclude<SelectHow, "replace">;
 
 const CHANGED_WORDS: Record<Changing, string> = { add: "added to", remove: "taken out of" };
 
-const NOTHING_TO_CHANGE: Record<Changing, (track: string) => string> = {
-  add: (track) => `every one of those notes is selected already on ${track}, so there is nothing to add`,
-  remove: (track) => `none of those notes is selected on ${track}, so there is nothing to take out`,
-};
+const NOTHING_TO_TAKE_OUT = (track: string) => `none of those notes is selected on ${track}, so there is nothing to take out`;
+
+const ALL_SELECTED_ALREADY = (track: string) => `Every one of those notes was selected already on ${track}, so the selection is as it was`;
 
 const isIn = (notes: readonly NoteRef[], note: NoteRef) => notes.some((each) => sameNote(each, note));
 
@@ -335,12 +332,10 @@ function changedSelectionPart(whole: ProjectView, onTrack: TrackView, how: Chang
   const before = selectedNotes(selected);
   const after = selectionAfter(how, before, found);
   const changed = Math.abs(after.length - before.length);
-  if (changed === 0) throw new Error(`nothing was changed: ${NOTHING_TO_CHANGE[how](quotedName(onTrack.name))}.`);
-  return {
-    selection: { notes: after },
-    selectionToTell: after,
-    done: [`${changed} note(s) ${CHANGED_WORDS[how]} the selection on ${quotedName(onTrack.name)}`],
-  };
+  const track = quotedName(onTrack.name);
+  if (changed === 0 && how === "remove") throw new Error(`nothing was changed: ${NOTHING_TO_TAKE_OUT(track)}.`);
+  const words = changed === 0 ? ALL_SELECTED_ALREADY(track) : `${changed} note(s) ${CHANGED_WORDS[how]} the selection on ${track}`;
+  return { selection: { notes: after }, selectionToTell: after, done: [words] };
 }
 
 function notesFoundPart(whole: ProjectView, onTrack: TrackView, { notes, how, replacedInWords }: NotesFound, onScreen: OnScreenNow): PlanPart {

@@ -814,7 +814,7 @@ export function setViewTool(
               `With select "bars" or "notes": "${REPLACE}" to make the notes found the selection; "add" to add them to what is selected, as Shift-box does ` +
               `("add the kick in bar 2 to that"); "remove" to take them out of it, as Shift-click does ("leave the last note out"). Adding lets go of a ` +
               `clip selected. Adding or taking out works only on the track showing, since a selection is of one track; taking out a note that is not ` +
-              `selected, or adding only notes already selected, changes nothing and is refused. The answer gives the whole selection afterwards. Otherwise "${REPLACE}".`,
+              `selected changes nothing and is refused. The answer gives the whole selection afterwards. Otherwise "${REPLACE}".`,
           },
           select_pitches: {
             type: "string",

@@ -444,7 +444,7 @@ pub struct PluginRef {
 
 impl PluginRef {
     pub(crate) fn has_no_id(&self) -> bool {
-        self.id.trim().is_empty()
+        storage::is_blank(&self.id)
     }
 }
 

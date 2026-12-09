@@ -1281,7 +1281,7 @@ fn saved_name_or<'a>(saved: Option<&'a str>, its_track: &'a str) -> &'a str {
     saved.filter(|name| !is_blank(name)).unwrap_or(its_track)
 }
 
-fn is_blank(text: &str) -> bool {
+pub(crate) fn is_blank(text: &str) -> bool {
     text.trim().is_empty()
 }
 

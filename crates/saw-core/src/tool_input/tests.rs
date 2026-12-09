@@ -437,6 +437,19 @@ fn transform_notes_refuses_a_whole_number_at_either_end_of_what_json_holds_for_e
 }
 
 #[test]
+fn transform_notes_reads_its_largest_count_at_its_coarsest_step_as_ticks_well_inside_i64_and_refuses_one_more() {
+    let on = |operation: &str, count: i64| json!({ "target": "selection", "operation": operation, "step": "1/4", "count": count, "summary": "x" });
+    for (operation, counts) in [("move", &[-32_000, 32_000][..]), ("change_length", &[-32_000, 32_000]), ("set_length", &[32_000])] {
+        for &count in counts {
+            let ticks = asked("transform_notes", on(operation, count))["transform"]["ticks"].clone();
+            assert_eq!(ticks, json!(count.signum() * 30_720_000), "{operation} {count}");
+            let one_more = count + count.signum();
+            assert!(refusal("transform_notes", on(operation, one_more)).starts_with("INVALID_INPUT: transform_notes needs"), "{operation} {one_more}");
+        }
+    }
+}
+
+#[test]
 fn each_transform_asked_for_becomes_the_cores_transform_of_the_same_name_and_amount() {
     let pairs = [
         (TransformAsked::Transpose { semitones: -3 }, Transform::Transpose { semitones: -3 }),

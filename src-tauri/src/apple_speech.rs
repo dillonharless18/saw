@@ -8,7 +8,7 @@ use objc2_avf_audio::{AVAudioFormat, AVAudioPCMBuffer};
 use objc2_foundation::{NSArray, NSError, NSString};
 use objc2_speech::{SFSpeechAudioBufferRecognitionRequest, SFSpeechRecognitionResult, SFSpeechRecognitionTask, SFSpeechRecognizer, SFSpeechRecognizerAuthorizationStatus};
 
-use crate::dictation::{Availability, Ended, Permission, Recognition, RecogniserError, Recognizer};
+use crate::dictation::{Availability, Ended, Permission, Recognition, RecognizerError, Recognizer};
 
 pub(crate) struct AppleSpeech;
 
@@ -84,13 +84,13 @@ fn result_handler(heard: Arc<Mutex<Heard>>) -> RcBlock<dyn Fn(*mut SFSpeechRecog
             }
         }
         if let Some(error) = unsafe { error.as_ref() } {
-            heard.over = Some(Ended::Error(recogniser_error(error)));
+            heard.over = Some(Ended::Error(recognizer_error(error)));
         }
     })
 }
 
-fn recogniser_error(error: &NSError) -> RecogniserError {
-    autoreleasepool(|_| RecogniserError { domain: error.domain().to_string(), code: error.code(), reason: error.localizedDescription().to_string() })
+fn recognizer_error(error: &NSError) -> RecognizerError {
+    autoreleasepool(|_| RecognizerError { domain: error.domain().to_string(), code: error.code(), reason: error.localizedDescription().to_string() })
 }
 
 fn contextual_strings(hints: &[String]) -> Retained<NSArray<NSString>> {

@@ -21,7 +21,7 @@ pub(crate) enum Availability {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct RecogniserError {
+pub(crate) struct RecognizerError {
     pub(crate) domain: String,
     pub(crate) code: isize,
     pub(crate) reason: String,
@@ -30,14 +30,14 @@ pub(crate) struct RecogniserError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Ended {
     Final,
-    Error(RecogniserError),
+    Error(RecognizerError),
 }
 
 const NO_SPEECH: (&str, isize) = ("kAFAssistantErrorDomain", 1110);
 const DICTATION_OFF: [(&str, isize); 2] = [("kLSRErrorDomain", 201), ("kLSRErrorDomain", 102)];
 const REFUSALS_THAT_END_DICTATION: usize = 2;
 
-impl RecogniserError {
+impl RecognizerError {
     fn is(&self, (domain, code): (&str, isize)) -> bool {
         self.domain == domain && self.code == code
     }
@@ -55,11 +55,23 @@ impl RecogniserError {
     }
 }
 
-fn errors_in_a_row(before: usize, ended: &Ended, heard_words: bool) -> usize {
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum NextTask {
+    StartAgain { refusals: usize },
+    Refused(RecognizerError),
+}
+
+fn next_task(refusals: usize, ended: Ended, heard_words: bool) -> NextTask {
     match ended {
-        Ended::Error(error) if !heard_words && !error.heard_no_speech() => before + 1,
-        _ => 0,
+        Ended::Error(error) if !heard_words && !error.heard_no_speech() => {
+            if refusals + 1 >= REFUSALS_THAT_END_DICTATION { NextTask::Refused(error) } else { NextTask::StartAgain { refusals: refusals + 1 } }
+        }
+        _ => NextTask::StartAgain { refusals: 0 },
     }
+}
+
+fn heard_any_words(words: Option<&str>) -> bool {
+    joined_words("", words).is_some()
 }
 
 pub(crate) trait Recognition: Send {
@@ -112,7 +124,7 @@ struct Live {
 
 enum Failure {
     Unavailable,
-    Refused(RecogniserError),
+    Refused(RecognizerError),
 }
 
 const MUSIC_TERMS: [&str; 6] = ["hi-hat", "bar", "beat", "chorus", "verse", "bpm"];
@@ -195,12 +207,12 @@ impl Live {
         }
         if let Some(ended) = self.recognition.over() {
             let words = self.recognition.words();
-            self.refusals = errors_in_a_row(self.refusals, &ended, joined_words("", words.as_deref()).is_some());
-            if let Ended::Error(error) = ended
-                && self.refusals >= REFUSALS_THAT_END_DICTATION
-            {
-                self.failure = Some(Failure::Refused(error));
-                return;
+            match next_task(self.refusals, ended, heard_any_words(words.as_deref())) {
+                NextTask::Refused(error) => {
+                    self.failure = Some(Failure::Refused(error));
+                    return;
+                }
+                NextTask::StartAgain { refusals } => self.refusals = refusals,
             }
             self.kept = joined_words(&self.kept, words.as_deref()).unwrap_or_default();
             if self.recognition.start_again() == Availability::Unavailable {
@@ -269,7 +281,7 @@ impl Dictation {
 pub(crate) mod fake {
     use std::sync::{Arc, Mutex};
 
-    use super::{Availability, Ended, Permission, Recognition, RecogniserError, Recognizer};
+    use super::{Availability, Ended, Permission, Recognition, RecognizerError, Recognizer};
 
     #[derive(Debug, Default)]
     pub(crate) struct Heard {
@@ -304,12 +316,12 @@ pub(crate) mod fake {
             self.heard.lock().unwrap().over = Some(Ended::Final);
         }
 
-        pub(crate) fn ends_the_task_with(&self, domain: &str, code: isize, reason: &str) {
-            self.heard.lock().unwrap().over = Some(Ended::Error(RecogniserError { domain: domain.to_string(), code, reason: reason.to_string() }));
+        pub(crate) fn ends_the_task_with(&self, error: RecognizerError) {
+            self.heard.lock().unwrap().over = Some(Ended::Error(error));
         }
 
-        pub(crate) fn ends_every_task_with(&self, domain: &str, code: isize, reason: &str) {
-            self.ends_the_task_with(domain, code, reason);
+        pub(crate) fn ends_every_task_with(&self, error: RecognizerError) {
+            self.ends_the_task_with(error);
             let mut heard = self.heard.lock().unwrap();
             heard.every_task_ends = heard.over.clone();
         }
@@ -413,27 +425,38 @@ mod tests {
         FakeVoice { info: InputInfo { device_name: "Mic".to_string(), sample_rate: RATE, channels: 1 }, capacity: RATE as usize, blocks: vec![block; blocks] }
     }
 
-    const SIRI_AND_DICTATION_OFF: (&str, isize, &str) = ("kLSRErrorDomain", 201, "Siri and Dictation are disabled");
-    const NO_ON_DEVICE_MODEL: (&str, isize, &str) = ("kLSRErrorDomain", 102, "Assets are not installed");
-    const RECOGNISER_FAILED: (&str, isize, &str) = ("kLSRErrorDomain", 300, "Failed to initialize recognizer");
-    const NO_SPEECH: (&str, isize, &str) = ("kAFAssistantErrorDomain", 1110, "No speech detected");
+    fn apple_error(domain: &str, code: isize, reason: &str) -> RecognizerError {
+        RecognizerError { domain: domain.to_string(), code, reason: reason.to_string() }
+    }
 
-    fn refusing_every_task((domain, code, reason): (&str, isize, &str)) -> (FakeRecognizer, Dictation) {
+    fn siri_and_dictation_off() -> RecognizerError {
+        apple_error("kLSRErrorDomain", 201, "Siri and Dictation are disabled")
+    }
+
+    fn no_on_device_model() -> RecognizerError {
+        apple_error("kLSRErrorDomain", 102, "Assets are not installed")
+    }
+
+    fn recognizer_failed() -> RecognizerError {
+        apple_error("kLSRErrorDomain", 300, "Failed to initialize recognizer")
+    }
+
+    fn no_speech_detected() -> RecognizerError {
+        apple_error("kAFAssistantErrorDomain", 1110, "No speech detected")
+    }
+
+    fn refusing_every_task(error: RecognizerError) -> (FakeRecognizer, Dictation) {
         let recognizer = FakeRecognizer::granted();
         let mut dictation = dictation(&recognizer, speaking_in_blocks(4));
         dictation.start(false, &some_hints()).unwrap();
-        recognizer.ends_every_task_with(domain, code, reason);
+        recognizer.ends_every_task_with(error);
         (recognizer, dictation)
-    }
-
-    fn error((domain, code, reason): (&str, isize, &str)) -> Ended {
-        Ended::Error(RecogniserError { domain: domain.to_string(), code, reason: reason.to_string() })
     }
 
     #[test]
     fn a_recogniser_that_refuses_every_task_because_dictation_is_off_ends_dictation_after_two() {
-        for off in [SIRI_AND_DICTATION_OFF, NO_ON_DEVICE_MODEL] {
-            let (recognizer, mut dictation) = refusing_every_task(off);
+        for off in [siri_and_dictation_off(), no_on_device_model()] {
+            let (recognizer, mut dictation) = refusing_every_task(off.clone());
 
             assert_eq!(dictation.listen(), Some(Dictated::Ended(DictationEnded::DictationOff)), "{off:?}");
             assert!(!dictation.is_listening());
@@ -444,7 +467,7 @@ mod tests {
 
     #[test]
     fn a_recogniser_that_refuses_every_task_for_another_reason_ends_dictation_with_apples_reason() {
-        let (_recognizer, mut dictation) = refusing_every_task(RECOGNISER_FAILED);
+        let (_recognizer, mut dictation) = refusing_every_task(recognizer_failed());
 
         assert_eq!(dictation.listen(), Some(Dictated::Ended(DictationEnded::Stopped("Failed to initialize recognizer".to_string()))));
         assert!(!dictation.is_listening());
@@ -456,8 +479,7 @@ mod tests {
         let mut dictation = dictation(&recognizer, speaking());
         dictation.start(false, &some_hints()).unwrap();
 
-        let (domain, code, reason) = SIRI_AND_DICTATION_OFF;
-        recognizer.ends_the_task_with(domain, code, reason);
+        recognizer.ends_the_task_with(siri_and_dictation_off());
 
         assert_eq!(dictation.listen(), None);
         assert!(dictation.is_listening());
@@ -470,8 +492,7 @@ mod tests {
         let mut dictation = dictation(&recognizer, speaking_in_blocks(4));
         dictation.start(false, &some_hints()).unwrap();
         recognizer.says("make it");
-        let (domain, code, reason) = NO_SPEECH;
-        recognizer.ends_every_task_with(domain, code, reason);
+        recognizer.ends_every_task_with(no_speech_detected());
 
         assert_eq!(dictation.listen(), Some(Dictated::Words("make it".to_string())));
         assert!(dictation.is_listening());
@@ -479,14 +500,14 @@ mod tests {
     }
 
     #[test]
-    fn only_errors_before_any_words_one_after_another_count_toward_ending_dictation() {
-        let refused = error(RECOGNISER_FAILED);
+    fn only_a_second_error_before_any_words_in_a_row_ends_dictation() {
+        let refused = || Ended::Error(recognizer_failed());
 
-        assert_eq!(errors_in_a_row(0, &refused, false), 1);
-        assert_eq!(errors_in_a_row(1, &refused, false), 2);
-        assert_eq!(errors_in_a_row(1, &refused, true), 0, "a task that heard words before its error");
-        assert_eq!(errors_in_a_row(1, &error(NO_SPEECH), false), 0);
-        assert_eq!(errors_in_a_row(1, &Ended::Final, false), 0);
+        assert_eq!(next_task(0, refused(), false), NextTask::StartAgain { refusals: 1 });
+        assert_eq!(next_task(1, refused(), false), NextTask::Refused(recognizer_failed()));
+        assert_eq!(next_task(1, refused(), true), NextTask::StartAgain { refusals: 0 }, "a task that heard words before its error");
+        assert_eq!(next_task(1, Ended::Error(no_speech_detected()), false), NextTask::StartAgain { refusals: 0 });
+        assert_eq!(next_task(1, Ended::Final, false), NextTask::StartAgain { refusals: 0 });
     }
 
     #[test]
@@ -497,10 +518,7 @@ mod tests {
 
     #[test]
     fn the_terminal_is_told_the_domain_code_and_reason() {
-        let (domain, code, reason) = SIRI_AND_DICTATION_OFF;
-        let error = RecogniserError { domain: domain.to_string(), code, reason: reason.to_string() };
-
-        assert_eq!(error.for_the_terminal(), "dictation: kLSRErrorDomain 201: Siri and Dictation are disabled");
+        assert_eq!(siri_and_dictation_off().for_the_terminal(), "dictation: kLSRErrorDomain 201: Siri and Dictation are disabled");
     }
 
     struct NoMic;

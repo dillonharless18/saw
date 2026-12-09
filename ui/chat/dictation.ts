@@ -6,7 +6,8 @@ export const SILENCE_ENDS_DICTATION_MS = 60_000;
 export const SPEECH_REFUSED = "SAW can't recognise speech: allow it in System Settings, Privacy & Security, Speech Recognition";
 export const NOT_ON_DEVICE = "This Mac can't recognise speech on the Mac itself, so dictation is off";
 export const NOT_WHILE_RECORDING = "Dictation waits until recording stops";
-export const DICTATION_FAILED = "Dictation stopped: the Mac's speech recogniser gave up";
+const DICTATION_STOPPED = "Dictation stopped: ";
+export const DICTATION_FAILED = `${DICTATION_STOPPED}the Mac's speech recogniser gave up`;
 export const DICTATION_OFF = "Dictation needs macOS Dictation turned on: System Settings, Keyboard, Dictation.";
 
 export interface Dictating {
@@ -48,4 +49,4 @@ const NOTICES: Record<Exclude<DictationRefusal, { stopped: string }>, string> = 
   dictationOff: DICTATION_OFF,
 };
 
-export const noticeFor = (why: DictationRefusal): string => (typeof why === "string" ? NOTICES[why] : `Dictation stopped: ${why.stopped}`);
+export const noticeFor = (why: DictationRefusal): string => (typeof why === "string" ? NOTICES[why] : DICTATION_STOPPED + why.stopped);

@@ -959,6 +959,12 @@ pub(crate) fn notes_starting_in(notes: &[TimelineNote], track: TrackId, (start, 
     notes.iter().filter(|n| n.track == track && (start..end).contains(&n.start_tick)).copied().collect()
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MixDone {
+    pub changes: Vec<String>,
+    pub step: Option<u64>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MixChange<'a> {
     pub track: &'a str,
@@ -1416,10 +1422,10 @@ impl Session {
     }
 
     pub fn mix_track(&mut self, change: MixChange) -> Result<Vec<String>, MixError> {
-        self.mix_track_stepped(change).map(|(done, _)| done)
+        self.mix_track_stepped(change).map(|done| done.changes)
     }
 
-    pub(crate) fn mix_track_stepped(&mut self, change: MixChange) -> Result<(Vec<String>, Option<u64>), MixError> {
+    pub(crate) fn mix_track_stepped(&mut self, change: MixChange) -> Result<MixDone, MixError> {
         let track = self.track_or(change.track, |name, known| MixError::UnknownTrack { name, known })?;
         let (id, was_percent) = (track.id, track.volume_percent());
         let as_it_is = MixError::AlreadySo {
@@ -1437,10 +1443,10 @@ impl Session {
         if changing.is_empty() {
             return Err(as_it_is);
         }
-        let done = changing.iter().map(|(_, said)| format!("{} {said}", quoted_name(change.track))).collect();
+        let changes = changing.iter().map(|(_, said)| format!("{} {said}", quoted_name(change.track))).collect();
         let settings = changing.into_iter().map(|(setting, _)| setting);
         let step = if self.mix_changes_undoable { Some(self.apply_mix_as_one_step(id, settings)) } else { self.apply_mix_outside_undo(id, settings) };
-        Ok((done, step))
+        Ok(MixDone { changes, step })
     }
 
     fn settings_that_change(&self, id: TrackId, settings: Vec<(TrackSetting, String)>) -> Vec<(TrackSetting, String)> {

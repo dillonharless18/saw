@@ -70,9 +70,9 @@ impl OutsideAgent<'_> {
     }
 
     pub fn mix_track(&mut self, change: MixChange) -> Result<Vec<String>, MixError> {
-        let (done, step) = self.session.mix_track_stepped(change)?;
-        self.session.record_app_change(AppChange::mix_change(&self.by, &done, step));
-        Ok(done)
+        let done = self.session.mix_track_stepped(change)?;
+        self.session.record_app_change(AppChange::mix_change(&self.by, &done.changes, done.step));
+        Ok(done.changes)
     }
 
     pub fn mix_changes_are_undo_steps(&self) -> bool {

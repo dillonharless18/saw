@@ -1,8 +1,12 @@
 mod common;
 
 mod allocation;
+#[cfg(target_os = "macos")]
+mod audio_unit;
+mod audio_unit_codes;
 mod fake_renders;
 mod load;
+mod macos_only;
 mod no_format_named;
 mod report;
 mod state;

@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+pub mod audio_unit;
 pub mod fake;
 mod host;
 mod plugin;

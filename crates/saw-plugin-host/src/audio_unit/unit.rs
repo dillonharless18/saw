@@ -1,0 +1,289 @@
+use std::ffi::c_void;
+use std::mem::{size_of, zeroed};
+use std::ptr::{NonNull, null_mut};
+use std::slice;
+
+use objc2_audio_toolbox::{
+    AudioComponentDescription, AudioComponentFindNext, AudioComponentInstanceDispose,
+    AudioComponentInstanceNew, AudioUnit, AudioUnitGetProperty, AudioUnitInitialize,
+    AudioUnitPropertyID, AudioUnitRender, AudioUnitRenderActionFlags, AudioUnitReset,
+    AudioUnitScope, AudioUnitSetParameter, AudioUnitSetProperty, AudioUnitUninitialize,
+    MusicDeviceMIDIEvent, kAudioUnitProperty_ClassInfo, kAudioUnitProperty_Latency,
+    kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitProperty_StreamFormat,
+    kAudioUnitProperty_TailTime, kAudioUnitScope_Global, kAudioUnitScope_Input,
+    kAudioUnitScope_Output,
+};
+use objc2_core_audio_types::{
+    AudioBuffer, AudioBufferList, AudioStreamBasicDescription, AudioTimeStamp,
+    AudioTimeStampFlags, kAudioFormatFlagIsFloat, kAudioFormatFlagIsNonInterleaved,
+    kAudioFormatFlagIsPacked, kAudioFormatLinearPCM,
+};
+use objc2_core_foundation::{
+    CFData, CFPropertyList, CFPropertyListCreateData, CFPropertyListCreateWithData,
+    CFPropertyListFormat, CFRetained,
+};
+
+use super::codes::{ComponentCodes, codes_of, frames_of, interleave, midi_of, offset_within};
+use crate::plugin::{Frame, NoteAt, Plugin, Refused, Setup};
+
+type OsStatus = i32;
+
+const NO_ERROR: OsStatus = 0;
+const FIRST_ELEMENT: u32 = 0;
+const OUTPUT_BUS: u32 = 0;
+const CHANNELS: u32 = 2;
+const BYTES_A_SAMPLE: u32 = size_of::<f32>() as u32;
+const BITS_A_BYTE: u32 = 8;
+const ONE_CHANNEL: u32 = 1;
+const NO_OPTIONS: usize = 0;
+const IMMEDIATELY: u32 = 0;
+
+#[repr(C)]
+struct StereoBufferList {
+    number_buffers: u32,
+    buffers: [AudioBuffer; CHANNELS as usize],
+}
+
+pub struct AudioUnitPlugin {
+    unit: AudioUnit,
+    sample_rate: u32,
+    most_frames: usize,
+    left: Box<[f32]>,
+    right: Box<[f32]>,
+    list: StereoBufferList,
+    sample_time: f64,
+}
+
+unsafe impl Send for AudioUnitPlugin {}
+
+fn stereo_float_at(sample_rate: u32) -> AudioStreamBasicDescription {
+    AudioStreamBasicDescription {
+        mSampleRate: f64::from(sample_rate),
+        mFormatID: kAudioFormatLinearPCM,
+        mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked | kAudioFormatFlagIsNonInterleaved,
+        mBytesPerPacket: BYTES_A_SAMPLE,
+        mFramesPerPacket: 1,
+        mBytesPerFrame: BYTES_A_SAMPLE,
+        mChannelsPerFrame: CHANNELS,
+        mBitsPerChannel: BYTES_A_SAMPLE * BITS_A_BYTE,
+        mReserved: 0,
+    }
+}
+
+fn description_of(codes: ComponentCodes) -> AudioComponentDescription {
+    AudioComponentDescription {
+        componentType: codes.kind,
+        componentSubType: codes.subtype,
+        componentManufacturer: codes.manufacturer,
+        componentFlags: 0,
+        componentFlagsMask: 0,
+    }
+}
+
+fn succeeded(status: OsStatus, step: &str) -> Result<(), Refused> {
+    if status == NO_ERROR {
+        Ok(())
+    } else {
+        Err(Refused(format!("the Audio Unit refused to {step} (OSStatus {status})")))
+    }
+}
+
+fn empty_buffer() -> AudioBuffer {
+    AudioBuffer {
+        mNumberChannels: ONE_CHANNEL,
+        mDataByteSize: 0,
+        mData: null_mut(),
+    }
+}
+
+fn byte_size_of(frames: usize) -> u32 {
+    u32::try_from(frames).unwrap_or(u32::MAX).saturating_mul(BYTES_A_SAMPLE)
+}
+
+impl AudioUnitPlugin {
+    pub fn load(name: &str, setup: Setup) -> Result<AudioUnitPlugin, Refused> {
+        let codes = codes_of(name)?;
+        let description = description_of(codes);
+        let component = unsafe { AudioComponentFindNext(null_mut(), NonNull::from(&description)) };
+        if component.is_null() {
+            return Err(Refused(format!("no Audio Unit {name:?} is installed")));
+        }
+        let mut unit: AudioUnit = null_mut();
+        succeeded(
+            unsafe { AudioComponentInstanceNew(component, NonNull::from(&mut unit)) },
+            "make an instance",
+        )?;
+        let plugin = AudioUnitPlugin {
+            unit,
+            sample_rate: setup.sample_rate,
+            most_frames: setup.most_frames_a_block,
+            left: vec![0.0; setup.most_frames_a_block].into_boxed_slice(),
+            right: vec![0.0; setup.most_frames_a_block].into_boxed_slice(),
+            list: StereoBufferList {
+                number_buffers: CHANNELS,
+                buffers: [empty_buffer(), empty_buffer()],
+            },
+            sample_time: 0.0,
+        };
+        plugin.prepare()?;
+        Ok(plugin)
+    }
+
+    pub fn set_parameter(&mut self, id: u32, value: f32) -> Result<(), Refused> {
+        succeeded(
+            unsafe { AudioUnitSetParameter(self.unit, id, kAudioUnitScope_Global, FIRST_ELEMENT, value, IMMEDIATELY) },
+            "set a parameter",
+        )
+    }
+
+    fn prepare(&self) -> Result<(), Refused> {
+        let format = stereo_float_at(self.sample_rate);
+        succeeded(
+            self.set_property(kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, &format),
+            "play stereo float at this sample rate",
+        )?;
+        let _an_instrument_has_no_input = self.set_property(kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, &format);
+        let most = u32::try_from(self.most_frames).unwrap_or(u32::MAX);
+        succeeded(
+            self.set_property(kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, &most),
+            "take blocks this long",
+        )?;
+        succeeded(unsafe { AudioUnitInitialize(self.unit) }, "initialise")
+    }
+
+    fn set_property<T>(&self, id: AudioUnitPropertyID, scope: AudioUnitScope, value: &T) -> OsStatus {
+        let size = u32::try_from(size_of::<T>()).unwrap_or(u32::MAX);
+        unsafe { AudioUnitSetProperty(self.unit, id, scope, FIRST_ELEMENT, (value as *const T).cast::<c_void>(), size) }
+    }
+
+    fn get_property<T>(&self, id: AudioUnitPropertyID, value: &mut T) -> OsStatus {
+        let mut size = u32::try_from(size_of::<T>()).unwrap_or(u32::MAX);
+        unsafe {
+            AudioUnitGetProperty(
+                self.unit,
+                id,
+                kAudioUnitScope_Global,
+                FIRST_ELEMENT,
+                NonNull::from(value).cast::<c_void>(),
+                NonNull::from(&mut size),
+            )
+        }
+    }
+
+    fn seconds_of(&self, id: AudioUnitPropertyID) -> f64 {
+        let mut seconds = 0.0_f64;
+        if self.get_property(id, &mut seconds) == NO_ERROR { seconds } else { 0.0 }
+    }
+
+    fn send(&self, notes: &[NoteAt], frames: usize) {
+        for note in notes {
+            let (status, data1, data2) = midi_of(note.event);
+            let _an_effect_takes_no_notes =
+                unsafe { MusicDeviceMIDIEvent(self.unit, status, data1, data2, offset_within(note.frame, frames)) };
+        }
+    }
+
+    fn time_stamp(&self) -> AudioTimeStamp {
+        let mut stamp: AudioTimeStamp = unsafe { zeroed() };
+        stamp.mSampleTime = self.sample_time;
+        stamp.mFlags = AudioTimeStampFlags::SampleTimeValid;
+        stamp
+    }
+
+    fn rendered_into_channels(&mut self, frames: usize) -> bool {
+        let byte_size = byte_size_of(frames);
+        self.list.number_buffers = CHANNELS;
+        self.list.buffers[0] = AudioBuffer {
+            mNumberChannels: ONE_CHANNEL,
+            mDataByteSize: byte_size,
+            mData: self.left.as_mut_ptr().cast::<c_void>(),
+        };
+        self.list.buffers[1] = AudioBuffer {
+            mNumberChannels: ONE_CHANNEL,
+            mDataByteSize: byte_size,
+            mData: self.right.as_mut_ptr().cast::<c_void>(),
+        };
+        let stamp = self.time_stamp();
+        let mut flags = AudioUnitRenderActionFlags(0);
+        let status = unsafe {
+            AudioUnitRender(
+                self.unit,
+                &mut flags,
+                NonNull::from(&stamp),
+                OUTPUT_BUS,
+                u32::try_from(frames).unwrap_or(u32::MAX),
+                NonNull::from(&mut self.list).cast::<AudioBufferList>(),
+            )
+        };
+        status == NO_ERROR && self.list.buffers.iter().all(|buffer| !buffer.mData.is_null() && buffer.mDataByteSize >= byte_size)
+    }
+
+    fn channel(&self, which: usize, frames: usize) -> &[f32] {
+        unsafe { slice::from_raw_parts(self.list.buffers[which].mData.cast::<f32>(), frames) }
+    }
+}
+
+impl Plugin for AudioUnitPlugin {
+    fn render(&mut self, notes: &[NoteAt], out: &mut [Frame]) {
+        let frames = out.len();
+        if frames == 0 || frames > self.most_frames {
+            out.fill(Frame::SILENCE);
+            return;
+        }
+        self.send(notes, frames);
+        if self.rendered_into_channels(frames) {
+            interleave(self.channel(0, frames), self.channel(1, frames), out);
+        } else {
+            out.fill(Frame::SILENCE);
+        }
+        self.sample_time += frames as f64;
+    }
+
+    fn state(&self) -> Vec<u8> {
+        let mut list: *const CFPropertyList = std::ptr::null();
+        if self.get_property(kAudioUnitProperty_ClassInfo, &mut list) != NO_ERROR {
+            return Vec::new();
+        }
+        let Some(list) = NonNull::new(list.cast_mut()) else {
+            return Vec::new();
+        };
+        let list = unsafe { CFRetained::from_raw(list) };
+        let data = unsafe {
+            CFPropertyListCreateData(None, Some(&list), CFPropertyListFormat::BinaryFormat_v1_0, NO_OPTIONS, null_mut())
+        };
+        data.map(|data| data.to_vec()).unwrap_or_default()
+    }
+
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
+        let data = CFData::from_bytes(state);
+        let list: CFRetained<CFPropertyList> =
+            unsafe { CFPropertyListCreateWithData(None, Some(&data), NO_OPTIONS, null_mut(), null_mut()) }
+                .ok_or_else(|| Refused("the Audio Unit's state is not a property list".to_string()))?;
+        let pointer: *const CFPropertyList = CFRetained::as_ptr(&list).as_ptr();
+        succeeded(
+            self.set_property(kAudioUnitProperty_ClassInfo, kAudioUnitScope_Global, &pointer),
+            "take this state",
+        )
+    }
+
+    fn latency_frames(&self) -> u32 {
+        frames_of(self.seconds_of(kAudioUnitProperty_Latency), self.sample_rate)
+    }
+
+    fn tail_frames(&self) -> u32 {
+        frames_of(self.seconds_of(kAudioUnitProperty_TailTime), self.sample_rate)
+    }
+
+    fn reset(&mut self) {
+        let _a_reset_has_nothing_to_report = unsafe { AudioUnitReset(self.unit, kAudioUnitScope_Global, FIRST_ELEMENT) };
+    }
+}
+
+impl Drop for AudioUnitPlugin {
+    fn drop(&mut self) {
+        unsafe {
+            AudioUnitUninitialize(self.unit);
+            AudioComponentInstanceDispose(self.unit);
+        }
+    }
+}

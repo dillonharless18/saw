@@ -1,4 +1,6 @@
 pub mod counting;
+#[cfg(target_os = "macos")]
+pub mod mallocs;
 
 use saw_plugin_host::{Format, Frame, Host, NoteAt, NoteEvent, Reply, Request, Setup, fake};
 

@@ -1,3 +1,5 @@
+use std::convert::Infallible;
+
 use saw_core::{Project, TrackId};
 
 use crate::wav::rounds_to_zero_in_24_bits;
@@ -64,24 +66,39 @@ fn padded_with_silence(mut render: Render, frames: usize) -> Render {
     render
 }
 
-fn rung_out(mut render_block: impl FnMut(&mut [Stereo]), end: usize, cap: usize) -> Vec<Stereo> {
-    let mut frames = vec![Stereo::SILENCE; end];
-    for block in frames.chunks_mut(OFFLINE_BLOCK_FRAMES) {
-        render_block(block);
-    }
-    ring_out_until_silent(&mut frames, render_block, end + cap);
+fn rung_out(render_block: impl FnMut(&mut [Stereo]), end: usize, cap: usize) -> Vec<Stereo> {
+    let mut frames = Vec::with_capacity(end);
+    let Ok(_) = rung_out_into(render_block, end, cap, |block| {
+        frames.extend_from_slice(block);
+        Ok::<(), Infallible>(())
+    });
     frames
 }
 
-fn ring_out_until_silent(frames: &mut Vec<Stereo>, mut render_block: impl FnMut(&mut [Stereo]), last: usize) {
-    while frames.len() < last {
-        let from = frames.len();
-        frames.resize(last.min(from + OFFLINE_BLOCK_FRAMES), Stereo::SILENCE);
-        render_block(&mut frames[from..]);
-        if is_silent(&frames[from..]) {
-            return;
+fn rung_out_into<E>(mut render_block: impl FnMut(&mut [Stereo]), end: usize, cap: usize, mut put: impl FnMut(&[Stereo]) -> Result<(), E>) -> Result<usize, E> {
+    let mut block = [Stereo::SILENCE; OFFLINE_BLOCK_FRAMES];
+    let mut rendered = 0;
+    let mut render_and_put = |frames: usize| {
+        let block = &mut block[..frames];
+        block.fill(Stereo::SILENCE);
+        render_block(block);
+        put(block).map(|()| is_silent(block))
+    };
+    while rendered < end {
+        let frames = OFFLINE_BLOCK_FRAMES.min(end - rendered);
+        render_and_put(frames)?;
+        rendered += frames;
+    }
+    let last = end + cap;
+    while rendered < last {
+        let frames = OFFLINE_BLOCK_FRAMES.min(last - rendered);
+        let silent = render_and_put(frames)?;
+        rendered += frames;
+        if silent {
+            break;
         }
     }
+    Ok(rendered)
 }
 
 fn is_silent(block: &[Stereo]) -> bool {

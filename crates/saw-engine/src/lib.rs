@@ -864,11 +864,15 @@ impl AudioProcessor {
     }
 
     fn next_click(&mut self) -> f32 {
-        let counted = self.playing && self.metronome == Metronome::On;
-        let count = if counted { self.sequence.count_at(self.position) } else { None };
+        let count = self.count_heard_now();
         let (click, sample) = self.click.struck_on(count, self.sample_rate).next();
         self.click = click;
         sample
+    }
+
+    fn count_heard_now(&self) -> Option<Count> {
+        let counted = self.playing && self.metronome == Metronome::On;
+        if counted { self.sequence.count_at(self.position) } else { None }
     }
 
     fn next_auditioned_sample(&mut self) -> Stereo {

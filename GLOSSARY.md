@@ -72,7 +72,7 @@ _Avoid_: Offline clip, broken clip
 The shape of an audio clip's sound, drawn in the audio lane and on the clip's block, lined up with the bars at any zoom. It is drawn from the file's **peaks**: the lowest and highest sample of every 256 frames, worked out once per file in the audio pool, off the main thread, the first time the clip is shown. The page names the file by a key (`fileKey`), never by its name, and draws one upright line a pixel from the peaks under it. A missing audio clip has none. Claude is not told of it.
 
 **Duplicate**:
-A new clip made from another on the same track, with its name, length and notes, under its own id, so its notes change apart from the original's. It is placed straight after the original or at a bar asked for, and cuts what it lands on as a moved clip does. Not a second placement of the same clip, and not a repeat.
+A new clip made from another on the same track, with its name, length and notes, under its own id, so its notes change apart from the original's. It is placed straight after the original or at a bar asked for, and cuts what it lands on as a moved clip does. A duplicate of an audio clip plays the same file, which stays one file in the project folder. Not a second placement of the same clip, and not a repeat.
 _Avoid_: Linked copy, clone, repeat
 
 **Resize**:

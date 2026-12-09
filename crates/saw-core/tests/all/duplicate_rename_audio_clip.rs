@@ -162,3 +162,24 @@ fn duplicating_a_clip_of_notes_still_asks_with_a_proposal_open() {
 
     assert!(takes.session.would_set_aside(&HandStep::Edit(riff_at_bar_9)));
 }
+
+#[test]
+fn an_audio_clips_duplicate_over_its_own_end_shortens_it_and_undo_brings_it_back() {
+    let mut takes = a_synth_and_two_takes();
+    let before = takes.session.project().clone();
+
+    let lines = claude(&mut takes, ClipChange::Duplicate { track: "Vocals", bar: 1, to_bar: Some(3), to_track: None });
+
+    assert_eq!(
+        lines,
+        Ok(vec![
+            "Duplicated the audio clip \"Verse take\" on \"Vocals\" to bars 3 to 6".to_string(),
+            "It cut the audio clip \"Verse take\" (bars 1 to 4) to bars 1 to 2; its audio in 3 to 4 is hidden, not deleted".to_string(),
+        ])
+    );
+    let on_vocals = placed(takes.session.project(), takes.vocals);
+    assert_eq!((on_vocals[0], on_vocals[1].1), ((takes.verse, 0, 2 * BAR), 2 * BAR));
+    assert_eq!(source_of(takes.session.project(), on_vocals[1].0), source("audio/verse.wav"));
+    takes.session.undo().unwrap();
+    assert_as_before_but_the_id_counter(takes.session.project(), &before);
+}

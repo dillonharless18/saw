@@ -54,9 +54,9 @@ whether or not it then succeeds, since the proposal was written against
 the notes as they were. The one exception is a step of one or more
 commands that all leave the notes alone: it keeps the proposal, because
 looping a few bars is how a proposal is auditioned, unless a new length
-cuts it off. Renaming a track, duplicating one and changing its sound are
-such commands too, and so are moving and deleting an audio clip and the
-undo of either, which touch only audio tracks and audio clips. A sound change to or from the drum kit on a track the
+cuts it off. Renaming a track or a clip, duplicating a track and changing its
+sound are such commands too, and so are moving, duplicating and deleting an
+audio clip and the undo of each, which touch only audio tracks and audio clips. A sound change to or from the drum kit on a track the
 proposal writes to is not: the track holds no notes yet, or the change would
 be refused, but the proposal's notes for it would then be pitches no pad
 plays, which could not be accepted, or hits read as pitches, which would mean
@@ -98,7 +98,7 @@ bars each of them took, so the bars between them stay the user's.
   names every command, with no catch-all, so a new command must say whether
   it leaves the notes alone; a test fails on an arm that names none. It
   sees the project, so a clip command can answer by the kind of clip or
-  track it touches: a move or delete of an audio clip, and a restore of
+  track it touches: a move, duplicate or delete of an audio clip, and a restore of
   clips on audio tracks alone, leave the notes alone. A
   listed command that can still change what an open proposal's notes mean
   is caught as well, in `changes_what_its_notes_mean` in `session.rs`,

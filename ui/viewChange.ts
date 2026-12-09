@@ -254,10 +254,10 @@ const clipSelectionPart = (whole: ProjectView, onTrack: TrackView, { clip }: Cho
 const isFoundByName = (select: ViewToPlan["select"]): select is NotesFoundByName =>
   typeof select === "object" && select !== null && "foundByName" in select;
 
-const namedSelectionPart = (onTrack: TrackView, { foundByName }: NotesFoundByName): PlanPart => ({
-  selection: { notes: foundByName },
-  done: [`${foundByName.length} note(s) selected on ${quotedName(onTrack.name)}`],
-});
+const notesPicked = (notes: NoteRef[], words: string): PlanPart => ({ selection: { notes }, done: [words] });
+
+const namedSelectionPart = (onTrack: TrackView, { foundByName }: NotesFoundByName): PlanPart =>
+  notesPicked(foundByName, `${foundByName.length} note(s) selected on ${quotedName(onTrack.name)}`);
 
 const pitchesNamed = (pitches: string) =>
   pitches
@@ -275,10 +275,7 @@ function notesSelectionPart(whole: ProjectView, onTrack: TrackView, { bars, note
   if (there.length === 0) {
     throw new Error(`nothing was changed: no notes start in ${where} of the track ${quotedName(onTrack.name)}, so there is nothing to select there.`);
   }
-  return {
-    selection: { notes: there },
-    done: [`${notesInWords(there.length, bars.pitches)} selected in ${where} of ${quotedName(onTrack.name)}`],
-  };
+  return notesPicked(there, `${notesInWords(there.length, bars.pitches)} selected in ${where} of ${quotedName(onTrack.name)}`);
 }
 
 function selectionPart(select: ViewToPlan["select"], whole: ProjectView, onTrack: TrackView | null): PlanPart {

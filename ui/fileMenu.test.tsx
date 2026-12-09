@@ -1,4 +1,4 @@
-// Seam: New, Open, Save, Save As and Export to Logic, chosen from the File menu in the Mac
+// Seam: New, Open, Save and Save As, chosen from the File menu in the Mac
 // menu bar, through the UI.
 //
 // The bridge is faked at the IPC boundary: `chooseFromFileMenu` plays the

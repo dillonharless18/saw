@@ -1,12 +1,11 @@
 use std::path::{Path, PathBuf};
 
 use saw_core::export::{export_midi, midi_file_name};
-use saw_core::storage::{self, StorageError};
-use saw_core::{Project, Session};
+use saw_core::storage::{self, StorageError, UNTITLED};
 use tauri::AppHandle;
 use tauri_plugin_dialog::DialogExt;
 
-use crate::files::{UNTITLED, known_folder, projects_folder};
+use crate::files::{known_folder, projects_folder};
 use crate::{AppState, lock};
 
 const EXPORT_FOLDER_SUFFIX: &str = " Export";
@@ -28,10 +27,6 @@ fn export_panel(known: Option<&Path>, projects: Option<PathBuf>) -> ExportPanel 
     }
 }
 
-fn project_to_export(session: &Session) -> Project {
-    session.project().clone()
-}
-
 fn exported_words(folder: &Path, project_name: &str) -> String {
     format!(
         "Exported to “{}”: drag “{}” into Logic.",
@@ -45,7 +40,7 @@ fn could_not_export_words(project_name: &str, error: &StorageError) -> String {
 }
 
 fn export_into(state: &AppState, folder: &Path, project_name: &str) -> Result<String, String> {
-    let project = project_to_export(&*lock(&state.session, "session")?);
+    let project = lock(&state.session, "session")?.project().clone();
     export_midi(folder, &project, project_name).map_err(|e| could_not_export_words(project_name, &e))?;
     Ok(exported_words(folder, project_name))
 }

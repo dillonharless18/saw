@@ -1420,24 +1420,33 @@ fn write_whole(folder: &Path, file_name: &str, text: &str, kind: &FileKind) -> R
     if !kind.holds(text.len() as u64) {
         return Err(StorageError::NotWritten(kind.larger_than_read()));
     }
+    write_into_folder(folder, file_name, &SAVING, |unfinished| write_and_flush_to_disk(unfinished, text.as_bytes()))
+}
+
+pub(crate) fn write_into_folder(
+    folder: &Path,
+    file_name: &str,
+    writing: &Writing,
+    put: impl FnOnce(&Path) -> std::io::Result<()>,
+) -> Result<(), StorageError> {
     if is_taken_by_a_file(folder) {
-        return Err(StorageError::NotWritten(
-            "there is a file of that name, which is not a project folder".to_string(),
-        ));
+        return Err(StorageError::NotWritten(format!("there is a file of that name, which is not {}", writing.a_folder)));
     }
     fs::create_dir_all(folder).map_err(not_written)?;
-    put_beside_then_move_into_place(folder, file_name, &SAVING, |unfinished| write_and_flush_to_disk(unfinished, text.as_bytes()))
-        .map_err(StorageError::NotWritten)
+    put_beside_then_move_into_place(folder, file_name, writing, put).map_err(StorageError::NotWritten)
 }
 
 pub(crate) struct Writing {
-    pub(crate) folder: &'static str,
-    pub(crate) again: &'static str,
+    pub(crate) a_folder: &'static str,
+    pub(crate) place_words: &'static str,
+    pub(crate) retry_words: &'static str,
 }
 
-const SAVING: Writing = Writing { folder: "the project folder", again: "save again" };
+const SAVING: Writing = Writing { a_folder: "a project folder", place_words: "the project folder", retry_words: "save again" };
 
-pub(crate) fn put_beside_then_move_into_place(
+pub const UNTITLED: &str = "Untitled";
+
+fn put_beside_then_move_into_place(
     folder: &Path,
     file_name: &str,
     writing: &Writing,
@@ -1445,7 +1454,7 @@ pub(crate) fn put_beside_then_move_into_place(
 ) -> Result<(), String> {
     let finished = folder.join(file_name);
     if is_a_folder(&finished) {
-        return Err(format!("a folder named {file_name} is in the way in {}; move it and {}", writing.folder, writing.again));
+        return Err(format!("a folder named {file_name} is in the way in {}; move it and {}", writing.place_words, writing.retry_words));
     }
     let unfinished = unfinished_name_clear_of_folders(folder, file_name, writing)?;
     put_then_move(folder, &unfinished, &finished, put).map_err(|e| {
@@ -1478,8 +1487,8 @@ fn unfinished_name_clear_of_folders(folder: &Path, file_name: &str, writing: &Wr
             format!(
                 "folders named {unfinished} and {unfinished}-1 to -{} are in the way in {}; move them and {}",
                 UNFINISHED_NAMES_TRIED - 1,
-                writing.folder,
-                writing.again
+                writing.place_words,
+                writing.retry_words
             )
         })
 }

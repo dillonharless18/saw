@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use saw_core::storage::{self, ChatEntry, StorageError};
+use saw_core::storage::{self, ChatEntry, StorageError, UNTITLED};
 use saw_core::{Project, SavePoint, Session, SetAside, missing_audio_notice};
 use saw_engine::{AudioPool, audio_files, audio_missing, grouped_by_file};
 use serde::Serialize;
@@ -21,7 +21,6 @@ mod import_audio;
 mod save_carries_audio;
 
 const PROJECTS_FOLDER_IN_MUSIC: &str = "SAW";
-pub(crate) const UNTITLED: &str = "Untitled";
 
 const LAST_PROJECT_MARKER: &str = "last-project.txt";
 

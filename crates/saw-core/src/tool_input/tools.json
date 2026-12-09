@@ -1,0 +1,58 @@
+{
+  "read_region": {
+    "fields": ["start_bar", "end_bar"],
+    "unused": {}
+  },
+  "write_notes": {
+    "fields": ["track", "start_bar", "end_bar", "notes", "variation", "extend", "summary"],
+    "unused": {"variation": ""}
+  },
+  "copy_bars": {
+    "fields": ["track", "every_track", "from_start_bar", "from_end_bar", "to_start_bar", "times", "variation", "extend", "summary"],
+    "unused": {"track": "", "variation": ""}
+  },
+  "transform_notes": {
+    "fields": ["target", "track", "start_bar", "end_bar", "operation", "semitones", "step", "count", "velocity", "percent", "summary"],
+    "operations": ["transpose", "quantise", "snap_ends", "set_velocity", "scale_velocity", "change_velocity", "move", "set_length", "change_length", "scale_length", "shift_pad"],
+    "unused": {"track": "", "start_bar": 0, "end_bar": 0, "semitones": 0, "count": 0, "velocity": 0, "percent": 0}
+  },
+  "set_project": {
+    "fields": ["length_bars", "cycle_start_bar", "cycle_end_bar", "cycle_start_beat", "cycle_end_beat", "cycle", "tempo_bpm", "key_root", "key_scale", "master_volume", "reverb_size", "reverb_mix"],
+    "unused": {"length_bars": 0, "cycle_start_bar": 0, "cycle_end_bar": 0, "cycle_start_beat": 0, "cycle_end_beat": 0, "tempo_bpm": 0, "key_root": "unchanged", "key_scale": "unchanged", "master_volume": -1, "reverb_size": -1, "reverb_mix": -1},
+    "switches": ["cycle"]
+  },
+  "change_track": {
+    "fields": ["operation", "track", "name", "sound", "amount"],
+    "operations": ["add", "duplicate", "rename", "delete", "set_sound", "set_glide", "set_pan", "set_send"],
+    "unused": {"track": "", "name": "", "sound": "none"}
+  },
+  "change_clip": {
+    "fields": ["operation", "track", "bar", "name", "to_bar", "start_bar", "end_bar", "to_track"],
+    "operations": ["split", "rename", "delete", "move", "duplicate", "resize", "loop", "unloop", "create", "import"],
+    "unused": {"track": "", "bar": 0, "name": "", "to_bar": 0, "start_bar": 0, "end_bar": 0, "to_track": ""}
+  },
+  "mix_track": {
+    "fields": ["track", "muted", "soloed", "volume"],
+    "unused": {"volume": -1},
+    "switches": ["muted", "soloed"]
+  },
+  "set_view": {
+    "fields": ["track", "grid", "show_start_bar", "show_end_bar", "select", "select_start_bar", "select_end_bar", "select_notes", "select_pitches", "record_input", "key_snap", "metronome"],
+    "unused": {"track": "", "grid": "unchanged", "show_start_bar": 0, "show_end_bar": 0, "select": "unchanged", "select_start_bar": 0, "select_end_bar": 0, "select_notes": "", "select_pitches": "", "record_input": "unchanged"},
+    "switches": ["key_snap", "metronome"]
+  },
+  "set_notes_behind": {
+    "fields": ["all", "track", "on_others", "others_here"],
+    "unused": {"track": ""},
+    "switches": ["all", "on_others", "others_here"]
+  },
+  "set_aside_proposals": {
+    "fields": ["operation", "proposal"],
+    "operations": ["list", "bring_back"],
+    "unused": {"proposal": 0}
+  },
+  "pick_variation": {
+    "fields": ["track", "variation"],
+    "unused": {"track": ""}
+  }
+}

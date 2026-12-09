@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use super::{TransformAsked, tool_request};
+use super::{TransformAsked, notes, operations_of, tool_request};
 use crate::Transform;
 
 fn asked(tool: &str, fields: Value) -> Value {
@@ -463,4 +463,10 @@ fn known_bug_62_a_clip_or_track_change_keeps_the_spaces_round_its_track_though_n
         json!({ "type": "move", "track": " Synth ", "bar": 2, "toBar": 5, "toTrack": "Bass" })
     );
     assert_eq!(asked("change_track", json!({ "operation": "delete", "track": " Bass " })), json!({ "type": "delete", "track": " Bass " }));
+}
+
+#[test]
+fn the_transform_operations_the_core_reads_are_the_ones_listed_in_their_order() {
+    let read: Vec<String> = notes::OPERATIONS.iter().map(|operation| operation.name.to_string()).collect();
+    assert_eq!(read, operations_of("transform_notes"));
 }

@@ -160,8 +160,8 @@ impl From<TransformAsked> for Transform {
     }
 }
 
-struct Operation {
-    name: &'static str,
+pub(super) struct Operation {
+    pub(super) name: &'static str,
     field_names: &'static [&'static str],
     values: fn() -> String,
     asked: fn(Fields) -> Option<TransformAsked>,
@@ -184,7 +184,7 @@ fn percent_values() -> String {
     "a whole number above 0".to_string()
 }
 
-const OPERATIONS: [Operation; 11] = [
+pub(super) const OPERATIONS: [Operation; 11] = [
     Operation {
         name: "transpose",
         field_names: &["semitones"],

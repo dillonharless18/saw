@@ -1,4 +1,4 @@
-import PLACEHOLDERS from "../../crates/saw-core/src/tool_input/placeholders.json";
+import TOOL_TABLES from "../../crates/saw-core/src/tool_input/tools.json";
 import type { BarsCopy, Bridge, ClipChange, MixChange, NoteRef, NotesTransform, NotesWrite, NoteTransform, ProjectSettings, RecordInput, TrackChange } from "../bridge";
 import type { Bars, ViewChange } from "../viewChange";
 
@@ -26,18 +26,39 @@ function fieldsInUse(input: unknown, unusedValues: Readonly<Record<string, numbe
   return fields;
 }
 
-interface Reading {
+interface ToolTable {
+  readonly fields: readonly string[];
+  readonly operations?: readonly string[];
   readonly unused: Readonly<Record<string, number | string>>;
   readonly switches?: readonly string[];
 }
 
-const READING = PLACEHOLDERS satisfies Record<string, Reading>;
+const TABLES = TOOL_TABLES satisfies Record<string, ToolTable>;
 
-export type ToolName = keyof typeof READING;
+export type ToolName = keyof typeof TABLES;
+
+const tableOf = (tool: ToolName): ToolTable => TABLES[tool];
+
+export const listedFields = (tool: ToolName): readonly string[] => tableOf(tool).fields;
+
+export const listedOperations = (tool: ToolName): readonly string[] => tableOf(tool).operations ?? [];
 
 export function fieldsReadFor(tool: ToolName, input: unknown): Record<string, unknown> {
-  const { unused, switches = [] }: Reading = READING[tool];
+  const { unused, switches = [] } = tableOf(tool);
   return fieldsInUse(input, unused, switches);
+}
+
+export function namesAsListed(what: string, listed: readonly string[], given: readonly string[]): void {
+  const unlisted = given.filter((name) => !listed.includes(name));
+  const missing = listed.filter((name) => !given.includes(name));
+  if (unlisted.length > 0 || missing.length > 0) {
+    throw new Error(`${what} are not as the core lists them: not listed ${JSON.stringify(unlisted)}, missing ${JSON.stringify(missing)}`);
+  }
+}
+
+export function propertiesOf<Form>(tool: ToolName, forms: Readonly<Record<string, Form>>): Record<string, Form> {
+  namesAsListed(`${tool}'s fields`, listedFields(tool), Object.keys(forms));
+  return Object.fromEntries(listedFields(tool).map((field) => [field, forms[field]]));
 }
 
 export const saidOf = (input: unknown) => String(JSON.stringify(input));
@@ -69,19 +90,7 @@ export const MAX_VELOCITY = 127;
 
 export const MAX_VELOCITY_CHANGE = MAX_VELOCITY - MIN_VELOCITY;
 
-export const OPERATIONS = [
-  "transpose",
-  "quantise",
-  "snap_ends",
-  "set_velocity",
-  "scale_velocity",
-  "change_velocity",
-  "move",
-  "set_length",
-  "change_length",
-  "scale_length",
-  "shift_pad",
-] as const;
+export const OPERATIONS = listedOperations("transform_notes");
 
 export const MAX_STEPS = 32_000;
 
@@ -89,11 +98,11 @@ export const MAX_BARS = 999;
 
 export const NO_KEY = "none";
 
-export const TRACK_OPERATIONS = ["add", "duplicate", "rename", "delete", "set_sound", "set_glide", "set_pan", "set_send"] as const;
+export const TRACK_OPERATIONS = listedOperations("change_track");
 
 export const MOST_GLIDE_MS = 1000;
 
-export const CLIP_OPERATIONS = ["split", "rename", "delete", "move", "duplicate", "resize", "loop", "unloop", "create", "import"] as const;
+export const CLIP_OPERATIONS = listedOperations("change_clip");
 
 export const FULL_VOLUME = 100;
 
@@ -106,7 +115,7 @@ export const idsWithNames = (items: readonly Listed[]) => items.map((item) => `$
 
 export const RECORD_INPUTS: readonly RecordInput[] = ["keys", "voice"];
 
-export const SET_ASIDE_OPERATIONS = ["list", "bring_back"] as const;
+export const SET_ASIDE_OPERATIONS = listedOperations("set_aside_proposals");
 
 export type SetAsideRequest = { readonly operation: "list" } | { readonly operation: "bring_back"; readonly proposal: number };
 

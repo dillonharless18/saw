@@ -1,18 +1,6 @@
-use std::collections::BTreeMap;
-use std::sync::LazyLock;
+use serde_json::Value;
 
-use serde::Deserialize;
-use serde_json::{Map, Value};
-
-#[derive(Deserialize)]
-struct Reading {
-    unused: Map<String, Value>,
-    #[serde(default)]
-    switches: Vec<String>,
-}
-
-static READING: LazyLock<BTreeMap<String, Reading>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("placeholders.json")).expect("the placeholder table is plain data"));
+use super::table::{ToolTable, table_of};
 
 fn is_the_same(value: &Value, placeholder: &Value) -> bool {
     match (value.as_f64(), placeholder.as_f64()) {
@@ -46,7 +34,7 @@ fn switch_says(word: Option<&Value>) -> Value {
 }
 
 pub fn fields_read_for(tool: &str, sent: &Value) -> Value {
-    let Some(Reading { unused, switches }) = READING.get(tool) else {
+    let Some(ToolTable { unused, switches, .. }) = table_of(tool) else {
         return sent.clone();
     };
     let mut fields = sent.as_object().cloned().unwrap_or_default();

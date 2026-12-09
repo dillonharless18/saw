@@ -13,6 +13,7 @@ import {
   FULL_VOLUME,
   idsWithNames,
   LEAVE_VOLUME,
+  listedFields,
   type Listed,
   MAX_BARS,
   MAX_STEPS,
@@ -24,6 +25,7 @@ import {
   NO_SOUND,
   notesToTransform,
   OPERATIONS,
+  propertiesOf,
   SET_ASIDE_OPERATIONS,
   RECORD_INPUTS,
   STEP_TICKS,
@@ -84,11 +86,11 @@ export function readRegionTool(bridge: Pick<Bridge, "readRegion" | "toolRequest"
         "the user's message did not already include.",
       inputSchema: {
         type: "object",
-        properties: {
+        properties: propertiesOf("read_region", {
           start_bar: { type: "integer", description: "First bar to read, counted from 1." },
           end_bar: { type: "integer", description: "Last bar to read, inclusive." },
-        },
-        required: ["start_bar", "end_bar"],
+        }),
+        required: [...listedFields("read_region")],
         additionalProperties: false,
       },
     },
@@ -136,7 +138,7 @@ export function writeNotesTool(
         "rejecting makes none.",
       inputSchema: {
         type: "object",
-        properties: {
+        properties: propertiesOf("write_notes", {
           track: {
             type: "string",
             description: 'The track\'s name exactly as the user\'s message and read_region list it, for example "Synth".',
@@ -169,8 +171,8 @@ export function writeNotesTool(
             "It is the track's summary in this proposal (in this variation, among labelled ones), and a further call for the " +
               "same track replaces it, so say what the proposal now does on the track as a whole.",
           ),
-        },
-        required: ["track", "start_bar", "end_bar", "notes", "variation", "extend", "summary"],
+        }),
+        required: [...listedFields("write_notes")],
         additionalProperties: false,
       },
     },
@@ -207,7 +209,7 @@ export function transformNotesTool(
         "and softer), write the result out with write_notes instead.",
       inputSchema: {
         type: "object",
-        properties: {
+        properties: propertiesOf("transform_notes", {
           target: {
             type: "string",
             enum: ["selection", "bars"],
@@ -280,8 +282,8 @@ export function transformNotesTool(
               "lengths as they are, 50 halves them. Otherwise 0.",
           },
           summary: summaryField("Every track the change reaches is given it, so with a selection on several tracks say it for them all."),
-        },
-        required: ["target", "track", "start_bar", "end_bar", "operation", "semitones", "step", "count", "velocity", "percent", "summary"],
+        }),
+        required: [...listedFields("transform_notes")],
         additionalProperties: false,
       },
     },
@@ -314,7 +316,7 @@ export function setProjectTool(
         "and for you (its notes are marked on the piano roll); setting it changes no notes.",
       inputSchema: {
         type: "object",
-        properties: {
+        properties: propertiesOf("set_project", {
           length_bars: {
             type: "integer",
             description: "The project's new length in bars, or 0 to leave it.",
@@ -385,21 +387,8 @@ export function setProjectTool(
               `How loud the shared reverb is heard, over every track sent to it: 0 (none of it heard) to ${MOST_REVERB}, or ${LEAVE_VOLUME} to leave it. ` +
               "Only when the user asks for more or less reverb overall; more on one track is that track's send, with change_track.",
           },
-        },
-        required: [
-          "length_bars",
-          "cycle_start_bar",
-          "cycle_end_bar",
-          "cycle_start_beat",
-          "cycle_end_beat",
-          "cycle",
-          "tempo_bpm",
-          "key_root",
-          "key_scale",
-          "master_volume",
-          "reverb_size",
-          "reverb_mix",
-        ],
+        }),
+        required: [...listedFields("set_project")],
         additionalProperties: false,
       },
     },
@@ -441,7 +430,7 @@ export function changeTrackTool(
         "much of a track goes into the one shared reverb, from 0 (none, where every track starts) to 100.",
       inputSchema: {
         type: "object",
-        properties: {
+        properties: propertiesOf("change_track", {
           operation: {
             type: "string",
             enum: [...TRACK_OPERATIONS],
@@ -478,8 +467,8 @@ export function changeTrackTool(
               `For set_pan: the pan, -${HARD_SIDE} (hard left) to ${HARD_SIDE} (hard right), 0 at the centre. ` +
               `For set_send: the reverb send, 0 (nothing sent) to ${MOST_SENT}. Otherwise 0.`,
           },
-        },
-        required: ["operation", "track", "name", "sound", "amount"],
+        }),
+        required: [...listedFields("change_track")],
         additionalProperties: false,
       },
     },
@@ -548,7 +537,7 @@ export function changeClipTool(
         "arrange the clips first and propose notes after; a rename keeps it open.",
       inputSchema: {
         type: "object",
-        properties: {
+        properties: propertiesOf("change_clip", {
           operation: {
             type: "string",
             enum: [...CLIP_OPERATIONS],
@@ -601,8 +590,8 @@ export function changeClipTool(
               "bar now, for the same bars), or \"\" to move it along its own track. For duplicate: the track the copy goes on, named the same way, " +
               "or \"\" for its own track. Otherwise \"\".",
           },
-        },
-        required: ["operation", "track", "bar", "name", "to_bar", "start_bar", "end_bar", "to_track"],
+        }),
+        required: [...listedFields("change_clip")],
         additionalProperties: false,
       },
     },
@@ -641,7 +630,7 @@ export function copyBarsTool(
         "they are; a track silent in the bars copied from and to gets none, and rejecting makes none.",
       inputSchema: {
         type: "object",
-        properties: {
+        properties: propertiesOf("copy_bars", {
           track: {
             type: "string",
             description:
@@ -680,8 +669,8 @@ export function copyBarsTool(
               'groove, played four times."). With every_track true it goes only to the tracks that have none yet in this ' +
               "proposal, so a track whose part you wrote keeps your words for it.",
           ),
-        },
-        required: ["track", "every_track", "from_start_bar", "from_end_bar", "to_start_bar", "times", "variation", "extend", "summary"],
+        }),
+        required: [...listedFields("copy_bars")],
         additionalProperties: false,
       },
     },
@@ -723,7 +712,7 @@ export function mixTrackTool(
         "volume 100).",
       inputSchema: {
         type: "object",
-        properties: {
+        properties: propertiesOf("mix_track", {
           track: { type: "string", description: "The track's name exactly as the user's message lists it." },
           muted: { type: "string", enum: [...SWITCH], description: `"on" to mute the track, "off" to unmute it, "${UNCHANGED}" to leave it.` },
           soloed: { type: "string", enum: [...SWITCH], description: `"on" to solo the track, "off" to end its solo, "${UNCHANGED}" to leave it.` },
@@ -731,8 +720,8 @@ export function mixTrackTool(
             type: "integer",
             description: `The fader's position, 0 (silent) to ${FULL_VOLUME} (as written), or ${LEAVE_VOLUME} to leave it.`,
           },
-        },
-        required: ["track", "muted", "soloed", "volume"],
+        }),
+        required: [...listedFields("mix_track")],
         additionalProperties: false,
       },
     },
@@ -772,7 +761,7 @@ export function setViewTool(
         "view, so do not use this to show what you proposed.",
       inputSchema: {
         type: "object",
-        properties: {
+        properties: propertiesOf("set_view", {
           track: {
             type: "string",
             description: 'The track to show in the editor, named exactly as the user\'s message lists it, or "" to leave it.',
@@ -837,8 +826,8 @@ export function setViewTool(
               "It is saved with the project and is not an undo step. The count-in before a recording clicks either way. " +
               "Set it only when the user asks; you still cannot play or record.",
           },
-        },
-        required: ["track", "grid", "show_start_bar", "show_end_bar", "select", "select_start_bar", "select_end_bar", "select_notes", "select_pitches", "record_input", "key_snap", "metronome"],
+        }),
+        required: [...listedFields("set_view")],
         additionalProperties: false,
       },
     },
@@ -867,7 +856,7 @@ export function setNotesBehindTool(bridge: Pick<Bridge, "toolRequest">, onView: 
         "the other tracks\", \"show me the bass behind the chords\").",
       inputSchema: {
         type: "object",
-        properties: {
+        properties: propertiesOf("set_notes_behind", {
           all: {
             type: "string",
             enum: [...SWITCH],
@@ -887,8 +876,8 @@ export function setNotesBehindTool(bridge: Pick<Bridge, "toolRequest">, onView: 
             enum: [...SWITCH],
             description: `Whether the other tracks' notes are drawn behind that track: "on", "off", or "${UNCHANGED}".`,
           },
-        },
-        required: ["all", "track", "on_others", "others_here"],
+        }),
+        required: [...listedFields("set_notes_behind")],
         additionalProperties: false,
       },
     },
@@ -920,7 +909,7 @@ export function setAsideProposalsTool(
         "says one can't be brought back, tell the user why instead of trying.",
       inputSchema: {
         type: "object",
-        properties: {
+        properties: propertiesOf("set_aside_proposals", {
           operation: {
             type: "string",
             enum: [...SET_ASIDE_OPERATIONS],
@@ -930,8 +919,8 @@ export function setAsideProposalsTool(
             type: "integer",
             description: "For bring_back: the proposal's number, as list gives it. For list: 0.",
           },
-        },
-        required: ["operation", "proposal"],
+        }),
+        required: [...listedFields("set_aside_proposals")],
         additionalProperties: false,
       },
     },
@@ -960,14 +949,14 @@ export function pickVariationTool(bridge: Pick<Bridge, "pickVariationNamed" | "t
         "hears every track's picked part together and accepts or rejects them as one change. Pick only when the user asks.",
       inputSchema: {
         type: "object",
-        properties: {
+        properties: propertiesOf("pick_variation", {
           track: {
             type: "string",
             description: 'The name of a track the open proposal changes, as the user\'s message lists it, or "" for every track.',
           },
           variation: { type: "string", description: "The variation's label, as <project_context> gives it." },
-        },
-        required: ["track", "variation"],
+        }),
+        required: [...listedFields("pick_variation")],
         additionalProperties: false,
       },
     },

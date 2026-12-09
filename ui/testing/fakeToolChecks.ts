@@ -1,7 +1,6 @@
 import type { ClipChange, MixChange, NoteTransform, ProjectSettings, RecordInput, TrackChange } from "../bridge";
 import {
   type Checked,
-  CLIP_OPERATIONS,
   FULL_VOLUME,
   idsWithNames,
   LEAVE_VOLUME,
@@ -20,10 +19,9 @@ import {
   SUMMARY_EXAMPLE,
   type ToolName,
   type ToolRequests,
-  TRACK_OPERATIONS,
   UNCHANGED,
 } from "../model/toolRequests";
-import { changeFrom, operationsChecking, type Operation } from "./operationFields";
+import { changeFrom, everyListedOperation, operationsChecking, type Operation } from "./operationFields";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import { HARD_SIDE } from "../pan";
 import { MOST_REVERB } from "../reverbSettings";
@@ -93,7 +91,7 @@ const isPercent = ({ percent }: { percent: number }) => percent > 0 && percent <
 const PERCENT_VALUES = "a whole number above 0";
 const STEP_NAMES = Object.keys(STEP_TICKS).join(", ");
 
-export const TRANSFORM_OPERATION_TABLE: Record<(typeof OPERATIONS)[number], TransformOperation> = {
+export const TRANSFORM_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, TransformOperation>>>("transform_notes", {
   transpose: {
     ...transformOperation(
       { semitones: "needed" },
@@ -158,7 +156,7 @@ export const TRANSFORM_OPERATION_TABLE: Record<(typeof OPERATIONS)[number], Tran
     ...transformOperation({ count: "needed" }, ({ count }) => ({ type: "shiftPad", pads: count }), isCountEitherWay),
     values: "a whole number, not 0, negative for down",
   },
-};
+});
 
 const saidAsList = (items: readonly string[]) => `${items.slice(0, -1).join(", ")}, or ${items[items.length - 1]}`;
 
@@ -183,7 +181,7 @@ const trackOperation = operationsChecking({ track: isName, name: isName, sound: 
 
 const trimmed = (name: string | null) => (name === null ? null : name.trim());
 
-const TRACK_OPERATION_TABLE: Record<(typeof TRACK_OPERATIONS)[number], Operation<TrackChange>> = {
+const TRACK_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Operation<TrackChange>>>>("change_track", {
   add: trackOperation({ name: "optional", sound: "needed" }, ({ name, sound }) => ({ type: "add", name: trimmed(name), sound })),
   duplicate: trackOperation({ track: "needed", name: "optional" }, ({ track, name }) => ({ type: "duplicate", track, name: trimmed(name) })),
   rename: trackOperation({ track: "needed", name: "needed" }, ({ track, name }) => ({ type: "rename", track, name: name.trim() })),
@@ -204,7 +202,7 @@ const TRACK_OPERATION_TABLE: Record<(typeof TRACK_OPERATIONS)[number], Operation
     ({ track, amount }) => ({ type: "setSend", track, send: amount }),
     ({ amount }) => isSend(amount),
   ),
-};
+});
 
 const clipOperation = operationsChecking({
   track: isName,
@@ -216,7 +214,7 @@ const clipOperation = operationsChecking({
   to_track: isName,
 });
 
-const CLIP_OPERATION_TABLE: Record<(typeof CLIP_OPERATIONS)[number], Operation<ClipChange>> = {
+const CLIP_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Operation<ClipChange>>>>("change_clip", {
   split: clipOperation({ track: "needed", bar: "needed" }, ({ track, bar }) => ({ type: "split", track, bar })),
   rename: clipOperation({ track: "needed", bar: "needed", name: "needed" }, ({ track, bar, name }) => ({ type: "rename", track, bar, name: name.trim() })),
   delete: clipOperation({ track: "needed", bar: "needed" }, ({ track, bar }) => ({ type: "delete", track, bar })),
@@ -246,7 +244,7 @@ const CLIP_OPERATION_TABLE: Record<(typeof CLIP_OPERATIONS)[number], Operation<C
     ({ start_bar, end_bar }) => end_bar >= start_bar,
   ),
   import: clipOperation({ track: "optional", bar: "needed" }, ({ track, bar }) => ({ type: "import", track: trimmed(track), bar })),
-};
+});
 
 function changeClip(fields: Fields, said: string): Checked<ClipChange> {
   const { operation, ...rest } = fields;

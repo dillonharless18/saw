@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import PLACEHOLDERS from "../../crates/saw-core/src/tool_input/placeholders.json";
+import TOOL_TABLES from "../../crates/saw-core/src/tool_input/tools.json";
 import PLACEHOLDER_CASES from "../../crates/saw-core/tests/placeholder_cases.json";
 import { createFakeBridge } from "../testing/fakeBridge";
-import { askedOf, fieldsReadFor, idsWithNames, LEAVE_VOLUME, NO_SOUND, notesToTransform, saidOf, type ToolName, UNCHANGED } from "./toolRequests";
+import { askedOf, fieldsReadFor, idsWithNames, LEAVE_VOLUME, listedFields, listedOperations, NO_SOUND, notesToTransform, propertiesOf, saidOf, type ToolName, UNCHANGED } from "./toolRequests";
 
 interface PlaceholderCase {
   readonly tool: ToolName;
@@ -70,10 +70,10 @@ describe("the fields the page hands the core", () => {
   });
 
   it("leave a field alone with the words the tools' descriptions give for it", () => {
-    expect(PLACEHOLDERS.mix_track.unused.volume).toBe(LEAVE_VOLUME);
-    expect(PLACEHOLDERS.change_track.unused.sound).toBe(NO_SOUND);
-    expect(PLACEHOLDERS.set_project.unused.key_root).toBe(UNCHANGED);
-    expect(PLACEHOLDERS.set_view.unused.grid).toBe(UNCHANGED);
+    expect(TOOL_TABLES.mix_track.unused.volume).toBe(LEAVE_VOLUME);
+    expect(TOOL_TABLES.change_track.unused.sound).toBe(NO_SOUND);
+    expect(TOOL_TABLES.set_project.unused.key_root).toBe(UNCHANGED);
+    expect(TOOL_TABLES.set_view.unused.grid).toBe(UNCHANGED);
   });
 });
 
@@ -127,5 +127,27 @@ describe("the notes transform_notes acts on", () => {
 describe("a list of what the core has, for the model", () => {
   it("says each one's word with its name", () => {
     expect(idsWithNames([{ id: "major", name: "Major" }, { id: "dorian", name: "Dorian" }])).toBe("major (Major), dorian (Dorian)");
+  });
+});
+
+describe("a tool's fields and operations, as the core lists them", () => {
+  const form = { type: "integer" };
+
+  it("give a tool's properties in the core's order, whatever order the forms are written in", () => {
+    expect(Object.keys(propertiesOf("read_region", { end_bar: form, start_bar: form }))).toEqual(["start_bar", "end_bar"]);
+    expect(listedFields("read_region")).toEqual(["start_bar", "end_bar"]);
+  });
+
+  it("refuse to build a tool missing a form for a field the core lists", () => {
+    expect(() => propertiesOf("read_region", { start_bar: form })).toThrow('read_region\'s fields are not as the core lists them: not listed [], missing ["end_bar"]');
+  });
+
+  it("refuse to build a tool with a form for a field the core does not list", () => {
+    expect(() => propertiesOf("read_region", { start_bar: form, end_bar: form, bars: form })).toThrow('not listed ["bars"], missing []');
+  });
+
+  it("are none for a tool with no operation field", () => {
+    expect(listedOperations("mix_track")).toEqual([]);
+    expect(listedOperations("change_track")).toContain("set_pan");
   });
 });

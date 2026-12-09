@@ -209,30 +209,28 @@ function PlayControls({ transport, onToggle, onRecord }: { transport: TransportV
   );
 }
 
-function CycleSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      className="quiet toolbar-switch"
-      aria-pressed={on}
-      title={on ? "Cycle on: play goes round the cycle's bars (C)" : "Cycle off: play runs from the playhead to the end of the project (C)"}
-      onClick={onToggle}
-    >
-      Cycle
-    </button>
-  );
+interface SwitchWords {
+  label: string;
+  whenOn: string;
+  whenOff: string;
 }
 
-function MetronomeSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+const CYCLE_WORDS: SwitchWords = {
+  label: "Cycle",
+  whenOn: "Cycle on: play goes round the cycle's bars (C)",
+  whenOff: "Cycle off: play runs from the playhead to the end of the project (C)",
+};
+
+const METRONOME_WORDS: SwitchWords = {
+  label: "Metronome",
+  whenOn: "Metronome on: it clicks while playing or recording (K)",
+  whenOff: "Metronome off: no click while playing or recording (K)",
+};
+
+function ToolbarSwitch({ words, on, onToggle }: { words: SwitchWords; on: boolean; onToggle: () => void }) {
   return (
-    <button
-      type="button"
-      className="quiet toolbar-switch"
-      aria-pressed={on}
-      title={on ? "Metronome on: it clicks while playing or recording (K)" : "Metronome off: no click while playing or recording (K)"}
-      onClick={onToggle}
-    >
-      Metronome
+    <button type="button" className="quiet toolbar-switch" aria-pressed={on} title={on ? words.whenOn : words.whenOff} onClick={onToggle}>
+      {words.label}
     </button>
   );
 }
@@ -1265,8 +1263,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         <PlayControls transport={transport} onToggle={toggle} onRecord={record} />
         {whole && (
           <>
-            <CycleSwitch on={whole.cycleOn} onToggle={toggleCycle} />
-            <MetronomeSwitch on={whole.metronomeOn} onToggle={toggleMetronome} />
+            <ToolbarSwitch words={CYCLE_WORDS} on={whole.cycleOn} onToggle={toggleCycle} />
+            <ToolbarSwitch words={METRONOME_WORDS} on={whole.metronomeOn} onToggle={toggleMetronome} />
             <RecordInputControls bridge={bridge} whole={whole} shownTrack={shownTrack} onDrumTrack={onDrumTrack} onPickInput={pickRecordInput} onSetKeySnap={setKeySnap} />
           </>
         )}

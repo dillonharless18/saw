@@ -326,3 +326,16 @@ fn an_audio_clip_started_later_and_then_back_where_its_audio_starts_plays_its_au
     assert_eq!((back.start_tick, back.offset_ticks), (BAR_9, 0));
     assert_eq!(source_of(takes.session.project(), takes.chorus), source("audio/chorus.wav"));
 }
+
+#[test]
+fn an_audio_clip_started_later_may_start_earlier_again_as_far_as_its_audio_but_no_further() {
+    let mut takes = a_synth_and_two_takes();
+    takes.session.edit(vec![chorus_from(takes.chorus, BAR_9 + 2 * BAR)]).unwrap();
+
+    takes.session.edit(vec![chorus_from(takes.chorus, BAR_9 + BAR)]).unwrap();
+    let a_bar_back = clips_on_track(takes.session.project(), takes.vocals)[1].placement;
+    let past_its_audio = refused_changing_nothing(&mut takes.session, vec![chorus_from(takes.chorus, BAR_7)]);
+
+    assert_eq!((a_bar_back.start_tick, a_bar_back.offset_ticks), (BAR_9 + BAR, BAR));
+    assert_eq!(past_its_audio, "the audio clip \"Chorus take\" (bars 10 to 12) on \"Vocals\" cannot be split or trimmed yet, so it cannot start before its audio does");
+}

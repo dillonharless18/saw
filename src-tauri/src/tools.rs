@@ -1895,5 +1895,39 @@ mod tests {
 
             assert!(write_asked(&state, write()).is_ok());
         }
+
+        #[test]
+        fn once_the_take_ends_a_transform_asked_through_the_app_is_proposed_and_answered_in_words() {
+            let state = recording();
+            state.keys.take_ended();
+
+            let answer = notes_transform_asked(&state, asked(json!({ "notes": null, "track": "Synth", "startBar": 1, "endBar": 1, "transform": { "type": "transpose", "semitones": 2 }, "summary": "Up." }))).unwrap();
+
+            let answer = page_json(answer);
+            assert_eq!(
+                answer["summary"],
+                "Proposed: 9 note(s) transposed up by 2 semitone(s); every other note is untouched. The card shows: \"Synth\": 9 note(s) (9 transposed). \
+                 The user sees the proposal in their editor, can hear it, and decides whether to accept it. \
+                 The music has not changed, so another transform_notes call would start again from the music as it is and set this proposal aside.",
+                "{answer}"
+            );
+            assert_eq!(answer["project"]["proposal"]["tracks"][0]["summary"], "Up.", "{answer}");
+        }
+
+        #[test]
+        fn once_the_take_ends_a_clip_change_asked_through_the_app_is_made_and_answered_in_words() {
+            let state = recording();
+            state.keys.take_ended();
+
+            let answer = page_json(clip_change_asked(&state, asked(json!({ "type": "split", "track": "Synth", "bar": 2 }))).unwrap());
+
+            assert_eq!(
+                answer["summary"],
+                "Done: Split \"Synth\" (bars 1 to 2) into bar 1 and bar 2. It took effect at once; the user sees it in the chat and can undo it.",
+                "{answer}"
+            );
+            assert_eq!(answer["changes"], json!(["Split \"Synth\" (bars 1 to 2) into bar 1 and bar 2"]), "{answer}");
+            assert_eq!(answer["project"]["tracks"][0]["clips"].as_array().map(Vec::len), Some(2), "{answer}");
+        }
     }
 }

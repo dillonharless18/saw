@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { ClipId, ClipView, DuplicateClip, EditCommand, LoopClip, MoveClip, NoteRef, NoteView, PadView, ProjectView, ResizeClip } from "../bridge";
+import { AudioLane } from "./AudioLane";
 import { ClipStrip } from "./ClipStrip";
 import type { TrackChoice } from "./clipToTrack";
 import { clipsWhileMoving } from "./clipMove";
@@ -60,18 +61,6 @@ function useSteadyPianoRange(onPads: boolean, notes: readonly NoteView[], home: 
   const nextRange = onPads ? pianoRange : stablePitchRange(elsewhere ? null : pianoRange, notes, home);
   if (!samePitchRange(nextRange, pianoRange)) setPianoRange(nextRange);
   return pianoRange;
-}
-
-function AudioLane() {
-  return (
-    <div
-      role="region"
-      aria-label="Audio lane"
-      className="audio-lane"
-      title="An audio track holds audio, not notes."
-      style={{ position: "absolute", inset: 0 }}
-    />
-  );
 }
 
 export interface PianoRollProps {

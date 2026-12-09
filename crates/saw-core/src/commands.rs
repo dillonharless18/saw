@@ -1677,15 +1677,8 @@ impl Project {
         let Some(clip) = self.clip(resizing.from.clip) else { return Vec::new() };
         let Resizing { from, played, to, .. } = resizing;
         let named = format!("{} on {}", quoted_name(clip.name()), quoted_name(track));
-        let notes_and_bars_in = |ticks: Range<u64>| (clip.notes_starting_within(from.clip_ticks_over(ticks.clone())), span_words(&self.bars_of(ticks)));
-        let hidden_in = |ticks| {
-            let (notes, bars) = notes_and_bars_in(ticks);
-            hidden_words(notes, &bars, ", not deleted")
-        };
-        let heard_in = |ticks| {
-            let (notes, bars) = notes_and_bars_in(ticks);
-            heard_again_or_nothing(notes, &bars)
-        };
+        let hidden_in = |ticks| self.hidden_by_a_resize(clip, *from, ticks);
+        let heard_in = |ticks| self.heard_again_by_a_resize(clip, *from, ticks);
         let start_line = (to.start != played.start).then(|| {
             let start_bar = self.bars_of(to.clone()).first;
             if to.start > played.start {
@@ -1703,6 +1696,20 @@ impl Project {
             }
         });
         start_line.into_iter().chain(end_line).collect()
+    }
+
+    fn notes_and_bars_in(&self, clip: &Clip, from: ClipPlacement, ticks: Range<u64>) -> (usize, String) {
+        (clip.notes_starting_within(from.clip_ticks_over(ticks.clone())), span_words(&self.bars_of(ticks)))
+    }
+
+    fn hidden_by_a_resize(&self, clip: &Clip, from: ClipPlacement, ticks: Range<u64>) -> String {
+        let (notes, bars) = self.notes_and_bars_in(clip, from, ticks);
+        hidden_words(notes, &bars, ", not deleted")
+    }
+
+    fn heard_again_by_a_resize(&self, clip: &Clip, from: ClipPlacement, ticks: Range<u64>) -> String {
+        let (notes, bars) = self.notes_and_bars_in(clip, from, ticks);
+        heard_again_or_nothing(notes, &bars)
     }
 
     fn bars_within(&self, placement: ClipPlacement, clip_ticks: Range<u64>) -> BarSpan {

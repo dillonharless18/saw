@@ -2234,6 +2234,16 @@ mod tests {
     }
 
     #[test]
+    fn an_import_step_for_a_pick_no_longer_waiting_is_refused_with_the_importers_words() {
+        let session = demo_session();
+
+        assert_eq!(
+            hand_step_read(session.project(), r#"{"type":"importAudio","pick":3,"trackId":null,"bar":1}"#),
+            Err("No audio file is waiting to be imported: choose File > Import Audio… again.".to_string())
+        );
+    }
+
+    #[test]
     fn an_audio_track_added_by_hand_is_named_audio_and_the_page_is_told_its_sound_is_audio() {
         let mut session = demo_session();
 

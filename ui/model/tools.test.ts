@@ -2460,7 +2460,7 @@ describe("Claude's changes while the user records", () => {
   it("still sets the mix: mix_track, change_track set_pan and set_project with only the master volume", async () => {
     const bridge = recording();
 
-    await expect(mixTrackTool(bridge, () => {}).run({ track: "Hats", muted: true, soloed: null, volume: null })).resolves.toBe('Done: "Hats" set.');
+    await expect(mixTrackTool(bridge, () => {}, () => {}).run({ track: "Hats", muted: true, soloed: null, volume: null })).resolves.toBe('Done: "Hats" set.');
     await expect(
       changeTrackTool(bridge, () => {}, SOUNDS).run({ operation: "set_pan", track: "Hats", name: null, sound: "none", amount: -30 }),
     ).resolves.toBe('Done: Panned "Hats" C → L30.');

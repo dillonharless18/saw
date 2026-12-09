@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 
-import { fittedFrame, frameAfter, type FrameChange } from "./frameState";
+import { fittedFrame, frameAfter, type FrameChange, type Shown } from "./frameState";
 import type { View, ViewLimits } from "./view";
 
 export interface ViewRequest {
   serial: number;
-  show: "all" | View;
+  show: Shown;
 }
 
 export const NO_VIEW_REQUEST: ViewRequest = { serial: 0, show: "all" };

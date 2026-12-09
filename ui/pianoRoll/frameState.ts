@@ -5,9 +5,11 @@ export interface FrameState {
   fitted: boolean;
 }
 
+export type Shown = "all" | View;
+
 export type FrameChange =
   | { kind: "wheel"; wheel: Wheel; width: number }
-  | { kind: "show"; show: "all" | View }
+  | { kind: "show"; show: Shown }
   | { kind: "playheadMoved"; fromTick: number; toTick: number }
   | { kind: "playing"; playheadTick: number }
   | { kind: "limits" };
@@ -28,7 +30,7 @@ function noLongerFitted(frame: FrameState): FrameState {
   return frame.fitted ? { ...frame, fitted: false } : frame;
 }
 
-function viewShown(show: "all" | View, limits: ViewLimits): View {
+function viewShown(show: Shown, limits: ViewLimits): View {
   return show === "all" ? fitted(limits) : showing(show, limits);
 }
 

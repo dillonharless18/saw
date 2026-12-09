@@ -70,8 +70,9 @@ describe("choosing from the File menu", () => {
     await choose("save");
     await choose("saveAs");
 
-    const asksWhereEvenWithAPlace = { save: false, saveAs: true };
-    expect(bridge.saveCalls).toEqual([asksWhereEvenWithAPlace.save, asksWhereEvenWithAPlace.saveAs]);
+    const asksWhereOnlyIfNeverSaved = false;
+    const alwaysAsksWhere = true;
+    expect(bridge.saveCalls).toEqual([asksWhereOnlyIfNeverSaved, alwaysAsksWhere]);
     await waitFor(() => expect(shownName()).toBe("My Song"));
   });
 
@@ -153,7 +154,7 @@ describe("Export to Logic", () => {
 });
 
 describe("a File menu choice that cannot go ahead", () => {
-  it("New and Open say why while Claude is answering; Save still saves", async () => {
+  it("New and Open say why while Claude is answering, and once it has answered New goes ahead and the reason is gone; Save still saves", async () => {
     const { bridge, provider, choose, user } = await renderApp(project, [says("Done thinking.")]);
     let release = () => {};
     provider.gate = new Promise<void>((resolve) => (release = resolve));

@@ -21,6 +21,7 @@ const PX_PER_BAR = 768 / BARS;
 const VERSE = 1;
 const CHORUS = 2;
 const AT_THE_VERSES_END = GUTTER + 2 * PX_PER_BAR - 2;
+const NOT_QUITE_TWO_BARS_LATER = 1.6 * PX_PER_BAR;
 const REFUSED = "the project is 8 bars long, so a clip cannot end at bar 9";
 
 const looped = (clip: ClipView, toBar: number): ClipView => ({ ...clip, loopEndTick: toBar * BAR });
@@ -57,17 +58,18 @@ describe("looping a clip by dragging its corner", () => {
     await renderApp();
     await pressInTheStrip(loopHandleOf("Verse"), AT_THE_VERSES_END);
 
-    await moveThePointerTo(AT_THE_VERSES_END + 1.6 * PX_PER_BAR);
+    await moveThePointerTo(AT_THE_VERSES_END + NOT_QUITE_TWO_BARS_LATER);
 
     expect(blockNamed("Verse").classList.contains("is-looping")).toBe(true);
-    await letGoAt(AT_THE_VERSES_END + 1.6 * PX_PER_BAR);
+    expect(blockNamed("Chorus").classList.contains("is-looping")).toBe(false);
+    await letGoAt(AT_THE_VERSES_END + NOT_QUITE_TWO_BARS_LATER);
     expect(blockNamed("Verse").classList.contains("is-looping")).toBe(false);
   });
 
   it("sends one loop, to the nearest bar line", async () => {
     const { bridge } = await renderApp();
 
-    await dragTheVersesCornerBy(1.6 * PX_PER_BAR);
+    await dragTheVersesCornerBy(NOT_QUITE_TWO_BARS_LATER);
 
     expect(bridge.commands).toEqual([{ type: "loopClip", clipId: VERSE, endTick: 4 * BAR }]);
   });
@@ -76,7 +78,7 @@ describe("looping a clip by dragging its corner", () => {
     const { bridge } = await renderApp();
     bridge.respond = () => ({ project: verseLoopedToBar4, notes: [] });
 
-    await dragTheVersesCornerBy(1.6 * PX_PER_BAR);
+    await dragTheVersesCornerBy(NOT_QUITE_TWO_BARS_LATER);
 
     const repeats = repeatsOf("Verse");
     expect(repeats?.getAttribute("aria-label")).toBe("Repeats of “Verse”, bars 3 to 4");
@@ -116,7 +118,7 @@ describe("looping a clip by dragging its corner", () => {
       throw REFUSED;
     };
 
-    await dragTheVersesCornerBy(1.6 * PX_PER_BAR);
+    await dragTheVersesCornerBy(NOT_QUITE_TWO_BARS_LATER);
 
     expect(await screen.findByText(`Could not loop the clip: ${REFUSED}`)).toBeTruthy();
   });
@@ -150,7 +152,7 @@ describe("looping a clip by hand with a proposal open", () => {
     const { bridge, user } = await renderApp(verseUnlooped, PROPOSES_BAR_1);
     const card = await openBarOneProposal(user);
 
-    await dragTheVersesCornerBy(1.6 * PX_PER_BAR);
+    await dragTheVersesCornerBy(NOT_QUITE_TWO_BARS_LATER);
     await answerDiscardPrompt(user, "Cancel");
 
     expect(discardPrompt()).toBeNull();
@@ -164,7 +166,7 @@ describe("looping a clip by hand with a proposal open", () => {
     const card = await openBarOneProposal(user);
     respondSettingTheProposalAside(bridge, verseLoopedToBar4);
 
-    await dragTheVersesCornerBy(1.6 * PX_PER_BAR);
+    await dragTheVersesCornerBy(NOT_QUITE_TWO_BARS_LATER);
     await answerDiscardPrompt(user, "Discard proposal");
 
     expect(sentOfType(bridge, "loopClip")).toEqual([{ type: "loopClip", clipId: VERSE, endTick: 4 * BAR }]);

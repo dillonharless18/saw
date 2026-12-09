@@ -149,6 +149,7 @@ describe("planView, every part at once and at its edges", () => {
         keySnap: true,
         metronome: true,
         countIn: false,
+        recordSnap: true,
       }),
     ).toEqual({
       showTrack: BASS,
@@ -160,6 +161,7 @@ describe("planView, every part at once and at its edges", () => {
       keySnap: true,
       metronome: true,
       countIn: false,
+      recordSnap: true,
       settings: [
         { trackId: SYNTH, setting: { type: "shownOnOthers", on: true } },
         { trackId: SYNTH, setting: { type: "showsOthers", on: false } },
@@ -176,6 +178,7 @@ describe("planView, every part at once and at its edges", () => {
         "A hum's notes snap to the nearest note in the project's key",
         "The metronome is on: it clicks while playing or recording",
         "The count-in is off: R from stopped records at once",
+        "Snap is on: each pass recorded lands its notes' starts on the Grid step, keeping their lengths",
       ],
     });
   });
@@ -194,6 +197,10 @@ describe("planView, every part at once and at its edges", () => {
 
   it("says the count-in on in words", () => {
     expect(plan({ countIn: true })).toMatchObject({ countIn: true, done: ["The count-in is on: R from stopped counts in one bar first"] });
+  });
+
+  it("says Snap off in words", () => {
+    expect(plan({ recordSnap: false })).toMatchObject({ recordSnap: false, done: ["Snap is off: a recording keeps its timing as played"] });
   });
 
   it("says each switch's other setting in words", () => {
@@ -224,6 +231,7 @@ describe("planView, every part at once and at its edges", () => {
       keySnap: null,
       metronome: null,
       countIn: null,
+      recordSnap: null,
       settings: [],
       done: ["The Grid is 480 ticks"],
     });

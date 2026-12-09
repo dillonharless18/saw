@@ -1,4 +1,5 @@
 use std::convert::Infallible;
+use std::sync::atomic::Ordering;
 use std::thread;
 
 use saw_core::{Note, PassJoined, Session, TrackId};
@@ -206,7 +207,7 @@ fn joined(state: &AppState, track: TrackId, played: &[Note]) -> Result<Option<Re
         return Ok(None);
     }
     let mut session = lock(&state.session, "session")?;
-    let joined = session.record_pass(track, played);
+    let joined = session.record_pass(track, played, Some(state.grid_step_sent.load(Ordering::Relaxed)));
     play_session(state, &session)?;
     match joined {
         Ok(PassJoined { left_out, .. }) => Ok(Some(RecordedView { project: ProjectView::of(&session), left_out: left_out.in_words() })),
@@ -226,6 +227,7 @@ fn played_on(track: TrackId, take: &[RecordedNote]) -> Vec<Note> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicU64;
     use std::sync::{Arc, Mutex};
 
     use saw_core::{Command, Cycling, Key, KeyChange, Pad, Project, ProjectSettings, RecordInput, Sound, TimeSignature, TrackKind, TrackSetting};
@@ -365,6 +367,7 @@ mod tests {
                 audio: Mutex::new(saw_engine::AudioPool::new(SAMPLE_RATE)),
                 audio_picks: Mutex::default(),
                 exporting: Arc::default(),
+                grid_step_sent: AtomicU64::default(),
                 sample_rate: SAMPLE_RATE,
             };
             Recording { state, processor, recorded, gathering: Vec::new(), keyboard, recognizer, tracks, rendered: 0 }
@@ -578,6 +581,35 @@ mod tests {
         assert_eq!(recording.notes_on(1), vec![]);
         recording.undo();
         assert_eq!(recording.notes_on(0), vec![], "one undo takes the whole take away");
+    }
+
+    const TEN_BLOCKS: usize = 10 * BLOCK_FRAMES;
+    const TEN_BLOCKS_OF_TICKS: u64 = 192;
+
+    fn a_beat_of_c4_played_ten_blocks_in(snap: bool, steps_sent: &[u64]) -> Vec<(u8, u64, u64)> {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.state.session.lock().unwrap().set_record_snap(snap);
+        for step in steps_sent {
+            crate::grid_step_sent(&recording.state, *step);
+        }
+        recording.record_the_track_showing(0);
+        recording.run(TEN_BLOCKS);
+        recording.play_a_beat_of(C4);
+        recording.stop();
+        recording.hand_over();
+        recording.notes_on(0)
+    }
+
+    #[test]
+    fn with_snap_on_a_pass_lands_its_starts_on_the_grid_step_the_page_sent_last_and_keeps_its_lengths() {
+        assert_eq!(a_beat_of_c4_played_ten_blocks_in(true, &[A_SIXTEENTH]), vec![(C4, A_SIXTEENTH, BEAT)]);
+        assert_eq!(a_beat_of_c4_played_ten_blocks_in(true, &[A_SIXTEENTH, BEAT / 2]), vec![(C4, 0, BEAT)]);
+    }
+
+    #[test]
+    fn with_snap_off_or_no_step_sent_a_pass_keeps_its_timing_as_played() {
+        assert_eq!(a_beat_of_c4_played_ten_blocks_in(false, &[A_SIXTEENTH]), vec![(C4, TEN_BLOCKS_OF_TICKS, BEAT)]);
+        assert_eq!(a_beat_of_c4_played_ten_blocks_in(true, &[]), vec![(C4, TEN_BLOCKS_OF_TICKS, BEAT)]);
     }
 
     #[test]

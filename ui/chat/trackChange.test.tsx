@@ -764,6 +764,48 @@ describe("the view Claude changes", () => {
     expect(screen.getByRole("button", { name: "Count-in" }).getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("includes Snap, which the core is asked to save, and the Snap switch follows and sends the Grid step, on then off", async () => {
+    const switches: Script[] = [
+      asks(viewCall("c1", { record_snap: "on" })),
+      says("Snap is on."),
+      asks(viewCall("c2", { record_snap: "off" })),
+      says("Snap is off."),
+    ];
+    const bridge = withBass();
+    const { provider, user } = await renderApp(switches, bridge);
+    const snap = () => screen.getByRole("button", { name: "Snap" }).getAttribute("aria-pressed");
+
+    await askClaude(user, "snap my recordings to the grid", "Snap is on.");
+    expect(bridge.recordSnapCalls).toEqual([true]);
+    expect(snap()).toBe("true");
+    expect(bridge.recordSnapSteps).toEqual([240]);
+    expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("Snap is on: each pass recorded lands its notes' starts on the Grid step");
+
+    await askClaude(user, "keep my timing", "Snap is off.");
+    expect(bridge.recordSnapCalls).toEqual([true, false]);
+    expect(snap()).toBe("false");
+  });
+
+  it("leaves Snap as it is when set_view asks for it unchanged", async () => {
+    const leaves: Script[] = [asks(viewCall("c1", { metronome: "on", record_snap: "unchanged" })), says("The metronome is on.")];
+    const bridge = withBass();
+    const { user } = await renderApp(leaves, bridge);
+
+    await askClaude(user, "give me a click", "The metronome is on.");
+
+    expect(bridge.recordSnapCalls).toEqual([]);
+    expect(screen.getByRole("button", { name: "Snap" }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("is told that Snap is set_view's to switch, and that quantise tightens a take already recorded", async () => {
+    const { provider, user } = await renderApp();
+
+    await askClaude(user, "I need a bass", "I added a bass track.");
+
+    expect(provider.requests[0].system).toContain("set_view record_snap switches it when the user asks, and <project_context> says when it is on");
+    expect(provider.requests[0].system).toContain("To tighten a take already recorded, use transform_notes' quantise.");
+  });
+
   it("is told that the count-in is set_view's to switch, and that the context says when it is off", async () => {
     const { provider, user } = await renderApp();
 

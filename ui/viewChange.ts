@@ -46,6 +46,7 @@ export interface ViewChangeSelecting<Select> {
   keySnap: boolean | LeftAsItIs;
   metronome: boolean | LeftAsItIs;
   countIn: boolean | LeftAsItIs;
+  recordSnap: boolean | LeftAsItIs;
 }
 
 export type ViewChange = ViewChangeSelecting<PitchesInBars | ClipAtBar | NamedNotes>;
@@ -65,6 +66,7 @@ export const NO_VIEW_CHANGE: ViewChange = {
   keySnap: null,
   metronome: null,
   countIn: null,
+  recordSnap: null,
 };
 
 type NothingToDo = null;
@@ -81,6 +83,7 @@ export interface ViewPlan {
   keySnap: boolean | NothingToDo;
   metronome: boolean | NothingToDo;
   countIn: boolean | NothingToDo;
+  recordSnap: boolean | NothingToDo;
   settings: { trackId: TrackId; setting: TrackSetting }[];
   done: LineForClaude[];
 }
@@ -125,6 +128,7 @@ const EMPTY_PLAN: ViewPlan = {
   keySnap: null,
   metronome: null,
   countIn: null,
+  recordSnap: null,
   settings: [],
   done: [],
 };
@@ -301,7 +305,7 @@ const RECORD_INPUT_WORDS: Record<RecordInput, string> = {
 const recordInputPart = (recordInput: RecordInput | null): PlanPart =>
   recordInput === null ? NOTHING_TO_DO : { recordInput, done: [RECORD_INPUT_WORDS[recordInput]] };
 
-type ProjectSwitch = "keySnap" | "metronome" | "countIn";
+type ProjectSwitch = "keySnap" | "metronome" | "countIn" | "recordSnap";
 
 const PROJECT_SWITCH_WORDS: Record<ProjectSwitch, { whenOn: string; whenOff: string }> = {
   keySnap: {
@@ -310,6 +314,10 @@ const PROJECT_SWITCH_WORDS: Record<ProjectSwitch, { whenOn: string; whenOff: str
   },
   metronome: { whenOn: "The metronome is on: it clicks while playing or recording", whenOff: "The metronome is off" },
   countIn: { whenOn: "The count-in is on: R from stopped counts in one bar first", whenOff: "The count-in is off: R from stopped records at once" },
+  recordSnap: {
+    whenOn: "Snap is on: each pass recorded lands its notes' starts on the Grid step, keeping their lengths",
+    whenOff: "Snap is off: a recording keeps its timing as played",
+  },
 };
 
 const projectSwitchPart = (name: ProjectSwitch, on: boolean | null): PlanPart =>
@@ -358,6 +366,7 @@ export function planView(
     projectSwitchPart("keySnap", change.keySnap),
     projectSwitchPart("metronome", change.metronome),
     projectSwitchPart("countIn", change.countIn),
+    projectSwitchPart("recordSnap", change.recordSnap),
   ]);
   if (plan.done.length === 0) throw new Error("nothing was changed: nothing was asked for.");
   return plan;

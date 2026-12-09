@@ -288,6 +288,10 @@ fn when_the_count_in_is_off(count_in: CountInSwitch) -> &'static str {
     }
 }
 
+fn when_snap_is_on(record_snap: bool) -> &'static str {
+    if record_snap { " Snap is on: each pass recorded lands its notes' starts on the Grid step." } else { "" }
+}
+
 fn beat_unless_a_quarter(ts: TimeSignature) -> String {
     match ts.denominator {
         4 => String::new(),
@@ -587,7 +591,7 @@ impl Project {
     fn facts(&self) -> String {
         let ts = self.time_signature;
         format!(
-            "{LEGEND}\nTempo {} bpm, time signature {}/{}{}. Cycle: {} up to {}{}. {} The project is {} long. {}{}{}{}\n",
+            "{LEGEND}\nTempo {} bpm, time signature {}/{}{}. Cycle: {} up to {}{}. {} The project is {} long. {}{}{}{}{}\n",
             self.tempo_bpm,
             ts.numerator,
             ts.denominator,
@@ -601,6 +605,7 @@ impl Project {
             self.the_mix_unless_at_rest(),
             when_the_metronome_is_on(self.metronome),
             when_the_count_in_is_off(self.count_in),
+            when_snap_is_on(self.record_snap),
         )
     }
 

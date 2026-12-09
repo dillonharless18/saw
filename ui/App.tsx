@@ -144,6 +144,8 @@ const GLIDE_NOT_CHANGED = "Could not change the glide time";
 const TRACK_NOT_CHANGED = "Could not change the track";
 const METRONOME_NOT_SWITCHED = "Could not switch the metronome";
 const COUNT_IN_NOT_SWITCHED = "Could not switch the count-in";
+const SNAP_NOT_SWITCHED = "Could not switch Snap";
+const SNAP_STEP_NOT_SENT = "Could not tell Snap the Grid step: a recording may keep its timing as played";
 const TRACK_DELETED = "Deleted ";
 const CLAUDE_IS_ANSWERING =
   "Claude is answering. Stop it (⌘.) or wait for it to finish before starting or opening a project.";
@@ -241,6 +243,12 @@ const COUNT_IN_WORDS: SwitchWords = {
   label: "Count-in",
   whenOn: "Count-in on: R from stopped clicks one bar before recording",
   whenOff: "Count-in off: R from stopped records at once",
+};
+
+const SNAP_WORDS: SwitchWords = {
+  label: "Snap",
+  whenOn: "Snap on: each pass recorded lands its notes' starts on the Grid step",
+  whenOff: "Snap off: a recording keeps its timing as played",
 };
 
 function ToolbarSwitch({ words, on, onToggle }: { words: SwitchWords; on: boolean; onToggle: () => void }) {
@@ -848,6 +856,15 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     if (whole) void showSetting(bridge.setCountIn(!whole.countInOn), COUNT_IN_NOT_SWITCHED);
   }, [whole, bridge, showSetting]);
 
+  const toggleRecordSnap = useCallback(() => {
+    if (whole) void showSetting(bridge.setRecordSnap(!whole.recordSnap), SNAP_NOT_SWITCHED);
+  }, [whole, bridge, showSetting]);
+
+  const recordSnapOn = whole?.recordSnap ?? false;
+  useEffect(() => {
+    if (recordSnapOn) bridge.setRecordSnapStep(grid).catch(() => setNotice(SNAP_STEP_NOT_SENT));
+  }, [bridge, recordSnapOn, grid]);
+
   const volumesOnTheirWay = useRef(new Map<number, { latest: number; caughtUp: Promise<void> }>());
 
   const setTrackVolume = useCallback(
@@ -893,12 +910,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, [proposalId]);
 
   const settingsCallsFor = useCallback(
-    ({ othersShown, recordInput, keySnap, metronome, countIn, settings }: ViewPlan): (() => Promise<ProjectView>)[] => [
+    ({ othersShown, recordInput, keySnap, metronome, countIn, recordSnap, settings }: ViewPlan): (() => Promise<ProjectView>)[] => [
       ...(othersShown === null ? [] : [() => bridge.setOthersShown(othersShown)]),
       ...(recordInput === null ? [] : [() => bridge.setRecordInput(recordInput)]),
       ...(keySnap === null ? [] : [() => bridge.setKeySnap(keySnap)]),
       ...(metronome === null ? [] : [() => bridge.setMetronome(metronome)]),
       ...(countIn === null ? [] : [() => bridge.setCountIn(countIn)]),
+      ...(recordSnap === null ? [] : [() => bridge.setRecordSnap(recordSnap)]),
       ...settings.map(({ trackId, setting }) => () => bridge.setTrackSetting(trackId, setting)),
     ],
     [bridge],
@@ -1301,6 +1319,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
             <ToolbarSwitch words={CYCLE_WORDS} on={whole.cycleOn} onToggle={toggleCycle} />
             <ToolbarSwitch words={METRONOME_WORDS} on={whole.metronomeOn} onToggle={toggleMetronome} />
             <ToolbarSwitch words={COUNT_IN_WORDS} on={whole.countInOn} onToggle={toggleCountIn} />
+            <ToolbarSwitch words={SNAP_WORDS} on={whole.recordSnap} onToggle={toggleRecordSnap} />
             <RecordInputControls bridge={bridge} whole={whole} shownTrack={shownTrack} onDrumTrack={onDrumTrack} onPickInput={pickRecordInput} onSetKeySnap={setKeySnap} />
           </>
         )}

@@ -2013,6 +2013,32 @@ describe("the set_view tool", () => {
     expect(spec.inputSchema.required).toContain("count_in");
   });
 
+  it("asks for Snap on, off, or left as it is", async () => {
+    const { asked, onView } = recording();
+    const tool = setViewTool(createFakeBridge(), onView);
+
+    await tool.run(call({ record_snap: "on" }));
+    await tool.run(call({ record_snap: "off", metronome: "on" }));
+    await tool.run(call({ track: "Bass", record_snap: "unchanged" }));
+
+    expect(asked).toEqual([
+      { ...NO_VIEW_CHANGE, recordSnap: true },
+      { ...NO_VIEW_CHANGE, metronome: true, recordSnap: false },
+      { ...NO_VIEW_CHANGE, track: "Bass" },
+    ]);
+  });
+
+  it("says Snap snaps the user's recordings to the Grid step, is saved, is not an undo step, and leaves quantise for a take already made", () => {
+    const { spec } = setViewTool(createFakeBridge(), recording().onView);
+    const field = (spec.inputSchema as { properties: { record_snap: { enum: string[]; description: string } } }).properties.record_snap;
+
+    expect(field.enum).toEqual(["on", "off", "unchanged"]);
+    expect(field.description).toContain("Whether each pass the user records snaps to the Grid step");
+    expect(field.description).toContain("saved with the project and is not an undo step");
+    expect(field.description).toContain("use transform_notes' quantise instead");
+    expect(spec.inputSchema.required).toContain("record_snap");
+  });
+
   it("says the metronome is saved with the project and is not an undo step", () => {
     const { spec } = setViewTool(createFakeBridge(), recording().onView);
     const field = (spec.inputSchema as { properties: { metronome: { enum: string[]; description: string } } }).properties.metronome;

@@ -55,7 +55,7 @@ fn a_pass_adds_its_notes_beside_the_existing_ones_and_one_undo_removes_exactly_t
     let before = summary(keys.session.project());
     let steps_before = keys.session.done_step_ids().len();
 
-    let joined = keys.session.record_pass(keys.track, &[played(C4, 0), played(E4, QUARTER), played(G4, BAR)]).unwrap();
+    let joined = keys.session.record_pass(keys.track, &[played(C4, 0), played(E4, QUARTER), played(G4, BAR)], None).unwrap();
 
     assert_eq!(joined.left_out, LeftOut::default());
     assert_eq!(added_notes(&keys.session, &joined.added), [(C4, 0, QUARTER, 90), (E4, QUARTER, QUARTER, 90), (G4, BAR, QUARTER, 90)]);
@@ -78,7 +78,7 @@ fn a_pass_into_empty_bars_makes_bar_aligned_clips_over_its_span_as_paste_does_an
     let held_into_bar_12 = Note::new(C4, BAR_10 + LAST_QUARTER, 2 * BAR, 90);
     let into_bars_6_7_9_and_10 = [played(C4, BAR_6 + QUARTER), played(E4, BAR_7), played(G4, BAR_9), held_into_bar_12];
 
-    let joined = keys.session.record_pass(keys.track, &into_bars_6_7_9_and_10).unwrap();
+    let joined = keys.session.record_pass(keys.track, &into_bars_6_7_9_and_10, None).unwrap();
 
     let after = placed(keys.session.project(), keys.track);
     let starts_and_lengths: Vec<(u64, u64)> = after.iter().map(|&(_, start, length)| (start, length)).collect();
@@ -100,7 +100,7 @@ fn a_pass_held_past_the_end_fills_only_up_to_the_end() {
     let mut keys = keys_with_a_verse_and_a_hook_on_bar_11();
     let last_bar = PROJECT_END - BAR;
 
-    keys.session.record_pass(keys.track, &[Note::new(E4, last_bar, 4 * BAR, 90)]).unwrap();
+    keys.session.record_pass(keys.track, &[Note::new(E4, last_bar, 4 * BAR, 90)], None).unwrap();
 
     let starts_and_lengths: Vec<(u64, u64)> = placed(keys.session.project(), keys.track).iter().map(|&(_, start, length)| (start, length)).collect();
     assert_eq!(starts_and_lengths, [(0, BAR_5), (BAR_11, BAR), (last_bar, BAR)]);
@@ -110,7 +110,7 @@ fn a_pass_held_past_the_end_fills_only_up_to_the_end() {
 fn two_notes_at_the_same_pitch_and_start_in_one_pass_are_both_kept() {
     let mut keys = keys_with_a_verse_and_a_hook_on_bar_11();
 
-    let joined = keys.session.record_pass(keys.track, &[played(E4, QUARTER), played(E4, QUARTER)]).unwrap();
+    let joined = keys.session.record_pass(keys.track, &[played(E4, QUARTER), played(E4, QUARTER)], None).unwrap();
 
     assert_eq!(added_notes(&keys.session, &joined.added), [(E4, QUARTER, QUARTER, 90), (E4, QUARTER, QUARTER, 90)]);
 }
@@ -123,7 +123,7 @@ fn notes_on_a_looped_clips_repeats_or_past_the_end_are_left_out_and_counted() {
     project.place(track, ClipPlacement::at(riff, 0).looping_over(4 * BAR));
     let mut s = Session::new(project);
 
-    let joined = s.record_pass(track, &[played(C4, QUARTER), played(E4, BAR + QUARTER), played(G4, 3 * BAR), played(C4, PROJECT_END), played(E4, PROJECT_END + BAR)]).unwrap();
+    let joined = s.record_pass(track, &[played(C4, QUARTER), played(E4, BAR + QUARTER), played(G4, 3 * BAR), played(C4, PROJECT_END), played(E4, PROJECT_END + BAR)], None).unwrap();
 
     assert_eq!(added_notes(&s, &joined.added), [(C4, QUARTER, QUARTER, 90)]);
     assert_eq!(joined.left_out, LeftOut { past_the_end: 2, on_repeats: 2, ..LeftOut::default() });
@@ -140,7 +140,7 @@ fn on_a_drum_track_only_notes_on_a_pad_are_kept() {
     let mut s = Session::new(project);
     let (kick, snare) = (Pad::Kick.pitch(), Pad::Snare.pitch());
 
-    let joined = s.record_pass(drums, &[played(kick, 0), played(C4, QUARTER), played(snare, QUARTER), played(E4, 2 * QUARTER)]).unwrap();
+    let joined = s.record_pass(drums, &[played(kick, 0), played(C4, QUARTER), played(snare, QUARTER), played(E4, 2 * QUARTER)], None).unwrap();
 
     assert_eq!(added_notes(&s, &joined.added), [(kick, 0, QUARTER, 90), (snare, QUARTER, QUARTER, 90)]);
     assert_eq!(joined.left_out, LeftOut { not_on_a_pad: 2, ..LeftOut::default() });
@@ -154,7 +154,7 @@ fn a_pass_on_an_audio_track_is_refused_and_changes_nothing() {
     let mut s = Session::new(project);
     let before = s.project().to_file_text();
 
-    let refusal = s.record_pass(vocals, &[played(C4, 0)]).expect_err("an audio track holds no notes");
+    let refusal = s.record_pass(vocals, &[played(C4, 0)], None).expect_err("an audio track holds no notes");
 
     assert!(matches!(refusal, CommandError::AudioTrack(_)));
     assert_eq!(s.project().to_file_text(), before);
@@ -165,7 +165,7 @@ fn a_pass_on_an_audio_track_is_refused_and_changes_nothing() {
 fn a_pass_on_a_track_that_is_not_there_is_refused() {
     let mut keys = keys_with_a_verse_and_a_hook_on_bar_11();
 
-    assert_eq!(keys.session.record_pass(TrackId(999), &[played(C4, 0)]).unwrap_err(), CommandError::UnknownTrack(TrackId(999)));
+    assert_eq!(keys.session.record_pass(TrackId(999), &[played(C4, 0)], None).unwrap_err(), CommandError::UnknownTrack(TrackId(999)));
 }
 
 #[test]
@@ -173,7 +173,7 @@ fn a_pass_closes_an_open_proposal_as_a_hand_edit_does() {
     let mut keys = keys_with_a_verse_and_a_hook_on_bar_11();
     let open = open_proposal_on(&mut keys.session, "Keys", 14);
 
-    keys.session.record_pass(keys.track, &[played(E4, QUARTER)]).unwrap();
+    keys.session.record_pass(keys.track, &[played(E4, QUARTER)], None).unwrap();
 
     assert!(keys.session.proposal().is_none());
     let newest = &keys.session.set_aside()[0];
@@ -186,7 +186,7 @@ fn a_pass_with_nothing_kept_takes_no_step_and_leaves_an_open_proposal_open() {
     let open = open_proposal_on(&mut keys.session, "Keys", 14);
     let steps_before = keys.session.done_step_ids();
 
-    let joined = keys.session.record_pass(keys.track, &[played(C4, PROJECT_END)]).unwrap();
+    let joined = keys.session.record_pass(keys.track, &[played(C4, PROJECT_END)], None).unwrap();
 
     assert!(joined.added.is_empty());
     assert_eq!(joined.left_out.total(), 1);
@@ -198,7 +198,7 @@ fn a_pass_with_nothing_kept_takes_no_step_and_leaves_an_open_proposal_open() {
 fn a_note_is_at_least_one_tick_long_and_at_most_velocity_127() {
     let mut keys = keys_with_a_verse_and_a_hook_on_bar_11();
 
-    let joined = keys.session.record_pass(keys.track, &[Note::new(E4, QUARTER, 0, 200)]).unwrap();
+    let joined = keys.session.record_pass(keys.track, &[Note::new(E4, QUARTER, 0, 200)], None).unwrap();
 
     assert_eq!(added_notes(&keys.session, &joined.added), [(E4, QUARTER, 1, 127)]);
 }
@@ -211,7 +211,7 @@ fn a_note_in_part_of_a_bar_no_clip_covers_is_left_out_and_counted() {
     project.place_clip(track, bar_and_a_half, 0);
     let mut s = Session::new(project);
 
-    let joined = s.record_pass(track, &[played(C4, BAR + QUARTER), played(E4, BAR + LAST_QUARTER)]).unwrap();
+    let joined = s.record_pass(track, &[played(C4, BAR + QUARTER), played(E4, BAR + LAST_QUARTER)], None).unwrap();
 
     assert_eq!(added_notes(&s, &joined.added), [(C4, BAR + QUARTER, QUARTER, 90)]);
     assert_eq!(joined.left_out, LeftOut { outside_any_clip: 1, ..LeftOut::default() });

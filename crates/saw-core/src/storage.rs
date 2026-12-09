@@ -80,6 +80,8 @@ struct ProjectFile {
     metronome_on: bool,
     #[serde(default, skip_serializing_if = "is_off")]
     count_in_off: bool,
+    #[serde(default, skip_serializing_if = "is_off")]
+    record_snap: bool,
     #[serde(default = "master_at_rest", skip_serializing_if = "master_is_at_rest")]
     master_volume: u8,
     #[serde(default = "reverb_at_rest", skip_serializing_if = "reverb_is_at_rest")]
@@ -305,6 +307,7 @@ impl Project {
             key_snap: self.key_snap,
             metronome_on: self.metronome.is_on(),
             count_in_off: !self.count_in.is_on(),
+            record_snap: self.record_snap,
             master_volume: self.master_volume,
             reverb_size: self.reverb(ReverbPart::Size),
             reverb_mix: self.reverb(ReverbPart::Mix),
@@ -785,6 +788,7 @@ impl ProjectFile {
             key_snap: self.key_snap,
             metronome: Metronome::on_if(self.metronome_on),
             count_in: CountInSwitch::on_if(!self.count_in_off),
+            record_snap: self.record_snap,
             master_volume: self.master_volume,
             reverb_settings,
             next_id: self.next_id,

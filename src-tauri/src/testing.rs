@@ -1,3 +1,4 @@
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
 use saw_core::{ClipId, NoteId, NoteRef, NotesWrite, Project, Session};
@@ -73,6 +74,7 @@ pub(crate) fn app_state_on_an_engine(session: Session, sample_rate: u32) -> (App
         audio: Mutex::new(AudioPool::new(sample_rate)),
         audio_picks: Mutex::default(),
         exporting: Arc::default(),
+        grid_step_sent: AtomicU64::default(),
         sample_rate,
     };
     (state, processor)

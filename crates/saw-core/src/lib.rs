@@ -569,6 +569,7 @@ pub struct Project {
     key_snap: bool,
     metronome: Metronome,
     count_in: CountInSwitch,
+    record_snap: bool,
     master_volume: u8,
     reverb_settings: ReverbSettings,
     next_id: u32,
@@ -591,6 +592,7 @@ impl Project {
             key_snap: false,
             metronome: Metronome::Off,
             count_in: CountInSwitch::On,
+            record_snap: false,
             master_volume: MASTER_AT_REST,
             reverb_settings: ReverbSettings::AT_REST,
             next_id: 1,
@@ -964,6 +966,7 @@ mod quantise;
 mod cycling;
 mod metronome;
 mod count_in;
+mod record_snap;
 mod record_input;
 mod recorded;
 mod repeats;

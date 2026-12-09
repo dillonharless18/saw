@@ -44,6 +44,10 @@ _Avoid_: Loop, lap, round
 Everything recorded from R to Stop, or with the cycle off to the project's end, every pass of it. The engine marks its end with an end-of-take marker where the last pass ends, and the take joins the track it was recorded onto as one undo step.
 _Avoid_: Recording (for the notes), session
 
+**Snap (recording)**:
+The toolbar switch that lands each pass's note starts on the editor's Grid step as it joins the track, by the rule Q uses with the whole project as its range, keeping each note's length, inside the pass's own undo step; the timing as played is not kept. Off, a take keeps its timing exactly. The switch is saved with the project (`record_snap`), off in a new one and in older files, has no key, and is not an undo step. The Grid step lives on the page, which sends it to the shell whenever Snap is on and Snap or the Grid changes; each pass uses the step last sent. Not the same as key snap, which moves a hum's pitches to the key.
+_Avoid_: Quantise (Q, which moves notes already on the track), record quantise
+
 ### Sounds
 
 **Glide time**:

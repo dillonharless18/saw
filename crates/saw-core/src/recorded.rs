@@ -1,5 +1,6 @@
 use crate::history::apply_outside_history;
 use crate::notation::join_with_and;
+use crate::quantise::nearest_step_within;
 use crate::{Command, CommandError, MAX_TICKS, MIDI_MAX, Note, NoteRef, Project, Sound, TrackId};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -80,6 +81,11 @@ pub(crate) fn pass_commands(project: &Project, track: TrackId, played: &[Note]) 
         velocity: note.velocity,
     });
     Ok(PassCommands { commands: fills.into_iter().chain(adds).collect(), left_out })
+}
+
+pub(crate) fn snapped(played: &[Note], step: Option<u64>, project_end: u64) -> Vec<Note> {
+    let Some(step) = step else { return played.to_vec() };
+    played.iter().map(|note| Note { start_tick: nearest_step_within(note.start_tick, step, 0..project_end), ..*note }).collect()
 }
 
 fn sorted_out(project: &Project, track: TrackId, sound: Sound, played: &[Note], left_out: &mut LeftOut) -> Result<Vec<Note>, CommandError> {

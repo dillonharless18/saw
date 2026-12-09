@@ -27,6 +27,7 @@ pub struct ViewAsked {
     pub key_snap: Option<bool>,
     pub metronome: Option<bool>,
     pub count_in: Option<bool>,
+    pub record_snap: Option<bool>,
 }
 
 fn bars_of(fields: Fields, start: &str, end: &str) -> Option<Option<BarsAsked>> {
@@ -113,13 +114,14 @@ fn view_asked(fields: Fields) -> Option<ViewAsked> {
         key_snap: fields.optional("key_snap", yes_or_no)?,
         metronome: fields.optional("metronome", yes_or_no)?,
         count_in: fields.optional("count_in", yes_or_no)?,
+        record_snap: fields.optional("record_snap", yes_or_no)?,
     };
     asked.asks_for_any().then_some(asked)
 }
 
 impl ViewAsked {
     fn asks_for_any(&self) -> bool {
-        self.track.is_some() || self.grid_ticks.is_some() || self.bars.is_some() || self.select.is_some() || self.record_input.is_some() || self.key_snap.is_some() || self.metronome.is_some() || self.count_in.is_some()
+        self.track.is_some() || self.grid_ticks.is_some() || self.bars.is_some() || self.select.is_some() || self.record_input.is_some() || self.key_snap.is_some() || self.metronome.is_some() || self.count_in.is_some() || self.record_snap.is_some()
     }
 }
 
@@ -131,7 +133,7 @@ fn set_view_needs() -> String {
          in order, or both 0), select (\"{UNCHANGED}\", \"none\", \"bars\" with select_start_bar and \
          select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or \"\" for every pitch; \"clip\" with select_start_bar alone; or \"notes\" with select_notes naming them, one per line; select_pitches is \"\" unless select is \"bars\"; with \"bars\", select_start_beat and select_end_beat \
          are the first beat of the first bar and the last beat of the last bar, whole numbers from 1, or 0 for the whole bar, and are 0 otherwise), record_input (\"keys\", \"voice\", or \"{UNCHANGED}\"), \
-         key_snap (\"on\", \"off\", or \"{UNCHANGED}\"), metronome (\"on\", \"off\", or \"{UNCHANGED}\"), and count_in (\"on\", \"off\", or \"{UNCHANGED}\")."
+         key_snap (\"on\", \"off\", or \"{UNCHANGED}\"), metronome (\"on\", \"off\", or \"{UNCHANGED}\"), count_in (\"on\", \"off\", or \"{UNCHANGED}\"), and record_snap (\"on\", \"off\", or \"{UNCHANGED}\")."
     )
 }
 

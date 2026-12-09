@@ -41,6 +41,8 @@ mod testing;
 #[cfg(test)]
 mod the_count_in_switch;
 #[cfg(test)]
+mod the_record_snap_switch;
+#[cfg(test)]
 mod the_metronome_switch;
 mod tools;
 mod waveforms;
@@ -63,6 +65,7 @@ struct AppState {
     audio: Mutex<AudioPool>,
     audio_picks: Mutex<importing::AudioPicks>,
     exporting: Arc<AtomicBool>,
+    grid_step_sent: AtomicU64,
     sample_rate: u32,
 }
 
@@ -84,6 +87,7 @@ struct ProjectView {
     key_snap: bool,
     metronome_on: bool,
     count_in_on: bool,
+    record_snap: bool,
     master_volume: u8,
     reverb_size: u8,
     reverb_mix: u8,
@@ -583,6 +587,7 @@ impl ProjectView {
             key_snap: project.key_snap(),
             metronome_on: project.metronome().is_on(),
             count_in_on: project.count_in().is_on(),
+            record_snap: project.record_snap(),
             master_volume: project.master_volume(),
             reverb_size: project.reverb(ReverbPart::Size),
             reverb_mix: project.reverb(ReverbPart::Mix),
@@ -1200,6 +1205,26 @@ fn set_count_in(state: tauri::State<'_, AppState>, on: bool) -> Result<ProjectVi
     count_in_set(&state, CountInSwitch::on_if(on))
 }
 
+#[tauri::command]
+fn set_record_snap(state: tauri::State<'_, AppState>, on: bool) -> Result<ProjectView, String> {
+    record_snap_set(&state, on)
+}
+
+fn record_snap_set(state: &AppState, on: bool) -> Result<ProjectView, String> {
+    let mut session = lock(&state.session, "session")?;
+    session.set_record_snap(on);
+    Ok(ProjectView::of(&session))
+}
+
+#[tauri::command]
+fn set_record_snap_step(state: tauri::State<'_, AppState>, step: u64) {
+    grid_step_sent(&state, step);
+}
+
+fn grid_step_sent(state: &AppState, step: u64) {
+    state.grid_step_sent.store(step, Ordering::Relaxed);
+}
+
 fn count_in_set(state: &AppState, count_in: CountInSwitch) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
     session.set_count_in(count_in);
@@ -1355,6 +1380,7 @@ pub fn run() {
         audio: Mutex::new(AudioPool::new(info.sample_rate)),
         audio_picks: Mutex::default(),
         exporting: Arc::default(),
+        grid_step_sent: AtomicU64::default(),
         sample_rate: info.sample_rate,
     };
     let engine = Arc::clone(&state.engine);
@@ -1407,6 +1433,8 @@ pub fn run() {
             set_key_snap,
             set_metronome,
             set_count_in,
+            set_record_snap,
+            set_record_snap_step,
             mic_name,
             add_track,
             duplicate_track,
@@ -1829,7 +1857,7 @@ mod tests {
             keys_of(&project),
             [
                 "countInOn", "cycleOn", "cycleRange", "doneSteps", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterVolume", "metronomeOn", "notes", "othersShown", "pads", "proposal",
-                "recordInput", "redoStep", "repeats", "restVolume", "reverbMix", "reverbSize", "setAside", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
+                "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "reverbMix", "reverbSize", "setAside", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
                 "tracks", "unsaved",
             ]
         );

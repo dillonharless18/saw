@@ -569,7 +569,7 @@ const isRecordInput = (value: unknown): value is RecordInput => RECORD_INPUTS.so
 const isRecordInputOrLeft = orNull(isRecordInput);
 
 function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]> {
-  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_start_beat, select_end_beat, select_notes, select_pitches, record_input, key_snap, metronome, count_in } =
+  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_start_beat, select_end_beat, select_notes, select_pitches, record_input, key_snap, metronome, count_in, record_snap } =
     fields;
   const gridTicks = gridAsked(grid);
   const bars = barsOf(show_start_bar, show_end_bar);
@@ -591,7 +591,8 @@ function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]
     !isSwitchOrLeft(key_snap) ||
     !isSwitchOrLeft(metronome) ||
     !isSwitchOrLeft(count_in) ||
-    noneAsked(track, gridTicks, bars, selection, record_input, key_snap, metronome, count_in)
+    !isSwitchOrLeft(record_snap) ||
+    noneAsked(track, gridTicks, bars, selection, record_input, key_snap, metronome, count_in, record_snap)
   ) {
     return refusedQuoting(
       said,
@@ -599,10 +600,10 @@ function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]
         `(${Object.keys(STEP_TICKS).join(", ")}, or "${UNCHANGED}"), show_start_bar with show_end_bar (whole numbers from 1 ` +
         `in order, or both 0), select ("${UNCHANGED}", "none", "bars" with select_start_bar and ` +
         `select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or "" for every pitch; "clip" with select_start_bar alone; or "notes" with select_notes naming them, one per line; select_pitches is "" unless select is "bars"; with "bars", select_start_beat and select_end_beat are the first beat of the first bar and the last beat of the last bar, whole numbers from 1, or 0 for the whole bar, and are 0 otherwise), record_input ("keys", "voice", or "${UNCHANGED}"), ` +
-        `key_snap ("on", "off", or "${UNCHANGED}"), metronome ("on", "off", or "${UNCHANGED}"), and count_in ("on", "off", or "${UNCHANGED}").`,
+        `key_snap ("on", "off", or "${UNCHANGED}"), metronome ("on", "off", or "${UNCHANGED}"), count_in ("on", "off", or "${UNCHANGED}"), and record_snap ("on", "off", or "${UNCHANGED}").`,
     );
   }
-  return { request: { track, gridTicks, bars, select: selection, recordInput: record_input, keySnap: key_snap, metronome, countIn: count_in } };
+  return { request: { track, gridTicks, bars, select: selection, recordInput: record_input, keySnap: key_snap, metronome, countIn: count_in, recordSnap: record_snap } };
 }
 
 function setNotesBehind(fields: Fields, said: string): Checked<ToolRequests["set_notes_behind"]> {

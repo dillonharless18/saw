@@ -366,7 +366,7 @@ fn set_view_reads_what_to_show_and_select() {
         asked("set_view", json!({ "grid": "1/16", "select": "bars", "select_start_bar": 2, "select_end_bar": 3, "select_pitches": "C4, kick" })),
         json!({
             "track": null, "gridTicks": 240, "bars": null,
-            "select": { "startBar": 2, "endBar": 3, "startBeat": null, "endBeat": null, "pitches": "C4, kick" }, "recordInput": null, "keySnap": null, "metronome": null, "countIn": null
+            "select": { "startBar": 2, "endBar": 3, "startBeat": null, "endBeat": null, "pitches": "C4, kick" }, "recordInput": null, "keySnap": null, "metronome": null, "countIn": null, "recordSnap": null
         })
     );
     assert_eq!(asked("set_view", json!({ "select": "clip", "select_start_bar": 4 }))["select"], json!({ "clipAtBar": 4 }));
@@ -393,7 +393,7 @@ show_start_bar with show_end_bar (whole numbers from 1 in order, or both 0), sel
 and select_pitches naming the pitches or pads to keep to, separated by commas, or \"\" for every pitch; \"clip\" with select_start_bar alone; or \"notes\" with \
 select_notes naming them, one per line; select_pitches is \"\" unless select is \"bars\"; with \"bars\", select_start_beat and select_end_beat \
 are the first beat of the first bar and the last beat of the last bar, whole numbers from 1, or 0 for the whole bar, and are 0 otherwise), record_input (\"keys\", \"voice\", or \"unchanged\"), key_snap \
-(\"on\", \"off\", or \"unchanged\"), metronome (\"on\", \"off\", or \"unchanged\"), and count_in (\"on\", \"off\", or \"unchanged\"). Got ";
+(\"on\", \"off\", or \"unchanged\"), metronome (\"on\", \"off\", or \"unchanged\"), count_in (\"on\", \"off\", or \"unchanged\"), and record_snap (\"on\", \"off\", or \"unchanged\"). Got ";
     for fields in [
         json!({}),
         json!({ "show_start_bar": 3, "show_end_bar": 2 }),

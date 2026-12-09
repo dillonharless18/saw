@@ -7,7 +7,7 @@ use crate::bars_and_beats::{BarsAndBeats, BeatRefused};
 use crate::cut::Cut;
 use crate::{AudioOnto, Clip, MissingAudio, PickedAudio};
 use crate::record_input::RecordInput;
-use crate::recorded::{PassCommands, PassJoined, pass_commands};
+use crate::recorded::{PassCommands, PassJoined, pass_commands, snapped};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::change::rows_in_words;
@@ -1486,6 +1486,10 @@ impl Session {
         self.set_outside_undo(|project| project.set_count_in(count_in))
     }
 
+    pub fn set_record_snap(&mut self, on: bool) -> bool {
+        self.set_outside_undo(|project| project.set_record_snap(on))
+    }
+
     fn set_outside_undo(&mut self, set: impl FnOnce(&mut Project) -> bool) -> bool {
         self.end_drag();
         let changed = set(&mut self.project);
@@ -1749,8 +1753,9 @@ impl Session {
         self.take_step(closes, |history, project| history.apply(project, commands))
     }
 
-    pub fn record_pass(&mut self, track: TrackId, played: &[Note]) -> Result<PassJoined, CommandError> {
-        let PassCommands { commands, left_out } = pass_commands(&self.project, track, played)?;
+    pub fn record_pass(&mut self, track: TrackId, played: &[Note], step_sent: Option<u64>) -> Result<PassJoined, CommandError> {
+        let played = snapped(played, self.project.snap_step(step_sent), self.project.length_ticks());
+        let PassCommands { commands, left_out } = pass_commands(&self.project, track, &played)?;
         let added = if commands.is_empty() { Vec::new() } else { self.edit(commands)? };
         Ok(PassJoined { added, left_out })
     }

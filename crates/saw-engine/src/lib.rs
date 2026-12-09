@@ -641,7 +641,7 @@ pub struct AudioProcessor {
     frames_rendered: u64,
     latency_frames: u64,
     recording: Option<Recording>,
-    counting_in: Option<(TrackId, CountIn)>,
+    counting_in: Option<CountIn>,
     recorder: Recorder,
     metronome: Metronome,
     click: Click,
@@ -884,16 +884,16 @@ impl AudioProcessor {
     }
 
     fn next_click(&mut self) -> f32 {
-        let count = self.count_heard_now();
+        let count = self.next_count();
         let (click, sample) = self.click.struck_on(count, self.sample_rate).next();
         self.click = click;
         sample
     }
 
-    fn count_heard_now(&mut self) -> Option<Count> {
-        if let Some((track, count_in)) = self.counting_in {
+    fn next_count(&mut self) -> Option<Count> {
+        if let Some(count_in) = self.counting_in {
             let (counted_on, count) = count_in.step();
-            self.counting_in = Some((track, counted_on));
+            self.counting_in = Some(counted_on);
             return count;
         }
         let counted = self.playing && self.metronome == Metronome::On;
@@ -912,7 +912,7 @@ impl AudioProcessor {
         published.playhead_tick.store(self.sequence.tick_at(self.position), Ordering::Relaxed);
         published.playing.store(self.playing, Ordering::Relaxed);
         published.recording.store(self.recording.is_some(), Ordering::Relaxed);
-        let beat = self.counting_in.map_or(NO_COUNT_IN_BEAT, |(_, count_in)| u64::from(count_in.beat()));
+        let beat = self.counting_in.map_or(NO_COUNT_IN_BEAT, |count_in| u64::from(count_in.beat()));
         published.count_in_beat.store(beat, Ordering::Relaxed);
         published.publish_ran_to_the_end(self.ran_to_the_end);
     }
@@ -932,7 +932,9 @@ impl AudioProcessor {
             LiveKey::Key { track, event: KeyEvent::Down { pitch, velocity } } => {
                 if let Some(press) = self.sequence.press(track, pitch, velocity) {
                     self.live.down(press, self.strips.heard_at());
-                    self.stamp(TrackId(track), |held, tick| held.down(pitch, velocity, tick));
+                    if self.recording_stamps_a_key_now() {
+                        self.stamp(TrackId(track), |held, tick| held.down(pitch, velocity, tick));
+                    }
                 }
             }
             LiveKey::Key { track, event: KeyEvent::Up { pitch } } => {
@@ -950,6 +952,11 @@ impl AudioProcessor {
 
     fn rendered_frame_heard_now(&self) -> u64 {
         self.frames_rendered.saturating_sub(self.latency_frames)
+    }
+
+    fn recording_stamps_a_key_now(&self) -> bool {
+        let heard_now = self.rendered_frame_heard_now();
+        self.recording.as_ref().is_some_and(|recording| recording.stamps_a_key_heard_at(heard_now))
     }
 
     fn tick_heard_while_recording(&self) -> Option<u64> {
@@ -997,8 +1004,12 @@ impl AudioProcessor {
         if self.recording.is_some() {
             return;
         }
+        self.begin(Recording::of(track, self.frames_rendered, self.position));
+    }
+
+    fn begin(&mut self, recording: Recording) {
         self.play();
-        self.recording = Some(Recording::of(track, self.frames_rendered, self.position));
+        self.recording = Some(recording);
     }
 
     fn record_counting_in(&mut self, track: TrackId) {
@@ -1006,15 +1017,15 @@ impl AudioProcessor {
             return;
         }
         match self.sequence.clock {
-            Some(clock) if !self.playing => self.counting_in = Some((track, CountIn::a_bar(clock, self.sequence.meter))),
+            Some(clock) if !self.playing => self.counting_in = Some(CountIn::a_bar(track, clock, self.sequence.meter)),
             _ => self.record(track),
         }
     }
 
     fn record_once_counted_in(&mut self) {
-        let Some((track, _)) = self.counting_in.filter(|(_, count_in)| count_in.is_over()) else { return };
+        let Some(count_in) = self.counting_in.filter(|count_in| count_in.is_over()) else { return };
         self.counting_in = None;
-        self.record(track);
+        self.begin(Recording::after_a_count_in(count_in.track(), self.frames_rendered, self.position));
     }
 
     fn stop(&mut self) {

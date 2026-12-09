@@ -1,8 +1,8 @@
-use saw_core::{Clip, Note, Project, Sound, TimeSignature, TrackId};
+use saw_core::{Clip, FrameClock, Note, Project, Sound, TimeSignature, TrackId};
 
 use crate::metronome::{Click, Count, frames_of_a_click};
 use crate::stereo::Stereo;
-use crate::{AudioProcessor, EngineHandle, KeyEvent, LiveKeys, Metronome, Recorded, RecordedNote, RecordedNotes, Sequence, create_engine};
+use crate::{AudioProcessor, EngineHandle, KeyEvent, LiveKeys, Metronome, Moment, OutputTimestamp, Recorded, RecordedNote, RecordedNotes, Sequence, create_engine};
 
 const SAMPLE_RATE: u32 = 16_000;
 const CHANNELS: usize = 2;
@@ -13,6 +13,9 @@ const A_BAR_OF_6_8: usize = 3 * A_BEAT;
 const PLAYHEAD: u64 = A_BEAT as u64;
 const PLAYHEAD_TICK: u64 = BEAT;
 const BLOCK: usize = A_BEAT / 4;
+const NANOS_A_BLOCK: u64 = 1_000_000_000 * BLOCK as u64 / SAMPLE_RATE as u64;
+const A_LATENCY_OF_25_MS: u64 = 25_000_000;
+const LATENCY_FRAMES: u64 = SAMPLE_RATE as u64 / 40;
 const LOUD: u8 = 110;
 const C4: u8 = 60;
 const E4: u8 = 64;
@@ -23,6 +26,7 @@ struct Engine {
     processor: AudioProcessor,
     keys: LiveKeys,
     recorded: RecordedNotes,
+    blocks_rendered: u64,
 }
 
 impl Engine {
@@ -34,7 +38,7 @@ impl Engine {
         handle.load(Sequence::from_project(p, SAMPLE_RATE));
         handle.seek(PLAYHEAD);
         processor.apply_pending_commands();
-        Engine { handle, processor, keys, recorded }
+        Engine { handle, processor, keys, recorded, blocks_rendered: 0 }
     }
 
     fn sent(&mut self, then: impl FnOnce(&mut EngineHandle)) {
@@ -59,6 +63,16 @@ impl Engine {
     fn block(&mut self) {
         let mut block = vec![0.0; BLOCK * CHANNELS];
         self.processor.process(&mut block, CHANNELS);
+    }
+
+    fn blocks_heard_late(&mut self, blocks: usize) {
+        let mut block = vec![0.0; BLOCK * CHANNELS];
+        for _ in 0..blocks {
+            let callback = Moment::from_nanos(self.blocks_rendered * NANOS_A_BLOCK);
+            let playback = Moment::from_nanos(self.blocks_rendered * NANOS_A_BLOCK + A_LATENCY_OF_25_MS);
+            self.processor.process_heard_at(&mut block, CHANNELS, OutputTimestamp { callback, playback });
+            self.blocks_rendered += 1;
+        }
     }
 
     fn so_far(&mut self) -> Vec<Recorded> {
@@ -221,4 +235,25 @@ fn record_counting_in_while_playing_records_at_once_and_while_counting_in_change
     counted.up(track, C4);
 
     assert_eq!(counted.so_far(), vec![note(track, C4, PLAYHEAD_TICK, BEAT)], "the first track asked for, a bar after it was asked");
+}
+
+#[test]
+fn with_an_output_latency_a_key_played_while_the_end_of_the_count_in_is_still_heard_is_not_stamped() {
+    let (p, track) = silent(TimeSignature::new(4, 4));
+    let mut counted = Engine::at_the_playhead(&p, Metronome::Off);
+    counted.sent(|handle| handle.record_counting_in(track));
+    counted.blocks_heard_late(A_BAR / BLOCK);
+    assert!(counted.handle.is_recording(), "the take is rendered");
+
+    counted.down(track, E4);
+    counted.blocks_heard_late(1);
+    counted.up(track, E4);
+    counted.down(track, C4);
+    counted.blocks_heard_late(1);
+    counted.up(track, C4);
+
+    let clock = FrameClock::new(120.0, SAMPLE_RATE);
+    let pressed = PLAYHEAD + BLOCK as u64 - LATENCY_FRAMES;
+    let (start, end) = (clock.tick_at(pressed), clock.tick_at(pressed + BLOCK as u64));
+    assert_eq!(counted.so_far(), vec![note(track, C4, start, end - start)], "only the key heard in the take");
 }

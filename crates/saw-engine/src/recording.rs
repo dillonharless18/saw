@@ -205,11 +205,20 @@ impl HeardPlayhead {
 pub(crate) struct Recording {
     pub heard: HeardPlayhead,
     pub held: HeldStarts,
+    keys_stamped_from: u64,
 }
 
 impl Recording {
     pub fn of(track: TrackId, rendered: u64, frame: u64) -> Self {
-        Self { heard: HeardPlayhead::began_at(rendered, frame), held: HeldStarts::on(track) }
+        Self { heard: HeardPlayhead::began_at(rendered, frame), held: HeldStarts::on(track), keys_stamped_from: 0 }
+    }
+
+    pub fn after_a_count_in(track: TrackId, rendered: u64, frame: u64) -> Self {
+        Self { keys_stamped_from: rendered, ..Self::of(track, rendered, frame) }
+    }
+
+    pub fn stamps_a_key_heard_at(&self, rendered: u64) -> bool {
+        rendered >= self.keys_stamped_from
     }
 
     pub fn is_of(&self, track: TrackId) -> bool {
@@ -368,6 +377,15 @@ mod tests {
         let every_pass: Vec<u64> = (1..=STRETCHES_WAITING_TO_BE_HEARD as u64).collect();
         assert_eq!(passes_ended(&mut heard, u64::MAX), every_pass);
         assert_eq!(heard.frame_heard_at(1_010), 510);
+    }
+
+    #[test]
+    fn a_take_after_a_count_in_stamps_only_keys_heard_once_it_began_and_one_begun_at_once_stamps_every_key() {
+        let counted_in = Recording::after_a_count_in(TRACK, BEGAN_AT, FROM_FRAME);
+        assert!(!counted_in.stamps_a_key_heard_at(BEGAN_AT - 1));
+        assert!(counted_in.stamps_a_key_heard_at(BEGAN_AT));
+
+        assert!(Recording::of(TRACK, BEGAN_AT, FROM_FRAME).stamps_a_key_heard_at(0));
     }
 
     fn filled_with_notes(recorder: &mut Recorder, notes: usize) {

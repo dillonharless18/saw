@@ -1,17 +1,22 @@
-use saw_core::{FrameClock, TimeSignature};
+use saw_core::{FrameClock, TimeSignature, TrackId};
 
 use crate::metronome::{Count, count_on};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct CountIn {
+    track: TrackId,
     clock: FrameClock,
     meter: TimeSignature,
     frame: u64,
 }
 
 impl CountIn {
-    pub fn a_bar(clock: FrameClock, meter: TimeSignature) -> CountIn {
-        CountIn { clock, meter, frame: 0 }
+    pub fn a_bar(track: TrackId, clock: FrameClock, meter: TimeSignature) -> CountIn {
+        CountIn { track, clock, meter, frame: 0 }
+    }
+
+    pub fn track(self) -> TrackId {
+        self.track
     }
 
     fn length(self) -> u64 {
@@ -40,6 +45,7 @@ impl CountIn {
 mod tests {
     use super::*;
 
+    const TRACK: TrackId = TrackId(3);
     const SAMPLE_RATE: u32 = 48_000;
     const AT_120_BPM: f64 = 120.0;
     const A_BEAT_AT_120: u64 = SAMPLE_RATE as u64 / 2;
@@ -64,7 +70,7 @@ mod tests {
 
     #[test]
     fn a_bar_of_4_4_counts_four_quarters_with_the_first_accented_and_lasts_the_bar() {
-        let count_in = CountIn::a_bar(FrameClock::new(AT_120_BPM, SAMPLE_RATE), TimeSignature::new(4, 4));
+        let count_in = CountIn::a_bar(TRACK, FrameClock::new(AT_120_BPM, SAMPLE_RATE), TimeSignature::new(4, 4));
         let (counts, beats, frames) = counted_through(count_in);
         assert_eq!(counts, accented_then_plain(4, A_BEAT_AT_120));
         assert_eq!(beats, vec![1, 2, 3, 4]);
@@ -73,7 +79,7 @@ mod tests {
 
     #[test]
     fn a_bar_of_6_8_counts_six_eighths_with_the_first_accented_and_lasts_the_bar() {
-        let count_in = CountIn::a_bar(FrameClock::new(AT_120_BPM, SAMPLE_RATE), TimeSignature::new(6, 8));
+        let count_in = CountIn::a_bar(TRACK, FrameClock::new(AT_120_BPM, SAMPLE_RATE), TimeSignature::new(6, 8));
         let (counts, beats, frames) = counted_through(count_in);
         assert_eq!(counts, accented_then_plain(6, AN_EIGHTH_AT_120));
         assert_eq!(beats, vec![1, 2, 3, 4, 5, 6]);
@@ -82,7 +88,7 @@ mod tests {
 
     #[test]
     fn once_over_a_count_in_stays_over_strikes_nothing_and_shows_its_last_beat() {
-        let mut count_in = CountIn::a_bar(FrameClock::new(AT_120_BPM, SAMPLE_RATE), TimeSignature::new(3, 4));
+        let mut count_in = CountIn::a_bar(TRACK, FrameClock::new(AT_120_BPM, SAMPLE_RATE), TimeSignature::new(3, 4));
         while !count_in.is_over() {
             count_in = count_in.step().0;
         }

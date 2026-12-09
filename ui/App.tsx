@@ -52,7 +52,7 @@ import { answerTo, NOTHING_ON_SCREEN } from "./editorAsked";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { afterSavingToLeave, SOMETHING_CHANGED_WHILE_SAVING } from "./leavingAfterSave";
-import { askedToLeave, askedToQuit, cancelled, leavingRequest, type LeavingRequest } from "./leavingRequest";
+import { askedToLeave, leavingRequest, type LeavingRequest } from "./leavingRequest";
 import { DiscardProposalDialog } from "./DiscardProposalDialog";
 import { useAskingSwitch } from "./useAskingSwitch";
 import { useDiscardQuestion } from "./useDiscardQuestion";
@@ -543,7 +543,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     () =>
       bridge.onQuitRequested(() => {
         setLeaveError(null);
-        setLeaving((already) => askedToQuit(already, leavingRequest(() => void bridge.quit())));
+        setLeaving(leavingRequest(() => void bridge.quit()));
       }),
     [bridge],
   );
@@ -573,7 +573,10 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     leaving.goAhead();
   }, [leaving]);
 
-  const cancelLeaving = useCallback(() => setLeaving(cancelled(leaving)), [leaving]);
+  const cancelLeaving = useCallback(() => {
+    setLeaving(null);
+    leaving?.callOff();
+  }, [leaving]);
 
   const saveThenLeave = useCallback(async () => {
     if (!leaving) return;

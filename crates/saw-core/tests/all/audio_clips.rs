@@ -240,6 +240,24 @@ fn an_audio_clip_with_no_frames_or_an_impossible_rate_is_damaged() {
 }
 
 #[test]
+fn an_audio_clip_claiming_more_frames_than_the_slowest_tempo_can_place_is_damaged() {
+    let with = a_take_on_an_audio_track();
+    let take = with.take.0;
+    let claiming = |start_frame: u64, frames: u64, rate: u32| {
+        take_record_changed(&with, |t| {
+            t.insert("start_frame".to_string(), start_frame.into());
+            t.insert("frames".to_string(), frames.into());
+            t.insert("rate".to_string(), rate.into());
+        })
+    };
+    let a_week_at_48_khz = 7 * 24 * 60 * 60 * 48_000;
+
+    assert_eq!(claiming(0, u64::MAX, 1).unwrap_err(), format!("it is damaged: audio clip {take} ends past the last frame there can be"));
+    assert_eq!(claiming(1 << 40, 1, 1).unwrap_err(), format!("it is damaged: audio clip {take} ends past the last frame there can be"));
+    assert!(claiming(0, a_week_at_48_khz, 48_000).is_ok());
+}
+
+#[test]
 fn an_audio_clip_cannot_be_moved_onto_an_instrument_track() {
     let with = a_take_on_an_audio_track();
     let mut s = Session::new(with.project);

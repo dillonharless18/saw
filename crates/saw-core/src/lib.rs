@@ -359,7 +359,7 @@ impl ClipPlacement {
     }
 
     pub(crate) fn to_timeline(self, clip_tick: u64) -> u64 {
-        (self.start_tick + clip_tick).saturating_sub(self.offset_ticks)
+        self.start_tick.saturating_add(clip_tick).saturating_sub(self.offset_ticks)
     }
 
     pub(crate) fn part_after(self, clip: ClipId, clip_tick: u64, plays_from: u64) -> Self {

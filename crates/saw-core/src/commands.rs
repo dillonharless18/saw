@@ -1628,7 +1628,7 @@ impl Project {
         let source = self.clip(placement.clip)?.audio_source()?;
         let ticks_per_bar = self.time_signature.ticks_per_bar();
         let file_ends = placement.to_timeline(self.ticks_reaching_frame(source.frames, source.rate));
-        Some(file_ends.div_ceil(ticks_per_bar) * ticks_per_bar)
+        Some(file_ends.div_ceil(ticks_per_bar).saturating_mul(ticks_per_bar))
     }
 
     fn past_its_audio_refused(&self, on: &Track, placement: ClipPlacement, reach: u64) -> CommandError {

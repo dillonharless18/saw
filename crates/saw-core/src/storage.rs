@@ -7,6 +7,7 @@ use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::base64;
+use crate::clock::FrameClock;
 use crate::commands::{clip_lengths, looped_clip_shorter_than_a_beat};
 use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
@@ -1260,10 +1261,14 @@ fn check_audio_source(clip: u32, source: &AudioSource) -> Result<(), StorageErro
             source.rate
         )));
     }
-    if source.start_frame.checked_add(source.frames).is_none() {
+    if source.start_frame.checked_add(source.frames).is_none_or(|end| end > most_frames_placed_at(source.rate)) {
         return Err(damaged(format!("audio clip {clip} ends past the last frame there can be")));
     }
     Ok(())
+}
+
+fn most_frames_placed_at(rate: u32) -> u64 {
+    FrameClock::new(MIN_TEMPO, rate).frame_at(MAX_TICKS)
 }
 
 fn is_inside_the_project_folder(file: &str) -> bool {

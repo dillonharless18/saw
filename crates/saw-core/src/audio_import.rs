@@ -69,7 +69,7 @@ impl Project {
 
     pub(crate) fn ticks_reaching_frame(&self, frame: u64, rate: u32) -> u64 {
         let ticks = self.tick_at_frame(frame, rate);
-        if self.frame_at_tick(ticks, rate) < frame { ticks + 1 } else { ticks }
+        if self.frame_at_tick(ticks, rate) < frame { ticks.saturating_add(1) } else { ticks }
     }
 
     pub fn audio_placed(&self, onto: Option<TrackId>, bar: u32, picked: &PickedAudio) -> Result<Command, CommandError> {

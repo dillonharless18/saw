@@ -2,7 +2,7 @@ use crate::common;
 
 use common::audio_takes::{Takes, a_synth_and_two_takes, claude, open_proposal_id, proposal_open, source, source_of};
 use common::{BAR, BAR_9, FOUR_BARS, clips_on_track, refused_changing_nothing};
-use saw_core::{ClipChange, ClipId, Command, HandStep, Project};
+use saw_core::{AudioSource, Clip, ClipChange, ClipId, Command, HandStep, Project};
 
 const BAR_11: u64 = 10 * BAR;
 const BAR_13: u64 = 12 * BAR;
@@ -184,4 +184,22 @@ fn resizing_a_clip_of_notes_still_asks_with_a_proposal_open() {
 fn the_fixtures_file_lasts_eight_bars_at_120_bpm() {
     let takes = a_synth_and_two_takes();
     assert_eq!(takes.session.project().tick_at_frame(source("audio/chorus.wav").frames, 44_100), 2 * FOUR_BARS);
+}
+
+#[test]
+fn resizing_a_take_that_claims_more_frames_than_there_can_be_returns_and_leaves_the_session_usable() {
+    let mut takes = a_synth_and_two_takes();
+    let claimed = AudioSource { file: "audio/long.wav".to_string(), start_frame: 0, frames: u64::MAX, rate: 1 };
+    let long = Clip::audio(FOUR_BARS, claimed).named("Long take");
+    let mut project = takes.session.project().clone();
+    let clip = project.add_clip(long);
+    project.place_clip(takes.vocals, clip, 4 * BAR);
+    takes.session = saw_core::Session::new(project);
+
+    let shortened = claude(&mut takes, ClipChange::Resize { track: "Vocals", bar: 5, start_bar: None, end_bar: Some(6) });
+    let lengthened = claude(&mut takes, ClipChange::Resize { track: "Vocals", bar: 5, start_bar: None, end_bar: Some(7) });
+
+    assert!(shortened.is_ok(), "{shortened:?}");
+    assert!(lengthened.is_ok(), "{lengthened:?}");
+    assert!(takes.session.edit(vec![Command::SetTempo { bpm: 90.0 }]).is_ok());
 }

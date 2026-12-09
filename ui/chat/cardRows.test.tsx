@@ -85,14 +85,14 @@ describe("a proposal card's rows", () => {
     const card = shown({ open: offeringPicked("mixed") });
 
     expect(header(card)).toBe("Proposed change: 4 notes changed.");
-    expect(rows(card)).toEqual(["Bass: 4 notes · 3 moved, 2 louder", "Drums: unchanged"]);
+    expect(rows(card)).toEqual([BUSY_ROWS[0], "Drums: unchanged"]);
   });
 
   it("shows a set-aside proposal picked track by track as picked by track, with the rows it changes", () => {
     const card = shown({ closed: { kept: keptPicked("mixed"), broughtBack: false, seen: undefined } });
 
     expect(header(card)).toBe("Proposed change: variations picked by track from 2, 4 notes changed.");
-    expect(rows(card)).toEqual(["Bass: 4 notes · 3 moved, 2 louder"]);
+    expect(rows(card)).toEqual([BUSY_ROWS[0]]);
   });
 
   it("shows a set-aside proposal's chosen variation's rows", () => {

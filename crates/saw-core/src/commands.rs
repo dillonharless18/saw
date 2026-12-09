@@ -332,6 +332,7 @@ pub enum CommandError {
     NoIdsLeft,
     TooManyNotesHeard { heard: u64 },
     LoopShorterThanABeat { clip: String },
+    BeyondReach { clip: String },
     NoProposalNumbersLeft,
     SoundChangeNeedsNoNotes { track: TrackId },
     BadVolume,
@@ -379,7 +380,7 @@ impl fmt::Display for NoNotesOnAudio {
 
 impl CommandError {
     pub(crate) fn names_no_note(&self) -> bool {
-        matches!(self, CommandError::TooManyNotesHeard { .. } | CommandError::LoopShorterThanABeat { .. } | CommandError::NoProposalNumbersLeft)
+        matches!(self, CommandError::TooManyNotesHeard { .. } | CommandError::LoopShorterThanABeat { .. } | CommandError::BeyondReach { .. } | CommandError::NoProposalNumbersLeft)
     }
 }
 
@@ -423,6 +424,7 @@ impl fmt::Display for CommandError {
                 f,
                 "the project would play {heard} notes, counting every repeat of a looped clip, and a project plays at most {MAX_HEARD_NOTES}; remove notes from a looped clip, or shorten a loop or the project"
             ),
+            CommandError::BeyondReach { clip } => write!(f, "{} would then reach further than a project can hold", quoted_name(clip)),
             CommandError::LoopShorterThanABeat { clip } => {
                 write!(f, "{} is shorter than a beat, and a clip loops only if it lasts a beat at least: lengthen it first", quoted_name(clip))
             }
@@ -1798,6 +1800,9 @@ impl Project {
         if let Some(clip) = looped_clip_shorter_than_a_beat(&self.tracks, &self.clips, self.time_signature) {
             return Err(CommandError::LoopShorterThanABeat { clip: self.clip_name(clip) });
         }
+        if let Some(clip) = clip_beyond_reach(&self.tracks, &self.clips) {
+            return Err(CommandError::BeyondReach { clip: self.clip_name(clip) });
+        }
         Ok(())
     }
 
@@ -2302,6 +2307,12 @@ pub(crate) fn looped_clip_shorter_than_a_beat(tracks: &[Track], clips: &[(ClipId
     let beat = time_signature.ticks_per_beat();
     let mut looped = tracks.iter().flat_map(|track| &track.placements).filter(|placed| placed.loop_ticks > 0);
     looped.find(|placed| lengths.get(&placed.clip).is_some_and(|length| *length < beat)).map(|placed| placed.clip)
+}
+
+fn clip_beyond_reach(tracks: &[Track], clips: &[(ClipId, Clip)]) -> Option<ClipId> {
+    let placed_beyond = |placed: &&ClipPlacement| [placed.start_tick, placed.offset_ticks, placed.loop_ticks].into_iter().any(|ticks| ticks > MAX_TICKS);
+    let placed = tracks.iter().flat_map(|track| &track.placements).find(placed_beyond).map(|placed| placed.clip);
+    placed.or_else(|| clips.iter().find(|(_, clip)| clip.length_ticks > MAX_TICKS).map(|(id, _)| *id))
 }
 
 pub(crate) fn clip_lengths(clips: &[(ClipId, Clip)]) -> HashMap<ClipId, u64> {

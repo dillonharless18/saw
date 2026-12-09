@@ -114,3 +114,28 @@ fn splitting_a_clip_of_notes_still_asks_with_a_proposal_open() {
 
     assert!(takes.session.would_set_aside(&HandStep::Edit(vec![Command::SplitClip { clip: takes.riff, bar: 2 }])));
 }
+
+fn verse_placed_at_the_furthest_offset_a_project_holds(takes: &mut Takes) {
+    let mut file = common::saved_json(takes.session.project());
+    let vocals = common::track_in(&mut file, takes.vocals);
+    vocals["placements"][0]["offset_ticks"] = (1u64 << 40).into();
+    takes.session = saw_core::Session::new(Project::from_file_text(&file.to_string()).unwrap());
+}
+
+#[test]
+fn a_split_that_would_place_a_part_further_than_a_project_holds_is_refused_and_the_project_still_saves() {
+    let mut takes = a_synth_and_two_takes();
+    verse_placed_at_the_furthest_offset_a_project_holds(&mut takes);
+    let before = takes.session.project().to_file_text();
+
+    let by_claude = claude(&mut takes, ClipChange::Split { track: "Vocals", bar: 3 });
+    assert_eq!(takes.session.project().to_file_text(), before);
+    let parts_before = parts_on_vocals(takes.session.project(), &takes);
+    let by_hand = takes.session.edit(split_verse_at_bar_3(&takes)).map(|_| ()).map_err(|refused| refused.to_string());
+    assert_eq!(parts_on_vocals(takes.session.project(), &takes), parts_before);
+
+    let words = "\"Verse take\" would then reach further than a project can hold";
+    assert_eq!(by_claude, Err(format!("nothing was changed: {words}")));
+    assert_eq!(by_hand, Err(words.to_string()));
+    assert!(Project::from_file_text(&takes.session.project().to_file_text()).is_ok());
+}

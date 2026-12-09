@@ -1,9 +1,3 @@
-// Seam: New, Open, Save and Save As, chosen from the File menu in the Mac
-// menu bar, through the UI.
-//
-// The bridge is faked at the IPC boundary: `chooseFromFileMenu` plays the
-// native menu, which is built in Rust and only says which item was chosen.
-
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -38,10 +32,9 @@ describe("the header", () => {
     for (const name of ["New", "Open", "Save", "Save As"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
-    // The app's header comes first; the chat panel has one of its own.
-    const header = screen.getAllByRole("banner")[0];
-    expect(header.textContent).not.toContain("Untitled");
-    expect(header.textContent).not.toContain("Edited");
+    const [appHeader] = screen.getAllByRole("banner");
+    expect(appHeader.textContent).not.toContain("Untitled");
+    expect(appHeader.textContent).not.toContain("Edited");
   });
 
   it("leaves the name and the unsaved state to the title", async () => {
@@ -77,8 +70,8 @@ describe("choosing from the File menu", () => {
     await choose("save");
     await choose("saveAs");
 
-    // The argument is whether to ask where even though the project has a place.
-    expect(bridge.saveCalls).toEqual([false, true]);
+    const asksWhereEvenWithAPlace = { save: false, saveAs: true };
+    expect(bridge.saveCalls).toEqual([asksWhereEvenWithAPlace.save, asksWhereEvenWithAPlace.saveAs]);
     await waitFor(() => expect(shownName()).toBe("My Song"));
   });
 
@@ -178,7 +171,6 @@ describe("a File menu choice that cannot go ahead", () => {
     await screen.findByText("Done thinking.");
     await choose("new");
     expect(newDialog()).not.toBeNull();
-    // What it said no longer holds.
     expect(notice()).toBeNull();
   });
 

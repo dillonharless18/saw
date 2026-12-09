@@ -110,14 +110,18 @@ struct RenderedStem {
 struct RenderedStems(Vec<RenderedStem>);
 
 impl RenderedStems {
+    fn each(&self) -> &[RenderedStem] {
+        &self.0
+    }
+
     fn longest(&self) -> u64 {
-        self.0.iter().map(|stem| stem.frames).max().unwrap_or(0)
+        self.each().iter().map(|stem| stem.frames).max().unwrap_or(0)
     }
 }
 
 impl Drop for RenderedStems {
     fn drop(&mut self) {
-        for stem in &self.0 {
+        for stem in self.each() {
             let _ = std::fs::remove_file(&stem.rendered);
         }
     }
@@ -152,7 +156,7 @@ fn put_stem(rendered: &Path, silence_after: u64, unfinished: &Path) -> io::Resul
     padding.finish()
 }
 
-fn run_export(job: ExportJob, put_stem: impl Fn(&Path, u64, &Path) -> io::Result<()>) -> Result<String, String> {
+fn run_export(job: ExportJob, put: impl Fn(&Path, u64, &Path) -> io::Result<()>) -> Result<String, String> {
     let ExportJob { project, folder, project_name, .. } = &job;
     let failed = |error: StorageError| could_not_export_words(project_name, &error);
     if too_long_for_a_wav(project) {
@@ -161,10 +165,10 @@ fn run_export(job: ExportJob, put_stem: impl Fn(&Path, u64, &Path) -> io::Result
     export_midi(folder, project, project_name).map_err(failed)?;
     let stems = rendered_stems(folder, project).map_err(failed)?;
     let longest = stems.longest();
-    for stem in &stems.0 {
-        export_file(folder, &stem.file_name, |unfinished| put_stem(&stem.rendered, longest - stem.frames, unfinished)).map_err(failed)?;
+    for stem in stems.each() {
+        export_file(folder, &stem.file_name, |unfinished| put(&stem.rendered, longest - stem.frames, unfinished)).map_err(failed)?;
     }
-    Ok(exported_words(folder, project_name, stems.0.len()))
+    Ok(exported_words(folder, project_name, stems.each().len()))
 }
 
 #[tauri::command(async)]

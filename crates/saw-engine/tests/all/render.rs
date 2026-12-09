@@ -24,6 +24,7 @@ const BASS_RELEASE_FRAMES: usize = RENDER_SAMPLE_RATE as usize * 6 / 100;
 const ROUNDS_TO_ZERO_IN_24_BITS: f32 = 0.5 / 8_388_607.0;
 const RING_OUT_BLOCK_FRAMES: usize = 256;
 const A_TENTH_OF_A_SECOND: usize = RENDER_SAMPLE_RATE as usize / 10;
+const LONGEST_RING_OUT_FRAMES: usize = 4 * RENDER_SAMPLE_RATE as usize;
 
 fn bar(number: u32) -> u64 {
     (number as u64 - 1) * BAR
@@ -353,6 +354,6 @@ fn a_stem_runs_at_most_the_songs_length_and_the_longest_ring_out() {
 
     let most = most_frames_a_stem_runs(&project);
 
-    assert_eq!(most, (PROJECT_END_FRAME + 4 * RENDER_SAMPLE_RATE as usize) as u64);
+    assert_eq!(most, (PROJECT_END_FRAME + LONGEST_RING_OUT_FRAMES) as u64);
     assert!([synth, bass, drums].iter().all(|&track| render_stem(&project, track, &[]).frames.len() as u64 <= most));
 }

@@ -1441,21 +1441,18 @@ fn copied_into_place(source: &Path, to: &Path, file: &str) -> Result<(), String>
 fn put_into_its_folder(to: &Path, file: &str, put: impl FnOnce(&Path) -> std::io::Result<()>) -> Result<(), String> {
     let (folders_inside, file_name) = file.rsplit_once('/').unwrap_or(("", file));
     let folder = audio_file_in(to, folders_inside);
-    let made_inside = |folder: &Path| lies_inside(to, folder).map_err(|e| e.to_string());
+    let made_inside = |folder: &Path| folder_inside(to, folder).map_err(|e| e.to_string());
     made_inside(folder.ancestors().find(|made| made.exists()).unwrap_or(&folder))?;
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     made_inside(&folder)?;
     put_beside_then_move_into_place(&folder, file_name, &SAVING, put)
 }
 
-fn lies_inside(to: &Path, folder: &Path) -> std::io::Result<()> {
-    let Ok(project) = fs::canonicalize(to) else {
+fn folder_inside(to: &Path, folder: &Path) -> std::io::Result<()> {
+    if !to.exists() {
         return Ok(());
-    };
-    if !fs::canonicalize(folder)?.starts_with(project) {
-        return Err(std::io::Error::other("the audio folder lies outside the project folder"));
     }
-    Ok(())
+    inside(to, folder, AUDIO_FOLDER_CALLED).map(|_| ())
 }
 
 fn check_opens_again(text: &str) -> Result<(), StorageError> {
@@ -1642,6 +1639,7 @@ pub fn audio_file_in(folder: &Path, file: &str) -> PathBuf {
 }
 
 const AUDIO_FILE_CALLED: &str = "audio file";
+const AUDIO_FOLDER_CALLED: &str = "audio folder";
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FileIdentity(Identity);

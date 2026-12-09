@@ -1,7 +1,7 @@
 use std::fs::File;
 use std::io::{self, BufWriter, Cursor, Read, Seek, Write};
-use std::path::{Path, PathBuf};
 use std::ops::RangeInclusive;
+use std::path::{Path, PathBuf};
 
 use hound::{SampleFormat, WavReader, WavSpec, WavWriter};
 use saw_core::storage::MAX_AUDIO_RATE;
@@ -15,6 +15,10 @@ const LOWEST_24_BIT_SAMPLE: i32 = -STEPS_TO_FULL_SCALE_IN_24_BITS;
 const HIGHEST_24_BIT_SAMPLE: i32 = STEPS_TO_FULL_SCALE_IN_24_BITS - 1;
 const LOWEST_RATE_READ: u32 = 8_000;
 const RATES_READ: RangeInclusive<u32> = LOWEST_RATE_READ..=MAX_AUDIO_RATE;
+const BYTES_A_WRITTEN_FRAME: u64 = STEREO as u64 * WRITTEN_BITS as u64 / 8;
+const ROOM_FOR_THE_HEADER: u64 = 1_024;
+const SILENCE_FRAMES_A_PUT: usize = 1_024;
+pub const MOST_FRAMES_A_WAV_FILE_HOLDS: u64 = (u32::MAX as u64 - ROOM_FOR_THE_HEADER) / BYTES_A_WRITTEN_FRAME;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Decoded {
@@ -87,11 +91,6 @@ fn as_stereo(frame: &[f32]) -> Stereo {
     }
 }
 
-const BYTES_A_WRITTEN_FRAME: u64 = STEREO as u64 * WRITTEN_BITS as u64 / 8;
-const ROOM_FOR_THE_HEADER: u64 = 1_024;
-const SILENCE_A_PUT: usize = 1_024;
-pub const MOST_FRAMES_A_WAV_FILE_HOLDS: u64 = (u32::MAX as u64 - ROOM_FOR_THE_HEADER) / BYTES_A_WRITTEN_FRAME;
-
 pub fn wav_file(frames: &[Stereo], sample_rate: u32) -> Vec<u8> {
     let mut bytes = Cursor::new(Vec::new());
     write_24_bit_stereo(&mut bytes, frames, sample_rate).expect("writing to memory cannot fail");
@@ -123,24 +122,24 @@ pub struct WavFileWriter {
 
 impl WavFileWriter {
     pub fn create(path: &Path, sample_rate: u32) -> io::Result<Self> {
-        let writer = WavWriter::create(path, written_spec(sample_rate)).map_err(in_io)?;
+        let writer = WavWriter::create(path, written_spec(sample_rate)).map_err(as_io_error)?;
         Ok(Self { writer, path: path.to_path_buf() })
     }
 
     pub fn append_to(path: &Path) -> io::Result<Self> {
-        let writer = WavWriter::append(path).map_err(in_io)?;
+        let writer = WavWriter::append(path).map_err(as_io_error)?;
         Ok(Self { writer, path: path.to_path_buf() })
     }
 
     pub fn put(&mut self, frames: &[Stereo]) -> io::Result<()> {
-        put_frames(&mut self.writer, frames).map_err(in_io)
+        put_frames(&mut self.writer, frames).map_err(as_io_error)
     }
 
     pub fn put_silence(&mut self, frames: u64) -> io::Result<()> {
-        let silence = [Stereo::SILENCE; SILENCE_A_PUT];
+        let silence = [Stereo::SILENCE; SILENCE_FRAMES_A_PUT];
         let mut left = frames;
         while left > 0 {
-            let now = left.min(SILENCE_A_PUT as u64);
+            let now = left.min(SILENCE_FRAMES_A_PUT as u64);
             self.put(&silence[..now as usize])?;
             left -= now;
         }
@@ -148,12 +147,12 @@ impl WavFileWriter {
     }
 
     pub fn finish(self) -> io::Result<()> {
-        self.writer.finalize().map_err(in_io)?;
+        self.writer.finalize().map_err(as_io_error)?;
         File::open(&self.path)?.sync_all()
     }
 }
 
-fn in_io(error: hound::Error) -> io::Error {
+fn as_io_error(error: hound::Error) -> io::Error {
     match error {
         hound::Error::IoError(error) => error,
         other => io::Error::other(other),

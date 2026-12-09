@@ -11,7 +11,7 @@ thread_local! {
 }
 
 fn held(change: impl FnOnce(&Cell<usize>, &Cell<usize>)) {
-    let _outside_a_thread_there_is_nothing_to_hold = LIVE_BYTES.try_with(|live| PEAK_BYTES.try_with(|peak| change(live, peak)));
+    let _a_thread_being_torn_down_has_nothing_to_hold = LIVE_BYTES.try_with(|live| PEAK_BYTES.try_with(|peak| change(live, peak)));
 }
 
 fn count() {
@@ -50,8 +50,10 @@ pub fn allocations_and_frees_while(work: impl FnOnce()) -> usize {
     COUNTED.with(Cell::get)
 }
 
+#[allow(dead_code)]
 pub const MIB: usize = 1 << 20;
 
+#[allow(dead_code)]
 pub fn most_bytes_held_while<T>(work: impl FnOnce() -> T) -> (T, usize) {
     let before = LIVE_BYTES.with(Cell::get);
     PEAK_BYTES.with(|peak| peak.set(before));

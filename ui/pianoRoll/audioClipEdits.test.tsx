@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -45,7 +45,7 @@ async function withAProposalOpenShowingVocals() {
   const card = await openBarOneProposal(user);
   bridge.respond = () => ({ project: { ...synthAndTwoTakes, proposal: bridge.openProposal }, notes: [] });
   await user.click(within(screen.getByRole("navigation", { name: "Tracks" })).getByRole("button", { name: "Vocals" }));
-  return { bridge, card };
+  return { bridge, card, user };
 }
 
 const stillOpen = (card: HTMLElement) => within(card).getByRole("button", { name: "Accept" });
@@ -76,6 +76,34 @@ describe("an audio clip with a proposal open", () => {
     expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: moved }]);
     expect(discardPrompt()).toBeNull();
     expect(sentOfType(bridge, "moveClip")).toEqual([moved]);
+    expect(stillOpen(card)).toBeTruthy();
+  });
+
+  it("is duplicated with ⌘D without asking, and the proposal stays open", async () => {
+    const { bridge, card } = await withAProposalOpenShowingVocals();
+    await pressBlock("Chorus take");
+
+    await pressKey("d", { metaKey: true });
+
+    const duplicated = { type: "duplicateClip", clipId: CHORUS_TAKE, startTick: 6 * BAR };
+    expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: duplicated }]);
+    expect(discardPrompt()).toBeNull();
+    expect(sentOfType(bridge, "duplicateClip")).toEqual([duplicated]);
+    expect(stillOpen(card)).toBeTruthy();
+  });
+
+  it("is renamed with a double-click without asking, and the proposal stays open", async () => {
+    const { bridge, card, user } = await withAProposalOpenShowingVocals();
+    await user.dblClick(blockNamed("Chorus take"));
+    const box = screen.getByRole("textbox", { name: "Clip name" });
+
+    await user.clear(box);
+    await user.type(box, "Chorus double{Enter}");
+
+    const renamed = { type: "renameClip", clipId: CHORUS_TAKE, name: "Chorus double" };
+    await waitFor(() => expect(sentOfType(bridge, "renameClip")).toEqual([renamed]));
+    expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: renamed }]);
+    expect(discardPrompt()).toBeNull();
     expect(stillOpen(card)).toBeTruthy();
   });
 });

@@ -2093,7 +2093,7 @@ impl Session {
         }
         let to_track = to.map(|to| to.id);
         let landing = self.project.landing_of_a_copy(placement.clip, start_tick, to_track).map_err(ClipChangeError::Refused)?;
-        let name = quoted_name(&self.project.clip_name(placement.clip));
+        let name = clip_words(self.project.clip(placement.clip).expect("a placed clip is in the list"));
         let bars = span_words(&self.project.bars_played_by(ClipPlacement { start_tick, ..placement }));
         let copied_line = match to {
             Some(to) => format!("Copied {name} to {}, {bars}", quoted_name(&to.name)),

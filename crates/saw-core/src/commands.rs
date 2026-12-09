@@ -200,7 +200,7 @@ impl Command {
             | Command::SetTrackSend { .. }
             | Command::SetTrackSetting { .. }
             | Command::DuplicateTrack { .. } => true,
-            Command::DeleteClip { clip } | Command::MoveClip { clip, .. } => project.is_audio_clip(*clip),
+            Command::DeleteClip { clip } | Command::MoveClip { clip, .. } | Command::DuplicateClip { clip, .. } => project.is_audio_clip(*clip),
             Command::RestoreClips { tracks, clips } => project.restores_audio_alone(tracks, clips),
             Command::AddNote { .. }
             | Command::MoveNotes { .. }
@@ -214,7 +214,6 @@ impl Command {
             | Command::RestoreTrack { .. }
             | Command::RestoreNotes { .. }
             | Command::SplitClip { .. }
-            | Command::DuplicateClip { .. }
             | Command::ResizeClip { .. }
             | Command::LoopClip { .. }
             | Command::CreateClip { .. }

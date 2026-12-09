@@ -581,7 +581,7 @@ const MIX_TRACK_CHANGES: readonly TrackChange["type"][] = ["setPan", "setSend", 
 
 const trackChangeOnlyMix = (change: TrackChange) => MIX_TRACK_CHANGES.includes(change.type);
 
-const COMMANDS_THE_CORE_KEEPS_A_PROPOSAL_FOR: ReadonlySet<EditCommand["type"]> = new Set([
+const COMMANDS_THAT_ALWAYS_LEAVE_THE_NOTES_ALONE: ReadonlySet<EditCommand["type"]> = new Set([
   "setLength",
   "setCycle",
   "setCycling",
@@ -607,7 +607,7 @@ const audioClipIds = (project: ProjectView): ReadonlySet<number> =>
 
 function leavesTheNotesAlone(command: EditCommand, audioClips: ReadonlySet<number>): boolean {
   if (command.type === "moveClip" || command.type === "deleteClip") return audioClips.has(command.clipId);
-  return COMMANDS_THE_CORE_KEEPS_A_PROPOSAL_FOR.has(command.type);
+  return COMMANDS_THAT_ALWAYS_LEAVE_THE_NOTES_ALONE.has(command.type);
 }
 
 function keepsAProposalOpen(step: HandStep, project: ProjectView): boolean {

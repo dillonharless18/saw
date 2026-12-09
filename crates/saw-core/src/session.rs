@@ -1250,12 +1250,15 @@ fn deleted_card(name: &str, notes: usize) -> String {
 
 fn deleted_clip_card(clip: &Clip, plays: &BarSpan, track: &str) -> String {
     let notes = clip.notes().len();
-    let (clip, with) = match clip.is_audio() {
-        true => (clip_words(clip), FILE_STAYS.to_string()),
-        false if notes == 0 => (format!("the clip {}", quoted_name(clip.name())), ", which had no notes".to_string()),
-        false => (format!("the clip {}", quoted_name(clip.name())), format!(", with {}", its_notes(notes))),
+    let with = if clip.is_audio() {
+        FILE_STAYS.to_string()
+    } else if notes == 0 {
+        ", which had no notes".to_string()
+    } else {
+        format!(", with {}", its_notes(notes))
     };
-    format!("Deleted {clip} ({}) on {}{with}", span_words(plays), quoted_name(track))
+    let named = if clip.is_audio() { clip_words(clip) } else { format!("the clip {}", quoted_name(clip.name())) };
+    format!("Deleted {named} ({}) on {}{with}", span_words(plays), quoted_name(track))
 }
 
 fn moved_clip_card(clip: &Clip, (from, plays): (&str, &BarSpan), (to, lands): (Option<&str>, &BarSpan)) -> String {

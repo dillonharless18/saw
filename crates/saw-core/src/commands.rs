@@ -577,9 +577,10 @@ struct Shortened {
 
 fn shortened_words(clip: &Clip, plays: &BarSpan, shortened: &Shortened) -> String {
     let in_bars = bars_without_the_word(&shortened.hidden_in);
-    let hidden = match clip.is_audio() {
-        true => format!("its audio in {in_bars} is hidden, not deleted"),
-        false => hidden_words(shortened.hidden, &in_bars, ", not deleted"),
+    let hidden = if clip.is_audio() {
+        format!("its audio in {in_bars} is hidden, not deleted")
+    } else {
+        hidden_words(shortened.hidden, &in_bars, ", not deleted")
     };
     format!("It cut {} ({}) to {}; {hidden}", clip_words(clip), span_words(plays), span_words(&shortened.to))
 }
@@ -618,10 +619,12 @@ fn bars_without_the_word(span: &BarSpan) -> String {
 
 fn taken_out_words(clip: &Clip, plays: &BarSpan) -> String {
     let notes = clip.notes().len();
-    let with = match clip.is_audio() {
-        true => FILE_STAYS.to_string(),
-        false if notes == 0 => ", which had no notes".to_string(),
-        false => format!(" with {}", its_notes(notes)),
+    let with = if clip.is_audio() {
+        FILE_STAYS.to_string()
+    } else if notes == 0 {
+        ", which had no notes".to_string()
+    } else {
+        format!(" with {}", its_notes(notes))
     };
     format!("It took out {} ({}){with}", clip_words(clip), span_words(plays))
 }
@@ -648,10 +651,7 @@ fn into_parts_words(plays: &BarSpan, first: &BarSpan, second: &BarSpan) -> Strin
 pub(crate) const FILE_STAYS: &str = "; its file stays in the project folder";
 
 pub(crate) fn clip_words(clip: &Clip) -> String {
-    match clip.is_audio() {
-        true => format!("the audio clip {}", quoted_name(clip.name())),
-        false => quoted_name(clip.name()),
-    }
+    if clip.is_audio() { format!("the audio clip {}", quoted_name(clip.name())) } else { quoted_name(clip.name()) }
 }
 
 pub(crate) fn clip_at_bars_words(plays: &BarSpan, track: &str) -> String {

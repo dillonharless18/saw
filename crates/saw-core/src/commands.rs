@@ -567,9 +567,9 @@ struct Shortened {
     hidden: usize,
 }
 
-fn shortened_words(name: &str, plays: &BarSpan, shortened: &Shortened) -> String {
+fn shortened_words(clip: &Clip, plays: &BarSpan, shortened: &Shortened) -> String {
     let hidden = hidden_words(shortened.hidden, &bars_without_the_word(&shortened.hidden_in), ", not deleted");
-    format!("It cut {} ({}) to {}; {hidden}", quoted_name(name), span_words(plays), span_words(&shortened.to))
+    format!("It cut {} ({}) to {}; {hidden}", quoted_name(clip.name()), span_words(plays), span_words(&shortened.to))
 }
 
 struct Trimmed {
@@ -604,9 +604,10 @@ fn bars_without_the_word(span: &BarSpan) -> String {
     if span.is_one_bar() { format!("bar {}", span.first) } else { format!("{} to {}", span.first, span.last) }
 }
 
-fn taken_out_words(name: &str, plays: &BarSpan, notes: usize) -> String {
+fn taken_out_words(clip: &Clip, plays: &BarSpan) -> String {
+    let notes = clip.notes().len();
     let with = if notes == 0 { ", which had no notes".to_string() } else { format!(" with {}", its_notes(notes)) };
-    format!("It took out {} ({}){with}", quoted_name(name), span_words(plays))
+    format!("It took out {} ({}){with}", quoted_name(clip.name()), span_words(plays))
 }
 
 fn split_around_words(name: &str, plays: &BarSpan, before: &BarSpan, after: &BarSpan) -> String {
@@ -1582,9 +1583,9 @@ impl Project {
                     hidden_in: self.bars_within(placement, ends_at..played.end),
                     hidden,
                 };
-                shortened_words(clip.name(), &plays, &shortened)
+                shortened_words(clip, &plays, &shortened)
             }
-            Cut::TakenOut { .. } => taken_out_words(clip.name(), &plays, clip.notes().len()),
+            Cut::TakenOut { .. } => taken_out_words(clip, &plays),
             Cut::Split { ends_at, after_starts, .. } => {
                 let before = self.bars_within(placement, played.start..ends_at);
                 let after = self.bars_within(placement, after_starts..played.end);

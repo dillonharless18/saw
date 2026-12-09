@@ -4,7 +4,7 @@ use std::time::SystemTime;
 
 use crate::commands::{BarSpan, clip_at_bars_words, clip_name_as_given, span_words, split_in_words};
 use crate::cut::Cut;
-use crate::{AudioOnto, MissingAudio, PickedAudio};
+use crate::{AudioOnto, Clip, MissingAudio, PickedAudio};
 use crate::record_input::RecordInput;
 use crate::recorded::{PassCommands, PassJoined, pass_commands};
 use crate::drag::{Drag, LiveSetting};
@@ -1248,13 +1248,14 @@ fn deleted_card(name: &str, notes: usize) -> String {
     }
 }
 
-fn deleted_clip_card(name: &str, plays: &BarSpan, track: &str, notes: usize) -> String {
+fn deleted_clip_card(clip: &Clip, plays: &BarSpan, track: &str) -> String {
+    let notes = clip.notes().len();
     let with = if notes == 0 { ", which had no notes".to_string() } else { format!(", with {}", its_notes(notes)) };
-    format!("Deleted the clip {} ({}) on {}{with}", quoted_name(name), span_words(plays), quoted_name(track))
+    format!("Deleted the clip {} ({}) on {}{with}", quoted_name(clip.name()), span_words(plays), quoted_name(track))
 }
 
-fn moved_clip_card(name: &str, (from, plays): (&str, &BarSpan), (to, lands): (Option<&str>, &BarSpan)) -> String {
-    let (clip, from) = (quoted_name(name), quoted_name(from));
+fn moved_clip_card(clip: &Clip, (from, plays): (&str, &BarSpan), (to, lands): (Option<&str>, &BarSpan)) -> String {
+    let (clip, from) = (quoted_name(clip.name()), quoted_name(from));
     match to.map(quoted_name) {
         None => format!("Moved {clip} on {from} from {} to {}", span_words(plays), span_words(lands)),
         Some(to) if plays == lands => format!("Moved {clip} from {from} to {to}, {}", span_words(lands)),
@@ -2046,7 +2047,7 @@ impl Session {
         let placement = self.clip_asked(track, bar)?;
         let clip = self.project.clip(placement.clip).expect("a placed clip is in the list");
         Ok(CardedStep {
-            lines: vec![deleted_clip_card(clip.name(), &self.project.bars_played_by(placement), track, clip.notes().len())],
+            lines: vec![deleted_clip_card(clip, &self.project.bars_played_by(placement), track)],
             command: Command::DeleteClip { clip: placement.clip },
         })
     }
@@ -2064,7 +2065,8 @@ impl Session {
         let moved = ClipPlacement { start_tick, ..placement };
         let to_track = to.map(|to| to.id);
         let landing = self.project.landing(placement.clip, moved.start_tick, to_track).map_err(ClipChangeError::Refused)?;
-        let moved_line = moved_clip_card(&name, (&from.name, &plays), (to.map(|to| to.name.as_str()), &self.project.bars_played_by(moved)));
+        let moving = self.project.clip(placement.clip).expect("a placed clip is in the list");
+        let moved_line = moved_clip_card(moving, (&from.name, &plays), (to.map(|to| to.name.as_str()), &self.project.bars_played_by(moved)));
         Ok(CardedStep {
             lines: self.with_cut_lines(moved_line, &landing.cuts),
             command: Command::MoveClip { clip: placement.clip, start_tick: moved.start_tick, to_track },

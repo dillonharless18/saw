@@ -55,6 +55,10 @@ fn begin_recording(state: &AppState, track_id: u32) -> Result<RecordAnswer, Stri
     if !state.keys.record_onto(track) {
         return Ok(RecordAnswer::Recording);
     }
+    start_the_take(state, track, hums)
+}
+
+fn start_the_take(state: &AppState, track: TrackId, hums: bool) -> Result<RecordAnswer, String> {
     if hums && let Err(not_started) = lock(&state.voice, "voice")?.start() {
         state.keys.take_ended();
         return answer_when_the_mic_did_not_open(not_started);

@@ -23,21 +23,20 @@ export function ReverbRow({ size, mix, onReverb, onDragStart, onDragEnd }: Rever
     <div className="bus-row" role="group" aria-label="Reverb">
       <span className="bus-name">Reverb</span>
       {REVERB_PARTS.map((part) => (
-        <div key={part} className="bus-part">
-          <span className="bus-part-name">{LABEL[part]}</span>
-          <Slider
-            name={`Reverb: ${part}`}
-            min={0}
-            max={MOST_REVERB}
-            rest={REVERB_AT_REST}
-            value={value[part]}
-            readout={String}
-            title={TITLE[part]}
-            onChange={(percent) => onReverb(part, percent)}
-            onDragStart={onDragStart}
-            onDragEnd={onDragEnd}
-          />
-        </div>
+        <Slider
+          key={part}
+          name={`Reverb: ${part}`}
+          label={LABEL[part]}
+          min={0}
+          max={MOST_REVERB}
+          rest={REVERB_AT_REST}
+          value={value[part]}
+          readout={String}
+          title={TITLE[part]}
+          onChange={(percent) => onReverb(part, percent)}
+          onDragStart={onDragStart}
+          onDragEnd={onDragEnd}
+        />
       ))}
     </div>
   );

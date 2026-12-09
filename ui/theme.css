@@ -743,7 +743,7 @@ button:disabled {
   align-items: center;
 }
 
-.bus-part {
+.labelled-slider {
   display: flex;
   flex: 1;
   gap: 4px;
@@ -751,7 +751,7 @@ button:disabled {
   min-width: 0;
 }
 
-.bus-part-name {
+.slider-label {
   flex: none;
   font-size: 11px;
   color: var(--text-muted);

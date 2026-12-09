@@ -13,6 +13,7 @@ export const SLIDER_END_INSET = 7;
 
 export interface SliderProps {
   name: string;
+  label?: string;
   min: number;
   max: number;
   rest: number;
@@ -30,7 +31,7 @@ const PRIMARY_BUTTON_HELD = 1;
 const opensAMenu = (event: ReactMouseEvent) => event.button !== PRIMARY_BUTTON || event.ctrlKey;
 
 export function Slider(props: SliderProps) {
-  const { name, min, max, rest, value, readout, title } = props;
+  const { name, label, min, max, rest, value, readout, title } = props;
   const range = { min, max };
   const [pending, setPending] = useState<number | null>(null);
   const [held, setHeld] = useState(false);
@@ -117,7 +118,7 @@ export function Slider(props: SliderProps) {
   const shownReadout = readout(shown);
   const filled = `${percentAlong(range, shown)}%`;
 
-  return (
+  const slider = (
     <div
       className="slider"
       role="slider"
@@ -139,6 +140,14 @@ export function Slider(props: SliderProps) {
         </div>
         <div className="slider-thumb" style={{ left: filled }} />
       </div>
+    </div>
+  );
+
+  if (label === undefined) return slider;
+  return (
+    <div className="labelled-slider">
+      <span className="slider-label">{label}</span>
+      {slider}
     </div>
   );
 }

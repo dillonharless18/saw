@@ -238,17 +238,12 @@ impl Clip {
         }
     }
 
-    pub(crate) fn split_at(&self, played: Range<u64>, clip_tick: u64) -> (Clip, Clip) {
-        match self.content {
-            ClipContent::Midi { .. } => self.split_notes_at(played, clip_tick),
-            ClipContent::Audio(_) => self.split_audio_at(played, clip_tick),
-        }
+    pub(crate) fn can_shift_what_it_plays(&self) -> bool {
+        matches!(self.content, ClipContent::Midi { .. })
     }
 
-    fn split_audio_at(&self, played: Range<u64>, clip_tick: u64) -> (Clip, Clip) {
-        let first = Clip { length_ticks: clip_tick - played.start, ..self.clone() };
-        let second = Clip { length_ticks: played.end - clip_tick, ..self.clone() };
-        (first, second)
+    pub(crate) fn split_at(&self, played: Range<u64>, clip_tick: u64) -> Option<(Clip, Clip)> {
+        self.can_shift_what_it_plays().then(|| self.split_notes_at(played, clip_tick))
     }
 
     fn split_notes_at(&self, played: Range<u64>, clip_tick: u64) -> (Clip, Clip) {
@@ -263,12 +258,15 @@ impl Clip {
         (first, second)
     }
 
-    pub(crate) fn with_notes_later_by(&self, ticks: u64) -> Clip {
+    pub(crate) fn with_notes_later_by(&self, ticks: u64) -> Option<Clip> {
+        if ticks > 0 && !self.can_shift_what_it_plays() {
+            return None;
+        }
         let mut later = self.clone();
         for (_, note) in later.notes_mut().into_iter().flatten() {
             note.start_tick += ticks;
         }
-        later
+        Some(later)
     }
 
     pub(crate) fn notes_starting_within(&self, clip_ticks: Range<u64>) -> usize {
@@ -968,7 +966,7 @@ pub use change::{Changed, KINDS_OF_CHANGE, KindCount, KindOfChange};
 pub use clock::FrameClock;
 pub use cycling::Cycling;
 pub use metronome::Metronome;
-pub use commands::{BarSpan, Command, CommandError, NoNotesOnAudio};
+pub use commands::{BarSpan, Command, CommandError, KeptWhole, NoNotesOnAudio};
 pub use drag::LiveSetting;
 pub use glide::{GlideTime, MAX_GLIDE_MS};
 pub use pan::{HARD_SIDE, Pan};

@@ -1,6 +1,6 @@
 use crate::common;
 
-use common::{BAR, four_four_bars_long, quarter_note, saved_json, C4};
+use common::{BAR, four_four_bars_long, quarter_note, refused_changing_nothing, saved_json, C4};
 use saw_core::{AudioSource, Clip, ClipId, Command, MissingAudio, Project, Session, Sound, TrackId, TrackKind, missing_audio_notice};
 use serde_json::Value;
 
@@ -252,17 +252,16 @@ fn an_audio_clip_cannot_be_moved_onto_an_instrument_track() {
 }
 
 #[test]
-fn splitting_an_audio_clip_leaves_two_audio_clips_that_still_save() {
+fn splitting_an_audio_clip_is_refused_so_no_part_plays_the_file_from_its_start() {
     let with = a_take_on_an_audio_track();
     let mut s = Session::new(with.project);
 
-    s.edit(vec![Command::SplitClip { clip: with.take, bar: 21 }]).unwrap();
+    let refusal = refused_changing_nothing(&mut s, vec![Command::SplitClip { clip: with.take, bar: 21 }]);
 
-    let p = s.project();
-    let vocals = p.tracks().iter().find(|t| t.id == with.vocals).unwrap();
-    let parts: Vec<_> = p.clips_on(vocals).iter().map(|on| (on.placement.start_tick, on.clip.length_ticks, on.clip.audio_source().cloned())).collect();
-    assert_eq!(parts, vec![(BAR_17, 4 * BAR, Some(take_source())), (BAR_17 + 4 * BAR, 4 * BAR, Some(take_source()))]);
-    assert!(Project::from_file_text(&p.to_file_text()).is_ok());
+    assert_eq!(refusal, "the audio clip \"take 2\" (bars 17 to 24) on \"Vocals\" cannot be split or trimmed yet");
+    let vocals = s.project().tracks().iter().find(|t| t.id == with.vocals).unwrap();
+    let parts: Vec<_> = s.project().clips_on(vocals).iter().map(|on| (on.placement.start_tick, on.clip.length_ticks, on.clip.audio_source().cloned())).collect();
+    assert_eq!(parts, vec![(BAR_17, EIGHT_BARS, Some(take_source()))]);
 }
 
 #[test]

@@ -1,6 +1,6 @@
 use crate::common;
 
-use common::{BAR, four_four_bars_long, open_proposal_on, placed, quarter_note, refused_changing_nothing, C4};
+use common::{BAR, clips_on_track, four_four_bars_long, open_proposal_on, placed, quarter_note, refused_changing_nothing, C4};
 use saw_core::{AudioOnto, AudioSource, Clip, ClipChange, ClipId, Command, HandStep, Project, Session, Sound, TrackId, TrackKind};
 
 const FOUR_BARS: u64 = 4 * BAR;
@@ -273,4 +273,56 @@ fn undoing_or_redoing_a_clip_of_notes_move_or_delete_still_asks_with_a_proposal_
 
     assert!(takes.session.would_set_aside(&HandStep::Undo));
     assert!(takes.session.would_set_aside(&HandStep::Redo));
+}
+
+fn refused_split_of_the_verse() -> String {
+    "the audio clip \"Verse take\" (bars 1 to 4) on \"Vocals\" cannot be split or trimmed yet".to_string()
+}
+
+fn refused_earlier_start_of_the_chorus() -> String {
+    "the audio clip \"Chorus take\" (bars 9 to 12) on \"Vocals\" cannot be split or trimmed yet, so it cannot start before its audio does".to_string()
+}
+
+fn chorus_from(chorus: ClipId, start_tick: u64) -> Command {
+    Command::ResizeClip { clip: chorus, start_tick, end_tick: BAR_9 + FOUR_BARS }
+}
+
+#[test]
+fn an_audio_clip_split_by_hand_or_by_claude_is_refused_and_nothing_changes() {
+    let mut takes = a_synth_and_two_takes();
+    let before = takes.session.project().clone();
+
+    let by_hand = refused_changing_nothing(&mut takes.session, vec![Command::SplitClip { clip: takes.verse, bar: 3 }]);
+    let by_claude = claude(&mut takes, ClipChange::Split { track: "Vocals", bar: 3 });
+
+    assert_eq!(by_hand, refused_split_of_the_verse());
+    assert_eq!(by_claude, Err(format!("nothing was changed: {}", refused_split_of_the_verse())));
+    assert_eq!(takes.session.project(), &before);
+}
+
+#[test]
+fn an_audio_clip_started_before_its_audio_by_hand_or_by_claude_is_refused_and_nothing_changes() {
+    let mut takes = a_synth_and_two_takes();
+    let before = takes.session.project().clone();
+
+    let by_hand = refused_changing_nothing(&mut takes.session, vec![chorus_from(takes.chorus, BAR_7)]);
+    let by_claude = claude(&mut takes, ClipChange::Resize { track: "Vocals", bar: 9, start_bar: Some(7), end_bar: None });
+
+    assert_eq!(by_hand, refused_earlier_start_of_the_chorus());
+    assert_eq!(by_claude, Err(format!("nothing was changed: {}", refused_earlier_start_of_the_chorus())));
+    assert_eq!(takes.session.project(), &before);
+}
+
+#[test]
+fn an_audio_clip_started_later_and_then_back_where_its_audio_starts_plays_its_audio_where_it_was() {
+    let mut takes = a_synth_and_two_takes();
+
+    takes.session.edit(vec![chorus_from(takes.chorus, BAR_9 + BAR)]).unwrap();
+    let started_later = clips_on_track(takes.session.project(), takes.vocals)[1].placement;
+    takes.session.edit(vec![chorus_from(takes.chorus, BAR_9)]).unwrap();
+    let back = clips_on_track(takes.session.project(), takes.vocals)[1].placement;
+
+    assert_eq!((started_later.start_tick, started_later.offset_ticks), (BAR_9 + BAR, BAR));
+    assert_eq!((back.start_tick, back.offset_ticks), (BAR_9, 0));
+    assert_eq!(source_of(takes.session.project(), takes.chorus), source("audio/chorus.wav"));
 }

@@ -255,6 +255,13 @@ fn tracks_restored_by(inverse: &Command) -> Vec<TrackId> {
     }
 }
 
+fn start_within_what_it_plays(from: ClipPlacement, start_tick: u64) -> (u64, u64) {
+    match (from.offset_ticks + start_tick).checked_sub(from.start_tick) {
+        Some(offset_ticks) => (offset_ticks, 0),
+        None => (0, from.start_tick - start_tick - from.offset_ticks),
+    }
+}
+
 fn with_lengths(placements: &[ClipPlacement], length_of: impl Fn(ClipId) -> Option<u64>) -> Vec<(ClipPlacement, u64)> {
     placements.iter().map(|placed| (*placed, length_of(placed.clip).unwrap_or(0))).collect()
 }
@@ -268,6 +275,13 @@ fn gap_around(tick: u64, clip_spans: &[Range<u64>], project_end: u64) -> Range<u
         .min()
         .unwrap_or(project_end.max(tick + 1));
     start..end
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeptWhole {
+    LandedIn,
+    Split,
+    StartedEarlier,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -347,7 +361,7 @@ pub enum CommandError {
     NotesOnAudio { clip: String, track: String },
     NotesOffTheKit { clip: String, track: String },
     AudioOnAnInstrument { clip: String, track: String },
-    CutsIntoAudio { clip: String, plays: BarSpan, track: String },
+    AudioKeptWhole { clip: String, plays: BarSpan, track: String, asked: KeptWhole },
     AudioTrackHasNoSound { name: String },
     AudioTrackHasNoInstrument { name: String },
     NoPluginId,
@@ -452,13 +466,17 @@ impl fmt::Display for CommandError {
                 quoted_name(clip),
                 quoted_name(track)
             ),
-            CommandError::CutsIntoAudio { clip, plays, track } => write!(
+            CommandError::AudioKeptWhole { clip, plays, track, asked } => write!(
                 f,
-                "the audio clip {} ({}) on {} cannot be split or trimmed yet, so no clip can land inside it or over its start; \
-                 land over its end or all of it, or in bars with no clip",
+                "the audio clip {} ({}) on {} cannot be split or trimmed yet{}",
                 quoted_name(clip),
                 span_words(plays),
-                quoted_name(track)
+                quoted_name(track),
+                match asked {
+                    KeptWhole::LandedIn => ", so no clip can land inside it or over its start; land over its end or all of it, or in bars with no clip",
+                    KeptWhole::Split => "",
+                    KeptWhole::StartedEarlier => ", so it cannot start before its audio does",
+                }
             ),
             CommandError::NotesOffTheKit { clip, track } => write!(
                 f,
@@ -901,6 +919,8 @@ pub(crate) struct Resizing {
     pub(crate) played: Range<u64>,
     pub(crate) to: Range<u64>,
     pub(crate) cuts: Vec<Cut>,
+    offset_ticks: u64,
+    shifted: Clip,
 }
 
 #[derive(Debug)]
@@ -1332,7 +1352,9 @@ impl Project {
             .split_point_in(placement, whole.length_ticks, bar)
             .ok_or_else(|| self.not_a_split_point(track, placement, bar))?;
         self.check_ids_left(1)?;
-        self.put_in_two_parts(track, placement, whole.split_at(placement.clip_ticks(whole.length_ticks), clip_tick), clip_tick)
+        let on = &self.tracks[self.track_index(track)?];
+        let parts = whole.split_at(placement.clip_ticks(whole.length_ticks), clip_tick).ok_or_else(|| self.kept_whole_refused(on, placement, KeptWhole::Split))?;
+        self.put_in_two_parts(track, placement, parts, clip_tick)
     }
 
     fn not_a_loop_split(&self, track: TrackId, placement: ClipPlacement) -> Result<(), CommandError> {
@@ -1438,16 +1460,12 @@ impl Project {
     }
 
     fn resized(&self, resizing: &Resizing) -> (ClipPlacement, MaybeClipAt) {
-        let Resizing { from, to, .. } = resizing;
-        let (place, clip) = self.place_and_clip(from.clip);
-        let (offset_ticks, notes_later_by) = match (from.offset_ticks + to.start).checked_sub(from.start_tick) {
-            Some(offset_ticks) => (offset_ticks, 0),
-            None => (0, from.start_tick - to.start - from.offset_ticks),
-        };
+        let Resizing { from, to, offset_ticks, shifted, .. } = resizing;
+        let place = self.place_of_clip(from.clip).expect("a placed clip is in the list");
         let loop_ends = from.start_tick + from.loop_ticks;
         let loop_ticks = if from.loop_ticks == 0 || loop_ends <= to.end { 0 } else { loop_ends - to.start };
-        let placed = ClipPlacement { start_tick: to.start, offset_ticks, loop_ticks, ..*from };
-        let resized = Clip { length_ticks: to.end - to.start, ..clip.with_notes_later_by(notes_later_by) };
+        let placed = ClipPlacement { start_tick: to.start, offset_ticks: *offset_ticks, loop_ticks, ..*from };
+        let resized = Clip { length_ticks: to.end - to.start, ..shifted.clone() };
         (placed, (place, from.clip, Some(resized)))
     }
 
@@ -1465,7 +1483,10 @@ impl Project {
         }
         let on = &self.tracks[self.track_index(track)?];
         let cuts = cuts_under(&self.placed_on(on), to.clone(), from).map_err(|its_own| self.covers_itself(on, from, from, its_own))?;
-        Ok(Resizing { track, from, played, to, cuts })
+        let (offset_ticks, notes_later_by) = start_within_what_it_plays(from, to.start);
+        let (_, clip) = self.place_and_clip(from.clip);
+        let shifted = clip.with_notes_later_by(notes_later_by).ok_or_else(|| self.kept_whole_refused(on, from, KeptWhole::StartedEarlier))?;
+        Ok(Resizing { track, from, played, to, cuts, offset_ticks, shifted })
     }
 
     fn loop_clip(&mut self, clip: ClipId, end_tick: u64) -> Result<Applied, CommandError> {
@@ -1537,8 +1558,8 @@ impl Project {
 
     fn cut_on(&mut self, track: TrackId, cuts: &[Cut], new_clip_count: usize) -> Result<TrackCut, CommandError> {
         let index = self.track_index(track)?;
-        if let Some(cut) = cuts.iter().find(|cut| self.cuts_into_audio(cut)) {
-            return Err(self.cuts_into_audio_refused(&self.tracks[index], cut.placement()));
+        if let Some(cut) = cuts.iter().find(|cut| self.cuts_into_a_clip_kept_whole(cut)) {
+            return Err(self.kept_whole_refused(&self.tracks[index], cut.placement(), KeptWhole::LandedIn));
         }
         let mut new_ids = self.fresh_clip_ids(new_clip_count + parts_added(cuts))?;
         let parts_after = new_ids.split_off(new_clip_count);
@@ -1562,7 +1583,7 @@ impl Project {
                     let after_id = ids_after.next().expect("an id is drawn for each part after");
                     let (place, clip) = self.place_and_clip(placement.clip);
                     let played = placement.clip_ticks(clip.length_ticks);
-                    let (before, after) = clip.split_at(played.clone(), after_starts);
+                    let (before, after) = clip.split_at(played.clone(), after_starts).expect("cut_on refuses a cut into a clip kept whole");
                     let before = Clip { length_ticks: ends_at - played.start, ..before };
                     changed.extend(two_parts_in_the_list(place, (placement.clip, before), (after_id, after)));
                     let after_placed = ClipPlacement::at(after_id, placement.to_timeline(after_starts));
@@ -1592,13 +1613,14 @@ impl Project {
         tracks.iter().all(|(track, _)| on_an_audio_track(track)) && clips.iter().all(|(_, id, clip)| audio_or_none(self.clip(*id)) && audio_or_none(clip.as_ref()))
     }
 
-    fn cuts_into_audio(&self, cut: &Cut) -> bool {
-        cut.leaves_a_later_start() && self.is_audio_clip(cut.placement().clip)
+    fn cuts_into_a_clip_kept_whole(&self, cut: &Cut) -> bool {
+        cut.leaves_a_later_start() && self.clip(cut.placement().clip).is_some_and(|clip| !clip.can_shift_what_it_plays())
     }
 
-    fn cuts_into_audio_refused(&self, on: &Track, placement: ClipPlacement) -> CommandError {
-        CommandError::CutsIntoAudio { clip: self.clip_name(placement.clip), plays: self.bars_played_by(placement), track: on.name.clone() }
+    fn kept_whole_refused(&self, on: &Track, placement: ClipPlacement, asked: KeptWhole) -> CommandError {
+        CommandError::AudioKeptWhole { clip: self.clip_name(placement.clip), plays: self.bars_played_by(placement), track: on.name.clone(), asked }
     }
+
 
     fn place_and_clip(&self, clip: ClipId) -> (usize, &Clip) {
         let place = self.place_of_clip(clip).expect("a placed clip is in the list");

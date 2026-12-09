@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ModelEvent, ModelProvider, ToolCall } from "../model/provider";
-import { createFakeBridge } from "../testing/fakeBridge";
+import { createFakeBridge, KINDS_OF_CHANGE } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { click, high, low, onHigh, onLow, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, offeredTool, says, toolNamesOffered, TOOLS_OFFERED_IN_ORDER, turn, type Script } from "../testing/scriptedProvider";
@@ -174,6 +174,13 @@ describe("what Claude is told about transforming", () => {
     expect(SYSTEM_PROMPT).toMatch(/"a little"[^.]*about 10/);
     expect(SYSTEM_PROMPT).toMatch(/set_velocity[^.]*"all the same"/);
     expect(SYSTEM_PROMPT).toMatch(/scale_velocity[^.]*"in proportion"/);
+  });
+
+  it("is told the card's words for how notes change, in the list's order, so a velocity change is harder or softer as on the card", () => {
+    const wordings = KINDS_OF_CHANGE.map((kind) => kind.wording).join(", ");
+
+    expect(SYSTEM_PROMPT).toContain(`how they change (${wordings})`);
+    expect(wordings).toMatch(/harder, softer$/);
   });
 
   it("is told that quantise moves starts and snap_ends moves ends, and that both takes two proposals", () => {

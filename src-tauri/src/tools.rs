@@ -183,7 +183,7 @@ fn what_the_transform_did(transform: Transform) -> String {
         Transform::SetVelocity { velocity } => format!("set to velocity {velocity}"),
         Transform::ScaleVelocity { percent } => format!("played {percent}% as hard"),
         Transform::ChangeVelocity { amount } => {
-            format!("made {} {}", amount.unsigned_abs(), below_zero_or(amount, "quieter", "louder"))
+            format!("made {} {}", amount.unsigned_abs(), below_zero_or(amount, "softer", "harder"))
         }
         Transform::Move { ticks } => format!(
             "moved {} tick(s) {} ({QUARTER_NOTE_IN_TICKS_WORDS})",
@@ -1385,8 +1385,8 @@ mod tests {
         assert_eq!(done(r#"{"type":"snapEnds","stepTicks":240}"#), "ended on the nearest step");
         assert_eq!(done(r#"{"type":"setVelocity","velocity":90}"#), "set to velocity 90");
         assert_eq!(done(r#"{"type":"scaleVelocity","percent":80}"#), "played 80% as hard");
-        assert_eq!(done(r#"{"type":"changeVelocity","amount":10}"#), "made 10 louder");
-        assert_eq!(done(r#"{"type":"changeVelocity","amount":-20}"#), "made 20 quieter");
+        assert_eq!(done(r#"{"type":"changeVelocity","amount":10}"#), "made 10 harder");
+        assert_eq!(done(r#"{"type":"changeVelocity","amount":-20}"#), "made 20 softer");
         assert_eq!(done(r#"{"type":"move","ticks":-480}"#), "moved 480 tick(s) earlier (960 ticks to a quarter note)");
         assert_eq!(done(r#"{"type":"move","ticks":0}"#), "moved 0 tick(s) later (960 ticks to a quarter note)");
         assert_eq!(done(r#"{"type":"setLength","ticks":960}"#), "made 960 tick(s) long");

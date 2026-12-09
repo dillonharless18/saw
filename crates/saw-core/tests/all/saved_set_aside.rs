@@ -507,7 +507,7 @@ fn a_kept_part_brought_back_counts_on_its_card_every_note_its_accept_takes_away_
 
     assert_eq!(left, 1);
     assert_eq!(counted, before, "{in_words}");
-    assert_eq!(in_words, format!("\"Synth\": {before} note(s) ({} removed, 1 louder)", before - 1));
+    assert_eq!(in_words, format!("\"Synth\": {before} note(s) ({} removed, 1 harder)", before - 1));
 }
 
 #[test]

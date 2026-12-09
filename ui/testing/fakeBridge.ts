@@ -87,8 +87,8 @@ export const KINDS_OF_CHANGE: KindOfChangeView[] = [
   { kind: "transposed", wording: "transposed" },
   { kind: "pad", wording: "on another pad" },
   { kind: "length", wording: "longer or shorter" },
-  { kind: "louder", wording: "louder" },
-  { kind: "quieter", wording: "quieter" },
+  { kind: "louder", wording: "harder" },
+  { kind: "quieter", wording: "softer" },
 ];
 
 export const PADS: PadView[] = [

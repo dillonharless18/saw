@@ -64,7 +64,7 @@ const header = (card: HTMLElement) => card.querySelector("p")?.textContent;
 
 const rows = (card: HTMLElement) => within(card).queryAllByRole("listitem").map((row) => (row.querySelector("span") ?? row).textContent);
 
-const BUSY_ROWS = ["Bass: 4 notes · 3 moved, 2 louder", "Drums: 2 notes · 2 on another pad"];
+const BUSY_ROWS = ["Bass: 4 notes · 3 moved, 2 harder", "Drums: 2 notes · 2 on another pad"];
 
 describe("a proposal card's rows", () => {
   it("shows the total of notes changed on its header and a row per track, a note under two kinds counted once", () => {
@@ -100,6 +100,16 @@ describe("a proposal card's rows", () => {
 
     expect(header(card)).toBe("Proposed change: variation “Sparse” of 2, 1 note changed.");
     expect(rows(card)).toEqual(["Bass: 1 note · 1 removed"]);
+  });
+
+  it("says a velocity change is harder or softer, the words Claude uses, never the fader's louder or quieter", () => {
+    const velocity: TrackRow[] = [
+      { name: "Bass", notes: 2, kinds: [{ kind: "louder", notes: 2 }], summary: "" },
+      { name: "Drums", notes: 3, kinds: [{ kind: "quieter", notes: 3 }], summary: "" },
+    ];
+    const card = shown({ accepted: accepted("latest", velocity) });
+
+    expect(rows(card)).toEqual(["Bass: 2 notes · 2 harder", "Drums: 3 notes · 3 softer"]);
   });
 
   it("words each kind as the core's list says, so the card words no kind of its own", () => {

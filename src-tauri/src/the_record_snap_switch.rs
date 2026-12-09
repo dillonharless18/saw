@@ -10,7 +10,7 @@ fn a_new_project() -> Session {
 }
 
 #[test]
-fn a_new_project_shows_snap_off() {
+fn setting_snap_off_in_a_new_project_changes_nothing_and_shows_it_off() {
     let (state, _processor) = app_state_on_an_engine(a_new_project(), SAMPLE_RATE);
 
     let view = page_json(record_snap_set(&state, false).unwrap());

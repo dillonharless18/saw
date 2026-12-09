@@ -32,7 +32,7 @@ describe("the Snap switch", () => {
 
     expect(pressed()).toBe("false");
     expect(snapSwitch().title).toBe("Snap off: a recording keeps its timing as played");
-    expect(bridge.recordSnapSteps).toEqual([]);
+    expect(bridge.gridSteps).toEqual([]);
   });
 
   it("turning it on sends the Grid step, and it is not an edit", async () => {
@@ -43,18 +43,18 @@ describe("the Snap switch", () => {
     expect(bridge.recordSnapCalls).toEqual([true]);
     expect(pressed()).toBe("true");
     expect(snapSwitch().title).toBe("Snap on: each pass recorded lands its notes' starts on the Grid step");
-    expect(bridge.recordSnapSteps).toEqual([SIXTEENTH]);
+    expect(bridge.gridSteps).toEqual([SIXTEENTH]);
     expect(bridge.commands).toEqual([]);
   });
 
   it("changing the Grid while it is on sends the new step", async () => {
     const { bridge, user } = await renderApp({ ...project, recordSnap: true });
-    expect(bridge.recordSnapSteps).toEqual([SIXTEENTH]);
+    expect(bridge.gridSteps).toEqual([SIXTEENTH]);
 
     await user.selectOptions(grid(), String(EIGHTH));
     await user.selectOptions(grid(), String(QUARTER));
 
-    expect(bridge.recordSnapSteps).toEqual([SIXTEENTH, EIGHTH, QUARTER]);
+    expect(bridge.gridSteps).toEqual([SIXTEENTH, EIGHTH, QUARTER]);
   });
 
   it("changing the Grid while it is off sends nothing", async () => {
@@ -62,7 +62,7 @@ describe("the Snap switch", () => {
 
     await user.selectOptions(grid(), String(EIGHTH));
 
-    expect(bridge.recordSnapSteps).toEqual([]);
+    expect(bridge.gridSteps).toEqual([]);
   });
 
   it("turning it off sends no step and leaves the switch off", async () => {
@@ -72,7 +72,7 @@ describe("the Snap switch", () => {
 
     expect(bridge.recordSnapCalls).toEqual([false]);
     expect(pressed()).toBe("false");
-    expect(bridge.recordSnapSteps).toEqual([SIXTEENTH]);
+    expect(bridge.gridSteps).toEqual([SIXTEENTH]);
   });
 
   it("has no key: S does not switch it", async () => {

@@ -531,7 +531,7 @@ export interface Bridge {
   setMetronome(on: boolean): Promise<ProjectView>;
   setCountIn(on: boolean): Promise<ProjectView>;
   setRecordSnap(on: boolean): Promise<ProjectView>;
-  setRecordSnapStep(step: number): Promise<void>;
+  setGridStep(step: number): Promise<void>;
   micName(): Promise<string | null>;
   startDictation(): Promise<DictationAnswer>;
   stopDictation(): Promise<void>;
@@ -644,7 +644,7 @@ export const tauriBridge: Bridge = {
   setMetronome: (on) => invoke<ProjectView>("set_metronome", { on }),
   setCountIn: (on) => invoke<ProjectView>("set_count_in", { on }),
   setRecordSnap: (on) => invoke<ProjectView>("set_record_snap", { on }),
-  setRecordSnapStep: (step) => invoke<void>("set_record_snap_step", { step }),
+  setGridStep: (step) => invoke<void>("set_grid_step", { step }),
   micName: () => invoke<string | null>("mic_name"),
   startDictation: () => invoke<DictationAnswer>("start_dictation"),
   stopDictation: () => invoke<void>("stop_dictation"),

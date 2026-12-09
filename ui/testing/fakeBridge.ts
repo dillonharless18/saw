@@ -747,9 +747,9 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       afterMixing = { ...afterMixing, unsaved: true, recordSnap: on };
       return afterMixing;
     },
-    recordSnapSteps: [] as number[],
-    async setRecordSnapStep(step: number): Promise<void> {
-      fake.recordSnapSteps.push(step);
+    gridSteps: [] as number[],
+    async setGridStep(step: number): Promise<void> {
+      fake.gridSteps.push(step);
     },
     async micName(): Promise<string | null> {
       return fake.micNamed;

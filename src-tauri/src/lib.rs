@@ -1217,12 +1217,16 @@ fn record_snap_set(state: &AppState, on: bool) -> Result<ProjectView, String> {
 }
 
 #[tauri::command]
-fn set_record_snap_step(state: tauri::State<'_, AppState>, step: u64) {
-    grid_step_sent(&state, step);
+fn set_grid_step(state: tauri::State<'_, AppState>, step: u64) {
+    keep_grid_step(&state, step);
 }
 
-fn grid_step_sent(state: &AppState, step: u64) {
+fn keep_grid_step(state: &AppState, step: u64) {
     state.grid_step_sent.store(step, Ordering::Relaxed);
+}
+
+fn grid_step_sent(state: &AppState) -> Option<u64> {
+    Some(state.grid_step_sent.load(Ordering::Relaxed)).filter(|step| *step > 0)
 }
 
 fn count_in_set(state: &AppState, count_in: CountInSwitch) -> Result<ProjectView, String> {
@@ -1434,7 +1438,7 @@ pub fn run() {
             set_metronome,
             set_count_in,
             set_record_snap,
-            set_record_snap_step,
+            set_grid_step,
             mic_name,
             add_track,
             duplicate_track,

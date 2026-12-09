@@ -778,7 +778,7 @@ describe("the view Claude changes", () => {
     await askClaude(user, "snap my recordings to the grid", "Snap is on.");
     expect(bridge.recordSnapCalls).toEqual([true]);
     expect(snap()).toBe("true");
-    expect(bridge.recordSnapSteps).toEqual([240]);
+    expect(bridge.gridSteps).toEqual([240]);
     expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("Snap is on: each pass recorded lands its notes' starts on the Grid step");
 
     await askClaude(user, "keep my timing", "Snap is off.");

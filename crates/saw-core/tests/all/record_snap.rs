@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{BAR, C4, E4, G4, QUARTER, new_session, saved_json, summary};
-use saw_core::{Clip, Command, Note, NoteRef, Project, Session, TimeSignature, TrackId};
+use saw_core::{Clip, Command, LeftOut, Note, NoteRef, Project, Session, TimeSignature, TrackId};
 use serde_json::json;
 
 const EIGHTH: u64 = QUARTER / 2;
@@ -76,6 +76,23 @@ fn a_start_whose_nearest_step_is_the_project_end_goes_to_the_step_before_it() {
     let joined = s.record_pass(track, &[Note::new(C4, PROJECT_END - 10, 5, 90)], Some(EIGHTH)).unwrap();
 
     assert_eq!(starts_and_lengths(&s, &joined.added), [(C4, PROJECT_END - EIGHTH, 5)]);
+}
+
+#[test]
+fn a_note_snapped_onto_a_looped_clips_repeat_is_judged_where_it_lands_and_left_out() {
+    let mut project = Project::empty(TimeSignature::new(4, 4));
+    project.apply(Command::SetLength { bars: BARS }).expect("an empty project can be lengthened");
+    let track = project.add_track("Keys");
+    let clip = project.add_clip(Clip::midi(BAR, vec![]));
+    project.place_clip(track, clip, 0);
+    project.apply(Command::LoopClip { clip, end_tick: 2 * BAR }).expect("a clip can loop into empty bars");
+    let mut s = Session::new(project);
+    s.set_record_snap(true);
+
+    let joined = s.record_pass(track, &[Note::new(C4, BAR - 10, 5, 90)], Some(EIGHTH)).unwrap();
+
+    assert!(joined.added.is_empty());
+    assert_eq!(joined.left_out, LeftOut { on_repeats: 1, ..LeftOut::default() });
 }
 
 #[test]

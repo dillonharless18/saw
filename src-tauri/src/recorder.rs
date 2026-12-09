@@ -1,5 +1,4 @@
 use std::convert::Infallible;
-use std::sync::atomic::Ordering;
 use std::thread;
 
 use saw_core::{Note, PassJoined, Session, TrackId};
@@ -10,7 +9,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::humming::{Heard, HumEnded, MicHeard, NotStarted, hummed, hums_onto, mic_heard};
 use crate::keyboard::keys_go_to;
 use crate::reporter::REPORT_INTERVAL;
-use crate::{AppState, ProjectView, lock, play_session};
+use crate::{AppState, ProjectView, grid_step_sent, lock, play_session};
 
 const RECORDED_EVENT: &str = "recorded";
 const MIC_REFUSED_EVENT: &str = "mic-refused";
@@ -207,7 +206,7 @@ fn joined(state: &AppState, track: TrackId, played: &[Note]) -> Result<Option<Re
         return Ok(None);
     }
     let mut session = lock(&state.session, "session")?;
-    let joined = session.record_pass(track, played, Some(state.grid_step_sent.load(Ordering::Relaxed)));
+    let joined = session.record_pass(track, played, grid_step_sent(state));
     play_session(state, &session)?;
     match joined {
         Ok(PassJoined { left_out, .. }) => Ok(Some(RecordedView { project: ProjectView::of(&session), left_out: left_out.in_words() })),
@@ -590,7 +589,7 @@ mod tests {
         let mut recording = Recording::of_two_synths_with_the_second_muted();
         recording.state.session.lock().unwrap().set_record_snap(snap);
         for step in steps_sent {
-            crate::grid_step_sent(&recording.state, *step);
+            crate::keep_grid_step(&recording.state, *step);
         }
         recording.record_the_track_showing(0);
         recording.run(TEN_BLOCKS);

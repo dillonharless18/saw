@@ -145,7 +145,7 @@ const TRACK_NOT_CHANGED = "Could not change the track";
 const METRONOME_NOT_SWITCHED = "Could not switch the metronome";
 const COUNT_IN_NOT_SWITCHED = "Could not switch the count-in";
 const SNAP_NOT_SWITCHED = "Could not switch Snap";
-const SNAP_STEP_NOT_SENT = "Could not tell Snap the Grid step: a recording may keep its timing as played";
+const SNAP_STEP_NOT_SENT = "Could not tell Snap the new Grid step: a recording may snap to the step before it, or keep its timing if none was sent";
 const TRACK_DELETED = "Deleted ";
 const CLAUDE_IS_ANSWERING =
   "Claude is answering. Stop it (⌘.) or wait for it to finish before starting or opening a project.";
@@ -862,7 +862,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const recordSnapOn = whole?.recordSnap ?? false;
   useEffect(() => {
-    if (recordSnapOn) bridge.setRecordSnapStep(grid).catch(() => setNotice(SNAP_STEP_NOT_SENT));
+    if (recordSnapOn) bridge.setGridStep(grid).catch(() => setNotice(SNAP_STEP_NOT_SENT));
   }, [bridge, recordSnapOn, grid]);
 
   const volumesOnTheirWay = useRef(new Map<number, { latest: number; caughtUp: Promise<void> }>());

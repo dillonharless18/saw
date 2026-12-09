@@ -278,11 +278,6 @@ fn gap_around(tick: u64, clip_spans: &[Range<u64>], project_end: u64) -> Range<u
     start..end
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AudioCut {
-    EarlierStart,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommandError {
     NoClipAt {
@@ -360,7 +355,7 @@ pub enum CommandError {
     NotesOnAudio { clip: String, track: String },
     NotesOffTheKit { clip: String, track: String },
     AudioOnAnInstrument { clip: String, track: String },
-    CutsIntoAudio { clip: String, plays: BarSpan, track: String, asked: AudioCut },
+    StartsBeforeItsAudio { clip: String, plays: BarSpan, track: String },
     PastItsAudio { clip: String, plays: BarSpan, track: String, last_bar: u32 },
     AudioTrackHasNoSound { name: String },
     AudioTrackHasNoInstrument { name: String },
@@ -466,15 +461,12 @@ impl fmt::Display for CommandError {
                 quoted_name(clip),
                 quoted_name(track)
             ),
-            CommandError::CutsIntoAudio { clip, plays, track, asked } => write!(
+            CommandError::StartsBeforeItsAudio { clip, plays, track } => write!(
                 f,
-                "the audio clip {} ({}) on {} cannot be split or trimmed yet{}",
+                "the audio clip {} ({}) on {} cannot start before its audio does",
                 quoted_name(clip),
                 span_words(plays),
-                quoted_name(track),
-                match asked {
-                    AudioCut::EarlierStart => ", so it cannot start before its audio does",
-                }
+                quoted_name(track)
             ),
             CommandError::PastItsAudio { clip, plays, track, last_bar } => write!(
                 f,
@@ -1503,7 +1495,7 @@ impl Project {
         let on = &self.tracks[self.track_index(track)?];
         let (offset_ticks, notes_later_by) = start_within_what_it_plays(from, to.start);
         let (_, clip) = self.place_and_clip(from.clip);
-        let shifted = clip.with_notes_later_by(notes_later_by).ok_or_else(|| self.cuts_into_audio_refused(on, from, AudioCut::EarlierStart))?;
+        let shifted = clip.with_notes_later_by(notes_later_by).ok_or_else(|| self.starts_before_its_audio_refused(on, from))?;
         if let Some(reach) = self.end_its_audio_reaches(from).filter(|reach| to.end > played.end && to.end > *reach) {
             return Err(self.past_its_audio_refused(on, from, reach));
         }
@@ -1648,8 +1640,8 @@ impl Project {
         }
     }
 
-    fn cuts_into_audio_refused(&self, on: &Track, placement: ClipPlacement, asked: AudioCut) -> CommandError {
-        CommandError::CutsIntoAudio { clip: self.clip_name(placement.clip), plays: self.bars_played_by(placement), track: on.name.clone(), asked }
+    fn starts_before_its_audio_refused(&self, on: &Track, placement: ClipPlacement) -> CommandError {
+        CommandError::StartsBeforeItsAudio { clip: self.clip_name(placement.clip), plays: self.bars_played_by(placement), track: on.name.clone() }
     }
 
     fn place_and_clip(&self, clip: ClipId) -> (usize, &Clip) {

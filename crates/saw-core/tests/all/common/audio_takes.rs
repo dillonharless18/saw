@@ -1,6 +1,6 @@
-use saw_core::{AudioSource, Clip, ClipChange, ClipId, Project, Session, Sound, TrackId, TrackKind};
+use saw_core::{AudioSource, Clip, ClipChange, ClipId, Command, Project, Session, Sound, TrackId, TrackKind};
 
-use super::{BAR, BAR_9, C4, FOUR_BARS, four_four_bars_long, open_proposal_on, quarter_note};
+use super::{BAR, BAR_9, C4, FOUR_BARS, clips_on_track, four_four_bars_long, open_proposal_on, quarter_note};
 
 pub struct Takes {
     pub session: Session,
@@ -54,4 +54,34 @@ pub fn open_proposal_id(takes: &mut Takes) -> u32 {
 
 pub fn proposal_open(takes: &Takes) -> Option<u32> {
     takes.session.proposal().map(|open| open.id)
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Part {
+    pub start_tick: u64,
+    pub offset_ticks: u64,
+    pub length_ticks: u64,
+    pub name: String,
+    pub source: AudioSource,
+}
+
+pub fn part(start_tick: u64, offset_ticks: u64, length_ticks: u64, name: &str, file: &str) -> Part {
+    Part { start_tick, offset_ticks, length_ticks, name: name.to_string(), source: source(file) }
+}
+
+pub fn parts_on_vocals(p: &Project, takes: &Takes) -> Vec<Part> {
+    clips_on_track(p, takes.vocals)
+        .iter()
+        .map(|on| Part {
+            start_tick: on.placement.start_tick,
+            offset_ticks: on.placement.offset_ticks,
+            length_ticks: on.clip.length_ticks,
+            name: on.clip.name().to_string(),
+            source: on.clip.audio_source().cloned().expect("an audio clip"),
+        })
+        .collect()
+}
+
+pub fn moved(clip: ClipId, start_tick: u64) -> Vec<Command> {
+    vec![Command::MoveClip { clip, start_tick, to_track: None }]
 }

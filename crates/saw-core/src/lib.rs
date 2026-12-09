@@ -986,7 +986,7 @@ pub use clock::FrameClock;
 pub use cycling::Cycling;
 pub use metronome::Metronome;
 pub use count_in::CountInSwitch;
-pub use commands::{AudioCut, BarSpan, Command, CommandError, NoNotesOnAudio};
+pub use commands::{BarSpan, Command, CommandError, NoNotesOnAudio};
 pub use drag::LiveSetting;
 pub use glide::{GlideTime, MAX_GLIDE_MS};
 pub use pan::{HARD_SIDE, Pan};

@@ -1,37 +1,11 @@
 use crate::common;
 
-use common::audio_takes::{Takes, a_synth_and_two_takes, claude, open_proposal_id, proposal_open, source};
-use common::{BAR, BAR_9, FOUR_BARS, clip_ids_in_list_order, clips_on_track};
-use saw_core::{AudioSource, ClipChange, Command, HandStep, Project};
+use common::audio_takes::{Part, Takes, a_synth_and_two_takes, claude, open_proposal_id, part, parts_on_vocals, proposal_open};
+use common::{BAR, BAR_9, FOUR_BARS, clip_ids_in_list_order};
+use saw_core::{ClipChange, Command, HandStep, Project};
 
 const BAR_3: u64 = 2 * BAR;
 const TWO_BARS: u64 = 2 * BAR;
-
-#[derive(Debug, PartialEq)]
-struct Part {
-    start_tick: u64,
-    offset_ticks: u64,
-    length_ticks: u64,
-    name: String,
-    source: AudioSource,
-}
-
-fn part(start_tick: u64, offset_ticks: u64, length_ticks: u64, name: &str, file: &str) -> Part {
-    Part { start_tick, offset_ticks, length_ticks, name: name.to_string(), source: source(file) }
-}
-
-fn parts_on_vocals(p: &Project, takes: &Takes) -> Vec<Part> {
-    clips_on_track(p, takes.vocals)
-        .iter()
-        .map(|on| Part {
-            start_tick: on.placement.start_tick,
-            offset_ticks: on.placement.offset_ticks,
-            length_ticks: on.clip.length_ticks,
-            name: on.clip.name().to_string(),
-            source: on.clip.audio_source().cloned().expect("an audio clip"),
-        })
-        .collect()
-}
 
 fn verse_split_at_bar_3() -> Vec<Part> {
     vec![

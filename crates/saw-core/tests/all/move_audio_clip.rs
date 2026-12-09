@@ -1,16 +1,12 @@
 use crate::common;
 
-use common::audio_takes::{a_synth_and_two_takes, claude, open_proposal_id, proposal_open, source, source_of};
+use common::audio_takes::{a_synth_and_two_takes, claude, moved, open_proposal_id, proposal_open, source, source_of};
 use common::{BAR, BAR_9, FOUR_BARS, clips_on_track, placed, refused_changing_nothing};
 use saw_core::{ClipChange, ClipId, Command, HandStep};
 
 const BAR_3: u64 = 2 * BAR;
 const BAR_5: u64 = 4 * BAR;
 const BAR_7: u64 = 6 * BAR;
-
-fn moved(clip: ClipId, start_tick: u64) -> Vec<Command> {
-    vec![Command::MoveClip { clip, start_tick, to_track: None }]
-}
 
 #[test]
 fn an_audio_clip_moved_by_hand_starts_at_its_new_bar_as_one_step_and_undo_and_redo_take_it_back_and_forth() {
@@ -150,7 +146,7 @@ fn undoing_or_redoing_a_clip_of_notes_move_or_delete_still_asks_with_a_proposal_
 }
 
 fn refused_earlier_start_of_the_chorus() -> String {
-    "the audio clip \"Chorus take\" (bars 9 to 12) on \"Vocals\" cannot be split or trimmed yet, so it cannot start before its audio does".to_string()
+    "the audio clip \"Chorus take\" (bars 9 to 12) on \"Vocals\" cannot start before its audio does".to_string()
 }
 
 fn chorus_from(chorus: ClipId, start_tick: u64) -> Command {
@@ -194,5 +190,5 @@ fn an_audio_clip_started_later_may_start_earlier_again_as_far_as_its_audio_but_n
     let past_its_audio = refused_changing_nothing(&mut takes.session, vec![chorus_from(takes.chorus, BAR_7)]);
 
     assert_eq!((a_bar_back.start_tick, a_bar_back.offset_ticks), (BAR_9 + BAR, BAR));
-    assert_eq!(past_its_audio, "the audio clip \"Chorus take\" (bars 10 to 12) on \"Vocals\" cannot be split or trimmed yet, so it cannot start before its audio does");
+    assert_eq!(past_its_audio, "the audio clip \"Chorus take\" (bars 10 to 12) on \"Vocals\" cannot start before its audio does");
 }

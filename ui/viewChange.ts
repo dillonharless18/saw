@@ -301,23 +301,19 @@ const RECORD_INPUT_WORDS: Record<RecordInput, string> = {
 const recordInputPart = (recordInput: RecordInput | null): PlanPart =>
   recordInput === null ? NOTHING_TO_DO : { recordInput, done: [RECORD_INPUT_WORDS[recordInput]] };
 
-const keySnapPart = (keySnap: boolean | null): PlanPart =>
-  keySnap === null
-    ? NOTHING_TO_DO
-    : {
-        keySnap,
-        done: [keySnap ? "A hum's notes snap to the nearest note in the project's key" : "A hum's notes round to the nearest semitone, not to the key"],
-      };
+type ProjectSwitch = "keySnap" | "metronome" | "countIn";
 
-const metronomePart = (metronome: boolean | null): PlanPart =>
-  metronome === null
-    ? NOTHING_TO_DO
-    : { metronome, done: [metronome ? "The metronome is on: it clicks while playing or recording" : "The metronome is off"] };
+const PROJECT_SWITCH_WORDS: Record<ProjectSwitch, { whenOn: string; whenOff: string }> = {
+  keySnap: {
+    whenOn: "A hum's notes snap to the nearest note in the project's key",
+    whenOff: "A hum's notes round to the nearest semitone, not to the key",
+  },
+  metronome: { whenOn: "The metronome is on: it clicks while playing or recording", whenOff: "The metronome is off" },
+  countIn: { whenOn: "The count-in is on: R from stopped counts in one bar first", whenOff: "The count-in is off: R from stopped records at once" },
+};
 
-const countInPart = (countIn: boolean | null): PlanPart =>
-  countIn === null
-    ? NOTHING_TO_DO
-    : { countIn, done: [countIn ? "The count-in is on: R from stopped counts in one bar first" : "The count-in is off: R from stopped records at once"] };
+const projectSwitchPart = (name: ProjectSwitch, on: boolean | null): PlanPart =>
+  on === null ? NOTHING_TO_DO : { [name]: on, done: [on ? PROJECT_SWITCH_WORDS[name].whenOn : PROJECT_SWITCH_WORDS[name].whenOff] };
 
 type BehindSwitch = "shownOnOthers" | "showsOthers";
 
@@ -359,9 +355,9 @@ export function planView(
     behindAllPart(change.behindAll),
     ...trackSwitchParts(change, whole),
     recordInputPart(change.recordInput),
-    keySnapPart(change.keySnap),
-    metronomePart(change.metronome),
-    countInPart(change.countIn),
+    projectSwitchPart("keySnap", change.keySnap),
+    projectSwitchPart("metronome", change.metronome),
+    projectSwitchPart("countIn", change.countIn),
   ]);
   if (plan.done.length === 0) throw new Error("nothing was changed: nothing was asked for.");
   return plan;

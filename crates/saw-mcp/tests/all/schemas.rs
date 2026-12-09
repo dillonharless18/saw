@@ -22,9 +22,7 @@ fn schema_of(tool: &str) -> Value {
 }
 
 fn offered(core_tool: &str, listed: &[String]) -> Vec<String> {
-    let mut names: Vec<String> = listed.iter().filter(|name| !NOT_OFFERED_TO_OUTSIDE_APPS.contains(&(core_tool, name.as_str()))).cloned().collect();
-    names.sort();
-    names
+    sorted(listed.iter().filter(|name| !NOT_OFFERED_TO_OUTSIDE_APPS.contains(&(core_tool, name.as_str()))).cloned())
 }
 
 fn sorted(names: impl Iterator<Item = String>) -> Vec<String> {

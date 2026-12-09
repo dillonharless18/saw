@@ -1750,7 +1750,7 @@ mod tests {
         use serde_json::json;
 
         use super::*;
-        use crate::testing::app_state_on_an_engine;
+        use crate::testing::{app_state_on_an_engine, settings_asked as settings};
         use crate::while_recording::CLAUDE_WAITS;
 
         const RATE: u32 = 48_000;
@@ -1772,15 +1772,6 @@ mod tests {
 
         fn asked<T: DeserializeOwned>(json: serde_json::Value) -> T {
             serde_json::from_value(json).expect("the page's words")
-        }
-
-        fn settings(json: serde_json::Value) -> SettingsAsked {
-            let mut all = json!({
-                "lengthBars": null, "cycleStartBar": null, "cycleEndBar": null, "cycleStartBeat": null, "cycleEndBeat": null,
-                "cycleOn": null, "tempoBpm": null, "key": null, "clearKey": false, "masterVolume": null, "reverbSize": null, "reverbMix": null
-            });
-            all.as_object_mut().unwrap().extend(json.as_object().unwrap().clone());
-            asked(all)
         }
 
         fn write() -> NotesWriteDto {

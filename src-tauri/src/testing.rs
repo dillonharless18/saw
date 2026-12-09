@@ -2,6 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use saw_core::{ClipId, NoteId, NoteRef, NotesWrite, Project, Session};
 use saw_engine::{AudioPool, AudioProcessor, FakeKeyboard, Listening, VoiceInput, create_engine, play_keys};
+use saw_core::tool_input::SettingsAsked;
 use serde::Serialize;
 
 use crate::dictation::Dictation;
@@ -74,4 +75,13 @@ pub(crate) fn app_state_on_an_engine(session: Session, sample_rate: u32) -> (App
         sample_rate,
     };
     (state, processor)
+}
+
+pub(crate) fn settings_asked(changed: serde_json::Value) -> SettingsAsked {
+    let mut asked = serde_json::json!({
+        "lengthBars": null, "cycleStartBar": null, "cycleEndBar": null, "cycleStartBeat": null, "cycleEndBeat": null,
+        "cycleOn": null, "tempoBpm": null, "key": null, "clearKey": false, "masterVolume": null, "reverbSize": null, "reverbMix": null
+    });
+    asked.as_object_mut().expect("an object").extend(changed.as_object().expect("an object").clone());
+    serde_json::from_value(asked).expect("the page's words for set_project")
 }

@@ -1026,8 +1026,11 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       return { summary: `Done: ${changes.join("; ")}.`, changes, step: stepsMade, project: afterSteps };
     },
     recording: false,
+    claudeWaits() {
+      if (fake.recording) throw CLAUDE_WAITS;
+    },
     claudeWaitsUnless(onlyMix: boolean) {
-      if (fake.recording && !onlyMix) throw CLAUDE_WAITS;
+      if (!onlyMix) fake.claudeWaits();
     },
     async setProject(settings: ProjectSettings): Promise<SettingsResult> {
       fake.settingsCalls.push(settings);
@@ -1059,7 +1062,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
     async changeClip(change: ClipChange): Promise<SettingsResult> {
       fake.clipChanges.push(change);
-      fake.claudeWaitsUnless(false);
+      fake.claudeWaits();
       if (fake.refuseClipChange !== null) throw fake.refuseClipChange;
       return fake.respondClipChange(change);
     },
@@ -1104,7 +1107,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
     async writeNotes(write: NotesWrite): Promise<WriteResult> {
       fake.writeCalls.push(write);
-      fake.claudeWaitsUnless(false);
+      fake.claudeWaits();
       if (fake.refuseWrite !== null) throw fake.refuseWrite;
       const label = write.variation ?? NO_LABEL;
       const part: FakePart = { ...fake.nextProposal, trackId: idOfTrackNamed(project, write.track) ?? fake.proposalTrack, summary: write.summary };
@@ -1129,7 +1132,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     refuseCopy: null as string | null,
     async copyBars(copy: BarsCopy): Promise<WriteResult> {
       fake.copyCalls.push(copy);
-      fake.claudeWaitsUnless(false);
+      fake.claudeWaits();
       if (fake.refuseCopy !== null) throw fake.refuseCopy;
       if (copy.track !== null && !project.tracks.some(named(copy.track))) {
         throw `nothing was copied: there is no track named "${copy.track}".`;
@@ -1141,7 +1144,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     refuseTransform: null as string | null,
     async transformNotes(request: NotesTransform): Promise<WriteResult> {
       fake.transformCalls.push(request);
-      fake.claudeWaitsUnless(false);
+      fake.claudeWaits();
       if (fake.refuseTransform !== null) throw fake.refuseTransform;
       fake.openProposal = opened(NO_LABEL, { ...fake.nextProposal, trackId: fake.proposalTrack, summary: request.summary });
       return { summary: "Proposed a transform.", project: { ...project, proposal: fake.openProposal } };

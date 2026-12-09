@@ -23,8 +23,15 @@ pub(crate) fn settings_only_mix(settings: &SettingsAsked) -> bool {
         reverb_size: _,
         reverb_mix: _,
     } = settings;
-    let leaves_the_music = [length_bars, cycle_start_bar, cycle_end_bar, cycle_start_beat, cycle_end_beat].iter().all(|field| field.is_none());
-    leaves_the_music && cycle_on.is_none() && tempo_bpm.is_none() && key.is_none() && !clear_key
+    length_bars.is_none()
+        && cycle_start_bar.is_none()
+        && cycle_end_bar.is_none()
+        && cycle_start_beat.is_none()
+        && cycle_end_beat.is_none()
+        && cycle_on.is_none()
+        && tempo_bpm.is_none()
+        && key.is_none()
+        && !clear_key
 }
 
 pub(crate) fn track_change_only_mix(change: &TrackChangeAsked) -> bool {
@@ -42,16 +49,8 @@ pub(crate) fn claude_waits_unless(only_mix: bool, state: &AppState) -> Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::settings_asked as settings;
 
-    fn settings(json: serde_json::Value) -> SettingsAsked {
-        let nothing = serde_json::json!({
-            "lengthBars": null, "cycleStartBar": null, "cycleEndBar": null, "cycleStartBeat": null, "cycleEndBeat": null,
-            "cycleOn": null, "tempoBpm": null, "key": null, "clearKey": false, "masterVolume": null, "reverbSize": null, "reverbMix": null
-        });
-        let mut asked = nothing;
-        asked.as_object_mut().expect("an object").extend(json.as_object().expect("an object").clone());
-        serde_json::from_value(asked).expect("the page's words for set_project")
-    }
 
     fn track_change(json: serde_json::Value) -> TrackChangeAsked {
         serde_json::from_value(json).expect("the page's words for change_track")

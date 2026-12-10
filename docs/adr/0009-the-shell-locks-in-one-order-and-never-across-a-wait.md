@@ -47,7 +47,13 @@ wait on any of this.
   keyboard watcher (ADR 30) holds it while it lists and opens inputs and
   takes the keyboard's lock under it only to send all-keys-up.
 - The recorder (ticket 15) drains the engine's recorded notes on its own
-  thread, with no lock held. When a take ends it takes the keyboard's
+  thread. Since recording 17 the ring and the notes gathered sit behind
+  the recorder's own lock (`recorder`), taken before every other lock
+  and held across the whole hand-over, by the recorder thread or by a
+  leave (New, Open, any quit) that keeps the take; so a leave never sees
+  a take ended but not yet joined. A leave lets it go before each wait
+  for the audio thread, and nothing takes it under another lock. When a
+  take ends it takes the keyboard's
   lock alone to learn the track recorded and let it go, then the
   session, then the engine, as an edit does. `record` holds the session
   while it checks the track, takes the keyboard's lock and lets it go,

@@ -32,6 +32,13 @@ opened from either side.
   `terminate:` from inside a Tauri callback: Tauri's event proxy, and
   with it the save panel, stalls until it returns (seen in ticket 08's
   spike).
+- Before that check, a take still recording is ended and kept, as Stop
+  keeps it (recording 17): the shell stops the engine and waits, five
+  milliseconds at a time and at most a second, until the take has joined
+  the project, so the prompt counts it. New and Open do the same through
+  `settle_before_leaving` when the page sees a take underway. If the
+  audio thread does not answer within the second, the check goes on
+  without the take.
 - If macOS gives up waiting during a log-out, SAW is not told. It keeps
   the prompt up and loses nothing, and the late answer is still its one
   reply. That macOS then calls the log-out off, and that a late yes still

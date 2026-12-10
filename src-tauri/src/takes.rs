@@ -39,6 +39,10 @@ impl<H> Takes<H> {
         self.current
     }
 
+    pub(crate) fn none_waiting(&self) -> bool {
+        self.current.is_none() && self.set_aside.is_empty()
+    }
+
     pub(crate) fn began(&mut self, take: PlayNumber) {
         self.current = Some(take);
     }
@@ -88,6 +92,22 @@ mod tests {
     fn three_takes() -> [PlayNumber; 3] {
         let (mut handle, _processor) = create_engine(48_000);
         [handle.record(KEYS), handle.record(KEYS), handle.record(KEYS)]
+    }
+
+    #[test]
+    fn a_take_waits_to_join_until_its_own_marker_and_one_set_aside_until_its_own() {
+        let [first, second, _] = three_takes();
+        let mut takes = Takes::<&str>::default();
+        assert!(takes.none_waiting());
+        takes.began(first);
+        assert!(!takes.none_waiting());
+        takes.set_aside(KEYS, None);
+        assert!(!takes.none_waiting(), "the take set aside has not joined yet");
+        takes.began(second);
+        takes.ended(first);
+        assert!(!takes.none_waiting());
+        takes.ended(second);
+        assert!(takes.none_waiting());
     }
 
     #[test]

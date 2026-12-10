@@ -1,5 +1,6 @@
 use std::convert::Infallible;
 use std::thread;
+use std::time::{Duration, Instant};
 
 use saw_core::{Note, PassJoined, Session, TrackId};
 use saw_engine::{EngineHandle, PlayNumber, Recorded, RecordedNote, RecordedNotes};
@@ -15,6 +16,8 @@ use crate::{AppState, ProjectView, grid_step_sent, lock, play_session};
 const RECORDED_EVENT: &str = "recorded";
 const MIC_REFUSED_EVENT: &str = "mic-refused";
 const MIC_HEARD_EVENT: &str = "mic-heard";
+pub(crate) const GIVE_UP_ON_THE_TAKE_AFTER: Duration = Duration::from_secs(1);
+const LOOK_FOR_THE_TAKE_EVERY: Duration = Duration::from_millis(5);
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -125,7 +128,50 @@ fn hand_over_each_take(app: &AppHandle) -> Result<Infallible, String> {
     }
 }
 
-fn emit_handed_over(app: &AppHandle, handed_over: HandedOver) {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Wait {
+    Again,
+    GiveUp,
+}
+
+pub(crate) fn waiting_up_to(limit: Duration) -> impl FnMut() -> Wait {
+    let give_up_at = Instant::now() + limit;
+    move || {
+        if Instant::now() >= give_up_at {
+            return Wait::GiveUp;
+        }
+        thread::sleep(LOOK_FOR_THE_TAKE_EVERY);
+        Wait::Again
+    }
+}
+
+pub(crate) fn take_kept(state: &AppState, mut wait: impl FnMut() -> Wait) -> Result<Vec<HandedOver>, String> {
+    end_any_take(state)?;
+    let mut handed_over = Vec::new();
+    loop {
+        {
+            let mut gathering = lock(&state.recorder, "recorder")?;
+            handed_over.extend(takes_handed_over_from(state, &mut gathering)?);
+            if lock(&state.takes, "takes")?.none_waiting() {
+                return Ok(handed_over);
+            }
+        }
+        if wait() == Wait::GiveUp {
+            eprintln!("a take had not reached the project when SAW stopped waiting for it");
+            return Ok(handed_over);
+        }
+    }
+}
+
+fn end_any_take(state: &AppState) -> Result<(), String> {
+    let mut engine = lock(&state.engine, "engine")?;
+    if lock(&state.takes, "takes")?.current().is_some_and(|take| engine.is_still_taking(take)) {
+        engine.stop();
+    }
+    Ok(())
+}
+
+pub(crate) fn emit_handed_over(app: &AppHandle, handed_over: HandedOver) {
     let _ = match handed_over {
         HandedOver::Recorded(recorded_view) => app.emit(RECORDED_EVENT, &recorded_view),
         HandedOver::MicRefused => app.emit(MIC_REFUSED_EVENT, ()),
@@ -325,6 +371,20 @@ mod tests {
         rendered: u64,
     }
 
+    const A_SECOND_OF_BLOCKS: usize = SAMPLE_RATE as usize / BLOCK_FRAMES;
+
+    fn rendered_for(processor: &mut AudioProcessor, rendered: &mut u64, frames: usize) -> f32 {
+        let mut block = vec![0.0; BLOCK_FRAMES * STEREO];
+        let mut loudest: f32 = 0.0;
+        for _ in 0..frames / BLOCK_FRAMES {
+            let now = CLOCK_STARTS.after_samples(*rendered, SAMPLE_RATE);
+            processor.process_heard_at(&mut block, STEREO, OutputTimestamp { callback: now, playback: now });
+            *rendered += BLOCK_FRAMES as u64;
+            loudest = block.iter().fold(loudest, |loudest, sample| loudest.max(sample.abs()));
+        }
+        loudest
+    }
+
     fn mic_hearing(samples: &[f32], from: Moment) -> FakeVoice {
         let blocks = samples
             .chunks(MIC_BLOCK)
@@ -475,15 +535,25 @@ mod tests {
         }
 
         fn run(&mut self, frames: usize) -> f32 {
-            let mut block = vec![0.0; BLOCK_FRAMES * STEREO];
-            let mut loudest: f32 = 0.0;
-            for _ in 0..frames / BLOCK_FRAMES {
-                let now = self.now();
-                self.processor.process_heard_at(&mut block, STEREO, OutputTimestamp { callback: now, playback: now });
-                self.rendered += BLOCK_FRAMES as u64;
-                loudest = block.iter().fold(loudest, |loudest, sample| loudest.max(sample.abs()));
-            }
-            loudest
+            rendered_for(&mut self.processor, &mut self.rendered, frames)
+        }
+
+        fn leaving<T>(&mut self, leave: impl FnOnce(&AppState, &mut dyn FnMut() -> Wait) -> T) -> T {
+            let Recording { state, processor, rendered, .. } = self;
+            let mut blocks_left = A_SECOND_OF_BLOCKS;
+            let mut the_audio_thread_plays_on = || {
+                rendered_for(processor, rendered, BLOCK_FRAMES);
+                blocks_left -= 1;
+                if blocks_left == 0 { Wait::GiveUp } else { Wait::Again }
+            };
+            leave(state, &mut the_audio_thread_plays_on)
+        }
+
+        fn saved_as_it_is(&self) {
+            let mut session = self.state.session.lock().unwrap();
+            let point = session.save_point();
+            session.mark_saved(point);
+            *self.state.where_saved.lock().unwrap() = crate::where_saved::WhereSaved::In(std::path::PathBuf::from("/Music/SAW/Song.saw"));
         }
 
         fn hand_over_all(&mut self) -> Vec<HandedOver> {
@@ -600,6 +670,92 @@ mod tests {
         assert_eq!(recording.notes_on(1), vec![]);
         recording.undo();
         assert_eq!(recording.notes_on(0), vec![], "one undo takes the whole take away");
+    }
+
+    fn recording_a_beat_of_c4_into_a_saved_unchanged_project() -> Recording {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.saved_as_it_is();
+        recording.record_the_track_showing(0);
+        recording.play_a_beat_of(C4);
+        assert!(recording.hand_over().is_empty(), "nothing joins while the take runs");
+        assert!(!crate::quit::has_unsaved_work_in(&recording.state.session, &recording.state.where_saved), "the take is not counted while it runs");
+        recording
+    }
+
+    #[test]
+    fn quitting_while_recording_into_a_saved_unchanged_project_keeps_the_take_and_then_reports_unsaved_changes() {
+        let mut recording = recording_a_beat_of_c4_into_a_saved_unchanged_project();
+        let mut shown = Vec::new();
+
+        let unsaved = recording.leaving(|state, wait| crate::quit::unsaved_once_the_take_is_kept(state, wait, |handed_over| shown.push(handed_over)));
+
+        assert!(unsaved, "the prompt counts the take");
+        assert!(!recording.is_recording(), "the recording ended, as Stop ends it");
+        assert_eq!(recording.notes_on(0), vec![(C4, 0, BEAT)]);
+        assert_eq!(shown.iter().filter(|handed_over| matches!(handed_over, HandedOver::Recorded(_))).count(), 1, "the page is sent the take");
+        recording.undo();
+        assert_eq!(recording.notes_on(0), vec![], "the take is one undo step");
+    }
+
+    #[test]
+    fn a_macos_quit_request_while_recording_keeps_the_take_before_the_quit_check_so_macos_waits_for_the_prompt() {
+        let mut recording = recording_a_beat_of_c4_into_a_saved_unchanged_project();
+        assert_eq!(crate::quit::on_macos_request(crate::quit::MacosQuit::NotWaiting), crate::quit::OnMacosRequest::AskThePage);
+
+        let asked = recording.leaving(|state, wait| crate::quit::unsaved_once_the_take_is_kept(state, wait, |_| {}));
+
+        assert_eq!(crate::quit::after_asking_the_page(asked), (crate::quit::MacosQuit::Waiting, crate::quit::ToMacos::Later), "macOS waits for the answer instead of quitting now");
+        assert_eq!(recording.notes_on(0), vec![(C4, 0, BEAT)]);
+    }
+
+    #[test]
+    fn new_or_open_while_recording_keeps_the_take_before_the_save_prompt() {
+        let mut recording = recording_a_beat_of_c4_into_a_saved_unchanged_project();
+
+        let settled = recording.leaving(|state, wait| crate::leaving::settled_before_leaving(state, wait, |_| {})).unwrap();
+
+        let settled = serde_json::to_value(settled).unwrap();
+        assert_eq!(settled["unsaved"], true, "the save prompt counts the take");
+        assert_eq!(settled["notes"].as_array().map(Vec::len), Some(1), "the page is shown the take");
+        assert!(!recording.is_recording());
+        assert_eq!(recording.notes_on(0), vec![(C4, 0, BEAT)]);
+    }
+
+    #[test]
+    fn leaving_while_only_playing_keeps_playing_and_waits_for_nothing() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.play();
+        recording.run(BLOCK_FRAMES);
+        let mut waited = 0;
+
+        let kept = take_kept(&recording.state, || {
+            waited += 1;
+            Wait::GiveUp
+        })
+        .unwrap();
+
+        assert!(kept.is_empty());
+        assert_eq!(waited, 0);
+        recording.run(BLOCK_FRAMES);
+        assert!(recording.is_playing(), "a quit that is called off leaves the music playing");
+    }
+
+    #[test]
+    fn leaving_while_the_audio_thread_has_stopped_gives_up_and_keeps_nothing_yet() {
+        let mut recording = recording_a_beat_of_c4_into_a_saved_unchanged_project();
+        let mut waited = 0;
+
+        let kept = take_kept(&recording.state, || {
+            waited += 1;
+            if waited < 3 { Wait::Again } else { Wait::GiveUp }
+        })
+        .unwrap();
+
+        assert!(kept.is_empty());
+        assert_eq!(waited, 3);
+        assert_eq!(recording.notes_on(0), vec![]);
+        assert_eq!(recording.hand_over().len(), 1, "the take still joins once the audio thread plays on");
+        assert_eq!(recording.notes_on(0), vec![(C4, 0, BEAT)]);
     }
 
     const TEN_BLOCKS: usize = 10 * BLOCK_FRAMES;

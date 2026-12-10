@@ -1,4 +1,4 @@
-import { act, cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -7,6 +7,7 @@ import type { KeyboardName, NoteView, ProjectView, TransportView } from "./bridg
 import { createFakeBridge, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
 import { openProposal, project, useFixedRollSize } from "./testing/rollFixture";
+import { unsavedPrompt } from "./testing/unsavedPrompt";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -246,5 +247,48 @@ describe("recording refused where it cannot work", () => {
     await act(async () => bridge.emitRecorded({ project: withTheTake, leftOut: "" }));
 
     expect(notice()).toBeNull();
+  });
+});
+
+describe("leaving while recording", () => {
+  const NEW = "{Meta>}n{/Meta}";
+  const OPEN = "{Meta>}o{/Meta}";
+  const newDialog = () => screen.queryByRole("dialog", { name: "New project" });
+
+  for (const [how, keys] of [
+    ["New", NEW],
+    ["Open", OPEN],
+  ] as const) {
+    it(`${how} first keeps the take, then asks to save it`, async () => {
+      const { bridge, user } = await renderApp();
+      await user.keyboard("r");
+      bridge.settledProject = { ...withTheTake, unsaved: true };
+
+      await user.keyboard(keys);
+
+      await waitFor(() => expect(unsavedPrompt()).not.toBeNull());
+      expect(bridge.settleBeforeLeavingCalls).toBe(1);
+      expect(newDialog()).toBeNull();
+      expect(bridge.openCalls).toBe(0);
+    });
+  }
+
+  it("New during the count-in keeps what there is before asking", async () => {
+    const { bridge, user } = await renderApp();
+    await engineReports(bridge, { playing: false, recording: false, countInBeat: 2 });
+
+    await user.keyboard(NEW);
+
+    await waitFor(() => expect(newDialog()).not.toBeNull());
+    expect(bridge.settleBeforeLeavingCalls).toBe(1);
+  });
+
+  it("New while not recording asks nothing of the engine", async () => {
+    const { bridge, user } = await renderApp();
+
+    await user.keyboard(NEW);
+
+    await waitFor(() => expect(newDialog()).not.toBeNull());
+    expect(bridge.settleBeforeLeavingCalls).toBe(0);
   });
 });

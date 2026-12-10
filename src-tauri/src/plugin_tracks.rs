@@ -177,9 +177,8 @@ pub(crate) fn open_plugin_window(state: tauri::State<'_, AppState>, track: u32) 
     lock(&state.plugins, "plugins")?.open_window(track, &title).map_err(|error| format!("The plugin's window could not open: {error}"))
 }
 
-#[tauri::command]
-pub(crate) fn settle_before_leaving(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
-    let edited = window_edits_taken(&state, PluginHelpers::settle)?;
+pub(crate) fn settled_view(state: &AppState) -> Result<ProjectView, String> {
+    let edited = window_edits_taken(state, PluginHelpers::settle)?;
     match edited {
         Some(project) => Ok(project),
         None => Ok(ProjectView::of(&*lock(&state.session, "session")?)),

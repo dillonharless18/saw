@@ -28,6 +28,7 @@ mod files;
 mod humming;
 mod importing;
 mod keyboard;
+mod leaving;
 mod menus;
 mod outside_apps;
 #[cfg(target_os = "macos")]
@@ -1442,7 +1443,7 @@ pub fn run() {
             toggle_playback,
             plugin_tracks::restart_plugin,
             plugin_tracks::open_plugin_window,
-            plugin_tracks::settle_before_leaving,
+            leaving::settle_before_leaving,
             plugin_tracks::plugins,
             plugin_tracks::rescan_plugins,
             recorder::record,

@@ -429,7 +429,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, []);
   const leave = useCallback(
     (then: () => void) => {
-      if (!playsAPlugin(whole)) return askOrGo(unsaved, then);
+      if (!playsAPlugin(whole) && !takeUnderway) return askOrGo(unsaved, then);
       bridge
         .settleBeforeLeaving()
         .then((settled) => {
@@ -438,7 +438,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         })
         .catch(() => askOrGo(unsaved, then));
     },
-    [askOrGo, bridge, whole, unsaved, conversationWaitingForFirstSave],
+    [askOrGo, bridge, whole, takeUnderway, unsaved, conversationWaitingForFirstSave],
   );
 
   const projectWorkUnderWay = useRef(false);

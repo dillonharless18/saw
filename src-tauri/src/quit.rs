@@ -4,6 +4,7 @@ use saw_core::Session;
 use tauri::{AppHandle, Emitter, Manager, Window, WindowEvent};
 
 use crate::AppState;
+use crate::recorder::{GIVE_UP_ON_THE_TAKE_AFTER, HandedOver, Wait, emit_handed_over, take_kept, waiting_up_to};
 use crate::where_saved::WhereSaved;
 
 #[cfg(target_os = "macos")]
@@ -17,12 +18,15 @@ fn plugin_windows_settled(app: &AppHandle) {
     }
 }
 
-fn has_unsaved_work(app: &AppHandle) -> bool {
-    let state = app.state::<AppState>();
+pub(crate) fn unsaved_once_the_take_is_kept(state: &AppState, wait: impl FnMut() -> Wait, show: impl FnMut(HandedOver)) -> bool {
+    match take_kept(state, wait) {
+        Ok(handed_over) => handed_over.into_iter().for_each(show),
+        Err(error) => eprintln!("a take running was not kept before the quit check: {error}"),
+    }
     has_unsaved_work_in(&state.session, &state.where_saved)
 }
 
-fn has_unsaved_work_in(session: &Mutex<Session>, where_saved: &Mutex<WhereSaved>) -> bool {
+pub(crate) fn has_unsaved_work_in(session: &Mutex<Session>, where_saved: &Mutex<WhereSaved>) -> bool {
     has_unsaved_changes_in(session) || conversation_waiting_in(where_saved)
 }
 
@@ -36,11 +40,12 @@ fn conversation_waiting_in(where_saved: &Mutex<WhereSaved>) -> bool {
 
 fn asked_before_quitting(app: &AppHandle) -> bool {
     plugin_windows_settled(app);
-    has_unsaved_work(app) && app.emit(QUIT_REQUESTED, ()).is_ok()
+    let unsaved = unsaved_once_the_take_is_kept(&app.state::<AppState>(), waiting_up_to(GIVE_UP_ON_THE_TAKE_AFTER), |handed_over| emit_handed_over(app, handed_over));
+    unsaved && app.emit(QUIT_REQUESTED, ()).is_ok()
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum MacosQuit {
+pub(crate) enum MacosQuit {
     #[default]
     NotWaiting,
     Waiting,
@@ -48,14 +53,14 @@ enum MacosQuit {
 
 #[cfg(any(target_os = "macos", test))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum OnMacosRequest {
+pub(crate) enum OnMacosRequest {
     KeepWaiting,
     AskThePage,
 }
 
 #[cfg(any(target_os = "macos", test))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ToMacos {
+pub(crate) enum ToMacos {
     QuitNow,
     Later,
 }
@@ -74,7 +79,7 @@ enum AfterAnswer {
 }
 
 #[cfg(any(target_os = "macos", test))]
-fn on_macos_request(state: MacosQuit) -> OnMacosRequest {
+pub(crate) fn on_macos_request(state: MacosQuit) -> OnMacosRequest {
     match state {
         MacosQuit::Waiting => OnMacosRequest::KeepWaiting,
         MacosQuit::NotWaiting => OnMacosRequest::AskThePage,
@@ -82,7 +87,7 @@ fn on_macos_request(state: MacosQuit) -> OnMacosRequest {
 }
 
 #[cfg(any(target_os = "macos", test))]
-fn after_asking_the_page(asked: bool) -> (MacosQuit, ToMacos) {
+pub(crate) fn after_asking_the_page(asked: bool) -> (MacosQuit, ToMacos) {
     if asked {
         (MacosQuit::Waiting, ToMacos::Later)
     } else {

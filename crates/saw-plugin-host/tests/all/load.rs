@@ -19,5 +19,5 @@ fn an_id_with_no_format_is_refused_in_words() {
 
 #[test]
 fn the_fake_format_loads_only_its_tone() {
-    assert_eq!(refusal_of("fake:choir"), "the fake format has only \"tone\", not \"choir\"");
+    assert_eq!(refusal_of("fake:choir"), "the fake format has only \"tone\" and \"late\", not \"choir\"");
 }

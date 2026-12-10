@@ -1,6 +1,7 @@
 mod common;
 
 mod allocation;
+mod deadline;
 #[cfg(target_os = "macos")]
 mod audio_unit;
 #[cfg(target_os = "macos")]
@@ -11,3 +12,4 @@ mod macos_only;
 mod no_format_named;
 mod report;
 mod state;
+mod wire;

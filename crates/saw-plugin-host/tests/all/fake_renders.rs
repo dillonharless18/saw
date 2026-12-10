@@ -1,8 +1,11 @@
+use std::time::{Duration, Instant};
+
 use saw_plugin_host::{BlockTooLong, Frame};
 
 use crate::common::{A4, BLOCK, FAKE_TONE, MOST_FRAMES_A_BLOCK, SAMPLE_RATE, first_sounding, host_with_the_fake, loaded, off, on, rendered};
 
 const C5: u8 = 72;
+const A_LATE_FIRST_BLOCK: Duration = Duration::from_millis(50);
 
 #[test]
 fn a_note_sounds_from_the_frame_it_is_due_and_not_before() {
@@ -74,4 +77,16 @@ fn a_block_longer_than_the_host_was_set_up_for_is_refused_as_silence_and_its_not
     assert_eq!(host.render(&[on(0, A4)], &mut long), Err(BlockTooLong { frames: MOST_FRAMES_A_BLOCK + 1, most: MOST_FRAMES_A_BLOCK }));
     assert_eq!(first_sounding(&long), None);
     assert_eq!(first_sounding(&rendered(&mut host, &[])), None);
+}
+
+#[test]
+fn the_late_fake_takes_its_time_over_its_first_block_then_plays_as_the_tone() {
+    let (mut late, mut tone) = (loaded("fake:late"), loaded(FAKE_TONE));
+    let started = Instant::now();
+    let first = rendered(&mut late, &[on(100, A4)]);
+    assert!(started.elapsed() >= A_LATE_FIRST_BLOCK);
+    assert_eq!(first, rendered(&mut tone, &[on(100, A4)]));
+    let started = Instant::now();
+    assert_eq!(rendered(&mut late, &[]), rendered(&mut tone, &[]));
+    assert!(started.elapsed() < A_LATE_FIRST_BLOCK);
 }

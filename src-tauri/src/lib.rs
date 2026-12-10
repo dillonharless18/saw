@@ -30,6 +30,8 @@ mod importing;
 mod keyboard;
 mod menus;
 mod outside_apps;
+#[cfg(target_os = "macos")]
+pub mod plugin_helper;
 #[cfg(test)]
 mod mic_permission;
 mod quit;

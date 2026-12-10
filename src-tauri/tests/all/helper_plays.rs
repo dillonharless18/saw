@@ -1,0 +1,81 @@
+use saw_core::Note;
+use saw_engine::{Instrument, NoteEvent, Stereo, render_to_the_end_playing_through};
+use saw_plugin_host::{Reply, Request};
+
+use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FAKE_TONE, FRAMES_A_BEAT, LOUD, first_sounding, in_a_helper, played_back, project_playing, the_fake_tone_in_this_process};
+
+const A_FEW_TICKS: u64 = 7;
+const TWO_BEATS_AND_A_BIT: usize = 2 * FRAMES_A_BEAT + 3 * BLOCK_FRAMES;
+const A_SINE_STARTS_AT_ZERO: usize = 1;
+
+fn a_note_on_the_second_beat_and_one_just_after() -> Vec<Note> {
+    vec![Note::new(A4, BEAT, BEAT / 2, LOUD), Note::new(C5, BEAT + A_FEW_TICKS, BEAT, LOUD)]
+}
+
+#[test]
+fn the_fake_plugin_run_in_the_helper_plays_its_notes_through_the_engine_at_the_frames_it_does_in_this_process() {
+    let (project, track) = project_playing(a_note_on_the_second_beat_and_one_just_after());
+    let (_helper, instrument) = in_a_helper(FAKE_TONE);
+
+    let through_the_helper = played_back(&project, vec![(track, Box::new(instrument))], TWO_BEATS_AND_A_BIT);
+    let in_this_process = played_back(&project, vec![(track, Box::new(the_fake_tone_in_this_process()))], TWO_BEATS_AND_A_BIT);
+
+    assert_eq!(through_the_helper, in_this_process);
+    let sounding = first_sounding(&through_the_helper).expect("the note is heard");
+    assert!((FRAMES_A_BEAT..=FRAMES_A_BEAT + A_SINE_STARTS_AT_ZERO).contains(&sounding), "first heard at {sounding}, the beat is at {FRAMES_A_BEAT}");
+}
+
+#[test]
+fn an_offline_render_through_the_helper_is_the_render_in_this_process() {
+    let (project, track) = project_playing(a_note_on_the_second_beat_and_one_just_after());
+    let (_helper, instrument) = in_a_helper(FAKE_TONE);
+
+    let through_the_helper = render_to_the_end_playing_through(&project, &[], vec![(track, Box::new(instrument))]);
+    let in_this_process = render_to_the_end_playing_through(&project, &[], vec![(track, Box::new(the_fake_tone_in_this_process()))]);
+
+    assert_eq!(through_the_helper, in_this_process);
+    let sounding = first_sounding(&through_the_helper.frames).expect("the note is heard");
+    assert!((FRAMES_A_BEAT..=FRAMES_A_BEAT + A_SINE_STARTS_AT_ZERO).contains(&sounding), "first heard at {sounding}");
+}
+
+#[test]
+fn a_reset_silences_what_the_helper_holds() {
+    let (_helper, mut instrument) = in_a_helper(FAKE_TONE);
+    let mut block = [Stereo::SILENCE; BLOCK_FRAMES];
+    instrument.hear(NoteEvent::On { pitch: A4, velocity: LOUD });
+    instrument.process(&mut block);
+    assert!(first_sounding(&block).is_some());
+
+    instrument.reset();
+    instrument.process(&mut block);
+    assert_eq!(first_sounding(&block), None);
+}
+
+#[test]
+fn a_run_longer_than_the_link_carries_is_asked_for_in_pieces() {
+    let (_helper, mut instrument) = in_a_helper(FAKE_TONE);
+    let mut reference = the_fake_tone_in_this_process();
+    let (mut through_the_helper, mut in_this_process) = ([Stereo::SILENCE; 3 * BLOCK_FRAMES + 5], [Stereo::SILENCE; 3 * BLOCK_FRAMES + 5]);
+    instrument.hear(NoteEvent::On { pitch: A4, velocity: LOUD });
+    reference.hear(NoteEvent::On { pitch: A4, velocity: LOUD });
+    instrument.process(&mut through_the_helper);
+    reference.process(&mut in_this_process);
+    assert_eq!(through_the_helper, in_this_process);
+}
+
+#[test]
+fn the_helper_answers_for_the_plugin_its_latency_tail_and_state() {
+    let (mut helper, instrument) = in_a_helper(FAKE_TONE);
+    assert_eq!((instrument.latency_frames(), instrument.tail_frames()), (0, 0));
+
+    let half = 0.5f32.to_le_bytes().to_vec();
+    assert_eq!(helper.answer(&Request::SetState { state: half.clone() }).unwrap(), Reply::StateSet);
+    assert_eq!(helper.answer(&Request::GetState).unwrap(), Reply::State { state: half });
+    assert!(matches!(helper.answer(&Request::SetState { state: vec![1] }).unwrap(), Reply::Refused { .. }));
+}
+
+#[test]
+fn a_plugin_the_helper_cannot_load_is_refused_in_words() {
+    let refused = saw_lib::plugin_helper::started_in_a_helper(crate::common::the_helper(), "fake:choir", crate::common::SAMPLE_RATE, saw_plugin_host::Deadline::HalfTheRun).err().expect("refused");
+    assert!(refused.to_string().contains("\"choir\""), "{refused}");
+}

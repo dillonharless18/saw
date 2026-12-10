@@ -1,0 +1,157 @@
+use std::ffi::{CString, c_char, c_int, c_uint, c_void};
+use std::io;
+use std::ptr;
+use std::sync::atomic::AtomicU32;
+
+pub const MOST_FRAMES: usize = 512;
+pub const MOST_NOTES: usize = 1024;
+
+#[repr(C)]
+pub struct Shared {
+    pub asked: AtomicU32,
+    pub answered: AtomicU32,
+    pub frames: AtomicU32,
+    pub notes: AtomicU32,
+    pub reset_first: AtomicU32,
+    pub note_frames: [AtomicU32; MOST_NOTES],
+    pub note_words: [AtomicU32; MOST_NOTES],
+    pub left: [AtomicU32; MOST_FRAMES],
+    pub right: [AtomicU32; MOST_FRAMES],
+}
+
+const READ_AND_WRITE: c_int = 0x2;
+const CREATE: c_int = 0x200;
+const ONLY_IF_NEW: c_int = 0x800;
+const OWNER_ONLY: c_uint = 0o600;
+const PROT_READ_WRITE: c_int = 0x1 | 0x2;
+const MAP_SHARED: c_int = 0x1;
+const NOT_YET_POSTED: c_uint = 0;
+const INTERRUPTED: i32 = 4;
+
+unsafe extern "C" {
+    fn shm_open(name: *const c_char, oflag: c_int, ...) -> c_int;
+    fn shm_unlink(name: *const c_char) -> c_int;
+    fn ftruncate(fd: c_int, length: i64) -> c_int;
+    fn mmap(addr: *mut c_void, len: usize, prot: c_int, flags: c_int, fd: c_int, offset: i64) -> *mut c_void;
+    fn munmap(addr: *mut c_void, len: usize) -> c_int;
+    fn close(fd: c_int) -> c_int;
+    fn sem_open(name: *const c_char, oflag: c_int, ...) -> *mut c_void;
+    fn sem_post(sem: *mut c_void) -> c_int;
+    fn sem_wait(sem: *mut c_void) -> c_int;
+    fn sem_close(sem: *mut c_void) -> c_int;
+    fn sem_unlink(name: *const c_char) -> c_int;
+}
+
+fn failed_mapping() -> *mut c_void {
+    usize::MAX as *mut c_void
+}
+
+fn failed_semaphore() -> *mut c_void {
+    usize::MAX as *mut c_void
+}
+
+struct Names {
+    memory: CString,
+    wake: CString,
+}
+
+impl Names {
+    fn of(name: &str) -> io::Result<Names> {
+        let named = |suffix: &str| CString::new(format!("/{name}{suffix}")).map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "a region's name holds a nul"));
+        Ok(Names { memory: named("m")?, wake: named("w")? })
+    }
+
+    fn unlink(&self) {
+        unsafe {
+            shm_unlink(self.memory.as_ptr());
+            sem_unlink(self.wake.as_ptr());
+        }
+    }
+}
+
+pub struct Region {
+    shared: *mut Shared,
+    wake: *mut c_void,
+    names: Names,
+}
+
+unsafe impl Send for Region {}
+unsafe impl Sync for Region {}
+
+fn checked(result: c_int) -> io::Result<c_int> {
+    if result == -1 { Err(io::Error::last_os_error()) } else { Ok(result) }
+}
+
+fn mapped(names: &Names, flags: c_int) -> io::Result<*mut Shared> {
+    let descriptor = checked(unsafe { shm_open(names.memory.as_ptr(), flags, OWNER_ONLY) })?;
+    let size = size_of::<Shared>();
+    let sized = if flags & CREATE == 0 { Ok(0) } else { checked(unsafe { ftruncate(descriptor, size as i64) }) };
+    let mapping = sized.map(|_| unsafe { mmap(ptr::null_mut(), size, PROT_READ_WRITE, MAP_SHARED, descriptor, 0) });
+    unsafe { close(descriptor) };
+    match mapping? {
+        failed if failed == failed_mapping() => Err(io::Error::last_os_error()),
+        mapping => Ok(mapping.cast()),
+    }
+}
+
+fn semaphore(names: &Names, flags: c_int) -> io::Result<*mut c_void> {
+    match unsafe { sem_open(names.wake.as_ptr(), flags, OWNER_ONLY, NOT_YET_POSTED) } {
+        failed if failed == failed_semaphore() => Err(io::Error::last_os_error()),
+        semaphore => Ok(semaphore),
+    }
+}
+
+impl Region {
+    pub fn create(name: &str) -> io::Result<Region> {
+        Region::made(name, READ_AND_WRITE | CREATE | ONLY_IF_NEW)
+    }
+
+    pub fn open(name: &str) -> io::Result<Region> {
+        Region::made(name, READ_AND_WRITE)
+    }
+
+    fn made(name: &str, flags: c_int) -> io::Result<Region> {
+        let names = Names::of(name)?;
+        let shared = mapped(&names, flags)?;
+        match semaphore(&names, flags & !READ_AND_WRITE) {
+            Ok(wake) => Ok(Region { shared, wake, names }),
+            Err(error) => {
+                unsafe { munmap(shared.cast(), size_of::<Shared>()) };
+                if flags & CREATE != 0 {
+                    names.unlink();
+                }
+                Err(error)
+            }
+        }
+    }
+
+    pub fn unlink(&self) {
+        self.names.unlink();
+    }
+
+    pub fn shared(&self) -> &Shared {
+        unsafe { &*self.shared }
+    }
+
+    pub fn wake(&self) {
+        unsafe { sem_post(self.wake) };
+    }
+
+    pub fn sleep_until_woken(&self) -> io::Result<()> {
+        loop {
+            match checked(unsafe { sem_wait(self.wake) }) {
+                Err(error) if error.raw_os_error() == Some(INTERRUPTED) => continue,
+                waited => return waited.map(|_| ()),
+            }
+        }
+    }
+}
+
+impl Drop for Region {
+    fn drop(&mut self) {
+        unsafe {
+            munmap(self.shared.cast(), size_of::<Shared>());
+            sem_close(self.wake);
+        }
+    }
+}

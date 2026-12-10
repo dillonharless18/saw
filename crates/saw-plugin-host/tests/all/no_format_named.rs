@@ -2,7 +2,19 @@ use std::fs;
 use std::path::Path;
 
 const A_FORMATS_WORDS: [&str; 7] = ["AU", "AudioUnit", "Audio Unit", "au:", "objc2", "AudioToolbox", "VST"];
-const THE_INTERFACE_AND_ITS_MESSAGES: [&str; 3] = ["src/plugin.rs", "src/host.rs", "src/fake.rs"];
+const THE_INTERFACE_AND_ITS_MESSAGES: [&str; 11] = [
+    "src/plugin.rs",
+    "src/host.rs",
+    "src/fake.rs",
+    "src/wire.rs",
+    "src/deadline.rs",
+    "src/link/mod.rs",
+    "src/link/region.rs",
+    "src/link/asker.rs",
+    "src/link/answerer.rs",
+    "src/link/helper.rs",
+    "src/link/serve.rs",
+];
 
 fn is_a_word_character(character: char) -> bool {
     character.is_alphanumeric() || character == '_'
@@ -25,7 +37,7 @@ fn a_formats_name_is_found_only_as_a_word_of_its_own() {
 }
 
 #[test]
-fn nothing_in_the_hosts_interface_or_messages_names_a_plugin_format() {
+fn nothing_in_the_hosts_interface_its_messages_or_its_link_names_a_plugin_format() {
     for file in THE_INTERFACE_AND_ITS_MESSAGES {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
         let text = fs::read_to_string(&path).expect("readable source");

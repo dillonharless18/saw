@@ -1,4 +1,6 @@
 use std::f32::consts::TAU;
+use std::thread;
+use std::time::Duration;
 
 use crate::host::Format;
 use crate::plugin::{Frame, NoteAt, NoteEvent, Plugin, Refused, Setup};
@@ -9,6 +11,8 @@ pub const FORMAT: Format = Format {
 };
 
 const TONE: &str = "tone";
+const LATE: &str = "late";
+const FIRST_RENDER: Duration = Duration::from_millis(50);
 const PITCHES: usize = 128;
 const A4_HZ: f32 = 440.0;
 const A4_PITCH: f32 = 69.0;
@@ -20,8 +24,9 @@ const FULL_LEVEL: f32 = 1.0;
 fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
     match name {
         TONE => Ok(Box::new(Tone::new(setup))),
+        LATE => Ok(Box::new(Late { tone: Tone::new(setup), waited: false })),
         _ => Err(Refused(format!(
-            "the fake format has only {TONE:?}, not {name:?}"
+            "the fake format has only {TONE:?} and {LATE:?}, not {name:?}"
         ))),
     }
 }
@@ -131,5 +136,40 @@ impl Plugin for Tone {
 
     fn reset(&mut self) {
         self.sines = [None; PITCHES];
+    }
+}
+
+struct Late {
+    tone: Tone,
+    waited: bool,
+}
+
+impl Plugin for Late {
+    fn render(&mut self, notes: &[NoteAt], out: &mut [Frame]) {
+        if !self.waited {
+            thread::sleep(FIRST_RENDER);
+            self.waited = true;
+        }
+        self.tone.render(notes, out);
+    }
+
+    fn state(&self) -> Vec<u8> {
+        self.tone.state()
+    }
+
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
+        self.tone.set_state(state)
+    }
+
+    fn latency_frames(&self) -> u32 {
+        self.tone.latency_frames()
+    }
+
+    fn tail_frames(&self) -> u32 {
+        self.tone.tail_frames()
+    }
+
+    fn reset(&mut self) {
+        self.tone.reset();
     }
 }

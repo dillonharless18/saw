@@ -21,6 +21,7 @@ saw-engine = { path = "../crates/saw-engine" }
 saw-core = { version = "0.1.0", path = "../crates/saw-core" }
 saw-mcp = { path = "../crates/saw-mcp" }
 saw-channel = { path = "../crates/saw-channel" }
+saw-plugin-host = { path = "../crates/saw-plugin-host" }
 security-framework = "3.7.0"
 tauri-plugin-dialog = "2.8.4"
 

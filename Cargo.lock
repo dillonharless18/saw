@@ -3189,6 +3189,7 @@ dependencies = [
  "saw-core",
  "saw-engine",
  "saw-mcp",
+ "saw-plugin-host",
  "security-framework",
  "serde",
  "serde_json",

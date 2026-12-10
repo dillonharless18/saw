@@ -131,3 +131,6 @@ edits.
   input drives the same way.
 - A take's recorder must read the mic's ring before it fills (about 8
   seconds), or samples are dropped and counted.
+- ADR 41 allows one bounded wait: a track played through a plugin in a
+  helper process waits for the helper's answer up to a deadline, spinning
+  on an atomic, with no lock and no allocation.

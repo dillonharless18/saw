@@ -1,0 +1,116 @@
+use std::fmt::Write;
+
+use crate::host::{Reply, Request};
+use crate::plugin::{NoteAt, NoteEvent, Refused};
+
+const OFF: u32 = 0;
+const ON: u32 = 1;
+const KIND_SHIFT: u32 = 16;
+const PITCH_SHIFT: u32 = 8;
+const BYTE: u32 = 0xff;
+
+pub fn note_words(note: NoteAt) -> (u32, u32) {
+    let (kind, pitch, velocity) = match note.event {
+        NoteEvent::On { pitch, velocity } => (ON, pitch, velocity),
+        NoteEvent::Off { pitch } => (OFF, pitch, 0),
+    };
+    (note.frame, kind << KIND_SHIFT | u32::from(pitch) << PITCH_SHIFT | u32::from(velocity))
+}
+
+pub fn note_from_words(frame: u32, word: u32) -> Option<NoteAt> {
+    let byte = |shift: u32| ((word >> shift) & BYTE) as u8;
+    let (pitch, velocity) = (byte(PITCH_SHIFT), byte(0));
+    let event = match word >> KIND_SHIFT {
+        ON => NoteEvent::On { pitch, velocity },
+        OFF => NoteEvent::Off { pitch },
+        _ => return None,
+    };
+    Some(NoteAt { frame, event })
+}
+
+const LOAD: &str = "load";
+const GET_STATE: &str = "get-state";
+const SET_STATE: &str = "set-state";
+const RESET: &str = "reset";
+const REPORT: &str = "report";
+const LOADED: &str = "loaded";
+const STATE: &str = "state";
+const STATE_SET: &str = "state-set";
+const REFUSED: &str = "refused";
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut text, byte| {
+        let _writing_to_a_string_cannot_fail = write!(text, "{byte:02x}");
+        text
+    })
+}
+
+fn bytes_of(text: &str) -> Result<Vec<u8>, Refused> {
+    let refused = || Refused(format!("{text:?} is not hex bytes"));
+    if !text.len().is_multiple_of(2) || !text.is_ascii() {
+        return Err(refused());
+    }
+    (0..text.len()).step_by(2).map(|at| u8::from_str_radix(&text[at..at + 2], 16).map_err(|_| refused())).collect()
+}
+
+fn word_and_rest(line: &str) -> (&str, &str) {
+    line.split_once(' ').unwrap_or((line, ""))
+}
+
+fn on_one_line(text: &str) -> String {
+    text.replace(['\n', '\r'], " ")
+}
+
+pub fn request_line(request: &Request) -> String {
+    match request {
+        Request::Load { id } => format!("{LOAD} {}", on_one_line(id)),
+        Request::GetState => GET_STATE.to_string(),
+        Request::SetState { state } => format!("{SET_STATE} {}", hex(state)),
+        Request::Reset => RESET.to_string(),
+        Request::Report => REPORT.to_string(),
+    }
+}
+
+pub fn request_from_line(line: &str) -> Result<Request, Refused> {
+    match word_and_rest(line) {
+        (LOAD, "") => Err(Refused("a load names no plugin".to_string())),
+        (LOAD, id) => Ok(Request::Load { id: id.to_string() }),
+        (GET_STATE, "") => Ok(Request::GetState),
+        (SET_STATE, state) => Ok(Request::SetState { state: bytes_of(state)? }),
+        (RESET, "") => Ok(Request::Reset),
+        (REPORT, "") => Ok(Request::Report),
+        _ => Err(Refused(format!("{line:?} is no request"))),
+    }
+}
+
+pub fn reply_line(reply: &Reply) -> String {
+    match reply {
+        Reply::Loaded => LOADED.to_string(),
+        Reply::State { state } => format!("{STATE} {}", hex(state)),
+        Reply::StateSet => STATE_SET.to_string(),
+        Reply::Reset => RESET.to_string(),
+        Reply::Report { latency_frames, tail_frames } => format!("{REPORT} {latency_frames} {tail_frames}"),
+        Reply::Refused { reason } => format!("{REFUSED} {}", on_one_line(reason)),
+    }
+}
+
+fn latency_and_tail(text: &str) -> Result<Reply, Refused> {
+    let refused = || Refused(format!("{text:?} is not a latency and a tail"));
+    let (latency, tail) = text.split_once(' ').ok_or_else(refused)?;
+    match (latency.parse(), tail.parse()) {
+        (Ok(latency_frames), Ok(tail_frames)) => Ok(Reply::Report { latency_frames, tail_frames }),
+        _ => Err(refused()),
+    }
+}
+
+pub fn reply_from_line(line: &str) -> Result<Reply, Refused> {
+    match word_and_rest(line) {
+        (LOADED, "") => Ok(Reply::Loaded),
+        (STATE, state) => Ok(Reply::State { state: bytes_of(state)? }),
+        (STATE_SET, "") => Ok(Reply::StateSet),
+        (RESET, "") => Ok(Reply::Reset),
+        (REPORT, rest) => latency_and_tail(rest),
+        (REFUSED, reason) => Ok(Reply::Refused { reason: reason.to_string() }),
+        _ => Err(Refused(format!("{line:?} is no reply"))),
+    }
+}

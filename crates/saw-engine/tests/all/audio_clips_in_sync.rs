@@ -1,7 +1,7 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use saw_core::{AudioSource, Clip, ClipPlacement, Command, Project, TimeSignature, TrackId, TrackKind};
-use saw_engine::{AudioId, AudioPool, RENDER_SAMPLE_RATE, Sequence, Stereo, audio_files, audio_regions, create_engine, render_stem, render_to_the_end, wav_file};
+use saw_engine::{AudioId, AudioPool, EDGE_FADE_SECONDS, RENDER_SAMPLE_RATE, Render, Sequence, Stereo, audio_files, audio_regions, create_engine, render_stem, render_to_the_end, wav_file};
 
 const FILE_RATE: u32 = 44_100;
 const TAKE: &str = "audio/click.wav";
@@ -88,7 +88,7 @@ fn an_audio_clip_moved_to_bar_6_plays_from_bar_6_and_is_silent_where_it_was() {
 
 const TONE: &str = "audio/tone.wav";
 const TONE_SECONDS: usize = 6;
-const EDGE_FADE_FRAMES: usize = (0.003 * RENDER_SAMPLE_RATE as f64) as usize;
+const EDGE_FADE_FRAMES: usize = (EDGE_FADE_SECONDS * RENDER_SAMPLE_RATE as f32) as usize;
 
 fn a_rise_that_never_repeats() -> Vec<Stereo> {
     let frames = TONE_SECONDS * RENDER_SAMPLE_RATE as usize;
@@ -100,7 +100,7 @@ fn a_rise_that_never_repeats() -> Vec<Stereo> {
         .collect()
 }
 
-fn a_tone_over_bars_1_to_2(folder: &std::path::Path) -> (Project, AudioPool) {
+fn a_tone_over_bars_1_to_2(folder: &Path) -> (Project, AudioPool) {
     std::fs::write(folder.join(TONE), wav_file(&a_rise_that_never_repeats(), RENDER_SAMPLE_RATE)).unwrap();
     let mut project = Project::new(120.0, TimeSignature::new(4, 4));
     project.apply(Command::SetLength { bars: 4 }).unwrap();
@@ -181,7 +181,7 @@ const LOOP_FILE_SECONDS: usize = 3;
 const LOOP_TAKE: &str = "audio/loop.wav";
 const ONE_BAR_LOOPED_TO_BAR_8: u64 = 8 * BAR;
 
-fn a_take_of(folder: &std::path::Path, frames: &[Stereo]) -> AudioPool {
+fn a_take_of(folder: &Path, frames: &[Stereo]) -> AudioPool {
     std::fs::write(folder.join(LOOP_TAKE), wav_file(frames, RENDER_SAMPLE_RATE)).unwrap();
     let pool = AudioPool::new(RENDER_SAMPLE_RATE);
     pool.read(AudioId::new(LOOP_TAKE), folder.join(LOOP_TAKE)).finished().unwrap();
@@ -297,8 +297,9 @@ const TRIMMED_BY: u64 = QUARTER;
 const BEAT_SECONDS: f64 = 0.5;
 const PASS_FRAMES: usize = 3 * QUARTER_FRAMES;
 const AT_THE_CD_TAKES_EDGES: f32 = 1e-3;
+const TEN_WHOLE_PASSES_OF_THREE_BEATS_AND_ONE_OF_A_BEAT: usize = 11;
 
-fn a_cd_take(folder: &std::path::Path, frames: &[Stereo]) -> AudioPool {
+fn a_cd_take(folder: &Path, frames: &[Stereo]) -> AudioPool {
     std::fs::write(folder.join(CD_TAKE), wav_file(frames, FILE_RATE)).unwrap();
     let pool = AudioPool::new(RENDER_SAMPLE_RATE);
     pool.read(AudioId::new(CD_TAKE), folder.join(CD_TAKE)).finished().unwrap();
@@ -317,7 +318,7 @@ fn a_cd_take_trimmed_by_a_beat_and_looped_to_bar_8(frames: usize) -> (Project, T
     (project, loops)
 }
 
-fn stem_of(project: &Project, track: TrackId, pool: &AudioPool) -> saw_engine::Render {
+fn stem_of(project: &Project, track: TrackId, pool: &AudioPool) -> Render {
     render_stem(project, track, &audio_regions(project, RENDER_SAMPLE_RATE, |id| pool.buffer(id)))
 }
 
@@ -341,7 +342,7 @@ fn a_44_1_khz_take_trimmed_and_looped_to_bar_8_renders_in_its_48_khz_stem_with_e
     let into_each_pass = ((KEPT_CLICK_SECONDS - BEAT_SECONDS) * f64::from(RENDER_SAMPLE_RATE)) as usize;
     let clicks_heard: Vec<usize> = (0..stem.frames.len()).filter(|frame| stem.frames[*frame].left > CLICK / 2.0).collect();
     let passes: Vec<usize> = passes_until_bar_8().collect();
-    assert_eq!(passes.len(), 11, "ten whole passes of three beats and one of a beat");
+    assert_eq!(passes.len(), TEN_WHOLE_PASSES_OF_THREE_BEATS_AND_ONE_OF_A_BEAT);
     let mut passes_with_a_click = 0;
     for (pass, start) in passes.iter().enumerate() {
         let in_this_pass: Vec<usize> = clicks_heard.iter().copied().filter(|frame| (*start..start + PASS_FRAMES).contains(frame)).collect();

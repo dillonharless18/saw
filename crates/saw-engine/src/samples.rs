@@ -5,7 +5,7 @@ use crate::sample_buffer::SampleBuffer;
 use crate::stereo::Stereo;
 
 pub const SAMPLE_VOICES: usize = 32;
-const EDGE_FADE_SECONDS: f32 = 0.003;
+pub const EDGE_FADE_SECONDS: f32 = 0.003;
 const FULL: f32 = 1.0;
 const GONE: f32 = 0.0;
 

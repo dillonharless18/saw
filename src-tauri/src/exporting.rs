@@ -90,7 +90,7 @@ impl Drop for ExportUnderWay {
 
 struct ExportJob {
     project: Project,
-    audio_in: Option<PathBuf>,
+    project_folder: Option<PathBuf>,
     folder: PathBuf,
     project_name: String,
     _under_way: ExportUnderWay,
@@ -98,9 +98,11 @@ struct ExportJob {
 
 fn take_export(state: &AppState, folder: &Path, project_name: &str) -> Result<ExportJob, String> {
     let under_way = ExportUnderWay::take(&state.exporting).ok_or_else(|| ALREADY_UNDER_WAY.to_string())?;
-    let project = lock(&state.session, "session")?.project().clone();
-    let audio_in = known_folder(state)?;
-    Ok(ExportJob { project, audio_in, folder: folder.to_path_buf(), project_name: project_name.to_string(), _under_way: under_way })
+    let session = lock(&state.session, "session")?;
+    let project_folder = known_folder(state)?;
+    let project = session.project().clone();
+    drop(session);
+    Ok(ExportJob { project, project_folder, folder: folder.to_path_buf(), project_name: project_name.to_string(), _under_way: under_way })
 }
 
 struct RenderedStem {
@@ -148,11 +150,11 @@ fn rendered_stems(folder: &Path, project: &Project, regions: &[AudioRegion]) -> 
 }
 
 fn too_long_for_a_wav(project: &Project) -> bool {
-    !project.tracks().is_empty() && most_frames_a_stem_runs(project) > MOST_FRAMES_A_WAV_FILE_HOLDS
+    !stems(project).is_empty() && most_frames_a_stem_runs(project) > MOST_FRAMES_A_WAV_FILE_HOLDS
 }
 
-fn audio_at_the_render_rate(project: &Project, audio_in: Option<&Path>) -> Vec<AudioRegion> {
-    let Some(project_folder) = audio_in else {
+fn audio_at_the_render_rate(project: &Project, project_folder: Option<&Path>) -> Vec<AudioRegion> {
+    let Some(project_folder) = project_folder else {
         return Vec::new();
     };
     let files = audio_read_for(project, project_folder, RENDER_SAMPLE_RATE);
@@ -167,13 +169,13 @@ fn put_stem(rendered: &Path, silence_after: u64, unfinished: &Path) -> io::Resul
 }
 
 fn run_export(job: ExportJob, put: impl Fn(&Path, u64, &Path) -> io::Result<()>) -> Result<String, String> {
-    let ExportJob { project, audio_in, folder, project_name, .. } = &job;
+    let ExportJob { project, project_folder, folder, project_name, .. } = &job;
     let failed = |error: StorageError| could_not_export_words(project_name, &error);
     if too_long_for_a_wav(project) {
         return Err(too_long_words(project_name));
     }
     export_midi(folder, project, project_name).map_err(failed)?;
-    let stems = rendered_stems(folder, project, &audio_at_the_render_rate(project, audio_in.as_deref())).map_err(failed)?;
+    let stems = rendered_stems(folder, project, &audio_at_the_render_rate(project, project_folder.as_deref())).map_err(failed)?;
     let longest = stems.longest();
     for stem in stems.each() {
         export_file(folder, &stem.file_name, |unfinished| put(&stem.rendered, longest - stem.frames, unfinished)).map_err(failed)?;
@@ -215,9 +217,8 @@ fn ask_where_to_export(app: &AppHandle, window: &tauri::WebviewWindow, panel: &E
 mod tests {
     use super::*;
     use saw_core::{AudioSource, Clip, Command, Hearing, Note, Session, Sound, TimeSignature, TrackId, TrackKind, midi_file};
-    use saw_engine::{AudioId, AudioPool, Render, Stereo, audio_regions, render_stems, wav_file, wav_shape};
+    use saw_engine::{AudioId, AudioPool, EDGE_FADE_SECONDS, Render, Stereo, audio_regions, render_stems, wav_file, wav_shape};
 
-    use crate::files::audio_read_for;
     use crate::testing::{app_state_on_an_engine, demo_session, rewrite_bar_1};
     use crate::where_saved::WhereSaved;
 
@@ -341,25 +342,25 @@ mod tests {
         assert!(take_export(&state, &folder, "Song").is_ok(), "a failed export is no longer under way");
     }
 
-    const CD_RATE: u32 = 44_100;
     const VOX: &str = "audio/Vox.wav";
     const GTR: &str = "audio/Gtr.wav";
-    const A_SECOND_AT_CD_RATE: usize = CD_RATE as usize;
+    const A_SECOND_AT_CD_RATE: usize = RATE as usize;
     const TAKE_LEVEL: f32 = 0.5;
-    const BAR_FRAMES_AT_120_BPM: usize = 2 * RENDER_SAMPLE_RATE as usize;
-    const A_FADE_AT_EITHER_EDGE: usize = RENDER_SAMPLE_RATE as usize * 3 / 1_000;
+    const BAR_FRAMES_AT_90_BPM: usize = RENDER_SAMPLE_RATE as usize * 4 * 2 / 3;
+    const A_FADE_AT_EITHER_EDGE: usize = (EDGE_FADE_SECONDS * RENDER_SAMPLE_RATE as f32) as usize;
+    const ONE_SILENT_BLOCK_OF_RING_OUT: usize = 256;
 
     fn a_second_of_audio_at_cd_rate(project_folder: &Path, file: &str) -> AudioSource {
         let level = vec![Stereo { left: TAKE_LEVEL, right: -TAKE_LEVEL }; A_SECOND_AT_CD_RATE];
         let path = storage::audio_file_in(project_folder, file);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, wav_file(&level, CD_RATE)).unwrap();
-        AudioSource { file: file.to_string(), start_frame: 0, frames: A_SECOND_AT_CD_RATE as u64, rate: CD_RATE }
+        std::fs::write(path, wav_file(&level, RATE)).unwrap();
+        AudioSource { file: file.to_string(), start_frame: 0, frames: A_SECOND_AT_CD_RATE as u64, rate: RATE }
     }
 
     fn add_audio_track_from_bar_2(project: &mut Project, name: &str, source: AudioSource) {
         let track = project.add_track_of_kind(name, TrackKind::Audio);
-        let take = project.add_clip(Clip::audio(BAR / 2, source));
+        let take = project.add_clip(Clip::audio(BAR, source));
         project.place_clip(track, take, BAR);
     }
 
@@ -380,13 +381,13 @@ mod tests {
     }
 
     #[test]
-    fn with_the_device_at_44_1_khz_an_audio_tracks_stem_is_48_khz_and_its_take_lasts_a_second_at_48_khz() {
+    fn with_the_device_at_44_1_khz_and_at_90_bpm_an_audio_tracks_stem_is_48_khz_and_its_take_lasts_a_second_at_48_khz() {
         let project_folder = scratch("cd-rate-project").with_file_name("Song.saw");
-        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        let mut project = Project::new(90.0, TimeSignature::new(4, 4));
         project.apply(Command::SetLength { bars: 4 }).unwrap();
         let source = a_second_of_audio_at_cd_rate(&project_folder, VOX);
         add_audio_track_from_bar_2(&mut project, "Vox", source);
-        let (state, _processor) = app_state_on_an_engine(Session::new(project.clone()), CD_RATE);
+        let (state, _processor) = app_state_on_an_engine(Session::new(project.clone()), RATE);
         saved_in(&state, &project_folder);
         let folder = scratch("cd-rate");
 
@@ -396,7 +397,8 @@ mod tests {
         let stem = folder.join("01 Vox.wav");
         assert_eq!(wav_shape(std::fs::File::open(&stem).unwrap()).unwrap().rate, RENDER_SAMPLE_RATE);
         let frames = frames_read_back(&stem);
-        let (take_starts, take_ends) = (BAR_FRAMES_AT_120_BPM, BAR_FRAMES_AT_120_BPM + RENDER_SAMPLE_RATE as usize);
+        assert_eq!(frames.len(), 4 * BAR_FRAMES_AT_90_BPM + ONE_SILENT_BLOCK_OF_RING_OUT);
+        let (take_starts, take_ends) = (BAR_FRAMES_AT_90_BPM, BAR_FRAMES_AT_90_BPM + RENDER_SAMPLE_RATE as usize);
         let heard = |range: std::ops::Range<usize>| frames[range].iter().all(|frame| frame.left > TAKE_LEVEL / 2.0);
         let silent = |range: std::ops::Range<usize>| frames[range].iter().all(|frame| *frame == Stereo::SILENCE);
         assert!(silent(0..take_starts));
@@ -432,6 +434,25 @@ mod tests {
         for audio in ["02 Vox.wav", "05 Gtr.wav"] {
             assert!(frames_read_back(&folder.join(audio)).iter().any(|frame| frame.left > TAKE_LEVEL / 2.0), "{audio} is heard");
         }
+    }
+
+    #[test]
+    fn an_audio_file_gone_from_the_project_folder_leaves_its_stem_silent_and_the_others_as_they_were() {
+        let project_folder = scratch("gone-project").with_file_name("Song.saw");
+        let mut project = two_bars();
+        add_audio_track_from_bar_2(&mut project, "Vox", a_second_of_audio_at_cd_rate(&project_folder, VOX));
+        add_audio_track_from_bar_2(&mut project, "Gtr", a_second_of_audio_at_cd_rate(&project_folder, GTR));
+        let (state, _processor) = app_state_on_an_engine(Session::new(project.clone()), RATE);
+        saved_in(&state, &project_folder);
+        let as_it_was = stems_decoded_at_48_khz_from(&project_folder, &project);
+        std::fs::remove_file(storage::audio_file_in(&project_folder, VOX)).unwrap();
+        let folder = scratch("gone");
+
+        let notice = export_into(&state, &folder, "Song").unwrap();
+
+        assert_eq!(notice, "Exported “Song.mid” and 2 stems to “Song Export”: drag them into Logic at bar 1.");
+        assert!(frames_read_back(&folder.join("01 Vox.wav")).iter().all(|frame| *frame == Stereo::SILENCE));
+        assert_eq!(std::fs::read(folder.join("02 Gtr.wav")).unwrap(), wav_file(&as_it_was[1].frames, as_it_was[1].sample_rate));
     }
 
     fn scratch(test: &str) -> PathBuf {

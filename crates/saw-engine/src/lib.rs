@@ -84,6 +84,7 @@ pub use recording::{Recorded, RecordedNote, RecordedNotes};
 pub use refused::MicState;
 pub use regions::AudioRegion;
 pub use sample_buffer::SampleBuffer;
+pub use samples::EDGE_FADE_SECONDS;
 pub use stereo::Stereo;
 pub use voice::{FakeVoice, InputInfo, Listening, PreparedBlock, VoiceInput};
 pub use voice_take::{SungPass, heard_lately, passes_sung, sung_in_frames};

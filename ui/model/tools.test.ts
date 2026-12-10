@@ -1815,6 +1815,38 @@ describe("the copy_bars tool", () => {
     expect(bridge.copyNotesCalls).toEqual([]);
   });
 
+  it("duplicates the selection straight after itself at to_start_bar 0, spaced by its length rounded up to the Grid", async () => {
+    const note = (noteId: number, startTick: number) => ({ clipId: 1, noteId, trackId: 1, pitch: 60, startTick, durationTicks: 960, velocity: 100 });
+    const bridge = createFakeBridge({ ...emptyProject, notes: [note(2, 0), note(3, 120)] });
+    const tool = copyBarsTool(bridge, () => {}, NO_PROPOSALS, { selected: () => SELECTED, gridTicks: () => 480 });
+
+    await tool.run({ ...SELECTION, to_start_bar: 0, to_beat: 0, times: 2 });
+
+    expect(bridge.copyNotesCalls.map(({ toStartBar, toBeat }) => ({ toStartBar, toBeat }))).toEqual([{ toStartBar: 0, toBeat: 0 }]);
+    const added = bridge.openProposal?.parts.flatMap((part) => part.added.map((copied) => copied.startTick));
+    expect(added).toEqual([1_440, 1_560, 2_880, 3_000]);
+  });
+
+  it("refuses to_start_bar 0 with source \"bars\", and with a to_beat for the selection, without the core acting on it", async () => {
+    const bridge = createFakeBridge();
+    const tool = copyBarsTool(bridge, () => {}, NO_PROPOSALS, withTheSelection(SELECTED));
+
+    await expect(tool.run({ ...INPUT, to_start_bar: 0 })).rejects.toThrow("copy_bars needs track");
+    await expect(tool.run({ ...SELECTION, to_start_bar: 0, to_beat: 3 })).rejects.toThrow(
+      'copy_bars with source "selection" and to_start_bar 0 puts the copy straight after the selection, so to_beat is 0.',
+    );
+    expect(bridge.copyCalls).toEqual([]);
+    expect(bridge.copyNotesCalls).toEqual([]);
+  });
+
+  it("says 0 for to_start_bar is straight after the selection, and the prompt says a duplicate with no place goes there", () => {
+    const { inputSchema } = copyBarsTool(createFakeBridge(), () => {}).spec;
+    const schema = inputSchema as { properties: Record<string, { description: string }> };
+
+    expect(schema.properties.to_start_bar.description).toContain('0 with source "selection" and to_beat 0 for straight after the selection');
+    expect(SYSTEM_PROMPT).toContain('to "duplicate" the selection with no place given, give to_start_bar 0 and to_beat 0');
+  });
+
   it("is offered source as bars or the selection, and the prompt says Claude copies a selection but selects only when asked", () => {
     const { inputSchema } = copyBarsTool(createFakeBridge(), () => {}).spec;
     const schema = inputSchema as { properties: Record<string, { enum?: string[]; description: string }>; required: string[] };

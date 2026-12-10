@@ -128,6 +128,9 @@ const SELECTION_GOES_ON_TOP: &str = "INVALID_INPUT: a copy of the selection is a
 on_top is true. To replace what is there, clear those bars with write_notes in the same proposal first, then copy the \
 selection on top.";
 
+const STRAIGHT_AFTER_IS_ON_NO_BEAT: &str = "INVALID_INPUT: copy_bars with source \"selection\" and to_start_bar 0 puts the copy \
+straight after the selection, so to_beat is 0. To start the copy on a beat, give its bar as to_start_bar too.";
+
 fn copy_source(value: &serde_json::Value) -> Option<CopySource> {
     match text(value)? {
         "bars" => Some(CopySource::Bars),
@@ -153,11 +156,21 @@ fn selection_breach(fields: Fields) -> Option<&'static str> {
     if fields.yes_or_no_left_out_as_no("every_track") == Some(true) {
         return Some(SELECTION_STAYS_ON_ITS_TRACK);
     }
-    (fields.needed("on_top", yes_or_no) == Some(false)).then_some(SELECTION_GOES_ON_TOP)
+    if fields.needed("on_top", yes_or_no) == Some(false) {
+        return Some(SELECTION_GOES_ON_TOP);
+    }
+    let on_a_beat = fields.optional("to_beat", beat_or_bar_line).flatten().is_some_and(|beat| beat != AT_THE_BAR_LINE);
+    (fields.needed("to_start_bar", bar_or_straight_after) == Some(STRAIGHT_AFTER) && on_a_beat).then_some(STRAIGHT_AFTER_IS_ON_NO_BEAT)
+}
+
+const STRAIGHT_AFTER: u32 = 0;
+
+fn bar_or_straight_after(value: &serde_json::Value) -> Option<u32> {
+    whole_in(value, i64::from(STRAIGHT_AFTER), i64::from(u32::MAX)).map(|bar| bar as u32)
 }
 
 fn selection_copy_asked(fields: Fields) -> Option<CopyAsked> {
-    copied_to(fields, CopySource::Selection, fields.named_if_given("track")?, (0, 0))
+    copied_to(fields, CopySource::Selection, fields.named_if_given("track")?, (0, 0), bar_or_straight_after)
 }
 
 fn track_unless_every_track(fields: Fields) -> Option<Option<String>> {
@@ -171,16 +184,22 @@ fn track_unless_every_track(fields: Fields) -> Option<Option<String>> {
 
 fn copy_asked(fields: Fields) -> Option<CopyAsked> {
     let bars_copied = (fields.needed("from_start_bar", bar_number)?, fields.needed("from_end_bar", bar_number)?);
-    copied_to(fields, CopySource::Bars, track_unless_every_track(fields)?, bars_copied)
+    copied_to(fields, CopySource::Bars, track_unless_every_track(fields)?, bars_copied, bar_number)
 }
 
-fn copied_to(fields: Fields, source: CopySource, track: Option<String>, (from_start_bar, from_end_bar): (u32, u32)) -> Option<CopyAsked> {
+fn copied_to(
+    fields: Fields,
+    source: CopySource,
+    track: Option<String>,
+    (from_start_bar, from_end_bar): (u32, u32),
+    to_bar: fn(&serde_json::Value) -> Option<u32>,
+) -> Option<CopyAsked> {
     Some(CopyAsked {
         source,
         track,
         from_start_bar,
         from_end_bar,
-        to_start_bar: fields.needed("to_start_bar", bar_number)?,
+        to_start_bar: fields.needed("to_start_bar", to_bar)?,
         to_beat: fields.optional("to_beat", beat_or_bar_line)?.unwrap_or(AT_THE_BAR_LINE),
         times: fields.needed("times", |value| whole_in(value, 1, MAX_BARS))? as u32,
         variation: label(fields)?,

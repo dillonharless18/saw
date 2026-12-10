@@ -5,7 +5,7 @@ use std::ops::Range;
 use std::time::SystemTime;
 
 use crate::commands::{BarSpan, FILE_STAYS, clip_at_bars_words, clip_words, clip_name_as_given, span_words, split_in_words};
-use crate::bars_and_beats::{BarsAndBeats, BeatRefused, ticks_into_the_bar};
+use crate::bars_and_beats::{AT_THE_BAR_LINE, BarsAndBeats, BeatRefused, ticks_into_the_bar};
 use crate::cut::Cut;
 use crate::{AudioOnto, Clip, MissingAudio, PickedAudio};
 use crate::record_input::RecordInput;
@@ -793,6 +793,8 @@ pub struct BarsCopy<'a> {
     pub on_top: bool,
 }
 
+pub(crate) const STRAIGHT_AFTER: (u32, u32) = (0, AT_THE_BAR_LINE);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NotesCopy<'a> {
     pub notes: &'a [NoteRef],
@@ -967,11 +969,20 @@ struct Copying<'a> {
     on_top: bool,
 }
 
-fn selection_laid_out(selected: &[TimelineNote], grid: NonZeroU64, aimed_at: u64, times: u32, latest_end: u64) -> CopySpan {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SelectionTo {
+    StraightAfter,
+    AimedAt(u64),
+}
+
+fn selection_laid_out(selected: &[TimelineNote], grid: NonZeroU64, to: SelectionTo, times: u32, latest_end: u64) -> CopySpan {
     let grid = grid.get();
     let stretch = selection_stretch(selected);
     let apart = spaced_apart(&stretch, grid);
-    let first = (aimed_at - aimed_at % grid).saturating_add(stretch.start % grid);
+    let first = match to {
+        SelectionTo::StraightAfter => stretch.start.saturating_add(apart),
+        SelectionTo::AimedAt(aimed_at) => (aimed_at - aimed_at % grid).saturating_add(stretch.start % grid),
+    };
     CopySpan::laid_out(stretch, first, apart, times, latest_end)
 }
 
@@ -2454,8 +2465,11 @@ impl Session {
         if copy.times == 0 {
             return Err(CopyError::NoTimes);
         }
-        let aimed_at = self.tick_aimed_at(copy.to_start_bar, copy.to_beat, copy.to_start_bar)?;
-        let span = selection_laid_out(selected, copy.grid_ticks, aimed_at, copy.times, self.latest_end());
+        let to = match (copy.to_start_bar, copy.to_beat) {
+            STRAIGHT_AFTER => SelectionTo::StraightAfter,
+            (bar, beat) => SelectionTo::AimedAt(self.tick_aimed_at(bar, beat, bar)?),
+        };
+        let span = selection_laid_out(selected, copy.grid_ticks, to, copy.times, self.latest_end());
         if spans_overlap(&span.from, &span.to) {
             return Err(CopyError::OntoTheSelection { selection: self.project.stretch_in_words(&span.from), to: self.project.stretch_in_words(&span.to) });
         }

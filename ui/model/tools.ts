@@ -670,7 +670,10 @@ export function copyBarsTool(
           },
           from_start_bar: { type: "integer", description: 'First bar to copy, counted from 1; 0 with source "selection".' },
           from_end_bar: { type: "integer", description: 'Last bar to copy, inclusive; 0 with source "selection".' },
-          to_start_bar: { type: "integer", description: "The bar the first copy starts at." },
+          to_start_bar: {
+            type: "integer",
+            description: 'The bar the first copy starts at; 0 with source "selection" and to_beat 0 for straight after the selection, as Duplicate puts it.',
+          },
           to_beat: {
             type: "integer",
             description:

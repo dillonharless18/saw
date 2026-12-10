@@ -128,6 +128,22 @@ fn copy_bars_of_the_selection_refuses_bars_every_track_or_a_copy_in_place_each_i
 }
 
 #[test]
+fn copy_bars_of_the_selection_reads_to_start_bar_0_as_straight_after_it_but_not_on_a_beat_and_bars_never_at_0() {
+    let duplicate = json!({ "source": "selection", "to_start_bar": 0, "to_beat": 0, "times": 2, "on_top": true, "summary": "The fill twice more." });
+    let mut on_a_beat = duplicate.clone();
+    on_a_beat["to_beat"] = json!(3);
+    let bars_at_0 = json!({ "source": "bars", "track": "Synth", "from_start_bar": 1, "from_end_bar": 1, "to_start_bar": 0, "times": 1, "on_top": false, "summary": "Bar 1 again." });
+
+    assert_eq!((asked("copy_bars", duplicate.clone())["toStartBar"].clone(), asked("copy_bars", duplicate)["toBeat"].clone()), (json!(0), json!(0)));
+    assert_eq!(
+        refusal("copy_bars", on_a_beat),
+        "INVALID_INPUT: copy_bars with source \"selection\" and to_start_bar 0 puts the copy straight after the selection, so \
+         to_beat is 0. To start the copy on a beat, give its bar as to_start_bar too. Got {\"on_top\":true,\"source\":\"selection\",\"summary\":\"The fill twice more.\",\"times\":2,\"to_beat\":3,\"to_start_bar\":0}"
+    );
+    assert!(refusal("copy_bars", bars_at_0).starts_with("INVALID_INPUT: copy_bars needs track"));
+}
+
+#[test]
 fn transform_notes_reads_an_operation_on_bars_or_the_selection() {
     assert_eq!(
         asked("transform_notes", json!({ "target": "bars", "track": "Synth", "start_bar": 2, "end_bar": 3, "operation": "move", "step": "1/8", "count": -2, "summary": "The synth a beat early." })),

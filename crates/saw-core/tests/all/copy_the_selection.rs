@@ -2,7 +2,7 @@ use std::num::NonZeroU64;
 
 use crate::common;
 
-use common::{BAR, C4, E4, G4, QUARTER, SIXTEENTH, add_a_quarter_by_hand, clips_on_track, four_four_bars_long, ref_of_note_at};
+use common::{BAR, C4, E4, EIGHTH, G4, QUARTER, SIXTEENTH, add_a_quarter_by_hand, clips_on_track, four_four_bars_long, ref_of_note_at};
 use saw_core::{CopyError, NoteRef, NotesCopy, Session, TrackId};
 
 const AT_2_1_060: u64 = BAR + 60;
@@ -159,4 +159,55 @@ fn a_copy_whose_notes_end_inside_the_project_is_made_though_its_spacing_runs_pas
     session.accept(copied.id).unwrap();
 
     assert!(starts_on(&session, synth).contains(&(C4, at_8_3_060)), "the C4 ends 900 ticks before the end, as paste would put it");
+}
+
+const AN_EIGHTH: NonZeroU64 = NonZeroU64::new(EIGHTH).unwrap();
+const STRAIGHT_AFTER: (u32, u32) = (0, 0);
+
+fn a_selection_from_1_1_000_to_1_2_120() -> (Session, TrackId, Vec<NoteRef>) {
+    let mut project = four_four_bars_long(4);
+    let synth = project.add_track("Synth");
+    let mut session = Session::new(project);
+    add_a_quarter_by_hand(&mut session, synth, C4, 0);
+    add_a_quarter_by_hand(&mut session, synth, E4, 120);
+    let notes = vec![ref_of_note_at(&session, synth, 0), ref_of_note_at(&session, synth, 120)];
+    (session, synth, notes)
+}
+
+fn duplicated(notes: &[NoteRef], times: u32) -> NotesCopy<'_> {
+    let (to_start_bar, to_beat) = STRAIGHT_AFTER;
+    NotesCopy { grid_ticks: AN_EIGHTH, ..copy_of(notes, to_start_bar, to_beat, times) }
+}
+
+#[test]
+fn bar_0_duplicates_the_selection_straight_after_itself_spaced_by_its_length_rounded_up_to_the_grid() {
+    let (mut session, synth, notes) = a_selection_from_1_1_000_to_1_2_120();
+    let at_1_2_480 = QUARTER + EIGHTH;
+
+    let copied = session.copy_notes(duplicated(&notes, 1)).unwrap();
+    session.accept(copied.id).unwrap();
+
+    assert_eq!(starts_on(&session, synth), [(C4, 0), (E4, 120), (C4, at_1_2_480), (E4, at_1_2_480 + 120)], "1080 ticks round up to three eighths");
+}
+
+#[test]
+fn bar_0_twice_makes_two_copies_evenly_spaced_after_the_selection() {
+    let (mut session, synth, notes) = a_selection_from_1_1_000_to_1_2_120();
+    let apart = 3 * EIGHTH;
+
+    let copied = session.copy_notes(duplicated(&notes, 2)).unwrap();
+    session.accept(copied.id).unwrap();
+
+    let c4s: Vec<u64> = starts_on(&session, synth).into_iter().filter(|(pitch, _)| *pitch == C4).map(|(_, start)| start).collect();
+    assert_eq!(c4s, [0, apart, 2 * apart]);
+}
+
+#[test]
+fn bar_0_with_a_beat_is_refused_as_no_bar() {
+    let (mut session, _, notes) = a_selection_from_1_1_000_to_1_2_120();
+
+    let refused = session.copy_notes(copy_of(&notes, 0, 2, 1)).unwrap_err();
+
+    assert!(matches!(refused, CopyError::Region(_)), "{refused:?}");
+    assert!(session.proposal().is_none());
 }

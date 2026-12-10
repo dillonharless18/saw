@@ -124,7 +124,7 @@ export function Ruler(props: RulerProps) {
         boxSizing: "content-box",
         flexShrink: 0,
         cursor: "pointer",
-        borderBottom: "1px solid var(--border)",
+        borderBottom: "1px solid var(--divider)",
       }}
     />
   );

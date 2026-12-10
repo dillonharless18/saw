@@ -52,3 +52,15 @@ describe("bar lines you can count", () => {
     expect(contrast(barLine, hexValue(block, "--key-black"))).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe("control edges you can see", () => {
+  it.each(themes)("--border is 3:1 or more against the page and a panel in the %s theme", (_, block) => {
+    const edge = hexValue(block, "--border");
+    expect(contrast(edge, hexValue(block, "--bg"))).toBeGreaterThanOrEqual(3);
+    expect(contrast(edge, hexValue(block, "--surface"))).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(themes)("quiet panel lines have their own --divider in the %s theme", (_, block) => {
+    expect(defines(block, "--divider")).toBe(true);
+  });
+});

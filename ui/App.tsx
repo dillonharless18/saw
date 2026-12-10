@@ -1405,7 +1405,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           gap: 12,
           padding: "10px 16px",
           background: "var(--surface)",
-          borderBottom: "1px solid var(--border)",
+          borderBottom: "1px solid var(--divider)",
         }}
       >
         <PlayControls transport={transport} countIn={countsIn(whole)} onToggle={toggle} onRecord={record} />

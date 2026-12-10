@@ -204,8 +204,8 @@ export function notesToCopy(asked: CopyAsked, selected: readonly NoteRef[], grid
         "track and from_start_bar to from_end_bar.",
     );
   }
-  const { track, toStartBar, toBeat, times, variation, summary } = asked;
-  return { request: { notes: [...selected], gridTicks, track, toStartBar, toBeat, times, variation, summary } };
+  const { track, toTrack, toStartBar, toBeat, times, variation, summary } = asked;
+  return { request: { notes: [...selected], gridTicks, track, toTrack, toStartBar, toBeat, times, variation, summary } };
 }
 
 export const LYRICS_LIST_OPERATIONS = ["list", "read", "make_current"] as const;

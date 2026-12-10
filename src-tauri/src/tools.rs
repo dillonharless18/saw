@@ -487,6 +487,7 @@ pub(crate) struct NotesCopyDto {
     notes: Vec<NoteRefDto>,
     grid_ticks: NonZeroU64,
     track: Option<String>,
+    to_track: Option<String>,
     to_start_bar: u32,
     to_beat: u32,
     times: u32,
@@ -501,6 +502,7 @@ fn notes_copied(session: &mut Session, copy: NotesCopyDto) -> Result<String, Str
         notes: &notes,
         grid_ticks: copy.grid_ticks,
         track: copy.track.as_deref(),
+        to_track: copy.to_track.as_deref(),
         to_start_bar: copy.to_start_bar,
         to_beat: copy.to_beat,
         times: copy.times,
@@ -901,7 +903,7 @@ pub(crate) fn selection_in_words(state: tauri::State<'_, AppState>, notes: Vec<N
 #[cfg(test)]
 mod tests {
     use super::*;
-    use saw_core::{ClipChange, CycleAsked, Key, MixChange, ProjectSettings, TrackChange};
+    use saw_core::{ClipChange, Command, CycleAsked, Key, MixChange, ProjectSettings, Sound, TrackChange, TrackKind};
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json, rewrite_bar_1};
 
     #[test]
@@ -1841,6 +1843,22 @@ mod tests {
         assert!(told.starts_with("Proposed: added on top of what is in "), "{told}");
         assert!(told.contains("(1 note(s))"), "{told}");
         assert!(told.ends_with(" The card shows: \"Synth\": 1 note(s) (1 new)."), "{told}");
+    }
+
+    #[test]
+    fn a_copy_of_the_selection_to_another_track_from_the_page_names_the_track_it_came_from() {
+        let mut session = demo_session();
+        session.edit(vec![Command::AddTrack { name: "Lead".to_string(), kind: TrackKind::Instrument(Sound::Synth) }]).unwrap();
+        let first = session.project().timeline_notes()[0];
+        let copy = format!(
+            r#"{{"notes":[{{"clipId":{},"noteId":{}}}],"gridTicks":240,"track":null,"toTrack":"Lead","toStartBar":2,"toBeat":0,"times":1,"variation":null,"into":null,"summary":""}}"#,
+            first.id.clip.0, first.id.note.0
+        );
+
+        let told = notes_copied(&mut session, serde_json::from_str(&copy).unwrap()).unwrap();
+
+        assert!(told.starts_with("Proposed: added from \"Synth\" on top of what is in "), "{told}");
+        assert!(told.ends_with(" The card shows: \"Lead\": 1 note(s) (1 new)."), "{told}");
     }
 
     #[test]

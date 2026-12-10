@@ -356,13 +356,9 @@ const SELECTION_COPIES_NO_BARS =
   'INVALID_INPUT: copy_bars with source "selection" copies the notes selected, not bars, so from_start_bar and ' +
   'from_end_bar are 0. To copy bars, give source "bars".';
 
-const SELECTION_STAYS_ON_ITS_TRACK =
-  'INVALID_INPUT: copy_bars with source "selection" copies the selection on its own track, so every_track is false, ' +
+const SELECTION_FROM_ITS_TRACK =
+  'INVALID_INPUT: copy_bars with source "selection" copies the notes selected on their one track, so every_track is false, ' +
   "with track \"\" or the selection's track.";
-
-const SELECTION_NOT_TO_ANOTHER_TRACK =
-  'INVALID_INPUT: copy_bars with source "selection" copies the selection on its own track, so to_track is "". To copy ' +
-  'notes to another track, copy their bars with source "bars" and to_track.';
 
 const EVERY_TRACK_STAYS_PUT =
   'INVALID_INPUT: copy_bars with every_track true copies each track onto itself, so to_track is "". To copy one ' +
@@ -395,8 +391,7 @@ function copyChecked(fields: Fields, said: string): Checked<Unsummarised<ToolReq
 
 function selectionBreach(fields: Fields): string | null {
   if (fields.from_start_bar != null || fields.from_end_bar != null) return SELECTION_COPIES_NO_BARS;
-  if (fields.to_track != null) return SELECTION_NOT_TO_ANOTHER_TRACK;
-  if (fields.every_track === true) return SELECTION_STAYS_ON_ITS_TRACK;
+  if (fields.every_track === true) return SELECTION_FROM_ITS_TRACK;
   if (fields.on_top === false) return SELECTION_GOES_ON_TOP;
   const onABeat = isBeatOrBarLine(fields.to_beat) && fields.to_beat !== BAR_LINE;
   return fields.to_start_bar === STRAIGHT_AFTER_BAR && onABeat ? STRAIGHT_AFTER_IS_ON_NO_BEAT : null;
@@ -405,10 +400,12 @@ function selectionBreach(fields: Fields): string | null {
 function selectionCopyChecked(fields: Fields, said: string): Checked<Unsummarised<ToolRequests["copy_bars"]>> {
   const breach = selectionBreach(fields);
   if (breach !== null) return refusedQuoting(said, breach);
-  const { track = null, every_track = false } = withNamesTrimmed(fields);
+  const { track = null, to_track = null, every_track = false } = withNamesTrimmed(fields);
   const rest = copiedToChecked(fields, isBarOrStraightAfter);
-  if (!isBoolean(every_track) || !(track === null || isName(track)) || rest === null) return refusedQuoting(said, COPY_BARS_NEEDS);
-  return { request: { ...rest, source: "selection", track, toTrack: null, fromStartBar: 0, fromEndBar: 0 } };
+  if (!isBoolean(every_track) || !(track === null || isName(track)) || !(to_track === null || isName(to_track)) || rest === null) {
+    return refusedQuoting(said, COPY_BARS_NEEDS);
+  }
+  return { request: { ...rest, source: "selection", track, toTrack: to_track, fromStartBar: 0, fromEndBar: 0 } };
 }
 
 function copiedToChecked(fields: Fields, isToBar: (value: unknown) => value is number) {

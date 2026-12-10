@@ -35,7 +35,7 @@ describe("Claude copying the selection", () => {
     await screen.findByText("I copied it to bar 3.");
 
     expect(bridge.copyNotesCalls).toEqual([
-      { notes: [ref(low)], gridTicks: SIXTEENTH, track: null, toStartBar: 3, toBeat: 0, times: 1, variation: null, into: null, summary: "The low note again in bar 3." },
+      { notes: [ref(low)], gridTicks: SIXTEENTH, track: null, toTrack: null, toStartBar: 3, toBeat: 0, times: 1, variation: null, into: null, summary: "The low note again in bar 3." },
     ]);
     expect(bridge.openProposal?.parts.flatMap((part) => part.added)).toEqual([
       { pitch: low.pitch, startTick: BAR_3, durationTicks: low.durationTicks, velocity: low.velocity },

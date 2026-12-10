@@ -799,6 +799,7 @@ pub struct NotesCopy<'a> {
     pub notes: &'a [NoteRef],
     pub grid_ticks: NonZeroU64,
     pub track: Option<&'a str>,
+    pub to_track: Option<&'a str>,
     pub to_start_bar: u32,
     pub to_beat: u32,
     pub times: u32,
@@ -2500,14 +2501,15 @@ impl Session {
         self.end_drag();
         let selected = self.selected_to_copy(copy.notes)?;
         let track = self.selections_track(&selected, copy.track)?;
-        let lane = self.lane_onto(NoteTrack::of(track)?, None)?;
+        let lane = self.lane_onto(NoteTrack::of(track)?, copy.to_track)?;
         let span = self.selection_span(&selected, &copy, lane)?;
+        let onto_track = self.onto_another_track(&[lane]);
         let copying = Copying {
             lanes: vec![lane],
             span,
             copied: Copied::TheseNotes(selected),
             track: Some(track.name.clone()),
-            onto_track: None,
+            onto_track,
             variation: copy.variation,
             into: copy.into,
             summary: copy.summary,

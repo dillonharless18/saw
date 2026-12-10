@@ -569,7 +569,8 @@ function copiesOfTheSelection(project: ProjectView, copy: NotesCopy): Omit<Propo
   const once = pasteAt(copyOf(selected, copy.gridTicks), aimedAt, copy.gridTicks);
   const added = Array.from({ length: copy.times }, (_, time) => once.map((note) => ({ ...note, startTick: note.startTick + time * apart }))).flat();
   const range = { startTick: Math.min(...added.map((note) => note.startTick)), endTick: Math.max(...added.map((note) => note.startTick + note.durationTicks)) };
-  return { trackId: selected[0]?.trackId ?? null, range, removed: [], added };
+  const onto = copy.toTrack === null ? selected[0]?.trackId : idOfTrackNamed(project, copy.toTrack);
+  return { trackId: onto ?? null, range, removed: [], added };
 }
 
 const copyWrite = (copy: BarsCopy, track: string, into: number | null): NotesWrite => ({
@@ -1310,6 +1311,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.copyNotesCalls.push(copy);
       fake.claudeWaits();
       if (fake.refuseCopy !== null) throw fake.refuseCopy;
+      if (copy.toTrack !== null && !project.tracks.some(named(copy.toTrack))) throw `nothing was copied: there is no track named "${copy.toTrack}".`;
       const { trackId, ...copied } = copiesOfTheSelection(project, copy);
       if (trackId === null) throw "nothing was copied: some of the selected notes are no longer there.";
       const part: FakePart = { ...copied, trackId, summary: copy.summary };

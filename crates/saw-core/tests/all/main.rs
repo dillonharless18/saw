@@ -18,6 +18,7 @@ mod copy_cost;
 mod copy_on_a_beat;
 mod copy_to_another_track;
 mod copy_the_selection;
+mod copy_the_selection_to_another_track;
 mod count_in;
 mod record_snap;
 mod create_clip;

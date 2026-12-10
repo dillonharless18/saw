@@ -35,6 +35,7 @@ fn copy_of(notes: &[NoteRef], to_start_bar: u32, to_beat: u32, times: u32) -> No
         notes,
         grid_ticks: A_SIXTEENTH,
         track: None,
+        to_track: None,
         to_start_bar,
         to_beat,
         times,

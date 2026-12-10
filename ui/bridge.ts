@@ -428,6 +428,7 @@ export interface NotesCopy {
   notes: NoteRef[];
   gridTicks: Tick;
   track: string | null;
+  toTrack: string | null;
   toStartBar: number;
   toBeat: number;
   times: number;

@@ -55,6 +55,11 @@ function copiedFrom(input: ToolInput): string {
   return input.every_track !== true ? `${copied} of ${input.track}${input.to_track ? ` to ${input.to_track} at` : " to"}` : `${copied} to`;
 }
 
+function selectionCopied(input: ToolInput): string {
+  const where = input.to_start_bar === 0 ? "straight after them" : `at bar ${input.to_start_bar}`;
+  return `the selected notes${input.to_track ? ` to ${input.to_track}` : ""} ${where}${timesOver(input)}`;
+}
+
 const TRACK_CHANGES: Record<string, Describe> = {
   add: (input) => step(ADDING, input.name ? `a track called ${input.name}` : `${withArticle(String(input.sound))} track`),
   duplicate: (input) => step(DUPLICATING, `${input.track}`),
@@ -101,7 +106,7 @@ const ACTIVITY: Record<string, Describe> = {
   write_notes: (input) => step(WRITING, `${input.track}, ${barRange(input)}`),
   transform_notes: (input) =>
     input.target === "selection" ? step(CHANGING, "the selected notes") : step(CHANGING, `${input.track}, ${barRange(input)}`),
-  copy_bars: (input) => step(COPYING, `${copiedFrom(input)} bar ${input.to_start_bar}${timesOver(input)}`),
+  copy_bars: (input) => step(COPYING, input.source === "selection" ? selectionCopied(input) : `${copiedFrom(input)} bar ${input.to_start_bar}${timesOver(input)}`),
   set_project: () => step(CHANGING, "the project"),
   change_track: byOperation(TRACK_CHANGES, step(CHANGING, "the tracks")),
   change_clip: byOperation(CLIP_CHANGES, step(CHANGING, "the clips")),

@@ -122,11 +122,8 @@ fn copy_bars_needs() -> String {
 const SELECTION_COPIES_NO_BARS: &str = "INVALID_INPUT: copy_bars with source \"selection\" copies the notes selected, not bars, so \
 from_start_bar and from_end_bar are 0. To copy bars, give source \"bars\".";
 
-const SELECTION_STAYS_ON_ITS_TRACK: &str = "INVALID_INPUT: copy_bars with source \"selection\" copies the selection on its own \
-track, so every_track is false, with track \"\" or the selection's track.";
-
-const SELECTION_NOT_TO_ANOTHER_TRACK: &str = "INVALID_INPUT: copy_bars with source \"selection\" copies the selection on its \
-own track, so to_track is \"\". To copy notes to another track, copy their bars with source \"bars\" and to_track.";
+const SELECTION_FROM_ITS_TRACK: &str = "INVALID_INPUT: copy_bars with source \"selection\" copies the notes selected on their \
+one track, so every_track is false, with track \"\" or the selection's track.";
 
 const EVERY_TRACK_STAYS_PUT: &str = "INVALID_INPUT: copy_bars with every_track true copies each track onto itself, so \
 to_track is \"\". To copy one track's bars to another track, give track and to_track with every_track false.";
@@ -164,11 +161,8 @@ fn selection_breach(fields: Fields) -> Option<&'static str> {
     if fields.is_given("from_start_bar") || fields.is_given("from_end_bar") {
         return Some(SELECTION_COPIES_NO_BARS);
     }
-    if fields.is_given("to_track") {
-        return Some(SELECTION_NOT_TO_ANOTHER_TRACK);
-    }
     if fields.yes_or_no_left_out_as_no("every_track") == Some(true) {
-        return Some(SELECTION_STAYS_ON_ITS_TRACK);
+        return Some(SELECTION_FROM_ITS_TRACK);
     }
     if fields.needed("on_top", yes_or_no) == Some(false) {
         return Some(SELECTION_GOES_ON_TOP);
@@ -182,7 +176,8 @@ fn bar_or_straight_after(value: &serde_json::Value) -> Option<u32> {
 }
 
 fn selection_copy_asked(fields: Fields) -> Option<CopyAsked> {
-    copied_to(fields, CopySource::Selection, (fields.named_if_given("track")?, None), (0, 0), bar_or_straight_after)
+    let tracks = (fields.named_if_given("track")?, fields.named_if_given("to_track")?);
+    copied_to(fields, CopySource::Selection, tracks, (0, 0), bar_or_straight_after)
 }
 
 fn track_unless_every_track(fields: Fields) -> Option<Option<String>> {

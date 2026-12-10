@@ -654,7 +654,7 @@ export function copyBarsTool(
               '"bars": the notes that start in from_start_bar to from_end_bar. "selection": the notes the user had selected ' +
               "when they asked (their message lists them), placed as paste places them: the earliest keeps its offset from " +
               "the Grid step it starts in, copies go back to back as Duplicate spaces them (the selection's length rounded up " +
-              'to whole Grid steps), on the selection\'s own track, on top. With "selection", from_start_bar and from_end_bar ' +
+              'to whole Grid steps), on the selection\'s own track or the one to_track names, on top. With "selection", from_start_bar and from_end_bar ' +
               'are 0, every_track is false, track is "" or the selection\'s track, and on_top is true. The place aimed at is snapped down ' +
               "to the Grid step, as paste snaps the playhead, so with a coarse Grid a beat can land earlier: the result names where the copies went. " +
               "It copies the selected notes as they are in the music, not as a proposal of yours would change them.",
@@ -670,7 +670,8 @@ export function copyBarsTool(
             description:
               'The track the copies go on, named exactly as the user\'s message lists it, or "" for the track copied. "Put the bass ' +
               'line on the synth too" is track "Bass", to_track "Synth". The copies land in the same way, in place or on top; ' +
-              'a copy to another track may land on the same bars. "" with every_track true and with source "selection". A drum ' +
+              'a copy to another track may land on the same bars. "Put this fill on the toms track too" is source "selection", ' +
+              'to_track "Toms". "" with every_track true. A drum ' +
               "kit and a pitched track cannot copy to each other, and an audio track takes no copies.",
           },
           every_track: {

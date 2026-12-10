@@ -122,7 +122,7 @@ fn copy_bars_of_the_selection_refuses_bars_every_track_or_a_copy_in_place_each_i
     };
 
     assert!(refusal("copy_bars", with("from_start_bar", json!(2))).starts_with("INVALID_INPUT: copy_bars with source \"selection\" copies the notes selected, not bars"));
-    assert!(refusal("copy_bars", with("every_track", json!(true))).starts_with("INVALID_INPUT: copy_bars with source \"selection\" copies the selection on its own track"));
+    assert!(refusal("copy_bars", with("every_track", json!(true))).starts_with("INVALID_INPUT: copy_bars with source \"selection\" copies the notes selected on their one track"));
     let in_place = refusal("copy_bars", with("on_top", json!(false)));
     assert!(in_place.contains("clear those bars with write_notes in the same proposal first, then copy the selection on top."), "{in_place}");
 }
@@ -614,13 +614,18 @@ fn copy_bars_reads_to_track_as_the_track_the_copies_go_on_and_left_out_as_the_sa
 }
 
 #[test]
-fn copy_bars_refuses_to_track_with_every_track_or_with_the_selection_each_in_its_own_words() {
+fn copy_bars_refuses_to_track_with_every_track_in_its_own_words() {
     let every_track = json!({ "every_track": true, "to_track": "Synth", "from_start_bar": 1, "from_end_bar": 4, "to_start_bar": 5, "times": 1, "on_top": false, "summary": "Again." });
-    let selection = json!({ "source": "selection", "to_track": "Synth", "to_start_bar": 5, "times": 1, "on_top": true, "summary": "Again." });
 
     assert!(refusal("copy_bars", every_track).starts_with(
         "INVALID_INPUT: copy_bars with every_track true copies each track onto itself, so to_track is \"\". To copy one \
 track's bars to another track, give track and to_track with every_track false. Got "
     ));
-    assert!(refusal("copy_bars", selection).starts_with("INVALID_INPUT: copy_bars with source \"selection\" copies the selection on its own track, so to_track is \"\"."));
+}
+
+#[test]
+fn copy_bars_reads_to_track_with_the_selection_as_the_track_its_copies_go_on() {
+    let selection = json!({ "source": "selection", "to_track": " Toms ", "to_start_bar": 5, "times": 1, "on_top": true, "summary": "The fill on the toms too." });
+
+    assert_eq!(asked("copy_bars", selection)["toTrack"], json!("Toms"));
 }

@@ -1794,7 +1794,7 @@ describe("the copy_bars tool", () => {
     await tool.run({ ...SELECTION, to_beat: 3 });
 
     expect(bridge.copyNotesCalls).toEqual([
-      { notes: SELECTED, gridTicks: 240, track: null, toStartBar: 6, toBeat: 3, times: 3, variation: null, into: 1, summary: "A test change." },
+      { notes: SELECTED, gridTicks: 240, track: null, toTrack: null, toStartBar: 6, toBeat: 3, times: 3, variation: null, into: 1, summary: "A test change." },
     ]);
     expect(bridge.copyCalls).toEqual([]);
   });
@@ -1812,9 +1812,21 @@ describe("the copy_bars tool", () => {
     const tool = copyBarsTool(bridge, () => {}, NO_PROPOSALS, withTheSelection(SELECTED));
 
     await expect(tool.run({ ...SELECTION, from_start_bar: 1, from_end_bar: 4 })).rejects.toThrow("copies the notes selected, not bars");
-    await expect(tool.run({ ...SELECTION, every_track: true })).rejects.toThrow("copies the selection on its own track");
+    await expect(tool.run({ ...SELECTION, every_track: true })).rejects.toThrow("copies the notes selected on their one track");
     await expect(tool.run({ ...SELECTION, on_top: false })).rejects.toThrow("clear those bars with write_notes in the same proposal first");
     expect(bridge.copyNotesCalls).toEqual([]);
+  });
+
+  it("copies the selection onto the track to_track names, placed as on its own track, straight after it at to_start_bar 0", async () => {
+    const note = (noteId: number, startTick: number) => ({ clipId: 1, noteId, trackId: 1, pitch: 60, startTick, durationTicks: 960, velocity: 100 });
+    const bridge = createFakeBridge({ ...emptyProject, tracks: [track(1, "Synth"), track(2, "Toms")], notes: [note(2, 0), note(3, 120)] });
+    const tool = copyBarsTool(bridge, () => {}, NO_PROPOSALS, { selected: () => SELECTED, gridTicks: () => 480 });
+
+    await tool.run({ ...SELECTION, to_track: " Toms ", to_start_bar: 0, to_beat: 0, times: 1 });
+
+    expect(bridge.copyNotesCalls.map(({ toTrack, toStartBar }) => ({ toTrack, toStartBar }))).toEqual([{ toTrack: "Toms", toStartBar: 0 }]);
+    const parts = bridge.openProposal?.parts.map((part) => ({ trackId: part.trackId, starts: part.added.map((copied) => copied.startTick) }));
+    expect(parts).toEqual([{ trackId: 2, starts: [1_440, 1_560] }]);
   });
 
   it("duplicates the selection straight after itself at to_start_bar 0, spaced by its length rounded up to the Grid", async () => {

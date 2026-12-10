@@ -8,6 +8,7 @@ use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Reply, Request};
 
 use crate::plugin_helper::{InAHelper, asked, asked_within, started_with_state};
+use crate::track_of;
 
 pub fn stopped_notice(track: &Track) -> Option<String> {
     let plugin = track.instrument.as_ref()?;
@@ -111,12 +112,8 @@ pub struct PluginHelpers {
     kept: Vec<Kept>,
 }
 
-fn the_track(project: &Project, track: TrackId) -> Option<&Track> {
-    project.tracks().iter().find(|t| t.id == track)
-}
-
 pub fn plugin_of(project: &Project, track: TrackId) -> Option<&PluginRef> {
-    the_track(project, track).and_then(|t| t.instrument.as_ref())
+    track_of(project, track).and_then(|t| t.instrument.as_ref())
 }
 
 fn no_plugin_on(track: TrackId) -> io::Error {
@@ -171,11 +168,10 @@ impl PluginHelpers {
             }
             Helping::NotStarted(_) => false,
         };
-        match taken {
-            true => kept.plugin = plugin.clone(),
-            false => {
-                let _told_of_through_newly_stopped = self.play(project, track, engine);
-            }
+        if taken {
+            kept.plugin = plugin.clone();
+        } else {
+            let _told_of_through_newly_stopped = self.play(project, track, engine);
         }
     }
 
@@ -229,11 +225,13 @@ impl PluginHelpers {
         let mut notices = Vec::new();
         for kept in self.kept.iter_mut().filter(|kept| !kept.told) {
             let words = match &mut kept.helping {
-                Helping::Running { helper, .. } => match helper.has_stopped() {
-                    true => the_track(project, kept.track).and_then(stopped_notice),
-                    false => continue,
-                },
-                Helping::NotStarted(why) => the_track(project, kept.track).and_then(|track| not_started_notice(track, why)),
+                Helping::Running { helper, .. } => {
+                    if !helper.has_stopped() {
+                        continue;
+                    }
+                    track_of(project, kept.track).and_then(stopped_notice)
+                }
+                Helping::NotStarted(why) => track_of(project, kept.track).and_then(|track| not_started_notice(track, why)),
             };
             kept.told = true;
             notices.extend(words.map(|words| PluginNotice { track: kept.track, words }));

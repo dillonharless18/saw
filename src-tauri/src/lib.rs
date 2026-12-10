@@ -1088,8 +1088,7 @@ fn track_duplicated(project: &Project, track: TrackId) -> Command {
 }
 
 fn copy_name(project: &Project, track: TrackId) -> String {
-    let original = project.tracks().iter().find(|t| t.id == track);
-    original.map_or(String::new(), |t| project.next_copy_name(&t.name))
+    track_of(project, track).map_or(String::new(), |t| project.next_copy_name(&t.name))
 }
 
 const AUDITION_VELOCITY: u8 = 100;

@@ -893,16 +893,17 @@ impl fmt::Display for CopyError {
             ),
             CopyError::SelectionOnSeveralTracks => write!(
                 f,
-                "nothing was copied: the selected notes are on more than one track, and a copy of the selection goes on \
-                 its one track. Copy bars of each track instead, with source \"bars\"."
+                "nothing was copied: the selected notes are on more than one track, and a copy of the selection is \
+                 made from one track. Copy bars of each track instead, with source \"bars\"."
             ),
             CopyError::NotTheSelectionsTrack { selection_on, named } => write!(
                 f,
-                "nothing was copied: the selection is on {}, and a copy of the selection goes on its own track, not on \
-                 {}. Give track \"\" or {}.",
+                "nothing was copied: the selection is on {}, not on {}, and track names the track the selection is on. \
+                 Give track \"\" or {}, and to copy the selection onto {}, give it as to_track.",
                 quoted_name(selection_on),
                 quoted_name(named),
-                quoted_name(selection_on)
+                quoted_name(selection_on),
+                quoted_name(named)
             ),
             CopyError::OntoTheSelection { selection, to } => write!(
                 f,

@@ -136,7 +136,10 @@ fn a_selection_on_several_tracks_or_a_track_not_the_selections_is_refused() {
 
     assert_eq!(session.copy_notes(copy_of(&on_two_tracks, 6, 0, 1)).unwrap_err(), CopyError::SelectionOnSeveralTracks);
     let elsewhere = session.copy_notes(NotesCopy { track: Some("Bass"), ..copy_of(&notes, 6, 0, 1) }).unwrap_err();
-    assert_eq!(elsewhere.to_string(), "nothing was copied: the selection is on \"Synth\", and a copy of the selection goes on its own track, not on \"Bass\". Give track \"\" or \"Synth\".");
+    assert_eq!(
+        elsewhere.to_string(),
+        "nothing was copied: the selection is on \"Synth\", not on \"Bass\", and track names the track the selection is on. Give track \"\" or \"Synth\", and to copy the selection onto \"Bass\", give it as to_track."
+    );
     assert!(session.copy_notes(NotesCopy { track: Some("Synth"), ..copy_of(&notes, 6, 0, 1) }).is_ok());
 }
 

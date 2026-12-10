@@ -94,9 +94,9 @@ fn a_selection_copied_onto_its_own_bars_of_another_track_is_not_refused_as_landi
 fn a_selection_copied_to_an_audio_track_is_refused_with_the_words_any_note_write_there_gets() {
     let Selected { mut session, notes, .. } = a_synth_figure_and_a_snare_hit_selected_from_2_1_060();
 
-    let refused = session.copy_notes(copy_of(&notes, "Vocals", 6)).unwrap_err();
+    let refused = session.copy_notes(copy_of(&notes, "Vocals", 6)).unwrap_err().to_string();
 
-    assert!(matches!(refused, CopyError::AudioTrack(_)), "{refused:?}");
+    assert_eq!(refused, "nothing was copied: \"Vocals\" is an audio track: it holds no notes, so it stays empty until audio is imported");
     assert!(session.proposal().is_none());
 }
 

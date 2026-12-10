@@ -1853,6 +1853,55 @@ mod tests {
         );
     }
 
+    mod accepting_through_the_app {
+        use serde_json::Value;
+
+        use super::*;
+        use crate::testing::app_state_on_an_engine;
+
+        const RATE: u32 = 48_000;
+
+        fn accepted_on(session: Session, id: u32) -> Value {
+            let (state, _processor) = app_state_on_an_engine(session, RATE);
+            page_json(proposal_accepted(&state, id).expect("an accept the app answers"))
+        }
+
+        #[test]
+        fn a_proposal_of_one_variation_accepted_through_the_app_is_taken_in_and_names_no_variation() {
+            let mut session = demo_session();
+            let id = rewrite_bar_1(&mut session);
+
+            let answer = accepted_on(session, id);
+
+            assert_eq!(answer["accepted"], true, "{answer}");
+            assert_eq!(answer["variation"], Value::Null, "{answer}");
+            assert_eq!(answer["project"]["proposal"], Value::Null, "{answer}");
+            assert!(answer["notes"].as_array().is_some_and(|notes| !notes.is_empty()), "{answer}");
+        }
+
+        #[test]
+        fn a_choice_of_variations_accepted_through_the_app_names_the_one_picked() {
+            let (mut session, id, _) = busy_and_sparse_on_synth_and_bass();
+            session.pick_variation(id, None, 1);
+
+            let answer = accepted_on(session, id);
+
+            assert_eq!(answer["accepted"], true, "{answer}");
+            assert_eq!(answer["variation"], "Sparse", "{answer}");
+        }
+
+        #[test]
+        fn a_proposal_no_longer_open_is_not_accepted_and_the_open_one_stays() {
+            let (session, id, _) = busy_and_sparse_on_synth_and_bass();
+
+            let answer = accepted_on(session, id + 1);
+
+            assert_eq!(answer["accepted"], false, "{answer}");
+            assert_eq!(answer["variation"], Value::Null, "{answer}");
+            assert_eq!(answer["project"]["proposal"]["id"], id, "{answer}");
+        }
+    }
+
     mod while_the_user_records {
         use serde::de::DeserializeOwned;
         use serde_json::json;

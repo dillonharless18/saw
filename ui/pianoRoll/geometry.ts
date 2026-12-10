@@ -124,7 +124,7 @@ export function tickToX(tick: number, vp: TimeAxis): number {
   return ((tick - vp.startTick) / (vp.endTick - vp.startTick)) * vp.width;
 }
 
-export function xToTick(x: number, vp: Viewport): number {
+export function xToTick(x: number, vp: TimeAxis): number {
   return vp.startTick + (x / vp.width) * (vp.endTick - vp.startTick);
 }
 

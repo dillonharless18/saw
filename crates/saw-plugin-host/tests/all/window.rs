@@ -1,8 +1,8 @@
 use std::time::Instant;
 
-use saw_plugin_host::{Edited, Host, QUIET_CLOSES_A_STEP, Reply, Request};
+use saw_plugin_host::{Edit, Edited, Format, Frame, Host, NoteAt, Plugin, QUIET_CLOSES_A_STEP, Refused, Reply, Request, Setup, no_pump};
 
-use crate::common::{FAKE_TONE, loaded};
+use crate::common::{FAKE_TONE, loaded, loaded_with};
 
 const FAKE_KNOB: &str = "fake:knob";
 const FULL: [u8; 4] = 1.0f32.to_le_bytes();
@@ -73,4 +73,71 @@ fn settling_makes_an_edit_of_a_change_not_yet_taken_and_nothing_when_there_is_no
 #[test]
 fn settling_with_no_plugin_loaded_is_refused() {
     assert!(matches!(crate::common::host_with_the_fake().answer(Request::Settle), Reply::Refused { .. }));
+}
+
+struct ReadOnlyBeforeItsWindow {
+    readable: bool,
+    edits: Vec<Edit>,
+}
+
+impl Plugin for ReadOnlyBeforeItsWindow {
+    fn render(&mut self, _notes: &[NoteAt], out: &mut [Frame]) {
+        out.fill(Frame::SILENCE);
+    }
+
+    fn state(&self) -> Result<Vec<u8>, Refused> {
+        if self.readable {
+            Ok(FULL.to_vec())
+        } else {
+            Err(Refused("the state cannot be read".to_string()))
+        }
+    }
+
+    fn set_state(&mut self, _state: &[u8]) -> Result<(), Refused> {
+        Ok(())
+    }
+
+    fn latency_frames(&self) -> u32 {
+        0
+    }
+
+    fn tail_frames(&self) -> u32 {
+        0
+    }
+
+    fn reset(&mut self) {}
+
+    fn open_window(&mut self, _title: &str) -> Result<(), Refused> {
+        self.readable = false;
+        self.edits.extend([Edit::Began, Edit::Changed, Edit::Ended]);
+        Ok(())
+    }
+
+    fn edits(&mut self) -> Vec<Edit> {
+        std::mem::take(&mut self.edits)
+    }
+}
+
+fn load_unreadable(_name: &str, _setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
+    Ok(Box::new(ReadOnlyBeforeItsWindow { readable: true, edits: Vec::new() }))
+}
+
+const UNREADABLE: Format = Format { prefix: "unreadable", load: load_unreadable, pump: no_pump };
+
+fn loaded_unreadable_after_its_window() -> Host {
+    let mut host = loaded_with(UNREADABLE, "unreadable:knob");
+    assert_eq!(open_window(&mut host), Reply::WindowOpened);
+    host
+}
+
+#[test]
+fn known_bug_85_a_state_that_cannot_be_read_after_a_step_is_an_edit_to_an_empty_state() {
+    let mut host = loaded_unreadable_after_its_window();
+    assert_eq!(ticked(&mut host), vec![Vec::<u8>::new()]);
+}
+
+#[test]
+fn known_bug_85_a_state_that_cannot_be_read_is_answered_as_an_empty_state() {
+    let mut host = loaded_unreadable_after_its_window();
+    assert_eq!(host.answer(Request::GetState), Reply::State { state: Vec::new() });
 }

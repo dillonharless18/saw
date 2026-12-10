@@ -269,19 +269,17 @@ impl Plugin for AudioUnitPlugin {
         self.sample_time += frames as f64;
     }
 
-    fn state(&self) -> Vec<u8> {
+    fn state(&self) -> Result<Vec<u8>, Refused> {
         let mut list: *const CFPropertyList = std::ptr::null();
-        if self.get_property(kAudioUnitProperty_ClassInfo, &mut list) != NO_ERROR {
-            return Vec::new();
-        }
-        let Some(list) = NonNull::new(list.cast_mut()) else {
-            return Vec::new();
-        };
+        succeeded(self.get_property(kAudioUnitProperty_ClassInfo, &mut list), "give its state")?;
+        let list = NonNull::new(list.cast_mut())
+            .ok_or_else(|| Refused("the Audio Unit gave no state".to_string()))?;
         let list = unsafe { CFRetained::from_raw(list) };
         let data = unsafe {
             CFPropertyListCreateData(None, Some(&list), CFPropertyListFormat::BinaryFormat_v1_0, NO_OPTIONS, null_mut())
         };
-        data.map(|data| data.to_vec()).unwrap_or_default()
+        data.map(|data| data.to_vec())
+            .ok_or_else(|| Refused("the Audio Unit's state is not data".to_string()))
     }
 
     fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {

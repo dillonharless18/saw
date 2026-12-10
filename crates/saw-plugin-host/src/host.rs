@@ -69,6 +69,10 @@ pub struct Host {
     edited: Vec<Edited>,
 }
 
+fn state_or_empty(plugin: &dyn Plugin) -> Vec<u8> {
+    plugin.state().unwrap_or_default()
+}
+
 fn format_and_name<'id>(formats: &[Format], id: &'id str) -> Result<(Format, &'id str), Refused> {
     let (prefix, name) = id
         .split_once(FORMAT_SEPARATOR)
@@ -110,7 +114,7 @@ impl Host {
 
     fn step_closed(&mut self) {
         let Some(plugin) = &self.plugin else { return };
-        let state = plugin.state();
+        let state = state_or_empty(plugin.as_ref());
         if state != self.known {
             self.known.clone_from(&state);
             self.edited.push(Edited { state, latency_frames: plugin.latency_frames(), tail_frames: plugin.tail_frames() });
@@ -118,7 +122,7 @@ impl Host {
     }
 
     fn knowing_its_state(&mut self) {
-        self.known = self.plugin.as_ref().map(|plugin| plugin.state()).unwrap_or_default();
+        self.known = self.plugin.as_deref().map(state_or_empty).unwrap_or_default();
         self.steps = Steps::default();
     }
 
@@ -148,7 +152,7 @@ impl Host {
                 Ok(Reply::Loaded)
             }
             Request::GetState => Ok(Reply::State {
-                state: self.loaded()?.state(),
+                state: state_or_empty(self.loaded()?.as_ref()),
             }),
             Request::SetState { state } => {
                 self.loaded()?.set_state(&state)?;

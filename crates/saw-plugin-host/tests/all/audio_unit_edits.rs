@@ -35,7 +35,7 @@ fn a_control_turned_as_its_window_turns_it_is_heard_as_a_change() {
 #[test]
 fn a_whole_state_taken_in_is_heard_as_replaced() {
     let mut delay = delay();
-    let state = delay.state();
+    let state = delay.state().expect("its state is read");
     delay.set_state(&state).expect("its own state is taken");
     assert!(edits_heard(&mut delay).contains(&Edit::Replaced));
 }

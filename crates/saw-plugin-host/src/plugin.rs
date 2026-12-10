@@ -61,7 +61,7 @@ impl std::error::Error for Refused {}
 
 pub trait Plugin: Send {
     fn render(&mut self, notes: &[NoteAt], out: &mut [Frame]);
-    fn state(&self) -> Vec<u8>;
+    fn state(&self) -> Result<Vec<u8>, Refused>;
     fn set_state(&mut self, state: &[u8]) -> Result<(), Refused>;
     fn latency_frames(&self) -> u32;
     fn tail_frames(&self) -> u32;

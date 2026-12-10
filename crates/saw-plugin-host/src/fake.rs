@@ -131,8 +131,8 @@ impl Plugin for Tone {
         self.play(&mut out[from..]);
     }
 
-    fn state(&self) -> Vec<u8> {
-        self.level.to_le_bytes().to_vec()
+    fn state(&self) -> Result<Vec<u8>, Refused> {
+        Ok(self.level.to_le_bytes().to_vec())
     }
 
     fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
@@ -167,7 +167,7 @@ impl Plugin for Late {
         self.tone.render(notes, out);
     }
 
-    fn state(&self) -> Vec<u8> {
+    fn state(&self) -> Result<Vec<u8>, Refused> {
         self.tone.state()
     }
 
@@ -204,7 +204,7 @@ impl Plugin for Fragile {
         self.tone.render(notes, out);
     }
 
-    fn state(&self) -> Vec<u8> {
+    fn state(&self) -> Result<Vec<u8>, Refused> {
         self.tone.state()
     }
 
@@ -240,7 +240,7 @@ impl Plugin for Delayed {
         }
     }
 
-    fn state(&self) -> Vec<u8> {
+    fn state(&self) -> Result<Vec<u8>, Refused> {
         self.tone.state()
     }
 
@@ -272,7 +272,7 @@ impl Plugin for Knob {
         self.tone.render(notes, out);
     }
 
-    fn state(&self) -> Vec<u8> {
+    fn state(&self) -> Result<Vec<u8>, Refused> {
         self.tone.state()
     }
 
@@ -314,7 +314,7 @@ impl Plugin for Stuck {
         self.tone.render(notes, out);
     }
 
-    fn state(&self) -> Vec<u8> {
+    fn state(&self) -> Result<Vec<u8>, Refused> {
         self.tone.state()
     }
 

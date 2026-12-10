@@ -162,7 +162,7 @@ fn a_copy_whose_notes_end_inside_the_project_is_made_though_its_spacing_runs_pas
 }
 
 const AN_EIGHTH: NonZeroU64 = NonZeroU64::new(EIGHTH).unwrap();
-const STRAIGHT_AFTER: (u32, u32) = (0, 0);
+const STRAIGHT_AFTER_THE_SELECTION: (u32, u32) = (0, 0);
 
 fn a_selection_from_1_1_000_to_1_2_120() -> (Session, TrackId, Vec<NoteRef>) {
     let mut project = four_four_bars_long(4);
@@ -175,7 +175,7 @@ fn a_selection_from_1_1_000_to_1_2_120() -> (Session, TrackId, Vec<NoteRef>) {
 }
 
 fn duplicated(notes: &[NoteRef], times: u32) -> NotesCopy<'_> {
-    let (to_start_bar, to_beat) = STRAIGHT_AFTER;
+    let (to_start_bar, to_beat) = STRAIGHT_AFTER_THE_SELECTION;
     NotesCopy { grid_ticks: AN_EIGHTH, ..copy_of(notes, to_start_bar, to_beat, times) }
 }
 

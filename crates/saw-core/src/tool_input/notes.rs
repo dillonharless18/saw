@@ -1,7 +1,7 @@
 use serde::Serialize;
 
 use crate::Transform;
-use crate::bars_and_beats::AT_THE_BAR_LINE;
+use crate::bars_and_beats::{AT_THE_BAR_LINE, STRAIGHT_AFTER_BAR};
 
 use super::fields::{Fields, bar_number, refused_quoting, step_names, step_ticks, text, trimmed, whole, whole_in, yes_or_no};
 
@@ -160,13 +160,11 @@ fn selection_breach(fields: Fields) -> Option<&'static str> {
         return Some(SELECTION_GOES_ON_TOP);
     }
     let on_a_beat = fields.optional("to_beat", beat_or_bar_line).flatten().is_some_and(|beat| beat != AT_THE_BAR_LINE);
-    (fields.needed("to_start_bar", bar_or_straight_after) == Some(STRAIGHT_AFTER) && on_a_beat).then_some(STRAIGHT_AFTER_IS_ON_NO_BEAT)
+    (fields.needed("to_start_bar", bar_or_straight_after) == Some(STRAIGHT_AFTER_BAR) && on_a_beat).then_some(STRAIGHT_AFTER_IS_ON_NO_BEAT)
 }
 
-const STRAIGHT_AFTER: u32 = 0;
-
 fn bar_or_straight_after(value: &serde_json::Value) -> Option<u32> {
-    whole_in(value, i64::from(STRAIGHT_AFTER), i64::from(u32::MAX)).map(|bar| bar as u32)
+    whole_in(value, i64::from(STRAIGHT_AFTER_BAR), i64::from(u32::MAX)).map(|bar| bar as u32)
 }
 
 fn selection_copy_asked(fields: Fields) -> Option<CopyAsked> {
@@ -192,14 +190,14 @@ fn copied_to(
     source: CopySource,
     track: Option<String>,
     (from_start_bar, from_end_bar): (u32, u32),
-    to_bar: fn(&serde_json::Value) -> Option<u32>,
+    read_to_start_bar: fn(&serde_json::Value) -> Option<u32>,
 ) -> Option<CopyAsked> {
     Some(CopyAsked {
         source,
         track,
         from_start_bar,
         from_end_bar,
-        to_start_bar: fields.needed("to_start_bar", to_bar)?,
+        to_start_bar: fields.needed("to_start_bar", read_to_start_bar)?,
         to_beat: fields.optional("to_beat", beat_or_bar_line)?.unwrap_or(AT_THE_BAR_LINE),
         times: fields.needed("times", |value| whole_in(value, 1, MAX_BARS))? as u32,
         variation: label(fields)?,

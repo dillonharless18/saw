@@ -563,8 +563,8 @@ const tracksCopied = (project: ProjectView, copy: BarsCopy) => (copy.track === n
 function copiesOfTheSelection(project: ProjectView, copy: NotesCopy): Omit<ProposalPart, "trackId"> & { trackId: TrackId | null } {
   const selected = project.notes.filter((note) => copy.notes.some((ref) => ref.clipId === note.clipId && ref.noteId === note.noteId));
   const apart = duplicateShift(selected, copy.gridTicks);
-  const straightAfter = Math.min(...selected.map((note) => note.startTick)) + apart;
-  const aimedAt = copy.toStartBar === 0 ? straightAfter : (copy.toStartBar - 1) * project.ticksPerBar + Math.max(copy.toBeat - 1, 0) * project.ticksPerBeat;
+  const straightAfter = copy.toStartBar === 0 && copy.toBeat === 0;
+  const aimedAt = straightAfter ? Math.min(...selected.map((note) => note.startTick)) + apart : (copy.toStartBar - 1) * project.ticksPerBar + Math.max(copy.toBeat - 1, 0) * project.ticksPerBeat;
   const once = pasteAt(copyOf(selected, copy.gridTicks), aimedAt, copy.gridTicks);
   const added = Array.from({ length: copy.times }, (_, time) => once.map((note) => ({ ...note, startTick: note.startTick + time * apart }))).flat();
   const range = { startTick: Math.min(...added.map((note) => note.startTick)), endTick: Math.max(...added.map((note) => note.startTick + note.durationTicks)) };

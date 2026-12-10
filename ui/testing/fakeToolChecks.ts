@@ -368,9 +368,9 @@ const STRAIGHT_AFTER_IS_ON_NO_BEAT =
   'INVALID_INPUT: copy_bars with source "selection" and to_start_bar 0 puts the copy straight after the selection, so ' +
   "to_beat is 0. To start the copy on a beat, give its bar as to_start_bar too.";
 
-const STRAIGHT_AFTER = 0;
+const STRAIGHT_AFTER_BAR = 0;
 
-const isBarOrStraightAfter = (value: unknown): value is number => isWhole(value) && value >= STRAIGHT_AFTER;
+const isBarOrStraightAfter = (value: unknown): value is number => isWhole(value) && value >= STRAIGHT_AFTER_BAR;
 
 function copyChecked(fields: Fields, said: string): Checked<Unsummarised<ToolRequests["copy_bars"]>> {
   const source = fields.source ?? "bars";
@@ -389,7 +389,7 @@ function selectionBreach(fields: Fields): string | null {
   if (fields.every_track === true) return SELECTION_STAYS_ON_ITS_TRACK;
   if (fields.on_top === false) return SELECTION_GOES_ON_TOP;
   const onABeat = isBeatOrBarLine(fields.to_beat) && fields.to_beat !== BAR_LINE;
-  return fields.to_start_bar === STRAIGHT_AFTER && onABeat ? STRAIGHT_AFTER_IS_ON_NO_BEAT : null;
+  return fields.to_start_bar === STRAIGHT_AFTER_BAR && onABeat ? STRAIGHT_AFTER_IS_ON_NO_BEAT : null;
 }
 
 function selectionCopyChecked(fields: Fields, said: string): Checked<Unsummarised<ToolRequests["copy_bars"]>> {

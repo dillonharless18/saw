@@ -5,7 +5,7 @@ use std::ops::Range;
 use std::time::SystemTime;
 
 use crate::commands::{BarSpan, FILE_STAYS, clip_at_bars_words, clip_words, clip_name_as_given, span_words, split_in_words};
-use crate::bars_and_beats::{AT_THE_BAR_LINE, BarsAndBeats, BeatRefused, ticks_into_the_bar};
+use crate::bars_and_beats::{AT_THE_BAR_LINE, BarsAndBeats, BeatRefused, STRAIGHT_AFTER_BAR, ticks_into_the_bar};
 use crate::cut::Cut;
 use crate::{AudioOnto, Clip, MissingAudio, PickedAudio};
 use crate::record_input::RecordInput;
@@ -792,8 +792,6 @@ pub struct BarsCopy<'a> {
     pub summary: &'a str,
     pub on_top: bool,
 }
-
-pub(crate) const STRAIGHT_AFTER: (u32, u32) = (0, AT_THE_BAR_LINE);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NotesCopy<'a> {
@@ -2466,7 +2464,7 @@ impl Session {
             return Err(CopyError::NoTimes);
         }
         let to = match (copy.to_start_bar, copy.to_beat) {
-            STRAIGHT_AFTER => SelectionTo::StraightAfter,
+            (STRAIGHT_AFTER_BAR, AT_THE_BAR_LINE) => SelectionTo::StraightAfter,
             (bar, beat) => SelectionTo::AimedAt(self.tick_aimed_at(bar, beat, bar)?),
         };
         let span = selection_laid_out(selected, copy.grid_ticks, to, copy.times, self.latest_end());

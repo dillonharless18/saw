@@ -1,0 +1,58 @@
+# 43. A change in a plugin's window is an undo step of its whole state
+
+## Context
+
+A plugin opens in its own window, which SAW does not draw (decision 12 of
+the plugins plan). What is set there must be saved with the project and,
+by the user's word on 2026-12-08 (decision 14), be undoable. Spike 09
+found that Audio Units report window edits unevenly: Apple's generic
+window sends begin, values and end; AUDelay's own graph sends values and
+an end with no begin; one of its buttons sends a single value and nothing
+else; a preset arrives only as a change of the whole state. It offered a
+rule: a change opens a step, which closes on an end or after about 500 ms
+of quiet; a whole-state change is a step of its own; undo's own writes
+make no step; all of it in the plugin helper.
+
+The window runs in the plugin's helper, on its main thread. A control
+being dragged holds that thread in AppKit's own loop until the mouse is
+let go.
+
+## Decision
+
+- **A step carries the plugin's whole state, not parameter values.** The
+  helper keeps the last state it knows. When a step closes it reads the
+  state, and only if that differs from the last known is it an edit.
+  SAW applies each edit as one `SetTrackInstrument` with the new state,
+  so undo and redo, saving and the unsaved mark work as for any edit.
+- **Undo's own writes make no step because nothing changed,** not because
+  events are muted: after a state is set from SAW, the helper reads it
+  back as the last known, so the change it causes closes on an equal
+  state.
+- **The step rule is format-neutral** (`Steps` in `saw-plugin-host`) and
+  works on `Edit`: began, changed, ended, replaced. A format turns its
+  own reports into these; Audio Units do so with an `AUEventListener` on
+  every parameter and on `ClassInfo` and `PresentPreset`.
+- **A whole-state change closes any open step with it.** The state is
+  read after both, so a knob turned just before a preset is picked joins
+  the preset's step.
+- **The helper writes each edit as its own line,** ahead of any reply, and
+  SAW reads them on a thread of its own and takes them every 250 ms. SAW
+  never asks a helper for its edits, so it never waits on one whose
+  window is in a drag.
+- **Saving, quitting and leaving settle first.** `settle` closes any open
+  step at once and compares the state, so a change made a moment before
+  is saved and counted by the unsaved prompt.
+- **Undo of a window edit gives the running plugin its state,** rather than
+  restarting it, so its window stays open. Only if the plugin's latency or
+  tail then differs from what the engine was told is it restarted.
+
+## Consequences
+
+- A plugin that changes without telling (spike 09: a window calling
+  `AudioUnitSetParameter` without notifying) makes no step until a save,
+  quit or leave settles it; then its change is one step.
+- Reading a whole state can be large for a sampler; it happens once per
+  closed step, off the audio thread, but under the lock the helper's
+  render thread also takes, so a slow read can cost that track a slice.
+- A plugin whose latency changes from its window is restarted, which
+  closes its window.

@@ -1,12 +1,12 @@
 use std::io;
 use std::path::PathBuf;
 
-use saw_core::{PluginRef, Project, Track, TrackId};
-use saw_engine::EngineHandle;
-use saw_plugin_host::Deadline;
+use saw_core::{Command, PluginRef, Project, Session, Track, TrackId};
+use saw_engine::{EngineHandle, Instrument};
 use saw_plugin_host::link::Helper;
+use saw_plugin_host::{Deadline, Reply, Request};
 
-use crate::plugin_helper::{InAHelper, started_with_state};
+use crate::plugin_helper::{InAHelper, asked, started_with_state};
 
 pub fn stopped_notice(track: &Track) -> Option<String> {
     let plugin = track.instrument.as_ref()?;
@@ -28,14 +28,31 @@ pub struct PluginNotice {
 pub struct HelperChanges {
     pub stop: Vec<TrackId>,
     pub start: Vec<TrackId>,
+    pub restate: Vec<TrackId>,
 }
 
-pub fn helper_changes(kept: &[(TrackId, &PluginRef)], wanted: &[(TrackId, &PluginRef)]) -> HelperChanges {
-    let missing_from = |list: &[(TrackId, &PluginRef)], (track, plugin): &(TrackId, &PluginRef)| !list.iter().any(|(t, p)| t == track && p == plugin);
+type Pair<'a> = (TrackId, &'a PluginRef);
+
+fn same_plugin_in<'a>(list: &[Pair<'a>], (track, plugin): &Pair<'_>) -> Option<&'a PluginRef> {
+    list.iter().find(|(t, p)| t == track && p.id == plugin.id).map(|(_, p)| *p)
+}
+
+fn tracks_where(list: &[Pair<'_>], other: &[Pair<'_>], keep: impl Fn(Option<&PluginRef>, &PluginRef) -> bool) -> Vec<TrackId> {
+    list.iter().filter(|pair| keep(same_plugin_in(other, pair), pair.1)).map(|(track, _)| *track).collect()
+}
+
+pub fn helper_changes(kept: &[Pair<'_>], wanted: &[Pair<'_>]) -> HelperChanges {
     HelperChanges {
-        stop: kept.iter().filter(|pair| missing_from(wanted, pair)).map(|(track, _)| *track).collect(),
-        start: wanted.iter().filter(|pair| missing_from(kept, pair)).map(|(track, _)| *track).collect(),
+        stop: tracks_where(kept, wanted, |other, _| other.is_none()),
+        start: tracks_where(wanted, kept, |other, _| other.is_none()),
+        restate: tracks_where(kept, wanted, |other, plugin| other.is_some_and(|other| other.state != plugin.state)),
     }
+}
+
+pub fn edits_into(session: &mut Session, edits: Vec<(TrackId, PluginRef)>) -> bool {
+    edits.into_iter().fold(false, |any, (track, plugin)| {
+        session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(plugin) }]).is_ok() || any
+    })
 }
 
 pub fn plugins_wanted(project: &Project) -> Vec<(TrackId, &PluginRef)> {
@@ -55,8 +72,10 @@ impl HelperStart {
     }
 }
 
+type LatencyAndTail = (u32, u32);
+
 enum Helping {
-    Running(Helper),
+    Running { helper: Helper, reported: LatencyAndTail, reported_changed: bool },
     NotStarted(String),
 }
 
@@ -65,6 +84,22 @@ struct Kept {
     plugin: PluginRef,
     helping: Helping,
     told: bool,
+}
+
+fn reported(helper: &mut Helper) -> io::Result<LatencyAndTail> {
+    asked(helper, &Request::Report, |reply| match reply {
+        Reply::Report { latency_frames, tail_frames } => Some((*latency_frames, *tail_frames)),
+        _ => None,
+    })
+}
+
+fn restated(helper: &mut Helper, state: &[u8]) -> io::Result<LatencyAndTail> {
+    asked(helper, &Request::SetState { state: state.to_vec() }, |reply| matches!(reply, Reply::StateSet).then_some(()))?;
+    reported(helper)
+}
+
+fn no_window_for(track: TrackId) -> io::Error {
+    io::Error::new(io::ErrorKind::NotFound, format!("track {} has no running plugin to show", track.0))
 }
 
 pub struct PluginHelpers {
@@ -95,8 +130,9 @@ impl PluginHelpers {
         self.kept.retain(|kept| kept.track != track);
         let (helping, outcome) = match started {
             Ok((helper, instrument)) => {
+                let reported = (instrument.latency_frames(), instrument.tail_frames());
                 engine.play_through(track, Box::new(instrument));
-                (Helping::Running(helper), Ok(()))
+                (Helping::Running { helper, reported, reported_changed: false }, Ok(()))
             }
             Err(error) => {
                 engine.play_built_in(track);
@@ -113,9 +149,67 @@ impl PluginHelpers {
         for track in changes.stop {
             self.stop(track, engine);
         }
-        for track in changes.start {
+        for track in changes.restate {
+            self.restate(project, track, engine);
+        }
+        let reported_changed: Vec<TrackId> = self.kept.iter().filter(|kept| matches!(kept.helping, Helping::Running { reported_changed: true, .. })).map(|kept| kept.track).collect();
+        for track in changes.start.into_iter().chain(reported_changed) {
             let _told_of_through_newly_stopped = self.play(project, track, engine);
         }
+    }
+
+    fn restate(&mut self, project: &Project, track: TrackId, engine: &mut EngineHandle) {
+        let (Some(plugin), Some(kept)) = (plugin_of(project, track), self.kept.iter_mut().find(|kept| kept.track == track)) else { return };
+        let taken = match &mut kept.helping {
+            Helping::Running { helper, reported, .. } => restated(helper, &plugin.state).is_ok_and(|now| now == *reported),
+            Helping::NotStarted(_) => false,
+        };
+        match taken {
+            true => kept.plugin = plugin.clone(),
+            false => {
+                let _told_of_through_newly_stopped = self.play(project, track, engine);
+            }
+        }
+    }
+
+    fn running(&mut self, track: TrackId) -> io::Result<&mut Helper> {
+        match self.kept.iter_mut().find(|kept| kept.track == track).map(|kept| &mut kept.helping) {
+            Some(Helping::Running { helper, .. }) => Ok(helper),
+            _ => Err(no_window_for(track)),
+        }
+    }
+
+    pub fn open_window(&mut self, track: TrackId, title: &str) -> io::Result<()> {
+        asked(self.running(track)?, &Request::OpenWindow { title: title.to_string() }, |reply| matches!(reply, Reply::WindowOpened).then_some(()))
+    }
+
+    pub fn state_of(&mut self, track: TrackId) -> io::Result<Vec<u8>> {
+        asked(self.running(track)?, &Request::GetState, |reply| match reply {
+            Reply::State { state } => Some(state.clone()),
+            _ => None,
+        })
+    }
+
+    pub fn window_edits(&mut self) -> Vec<(TrackId, PluginRef)> {
+        let mut edits = Vec::new();
+        for kept in &mut self.kept {
+            let Helping::Running { helper, reported, reported_changed } = &mut kept.helping else { continue };
+            for edited in helper.edits() {
+                *reported_changed |= (edited.latency_frames, edited.tail_frames) != *reported;
+                kept.plugin.state = edited.state;
+                edits.push((kept.track, kept.plugin.clone()));
+            }
+        }
+        edits
+    }
+
+    pub fn settle(&mut self) -> Vec<(TrackId, PluginRef)> {
+        for kept in &mut self.kept {
+            if let Helping::Running { helper, .. } = &mut kept.helping {
+                let _a_helper_gone_is_told_of_through_newly_stopped = helper.answer(&Request::Settle);
+            }
+        }
+        self.window_edits()
     }
 
     pub fn stop(&mut self, track: TrackId, engine: &mut EngineHandle) {
@@ -127,7 +221,7 @@ impl PluginHelpers {
         let mut notices = Vec::new();
         for kept in self.kept.iter_mut().filter(|kept| !kept.told) {
             let words = match &mut kept.helping {
-                Helping::Running(helper) => match helper.has_stopped() {
+                Helping::Running { helper, .. } => match helper.has_stopped() {
                     true => the_track(project, kept.track).and_then(stopped_notice),
                     false => continue,
                 },
@@ -189,14 +283,28 @@ mod tests {
     #[test]
     fn a_plugin_newly_wanted_is_started_and_one_no_longer_wanted_is_stopped() {
         let tone = tone();
-        assert_eq!(helper_changes(&[(TrackId(1), &tone)], &[(TrackId(2), &tone)]), HelperChanges { stop: vec![TrackId(1)], start: vec![TrackId(2)] });
+        assert_eq!(
+            helper_changes(&[(TrackId(1), &tone)], &[(TrackId(2), &tone)]),
+            HelperChanges { stop: vec![TrackId(1)], start: vec![TrackId(2)], restate: Vec::new() }
+        );
     }
 
     #[test]
-    fn a_track_whose_plugin_or_its_state_changes_is_stopped_and_started_again() {
-        let (tone, louder) = (tone(), PluginRef { state: vec![2], ..tone() });
+    fn a_track_whose_plugin_changes_is_stopped_and_started_again() {
+        let tone = tone();
         let choir = PluginRef { id: "fake:choir".to_string(), ..tone.clone() };
-        assert_eq!(helper_changes(&[(TrackId(1), &tone)], &[(TrackId(1), &louder)]), HelperChanges { stop: vec![TrackId(1)], start: vec![TrackId(1)] });
-        assert_eq!(helper_changes(&[(TrackId(1), &tone)], &[(TrackId(1), &choir)]), HelperChanges { stop: vec![TrackId(1)], start: vec![TrackId(1)] });
+        assert_eq!(
+            helper_changes(&[(TrackId(1), &tone)], &[(TrackId(1), &choir)]),
+            HelperChanges { stop: vec![TrackId(1)], start: vec![TrackId(1)], restate: Vec::new() }
+        );
+    }
+
+    #[test]
+    fn a_track_whose_plugin_keeps_but_whose_state_changes_is_given_the_state() {
+        let (tone, louder) = (tone(), PluginRef { state: vec![2], ..tone() });
+        assert_eq!(
+            helper_changes(&[(TrackId(1), &tone)], &[(TrackId(1), &louder)]),
+            HelperChanges { stop: Vec::new(), start: Vec::new(), restate: vec![TrackId(1)] }
+        );
     }
 }

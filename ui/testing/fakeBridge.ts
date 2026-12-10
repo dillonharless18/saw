@@ -160,6 +160,7 @@ export function track(id: number, name: string, settings: Partial<TrackView> = {
     volume: REST_VOLUME,
     shownOnOthers: true,
     showsOthers: true,
+    plugin: null,
     clips: [clipOverBars(id, name, 1, FAKE_PROJECT_BARS, FAKE_TICKS_PER_BAR)],
     ...settings,
   };
@@ -954,6 +955,20 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async restartPlugin(trackId: number) {
       fake.restartPluginCalls.push(trackId);
     },
+    openPluginWindowCalls: [] as number[],
+    async openPluginWindow(trackId: number) {
+      fake.openPluginWindowCalls.push(trackId);
+    },
+    settlePluginsCalls: 0,
+    settledProject: null as ProjectView | null,
+    async settlePlugins(): Promise<ProjectView> {
+      fake.settlePluginsCalls += 1;
+      return fake.settledProject ?? project;
+    },
+    editInPlugin: (_project: ProjectView) => {},
+    onPluginEdited: listenedBy<ProjectView>((emit) => {
+      fake.editInPlugin = emit;
+    }),
     pickAudioCalls: 0,
     pickedInAudioPanel: { pick: 1, name: "Vox" } as AudioPicked | null,
     refusePickAudio: null as string | null,

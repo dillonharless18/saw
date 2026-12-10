@@ -25,5 +25,5 @@ fn every_dependency_is_built_only_on_macos() {
     let (everywhere, macos) = manifest.split_once(MACOS_DEPENDENCIES).expect("a macOS-only dependency table");
     let (_, everywhere_dependencies) = everywhere.split_once("[dependencies]").expect("a dependency table");
     assert_eq!(everywhere_dependencies.trim(), "");
-    assert!(macos.lines().filter(|line| !line.trim().is_empty()).all(|line| line.starts_with("objc2-")));
+    assert!(macos.lines().filter(|line| !line.trim().is_empty()).all(|line| line.starts_with("objc2-") || line.starts_with("objc2 =")));
 }

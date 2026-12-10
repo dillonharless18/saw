@@ -20,6 +20,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     onDuplicate: vi.fn(),
     onSound: vi.fn(),
     onGlide: vi.fn(),
+    onOpenPlugin: vi.fn(),
     onDelete: vi.fn(),
     onTrackSetting: vi.fn(async () => {}),
     onOthersShown: vi.fn(),
@@ -353,5 +354,25 @@ describe("the Add track menu", () => {
     expect(menu.options[0].textContent).toBe("Add track…");
     await userEvent.setup().selectOptions(menu, "drums");
     expect(onAdd).toHaveBeenCalledWith("drums");
+  });
+});
+
+describe("a track that plays a plugin", () => {
+  const withAPlugin = { tracks: [track(SYNTH, "Synth", { plugin: "au:aumu:dls :appl" }), track(BASS, "Bass", { sound: "bass" })] };
+  const openPlugin = (name: string) => screen.queryByRole("button", { name: `${name}: open plugin` });
+
+  it("shows Open plugin on its row, and a track without one doesn't", () => {
+    renderList(withAPlugin);
+
+    expect(openPlugin("Synth")?.textContent).toBe("Open plugin");
+    expect(openPlugin("Bass")).toBeNull();
+  });
+
+  it("asks to open the plugin's window when Open plugin is pressed", async () => {
+    const { onOpenPlugin } = renderList(withAPlugin);
+
+    await userEvent.setup().click(openPlugin("Synth")!);
+
+    expect(onOpenPlugin).toHaveBeenCalledWith(SYNTH);
   });
 });

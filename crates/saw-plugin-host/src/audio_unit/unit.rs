@@ -24,6 +24,9 @@ use objc2_core_foundation::{
 };
 
 use super::codes::{ComponentCodes, codes_of, frames_of, interleave, midi_of, offset_within};
+use super::listening::{Listening, turned};
+use super::window::Window;
+use crate::steps::Edit;
 use crate::plugin::{Frame, NoteAt, Plugin, Refused, Setup};
 
 type OsStatus = i32;
@@ -53,6 +56,8 @@ pub struct AudioUnitPlugin {
     list: StereoBufferList,
     sample_time: f64,
     initialised: bool,
+    listening: Option<Listening>,
+    window: Option<Window>,
 }
 
 unsafe impl Send for AudioUnitPlugin {}
@@ -150,8 +155,11 @@ impl AudioUnitPlugin {
             },
             sample_time: 0.0,
             initialised: false,
+            listening: None,
+            window: None,
         };
         plugin.prepare()?;
+        plugin.listening = Listening::on_this_thread(plugin.unit);
         Ok(plugin)
     }
 
@@ -160,6 +168,10 @@ impl AudioUnitPlugin {
             unsafe { AudioUnitSetParameter(self.unit, id, kAudioUnitScope_Global, FIRST_ELEMENT, value, IMMEDIATELY) },
             "set a parameter",
         )
+    }
+
+    pub fn turn(&mut self, id: u32, value: f32) -> Result<(), Refused> {
+        succeeded(turned(self.unit, id, value), "turn a parameter")
     }
 
     fn prepare(&mut self) -> Result<(), Refused> {
@@ -295,10 +307,26 @@ impl Plugin for AudioUnitPlugin {
     fn reset(&mut self) {
         let _a_reset_has_nothing_to_report = unsafe { AudioUnitReset(self.unit, kAudioUnitScope_Global, FIRST_ELEMENT) };
     }
+
+    fn open_window(&mut self, title: &str) -> Result<(), Refused> {
+        match &self.window {
+            Some(window) => window.shown_again(),
+            None => {
+                self.window = Some(Window::opened(self.unit, title)?);
+                Ok(())
+            }
+        }
+    }
+
+    fn edits(&mut self) -> Vec<Edit> {
+        self.listening.as_ref().map(Listening::edits).unwrap_or_default()
+    }
 }
 
 impl Drop for AudioUnitPlugin {
     fn drop(&mut self) {
+        self.window = None;
+        self.listening = None;
         if self.initialised {
             let _an_ending_has_nothing_to_report = unsafe { AudioUnitUninitialize(self.unit) };
         }

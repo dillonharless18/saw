@@ -3,20 +3,43 @@ use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread;
 
 use super::asker::Asker;
 use super::region::Region;
 use super::serve::READY;
-use crate::host::{Reply, Request};
-use crate::wire::{reply_from_line, request_line};
+use crate::host::{Edited, Reply, Request};
+use crate::wire::{edited_from_line, reply_from_line, request_line};
 
 static STARTED: AtomicU32 = AtomicU32::new(0);
 
 pub struct Helper {
     child: Child,
     to_it: ChildStdin,
-    from_it: BufReader<ChildStdout>,
+    replies: Receiver<String>,
+    edits: Receiver<Edited>,
     sample_rate: u32,
+}
+
+fn sorted(from_it: ChildStdout, replies: &Sender<String>, edits: &Sender<Edited>) {
+    for line in BufReader::new(from_it).lines() {
+        let Ok(line) = line else { return };
+        let sent = match edited_from_line(&line) {
+            Some(edited) => edits.send(edited).is_ok(),
+            None => replies.send(line).is_ok(),
+        };
+        if !sent {
+            return;
+        }
+    }
+}
+
+fn read_aside(from_it: ChildStdout) -> (Receiver<String>, Receiver<Edited>) {
+    let (send_reply, replies) = mpsc::channel();
+    let (send_edit, edits) = mpsc::channel();
+    thread::spawn(move || sorted(from_it, &send_reply, &send_edit));
+    (replies, edits)
 }
 
 fn broken(what: impl Into<String>) -> io::Error {
@@ -34,7 +57,8 @@ impl Helper {
         let started = Command::new(program).arg(&name).arg(sample_rate.to_string()).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn();
         let helper = started.and_then(|mut child| {
             let (to_it, from_it) = child.stdin.take().zip(child.stdout.take()).ok_or_else(|| broken("the helper's stdin and stdout were not piped"))?;
-            let mut helper = Helper { child, to_it, from_it: BufReader::new(from_it), sample_rate };
+            let (replies, edits) = read_aside(from_it);
+            let mut helper = Helper { child, to_it, replies, edits, sample_rate };
             match helper.read_line()?.as_str() {
                 READY => Ok(helper),
                 other => Err(broken(format!("the helper began with {other:?}"))),
@@ -59,12 +83,12 @@ impl Helper {
         reply_from_line(&line).map_err(|refused| broken(refused.0))
     }
 
+    pub fn edits(&mut self) -> Vec<Edited> {
+        self.edits.try_iter().collect()
+    }
+
     fn read_line(&mut self) -> io::Result<String> {
-        let mut line = String::new();
-        match self.from_it.read_line(&mut line)? {
-            0 => Err(io::Error::new(io::ErrorKind::UnexpectedEof, "the helper has gone")),
-            _ => Ok(line.trim_end_matches(['\n', '\r']).to_string()),
-        }
+        self.replies.recv().map_err(|_| io::Error::new(io::ErrorKind::UnexpectedEof, "the helper has gone"))
     }
 }
 

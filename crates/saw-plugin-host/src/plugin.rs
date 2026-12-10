@@ -1,5 +1,7 @@
 use std::fmt;
 
+use crate::steps::Edit;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoteEvent {
     On { pitch: u8, velocity: u8 },
@@ -62,4 +64,12 @@ pub trait Plugin: Send {
     fn latency_frames(&self) -> u32;
     fn tail_frames(&self) -> u32;
     fn reset(&mut self);
+
+    fn open_window(&mut self, _title: &str) -> Result<(), Refused> {
+        Err(Refused("this plugin has no window".to_string()))
+    }
+
+    fn edits(&mut self) -> Vec<Edit> {
+        Vec::new()
+    }
 }

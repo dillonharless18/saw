@@ -1,6 +1,6 @@
 use std::fmt::Write;
 
-use crate::host::{Reply, Request};
+use crate::host::{Edited, Reply, Request};
 use crate::plugin::{NoteAt, NoteEvent, Refused};
 
 const OFF: u32 = 0;
@@ -33,6 +33,11 @@ const GET_STATE: &str = "get-state";
 const SET_STATE: &str = "set-state";
 const RESET: &str = "reset";
 const REPORT: &str = "report";
+const OPEN_WINDOW: &str = "open-window";
+const SETTLE: &str = "settle";
+const WINDOW_OPENED: &str = "window-opened";
+const SETTLED: &str = "settled";
+const EDITED: &str = "edited";
 const LOADED: &str = "loaded";
 const STATE: &str = "state";
 const STATE_SET: &str = "state-set";
@@ -68,6 +73,8 @@ pub fn request_line(request: &Request) -> String {
         Request::SetState { state } => format!("{SET_STATE} {}", hex(state)),
         Request::Reset => RESET.to_string(),
         Request::Report => REPORT.to_string(),
+        Request::OpenWindow { title } => format!("{OPEN_WINDOW} {}", on_one_line(title)),
+        Request::Settle => SETTLE.to_string(),
     }
 }
 
@@ -79,6 +86,8 @@ pub fn request_from_line(line: &str) -> Result<Request, Refused> {
         (SET_STATE, state) => Ok(Request::SetState { state: bytes_of(state)? }),
         (RESET, "") => Ok(Request::Reset),
         (REPORT, "") => Ok(Request::Report),
+        (OPEN_WINDOW, title) => Ok(Request::OpenWindow { title: title.to_string() }),
+        (SETTLE, "") => Ok(Request::Settle),
         _ => Err(Refused(format!("{line:?} is no request"))),
     }
 }
@@ -91,6 +100,8 @@ pub fn reply_line(reply: &Reply) -> String {
         Reply::Reset => RESET.to_string(),
         Reply::Report { latency_frames, tail_frames } => format!("{REPORT} {latency_frames} {tail_frames}"),
         Reply::Refused { reason } => format!("{REFUSED} {}", on_one_line(reason)),
+        Reply::WindowOpened => WINDOW_OPENED.to_string(),
+        Reply::Settled => SETTLED.to_string(),
     }
 }
 
@@ -111,6 +122,19 @@ pub fn reply_from_line(line: &str) -> Result<Reply, Refused> {
         (RESET, "") => Ok(Reply::Reset),
         (REPORT, rest) => latency_and_tail(rest),
         (REFUSED, reason) => Ok(Reply::Refused { reason: reason.to_string() }),
+        (WINDOW_OPENED, "") => Ok(Reply::WindowOpened),
+        (SETTLED, "") => Ok(Reply::Settled),
         _ => Err(Refused(format!("{line:?} is no reply"))),
     }
+}
+
+pub fn edited_line(edited: &Edited) -> String {
+    format!("{EDITED} {} {} {}", edited.latency_frames, edited.tail_frames, hex(&edited.state))
+}
+
+pub fn edited_from_line(line: &str) -> Option<Edited> {
+    let (EDITED, rest) = word_and_rest(line) else { return None };
+    let mut parts = rest.splitn(3, ' ');
+    let (latency, tail, state) = (parts.next()?, parts.next()?, parts.next().unwrap_or(""));
+    Some(Edited { state: bytes_of(state).ok()?, latency_frames: latency.parse().ok()?, tail_frames: tail.parse().ok()? })
 }

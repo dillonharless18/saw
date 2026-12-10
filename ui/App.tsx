@@ -8,6 +8,7 @@ import {
   clearedIf,
   clearedIfStartsWith,
   hasUnsavedWork,
+  playsAPlugin,
   latestStepOf,
   onScreenOf,
   proposedTracksOf,
@@ -416,13 +417,23 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [leaving, setLeaving] = useState<LeavingRequest | null>(null);
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const [savingToLeave, setSavingToLeave] = useState(false);
+  const askOrGo = useCallback((stillUnsaved: boolean, then: () => void) => {
+    if (!stillUnsaved) return then();
+    setLeaveError(null);
+    setLeaving((already) => askedToLeave(already, leavingRequest(then)));
+  }, []);
   const leave = useCallback(
     (then: () => void) => {
-      if (!unsaved) return then();
-      setLeaveError(null);
-      setLeaving((already) => askedToLeave(already, leavingRequest(then)));
+      if (!playsAPlugin(whole)) return askOrGo(unsaved, then);
+      bridge
+        .settlePlugins()
+        .then((settled) => {
+          setWhole(settled);
+          askOrGo(hasUnsavedWork(settled, conversationWaitingForFirstSave), then);
+        })
+        .catch(() => askOrGo(unsaved, then));
     },
-    [unsaved],
+    [askOrGo, bridge, whole, unsaved, conversationWaitingForFirstSave],
   );
 
   const projectWorkUnderWay = useRef(false);
@@ -565,6 +576,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         setPluginStopped(stopped);
         setNotice(stopped.notice);
       }),
+    [bridge],
+  );
+  useEffect(() => bridge.onPluginEdited(setWhole), [bridge]);
+  const openPlugin = useCallback(
+    (trackId: number) => {
+      bridge.openPluginWindow(trackId).catch((error) => setNotice(messageOf(error)));
+    },
     [bridge],
   );
   const restartPlugin = useCallback(
@@ -1424,6 +1442,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onDuplicate={duplicateTrack}
               onSound={setTrackSound}
               onGlide={setGlideTime}
+              onOpenPlugin={openPlugin}
               onDelete={deleteTrack}
               onTrackSetting={setTrackSetting}
               onOthersShown={setOthersShown}

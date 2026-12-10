@@ -30,7 +30,7 @@ fn unexpected(reply: Reply) -> io::Error {
     io::Error::other(words)
 }
 
-fn asked<T>(helper: &mut Helper, request: &Request, wanted: impl FnOnce(&Reply) -> Option<T>) -> io::Result<T> {
+pub(crate) fn asked<T>(helper: &mut Helper, request: &Request, wanted: impl FnOnce(&Reply) -> Option<T>) -> io::Result<T> {
     let reply = helper.answer(request)?;
     wanted(&reply).ok_or_else(|| unexpected(reply))
 }

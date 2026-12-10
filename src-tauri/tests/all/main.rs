@@ -13,3 +13,4 @@ mod helper_deadline;
 mod helper_plays;
 #[cfg(target_os = "macos")]
 mod plugin_tracks;
+mod plugin_windows;

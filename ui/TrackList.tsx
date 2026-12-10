@@ -40,6 +40,7 @@ export interface TrackListProps {
   onDuplicate(trackId: number): void;
   onSound(trackId: number, sound: Sound): void;
   onGlide(trackId: number, ms: number): void;
+  onOpenPlugin(trackId: number): void;
   onDelete(trackId: number): void;
   onTrackSetting(trackId: number, setting: TrackSetting): Promise<void>;
   onOthersShown(othersShown: boolean): void;
@@ -144,6 +145,7 @@ interface TrackHeadProps {
   onRename: TrackListProps["onRename"];
   onSound: TrackListProps["onSound"];
   onGlide: TrackListProps["onGlide"];
+  onOpenPlugin: TrackListProps["onOpenPlugin"];
 }
 
 type TrackNameProps = Pick<
@@ -176,7 +178,7 @@ function TrackName({ track, isShown, isRenaming, onShow, onStartRename, onRename
   );
 }
 
-function TrackHead({ track, isProposed, sounds, onSound, onGlide, ...naming }: TrackHeadProps) {
+function TrackHead({ track, isProposed, sounds, onSound, onGlide, onOpenPlugin, ...naming }: TrackHeadProps) {
   return (
     <>
       <div className="track-head">
@@ -192,9 +194,24 @@ function TrackHead({ track, isProposed, sounds, onSound, onGlide, ...naming }: T
           </span>
         )}
         <TrackSound track={track} sounds={sounds} onSound={onSound} />
+        {track.plugin !== null && <OpenPlugin track={track} onOpenPlugin={onOpenPlugin} />}
       </div>
       {playsOneNoteAtATime(track, sounds) && <GlideField track={track} onGlide={onGlide} />}
     </>
+  );
+}
+
+function OpenPlugin({ track, onOpenPlugin }: Pick<TrackHeadProps, "track" | "onOpenPlugin">) {
+  return (
+    <button
+      type="button"
+      className="quiet track-plugin"
+      aria-label={`${track.name}: open plugin`}
+      title={`Open the plugin ${track.name} plays through, in its own window. What you set there is saved with the project.`}
+      onClick={clickGivingKeysBack(() => onOpenPlugin(track.id))}
+    >
+      Open plugin
+    </button>
   );
 }
 
@@ -438,7 +455,7 @@ function RowTools({ name, several, onDuplicate, onStartRename, onDelete }: RowTo
 interface TrackRowProps
   extends Pick<
       TrackListProps,
-      "restVolume" | "sounds" | "onRename" | "onSound" | "onGlide" | "onTrackSetting" | "sliders" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip"
+      "restVolume" | "sounds" | "onRename" | "onSound" | "onGlide" | "onOpenPlugin" | "onTrackSetting" | "sliders" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip"
     >,
     Pick<TrackHeadProps, "track" | "isShown" | "isProposed" | "isRenaming" | "onStartRename" | "onRenamed"> {
   several: boolean;
@@ -516,6 +533,7 @@ export function TrackList({
   onDuplicate,
   onSound,
   onGlide,
+  onOpenPlugin,
   onDelete,
   onTrackSetting,
   onOthersShown,
@@ -556,6 +574,7 @@ export function TrackList({
             onDuplicate={onDuplicate}
             onSound={onSound}
             onGlide={onGlide}
+            onOpenPlugin={onOpenPlugin}
             onDelete={onDelete}
             onTrackSetting={onTrackSetting}
             sliders={sliders}

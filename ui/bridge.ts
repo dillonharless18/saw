@@ -112,6 +112,7 @@ export interface TrackView {
   volume: FaderLevel;
   shownOnOthers: boolean;
   showsOthers: boolean;
+  plugin: string | null;
   clips: ClipView[];
 }
 
@@ -553,6 +554,9 @@ export interface Bridge {
   onExportFinished(callback: (notice: string) => void): Unsubscribe;
   onPluginStopped(callback: (stopped: PluginStopped) => void): Unsubscribe;
   restartPlugin(trackId: TrackId): Promise<void>;
+  openPluginWindow(trackId: TrackId): Promise<void>;
+  settlePlugins(): Promise<ProjectView>;
+  onPluginEdited(callback: (project: ProjectView) => void): Unsubscribe;
   pickAudio(): Promise<AudioPicked | null>;
   importAudio(pick: AudioPick, trackId: TrackId | null, bar: number): Promise<EditResult>;
   audioPeaks(fileKey: AudioFileKey): Promise<PeaksView | null>;
@@ -671,6 +675,9 @@ export const tauriBridge: Bridge = {
   onExportFinished: (callback) => subscribe<string>("export-finished", callback),
   onPluginStopped: (callback) => subscribe<PluginStopped>("plugin-stopped", callback),
   restartPlugin: (trackId) => invoke<void>("restart_plugin", { track: trackId }),
+  openPluginWindow: (trackId) => invoke<void>("open_plugin_window", { track: trackId }),
+  settlePlugins: () => invoke<ProjectView>("settle_plugins"),
+  onPluginEdited: (callback) => subscribe<ProjectView>("plugin-edited", callback),
   pickAudio: () => invoke<AudioPicked | null>("pick_audio"),
   importAudio: (pick, trackId, bar) => invoke<EditResult>("import_audio", { pick, trackId, bar }),
   audioPeaks: (fileKey) => invoke<PeaksView | null>("audio_peaks", { fileKey }),

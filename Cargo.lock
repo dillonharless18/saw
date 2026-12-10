@@ -3244,6 +3244,7 @@ dependencies = [
 name = "saw-plugin-host"
 version = "0.1.0"
 dependencies = [
+ "objc2",
  "objc2-audio-toolbox",
  "objc2-core-audio-types",
  "objc2-core-foundation",

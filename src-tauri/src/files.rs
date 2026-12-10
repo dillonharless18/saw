@@ -151,6 +151,7 @@ pub(crate) fn save_project(
 }
 
 fn save_in(state: &AppState, folder: PathBuf) -> Result<NamedProject, String> {
+    crate::plugin_tracks::settled_in(state)?;
     let name = storage::project_name(&folder);
     let saved_before = known_folder(state)?;
     let (project, point) = end_drag_and_copy_to_save(&mut *lock(&state.session, "session")?);

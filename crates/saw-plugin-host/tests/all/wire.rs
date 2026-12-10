@@ -1,4 +1,4 @@
-use saw_plugin_host::{NoteAt, NoteEvent, Reply, Request, note_from_words, note_words, reply_from_line, reply_line, request_from_line, request_line};
+use saw_plugin_host::{Edited, NoteAt, NoteEvent, Reply, Request, edited_from_line, edited_line, note_from_words, note_words, reply_from_line, reply_line, request_from_line, request_line};
 
 #[test]
 fn a_note_packed_into_words_unpacks_to_itself() {
@@ -28,6 +28,9 @@ fn every_request_written_as_a_line_reads_back_the_same() {
         Request::SetState { state: Vec::new() },
         Request::Reset,
         Request::Report,
+        Request::OpenWindow { title: "Lead synth".to_string() },
+        Request::OpenWindow { title: String::new() },
+        Request::Settle,
     ];
     for request in requests {
         let line = request_line(&request);
@@ -46,6 +49,8 @@ fn every_reply_written_as_a_line_reads_back_the_same() {
         Reply::Reset,
         Reply::Report { latency_frames: 64, tail_frames: 48_000 },
         Reply::Refused { reason: "no plugin is loaded".to_string() },
+        Reply::WindowOpened,
+        Reply::Settled,
     ];
     for reply in replies {
         let line = reply_line(&reply);
@@ -72,4 +77,27 @@ fn a_line_that_is_no_reply_is_refused_in_words() {
     for (line, words) in [("bow", "\"bow\" is no reply"), ("report 1", "\"1\" is not a latency and a tail"), ("report a b", "\"a b\" is not a latency and a tail"), ("state zz", "\"zz\" is not hex bytes")] {
         assert_eq!(reply_from_line(line).map_err(|refused| refused.to_string()), Err(words.to_string()));
     }
+}
+
+#[test]
+fn an_edit_written_as_a_line_reads_back_the_same_and_is_no_reply() {
+    for state in [vec![0x00, 0x3f, 0xff], Vec::new()] {
+        let edited = Edited { state, latency_frames: 96, tail_frames: 4800 };
+        let line = edited_line(&edited);
+        assert_eq!(edited_from_line(&line), Some(edited));
+        assert!(reply_from_line(&line).is_err(), "{line:?}");
+    }
+}
+
+#[test]
+fn a_reply_is_no_edit() {
+    assert_eq!(edited_from_line(&reply_line(&Reply::State { state: vec![1] })), None);
+    assert_eq!(edited_from_line("edited 0 0 zz"), None);
+    assert_eq!(edited_from_line("edited ab"), None);
+}
+
+#[test]
+fn a_window_title_over_two_lines_is_sent_as_one() {
+    let line = request_line(&Request::OpenWindow { title: "Lead\nsynth".to_string() });
+    assert_eq!(request_from_line(&line), Ok(Request::OpenWindow { title: "Lead synth".to_string() }));
 }

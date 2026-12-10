@@ -366,6 +366,7 @@ struct TrackView {
     volume: f32,
     shown_on_others: bool,
     shows_others: bool,
+    plugin: Option<String>,
     clips: Vec<ClipView>,
 }
 
@@ -431,6 +432,7 @@ impl TrackView {
             volume: track.volume,
             shown_on_others: track.shown_on_others,
             shows_others: track.shows_others,
+            plugin: track.instrument.as_ref().map(|plugin| plugin.id.clone()),
             clips: project.clips_on(track).into_iter().map(|on| ClipView::of(project, on, missing)).collect(),
         }
     }
@@ -1014,7 +1016,7 @@ fn sequence_of(session: &Session, audio: &AudioPool, sample_rate: u32) -> Sequen
     Sequence::from_project_with_audio(&audible, sample_rate, &regions)
 }
 
-fn play_session(state: &AppState, session: &Session) -> Result<(), String> {
+pub(crate) fn play_session(state: &AppState, session: &Session) -> Result<(), String> {
     let audio = lock(&state.audio, "audio")?.clone();
     let sequence = sequence_of(session, &audio, state.sample_rate);
     let mut plugins = lock(&state.plugins, "plugins")?;
@@ -1427,6 +1429,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             toggle_playback,
             plugin_tracks::restart_plugin,
+            plugin_tracks::open_plugin_window,
+            plugin_tracks::settle_plugins,
             recorder::record,
             dictating::start_dictation,
             dictating::stop_dictation,
@@ -1892,8 +1896,9 @@ mod tests {
         assert_eq!(keys_of(&project["cycleRange"]), ["endTick", "startTick"]);
         assert_eq!(
             keys_of(&project["tracks"][0]),
-            ["clips", "glideMs", "id", "muted", "name", "pan", "reverbSend", "shownOnOthers", "showsOthers", "soloed", "sound", "volume"]
+            ["clips", "glideMs", "id", "muted", "name", "pan", "plugin", "reverbSend", "shownOnOthers", "showsOthers", "soloed", "sound", "volume"]
         );
+        assert!(project["tracks"][0]["plugin"].is_null());
         assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["endTick", "id", "kind", "lengthTicks", "loopEndTick", "name", "offsetTicks", "startTick", "waveform"]);
         assert_eq!(keys_of(&project["sounds"][0]), ["highPitch", "id", "kit", "lowPitch", "name", "oneNoteAtATime"]);
         assert_eq!(keys_of(&project["pads"][0]), ["name", "pitch"]);
@@ -1902,6 +1907,15 @@ mod tests {
             ["clipId", "durationTicks", "noteId", "pitch", "startTick", "trackId", "velocity"]
         );
         assert!(project["key"].is_null() && project["proposal"].is_null() && project["redoStep"].is_null());
+    }
+
+    #[test]
+    fn a_track_playing_a_plugin_tells_the_page_its_id() {
+        let mut session = demo_session();
+        let track = session.project().tracks()[0].id;
+        let plugin = saw_core::PluginRef { id: "au:aumu:dls :appl".to_string(), state: vec![1] };
+        session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(plugin) }]).expect("the plugin is set");
+        assert_eq!(page_json(ProjectView::of(&session))["tracks"][0]["plugin"], "au:aumu:dls :appl");
     }
 
     #[test]

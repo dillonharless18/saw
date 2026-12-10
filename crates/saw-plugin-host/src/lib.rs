@@ -6,9 +6,11 @@ mod host;
 #[cfg(target_os = "macos")]
 pub mod link;
 mod plugin;
+mod steps;
 mod wire;
 
 pub use deadline::Deadline;
-pub use host::{Format, Host, Load, Reply, Request};
+pub use host::{Edited, Format, Host, Load, Pump, Reply, Request, no_pump};
+pub use steps::{Edit, QUIET_CLOSES_A_STEP, Steps};
 pub use plugin::{BlockTooLong, Frame, NoteAt, NoteEvent, Plugin, Refused, Setup};
-pub use wire::{note_from_words, note_words, reply_from_line, reply_line, request_from_line, request_line};
+pub use wire::{edited_from_line, edited_line, note_from_words, note_words, reply_from_line, reply_line, request_from_line, request_line};

@@ -11,6 +11,9 @@ const QUIT_REQUESTED: &str = "quit-requested";
 pub(crate) const MENU_ID: &str = "quit";
 
 fn has_unsaved_work(app: &AppHandle) -> bool {
+    if let Err(error) = crate::plugin_tracks::settled(app) {
+        eprintln!("changes made in plugins' windows were not counted before quitting: {error}");
+    }
     let state = app.state::<AppState>();
     has_unsaved_work_in(&state.session, &state.where_saved)
 }

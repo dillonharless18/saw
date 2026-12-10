@@ -117,6 +117,8 @@ const NO_PROPOSED_TRACKS: number[] = [];
 export const proposedTracksOf = (whole: ProjectView | null): number[] =>
   whole?.proposal?.parts.map((part) => part.trackId) ?? NO_PROPOSED_TRACKS;
 
+export const playsAPlugin = (project: ProjectView | null) => project?.tracks.some((track) => track.plugin !== null) ?? false;
+
 export const hasUnsavedWork = (project: ProjectView | null, conversationWaitingForFirstSave: boolean) =>
   (project?.unsaved ?? false) || conversationWaitingForFirstSave;
 

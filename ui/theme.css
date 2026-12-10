@@ -589,6 +589,12 @@ button:disabled {
   flex: none;
 }
 
+.track-plugin {
+  flex: none;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .track-add {
   align-self: flex-start;
 }

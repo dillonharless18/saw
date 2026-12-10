@@ -1,5 +1,6 @@
 import type { ToolOutcome } from "../model/chat";
 import type { ToolCall } from "../model/provider";
+import type { ChatToolName } from "../model/tools";
 
 type ToolInput = Record<string, unknown>;
 
@@ -101,7 +102,7 @@ const byOperation =
 
 const THE_VIEW = step(CHANGING, "the view");
 
-const ACTIVITY: Record<string, Describe> = {
+const ACTIVITY: Record<ChatToolName, Describe> = {
   read_region: (input) => step(READING, barRange(input)),
   write_notes: (input) => step(WRITING, `${input.track}, ${barRange(input)}`),
   transform_notes: (input) =>
@@ -117,11 +118,13 @@ const ACTIVITY: Record<string, Describe> = {
   set_aside_proposals: (input) =>
     input.operation === "bring_back" ? step(BRINGING_BACK, "a proposal set aside") : step(LOOKING, "at the proposals set aside"),
   propose_lyrics: () => step(SHOWING, "lyrics"),
+  lyrics_list: () => step(USING, "lyrics_list"),
 };
 
+export const hasWordedStep = (name: string): name is ChatToolName => Object.hasOwn(ACTIVITY, name);
+
 function stepOf(call: ToolCall): Step {
-  const describe = Object.hasOwn(ACTIVITY, call.name) ? ACTIVITY[call.name] : null;
-  return describe ? describe((call.input ?? {}) as ToolInput) : step(USING, call.name);
+  return hasWordedStep(call.name) ? ACTIVITY[call.name]((call.input ?? {}) as ToolInput) : step(USING, call.name);
 }
 
 export function describeToolCall(call: ToolCall): string {

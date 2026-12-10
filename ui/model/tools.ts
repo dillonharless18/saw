@@ -39,6 +39,7 @@ import {
   SWITCH,
   TRACK_OPERATIONS,
   UNCHANGED,
+  type ToolName,
 } from "./toolRequests";
 
 const NO_STEP = "none";
@@ -1201,6 +1202,8 @@ export interface ToolWiring {
   lyricsKept: () => readonly LyricsCard[];
   onMakeLyricsCurrent: (card: number, lyrics: Lyrics) => void;
 }
+
+export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list";
 
 export function claudeTools({
   bridge,

@@ -6,6 +6,7 @@ import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
 import { changeClipTool, changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, pickVariationTool, readRegionTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
 import { TRANSFORM_OPERATION_TABLE } from "../testing/fakeToolChecks";
 import { SYSTEM_PROMPT } from "../chat/systemPrompt";
+import { hasWordedStep } from "../chat/toolActivity";
 
 describe("the read_region tool", () => {
   it("reads the bars the model names", async () => {
@@ -1660,6 +1661,10 @@ describe("every tool the model is offered", () => {
 
   it("ends with the tool for proposals set aside", () => {
     expect(tools.at(-1)?.spec.name).toBe("set_aside_proposals");
+  });
+
+  it.each(tools.map((tool) => tool.spec.name))("%s has its own step in the chat's activity line", (name) => {
+    expect(hasWordedStep(name)).toBe(true);
   });
 
   it.each(tools.map((tool) => [tool.spec.name, tool.spec.inputSchema] as const))(

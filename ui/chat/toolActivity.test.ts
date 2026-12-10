@@ -114,6 +114,11 @@ describe("what the panel says Claude is doing while a tool runs", () => {
     expect(describeToolCall(call("toString", {}))).toBe("Using toString…");
   });
 
+  it("known bug 94: the Lyrics list's step reads the tool's raw name", () => {
+    expect(describeToolCall(call("lyrics_list", { operation: "list" }))).toBe("Using lyrics_list…");
+    expect(stepWorded(call("lyrics_list", { operation: "make_current" }), "done")).toBe("Used lyrics_list");
+  });
+
   it("describes a call that came with no input", () => {
     expect(describeToolCall(call("set_project", null))).toBe("Changing the project…");
   });

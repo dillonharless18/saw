@@ -187,6 +187,51 @@ fn a_load_at_a_new_tempo_keeps_a_playing_region_reading_on_at_its_own_speed() {
     assert_eq!(heard, read_on);
 }
 
+const FASTER_BPM: f64 = 160.0;
+
+struct AcrossATempoChange {
+    heard: Vec<f32>,
+    clip_ends: usize,
+}
+
+fn a_one_bar_clip_playing_through_a_change_to(bpm: f64) -> AcrossATempoChange {
+    let mut arranged = tracks(1, (0, 4));
+    let audio = steady(2 * BAR_FRAMES);
+    let regions = [region(arranged.tracks[0], (0, 1), &audio, 0)];
+    let (mut handle, mut processor) = playing(&arranged.project, &regions);
+    render(&mut processor, PART_WAY);
+    let playhead = arranged.project.tick_at_frame(PART_WAY as u64, SAMPLE_RATE);
+
+    arranged.project.apply(Command::SetTempo { bpm }).unwrap();
+    handle.load(sequence(&arranged.project, &regions));
+    let carried_to = arranged.project.frame_at_tick(playhead, SAMPLE_RATE);
+    let clip_ends = (arranged.project.frame_at_tick(BAR, SAMPLE_RATE) - carried_to) as usize;
+    AcrossATempoChange { heard: lefts(&render(&mut processor, 2 * BAR_FRAMES)), clip_ends }
+}
+
+#[test]
+fn a_region_kept_across_a_load_at_a_slower_tempo_is_silent_from_its_clips_end_after_its_fade() {
+    let AcrossATempoChange { heard, clip_ends } = a_one_bar_clip_playing_through_a_change_to(SLOWER_BPM);
+    let (sounding, after) = heard.split_at(clip_ends);
+    let last_at_full = sounding.iter().rposition(|s| *s == STEADY).unwrap();
+    let fall = clip_ends - last_at_full;
+
+    assert!(sounding[..=last_at_full].iter().all(|s| *s == STEADY));
+    assert!((SHORTEST_EDGE_FADE..=LONGEST_EDGE_FADE).contains(&fall), "falls over {fall} frames");
+    assert!(falls_steadily(&sounding[last_at_full..]));
+    assert!(after.iter().all(|s| *s == 0.0), "heard past the clip's end");
+}
+
+#[test]
+fn a_region_kept_across_a_load_at_a_faster_tempo_sounds_up_to_its_clips_end() {
+    let AcrossATempoChange { heard, clip_ends } = a_one_bar_clip_playing_through_a_change_to(FASTER_BPM);
+    let (sounding, after) = heard.split_at(clip_ends);
+
+    assert!(sounding[..clip_ends - LONGEST_EDGE_FADE].iter().all(|s| *s == STEADY), "stopped before the clip's end");
+    assert!(sounding[clip_ends - 1] > 0.0);
+    assert!(after.iter().all(|s| *s == 0.0));
+}
+
 #[test]
 fn a_region_rises_into_its_start_and_falls_into_its_end_each_within_two_to_five_ms() {
     let arranged = tracks(1, (0, 4));

@@ -28,6 +28,8 @@ pub struct SequenceRegion {
     pub buffer: SampleBuffer,
     pub start_frame: u64,
     pub end_frame: u64,
+    pub clip_end_frame: u64,
+    pub audio_end: usize,
     pub follows: Option<RegionKey>,
     pub runs_on: bool,
 }
@@ -39,6 +41,11 @@ impl SequenceRegion {
 
     pub fn source_end(&self) -> usize {
         self.source_at(self.end_frame)
+    }
+
+    pub fn source_end_for(&self, read_at: usize, frame: u64) -> usize {
+        let left_in_the_clip = self.clip_end_frame.saturating_sub(frame) as usize;
+        read_at.saturating_add(left_in_the_clip).min(self.audio_end)
     }
 
     pub fn started_before_and_plays_at(&self, frame: u64) -> bool {
@@ -69,7 +76,8 @@ struct Placed {
 fn in_frames(region: &AudioRegion, frame_at: impl Fn(u64) -> u64, level_slot: usize) -> Option<Placed> {
     let start_frame = frame_at(region.start_tick);
     let in_the_buffer = region.buffer.frames().len().saturating_sub(region.source_start);
-    let audio_end = start_frame + region.source_frames.min(in_the_buffer) as u64;
+    let audio_frames = region.source_frames.min(in_the_buffer);
+    let audio_end = start_frame + audio_frames as u64;
     let its_end = frame_at(region.end_tick);
     let end_frame = its_end.min(audio_end);
     (end_frame > start_frame).then(|| Placed {
@@ -83,6 +91,8 @@ fn in_frames(region: &AudioRegion, frame_at: impl Fn(u64) -> u64, level_slot: us
             buffer: region.buffer.clone(),
             start_frame,
             end_frame,
+            clip_end_frame: its_end,
+            audio_end: region.source_start + audio_frames,
             follows: None,
             runs_on: false,
         },
@@ -186,6 +196,17 @@ mod tests {
 
         assert_eq!(region.source_at(25), 10);
         assert_eq!(region.source_end(), 25);
+    }
+
+    #[test]
+    fn a_voice_reading_in_step_stops_where_the_region_ends_and_one_out_of_step_at_its_clips_end_frame_unless_its_audio_runs_out_first() {
+        let buffer = audio();
+        let region = &in_frames_of(&[on(TRACK, 10, 20, &buffer, 5, AUDIO)])[0];
+
+        assert_eq!(region.source_end_for(region.source_at(25), 25), region.source_end());
+        assert_eq!(region.source_end_for(3, 25), 3 + 15);
+        assert_eq!(region.source_end_for(90, 25), AUDIO);
+        assert_eq!(region.source_end_for(30, 40), 30);
     }
 
     #[test]

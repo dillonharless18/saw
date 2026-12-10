@@ -54,8 +54,8 @@ impl Reading {
         self.route = self.route.moved_to(region.level_slot);
     }
 
-    fn reads_on_in(&self, region: &SequenceRegion) -> bool {
-        self.held && region.source_end() > self.read_at
+    fn reads_on_in(&self, region: &SequenceRegion, frame: u64) -> bool {
+        self.held && region.source_end_for(self.read_at, frame) > self.read_at
     }
 
     fn in_step_with(&self, region: &SequenceRegion, frame: u64) -> bool {
@@ -63,9 +63,9 @@ impl Reading {
     }
 
     fn kept_as(&mut self, region: Option<&SequenceRegion>, frame: u64, rerouted: impl Fn(Route, u32) -> Route) {
-        match region.filter(|region| self.reads_on_in(region)) {
+        match region.filter(|region| self.reads_on_in(region, frame)) {
             Some(region) => {
-                self.source_end = region.source_end();
+                self.source_end = region.source_end_for(self.read_at, frame);
                 self.runs_on = region.runs_on && self.in_step_with(region, frame);
                 self.route = self.route.moved_to(region.level_slot);
             }
@@ -388,6 +388,11 @@ mod tests {
         assert_eq!((reading.held, reading.route), (false, Route::Leftover(Gains::both(0.5))));
     }
 
+    fn ends_at(region: &mut SequenceRegion, frame: u64) {
+        region.end_frame = frame;
+        region.clip_end_frame = frame;
+    }
+
     #[test]
     fn a_kept_voice_takes_its_regions_new_end_and_slot_and_one_cut_short_behind_it_is_released() {
         let buffer = loud();
@@ -396,10 +401,10 @@ mod tests {
         player.start(&regions[0], 100, heard_at(&AT_REST));
 
         regions[0].level_slot = 2;
-        regions[0].end_frame = 500;
+        ends_at(&mut regions[0], 500);
         player.retain(&regions, 100, every_track_rerouted(Some(2), &[Gains::UNITY]));
         let kept = player.voices[0].reading.as_ref().map(|r| (r.held, r.source_end, r.route));
-        regions[0].end_frame = 100;
+        ends_at(&mut regions[0], 100);
         player.retain(&regions, 100, every_track_rerouted(Some(2), &[Gains::UNITY]));
         let cut_short = player.voices[0].reading.as_ref().map(|r| r.held);
 

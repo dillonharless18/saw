@@ -2,10 +2,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::storage::{StorageError, UNTITLED, Writing, write_and_flush_to_disk, write_into_folder};
-use crate::{Project, TrackId, midi_file};
+use crate::{Project, ReverbSend, TrackId, midi_file};
 
 const MIDI_ENDING: &str = "mid";
 const STEM_ENDING: &str = "wav";
+const REVERB_STEM_NAME: &str = "Reverb";
 const NOT_IN_A_FILE_NAME: [char; 3] = ['/', '\\', ':'];
 const IN_THEIR_PLACE: char = '-';
 const EXPORTING: Writing = Writing { a_folder: "a folder", place_words: "the export folder", retry_words: "export again" };
@@ -27,6 +28,21 @@ pub struct StemToWrite {
 pub fn stems(project: &Project) -> Vec<StemToWrite> {
     let numbered = project.tracks().iter().zip(1..);
     numbered.map(|(track, number)| StemToWrite { track: track.id, file_name: stem_file_name(number, &track.name) }).collect()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReverbStemToWrite {
+    pub sending: Vec<TrackId>,
+    pub file_name: String,
+}
+
+pub fn reverb_stem(project: &Project) -> Option<ReverbStemToWrite> {
+    let tracks = project.tracks();
+    let a_send_is_up = tracks.iter().any(|track| track.reverb_send != ReverbSend::NONE);
+    a_send_is_up.then(|| ReverbStemToWrite {
+        sending: tracks.iter().map(|track| track.id).collect(),
+        file_name: stem_file_name(tracks.len() + 1, REVERB_STEM_NAME),
+    })
 }
 
 fn safe_for_a_file(name: &str) -> String {

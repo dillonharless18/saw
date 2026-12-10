@@ -77,7 +77,10 @@ pub use keyboard::{FakeKeyboard, InputId, KeptOpen, KeyboardInput, Keyboards, Ke
 pub use live::LiveKeys;
 pub use mic::DefaultMic;
 pub use midi::{KeyEvent, MidiReader};
-pub use offline::{RENDER_SAMPLE_RATE, Render, most_frames_a_stem_runs, render_offline, render_stem, render_stem_into, render_stem_playing_through_into, render_stems, render_to_the_end, render_to_the_end_playing_through};
+pub use offline::{
+    RENDER_SAMPLE_RATE, Render, most_frames_a_stem_runs, render_offline, render_reverb_stem, render_reverb_stem_into, render_reverb_stem_playing_through_into, render_stem,
+    render_stem_into, render_stem_playing_through_into, render_stems, render_to_the_end, render_to_the_end_playing_through,
+};
 pub use peaks::{FRAMES_A_PEAK, Peak, peaks_of};
 pub use pool::{AudioId, AudioPool, FilePeaks, FileToRead, READERS_AT_ONCE, Reading};
 pub use recording::{Recorded, RecordedNote, RecordedNotes};
@@ -296,6 +299,10 @@ impl TrackMix {
         TrackMix { send, ..self }
     }
 
+    fn only_sending(self) -> TrackMix {
+        TrackMix { panning: Gains::SILENT, ..self }
+    }
+
     fn gains(&self) -> Gains {
         self.panning * self.level
     }
@@ -356,6 +363,15 @@ impl Sequence {
 
     fn for_a_stem(project: &Project, track: saw_core::TrackId, sample_rate: u32, regions: &[AudioRegion]) -> Self {
         Self::to_the_end_of(&project.track_alone(track), sample_rate, regions).dry().before_the_master()
+    }
+
+    fn for_the_reverb(project: &Project, sending: &[saw_core::TrackId], sample_rate: u32, regions: &[AudioRegion]) -> Self {
+        Self::to_the_end_of(&project.tracks_heard_alone(sending), sample_rate, regions).wet().before_the_master()
+    }
+
+    fn wet(self) -> Self {
+        let tracks = self.tracks.into_iter().map(TrackMix::only_sending).collect();
+        Self { tracks, ..self }
     }
 
     fn dry(self) -> Self {
@@ -873,6 +889,8 @@ impl AudioProcessor {
         self.load(Box::new(sequence));
         self.play();
         self.fade_gain = FULL_LEVEL;
+        self.reverb.aim_at(self.sequence.reverb);
+        self.reverb.reset();
     }
 
     #[cfg(test)]

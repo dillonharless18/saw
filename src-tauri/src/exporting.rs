@@ -3,12 +3,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use saw_core::export::{StemToWrite, export_file, export_midi, midi_file_name, stems};
+use saw_core::export::{export_file, export_midi, midi_file_name, reverb_stem, stems};
 use saw_core::storage::{self, StorageError, UNTITLED};
 use saw_core::{MissingAudio, Project, TrackId, missing_audio_in_export_notice};
 use saw_engine::{
     AudioPool, AudioRegion, Instrument, MOST_FRAMES_A_WAV_FILE_HOLDS, RENDER_SAMPLE_RATE, WavFileWriter, audio_missing, audio_regions,
-    most_frames_a_stem_runs, render_stem_playing_through_into,
+    most_frames_a_stem_runs, render_reverb_stem_playing_through_into, render_stem_playing_through_into,
 };
 use saw_plugin_host::link::Helper;
 use tauri::{AppHandle, Emitter};
@@ -149,21 +149,44 @@ fn playing_its_plugin(project: &Project, track: TrackId, helpers: &HelperStart) 
     Ok(Some((helper, Box::new(instrument))))
 }
 
-fn rendered_beside(folder: &Path, project: &Project, regions: &[AudioRegion], helpers: &HelperStart, stem: StemToWrite) -> Result<RenderedStem, StorageError> {
+type PlayingTheirPlugins = (Vec<Helper>, Vec<(TrackId, Box<dyn Instrument>)>);
+
+fn playing_their_plugins(project: &Project, tracks: &[TrackId], helpers: &HelperStart) -> io::Result<PlayingTheirPlugins> {
+    let mut playing: PlayingTheirPlugins = (Vec::new(), Vec::new());
+    for &track in tracks {
+        if let Some((helper, instrument)) = playing_its_plugin(project, track, helpers)? {
+            playing.0.push(helper);
+            playing.1.push((track, instrument));
+        }
+    }
+    Ok(playing)
+}
+
+fn rendered_beside(folder: &Path, file_name: String, render: impl FnOnce(&mut WavFileWriter) -> io::Result<u64>) -> Result<RenderedStem, StorageError> {
     let mut frames = 0;
-    let rendered = export_file(folder, &format!("{}{RENDERING_SUFFIX}", stem.file_name), |unfinished| {
-        let (_helper, instrument) = playing_its_plugin(project, stem.track, helpers)?.unzip();
+    let rendered = export_file(folder, &format!("{file_name}{RENDERING_SUFFIX}"), |unfinished| {
         let mut wav = WavFileWriter::create(unfinished, RENDER_SAMPLE_RATE)?;
-        frames = render_stem_playing_through_into(project, stem.track, regions, instrument, |block| wav.put(block))?;
+        frames = render(&mut wav)?;
         wav.finish()
     })?;
-    Ok(RenderedStem { file_name: stem.file_name, rendered, frames })
+    Ok(RenderedStem { file_name, rendered, frames })
 }
 
 fn rendered_stems(folder: &Path, project: &Project, regions: &[AudioRegion], helpers: &HelperStart) -> Result<RenderedStems, StorageError> {
     let mut rendered = RenderedStems(Vec::new());
     for stem in stems(project) {
-        rendered.0.push(rendered_beside(folder, project, regions, helpers, stem)?);
+        let track_stem = |wav: &mut WavFileWriter| {
+            let (_helper, instrument) = playing_its_plugin(project, stem.track, helpers)?.unzip();
+            render_stem_playing_through_into(project, stem.track, regions, instrument, |block| wav.put(block))
+        };
+        rendered.0.push(rendered_beside(folder, stem.file_name, track_stem)?);
+    }
+    if let Some(reverb) = reverb_stem(project) {
+        let reverb_stem = |wav: &mut WavFileWriter| {
+            let (_helpers, instruments) = playing_their_plugins(project, &reverb.sending, helpers)?;
+            render_reverb_stem_playing_through_into(project, &reverb.sending, regions, instruments, |block| wav.put(block))
+        };
+        rendered.0.push(rendered_beside(folder, reverb.file_name, reverb_stem)?);
     }
     Ok(rendered)
 }
@@ -249,7 +272,7 @@ fn ask_where_to_export(app: &AppHandle, window: &tauri::WebviewWindow, panel: &E
 mod tests {
     use super::*;
     use saw_core::{AudioSource, Clip, Command, Hearing, Note, Session, Sound, TimeSignature, TrackId, TrackKind, midi_file};
-    use saw_engine::{AudioId, AudioPool, EDGE_FADE_SECONDS, Render, Stereo, audio_regions, render_stems, wav_file, wav_shape};
+    use saw_engine::{AudioId, AudioPool, EDGE_FADE_SECONDS, Render, Stereo, audio_regions, render_reverb_stem, render_stems, wav_file, wav_shape};
 
     use crate::testing::{app_state_on_an_engine, demo_session, rewrite_bar_1};
     use crate::where_saved::WhereSaved;
@@ -319,6 +342,27 @@ mod tests {
         for (stem, render) in STEMS.iter().zip(stems_of(&project)) {
             assert_eq!(std::fs::read(folder.join(stem)).unwrap(), wav_file(&render.frames, render.sample_rate), "{stem}");
         }
+    }
+
+    #[test]
+    fn with_a_track_sending_to_the_reverb_the_export_writes_a_reverb_stem_numbered_after_the_tracks_and_as_long_as_them() {
+        let mut session = keys_bass_and_kit();
+        let keys = session.project().tracks()[0].id;
+        session.edit(vec![Command::SetTrackSend { track: keys, send: 60 }]).unwrap();
+        let project = session.project().clone();
+        let (state, _processor) = app_state_on_an_engine(session, RATE);
+        let folder = scratch("reverb-stem");
+
+        let notice = export_into(&state, &folder, "Song").unwrap();
+
+        assert_eq!(notice, "Exported “Song.mid” and 4 stems to “Song Export”: drag them into Logic at bar 1.");
+        assert_eq!(names_in(&folder), ["01 Keys.wav", "02 Bass.wav", "03 Kit.wav", "04 Reverb.wav", "Song.mid"]);
+        let longest = STEMS.iter().map(|stem| frames_in(&folder.join(stem))).max().unwrap();
+        assert_eq!(frames_in(&folder.join("04 Reverb.wav")), longest);
+        let tracks: Vec<TrackId> = project.tracks().iter().map(|track| track.id).collect();
+        let mut reverb = render_reverb_stem(&project, &tracks, &[]).frames;
+        reverb.resize(longest as usize, Stereo::SILENCE);
+        assert_eq!(std::fs::read(folder.join("04 Reverb.wav")).unwrap(), wav_file(&reverb, RENDER_SAMPLE_RATE));
     }
 
     #[test]

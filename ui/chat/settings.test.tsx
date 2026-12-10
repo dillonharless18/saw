@@ -481,4 +481,10 @@ describe("what Claude can do to the project", () => {
       "Each track's stem in that export is stereo and carries the track's pan and volume, but it is dry, with none of the reverb, and the master volume is not applied to it.",
     );
   });
+
+  it("is told the export writes a Reverb stem only when a send is turned up", () => {
+    expect(SYSTEM_PROMPT).toContain(
+      "When any track sends to the reverb, the export also writes one Reverb stem, numbered after the tracks' stems, holding the shared reverb at the project's size and mix; played together, the stems sound like the mix before the master volume. With every send at 0 there is no Reverb stem.",
+    );
+  });
 });

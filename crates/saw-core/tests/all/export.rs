@@ -1,9 +1,9 @@
 use std::fs;
 use std::path::PathBuf;
 
-use saw_core::export::{StemToWrite, export_midi, midi_file_name, stems, stem_file_name};
+use saw_core::export::{ReverbStemToWrite, StemToWrite, export_midi, midi_file_name, reverb_stem, stems, stem_file_name};
 use saw_core::storage::StorageError;
-use saw_core::{Project, Sound, TimeSignature, TrackKind, midi_file};
+use saw_core::{Command, Project, Sound, TimeSignature, TrackKind, TrackSetting, midi_file};
 
 fn scratch(test: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("saw-export-{}-{test}", std::process::id()));
@@ -122,4 +122,28 @@ fn every_track_instrument_or_audio_has_a_stem_numbered_by_its_place_in_the_track
             StemToWrite { track: drums, file_name: "04 Kit.wav".to_string() },
         ]
     );
+}
+
+fn keys_vox_and_kit() -> Project {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    project.add_track_playing("Keys", Sound::Synth);
+    project.add_track_of_kind("Vox", TrackKind::Audio);
+    project.add_track_playing("Kit", Sound::DrumKit);
+    project
+}
+
+#[test]
+fn with_no_send_turned_up_there_is_no_reverb_stem() {
+    assert_eq!(reverb_stem(&keys_vox_and_kit()), None);
+}
+
+#[test]
+fn with_a_send_turned_up_the_reverb_stem_is_numbered_after_the_tracks_stems_and_fed_by_every_track_muted_or_not() {
+    let mut project = keys_vox_and_kit();
+    let every_track: Vec<_> = project.tracks().iter().map(|track| track.id).collect();
+    project.apply(Command::SetTrackSend { track: every_track[1], send: 1 }).unwrap();
+    project.set_track_setting(every_track[0], TrackSetting::Muted(true)).unwrap();
+    project.set_track_setting(every_track[2], TrackSetting::Soloed(true)).unwrap();
+
+    assert_eq!(reverb_stem(&project), Some(ReverbStemToWrite { sending: every_track, file_name: "04 Reverb.wav".to_string() }));
 }

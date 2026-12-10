@@ -74,7 +74,29 @@ pub fn render_stem_playing_through_into<E>(
     put: impl FnMut(&[Stereo]) -> Result<(), E>,
 ) -> Result<u64, E> {
     let instruments = instrument.map(|instrument| (track, instrument)).into_iter().collect();
-    let (mut processor, end) = playing_to_the_end(Sequence::for_a_stem(project, track, RENDER_SAMPLE_RATE, regions), instruments);
+    rendered_into(Sequence::for_a_stem(project, track, RENDER_SAMPLE_RATE, regions), instruments, put)
+}
+
+pub fn render_reverb_stem(project: &Project, sending: &[TrackId], regions: &[AudioRegion]) -> Render {
+    rendered(Sequence::for_the_reverb(project, sending, RENDER_SAMPLE_RATE, regions), Vec::new())
+}
+
+pub fn render_reverb_stem_into<E>(project: &Project, sending: &[TrackId], regions: &[AudioRegion], put: impl FnMut(&[Stereo]) -> Result<(), E>) -> Result<u64, E> {
+    render_reverb_stem_playing_through_into(project, sending, regions, Vec::new(), put)
+}
+
+pub fn render_reverb_stem_playing_through_into<E>(
+    project: &Project,
+    sending: &[TrackId],
+    regions: &[AudioRegion],
+    instruments: Vec<(TrackId, Box<dyn Instrument>)>,
+    put: impl FnMut(&[Stereo]) -> Result<(), E>,
+) -> Result<u64, E> {
+    rendered_into(Sequence::for_the_reverb(project, sending, RENDER_SAMPLE_RATE, regions), instruments, put)
+}
+
+fn rendered_into<E>(sequence: Sequence, instruments: Vec<(TrackId, Box<dyn Instrument>)>, put: impl FnMut(&[Stereo]) -> Result<(), E>) -> Result<u64, E> {
+    let (mut processor, end) = playing_to_the_end(sequence, instruments);
     rung_out_into(|block| processor.render(block), end, RING_OUT_CAP, put).map(|frames| frames as u64)
 }
 

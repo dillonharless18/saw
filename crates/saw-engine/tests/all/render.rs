@@ -1,6 +1,6 @@
 use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature, TrackId, TrackSetting};
 use saw_engine::{
-    AudioRegion, RENDER_SAMPLE_RATE, Render, SampleBuffer, Instrument, Sequence, SinePerNote, Stereo, create_engine, most_frames_a_stem_runs, render_stem, render_stem_into,
+    AudioRegion, RENDER_SAMPLE_RATE, Render, SampleBuffer, Instrument, Sequence, SinePerNote, Stereo, create_engine, most_frames_a_stem_runs, render_reverb_stem, render_reverb_stem_into, render_reverb_stem_playing_through_into, render_stem, render_stem_into, render_stem_playing_through_into,
     render_stems, render_to_the_end, render_to_the_end_playing_through,
 };
 
@@ -451,4 +451,126 @@ fn a_stem_handed_over_a_block_at_a_time_is_dry_and_before_the_master_too() {
     .unwrap();
 
     assert_eq!(handed_over, render_stem(&project, synth, &[]).frames);
+}
+
+const SENT_HALF: u8 = 50;
+const A_LITTLE_LEFT: i8 = -40;
+
+fn send(project: &mut Project, track: TrackId, send: u8) {
+    project.apply(Command::SetTrackSend { track, send }).expect("a send is 0 to 100");
+}
+
+fn reverb_stem_of_every_track(project: &Project) -> Render {
+    let every_track: Vec<TrackId> = project.tracks().iter().map(|track| track.id).collect();
+    render_reverb_stem(project, &every_track, &[])
+}
+
+#[test]
+fn a_track_sending_to_the_reverb_leaves_its_own_stem_dry_and_its_tail_rings_on_in_the_reverb_stem() {
+    let ThreeTracks { mut project, synth, .. } = synth_bass_and_drums_well_below_full_scale();
+    let dry = render_stem(&project, synth, &[]);
+    send(&mut project, synth, SENT_ALL);
+
+    let stem = render_stem(&project, synth, &[]);
+    let reverb = reverb_stem_of_every_track(&project);
+
+    assert_eq!(stem, dry, "the track's own stem holds none of the reverb");
+    let after_the_chord_has_died = frame_of_bar(2) + SYNTH_RELEASE_FRAMES + RING_OUT_BLOCK_FRAMES;
+    assert_eq!(heard_from(&stem, after_the_chord_has_died, A_TENTH_OF_A_SECOND), 0.0, "the dry chord has died away");
+    assert!(heard_from(&reverb, after_the_chord_has_died, A_TENTH_OF_A_SECOND) > AUDIBLE / 10.0, "the reverb's tail is still heard");
+}
+
+#[test]
+fn the_reverb_stem_holds_only_the_return_with_none_of_the_dry_tracks() {
+    let ThreeTracks { mut project, synth, .. } = synth_bass_and_drums_well_below_full_scale();
+    send(&mut project, synth, SENT_ALL);
+    project.apply(Command::SetReverb { part: saw_core::ReverbPart::Mix, percent: 0 }).expect("the mix is 0 to 100");
+
+    let reverb = reverb_stem_of_every_track(&project);
+
+    assert_eq!(peak(&reverb.frames), 0.0, "with the reverb's mix down, nothing is left to hear");
+}
+
+#[test]
+fn a_tracks_send_feeds_the_reverb_stem_whether_it_is_muted_or_another_track_is_soloed() {
+    let ThreeTracks { mut project, synth, drums, .. } = synth_bass_and_drums_well_below_full_scale();
+    send(&mut project, synth, SENT_ALL);
+    let heard = reverb_stem_of_every_track(&project);
+
+    set_on_project(&mut project, synth, TrackSetting::Muted(true));
+    set_on_project(&mut project, drums, TrackSetting::Soloed(true));
+
+    assert!(peak(&heard.frames) > AUDIBLE);
+    assert_eq!(reverb_stem_of_every_track(&project), heard);
+}
+
+#[test]
+fn every_stem_with_the_reverb_stem_sums_to_the_whole_render_before_the_master_below_the_limiter() {
+    let ThreeTracks { mut project, synth, bass, drums } = synth_bass_and_drums_well_below_full_scale();
+    send(&mut project, synth, SENT_ALL);
+    send(&mut project, drums, SENT_HALF);
+    pan(&mut project, bass, A_LITTLE_LEFT);
+    set_on_project(&mut project, bass, TrackSetting::Volume(HALF_WAY_UP_THE_FADER));
+
+    let whole = render_to_the_end(&project, &[]);
+    let mut stems = render_stems(&project, &[synth, bass, drums], &[]);
+    stems.push(reverb_stem_of_every_track(&project));
+
+    assert!(peak(&whole.frames) < FULL_SCALE, "the limiter leaves the mix alone at {}", peak(&whole.frames));
+    let frames = stems.iter().map(|stem| stem.frames.len()).chain([whole.frames.len()]).max().unwrap_or(0);
+    let padded: Vec<Vec<Stereo>> = stems.iter().map(|stem| padded_to(stem, frames)).collect();
+    let summed: Vec<Stereo> = (0..frames).map(|frame| padded.iter().map(|stem| stem[frame]).sum()).collect();
+    let apart = furthest_apart(&summed, &padded_to(&whole, frames));
+    assert!(apart < ROUNDING, "the stems summed are {apart} from the whole render at most");
+}
+
+#[test]
+fn a_reverb_stem_handed_over_a_block_at_a_time_is_the_one_rendered_whole() {
+    let ThreeTracks { mut project, synth, bass, drums } = synth_bass_and_drums_well_below_full_scale();
+    send(&mut project, synth, SENT_ALL);
+    let mut handed_over = Vec::new();
+
+    render_reverb_stem_into(&project, &[synth, bass, drums], &[], |block| {
+        handed_over.extend_from_slice(block);
+        Ok::<(), ()>(())
+    })
+    .unwrap();
+
+    assert_eq!(handed_over, reverb_stem_of_every_track(&project).frames);
+}
+
+fn sines() -> Box<dyn Instrument> {
+    Box::new(SinePerNote::new(RENDER_SAMPLE_RATE))
+}
+
+fn handed_over(render_into: impl FnOnce(&mut dyn FnMut(&[Stereo]) -> Result<(), ()>) -> Result<u64, ()>) -> Render {
+    let mut frames = Vec::new();
+    render_into(&mut |block| {
+        frames.extend_from_slice(block);
+        Ok(())
+    })
+    .unwrap();
+    Render { sample_rate: RENDER_SAMPLE_RATE, frames }
+}
+
+#[test]
+fn a_track_playing_through_its_instrument_sends_what_the_instrument_plays_into_the_reverb_stem_and_the_stems_still_sum_to_the_whole() {
+    let ThreeTracks { mut project, synth, bass, drums } = synth_bass_and_drums_well_below_full_scale();
+    send(&mut project, synth, SENT_ALL);
+    let every_track = [synth, bass, drums];
+
+    let whole = render_to_the_end_playing_through(&project, &[], vec![(synth, sines())]);
+    let synth_stem = handed_over(|put| render_stem_playing_through_into(&project, synth, &[], Some(sines()), put));
+    let reverb = handed_over(|put| render_reverb_stem_playing_through_into(&project, &every_track, &[], vec![(synth, sines())], put));
+    let stems = [synth_stem, render_stem(&project, bass, &[]), render_stem(&project, drums, &[]), reverb.clone()];
+
+    let built_in = reverb_stem_of_every_track(&project);
+    let heard = BAR_FRAMES_AT_120_BPM;
+    assert!(furthest_apart(&reverb.frames[..heard], &built_in.frames[..heard]) > AUDIBLE / 10.0, "the reverb holds the instrument, not the built-in sound");
+    assert!(peak(&whole.frames) < FULL_SCALE, "the limiter leaves the mix alone at {}", peak(&whole.frames));
+    let frames = stems.iter().map(|stem| stem.frames.len()).chain([whole.frames.len()]).max().unwrap_or(0);
+    let padded: Vec<Vec<Stereo>> = stems.iter().map(|stem| padded_to(stem, frames)).collect();
+    let summed: Vec<Stereo> = (0..frames).map(|frame| padded.iter().map(|stem| stem[frame]).sum()).collect();
+    let apart = furthest_apart(&summed, &padded_to(&whole, frames));
+    assert!(apart < ROUNDING, "the stems summed are {apart} from the whole render at most");
 }

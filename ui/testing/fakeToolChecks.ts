@@ -330,7 +330,7 @@ function writeChecked(fields: Fields, said: string): Checked<Unsummarised<ToolRe
   ) {
     return refusedQuoting(
       said,
-      "INVALID_INPUT: write_notes needs track (text), start_bar and end_bar (whole numbers from 1), " +
+      "INVALID_INPUT: write_notes needs track (its name), start_bar and end_bar (whole numbers from 1), " +
         "notes (text, one note per line), variation (a short label, or empty for none) and extend (true or false).",
     );
   }

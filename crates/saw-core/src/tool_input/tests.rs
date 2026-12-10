@@ -38,7 +38,7 @@ fn write_notes_takes_a_trimmed_label_and_extend_left_out_as_false() {
 
 #[test]
 fn write_notes_refuses_a_field_that_is_not_what_it_takes() {
-    let words = "INVALID_INPUT: write_notes needs track (text), start_bar and end_bar (whole numbers from 1), \
+    let words = "INVALID_INPUT: write_notes needs track (its name), start_bar and end_bar (whole numbers from 1), \
 notes (text, one note per line), variation (a short label, or empty for none) and extend (true or false). Got ";
     for fields in [json!({ "track": "Synth", "start_bar": 1, "end_bar": 1.5, "notes": "" }), json!({ "track": "Synth", "start_bar": 1, "end_bar": 2, "notes": "", "extend": null })] {
         assert_eq!(refusal("write_notes", fields.clone()), format!("{words}{fields}"));

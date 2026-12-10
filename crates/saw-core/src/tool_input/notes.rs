@@ -2,7 +2,7 @@ use serde::Serialize;
 
 use crate::Transform;
 
-use super::fields::{Fields, bar_number, name, refused_quoting, step_names, step_ticks, text, trimmed, whole, whole_in, yes_or_no};
+use super::fields::{Fields, bar_number, refused_quoting, step_names, step_ticks, text, trimmed, whole, whole_in, yes_or_no};
 
 const MAX_BARS: i64 = 999;
 const MAX_STEPS: i64 = 32_000;
@@ -44,7 +44,7 @@ fn summary_needs(tool: &str) -> String {
 
 fn summarised<Asked>(tool: &str, fields: Fields, said: &str, asked: Result<Asked, String>) -> Result<Summarised<Asked>, String> {
     let asked = asked?;
-    let summary = fields.needed("summary", name).map(trimmed).ok_or_else(|| refused_quoting(&summary_needs(tool), said))?;
+    let summary = fields.named("summary").ok_or_else(|| refused_quoting(&summary_needs(tool), said))?;
     Ok(Summarised { asked, summary })
 }
 
@@ -63,7 +63,7 @@ pub struct WriteAsked {
     pub extend: bool,
 }
 
-const WRITE_NOTES_NEEDS: &str = "INVALID_INPUT: write_notes needs track (text), start_bar and end_bar (whole numbers from 1), \
+const WRITE_NOTES_NEEDS: &str = "INVALID_INPUT: write_notes needs track (its name), start_bar and end_bar (whole numbers from 1), \
 notes (text, one note per line), variation (a short label, or empty for none) and extend (true or false).";
 
 pub fn write_notes(fields: Fields, said: &str) -> Result<Summarised<WriteAsked>, String> {

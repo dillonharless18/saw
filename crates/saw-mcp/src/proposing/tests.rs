@@ -101,7 +101,7 @@ fn a_bad_write_gets_the_shared_checks_words() {
 
     let refused = called(&mut s, "write_notes", json!({ "track": "Synth", "start_bar": 0 })).unwrap_err();
 
-    assert!(refused.starts_with("INVALID_INPUT: write_notes needs track (text)"), "{refused}");
+    assert!(refused.starts_with("INVALID_INPUT: write_notes needs track (its name)"), "{refused}");
     assert!(s.proposal().is_none());
 }
 

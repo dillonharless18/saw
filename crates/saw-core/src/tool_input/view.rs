@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use super::fields::{Fields, STEPS, bar_number, name, refused_quoting, text, trimmed, whole_from_one, yes_or_no};
+use super::fields::{Fields, STEPS, bar_number, refused_quoting, text, whole_from_one, yes_or_no};
 use super::notes::BarsAsked;
 use super::settings::UNCHANGED;
 
@@ -226,7 +226,7 @@ pub struct VariationPickAsked {
 fn variation_pick_asked(fields: Fields) -> Option<VariationPickAsked> {
     Some(VariationPickAsked {
         track: fields.named_if_given("track")?.unwrap_or_default(),
-        variation: trimmed(fields.needed("variation", name)?),
+        variation: fields.named("variation")?,
     })
 }
 

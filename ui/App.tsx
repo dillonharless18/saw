@@ -53,6 +53,7 @@ import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { afterSavingToLeave, SOMETHING_CHANGED_WHILE_SAVING } from "./leavingAfterSave";
 import { askedToLeave, leavingRequest, type LeavingRequest } from "./leavingRequest";
+import { settingsCallsFor } from "./settingsCalls";
 import { DiscardProposalDialog } from "./DiscardProposalDialog";
 import { useAskingSwitch } from "./useAskingSwitch";
 import { useDiscardQuestion } from "./useDiscardQuestion";
@@ -909,19 +910,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     if (bringIntoView !== null) setWantedTrack(bringIntoView);
   }, [proposalId]);
 
-  const settingsCallsFor = useCallback(
-    ({ othersShown, recordInput, keySnap, metronome, countIn, recordSnap, settings }: ViewPlan): (() => Promise<ProjectView>)[] => [
-      ...(othersShown === null ? [] : [() => bridge.setOthersShown(othersShown)]),
-      ...(recordInput === null ? [] : [() => bridge.setRecordInput(recordInput)]),
-      ...(keySnap === null ? [] : [() => bridge.setKeySnap(keySnap)]),
-      ...(metronome === null ? [] : [() => bridge.setMetronome(metronome)]),
-      ...(countIn === null ? [] : [() => bridge.setCountIn(countIn)]),
-      ...(recordSnap === null ? [] : [() => bridge.setRecordSnap(recordSnap)]),
-      ...settings.map(({ trackId, setting }) => () => bridge.setTrackSetting(trackId, setting)),
-    ],
-    [bridge],
-  );
-
   const pickAtOnce = useCallback((selected: Selected) => {
     setPicked(selected);
     latest.current.onScreen = { ...latest.current.onScreen, selected };
@@ -952,7 +940,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       if (!now) throw new Error("nothing was changed: no project is open");
       const plan = planView(await viewToPlan(change, now, shownTrack, bridge), now, shownTrack, onScreen.selected, gridLabel);
       const told = plan.selectionToTell === null ? [] : [(await bridge.selectionInWords(plan.selectionToTell)).trim()];
-      for (const set of settingsCallsFor(plan)) {
+      for (const set of settingsCallsFor(plan, bridge)) {
         try {
           setWhole(await set());
         } catch (error) {
@@ -962,7 +950,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       showPlannedView(plan);
       return { done: [...plan.done, ...told], selection: plan.selection };
     },
-    [bridge, settingsCallsFor, showPlannedView],
+    [bridge, showPlannedView],
   );
 
   const barsInView = useMemo(() => barsInViewText(inView, whole?.ticksPerBar ?? null), [inView, whole]);

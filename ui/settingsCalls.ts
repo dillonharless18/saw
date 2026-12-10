@@ -1,0 +1,20 @@
+import type { Bridge, ProjectView } from "./bridge";
+import type { ViewPlan } from "./viewChange";
+
+export type SettingsCall = () => Promise<ProjectView>;
+
+export type SettingsBridge = Pick<Bridge, "setOthersShown" | "setRecordInput" | "setKeySnap" | "setMetronome" | "setCountIn" | "setRecordSnap" | "setTrackSetting">;
+
+const whenAsked = <T>(value: T | null, set: (value: T) => Promise<ProjectView>): SettingsCall[] => (value === null ? [] : [() => set(value)]);
+
+export function settingsCallsFor(plan: ViewPlan, bridge: SettingsBridge): SettingsCall[] {
+  return [
+    ...whenAsked(plan.othersShown, (shown) => bridge.setOthersShown(shown)),
+    ...whenAsked(plan.recordInput, (input) => bridge.setRecordInput(input)),
+    ...whenAsked(plan.keySnap, (on) => bridge.setKeySnap(on)),
+    ...whenAsked(plan.metronome, (on) => bridge.setMetronome(on)),
+    ...whenAsked(plan.countIn, (on) => bridge.setCountIn(on)),
+    ...whenAsked(plan.recordSnap, (on) => bridge.setRecordSnap(on)),
+    ...plan.settings.map(({ trackId, setting }) => () => bridge.setTrackSetting(trackId, setting)),
+  ];
+}

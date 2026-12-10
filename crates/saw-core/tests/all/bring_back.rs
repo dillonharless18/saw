@@ -358,7 +358,7 @@ const BEAT_4: u64 = BAR_3 + 3 * QUARTER;
 type PitchAt = (u8, u64);
 
 fn transformed_and_rejected(s: &mut Session, transform: Transform) -> u32 {
-    let bar_3 = TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3 };
+    let bar_3 = TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3, pitches: "" };
     let id = s.transform_notes(bar_3, transform).unwrap().id;
     s.reject();
     id
@@ -657,7 +657,7 @@ fn a_transform_whose_notes_are_each_their_proposed_selves_now_would_change_nothi
 #[test]
 fn a_transform_with_a_write_joined_on_another_track_comes_back_with_its_part_by_pairs_and_the_writes_by_bars() {
     let Fixture { mut s, synth, keys } = synth_with_c4_e4_g4_c5_on_the_beats_of_bar_3_beside_empty_keys();
-    let id = s.transform_notes(TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3 }, UP_A_TONE).unwrap().id;
+    let id = s.transform_notes(TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3, pitches: "" }, UP_A_TONE).unwrap().id;
     written(&mut s, joining("Keys", 3, 3, "3.1.000 C4 1/4 v100", id));
     s.reject();
     delete_notes_at(&mut s, synth, &[BEAT_2]);
@@ -680,7 +680,7 @@ fn a_transform_with_a_write_joined_on_another_track_comes_back_with_its_part_by_
 #[test]
 fn a_transform_whose_notes_were_all_deleted_comes_back_whole_with_the_write_joined_to_it() {
     let Fixture { mut s, synth, keys } = synth_with_c4_e4_g4_c5_on_the_beats_of_bar_3_beside_empty_keys();
-    let id = s.transform_notes(TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3 }, UP_A_TONE).unwrap().id;
+    let id = s.transform_notes(TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3, pitches: "" }, UP_A_TONE).unwrap().id;
     written(&mut s, joining("Keys", 3, 3, "3.1.000 C4 1/4 v100", id));
     s.reject();
     delete_notes_at(&mut s, synth, &EVERY_BEAT);

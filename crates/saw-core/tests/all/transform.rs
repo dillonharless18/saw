@@ -21,7 +21,7 @@ fn session_with(notes: Vec<Note>) -> Session {
 }
 
 fn bar(n: u32) -> TransformTarget<'static> {
-    TransformTarget::Bars { track: "Synth", start_bar: n, end_bar: n }
+    TransformTarget::Bars { track: "Synth", start_bar: n, end_bar: n, pitches: "" }
 }
 
 fn as_if_accepted(s: &Session) -> Vec<(u8, u64, u64, u8)> {
@@ -84,7 +84,7 @@ fn quantising_moves_the_notes_that_are_off_the_grid_by_the_rule_of_the_q_key() {
     let in_the_clips_last_half_step_goes_back = Note::new(C4, 2 * BAR - 10, SIXTEENTH, 100);
     let mut s = session_with(vec![on_the_grid, a_little_late, exactly_halfway_goes_later, in_the_clips_last_half_step_goes_back]);
 
-    s.transform_notes(TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 4 }, Transform::Quantise { step_ticks: SIXTEENTH })
+    s.transform_notes(TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 4, pitches: "" }, Transform::Quantise { step_ticks: SIXTEENTH })
         .unwrap();
 
     let starts: Vec<u64> = as_if_accepted(&s).iter().map(|n| n.1 - BAR_3).collect();
@@ -119,7 +119,7 @@ fn a_note_that_plays_in_two_places_is_transformed_once() {
     let mut s = Session::new(p);
     assert_eq!(summary(s.project()).len(), 2, "one clip of one note, placed at bars 1 and 2, is heard twice");
 
-    let target = TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 2 };
+    let target = TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 2, pitches: "" };
     let id = s.transform_notes(target, Transform::Transpose { semitones: 2 }).unwrap().id;
     s.accept(id).unwrap();
 
@@ -244,9 +244,9 @@ fn a_transform_that_cannot_be_made_explains_itself_and_changes_nothing() {
         (bar(1), Transform::Transpose { semitones: 2 }, "no notes"),
         (TransformTarget::Notes(&[]), Transform::Transpose { semitones: 2 }, "no notes"),
         (TransformTarget::Notes(&gone), Transform::Transpose { semitones: 2 }, "no longer"),
-        (TransformTarget::Bars { track: "Bass", start_bar: 3, end_bar: 3 }, Transform::Transpose { semitones: 2 }, "\"Synth\""),
-        (TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 9 }, Transform::Transpose { semitones: 2 }, "4 bars"),
-        (TransformTarget::Bars { track: "Synth", start_bar: 4, end_bar: 3 }, Transform::Transpose { semitones: 2 }, "bar"),
+        (TransformTarget::Bars { track: "Bass", start_bar: 3, end_bar: 3, pitches: "" }, Transform::Transpose { semitones: 2 }, "\"Synth\""),
+        (TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 9, pitches: "" }, Transform::Transpose { semitones: 2 }, "4 bars"),
+        (TransformTarget::Bars { track: "Synth", start_bar: 4, end_bar: 3, pitches: "" }, Transform::Transpose { semitones: 2 }, "bar"),
     ];
     for (target, transform, says) in refusals {
         let refusal = s.transform_notes(target, transform).unwrap_err().to_string();
@@ -463,7 +463,7 @@ fn a_change_of_length_is_refused_on_a_drum_track_where_it_would_change_nothing()
     let drums = s.project().tracks()[1].id;
     let kick = saw_core::Pad::Kick.pitch();
     s.edit(vec![Command::AddNote { track: drums, pitch: kick, start_tick: 0, duration_ticks: SIXTEENTH, velocity: 100 }]).unwrap();
-    let hits = TransformTarget::Bars { track: "Drums", start_bar: 1, end_bar: 1 };
+    let hits = TransformTarget::Bars { track: "Drums", start_bar: 1, end_bar: 1, pitches: "" };
 
     for of_length in [
         Transform::SetLength { ticks: QUARTER },

@@ -60,6 +60,22 @@ describe("what Claude is told a change of velocity is for", () => {
   });
 });
 
+describe("what Claude is told about aiming a transform at some pitches", () => {
+  it("is to name them in pitches over bars, and never to select notes in order to aim a transform", async () => {
+    const { provider, user } = await renderApp();
+
+    await ask(user, "up a fifth");
+    await screen.findByText("I moved them up a fifth.");
+
+    const told = provider.requests[0].system;
+    expect(told).toContain('To change only some pitches or pads in those bars ("make the hats softer", "quantise the G2s in the bass"), give target "bars" and name them in pitches');
+    expect(told).toContain("the result names any you named that start nowhere there");
+    expect(told).toContain(
+      "Never select notes in order to aim a transform: the user's selection stays exactly as it was, and you change it only when they ask you to select.",
+    );
+  });
+});
+
 describe("a transform Claude makes", () => {
   it("is offered as a tool, between writing notes and changing the project", async () => {
     const { provider, user } = await renderApp();
@@ -78,7 +94,7 @@ describe("a transform Claude makes", () => {
     await screen.findByText("I moved them up a fifth.");
 
     expect(bridge.transformCalls).toEqual([
-      { notes: [ref(low)], track: null, startBar: null, endBar: null, transform: { type: "transpose", semitones: FIFTH }, summary: "A test change." },
+      { notes: [ref(low)], track: null, startBar: null, endBar: null, pitches: null, transform: { type: "transpose", semitones: FIFTH }, summary: "A test change." },
     ]);
     expect(bridge.writeCalls).toEqual([]);
     expect(bridge.commands).toEqual([]);
@@ -89,6 +105,33 @@ describe("a transform Claude makes", () => {
     const card = await screen.findByRole("group", { name: "Proposed change" });
     expect(within(card).getByText(/2 notes changed\./)).toBeTruthy();
     expect(card.closest("[data-entry]")?.textContent).toContain("I moved them up a fifth.");
+  });
+
+  it("aims at only the pitches named in a track's bars and leaves the user's selection exactly as it was", async () => {
+    const onlyTheHighNote = transformCall("t1", {
+      target: "bars",
+      track: "Synth",
+      start_bar: 1,
+      end_bar: 2,
+      pitches: "A4",
+      operation: "change_velocity",
+      velocity: -10,
+      summary: "The top note softer.",
+    });
+    const { bridge, canvas, user } = await renderApp([asks(onlyTheHighNote), says("The top note is softer."), asks(upAFifth), says("I moved them up a fifth.")]);
+    await click(canvas, onLow);
+    expect(screen.getByText("1 note selected")).toBeTruthy();
+
+    await ask(user, "make only the top note softer");
+    await screen.findByText("The top note is softer.");
+
+    expect(bridge.transformCalls).toEqual([
+      { notes: null, track: "Synth", startBar: 1, endBar: 2, pitches: "A4", transform: { type: "changeVelocity", amount: -10 }, summary: "The top note softer." },
+    ]);
+    expect(screen.getByText("1 note selected")).toBeTruthy();
+    await ask(user, "now these up a fifth");
+    await screen.findByText("I moved them up a fifth.");
+    expect(bridge.transformCalls[1].notes).toEqual([ref(low)]);
   });
 
   it("is accepted like any other proposal", async () => {

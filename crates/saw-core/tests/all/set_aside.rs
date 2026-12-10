@@ -31,7 +31,7 @@ fn write_bar_4(s: &mut Session) -> Proposal {
 }
 
 fn transpose_bar_3(s: &mut Session) -> Proposal {
-    let bar_3 = TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3 };
+    let bar_3 = TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3, pitches: "" };
     s.transform_notes(bar_3, Transform::Transpose { semitones: 2 }).unwrap().clone()
 }
 

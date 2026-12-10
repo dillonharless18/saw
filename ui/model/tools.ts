@@ -210,7 +210,9 @@ export function transformNotesTool(
         "there are: it is exact, and it leaves every other note untouched. Like write_notes it changes nothing: " +
         "it opens a proposal the user hears and accepts or rejects, setting aside one that is still open, and it " +
         "cannot be one of several variations. Act on the user's selection, or on every note of a track that " +
-        "starts in a range of bars. One operation per call, and calls do not add up: each is worked out from " +
+        'starts in a range of bars, or only on some pitches or pads there with pitches ("make the hats softer" is ' +
+        'the closed-hat and open-hat hits; "quantise the G2s in the bass" is G2), leaving the selection as it is. ' +
+        "One operation per call, and calls do not add up: each is worked out from " +
         "the music as it is and sets the proposal before it aside. For two kinds of change at once (up a fifth " +
         "and softer), write the result out with write_notes instead.",
       inputSchema: {
@@ -231,6 +233,14 @@ export function transformNotesTool(
           },
           start_bar: { type: "integer", description: 'With "bars": the first bar, counted from 1. Otherwise 0.' },
           end_bar: { type: "integer", description: 'With "bars": the last bar, inclusive. Otherwise 0.' },
+          pitches: {
+            type: "string",
+            description:
+              'With "bars": only the notes of these pitches, or on a drum kit\'s track these pads, change; the other ' +
+              'notes in those bars are untouched. Names separated by commas, as read_region writes them, for example ' +
+              '"closed-hat, open-hat" or "G2". "" for every note in those bars, and "" with "selection". Use it for ' +
+              '"only the hats" requests instead of selecting those notes: the user\'s selection is left as it is.',
+          },
           operation: {
             type: "string",
             enum: [...OPERATIONS],

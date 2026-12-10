@@ -1025,7 +1025,7 @@ fn every_refusal_for_a_track_not_there_says_the_name_asked_and_the_tracks_there_
             .unwrap_err()
             .to_string(),
         a_session_with_an_odd_track_holding_an_odd_clip_over_two_bars()
-            .transform_notes(TransformTarget::Bars { track: ODD_ASKED, start_bar: 1, end_bar: 1 }, Transform::Transpose { semitones: 1 })
+            .transform_notes(TransformTarget::Bars { track: ODD_ASKED, start_bar: 1, end_bar: 1, pitches: "" }, Transform::Transpose { semitones: 1 })
             .unwrap_err()
             .to_string(),
     ];

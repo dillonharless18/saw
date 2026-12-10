@@ -279,3 +279,28 @@ fn a_brought_back_proposal_is_said_not_to_be_joined() {
 
     assert!(told.ends_with("your next write_notes, copy_bars or transform_notes starts a new proposal and sets this one aside."), "{told}");
 }
+
+#[test]
+fn a_transform_over_bars_keeps_to_the_pitches_named() {
+    let mut s = session();
+
+    called(
+        &mut s,
+        "transform_notes",
+        json!({ "target": "bars", "track": "Synth", "start_bar": 1, "end_bar": 2, "pitches": "E4", "operation": "transpose", "semitones": 12, "summary": "The E up an octave." }),
+    )
+    .unwrap();
+
+    let pitches: Vec<u8> = s.audible().timeline_notes().iter().map(|note| note.pitch).collect();
+    assert_eq!(pitches, [C4, E4 + 12]);
+}
+
+#[test]
+fn a_transform_naming_pitches_with_the_selection_is_refused() {
+    let mut s = session();
+
+    let refused = called(&mut s, "transform_notes", json!({ "target": "selection", "pitches": "E4", "operation": "transpose", "semitones": 12, "summary": "Up." }))
+        .unwrap_err();
+
+    assert!(refused.contains("pitches is \"\" unless target is \"bars\""), "{refused}");
+}

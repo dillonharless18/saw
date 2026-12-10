@@ -127,6 +127,7 @@ pub(crate) struct NotesTransformDto {
     track: Option<String>,
     start_bar: Option<u32>,
     end_bar: Option<u32>,
+    pitches: Option<String>,
     transform: TransformDto,
     summary: String,
 }
@@ -206,24 +207,25 @@ fn what_the_transform_did(transform: Transform) -> String {
 
 enum NotesToTransform {
     Given(Vec<NoteRef>),
-    Bars { track: String, start_bar: u32, end_bar: u32 },
+    Bars { track: String, start_bar: u32, end_bar: u32, pitches: String },
 }
 
 impl NotesToTransform {
     fn asked(
         notes: Option<Vec<NoteRefDto>>,
         track: Option<String>,
-        start_bar: Option<u32>,
-        end_bar: Option<u32>,
+        (start_bar, end_bar): (Option<u32>, Option<u32>),
+        pitches: Option<String>,
     ) -> Result<NotesToTransform, String> {
-        match (notes, track, start_bar, end_bar) {
-            (Some(given), None, None, None) => Ok(NotesToTransform::Given(refs(given))),
-            (None, Some(track), Some(start_bar), Some(end_bar)) => Ok(NotesToTransform::Bars {
+        match (notes, track, start_bar, end_bar, pitches) {
+            (Some(given), None, None, None, None) => Ok(NotesToTransform::Given(refs(given))),
+            (None, Some(track), Some(start_bar), Some(end_bar), pitches) => Ok(NotesToTransform::Bars {
                 track,
                 start_bar,
                 end_bar,
+                pitches: pitches.unwrap_or_default(),
             }),
-            _ => Err("nothing was proposed: give the notes, or a track with a first and a last bar, not both".to_string()),
+            _ => Err("nothing was proposed: give the notes, or a track with a first and a last bar (and the pitches to keep to), not both".to_string()),
         }
     }
 
@@ -234,29 +236,40 @@ impl NotesToTransform {
                 track,
                 start_bar,
                 end_bar,
+                pitches,
             } => TransformTarget::Bars {
                 track,
                 start_bar: *start_bar,
                 end_bar: *end_bar,
+                pitches,
             },
         }
     }
 }
 
-fn transform_summary(proposed: &Variation, done: &str) -> String {
+fn starting_nowhere_words(missed: &[String]) -> String {
+    if missed.is_empty() {
+        return String::new();
+    }
+    format!(" No {} starts in those bars, so none was changed.", missed.join(" or "))
+}
+
+fn transform_summary(proposed: &Variation, done: &str, missed: &[String]) -> String {
     format!(
-        "Proposed: {} note(s) {done}; every other note is untouched.{} The user sees the proposal in their editor, \
+        "Proposed: {} note(s) {done}; every other note is untouched.{}{} The user sees the proposal in their editor, \
          can hear it, and decides whether to accept it. The music has not changed, so another \
          transform_notes call would start again from the music as it is and set this proposal aside.",
         proposed.notes_changed(),
+        starting_nowhere_words(missed),
         on_the_card(proposed),
     )
 }
 
 fn notes_transformed(session: &mut Session, chosen: &NotesToTransform, transform: Transform, summary: &str) -> Result<String, String> {
     proposed_telling_what_was_set_aside(session, |session| {
+        let missed = session.project().pitches_starting_nowhere(chosen.target()).map_err(|e| e.to_string())?;
         let proposed = session.transform_notes_with_summary(chosen.target(), transform, summary).map_err(|e| e.to_string())?;
-        Ok(transform_summary(&proposed.variations[0], &what_the_transform_did(transform)))
+        Ok(transform_summary(&proposed.variations[0], &what_the_transform_did(transform), &missed))
     })
 }
 
@@ -272,10 +285,11 @@ fn notes_transform_asked(state: &AppState, request: NotesTransformDto) -> Result
         track,
         start_bar,
         end_bar,
+        pitches,
         transform,
         summary,
     } = request;
-    let chosen = NotesToTransform::asked(notes, track, start_bar, end_bar)?;
+    let chosen = NotesToTransform::asked(notes, track, (start_bar, end_bar), pitches)?;
     let mut session = lock(&state.session, "session")?;
     let summary = notes_transformed(&mut session, &chosen, Transform::from(transform), &summary)?;
     play_session(state, &session)?;
@@ -1462,9 +1476,10 @@ mod tests {
             track,
             start_bar,
             end_bar,
+            pitches,
             ..
         } = serde_json::from_str(json).expect("the model's words for a transform of notes");
-        NotesToTransform::asked(notes, track, start_bar, end_bar)
+        NotesToTransform::asked(notes, track, (start_bar, end_bar), pitches)
     }
 
     const QUANTISE: &str = r#""transform":{"type":"quantise","stepTicks":240},"summary":"The synth tightened to sixteenths.""#;
@@ -1474,13 +1489,20 @@ mod tests {
         let given = notes_to_transform(&format!(r#"{{"notes":[{{"clipId":1,"noteId":2}}],"track":null,"startBar":null,"endBar":null,{QUANTISE}}}"#)).unwrap();
         assert_eq!(given.target(), TransformTarget::Notes(&[note(1, 2)]));
         let bars = notes_to_transform(&format!(r#"{{"notes":null,"track":"Bass","startBar":2,"endBar":3,{QUANTISE}}}"#)).unwrap();
-        assert_eq!(bars.target(), TransformTarget::Bars { track: "Bass", start_bar: 2, end_bar: 3 });
+        assert_eq!(bars.target(), TransformTarget::Bars { track: "Bass", start_bar: 2, end_bar: 3, pitches: "" });
+    }
+
+    #[test]
+    fn a_transform_over_bars_carries_the_pitches_named_to_the_core() {
+        let hats = notes_to_transform(&format!(r#"{{"notes":null,"track":"Drums","startBar":1,"endBar":2,"pitches":"closed-hat, open-hat",{QUANTISE}}}"#)).unwrap();
+        assert_eq!(hats.target(), TransformTarget::Bars { track: "Drums", start_bar: 1, end_bar: 2, pitches: "closed-hat, open-hat" });
     }
 
     #[test]
     fn a_transform_given_both_notes_and_bars_or_half_of_the_bars_is_refused() {
-        let refusal = Err("nothing was proposed: give the notes, or a track with a first and a last bar, not both".to_string());
+        let refusal = Err("nothing was proposed: give the notes, or a track with a first and a last bar (and the pitches to keep to), not both".to_string());
         for json in [
+            format!(r#"{{"notes":[{{"clipId":1,"noteId":2}}],"track":null,"startBar":null,"endBar":null,"pitches":"G2",{QUANTISE}}}"#),
             format!(r#"{{"notes":[],"track":"Bass","startBar":2,"endBar":3,{QUANTISE}}}"#),
             format!(r#"{{"notes":null,"track":"Bass","startBar":2,"endBar":null,{QUANTISE}}}"#),
             format!(r#"{{"notes":null,"track":null,"startBar":null,"endBar":null,{QUANTISE}}}"#),
@@ -1494,25 +1516,67 @@ mod tests {
         let transform: Transform = serde_json::from_str::<TransformDto>(r#"{"type":"transpose","semitones":-3}"#).unwrap().into();
         let done = what_the_transform_did(transform);
         let mut session = demo_session();
-        let bar_1 = TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 1 };
+        let bar_1 = TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 1, pitches: "" };
         let proposed = session.transform_notes(bar_1, transform).unwrap().variations[0].clone();
         assert_eq!(
-            transform_summary(&proposed, &done),
+            transform_summary(&proposed, &done, &[]),
             "Proposed: 9 note(s) transposed down by 3 semitone(s); every other note is untouched. The card shows: \
              \"Synth\": 9 note(s) (9 transposed). The user sees the proposal in their editor, can hear it, and decides whether to accept it. The music has not changed, so \
              another transform_notes call would start again from the music as it is and set this proposal aside."
         );
     }
 
+    fn a_bass_of_a_g2_and_an_a2_in_bar_1() -> Session {
+        let mut project = saw_core::Project::new(120.0, saw_core::TimeSignature::new(4, 4));
+        let track = project.add_track("Bass");
+        let notes = vec![saw_core::Note::new(43, 0, saw_core::PPQ, 100), saw_core::Note::new(45, saw_core::PPQ, saw_core::PPQ, 100)];
+        let clip = project.add_clip(saw_core::Clip::midi(4 * saw_core::PPQ, notes));
+        project.place_clip(track, clip, 0);
+        Session::new(project)
+    }
+
+    #[test]
+    fn a_transform_names_each_pitch_named_that_starts_nowhere_in_those_bars() {
+        let mut session = a_bass_of_a_g2_and_an_a2_in_bar_1();
+        let some = NotesToTransform::Bars { track: "Bass".to_string(), start_bar: 1, end_bar: 1, pitches: "G2, C3, D3".to_string() };
+
+        let said = notes_transformed(&mut session, &some, Transform::ChangeVelocity { amount: 10 }, "The G harder.").unwrap();
+
+        assert!(
+            said.starts_with("Proposed: 1 note(s) made 10 harder; every other note is untouched. No C3 or D3 starts in those bars, so none was changed."),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_transform_whose_pitches_all_start_there_names_none_as_missing() {
+        let mut session = a_bass_of_a_g2_and_an_a2_in_bar_1();
+        let both = NotesToTransform::Bars { track: "Bass".to_string(), start_bar: 1, end_bar: 1, pitches: "G2, A2".to_string() };
+
+        let said = notes_transformed(&mut session, &both, Transform::ChangeVelocity { amount: 10 }, "Harder.").unwrap();
+
+        assert!(!said.contains("starts in those bars"), "{said}");
+    }
+
+    #[test]
+    fn a_transform_naming_no_pitch_there_is_refused_in_the_cores_words() {
+        let mut session = a_bass_of_a_g2_and_an_a2_in_bar_1();
+        let none = NotesToTransform::Bars { track: "Bass".to_string(), start_bar: 1, end_bar: 1, pitches: "C3".to_string() };
+
+        let refused = notes_transformed(&mut session, &none, Transform::ChangeVelocity { amount: 10 }, "Harder.").unwrap_err();
+
+        assert!(refused.starts_with("nothing was proposed: no C3 starts in bar 1 of \"Bass\", so there is nothing to transform there; what starts there: G2, A2."), "{refused}");
+    }
+
     fn transpose_bar_1(session: &mut Session) -> Result<String, String> {
         let up = Transform::Transpose { semitones: 2 };
-        notes_transformed(session, &NotesToTransform::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1 }, up, "")
+        notes_transformed(session, &NotesToTransform::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1, pitches: String::new() }, up, "")
     }
 
     #[test]
     fn a_transforms_summary_reaches_the_tracks_it_changes() {
         let mut session = demo_session();
-        let bar_1 = NotesToTransform::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1 };
+        let bar_1 = NotesToTransform::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1, pitches: String::new() };
 
         notes_transformed(&mut session, &bar_1, Transform::Transpose { semitones: 2 }, "The synth up a tone.").unwrap();
 

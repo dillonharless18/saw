@@ -125,8 +125,8 @@ pub fn copy(session: &mut Session, asked: &Asked) -> Answered {
 pub fn transform(session: &mut Session, asked: &Asked) -> Answered {
     let Summarised { asked: transform, summary } = transform_notes(Fields::of(asked.fields), &said(asked.fields))?;
     match transform {
-        NotesTransformAsked::Bars { track, start_bar, end_bar, transform } => {
-            let target = TransformTarget::Bars { track: &track, start_bar, end_bar };
+        NotesTransformAsked::Bars { track, start_bar, end_bar, pitches, transform } => {
+            let target = TransformTarget::Bars { track: &track, start_bar, end_bar, pitches: &pitches };
             let words = format!("Transformed the notes on the track {} in {}", quoted_name(&track), bars_in_words(start_bar, end_bar));
             transformed(session, asked.by, target, transform.into(), &summary, words)
         }

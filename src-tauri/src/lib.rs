@@ -2266,7 +2266,7 @@ mod tests {
     fn a_set_aside_transform_whose_notes_were_all_deleted_is_shown_as_able_to_come_back() {
         let mut session = demo_session();
         let first_track = session.project().tracks()[0].clone();
-        let bar_1 = TransformTarget::Bars { track: &first_track.name, start_bar: 1, end_bar: 1 };
+        let bar_1 = TransformTarget::Bars { track: &first_track.name, start_bar: 1, end_bar: 1, pitches: "" };
         session.transform_notes(bar_1, Transform::Transpose { semitones: 2 }).unwrap();
         session.reject();
         let bar_length = session.project().time_signature().ticks_per_bar();

@@ -51,7 +51,7 @@ fn copied_and_rejected(s: &mut Session) -> u32 {
 }
 
 fn transformed_and_rejected(s: &mut Session) -> u32 {
-    let bar_3 = TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3 };
+    let bar_3 = TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3, pitches: "" };
     let id = s.transform_notes(bar_3, Transform::Transpose { semitones: 2 }).unwrap().id;
     s.reject();
     id

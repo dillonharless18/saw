@@ -147,12 +147,28 @@ fn copy_bars_of_the_selection_reads_to_start_bar_0_as_straight_after_it_but_not_
 fn transform_notes_reads_an_operation_on_bars_or_the_selection() {
     assert_eq!(
         asked("transform_notes", json!({ "target": "bars", "track": "Synth", "start_bar": 2, "end_bar": 3, "operation": "move", "step": "1/8", "count": -2, "summary": "The synth a beat early." })),
-        json!({ "target": "bars", "track": "Synth", "startBar": 2, "endBar": 3, "transform": { "type": "move", "ticks": -960 }, "summary": "The synth a beat early." })
+        json!({ "target": "bars", "track": "Synth", "startBar": 2, "endBar": 3, "pitches": "", "transform": { "type": "move", "ticks": -960 }, "summary": "The synth a beat early." })
     );
     assert_eq!(
         asked("transform_notes", json!({ "target": "selection", "operation": "set_velocity", "velocity": 90, "summary": "Every hit as hard." })),
         json!({ "target": "selection", "transform": { "type": "setVelocity", "velocity": 90 }, "summary": "Every hit as hard." })
     );
+}
+
+#[test]
+fn transform_notes_over_bars_keeps_to_the_pitches_named() {
+    assert_eq!(
+        asked("transform_notes", json!({ "target": "bars", "track": "Drums", "start_bar": 1, "end_bar": 2, "pitches": "closed-hat, open-hat", "operation": "change_velocity", "velocity": -10, "summary": "Softer hats." })),
+        json!({ "target": "bars", "track": "Drums", "startBar": 1, "endBar": 2, "pitches": "closed-hat, open-hat", "transform": { "type": "changeVelocity", "amount": -10 }, "summary": "Softer hats." })
+    );
+}
+
+#[test]
+fn transform_notes_refuses_pitches_with_the_selection() {
+    let refused = refusal("transform_notes", json!({ "target": "selection", "pitches": "closed-hat", "operation": "change_velocity", "velocity": -10, "summary": "Softer hats." }));
+
+    assert!(refused.starts_with("INVALID_INPUT: transform_notes needs target"), "{refused}");
+    assert!(refused.contains("pitches is \"\" unless target is \"bars\""), "{refused}");
 }
 
 fn proposing_calls() -> [(&'static str, Value); 3] {
@@ -194,7 +210,8 @@ fn each_proposing_tool_refuses_a_call_without_a_summary_or_with_a_blank_one_sayi
 fn transform_notes_refuses_saying_every_operation_with_its_fields_and_values() {
     assert_eq!(
         refusal("transform_notes", json!({ "target": "everything", "operation": "transpose", "semitones": 2 })),
-        "INVALID_INPUT: transform_notes needs target (\"selection\", or \"bars\" with track, start_bar and end_bar), and operation with its own value: \
+        "INVALID_INPUT: transform_notes needs target (\"selection\", or \"bars\" with track, start_bar and end_bar, and pitches naming the pitches or pads \
+to keep to, separated by commas, or \"\" for every pitch; pitches is \"\" unless target is \"bars\"), and operation with its own value: \
 transpose with semitones (a whole number, not 0, at most 127 either way), quantise with step (1/4, 1/8, 1/16, 1/32), snap_ends with step (1/4, 1/8, 1/16, 1/32), \
 set_velocity with velocity (1 to 127), scale_velocity with percent (a whole number above 0), change_velocity with velocity (a whole number, not 0, at most 126 either way, \
 negative for softer), move with step and count (a whole number, not 0, negative for earlier), set_length with step and count (a whole number from 1), \

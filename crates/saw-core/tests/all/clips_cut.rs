@@ -489,7 +489,7 @@ fn a_note_added_at_a_trimmed_clips_first_tick_is_held_as_far_into_the_clip_as_it
 #[test]
 fn claude_may_move_a_note_in_a_trimmed_clip_to_its_first_tick_but_not_into_the_part_trimmed_off() {
     let mut keys = chorus_trimmed_to_bar_11();
-    let bar_13 = TransformTarget::Bars { track: "Keys", start_bar: 13, end_bar: 13 };
+    let bar_13 = TransformTarget::Bars { track: "Keys", start_bar: 13, end_bar: 13, pitches: "" };
 
     assert_eq!(
         keys.session.transform_notes(bar_13, Transform::Move { ticks: -((TWO_BARS + 1) as i64) }).unwrap_err(),

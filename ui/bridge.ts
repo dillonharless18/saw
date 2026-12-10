@@ -462,6 +462,7 @@ interface SelectedNotes {
   track: null;
   startBar: null;
   endBar: null;
+  pitches: null;
 }
 
 interface NotesInBarsOfATrack {
@@ -469,6 +470,7 @@ interface NotesInBarsOfATrack {
   track: string;
   startBar: number;
   endBar: number;
+  pitches: string;
 }
 
 export type NotesTransform = (SelectedNotes | NotesInBarsOfATrack) & { transform: NoteTransform; summary: string };

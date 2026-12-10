@@ -148,7 +148,7 @@ const D3: u8 = 50;
 const F_SHARP_4: u8 = 66;
 
 fn up_a_tone_in_bar(s: &mut Session, name: &str, bar: u32) -> Result<u32, TransformError> {
-    let target = TransformTarget::Bars { track: "Synth", start_bar: bar, end_bar: bar };
+    let target = TransformTarget::Bars { track: "Synth", start_bar: bar, end_bar: bar, pitches: "" };
     s.outside_agent(name).transform_notes(target, Transform::Transpose { semitones: 2 }, "Up a tone.").map(|proposed| proposed.id)
 }
 

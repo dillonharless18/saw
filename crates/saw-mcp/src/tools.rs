@@ -259,6 +259,10 @@ fn transform_fields() -> Arc<JsonObject> {
             "track" => text("With target \"bars\": the track whose notes change."),
             "start_bar" => whole_from_one("With target \"bars\": the first bar whose notes change."),
             "end_bar" => whole_from_one("With target \"bars\": the last bar whose notes change, included."),
+            "pitches" => text(
+                "With target \"bars\": only these pitches or pads change, separated by commas (\"closed-hat, open-hat\", \"G2\"); \
+                 leave it out, or give \"\", for every note in those bars.",
+            ),
             "operation" => operations(TRANSFORM_NOTES),
             "semitones" => json!({ "type": "integer", "description": "For transpose: not 0, at most 127 either way." }),
             "step" => json!({ "type": "string", "enum": ["1/4", "1/8", "1/16", "1/32"], "description": "For quantise, snap_ends, move, set_length and change_length." }),

@@ -812,7 +812,7 @@ mod chat {
     fn kept_for_the_fixture() -> Vec<SetAside> {
         let (p, _) = common::project_with(vec![Note::new(C4, 0, QUARTER, 100), Note::new(E4, QUARTER, QUARTER, 100)]);
         let mut s = Session::new(p);
-        s.transform_notes(TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3 }, Transform::Transpose { semitones: 2 }).unwrap();
+        s.transform_notes(TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3, pitches: "" }, Transform::Transpose { semitones: 2 }).unwrap();
         s.reject();
         let busy = NotesWrite { variation: Some("Busy"), ..NotesWrite::new("Synth", 4, 4, "4.1.000 G4 1/8 v100") };
         let id = s.write_notes(busy).unwrap().id;

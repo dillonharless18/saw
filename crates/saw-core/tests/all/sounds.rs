@@ -35,7 +35,7 @@ fn note_at_the_start(s: &mut Session, track: TrackId, pitch: u8) -> Result<Vec<N
 }
 
 fn drums_bar(n: u32) -> TransformTarget<'static> {
-    TransformTarget::Bars { track: "Drums", start_bar: n, end_bar: n }
+    TransformTarget::Bars { track: "Drums", start_bar: n, end_bar: n, pitches: "" }
 }
 
 #[test]
@@ -230,7 +230,7 @@ fn shifting_pads_on_a_track_of_pitches_is_refused_and_points_to_transpose() {
     let (mut s, _) = new_synth_project_plus_drums();
     let synth = s.project().tracks()[0].id;
     note_at_the_start(&mut s, synth, C4).unwrap();
-    let synth_bar_1 = TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 1 };
+    let synth_bar_1 = TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 1, pitches: "" };
 
     let refused = s.transform_notes(synth_bar_1, Transform::ShiftPad { pads: 1 }).unwrap_err();
 

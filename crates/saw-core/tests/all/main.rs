@@ -91,5 +91,6 @@ mod track_plugin;
 mod track_send;
 mod tracks;
 mod transform;
+mod transform_pitches;
 mod unsaved;
 mod would_set_aside;

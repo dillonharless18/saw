@@ -312,7 +312,7 @@ fn a_transform_across_a_gap_makes_no_clip_in_it() {
     let mut keys = keys_without_the_hook();
     keys.session.edit(vec![add_sixteenth(keys.track, C4, BAR_13)]).unwrap();
     let before = placed_and_named(keys.session.project(), keys.track);
-    let target = TransformTarget::Bars { track: "Keys", start_bar: 1, end_bar: 16 };
+    let target = TransformTarget::Bars { track: "Keys", start_bar: 1, end_bar: 16, pitches: "" };
     let id = keys.session.transform_notes(target, Transform::Transpose { semitones: 2 }).unwrap().id;
 
     keys.session.accept(id).unwrap();

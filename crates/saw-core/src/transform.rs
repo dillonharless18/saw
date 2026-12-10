@@ -1,18 +1,20 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fmt;
+use std::ops::Range;
 
 use crate::notation::{bars, bars_long, pad_hit_or_else_pitch, pad_word, pitch_name, quoted, quoted_name};
+use crate::pitches_named::{Aim, Pitches, pitches_in_words, pitches_named_in, write_bad_names};
 use crate::quantise::nearest_step_within;
 use crate::session::PLAIN;
 use crate::sound::{kit_pitches, pad_stepped};
 use crate::{
-    ClipPlacement, CommandError, MIDI_MAX, NoNotesOnAudio, Note, NoteRef, PADS, Part, Project, RegionError, RepeatsHeard, Sound, TimelineNote, Track, Variation,
+    BadName, ClipPlacement, CommandError, NoPitchesThere, MIDI_MAX, NoNotesOnAudio, Note, NoteRef, PADS, Part, Project, RegionError, RepeatsHeard, Sound, TimelineNote, Track, Variation,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransformTarget<'a> {
     Notes(&'a [NoteRef]),
-    Bars { track: &'a str, start_bar: u32, end_bar: u32 },
+    Bars { track: &'a str, start_bar: u32, end_bar: u32, pitches: &'a str },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,6 +86,15 @@ pub enum TransformError {
     AudioTrack(NoNotesOnAudio),
     AmongVariations { labels: Vec<String> },
     InRepeats(RepeatsHeard),
+    PitchNames(Vec<BadName>),
+    NoPitchesThere(NoPitchesThere),
+}
+
+struct InBars<'p> {
+    track: &'p Track,
+    sound: Sound,
+    ticks: Range<u64>,
+    notes: Vec<TimelineNote>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -205,6 +216,8 @@ impl fmt::Display for TransformError {
                 quoted(labels)
             ),
             TransformError::AudioTrack(refusal) => write!(f, "{refusal}"),
+            TransformError::PitchNames(names) => write_bad_names(f, names, Aim::Transform),
+            TransformError::NoPitchesThere(none) => none.write(f, Aim::Transform),
         }
     }
 }
@@ -237,39 +250,70 @@ impl Project {
     }
 
     fn targeted(&self, target: TransformTarget) -> Result<Vec<TimelineNote>, TransformError> {
-        let on_timeline = self.timeline_notes();
-        let mut notes: Vec<TimelineNote> = match target {
-            TransformTarget::Notes(refs) => referred_to(on_timeline, refs).ok_or(TransformError::NotThere)?,
-            TransformTarget::Bars { track, start_bar, end_bar } => {
-                let track = self.track_named(track)?;
-                let (start_tick, end_tick) = self.bar_range(start_bar, end_bar).map_err(TransformError::Region)?;
-                if end_bar > self.length_bars() {
-                    return Err(TransformError::BeyondProject {
-                        bars: bars(start_bar, end_bar),
-                        length_bars: self.length_bars(),
-                    });
-                }
-                self.not_into_repeats(track, start_tick..end_tick).map_err(TransformError::InRepeats)?;
-                on_timeline
-                    .into_iter()
-                    .filter(|n| n.track == track.id && (start_tick..end_tick).contains(&n.start_tick))
-                    .collect()
+        let notes = match target {
+            TransformTarget::Notes(refs) => {
+                let mut notes = referred_to(self.timeline_notes(), refs).ok_or(TransformError::NotThere)?;
+                keep_where_first_heard(&mut notes);
+                notes
             }
+            TransformTarget::Bars { track, start_bar, end_bar, pitches } => self.pitches_in_bars(track, (start_bar, end_bar), pitches)?,
         };
-        keep_where_first_heard(&mut notes);
         if notes.is_empty() {
             return Err(TransformError::NoNotes);
         }
         Ok(notes)
     }
 
+    fn starting_in_bars(&self, track: &str, (start_bar, end_bar): (u32, u32)) -> Result<InBars<'_>, TransformError> {
+        let track = self.track_named(track)?;
+        let sound = track.sound_of_notes().map_err(TransformError::AudioTrack)?;
+        let (start_tick, end_tick) = self.bar_range(start_bar, end_bar).map_err(TransformError::Region)?;
+        if end_bar > self.length_bars() {
+            return Err(TransformError::BeyondProject {
+                bars: bars(start_bar, end_bar),
+                length_bars: self.length_bars(),
+            });
+        }
+        let ticks = start_tick..end_tick;
+        self.not_into_repeats(track, ticks.clone()).map_err(TransformError::InRepeats)?;
+        let mut notes: Vec<TimelineNote> =
+            self.timeline_notes().into_iter().filter(|n| n.track == track.id && ticks.contains(&n.start_tick)).collect();
+        keep_where_first_heard(&mut notes);
+        Ok(InBars { track, sound, ticks, notes })
+    }
+
+    fn pitches_in_bars(&self, track: &str, bars: (u32, u32), pitches: &str) -> Result<Vec<TimelineNote>, TransformError> {
+        let in_bars = self.starting_in_bars(track, bars)?;
+        let asked = pitches_named_in(pitches, in_bars.sound).map_err(TransformError::PitchNames)?;
+        let kept: Vec<TimelineNote> = in_bars.notes.iter().filter(|note| asked.has(note.pitch)).cloned().collect();
+        match asked {
+            Pitches::Only { pitches, sound } if kept.is_empty() => Err(TransformError::NoPitchesThere(self.no_pitches_there(
+                in_bars.track,
+                in_bars.ticks,
+                (&pitches, sound),
+                &in_bars.notes,
+            ))),
+            _ => Ok(kept),
+        }
+    }
+
+    pub fn pitches_starting_nowhere(&self, target: TransformTarget) -> Result<Vec<String>, TransformError> {
+        let TransformTarget::Bars { track, start_bar, end_bar, pitches } = target else {
+            return Ok(Vec::new());
+        };
+        let in_bars = self.starting_in_bars(track, (start_bar, end_bar))?;
+        let Pitches::Only { pitches, sound } = pitches_named_in(pitches, in_bars.sound).map_err(TransformError::PitchNames)? else {
+            return Ok(Vec::new());
+        };
+        let there: BTreeSet<u8> = in_bars.notes.iter().map(|note| note.pitch).collect();
+        Ok(pitches_in_words(pitches.difference(&there).copied(), sound))
+    }
+
     fn track_named(&self, name: &str) -> Result<&Track, TransformError> {
-        let track = self.track_called(name).map_err(|known| TransformError::UnknownTrack {
+        self.track_called(name).map_err(|known| TransformError::UnknownTrack {
             name: name.to_string(),
             known,
-        })?;
-        track.sound_of_notes().map_err(TransformError::AudioTrack)?;
-        Ok(track)
+        })
     }
 
     fn transform_one(&self, note: &TimelineNote, transform: Transform) -> Result<Note, TransformError> {

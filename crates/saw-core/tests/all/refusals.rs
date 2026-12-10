@@ -399,7 +399,7 @@ fn a_transformed_note_the_project_refuses_is_said_with_its_position_and_the_proj
     p.place_clip(synth, shared, 0);
     p.place_clip(drums, shared, 0);
     let mut s = Session::new(p);
-    let bar_1_of_the_synth = TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 1 };
+    let bar_1_of_the_synth = TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 1, pitches: "" };
 
     let refused = s.transform_notes(bar_1_of_the_synth, Transform::Transpose { semitones: 12 }).unwrap_err();
 

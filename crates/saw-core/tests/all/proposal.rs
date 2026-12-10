@@ -799,6 +799,7 @@ fn a_write_for_another_track_joins_a_transforms_proposal() {
         track: "Synth",
         start_bar: 3,
         end_bar: 3,
+        pitches: "",
     };
     let id = s.transform_notes(target, saw_core::Transform::Transpose { semitones: 12 }).unwrap().id;
 

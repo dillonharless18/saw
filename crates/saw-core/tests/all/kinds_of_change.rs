@@ -23,7 +23,7 @@ fn synth_with_c4_and_e4_in_bar_3_and_g4_in_bar_4() -> Session {
 }
 
 fn bar_3_of(track: &str) -> TransformTarget<'_> {
-    TransformTarget::Bars { track, start_bar: 3, end_bar: 3 }
+    TransformTarget::Bars { track, start_bar: 3, end_bar: 3, pitches: "" }
 }
 
 const BAR_3: u64 = 2 * BAR;
@@ -90,7 +90,7 @@ fn a_pad_shift_on_a_kit_is_another_pad_not_a_transposition() {
     let drums = s.project().tracks()[1].id;
     s.edit(vec![add_sixteenth(drums, Pad::Kick.pitch(), 0), add_sixteenth(drums, Pad::Kick.pitch(), QUARTER)]).unwrap();
 
-    s.transform_notes(TransformTarget::Bars { track: "Drums", start_bar: 1, end_bar: 1 }, Transform::ShiftPad { pads: 1 }).unwrap();
+    s.transform_notes(TransformTarget::Bars { track: "Drums", start_bar: 1, end_bar: 1, pitches: "" }, Transform::ShiftPad { pads: 1 }).unwrap();
 
     assert_eq!(open_rows(&s), [row("Drums", 2, &[("pad", 2)])]);
 }
@@ -149,7 +149,7 @@ fn a_clip_heard_twice_has_its_notes_counted_once() {
     project.place_clip(track, clip, BAR_3);
     let mut s = Session::new(project);
 
-    s.transform_notes(TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 4 }, Transform::ChangeVelocity { amount: 10 }).unwrap();
+    s.transform_notes(TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 4, pitches: "" }, Transform::ChangeVelocity { amount: 10 }).unwrap();
 
     assert_eq!(open_rows(&s), [row("Synth", 1, &[("louder", 1)])]);
 }
@@ -226,7 +226,7 @@ fn the_cycle_adds_no_repeats_to_count() {
     let mut s = synth_with_c4_and_e4_in_bar_3_and_g4_in_bar_4();
     s.edit(vec![Command::SetLoop { start_tick: BAR_3, end_tick: BAR_3 + BAR }]).unwrap();
 
-    s.transform_notes(TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 4 }, Transform::ChangeVelocity { amount: 10 }).unwrap();
+    s.transform_notes(TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 4, pitches: "" }, Transform::ChangeVelocity { amount: 10 }).unwrap();
 
     assert_eq!(open_rows(&s), [row("Synth", 3, &[("louder", 3)])]);
 }

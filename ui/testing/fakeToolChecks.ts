@@ -75,6 +75,8 @@ const isBeatNumber = wholeFromOneUpTo(MOST_A_BEAT_NUMBER_HOLDS);
 
 const isProposalNumber = wholeFromOneUpTo(MOST_A_PROPOSAL_NUMBER_HOLDS);
 
+const EVERY_PITCH = "";
+
 const MAX_SEMITONES = 127;
 const MAX_PERCENT = MAX_VELOCITY * 100;
 
@@ -418,17 +420,19 @@ function copiedToChecked(fields: Fields, isToBar: (value: unknown) => value is n
 }
 
 function transformChecked(fields: Fields, said: string): Checked<Unsummarised<ToolRequests["transform_notes"]>> {
-  const { target, track, start_bar, end_bar, operation, ...rest } = withNamesTrimmed(fields);
+  const { target, track, start_bar, end_bar, pitches = null, operation, ...rest } = withNamesTrimmed(fields);
   const transform = changeFrom(TRANSFORM_OPERATION_TABLE, operation, rest);
-  const onBars = target === "bars" && isName(track) && isBarNumber(start_bar) && isBarNumber(end_bar);
-  if (!transform || (target !== "selection" && !onBars)) {
+  const onBars = target === "bars" && isName(track) && isBarNumber(start_bar) && isBarNumber(end_bar) && (pitches === null || isText(pitches));
+  const onSelection = target === "selection" && pitches === null;
+  if (!transform || (!onSelection && !onBars)) {
     return refusedQuoting(
       said,
-      'INVALID_INPUT: transform_notes needs target ("selection", or "bars" with track, start_bar and end_bar), ' +
+      'INVALID_INPUT: transform_notes needs target ("selection", or "bars" with track, start_bar and end_bar, and pitches naming the ' +
+        'pitches or pads to keep to, separated by commas, or "" for every pitch; pitches is "" unless target is "bars"), ' +
         `and operation with its own value: ${OPERATIONS_SAID}; count is at most ${MAX_STEPS} either way.`,
     );
   }
-  if (onBars) return { request: { target: "bars", track, startBar: start_bar, endBar: end_bar, transform } };
+  if (onBars) return { request: { target: "bars", track, startBar: start_bar, endBar: end_bar, pitches: pitches ?? EVERY_PITCH, transform } };
   return { request: { target: "selection", transform } };
 }
 
@@ -570,8 +574,6 @@ function gridAsked(grid: unknown): number | null | Malformed {
 function clipAsked(atBar: unknown, endBar: unknown): ViewChange["select"] | Malformed {
   return isBarNumber(atBar) && endBar === null ? { clipAtBar: atBar } : MALFORMED;
 }
-
-const EVERY_PITCH = "";
 
 const isNoneWord = (value: unknown): value is "none" => value === "none";
 

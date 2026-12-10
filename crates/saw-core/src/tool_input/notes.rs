@@ -363,13 +363,14 @@ fn operations_said() -> String {
 #[serde(tag = "target", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum NotesTransformAsked {
     Selection { transform: TransformAsked },
-    Bars { track: String, start_bar: u32, end_bar: u32, transform: TransformAsked },
+    Bars { track: String, start_bar: u32, end_bar: u32, pitches: String, transform: TransformAsked },
 }
 
 fn transform_notes_needs() -> String {
     format!(
-        "INVALID_INPUT: transform_notes needs target (\"selection\", or \"bars\" with track, start_bar and end_bar), \
-         and operation with its own value: {}; count is at most {MAX_STEPS} either way.",
+        "INVALID_INPUT: transform_notes needs target (\"selection\", or \"bars\" with track, start_bar and end_bar, \
+         and pitches naming the pitches or pads to keep to, separated by commas, or \"\" for every pitch; pitches is \"\" \
+         unless target is \"bars\"), and operation with its own value: {}; count is at most {MAX_STEPS} either way.",
         operations_said()
     )
 }
@@ -387,11 +388,12 @@ fn transform_of(fields: Fields) -> Option<TransformAsked> {
 fn transform_asked(fields: Fields) -> Option<NotesTransformAsked> {
     let transform = transform_of(fields)?;
     match fields.needed("target", text)? {
-        "selection" => Some(NotesTransformAsked::Selection { transform }),
+        "selection" if !fields.is_given("pitches") => Some(NotesTransformAsked::Selection { transform }),
         "bars" => Some(NotesTransformAsked::Bars {
             track: fields.named("track")?,
             start_bar: fields.needed("start_bar", bar_number)?,
             end_bar: fields.needed("end_bar", bar_number)?,
+            pitches: fields.optional("pitches", text)?.unwrap_or_default().to_string(),
             transform,
         }),
         _ => None,

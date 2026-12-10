@@ -127,7 +127,7 @@ export interface VariationPick {
 
 export type TransformAsked = (
   | { readonly target: "selection"; readonly transform: NoteTransform }
-  | { readonly target: "bars"; readonly track: string; readonly startBar: number; readonly endBar: number; readonly transform: NoteTransform }
+  | { readonly target: "bars"; readonly track: string; readonly startBar: number; readonly endBar: number; readonly pitches: string; readonly transform: NoteTransform }
 ) & { readonly summary: string };
 
 export type ViewAsked = Pick<ViewChange, "track" | "gridTicks" | "bars" | "select" | "recordInput" | "keySnap" | "metronome" | "countIn" | "recordSnap">;
@@ -161,8 +161,8 @@ export async function askedOf<Tool extends ToolName>(bridge: Pick<Bridge, "toolR
 
 export function notesToTransform(asked: TransformAsked, selected: readonly NoteRef[]): Checked<NotesTransform> {
   if (asked.target === "bars") {
-    const { track, startBar, endBar, transform, summary } = asked;
-    return { request: { notes: null, track, startBar, endBar, transform, summary } };
+    const { track, startBar, endBar, pitches, transform, summary } = asked;
+    return { request: { notes: null, track, startBar, endBar, pitches, transform, summary } };
   }
   if (selected.length === 0) {
     return refused(
@@ -170,7 +170,7 @@ export function notesToTransform(asked: TransformAsked, selected: readonly NoteR
         "track and a range of bars.",
     );
   }
-  return { request: { notes: [...selected], track: null, startBar: null, endBar: null, transform: asked.transform, summary: asked.summary } };
+  return { request: { notes: [...selected], track: null, startBar: null, endBar: null, pitches: null, transform: asked.transform, summary: asked.summary } };
 }
 
 const isListOfText = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);

@@ -28,18 +28,21 @@ pub struct NoPitchesThere {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Aim {
     Select,
+    Transform,
 }
 
 impl Aim {
     fn verb(self) -> &'static str {
         match self {
             Aim::Select => "select",
+            Aim::Transform => "transform",
         }
     }
 
     fn names_end(self) -> &'static str {
         match self {
             Aim::Select => ", so nothing is selected",
+            Aim::Transform => "",
         }
     }
 }
@@ -64,6 +67,7 @@ impl NoPitchesThere {
 fn past_participle(aim: Aim) -> &'static str {
     match aim {
         Aim::Select => "selected",
+        Aim::Transform => "transformed",
     }
 }
 
@@ -160,7 +164,7 @@ pub(crate) fn pitches_named(text: &str, track: &Track) -> Result<Pitches, NotesS
     pitches_named_in(text, sound).map_err(NotesStartingInError::Names)
 }
 
-fn pitches_in_words(pitches: impl IntoIterator<Item = u8>, sound: Sound) -> Vec<String> {
+pub(crate) fn pitches_in_words(pitches: impl IntoIterator<Item = u8>, sound: Sound) -> Vec<String> {
     pitches.into_iter().collect::<BTreeSet<_>>().into_iter().map(|pitch| pitch_in_words(pitch, sound)).collect()
 }
 

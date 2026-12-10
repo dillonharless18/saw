@@ -654,7 +654,7 @@ describe("the transform_notes tool", () => {
     const transform = transformNotesTool(bridge, (project) => proposed.push(project.proposal?.id), () => selected);
     return { bridge, proposed, transform };
   };
-  const inBars = { notes: null, track: "Synth", startBar: 1, endBar: 2, summary: "A test change." };
+  const inBars = { notes: null, track: "Synth", startBar: 1, endBar: 2, pitches: "", summary: "A test change." };
 
   const EIGHTH_TICKS = 480;
 
@@ -682,8 +682,34 @@ describe("the transform_notes tool", () => {
     await transform.run({ ...NOTHING, target: "selection", track: null, start_bar: null, end_bar: null, operation: "transpose", semitones: -12, summary: "A test change." });
 
     expect(bridge.transformCalls).toEqual([
-      { notes: SELECTED, track: null, startBar: null, endBar: null, transform: { type: "transpose", semitones: -12 }, summary: "A test change." },
+      { notes: SELECTED, track: null, startBar: null, endBar: null, pitches: null, transform: { type: "transpose", semitones: -12 }, summary: "A test change." },
     ]);
+  });
+
+  it("aims at only the pitches or pads named in the bars, and refuses pitches with the selection", async () => {
+    const { bridge, transform } = tool();
+
+    await transform.run({ ...NOTHING, track: "Drums", pitches: "closed-hat, open-hat", operation: "change_velocity", velocity: -10 });
+    const refused = await transform
+      .run({ ...NOTHING, target: "selection", track: null, start_bar: null, end_bar: null, pitches: "closed-hat", operation: "change_velocity", velocity: -10 })
+      .then(String, (refusal: Error) => refusal.message);
+
+    expect(bridge.transformCalls).toEqual([
+      { ...inBars, track: "Drums", pitches: "closed-hat, open-hat", transform: { type: "changeVelocity", amount: -10 } },
+    ]);
+    expect(refused).toMatch(/^INVALID_INPUT: transform_notes needs target/);
+    expect(refused).toContain('pitches is "" unless target is "bars"');
+  });
+
+  it("offers pitches or pads to aim at, separated by commas, with \"\" for every note, and says not to select them to aim", () => {
+    const { spec } = tool().transform;
+    const field = (spec.inputSchema as { properties: { pitches: { type: string; description: string } } }).properties.pitches;
+
+    expect(field.type).toBe("string");
+    expect(field.description).toContain('"closed-hat, open-hat" or "G2"');
+    expect(field.description).toContain('"" for every note in those bars, and "" with "selection"');
+    expect(field.description).toContain("instead of selecting those notes: the user's selection is left as it is");
+    expect(spec.description).toContain('"make the hats softer" is the closed-hat and open-hat hits');
   });
 
   it("reports the proposal to the app and the core's summary to the model", async () => {
@@ -738,7 +764,8 @@ describe("the transform_notes tool", () => {
     const input = { ...NOTHING, operation: "reverse" };
 
     await expect(tool().transform.run(input)).rejects.toThrow(
-      'INVALID_INPUT: transform_notes needs target ("selection", or "bars" with track, start_bar and end_bar), ' +
+      'INVALID_INPUT: transform_notes needs target ("selection", or "bars" with track, start_bar and end_bar, and pitches naming the ' +
+        'pitches or pads to keep to, separated by commas, or "" for every pitch; pitches is "" unless target is "bars"), ' +
         "and operation with its own value: transpose with semitones (a whole number, not 0, at most 127 either way), " +
         "quantise with step (1/4, 1/8, 1/16, 1/32), snap_ends with step (1/4, 1/8, 1/16, 1/32), " +
         "set_velocity with velocity (1 to 127), " +
@@ -768,7 +795,7 @@ describe("the transform_notes tool", () => {
   it("has a schema strict tool use accepts", () => {
     const { inputSchema } = tool().transform.spec;
     expect(inputSchema).toMatchObject({
-      required: ["target", "track", "start_bar", "end_bar", "operation", "semitones", "step", "count", "velocity", "percent", "summary"],
+      required: ["target", "track", "start_bar", "end_bar", "pitches", "operation", "semitones", "step", "count", "velocity", "percent", "summary"],
       additionalProperties: false,
     });
   });
@@ -2447,7 +2474,7 @@ describe("a field of a tool that is not in use", () => {
     });
 
     expect(bridge.transformCalls).toEqual([
-      { notes: [{ clipId: 1, noteId: 1 }], track: null, startBar: null, endBar: null, transform: { type: "transpose", semitones: 12 }, summary: "A test change." },
+      { notes: [{ clipId: 1, noteId: 1 }], track: null, startBar: null, endBar: null, pitches: null, transform: { type: "transpose", semitones: 12 }, summary: "A test change." },
     ]);
     expect(bridge.settingsCalls).toEqual([settingsAsked({ lengthBars: 8 })]);
     expect(bridge.trackChanges).toEqual([{ type: "add", name: null, sound: "bass" }]);
@@ -2502,8 +2529,8 @@ describe("a field of a tool that is not in use", () => {
     await tool.run({ ...onBars, operation: "move", step: "1/16", count: -2 });
 
     expect(bridge.transformCalls).toEqual([
-      { notes: null, track: "Synth", startBar: 1, endBar: 2, transform: { type: "scaleVelocity", percent: 80 }, summary: "A test change." },
-      { notes: null, track: "Synth", startBar: 1, endBar: 2, transform: { type: "move", ticks: -480 }, summary: "A test change." },
+      { notes: null, track: "Synth", startBar: 1, endBar: 2, pitches: "", transform: { type: "scaleVelocity", percent: 80 }, summary: "A test change." },
+      { notes: null, track: "Synth", startBar: 1, endBar: 2, pitches: "", transform: { type: "move", ticks: -480 }, summary: "A test change." },
     ]);
   });
 
@@ -2691,7 +2718,7 @@ describe("the set_aside_proposals tool", () => {
 
   it("brings back a set-aside transform as it brings back a write", async () => {
     const { bridge, setAside, broughtBack } = tool();
-    await bridge.transformNotes({ notes: null, track: "Synth", startBar: 1, endBar: 1, transform: { type: "transpose", semitones: 2 }, summary: "" });
+    await bridge.transformNotes({ notes: null, track: "Synth", startBar: 1, endBar: 1, pitches: "", transform: { type: "transpose", semitones: 2 }, summary: "" });
     await bridge.rejectProposal();
 
     const answer = await setAside.run(bringBack(1));

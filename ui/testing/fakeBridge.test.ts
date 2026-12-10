@@ -241,7 +241,7 @@ describe("the fake bridge's transformNotes", () => {
   it("opens a plain proposal on the test's track that a plain write can join", async () => {
     const fake = proposing(1);
 
-    await fake.transformNotes({ notes: null, track: "Synth", startBar: 1, endBar: 1, transform: { type: "transpose", semitones: 1 }, summary: "" });
+    await fake.transformNotes({ notes: null, track: "Synth", startBar: 1, endBar: 1, pitches: "", transform: { type: "transpose", semitones: 1 }, summary: "" });
     await fake.writeNotes(write({ track: "Bass", into: 1 }));
 
     expect(counts(fake)).toEqual([{ label: "", added: 2, removed: 0 }]);

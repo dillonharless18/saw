@@ -114,7 +114,7 @@ fn a_transform_over_bars_that_run_into_repeats_is_refused() {
     let mut session = a_four_bar_verse_on_bar_5_repeated_to_the_end();
     let before = session.project().clone();
 
-    let transformed = session.transform_notes(TransformTarget::Bars { track: "Keys", start_bar: 6, end_bar: 9 }, Transform::Transpose { semitones: 2 }).map(|proposal| proposal.id);
+    let transformed = session.transform_notes(TransformTarget::Bars { track: "Keys", start_bar: 6, end_bar: 9, pitches: "" }, Transform::Transpose { semitones: 2 }).map(|proposal| proposal.id);
 
     let refused = transformed.expect_err("bar 9 repeats the verse");
     assert!(matches!(refused, TransformError::InRepeats(_)), "{refused:?}");
@@ -129,7 +129,7 @@ fn a_transform_over_bars_that_run_into_repeats_is_refused() {
 fn a_transform_over_the_bars_the_looped_clip_itself_plays_is_proposed_and_its_repeats_follow() {
     let mut session = a_four_bar_verse_on_bar_5_repeated_to_the_end();
 
-    session.transform_notes(TransformTarget::Bars { track: "Keys", start_bar: 5, end_bar: 8 }, Transform::Transpose { semitones: 2 }).expect("bars 5 to 8 are the verse's own");
+    session.transform_notes(TransformTarget::Bars { track: "Keys", start_bar: 5, end_bar: 8, pitches: "" }, Transform::Transpose { semitones: 2 }).expect("bars 5 to 8 are the verse's own");
     session.accept(session.proposal().unwrap().id).unwrap();
 
     assert!(session.project().heard_notes().iter().all(|heard| heard.note.pitch == C4 + 2 || heard.note.pitch == E4 + 2));

@@ -31,11 +31,10 @@ export function withVersionKept(card: LyricsCard, now: number): LyricsCard {
   return { ...card, versions: [...card.versions, { saved: now, lyrics: card.yours }] };
 }
 
-export const withVersionMadeCurrent = (card: LyricsCard, lyrics: Lyrics, now: number): LyricsCard => ({
-  ...card,
-  yours: lyrics,
-  versions: [...card.versions, { saved: now, lyrics }],
-});
+export function withVersionMadeCurrent(card: LyricsCard, lyrics: Lyrics, now: number): LyricsCard {
+  const draftKept = withVersionKept(card, now);
+  return { ...draftKept, yours: lyrics, versions: [...draftKept.versions, { saved: now, lyrics }] };
+}
 
 export const withCard = (cards: readonly LyricsCard[], id: number, change: (card: LyricsCard) => LyricsCard): LyricsCard[] =>
   cards.map((card) => (card.id === id ? change(card) : card));
@@ -102,8 +101,8 @@ function keptVersion(cards: readonly LyricsCard[], { card, version }: LyricsRead
 
 export function lyricsVersionRead(cards: readonly LyricsCard[], read: LyricsRead): Found<string> {
   const { card, version } = read;
-  const found = cardNumbered(cards, card);
-  if (found && version === CURRENT_WORDS) return { request: jsonForContext({ card, version: "the user's current words", lyrics: found.yours }) };
+  const current = version === CURRENT_WORDS ? cardNumbered(cards, card) : undefined;
+  if (current) return { request: jsonForContext({ card, version: "the user's current words", lyrics: current.yours }) };
   const looked = keptVersion(cards, read);
   if ("refusal" in looked) return looked;
   const { kept } = looked.request;
@@ -122,13 +121,14 @@ export function lyricsMadeCurrent(cards: readonly LyricsCard[], asked: LyricsRea
   const { found, kept } = looked.request;
   if (sameLyrics(kept.lyrics, found.yours))
     return { refusal: `INVALID_INPUT: ${kept.name} of lyrics card ${asked.card} is already the user's current words. Nothing was changed.` };
-  const added = found.versions.length + 1;
+  const added = withVersionMadeCurrent(found, kept.lyrics, 0).versions.length;
+  const draft = added > found.versions.length + 1 ? `the user's unsaved words are kept as version ${added - 1}, ` : "";
   return {
     request: {
       card: asked.card,
       lyrics: kept.lyrics,
       told:
-        `Made ${kept.name} of lyrics card ${asked.card} current: it is kept as version ${added}, every earlier version is kept, ` +
+        `Made ${kept.name} of lyrics card ${asked.card} current: it is kept as version ${added}, ${draft}every earlier version is kept, ` +
         "and the card in the chat shows its words. Like the user's Make current, it is not an undo step.",
     },
   };

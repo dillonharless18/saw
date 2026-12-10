@@ -96,6 +96,14 @@ describe("a lyrics card's saved versions", () => {
     expect(back.versions).toEqual([...twice.versions, { saved: 30, lyrics: early }]);
   });
 
+  it("keep the user's unsaved words as a version first when an old version is made current, so they are not lost", () => {
+    const draft = withSectionText(song, 0, "Unsaved");
+    const drafting = withYours(withVersionKept(withYours(cardOf(1, 0, song), early), 10), draft);
+    const back = withVersionMadeCurrent(drafting, song, 30);
+    expect(back.yours).toEqual(song);
+    expect(back.versions).toEqual([{ saved: 10, lyrics: early }, { saved: 30, lyrics: draft }, { saved: 30, lyrics: song }]);
+  });
+
   it("make a history that starts with Claude's original at the time it was made", () => {
     const once = withVersionKept(withYours(cardOf(1, 5, song), early), 10);
     expect(historyOf(once)).toEqual([
@@ -132,10 +140,17 @@ describe("the lyrics Claude is told about", () => {
   });
 });
 
-describe("Claude's read of the lyrics, as it asks for it", () => {
-  it("lists, or reads one version of one card", () => {
+describe("Claude's use of the Lyrics list, as it asks for it", () => {
+  it("lists, reads one version of one card, or makes one version current", () => {
     expect(lyricsListAsked({ operation: "list", card: -1, version: -1 })).toEqual({ request: { operation: "list" } });
     expect(lyricsListAsked({ operation: "read", card: 2, version: -1 })).toEqual({ request: { operation: "read", card: 2, version: -1 } });
+    expect(lyricsListAsked({ operation: "make_current", card: 2, version: 0 })).toEqual({ request: { operation: "make_current", card: 2, version: 0 } });
+  });
+
+  it("is refused making the current words current, since they are current already", () => {
+    expect(lyricsListAsked({ operation: "make_current", card: 2, version: -1 })).toEqual({
+      refusal: "INVALID_INPUT: version must be 0 for your original or a saved version's number: -1, the current words, is current already.",
+    });
   });
 
   it("is refused for another operation, a card that is not a number from 1, or a version below -1", () => {

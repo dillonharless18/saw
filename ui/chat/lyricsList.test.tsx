@@ -71,7 +71,7 @@ const reopened = (fake: Fake) => {
 };
 
 const proposing = (lyrics: Lyrics): ToolCall => ({ id: "l1", name: "propose_lyrics", input: lyrics });
-const reading = (id: string, input: { operation: string; card: number; version: number }): ToolCall => ({ id, name: "lyrics_list", input });
+const listing = (id: string, input: { operation: string; card: number; version: number }): ToolCall => ({ id, name: "lyrics_list", input });
 
 const lyricsButton = () => screen.getByRole("button", { name: "Lyrics" });
 const list = () => screen.getByRole("region", { name: "Lyrics list" });
@@ -199,8 +199,8 @@ describe("Claude reading the project's lyrics", () => {
   it("lists every card with its versions and the time now, and reads the version asked for", async () => {
     const { provider, user } = await renderApp(
       [
-        asks(reading("r1", { operation: "list", card: -1, version: -1 })),
-        asks(reading("r2", { operation: "read", card: 1, version: 1 })),
+        asks(listing("r1", { operation: "list", card: -1, version: -1 })),
+        asks(listing("r2", { operation: "read", card: 1, version: 1 })),
         says("Here is your first edit."),
       ],
       reopened,
@@ -226,7 +226,7 @@ describe("Claude reading the project's lyrics", () => {
 
   it("is told when the card or version asked for is not there, and changes nothing", async () => {
     const { bridge, provider, user } = await renderApp(
-      [asks(reading("r1", { operation: "read", card: 9, version: 0 })), asks(reading("r2", { operation: "read", card: 1, version: 7 })), says("Sorry.")],
+      [asks(listing("r1", { operation: "read", card: 9, version: 0 })), asks(listing("r2", { operation: "read", card: 1, version: 7 })), says("Sorry.")],
       reopened,
     );
     await askClaude(user, "read me the old one", "Sorry.");
@@ -238,7 +238,7 @@ describe("Claude reading the project's lyrics", () => {
 });
 
 describe("Claude making an old lyrics version current", () => {
-  const makingCurrent = (id: string, version: number): ToolCall => reading(id, { operation: "make_current", card: 1, version });
+  const makingCurrent = (id: string, version: number): ToolCall => listing(id, { operation: "make_current", card: 1, version });
 
   it("adds the version as a new one, marked current, keeps every earlier one, and the chat's card shows its words", async () => {
     const { bridge, provider, user } = await renderApp([asks(makingCurrent("m1", 1)), says("Your first edit is back.")], reopened);
@@ -264,9 +264,23 @@ describe("Claude making an old lyrics version current", () => {
     await askClaude(user, "put my last edit back", "It already is.");
 
     expect(toolAnswer(provider.requests[1])).toMatchObject({ isError: true, content: expect.stringContaining("already the user's current words") });
-    expect(toolAnswer(provider.requests[2])).toMatchObject({ isError: true });
+    expect(toolAnswer(provider.requests[2])).toMatchObject({ isError: true, content: expect.stringContaining("-1, the current words, is current already") });
     expect(bridge.lyricsIn[SONG] ?? [editedTwice, keptAfterClearChat, newest]).toEqual([editedTwice, keptAfterClearChat, newest]);
     expect(box(chatCard(), "Chorus").value).toBe("Let go");
+  });
+
+  it("keeps the user's unsaved words as a version first, as clicking away from the card to the Lyrics list does", async () => {
+    const draft = withSectionText(nightLine, 1, "Still typing");
+    const drafting = (fake: Fake) => {
+      reopened(fake);
+      fake.lyricsIn[SONG] = [{ ...editedTwice, yours: draft }, keptAfterClearChat, newest];
+    };
+    const { bridge, provider, user } = await renderApp([asks(makingCurrent("m1", 1)), says("Your first edit is back.")], drafting);
+    await askClaude(user, "put my first edit back", "Your first edit is back.");
+
+    expect(toolAnswer(provider.requests[1])!.content).toContain("kept as version 4, the user's unsaved words are kept as version 3");
+    await waitFor(() => expect(bridge.lyricsIn[SONG][0].versions.map((kept) => kept.lyrics)).toEqual([firstEdit, secondEdit, draft, firstEdit]));
+    expect(bridge.lyricsIn[SONG][0].yours).toEqual(firstEdit);
   });
 
   it("is refused making the same version current twice in one answer, since the first made it current", async () => {
@@ -283,7 +297,7 @@ describe("Claude making an old lyrics version current", () => {
 
   it("is told when the card or version is not there, and changes nothing", async () => {
     const { bridge, provider, user } = await renderApp(
-      [asks(reading("m1", { operation: "make_current", card: 9, version: 0 })), asks(makingCurrent("m2", 7)), says("Sorry.")],
+      [asks(listing("m1", { operation: "make_current", card: 9, version: 0 })), asks(makingCurrent("m2", 7)), says("Sorry.")],
       reopened,
     );
     await askClaude(user, "put the old one back", "Sorry.");

@@ -27,7 +27,9 @@ its grammar.
 - **The rest are not strict.** `write_notes`, `copy_bars` and
   `transform_notes` open a proposal the user accepts or rejects;
   `read_region`, `set_view`, `set_notes_behind`, `pick_variation` and
-  `set_aside_proposals` change no music. The three smallest of these
+  `set_aside_proposals` change no music. Nor do `propose_lyrics` and
+  `lyrics_list`, though `lyrics_list` can make an old lyrics version
+  current: lyrics are kept with the chat (ADR 44), not in the music. The three smallest of these
   (`read_region`, `pick_variation`, `set_aside_proposals`, about 490
   characters together) would fit the budget too, and are left out so
   that the room goes to the strict tools the clips work keeps growing.

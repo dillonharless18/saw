@@ -935,8 +935,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const slider = useLiveSlider({ bridge, showSetting, editOrSay });
   const { masterVolume, reverbSize, reverbMix } = mixOf(whole);
-  const { value: masterShown, byCurve: masterByCurve } = followed(masterVolume, whole?.masterVolumeCurve ?? [], playheadTick);
-  const master = useMemo(() => masterSlider({ value: masterShown, byCurve: masterByCurve }, slider), [masterShown, masterByCurve, slider]);
+  const masterNow = followed(masterVolume, whole?.masterVolumeCurve ?? [], playheadTick);
+  const master = useMemo(() => masterSlider(masterNow.value, masterNow.byCurve, slider), [masterNow.value, masterNow.byCurve, slider]);
   const reverb = useMemo(() => reverbSliders(reverbSize, reverbMix, slider), [reverbSize, reverbMix, slider]);
   const sliders = useMemo(() => trackSliders(slider), [slider]);
 

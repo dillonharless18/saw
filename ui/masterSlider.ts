@@ -1,12 +1,12 @@
 import type { MasterRowProps } from "./MasterRow";
-import { curveSetsIt, type Followed } from "./automation";
+import { curveSetsIt } from "./automation";
 import type { LiveSlider } from "./useLiveSlider";
 
 export const MASTER_NOT_CHANGED = "Could not change the master volume";
 
-export function masterSlider({ value, byCurve }: Followed, slider: LiveSlider): MasterRowProps {
+export function masterSlider(volume: number, byCurve: boolean, slider: LiveSlider): MasterRowProps {
   return {
-    volume: value,
+    volume,
     setBy: byCurve ? curveSetsIt("The master volume") : undefined,
     onVolume: (percent) =>
       slider.move({

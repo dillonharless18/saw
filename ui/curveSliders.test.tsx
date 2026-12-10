@@ -62,7 +62,7 @@ const pressKey = (name: string, key: string) =>
 function sent(bridge: ReturnType<typeof createFakeBridge>) {
   return { live: bridge.dragCalls.length, ends: bridge.endDragCalls, settings: bridge.trackSettingCalls.length };
 }
-const NOTHING_SENT = { live: 0, ends: 0, settings: 0 };
+const NO_CALLS = { live: 0, ends: 0, settings: 0 };
 
 describe("a slider whose setting has a curve", () => {
   it("shows the curve's value at the playhead as it moves", async () => {
@@ -112,7 +112,7 @@ describe("a slider whose setting has a curve", () => {
       await pressKey(name, "Home");
     }
 
-    expect(sent(bridge)).toEqual(NOTHING_SENT);
+    expect(sent(bridge)).toEqual(NO_CALLS);
     expect(names.map(shown)).toEqual([50, -40, 30, 70]);
   });
 

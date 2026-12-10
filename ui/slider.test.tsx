@@ -176,3 +176,39 @@ describe("a slider from -100 to 100 resting at 0", () => {
     ]);
   });
 });
+
+describe("a slider whose value comes to be set elsewhere mid-drag", () => {
+  function CurveTakesOver({ heard, setBy }: { heard: Heard[]; setBy?: (readout: string) => string }) {
+    return (
+      <Slider
+        name="Pan"
+        min={MIN}
+        max={MAX}
+        rest={REST}
+        value={REST}
+        readout={String}
+        title={(readout) => `Pan: ${readout}`}
+        setBy={setBy}
+        onChange={async (value) => {
+          heard.push({ value });
+        }}
+        onDragStart={() => heard.push({ started: true })}
+        onDragEnd={() => heard.push({ ended: true })}
+      />
+    );
+  }
+
+  it("ends the drag and follows no further moves", async () => {
+    const heard: Heard[] = [];
+    const view = render(<CurveTakesOver heard={heard} />);
+    await press(10);
+
+    await act(async () => {
+      view.rerender(<CurveTakesOver heard={heard} setBy={(readout) => `Set by its curve: ${readout}`} />);
+    });
+    await dragTo(50);
+
+    expect(heard).toEqual([{ started: true }, { value: 10 }, { ended: true }]);
+    expect(slider().getAttribute("title")).toBe("Set by its curve: 0");
+  });
+});

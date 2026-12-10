@@ -6,6 +6,10 @@ const theme = readFileSync(join(__dirname, "theme.css"), "utf8");
 const lightAt = theme.indexOf("@media (prefers-color-scheme: light)");
 const dark = theme.slice(0, lightAt);
 const light = theme.slice(lightAt);
+const themes = [
+  ["dark", dark],
+  ["light", light],
+] as const;
 const defines = (block: string, token: string) => new RegExp(`\\s${token}:\\s*[^;]+;`).test(block);
 
 describe("the faint colours of a cycle that is off", () => {
@@ -42,10 +46,7 @@ describe("the contrast these tests measure", () => {
 });
 
 describe("bar lines you can count", () => {
-  it.each([
-    ["dark", dark],
-    ["light", light],
-  ])("--grid-bar-line is 2:1 or more against both kinds of row in the %s theme", (_, block) => {
+  it.each(themes)("--grid-bar-line is 2:1 or more against both kinds of row in the %s theme", (_, block) => {
     const barLine = hexValue(block, "--grid-bar-line");
     expect(contrast(barLine, hexValue(block, "--key-white"))).toBeGreaterThanOrEqual(2);
     expect(contrast(barLine, hexValue(block, "--key-black"))).toBeGreaterThanOrEqual(2);

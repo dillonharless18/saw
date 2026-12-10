@@ -201,7 +201,7 @@ mod tests {
 
     use super::*;
     use crate::plugin_helpers::PluginHelpers;
-    use crate::testing::{app_state_on_an_engine, page_json};
+    use crate::testing::{app_state_on_an_engine, dls_found as dls, page_json};
 
     const RATE: u32 = 48_000;
 
@@ -226,10 +226,6 @@ mod tests {
         assert!(notices[0].words.contains("“Piano” is missing or could not start"), "{}", notices[0].words);
         assert_eq!(notices_now(&state).expect("the locks"), Vec::new());
         assert_eq!(page_json(plugins_view(&state).expect("the locks"))["missing"], serde_json::json!([track.0]));
-    }
-
-    fn dls() -> Found {
-        Found { id: "au:aumu:dls :appl".to_string(), name: "DLSMusicDevice".to_string(), maker: "Apple".to_string() }
     }
 
     #[test]

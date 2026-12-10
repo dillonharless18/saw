@@ -93,6 +93,13 @@ wait on any of this.
   `outside-work` before the session is let go. Emitting does not wait for
   the page, and holding on means the view and the proposal and step
   numbers sent with it are from one project, never one half replaced.
+- The plugin scan's lock (plugins-and-voice 15, the list of plugins
+  found and whether a scan runs) is taken with no other lock, only to
+  mark a scan begun or ended or to copy the list out. The scan itself
+  runs on its own thread holding no lock. When it ends, that thread
+  copies the list, then takes the session, the plugin helpers and the
+  engine in that order, as an edit does, to start the plugins it now
+  finds.
 - No lock is held across a wait. Saving and opening are async commands,
   because their panels block: they never run on the main thread and never
   hold a lock while a panel is up. A save copies the project and its save

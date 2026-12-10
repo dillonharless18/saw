@@ -86,6 +86,19 @@ describe("picking a plugin for a track", () => {
 
     expect(pluginLines()).toEqual(["DLSMusicDevice (Apple)", "Rescan plugins"]);
   });
+
+  it("keeps a finished scan's news over an older answer to the first ask", async () => {
+    const bridge = createFakeBridge(project);
+    let answer: (plugins: PluginsView) => void = () => {};
+    bridge.plugins = () => new Promise((resolve) => (answer = resolve));
+    const provider = createScriptedProvider();
+    await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
+
+    act(() => bridge.changePlugins(found));
+    await act(async () => answer({ scanning: true, found: [], missing: [] }));
+
+    expect(pluginLines()).toEqual(["DLSMusicDevice (Apple)", "Rescan plugins"]);
+  });
 });
 
 describe("a missing plugin", () => {

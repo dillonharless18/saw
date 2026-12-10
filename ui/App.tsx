@@ -585,10 +585,14 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   );
   useEffect(() => bridge.onPluginEdited(setWhole), [bridge]);
   useEffect(() => {
-    const unsubscribe = bridge.onPluginsChanged(setPlugins);
+    let changedSince = false;
+    const unsubscribe = bridge.onPluginsChanged((changed) => {
+      changedSince = true;
+      setPlugins(changed);
+    });
     bridge
       .plugins()
-      .then(setPlugins)
+      .then((asked) => changedSince || setPlugins(asked))
       .catch((error) => setNotice(messageOf(error)));
     return unsubscribe;
   }, [bridge]);

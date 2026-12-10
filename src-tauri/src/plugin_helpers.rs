@@ -240,13 +240,16 @@ impl PluginHelpers {
         self.kept.retain(|kept| kept.track != track);
     }
 
+    fn not_started(&self) -> impl Iterator<Item = &Kept> {
+        self.kept.iter().filter(|kept| matches!(kept.helping, Helping::NotStarted(_)))
+    }
+
     pub fn missing(&self) -> Vec<TrackId> {
-        self.kept.iter().filter(|kept| matches!(kept.helping, Helping::NotStarted(_))).map(|kept| kept.track).collect()
+        self.not_started().map(|kept| kept.track).collect()
     }
 
     pub fn start_found(&mut self, project: &Project, found: &[Found], engine: &mut EngineHandle) {
-        let missing: Vec<(TrackId, &PluginRef)> =
-            self.kept.iter().filter(|kept| matches!(kept.helping, Helping::NotStarted(_))).map(|kept| (kept.track, &kept.plugin)).collect();
+        let missing: Vec<(TrackId, &PluginRef)> = self.not_started().map(|kept| (kept.track, &kept.plugin)).collect();
         for track in now_found(&missing, found) {
             let _told_of_through_newly_stopped = self.play(project, track, engine);
         }

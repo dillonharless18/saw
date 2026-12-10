@@ -87,6 +87,10 @@ pub(crate) fn app_state_on(mut handle: EngineHandle, keyboard: FakeKeyboard, ses
     }
 }
 
+pub(crate) fn dls_found() -> saw_plugin_host::Found {
+    saw_plugin_host::Found { id: "au:aumu:dls :appl".to_string(), name: "DLSMusicDevice".to_string(), maker: "Apple".to_string() }
+}
+
 pub(crate) fn settings_asked(changed: serde_json::Value) -> SettingsAsked {
     let mut asked = serde_json::json!({
         "lengthBars": null, "cycleStartBar": null, "cycleEndBar": null, "cycleStartBeat": null, "cycleEndBeat": null,

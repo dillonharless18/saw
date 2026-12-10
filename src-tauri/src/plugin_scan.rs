@@ -33,6 +33,10 @@ impl PluginScan {
         self.found = found;
         self.scanning = false;
     }
+
+    fn never_begun(&mut self) {
+        self.scanning = false;
+    }
 }
 
 pub fn rescan(scan: &Arc<Mutex<PluginScan>>, find: &Find, ended: impl FnOnce() + Send + 'static) -> io::Result<bool> {
@@ -50,7 +54,7 @@ pub fn rescan(scan: &Arc<Mutex<PluginScan>>, find: &Find, ended: impl FnOnce() +
     });
     if let Err(error) = spawned {
         if let Ok(mut scan) = scan.lock() {
-            scan.scanning = false;
+            scan.never_begun();
         }
         return Err(error);
     }
@@ -103,13 +107,9 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::testing::page_json;
+    use crate::testing::{dls_found as dls, page_json};
 
     const A_WHILE: Duration = Duration::from_secs(5);
-
-    fn dls() -> Found {
-        Found { id: "au:aumu:dls :appl".to_string(), name: "DLSMusicDevice".to_string(), maker: "Apple".to_string() }
-    }
 
     fn plugin(id: &str) -> PluginRef {
         PluginRef { id: id.to_string(), state: vec![7] }

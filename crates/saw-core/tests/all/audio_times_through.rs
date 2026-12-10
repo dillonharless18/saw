@@ -1,9 +1,9 @@
 use crate::common;
 
-use common::{BAR_OF_32_16, ONE_BEAT_OF_32_16, TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_MAX_BARS_OF_32_16};
+use common::TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_MAX_BARS_OF_32_16;
 use saw_core::{AudioSource, Clip, ClipPlacement, Command, CommandError, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_TRACKS, Project, Session, TimeSignature, TrackKind};
 
-const TRACKS_AT_THE_LIMIT: usize = 31;
+const TRACKS_AT_THE_LIMIT: usize = (MAX_AUDIO_TIMES_THROUGH / TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_MAX_BARS_OF_32_16) as usize;
 
 fn a_take() -> AudioSource {
     AudioSource { file: "audio/take.wav".to_string(), start_frame: 0, frames: 48_000, rate: 48_000 }
@@ -31,8 +31,6 @@ fn times_through_on(tracks: usize) -> u64 {
 
 #[test]
 fn every_time_a_looped_audio_clip_is_heard_through_counts_once() {
-    assert_eq!(ONE_BEAT_OF_32_16 * 32, BAR_OF_32_16);
-
     assert_eq!(one_beat_takes_of_32_16(MAX_BARS, 3).audio_times_through(), times_through_on(3));
     assert_eq!(one_beat_takes_of_32_16(1, 3).audio_times_through(), 3 * 32);
 }
@@ -47,7 +45,7 @@ fn a_file_whose_looped_audio_clips_are_heard_through_more_times_than_a_project_p
     assert_eq!(
         said,
         format!(
-            "it is damaged: its audio clips are heard through {} times, counting every repeat, and a project plays audio clips through at most {MAX_AUDIO_TIMES_THROUGH} times",
+            "it is damaged: its audio clips play through {} times, counting every repeat, and a project plays audio clips through at most {MAX_AUDIO_TIMES_THROUGH} times",
             times_through_on(TRACKS_AT_THE_LIMIT + 1)
         )
     );
@@ -60,7 +58,11 @@ fn a_file_with_every_track_looping_a_one_beat_audio_clip_over_the_longest_projec
 
     let opened = Project::from_file_text(&every_track.to_file_text());
 
-    assert!(opened.unwrap_err().to_string().starts_with("it is damaged: its audio clips are heard through"));
+    let times = MAX_TRACKS as u64 * u64::from(MAX_BARS) * 32;
+    assert_eq!(
+        opened.unwrap_err().to_string(),
+        format!("it is damaged: its audio clips play through {times} times, counting every repeat, and a project plays audio clips through at most {MAX_AUDIO_TIMES_THROUGH} times")
+    );
 }
 
 #[test]

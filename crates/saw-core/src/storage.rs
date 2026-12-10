@@ -835,7 +835,7 @@ fn check_times_heard(project: &Project) -> Result<(), StorageError> {
         return Err(damaged(format!("its clips play {heard} notes, counting every repeat, and a project plays at most {MAX_HEARD_NOTES}")));
     }
     if let Some(times) = project.audio_times_through_past_reach() {
-        return Err(damaged(format!("its audio clips are heard through {times} times, counting every repeat, and a project plays audio clips through at most {MAX_AUDIO_TIMES_THROUGH} times")));
+        return Err(damaged(format!("its audio clips play through {times} times, counting every repeat, and a project plays audio clips through at most {MAX_AUDIO_TIMES_THROUGH} times")));
     }
     Ok(())
 }

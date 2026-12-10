@@ -413,7 +413,7 @@ impl ClipPlacement {
         if length_ticks == 0 { 1 } else { room.div_ceil(length_ticks).max(1) }
     }
 
-    fn audio_times_through(self, length_ticks: u64, project_end: u64) -> u64 {
+    fn first_time_and_repeats_heard(self, length_ticks: u64, project_end: u64) -> u64 {
         let repeats = self.repeats_heard(length_ticks, project_end);
         1 + (repeats.end - repeats.start).div_ceil(length_ticks.max(1))
     }
@@ -824,7 +824,7 @@ impl Project {
         let project_end = self.length_ticks();
         self.placed_clips()
             .filter(|(_, _, clip)| clip.is_audio())
-            .map(|(_, placement, clip)| placement.audio_times_through(clip.length_ticks, project_end))
+            .map(|(_, placement, clip)| placement.first_time_and_repeats_heard(clip.length_ticks, project_end))
             .fold(0, u64::saturating_add)
     }
 

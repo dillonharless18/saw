@@ -187,21 +187,25 @@ function TrackHead({ track, isProposed, sounds, plugins, onSound, onGlide, onOpe
     <>
       <div className="track-head">
         <TrackName track={track} {...naming} />
-        {isProposed && (
-          <span
-            className="track-proposed"
-            role="img"
-            aria-label={`${track.name}: the open proposal changes this track`}
-            title="The open proposal changes this track."
-          >
-            ●
-          </span>
-        )}
+        {isProposed && <ProposedMark track={track} />}
         <TrackSound track={track} sounds={sounds} plugins={plugins} onSound={onSound} />
         <TrackPlugin track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} />
       </div>
       {playsOneNoteAtATime(track, sounds) && <GlideField track={track} onGlide={onGlide} />}
     </>
+  );
+}
+
+function ProposedMark({ track }: Pick<TrackHeadProps, "track">) {
+  return (
+    <span
+      className="track-proposed"
+      role="img"
+      aria-label={`${track.name}: the open proposal changes this track`}
+      title="The open proposal changes this track."
+    >
+      ●
+    </span>
   );
 }
 

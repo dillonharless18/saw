@@ -5,8 +5,7 @@ import "./theme.css";
 import App from "./App";
 import { tauriBridge } from "./bridge";
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <App bridge={tauriBridge} />
-  </React.StrictMode>,
-);
+const rootElement = document.getElementById("root") as HTMLElement;
+const page = <App bridge={tauriBridge} />;
+
+ReactDOM.createRoot(rootElement).render(<React.StrictMode>{page}</React.StrictMode>);

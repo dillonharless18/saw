@@ -1,4 +1,4 @@
-import type { OutsideWork, PastProposal, PastSettingsChange, PickRow, ProposalView, SavedChatEntry, SetAsideView, TrackId, TrackRow, WhySetAside } from "../bridge";
+import type { LyricsCard, OutsideWork, PastProposal, PastSettingsChange, PickRow, ProposalView, SavedChatEntry, SetAsideView, TrackId, TrackRow, WhySetAside } from "../bridge";
 
 export type Speaker = SavedChatEntry["from"];
 
@@ -29,6 +29,7 @@ export interface AcceptedCard {
 export interface Cards {
   proposal?: ProposalLink;
   settings?: SettingsChange[];
+  lyrics?: LyricsCard[];
 }
 
 export interface Entry extends Cards {
@@ -43,18 +44,21 @@ export interface Entry extends Cards {
 export interface UnclaimedCards {
   written: ProposalLink | null;
   applied: SettingsChange[];
+  lyrics: LyricsCard[];
 }
+
+export const NOTHING_UNCLAIMED: UnclaimedCards = { written: null, applied: [], lyrics: [] };
 
 export function claimCards(
   from: Speaker,
   unclaimed: UnclaimedCards,
   carded: ReadonlySet<number>,
 ): { cards: Cards; left: UnclaimedCards } {
-  if (from === "user") return { cards: { proposal: undefined, settings: undefined }, left: unclaimed };
-  const { written, applied } = unclaimed;
+  if (from === "user") return { cards: { proposal: undefined, settings: undefined, lyrics: undefined }, left: unclaimed };
+  const { written, applied, lyrics } = unclaimed;
   return {
-    cards: { proposal: notYetCarded(written, carded), settings: applied.length === 0 ? undefined : applied },
-    left: { written: null, applied: [] },
+    cards: { proposal: notYetCarded(written, carded), settings: unlessEmpty(applied), lyrics: unlessEmpty(lyrics) },
+    left: NOTHING_UNCLAIMED,
   };
 }
 
@@ -72,6 +76,7 @@ export function savedEntry(entry: Entry, accepted: readonly AcceptedProposal[], 
   }
   if (entry.steps) saved.steps = [...entry.steps];
   if (entry.app !== undefined) saved.app = entry.app;
+  if (entry.lyrics) saved.lyrics = [...entry.lyrics];
   return saved;
 }
 

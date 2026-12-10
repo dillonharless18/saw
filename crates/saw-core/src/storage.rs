@@ -1736,11 +1736,43 @@ pub struct ChatEntry {
     pub steps: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lyrics: Vec<LyricsCard>,
 }
 
 impl ChatEntry {
     pub fn said(from: Speaker, text: &str) -> Self {
-        Self { from, text: text.to_string(), proposal: None, settings: Vec::new(), steps: Vec::new(), app: None }
+        Self { from, text: text.to_string(), proposal: None, settings: Vec::new(), steps: Vec::new(), app: None, lyrics: Vec::new() }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LyricsCard {
+    pub claudes: Lyrics,
+    pub yours: Lyrics,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Lyrics {
+    pub title: String,
+    pub sections: Vec<LyricsSection>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LyricsSection {
+    pub name: String,
+    pub lines: Vec<String>,
+}
+
+impl LyricsCard {
+    fn items(&self) -> usize {
+        1 + self.claudes.items() + self.yours.items()
+    }
+}
+
+impl Lyrics {
+    fn items(&self) -> usize {
+        self.sections.iter().map(|section| 1 + section.lines.len()).sum()
     }
 }
 
@@ -1851,7 +1883,8 @@ fn items_in(entries: &[ChatEntry]) -> usize {
     let cards_and_changes: usize = entries.iter().flat_map(|e| &e.settings).map(|card| 1 + card.changes.len()).sum();
     let rows_and_kinds: usize = entries.iter().flat_map(|e| &e.proposal).map(rows_and_kinds_in).sum();
     let steps: usize = entries.iter().map(|e| e.steps.len()).sum();
-    entries.len() + cards_and_changes + rows_and_kinds + steps
+    let lyrics: usize = entries.iter().flat_map(|e| &e.lyrics).map(LyricsCard::items).sum();
+    entries.len() + cards_and_changes + rows_and_kinds + steps + lyrics
 }
 
 fn rows_and_kinds_in(proposal: &PastProposal) -> usize {

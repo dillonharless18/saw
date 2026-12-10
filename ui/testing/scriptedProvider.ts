@@ -48,6 +48,7 @@ export const TOOLS_OFFERED_IN_ORDER: readonly string[] = [
   "set_view",
   "set_notes_behind",
   "pick_variation",
+  "propose_lyrics",
   "set_aside_proposals",
 ];
 

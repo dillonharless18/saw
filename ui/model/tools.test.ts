@@ -1625,6 +1625,7 @@ describe("every tool the model is offered", () => {
     onSelected: () => {},
     onBroughtBack: () => {},
     onPicked: () => {},
+    onLyrics: () => {},
   });
 
   it("ends with the tool for proposals set aside", () => {

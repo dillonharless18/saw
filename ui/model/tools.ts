@@ -1,4 +1,4 @@
-import { AUDIO, isBringBackRefused, type AudioPicked, type Bridge, type MixResult, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView } from "../bridge";
+import { AUDIO, isBringBackRefused, type AudioPicked, type Bridge, type Lyrics, type MixResult, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView } from "../bridge";
 import { messageOf } from "../errors";
 import { HARD_SIDE } from "../pan";
 import { MOST_REVERB } from "../reverbSettings";
@@ -6,6 +6,7 @@ import { MOST_SENT } from "../reverbSend";
 import { NO_VIEW_CHANGE, REPLACE, SELECT_HOWS, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Tool } from "./chat";
+import { lyricsAsked } from "./lyricsAsked";
 import {
   askedOf,
   CLIP_OPERATIONS,
@@ -1019,6 +1020,50 @@ export function pickVariationTool(bridge: Pick<Bridge, "pickVariationNamed" | "t
   };
 }
 
+export const LYRICS_SHOWN =
+  "Shown to the user as a lyrics card, which they can edit in place. Their version, edits included, comes with each " +
+  "later message in the project_context block: work from it, not from what you proposed. Don't repeat the lyrics in your reply.";
+
+export function proposeLyricsTool(onLyrics: (lyrics: Lyrics) => void): Tool {
+  return {
+    spec: {
+      name: "propose_lyrics",
+      strict: false,
+      description:
+        "Show the user lyrics you wrote, as a card in the chat: a title, then the sections (verse, chorus, bridge and " +
+        "so on) in the order they are sung, each with its lines. Use it whenever you give the user lyrics, rather than " +
+        "writing them in your reply. The user edits the card in place and can switch to see your original. It changes " +
+        "nothing in the project. To revise lyrics, call it again with the whole revised lyrics: that gives a new card " +
+        "and leaves the earlier one as it is.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          title: { type: "string", description: "The song's or the lyrics' title." },
+          sections: {
+            type: "array",
+            description: "The sections in the order they are sung. A section sung again, such as a chorus, is given again where it comes.",
+            items: {
+              type: "object",
+              properties: {
+                name: { type: "string", description: 'What the section is, for example "Verse 1" or "Chorus".' },
+                lines: { type: "array", items: { type: "string" }, description: "The section's lines, one sung line each." },
+              },
+              required: ["name", "lines"],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ["title", "sections"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      onLyrics(requested(lyricsAsked(input)));
+      return LYRICS_SHOWN;
+    },
+  };
+}
+
 export interface ToolWiring {
   bridge: Pick<
     Bridge,
@@ -1048,6 +1093,7 @@ export interface ToolWiring {
   onSelected: (selection: Selected) => void;
   onBroughtBack: (from: number, project: ProjectView) => void;
   onPicked: (project: ProjectView) => void;
+  onLyrics: (lyrics: Lyrics) => void;
 }
 
 export function claudeTools({
@@ -1064,6 +1110,7 @@ export function claudeTools({
   onSelected,
   onBroughtBack,
   onPicked,
+  onLyrics,
 }: ToolWiring): Tool[] {
   return [
     readRegionTool(bridge),
@@ -1077,6 +1124,7 @@ export function claudeTools({
     setViewTool(bridge, onView, onSelected),
     setNotesBehindTool(bridge, onView),
     pickVariationTool(bridge, onPicked),
+    proposeLyricsTool(onLyrics),
     setAsideProposalsTool(bridge, onBroughtBack),
   ];
 }

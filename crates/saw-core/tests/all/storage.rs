@@ -738,7 +738,7 @@ mod chat {
     use std::time::{Duration, SystemTime};
 
     use common::QUARTER;
-    use saw_core::storage::{ChatEntry, PastKindOfChange, PastProposal, PastSettingsChange, PastTrackChange, Speaker};
+    use saw_core::storage::{ChatEntry, Lyrics, LyricsCard, LyricsSection, PastKindOfChange, PastProposal, PastSettingsChange, PastTrackChange, Speaker};
     use saw_core::{SetAside, Transform, TransformTarget};
 
     fn kind(kind: &str, notes: u32) -> PastKindOfChange {
@@ -878,6 +878,56 @@ mod chat {
 
         assert!(!opened.entries.is_empty());
         assert!(opened.entries.iter().all(|entry| entry.app.is_none()));
+    }
+
+    fn lyrics(title: &str, chorus: &[&str]) -> Lyrics {
+        let section = |name: &str, lines: &[&str]| LyricsSection { name: name.to_string(), lines: lines.iter().map(|line| line.to_string()).collect() };
+        Lyrics { title: title.to_string(), sections: vec![section("Verse", &["Late train home", ""]), section("Chorus", chorus)] }
+    }
+
+    fn a_reply_with_lyrics_the_user_edited() -> ChatEntry {
+        let card = LyricsCard { claudes: lyrics("Night Line", &["Hold on"]), yours: lyrics("Night Line", &["Hold on, “hold” on"]) };
+        ChatEntry { lyrics: vec![card], ..says(Speaker::Claude, "Here are some words.") }
+    }
+
+    #[test]
+    fn a_lyrics_card_is_saved_with_claudes_words_and_the_users_and_comes_back() {
+        let folder = song_folder("chat-lyrics");
+        let mut conversation = conversation_with_every_kind_of_entry_and_card();
+        conversation.push(a_reply_with_lyrics_the_user_edited());
+
+        storage::save_chat(&folder, &conversation, &[]).unwrap();
+
+        assert!(fs::read_to_string(folder.join("chat.json")).unwrap().contains("\"Hold on, “hold” on\""));
+        assert_eq!(common::open_chat_beside_no_drums(&folder).unwrap().entries, conversation);
+    }
+
+    #[test]
+    fn a_chat_saved_before_lyrics_opens_with_none() {
+        let folder = song_folder("chat-before-lyrics");
+        chat_file_written_as(&folder, include_str!("../fixtures/chat-v3.json"));
+
+        let opened = common::open_chat_beside_no_drums(&folder).unwrap();
+
+        assert!(!opened.entries.is_empty());
+        assert!(opened.entries.iter().all(|entry| entry.lyrics.is_empty()));
+    }
+
+    #[test]
+    fn each_line_of_lyrics_counts_toward_what_a_chat_file_may_hold() {
+        let folder = song_folder("chat-too-many-lyrics");
+        let the_entry_card_and_two_sections_twice = 1 + 1 + 4;
+        let lines_of = |count: usize| {
+            let lines: Vec<String> = vec![String::new(); count];
+            let words = Lyrics { title: String::new(), sections: vec![LyricsSection { name: String::new(), lines }, LyricsSection { name: String::new(), lines: Vec::new() }] };
+            vec![ChatEntry { lyrics: vec![LyricsCard { claudes: words.clone(), yours: words }], ..says(Speaker::Claude, "") }]
+        };
+        let most = (storage::MAX_CHAT_ITEMS - the_entry_card_and_two_sections_twice) / 2;
+        written_by_hand(&folder, &lines_of(most));
+        assert!(common::open_chat_beside_no_drums(&folder).is_ok());
+
+        written_by_hand(&folder, &lines_of(most + 1));
+        assert_eq!(common::open_chat_beside_no_drums(&folder).unwrap_err().to_string(), HELD);
     }
 
     #[test]

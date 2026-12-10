@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ProposalView, SetAsideView } from "../bridge";
 import {
   claimCards,
+  NOTHING_UNCLAIMED,
   hasNoCard,
   inEffect,
   NOT_KEPT,
@@ -27,28 +28,37 @@ const open = { id: 7, notApplied: null } as ProposalView;
 
 describe("which cards a message carries", () => {
   it("leaves the cards for Claude's reply when the user speaks", () => {
-    const unclaimed = { written: { id: 7 }, applied: [longer] };
+    const unclaimed = { written: { id: 7 }, applied: [longer], lyrics: [] };
     expect(claimCards("user", unclaimed, new Set())).toEqual({ cards: { proposal: undefined, settings: undefined }, left: unclaimed });
   });
 
   it("gives the first message after Claude wrote notes or changed settings the cards for them", () => {
-    expect(claimCards("claude", { written: { id: 7 }, applied: [longer] }, new Set())).toEqual({
+    expect(claimCards("claude", { written: { id: 7 }, applied: [longer], lyrics: [] }, new Set())).toEqual({
       cards: { proposal: { id: 7 }, settings: [longer] },
-      left: { written: null, applied: [] },
+      left: NOTHING_UNCLAIMED,
     });
   });
 
   it("gives a notice the cards too, as under a stopped reply", () => {
-    expect(claimCards("notice", { written: { id: 7 }, applied: [] }, new Set()).cards).toEqual({
+    expect(claimCards("notice", { written: { id: 7 }, applied: [], lyrics: [] }, new Set()).cards).toEqual({
       proposal: { id: 7 },
       settings: undefined,
     });
   });
 
+  it("gives Claude's reply the lyrics cards it proposed while answering", () => {
+    const words = { title: "Night Line", sections: [{ name: "Chorus", lines: ["Hold on"] }] };
+    const card = { claudes: words, yours: words };
+    expect(claimCards("claude", { ...NOTHING_UNCLAIMED, lyrics: [card] }, new Set())).toEqual({
+      cards: { proposal: undefined, settings: undefined, lyrics: [card] },
+      left: NOTHING_UNCLAIMED,
+    });
+  });
+
   it("gives no second card to a proposal that was only added to, since it has one under an earlier message", () => {
-    expect(claimCards("claude", { written: { id: 7 }, applied: [] }, new Set([7]))).toEqual({
+    expect(claimCards("claude", { written: { id: 7 }, applied: [], lyrics: [] }, new Set([7]))).toEqual({
       cards: { proposal: undefined, settings: undefined },
-      left: { written: null, applied: [] },
+      left: NOTHING_UNCLAIMED,
     });
   });
 });

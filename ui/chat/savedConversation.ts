@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import type { Bridge, ChatSaved, SavedChatEntry } from "../bridge";
+import type { Bridge, ChatSaved, Lyrics, SavedChatEntry } from "../bridge";
 import { messageOf } from "../errors";
 import { savedEntry, whenToWrite, type AcceptedProposal, type Entry, type WhenToWrite } from "./entries";
+import { withYours } from "./lyrics";
 import { isWaitingForFirstSave } from "./waitingForFirstSave";
 import { whenToWriteWhatWaited } from "./waitingForMusicSave";
 import {
@@ -38,6 +39,7 @@ export interface SavedConversation {
   conversationLength: number;
   save(): Promise<ConversationSaved>;
   forget(): void;
+  editEarlierLyrics(entry: number, card: number, yours: Lyrics): void;
 }
 
 export function useSavedConversation({
@@ -149,5 +151,9 @@ export function useSavedConversation({
     setStorageError(null);
   }
 
-  return { earlier, earlierOnScreen, storageError, conversationLength: conversation.length, save, forget };
+  const editEarlierLyrics = useCallback((entry: number, card: number, yours: Lyrics) => {
+    setEarlier((all) => all && all.map((each, place) => (place === entry ? withYours(each, card, yours) : each)));
+  }, []);
+
+  return { earlier, earlierOnScreen, storageError, conversationLength: conversation.length, save, forget, editEarlierLyrics };
 }

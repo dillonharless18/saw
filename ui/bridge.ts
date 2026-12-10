@@ -258,6 +258,22 @@ export interface SavedChatEntry {
   settings?: PastSettingsChange[];
   steps?: string[];
   app?: string;
+  lyrics?: LyricsCard[];
+}
+
+export interface LyricsSection {
+  name: string;
+  lines: string[];
+}
+
+export interface Lyrics {
+  title: string;
+  sections: LyricsSection[];
+}
+
+export interface LyricsCard {
+  claudes: Lyrics;
+  yours: Lyrics;
 }
 
 export type PastProposal =

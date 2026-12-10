@@ -38,6 +38,7 @@ const PICKING = verb("Picking", "Picked", "pick");
 const BRINGING_BACK = verb("Bringing back", "Brought back", "bring back");
 const LOOKING = verb("Looking", "Looked", "look");
 const USING = verb("Using", "Used", "use");
+const SHOWING = verb("Showing", "Showed", "show");
 
 const step = (verb: Verb, what: string): Step => ({ verb, what });
 
@@ -110,6 +111,7 @@ const ACTIVITY: Record<string, Describe> = {
   pick_variation: (input) => step(PICKING, `variation ${input.variation}${input.track ? ` for ${input.track}` : ""}`),
   set_aside_proposals: (input) =>
     input.operation === "bring_back" ? step(BRINGING_BACK, "a proposal set aside") : step(LOOKING, "at the proposals set aside"),
+  propose_lyrics: () => step(SHOWING, "lyrics"),
 };
 
 function stepOf(call: ToolCall): Step {

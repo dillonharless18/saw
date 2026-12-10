@@ -222,7 +222,7 @@ function PlayControls({ transport, countIn, onToggle, onRecord }: { transport: T
       <button type="button" className="primary" onClick={onToggle}>
         {transport.playing || isCountingIn(transport) ? "Stop" : "Play"}
       </button>
-      <button type="button" className="quiet" title={countIn ? RECORD_TITLES.countingIn : RECORD_TITLES.atOnce} disabled={underway} onClick={onRecord}>
+      <button type="button" className="tool" title={countIn ? RECORD_TITLES.countingIn : RECORD_TITLES.atOnce} disabled={underway} onClick={onRecord}>
         Record
       </button>
       <p className={underway ? undefined : "muted"} style={{ margin: 0, color: underway ? "var(--recording)" : undefined }}>
@@ -1431,7 +1431,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         >
           Pencil
         </button>
-        <button type="button" className="quiet" title="Show the whole project (F)" onClick={fit}>
+        <button type="button" className="tool" title="Show the whole project (F)" onClick={fit}>
           Fit
         </button>
         <label className="muted">

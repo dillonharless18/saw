@@ -42,7 +42,7 @@ export function RecordInputSwitch({
 }) {
   return (
     <>
-      <div role="group" aria-label="Record from" style={{ display: "flex" }}>
+      <div role="group" aria-label="Record from" className="segmented">
         {CHOICES.map((choice) => (
           <button
             key={choice.input}

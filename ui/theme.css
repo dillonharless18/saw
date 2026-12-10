@@ -132,6 +132,36 @@ button.quiet {
   font-size: 12px;
 }
 
+button.tool {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.segmented {
+  display: flex;
+}
+
+.segmented > button {
+  border-radius: 0;
+}
+
+.segmented > button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.segmented > button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.segmented > button + button {
+  margin-left: -1px;
+}
+
+.segmented > button[aria-pressed="true"] {
+  position: relative;
+  z-index: 1;
+}
+
 button:disabled {
   opacity: 0.5;
   cursor: default;
@@ -694,7 +724,8 @@ button:disabled {
   background: var(--lit-fill);
 }
 
-.track-switch[aria-pressed="false"] {
+.track-switch[aria-pressed="false"],
+.toolbar-switch[aria-pressed="false"] {
   color: var(--text);
   border-color: var(--switch-off-border);
   background: transparent;

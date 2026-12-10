@@ -597,6 +597,10 @@ fn refused_for_a_hand_check(session: &mut Session, id: u32, asked: bool, spent: 
 
 #[tauri::command]
 pub(crate) fn accept_proposal(state: tauri::State<'_, AppState>, id: u32) -> Result<AcceptResult, String> {
+    proposal_accepted(&state, id)
+}
+
+fn proposal_accepted(state: &AppState, id: u32) -> Result<AcceptResult, String> {
     #[cfg(debug_assertions)]
     refused_for_a_hand_check(
         &mut *lock(&state.session, "session")?,
@@ -606,7 +610,7 @@ pub(crate) fn accept_proposal(state: tauri::State<'_, AppState>, id: u32) -> Res
     )?;
     let mut accepted = false;
     let mut variation = None;
-    let edit = change(&state, |session| {
+    let edit = change(state, |session| {
         let chosen = variation_to_be_accepted(session.proposal(), id);
         let added = session.accept(id)?;
         accepted = added.is_some();

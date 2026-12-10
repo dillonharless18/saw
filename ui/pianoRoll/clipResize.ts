@@ -19,6 +19,8 @@ const atAnEndItHas = (clip: Placed, endTick: Tick) => endTick === clip.endTick |
 
 const firstBarLineAfter = (tick: Tick, ticksPerBar: Tick): Tick => (Math.floor(tick / ticksPerBar) + 1) * ticksPerBar;
 
+const firstBarLineAtOrAfter = (tick: Tick, ticksPerBar: Tick): Tick => Math.ceil(tick / ticksPerBar) * ticksPerBar;
+
 const lastBarLineBefore = (tick: Tick, ticksPerBar: Tick): Tick => (Math.ceil(tick / ticksPerBar) - 1) * ticksPerBar;
 
 const ticksDragged = (travelPx: number, axis: TimeAxis): Tick => (travelPx * (axis.endTick - axis.startTick)) / axis.width;
@@ -36,8 +38,6 @@ const endItsAudioReaches = (clip: Placed, ticksPerBar: Tick): Tick =>
   clip.waveform
     ? firstBarLineAtOrAfter(startOfItsAudio(clip) + ticksReachingFrame(clip.waveform.endFrame - clip.waveform.sourceStartFrame, clip.waveform), ticksPerBar)
     : Infinity;
-
-const firstBarLineAtOrAfter = (tick: Tick, ticksPerBar: Tick): Tick => Math.ceil(tick / ticksPerBar) * ticksPerBar;
 
 export function resizedEnd(clip: Placed, travelPx: number, axis: TimeAxis, ticksPerBar: Tick, lengthTicks: Tick): Tick {
   const shortest = firstBarLineAfter(clip.startTick, ticksPerBar);

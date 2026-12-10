@@ -12,7 +12,7 @@ use super::ToMacos;
 static APP: OnceLock<AppHandle> = OnceLock::new();
 
 const NOT_INSTALLED_WARNING: &str =
-    "warning: macOS's own quit requests are not answered; the Dock's Quit and logging out will not ask about unsaved changes";
+    "warning: macOS's own quit requests are not answered; the Dock's Quit, logging out, restarting and shutting down will not ask about unsaved changes";
 
 type ShouldTerminate = extern "C" fn(&AnyObject, Sel, &NSApplication) -> NSApplicationTerminateReply;
 

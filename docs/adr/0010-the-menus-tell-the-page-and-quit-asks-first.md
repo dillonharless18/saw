@@ -4,10 +4,11 @@
 
 The macOS menu bar belongs to the shell, but whether a File command can
 run now (a dialog is up, Claude is answering, there are unsaved changes)
-is known only to the page. The stock Quit item calls macOS's `terminate:`
-directly, which nothing can stop, so it would quit past the
-unsaved-changes prompt. Panels to choose files could be opened from
-either side.
+is known only to the page. The stock Quit item, the Dock's Quit, and
+logging out, restarting or shutting down all reach macOS's `terminate:`,
+which quits past the unsaved-changes prompt unless the app's delegate
+answers `applicationShouldTerminate:`. Panels to choose files could be
+opened from either side.
 
 ## Decision
 
@@ -24,6 +25,22 @@ either side.
   `quit` command once the user has answered its prompt. If that event
   cannot be sent, no one could answer the prompt, so the shell quits at
   once, unsaved work and all.
+- macOS's own quit requests (the Dock's Quit, and logging out,
+  restarting or shutting down, which arrive as the quit Apple event) go
+  through the same check. The shell adds `applicationShouldTerminate:` to
+  tao's app delegate class. With nothing unsaved it answers
+  `NSTerminateNow`. Otherwise it emits `quit-requested`, brings the window
+  forward, answers `NSTerminateLater`, and replies once the page calls
+  `quit` (yes) or `call_off_quit` (no). A request that arrives while one
+  waits asks nothing new and only brings the window forward again. SAW
+  must never call `terminate:` from inside a Tauri callback: Tauri's
+  event proxy, and with it the save panel, stalls until it returns.
+- If macOS gives up waiting during a log-out, restart or shut-down, it
+  calls that off and says SAW stopped it. SAW keeps the prompt up and
+  loses nothing; the late answer is still its one reply, so Save or
+  Don't Save then quits SAW and Cancel keeps it open. Nothing in SAW opts
+  into sudden or automatic termination, which would let macOS end it at
+  log-out without asking; a test pins `Info.plist` to that.
 - The Edit menu ends with the shell's checkable **Ask Before Discarding a
   Proposal** (`askBeforeDiscardingAProposal`), after a separator, or sits
   in an Edit menu of its own after File. It is app-wide, not per project,

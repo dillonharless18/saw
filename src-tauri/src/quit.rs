@@ -328,6 +328,27 @@ mod tests {
     }
 
     #[test]
+    fn a_log_out_macos_gave_up_on_keeps_the_prompt_and_the_late_answer_is_the_one_reply() {
+        assert_eq!(on_macos_request(MacosQuit::NotWaiting), OnMacosRequest::AskThePage);
+        let (waiting, to_macos) = after_asking_the_page(true);
+        assert_eq!(to_macos, ToMacos::Later);
+
+        assert_eq!(on_macos_request(waiting), OnMacosRequest::KeepWaiting);
+        assert!(comes_forward(ToMacos::Later));
+
+        let (after_save, reply) = answered(waiting, Answer::GoAhead);
+        assert_eq!(reply, AfterAnswer::ReplyToMacos(true));
+        assert_eq!(answered(after_save, Answer::CallOff), (MacosQuit::NotWaiting, AfterAnswer::Nothing));
+    }
+
+    #[test]
+    fn saw_does_not_let_macos_end_it_at_log_out_without_asking() {
+        let info = include_str!("../Info.plist");
+        assert!(!info.contains("NSSupportsSuddenTermination"));
+        assert!(!info.contains("NSSupportsAutomaticTermination"));
+    }
+
+    #[test]
     fn the_quit_item_and_the_event_are_the_ones_the_page_and_the_menu_use() {
         assert_eq!((MENU_ID, QUIT_REQUESTED), ("quit", "quit-requested"));
         assert_eq!((QUIT_TEXT, QUIT_SHORTCUT), ("Quit SAW", "CmdOrCtrl+Q"));

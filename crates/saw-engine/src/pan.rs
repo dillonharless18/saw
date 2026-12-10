@@ -11,7 +11,11 @@ impl Pan {
     pub const CENTRE: Pan = Pan(0.0);
 
     pub fn of_the_project(pan: saw_core::Pan) -> Pan {
-        Pan(f32::from(pan.towards_the_right()) / f32::from(saw_core::HARD_SIDE))
+        Pan::of_the_value(f32::from(pan.towards_the_right()))
+    }
+
+    pub fn of_the_value(towards_the_right: f32) -> Pan {
+        Pan(towards_the_right / f32::from(saw_core::HARD_SIDE))
     }
 }
 

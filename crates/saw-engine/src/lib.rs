@@ -563,7 +563,11 @@ fn mixes_of(project: &Project, regions: &[AudioRegion], frame_at: impl Fn(u64) -
 }
 
 fn sent_from_the_project(send: saw_core::ReverbSend) -> f32 {
-    f32::from(send.percent()) / f32::from(saw_core::MOST_SENT)
+    sent_of_the_value(f32::from(send.percent()))
+}
+
+fn sent_of_the_value(percent: f32) -> f32 {
+    percent / f32::from(saw_core::MOST_SENT)
 }
 
 fn pan_law_of(track: u32, regions: &[AudioRegion]) -> PanLaw {

@@ -71,7 +71,7 @@ impl Project {
     }
 
     pub fn master_level(&self) -> f32 {
-        level_of_the_fader(f32::from(self.master_volume) / f32::from(MASTER_AT_REST) * REST_VOLUME)
+        level_of_the_master(f32::from(self.master_volume))
     }
 
     pub(crate) fn replace_master_volume(&mut self, percent: u8) -> Result<u8, CommandError> {
@@ -138,6 +138,10 @@ fn is_silent(track: &Track, any_soloed: bool) -> bool {
 
 pub fn level_of_the_fader(volume: f32) -> f32 {
     (volume / REST_VOLUME).powi(2)
+}
+
+pub fn level_of_the_master(percent: f32) -> f32 {
+    level_of_the_fader(percent / f32::from(MASTER_AT_REST) * REST_VOLUME)
 }
 
 #[cfg(test)]

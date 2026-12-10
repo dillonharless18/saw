@@ -189,8 +189,8 @@ function TrackHead({ track, isProposed, sounds, plugins, onSound, onGlide, onOpe
         <TrackName track={track} {...naming} />
         {isProposed && <ProposedMark track={track} />}
         <TrackSound track={track} sounds={sounds} plugins={plugins} onSound={onSound} />
-        <TrackPlugin track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} />
       </div>
+      <TrackPlugin track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} />
       {playsOneNoteAtATime(track, sounds) && <GlideField track={track} onGlide={onGlide} />}
     </>
   );
@@ -211,8 +211,11 @@ function ProposedMark({ track }: Pick<TrackHeadProps, "track">) {
 
 function TrackPlugin({ track, plugins, onOpenPlugin }: Pick<TrackHeadProps, "track" | "plugins" | "onOpenPlugin">) {
   if (track.plugin === null) return null;
-  if (pluginIsMissing(track, plugins)) return <MissingPlugin track={track} />;
-  return <OpenPlugin track={track} onOpenPlugin={onOpenPlugin} />;
+  return (
+    <div className="track-plugin-row">
+      {pluginIsMissing(track, plugins) ? <MissingPlugin track={track} /> : <OpenPlugin track={track} onOpenPlugin={onOpenPlugin} />}
+    </div>
+  );
 }
 
 function MissingPlugin({ track }: Pick<TrackHeadProps, "track">) {

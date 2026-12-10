@@ -48,7 +48,7 @@ npm ci
 npm run tauri dev -- --no-watch
 ```
 
-The first run compiles the Rust workspace, which takes a few minutes. After that, changes to the interface reload on their own. A change to the Rust code needs a full quit and restart.
+The first run compiles the Rust workspace, which takes a few minutes. It also builds SAW's two helper programs beside it, `saw-plugin-helper` (each plugin plays in one) and `saw-mcp-helper` (for AI apps); `npm run tauri build` puts both inside `SAW.app`. After that, changes to the interface reload on their own. A change to the Rust code needs a full quit and restart.
 
 **Permissions macOS will ask for:**
 - **Microphone**, for humming and dictation.
@@ -60,15 +60,9 @@ When you run SAW from a terminal, macOS grants the microphone to the terminal ap
 
 ## Connecting an AI app (optional)
 
-1. Build the helper once:
-
-   ```bash
-   cargo build -p saw --bin saw-mcp-helper
-   ```
-
-2. Start SAW. It links the helper at `~/Library/Application Support/com.saw.app/saw-mcp-helper`.
-3. In your AI app's MCP settings (for Claude Desktop, its config file), add a server whose `command` is that path.
-4. In SAW, turn on **Edit ▸ Let AI Apps Connect**.
+1. Start SAW. It links its helper at `~/Library/Application Support/com.saw.app/saw-mcp-helper`.
+2. In your AI app's MCP settings (for Claude Desktop, its config file), add a server whose `command` is that path.
+3. In SAW, turn on **Edit ▸ Let AI Apps Connect**.
 
 Until you turn the switch on, the app is told SAW can't be reached.
 

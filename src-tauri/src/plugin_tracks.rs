@@ -16,7 +16,7 @@ const PLUGIN_STOPPED: &str = "plugin-stopped";
 const PLUGIN_EDITED: &str = "plugin-edited";
 const PLUGINS_CHANGED: &str = "plugins-changed";
 const WATCHED_EVERY: Duration = Duration::from_millis(250);
-const HELPER_PROGRAM: &str = "saw-plugin-helper";
+pub(crate) const HELPER_PROGRAM: &str = "saw-plugin-helper";
 const LONG_ENOUGH_FOR_A_PLUGIN_RENDERING_OFFLINE: Duration = Duration::from_secs(2);
 
 fn plugin_helper_beside(app_program: &Path) -> PathBuf {

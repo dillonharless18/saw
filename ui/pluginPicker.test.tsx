@@ -101,6 +101,22 @@ describe("picking a plugin for a track", () => {
   });
 });
 
+describe("a plugin track's head", () => {
+  it("puts Open plugin and Plugin missing on a line of their own, so the sound menu keeps the rest of the head for the plugin's name", async () => {
+    const { bridge } = await renderApp(playing(NOT_INSTALLED));
+    const open = screen.getByRole("button", { name: `${track.name}: open plugin` });
+    expect(open.closest(".track-plugin-row")).not.toBeNull();
+    expect(open.closest(".track-head")).toBeNull();
+    expect(soundMenu().closest(".track-head")).not.toBeNull();
+
+    act(() => bridge.changePlugins({ ...found, missing: [track.id] }));
+
+    const missing = await screen.findByRole("status", { name: `${track.name}: plugin missing` });
+    expect(missing.closest(".track-plugin-row")).not.toBeNull();
+    expect(missing.closest(".track-head")).toBeNull();
+  });
+});
+
 describe("a missing plugin", () => {
   it("shows on its track in place of Open plugin, and stays the track's pick", async () => {
     const { bridge } = await renderApp(playing(NOT_INSTALLED));

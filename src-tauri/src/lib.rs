@@ -48,6 +48,8 @@ mod testing;
 #[cfg(test)]
 mod the_count_in_switch;
 #[cfg(test)]
+mod the_helpers_ship;
+#[cfg(test)]
 mod the_record_snap_switch;
 #[cfg(test)]
 mod the_metronome_switch;

@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "identifier": "com.saw.app",
   "build": {
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "cargo build -p saw --bin saw-plugin-helper --bin saw-mcp-helper && npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "cargo build --release -p saw --bin saw-plugin-helper --bin saw-mcp-helper && npm run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -33,7 +33,11 @@
     ],
     "macOS": {
       "infoPlist": "./Info.plist",
-      "entitlements": "./Entitlements.plist"
+      "entitlements": "./Entitlements.plist",
+      "files": {
+        "MacOS/saw-plugin-helper": "../target/release/saw-plugin-helper",
+        "MacOS/saw-mcp-helper": "../target/release/saw-mcp-helper"
+      }
     }
   }
 }

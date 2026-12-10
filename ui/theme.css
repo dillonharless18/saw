@@ -581,12 +581,16 @@ button:disabled {
 }
 
 .track-sound {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
 .track-kind {
   flex: none;
+}
+
+.track-plugin-row {
+  display: flex;
 }
 
 .track-plugin {

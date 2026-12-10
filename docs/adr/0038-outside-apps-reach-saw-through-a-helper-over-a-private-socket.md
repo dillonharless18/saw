@@ -13,9 +13,17 @@ the model should be told which, in words, rather than see a broken tool.
 ## Decision
 
 - **A tiny helper, `saw-mcp-helper`, is the program the outside app
-  starts.** It is a `src/bin` binary of the app's package, so the bundle
-  carries it in `Contents/MacOS` beside SAW and signs it with SAW. Its
-  code is the `saw-channel` crate, which knows nothing of Tauri.
+  starts.** It is a `src/bin` binary of the app's package. A bin is not
+  bundled by Tauri on its own, and `tauri dev`'s `cargo run` builds only
+  SAW (bugs 87). So `tauri.conf.json`'s `build.runner`,
+  `src-tauri/cargo-with-helpers.sh`, builds all the package's bins
+  before `cargo run`; `tauri build` already passes `--bins`; and
+  `bundle.macOS.files` copies the release build into `Contents/MacOS`
+  beside SAW. Not `beforeDevCommand`, whose build would race Tauri's wait
+  for the dev server on a cold build. Not `externalBin`, whose build
+  script demands the sidecar before the package that builds it. A
+  `tauri build --debug` or `--target` would copy the wrong helpers.
+  Its code is the `saw-channel` crate, which knows nothing of Tauri.
 - **The channel is a Unix socket, `mcp.sock`, in SAW's own folder**
   (`~/Library/Application Support/com.saw.app` on macOS), readable and
   writable by the owner alone. Both ends work out the folder from the

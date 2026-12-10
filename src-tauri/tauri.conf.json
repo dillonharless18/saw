@@ -4,9 +4,10 @@
   "version": "0.1.0",
   "identifier": "com.saw.app",
   "build": {
-    "beforeDevCommand": "cargo build -p saw --bin saw-plugin-helper --bin saw-mcp-helper && npm run dev",
+    "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "cargo build --release -p saw --bin saw-plugin-helper --bin saw-mcp-helper && npm run build",
+    "beforeBuildCommand": "npm run build",
+    "runner": "./cargo-with-helpers.sh",
     "frontendDist": "../dist"
   },
   "app": {

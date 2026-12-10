@@ -19,8 +19,9 @@ decision 32; not checked again here).
 ## Decision
 
 - **Each plugin runs in a helper process of its own,** the program
-  `saw-plugin-helper`, a bin of the app's package bundled beside SAW as
-  `saw-mcp-helper` is. It runs ADR 40's plugin host. One plugin to a
+  `saw-plugin-helper`, a bin of the app's package built and
+  bundled beside SAW as `saw-mcp-helper` is (ADR 38). It runs ADR 40's
+  plugin host. One plugin to a
   helper, so a crash takes one track (ticket 13d).
 - **Control is text, sound is shared memory.** SAW starts the helper
   with a name, from which both sides name a POSIX shared-memory region

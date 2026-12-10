@@ -1,17 +1,6 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const theme = readFileSync(join(__dirname, "theme.css"), "utf8");
-
-const rule = (selector: string) => {
-  const at = theme.indexOf(`\n${selector} {`);
-  expect(at).toBeGreaterThan(-1);
-  return theme.slice(at, theme.indexOf("}", at));
-};
-
-const declares = (selector: string, property: string, value: string) =>
-  new RegExp(`\\s${property}:\\s*${value};`).test(rule(selector));
+import { declares, rule } from "./testing/themeRules";
 
 describe("a track's head in the track list", () => {
   it("keeps the track's name on one line, cut with an ellipsis", () => {

@@ -1,4 +1,5 @@
-import { inPercent, Slider, SLIDER_END_INSET } from "./Slider";
+import { inPercent } from "./readouts";
+import { Slider, SLIDER_END_INSET } from "./Slider";
 
 const FADER_STEPS = 100;
 

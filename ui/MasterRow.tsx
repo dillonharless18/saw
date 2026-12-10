@@ -1,4 +1,5 @@
-import { inPercent, Slider } from "./Slider";
+import { inPercent } from "./readouts";
+import { Slider } from "./Slider";
 
 export const MASTER_AT_REST = 100;
 

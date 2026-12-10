@@ -1,14 +1,13 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import { SLIDER_END_INSET } from "./Slider";
-import type { EditCommand, ProjectView } from "./bridge";
+import type { CurvePoint, EditCommand, ProjectView } from "./bridge";
 import { createFakeBridge, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
 import { project, useFixedRollSize } from "./testing/rollFixture";
+import { declares } from "./testing/themeRules";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -95,6 +94,30 @@ describe("each mix slider shows its value beside it", () => {
     expect(shownBeside("Synth: reverb send")).toBe("46");
   });
 
+  it("follows a curve that sets the value, as the playhead moves", async () => {
+    const BAR = project.ticksPerBar;
+    const ramp = (from: number, to: number): CurvePoint[] => [
+      { tick: BAR, value: from },
+      { tick: 2 * BAR, value: to },
+    ];
+    const bridge = createFakeBridge({
+      ...mixed,
+      tracks: [track(1, "Synth", { panCurve: ramp(-100, 100), reverbSendCurve: ramp(100, 0) })],
+      masterVolumeCurve: ramp(20, 80),
+    });
+    await renderLoaded(<App bridge={bridge} />);
+
+    expect(shownBeside("Synth: pan")).toBe("L100");
+    expect(shownBeside("Synth: reverb send")).toBe("100");
+    expect(shownBeside("Master: volume")).toBe("20%");
+
+    await act(async () => bridge.emitPlayhead(BAR + BAR / 2));
+
+    expect(shownBeside("Synth: pan")).toBe("C");
+    expect(shownBeside("Synth: reverb send")).toBe("50");
+    expect(shownBeside("Master: volume")).toBe("50%");
+  });
+
   it("says the same as the slider tells a screen reader, and is itself left out of what a screen reader says", async () => {
     await renderApp();
 
@@ -104,16 +127,6 @@ describe("each mix slider shows its value beside it", () => {
     }
   });
 });
-
-const theme = readFileSync(join(__dirname, "theme.css"), "utf8");
-
-const rule = (selector: string) => {
-  const at = theme.indexOf(`\n${selector} {`);
-  expect(at).toBeGreaterThan(-1);
-  return theme.slice(at, theme.indexOf("}", at));
-};
-
-const declares = (selector: string, property: string, value: string) => new RegExp(`\\s${property}:\\s*${value};`).test(rule(selector));
 
 describe("the readout's room", () => {
   it("is fixed at four characters, the widest value (“100%”, “L100”), so the slider gives way and the track list never widens", () => {
@@ -135,5 +148,6 @@ describe("the readout's room", () => {
     expect(declares(".bus-row", "display", "grid")).toBe(true);
     expect(declares(".bus-row", "grid-template-columns", "auto 1fr")).toBe(true);
     expect(declares(".bus-row .labelled-slider", "grid-column", "2")).toBe(true);
+    expect(declares(".bus-row .slider-label", "width", "28px")).toBe(true);
   });
 });

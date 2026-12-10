@@ -11,8 +11,6 @@ import { nearestStep, percentAlong, stepForKey, stepUnderPointer } from "./slide
 
 export const SLIDER_END_INSET = 7;
 
-export const inPercent = (value: number) => `${value}%`;
-
 export interface SliderProps {
   name: string;
   label?: string;

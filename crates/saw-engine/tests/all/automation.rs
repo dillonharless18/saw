@@ -1,4 +1,4 @@
-use saw_core::{AudioSource, Automated, Clip, Command, CurveEdit, Note, Pad, Project, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, level_of_the_fader, level_of_the_master};
+use saw_core::{AudioSource, HARD_SIDE, MASTER_AT_REST, MOST_SENT, Automated, Clip, Command, CurveEdit, Note, Pad, Project, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, level_of_the_fader, level_of_the_master};
 use saw_engine::{AudioRegion, Cycling, RENDER_SAMPLE_RATE, SampleBuffer, Sequence, Stereo, audio_regions, create_engine, render_offline, render_reverb_stem, render_stem, render_to_the_end};
 
 const RATE: u32 = RENDER_SAMPLE_RATE;
@@ -16,10 +16,6 @@ const GLIDE_SETTLED_FRAMES: usize = RATE as usize / 20;
 const READABLE: f32 = 0.1;
 const LARGEST_STEP_WITHOUT_A_CLICK: f32 = 0.05;
 const ROUNDING: f32 = 1e-3;
-const HARD_LEFT: f32 = -100.0;
-const HARD_RIGHT: f32 = 100.0;
-const ALL_SENT: f32 = 100.0;
-const MASTER_AT_REST: f32 = 100.0;
 
 struct Song {
     project: Project,
@@ -186,22 +182,38 @@ fn a_muted_track_stays_silent_whatever_its_curve() {
     assert!(loudness(&muted.exported()) < QUIET);
 }
 
-#[test]
-fn starting_mid_ramp_plays_the_curves_value_there_from_the_first_frame() {
+fn starts_half_way_through_bar_2_at(curved: Song, expected: f32) {
     let half_way_through_bar_2 = BAR + BAR / 2;
     let as_set = a_tone_for_four_bars().first_block_played_from(half_way_through_bar_2);
-    let curved = a_tone_for_four_bars().with_volume_curve(&a_ramp_over_bar_2()).first_block_played_from(half_way_through_bar_2);
-
-    let heard = level_frame_by_frame(&curved, &as_set);
+    let heard = level_frame_by_frame(&curved.first_block_played_from(half_way_through_bar_2), &as_set);
     assert!(!heard.is_empty(), "the tone is heard in the first block");
-    let expected = level_of_the_fader(0.5);
     for (at, level) in heard {
         assert!((level - expected).abs() < 0.01, "frame {at} heard at {level}, the curve says {expected}");
     }
 }
 
 #[test]
+fn starting_mid_ramp_plays_the_curves_value_there_from_the_first_frame() {
+    starts_half_way_through_bar_2_at(a_tone_for_four_bars().with_volume_curve(&a_ramp_over_bar_2()), level_of_the_fader(0.5));
+}
+
+#[test]
+fn starting_mid_way_through_a_master_fade_plays_the_masters_curve_value_there_from_the_first_frame() {
+    starts_half_way_through_bar_2_at(a_master_fade_over_bar_2(), level_of_the_master(f32::from(MASTER_AT_REST) / 2.0));
+}
+
+#[test]
 fn a_cycle_jump_from_full_back_to_silent_lands_on_the_curves_value_without_a_click() {
+    wraps_from_full_back_to_silent_without_a_click(a_tone_for_four_bars().with_volume_curve(&a_ramp_over_bar_2()));
+}
+
+#[test]
+fn a_cycle_jump_on_a_master_curve_from_full_back_to_silent_lands_on_its_value_without_a_click() {
+    let master_ramp = a_ramp_over_bar_2().map(|(tick, value)| (tick, value * f32::from(MASTER_AT_REST)));
+    wraps_from_full_back_to_silent_without_a_click(a_tone_for_four_bars().with_curve(Automated::MasterVolume, &master_ramp));
+}
+
+fn wraps_from_full_back_to_silent_without_a_click(curved: Song) {
     let looping_bar_2 = |song: Song| {
         let mut song = song;
         song.project.set_loop(BAR, 2 * BAR);
@@ -209,7 +221,7 @@ fn a_cycle_jump_from_full_back_to_silent_lands_on_the_curves_value_without_a_cli
     };
     let frames = 3 * BAR_FRAMES;
     let as_set = looping_bar_2(a_tone_for_four_bars()).cycled(frames);
-    let curved = looping_bar_2(a_tone_for_four_bars().with_volume_curve(&a_ramp_over_bar_2())).cycled(frames);
+    let curved = looping_bar_2(curved).cycled(frames);
 
     let heard = level_frame_by_frame(&curved, &as_set);
     let wrap = 2 * BAR_FRAMES;
@@ -245,7 +257,7 @@ fn a_pan_curve_from_hard_left_to_hard_right_moves_the_sound_across_the_bar() {
     let as_set = a_tone_for_four_bars().exported_in_stereo();
     let song = a_tone_for_four_bars();
     let track = song.track;
-    let panned = song.with_curve(Automated::Pan(track), &[(BAR, HARD_LEFT), (2 * BAR, HARD_RIGHT)]).exported_in_stereo();
+    let panned = song.with_curve(Automated::Pan(track), &[(BAR, -f32::from(HARD_SIDE)), (2 * BAR, f32::from(HARD_SIDE))]).exported_in_stereo();
     let (left, right, as_set) = (lefts(&panned), rights(&panned), lefts(&as_set));
 
     assert!(loudness(in_bar(&right, 1)) < QUIET && (loudness(in_bar(&left, 1)) / loudness(in_bar(&as_set, 1)) - 1.0).abs() < NEAR_ENOUGH, "hard left before the curve's first point");
@@ -259,7 +271,7 @@ fn a_pan_curve_from_hard_left_to_hard_right_moves_the_sound_across_the_bar() {
 fn a_send_turned_up_over_bar_2() -> Song {
     let song = a_tone_for_four_bars();
     let track = song.track;
-    song.with_curve(Automated::ReverbSend(track), &[(BAR, 0.0), (2 * BAR, ALL_SENT)])
+    song.with_curve(Automated::ReverbSend(track), &[(BAR, 0.0), (2 * BAR, f32::from(MOST_SENT))])
 }
 
 #[test]
@@ -269,7 +281,7 @@ fn a_send_curve_turned_up_over_a_bar_sends_nothing_before_it_and_more_and_more_i
     assert!(loudness(in_bar(&reverb, 1)) < QUIET, "nothing sent before the first point");
     let quarters: Vec<f32> = (0..4).map(|quarter| loudness(&reverb[BAR_FRAMES + quarter * BAR_FRAMES / 4..BAR_FRAMES + (quarter + 1) * BAR_FRAMES / 4])).collect();
     assert!(quarters.windows(2).all(|pair| pair[0] < pair[1]), "rises across the bar: {quarters:?}");
-    let all_along = a_tone_for_four_bars().sending(100).reverb_stem();
+    let all_along = a_tone_for_four_bars().sending(MOST_SENT).reverb_stem();
     let in_bar_4 = loudness(in_bar(&reverb, 4)) / loudness(in_bar(&all_along, 4));
     assert!((in_bar_4 - 1.0).abs() < 0.1, "all sent after the last point, heard at {in_bar_4} of a send held up throughout");
 }
@@ -284,19 +296,39 @@ fn a_send_curve_changes_how_much_reverb_the_mix_carries() {
     assert!(reverb_heard(3) > 10.0 * QUIET, "reverb after the last, heard at {}", reverb_heard(3));
 }
 
+fn a_master_fade_over_bar_2() -> Song {
+    a_tone_for_four_bars().with_curve(Automated::MasterVolume, &[(BAR, f32::from(MASTER_AT_REST)), (2 * BAR, 0.0)])
+}
+
 #[test]
-fn a_master_curve_fades_the_whole_mix_out_but_leaves_the_stems_as_they_are() {
-    let as_set = a_tone_for_four_bars();
-    let fading = a_tone_for_four_bars().with_curve(Automated::MasterVolume, &[(BAR, MASTER_AT_REST), (2 * BAR, 0.0)]);
-    let (heard, full) = (fading.exported(), as_set.exported());
+fn a_master_curve_fades_the_whole_mix_out() {
+    let (heard, full) = (a_master_fade_over_bar_2().exported(), a_tone_for_four_bars().exported());
 
     let in_bar_1 = level_heard_around(&heard, &full, BAR_FRAMES / 2);
     assert!((in_bar_1 - 1.0).abs() < NEAR_ENOUGH, "full before the first point, heard at {in_bar_1}");
     let along_bar_2 = tenths_along_bar_2(&heard, &full);
     for (tenth, level) in (1..10).zip(&along_bar_2) {
-        let expected = level_of_the_master(MASTER_AT_REST * (10 - tenth) as f32 / 10.0);
+        let expected = level_of_the_master(f32::from(MASTER_AT_REST) * (10 - tenth) as f32 / 10.0);
         assert!((level - expected).abs() < NEAR_ENOUGH, "{tenth}/10 along heard at {level}, the curve says {expected}");
     }
     assert!(loudness(in_bar(&heard, 3)) < QUIET, "silent after the last point");
-    assert_eq!(fading.stem(), as_set.stem());
+}
+
+#[test]
+fn a_master_curve_leaves_the_stems_as_they_are() {
+    assert_eq!(a_master_fade_over_bar_2().stem(), a_tone_for_four_bars().stem());
+}
+
+#[test]
+fn a_tracks_stem_stays_dry_whatever_its_send_curve() {
+    assert_eq!(a_send_turned_up_over_bar_2().stem(), a_tone_for_four_bars().stem());
+}
+
+#[test]
+fn the_reverb_stem_carries_no_dry_sound_whatever_a_pan_curve() {
+    let sending = a_tone_for_four_bars().sending(MOST_SENT);
+    let track = sending.track;
+    let panned = a_tone_for_four_bars().sending(MOST_SENT).with_curve(Automated::Pan(track), &[(0, -f32::from(HARD_SIDE))]);
+
+    assert_eq!(panned.reverb_stem(), sending.reverb_stem());
 }

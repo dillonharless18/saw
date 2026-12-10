@@ -316,7 +316,11 @@ impl TrackMix {
     }
 
     fn sending(self, send: f32) -> TrackMix {
-        TrackMix { send, reverb_send: FrameCurve::NONE, ..self }
+        TrackMix { send, ..self }
+    }
+
+    fn dry(self) -> TrackMix {
+        TrackMix { send: NOTHING_SENT, reverb_send: FrameCurve::NONE, ..self }
     }
 
     fn only_sending(self) -> TrackMix {
@@ -418,7 +422,7 @@ impl Sequence {
     }
 
     fn dry(self) -> Self {
-        let tracks = self.tracks.into_iter().map(|mix| mix.sending(NOTHING_SENT)).collect();
+        let tracks = self.tracks.into_iter().map(TrackMix::dry).collect();
         Self { tracks, ..self }
     }
 

@@ -3,6 +3,10 @@ use saw_mcp::{CHANGE_CLIP, CHANGE_TRACK, INSTRUCTIONS, LAST_PROPOSAL, LIST_PROPO
 const MOST_CHARS_AN_APP_KEEPS: usize = 4_096;
 const NAMES_OF_MODELS_AND_COMPANIES: [&str; 8] = ["Claude", "Anthropic", "GPT", "OpenAI", "Gemini", "Google", "Cursor", "Llama"];
 
+fn description_of(tool_name: &str) -> String {
+    tools().into_iter().find(|tool| tool.name == tool_name).unwrap().description.unwrap().to_string()
+}
+
 #[test]
 fn the_server_instructions_fit_in_what_an_app_keeps_of_them() {
     assert!(INSTRUCTIONS.chars().count() <= MOST_CHARS_AN_APP_KEEPS, "{} characters", INSTRUCTIONS.chars().count());
@@ -16,8 +20,7 @@ fn the_instructions_say_a_loops_repeats_are_changed_through_the_clips_own_bars_a
 
 #[test]
 fn set_project_tells_outside_apps_audio_does_not_follow_the_tempo() {
-    let set_project = tools().into_iter().find(|tool| tool.name == SET_PROJECT).unwrap();
-    assert!(set_project.description.unwrap().contains("Audio does not follow the tempo: an audio clip stays on its bars and plays at its own speed"));
+    assert!(description_of(SET_PROJECT).contains("Audio does not follow the tempo: an audio clip stays on its bars and plays at its own speed"));
 }
 
 #[test]

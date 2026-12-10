@@ -43,24 +43,28 @@ impl AudioIn {
     }
 
     fn give(&mut self, which: usize, buffer: &mut AudioBuffer, frames: usize) {
-        let channel = self.channel(which);
-        match (NonNull::new(buffer.mData.cast::<f32>()), channel) {
-            (None, Some(channel)) => {
-                let given = channel.len().min(frames);
-                buffer.mData = channel.as_mut_ptr().cast::<c_void>();
-                buffer.mDataByteSize = u32::try_from(given * BYTES_A_SAMPLE).unwrap_or(u32::MAX);
-            }
+        let samples = NonNull::new(buffer.mData.cast::<f32>());
+        match (samples, self.channel(which)) {
+            (None, Some(channel)) => lent(channel, buffer, frames),
             (None, None) => {}
-            (Some(samples), Some(channel)) if samples.is_aligned() => {
-                let room = buffer.mDataByteSize as usize / BYTES_A_SAMPLE;
-                let samples = unsafe { slice::from_raw_parts_mut(samples.as_ptr(), room.min(frames)) };
-                let given = samples.len().min(channel.len());
-                samples[..given].copy_from_slice(&channel[..given]);
-                samples[given..].fill(0.0);
-            }
+            (Some(samples), Some(channel)) if samples.is_aligned() => copied_in(channel, samples, buffer, frames),
             (Some(_), _) => silenced(buffer),
         }
     }
+}
+
+fn lent(channel: &mut [f32], buffer: &mut AudioBuffer, frames: usize) {
+    let given = channel.len().min(frames);
+    buffer.mData = channel.as_mut_ptr().cast::<c_void>();
+    buffer.mDataByteSize = u32::try_from(given * BYTES_A_SAMPLE).unwrap_or(u32::MAX);
+}
+
+fn copied_in(channel: &[f32], samples: NonNull<f32>, buffer: &AudioBuffer, frames: usize) {
+    let room = buffer.mDataByteSize as usize / BYTES_A_SAMPLE;
+    let samples = unsafe { slice::from_raw_parts_mut(samples.as_ptr(), room.min(frames)) };
+    let given = samples.len().min(channel.len());
+    samples[..given].copy_from_slice(&channel[..given]);
+    samples[given..].fill(0.0);
 }
 
 fn silenced(buffer: &mut AudioBuffer) {

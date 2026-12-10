@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const UI = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const IMPORT = /(?:import|export)\s[^"']*?from\s+["'](\.[^"']+)["']|import\s+["'](\.[^"']+)["']/g;
+const IMPORT = /(?:import|export)\s[^"']*?from\s+["'](\.[^"']+)["']|import\s*\(?\s*["'](\.[^"']+)["']/g;
 const SOURCE_ENDINGS = ["", ".ts", ".tsx", "/index.ts", "/index.tsx"];
 
 function sourceFile(from: string, spec: string): string | null {

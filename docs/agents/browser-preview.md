@@ -1,6 +1,6 @@
 # The browser preview
 
-SAW's window in an ordinary browser tab, with the UI tests' stand-in engine (`ui/testing/fakeBridge.ts`) in place of the Rust core and a scripted Claude in place of the real one. It is for checking the frontend without the user: layout, wording, colour and contrast, spacing, and what a click opens or changes on screen. Anything only the engine or macOS makes is checked in the real app (`local_documentation/ui-ux/plan.md`, the decision on screenshots).
+SAW's window in an ordinary browser tab, with the UI tests' stand-in engine (`ui/testing/fakeBridge.ts`) in place of the Rust core and a scripted Claude in place of the real one. It is for checking the frontend without the user: layout, wording, colour and contrast, spacing, and what a click opens or changes on screen. Anything only the engine or macOS makes (sound and moving meters, the playhead in playback, a real reply from Claude, the save and export panels, the menu bar and the title bar) is checked in the real app. The user split it this way on 2026-12-10.
 
 ## Starting it
 
@@ -38,4 +38,4 @@ Asking Claude anything after a scene's script gets one fixed reply saying the re
 - **The stand-in engine.** It answers as the UI tests need, which is close to the core but not the core: a result that depends on the engine's rules (a refusal, how notes are written) is checked in the real app.
 - **Light mode and window size** follow the browser: set the pane's colour scheme and size to match what is being checked.
 
-Nothing in the preview is written to disk: the stand-in engine keeps everything in memory, and a reload starts the scene again.
+Nothing in the preview is written to disk: the stand-in engine keeps everything in memory, and a reload starts the scene again. The one exception is the browser's own storage: a dismissed headphones notice (`saw.headphonesTold`, from `ui/voiceNotices.ts`) stays dismissed at `localhost:1430` until the site's data is cleared.

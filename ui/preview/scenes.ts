@@ -16,6 +16,7 @@ export interface Scene {
 
 const BEAT = emptyProject.ticksPerBeat;
 const BAR = emptyProject.ticksPerBar;
+const BEATS_PER_BAR = BAR / BEAT;
 const SONG_BARS = 8;
 const PREVIEW_KEY = "preview-key";
 const NO_OPENING: Opening = { type: "none" };
@@ -34,7 +35,7 @@ const played = (trackId: number, clipId: number, notes: Played[], firstNoteId: n
   }));
 
 const everyBar = (bars: number, firstBar: number, oneBar: Played[]): Played[] =>
-  Array.from({ length: bars }, (_, bar) => oneBar.map(([pitch, beat, beats, velocity]): Played => [pitch, (firstBar - 1 + bar) * 4 + beat, beats, velocity])).flat();
+  Array.from({ length: bars }, (_, bar) => oneBar.map(([pitch, beat, beats, velocity]): Played => [pitch, (firstBar - 1 + bar) * BEATS_PER_BAR + beat, beats, velocity])).flat();
 
 const KICK = 36;
 const SNARE = 38;
@@ -52,9 +53,9 @@ const BEAT_BAR: Played[] = [
 ];
 
 const BASS_LINE: Played[] = [33, 33, 29, 29, 36, 36, 31, 31].flatMap((root, bar): Played[] => [
-  [root, bar * 4, 1.5],
-  [root, bar * 4 + 2, 1],
-  [root + 7, bar * 4 + 3, 1, 85],
+  [root, bar * BEATS_PER_BAR, 1.5],
+  [root, bar * BEATS_PER_BAR + 2, 1],
+  [root + 7, bar * BEATS_PER_BAR + 3, 1, 85],
 ]);
 
 const CHORDS: Played[] = [
@@ -152,7 +153,7 @@ const newProject: ProjectView = {
 const MELODY_ASKED = "Write a melody for bars 1 to 4.";
 const MELODY_SAID = "I wrote a rising melody over bars 1 to 4, ending high on G5. Have a listen and accept it if it works.";
 const STILL_THINKING = "Let me read bars 5 to 8 of Vox Hook first…";
-const MELODY_NOTES = "1.1.000 A3 1/4 v100";
+const A_NOTE_THE_STAND_IN_REPLACES_WITH_THE_MELODY = "1.1.000 A3 1/4 v100";
 
 const writeMelody: ToolCall = {
   id: "preview-write",
@@ -161,7 +162,7 @@ const writeMelody: ToolCall = {
     track: "Synth",
     start_bar: 1,
     end_bar: 4,
-    notes: MELODY_NOTES,
+    notes: A_NOTE_THE_STAND_IN_REPLACES_WITH_THE_MELODY,
     variation: "",
     extend: false,
     summary: "A rising melody over bars 1 to 4 that outlines A minor and ends on G5.",

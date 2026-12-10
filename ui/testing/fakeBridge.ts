@@ -453,6 +453,12 @@ const nextId = (ids: number[]) => Math.max(0, ...ids) + 1;
 
 const notesCounted = (count: number) => `${count} ${count === 1 ? "note" : "notes"}`;
 
+function trackNamedOrRefused(tracks: readonly TrackView[], name: string): TrackView {
+  const found = tracks.find(named(name));
+  if (!found) throw `nothing was changed: there is no track named "${name}". The tracks are: ${tracks.map((t) => `"${t.name}"`).join(", ")}.`;
+  return found;
+}
+
 const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: Extract<TrackChange, { type: T }>) => TracksChanged } = {
   add: ({ tracks, notes }, change) => {
     const name = change.name ?? soundName(change.sound);
@@ -505,8 +511,7 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
     };
   },
   setPan: ({ tracks, notes }, change) => {
-    const panning = tracks.find(named(change.track));
-    if (!panning) throw `nothing was changed: there is no track named "${change.track}". The tracks are: ${tracks.map((t) => `"${t.name}"`).join(", ")}.`;
+    const panning = trackNamedOrRefused(tracks, change.track);
     if (Math.abs(change.pan) > HARD_SIDE) {
       throw `nothing was changed: a pan is a whole number from -${HARD_SIDE} (hard left) to ${HARD_SIDE} (hard right), 0 at the centre (got ${change.pan})`;
     }
@@ -518,8 +523,7 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
     };
   },
   setSend: ({ tracks, notes }, change) => {
-    const sending = tracks.find(named(change.track));
-    if (!sending) throw `nothing was changed: there is no track named "${change.track}". The tracks are: ${tracks.map((t) => `"${t.name}"`).join(", ")}.`;
+    const sending = trackNamedOrRefused(tracks, change.track);
     if (change.send > MOST_SENT) throw `nothing was changed: a reverb send is a whole number from 0 (nothing sent) to ${MOST_SENT} (got ${change.send})`;
     if (sending.reverbSend === change.send) throw "nothing was changed: the track is already as asked";
     return {

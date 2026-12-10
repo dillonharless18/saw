@@ -12,6 +12,8 @@ mod audio_unit_codes;
 mod audio_unit_finding;
 mod fake_effect;
 mod fake_renders;
+#[cfg(target_os = "macos")]
+mod host_seen;
 mod load;
 mod macos_only;
 mod no_format_named;

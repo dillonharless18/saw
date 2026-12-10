@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use super::answerer::{Answerer, Question};
 use super::region::{MOST_FRAMES, Region};
+use crate::app::launched_as_an_app;
 use crate::host::{Format, Host, Reply, Request};
 use crate::plugin::{Frame, Refused, Setup};
 use crate::wire::{edited_line, reply_line, request_from_line};
@@ -65,6 +66,10 @@ fn invalid_input(refused: Refused) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, refused.0)
 }
 
+fn not_launched(refused: Refused) -> io::Error {
+    io::Error::other(refused.0)
+}
+
 fn answering_in_the_background(mut answerer: Answerer, host: Arc<Mutex<Host>>) {
     thread::spawn(move || while answerer.answer_the_next(|question, audio| answered(&host, question, audio)).is_ok() {});
 }
@@ -89,6 +94,7 @@ fn pumped(formats: &[Format], host: &Mutex<Host>, out: &mut impl Write) -> io::R
 
 pub fn serve(formats: impl IntoIterator<Item = Format>, args: &[String]) -> io::Result<()> {
     let (name, setup) = name_and_setup(args).map_err(invalid_input)?;
+    launched_as_an_app().map_err(not_launched)?;
     let formats: Vec<Format> = formats.into_iter().collect();
     let answerer = Answerer::new(Region::open(name)?);
     let host = Arc::new(Mutex::new(Host::new(formats.iter().copied(), setup)));

@@ -12,6 +12,8 @@ mod helper_deadline;
 #[cfg(target_os = "macos")]
 mod helper_effects;
 #[cfg(target_os = "macos")]
+mod helper_is_a_mac_app;
+#[cfg(target_os = "macos")]
 mod helper_plays;
 #[cfg(target_os = "macos")]
 mod plugin_tracks;

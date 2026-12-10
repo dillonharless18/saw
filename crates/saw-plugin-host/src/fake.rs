@@ -19,6 +19,7 @@ const DELAYED: &str = "delayed";
 const KNOB: &str = "knob";
 const STUCK: &str = "stuck";
 const QUIETER: &str = "quieter";
+const NEEDS_AN_APP: &str = "needs-an-app";
 const QUIETER_AT_FIRST: f32 = 0.5;
 pub const STUCK_WINDOW_TAKES: Duration = Duration::from_secs(3);
 const A_TURN_OF_THE_KNOB: f32 = 0.5;
@@ -42,10 +43,24 @@ fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
         KNOB => Ok(Box::new(Knob { tone: Tone::new(setup), edits: Vec::new() })),
         STUCK => Ok(Box::new(Stuck { tone: Tone::new(setup) })),
         QUIETER => Ok(Box::new(Quieter { level: QUIETER_AT_FIRST })),
+        NEEDS_AN_APP => needing_an_app(setup),
         _ => Err(Refused(format!(
-            "the fake format has only {TONE:?}, {LATE:?}, {FRAGILE:?}, {DELAYED:?}, {KNOB:?}, {STUCK:?} and {QUIETER:?}, not {name:?}"
+            "the fake format has only {TONE:?}, {LATE:?}, {FRAGILE:?}, {DELAYED:?}, {KNOB:?}, {STUCK:?}, {QUIETER:?} and {NEEDS_AN_APP:?}, not {name:?}"
         ))),
     }
+}
+
+#[cfg(target_os = "macos")]
+fn needing_an_app(setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
+    match crate::app::missing(&crate::app::seen()).as_slice() {
+        [] => Ok(Box::new(Tone::new(setup))),
+        missing => Err(Refused(format!("this plugin needs a host with {}", missing.join(" and ")))),
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn needing_an_app(_setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
+    Err(Refused("this plugin needs a Mac app as its host".to_string()))
 }
 
 #[derive(Clone, Copy)]

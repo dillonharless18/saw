@@ -1442,7 +1442,7 @@ pub fn run() {
             toggle_playback,
             plugin_tracks::restart_plugin,
             plugin_tracks::open_plugin_window,
-            plugin_tracks::settle_plugins,
+            plugin_tracks::settle_before_leaving,
             plugin_tracks::plugins,
             plugin_tracks::rescan_plugins,
             recorder::record,

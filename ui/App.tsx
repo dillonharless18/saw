@@ -431,7 +431,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     (then: () => void) => {
       if (!playsAPlugin(whole)) return askOrGo(unsaved, then);
       bridge
-        .settlePlugins()
+        .settleBeforeLeaving()
         .then((settled) => {
           setWhole(settled);
           askOrGo(hasUnsavedWork(settled, conversationWaitingForFirstSave), then);

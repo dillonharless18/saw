@@ -991,10 +991,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async openPluginWindow(trackId: number) {
       fake.openPluginWindowCalls.push(trackId);
     },
-    settlePluginsCalls: 0,
+    settleBeforeLeavingCalls: 0,
     settledProject: null as ProjectView | null,
-    async settlePlugins(): Promise<ProjectView> {
-      fake.settlePluginsCalls += 1;
+    async settleBeforeLeaving(): Promise<ProjectView> {
+      fake.settleBeforeLeavingCalls += 1;
       return fake.settledProject ?? project;
     },
     editInPlugin: (_project: ProjectView) => {},

@@ -603,7 +603,7 @@ export interface Bridge {
   onPluginStopped(callback: (stopped: PluginStopped) => void): Unsubscribe;
   restartPlugin(trackId: TrackId): Promise<void>;
   openPluginWindow(trackId: TrackId): Promise<void>;
-  settlePlugins(): Promise<ProjectView>;
+  settleBeforeLeaving(): Promise<ProjectView>;
   onPluginEdited(callback: (project: ProjectView) => void): Unsubscribe;
   plugins(): Promise<PluginsView>;
   rescanPlugins(): Promise<PluginsView>;
@@ -731,7 +731,7 @@ export const tauriBridge: Bridge = {
   onPluginStopped: (callback) => subscribe<PluginStopped>("plugin-stopped", callback),
   restartPlugin: (trackId) => invoke<void>("restart_plugin", { track: trackId }),
   openPluginWindow: (trackId) => invoke<void>("open_plugin_window", { track: trackId }),
-  settlePlugins: () => invoke<ProjectView>("settle_plugins"),
+  settleBeforeLeaving: () => invoke<ProjectView>("settle_before_leaving"),
   onPluginEdited: (callback) => subscribe<ProjectView>("plugin-edited", callback),
   plugins: () => invoke<PluginsView>("plugins"),
   rescanPlugins: () => invoke<PluginsView>("rescan_plugins"),

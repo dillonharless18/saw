@@ -178,7 +178,7 @@ pub(crate) fn open_plugin_window(state: tauri::State<'_, AppState>, track: u32) 
 }
 
 #[tauri::command]
-pub(crate) fn settle_plugins(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
+pub(crate) fn settle_before_leaving(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
     let edited = window_edits_taken(&state, PluginHelpers::settle)?;
     match edited {
         Some(project) => Ok(project),

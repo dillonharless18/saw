@@ -72,7 +72,7 @@ describe("leaving a project that plays a plugin", () => {
     await user.keyboard(NEW);
 
     await waitFor(() => expect(unsavedPrompt()).not.toBeNull());
-    expect(bridge.settlePluginsCalls).toBe(1);
+    expect(bridge.settleBeforeLeavingCalls).toBe(1);
     expect(shownAsEdited()).toBe(true);
     expect(newDialog()).toBeNull();
   });
@@ -83,13 +83,13 @@ describe("leaving a project that plays a plugin", () => {
     await user.keyboard(NEW);
 
     await waitFor(() => expect(newDialog()).not.toBeNull());
-    expect(bridge.settlePluginsCalls).toBe(1);
+    expect(bridge.settleBeforeLeavingCalls).toBe(1);
     expect(unsavedPrompt()).toBeNull();
   });
 
   it("asks to save the edits already shown when the plugins cannot be settled", async () => {
     const { bridge, user } = await renderApp(editedInItsWindow);
-    bridge.settlePlugins = async () => {
+    bridge.settleBeforeLeaving = async () => {
       throw "the helper has gone";
     };
 
@@ -101,7 +101,7 @@ describe("leaving a project that plays a plugin", () => {
 
   it("goes ahead when the plugins cannot be settled and nothing was edited", async () => {
     const { bridge, user } = await renderApp();
-    bridge.settlePlugins = async () => {
+    bridge.settleBeforeLeaving = async () => {
       throw "the helper has gone";
     };
 
@@ -117,6 +117,6 @@ describe("leaving a project that plays a plugin", () => {
     await user.keyboard(NEW);
 
     await waitFor(() => expect(newDialog()).not.toBeNull());
-    expect(bridge.settlePluginsCalls).toBe(0);
+    expect(bridge.settleBeforeLeavingCalls).toBe(0);
   });
 });

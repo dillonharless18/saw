@@ -2394,13 +2394,8 @@ impl Session {
         if from.end > length_ticks {
             return Err(CopyError::FromBeyondProject { from: self.ticks_in_words(&from), length_bars });
         }
-        let latest_end = self.project.tick_of_bar(u32::MAX).expect("bar u32::MAX counts from 1");
-        let first = self.project.tick_of_bar(copy.to_start_bar).filter(|first| *first < latest_end).ok_or_else(|| {
-            CopyError::Region(RegionError::BadBarRange {
-                start_bar: copy.to_start_bar,
-                end_bar: last_bar_copied_to(copy),
-            })
-        })?;
+        let latest_end = self.latest_end();
+        let first = self.first_copy_tick(copy)?;
         let apart = from.end - from.start;
         let span = CopySpan::laid_out(from, first, apart, copy.times, latest_end);
         if spans_overlap(&span.from, &span.to) {
@@ -2410,6 +2405,19 @@ impl Session {
             return Err(CopyError::BeyondProject { to: self.ticks_in_words(&span.to), length_bars });
         }
         Ok(span)
+    }
+
+    fn latest_end(&self) -> u64 {
+        self.project.tick_of_bar(u32::MAX).expect("bar u32::MAX counts from 1")
+    }
+
+    fn first_copy_tick(&self, copy: &BarsCopy) -> Result<u64, CopyError> {
+        self.project.tick_of_bar(copy.to_start_bar).filter(|first| *first < self.latest_end()).ok_or_else(|| {
+            CopyError::Region(RegionError::BadBarRange {
+                start_bar: copy.to_start_bar,
+                end_bar: last_bar_copied_to(copy),
+            })
+        })
     }
 
     fn ticks_in_words(&self, ticks: &Range<u64>) -> String {

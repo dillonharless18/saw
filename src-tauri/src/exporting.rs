@@ -344,11 +344,13 @@ mod tests {
         }
     }
 
+    const SENT_MORE_THAN_HALF: u8 = 60;
+
     #[test]
     fn with_a_track_sending_to_the_reverb_the_export_writes_a_reverb_stem_numbered_after_the_tracks_and_as_long_as_them() {
         let mut session = keys_bass_and_kit();
         let keys = session.project().tracks()[0].id;
-        session.edit(vec![Command::SetTrackSend { track: keys, send: 60 }]).unwrap();
+        session.edit(vec![Command::SetTrackSend { track: keys, send: SENT_MORE_THAN_HALF }]).unwrap();
         let project = session.project().clone();
         let (state, _processor) = app_state_on_an_engine(session, RATE);
         let folder = scratch("reverb-stem");

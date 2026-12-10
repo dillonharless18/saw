@@ -129,14 +129,18 @@ The one shared room every track can be sent to, an effect on its own bus whose s
 _Avoid_: room, echo (an echo is a delay), FX return
 
 **Send**:
-How much of a track's sound goes to the reverb, taken after its fader, so a muted, silenced or turned-down track sends less or nothing, and before its pan. A whole number from 0 (nothing sent, where it rests) to 100, set by the Reverb send slider under the track's pan. A drag of the slider is one undo step.
+How much of a track's sound goes to the reverb, taken after its fader, so a muted, silenced or turned-down track sends less or nothing in playback (the Reverb stem takes every send as if nothing were muted or soloed), and before its pan. A whole number from 0 (nothing sent, where it rests) to 100, set by the Reverb send slider under the track's pan. A drag of the slider is one undo step.
 _Avoid_: aux, wet amount
 
 ### Export
 
 **Stem**:
-One track rendered by itself, from bar 1 to the project's end and its ring-out, with no other track's notes or audio. It is stereo, heard at the track's own volume and pan, as in playback, whatever its mute and solo and every other track's. It is dry, sending nothing to the reverb whatever the track's send, and the master volume is not applied to it, but it still goes through the master's limiter. The code renders it with `render_stem`, playing `Sequence::for_a_stem`: `Project::track_alone`, dry and before the master. An export renders each stem block by block straight to its file (`render_stem_into`, `WavFileWriter`), then pads each with silence to the longest of them, so all are one length. Every track has one, instrument or audio. An audio track's stem plays its clips from the project's audio files decoded at the render's 48 kHz, not from the audio pool, which holds them at the device's rate.
+One track rendered by itself, from bar 1 to the project's end and its ring-out, with no other track's notes or audio. It is stereo, heard at the track's own volume and pan, as in playback, whatever its mute and solo and every other track's. It is dry, sending nothing to the reverb whatever the track's send, and the master volume is not applied to it, but it still goes through the master's limiter. The code renders it with `render_stem`, playing `Sequence::for_a_stem`: `Project::track_alone`, dry and before the master. An export renders each stem block by block straight to its file (`render_stem_into`, `WavFileWriter`), then pads each with silence to the longest of them, so all are one length. Every track has one, instrument or audio, and the reverb has its own (Reverb stem) when a send is up. An audio track's stem plays its clips from the project's audio files decoded at the render's 48 kHz, not from the audio pool, which holds them at the device's rate.
 _Avoid_: Track bounce, track export, solo render
+
+**Reverb stem**:
+The extra stem an export writes when any track's send is above 0: the shared reverb's return alone, fed by every track's send as if nothing were muted or soloed, at the project's size and mix, with none of the dry tracks and before the master volume. It is numbered after the tracks' stems ("04 Reverb.wav" after three tracks) and padded to the same length. The track stems and the Reverb stem played together sound like the mix before the master. With every send at 0 there is none. The code names it with `export::reverb_stem` and renders it with `render_reverb_stem_into`, playing `Sequence::for_the_reverb`: `Project::tracks_heard_alone`, every strip's dry path silenced, before the master.
+_Avoid_: reverb bus bounce, wet stem, FX stem
 
 ### Chat
 

@@ -1,4 +1,4 @@
-use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature, TrackId, TrackSetting};
+use saw_core::{Clip, Command, Note, Pad, Project, ReverbPart, Sound, TimeSignature, TrackId, TrackSetting};
 use saw_engine::{
     AudioRegion, RENDER_SAMPLE_RATE, Render, SampleBuffer, Instrument, Sequence, SinePerNote, Stereo, create_engine, most_frames_a_stem_runs, render_reverb_stem, render_reverb_stem_into, render_reverb_stem_playing_through_into, render_stem, render_stem_into, render_stem_playing_through_into,
     render_stems, render_to_the_end, render_to_the_end_playing_through,
@@ -374,7 +374,7 @@ fn pan(project: &mut Project, track: TrackId, pan: i8) {
 }
 
 fn sent_all_to_the_reverb_with_the_master_half_way(project: &mut Project, track: TrackId) {
-    project.apply(Command::SetTrackSend { track, send: SENT_ALL }).expect("a send is 0 to 100");
+    send(project, track, SENT_ALL);
     project.apply(Command::SetMasterVolume { percent: MASTER_HALF_WAY }).expect("the master is 0 to 100");
 }
 
@@ -481,10 +481,10 @@ fn a_track_sending_to_the_reverb_leaves_its_own_stem_dry_and_its_tail_rings_on_i
 }
 
 #[test]
-fn the_reverb_stem_holds_only_the_return_with_none_of_the_dry_tracks() {
+fn the_reverb_stem_holds_none_of_the_dry_tracks_so_with_the_mix_at_0_it_is_silent_from_its_first_frame() {
     let ThreeTracks { mut project, synth, .. } = synth_bass_and_drums_well_below_full_scale();
     send(&mut project, synth, SENT_ALL);
-    project.apply(Command::SetReverb { part: saw_core::ReverbPart::Mix, percent: 0 }).expect("the mix is 0 to 100");
+    project.apply(Command::SetReverb { part: ReverbPart::Mix, percent: 0 }).expect("the mix is 0 to 100");
 
     let reverb = reverb_stem_of_every_track(&project);
 
@@ -492,13 +492,14 @@ fn the_reverb_stem_holds_only_the_return_with_none_of_the_dry_tracks() {
 }
 
 #[test]
-fn a_tracks_send_feeds_the_reverb_stem_whether_it_is_muted_or_another_track_is_soloed() {
+fn a_tracks_send_feeds_the_reverb_stem_whether_it_is_muted_or_another_track_is_soloed_and_whatever_the_master_volume() {
     let ThreeTracks { mut project, synth, drums, .. } = synth_bass_and_drums_well_below_full_scale();
     send(&mut project, synth, SENT_ALL);
     let heard = reverb_stem_of_every_track(&project);
 
     set_on_project(&mut project, synth, TrackSetting::Muted(true));
     set_on_project(&mut project, drums, TrackSetting::Soloed(true));
+    project.apply(Command::SetMasterVolume { percent: MASTER_HALF_WAY }).expect("the master is 0 to 100");
 
     assert!(peak(&heard.frames) > AUDIBLE);
     assert_eq!(reverb_stem_of_every_track(&project), heard);

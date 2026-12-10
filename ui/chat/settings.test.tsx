@@ -121,15 +121,16 @@ describe("a piece Claude writes from scratch in a key", () => {
     expect(within(await card()).getByRole("button", { name: /Undo/ })).toBeTruthy();
   });
 
-  it("sends no key change when the project already has pitched notes", async () => {
+  it("sends no key change when the project already has pitched notes, and its key stays", async () => {
     const aNewPart: Script[] = [asks(writeCall("A new part.")), says("I proposed a new part.")];
-    const { bridge, user } = await renderApp(aNewPart);
+    const inGMajor = createFakeBridge({ ...project, key: { root: 7, scale: "major", pitchClasses: [] } });
+    const { bridge, user } = await renderApp(aNewPart, inGMajor);
 
-    await askClaude(user, "write a new part for this", "I proposed a new part.");
+    await askClaude(user, "write a new part in D minor for this", "I proposed a new part.");
 
     expect(bridge.settingsCalls).toEqual([]);
     expect(bridge.writeCalls).toHaveLength(1);
-    expect(shownIn("Key")).toBe("None");
+    expect([shownIn("Key"), shownIn("Scale")]).toEqual(["G", "Major"]);
   });
 
   it("is told to set the key of a piece it writes from scratch, and to change an existing key on a project with notes only when asked", () => {
@@ -141,6 +142,7 @@ describe("a piece Claude writes from scratch in a key", () => {
     expect(SYSTEM_PROMPT).toContain("rejecting the notes leaves the key as it is, with its own card and Undo");
     expect(SYSTEM_PROMPT).toContain("Once the project has pitched notes, keep its key: change or clear it only when the user asks you to.");
     expect(SYSTEM_PROMPT).not.toContain("Set or clear the key with set_project only when the user asks you to.");
+    expect(SYSTEM_PROMPT).toContain("So do it when the user asks, or when you set the key of a piece you write from scratch (below)");
   });
 });
 

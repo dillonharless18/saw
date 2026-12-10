@@ -35,11 +35,17 @@ export interface DragDeltas {
   draw?: NoteLike | null;
 }
 
+interface Reach {
+  earliest: number;
+  latest: number;
+}
+
+const tickReach = (room: Room, grid: number): Reach => ({ earliest: snapUp(room.back, grid), latest: snapDown(room.ahead, grid) });
+
 export function moveDelta(selected: readonly NoteLike[], from: Cell, to: Cell, grid: number, bounds: Bounds): MoveDelta {
   const rows = selected.map((n) => rowOf(n.pitch, bounds.rows));
   const { low, high } = rowSpan(bounds.rows);
-  const earliest = snapUp(bounds.room.back, grid);
-  const latest = snapDown(bounds.room.ahead, grid);
+  const { earliest, latest } = tickReach(bounds.room, grid);
   const deltaTicks = clamp(snapNearest(to.tick - from.tick, grid), earliest, latest);
   const deltaRows = clamp(to.row - from.row, low - lowest(rows), high - highest(rows));
   return { deltaTicks, deltaRows };

@@ -104,6 +104,19 @@ describe("Export to Logic", () => {
     expect(bridge.saveCalls).toEqual([]);
   });
 
+  it("names the audio clip left silent by a missing file in the finished notice", async () => {
+    const { bridge, choose } = await renderApp();
+    const finished =
+      "Exported “Song.mid” and 2 stems to “Song Export”: drag them into Logic at bar 1. The audio clip “Take 2” is silent in its stem: its file audio/Vox.wav is missing or cannot be read. Put it back in the project folder and export again.";
+
+    await choose("exportToLogic");
+    await waitFor(() => expect(bridge.exportCalls).toBe(1));
+    act(() => bridge.finishExport(finished));
+
+    expect(notice()).toBe(finished);
+    expect(notice()).toContain("“Take 2”");
+  });
+
   it("keeps the finished notice when the export finishes before the exporting reply arrives", async () => {
     const { bridge, choose } = await renderApp();
     bridge.finishedBeforeReplying = "Exported “Untitled.mid” and no stems to “Untitled Export”: drag them into Logic at bar 1.";

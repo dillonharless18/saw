@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use saw_core::export::{StemToWrite, export_file, export_midi, midi_file_name, stems};
 use saw_core::storage::{self, StorageError, UNTITLED};
-use saw_core::Project;
-use saw_engine::{AudioRegion, MOST_FRAMES_A_WAV_FILE_HOLDS, RENDER_SAMPLE_RATE, WavFileWriter, audio_regions, most_frames_a_stem_runs, render_stem_into};
+use saw_core::{MissingAudio, Project, missing_audio_in_export_notice};
+use saw_engine::{AudioPool, AudioRegion, MOST_FRAMES_A_WAV_FILE_HOLDS, RENDER_SAMPLE_RATE, WavFileWriter, audio_missing, audio_regions, most_frames_a_stem_runs, render_stem_into};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_dialog::DialogExt;
 
@@ -153,12 +153,25 @@ fn too_long_for_a_wav(project: &Project) -> bool {
     !stems(project).is_empty() && most_frames_a_stem_runs(project) > MOST_FRAMES_A_WAV_FILE_HOLDS
 }
 
-fn audio_at_the_render_rate(project: &Project, project_folder: Option<&Path>) -> Vec<AudioRegion> {
-    let Some(project_folder) = project_folder else {
-        return Vec::new();
-    };
-    let files = audio_read_for(project, project_folder, RENDER_SAMPLE_RATE);
-    audio_regions(project, RENDER_SAMPLE_RATE, |id| files.buffer(id))
+struct AudioToRender {
+    regions: Vec<AudioRegion>,
+    missing: MissingAudio,
+}
+
+fn audio_at_the_render_rate(project: &Project, project_folder: Option<&Path>) -> AudioToRender {
+    let files = AudioPool::new(RENDER_SAMPLE_RATE);
+    let files = project_folder.map_or(files, |project_folder| audio_read_for(project, project_folder, RENDER_SAMPLE_RATE));
+    AudioToRender {
+        regions: audio_regions(project, RENDER_SAMPLE_RATE, |id| files.buffer(id)),
+        missing: audio_missing(project, |id| files.buffer(id).is_some()),
+    }
+}
+
+fn finished_words(exported: String, missing_audio: Option<String>) -> String {
+    match missing_audio {
+        Some(missing_audio) => format!("{exported} {missing_audio}"),
+        None => exported,
+    }
 }
 
 fn put_stem(rendered: &Path, silence_after: u64, unfinished: &Path) -> io::Result<()> {
@@ -175,12 +188,13 @@ fn run_export(job: ExportJob, put: impl Fn(&Path, u64, &Path) -> io::Result<()>)
         return Err(too_long_words(project_name));
     }
     export_midi(folder, project, project_name).map_err(failed)?;
-    let stems = rendered_stems(folder, project, &audio_at_the_render_rate(project, project_folder.as_deref())).map_err(failed)?;
+    let audio = audio_at_the_render_rate(project, project_folder.as_deref());
+    let stems = rendered_stems(folder, project, &audio.regions).map_err(failed)?;
     let longest = stems.longest();
     for stem in stems.each() {
         export_file(folder, &stem.file_name, |unfinished| put(&stem.rendered, longest - stem.frames, unfinished)).map_err(failed)?;
     }
-    Ok(exported_words(folder, project_name, stems.each().len()))
+    Ok(finished_words(exported_words(folder, project_name, stems.each().len()), missing_audio_in_export_notice(project, &audio.missing)))
 }
 
 #[tauri::command(async)]
@@ -436,11 +450,18 @@ mod tests {
         }
     }
 
+    const TAKE_1: &str = "audio/Take 1.wav";
+    const BAR_FRAMES_AT_120_BPM: usize = RENDER_SAMPLE_RATE as usize * 2;
+
     #[test]
-    fn an_audio_file_gone_from_the_project_folder_leaves_its_stem_silent_and_the_others_as_they_were() {
+    fn an_audio_file_gone_from_the_project_folder_silences_its_clips_bars_writes_every_stem_and_the_notice_names_the_clip() {
         let project_folder = scratch("gone-project").with_file_name("Song.saw");
         let mut project = two_bars();
-        add_audio_track_from_bar_2(&mut project, "Vox", a_second_of_audio_at_cd_rate(&project_folder, VOX));
+        let vox = project.add_track_of_kind("Vox", TrackKind::Audio);
+        let take_1 = project.add_clip(Clip::audio(BAR, a_second_of_audio_at_cd_rate(&project_folder, TAKE_1)).named("Take 1"));
+        project.place_clip(vox, take_1, 0);
+        let take_2 = project.add_clip(Clip::audio(BAR, a_second_of_audio_at_cd_rate(&project_folder, VOX)).named("Take 2"));
+        project.place_clip(vox, take_2, BAR);
         add_audio_track_from_bar_2(&mut project, "Gtr", a_second_of_audio_at_cd_rate(&project_folder, GTR));
         let (state, _processor) = app_state_on_an_engine(Session::new(project.clone()), RATE);
         saved_in(&state, &project_folder);
@@ -450,9 +471,42 @@ mod tests {
 
         let notice = export_into(&state, &folder, "Song").unwrap();
 
-        assert_eq!(notice, "Exported “Song.mid” and 2 stems to “Song Export”: drag them into Logic at bar 1.");
-        assert!(frames_read_back(&folder.join("01 Vox.wav")).iter().all(|frame| *frame == Stereo::SILENCE));
+        assert_eq!(
+            notice,
+            "Exported “Song.mid” and 2 stems to “Song Export”: drag them into Logic at bar 1. The audio clip “Take 2” is silent in its stem: its file audio/Vox.wav is missing or cannot be read. Put it back in the project folder and export again."
+        );
+        assert_eq!(names_in(&folder), ["01 Vox.wav", "02 Gtr.wav", "Song.mid"]);
+        let vox_stem = frames_read_back(&folder.join("01 Vox.wav"));
+        assert!(vox_stem[..BAR_FRAMES_AT_120_BPM].iter().any(|frame| frame.left > TAKE_LEVEL / 2.0), "bar 1 is heard");
+        assert!(vox_stem[BAR_FRAMES_AT_120_BPM..].iter().all(|frame| *frame == Stereo::SILENCE), "the missing clip's bar is silent");
         assert_eq!(std::fs::read(folder.join("02 Gtr.wav")).unwrap(), wav_file(&as_it_was[1].frames, as_it_was[1].sample_rate));
+    }
+
+    #[test]
+    fn a_project_with_no_folder_names_every_audio_clip_as_silent() {
+        let mut project = two_bars();
+        let source = AudioSource { file: VOX.to_string(), start_frame: 0, frames: A_SECOND_AT_CD_RATE as u64, rate: RATE };
+        let vox = project.add_track_of_kind("Vox", TrackKind::Audio);
+        let take = project.add_clip(Clip::audio(BAR, source).named("Take 1"));
+        project.place_clip(vox, take, 0);
+        let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
+
+        let notice = export_into(&state, &scratch("no-folder"), "Untitled").unwrap();
+
+        assert!(notice.ends_with("The audio clip “Take 1” is silent in its stem: its file audio/Vox.wav is missing or cannot be read. Put it back in the project folder and export again."), "{notice}");
+    }
+
+    #[test]
+    fn with_every_audio_file_present_the_notice_says_nothing_of_missing_audio() {
+        let project_folder = scratch("present-project").with_file_name("Song.saw");
+        let mut project = two_bars();
+        add_audio_track_from_bar_2(&mut project, "Vox", a_second_of_audio_at_cd_rate(&project_folder, VOX));
+        let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
+        saved_in(&state, &project_folder);
+
+        let notice = export_into(&state, &scratch("present"), "Song").unwrap();
+
+        assert_eq!(notice, "Exported “Song.mid” and 1 stem to “Song Export”: drag them into Logic at bar 1.");
     }
 
     fn scratch(test: &str) -> PathBuf {

@@ -62,3 +62,18 @@ pub fn missing_audio_notice(project: &Project, missing: &MissingAudio) -> Option
         )),
     }
 }
+
+pub fn missing_audio_in_export_notice(project: &Project, missing: &MissingAudio) -> Option<String> {
+    match silent_clips(project, missing).as_slice() {
+        [] => None,
+        [only] => Some(format!(
+            "The audio clip “{}” is silent in its stem: its file {} is missing or cannot be read. Put it back in the project folder and export again.",
+            only.name, only.file
+        )),
+        many => Some(format!(
+            "{} audio clips are silent in their stems because their files are missing or cannot be read: {}. Put them back in the project folder and export again.",
+            many.len(),
+            listed(many)
+        )),
+    }
+}

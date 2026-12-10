@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{BAR, four_four_bars_long, quarter_note, saved_json, C4};
-use saw_core::{AudioSource, Clip, ClipId, Command, MissingAudio, Project, Session, Sound, TrackId, TrackKind, missing_audio_notice};
+use saw_core::{AudioSource, Clip, ClipId, Command, MissingAudio, Project, Session, Sound, TrackId, TrackKind, missing_audio_in_export_notice, missing_audio_notice};
 use serde_json::Value;
 
 const TAKE: &str = "take 2";
@@ -359,6 +359,38 @@ fn the_notice_names_every_silent_clip_in_track_order() {
         missing_audio_notice(&with.project, &missing).as_deref(),
         Some("2 audio clips are silent because their files are missing or cannot be read: “Vox” (audio/vox.wav), “take 2” (audio/take 2.wav). Put them back in the project folder and open the project again.")
     );
+}
+
+#[test]
+fn the_export_notice_names_the_clip_silent_in_its_stem_and_its_file() {
+    let with = a_take_on_an_audio_track();
+
+    assert_eq!(
+        missing_audio_in_export_notice(&with.project, &take_missing()).as_deref(),
+        Some("The audio clip “take 2” is silent in its stem: its file audio/take 2.wav is missing or cannot be read. Put it back in the project folder and export again.")
+    );
+}
+
+#[test]
+fn the_export_notice_names_every_silent_clip_in_track_order() {
+    let mut with = a_take_on_an_audio_track();
+    let other = AudioSource { file: "audio/vox.wav".to_string(), ..take_source() };
+    let vox = with.project.add_clip(Clip::audio(BAR, other).named("Vox"));
+    with.project.place_clip(with.vocals, vox, 0);
+    let missing = MissingAudio::of([TAKE_FILE.to_string(), "audio/vox.wav".to_string()]);
+
+    assert_eq!(
+        missing_audio_in_export_notice(&with.project, &missing).as_deref(),
+        Some("2 audio clips are silent in their stems because their files are missing or cannot be read: “Vox” (audio/vox.wav), “take 2” (audio/take 2.wav). Put them back in the project folder and export again.")
+    );
+}
+
+#[test]
+fn no_export_notice_when_no_clip_names_a_missing_file() {
+    let with = a_take_on_an_audio_track();
+
+    assert_eq!(missing_audio_in_export_notice(&with.project, &MissingAudio::none()), None);
+    assert_eq!(missing_audio_in_export_notice(&with.project, &MissingAudio::of(["audio/gone.wav".to_string()])), None);
 }
 
 #[test]

@@ -152,10 +152,10 @@ mod tests {
 
     #[test]
     fn the_notice_names_the_plugin_that_stopped_and_its_track() {
-        let plugin = PluginRef { id: "au:aumu:dls :appl".to_string(), state: vec![1] };
+        let plugin = PluginRef { id: "fake:tone".to_string(), state: vec![1] };
         assert_eq!(
             stopped_notice(&strings(Some(plugin))).as_deref(),
-            Some("The plugin “au:aumu:dls :appl” on “Strings” stopped, so that track is silent. Restart it to hear it again.")
+            Some("The plugin “fake:tone” on “Strings” stopped, so that track is silent. Restart it to hear it again.")
         );
     }
 

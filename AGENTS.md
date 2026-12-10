@@ -19,3 +19,7 @@ The five default roles, stored as a `Status:` line in each ticket. See `docs/age
 ### Domain docs
 
 Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### Seeing the UI
+
+To look at SAW's screens without the user or the app, run the browser preview with a stand-in engine. See `docs/agents/browser-preview.md`.

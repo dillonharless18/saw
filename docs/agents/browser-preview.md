@@ -1,0 +1,41 @@
+# The browser preview
+
+SAW's window in an ordinary browser tab, with the UI tests' stand-in engine (`ui/testing/fakeBridge.ts`) in place of the Rust core and a scripted Claude in place of the real one. It is for checking the frontend without the user: layout, wording, colour and contrast, spacing, and what a click opens or changes on screen. Anything only the engine or macOS makes is checked in the real app (`local_documentation/ui-ux/plan.md`, the decision on screenshots).
+
+## Starting it
+
+- `npm run preview:ui` starts Vite on port 1430. No Rust build, and SAW need not be running. Port 1420 stays free for `tauri dev`.
+- In Claude's browser pane: `preview_start` with the name `saw-preview` (from `.claude/launch.json`), then navigate to a scene.
+- Open `http://localhost:1430/preview/?scene=<name>`. With no scene, or an unknown one, the page lists them.
+- When a scene has finished opening, `document.body.dataset.scene` is `"ready"`. Screenshot after that.
+- `http://localhost:1430/` is the real app's page with no engine behind it; it shows errors. Use `/preview/`.
+
+## Scenes
+
+The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
+
+| Scene | What it shows |
+|---|---|
+| `empty` | A new project: one Synth track, four bars, no notes. |
+| `tracks` | An eight-bar song in A minor with five tracks (Drums, Bass, Keys, Vox Hook, Pad); Keys showing. |
+| `piano-roll` | The same song with Vox Hook showing, the other tracks' notes behind. |
+| `mix` | The song mixed: volumes, pans and sends turned, Vox Hook muted, reverb and master changed. |
+| `proposal` | A new project after asking Claude for a melody: Claude's reply and the open proposal. |
+| `thinking` | Claude part-way through a reply, with Stop showing. |
+| `settings` | No API key kept, so the chat shows the key form. |
+| `new-project` | The New project dialog, opened from the File menu, over the song. |
+
+Asking Claude anything after a scene's script gets one fixed reply saying the replies are scripted. No API key and no network are used.
+
+## What it can't show truthfully
+
+- **Fonts and rendering.** The page uses the browser's fonts and text rendering, not the macOS web view's, so widths, wrapping and weights can differ a little.
+- **Window chrome.** No title bar, traffic lights or macOS menu bar; the File menu exists only as the native menu.
+- **Native panels.** Save, open, export and the audio file picker are macOS panels; the stand-in answers them without showing anything.
+- **Sound and time.** Nothing is heard. The meters don't move, and Play doesn't move the playhead. Record does nothing without a MIDI keyboard, and there is none.
+- **Plugins.** No plugins are found and no plugin windows open.
+- **Claude.** Replies are scripted, not Claude's.
+- **The stand-in engine.** It answers as the UI tests need, which is close to the core but not the core: a result that depends on the engine's rules (a refusal, how notes are written) is checked in the real app.
+- **Light mode and window size** follow the browser: set the pane's colour scheme and size to match what is being checked.
+
+Nothing in the preview is written to disk: the stand-in engine keeps everything in memory, and a reload starts the scene again.

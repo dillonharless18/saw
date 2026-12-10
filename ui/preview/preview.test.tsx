@@ -1,0 +1,71 @@
+import { act, cleanup, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import App from "../App";
+import { renderLoaded } from "../testing/renderLoaded";
+import { useFixedRollSize } from "../testing/rollFixture";
+import { openScene } from "./openScene";
+import { previewProps } from "./previewProps";
+import { FURTHER_REPLY } from "./previewProvider";
+import { SCENE_NAMES, sceneNamed, type Scene } from "./scenes";
+
+beforeEach(useFixedRollSize);
+afterEach(cleanup);
+
+async function showScene(name: string) {
+  const scene = sceneNamed(name) as Scene;
+  const props = previewProps(scene);
+  await renderLoaded(<App {...props} />);
+  await openScene(scene, props.bridge);
+  return props;
+}
+
+const pageFailed = () => screen.queryByRole("alertdialog", { name: "SAW's window stopped" });
+
+describe("the browser preview", () => {
+  it.each(SCENE_NAMES)("opens %s without the page failing", async (name) => {
+    await showScene(name);
+    expect(pageFailed()).toBeNull();
+  });
+
+  it("opens the proposal scene with Claude's proposal showing", async () => {
+    await showScene("proposal");
+    const card = await screen.findByRole("group", { name: "Proposed change" });
+    expect(within(card).getByRole("button", { name: /Accept/ })).toBeTruthy();
+  });
+
+  it("opens the thinking scene with Claude still replying", async () => {
+    await showScene("thinking");
+    expect(await screen.findByRole("button", { name: "Stop" })).toBeTruthy();
+  });
+
+  it("opens settings on the API key form", async () => {
+    await showScene("settings");
+    expect(await screen.findByRole("button", { name: "Save key" })).toBeTruthy();
+  });
+
+  it("opens new-project on the New project dialog", async () => {
+    await showScene("new-project");
+    expect(await screen.findByRole("dialog", { name: "New project" })).toBeTruthy();
+  });
+
+  it("answers a question past the scene's script with a scripted line", async () => {
+    await showScene("empty");
+    const user = userEvent.setup();
+    await user.click(await screen.findByLabelText("Ask Claude"));
+    await user.keyboard("what next?{Enter}");
+    expect(await screen.findByText(FURTHER_REPLY)).toBeTruthy();
+  });
+
+  it("plays and records quietly: no sound, no take, and nothing fails", async () => {
+    const { bridge } = await showScene("tracks");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Play" }));
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await user.keyboard("r");
+    await act(async () => {});
+    expect(pageFailed()).toBeNull();
+    expect(bridge.toggleCalls).toBe(2);
+  });
+});

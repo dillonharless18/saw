@@ -1,0 +1,18 @@
+import { fireEvent, getConfig, screen } from "@testing-library/dom";
+
+import type { PreviewBridge } from "./previewProps";
+import type { Scene } from "./scenes";
+
+async function askClaude(question: string, shows: string) {
+  const box = await screen.findByLabelText("Ask Claude");
+  fireEvent.input(box, { target: { value: question } });
+  fireEvent.keyDown(box, { key: "Enter" });
+  await screen.findByText(shows);
+}
+
+export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<void> {
+  await screen.findByLabelText("Piano roll");
+  const { opening } = scene;
+  if (opening.type === "ask") await askClaude(opening.question, opening.shows);
+  if (opening.type === "fileMenu") await getConfig().asyncWrapper(async () => bridge.chooseFromFileMenu(opening.item));
+}

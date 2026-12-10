@@ -1,0 +1,210 @@
+import type { FileMenuItem, NoteView, ProjectView, ProposalPart, ProposedNote, TrackView } from "../bridge";
+import type { ToolCall } from "../model/provider";
+import { clipOverBars, emptyProject, track } from "../testing/fakeBridge";
+import { asks, says, stalls, type Script } from "../testing/scriptedProvider";
+
+export type Opening = { type: "none" } | { type: "ask"; question: string; shows: string } | { type: "fileMenu"; item: FileMenuItem };
+
+export interface Scene {
+  name: string;
+  project: ProjectView;
+  apiKey: string | null;
+  scripts: Script[];
+  proposal: Omit<ProposalPart, "trackId"> | null;
+  opening: Opening;
+}
+
+const BEAT = emptyProject.ticksPerBeat;
+const BAR = emptyProject.ticksPerBar;
+const SONG_BARS = 8;
+const PREVIEW_KEY = "preview-key";
+const NO_OPENING: Opening = { type: "none" };
+
+type Played = [pitch: number, beat: number, beats: number, velocity?: number];
+
+const played = (trackId: number, clipId: number, notes: Played[], firstNoteId: number): NoteView[] =>
+  notes.map(([pitch, beat, beats, velocity = 100], index) => ({
+    clipId,
+    noteId: firstNoteId + index,
+    trackId,
+    pitch,
+    startTick: Math.round(beat * BEAT),
+    durationTicks: Math.round(beats * BEAT),
+    velocity,
+  }));
+
+const everyBar = (bars: number, firstBar: number, oneBar: Played[]): Played[] =>
+  Array.from({ length: bars }, (_, bar) => oneBar.map(([pitch, beat, beats, velocity]): Played => [pitch, (firstBar - 1 + bar) * 4 + beat, beats, velocity])).flat();
+
+const KICK = 36;
+const SNARE = 38;
+const CLOSED_HAT = 42;
+
+const BEAT_BAR: Played[] = [
+  [KICK, 0, 0.25],
+  [CLOSED_HAT, 0.5, 0.25, 70],
+  [SNARE, 1, 0.25],
+  [CLOSED_HAT, 1.5, 0.25, 70],
+  [KICK, 2, 0.25],
+  [KICK, 2.5, 0.25, 80],
+  [SNARE, 3, 0.25],
+  [CLOSED_HAT, 3.5, 0.25, 70],
+];
+
+const BASS_LINE: Played[] = [33, 33, 29, 29, 36, 36, 31, 31].flatMap((root, bar): Played[] => [
+  [root, bar * 4, 1.5],
+  [root, bar * 4 + 2, 1],
+  [root + 7, bar * 4 + 3, 1, 85],
+]);
+
+const CHORDS: Played[] = [
+  [57, 60, 64],
+  [53, 57, 60],
+  [60, 64, 67],
+  [55, 59, 62],
+].flatMap((chord, index) => chord.map((pitch): Played => [pitch, index * 8, 7.5, 80]));
+
+const HOOK: Played[] = [
+  [69, 16, 1],
+  [72, 17, 0.5],
+  [74, 17.5, 0.5],
+  [76, 18, 2],
+  [79, 20, 1],
+  [76, 21, 1],
+  [74, 22, 2],
+  [72, 24, 1],
+  [74, 25, 0.5],
+  [76, 25.5, 0.5],
+  [81, 26, 2],
+  [79, 28, 1.5],
+  [76, 29.5, 0.5],
+  [74, 30, 2],
+];
+
+const PAD: Played[] = [
+  [45, 0, 16, 60],
+  [52, 0, 16, 60],
+  [41, 16, 16, 60],
+  [48, 16, 16, 60],
+];
+
+const DRUMS = 1;
+const BASS = 2;
+const KEYS = 3;
+const HOOK_TRACK = 4;
+const PAD_TRACK = 5;
+
+const wholeSong = (id: number, name: string) => [clipOverBars(id, name, 1, SONG_BARS, BAR)];
+
+const SONG_TRACKS: TrackView[] = [
+  track(DRUMS, "Drums", { sound: "drums", clips: wholeSong(DRUMS, "Beat") }),
+  track(BASS, "Bass", { sound: "bass", clips: wholeSong(BASS, "Bassline") }),
+  track(KEYS, "Keys", { sound: "epiano", clips: wholeSong(KEYS, "Chords") }),
+  track(HOOK_TRACK, "Vox Hook", { sound: "flute", clips: [clipOverBars(HOOK_TRACK, "Hook", 5, 4, BAR)] }),
+  track(PAD_TRACK, "Pad", { sound: "warm-pad", reverbSend: 45, clips: wholeSong(PAD_TRACK, "Pad") }),
+];
+
+const SONG_NOTES: NoteView[] = [
+  ...played(DRUMS, DRUMS, everyBar(SONG_BARS, 1, BEAT_BAR), 1),
+  ...played(BASS, BASS, BASS_LINE, 100),
+  ...played(KEYS, KEYS, CHORDS, 200),
+  ...played(HOOK_TRACK, HOOK_TRACK, HOOK, 300),
+  ...played(PAD_TRACK, PAD_TRACK, PAD, 400),
+];
+
+const A_MINOR = { root: 9, scale: "minor", pitchClasses: [9, 11, 0, 2, 4, 5, 7] };
+
+const song = (showing: number, changed: Partial<ProjectView> = {}): ProjectView => ({
+  ...emptyProject,
+  tempoBpm: 96,
+  lengthBars: SONG_BARS,
+  lengthTicks: SONG_BARS * BAR,
+  cycleRange: { startTick: 0, endTick: SONG_BARS * BAR },
+  cycleOn: false,
+  key: A_MINOR,
+  tracks: SONG_TRACKS,
+  notes: SONG_NOTES,
+  trackId: showing,
+  ...changed,
+});
+
+const MIXED_TRACKS: TrackView[] = SONG_TRACKS.map((shown) => {
+  const mixed: Record<number, Partial<TrackView>> = {
+    [DRUMS]: { volume: 0.9 },
+    [BASS]: { volume: 0.75, pan: -10 },
+    [KEYS]: { volume: 0.6, pan: 30, reverbSend: 25 },
+    [HOOK_TRACK]: { pan: -100, reverbSend: 60, muted: true },
+    [PAD_TRACK]: { volume: 0.5, reverbSend: 80 },
+  };
+  return { ...shown, ...mixed[shown.id] };
+});
+
+const NEW_PROJECT_BARS = 4;
+
+const newProject: ProjectView = {
+  ...emptyProject,
+  lengthBars: NEW_PROJECT_BARS,
+  lengthTicks: NEW_PROJECT_BARS * BAR,
+  cycleRange: { startTick: 0, endTick: NEW_PROJECT_BARS * BAR },
+  tracks: [track(1, "Synth", { clips: [clipOverBars(1, "Synth", 1, NEW_PROJECT_BARS, BAR)] })],
+};
+
+const MELODY_ASKED = "Write a melody for bars 1 to 4.";
+const MELODY_SAID = "I wrote a rising melody over bars 1 to 4, ending high on G5. Have a listen and accept it if it works.";
+const STILL_THINKING = "Let me read bars 5 to 8 of Vox Hook first…";
+const MELODY_NOTES = "1.1.000 A3 1/4 v100";
+
+const writeMelody: ToolCall = {
+  id: "preview-write",
+  name: "write_notes",
+  input: {
+    track: "Synth",
+    start_bar: 1,
+    end_bar: 4,
+    notes: MELODY_NOTES,
+    variation: "",
+    extend: false,
+    summary: "A rising melody over bars 1 to 4 that outlines A minor and ends on G5.",
+  },
+};
+
+const MELODY: ProposedNote[] = [57, 60, 64, 62, 64, 67, 69, 67, 69, 72, 71, 74, 76, 74, 77, 79].map((pitch, index) => ({
+  pitch,
+  startTick: index * BEAT,
+  durationTicks: index % 4 === 3 ? BEAT * 0.9 : BEAT / 2,
+  velocity: 100 - (index % 4) * 8,
+}));
+
+const sceneOf = (name: string, project: ProjectView, rest: Partial<Omit<Scene, "name" | "project">> = {}): Scene => ({
+  name,
+  project,
+  apiKey: PREVIEW_KEY,
+  scripts: [],
+  proposal: null,
+  opening: NO_OPENING,
+  ...rest,
+});
+
+const SCENES: Record<string, () => Scene> = {
+  empty: () => sceneOf("empty", newProject),
+  tracks: () => sceneOf("tracks", song(KEYS)),
+  "piano-roll": () => sceneOf("piano-roll", song(HOOK_TRACK)),
+  mix: () => sceneOf("mix", song(BASS, { tracks: MIXED_TRACKS, masterVolume: 85, reverbSize: 70, reverbMix: 35 })),
+  proposal: () =>
+    sceneOf("proposal", newProject, {
+      scripts: [asks(writeMelody), says(MELODY_SAID)],
+      proposal: { range: { startTick: 0, endTick: NEW_PROJECT_BARS * BAR }, removed: [], added: MELODY },
+      opening: { type: "ask", question: MELODY_ASKED, shows: MELODY_SAID },
+    }),
+  thinking: () =>
+    sceneOf("thinking", song(HOOK_TRACK), {
+      scripts: [stalls(STILL_THINKING)],
+      opening: { type: "ask", question: "Make the hook answer itself in bar 7.", shows: STILL_THINKING },
+    }),
+  settings: () => sceneOf("settings", newProject, { apiKey: null }),
+  "new-project": () => sceneOf("new-project", song(KEYS), { opening: { type: "fileMenu", item: "new" } }),
+};
+
+export const SCENE_NAMES: readonly string[] = Object.keys(SCENES);
+
+export const sceneNamed = (name: string | null): Scene | null => (name !== null && Object.hasOwn(SCENES, name) ? SCENES[name]() : null);

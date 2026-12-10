@@ -8,6 +8,7 @@ import {
   dragPreview,
   duplicateShift,
   gestureOutcome,
+  heldAt,
   isClick,
   louder,
   moveBounds,
@@ -211,6 +212,7 @@ describe("what a drag in progress would do", () => {
   it("tells where each dragged note would land, and nothing for a box or with no drag", () => {
     expect(dragEffect(dragOf("move", { x: 148, y: 190 }), inTheProject, view, SIXTEENTH)).toEqual({
       landedNotes: [{ ...note, startTick: 1_440, pitch: 62 }],
+      heldAt: null,
     });
     expect(dragEffect(dragOf("box", { x: 148, y: 190 }), inTheProject, view, SIXTEENTH)).toBeNull();
     expect(dragEffect(null, inTheProject, view, SIXTEENTH)).toBeNull();
@@ -245,7 +247,46 @@ describe("a drag of notes in a 4-bar clip of an 8-bar project", () => {
 
     expect(dragEffect(dragged(farIntoBar8), eightBars, wholeProjectInView, SIXTEENTH)).toEqual({
       landedNotes: [{ ...atBar4, startTick: lastSixteenthOfTheVerse }],
+      heldAt: { clip: verse, side: "end" },
     });
+  });
+
+  it("is held at the clip's end only once the pointer asks for more than its last step", () => {
+    const toTheLastStep = { x: 380, y: 230 };
+    const aStepPastIt = { x: 390, y: 230 };
+
+    expect(heldAt(dragged(toTheLastStep), eightBars, wholeProjectInView, SIXTEENTH)).toBeNull();
+    expect(heldAt(dragged(aStepPastIt), eightBars, wholeProjectInView, SIXTEENTH)).toEqual({ clip: verse, side: "end" });
+  });
+
+  it("is held at the clip's start when dragged before it", () => {
+    const beforeTheProject = { x: -50, y: 230 };
+
+    expect(heldAt(dragged(beforeTheProject), eightBars, wholeProjectInView, SIXTEENTH)).toEqual({ clip: verse, side: "start" });
+  });
+
+  it("is held by no edge for a drag that stays inside, a resize or a box", () => {
+    const insideBar4 = { x: 330, y: 200 };
+
+    expect(heldAt(dragged(insideBar4), eightBars, wholeProjectInView, SIXTEENTH)).toBeNull();
+    expect(heldAt({ ...dragged(farIntoBar8), kind: "resize" }, eightBars, wholeProjectInView, SIXTEENTH)).toBeNull();
+    expect(heldAt({ ...dragged(farIntoBar8), kind: "box" }, eightBars, wholeProjectInView, SIXTEENTH)).toBeNull();
+  });
+
+  it("is held at the edge of the note with the least room that way, for notes in two clips", () => {
+    const chorus = clipOverBars(2, "Chorus", 5, 2, BAR);
+    const twoClips = { ...eightBars, tracks: [track(1, "Synth", { clips: [verse, chorus] })] };
+    const atTheChorusStart: NoteView = { ...atBar4, clipId: chorus.id, noteId: 2, startTick: 4 * BAR };
+    const both = (to: { x: number; y: number }): Drag => ({ ...dragged(to), notes: [atBar4, atTheChorusStart] });
+
+    expect(heldAt(both(farIntoBar8), twoClips, wholeProjectInView, SIXTEENTH)).toEqual({ clip: verse, side: "end" });
+    expect(heldAt(both({ x: 200, y: 230 }), twoClips, wholeProjectInView, SIXTEENTH)).toEqual({ clip: chorus, side: "start" });
+  });
+
+  it("is held by no clip edge for notes whose clip the project does not list, which only the project bounds", () => {
+    const unlisted = { ...atBar4, clipId: 99 };
+
+    expect(heldAt({ ...dragged({ x: 900, y: 230 }), notes: [unlisted] }, eightBars, wholeProjectInView, SIXTEENTH)).toBeNull();
   });
 
   it("moves them there and no further when let go", () => {

@@ -1,6 +1,7 @@
 import { noteKey, noteKeys, type NoteRef, type NoteView, type ProjectView, type RepeatView } from "../bridge";
 import { gapsBetween } from "./clipBlocks";
-import { dragPreview, landed, MAX_VELOCITY, NEW_NOTE_VELOCITY, type Drag, type DragDeltas } from "./editing";
+import type { ClipEdge } from "./clipRoom";
+import { dragPreview, heldAt, landed, MAX_VELOCITY, NEW_NOTE_VELOCITY, type Drag, type DragDeltas } from "./editing";
 import { noteRect, pitchToY, rowHeight, tickSpan, tickToX, type NoteLike, type Rect, type RollRow, type RowMark, type TickRange, type Viewport } from "./geometry";
 import { snapDown, snapUp } from "./snap";
 
@@ -20,6 +21,7 @@ export type Colour =
   | "cycleRegion"
   | "cycleRegionOff"
   | "clipGap"
+  | "clipEdgeHeld"
   | "scaleMarker"
   | "scaleRootLine";
 
@@ -89,6 +91,7 @@ export interface RollPicture {
   added: AddedPaint[];
   box: BoxPaint | null;
   drawn: ShadedRect | null;
+  heldEdge: Fill | null;
   playheadX: number;
 }
 
@@ -119,6 +122,7 @@ const NOTE_ALPHA_GAINED_AT_FULL_VELOCITY = 0.45;
 const SILENT_PROPOSED_ALPHA = 0.45;
 const PROPOSED_ALPHA_GAINED_AT_FULL_VELOCITY = 0.35;
 const REPEAT_ALPHA_OF_A_NOTES = 0.3;
+const HELD_EDGE_WIDTH = 2;
 
 const KEY_FILL: Record<RollRow["band"], Colour> = { white: "keyWhite", black: "keyBlack", pad: "keyWhite" };
 const GUTTER_FILL: Record<RollRow["band"], Colour> = { white: "surface", black: "keyBlack", pad: "surface" };
@@ -296,6 +300,14 @@ function gapsOnTheShownTrack(project: ProjectView): TickRange[] {
   return clips ? gapsBetween(clips, project.lengthTicks) : [];
 }
 
+const edgeTick = ({ clip, side }: ClipEdge) => (side === "end" ? clip.endTick : clip.startTick);
+
+export function heldEdgeFill(edge: ClipEdge | null, vp: Viewport): Fill | null {
+  if (!edge) return null;
+  const x = Math.round(tickToX(edgeTick(edge), vp)) - HELD_EDGE_WIDTH / 2;
+  return { colour: "clipEdgeHeld", rect: { x, y: 0, width: HELD_EDGE_WIDTH, height: vp.height } };
+}
+
 export function rollPicture(scene: RollScene): RollPicture {
   const { project, vp, drag, grid, gutter } = scene;
   const cells = stepCells(project, vp, grid, scene.rows);
@@ -324,6 +336,7 @@ export function rollPicture(scene: RollScene): RollPicture {
     added: (proposed?.added ?? []).map((note) => addedPaint(note, hearingProposal, vp)),
     box: boxPaint(drag),
     drawn: drawnPaint(state.preview, vp),
+    heldEdge: heldEdgeFill(drag && heldAt(drag, project, vp, grid), vp),
     playheadX: Math.round(tickToX(scene.playheadTick, vp)) + 0.5,
   };
 }

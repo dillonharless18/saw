@@ -24,6 +24,7 @@ const THEME_TOKENS = [
   "--cycle-region",
   "--cycle-region-off",
   "--clip-gap",
+  "--clip-edge-held",
   "--scale-marker",
   "--scale-root-line",
 ];

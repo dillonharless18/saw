@@ -2089,6 +2089,8 @@ exports[`the roll's drawing calls > draws a selection being moved together 1`] =
   "fillRect(384.5, 41, 47, 18)",
   "globalAlpha = 1",
   "globalAlpha = 1",
+  "fillStyle = clip-edge-held",
+  "fillRect(-1, 0, 2, 480)",
   "strokeStyle = playhead",
   "lineWidth = 2",
   "beginPath()",

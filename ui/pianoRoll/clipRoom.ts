@@ -82,3 +82,15 @@ export function edgeCrossedWords(edge: ClipEdge, ticksPerBar: number): string {
   if (edge.side === "end" && isCutByTheProjectEnd(edge.clip)) return PAST_THE_PROJECT_END;
   return `a note would leave ${theClipCalled(edge.clip.name)}, which ${barOfEdge(edge, ticksPerBar)}.`;
 }
+
+export const HELD_AT_AN_EDGE = "Notes stay in";
+
+const theirClipCalled = (name: string) => (name === "" ? "their clip" : `the clip “${name}”`);
+
+export function heldAtEdgeWords(edge: ClipEdge, ticksPerBar: number): string {
+  const where = barOfEdge(edge, ticksPerBar);
+  if (edge.side === "end" && isCutByTheProjectEnd(edge.clip)) {
+    return `Notes stay inside the project, which ${where}. Make the project longer to move them further.`;
+  }
+  return `${HELD_AT_AN_EDGE} ${theirClipCalled(edge.clip.name)}, which ${where}. Resize the clip to move them further.`;
+}

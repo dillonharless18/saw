@@ -1,5 +1,5 @@
 import { noteKey, noteKeys, sameNote, type EditCommand, type NoteRef, type NoteView, type ProjectView } from "../bridge";
-import { roomToMove, type Room, type Timeline } from "./clipRoom";
+import { edgeCrossed, roomToMove, type ClipEdge, type Room, type Timeline } from "./clipRoom";
 import { clamp, highest, lowest } from "./extent";
 import {
   hitTest,
@@ -232,12 +232,26 @@ export function pressOutcome(
 
 export interface DragEffect {
   landedNotes: NoteView[];
+  heldAt: ClipEdge | null;
+}
+
+function edgeHolding(notes: readonly NoteView[], wantedTicks: number, room: Room, reach: Reach, timeline: Timeline): ClipEdge | null {
+  if (wantedTicks > reach.latest) return edgeCrossed(notes, room.ahead + 1, timeline);
+  if (wantedTicks < reach.earliest) return edgeCrossed(notes, room.back - 1, timeline);
+  return null;
+}
+
+export function heldAt(drag: Drag, timeline: Timeline, vp: Viewport, grid: number): ClipEdge | null {
+  if (drag.kind !== "move") return null;
+  const wantedTicks = snapNearest(pointToCell(drag.current, vp).tick - pointToCell(drag.origin, vp).tick, grid);
+  const room = roomToMove(drag.notes, timeline);
+  return edgeHolding(drag.notes, wantedTicks, room, tickReach(room, grid), timeline);
 }
 
 export function dragEffect(drag: Drag | null, timeline: Drawing, vp: Viewport | null, grid: number): DragEffect | null {
   if (!drag || isEmptyGridGesture(drag) || !vp) return null;
   const effect = dragPreview(drag, timeline, vp, grid);
-  return { landedNotes: drag.notes.map((note) => landed(note, effect, vp.rows)) };
+  return { landedNotes: drag.notes.map((note) => landed(note, effect, vp.rows)), heldAt: heldAt(drag, timeline, vp, grid) };
 }
 
 export function landed<T extends NoteLike>(note: T, effect: DragDeltas, rows: Rows): T {

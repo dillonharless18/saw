@@ -29,6 +29,7 @@
   --cycle-region-off: rgb(154 158 168 / 0.1);
   --cycle-bar-off: rgb(154 158 168 / 0.45);
   --clip-gap: rgb(0 0 0 / 0.38);
+  --clip-edge-held: var(--accent);
   --scale-marker: #6ea8ff;
   --scale-root-line: rgb(110 168 255 / 0.55);
 }

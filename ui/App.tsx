@@ -77,7 +77,7 @@ import {
   pasteAt,
   type PlacedNote,
 } from "./pianoRoll/editing";
-import { edgeCrossed, edgeCrossedWords, PAST_THE_PROJECT_END, type Span } from "./pianoRoll/clipRoom";
+import { edgeCrossed, edgeCrossedWords, HELD_AT_AN_EDGE, heldAtEdgeWords, PAST_THE_PROJECT_END, type Span } from "./pianoRoll/clipRoom";
 import { copyMade, duplicateAfter, pasteOf } from "./pianoRoll/clipDuplicate";
 import { repeatsUnderAStart, repeatWords } from "./pianoRoll/clipLoop";
 import { clipNudge, type NudgeWay } from "./pianoRoll/clipMove";
@@ -1099,6 +1099,15 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [edit, intoRepeats, stepOrSay],
   );
 
+  const showDragEffect = useCallback(
+    (effect: DragEffect | null) => {
+      setDragEffect(effect);
+      const edge = effect?.heldAt;
+      setNotice(project && edge ? heldAtEdgeWords(edge, project.ticksPerBar) : clearedIfStartsWith(HELD_AT_AN_EDGE));
+    },
+    [project],
+  );
+
   const moveSelection = useCallback(
     (deltaTicks: number, deltaPitch: number) => {
       const edge = project && edgeCrossed(chosenNotes, deltaTicks, project);
@@ -1424,7 +1433,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               playing={playing}
               viewRequest={viewRequest}
               onViewChange={setInView}
-              onPreview={setDragEffect}
+              onPreview={showDragEffect}
             />
           )}
         </div>

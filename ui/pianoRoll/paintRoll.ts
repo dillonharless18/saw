@@ -18,6 +18,7 @@ const COLOUR_TOKENS: Record<Colour, string> = {
   cycleRegion: "--cycle-region",
   cycleRegionOff: "--cycle-region-off",
   clipGap: "--clip-gap",
+  clipEdgeHeld: "--clip-edge-held",
   scaleMarker: "--scale-marker",
   scaleRootLine: "--scale-root-line",
 };
@@ -164,6 +165,7 @@ export function paintRoll(ctx: Ctx, colours: Colours, picture: RollPicture) {
   ctx.globalAlpha = 1;
   paintBox(ctx, colours, picture.box);
   paintDrawn(ctx, colours, picture.drawn);
+  if (picture.heldEdge) fill(ctx, colours, picture.heldEdge);
   paintPlayhead(ctx, colours, picture.playheadX, picture.gridArea.height);
   ctx.restore();
 }

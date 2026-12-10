@@ -18,18 +18,17 @@ opened from either side.
   foot. Choosing one only emits `file-menu` with the item's id, the
   `FileMenuItem` of `ui/bridge.ts`. The page does the work, as it does for
   the same shortcuts.
-- The stock Quit, the app menu's last item, is replaced by one of the
-  shell's own (`quit`, "Quit SAW", ⌘Q). Choosing it, or closing the only
-  window, quits at once when nothing would be lost. Otherwise the shell
-  emits `quit-requested`, keeps the app open, and the page calls the
-  `quit` command once the user has answered its prompt. If that event
-  cannot be sent, no one could answer the prompt, so the shell quits at
-  once, unsaved work and all.
-- macOS's own quit requests (the Dock's Quit, and logging out,
-  restarting or shutting down, which arrive as the quit Apple event) go
-  through the same check, by `applicationShouldTerminate:` added to tao's
-  app delegate class, which answers `NSTerminateLater` while the prompt is
-  up. SAW must never call `terminate:` from inside a Tauri callback:
+- Closing the only window quits at once when nothing would be lost.
+  Otherwise the shell emits `quit-requested`, keeps the app open, and the
+  page calls the `quit` command once the user has answered its prompt. If
+  that event cannot be sent, no one could answer the prompt, so the shell
+  quits at once, unsaved work and all.
+- The app menu keeps the stock Quit (⌘Q), which sends `terminate:`. It,
+  and macOS's own quit requests (the Dock's Quit, and logging out,
+  restarting or shutting down, which arrive as the quit Apple event), go
+  through the same check and the same `quit-requested`, by
+  `applicationShouldTerminate:` added to tao's app delegate class, which
+  answers `NSTerminateLater` while the prompt is up. SAW must never call `terminate:` from inside a Tauri callback:
   Tauri's event proxy, and with it the save panel, stalls until it
   returns (seen in ticket 08's spike).
 - If macOS gives up waiting during a log-out, SAW is not told. It keeps
@@ -51,9 +50,6 @@ opened from either side.
   tick at start (`asking_before_discarding`) and turns it off from the
   prompt's Don't ask again (`set_asking_before_discarding`). Claude has no
   way to change it (the user, Q16), an exemption from Claude's version.
-- If the stock menu does not have the shape expected (a Tauri upgrade can
-  change it), the shell prints a warning at launch, because a missed
-  replacement would only show as lost work.
 - File panels are opened by the shell only. The web side is granted none
   of the dialog plugin's commands (`capabilities/default.json` has
   `core:default` alone), and the page asks for a save or an open through

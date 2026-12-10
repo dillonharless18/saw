@@ -1,8 +1,7 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use saw_core::Session;
-use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Emitter, Manager, Window, WindowEvent, Wry};
+use tauri::{AppHandle, Emitter, Manager, Window, WindowEvent};
 
 use crate::AppState;
 use crate::where_saved::WhereSaved;
@@ -11,7 +10,6 @@ use crate::where_saved::WhereSaved;
 mod macos;
 
 const QUIT_REQUESTED: &str = "quit-requested";
-pub(crate) const MENU_ID: &str = "quit";
 
 fn plugin_windows_settled(app: &AppHandle) {
     if let Err(error) = crate::plugin_tracks::settled(app) {
@@ -39,12 +37,6 @@ fn conversation_waiting_in(where_saved: &Mutex<WhereSaved>) -> bool {
 fn asked_before_quitting(app: &AppHandle) -> bool {
     plugin_windows_settled(app);
     has_unsaved_work(app) && app.emit(QUIT_REQUESTED, ()).is_ok()
-}
-
-pub(crate) fn quit_or_ask(app: &AppHandle) {
-    if !asked_before_quitting(app) {
-        app.exit(0);
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -176,38 +168,6 @@ pub(crate) fn on_window_event(window: &Window, event: &WindowEvent) {
     {
         api.prevent_close();
     }
-}
-
-pub(crate) fn use_own_quit_item(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
-    match stock_quit_item(menu)? {
-        Some((app_menu, stock_quit)) => replace_stock_quit(app, &app_menu, &stock_quit),
-        None => {
-            eprintln!("{QUIT_NOT_REPLACED_WARNING}");
-            Ok(())
-        }
-    }
-}
-
-fn replace_stock_quit(app: &AppHandle, app_menu: &Submenu<Wry>, stock_quit: &PredefinedMenuItem<Wry>) -> tauri::Result<()> {
-    app_menu.remove(stock_quit)?;
-    let quit = MenuItem::with_id(app, MENU_ID, QUIT_TEXT, true, Some(QUIT_SHORTCUT))?;
-    app_menu.append(&quit)?;
-    Ok(())
-}
-
-const QUIT_TEXT: &str = "Quit SAW";
-const QUIT_SHORTCUT: &str = "CmdOrCtrl+Q";
-const QUIT_NOT_REPLACED_WARNING: &str =
-    "warning: the Quit menu item was not replaced; ⌘Q will not ask about unsaved changes";
-
-fn stock_quit_item(menu: &Menu<Wry>) -> tauri::Result<Option<(Submenu<Wry>, PredefinedMenuItem<Wry>)>> {
-    let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() else {
-        return Ok(None);
-    };
-    let Some(MenuItemKind::Predefined(stock_quit)) = app_menu.items()?.into_iter().last() else {
-        return Ok(None);
-    };
-    Ok(Some((app_menu, stock_quit)))
 }
 
 #[cfg(test)]
@@ -350,8 +310,7 @@ mod tests {
     }
 
     #[test]
-    fn the_quit_item_and_the_event_are_the_ones_the_page_and_the_menu_use() {
-        assert_eq!((MENU_ID, QUIT_REQUESTED), ("quit", "quit-requested"));
-        assert_eq!((QUIT_TEXT, QUIT_SHORTCUT), ("Quit SAW", "CmdOrCtrl+Q"));
+    fn the_quit_event_is_the_one_the_page_listens_for() {
+        assert_eq!(QUIT_REQUESTED, "quit-requested");
     }
 }

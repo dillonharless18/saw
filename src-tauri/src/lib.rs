@@ -972,7 +972,6 @@ fn new_from_demo(state: tauri::State<'_, AppState>) -> Result<ProjectView, Strin
 
 #[derive(Debug, PartialEq)]
 enum MenuChoice<'a> {
-    Quit,
     FileItem(&'a str),
     AskingSwitch,
     MixUndoSwitch,
@@ -982,9 +981,7 @@ enum MenuChoice<'a> {
 }
 
 fn menu_choice(id: &str) -> MenuChoice<'_> {
-    if id == quit::MENU_ID {
-        MenuChoice::Quit
-    } else if files::is_a_file_item(id) {
+    if files::is_a_file_item(id) {
         MenuChoice::FileItem(id)
     } else if id == asking::MENU_ID {
         MenuChoice::AskingSwitch
@@ -1001,7 +998,6 @@ fn menu_choice(id: &str) -> MenuChoice<'_> {
 
 fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     match menu_choice(event.id().as_ref()) {
-        MenuChoice::Quit => quit::quit_or_ask(app),
         MenuChoice::FileItem(id) => files::file_item_chosen(app, id),
         MenuChoice::AskingSwitch => asking::asking_item_chosen(app),
         MenuChoice::MixUndoSwitch => mix_undo::switch_chosen(app),
@@ -1017,7 +1013,6 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     asking::add_asking_item(app, &menu)?;
     mix_undo::add_switch(app, &menu)?;
     outside_apps::add_switch(app, &menu)?;
-    quit::use_own_quit_item(app, &menu)?;
     Ok(menu)
 }
 
@@ -2318,8 +2313,8 @@ mod tests {
     }
 
     #[test]
-    fn each_menu_id_is_ours_to_quit_a_file_item_a_switch_or_not_ours() {
-        assert_eq!(menu_choice("quit"), MenuChoice::Quit);
+    fn each_menu_id_is_a_file_item_a_switch_or_not_ours() {
+        assert_eq!(menu_choice("quit"), MenuChoice::NotOurs);
         for id in files::file_item_ids() {
             assert_eq!(menu_choice(id), MenuChoice::FileItem(id));
         }

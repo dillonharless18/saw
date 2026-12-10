@@ -124,7 +124,7 @@ fn a_track_played_through_an_instrument_sounds_its_notes_in_its_own_strip_at_its
     let played = frames(&mut processor, HALF_A_SECOND);
 
     assert!(processor.synth.is_silent() && processor.one_note.is_silent(), "the built-in sound is not played");
-    let level = processor.sequence.level_for(FIRST);
+    let level = processor.sequence.level_for(FIRST, 0);
     assert!(0.0 < level && level < 1.0, "the track's fader is turned down");
     let gains = PanLaw::ConstantPower.gains(pan) * level;
     let alone = sines_alone(&[NoteEvent::On { pitch: C4, velocity: LOUD }], HALF_A_SECOND);

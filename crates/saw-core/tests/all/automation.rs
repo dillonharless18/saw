@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{open_proposal_on, refused_changing_nothing};
-use saw_core::{Automated, AutomationPoint, Command, Curve, CurveEdit, CurveRefusal, HandStep, MAX_AUTOMATION_POINTS, MAX_AUTOMATION_TICK, Project, Session, TimeSignature, TrackId};
+use saw_core::{Automated, AutomationPoint, Command, Curve, CurveEdit, CurveRefusal, HandStep, MAX_AUTOMATION_POINTS, MAX_AUTOMATION_TICK, Project, Session, Sound, TimeSignature, TrackId, TrackSetting, level_of_the_fader};
 
 const BAR: u64 = 3840;
 const ANY_VOLUME: Automated = Automated::Volume(TrackId(1));
@@ -288,4 +288,31 @@ fn a_duplicate_track_takes_its_originals_curves_and_a_deleted_track_brings_them_
     assert_eq!(song.session.project().curve(Automated::Volume(song.synth)), None);
     song.session.undo().unwrap();
     assert_eq!(song.points(Automated::Volume(song.synth)), [(BAR, 0.3)]);
+}
+
+#[test]
+fn a_tracks_volume_curve_is_heard_only_while_it_has_points_and_the_track_is_heard() {
+    let mut song = a_song();
+    let synth = song.synth;
+    assert_eq!(song.session.project().volume_curve_heard(synth), None);
+
+    song.edit(add(Automated::Volume(synth), 0, 0.5));
+    let mut project = song.session.project().clone();
+    assert_eq!(project.volume_curve_heard(synth), Some(&curve(&[(0, 0.5)])));
+
+    project.set_track_setting(synth, TrackSetting::Muted(true)).unwrap();
+    assert_eq!(project.volume_curve_heard(synth), None);
+
+    project.set_track_setting(synth, TrackSetting::Muted(false)).unwrap();
+    let bass = project.add_track_playing("Bass", Sound::Bass);
+    project.set_track_setting(bass, TrackSetting::Soloed(true)).unwrap();
+    assert_eq!(project.volume_curve_heard(synth), None);
+    assert_eq!(project.track_alone(synth).volume_curve_heard(synth), Some(&curve(&[(0, 0.5)])));
+}
+
+#[test]
+fn a_curves_value_is_heard_at_the_level_the_fader_at_that_value_gives() {
+    assert_eq!(level_of_the_fader(0.0), 0.0);
+    assert_eq!(level_of_the_fader(0.5), 0.25);
+    assert_eq!(level_of_the_fader(1.0), 1.0);
 }

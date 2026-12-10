@@ -1,4 +1,4 @@
-use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature, TrackId};
+use saw_core::{Automated, Clip, Command, CurveEdit, Note, Pad, Project, Sound, TimeSignature, TrackId};
 use saw_engine::{AudioProcessor, AudioRegion, Effect, KeyEvent, LiveKeys, Metronome, Moment, OutputTimestamp, SampleBuffer, ScaledAndRaised, Sequence, SinePerNote, Stereo, create_engine, voice_ring};
 
 use crate::counting;
@@ -200,6 +200,40 @@ fn the_audio_thread_neither_allocates_nor_frees_with_audio_through_play_load_tem
 
     handle.load(sequence_of(&p));
     assert_eq!(processed(&mut processor, &mut buffer), 0, "the audio taken away");
+
+    handle.stop();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
+}
+
+fn ramped_down_over_the_cycle_on_every_track(mut p: Project) -> Project {
+    let tracks: Vec<TrackId> = p.tracks().iter().map(|track| track.id).collect();
+    for track in tracks {
+        for (tick, value) in [(0, 1.0), (BEAT, 0.75), (TWO_BARS - BEAT, 0.25)] {
+            p.apply(Command::EditCurve { of: Automated::Volume(track), edit: CurveEdit::Add { tick, value } }).unwrap();
+        }
+    }
+    p
+}
+
+#[test]
+fn the_audio_thread_neither_allocates_nor_frees_while_volume_curves_play_through_play_load_seek_the_wrap_and_stop() {
+    let p = ramped_down_over_the_cycle_on_every_track(synth_bass_and_drums());
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = a_block();
+
+    handle.load(sequence_of(&p));
+    handle.play();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "play");
+
+    handle.load(sequence_of(&p));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "load");
+
+    handle.seek(A_SECOND_IN);
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "seek");
+
+    for pass in 0..PASSES_PAST_THE_SLOWER_CYCLE_END {
+        assert_eq!(processed(&mut processor, &mut buffer), 0, "through the wrap, {pass}");
+    }
 
     handle.stop();
     assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");

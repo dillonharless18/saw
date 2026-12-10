@@ -1004,7 +1004,7 @@ pub use history::History;
 pub use hummed::{PlacedSungNote, heard_note, hummed_pass};
 pub use midi_file::midi_file;
 pub use missing_audio::{MissingAudio, missing_audio_in_export_notice, missing_audio_notice};
-pub use mix::{VOLUME_RANGE, MASTER_AT_REST, MASTER_RANGE, REST_VOLUME, TrackSetting};
+pub use mix::{level_of_the_fader, VOLUME_RANGE, MASTER_AT_REST, MASTER_RANGE, REST_VOLUME, TrackSetting};
 pub use named_notes::{MAX_NAMED_NOTE_LINES, NamedNotesError};
 pub use sound::{AUDIO_WORD, PADS, Pad, SOUNDS, Sound, TrackKind};
 pub use picks::Picks;

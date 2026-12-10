@@ -1,6 +1,6 @@
 use std::ops::RangeInclusive;
 
-use crate::{CommandError, Project, Track, TrackId};
+use crate::{CommandError, Curve, Project, Track, TrackId};
 
 pub const REST_VOLUME: f32 = 1.0;
 pub const MASTER_AT_REST: u8 = 100;
@@ -71,7 +71,7 @@ impl Project {
     }
 
     pub fn master_level(&self) -> f32 {
-        level_at(f32::from(self.master_volume) / f32::from(MASTER_AT_REST) * REST_VOLUME)
+        level_of_the_fader(f32::from(self.master_volume) / f32::from(MASTER_AT_REST) * REST_VOLUME)
     }
 
     pub(crate) fn replace_master_volume(&mut self, percent: u8) -> Result<u8, CommandError> {
@@ -100,10 +100,16 @@ impl Project {
         self.tracks
             .iter()
             .map(|t| {
-                let level = if is_silent(t, any_soloed) { 0.0 } else { level_at(t.volume) };
+                let level = if is_silent(t, any_soloed) { 0.0 } else { level_of_the_fader(t.volume) };
                 (t.id, level)
             })
             .collect()
+    }
+
+    pub fn volume_curve_heard(&self, track: TrackId) -> Option<&Curve> {
+        let any_soloed = self.any_soloed();
+        let track = self.track_with(track).filter(|t| !is_silent(t, any_soloed))?;
+        Some(&track.automation.volume).filter(|curve| !curve.is_empty())
     }
 
     pub fn track_alone(&self, track: TrackId) -> Project {
@@ -130,13 +136,13 @@ fn is_silent(track: &Track, any_soloed: bool) -> bool {
     track.muted || (any_soloed && !track.soloed)
 }
 
-fn level_at(volume: f32) -> f32 {
+pub fn level_of_the_fader(volume: f32) -> f32 {
     (volume / REST_VOLUME).powi(2)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{REST_VOLUME, is_on_the_fader, is_silent, level_at, set_reporting_change};
+    use super::{REST_VOLUME, is_on_the_fader, is_silent, level_of_the_fader, set_reporting_change};
     use crate::{Sound, Track, TrackId, TrackKind};
 
     #[test]
@@ -150,9 +156,9 @@ mod tests {
 
     #[test]
     fn the_level_rises_with_the_square_of_the_faders_position() {
-        assert_eq!(level_at(0.0), 0.0);
-        assert_eq!(level_at(0.5), 0.25);
-        assert_eq!(level_at(REST_VOLUME), 1.0);
+        assert_eq!(level_of_the_fader(0.0), 0.0);
+        assert_eq!(level_of_the_fader(0.5), 0.25);
+        assert_eq!(level_of_the_fader(REST_VOLUME), 1.0);
     }
 
     #[test]

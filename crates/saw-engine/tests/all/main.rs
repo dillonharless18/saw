@@ -3,6 +3,7 @@ mod counting;
 
 mod allocation;
 mod audio_at_open;
+mod automation;
 mod audio_clips_in_sync;
 mod audio_pool;
 mod cycle_off;

@@ -90,16 +90,25 @@ pub struct PluginsView {
     found: Vec<FoundView>,
     effects: Vec<FoundView>,
     missing: Vec<u32>,
+    missing_effects: Vec<MissingEffectView>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MissingEffectView {
+    track: u32,
+    effect: usize,
 }
 
 impl PluginsView {
-    pub fn of(scan: &PluginScan, missing: &[TrackId]) -> PluginsView {
+    pub fn of(scan: &PluginScan, missing: &[TrackId], missing_effects: &[(TrackId, usize)]) -> PluginsView {
         let of_kind = |kind| scan.found().iter().filter(|found| found.kind == kind).map(FoundView::from).collect();
         PluginsView {
             scanning: scan.is_scanning(),
             found: of_kind(PluginKind::Instrument),
             effects: of_kind(PluginKind::Effect),
             missing: missing.iter().map(|track| track.0).collect(),
+            missing_effects: missing_effects.iter().map(|(track, effect)| MissingEffectView { track: track.0, effect: *effect }).collect(),
         }
     }
 }
@@ -137,15 +146,16 @@ mod tests {
     }
 
     #[test]
-    fn the_page_is_told_whether_a_scan_runs_what_it_found_and_which_tracks_miss_their_plugin() {
+    fn the_page_is_told_whether_a_scan_runs_what_it_found_and_which_tracks_miss_their_plugin_or_an_effect() {
         let scan = PluginScan { scanning: true, found: vec![lowpass(), dls()] };
         assert_eq!(
-            page_json(PluginsView::of(&scan, &[TrackId(3)])),
+            page_json(PluginsView::of(&scan, &[TrackId(3)], &[(TrackId(2), 1)])),
             serde_json::json!({
                 "scanning": true,
                 "found": [{ "id": "au:aumu:dls :appl", "name": "DLSMusicDevice", "maker": "Apple" }],
                 "effects": [{ "id": "au:aufx:lpas:appl", "name": "AULowpass", "maker": "Apple" }],
                 "missing": [3],
+                "missingEffects": [{ "track": 2, "effect": 1 }],
             })
         );
     }

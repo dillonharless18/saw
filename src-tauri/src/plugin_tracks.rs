@@ -60,13 +60,16 @@ fn found_now(state: &AppState) -> Result<Vec<Found>, String> {
     Ok(lock(&state.scan, "plugin scan")?.found().to_vec())
 }
 
-fn missing_now(state: &AppState) -> Result<Vec<TrackId>, String> {
-    Ok(lock(&state.plugins, "plugins")?.missing())
+type Missing = (Vec<TrackId>, Vec<(TrackId, usize)>);
+
+fn missing_now(state: &AppState) -> Result<Missing, String> {
+    let plugins = lock(&state.plugins, "plugins")?;
+    Ok((plugins.missing(), plugins.missing_effects()))
 }
 
 fn plugins_view(state: &AppState) -> Result<PluginsView, String> {
-    let missing = missing_now(state)?;
-    Ok(PluginsView::of(&*lock(&state.scan, "plugin scan")?, &missing))
+    let (missing, missing_effects) = missing_now(state)?;
+    Ok(PluginsView::of(&*lock(&state.scan, "plugin scan")?, &missing, &missing_effects))
 }
 
 fn notices_now(state: &AppState) -> Result<Vec<PluginNotice>, String> {
@@ -151,7 +154,7 @@ pub(crate) fn settled(app: &AppHandle) -> Result<(), String> {
 
 pub(crate) fn spawn_plugin_watcher(app: AppHandle) {
     thread::spawn(move || {
-        let mut shown_missing = Vec::new();
+        let mut shown_missing: Missing = (Vec::new(), Vec::new());
         loop {
             thread::sleep(WATCHED_EVERY);
             let state = app.state::<AppState>();
@@ -190,7 +193,7 @@ pub(crate) fn restart_plugin(state: tauri::State<'_, AppState>, track: u32) -> R
     let session = lock(&state.session, "session")?;
     let mut plugins = lock(&state.plugins, "plugins")?;
     let mut engine = lock(&state.engine, "engine")?;
-    let _a_failed_restart_is_told_of_by_the_watcher = plugins.play(session.project(), TrackId(track), &mut engine);
+    plugins.restart(session.project(), TrackId(track), &mut engine);
     Ok(())
 }
 

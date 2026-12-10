@@ -32,6 +32,7 @@ mod leaving;
 mod menus;
 mod outside_apps;
 #[cfg(target_os = "macos")]
+pub mod effect_helpers;
 pub mod plugin_helper;
 pub mod plugin_helpers;
 pub mod plugin_scan;

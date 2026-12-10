@@ -1,14 +1,16 @@
 use std::fs;
 use std::path::Path;
 
-use saw_core::Note;
+use saw_core::{Note, PluginRef};
 use saw_engine::{AudioProcessor, Sequence, create_engine};
 
 use saw_engine::Stereo;
 
+use saw_lib::plugin_helpers::HelperStart;
+use saw_plugin_host::Deadline;
 use saw_plugin_host::link::MOST_FRAMES;
 
-use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FAKE_TONE, LONG_ENOUGH_FOR_A_BUSY_MACHINE, LOUD, SAMPLE_RATE, TWO_CHANNELS, a_ramp_apart_on_each_side, an_effect_in_a_helper, first_sounding, in_a_helper, project_playing};
+use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FAKE_TONE, LONG_ENOUGH_FOR_A_BUSY_MACHINE, LOUD, SAMPLE_RATE, TWO_CHANNELS, a_ramp_apart_on_each_side, an_effect_in_a_helper, first_sounding, in_a_helper, project_playing, the_helper};
 use crate::counting::allocations_and_frees_while;
 
 const BLOCKS: usize = 40;
@@ -33,6 +35,29 @@ fn the_audio_thread_neither_allocates_nor_frees_while_the_helper_plays_through_p
 
     handle.play_through(track, Box::new(instrument));
     assert_eq!(processed(&mut processor, &mut buffer), 0, "the instrument taken in");
+    handle.load(Sequence::from_project(&project, SAMPLE_RATE));
+    handle.play();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "play");
+    let frames: Vec<Stereo> = buffer.chunks(TWO_CHANNELS).map(|frame| Stereo { left: frame[0], right: frame[1] }).collect();
+    assert!(first_sounding(&frames).is_some(), "the helper answered while counted");
+    handle.load(Sequence::from_project(&project, SAMPLE_RATE));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "load");
+    handle.seek(A_SECOND_IN);
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "seek");
+    handle.stop();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
+}
+
+#[test]
+fn the_audio_thread_neither_allocates_nor_frees_while_a_track_plays_through_an_effect_in_a_helper_through_play_load_seek_and_stop() {
+    let (project, track) = project_playing(vec![Note::new(A4, 0, BEAT, LOUD), Note::new(C5, BEAT, BEAT, LOUD)]);
+    let start = HelperStart { program: the_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE) };
+    let (_helper, effect) = start.started_effect(&PluginRef { id: "fake:quieter".to_string(), state: Vec::new() }).expect("the effect starts");
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = vec![0.0; BLOCK_FRAMES * TWO_CHANNELS];
+
+    handle.put_effects_on(track, vec![Box::new(effect)]);
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "the effect taken in");
     handle.load(Sequence::from_project(&project, SAMPLE_RATE));
     handle.play();
     assert_eq!(processed(&mut processor, &mut buffer), 0, "play");

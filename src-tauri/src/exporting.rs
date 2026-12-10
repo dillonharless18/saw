@@ -5,17 +5,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use saw_core::export::{Export, SilentTracks, export_file, export_midi, export_of, midi_file_name};
 use saw_core::storage::{self, StorageError, UNTITLED};
-use saw_core::{MissingAudio, Project, TrackId, missing_audio_in_export_notice};
+use saw_core::{MissingAudio, Project, missing_audio_in_export_notice};
 use saw_engine::{
-    AudioPool, AudioRegion, Instrument, MOST_FRAMES_A_WAV_FILE_HOLDS, PlayingThrough, RENDER_SAMPLE_RATE, WavFileWriter, audio_missing, audio_regions,
+    AudioPool, AudioRegion, MOST_FRAMES_A_WAV_FILE_HOLDS, RENDER_SAMPLE_RATE, WavFileWriter, audio_missing, audio_regions,
     most_frames_a_stem_runs, render_reverb_stem_playing_through_into, render_stem_playing_through_into,
 };
-use saw_plugin_host::link::Helper;
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::files::{audio_read_for, known_folder, projects_folder};
-use crate::plugin_helpers::{HelperStart, plugin_of};
+use crate::plugin_helpers::{HeldWhileRendering, HelperStart, playing_through};
 use crate::plugin_tracks::offline_helper_start;
 use crate::{AppState, lock};
 
@@ -139,30 +138,6 @@ impl Drop for RenderedStems {
     }
 }
 
-fn playing_its_plugin(project: &Project, track: TrackId, helpers: &HelperStart) -> io::Result<Option<(Helper, Box<dyn Instrument>)>> {
-    let Some(plugin) = plugin_of(project, track) else {
-        return Ok(None);
-    };
-    let (helper, instrument) = helpers.started(plugin).map_err(|error| io::Error::other(format!("the plugin “{}” could not start: {error}", plugin.id)))?;
-    Ok(Some((helper, Box::new(instrument))))
-}
-
-struct PlayingTheirPlugins {
-    helpers: Vec<Helper>,
-    through: PlayingThrough,
-}
-
-fn playing_their_plugins(project: &Project, tracks: &[TrackId], helpers: &HelperStart) -> io::Result<PlayingTheirPlugins> {
-    let mut playing = PlayingTheirPlugins { helpers: Vec::new(), through: PlayingThrough::default() };
-    for &track in tracks {
-        if let Some((helper, instrument)) = playing_its_plugin(project, track, helpers)? {
-            playing.helpers.push(helper);
-            playing.through.instruments.push((track, instrument));
-        }
-    }
-    Ok(playing)
-}
-
 fn rendered_beside(folder: &Path, file_name: String, render: impl FnOnce(&mut WavFileWriter) -> io::Result<u64>) -> Result<RenderedStem, StorageError> {
     let mut frames = 0;
     let rendered = export_file(folder, &format!("{file_name}{RENDERING_SUFFIX}"), |unfinished| {
@@ -178,14 +153,14 @@ fn rendered_stems(folder: &Path, export: &Export, regions: &[AudioRegion], helpe
     let mut rendered = RenderedStems(Vec::new());
     for stem in stems.iter().cloned() {
         let track_stem = |wav: &mut WavFileWriter| {
-            let PlayingTheirPlugins { helpers: _held_until_rendered, through } = playing_their_plugins(project, &[stem.track], helpers)?;
+            let HeldWhileRendering { helpers: _held_until_rendered, through } = playing_through(project, &[stem.track], helpers)?;
             render_stem_playing_through_into(project, stem.track, regions, through, |block| wav.put(block))
         };
         rendered.0.push(rendered_beside(folder, stem.file_name, track_stem)?);
     }
     if let Some(reverb) = reverb.clone() {
         let reverb_stem = |wav: &mut WavFileWriter| {
-            let PlayingTheirPlugins { helpers: _held_until_rendered, through } = playing_their_plugins(project, &reverb.sending, helpers)?;
+            let HeldWhileRendering { helpers: _held_until_rendered, through } = playing_through(project, &reverb.sending, helpers)?;
             render_reverb_stem_playing_through_into(project, &reverb.sending, regions, through, |block| wav.put(block))
         };
         rendered.0.push(rendered_beside(folder, reverb.file_name, reverb_stem)?);

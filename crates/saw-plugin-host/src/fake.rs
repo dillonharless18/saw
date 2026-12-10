@@ -21,6 +21,8 @@ const STUCK: &str = "stuck";
 const QUIETER: &str = "quieter";
 const NEEDS_AN_APP: &str = "needs-an-app";
 const QUIETER_AT_FIRST: f32 = 0.5;
+const BRITTLE: &str = "brittle";
+pub const BRITTLE_BREAKS_ON_RUN: usize = 40;
 pub const STUCK_WINDOW_TAKES: Duration = Duration::from_secs(3);
 const A_TURN_OF_THE_KNOB: f32 = 0.5;
 pub const DELAYED_BY_FRAMES: usize = 96;
@@ -44,8 +46,9 @@ fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
         STUCK => Ok(Box::new(Stuck { tone: Tone::new(setup) })),
         QUIETER => Ok(Box::new(Quieter { level: QUIETER_AT_FIRST })),
         NEEDS_AN_APP => needing_an_app(setup),
+        BRITTLE => Ok(Box::new(Brittle { quieter: Quieter { level: QUIETER_AT_FIRST }, runs: 0 })),
         _ => Err(Refused(format!(
-            "the fake format has only {TONE:?}, {LATE:?}, {FRAGILE:?}, {DELAYED:?}, {KNOB:?}, {STUCK:?}, {QUIETER:?} and {NEEDS_AN_APP:?}, not {name:?}"
+            "the fake format has only {TONE:?}, {LATE:?}, {FRAGILE:?}, {DELAYED:?}, {KNOB:?}, {STUCK:?}, {QUIETER:?}, {NEEDS_AN_APP:?} and {BRITTLE:?}, not {name:?}"
         ))),
     }
 }
@@ -384,6 +387,39 @@ impl Plugin for Quieter {
 
     fn tail_frames(&self) -> u32 {
         0
+    }
+
+    fn reset(&mut self) {}
+}
+
+struct Brittle {
+    quieter: Quieter,
+    runs: usize,
+}
+
+impl Plugin for Brittle {
+    fn render(&mut self, notes: &[NoteAt], audio: &mut [Frame]) {
+        self.runs += 1;
+        if self.runs == BRITTLE_BREAKS_ON_RUN {
+            std::process::abort();
+        }
+        self.quieter.render(notes, audio);
+    }
+
+    fn state(&self) -> Result<Vec<u8>, Refused> {
+        self.quieter.state()
+    }
+
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
+        self.quieter.set_state(state)
+    }
+
+    fn latency_frames(&self) -> u32 {
+        self.quieter.latency_frames()
+    }
+
+    fn tail_frames(&self) -> u32 {
+        self.quieter.tail_frames()
     }
 
     fn reset(&mut self) {}

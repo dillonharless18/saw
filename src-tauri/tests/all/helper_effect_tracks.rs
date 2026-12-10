@@ -1,0 +1,335 @@
+use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use saw_core::storage::{self, PROJECT_FILE};
+use saw_core::{Clip, Command, Note, PluginRef, Project, Session, Sound, TimeSignature, TrackId};
+use saw_engine::{AudioProcessor, Effect, EngineHandle, RENDER_SAMPLE_RATE, ScaledAndRaised, Sequence, Stereo, create_engine, render_stem_playing_through_into};
+use saw_lib::plugin_helpers::{HelperStart, PluginHelpers, PluginNotice, playing_through};
+use saw_plugin_host::Deadline;
+use saw_plugin_host::fake::BRITTLE_BREAKS_ON_RUN;
+use serde_json::Value;
+
+use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, LONG_ENOUGH_FOR_A_BUSY_MACHINE, LOUD, SAMPLE_RATE, TWO_BARS, TWO_CHANNELS, project_playing, the_helper};
+
+const QUIETER: &str = "fake:quieter";
+const BRITTLE: &str = "fake:brittle";
+const NOT_INSTALLED: &str = "fake:nonesuch";
+const APPLES_LOWPASS: &str = "au:aufx:lpas:appl";
+const THE_QUIETER_FAKES_FIRST_LEVEL: f32 = 0.5;
+const A_QUARTER: f32 = 0.25;
+const SAVED_STATE: [u8; 3] = [1, 2, 3];
+const A3: u8 = 57;
+const HIGHEST_PITCH: u8 = 127;
+const HALF_A_SECOND: usize = SAMPLE_RATE as usize / 2;
+const A_SHORT_DEADLINE: Duration = Duration::from_millis(250);
+const LONG_ENOUGH_TO_STOP: Duration = Duration::from_secs(5);
+const A_WHILE: Duration = Duration::from_millis(10);
+
+fn quieter_at(level: f32) -> PluginRef {
+    PluginRef { id: QUIETER.to_string(), state: level.to_le_bytes().to_vec() }
+}
+
+fn plugin(id: &str) -> PluginRef {
+    PluginRef { id: id.to_string(), state: Vec::new() }
+}
+
+fn scratch(test: &str) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("saw-effect-tracks-{}-{test}", std::process::id()));
+    let _a_folder_left_by_an_earlier_run = std::fs::remove_dir_all(&folder);
+    folder
+}
+
+fn saved_json(folder: &Path, project: &Project) -> Value {
+    storage::save(folder, project).expect("the project is saved");
+    serde_json::from_str(&std::fs::read_to_string(folder.join(PROJECT_FILE)).expect("the saved file")).expect("the saved file is JSON")
+}
+
+fn track_in(json: &mut Value, track: TrackId) -> &mut Value {
+    json["tracks"].as_array_mut().expect("the tracks").iter_mut().find(|saved| saved["id"] == track.0).expect("the track is saved")
+}
+
+fn saved_as_a_plugin(folder: &Path, project: &Project, track: TrackId, plugin: &PluginRef) -> Value {
+    let mut session = Session::new(project.clone());
+    session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(plugin.clone()) }]).expect("the plugin is set");
+    track_in(&mut saved_json(folder, session.project()), track)["instrument"].take()
+}
+
+fn opened_with_effects(test: &str, project: &Project, track: TrackId, effects: &[PluginRef]) -> Project {
+    let folder = scratch(test);
+    let saved: Vec<Value> = effects.iter().map(|effect| saved_as_a_plugin(&folder, project, track, effect)).collect();
+    let mut json = saved_json(&folder, project);
+    track_in(&mut json, track)["effects"] = Value::Array(saved);
+    std::fs::write(folder.join(PROJECT_FILE), json.to_string()).expect("the file is written");
+    let opened = storage::open(&folder).expect("the project opens");
+    let _ = std::fs::remove_dir_all(&folder);
+    opened
+}
+
+fn effects_of(project: &Project, track: TrackId) -> Vec<PluginRef> {
+    project.tracks().iter().find(|t| t.id == track).map(|t| t.effects.clone()).unwrap_or_default()
+}
+
+fn helpers_with(deadline: Deadline) -> PluginHelpers {
+    PluginHelpers::new(HelperStart { program: the_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline })
+}
+
+struct Playing {
+    handle: EngineHandle,
+    processor: AudioProcessor,
+    helpers: PluginHelpers,
+}
+
+fn following_with(project: &Project, deadline: Deadline) -> Playing {
+    let (mut handle, processor) = create_engine(SAMPLE_RATE);
+    let mut helpers = helpers_with(deadline);
+    helpers.follow(project, &mut handle);
+    handle.load(Sequence::from_project(project, SAMPLE_RATE));
+    handle.play();
+    Playing { handle, processor, helpers }
+}
+
+fn following(project: &Project) -> Playing {
+    following_with(project, Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE))
+}
+
+fn next_from(processor: &mut AudioProcessor, frames: usize) -> Vec<Stereo> {
+    let mut out = vec![0.0; frames * TWO_CHANNELS];
+    for block in out.chunks_mut(BLOCK_FRAMES * TWO_CHANNELS) {
+        processor.process(block, TWO_CHANNELS);
+    }
+    out.chunks(TWO_CHANNELS).map(|frame| Stereo { left: frame[0], right: frame[1] }).collect()
+}
+
+impl Playing {
+    fn next(&mut self, frames: usize) -> Vec<Stereo> {
+        next_from(&mut self.processor, frames)
+    }
+
+    fn follow(&mut self, project: &Project) {
+        self.helpers.follow(project, &mut self.handle);
+    }
+
+    fn notices_once_stopped(&mut self, project: &Project) -> Vec<PluginNotice> {
+        let started = Instant::now();
+        loop {
+            let notices = self.helpers.newly_stopped(project, &[]);
+            if !notices.is_empty() || started.elapsed() > LONG_ENOUGH_TO_STOP {
+                return notices;
+            }
+            thread::sleep(A_WHILE);
+        }
+    }
+}
+
+fn played_through_the_engines_own(project: &Project, effects: Vec<(TrackId, Box<dyn Effect>)>, frames: usize) -> Vec<Stereo> {
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    for (track, effect) in effects {
+        handle.put_effects_on(track, vec![effect]);
+    }
+    handle.load(Sequence::from_project(project, SAMPLE_RATE));
+    handle.play();
+    next_from(&mut processor, frames)
+}
+
+fn scaled_by(level: f32) -> Box<dyn Effect> {
+    Box::new(ScaledAndRaised { scaled_by: level, then_raised_by: 0.0 })
+}
+
+fn a_held_note(pitch: u8) -> (Project, TrackId) {
+    project_playing(vec![Note::new(pitch, 0, TWO_BARS, LOUD)])
+}
+
+fn a_tune() -> (Project, TrackId) {
+    project_playing(vec![Note::new(A4, 0, BEAT, LOUD), Note::new(C5, BEAT, BEAT, LOUD)])
+}
+
+fn rms(frames: &[Stereo]) -> f32 {
+    (frames.iter().map(|frame| frame.left * frame.left + frame.right * frame.right).sum::<f32>() / frames.len() as f32).sqrt()
+}
+
+fn sounds(frames: &[Stereo]) -> bool {
+    frames.iter().any(|frame| *frame != Stereo::SILENCE)
+}
+
+#[test]
+fn in_playback_a_track_is_heard_through_its_effect_in_a_helper_as_through_the_same_effect_in_the_engine() {
+    let (plain, track) = a_tune();
+    let effected = opened_with_effects("playback", &plain, track, &[plugin(QUIETER)]);
+
+    let heard = following(&effected).next(HALF_A_SECOND);
+
+    assert!(sounds(&heard));
+    assert_eq!(heard, played_through_the_engines_own(&plain, vec![(track, scaled_by(THE_QUIETER_FAKES_FIRST_LEVEL))], HALF_A_SECOND));
+}
+
+fn loudness_through_apples_lowpass_against_dry(pitch: u8, test: &str) -> f32 {
+    let (plain, track) = a_held_note(pitch);
+    let effected = opened_with_effects(test, &plain, track, &[plugin(APPLES_LOWPASS)]);
+    let skip_the_start = HALF_A_SECOND / 4;
+    let heard = following(&effected).next(HALF_A_SECOND);
+    let dry = played_through_the_engines_own(&plain, Vec::new(), HALF_A_SECOND);
+    rms(&heard[skip_the_start..]) / rms(&dry[skip_the_start..])
+}
+
+#[test]
+fn in_playback_a_track_through_apples_lowpass_keeps_a_low_note_and_loses_a_high_one() {
+    let low = loudness_through_apples_lowpass_against_dry(A3, "lowpass-low");
+    let high = loudness_through_apples_lowpass_against_dry(HIGHEST_PITCH, "lowpass-high");
+    assert!(low > 0.7, "a low note keeps {low} of its loudness");
+    assert!(high < 0.3, "a high note keeps {high} of its loudness");
+}
+
+fn rendered_stem(project: &Project, track: TrackId) -> Vec<Stereo> {
+    let start = HelperStart { program: the_helper().to_path_buf(), sample_rate: RENDER_SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE) };
+    let held = playing_through(project, &[track], &start).expect("the plugins start");
+    let mut frames = Vec::new();
+    render_stem_playing_through_into(project, track, &[], held.through, |block| {
+        frames.extend_from_slice(block);
+        Ok::<(), ()>(())
+    })
+    .expect("the stem renders");
+    frames
+}
+
+#[test]
+fn in_an_offline_render_a_tracks_stem_is_heard_through_its_effects_in_helpers() {
+    let (plain, track) = a_tune();
+    let effected = opened_with_effects("offline", &plain, track, &[plugin(QUIETER)]);
+    let mut through_the_engines_own = Vec::new();
+    let mut engines_own = saw_engine::PlayingThrough::default();
+    engines_own.effects.push((track, vec![scaled_by(THE_QUIETER_FAKES_FIRST_LEVEL)]));
+    render_stem_playing_through_into(&plain, track, &[], engines_own, |block| {
+        through_the_engines_own.extend_from_slice(block);
+        Ok::<(), ()>(())
+    })
+    .expect("the stem renders");
+
+    let heard = rendered_stem(&effected, track);
+
+    assert!(sounds(&heard));
+    assert_eq!(heard, through_the_engines_own);
+}
+
+#[test]
+fn in_an_offline_render_apples_lowpass_loses_a_high_note() {
+    let (plain, track) = a_held_note(HIGHEST_PITCH);
+    let effected = opened_with_effects("offline-lowpass", &plain, track, &[plugin(APPLES_LOWPASS)]);
+    let (heard, dry) = (rendered_stem(&effected, track), rendered_stem(&plain, track));
+    let skip_the_start = HALF_A_SECOND / 4;
+    let kept = rms(&heard[skip_the_start..HALF_A_SECOND]) / rms(&dry[skip_the_start..HALF_A_SECOND]);
+    assert!(kept < 0.3, "a high note keeps {kept} of its loudness");
+}
+
+#[test]
+fn an_offline_render_with_an_effect_that_cannot_start_fails_and_names_it() {
+    let (plain, track) = a_tune();
+    let effected = opened_with_effects("offline-missing", &plain, track, &[plugin(NOT_INSTALLED)]);
+    let start = HelperStart { program: the_helper().to_path_buf(), sample_rate: RENDER_SAMPLE_RATE, deadline: Deadline::HalfTheRun };
+    let Err(error) = playing_through(&effected, &[track], &start) else { panic!("the export starts with an effect missing") };
+    assert!(error.to_string().contains(NOT_INSTALLED), "{error}");
+}
+
+#[test]
+fn an_effects_saved_state_is_given_to_its_helper_when_the_project_opens_and_saved_again_unchanged() {
+    let (plain, track) = a_tune();
+    let opened = opened_with_effects("state", &plain, track, &[quieter_at(A_QUARTER)]);
+    assert_eq!(effects_of(&opened, track), vec![quieter_at(A_QUARTER)]);
+
+    let heard = following(&opened).next(HALF_A_SECOND);
+    assert_eq!(heard, played_through_the_engines_own(&plain, vec![(track, scaled_by(A_QUARTER))], HALF_A_SECOND));
+
+    let folder = scratch("state-again");
+    storage::save(&folder, &opened).expect("saved again");
+    assert_eq!(effects_of(&storage::open(&folder).expect("opens again"), track), vec![quieter_at(A_QUARTER)]);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_changed_state_is_given_to_the_running_helper_and_a_chain_taken_off_leaves_the_track_dry() {
+    let (plain, track) = a_tune();
+    let at_first = opened_with_effects("restated-first", &plain, track, &[quieter_at(THE_QUIETER_FAKES_FIRST_LEVEL)]);
+    let quieter_still = opened_with_effects("restated-then", &plain, track, &[quieter_at(A_QUARTER)]);
+    let mut playing = following(&at_first);
+    playing.next(BLOCK_FRAMES);
+
+    playing.follow(&quieter_still);
+    assert_eq!(playing.helpers.newly_stopped(&quieter_still, &[]), Vec::new(), "nothing was started again");
+    let heard = playing.next(HALF_A_SECOND);
+    let expected = played_through_the_engines_own(&plain, vec![(track, scaled_by(A_QUARTER))], BLOCK_FRAMES + HALF_A_SECOND);
+    assert_eq!(heard, expected[BLOCK_FRAMES..]);
+
+    playing.follow(&plain);
+    let dry = played_through_the_engines_own(&plain, Vec::new(), 2 * BLOCK_FRAMES + HALF_A_SECOND);
+    assert_eq!(playing.next(BLOCK_FRAMES), dry[BLOCK_FRAMES + HALF_A_SECOND..2 * BLOCK_FRAMES + HALF_A_SECOND]);
+}
+
+#[test]
+fn a_missing_effect_is_bypassed_shown_missing_and_its_saved_state_kept() {
+    let (plain, track) = a_tune();
+    let not_installed = PluginRef { id: NOT_INSTALLED.to_string(), state: SAVED_STATE.to_vec() };
+    let opened = opened_with_effects("missing", &plain, track, &[not_installed.clone(), plugin(QUIETER)]);
+    let mut playing = following(&opened);
+
+    let heard = playing.next(HALF_A_SECOND);
+    assert_eq!(heard, played_through_the_engines_own(&plain, vec![(track, scaled_by(THE_QUIETER_FAKES_FIRST_LEVEL))], HALF_A_SECOND), "played through the other effect alone");
+    assert_eq!(playing.helpers.missing_effects(), vec![(track, 0)]);
+    assert_eq!(playing.helpers.missing(), Vec::new(), "its instrument is not missing");
+    let notices = playing.helpers.newly_stopped(&opened, &[]);
+    assert_eq!(notices.len(), 1);
+    assert_eq!(notices[0].track, track);
+    assert!(notices[0].words.starts_with(&format!("The effect “{NOT_INSTALLED}” on “Track” is missing or could not start")), "{}", notices[0].words);
+    assert!(notices[0].words.contains("so the track plays without it"), "{}", notices[0].words);
+    assert_eq!(playing.helpers.newly_stopped(&opened, &[]), Vec::new(), "told of once");
+
+    playing.helpers.settle();
+    let folder = scratch("missing-again");
+    storage::save(&folder, &opened).expect("saved again");
+    assert_eq!(effects_of(&storage::open(&folder).expect("opens again"), track), vec![not_installed, plugin(QUIETER)]);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+struct Band {
+    project: Project,
+    plain: Project,
+    effected: TrackId,
+    built_in: TrackId,
+}
+
+fn a_brittle_effect_beside_a_built_in_track() -> Band {
+    let mut plain = Project::new(120.0, TimeSignature::new(4, 4));
+    plain.set_loop(0, TWO_BARS);
+    let effected_clip = plain.add_clip(Clip::midi(TWO_BARS, vec![Note::new(A4, 0, TWO_BARS, LOUD)]));
+    let effected = plain.add_track_playing("Strings", Sound::Synth);
+    plain.place_clip(effected, effected_clip, 0);
+    let built_in_clip = plain.add_clip(Clip::midi(TWO_BARS, vec![Note::new(C5, 0, TWO_BARS, LOUD)]));
+    let built_in = plain.add_track_playing("Lead", Sound::Synth);
+    plain.place_clip(built_in, built_in_clip, 0);
+    let project = opened_with_effects("brittle", &plain, effected, &[plugin(BRITTLE)]);
+    Band { project, plain, effected, built_in }
+}
+
+const RUNS_BEFORE_IT_BREAKS: usize = BRITTLE_BREAKS_ON_RUN / 4;
+const RUNS_PAST_THE_BREAK: usize = 2 * BRITTLE_BREAKS_ON_RUN;
+
+#[test]
+fn a_crashed_effects_helper_silences_only_its_track_shows_the_notice_and_a_restart_brings_it_back() {
+    let band = a_brittle_effect_beside_a_built_in_track();
+    let built_in_alone = played_through_the_engines_own(&band.plain.track_alone(band.built_in), Vec::new(), (RUNS_PAST_THE_BREAK + 2) * BLOCK_FRAMES);
+    let mut playing = following_with(&band.project, Deadline::Fixed(A_SHORT_DEADLINE));
+
+    let before = playing.next(RUNS_BEFORE_IT_BREAKS * BLOCK_FRAMES);
+    assert_ne!(before, built_in_alone[..before.len()], "the effected track sounds before it breaks");
+
+    playing.next((RUNS_PAST_THE_BREAK - RUNS_BEFORE_IT_BREAKS) * BLOCK_FRAMES);
+    let notices = playing.notices_once_stopped(&band.project);
+    assert_eq!(notices, vec![PluginNotice { track: band.effected, words: "The effect “fake:brittle” on “Strings” stopped, so that track is silent. Restart it to hear it again.".to_string() }]);
+    let after = playing.next(BLOCK_FRAMES);
+    assert_eq!(after, built_in_alone[RUNS_PAST_THE_BREAK * BLOCK_FRAMES..(RUNS_PAST_THE_BREAK + 1) * BLOCK_FRAMES], "the built-in track plays on alone");
+
+    let Playing { handle, helpers, .. } = &mut playing;
+    helpers.restart(&band.project, band.effected, handle);
+    let restarted = playing.next(BLOCK_FRAMES);
+    assert_ne!(restarted, built_in_alone[(RUNS_PAST_THE_BREAK + 1) * BLOCK_FRAMES..], "the effected track sounds again once restarted");
+    assert_eq!(playing.helpers.newly_stopped(&band.project, &[]), Vec::new(), "the new helper runs");
+}

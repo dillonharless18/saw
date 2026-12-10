@@ -3,9 +3,15 @@ use std::path::Path;
 use std::time::Duration;
 
 use saw_core::PluginRef;
-use saw_engine::{Instrument, NoteEvent, Stereo};
+use saw_engine::{Effect, Instrument, NoteEvent, Stereo};
 use saw_plugin_host::link::{Asker, Helper, MOST_FRAMES};
-use saw_plugin_host::{Deadline, NoteAt, Reply, Request};
+use saw_plugin_host::{Deadline, Frame, NoteAt, Reply, Request};
+
+pub struct EffectInAHelper {
+    asker: Asker,
+    deadline: Deadline,
+    sample_rate: u32,
+}
 
 pub struct InAHelper {
     asker: Asker,
@@ -46,6 +52,16 @@ pub fn started_in_a_helper(program: &Path, id: &str, sample_rate: u32, deadline:
 }
 
 pub(crate) fn started_with_state(program: &Path, plugin: &PluginRef, sample_rate: u32, deadline: Deadline) -> io::Result<(Helper, InAHelper)> {
+    let (helper, asker, (latency_frames, tail_frames)) = loaded_with_state(program, plugin, sample_rate)?;
+    Ok((helper, InAHelper { asker, deadline, sample_rate, latency_frames, tail_frames }))
+}
+
+pub(crate) fn effect_started_with_state(program: &Path, plugin: &PluginRef, sample_rate: u32, deadline: Deadline) -> io::Result<(Helper, EffectInAHelper)> {
+    let (helper, asker, _no_latency_is_made_up_for_an_effect) = loaded_with_state(program, plugin, sample_rate)?;
+    Ok((helper, EffectInAHelper { asker, deadline, sample_rate }))
+}
+
+fn loaded_with_state(program: &Path, plugin: &PluginRef, sample_rate: u32) -> io::Result<(Helper, Asker, (u32, u32))> {
     let (mut helper, asker) = Helper::start(program, sample_rate)?;
     asked(&mut helper, &Request::Load { id: plugin.id.clone() }, |reply| matches!(reply, Reply::Loaded).then_some(()))?;
     if !plugin.state.is_empty() {
@@ -55,7 +71,7 @@ pub(crate) fn started_with_state(program: &Path, plugin: &PluginRef, sample_rate
         Reply::Report { latency_frames, tail_frames } => Some((*latency_frames, *tail_frames)),
         _ => None,
     })?;
-    Ok((helper, InAHelper { asker, deadline, sample_rate, latency_frames, tail_frames }))
+    Ok((helper, asker, (latency_frames, tail_frames)))
 }
 
 impl InAHelper {
@@ -85,5 +101,22 @@ impl Instrument for InAHelper {
 
     fn latency_frames(&self) -> u32 {
         self.latency_frames
+    }
+}
+
+impl Effect for EffectInAHelper {
+    fn process(&mut self, audio: &mut [Stereo]) {
+        for piece in audio.chunks_mut(MOST_FRAMES) {
+            let deadline = self.deadline.for_run(piece.len(), self.sample_rate);
+            let audio_in = piece.iter().map(|frame| Frame { left: frame.left, right: frame.right });
+            match self.asker.ask_through(audio_in, deadline) {
+                Some(answer) => piece.iter_mut().zip(answer.frames()).for_each(|(to, frame)| *to = Stereo { left: frame.left, right: frame.right }),
+                None => piece.fill(Stereo::SILENCE),
+            }
+        }
+    }
+
+    fn reset(&mut self) {
+        self.asker.reset();
     }
 }

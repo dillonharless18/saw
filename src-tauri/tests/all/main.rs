@@ -10,6 +10,8 @@ mod helper_crash;
 #[cfg(target_os = "macos")]
 mod helper_deadline;
 #[cfg(target_os = "macos")]
+mod helper_effect_tracks;
+#[cfg(target_os = "macos")]
 mod helper_effects;
 #[cfg(target_os = "macos")]
 mod helper_is_a_mac_app;

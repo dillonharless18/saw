@@ -3,11 +3,12 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use saw_core::{Command, PluginRef, Project, Session, Track, TrackId};
-use saw_engine::{EngineHandle, Instrument, NoteEvent, Stereo};
+use saw_engine::{Effect, EngineHandle, Instrument, NoteEvent, PlayingThrough, Stereo};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Found, Reply, Request};
 
-use crate::plugin_helper::{InAHelper, asked, asked_within, started_with_state};
+use crate::effect_helpers::{EffectHelpers, effects_of};
+use crate::plugin_helper::{EffectInAHelper, InAHelper, asked, asked_within, effect_started_with_state, started_with_state};
 use crate::plugin_scan::{name_of, now_found};
 use crate::track_of;
 
@@ -91,6 +92,40 @@ impl HelperStart {
     pub fn started(&self, plugin: &PluginRef) -> io::Result<(Helper, InAHelper)> {
         started_with_state(&self.program, plugin, self.sample_rate, self.deadline)
     }
+
+    pub fn started_effect(&self, plugin: &PluginRef) -> io::Result<(Helper, EffectInAHelper)> {
+        effect_started_with_state(&self.program, plugin, self.sample_rate, self.deadline)
+    }
+}
+
+pub struct HeldWhileRendering {
+    pub helpers: Vec<Helper>,
+    pub through: PlayingThrough,
+}
+
+fn could_not_start(plugin: &PluginRef) -> impl FnOnce(io::Error) -> io::Error + '_ {
+    move |error| io::Error::other(format!("the plugin “{}” could not start: {error}", plugin.id))
+}
+
+pub fn playing_through(project: &Project, tracks: &[TrackId], start: &HelperStart) -> io::Result<HeldWhileRendering> {
+    let mut held = HeldWhileRendering { helpers: Vec::new(), through: PlayingThrough::default() };
+    for &track in tracks {
+        if let Some(plugin) = plugin_of(project, track) {
+            let (helper, instrument) = start.started(plugin).map_err(could_not_start(plugin))?;
+            held.helpers.push(helper);
+            held.through.instruments.push((track, Box::new(instrument)));
+        }
+        let mut chain: Vec<Box<dyn Effect>> = Vec::new();
+        for plugin in effects_of(project, track) {
+            let (helper, effect) = start.started_effect(plugin).map_err(could_not_start(plugin))?;
+            held.helpers.push(helper);
+            chain.push(Box::new(effect));
+        }
+        if !chain.is_empty() {
+            held.through.effects.push((track, chain));
+        }
+    }
+    Ok(held)
 }
 
 type LatencyAndTail = (u32, u32);
@@ -129,6 +164,7 @@ fn no_window_for(track: TrackId) -> io::Error {
 pub struct PluginHelpers {
     start: HelperStart,
     kept: Vec<Kept>,
+    effects: EffectHelpers,
 }
 
 pub fn plugin_of(project: &Project, track: TrackId) -> Option<&PluginRef> {
@@ -141,7 +177,7 @@ fn no_plugin_on(track: TrackId) -> io::Error {
 
 impl PluginHelpers {
     pub fn new(start: HelperStart) -> PluginHelpers {
-        PluginHelpers { start, kept: Vec::new() }
+        PluginHelpers { effects: EffectHelpers::new(start.clone()), start, kept: Vec::new() }
     }
 
     pub fn play(&mut self, project: &Project, track: TrackId, engine: &mut EngineHandle) -> io::Result<()> {
@@ -176,6 +212,14 @@ impl PluginHelpers {
         for track in changes.start.into_iter().chain(reported_changed) {
             let _told_of_through_newly_stopped = self.play(project, track, engine);
         }
+        self.effects.follow(project, engine);
+    }
+
+    pub fn restart(&mut self, project: &Project, track: TrackId, engine: &mut EngineHandle) {
+        if plugin_of(project, track).is_some() {
+            let _told_of_through_newly_stopped = self.play(project, track, engine);
+        }
+        self.effects.play(project, track, engine);
     }
 
     fn restate(&mut self, project: &Project, track: TrackId, engine: &mut EngineHandle) {
@@ -232,6 +276,7 @@ impl PluginHelpers {
                 let _a_helper_gone_or_busy_is_skipped = helper.answer_within(&Request::Settle, A_HELPER_SETTLES_WITHIN);
             }
         }
+        self.effects.settle();
         self.window_edits()
     }
 
@@ -248,11 +293,16 @@ impl PluginHelpers {
         self.not_started().map(|kept| kept.track).collect()
     }
 
+    pub fn missing_effects(&self) -> Vec<(TrackId, usize)> {
+        self.effects.missing()
+    }
+
     pub fn start_found(&mut self, project: &Project, found: &[Found], engine: &mut EngineHandle) {
         let missing: Vec<(TrackId, &PluginRef)> = self.not_started().map(|kept| (kept.track, &kept.plugin)).collect();
         for track in now_found(&missing, found) {
             let _told_of_through_newly_stopped = self.play(project, track, engine);
         }
+        self.effects.start_found(project, found, engine);
     }
 
     pub fn newly_stopped(&mut self, project: &Project, found: &[Found]) -> Vec<PluginNotice> {
@@ -270,6 +320,7 @@ impl PluginHelpers {
             kept.told = true;
             notices.extend(words.map(|words| PluginNotice { track: kept.track, words }));
         }
+        notices.extend(self.effects.newly_stopped(project, found));
         notices
     }
 }

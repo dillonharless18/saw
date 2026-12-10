@@ -28,6 +28,13 @@ fn answered(host: &Mutex<Host>, question: Question<'_>, out: &mut [Frame]) {
     let _a_block_within_the_most_is_never_too_long = host.render(question.notes, out);
 }
 
+fn answer_line(host: &Mutex<Host>, line: &str) -> Reply {
+    match request_from_line(line) {
+        Ok(request) => host.lock().unwrap_or_else(PoisonError::into_inner).answer(request),
+        Err(refused) => Reply::from(refused),
+    }
+}
+
 pub fn serve(formats: impl IntoIterator<Item = Format>, args: &[String]) -> io::Result<()> {
     let (name, setup) = name_and_setup(args).map_err(|refused| io::Error::new(io::ErrorKind::InvalidInput, refused.0))?;
     let mut answerer = Answerer::new(Region::open(name)?);
@@ -38,10 +45,7 @@ pub fn serve(formats: impl IntoIterator<Item = Format>, args: &[String]) -> io::
     writeln!(stdout, "{READY}")?;
     stdout.flush()?;
     for line in io::stdin().lock().lines() {
-        let reply = match request_from_line(&line?) {
-            Ok(request) => host.lock().unwrap_or_else(PoisonError::into_inner).answer(request),
-            Err(refused) => Reply::from(refused),
-        };
+        let reply = answer_line(&host, &line?);
         writeln!(stdout, "{}", reply_line(&reply))?;
         stdout.flush()?;
     }

@@ -162,6 +162,11 @@ button.tool {
   z-index: 1;
 }
 
+.segmented > button:focus-visible {
+  position: relative;
+  z-index: 2;
+}
+
 button:disabled {
   opacity: 0.5;
   cursor: default;

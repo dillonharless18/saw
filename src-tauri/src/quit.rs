@@ -34,11 +34,11 @@ fn conversation_waiting_in(where_saved: &Mutex<WhereSaved>) -> bool {
 }
 
 fn asked_before_quitting(app: &AppHandle) -> bool {
+    plugin_windows_settled(app);
     has_unsaved_work(app) && app.emit(QUIT_REQUESTED, ()).is_ok()
 }
 
 pub(crate) fn quit_or_ask(app: &AppHandle) {
-    plugin_windows_settled(app);
     if !asked_before_quitting(app) {
         app.exit(0);
     }
@@ -51,7 +51,6 @@ pub(crate) fn quit(app: AppHandle) {
 
 pub(crate) fn on_window_event(window: &Window, event: &WindowEvent) {
     if let WindowEvent::CloseRequested { api, .. } = event {
-        plugin_windows_settled(window.app_handle());
         if asked_before_quitting(window.app_handle()) {
             api.prevent_close();
         }

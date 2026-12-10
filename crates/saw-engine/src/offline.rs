@@ -39,7 +39,11 @@ pub fn render_to_the_end_playing_through(
     regions: &[AudioRegion],
     instruments: Vec<(TrackId, Box<dyn Instrument>)>,
 ) -> Render {
-    let (mut processor, end) = playing_to_the_end(Sequence::to_the_end_of(project, RENDER_SAMPLE_RATE, regions), instruments);
+    rendered(Sequence::to_the_end_of(project, RENDER_SAMPLE_RATE, regions), instruments)
+}
+
+fn rendered(sequence: Sequence, instruments: Vec<(TrackId, Box<dyn Instrument>)>) -> Render {
+    let (mut processor, end) = playing_to_the_end(sequence, instruments);
     Render { sample_rate: RENDER_SAMPLE_RATE, frames: rung_out(|block| processor.render(block), end, RING_OUT_CAP) }
 }
 
@@ -55,11 +59,11 @@ fn playing_to_the_end(sequence: Sequence, instruments: Vec<(TrackId, Box<dyn Ins
 }
 
 pub fn render_stem(project: &Project, track: TrackId, regions: &[AudioRegion]) -> Render {
-    render_to_the_end(&project.track_alone(track), regions)
+    rendered(Sequence::for_a_stem(project, track, RENDER_SAMPLE_RATE, regions), Vec::new())
 }
 
 pub fn render_stem_into<E>(project: &Project, track: TrackId, regions: &[AudioRegion], put: impl FnMut(&[Stereo]) -> Result<(), E>) -> Result<u64, E> {
-    let (mut processor, end) = playing_to_the_end(Sequence::to_the_end_of(&project.track_alone(track), RENDER_SAMPLE_RATE, regions), Vec::new());
+    let (mut processor, end) = playing_to_the_end(Sequence::for_a_stem(project, track, RENDER_SAMPLE_RATE, regions), Vec::new());
     rung_out_into(|block| processor.render(block), end, RING_OUT_CAP, put).map(|frames| frames as u64)
 }
 

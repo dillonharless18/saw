@@ -475,4 +475,10 @@ describe("what Claude can do to the project", () => {
   it("is told it cannot export, and that the user exports from the File menu", () => {
     expect(SYSTEM_PROMPT).toContain("you cannot export (the user exports from File > Export to Logic…)");
   });
+
+  it("is told each exported stem carries its track's pan and volume, dry and without the master volume", () => {
+    expect(SYSTEM_PROMPT).toContain(
+      "Each track's stem in that export is stereo and carries the track's pan and volume, but it is dry, with none of the reverb, and the master volume is not applied to it.",
+    );
+  });
 });

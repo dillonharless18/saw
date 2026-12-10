@@ -354,6 +354,19 @@ impl Sequence {
         Self::with_cycle(project, sample_rate, regions, Cycle::running_on_to(end_frame_of(project, sample_rate)))
     }
 
+    fn for_a_stem(project: &Project, track: saw_core::TrackId, sample_rate: u32, regions: &[AudioRegion]) -> Self {
+        Self::to_the_end_of(&project.track_alone(track), sample_rate, regions).dry().before_the_master()
+    }
+
+    fn dry(self) -> Self {
+        let tracks = self.tracks.into_iter().map(|mix| mix.sending(NOTHING_SENT)).collect();
+        Self { tracks, ..self }
+    }
+
+    fn before_the_master(self) -> Self {
+        Self { master_level: MasterBus::LEVEL_AS_WRITTEN, ..self }
+    }
+
     fn with_cycle(project: &Project, sample_rate: u32, regions: &[AudioRegion], cycle: Cycle) -> Self {
         let clock = project.clock(sample_rate);
         let frame = |tick| clock.frame_at(tick);
@@ -1658,6 +1671,27 @@ mod tests {
         assert!(sequence.regions.is_empty());
         assert_eq!(sequence.tracks[0].panning, PanLaw::Balance.gains(Pan::HARD_RIGHT));
         assert_eq!(sequence.tracks[1].panning, PanLaw::ConstantPower.gains(Pan::HARD_RIGHT));
+    }
+
+    #[test]
+    fn a_stems_sequence_is_its_track_alone_panned_and_at_its_level_but_sending_nothing_and_before_the_master() {
+        let mut p = Project::new(120.0, saw_core::TimeSignature::new(4, 4));
+        let other = p.add_track("Other");
+        let track = p.add_track("Synth");
+        p.apply(saw_core::Command::SetTrackPan { track, pan: -40 }).unwrap();
+        p.apply(saw_core::Command::SetTrackSend { track, send: 80 }).unwrap();
+        p.apply(saw_core::Command::SetMasterVolume { percent: 30 }).unwrap();
+        p.set_track_setting(track, saw_core::TrackSetting::Muted(true)).unwrap();
+        p.set_track_setting(other, saw_core::TrackSetting::Soloed(true)).unwrap();
+
+        let as_played = Sequence::to_the_end_of(&p.track_alone(track), SAMPLE_RATE, &[]);
+        let stem = Sequence::for_a_stem(&p, track, SAMPLE_RATE, &[]);
+
+        assert_eq!(stem.tracks, vec![TrackMix { send: NOTHING_SENT, ..as_played.tracks[0] }]);
+        assert!(as_played.tracks[0].send > NOTHING_SENT);
+        assert_eq!(stem.master_level, MasterBus::LEVEL_AS_WRITTEN);
+        assert!(as_played.master_level < MasterBus::LEVEL_AS_WRITTEN);
+        assert_eq!(Sequence { tracks: as_played.tracks.clone(), master_level: as_played.master_level, ..stem }, as_played);
     }
 
     #[test]

@@ -1013,6 +1013,13 @@ struct NoteTrack<'a> {
     sound: Sound,
 }
 
+impl NoteTrack<'_> {
+    fn of(track: &Track) -> Result<NoteTrack<'_>, CopyError> {
+        let sound = track.sound_of_notes().map_err(CopyError::AudioTrack)?;
+        Ok(NoteTrack { track, sound })
+    }
+}
+
 fn of_one_kind(from: NoteTrack, onto: NoteTrack) -> Result<(), CopyError> {
     if from.sound.is_kit() == onto.sound.is_kit() {
         return Ok(());
@@ -2493,9 +2500,10 @@ impl Session {
         self.end_drag();
         let selected = self.selected_to_copy(copy.notes)?;
         let track = self.selections_track(&selected, copy.track)?;
-        let span = self.selection_span(&selected, &copy)?;
+        let lane = self.lane_onto(NoteTrack::of(track)?, None)?;
+        let span = self.selection_span(&selected, &copy, lane)?;
         let copying = Copying {
-            lanes: vec![CopyLane::on(track.id)],
+            lanes: vec![lane],
             span,
             copied: Copied::TheseNotes(selected),
             track: Some(track.name.clone()),
@@ -2527,7 +2535,7 @@ impl Session {
         }
     }
 
-    fn selection_span(&self, selected: &[TimelineNote], copy: &NotesCopy) -> Result<CopySpan, CopyError> {
+    fn selection_span(&self, selected: &[TimelineNote], copy: &NotesCopy, lane: CopyLane) -> Result<CopySpan, CopyError> {
         if copy.times == 0 {
             return Err(CopyError::NoTimes);
         }
@@ -2536,7 +2544,7 @@ impl Session {
             (bar, beat) => SelectionTo::AimedAt(self.tick_aimed_at(bar, beat, bar)?),
         };
         let span = selection_laid_out(selected, copy.grid_ticks, to, copy.times, self.latest_end());
-        if spans_overlap(&span.from, &span.to) {
+        if !lane.crosses_tracks() && spans_overlap(&span.from, &span.to) {
             return Err(CopyError::OntoTheSelection { selection: self.project.stretch_in_words(&span.from), to: self.project.stretch_in_words(&span.to) });
         }
         self.within_the_project(span)
@@ -2634,16 +2642,17 @@ impl Session {
             }
             return Ok(self.project.tracks().iter().filter(|t| t.takes_notes()).map(|t| CopyLane::on(t.id)).collect());
         };
-        let from = self.note_track_to_copy(name)?;
+        Ok(vec![self.lane_onto(self.note_track_to_copy(name)?, to_track)?])
+    }
+
+    fn lane_onto(&self, from: NoteTrack, to_track: Option<&str>) -> Result<CopyLane, CopyError> {
         let onto = to_track.map_or(Ok(from), |to_track| self.note_track_to_copy(to_track))?;
         of_one_kind(from, onto)?;
-        Ok(vec![CopyLane { from: from.track.id, onto: onto.track.id }])
+        Ok(CopyLane { from: from.track.id, onto: onto.track.id })
     }
 
     fn note_track_to_copy(&self, name: &str) -> Result<NoteTrack<'_>, CopyError> {
-        let track = self.track_or(name, |name, known| CopyError::UnknownTrack { name, known })?;
-        let sound = track.sound_of_notes().map_err(CopyError::AudioTrack)?;
-        Ok(NoteTrack { track, sound })
+        NoteTrack::of(self.track_or(name, |name, known| CopyError::UnknownTrack { name, known })?)
     }
 
     fn onto_another_track(&self, lanes: &[CopyLane]) -> Option<String> {

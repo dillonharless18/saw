@@ -1,7 +1,7 @@
 use std::io;
 use std::sync::atomic::Ordering::{Acquire, Relaxed, Release};
 
-use super::region::{MOST_FRAMES, MOST_NOTES, Region};
+use super::region::{MOST_FRAMES, MOST_NOTES, Region, Shared};
 use crate::plugin::{Frame, NoteAt, NoteEvent};
 use crate::wire::note_from_words;
 
@@ -19,6 +19,17 @@ pub(crate) struct Answerer {
     out: Box<[Frame; MOST_FRAMES]>,
 }
 
+fn notes_asked(shared: &Shared, notes: &mut [NoteAt; MOST_NOTES]) -> usize {
+    let mut count = 0;
+    for index in 0..(shared.notes.load(Relaxed) as usize).min(MOST_NOTES) {
+        if let Some(note) = note_from_words(shared.note_frames[index].load(Relaxed), shared.note_words[index].load(Relaxed)) {
+            notes[count] = note;
+            count += 1;
+        }
+    }
+    count
+}
+
 impl Answerer {
     pub fn new(region: Region) -> Answerer {
         let answered = region.shared().answered.load(Acquire);
@@ -34,13 +45,7 @@ impl Answerer {
         }
         let frames = (shared.frames.load(Relaxed) as usize).min(MOST_FRAMES);
         let reset_first = shared.reset_first.load(Relaxed) != 0;
-        let mut count = 0;
-        for index in 0..(shared.notes.load(Relaxed) as usize).min(MOST_NOTES) {
-            if let Some(note) = note_from_words(shared.note_frames[index].load(Relaxed), shared.note_words[index].load(Relaxed)) {
-                self.notes[count] = note;
-                count += 1;
-            }
-        }
+        let count = notes_asked(shared, &mut self.notes);
         let out = &mut self.out[..frames];
         render(Question { reset_first, notes: &self.notes[..count] }, out);
         for (index, frame) in out.iter().enumerate() {

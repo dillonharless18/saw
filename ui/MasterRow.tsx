@@ -1,4 +1,4 @@
-import { Slider } from "./Slider";
+import { inPercent, Slider } from "./Slider";
 
 export const MASTER_AT_REST = 100;
 
@@ -21,7 +21,7 @@ export function MasterRow({ volume, setBy, onVolume, onDragStart, onDragEnd }: M
         max={MASTER_AT_REST}
         rest={MASTER_AT_REST}
         value={volume}
-        readout={(percent) => `${percent}%`}
+        readout={inPercent}
         title={() => "The master volume turns everything you hear down: all the way up is as written. Option-click to put it back there."}
         setBy={setBy}
         onChange={onVolume}

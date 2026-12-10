@@ -60,9 +60,13 @@ fn should_terminate_types() -> String {
 }
 
 extern "C" fn application_should_terminate(_: &AnyObject, _: Sel, _: &NSApplication) -> NSApplicationTerminateReply {
-    match APP.get().map(super::macos_asked) {
-        Some(ToMacos::Later) => NSApplicationTerminateReply::TerminateLater,
-        Some(ToMacos::QuitNow) | None => NSApplicationTerminateReply::TerminateNow,
+    terminate_reply(APP.get().map(super::macos_asked).unwrap_or(ToMacos::QuitNow))
+}
+
+fn terminate_reply(to_macos: ToMacos) -> NSApplicationTerminateReply {
+    match to_macos {
+        ToMacos::Later => NSApplicationTerminateReply::TerminateLater,
+        ToMacos::QuitNow => NSApplicationTerminateReply::TerminateNow,
     }
 }
 

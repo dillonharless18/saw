@@ -1,4 +1,6 @@
 #[cfg(target_os = "macos")]
+mod app;
+#[cfg(target_os = "macos")]
 pub mod audio_unit;
 mod deadline;
 pub mod fake;

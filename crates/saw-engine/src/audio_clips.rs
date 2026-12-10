@@ -288,15 +288,15 @@ mod tests {
             ClipPlacement { offset_ticks: BAR - BEAT, ..ClipPlacement::at(ClipId(0), 0) }.looping_over(4 * BAR - 1),
             ClipPlacement::at(ClipId(0), 6 * BAR).looping_over(2 * BAR),
         ];
-        for shape in shapes {
+        for (length, shape) in shapes.map(|shape| (BAR, shape)).into_iter().chain([(0, ClipPlacement::at(ClipId(0), BAR))]) {
             let mut project = bars_long(4);
             let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
-            let clip = project.add_clip(Clip::audio(BAR, source(TAKE, 0, 96_000, DEVICE)));
+            let clip = project.add_clip(Clip::audio(length, source(TAKE, 0, 96_000, DEVICE)));
             project.place(vocals, ClipPlacement { clip, ..shape });
 
             let regions = audio_regions(&project, DEVICE, every_file_known(&buffer()));
 
-            assert_eq!(regions.len() as u64, project.audio_times_through(), "{shape:?}");
+            assert_eq!(regions.len() as u64, project.audio_times_through(), "{shape:?} of a clip {length} ticks long");
         }
     }
 

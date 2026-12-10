@@ -196,13 +196,15 @@ fn claude_copying_bars_on_every_track_leaves_an_audio_track_out() {
 }
 
 #[test]
-fn claude_transforming_an_audio_tracks_bars_is_refused_in_words() {
-    let (mut s, _) = a_synth_and_an_audio_track();
-    let bars = TransformTarget::Bars { track: VOCALS, start_bar: 1, end_bar: 1, pitches: "" };
+fn claude_transforming_an_audio_tracks_bars_is_refused_in_words_whatever_pitches_are_named() {
+    for pitches in ["", "C4"] {
+        let (mut s, _) = a_synth_and_an_audio_track();
+        let bars = TransformTarget::Bars { track: VOCALS, start_bar: 1, end_bar: 1, pitches };
 
-    let refusal = s.transform_notes(bars, Transform::Transpose { semitones: 12 }).unwrap_err().to_string();
+        let refusal = s.transform_notes(bars, Transform::Transpose { semitones: 12 }).unwrap_err().to_string();
 
-    assert_eq!(refusal, format!("nothing was proposed: {AUDIO_REFUSAL}"));
+        assert_eq!(refusal, format!("nothing was proposed: {AUDIO_REFUSAL}"), "{pitches}");
+    }
 }
 
 #[test]

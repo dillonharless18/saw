@@ -110,19 +110,21 @@ fn copying_into_bars_that_run_into_repeats_is_refused_naming_the_bars_to_copy_in
 }
 
 #[test]
-fn a_transform_over_bars_that_run_into_repeats_is_refused() {
-    let mut session = a_four_bar_verse_on_bar_5_repeated_to_the_end();
-    let before = session.project().clone();
+fn a_transform_over_bars_that_run_into_repeats_is_refused_whatever_pitches_are_named() {
+    for pitches in ["", "C4"] {
+        let mut session = a_four_bar_verse_on_bar_5_repeated_to_the_end();
+        let before = session.project().clone();
 
-    let transformed = session.transform_notes(TransformTarget::Bars { track: "Keys", start_bar: 6, end_bar: 9, pitches: "" }, Transform::Transpose { semitones: 2 }).map(|proposal| proposal.id);
+        let transformed = session.transform_notes(TransformTarget::Bars { track: "Keys", start_bar: 6, end_bar: 9, pitches }, Transform::Transpose { semitones: 2 }).map(|proposal| proposal.id);
 
-    let refused = transformed.expect_err("bar 9 repeats the verse");
-    assert!(matches!(refused, TransformError::InRepeats(_)), "{refused:?}");
-    assert_eq!(
-        refused.to_string(),
-        format!("nothing was proposed: {VERSE_REPEATED_IN_BARS_9_TO_16}: transform bars 5 to 8 to change every repeat, or unloop first.")
-    );
-    nothing_changed(&session, &before);
+        let refused = transformed.expect_err("bar 9 repeats the verse");
+        assert!(matches!(refused, TransformError::InRepeats(_)), "{pitches}: {refused:?}");
+        assert_eq!(
+            refused.to_string(),
+            format!("nothing was proposed: {VERSE_REPEATED_IN_BARS_9_TO_16}: transform bars 5 to 8 to change every repeat, or unloop first.")
+        );
+        nothing_changed(&session, &before);
+    }
 }
 
 #[test]

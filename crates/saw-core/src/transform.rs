@@ -297,6 +297,11 @@ impl Project {
         }
     }
 
+    pub fn pitches_starting_nowhere_in_words(&self, target: TransformTarget) -> Result<Option<String>, TransformError> {
+        let missed = self.pitches_starting_nowhere(target)?;
+        Ok((!missed.is_empty()).then(|| format!("No {} starts in those bars, so none was changed.", missed.join(" or "))))
+    }
+
     pub fn pitches_starting_nowhere(&self, target: TransformTarget) -> Result<Vec<String>, TransformError> {
         let TransformTarget::Bars { track, start_bar, end_bar, pitches } = target else {
             return Ok(Vec::new());

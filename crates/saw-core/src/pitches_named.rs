@@ -39,6 +39,13 @@ impl Aim {
         }
     }
 
+    fn past_participle(self) -> &'static str {
+        match self {
+            Aim::Select => "selected",
+            Aim::Transform => "transformed",
+        }
+    }
+
     fn names_end(self) -> &'static str {
         match self {
             Aim::Select => ", so nothing is selected",
@@ -58,18 +65,12 @@ impl NoPitchesThere {
         write!(f, "no {} starts in {bars} of {}, so there is nothing to {} there; ", asked.join(" or "), quoted_name(track), aim.verb())?;
         match (there.is_empty(), repeats_heard) {
             (false, _) => write!(f, "what starts there: {}. Name one of those, or other bars", there.join(", ")),
-            (true, true) => write!(f, "the notes heard there are a loop's repeats, and a note can be {} only in the bars its clip itself plays. Name those bars", past_participle(aim)),
+            (true, true) => write!(f, "the notes heard there are a loop's repeats, and a note can be {} only in the bars its clip itself plays. Name those bars", aim.past_participle()),
             (true, false) => write!(f, "no notes start there at all. Name other bars"),
         }
     }
 }
 
-fn past_participle(aim: Aim) -> &'static str {
-    match aim {
-        Aim::Select => "selected",
-        Aim::Transform => "transformed",
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NotesStartingInError {

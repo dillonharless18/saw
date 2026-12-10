@@ -127,7 +127,9 @@ pub fn transform(session: &mut Session, asked: &Asked) -> Answered {
     match transform {
         NotesTransformAsked::Bars { track, start_bar, end_bar, pitches, transform } => {
             let target = TransformTarget::Bars { track: &track, start_bar, end_bar, pitches: &pitches };
-            let words = format!("Transformed the notes on the track {} in {}", quoted_name(&track), bars_in_words(start_bar, end_bar));
+            let missed = session.project().pitches_starting_nowhere_in_words(target).map_err(|refused| refused.to_string())?;
+            let words = format!("Transformed the notes on the track {} in {}", quoted_name(&track), bars_in_words(start_bar, end_bar))
+                + &missed.map(|said| format!(". {}", said.trim_end_matches('.'))).unwrap_or_default();
             transformed(session, asked.by, target, transform.into(), &summary, words)
         }
         NotesTransformAsked::Selection { transform } => {

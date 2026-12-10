@@ -247,29 +247,22 @@ impl NotesToTransform {
     }
 }
 
-fn starting_nowhere_words(missed: &[String]) -> String {
-    if missed.is_empty() {
-        return String::new();
-    }
-    format!(" No {} starts in those bars, so none was changed.", missed.join(" or "))
-}
-
-fn transform_summary(proposed: &Variation, done: &str, missed: &[String]) -> String {
+fn transform_summary(proposed: &Variation, done: &str, missed: Option<&str>) -> String {
     format!(
         "Proposed: {} note(s) {done}; every other note is untouched.{}{} The user sees the proposal in their editor, \
          can hear it, and decides whether to accept it. The music has not changed, so another \
          transform_notes call would start again from the music as it is and set this proposal aside.",
         proposed.notes_changed(),
-        starting_nowhere_words(missed),
+        missed.map(|words| format!(" {words}")).unwrap_or_default(),
         on_the_card(proposed),
     )
 }
 
 fn notes_transformed(session: &mut Session, chosen: &NotesToTransform, transform: Transform, summary: &str) -> Result<String, String> {
     proposed_telling_what_was_set_aside(session, |session| {
-        let missed = session.project().pitches_starting_nowhere(chosen.target()).map_err(|e| e.to_string())?;
+        let missed = session.project().pitches_starting_nowhere_in_words(chosen.target()).map_err(|e| e.to_string())?;
         let proposed = session.transform_notes_with_summary(chosen.target(), transform, summary).map_err(|e| e.to_string())?;
-        Ok(transform_summary(&proposed.variations[0], &what_the_transform_did(transform), &missed))
+        Ok(transform_summary(&proposed.variations[0], &what_the_transform_did(transform), missed.as_deref()))
     })
 }
 
@@ -1519,7 +1512,7 @@ mod tests {
         let bar_1 = TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 1, pitches: "" };
         let proposed = session.transform_notes(bar_1, transform).unwrap().variations[0].clone();
         assert_eq!(
-            transform_summary(&proposed, &done, &[]),
+            transform_summary(&proposed, &done, None),
             "Proposed: 9 note(s) transposed down by 3 semitone(s); every other note is untouched. The card shows: \
              \"Synth\": 9 note(s) (9 transposed). The user sees the proposal in their editor, can hear it, and decides whether to accept it. The music has not changed, so \
              another transform_notes call would start again from the music as it is and set this proposal aside."

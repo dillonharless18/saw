@@ -296,6 +296,23 @@ fn a_transform_over_bars_keeps_to_the_pitches_named() {
 }
 
 #[test]
+fn a_transform_names_each_pitch_named_that_starts_nowhere_in_those_bars() {
+    let mut s = session();
+
+    let told = called(
+        &mut s,
+        "transform_notes",
+        json!({ "target": "bars", "track": "Synth", "start_bar": 1, "end_bar": 2, "pitches": "E4, G4, B4", "operation": "transpose", "semitones": 12, "summary": "The E up an octave." }),
+    )
+    .unwrap();
+
+    assert!(
+        told.starts_with("Transformed the notes on the track \"Synth\" in bars 1 to 2. No G4 or B4 starts in those bars, so none was changed. It opened your proposal 1."),
+        "{told}"
+    );
+}
+
+#[test]
 fn a_transform_naming_pitches_with_the_selection_is_refused() {
     let mut s = session();
 

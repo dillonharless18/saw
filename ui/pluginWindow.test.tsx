@@ -87,6 +87,30 @@ describe("leaving a project that plays a plugin", () => {
     expect(unsavedPrompt()).toBeNull();
   });
 
+  it("asks to save the edits already shown when the plugins cannot be settled", async () => {
+    const { bridge, user } = await renderApp(editedInItsWindow);
+    bridge.settlePlugins = async () => {
+      throw "the helper has gone";
+    };
+
+    await user.keyboard(NEW);
+
+    await waitFor(() => expect(unsavedPrompt()).not.toBeNull());
+    expect(newDialog()).toBeNull();
+  });
+
+  it("goes ahead when the plugins cannot be settled and nothing was edited", async () => {
+    const { bridge, user } = await renderApp();
+    bridge.settlePlugins = async () => {
+      throw "the helper has gone";
+    };
+
+    await user.keyboard(NEW);
+
+    await waitFor(() => expect(newDialog()).not.toBeNull());
+    expect(unsavedPrompt()).toBeNull();
+  });
+
   it("is not held up when no track plays a plugin", async () => {
     const { bridge, user } = await renderApp(project);
 

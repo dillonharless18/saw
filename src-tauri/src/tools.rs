@@ -634,10 +634,14 @@ pub(crate) fn reject_proposal(state: tauri::State<'_, AppState>) -> Result<Proje
 
 #[tauri::command]
 pub(crate) fn bring_back(state: tauri::State<'_, AppState>, id: u32) -> Result<WriteResult, BringBackRefused> {
+    brought_back(&state, id)
+}
+
+fn brought_back(state: &AppState, id: u32) -> Result<WriteResult, BringBackRefused> {
     let mut session = lock(&state.session, "session")?;
     let brought = session.bring_back(id).map_err(|refusal| BringBackRefused::of(&refusal))?;
     let summary = brought_back_summary(&brought, session.proposal());
-    play_session(&state, &session)?;
+    play_session(state, &session)?;
     Ok(WriteResult::of(summary, &session))
 }
 

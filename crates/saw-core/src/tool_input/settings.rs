@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::fields::{Fields, bar_number, name, number, refused_quoting, text, trimmed, whole_from_one, whole_in, yes_or_no};
+use super::fields::{Fields, bar_number, number, refused_quoting, text, whole_from_one, whole_in, yes_or_no};
 use crate::notation::NOTE_NAMES;
 use crate::{AUDIO_WORD, ClipChange, CycleAsked, Cycling, HARD_SIDE, Key, MOST_REVERB, MOST_SENT, KeyChange, MAX_GLIDE_MS, MixChange, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
 
@@ -210,14 +210,6 @@ impl TrackChangeAsked {
     }
 }
 
-fn named(fields: Fields, field: &str) -> Option<String> {
-    fields.needed(field, name).map(trimmed)
-}
-
-fn named_if_given(fields: Fields, field: &str) -> Option<Option<String>> {
-    fields.optional(field, name).map(|given| given.map(trimmed))
-}
-
 fn amount_in(fields: Fields, lowest: i64, highest: i64) -> Option<i64> {
     fields.needed("amount", |value| whole_in(value, lowest, highest))
 }
@@ -225,14 +217,14 @@ fn amount_in(fields: Fields, lowest: i64, highest: i64) -> Option<i64> {
 fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
     let operation = fields.needed("operation", text)?;
     if operation == "add" {
-        return Some(TrackChangeAsked::Add { name: named_if_given(fields, "name")?, sound: named(fields, "sound")? });
+        return Some(TrackChangeAsked::Add { name: fields.named_if_given("name")?, sound: fields.named("sound")? });
     }
-    let track = named(fields, "track")?;
+    let track = fields.named("track")?;
     Some(match operation {
-        "duplicate" => TrackChangeAsked::Duplicate { track, name: named_if_given(fields, "name")? },
-        "rename" => TrackChangeAsked::Rename { track, name: named(fields, "name")? },
+        "duplicate" => TrackChangeAsked::Duplicate { track, name: fields.named_if_given("name")? },
+        "rename" => TrackChangeAsked::Rename { track, name: fields.named("name")? },
         "delete" => TrackChangeAsked::Delete { track },
-        "set_sound" => TrackChangeAsked::SetSound { track, sound: named(fields, "sound")? },
+        "set_sound" => TrackChangeAsked::SetSound { track, sound: fields.named("sound")? },
         "set_glide" => TrackChangeAsked::SetGlide { track, ms: amount_in(fields, 0, i64::from(MAX_GLIDE_MS))? as u64 },
         "set_pan" => TrackChangeAsked::SetPan { track, pan: amount_in(fields, -i64::from(HARD_SIDE), i64::from(HARD_SIDE))? as i8 },
         "set_send" => TrackChangeAsked::SetSend { track, send: amount_in(fields, 0, i64::from(MOST_SENT))? as u8 },
@@ -317,9 +309,9 @@ fn bars_in_order(start_bar: u32, end_bar: u32) -> Option<(u32, u32)> {
 fn clip_change_asked(fields: Fields) -> Option<ClipChangeAsked> {
     let operation = fields.needed("operation", text)?;
     if operation == "import" {
-        return Some(ClipChangeAsked::Import { track: named_if_given(fields, "track")?, bar: fields.needed("bar", bar_number)?, pick: None });
+        return Some(ClipChangeAsked::Import { track: fields.named_if_given("track")?, bar: fields.needed("bar", bar_number)?, pick: None });
     }
-    let track = named(fields, "track")?;
+    let track = fields.named("track")?;
     if operation == "create" {
         return clip_created(fields, track);
     }
@@ -328,10 +320,10 @@ fn clip_change_asked(fields: Fields) -> Option<ClipChangeAsked> {
     let another_bar_if_given = |field: &str| fields.optional(field, bar_number);
     Some(match operation {
         "split" => ClipChangeAsked::Split { track, bar },
-        "rename" => ClipChangeAsked::Rename { track, bar, name: named(fields, "name")? },
+        "rename" => ClipChangeAsked::Rename { track, bar, name: fields.named("name")? },
         "delete" => ClipChangeAsked::Delete { track, bar },
-        "move" => ClipChangeAsked::Move { track, bar, to_bar: another_bar("to_bar")?, to_track: named_if_given(fields, "to_track")? },
-        "duplicate" => ClipChangeAsked::Duplicate { track, bar, to_bar: another_bar_if_given("to_bar")?, to_track: named_if_given(fields, "to_track")? },
+        "move" => ClipChangeAsked::Move { track, bar, to_bar: another_bar("to_bar")?, to_track: fields.named_if_given("to_track")? },
+        "duplicate" => ClipChangeAsked::Duplicate { track, bar, to_bar: another_bar_if_given("to_bar")?, to_track: fields.named_if_given("to_track")? },
         "resize" => ClipChangeAsked::Resize { track, bar, start_bar: another_bar_if_given("start_bar")?, end_bar: another_bar_if_given("end_bar")? },
         "loop" => ClipChangeAsked::Loop { track, bar, end_bar: another_bar("end_bar")? },
         "unloop" => ClipChangeAsked::Unloop { track, bar },
@@ -341,7 +333,7 @@ fn clip_change_asked(fields: Fields) -> Option<ClipChangeAsked> {
 
 fn clip_created(fields: Fields, track: String) -> Option<ClipChangeAsked> {
     let (start_bar, end_bar) = bars_in_order(fields.needed("start_bar", bar_number)?, fields.needed("end_bar", bar_number)?)?;
-    Some(ClipChangeAsked::Create { track, start_bar, end_bar, name: named_if_given(fields, "name")?.unwrap_or_default() })
+    Some(ClipChangeAsked::Create { track, start_bar, end_bar, name: fields.named_if_given("name")?.unwrap_or_default() })
 }
 
 const CHANGE_CLIP_NEEDS: &str = "INVALID_INPUT: change_clip needs operation with what it acts on: split with track (its name) and bar \
@@ -374,7 +366,7 @@ fn a_percent(value: &serde_json::Value) -> Option<u8> {
 
 fn mix_asked(fields: Fields) -> Option<MixAsked> {
     let asked = MixAsked {
-        track: named(fields, "track")?,
+        track: fields.named("track")?,
         muted: fields.optional("muted", yes_or_no)?,
         soloed: fields.optional("soloed", yes_or_no)?,
         volume_percent: fields.optional("volume", a_percent)?,

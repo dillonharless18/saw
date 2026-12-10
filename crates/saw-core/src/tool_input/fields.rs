@@ -35,6 +35,14 @@ impl<'a> Fields<'a> {
         }
     }
 
+    pub fn named(&self, name_field: &str) -> Option<String> {
+        self.needed(name_field, name).map(trimmed)
+    }
+
+    pub fn named_if_given(&self, name_field: &str) -> Option<Option<String>> {
+        self.optional(name_field, name).map(|given| given.map(trimmed))
+    }
+
     pub fn yes_or_no_left_out_as_no(&self, name: &str) -> Option<bool> {
         self.sent(name).map_or(Some(false), Value::as_bool)
     }

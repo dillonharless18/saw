@@ -903,7 +903,7 @@ impl CopySpan {
     }
 
     fn copy_starts(&self) -> impl Iterator<Item = u64> + '_ {
-        (0..u64::from(self.times)).map(|time| self.to.start + time * self.apart)
+        (0..u64::from(self.times)).map(|time| self.to.start.saturating_add(time.saturating_mul(self.apart)))
     }
 
     fn notes_gained(&self, tracks: &[TrackId], notes: &CopiedNotes) -> usize {
@@ -2367,11 +2367,13 @@ impl Session {
         if from.end > length_ticks {
             return Err(CopyError::FromBeyondProject { from: self.ticks_in_words(&from), length_bars });
         }
-        let first = self.project.tick_of_bar(copy.to_start_bar).ok_or(CopyError::Region(RegionError::BadBarRange {
-            start_bar: copy.to_start_bar,
-            end_bar: last_bar_copied_to(copy),
-        }))?;
         let latest_end = self.project.tick_of_bar(u32::MAX).expect("bar u32::MAX counts from 1");
+        let first = self.project.tick_of_bar(copy.to_start_bar).filter(|first| *first < latest_end).ok_or_else(|| {
+            CopyError::Region(RegionError::BadBarRange {
+                start_bar: copy.to_start_bar,
+                end_bar: last_bar_copied_to(copy),
+            })
+        })?;
         let apart = from.end - from.start;
         let span = CopySpan::laid_out(from, first, apart, copy.times, latest_end);
         if spans_overlap(&span.from, &span.to) {

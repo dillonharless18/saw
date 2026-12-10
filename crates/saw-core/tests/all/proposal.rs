@@ -1229,6 +1229,15 @@ fn a_bad_place_to_copy_to_is_said_before_copies_onto_themselves() {
 }
 
 #[test]
+fn copying_to_the_last_bar_there_could_be_is_refused_as_a_bad_place_to_copy_to() {
+    let (mut s, _, _) = fixture_8_bars_long_with_empty_bass_and_drums();
+    assert_eq!(
+        s.copy_bars(copy(Some("Synth"), (1, 1), u32::MAX, 1)).unwrap_err(),
+        CopyError::Region(RegionError::BadBarRange { start_bar: u32::MAX, end_bar: u32::MAX - 1 })
+    );
+}
+
+#[test]
 fn copies_onto_themselves_are_said_before_copies_past_the_end() {
     let (mut s, _, _) = fixture_8_bars_long_with_empty_bass_and_drums();
     assert_eq!(

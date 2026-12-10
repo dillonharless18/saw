@@ -11,7 +11,7 @@ use saw_core::storage::{self, StorageError};
 use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, MASTER_AT_REST, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Pan, Project, REVERB_AT_REST, ReverbPart, ReverbSend, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
 use serde_json::{Value, json};
 
-const NEWEST_PROJECT_VERSION: u64 = 5;
+const NEWEST_PROJECT_VERSION: u64 = 6;
 
 fn busy_project() -> Project {
     let mut p = Project::empty(TimeSignature::new(6, 8));
@@ -265,6 +265,13 @@ fn a_version_4_file_from_before_plugins_opens_with_no_instrument_and_no_effects_
         assert_eq!(track.instrument, None, "{}", track.name);
         assert!(track.effects.is_empty(), "{}", track.name);
     }
+}
+
+#[test]
+fn a_version_5_file_from_before_automation_opens_under_the_newest_version_unchanged() {
+    let opened = opened_saving_again_changed_only_in_its_version(include_str!("../fixtures/project-version-5.json"), 5);
+
+    assert_eq!(opened, project_with_every_field_set());
 }
 
 fn opened_saving_again_changed_only_in_its_version(fixture: &str, version: u64) -> Project {

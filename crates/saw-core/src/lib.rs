@@ -454,6 +454,7 @@ pub struct Track {
     pub reverb_send: ReverbSend,
     pub instrument: Option<PluginRef>,
     pub effects: Vec<PluginRef>,
+    pub automation: TrackAutomation,
 }
 
 impl Track {
@@ -473,6 +474,7 @@ impl Track {
             reverb_send: ReverbSend::NONE,
             instrument: None,
             effects: Vec::new(),
+            automation: TrackAutomation::default(),
         }
     }
 
@@ -571,6 +573,7 @@ pub struct Project {
     count_in: CountInSwitch,
     record_snap: bool,
     master_volume: u8,
+    master_volume_curve: Curve,
     reverb_settings: ReverbSettings,
     next_id: u32,
 }
@@ -594,6 +597,7 @@ impl Project {
             count_in: CountInSwitch::On,
             record_snap: false,
             master_volume: MASTER_AT_REST,
+            master_volume_curve: Curve::EMPTY,
             reverb_settings: ReverbSettings::AT_REST,
             next_id: 1,
         };
@@ -934,6 +938,7 @@ pub const MIDI_MAX: u8 = 127;
 
 mod audio_import;
 mod audio_on_its_bars;
+mod automation;
 mod bars_and_beats;
 mod base64;
 mod bring_back;
@@ -980,6 +985,7 @@ pub mod tool_input;
 mod transform;
 
 pub use audio_import::{AudioOnto, PickedAudio};
+pub use automation::{Automated, AutomationPoint, Curve, CurveEdit, CurveRefusal, MAX_AUTOMATION_POINTS, MAX_AUTOMATION_TICK, TrackAutomation};
 pub use bars_and_beats::{BarsAndBeats, BeatRefused};
 pub use bring_back::{BringBackError, BroughtBack};
 pub use change::{Changed, KINDS_OF_CHANGE, KindCount, KindOfChange};

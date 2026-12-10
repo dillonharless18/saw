@@ -7,6 +7,8 @@ static COUNTING: CountingAllocator = CountingAllocator;
 
 mod audio_clips;
 mod audio_tracks;
+mod automation;
+mod automation_saved;
 mod bring_back;
 mod claude_around_repeats;
 mod claudes_mix_undo;

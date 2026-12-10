@@ -128,6 +128,10 @@ _Avoid_: plugin discovery, plugin index
 A track's plugin that is not installed or does not load in its helper. The track is silent and shows Plugin missing; the project still opens, and the plugin's id and saved state stay in it and are saved again, so the plugin comes back when it is installed (a rescan that finds it starts it).
 _Avoid_: broken plugin, dead plugin
 
+**Automation curve**:
+How one mix setting changes over the song: a track's volume, pan or send, or the master volume. Points, each a tick and a value in the setting's own range, one per tick, joined by straight ramps and flat before the first and after the last. With no points the setting itself applies. Adding, moving or deleting a point, or clearing the curve, is one undo step.
+_Avoid_: envelope, automation lane (the lane is where a curve is drawn), breakpoint
+
 **Master volume**:
 The Master fader at the foot of the track list, from 0 (silent) to 100 (as written, where it rests). It turns down everything heard, the pad preview included, ahead of the limiter, and cannot make anything louder. A drag of it is one undo step. Exported stems leave it out.
 _Avoid_: main volume, output gain, master level (the level is what the engine hears from the volume)

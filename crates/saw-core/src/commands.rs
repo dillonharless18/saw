@@ -9,6 +9,7 @@ use crate::{
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
 use crate::pan::{HARD_SIDE, Pan};
 use crate::reverb_send::{MOST_SENT, ReverbSend};
+use crate::automation::{Automated, CurveEdit, CurveRefusal};
 use crate::mix::{MASTER_AT_REST, TrackSetting};
 use crate::reverb_settings::ReverbPart;
 use crate::cut::{Cut, LoopCut, cuts_over, cuts_under, loops_cut_short, parts_added};
@@ -177,6 +178,10 @@ pub enum Command {
         start_tick: u64,
         clip: Clip,
     },
+    EditCurve {
+        of: Automated,
+        edit: CurveEdit,
+    },
 }
 
 impl Command {
@@ -199,6 +204,7 @@ impl Command {
             | Command::SetTrackInstrument { .. }
             | Command::SetTrackSend { .. }
             | Command::SetTrackSetting { .. }
+            | Command::EditCurve { .. }
             | Command::DuplicateTrack { .. } => true,
             Command::DeleteClip { clip }
             | Command::MoveClip { clip, .. }
@@ -365,6 +371,7 @@ pub enum CommandError {
     BadGlideTime { ms: u64 },
     BadPan { pan: i8 },
     BadSend { send: u8 },
+    Automation(CurveRefusal),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -496,6 +503,7 @@ impl fmt::Display for CommandError {
             CommandError::BadSend { send } => {
                 write!(f, "a reverb send is a whole number from 0 (nothing sent) to {MOST_SENT} (got {send})")
             }
+            CommandError::Automation(refusal) => refusal.fmt(f),
             CommandError::BadGlideTime { ms } => {
                 write!(f, "a glide time is a whole number of milliseconds from 0 to {MAX_GLIDE_MS} (got {ms})")
             }
@@ -996,7 +1004,7 @@ fn placements_by_start(project: &Project, track: &Track) -> Option<SpansInOrder>
 }
 
 type SpansInOrder = Vec<(Range<u64>, ClipPlacement)>;
-type Applied = (Vec<NoteRef>, Command);
+pub(crate) type Applied = (Vec<NoteRef>, Command);
 type MaybeClipAt = (usize, ClipId, Option<Clip>);
 type TrackPlacements = (TrackId, Vec<ClipPlacement>);
 
@@ -1106,6 +1114,7 @@ impl Project {
             Command::CreateClip { track, start_tick, end_tick, name } => self.create_clip(track, start_tick..end_tick, &name),
             Command::FillGaps { track, start_tick, end_tick } => self.fill_gaps(track, start_tick..end_tick),
             Command::PlaceAudio { onto, start_tick, clip } => self.place_audio(onto, start_tick, clip),
+            Command::EditCurve { of, edit } => self.edit_curve(of, edit),
         }
     }
 
@@ -2185,6 +2194,7 @@ impl Project {
             Command::SetTrackPan { track, pan } => self.track_with(*track).is_some_and(|t| t.pan.towards_the_right() == *pan),
             Command::SetTrackInstrument { track, instrument } => self.track_with(*track).is_some_and(|t| t.instrument == *instrument),
             Command::SetTrackSend { track, send } => self.track_with(*track).is_some_and(|t| t.reverb_send.percent() == *send),
+            Command::EditCurve { of, edit } => self.curve_edit_changes_nothing(*of, edit),
             Command::SetTrackSetting { track, setting } => self.track_with(*track).is_some_and(|t| t.setting_like(*setting) == *setting),
             Command::RenameClip { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == clip_name_as_given(name)),
             Command::RestoreClipName { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == name),

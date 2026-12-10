@@ -14,6 +14,7 @@ use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
 use crate::reverb_settings::ReverbSettings;
 use crate::{
+    Automated, AutomationPoint, Curve, CurveRefusal, TrackAutomation,
     AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
     HARD_SIDE, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, REVERB_AT_REST, RecordInput, ReverbPart, Sound, TimeSignature, Track, TrackId, TrackKind,
 };
@@ -22,7 +23,7 @@ pub const PROJECT_FILE: &str = "project.json";
 pub const FOLDER_EXTENSION: &str = "saw";
 
 const PROJECT_FORMAT: &str = "saw-project";
-const PROJECT_VERSION: u64 = 5;
+const PROJECT_VERSION: u64 = 6;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StorageError {
@@ -90,6 +91,8 @@ struct ProjectFile {
     reverb_size: u8,
     #[serde(default = "reverb_at_rest", skip_serializing_if = "reverb_is_at_rest")]
     reverb_mix: u8,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    master_volume_curve: Vec<PointFile>,
     tracks: Vec<TrackFile>,
     clips: Vec<ClipFile>,
     next_id: u32,
@@ -142,7 +145,27 @@ struct TrackFile {
     instrument: Option<PluginFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     effects: Vec<PluginFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    volume_curve: Vec<PointFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pan_curve: Vec<PointFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    reverb_send_curve: Vec<PointFile>,
     placements: Vec<PlacementFile>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct PointFile {
+    tick: u64,
+    value: f32,
+}
+
+fn points_file(curve: &Curve) -> Vec<PointFile> {
+    curve.points().iter().map(|point| PointFile { tick: point.tick, value: point.value }).collect()
+}
+
+fn curve_from(points: &[PointFile], of: Automated) -> Result<Curve, CurveRefusal> {
+    Curve::checked(points.iter().map(|point| AutomationPoint { tick: point.tick, value: point.value }).collect(), of)
 }
 
 #[derive(Serialize, Deserialize)]
@@ -313,6 +336,7 @@ impl Project {
             master_volume: self.master_volume,
             reverb_size: self.reverb(ReverbPart::Size),
             reverb_mix: self.reverb(ReverbPart::Mix),
+            master_volume_curve: points_file(&self.master_volume_curve),
             tracks: self.tracks.iter().map(TrackFile::from).collect(),
             clips: self.clips.iter().map(ClipFile::from).collect(),
             next_id: self.next_id,
@@ -367,6 +391,9 @@ impl From<&Track> for TrackFile {
             reverb_send: track.reverb_send.percent(),
             instrument: track.instrument.as_ref().map(PluginFile::from),
             effects: track.effects.iter().map(PluginFile::from).collect(),
+            volume_curve: points_file(&track.automation.volume),
+            pan_curve: points_file(&track.automation.pan),
+            reverb_send_curve: points_file(&track.automation.reverb_send),
             placements: track.placements.iter().map(PlacementFile::from).collect(),
         }
     }
@@ -774,6 +801,8 @@ impl ProjectFile {
         check_placements(&tracks, &clips)?;
         check_looping_clips_last_a_beat_at_least(&tracks, &clips, time_signature)?;
         let key = self.key.map(KeyFile::into_key).transpose()?;
+        let master_volume_curve =
+            curve_from(&self.master_volume_curve, Automated::MasterVolume).map_err(|refusal| damaged(format!("the master volume curve: {refusal}")))?;
 
         let project = Project {
             tempo_bpm: self.tempo_bpm,
@@ -792,6 +821,7 @@ impl ProjectFile {
             count_in: CountInSwitch::on_if(!self.count_in_off),
             record_snap: self.record_snap,
             master_volume: self.master_volume,
+            master_volume_curve,
             reverb_settings,
             next_id: self.next_id,
         };
@@ -1010,6 +1040,7 @@ impl TrackFile {
         self.check_kind_holds_its_clips(kind, &placed)?;
         let instrument = self.instrument(kind)?;
         let effects = self.effects()?;
+        let automation = self.automation()?;
         Ok(Track {
             id: TrackId(self.id),
             name: self.name,
@@ -1024,8 +1055,22 @@ impl TrackFile {
             reverb_send,
             instrument,
             effects,
+            automation,
             placements: self.placements.iter().map(ClipPlacement::from).collect(),
         })
+    }
+
+    fn automation(&self) -> Result<TrackAutomation, StorageError> {
+        let id = TrackId(self.id);
+        Ok(TrackAutomation {
+            volume: self.curve(&self.volume_curve, Automated::Volume(id), "volume")?,
+            pan: self.curve(&self.pan_curve, Automated::Pan(id), "pan")?,
+            reverb_send: self.curve(&self.reverb_send_curve, Automated::ReverbSend(id), "reverb send")?,
+        })
+    }
+
+    fn curve(&self, points: &[PointFile], of: Automated, called: &str) -> Result<Curve, StorageError> {
+        curve_from(points, of).map_err(|refusal| damaged(format!("the {called} curve of track \"{}\": {refusal}", self.name)))
     }
 
     fn instrument(&self, kind: TrackKind) -> Result<Option<PluginRef>, StorageError> {

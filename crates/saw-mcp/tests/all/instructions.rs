@@ -50,6 +50,7 @@ fn transform_notes_tells_outside_apps_velocity_is_softer_or_harder_and_louder_is
     assert!(!transform_notes.contains("make these louder"));
     assert!(transform_notes.contains("(\"make these softer\")"));
     assert!(transform_notes.contains(
-        "Velocity is for \"softer\" or \"harder\"; a plain \"quieter\" or \"louder\" means the track's fader, with mix_track."
+        "Velocity is for \"softer\", \"harder\" or \"play less hard\"; a plain \"quieter\" or \"louder\", \"turn it down\" or \"turn it up\", \
+         about a track means its fader, with mix_track, and about the whole song set_project's master_volume."
     ));
 }

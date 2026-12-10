@@ -56,8 +56,9 @@ the notes the user has selected in SAW (\"make these softer\"), or target \"bars
 in bars start_bar to end_bar; and an operation with its value. transpose (semitones), quantise or snap_ends \
 (step), set_velocity (velocity 1 to 127), scale_velocity (percent), change_velocity (velocity, negative for softer), \
 move, set_length or change_length (step and count, negative for earlier or shorter), scale_length (percent), shift_pad on \
-a drum kit (count). Velocity is for \"softer\" or \"harder\"; a plain \"quieter\" or \"louder\" means the \
-track's fader, with mix_track. While your proposal is open it changes the notes as you have proposed them. summary as for \
+a drum kit (count). Velocity is for \"softer\", \"harder\" or \"play less hard\"; a plain \"quieter\" or \"louder\", \
+\"turn it down\" or \"turn it up\", about a track means its fader, with mix_track, and about the whole song \
+set_project's master_volume. While your proposal is open it changes the notes as you have proposed them. summary as for \
 write_notes.";
 
 const FINISH_PROPOSAL_SAYS: &str = "Say your open proposal is complete. It stays open for the user to accept or reject; \

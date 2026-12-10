@@ -21,9 +21,11 @@ import { MOST_SENT, NOTHING_SENT } from "./reverbSend";
 import { Slider } from "./Slider";
 import type { TrackSliders } from "./trackSliders";
 import { MOST_GLIDE_MS } from "./model/toolRequests";
+import { clickGivingKeysBack, choiceGivingKeysBack } from "./givingKeysBack";
 import { NameBox, renamedUnlessKept } from "./NameBox";
 import { NumberField } from "./NumberField";
-import { RESCAN_PLUGINS, choiceOf, pluginIsMissing, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
+import { TrackPlugin } from "./TrackPlugin";
+import { RESCAN_PLUGINS, choiceOf, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
 import { SILENT_UNTIL_ITS_FILE_IS_BACK, overviewBlocks, placedClipName, type ClipBlock } from "./pianoRoll/clipBlocks";
 
 export interface TrackListProps {
@@ -54,14 +56,7 @@ export interface TrackListProps {
   sliders: TrackSliders;
 }
 
-const isPointerClick = (event: React.MouseEvent) => event.detail > 0;
-
 const isSecondClick = (event: React.MouseEvent) => event.detail > 1;
-
-const clickGivingKeysBack = (action: () => void) => (event: React.MouseEvent<HTMLButtonElement>) => {
-  if (isPointerClick(event)) event.currentTarget.blur();
-  action();
-};
 
 const onSingleClick = (action: () => void) => (event: React.MouseEvent<HTMLButtonElement>) => {
   if (isSecondClick(event)) return;
@@ -102,11 +97,6 @@ function Switch({ label, owner, fullName, on, title, overruled = false, onFlip }
 }
 
 const NOTHING_CHOSEN = "";
-
-const choiceGivingKeysBack = (action: (chosen: string) => void) => (event: React.ChangeEvent<HTMLSelectElement>) => {
-  event.target.blur();
-  action(event.target.value);
-};
 
 const showTitle = (name: string, isShown: boolean) =>
   `${isShown ? `${name} is showing in the editor` : `Show ${name} in the editor`}. Double-click to rename it.`;
@@ -208,42 +198,6 @@ function ProposedMark({ track }: Pick<TrackHeadProps, "track">) {
     >
       ●
     </span>
-  );
-}
-
-function TrackPlugin({ track, plugins, onOpenPlugin }: Pick<TrackHeadProps, "track" | "plugins" | "onOpenPlugin">) {
-  if (track.plugin === null) return null;
-  return (
-    <div className="track-plugin-row">
-      {pluginIsMissing(track, plugins) ? <MissingPlugin track={track} /> : <OpenPlugin track={track} onOpenPlugin={onOpenPlugin} />}
-    </div>
-  );
-}
-
-function MissingPlugin({ track }: Pick<TrackHeadProps, "track">) {
-  return (
-    <span
-      className="track-plugin-missing"
-      role="status"
-      aria-label={`${track.name}: plugin missing`}
-      title={`The plugin ${track.name} plays through is not installed or could not load, so ${track.name} is silent. Its settings are kept and come back once it loads.`}
-    >
-      Plugin missing
-    </span>
-  );
-}
-
-function OpenPlugin({ track, onOpenPlugin }: Pick<TrackHeadProps, "track" | "onOpenPlugin">) {
-  return (
-    <button
-      type="button"
-      className="quiet track-plugin"
-      aria-label={`${track.name}: open plugin`}
-      title={`Open the plugin ${track.name} plays through, in its own window. What you set there is saved with the project.`}
-      onClick={clickGivingKeysBack(() => onOpenPlugin(track.id))}
-    >
-      Open plugin
-    </button>
   );
 }
 

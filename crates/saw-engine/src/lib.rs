@@ -13,6 +13,7 @@ mod count_in;
 mod cycle;
 mod drums;
 mod effect;
+mod effect_chain;
 mod gains;
 mod hum;
 mod instrument;
@@ -70,7 +71,7 @@ mod the_strips_meet_on_the_master_bus;
 
 pub use audio_clips::{AudioWindow, audio_files, audio_missing, audio_regions, audio_window, grouped_by_file};
 pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
-pub use effect::Effect;
+pub use effect::{Effect, ScaledAndRaised};
 pub use hum::{Heard, SungNote, hear, hear_analysed_at, hear_latest};
 pub use instrument::{Instrument, MOST_FRAMES_A_BLOCK, NoteEvent, SinePerNote};
 pub use keyboard::{FakeKeyboard, InputId, KeptOpen, KeyboardInput, Keyboards, KeysHeard, KeysRouted, KeysShowing, Listed, MidiInputs, Port, play_keys};
@@ -78,8 +79,8 @@ pub use live::LiveKeys;
 pub use mic::DefaultMic;
 pub use midi::{KeyEvent, MidiReader};
 pub use offline::{
-    RENDER_SAMPLE_RATE, Render, most_frames_a_stem_runs, render_offline, render_reverb_stem, render_reverb_stem_into, render_reverb_stem_playing_through_into, render_stem,
-    render_stem_into, render_stem_playing_through_into, render_stems, render_to_the_end, render_to_the_end_playing_through,
+    PlayingThrough, RENDER_SAMPLE_RATE, Render, most_frames_a_stem_runs, render_offline, render_reverb_stem, render_reverb_stem_into, render_reverb_stem_playing_through_into, render_stem,
+    render_stem_into, render_stem_playing_through_into, render_stems, render_to_the_end, render_to_the_end_playing_through, render_to_the_end_through,
 };
 pub use peaks::{FRAMES_A_PEAK, Peak, peaks_of};
 pub use pool::{AudioId, AudioPool, FilePeaks, FileToRead, READERS_AT_ONCE, Reading};
@@ -99,6 +100,7 @@ use count_in::CountIn;
 use cycle::{Cycle, Step};
 use drums::DrumKit;
 use effect::through;
+use effect_chain::{EffectChain, MOST_FRAMES_A_RUN};
 use gains::Gains;
 use instrument::PlayedThrough;
 use master::MasterBus;
@@ -110,7 +112,7 @@ use regions::{SequenceRegion, regions_in_frames};
 use reverb::{Reverb, ReverbSetting};
 use route::Route;
 use samples::SamplePlayer;
-use strips::{ChannelStrips, NOTHING_SENT};
+use strips::{ChannelStrips, NOTHING_SENT, StripLevels};
 use synth::{
     ALTO_SAX, BARITONE_SAX, BASS, BELL, BRASS, CHORD_VOICES, ELECTRIC_PIANO, FLUTE, LEAD, NoteKey, ORGAN, PLUCK, Patch, Place,
     STRINGS, SUB_BASS, SYNTH, Synth, TENOR_SAX, Voicing, WARM_PAD, takes_over,
@@ -125,8 +127,8 @@ const LEVEL_SLOTS: usize = 64;
 const LAST_SLOT: usize = LEVEL_SLOTS - 1;
 const INSTRUMENTS_AT_ONCE: usize = LEVEL_SLOTS;
 const INSTRUMENTS_HANDED_BACK_AT_ONCE: usize = COMMAND_QUEUE_CAPACITY;
-#[cfg(test)]
-const A_CALL_OF_ONE_FRAME: usize = 1;
+const CHAINS_AT_ONCE: usize = LEVEL_SLOTS;
+const CHAINS_HANDED_BACK_AT_ONCE: usize = COMMAND_QUEUE_CAPACITY;
 const FULL_LEVEL: f32 = 1.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -598,6 +600,8 @@ enum Command {
     Metronome(Metronome),
     PlayThrough(u32, Box<dyn Instrument>),
     PlayBuiltIn(u32),
+    PutEffects(Box<EffectChain>),
+    TakeEffectsOff(u32),
 }
 
 fn still_plays_as_asked(asked_to_play: bool, last_play_sent: PlayNumber, ran_to_the_end: PlayNumber) -> bool {
@@ -629,6 +633,7 @@ pub struct EngineHandle {
     commands: Producer<Command>,
     handed_back: Consumer<Box<Sequence>>,
     instruments_handed_back: Consumer<Box<dyn Instrument>>,
+    chains_handed_back: Consumer<Box<EffectChain>>,
     published: Arc<Published>,
     asked_to_play: bool,
     last_play_sent: PlayNumber,
@@ -642,6 +647,7 @@ pub struct AudioProcessor {
     live_keys: Consumer<LiveKey>,
     handed_back: Producer<Box<Sequence>>,
     instruments_handed_back: Producer<Box<dyn Instrument>>,
+    chains_handed_back: Producer<Box<EffectChain>>,
     published: Arc<Published>,
     sample_rate: u32,
     sequence: Box<Sequence>,
@@ -654,6 +660,8 @@ pub struct AudioProcessor {
     drums: DrumKit,
     samples: SamplePlayer,
     instruments: Vec<PlayedThrough>,
+    chains: Vec<Box<EffectChain>>,
+    run: Box<[RunFrame; MOST_FRAMES_A_RUN]>,
     auditioned: DrumKit,
     auditioned_strips: ChannelStrips,
     live: LiveVoices,
@@ -679,6 +687,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
     let (command_tx, command_rx) = RingBuffer::new(COMMAND_QUEUE_CAPACITY);
     let (handed_back_tx, handed_back_rx) = RingBuffer::new(HANDED_BACK_QUEUE_CAPACITY);
     let (instruments_handed_back_tx, instruments_handed_back_rx) = RingBuffer::new(INSTRUMENTS_HANDED_BACK_AT_ONCE);
+    let (chains_handed_back_tx, chains_handed_back_rx) = RingBuffer::new(CHAINS_HANDED_BACK_AT_ONCE);
     let published = Arc::new(Published::default());
     let (live_keys, played_live) = live_key_queue();
     let (recorder, recorded) = recorded_queue();
@@ -687,6 +696,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             commands: command_tx,
             handed_back: handed_back_rx,
             instruments_handed_back: instruments_handed_back_rx,
+            chains_handed_back: chains_handed_back_rx,
             published: Arc::clone(&published),
             asked_to_play: false,
             last_play_sent: PlayNumber::default(),
@@ -699,6 +709,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             live_keys: played_live,
             handed_back: handed_back_tx,
             instruments_handed_back: instruments_handed_back_tx,
+            chains_handed_back: chains_handed_back_tx,
             published,
             sample_rate,
             sequence: Box::new(Sequence::empty()),
@@ -711,6 +722,8 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             drums: DrumKit::new(sample_rate),
             samples: SamplePlayer::new(sample_rate),
             instruments: Vec::with_capacity(INSTRUMENTS_AT_ONCE),
+            chains: Vec::with_capacity(CHAINS_AT_ONCE),
+            run: Box::new([RunFrame::SILENT; MOST_FRAMES_A_RUN]),
             auditioned: DrumKit::new(sample_rate),
             auditioned_strips: ChannelStrips::as_written(sample_rate),
             live: LiveVoices::new(sample_rate),
@@ -800,6 +813,11 @@ impl EngineHandle {
         self.send(Command::PlayThrough(track.0, instrument));
     }
 
+    pub fn put_effects_on(&mut self, track: TrackId, effects: Vec<Box<dyn Effect>>) {
+        let command = if effects.is_empty() { Command::TakeEffectsOff(track.0) } else { Command::PutEffects(EffectChain::new(track.0, effects)) };
+        self.send(command);
+    }
+
     pub fn play_built_in(&mut self, track: TrackId) {
         self.send(Command::PlayBuiltIn(track.0));
     }
@@ -853,7 +871,19 @@ impl EngineHandle {
     pub fn free_what_the_audio_thread_handed_back(&mut self) {
         while self.handed_back.pop().is_ok() {}
         while self.instruments_handed_back.pop().is_ok() {}
+        while self.chains_handed_back.pop().is_ok() {}
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct RunFrame {
+    mixed: Stereo,
+    sent: f32,
+    beside_the_strips: Stereo,
+}
+
+impl RunFrame {
+    const SILENT: RunFrame = RunFrame { mixed: Stereo::SILENCE, sent: NOTHING_SENT, beside_the_strips: Stereo::SILENCE };
 }
 
 impl AudioProcessor {
@@ -878,11 +908,31 @@ impl AudioProcessor {
         self.each_frame_of_a_call(out.iter_mut(), |frame, heard| *frame = heard);
     }
 
-    fn each_frame_of_a_call<F>(&mut self, frames: impl ExactSizeIterator<Item = F>, mut write: impl FnMut(F, Stereo)) {
-        let frames_in_the_call = frames.len();
-        for (written, frame) in frames.enumerate() {
-            write(frame, self.next_frame_of_a_call(frames_in_the_call - written));
+    fn each_frame_of_a_call<F>(&mut self, mut frames: impl ExactSizeIterator<Item = F>, mut write: impl FnMut(F, Stereo)) {
+        let mut frames_left = frames.len();
+        while frames_left > 0 {
+            let run = frames_left.min(MOST_FRAMES_A_RUN);
+            self.gather_a_run(run, frames_left);
+            self.chains.iter_mut().for_each(|chain| chain.work(run));
+            for (at, frame) in frames.by_ref().take(run).enumerate() {
+                write(frame, self.heard_at(at));
+            }
+            frames_left -= run;
         }
+    }
+
+    fn gather_a_run(&mut self, run: usize, frames_left: usize) {
+        let slots: [Option<usize>; CHAINS_AT_ONCE] =
+            std::array::from_fn(|place| self.chains.get(place).and_then(|chain| slot_among(&self.sequence.tracks, chain.track())));
+        for at in 0..run {
+            self.run[at] = self.gathered(at, frames_left - at, &slots);
+        }
+    }
+
+    fn heard_at(&mut self, at: usize) -> Stereo {
+        let frame = self.run[at];
+        let (mixed, sent) = self.chains.iter().fold((frame.mixed, frame.sent), |(mixed, sent), chain| (mixed + chain.heard(at), sent + chain.sent(at)));
+        self.heard_on_the_master(mixed, sent, frame.beside_the_strips)
     }
 
     fn play_at_full_level(&mut self, sequence: Sequence) {
@@ -895,10 +945,12 @@ impl AudioProcessor {
 
     #[cfg(test)]
     fn next_frame(&mut self) -> Stereo {
-        self.next_frame_of_a_call(A_CALL_OF_ONE_FRAME)
+        let mut one = [Stereo::SILENCE];
+        self.render(&mut one);
+        one[0]
     }
 
-    fn next_frame_of_a_call(&mut self, frames_left: usize) -> Stereo {
+    fn gathered(&mut self, at: usize, frames_left: usize, slots: &[Option<usize>; CHAINS_AT_ONCE]) -> RunFrame {
         self.frames_rendered += 1;
         self.strips.clear();
         self.advance_fade();
@@ -912,9 +964,16 @@ impl AudioProcessor {
         }
         self.strips.take_all(self.live.next_samples());
         let beside_the_strips = self.next_beside_the_strips(click);
-        let heard = self.heard_on_the_master(self.strips.mixed(), self.strips.sent(), beside_the_strips);
+        self.hand_the_chains_their_strips(at, slots);
         self.record_once_counted_in();
-        heard
+        RunFrame { mixed: self.strips.mixed(), sent: self.strips.sent(), beside_the_strips }
+    }
+
+    fn hand_the_chains_their_strips(&mut self, at: usize, slots: &[Option<usize>; CHAINS_AT_ONCE]) {
+        for (chain, slot) in self.chains.iter_mut().zip(slots) {
+            let (dry, levels) = slot.map_or((Stereo::SILENCE, StripLevels::SILENT), |slot| self.strips.taken_out(slot));
+            chain.take(at, dry, levels);
+        }
     }
 
     fn heard_on_the_master(&mut self, mixed: Stereo, sent: f32, beside_the_strips: Stereo) -> Stereo {
@@ -1119,6 +1178,8 @@ impl AudioProcessor {
             Command::Metronome(metronome) => self.metronome = metronome,
             Command::PlayThrough(track, instrument) => self.play_through(track, instrument),
             Command::PlayBuiltIn(track) => self.play_built_in(track),
+            Command::PutEffects(chain) => self.put_effects(chain),
+            Command::TakeEffectsOff(track) => self.take_effects_off(track),
         }
     }
 
@@ -1180,6 +1241,29 @@ impl AudioProcessor {
         self.hand_back_the_instrument(instrument);
         if self.playing {
             self.hold_the_notes_running_at(self.position);
+        }
+    }
+
+    fn put_effects(&mut self, chain: Box<EffectChain>) {
+        match self.chains.iter().position(|held| held.track() == chain.track()) {
+            Some(place) => {
+                let old = std::mem::replace(&mut self.chains[place], chain);
+                self.hand_back_the_chain(old);
+            }
+            None if self.chains.len() < CHAINS_AT_ONCE => self.chains.push(chain),
+            None => self.hand_back_the_chain(chain),
+        }
+    }
+
+    fn take_effects_off(&mut self, track: u32) {
+        let Some(place) = self.chains.iter().position(|held| held.track() == track) else { return };
+        let old = self.chains.remove(place);
+        self.hand_back_the_chain(old);
+    }
+
+    fn hand_back_the_chain(&mut self, chain: Box<EffectChain>) {
+        if let Err(rtrb::PushError::Full(chain)) = self.chains_handed_back.push(chain) {
+            std::mem::forget(chain);
         }
     }
 

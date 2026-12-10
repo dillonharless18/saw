@@ -3,6 +3,26 @@ use crate::gains::{Gains, glided, level_glide};
 use crate::route::Route;
 use crate::stereo::Stereo;
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StripLevels {
+    pub gains: Gains,
+    pub send: f32,
+}
+
+impl StripLevels {
+    pub const SILENT: StripLevels = StripLevels { gains: Gains::SILENT, send: NOTHING_SENT };
+    #[cfg(test)]
+    pub const UNITY: StripLevels = StripLevels { gains: Gains::UNITY, send: NOTHING_SENT };
+
+    pub fn heard(self, signal: Stereo) -> Stereo {
+        signal * self.gains
+    }
+
+    pub fn sent(self, signal: Stereo) -> f32 {
+        signal.mixed_down() * self.send
+    }
+}
+
 pub struct ChannelStrips {
     gains: [Gains; LEVEL_SLOTS],
     gains_before: [Gains; LEVEL_SLOTS],
@@ -94,8 +114,16 @@ impl ChannelStrips {
         }
     }
 
+    fn levels_of(&self, slot: usize) -> StripLevels {
+        StripLevels { gains: self.gains[slot], send: self.sends[slot] }
+    }
+
+    pub fn taken_out(&mut self, slot: usize) -> (Stereo, StripLevels) {
+        (std::mem::replace(&mut self.signals[slot], Stereo::SILENCE), self.levels_of(slot))
+    }
+
     pub fn heard(&self, slot: usize) -> Stereo {
-        self.signals[slot] * self.gains[slot]
+        self.levels_of(slot).heard(self.signals[slot])
     }
 
     pub fn leftover(&self) -> Stereo {
@@ -107,7 +135,7 @@ impl ChannelStrips {
     }
 
     pub fn sent_from(&self, slot: usize) -> f32 {
-        self.signals[slot].mixed_down() * self.sends[slot]
+        self.levels_of(slot).sent(self.signals[slot])
     }
 
     pub fn sent(&self) -> f32 {
@@ -247,6 +275,18 @@ mod tests {
         assert!(strips.sends().iter().all(|send| *send == 0.25));
         strips.carry_sends_over_to([0.5; LEVEL_SLOTS]);
         assert!(strips.sends().iter().all(|send| *send == 0.5));
+    }
+
+    #[test]
+    fn a_strip_taken_out_gives_its_signal_and_levels_and_is_heard_and_sent_no_more() {
+        let mut strips = sending(0.5, 0.25);
+        strips.take(Route::Track(1), SIDES_APART);
+        strips.take(Route::Track(0), SIDES_APART);
+
+        assert_eq!(strips.taken_out(1), (SIDES_APART, StripLevels { gains: PANNED_LEFT, send: 0.25 }));
+        assert_eq!(strips.mixed(), SIDES_APART);
+        assert_eq!(strips.sent(), SIDES_APART.mixed_down() * 0.5);
+        assert_eq!(strips.taken_out(1).0, Stereo::SILENCE);
     }
 
     #[test]

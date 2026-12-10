@@ -3,7 +3,7 @@ use std::convert::Infallible;
 use saw_core::{Project, TrackId};
 
 use crate::wav::rounds_to_zero_in_24_bits;
-use crate::{AudioProcessor, AudioRegion, Instrument, Sequence, Stereo, create_engine, end_frame_of};
+use crate::{AudioProcessor, AudioRegion, Effect, EngineHandle, Instrument, Sequence, Stereo, create_engine, end_frame_of};
 
 const OFFLINE_BLOCK_FRAMES: usize = 256;
 const MONO: usize = 1;
@@ -11,6 +11,27 @@ const MONO: usize = 1;
 pub const RENDER_SAMPLE_RATE: u32 = 48_000;
 const RING_OUT_CAP_SECONDS: usize = 4;
 const RING_OUT_CAP: usize = RING_OUT_CAP_SECONDS * RENDER_SAMPLE_RATE as usize;
+
+#[derive(Default)]
+pub struct PlayingThrough {
+    pub instruments: Vec<(TrackId, Box<dyn Instrument>)>,
+    pub effects: Vec<(TrackId, Vec<Box<dyn Effect>>)>,
+}
+
+impl PlayingThrough {
+    fn instruments(instruments: Vec<(TrackId, Box<dyn Instrument>)>) -> PlayingThrough {
+        PlayingThrough { instruments, effects: Vec::new() }
+    }
+
+    fn handed_to(self, handle: &mut EngineHandle) {
+        for (track, instrument) in self.instruments {
+            handle.play_through(track, instrument);
+        }
+        for (track, effects) in self.effects {
+            handle.put_effects_on(track, effects);
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Render {
@@ -31,7 +52,7 @@ pub fn render_offline(sequence: Sequence, sample_rate: u32, frames: usize) -> Ve
 }
 
 pub fn render_to_the_end(project: &Project, regions: &[AudioRegion]) -> Render {
-    render_to_the_end_playing_through(project, regions, Vec::new())
+    render_to_the_end_through(project, regions, PlayingThrough::default())
 }
 
 pub fn render_to_the_end_playing_through(
@@ -39,19 +60,21 @@ pub fn render_to_the_end_playing_through(
     regions: &[AudioRegion],
     instruments: Vec<(TrackId, Box<dyn Instrument>)>,
 ) -> Render {
-    rendered(Sequence::to_the_end_of(project, RENDER_SAMPLE_RATE, regions), instruments)
+    render_to_the_end_through(project, regions, PlayingThrough::instruments(instruments))
 }
 
-fn rendered(sequence: Sequence, instruments: Vec<(TrackId, Box<dyn Instrument>)>) -> Render {
-    let (mut processor, end) = playing_to_the_end(sequence, instruments);
+pub fn render_to_the_end_through(project: &Project, regions: &[AudioRegion], through: PlayingThrough) -> Render {
+    rendered(Sequence::to_the_end_of(project, RENDER_SAMPLE_RATE, regions), through)
+}
+
+fn rendered(sequence: Sequence, through: PlayingThrough) -> Render {
+    let (mut processor, end) = playing_to_the_end(sequence, through);
     Render { sample_rate: RENDER_SAMPLE_RATE, frames: rung_out(|block| processor.render(block), end, RING_OUT_CAP) }
 }
 
-fn playing_to_the_end(sequence: Sequence, instruments: Vec<(TrackId, Box<dyn Instrument>)>) -> (AudioProcessor, usize) {
+fn playing_to_the_end(sequence: Sequence, through: PlayingThrough) -> (AudioProcessor, usize) {
     let (mut handle, mut processor) = create_engine(RENDER_SAMPLE_RATE);
-    for (track, instrument) in instruments {
-        handle.play_through(track, instrument);
-    }
+    through.handed_to(&mut handle);
     processor.apply_pending_commands();
     let end = sequence.cycle.end() as usize;
     processor.play_at_full_level(sequence);
@@ -59,7 +82,7 @@ fn playing_to_the_end(sequence: Sequence, instruments: Vec<(TrackId, Box<dyn Ins
 }
 
 pub fn render_stem(project: &Project, track: TrackId, regions: &[AudioRegion]) -> Render {
-    rendered(Sequence::for_a_stem(project, track, RENDER_SAMPLE_RATE, regions), Vec::new())
+    rendered(Sequence::for_a_stem(project, track, RENDER_SAMPLE_RATE, regions), PlayingThrough::default())
 }
 
 pub fn render_stem_into<E>(project: &Project, track: TrackId, regions: &[AudioRegion], put: impl FnMut(&[Stereo]) -> Result<(), E>) -> Result<u64, E> {
@@ -74,11 +97,11 @@ pub fn render_stem_playing_through_into<E>(
     put: impl FnMut(&[Stereo]) -> Result<(), E>,
 ) -> Result<u64, E> {
     let instruments = instrument.map(|instrument| (track, instrument)).into_iter().collect();
-    rendered_into(Sequence::for_a_stem(project, track, RENDER_SAMPLE_RATE, regions), instruments, put)
+    rendered_into(Sequence::for_a_stem(project, track, RENDER_SAMPLE_RATE, regions), PlayingThrough::instruments(instruments), put)
 }
 
 pub fn render_reverb_stem(project: &Project, sending: &[TrackId], regions: &[AudioRegion]) -> Render {
-    rendered(Sequence::for_the_reverb(project, sending, RENDER_SAMPLE_RATE, regions), Vec::new())
+    rendered(Sequence::for_the_reverb(project, sending, RENDER_SAMPLE_RATE, regions), PlayingThrough::default())
 }
 
 pub fn render_reverb_stem_into<E>(project: &Project, sending: &[TrackId], regions: &[AudioRegion], put: impl FnMut(&[Stereo]) -> Result<(), E>) -> Result<u64, E> {
@@ -92,11 +115,11 @@ pub fn render_reverb_stem_playing_through_into<E>(
     instruments: Vec<(TrackId, Box<dyn Instrument>)>,
     put: impl FnMut(&[Stereo]) -> Result<(), E>,
 ) -> Result<u64, E> {
-    rendered_into(Sequence::for_the_reverb(project, sending, RENDER_SAMPLE_RATE, regions), instruments, put)
+    rendered_into(Sequence::for_the_reverb(project, sending, RENDER_SAMPLE_RATE, regions), PlayingThrough::instruments(instruments), put)
 }
 
-fn rendered_into<E>(sequence: Sequence, instruments: Vec<(TrackId, Box<dyn Instrument>)>, put: impl FnMut(&[Stereo]) -> Result<(), E>) -> Result<u64, E> {
-    let (mut processor, end) = playing_to_the_end(sequence, instruments);
+fn rendered_into<E>(sequence: Sequence, through: PlayingThrough, put: impl FnMut(&[Stereo]) -> Result<(), E>) -> Result<u64, E> {
+    let (mut processor, end) = playing_to_the_end(sequence, through);
     rung_out_into(|block| processor.render(block), end, RING_OUT_CAP, put).map(|frames| frames as u64)
 }
 

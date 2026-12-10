@@ -5,6 +5,22 @@ pub trait Effect: Send {
     fn reset(&mut self);
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ScaledAndRaised {
+    pub scaled_by: f32,
+    pub then_raised_by: f32,
+}
+
+impl Effect for ScaledAndRaised {
+    fn process(&mut self, audio: &mut [Stereo]) {
+        for frame in audio {
+            *frame = *frame * self.scaled_by + Stereo::centred(self.then_raised_by);
+        }
+    }
+
+    fn reset(&mut self) {}
+}
+
 pub(crate) fn through<E: Effect + ?Sized>(effect: &mut E, frame: Stereo) -> Stereo {
     let mut heard = frame;
     effect.process(std::slice::from_mut(&mut heard));
@@ -49,6 +65,14 @@ mod tests {
         for frame in every_pairing_of_sides() {
             assert_eq!(bits_of(&[through(effect, frame)]), bits_of(&[frame]));
         }
+    }
+
+    #[test]
+    fn the_test_effect_scales_each_side_then_raises_it() {
+        let mut effect = ScaledAndRaised { scaled_by: 0.5, then_raised_by: 0.25 };
+        let mut audio = [Stereo { left: 1.0, right: -1.0 }, Stereo::SILENCE];
+        effect.process(&mut audio);
+        assert_eq!(audio, [Stereo { left: 0.75, right: -0.25 }, Stereo::centred(0.25)]);
     }
 
     #[test]

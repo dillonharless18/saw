@@ -7,6 +7,7 @@ mod audio_clips_in_sync;
 mod audio_pool;
 mod cycle_off;
 mod drums;
+mod effects;
 mod full_scale;
 mod golden;
 mod hum;

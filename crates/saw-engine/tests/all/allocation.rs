@@ -1,5 +1,5 @@
 use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature, TrackId};
-use saw_engine::{AudioProcessor, AudioRegion, KeyEvent, LiveKeys, Metronome, Moment, OutputTimestamp, SampleBuffer, Sequence, SinePerNote, Stereo, create_engine, voice_ring};
+use saw_engine::{AudioProcessor, AudioRegion, Effect, KeyEvent, LiveKeys, Metronome, Moment, OutputTimestamp, SampleBuffer, ScaledAndRaised, Sequence, SinePerNote, Stereo, create_engine, voice_ring};
 
 use crate::counting;
 
@@ -78,6 +78,43 @@ fn the_audio_thread_neither_allocates_nor_frees_through_play_load_seek_delete_an
     p.apply(Command::RemoveTrack { track: sounding }).unwrap();
     handle.load(sequence_of(&p));
     assert_eq!(processed(&mut processor, &mut buffer), 0, "a sounding track deleted");
+
+    handle.stop();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
+}
+
+fn two_effects() -> Vec<Box<dyn Effect>> {
+    let halved = ScaledAndRaised { scaled_by: 0.5, then_raised_by: 0.0 };
+    vec![Box::new(halved), Box::new(halved)]
+}
+
+#[test]
+fn the_audio_thread_neither_allocates_nor_frees_while_effects_run_through_play_load_seek_a_new_chain_taking_one_off_and_stop() {
+    let p = synth_bass_and_drums();
+    let tracks: Vec<TrackId> = p.tracks().iter().map(|track| track.id).collect();
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = a_block();
+    handle.play_through(tracks[2], Box::new(SinePerNote::new(SAMPLE_RATE)));
+    for track in &tracks {
+        handle.put_effects_on(*track, two_effects());
+    }
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "effects taken in");
+
+    handle.load(sequence_of(&p));
+    handle.play();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "play");
+
+    handle.load(sequence_of(&p));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "load");
+
+    handle.seek(A_SECOND_IN);
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "seek");
+
+    handle.put_effects_on(tracks[0], two_effects());
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a new chain for a sounding track");
+
+    handle.put_effects_on(tracks[1], Vec::new());
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a sounding track's effects taken off");
 
     handle.stop();
     assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");

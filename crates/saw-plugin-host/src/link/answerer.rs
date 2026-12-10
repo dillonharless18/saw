@@ -16,7 +16,7 @@ pub(crate) struct Answerer {
     region: Region,
     answered: u32,
     notes: Box<[NoteAt; MOST_NOTES]>,
-    out: Box<[Frame; MOST_FRAMES]>,
+    audio: Box<[Frame; MOST_FRAMES]>,
 }
 
 fn notes_asked(shared: &Shared, notes: &mut [NoteAt; MOST_NOTES]) -> usize {
@@ -30,10 +30,19 @@ fn notes_asked(shared: &Shared, notes: &mut [NoteAt; MOST_NOTES]) -> usize {
     count
 }
 
+fn take_the_audio_in(shared: &Shared, audio: &mut [Frame]) {
+    let given = (shared.audio_in.load(Relaxed) as usize).min(audio.len());
+    let (heard, past_it) = audio.split_at_mut(given);
+    for (index, frame) in heard.iter_mut().enumerate() {
+        *frame = Frame { left: f32::from_bits(shared.left[index].load(Relaxed)), right: f32::from_bits(shared.right[index].load(Relaxed)) };
+    }
+    past_it.fill(Frame::SILENCE);
+}
+
 impl Answerer {
     pub fn new(region: Region) -> Answerer {
         let answered = region.shared().answered.load(Acquire);
-        Answerer { region, answered, notes: Box::new([NO_NOTE; MOST_NOTES]), out: Box::new([Frame::SILENCE; MOST_FRAMES]) }
+        Answerer { region, answered, notes: Box::new([NO_NOTE; MOST_NOTES]), audio: Box::new([Frame::SILENCE; MOST_FRAMES]) }
     }
 
     pub fn answer_the_next(&mut self, render: impl FnOnce(Question<'_>, &mut [Frame])) -> io::Result<()> {
@@ -46,9 +55,10 @@ impl Answerer {
         let frames = (shared.frames.load(Relaxed) as usize).min(MOST_FRAMES);
         let reset_first = shared.reset_first.load(Relaxed) != 0;
         let count = notes_asked(shared, &mut self.notes);
-        let out = &mut self.out[..frames];
-        render(Question { reset_first, notes: &self.notes[..count] }, out);
-        for (index, frame) in out.iter().enumerate() {
+        let audio = &mut self.audio[..frames];
+        take_the_audio_in(shared, audio);
+        render(Question { reset_first, notes: &self.notes[..count] }, audio);
+        for (index, frame) in audio.iter().enumerate() {
             shared.left[index].store(frame.left.to_bits(), Relaxed);
             shared.right[index].store(frame.right.to_bits(), Relaxed);
         }

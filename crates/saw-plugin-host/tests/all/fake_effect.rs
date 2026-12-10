@@ -1,0 +1,50 @@
+use saw_plugin_host::{Frame, Reply, Request};
+
+use crate::common::{A4, BLOCK, FAKE_TONE, first_sounding, loaded, on};
+
+const FAKE_QUIETER: &str = "fake:quieter";
+const ITS_FIRST_LEVEL: f32 = 0.5;
+const A_QUARTER: f32 = 0.25;
+
+fn a_ramp_apart_on_each_side() -> Vec<Frame> {
+    (0..BLOCK).map(|index| Frame { left: index as f32 / BLOCK as f32, right: -(index as f32) / BLOCK as f32 }).collect()
+}
+
+fn scaled(frames: &[Frame], by: f32) -> Vec<Frame> {
+    frames.iter().map(|frame| Frame { left: frame.left * by, right: frame.right * by }).collect()
+}
+
+fn through(host: &mut saw_plugin_host::Host, notes: &[saw_plugin_host::NoteAt], input: &[Frame]) -> Vec<Frame> {
+    let mut audio = input.to_vec();
+    host.render(notes, &mut audio).expect("a block within the most");
+    audio
+}
+
+#[test]
+fn the_quieter_fake_halves_its_audio_in_on_each_side() {
+    let mut host = loaded(FAKE_QUIETER);
+    let input = a_ramp_apart_on_each_side();
+    assert_eq!(through(&mut host, &[], &input), scaled(&input, ITS_FIRST_LEVEL));
+}
+
+#[test]
+fn the_quieter_fake_makes_no_sound_of_its_own_and_takes_no_notes() {
+    let mut host = loaded(FAKE_QUIETER);
+    assert_eq!(first_sounding(&through(&mut host, &[on(0, A4)], &[Frame::SILENCE; BLOCK])), None);
+}
+
+#[test]
+fn the_quieter_fakes_state_is_its_level() {
+    let mut host = loaded(FAKE_QUIETER);
+    assert_eq!(host.answer(Request::GetState), Reply::State { state: ITS_FIRST_LEVEL.to_le_bytes().to_vec() });
+    assert_eq!(host.answer(Request::SetState { state: A_QUARTER.to_le_bytes().to_vec() }), Reply::StateSet);
+    let input = a_ramp_apart_on_each_side();
+    assert_eq!(through(&mut host, &[], &input), scaled(&input, A_QUARTER));
+}
+
+#[test]
+fn an_instrument_sounds_over_whatever_its_block_held() {
+    let mut given_noise = loaded(FAKE_TONE);
+    let mut given_silence = loaded(FAKE_TONE);
+    assert_eq!(through(&mut given_noise, &[on(0, A4)], &a_ramp_apart_on_each_side()), through(&mut given_silence, &[on(0, A4)], &[Frame::SILENCE; BLOCK]));
+}

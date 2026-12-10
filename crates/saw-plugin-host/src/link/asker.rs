@@ -8,6 +8,7 @@ use super::region::{MOST_FRAMES, MOST_NOTES, Region, Shared};
 use crate::plugin::{Frame, NoteAt, NoteEvent};
 use crate::wire::note_words;
 
+const NO_AUDIO_IN: usize = 0;
 const NO_NOTE: NoteAt = NoteAt { frame: 0, event: NoteEvent::Off { pitch: 0 } };
 
 pub struct Asker {
@@ -60,7 +61,31 @@ impl Asker {
             return None;
         }
         let frames = frames.min(MOST_FRAMES);
-        self.put_the_question(frames);
+        self.put_the_question(frames, NO_AUDIO_IN);
+        self.answered_by(frames, deadline)
+    }
+
+    pub fn ask_through(&mut self, audio_in: impl IntoIterator<Item = Frame>, deadline: Duration) -> Option<Answer<'_>> {
+        if self.is_answering() {
+            return None;
+        }
+        let frames = self.put_the_audio_in(audio_in);
+        self.put_the_question(frames, frames);
+        self.answered_by(frames, deadline)
+    }
+
+    fn put_the_audio_in(&self, audio_in: impl IntoIterator<Item = Frame>) -> usize {
+        let shared = self.region.shared();
+        let mut frames = 0;
+        for (index, frame) in audio_in.into_iter().take(MOST_FRAMES).enumerate() {
+            shared.left[index].store(frame.left.to_bits(), Relaxed);
+            shared.right[index].store(frame.right.to_bits(), Relaxed);
+            frames = index + 1;
+        }
+        frames
+    }
+
+    fn answered_by(&self, frames: usize, deadline: Duration) -> Option<Answer<'_>> {
         let started = Instant::now();
         let shared = self.region.shared();
         while shared.answered.load(Acquire) != self.asked {
@@ -72,7 +97,7 @@ impl Asker {
         Some(Answer { shared, frames })
     }
 
-    fn put_the_question(&mut self, frames: usize) {
+    fn put_the_question(&mut self, frames: usize, audio_in: usize) {
         let shared = self.region.shared();
         for (index, note) in self.kept[..self.kept_count].iter().enumerate() {
             let (frame, word) = note_words(*note);
@@ -81,6 +106,7 @@ impl Asker {
         }
         shared.notes.store(self.kept_count as u32, Relaxed);
         shared.frames.store(frames as u32, Relaxed);
+        shared.audio_in.store(audio_in as u32, Relaxed);
         shared.reset_first.store(u32::from(self.reset_first), Relaxed);
         self.kept_count = 0;
         self.reset_first = false;

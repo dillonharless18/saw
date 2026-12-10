@@ -18,6 +18,8 @@ const FRAGILE: &str = "fragile";
 const DELAYED: &str = "delayed";
 const KNOB: &str = "knob";
 const STUCK: &str = "stuck";
+const QUIETER: &str = "quieter";
+const QUIETER_AT_FIRST: f32 = 0.5;
 pub const STUCK_WINDOW_TAKES: Duration = Duration::from_secs(3);
 const A_TURN_OF_THE_KNOB: f32 = 0.5;
 pub const DELAYED_BY_FRAMES: usize = 96;
@@ -39,8 +41,9 @@ fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
         DELAYED => Ok(Box::new(Delayed { tone: Tone::new(setup), line: [Frame::SILENCE; DELAYED_BY_FRAMES], next: 0 })),
         KNOB => Ok(Box::new(Knob { tone: Tone::new(setup), edits: Vec::new() })),
         STUCK => Ok(Box::new(Stuck { tone: Tone::new(setup) })),
+        QUIETER => Ok(Box::new(Quieter { level: QUIETER_AT_FIRST })),
         _ => Err(Refused(format!(
-            "the fake format has only {TONE:?}, {LATE:?}, {FRAGILE:?}, {DELAYED:?}, {KNOB:?} and {STUCK:?}, not {name:?}"
+            "the fake format has only {TONE:?}, {LATE:?}, {FRAGILE:?}, {DELAYED:?}, {KNOB:?}, {STUCK:?} and {QUIETER:?}, not {name:?}"
         ))),
     }
 }
@@ -61,7 +64,7 @@ struct Tone {
 fn level_from(state: &[u8]) -> Result<f32, Refused> {
     let bytes: [u8; 4] = state.try_into().map_err(|_| {
         Refused(format!(
-            "the fake tone's state is 4 bytes, not {}",
+            "a fake's level is 4 bytes, not {}",
             state.len()
         ))
     })?;
@@ -69,7 +72,7 @@ fn level_from(state: &[u8]) -> Result<f32, Refused> {
     if level.is_finite() && level >= 0.0 {
         Ok(level)
     } else {
-        Err(Refused(format!("the fake tone's level cannot be {level}")))
+        Err(Refused(format!("a fake's level cannot be {level}")))
     }
 }
 
@@ -338,4 +341,35 @@ impl Plugin for Stuck {
         thread::sleep(STUCK_WINDOW_TAKES);
         Ok(())
     }
+}
+
+struct Quieter {
+    level: f32,
+}
+
+impl Plugin for Quieter {
+    fn render(&mut self, _an_effect_takes_no_notes: &[NoteAt], audio: &mut [Frame]) {
+        for frame in audio {
+            *frame = Frame { left: frame.left * self.level, right: frame.right * self.level };
+        }
+    }
+
+    fn state(&self) -> Result<Vec<u8>, Refused> {
+        Ok(self.level.to_le_bytes().to_vec())
+    }
+
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
+        self.level = level_from(state)?;
+        Ok(())
+    }
+
+    fn latency_frames(&self) -> u32 {
+        0
+    }
+
+    fn tail_frames(&self) -> u32 {
+        0
+    }
+
+    fn reset(&mut self) {}
 }

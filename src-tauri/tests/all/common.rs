@@ -4,7 +4,7 @@ use std::time::Duration;
 use saw_core::{Clip, Note, Project, Sound, TimeSignature, TrackId};
 use saw_engine::{Instrument, NoteEvent, RENDER_SAMPLE_RATE, Sequence, Stereo, create_engine};
 use saw_lib::plugin_helper::{InAHelper, started_in_a_helper};
-use saw_plugin_host::link::Helper;
+use saw_plugin_host::link::{Asker, Helper};
 use saw_plugin_host::{Deadline, Frame, Host, NoteAt, Reply, Request, Setup, fake};
 
 pub const SAMPLE_RATE: u32 = RENDER_SAMPLE_RATE;
@@ -17,7 +17,8 @@ pub const A4: u8 = 69;
 pub const C5: u8 = 72;
 pub const LOUD: u8 = 110;
 pub const FAKE_TONE: &str = "fake:tone";
-const LONG_ENOUGH_FOR_A_BUSY_MACHINE: Duration = Duration::from_secs(5);
+const FAKE_QUIETER: &str = "fake:quieter";
+pub const LONG_ENOUGH_FOR_A_BUSY_MACHINE: Duration = Duration::from_secs(5);
 
 pub fn the_helper() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_saw-plugin-helper"))
@@ -29,6 +30,16 @@ pub fn in_a_helper_with(id: &str, deadline: Deadline) -> (Helper, InAHelper) {
 
 pub fn in_a_helper(id: &str) -> (Helper, InAHelper) {
     in_a_helper_with(id, Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE))
+}
+
+pub fn an_effect_in_a_helper() -> (Helper, Asker) {
+    let (mut helper, asker) = Helper::start(the_helper(), SAMPLE_RATE).expect("the helper starts");
+    assert_eq!(helper.answer(&Request::Load { id: FAKE_QUIETER.to_string() }).expect("the helper answers"), Reply::Loaded);
+    (helper, asker)
+}
+
+pub fn a_ramp_apart_on_each_side(frames: usize) -> impl Iterator<Item = Frame> {
+    (0..frames).map(move |index| Frame { left: index as f32 / frames as f32, right: -(index as f32) / frames as f32 })
 }
 
 pub struct InThisProcess {

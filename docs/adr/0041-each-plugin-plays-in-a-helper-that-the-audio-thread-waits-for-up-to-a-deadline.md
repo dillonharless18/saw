@@ -31,6 +31,10 @@ decision 32; not checked again here).
   crash leaves nothing behind. The region holds one question (the notes
   heard since the last one, each at a frame, whether to reset first, and
   how many frames) and its answer (up to 512 frames), all as atomics.
+  For an effect, the question also carries the run's audio in, written
+  into the same frames the answer comes back in (ticket 16b): a plugin
+  renders in place, as the engine's `Effect` does (ADR 46), and an
+  instrument's run starts as silence.
   It is reached through calls into the system library written by hand,
   with no crate; it is macOS only, and a Windows link is its own module.
 - **The audio thread asks and waits, up to a deadline** (decision 32).

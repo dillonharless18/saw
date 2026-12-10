@@ -23,12 +23,12 @@ fn name_and_setup(args: &[String]) -> Result<(&str, Setup), Refused> {
     }
 }
 
-fn answered(host: &Mutex<Host>, question: Question<'_>, out: &mut [Frame]) {
+fn answered(host: &Mutex<Host>, question: Question<'_>, audio: &mut [Frame]) {
     let mut host = held(host);
     if question.reset_first {
         host.answer(Request::Reset);
     }
-    let _a_block_within_the_most_is_never_too_long = host.render(question.notes, out);
+    let _a_block_within_the_most_is_never_too_long = host.render(question.notes, audio);
 }
 
 fn held(host: &Mutex<Host>) -> MutexGuard<'_, Host> {
@@ -66,7 +66,7 @@ fn invalid_input(refused: Refused) -> io::Error {
 }
 
 fn answering_in_the_background(mut answerer: Answerer, host: Arc<Mutex<Host>>) {
-    thread::spawn(move || while answerer.answer_the_next(|question, out| answered(&host, question, out)).is_ok() {});
+    thread::spawn(move || while answerer.answer_the_next(|question, audio| answered(&host, question, audio)).is_ok() {});
 }
 
 fn said_ready(out: &mut impl Write) -> io::Result<()> {

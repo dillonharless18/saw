@@ -6,10 +6,13 @@ use saw_engine::{AudioProcessor, Sequence, create_engine};
 
 use saw_engine::Stereo;
 
-use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FAKE_TONE, LOUD, SAMPLE_RATE, TWO_CHANNELS, first_sounding, in_a_helper, project_playing};
+use saw_plugin_host::link::MOST_FRAMES;
+
+use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FAKE_TONE, LONG_ENOUGH_FOR_A_BUSY_MACHINE, LOUD, SAMPLE_RATE, TWO_CHANNELS, a_ramp_apart_on_each_side, an_effect_in_a_helper, first_sounding, in_a_helper, project_playing};
 use crate::counting::allocations_and_frees_while;
 
 const BLOCKS: usize = 40;
+const RUNS_THROUGH_THE_EFFECT: usize = 40;
 const A_SECOND_IN: u64 = SAMPLE_RATE as u64;
 const WHAT_THE_AUDIO_THREAD_RUNS: [&str; 2] = ["../crates/saw-plugin-host/src/link/asker.rs", "src/plugin_helper.rs"];
 const WHAT_BOTH_SIDES_RUN: [&str; 1] = ["../crates/saw-plugin-host/src/link/region.rs"];
@@ -41,6 +44,20 @@ fn the_audio_thread_neither_allocates_nor_frees_while_the_helper_plays_through_p
     assert_eq!(processed(&mut processor, &mut buffer), 0, "seek");
     handle.stop();
     assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
+}
+
+#[test]
+fn asking_the_helper_to_work_a_runs_audio_in_neither_allocates_nor_frees_on_the_asking_thread() {
+    let (_helper, mut asker) = an_effect_in_a_helper();
+    let mut heard = 0.0;
+    let counted = allocations_and_frees_while(|| {
+        for _ in 0..RUNS_THROUGH_THE_EFFECT {
+            let answer = asker.ask_through(a_ramp_apart_on_each_side(MOST_FRAMES), LONG_ENOUGH_FOR_A_BUSY_MACHINE).expect("an answer in time");
+            heard += answer.frames().map(|frame| frame.left).sum::<f32>();
+        }
+    });
+    assert_eq!(counted, 0);
+    assert!(heard > 0.0, "the helper answered while counted");
 }
 
 fn source(file: &str) -> String {

@@ -130,15 +130,15 @@ impl Host {
         self.answered(request).unwrap_or_else(Reply::from)
     }
 
-    pub fn render(&mut self, notes: &[NoteAt], out: &mut [Frame]) -> Result<(), BlockTooLong> {
+    pub fn render(&mut self, notes: &[NoteAt], audio: &mut [Frame]) -> Result<(), BlockTooLong> {
         let most = self.setup.most_frames_a_block;
-        if out.len() > most {
-            out.fill(Frame::SILENCE);
-            return Err(BlockTooLong { frames: out.len(), most });
+        if audio.len() > most {
+            audio.fill(Frame::SILENCE);
+            return Err(BlockTooLong { frames: audio.len(), most });
         }
         match &mut self.plugin {
-            Some(plugin) => plugin.render(notes, out),
-            None => out.fill(Frame::SILENCE),
+            Some(plugin) => plugin.render(notes, audio),
+            None => audio.fill(Frame::SILENCE),
         }
         Ok(())
     }

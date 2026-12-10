@@ -13,6 +13,7 @@ pub(crate) struct Shared {
     pub frames: AtomicU32,
     pub notes: AtomicU32,
     pub reset_first: AtomicU32,
+    pub audio_in: AtomicU32,
     pub note_frames: [AtomicU32; MOST_NOTES],
     pub note_words: [AtomicU32; MOST_NOTES],
     pub left: [AtomicU32; MOST_FRAMES],

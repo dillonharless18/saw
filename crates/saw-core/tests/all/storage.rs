@@ -74,7 +74,7 @@ fn song_folder(test: &str) -> PathBuf {
 }
 
 fn says(from: storage::Speaker, text: &str) -> storage::ChatEntry {
-    storage::ChatEntry { from, text: text.to_string(), proposal: None, settings: Vec::new(), steps: Vec::new(), app: None }
+    storage::ChatEntry::said(from, text)
 }
 
 fn file_names_in(folder: &Path) -> Vec<String> {

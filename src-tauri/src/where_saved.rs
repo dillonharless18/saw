@@ -73,14 +73,7 @@ mod tests {
     const CLEARED: &[ChatEntry] = &[];
 
     fn a_question() -> Vec<ChatEntry> {
-        vec![ChatEntry {
-            from: Speaker::User,
-            text: "what is here?".to_string(),
-            proposal: None,
-            settings: Vec::new(),
-            steps: Vec::new(),
-            app: None,
-        }]
+        vec![ChatEntry::said(Speaker::User, "what is here?")]
     }
 
     fn song() -> PathBuf {

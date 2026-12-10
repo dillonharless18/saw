@@ -713,7 +713,7 @@ mod tests {
     }
 
     fn a_card_for(id: u32) -> Vec<ChatEntry> {
-        vec![ChatEntry { from: Speaker::Claude, text: "Here.".to_string(), proposal: Some(PastProposal::SetAside { id }), settings: Vec::new(), steps: Vec::new(), app: None }]
+        vec![ChatEntry { proposal: Some(PastProposal::SetAside { id }), ..ChatEntry::said(Speaker::Claude, "Here.") }]
     }
 
     fn kept_in(folder: &Path) -> Vec<(u32, WhySetAside)> {

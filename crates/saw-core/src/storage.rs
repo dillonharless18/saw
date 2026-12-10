@@ -1738,6 +1738,12 @@ pub struct ChatEntry {
     pub app: Option<String>,
 }
 
+impl ChatEntry {
+    pub fn said(from: Speaker, text: &str) -> Self {
+        Self { from, text: text.to_string(), proposal: None, settings: Vec::new(), steps: Vec::new(), app: None }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "lowercase", try_from = "PastProposalFile")]
 pub enum PastProposal {

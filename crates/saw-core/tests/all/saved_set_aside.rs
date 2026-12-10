@@ -17,7 +17,7 @@ fn song_folder(test: &str) -> PathBuf {
 }
 
 fn says(from: Speaker, text: &str) -> ChatEntry {
-    ChatEntry { from, text: text.to_string(), proposal: None, settings: Vec::new(), steps: Vec::new(), app: None }
+    ChatEntry::said(from, text)
 }
 
 fn carding(proposal: PastProposal) -> ChatEntry {

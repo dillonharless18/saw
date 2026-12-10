@@ -1,4 +1,4 @@
-use saw_mcp::{CHANGE_CLIP, CHANGE_TRACK, INSTRUCTIONS, LAST_PROPOSAL, LIST_PROPOSALS, PROJECT_OVERVIEW, READ_BARS, SELECTION_AND_VIEW, SET_PROJECT, tools};
+use saw_mcp::{CHANGE_CLIP, CHANGE_TRACK, INSTRUCTIONS, LAST_PROPOSAL, LIST_PROPOSALS, PROJECT_OVERVIEW, READ_BARS, SELECTION_AND_VIEW, SET_PROJECT, TRANSFORM_NOTES, tools};
 
 const MOST_CHARS_AN_APP_KEEPS: usize = 4_096;
 const NAMES_OF_MODELS_AND_COMPANIES: [&str; 8] = ["Claude", "Anthropic", "GPT", "OpenAI", "Gemini", "Google", "Cursor", "Llama"];
@@ -42,4 +42,14 @@ fn the_reading_tools_only_read_and_only_the_track_and_clip_changes_can_delete() 
         assert_eq!(said.read_only_hint, Some(reads), "{}", tool.name);
         assert_eq!(said.destructive_hint, Some(can_delete), "{}", tool.name);
     }
+}
+
+#[test]
+fn transform_notes_tells_outside_apps_velocity_is_softer_or_harder_and_louder_is_the_fader() {
+    let transform_notes = description_of(TRANSFORM_NOTES);
+    assert!(!transform_notes.contains("make these louder"));
+    assert!(transform_notes.contains("(\"make these softer\")"));
+    assert!(transform_notes.contains(
+        "Velocity is for \"softer\" or \"harder\"; a plain \"quieter\" or \"louder\" means the track's fader, with mix_track."
+    ));
 }

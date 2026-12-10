@@ -16,4 +16,4 @@ pub use instructions::INSTRUCTIONS;
 pub use opened::{CHANGE_HELD, Opened, another_project_opened};
 pub use permission::{Connection, Listed, asking_in_words, not_let_in_words};
 pub use server::{OpenSession, SawMcp, VERSIONS, saw_info, serve};
-pub use tools::{CHANGE_CLIP, CHANGE_TRACK, LAST_PROPOSAL, LIST_PROPOSALS, MIX_TRACK, PROJECT_OVERVIEW, READ_BARS, SELECTION_AND_VIEW, SET_NOTES_BEHIND, SET_PROJECT, SET_VIEW, tools};
+pub use tools::{CHANGE_CLIP, CHANGE_TRACK, LAST_PROPOSAL, LIST_PROPOSALS, MIX_TRACK, PROJECT_OVERVIEW, READ_BARS, SELECTION_AND_VIEW, SET_NOTES_BEHIND, SET_PROJECT, SET_VIEW, TRANSFORM_NOTES, tools};

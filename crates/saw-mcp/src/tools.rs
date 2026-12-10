@@ -52,11 +52,12 @@ false the copies replace the notes that start in the bars they land on; with on_
 variation and summary as for write_notes.";
 
 const TRANSFORM_NOTES_SAYS: &str = "Propose a change to some notes without writing them out: target \"selection\" for \
-the notes the user has selected in SAW (\"make these louder\"), or target \"bars\" for the notes on one track that start \
+the notes the user has selected in SAW (\"make these softer\"), or target \"bars\" for the notes on one track that start \
 in bars start_bar to end_bar; and an operation with its value. transpose (semitones), quantise or snap_ends \
 (step), set_velocity (velocity 1 to 127), scale_velocity (percent), change_velocity (velocity, negative for softer), \
 move, set_length or change_length (step and count, negative for earlier or shorter), scale_length (percent), shift_pad on \
-a drum kit (count). While your proposal is open it changes the notes as you have proposed them. summary as for \
+a drum kit (count). Velocity is for \"softer\" or \"harder\"; a plain \"quieter\" or \"louder\" means the \
+track's fader, with mix_track. While your proposal is open it changes the notes as you have proposed them. summary as for \
 write_notes.";
 
 const FINISH_PROPOSAL_SAYS: &str = "Say your open proposal is complete. It stays open for the user to accept or reject; \

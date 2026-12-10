@@ -51,6 +51,14 @@ describe("renaming a clip by hand", () => {
     await waitFor(() => expect(nameBox()).toBeNull());
   });
 
+  it("marks the block being renamed, which the double-click also selected, and no other", async () => {
+    const { user } = await renderApp();
+
+    await openTheNameBoxOf(user, 1);
+
+    expect(blocksInTheStrip().map((block) => block.className)).toEqual(["clip-block", "clip-block is-selected is-renaming"]);
+  });
+
   it("sends nothing on Escape, and closes the box", async () => {
     const { bridge, user } = await renderApp();
 

@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 use objc2::encode::Encode;
 use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
 use objc2::{MainThreadMarker, sel};
-use objc2_app_kit::{NSApplication, NSApplicationTerminateReply};
+use objc2_app_kit::{NSApplication, NSApplicationTerminateReply, NSRequestUserAttentionType};
 use tauri::{AppHandle, Manager};
 
 use super::ToMacos;
@@ -59,30 +59,29 @@ fn should_terminate_types() -> String {
     )
 }
 
-extern "C" fn application_should_terminate(_: &AnyObject, _: Sel, _: &NSApplication) -> NSApplicationTerminateReply {
+extern "C" fn application_should_terminate(_: &AnyObject, _: Sel, application: &NSApplication) -> NSApplicationTerminateReply {
     let Some(app) = APP.get() else {
         return terminate_reply(ToMacos::QuitNow);
     };
     let to_macos = super::macos_asked(app);
     if super::comes_forward(to_macos) {
-        bring_forward(app);
+        bring_forward(app, application);
     }
     terminate_reply(to_macos)
 }
 
-fn bring_forward(app: &AppHandle) {
-    let Some(mtm) = MainThreadMarker::new() else {
-        return;
-    };
-    let application = NSApplication::sharedApplication(mtm);
+fn bring_forward(app: &AppHandle, application: &NSApplication) {
     application.unhide(None);
     for window in app.webview_windows().values() {
-        if let Err(error) = window.unminimize().and_then(|()| window.show()) {
-            eprintln!("the window was not brought forward for the quit prompt: {error}");
+        for brought in [window.unminimize(), window.show()] {
+            if let Err(error) = brought {
+                eprintln!("the window was not brought forward for the quit prompt: {error}");
+            }
         }
     }
     #[allow(deprecated)]
     application.activateIgnoringOtherApps(true);
+    application.requestUserAttention(NSRequestUserAttentionType::CriticalRequest);
 }
 
 fn terminate_reply(to_macos: ToMacos) -> NSApplicationTerminateReply {

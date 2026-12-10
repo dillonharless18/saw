@@ -12,6 +12,7 @@ import {
   type TrackSetting,
   type TrackView,
 } from "./bridge";
+import { curveSetsIt, followed, type Followed } from "./automation";
 import { Fader } from "./Fader";
 import { MasterRow, type MasterRowProps } from "./MasterRow";
 import { ReverbRow, type ReverbRowProps } from "./ReverbRow";
@@ -30,6 +31,7 @@ export interface TrackListProps {
   shown: number | null;
   othersShown: boolean;
   restVolume: number;
+  playheadTick: Tick;
   proposed: readonly number[];
   sounds: readonly SoundView[];
   plugins: PluginsView;
@@ -357,11 +359,16 @@ function ClipsOverview({ track, lengthTicks, ticksPerBar, selectedClip, onShowCl
 interface TrackMixProps {
   track: TrackView;
   restVolume: number;
+  playheadTick: Tick;
   onTrackSetting: TrackListProps["onTrackSetting"];
   sliders: TrackSliders;
 }
 
-function TrackMix({ track, restVolume, onTrackSetting, sliders }: TrackMixProps) {
+function TrackMix({ track, restVolume, playheadTick, onTrackSetting, sliders }: TrackMixProps) {
+  const volume = followed(track.volume, track.volumeCurve, playheadTick);
+  const pan = followed(track.pan, track.panCurve, playheadTick);
+  const send = followed(track.reverbSend, track.reverbSendCurve, playheadTick);
+  const setBy = ({ byCurve }: Followed, setting: string) => (byCurve ? curveSetsIt(`${track.name}\u2019s ${setting}`) : undefined);
   return (
     <div className="track-mix" role="group" aria-label={`${track.name}: mix`}>
       <Switch
@@ -382,7 +389,8 @@ function TrackMix({ track, restVolume, onTrackSetting, sliders }: TrackMixProps)
         name={`${track.name}: volume`}
         label="Vol"
         title={() => `${track.name}\u2019s volume: all the way up is as written. Option-click to put it back there.`}
-        volume={track.volume}
+        setBy={setBy(volume, "volume")}
+        volume={volume.value}
         restVolume={restVolume}
         onVolume={(volume) => onTrackSetting(track.id, { type: "volume", volume })}
       />
@@ -393,7 +401,8 @@ function TrackMix({ track, restVolume, onTrackSetting, sliders }: TrackMixProps)
           min={-HARD_SIDE}
           max={HARD_SIDE}
           rest={PAN_CENTRE}
-          value={track.pan}
+          value={pan.value}
+          setBy={setBy(pan, "pan")}
           readout={panInWords}
           title={(readout) => `${track.name}\u2019s pan: ${readout}. Option-click to centre it.`}
           onChange={(pan) => sliders.onPan(track.id, pan)}
@@ -408,7 +417,8 @@ function TrackMix({ track, restVolume, onTrackSetting, sliders }: TrackMixProps)
           min={NOTHING_SENT}
           max={MOST_SENT}
           rest={NOTHING_SENT}
-          value={track.reverbSend}
+          value={send.value}
+          setBy={setBy(send, "reverb send")}
           readout={String}
           title={(readout) => `${track.name}\u2019s reverb send: ${readout}. Option-click to send nothing.`}
           onChange={(send) => sliders.onSend(track.id, send)}
@@ -495,7 +505,7 @@ function RowTools({ name, several, onDuplicate, onStartRename, onDelete }: RowTo
 interface TrackRowProps
   extends Pick<
       TrackListProps,
-      "restVolume" | "sounds" | "plugins" | "onRename" | "onSound" | "onGlide" | "onOpenPlugin" | "onTrackSetting" | "sliders" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip"
+      "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onGlide" | "onOpenPlugin" | "onTrackSetting" | "sliders" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip"
     >,
     Pick<TrackHeadProps, "track" | "isShown" | "isProposed" | "isRenaming" | "onStartRename" | "onRenamed"> {
   several: boolean;
@@ -511,6 +521,7 @@ function TrackRow({
   allShown,
   isRenaming,
   restVolume,
+  playheadTick,
   onShow,
   onDuplicate,
   onDelete,
@@ -539,7 +550,7 @@ function TrackRow({
         selectedClip={selectedClip}
         onShowClip={(clip) => onShowClip(track.id, clip)}
       />
-      <TrackMix track={track} restVolume={restVolume} onTrackSetting={onTrackSetting} sliders={sliders} />
+      <TrackMix track={track} restVolume={restVolume} playheadTick={playheadTick} onTrackSetting={onTrackSetting} sliders={sliders} />
       <div className="track-tools">
         {several && <BehindSwitches track={track} allShown={allShown} onTrackSetting={onTrackSetting} />}
         {!isRenaming && (
@@ -561,6 +572,7 @@ export function TrackList({
   shown,
   othersShown,
   restVolume,
+  playheadTick,
   proposed,
   sounds,
   plugins,
@@ -605,6 +617,7 @@ export function TrackList({
             several={several}
             allShown={othersShown}
             restVolume={restVolume}
+            playheadTick={playheadTick}
             sounds={sounds}
             plugins={plugins}
             lengthTicks={lengthTicks}

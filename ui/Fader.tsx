@@ -8,12 +8,13 @@ interface FaderProps {
   name: string;
   label: string;
   title(readout: string): string;
+  setBy?(readout: string): string;
   volume: number;
   restVolume: number;
   onVolume(volume: number): Promise<void>;
 }
 
-export function Fader({ name, label, title, volume, restVolume, onVolume }: FaderProps) {
+export function Fader({ name, label, title, setBy, volume, restVolume, onVolume }: FaderProps) {
   return (
     <Slider
       name={name}
@@ -24,6 +25,7 @@ export function Fader({ name, label, title, volume, restVolume, onVolume }: Fade
       value={(volume / restVolume) * FADER_STEPS}
       readout={(steps) => `${steps}%`}
       title={title}
+      setBy={setBy}
       onChange={(steps) => onVolume((steps / FADER_STEPS) * restVolume)}
     />
   );

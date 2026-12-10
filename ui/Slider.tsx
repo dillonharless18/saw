@@ -20,6 +20,7 @@ export interface SliderProps {
   value: number;
   readout(value: number): string;
   title(readout: string): string;
+  setBy?(readout: string): string;
   onChange(value: number): Promise<void>;
   onDragStart?(): void;
   onDragEnd?(): void;
@@ -31,7 +32,7 @@ const PRIMARY_BUTTON_HELD = 1;
 const opensAMenu = (event: ReactMouseEvent) => event.button !== PRIMARY_BUTTON || event.ctrlKey;
 
 export function Slider(props: SliderProps) {
-  const { name, label, min, max, rest, value, readout, title } = props;
+  const { name, label, min, max, rest, value, readout, title, setBy } = props;
   const range = { min, max };
   const [pending, setPending] = useState<number | null>(null);
   const [held, setHeld] = useState(false);
@@ -40,7 +41,8 @@ export function Slider(props: SliderProps) {
   const endUnfinishedDrag = useRef<(() => void) | null>(null);
   const latestProps = useRef(props);
   latestProps.current = props;
-  const shown = pending ?? nearestStep(range, value);
+  const setElsewhere = setBy !== undefined;
+  const shown = setElsewhere ? nearestStep(range, value) : (pending ?? nearestStep(range, value));
 
   const showProjectOnceCaughtUp = () => {
     const ask = latestAsk.current;
@@ -93,7 +95,7 @@ export function Slider(props: SliderProps) {
   };
 
   const onMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (opensAMenu(event)) return;
+    if (opensAMenu(event) || setElsewhere) return;
     event.preventDefault();
     endUnfinishedDrag.current?.();
     if (event.altKey) {
@@ -107,8 +109,12 @@ export function Slider(props: SliderProps) {
   };
 
   useEffect(() => () => endUnfinishedDrag.current?.(), []);
+  useEffect(() => {
+    if (setElsewhere) endUnfinishedDrag.current?.();
+  }, [setElsewhere]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (setElsewhere) return;
     const to = stepForKey(range, shown, event);
     if (to === null) return;
     event.preventDefault();
@@ -120,7 +126,7 @@ export function Slider(props: SliderProps) {
 
   const slider = (
     <div
-      className="slider"
+      className={setElsewhere ? "slider slider-set-elsewhere" : "slider"}
       role="slider"
       tabIndex={0}
       aria-label={name}
@@ -129,7 +135,8 @@ export function Slider(props: SliderProps) {
       aria-valuenow={shown}
       aria-valuetext={shownReadout}
       aria-orientation="horizontal"
-      title={held ? undefined : title(shownReadout)}
+      aria-readonly={setElsewhere || undefined}
+      title={held ? undefined : (setBy ?? title)(shownReadout)}
       style={{ "--slider-end-inset": `${SLIDER_END_INSET}px` } as CSSProperties}
       onMouseDown={onMouseDown}
       onKeyDown={onKeyDown}

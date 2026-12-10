@@ -31,6 +31,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     shown: SYNTH,
     othersShown: true,
     restVolume: REST_VOLUME,
+    playheadTick: 0,
     proposed: [],
     sounds: SOUNDS,
     plugins: { scanning: false, found: [], missing: [] },

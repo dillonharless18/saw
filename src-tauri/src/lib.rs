@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use saw_core::{
-    BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Cycling, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, CountInSwitch, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
+    Automated, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, Cycling, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, CountInSwitch, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -103,6 +103,7 @@ struct ProjectView {
     count_in_on: bool,
     record_snap: bool,
     master_volume: u8,
+    master_volume_curve: Vec<CurvePointView>,
     reverb_size: u8,
     reverb_mix: u8,
     rest_volume: f32,
@@ -367,14 +368,30 @@ struct TrackView {
     sound: &'static str,
     glide_ms: u32,
     pan: i8,
+    pan_curve: Vec<CurvePointView>,
     reverb_send: u8,
+    reverb_send_curve: Vec<CurvePointView>,
     muted: bool,
     soloed: bool,
     volume: f32,
+    volume_curve: Vec<CurvePointView>,
     shown_on_others: bool,
     shows_others: bool,
     plugin: Option<String>,
     clips: Vec<ClipView>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CurvePointView {
+    tick: u64,
+    value: f32,
+}
+
+impl CurvePointView {
+    fn all_of(curve: &Curve) -> Vec<Self> {
+        curve.points().iter().map(|point| CurvePointView { tick: point.tick, value: point.value }).collect()
+    }
 }
 
 #[derive(Serialize)]
@@ -433,10 +450,13 @@ impl TrackView {
             sound: track.kind.word(),
             glide_ms: track.glide_time.ms(),
             pan: track.pan.towards_the_right(),
+            pan_curve: CurvePointView::all_of(&track.automation.pan),
             reverb_send: track.reverb_send.percent(),
+            reverb_send_curve: CurvePointView::all_of(&track.automation.reverb_send),
             muted: track.muted,
             soloed: track.soloed,
             volume: track.volume,
+            volume_curve: CurvePointView::all_of(&track.automation.volume),
             shown_on_others: track.shown_on_others,
             shows_others: track.shows_others,
             plugin: track.instrument.as_ref().map(|plugin| plugin.id.clone()),
@@ -607,6 +627,7 @@ impl ProjectView {
             count_in_on: project.count_in().is_on(),
             record_snap: project.record_snap(),
             master_volume: project.master_volume(),
+            master_volume_curve: project.curve(Automated::MasterVolume).map(CurvePointView::all_of).unwrap_or_default(),
             reverb_size: project.reverb(ReverbPart::Size),
             reverb_mix: project.reverb(ReverbPart::Mix),
             rest_volume: REST_VOLUME,
@@ -1532,7 +1553,7 @@ pub fn run() {
 mod tests {
     use super::*;
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json, rewrite_bar_1};
-    use saw_core::{Clip, ClipPlacement, NotesWrite, TrackChange, Transform, TransformTarget};
+    use saw_core::{Clip, ClipPlacement, CurveEdit, NotesWrite, TrackChange, Transform, TransformTarget};
 
     fn edit(json: &str) -> Result<Command, String> {
         Command::try_from(serde_json::from_str::<CommandDto>(json).expect("the page's words for an edit"))
@@ -1938,7 +1959,7 @@ mod tests {
         assert_eq!(
             keys_of(&project),
             [
-                "countInOn", "cycleOn", "cycleRange", "doneSteps", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterVolume", "metronomeOn", "notes", "othersShown", "pads", "proposal",
+                "countInOn", "cycleOn", "cycleRange", "doneSteps", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "proposal",
                 "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "reverbMix", "reverbSize", "setAside", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
                 "tracks", "unsaved",
             ]
@@ -1947,7 +1968,10 @@ mod tests {
         assert_eq!(keys_of(&project["cycleRange"]), ["endTick", "startTick"]);
         assert_eq!(
             keys_of(&project["tracks"][0]),
-            ["clips", "glideMs", "id", "muted", "name", "pan", "plugin", "reverbSend", "shownOnOthers", "showsOthers", "soloed", "sound", "volume"]
+            [
+                "clips", "glideMs", "id", "muted", "name", "pan", "panCurve", "plugin", "reverbSend", "reverbSendCurve", "shownOnOthers", "showsOthers", "soloed", "sound", "volume",
+                "volumeCurve",
+            ]
         );
         assert!(project["tracks"][0]["plugin"].is_null());
         assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["endTick", "id", "kind", "lengthTicks", "loopEndTick", "name", "offsetTicks", "startTick", "waveform"]);
@@ -1958,6 +1982,23 @@ mod tests {
             ["clipId", "durationTicks", "noteId", "pitch", "startTick", "trackId", "velocity"]
         );
         assert!(project["key"].is_null() && project["proposal"].is_null() && project["redoStep"].is_null());
+    }
+
+    #[test]
+    fn a_curve_reaches_the_page_as_its_points_in_the_settings_own_units() {
+        let mut session = demo_session();
+        let track = session.project().tracks()[0].id;
+        let add = |of, tick, value| Command::EditCurve { of, edit: CurveEdit::Add { tick, value } };
+        session
+            .edit(vec![add(Automated::Pan(track), 0, -100.0), add(Automated::Pan(track), 3_840, 50.0), add(Automated::MasterVolume, 960, 20.0)])
+            .expect("the points are added");
+
+        let project = page_json(ProjectView::of(&session));
+
+        assert_eq!(project["tracks"][0]["panCurve"], serde_json::json!([{ "tick": 0, "value": -100.0 }, { "tick": 3_840, "value": 50.0 }]));
+        assert_eq!(project["masterVolumeCurve"], serde_json::json!([{ "tick": 960, "value": 20.0 }]));
+        assert_eq!(project["tracks"][0]["volumeCurve"], serde_json::json!([]));
+        assert_eq!(project["tracks"][0]["reverbSendCurve"], serde_json::json!([]));
     }
 
     #[test]

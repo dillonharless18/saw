@@ -13,6 +13,11 @@ export interface PluginsView {
 
 export type Tick = number;
 
+export interface CurvePoint {
+  tick: Tick;
+  value: number;
+}
+
 export type Pitch = number;
 
 export type PitchClass = number;
@@ -73,6 +78,7 @@ export interface ProjectView {
   countInOn: boolean;
   recordSnap: boolean;
   masterVolume: number;
+  masterVolumeCurve: CurvePoint[];
   reverbSize: number;
   reverbMix: number;
   restVolume: FaderLevel;
@@ -114,10 +120,13 @@ export interface TrackView {
   sound: Sound;
   glideMs: number;
   pan: number;
+  panCurve: CurvePoint[];
   reverbSend: number;
+  reverbSendCurve: CurvePoint[];
   muted: boolean;
   soloed: boolean;
   volume: FaderLevel;
+  volumeCurve: CurvePoint[];
   shownOnOthers: boolean;
   showsOthers: boolean;
   plugin: string | null;

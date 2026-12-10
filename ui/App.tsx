@@ -42,6 +42,7 @@ import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
 import { pluginPicked, soundPicked, type SoundChoice } from "./soundMenu";
 import { masterSlider } from "./masterSlider";
+import { followed } from "./automation";
 import { reverbSliders } from "./reverbSliders";
 import { useLiveSlider } from "./useLiveSlider";
 import { trackSliders } from "./trackSliders";
@@ -934,7 +935,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const slider = useLiveSlider({ bridge, showSetting, editOrSay });
   const { masterVolume, reverbSize, reverbMix } = mixOf(whole);
-  const master = useMemo(() => masterSlider(masterVolume, slider), [masterVolume, slider]);
+  const { value: masterShown, byCurve: masterByCurve } = followed(masterVolume, whole?.masterVolumeCurve ?? [], playheadTick);
+  const master = useMemo(() => masterSlider({ value: masterShown, byCurve: masterByCurve }, slider), [masterShown, masterByCurve, slider]);
   const reverb = useMemo(() => reverbSliders(reverbSize, reverbMix, slider), [reverbSize, reverbMix, slider]);
   const sliders = useMemo(() => trackSliders(slider), [slider]);
 
@@ -1476,6 +1478,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           {shown && whole && (
             <TrackList
               tracks={whole.tracks}
+              playheadTick={playheadTick}
               shown={shown.trackId}
               othersShown={whole.othersShown}
               restVolume={whole.restVolume}

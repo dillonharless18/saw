@@ -4,12 +4,13 @@ export const MASTER_AT_REST = 100;
 
 export interface MasterRowProps {
   volume: number;
+  setBy?(readout: string): string;
   onVolume(percent: number): Promise<void>;
   onDragStart(): void;
   onDragEnd(): void;
 }
 
-export function MasterRow({ volume, onVolume, onDragStart, onDragEnd }: MasterRowProps) {
+export function MasterRow({ volume, setBy, onVolume, onDragStart, onDragEnd }: MasterRowProps) {
   return (
     <div className="bus-row" role="group" aria-label="Master">
       <span className="bus-name">Master</span>
@@ -22,6 +23,7 @@ export function MasterRow({ volume, onVolume, onDragStart, onDragEnd }: MasterRo
         value={volume}
         readout={(percent) => `${percent}%`}
         title={() => "The master volume turns everything you hear down: all the way up is as written. Option-click to put it back there."}
+        setBy={setBy}
         onChange={onVolume}
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}

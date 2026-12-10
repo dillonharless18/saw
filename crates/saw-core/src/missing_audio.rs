@@ -39,41 +39,44 @@ fn listed(clips: &[SilentClip]) -> String {
 }
 
 fn silent_clips<'a>(project: &'a Project, missing: &'a MissingAudio) -> Vec<SilentClip<'a>> {
+    let mut named = BTreeSet::new();
     project
         .tracks()
         .iter()
         .flat_map(|track| project.clips_on(track))
-        .filter(|on| missing.silences(on.clip))
+        .filter(|on| missing.silences(on.clip) && named.insert(on.placement.clip))
         .filter_map(|on| Some(SilentClip { name: on.clip.name(), file: &on.clip.audio_source()?.file }))
         .collect()
 }
 
-pub fn missing_audio_notice(project: &Project, missing: &MissingAudio) -> Option<String> {
-    match silent_clips(project, missing).as_slice() {
+struct NoticeWords {
+    silent_alone: &'static str,
+    silent_together: &'static str,
+    put_back_and: &'static str,
+}
+
+fn notice(clips: &[SilentClip], words: NoticeWords) -> Option<String> {
+    let NoticeWords { silent_alone, silent_together, put_back_and } = words;
+    match clips {
         [] => None,
         [only] => Some(format!(
-            "The audio clip “{}” is silent: its file {} is missing or cannot be read. Put it back in the project folder and open the project again.",
+            "The audio clip “{}” is {silent_alone}: its file {} is missing or cannot be read. Put it back in the project folder and {put_back_and}.",
             only.name, only.file
         )),
         many => Some(format!(
-            "{} audio clips are silent because their files are missing or cannot be read: {}. Put them back in the project folder and open the project again.",
+            "{} audio clips are {silent_together} because their files are missing or cannot be read: {}. Put them back in the project folder and {put_back_and}.",
             many.len(),
             listed(many)
         )),
     }
 }
 
+pub fn missing_audio_notice(project: &Project, missing: &MissingAudio) -> Option<String> {
+    let words = NoticeWords { silent_alone: "silent", silent_together: "silent", put_back_and: "open the project again" };
+    notice(&silent_clips(project, missing), words)
+}
+
 pub fn missing_audio_in_export_notice(project: &Project, missing: &MissingAudio) -> Option<String> {
-    match silent_clips(project, missing).as_slice() {
-        [] => None,
-        [only] => Some(format!(
-            "The audio clip “{}” is silent in its stem: its file {} is missing or cannot be read. Put it back in the project folder and export again.",
-            only.name, only.file
-        )),
-        many => Some(format!(
-            "{} audio clips are silent in their stems because their files are missing or cannot be read: {}. Put them back in the project folder and export again.",
-            many.len(),
-            listed(many)
-        )),
-    }
+    let words = NoticeWords { silent_alone: "silent in its stem", silent_together: "silent in their stems", put_back_and: "export again" };
+    notice(&silent_clips(project, missing), words)
 }

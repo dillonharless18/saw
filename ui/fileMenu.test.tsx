@@ -114,7 +114,6 @@ describe("Export to Logic", () => {
     act(() => bridge.finishExport(finished));
 
     expect(notice()).toBe(finished);
-    expect(notice()).toContain("“Take 2”");
   });
 
   it("keeps the finished notice when the export finishes before the exporting reply arrives", async () => {

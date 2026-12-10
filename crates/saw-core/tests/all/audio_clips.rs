@@ -386,6 +386,18 @@ fn the_export_notice_names_every_silent_clip_in_track_order() {
 }
 
 #[test]
+fn a_silent_clip_placed_twice_is_named_once_in_either_notice() {
+    let mut with = a_take_on_an_audio_track();
+    with.project.place_clip(with.vocals, with.take, 0);
+
+    assert_eq!(
+        missing_audio_in_export_notice(&with.project, &take_missing()).as_deref(),
+        Some("The audio clip “take 2” is silent in its stem: its file audio/take 2.wav is missing or cannot be read. Put it back in the project folder and export again.")
+    );
+    assert!(missing_audio_notice(&with.project, &take_missing()).unwrap().starts_with("The audio clip “take 2” is silent:"));
+}
+
+#[test]
 fn no_export_notice_when_no_clip_names_a_missing_file() {
     let with = a_take_on_an_audio_track();
 

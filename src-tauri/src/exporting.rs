@@ -159,8 +159,7 @@ struct AudioToRender {
 }
 
 fn audio_at_the_render_rate(project: &Project, project_folder: Option<&Path>) -> AudioToRender {
-    let files = AudioPool::new(RENDER_SAMPLE_RATE);
-    let files = project_folder.map_or(files, |project_folder| audio_read_for(project, project_folder, RENDER_SAMPLE_RATE));
+    let files = project_folder.map_or_else(|| AudioPool::new(RENDER_SAMPLE_RATE), |project_folder| audio_read_for(project, project_folder, RENDER_SAMPLE_RATE));
     AudioToRender {
         regions: audio_regions(project, RENDER_SAMPLE_RATE, |id| files.buffer(id)),
         missing: audio_missing(project, |id| files.buffer(id).is_some()),
@@ -480,6 +479,22 @@ mod tests {
         assert!(vox_stem[..BAR_FRAMES_AT_120_BPM].iter().any(|frame| frame.left > TAKE_LEVEL / 2.0), "bar 1 is heard");
         assert!(vox_stem[BAR_FRAMES_AT_120_BPM..].iter().all(|frame| *frame == Stereo::SILENCE), "the missing clip's bar is silent");
         assert_eq!(std::fs::read(folder.join("02 Gtr.wav")).unwrap(), wav_file(&as_it_was[1].frames, as_it_was[1].sample_rate));
+    }
+
+    #[test]
+    fn an_audio_file_that_cannot_be_decoded_leaves_its_stem_silent_and_the_notice_names_its_clip() {
+        let project_folder = scratch("undecodable-project").with_file_name("Song.saw");
+        let mut project = two_bars();
+        add_audio_track_from_bar_2(&mut project, "Vox", a_second_of_audio_at_cd_rate(&project_folder, VOX));
+        let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
+        saved_in(&state, &project_folder);
+        std::fs::write(storage::audio_file_in(&project_folder, VOX), b"not a wav").unwrap();
+        let folder = scratch("undecodable");
+
+        let notice = export_into(&state, &folder, "Song").unwrap();
+
+        assert!(notice.ends_with("is silent in its stem: its file audio/Vox.wav is missing or cannot be read. Put it back in the project folder and export again."), "{notice}");
+        assert!(frames_read_back(&folder.join("01 Vox.wav")).iter().all(|frame| *frame == Stereo::SILENCE));
     }
 
     #[test]

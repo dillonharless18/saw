@@ -166,23 +166,19 @@ describe("Claude's use of the Lyrics list, as it asks for it", () => {
   });
 
   it("says which field is wrong, checking the operation, then the card, then the version", () => {
-    const refusalFor = (input: object) => {
-      const checked: object = lyricsListAsked(input);
-      return "refusal" in checked ? checked.refusal : null;
-    };
-    const operation = 'INVALID_INPUT: operation must be "list", "read" or "make_current".';
-    const card = "INVALID_INPUT: card must be a lyrics card's number, as list gives it.";
-    const savedVersion = "INVALID_INPUT: version must be 0 for your original or a saved version's number: -1, the current words, is current already.";
-    const anyVersion = "INVALID_INPUT: version must be -1 for the user's current words, 0 for your original, or a saved version's number.";
-    expect(refusalFor({ operation: "delete", card: 0, version: "x" })).toBe(operation);
-    expect(refusalFor({ card: 1, version: 0 })).toBe(operation);
-    expect(refusalFor({ operation: "read", card: 0, version: "x" })).toBe(card);
-    expect(refusalFor({ operation: "make_current", card: "1", version: 0 })).toBe(card);
-    expect(refusalFor({ operation: "make_current", card: 1, version: 0.5 })).toBe(savedVersion);
-    expect(refusalFor({ operation: "make_current", card: 1, version: -2 })).toBe(savedVersion);
-    expect(refusalFor({ operation: "read", card: 1, version: -2 })).toBe(anyVersion);
-    expect(refusalFor({ operation: "read", card: 1 })).toBe(anyVersion);
-    expect(refusalFor({ operation: "read", card: 1, version: 3 })).toBeNull();
+    const operation = { refusal: 'INVALID_INPUT: operation must be "list", "read" or "make_current".' };
+    const card = { refusal: "INVALID_INPUT: card must be a lyrics card's number, as list gives it." };
+    const savedVersion = { refusal: "INVALID_INPUT: version must be 0 for your original or a saved version's number: -1, the current words, is current already." };
+    const anyVersion = { refusal: "INVALID_INPUT: version must be -1 for the user's current words, 0 for your original, or a saved version's number." };
+    expect(lyricsListAsked({ operation: "delete", card: 0, version: "x" })).toEqual(operation);
+    expect(lyricsListAsked({ card: 1, version: 0 })).toEqual(operation);
+    expect(lyricsListAsked({ operation: "read", card: 0, version: "x" })).toEqual(card);
+    expect(lyricsListAsked({ operation: "make_current", card: "1", version: 0 })).toEqual(card);
+    expect(lyricsListAsked({ operation: "make_current", card: 1, version: 0.5 })).toEqual(savedVersion);
+    expect(lyricsListAsked({ operation: "make_current", card: 1, version: -2 })).toEqual(savedVersion);
+    expect(lyricsListAsked({ operation: "read", card: 1, version: -2 })).toEqual(anyVersion);
+    expect(lyricsListAsked({ operation: "read", card: 1 })).toEqual(anyVersion);
+    expect(lyricsListAsked({ operation: "read", card: 1, version: 3 })).toEqual({ request: { operation: "read", card: 1, version: 3 } });
   });
 });
 

@@ -146,13 +146,18 @@ mod tests {
     }
 
     #[test]
-    fn a_buffer_with_samples_is_filled_only_as_far_as_the_frames_asked_and_its_room() {
+    fn a_buffer_with_samples_is_filled_no_further_than_its_room() {
         let mut audio_in = holding_a_block();
         let mut samples = [9.0_f32; FRAMES];
         let mut buffer = buffer_over(samples.as_mut_ptr().cast(), 3 * BYTES_A_SAMPLE);
         audio_in.give(1, &mut buffer, FRAMES);
         assert_eq!(samples, [-0.25, -0.5, 0.0, 9.0]);
-        samples = [9.0; FRAMES];
+    }
+
+    #[test]
+    fn a_buffer_with_samples_is_filled_no_further_than_the_frames_asked() {
+        let mut audio_in = holding_a_block();
+        let mut samples = [9.0_f32; FRAMES];
         let mut buffer = buffer_over(samples.as_mut_ptr().cast(), samples.len() * BYTES_A_SAMPLE);
         audio_in.give(1, &mut buffer, 1);
         assert_eq!(samples, [-0.25, 9.0, 9.0, 9.0]);
@@ -170,11 +175,13 @@ mod tests {
     #[test]
     fn a_buffer_whose_samples_are_not_aligned_is_silenced_byte_for_byte() {
         let mut audio_in = holding_a_block();
-        let mut bytes = [7_u8; 1 + 2 * BYTES_A_SAMPLE];
-        let unaligned = bytes[1..].as_mut_ptr();
+        let mut aligned = [f32::from_ne_bytes([7; BYTES_A_SAMPLE]); 3];
+        let unaligned = unsafe { aligned.as_mut_ptr().cast::<u8>().add(1) };
         let mut buffer = buffer_over(unaligned.cast(), 2 * BYTES_A_SAMPLE);
         audio_in.give(0, &mut buffer, 2);
+        let bytes: Vec<u8> = aligned.iter().flat_map(|sample| sample.to_ne_bytes()).collect();
         assert_eq!(bytes[0], 7);
-        assert_eq!(bytes[1..], [0; 2 * BYTES_A_SAMPLE]);
+        assert_eq!(bytes[1..=2 * BYTES_A_SAMPLE], [0; 2 * BYTES_A_SAMPLE]);
+        assert_eq!(bytes[2 * BYTES_A_SAMPLE + 1..], [7; BYTES_A_SAMPLE - 1]);
     }
 }

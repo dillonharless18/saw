@@ -6,7 +6,7 @@ import { MOST_SENT } from "../reverbSend";
 import { NO_VIEW_CHANGE, REPLACE, SELECT_HOWS, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Tool } from "./chat";
-import { lyricsListed, lyricsVersionRead } from "./lyrics";
+import { lyricsListed, lyricsMadeCurrent, lyricsVersionRead } from "./lyrics";
 import {
   askedOf,
   lyricsAsked,
@@ -1106,7 +1106,11 @@ export function proposeLyricsTool(onLyrics: (lyrics: Lyrics) => void): Tool {
   };
 }
 
-export function lyricsListTool(lyricsKept: () => readonly LyricsCard[], now: () => number = Date.now): Tool {
+export function lyricsListTool(
+  lyricsKept: () => readonly LyricsCard[],
+  onMakeCurrent: (card: number, lyrics: Lyrics) => void,
+  now: () => number = Date.now,
+): Tool {
   return {
     spec: {
       name: "lyrics_list",
@@ -1116,16 +1120,24 @@ export function lyricsListTool(lyricsKept: () => readonly LyricsCard[], now: () 
         "or an earlier one, kept with each version the user saved. list gives them newest first, each by its number " +
         "with its title, when it was made and its versions with when each was saved, and the time now: version 0 is " +
         "your original, 1 and up the user's saved edits in order. read gives one version's words; version -1 gives the " +
-        'user\'s current words. Use it when the user refers to lyrics by when or by an earlier version ("the chorus from ' +
-        'yesterday", "my first edit"). It changes nothing: to bring old words back, show them again with propose_lyrics.',
+        'user\'s current words. Use them when the user refers to lyrics by when or by an earlier version ("the chorus from ' +
+        'yesterday", "my first edit"). make_current makes an old version current, as the user can in the Lyrics list: it ' +
+        "adds that version's words as a new version, so nothing is lost, and the card in the chat shows them. Use it when " +
+        'the user wants old words back on their card ("put my first edit back"); list and read change nothing.',
       inputSchema: {
         type: "object",
         properties: {
-          operation: { type: "string", enum: [...LYRICS_LIST_OPERATIONS], description: "list: every lyrics card and its versions. read: one version's words." },
-          card: { type: "integer", description: "For read: the card's number, as list gives it. For list: -1." },
+          operation: {
+            type: "string",
+            enum: [...LYRICS_LIST_OPERATIONS],
+            description: "list: every lyrics card and its versions. read: one version's words. make_current: make an old version the card's current words.",
+          },
+          card: { type: "integer", description: "For read and make_current: the card's number, as list gives it. For list: -1." },
           version: {
             type: "integer",
-            description: "For read: 0 for your original, 1 and up for the user's saved versions, -1 for the user's current words. For list: -1.",
+            description:
+              "For read: 0 for your original, 1 and up for the user's saved versions, -1 for the user's current words. " +
+              "For make_current: 0 or a saved version's number. For list: -1.",
           },
         },
         required: ["operation", "card", "version"],
@@ -1135,7 +1147,10 @@ export function lyricsListTool(lyricsKept: () => readonly LyricsCard[], now: () 
     async run(input) {
       const asked = requested(lyricsListAsked(input));
       if (asked.operation === "list") return lyricsListed(lyricsKept(), now());
-      return requested(lyricsVersionRead(lyricsKept(), asked));
+      if (asked.operation === "read") return requested(lyricsVersionRead(lyricsKept(), asked));
+      const { card, lyrics, told } = requested(lyricsMadeCurrent(lyricsKept(), asked));
+      onMakeCurrent(card, lyrics);
+      return told;
     },
   };
 }
@@ -1173,6 +1188,7 @@ export interface ToolWiring {
   onPicked: (project: ProjectView) => void;
   onLyrics: (lyrics: Lyrics) => void;
   lyricsKept: () => readonly LyricsCard[];
+  onMakeLyricsCurrent: (card: number, lyrics: Lyrics) => void;
 }
 
 export function claudeTools({
@@ -1192,6 +1208,7 @@ export function claudeTools({
   onPicked,
   onLyrics,
   lyricsKept,
+  onMakeLyricsCurrent,
 }: ToolWiring): Tool[] {
   return [
     readRegionTool(bridge),
@@ -1206,7 +1223,7 @@ export function claudeTools({
     setNotesBehindTool(bridge, onView),
     pickVariationTool(bridge, onPicked),
     proposeLyricsTool(onLyrics),
-    lyricsListTool(lyricsKept),
+    lyricsListTool(lyricsKept, onMakeLyricsCurrent),
     setAsideProposalsTool(bridge, onBroughtBack),
   ];
 }

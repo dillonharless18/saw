@@ -8,6 +8,7 @@ import {
   type Hearing,
   type KindOfChangeView,
   type OutsideWork,
+  type Lyrics,
   type LyricsCard,
   type ProjectView,
   type ProposalView,
@@ -266,6 +267,15 @@ export function ChatPanel({
   const selectedAsked = useRef<Selected>(NOTHING_SELECTED);
   const gridNow = useRef(grid);
   gridNow.current = grid;
+  const makeLyricsCurrent = useCallback(
+    (id: number, words: Lyrics) => {
+      const now = Date.now();
+      const madeCurrent = (cards: LyricsCard[]) => withCard(cards, id, (card) => withVersionMadeCurrent(card, words, now));
+      lyricsNow.current = madeCurrent(lyricsNow.current);
+      changeLyrics(madeCurrent);
+    },
+    [changeLyrics],
+  );
   const tools = useMemo(() => {
     const onProposed = (project: ProjectView) => {
       const opened = project.proposal;
@@ -305,8 +315,9 @@ export function ChatPanel({
         lyricsThisAnswer.current = [...lyricsThisAnswer.current, id];
       },
       lyricsKept: () => lyricsNow.current,
+      onMakeLyricsCurrent: (id, words) => makeLyricsCurrent(id, words),
     });
-  }, [bridge, scales, sounds, changeLyrics]);
+  }, [bridge, scales, sounds, changeLyrics, makeLyricsCurrent]);
 
   const answering = pending !== null;
   const reportBusy = useRef(onBusy);
@@ -337,7 +348,7 @@ export function ChatPanel({
     [changeLyrics],
   );
   const lyricsListActions: LyricsListActions = {
-    onMakeCurrent: (id, words) => changeLyrics((cards) => withCard(cards, id, (card) => withVersionMadeCurrent(card, words, Date.now()))),
+    onMakeCurrent: makeLyricsCurrent,
     onCopy: (words) => void bridge.copyText(lyricsAsText(words)),
     onClose: () => setShowingLyrics(false),
   };

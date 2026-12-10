@@ -208,17 +208,19 @@ export function notesToCopy(asked: CopyAsked, selected: readonly NoteRef[], grid
   return { request: { notes: [...selected], gridTicks, track, toStartBar, toBeat, times, variation, summary } };
 }
 
-export const LYRICS_LIST_OPERATIONS = ["list", "read"] as const;
+export const LYRICS_LIST_OPERATIONS = ["list", "read", "make_current"] as const;
 
-export type LyricsListAsked = { operation: "list" } | { operation: "read"; card: number; version: number };
+export type LyricsListAsked = { operation: "list" } | { operation: "read" | "make_current"; card: number; version: number };
 
 const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
 
 export function lyricsListAsked(input: unknown): Checked<LyricsListAsked> {
   const { operation, card, version } = fieldsOf(input);
   if (operation === "list") return { request: { operation } };
-  if (operation !== "read") return lyricsRefused('operation must be "list" or "read".');
+  if (operation !== "read" && operation !== "make_current") return lyricsRefused('operation must be "list", "read" or "make_current".');
   if (!isWhole(card) || card < 1) return lyricsRefused("card must be a lyrics card's number, as list gives it.");
+  if (operation === "make_current" && (!isWhole(version) || version < 0))
+    return lyricsRefused("version must be 0 for your original or a saved version's number: -1, the current words, is current already.");
   if (!isWhole(version) || version < CURRENT_WORDS) return lyricsRefused("version must be -1 for the user's current words, 0 for your original, or a saved version's number.");
   return { request: { operation, card, version } };
 }

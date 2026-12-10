@@ -90,11 +90,46 @@ export interface LyricsRead {
   version: number;
 }
 
-export function lyricsVersionRead(cards: readonly LyricsCard[], { card, version }: LyricsRead): { request: string } | { refusal: string } {
+type Found<T> = { request: T } | { refusal: string };
+
+function keptVersion(cards: readonly LyricsCard[], { card, version }: LyricsRead): Found<{ found: LyricsCard; kept: KeptVersion }> {
   const found = cardNumbered(cards, card);
   if (!found) return { refusal: `INVALID_INPUT: there is no lyrics card ${card}. List the lyrics to see their numbers.` };
-  if (version === CURRENT_WORDS) return { request: jsonForContext({ card, version: "the user's current words", lyrics: found.yours }) };
   const kept = historyOf(found).find((each) => each.version === version);
   if (!kept) return { refusal: `INVALID_INPUT: lyrics card ${card} has no version ${version}. Its versions are 0 to ${found.versions.length}.` };
+  return { request: { found, kept } };
+}
+
+export function lyricsVersionRead(cards: readonly LyricsCard[], read: LyricsRead): Found<string> {
+  const { card, version } = read;
+  const found = cardNumbered(cards, card);
+  if (found && version === CURRENT_WORDS) return { request: jsonForContext({ card, version: "the user's current words", lyrics: found.yours }) };
+  const looked = keptVersion(cards, read);
+  if ("refusal" in looked) return looked;
+  const { kept } = looked.request;
   return { request: jsonForContext({ card, version, name: kept.name, saved: timeOf(kept.when), lyrics: kept.lyrics }) };
+}
+
+export interface LyricsMadeCurrent {
+  card: number;
+  lyrics: Lyrics;
+  told: string;
+}
+
+export function lyricsMadeCurrent(cards: readonly LyricsCard[], asked: LyricsRead): Found<LyricsMadeCurrent> {
+  const looked = keptVersion(cards, asked);
+  if ("refusal" in looked) return looked;
+  const { found, kept } = looked.request;
+  if (sameLyrics(kept.lyrics, found.yours))
+    return { refusal: `INVALID_INPUT: ${kept.name} of lyrics card ${asked.card} is already the user's current words. Nothing was changed.` };
+  const added = found.versions.length + 1;
+  return {
+    request: {
+      card: asked.card,
+      lyrics: kept.lyrics,
+      told:
+        `Made ${kept.name} of lyrics card ${asked.card} current: it is kept as version ${added}, every earlier version is kept, ` +
+        "and the card in the chat shows its words. Like the user's Make current, it is not an undo step.",
+    },
+  };
 }

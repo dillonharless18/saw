@@ -6,6 +6,7 @@ import App from "../App";
 import type { Lyrics, LyricsCard, SavedChatEntry } from "../bridge";
 import { lyricsAsText, withSectionText } from "../model/lyrics";
 import type { ModelRequest, ToolCall } from "../model/provider";
+import { SYSTEM_PROMPT } from "./systemPrompt";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
@@ -233,5 +234,81 @@ describe("Claude reading the project's lyrics", () => {
     expect(toolAnswer(provider.requests[1])).toMatchObject({ isError: true, content: expect.stringContaining("no lyrics card 9") });
     expect(toolAnswer(provider.requests[2])).toMatchObject({ isError: true, content: expect.stringContaining("no version 7") });
     expect(bridge.lyricsIn[SONG] ?? [editedTwice, keptAfterClearChat, newest]).toEqual([editedTwice, keptAfterClearChat, newest]);
+  });
+});
+
+describe("Claude making an old lyrics version current", () => {
+  const makingCurrent = (id: string, version: number): ToolCall => reading(id, { operation: "make_current", card: 1, version });
+
+  it("adds the version as a new one, marked current, keeps every earlier one, and the chat's card shows its words", async () => {
+    const { bridge, provider, user } = await renderApp([asks(makingCurrent("m1", 1)), says("Your first edit is back.")], reopened);
+    await askClaude(user, "put my first edit back", "Your first edit is back.");
+
+    expect(toolAnswer(provider.requests[1])).toMatchObject({ isError: false, content: expect.stringContaining("version 3") });
+    await waitFor(() => expect(bridge.lyricsIn[SONG][0].versions).toHaveLength(3));
+    const kept = bridge.lyricsIn[SONG][0];
+    expect(kept.versions.slice(0, 2)).toEqual(editedTwice.versions);
+    expect(kept.versions[2].lyrics).toEqual(firstEdit);
+    expect(kept.yours).toEqual(firstEdit);
+    expect(kept.claudes).toEqual(nightLine);
+    expect(box(chatCard(), "Chorus").value).toBe("Hold on tight");
+    await openCard(user, "Night Line");
+    expect(versionsListed().at(-1)!.textContent).toMatch(/^Version 3, .* \(current\)$/);
+  });
+
+  it("is refused for the version that already holds the current words, as the greyed-out button is, and changes nothing", async () => {
+    const { bridge, provider, user } = await renderApp(
+      [asks(makingCurrent("m1", 2)), asks(makingCurrent("m2", -1)), says("It already is.")],
+      reopened,
+    );
+    await askClaude(user, "put my last edit back", "It already is.");
+
+    expect(toolAnswer(provider.requests[1])).toMatchObject({ isError: true, content: expect.stringContaining("already the user's current words") });
+    expect(toolAnswer(provider.requests[2])).toMatchObject({ isError: true });
+    expect(bridge.lyricsIn[SONG] ?? [editedTwice, keptAfterClearChat, newest]).toEqual([editedTwice, keptAfterClearChat, newest]);
+    expect(box(chatCard(), "Chorus").value).toBe("Let go");
+  });
+
+  it("is refused making the same version current twice in one answer, since the first made it current", async () => {
+    const { bridge, provider, user } = await renderApp([asks(makingCurrent("m1", 1)), asks(makingCurrent("m2", 1)), says("Done.")], reopened);
+    await askClaude(user, "put my first edit back", "Done.");
+
+    expect(toolAnswer(provider.requests[2])).toMatchObject({ isError: true, content: expect.stringContaining("already the user's current words") });
+    await waitFor(() => expect(bridge.lyricsIn[SONG][0].versions).toHaveLength(3));
+  });
+
+  it("is told to put old words back on their card by making that version current", () => {
+    expect(SYSTEM_PROMPT).toContain('To put old words back on their card ("put my first edit back"), make that version current with lyrics_list');
+  });
+
+  it("is told when the card or version is not there, and changes nothing", async () => {
+    const { bridge, provider, user } = await renderApp(
+      [asks(reading("m1", { operation: "make_current", card: 9, version: 0 })), asks(makingCurrent("m2", 7)), says("Sorry.")],
+      reopened,
+    );
+    await askClaude(user, "put the old one back", "Sorry.");
+
+    expect(toolAnswer(provider.requests[1])).toMatchObject({ isError: true, content: expect.stringContaining("no lyrics card 9") });
+    expect(toolAnswer(provider.requests[2])).toMatchObject({ isError: true, content: expect.stringContaining("no version 7") });
+    expect(bridge.lyricsIn[SONG] ?? [editedTwice, keptAfterClearChat, newest]).toEqual([editedTwice, keptAfterClearChat, newest]);
+  });
+
+  it("is no undo step, as the user's Make current is not: it makes the same card the user's Make current makes", async () => {
+    const byClaude = await renderApp([asks(makingCurrent("m1", 0)), says("Your original is back.")], reopened);
+    await askClaude(byClaude.user, "put your original back", "Your original is back.");
+    await waitFor(() => expect(byClaude.bridge.lyricsIn[SONG][0].versions).toHaveLength(3));
+    const claudes = byClaude.bridge.lyricsIn[SONG][0];
+    expect(toolAnswer(byClaude.provider.requests[1])!.content).toContain("not an undo step");
+    cleanup();
+
+    const byHand = await renderApp([], reopened);
+    await openCard(byHand.user, "Night Line");
+    await byHand.user.click(versionsListed()[0]);
+    await byHand.user.click(within(list()).getByRole("button", { name: "Make current" }));
+    await waitFor(() => expect(byHand.bridge.lyricsIn[SONG][0].versions).toHaveLength(3));
+    const users = byHand.bridge.lyricsIn[SONG][0];
+
+    const withoutTimes = (card: LyricsCard) => ({ ...card, versions: card.versions.map(({ lyrics }) => lyrics) });
+    expect(withoutTimes(claudes)).toEqual(withoutTimes(users));
   });
 });

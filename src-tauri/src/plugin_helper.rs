@@ -29,16 +29,18 @@ fn unexpected(reply: Reply) -> io::Error {
     io::Error::other(words)
 }
 
+fn asked<T>(helper: &mut Helper, request: &Request, wanted: impl FnOnce(&Reply) -> Option<T>) -> io::Result<T> {
+    let reply = helper.answer(request)?;
+    wanted(&reply).ok_or_else(|| unexpected(reply))
+}
+
 pub fn started_in_a_helper(program: &Path, id: &str, sample_rate: u32, deadline: Deadline) -> io::Result<(Helper, InAHelper)> {
     let (mut helper, asker) = Helper::start(program, sample_rate)?;
-    match helper.answer(&Request::Load { id: id.to_string() })? {
-        Reply::Loaded => {}
-        other => return Err(unexpected(other)),
-    }
-    let (latency_frames, tail_frames) = match helper.answer(&Request::Report)? {
-        Reply::Report { latency_frames, tail_frames } => (latency_frames, tail_frames),
-        other => return Err(unexpected(other)),
-    };
+    asked(&mut helper, &Request::Load { id: id.to_string() }, |reply| matches!(reply, Reply::Loaded).then_some(()))?;
+    let (latency_frames, tail_frames) = asked(&mut helper, &Request::Report, |reply| match reply {
+        Reply::Report { latency_frames, tail_frames } => Some((*latency_frames, *tail_frames)),
+        _ => None,
+    })?;
     Ok((helper, InAHelper { asker, deadline, sample_rate, latency_frames, tail_frames }))
 }
 

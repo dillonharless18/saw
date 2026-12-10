@@ -104,6 +104,7 @@ import {
   type NoteRef,
   type NoteView,
   type PadView,
+  type PluginStopped,
   type ProjectView,
   type RecordInput,
   type TransportView,
@@ -402,6 +403,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   savedAsNow.current = savedAs;
   const projectName = savedAs ?? UNTITLED;
   const [notice, setNotice] = useState<string | null>(null);
+  const [pluginStopped, setPluginStopped] = useState<PluginStopped | null>(null);
   const unsaved = hasUnsavedWork(project, conversationWaitingForFirstSave);
   useEffect(() => {
     const title = windowTitle(projectName, unsaved);
@@ -547,6 +549,23 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         exportsFinished.current += 1;
         setNotice(finished);
       }),
+    [bridge],
+  );
+
+  useEffect(
+    () =>
+      bridge.onPluginStopped((stopped) => {
+        setPluginStopped(stopped);
+        setNotice(stopped.notice);
+      }),
+    [bridge],
+  );
+  const restartPlugin = useCallback(
+    (stopped: PluginStopped) => {
+      setPluginStopped(null);
+      setNotice(null);
+      bridge.restartPlugin(stopped.track).catch((error) => setNotice(messageOf(error)));
+    },
     [bridge],
   );
 
@@ -1368,6 +1387,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       {notice && (
         <div className="app-notice" inert={dialogIsUp}>
           <p role="alert">{notice}</p>
+          {pluginStopped?.notice === notice && (
+            <button type="button" onClick={() => restartPlugin(pluginStopped)}>
+              Restart
+            </button>
+          )}
           <button type="button" className="quiet" onClick={() => setNotice(null)}>
             Dismiss
           </button>

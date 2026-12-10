@@ -11,3 +11,5 @@ mod helper_crash;
 mod helper_deadline;
 #[cfg(target_os = "macos")]
 mod helper_plays;
+#[cfg(target_os = "macos")]
+mod plugin_tracks;

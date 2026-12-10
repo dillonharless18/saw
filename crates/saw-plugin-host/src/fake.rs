@@ -13,6 +13,8 @@ pub const FORMAT: Format = Format {
 const TONE: &str = "tone";
 const LATE: &str = "late";
 const FRAGILE: &str = "fragile";
+const DELAYED: &str = "delayed";
+pub const DELAYED_BY_FRAMES: usize = 96;
 const THE_BREAKING_PITCH: u8 = 0;
 const FIRST_RENDER: Duration = Duration::from_millis(50);
 const PITCHES: usize = 128;
@@ -28,8 +30,9 @@ fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
         TONE => Ok(Box::new(Tone::new(setup))),
         LATE => Ok(Box::new(Late { tone: Tone::new(setup), waited: false })),
         FRAGILE => Ok(Box::new(Fragile { tone: Tone::new(setup) })),
+        DELAYED => Ok(Box::new(Delayed { tone: Tone::new(setup), line: [Frame::SILENCE; DELAYED_BY_FRAMES], next: 0 })),
         _ => Err(Refused(format!(
-            "the fake format has only {TONE:?}, {LATE:?} and {FRAGILE:?}, not {name:?}"
+            "the fake format has only {TONE:?}, {LATE:?}, {FRAGILE:?} and {DELAYED:?}, not {name:?}"
         ))),
     }
 }
@@ -211,5 +214,42 @@ impl Plugin for Fragile {
 
     fn reset(&mut self) {
         self.tone.reset();
+    }
+}
+
+struct Delayed {
+    tone: Tone,
+    line: [Frame; DELAYED_BY_FRAMES],
+    next: usize,
+}
+
+impl Plugin for Delayed {
+    fn render(&mut self, notes: &[NoteAt], out: &mut [Frame]) {
+        self.tone.render(notes, out);
+        for frame in out {
+            *frame = std::mem::replace(&mut self.line[self.next], *frame);
+            self.next = (self.next + 1) % DELAYED_BY_FRAMES;
+        }
+    }
+
+    fn state(&self) -> Vec<u8> {
+        self.tone.state()
+    }
+
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
+        self.tone.set_state(state)
+    }
+
+    fn latency_frames(&self) -> u32 {
+        DELAYED_BY_FRAMES as u32
+    }
+
+    fn tail_frames(&self) -> u32 {
+        self.tone.tail_frames()
+    }
+
+    fn reset(&mut self) {
+        self.tone.reset();
+        self.line = [Frame::SILENCE; DELAYED_BY_FRAMES];
     }
 }

@@ -394,6 +394,7 @@ mod tests {
                 audio_picks: Mutex::default(),
                 exporting: Arc::default(),
                 grid_step_sent: AtomicU64::default(),
+                plugins: Mutex::new(crate::plugin_helpers::PluginHelpers::new(crate::plugin_tracks::live_helper_start(SAMPLE_RATE))),
                 sample_rate: SAMPLE_RATE,
             };
             Recording { state, processor, recorded, gathering: Vec::new(), keyboard, recognizer, tracks, rendered: 0 }

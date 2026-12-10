@@ -1,5 +1,6 @@
 import type {
   AudioFileKey,
+  PluginStopped,
   AudioPick,
   AudioPicked,
   EditorAnswer,
@@ -943,6 +944,14 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     onExportFinished: listenedBy<string>((emit) => {
       fake.finishExport = emit;
     }),
+    stopPlugin: (_stopped: PluginStopped) => {},
+    onPluginStopped: listenedBy<PluginStopped>((emit) => {
+      fake.stopPlugin = emit;
+    }),
+    restartPluginCalls: [] as number[],
+    async restartPlugin(trackId: number) {
+      fake.restartPluginCalls.push(trackId);
+    },
     pickAudioCalls: 0,
     pickedInAudioPanel: { pick: 1, name: "Vox" } as AudioPicked | null,
     refusePickAudio: null as string | null,

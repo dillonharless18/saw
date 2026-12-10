@@ -76,6 +76,7 @@ pub(crate) fn app_state_on_an_engine(session: Session, sample_rate: u32) -> (App
         audio_picks: Mutex::default(),
         exporting: Arc::default(),
         grid_step_sent: AtomicU64::default(),
+        plugins: Mutex::new(crate::plugin_helpers::PluginHelpers::new(crate::plugin_tracks::live_helper_start(sample_rate))),
         sample_rate,
     };
     (state, processor)

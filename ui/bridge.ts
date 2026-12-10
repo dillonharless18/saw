@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
+export type PluginStopped = { track: TrackId; notice: string };
+
 export type Tick = number;
 
 export type Pitch = number;
@@ -549,6 +551,8 @@ export interface Bridge {
   openProject(): Promise<OpenedProject | null>;
   exportToLogic(): Promise<string | null>;
   onExportFinished(callback: (notice: string) => void): Unsubscribe;
+  onPluginStopped(callback: (stopped: PluginStopped) => void): Unsubscribe;
+  restartPlugin(trackId: TrackId): Promise<void>;
   pickAudio(): Promise<AudioPicked | null>;
   importAudio(pick: AudioPick, trackId: TrackId | null, bar: number): Promise<EditResult>;
   audioPeaks(fileKey: AudioFileKey): Promise<PeaksView | null>;
@@ -665,6 +669,8 @@ export const tauriBridge: Bridge = {
   openProject: () => invoke<OpenedProject | null>("open_saved_project"),
   exportToLogic: () => invoke<string | null>("export_to_logic"),
   onExportFinished: (callback) => subscribe<string>("export-finished", callback),
+  onPluginStopped: (callback) => subscribe<PluginStopped>("plugin-stopped", callback),
+  restartPlugin: (trackId) => invoke<void>("restart_plugin", { track: trackId }),
   pickAudio: () => invoke<AudioPicked | null>("pick_audio"),
   importAudio: (pick, trackId, bar) => invoke<EditResult>("import_audio", { pick, trackId, bar }),
   audioPeaks: (fileKey) => invoke<PeaksView | null>("audio_peaks", { fileKey }),

@@ -63,7 +63,18 @@ pub fn render_stem(project: &Project, track: TrackId, regions: &[AudioRegion]) -
 }
 
 pub fn render_stem_into<E>(project: &Project, track: TrackId, regions: &[AudioRegion], put: impl FnMut(&[Stereo]) -> Result<(), E>) -> Result<u64, E> {
-    let (mut processor, end) = playing_to_the_end(Sequence::for_a_stem(project, track, RENDER_SAMPLE_RATE, regions), Vec::new());
+    render_stem_playing_through_into(project, track, regions, None, put)
+}
+
+pub fn render_stem_playing_through_into<E>(
+    project: &Project,
+    track: TrackId,
+    regions: &[AudioRegion],
+    instrument: Option<Box<dyn Instrument>>,
+    put: impl FnMut(&[Stereo]) -> Result<(), E>,
+) -> Result<u64, E> {
+    let instruments = instrument.map(|instrument| (track, instrument)).into_iter().collect();
+    let (mut processor, end) = playing_to_the_end(Sequence::for_a_stem(project, track, RENDER_SAMPLE_RATE, regions), instruments);
     rung_out_into(|block| processor.render(block), end, RING_OUT_CAP, put).map(|frames| frames as u64)
 }
 

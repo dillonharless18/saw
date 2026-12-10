@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use saw_core::{Clip, Command, Note, PluginRef, Project, Session, Sound, TimeSignature, TrackId};
 use saw_engine::{AudioProcessor, EngineHandle, Sequence, Stereo, create_engine};
-use saw_lib::plugin_helpers::{HelperStart, PluginHelpers};
+use saw_lib::plugin_helpers::{HelperStart, PluginHelpers, PluginNotice};
 use saw_plugin_host::Deadline;
 
 use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FRAMES_A_BEAT, LOUD, SAMPLE_RATE, TWO_CHANNELS, played_back, the_helper};
@@ -71,7 +71,7 @@ impl Playing {
         out.chunks(TWO_CHANNELS).map(|frame| Stereo { left: frame[0], right: frame[1] }).collect()
     }
 
-    fn notices_once_stopped(&mut self, project: &Project) -> Vec<String> {
+    fn notices_once_stopped(&mut self, project: &Project) -> Vec<PluginNotice> {
         let started = Instant::now();
         loop {
             let notices = self.helpers.newly_stopped(project);
@@ -112,8 +112,9 @@ fn the_notice_names_the_plugin_and_its_track_and_comes_once() {
     let notices = playing.notices_once_stopped(&band.project);
 
     assert_eq!(notices.len(), 1);
-    assert!(notices[0].contains("“fake:fragile”") && notices[0].contains("“Strings”"), "{}", notices[0]);
-    assert_eq!(playing.helpers.newly_stopped(&band.project), Vec::<String>::new(), "a stopped helper is told of once");
+    assert!(notices[0].words.contains("“fake:fragile”") && notices[0].words.contains("“Strings”"), "{}", notices[0].words);
+    assert_eq!(notices[0].track, band.fragile);
+    assert_eq!(playing.helpers.newly_stopped(&band.project), Vec::<PluginNotice>::new(), "a stopped helper is told of once");
 }
 
 fn the_fourth_beat_after_a_crash_and_a_restart(notes: Vec<Note>) -> (Vec<Stereo>, Vec<Stereo>) {
@@ -128,7 +129,7 @@ fn the_fourth_beat_after_a_crash_and_a_restart(notes: Vec<Note>) -> (Vec<Stereo>
     helpers.play(&band.project, band.fragile, handle).expect("the plugin restarts");
     playing.next(FRAMES_A_BEAT);
     let fourth_beat = playing.next(FRAMES_A_BEAT);
-    assert_eq!(playing.helpers.newly_stopped(&band.project), Vec::<String>::new(), "the new helper runs");
+    assert_eq!(playing.helpers.newly_stopped(&band.project), Vec::<PluginNotice>::new(), "the new helper runs");
     (fourth_beat, built_in_alone[4 * FRAMES_A_BEAT..].to_vec())
 }
 

@@ -33,6 +33,7 @@ mod outside_apps;
 #[cfg(target_os = "macos")]
 pub mod plugin_helper;
 pub mod plugin_helpers;
+mod plugin_tracks;
 #[cfg(test)]
 mod mic_permission;
 mod quit;
@@ -71,6 +72,7 @@ struct AppState {
     audio_picks: Mutex<importing::AudioPicks>,
     exporting: Arc<AtomicBool>,
     grid_step_sent: AtomicU64,
+    plugins: Mutex<plugin_helpers::PluginHelpers>,
     sample_rate: u32,
 }
 
@@ -917,6 +919,7 @@ fn with_the_switch_of(old: &Session, mut new: Session) -> Session {
 fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBuf>, audio: AudioPool) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
     let mut where_saved = lock(&state.where_saved, "where saved")?;
+    let mut plugins = lock(&state.plugins, "plugins")?;
     let mut engine = lock(&state.engine, "engine")?;
     let mut takes = lock(&state.takes, "takes")?;
     let mut voice = lock(&state.voice, "voice")?;
@@ -929,6 +932,7 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
     *takes = takes::Takes::default();
     voice.drop_the_take();
     engine.stop();
+    plugins.follow(session.project(), &mut engine);
     engine.load(sequence_of(&session, &audio, state.sample_rate));
     engine.metronome(session.project().metronome());
     engine.seek(0);
@@ -1013,7 +1017,10 @@ fn sequence_of(session: &Session, audio: &AudioPool, sample_rate: u32) -> Sequen
 fn play_session(state: &AppState, session: &Session) -> Result<(), String> {
     let audio = lock(&state.audio, "audio")?.clone();
     let sequence = sequence_of(session, &audio, state.sample_rate);
-    lock(&state.engine, "engine")?.load(sequence);
+    let mut plugins = lock(&state.plugins, "plugins")?;
+    let mut engine = lock(&state.engine, "engine")?;
+    plugins.follow(session.project(), &mut engine);
+    engine.load(sequence);
     Ok(())
 }
 
@@ -1395,6 +1402,7 @@ pub fn run() {
         audio_picks: Mutex::default(),
         exporting: Arc::default(),
         grid_step_sent: AtomicU64::default(),
+        plugins: Mutex::new(plugin_helpers::PluginHelpers::new(plugin_tracks::live_helper_start(info.sample_rate))),
         sample_rate: info.sample_rate,
     };
     let engine = Arc::clone(&state.engine);
@@ -1412,11 +1420,13 @@ pub fn run() {
             recorder::spawn_recorder(app.handle().clone(), recorded);
             keyboard::spawn_keyboard_watcher(app.handle().clone());
             dictating::spawn_dictation_listener(app.handle().clone());
+            plugin_tracks::spawn_plugin_watcher(app.handle().clone());
             outside_apps::start_as_kept(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             toggle_playback,
+            plugin_tracks::restart_plugin,
             recorder::record,
             dictating::start_dictation,
             dictating::stop_dictation,

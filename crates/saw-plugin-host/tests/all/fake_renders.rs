@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
-use saw_plugin_host::{BlockTooLong, Frame};
+use saw_plugin_host::fake::DELAYED_BY_FRAMES;
+use saw_plugin_host::{BlockTooLong, Frame, Reply, Request};
 
 use crate::common::{A4, BLOCK, FAKE_TONE, MOST_FRAMES_A_BLOCK, SAMPLE_RATE, first_sounding, host_with_the_fake, loaded, off, on, rendered};
 
@@ -89,4 +90,17 @@ fn the_late_fake_takes_its_time_over_its_first_block_then_plays_as_the_tone() {
     let started = Instant::now();
     assert_eq!(rendered(&mut late, &[]), rendered(&mut tone, &[]));
     assert!(started.elapsed() < A_LATE_FIRST_BLOCK);
+}
+
+#[test]
+fn the_delayed_fake_plays_as_the_tone_does_but_later_by_the_latency_it_reports() {
+    let (mut delayed, mut tone) = (loaded("fake:delayed"), loaded(FAKE_TONE));
+    assert_eq!(delayed.answer(Request::Report), Reply::Report { latency_frames: DELAYED_BY_FRAMES as u32, tail_frames: 0 });
+    let mut late = rendered(&mut delayed, &[on(100, A4)]);
+    late.extend(rendered(&mut delayed, &[]));
+    let mut on_time = rendered(&mut tone, &[on(100, A4)]);
+    on_time.extend(rendered(&mut tone, &[]));
+
+    assert!(late[..DELAYED_BY_FRAMES].iter().all(|frame| *frame == Frame::SILENCE));
+    assert_eq!(late[DELAYED_BY_FRAMES..], on_time[..on_time.len() - DELAYED_BY_FRAMES]);
 }

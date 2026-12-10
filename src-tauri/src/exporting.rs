@@ -5,12 +5,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use saw_core::export::{StemToWrite, export_file, export_midi, midi_file_name, stems};
 use saw_core::storage::{self, StorageError, UNTITLED};
-use saw_core::{MissingAudio, Project, missing_audio_in_export_notice};
-use saw_engine::{AudioPool, AudioRegion, MOST_FRAMES_A_WAV_FILE_HOLDS, RENDER_SAMPLE_RATE, WavFileWriter, audio_missing, audio_regions, most_frames_a_stem_runs, render_stem_into};
+use saw_core::{MissingAudio, Project, TrackId, missing_audio_in_export_notice};
+use saw_engine::{
+    AudioPool, AudioRegion, Instrument, MOST_FRAMES_A_WAV_FILE_HOLDS, RENDER_SAMPLE_RATE, WavFileWriter, audio_missing, audio_regions,
+    most_frames_a_stem_runs, render_stem_playing_through_into,
+};
+use saw_plugin_host::link::Helper;
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::files::{audio_read_for, known_folder, projects_folder};
+use crate::plugin_helpers::HelperStart;
+use crate::plugin_tracks::offline_helper_start;
 use crate::{AppState, lock};
 
 const EXPORT_FOLDER_SUFFIX: &str = " Export";
@@ -93,6 +99,7 @@ struct ExportJob {
     project_folder: Option<PathBuf>,
     folder: PathBuf,
     project_name: String,
+    helpers: HelperStart,
     _under_way: ExportUnderWay,
 }
 
@@ -102,7 +109,8 @@ fn take_export(state: &AppState, folder: &Path, project_name: &str) -> Result<Ex
     let project_folder = known_folder(state)?;
     let project = session.project().clone();
     drop(session);
-    Ok(ExportJob { project, project_folder, folder: folder.to_path_buf(), project_name: project_name.to_string(), _under_way: under_way })
+    let helpers = offline_helper_start(RENDER_SAMPLE_RATE);
+    Ok(ExportJob { project, project_folder, folder: folder.to_path_buf(), project_name: project_name.to_string(), helpers, _under_way: under_way })
 }
 
 struct RenderedStem {
@@ -131,20 +139,31 @@ impl Drop for RenderedStems {
     }
 }
 
-fn rendered_beside(folder: &Path, project: &Project, regions: &[AudioRegion], stem: StemToWrite) -> Result<RenderedStem, StorageError> {
+type PlayingItsPlugin = Option<(Helper, Box<dyn Instrument>)>;
+
+fn playing_its_plugin(project: &Project, track: TrackId, helpers: &HelperStart) -> io::Result<PlayingItsPlugin> {
+    let Some(plugin) = project.tracks().iter().find(|t| t.id == track).and_then(|t| t.instrument.as_ref()) else {
+        return Ok(None);
+    };
+    let (helper, instrument) = helpers.started(plugin).map_err(|error| io::Error::other(format!("the plugin “{}” could not start: {error}", plugin.id)))?;
+    Ok(Some((helper, Box::new(instrument))))
+}
+
+fn rendered_beside(folder: &Path, project: &Project, regions: &[AudioRegion], helpers: &HelperStart, stem: StemToWrite) -> Result<RenderedStem, StorageError> {
     let mut frames = 0;
     let rendered = export_file(folder, &format!("{}{RENDERING_SUFFIX}", stem.file_name), |unfinished| {
+        let (_helper, instrument) = playing_its_plugin(project, stem.track, helpers)?.unzip();
         let mut wav = WavFileWriter::create(unfinished, RENDER_SAMPLE_RATE)?;
-        frames = render_stem_into(project, stem.track, regions, |block| wav.put(block))?;
+        frames = render_stem_playing_through_into(project, stem.track, regions, instrument, |block| wav.put(block))?;
         wav.finish()
     })?;
     Ok(RenderedStem { file_name: stem.file_name, rendered, frames })
 }
 
-fn rendered_stems(folder: &Path, project: &Project, regions: &[AudioRegion]) -> Result<RenderedStems, StorageError> {
+fn rendered_stems(folder: &Path, project: &Project, regions: &[AudioRegion], helpers: &HelperStart) -> Result<RenderedStems, StorageError> {
     let mut rendered = RenderedStems(Vec::new());
     for stem in stems(project) {
-        rendered.0.push(rendered_beside(folder, project, regions, stem)?);
+        rendered.0.push(rendered_beside(folder, project, regions, helpers, stem)?);
     }
     Ok(rendered)
 }
@@ -181,14 +200,14 @@ fn put_stem(rendered: &Path, silence_after: u64, unfinished: &Path) -> io::Resul
 }
 
 fn run_export(job: ExportJob, put: impl Fn(&Path, u64, &Path) -> io::Result<()>) -> Result<String, String> {
-    let ExportJob { project, project_folder, folder, project_name, .. } = &job;
+    let ExportJob { project, project_folder, folder, project_name, helpers, .. } = &job;
     let failed = |error: StorageError| could_not_export_words(project_name, &error);
     if too_long_for_a_wav(project) {
         return Err(too_long_words(project_name));
     }
     export_midi(folder, project, project_name).map_err(failed)?;
     let audio = audio_at_the_render_rate(project, project_folder.as_deref());
-    let stems = rendered_stems(folder, project, &audio.regions).map_err(failed)?;
+    let stems = rendered_stems(folder, project, &audio.regions, helpers).map_err(failed)?;
     let longest = stems.longest();
     for stem in stems.each() {
         export_file(folder, &stem.file_name, |unfinished| put(&stem.rendered, longest - stem.frames, unfinished)).map_err(failed)?;

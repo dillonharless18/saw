@@ -170,11 +170,11 @@ fn ended_joined(state: &AppState, ended: &Ended) -> Result<Vec<HandedOver>, Stri
 }
 
 fn pass_joined(state: &AppState, take: PlayNumber, pass: &[RecordedNote]) -> Result<Vec<HandedOver>, String> {
-    let Some(track) = keys_pass_joins(state, take)? else { return Ok(Vec::new()) };
+    let Some(track) = track_the_pass_joins(state, take)? else { return Ok(Vec::new()) };
     passes_joined(state, track, &[played_on(track, pass)])
 }
 
-fn keys_pass_joins(state: &AppState, take: PlayNumber) -> Result<Option<TrackId>, String> {
+fn track_the_pass_joins(state: &AppState, take: PlayNumber) -> Result<Option<TrackId>, String> {
     let takes = lock(&state.takes, "takes")?;
     match takes.pass_joins(take) {
         PassJoins::Current => {
@@ -201,7 +201,7 @@ fn hummed_passes_over(state: &AppState) -> Result<Vec<HandedOver>, String> {
 }
 
 fn take_joined(state: &AppState, take: PlayNumber, last_pass: &[RecordedNote]) -> Result<Vec<HandedOver>, String> {
-    let Some((track, hum)) = take_ended(state, take)? else { return Ok(Vec::new()) };
+    let Some((track, hum)) = what_the_take_leaves(state, take)? else { return Ok(Vec::new()) };
     let Some(hum) = hum else { return passes_joined(state, track, &[played_on(track, last_pass)]) };
     let project = lock(&state.session, "session")?.project().clone();
     match hum.ended(&project, track, state.sample_rate) {
@@ -210,7 +210,7 @@ fn take_joined(state: &AppState, take: PlayNumber, last_pass: &[RecordedNote]) -
     }
 }
 
-fn take_ended(state: &AppState, take: PlayNumber) -> Result<Option<(TrackId, Option<Hum>)>, String> {
+fn what_the_take_leaves(state: &AppState, take: PlayNumber) -> Result<Option<(TrackId, Option<Hum>)>, String> {
     let mut takes = lock(&state.takes, "takes")?;
     match takes.ended(take) {
         TakeEnded::Current => {
@@ -1335,5 +1335,40 @@ mod tests {
         assert_eq!(pitches_on(&recording, 0), vec![C4, E4, G4]);
         assert_eq!(pitches_on(&recording, KIT), vec![Pad::Kick.pitch()]);
         assert!(!recording.is_humming(), "the mic is closed");
+    }
+
+    #[test]
+    fn a_pass_of_a_take_stopped_just_before_r_joins_its_own_track() {
+        let mut recording = Recording::cycling_a_bar();
+        recording.record_the_track_showing(0);
+        recording.play_a_beat_of(C4);
+        recording.rest(3);
+        recording.run(A_BEAT_OF_FRAMES / 2);
+        recording.stop();
+
+        recording.record_the_track_showing(1);
+        recording.play_a_beat_of(E4);
+        recording.stop();
+        recording.hand_over();
+
+        assert_eq!(recording.notes_on(0), vec![(C4, 0, BEAT)]);
+        assert_eq!(pitches_on(&recording, 1), vec![E4]);
+    }
+
+    #[test]
+    fn r_straight_after_a_take_ran_to_the_projects_end_records() {
+        let mut recording = Recording::a_bar_long_with_the_cycle_off();
+        recording.record_the_track_showing(0);
+        recording.play_a_beat_of(C4);
+        recording.rest(4);
+        assert!(!recording.is_playing(), "the take ran to the end");
+
+        recording.record_the_track_showing(1);
+        recording.play_a_beat_of(E4);
+        recording.stop();
+        recording.hand_over();
+
+        assert_eq!(pitches_on(&recording, 0), vec![C4]);
+        assert_eq!(pitches_on(&recording, 1), vec![E4]);
     }
 }

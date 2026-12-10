@@ -3,21 +3,27 @@ use saw_engine::PlayNumber;
 
 use crate::humming::Hum;
 
-#[derive(Default)]
-pub(crate) struct Takes {
+pub(crate) struct Takes<H = Hum> {
     current: Option<PlayNumber>,
-    set_aside: Vec<SetAside>,
+    set_aside: Vec<SetAside<H>>,
 }
 
-struct SetAside {
+impl<H> Default for Takes<H> {
+    fn default() -> Self {
+        Self { current: None, set_aside: Vec::new() }
+    }
+}
+
+struct SetAside<H> {
     take: PlayNumber,
     track: TrackId,
-    hum: Option<Box<Hum>>,
+    hum: Option<Box<H>>,
 }
 
-pub(crate) enum TakeEnded {
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum TakeEnded<H = Hum> {
     Current,
-    SetAside { track: TrackId, hum: Option<Box<Hum>> },
+    SetAside { track: TrackId, hum: Option<Box<H>> },
     Unknown,
 }
 
@@ -28,7 +34,7 @@ pub(crate) enum PassJoins {
     Nowhere,
 }
 
-impl Takes {
+impl<H> Takes<H> {
     pub(crate) fn current(&self) -> Option<PlayNumber> {
         self.current
     }
@@ -37,13 +43,13 @@ impl Takes {
         self.current = Some(take);
     }
 
-    pub(crate) fn set_aside(&mut self, track: TrackId, hum: Option<Hum>) {
+    pub(crate) fn set_aside(&mut self, track: TrackId, hum: Option<H>) {
         if let Some(take) = self.current.take() {
             self.set_aside.push(SetAside { take, track, hum: hum.map(Box::new) });
         }
     }
 
-    pub(crate) fn ended(&mut self, take: PlayNumber) -> TakeEnded {
+    pub(crate) fn ended(&mut self, take: PlayNumber) -> TakeEnded<H> {
         self.set_aside.retain(|older| older.take >= take);
         if self.current == Some(take) {
             self.current = None;
@@ -66,5 +72,76 @@ impl Takes {
             Some(SetAside { track, hum: None, .. }) => PassJoins::Onto(*track),
             Some(SetAside { hum: Some(_), .. }) | None => PassJoins::Nowhere,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use saw_engine::create_engine;
+
+    use super::*;
+
+    const KEYS: TrackId = TrackId(1);
+    const VOICE: TrackId = TrackId(2);
+    const SUNG: &str = "a hum";
+
+    fn three_takes() -> [PlayNumber; 3] {
+        let (mut handle, _processor) = create_engine(48_000);
+        [handle.record(KEYS), handle.record(KEYS), handle.record(KEYS)]
+    }
+
+    #[test]
+    fn the_current_take_ends_at_its_own_marker_and_no_other() {
+        let [first, second, _] = three_takes();
+        let mut takes = Takes::<&str>::default();
+        takes.began(second);
+
+        assert_eq!(takes.ended(first), TakeEnded::Unknown, "a marker of a take dropped by New");
+        assert_eq!(takes.current(), Some(second));
+        assert_eq!(takes.ended(second), TakeEnded::Current);
+        assert_eq!(takes.current(), None);
+    }
+
+    #[test]
+    fn a_take_set_aside_ends_onto_its_own_track_with_its_hum_while_the_next_goes_on() {
+        let [first, second, third] = three_takes();
+        let mut takes = Takes::default();
+        takes.began(first);
+        takes.set_aside(KEYS, None);
+        takes.began(second);
+        takes.set_aside(VOICE, Some(SUNG));
+        takes.began(third);
+
+        assert_eq!(takes.pass_joins(first), PassJoins::Onto(KEYS));
+        assert_eq!(takes.pass_joins(second), PassJoins::Nowhere, "a hum set aside joins whole at its end");
+        assert_eq!(takes.pass_joins(third), PassJoins::Current);
+        assert_eq!(takes.ended(first), TakeEnded::SetAside { track: KEYS, hum: None });
+        assert_eq!(takes.ended(second), TakeEnded::SetAside { track: VOICE, hum: Some(Box::new(SUNG)) });
+        assert_eq!(takes.current(), Some(third));
+    }
+
+    #[test]
+    fn a_marker_drops_the_takes_set_aside_before_it_whose_markers_were_lost() {
+        let [first, second, third] = three_takes();
+        let mut takes = Takes::<&str>::default();
+        takes.began(first);
+        takes.set_aside(KEYS, None);
+        takes.began(second);
+        takes.set_aside(KEYS, None);
+        takes.began(third);
+
+        assert_eq!(takes.ended(second), TakeEnded::SetAside { track: KEYS, hum: None });
+        assert_eq!(takes.ended(first), TakeEnded::Unknown);
+        assert_eq!(takes.pass_joins(first), PassJoins::Nowhere);
+    }
+
+    #[test]
+    fn with_no_current_take_nothing_is_set_aside() {
+        let [first, ..] = three_takes();
+        let mut takes = Takes::<&str>::default();
+        takes.set_aside(KEYS, None);
+
+        assert_eq!(takes.pass_joins(first), PassJoins::Nowhere);
+        assert_eq!(takes.ended(first), TakeEnded::Unknown);
     }
 }

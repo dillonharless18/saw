@@ -832,7 +832,7 @@ pub enum CopyError {
     OntoTheSelection { selection: String, to: String },
     BeyondProject { to: String, length_bars: u32 },
     FromBeyondProject { from: String, length_bars: u32 },
-    NothingToCopy { from: String, to: String, track: Option<String> },
+    NothingToCopy { from: String, to: String, track: Option<String>, onto_track: Option<String> },
     AmongVariations { labels: Vec<String> },
     BesidePlain,
     JoinedNoLongerApplies { label: String, reason: CommandError },
@@ -850,8 +850,8 @@ pub struct TrackPlaying {
 }
 
 impl TrackPlaying {
-    fn of(track: &Track, sound: Sound) -> TrackPlaying {
-        TrackPlaying { name: track.name.clone(), kit: sound.is_kit() }
+    fn of(track: NoteTrack) -> TrackPlaying {
+        TrackPlaying { name: track.track.name.clone(), kit: track.sound.is_kit() }
     }
 
     fn in_words(&self) -> String {
@@ -920,12 +920,13 @@ impl fmt::Display for CopyError {
                  bars that are in the project.",
                 bars_long(*length_bars)
             ),
-            CopyError::NothingToCopy { from, to, track } => write!(
+            CopyError::NothingToCopy { from, to, track, onto_track } => write!(
                 f,
-                "nothing was copied: no notes start in {from} {}, and none in {to} where they would go, so \
+                "nothing was copied: no notes start in {from} {}, and none in {to}{} where they would go, so \
                  there is nothing to copy or to clear. (Notes that are only proposed are copied by a call that \
                  joins their proposal: one made in the same answer, or with extend true.)",
-                on_which_track(track.as_deref())
+                on_which_track(track.as_deref()),
+                onto_track.as_deref().map(|onto| format!(" {}", on_which_track(Some(onto)))).unwrap_or_default()
             ),
             CopyError::AmongVariations { labels } => write!(
                 f,
@@ -1006,11 +1007,25 @@ impl CopyLane {
     }
 }
 
+#[derive(Clone, Copy)]
+struct NoteTrack<'a> {
+    track: &'a Track,
+    sound: Sound,
+}
+
+fn of_one_kind(from: NoteTrack, onto: NoteTrack) -> Result<(), CopyError> {
+    if from.sound.is_kit() == onto.sound.is_kit() {
+        return Ok(());
+    }
+    Err(CopyError::AcrossTheKit { from: TrackPlaying::of(from), onto: TrackPlaying::of(onto) })
+}
+
 struct Copying<'a> {
     lanes: Vec<CopyLane>,
     span: CopySpan,
     copied: Copied,
     track: Option<String>,
+    onto_track: Option<String>,
     variation: Option<&'a str>,
     into: Option<u32>,
     summary: &'a str,
@@ -2455,18 +2470,19 @@ impl Session {
         self.end_drag();
         let lanes = self.lanes_to_copy(copy.track, copy.to_track)?;
         let span = self.copy_span(&copy, &lanes)?;
-        let copied_from = self.copied_from(&lanes);
+        let onto_track = self.onto_another_track(&lanes);
         let copying = Copying {
             lanes,
             span,
             copied: Copied::StartingInTheBarsCopied,
             track: copy.track.map(str::to_string),
+            onto_track,
             variation: copy.variation,
             into: copy.into,
             summary: copy.summary,
             on_top: copy.on_top,
         };
-        self.propose_copy(copying, by).map(|copied| BarsCopied { copied_from, ..copied })
+        self.propose_copy(copying, by)
     }
 
     pub fn copy_notes(&mut self, copy: NotesCopy) -> Result<BarsCopied, CopyError> {
@@ -2483,6 +2499,7 @@ impl Session {
             span,
             copied: Copied::TheseNotes(selected),
             track: Some(track.name.clone()),
+            onto_track: None,
             variation: copy.variation,
             into: copy.into,
             summary: copy.summary,
@@ -2533,7 +2550,7 @@ impl Session {
     }
 
     fn propose_copy(&mut self, copying: Copying, by: &Proposer) -> Result<BarsCopied, CopyError> {
-        let Copying { lanes, span, copied, track, variation, into, summary, on_top } = copying;
+        let Copying { lanes, span, copied, track, onto_track, variation, into, summary, on_top } = copying;
         let label = given_label(variation).unwrap_or(PLAIN);
         self.not_copying_into_repeats(&lanes, &span)?;
         let joined = self.variation_joined(into, label, by)?;
@@ -2559,6 +2576,7 @@ impl Session {
                 from: self.project.stretch_in_words(&span.from),
                 to: self.project.stretch_in_words(&span.to),
                 track,
+                onto_track,
             });
         }
         let replaced = copied.iter().map(|copied| copied.replaced).sum();
@@ -2579,7 +2597,7 @@ impl Session {
             cleared,
             replaced,
             on_top,
-            copied_from: None,
+            copied_from: onto_track.and(track),
         })
     }
 
@@ -2617,25 +2635,20 @@ impl Session {
             return Ok(self.project.tracks().iter().filter(|t| t.takes_notes()).map(|t| CopyLane::on(t.id)).collect());
         };
         let from = self.note_track_to_copy(name)?;
-        let onto = match to_track {
-            Some(to_track) if to_track != from.0.name => self.note_track_to_copy(to_track)?,
-            _ => from,
-        };
-        if from.1.is_kit() != onto.1.is_kit() {
-            return Err(CopyError::AcrossTheKit { from: TrackPlaying::of(from.0, from.1), onto: TrackPlaying::of(onto.0, onto.1) });
-        }
-        Ok(vec![CopyLane { from: from.0.id, onto: onto.0.id }])
+        let onto = to_track.map_or(Ok(from), |to_track| self.note_track_to_copy(to_track))?;
+        of_one_kind(from, onto)?;
+        Ok(vec![CopyLane { from: from.track.id, onto: onto.track.id }])
     }
 
-    fn note_track_to_copy(&self, name: &str) -> Result<(&Track, Sound), CopyError> {
-        let named = self.track_or(name, |name, known| CopyError::UnknownTrack { name, known })?;
-        let sound = named.sound_of_notes().map_err(CopyError::AudioTrack)?;
-        Ok((named, sound))
+    fn note_track_to_copy(&self, name: &str) -> Result<NoteTrack<'_>, CopyError> {
+        let track = self.track_or(name, |name, known| CopyError::UnknownTrack { name, known })?;
+        let sound = track.sound_of_notes().map_err(CopyError::AudioTrack)?;
+        Ok(NoteTrack { track, sound })
     }
 
-    fn copied_from(&self, lanes: &[CopyLane]) -> Option<String> {
+    fn onto_another_track(&self, lanes: &[CopyLane]) -> Option<String> {
         let crossing = lanes.iter().find(|lane| lane.crosses_tracks())?;
-        self.project.track_with(crossing.from).map(|track| track.name.clone())
+        self.project.track_with(crossing.onto).map(|track| track.name.clone())
     }
 
     fn copy_span(&self, copy: &BarsCopy, lanes: &[CopyLane]) -> Result<CopySpan, CopyError> {

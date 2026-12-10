@@ -445,11 +445,14 @@ fn copy_summary(copied: &BarsCopied) -> String {
     }
     let cleared: Vec<String> = copied.cleared.iter().map(|track| quoted_name(track)).collect();
     let mut summary = format!("Proposed: copied{} to {}{}", copied_from_words(copied), copied.to, tracks_filled(copied));
-    if !cleared.is_empty() {
-        summary.push_str(&format!(
-            "; nothing to copy on {}, so what starts there is cleared",
+    match (&copied.copied_from, cleared.is_empty()) {
+        (_, true) => {}
+        (Some(from), false) => summary.push_str(&format!(
+            "; nothing to copy from {}, so what starts there on {} is cleared",
+            quoted_name(from),
             cleared.join(", ")
-        ));
+        )),
+        (None, false) => summary.push_str(&format!("; nothing to copy on {}, so what starts there is cleared", cleared.join(", "))),
     }
     summary.push_str(&format!(
         ". {} note(s) that start there give way. Tracks with no notes in either place are left out. {COPY_IS_PROPOSED}",
@@ -1658,6 +1661,15 @@ mod tests {
 
         assert!(copy_summary(&across).starts_with("Proposed: copied from \"Bass\" to bars 5–8 on \"Synth\" (4 note(s))."));
         assert!(copy_summary(&on_top).starts_with("Proposed: added from \"Bass\" on top of what is in bars 5–8 on \"Synth\" (4 note(s))."));
+    }
+
+    #[test]
+    fn a_copy_of_silence_to_another_track_says_the_track_copied_from_had_nothing_and_the_other_is_cleared() {
+        let cleared = BarsCopied { copied_from: Some("Bass".to_string()), ..copied(&[], &["Synth"], 3) };
+
+        assert!(copy_summary(&cleared).starts_with(
+            "Proposed: copied from \"Bass\" to bars 5–8; nothing to copy from \"Bass\", so what starts there on \"Synth\" is cleared. 3"
+        ));
     }
 
     const COPY_SUMMARY_END: &str = " note(s) that start there give way. Tracks with no notes in either place are left out. \

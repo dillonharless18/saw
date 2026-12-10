@@ -254,7 +254,7 @@ fn a_copy_onto_itself_names_both_ranges_and_where_to_copy_instead() {
 #[test]
 fn a_copy_of_nothing_from_one_track_names_the_track() {
     assert_eq!(
-        CopyError::NothingToCopy { from: "bars 1 to 2".into(), to: "bars 7 to 8".into(), track: Some("Synth".into()) }.to_string(),
+        CopyError::NothingToCopy { from: "bars 1 to 2".into(), to: "bars 7 to 8".into(), track: Some("Synth".into()), onto_track: None }.to_string(),
         "nothing was copied: no notes start in bars 1 to 2 on the track \"Synth\", and none in bars 7 to 8 where they would go, \
          so there is nothing to copy or to clear. (Notes that are only proposed are copied by a call that joins their proposal: \
          one made in the same answer, or with extend true.)"
@@ -264,7 +264,7 @@ fn a_copy_of_nothing_from_one_track_names_the_track() {
 #[test]
 fn a_copy_of_nothing_from_every_track_says_on_any_track() {
     assert_eq!(
-        CopyError::NothingToCopy { from: "bar 1".into(), to: "bar 7".into(), track: None }.to_string(),
+        CopyError::NothingToCopy { from: "bar 1".into(), to: "bar 7".into(), track: None, onto_track: None }.to_string(),
         "nothing was copied: no notes start in bar 1 on any track, and none in bar 7 where they would go, so there is nothing \
          to copy or to clear. (Notes that are only proposed are copied by a call that joins their proposal: one made in the \
          same answer, or with extend true.)"

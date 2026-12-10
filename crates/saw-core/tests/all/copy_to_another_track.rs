@@ -172,3 +172,22 @@ fn a_copy_of_every_track_onto_one_track_is_refused_in_words() {
          track's bars to another track, naming both."
     );
 }
+
+#[test]
+fn a_copy_to_another_track_starts_on_the_beat_asked_for() {
+    let mut band = a_bass_line_in_bars_1_to_4_and_an_empty_synth();
+
+    let copied = band.session.copy_bars(BarsCopy { to_beat: 3, from_end_bar: 1, ..bars_1_to_4("Bass", Some("Synth"), 5) }).unwrap();
+
+    band.session.accept(copied.id).unwrap();
+    assert_eq!(notes_on(&band.session, band.synth), [(C4, 4 * BAR + 2 * QUARTER)]);
+}
+
+#[test]
+fn nothing_to_copy_to_another_track_names_both_tracks() {
+    let mut band = a_bass_line_in_bars_1_to_4_and_an_empty_synth();
+
+    let refused = band.session.copy_bars(BarsCopy { from_start_bar: 6, from_end_bar: 6, ..bars_1_to_4("Bass", Some("Synth"), 7) }).unwrap_err().to_string();
+
+    assert!(refused.starts_with("nothing was copied: no notes start in bar 6 on the track \"Bass\", and none in bar 7 on the track \"Synth\" where they would go"), "{refused}");
+}

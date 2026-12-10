@@ -61,6 +61,7 @@ const THE_CORES_SCALES = ["major", "minor", "dorian", "phrygian", "lydian", "mix
 
 const card = () => screen.findByRole("group", { name: "Project changed" });
 const field = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
+const shownIn = (menu: string) => (screen.getByLabelText(menu) as HTMLSelectElement).selectedOptions[0].textContent;
 
 describe("a change of key Claude makes", () => {
   const intoAMinor: Script[] = [asks(settingsCall("k1", { key_root: "A", key_scale: "minor" })), says("It's in A minor now.")];
@@ -71,8 +72,8 @@ describe("a change of key Claude makes", () => {
     await askClaude(user, "put it in A minor", "It's in A minor now.");
 
     expect(bridge.settingsCalls).toEqual([settingsAsked({ key: { root: 9, scale: "minor" } })]);
-    expect((screen.getByLabelText("Key") as HTMLSelectElement).selectedOptions[0].textContent).toBe("A");
-    expect((screen.getByLabelText("Scale") as HTMLSelectElement).selectedOptions[0].textContent).toBe("Minor");
+    expect(shownIn("Key")).toBe("A");
+    expect(shownIn("Scale")).toBe("Minor");
     expect(within(await card()).getByText("Key → root 9, minor")).toBeTruthy();
     const offered = offeredTool(provider.requests[0], "set_project").inputSchema as {
       properties: { key_scale: { enum: unknown[] } };
@@ -107,7 +108,7 @@ describe("Claude taking the project out of its key", () => {
     await askClaude(user, "take the key off", "No key now.");
 
     expect(bridge.settingsCalls).toEqual([settingsAsked({ clearKey: true })]);
-    expect((screen.getByLabelText("Key") as HTMLSelectElement).selectedOptions[0].textContent).toBe("None");
+    expect(shownIn("Key")).toBe("None");
     expect(screen.queryByLabelText("Scale")).toBeNull();
     expect(within(await card()).getByText("Key → none")).toBeTruthy();
   });

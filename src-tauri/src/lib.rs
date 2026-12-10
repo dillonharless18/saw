@@ -38,7 +38,7 @@ pub mod plugin_helpers;
 pub mod plugin_scan;
 mod plugin_tracks;
 #[cfg(test)]
-mod mic_permission;
+mod usage_descriptions;
 mod quit;
 mod recorder;
 mod reporter;

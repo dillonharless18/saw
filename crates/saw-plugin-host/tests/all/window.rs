@@ -75,12 +75,12 @@ fn settling_with_no_plugin_loaded_is_refused() {
     assert!(matches!(crate::common::host_with_the_fake().answer(Request::Settle), Reply::Refused { .. }));
 }
 
-struct ReadOnlyBeforeItsWindow {
+struct ReadableUntilItsWindowOpens {
     readable: bool,
     edits: Vec<Edit>,
 }
 
-impl Plugin for ReadOnlyBeforeItsWindow {
+impl Plugin for ReadableUntilItsWindowOpens {
     fn render(&mut self, _notes: &[NoteAt], out: &mut [Frame]) {
         out.fill(Frame::SILENCE);
     }
@@ -118,26 +118,26 @@ impl Plugin for ReadOnlyBeforeItsWindow {
     }
 }
 
-fn load_unreadable(_name: &str, _setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
-    Ok(Box::new(ReadOnlyBeforeItsWindow { readable: true, edits: Vec::new() }))
+fn load_readable_until_its_window(_name: &str, _setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
+    Ok(Box::new(ReadableUntilItsWindowOpens { readable: true, edits: Vec::new() }))
 }
 
-const UNREADABLE: Format = Format { prefix: "unreadable", load: load_unreadable, pump: no_pump };
+const READABLE_UNTIL_ITS_WINDOW: Format = Format { prefix: "unreadable", load: load_readable_until_its_window, pump: no_pump };
 
-fn loaded_unreadable_after_its_window() -> Host {
-    let mut host = loaded_with(UNREADABLE, "unreadable:knob");
+fn loaded_unreadable_after_its_window_opens() -> Host {
+    let mut host = loaded_with(READABLE_UNTIL_ITS_WINDOW, "unreadable:knob");
     assert_eq!(open_window(&mut host), Reply::WindowOpened);
     host
 }
 
 #[test]
 fn known_bug_85_a_state_that_cannot_be_read_after_a_step_is_an_edit_to_an_empty_state() {
-    let mut host = loaded_unreadable_after_its_window();
+    let mut host = loaded_unreadable_after_its_window_opens();
     assert_eq!(ticked(&mut host), vec![Vec::<u8>::new()]);
 }
 
 #[test]
 fn known_bug_85_a_state_that_cannot_be_read_is_answered_as_an_empty_state() {
-    let mut host = loaded_unreadable_after_its_window();
+    let mut host = loaded_unreadable_after_its_window_opens();
     assert_eq!(host.answer(Request::GetState), Reply::State { state: Vec::new() });
 }

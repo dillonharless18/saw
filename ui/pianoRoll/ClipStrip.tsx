@@ -60,18 +60,25 @@ function OpenClipMenu({ open, clips, tracks, onMoveToTrack, onCopyToTrack, onClo
   );
 }
 
-const blockClass = (missing: boolean, selected: boolean, renaming: boolean, moving: boolean, resizing: boolean, looping: boolean) =>
-  [
-    "clip-block",
-    missing && "is-missing",
-    selected && "is-selected",
-    renaming && "is-renaming",
-    moving && "is-moving",
-    resizing && "is-resizing",
-    looping && "is-looping",
-  ]
-    .filter(Boolean)
-    .join(" ");
+interface BlockMarks {
+  missing: boolean;
+  selected: boolean;
+  renaming: boolean;
+  moving: boolean;
+  resizing: boolean;
+  looping: boolean;
+}
+
+const MARK_CLASSES: readonly [keyof BlockMarks, string][] = [
+  ["missing", "is-missing"],
+  ["selected", "is-selected"],
+  ["renaming", "is-renaming"],
+  ["moving", "is-moving"],
+  ["resizing", "is-resizing"],
+  ["looping", "is-looping"],
+];
+
+const blockClass = (marks: BlockMarks) => ["clip-block", ...MARK_CLASSES.filter(([mark]) => marks[mark]).map(([, name]) => name)].join(" ");
 
 const HOW_TO_CHANGE_IT = "Drag to move it. Double-click to rename it. Right-click for more.";
 
@@ -208,7 +215,14 @@ export function ClipStrip({
           return (
             <li
               key={block.id}
-              className={blockClass(block.missing, block.id === selected, isRenaming, block.id === moving, block.id === resizing, block.id === looping)}
+              className={blockClass({
+                missing: block.missing,
+                selected: block.id === selected,
+                renaming: isRenaming,
+                moving: block.id === moving,
+                resizing: block.id === resizing,
+                looping: block.id === looping,
+              })}
               aria-label={placedClipName(block)}
               aria-current={block.id === selected || undefined}
               title={blockTitle(block)}

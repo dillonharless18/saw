@@ -88,3 +88,89 @@ pub unsafe extern "C-unwind" fn give_audio_in(
     }
     NO_ERROR
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FRAMES: usize = 4;
+
+    fn holding_a_block() -> AudioIn {
+        let mut audio_in = AudioIn::holding(FRAMES);
+        audio_in.take(&[Frame { left: 0.25, right: -0.25 }, Frame { left: 0.5, right: -0.5 }]);
+        audio_in
+    }
+
+    fn buffer_over(samples: *mut c_void, bytes: usize) -> AudioBuffer {
+        AudioBuffer { mNumberChannels: 1, mDataByteSize: u32::try_from(bytes).unwrap(), mData: samples }
+    }
+
+    #[test]
+    fn a_buffer_with_no_samples_of_its_own_is_lent_the_channel_for_the_frames_asked() {
+        let mut audio_in = holding_a_block();
+        let mut buffer = buffer_over(std::ptr::null_mut(), 0);
+        audio_in.give(1, &mut buffer, 3);
+        assert_eq!(buffer.mData, audio_in.right.as_mut_ptr().cast::<c_void>());
+        assert_eq!(buffer.mDataByteSize as usize, 3 * BYTES_A_SAMPLE);
+    }
+
+    #[test]
+    fn a_lent_channel_says_no_more_bytes_than_it_holds() {
+        let mut audio_in = holding_a_block();
+        let mut buffer = buffer_over(std::ptr::null_mut(), 0);
+        audio_in.give(0, &mut buffer, FRAMES * 2);
+        assert_eq!(buffer.mData, audio_in.left.as_mut_ptr().cast::<c_void>());
+        assert_eq!(buffer.mDataByteSize as usize, FRAMES * BYTES_A_SAMPLE);
+    }
+
+    #[test]
+    fn a_buffer_past_the_two_channels_with_no_samples_is_left_as_it_is() {
+        let mut audio_in = holding_a_block();
+        let mut buffer = buffer_over(std::ptr::null_mut(), 8);
+        audio_in.give(2, &mut buffer, FRAMES);
+        assert!(buffer.mData.is_null());
+        assert_eq!(buffer.mDataByteSize, 8);
+    }
+
+    #[test]
+    fn a_buffer_with_samples_gets_the_channel_copied_in_and_silence_after() {
+        let mut audio_in = holding_a_block();
+        let mut samples = [9.0_f32; FRAMES + 2];
+        let mut buffer = buffer_over(samples.as_mut_ptr().cast(), samples.len() * BYTES_A_SAMPLE);
+        audio_in.give(0, &mut buffer, FRAMES + 2);
+        assert_eq!(samples, [0.25, 0.5, 0.0, 0.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_buffer_with_samples_is_filled_only_as_far_as_the_frames_asked_and_its_room() {
+        let mut audio_in = holding_a_block();
+        let mut samples = [9.0_f32; FRAMES];
+        let mut buffer = buffer_over(samples.as_mut_ptr().cast(), 3 * BYTES_A_SAMPLE);
+        audio_in.give(1, &mut buffer, FRAMES);
+        assert_eq!(samples, [-0.25, -0.5, 0.0, 9.0]);
+        samples = [9.0; FRAMES];
+        let mut buffer = buffer_over(samples.as_mut_ptr().cast(), samples.len() * BYTES_A_SAMPLE);
+        audio_in.give(1, &mut buffer, 1);
+        assert_eq!(samples, [-0.25, 9.0, 9.0, 9.0]);
+    }
+
+    #[test]
+    fn a_buffer_with_samples_past_the_two_channels_is_silenced() {
+        let mut audio_in = holding_a_block();
+        let mut samples = [9.0_f32; FRAMES];
+        let mut buffer = buffer_over(samples.as_mut_ptr().cast(), samples.len() * BYTES_A_SAMPLE);
+        audio_in.give(2, &mut buffer, FRAMES);
+        assert_eq!(samples, [0.0; FRAMES]);
+    }
+
+    #[test]
+    fn a_buffer_whose_samples_are_not_aligned_is_silenced_byte_for_byte() {
+        let mut audio_in = holding_a_block();
+        let mut bytes = [7_u8; 1 + 2 * BYTES_A_SAMPLE];
+        let unaligned = bytes[1..].as_mut_ptr();
+        let mut buffer = buffer_over(unaligned.cast(), 2 * BYTES_A_SAMPLE);
+        audio_in.give(0, &mut buffer, 2);
+        assert_eq!(bytes[0], 7);
+        assert_eq!(bytes[1..], [0; 2 * BYTES_A_SAMPLE]);
+    }
+}

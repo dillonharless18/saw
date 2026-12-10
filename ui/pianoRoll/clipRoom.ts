@@ -69,10 +69,12 @@ export function edgeCrossed(notes: readonly Placed[], deltaTicks: number, timeli
   return null;
 }
 
+export const edgeTick = ({ clip, side }: ClipEdge) => (side === "end" ? clip.endTick : clip.startTick);
+
 const barOfEdge = ({ clip, side }: ClipEdge, ticksPerBar: number) =>
   side === "end" ? `ends at bar ${barOf(clip.endTick - 1, { ticksPerBar })}` : `starts at bar ${barOf(clip.startTick, { ticksPerBar })}`;
 
-const theClipCalled = (name: string) => (name === "" ? "its clip" : `the clip \u201c${name}\u201d`);
+const theClipCalled = (name: string, unnamed = "its clip") => (name === "" ? unnamed : `the clip \u201c${name}\u201d`);
 
 const isCutByTheProjectEnd = (clip: ClipView) => clip.startTick + clip.lengthTicks > clip.endTick;
 
@@ -85,12 +87,10 @@ export function edgeCrossedWords(edge: ClipEdge, ticksPerBar: number): string {
 
 export const HELD_AT_AN_EDGE = "Notes stay in";
 
-const theirClipCalled = (name: string) => (name === "" ? "their clip" : `the clip “${name}”`);
-
 export function heldAtEdgeWords(edge: ClipEdge, ticksPerBar: number): string {
   const where = barOfEdge(edge, ticksPerBar);
   if (edge.side === "end" && isCutByTheProjectEnd(edge.clip)) {
-    return `Notes stay inside the project, which ${where}. Make the project longer to move them further.`;
+    return `${HELD_AT_AN_EDGE} the project, which ${where}. Make the project longer to move them further.`;
   }
-  return `${HELD_AT_AN_EDGE} ${theirClipCalled(edge.clip.name)}, which ${where}. Resize the clip to move them further.`;
+  return `${HELD_AT_AN_EDGE} ${theClipCalled(edge.clip.name, "their clip")}, which ${where}. Resize the clip to move them further.`;
 }

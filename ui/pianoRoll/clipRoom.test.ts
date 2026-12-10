@@ -115,7 +115,7 @@ describe("the words for a drag held at its clip's edge", () => {
     const runningPastTheEnd = { ...CHORUS, lengthTicks: 8 * BAR, endTick: 8 * BAR };
 
     expect(heldAtEdgeWords({ clip: runningPastTheEnd, side: "end" }, BAR)).toBe(
-      "Notes stay inside the project, which ends at bar 8. Make the project longer to move them further.",
+      "Notes stay in the project, which ends at bar 8. Make the project longer to move them further.",
     );
   });
 

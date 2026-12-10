@@ -1,6 +1,6 @@
 import { noteKey, noteKeys, type NoteRef, type NoteView, type ProjectView, type RepeatView } from "../bridge";
 import { gapsBetween } from "./clipBlocks";
-import type { ClipEdge } from "./clipRoom";
+import { edgeTick, type ClipEdge } from "./clipRoom";
 import { dragPreview, heldAt, landed, MAX_VELOCITY, NEW_NOTE_VELOCITY, type Drag, type DragDeltas } from "./editing";
 import { noteRect, pitchToY, rowHeight, tickSpan, tickToX, type NoteLike, type Rect, type RollRow, type RowMark, type TickRange, type Viewport } from "./geometry";
 import { snapDown, snapUp } from "./snap";
@@ -299,8 +299,6 @@ function gapsOnTheShownTrack(project: ProjectView): TickRange[] {
   const clips = shownClips(project);
   return clips ? gapsBetween(clips, project.lengthTicks) : [];
 }
-
-const edgeTick = ({ clip, side }: ClipEdge) => (side === "end" ? clip.endTick : clip.startTick);
 
 export function heldEdgeFill(edge: ClipEdge | null, vp: Viewport): Fill | null {
   if (!edge) return null;

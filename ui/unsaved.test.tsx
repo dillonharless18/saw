@@ -268,6 +268,7 @@ describe("leaving a project with unsaved changes", () => {
     const { bridge, user } = await renderApp(edited, (b) => (b.pickedInOpenPanel = waltz));
     await user.keyboard(OPEN);
     await act(async () => bridge.requestQuit());
+    expect(bridge.quitPromptShownCalls).toBe(1);
     await answer(user, "Don't Save");
     expect([bridge.quitCalls, bridge.openCalls]).toEqual([1, 0]);
     cleanup();

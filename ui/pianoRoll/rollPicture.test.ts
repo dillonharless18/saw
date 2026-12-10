@@ -128,9 +128,38 @@ describe("the step grid's cells", () => {
 });
 
 describe("the grid's lines", () => {
-  it("fall on every grid step finer than a beat while they are 6 px apart or more", () => {
+  const bars = (count: number, width: number): Viewport => ({ ...keys, endTick: count * meter.ticksPerBar, width });
+
+  it("fall on every grid step finer than a beat while they are 8 px apart or more", () => {
     expect(gridLineStep(meter, keys, 240, false)).toBe(240);
-    expect(gridLineStep(meter, keys, 30, false)).toBe(960);
+    expect(gridLineStep(meter, keys, 80, false)).toBe(80);
+    expect(gridLineStep(meter, keys, 70, false)).toBe(960);
+  });
+
+  it("fall only on bars at Fit on an 88-bar project, where beats are under 8 px apart", () => {
+    const fit = bars(88, 1_000);
+
+    expect(gridLineStep(meter, fit, 240, false)).toBe(3_840);
+    expect(gridLines(meter, fit, 240, false)).toHaveLength(89);
+    expect(gridLines(meter, fit, 240, false).every((line) => line.colour === "gridBarLine" && line.alpha === 1)).toBe(true);
+  });
+
+  it("fall on beats at Fit when the beats are 8 px apart or more", () => {
+    expect(gridLineStep(meter, bars(88, 3_000), 240, false)).toBe(960);
+  });
+
+  it("come back to the grid step when zoomed in on the same project", () => {
+    expect(gridLineStep(meter, { ...bars(88, 1_000), endTick: 2 * meter.ticksPerBar }, 240, false)).toBe(240);
+  });
+
+  it("fall on every 2, 4 or 8 bars, as the ruler numbers them, when bars are under 8 px apart", () => {
+    expect(gridLineStep(meter, bars(200, 1_000), 240, false)).toBe(2 * 3_840);
+    expect(gridLineStep(meter, bars(400, 1_000), 240, false)).toBe(4 * 3_840);
+    expect(gridLineStep(meter, bars(800, 1_000), 240, false)).toBe(8 * 3_840);
+  });
+
+  it("stop thinning once a step spans the whole view, so a view with no width still has an answer", () => {
+    expect(gridLineStep(meter, bars(8, 0), 240, false)).toBe(8 * 3_840);
   });
 
   it("fall on every beat when the grid is a beat or coarser", () => {

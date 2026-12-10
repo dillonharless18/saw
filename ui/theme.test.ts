@@ -15,3 +15,37 @@ describe("the faint colours of a cycle that is off", () => {
     expect(defines(light, token)).toBe(true);
   });
 });
+
+const hexValue = (block: string, token: string) => {
+  const found = new RegExp(`\\s${token}:\\s*(#[0-9a-f]{6});`, "i").exec(block);
+  if (!found) throw new Error(`${token} is not a six-digit hex colour`);
+  return found[1];
+};
+
+const channel = (hex: string, at: number) => {
+  const value = parseInt(hex.slice(at, at + 2), 16) / 255;
+  return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+};
+
+const luminance = (hex: string) => 0.2126 * channel(hex, 1) + 0.7152 * channel(hex, 3) + 0.0722 * channel(hex, 5);
+
+const contrast = (a: string, b: string) => {
+  const [lighter, darker] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (lighter + 0.05) / (darker + 0.05);
+};
+
+describe("bar lines you can count", () => {
+  it("computes contrast the WCAG way", () => {
+    expect(contrast("#000000", "#ffffff")).toBeCloseTo(21);
+    expect(contrast("#777777", "#ffffff")).toBeCloseTo(4.48, 2);
+  });
+
+  it.each([
+    ["dark", dark],
+    ["light", light],
+  ])("--grid-bar-line is 2:1 or more against both kinds of row in the %s theme", (_, block) => {
+    const barLine = hexValue(block, "--grid-bar-line");
+    expect(contrast(barLine, hexValue(block, "--key-white"))).toBeGreaterThanOrEqual(2);
+    expect(contrast(barLine, hexValue(block, "--key-black"))).toBeGreaterThanOrEqual(2);
+  });
+});

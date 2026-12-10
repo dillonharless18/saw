@@ -111,7 +111,7 @@ export interface RollScene {
 const SCALE_MARKER_WIDTH = 4;
 const ROOT_MARKER_WIDTH = 10;
 const ROOT_LINE = 2;
-const MIN_GRID_LINE_GAP = 6;
+const MIN_GRID_LINE_GAP = 8;
 const MIN_CELL_WIDTH = 5;
 const LABEL_X = 6;
 const WEAK_BEAT_CELL_ALPHA = 0.55;
@@ -199,9 +199,16 @@ export function stepCells(
 
 const linesFit = (vp: Viewport, step: number) => stepWidth(vp, step) >= MIN_GRID_LINE_GAP;
 
-export function gridLineStep(meter: Pick<ProjectView, "ticksPerBeat">, vp: Viewport, grid: number, cells: boolean): number {
-  const fineStepsFit = grid < meter.ticksPerBeat && linesFit(vp, grid);
-  return cells || fineStepsFit ? grid : meter.ticksPerBeat;
+function barsThatFit(ticksPerBar: number, vp: Viewport): number {
+  let step = ticksPerBar;
+  while (!linesFit(vp, step) && step < vp.endTick - vp.startTick) step *= 2;
+  return step;
+}
+
+export function gridLineStep(meter: Pick<ProjectView, "ticksPerBeat" | "ticksPerBar">, vp: Viewport, grid: number, cells: boolean): number {
+  if (cells || (grid < meter.ticksPerBeat && linesFit(vp, grid))) return grid;
+  if (linesFit(vp, meter.ticksPerBeat)) return meter.ticksPerBeat;
+  return barsThatFit(meter.ticksPerBar, vp);
 }
 
 export function gridLines(meter: Pick<ProjectView, "ticksPerBeat" | "ticksPerBar">, vp: Viewport, grid: number, cells: boolean): GridLine[] {

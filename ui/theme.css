@@ -15,7 +15,7 @@
   --lit-fill: color-mix(in srgb, var(--accent) 22%, transparent);
 
   --grid-line: #23252b;
-  --grid-bar-line: #3a3d47;
+  --grid-bar-line: #5f6370;
   --key-white: #2c2f37;
   --key-black: #1a1c21;
   --note: #4fc3d9;
@@ -50,7 +50,7 @@
     --accent-text: #ffffff;
 
     --grid-line: #e6e7eb;
-    --grid-bar-line: #c4c6cd;
+    --grid-bar-line: #8e919b;
     --key-white: #ffffff;
     --key-black: #dcdde2;
     --note: #1e8aa3;

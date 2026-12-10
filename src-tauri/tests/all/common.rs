@@ -69,10 +69,6 @@ impl Instrument for InThisProcess {
     fn latency_frames(&self) -> u32 {
         0
     }
-
-    fn tail_frames(&self) -> u32 {
-        0
-    }
 }
 
 pub fn project_playing(notes: Vec<Note>) -> (Project, TrackId) {

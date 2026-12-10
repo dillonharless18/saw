@@ -20,7 +20,6 @@ pub trait Instrument: Send {
     fn process(&mut self, out: &mut [Stereo]);
     fn reset(&mut self);
     fn latency_frames(&self) -> u32;
-    fn tail_frames(&self) -> u32;
 }
 
 #[derive(Clone, Copy)]
@@ -93,10 +92,6 @@ impl Instrument for SinePerNote {
     }
 
     fn latency_frames(&self) -> u32 {
-        0
-    }
-
-    fn tail_frames(&self) -> u32 {
         0
     }
 }

@@ -58,6 +58,12 @@ pub(crate) fn started_with_state(program: &Path, plugin: &PluginRef, sample_rate
     Ok((helper, InAHelper { asker, deadline, sample_rate, latency_frames, tail_frames }))
 }
 
+impl InAHelper {
+    pub fn tail_frames(&self) -> u32 {
+        self.tail_frames
+    }
+}
+
 impl Instrument for InAHelper {
     fn hear(&mut self, event: NoteEvent) {
         self.asker.hear(at_the_runs_start(event));
@@ -79,9 +85,5 @@ impl Instrument for InAHelper {
 
     fn latency_frames(&self) -> u32 {
         self.latency_frames
-    }
-
-    fn tail_frames(&self) -> u32 {
-        self.tail_frames
     }
 }

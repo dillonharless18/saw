@@ -76,10 +76,6 @@ impl Instrument for Overheard {
     fn latency_frames(&self) -> u32 {
         self.sines.latency_frames()
     }
-
-    fn tail_frames(&self) -> u32 {
-        self.sines.tail_frames()
-    }
 }
 
 fn played_through_sines(p: &Project, track: TrackId, pan: Pan) -> (EngineHandle, AudioProcessor) {
@@ -264,10 +260,6 @@ impl Instrument for LateBy {
     fn latency_frames(&self) -> u32 {
         self.line.len() as u32
     }
-
-    fn tail_frames(&self) -> u32 {
-        0
-    }
 }
 
 const A_PLUGINS_LATENCY: usize = 300;
@@ -346,10 +338,6 @@ impl<I: Instrument> Instrument for Reporting<I> {
 
     fn latency_frames(&self) -> u32 {
         self.latency
-    }
-
-    fn tail_frames(&self) -> u32 {
-        0
     }
 }
 

@@ -949,6 +949,21 @@ fn proposed_but_not_there_now(there_now: &[TimelineNote], as_proposed: &[Timelin
     (taken_away, added)
 }
 
+fn copied_on_top(track: &Track, span: &CopySpan, copies: Vec<Note>, there_now: &[TimelineNote], as_proposed: &[TimelineNote]) -> Option<CopiedPart> {
+    if copies.is_empty() {
+        return None;
+    }
+    let (taken_away, mut added) = proposed_but_not_there_now(there_now, as_proposed);
+    let copied = copies.len();
+    added.extend(copies);
+    Some(CopiedPart {
+        name: track.name.clone(),
+        copied,
+        replaced: 0,
+        part: Part::taking_bars(track, as_pair(&span.to), &taken_away, added),
+    })
+}
+
 fn last_bar_copied_to(copy: &BarsCopy) -> u32 {
     let bars_each = copy.from_end_bar - copy.from_start_bar + 1;
     copy.to_start_bar.saturating_add(bars_each.saturating_mul(copy.times)).saturating_sub(1)
@@ -2422,7 +2437,7 @@ impl Session {
         let there_now = notes_starting_in(notes.there_now, id, as_pair(&span.to));
         let as_proposed = notes_starting_in(notes.proposed, id, as_pair(&span.to));
         if on_top {
-            return Self::copied_on_top(track, span, added, &there_now, &as_proposed);
+            return copied_on_top(track, span, added, &there_now, &as_proposed);
         }
         if added.is_empty() && as_proposed.is_empty() && there_now.is_empty() {
             return None;
@@ -2432,21 +2447,6 @@ impl Session {
             copied: added.len(),
             replaced: as_proposed.len().max(there_now.len()),
             part: Part::taking_bars(track, as_pair(&span.to), &there_now, added),
-        })
-    }
-
-    fn copied_on_top(track: &Track, span: &CopySpan, copies: Vec<Note>, there_now: &[TimelineNote], as_proposed: &[TimelineNote]) -> Option<CopiedPart> {
-        if copies.is_empty() {
-            return None;
-        }
-        let (taken_away, mut added) = proposed_but_not_there_now(there_now, as_proposed);
-        let copied = copies.len();
-        added.extend(copies);
-        Some(CopiedPart {
-            name: track.name.clone(),
-            copied,
-            replaced: 0,
-            part: Part::taking_bars(track, as_pair(&span.to), &taken_away, added),
         })
     }
 

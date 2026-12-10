@@ -1146,6 +1146,21 @@ fn a_copy_within_a_variation_copies_that_variations_notes() {
 }
 
 #[test]
+fn a_copy_on_top_within_a_variation_laid_several_times_keeps_what_that_variation_writes_where_it_lands() {
+    let (mut s, bass, _) = fixture_8_bars_long_with_empty_bass_and_drums();
+    let id = write_bar_3_of(&mut s, "Bass", Some("busy"), None, BASS_LINE).unwrap().id;
+    write_bar_3_of(&mut s, "Bass", Some("sparse"), Some(id), "3.1.000 C2 1/1 v100").unwrap();
+    s.write_notes(NotesWrite { variation: Some("sparse"), into: Some(id), ..NotesWrite::new("Bass", 5, 5, "5.3.000 G2 1/4 v100") }).unwrap();
+
+    let copied = s.copy_bars(BarsCopy { variation: Some("sparse"), into: Some(id), ..on_top(copy(Some("Bass"), (3, 3), 4, 2)) }).unwrap();
+
+    assert_eq!((copied.filled.as_slice(), copied.replaced), ([("Bass".to_string(), 2)].as_slice(), 0));
+    assert!(s.pick_variation(id, None, 1));
+    s.accept(id).unwrap();
+    assert_eq!(bar_from_1_each_note_starts_in(&s, bass), [3, 4, 5, 5], "the sparse note in bars 4 and 5, and the G2 written in bar 5 stays");
+}
+
+#[test]
 fn a_copy_that_cannot_be_made_says_what_to_do_and_leaves_an_open_proposal_alone() {
     let (mut s, _, _) = fixture_8_bars_long_with_empty_bass_and_drums();
     let open = write_over_bars(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap().clone();

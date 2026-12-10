@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Lyrics } from "../bridge";
-import { lyricsAsked } from "../model/lyricsAsked";
+import { lyricsAsked } from "../model/toolRequests";
 import { cardOf, isEdited, lyricsContext, LYRICS_CONTEXT_HEADING, usersLyricsIn, withSectionText, withYours } from "./lyrics";
 
 const song: Lyrics = { title: "Night Line", sections: [{ name: "Verse", lines: ["Late train home"] }, { name: "Chorus", lines: ["Hold on"] }] };

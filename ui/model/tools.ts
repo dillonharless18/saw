@@ -6,9 +6,9 @@ import { MOST_SENT } from "../reverbSend";
 import { NO_VIEW_CHANGE, REPLACE, SELECT_HOWS, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Tool } from "./chat";
-import { lyricsAsked } from "./lyricsAsked";
 import {
   askedOf,
+  lyricsAsked,
   CLIP_OPERATIONS,
   type Checked,
   FULL_VOLUME,

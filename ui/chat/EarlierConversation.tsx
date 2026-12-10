@@ -2,7 +2,7 @@ import { memo } from "react";
 
 import type { KindOfChangeView, Lyrics, PastProposal, SavedChatEntry, SetAsideView } from "../bridge";
 import { closedCardOf, howAccepted, NOT_KEPT, pastStanding, type ClosedCard, type KeptCards } from "./entries";
-import { LyricsCardView } from "./LyricsCard";
+import { LyricsCardView } from "./LyricsCardView";
 import { NO_ANSWERS, nothing, ProposalCard } from "./ProposalCard";
 import { StepList } from "./ChatParts";
 import { SettingsCard } from "./SettingsCard";

@@ -1,5 +1,5 @@
 import TOOL_TABLES from "../../crates/saw-core/src/tool_input/tools.json";
-import type { BarsCopy, Bridge, ClipChange, MixChange, NoteRef, NotesTransform, NotesWrite, NoteTransform, ProjectSettings, RecordInput, TrackChange } from "../bridge";
+import type { BarsCopy, Bridge, Lyrics, LyricsSection, ClipChange, MixChange, NoteRef, NotesTransform, NotesWrite, NoteTransform, ProjectSettings, RecordInput, TrackChange } from "../bridge";
 import type { Bars, ViewChange } from "../viewChange";
 
 export type Checked<Request> = { readonly request: Request } | { readonly refusal: string };
@@ -164,4 +164,28 @@ export function notesToTransform(asked: TransformAsked, selected: readonly NoteR
     );
   }
   return { request: { notes: [...selected], track: null, startBar: null, endBar: null, transform: asked.transform, summary: asked.summary } };
+}
+
+const isListOfText = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
+
+function sectionAsked(value: unknown): LyricsSection | null {
+  const { name, lines } = fieldsOf(value);
+  return isText(name) && isListOfText(lines) ? { name, lines: [...lines] } : null;
+}
+
+const isSection = (section: LyricsSection | null): section is LyricsSection => section !== null;
+
+const hasWords = (sections: readonly LyricsSection[]) => sections.some((section) => section.lines.some((line) => !isBlank(line)));
+
+const lyricsRefused = (why: string) => refused(`INVALID_INPUT: ${why}`);
+
+export function lyricsAsked(input: unknown): Checked<Lyrics> {
+  const { title, sections } = fieldsOf(input);
+  if (!isText(title)) return lyricsRefused("title must be text.");
+  if (!Array.isArray(sections)) return lyricsRefused("sections must be a list of sections, each with a name and its lines.");
+  const asked = sections.map(sectionAsked);
+  const named = asked.filter(isSection);
+  if (named.length < asked.length) return lyricsRefused("each section needs a name (text) and lines (a list of text).");
+  if (!hasWords(named)) return lyricsRefused("the lyrics have no words: give at least one section with a line in it.");
+  return { request: { title, sections: named } };
 }

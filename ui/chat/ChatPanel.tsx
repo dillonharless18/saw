@@ -59,7 +59,7 @@ import {
 } from "./ChatParts";
 import { useFollowNewest } from "./followNewest";
 import { cardOf, usersLyricsIn, withYours } from "./lyrics";
-import { LyricsCardView } from "./LyricsCard";
+import { LyricsCardView } from "./LyricsCardView";
 import { EarlierConversation, type KeptFromEarlier } from "./EarlierConversation";
 import { NOTHING_YET, pendingAfter, type Pending } from "./liveReply";
 import { nothing, ProposalCard, type ProposalAnswers } from "./ProposalCard";

@@ -9,7 +9,7 @@ const VERSION_NAMES: Record<Version, string> = { yours: "Yours", claudes: "Claud
 
 function VersionSwitch({ showing, onShow }: { showing: Version; onShow(version: Version): void }) {
   return (
-    <div className="proposal-tabs lyrics-switch" role="group" aria-label="Which lyrics">
+    <div className="lyrics-switch" role="group" aria-label="Which lyrics">
       {(Object.keys(VERSION_NAMES) as Version[]).map((version) => (
         <button
           key={version}
@@ -60,7 +60,7 @@ export function LyricsCardView({ card, onEdit }: LyricsCardProps) {
   const edited = isEdited(card);
   const showing = edited ? chosen : "yours";
   return (
-    <div role="group" aria-label="Lyrics" className="settings-card lyrics-card">
+    <div role="group" aria-label="Lyrics" className="lyrics-card">
       <p>
         <strong>{card.yours.title}</strong>
       </p>

@@ -1019,8 +1019,33 @@ button:disabled {
   font-weight: 600;
 }
 
+.lyrics-card {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-raised);
+}
+
+.lyrics-card > p {
+  margin: 0;
+}
+
 .lyrics-switch {
+  display: flex;
+  gap: 4px;
   margin: 4px 0;
+}
+
+.lyrics-switch button {
+  padding: 2px 10px;
+  font-size: 12px;
+}
+
+.lyrics-switch button.is-chosen {
+  border-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
 }
 
 .lyrics-section h4 {

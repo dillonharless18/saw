@@ -590,6 +590,8 @@ export interface Bridge {
   acceptProposal(id: ProposalId): Promise<AcceptResult>;
   rejectProposal(): Promise<ProjectView>;
   bringBack(id: ProposalId): Promise<WriteResult>;
+  claudeBringsBack(id: ProposalId): Promise<WriteResult>;
+  claudeMayChange(): Promise<void>;
   listSetAside(): Promise<string>;
   pickVariation(id: ProposalId, track: TrackId | null, index: number): Promise<ProjectView>;
   pickVariationNamed(track: string, variation: string): Promise<WriteResult>;
@@ -704,6 +706,8 @@ export const tauriBridge: Bridge = {
   acceptProposal: (id) => invoke<AcceptResult>("accept_proposal", { id }),
   rejectProposal: () => invoke<ProjectView>("reject_proposal"),
   bringBack: (id) => invoke<WriteResult>("bring_back", { id }),
+  claudeBringsBack: (id) => invoke<WriteResult>("claude_brings_back", { id }),
+  claudeMayChange: () => invoke<void>("claude_may_change"),
   listSetAside: () => invoke<string>("list_set_aside"),
   pickVariation: (id, track, index) => invoke<ProjectView>("pick_variation", { id, track, index }),
   pickVariationNamed: (track, variation) => invoke<WriteResult>("pick_variation_named", { track, variation }),

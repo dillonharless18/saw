@@ -347,7 +347,7 @@ describe("what Claude can do to the project", () => {
 
   it("is told that while the user records its changes wait, and only reading, the view and the mix still work", () => {
     expect(SYSTEM_PROMPT).toContain("While they record, every change that would move their take or close a proposal is refused");
-    expect(SYSTEM_PROMPT).toContain("change_track other than set_pan, set_send and set_glide, and set_project other than the master volume and the reverb");
+    expect(SYSTEM_PROMPT).toContain("change_track other than set_pan, set_send and set_glide, set_project other than the master volume and the reverb, and set_aside_proposals bring_back");
     expect(SYSTEM_PROMPT).toContain("say what you would do, and do it once they stop; reading, set_view, set_notes_behind and the mix still work.");
   });
 

@@ -637,6 +637,21 @@ pub(crate) fn bring_back(state: tauri::State<'_, AppState>, id: u32) -> Result<W
     brought_back(&state, id)
 }
 
+#[tauri::command]
+pub(crate) fn claude_brings_back(state: tauri::State<'_, AppState>, id: u32) -> Result<WriteResult, BringBackRefused> {
+    claude_brought_back(&state, id)
+}
+
+fn claude_brought_back(state: &AppState, id: u32) -> Result<WriteResult, BringBackRefused> {
+    claude_waits(state)?;
+    brought_back(state, id)
+}
+
+#[tauri::command]
+pub(crate) fn claude_may_change(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    claude_waits(&state)
+}
+
 fn brought_back(state: &AppState, id: u32) -> Result<WriteResult, BringBackRefused> {
     let mut session = lock(&state.session, "session")?;
     let brought = session.bring_back(id).map_err(|refusal| BringBackRefused::of(&refusal))?;
@@ -2001,6 +2016,45 @@ mod tests {
             assert!(project_set(&state, settings(json!({ "masterVolume": 80, "reverbSize": 30, "reverbMix": 20 }))).is_ok());
             let after = project_now(&state);
             assert_eq!(after["masterVolume"], 80, "{after}");
+        }
+
+        fn recording_with_one_set_aside() -> (AppState, u32) {
+            let mut session = demo_session();
+            let id = rewrite_bar_1(&mut session);
+            session.reject();
+            (recording_on(session), id)
+        }
+
+        #[test]
+        fn claudes_bring_back_is_refused_and_brings_nothing_back() {
+            let (state, id) = recording_with_one_set_aside();
+
+            refused_and_unchanged(&state, |state| claude_brought_back(state, id).map_err(|refused| refused.said), "claude's bring_back");
+        }
+
+        #[test]
+        fn the_users_own_bring_back_still_works_while_they_record() {
+            let (state, id) = recording_with_one_set_aside();
+
+            assert!(brought_back(&state, id).is_ok());
+            assert!(project_now(&state)["proposal"].is_object());
+        }
+
+        #[test]
+        fn claude_is_told_to_wait_before_the_file_panel_opens_for_an_import() {
+            let state = recording();
+            assert_eq!(claude_waits(&state), Err(CLAUDE_WAITS.to_string()));
+
+            state.keys.take_ended();
+            assert_eq!(claude_waits(&state), Ok(()));
+        }
+
+        #[test]
+        fn once_the_take_ends_claude_can_bring_back_again() {
+            let (state, id) = recording_with_one_set_aside();
+            state.keys.take_ended();
+
+            assert!(claude_brought_back(&state, id).is_ok());
         }
 
         #[test]

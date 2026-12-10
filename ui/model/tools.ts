@@ -484,7 +484,7 @@ export const IMPORT_CANCELLED =
 const NO_AUDIO_PICKED = async (): Promise<AudioPicked | null> => null;
 
 export function changeClipTool(
-  bridge: Pick<Bridge, "changeClip" | "toolRequest">,
+  bridge: Pick<Bridge, "changeClip" | "claudeMayChange" | "toolRequest">,
   onApplied: (result: SettingsResult) => void,
   pickAudio: () => Promise<AudioPicked | null> = NO_AUDIO_PICKED,
 ): Tool {
@@ -598,6 +598,7 @@ export function changeClipTool(
     async run(input) {
       const asked = await fromCore(askedOf(bridge, "change_clip", input));
       if (asked.type !== "import") return summaryOnceDone(bridge.changeClip(asked), onApplied);
+      await fromCore(bridge.claudeMayChange());
       const picked = await fromCore(pickAudio());
       if (picked === null) return IMPORT_CANCELLED;
       return summaryOnceDone(bridge.changeClip({ ...asked, pick: picked.pick }), onApplied);
@@ -927,7 +928,7 @@ export function setNotesBehindTool(bridge: Pick<Bridge, "toolRequest">, onView: 
 }
 
 export function setAsideProposalsTool(
-  bridge: Pick<Bridge, "listSetAside" | "bringBack" | "toolRequest">,
+  bridge: Pick<Bridge, "listSetAside" | "claudeBringsBack" | "toolRequest">,
   onBroughtBack: (from: number, project: ProjectView) => void,
 ): Tool {
   return {
@@ -964,7 +965,7 @@ export function setAsideProposalsTool(
     async run(input) {
       const asked = await fromCore(askedOf(bridge, "set_aside_proposals", input));
       if (asked.operation === "list") return fromCore(bridge.listSetAside());
-      const result = await bridge.bringBack(asked.proposal).catch((error: unknown) => {
+      const result = await bridge.claudeBringsBack(asked.proposal).catch((error: unknown) => {
         throw new Error(isBringBackRefused(error) ? error.said : messageOf(error));
       });
       onBroughtBack(asked.proposal, result.project);
@@ -1016,7 +1017,8 @@ export interface ToolWiring {
     | "changeClip"
     | "mixTrack"
     | "listSetAside"
-    | "bringBack"
+    | "claudeBringsBack"
+    | "claudeMayChange"
     | "pickVariationNamed"
     | "toolRequest"
   >;

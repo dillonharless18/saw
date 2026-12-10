@@ -1086,6 +1086,29 @@ describe("the change_clip tool", () => {
       expect(applied).toEqual([]);
     });
 
+    it("while the user records, tells Claude to wait and opens no panel", async () => {
+      const { bridge, applied, panelsOpened, run } = importing({ pick: 1, name: "Vox" });
+      bridge.recording = true;
+
+      await expect(run(strictCall({ operation: "import", track: "", bar: 5 }))).rejects.toThrow(CLAUDE_WAITS);
+
+      expect(panelsOpened).toEqual([]);
+      expect(bridge.clipChanges).toEqual([]);
+      expect(applied).toEqual([]);
+    });
+
+    it("once the take ends, opens the panel and imports", async () => {
+      const { bridge, panelsOpened, run } = importing({ pick: 1, name: "Vox" });
+      bridge.recording = true;
+      await expect(run(strictCall({ operation: "import", track: "", bar: 5 }))).rejects.toThrow(CLAUDE_WAITS);
+      bridge.recording = false;
+
+      await run(strictCall({ operation: "import", track: "", bar: 5 }));
+
+      expect(panelsOpened).toEqual([1]);
+      expect(bridge.clipChanges).toEqual([{ type: "import", track: null, bar: 5, pick: 1 }]);
+    });
+
     it("opens no panel for a call the core refuses", async () => {
       const { panelsOpened, run } = importing({ pick: 1, name: "Vox" });
 
@@ -2447,6 +2470,26 @@ describe("the set_aside_proposals tool", () => {
     expect(bridge.bringBackCalls).toEqual([1]);
     expect(broughtBack).toEqual([[1, 3]]);
     expect(answer).toBe("Brought back proposal 1 as proposal 3, which is now open.");
+  });
+
+  it("while the user records, tells Claude to wait and brings nothing back", async () => {
+    const { bridge, setAside, broughtBack } = tool();
+    await setAsideTwice(bridge);
+    bridge.recording = true;
+
+    await expect(setAside.run(bringBack(1))).rejects.toThrow(CLAUDE_WAITS);
+
+    expect(bridge.bringBackCalls).toEqual([]);
+    expect(broughtBack).toEqual([]);
+    expect(bridge.openProposal).toBeNull();
+  });
+
+  it("while the user records, still lists the ones set aside", async () => {
+    const { bridge, setAside } = tool();
+    await setAsideTwice(bridge);
+    bridge.recording = true;
+
+    expect(await setAside.run(LIST)).toBe("2: rejected; can be brought back\n1: rejected; can be brought back");
   });
 
   it("brings back a set-aside transform as it brings back a write", async () => {

@@ -1281,6 +1281,13 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       return { summary, project: { ...project, proposal: fake.openProposal } };
     },
     listCalls: 0,
+    async claudeBringsBack(id: number): Promise<WriteResult> {
+      if (fake.recording) throw { said: CLAUDE_WAITS, shown: CLAUDE_WAITS } satisfies BringBackRefused;
+      return fake.bringBack(id);
+    },
+    async claudeMayChange(): Promise<void> {
+      fake.claudeWaits();
+    },
     async listSetAside(): Promise<string> {
       fake.listCalls += 1;
       if (fake.setAside.length === 0) return "No proposals are set aside.";

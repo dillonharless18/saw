@@ -55,7 +55,11 @@ fn full_name_of(component: AudioComponent) -> String {
 }
 
 pub fn instruments() -> Vec<Found> {
-    let wanted = every_kind_of(kAudioUnitType_MusicDevice);
+    every_installed(kAudioUnitType_MusicDevice)
+}
+
+fn every_installed(kind: u32) -> Vec<Found> {
+    let wanted = every_kind_of(kind);
     let mut found = Vec::new();
     let mut component: AudioComponent = null_mut();
     loop {

@@ -32,6 +32,7 @@ mod menus;
 mod outside_apps;
 #[cfg(target_os = "macos")]
 pub mod plugin_helper;
+pub mod plugin_helpers;
 #[cfg(test)]
 mod mic_permission;
 mod quit;

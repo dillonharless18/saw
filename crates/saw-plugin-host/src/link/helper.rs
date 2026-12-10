@@ -49,7 +49,7 @@ impl Helper {
     }
 
     pub fn has_stopped(&mut self) -> bool {
-        !matches!(self.child.try_wait(), Ok(None))
+        matches!(self.child.try_wait(), Ok(Some(_)))
     }
 
     pub fn answer(&mut self, request: &Request) -> io::Result<Reply> {

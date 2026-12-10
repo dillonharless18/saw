@@ -3,16 +3,17 @@ use std::time::{Duration, Instant};
 
 use saw_core::{Clip, Command, Note, PluginRef, Project, Session, Sound, TimeSignature, TrackId};
 use saw_engine::{AudioProcessor, EngineHandle, Sequence, Stereo, create_engine};
-use saw_lib::plugin_helper::{HelperStart, PluginHelpers};
+use saw_lib::plugin_helpers::{HelperStart, PluginHelpers};
 use saw_plugin_host::Deadline;
 
-use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FRAMES_A_BEAT, LOUD, SAMPLE_RATE, TWO_CHANNELS, first_sounding, played_back, the_helper};
+use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FRAMES_A_BEAT, LOUD, SAMPLE_RATE, TWO_CHANNELS, played_back, the_helper};
 
 const E5: u8 = 76;
 const FRAGILE: &str = "fake:fragile";
 const THE_BREAKING_PITCH: u8 = 0;
 const BAR: u64 = 4 * BEAT;
 const LONG_ENOUGH_TO_STOP: Duration = Duration::from_secs(5);
+const LONG_ENOUGH_FOR_A_BUSY_MACHINE: Duration = Duration::from_millis(250);
 const A_WHILE: Duration = Duration::from_millis(10);
 
 struct Band {
@@ -43,7 +44,7 @@ fn a_held_tone_and_the_breaking_note() -> Vec<Note> {
 }
 
 fn helpers() -> PluginHelpers {
-    PluginHelpers::new(HelperStart { program: the_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::HalfTheRun })
+    PluginHelpers::new(HelperStart { program: the_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE) })
 }
 
 struct Playing {
@@ -99,7 +100,7 @@ fn a_plugin_that_aborts_silences_only_its_track_and_the_others_play_on() {
     let after = playing.next(2 * FRAMES_A_BEAT);
 
     assert_eq!(after, built_in_alone[2 * FRAMES_A_BEAT..], "after the crash the built-in track plays on alone");
-    assert!(first_sounding(&broken_beat).is_some());
+    assert_eq!(broken_beat, built_in_alone[FRAMES_A_BEAT..2 * FRAMES_A_BEAT], "the built-in track plays on through the slice the plugin broke in");
 }
 
 #[test]
@@ -115,25 +116,32 @@ fn the_notice_names_the_plugin_and_its_track_and_comes_once() {
     assert_eq!(playing.helpers.newly_stopped(&band.project), Vec::<String>::new(), "a stopped helper is told of once");
 }
 
-#[test]
-fn restarting_the_plugin_brings_its_sound_back() {
-    let mut notes = a_held_tone_and_the_breaking_note();
-    notes.push(Note::new(E5, BAR, BEAT, LOUD));
+fn the_fourth_beat_after_a_crash_and_a_restart(notes: Vec<Note>) -> (Vec<Stereo>, Vec<Stereo>) {
     let band = a_fragile_plugin_beside_a_built_in_sound(notes);
     let mut playing = playing(&band.project, band.fragile);
     playing.next(2 * FRAMES_A_BEAT);
-    playing.notices_once_stopped(&band.project);
-    let built_in_alone = the_built_in_track_alone(&band, 6 * FRAMES_A_BEAT);
-    let silent_beat = playing.next(FRAMES_A_BEAT);
-    assert_eq!(silent_beat, built_in_alone[2 * FRAMES_A_BEAT..3 * FRAMES_A_BEAT]);
+    assert_eq!(playing.notices_once_stopped(&band.project).len(), 1, "the plugin crashed");
+    let built_in_alone = the_built_in_track_alone(&band, 5 * FRAMES_A_BEAT);
+    assert_eq!(playing.next(FRAMES_A_BEAT), built_in_alone[2 * FRAMES_A_BEAT..3 * FRAMES_A_BEAT], "silent until restarted");
 
     let Playing { handle, helpers, .. } = &mut playing;
     helpers.play(&band.project, band.fragile, handle).expect("the plugin restarts");
     playing.next(FRAMES_A_BEAT);
-    let its_next_note = playing.next(FRAMES_A_BEAT);
-
-    assert_ne!(its_next_note, built_in_alone[4 * FRAMES_A_BEAT..5 * FRAMES_A_BEAT], "the restarted plugin sounds again");
+    let fourth_beat = playing.next(FRAMES_A_BEAT);
     assert_eq!(playing.helpers.newly_stopped(&band.project), Vec::<String>::new(), "the new helper runs");
+    (fourth_beat, built_in_alone[4 * FRAMES_A_BEAT..].to_vec())
+}
+
+#[test]
+fn restarting_the_plugin_brings_its_sound_back_and_it_plays_new_notes() {
+    let mut with_a_new_note = a_held_tone_and_the_breaking_note();
+    with_a_new_note.push(Note::new(E5, BAR, BEAT, LOUD));
+
+    let (with_it, built_in_alone) = the_fourth_beat_after_a_crash_and_a_restart(with_a_new_note);
+    let (without_it, _) = the_fourth_beat_after_a_crash_and_a_restart(a_held_tone_and_the_breaking_note());
+
+    assert_ne!(without_it, built_in_alone, "the held tone sounds again once restarted");
+    assert_ne!(with_it, without_it, "the restarted plugin hears the notes that come after");
 }
 
 #[test]

@@ -1282,7 +1282,11 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
     listCalls: 0,
     async claudeBringsBack(id: number): Promise<WriteResult> {
-      if (fake.recording) throw { said: CLAUDE_WAITS, shown: CLAUDE_WAITS } satisfies BringBackRefused;
+      try {
+        fake.claudeWaits();
+      } catch (waits) {
+        throw { said: String(waits), shown: String(waits) } satisfies BringBackRefused;
+      }
       return fake.bringBack(id);
     },
     async claudeMayChange(): Promise<void> {

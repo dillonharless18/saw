@@ -1,4 +1,4 @@
-use saw_mcp::{CHANGE_CLIP, CHANGE_TRACK, INSTRUCTIONS, LAST_PROPOSAL, LIST_PROPOSALS, PROJECT_OVERVIEW, READ_BARS, SELECTION_AND_VIEW, tools};
+use saw_mcp::{CHANGE_CLIP, CHANGE_TRACK, INSTRUCTIONS, LAST_PROPOSAL, LIST_PROPOSALS, PROJECT_OVERVIEW, READ_BARS, SELECTION_AND_VIEW, SET_PROJECT, tools};
 
 const MOST_CHARS_AN_APP_KEEPS: usize = 4_096;
 const NAMES_OF_MODELS_AND_COMPANIES: [&str; 8] = ["Claude", "Anthropic", "GPT", "OpenAI", "Gemini", "Google", "Cursor", "Llama"];
@@ -12,6 +12,12 @@ fn the_server_instructions_fit_in_what_an_app_keeps_of_them() {
 fn the_instructions_say_a_loops_repeats_are_changed_through_the_clips_own_bars_and_never_written_into() {
     assert!(INSTRUCTIONS.contains("a repeat plays the clip's own notes, so change those to change every repeat"));
     assert!(INSTRUCTIONS.contains("Bars reaching into repeats cannot be written, copied into or transformed"));
+}
+
+#[test]
+fn set_project_tells_outside_apps_audio_does_not_follow_the_tempo() {
+    let set_project = tools().into_iter().find(|tool| tool.name == SET_PROJECT).unwrap();
+    assert!(set_project.description.unwrap().contains("Audio does not follow the tempo: an audio clip stays on its bars and plays at its own speed"));
 }
 
 #[test]

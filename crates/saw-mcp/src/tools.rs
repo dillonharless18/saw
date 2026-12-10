@@ -103,7 +103,9 @@ fn set_project_says() -> String {
          tempo apply in that order, so the cycle may name bars that only exist at the new length. Shortening the project \
          hides the notes past its new end without deleting them, and sets aside an open proposal that reaches past it; \
          lengthening brings them back and adds no clip. The key is a guide (its notes are marked in the editor) and \
-         changes no notes. The master volume turns the whole song down, never one track (that is mix_track's volume). Limits: \
+         changes no notes. Audio does not follow the tempo: an audio clip stays on its bars and plays at its own \
+         speed, so a slower tempo leaves silence after its audio and a faster one cuts its end off; the answer says where \
+         each audio clip's audio now runs out or how far it can be lengthened. The master volume turns the whole song down, never one track (that is mix_track's volume). Limits: \
          1 to {MAX_BARS} bars, {MIN_TEMPO} to {MAX_TEMPO} bpm, 0 to {MASTER_AT_REST} for the master volume and 0 to \
          {MOST_REVERB} for the reverb's size and mix. {AT_ONCE}"
     )

@@ -29,7 +29,7 @@ pub struct SequenceRegion {
     pub start_frame: u64,
     pub end_frame: u64,
     pub clip_end_frame: u64,
-    pub audio_end: usize,
+    pub source_audio_end: usize,
     pub follows: Option<RegionKey>,
     pub runs_on: bool,
 }
@@ -45,7 +45,7 @@ impl SequenceRegion {
 
     pub fn source_end_for(&self, read_at: usize, frame: u64) -> usize {
         let left_in_the_clip = self.clip_end_frame.saturating_sub(frame) as usize;
-        read_at.saturating_add(left_in_the_clip).min(self.audio_end)
+        read_at.saturating_add(left_in_the_clip).min(self.source_audio_end)
     }
 
     pub fn started_before_and_plays_at(&self, frame: u64) -> bool {
@@ -77,9 +77,9 @@ fn in_frames(region: &AudioRegion, frame_at: impl Fn(u64) -> u64, level_slot: us
     let start_frame = frame_at(region.start_tick);
     let in_the_buffer = region.buffer.frames().len().saturating_sub(region.source_start);
     let audio_frames = region.source_frames.min(in_the_buffer);
-    let audio_end = start_frame + audio_frames as u64;
+    let audio_end_frame = start_frame + audio_frames as u64;
     let its_end = frame_at(region.end_tick);
-    let end_frame = its_end.min(audio_end);
+    let end_frame = its_end.min(audio_end_frame);
     (end_frame > start_frame).then(|| Placed {
         region: SequenceRegion {
             key: RegionKey {
@@ -92,7 +92,7 @@ fn in_frames(region: &AudioRegion, frame_at: impl Fn(u64) -> u64, level_slot: us
             start_frame,
             end_frame,
             clip_end_frame: its_end,
-            audio_end: region.source_start + audio_frames,
+            source_audio_end: region.source_start + audio_frames,
             follows: None,
             runs_on: false,
         },

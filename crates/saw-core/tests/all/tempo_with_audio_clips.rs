@@ -68,12 +68,23 @@ fn settings_that_leave_the_tempo_alone_say_nothing_of_audio_clips() {
 }
 
 #[test]
-fn the_result_carries_the_audio_lines_as_the_card_does() {
+fn a_small_tempo_change_moving_where_audio_runs_out_within_its_bar_is_said_too() {
     let mut takes = a_synth_and_two_takes();
+    set_project(&mut takes, tempo(40.0));
 
-    let made = takes.session.set_project(tempo(40.0)).unwrap();
+    let changes = set_project(&mut takes, tempo(41.0));
 
-    assert_eq!(made.changes.len(), 3);
+    assert_eq!(changes[1], "the audio clip \"Verse take\" (bars 1 to 4) on \"Vocals\" now runs out at bar 3.7 and is silent after it; it cannot be lengthened");
+}
+
+#[test]
+fn a_tempo_change_leaving_every_audio_clip_as_it_fits_says_nothing_of_them() {
+    let mut takes = a_synth_and_two_takes();
+    set_project(&mut takes, tempo(240.0));
+
+    let changes = set_project(&mut takes, tempo(239.0));
+
+    assert_eq!(changes, ["Tempo 240 → 239 bpm"]);
 }
 
 fn chorus_to(chorus: ClipId, end_bar: u64) -> Vec<Command> {

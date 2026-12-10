@@ -1,6 +1,6 @@
 use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature, TrackId, TrackSetting};
 use saw_engine::{
-    AudioRegion, RENDER_SAMPLE_RATE, Render, SampleBuffer, Sequence, SinePerNote, Stereo, create_engine, most_frames_a_stem_runs, render_stem, render_stem_into,
+    AudioRegion, RENDER_SAMPLE_RATE, Render, SampleBuffer, Instrument, Sequence, SinePerNote, Stereo, create_engine, most_frames_a_stem_runs, render_stem, render_stem_into,
     render_stems, render_to_the_end, render_to_the_end_playing_through,
 };
 
@@ -295,9 +295,15 @@ fn a_synth_beside_a_turned_down_panned_track() -> (Project, TrackId) {
 }
 
 fn played_back_through_sines(project: &Project, track: TrackId, frames: usize) -> Vec<Stereo> {
+    played_back(Sequence::from_project(project, RENDER_SAMPLE_RATE), vec![(track, Box::new(SinePerNote::new(RENDER_SAMPLE_RATE)))], frames)
+}
+
+fn played_back(sequence: Sequence, instruments: Vec<(TrackId, Box<dyn Instrument>)>, frames: usize) -> Vec<Stereo> {
     let (mut handle, mut processor) = create_engine(RENDER_SAMPLE_RATE);
-    handle.play_through(track, Box::new(SinePerNote::new(RENDER_SAMPLE_RATE)));
-    handle.load(Sequence::from_project(project, RENDER_SAMPLE_RATE));
+    for (track, instrument) in instruments {
+        handle.play_through(track, instrument);
+    }
+    handle.load(sequence);
     handle.play();
     let mut out = vec![0.0; frames * TWO_CHANNELS];
     for block in out.chunks_mut(PLAYBACK_BLOCK_FRAMES * TWO_CHANNELS) {
@@ -367,16 +373,17 @@ fn pan(project: &mut Project, track: TrackId, pan: i8) {
     project.apply(Command::SetTrackPan { track, pan }).expect("the pan is on the slider");
 }
 
-fn right_side(frames: &[Stereo]) -> Vec<f32> {
-    frames.iter().map(|frame| frame.right).collect()
+fn sent_all_to_the_reverb_with_the_master_half_way(project: &mut Project, track: TrackId) {
+    project.apply(Command::SetTrackSend { track, send: SENT_ALL }).expect("a send is 0 to 100");
+    project.apply(Command::SetMasterVolume { percent: MASTER_HALF_WAY }).expect("the master is 0 to 100");
 }
 
-fn left_side(frames: &[Stereo]) -> Vec<f32> {
-    frames.iter().map(|frame| frame.left).collect()
+fn left_side(frames: &[Stereo]) -> Vec<Stereo> {
+    frames.iter().map(|frame| Stereo { right: 0.0, ..*frame }).collect()
 }
 
-fn loudest(side: &[f32]) -> f32 {
-    side.iter().fold(0.0f32, |most, sample| most.max(sample.abs()))
+fn right_side(frames: &[Stereo]) -> Vec<Stereo> {
+    frames.iter().map(|frame| Stereo { left: 0.0, ..*frame }).collect()
 }
 
 #[test]
@@ -386,23 +393,12 @@ fn a_track_panned_hard_left_gives_a_stem_whose_right_side_is_silent() {
 
     let stem = render_stem(&project, synth, &[]);
 
-    assert!(loudest(&left_side(&stem.frames)) > AUDIBLE, "the left side is heard");
-    assert!(right_side(&stem.frames).iter().all(|sample| *sample == 0.0), "the right side is silent");
+    assert!(peak(&left_side(&stem.frames)) > AUDIBLE, "the left side is heard");
+    assert!(stem.frames.iter().all(|frame| frame.right == 0.0), "the right side is silent");
 }
 
 fn half_scale_tone(frames: usize) -> SampleBuffer {
     SampleBuffer::new(full_scale_tone(frames).frames().iter().map(|frame| *frame * 0.5).collect::<Vec<Stereo>>())
-}
-
-fn played_back_with_audio(project: &Project, regions: &[AudioRegion], frames: usize) -> Vec<Stereo> {
-    let (mut handle, mut processor) = create_engine(RENDER_SAMPLE_RATE);
-    handle.load(Sequence::from_project_with_audio(project, RENDER_SAMPLE_RATE, regions));
-    handle.play();
-    let mut out = vec![0.0; frames * TWO_CHANNELS];
-    for block in out.chunks_mut(PLAYBACK_BLOCK_FRAMES * TWO_CHANNELS) {
-        processor.process(block, TWO_CHANNELS);
-    }
-    out.chunks(TWO_CHANNELS).map(|frame| Stereo { left: frame[0], right: frame[1] }).collect()
 }
 
 #[test]
@@ -413,11 +409,11 @@ fn an_audio_track_panned_right_gives_a_stem_balanced_as_playback_balances_it() {
     let regions = [the_tone_from_bar_1(imported, &half_scale_tone(BAR_FRAMES_AT_120_BPM), 0)];
 
     let stem = render_stem(&project, imported, &regions);
-    let played = played_back_with_audio(&project, &regions, BAR_FRAMES_AT_120_BPM);
+    let played = played_back(Sequence::from_project_with_audio(&project, RENDER_SAMPLE_RATE, &regions), Vec::new(), BAR_FRAMES_AT_120_BPM);
 
     let heard = A_TENTH_OF_A_SECOND..BAR_FRAMES_AT_120_BPM;
     assert!(furthest_apart(&stem.frames[heard.clone()], &played[heard.clone()]) <= AS_PLAYED, "the stem is balanced as playback is");
-    let (left, right) = (loudest(&left_side(&stem.frames[heard.clone()])), loudest(&right_side(&stem.frames[heard])));
+    let (left, right) = (peak(&left_side(&stem.frames[heard.clone()])), peak(&right_side(&stem.frames[heard])));
     assert!(AUDIBLE < left && left < right, "the left side, {left}, is turned down towards the right, {right}");
 }
 
@@ -433,8 +429,7 @@ fn a_centred_tracks_stem_is_the_track_alone_rendered_as_it_was_before_stems_carr
 fn a_tracks_stem_holds_no_reverb_whatever_its_send_and_is_the_same_whatever_the_master_volume() {
     let ThreeTracks { mut project, synth, .. } = synth_bass_and_drums_well_below_full_scale();
     let dry_at_the_top = render_stem(&project, synth, &[]);
-    project.apply(Command::SetTrackSend { track: synth, send: SENT_ALL }).expect("a send is 0 to 100");
-    project.apply(Command::SetMasterVolume { percent: MASTER_HALF_WAY }).expect("the master is 0 to 100");
+    sent_all_to_the_reverb_with_the_master_half_way(&mut project, synth);
 
     let stem = render_stem(&project, synth, &[]);
 
@@ -446,8 +441,7 @@ fn a_tracks_stem_holds_no_reverb_whatever_its_send_and_is_the_same_whatever_the_
 #[test]
 fn a_stem_handed_over_a_block_at_a_time_is_dry_and_before_the_master_too() {
     let ThreeTracks { mut project, synth, .. } = synth_bass_and_drums_well_below_full_scale();
-    project.apply(Command::SetTrackSend { track: synth, send: SENT_ALL }).expect("a send is 0 to 100");
-    project.apply(Command::SetMasterVolume { percent: MASTER_HALF_WAY }).expect("the master is 0 to 100");
+    sent_all_to_the_reverb_with_the_master_half_way(&mut project, synth);
     let mut handed_over = Vec::new();
 
     render_stem_into(&project, synth, &[], |block| {

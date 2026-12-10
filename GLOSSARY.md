@@ -135,7 +135,7 @@ _Avoid_: aux, wet amount
 ### Export
 
 **Stem**:
-One track rendered by itself, from bar 1 to the project's end and its ring-out, with no other track's notes or audio. It is heard at the track's own volume, as in playback, whatever its mute and solo and every other track's, and goes through the master's limiter. The code renders it with `render_stem`, from `Project::track_alone`. An export renders each stem block by block straight to its file (`render_stem_into`, `WavFileWriter`), then pads each with silence to the longest of them, so all are one length. Every track has one, instrument or audio. An audio track's stem plays its clips from the project's audio files decoded at the render's 48 kHz, not from the audio pool, which holds them at the device's rate.
+One track rendered by itself, from bar 1 to the project's end and its ring-out, with no other track's notes or audio. It is stereo, heard at the track's own volume and pan, as in playback, whatever its mute and solo and every other track's. It is dry, sending nothing to the reverb whatever the track's send, and the master volume is not applied to it, but it still goes through the master's limiter. The code renders it with `render_stem`, playing `Sequence::for_a_stem`: `Project::track_alone`, dry and before the master. An export renders each stem block by block straight to its file (`render_stem_into`, `WavFileWriter`), then pads each with silence to the longest of them, so all are one length. Every track has one, instrument or audio. An audio track's stem plays its clips from the project's audio files decoded at the render's 48 kHz, not from the audio pool, which holds them at the device's rate.
 _Avoid_: Track bounce, track export, solo render
 
 ### Chat

@@ -16,6 +16,13 @@ describe("what the unsaved prompt is for", () => {
     expect(goAhead).not.toHaveBeenCalled();
   });
 
+  it("tells no one it is shown unless asked to, as New and Open do not", () => {
+    const shown = vi.fn();
+    leavingRequest(() => {}).shown();
+    leavingRequest(() => {}, () => {}, shown).shown();
+    expect(shown).toHaveBeenCalledOnce();
+  });
+
   it("keeps the prompt already up when asked to leave again", () => {
     const first = leavingRequest(() => {});
     const second = leavingRequest(() => {});

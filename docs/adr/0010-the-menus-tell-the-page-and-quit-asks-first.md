@@ -32,6 +32,18 @@ opened from either side.
   `terminate:` from inside a Tauri callback: Tauri's event proxy, and
   with it the save panel, stalls until it returns (seen in ticket 08's
   spike).
+- The page tells the shell its prompt is on screen (`quit_prompt_shown`,
+  sent after the prompt has rendered). If it has not within five seconds
+  (`PAGE_MUST_SHOW_THE_PROMPT_WITHIN`), the page is taken to be blank,
+  crashed or hung, and the shell asks in its place with a native warning,
+  "SAW's window is not responding", whose Quit Anyway and Don't Quit are
+  the same answers as the page's (ticket bugs 89). Only the prompt's
+  showing has a time limit: the user may take as long as they like to
+  answer it. A late answer from the page still counts, and so does the
+  native one; whichever comes first is macOS's one reply. A recovery copy
+  saved by the shell was the other way considered; SAW has none, and
+  choosing where it goes and how it is offered back is a feature of its
+  own.
 - Before that check, a take still recording is ended and kept, as Stop
   keeps it (recording 17): the shell stops the engine and waits, five
   milliseconds at a time and at most a second, until the take has joined

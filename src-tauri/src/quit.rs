@@ -1,7 +1,10 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::Duration;
 
 use saw_core::Session;
 use tauri::{AppHandle, Emitter, Manager, Window, WindowEvent};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::AppState;
 use crate::leaving::{GIVE_UP_ON_THE_TAKE_AFTER, Wait, waiting_up_to};
@@ -12,6 +15,12 @@ use crate::where_saved::WhereSaved;
 mod macos;
 
 const QUIT_REQUESTED: &str = "quit-requested";
+const PAGE_MUST_SHOW_THE_PROMPT_WITHIN: Duration = Duration::from_secs(5);
+const NOT_RESPONDING_TITLE: &str = "SAW\u{2019}s window is not responding";
+const NOT_RESPONDING_MESSAGE: &str =
+    "SAW asked its window about your unsaved changes, and it has not answered. If you quit now, changes since you last saved will be lost.";
+const QUIT_ANYWAY: &str = "Quit Anyway";
+const DONT_QUIT: &str = "Don\u{2019}t Quit";
 
 fn plugin_windows_settled(app: &AppHandle) {
     if let Err(error) = crate::plugin_tracks::settled(app) {
@@ -42,7 +51,40 @@ fn conversation_waiting_in(where_saved: &Mutex<WhereSaved>) -> bool {
 fn asked_before_quitting(app: &AppHandle) -> bool {
     plugin_windows_settled(app);
     let unsaved = unsaved_once_the_take_is_kept(&app.state::<AppState>(), waiting_up_to(GIVE_UP_ON_THE_TAKE_AFTER), |handed_over| emit_handed_over(app, handed_over));
-    unsaved && app.emit(QUIT_REQUESTED, ()).is_ok()
+    unsaved && asked_the_page(app)
+}
+
+fn asked_the_page(app: &AppHandle) -> bool {
+    let ask = stepped_in(prompt_state(app), prompt_asked);
+    let asked = app.emit(QUIT_REQUESTED, ()).is_ok();
+    if asked {
+        ask_here_unless_the_prompt_shows(app, ask);
+    }
+    asked
+}
+
+fn ask_here_unless_the_prompt_shows(app: &AppHandle, ask: u64) {
+    let app = app.clone();
+    thread::spawn(move || {
+        after_the_time_limit(|| thread::sleep(PAGE_MUST_SHOW_THE_PROMPT_WITHIN), prompt_state(&app), ask, || ask_whether_to_quit_anyway(&app));
+    });
+}
+
+fn after_the_time_limit(wait: impl FnOnce(), state: &Mutex<PromptAsked>, ask: u64, ask_here: impl FnOnce()) {
+    wait();
+    if stepped_in(state, |state| time_up(state, ask)) == WhenTimeIsUp::AskHere {
+        ask_here();
+    }
+}
+
+fn ask_whether_to_quit_anyway(app: &AppHandle) {
+    let answering = app.clone();
+    app.dialog()
+        .message(NOT_RESPONDING_MESSAGE)
+        .title(NOT_RESPONDING_TITLE)
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(QUIT_ANYWAY.to_string(), DONT_QUIT.to_string()))
+        .show(move |quit_anyway| after_answer(&answering, native_answer(quit_anyway)));
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -111,8 +153,48 @@ fn answered(state: MacosQuit, answer: Answer) -> (MacosQuit, AfterAnswer) {
     (MacosQuit::NotWaiting, after)
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct PromptAsked {
+    asked: u64,
+    unseen: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WhenTimeIsUp {
+    AskHere,
+    Nothing,
+}
+
+fn prompt_asked(state: PromptAsked) -> (PromptAsked, u64) {
+    let ask = state.asked + 1;
+    (PromptAsked { asked: ask, unseen: Some(ask) }, ask)
+}
+
+fn prompt_shown(state: PromptAsked) -> (PromptAsked, ()) {
+    (PromptAsked { unseen: None, ..state }, ())
+}
+
+fn time_up(state: PromptAsked, ask: u64) -> (PromptAsked, WhenTimeIsUp) {
+    if state.unseen == Some(ask) {
+        (PromptAsked { unseen: None, ..state }, WhenTimeIsUp::AskHere)
+    } else {
+        (state, WhenTimeIsUp::Nothing)
+    }
+}
+
+fn native_answer(quit_anyway: bool) -> Answer {
+    if quit_anyway { Answer::GoAhead } else { Answer::CallOff }
+}
+
 #[derive(Default)]
 pub(crate) struct MacosQuitState(Mutex<MacosQuit>);
+
+#[derive(Default)]
+pub(crate) struct QuitPromptState(Mutex<PromptAsked>);
+
+fn prompt_state(app: &AppHandle) -> &Mutex<PromptAsked> {
+    &app.state::<QuitPromptState>().inner().0
+}
 
 fn macos_quit(app: &AppHandle) -> MutexGuard<'_, MacosQuit> {
     locked(&app.state::<MacosQuitState>().inner().0)
@@ -153,6 +235,7 @@ pub(crate) fn answer_macos_quit_requests(app: &AppHandle) {
 }
 
 fn after_answer(app: &AppHandle, answer: Answer) {
+    stepped_in(prompt_state(app), prompt_shown);
     match stepped(app, |state| answered(state, answer)) {
         AfterAnswer::ReplyToMacos(go_ahead) => reply_to_macos(app, go_ahead),
         AfterAnswer::Exit => app.exit(0),
@@ -174,6 +257,11 @@ pub(crate) fn quit(app: AppHandle) {
 #[tauri::command]
 pub(crate) fn call_off_quit(app: AppHandle) {
     after_answer(&app, Answer::CallOff);
+}
+
+#[tauri::command]
+pub(crate) fn quit_prompt_shown(app: AppHandle) {
+    stepped_in(prompt_state(&app), prompt_shown);
 }
 
 pub(crate) fn on_window_event(window: &Window, event: &WindowEvent) {
@@ -321,6 +409,60 @@ mod tests {
         let info = include_str!("../Info.plist");
         assert!(!info.contains("NSSupportsSuddenTermination"));
         assert!(!info.contains("NSSupportsAutomaticTermination"));
+    }
+
+    #[test]
+    fn a_quit_whose_page_never_shows_its_prompt_is_asked_about_here_after_the_time_limit() {
+        let (state, ask) = prompt_asked(PromptAsked::default());
+        let state = Mutex::new(state);
+        let mut asked_here = 0;
+        after_the_time_limit(|| {}, &state, ask, || asked_here += 1);
+        assert_eq!(asked_here, 1);
+    }
+
+    #[test]
+    fn a_quit_whose_page_never_answers_ends_by_the_answer_given_here() {
+        let (waiting, _) = after_asking_the_page(true);
+        let (asked, ask) = prompt_asked(PromptAsked::default());
+        assert_eq!(time_up(asked, ask).1, WhenTimeIsUp::AskHere);
+        assert_eq!(answered(waiting, native_answer(true)).1, AfterAnswer::ReplyToMacos(true));
+        assert_eq!(answered(waiting, native_answer(false)).1, AfterAnswer::ReplyToMacos(false));
+        assert_eq!(answered(MacosQuit::NotWaiting, native_answer(true)).1, AfterAnswer::Exit);
+        assert_eq!(answered(MacosQuit::NotWaiting, native_answer(false)).1, AfterAnswer::Nothing);
+    }
+
+    #[test]
+    fn a_page_that_shows_its_prompt_in_time_is_left_to_answer_with_nothing_asked_here() {
+        let (asked, ask) = prompt_asked(PromptAsked::default());
+        let (shown, ()) = prompt_shown(asked);
+        let state = Mutex::new(shown);
+        let mut asked_here = 0;
+        after_the_time_limit(|| {}, &state, ask, || asked_here += 1);
+        assert_eq!(asked_here, 0);
+    }
+
+    #[test]
+    fn the_time_limit_asks_here_once_for_its_ask() {
+        let (asked, ask) = prompt_asked(PromptAsked::default());
+        let (after, when) = time_up(asked, ask);
+        assert_eq!(when, WhenTimeIsUp::AskHere);
+        assert_eq!(time_up(after, ask).1, WhenTimeIsUp::Nothing);
+    }
+
+    #[test]
+    fn an_earlier_quits_time_limit_asks_nothing_about_a_later_one() {
+        let (first, earlier) = prompt_asked(PromptAsked::default());
+        let (shown, ()) = prompt_shown(first);
+        let (second, later) = prompt_asked(shown);
+        assert_ne!(earlier, later);
+        let (second, when) = time_up(second, earlier);
+        assert_eq!(when, WhenTimeIsUp::Nothing);
+        assert_eq!(time_up(second, later).1, WhenTimeIsUp::AskHere);
+    }
+
+    #[test]
+    fn the_page_has_five_seconds_to_show_its_prompt() {
+        assert_eq!(PAGE_MUST_SHOW_THE_PROMPT_WITHIN, Duration::from_secs(5));
     }
 
     #[test]

@@ -922,6 +922,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async callOffQuit() {
       fake.callOffQuitCalls += 1;
     },
+    quitPromptShownCalls: 0,
+    async quitPromptShown() {
+      fake.quitPromptShownCalls += 1;
+    },
     requestQuit: () => {},
     onQuitRequested: listenedBy<void>((emit) => {
       fake.requestQuit = emit;

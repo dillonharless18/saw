@@ -154,6 +154,21 @@ describe("leaving a project with unsaved changes", () => {
     }
   });
 
+  it("tells the shell once its prompt for a quit is on screen, so the shell does not ask in its place", async () => {
+    const { bridge } = await renderApp();
+    expect(bridge.quitPromptShownCalls).toBe(0);
+    await act(async () => bridge.requestQuit());
+    expect(prompt()).not.toBeNull();
+    expect(bridge.quitPromptShownCalls).toBe(1);
+  });
+
+  it("tells the shell nothing about a prompt for New or Open, which no quit waits on", async () => {
+    const { bridge, user } = await renderApp();
+    await user.keyboard(NEW);
+    await waitFor(() => expect(prompt()).not.toBeNull());
+    expect(bridge.quitPromptShownCalls).toBe(0);
+  });
+
   it("cancels with Escape, calling the quit off", async () => {
     const { bridge, user } = await renderApp();
     await act(async () => bridge.requestQuit());

@@ -1425,6 +1425,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(state)
         .manage(quit::MacosQuitState::default())
+        .manage(quit::QuitPromptState::default())
         .menu(app_menu)
         .on_menu_event(on_menu_event)
         .on_window_event(quit::on_window_event)
@@ -1469,6 +1470,7 @@ pub fn run() {
             files::set_window_title,
             quit::quit,
             quit::call_off_quit,
+            quit::quit_prompt_shown,
             asking::asking_before_discarding,
             asking::set_asking_before_discarding,
             scales,

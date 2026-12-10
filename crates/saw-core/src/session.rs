@@ -969,11 +969,20 @@ struct Copying<'a> {
 
 fn selection_laid_out(selected: &[TimelineNote], grid: NonZeroU64, aimed_at: u64, times: u32, latest_end: u64) -> CopySpan {
     let grid = grid.get();
+    let stretch = selection_stretch(selected);
+    let apart = spaced_apart(&stretch, grid);
+    let first = (aimed_at - aimed_at % grid).saturating_add(stretch.start % grid);
+    CopySpan::laid_out(stretch, first, apart, times, latest_end)
+}
+
+fn selection_stretch(selected: &[TimelineNote]) -> Range<u64> {
     let earliest = selected.iter().map(|n| n.start_tick).min().unwrap_or_default();
     let end = selected.iter().map(|n| n.start_tick.saturating_add(n.duration_ticks)).max().unwrap_or(earliest);
-    let apart = (end - earliest).div_ceil(grid).max(1).saturating_mul(grid);
-    let first = (aimed_at - aimed_at % grid).saturating_add(earliest % grid);
-    CopySpan::laid_out(earliest..end, first, apart, times, latest_end)
+    earliest..end
+}
+
+fn spaced_apart(stretch: &Range<u64>, grid: u64) -> u64 {
+    (stretch.end - stretch.start).div_ceil(grid).max(1).saturating_mul(grid)
 }
 
 impl CopySpan {

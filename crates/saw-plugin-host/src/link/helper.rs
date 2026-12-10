@@ -48,6 +48,10 @@ fn broken(what: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, what.into())
 }
 
+fn reply_in(line: &str) -> io::Result<Reply> {
+    reply_from_line(line).map_err(|refused| broken(refused.0))
+}
+
 fn gone() -> io::Error {
     io::Error::new(io::ErrorKind::UnexpectedEof, "the helper has gone")
 }
@@ -92,8 +96,7 @@ impl Helper {
             self.replies_owed -= 1;
         }
         self.send(request)?;
-        let line = self.read_line()?;
-        reply_from_line(&line).map_err(|refused| broken(refused.0))
+        reply_in(&self.read_line()?)
     }
 
     pub fn edits(&mut self) -> Vec<Edited> {
@@ -104,7 +107,7 @@ impl Helper {
         self.caught_up()?;
         self.send(request)?;
         match self.replies.recv_timeout(within) {
-            Ok(line) => reply_from_line(&line).map_err(|refused| broken(refused.0)),
+            Ok(line) => reply_in(&line),
             Err(RecvTimeoutError::Timeout) => {
                 self.replies_owed += 1;
                 Err(still_busy())

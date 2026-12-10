@@ -121,10 +121,10 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   lyrics_list: () => step(USING, "lyrics_list"),
 };
 
-export const hasWordedStep = (name: string): name is ChatToolName => Object.hasOwn(ACTIVITY, name);
+export const isChatToolName = (name: string): name is ChatToolName => Object.hasOwn(ACTIVITY, name);
 
 function stepOf(call: ToolCall): Step {
-  return hasWordedStep(call.name) ? ACTIVITY[call.name]((call.input ?? {}) as ToolInput) : step(USING, call.name);
+  return isChatToolName(call.name) ? ACTIVITY[call.name]((call.input ?? {}) as ToolInput) : step(USING, call.name);
 }
 
 export function describeToolCall(call: ToolCall): string {

@@ -4,7 +4,7 @@
   --bg: #16171b;
   --surface: #1e2026;
   --surface-raised: #272a31;
-  --border: #6b6f7b;
+  --border: #737783;
   --divider: #33363f;
 
   --text: #e6e7eb;
@@ -41,12 +41,12 @@
     --recording: #d92d2d;
     --surface: #ffffff;
     --surface-raised: #ececf0;
-    --border: #878a94;
+    --border: #82858e;
     --divider: #d4d5db;
 
     --text: #1c1d21;
     --text-muted: #5f636d;
-    --switch-off-border: #a9adb6;
+    --switch-off-border: #767983;
 
     --accent: #d6336c;
     --accent-text: #ffffff;

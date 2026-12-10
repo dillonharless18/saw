@@ -54,13 +54,20 @@ describe("bar lines you can count", () => {
 });
 
 describe("control edges you can see", () => {
-  it.each(themes)("--border is 3:1 or more against the page and a panel in the %s theme", (_, block) => {
-    const edge = hexValue(block, "--border");
-    expect(contrast(edge, hexValue(block, "--bg"))).toBeGreaterThanOrEqual(3);
-    expect(contrast(edge, hexValue(block, "--surface"))).toBeGreaterThanOrEqual(3);
+  const edges = ["--border", "--switch-off-border"];
+  const grounds = ["--bg", "--surface", "--surface-raised"];
+  const pairs = themes.flatMap(([name, block]) =>
+    edges.flatMap((edge) => grounds.map((ground) => [edge, ground, name, block] as const)),
+  );
+
+  it.each(pairs)("%s is 3:1 or more against %s in the %s theme", (edge, ground, _, block) => {
+    expect(contrast(hexValue(block, edge), hexValue(block, ground))).toBeGreaterThanOrEqual(3);
   });
 
-  it.each(themes)("quiet panel lines have their own --divider in the %s theme", (_, block) => {
-    expect(defines(block, "--divider")).toBe(true);
+  it.each(themes)("quiet panel lines keep their own, fainter --divider in the %s theme", (_, block) => {
+    const surface = hexValue(block, "--surface");
+    const divider = contrast(hexValue(block, "--divider"), surface);
+    expect(divider).toBeLessThan(3);
+    expect(divider).toBeLessThan(contrast(hexValue(block, "--border"), surface));
   });
 });

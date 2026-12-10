@@ -17,10 +17,61 @@ pub struct BadName {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoPitchesThere {
+    pub track: String,
+    pub bars: String,
+    pub asked: Vec<String>,
+    pub there: Vec<String>,
+    pub repeats_heard: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Aim {
+    Select,
+}
+
+impl Aim {
+    fn verb(self) -> &'static str {
+        match self {
+            Aim::Select => "select",
+        }
+    }
+
+    fn names_end(self) -> &'static str {
+        match self {
+            Aim::Select => ", so nothing is selected",
+        }
+    }
+}
+
+pub(crate) fn write_bad_names(f: &mut fmt::Formatter<'_>, names: &[BadName], aim: Aim) -> fmt::Result {
+    writeln!(f, "names that are not a pitch or pad here: {}{}. {PITCHES_APART}.", names.len(), aim.names_end())?;
+    names.iter().try_for_each(|bad| writeln!(f, "`{}`: {}", bad.name, bad.problem))
+}
+
+impl NoPitchesThere {
+    pub(crate) fn write(&self, f: &mut fmt::Formatter<'_>, aim: Aim) -> fmt::Result {
+        let NoPitchesThere { track, bars, asked, there, repeats_heard } = self;
+        write!(f, "no {} starts in {bars} of {}, so there is nothing to {} there; ", asked.join(" or "), quoted_name(track), aim.verb())?;
+        match (there.is_empty(), repeats_heard) {
+            (false, _) => write!(f, "what starts there: {}. Name one of those, or other bars", there.join(", ")),
+            (true, true) => write!(f, "the notes heard there are a loop's repeats, and a note can be {} only in the bars its clip itself plays. Name those bars", past_participle(aim)),
+            (true, false) => write!(f, "no notes start there at all. Name other bars"),
+        }
+    }
+}
+
+fn past_participle(aim: Aim) -> &'static str {
+    match aim {
+        Aim::Select => "selected",
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NotesStartingInError {
     Track(CommandError),
     Names(Vec<BadName>),
-    NoneThere { track: String, bars: String, asked: Vec<String>, there: Vec<String>, repeats_heard: bool },
+    NoneThere(NoPitchesThere),
     Beats(BeatRefused),
 }
 
@@ -28,18 +79,8 @@ impl fmt::Display for NotesStartingInError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             NotesStartingInError::Track(refused) => refused.fmt(f),
-            NotesStartingInError::Names(names) => {
-                writeln!(f, "names that are not a pitch or pad here: {}, so nothing is selected. {PITCHES_APART}.", names.len())?;
-                names.iter().try_for_each(|bad| writeln!(f, "`{}`: {}", bad.name, bad.problem))
-            }
-            NotesStartingInError::NoneThere { track, bars, asked, there, repeats_heard } => {
-                write!(f, "no {} starts in {bars} of {}, so there is nothing to select there; ", asked.join(" or "), quoted_name(track))?;
-                match (there.is_empty(), repeats_heard) {
-                    (false, _) => write!(f, "what starts there: {}. Name one of those, or other bars", there.join(", ")),
-                    (true, true) => write!(f, "the notes heard there are a loop's repeats, and a note can be selected only in the bars its clip itself plays. Name those bars"),
-                    (true, false) => write!(f, "no notes start there at all. Name other bars"),
-                }
-            }
+            NotesStartingInError::Names(names) => write_bad_names(f, names, Aim::Select),
+            NotesStartingInError::NoneThere(none) => none.write(f, Aim::Select),
             NotesStartingInError::Beats(BeatRefused::PastTheMeter { beat, time_signature }) => write!(
                 f,
                 "a bar of {numerator}/{denominator} has {numerator} beats, each {}, so a beat of the selection is 1 to {numerator}, \
@@ -62,9 +103,7 @@ impl std::error::Error for NotesStartingInError {}
 impl NotesStartingInError {
     fn naming(self, where_asked: String) -> Self {
         match self {
-            NotesStartingInError::NoneThere { track, asked, there, repeats_heard, .. } => {
-                NotesStartingInError::NoneThere { track, bars: where_asked, asked, there, repeats_heard }
-            }
+            NotesStartingInError::NoneThere(none) => NotesStartingInError::NoneThere(NoPitchesThere { bars: where_asked, ..none }),
             other => other,
         }
     }
@@ -105,13 +144,20 @@ fn pitches_of(names: Vec<&str>, sound: Sound) -> Result<BTreeSet<u8>, Vec<BadNam
     if bad.is_empty() { Ok(read.into_iter().filter_map(Result::ok).collect()) } else { Err(bad.into_iter().filter_map(Result::err).collect()) }
 }
 
-pub(crate) fn pitches_named(text: &str, track: &Track) -> Result<Pitches, NotesStartingInError> {
+pub(crate) fn pitches_named_in(text: &str, sound: Sound) -> Result<Pitches, Vec<BadName>> {
     let names = names_in(text);
     if names.is_empty() {
         return Ok(Pitches::Every);
     }
+    pitches_of(names, sound).map(|pitches| Pitches::Only { pitches, sound })
+}
+
+pub(crate) fn pitches_named(text: &str, track: &Track) -> Result<Pitches, NotesStartingInError> {
+    if names_in(text).is_empty() {
+        return Ok(Pitches::Every);
+    }
     let sound = track.sound_of_notes().map_err(|audio| NotesStartingInError::Track(CommandError::AudioTrack(audio)))?;
-    pitches_of(names, sound).map(|pitches| Pitches::Only { pitches, sound }).map_err(NotesStartingInError::Names)
+    pitches_named_in(text, sound).map_err(NotesStartingInError::Names)
 }
 
 fn pitches_in_words(pitches: impl IntoIterator<Item = u8>, sound: Sound) -> Vec<String> {
@@ -135,8 +181,12 @@ impl Project {
         self.notes_starting_in(track, ticks, pitches).map_err(|refused| refused.naming(span.in_words(self.time_signature())))
     }
 
-    fn none_there(&self, track: &Track, ticks: Range<u64>, (asked, sound): (&BTreeSet<u8>, Sound), there: &[TimelineNote]) -> NotesStartingInError {
-        NotesStartingInError::NoneThere {
+    fn none_there(&self, track: &Track, ticks: Range<u64>, asked: (&BTreeSet<u8>, Sound), there: &[TimelineNote]) -> NotesStartingInError {
+        NotesStartingInError::NoneThere(self.no_pitches_there(track, ticks, asked, there))
+    }
+
+    pub(crate) fn no_pitches_there(&self, track: &Track, ticks: Range<u64>, (asked, sound): (&BTreeSet<u8>, Sound), there: &[TimelineNote]) -> NoPitchesThere {
+        NoPitchesThere {
             track: track.name.clone(),
             bars: span_words(&self.bars_of(ticks.clone())),
             asked: pitches_in_words(asked.iter().copied(), sound),

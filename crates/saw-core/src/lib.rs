@@ -1009,7 +1009,7 @@ pub use named_notes::{MAX_NAMED_NOTE_LINES, NamedNotesError};
 pub use sound::{AUDIO_WORD, PADS, Pad, SOUNDS, Sound, TrackKind};
 pub use picks::Picks;
 pub use plugin::{AudioUnitId, FourCharCode, PluginFormat, PluginId, PluginIdRefused, PluginRef};
-pub use pitches_named::{BadName, NotesStartingInError};
+pub use pitches_named::{BadName, NoPitchesThere, NotesStartingInError};
 pub use notation::{BadLine, NOTE_NAMES, NotesError, RegionError, quoted_name};
 pub use record_input::RecordInput;
 pub use recorded::{LeftOut, PassJoined};

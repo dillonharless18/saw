@@ -47,14 +47,14 @@ pub fn audio_regions(project: &Project, device_rate: u32, buffer_of: impl Fn(&Au
         .flat_map(|track| audio_on(project, track).map(move |(on, source)| (track, on, source)))
         .filter_map(|(track, on, source)| {
             let buffer = buffer_of(&AudioId::new(source.file.as_str()))?;
-            let regions = passes_of(&on).map(|(over, repeat)| AudioRegion { repeat, ..region_of(track, &on, over, source, buffer.clone(), &clock, device_rate) });
+            let regions = times_through(&on).map(|(over, repeat)| AudioRegion { repeat, ..region_of(track, &on, over, source, buffer.clone(), &clock, device_rate) });
             Some(regions.collect::<Vec<_>>())
         })
         .flatten()
         .collect()
 }
 
-fn passes_of(on: &ClipOnTimeline<'_>) -> impl Iterator<Item = (Range<u64>, bool)> + use<> {
+fn times_through(on: &ClipOnTimeline<'_>) -> impl Iterator<Item = (Range<u64>, bool)> + use<> {
     let length = on.clip.length_ticks.max(1);
     let repeats = on.repeats_heard.clone();
     let repeat_starts = repeats.clone().step_by(usize::try_from(length).unwrap_or(usize::MAX));
@@ -239,12 +239,12 @@ mod tests {
         assert!(crate::regions::regions_in_frames(std::slice::from_ref(region), |tick| tick * FRAMES_A_TICK as u64, |_| Some(0)).is_empty());
     }
 
-    fn passes(regions: &[AudioRegion]) -> Vec<(u64, u64, usize, bool)> {
+    fn each_time_through(regions: &[AudioRegion]) -> Vec<(u64, u64, usize, bool)> {
         regions.iter().map(|region| (region.start_tick, region.end_tick, region.source_start, region.repeat)).collect()
     }
 
     #[test]
-    fn a_looped_audio_clip_reads_the_same_part_of_its_file_on_each_pass_and_the_last_is_cut_where_the_loop_ends() {
+    fn a_looped_audio_clip_reads_the_same_part_of_its_file_each_time_through_and_the_last_is_cut_where_the_loop_ends() {
         let mut project = bars_long(8);
         let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
         let clip = project.add_clip(Clip::audio(2 * BAR, source(TAKE, 0, 192_000, DEVICE)));
@@ -253,12 +253,12 @@ mod tests {
         let regions = audio_regions(&project, DEVICE, every_file_known(&buffer()));
 
         let trimmed = BEAT as usize * FRAMES_A_TICK;
-        assert_eq!(passes(&regions), vec![(BAR, 3 * BAR, trimmed, false), (3 * BAR, 5 * BAR, trimmed, true), (5 * BAR, 6 * BAR, trimmed, true)]);
+        assert_eq!(each_time_through(&regions), vec![(BAR, 3 * BAR, trimmed, false), (3 * BAR, 5 * BAR, trimmed, true), (5 * BAR, 6 * BAR, trimmed, true)]);
         assert!(regions.iter().all(|region| region.source_frames == 192_000 - trimmed));
     }
 
     #[test]
-    fn a_looped_audio_clips_passes_stop_at_the_projects_end() {
+    fn a_looped_audio_clip_stops_going_through_at_the_projects_end() {
         let mut project = bars_long(4);
         let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
         let clip = project.add_clip(Clip::audio(BAR, source(TAKE, 0, 96_000, DEVICE)));
@@ -266,7 +266,7 @@ mod tests {
 
         let regions = audio_regions(&project, DEVICE, every_file_known(&buffer()));
 
-        assert_eq!(passes(&regions), vec![(BAR, 2 * BAR, 0, false), (2 * BAR, 3 * BAR, 0, true), (3 * BAR, 4 * BAR, 0, true)]);
+        assert_eq!(each_time_through(&regions), vec![(BAR, 2 * BAR, 0, false), (2 * BAR, 3 * BAR, 0, true), (3 * BAR, 4 * BAR, 0, true)]);
     }
 
     #[test]

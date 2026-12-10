@@ -43,7 +43,7 @@ impl Reading {
     }
 
     fn ends_into(&self, follows: RegionKey, region: &SequenceRegion) -> bool {
-        self.held && self.runs_on && self.key == follows && self.buffer.is(&region.buffer) && self.read_at >= self.source_end
+        self.held_at_its_seam() && self.key == follows && self.buffer.is(&region.buffer)
     }
 
     fn carry_on_into(&mut self, region: &SequenceRegion, frame: u64) {
@@ -58,11 +58,15 @@ impl Reading {
         self.held && region.source_end() > self.read_at
     }
 
-    fn kept_as(&mut self, region: Option<&SequenceRegion>, rerouted: impl Fn(Route, u32) -> Route) {
+    fn in_step_with(&self, region: &SequenceRegion, frame: u64) -> bool {
+        region.start_frame <= frame && region.source_at(frame) == self.read_at
+    }
+
+    fn kept_as(&mut self, region: Option<&SequenceRegion>, frame: u64, rerouted: impl Fn(Route, u32) -> Route) {
         match region.filter(|region| self.reads_on_in(region)) {
             Some(region) => {
                 self.source_end = region.source_end();
-                self.runs_on = region.runs_on;
+                self.runs_on = region.runs_on && self.in_step_with(region, frame);
                 self.route = self.route.moved_to(region.level_slot);
             }
             None => {
@@ -73,14 +77,17 @@ impl Reading {
     }
 
     fn next_sample(&mut self, fade: &EdgeFade) -> Stereo {
-        if self.waited_at_its_end_for_nothing() {
+        if self.held_at_its_seam() {
             self.runs_on = false;
             self.last = Stereo::SILENCE;
             return self.last;
         }
+        if self.let_go_of_at_its_seam() {
+            self.read_at = self.key.source_start;
+        }
         let frame = self.buffer.frames().get(self.read_at).copied().unwrap_or(Stereo::SILENCE);
-        let left = if self.runs_on { usize::MAX } else { self.source_end.saturating_sub(self.read_at) };
-        let gain = fade.at_edges(self.heard_for, left) * self.released_left;
+        let edges = if self.runs_on { fade.risen(self.heard_for) } else { fade.at_edges(self.heard_for, self.source_end.saturating_sub(self.read_at)) };
+        let gain = edges * self.released_left;
         self.last = frame * gain;
         self.read_at += 1;
         self.heard_for += 1;
@@ -90,8 +97,12 @@ impl Reading {
         self.last
     }
 
-    fn waited_at_its_end_for_nothing(&self) -> bool {
+    fn held_at_its_seam(&self) -> bool {
         self.held && self.runs_on && self.read_at >= self.source_end
+    }
+
+    fn let_go_of_at_its_seam(&self) -> bool {
+        !self.held && self.runs_on && self.read_at >= self.source_end
     }
 
     fn is_over(&self) -> bool {
@@ -174,8 +185,12 @@ struct EdgeFade {
 }
 
 impl EdgeFade {
+    fn risen(&self, heard_for: usize) -> f32 {
+        (heard_for as f32 / self.frames).min(FULL)
+    }
+
     fn at_edges(&self, heard_for: usize, left: usize) -> f32 {
-        (heard_for as f32 / self.frames).min(left as f32 / self.frames).min(FULL)
+        self.risen(heard_for).min(left as f32 / self.frames)
     }
 
     fn fallen_once(&self, left: f32) -> f32 {
@@ -216,10 +231,10 @@ impl SamplePlayer {
         self.voices.iter_mut().filter_map(|v| v.reading.as_mut())
     }
 
-    pub fn retain(&mut self, regions: &[SequenceRegion], rerouted: impl Fn(Route, u32) -> Route + Copy) {
+    pub fn retain(&mut self, regions: &[SequenceRegion], frame: u64, rerouted: impl Fn(Route, u32) -> Route + Copy) {
         for reading in self.readings_mut() {
             let region = the_region_read_as(regions, reading.key, &reading.buffer);
-            reading.kept_as(region, rerouted);
+            reading.kept_as(region, frame, rerouted);
         }
     }
 
@@ -367,7 +382,7 @@ mod tests {
         let mut player = SamplePlayer::new(SAMPLE_RATE);
         player.start(&regions[0], 0, heard_at(&AT_REST));
 
-        player.retain(&[], every_track_rerouted(None, &[Gains::both(0.5)]));
+        player.retain(&[], 0, every_track_rerouted(None, &[Gains::both(0.5)]));
 
         let reading = player.voices[0].reading.as_ref().unwrap();
         assert_eq!((reading.held, reading.route), (false, Route::Leftover(Gains::both(0.5))));
@@ -382,29 +397,29 @@ mod tests {
 
         regions[0].level_slot = 2;
         regions[0].end_frame = 500;
-        player.retain(&regions, every_track_rerouted(Some(2), &[Gains::UNITY]));
+        player.retain(&regions, 100, every_track_rerouted(Some(2), &[Gains::UNITY]));
         let kept = player.voices[0].reading.as_ref().map(|r| (r.held, r.source_end, r.route));
         regions[0].end_frame = 100;
-        player.retain(&regions, every_track_rerouted(Some(2), &[Gains::UNITY]));
+        player.retain(&regions, 100, every_track_rerouted(Some(2), &[Gains::UNITY]));
         let cut_short = player.voices[0].reading.as_ref().map(|r| r.held);
 
         assert_eq!(kept, Some((true, 500, Route::Track(2))));
         assert_eq!(cut_short, Some(false));
     }
 
-    const PASS: usize = 1_000;
+    const ONE_TIME_THROUGH: usize = 1_000;
 
-    fn two_passes(buffer: &SampleBuffer) -> Vec<SequenceRegion> {
-        let pass = |start_tick: u64, repeat: bool| AudioRegion {
+    fn twice_through(buffer: &SampleBuffer) -> Vec<SequenceRegion> {
+        let time_through = |start_tick: u64, repeat: bool| AudioRegion {
             track: TrackId(TRACK),
             start_tick,
-            end_tick: start_tick + PASS as u64,
+            end_tick: start_tick + ONE_TIME_THROUGH as u64,
             buffer: buffer.clone(),
             source_start: 0,
-            source_frames: PASS,
+            source_frames: ONE_TIME_THROUGH,
             repeat,
         };
-        regions_in_frames(&[pass(0, false), pass(PASS as u64, true)], |tick| tick, |_| Some(SLOT))
+        regions_in_frames(&[time_through(0, false), time_through(ONE_TIME_THROUGH as u64, true)], |tick| tick, |_| Some(SLOT))
     }
 
     fn played_through(player: &mut SamplePlayer, regions: &[SequenceRegion], frames: std::ops::Range<u64>) -> Vec<f32> {
@@ -423,50 +438,50 @@ mod tests {
     }
 
     #[test]
-    fn a_pass_runs_straight_on_into_its_repeat_on_the_same_voice_with_no_fade_at_the_seam() {
+    fn a_time_through_runs_straight_on_into_its_repeat_on_the_same_voice_with_no_fade_at_the_seam() {
         let buffer = loud();
-        let regions = two_passes(&buffer);
+        let regions = twice_through(&buffer);
         let mut player = SamplePlayer::new(SAMPLE_RATE);
 
-        let heard = played_through(&mut player, &regions, 0..2 * PASS as u64);
+        let heard = played_through(&mut player, &regions, 0..2 * ONE_TIME_THROUGH as u64);
 
-        assert_eq!(heard[0], 0.0, "the first pass fades in");
-        assert!(heard[FADE..2 * PASS - FADE].iter().all(|level| *level == LOUD), "no dip at the seam: {:?}", &heard[PASS - 2..PASS + 2]);
-        assert!(heard[2 * PASS - 1] < LOUD / FADE as f32 * 1.5, "the last pass fades out");
+        assert_eq!(heard[0], 0.0, "the first time through fades in");
+        assert!(heard[FADE..2 * ONE_TIME_THROUGH - FADE].iter().all(|level| *level == LOUD), "no dip at the seam: {:?}", &heard[ONE_TIME_THROUGH - 2..ONE_TIME_THROUGH + 2]);
+        assert!(heard[2 * ONE_TIME_THROUGH - 1] < LOUD / FADE as f32 * 1.5, "the repeat fades out at its end");
         assert_eq!(voices_reading(&player), 0);
     }
 
     #[test]
     fn at_the_seam_one_voice_reads_the_repeat_from_the_start_of_its_audio() {
         let buffer = loud();
-        let regions = two_passes(&buffer);
+        let regions = twice_through(&buffer);
         let mut player = SamplePlayer::new(SAMPLE_RATE);
 
-        played_through(&mut player, &regions, 0..PASS as u64 + 1);
+        played_through(&mut player, &regions, 0..ONE_TIME_THROUGH as u64 + 1);
 
         let reading = player.voices.iter().find_map(|v| v.reading.as_ref()).unwrap();
         assert_eq!(voices_reading(&player), 1);
-        assert_eq!((reading.key, reading.read_at, reading.heard_for), (regions[1].key, 1, PASS + 1));
+        assert_eq!((reading.key, reading.read_at, reading.heard_for), (regions[1].key, 1, ONE_TIME_THROUGH + 1));
     }
 
     #[test]
-    fn a_repeat_started_with_no_pass_before_it_playing_fades_in() {
+    fn a_repeat_started_with_no_time_through_before_it_playing_fades_in() {
         let buffer = loud();
-        let regions = two_passes(&buffer);
+        let regions = twice_through(&buffer);
         let mut player = SamplePlayer::new(SAMPLE_RATE);
 
-        let heard = played_through(&mut player, &regions[1..], PASS as u64..PASS as u64 + FADE as u64);
+        let heard = played_through(&mut player, &regions[1..], ONE_TIME_THROUGH as u64..ONE_TIME_THROUGH as u64 + FADE as u64);
 
         assert_eq!(heard[0], 0.0);
         assert!(heard.windows(2).all(|w| w[1] > w[0]));
     }
 
     #[test]
-    fn a_pass_let_go_of_at_the_seam_fades_out_reading_on_rather_than_stopping_dead() {
-        let buffer = loud();
-        let regions = two_passes(&buffer);
+    fn a_time_through_let_go_of_at_its_seam_where_its_file_ends_fades_out_reading_on_into_its_repeat() {
+        let just_one_time_through = SampleBuffer::new(vec![Stereo::centred(LOUD); ONE_TIME_THROUGH]);
+        let regions = twice_through(&just_one_time_through);
         let mut player = SamplePlayer::new(SAMPLE_RATE);
-        played_through(&mut player, &regions[..1], 0..PASS as u64);
+        played_through(&mut player, &regions[..1], 0..ONE_TIME_THROUGH as u64);
 
         player.release_all();
         let after: Vec<f32> = (0..FADE + 2).map(|_| mixed(&mut player).left).collect();
@@ -477,12 +492,32 @@ mod tests {
         assert_eq!(voices_reading(&player), 0);
     }
 
+    fn the_reading(player: &SamplePlayer) -> &Reading {
+        player.voices.iter().find_map(|v| v.reading.as_ref()).unwrap()
+    }
+
     #[test]
-    fn a_pass_held_at_its_seam_whose_repeat_never_comes_ends_there() {
+    fn after_a_load_a_time_through_runs_on_into_its_repeat_only_while_it_reads_in_step_with_its_region() {
         let buffer = loud();
-        let regions = two_passes(&buffer);
+        let mut regions = twice_through(&buffer);
         let mut player = SamplePlayer::new(SAMPLE_RATE);
-        played_through(&mut player, &regions[..1], 0..PASS as u64);
+        played_through(&mut player, &regions[..1], 0..500);
+
+        player.retain(&regions, 500, every_track_rerouted(Some(SLOT), &[Gains::UNITY]));
+        let in_step = the_reading(&player).runs_on;
+        regions[0].start_frame = 100;
+        player.retain(&regions, 500, every_track_rerouted(Some(SLOT), &[Gains::UNITY]));
+        let out_of_step = the_reading(&player).runs_on;
+
+        assert_eq!((in_step, out_of_step), (true, false));
+    }
+
+    #[test]
+    fn a_time_through_held_at_its_seam_whose_repeat_never_comes_ends_there() {
+        let buffer = loud();
+        let regions = twice_through(&buffer);
+        let mut player = SamplePlayer::new(SAMPLE_RATE);
+        played_through(&mut player, &regions[..1], 0..ONE_TIME_THROUGH as u64);
 
         assert_eq!(mixed(&mut player).left, 0.0);
         assert_eq!(voices_reading(&player), 0);

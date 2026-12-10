@@ -1148,7 +1148,7 @@ impl AudioProcessor {
         self.synth.retain(place_of, rerouted);
         self.one_note.retain(heard_at_the_playhead, rerouted);
         self.drums.reroute(rerouted);
-        self.samples.retain(&seq.regions, rerouted);
+        self.samples.retain(&seq.regions, position, rerouted);
         for through in &mut self.instruments {
             through.keep(|key| seq.heard_until_of(key, position), rerouted);
         }

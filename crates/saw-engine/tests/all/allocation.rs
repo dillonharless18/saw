@@ -168,6 +168,34 @@ fn the_audio_thread_neither_allocates_nor_frees_with_audio_through_play_load_tem
     assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
 }
 
+fn looped_audio_on_every_track(p: &Project) -> Vec<AudioRegion> {
+    let buffer = SampleBuffer::new(vec![Stereo::centred(0.25); TWO_BARS_OF_FRAMES / 2]);
+    let each_time_through = |track: TrackId, start_tick: u64, repeat: bool| AudioRegion {
+        track,
+        start_tick,
+        end_tick: start_tick + TWO_BARS / 2,
+        buffer: buffer.clone(),
+        source_start: 0,
+        source_frames: TWO_BARS_OF_FRAMES / 2,
+        repeat,
+    };
+    p.tracks().iter().flat_map(|track| [each_time_through(track.id, 0, false), each_time_through(track.id, TWO_BARS / 2, true)]).collect()
+}
+
+#[test]
+fn the_audio_thread_neither_allocates_nor_frees_carrying_a_looped_audio_clip_on_into_its_repeat_or_letting_go_at_the_wrap() {
+    let p = synth_bass_and_drums();
+    let regions = looped_audio_on_every_track(&p);
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = a_block();
+    handle.load(Sequence::from_project_with_audio(&p, SAMPLE_RATE, &regions));
+    handle.play();
+
+    for blocks in 0..2 * PASSES_PAST_THE_SLOWER_CYCLE_END {
+        assert_eq!(processed(&mut processor, &mut buffer), 0, "through the seam and the wrap, {blocks}");
+    }
+}
+
 #[test]
 fn what_the_audio_thread_handed_back_is_freed_when_the_handle_is_asked_with_nothing_sent() {
     let p = synth_bass_and_drums();

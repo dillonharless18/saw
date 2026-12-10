@@ -191,12 +191,14 @@ impl HeardClip<'_> {
 
 fn clip_in_words(clip: &HeardClip, ticks_per_bar: u64) -> String {
     match clip.sound {
-        ClipSound::Audio => said_of_audio(format!("clip {} plays {}{}", quoted_name(clip.name), covered_bars(&clip.heard, ticks_per_bar), audio_repeated_in(&clip.repeats, ticks_per_bar))),
-        ClipSound::AudioMissing => {
-            said_of_missing_audio(format!("clip {}, {}{}", quoted_name(clip.name), covered_bars(&clip.heard, ticks_per_bar), audio_repeated_in(&clip.repeats, ticks_per_bar)))
-        }
+        ClipSound::Audio => said_of_audio(format!("clip {} plays {}", quoted_name(clip.name), audio_bars(clip, ticks_per_bar))),
+        ClipSound::AudioMissing => said_of_missing_audio(format!("clip {}, {}", quoted_name(clip.name), audio_bars(clip, ticks_per_bar))),
         ClipSound::Notes => format!("{} {}{}", quoted_name(clip.name), clip_bars_in_words(&clip.heard, ticks_per_bar), repeated_in(&clip.repeats, ticks_per_bar)),
     }
+}
+
+fn audio_bars(clip: &HeardClip, ticks_per_bar: u64) -> String {
+    covered_bars(&clip.heard, ticks_per_bar) + &audio_repeated_in(&clip.repeats, ticks_per_bar)
 }
 
 fn audio_repeated_in(repeats: &Range<u64>, ticks_per_bar: u64) -> String {
@@ -573,9 +575,10 @@ impl Project {
         let ticks_per_bar = self.time_signature.ticks_per_bar();
         let covered = covered_bars(&on.placement.ticks_played(on.clip.length_ticks), ticks_per_bar);
         let said = format!("clip {} on {}, {covered}", quoted_name(on.clip.name()), quoted_name(&track.name));
+        let with_repeats = || said.clone() + &audio_repeated_in(&on.repeats_heard, ticks_per_bar);
         Some(match sound_of(on.clip, missing) {
-            ClipSound::Audio => said_of_audio(said + &audio_repeated_in(&on.repeats_heard, ticks_per_bar)),
-            ClipSound::AudioMissing => said_of_missing_audio(said + &audio_repeated_in(&on.repeats_heard, ticks_per_bar)),
+            ClipSound::Audio => said_of_audio(with_repeats()),
+            ClipSound::AudioMissing => said_of_missing_audio(with_repeats()),
             ClipSound::Notes => said,
         })
     }

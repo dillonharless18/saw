@@ -99,8 +99,8 @@ fn joined_at_the_seams(mut placed: Vec<Placed>) -> Vec<SequenceRegion> {
         let this = &placed[repeat].region;
         let before = placed[..repeat].iter().rposition(|earlier| earlier.region.key.track == this.key.track);
         let ran_into_it = before.filter(|&before| {
-            let pass = &placed[before];
-            pass.reaches_its_end && pass.region.end_frame == this.start_frame && pass.region.buffer.is(&this.buffer)
+            let earlier = &placed[before];
+            earlier.reaches_its_end && earlier.region.end_frame == this.start_frame && earlier.region.buffer.is(&this.buffer)
         });
         if let Some(before) = ran_into_it {
             placed[before].region.runs_on = true;
@@ -198,11 +198,11 @@ mod tests {
         assert!(!region.started_before_and_plays_at(40));
     }
 
-    fn passes(buffer: &SampleBuffer, spans: &[(u64, u64)], source_frames: usize) -> Vec<AudioRegion> {
+    fn times_through(buffer: &SampleBuffer, spans: &[(u64, u64)], source_frames: usize) -> Vec<AudioRegion> {
         spans
             .iter()
             .enumerate()
-            .map(|(pass, (start, end))| AudioRegion { repeat: pass > 0, ..on(TRACK, *start, *end, buffer, 10, source_frames) })
+            .map(|(time, (start, end))| AudioRegion { repeat: time > 0, ..on(TRACK, *start, *end, buffer, 10, source_frames) })
             .collect()
     }
 
@@ -211,19 +211,19 @@ mod tests {
     }
 
     #[test]
-    fn each_repeat_follows_on_from_the_pass_before_it_and_only_the_last_pass_does_not_run_on() {
+    fn each_repeat_follows_on_from_the_time_through_before_it_and_only_the_last_does_not_run_on() {
         let buffer = audio();
 
-        let regions = in_frames_of(&passes(&buffer, &[(0, 10), (10, 20), (20, 25)], 50));
+        let regions = in_frames_of(&times_through(&buffer, &[(0, 10), (10, 20), (20, 25)], 50));
 
         assert_eq!(seams(&regions), vec![(None, true), (Some(0), true), (Some(10), false)]);
     }
 
     #[test]
-    fn a_pass_whose_audio_runs_out_before_its_end_does_not_run_on_into_the_next() {
+    fn a_time_through_whose_audio_runs_out_before_its_end_does_not_run_on_into_the_next() {
         let buffer = audio();
 
-        let regions = in_frames_of(&passes(&buffer, &[(0, 10), (10, 20)], 15));
+        let regions = in_frames_of(&times_through(&buffer, &[(0, 10), (10, 20)], 15));
 
         assert_eq!(seams(&regions), vec![(None, false), (None, false)]);
     }
@@ -238,7 +238,7 @@ mod tests {
     }
 
     #[test]
-    fn a_repeat_follows_on_only_from_a_pass_on_its_own_track() {
+    fn a_repeat_follows_on_only_from_a_time_through_on_its_own_track() {
         let buffer = audio();
         let other_track = AudioRegion { track: TrackId(TRACK + 1), ..on(TRACK, 0, 10, &buffer, 10, 50) };
         let repeat = AudioRegion { repeat: true, ..on(TRACK, 10, 20, &buffer, 10, 50) };

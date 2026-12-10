@@ -223,7 +223,7 @@ fn a_one_bar_audio_loop_to_bar_8_plays_its_bar_eight_times() {
 }
 
 #[test]
-fn a_one_bar_audio_loop_to_bar_8_has_no_dip_at_any_seam_between_its_passes() {
+fn a_one_bar_audio_loop_to_bar_8_has_no_dip_at_any_seam_between_its_repeats() {
     let folder = written_in_a_folder_of_its_own("loop-no-dip");
     let take = a_steady_level();
     let pool = a_take_of(&folder, &take);
@@ -236,26 +236,26 @@ fn a_one_bar_audio_loop_to_bar_8_has_no_dip_at_any_seam_between_its_passes() {
     assert!(steady > 0.1);
     let dips: Vec<usize> = between_the_first_fade_in_and_the_last_fade_out.filter(|frame| (heard[*frame].left - steady).abs() > 1e-6).collect();
     assert_eq!(dips, Vec::<usize>::new());
-    assert!(heard[8 * BAR_FRAMES - 1].left < steady / 10.0, "the loop's last pass fades out at its end");
+    assert!(heard[8 * BAR_FRAMES - 1].left < steady / 10.0, "the loop's last repeat fades out at its end");
 }
 
 #[test]
-fn a_seek_into_the_third_pass_of_an_audio_loop_plays_the_file_from_as_far_into_its_bar() {
+fn a_seek_into_the_third_time_through_an_audio_loop_plays_the_file_from_as_far_into_its_bar() {
     let folder = written_in_a_folder_of_its_own("loop-seek");
     let take = a_rise_that_never_repeats();
     let pool = a_take_of(&folder, &take);
     let looped = one_bar_of_the_take_from_bar_1(take.len(), ONE_BAR_LOOPED_TO_BAR_8);
     let once = one_bar_of_the_take_from_bar_1(take.len(), 0);
 
-    let in_the_third_pass = heard_after_a_seek(&looped, &pool, 2 * BAR_FRAMES as u64 + PART_WAY_INTO_BAR_2);
+    let in_the_third_time_through = heard_after_a_seek(&looped, &pool, 2 * BAR_FRAMES as u64 + PART_WAY_INTO_BAR_2);
     let in_the_first = heard_after_a_seek(&once, &pool, PART_WAY_INTO_BAR_2);
 
     assert!(in_the_first[0].left > 0.1, "the take is heard after the seek");
-    assert_eq!(in_the_third_pass, in_the_first);
+    assert_eq!(in_the_third_time_through, in_the_first);
 }
 
 #[test]
-fn the_cycle_wrapping_back_into_an_audio_loops_second_pass_plays_that_passs_second_bar() {
+fn the_cycle_wrapping_back_into_an_audio_loops_second_time_through_plays_its_second_bar() {
     const CYCLE_START: u64 = 3 * BAR;
     const CYCLE_END: u64 = 5 * BAR;
     let folder = written_in_a_folder_of_its_own("loop-cycle");

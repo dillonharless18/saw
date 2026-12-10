@@ -970,7 +970,7 @@ impl AudioProcessor {
 
     fn live_key_down(&mut self, track: u32, pitch: u8, velocity: u8) {
         let Some(press) = self.sequence.press(track, pitch, velocity) else { return };
-        match self.instruments.iter_mut().find(|through| through.plays(track)) {
+        match self.played_through(track) {
             Some(through) => through.live_on(pitch, velocity, Route::Track(press.level_slot)),
             None => self.live.down(press, self.strips.heard_at()),
         }
@@ -980,7 +980,7 @@ impl AudioProcessor {
     }
 
     fn live_key_up(&mut self, track: u32, pitch: u8) {
-        match self.instruments.iter_mut().find(|through| through.plays(track)) {
+        match self.played_through(track) {
             Some(through) => through.live_off(pitch),
             None => self.live.up(track, pitch),
         }
@@ -1353,8 +1353,12 @@ impl AudioProcessor {
         }
     }
 
+    fn played_through(&mut self, track: u32) -> Option<&mut PlayedThrough> {
+        self.instruments.iter_mut().find(|through| through.plays(track))
+    }
+
     fn played_through_an_instrument(&mut self, note: SequenceNote) -> bool {
-        let Some(through) = self.instruments.iter_mut().find(|through| through.plays(note.key.track)) else { return false };
+        let Some(through) = self.played_through(note.key.track) else { return false };
         if note.heard_until > note.start_frame {
             through.note_on(note.key, note.velocity, note.heard_until, Route::Track(note.level_slot));
         }
@@ -1362,7 +1366,7 @@ impl AudioProcessor {
     }
 
     fn start_note(&mut self, note: SequenceNote) {
-        if self.instruments.iter().any(|through| through.plays(note.key.track)) {
+        if self.played_through(note.key.track).is_some() {
             return;
         }
         match note.played {

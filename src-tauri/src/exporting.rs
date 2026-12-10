@@ -15,7 +15,7 @@ use tauri::{AppHandle, Emitter};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::files::{audio_read_for, known_folder, projects_folder};
-use crate::plugin_helpers::HelperStart;
+use crate::plugin_helpers::{HelperStart, plugin_of};
 use crate::plugin_tracks::offline_helper_start;
 use crate::{AppState, lock};
 
@@ -142,7 +142,7 @@ impl Drop for RenderedStems {
 type PlayingItsPlugin = Option<(Helper, Box<dyn Instrument>)>;
 
 fn playing_its_plugin(project: &Project, track: TrackId, helpers: &HelperStart) -> io::Result<PlayingItsPlugin> {
-    let Some(plugin) = project.tracks().iter().find(|t| t.id == track).and_then(|t| t.instrument.as_ref()) else {
+    let Some(plugin) = plugin_of(project, track) else {
         return Ok(None);
     };
     let (helper, instrument) = helpers.started(plugin).map_err(|error| io::Error::other(format!("the plugin “{}” could not start: {error}", plugin.id)))?;

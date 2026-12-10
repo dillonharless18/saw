@@ -76,6 +76,10 @@ fn the_track(project: &Project, track: TrackId) -> Option<&Track> {
     project.tracks().iter().find(|t| t.id == track)
 }
 
+pub fn plugin_of(project: &Project, track: TrackId) -> Option<&PluginRef> {
+    the_track(project, track).and_then(|t| t.instrument.as_ref())
+}
+
 fn no_plugin_on(track: TrackId) -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, format!("track {} plays no plugin", track.0))
 }
@@ -86,7 +90,7 @@ impl PluginHelpers {
     }
 
     pub fn play(&mut self, project: &Project, track: TrackId, engine: &mut EngineHandle) -> io::Result<()> {
-        let plugin = the_track(project, track).and_then(|t| t.instrument.as_ref()).ok_or_else(|| no_plugin_on(track))?;
+        let plugin = plugin_of(project, track).ok_or_else(|| no_plugin_on(track))?;
         let started = self.start.started(plugin);
         self.kept.retain(|kept| kept.track != track);
         let (helping, outcome) = match started {

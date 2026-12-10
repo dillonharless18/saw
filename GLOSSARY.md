@@ -55,7 +55,7 @@ How long a track whose sound plays one note at a time takes to slide its pitch i
 _Avoid_: Portamento, slide time, legato time
 
 **Played through**:
-A track is played through an instrument when the engine sends its notes, as note-ons and note-offs, to something other than the built-in sounds, which writes the track's sound into its channel strip in blocks. For now only the engine's test instrument, a sine per note, does it; a plugin will. The code's shape for it is `Instrument` in `saw-engine`. This is not the same thing as an instrument track, which is any track that plays notes rather than audio.
+A track is played through an instrument when the engine sends its notes, as note-ons and note-offs, to something other than the built-in sounds, which writes the track's sound into its channel strip in blocks. A plugin does it, from its plugin helper; so does the engine's test instrument, a sine per note. The code's shape for it is `Instrument` in `saw-engine`. This is not the same thing as an instrument track, which is any track that plays notes rather than audio.
 _Avoid_: Calling the thing a track plays through "an instrument" where "instrument track" could be meant.
 
 ### Clips

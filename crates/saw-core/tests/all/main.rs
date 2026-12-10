@@ -35,6 +35,7 @@ mod kinds_of_change;
 mod landing_on_audio_clips;
 mod length;
 mod loop_a_clip;
+mod loop_audio_clip;
 mod loop_repeats;
 mod looping;
 mod loops_last_a_beat;

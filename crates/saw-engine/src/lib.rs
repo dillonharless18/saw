@@ -1632,6 +1632,7 @@ mod tests {
             buffer: SampleBuffer::new(Vec::<Stereo>::new()),
             source_start: 0,
             source_frames: 0,
+            repeat: false,
         };
         let sequence = Sequence::from_project_with_audio(&p, SAMPLE_RATE, &[no_frames_yet])
             .panned(audio, Pan::HARD_RIGHT)

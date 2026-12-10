@@ -163,6 +163,7 @@ fn with_the_cycle_off_a_sample_region_plays_on_through_the_cycles_end() {
         buffer: audio.clone(),
         source_start: 0,
         source_frames: PROJECT_END_FRAME,
+        repeat: false,
     };
     let (mut handle, mut processor) = engine_with(with_the_cycle_off(&project, &[region]));
     handle.play();

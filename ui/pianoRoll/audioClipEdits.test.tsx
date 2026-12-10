@@ -143,6 +143,20 @@ describe("an audio clip with a proposal open", () => {
     expect(stillOpen(card)).toBeTruthy();
   });
 
+  it("is looped by dragging its loop corner without asking, and the proposal stays open", async () => {
+    const { bridge, card } = await withAProposalOpenShowingVocals();
+    const atItsEnd = GUTTER + 6 * PX_PER_BAR - 2;
+    const loopCorner = within(blockNamed("Chorus take")).getByTitle("Drag to loop it.");
+
+    await dragInTheStrip(loopCorner, atItsEnd, atItsEnd + 2 * PX_PER_BAR);
+
+    const looped = { type: "loopClip", clipId: CHORUS_TAKE, endTick: 8 * BAR };
+    expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: looped }]);
+    expect(discardPrompt()).toBeNull();
+    expect(sentOfType(bridge, "loopClip")).toEqual([looped]);
+    expect(stillOpen(card)).toBeTruthy();
+  });
+
   it("is renamed with a double-click without asking, and the proposal stays open", async () => {
     const { bridge, card, user } = await withAProposalOpenShowingVocals();
     await user.dblClick(blockNamed("Chorus take"));

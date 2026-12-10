@@ -50,6 +50,7 @@ fn region(track: TrackId, bars: (u64, u64), buffer: &SampleBuffer, source_start:
         buffer: buffer.clone(),
         source_start,
         source_frames: buffer.frames().len() - source_start,
+        repeat: false,
     }
 }
 

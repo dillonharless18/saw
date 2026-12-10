@@ -1228,8 +1228,9 @@ fn all_notes_on(project: &Project, track: &Track) -> usize {
         .sum()
 }
 
-fn looped_clip_words(clip: &str, track: &str, plays: &BarSpan) -> String {
-    format!("{} on {} ({})", quoted_name(clip), quoted_name(track), span_words(plays))
+fn looped_clip_words(clip: &str, audio: bool, track: &str, plays: &BarSpan) -> String {
+    let named = if audio { format!("The audio clip {}", quoted_name(clip)) } else { quoted_name(clip) };
+    format!("{named} on {} ({})", quoted_name(track), span_words(plays))
 }
 
 fn duplicated_with(notes: usize) -> String {
@@ -2161,7 +2162,7 @@ impl Session {
         }
         let stopped = looping.stopped_by.map(|next| format!(", where {} starts", quoted_name(&next))).unwrap_or_default();
         Ok(CardedStep {
-            lines: vec![format!("{} now loops to bar {loops_to}{stopped}", looped_clip_words(&clip, track, &plays))],
+            lines: vec![format!("{} now loops to bar {loops_to}{stopped}", looped_clip_words(&clip, self.project.is_audio_clip(placement.clip), track, &plays))],
             command,
         })
     }
@@ -2175,7 +2176,7 @@ impl Session {
             return Err(ClipChangeError::DoesNotLoop { clip, track: track.to_string() });
         }
         Ok(CardedStep {
-            lines: vec![format!("{} no longer loops", looped_clip_words(&clip, track, &plays))],
+            lines: vec![format!("{} no longer loops", looped_clip_words(&clip, self.project.is_audio_clip(placement.clip), track, &plays))],
             command,
         })
     }

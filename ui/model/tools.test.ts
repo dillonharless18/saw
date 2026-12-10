@@ -1334,6 +1334,26 @@ describe("the change_clip tool", () => {
     expect(unlooped).toBe('Done: Unlooped the clip at bar 5 of "Drums".');
   });
 
+  it("loops an audio clip and unloops it as any clip, passing on the core's card that calls it an audio clip", async () => {
+    const { bridge, applied, run } = tool();
+    const cards = ['The audio clip "Drum take" on "Loops" (bar 1) now loops to bar 8', 'The audio clip "Drum take" on "Loops" (bar 1) no longer loops'];
+    bridge.respondClipChange = (change) => {
+      const line = change.type === "loop" ? cards[0] : cards[1];
+      return { summary: `Done: ${line}.`, changes: [line], step: 1, project: emptyProject };
+    };
+
+    const looped = await run(strictCall({ operation: "loop", track: "Loops", bar: 1, end_bar: 8 }));
+    const unlooped = await run(strictCall({ operation: "unloop", track: "Loops", bar: 6 }));
+
+    expect(bridge.clipChanges).toEqual([
+      { type: "loop", track: "Loops", bar: 1, endBar: 8 },
+      { type: "unloop", track: "Loops", bar: 6 },
+    ]);
+    expect(applied).toEqual([[cards[0]], [cards[1]]]);
+    expect(looped).toBe(`Done: ${cards[0]}.`);
+    expect(unlooped).toBe(`Done: ${cards[1]}.`);
+  });
+
   it("refuses a loop with no end_bar or no bar, without the core acting on it", async () => {
     const { bridge, run } = tool();
 

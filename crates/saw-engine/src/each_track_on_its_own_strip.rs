@@ -206,6 +206,7 @@ pub(super) fn add_turned_down_audio_track(p: &mut Project) -> (TrackId, AudioReg
         source_frames: buffer.frames().len(),
         buffer,
         source_start: 0,
+        repeat: false,
     };
     (audio, region)
 }

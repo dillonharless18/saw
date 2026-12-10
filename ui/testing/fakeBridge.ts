@@ -615,7 +615,7 @@ const COMMANDS_THAT_ALWAYS_LEAVE_THE_NOTES_ALONE: ReadonlySet<EditCommand["type"
   "setTrackSend",
 ]);
 
-const CLIP_EDITS_THAT_LEAVE_AUDIO_CLIPS_NOTES_ALONE: ReadonlySet<EditCommand["type"]> = new Set(["moveClip", "deleteClip", "duplicateClip", "splitClip", "resizeClip"]);
+const CLIP_EDITS_THAT_LEAVE_AUDIO_CLIPS_NOTES_ALONE: ReadonlySet<EditCommand["type"]> = new Set(["moveClip", "deleteClip", "duplicateClip", "splitClip", "resizeClip", "loopClip"]);
 
 function commandsOf(step: HandStep): EditCommand[] | null {
   if (step.type === "command") return [step.command];

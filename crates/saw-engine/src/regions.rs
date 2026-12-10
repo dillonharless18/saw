@@ -11,6 +11,7 @@ pub struct AudioRegion {
     pub buffer: SampleBuffer,
     pub source_start: usize,
     pub source_frames: usize,
+    pub repeat: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +28,8 @@ pub struct SequenceRegion {
     pub buffer: SampleBuffer,
     pub start_frame: u64,
     pub end_frame: u64,
+    pub follows: Option<RegionKey>,
+    pub runs_on: bool,
 }
 
 impl SequenceRegion {
@@ -52,28 +55,59 @@ pub fn regions_in_frames(
     frame_at: impl Fn(u64) -> u64,
     slot_of: impl Fn(u32) -> Option<usize>,
 ) -> Vec<SequenceRegion> {
-    let mut placed: Vec<SequenceRegion> =
-        regions.iter().filter_map(|region| in_frames(region, &frame_at, slot_of(region.track.0)?)).collect();
-    placed.sort_by_key(|region| (region.start_frame, region.key.start_tick));
-    placed
+    let mut placed: Vec<Placed> = regions.iter().filter_map(|region| in_frames(region, &frame_at, slot_of(region.track.0)?)).collect();
+    placed.sort_by_key(|placed| (placed.region.start_frame, placed.region.key.start_tick));
+    joined_at_the_seams(placed)
 }
 
-fn in_frames(region: &AudioRegion, frame_at: impl Fn(u64) -> u64, level_slot: usize) -> Option<SequenceRegion> {
+struct Placed {
+    region: SequenceRegion,
+    repeat: bool,
+    reaches_its_end: bool,
+}
+
+fn in_frames(region: &AudioRegion, frame_at: impl Fn(u64) -> u64, level_slot: usize) -> Option<Placed> {
     let start_frame = frame_at(region.start_tick);
     let in_the_buffer = region.buffer.frames().len().saturating_sub(region.source_start);
     let audio_end = start_frame + region.source_frames.min(in_the_buffer) as u64;
-    let end_frame = frame_at(region.end_tick).min(audio_end);
-    (end_frame > start_frame).then(|| SequenceRegion {
-        key: RegionKey {
-            track: region.track.0,
-            start_tick: region.start_tick,
-            source_start: region.source_start,
+    let its_end = frame_at(region.end_tick);
+    let end_frame = its_end.min(audio_end);
+    (end_frame > start_frame).then(|| Placed {
+        region: SequenceRegion {
+            key: RegionKey {
+                track: region.track.0,
+                start_tick: region.start_tick,
+                source_start: region.source_start,
+            },
+            level_slot,
+            buffer: region.buffer.clone(),
+            start_frame,
+            end_frame,
+            follows: None,
+            runs_on: false,
         },
-        level_slot,
-        buffer: region.buffer.clone(),
-        start_frame,
-        end_frame,
+        repeat: region.repeat,
+        reaches_its_end: end_frame == its_end,
     })
+}
+
+fn joined_at_the_seams(mut placed: Vec<Placed>) -> Vec<SequenceRegion> {
+    for repeat in 0..placed.len() {
+        if !placed[repeat].repeat {
+            continue;
+        }
+        let this = &placed[repeat].region;
+        let before = placed[..repeat].iter().rposition(|earlier| earlier.region.key.track == this.key.track);
+        let ran_into_it = before.filter(|&before| {
+            let pass = &placed[before];
+            pass.reaches_its_end && pass.region.end_frame == this.start_frame && pass.region.buffer.is(&this.buffer)
+        });
+        if let Some(before) = ran_into_it {
+            placed[before].region.runs_on = true;
+            placed[repeat].region.follows = Some(placed[before].region.key);
+        }
+    }
+    placed.into_iter().map(|placed| placed.region).collect()
 }
 
 pub fn the_region_read_as<'a>(regions: &'a [SequenceRegion], key: RegionKey, buffer: &SampleBuffer) -> Option<&'a SequenceRegion> {
@@ -95,7 +129,7 @@ mod tests {
     }
 
     fn on(track: u32, start_tick: u64, end_tick: u64, buffer: &SampleBuffer, source_start: usize, source_frames: usize) -> AudioRegion {
-        AudioRegion { track: TrackId(track), start_tick, end_tick, buffer: buffer.clone(), source_start, source_frames }
+        AudioRegion { track: TrackId(track), start_tick, end_tick, buffer: buffer.clone(), source_start, source_frames, repeat: false }
     }
 
     fn in_frames_of(regions: &[AudioRegion]) -> Vec<SequenceRegion> {
@@ -162,6 +196,56 @@ mod tests {
         assert!(!region.started_before_and_plays_at(20));
         assert!(region.started_before_and_plays_at(21));
         assert!(!region.started_before_and_plays_at(40));
+    }
+
+    fn passes(buffer: &SampleBuffer, spans: &[(u64, u64)], source_frames: usize) -> Vec<AudioRegion> {
+        spans
+            .iter()
+            .enumerate()
+            .map(|(pass, (start, end))| AudioRegion { repeat: pass > 0, ..on(TRACK, *start, *end, buffer, 10, source_frames) })
+            .collect()
+    }
+
+    fn seams(regions: &[SequenceRegion]) -> Vec<(Option<u64>, bool)> {
+        regions.iter().map(|r| (r.follows.map(|key| key.start_tick), r.runs_on)).collect()
+    }
+
+    #[test]
+    fn each_repeat_follows_on_from_the_pass_before_it_and_only_the_last_pass_does_not_run_on() {
+        let buffer = audio();
+
+        let regions = in_frames_of(&passes(&buffer, &[(0, 10), (10, 20), (20, 25)], 50));
+
+        assert_eq!(seams(&regions), vec![(None, true), (Some(0), true), (Some(10), false)]);
+    }
+
+    #[test]
+    fn a_pass_whose_audio_runs_out_before_its_end_does_not_run_on_into_the_next() {
+        let buffer = audio();
+
+        let regions = in_frames_of(&passes(&buffer, &[(0, 10), (10, 20)], 15));
+
+        assert_eq!(seams(&regions), vec![(None, false), (None, false)]);
+    }
+
+    #[test]
+    fn clips_back_to_back_that_are_not_repeats_of_one_another_keep_their_edges() {
+        let buffer = audio();
+
+        let regions = in_frames_of(&[on(TRACK, 0, 10, &buffer, 0, AUDIO), on(TRACK, 10, 20, &buffer, 0, AUDIO)]);
+
+        assert_eq!(seams(&regions), vec![(None, false), (None, false)]);
+    }
+
+    #[test]
+    fn a_repeat_follows_on_only_from_a_pass_on_its_own_track() {
+        let buffer = audio();
+        let other_track = AudioRegion { track: TrackId(TRACK + 1), ..on(TRACK, 0, 10, &buffer, 10, 50) };
+        let repeat = AudioRegion { repeat: true, ..on(TRACK, 10, 20, &buffer, 10, 50) };
+
+        let regions = regions_in_frames(&[other_track, repeat], |tick| tick * FRAMES_A_TICK, |_| Some(SLOT));
+
+        assert_eq!(seams(&regions), vec![(None, false), (None, false)]);
     }
 
     #[test]

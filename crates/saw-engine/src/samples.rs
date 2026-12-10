@@ -17,6 +17,7 @@ struct Reading {
     source_end: usize,
     heard_for: usize,
     held: bool,
+    runs_on: bool,
     released_left: f32,
     last: Stereo,
 }
@@ -31,6 +32,7 @@ impl Reading {
             source_end: region.source_end(),
             heard_for: 0,
             held: true,
+            runs_on: region.runs_on,
             released_left: FULL,
             last: Stereo::SILENCE,
         }
@@ -38,6 +40,18 @@ impl Reading {
 
     fn holds(&self, region: &SequenceRegion) -> bool {
         self.held && region.is_the_one_read_as(self.key, &self.buffer)
+    }
+
+    fn ends_into(&self, follows: RegionKey, region: &SequenceRegion) -> bool {
+        self.held && self.runs_on && self.key == follows && self.buffer.is(&region.buffer) && self.read_at >= self.source_end
+    }
+
+    fn carry_on_into(&mut self, region: &SequenceRegion, frame: u64) {
+        self.key = region.key;
+        self.read_at = region.source_at(frame);
+        self.source_end = region.source_end();
+        self.runs_on = region.runs_on;
+        self.route = self.route.moved_to(region.level_slot);
     }
 
     fn reads_on_in(&self, region: &SequenceRegion) -> bool {
@@ -48,6 +62,7 @@ impl Reading {
         match region.filter(|region| self.reads_on_in(region)) {
             Some(region) => {
                 self.source_end = region.source_end();
+                self.runs_on = region.runs_on;
                 self.route = self.route.moved_to(region.level_slot);
             }
             None => {
@@ -58,8 +73,14 @@ impl Reading {
     }
 
     fn next_sample(&mut self, fade: &EdgeFade) -> Stereo {
+        if self.waited_at_its_end_for_nothing() {
+            self.runs_on = false;
+            self.last = Stereo::SILENCE;
+            return self.last;
+        }
         let frame = self.buffer.frames().get(self.read_at).copied().unwrap_or(Stereo::SILENCE);
-        let gain = fade.at_edges(self.heard_for, self.source_end.saturating_sub(self.read_at)) * self.released_left;
+        let left = if self.runs_on { usize::MAX } else { self.source_end.saturating_sub(self.read_at) };
+        let gain = fade.at_edges(self.heard_for, left) * self.released_left;
         self.last = frame * gain;
         self.read_at += 1;
         self.heard_for += 1;
@@ -69,8 +90,12 @@ impl Reading {
         self.last
     }
 
+    fn waited_at_its_end_for_nothing(&self) -> bool {
+        self.held && self.runs_on && self.read_at >= self.source_end
+    }
+
     fn is_over(&self) -> bool {
-        self.read_at >= self.source_end || self.released_left == GONE
+        (self.read_at >= self.source_end && !self.runs_on) || self.released_left == GONE
     }
 }
 
@@ -175,6 +200,10 @@ impl SamplePlayer {
         if self.holds(region) {
             return;
         }
+        if let Some(reading) = region.follows.and_then(|follows| self.readings_mut().find(|reading| reading.ends_into(follows, region))) {
+            reading.carry_on_into(region, frame);
+            return;
+        }
         let place = self.voices.iter().position(|v| v.reading.is_none()).unwrap_or_else(|| missed_least(&self.voices));
         self.voices[place].take_for(region, frame, heard_at);
     }
@@ -238,6 +267,7 @@ mod tests {
                 buffer: buffer.clone(),
                 source_start: 0,
                 source_frames: LONG,
+                repeat: false,
             })
             .collect();
         regions_in_frames(&regions, |tick| tick, |_| Some(SLOT))
@@ -360,5 +390,101 @@ mod tests {
 
         assert_eq!(kept, Some((true, 500, Route::Track(2))));
         assert_eq!(cut_short, Some(false));
+    }
+
+    const PASS: usize = 1_000;
+
+    fn two_passes(buffer: &SampleBuffer) -> Vec<SequenceRegion> {
+        let pass = |start_tick: u64, repeat: bool| AudioRegion {
+            track: TrackId(TRACK),
+            start_tick,
+            end_tick: start_tick + PASS as u64,
+            buffer: buffer.clone(),
+            source_start: 0,
+            source_frames: PASS,
+            repeat,
+        };
+        regions_in_frames(&[pass(0, false), pass(PASS as u64, true)], |tick| tick, |_| Some(SLOT))
+    }
+
+    fn played_through(player: &mut SamplePlayer, regions: &[SequenceRegion], frames: std::ops::Range<u64>) -> Vec<f32> {
+        frames
+            .map(|frame| {
+                for region in regions.iter().filter(|region| region.start_frame == frame) {
+                    player.start(region, frame, heard_at(&AT_REST));
+                }
+                mixed(player).left
+            })
+            .collect()
+    }
+
+    fn voices_reading(player: &SamplePlayer) -> usize {
+        player.voices.iter().filter(|v| v.reading.is_some()).count()
+    }
+
+    #[test]
+    fn a_pass_runs_straight_on_into_its_repeat_on_the_same_voice_with_no_fade_at_the_seam() {
+        let buffer = loud();
+        let regions = two_passes(&buffer);
+        let mut player = SamplePlayer::new(SAMPLE_RATE);
+
+        let heard = played_through(&mut player, &regions, 0..2 * PASS as u64);
+
+        assert_eq!(heard[0], 0.0, "the first pass fades in");
+        assert!(heard[FADE..2 * PASS - FADE].iter().all(|level| *level == LOUD), "no dip at the seam: {:?}", &heard[PASS - 2..PASS + 2]);
+        assert!(heard[2 * PASS - 1] < LOUD / FADE as f32 * 1.5, "the last pass fades out");
+        assert_eq!(voices_reading(&player), 0);
+    }
+
+    #[test]
+    fn at_the_seam_one_voice_reads_the_repeat_from_the_start_of_its_audio() {
+        let buffer = loud();
+        let regions = two_passes(&buffer);
+        let mut player = SamplePlayer::new(SAMPLE_RATE);
+
+        played_through(&mut player, &regions, 0..PASS as u64 + 1);
+
+        let reading = player.voices.iter().find_map(|v| v.reading.as_ref()).unwrap();
+        assert_eq!(voices_reading(&player), 1);
+        assert_eq!((reading.key, reading.read_at, reading.heard_for), (regions[1].key, 1, PASS + 1));
+    }
+
+    #[test]
+    fn a_repeat_started_with_no_pass_before_it_playing_fades_in() {
+        let buffer = loud();
+        let regions = two_passes(&buffer);
+        let mut player = SamplePlayer::new(SAMPLE_RATE);
+
+        let heard = played_through(&mut player, &regions[1..], PASS as u64..PASS as u64 + FADE as u64);
+
+        assert_eq!(heard[0], 0.0);
+        assert!(heard.windows(2).all(|w| w[1] > w[0]));
+    }
+
+    #[test]
+    fn a_pass_let_go_of_at_the_seam_fades_out_reading_on_rather_than_stopping_dead() {
+        let buffer = loud();
+        let regions = two_passes(&buffer);
+        let mut player = SamplePlayer::new(SAMPLE_RATE);
+        played_through(&mut player, &regions[..1], 0..PASS as u64);
+
+        player.release_all();
+        let after: Vec<f32> = (0..FADE + 2).map(|_| mixed(&mut player).left).collect();
+
+        assert!((after[0] - LOUD).abs() <= LOUD / FADE as f32 + f32::EPSILON, "{}", after[0]);
+        assert!(after.windows(2).all(|w| w[1] <= w[0] && w[0] - w[1] <= 2.0 * LOUD / FADE as f32));
+        assert_eq!(after[FADE + 1], 0.0);
+        assert_eq!(voices_reading(&player), 0);
+    }
+
+    #[test]
+    fn a_pass_held_at_its_seam_whose_repeat_never_comes_ends_there() {
+        let buffer = loud();
+        let regions = two_passes(&buffer);
+        let mut player = SamplePlayer::new(SAMPLE_RATE);
+        played_through(&mut player, &regions[..1], 0..PASS as u64);
+
+        assert_eq!(mixed(&mut player).left, 0.0);
+        assert_eq!(voices_reading(&player), 0);
     }
 }

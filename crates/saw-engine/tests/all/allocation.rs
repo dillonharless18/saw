@@ -130,6 +130,7 @@ fn audio_on_every_track(p: &Project) -> Vec<AudioRegion> {
             buffer: buffer.clone(),
             source_start: 0,
             source_frames: TWO_BARS_OF_FRAMES,
+            repeat: false,
         })
         .collect()
 }

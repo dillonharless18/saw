@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::io;
+use std::iter;
 use std::ops::Range;
 
 use saw_core::storage::{AudioFileFound, FileIdentity};
@@ -46,9 +47,18 @@ pub fn audio_regions(project: &Project, device_rate: u32, buffer_of: impl Fn(&Au
         .flat_map(|track| audio_on(project, track).map(move |(on, source)| (track, on, source)))
         .filter_map(|(track, on, source)| {
             let buffer = buffer_of(&AudioId::new(source.file.as_str()))?;
-            Some(region_of(track, &on, on.heard.clone(), source, buffer, &clock, device_rate))
+            let regions = passes_of(&on).map(|(over, repeat)| AudioRegion { repeat, ..region_of(track, &on, over, source, buffer.clone(), &clock, device_rate) });
+            Some(regions.collect::<Vec<_>>())
         })
+        .flatten()
         .collect()
+}
+
+fn passes_of(on: &ClipOnTimeline<'_>) -> impl Iterator<Item = (Range<u64>, bool)> + use<> {
+    let length = on.clip.length_ticks.max(1);
+    let repeats = on.repeats_heard.clone();
+    let repeat_starts = repeats.clone().step_by(usize::try_from(length).unwrap_or(usize::MAX));
+    iter::once((on.heard.clone(), false)).chain(repeat_starts.map(move |start| (start..start.saturating_add(length).min(repeats.end), true)))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -88,6 +98,7 @@ fn region_of(track: &Track, on: &ClipOnTimeline<'_>, over: Range<u64>, source: &
         buffer,
         source_start: start_at_rate(source.start_frame, source.rate, device_rate).saturating_add(trimmed),
         source_frames: (length_at_rate(source.frames, source.rate, device_rate)).saturating_sub(trimmed),
+        repeat: false,
     }
 }
 
@@ -179,7 +190,7 @@ mod tests {
 
         assert_eq!(
             regions,
-            vec![AudioRegion { track: vocals, start_tick: 2 * BAR, end_tick: 4 * BAR, buffer, source_start: 0, source_frames: 96_000 }]
+            vec![AudioRegion { track: vocals, start_tick: 2 * BAR, end_tick: 4 * BAR, buffer, source_start: 0, source_frames: 96_000, repeat: false }]
         );
     }
 
@@ -228,16 +239,34 @@ mod tests {
         assert!(crate::regions::regions_in_frames(std::slice::from_ref(region), |tick| tick * FRAMES_A_TICK as u64, |_| Some(0)).is_empty());
     }
 
+    fn passes(regions: &[AudioRegion]) -> Vec<(u64, u64, usize, bool)> {
+        regions.iter().map(|region| (region.start_tick, region.end_tick, region.source_start, region.repeat)).collect()
+    }
+
     #[test]
-    fn a_looped_audio_clip_plays_its_first_pass_only_until_its_repeats_are_heard() {
+    fn a_looped_audio_clip_reads_the_same_part_of_its_file_on_each_pass_and_the_last_is_cut_where_the_loop_ends() {
         let mut project = bars_long(8);
         let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
-        let clip = project.add_clip(Clip::audio(BAR, source(TAKE, 0, 96_000, DEVICE)));
-        project.place(vocals, ClipPlacement::at(clip, BAR).looping_over(4 * BAR));
+        let clip = project.add_clip(Clip::audio(2 * BAR, source(TAKE, 0, 192_000, DEVICE)));
+        project.place(vocals, ClipPlacement { offset_ticks: BEAT, ..ClipPlacement::at(clip, BAR) }.looping_over(5 * BAR));
 
         let regions = audio_regions(&project, DEVICE, every_file_known(&buffer()));
 
-        assert_eq!(regions.iter().map(|region| (region.start_tick, region.end_tick)).collect::<Vec<_>>(), vec![(BAR, 2 * BAR)]);
+        let trimmed = BEAT as usize * FRAMES_A_TICK;
+        assert_eq!(passes(&regions), vec![(BAR, 3 * BAR, trimmed, false), (3 * BAR, 5 * BAR, trimmed, true), (5 * BAR, 6 * BAR, trimmed, true)]);
+        assert!(regions.iter().all(|region| region.source_frames == 192_000 - trimmed));
+    }
+
+    #[test]
+    fn a_looped_audio_clips_passes_stop_at_the_projects_end() {
+        let mut project = bars_long(4);
+        let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
+        let clip = project.add_clip(Clip::audio(BAR, source(TAKE, 0, 96_000, DEVICE)));
+        project.place(vocals, ClipPlacement::at(clip, BAR).looping_over(7 * BAR));
+
+        let regions = audio_regions(&project, DEVICE, every_file_known(&buffer()));
+
+        assert_eq!(passes(&regions), vec![(BAR, 2 * BAR, 0, false), (2 * BAR, 3 * BAR, 0, true), (3 * BAR, 4 * BAR, 0, true)]);
     }
 
     #[test]

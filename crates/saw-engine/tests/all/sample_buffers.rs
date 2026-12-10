@@ -58,6 +58,7 @@ fn the_audio_thread_never_drops_the_last_reference_to_a_sample_buffer() {
         buffer,
         source_start: 0,
         source_frames: 2 * BAR_FRAMES,
+        repeat: false,
     }];
     let (mut handle, processor) = create_engine(SAMPLE_RATE);
 

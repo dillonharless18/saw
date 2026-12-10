@@ -171,6 +171,7 @@ export function clipOverBars(id: number, name: string, firstBar: number, bars: n
     startTick: (firstBar - 1) * ticksPerBar,
     lengthTicks: bars * ticksPerBar,
     endTick: (firstBar - 1 + bars) * ticksPerBar,
+    offsetTicks: 0,
     loopEndTick: (firstBar - 1 + bars) * ticksPerBar,
     kind: "midi",
     waveform: null,

@@ -140,6 +140,7 @@ export interface ClipView {
   startTick: Tick;
   lengthTicks: Tick;
   endTick: Tick;
+  offsetTicks: Tick;
   loopEndTick: Tick;
   kind: ClipKind;
   waveform: WaveformSource | null;

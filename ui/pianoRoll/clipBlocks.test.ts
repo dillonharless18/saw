@@ -55,7 +55,7 @@ describe("a clip's block", () => {
   });
 
   it("covers each bar a clip off the bar lines reaches into", () => {
-    const fromBeatTwoOfBarTwo = { id: 1, name: "Verse", startTick: BAR + 960, lengthTicks: BAR, endTick: 2 * BAR + 960, loopEndTick: 2 * BAR + 960, kind: "midi" as const, waveform: null };
+    const fromBeatTwoOfBarTwo = { id: 1, name: "Verse", startTick: BAR + 960, lengthTicks: BAR, endTick: 2 * BAR + 960, offsetTicks: 0, loopEndTick: 2 * BAR + 960, kind: "midi" as const, waveform: null };
 
     expect(blocksOf([fromBeatTwoOfBarTwo])[0]).toMatchObject({ firstBar: 2, lastBar: 3 });
   });

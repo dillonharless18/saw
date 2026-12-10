@@ -376,6 +376,7 @@ struct ClipView {
     length_ticks: u64,
     end_tick: u64,
     loop_end_tick: u64,
+    offset_ticks: u64,
     kind: ClipKindView,
     waveform: Option<waveforms::WaveformView>,
 }
@@ -408,6 +409,7 @@ impl ClipView {
             length_ticks: on.clip.length_ticks,
             end_tick: on.heard.end,
             loop_end_tick: if on.repeats_heard.is_empty() { on.heard.end } else { on.repeats_heard.end },
+            offset_ticks: on.placement.offset_ticks,
             kind: ClipKindView::of(on.clip, missing),
         }
     }
@@ -1882,7 +1884,7 @@ mod tests {
             keys_of(&project["tracks"][0]),
             ["clips", "glideMs", "id", "muted", "name", "pan", "reverbSend", "shownOnOthers", "showsOthers", "soloed", "sound", "volume"]
         );
-        assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["endTick", "id", "kind", "lengthTicks", "loopEndTick", "name", "startTick", "waveform"]);
+        assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["endTick", "id", "kind", "lengthTicks", "loopEndTick", "name", "offsetTicks", "startTick", "waveform"]);
         assert_eq!(keys_of(&project["sounds"][0]), ["highPitch", "id", "kit", "lowPitch", "name", "oneNoteAtATime"]);
         assert_eq!(keys_of(&project["pads"][0]), ["name", "pitch"]);
         assert_eq!(
@@ -1909,6 +1911,7 @@ mod tests {
                     "lengthTicks": project.length_ticks(),
                     "endTick": project.length_ticks(),
                     "loopEndTick": project.length_ticks(),
+                    "offsetTicks": 0,
                     "kind": "midi",
                     "waveform": null
                 }]),
@@ -1936,6 +1939,22 @@ mod tests {
     }
 
     #[test]
+    fn an_audio_clip_trimmed_at_its_start_reaches_the_page_with_how_far_into_its_audio_it_starts() {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
+        let bar = project.time_signature().ticks_per_bar();
+        let source = saw_core::AudioSource { file: "audio/take.wav".to_string(), start_frame: 0, frames: 4 * 96_000, rate: 48_000 };
+        let take = project.add_clip(Clip::audio(4 * bar, source).named("take 2"));
+        project.place_clip(vocals, take, bar);
+        let mut session = Session::new(project);
+        session.edit(vec![saw_core::Command::ResizeClip { clip: take, start_tick: 3 * bar, end_tick: 5 * bar }]).expect("the trim");
+
+        let clips = page_json(ProjectView::of(&session))["tracks"][0]["clips"].clone();
+
+        assert_eq!((clips[0]["startTick"].clone(), clips[0]["offsetTicks"].clone()), (serde_json::json!(3 * bar), serde_json::json!(2 * bar)));
+    }
+
+    #[test]
     fn a_tracks_clips_reach_the_page_in_the_order_they_play_each_with_its_name_and_ending_by_the_projects_end() {
         let mut project = Project::new(120.0, TimeSignature::new(4, 4));
         let track = project.add_track("Synth");
@@ -1952,9 +1971,9 @@ mod tests {
         assert_eq!(
             clips,
             serde_json::json!([
-                { "id": first.0, "name": "Verse", "startTick": 0, "lengthTicks": 2 * bar, "endTick": 2 * bar, "loopEndTick": 2 * bar, "kind": "midi", "waveform": null },
-                { "id": running_past_the_end.0, "name": "Verse", "startTick": 3 * bar, "lengthTicks": 2 * bar, "endTick": 4 * bar, "loopEndTick": 4 * bar, "kind": "midi", "waveform": null },
-                { "id": past_the_end.0, "name": "Outro", "startTick": 5 * bar, "lengthTicks": bar, "endTick": 5 * bar, "loopEndTick": 5 * bar, "kind": "midi", "waveform": null },
+                { "id": first.0, "name": "Verse", "startTick": 0, "lengthTicks": 2 * bar, "endTick": 2 * bar, "loopEndTick": 2 * bar, "offsetTicks": 0, "kind": "midi", "waveform": null },
+                { "id": running_past_the_end.0, "name": "Verse", "startTick": 3 * bar, "lengthTicks": 2 * bar, "endTick": 4 * bar, "loopEndTick": 4 * bar, "offsetTicks": 0, "kind": "midi", "waveform": null },
+                { "id": past_the_end.0, "name": "Outro", "startTick": 5 * bar, "lengthTicks": bar, "endTick": 5 * bar, "loopEndTick": 5 * bar, "offsetTicks": 0, "kind": "midi", "waveform": null },
             ])
         );
     }

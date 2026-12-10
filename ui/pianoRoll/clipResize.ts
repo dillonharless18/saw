@@ -11,7 +11,7 @@ export interface Resizing extends Edges {
   clipId: ClipId;
 }
 
-type Placed = Pick<ClipView, "startTick" | "lengthTicks" | "endTick"> & Partial<Pick<ClipView, "waveform">>;
+type Placed = Pick<ClipView, "startTick" | "lengthTicks" | "endTick" | "offsetTicks" | "kind"> & Partial<Pick<ClipView, "waveform">>;
 
 const fullEnd = (clip: Placed): Tick => clip.startTick + clip.lengthTicks;
 
@@ -27,12 +27,9 @@ const ticksDragged = (travelPx: number, axis: TimeAxis): Tick => (travelPx * (ax
 
 const nearestBarLine = (tick: Tick, ticksPerBar: Tick): Tick => Math.round(tick / ticksPerBar) * ticksPerBar;
 
-const ticksToFrame = (frames: number, { framesATick }: WaveformSource): Tick => Math.round(frames / framesATick);
-
 const ticksReachingFrame = (frames: number, { framesATick }: WaveformSource): Tick => Math.ceil((frames - 0.5) / framesATick);
 
-const startOfItsAudio = ({ startTick, waveform }: Placed): Tick =>
-  waveform ? startTick - ticksToFrame(waveform.firstFrame - waveform.sourceStartFrame, waveform) : 0;
+const startOfItsAudio = ({ startTick, offsetTicks, kind }: Placed): Tick => (kind === "midi" ? 0 : startTick - offsetTicks);
 
 const endItsAudioReaches = (clip: Placed, ticksPerBar: Tick): Tick =>
   clip.waveform

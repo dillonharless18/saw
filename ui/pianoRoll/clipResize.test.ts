@@ -16,7 +16,7 @@ const offTheBarLine = { ...clipOverBars(3, "Pickup", 9, 1, BAR), startTick: 8 * 
 
 const FRAMES_A_TICK = 25;
 const takeFile = { fileKey: 1, rate: 48_000, sourceStartFrame: 500, endFrame: 500 + 5.5 * BAR * FRAMES_A_TICK, framesATick: FRAMES_A_TICK };
-const take = { ...clipOverBars(5, "Take", 7, 2, BAR), kind: "audio" as const, waveform: { ...takeFile, firstFrame: 500 + BAR * FRAMES_A_TICK } };
+const take = { ...clipOverBars(5, "Take", 7, 2, BAR), kind: "audio" as const, offsetTicks: BAR, waveform: { ...takeFile, firstFrame: 500 + BAR * FRAMES_A_TICK } };
 
 const endAfter = (clip: typeof verse, travelPx: number) => resizedEnd(clip, travelPx, fittedView, BAR, LENGTH);
 const startAfter = (clip: typeof verse, travelPx: number) => resizedStart(clip, travelPx, fittedView, BAR);
@@ -84,6 +84,15 @@ describe("where a dragged clip start lands", () => {
 
   it("stops an audio clip where its audio starts", () => {
     expect(startAfter(take, -4 * PX_PER_BAR)).toBe(5 * BAR);
+  });
+
+  it("stops an audio clip whose file is missing where its audio starts, as the core does", () => {
+    const lost = { ...clipOverBars(6, "Lost", 7, 2, BAR), kind: "missingAudio" as const, offsetTicks: 2 * BAR };
+    expect(startAfter(lost, -6 * PX_PER_BAR)).toBe(4 * BAR);
+  });
+
+  it("lets a clip of notes trimmed at its start reach back past where it was trimmed", () => {
+    expect(startAfter({ ...chorus, offsetTicks: BAR }, -20 * PX_PER_BAR)).toBe(0);
   });
 });
 

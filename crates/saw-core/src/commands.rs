@@ -1626,11 +1626,15 @@ impl Project {
         tracks.iter().all(|(track, _)| on_an_audio_track(track)) && clips.iter().all(|(_, id, clip)| audio_or_none(self.clip(*id)) && audio_or_none(clip.as_ref()))
     }
 
-    fn end_its_audio_reaches(&self, placement: ClipPlacement) -> Option<u64> {
-        let source = self.clip(placement.clip)?.audio_source()?;
+    pub(crate) fn end_its_audio_reaches(&self, placement: ClipPlacement) -> Option<u64> {
         let ticks_per_bar = self.time_signature.ticks_per_bar();
-        let file_ends = placement.to_timeline(self.ticks_reaching_frame(source.frames, source.rate));
-        Some(file_ends.div_ceil(ticks_per_bar).saturating_mul(ticks_per_bar))
+        let runs_out = self.tick_its_audio_runs_out(placement)?;
+        Some(runs_out.div_ceil(ticks_per_bar).saturating_mul(ticks_per_bar))
+    }
+
+    pub(crate) fn tick_its_audio_runs_out(&self, placement: ClipPlacement) -> Option<u64> {
+        let source = self.clip(placement.clip)?.audio_source()?;
+        Some(placement.to_timeline(self.ticks_reaching_frame(source.frames, source.rate)))
     }
 
     fn past_its_audio_refused(&self, on: &Track, placement: ClipPlacement, reach: u64) -> CommandError {

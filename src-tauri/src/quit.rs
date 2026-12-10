@@ -115,14 +115,22 @@ fn answered(state: MacosQuit, answer: Answer) -> (MacosQuit, AfterAnswer) {
 pub(crate) struct MacosQuitState(Mutex<MacosQuit>);
 
 fn macos_quit(app: &AppHandle) -> MutexGuard<'_, MacosQuit> {
-    app.state::<MacosQuitState>().inner().0.lock().unwrap_or_else(PoisonError::into_inner)
+    locked(&app.state::<MacosQuitState>().inner().0)
 }
 
-fn stepped<T>(app: &AppHandle, step: impl FnOnce(MacosQuit) -> (MacosQuit, T)) -> T {
-    let mut state = macos_quit(app);
+fn locked<S>(state: &Mutex<S>) -> MutexGuard<'_, S> {
+    state.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn stepped_in<S: Copy, T>(state: &Mutex<S>, step: impl FnOnce(S) -> (S, T)) -> T {
+    let mut state = locked(state);
     let (next, out) = step(*state);
     *state = next;
     out
+}
+
+fn stepped<T>(app: &AppHandle, step: impl FnOnce(MacosQuit) -> (MacosQuit, T)) -> T {
+    stepped_in(&app.state::<MacosQuitState>().inner().0, step)
 }
 
 #[cfg(target_os = "macos")]

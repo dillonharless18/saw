@@ -14,7 +14,7 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 const NOT_INSTALLED_WARNING: &str =
     "warning: macOS's own quit requests are not answered; the Dock's Quit and logging out will not ask about unsaved changes";
 
-type ShouldTerminate = extern "C-unwind" fn(&AnyObject, Sel, &NSApplication) -> NSApplicationTerminateReply;
+type ShouldTerminate = extern "C" fn(&AnyObject, Sel, &NSApplication) -> NSApplicationTerminateReply;
 
 pub(super) fn answer_quit_requests(app: &AppHandle) {
     if !installed(app) {
@@ -59,7 +59,7 @@ fn should_terminate_types() -> String {
     )
 }
 
-extern "C-unwind" fn application_should_terminate(_: &AnyObject, _: Sel, _: &NSApplication) -> NSApplicationTerminateReply {
+extern "C" fn application_should_terminate(_: &AnyObject, _: Sel, _: &NSApplication) -> NSApplicationTerminateReply {
     match APP.get().map(super::macos_asked) {
         Some(ToMacos::Later) => NSApplicationTerminateReply::TerminateLater,
         Some(ToMacos::QuitNow) | None => NSApplicationTerminateReply::TerminateNow,

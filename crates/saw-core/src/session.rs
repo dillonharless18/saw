@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::ops::Range;
 use std::time::SystemTime;
 
 use crate::commands::{BarSpan, FILE_STAYS, clip_at_bars_words, clip_words, clip_name_as_given, span_words, split_in_words};
@@ -880,8 +881,8 @@ fn joined_in_words(label: &str) -> String {
 }
 
 struct CopySpan {
-    from_ticks: (u64, u64),
-    to_ticks: (u64, u64),
+    from_ticks: Range<u64>,
+    to_ticks: Range<u64>,
     from: String,
     to: String,
     times: u32,
@@ -896,19 +897,19 @@ struct CopiedNotes<'a> {
 impl CopySpan {
     fn notes_gained(&self, tracks: &[TrackId], notes: &CopiedNotes) -> usize {
         let tracks: HashSet<TrackId> = tracks.iter().copied().collect();
-        let starting_in = |notes: &[TimelineNote], (start, end): (u64, u64)| {
-            notes.iter().filter(|n| tracks.contains(&n.track) && (start..end).contains(&n.start_tick)).count()
+        let starting_in = |notes: &[TimelineNote], ticks: &Range<u64>| {
+            notes.iter().filter(|n| tracks.contains(&n.track) && ticks.contains(&n.start_tick)).count()
         };
-        let added = starting_in(notes.heard, self.from_ticks).saturating_mul(self.times as usize);
-        added.saturating_sub(starting_in(notes.there_now, self.to_ticks))
+        let added = starting_in(notes.heard, &self.from_ticks).saturating_mul(self.times as usize);
+        added.saturating_sub(starting_in(notes.there_now, &self.to_ticks))
     }
 
     fn copies_of(&self, notes: &[TimelineNote]) -> Vec<Note> {
-        let (from_start, from_end) = self.from_ticks;
-        let stretch = from_end - from_start;
+        let from_start = self.from_ticks.start;
+        let stretch = self.from_ticks.end - from_start;
         (0..u64::from(self.times))
             .flat_map(|time| {
-                let shift = self.to_ticks.0 + time * stretch;
+                let shift = self.to_ticks.start + time * stretch;
                 notes.iter().map(move |n| Note::new(n.pitch, n.start_tick - from_start + shift, n.duration_ticks, n.velocity))
             })
             .collect()
@@ -936,8 +937,12 @@ fn last_bar_copied_to(copy: &BarsCopy) -> u32 {
     copy.to_start_bar.saturating_add(bars_each.saturating_mul(copy.times)).saturating_sub(1)
 }
 
-fn spans_overlap((a_start, a_end): (u64, u64), (b_start, b_end): (u64, u64)) -> bool {
-    a_start < b_end && b_start < a_end
+fn spans_overlap(a: &Range<u64>, b: &Range<u64>) -> bool {
+    a.start < b.end && b.start < a.end
+}
+
+fn as_pair(ticks: &Range<u64>) -> (u64, u64) {
+    (ticks.start, ticks.end)
 }
 
 pub(crate) fn notes_starting_in(notes: &[TimelineNote], track: TrackId, (start, end): (u64, u64)) -> Vec<TimelineNote> {
@@ -2313,11 +2318,10 @@ impl Session {
     }
 
     fn not_copying_into_repeats(&self, tracks: &[TrackId], span: &CopySpan) -> Result<(), CopyError> {
-        let (start, end) = span.to_ticks;
         tracks
             .iter()
             .filter_map(|id| self.project.track_with(*id))
-            .try_for_each(|track| self.project.not_into_repeats(track, start..end))
+            .try_for_each(|track| self.project.not_into_repeats(track, span.to_ticks.clone()))
             .map_err(CopyError::InRepeats)
     }
 
@@ -2353,15 +2357,15 @@ impl Session {
             return Err(CopyError::NoTimes);
         }
         let length_bars = self.project.length_bars();
-        let from_ticks = self.project.bar_range(copy.from_start_bar, copy.from_end_bar).map_err(CopyError::Region)?;
+        let from_ticks = self.project.bar_range(copy.from_start_bar, copy.from_end_bar).map(|(start, end)| start..end).map_err(CopyError::Region)?;
         let from = bars(copy.from_start_bar, copy.from_end_bar);
         if copy.from_end_bar > length_bars {
             return Err(CopyError::FromBeyondProject { from, length_bars });
         }
         let to_end_bar = last_bar_copied_to(copy);
-        let to_ticks = self.project.bar_range(copy.to_start_bar, to_end_bar).map_err(CopyError::Region)?;
+        let to_ticks = self.project.bar_range(copy.to_start_bar, to_end_bar).map(|(start, end)| start..end).map_err(CopyError::Region)?;
         let to = bars(copy.to_start_bar, to_end_bar);
-        if spans_overlap(from_ticks, to_ticks) {
+        if spans_overlap(&from_ticks, &to_ticks) {
             return Err(CopyError::OntoItself { from, to });
         }
         if to_end_bar > length_bars {
@@ -2392,16 +2396,16 @@ impl Session {
 
     fn copied_part(&self, id: TrackId, span: &CopySpan, notes: &CopiedNotes) -> Option<CopiedPart> {
         let track = self.project.track_with(id)?;
-        let added = span.copies_of(&notes_starting_in(notes.heard, id, span.from_ticks));
-        let taken = notes_starting_in(notes.there_now, id, span.to_ticks);
-        let giving_way_as_proposed = notes_starting_in(notes.proposed, id, span.to_ticks).len();
+        let added = span.copies_of(&notes_starting_in(notes.heard, id, as_pair(&span.from_ticks)));
+        let taken = notes_starting_in(notes.there_now, id, as_pair(&span.to_ticks));
+        let giving_way_as_proposed = notes_starting_in(notes.proposed, id, as_pair(&span.to_ticks)).len();
         if added.is_empty() && giving_way_as_proposed == 0 && taken.is_empty() {
             return None;
         }
         Some(CopiedPart {
             name: track.name.clone(),
             replaced: giving_way_as_proposed.max(taken.len()),
-            part: Part::taking_bars(track, span.to_ticks, &taken, added),
+            part: Part::taking_bars(track, as_pair(&span.to_ticks), &taken, added),
         })
     }
 

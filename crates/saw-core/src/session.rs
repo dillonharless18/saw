@@ -881,10 +881,9 @@ fn joined_in_words(label: &str) -> String {
 }
 
 struct CopySpan {
-    from_ticks: Range<u64>,
-    to_ticks: Range<u64>,
-    from: String,
-    to: String,
+    from: Range<u64>,
+    to: Range<u64>,
+    apart: u64,
     times: u32,
 }
 
@@ -895,23 +894,30 @@ struct CopiedNotes<'a> {
 }
 
 impl CopySpan {
+    fn laid_out(from: Range<u64>, first: u64, apart: u64, times: u32, latest_end: u64) -> CopySpan {
+        let end = match u64::from(times).checked_sub(1) {
+            None => first,
+            Some(after_the_first) => first.saturating_add(apart.saturating_mul(after_the_first)).saturating_add(from.end - from.start),
+        };
+        CopySpan { from, to: first..end.min(latest_end), apart, times }
+    }
+
+    fn copy_starts(&self) -> impl Iterator<Item = u64> + '_ {
+        (0..u64::from(self.times)).map(|time| self.to.start + time * self.apart)
+    }
+
     fn notes_gained(&self, tracks: &[TrackId], notes: &CopiedNotes) -> usize {
         let tracks: HashSet<TrackId> = tracks.iter().copied().collect();
         let starting_in = |notes: &[TimelineNote], ticks: &Range<u64>| {
             notes.iter().filter(|n| tracks.contains(&n.track) && ticks.contains(&n.start_tick)).count()
         };
-        let added = starting_in(notes.heard, &self.from_ticks).saturating_mul(self.times as usize);
-        added.saturating_sub(starting_in(notes.there_now, &self.to_ticks))
+        let added = starting_in(notes.heard, &self.from).saturating_mul(self.times as usize);
+        added.saturating_sub(starting_in(notes.there_now, &self.to))
     }
 
     fn copies_of(&self, notes: &[TimelineNote]) -> Vec<Note> {
-        let from_start = self.from_ticks.start;
-        let stretch = self.from_ticks.end - from_start;
-        (0..u64::from(self.times))
-            .flat_map(|time| {
-                let shift = self.to_ticks.start + time * stretch;
-                notes.iter().map(move |n| Note::new(n.pitch, n.start_tick - from_start + shift, n.duration_ticks, n.velocity))
-            })
+        self.copy_starts()
+            .flat_map(|shift| notes.iter().map(move |n| Note::new(n.pitch, n.start_tick - self.from.start + shift, n.duration_ticks, n.velocity)))
             .collect()
     }
 }
@@ -2292,8 +2298,8 @@ impl Session {
             .collect();
         if copied.is_empty() {
             return Err(CopyError::NothingToCopy {
-                from: span.from,
-                to: span.to,
+                from: self.ticks_in_words(&span.from),
+                to: self.ticks_in_words(&span.to),
                 track: copy.track.map(str::to_string),
             });
         }
@@ -2310,7 +2316,7 @@ impl Session {
         let id = self.propose(variation, copy.into, by).map_err(CopyError::Proposal)?.id;
         Ok(BarsCopied {
             id,
-            to: span.to,
+            to: self.ticks_in_words(&span.to),
             filled,
             cleared,
             replaced,
@@ -2321,7 +2327,7 @@ impl Session {
         tracks
             .iter()
             .filter_map(|id| self.project.track_with(*id))
-            .try_for_each(|track| self.project.not_into_repeats(track, span.to_ticks.clone()))
+            .try_for_each(|track| self.project.not_into_repeats(track, span.to.clone()))
             .map_err(CopyError::InRepeats)
     }
 
@@ -2356,28 +2362,29 @@ impl Session {
         if copy.times == 0 {
             return Err(CopyError::NoTimes);
         }
-        let length_bars = self.project.length_bars();
-        let from_ticks = self.project.bar_range(copy.from_start_bar, copy.from_end_bar).map(|(start, end)| start..end).map_err(CopyError::Region)?;
-        let from = bars(copy.from_start_bar, copy.from_end_bar);
-        if copy.from_end_bar > length_bars {
-            return Err(CopyError::FromBeyondProject { from, length_bars });
+        let (length_bars, length_ticks) = (self.project.length_bars(), self.project.length_ticks());
+        let from = self.project.bar_range(copy.from_start_bar, copy.from_end_bar).map(|(start, end)| start..end).map_err(CopyError::Region)?;
+        if from.end > length_ticks {
+            return Err(CopyError::FromBeyondProject { from: self.ticks_in_words(&from), length_bars });
         }
-        let to_end_bar = last_bar_copied_to(copy);
-        let to_ticks = self.project.bar_range(copy.to_start_bar, to_end_bar).map(|(start, end)| start..end).map_err(CopyError::Region)?;
-        let to = bars(copy.to_start_bar, to_end_bar);
-        if spans_overlap(&from_ticks, &to_ticks) {
-            return Err(CopyError::OntoItself { from, to });
+        let first = self.project.tick_of_bar(copy.to_start_bar).ok_or(CopyError::Region(RegionError::BadBarRange {
+            start_bar: copy.to_start_bar,
+            end_bar: last_bar_copied_to(copy),
+        }))?;
+        let latest_end = self.project.tick_of_bar(u32::MAX).expect("bar u32::MAX counts from 1");
+        let apart = from.end - from.start;
+        let span = CopySpan::laid_out(from, first, apart, copy.times, latest_end);
+        if spans_overlap(&span.from, &span.to) {
+            return Err(CopyError::OntoItself { from: self.ticks_in_words(&span.from), to: self.ticks_in_words(&span.to) });
         }
-        if to_end_bar > length_bars {
-            return Err(CopyError::BeyondProject { to, length_bars });
+        if span.to.end > length_ticks {
+            return Err(CopyError::BeyondProject { to: self.ticks_in_words(&span.to), length_bars });
         }
-        Ok(CopySpan {
-            from_ticks,
-            to_ticks,
-            from,
-            to,
-            times: copy.times,
-        })
+        Ok(span)
+    }
+
+    fn ticks_in_words(&self, ticks: &Range<u64>) -> String {
+        span_words(&self.project.bars_of(ticks.clone()))
     }
 
     fn with_parts_applied<'a>(&self, parts: impl IntoIterator<Item = &'a Part>) -> Result<Project, Refusal> {
@@ -2396,16 +2403,16 @@ impl Session {
 
     fn copied_part(&self, id: TrackId, span: &CopySpan, notes: &CopiedNotes) -> Option<CopiedPart> {
         let track = self.project.track_with(id)?;
-        let added = span.copies_of(&notes_starting_in(notes.heard, id, as_pair(&span.from_ticks)));
-        let taken = notes_starting_in(notes.there_now, id, as_pair(&span.to_ticks));
-        let giving_way_as_proposed = notes_starting_in(notes.proposed, id, as_pair(&span.to_ticks)).len();
+        let added = span.copies_of(&notes_starting_in(notes.heard, id, as_pair(&span.from)));
+        let taken = notes_starting_in(notes.there_now, id, as_pair(&span.to));
+        let giving_way_as_proposed = notes_starting_in(notes.proposed, id, as_pair(&span.to)).len();
         if added.is_empty() && giving_way_as_proposed == 0 && taken.is_empty() {
             return None;
         }
         Some(CopiedPart {
             name: track.name.clone(),
             replaced: giving_way_as_proposed.max(taken.len()),
-            part: Part::taking_bars(track, as_pair(&span.to_ticks), &taken, added),
+            part: Part::taking_bars(track, as_pair(&span.to), &taken, added),
         })
     }
 
@@ -2657,10 +2664,24 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::{
-        BarsCopy, CopyError, Hearing, NotProposed, NotesWrite, PLAIN, PickedRow, Refusal, Session, no_longer_applies_words, not_applied_words,
+        BarsCopy, CopyError, CopySpan, Hearing, NotProposed, NotesWrite, PLAIN, PickedRow, Refusal, Session, no_longer_applies_words, not_applied_words,
         stretches_joined, tracks_changed_in_words, variations_offered_in_words,
     };
     use crate::{Changed, Command, CommandError, Note, NoteRef, PPQ, Part, Picks, Project, Proposal, Proposer, Takes, TimeSignature, TrackId, Variation};
+
+    #[test]
+    fn copies_start_apart_from_the_first_and_land_until_the_last_one_ends() {
+        let laid_out = CopySpan::laid_out(0..100, 1_000, 150, 3, u64::MAX);
+        assert_eq!(laid_out.to, 1_000..1_400);
+        assert_eq!(laid_out.copy_starts().collect::<Vec<_>>(), [1_000, 1_150, 1_300]);
+    }
+
+    #[test]
+    fn copies_too_many_to_count_land_no_later_than_the_latest_end() {
+        assert_eq!(CopySpan::laid_out(0..100, 1_000, 100, u32::MAX, 5_000).to, 1_000..5_000);
+        assert_eq!(CopySpan::laid_out(0..100, 1_000, 100, 0, 5_000).to, 1_000..1_000);
+        assert_eq!(CopySpan::laid_out(0..u64::MAX / 2, 1_000, u64::MAX / 2, u32::MAX, u64::MAX).to, 1_000..u64::MAX);
+    }
 
     fn names(names: &[&str]) -> Vec<String> {
         names.iter().map(|name| name.to_string()).collect()

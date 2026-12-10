@@ -63,6 +63,7 @@ pub(crate) fn app_state_on_an_engine(session: Session, sample_rate: u32) -> (App
 
 pub(crate) fn app_state_on(mut handle: EngineHandle, keyboard: FakeKeyboard, session: Session, sample_rate: u32) -> AppState {
     let (keys, keyboards) = play_keys(keyboard, handle.take_live_keys().expect("live keys, once"));
+    let recorded = handle.take_recorded().expect("the recorded notes, once");
     AppState {
         engine: Arc::new(Mutex::new(handle)),
         keys,
@@ -74,6 +75,7 @@ pub(crate) fn app_state_on(mut handle: EngineHandle, keyboard: FakeKeyboard, ses
         launch_notice: Mutex::new(None),
         voice: Mutex::new(Voice::from(Box::new(NoMic))),
         takes: Mutex::default(),
+        recorder: Mutex::new(crate::recorder::Gathering::from(recorded)),
         dictation: Mutex::new(Dictation::from(Box::new(FakeRecognizer::granted()), Box::new(NoMic))),
         editor: Arc::default(),
         audio: Mutex::new(AudioPool::new(sample_rate)),

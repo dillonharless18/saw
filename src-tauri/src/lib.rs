@@ -67,6 +67,7 @@ struct AppState {
     launch_notice: Mutex<Option<String>>,
     voice: Mutex<humming::Voice>,
     takes: Mutex<takes::Takes>,
+    recorder: Mutex<recorder::Gathering>,
     dictation: Mutex<dictation::Dictation>,
     editor: Arc<editor_route::EditorRoute>,
     audio: Mutex<AudioPool>,
@@ -1403,6 +1404,7 @@ pub fn run() {
         launch_notice: Mutex::new(None),
         voice: Mutex::new(humming::Voice::from(Box::new(DefaultMic::default()))),
         takes: Mutex::default(),
+        recorder: Mutex::new(recorder::Gathering::from(recorded)),
         dictation: Mutex::new(dictation::Dictation::from(Box::new(apple_speech::AppleSpeech), Box::new(DefaultMic::default()))),
         editor: Arc::default(),
         audio: Mutex::new(AudioPool::new(info.sample_rate)),
@@ -1428,7 +1430,7 @@ pub fn run() {
             quit::answer_macos_quit_requests(app.handle());
             files::reopen_last_project(app.handle(), &app.state::<AppState>());
             reporter::spawn_engine_reporter(app.handle().clone(), engine);
-            recorder::spawn_recorder(app.handle().clone(), recorded);
+            recorder::spawn_recorder(app.handle().clone());
             keyboard::spawn_keyboard_watcher(app.handle().clone());
             dictating::spawn_dictation_listener(app.handle().clone());
             plugin_tracks::spawn_plugin_watcher(app.handle().clone());

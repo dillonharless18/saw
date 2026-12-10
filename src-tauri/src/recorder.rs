@@ -36,6 +36,17 @@ pub(crate) enum HandedOver {
     MicHeard(MicHeard),
 }
 
+pub(crate) struct Gathering {
+    recorded: RecordedNotes,
+    notes: Vec<RecordedNote>,
+}
+
+impl Gathering {
+    pub(crate) fn from(recorded: RecordedNotes) -> Gathering {
+        Gathering { recorded, notes: Vec::new() }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Ended {
     Pass(PlayNumber, Vec<RecordedNote>),
@@ -98,18 +109,17 @@ fn recordable(session: &Session, track_id: u32) -> Result<TrackId, String> {
     keys_go_to(session, Some(track_id)).ok_or_else(|| format!("track {track_id} cannot be recorded onto: it is not an instrument track of this project"))
 }
 
-pub(crate) fn spawn_recorder(app: AppHandle, recorded: RecordedNotes) {
+pub(crate) fn spawn_recorder(app: AppHandle) {
     thread::spawn(move || {
-        let Err(error) = hand_over_each_take(&app, recorded);
+        let Err(error) = hand_over_each_take(&app);
         eprintln!("takes are no longer recorded: {error}");
     });
 }
 
-fn hand_over_each_take(app: &AppHandle, mut recorded: RecordedNotes) -> Result<Infallible, String> {
-    let mut gathering = Vec::new();
+fn hand_over_each_take(app: &AppHandle) -> Result<Infallible, String> {
     loop {
         thread::sleep(REPORT_INTERVAL);
-        for handed_over in takes_handed_over(&app.state::<AppState>(), &mut gathering, &mut recorded)? {
+        for handed_over in takes_handed_over(&app.state::<AppState>())? {
             emit_handed_over(app, handed_over);
         }
     }
@@ -123,11 +133,15 @@ fn emit_handed_over(app: &AppHandle, handed_over: HandedOver) {
     };
 }
 
-fn takes_handed_over(state: &AppState, gathering: &mut Vec<RecordedNote>, recorded: &mut RecordedNotes) -> Result<Vec<HandedOver>, String> {
+fn takes_handed_over(state: &AppState) -> Result<Vec<HandedOver>, String> {
+    takes_handed_over_from(state, &mut *lock(&state.recorder, "recorder")?)
+}
+
+fn takes_handed_over_from(state: &AppState, gathering: &mut Gathering) -> Result<Vec<HandedOver>, String> {
     listen(state)?;
     let heard = mic_readout(state)?.map(HandedOver::MicHeard);
-    let (still_gathering, ended) = passes_ended(std::mem::take(gathering), recorded.by_ref());
-    *gathering = still_gathering;
+    let (still_gathering, ended) = passes_ended(std::mem::take(&mut gathering.notes), gathering.recorded.by_ref());
+    gathering.notes = still_gathering;
     let joined: Vec<Vec<HandedOver>> = ended.iter().map(|ended| ended_joined(state, ended)).collect::<Result<_, _>>()?;
     Ok(heard.into_iter().chain(joined.into_iter().flatten()).chain(hummed_passes_over(state)?).collect())
 }
@@ -305,8 +319,6 @@ mod tests {
     struct Recording {
         state: AppState,
         processor: AudioProcessor,
-        recorded: RecordedNotes,
-        gathering: Vec<RecordedNote>,
         keyboard: FakeKeyboard,
         recognizer: FakeRecognizer,
         tracks: [TrackId; 3],
@@ -368,12 +380,11 @@ mod tests {
             session.set_track_setting(tracks[1], TrackSetting::Muted(true)).unwrap();
             let (mut handle, processor) = create_engine(SAMPLE_RATE);
             handle.load(Sequence::from_project(&session.audible(), SAMPLE_RATE));
-            let recorded = handle.take_recorded().unwrap();
             let keyboard = FakeKeyboard::named(names);
             let recognizer = FakeRecognizer::granted();
             let mut state = app_state_on(handle, keyboard.clone(), session, SAMPLE_RATE);
             *state.dictation.get_mut().unwrap() = Dictation::from(Box::new(recognizer.clone()), Box::new(mic_hearing(&sine(A4_HZ, 1.0), CLOCK_STARTS)));
-            Recording { state, processor, recorded, gathering: Vec::new(), keyboard, recognizer, tracks, rendered: 0 }
+            Recording { state, processor, keyboard, recognizer, tracks, rendered: 0 }
         }
 
         fn records_voice(&self) {
@@ -481,7 +492,7 @@ mod tests {
         }
 
         fn drain_all(&mut self) -> Vec<HandedOver> {
-            takes_handed_over(&self.state, &mut self.gathering, &mut self.recorded).unwrap()
+            takes_handed_over(&self.state).unwrap()
         }
 
         fn hand_over(&mut self) -> Vec<HandedOver> {

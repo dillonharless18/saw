@@ -149,14 +149,17 @@ fn playing_its_plugin(project: &Project, track: TrackId, helpers: &HelperStart) 
     Ok(Some((helper, Box::new(instrument))))
 }
 
-type PlayingTheirPlugins = (Vec<Helper>, Vec<(TrackId, Box<dyn Instrument>)>);
+struct PlayingTheirPlugins {
+    helpers: Vec<Helper>,
+    instruments: Vec<(TrackId, Box<dyn Instrument>)>,
+}
 
 fn playing_their_plugins(project: &Project, tracks: &[TrackId], helpers: &HelperStart) -> io::Result<PlayingTheirPlugins> {
-    let mut playing: PlayingTheirPlugins = (Vec::new(), Vec::new());
+    let mut playing = PlayingTheirPlugins { helpers: Vec::new(), instruments: Vec::new() };
     for &track in tracks {
         if let Some((helper, instrument)) = playing_its_plugin(project, track, helpers)? {
-            playing.0.push(helper);
-            playing.1.push((track, instrument));
+            playing.helpers.push(helper);
+            playing.instruments.push((track, instrument));
         }
     }
     Ok(playing)
@@ -184,7 +187,7 @@ fn rendered_stems(folder: &Path, export: &Export, regions: &[AudioRegion], helpe
     }
     if let Some(reverb) = reverb.clone() {
         let reverb_stem = |wav: &mut WavFileWriter| {
-            let (_helpers, instruments) = playing_their_plugins(project, &reverb.sending, helpers)?;
+            let PlayingTheirPlugins { helpers: _helpers, instruments } = playing_their_plugins(project, &reverb.sending, helpers)?;
             render_reverb_stem_playing_through_into(project, &reverb.sending, regions, instruments, |block| wav.put(block))
         };
         rendered.0.push(rendered_beside(folder, reverb.file_name, reverb_stem)?);

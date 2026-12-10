@@ -88,7 +88,11 @@ impl Project {
     }
 
     pub fn track_alone(&self, track: TrackId) -> Project {
-        let tracks = self.tracks.iter().filter(|t| t.id == track).map(Track::heard_alone).collect();
+        self.tracks_heard_alone(&[track])
+    }
+
+    pub fn tracks_heard_alone(&self, heard: &[TrackId]) -> Project {
+        let tracks = self.tracks.iter().filter(|t| heard.contains(&t.id)).map(Track::heard_alone).collect();
         Project { tracks, ..self.clone() }
     }
 }

@@ -95,6 +95,14 @@ fn semaphore(names: &Names, flags: c_int) -> io::Result<*mut c_void> {
     }
 }
 
+fn mapped_with_its_semaphore(names: &Names, flags: c_int, creating: bool) -> io::Result<(*mut Shared, *mut c_void)> {
+    let shared = mapped(names, flags, creating)?;
+    let wake = semaphore(names, flags & !READ_AND_WRITE).inspect_err(|_| unsafe {
+        munmap(shared.cast(), size_of::<Shared>());
+    })?;
+    Ok((shared, wake))
+}
+
 impl Region {
     pub fn create(name: &str) -> io::Result<Region> {
         Region::made(name, READ_AND_WRITE | CREATE | ONLY_IF_NEW)
@@ -107,22 +115,12 @@ impl Region {
     fn made(name: &str, flags: c_int) -> io::Result<Region> {
         let names = Names::of(name)?;
         let creating = flags & CREATE != 0;
-        let made = mapped(&names, flags, creating).and_then(|shared| match semaphore(&names, flags & !READ_AND_WRITE) {
-            Ok(wake) => Ok((shared, wake)),
-            Err(error) => {
-                unsafe { munmap(shared.cast(), size_of::<Shared>()) };
-                Err(error)
-            }
-        });
-        match made {
-            Ok((shared, wake)) => Ok(Region { shared, wake, names }),
-            Err(error) => {
-                if creating {
-                    names.unlink();
-                }
-                Err(error)
-            }
+        let made = mapped_with_its_semaphore(&names, flags, creating);
+        if made.is_err() && creating {
+            names.unlink();
         }
+        let (shared, wake) = made?;
+        Ok(Region { shared, wake, names })
     }
 
     pub fn unlink(&self) {

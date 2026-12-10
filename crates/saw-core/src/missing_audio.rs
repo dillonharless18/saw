@@ -28,6 +28,16 @@ struct SilentClip<'a> {
     file: &'a str,
 }
 
+impl SilentClip<'_> {
+    fn named_with_its_file(&self) -> String {
+        format!("“{}” ({})", self.name, self.file)
+    }
+}
+
+fn listed(clips: &[SilentClip]) -> String {
+    clips.iter().map(SilentClip::named_with_its_file).collect::<Vec<_>>().join(", ")
+}
+
 fn silent_clips<'a>(project: &'a Project, missing: &'a MissingAudio) -> Vec<SilentClip<'a>> {
     project
         .tracks()
@@ -48,7 +58,7 @@ pub fn missing_audio_notice(project: &Project, missing: &MissingAudio) -> Option
         many => Some(format!(
             "{} audio clips are silent because their files are missing or cannot be read: {}. Put them back in the project folder and open the project again.",
             many.len(),
-            many.iter().map(|clip| format!("“{}” ({})", clip.name, clip.file)).collect::<Vec<_>>().join(", ")
+            listed(many)
         )),
     }
 }

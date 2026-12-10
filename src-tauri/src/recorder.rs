@@ -1,6 +1,5 @@
 use std::convert::Infallible;
 use std::thread;
-use std::time::{Duration, Instant};
 
 use saw_core::{Note, PassJoined, Session, TrackId};
 use saw_engine::{EngineHandle, PlayNumber, Recorded, RecordedNote, RecordedNotes};
@@ -9,6 +8,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::humming::{Heard, Hum, HumEnded, MicHeard, NotStarted, hummed, hums_onto, mic_heard};
 use crate::keyboard::keys_go_to;
+use crate::leaving::Wait;
 use crate::reporter::REPORT_INTERVAL;
 use crate::takes::{PassJoins, TakeEnded};
 use crate::{AppState, ProjectView, grid_step_sent, lock, play_session};
@@ -16,8 +16,6 @@ use crate::{AppState, ProjectView, grid_step_sent, lock, play_session};
 const RECORDED_EVENT: &str = "recorded";
 const MIC_REFUSED_EVENT: &str = "mic-refused";
 const MIC_HEARD_EVENT: &str = "mic-heard";
-pub(crate) const GIVE_UP_ON_THE_TAKE_AFTER: Duration = Duration::from_secs(1);
-const LOOK_FOR_THE_TAKE_EVERY: Duration = Duration::from_millis(5);
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -125,23 +123,6 @@ fn hand_over_each_take(app: &AppHandle) -> Result<Infallible, String> {
         for handed_over in takes_handed_over(&app.state::<AppState>())? {
             emit_handed_over(app, handed_over);
         }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Wait {
-    Again,
-    GiveUp,
-}
-
-pub(crate) fn waiting_up_to(limit: Duration) -> impl FnMut() -> Wait {
-    let give_up_at = Instant::now() + limit;
-    move || {
-        if Instant::now() >= give_up_at {
-            return Wait::GiveUp;
-        }
-        thread::sleep(LOOK_FOR_THE_TAKE_EVERY);
-        Wait::Again
     }
 }
 
@@ -755,6 +736,36 @@ mod tests {
         assert_eq!(waited, 3);
         assert_eq!(recording.notes_on(0), vec![]);
         assert_eq!(recording.hand_over().len(), 1, "the take still joins once the audio thread plays on");
+        assert_eq!(recording.notes_on(0), vec![(C4, 0, BEAT)]);
+    }
+
+    #[test]
+    fn leaving_during_the_count_in_ends_it_with_nothing_kept_and_nothing_left_waiting() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.saved_as_it_is();
+        recording.count_in_and_record_the_track_showing(0);
+        recording.run(BLOCK_FRAMES);
+        assert!(recording.count_in_beat().is_some());
+
+        let settled = recording.leaving(|state, wait| crate::leaving::settled_before_leaving(state, wait, |_| {})).unwrap();
+
+        assert_eq!(serde_json::to_value(settled).unwrap()["unsaved"], false);
+        assert!(recording.state.takes.lock().unwrap().none_waiting());
+        assert!(!recording.is_playing());
+    }
+
+    #[test]
+    fn leaving_after_a_take_ran_to_the_projects_end_keeps_it_though_the_engine_has_already_stopped() {
+        let mut recording = Recording::a_bar_long_with_the_cycle_off();
+        recording.saved_as_it_is();
+        recording.record_the_track_showing(0);
+        recording.play_a_beat_of(C4);
+        recording.rest(4);
+        assert!(!recording.is_playing(), "the take ended at the project's end");
+
+        let unsaved = recording.leaving(|state, wait| crate::quit::unsaved_once_the_take_is_kept(state, wait, |_| {}));
+
+        assert!(unsaved);
         assert_eq!(recording.notes_on(0), vec![(C4, 0, BEAT)]);
     }
 

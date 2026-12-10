@@ -95,7 +95,7 @@ mod tests {
     }
 
     #[test]
-    fn a_take_waits_to_join_until_its_own_marker_and_one_set_aside_until_its_own() {
+    fn nothing_waits_once_the_current_take_and_every_take_set_aside_have_ended() {
         let [first, second, _] = three_takes();
         let mut takes = Takes::<&str>::default();
         assert!(takes.none_waiting());

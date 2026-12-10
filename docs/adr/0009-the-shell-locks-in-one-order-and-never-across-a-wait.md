@@ -52,7 +52,10 @@ wait on any of this.
   and held across the whole hand-over, by the recorder thread or by a
   leave (New, Open, any quit) that keeps the take; so a leave never sees
   a take ended but not yet joined. A leave lets it go before each wait
-  for the audio thread, and nothing takes it under another lock. When a
+  for the audio thread, and nothing takes it under another lock. The
+  takes' lock (`takes`, the take running and those set aside) comes after
+  the engine and before the voice's: `record` and a leave that ends a
+  take hold the engine while they read it. When a
   take ends it takes the keyboard's
   lock alone to learn the track recorded and let it go, then the
   session, then the engine, as an edit does. `record` holds the session

@@ -344,6 +344,10 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [transport, setTransport] = useState<TransportView>(STOPPED);
   const { playing, recording } = transport;
   const takeUnderway = aTakeIsUnderway(transport);
+  const takeAskedFor = useRef(false);
+  useEffect(() => {
+    if (takeUnderway) takeAskedFor.current = false;
+  }, [takeUnderway]);
   const [whole, setWhole] = useState<ProjectView | null>(null);
   const [wantedTrack, setWantedTrack] = useState<number | null>(null);
   const shown = useMemo(() => (whole ? showTrack(whole, wantedTrack) : null), [whole, wantedTrack]);
@@ -429,7 +433,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, []);
   const leave = useCallback(
     (then: () => void) => {
-      if (!playsAPlugin(whole) && !takeUnderway) return askOrGo(unsaved, then);
+      if (!playsAPlugin(whole) && !takeUnderway && !takeAskedFor.current) return askOrGo(unsaved, then);
+      takeAskedFor.current = false;
       bridge
         .settleBeforeLeaving()
         .then((settled) => {
@@ -722,15 +727,22 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     if (refusal) return setNotice(refusal);
     setNotice(clearedIfStartsWith(...RECORDING_REFUSALS, ...VOICE_NOTICES));
     const hums = whole !== null && recordsVoice(whole, shownTrack, onDrumTrack);
+    takeAskedFor.current = true;
     bridge
       .record(shownTrack, countsIn(whole))
       .then((answer) => {
-        if (answer === "noMicrophone") return setNotice(NO_MICROPHONE);
+        if (answer === "noMicrophone") {
+          takeAskedFor.current = false;
+          return setNotice(NO_MICROPHONE);
+        }
         if (!hums || headphonesTold()) return;
         rememberHeadphonesTold();
         setNotice(USE_HEADPHONES);
       })
-      .catch((error) => console.error("could not start recording:", error));
+      .catch((error) => {
+        takeAskedFor.current = false;
+        console.error("could not start recording:", error);
+      });
   }, [bridge]);
 
   useEffect(

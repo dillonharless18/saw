@@ -283,6 +283,20 @@ describe("leaving while recording", () => {
     expect(bridge.settleBeforeLeavingCalls).toBe(1);
   });
 
+  it("New straight after R, before the engine says it records, still keeps the take first", async () => {
+    const { bridge, user } = await renderApp();
+    bridge.record = async (trackId: number) => {
+      bridge.recordCalls.push(trackId);
+      return "recording";
+    };
+    await user.keyboard("r");
+
+    await user.keyboard(NEW);
+
+    await waitFor(() => expect(newDialog()).not.toBeNull());
+    expect(bridge.settleBeforeLeavingCalls).toBe(1);
+  });
+
   it("New while not recording asks nothing of the engine", async () => {
     const { bridge, user } = await renderApp();
 

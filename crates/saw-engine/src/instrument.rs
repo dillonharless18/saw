@@ -1,5 +1,7 @@
 use std::f32::consts::TAU;
 
+use crate::SequenceNote;
+use crate::cycle::Cycle;
 use crate::route::Route;
 use crate::stereo::Stereo;
 use crate::synth::NoteKey;
@@ -115,7 +117,10 @@ pub struct PlayedThrough {
     track: u32,
     route: Route,
     instrument: Box<dyn Instrument>,
+    latency: u64,
+    next_note: usize,
     held: [Option<HeldNote>; PITCHES],
+    live: [bool; PITCHES],
     rendered: [Stereo; MOST_FRAMES_A_BLOCK],
     run: usize,
     next: usize,
@@ -126,8 +131,11 @@ impl PlayedThrough {
         Self {
             track,
             route,
+            latency: u64::from(instrument.latency_frames()),
             instrument,
+            next_note: 0,
             held: [None; PITCHES],
+            live: [false; PITCHES],
             rendered: [Stereo::SILENCE; MOST_FRAMES_A_BLOCK],
             run: 0,
             next: 0,
@@ -140,9 +148,45 @@ impl PlayedThrough {
 
     pub fn swapped_for(&mut self, instrument: Box<dyn Instrument>) -> Box<dyn Instrument> {
         self.let_go_of_every_note();
+        self.let_go_of_every_live_note();
         self.instrument.reset();
         self.run_out();
+        self.latency = u64::from(instrument.latency_frames());
         std::mem::replace(&mut self.instrument, instrument)
+    }
+
+    pub fn handed_back(mut self) -> Box<dyn Instrument> {
+        self.let_go_of_every_note();
+        self.let_go_of_every_live_note();
+        self.instrument
+    }
+
+    pub fn placed_at(&mut self, next_note: usize) {
+        self.next_note = next_note;
+    }
+
+    pub fn live_on(&mut self, pitch: u8, velocity: u8, route: Route) {
+        let Some(live) = self.live.get_mut(usize::from(pitch)) else { return };
+        self.route = route;
+        if std::mem::replace(live, true) {
+            self.instrument.hear(NoteEvent::Off { pitch });
+        }
+        self.instrument.hear(NoteEvent::On { pitch, velocity });
+    }
+
+    pub fn live_off(&mut self, pitch: u8) {
+        let Some(live) = self.live.get_mut(usize::from(pitch)) else { return };
+        if std::mem::replace(live, false) {
+            self.instrument.hear(NoteEvent::Off { pitch });
+        }
+    }
+
+    pub fn let_go_of_every_live_note(&mut self) {
+        for (pitch, live) in (0u8..).zip(self.live.iter_mut()) {
+            if std::mem::replace(live, false) {
+                self.instrument.hear(NoteEvent::Off { pitch });
+            }
+        }
     }
 
     pub fn note_on(&mut self, key: NoteKey, velocity: u8, heard_until: u64, route: Route) {
@@ -176,12 +220,6 @@ impl PlayedThrough {
         }
     }
 
-    pub fn reset(&mut self) {
-        self.held = [None; PITCHES];
-        self.instrument.reset();
-        self.run_out();
-    }
-
     pub fn run_out(&mut self) {
         self.next = self.run;
     }
@@ -192,6 +230,21 @@ impl PlayedThrough {
 
     pub fn let_go_of_the_notes_ended_by(&mut self, position: u64) {
         self.let_go_where(|held| held.heard_until <= position);
+    }
+
+    pub fn play_a_run_of(&mut self, notes: &[SequenceNote], position: u64, cycle: Cycle, frames_left: usize) {
+        let heard_ahead = cycle.heard_ahead(position, self.latency);
+        self.let_go_of_the_notes_ended_by(heard_ahead);
+        while let Some(note) = notes.get(self.next_note).copied().filter(|note| note.start_frame <= heard_ahead) {
+            if note.key.track == self.track && note.heard_until > note.start_frame {
+                self.note_on(note.key, note.velocity, note.heard_until, Route::Track(note.level_slot));
+            }
+            self.next_note += 1;
+        }
+        let next_start = notes.get(self.next_note).map(|note| note.start_frame);
+        let changes = next_start.into_iter().chain(self.ends_held()).map(|frame| frame.saturating_sub(self.latency)).chain(cycle.next_change_after(position));
+        let frames = frames_of_the_next_run(position, frames_left, changes);
+        self.render_a_run(frames);
     }
 
     pub fn render_a_run(&mut self, frames: usize) {

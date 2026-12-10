@@ -74,6 +74,14 @@ impl Cycle {
         }
     }
 
+    pub fn heard_ahead(self, frame: u64, by: u64) -> u64 {
+        let ahead = frame.saturating_add(by);
+        match self.at_the_end {
+            AtTheEnd::WrapToTheStart => ahead.min(self.end.saturating_sub(1)).max(frame),
+            AtTheEnd::Stop | AtTheEnd::RunOn => ahead,
+        }
+    }
+
     fn plays_at(self, frame: u64) -> bool {
         frame < self.end
     }
@@ -88,6 +96,19 @@ mod tests {
 
     fn from_100_to_1_000() -> Cycle {
         Cycle::between(START, END)
+    }
+
+    #[test]
+    fn a_frame_heard_ahead_inside_a_cycle_stops_at_its_last_frame() {
+        assert_eq!(from_100_to_1_000().heard_ahead(500, 300), 800);
+        assert_eq!(from_100_to_1_000().heard_ahead(900, 300), 999);
+        assert_eq!(from_100_to_1_000().heard_ahead(1_000, 300), 1_000);
+    }
+
+    #[test]
+    fn a_frame_heard_ahead_with_the_cycle_off_runs_on_to_the_end_and_past_it() {
+        assert_eq!(Cycle::stopping_at(1_000).heard_ahead(900, 300), 1_200);
+        assert_eq!(Cycle::OFF.heard_ahead(u64::MAX - 1, 300), u64::MAX);
     }
 
     #[test]

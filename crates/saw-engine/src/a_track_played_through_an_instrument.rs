@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -7,9 +8,10 @@ use crate::each_track_on_its_own_strip::{
     BEAT, C4, E4, FIRST, Frame, HALF_A_SECOND, LOUD, PAST_THE_FADE_IN, ROUNDING, SAMPLE_RATE, SECOND, TURNED_DOWN, frames,
     on_two_channels, peak, sequence_of,
 };
+use crate::midi::KeyEvent;
 use crate::pan::{Pan, PanLaw};
 use crate::stereo::Stereo;
-use crate::{AudioProcessor, EngineHandle, Instrument, NoteEvent, SinePerNote, create_engine};
+use crate::{AudioProcessor, EngineHandle, Instrument, LiveKeys, NoteEvent, SinePerNote, create_engine};
 
 const TWO_BARS: u64 = 8 * BEAT;
 const FRAMES_A_BEAT: usize = SAMPLE_RATE as usize / 2;
@@ -227,4 +229,210 @@ fn a_track_given_a_second_instrument_while_playing_plays_the_note_held_through_t
     assert!(handle.instruments_handed_back.pop().is_ok(), "the old instrument is handed back to be freed");
     assert_eq!(processor.instruments[0].ends_held().count(), 1, "the new instrument holds the note under the playhead");
     assert!(peak(strip(&frames(&mut processor, A_FEW_FRAMES))) > 0.0);
+}
+
+struct LateBy {
+    sines: SinePerNote,
+    line: VecDeque<Stereo>,
+}
+
+impl LateBy {
+    fn frames(latency: usize, sample_rate: u32) -> Self {
+        Self { sines: SinePerNote::new(sample_rate), line: VecDeque::from(vec![Stereo::SILENCE; latency]) }
+    }
+}
+
+impl Instrument for LateBy {
+    fn hear(&mut self, event: NoteEvent) {
+        self.sines.hear(event);
+    }
+
+    fn process(&mut self, out: &mut [Stereo]) {
+        for frame in out {
+            let mut now = [Stereo::SILENCE];
+            self.sines.process(&mut now);
+            self.line.push_back(now[0]);
+            *frame = self.line.pop_front().unwrap_or(Stereo::SILENCE);
+        }
+    }
+
+    fn reset(&mut self) {
+        self.sines.reset();
+        self.line.iter_mut().for_each(|frame| *frame = Stereo::SILENCE);
+    }
+
+    fn latency_frames(&self) -> u32 {
+        self.line.len() as u32
+    }
+
+    fn tail_frames(&self) -> u32 {
+        0
+    }
+}
+
+const A_PLUGINS_LATENCY: usize = 300;
+
+fn notes_after_the_first_beat() -> Vec<Note> {
+    vec![Note::new(C4, BEAT, BEAT, LOUD), Note::new(E4, BEAT + BEAT / 3 + 5, BEAT / 2, LOUD), Note::new(C4, 2 * BEAT + 1, BEAT, LOUD / 2)]
+}
+
+fn played_in_blocks(p: &Project, track: TrackId, instrument: Box<dyn Instrument>, count: usize) -> Vec<Stereo> {
+    let mut processor = played_through(p, track, Pan::CENTRE, instrument).1;
+    (0..count / BLOCK_FRAMES).flat_map(|_| on_two_channels(&mut processor, BLOCK_FRAMES)).collect()
+}
+
+#[test]
+fn an_instrument_reporting_latency_is_sent_its_notes_early_so_they_sound_on_the_frames_they_would_with_none() {
+    let (p, track) = project_playing(notes_after_the_first_beat(), TWO_BARS);
+
+    let late = played_in_blocks(&p, track, Box::new(LateBy::frames(A_PLUGINS_LATENCY, SAMPLE_RATE)), 3 * FRAMES_A_BEAT);
+    let on_time = played_in_blocks(&p, track, Box::new(SinePerNote::new(SAMPLE_RATE)), 3 * FRAMES_A_BEAT);
+
+    assert!(peak(on_time.iter().copied()) > 0.1);
+    for (at, (late, on_time)) in late.iter().zip(&on_time).enumerate() {
+        assert!((late.left - on_time.left).abs() <= ROUNDING && (late.right - on_time.right).abs() <= ROUNDING, "frame {at}");
+    }
+}
+
+#[test]
+fn an_offline_render_makes_up_for_an_instruments_latency_too() {
+    let (p, track) = project_playing(notes_after_the_first_beat(), TWO_BARS);
+
+    let late = crate::render_to_the_end_playing_through(&p, &[], vec![(track, Box::new(LateBy::frames(A_PLUGINS_LATENCY, crate::RENDER_SAMPLE_RATE)))]);
+    let on_time = crate::render_to_the_end_playing_through(&p, &[], vec![(track, Box::new(SinePerNote::new(crate::RENDER_SAMPLE_RATE)))]);
+
+    assert!(peak(on_time.frames.iter().copied()) > 0.1);
+    assert_eq!(late.frames.len(), on_time.frames.len());
+    for (at, (late, on_time)) in late.frames.iter().zip(&on_time.frames).enumerate() {
+        assert!((late.left - on_time.left).abs() <= ROUNDING && (late.right - on_time.right).abs() <= ROUNDING, "frame {at}");
+    }
+}
+
+#[test]
+fn a_cycle_wrap_never_sends_an_instrument_early_a_note_from_past_the_cycles_end() {
+    let past_the_end = vec![Note::new(C4, BEAT, BEAT, LOUD)];
+    let (p, track) = project_playing(past_the_end, BEAT);
+    let (_handle, mut processor, heard) = played_through_what_hears_late(&p, track);
+
+    frames(&mut processor, 3 * FRAMES_A_BEAT);
+
+    assert_eq!(heard.events(), Vec::new());
+}
+
+fn played_through_what_hears_late(p: &Project, track: TrackId) -> (EngineHandle, AudioProcessor, WhatItHeard) {
+    let heard = WhatItHeard::default();
+    let overheard = Overheard { sines: SinePerNote::new(SAMPLE_RATE), heard: heard.clone() };
+    let (handle, processor) = played_through(p, track, Pan::CENTRE, Box::new(Reporting { latency: A_PLUGINS_LATENCY as u32, inner: overheard }));
+    (handle, processor, heard)
+}
+
+struct Reporting<I> {
+    latency: u32,
+    inner: I,
+}
+
+impl<I: Instrument> Instrument for Reporting<I> {
+    fn hear(&mut self, event: NoteEvent) {
+        self.inner.hear(event);
+    }
+
+    fn process(&mut self, out: &mut [Stereo]) {
+        self.inner.process(out);
+    }
+
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    fn latency_frames(&self) -> u32 {
+        self.latency
+    }
+
+    fn tail_frames(&self) -> u32 {
+        0
+    }
+}
+
+fn stopped_and_played_through_what_hears(p: &Project, track: TrackId) -> (EngineHandle, AudioProcessor, WhatItHeard, LiveKeys) {
+    let heard = WhatItHeard::default();
+    let overheard = Overheard { sines: SinePerNote::new(SAMPLE_RATE), heard: heard.clone() };
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    handle.play_through(track, Box::new(overheard));
+    handle.load(sequence_of(p));
+    let keys = handle.take_live_keys().expect("the live keys");
+    processor.apply_pending_commands();
+    (handle, processor, heard, keys)
+}
+
+#[test]
+fn a_live_key_on_a_track_played_through_an_instrument_plays_the_instrument_while_stopped_and_not_the_built_in_sound() {
+    let (p, track) = project_playing(Vec::new(), TWO_BARS);
+    let (_handle, mut processor, heard, mut keys) = stopped_and_played_through_what_hears(&p, track);
+    let on = NoteEvent::On { pitch: C4, velocity: LOUD };
+
+    keys.key(track, KeyEvent::Down { pitch: C4, velocity: LOUD });
+    processor.apply_pending_commands();
+    let held = frames(&mut processor, A_FEW_FRAMES);
+
+    assert_eq!(heard.events(), vec![on]);
+    assert!(processor.live.is_silent(), "the built-in sound is not played");
+    assert!(peak(strip(&held)) > 0.0, "the instrument sounds while stopped");
+
+    keys.key(track, KeyEvent::Up { pitch: C4 });
+    processor.apply_pending_commands();
+    let let_go = frames(&mut processor, A_FEW_FRAMES);
+
+    assert_eq!(heard.events(), vec![on, NoteEvent::Off { pitch: C4 }]);
+    assert_eq!(peak(strip(&let_go[1..])), 0.0);
+}
+
+#[test]
+fn all_keys_up_lets_go_of_every_live_note_on_an_instrument() {
+    let (p, track) = project_playing(Vec::new(), TWO_BARS);
+    let (_handle, mut processor, heard, mut keys) = stopped_and_played_through_what_hears(&p, track);
+    keys.key(track, KeyEvent::Down { pitch: C4, velocity: LOUD });
+    keys.key(track, KeyEvent::Down { pitch: E4, velocity: LOUD });
+    processor.apply_pending_commands();
+    frames(&mut processor, A_FEW_FRAMES);
+    assert_eq!(heard.sounding(), 2);
+
+    keys.all_keys_up();
+    processor.apply_pending_commands();
+    frames(&mut processor, A_FEW_FRAMES);
+
+    assert_eq!(heard.sounding(), 0);
+}
+
+#[test]
+fn a_live_note_held_on_an_instrument_is_not_cut_when_playback_stops_and_rewinds() {
+    let (p, track) = project_playing(Vec::new(), TWO_BARS);
+    let (mut handle, mut processor, heard, mut keys) = stopped_and_played_through_what_hears(&p, track);
+    handle.play();
+    processor.apply_pending_commands();
+    frames(&mut processor, HALF_A_SECOND);
+    keys.key(track, KeyEvent::Down { pitch: C4, velocity: LOUD });
+    processor.apply_pending_commands();
+
+    handle.stop();
+    processor.apply_pending_commands();
+    frames(&mut processor, AFTER_THE_FADE_OUT);
+
+    assert_eq!(heard.events(), vec![NoteEvent::On { pitch: C4, velocity: LOUD }]);
+    assert_eq!(heard.sounding(), 1);
+}
+
+#[test]
+fn a_track_let_go_of_its_instrument_plays_its_built_in_sound_again_and_hands_the_instrument_back() {
+    let (p, track) = project_playing(a_long_c4(), TWO_BARS);
+    let (mut handle, mut processor) = played_through_sines(&p, track, Pan::CENTRE);
+    frames(&mut processor, PAST_THE_FADE_IN);
+    assert!(processor.synth.is_silent());
+
+    handle.play_built_in(track);
+    processor.apply_pending_commands();
+
+    assert!(processor.instruments.is_empty());
+    assert!(handle.instruments_handed_back.pop().is_ok(), "the instrument is handed back to be freed");
+    frames(&mut processor, A_FEW_FRAMES);
+    assert!(!processor.synth.is_silent(), "the built-in sound takes up the note under the playhead");
 }

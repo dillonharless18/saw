@@ -97,7 +97,7 @@ use cycle::{Cycle, Step};
 use drums::DrumKit;
 use effect::through;
 use gains::Gains;
-use instrument::{PlayedThrough, frames_of_the_next_run};
+use instrument::PlayedThrough;
 use master::MasterBus;
 use metronome::{Click, Count, count_on};
 use live::{LiveKey, LiveVoices, Press, live_key_queue};
@@ -422,10 +422,6 @@ impl Sequence {
             .map(|n| n.heard_until)
     }
 
-    fn next_change_for_an_instrument(&self, next: usize, position: u64) -> impl Iterator<Item = u64> {
-        self.notes.get(next).map(|n| n.start_frame).into_iter().chain(self.cycle.next_change_after(position))
-    }
-
     fn place_heard_at(&self, key: NoteKey, frame: u64) -> Option<Place> {
         self.note_of(key).filter(|n| n.is_heard_at(frame)).and_then(SequenceNote::place)
     }
@@ -585,6 +581,7 @@ enum Command {
     RecordCountingIn(TrackId, PlayNumber),
     Metronome(Metronome),
     PlayThrough(u32, Box<dyn Instrument>),
+    PlayBuiltIn(u32),
 }
 
 fn still_plays_as_asked(asked_to_play: bool, last_play_sent: PlayNumber, ran_to_the_end: PlayNumber) -> bool {
@@ -787,6 +784,10 @@ impl EngineHandle {
         self.send(Command::PlayThrough(track.0, instrument));
     }
 
+    pub fn play_built_in(&mut self, track: TrackId) {
+        self.send(Command::PlayBuiltIn(track.0));
+    }
+
     pub fn metronome(&mut self, metronome: Metronome) {
         self.send(Command::Metronome(metronome));
     }
@@ -885,7 +886,7 @@ impl AudioProcessor {
         self.advance_fade();
         let click = self.next_click();
         if self.music_is_silent() {
-            self.instruments.iter_mut().for_each(PlayedThrough::run_out);
+            self.strips.take_all(Self::next_samples_played_through(&mut self.instruments, None, frames_left));
             self.rewind_when_silent();
             self.glide_the_mix();
         } else {
@@ -959,6 +960,7 @@ impl AudioProcessor {
             LiveKey::Key { track, event: KeyEvent::Up { pitch } } => self.live_key_up(track, pitch),
             LiveKey::AllUp => {
                 self.live.all_up();
+                self.instruments.iter_mut().for_each(PlayedThrough::let_go_of_every_live_note);
                 if let Some(tick) = self.tick_heard_while_recording() {
                     self.end_every_held_note_at(tick);
                 }
@@ -968,14 +970,20 @@ impl AudioProcessor {
 
     fn live_key_down(&mut self, track: u32, pitch: u8, velocity: u8) {
         let Some(press) = self.sequence.press(track, pitch, velocity) else { return };
-        self.live.down(press, self.strips.heard_at());
+        match self.instruments.iter_mut().find(|through| through.plays(track)) {
+            Some(through) => through.live_on(pitch, velocity, Route::Track(press.level_slot)),
+            None => self.live.down(press, self.strips.heard_at()),
+        }
         if self.recording_stamps_a_key_now() {
             self.stamp(TrackId(track), |held, tick| held.down(pitch, velocity, tick));
         }
     }
 
     fn live_key_up(&mut self, track: u32, pitch: u8) {
-        self.live.up(track, pitch);
+        match self.instruments.iter_mut().find(|through| through.plays(track)) {
+            Some(through) => through.live_off(pitch),
+            None => self.live.up(track, pitch),
+        }
         self.stamp(TrackId(track), |held, tick| held.up(pitch, tick));
     }
 
@@ -1071,6 +1079,7 @@ impl AudioProcessor {
         }
         self.recording = None;
         self.playing = false;
+        self.instruments.iter_mut().for_each(PlayedThrough::let_go_of_every_note);
     }
 
     fn apply(&mut self, command: Command) {
@@ -1086,6 +1095,7 @@ impl AudioProcessor {
             Command::Seek(frame) => self.seek(frame),
             Command::Metronome(metronome) => self.metronome = metronome,
             Command::PlayThrough(track, instrument) => self.play_through(track, instrument),
+            Command::PlayBuiltIn(track) => self.play_built_in(track),
         }
     }
 
@@ -1130,10 +1140,21 @@ impl AudioProcessor {
                 self.hand_back_the_instrument(old);
             }
             None if self.instruments.len() < INSTRUMENTS_AT_ONCE => {
-                self.instruments.push(PlayedThrough::new(track, Route::AS_HEARD, instrument));
+                let mut through = PlayedThrough::new(track, Route::AS_HEARD, instrument);
+                through.placed_at(self.next_note);
+                self.instruments.push(through);
             }
             None => return self.hand_back_the_instrument(instrument),
         }
+        if self.playing {
+            self.hold_the_notes_running_at(self.position);
+        }
+    }
+
+    fn play_built_in(&mut self, track: u32) {
+        let Some(place) = self.instruments.iter().position(|through| through.plays(track)) else { return };
+        let instrument = self.instruments.swap_remove(place).handed_back();
+        self.hand_back_the_instrument(instrument);
         if self.playing {
             self.hold_the_notes_running_at(self.position);
         }
@@ -1255,6 +1276,8 @@ impl AudioProcessor {
     fn place_at(&mut self, frame: u64) {
         self.position = frame;
         self.next_note = self.sequence.first_note_at_or_after(frame);
+        let next_note = self.next_note;
+        self.instruments.iter_mut().for_each(|through| through.placed_at(next_note));
         self.next_region = self.sequence.first_region_at_or_after(frame);
     }
 
@@ -1270,7 +1293,7 @@ impl AudioProcessor {
         self.one_note.reset();
         self.drums.reset();
         self.samples.reset();
-        self.instruments.iter_mut().for_each(PlayedThrough::reset);
+        self.instruments.iter_mut().for_each(PlayedThrough::let_go_of_every_note);
     }
 
     fn home(&self) -> u64 {
@@ -1291,24 +1314,23 @@ impl AudioProcessor {
         let one_note = self.one_note.next_samples(position);
         let hits = self.drums.next_samples();
         let fade = self.fade_gain;
-        let played_through = Self::next_samples_played_through(&mut self.instruments, &self.sequence, self.next_note, position, frames_left);
-        let sources = chords.chain(one_note).chain(hits).chain(self.samples.next_samples()).chain(played_through);
+        let sources = chords.chain(one_note).chain(hits).chain(self.samples.next_samples());
         self.strips.take_all(sources.map(|(route, sample)| (route, sample * fade)));
+        let playing_at = self.playing.then_some((&*self.sequence, position));
+        self.strips.take_all(Self::next_samples_played_through(&mut self.instruments, playing_at, frames_left));
         self.step_on_round_the_cycle();
     }
 
     fn next_samples_played_through<'a>(
         instruments: &'a mut [PlayedThrough],
-        sequence: &Sequence,
-        next_note: usize,
-        position: u64,
+        playing_at: Option<(&Sequence, u64)>,
         frames_left: usize,
     ) -> impl Iterator<Item = (Route, Stereo)> + 'a {
         for through in instruments.iter_mut().filter(|through| through.needs_a_run()) {
-            through.let_go_of_the_notes_ended_by(position);
-            let changes = sequence.next_change_for_an_instrument(next_note, position).chain(through.ends_held());
-            let frames = frames_of_the_next_run(position, frames_left, changes);
-            through.render_a_run(frames);
+            match playing_at {
+                Some((sequence, position)) => through.play_a_run_of(&sequence.notes, position, sequence.cycle, frames_left),
+                None => through.render_a_run(frames_left),
+            }
         }
         instruments.iter_mut().map(PlayedThrough::next_sample)
     }
@@ -1340,7 +1362,7 @@ impl AudioProcessor {
     }
 
     fn start_note(&mut self, note: SequenceNote) {
-        if self.played_through_an_instrument(note) {
+        if self.instruments.iter().any(|through| through.plays(note.key.track)) {
             return;
         }
         match note.played {

@@ -118,7 +118,7 @@ fn record_input_of(fields: Fields) -> Option<Option<&'static str>> {
 
 fn view_asked(fields: Fields) -> Option<ViewAsked> {
     let asked = ViewAsked {
-        track: fields.optional("track", name)?.map(str::to_string),
+        track: fields.named_if_given("track")?,
         grid_ticks: grid_of(fields)?,
         bars: bars_of(fields, "show_start_bar", "show_end_bar")?,
         select: selection_asked(fields)?,
@@ -175,7 +175,7 @@ fn notes_behind_asked(fields: Fields) -> Option<NotesBehindAsked> {
     let others_here = fields.optional("others_here", yes_or_no)?;
     let for_a_track = on_others.is_some() || others_here.is_some();
     let behind_track = match (for_a_track, fields.is_given("track")) {
-        (true, _) => Some(fields.needed("track", name)?.to_string()),
+        (true, _) => Some(fields.named("track")?),
         (false, false) => None,
         (false, true) => return None,
     };
@@ -225,7 +225,7 @@ pub struct VariationPickAsked {
 
 fn variation_pick_asked(fields: Fields) -> Option<VariationPickAsked> {
     Some(VariationPickAsked {
-        track: fields.optional("track", name)?.unwrap_or_default().to_string(),
+        track: fields.named_if_given("track")?.unwrap_or_default(),
         variation: trimmed(fields.needed("variation", name)?),
     })
 }

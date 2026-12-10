@@ -72,7 +72,7 @@ pub fn write_notes(fields: Fields, said: &str) -> Result<Summarised<WriteAsked>,
 
 fn write_asked(fields: Fields) -> Option<WriteAsked> {
     Some(WriteAsked {
-        track: fields.needed("track", text)?.to_string(),
+        track: fields.named("track")?,
         start_bar: fields.needed("start_bar", bar_number)?,
         end_bar: fields.needed("end_bar", bar_number)?,
         notes: fields.needed("notes", text)?.to_string(),
@@ -110,7 +110,7 @@ fn track_unless_every_track(fields: Fields) -> Option<Option<String>> {
     let every_track = fields.yes_or_no_left_out_as_no("every_track")?;
     match (every_track, fields.is_given("track")) {
         (true, false) => Some(None),
-        (false, true) => fields.needed("track", name).map(|track| Some(track.to_string())),
+        (false, true) => fields.named("track").map(Some),
         _ => None,
     }
 }
@@ -300,7 +300,7 @@ fn transform_asked(fields: Fields) -> Option<NotesTransformAsked> {
     match fields.needed("target", text)? {
         "selection" => Some(NotesTransformAsked::Selection { transform }),
         "bars" => Some(NotesTransformAsked::Bars {
-            track: fields.needed("track", text)?.to_string(),
+            track: fields.named("track")?,
             start_bar: fields.needed("start_bar", bar_number)?,
             end_bar: fields.needed("end_bar", bar_number)?,
             transform,

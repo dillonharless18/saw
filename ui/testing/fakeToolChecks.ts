@@ -319,9 +319,9 @@ const transformNotes = (fields: Fields, said: string): Checked<ToolRequests["tra
   summarised<ToolRequests["transform_notes"]>("transform_notes", fields, said, transformChecked(fields, said));
 
 function writeChecked(fields: Fields, said: string): Checked<Unsummarised<ToolRequests["write_notes"]>> {
-  const { track, start_bar, end_bar, notes, variation, extend = false } = fields;
+  const { track, start_bar, end_bar, notes, variation, extend = false } = withNamesTrimmed(fields);
   if (
-    !isText(track) ||
+    !isName(track) ||
     !isText(notes) ||
     !isBarNumber(start_bar) ||
     !isBarNumber(end_bar) ||
@@ -342,7 +342,7 @@ const isTimes = (value: unknown): value is number => isWhole(value) && value >= 
 const isTrackIfNeeded = (track: unknown, needed: boolean): track is string | null => (needed ? isName(track) : track === null);
 
 function copyChecked(fields: Fields, said: string): Checked<Unsummarised<ToolRequests["copy_bars"]>> {
-  const { track, every_track = false, from_start_bar, from_end_bar, to_start_bar, times, variation, extend = false, on_top } = fields;
+  const { track, every_track = false, from_start_bar, from_end_bar, to_start_bar, times, variation, extend = false, on_top } = withNamesTrimmed(fields);
   if (
     !isBoolean(every_track) ||
     !isTrackIfNeeded(track, !every_track) ||
@@ -376,9 +376,9 @@ function copyChecked(fields: Fields, said: string): Checked<Unsummarised<ToolReq
 }
 
 function transformChecked(fields: Fields, said: string): Checked<Unsummarised<ToolRequests["transform_notes"]>> {
-  const { target, track, start_bar, end_bar, operation, ...rest } = fields;
+  const { target, track, start_bar, end_bar, operation, ...rest } = withNamesTrimmed(fields);
   const transform = changeFrom(TRANSFORM_OPERATION_TABLE, operation, rest);
-  const onBars = target === "bars" && isText(track) && isBarNumber(start_bar) && isBarNumber(end_bar);
+  const onBars = target === "bars" && isName(track) && isBarNumber(start_bar) && isBarNumber(end_bar);
   if (!transform || (target !== "selection" && !onBars)) {
     return refusedQuoting(
       said,
@@ -586,7 +586,7 @@ const isRecordInputOrLeft = orNull(isRecordInput);
 
 function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]> {
   const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_start_beat, select_end_beat, select_notes, select_pitches, select_how, record_input, key_snap, metronome, count_in, record_snap } =
-    fields;
+    withNamesTrimmed(fields);
   const gridTicks = gridAsked(grid);
   const bars = barsOf(show_start_bar, show_end_bar);
   const selection = selectionAsked({
@@ -624,7 +624,7 @@ function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]
 }
 
 function setNotesBehind(fields: Fields, said: string): Checked<ToolRequests["set_notes_behind"]> {
-  const { all, track, on_others, others_here } = fields;
+  const { all, track, on_others, others_here } = withNamesTrimmed(fields);
   const forATrack = !noneAsked(on_others, others_here);
   if (
     !isSwitchOrLeft(all) ||
@@ -664,7 +664,7 @@ function setAsideProposals(fields: Fields, said: string): Checked<SetAsideReques
 }
 
 function pickVariation(fields: Fields, said: string): Checked<ToolRequests["pick_variation"]> {
-  const { track, variation } = fields;
+  const { track, variation } = withNamesTrimmed(fields);
   if (!isNameOrNone(track) || !isName(variation)) {
     return refusedQuoting(
       said,

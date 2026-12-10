@@ -58,7 +58,7 @@ fn copy_bars_names_one_track_or_every_track_but_not_both() {
     let both = refusal("copy_bars", on(json!({ "track": "Synth", "every_track": true })));
     assert!(both.starts_with(
         "INVALID_INPUT: copy_bars needs track (its name) with every_track false, or track \"\" with every_track true; from_start_bar, \
-from_end_bar and to_start_bar (whole numbers from 1), times (a whole number from 1 to 999), variation (a label, or empty for none), extend (true or false), on_top (true or false) and to_beat (the beat of to_start_bar the first copy starts on, a whole number from 1, or 0 for the bar line), and source (\"bars\", or \"selection\" for the notes selected). Got "
+from_end_bar and to_start_bar (whole numbers from 1), to_track (the track the copies go on, or \"\" for the same track), times (a whole number from 1 to 999), variation (a label, or empty for none), extend (true or false), on_top (true or false) and to_beat (the beat of to_start_bar the first copy starts on, a whole number from 1, or 0 for the bar line), and source (\"bars\", or \"selection\" for the notes selected). Got "
     ));
     assert!(refusal("copy_bars", on(json!({ "track": "Synth", "times": 1000 }))).starts_with("INVALID_INPUT: copy_bars needs"));
 }
@@ -102,7 +102,7 @@ fn copy_bars_reads_source_as_bars_or_the_selection_and_left_out_as_bars() {
     assert_eq!(asked("copy_bars", bars.clone())["source"], json!("bars"));
     assert_eq!(
         asked("copy_bars", selection.clone()),
-        json!({ "source": "selection", "track": null, "fromStartBar": 0, "fromEndBar": 0, "toStartBar": 6, "toBeat": 3, "times": 2, "variation": null, "extend": false, "onTop": true, "summary": "The fill twice." })
+        json!({ "source": "selection", "track": null, "toTrack": null, "fromStartBar": 0, "fromEndBar": 0, "toStartBar": 6, "toBeat": 3, "times": 2, "variation": null, "extend": false, "onTop": true, "summary": "The fill twice." })
     );
     let mut on_the_synth = selection.clone();
     on_the_synth["track"] = json!("Synth");
@@ -601,4 +601,26 @@ fn a_clip_or_track_change_trims_the_spaces_round_its_track_as_it_does_round_to_t
 fn the_transform_operations_the_core_reads_are_the_ones_listed_in_their_order() {
     let read: Vec<String> = notes::OPERATIONS.iter().map(|operation| operation.name.to_string()).collect();
     assert_eq!(read, operations_of("transform_notes"));
+}
+
+#[test]
+fn copy_bars_reads_to_track_as_the_track_the_copies_go_on_and_left_out_as_the_same_track() {
+    let copy = json!({ "track": "Bass", "from_start_bar": 1, "from_end_bar": 4, "to_start_bar": 1, "times": 1, "on_top": false, "summary": "The bass line on the synth too." });
+    let mut to_the_synth = copy.clone();
+    to_the_synth["to_track"] = json!(" Synth ");
+
+    assert_eq!(asked("copy_bars", to_the_synth)["toTrack"], json!("Synth"));
+    assert_eq!(asked("copy_bars", copy)["toTrack"], Value::Null);
+}
+
+#[test]
+fn copy_bars_refuses_to_track_with_every_track_or_with_the_selection_each_in_its_own_words() {
+    let every_track = json!({ "every_track": true, "to_track": "Synth", "from_start_bar": 1, "from_end_bar": 4, "to_start_bar": 5, "times": 1, "on_top": false, "summary": "Again." });
+    let selection = json!({ "source": "selection", "to_track": "Synth", "to_start_bar": 5, "times": 1, "on_top": true, "summary": "Again." });
+
+    assert!(refusal("copy_bars", every_track).starts_with(
+        "INVALID_INPUT: copy_bars with every_track true copies each track onto itself, so to_track is \"\". To copy one \
+track's bars to another track, give track and to_track with every_track false. Got "
+    ));
+    assert!(refusal("copy_bars", selection).starts_with("INVALID_INPUT: copy_bars with source \"selection\" copies the selection on its own track, so to_track is \"\"."));
 }

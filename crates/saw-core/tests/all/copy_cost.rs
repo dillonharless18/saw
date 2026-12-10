@@ -9,7 +9,7 @@ fn a_copy_refused_for_adding_too_many_notes_is_refused_before_any_copy_is_made()
     let dense = (0..20_000).map(|i| Note::new(C4, i % BAR, SIXTEENTH, 100)).collect();
     let mut s = Session::new(project_with(dense).0);
     s.edit(vec![Command::SetLength { bars: 999 }]).unwrap();
-    let copy = BarsCopy { track: Some("Synth"), from_start_bar: 3, from_end_bar: 3, to_start_bar: 4, to_beat: 0, times: 400, variation: None, into: None, summary: "", on_top: false };
+    let copy = BarsCopy { track: Some("Synth"), to_track: None, from_start_bar: 3, from_end_bar: 3, to_start_bar: 4, to_beat: 0, times: 400, variation: None, into: None, summary: "", on_top: false };
 
     let (refused, grew) = growth_while(|| s.copy_bars(copy).map(|_| ()).unwrap_err().to_string());
 

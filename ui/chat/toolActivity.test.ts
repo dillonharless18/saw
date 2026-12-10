@@ -125,6 +125,7 @@ describe("what the step list says Claude did", () => {
     [call("write_notes", { track: "Drums", start_bar: 1, end_bar: 16, notes: "" }), "Wrote Drums, bars 1 to 16"],
     [call("transform_notes", { target: "selection" }), "Changed the selected notes"],
     [call("copy_bars", { track: "Bass", every_track: false, from_start_bar: 1, from_end_bar: 4, to_start_bar: 5, times: 1 }), "Copied bars 1 to 4 of Bass to bar 5"],
+    [call("copy_bars", { track: "Bass", to_track: "Synth", every_track: false, from_start_bar: 1, from_end_bar: 4, to_start_bar: 1, times: 1 }), "Copied bars 1 to 4 of Bass to Synth at bar 1"],
     [call("set_project", {}), "Changed the project"],
     [call("change_track", { operation: "add", sound: "bass", name: "" }), "Added a bass track"],
     [call("change_track", { operation: "duplicate", track: "Keys" }), "Duplicated Keys"],

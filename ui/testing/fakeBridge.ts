@@ -559,7 +559,7 @@ function cycleRangeOf(
   return { startTick, endTick: barStart(cycleEndBar) + cycleEndBeat * ticksPerBeat };
 }
 
-const tracksCopied = (project: ProjectView, copy: BarsCopy) => (copy.track === null ? project.tracks.map((t) => t.name) : [copy.track]);
+const tracksCopied = (project: ProjectView, copy: BarsCopy) => (copy.track === null ? project.tracks.map((t) => t.name) : [copy.toTrack ?? copy.track]);
 
 function copiesOfTheSelection(project: ProjectView, copy: NotesCopy): Omit<ProposalPart, "trackId"> & { trackId: TrackId | null } {
   const selected = project.notes.filter((note) => copy.notes.some((ref) => ref.clipId === note.clipId && ref.noteId === note.noteId));
@@ -1299,8 +1299,8 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.copyCalls.push(copy);
       fake.claudeWaits();
       if (fake.refuseCopy !== null) throw fake.refuseCopy;
-      if (copy.track !== null && !project.tracks.some(named(copy.track))) {
-        throw `nothing was copied: there is no track named "${copy.track}".`;
+      for (const track of [copy.track, copy.toTrack]) {
+        if (track !== null && !project.tracks.some(named(track))) throw `nothing was copied: there is no track named "${track}".`;
       }
       const proposed = await unrecordedWrites(() => writeEach(tracksCopied(project, copy), copy));
       return { summary: "Proposed a copy.", project: proposed ?? project };

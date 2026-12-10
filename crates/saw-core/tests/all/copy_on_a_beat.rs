@@ -24,6 +24,7 @@ fn eight_bars_with_c4_and_e4_in_bar_1() -> (Session, TrackId) {
 fn bar_1_to(to_start_bar: u32, to_beat: u32) -> BarsCopy<'static> {
     BarsCopy {
         track: Some("Synth"),
+        to_track: None,
         from_start_bar: 1,
         from_end_bar: 1,
         to_start_bar,

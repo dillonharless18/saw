@@ -1009,7 +1009,7 @@ fn every_refusal_for_a_track_not_there_says_the_name_asked_and_the_tracks_there_
             .unwrap_err()
             .to_string(),
         a_session_with_an_odd_track_holding_an_odd_clip_over_two_bars()
-            .copy_bars(BarsCopy { track: Some(ODD_ASKED), from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, to_beat: 0, times: 1, variation: None, into: None, summary: "", on_top: false })
+            .copy_bars(BarsCopy { track: Some(ODD_ASKED), to_track: None, from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, to_beat: 0, times: 1, variation: None, into: None, summary: "", on_top: false })
             .unwrap_err()
             .to_string(),
         a_session_with_an_odd_track_holding_an_odd_clip_over_two_bars()

@@ -29,7 +29,7 @@ fn nothing_changed(session: &Session, before: &Project) {
 }
 
 fn copy(from_start_bar: u32, from_end_bar: u32, to_start_bar: u32, track: Option<&str>) -> BarsCopy<'_> {
-    BarsCopy { track, from_start_bar, from_end_bar, to_start_bar, to_beat: 0, times: 1, variation: None, into: None, summary: "", on_top: false }
+    BarsCopy { track, to_track: None, from_start_bar, from_end_bar, to_start_bar, to_beat: 0, times: 1, variation: None, into: None, summary: "", on_top: false }
 }
 
 fn added_by_the_proposal(session: &Session) -> Vec<Note> {

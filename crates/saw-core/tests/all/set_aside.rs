@@ -38,6 +38,7 @@ fn transpose_bar_3(s: &mut Session) -> Proposal {
 fn copy_bar_3_to_bar_4() -> BarsCopy<'static> {
     BarsCopy {
         track: Some("Synth"),
+        to_track: None,
         from_start_bar: 3,
         from_end_bar: 3,
         to_start_bar: 4,

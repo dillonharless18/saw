@@ -412,6 +412,7 @@ export interface NotesWrite {
 
 export interface BarsCopy {
   track: string | null;
+  toTrack: string | null;
   fromStartBar: number;
   fromEndBar: number;
   toStartBar: number;

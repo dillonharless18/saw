@@ -179,7 +179,7 @@ fn a_write_into_the_repeats_is_refused_and_makes_no_clip() {
 fn a_copy_into_the_repeats_is_refused_and_makes_no_clip() {
     let mut looped = looping_over_eight_bars();
     let before = looped.session.project().clone();
-    let copy = BarsCopy { track: Some("Keys"), from_start_bar: 3, from_end_bar: 3, to_start_bar: 6, to_beat: 0, times: 1, variation: None, into: None, summary: "", on_top: false };
+    let copy = BarsCopy { track: Some("Keys"), to_track: None, from_start_bar: 3, from_end_bar: 3, to_start_bar: 6, to_beat: 0, times: 1, variation: None, into: None, summary: "", on_top: false };
 
     let copied = looped.session.copy_bars(copy).map(|copied| copied.id);
 

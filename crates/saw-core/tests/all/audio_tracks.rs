@@ -167,7 +167,7 @@ fn claude_writing_notes_on_an_audio_track_is_refused_in_words_and_nothing_is_pro
 }
 
 fn copy_bar_1_to_2(track: Option<&str>) -> BarsCopy<'_> {
-    BarsCopy { track, from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, to_beat: 0, times: 1, variation: None, into: None, summary: "", on_top: false }
+    BarsCopy { track, to_track: None, from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, to_beat: 0, times: 1, variation: None, into: None, summary: "", on_top: false }
 }
 
 #[test]

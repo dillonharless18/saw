@@ -1017,7 +1017,7 @@ pub use repeats::RepeatsHeard;
 pub use scale::{Key, NoSuchKey, SCALES, Scale};
 pub use transform::{ClipEdge, Transform, TransformError, TransformTarget};
 pub use session::{
-    BarsCopied, BarsCopy, ClipChange, ClipChangeError, CopyError, CycleAsked, NotesCopy, HandStep, Hearing, KeyChange, MAX_NOTES_GAINED, MAX_VARIATIONS, MixChange, MixDone, MixError, NotesWrite, PickError, Picked, PickedRow, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
+    BarsCopied, BarsCopy, ClipChange, TrackPlaying, ClipChangeError, CopyError, CycleAsked, NotesCopy, HandStep, Hearing, KeyChange, MAX_NOTES_GAINED, MAX_VARIATIONS, MixChange, MixDone, MixError, NotesWrite, PickError, Picked, PickedRow, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
     Part, Takes, TrackChange, TrackChangeError, Variation, WriteError,
 };
 pub use outside_agent::{AppChange, OutsideAgent};

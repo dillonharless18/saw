@@ -1,7 +1,7 @@
 use saw_core::tool_input::{fields_of, operations_of};
 use serde_json::Value;
 
-const NOT_OFFERED_TO_OUTSIDE_APPS: [(&str, &str); 4] = [("change_clip", "import"), ("write_notes", "extend"), ("copy_bars", "extend"), ("copy_bars", "source")];
+const NOT_OFFERED_TO_OUTSIDE_APPS: [(&str, &str); 5] = [("change_clip", "import"), ("write_notes", "extend"), ("copy_bars", "extend"), ("copy_bars", "source"), ("copy_bars", "to_track")];
 
 const READ_BY_THE_CORE_AS: [(&str, &str); 10] = [
     ("read_bars", "read_region"),

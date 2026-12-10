@@ -51,7 +51,7 @@ fn a_copy_counts_the_notes_it_lays_down_as_new() {
     let mut s = synth_with_c4_and_e4_in_bar_3_and_g4_in_bar_4();
     s.edit(vec![Command::SetLength { bars: 8 }]).unwrap();
 
-    s.copy_bars(BarsCopy { track: Some("Synth"), from_start_bar: 3, from_end_bar: 3, to_start_bar: 5, to_beat: 0, times: 1, variation: None, into: None, summary: "", on_top: false }).unwrap();
+    s.copy_bars(BarsCopy { track: Some("Synth"), to_track: None, from_start_bar: 3, from_end_bar: 3, to_start_bar: 5, to_beat: 0, times: 1, variation: None, into: None, summary: "", on_top: false }).unwrap();
 
     assert_eq!(open_rows(&s), [row("Synth", 2, &[("new", 2)])]);
 }

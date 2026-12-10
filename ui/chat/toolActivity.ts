@@ -52,7 +52,7 @@ const withArticle = (word: string) => `${/^[aeiou]/i.test(word) ? "an" : "a"} ${
 
 function copiedFrom(input: ToolInput): string {
   const copied = bars(input.from_start_bar, input.from_end_bar);
-  return input.every_track !== true ? `${copied} of ${input.track}` : copied;
+  return input.every_track !== true ? `${copied} of ${input.track}${input.to_track ? ` to ${input.to_track} at` : " to"}` : `${copied} to`;
 }
 
 const TRACK_CHANGES: Record<string, Describe> = {
@@ -101,7 +101,7 @@ const ACTIVITY: Record<string, Describe> = {
   write_notes: (input) => step(WRITING, `${input.track}, ${barRange(input)}`),
   transform_notes: (input) =>
     input.target === "selection" ? step(CHANGING, "the selected notes") : step(CHANGING, `${input.track}, ${barRange(input)}`),
-  copy_bars: (input) => step(COPYING, `${copiedFrom(input)} to bar ${input.to_start_bar}${timesOver(input)}`),
+  copy_bars: (input) => step(COPYING, `${copiedFrom(input)} bar ${input.to_start_bar}${timesOver(input)}`),
   set_project: () => step(CHANGING, "the project"),
   change_track: byOperation(TRACK_CHANGES, step(CHANGING, "the tracks")),
   change_clip: byOperation(CLIP_CHANGES, step(CHANGING, "the clips")),

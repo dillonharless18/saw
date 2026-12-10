@@ -75,7 +75,7 @@ fn an_apps_writes_join_one_proposal_until_it_says_it_is_finished() {
 fn an_apps_copy_joins_its_open_proposal_whatever_into_the_request_names() {
     let mut s = synth_with_notes_in_bars_3_and_4().session;
     let id = written_by(&mut s, CURSOR, 1);
-    let copy = BarsCopy { track: Some("Synth"), from_start_bar: 3, from_end_bar: 3, to_start_bar: 2, to_beat: 0, times: 1, variation: None, into: None, summary: "", on_top: false };
+    let copy = BarsCopy { track: Some("Synth"), to_track: None, from_start_bar: 3, from_end_bar: 3, to_start_bar: 2, to_beat: 0, times: 1, variation: None, into: None, summary: "", on_top: false };
 
     let copied = s.outside_agent(CURSOR).copy_bars(copy).unwrap();
 

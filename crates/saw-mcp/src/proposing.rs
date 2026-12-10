@@ -99,12 +99,13 @@ on the selection's track, as selection_and_view names them.";
 pub fn copy(session: &mut Session, asked: &Asked) -> Answered {
     let fields = blank_track_left_out(asked.fields);
     let Summarised { asked: copy, summary } = copy_bars(Fields::of(&fields), &said(asked.fields))?;
-    let CopyAsked { source, track, from_start_bar, from_end_bar, to_start_bar, to_beat, times, variation, on_top, .. } = &copy;
+    let CopyAsked { source, track, to_track, from_start_bar, from_end_bar, to_start_bar, to_beat, times, variation, on_top, .. } = &copy;
     if *source == CopySource::Selection {
         return Err(SELECTION_IS_COPIED_IN_SAW.to_string());
     }
     let bars_copy = BarsCopy {
         track: track.as_deref(),
+        to_track: to_track.as_deref(),
         from_start_bar: *from_start_bar,
         from_end_bar: *from_end_bar,
         to_start_bar: *to_start_bar,

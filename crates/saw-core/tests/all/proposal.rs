@@ -944,6 +944,7 @@ fn copy(
 ) -> BarsCopy<'static> {
     BarsCopy {
         track: track_or_every_track,
+        to_track: None,
         from_start_bar: from_first_and_last_bar.0,
         from_end_bar: from_first_and_last_bar.1,
         to_start_bar,

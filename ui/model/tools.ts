@@ -632,8 +632,8 @@ export function copyBarsTool(
       description:
         "Copy the notes of a range of bars to another place, once or several times in a row, without writing them " +
         "out: what Duplicate and copy and paste are to the user. Use it to repeat a bar or a section, and to lay a " +
-        'section out along a long project. On one track, or with every_track true on every track at once (a whole ' +
-        "section). The notes that start in from_start_bar to from_end_bar are put again starting at to_start_bar, " +
+        'section out along a long project. On one track, onto another track with to_track (by hand: copy, show the other ' +
+        "track and paste), or with every_track true on every track at once (a whole section). The notes that start in from_start_bar to from_end_bar are put again starting at to_start_bar, " +
         "`times` times back to back: with on_top false in place of whatever starts in those bars (with every track, a " +
         "track that is silent in the bars copied becomes silent in the bars copied to), and with on_top true added on " +
         "top of it, which stays (with every track, a track that is silent in the bars copied is left as it is). Like write_notes it changes nothing: it " +
@@ -664,6 +664,14 @@ export function copyBarsTool(
             description:
               'The track to copy on, named exactly as the user\'s message lists it. "" only with every_track true, or with ' +
               'source "selection".',
+          },
+          to_track: {
+            type: "string",
+            description:
+              'The track the copies go on, named exactly as the user\'s message lists it, or "" for the track copied. "Put the bass ' +
+              'line on the synth too" is track "Bass", to_track "Synth". The copies land in the same way, in place or on top; ' +
+              'a copy to another track may land on the same bars. "" with every_track true and with source "selection". A drum ' +
+              "kit and a pitched track cannot copy to each other, and an audio track takes no copies.",
           },
           every_track: {
             type: "boolean",

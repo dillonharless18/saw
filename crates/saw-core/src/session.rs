@@ -782,6 +782,7 @@ impl From<BeatRefused> for SettingsError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BarsCopy<'a> {
     pub track: Option<&'a str>,
+    pub to_track: Option<&'a str>,
     pub from_start_bar: u32,
     pub from_end_bar: u32,
     pub to_start_bar: u32,
@@ -814,6 +815,7 @@ pub struct BarsCopied {
     pub cleared: Vec<String>,
     pub replaced: usize,
     pub on_top: bool,
+    pub copied_from: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -837,6 +839,24 @@ pub enum CopyError {
     Proposal(WriteError),
     AudioTrack(NoNotesOnAudio),
     InRepeats(RepeatsHeard),
+    EveryTrackOntoOne { to_track: String },
+    AcrossTheKit { from: TrackPlaying, onto: TrackPlaying },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackPlaying {
+    pub name: String,
+    pub kit: bool,
+}
+
+impl TrackPlaying {
+    fn of(track: &Track, sound: Sound) -> TrackPlaying {
+        TrackPlaying { name: track.name.clone(), kit: sound.is_kit() }
+    }
+
+    fn in_words(&self) -> String {
+        format!("{} plays {}", quoted_name(&self.name), if self.kit { "a drum kit" } else { "pitches" })
+    }
 }
 
 impl fmt::Display for CopyError {
@@ -928,6 +948,20 @@ impl fmt::Display for CopyError {
                 reason.to_string().trim_end_matches('.')
             ),
             CopyError::Proposal(e) => write!(f, "{e}"),
+            CopyError::EveryTrackOntoOne { to_track } => write!(
+                f,
+                "nothing was copied: a copy of every track goes on those same tracks, so it cannot go onto {}. Copy one \
+                 track's bars to another track, naming both.",
+                quoted_name(to_track)
+            ),
+            CopyError::AcrossTheKit { from, onto } => write!(
+                f,
+                "nothing was copied: {} and {}, so its notes would be heard as other sounds there. Copy between two \
+                 pitched tracks or two drum tracks, or write the part for {} with write_notes.",
+                from.in_words(),
+                onto.in_words(),
+                quoted_name(&onto.name)
+            ),
         }
     }
 }
@@ -965,6 +999,10 @@ struct CopyLane {
 impl CopyLane {
     fn on(track: TrackId) -> CopyLane {
         CopyLane { from: track, onto: track }
+    }
+
+    fn crosses_tracks(self) -> bool {
+        self.from != self.onto
     }
 }
 
@@ -2415,8 +2453,9 @@ impl Session {
 
     pub(crate) fn copy_bars_by(&mut self, copy: BarsCopy, by: &Proposer) -> Result<BarsCopied, CopyError> {
         self.end_drag();
-        let lanes = self.lanes_to_copy(copy.track)?;
-        let span = self.copy_span(&copy)?;
+        let lanes = self.lanes_to_copy(copy.track, copy.to_track)?;
+        let span = self.copy_span(&copy, &lanes)?;
+        let copied_from = self.copied_from(&lanes);
         let copying = Copying {
             lanes,
             span,
@@ -2427,7 +2466,7 @@ impl Session {
             summary: copy.summary,
             on_top: copy.on_top,
         };
-        self.propose_copy(copying, by)
+        self.propose_copy(copying, by).map(|copied| BarsCopied { copied_from, ..copied })
     }
 
     pub fn copy_notes(&mut self, copy: NotesCopy) -> Result<BarsCopied, CopyError> {
@@ -2540,6 +2579,7 @@ impl Session {
             cleared,
             replaced,
             on_top,
+            copied_from: None,
         })
     }
 
@@ -2569,16 +2609,36 @@ impl Session {
         })
     }
 
-    fn lanes_to_copy(&self, track: Option<&str>) -> Result<Vec<CopyLane>, CopyError> {
+    fn lanes_to_copy(&self, track: Option<&str>, to_track: Option<&str>) -> Result<Vec<CopyLane>, CopyError> {
         let Some(name) = track else {
+            if let Some(to_track) = to_track {
+                return Err(CopyError::EveryTrackOntoOne { to_track: to_track.to_string() });
+            }
             return Ok(self.project.tracks().iter().filter(|t| t.takes_notes()).map(|t| CopyLane::on(t.id)).collect());
         };
-        let named = self.track_or(name, |name, known| CopyError::UnknownTrack { name, known })?;
-        named.sound_of_notes().map_err(CopyError::AudioTrack)?;
-        Ok(vec![CopyLane::on(named.id)])
+        let from = self.note_track_to_copy(name)?;
+        let onto = match to_track {
+            Some(to_track) if to_track != from.0.name => self.note_track_to_copy(to_track)?,
+            _ => from,
+        };
+        if from.1.is_kit() != onto.1.is_kit() {
+            return Err(CopyError::AcrossTheKit { from: TrackPlaying::of(from.0, from.1), onto: TrackPlaying::of(onto.0, onto.1) });
+        }
+        Ok(vec![CopyLane { from: from.0.id, onto: onto.0.id }])
     }
 
-    fn copy_span(&self, copy: &BarsCopy) -> Result<CopySpan, CopyError> {
+    fn note_track_to_copy(&self, name: &str) -> Result<(&Track, Sound), CopyError> {
+        let named = self.track_or(name, |name, known| CopyError::UnknownTrack { name, known })?;
+        let sound = named.sound_of_notes().map_err(CopyError::AudioTrack)?;
+        Ok((named, sound))
+    }
+
+    fn copied_from(&self, lanes: &[CopyLane]) -> Option<String> {
+        let crossing = lanes.iter().find(|lane| lane.crosses_tracks())?;
+        self.project.track_with(crossing.from).map(|track| track.name.clone())
+    }
+
+    fn copy_span(&self, copy: &BarsCopy, lanes: &[CopyLane]) -> Result<CopySpan, CopyError> {
         if copy.times == 0 {
             return Err(CopyError::NoTimes);
         }
@@ -2591,7 +2651,7 @@ impl Session {
         let first = self.first_copy_tick(copy)?;
         let apart = from.end - from.start;
         let span = CopySpan::laid_out(from, first, apart, copy.times, latest_end);
-        if spans_overlap(&span.from, &span.to) {
+        if lanes.iter().any(|lane| !lane.crosses_tracks()) && spans_overlap(&span.from, &span.to) {
             return Err(CopyError::OntoItself { from: self.project.stretch_in_words(&span.from), to: self.project.stretch_in_words(&span.to) });
         }
         self.within_the_project(span)
@@ -3196,6 +3256,7 @@ mod tests {
     fn copy_bar_1_to_bar_2_joining(id: u32, variation: Option<&str>) -> BarsCopy<'_> {
         BarsCopy {
             track: Some("Synth"),
+            to_track: None,
             from_start_bar: 1,
             from_end_bar: 1,
             to_start_bar: 2,

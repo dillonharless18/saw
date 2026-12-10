@@ -1706,8 +1706,8 @@ describe("the copy_bars tool", () => {
     await tool.run({ ...INPUT, track: "", every_track: true, on_top: true, to_beat: 3 });
 
     expect(bridge.copyCalls).toEqual([
-      { track: "Synth", fromStartBar: 1, fromEndBar: 4, toStartBar: 5, toBeat: 0, times: 3, variation: null, into: 1, summary: "A test change.", onTop: false },
-      { track: null, fromStartBar: 1, fromEndBar: 4, toStartBar: 5, toBeat: 3, times: 3, variation: null, into: 1, summary: "A test change.", onTop: true },
+      { track: "Synth", toTrack: null, fromStartBar: 1, fromEndBar: 4, toStartBar: 5, toBeat: 0, times: 3, variation: null, into: 1, summary: "A test change.", onTop: false },
+      { track: null, toTrack: null, fromStartBar: 1, fromEndBar: 4, toStartBar: 5, toBeat: 3, times: 3, variation: null, into: 1, summary: "A test change.", onTop: true },
     ]);
   });
 
@@ -1857,6 +1857,40 @@ describe("the copy_bars tool", () => {
     expect(schema.properties.source.description).toContain("placed as paste places them");
     expect(SYSTEM_PROMPT).toContain('copy_bars with source "selection"');
     expect(SYSTEM_PROMPT).toContain("select notes only when the user asks you to select them");
+  });
+
+  it("passes the track the copies go on to the core, and the same track as none", async () => {
+    const bridge = createFakeBridge({ ...emptyProject, tracks: [track(1, "Synth"), track(2, "Bass", { sound: "bass" })] });
+    const tool = copyBarsTool(bridge, () => {});
+
+    await tool.run({ ...INPUT, track: "Bass", to_track: "Synth", to_start_bar: 1, times: 1 });
+    await tool.run({ ...INPUT, to_track: "" });
+
+    expect(bridge.copyCalls.map((copy) => [copy.track, copy.toTrack, copy.fromStartBar, copy.toStartBar])).toEqual([
+      ["Bass", "Synth", 1, 1],
+      ["Synth", null, 1, 5],
+    ]);
+  });
+
+  it("refuses to_track with every_track true, without the core acting on it", async () => {
+    const bridge = createFakeBridge();
+    const tool = copyBarsTool(bridge, () => {});
+
+    await expect(tool.run({ ...INPUT, track: "", every_track: true, to_track: "Synth" })).rejects.toThrow(
+      'copy_bars with every_track true copies each track onto itself, so to_track is "".',
+    );
+    expect(bridge.copyCalls).toEqual([]);
+  });
+
+  it("is offered to_track as text, with the example, and the prompt says a kit and a pitched track do not copy to each other", () => {
+    const { inputSchema } = copyBarsTool(createFakeBridge(), () => {}).spec;
+    const schema = inputSchema as { properties: Record<string, { type: string; description: string }>; required: string[] };
+
+    expect(schema.properties.to_track.type).toBe("string");
+    expect(schema.required).toContain("to_track");
+    expect(schema.properties.to_track.description).toContain('"Put the bass line on the synth too" is track "Bass", to_track "Synth"');
+    expect(SYSTEM_PROMPT).toContain('"copy the chords to the strings at bar 9" is to_track "Strings" with to_start_bar 9');
+    expect(SYSTEM_PROMPT).toContain("A drum kit and a pitched track cannot copy to each other");
   });
 });
 

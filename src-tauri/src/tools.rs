@@ -374,6 +374,7 @@ fn mix_asked(state: &AppState, change: MixAsked) -> Result<MixResult, String> {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct BarsCopyDto {
     track: Option<String>,
+    to_track: Option<String>,
     from_start_bar: u32,
     from_end_bar: u32,
     to_start_bar: u32,
@@ -389,6 +390,7 @@ impl BarsCopyDto {
     fn as_copy(&self) -> BarsCopy<'_> {
         BarsCopy {
             track: self.track.as_deref(),
+            to_track: self.to_track.as_deref(),
             from_start_bar: self.from_start_bar,
             from_end_bar: self.from_end_bar,
             to_start_bar: self.to_start_bar,
@@ -427,17 +429,22 @@ fn tracks_filled(copied: &BarsCopied) -> String {
     if filled.is_empty() { String::new() } else { format!(" on {}", filled.join(", ")) }
 }
 
+fn copied_from_words(copied: &BarsCopied) -> String {
+    copied.copied_from.as_deref().map(|track| format!(" from {}", quoted_name(track))).unwrap_or_default()
+}
+
 fn copy_summary(copied: &BarsCopied) -> String {
     if copied.on_top {
         return format!(
-            "Proposed: added on top of what is in {}{}. Nothing that starts there gives way, and a track with \
+            "Proposed: added{} on top of what is in {}{}. Nothing that starts there gives way, and a track with \
              nothing to copy is left as it is. {COPY_IS_PROPOSED}",
+            copied_from_words(copied),
             copied.to,
             tracks_filled(copied)
         );
     }
     let cleared: Vec<String> = copied.cleared.iter().map(|track| quoted_name(track)).collect();
-    let mut summary = format!("Proposed: copied to {}{}", copied.to, tracks_filled(copied));
+    let mut summary = format!("Proposed: copied{} to {}{}", copied_from_words(copied), copied.to, tracks_filled(copied));
     if !cleared.is_empty() {
         summary.push_str(&format!(
             "; nothing to copy on {}, so what starts there is cleared",
@@ -1598,13 +1605,14 @@ mod tests {
     #[test]
     fn a_copy_of_bars_from_the_model_becomes_the_cores() {
         let copy: BarsCopyDto = serde_json::from_str(
-            r#"{"track":"Bass","fromStartBar":1,"fromEndBar":2,"toStartBar":3,"toBeat":3,"times":2,"variation":"A","into":null,"summary":"","onTop":true}"#,
+            r#"{"track":"Bass","toTrack":"Synth","fromStartBar":1,"fromEndBar":2,"toStartBar":3,"toBeat":3,"times":2,"variation":"A","into":null,"summary":"","onTop":true}"#,
         )
         .unwrap();
         assert_eq!(
             copy.as_copy(),
             BarsCopy {
                 track: Some("Bass"),
+                to_track: Some("Synth"),
                 from_start_bar: 1,
                 from_end_bar: 2,
                 to_start_bar: 3,
@@ -1626,6 +1634,7 @@ mod tests {
             cleared: cleared.iter().map(|track| track.to_string()).collect(),
             replaced,
             on_top: false,
+            copied_from: None,
         }
     }
 
@@ -1640,6 +1649,15 @@ mod tests {
              calls; the user hears the whole and decides whether to accept it. The music has not changed. To vary a copy, \
              write_notes the bars that should differ: it rewrites those bars and keeps the rest."
         );
+    }
+
+    #[test]
+    fn a_copy_to_another_track_names_the_track_copied_from_and_the_track_copied_to() {
+        let across = BarsCopied { copied_from: Some("Bass".to_string()), ..copied(&[("Synth", 4)], &[], 0) };
+        let on_top = BarsCopied { on_top: true, ..across.clone() };
+
+        assert!(copy_summary(&across).starts_with("Proposed: copied from \"Bass\" to bars 5–8 on \"Synth\" (4 note(s))."));
+        assert!(copy_summary(&on_top).starts_with("Proposed: added from \"Bass\" on top of what is in bars 5–8 on \"Synth\" (4 note(s))."));
     }
 
     const COPY_SUMMARY_END: &str = " note(s) that start there give way. Tracks with no notes in either place are left out. \
@@ -1769,6 +1787,7 @@ mod tests {
     fn copy_bar_1_to_bar_2(into: Option<u32>) -> BarsCopyDto {
         BarsCopyDto {
             track: Some("Synth".to_string()),
+            to_track: None,
             from_start_bar: 1,
             from_end_bar: 1,
             to_start_bar: 2,
@@ -1822,7 +1841,7 @@ mod tests {
     #[test]
     fn a_copy_is_told_what_the_card_shows_for_the_variation_it_joins() {
         let mut session = demo_session();
-        let copy = |variation| BarsCopy { track: Some("Synth"), from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, to_beat: 0, times: 1, variation, into: None, summary: "", on_top: false };
+        let copy = |variation| BarsCopy { track: Some("Synth"), to_track: None, from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, to_beat: 0, times: 1, variation, into: None, summary: "", on_top: false };
         session.copy_bars(copy(None)).unwrap();
 
         let told = copied_on_the_card(session.proposal(), None);

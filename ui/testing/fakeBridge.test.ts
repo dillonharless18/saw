@@ -437,7 +437,7 @@ describe("the fake bridge's respondSettings for a cycle", () => {
 });
 
 describe("the fake bridge's copyBars", () => {
-  const copy = { fromStartBar: 1, fromEndBar: 1, toStartBar: 2, toBeat: 0, times: 1, variation: null, into: null, summary: "", onTop: false };
+  const copy = { toTrack: null, fromStartBar: 1, fromEndBar: 1, toStartBar: 2, toBeat: 0, times: 1, variation: null, into: null, summary: "", onTop: false };
 
   it("proposes a copy on one track as a write there, without counting that write as the model's", async () => {
     const fake = proposing(1);

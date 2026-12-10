@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { AudioPicked, Selected } from "../bridge";
+import type { AudioPicked, NoteRef, Selected } from "../bridge";
 import { CLAUDE_WAITS, createFakeBridge, emptyProject, settingsAsked, SOUNDS, track } from "../testing/fakeBridge";
 import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
 import { changeClipTool, changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, pickVariationTool, readRegionTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
@@ -1617,6 +1617,7 @@ describe("every tool the model is offered", () => {
     sounds: SOUNDS,
     proposals: NO_PROPOSALS,
     asked: () => [],
+    gridTicks: () => 240,
     onProposed: () => {},
     onApplied: () => {},
     onMixed: () => {},
@@ -1774,6 +1775,55 @@ describe("the copy_bars tool", () => {
 
     bridge.refuseCopy = "nothing was copied: the copies would land on the bars being copied";
     await expect(tool.run(INPUT)).rejects.toThrow("would land on the bars being copied");
+  });
+
+  const SELECTION = { ...INPUT, source: "selection", track: "", from_start_bar: 0, from_end_bar: 0, to_start_bar: 6, on_top: true };
+  const SELECTED = [
+    { clipId: 1, noteId: 2 },
+    { clipId: 1, noteId: 3 },
+  ];
+  const withTheSelection = (selected: readonly NoteRef[]) => ({ selected: () => selected, gridTicks: () => 240 });
+
+  it("copies the selection with the Grid step the user has now, joining the proposal this answer has started", async () => {
+    const note = (noteId: number, startTick: number) => ({ clipId: 1, noteId, trackId: 1, pitch: 60, startTick, durationTicks: 240, velocity: 100 });
+    const bridge = createFakeBridge({ ...emptyProject, notes: [note(2, 3_900), note(3, 4_140)] });
+    const tool = copyBarsTool(bridge, () => {}, { answering: () => 1, open: () => null }, withTheSelection(SELECTED));
+
+    await tool.run({ ...SELECTION, to_beat: 3 });
+
+    expect(bridge.copyNotesCalls).toEqual([
+      { notes: SELECTED, gridTicks: 240, track: null, toStartBar: 6, toBeat: 3, times: 3, variation: null, into: 1, summary: "A test change." },
+    ]);
+    expect(bridge.copyCalls).toEqual([]);
+  });
+
+  it("refuses to copy the selection when nothing is selected, suggesting bars, without the core acting on it", async () => {
+    const bridge = createFakeBridge();
+    const tool = copyBarsTool(bridge, () => {}, NO_PROPOSALS, withTheSelection([]));
+
+    await expect(tool.run(SELECTION)).rejects.toThrow('nothing is selected, so there is no selection to copy. Copy bars instead: source "bars"');
+    expect(bridge.copyNotesCalls).toEqual([]);
+  });
+
+  it("refuses bars, every_track true or on_top false given with the selection, without the core acting on it", async () => {
+    const bridge = createFakeBridge();
+    const tool = copyBarsTool(bridge, () => {}, NO_PROPOSALS, withTheSelection(SELECTED));
+
+    await expect(tool.run({ ...SELECTION, from_start_bar: 1, from_end_bar: 4 })).rejects.toThrow("copies the notes selected, not bars");
+    await expect(tool.run({ ...SELECTION, every_track: true })).rejects.toThrow("copies the selection on its own track");
+    await expect(tool.run({ ...SELECTION, on_top: false })).rejects.toThrow("clear those bars with write_notes in the same proposal first");
+    expect(bridge.copyNotesCalls).toEqual([]);
+  });
+
+  it("is offered source as bars or the selection, and the prompt says Claude copies a selection but selects only when asked", () => {
+    const { inputSchema } = copyBarsTool(createFakeBridge(), () => {}).spec;
+    const schema = inputSchema as { properties: Record<string, { enum?: string[]; description: string }>; required: string[] };
+
+    expect(schema.properties.source.enum).toEqual(["bars", "selection"]);
+    expect(schema.required).toContain("source");
+    expect(schema.properties.source.description).toContain("placed as paste places them");
+    expect(SYSTEM_PROMPT).toContain('copy_bars with source "selection"');
+    expect(SYSTEM_PROMPT).toContain("select notes only when the user asks you to select them");
   });
 });
 

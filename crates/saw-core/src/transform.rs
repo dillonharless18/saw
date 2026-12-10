@@ -233,14 +233,7 @@ impl Project {
     fn targeted(&self, target: TransformTarget) -> Result<Vec<TimelineNote>, TransformError> {
         let on_timeline = self.timeline_notes();
         let mut notes: Vec<TimelineNote> = match target {
-            TransformTarget::Notes(refs) => {
-                let there: HashSet<NoteRef> = on_timeline.iter().map(|n| n.id).collect();
-                if refs.iter().any(|r| !there.contains(r)) {
-                    return Err(TransformError::NotThere);
-                }
-                let wanted: HashSet<&NoteRef> = refs.iter().collect();
-                on_timeline.into_iter().filter(|n| wanted.contains(&n.id)).collect()
-            }
+            TransformTarget::Notes(refs) => referred_to(on_timeline, refs).ok_or(TransformError::NotThere)?,
             TransformTarget::Bars { track, start_bar, end_bar } => {
                 let track = self.track_named(track)?;
                 let (start_tick, end_tick) = self.bar_range(start_bar, end_bar).map_err(TransformError::Region)?;
@@ -435,6 +428,23 @@ fn changed_length(duration_ticks: u64, ticks: i64) -> Option<u64> {
 
 fn snapped_length(start_tick: u64, duration_ticks: u64, step_ticks: u64) -> u64 {
     nearest_step_within(start_tick.saturating_add(duration_ticks), step_ticks, start_tick + 1..) - start_tick
+}
+
+fn referred_to(on_timeline: Vec<TimelineNote>, refs: &[NoteRef]) -> Option<Vec<TimelineNote>> {
+    let there: HashSet<NoteRef> = on_timeline.iter().map(|n| n.id).collect();
+    if refs.iter().any(|r| !there.contains(r)) {
+        return None;
+    }
+    let wanted: HashSet<&NoteRef> = refs.iter().collect();
+    let mut notes: Vec<TimelineNote> = on_timeline.into_iter().filter(|n| wanted.contains(&n.id)).collect();
+    keep_where_first_heard(&mut notes);
+    Some(notes)
+}
+
+impl Project {
+    pub(crate) fn notes_referred_to(&self, refs: &[NoteRef]) -> Option<Vec<TimelineNote>> {
+        referred_to(self.timeline_notes(), refs)
+    }
 }
 
 fn keep_where_first_heard(notes: &mut Vec<TimelineNote>) {

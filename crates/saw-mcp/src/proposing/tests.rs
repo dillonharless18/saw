@@ -126,6 +126,17 @@ fn a_transform_of_the_selection_is_refused_until_the_selection_reaches_apps_sayi
 }
 
 #[test]
+fn a_copy_of_the_selection_is_refused_here_saying_to_copy_bars() {
+    let mut s = session();
+
+    let refused = called(&mut s, "copy_bars", json!({ "source": "selection", "to_start_bar": 3, "times": 1, "on_top": true, "summary": "Again." }))
+        .unwrap_err();
+
+    assert!(refused.contains("Copy bars: from_start_bar and from_end_bar"), "{refused}");
+    assert!(s.proposal().is_none());
+}
+
+#[test]
 fn the_last_proposal_is_told_from_none_to_still_open_to_accepted() {
     let mut s = session();
     assert_eq!(called(&mut s, "last_proposal", json!({})), Ok("You have proposed nothing since SAW opened this project.".to_string()));

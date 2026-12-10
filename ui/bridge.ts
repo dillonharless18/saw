@@ -415,6 +415,18 @@ export interface BarsCopy {
   toBeat: number;
 }
 
+export interface NotesCopy {
+  notes: NoteRef[];
+  gridTicks: Tick;
+  track: string | null;
+  toStartBar: number;
+  toBeat: number;
+  times: number;
+  variation: string | null;
+  into: ProposalId | null;
+  summary: string;
+}
+
 export interface MixChange {
   track: string;
   muted: boolean | LeftAsItIs;
@@ -626,6 +638,7 @@ export interface Bridge {
   writeNotes(write: NotesWrite): Promise<WriteResult>;
   mixTrack(change: MixChange): Promise<MixResult>;
   copyBars(copy: BarsCopy): Promise<WriteResult>;
+  copyNotes(copy: NotesCopy): Promise<WriteResult>;
   transformNotes(request: NotesTransform): Promise<WriteResult>;
   acceptProposal(id: ProposalId): Promise<AcceptResult>;
   rejectProposal(): Promise<ProjectView>;
@@ -751,6 +764,7 @@ export const tauriBridge: Bridge = {
   writeNotes: (write) => invoke<WriteResult>("write_notes", { write }),
   transformNotes: (request) => invoke<WriteResult>("transform_notes", { request }),
   copyBars: (copy) => invoke<WriteResult>("copy_bars", { copy }),
+  copyNotes: (copy) => invoke<WriteResult>("copy_notes", { copy }),
   mixTrack: (change) => invoke<MixResult>("mix_track", { change }),
   acceptProposal: (id) => invoke<AcceptResult>("accept_proposal", { id }),
   rejectProposal: () => invoke<ProjectView>("reject_proposal"),

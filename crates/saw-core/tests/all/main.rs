@@ -14,6 +14,7 @@ mod clips_cut;
 mod commands;
 mod copy_cost;
 mod copy_on_a_beat;
+mod copy_the_selection;
 mod count_in;
 mod record_snap;
 mod create_clip;

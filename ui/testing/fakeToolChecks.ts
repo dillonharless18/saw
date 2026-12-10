@@ -345,42 +345,59 @@ const isBeatOrBarLine = (value: unknown): value is number => isWhole(value) && v
 
 const isTrackIfNeeded = (track: unknown, needed: boolean): track is string | null => (needed ? isName(track) : track === null);
 
+const COPY_BARS_NEEDS =
+  'INVALID_INPUT: copy_bars needs track (its name) with every_track false, or track "" with every_track true; from_start_bar, from_end_bar ' +
+  `and to_start_bar (whole numbers from 1), times (a whole number from 1 to ${MAX_BARS}), variation (a ` +
+  `label, or empty for none), extend (true or false), on_top (true or false) and to_beat (the beat of ` +
+  `to_start_bar the first copy starts on, a whole number from 1, or 0 for the bar line), and source ("bars", or ` +
+  `"selection" for the notes selected).`;
+
+const SELECTION_COPIES_NO_BARS =
+  'INVALID_INPUT: copy_bars with source "selection" copies the notes selected, not bars, so from_start_bar and ' +
+  'from_end_bar are 0. To copy bars, give source "bars".';
+
+const SELECTION_STAYS_ON_ITS_TRACK =
+  'INVALID_INPUT: copy_bars with source "selection" copies the selection on its own track, so every_track is false, ' +
+  "with track \"\" or the selection's track.";
+
+const SELECTION_GOES_ON_TOP =
+  "INVALID_INPUT: a copy of the selection is added on top of what is there, as paste is, so on_top is true. To " +
+  "replace what is there, clear those bars with write_notes in the same proposal first, then copy the selection on top.";
+
 function copyChecked(fields: Fields, said: string): Checked<Unsummarised<ToolRequests["copy_bars"]>> {
-  const { track, every_track = false, from_start_bar, from_end_bar, to_start_bar, times, variation, extend = false, on_top } = withNamesTrimmed(fields);
-  const to_beat = fields.to_beat ?? BAR_LINE;
-  if (
-    !isBoolean(every_track) ||
-    !isTrackIfNeeded(track, !every_track) ||
-    !isBarNumber(from_start_bar) ||
-    !isBarNumber(from_end_bar) ||
-    !isBarNumber(to_start_bar) ||
-    !isBeatOrBarLine(to_beat) ||
-    !isTimes(times) ||
-    !isLabelOrNone(variation) ||
-    !isBoolean(extend) ||
-    !isBoolean(on_top)
-  ) {
-    return refusedQuoting(
-      said,
-      'INVALID_INPUT: copy_bars needs track (its name) with every_track false, or track "" with every_track true; from_start_bar, from_end_bar ' +
-        `and to_start_bar (whole numbers from 1), times (a whole number from 1 to ${MAX_BARS}), variation (a ` +
-        `label, or empty for none), extend (true or false), on_top (true or false) and to_beat (the beat of ` +
-        `to_start_bar the first copy starts on, a whole number from 1, or 0 for the bar line).`,
-    );
+  const source = fields.source ?? "bars";
+  if (source === "selection") return selectionCopyChecked(fields, said);
+  if (source !== "bars") return refusedQuoting(said, COPY_BARS_NEEDS);
+  const { track, every_track = false, from_start_bar, from_end_bar } = withNamesTrimmed(fields);
+  const rest = copiedToChecked(fields);
+  if (!isBoolean(every_track) || !isTrackIfNeeded(track, !every_track) || !isBarNumber(from_start_bar) || !isBarNumber(from_end_bar) || rest === null) {
+    return refusedQuoting(said, COPY_BARS_NEEDS);
   }
-  return {
-    request: {
-      track,
-      fromStartBar: from_start_bar,
-      fromEndBar: from_end_bar,
-      toStartBar: to_start_bar,
-      toBeat: to_beat,
-      times,
-      variation: trimmed(variation),
-      extend,
-      onTop: on_top,
-    },
-  };
+  return { request: { ...rest, source, track, fromStartBar: from_start_bar, fromEndBar: from_end_bar } };
+}
+
+function selectionBreach(fields: Fields): string | null {
+  if (fields.from_start_bar != null || fields.from_end_bar != null) return SELECTION_COPIES_NO_BARS;
+  if (fields.every_track === true) return SELECTION_STAYS_ON_ITS_TRACK;
+  return fields.on_top === false ? SELECTION_GOES_ON_TOP : null;
+}
+
+function selectionCopyChecked(fields: Fields, said: string): Checked<Unsummarised<ToolRequests["copy_bars"]>> {
+  const breach = selectionBreach(fields);
+  if (breach !== null) return refusedQuoting(said, breach);
+  const { track = null, every_track = false } = withNamesTrimmed(fields);
+  const rest = copiedToChecked(fields);
+  if (!isBoolean(every_track) || !(track === null || isName(track)) || rest === null) return refusedQuoting(said, COPY_BARS_NEEDS);
+  return { request: { ...rest, source: "selection", track, fromStartBar: 0, fromEndBar: 0 } };
+}
+
+function copiedToChecked(fields: Fields) {
+  const { to_start_bar, times, variation, extend = false, on_top } = withNamesTrimmed(fields);
+  const to_beat = fields.to_beat ?? BAR_LINE;
+  if (!isBarNumber(to_start_bar) || !isBeatOrBarLine(to_beat) || !isTimes(times) || !isLabelOrNone(variation) || !isBoolean(extend) || !isBoolean(on_top)) {
+    return null;
+  }
+  return { toStartBar: to_start_bar, toBeat: to_beat, times, variation: trimmed(variation), extend, onTop: on_top };
 }
 
 function transformChecked(fields: Fields, said: string): Checked<Unsummarised<ToolRequests["transform_notes"]>> {

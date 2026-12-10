@@ -1,8 +1,9 @@
+use std::num::NonZeroU64;
 use std::time::SystemTime;
 
 use saw_core::tool_input::{ClipChangeAsked, MixAsked, SettingsAsked, TrackChangeAsked};
 use saw_core::{
-    BarsAndBeats, BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesWrite, Picked, PickedAudio, Proposal, Session, SettingsChange, Track, TrackId, Transform,
+    BarsAndBeats, BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesCopy, NotesWrite, Picked, PickedAudio, Proposal, Session, SettingsChange, Track, TrackId, Transform,
     TransformTarget, Variation, open_proposal_set_aside_in_words, quoted_name,
 };
 use serde::{Deserialize, Serialize};
@@ -466,6 +467,52 @@ fn copy_asked(state: &AppState, copy: BarsCopyDto) -> Result<WriteResult, String
     claude_waits(state)?;
     let mut session = lock(&state.session, "session")?;
     let summary = bars_copied(&mut session, &copy)?;
+    play_session(state, &session)?;
+    Ok(WriteResult::of(summary, &session))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NotesCopyDto {
+    notes: Vec<NoteRefDto>,
+    grid_ticks: NonZeroU64,
+    track: Option<String>,
+    to_start_bar: u32,
+    to_beat: u32,
+    times: u32,
+    variation: Option<String>,
+    into: Option<u32>,
+    summary: String,
+}
+
+fn notes_copied(session: &mut Session, copy: NotesCopyDto) -> Result<String, String> {
+    let notes = refs(copy.notes);
+    let asked = NotesCopy {
+        notes: &notes,
+        grid_ticks: copy.grid_ticks,
+        track: copy.track.as_deref(),
+        to_start_bar: copy.to_start_bar,
+        to_beat: copy.to_beat,
+        times: copy.times,
+        variation: copy.variation.as_deref(),
+        into: copy.into,
+        summary: &copy.summary,
+    };
+    proposed_telling_what_was_set_aside(session, |session| {
+        let copied = session.copy_notes(asked).map_err(|e| e.to_string())?;
+        Ok(copy_summary(&copied) + &copied_on_the_card(session.proposal(), asked.variation))
+    })
+}
+
+#[tauri::command]
+pub(crate) fn copy_notes(state: tauri::State<'_, AppState>, copy: NotesCopyDto) -> Result<WriteResult, String> {
+    notes_copy_asked(&state, copy)
+}
+
+fn notes_copy_asked(state: &AppState, copy: NotesCopyDto) -> Result<WriteResult, String> {
+    claude_waits(state)?;
+    let mut session = lock(&state.session, "session")?;
+    let summary = notes_copied(&mut session, copy)?;
     play_session(state, &session)?;
     Ok(WriteResult::of(summary, &session))
 }
@@ -1747,6 +1794,29 @@ mod tests {
         assert!(!joined.contains("set aside"), "{joined}");
         assert!(says_it_set_aside(&started, open), "{started}");
         assert_eq!(session.proposal().map(|now| now.id), Some(open + 1));
+    }
+
+    #[test]
+    fn a_copy_of_the_selection_from_the_page_is_proposed_on_top_with_what_the_card_shows() {
+        let mut session = demo_session();
+        let first = session.project().timeline_notes()[0];
+        let copy = format!(
+            r#"{{"notes":[{{"clipId":{},"noteId":{}}}],"gridTicks":240,"track":null,"toStartBar":2,"toBeat":0,"times":1,"variation":null,"into":null,"summary":""}}"#,
+            first.id.clip.0, first.id.note.0
+        );
+
+        let told = notes_copied(&mut session, serde_json::from_str(&copy).unwrap()).unwrap();
+
+        assert!(told.starts_with("Proposed: added on top of what is in "), "{told}");
+        assert!(told.contains("(1 note(s))"), "{told}");
+        assert!(told.ends_with(" The card shows: \"Synth\": 1 note(s) (1 new)."), "{told}");
+    }
+
+    #[test]
+    fn a_copy_of_the_selection_with_no_grid_step_is_refused_before_the_core() {
+        let copy = r#"{"notes":[],"gridTicks":0,"track":null,"toStartBar":3,"toBeat":0,"times":1,"variation":null,"into":null,"summary":""}"#;
+
+        assert!(serde_json::from_str::<NotesCopyDto>(copy).is_err());
     }
 
     #[test]

@@ -1506,6 +1506,7 @@ pub fn run() {
             tools::change_clip,
             tools::write_notes,
             tools::copy_bars,
+            tools::copy_notes,
             tools::mix_track,
             tools::transform_notes,
             tools::accept_proposal,

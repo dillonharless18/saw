@@ -1,4 +1,4 @@
-use saw_core::tool_input::{CopyAsked, Fields, NotesTransformAsked, Summarised, WriteAsked, copy_bars, transform_notes, write_notes};
+use saw_core::tool_input::{CopyAsked, CopySource, Fields, NotesTransformAsked, Summarised, WriteAsked, copy_bars, transform_notes, write_notes};
 use saw_core::{
     BarsCopied, BarsCopy, Became, LastProposal, NotesWrite, OutsideAgent, Proposer, Session, Transform, TransformTarget, WhySetAside,
     open_proposal_set_aside_in_words, quoted_name,
@@ -92,10 +92,17 @@ fn blank_track_left_out(fields: &Value) -> Value {
     fields
 }
 
+const SELECTION_IS_COPIED_IN_SAW: &str = "INVALID_INPUT: copy_bars copies bars here; a copy of the user's selection is made \
+in SAW's own chat, which knows the grid it is placed by. Nothing was proposed. Copy bars: from_start_bar and from_end_bar \
+on the selection's track, as selection_and_view names them.";
+
 pub fn copy(session: &mut Session, asked: &Asked) -> Answered {
     let fields = blank_track_left_out(asked.fields);
     let Summarised { asked: copy, summary } = copy_bars(Fields::of(&fields), &said(asked.fields))?;
-    let CopyAsked { track, from_start_bar, from_end_bar, to_start_bar, to_beat, times, variation, on_top, .. } = &copy;
+    let CopyAsked { source, track, from_start_bar, from_end_bar, to_start_bar, to_beat, times, variation, on_top, .. } = &copy;
+    if *source == CopySource::Selection {
+        return Err(SELECTION_IS_COPIED_IN_SAW.to_string());
+    }
     let bars_copy = BarsCopy {
         track: track.as_deref(),
         from_start_bar: *from_start_bar,

@@ -82,9 +82,17 @@ fn write_asked(fields: Fields) -> Option<WriteAsked> {
     })
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CopySource {
+    Bars,
+    Selection,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CopyAsked {
+    pub source: CopySource,
     pub track: Option<String>,
     pub from_start_bar: u32,
     pub from_end_bar: u32,
@@ -105,12 +113,57 @@ fn copy_bars_needs() -> String {
         "INVALID_INPUT: copy_bars needs track (its name) with every_track false, or track \"\" with every_track true; from_start_bar, from_end_bar \
          and to_start_bar (whole numbers from 1), times (a whole number from 1 to {MAX_BARS}), variation (a \
          label, or empty for none), extend (true or false), on_top (true or false) and to_beat (the beat of \
-         to_start_bar the first copy starts on, a whole number from 1, or 0 for the bar line)."
+         to_start_bar the first copy starts on, a whole number from 1, or 0 for the bar line), and source (\"bars\", or \
+         \"selection\" for the notes selected)."
     )
 }
 
+const SELECTION_COPIES_NO_BARS: &str = "INVALID_INPUT: copy_bars with source \"selection\" copies the notes selected, not bars, so \
+from_start_bar and from_end_bar are 0. To copy bars, give source \"bars\".";
+
+const SELECTION_STAYS_ON_ITS_TRACK: &str = "INVALID_INPUT: copy_bars with source \"selection\" copies the selection on its own \
+track, so every_track is false, with track \"\" or the selection's track.";
+
+const SELECTION_GOES_ON_TOP: &str = "INVALID_INPUT: a copy of the selection is added on top of what is there, as paste is, so \
+on_top is true. To replace what is there, clear those bars with write_notes in the same proposal first, then copy the \
+selection on top.";
+
+fn copy_source(value: &serde_json::Value) -> Option<CopySource> {
+    match text(value)? {
+        "bars" => Some(CopySource::Bars),
+        "selection" => Some(CopySource::Selection),
+        _ => None,
+    }
+}
+
 pub fn copy_bars(fields: Fields, said: &str) -> Result<Summarised<CopyAsked>, String> {
-    summarised("copy_bars", fields, said, copy_asked(fields).ok_or_else(|| refused_quoting(&copy_bars_needs(), said)))
+    let needs = || refused_quoting(&copy_bars_needs(), said);
+    let asked = match fields.optional("source", copy_source) {
+        Some(None | Some(CopySource::Bars)) => copy_asked(fields).ok_or_else(needs),
+        Some(Some(CopySource::Selection)) => selection_breach(fields).map_or_else(|| selection_copy_asked(fields).ok_or_else(needs), |breach| Err(refused_quoting(breach, said))),
+        None => Err(needs()),
+    };
+    summarised("copy_bars", fields, said, asked)
+}
+
+fn selection_breach(fields: Fields) -> Option<&'static str> {
+    if fields.is_given("from_start_bar") || fields.is_given("from_end_bar") {
+        return Some(SELECTION_COPIES_NO_BARS);
+    }
+    if fields.yes_or_no_left_out_as_no("every_track") == Some(true) {
+        return Some(SELECTION_STAYS_ON_ITS_TRACK);
+    }
+    (fields.needed("on_top", yes_or_no) == Some(false)).then_some(SELECTION_GOES_ON_TOP)
+}
+
+fn selection_copy_asked(fields: Fields) -> Option<CopyAsked> {
+    Some(CopyAsked {
+        source: CopySource::Selection,
+        track: fields.named_if_given("track")?,
+        from_start_bar: 0,
+        from_end_bar: 0,
+        ..to_where_and_how(fields)?
+    })
 }
 
 fn track_unless_every_track(fields: Fields) -> Option<Option<String>> {
@@ -127,6 +180,16 @@ fn copy_asked(fields: Fields) -> Option<CopyAsked> {
         track: track_unless_every_track(fields)?,
         from_start_bar: fields.needed("from_start_bar", bar_number)?,
         from_end_bar: fields.needed("from_end_bar", bar_number)?,
+        ..to_where_and_how(fields)?
+    })
+}
+
+fn to_where_and_how(fields: Fields) -> Option<CopyAsked> {
+    Some(CopyAsked {
+        source: CopySource::Bars,
+        track: None,
+        from_start_bar: 0,
+        from_end_bar: 0,
         to_start_bar: fields.needed("to_start_bar", bar_number)?,
         to_beat: fields.optional("to_beat", beat_or_bar_line)?.unwrap_or(AT_THE_BAR_LINE),
         times: fields.needed("times", |value| whole_in(value, 1, MAX_BARS))? as u32,

@@ -19,6 +19,7 @@ import {
   type SoundView,
   type TrackId,
 } from "../bridge";
+import { gridLabel } from "../appView";
 import { notesIn } from "../selection";
 import { ask, type ChatEvent } from "../model/chat";
 import type { ModelMessage, ModelProvider } from "../model/provider";
@@ -93,7 +94,7 @@ export interface ChatPanelProps {
   bridge: Bridge;
   selected: Selected;
   showing: number | null;
-  grid: string;
+  grid: number;
   inView: string | null;
   onView(change: ViewChange): Promise<ViewChanged>;
   createProvider(apiKey: string): ModelProvider;
@@ -262,6 +263,8 @@ export function ChatPanel({
   lyricsAsTheUserHasThem.current = usersLyricsIn([...(earlier ?? []), ...entries]);
   const carded = useRef(new Set<number>());
   const selectedAsked = useRef<Selected>(NOTHING_SELECTED);
+  const gridNow = useRef(grid);
+  gridNow.current = grid;
   const tools = useMemo(() => {
     const onProposed = (project: ProjectView) => {
       const opened = project.proposal;
@@ -282,6 +285,7 @@ export function ChatPanel({
       sounds,
       proposals: joinable,
       asked: () => notesIn(selectedAsked.current),
+      gridTicks: () => gridNow.current,
       onProposed,
       onApplied,
       onMixed: (project) => reportProject.current(project),
@@ -403,7 +407,7 @@ export function ChatPanel({
     setPending(NOTHING_YET);
     try {
       const told = await bridge.chatContext(selectedAsked.current, showing);
-      const context = questionContext({ told, grid, inView, earlierOnScreen, lyrics: lyricsAsTheUserHasThem.current });
+      const context = questionContext({ told, grid: gridLabel(grid), inView, earlierOnScreen, lyrics: lyricsAsTheUserHasThem.current });
       const setup = { provider, tools, system: SYSTEM_PROMPT };
       const result = await ask(setup, modelHistory.current, withContext(context, question), onEvent, signal);
       modelHistory.current = result.history;

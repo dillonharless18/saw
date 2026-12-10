@@ -1,4 +1,6 @@
 import type {
+  NotesCopy,
+  TrackId,
   AudioFileKey,
   PluginStopped,
   PluginsView,
@@ -69,6 +71,7 @@ import { HARD_SIDE, PAN_CENTRE, panInWords } from "../pan";
 import { MOST_SENT, NOTHING_SENT } from "../reverbSend";
 import { AUDIO, playsOneNoteAtATime } from "../bridge";
 import type { ToolName } from "../model/toolRequests";
+import { copyOf, duplicateShift, pasteAt } from "../pianoRoll/editing";
 import { pitchName, positionText } from "../pianoRoll/noteText";
 import { fakeCoreRequest } from "./fakeToolChecks";
 
@@ -556,6 +559,16 @@ function cycleRangeOf(
 }
 
 const tracksCopied = (project: ProjectView, copy: BarsCopy) => (copy.track === null ? project.tracks.map((t) => t.name) : [copy.track]);
+
+function copiesOfTheSelection(project: ProjectView, copy: NotesCopy): Omit<ProposalPart, "trackId"> & { trackId: TrackId | null } {
+  const selected = project.notes.filter((note) => copy.notes.some((ref) => ref.clipId === note.clipId && ref.noteId === note.noteId));
+  const aimedAt = (copy.toStartBar - 1) * project.ticksPerBar + Math.max(copy.toBeat - 1, 0) * project.ticksPerBeat;
+  const apart = duplicateShift(selected, copy.gridTicks);
+  const once = pasteAt(copyOf(selected, copy.gridTicks), aimedAt, copy.gridTicks);
+  const added = Array.from({ length: copy.times }, (_, time) => once.map((note) => ({ ...note, startTick: note.startTick + time * apart }))).flat();
+  const range = { startTick: Math.min(...added.map((note) => note.startTick)), endTick: Math.max(...added.map((note) => note.startTick + note.durationTicks)) };
+  return { trackId: selected[0]?.trackId ?? null, range, removed: [], added };
+}
 
 const copyWrite = (copy: BarsCopy, track: string, into: number | null): NotesWrite => ({
   track,
@@ -1279,6 +1292,19 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       }
       const proposed = await unrecordedWrites(() => writeEach(tracksCopied(project, copy), copy));
       return { summary: "Proposed a copy.", project: proposed ?? project };
+    },
+    copyNotesCalls: [] as NotesCopy[],
+    async copyNotes(copy: NotesCopy): Promise<WriteResult> {
+      fake.copyNotesCalls.push(copy);
+      fake.claudeWaits();
+      if (fake.refuseCopy !== null) throw fake.refuseCopy;
+      const { trackId, ...copied } = copiesOfTheSelection(project, copy);
+      if (trackId === null) throw "nothing was copied: some of the selected notes are no longer there.";
+      const part: FakePart = { ...copied, trackId, summary: copy.summary };
+      const open = fake.openProposal;
+      const label = copy.variation ?? NO_LABEL;
+      fake.openProposal = open && copy.into === open.id ? joined(open, label, part) : opened(label, part);
+      return { summary: `Proposed: added ${copied.added.length} note(s) on top.`, project: { ...project, proposal: fake.openProposal } };
     },
     transformCalls: [] as NotesTransform[],
     refuseTransform: null as string | null,

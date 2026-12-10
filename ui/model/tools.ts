@@ -1,4 +1,4 @@
-import { AUDIO, isBringBackRefused, type AudioPicked, type Bridge, type Lyrics, type MixResult, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView } from "../bridge";
+import { AUDIO, isBringBackRefused, type AudioPicked, type Bridge, type Lyrics, type MixResult, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView, type WriteResult } from "../bridge";
 import { messageOf } from "../errors";
 import { HARD_SIDE } from "../pan";
 import { MOST_REVERB } from "../reverbSettings";
@@ -10,6 +10,7 @@ import {
   askedOf,
   lyricsAsked,
   CLIP_OPERATIONS,
+  COPY_SOURCES,
   type Checked,
   FULL_VOLUME,
   idsWithNames,
@@ -24,6 +25,7 @@ import {
   NO_KEY,
   MOST_GLIDE_MS,
   NO_SOUND,
+  notesToCopy,
   notesToTransform,
   OPERATIONS,
   propertiesOf,
@@ -607,10 +609,18 @@ export function changeClipTool(
   };
 }
 
+export interface SelectionNow {
+  selected: () => readonly NoteRef[];
+  gridTicks: () => number;
+}
+
+const NOTHING_SELECTED_NOW: SelectionNow = { selected: () => [], gridTicks: () => STEP_TICKS["1/16"] };
+
 export function copyBarsTool(
-  bridge: Pick<Bridge, "copyBars" | "toolRequest">,
+  bridge: Pick<Bridge, "copyBars" | "copyNotes" | "toolRequest">,
   onProposed: (project: ProjectView) => void,
   proposals: Proposals = NO_PROPOSALS,
+  now: SelectionNow = NOTHING_SELECTED_NOW,
 ): Tool {
   return {
     spec: {
@@ -634,10 +644,21 @@ export function copyBarsTool(
       inputSchema: {
         type: "object",
         properties: propertiesOf("copy_bars", {
+          source: {
+            type: "string",
+            enum: [...COPY_SOURCES],
+            description:
+              '"bars": the notes that start in from_start_bar to from_end_bar. "selection": the notes the user had selected ' +
+              "when they asked (their message lists them), placed as paste places them: the earliest keeps its offset from " +
+              "the Grid step it starts in, copies go back to back as Duplicate spaces them (the selection's length rounded up " +
+              'to whole Grid steps), on the selection\'s own track, on top. With "selection", from_start_bar and from_end_bar ' +
+              'are 0, every_track is false, track is "" or the selection\'s track, and on_top is true.',
+          },
           track: {
             type: "string",
             description:
-              'The track to copy on, named exactly as the user\'s message lists it. "" only with every_track true.',
+              'The track to copy on, named exactly as the user\'s message lists it. "" only with every_track true, or with ' +
+              'source "selection".',
           },
           every_track: {
             type: "boolean",
@@ -645,8 +666,8 @@ export function copyBarsTool(
               "true to copy the bars of every track at once (a whole section), with track empty; false to copy on " +
               "the one track named. Said outright, so that a track left out by mistake is never a copy of all of them.",
           },
-          from_start_bar: { type: "integer", description: "First bar to copy, counted from 1." },
-          from_end_bar: { type: "integer", description: "Last bar to copy, inclusive." },
+          from_start_bar: { type: "integer", description: 'First bar to copy, counted from 1; 0 with source "selection".' },
+          from_end_bar: { type: "integer", description: 'Last bar to copy, inclusive; 0 with source "selection".' },
           to_start_bar: { type: "integer", description: "The bar the first copy starts at." },
           to_beat: {
             type: "integer",
@@ -691,10 +712,15 @@ export function copyBarsTool(
       },
     },
     async run(input) {
-      const { extend, ...copy } = await fromCore(askedOf(bridge, "copy_bars", input));
-      return summaryOnceDone(bridge.copyBars({ ...copy, into: joinedProposal(proposals, extend) }), ({ project }) =>
-        onProposed(project),
-      );
+      const asked = await fromCore(askedOf(bridge, "copy_bars", input));
+      const { extend, source, ...copy } = asked;
+      const into = joinedProposal(proposals, extend);
+      const proposed = ({ project }: WriteResult) => onProposed(project);
+      if (source === "selection") {
+        const notes = requested(notesToCopy(asked, now.selected(), now.gridTicks()));
+        return summaryOnceDone(bridge.copyNotes({ ...notes, into }), proposed);
+      }
+      return summaryOnceDone(bridge.copyBars({ ...copy, into }), proposed);
     },
   };
 }
@@ -1070,6 +1096,7 @@ export interface ToolWiring {
     | "readRegion"
     | "writeNotes"
     | "copyBars"
+    | "copyNotes"
     | "transformNotes"
     | "setProject"
     | "changeTrack"
@@ -1085,6 +1112,7 @@ export interface ToolWiring {
   sounds: readonly SoundView[];
   proposals: Proposals;
   asked: () => readonly NoteRef[];
+  gridTicks: () => number;
   onProposed: (project: ProjectView) => void;
   onApplied: (result: SettingsResult) => void;
   onMixed: (project: ProjectView) => void;
@@ -1102,6 +1130,7 @@ export function claudeTools({
   sounds,
   proposals,
   asked,
+  gridTicks,
   onProposed,
   onApplied,
   onMixed,
@@ -1115,7 +1144,7 @@ export function claudeTools({
   return [
     readRegionTool(bridge),
     writeNotesTool(bridge, onProposed, proposals),
-    copyBarsTool(bridge, onProposed, proposals),
+    copyBarsTool(bridge, onProposed, proposals, { selected: asked, gridTicks }),
     transformNotesTool(bridge, onProposed, asked),
     setProjectTool(bridge, onApplied, scales),
     changeTrackTool(bridge, onApplied, sounds),

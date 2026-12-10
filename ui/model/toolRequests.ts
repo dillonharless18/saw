@@ -1,5 +1,5 @@
 import TOOL_TABLES from "../../crates/saw-core/src/tool_input/tools.json";
-import type { BarsCopy, Bridge, Lyrics, LyricsSection, ClipChange, MixChange, NoteRef, NotesTransform, NotesWrite, NoteTransform, ProjectSettings, RecordInput, TrackChange } from "../bridge";
+import type { BarsCopy, Bridge, Lyrics, LyricsSection, ClipChange, MixChange, NoteRef, NotesCopy, NotesTransform, NotesWrite, NoteTransform, ProjectSettings, RecordInput, TrackChange } from "../bridge";
 import type { Bars, ViewChange } from "../viewChange";
 
 export type Checked<Request> = { readonly request: Request } | { readonly refusal: string };
@@ -133,10 +133,16 @@ export type ViewAsked = Pick<ViewChange, "track" | "gridTicks" | "bars" | "selec
 
 export type NotesBehindAsked = Pick<ViewChange, "behindAll" | "behindTrack" | "onOthers" | "othersHere">;
 
+export const COPY_SOURCES = ["bars", "selection"] as const;
+
+export type CopySource = (typeof COPY_SOURCES)[number];
+
+export type CopyAsked = Joining<BarsCopy> & { readonly source: CopySource };
+
 export interface ToolRequests {
   read_region: Bars;
   write_notes: Joining<NotesWrite>;
-  copy_bars: Joining<BarsCopy>;
+  copy_bars: CopyAsked;
   transform_notes: TransformAsked;
   set_project: ProjectSettings;
   change_track: TrackChange;
@@ -188,4 +194,15 @@ export function lyricsAsked(input: unknown): Checked<Lyrics> {
   if (named.length < asked.length) return lyricsRefused("each section needs a name (text) and lines (a list of text).");
   if (!hasWords(named)) return lyricsRefused("the lyrics have no words: give at least one section with a line in it.");
   return { request: { title, sections: named } };
+}
+
+export function notesToCopy(asked: CopyAsked, selected: readonly NoteRef[], gridTicks: number): Checked<Omit<NotesCopy, "into">> {
+  if (selected.length === 0) {
+    return refused(
+      'INVALID_INPUT: nothing is selected, so there is no selection to copy. Copy bars instead: source "bars" with the ' +
+        "track and from_start_bar to from_end_bar.",
+    );
+  }
+  const { track, toStartBar, toBeat, times, variation, summary } = asked;
+  return { request: { notes: [...selected], gridTicks, track, toStartBar, toBeat, times, variation, summary } };
 }

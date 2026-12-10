@@ -8,8 +8,8 @@
     "unused": {"variation": ""}
   },
   "copy_bars": {
-    "fields": ["track", "every_track", "from_start_bar", "from_end_bar", "to_start_bar", "to_beat", "times", "variation", "extend", "on_top", "summary"],
-    "unused": {"track": "", "variation": ""}
+    "fields": ["source", "track", "every_track", "from_start_bar", "from_end_bar", "to_start_bar", "to_beat", "times", "variation", "extend", "on_top", "summary"],
+    "unused": {"track": "", "from_start_bar": 0, "from_end_bar": 0, "variation": ""}
   },
   "transform_notes": {
     "fields": ["target", "track", "start_bar", "end_bar", "operation", "semitones", "step", "count", "velocity", "percent", "summary"],

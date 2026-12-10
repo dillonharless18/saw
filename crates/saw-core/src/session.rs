@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::num::NonZeroU64;
 use std::ops::Range;
 use std::time::SystemTime;
 
@@ -792,6 +793,19 @@ pub struct BarsCopy<'a> {
     pub on_top: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotesCopy<'a> {
+    pub notes: &'a [NoteRef],
+    pub grid_ticks: NonZeroU64,
+    pub track: Option<&'a str>,
+    pub to_start_bar: u32,
+    pub to_beat: u32,
+    pub times: u32,
+    pub variation: Option<&'a str>,
+    pub into: Option<u32>,
+    pub summary: &'a str,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BarsCopied {
     pub id: u32,
@@ -809,6 +823,11 @@ pub enum CopyError {
     NoTimes,
     BeatPastTheMeter { beat: u32, time_signature: TimeSignature },
     OntoItself { from: String, to: String },
+    NothingSelected,
+    SelectedNotThere,
+    SelectionOnSeveralTracks,
+    NotTheSelectionsTrack { selection_on: String, named: String },
+    OntoTheSelection { selection: String, to: String },
     BeyondProject { to: String, length_bars: u32 },
     FromBeyondProject { from: String, length_bars: u32 },
     NothingToCopy { from: String, to: String, track: Option<String> },
@@ -840,6 +859,34 @@ impl fmt::Display for CopyError {
                 f,
                 "nothing was copied: the copies would land on the bars being copied ({from} copied to {to}). Copy to \
                  bars that start after the last bar copied, or end before the first."
+            ),
+            CopyError::NothingSelected => write!(
+                f,
+                "nothing was copied: no notes are selected, so there is no selection to copy. Copy bars instead, with \
+                 source \"bars\"."
+            ),
+            CopyError::SelectedNotThere => write!(
+                f,
+                "nothing was copied: some of the selected notes are no longer there. Copy bars instead, with source \
+                 \"bars\", or ask the user to select the notes again."
+            ),
+            CopyError::SelectionOnSeveralTracks => write!(
+                f,
+                "nothing was copied: the selected notes are on more than one track, and a copy of the selection goes on \
+                 its one track. Copy bars of each track instead, with source \"bars\"."
+            ),
+            CopyError::NotTheSelectionsTrack { selection_on, named } => write!(
+                f,
+                "nothing was copied: the selection is on {}, and a copy of the selection goes on its own track, not on \
+                 {}. Give track \"\" or {}.",
+                quoted_name(selection_on),
+                quoted_name(named),
+                quoted_name(selection_on)
+            ),
+            CopyError::OntoTheSelection { selection, to } => write!(
+                f,
+                "nothing was copied: the copies would fill {to}, which overlaps the selection itself ({selection}). Copy \
+                 it to a place that starts after the selection ends, or to copies that end before it starts."
             ),
             CopyError::BeyondProject { to, length_bars } => write!(
                 f,
@@ -904,14 +951,29 @@ struct CopiedNotes<'a> {
     there_now: &'a [TimelineNote],
 }
 
+enum Copied {
+    StartingInTheBarsCopied,
+    TheseNotes(Vec<TimelineNote>),
+}
+
 struct Copying<'a> {
     tracks: Vec<TrackId>,
     span: CopySpan,
-    track: Option<&'a str>,
+    copied: Copied,
+    track: Option<String>,
     variation: Option<&'a str>,
     into: Option<u32>,
     summary: &'a str,
     on_top: bool,
+}
+
+fn selection_laid_out(selected: &[TimelineNote], grid: NonZeroU64, aimed_at: u64, times: u32, latest_end: u64) -> CopySpan {
+    let grid = grid.get();
+    let earliest = selected.iter().map(|n| n.start_tick).min().unwrap_or_default();
+    let end = selected.iter().map(|n| n.start_tick.saturating_add(n.duration_ticks)).max().unwrap_or(earliest);
+    let apart = (end - earliest).div_ceil(grid).max(1).saturating_mul(grid);
+    let first = (aimed_at - aimed_at % grid).saturating_add(earliest % grid);
+    CopySpan::laid_out(earliest..earliest.saturating_add(apart), first, apart, times, latest_end)
 }
 
 impl CopySpan {
@@ -2328,7 +2390,8 @@ impl Session {
         let copying = Copying {
             tracks,
             span,
-            track: copy.track,
+            copied: Copied::StartingInTheBarsCopied,
+            track: copy.track.map(str::to_string),
             variation: copy.variation,
             into: copy.into,
             summary: copy.summary,
@@ -2337,15 +2400,78 @@ impl Session {
         self.propose_copy(copying, by)
     }
 
+    pub fn copy_notes(&mut self, copy: NotesCopy) -> Result<BarsCopied, CopyError> {
+        self.copy_notes_by(copy, ASSISTANT)
+    }
+
+    pub(crate) fn copy_notes_by(&mut self, copy: NotesCopy, by: &Proposer) -> Result<BarsCopied, CopyError> {
+        self.end_drag();
+        let selected = self.selected_to_copy(copy.notes)?;
+        let track = self.selections_track(&selected, copy.track)?;
+        let span = self.selection_span(&selected, &copy)?;
+        let copying = Copying {
+            tracks: vec![track.id],
+            span,
+            copied: Copied::TheseNotes(selected),
+            track: Some(track.name.clone()),
+            variation: copy.variation,
+            into: copy.into,
+            summary: copy.summary,
+            on_top: true,
+        };
+        self.propose_copy(copying, by)
+    }
+
+    fn selected_to_copy(&self, refs: &[NoteRef]) -> Result<Vec<TimelineNote>, CopyError> {
+        if refs.is_empty() {
+            return Err(CopyError::NothingSelected);
+        }
+        self.project.notes_referred_to(refs).ok_or(CopyError::SelectedNotThere)
+    }
+
+    fn selections_track(&self, selected: &[TimelineNote], named: Option<&str>) -> Result<&Track, CopyError> {
+        let on = selected.first().map(|note| note.track).ok_or(CopyError::NothingSelected)?;
+        if selected.iter().any(|note| note.track != on) {
+            return Err(CopyError::SelectionOnSeveralTracks);
+        }
+        let track = self.project.track_with(on).ok_or(CopyError::SelectedNotThere)?;
+        match named {
+            Some(named) if named != track.name => Err(CopyError::NotTheSelectionsTrack { selection_on: track.name.clone(), named: named.to_string() }),
+            _ => Ok(track),
+        }
+    }
+
+    fn selection_span(&self, selected: &[TimelineNote], copy: &NotesCopy) -> Result<CopySpan, CopyError> {
+        if copy.times == 0 {
+            return Err(CopyError::NoTimes);
+        }
+        let aimed_at = self.tick_aimed_at(copy.to_start_bar, copy.to_beat, copy.to_start_bar)?;
+        let span = selection_laid_out(selected, copy.grid_ticks, aimed_at, copy.times, self.latest_end());
+        if spans_overlap(&span.from, &span.to) {
+            return Err(CopyError::OntoTheSelection { selection: self.project.stretch_in_words(&span.from), to: self.project.stretch_in_words(&span.to) });
+        }
+        self.within_the_project(span)
+    }
+
+    fn within_the_project(&self, span: CopySpan) -> Result<CopySpan, CopyError> {
+        if span.to.end > self.project.length_ticks() {
+            return Err(CopyError::BeyondProject { to: self.project.stretch_in_words(&span.to), length_bars: self.project.length_bars() });
+        }
+        Ok(span)
+    }
+
     fn propose_copy(&mut self, copying: Copying, by: &Proposer) -> Result<BarsCopied, CopyError> {
-        let Copying { tracks, span, track, variation, into, summary, on_top } = copying;
+        let Copying { tracks, span, copied, track, variation, into, summary, on_top } = copying;
         let label = given_label(variation).unwrap_or(PLAIN);
         self.not_copying_into_repeats(&tracks, &span)?;
         let joined = self.variation_joined(into, label, by)?;
         let as_proposed = self.project_as_proposed(joined)?;
         let (proposed, there_now) = (as_proposed.timeline_notes(), self.project.timeline_notes());
         let heard: Vec<TimelineNote> = as_proposed.heard_notes().into_iter().map(|heard| heard.note).collect();
-        let copied = span.starting_in_the_bars_copied(&tracks, &heard);
+        let copied = match copied {
+            Copied::StartingInTheBarsCopied => span.starting_in_the_bars_copied(&tracks, &heard),
+            Copied::TheseNotes(notes) => notes,
+        };
         let notes = CopiedNotes { copied: &copied, proposed: &proposed, there_now: &there_now };
         let gained = span.notes_gained(&tracks, &notes, on_top);
         if gained > MAX_NOTES_GAINED {
@@ -2360,7 +2486,7 @@ impl Session {
             return Err(CopyError::NothingToCopy {
                 from: self.project.stretch_in_words(&span.from),
                 to: self.project.stretch_in_words(&span.to),
-                track: track.map(str::to_string),
+                track,
             });
         }
         let replaced = copied.iter().map(|copied| copied.replaced).sum();
@@ -2435,10 +2561,7 @@ impl Session {
         if spans_overlap(&span.from, &span.to) {
             return Err(CopyError::OntoItself { from: self.project.stretch_in_words(&span.from), to: self.project.stretch_in_words(&span.to) });
         }
-        if span.to.end > length_ticks {
-            return Err(CopyError::BeyondProject { to: self.project.stretch_in_words(&span.to), length_bars });
-        }
-        Ok(span)
+        self.within_the_project(span)
     }
 
     fn latest_end(&self) -> u64 {
@@ -2446,15 +2569,14 @@ impl Session {
     }
 
     fn first_copy_tick(&self, copy: &BarsCopy) -> Result<u64, CopyError> {
+        self.tick_aimed_at(copy.to_start_bar, copy.to_beat, last_bar_copied_to(copy))
+    }
+
+    fn tick_aimed_at(&self, bar: u32, beat: u32, last_bar: u32) -> Result<u64, CopyError> {
         let time_signature = self.project.time_signature();
-        let into_the_bar = ticks_into_the_bar(copy.to_beat, time_signature).ok_or(CopyError::BeatPastTheMeter { beat: copy.to_beat, time_signature })?;
-        let bar_line = self.project.tick_of_bar(copy.to_start_bar);
-        bar_line.map(|bar_line| bar_line + into_the_bar).filter(|first| *first < self.latest_end()).ok_or_else(|| {
-            CopyError::Region(RegionError::BadBarRange {
-                start_bar: copy.to_start_bar,
-                end_bar: last_bar_copied_to(copy),
-            })
-        })
+        let into_the_bar = ticks_into_the_bar(beat, time_signature).ok_or(CopyError::BeatPastTheMeter { beat, time_signature })?;
+        let bar_line = self.project.tick_of_bar(bar);
+        bar_line.map(|bar_line| bar_line + into_the_bar).filter(|first| *first < self.latest_end()).ok_or(CopyError::Region(RegionError::BadBarRange { start_bar: bar, end_bar: last_bar }))
     }
 
     fn with_parts_applied<'a>(&self, parts: impl IntoIterator<Item = &'a Part>) -> Result<Project, Refusal> {

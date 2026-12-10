@@ -59,7 +59,7 @@ fn beat_within(beat: u32, time_signature: TimeSignature) -> Result<u32, BeatRefu
     }
 }
 
-const AT_THE_BAR_LINE: u32 = 0;
+pub(crate) const AT_THE_BAR_LINE: u32 = 0;
 
 pub(crate) fn ticks_into_the_bar(beat: u32, time_signature: TimeSignature) -> Option<u64> {
     if beat == AT_THE_BAR_LINE {

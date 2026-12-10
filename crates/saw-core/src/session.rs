@@ -2332,8 +2332,8 @@ impl Session {
             .collect();
         if copied.is_empty() {
             return Err(CopyError::NothingToCopy {
-                from: self.ticks_in_words(&span.from),
-                to: self.ticks_in_words(&span.to),
+                from: self.project.stretch_in_words(&span.from),
+                to: self.project.stretch_in_words(&span.to),
                 track: copy.track.map(str::to_string),
             });
         }
@@ -2350,7 +2350,7 @@ impl Session {
         let id = self.propose(variation, copy.into, by).map_err(CopyError::Proposal)?.id;
         Ok(BarsCopied {
             id,
-            to: self.ticks_in_words(&span.to),
+            to: self.project.stretch_in_words(&span.to),
             filled,
             cleared,
             replaced,
@@ -2400,17 +2400,17 @@ impl Session {
         let (length_bars, length_ticks) = (self.project.length_bars(), self.project.length_ticks());
         let from = self.project.bar_range(copy.from_start_bar, copy.from_end_bar).map(|(start, end)| start..end).map_err(CopyError::Region)?;
         if from.end > length_ticks {
-            return Err(CopyError::FromBeyondProject { from: self.ticks_in_words(&from), length_bars });
+            return Err(CopyError::FromBeyondProject { from: self.project.stretch_in_words(&from), length_bars });
         }
         let latest_end = self.latest_end();
         let first = self.first_copy_tick(copy)?;
         let apart = from.end - from.start;
         let span = CopySpan::laid_out(from, first, apart, copy.times, latest_end);
         if spans_overlap(&span.from, &span.to) {
-            return Err(CopyError::OntoItself { from: self.ticks_in_words(&span.from), to: self.ticks_in_words(&span.to) });
+            return Err(CopyError::OntoItself { from: self.project.stretch_in_words(&span.from), to: self.project.stretch_in_words(&span.to) });
         }
         if span.to.end > length_ticks {
-            return Err(CopyError::BeyondProject { to: self.ticks_in_words(&span.to), length_bars });
+            return Err(CopyError::BeyondProject { to: self.project.stretch_in_words(&span.to), length_bars });
         }
         Ok(span)
     }
@@ -2429,14 +2429,6 @@ impl Session {
                 end_bar: last_bar_copied_to(copy),
             })
         })
-    }
-
-    fn ticks_in_words(&self, ticks: &Range<u64>) -> String {
-        let per_bar = self.project.time_signature().ticks_per_bar();
-        if ticks.start % per_bar == 0 && ticks.end % per_bar == 0 {
-            return span_words(&self.project.bars_of(ticks.clone()));
-        }
-        format!("the stretch from {} up to {}", self.project.position_at(ticks.start), self.project.position_at(ticks.end))
     }
 
     fn with_parts_applied<'a>(&self, parts: impl IntoIterator<Item = &'a Part>) -> Result<Project, Refusal> {

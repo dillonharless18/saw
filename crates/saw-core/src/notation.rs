@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::ops::{Range, RangeInclusive};
 
+use crate::commands::span_words;
 use crate::repeats::reaches_into;
 
 use crate::{Clip, ClipId, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
@@ -483,6 +484,14 @@ impl Project {
                 unit: "",
             },
         ]
+    }
+
+    pub(crate) fn stretch_in_words(&self, ticks: &Range<u64>) -> String {
+        let per_bar = self.time_signature.ticks_per_bar();
+        if ticks.start % per_bar == 0 && ticks.end % per_bar == 0 {
+            return span_words(&self.bars_of(ticks.clone()));
+        }
+        format!("the stretch from {} up to {}", self.position_at(ticks.start), self.position_at(ticks.end))
     }
 
     fn cycle_in_words(&self) -> String {

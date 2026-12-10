@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{BAR, C4, E4, G4, QUARTER, add_a_quarter_by_hand, four_four_bars_long, summary};
-use saw_core::{BarsCopy, CopyError, Session, TimeSignature, TrackId};
+use saw_core::{BarsCopy, Command, CopyError, NotesWrite, Project, Session, TimeSignature, TrackId};
 
 const BEAT: u64 = QUARTER;
 const AT_1_1: u64 = 0;
@@ -110,4 +110,35 @@ fn a_copy_from_a_beat_that_would_run_past_the_end_of_the_project_is_refused_by_p
     let refused = s.copy_bars(bar_1_to(8, 2)).unwrap_err();
 
     assert_eq!(refused, CopyError::BeyondProject { to: "the stretch from 8.2.000 up to 9.2.000".to_string(), length_bars: 8 });
+}
+
+#[test]
+fn a_copy_joining_a_proposal_off_the_bar_lines_keeps_what_it_proposes_before_the_stretch() {
+    let (mut s, _) = eight_bars_with_c4_and_e4_in_bar_1();
+    let id = s.write_notes(NotesWrite::new("Synth", 3, 3, "3.1.000 G4 1/4 v100\n3.3.000 G4 1/4 v100")).unwrap().id;
+
+    let copied = s.copy_bars(BarsCopy { into: Some(id), ..bar_1_to(3, 3) }).unwrap();
+
+    assert_eq!(copied.id, id);
+    s.accept(id).unwrap();
+    let after_bar_1: Vec<(u8, u64)> = summary(s.project()).into_iter().skip(2).map(|(pitch, start, _, _)| (pitch, start)).collect();
+    assert_eq!(after_bar_1, [(G4, 2 * BAR), (C4, AT_3_3), (E4, AT_4_2)], "the proposed G4 on 3.1.000 stays, the one on 3.3.000 gives way");
+}
+
+#[test]
+fn in_6_8_beats_are_eighths_and_a_bar_has_six() {
+    const EIGHTH: u64 = QUARTER / 2;
+    const BAR_OF_6_8: u64 = 6 * EIGHTH;
+    let mut project = Project::new(120.0, TimeSignature::new(6, 8));
+    project.apply(Command::SetLength { bars: 4 }).unwrap();
+    let synth = project.add_track("Synth");
+    let mut s = Session::new(project);
+    add_a_quarter_by_hand(&mut s, synth, C4, 0);
+
+    let copied = s.copy_bars(bar_1_to(2, 6)).unwrap();
+    let refused = s.copy_bars(bar_1_to(2, 7)).unwrap_err().to_string();
+
+    assert_eq!(copied.to, "the stretch from 2.6.000 up to 3.6.000");
+    assert_eq!(s.proposal().unwrap().picked()[0].added[0].start_tick, BAR_OF_6_8 + 5 * EIGHTH);
+    assert!(refused.starts_with("nothing was copied: a bar of 6/8 has 6 beats, each an eighth note, so to_beat is 1 to 6"), "{refused}");
 }

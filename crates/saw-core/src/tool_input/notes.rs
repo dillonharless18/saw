@@ -1,12 +1,12 @@
 use serde::Serialize;
 
 use crate::Transform;
+use crate::bars_and_beats::AT_THE_BAR_LINE;
 
 use super::fields::{Fields, bar_number, refused_quoting, step_names, step_ticks, text, trimmed, whole, whole_in, yes_or_no};
 
 const MAX_BARS: i64 = 999;
 const MAX_STEPS: i64 = 32_000;
-const BAR_LINE: u32 = 0;
 const MAX_SEMITONES: i64 = 127;
 const MIN_VELOCITY: i64 = 1;
 const MAX_VELOCITY: i64 = 127;
@@ -97,7 +97,7 @@ pub struct CopyAsked {
 }
 
 fn beat_or_bar_line(value: &serde_json::Value) -> Option<u32> {
-    whole_in(value, i64::from(BAR_LINE), i64::from(u32::MAX)).map(|beat| beat as u32)
+    whole_in(value, i64::from(AT_THE_BAR_LINE), i64::from(u32::MAX)).map(|beat| beat as u32)
 }
 
 fn copy_bars_needs() -> String {
@@ -128,7 +128,7 @@ fn copy_asked(fields: Fields) -> Option<CopyAsked> {
         from_start_bar: fields.needed("from_start_bar", bar_number)?,
         from_end_bar: fields.needed("from_end_bar", bar_number)?,
         to_start_bar: fields.needed("to_start_bar", bar_number)?,
-        to_beat: fields.optional("to_beat", beat_or_bar_line)?.unwrap_or(BAR_LINE),
+        to_beat: fields.optional("to_beat", beat_or_bar_line)?.unwrap_or(AT_THE_BAR_LINE),
         times: fields.needed("times", |value| whole_in(value, 1, MAX_BARS))? as u32,
         variation: label(fields)?,
         extend: fields.yes_or_no_left_out_as_no("extend")?,

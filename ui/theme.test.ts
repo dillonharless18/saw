@@ -34,12 +34,14 @@ const contrast = (a: string, b: string) => {
   return (lighter + 0.05) / (darker + 0.05);
 };
 
-describe("bar lines you can count", () => {
-  it("computes contrast the WCAG way", () => {
+describe("the contrast these tests measure", () => {
+  it("is the WCAG ratio", () => {
     expect(contrast("#000000", "#ffffff")).toBeCloseTo(21);
     expect(contrast("#777777", "#ffffff")).toBeCloseTo(4.48, 2);
   });
+});
 
+describe("bar lines you can count", () => {
   it.each([
     ["dark", dark],
     ["light", light],

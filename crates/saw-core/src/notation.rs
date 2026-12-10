@@ -660,7 +660,7 @@ impl Project {
 
     pub(crate) fn tracks_in_words(&self, showing: Option<TrackId>, missing: &MissingAudio) -> String {
         let notes = self.timeline_notes();
-        let any_soloed = self.tracks.iter().any(|t| t.soloed);
+        let any_soloed = self.any_soloed();
         let mut text = TRACKS_HEADING.to_string();
         for track in &self.tracks {
             text.push_str(&self.track_line(track, &notes, any_soloed, missing));

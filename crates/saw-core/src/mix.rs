@@ -76,8 +76,12 @@ impl Project {
         Ok(std::mem::replace(&mut self.master_volume, percent))
     }
 
+    pub fn any_soloed(&self) -> bool {
+        self.tracks.iter().any(|t| t.soloed)
+    }
+
     pub fn track_levels(&self) -> Vec<(TrackId, f32)> {
-        let any_soloed = self.tracks.iter().any(|t| t.soloed);
+        let any_soloed = self.any_soloed();
         self.tracks
             .iter()
             .map(|t| {

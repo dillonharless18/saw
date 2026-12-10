@@ -188,6 +188,20 @@ describe("words heard go in the box", () => {
     expect(chatBox().selectionStart).toBe("make the bass louder and brighter".length);
   });
 
+  it("words the recogniser sends after a stop are not put in the box", async () => {
+    const { bridge, user } = await renderApp();
+    await user.click(chatBox());
+    await pressMic();
+    await hear(bridge, "make the bass louder");
+    await pressMic();
+
+    bridge.dictating = true;
+    await hear(bridge, "make the bass louder please");
+
+    expect(chatBox().value).toBe("make the bass louder");
+    expect(listening()).toBe(false);
+  });
+
   it("a moved cursor takes the next words where it is", async () => {
     const { bridge, user } = await renderApp();
     await user.click(chatBox());

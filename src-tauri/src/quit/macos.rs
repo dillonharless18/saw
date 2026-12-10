@@ -5,7 +5,7 @@ use objc2::encode::Encode;
 use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{NSApplication, NSApplicationTerminateReply};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 use super::ToMacos;
 
@@ -60,7 +60,29 @@ fn should_terminate_types() -> String {
 }
 
 extern "C" fn application_should_terminate(_: &AnyObject, _: Sel, _: &NSApplication) -> NSApplicationTerminateReply {
-    terminate_reply(APP.get().map(super::macos_asked).unwrap_or(ToMacos::QuitNow))
+    let Some(app) = APP.get() else {
+        return terminate_reply(ToMacos::QuitNow);
+    };
+    let to_macos = super::macos_asked(app);
+    if super::comes_forward(to_macos) {
+        bring_forward(app);
+    }
+    terminate_reply(to_macos)
+}
+
+fn bring_forward(app: &AppHandle) {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let application = NSApplication::sharedApplication(mtm);
+    application.unhide(None);
+    for window in app.webview_windows().values() {
+        if let Err(error) = window.unminimize().and_then(|()| window.show()) {
+            eprintln!("the window was not brought forward for the quit prompt: {error}");
+        }
+    }
+    #[allow(deprecated)]
+    application.activateIgnoringOtherApps(true);
 }
 
 fn terminate_reply(to_macos: ToMacos) -> NSApplicationTerminateReply {

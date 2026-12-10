@@ -98,6 +98,11 @@ fn after_asking_the_page(asked: bool) -> (MacosQuit, ToMacos) {
     }
 }
 
+#[cfg(any(target_os = "macos", test))]
+fn comes_forward(to_macos: ToMacos) -> bool {
+    to_macos == ToMacos::Later
+}
+
 fn answered(state: MacosQuit, answer: Answer) -> (MacosQuit, AfterAnswer) {
     let after = match (state, answer) {
         (MacosQuit::Waiting, Answer::GoAhead) => AfterAnswer::ReplyToMacos(true),
@@ -314,6 +319,12 @@ mod tests {
     fn with_no_macos_request_waiting_going_ahead_exits_and_calling_off_does_nothing() {
         assert_eq!(answered(MacosQuit::NotWaiting, Answer::GoAhead), (MacosQuit::NotWaiting, AfterAnswer::Exit));
         assert_eq!(answered(MacosQuit::NotWaiting, Answer::CallOff), (MacosQuit::NotWaiting, AfterAnswer::Nothing));
+    }
+
+    #[test]
+    fn a_quit_that_asks_brings_the_window_forward_and_one_that_asks_nothing_brings_nothing_forward() {
+        assert!(comes_forward(ToMacos::Later));
+        assert!(!comes_forward(ToMacos::QuitNow));
     }
 
     #[test]

@@ -160,9 +160,12 @@ impl EffectHelpers {
         })
     }
 
+    fn kept_effect(&mut self, track: TrackId, place: usize) -> Option<&mut KeptEffect> {
+        self.chains.iter_mut().find(|chain| chain.track == track)?.effects.get_mut(place)
+    }
+
     pub fn open_window(&mut self, track: TrackId, place: usize, title: &str) -> io::Result<()> {
-        let kept = self.chains.iter_mut().filter(|chain| chain.track == track).flat_map(|chain| chain.effects.get_mut(place)).next();
-        let Some(KeptEffect { helping: Helping::Running(helper), .. }) = kept else { return Err(no_effect_window(track, place)) };
+        let Some(KeptEffect { helping: Helping::Running(helper), .. }) = self.kept_effect(track, place) else { return Err(no_effect_window(track, place)) };
         let opening = Request::OpenWindow { title: title.to_string() };
         asked_within(helper, &opening, A_WINDOW_OPENS_WITHIN, |reply| matches!(reply, Reply::WindowOpened).then_some(()))
     }

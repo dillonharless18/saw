@@ -16,6 +16,7 @@ const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple" };
 const DELAY = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple" };
 const NOT_INSTALLED = "au:aufx:vrb1:none";
 const NEW = "{Meta>}n{/Meta}";
+const UNDO = "{Meta>}z{/Meta}";
 const found: PluginsView = { scanning: false, found: [], effects: [LOWPASS, DELAY], missing: [], missingEffects: [] };
 const track = project.tracks[0];
 
@@ -48,7 +49,7 @@ describe("the Effects menu on a track's row", () => {
     expect(effectsMenu().value).toBe("");
   });
 
-  it("adds the effect picked at the end of the track's chain as one edit, and goes back to its heading", async () => {
+  it("adds the effect picked at the end of the track's chain as one edit that one undo takes back, and goes back to its heading", async () => {
     const { bridge, user } = await renderApp(through(LOWPASS.id));
 
     await user.selectOptions(effectsMenu(), "AUDelay (Apple)");
@@ -56,6 +57,8 @@ describe("the Effects menu on a track's row", () => {
     expect(bridge.commands).toEqual([{ type: "addTrackEffect", trackId: track.id, pluginId: DELAY.id }]);
     expect(bridge.batches).toEqual([]);
     expect(effectsMenu().value).toBe("");
+    await user.keyboard(UNDO);
+    expect(bridge.undoCalls).toBe(1);
   });
 
   it("says while a scan runs, or when none was found, and rescans from the menu", async () => {
@@ -112,13 +115,15 @@ describe("the effects on a track", () => {
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", "The effect's window could not open: this Audio Unit offers no window");
   });
 
-  it("come off one at a time by place, each as one edit, even where one plugin is there twice", async () => {
+  it("come off one at a time by place, each as one edit that one undo takes back, even where one plugin is there twice", async () => {
     const { bridge, user } = await renderApp(through(DELAY.id, DELAY.id));
 
     await user.click(button("remove effect 2, AUDelay (Apple)"));
 
     expect(bridge.commands).toEqual([{ type: "removeTrackEffect", trackId: track.id, place: 1 }]);
     expect(bridge.batches).toEqual([]);
+    await user.keyboard(UNDO);
+    expect(bridge.undoCalls).toBe(1);
   });
 
   it("show one that is missing as missing, in place of Open, and keep its Remove", async () => {

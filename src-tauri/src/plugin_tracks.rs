@@ -185,16 +185,16 @@ pub fn effect_window_title(track: &str, effect: &str) -> String {
 }
 
 #[tauri::command]
-pub(crate) fn open_effect_window(state: tauri::State<'_, AppState>, track: u32, effect: usize) -> Result<(), String> {
+pub(crate) fn open_effect_window(state: tauri::State<'_, AppState>, track: u32, place: usize) -> Result<(), String> {
     let track = TrackId(track);
     let found = found_now(&state)?;
     let title = {
         let session = lock(&state.session, "session")?;
         let on = track_of(session.project(), track).ok_or_else(|| format!("there is no track {}", track.0))?;
-        let plugin = on.effects.get(effect).ok_or_else(|| format!("“{}” has no effect in place {}", on.name, effect + 1))?;
+        let plugin = on.effects.get(place).ok_or_else(|| format!("“{}” has no effect in place {}", on.name, place + 1))?;
         effect_window_title(&on.name, name_of(&found, &plugin.id))
     };
-    lock(&state.plugins, "plugins")?.open_effect_window(track, effect, &title).map_err(|error| format!("The effect's window could not open: {error}"))
+    lock(&state.plugins, "plugins")?.open_effect_window(track, place, &title).map_err(|error| format!("The effect's window could not open: {error}"))
 }
 
 pub(crate) fn settled_view(state: &AppState) -> Result<ProjectView, String> {

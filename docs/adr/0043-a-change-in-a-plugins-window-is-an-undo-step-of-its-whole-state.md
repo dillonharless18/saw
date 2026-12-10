@@ -22,7 +22,9 @@ let go.
 - **A step carries the plugin's whole state, not parameter values.** The
   helper keeps the last state it knows. When a step closes it reads the
   state, and only if that differs from the last known is it an edit.
-  SAW applies each edit as one `SetTrackInstrument` with the new state,
+  SAW applies each edit as one `SetTrackInstrument` with the new state
+  (for an effect, one `SetTrackEffect` naming its place in the track's
+  chain, refused if another plugin is in that place),
   so undo and redo, saving and the unsaved mark work as for any edit.
 - **Undo's own writes make no step because nothing changed,** not because
   events are muted: after a state is set from SAW, the helper reads it

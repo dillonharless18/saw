@@ -129,7 +129,7 @@ The plugin's own window, opened from its track's row with Open plugin and shown 
 _Avoid_: plugin editor, plugin UI
 
 **Plugin scan**:
-SAW's look for the plugins installed, instruments and effects, on its own thread at launch and from Rescan plugins in a track's sound menu, never on the audio thread. For Audio Units it reads the list macOS keeps of the standard plugin folders and app extensions, without loading any plugin: a music device (`aumu`) is an instrument and an effect (`aufx`) an effect; other types are not listed. Each one found has its id, its name, its maker and its kind. The instruments are listed under Plugins in the sound menu; the effects are kept apart from them, for a track's effects. A plugin's notices call it by its name.
+SAW's look for the plugins installed, instruments and effects, on its own thread at launch and from Rescan plugins in a track's sound menu or its Effects menu, never on the audio thread. For Audio Units it reads the list macOS keeps of the standard plugin folders and app extensions, without loading any plugin: a music device (`aumu`) is an instrument and an effect (`aufx`) an effect; other types are not listed. Each one found has its id, its name, its maker and its kind. The instruments are listed under Plugins in the sound menu; the effects are kept apart from them, for a track's effects. A plugin's notices call it by its name.
 _Avoid_: plugin discovery, plugin index
 
 **Missing plugin**:

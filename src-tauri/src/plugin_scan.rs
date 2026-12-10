@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 use saw_core::{PluginRef, TrackId};
-use saw_plugin_host::Found;
+use saw_plugin_host::{Found, PluginKind};
 use serde::Serialize;
 
 pub type Find = Arc<dyn Fn() -> Vec<Found> + Send + Sync>;
@@ -88,14 +88,17 @@ impl From<&Found> for FoundView {
 pub struct PluginsView {
     scanning: bool,
     found: Vec<FoundView>,
+    effects: Vec<FoundView>,
     missing: Vec<u32>,
 }
 
 impl PluginsView {
     pub fn of(scan: &PluginScan, missing: &[TrackId]) -> PluginsView {
+        let of = |kind| scan.found().iter().filter(|found| found.kind == kind).map(FoundView::from).collect();
         PluginsView {
             scanning: scan.is_scanning(),
-            found: scan.found().iter().map(FoundView::from).collect(),
+            found: of(PluginKind::Instrument),
+            effects: of(PluginKind::Effect),
             missing: missing.iter().map(|track| track.0).collect(),
         }
     }
@@ -107,7 +110,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::testing::{dls_found as dls, page_json};
+    use crate::testing::{dls_found as dls, lowpass_found as lowpass, page_json};
 
     const A_WHILE: Duration = Duration::from_secs(5);
 
@@ -123,6 +126,11 @@ mod tests {
     }
 
     #[test]
+    fn an_effect_is_called_by_its_scanned_name_too() {
+        assert_eq!(name_of(&[dls(), lowpass()], "au:aufx:lpas:appl"), "AULowpass");
+    }
+
+    #[test]
     fn a_missing_plugin_a_scan_now_finds_is_to_be_started_again() {
         let (dls_plugin, choir) = (plugin("au:aumu:dls :appl"), plugin("au:aumu:choi:none"));
         assert_eq!(now_found(&[(TrackId(1), &dls_plugin), (TrackId(2), &choir)], &[dls()]), vec![TrackId(1)]);
@@ -130,12 +138,13 @@ mod tests {
 
     #[test]
     fn the_page_is_told_whether_a_scan_runs_what_it_found_and_which_tracks_miss_their_plugin() {
-        let scan = PluginScan { scanning: true, found: vec![dls()] };
+        let scan = PluginScan { scanning: true, found: vec![lowpass(), dls()] };
         assert_eq!(
             page_json(PluginsView::of(&scan, &[TrackId(3)])),
             serde_json::json!({
                 "scanning": true,
                 "found": [{ "id": "au:aumu:dls :appl", "name": "DLSMusicDevice", "maker": "Apple" }],
+                "effects": [{ "id": "au:aufx:lpas:appl", "name": "AULowpass", "maker": "Apple" }],
                 "missing": [3],
             })
         );

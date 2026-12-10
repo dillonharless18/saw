@@ -9,6 +9,12 @@ use crate::common::{A4, BLOCK, MOST_FRAMES_A_BLOCK, SAMPLE_RATE, first_sounding,
 
 const DLS_CODES: &str = "aumu:dls :appl";
 const PEAK_LIMITER_CODES: &str = "aufx:lmtr:appl";
+const LOWPASS_CODES: &str = "aufx:lpas:appl";
+const BELOW_THE_LOWPASS: f32 = 200.0;
+const ABOVE_THE_LOWPASS: f32 = 20_000.0;
+const TONE_LEVEL: f32 = 0.5;
+const NEAR_ITS_LEVEL: f32 = 0.9 * TONE_LEVEL;
+const CUT_WELL_DOWN: f32 = 0.25 * TONE_LEVEL;
 const LIMITER_ATTACK: u32 = 0;
 const TEN_MILLISECONDS: f32 = 0.010;
 const TWO_MILLISECONDS_AT_48_KHZ: u32 = 96;
@@ -32,6 +38,76 @@ fn dls() -> Host {
 
 fn loudest(block: &[Frame]) -> f32 {
     block.iter().map(|frame| frame.left.abs().max(frame.right.abs())).fold(0.0, f32::max)
+}
+
+fn lowpass() -> Host {
+    loaded_with(audio_unit::FORMAT, &audio_unit_id(LOWPASS_CODES))
+}
+
+fn tone_block(hz: f32, block: usize) -> Vec<Frame> {
+    (block * BLOCK..(block + 1) * BLOCK)
+        .map(|frame| {
+            let sample = TONE_LEVEL * (std::f32::consts::TAU * hz * frame as f32 / SAMPLE_RATE as f32).sin();
+            Frame { left: sample, right: -sample }
+        })
+        .collect()
+}
+
+fn loudest_once_settled(host: &mut Host, hz: f32) -> f32 {
+    let worked: Vec<Vec<Frame>> = (0..BLOCKS_TO_HEAR)
+        .map(|block| {
+            let mut audio = tone_block(hz, block);
+            host.render(&[], &mut audio).expect("a block within the most");
+            audio
+        })
+        .collect();
+    worked[BLOCKS_TO_HEAR / 2..].iter().map(|block| loudest(block)).fold(0.0, f32::max)
+}
+
+#[test]
+fn apples_lowpass_effect_passes_a_low_tone_it_is_given() {
+    assert!(loudest_once_settled(&mut lowpass(), BELOW_THE_LOWPASS) > NEAR_ITS_LEVEL);
+}
+
+#[test]
+fn apples_lowpass_effect_cuts_a_high_tone_it_is_given() {
+    let loudest = loudest_once_settled(&mut lowpass(), ABOVE_THE_LOWPASS);
+    assert!(loudest > 0.0 && loudest < CUT_WELL_DOWN, "{loudest}");
+}
+
+#[test]
+fn an_effect_works_each_side_of_its_audio_in() {
+    let mut host = lowpass();
+    let worked: Vec<Frame> = (0..BLOCKS_TO_HEAR)
+        .flat_map(|block| {
+            let mut audio = tone_block(BELOW_THE_LOWPASS, block);
+            host.render(&[], &mut audio).expect("a block within the most");
+            audio
+        })
+        .collect();
+    let settled = &worked[worked.len() / 2..];
+    assert!(settled.iter().all(|frame| (frame.left + frame.right).abs() < 1e-4));
+    assert!(loudest(settled) > NEAR_ITS_LEVEL);
+}
+
+#[test]
+fn rendering_apples_lowpass_effect_allocates_nothing_on_a_fresh_thread() {
+    let mut host = lowpass();
+    let (counted, loudest_last) = thread::spawn(move || {
+        let blocks: Vec<Vec<Frame>> = (0..BLOCKS_TO_HEAR).map(|block| tone_block(BELOW_THE_LOWPASS, block)).collect();
+        let mut audio = vec![Frame::SILENCE; BLOCK];
+        let counted = mallocs_and_frees_while(|| {
+            for block in &blocks {
+                audio.copy_from_slice(block);
+                host.render(&[], &mut audio).expect("a block within the most");
+            }
+        });
+        (counted, loudest(&audio))
+    })
+    .join()
+    .expect("the render thread ends");
+    assert_eq!(counted, 0);
+    assert!(loudest_last > NEAR_ITS_LEVEL);
 }
 
 #[test]

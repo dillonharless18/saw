@@ -33,8 +33,12 @@ pub fn in_a_helper(id: &str) -> (Helper, InAHelper) {
 }
 
 pub fn an_effect_in_a_helper() -> (Helper, Asker) {
+    an_effect_in_a_helper_loaded_with(FAKE_QUIETER)
+}
+
+pub fn an_effect_in_a_helper_loaded_with(id: &str) -> (Helper, Asker) {
     let (mut helper, asker) = Helper::start(the_helper(), SAMPLE_RATE).expect("the helper starts");
-    assert_eq!(helper.answer(&Request::Load { id: FAKE_QUIETER.to_string() }).expect("the helper answers"), Reply::Loaded);
+    assert_eq!(helper.answer(&Request::Load { id: id.to_string() }).expect("the helper answers"), Reply::Loaded);
     (helper, asker)
 }
 

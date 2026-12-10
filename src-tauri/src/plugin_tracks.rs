@@ -48,9 +48,9 @@ impl From<PluginNotice> for PluginStoppedView {
     }
 }
 
-pub(crate) fn instruments_installed() -> Find {
+pub(crate) fn plugins_installed() -> Find {
     #[cfg(target_os = "macos")]
-    let find: Find = Arc::new(saw_plugin_host::audio_unit::instruments);
+    let find: Find = Arc::new(saw_plugin_host::audio_unit::installed);
     #[cfg(not(target_os = "macos"))]
     let find: Find = Arc::new(Vec::new);
     find

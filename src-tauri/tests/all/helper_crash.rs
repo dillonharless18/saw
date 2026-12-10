@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use saw_core::{Clip, Command, Note, PluginRef, Project, Session, Sound, TimeSignature, TrackId};
 use saw_engine::{AudioProcessor, EngineHandle, Sequence, Stereo, create_engine};
 use saw_lib::plugin_helpers::{HelperStart, PluginHelpers, PluginNotice};
-use saw_plugin_host::{Deadline, Found};
+use saw_plugin_host::{Deadline, Found, PluginKind};
 
 use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FRAMES_A_BEAT, LOUD, SAMPLE_RATE, TWO_CHANNELS, played_back, the_helper};
 
@@ -126,7 +126,7 @@ fn the_notice_names_the_plugin_by_the_name_a_scan_found_it_under() {
     let band = a_fragile_plugin_beside_a_built_in_sound(a_held_tone_and_the_breaking_note());
     let mut playing = playing(&band.project, band.fragile);
     playing.next(2 * FRAMES_A_BEAT);
-    let found = [Found { id: FRAGILE.to_string(), name: "Glass Harp".to_string(), maker: "Fakes".to_string() }];
+    let found = [Found { id: FRAGILE.to_string(), name: "Glass Harp".to_string(), maker: "Fakes".to_string(), kind: PluginKind::Instrument }];
 
     let notices = playing.notices_once_stopped_naming(&band.project, &found);
 

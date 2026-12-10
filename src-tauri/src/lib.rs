@@ -1416,7 +1416,7 @@ pub fn run() {
         grid_step_sent: AtomicU64::default(),
         plugins: Mutex::new(plugin_helpers::PluginHelpers::new(plugin_tracks::live_helper_start(info.sample_rate))),
         scan: Arc::default(),
-        find: plugin_tracks::instruments_installed(),
+        find: plugin_tracks::plugins_installed(),
         sample_rate: info.sample_rate,
     };
     let engine = Arc::clone(&state.engine);

@@ -4,12 +4,12 @@ use std::ptr::{NonNull, null_mut};
 use std::slice;
 
 use objc2_audio_toolbox::{
-    AudioComponentDescription, AudioComponentFindNext, AudioComponentInstanceDispose,
+    AURenderCallbackStruct, AudioComponentDescription, AudioComponentFindNext, AudioComponentInstanceDispose,
     AudioComponentInstanceNew, AudioUnit, AudioUnitGetProperty, AudioUnitInitialize,
     AudioUnitPropertyID, AudioUnitRender, AudioUnitRenderActionFlags, AudioUnitReset,
     AudioUnitScope, AudioUnitSetParameter, AudioUnitSetProperty, AudioUnitUninitialize,
     MusicDeviceMIDIEvent, kAudioUnitProperty_ClassInfo, kAudioUnitProperty_Latency,
-    kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitProperty_StreamFormat,
+    kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitProperty_SetRenderCallback, kAudioUnitProperty_StreamFormat,
     kAudioUnitProperty_TailTime, kAudioUnitScope_Global, kAudioUnitScope_Input,
     kAudioUnitScope_Output,
 };
@@ -23,17 +23,21 @@ use objc2_core_foundation::{
     CFPropertyListFormat, CFRetained,
 };
 
+use super::audio_in::{AudioIn, give_audio_in};
 use super::codes::{ComponentCodes, codes_of, frames_of, interleave, midi_of, offset_within};
+use super::finding::kind_of;
 use super::listening::{Listening, turned};
 use super::window::Window;
-use crate::steps::Edit;
+use crate::found::PluginKind;
 use crate::plugin::{Frame, NoteAt, Plugin, Refused, Setup};
+use crate::steps::Edit;
 
 type OsStatus = i32;
 
 const NO_ERROR: OsStatus = 0;
 const FIRST_ELEMENT: u32 = 0;
 const OUTPUT_BUS: u32 = 0;
+const INPUT_BUS: u32 = 0;
 const CHANNELS: u32 = 2;
 const BYTES_A_SAMPLE: u32 = size_of::<f32>() as u32;
 const BITS_A_BYTE: u32 = 8;
@@ -54,6 +58,8 @@ pub struct AudioUnitPlugin {
     left: Box<[f32]>,
     right: Box<[f32]>,
     list: StereoBufferList,
+    audio_in: NonNull<AudioIn>,
+    takes_audio_in: bool,
     sample_time: f64,
     initialised: bool,
     listening: Option<Listening>,
@@ -153,6 +159,8 @@ impl AudioUnitPlugin {
                 number_buffers: CHANNELS,
                 buffers: [empty_buffer(), empty_buffer()],
             },
+            audio_in: NonNull::from(Box::leak(Box::new(AudioIn::holding(setup.most_frames_a_block)))),
+            takes_audio_in: kind_of(codes) == Some(PluginKind::Effect),
             sample_time: 0.0,
             initialised: false,
             listening: None,
@@ -181,6 +189,9 @@ impl AudioUnitPlugin {
             "play stereo float at this sample rate",
         )?;
         let _an_instrument_has_no_input = self.set_property(kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, &format);
+        if self.takes_audio_in {
+            succeeded(self.feed_audio_in(), "take audio in")?;
+        }
         let most = u32::try_from(self.most_frames).unwrap_or(u32::MAX);
         succeeded(
             self.set_property(kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, &most),
@@ -189,6 +200,20 @@ impl AudioUnitPlugin {
         succeeded(unsafe { AudioUnitInitialize(self.unit) }, "initialise")?;
         self.initialised = true;
         Ok(())
+    }
+
+    fn feed_audio_in(&self) -> OsStatus {
+        let callback = AURenderCallbackStruct { inputProc: Some(give_audio_in), inputProcRefCon: self.audio_in.as_ptr().cast::<c_void>() };
+        unsafe {
+            AudioUnitSetProperty(
+                self.unit,
+                kAudioUnitProperty_SetRenderCallback,
+                kAudioUnitScope_Input,
+                INPUT_BUS,
+                (&raw const callback).cast::<c_void>(),
+                u32::try_from(size_of::<AURenderCallbackStruct>()).unwrap_or(u32::MAX),
+            )
+        }
     }
 
     fn set_property<T>(&self, id: AudioUnitPropertyID, scope: AudioUnitScope, value: &T) -> OsStatus {
@@ -261,6 +286,7 @@ impl Plugin for AudioUnitPlugin {
             return;
         }
         self.send(notes, frames);
+        unsafe { self.audio_in.as_mut() }.take(out);
         if self.rendered_into_channels(frames) {
             interleave(self.channel(0, frames), self.channel(1, frames), out);
         } else {
@@ -329,5 +355,6 @@ impl Drop for AudioUnitPlugin {
             let _an_ending_has_nothing_to_report = unsafe { AudioUnitUninitialize(self.unit) };
         }
         let _a_disposal_has_nothing_to_report = unsafe { AudioComponentInstanceDispose(self.unit) };
+        drop(unsafe { Box::from_raw(self.audio_in.as_ptr()) });
     }
 }

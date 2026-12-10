@@ -75,3 +75,10 @@ pub fn interleave(left: &[f32], right: &[f32], out: &mut [Frame]) {
         };
     }
 }
+
+pub fn deinterleave(audio: &[Frame], left: &mut [f32], right: &mut [f32]) {
+    for ((frame, left), right) in audio.iter().zip(left.iter_mut()).zip(right.iter_mut()) {
+        *left = frame.left;
+        *right = frame.right;
+    }
+}

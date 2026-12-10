@@ -90,7 +90,11 @@ pub(crate) fn app_state_on(mut handle: EngineHandle, keyboard: FakeKeyboard, ses
 }
 
 pub(crate) fn dls_found() -> saw_plugin_host::Found {
-    saw_plugin_host::Found { id: "au:aumu:dls :appl".to_string(), name: "DLSMusicDevice".to_string(), maker: "Apple".to_string() }
+    saw_plugin_host::Found { id: "au:aumu:dls :appl".to_string(), name: "DLSMusicDevice".to_string(), maker: "Apple".to_string(), kind: saw_plugin_host::PluginKind::Instrument }
+}
+
+pub(crate) fn lowpass_found() -> saw_plugin_host::Found {
+    saw_plugin_host::Found { id: "au:aufx:lpas:appl".to_string(), name: "AULowpass".to_string(), maker: "Apple".to_string(), kind: saw_plugin_host::PluginKind::Effect }
 }
 
 pub(crate) fn settings_asked(changed: serde_json::Value) -> SettingsAsked {

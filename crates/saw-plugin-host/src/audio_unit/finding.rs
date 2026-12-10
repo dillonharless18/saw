@@ -2,13 +2,13 @@ use std::ptr::{NonNull, null, null_mut};
 
 use objc2_audio_toolbox::{
     AudioComponent, AudioComponentCopyName, AudioComponentDescription, AudioComponentFindNext,
-    AudioComponentGetDescription, kAudioUnitType_MusicDevice,
+    AudioComponentGetDescription, kAudioUnitType_Effect, kAudioUnitType_MusicDevice,
 };
 use objc2_core_foundation::{CFRetained, CFString};
 
 use super::FORMAT;
 use super::codes::{ComponentCodes, code_text};
-use crate::found::Found;
+use crate::found::{Found, PluginKind};
 
 const NO_ERROR: i32 = 0;
 const MAKER_SEPARATOR: &str = ":";
@@ -26,9 +26,15 @@ pub fn maker_and_name(full: &str, codes: ComponentCodes) -> (String, String) {
     }
 }
 
+pub fn kind_of(codes: ComponentCodes) -> Option<PluginKind> {
+    [(kAudioUnitType_MusicDevice, PluginKind::Instrument), (kAudioUnitType_Effect, PluginKind::Effect)]
+        .into_iter()
+        .find_map(|(kind, plugin_kind)| (kind == codes.kind).then_some(plugin_kind))
+}
+
 pub fn found_as(codes: ComponentCodes, full_name: &str) -> Option<Found> {
     let (maker, name) = maker_and_name(full_name, codes);
-    Some(Found { id: id_of(codes)?, name, maker })
+    Some(Found { id: id_of(codes)?, name, maker, kind: kind_of(codes)? })
 }
 
 fn every_kind_of(kind: u32) -> AudioComponentDescription {
@@ -54,8 +60,8 @@ fn full_name_of(component: AudioComponent) -> String {
     }
 }
 
-pub fn instruments() -> Vec<Found> {
-    every_installed(kAudioUnitType_MusicDevice)
+pub fn installed() -> Vec<Found> {
+    [kAudioUnitType_MusicDevice, kAudioUnitType_Effect].into_iter().flat_map(every_installed).collect()
 }
 
 fn every_installed(kind: u32) -> Vec<Found> {

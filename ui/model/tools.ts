@@ -652,7 +652,9 @@ export function copyBarsTool(
               "when they asked (their message lists them), placed as paste places them: the earliest keeps its offset from " +
               "the Grid step it starts in, copies go back to back as Duplicate spaces them (the selection's length rounded up " +
               'to whole Grid steps), on the selection\'s own track, on top. With "selection", from_start_bar and from_end_bar ' +
-              'are 0, every_track is false, track is "" or the selection\'s track, and on_top is true.',
+              'are 0, every_track is false, track is "" or the selection\'s track, and on_top is true. The place aimed at is snapped down ' +
+              "to the Grid step, as paste snaps the playhead, so with a coarse Grid a beat can land earlier: the result names where the copies went. " +
+              "It copies the selected notes as they are in the music, not as a proposal of yours would change them.",
           },
           track: {
             type: "string",
@@ -713,13 +715,13 @@ export function copyBarsTool(
     },
     async run(input) {
       const asked = await fromCore(askedOf(bridge, "copy_bars", input));
-      const { extend, source, ...copy } = asked;
-      const into = joinedProposal(proposals, extend);
+      const into = joinedProposal(proposals, asked.extend);
       const proposed = ({ project }: WriteResult) => onProposed(project);
-      if (source === "selection") {
+      if (asked.source === "selection") {
         const notes = requested(notesToCopy(asked, now.selected(), now.gridTicks()));
         return summaryOnceDone(bridge.copyNotes({ ...notes, into }), proposed);
       }
+      const { extend: _extend, source: _source, ...copy } = asked;
       return summaryOnceDone(bridge.copyBars({ ...copy, into }), proposed);
     },
   };

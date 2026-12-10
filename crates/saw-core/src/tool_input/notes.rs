@@ -157,13 +157,7 @@ fn selection_breach(fields: Fields) -> Option<&'static str> {
 }
 
 fn selection_copy_asked(fields: Fields) -> Option<CopyAsked> {
-    Some(CopyAsked {
-        source: CopySource::Selection,
-        track: fields.named_if_given("track")?,
-        from_start_bar: 0,
-        from_end_bar: 0,
-        ..to_where_and_how(fields)?
-    })
+    copied_to(fields, CopySource::Selection, fields.named_if_given("track")?, (0, 0))
 }
 
 fn track_unless_every_track(fields: Fields) -> Option<Option<String>> {
@@ -176,20 +170,16 @@ fn track_unless_every_track(fields: Fields) -> Option<Option<String>> {
 }
 
 fn copy_asked(fields: Fields) -> Option<CopyAsked> {
-    Some(CopyAsked {
-        track: track_unless_every_track(fields)?,
-        from_start_bar: fields.needed("from_start_bar", bar_number)?,
-        from_end_bar: fields.needed("from_end_bar", bar_number)?,
-        ..to_where_and_how(fields)?
-    })
+    let bars_copied = (fields.needed("from_start_bar", bar_number)?, fields.needed("from_end_bar", bar_number)?);
+    copied_to(fields, CopySource::Bars, track_unless_every_track(fields)?, bars_copied)
 }
 
-fn to_where_and_how(fields: Fields) -> Option<CopyAsked> {
+fn copied_to(fields: Fields, source: CopySource, track: Option<String>, (from_start_bar, from_end_bar): (u32, u32)) -> Option<CopyAsked> {
     Some(CopyAsked {
-        source: CopySource::Bars,
-        track: None,
-        from_start_bar: 0,
-        from_end_bar: 0,
+        source,
+        track,
+        from_start_bar,
+        from_end_bar,
         to_start_bar: fields.needed("to_start_bar", bar_number)?,
         to_beat: fields.optional("to_beat", beat_or_bar_line)?.unwrap_or(AT_THE_BAR_LINE),
         times: fields.needed("times", |value| whole_in(value, 1, MAX_BARS))? as u32,

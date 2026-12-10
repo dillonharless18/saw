@@ -212,6 +212,12 @@ impl fmt::Display for TransformError {
 impl std::error::Error for TransformError {}
 
 impl Project {
+    pub(crate) fn notes_referred_to(&self, refs: &[NoteRef]) -> Option<Vec<TimelineNote>> {
+        let mut notes = referred_to(self.timeline_notes(), refs)?;
+        keep_where_first_heard(&mut notes);
+        Some(notes)
+    }
+
     pub(crate) fn transformed(&self, target: TransformTarget, transform: Transform) -> Result<Variation, TransformError> {
         transform.refused_whatever_the_notes()?;
         let notes = self.targeted(target)?;
@@ -436,15 +442,7 @@ fn referred_to(on_timeline: Vec<TimelineNote>, refs: &[NoteRef]) -> Option<Vec<T
         return None;
     }
     let wanted: HashSet<&NoteRef> = refs.iter().collect();
-    let mut notes: Vec<TimelineNote> = on_timeline.into_iter().filter(|n| wanted.contains(&n.id)).collect();
-    keep_where_first_heard(&mut notes);
-    Some(notes)
-}
-
-impl Project {
-    pub(crate) fn notes_referred_to(&self, refs: &[NoteRef]) -> Option<Vec<TimelineNote>> {
-        referred_to(self.timeline_notes(), refs)
-    }
+    Some(on_timeline.into_iter().filter(|n| wanted.contains(&n.id)).collect())
 }
 
 fn keep_where_first_heard(notes: &mut Vec<TimelineNote>) {

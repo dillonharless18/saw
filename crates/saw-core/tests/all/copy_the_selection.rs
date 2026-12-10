@@ -98,8 +98,8 @@ fn a_copy_that_would_overlap_the_selections_own_stretch_is_refused_in_words() {
     assert!(matches!(refused, CopyError::OntoTheSelection { .. }), "{refused:?}");
     assert_eq!(
         refused.to_string(),
-        "nothing was copied: the copies would fill the stretch from 2.2.060 up to 2.3.540, which overlaps the selection \
-         itself (the stretch from 2.1.060 up to 2.2.540). Copy it to a place that starts after the selection ends, or to \
+        "nothing was copied: the copies would fill the stretch from 2.2.060 up to 2.3.360, which overlaps the selection \
+         itself (the stretch from 2.1.060 up to 2.2.360). Copy it to a place that starts after the selection ends, or to \
          copies that end before it starts."
     );
     assert!(session.proposal().is_none());
@@ -146,4 +146,17 @@ fn a_copy_past_the_end_of_the_project_is_refused() {
     let refused = session.copy_notes(copy_of(&notes, 8, 4, 1)).unwrap_err();
 
     assert!(matches!(refused, CopyError::BeyondProject { .. }), "{refused:?}");
+}
+
+#[test]
+fn a_copy_whose_notes_end_inside_the_project_is_made_though_its_spacing_runs_past_the_end() {
+    let Selected { mut session, synth, notes, .. } = eight_bars_with_c4_and_e4_selected_from_2_1_060();
+    let c4_alone = [notes[0]];
+    let a_half_note = NonZeroU64::new(2 * QUARTER).unwrap();
+    let at_8_3_060 = 7 * BAR + 2 * QUARTER + 60;
+
+    let copied = session.copy_notes(NotesCopy { grid_ticks: a_half_note, ..copy_of(&c4_alone, 8, 3, 1) }).unwrap();
+    session.accept(copied.id).unwrap();
+
+    assert!(starts_on(&session, synth).contains(&(C4, at_8_3_060)), "the C4 ends 900 ticks before the end, as paste would put it");
 }

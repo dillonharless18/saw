@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -14,6 +14,7 @@ afterEach(cleanup);
 
 const BAR_3 = 2 * 3_840;
 const SIXTEENTH = 240;
+const EIGHTH = 480;
 
 const copyToBar3: ToolCall = {
   id: "c1",
@@ -41,5 +42,20 @@ describe("Claude copying the selection", () => {
     ]);
     const card = await screen.findByRole("group", { name: "Proposed change" });
     expect(card.closest("[data-entry]")?.textContent).toContain("I copied it to bar 3.");
+  });
+
+  it("places the copy by the Grid step the user has when Claude copies it", async () => {
+    const bridge = createFakeBridge(project);
+    const provider = createScriptedProvider(asks(copyToBar3), says("I copied it to bar 3."));
+    const canvas = await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
+    const user = userEvent.setup();
+    await click(canvas, onLow);
+    await user.selectOptions(screen.getByLabelText("Grid"), String(EIGHTH));
+
+    await user.click(await screen.findByLabelText("Ask Claude"));
+    await user.keyboard("copy this to bar 3{Enter}");
+    await screen.findByText("I copied it to bar 3.");
+
+    expect(bridge.copyNotesCalls.map((copy) => copy.gridTicks)).toEqual([EIGHTH]);
   });
 });

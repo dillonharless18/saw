@@ -973,7 +973,7 @@ fn selection_laid_out(selected: &[TimelineNote], grid: NonZeroU64, aimed_at: u64
     let end = selected.iter().map(|n| n.start_tick.saturating_add(n.duration_ticks)).max().unwrap_or(earliest);
     let apart = (end - earliest).div_ceil(grid).max(1).saturating_mul(grid);
     let first = (aimed_at - aimed_at % grid).saturating_add(earliest % grid);
-    CopySpan::laid_out(earliest..earliest.saturating_add(apart), first, apart, times, latest_end)
+    CopySpan::laid_out(earliest..end, first, apart, times, latest_end)
 }
 
 impl CopySpan {

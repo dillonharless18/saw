@@ -241,7 +241,7 @@ fn replace_with_opened(state: &AppState, project: Project, folder: &Path) -> Res
     Ok(OpenedSession { view, notice })
 }
 
-fn audio_read_for(project: &Project, folder: &Path, sample_rate: u32) -> AudioPool {
+pub(crate) fn audio_read_for(project: &Project, folder: &Path, sample_rate: u32) -> AudioPool {
     let pool = AudioPool::new(sample_rate);
     let found = audio_files(project).into_iter().map(|file| (file, storage::audio_file_to_read(folder, file)));
     let (to_read, _refused) = grouped_by_file(found);

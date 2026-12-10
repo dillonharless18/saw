@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use saw_core::export::{StemToWrite, export_file, export_midi, instrument_stems, midi_file_name};
 use saw_core::storage::{self, StorageError, UNTITLED};
 use saw_core::Project;
-use saw_engine::{MOST_FRAMES_A_WAV_FILE_HOLDS, RENDER_SAMPLE_RATE, WavFileWriter, most_frames_a_stem_runs, render_stem_into};
+use saw_engine::{AudioRegion, MOST_FRAMES_A_WAV_FILE_HOLDS, RENDER_SAMPLE_RATE, WavFileWriter, most_frames_a_stem_runs, render_stem_into};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_dialog::DialogExt;
 
@@ -127,20 +127,20 @@ impl Drop for RenderedStems {
     }
 }
 
-fn rendered_beside(folder: &Path, project: &Project, stem: StemToWrite) -> Result<RenderedStem, StorageError> {
+fn rendered_beside(folder: &Path, project: &Project, regions: &[AudioRegion], stem: StemToWrite) -> Result<RenderedStem, StorageError> {
     let mut frames = 0;
     let rendered = export_file(folder, &format!("{}{RENDERING_SUFFIX}", stem.file_name), |unfinished| {
         let mut wav = WavFileWriter::create(unfinished, RENDER_SAMPLE_RATE)?;
-        frames = render_stem_into(project, stem.track, &[], |block| wav.put(block))?;
+        frames = render_stem_into(project, stem.track, regions, |block| wav.put(block))?;
         wav.finish()
     })?;
     Ok(RenderedStem { file_name: stem.file_name, rendered, frames })
 }
 
-fn rendered_stems(folder: &Path, project: &Project) -> Result<RenderedStems, StorageError> {
+fn rendered_stems(folder: &Path, project: &Project, regions: &[AudioRegion]) -> Result<RenderedStems, StorageError> {
     let mut rendered = RenderedStems(Vec::new());
     for stem in instrument_stems(project) {
-        rendered.0.push(rendered_beside(folder, project, stem)?);
+        rendered.0.push(rendered_beside(folder, project, regions, stem)?);
     }
     Ok(rendered)
 }
@@ -163,7 +163,7 @@ fn run_export(job: ExportJob, put: impl Fn(&Path, u64, &Path) -> io::Result<()>)
         return Err(too_long_words(project_name));
     }
     export_midi(folder, project, project_name).map_err(failed)?;
-    let stems = rendered_stems(folder, project).map_err(failed)?;
+    let stems = rendered_stems(folder, project, &[]).map_err(failed)?;
     let longest = stems.longest();
     for stem in stems.each() {
         export_file(folder, &stem.file_name, |unfinished| put(&stem.rendered, longest - stem.frames, unfinished)).map_err(failed)?;

@@ -33,6 +33,7 @@ mod outside_apps;
 #[cfg(target_os = "macos")]
 pub mod plugin_helper;
 pub mod plugin_helpers;
+pub mod plugin_scan;
 mod plugin_tracks;
 #[cfg(test)]
 mod mic_permission;
@@ -73,6 +74,8 @@ struct AppState {
     exporting: Arc<AtomicBool>,
     grid_step_sent: AtomicU64,
     plugins: Mutex<plugin_helpers::PluginHelpers>,
+    scan: Arc<Mutex<plugin_scan::PluginScan>>,
+    find: plugin_scan::Find,
     sample_rate: u32,
 }
 
@@ -689,6 +692,10 @@ enum CommandDto {
         track_id: u32,
         sound: String,
     },
+    SetTrackPlugin {
+        track_id: u32,
+        plugin_id: Option<String>,
+    },
     SetTrackPan {
         track_id: u32,
         pan: i8,
@@ -830,6 +837,10 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::SetTrackSound { track_id, sound } => Command::SetTrackSound {
                 track: TrackId(track_id),
                 sound: sound_called(&sound)?,
+            },
+            CommandDto::SetTrackPlugin { track_id, plugin_id } => Command::SetTrackInstrument {
+                track: TrackId(track_id),
+                instrument: plugin_id.map(|id| saw_core::PluginRef { id, state: Vec::new() }),
             },
             CommandDto::SetGlideTime { track_id, ms } => Command::SetGlideTime { track: TrackId(track_id), ms },
             CommandDto::SetTrackPan { track_id, pan } => Command::SetTrackPan { track: TrackId(track_id), pan },
@@ -1404,6 +1415,8 @@ pub fn run() {
         exporting: Arc::default(),
         grid_step_sent: AtomicU64::default(),
         plugins: Mutex::new(plugin_helpers::PluginHelpers::new(plugin_tracks::live_helper_start(info.sample_rate))),
+        scan: Arc::default(),
+        find: plugin_tracks::instruments_installed(),
         sample_rate: info.sample_rate,
     };
     let engine = Arc::clone(&state.engine);
@@ -1424,6 +1437,7 @@ pub fn run() {
             keyboard::spawn_keyboard_watcher(app.handle().clone());
             dictating::spawn_dictation_listener(app.handle().clone());
             plugin_tracks::spawn_plugin_watcher(app.handle().clone());
+            plugin_tracks::start_scan(app.handle());
             outside_apps::start_as_kept(app.handle());
             Ok(())
         })
@@ -1432,6 +1446,8 @@ pub fn run() {
             plugin_tracks::restart_plugin,
             plugin_tracks::open_plugin_window,
             plugin_tracks::settle_plugins,
+            plugin_tracks::plugins,
+            plugin_tracks::rescan_plugins,
             recorder::record,
             dictating::start_dictation,
             dictating::stop_dictation,
@@ -1789,6 +1805,35 @@ mod tests {
                 sound: Sound::DrumKit,
             })
         );
+    }
+
+    #[test]
+    fn a_track_is_given_the_plugin_the_page_picks_with_no_state_yet_or_has_its_plugin_cleared() {
+        assert_eq!(
+            edit(r#"{"type":"setTrackPlugin","trackId":1,"pluginId":"au:aumu:dls :appl"}"#),
+            Ok(Command::SetTrackInstrument {
+                track: TrackId(1),
+                instrument: Some(saw_core::PluginRef { id: "au:aumu:dls :appl".to_string(), state: Vec::new() }),
+            })
+        );
+        assert_eq!(edit(r#"{"type":"setTrackPlugin","trackId":1,"pluginId":null}"#), Ok(Command::SetTrackInstrument { track: TrackId(1), instrument: None }));
+    }
+
+    #[test]
+    fn picking_a_built_in_sound_on_a_plugin_track_clears_the_plugin_in_the_same_undo_step() {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        let track = project.add_track_playing("Piano", Sound::Synth);
+        let mut session = Session::new(project);
+        let picked = r#"[{"type":"setTrackPlugin","trackId":TRACK,"pluginId":"au:aumu:dls :appl"}]"#.replace("TRACK", &track.0.to_string());
+        session.edit(commands_read(serde_json::from_str(&picked).expect("the page's words")).expect("an edit")).expect("the plugin is set");
+        let cleared = r#"[{"type":"setTrackPlugin","trackId":TRACK,"pluginId":null},{"type":"setTrackSound","trackId":TRACK,"sound":"bass"}]"#.replace("TRACK", &track.0.to_string());
+        session.edit(commands_read(serde_json::from_str(&cleared).expect("the page's words")).expect("an edit")).expect("the sound is set");
+        let now = |session: &Session| track_of(session.project(), track).map(|t| (t.instrument.as_ref().map(|p| p.id.clone()), t.sound()));
+        assert_eq!(now(&session), Some((None, Some(Sound::Bass))));
+
+        session.undo().expect("one step back");
+
+        assert_eq!(now(&session), Some((Some("au:aumu:dls :appl".to_string()), Some(Sound::Synth))));
     }
 
     #[test]

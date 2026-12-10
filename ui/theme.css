@@ -595,6 +595,15 @@ button:disabled {
   white-space: nowrap;
 }
 
+.track-plugin-missing {
+  flex: none;
+  padding: 0 4px;
+  border: 1px dashed var(--recording);
+  border-radius: 2px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .track-add {
   align-self: flex-start;
 }

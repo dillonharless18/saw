@@ -33,6 +33,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     restVolume: REST_VOLUME,
     proposed: [],
     sounds: SOUNDS,
+    plugins: { scanning: false, found: [], missing: [] },
     lengthTicks: emptyProject.lengthTicks,
     ticksPerBar: BAR,
     selectedClip: null,
@@ -77,10 +78,11 @@ describe("a track's row", () => {
     const menu = inRow("Bass").getByRole("combobox", { name: "Bass: sound" }) as HTMLSelectElement;
 
     expect(menu.value).toBe("bass");
-    expect(menu.title).toBe("What Bass plays its notes with.");
-    expect([...menu.options].map((option) => option.textContent)).toEqual(SOUNDS.map((sound) => sound.name));
+    expect(menu.title).toBe("What Bass plays its notes with: a built-in sound, or a plugin.");
+    const builtIn = [...menu.options].filter((option) => option.parentElement === menu);
+    expect(builtIn.map((option) => option.textContent)).toEqual(SOUNDS.map((sound) => sound.name));
     await userEvent.setup().selectOptions(menu, "synth");
-    expect(onSound).toHaveBeenCalledWith(BASS, "synth");
+    expect(onSound).toHaveBeenCalledWith(expect.objectContaining({ id: BASS }), { kind: "sound", sound: "synth" });
   });
 
   it("mutes and solos, saying what each does now", async () => {

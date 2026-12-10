@@ -3,6 +3,14 @@ import { listen } from "@tauri-apps/api/event";
 
 export type PluginStopped = { track: TrackId; notice: string };
 
+export type FoundPlugin = { id: string; name: string; maker: string };
+
+export interface PluginsView {
+  scanning: boolean;
+  found: FoundPlugin[];
+  missing: TrackId[];
+}
+
 export type Tick = number;
 
 export type Pitch = number;
@@ -512,6 +520,7 @@ export type EditCommand =
   | { type: "setKey"; key: KeyChoice | null }
   | { type: "renameTrack"; trackId: TrackId; name: string }
   | { type: "setTrackSound"; trackId: TrackId; sound: Sound }
+  | { type: "setTrackPlugin"; trackId: TrackId; pluginId: string | null }
   | { type: "setGlideTime"; trackId: TrackId; ms: number }
   | { type: "setTrackPan"; trackId: TrackId; pan: number }
   | { type: "setTrackSend"; trackId: TrackId; send: number }
@@ -574,6 +583,9 @@ export interface Bridge {
   openPluginWindow(trackId: TrackId): Promise<void>;
   settlePlugins(): Promise<ProjectView>;
   onPluginEdited(callback: (project: ProjectView) => void): Unsubscribe;
+  plugins(): Promise<PluginsView>;
+  rescanPlugins(): Promise<PluginsView>;
+  onPluginsChanged(callback: (plugins: PluginsView) => void): Unsubscribe;
   pickAudio(): Promise<AudioPicked | null>;
   importAudio(pick: AudioPick, trackId: TrackId | null, bar: number): Promise<EditResult>;
   audioPeaks(fileKey: AudioFileKey): Promise<PeaksView | null>;
@@ -696,6 +708,9 @@ export const tauriBridge: Bridge = {
   openPluginWindow: (trackId) => invoke<void>("open_plugin_window", { track: trackId }),
   settlePlugins: () => invoke<ProjectView>("settle_plugins"),
   onPluginEdited: (callback) => subscribe<ProjectView>("plugin-edited", callback),
+  plugins: () => invoke<PluginsView>("plugins"),
+  rescanPlugins: () => invoke<PluginsView>("rescan_plugins"),
+  onPluginsChanged: (callback) => subscribe<PluginsView>("plugins-changed", callback),
   pickAudio: () => invoke<AudioPicked | null>("pick_audio"),
   importAudio: (pick, trackId, bar) => invoke<EditResult>("import_audio", { pick, trackId, bar }),
   audioPeaks: (fileKey) => invoke<PeaksView | null>("audio_peaks", { fileKey }),

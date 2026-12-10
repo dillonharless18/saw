@@ -1,0 +1,56 @@
+import type { FoundPlugin, HandStep, PluginsView, Sound, TrackView } from "./bridge";
+
+export const RESCAN_PLUGINS = "rescan plugins";
+const PLUGIN = "plugin:";
+
+export type SoundChoice = { kind: "sound"; sound: Sound } | { kind: "plugin"; id: string } | { kind: "rescan" };
+
+export const soundValue = (sound: Sound) => sound;
+
+export const pluginValue = (id: string) => `${PLUGIN}${id}`;
+
+export const valueOf = (track: Pick<TrackView, "sound" | "plugin">) =>
+  track.plugin === null ? soundValue(track.sound) : pluginValue(track.plugin);
+
+export function choiceOf(value: string): SoundChoice {
+  if (value.startsWith(PLUGIN)) return { kind: "plugin", id: value.slice(PLUGIN.length) };
+  if (value === RESCAN_PLUGINS) return { kind: "rescan" };
+  return { kind: "sound", sound: value };
+}
+
+export const pluginLabel = (plugin: FoundPlugin) => `${plugin.name} (${plugin.maker})`;
+
+export const pluginIsMissing = (track: Pick<TrackView, "id" | "plugin">, plugins: PluginsView) =>
+  track.plugin !== null && plugins.missing.includes(track.id);
+
+export interface PluginOption {
+  id: string;
+  label: string;
+}
+
+export function pluginOptions(track: Pick<TrackView, "id" | "plugin">, plugins: PluginsView): PluginOption[] {
+  const missing = pluginIsMissing(track, plugins);
+  const found = plugins.found.map((plugin) => ({
+    id: plugin.id,
+    label: missing && plugin.id === track.plugin ? `${pluginLabel(plugin)} (missing)` : pluginLabel(plugin),
+  }));
+  const own = track.plugin;
+  if (own === null || found.some((option) => option.id === own)) return found;
+  return [...found, { id: own, label: missing ? `${own} (missing)` : own }];
+}
+
+export const pluginsLine = (plugins: PluginsView): string | null => {
+  if (plugins.scanning) return "Looking for plugins…";
+  return plugins.found.length === 0 ? "No plugins found" : null;
+};
+
+export function soundPicked(track: Pick<TrackView, "id" | "plugin">, sound: Sound): HandStep {
+  const command = { type: "setTrackSound", trackId: track.id, sound } as const;
+  if (track.plugin === null) return { type: "command", command };
+  return { type: "commands", commands: [{ type: "setTrackPlugin", trackId: track.id, pluginId: null }, command] };
+}
+
+export const pluginPicked = (track: Pick<TrackView, "id">, id: string): HandStep => ({
+  type: "command",
+  command: { type: "setTrackPlugin", trackId: track.id, pluginId: id },
+});

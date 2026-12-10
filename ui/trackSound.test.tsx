@@ -52,7 +52,8 @@ describe("a track's sound menu", () => {
     expect(menu("Synth: sound").value).toBe("synth");
     expect(menu("Bass: sound").value).toBe("bass");
     expect(menu("Drums: sound").value).toBe("drums");
-    expect(offered("Synth: sound")).toEqual(SOUNDS.map((sound) => sound.name));
+    const builtIn = [...menu("Synth: sound").options].filter((option) => option.parentElement === menu("Synth: sound")).map((option) => option.text);
+    expect(builtIn).toEqual(SOUNDS.map((sound) => sound.name));
   });
 
   it("asks the core to change the sound, and shows what comes back", async () => {

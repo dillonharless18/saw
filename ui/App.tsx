@@ -40,6 +40,7 @@ import { KeyboardStatus } from "./KeyboardStatus";
 import { keyPressOf, textIsSelectedOnPage } from "./keyPress";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
+import { pluginPicked, soundPicked, type SoundChoice } from "./soundMenu";
 import { masterSlider } from "./masterSlider";
 import { reverbSliders } from "./reverbSliders";
 import { useLiveSlider } from "./useLiveSlider";
@@ -108,6 +109,7 @@ import {
   type NoteView,
   type PadView,
   type PluginStopped,
+  type PluginsView,
   type ProjectView,
   type RecordInput,
   type TransportView,
@@ -119,6 +121,7 @@ import {
   type Selected,
   type SetAsideView,
   type TrackId,
+  type TrackView,
 } from "./bridge";
 
 const DEFAULT_GRID = 240;
@@ -145,6 +148,7 @@ const TRACK_NOT_RENAMED = "Could not rename the track";
 const TRACK_NOT_DELETED = "Could not delete the track";
 const TRACK_NOT_DUPLICATED = "Could not duplicate the track";
 const SOUND_NOT_CHANGED = "Could not change the sound";
+const NO_PLUGINS_YET: PluginsView = { scanning: true, found: [], missing: [] };
 const GLIDE_NOT_CHANGED = "Could not change the glide time";
 const TRACK_NOT_CHANGED = "Could not change the track";
 const METRONOME_NOT_SWITCHED = "Could not switch the metronome";
@@ -407,6 +411,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const projectName = savedAs ?? UNTITLED;
   const [notice, setNotice] = useState<string | null>(null);
   const [pluginStopped, setPluginStopped] = useState<PluginStopped | null>(null);
+  const [plugins, setPlugins] = useState<PluginsView>(NO_PLUGINS_YET);
   const unsaved = hasUnsavedWork(project, conversationWaitingForFirstSave);
   useEffect(() => {
     const title = windowTitle(projectName, unsaved);
@@ -579,6 +584,20 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge],
   );
   useEffect(() => bridge.onPluginEdited(setWhole), [bridge]);
+  useEffect(() => {
+    const unsubscribe = bridge.onPluginsChanged(setPlugins);
+    bridge
+      .plugins()
+      .then(setPlugins)
+      .catch((error) => setNotice(messageOf(error)));
+    return unsubscribe;
+  }, [bridge]);
+  const rescanPlugins = useCallback(() => {
+    bridge
+      .rescanPlugins()
+      .then(setPlugins)
+      .catch((error) => setNotice(messageOf(error)));
+  }, [bridge]);
   const openPlugin = useCallback(
     (trackId: number) => {
       bridge.openPluginWindow(trackId).catch((error) => setNotice(messageOf(error)));
@@ -854,10 +873,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   );
 
   const setTrackSound = useCallback(
-    (trackId: number, sound: Sound) => {
-      editOrSay({ type: "setTrackSound", trackId, sound }, SOUND_NOT_CHANGED);
+    (track: TrackView, choice: SoundChoice) => {
+      if (choice.kind === "rescan") return rescanPlugins();
+      const step = choice.kind === "sound" ? soundPicked(track, choice.sound) : pluginPicked(track, choice.id);
+      stepOrSay(step, SOUND_NOT_CHANGED);
     },
-    [editOrSay],
+    [stepOrSay, rescanPlugins],
   );
 
   const setGlideTime = useCallback(
@@ -1441,6 +1462,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               othersShown={whole.othersShown}
               restVolume={whole.restVolume}
               sounds={whole.sounds}
+              plugins={plugins}
               proposed={proposedTracks}
               lengthTicks={whole.lengthTicks}
               ticksPerBar={whole.ticksPerBar}

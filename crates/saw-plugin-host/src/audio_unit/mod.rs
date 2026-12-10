@@ -1,9 +1,11 @@
 mod codes;
+mod finding;
 mod listening;
 mod unit;
 mod window;
 
-pub use codes::{ComponentCodes, codes_of, four_char_code, frames_of, interleave, midi_of, offset_within};
+pub use codes::{ComponentCodes, code_text, codes_of, four_char_code, frames_of, interleave, midi_of, offset_within};
+pub use finding::{found_as, id_of, instruments, maker_and_name};
 pub use unit::AudioUnitPlugin;
 pub use window::pump;
 

@@ -1,0 +1,192 @@
+use std::io;
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+use saw_core::{PluginRef, TrackId};
+use saw_plugin_host::Found;
+use serde::Serialize;
+
+pub type Find = Arc<dyn Fn() -> Vec<Found> + Send + Sync>;
+
+pub const SCAN_THREAD: &str = "plugin scan";
+
+#[derive(Debug, Default)]
+pub struct PluginScan {
+    scanning: bool,
+    found: Vec<Found>,
+}
+
+impl PluginScan {
+    pub fn is_scanning(&self) -> bool {
+        self.scanning
+    }
+
+    pub fn found(&self) -> &[Found] {
+        &self.found
+    }
+
+    fn begun(&mut self) -> bool {
+        !std::mem::replace(&mut self.scanning, true)
+    }
+
+    fn ended(&mut self, found: Vec<Found>) {
+        self.found = found;
+        self.scanning = false;
+    }
+}
+
+pub fn rescan(scan: &Arc<Mutex<PluginScan>>, find: &Find, ended: impl FnOnce() + Send + 'static) -> io::Result<bool> {
+    let begun = scan.lock().map_err(|_| io::Error::other("the plugin scan's lock is poisoned"))?.begun();
+    if !begun {
+        return Ok(false);
+    }
+    let (scanned, find) = (Arc::clone(scan), Arc::clone(find));
+    let spawned = thread::Builder::new().name(SCAN_THREAD.to_string()).spawn(move || {
+        let found = find();
+        if let Ok(mut scan) = scanned.lock() {
+            scan.ended(found);
+        }
+        ended();
+    });
+    if let Err(error) = spawned {
+        if let Ok(mut scan) = scan.lock() {
+            scan.scanning = false;
+        }
+        return Err(error);
+    }
+    Ok(true)
+}
+
+pub fn name_of<'a>(found: &'a [Found], id: &'a str) -> &'a str {
+    found.iter().find(|plugin| plugin.id == id).map_or(id, |plugin| plugin.name.as_str())
+}
+
+pub fn now_found(missing: &[(TrackId, &PluginRef)], found: &[Found]) -> Vec<TrackId> {
+    missing.iter().filter(|(_, plugin)| found.iter().any(|f| f.id == plugin.id)).map(|(track, _)| *track).collect()
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FoundView {
+    id: String,
+    name: String,
+    maker: String,
+}
+
+impl From<&Found> for FoundView {
+    fn from(found: &Found) -> Self {
+        FoundView { id: found.id.clone(), name: found.name.clone(), maker: found.maker.clone() }
+    }
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginsView {
+    scanning: bool,
+    found: Vec<FoundView>,
+    missing: Vec<u32>,
+}
+
+impl PluginsView {
+    pub fn of(scan: &PluginScan, missing: &[TrackId]) -> PluginsView {
+        PluginsView {
+            scanning: scan.is_scanning(),
+            found: scan.found().iter().map(FoundView::from).collect(),
+            missing: missing.iter().map(|track| track.0).collect(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    use super::*;
+    use crate::testing::page_json;
+
+    const A_WHILE: Duration = Duration::from_secs(5);
+
+    fn dls() -> Found {
+        Found { id: "au:aumu:dls :appl".to_string(), name: "DLSMusicDevice".to_string(), maker: "Apple".to_string() }
+    }
+
+    fn plugin(id: &str) -> PluginRef {
+        PluginRef { id: id.to_string(), state: vec![7] }
+    }
+
+    #[test]
+    fn a_plugin_is_called_by_its_scanned_name_or_else_by_its_id() {
+        let found = [dls()];
+        assert_eq!(name_of(&found, "au:aumu:dls :appl"), "DLSMusicDevice");
+        assert_eq!(name_of(&found, "au:aumu:choi:none"), "au:aumu:choi:none");
+    }
+
+    #[test]
+    fn a_missing_plugin_a_scan_now_finds_is_to_be_started_again() {
+        let (dls_plugin, choir) = (plugin("au:aumu:dls :appl"), plugin("au:aumu:choi:none"));
+        assert_eq!(now_found(&[(TrackId(1), &dls_plugin), (TrackId(2), &choir)], &[dls()]), vec![TrackId(1)]);
+    }
+
+    #[test]
+    fn the_page_is_told_whether_a_scan_runs_what_it_found_and_which_tracks_miss_their_plugin() {
+        let scan = PluginScan { scanning: true, found: vec![dls()] };
+        assert_eq!(
+            page_json(PluginsView::of(&scan, &[TrackId(3)])),
+            serde_json::json!({
+                "scanning": true,
+                "found": [{ "id": "au:aumu:dls :appl", "name": "DLSMusicDevice", "maker": "Apple" }],
+                "missing": [3],
+            })
+        );
+    }
+
+    struct Held {
+        scan: Arc<Mutex<PluginScan>>,
+        let_go: mpsc::Sender<()>,
+        ran_on: mpsc::Receiver<Option<String>>,
+        ended: mpsc::Receiver<()>,
+    }
+
+    fn a_scan_held_until_let_go() -> (Held, bool) {
+        let scan = Arc::new(Mutex::new(PluginScan::default()));
+        let (let_go, held) = mpsc::channel();
+        let (tell, ran_on) = mpsc::channel();
+        let held = Mutex::new(held);
+        let find: Find = Arc::new(move || {
+            tell.send(thread::current().name().map(str::to_string)).expect("the test listens");
+            held.lock().expect("one finder at a time").recv_timeout(A_WHILE).expect("the test lets the scan go");
+            vec![dls()]
+        });
+        let (told_ended, ended) = mpsc::channel();
+        let begun = rescan(&scan, &find, move || told_ended.send(()).expect("the test listens")).expect("the scan's thread starts");
+        (Held { scan, let_go, ran_on, ended }, begun)
+    }
+
+    #[test]
+    fn a_scan_runs_on_its_own_thread_and_rescan_returns_while_it_runs() {
+        let (held, begun) = a_scan_held_until_let_go();
+
+        assert!(begun);
+        assert_eq!(held.ran_on.recv_timeout(A_WHILE).expect("the finder runs"), Some(SCAN_THREAD.to_string()));
+        assert!(held.scan.lock().expect("the scan's lock is free while it runs").is_scanning());
+
+        held.let_go.send(()).expect("the finder waits");
+        held.ended.recv_timeout(A_WHILE).expect("the scan ends");
+        let scan = held.scan.lock().expect("the lock");
+        assert!(!scan.is_scanning());
+        assert_eq!(scan.found(), [dls()]);
+    }
+
+    #[test]
+    fn a_rescan_while_one_runs_starts_no_second_scan() {
+        let (held, _) = a_scan_held_until_let_go();
+        held.ran_on.recv_timeout(A_WHILE).expect("the finder runs");
+        let never: Find = Arc::new(|| panic!("a second scan must not start"));
+
+        assert!(!rescan(&held.scan, &never, || {}).expect("no thread is needed"));
+
+        held.let_go.send(()).expect("the finder waits");
+        held.ended.recv_timeout(A_WHILE).expect("the first scan ends");
+    }
+}

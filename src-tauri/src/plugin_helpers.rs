@@ -3,11 +3,12 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use saw_core::{Command, PluginRef, Project, Session, Track, TrackId};
-use saw_engine::{EngineHandle, Instrument};
+use saw_engine::{EngineHandle, Instrument, NoteEvent, Stereo};
 use saw_plugin_host::link::Helper;
-use saw_plugin_host::{Deadline, Reply, Request};
+use saw_plugin_host::{Deadline, Found, Reply, Request};
 
 use crate::plugin_helper::{InAHelper, asked, asked_within, started_with_state};
+use crate::plugin_scan::{name_of, now_found};
 use crate::track_of;
 
 pub fn stopped_notice(plugin: &str, track: &Track) -> String {
@@ -15,11 +16,27 @@ pub fn stopped_notice(plugin: &str, track: &Track) -> String {
 }
 
 pub fn not_started_notice(plugin: &str, track: &Track, why: &str) -> String {
-    format!("The plugin “{plugin}” on “{}” could not start ({why}), so that track plays its own sound. Restart it to try again.", track.name)
+    format!("The plugin “{plugin}” on “{}” is missing or could not start ({why}), so that track is silent. Its settings are kept for when it can start. Restart it to try again.", track.name)
 }
 
-fn id_of_its_plugin(track: &Track) -> Option<(&str, &Track)> {
-    Some((track.instrument.as_ref()?.id.as_str(), track))
+fn named_from<'a>(found: &'a [Found]) -> impl Fn(&'a Track) -> Option<(&'a str, &'a Track)> {
+    move |track| Some((name_of(found, &track.instrument.as_ref()?.id), track))
+}
+
+struct Silent;
+
+impl Instrument for Silent {
+    fn hear(&mut self, _event: NoteEvent) {}
+
+    fn process(&mut self, out: &mut [Stereo]) {
+        out.fill(Stereo::SILENCE);
+    }
+
+    fn reset(&mut self) {}
+
+    fn latency_frames(&self) -> u32 {
+        0
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -138,7 +155,7 @@ impl PluginHelpers {
                 (Helping::Running { helper, reported, reported_changed: false }, Ok(()))
             }
             Err(error) => {
-                engine.play_built_in(track);
+                engine.play_through(track, Box::new(Silent));
                 (Helping::NotStarted(error.to_string()), Err(error))
             }
         };
@@ -223,7 +240,19 @@ impl PluginHelpers {
         self.kept.retain(|kept| kept.track != track);
     }
 
-    pub fn newly_stopped(&mut self, project: &Project) -> Vec<PluginNotice> {
+    pub fn missing(&self) -> Vec<TrackId> {
+        self.kept.iter().filter(|kept| matches!(kept.helping, Helping::NotStarted(_))).map(|kept| kept.track).collect()
+    }
+
+    pub fn start_found(&mut self, project: &Project, found: &[Found], engine: &mut EngineHandle) {
+        let missing: Vec<(TrackId, &PluginRef)> =
+            self.kept.iter().filter(|kept| matches!(kept.helping, Helping::NotStarted(_))).map(|kept| (kept.track, &kept.plugin)).collect();
+        for track in now_found(&missing, found) {
+            let _told_of_through_newly_stopped = self.play(project, track, engine);
+        }
+    }
+
+    pub fn newly_stopped(&mut self, project: &Project, found: &[Found]) -> Vec<PluginNotice> {
         let mut notices = Vec::new();
         for kept in self.kept.iter_mut().filter(|kept| !kept.told) {
             let words = match &mut kept.helping {
@@ -231,9 +260,9 @@ impl PluginHelpers {
                     if !helper.has_stopped() {
                         continue;
                     }
-                    track_of(project, kept.track).and_then(id_of_its_plugin).map(|(plugin, track)| stopped_notice(plugin, track))
+                    track_of(project, kept.track).and_then(named_from(found)).map(|(plugin, track)| stopped_notice(plugin, track))
                 }
-                Helping::NotStarted(why) => track_of(project, kept.track).and_then(id_of_its_plugin).map(|(plugin, track)| not_started_notice(plugin, track, why)),
+                Helping::NotStarted(why) => track_of(project, kept.track).and_then(named_from(found)).map(|(plugin, track)| not_started_notice(plugin, track, why)),
             };
             kept.told = true;
             notices.extend(words.map(|words| PluginNotice { track: kept.track, words }));
@@ -269,10 +298,10 @@ mod tests {
     }
 
     #[test]
-    fn the_notice_of_a_plugin_that_could_not_start_says_why_and_that_its_track_plays_its_own_sound() {
+    fn the_notice_of_a_plugin_that_could_not_start_says_why_that_its_track_is_silent_and_its_settings_are_kept() {
         assert_eq!(
             not_started_notice("fake:tone", &strings(Some(tone())), "no such plugin"),
-            "The plugin “fake:tone” on “Strings” could not start (no such plugin), so that track plays its own sound. Restart it to try again."
+            "The plugin “fake:tone” on “Strings” is missing or could not start (no such plugin), so that track is silent. Its settings are kept for when it can start. Restart it to try again."
         );
     }
 

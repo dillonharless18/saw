@@ -1,6 +1,7 @@
+use std::path::PathBuf;
 use std::time::Duration;
 
-use saw_core::{Command, Note, PluginRef, Project, Session, TrackId};
+use saw_core::{Command, Note, PluginRef, Project, Session, TrackId, storage};
 use saw_engine::{AudioProcessor, EngineHandle, KeyEvent, LiveKeys, Sequence, Stereo, create_engine, render_to_the_end_playing_through};
 use saw_lib::plugin_helpers::{HelperStart, PluginHelpers};
 use saw_plugin_host::Deadline;
@@ -10,6 +11,8 @@ use crate::common::{A4, BEAT, BLOCK_FRAMES, FAKE_TONE, FRAMES_A_BEAT, LOUD, SAMP
 const DLS_MUSIC_DEVICE: &str = "au:aumu:dls :appl";
 const FAKE_DELAYED: &str = "fake:delayed";
 const NO_SUCH_PLUGIN: &str = "fake:choir";
+const NOT_INSTALLED: &str = "au:aumu:none:none";
+const SAVED_STATE: &[u8] = b"the choir as it was left";
 const TWO_BEATS_AND_A_BIT: usize = 2 * FRAMES_A_BEAT + 3 * BLOCK_FRAMES;
 const A_SINE_STARTS_AT_ZERO: usize = 1;
 const CLEARLY_HEARD: f32 = 0.01;
@@ -147,14 +150,51 @@ fn a_track_whose_plugin_is_cleared_plays_its_built_in_sound_again() {
 }
 
 #[test]
-fn a_plugin_that_cannot_start_is_told_of_once_and_its_track_plays_its_own_sound() {
-    let (session, _) = session_playing(NO_SUCH_PLUGIN, a_note_on_the_second_beat());
+fn a_plugin_that_cannot_start_is_told_of_once_and_leaves_its_track_missing_and_silent() {
+    let (session, track) = session_playing(NO_SUCH_PLUGIN, a_note_on_the_second_beat());
     let mut playing = following(session.project());
 
-    let notices = playing.helpers.newly_stopped(session.project());
+    let notices = playing.helpers.newly_stopped(session.project(), &[]);
 
     assert_eq!(notices.len(), 1);
-    assert!(notices[0].words.contains("could not start"), "{}", notices[0].words);
-    assert_eq!(playing.helpers.newly_stopped(session.project()), Vec::new());
-    assert_eq!(playing.played(TWO_BEATS_AND_A_BIT), played_back(session.project(), Vec::new(), TWO_BEATS_AND_A_BIT));
+    assert!(notices[0].words.contains("is missing or could not start"), "{}", notices[0].words);
+    assert_eq!(playing.helpers.newly_stopped(session.project(), &[]), Vec::new());
+    assert_eq!(playing.helpers.missing(), vec![track]);
+    assert_eq!(first_sounding(&playing.played(TWO_BEATS_AND_A_BIT)), None);
+}
+
+#[test]
+fn a_track_whose_plugin_starts_is_not_missing() {
+    let (session, _) = session_playing(FAKE_TONE, a_note_on_the_second_beat());
+    assert_eq!(following(session.project()).helpers.missing(), Vec::new());
+}
+
+fn a_project_folder(test: &str) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("saw-missing-plugin-{}-{test}", std::process::id()));
+    let _a_folder_left_by_an_earlier_run = std::fs::remove_dir_all(&folder);
+    folder
+}
+
+fn instrument_of(project: &Project, track: TrackId) -> Option<PluginRef> {
+    project.tracks().iter().find(|t| t.id == track).and_then(|t| t.instrument.clone())
+}
+
+#[test]
+fn a_project_naming_a_plugin_that_is_not_installed_opens_with_its_track_missing_and_keeps_the_state_when_saved_again() {
+    let (mut session, track) = session_playing(FAKE_TONE, a_note_on_the_second_beat());
+    let not_installed = PluginRef { id: NOT_INSTALLED.to_string(), state: SAVED_STATE.to_vec() };
+    session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(not_installed.clone()) }]).expect("the plugin is set");
+    let (first, second) = (a_project_folder("first"), a_project_folder("second"));
+    storage::save(&first, session.project()).expect("the project is saved");
+
+    let opened = storage::open(&first).expect("the project opens");
+    let mut playing = following(&opened);
+    assert_eq!(playing.helpers.missing(), vec![track]);
+    let notices = playing.helpers.newly_stopped(&opened, &[]);
+    assert!(notices.iter().any(|notice| notice.track == track && notice.words.contains(NOT_INSTALLED)), "{notices:?}");
+    assert_eq!(first_sounding(&playing.played(TWO_BEATS_AND_A_BIT)), None, "its track is silent");
+
+    storage::save(&second, &opened).expect("the project is saved again");
+    assert_eq!(instrument_of(&storage::open(&second).expect("it opens again"), track), Some(not_installed));
+    let _ = (std::fs::remove_dir_all(&first), std::fs::remove_dir_all(&second));
 }

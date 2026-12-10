@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use saw_core::{Clip, Command, Note, PluginRef, Project, Session, Sound, TimeSignature, TrackId};
 use saw_engine::{AudioProcessor, EngineHandle, Sequence, Stereo, create_engine};
 use saw_lib::plugin_helpers::{HelperStart, PluginHelpers, PluginNotice};
-use saw_plugin_host::Deadline;
+use saw_plugin_host::{Deadline, Found};
 
 use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FRAMES_A_BEAT, LOUD, SAMPLE_RATE, TWO_CHANNELS, played_back, the_helper};
 
@@ -72,9 +72,13 @@ impl Playing {
     }
 
     fn notices_once_stopped(&mut self, project: &Project) -> Vec<PluginNotice> {
+        self.notices_once_stopped_naming(project, &[])
+    }
+
+    fn notices_once_stopped_naming(&mut self, project: &Project, found: &[Found]) -> Vec<PluginNotice> {
         let started = Instant::now();
         loop {
-            let notices = self.helpers.newly_stopped(project);
+            let notices = self.helpers.newly_stopped(project, found);
             if !notices.is_empty() || started.elapsed() > LONG_ENOUGH_TO_STOP {
                 return notices;
             }
@@ -114,7 +118,21 @@ fn the_notice_names_the_plugin_and_its_track_and_comes_once() {
     assert_eq!(notices.len(), 1);
     assert!(notices[0].words.contains("“fake:fragile”") && notices[0].words.contains("“Strings”"), "{}", notices[0].words);
     assert_eq!(notices[0].track, band.fragile);
-    assert_eq!(playing.helpers.newly_stopped(&band.project), Vec::<PluginNotice>::new(), "a stopped helper is told of once");
+    assert_eq!(playing.helpers.newly_stopped(&band.project, &[]), Vec::<PluginNotice>::new(), "a stopped helper is told of once");
+}
+
+#[test]
+fn the_notice_names_the_plugin_by_the_name_a_scan_found_it_under() {
+    let band = a_fragile_plugin_beside_a_built_in_sound(a_held_tone_and_the_breaking_note());
+    let mut playing = playing(&band.project, band.fragile);
+    playing.next(2 * FRAMES_A_BEAT);
+    let found = [Found { id: FRAGILE.to_string(), name: "Glass Harp".to_string(), maker: "Fakes".to_string() }];
+
+    let notices = playing.notices_once_stopped_naming(&band.project, &found);
+
+    assert_eq!(notices.len(), 1);
+    assert!(notices[0].words.starts_with("The plugin “Glass Harp” on “Strings” stopped"), "{}", notices[0].words);
+    assert!(!notices[0].words.contains(FRAGILE), "{}", notices[0].words);
 }
 
 fn the_fourth_beat_after_a_crash_and_a_restart(notes: Vec<Note>) -> (Vec<Stereo>, Vec<Stereo>) {
@@ -129,7 +147,7 @@ fn the_fourth_beat_after_a_crash_and_a_restart(notes: Vec<Note>) -> (Vec<Stereo>
     helpers.play(&band.project, band.fragile, handle).expect("the plugin restarts");
     playing.next(FRAMES_A_BEAT);
     let fourth_beat = playing.next(FRAMES_A_BEAT);
-    assert_eq!(playing.helpers.newly_stopped(&band.project), Vec::<PluginNotice>::new(), "the new helper runs");
+    assert_eq!(playing.helpers.newly_stopped(&band.project, &[]), Vec::<PluginNotice>::new(), "the new helper runs");
     (fourth_beat, built_in_alone[4 * FRAMES_A_BEAT..].to_vec())
 }
 

@@ -5,6 +5,7 @@ import {
   isAudioTrack,
   playsOneNoteAtATime,
   type ClipId,
+  type PluginsView,
   type Sound,
   type SoundView,
   type Tick,
@@ -21,6 +22,7 @@ import type { TrackSliders } from "./trackSliders";
 import { MOST_GLIDE_MS } from "./model/toolRequests";
 import { NameBox, renamedUnlessKept } from "./NameBox";
 import { NumberField } from "./NumberField";
+import { RESCAN_PLUGINS, choiceOf, pluginIsMissing, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
 import { SILENT_UNTIL_ITS_FILE_IS_BACK, overviewBlocks, placedClipName, type ClipBlock } from "./pianoRoll/clipBlocks";
 
 export interface TrackListProps {
@@ -30,6 +32,7 @@ export interface TrackListProps {
   restVolume: number;
   proposed: readonly number[];
   sounds: readonly SoundView[];
+  plugins: PluginsView;
   lengthTicks: Tick;
   ticksPerBar: number;
   selectedClip: ClipId | null;
@@ -38,7 +41,7 @@ export interface TrackListProps {
   onAdd(sound: Sound): void;
   onRename(trackId: number, name: string): Promise<boolean>;
   onDuplicate(trackId: number): void;
-  onSound(trackId: number, sound: Sound): void;
+  onSound(track: TrackView, choice: SoundChoice): void;
   onGlide(trackId: number, ms: number): void;
   onOpenPlugin(trackId: number): void;
   onDelete(trackId: number): void;
@@ -139,6 +142,7 @@ interface TrackHeadProps {
   isProposed: boolean;
   isRenaming: boolean;
   sounds: readonly SoundView[];
+  plugins: PluginsView;
   onShow(): void;
   onStartRename(): void;
   onRenamed(): void;
@@ -178,7 +182,7 @@ function TrackName({ track, isShown, isRenaming, onShow, onStartRename, onRename
   );
 }
 
-function TrackHead({ track, isProposed, sounds, onSound, onGlide, onOpenPlugin, ...naming }: TrackHeadProps) {
+function TrackHead({ track, isProposed, sounds, plugins, onSound, onGlide, onOpenPlugin, ...naming }: TrackHeadProps) {
   return (
     <>
       <div className="track-head">
@@ -193,11 +197,30 @@ function TrackHead({ track, isProposed, sounds, onSound, onGlide, onOpenPlugin, 
             ●
           </span>
         )}
-        <TrackSound track={track} sounds={sounds} onSound={onSound} />
-        {track.plugin !== null && <OpenPlugin track={track} onOpenPlugin={onOpenPlugin} />}
+        <TrackSound track={track} sounds={sounds} plugins={plugins} onSound={onSound} />
+        <TrackPlugin track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} />
       </div>
       {playsOneNoteAtATime(track, sounds) && <GlideField track={track} onGlide={onGlide} />}
     </>
+  );
+}
+
+function TrackPlugin({ track, plugins, onOpenPlugin }: Pick<TrackHeadProps, "track" | "plugins" | "onOpenPlugin">) {
+  if (track.plugin === null) return null;
+  if (pluginIsMissing(track, plugins)) return <MissingPlugin track={track} />;
+  return <OpenPlugin track={track} onOpenPlugin={onOpenPlugin} />;
+}
+
+function MissingPlugin({ track }: Pick<TrackHeadProps, "track">) {
+  return (
+    <span
+      className="track-plugin-missing"
+      role="status"
+      aria-label={`${track.name}: plugin missing`}
+      title={`The plugin ${track.name} plays through is not installed or could not load, so ${track.name} is silent. Its settings are kept and come back once it loads.`}
+    >
+      Plugin missing
+    </span>
   );
 }
 
@@ -215,11 +238,11 @@ function OpenPlugin({ track, onOpenPlugin }: Pick<TrackHeadProps, "track" | "onO
   );
 }
 
-type TrackSoundProps = Pick<TrackHeadProps, "track" | "sounds" | "onSound">;
+type TrackSoundProps = Pick<TrackHeadProps, "track" | "sounds" | "plugins" | "onSound">;
 
-function TrackSound({ track, sounds, onSound }: TrackSoundProps) {
+function TrackSound({ track, sounds, plugins, onSound }: TrackSoundProps) {
   if (isAudioTrack(track)) return <AudioKind track={track} />;
-  return <SoundPicker track={track} sounds={sounds} onSound={onSound} />;
+  return <SoundPicker track={track} sounds={sounds} plugins={plugins} onSound={onSound} />;
 }
 
 const WHOLE_MS = /^\d+$/;
@@ -254,22 +277,32 @@ function AudioKind({ track }: Pick<TrackHeadProps, "track">) {
   );
 }
 
-type SoundPickerProps = Pick<TrackHeadProps, "track" | "sounds" | "onSound">;
+type SoundPickerProps = Pick<TrackHeadProps, "track" | "sounds" | "plugins" | "onSound">;
 
-function SoundPicker({ track, sounds, onSound }: SoundPickerProps) {
+function SoundPicker({ track, sounds, plugins, onSound }: SoundPickerProps) {
+  const line = pluginsLine(plugins);
   return (
     <select
       className="track-sound"
       aria-label={`${track.name}: sound`}
-      title={`What ${track.name} plays its notes with.`}
-      value={track.sound}
-      onChange={choiceGivingKeysBack((sound) => onSound(track.id, sound))}
+      title={`What ${track.name} plays its notes with: a built-in sound, or a plugin.`}
+      value={valueOf(track)}
+      onChange={choiceGivingKeysBack((value) => onSound(track, choiceOf(value)))}
     >
       {sounds.map((sound) => (
-        <option key={sound.id} value={sound.id}>
+        <option key={sound.id} value={soundValue(sound.id)}>
           {sound.name}
         </option>
       ))}
+      <optgroup label="Plugins">
+        {pluginOptions(track, plugins).map((plugin) => (
+          <option key={plugin.id} value={pluginValue(plugin.id)}>
+            {plugin.label}
+          </option>
+        ))}
+        {line !== null && <option disabled>{line}</option>}
+        <option value={RESCAN_PLUGINS}>Rescan plugins</option>
+      </optgroup>
     </select>
   );
 }
@@ -455,7 +488,7 @@ function RowTools({ name, several, onDuplicate, onStartRename, onDelete }: RowTo
 interface TrackRowProps
   extends Pick<
       TrackListProps,
-      "restVolume" | "sounds" | "onRename" | "onSound" | "onGlide" | "onOpenPlugin" | "onTrackSetting" | "sliders" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip"
+      "restVolume" | "sounds" | "plugins" | "onRename" | "onSound" | "onGlide" | "onOpenPlugin" | "onTrackSetting" | "sliders" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip"
     >,
     Pick<TrackHeadProps, "track" | "isShown" | "isProposed" | "isRenaming" | "onStartRename" | "onRenamed"> {
   several: boolean;
@@ -523,6 +556,7 @@ export function TrackList({
   restVolume,
   proposed,
   sounds,
+  plugins,
   lengthTicks,
   ticksPerBar,
   selectedClip,
@@ -565,6 +599,7 @@ export function TrackList({
             allShown={othersShown}
             restVolume={restVolume}
             sounds={sounds}
+            plugins={plugins}
             lengthTicks={lengthTicks}
             ticksPerBar={ticksPerBar}
             selectedClip={selectedClip}

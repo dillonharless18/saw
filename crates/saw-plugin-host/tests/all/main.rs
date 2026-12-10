@@ -8,6 +8,8 @@ mod audio_unit;
 mod audio_unit_edits;
 #[cfg(target_os = "macos")]
 mod audio_unit_codes;
+#[cfg(target_os = "macos")]
+mod audio_unit_finding;
 mod fake_renders;
 mod load;
 mod macos_only;

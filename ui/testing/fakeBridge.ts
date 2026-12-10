@@ -1,6 +1,7 @@
 import type {
   AudioFileKey,
   PluginStopped,
+  PluginsView,
   AudioPick,
   AudioPicked,
   EditorAnswer,
@@ -610,6 +611,7 @@ const COMMANDS_THAT_ALWAYS_LEAVE_THE_NOTES_ALONE: ReadonlySet<EditCommand["type"
   "renameTrack",
   "renameClip",
   "setTrackSound",
+  "setTrackPlugin",
   "setGlideTime",
   "setTempo",
   "setMasterVolume",
@@ -972,6 +974,20 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     editInPlugin: (_project: ProjectView) => {},
     onPluginEdited: listenedBy<ProjectView>((emit) => {
       fake.editInPlugin = emit;
+    }),
+    pluginsView: { scanning: false, found: [], missing: [] } as PluginsView,
+    async plugins(): Promise<PluginsView> {
+      return fake.pluginsView;
+    },
+    rescanPluginsCalls: 0,
+    async rescanPlugins(): Promise<PluginsView> {
+      fake.rescanPluginsCalls += 1;
+      fake.pluginsView = { ...fake.pluginsView, scanning: true };
+      return fake.pluginsView;
+    },
+    changePlugins: (_plugins: PluginsView) => {},
+    onPluginsChanged: listenedBy<PluginsView>((emit) => {
+      fake.changePlugins = emit;
     }),
     pickAudioCalls: 0,
     pickedInAudioPanel: { pick: 1, name: "Vox" } as AudioPicked | null,

@@ -81,6 +81,8 @@ pub(crate) fn app_state_on(mut handle: EngineHandle, keyboard: FakeKeyboard, ses
         exporting: Arc::default(),
         grid_step_sent: AtomicU64::default(),
         plugins: Mutex::new(crate::plugin_helpers::PluginHelpers::new(crate::plugin_tracks::live_helper_start(sample_rate))),
+        scan: Arc::default(),
+        find: Arc::new(Vec::new),
         sample_rate,
     }
 }

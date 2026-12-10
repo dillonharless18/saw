@@ -2,6 +2,7 @@
 pub mod audio_unit;
 mod deadline;
 pub mod fake;
+mod found;
 mod host;
 #[cfg(target_os = "macos")]
 pub mod link;
@@ -10,6 +11,7 @@ mod steps;
 mod wire;
 
 pub use deadline::Deadline;
+pub use found::Found;
 pub use host::{Edited, Format, Host, Load, Pump, Reply, Request, no_pump};
 pub use steps::{Edit, QUIET_CLOSES_A_STEP, Steps};
 pub use plugin::{WINDOWS_OUT_OF_SIGHT, BlockTooLong, Frame, NoteAt, NoteEvent, Plugin, Refused, Setup};

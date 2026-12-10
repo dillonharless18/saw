@@ -1,17 +1,20 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
 use saw_core::TrackId;
-use saw_plugin_host::Deadline;
+use saw_plugin_host::{Deadline, Found};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::plugin_helpers::{HelperStart, PluginHelpers, PluginNotice, edits_into};
+use crate::plugin_scan::{Find, PluginsView, rescan};
 use crate::{AppState, ProjectView, lock, play_session, track_of};
 
 const PLUGIN_STOPPED: &str = "plugin-stopped";
 const PLUGIN_EDITED: &str = "plugin-edited";
+const PLUGINS_CHANGED: &str = "plugins-changed";
 const WATCHED_EVERY: Duration = Duration::from_millis(250);
 const HELPER_PROGRAM: &str = "saw-plugin-helper";
 const LONG_ENOUGH_FOR_A_PLUGIN_RENDERING_OFFLINE: Duration = Duration::from_secs(2);
@@ -45,10 +48,77 @@ impl From<PluginNotice> for PluginStoppedView {
     }
 }
 
+pub(crate) fn instruments_installed() -> Find {
+    #[cfg(target_os = "macos")]
+    let find: Find = Arc::new(saw_plugin_host::audio_unit::instruments);
+    #[cfg(not(target_os = "macos"))]
+    let find: Find = Arc::new(Vec::new);
+    find
+}
+
+fn found_now(state: &AppState) -> Result<Vec<Found>, String> {
+    Ok(lock(&state.scan, "plugin scan")?.found().to_vec())
+}
+
+fn missing_now(state: &AppState) -> Result<Vec<TrackId>, String> {
+    Ok(lock(&state.plugins, "plugins")?.missing())
+}
+
+fn plugins_view(state: &AppState) -> Result<PluginsView, String> {
+    let missing = missing_now(state)?;
+    Ok(PluginsView::of(&*lock(&state.scan, "plugin scan")?, &missing))
+}
+
 fn notices_now(state: &AppState) -> Result<Vec<PluginNotice>, String> {
+    let found = found_now(state)?;
     let session = lock(&state.session, "session")?;
-    let notices = lock(&state.plugins, "plugins")?.newly_stopped(session.project());
+    let notices = lock(&state.plugins, "plugins")?.newly_stopped(session.project(), &found);
     Ok(notices)
+}
+
+fn start_found(state: &AppState) -> Result<(), String> {
+    let found = found_now(state)?;
+    let session = lock(&state.session, "session")?;
+    let mut plugins = lock(&state.plugins, "plugins")?;
+    plugins.start_found(session.project(), &found, &mut *lock(&state.engine, "engine")?);
+    Ok(())
+}
+
+fn tell_of_plugins(app: &AppHandle, state: &AppState) {
+    let told = plugins_view(state).and_then(|view| app.emit(PLUGINS_CHANGED, view).map_err(|error| error.to_string()));
+    if let Err(error) = told {
+        eprintln!("the plugins found were not shown: {error}");
+    }
+}
+
+pub(crate) fn rescan_in(state: &AppState, ended: impl FnOnce() + Send + 'static) -> Result<PluginsView, String> {
+    rescan(&state.scan, &state.find, ended).map_err(|error| format!("SAW could not look for plugins: {error}"))?;
+    plugins_view(state)
+}
+
+fn scan_ended(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if let Err(error) = start_found(&state) {
+        eprintln!("the plugins a scan found were not started: {error}");
+    }
+    tell_of_plugins(app, &state);
+}
+
+pub(crate) fn start_scan(app: &AppHandle) {
+    let ended = app.clone();
+    if let Err(error) = rescan_in(&app.state::<AppState>(), move || scan_ended(&ended)) {
+        eprintln!("{error}");
+    }
+}
+
+#[tauri::command]
+pub(crate) fn plugins(state: tauri::State<'_, AppState>) -> Result<PluginsView, String> {
+    plugins_view(&state)
+}
+
+#[tauri::command]
+pub(crate) fn rescan_plugins(app: AppHandle, state: tauri::State<'_, AppState>) -> Result<PluginsView, String> {
+    rescan_in(&state, move || scan_ended(&app))
 }
 
 type Taking = fn(&mut PluginHelpers) -> Vec<(TrackId, saw_core::PluginRef)>;
@@ -81,16 +151,21 @@ pub(crate) fn settled(app: &AppHandle) -> Result<(), String> {
 
 pub(crate) fn spawn_plugin_watcher(app: AppHandle) {
     thread::spawn(move || {
+        let mut shown_missing = Vec::new();
         loop {
             thread::sleep(WATCHED_EVERY);
             let state = app.state::<AppState>();
-            let (Ok(notices), Ok(edited)) = (notices_now(&state), window_edits_taken(&state, PluginHelpers::window_edits)) else { return };
+            let (Ok(notices), Ok(edited), Ok(missing)) = (notices_now(&state), window_edits_taken(&state, PluginHelpers::window_edits), missing_now(&state)) else { return };
             for notice in notices {
                 if let Err(error) = app.emit(PLUGIN_STOPPED, PluginStoppedView::from(notice)) {
                     eprintln!("a plugin's notice was not shown: {error}");
                 }
             }
             tell_the_page(&app, edited);
+            if missing != shown_missing {
+                shown_missing = missing;
+                tell_of_plugins(&app, &state);
+            }
         }
     });
 }
@@ -148,8 +223,37 @@ mod tests {
         let notices = notices_now(&state).expect("the locks");
         assert_eq!(notices.len(), 1);
         assert_eq!(notices[0].track, track);
-        assert!(notices[0].words.contains("“Piano” could not start"), "{}", notices[0].words);
+        assert!(notices[0].words.contains("“Piano” is missing or could not start"), "{}", notices[0].words);
         assert_eq!(notices_now(&state).expect("the locks"), Vec::new());
+        assert_eq!(page_json(plugins_view(&state).expect("the locks"))["missing"], serde_json::json!([track.0]));
+    }
+
+    fn dls() -> Found {
+        Found { id: "au:aumu:dls :appl".to_string(), name: "DLSMusicDevice".to_string(), maker: "Apple".to_string() }
+    }
+
+    #[test]
+    fn a_rescan_answers_at_once_and_the_project_can_be_read_and_changed_while_the_scan_runs() {
+        let (mut state, _processor) = app_state_on_an_engine(Session::new(Project::new(120.0, TimeSignature::new(4, 4))), RATE);
+        let (let_go, held) = std::sync::mpsc::channel::<()>();
+        let held = std::sync::Mutex::new(held);
+        state.find = Arc::new(move || {
+            held.lock().expect("one scan").recv_timeout(Duration::from_secs(5)).expect("the test lets the scan go");
+            vec![dls()]
+        });
+        let (told_ended, ended) = std::sync::mpsc::channel();
+
+        let answered = rescan_in(&state, move || told_ended.send(()).expect("the test listens")).expect("the scan starts");
+
+        assert_eq!(page_json(&answered)["scanning"], true);
+        crate::change(&state, |session| session.edit(vec![Command::SetTempo { bpm: 90.0 }])).expect("an edit goes through while the scan runs");
+        assert_eq!(page_json(plugins_view(&state).expect("the locks"))["found"], serde_json::json!([]));
+
+        let_go.send(()).expect("the scan waits");
+        ended.recv_timeout(Duration::from_secs(5)).expect("the scan ends");
+        let view = page_json(plugins_view(&state).expect("the locks"));
+        assert_eq!(view["scanning"], false);
+        assert_eq!(view["found"][0]["name"], "DLSMusicDevice");
     }
 
     #[test]

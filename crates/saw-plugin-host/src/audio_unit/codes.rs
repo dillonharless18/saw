@@ -19,6 +19,12 @@ pub fn four_char_code(part: &str) -> Option<u32> {
     printable.then(|| u32::from_be_bytes(bytes))
 }
 
+pub fn code_text(code: u32) -> Option<String> {
+    let bytes = code.to_be_bytes();
+    let printable = bytes.iter().all(|byte| *byte == b' ' || (byte.is_ascii_graphic() && *byte != PART_SEPARATOR as u8));
+    printable.then(|| bytes.iter().copied().map(char::from).collect())
+}
+
 pub fn codes_of(name: &str) -> Result<ComponentCodes, Refused> {
     let mut parts = name.splitn(4, PART_SEPARATOR);
     let (Some(kind), Some(subtype), Some(manufacturer), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {

@@ -1,7 +1,7 @@
 use std::ops::RangeInclusive;
 
 use crate::commands::Applied;
-use crate::{Command, CommandError, FADER, MASTER_RANGE, MAX_TICKS, Pan, Project, ReverbSend, Track, TrackId};
+use crate::{Command, CommandError, VOLUME_RANGE, MASTER_RANGE, MAX_TICKS, Pan, Project, ReverbSend, Track, TrackId};
 
 pub const MAX_AUTOMATION_POINTS: usize = 10_000;
 
@@ -18,7 +18,7 @@ pub enum Automated {
 impl Automated {
     pub fn range(self) -> RangeInclusive<f32> {
         match self {
-            Automated::Volume(_) => FADER,
+            Automated::Volume(_) => VOLUME_RANGE,
             Automated::Pan(_) => as_values(Pan::RANGE),
             Automated::ReverbSend(_) => as_values(ReverbSend::RANGE),
             Automated::MasterVolume => as_values(MASTER_RANGE),

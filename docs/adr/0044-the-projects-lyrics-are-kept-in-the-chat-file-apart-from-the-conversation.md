@@ -26,7 +26,7 @@ entry would be lost with it.
   the chat file's item limit, and two cards with one number are refused.
 - **The chat file is version 4.** A version 3 file's cards, which sat in
   their entries, are lifted into the list when it opens, numbered in
-  order, made at the time of opening, with the user's edit, if any, as
+  order, made when the file was last written, with the user's edit, if any, as
   their one saved version. A SAW that reads up to version 3 refuses a
   version 4 file as newer instead of reading its numbers as cards.
 

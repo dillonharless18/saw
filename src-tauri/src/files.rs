@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use saw_core::storage::{self, ChatEntry, LyricsCard, StorageError, UNTITLED};
+use saw_core::storage::{self, ChatEntry, LyricsCard, SavedChat, StorageError, UNTITLED};
 use saw_core::{Project, SavePoint, Session, SetAside, missing_audio_notice};
 use saw_engine::{AudioPool, audio_files, audio_missing, grouped_by_file};
 use serde::Serialize;
@@ -260,20 +260,20 @@ fn session_opened_from(project: Project, folder: &Path) -> Session {
 
 #[tauri::command]
 pub(crate) fn load_chat(state: tauri::State<'_, AppState>) -> Result<Vec<ChatEntry>, String> {
-    let Some(folder) = known_folder(&state)? else {
-        return Ok(Vec::new());
-    };
-    let kit_tracks = lock(&state.session, "session")?.project().kit_tracks();
-    storage::open_chat(&folder, &kit_tracks).map(|saved| saved.entries).map_err(|e| chat_not_shown_words(&e))
+    Ok(saved_chat(&state)?.map(|saved| saved.entries).unwrap_or_default())
 }
 
 #[tauri::command]
 pub(crate) fn load_lyrics(state: tauri::State<'_, AppState>) -> Result<Vec<LyricsCard>, String> {
-    let Some(folder) = known_folder(&state)? else {
-        return Ok(Vec::new());
+    Ok(saved_chat(&state)?.map(|saved| saved.lyrics).unwrap_or_default())
+}
+
+fn saved_chat(state: &AppState) -> Result<Option<SavedChat>, String> {
+    let Some(folder) = known_folder(state)? else {
+        return Ok(None);
     };
     let kit_tracks = lock(&state.session, "session")?.project().kit_tracks();
-    storage::open_chat(&folder, &kit_tracks).map(|saved| saved.lyrics).map_err(|e| chat_not_shown_words(&e))
+    storage::open_chat(&folder, &kit_tracks).map(Some).map_err(|e| chat_not_shown_words(&e))
 }
 
 #[derive(Serialize)]

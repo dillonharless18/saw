@@ -1863,6 +1863,10 @@ fn has_a_number_twice(lyrics: &[LyricsCard]) -> bool {
     !lyrics.iter().all(|card| seen.insert(card.id))
 }
 
+fn last_written(file: &Path) -> SystemTime {
+    fs::metadata(file).and_then(|found| found.modified()).unwrap_or_else(|_| SystemTime::now())
+}
+
 fn millis_since_1970(time: SystemTime) -> u64 {
     time.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
 }
@@ -2034,7 +2038,7 @@ pub fn open_chat(folder: &Path, kit_tracks: &HashSet<TrackId>) -> Result<SavedCh
         return Ok(SavedChat { entries: Vec::new(), lyrics: Vec::new(), set_aside: Vec::new(), ids_named: Vec::new() });
     };
     let file: ChatFileIn = parse_file(&as_text(bytes, &CHAT_KIND)?, &CHAT_KIND)?;
-    let (entries, lyrics) = lyrics_lifted_from_entries(file.entries, file.lyrics, millis_since_1970(SystemTime::now()));
+    let (entries, lyrics) = lyrics_lifted_from_entries(file.entries, file.lyrics, millis_since_1970(last_written(&folder.join(CHAT_FILE))));
     if has_a_number_twice(&lyrics) {
         return Err(damaged(format!("the {}: {LYRICS_NUMBERED_TWICE}", CHAT_KIND.called)));
     }

@@ -60,6 +60,10 @@ describe("a lyrics card", () => {
     expect(nextCardId([cardOf(3, 0, song), cardOf(1, 0, song)])).toBe(4);
   });
 
+  it("is numbered after one already given out in this answer, though not yet among the cards", () => {
+    expect(nextCardId([cardOf(1, 0, song)], 5)).toBe(6);
+  });
+
   it("changes only the card with the number given", () => {
     const yours = withSectionText(song, 0, "Early train");
     const changed = withCard([cardOf(1, 0, song), cardOf(2, 0, song)], 2, (card) => withYours(card, yours));

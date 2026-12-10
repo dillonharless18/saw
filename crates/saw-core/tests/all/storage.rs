@@ -940,7 +940,7 @@ mod chat {
     }
 
     #[test]
-    fn lyrics_cards_kept_in_a_version_3_chat_file_join_the_projects_lyrics_with_the_users_edit_as_a_version() {
+    fn lyrics_cards_kept_in_a_version_3_chat_file_join_the_projects_lyrics_made_when_the_file_was_written_with_the_users_edit_as_a_version() {
         let folder = song_folder("chat-v3-lyrics");
         let claudes = lyrics("Night Line", &["Hold on"]);
         let yours = lyrics("Night Line", &["Hold on, “hold” on"]);
@@ -956,7 +956,9 @@ mod chat {
 
         assert_eq!(opened.entries[1].lyrics, [1, 2]);
         let made = opened.lyrics[0].made;
-        assert!(made > 1_765_000_000_000);
+        let written = fs::metadata(folder.join("chat.json")).unwrap().modified().unwrap().duration_since(SystemTime::UNIX_EPOCH).unwrap();
+        assert_eq!(u128::from(made), written.as_millis());
+        assert_eq!(common::open_chat_beside_no_drums(&folder).unwrap().lyrics, opened.lyrics);
         let edit = LyricsVersion { saved: made, lyrics: yours.clone() };
         assert_eq!(
             opened.lyrics,

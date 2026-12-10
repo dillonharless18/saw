@@ -160,6 +160,14 @@ _Avoid_: reverb bus bounce, wet stem, FX stem
 The list folded under Claude's reply of what it did while answering, one line per tool call in the words of what was done ("Wrote Drums, bars 1 to 16"), or, for a call the tool turned down, of what was not ("Couldn't write Drums, bars 1 to 16"). The code calls a call's result its `ToolOutcome`, `done` or `refused`. It is saved with the chat. The code calls it `steps` on an entry; it is not an undo step.
 _Avoid_: activity log, tool log
 
+**Lyrics card**:
+Lyrics Claude gave with `propose_lyrics`, shown in the chat under its reply and kept in the **Lyrics list**, with a number, the time it was made, Claude's original and the user's words as they are now. Clear chat does not remove it. The code calls it `LyricsCard`; a chat entry holds its cards' numbers.
+_Avoid_: lyrics widget, lyrics panel
+
+**Lyrics list**:
+Every lyrics card in the project, newest first, opened from the chat's header. Opening a card shows its history: **Claude's original**, then each saved **version** of the user's edits with its time. A version is saved when the user leaves the card, not on each keystroke. Making an old version **current** adds it as a new version, so nothing is lost.
+_Avoid_: lyrics history panel, revisions
+
 ### Proposals
 
 **Proposer**:

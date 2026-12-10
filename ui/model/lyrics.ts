@@ -5,7 +5,8 @@ export const sameLyrics = (a: Lyrics, b: Lyrics): boolean => JSON.stringify(a) =
 
 export const cardOf = (id: number, made: number, claudes: Lyrics): LyricsCard => ({ id, made, claudes, yours: claudes, versions: [] });
 
-export const nextCardId = (cards: readonly LyricsCard[]): number => cards.reduce((most, card) => Math.max(most, card.id), 0) + 1;
+export const nextCardId = (cards: readonly LyricsCard[], numberedAlready = 0): number =>
+  cards.reduce((most, card) => Math.max(most, card.id), numberedAlready) + 1;
 
 export const isEdited = ({ claudes, yours }: LyricsCard): boolean => !sameLyrics(claudes, yours);
 

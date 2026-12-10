@@ -260,7 +260,7 @@ export function ChatPanel({
   const lyricsThisAnswer = useRef<number[]>([]);
   const lyricsNow = useRef<LyricsCard[]>(lyrics);
   lyricsNow.current = lyrics;
-  const nextLyricsId = useRef(1);
+  const lastLyricsId = useRef(0);
   const [showingLyrics, setShowingLyrics] = useState(false);
   const carded = useRef(new Set<number>());
   const selectedAsked = useRef<Selected>(NOTHING_SELECTED);
@@ -299,8 +299,8 @@ export function ChatPanel({
       },
       onPicked: (project) => reportProject.current(project),
       onLyrics: (words) => {
-        const id = Math.max(nextLyricsId.current, nextCardId(lyricsNow.current));
-        nextLyricsId.current = id + 1;
+        const id = nextCardId(lyricsNow.current, lastLyricsId.current);
+        lastLyricsId.current = id;
         changeLyrics((cards) => [...cards, cardOf(id, Date.now(), words)]);
         lyricsThisAnswer.current = [...lyricsThisAnswer.current, id];
       },

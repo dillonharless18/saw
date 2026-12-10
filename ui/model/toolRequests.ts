@@ -1,6 +1,7 @@
 import TOOL_TABLES from "../../crates/saw-core/src/tool_input/tools.json";
 import type { BarsCopy, Bridge, Lyrics, LyricsSection, ClipChange, MixChange, NoteRef, NotesCopy, NotesTransform, NotesWrite, NoteTransform, ProjectSettings, RecordInput, TrackChange } from "../bridge";
 import type { Bars, ViewChange } from "../viewChange";
+import { CURRENT_WORDS } from "./lyrics";
 
 export type Checked<Request> = { readonly request: Request } | { readonly refusal: string };
 
@@ -218,6 +219,6 @@ export function lyricsReadAsked(input: unknown): Checked<LyricsReadAsked> {
   if (operation === "list") return { request: { operation } };
   if (operation !== "read") return lyricsRefused('operation must be "list" or "read".');
   if (!isWhole(card) || card < 1) return lyricsRefused("card must be a lyrics card's number, as list gives it.");
-  if (!isWhole(version) || version < -1) return lyricsRefused("version must be -1 for the user's current words, 0 for your original, or a saved version's number.");
+  if (!isWhole(version) || version < CURRENT_WORDS) return lyricsRefused("version must be -1 for the user's current words, 0 for your original, or a saved version's number.");
   return { request: { operation, card, version } };
 }

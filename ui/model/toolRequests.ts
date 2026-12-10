@@ -212,15 +212,23 @@ export const LYRICS_LIST_OPERATIONS = ["list", "read", "make_current"] as const;
 
 export type LyricsListAsked = { operation: "list" } | { operation: "read" | "make_current"; card: number; version: number };
 
-const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
+const isWholeFrom = (least: number) => (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= least;
+
+const isCardNumber = isWholeFrom(1);
+
+const isSavedVersion = isWholeFrom(0);
+
+const isAnyVersion = isWholeFrom(CURRENT_WORDS);
+
+const isOneCardOperation = (operation: unknown): operation is "read" | "make_current" => operation === "read" || operation === "make_current";
 
 export function lyricsListAsked(input: unknown): Checked<LyricsListAsked> {
   const { operation, card, version } = fieldsOf(input);
   if (operation === "list") return { request: { operation } };
-  if (operation !== "read" && operation !== "make_current") return lyricsRefused('operation must be "list", "read" or "make_current".');
-  if (!isWhole(card) || card < 1) return lyricsRefused("card must be a lyrics card's number, as list gives it.");
-  if (operation === "make_current" && (!isWhole(version) || version < 0))
+  if (!isOneCardOperation(operation)) return lyricsRefused('operation must be "list", "read" or "make_current".');
+  if (!isCardNumber(card)) return lyricsRefused("card must be a lyrics card's number, as list gives it.");
+  if (operation === "make_current" && !isSavedVersion(version))
     return lyricsRefused("version must be 0 for your original or a saved version's number: -1, the current words, is current already.");
-  if (!isWhole(version) || version < CURRENT_WORDS) return lyricsRefused("version must be -1 for the user's current words, 0 for your original, or a saved version's number.");
+  if (!isAnyVersion(version)) return lyricsRefused("version must be -1 for the user's current words, 0 for your original, or a saved version's number.");
   return { request: { operation, card, version } };
 }

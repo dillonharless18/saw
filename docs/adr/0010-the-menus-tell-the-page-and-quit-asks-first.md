@@ -39,8 +39,13 @@ opened from either side.
   "SAW's window is not responding", whose Quit Anyway and Don't Quit are
   the same answers as the page's (ticket bugs 89). Only the prompt's
   showing has a time limit: the user may take as long as they like to
-  answer it. A late answer from the page still counts, and so does the
-  native one; whichever comes first is macOS's one reply. A recovery copy
+  answer it. The page's answer, even a late one, closes the alert's
+  turn: the alert, which cannot be taken down, then does nothing, and an
+  alert from an earlier quit never answers a later one. The page's
+  prompt, if it shows after the alert was answered, is the user's choice
+  again: its Don't Save quits. The page tells the shell when React has
+  put the prompt on screen, not when it is drawn, so a page whose script
+  runs but which has stopped drawing is not caught (bugs 90). A recovery copy
   saved by the shell was the other way considered; SAW has none, and
   choosing where it goes and how it is offered back is a feature of its
   own.

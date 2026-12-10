@@ -109,6 +109,12 @@ wait on any of this.
   copies the list, then takes the session, the plugin helpers and the
   engine in that order, as an edit does, to start the plugins it now
   finds.
+- The quit's two small states, whether macOS waits for a reply
+  (`MacosQuitState`) and which ask of the page is unseen or alerted
+  (`QuitPromptState`, bugs 89), are each taken with no other lock, only
+  to step them, and let go before the page is asked, before macOS is
+  replied to and before the native alert is shown. The thread that times
+  the page holds no lock while it sleeps.
 - No lock is held across a wait. Saving and opening are async commands,
   because their panels block: they never run on the main thread and never
   hold a lock while a panel is up. A save copies the project and its save

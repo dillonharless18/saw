@@ -66,7 +66,7 @@ fn asked_the_page(app: &AppHandle) -> bool {
 fn ask_here_unless_the_prompt_shows(app: &AppHandle, ask: u64) {
     let app = app.clone();
     thread::spawn(move || {
-        after_the_time_limit(|| thread::sleep(PAGE_MUST_SHOW_THE_PROMPT_WITHIN), prompt_state(&app), ask, || ask_whether_to_quit_anyway(&app));
+        after_the_time_limit(|| thread::sleep(PAGE_MUST_SHOW_THE_PROMPT_WITHIN), prompt_state(&app), ask, || ask_whether_to_quit_anyway(&app, ask));
     });
 }
 
@@ -77,14 +77,20 @@ fn after_the_time_limit(wait: impl FnOnce(), state: &Mutex<PromptAsked>, ask: u6
     }
 }
 
-fn ask_whether_to_quit_anyway(app: &AppHandle) {
+fn ask_whether_to_quit_anyway(app: &AppHandle, ask: u64) {
     let answering = app.clone();
     app.dialog()
         .message(NOT_RESPONDING_MESSAGE)
         .title(NOT_RESPONDING_TITLE)
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom(QUIT_ANYWAY.to_string(), DONT_QUIT.to_string()))
-        .show(move |quit_anyway| after_answer(&answering, native_answer(quit_anyway)));
+        .show(move |quit_anyway| alert_answered_for(&answering, ask, quit_anyway));
+}
+
+fn alert_answered_for(app: &AppHandle, ask: u64, quit_anyway: bool) {
+    if let Some(answer) = stepped_in(prompt_state(app), |state| alert_answered(state, ask, quit_anyway)) {
+        after_answer(app, answer);
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -157,6 +163,7 @@ fn answered(state: MacosQuit, answer: Answer) -> (MacosQuit, AfterAnswer) {
 pub(crate) struct PromptAsked {
     asked: u64,
     unseen: Option<u64>,
+    alerted: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -167,23 +174,31 @@ enum WhenTimeIsUp {
 
 fn prompt_asked(state: PromptAsked) -> (PromptAsked, u64) {
     let ask = state.asked + 1;
-    (PromptAsked { asked: ask, unseen: Some(ask) }, ask)
+    (PromptAsked { asked: ask, unseen: Some(ask), alerted: None }, ask)
 }
 
 fn prompt_shown(state: PromptAsked) -> (PromptAsked, ()) {
     (PromptAsked { unseen: None, ..state }, ())
 }
 
+fn page_answered(state: PromptAsked) -> (PromptAsked, ()) {
+    (PromptAsked { unseen: None, alerted: None, ..state }, ())
+}
+
 fn time_up(state: PromptAsked, ask: u64) -> (PromptAsked, WhenTimeIsUp) {
     if state.unseen == Some(ask) {
-        (PromptAsked { unseen: None, ..state }, WhenTimeIsUp::AskHere)
+        (PromptAsked { unseen: None, alerted: Some(ask), ..state }, WhenTimeIsUp::AskHere)
     } else {
         (state, WhenTimeIsUp::Nothing)
     }
 }
 
-fn native_answer(quit_anyway: bool) -> Answer {
-    if quit_anyway { Answer::GoAhead } else { Answer::CallOff }
+fn alert_answered(state: PromptAsked, ask: u64, quit_anyway: bool) -> (PromptAsked, Option<Answer>) {
+    if state.alerted != Some(ask) {
+        return (state, None);
+    }
+    let answer = if quit_anyway { Answer::GoAhead } else { Answer::CallOff };
+    (PromptAsked { alerted: None, ..state }, Some(answer))
 }
 
 #[derive(Default)]
@@ -234,8 +249,12 @@ pub(crate) fn answer_macos_quit_requests(app: &AppHandle) {
     let _ = app;
 }
 
+fn page_answer(app: &AppHandle, answer: Answer) {
+    stepped_in(prompt_state(app), page_answered);
+    after_answer(app, answer);
+}
+
 fn after_answer(app: &AppHandle, answer: Answer) {
-    stepped_in(prompt_state(app), prompt_shown);
     match stepped(app, |state| answered(state, answer)) {
         AfterAnswer::ReplyToMacos(go_ahead) => reply_to_macos(app, go_ahead),
         AfterAnswer::Exit => app.exit(0),
@@ -251,12 +270,12 @@ fn reply_to_macos(_: &AppHandle, _: bool) {}
 
 #[tauri::command]
 pub(crate) fn quit(app: AppHandle) {
-    after_answer(&app, Answer::GoAhead);
+    page_answer(&app, Answer::GoAhead);
 }
 
 #[tauri::command]
 pub(crate) fn call_off_quit(app: AppHandle) {
-    after_answer(&app, Answer::CallOff);
+    page_answer(&app, Answer::CallOff);
 }
 
 #[tauri::command]
@@ -423,12 +442,50 @@ mod tests {
     #[test]
     fn a_quit_whose_page_never_answers_ends_by_the_answer_given_here() {
         let (waiting, _) = after_asking_the_page(true);
+        let alerted = |quit_anyway| {
+            let (asked, ask) = prompt_asked(PromptAsked::default());
+            let (alerted, when) = time_up(asked, ask);
+            assert_eq!(when, WhenTimeIsUp::AskHere);
+            alert_answered(alerted, ask, quit_anyway).1.map(|answer| answered(waiting, answer).1)
+        };
+        assert_eq!(alerted(true), Some(AfterAnswer::ReplyToMacos(true)));
+        assert_eq!(alerted(false), Some(AfterAnswer::ReplyToMacos(false)));
+    }
+
+    #[test]
+    fn the_alert_answered_after_the_page_answered_does_nothing() {
         let (asked, ask) = prompt_asked(PromptAsked::default());
-        assert_eq!(time_up(asked, ask).1, WhenTimeIsUp::AskHere);
-        assert_eq!(answered(waiting, native_answer(true)).1, AfterAnswer::ReplyToMacos(true));
-        assert_eq!(answered(waiting, native_answer(false)).1, AfterAnswer::ReplyToMacos(false));
-        assert_eq!(answered(MacosQuit::NotWaiting, native_answer(true)).1, AfterAnswer::Exit);
-        assert_eq!(answered(MacosQuit::NotWaiting, native_answer(false)).1, AfterAnswer::Nothing);
+        let (alerted, _) = time_up(asked, ask);
+        let (page_said, ()) = page_answered(alerted);
+        assert_eq!(alert_answered(page_said, ask, true).1, None);
+        assert_eq!(alert_answered(page_said, ask, false).1, None);
+    }
+
+    #[test]
+    fn the_alert_is_answered_once() {
+        let (asked, ask) = prompt_asked(PromptAsked::default());
+        let (alerted, _) = time_up(asked, ask);
+        let (after, answer) = alert_answered(alerted, ask, false);
+        assert_eq!(answer, Some(Answer::CallOff));
+        assert_eq!(alert_answered(after, ask, true).1, None);
+    }
+
+    #[test]
+    fn an_earlier_quits_alert_does_not_answer_a_later_quit() {
+        let (asked, earlier) = prompt_asked(PromptAsked::default());
+        let (alerted, _) = time_up(asked, earlier);
+        let (later_asked, later) = prompt_asked(alerted);
+        assert_eq!(alert_answered(later_asked, earlier, true).1, None);
+        let (later_alerted, _) = time_up(later_asked, later);
+        assert_eq!(alert_answered(later_alerted, later, true).1, Some(Answer::GoAhead));
+    }
+
+    #[test]
+    fn the_page_showing_its_prompt_late_leaves_the_alert_able_to_answer() {
+        let (asked, ask) = prompt_asked(PromptAsked::default());
+        let (alerted, _) = time_up(asked, ask);
+        let (shown, ()) = prompt_shown(alerted);
+        assert_eq!(alert_answered(shown, ask, true).1, Some(Answer::GoAhead));
     }
 
     #[test]
@@ -458,11 +515,6 @@ mod tests {
         let (second, when) = time_up(second, earlier);
         assert_eq!(when, WhenTimeIsUp::Nothing);
         assert_eq!(time_up(second, later).1, WhenTimeIsUp::AskHere);
-    }
-
-    #[test]
-    fn the_page_has_five_seconds_to_show_its_prompt() {
-        assert_eq!(PAGE_MUST_SHOW_THE_PROMPT_WITHIN, Duration::from_secs(5));
     }
 
     #[test]

@@ -1891,7 +1891,7 @@ mod tests {
         }
 
         #[test]
-        fn a_proposal_no_longer_open_is_not_accepted_and_the_open_one_stays() {
+        fn an_id_that_names_no_open_proposal_is_not_accepted_and_the_open_one_stays() {
             let (session, id, _) = busy_and_sparse_on_synth_and_bass();
 
             let answer = accepted_on(session, id + 1);

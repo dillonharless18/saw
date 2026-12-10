@@ -34,5 +34,5 @@ entry would be lost with it.
 
 - The UI keeps the list as state beside the earlier conversation and
   sends both with each chat save.
-- Claude's `read_lyrics` tool and the context name cards by these
+- Claude's `lyrics_list` tool and the context name cards by these
   numbers.

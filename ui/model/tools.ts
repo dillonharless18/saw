@@ -10,8 +10,8 @@ import { lyricsListed, lyricsVersionRead } from "./lyrics";
 import {
   askedOf,
   lyricsAsked,
-  lyricsReadAsked,
-  LYRICS_READ_OPERATIONS,
+  lyricsListAsked,
+  LYRICS_LIST_OPERATIONS,
   CLIP_OPERATIONS,
   COPY_SOURCES,
   type Checked,
@@ -1106,10 +1106,10 @@ export function proposeLyricsTool(onLyrics: (lyrics: Lyrics) => void): Tool {
   };
 }
 
-export function readLyricsTool(lyricsKept: () => readonly LyricsCard[], now: () => number = Date.now): Tool {
+export function lyricsListTool(lyricsKept: () => readonly LyricsCard[], now: () => number = Date.now): Tool {
   return {
     spec: {
-      name: "read_lyrics",
+      name: "lyrics_list",
       strict: false,
       description:
         "List or read the project's lyrics cards: every card you have shown with propose_lyrics, in this conversation " +
@@ -1121,7 +1121,7 @@ export function readLyricsTool(lyricsKept: () => readonly LyricsCard[], now: () 
       inputSchema: {
         type: "object",
         properties: {
-          operation: { type: "string", enum: [...LYRICS_READ_OPERATIONS], description: "list: every lyrics card and its versions. read: one version's words." },
+          operation: { type: "string", enum: [...LYRICS_LIST_OPERATIONS], description: "list: every lyrics card and its versions. read: one version's words." },
           card: { type: "integer", description: "For read: the card's number, as list gives it. For list: -1." },
           version: {
             type: "integer",
@@ -1133,7 +1133,7 @@ export function readLyricsTool(lyricsKept: () => readonly LyricsCard[], now: () 
       },
     },
     async run(input) {
-      const asked = requested(lyricsReadAsked(input));
+      const asked = requested(lyricsListAsked(input));
       if (asked.operation === "list") return lyricsListed(lyricsKept(), now());
       return requested(lyricsVersionRead(lyricsKept(), asked));
     },
@@ -1206,7 +1206,7 @@ export function claudeTools({
     setNotesBehindTool(bridge, onView),
     pickVariationTool(bridge, onPicked),
     proposeLyricsTool(onLyrics),
-    readLyricsTool(lyricsKept),
+    lyricsListTool(lyricsKept),
     setAsideProposalsTool(bridge, onBroughtBack),
   ];
 }

@@ -70,7 +70,7 @@ const reopened = (fake: Fake) => {
 };
 
 const proposing = (lyrics: Lyrics): ToolCall => ({ id: "l1", name: "propose_lyrics", input: lyrics });
-const reading = (id: string, input: { operation: string; card: number; version: number }): ToolCall => ({ id, name: "read_lyrics", input });
+const reading = (id: string, input: { operation: string; card: number; version: number }): ToolCall => ({ id, name: "lyrics_list", input });
 
 const lyricsButton = () => screen.getByRole("button", { name: "Lyrics" });
 const list = () => screen.getByRole("region", { name: "Lyrics list" });

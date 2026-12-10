@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Lyrics } from "../bridge";
-import { lyricsAsked, lyricsReadAsked } from "../model/toolRequests";
+import { lyricsAsked, lyricsListAsked } from "../model/toolRequests";
 import {
   cardOf,
   CLAUDES_ORIGINAL,
@@ -134,8 +134,8 @@ describe("the lyrics Claude is told about", () => {
 
 describe("Claude's read of the lyrics, as it asks for it", () => {
   it("lists, or reads one version of one card", () => {
-    expect(lyricsReadAsked({ operation: "list", card: -1, version: -1 })).toEqual({ request: { operation: "list" } });
-    expect(lyricsReadAsked({ operation: "read", card: 2, version: -1 })).toEqual({ request: { operation: "read", card: 2, version: -1 } });
+    expect(lyricsListAsked({ operation: "list", card: -1, version: -1 })).toEqual({ request: { operation: "list" } });
+    expect(lyricsListAsked({ operation: "read", card: 2, version: -1 })).toEqual({ request: { operation: "read", card: 2, version: -1 } });
   });
 
   it("is refused for another operation, a card that is not a number from 1, or a version below -1", () => {
@@ -146,7 +146,7 @@ describe("Claude's read of the lyrics, as it asks for it", () => {
       { operation: "read", card: 1, version: -2 },
       { operation: "read", card: 1, version: "0" },
     ]) {
-      expect(lyricsReadAsked(input)).toEqual({ refusal: expect.stringMatching(/^INVALID_INPUT: /) });
+      expect(lyricsListAsked(input)).toEqual({ refusal: expect.stringMatching(/^INVALID_INPUT: /) });
     }
   });
 });

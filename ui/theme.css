@@ -808,9 +808,18 @@ button:disabled {
 }
 
 .bus-row {
-  display: flex;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 8px;
   align-items: center;
+}
+
+.bus-row .labelled-slider {
+  grid-column: 2;
+}
+
+.bus-row .slider-label {
+  width: 28px;
 }
 
 .labelled-slider {
@@ -826,6 +835,16 @@ button:disabled {
   font-size: 11px;
   color: var(--text-muted);
   white-space: nowrap;
+}
+
+.slider-readout {
+  flex: none;
+  width: 4ch;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .bus-name {

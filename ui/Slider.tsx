@@ -159,6 +159,9 @@ export function Slider(props: SliderProps) {
         {label}
       </span>
       {slider}
+      <span className="slider-readout" aria-hidden="true">
+        {shownReadout}
+      </span>
     </div>
   );
 }

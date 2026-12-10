@@ -620,8 +620,9 @@ export function copyBarsTool(
         "out: what Duplicate and copy and paste are to the user. Use it to repeat a bar or a section, and to lay a " +
         'section out along a long project. On one track, or with every_track true on every track at once (a whole ' +
         "section). The notes that start in from_start_bar to from_end_bar are put again starting at to_start_bar, " +
-        "`times` times back to back, in place of whatever starts in those bars (with every track, a track that is " +
-        "silent in the bars copied becomes silent in the bars copied to). Like write_notes it changes nothing: it " +
+        "`times` times back to back: with on_top false in place of whatever starts in those bars (with every track, a " +
+        "track that is silent in the bars copied becomes silent in the bars copied to), and with on_top true added on " +
+        "top of it, which stays (with every track, a track that is silent in the bars copied is left as it is). Like write_notes it changes nothing: it " +
         "goes into the proposal, with your other calls of this answer, and the user accepts or rejects the whole. " +
         "It can copy notes you have proposed in this same answer (write a section with write_notes, then lay it " +
         "out with copy_bars), and to make a copy differ, write_notes the bars that should differ afterwards. The " +
@@ -657,6 +658,12 @@ export function copyBarsTool(
             description:
               'Empty ("") unless the proposal is a set of labelled variations: then the label of the variation this copy ' +
               "belongs to, whose notes it copies.",
+          },
+          on_top: {
+            type: "boolean",
+            description:
+              'false: the copies take the place of what starts in the bars they land on. true: they are added on top of it, ' +
+              'and nothing gives way: when the user says "over", "layer" or "add" (put the clap pattern over the beat).',
           },
           extend: {
             type: "boolean",

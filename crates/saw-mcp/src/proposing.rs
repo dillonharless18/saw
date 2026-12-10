@@ -72,11 +72,12 @@ pub fn write(session: &mut Session, asked: &Asked) -> Answered {
 
 fn copied_in_words(copied: &BarsCopied) -> String {
     let filled: Vec<String> = copied.filled.iter().map(|(track, notes)| format!("{} ({notes} note(s))", quoted_name(track))).collect();
-    let cleared: Vec<String> = copied.cleared.iter().map(|track| quoted_name(track)).collect();
-    let mut words = format!("Copied to {}", copied.to);
-    if !filled.is_empty() {
-        words.push_str(&format!(" on {}", filled.join(", ")));
+    let on_tracks = if filled.is_empty() { String::new() } else { format!(" on {}", filled.join(", ")) };
+    if copied.on_top {
+        return format!("Added on top of what is in {}{on_tracks}; nothing that starts in those bars gives way", copied.to);
     }
+    let cleared: Vec<String> = copied.cleared.iter().map(|track| quoted_name(track)).collect();
+    let mut words = format!("Copied to {}{on_tracks}", copied.to);
     if !cleared.is_empty() {
         words.push_str(&format!("; nothing to copy on {}, so those bars are cleared there", cleared.join(", ")));
     }
@@ -94,7 +95,7 @@ fn blank_track_left_out(fields: &Value) -> Value {
 pub fn copy(session: &mut Session, asked: &Asked) -> Answered {
     let fields = blank_track_left_out(asked.fields);
     let Summarised { asked: copy, summary } = copy_bars(Fields::of(&fields), &said(asked.fields))?;
-    let CopyAsked { track, from_start_bar, from_end_bar, to_start_bar, times, variation, .. } = &copy;
+    let CopyAsked { track, from_start_bar, from_end_bar, to_start_bar, times, variation, on_top, .. } = &copy;
     let bars_copy = BarsCopy {
         track: track.as_deref(),
         from_start_bar: *from_start_bar,
@@ -104,6 +105,7 @@ pub fn copy(session: &mut Session, asked: &Asked) -> Answered {
         variation: variation.as_deref(),
         into: None,
         summary: &summary,
+        on_top: *on_top,
     };
     proposed(session, asked.by, |mut agent| {
         let copied = agent.copy_bars(bars_copy).map_err(|refused| refused.to_string())?;

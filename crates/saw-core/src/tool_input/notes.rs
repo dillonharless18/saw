@@ -2,7 +2,7 @@ use serde::Serialize;
 
 use crate::Transform;
 
-use super::fields::{Fields, bar_number, name, refused_quoting, step_names, step_ticks, text, trimmed, whole, whole_in};
+use super::fields::{Fields, bar_number, name, refused_quoting, step_names, step_ticks, text, trimmed, whole, whole_in, yes_or_no};
 
 const MAX_BARS: i64 = 999;
 const MAX_STEPS: i64 = 32_000;
@@ -91,13 +91,14 @@ pub struct CopyAsked {
     pub times: u32,
     pub variation: Option<String>,
     pub extend: bool,
+    pub on_top: bool,
 }
 
 fn copy_bars_needs() -> String {
     format!(
         "INVALID_INPUT: copy_bars needs track (its name) with every_track false, or track \"\" with every_track true; from_start_bar, from_end_bar \
          and to_start_bar (whole numbers from 1), times (a whole number from 1 to {MAX_BARS}), variation (a \
-         label, or empty for none) and extend (true or false)."
+         label, or empty for none), extend (true or false) and on_top (true or false)."
     )
 }
 
@@ -123,6 +124,7 @@ fn copy_asked(fields: Fields) -> Option<CopyAsked> {
         times: fields.needed("times", |value| whole_in(value, 1, MAX_BARS))? as u32,
         variation: label(fields)?,
         extend: fields.yes_or_no_left_out_as_no("extend")?,
+        on_top: fields.needed("on_top", yes_or_no)?,
     })
 }
 

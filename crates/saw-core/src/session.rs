@@ -12,6 +12,7 @@ use crate::recorded::{PassCommands, PassJoined, pass_commands, snapped};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::change::rows_in_words;
+use crate::transform::as_it_is;
 use crate::bring_back::{BringBackError, BroughtBack, first_seen, listed, rebuilt};
 use crate::outside_agent::AppChange;
 use crate::proposer::{Became, LastProposal, Proposer};
@@ -787,6 +788,7 @@ pub struct BarsCopy<'a> {
     pub variation: Option<&'a str>,
     pub into: Option<u32>,
     pub summary: &'a str,
+    pub on_top: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -796,6 +798,7 @@ pub struct BarsCopied {
     pub filled: Vec<(String, usize)>,
     pub cleared: Vec<String>,
     pub replaced: usize,
+    pub on_top: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -906,13 +909,14 @@ impl CopySpan {
         (0..u64::from(self.times)).map(|time| self.to.start.saturating_add(time.saturating_mul(self.apart)))
     }
 
-    fn notes_gained(&self, tracks: &[TrackId], notes: &CopiedNotes) -> usize {
+    fn notes_gained(&self, tracks: &[TrackId], notes: &CopiedNotes, on_top: bool) -> usize {
         let tracks: HashSet<TrackId> = tracks.iter().copied().collect();
         let starting_in = |notes: &[TimelineNote], ticks: &Range<u64>| {
             notes.iter().filter(|n| tracks.contains(&n.track) && ticks.contains(&n.start_tick)).count()
         };
         let added = starting_in(notes.heard, &self.from).saturating_mul(self.times as usize);
-        added.saturating_sub(starting_in(notes.there_now, &self.to))
+        let giving_way = if on_top { 0 } else { starting_in(notes.there_now, &self.to) };
+        added.saturating_sub(giving_way)
     }
 
     fn copies_of(&self, notes: &[TimelineNote]) -> Vec<Note> {
@@ -937,6 +941,12 @@ impl CopiedPart {
     fn filled(&self) -> Option<(String, usize)> {
         (self.copied > 0).then(|| (self.name.clone(), self.copied))
     }
+}
+
+fn proposed_but_not_there_now(there_now: &[TimelineNote], as_proposed: &[TimelineNote]) -> (Vec<TimelineNote>, Vec<Note>) {
+    let taken_away = there_now.iter().filter(|note| !as_proposed.contains(note)).copied().collect();
+    let added = as_proposed.iter().filter(|note| !there_now.contains(note)).map(as_it_is).collect();
+    (taken_away, added)
 }
 
 fn last_bar_copied_to(copy: &BarsCopy) -> u32 {
@@ -2289,14 +2299,14 @@ impl Session {
         let (proposed, there_now) = (as_proposed.timeline_notes(), self.project.timeline_notes());
         let heard: Vec<TimelineNote> = as_proposed.heard_notes().into_iter().map(|heard| heard.note).collect();
         let notes = CopiedNotes { heard: &heard, proposed: &proposed, there_now: &there_now };
-        let gained = span.notes_gained(&tracks, &notes);
+        let gained = span.notes_gained(&tracks, &notes, copy.on_top);
         if gained > MAX_NOTES_GAINED {
             return Err(CopyError::Proposal(NotProposed::TooManyNotes { gained }.into()));
         }
         let summary_on = |track| summary_of_copy(copy.summary, copy.track.is_none(), joined.and_then(|joined| joined.summary_on(track)));
         let copied: Vec<CopiedPart> = tracks
             .into_iter()
-            .filter_map(|track| self.copied_part(track, &span, &notes).map(|copied| copied.summarised(summary_on(track))))
+            .filter_map(|track| self.copied_part(track, &span, &notes, copy.on_top).map(|copied| copied.summarised(summary_on(track))))
             .collect();
         if copied.is_empty() {
             return Err(CopyError::NothingToCopy {
@@ -2322,6 +2332,7 @@ impl Session {
             filled,
             cleared,
             replaced,
+            on_top: copy.on_top,
         })
     }
 
@@ -2405,19 +2416,37 @@ impl Session {
         Ok(applied)
     }
 
-    fn copied_part(&self, id: TrackId, span: &CopySpan, notes: &CopiedNotes) -> Option<CopiedPart> {
+    fn copied_part(&self, id: TrackId, span: &CopySpan, notes: &CopiedNotes, on_top: bool) -> Option<CopiedPart> {
         let track = self.project.track_with(id)?;
         let added = span.copies_of(&notes_starting_in(notes.heard, id, as_pair(&span.from)));
-        let taken = notes_starting_in(notes.there_now, id, as_pair(&span.to));
-        let giving_way_as_proposed = notes_starting_in(notes.proposed, id, as_pair(&span.to)).len();
-        if added.is_empty() && giving_way_as_proposed == 0 && taken.is_empty() {
+        let there_now = notes_starting_in(notes.there_now, id, as_pair(&span.to));
+        let as_proposed = notes_starting_in(notes.proposed, id, as_pair(&span.to));
+        if on_top {
+            return Self::copied_on_top(track, span, added, &there_now, &as_proposed);
+        }
+        if added.is_empty() && as_proposed.is_empty() && there_now.is_empty() {
             return None;
         }
         Some(CopiedPart {
             name: track.name.clone(),
             copied: added.len(),
-            replaced: giving_way_as_proposed.max(taken.len()),
-            part: Part::taking_bars(track, as_pair(&span.to), &taken, added),
+            replaced: as_proposed.len().max(there_now.len()),
+            part: Part::taking_bars(track, as_pair(&span.to), &there_now, added),
+        })
+    }
+
+    fn copied_on_top(track: &Track, span: &CopySpan, copies: Vec<Note>, there_now: &[TimelineNote], as_proposed: &[TimelineNote]) -> Option<CopiedPart> {
+        if copies.is_empty() {
+            return None;
+        }
+        let (taken_away, mut added) = proposed_but_not_there_now(there_now, as_proposed);
+        let copied = copies.len();
+        added.extend(copies);
+        Some(CopiedPart {
+            name: track.name.clone(),
+            copied,
+            replaced: 0,
+            part: Part::taking_bars(track, as_pair(&span.to), &taken_away, added),
         })
     }
 
@@ -2978,6 +3007,7 @@ mod tests {
             variation,
             into: Some(id),
             summary: "",
+            on_top: false,
         }
     }
 

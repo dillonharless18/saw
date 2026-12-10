@@ -278,7 +278,7 @@ fn a_write_of_two_stretches_into_one_proposal_fills_only_the_bars_written() {
 }
 
 fn copy_of(track: Option<&str>, from: (u32, u32), to_start_bar: u32) -> BarsCopy<'_> {
-    BarsCopy { track, from_start_bar: from.0, from_end_bar: from.1, to_start_bar, times: 1, variation: None, into: None, summary: "" }
+    BarsCopy { track, from_start_bar: from.0, from_end_bar: from.1, to_start_bar, times: 1, variation: None, into: None, summary: "", on_top: false }
 }
 
 #[test]
@@ -286,6 +286,19 @@ fn a_copy_into_empty_bars_makes_the_clip_there_too() {
     let mut keys = keys_without_the_hook();
     let copy = copy_of(Some("Keys"), (1, 1), 10);
     let id = keys.session.copy_bars(copy).expect("a copy into empty bars is proposed").id;
+
+    keys.session.accept(id).unwrap();
+
+    let p = keys.session.project();
+    assert_eq!(placed_and_named(p, keys.track)[1], named(BAR_10, BAR, "Keys"));
+    assert!(notes_heard_in(p, keys.track).contains(&(C4, BAR_10, clip_ids_on(p, keys.track)[1])));
+}
+
+#[test]
+fn a_copy_on_top_into_empty_bars_makes_the_clip_there_too() {
+    let mut keys = keys_without_the_hook();
+    let copy = BarsCopy { on_top: true, ..copy_of(Some("Keys"), (1, 1), 10) };
+    let id = keys.session.copy_bars(copy).expect("a copy on top into empty bars is proposed").id;
 
     keys.session.accept(id).unwrap();
 

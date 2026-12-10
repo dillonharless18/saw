@@ -380,6 +380,7 @@ pub(crate) struct BarsCopyDto {
     variation: Option<String>,
     into: Option<u32>,
     summary: String,
+    on_top: bool,
 }
 
 impl BarsCopyDto {
@@ -393,6 +394,7 @@ impl BarsCopyDto {
             variation: self.variation.as_deref(),
             into: self.into,
             summary: &self.summary,
+            on_top: self.on_top,
         }
     }
 }
@@ -413,13 +415,26 @@ fn copied_on_the_card(proposal: Option<&Proposal>, variation: Option<&str>) -> S
     proposal.map(|open| on_the_card(variation_written(open, label_of(variation)))).unwrap_or_default()
 }
 
-fn copy_summary(copied: &BarsCopied) -> String {
+const COPY_IS_PROPOSED: &str = "It is in the proposal with your other calls; the user hears the whole and decides whether to \
+     accept it. The music has not changed. To vary a copy, write_notes the bars that should differ: it rewrites those bars and \
+     keeps the rest.";
+
+fn tracks_filled(copied: &BarsCopied) -> String {
     let filled: Vec<String> = copied.filled.iter().map(|(track, notes)| format!("{} ({notes} note(s))", quoted_name(track))).collect();
-    let cleared: Vec<String> = copied.cleared.iter().map(|track| quoted_name(track)).collect();
-    let mut summary = format!("Proposed: copied to {}", copied.to);
-    if !filled.is_empty() {
-        summary.push_str(&format!(" on {}", filled.join(", ")));
+    if filled.is_empty() { String::new() } else { format!(" on {}", filled.join(", ")) }
+}
+
+fn copy_summary(copied: &BarsCopied) -> String {
+    if copied.on_top {
+        return format!(
+            "Proposed: added on top of what is in {}{}. Nothing that starts in those bars gives way, and a track with \
+             nothing to copy is left as it is. {COPY_IS_PROPOSED}",
+            copied.to,
+            tracks_filled(copied)
+        );
     }
+    let cleared: Vec<String> = copied.cleared.iter().map(|track| quoted_name(track)).collect();
+    let mut summary = format!("Proposed: copied to {}{}", copied.to, tracks_filled(copied));
     if !cleared.is_empty() {
         summary.push_str(&format!(
             "; nothing to copy on {}, so those bars are cleared there",
@@ -427,9 +442,7 @@ fn copy_summary(copied: &BarsCopied) -> String {
         ));
     }
     summary.push_str(&format!(
-        ". {} note(s) that start in those bars give way. Tracks with no notes in either place are left out. It is in \
-         the proposal with your other calls; the user hears the whole and decides whether to accept it. The music has \
-         not changed. To vary a copy, write_notes the bars that should differ: it rewrites those bars and keeps the rest.",
+        ". {} note(s) that start in those bars give way. Tracks with no notes in either place are left out. {COPY_IS_PROPOSED}",
         copied.replaced
     ));
     summary
@@ -1000,7 +1013,7 @@ mod tests {
         let duplicate: TrackChangeAsked = serde_json::from_str(r#"{"type":"duplicate","track":"Bass","name":null}"#).unwrap();
         assert!(matches!(duplicate, TrackChangeAsked::Duplicate { name: None, .. }));
         let copy: BarsCopyDto = serde_json::from_str(
-            r#"{"track":null,"fromStartBar":1,"fromEndBar":4,"toStartBar":5,"times":3,"variation":null,"into":2,"summary":"The verse played three times."}"#,
+            r#"{"track":null,"fromStartBar":1,"fromEndBar":4,"toStartBar":5,"times":3,"variation":null,"into":2,"summary":"The verse played three times.","onTop":false}"#,
         )
         .unwrap();
         assert_eq!((copy.from_start_bar, copy.from_end_bar, copy.to_start_bar, copy.times, copy.into), (1, 4, 5, 3, Some(2)));
@@ -1536,7 +1549,7 @@ mod tests {
     #[test]
     fn a_copy_of_bars_from_the_model_becomes_the_cores() {
         let copy: BarsCopyDto = serde_json::from_str(
-            r#"{"track":"Bass","fromStartBar":1,"fromEndBar":2,"toStartBar":3,"times":2,"variation":"A","into":null,"summary":""}"#,
+            r#"{"track":"Bass","fromStartBar":1,"fromEndBar":2,"toStartBar":3,"times":2,"variation":"A","into":null,"summary":"","onTop":true}"#,
         )
         .unwrap();
         assert_eq!(
@@ -1550,6 +1563,7 @@ mod tests {
                 variation: Some("A"),
                 into: None,
                 summary: "",
+                on_top: true,
             }
         );
     }
@@ -1561,7 +1575,21 @@ mod tests {
             filled: filled.iter().map(|(track, notes)| (track.to_string(), *notes)).collect(),
             cleared: cleared.iter().map(|track| track.to_string()).collect(),
             replaced,
+            on_top: false,
         }
+    }
+
+    #[test]
+    fn a_copy_on_top_says_how_many_notes_were_added_on_each_track_and_that_nothing_gave_way() {
+        let on_top = BarsCopied { on_top: true, ..copied(&[("Bass", 8), ("Drums", 4)], &[], 0) };
+
+        assert_eq!(
+            copy_summary(&on_top),
+            "Proposed: added on top of what is in bars 5–8 on \"Bass\" (8 note(s)), \"Drums\" (4 note(s)). Nothing that starts \
+             in those bars gives way, and a track with nothing to copy is left as it is. It is in the proposal with your other \
+             calls; the user hears the whole and decides whether to accept it. The music has not changed. To vary a copy, \
+             write_notes the bars that should differ: it rewrites those bars and keeps the rest."
+        );
     }
 
     const COPY_SUMMARY_END: &str = " note(s) that start in those bars give way. Tracks with no notes in either place are left out. \
@@ -1698,6 +1726,7 @@ mod tests {
             variation: None,
             into,
             summary: String::new(),
+            on_top: false,
         }
     }
 
@@ -1719,7 +1748,7 @@ mod tests {
     #[test]
     fn a_copy_is_told_what_the_card_shows_for_the_variation_it_joins() {
         let mut session = demo_session();
-        let copy = |variation| BarsCopy { track: Some("Synth"), from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, variation, into: None, summary: "" };
+        let copy = |variation| BarsCopy { track: Some("Synth"), from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, variation, into: None, summary: "", on_top: false };
         session.copy_bars(copy(None)).unwrap();
 
         let told = copied_on_the_card(session.proposal(), None);
@@ -1973,7 +2002,7 @@ mod tests {
             );
             refused_and_unchanged(
                 &state,
-                |state| copy_asked(state, asked(json!({ "track": "Synth", "fromStartBar": 1, "fromEndBar": 1, "toStartBar": 2, "times": 1, "variation": null, "into": null, "summary": "Again." }))),
+                |state| copy_asked(state, asked(json!({ "track": "Synth", "fromStartBar": 1, "fromEndBar": 1, "toStartBar": 2, "times": 1, "variation": null, "into": null, "summary": "Again.", "onTop": false }))),
                 "copy_bars",
             );
             refused_and_unchanged(&state, |state| clip_change_asked(state, asked(json!({ "type": "split", "track": "Synth", "bar": 1 }))), "change_clip");

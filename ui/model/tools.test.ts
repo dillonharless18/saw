@@ -5,6 +5,7 @@ import { CLAUDE_WAITS, createFakeBridge, emptyProject, settingsAsked, SOUNDS, tr
 import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
 import { changeClipTool, changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, pickVariationTool, readRegionTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
 import { TRANSFORM_OPERATION_TABLE } from "../testing/fakeToolChecks";
+import { SYSTEM_PROMPT } from "../chat/systemPrompt";
 
 describe("the read_region tool", () => {
   it("reads the bars the model names", async () => {
@@ -1659,7 +1660,7 @@ describe("the copy_bars tool when asked to extend", () => {
     const OPEN_FROM_BEFORE = 7;
     const bridge = createFakeBridge();
     const tool = copyBarsTool(bridge, () => {}, { answering: () => null, open: () => OPEN_FROM_BEFORE });
-    const input = { track: "Synth", every_track: false, from_start_bar: 1, from_end_bar: 4, to_start_bar: 5, times: 1, variation: "busy", summary: "A test change." };
+    const input = { track: "Synth", every_track: false, from_start_bar: 1, from_end_bar: 4, to_start_bar: 5, times: 1, variation: "busy", on_top: false, summary: "A test change." };
 
     await tool.run({ ...input, extend: true });
     await tool.run({ ...input, extend: false });
@@ -1689,6 +1690,7 @@ describe("the copy_bars tool", () => {
     times: 3,
     variation: "",
     extend: false,
+    on_top: false,
     summary: "A test change.",
   };
 
@@ -1697,12 +1699,34 @@ describe("the copy_bars tool", () => {
     const tool = copyBarsTool(bridge, () => {}, { answering: () => 1, open: () => null });
 
     await tool.run(INPUT);
-    await tool.run({ ...INPUT, track: "", every_track: true });
+    await tool.run({ ...INPUT, track: "", every_track: true, on_top: true });
 
     expect(bridge.copyCalls).toEqual([
-      { track: "Synth", fromStartBar: 1, fromEndBar: 4, toStartBar: 5, times: 3, variation: null, into: 1, summary: "A test change." },
-      { track: null, fromStartBar: 1, fromEndBar: 4, toStartBar: 5, times: 3, variation: null, into: 1, summary: "A test change." },
+      { track: "Synth", fromStartBar: 1, fromEndBar: 4, toStartBar: 5, times: 3, variation: null, into: 1, summary: "A test change.", onTop: false },
+      { track: null, fromStartBar: 1, fromEndBar: 4, toStartBar: 5, times: 3, variation: null, into: 1, summary: "A test change.", onTop: true },
     ]);
+  });
+
+  it("refuses on_top left out or not true or false, without the core acting on it", async () => {
+    const bridge = createFakeBridge();
+    const tool = copyBarsTool(bridge, () => {});
+    const { on_top: _leftOut, ...withoutOnTop } = INPUT;
+
+    for (const bad of [withoutOnTop, { ...INPUT, on_top: null }, { ...INPUT, on_top: "yes" }, { ...INPUT, on_top: 1 }]) {
+      await expect(tool.run(bad)).rejects.toThrow("and on_top (true or false)");
+    }
+    expect(bridge.copyCalls).toEqual([]);
+  });
+
+  it("tells the model that over, layer or add means a copy on top, and is offered on_top as a boolean", () => {
+    const { description, inputSchema } = copyBarsTool(createFakeBridge(), () => {}).spec;
+    const schema = inputSchema as { properties: Record<string, unknown>; required: string[] };
+
+    expect(schema.properties.on_top).toMatchObject({ type: "boolean" });
+    expect(schema.required).toContain("on_top");
+    expect(description).toContain("with on_top true added on top of it, which stays");
+    expect(SYSTEM_PROMPT).toContain('when the user asks to put something "over" what is there, to "layer" it or to "add" it, copy on top');
+    expect(SYSTEM_PROMPT).toContain("with every track on top, a track silent in the bars copied clears nothing and is left as it is");
   });
 
   it("refuses malformed input without the core acting on it, and passes on the core's refusal", async () => {
@@ -2215,7 +2239,7 @@ describe("a field of a tool that is not in use", () => {
     };
 
     await writeNotesTool(bridge, () => {}).run({ track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 C4 1/4 v100", summary: "A test change." });
-    await copyBarsTool(bridge, () => {}).run({ track: "Synth", from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, summary: "A test change." });
+    await copyBarsTool(bridge, () => {}).run({ track: "Synth", from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, on_top: false, summary: "A test change." });
     await transformNotesTool(bridge, () => {}, () => [{ clipId: 1, noteId: 1 }]).run({ target: "selection", operation: "transpose", semitones: 12, summary: "A test change." });
     await setViewTool(createFakeBridge(), onView).run({ grid: "1/8" });
     await setNotesBehindTool(createFakeBridge(), onView).run({ all: "on" });
@@ -2266,6 +2290,7 @@ describe("a field of a tool that is not in use", () => {
       times: 1,
       variation: NO_TEXT,
       extend: false,
+      on_top: false,
       summary: "A test change.",
     });
 
@@ -2591,7 +2616,7 @@ describe("the set_aside_proposals tool", () => {
 describe("the summary each proposing tool takes for the track it changes", () => {
   const SAID = "The bass walks up to the chorus instead of sitting on the root.";
   const WRITE = { track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 C4 1/4 v100", variation: "", extend: false };
-  const COPY = { track: "Synth", every_track: false, from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, variation: "", extend: false };
+  const COPY = { track: "Synth", every_track: false, from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, variation: "", extend: false, on_top: false };
   const TRANSFORM = { target: "bars", track: "Synth", start_bar: 1, end_bar: 1, operation: "transpose", semitones: 2, step: "none", count: 0, velocity: 0, percent: 0 };
   const proposing = () => {
     const bridge = createFakeBridge();

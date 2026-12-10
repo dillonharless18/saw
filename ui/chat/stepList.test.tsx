@@ -130,7 +130,7 @@ describe("the step list saved with the chat", () => {
 const copies: ToolCall = {
   id: "c1",
   name: "copy_bars",
-  input: { track: "", every_track: true, from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, variation: "", extend: false, summary: "A test change." },
+  input: { track: "", every_track: true, from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, variation: "", extend: false, on_top: false, summary: "A test change." },
 };
 const addsABass: ToolCall = { id: "t1", name: "change_track", input: { operation: "add", track: null, name: null, sound: "bass" } };
 const splits: ToolCall = { id: "k1", name: "change_clip", input: { operation: "split", track: "Synth", bar: 2 } };

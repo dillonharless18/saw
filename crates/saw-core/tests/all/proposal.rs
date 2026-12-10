@@ -4,6 +4,7 @@ use common::{BAR, C4, E4, FIXTURE_CLIP_START, add_a_quarter_by_hand, four_four, 
 use saw_core::{BarsCopy, Clip, Command, CopyError, Hearing, Note, NotesWrite, Proposal, RegionError, Session, Sound, TrackId, TrackKind, WriteError};
 
 const G4: u8 = 67;
+const A4: u8 = 69;
 const QUARTER: u64 = 960;
 const BAR_3: u64 = FIXTURE_CLIP_START;
 
@@ -950,6 +951,7 @@ fn copy(
         variation: None,
         into: None,
         summary: "",
+        on_top: false,
     }
 }
 
@@ -1035,6 +1037,79 @@ fn with_no_track_named_every_tracks_bars_are_copied_and_a_silent_track_stays_sil
     assert_eq!(bar_from_1_each_note_starts_in(&s, synth), [3, 3, 4, 5, 5, 6]);
     assert_eq!(bar_from_1_each_note_starts_in(&s, bass), [3, 5], "bars 5 and 6 are as bars 3 and 4: the stray note is gone");
     assert_eq!(bar_from_1_each_note_starts_in(&s, drums), Vec::<u64>::new(), "silent in bars 3 and 4, so silent in 5 and 6");
+}
+
+fn on_top(copy: BarsCopy<'static>) -> BarsCopy<'static> {
+    BarsCopy { on_top: true, ..copy }
+}
+
+#[test]
+fn a_copy_on_top_keeps_the_notes_in_the_bars_copied_to_and_adds_the_copy() {
+    let (mut s, _, _) = fixture_8_bars_long_with_empty_bass_and_drums();
+    let synth = s.project().tracks()[0].id;
+
+    let copied = s.copy_bars(on_top(copy(Some("Synth"), (3, 3), 4, 1))).unwrap();
+
+    assert_eq!((copied.filled.as_slice(), copied.replaced, copied.on_top), ([("Synth".to_string(), 2)].as_slice(), 0, true));
+    assert_eq!(s.proposal().unwrap().picked()[0].removed, [], "nothing gives way");
+    s.accept(copied.id).unwrap();
+    assert_eq!(
+        summary(s.project()),
+        [(C4, BAR_3, QUARTER, 100), (E4, BAR_3 + QUARTER, QUARTER, 100), (C4, BAR_3 + BAR, QUARTER, 100), (G4, BAR_3 + BAR, QUARTER, 100), (E4, BAR_3 + BAR + QUARTER, QUARTER, 100)],
+        "bar 4's G4 stays, under bar 3's C4 and E4"
+    );
+    assert_eq!(bar_from_1_each_note_starts_in(&s, synth), [3, 3, 4, 4, 4]);
+}
+
+#[test]
+fn with_every_track_on_top_a_track_silent_in_the_bars_copied_is_left_as_it_is() {
+    let (mut s, bass, drums) = fixture_8_bars_long_with_empty_bass_and_drums();
+    let synth = s.project().tracks()[0].id;
+    for (track, pitch, start_tick) in [(bass, C2, BAR_3), (bass, C2, 5 * BAR), (drums, C2, 4 * BAR)] {
+        add_a_quarter_by_hand(&mut s, track, pitch, start_tick);
+    }
+
+    let copied = s.copy_bars(on_top(copy(None, (3, 4), 5, 1))).unwrap();
+
+    assert_eq!(tracks_the_selected_variation_changes(&s), [synth, bass], "the drums are silent in bars 3 and 4");
+    assert_eq!((copied.cleared.len(), copied.replaced), (0, 0));
+    s.accept(copied.id).unwrap();
+    assert_eq!(bar_from_1_each_note_starts_in(&s, synth), [3, 3, 4, 5, 5, 6]);
+    assert_eq!(bar_from_1_each_note_starts_in(&s, bass), [3, 5, 6], "bar 3's note copied to bar 5, and bar 6's own note stays");
+    assert_eq!(bar_from_1_each_note_starts_in(&s, drums), [5], "the drum hit in bar 5 stays");
+}
+
+#[test]
+fn copies_on_top_that_would_land_on_the_bars_being_copied_are_still_refused() {
+    let (mut s, _, _) = fixture_8_bars_long_with_empty_bass_and_drums();
+    assert_eq!(
+        s.copy_bars(on_top(copy(Some("Synth"), (3, 4), 4, 1))).unwrap_err(),
+        CopyError::OntoItself { from: "bars 3 to 4".to_string(), to: "bars 4 to 5".to_string() }
+    );
+}
+
+#[test]
+fn a_copy_on_top_joining_a_proposal_keeps_what_it_proposes_in_those_bars_and_takes_nothing_away() {
+    let (mut s, _, _) = fixture_8_bars_long_with_empty_bass_and_drums();
+    let synth = s.project().tracks()[0].id;
+    let id = s.write_notes(NotesWrite::new("Synth", 4, 4, "4.3.000 A4 1/4 v90")).unwrap().id;
+
+    let copied = s.copy_bars(BarsCopy { into: Some(id), ..on_top(copy(Some("Synth"), (3, 3), 4, 1)) }).unwrap();
+
+    assert_eq!((copied.id, copied.replaced), (id, 0));
+    s.accept(id).unwrap();
+    assert_eq!(
+        summary(s.project()),
+        [
+            (C4, BAR_3, QUARTER, 100),
+            (E4, BAR_3 + QUARTER, QUARTER, 100),
+            (C4, BAR_3 + BAR, QUARTER, 100),
+            (E4, BAR_3 + BAR + QUARTER, QUARTER, 100),
+            (A4, BAR_3 + BAR + 2 * QUARTER, QUARTER, 90),
+        ],
+        "the written A4 stays, the G4 it replaced stays gone, and the copy is on top"
+    );
+    assert_eq!(bar_from_1_each_note_starts_in(&s, synth), [3, 3, 4, 4, 4]);
 }
 
 #[test]

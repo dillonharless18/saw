@@ -383,6 +383,7 @@ export interface BarsCopy {
   variation: string | null;
   into: ProposalId | null;
   summary: string;
+  onTop: boolean;
 }
 
 export interface MixChange {

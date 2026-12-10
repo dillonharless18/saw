@@ -47,8 +47,8 @@ with one label build that alternative), or \"\" for none: a proposal's writes ar
 one or two sentences in plain words on what this changes in the music, never a count of notes.";
 
 const COPY_BARS_SAYS: &str = "Propose a copy of bars from_start_bar to from_end_bar, laid times times in a row from \
-to_start_bar, on one track (track) or on every track that takes notes (every_track true and no track). The copies \
-replace the notes that start in the bars they land on. To vary a copy, write_notes the bars that should differ. \
+to_start_bar, on one track (track) or on every track that takes notes (every_track true and no track). With on_top \
+false the copies replace the notes that start in the bars they land on; with on_top true they are added on top of them. To vary a copy, write_notes the bars that should differ. \
 variation and summary as for write_notes.";
 
 const TRANSFORM_NOTES_SAYS: &str = "Propose a change to some notes without writing them out: target \"selection\" for \
@@ -219,7 +219,7 @@ fn write_fields() -> Arc<JsonObject> {
 }
 
 fn copy_fields() -> Arc<JsonObject> {
-    listed_fields(COPY_BARS, &["from_start_bar", "from_end_bar", "to_start_bar", "times", "summary"], |field| {
+    listed_fields(COPY_BARS, &["from_start_bar", "from_end_bar", "to_start_bar", "times", "on_top", "summary"], |field| {
         Some(match field {
             "track" => text("The track to copy on. Leave it out, or give \"\", with every_track true."),
             "every_track" => json!({ "type": "boolean", "description": "true to copy on every track that takes notes." }),
@@ -227,6 +227,12 @@ fn copy_fields() -> Arc<JsonObject> {
             "from_end_bar" => whole_from_one("The last bar copied, included."),
             "to_start_bar" => whole_from_one("Where the first copy starts."),
             "times" => json!({ "type": "integer", "minimum": 1, "maximum": 999, "description": "How many copies, one after another." }),
+            "on_top" => json!({
+                "type": "boolean",
+                "description": "false: the copies replace the notes that start where they land. true: they are added on top of those \
+                 notes, which stay (\"over\", \"layer\" or \"add\" means this), and with every_track a track with nothing to copy is \
+                 left as it is."
+            }),
             "variation" => text(VARIATION),
             "summary" => text(SUMMARY),
             _ => return None,

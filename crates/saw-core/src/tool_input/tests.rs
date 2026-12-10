@@ -47,7 +47,7 @@ notes (text, one note per line), variation (a short label, or empty for none) an
 
 #[test]
 fn copy_bars_names_one_track_or_every_track_but_not_both() {
-    let copy = json!({ "from_start_bar": 1, "from_end_bar": 4, "to_start_bar": 5, "times": 3, "variation": null, "summary": "The verse three times." });
+    let copy = json!({ "from_start_bar": 1, "from_end_bar": 4, "to_start_bar": 5, "times": 3, "variation": null, "on_top": false, "summary": "The verse three times." });
     let on = |more: Value| {
         let mut fields = copy.clone();
         fields.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -58,9 +58,24 @@ fn copy_bars_names_one_track_or_every_track_but_not_both() {
     let both = refusal("copy_bars", on(json!({ "track": "Synth", "every_track": true })));
     assert!(both.starts_with(
         "INVALID_INPUT: copy_bars needs track (its name) with every_track false, or track \"\" with every_track true; from_start_bar, \
-from_end_bar and to_start_bar (whole numbers from 1), times (a whole number from 1 to 999), variation (a label, or empty for none) and extend (true or false). Got "
+from_end_bar and to_start_bar (whole numbers from 1), times (a whole number from 1 to 999), variation (a label, or empty for none), extend (true or false) and on_top (true or false). Got "
     ));
     assert!(refusal("copy_bars", on(json!({ "track": "Synth", "times": 1000 }))).starts_with("INVALID_INPUT: copy_bars needs"));
+}
+
+#[test]
+fn copy_bars_reads_on_top_and_refuses_it_left_out_or_not_true_or_false() {
+    let copy = json!({ "track": "Synth", "from_start_bar": 1, "from_end_bar": 1, "to_start_bar": 2, "times": 1, "variation": "", "summary": "Bar 1 over bar 2." });
+    let with_on_top = |on_top: Value| {
+        let mut fields = copy.clone();
+        fields["on_top"] = on_top;
+        fields
+    };
+    assert_eq!(asked("copy_bars", with_on_top(json!(true)))["onTop"], json!(true));
+    assert_eq!(asked("copy_bars", with_on_top(json!(false)))["onTop"], json!(false));
+    for refused in [copy.clone(), with_on_top(Value::Null), with_on_top(json!("yes")), with_on_top(json!(1))] {
+        assert!(refusal("copy_bars", refused).contains("and on_top (true or false). Got "));
+    }
 }
 
 #[test]
@@ -78,7 +93,7 @@ fn transform_notes_reads_an_operation_on_bars_or_the_selection() {
 fn proposing_calls() -> [(&'static str, Value); 3] {
     [
         ("write_notes", json!({ "track": "Synth", "start_bar": 1, "end_bar": 1, "notes": "" })),
-        ("copy_bars", json!({ "track": "Synth", "from_start_bar": 1, "from_end_bar": 1, "to_start_bar": 2, "times": 1 })),
+        ("copy_bars", json!({ "track": "Synth", "from_start_bar": 1, "from_end_bar": 1, "to_start_bar": 2, "times": 1, "on_top": false })),
         ("transform_notes", json!({ "target": "selection", "operation": "transpose", "semitones": 2 })),
     ]
 }

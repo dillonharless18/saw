@@ -342,7 +342,7 @@ const isTimes = (value: unknown): value is number => isWhole(value) && value >= 
 const isTrackIfNeeded = (track: unknown, needed: boolean): track is string | null => (needed ? isName(track) : track === null);
 
 function copyChecked(fields: Fields, said: string): Checked<Unsummarised<ToolRequests["copy_bars"]>> {
-  const { track, every_track = false, from_start_bar, from_end_bar, to_start_bar, times, variation, extend = false } = fields;
+  const { track, every_track = false, from_start_bar, from_end_bar, to_start_bar, times, variation, extend = false, on_top } = fields;
   if (
     !isBoolean(every_track) ||
     !isTrackIfNeeded(track, !every_track) ||
@@ -351,13 +351,14 @@ function copyChecked(fields: Fields, said: string): Checked<Unsummarised<ToolReq
     !isBarNumber(to_start_bar) ||
     !isTimes(times) ||
     !isLabelOrNone(variation) ||
-    !isBoolean(extend)
+    !isBoolean(extend) ||
+    !isBoolean(on_top)
   ) {
     return refusedQuoting(
       said,
       'INVALID_INPUT: copy_bars needs track (its name) with every_track false, or track "" with every_track true; from_start_bar, from_end_bar ' +
         `and to_start_bar (whole numbers from 1), times (a whole number from 1 to ${MAX_BARS}), variation (a ` +
-        `label, or empty for none) and extend (true or false).`,
+        `label, or empty for none), extend (true or false) and on_top (true or false).`,
     );
   }
   return {
@@ -369,6 +370,7 @@ function copyChecked(fields: Fields, said: string): Checked<Unsummarised<ToolReq
       times,
       variation: trimmed(variation),
       extend,
+      onTop: on_top,
     },
   };
 }

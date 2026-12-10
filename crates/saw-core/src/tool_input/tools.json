@@ -8,7 +8,7 @@
     "unused": {"variation": ""}
   },
   "copy_bars": {
-    "fields": ["track", "every_track", "from_start_bar", "from_end_bar", "to_start_bar", "times", "variation", "extend", "summary"],
+    "fields": ["track", "every_track", "from_start_bar", "from_end_bar", "to_start_bar", "times", "variation", "extend", "on_top", "summary"],
     "unused": {"track": "", "variation": ""}
   },
   "transform_notes": {

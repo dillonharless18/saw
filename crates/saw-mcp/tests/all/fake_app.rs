@@ -239,7 +239,7 @@ async fn an_app_copies_and_transforms_into_the_same_proposal_then_finishes_it(ve
     cursor.call("write_notes", a_g_in_bar(1)).await;
 
     let (copied, _) = cursor
-        .call("copy_bars", json!({ "track": "Synth", "from_start_bar": 1, "from_end_bar": 1, "to_start_bar": 2, "times": 1, "summary": "Again." }))
+        .call("copy_bars", json!({ "track": "Synth", "from_start_bar": 1, "from_end_bar": 1, "to_start_bar": 2, "times": 1, "on_top": false, "summary": "Again." }))
         .await;
     let (transformed, _) = cursor
         .call(

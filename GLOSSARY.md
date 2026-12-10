@@ -139,7 +139,7 @@ One track rendered by itself, from bar 1 to the project's end and its ring-out, 
 _Avoid_: Track bounce, track export, solo render
 
 **Reverb stem**:
-The extra stem an export writes when any track's send is above 0: the shared reverb's return alone, fed by every track's send as if nothing were muted or soloed, at the project's size and mix, with none of the dry tracks and before the master volume. It is numbered after the tracks' stems ("04 Reverb.wav" after three tracks) and padded to the same length. The track stems and the Reverb stem played together sound like the mix before the master. With every send at 0 there is none. The code names it with `export::reverb_stem` and renders it with `render_reverb_stem_into`, playing `Sequence::for_the_reverb`: `Project::tracks_heard_alone`, every strip's dry path silenced, before the master.
+The extra stem an export writes when any track's send is above 0: the shared reverb's return alone, fed by every track's send as if nothing were muted or soloed, at the project's size and mix, with none of the dry tracks and before the master volume. It is numbered after the tracks' stems ("04 Reverb.wav" after three tracks) and padded to the same length. The track stems and the Reverb stem played together sound like the mix before the master. With every send at 0 there is none. The code names it with `export::reverb_stem` and renders it with `render_reverb_stem_into`, playing `Sequence::for_the_reverb`: `Project::tracks_heard_alone`, every strip's dry path silenced, before the master. A track with a plugin feeds it through its own helper, as its own stem plays through one (`render_reverb_stem_playing_through_into`).
 _Avoid_: reverb bus bounce, wet stem, FX stem
 
 ### Chat

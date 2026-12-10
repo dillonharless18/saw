@@ -46,14 +46,10 @@ const FOLDER_USAGES: [(&str, &str); 3] = [
 #[test]
 fn the_bundle_says_why_plugins_reach_into_documents_desktop_and_downloads() {
     for (key, usage) in FOLDER_USAGES {
-        assert_eq!(value_after(INFO_PLIST, key), Some(format!("<string>{usage}</string>")), "{key}");
+        let value = value_after(INFO_PLIST, key);
+        assert_eq!(value, Some(format!("<string>{usage}</string>")), "{key}");
+        assert!(value.is_some_and(|value| value.contains("Plugins in SAW") && value.contains("sound libraries")), "{key}");
     }
     assert_eq!(mac_bundle_setting("infoPlist").as_deref(), Some("./Info.plist"));
 }
 
-#[test]
-fn each_folder_usage_says_plugins_need_it_for_their_sound_libraries() {
-    for (key, usage) in FOLDER_USAGES {
-        assert!(usage.starts_with("Plugins in SAW") && usage.contains("sound libraries"), "{key}");
-    }
-}

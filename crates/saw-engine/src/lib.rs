@@ -912,16 +912,21 @@ impl AudioProcessor {
         }
         self.strips.take_all(self.live.next_samples());
         let beside_the_strips = self.next_beside_the_strips(click);
-        let returned = self.next_reverb_return();
-        let (master, heard) = self.master.carrying(self.strips.mixed() + returned, beside_the_strips, self.sequence.master_level);
-        self.master = master;
+        let heard = self.heard_on_the_master(self.strips.mixed(), self.strips.sent(), beside_the_strips);
         self.record_once_counted_in();
         heard
     }
 
-    fn next_reverb_return(&mut self) -> Stereo {
+    fn heard_on_the_master(&mut self, mixed: Stereo, sent: f32, beside_the_strips: Stereo) -> Stereo {
+        let returned = self.next_reverb_return(sent);
+        let (master, heard) = self.master.carrying(mixed + returned, beside_the_strips, self.sequence.master_level);
+        self.master = master;
+        heard
+    }
+
+    fn next_reverb_return(&mut self, sent: f32) -> Stereo {
         self.reverb.aim_at(self.sequence.reverb);
-        through(&mut self.reverb, Stereo::centred(self.strips.sent()))
+        through(&mut self.reverb, Stereo::centred(sent))
     }
 
     fn next_beside_the_strips(&mut self, click: f32) -> Stereo {

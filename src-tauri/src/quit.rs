@@ -50,10 +50,10 @@ pub(crate) fn quit(app: AppHandle) {
 }
 
 pub(crate) fn on_window_event(window: &Window, event: &WindowEvent) {
-    if let WindowEvent::CloseRequested { api, .. } = event {
-        if asked_before_quitting(window.app_handle()) {
-            api.prevent_close();
-        }
+    if let WindowEvent::CloseRequested { api, .. } = event
+        && asked_before_quitting(window.app_handle())
+    {
+        api.prevent_close();
     }
 }
 

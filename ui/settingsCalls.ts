@@ -1,7 +1,7 @@
 import type { Bridge, ProjectView } from "./bridge";
 import type { ViewPlan } from "./viewChange";
 
-export type SettingsCall = () => Promise<ProjectView>;
+type SettingsCall = () => Promise<ProjectView>;
 
 export type SettingsBridge = Pick<Bridge, "setOthersShown" | "setRecordInput" | "setKeySnap" | "setMetronome" | "setCountIn" | "setRecordSnap" | "setTrackSetting">;
 

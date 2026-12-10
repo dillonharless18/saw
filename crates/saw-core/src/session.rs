@@ -1833,13 +1833,12 @@ impl Session {
         }
         let commands = self.settings_commands(settings)?;
         let before = self.project.settings_in_words();
+        let audio_before = self.project.audio_on_its_bars();
         let step = self.apply_as_new_step(commands)?;
         let proposal_set_aside = self.close_proposal_if_cut_off();
-        Ok(SettingsChange {
-            step,
-            changes: self.settings_changed_since(before),
-            proposal_set_aside,
-        })
+        let mut changes = self.settings_changed_since(before);
+        changes.extend(self.project.audio_moved_on_its_bars_since(&audio_before));
+        Ok(SettingsChange { step, changes, proposal_set_aside })
     }
 
     fn settings_commands(&self, settings: ProjectSettings) -> Result<Vec<Command>, SettingsError> {

@@ -933,6 +933,7 @@ fn original_of_copy(name: &str) -> &str {
 pub const MIDI_MAX: u8 = 127;
 
 mod audio_import;
+mod audio_on_its_bars;
 mod bars_and_beats;
 mod base64;
 mod bring_back;

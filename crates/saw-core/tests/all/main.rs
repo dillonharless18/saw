@@ -77,6 +77,7 @@ mod split_audio_clip;
 mod storage;
 mod summaries;
 mod tempo;
+mod tempo_with_audio_clips;
 mod timing;
 mod tool_input;
 mod track_pan;

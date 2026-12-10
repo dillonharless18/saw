@@ -356,6 +356,12 @@ describe("what Claude can do to the project", () => {
     expect(SYSTEM_PROMPT).toContain("putting the file back in the project folder and opening the project again makes it play");
   });
 
+  it("is told that audio does not follow the tempo, and what the card says when its bars no longer fit", () => {
+    expect(SYSTEM_PROMPT).toContain("Audio does not follow the tempo");
+    expect(SYSTEM_PROMPT).toContain("a slower tempo leaves silence after its audio runs out and a faster one cuts off the end of its audio");
+    expect(SYSTEM_PROMPT).toContain("the card and the tool result say, a line for each, where its audio now runs out or how far it can now be lengthened");
+  });
+
   it("is offered set_send as one more change_track operation through amount, with no tool or field added, none optional, none of more than one type, within the API's limits", async () => {
     const { provider, user } = await renderApp();
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");

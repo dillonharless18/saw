@@ -10,8 +10,7 @@ use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, LOUD, TWO_BARS, first_sounding, 
 const A_LATE_PLUGIN: &str = "fake:late";
 const DEADLINE: Duration = Duration::from_millis(10);
 const ITS_FIRST_BLOCK_TAKES: Duration = Duration::from_millis(50);
-const SLACK: Duration = Duration::from_millis(15);
-const AT_ONCE: Duration = Duration::from_millis(2);
+const AT_ONCE: Duration = Duration::from_millis(10);
 const ENOUGH_TO_FINISH: Duration = Duration::from_millis(200);
 
 fn timed(work: impl FnOnce()) -> Duration {
@@ -21,13 +20,13 @@ fn timed(work: impl FnOnce()) -> Duration {
 }
 
 #[test]
-fn a_missed_deadline_silences_the_plugin_for_that_slice_only() {
+fn a_missed_deadline_silences_the_plugin_until_it_catches_up_and_is_waited_for_once() {
     let (_helper, mut instrument) = in_a_helper_with(A_LATE_PLUGIN, Deadline::Fixed(DEADLINE));
     let mut block = [Stereo::SILENCE; BLOCK_FRAMES];
     instrument.hear(NoteEvent::On { pitch: A4, velocity: LOUD });
 
     let waited = timed(|| instrument.process(&mut block));
-    assert!(waited >= DEADLINE && waited < DEADLINE + SLACK && waited < ITS_FIRST_BLOCK_TAKES, "waited {waited:?}");
+    assert!(waited >= DEADLINE && waited < ITS_FIRST_BLOCK_TAKES, "waited {waited:?}");
     assert_eq!(first_sounding(&block), None, "the late slice is silent");
 
     let waited = timed(|| instrument.process(&mut block));

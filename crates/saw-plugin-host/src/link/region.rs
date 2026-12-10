@@ -4,10 +4,10 @@ use std::ptr;
 use std::sync::atomic::AtomicU32;
 
 pub const MOST_FRAMES: usize = 512;
-pub const MOST_NOTES: usize = 1024;
+pub(crate) const MOST_NOTES: usize = 1024;
 
 #[repr(C)]
-pub struct Shared {
+pub(crate) struct Shared {
     pub asked: AtomicU32,
     pub answered: AtomicU32,
     pub frames: AtomicU32,
@@ -42,13 +42,7 @@ unsafe extern "C" {
     fn sem_unlink(name: *const c_char) -> c_int;
 }
 
-fn failed_mapping() -> *mut c_void {
-    usize::MAX as *mut c_void
-}
-
-fn failed_semaphore() -> *mut c_void {
-    usize::MAX as *mut c_void
-}
+const FAILED: *mut c_void = usize::MAX as *mut c_void;
 
 struct Names {
     memory: CString,
@@ -69,7 +63,7 @@ impl Names {
     }
 }
 
-pub struct Region {
+pub(crate) struct Region {
     shared: *mut Shared,
     wake: *mut c_void,
     names: Names,
@@ -82,21 +76,21 @@ fn checked(result: c_int) -> io::Result<c_int> {
     if result == -1 { Err(io::Error::last_os_error()) } else { Ok(result) }
 }
 
-fn mapped(names: &Names, flags: c_int) -> io::Result<*mut Shared> {
+fn mapped(names: &Names, flags: c_int, creating: bool) -> io::Result<*mut Shared> {
     let descriptor = checked(unsafe { shm_open(names.memory.as_ptr(), flags, OWNER_ONLY) })?;
     let size = size_of::<Shared>();
-    let sized = if flags & CREATE == 0 { Ok(0) } else { checked(unsafe { ftruncate(descriptor, size as i64) }) };
+    let sized = if creating { checked(unsafe { ftruncate(descriptor, size as i64) }) } else { Ok(0) };
     let mapping = sized.map(|_| unsafe { mmap(ptr::null_mut(), size, PROT_READ_WRITE, MAP_SHARED, descriptor, 0) });
     unsafe { close(descriptor) };
     match mapping? {
-        failed if failed == failed_mapping() => Err(io::Error::last_os_error()),
+        failed if failed == FAILED => Err(io::Error::last_os_error()),
         mapping => Ok(mapping.cast()),
     }
 }
 
 fn semaphore(names: &Names, flags: c_int) -> io::Result<*mut c_void> {
     match unsafe { sem_open(names.wake.as_ptr(), flags, OWNER_ONLY, NOT_YET_POSTED) } {
-        failed if failed == failed_semaphore() => Err(io::Error::last_os_error()),
+        failed if failed == FAILED => Err(io::Error::last_os_error()),
         semaphore => Ok(semaphore),
     }
 }
@@ -112,12 +106,18 @@ impl Region {
 
     fn made(name: &str, flags: c_int) -> io::Result<Region> {
         let names = Names::of(name)?;
-        let shared = mapped(&names, flags)?;
-        match semaphore(&names, flags & !READ_AND_WRITE) {
-            Ok(wake) => Ok(Region { shared, wake, names }),
+        let creating = flags & CREATE != 0;
+        let made = mapped(&names, flags, creating).and_then(|shared| match semaphore(&names, flags & !READ_AND_WRITE) {
+            Ok(wake) => Ok((shared, wake)),
             Err(error) => {
                 unsafe { munmap(shared.cast(), size_of::<Shared>()) };
-                if flags & CREATE != 0 {
+                Err(error)
+            }
+        });
+        match made {
+            Ok((shared, wake)) => Ok(Region { shared, wake, names }),
+            Err(error) => {
+                if creating {
                     names.unlink();
                 }
                 Err(error)

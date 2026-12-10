@@ -7,12 +7,12 @@ use crate::wire::note_from_words;
 
 const NO_NOTE: NoteAt = NoteAt { frame: 0, event: NoteEvent::Off { pitch: 0 } };
 
-pub struct Question<'a> {
+pub(crate) struct Question<'a> {
     pub reset_first: bool,
     pub notes: &'a [NoteAt],
 }
 
-pub struct Answerer {
+pub(crate) struct Answerer {
     region: Region,
     answered: u32,
     notes: Box<[NoteAt; MOST_NOTES]>,

@@ -1,8 +1,9 @@
 use saw_core::Note;
 use saw_engine::{Instrument, NoteEvent, Stereo, render_to_the_end_playing_through};
-use saw_plugin_host::{Reply, Request};
+use saw_lib::plugin_helper::started_in_a_helper;
+use saw_plugin_host::{Deadline, Reply, Request};
 
-use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FAKE_TONE, FRAMES_A_BEAT, LOUD, first_sounding, in_a_helper, played_back, project_playing, the_fake_tone_in_this_process};
+use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FAKE_TONE, FRAMES_A_BEAT, LOUD, SAMPLE_RATE, first_sounding, in_a_helper, in_a_helper_with, played_back, project_playing, the_fake_tone_in_this_process, the_helper};
 
 const A_FEW_TICKS: u64 = 7;
 const TWO_BEATS_AND_A_BIT: usize = 2 * FRAMES_A_BEAT + 3 * BLOCK_FRAMES;
@@ -23,6 +24,17 @@ fn the_fake_plugin_run_in_the_helper_plays_its_notes_through_the_engine_at_the_f
     assert_eq!(through_the_helper, in_this_process);
     let sounding = first_sounding(&through_the_helper).expect("the note is heard");
     assert!((FRAMES_A_BEAT..=FRAMES_A_BEAT + A_SINE_STARTS_AT_ZERO).contains(&sounding), "first heard at {sounding}, the beat is at {FRAMES_A_BEAT}");
+}
+
+#[test]
+fn played_back_with_the_deadline_used_live_the_helper_keeps_time_as_this_process_does() {
+    let (project, track) = project_playing(a_note_on_the_second_beat_and_one_just_after());
+    let (_helper, instrument) = in_a_helper_with(FAKE_TONE, Deadline::HalfTheRun);
+
+    let through_the_helper = played_back(&project, vec![(track, Box::new(instrument))], TWO_BEATS_AND_A_BIT);
+    let in_this_process = played_back(&project, vec![(track, Box::new(the_fake_tone_in_this_process()))], TWO_BEATS_AND_A_BIT);
+
+    assert_eq!(through_the_helper, in_this_process);
 }
 
 #[test]
@@ -76,6 +88,6 @@ fn the_helper_answers_for_the_plugin_its_latency_tail_and_state() {
 
 #[test]
 fn a_plugin_the_helper_cannot_load_is_refused_in_words() {
-    let refused = saw_lib::plugin_helper::started_in_a_helper(crate::common::the_helper(), "fake:choir", crate::common::SAMPLE_RATE, saw_plugin_host::Deadline::HalfTheRun).err().expect("refused");
+    let refused = started_in_a_helper(the_helper(), "fake:choir", SAMPLE_RATE, Deadline::HalfTheRun).err().expect("refused");
     assert!(refused.to_string().contains("\"choir\""), "{refused}");
 }

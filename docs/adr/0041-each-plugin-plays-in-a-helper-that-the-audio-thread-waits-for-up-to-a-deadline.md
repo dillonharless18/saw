@@ -10,8 +10,11 @@ can only be heard in time if the audio thread asks it for each slice
 and waits for the answer. The user chose that wait over rendering a
 slice ahead, which would put a slice of delay on every note played live
 on a plugin track (decision 32, 2026-12-08: "I don't want to affect my
-live playing if I can help it"). Logic, on Apple silicon, also waits on
-Audio Units that macOS loads out of process.
+live playing if I can help it"). On Apple silicon, macOS 11 and later
+loads Audio Units in a separate process (Apple's AudioToolbox
+documentation), and developers report Logic offers no in-process option
+there, so Logic too waits on a plugin in another process (as found for
+decision 32; not checked again here).
 
 ## Decision
 
@@ -20,7 +23,8 @@ Audio Units that macOS loads out of process.
   `saw-mcp-helper` is. It runs ADR 40's plugin host. One plugin to a
   helper, so a crash takes one track (ticket 13d).
 - **Control is text, sound is shared memory.** SAW starts the helper
-  with the names of a POSIX shared-memory region and a named semaphore,
+  with a name, from which both sides name a POSIX shared-memory region
+  and a semaphore, and the sample rate,
   then sends `Request`s on its stdin and reads `Reply`s from its stdout,
   one line each. Both names are unlinked once the helper is ready, so a
   crash leaves nothing behind. The region holds one question (the notes
@@ -41,7 +45,8 @@ Audio Units that macOS loads out of process.
   helper is still on an earlier question, the engine asks nothing more
   and plays silence at once, so a stuck or dead helper costs one wait,
   not one a slice. Notes heard meanwhile are kept for the next question,
-  so a late helper loses sound but no note-on or note-off.
+  so a late helper loses sound but no note-on or note-off, up to 1,024
+  notes waiting at once; past that, later ones are dropped.
 - **Measured:** a 512-frame slice of the fake tone takes about 26 µs
   there and back (99% within 35 µs, worst seen 78 µs), against a
   deadline of 5.3 ms at 48 kHz. Rendering a slice ahead stays the
@@ -54,6 +59,14 @@ Audio Units that macOS loads out of process.
 - The deadline is a value handed to `InAHelper`. Offline render, where
   nothing is heard live, should be given a long one, so a busy machine
   can't put silence in an export (wired with ticket 13e).
+- The deadline is set for each run of one track, not for the whole
+  audio callback: the engine splits a callback into runs at every note,
+  a run under 96 frames still gets a millisecond, and several plugin
+  tracks each late at once add their waits together, which can make the
+  whole callback late. A stuck helper costs only one wait, so this needs
+  two or more stuck at once. A budget for each callback, shared by every
+  plugin track, or asking every helper before collecting any answer, is
+  left for ticket 13e, which plays tracks through helpers in earnest.
 - Each plugin track costs the audio thread its plugin's render time
   spent waiting, as it would in-process, plus the trip across.
 - The helper's control and render threads share its host behind a

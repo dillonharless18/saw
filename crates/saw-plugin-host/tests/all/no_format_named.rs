@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 
 const A_FORMATS_WORDS: [&str; 7] = ["AU", "AudioUnit", "Audio Unit", "au:", "objc2", "AudioToolbox", "VST"];
-const THE_INTERFACE_AND_ITS_MESSAGES: [&str; 11] = [
+const THE_INTERFACE_ITS_MESSAGES_AND_ITS_LINK: [&str; 11] = [
     "src/plugin.rs",
     "src/host.rs",
     "src/fake.rs",
@@ -38,7 +38,7 @@ fn a_formats_name_is_found_only_as_a_word_of_its_own() {
 
 #[test]
 fn nothing_in_the_hosts_interface_its_messages_or_its_link_names_a_plugin_format() {
-    for file in THE_INTERFACE_AND_ITS_MESSAGES {
+    for file in THE_INTERFACE_ITS_MESSAGES_AND_ITS_LINK {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
         let text = fs::read_to_string(&path).expect("readable source");
         for word in A_FORMATS_WORDS {

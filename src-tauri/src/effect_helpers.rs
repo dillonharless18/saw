@@ -47,7 +47,7 @@ pub fn effects_wanted(project: &Project) -> Vec<Chain<'_>> {
     project.tracks().iter().filter(|track| !track.effects.is_empty()).map(|track| (track.id, track.effects.as_slice())).collect()
 }
 
-pub(crate) fn effects_of(project: &Project, track: TrackId) -> &[PluginRef] {
+pub fn effects_of(project: &Project, track: TrackId) -> &[PluginRef] {
     track_of(project, track).map_or(&[], |track| track.effects.as_slice())
 }
 
@@ -143,6 +143,13 @@ impl EffectHelpers {
         self.chains.iter_mut().flat_map(|chain| &mut chain.effects).filter_map(|kept| match &mut kept.helping {
             Helping::Running(helper) => Some(helper),
             Helping::NotStarted(_) => None,
+        })
+    }
+
+    pub fn is_down(&mut self, track: TrackId) -> bool {
+        self.chains.iter_mut().filter(|chain| chain.track == track).flat_map(|chain| &mut chain.effects).any(|kept| match &mut kept.helping {
+            Helping::Running(helper) => helper.has_stopped(),
+            Helping::NotStarted(_) => true,
         })
     }
 

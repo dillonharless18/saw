@@ -215,11 +215,21 @@ impl PluginHelpers {
         self.effects.follow(project, engine);
     }
 
+    fn instrument_is_down(&mut self, track: TrackId) -> bool {
+        self.kept.iter_mut().find(|kept| kept.track == track).is_none_or(|kept| match &mut kept.helping {
+            Helping::Running { helper, .. } => helper.has_stopped(),
+            Helping::NotStarted(_) => true,
+        })
+    }
+
     pub fn restart(&mut self, project: &Project, track: TrackId, engine: &mut EngineHandle) {
-        if plugin_of(project, track).is_some() {
+        let effects_down = self.effects.is_down(track);
+        if plugin_of(project, track).is_some() && (self.instrument_is_down(track) || !effects_down) {
             let _told_of_through_newly_stopped = self.play(project, track, engine);
         }
-        self.effects.play(project, track, engine);
+        if effects_down {
+            self.effects.play(project, track, engine);
+        }
     }
 
     fn restate(&mut self, project: &Project, track: TrackId, engine: &mut EngineHandle) {

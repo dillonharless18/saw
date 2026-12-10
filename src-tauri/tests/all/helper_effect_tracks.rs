@@ -265,7 +265,7 @@ fn a_changed_state_is_given_to_the_running_helper_and_a_chain_taken_off_leaves_t
 }
 
 #[test]
-fn a_missing_effect_is_bypassed_shown_missing_and_its_saved_state_kept() {
+fn a_missing_effect_is_bypassed_shown_missing_and_leaves_its_saved_state_in_the_project() {
     let (plain, track) = a_tune();
     let not_installed = PluginRef { id: NOT_INSTALLED.to_string(), state: SAVED_STATE.to_vec() };
     let opened = opened_with_effects("missing", &plain, track, &[not_installed.clone(), plugin(QUIETER)]);
@@ -332,4 +332,20 @@ fn a_crashed_effects_helper_silences_only_its_track_shows_the_notice_and_a_resta
     let restarted = playing.next(BLOCK_FRAMES);
     assert_ne!(restarted, built_in_alone[(RUNS_PAST_THE_BREAK + 1) * BLOCK_FRAMES..], "the effected track sounds again once restarted");
     assert_eq!(playing.helpers.newly_stopped(&band.project, &[]), Vec::new(), "the new helper runs");
+}
+
+#[test]
+fn a_missing_effect_a_scan_now_finds_is_tried_again() {
+    let (plain, track) = a_tune();
+    let opened = opened_with_effects("found", &plain, track, &[plugin(NOT_INSTALLED)]);
+    let mut playing = following(&opened);
+    assert_eq!(playing.helpers.newly_stopped(&opened, &[]).len(), 1);
+    let found = [saw_plugin_host::Found { id: NOT_INSTALLED.to_string(), name: "Nonesuch".to_string(), maker: "Fakes".to_string(), kind: saw_plugin_host::PluginKind::Effect }];
+
+    let Playing { handle, helpers, .. } = &mut playing;
+    helpers.start_found(&opened, &found, handle);
+
+    let notices = playing.helpers.newly_stopped(&opened, &found);
+    assert_eq!(notices.len(), 1, "tried again, and told again under the name the scan found");
+    assert!(notices[0].words.starts_with("The effect “Nonesuch” on “Track”"), "{}", notices[0].words);
 }

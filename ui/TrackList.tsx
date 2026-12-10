@@ -381,7 +381,7 @@ function TrackMix({ track, restVolume, onTrackSetting, sliders }: TrackMixProps)
       <Fader
         name={`${track.name}: volume`}
         label="Vol"
-        title={`${track.name}\u2019s volume: all the way up is as written. Option-click to put it back there.`}
+        title={() => `${track.name}\u2019s volume: all the way up is as written. Option-click to put it back there.`}
         volume={track.volume}
         restVolume={restVolume}
         onVolume={(volume) => onTrackSetting(track.id, { type: "volume", volume })}

@@ -7,7 +7,7 @@ export const FADER_END_INSET = SLIDER_END_INSET;
 interface FaderProps {
   name: string;
   label: string;
-  title: string;
+  title(readout: string): string;
   volume: number;
   restVolume: number;
   onVolume(volume: number): Promise<void>;
@@ -23,7 +23,7 @@ export function Fader({ name, label, title, volume, restVolume, onVolume }: Fade
       rest={FADER_STEPS}
       value={(volume / restVolume) * FADER_STEPS}
       readout={(steps) => `${steps}%`}
-      title={() => title}
+      title={title}
       onChange={(steps) => onVolume((steps / FADER_STEPS) * restVolume)}
     />
   );

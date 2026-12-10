@@ -3,14 +3,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use saw_core::export::{StemToWrite, export_file, export_midi, instrument_stems, midi_file_name};
+use saw_core::export::{StemToWrite, export_file, export_midi, midi_file_name, stems};
 use saw_core::storage::{self, StorageError, UNTITLED};
 use saw_core::Project;
-use saw_engine::{AudioRegion, MOST_FRAMES_A_WAV_FILE_HOLDS, RENDER_SAMPLE_RATE, WavFileWriter, most_frames_a_stem_runs, render_stem_into};
+use saw_engine::{AudioRegion, MOST_FRAMES_A_WAV_FILE_HOLDS, RENDER_SAMPLE_RATE, WavFileWriter, audio_regions, most_frames_a_stem_runs, render_stem_into};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::files::{known_folder, projects_folder};
+use crate::files::{audio_read_for, known_folder, projects_folder};
 use crate::{AppState, lock};
 
 const EXPORT_FOLDER_SUFFIX: &str = " Export";
@@ -90,6 +90,7 @@ impl Drop for ExportUnderWay {
 
 struct ExportJob {
     project: Project,
+    audio_in: Option<PathBuf>,
     folder: PathBuf,
     project_name: String,
     _under_way: ExportUnderWay,
@@ -98,7 +99,8 @@ struct ExportJob {
 fn take_export(state: &AppState, folder: &Path, project_name: &str) -> Result<ExportJob, String> {
     let under_way = ExportUnderWay::take(&state.exporting).ok_or_else(|| ALREADY_UNDER_WAY.to_string())?;
     let project = lock(&state.session, "session")?.project().clone();
-    Ok(ExportJob { project, folder: folder.to_path_buf(), project_name: project_name.to_string(), _under_way: under_way })
+    let audio_in = known_folder(state)?;
+    Ok(ExportJob { project, audio_in, folder: folder.to_path_buf(), project_name: project_name.to_string(), _under_way: under_way })
 }
 
 struct RenderedStem {
@@ -139,14 +141,22 @@ fn rendered_beside(folder: &Path, project: &Project, regions: &[AudioRegion], st
 
 fn rendered_stems(folder: &Path, project: &Project, regions: &[AudioRegion]) -> Result<RenderedStems, StorageError> {
     let mut rendered = RenderedStems(Vec::new());
-    for stem in instrument_stems(project) {
+    for stem in stems(project) {
         rendered.0.push(rendered_beside(folder, project, regions, stem)?);
     }
     Ok(rendered)
 }
 
 fn too_long_for_a_wav(project: &Project) -> bool {
-    !instrument_stems(project).is_empty() && most_frames_a_stem_runs(project) > MOST_FRAMES_A_WAV_FILE_HOLDS
+    !project.tracks().is_empty() && most_frames_a_stem_runs(project) > MOST_FRAMES_A_WAV_FILE_HOLDS
+}
+
+fn audio_at_the_render_rate(project: &Project, audio_in: Option<&Path>) -> Vec<AudioRegion> {
+    let Some(project_folder) = audio_in else {
+        return Vec::new();
+    };
+    let files = audio_read_for(project, project_folder, RENDER_SAMPLE_RATE);
+    audio_regions(project, RENDER_SAMPLE_RATE, |id| files.buffer(id))
 }
 
 fn put_stem(rendered: &Path, silence_after: u64, unfinished: &Path) -> io::Result<()> {
@@ -157,13 +167,13 @@ fn put_stem(rendered: &Path, silence_after: u64, unfinished: &Path) -> io::Resul
 }
 
 fn run_export(job: ExportJob, put: impl Fn(&Path, u64, &Path) -> io::Result<()>) -> Result<String, String> {
-    let ExportJob { project, folder, project_name, .. } = &job;
+    let ExportJob { project, audio_in, folder, project_name, .. } = &job;
     let failed = |error: StorageError| could_not_export_words(project_name, &error);
     if too_long_for_a_wav(project) {
         return Err(too_long_words(project_name));
     }
     export_midi(folder, project, project_name).map_err(failed)?;
-    let stems = rendered_stems(folder, project, &[]).map_err(failed)?;
+    let stems = rendered_stems(folder, project, &audio_at_the_render_rate(project, audio_in.as_deref())).map_err(failed)?;
     let longest = stems.longest();
     for stem in stems.each() {
         export_file(folder, &stem.file_name, |unfinished| put(&stem.rendered, longest - stem.frames, unfinished)).map_err(failed)?;
@@ -204,10 +214,12 @@ fn ask_where_to_export(app: &AppHandle, window: &tauri::WebviewWindow, panel: &E
 #[cfg(test)]
 mod tests {
     use super::*;
-    use saw_core::{Clip, Command, Hearing, Note, Session, Sound, TimeSignature, TrackId, midi_file};
-    use saw_engine::{Render, render_stems, wav_file, wav_shape};
+    use saw_core::{AudioSource, Clip, Command, Hearing, Note, Session, Sound, TimeSignature, TrackId, TrackKind, midi_file};
+    use saw_engine::{AudioId, AudioPool, Render, Stereo, audio_regions, render_stems, wav_file, wav_shape};
 
+    use crate::files::audio_read_for;
     use crate::testing::{app_state_on_an_engine, demo_session, rewrite_bar_1};
+    use crate::where_saved::WhereSaved;
 
     const RATE: u32 = 44_100;
     const BAR: u64 = 3_840;
@@ -228,19 +240,23 @@ mod tests {
     }
 
     fn keys_bass_and_kit() -> Session {
+        let mut project = two_bars();
+        add_instrument_track(&mut project, "Keys", Sound::Synth, vec![Note::new(A4, 0, BAR, MODERATE)]);
+        add_instrument_track(&mut project, "Bass", Sound::Bass, vec![Note::new(A1, BAR, 4 * BAR, MODERATE)]);
+        add_instrument_track(&mut project, "Kit", Sound::DrumKit, vec![Note::new(KICK, 0, QUARTER, MODERATE)]);
+        Session::new(project)
+    }
+
+    fn two_bars() -> Project {
         let mut project = Project::new(120.0, TimeSignature::new(4, 4));
         project.apply(Command::SetLength { bars: 2 }).unwrap();
-        let parts = [
-            ("Keys", Sound::Synth, vec![Note::new(A4, 0, BAR, MODERATE)]),
-            ("Bass", Sound::Bass, vec![Note::new(A1, BAR, 4 * BAR, MODERATE)]),
-            ("Kit", Sound::DrumKit, vec![Note::new(KICK, 0, QUARTER, MODERATE)]),
-        ];
-        for (name, sound, notes) in parts {
-            let clip = project.add_clip(Clip::midi(2 * BAR, notes));
-            let track = project.add_track_playing(name, sound);
-            project.place_clip(track, clip, 0);
-        }
-        Session::new(project)
+        project
+    }
+
+    fn add_instrument_track(project: &mut Project, name: &str, sound: Sound, notes: Vec<Note>) {
+        let clip = project.add_clip(Clip::midi(2 * BAR, notes));
+        let track = project.add_track_playing(name, sound);
+        project.place_clip(track, clip, 0);
     }
 
     fn stems_of(project: &Project) -> Vec<Render> {
@@ -323,6 +339,99 @@ mod tests {
         assert_eq!(failed, Err("Could not export “Song”: it could not be written: the disk is full".to_string()));
         assert_eq!(names_in(&folder), ["01 Keys.wav", "Song.mid"]);
         assert!(take_export(&state, &folder, "Song").is_ok(), "a failed export is no longer under way");
+    }
+
+    const CD_RATE: u32 = 44_100;
+    const VOX: &str = "audio/Vox.wav";
+    const GTR: &str = "audio/Gtr.wav";
+    const A_SECOND_AT_CD_RATE: usize = CD_RATE as usize;
+    const TAKE_LEVEL: f32 = 0.5;
+    const BAR_FRAMES_AT_120_BPM: usize = 2 * RENDER_SAMPLE_RATE as usize;
+    const A_FADE_AT_EITHER_EDGE: usize = RENDER_SAMPLE_RATE as usize * 3 / 1_000;
+
+    fn a_second_of_audio_at_cd_rate(project_folder: &Path, file: &str) -> AudioSource {
+        let level = vec![Stereo { left: TAKE_LEVEL, right: -TAKE_LEVEL }; A_SECOND_AT_CD_RATE];
+        let path = storage::audio_file_in(project_folder, file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, wav_file(&level, CD_RATE)).unwrap();
+        AudioSource { file: file.to_string(), start_frame: 0, frames: A_SECOND_AT_CD_RATE as u64, rate: CD_RATE }
+    }
+
+    fn add_audio_track_from_bar_2(project: &mut Project, name: &str, source: AudioSource) {
+        let track = project.add_track_of_kind(name, TrackKind::Audio);
+        let take = project.add_clip(Clip::audio(BAR / 2, source));
+        project.place_clip(track, take, BAR);
+    }
+
+    fn saved_in(state: &AppState, project_folder: &Path) {
+        *state.where_saved.lock().unwrap() = WhereSaved::In(project_folder.to_path_buf());
+    }
+
+    fn stems_decoded_at_48_khz_from(project_folder: &Path, project: &Project) -> Vec<Render> {
+        let files = audio_read_for(project, project_folder, RENDER_SAMPLE_RATE);
+        let regions = audio_regions(project, RENDER_SAMPLE_RATE, |id| files.buffer(id));
+        let tracks: Vec<TrackId> = project.tracks().iter().map(|track| track.id).collect();
+        render_stems(project, &tracks, &regions)
+    }
+
+    fn frames_read_back(stem: &Path) -> Vec<Stereo> {
+        let read = AudioPool::new(RENDER_SAMPLE_RATE);
+        read.read(AudioId::new("stem"), stem.to_path_buf()).finished().unwrap().frames().to_vec()
+    }
+
+    #[test]
+    fn with_the_device_at_44_1_khz_an_audio_tracks_stem_is_48_khz_and_its_take_lasts_a_second_at_48_khz() {
+        let project_folder = scratch("cd-rate-project").with_file_name("Song.saw");
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        project.apply(Command::SetLength { bars: 4 }).unwrap();
+        let source = a_second_of_audio_at_cd_rate(&project_folder, VOX);
+        add_audio_track_from_bar_2(&mut project, "Vox", source);
+        let (state, _processor) = app_state_on_an_engine(Session::new(project.clone()), CD_RATE);
+        saved_in(&state, &project_folder);
+        let folder = scratch("cd-rate");
+
+        let notice = export_into(&state, &folder, "Song").unwrap();
+
+        assert_eq!(notice, "Exported “Song.mid” and 1 stem to “Song Export”: drag them into Logic at bar 1.");
+        let stem = folder.join("01 Vox.wav");
+        assert_eq!(wav_shape(std::fs::File::open(&stem).unwrap()).unwrap().rate, RENDER_SAMPLE_RATE);
+        let frames = frames_read_back(&stem);
+        let (take_starts, take_ends) = (BAR_FRAMES_AT_120_BPM, BAR_FRAMES_AT_120_BPM + RENDER_SAMPLE_RATE as usize);
+        let heard = |range: std::ops::Range<usize>| frames[range].iter().all(|frame| frame.left > TAKE_LEVEL / 2.0);
+        let silent = |range: std::ops::Range<usize>| frames[range].iter().all(|frame| *frame == Stereo::SILENCE);
+        assert!(silent(0..take_starts));
+        assert!(heard(take_starts + A_FADE_AT_EITHER_EDGE..take_ends - A_FADE_AT_EITHER_EDGE));
+        assert!(silent(take_ends..frames.len()));
+        assert_eq!(std::fs::read(&stem).unwrap(), {
+            let render = &stems_decoded_at_48_khz_from(&project_folder, &project)[0];
+            wav_file(&render.frames, render.sample_rate)
+        });
+    }
+
+    #[test]
+    fn two_audio_tracks_give_two_stems_numbered_among_the_instrument_tracks_stems() {
+        let project_folder = scratch("two-audio-project").with_file_name("Song.saw");
+        let mut project = two_bars();
+        add_instrument_track(&mut project, "Keys", Sound::Synth, vec![Note::new(A4, 0, BAR, MODERATE)]);
+        add_audio_track_from_bar_2(&mut project, "Vox", a_second_of_audio_at_cd_rate(&project_folder, VOX));
+        add_instrument_track(&mut project, "Bass", Sound::Bass, vec![Note::new(A1, BAR, 4 * BAR, MODERATE)]);
+        add_instrument_track(&mut project, "Kit", Sound::DrumKit, vec![Note::new(KICK, 0, QUARTER, MODERATE)]);
+        add_audio_track_from_bar_2(&mut project, "Gtr", a_second_of_audio_at_cd_rate(&project_folder, GTR));
+        let (state, _processor) = app_state_on_an_engine(Session::new(project.clone()), RATE);
+        saved_in(&state, &project_folder);
+        let folder = scratch("two-audio");
+
+        let notice = export_into(&state, &folder, "Song").unwrap();
+
+        assert_eq!(notice, "Exported “Song.mid” and 5 stems to “Song Export”: drag them into Logic at bar 1.");
+        let stems = ["01 Keys.wav", "02 Vox.wav", "03 Bass.wav", "04 Kit.wav", "05 Gtr.wav"];
+        assert_eq!(names_in(&folder), [&stems[..], &["Song.mid"]].concat());
+        for (stem, render) in stems.iter().zip(stems_decoded_at_48_khz_from(&project_folder, &project)) {
+            assert_eq!(std::fs::read(folder.join(stem)).unwrap(), wav_file(&render.frames, render.sample_rate), "{stem}");
+        }
+        for audio in ["02 Vox.wav", "05 Gtr.wav"] {
+            assert!(frames_read_back(&folder.join(audio)).iter().any(|frame| frame.left > TAKE_LEVEL / 2.0), "{audio} is heard");
+        }
     }
 
     fn scratch(test: &str) -> PathBuf {
@@ -443,7 +552,7 @@ mod tests {
     }
 
     #[test]
-    fn a_song_with_no_instrument_tracks_exports_its_midi_file_however_long() {
+    fn a_song_with_no_tracks_exports_its_midi_file_however_long() {
         let mut project = Project::new(20.0, TimeSignature::new(4, 4));
         project.apply(Command::SetLength { bars: 999 }).unwrap();
         let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);

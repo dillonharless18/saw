@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use saw_core::{AudioSource, Clip, ClipPlacement, Command, Project, TimeSignature, TrackKind};
-use saw_engine::{AudioId, AudioPool, RENDER_SAMPLE_RATE, Sequence, Stereo, audio_files, audio_regions, create_engine, render_to_the_end, wav_file};
+use saw_core::{AudioSource, Clip, ClipPlacement, Command, Project, TimeSignature, TrackId, TrackKind};
+use saw_engine::{AudioId, AudioPool, RENDER_SAMPLE_RATE, Sequence, Stereo, audio_files, audio_regions, create_engine, render_stem, render_to_the_end, wav_file};
 
 const FILE_RATE: u32 = 44_100;
 const TAKE: &str = "audio/click.wav";
@@ -285,4 +285,87 @@ fn the_cycle_wrapping_back_into_an_audio_loops_second_time_through_plays_its_sec
     assert!(the_clips_second_bar(into_a_cycle.start) > 0.1);
     let differs: Vec<usize> = into_a_cycle.filter(|frame| (after_the_wrap(*frame) - the_clips_second_bar(*frame)).abs() > 1e-6).collect();
     assert_eq!(differs, Vec::<usize>::new());
+}
+
+const QUARTER: u64 = BAR / 4;
+const QUARTER_FRAMES: usize = (QUARTER * FRAMES_A_TICK) as usize;
+const CD_TAKE: &str = "audio/cd take.wav";
+const CD_TAKE_SECONDS: f64 = 3.0;
+const TRIMMED_AWAY_CLICK_SECONDS: f64 = 0.1;
+const KEPT_CLICK_SECONDS: f64 = 0.75;
+const TRIMMED_BY: u64 = QUARTER;
+const BEAT_SECONDS: f64 = 0.5;
+const PASS_FRAMES: usize = 3 * QUARTER_FRAMES;
+const AT_THE_CD_TAKES_EDGES: f32 = 1e-3;
+
+fn a_cd_take(folder: &std::path::Path, frames: &[Stereo]) -> AudioPool {
+    std::fs::write(folder.join(CD_TAKE), wav_file(frames, FILE_RATE)).unwrap();
+    let pool = AudioPool::new(RENDER_SAMPLE_RATE);
+    pool.read(AudioId::new(CD_TAKE), folder.join(CD_TAKE)).finished().unwrap();
+    pool
+}
+
+fn a_cd_take_trimmed_by_a_beat_and_looped_to_bar_8(frames: usize) -> (Project, TrackId) {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    project.apply(Command::SetLength { bars: 8 }).unwrap();
+    let loops = project.add_track_of_kind("Loops", TrackKind::Audio);
+    let source = AudioSource { file: CD_TAKE.to_string(), start_frame: 0, frames: frames as u64, rate: FILE_RATE };
+    let take = project.add_clip(Clip::audio(BAR, source));
+    project.place_clip(loops, take, 0);
+    project.apply(Command::ResizeClip { clip: take, start_tick: TRIMMED_BY, end_tick: BAR }).unwrap();
+    project.apply(Command::LoopClip { clip: take, end_tick: ONE_BAR_LOOPED_TO_BAR_8 }).unwrap();
+    (project, loops)
+}
+
+fn stem_of(project: &Project, track: TrackId, pool: &AudioPool) -> saw_engine::Render {
+    render_stem(project, track, &audio_regions(project, RENDER_SAMPLE_RATE, |id| pool.buffer(id)))
+}
+
+fn passes_until_bar_8() -> impl Iterator<Item = usize> {
+    (0..).map(|pass| QUARTER_FRAMES + pass * PASS_FRAMES).take_while(|start| *start < BAR_FRAMES * 8)
+}
+
+#[test]
+fn a_44_1_khz_take_trimmed_and_looped_to_bar_8_renders_in_its_48_khz_stem_with_each_pass_in_place() {
+    let folder = written_in_a_folder_of_its_own("cd-take-passes");
+    let mut take = vec![Stereo::SILENCE; (CD_TAKE_SECONDS * f64::from(FILE_RATE)) as usize];
+    for seconds in [TRIMMED_AWAY_CLICK_SECONDS, KEPT_CLICK_SECONDS] {
+        take[(seconds * f64::from(FILE_RATE)) as usize] = Stereo { left: CLICK, right: CLICK };
+    }
+    let pool = a_cd_take(&folder, &take);
+    let (project, loops) = a_cd_take_trimmed_by_a_beat_and_looped_to_bar_8(take.len());
+
+    let stem = stem_of(&project, loops, &pool);
+
+    assert_eq!(stem.sample_rate, 48_000);
+    let into_each_pass = ((KEPT_CLICK_SECONDS - BEAT_SECONDS) * f64::from(RENDER_SAMPLE_RATE)) as usize;
+    let clicks_heard: Vec<usize> = (0..stem.frames.len()).filter(|frame| stem.frames[*frame].left > CLICK / 2.0).collect();
+    let passes: Vec<usize> = passes_until_bar_8().collect();
+    assert_eq!(passes.len(), 11, "ten whole passes of three beats and one of a beat");
+    let mut passes_with_a_click = 0;
+    for (pass, start) in passes.iter().enumerate() {
+        let in_this_pass: Vec<usize> = clicks_heard.iter().copied().filter(|frame| (*start..start + PASS_FRAMES).contains(frame)).collect();
+        assert!(in_this_pass.iter().all(|frame| frame.abs_diff(start + into_each_pass) <= WITHIN_FRAMES as usize), "pass {pass}: {in_this_pass:?}");
+        passes_with_a_click += usize::from(!in_this_pass.is_empty());
+    }
+    assert_eq!(passes_with_a_click, passes.len());
+    assert!(clicks_heard.iter().all(|frame| *frame >= passes[0]), "nothing is heard before the trimmed start");
+}
+
+#[test]
+fn a_44_1_khz_take_trimmed_and_looped_to_bar_8_has_no_dip_at_any_seam_in_its_stem() {
+    let folder = written_in_a_folder_of_its_own("cd-take-seams");
+    let take = vec![Stereo { left: LEVEL, right: LEVEL }; (CD_TAKE_SECONDS * f64::from(FILE_RATE)) as usize];
+    let pool = a_cd_take(&folder, &take);
+    let (project, loops) = a_cd_take_trimmed_by_a_beat_and_looped_to_bar_8(take.len());
+
+    let stem = stem_of(&project, loops, &pool).frames;
+
+    let first = passes_until_bar_8().next().unwrap();
+    let from_the_first_fade_in_to_the_last_fade_out = first + EDGE_FADE_FRAMES..8 * BAR_FRAMES - EDGE_FADE_FRAMES;
+    let steady = stem[first + PASS_FRAMES / 2].left;
+    assert!(steady > 0.1);
+    let dips: Vec<usize> = from_the_first_fade_in_to_the_last_fade_out.filter(|frame| (stem[*frame].left - steady).abs() > AT_THE_CD_TAKES_EDGES).collect();
+    assert_eq!(dips, Vec::<usize>::new());
+    assert!(stem[8 * BAR_FRAMES - 1].left < steady / 10.0, "the last pass fades out at bar 8");
 }

@@ -2,7 +2,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::storage::{StorageError, UNTITLED, Writing, write_and_flush_to_disk, write_into_folder};
-use crate::{Project, TrackId, TrackKind, midi_file};
+use crate::{Project, TrackId, midi_file};
 
 const MIDI_ENDING: &str = "mid";
 const STEM_ENDING: &str = "wav";
@@ -24,12 +24,9 @@ pub struct StemToWrite {
     pub file_name: String,
 }
 
-pub fn instrument_stems(project: &Project) -> Vec<StemToWrite> {
+pub fn stems(project: &Project) -> Vec<StemToWrite> {
     let numbered = project.tracks().iter().zip(1..);
-    numbered
-        .filter(|(track, _)| matches!(track.kind, TrackKind::Instrument(_)))
-        .map(|(track, number)| StemToWrite { track: track.id, file_name: stem_file_name(number, &track.name) })
-        .collect()
+    numbered.map(|(track, number)| StemToWrite { track: track.id, file_name: stem_file_name(number, &track.name) }).collect()
 }
 
 fn safe_for_a_file(name: &str) -> String {

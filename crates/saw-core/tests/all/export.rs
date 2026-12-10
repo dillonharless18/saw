@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use saw_core::export::{StemToWrite, export_midi, instrument_stems, midi_file_name, stem_file_name};
+use saw_core::export::{StemToWrite, export_midi, midi_file_name, stems, stem_file_name};
 use saw_core::storage::StorageError;
 use saw_core::{Project, Sound, TimeSignature, TrackKind, midi_file};
 
@@ -106,17 +106,18 @@ fn a_stem_is_named_with_its_tracks_number_in_two_digits_and_its_name_made_safe()
 }
 
 #[test]
-fn every_instrument_track_has_a_stem_numbered_by_its_place_in_the_track_list_and_audio_tracks_have_none_yet() {
+fn every_track_instrument_or_audio_has_a_stem_numbered_by_its_place_in_the_track_list() {
     let mut project = Project::new(120.0, TimeSignature::new(4, 4));
     let synth = project.add_track_playing("Keys", Sound::Synth);
-    project.add_track_of_kind("Vox", TrackKind::Audio);
+    let vox = project.add_track_of_kind("Vox", TrackKind::Audio);
     let bass = project.add_track_playing("Bass", Sound::Bass);
     let drums = project.add_track_playing("Kit", Sound::DrumKit);
 
     assert_eq!(
-        instrument_stems(&project),
+        stems(&project),
         [
             StemToWrite { track: synth, file_name: "01 Keys.wav".to_string() },
+            StemToWrite { track: vox, file_name: "02 Vox.wav".to_string() },
             StemToWrite { track: bass, file_name: "03 Bass.wav".to_string() },
             StemToWrite { track: drums, file_name: "04 Kit.wav".to_string() },
         ]

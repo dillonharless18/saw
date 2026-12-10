@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "../App";
+import type { DictationAnswer } from "../bridge";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
@@ -47,6 +48,33 @@ describe("the mic button in the chat box", () => {
 
     await pressMic();
     expect(listening()).toBe(false);
+    expect(bridge.dictationStops).toBe(1);
+  });
+
+  it("pressed to stop, leaves the cursor in the box", async () => {
+    const { user } = await renderApp();
+    await user.click(chatBox());
+    await pressMic();
+
+    await user.click(micButton());
+
+    expect(listening()).toBe(false);
+    expect(document.activeElement).toBe(chatBox());
+  });
+
+  it("a start overtaken by a second press is stopped when it answers, and the second one listens", async () => {
+    const { bridge } = await renderApp();
+    const answers: ((answer: DictationAnswer) => void)[] = [];
+    bridge.startDictation = () => new Promise((answer) => answers.push(answer));
+    await pressMic();
+    await pressMic();
+
+    await act(async () => answers[0]("listening"));
+    expect(bridge.dictationStops).toBe(1);
+    expect(listening()).toBe(false);
+
+    await act(async () => answers[1]("listening"));
+    expect(listening()).toBe(true);
     expect(bridge.dictationStops).toBe(1);
   });
 

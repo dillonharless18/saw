@@ -488,7 +488,7 @@ impl Project {
 
     pub(crate) fn stretch_in_words(&self, ticks: &Range<u64>) -> String {
         let per_bar = self.time_signature.ticks_per_bar();
-        if ticks.start % per_bar == 0 && ticks.end % per_bar == 0 {
+        if ticks.start.is_multiple_of(per_bar) && ticks.end.is_multiple_of(per_bar) {
             return span_words(&self.bars_of(ticks.clone()));
         }
         format!("the stretch from {} up to {}", self.position_at(ticks.start), self.position_at(ticks.end))

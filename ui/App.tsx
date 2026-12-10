@@ -627,8 +627,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     }
   }, [bridge]);
 
+  const leavingOnScreen = useRef<LeavingRequest | null>(null);
+  useEffect(() => {
+    leavingOnScreen.current = leaving;
+  }, [leaving]);
+
   const goAhead = useCallback(() => {
-    if (!leaving) return;
+    if (!leaving || leavingOnScreen.current !== leaving) return;
     setLeaving(null);
     leaving.goAhead();
   }, [leaving]);

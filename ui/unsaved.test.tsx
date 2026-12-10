@@ -231,6 +231,24 @@ describe("leaving a project with unsaved changes", () => {
     await act(async () => release());
   });
 
+  it("keeps a quit's prompt up when it takes over while New's save is still being written", async () => {
+    const { bridge, user } = await renderApp();
+    let release = () => {};
+    bridge.saveGate = new Promise<void>((resolve) => (release = resolve));
+    await user.keyboard(NEW);
+    await answer(user, "Save");
+    await act(async () => bridge.requestQuit());
+    await act(async () => release());
+    await act(async () => {});
+
+    expect(bridge.saveCalls).toEqual([false]);
+    expect(prompt()).not.toBeNull();
+    expect(newDialog()).toBeNull();
+    await answer(user, "Cancel");
+    expect(bridge.callOffQuitCalls).toBe(1);
+    expect(bridge.quitCalls).toBe(0);
+  });
+
   it("is taken over by a request to quit, and hides the New dialog behind it", async () => {
     const { bridge, user } = await renderApp(edited, (b) => (b.pickedInOpenPanel = waltz));
     await user.keyboard(OPEN);

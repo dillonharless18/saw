@@ -1,0 +1,280 @@
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import App from "./App";
+import type { CurvePoint, EditCommand, ProjectView } from "./bridge";
+import { createFakeBridge, track } from "./testing/fakeBridge";
+import { renderLoaded } from "./testing/renderLoaded";
+import { GRID_STEP, GUTTER, pinchOver, project, sentDuring, tickANoteIsAddedAt, useFixedRollSize } from "./testing/rollFixture";
+
+beforeEach(useFixedRollSize);
+afterEach(cleanup);
+
+const SYNTH = 1;
+const BAR = project.ticksPerBar;
+const GRID_WIDTH = 768;
+const TICKS_PER_PX = project.lengthTicks / GRID_WIDTH;
+const LANE_HEIGHT = 48;
+const THREE_QUARTERS_UP = LANE_HEIGHT / 4;
+const HALF_WAY_UP = LANE_HEIGHT / 2;
+const xOf = (tick: number) => GUTTER + tick / TICKS_PER_PX;
+
+const withSynth = (settings: Parameters<typeof track>[2] = {}, more: Partial<ProjectView> = {}): ProjectView => ({
+  ...project,
+  ...more,
+  tracks: [track(SYNTH, "Synth", settings)],
+});
+
+async function renderApp(open: ProjectView) {
+  const bridge = createFakeBridge(open);
+  const canvas = await renderLoaded(<App bridge={bridge} />);
+  return { bridge, canvas, user: userEvent.setup() };
+}
+
+const switches = () => screen.getByRole("toolbar", { name: "Show automation lanes" });
+const laneSwitch = (name: string) => within(switches()).getByRole("button", { name });
+const lane = (name: string) => screen.getByRole("group", { name: `${name} lane` });
+const laneArea = (name: string) => lane(name).querySelector(".automation-lane-area") as HTMLElement;
+const point = (name: RegExp) => screen.getByRole("button", { name });
+const curveEdits = (bridge: ReturnType<typeof createFakeBridge>) => bridge.commands.filter((command) => command.type === "editCurve");
+
+async function show(name: string) {
+  await act(async () => {
+    fireEvent.click(laneSwitch(name));
+  });
+}
+
+async function press(target: HTMLElement, at: { clientX: number; clientY: number }, init: object = {}) {
+  await act(async () => {
+    fireEvent.mouseDown(target, { button: 0, ...at, ...init });
+  });
+}
+
+async function dragPoint(target: HTMLElement, from: { clientX: number; clientY: number }, to: { clientX: number; clientY: number }, init: object = {}) {
+  await act(async () => {
+    fireEvent.mouseDown(target, { button: 0, ...from, ...init });
+    fireEvent.mouseMove(window, { ...to, ...init });
+    fireEvent.mouseUp(window, { button: 0, ...to, ...init });
+  });
+}
+
+async function key(target: HTMLElement, name: string, init: object = {}) {
+  await act(async () => {
+    fireEvent.keyDown(target, { key: name, ...init });
+  });
+}
+
+const twoPoints: CurvePoint[] = [
+  { tick: BAR, value: 0.5 },
+  { tick: 2 * BAR, value: 1 },
+];
+
+const edit = (of: object, change: object): EditCommand => ({ type: "editCurve", of, edit: change }) as EditCommand;
+const synthVolume = { setting: "volume", trackId: SYNTH };
+
+describe("editing a lane's points by hand", () => {
+  it("adds a point where you click, on the grid, as one edit", async () => {
+    const { bridge } = await renderApp(withSynth());
+    await show("Volume");
+
+    await press(laneArea("Volume"), { clientX: xOf(BAR) + 2, clientY: THREE_QUARTERS_UP });
+
+    expect(curveEdits(bridge)).toEqual([edit(synthVolume, { type: "add", tick: BAR, value: 0.75 })]);
+  });
+
+  it("drags a point to a new place as one edit, snapping to the grid unless Option is held", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+    const from = { clientX: xOf(BAR), clientY: HALF_WAY_UP };
+
+    await dragPoint(point(/^Volume point at 2\.1/), from, { clientX: xOf(1.5 * BAR) + 2, clientY: 0 });
+    await dragPoint(point(/^Volume point at 2\.1/), from, { clientX: xOf(1.5 * BAR) + 2, clientY: 0 }, { altKey: true });
+
+    const [snapped, free] = curveEdits(bridge);
+    expect(snapped).toEqual(edit(synthVolume, { type: "move", fromTick: BAR, tick: 1.5 * BAR, value: 1 }));
+    expect(free).toEqual(edit(synthVolume, { type: "move", fromTick: BAR, tick: Math.round(1.5 * BAR + 2 * TICKS_PER_PX), value: 1 }));
+  });
+
+  it("deletes the point you chose with Delete, and nothing else", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+    const chosen = point(/^Volume point at 3\.1/);
+    await press(chosen, { clientX: xOf(2 * BAR), clientY: 0 });
+    await act(async () => {
+      fireEvent.mouseUp(window, { button: 0 });
+    });
+
+    const sent = await sentDuring(bridge, () => key(chosen, "Delete"));
+
+    expect(sent).toEqual([edit(synthVolume, { type: "delete", tick: 2 * BAR })]);
+  });
+
+  it("clears the lane's whole curve with its Clear button", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+
+    await act(async () => {
+      fireEvent.click(within(lane("Volume")).getByRole("button", { name: "Clear the volume curve" }));
+    });
+
+    expect(curveEdits(bridge)).toEqual([edit(synthVolume, { type: "clear" })]);
+  });
+
+  it("sends each edit as its own step, so undo takes back one at a time", async () => {
+    const { bridge, user } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+
+    await press(laneArea("Volume"), { clientX: xOf(BAR / 2), clientY: 0 });
+    await dragPoint(point(/^Volume point at 2\.1/), { clientX: xOf(BAR), clientY: 0 }, { clientX: xOf(1.5 * BAR), clientY: 0 });
+    await key(point(/^Volume point at 3\.1/), "Backspace");
+    await act(async () => {
+      lane("Volume").focus();
+    });
+    await user.keyboard("{Meta>}z{/Meta}");
+
+    expect(curveEdits(bridge).map((command) => command.type === "editCurve" && command.edit.type)).toEqual(["add", "move", "delete"]);
+    expect(bridge.batches).toEqual([]);
+    expect(bridge.undoCalls).toBe(1);
+  });
+});
+
+describe("a lane lines up with the bars of the editor above it", () => {
+  it("puts a click on the lane in the grid cell a note added at the same place starts in, before and after zooming and scrolling", async () => {
+    const { bridge, canvas } = await renderApp(withSynth());
+    await show("Volume");
+    const laneTickAt = async (gridX: number) => {
+      const sent = await sentDuring(bridge, () => press(laneArea("Volume"), { clientX: GUTTER + gridX, clientY: 0 }, { altKey: true }));
+      const added = sent.find((command) => command.type === "editCurve");
+      if (added?.type !== "editCurve" || added.edit.type !== "add") throw new Error("the click did not add a point");
+      return added.edit.tick;
+    };
+    const cellOf = (tick: number) => Math.floor(tick / GRID_STEP) * GRID_STEP;
+    const lineUp = async (gridX: number) => [cellOf(await laneTickAt(gridX)), await tickANoteIsAddedAt(bridge, canvas, gridX)];
+
+    const [laneBefore, noteBefore] = await lineUp(300);
+    await pinchOver(canvas);
+    const [laneZoomed, noteZoomed] = await lineUp(300);
+    await act(async () => {
+      fireEvent.wheel(canvas, { deltaX: 400, clientX: GUTTER + 300, clientY: 200 });
+    });
+    const [laneScrolled, noteScrolled] = await lineUp(300);
+
+    expect(laneBefore).toBe(noteBefore);
+    expect(laneZoomed).toBe(noteZoomed);
+    expect(laneScrolled).toBe(noteScrolled);
+    expect(new Set([laneBefore, laneZoomed, laneScrolled]).size).toBe(3);
+  });
+
+  it("draws each point at the x of its tick in the editor's view", async () => {
+    await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+
+    const left = Number.parseFloat(point(/^Volume point at 2\.1/).style.left);
+    const width = Number.parseFloat(point(/^Volume point at 2\.1/).style.width);
+
+    expect(left + width / 2).toBeCloseTo(xOf(BAR) - GUTTER);
+  });
+});
+
+describe("showing and hiding lanes", () => {
+  it("shows or hides each lane on its own, none shown at first", async () => {
+    await renderApp(withSynth());
+    expect(screen.queryAllByRole("group", { name: / lane$/ })).toEqual([]);
+
+    await show("Pan");
+    await show("Master volume");
+    expect(screen.getAllByRole("group", { name: / lane$/ }).map((each) => each.getAttribute("aria-label"))).toEqual(["Pan lane", "Master volume lane"]);
+    expect(laneSwitch("Pan").getAttribute("aria-pressed")).toBe("true");
+    expect(laneSwitch("Volume").getAttribute("aria-pressed")).toBe("false");
+
+    await show("Pan");
+    expect(screen.getAllByRole("group", { name: / lane$/ }).map((each) => each.getAttribute("aria-label"))).toEqual(["Master volume lane"]);
+  });
+
+  it("leaves a hidden lane's curve alone, still playing: its slider still follows it", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    const volume = () => within(screen.getByRole("navigation", { name: "Tracks" })).getByRole("slider", { name: "Synth: volume" });
+
+    await show("Volume");
+    await show("Volume");
+    await act(async () => bridge.emitPlayhead(2 * BAR));
+
+    expect(bridge.commands).toEqual([]);
+    expect(volume().getAttribute("aria-valuenow")).toBe("100");
+    expect(volume().getAttribute("aria-readonly")).toBe("true");
+  });
+
+  it("says on its switch that a lane has a curve", async () => {
+    await renderApp(withSynth({ panCurve: twoPoints }));
+
+    expect(laneSwitch("Pan").getAttribute("title")).toBe("Show the pan lane (it has a curve)");
+    expect(laneSwitch("Volume").getAttribute("title")).toBe("Show the volume lane");
+  });
+});
+
+describe("two shown lanes", () => {
+  it("are edited each on its own", async () => {
+    const { bridge } = await renderApp(withSynth({ panCurve: [{ tick: BAR, value: 0 }] }));
+    await show("Pan");
+    await show("Master volume");
+
+    await press(laneArea("Master volume"), { clientX: xOf(BAR), clientY: HALF_WAY_UP });
+    await key(point(/^Pan point at 2\.1/), "ArrowUp");
+
+    expect(curveEdits(bridge)).toEqual([
+      edit({ setting: "masterVolume" }, { type: "add", tick: BAR, value: 50 }),
+      edit({ setting: "pan", trackId: SYNTH }, { type: "move", fromTick: BAR, tick: BAR, value: 1 }),
+    ]);
+  });
+});
+
+describe("keyboard users", () => {
+  it("show and hide lanes from their switches", async () => {
+    const { user } = await renderApp(withSynth());
+    laneSwitch("Reverb send").focus();
+
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("group", { name: "Reverb send lane" })).toBeTruthy();
+
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("group", { name: "Reverb send lane" })).toBeNull();
+  });
+
+  it("add a point at the playhead with Enter, with the value the curve has there", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+    await act(async () => bridge.emitPlayhead(1.5 * BAR));
+
+    const sent = await sentDuring(bridge, () => key(lane("Volume"), "Enter"));
+
+    expect(sent).toEqual([edit(synthVolume, { type: "add", tick: 1.5 * BAR, value: 0.75 })]);
+  });
+
+  it("add a point at the track's own value where there is no curve yet", async () => {
+    const { bridge } = await renderApp(withSynth({ reverbSend: 30 }));
+    await show("Reverb send");
+
+    await key(lane("Reverb send"), "Enter");
+
+    expect(curveEdits(bridge)).toEqual([edit({ setting: "reverbSend", trackId: SYNTH }, { type: "add", tick: 0, value: 30 })]);
+  });
+
+  it("move a point with the arrows, by a grid step sideways and a step of its setting up and down, and keep it chosen", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+    const chosen = point(/^Volume point at 2\.1/);
+    chosen.focus();
+
+    const sent = await sentDuring(bridge, async () => {
+      await key(chosen, "ArrowRight");
+      await key(chosen, "ArrowDown", { shiftKey: true });
+    });
+
+    expect(sent).toEqual([
+      edit(synthVolume, { type: "move", fromTick: BAR, tick: BAR + GRID_STEP, value: 0.5 }),
+      edit(synthVolume, { type: "move", fromTick: BAR, tick: BAR, value: 0.4 }),
+    ]);
+    expect(bridge.toggleCalls).toBe(0);
+  });
+});

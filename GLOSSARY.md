@@ -140,6 +140,10 @@ _Avoid_: broken plugin, dead plugin
 How one mix setting changes over the song: a track's volume, pan or send, or the master volume. Points, each a tick and a value in the setting's own range, one per tick, joined by straight ramps and flat before the first and after the last. With no points the setting itself applies. Adding, moving or deleting a point, or clearing the curve, is one undo step.
 _Avoid_: envelope, automation lane (the lane is where a curve is drawn), breakpoint
 
+**Automation lane**:
+The strip under the note editor where one automation curve of the shown track (or the master volume) is drawn and edited, lined up with the bars above. Each setting has its own lane, shown or hidden on its own; which are shown is a view setting, not an undo step, and a hidden lane's curve still plays.
+_Avoid_: track (a lane belongs to a track), envelope
+
 **Master volume**:
 The Master fader at the foot of the track list, from 0 (silent) to 100 (as written, where it rests). It turns down everything heard, the pad preview included, ahead of the limiter, and cannot make anything louder. A drag of it is one undo step. Exported stems leave it out.
 _Avoid_: main volume, output gain, master level (the level is what the engine hears from the volume)

@@ -1,0 +1,180 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  LANES,
+  automatedOf,
+  curveLine,
+  laneOf,
+  laneTick,
+  lanesToggled,
+  pointAdded,
+  pointMoved,
+  pointNudged,
+  pointWords,
+  valueAtY,
+  withPointAt,
+  yOfValue,
+} from "./automationLane";
+import { emptyProject, track } from "./testing/fakeBridge";
+
+const BAR = 3_840;
+const BEAT = 960;
+const meter = { ticksPerBar: BAR, ticksPerBeat: BEAT };
+const axis = { startTick: 0, endTick: 4 * BAR, width: 400 };
+const HEIGHT = 40;
+const LENGTH = 8 * BAR;
+const curve = [
+  { tick: BAR, value: 0.25 },
+  { tick: 2 * BAR, value: 0.75 },
+];
+
+describe("a lane's setting", () => {
+  it("names each setting with its own range and words", () => {
+    expect([LANES.volume.name, LANES.pan.name, LANES.reverbSend.name, LANES.masterVolume.name]).toEqual([
+      "Volume",
+      "Pan",
+      "Reverb send",
+      "Master volume",
+    ]);
+    expect(LANES.volume.reads(0.5)).toBe("50%");
+    expect(LANES.pan.reads(-40)).toBe("L40");
+    expect(LANES.pan.reads(0)).toBe("C");
+    expect(LANES.reverbSend.reads(30)).toBe("30%");
+    expect(LANES.masterVolume.reads(70)).toBe("70%");
+  });
+
+  it("is named for the core by its track, or as the master's", () => {
+    expect(automatedOf("pan", 3)).toEqual({ setting: "pan", trackId: 3 });
+    expect(automatedOf("masterVolume", 3)).toEqual({ setting: "masterVolume" });
+  });
+
+  it("reads its curve and its own value from the track, or from the project for the master", () => {
+    const project = {
+      ...emptyProject,
+      masterVolume: 90,
+      masterVolumeCurve: [{ tick: 0, value: 50 }],
+      tracks: [track(3, "Synth", { pan: -20, panCurve: curve })],
+    };
+
+    expect(laneOf(project, 3, "pan")).toEqual({ curve, own: -20 });
+    expect(laneOf(project, 3, "volume")).toEqual({ curve: [], own: 1 });
+    expect(laneOf(project, 3, "masterVolume")).toEqual({ curve: [{ tick: 0, value: 50 }], own: 90 });
+    expect(laneOf(project, 99, "pan")).toEqual({ curve: [], own: 0 });
+  });
+});
+
+describe("a lane's picture", () => {
+  it("puts the top of the range at the top and the bottom at the bottom", () => {
+    expect(yOfValue(1, LANES.volume, HEIGHT)).toBe(0);
+    expect(yOfValue(0, LANES.volume, HEIGHT)).toBe(HEIGHT);
+    expect(yOfValue(0, LANES.pan, HEIGHT)).toBe(HEIGHT / 2);
+  });
+
+  it("reads a height back as a value held in the range and rounded to the setting's step", () => {
+    expect(valueAtY(HEIGHT / 4, LANES.volume, HEIGHT)).toBe(0.75);
+    expect(valueAtY(-10, LANES.pan, HEIGHT)).toBe(100);
+    expect(valueAtY(HEIGHT + 10, LANES.reverbSend, HEIGHT)).toBe(0);
+    expect(valueAtY(HEIGHT / 3, LANES.masterVolume, HEIGHT)).toBe(67);
+  });
+
+  it("draws the curve flat from the lane's left edge to its first point and from its last to the right edge", () => {
+    expect(curveLine(curve, axis, LANES.volume, HEIGHT)).toEqual([
+      { x: 0, y: 30 },
+      { x: 100, y: 30 },
+      { x: 200, y: 10 },
+      { x: 400, y: 10 },
+    ]);
+  });
+
+  it("draws nothing for a lane with no curve", () => {
+    expect(curveLine([], axis, LANES.volume, HEIGHT)).toEqual([]);
+  });
+});
+
+describe("where a press lands", () => {
+  it("snaps to the grid", () => {
+    expect(laneTick(102, axis, BEAT, false, LENGTH)).toBe(BAR);
+  });
+
+  it("lands where it is while Option is held", () => {
+    expect(laneTick(102, axis, BEAT, true, LENGTH)).toBe(Math.round(1.02 * BAR));
+  });
+
+  it("is kept inside the song", () => {
+    expect(laneTick(-50, axis, BEAT, true, LENGTH)).toBe(0);
+    expect(laneTick(10_000, axis, BEAT, false, LENGTH)).toBe(LENGTH);
+  });
+});
+
+describe("editing points", () => {
+  it("adds a point where none is", () => {
+    expect(pointAdded(curve, 3 * BAR, 0.5)).toEqual({ type: "add", tick: 3 * BAR, value: 0.5 });
+  });
+
+  it("adds nothing where a point already is", () => {
+    expect(pointAdded(curve, BAR, 0.5)).toBeNull();
+  });
+
+  it("moves a point to a free tick", () => {
+    expect(pointMoved(curve, BAR, 3 * BAR, 0.4)).toEqual({ type: "move", fromTick: BAR, tick: 3 * BAR, value: 0.4 });
+  });
+
+  it("moves a point up or down in place", () => {
+    expect(pointMoved(curve, BAR, BAR, 0.4)).toEqual({ type: "move", fromTick: BAR, tick: BAR, value: 0.4 });
+  });
+
+  it("does not move a point onto another, or nowhere", () => {
+    expect(pointMoved(curve, BAR, 2 * BAR, 0.4)).toBeNull();
+    expect(pointMoved(curve, BAR, BAR, 0.25)).toBeNull();
+  });
+});
+
+describe("keys on a point", () => {
+  const nudge = (key: string, shift = false) =>
+    pointNudged(curve, curve[0], { key, shift }, { grid: BEAT, kind: LANES.volume, lengthTicks: LENGTH });
+
+  it("move it a grid step left or right", () => {
+    expect(nudge("ArrowRight")).toEqual({ type: "move", fromTick: BAR, tick: BAR + BEAT, value: 0.25 });
+    expect(nudge("ArrowLeft")).toEqual({ type: "move", fromTick: BAR, tick: BAR - BEAT, value: 0.25 });
+  });
+
+  it("move it a step of its setting up or down, ten with Shift", () => {
+    expect(nudge("ArrowUp")).toEqual({ type: "move", fromTick: BAR, tick: BAR, value: 0.26 });
+    expect(nudge("ArrowDown", true)).toEqual({ type: "move", fromTick: BAR, tick: BAR, value: 0.15 });
+  });
+
+  it("delete it with Delete or Backspace", () => {
+    expect(nudge("Delete")).toEqual({ type: "delete", tick: BAR });
+    expect(nudge("Backspace")).toEqual({ type: "delete", tick: BAR });
+  });
+
+  it("do nothing past the start or onto another point, or for other keys", () => {
+    const first = [{ tick: 0, value: 0.5 }];
+    expect(pointNudged(first, first[0], { key: "ArrowLeft", shift: false }, { grid: BEAT, kind: LANES.volume, lengthTicks: LENGTH })).toBeNull();
+    const close = [curve[0], { tick: BAR + BEAT, value: 0.3 }];
+    expect(pointNudged(close, close[0], { key: "ArrowRight", shift: false }, { grid: BEAT, kind: LANES.volume, lengthTicks: LENGTH })).toBeNull();
+    expect(nudge("a")).toBeNull();
+  });
+});
+
+describe("a point's words", () => {
+  it("say the setting, where the point is and its value", () => {
+    expect(pointWords({ tick: BAR + BEAT, value: -40 }, LANES.pan, meter)).toBe("Pan point at 2.2.000: L40");
+  });
+});
+
+describe("a point being dragged", () => {
+  it("is drawn where it is dragged, in order among the others", () => {
+    expect(withPointAt(curve, BAR, { tick: 3 * BAR, value: 0.5 })).toEqual([
+      { tick: 2 * BAR, value: 0.75 },
+      { tick: 3 * BAR, value: 0.5 },
+    ]);
+  });
+});
+
+describe("showing and hiding lanes", () => {
+  it("shows a hidden lane in its place among the shown ones and hides a shown one, leaving the others", () => {
+    expect(lanesToggled(["volume", "masterVolume"], "pan")).toEqual(["volume", "pan", "masterVolume"]);
+    expect(lanesToggled(["volume", "pan"], "volume")).toEqual(["pan"]);
+  });
+});

@@ -1169,3 +1169,66 @@ button:disabled {
   border-color: var(--accent);
   font-weight: 600;
 }
+
+.automation-lanes {
+  flex-shrink: 0;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+.automation-lane-switches {
+  display: flex;
+  gap: 4px;
+  padding-block: 3px;
+}
+
+.lane-switch[data-has-curve="true"]::after {
+  content: " •";
+  color: var(--accent);
+}
+
+.automation-lane {
+  border-top: 1px solid var(--border);
+  cursor: crosshair;
+}
+
+.automation-lane:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.automation-lane-name {
+  padding: 2px 4px;
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.automation-lane-area {
+  overflow: hidden;
+}
+
+.automation-lane-curve {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.automation-lane-point {
+  box-sizing: border-box;
+  border: 1.5px solid var(--accent);
+  border-radius: 50%;
+  background: var(--surface);
+  cursor: grab;
+}
+
+.automation-lane-point[data-selected="true"],
+.automation-lane-point:focus-visible {
+  background: var(--accent);
+  outline: none;
+}
+
+.automation-lane-clear {
+  font-size: 10px;
+  padding: 1px 6px;
+}

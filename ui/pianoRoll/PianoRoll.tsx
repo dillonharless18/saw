@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { ClipId, ClipView, DuplicateClip, EditCommand, LoopClip, MoveClip, NoteRef, NoteView, PadView, ProjectView, ResizeClip } from "../bridge";
+import type { LaneSetting } from "../automationLane";
 import { AudioLane } from "./AudioLane";
+import { AutomationLanes } from "./AutomationLanes";
 import { ClipStrip } from "./ClipStrip";
 import type { TrackChoice } from "./clipToTrack";
 import { clipsWhileMoving } from "./clipMove";
@@ -42,6 +44,8 @@ export const PAD_GUTTER = 76;
 const NONE_BEHIND: readonly NoteView[] = [];
 const NO_CLIPS: readonly ClipView[] = [];
 const NO_PEAKS: PeaksOf = async () => null;
+const NO_LANES: readonly LaneSetting[] = [];
+const LEAVE_LANES = () => {};
 
 export { WHEEL_ZOOM_RATE } from "./view";
 
@@ -96,6 +100,8 @@ export interface PianoRollProps {
   viewRequest: ViewRequest;
   onViewChange?(view: View): void;
   onPreview?(preview: DragEffect | null): void;
+  lanesShown?: readonly LaneSetting[];
+  onLanesShown?(shown: readonly LaneSetting[]): void;
 }
 
 export { NO_VIEW_REQUEST, type ViewRequest } from "./timelineFrame";
@@ -135,6 +141,8 @@ export function PianoRoll({
   viewRequest,
   onViewChange,
   onPreview,
+  lanesShown = NO_LANES,
+  onLanesShown = LEAVE_LANES,
 }: PianoRollProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -386,6 +394,17 @@ export function PianoRoll({
           />
         )}
       </div>
+      <AutomationLanes
+        project={project}
+        trackId={project.trackId}
+        shown={lanesShown}
+        onShown={onLanesShown}
+        viewport={vp}
+        gutter={gutter}
+        grid={grid}
+        playheadTick={playheadTick}
+        onEdit={onEdit}
+      />
     </div>
   );
 }

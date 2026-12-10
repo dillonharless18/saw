@@ -569,7 +569,18 @@ export type EditCommand =
   | { type: "resizeClip"; clipId: ClipId; startTick: Tick; endTick: Tick }
   | { type: "loopClip"; clipId: ClipId; endTick: Tick }
   | { type: "createClip"; trackId: TrackId; startTick: Tick; endTick: Tick; name: string }
-  | { type: "fillGaps"; trackId: TrackId; startTick: Tick; endTick: Tick };
+  | { type: "fillGaps"; trackId: TrackId; startTick: Tick; endTick: Tick }
+  | { type: "editCurve"; of: Automated; edit: CurveEdit };
+
+export type TrackSettingAutomated = "volume" | "pan" | "reverbSend";
+
+export type Automated = { setting: TrackSettingAutomated; trackId: TrackId } | { setting: "masterVolume" };
+
+export type CurveEdit =
+  | { type: "add"; tick: Tick; value: number }
+  | { type: "move"; fromTick: Tick; tick: Tick; value: number }
+  | { type: "delete"; tick: Tick }
+  | { type: "clear" };
 
 export type AddNote = Extract<EditCommand, { type: "addNote" }>;
 

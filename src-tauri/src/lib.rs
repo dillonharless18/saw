@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use saw_core::{
-    Automated, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, Cycling, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, CountInSwitch, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
+    Automated, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, CountInSwitch, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -794,6 +794,50 @@ enum CommandDto {
         start_tick: u64,
         end_tick: u64,
     },
+    EditCurve {
+        of: AutomatedDto,
+        edit: CurveEditDto,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "setting", rename_all = "camelCase", rename_all_fields = "camelCase")]
+enum AutomatedDto {
+    Volume { track_id: u32 },
+    Pan { track_id: u32 },
+    ReverbSend { track_id: u32 },
+    MasterVolume,
+}
+
+impl From<AutomatedDto> for Automated {
+    fn from(dto: AutomatedDto) -> Self {
+        match dto {
+            AutomatedDto::Volume { track_id } => Automated::Volume(TrackId(track_id)),
+            AutomatedDto::Pan { track_id } => Automated::Pan(TrackId(track_id)),
+            AutomatedDto::ReverbSend { track_id } => Automated::ReverbSend(TrackId(track_id)),
+            AutomatedDto::MasterVolume => Automated::MasterVolume,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+enum CurveEditDto {
+    Add { tick: u64, value: f32 },
+    Move { from_tick: u64, tick: u64, value: f32 },
+    Delete { tick: u64 },
+    Clear,
+}
+
+impl From<CurveEditDto> for CurveEdit {
+    fn from(dto: CurveEditDto) -> Self {
+        match dto {
+            CurveEditDto::Add { tick, value } => CurveEdit::Add { tick, value },
+            CurveEditDto::Move { from_tick, tick, value } => CurveEdit::Move { from_tick, tick, value },
+            CurveEditDto::Delete { tick } => CurveEdit::Delete { tick },
+            CurveEditDto::Clear => CurveEdit::Clear,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -901,6 +945,7 @@ impl TryFrom<CommandDto> for Command {
                 start_tick,
                 end_tick,
             },
+            CommandDto::EditCurve { of, edit } => Command::EditCurve { of: of.into(), edit: edit.into() },
             CommandDto::SetKey { key: None } => Command::SetKey { key: None },
             CommandDto::SetKey {
                 key: Some(KeyDto { root, scale }),
@@ -1554,7 +1599,7 @@ pub fn run() {
 mod tests {
     use super::*;
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json, rewrite_bar_1};
-    use saw_core::{Clip, ClipPlacement, CurveEdit, NotesWrite, TrackChange, Transform, TransformTarget};
+    use saw_core::{Clip, ClipPlacement, NotesWrite, TrackChange, Transform, TransformTarget};
 
     fn edit(json: &str) -> Result<Command, String> {
         Command::try_from(serde_json::from_str::<CommandDto>(json).expect("the page's words for an edit"))
@@ -1983,6 +2028,53 @@ mod tests {
             ["clipId", "durationTicks", "noteId", "pitch", "startTick", "trackId", "velocity"]
         );
         assert!(project["key"].is_null() && project["proposal"].is_null() && project["redoStep"].is_null());
+    }
+
+    #[test]
+    fn the_pages_words_for_each_curve_edit_are_the_ones_read_here() {
+        let curve = |of: &str, change: &str| edit(&format!(r#"{{"type":"editCurve","of":{of},"edit":{change}}}"#));
+        let volume = r#"{"setting":"volume","trackId":2}"#;
+
+        assert_eq!(
+            curve(volume, r#"{"type":"add","tick":480,"value":0.5}"#),
+            Ok(Command::EditCurve { of: Automated::Volume(TrackId(2)), edit: CurveEdit::Add { tick: 480, value: 0.5 } })
+        );
+        assert_eq!(
+            curve(r#"{"setting":"pan","trackId":2}"#, r#"{"type":"move","fromTick":480,"tick":960,"value":-40}"#),
+            Ok(Command::EditCurve { of: Automated::Pan(TrackId(2)), edit: CurveEdit::Move { from_tick: 480, tick: 960, value: -40.0 } })
+        );
+        assert_eq!(
+            curve(r#"{"setting":"reverbSend","trackId":2}"#, r#"{"type":"delete","tick":960}"#),
+            Ok(Command::EditCurve { of: Automated::ReverbSend(TrackId(2)), edit: CurveEdit::Delete { tick: 960 } })
+        );
+        assert_eq!(
+            curve(r#"{"setting":"masterVolume"}"#, r#"{"type":"clear"}"#),
+            Ok(Command::EditCurve { of: Automated::MasterVolume, edit: CurveEdit::Clear })
+        );
+    }
+
+    #[test]
+    fn the_page_cannot_ask_to_put_back_a_whole_curve() {
+        let restore = r#"{"type":"editCurve","of":{"setting":"masterVolume"},"edit":{"type":"restore","points":[]}}"#;
+
+        assert!(serde_json::from_str::<CommandDto>(restore).is_err());
+    }
+
+    #[test]
+    fn each_curve_edit_from_the_page_is_one_undo_step() {
+        let mut session = demo_session();
+        let track = session.project().tracks()[0].id.0;
+        let volume = format!(r#"{{"setting":"volume","trackId":{track}}}"#);
+        let send = |change: &str| edit(&format!(r#"{{"type":"editCurve","of":{volume},"edit":{change}}}"#)).unwrap();
+
+        session.edit(vec![send(r#"{"type":"add","tick":0,"value":0.25}"#)]).unwrap();
+        session.edit(vec![send(r#"{"type":"move","fromTick":0,"tick":960,"value":0.75}"#)]).unwrap();
+
+        let view = page_json(ProjectView::of(&session));
+        assert_eq!(view["tracks"][0]["volumeCurve"], serde_json::json!([{ "tick": 960, "value": 0.75 }]));
+        assert_eq!(view["doneSteps"].as_array().map(Vec::len), Some(2));
+        session.undo().unwrap();
+        assert_eq!(page_json(ProjectView::of(&session))["tracks"][0]["volumeCurve"], serde_json::json!([{ "tick": 0, "value": 0.25 }]));
     }
 
     #[test]

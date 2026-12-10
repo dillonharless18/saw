@@ -88,6 +88,7 @@ import { copyMade, duplicateAfter, pasteOf } from "./pianoRoll/clipDuplicate";
 import { repeatsUnderAStart, repeatWords } from "./pianoRoll/clipLoop";
 import { clipNudge, type NudgeWay } from "./pianoRoll/clipMove";
 import { tracksToSendTo } from "./pianoRoll/clipToTrack";
+import type { LaneSetting } from "./automationLane";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
 import { START_TICK, type View } from "./pianoRoll/view";
 import type { Shown } from "./pianoRoll/frameState";
@@ -358,6 +359,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const chosenNotes = useMemo(() => onlyNotesThere(project?.notes ?? [], selection), [project, selection]);
   const [grid, setGrid] = useState(DEFAULT_GRID);
   const [pencil, setPencil] = useState(false);
+  const [lanesShown, setLanesShown] = useState<readonly LaneSetting[]>([]);
   const togglePencil = useCallback(() => setPencil((on) => !on), []);
   const [scales, setScales] = useState<ScaleInfo[]>([]);
   const [coreAnswers, setCoreAnswers] = useState(0);
@@ -1524,6 +1526,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               viewRequest={viewRequest}
               onViewChange={setInView}
               onPreview={showDragEffect}
+              lanesShown={lanesShown}
+              onLanesShown={setLanesShown}
             />
           )}
         </div>

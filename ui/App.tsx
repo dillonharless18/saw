@@ -70,6 +70,7 @@ import { RECORDING_REFUSALS, recordingAsked, whyRecordingIsRefused } from "./rec
 import { MicReadout } from "./MicReadout";
 import { KeySnapSwitch } from "./KeySnapSwitch";
 import { RecordInputSwitch } from "./RecordInputSwitch";
+import { ToolbarSwitch, type SwitchWords } from "./ToolbarSwitch";
 import { MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES, VOICE_NOTICES, forgetHeadphonesTold, headphonesTold, rememberHeadphonesTold } from "./voiceNotices";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
@@ -231,12 +232,6 @@ function PlayControls({ transport, countIn, onToggle, onRecord }: { transport: T
   );
 }
 
-interface SwitchWords {
-  label: string;
-  whenOn: string;
-  whenOff: string;
-}
-
 const CYCLE_WORDS: SwitchWords = {
   label: "Cycle",
   whenOn: "Cycle on: play goes round the cycle's bars (C)",
@@ -260,14 +255,6 @@ const SNAP_WORDS: SwitchWords = {
   whenOn: "Snap on: each pass recorded lands its notes' starts on the Grid step",
   whenOff: "Snap off: a recording keeps its timing as played",
 };
-
-function ToolbarSwitch({ words, on, onToggle }: { words: SwitchWords; on: boolean; onToggle: () => void }) {
-  return (
-    <button type="button" className="quiet toolbar-switch" aria-pressed={on} title={on ? words.whenOn : words.whenOff} onClick={onToggle}>
-      {words.label}
-    </button>
-  );
-}
 
 function SelectedCount({ count }: { count: number }) {
   if (count === 0) return null;

@@ -915,7 +915,7 @@ impl AudioProcessor {
             self.gather_a_run(run, frames_left);
             self.chains.iter_mut().for_each(|chain| chain.work(run));
             for (at, frame) in frames.by_ref().take(run).enumerate() {
-                write(frame, self.heard_at(at));
+                write(frame, self.met_on_the_master(at));
             }
             frames_left -= run;
         }
@@ -929,7 +929,7 @@ impl AudioProcessor {
         }
     }
 
-    fn heard_at(&mut self, at: usize) -> Stereo {
+    fn met_on_the_master(&mut self, at: usize) -> Stereo {
         let frame = self.run[at];
         let (mixed, sent) = self.chains.iter().fold((frame.mixed, frame.sent), |(mixed, sent), chain| (mixed + chain.heard(at), sent + chain.sent(at)));
         self.heard_on_the_master(mixed, sent, frame.beside_the_strips)

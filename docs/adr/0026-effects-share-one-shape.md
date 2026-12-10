@@ -52,6 +52,10 @@ pins it.
 
 ## Consequences
 
+- ADR 46 works a call in runs of up to 512 frames and gives each track
+  a chain of effects, built on the handle's side and swapped in whole,
+  so the frame-at-a-time rendering and "no chain of inserts" above no
+  longer hold.
 - The reverb (mixer 12) is the second effect, made in `create_engine`
   with its memory, and run by the bus it sits on.
 - The limiter runs exactly as before, bit for bit, so the golden render

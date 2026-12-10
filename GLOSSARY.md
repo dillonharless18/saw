@@ -98,8 +98,16 @@ _Avoid_: Copy, ghost, echo (an echo is a delay), pass
 ### Mixing
 
 **Effect**:
-A stage the stereo sound passes through and is changed by, such as the master limiter and the reverb. It is made when the engine starts, with all the memory it needs, so it never allocates while it plays. The code's shape for it is `Effect` in `saw-engine`.
+A stage the stereo sound passes through and is changed by, such as the master limiter and the reverb. It is made off the audio thread, with all the memory it needs, so it never allocates while it plays. The code's shape for it is `Effect` in `saw-engine`.
 _Avoid_: FX, processor, plugin (a plugin is someone else's program, which may be an effect or an instrument)
+
+**Effect chain**:
+A track's effects, in the order added, which its sound passes through before its fader, pan and send. The engine holds it as `EffectChain` and swaps a track's whole chain at once.
+_Avoid_: Insert chain, rack
+
+**Run**:
+A stretch of up to 512 frames that the engine works at once, so a track's effects (and a plugin's helper) are asked once a run, not once a frame (ADR 46).
+_Avoid_: Block (except in the code that names a helper's run), buffer, pass (a pass is one time through while recording)
 
 **Plugin**:
 A program from another maker that SAW loads to play a track's notes (its instrument) or to change its sound (one of its effects). The project keeps each one as its id and its saved state, `PluginRef` in `saw-core`, and never looks inside the state. A track's plugin instrument is not the same thing as an instrument track.

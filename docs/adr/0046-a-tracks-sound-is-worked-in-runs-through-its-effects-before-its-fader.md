@@ -41,6 +41,9 @@ the send, the reverb return and the master all worked frame by frame.
 
 - Live keys and plugin instruments on a track go through its effects;
   a deleted track's ringing notes and the audition pad do not.
+- A track beyond the 64th shares the last strip (ADR 13); of the
+  chains on such tracks, only the first hears that strip, and the
+  others run on silence.
 - The engine's own test effect, `ScaledAndRaised`, is public, so other
   crates' tests can put a track through it.
 - Stems and the reverb stem still take instruments only; ticket 16d

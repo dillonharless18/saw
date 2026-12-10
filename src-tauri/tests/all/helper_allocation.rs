@@ -47,7 +47,7 @@ fn the_audio_thread_neither_allocates_nor_frees_while_the_helper_plays_through_p
 }
 
 #[test]
-fn asking_the_helper_to_work_a_runs_audio_in_neither_allocates_nor_frees_on_the_asking_thread() {
+fn asking_the_helper_to_work_the_audio_in_of_a_run_neither_allocates_nor_frees_on_the_asking_thread() {
     let (_helper, mut asker) = an_effect_in_a_helper();
     let mut heard = 0.0;
     let counted = allocations_and_frees_while(|| {

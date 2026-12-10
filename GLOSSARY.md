@@ -121,7 +121,7 @@ The part of SAW that loads one plugin by its id and plays it a block at a time: 
 _Avoid_: plugin server, sandbox
 
 **Plugin helper**:
-The small program, `saw-plugin-helper`, that SAW starts once for each plugin, so a plugin that crashes takes only its own process down. It runs the plugin host. SAW asks it for each slice of sound through shared memory, handing an effect the slice's audio in with the question, and waits for the answer up to a deadline; a slice it misses is silent on that track only.
+The small program, `saw-plugin-helper`, that SAW starts once for each plugin, so a plugin that crashes takes only its own process down. It runs the plugin host. SAW asks it for each run through shared memory, handing an effect the run's audio in with the question, and waits for the answer up to a deadline; a run it misses is silent on that track only.
 _Avoid_: sandbox, plugin server, bridge
 
 **Plugin window**:

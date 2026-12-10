@@ -18,16 +18,12 @@ const MOST_VELOCITY: f32 = 127.0;
 const FULL_LEVEL: f32 = 1.0;
 
 fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
-    if name != TONE {
-        return Err(Refused(format!(
+    match name {
+        TONE => Ok(Box::new(Tone::new(setup))),
+        _ => Err(Refused(format!(
             "the fake format has only {TONE:?}, not {name:?}"
-        )));
+        ))),
     }
-    Ok(Box::new(Tone {
-        sines: [None; PITCHES],
-        sample_rate: setup.sample_rate as f32,
-        level: FULL_LEVEL,
-    }))
 }
 
 #[derive(Clone, Copy)]
@@ -65,6 +61,14 @@ fn frame_within(note: &NoteAt, from: usize, frames: usize) -> usize {
 }
 
 impl Tone {
+    fn new(setup: Setup) -> Tone {
+        Tone {
+            sines: [None; PITCHES],
+            sample_rate: setup.sample_rate as f32,
+            level: FULL_LEVEL,
+        }
+    }
+
     fn sine_of(&self, pitch: u8, velocity: u8) -> Sine {
         let hz = A4_HZ * 2f32.powf((f32::from(pitch) - A4_PITCH) / SEMITONES_AN_OCTAVE);
         Sine {

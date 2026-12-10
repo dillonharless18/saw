@@ -61,30 +61,47 @@ fn write_edits(host: &Mutex<Host>, out: &mut impl Write) -> io::Result<()> {
     Ok(())
 }
 
+fn invalid_input(refused: Refused) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, refused.0)
+}
+
+fn answering_in_the_background(mut answerer: Answerer, host: Arc<Mutex<Host>>) {
+    thread::spawn(move || while answerer.answer_the_next(|question, out| answered(&host, question, out)).is_ok() {});
+}
+
+fn said_ready(out: &mut impl Write) -> io::Result<()> {
+    writeln!(out, "{READY}")?;
+    out.flush()
+}
+
+fn replied(host: &Mutex<Host>, line: &str, out: &mut impl Write) -> io::Result<()> {
+    let reply = answer_line(host, line);
+    write_edits(host, out)?;
+    writeln!(out, "{}", reply_line(&reply))
+}
+
+fn pumped(formats: &[Format], host: &Mutex<Host>, out: &mut impl Write) -> io::Result<()> {
+    formats.iter().for_each(|format| (format.pump)());
+    held(host).tick(Instant::now());
+    write_edits(host, out)?;
+    out.flush()
+}
+
 pub fn serve(formats: impl IntoIterator<Item = Format>, args: &[String]) -> io::Result<()> {
-    let (name, setup) = name_and_setup(args).map_err(|refused| io::Error::new(io::ErrorKind::InvalidInput, refused.0))?;
+    let (name, setup) = name_and_setup(args).map_err(invalid_input)?;
     let formats: Vec<Format> = formats.into_iter().collect();
-    let mut answerer = Answerer::new(Region::open(name)?);
+    let answerer = Answerer::new(Region::open(name)?);
     let host = Arc::new(Mutex::new(Host::new(formats.iter().copied(), setup)));
-    let rendering = Arc::clone(&host);
-    thread::spawn(move || while answerer.answer_the_next(|question, out| answered(&rendering, question, out)).is_ok() {});
+    answering_in_the_background(answerer, Arc::clone(&host));
     let mut stdout = io::stdout().lock();
-    writeln!(stdout, "{READY}")?;
-    stdout.flush()?;
+    said_ready(&mut stdout)?;
     let lines = lines_read_aside();
     loop {
         match lines.recv_timeout(PUMPED_EVERY) {
-            Ok(line) => {
-                let reply = answer_line(&host, &line?);
-                write_edits(&host, &mut stdout)?;
-                writeln!(stdout, "{}", reply_line(&reply))?;
-            }
+            Ok(line) => replied(&host, &line?, &mut stdout)?,
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return Ok(()),
         }
-        formats.iter().for_each(|format| (format.pump)());
-        held(&host).tick(Instant::now());
-        write_edits(&host, &mut stdout)?;
-        stdout.flush()?;
+        pumped(&formats, &host, &mut stdout)?;
     }
 }

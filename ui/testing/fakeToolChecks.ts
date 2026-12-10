@@ -1,4 +1,4 @@
-import type { BarPoint, ClipChange, CurveSetting, MixChange, NoteTransform, ProjectSettings, RecordInput, TrackChange } from "../bridge";
+import { CURVE_SETTINGS, type BarPoint, type ClipChange, type CurveSetting, type MixChange, type NoteTransform, type ProjectSettings, type RecordInput, type TrackChange } from "../bridge";
 import {
   type Checked,
   FULL_VOLUME,
@@ -178,8 +178,6 @@ const isGlideMs = (ms: number) => ms >= 0 && ms <= MOST_GLIDE_MS;
 const isPan = (pan: number) => pan >= -HARD_SIDE && pan <= HARD_SIDE;
 
 const isSend = (send: number) => send >= 0 && send <= MOST_SENT;
-
-const CURVE_SETTINGS: readonly CurveSetting[] = ["volume", "pan", "send", "master_volume"];
 
 const isCurveSetting = (value: unknown): value is CurveSetting => CURVE_SETTINGS.includes(value as CurveSetting);
 

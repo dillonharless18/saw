@@ -20,9 +20,9 @@ use crate::proposer::{Became, LastProposal, Proposer};
 use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
 use crate::notation::{AN_AUDIO_TRACK, SettingsInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
 use crate::{
-    AUDIO_WORD, Automated, BarPoint, Changed, ClipId, CurveAskRefusal, CurveSetting, curve_card, curve_edit_asked, ClipPlacement, Cycling, CountInSwitch, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Project, RegionError, RepeatsHeard, ReverbPart, SOUNDS, Sound,
+    AUDIO_WORD, Automated, BarPoint, Changed, ClipId, ClipPlacement, CurveAskRefusal, CurveSetting, Cycling, CountInSwitch, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Project, RegionError, RepeatsHeard, ReverbPart, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId, TrackKind,
-    TrackSetting, Transform, TransformError, TransformTarget, track_name,
+    TrackSetting, Transform, TransformError, TransformTarget, curve_card, curve_edit_asked, points_a_write_replaces, track_name,
 };
 
 pub const MAX_VARIATIONS: usize = 9;
@@ -2160,9 +2160,10 @@ impl Session {
     fn setting_curve(&self, name: &str, setting: CurveSetting, points: &[BarPoint]) -> Result<CardedStep, TrackChangeError> {
         let of = self.curve_asked_for(name, setting)?;
         let edit = curve_edit_asked(setting, points, self.project.time_signature().ticks_per_bar()).map_err(TrackChangeError::Curve)?;
+        let replaced = self.project.curve(of).map_or(0, |curve| points_a_write_replaces(curve, &edit));
         Ok(CardedStep {
             command: Command::EditCurve { of, edit },
-            lines: vec![curve_card(setting, name, points)],
+            lines: vec![curve_card(setting, name, points, replaced)],
         })
     }
 

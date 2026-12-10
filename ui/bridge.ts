@@ -226,7 +226,9 @@ export type TrackChange =
   | { type: "setSend"; track: string; send: number }
   | { type: "setCurve"; track: string; setting: CurveSetting; points: BarPoint[] };
 
-export type CurveSetting = "volume" | "pan" | "send" | "master_volume";
+export const CURVE_SETTINGS = ["volume", "pan", "send", "master_volume"] as const;
+
+export type CurveSetting = (typeof CURVE_SETTINGS)[number];
 
 export interface BarPoint {
   bar: number;

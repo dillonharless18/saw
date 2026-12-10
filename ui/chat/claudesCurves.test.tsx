@@ -123,5 +123,6 @@ describe("the system prompt", () => {
       "Automation: a track's volume, pan and reverb send, and the master volume, can each change over the song along a curve, which change_track's set_curve writes and clears.",
     );
     expect(SYSTEM_PROMPT).toContain("Nothing else can be automated");
+    expect(SYSTEM_PROMPT).toContain("the setting's own value is not heard");
   });
 });

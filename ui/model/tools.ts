@@ -1,4 +1,4 @@
-import { AUDIO, isBringBackRefused, type AudioPicked, type Bridge, type CurveSetting, type Lyrics, type LyricsCard, type MixResult, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView, type WriteResult } from "../bridge";
+import { AUDIO, isBringBackRefused, type AudioPicked, type Bridge, CURVE_SETTINGS, type Lyrics, type LyricsCard, type MixResult, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView, type WriteResult } from "../bridge";
 import { messageOf } from "../errors";
 import { HARD_SIDE } from "../pan";
 import { MOST_REVERB } from "../reverbSettings";
@@ -414,8 +414,6 @@ export function setProjectTool(
     },
   };
 }
-
-const CURVE_SETTINGS: readonly CurveSetting[] = ["volume", "pan", "send", "master_volume"];
 
 const NO_SETTING = "none";
 

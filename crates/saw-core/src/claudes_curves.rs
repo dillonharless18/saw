@@ -3,7 +3,7 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
-use crate::notation::quoted_name;
+use crate::notation::{capitalised, quoted_name};
 use crate::{Automated, AutomationPoint, Curve, CurveEdit, MASTER_RANGE, MAX_BARS, Pan, REST_VOLUME, ReverbSend, TrackId};
 
 const PERCENT: RangeInclusive<i64> = 0..=100;
@@ -137,17 +137,30 @@ fn check_bars(points: &[BarPoint]) -> Result<(), CurveAskRefusal> {
     }
 }
 
-pub fn curve_card(setting: CurveSetting, track: &str, points: &[BarPoint]) -> String {
+pub fn curve_card(setting: CurveSetting, track: &str, points: &[BarPoint], replaced: usize) -> String {
     if points.is_empty() {
         return format!("Cleared the {}", setting.curve_of(track));
     }
     let said: Vec<String> = points.iter().map(|point| format!("{} at bar {}", setting.in_words(point.value), point.bar)).collect();
-    format!("{}: {}", capitalised(&setting.curve_of(track)), said.join(" → "))
+    format!("{}: {}{}", capitalised(&setting.curve_of(track)), said.join(" → "), replaced_in_words(replaced))
 }
 
-pub(crate) fn capitalised(words: &str) -> String {
-    let mut letters = words.chars();
-    letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
+fn replaced_in_words(replaced: usize) -> String {
+    match replaced {
+        0 => String::new(),
+        1 => " (in place of the 1 point it had in those bars)".to_string(),
+        many => format!(" (in place of the {many} points it had in those bars)"),
+    }
+}
+
+pub fn points_a_write_replaces(curve: &Curve, edit: &CurveEdit) -> usize {
+    let CurveEdit::Write { points } = edit else {
+        return 0;
+    };
+    let (Some(first), Some(last)) = (points.first(), points.last()) else {
+        return 0;
+    };
+    curve.points().iter().filter(|point| (first.tick..=last.tick).contains(&point.tick)).count()
 }
 
 const MOST_POINTS_SAID: usize = 8;

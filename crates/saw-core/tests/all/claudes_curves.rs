@@ -84,8 +84,9 @@ fn a_write_replaces_the_curve_from_its_first_bar_to_its_last_and_keeps_the_rest(
     let volume = Automated::Volume(band.strings);
     band.session.change_track(set_curve("Strings", CurveSetting::Volume, &[at(1, 50), at(3, 60), at(9, 70), at(17, 80)])).unwrap();
 
-    band.session.change_track(set_curve("Strings", CurveSetting::Volume, &[at(2, 0), at(9, 100)])).unwrap();
+    let made = band.session.change_track(set_curve("Strings", CurveSetting::Volume, &[at(2, 0), at(9, 100)])).unwrap();
 
+    assert_eq!(made.changes, vec!["Volume curve on \"Strings\": 0% at bar 2 → 100% at bar 9 (in place of the 2 points it had in those bars)".to_string()]);
     assert_eq!(band.points(volume), vec![(0, 0.5), (BAR, 0.0), (8 * BAR, 1.0), (16 * BAR, 0.8)]);
 }
 

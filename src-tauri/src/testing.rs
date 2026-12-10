@@ -2,7 +2,7 @@ use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
 use saw_core::{ClipId, NoteId, NoteRef, NotesWrite, Project, Session};
-use saw_engine::{AudioPool, AudioProcessor, FakeKeyboard, Listening, VoiceInput, create_engine, play_keys};
+use saw_engine::{AudioPool, AudioProcessor, EngineHandle, FakeKeyboard, Listening, VoiceInput, create_engine, play_keys};
 use saw_core::tool_input::SettingsAsked;
 use serde::Serialize;
 
@@ -57,9 +57,13 @@ impl VoiceInput for NoMic {
 }
 
 pub(crate) fn app_state_on_an_engine(session: Session, sample_rate: u32) -> (AppState, AudioProcessor) {
-    let (mut handle, processor) = create_engine(sample_rate);
-    let (keys, keyboards) = play_keys(FakeKeyboard::named(&[]), handle.take_live_keys().expect("live keys, once"));
-    let state = AppState {
+    let (handle, processor) = create_engine(sample_rate);
+    (app_state_on(handle, FakeKeyboard::named(&[]), session, sample_rate), processor)
+}
+
+pub(crate) fn app_state_on(mut handle: EngineHandle, keyboard: FakeKeyboard, session: Session, sample_rate: u32) -> AppState {
+    let (keys, keyboards) = play_keys(keyboard, handle.take_live_keys().expect("live keys, once"));
+    AppState {
         engine: Arc::new(Mutex::new(handle)),
         keys,
         keyboards: Mutex::new(keyboards),
@@ -78,8 +82,7 @@ pub(crate) fn app_state_on_an_engine(session: Session, sample_rate: u32) -> (App
         grid_step_sent: AtomicU64::default(),
         plugins: Mutex::new(crate::plugin_helpers::PluginHelpers::new(crate::plugin_tracks::live_helper_start(sample_rate))),
         sample_rate,
-    };
-    (state, processor)
+    }
 }
 
 pub(crate) fn settings_asked(changed: serde_json::Value) -> SettingsAsked {

@@ -252,13 +252,9 @@ fn played_on(track: TrackId, take: &[RecordedNote]) -> Vec<Note> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::AtomicU64;
-    use std::sync::{Arc, Mutex};
-
     use saw_core::{Command, Cycling, Key, KeyChange, Pad, Project, ProjectSettings, RecordInput, Sound, TimeSignature, TrackKind, TrackSetting};
     use saw_engine::{
         AudioProcessor, FakeKeyboard, FakeVoice, InputInfo, Moment, OutputTimestamp, PreparedBlock, Sequence, create_engine,
-        play_keys,
     };
 
     use super::*;
@@ -266,8 +262,7 @@ mod tests {
     use crate::dictation::fake::FakeRecognizer;
     use crate::dictation::{Dictation, DictationAnswer};
     use crate::humming::Voice;
-    use crate::testing::NoMic;
-    use crate::where_saved::WhereSaved;
+    use crate::testing::app_state_on;
 
     const SAMPLE_RATE: u32 = 48_000;
     const STEREO: usize = 2;
@@ -375,28 +370,9 @@ mod tests {
             handle.load(Sequence::from_project(&session.audible(), SAMPLE_RATE));
             let recorded = handle.take_recorded().unwrap();
             let keyboard = FakeKeyboard::named(names);
-            let (keys, keyboards) = play_keys(keyboard.clone(), handle.take_live_keys().unwrap());
             let recognizer = FakeRecognizer::granted();
-            let state = AppState {
-                engine: Arc::new(Mutex::new(handle)),
-                keys,
-                keyboards: Mutex::new(keyboards),
-                session: Arc::new(Mutex::new(session)),
-                where_saved: Arc::new(Mutex::new(WhereSaved::NotYet)),
-                opened: Arc::default(),
-                outside_apps: Mutex::new(None),
-                launch_notice: Mutex::new(None),
-                voice: Mutex::new(Voice::from(Box::new(NoMic))),
-                takes: Mutex::default(),
-                dictation: Mutex::new(Dictation::from(Box::new(recognizer.clone()), Box::new(mic_hearing(&sine(A4_HZ, 1.0), CLOCK_STARTS)))),
-                editor: Arc::default(),
-                audio: Mutex::new(saw_engine::AudioPool::new(SAMPLE_RATE)),
-                audio_picks: Mutex::default(),
-                exporting: Arc::default(),
-                grid_step_sent: AtomicU64::default(),
-                plugins: Mutex::new(crate::plugin_helpers::PluginHelpers::new(crate::plugin_tracks::live_helper_start(SAMPLE_RATE))),
-                sample_rate: SAMPLE_RATE,
-            };
+            let mut state = app_state_on(handle, keyboard.clone(), session, SAMPLE_RATE);
+            *state.dictation.get_mut().unwrap() = Dictation::from(Box::new(recognizer.clone()), Box::new(mic_hearing(&sine(A4_HZ, 1.0), CLOCK_STARTS)));
             Recording { state, processor, recorded, gathering: Vec::new(), keyboard, recognizer, tracks, rendered: 0 }
         }
 

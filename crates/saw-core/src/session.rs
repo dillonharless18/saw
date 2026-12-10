@@ -925,6 +925,7 @@ impl CopySpan {
 struct CopiedPart {
     part: Part,
     name: String,
+    copied: usize,
     replaced: usize,
 }
 
@@ -934,7 +935,7 @@ impl CopiedPart {
     }
 
     fn filled(&self) -> Option<(String, usize)> {
-        (!self.part.added.is_empty()).then(|| (self.name.clone(), self.part.added.len()))
+        (self.copied > 0).then(|| (self.name.clone(), self.copied))
     }
 }
 
@@ -2306,7 +2307,7 @@ impl Session {
         }
         let replaced = copied.iter().map(|copied| copied.replaced).sum();
         let filled = copied.iter().filter_map(CopiedPart::filled).collect();
-        let cleared = copied.iter().filter(|copied| copied.part.added.is_empty()).map(|copied| copied.name.clone()).collect();
+        let cleared = copied.iter().filter(|copied| copied.copied == 0).map(|copied| copied.name.clone()).collect();
         let parts = copied.into_iter().map(|copied| copied.part).collect();
         let variation = self
             .tried(Variation {
@@ -2414,6 +2415,7 @@ impl Session {
         }
         Some(CopiedPart {
             name: track.name.clone(),
+            copied: added.len(),
             replaced: giving_way_as_proposed.max(taken.len()),
             part: Part::taking_bars(track, as_pair(&span.to), &taken, added),
         })

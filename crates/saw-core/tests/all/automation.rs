@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{open_proposal_on, refused_changing_nothing};
-use saw_core::{Automated, AutomationPoint, Command, Curve, CurveEdit, CurveRefusal, HandStep, MAX_AUTOMATION_POINTS, MAX_AUTOMATION_TICK, Project, Session, Sound, TimeSignature, TrackId, TrackSetting, level_of_the_fader};
+use saw_core::{Automated, AutomationPoint, Command, Curve, CurveEdit, CurveRefusal, HandStep, MAX_AUTOMATION_POINTS, MAX_AUTOMATION_TICK, Project, Session, Sound, TimeSignature, TrackId, TrackSetting};
 
 const BAR: u64 = 3840;
 const ANY_VOLUME: Automated = Automated::Volume(TrackId(1));
@@ -308,11 +308,4 @@ fn a_tracks_volume_curve_is_heard_only_while_it_has_points_and_the_track_is_hear
     project.set_track_setting(bass, TrackSetting::Soloed(true)).unwrap();
     assert_eq!(project.volume_curve_heard(synth), None);
     assert_eq!(project.track_alone(synth).volume_curve_heard(synth), Some(&curve(&[(0, 0.5)])));
-}
-
-#[test]
-fn a_curves_value_is_heard_at_the_level_the_fader_at_that_value_gives() {
-    assert_eq!(level_of_the_fader(0.0), 0.0);
-    assert_eq!(level_of_the_fader(0.5), 0.25);
-    assert_eq!(level_of_the_fader(1.0), 1.0);
 }

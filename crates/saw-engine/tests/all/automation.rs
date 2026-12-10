@@ -1,4 +1,4 @@
-use saw_core::{AudioSource, Automated, Clip, Command, CurveEdit, Project, TimeSignature, TrackId, TrackKind, TrackSetting, level_of_the_fader};
+use saw_core::{AudioSource, Automated, Clip, Command, CurveEdit, Note, Pad, Project, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, level_of_the_fader};
 use saw_engine::{AudioRegion, Cycling, RENDER_SAMPLE_RATE, SampleBuffer, Sequence, Stereo, audio_regions, create_engine, render_offline, render_stem, render_to_the_end};
 
 const RATE: u32 = RENDER_SAMPLE_RATE;
@@ -126,15 +126,19 @@ fn a_tracks_stem_follows_its_curve() {
 }
 
 #[test]
-fn a_track_with_no_curve_plays_at_its_slider_and_a_muted_track_stays_silent_whatever_its_curve() {
+fn a_track_with_no_curve_plays_at_its_slider() {
     let mut half_way = a_tone_for_four_bars();
     let track = half_way.track;
     half_way.project.set_track_setting(track, TrackSetting::Volume(0.5)).unwrap();
     let as_set = a_tone_for_four_bars().exported();
     let heard = level_heard_around(&half_way.exported(), &as_set, BAR_FRAMES + BAR_FRAMES / 2);
     assert!((heard - level_of_the_fader(0.5)).abs() < NEAR_ENOUGH, "heard at {heard}");
+}
 
+#[test]
+fn a_muted_track_stays_silent_whatever_its_curve() {
     let mut muted = a_tone_for_four_bars().with_volume_curve(&[(0, 1.0)]);
+    let track = muted.track;
     muted.project.set_track_setting(track, TrackSetting::Muted(true)).unwrap();
     assert!(loudness(&muted.exported()) < QUIET);
 }
@@ -174,4 +178,21 @@ fn a_cycle_jump_from_full_back_to_silent_lands_on_the_curves_value_without_a_cli
     let steps: Vec<f32> = around_the_wrap.clone().zip(around_the_wrap.skip(1)).map(|((_, a), (_, b))| (b - a).abs()).collect();
     let largest = steps.iter().copied().fold(0.0, f32::max);
     assert!(largest < LARGEST_STEP_WITHOUT_A_CLICK, "the level steps by {largest} between frames");
+}
+
+#[test]
+fn a_drum_hit_where_a_fade_in_starts_from_silent_is_struck_and_swells_in_with_the_curve() {
+    const A_QUARTER_BEAT: u64 = 240;
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let drums = project.add_track_playing("Drums", Sound::DrumKit);
+    let clip = project.add_clip(Clip::midi(BAR, vec![Note::new(Pad::OpenHat.pitch(), 0, BAR, 110)]));
+    project.place_clip(drums, clip, 0);
+    for (tick, value) in [(0, 0.0), (A_QUARTER_BEAT, 1.0)] {
+        project.apply(Command::EditCurve { of: Automated::Volume(drums), edit: CurveEdit::Add { tick, value } }).unwrap();
+    }
+
+    let render = lefts(&render_to_the_end(&project, &[]).frames);
+    let after_the_fade_in = (A_QUARTER_BEAT * FRAMES_A_TICK) as usize;
+    let heard = loudness(&render[after_the_fade_in..after_the_fade_in + BAR_FRAMES / 8]);
+    assert!(heard > QUIET, "the hat swells in, heard at {heard}");
 }

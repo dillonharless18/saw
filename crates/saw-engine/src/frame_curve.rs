@@ -19,6 +19,10 @@ impl FrameCurve {
         FrameCurve { points }
     }
 
+    pub fn is_none(&self) -> bool {
+        self.points.is_empty()
+    }
+
     pub fn value_at(&self, frame: u64) -> Option<f32> {
         let after = self.points.partition_point(|point| point.frame <= frame);
         let at_or_before = after.checked_sub(1).map(|place| self.points[place]);
@@ -53,6 +57,7 @@ mod tests {
     #[test]
     fn no_points_give_no_value_so_the_setting_itself_applies() {
         assert_eq!(FrameCurve::NONE.value_at(0), None);
+        assert!(FrameCurve::NONE.is_none() && curve(&[]).is_none() && !curve(&[(0, 0.0)]).is_none());
         assert_eq!(curve(&[]).value_at(1_000), None);
     }
 

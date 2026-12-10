@@ -316,6 +316,10 @@ impl TrackMix {
         self.volume.value_at(frame).map_or(self.level, saw_core::level_of_the_fader)
     }
 
+    fn is_silent_throughout(&self) -> bool {
+        self.volume.is_none() && self.level == SILENT
+    }
+
     fn gains_at(&self, frame: u64) -> Gains {
         self.panning * self.level_at(frame)
     }
@@ -467,6 +471,7 @@ impl Sequence {
         })
     }
 
+    #[cfg(test)]
     fn level_for(&self, slot: usize, frame: u64) -> f32 {
         self.tracks.get(slot).map_or(SILENT, |mix| mix.level_at(frame))
     }
@@ -500,8 +505,8 @@ impl Sequence {
         Self { reverb, ..self }
     }
 
-    fn is_silent(&self, slot: usize, frame: u64) -> bool {
-        self.level_for(slot, frame) == SILENT
+    fn is_silent_throughout(&self, slot: usize) -> bool {
+        self.tracks.get(slot).is_none_or(TrackMix::is_silent_throughout)
     }
 
     fn carried_from(&self, old: &Sequence, frame: u64) -> u64 {
@@ -1489,7 +1494,7 @@ impl AudioProcessor {
             return;
         }
         match note.played {
-            Played::Hit(_) if self.sequence.is_silent(note.level_slot, self.position) => {}
+            Played::Hit(_) if self.sequence.is_silent_throughout(note.level_slot) => {}
             Played::Hit(pad) => {
                 self.drums.strike(pad, note.key, note.level_slot, note.velocity, self.strips.heard_at())
             }

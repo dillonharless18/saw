@@ -47,7 +47,7 @@ impl AudioIn {
         match (samples, self.channel(which)) {
             (None, Some(channel)) => lent(channel, buffer, frames),
             (None, None) => {}
-            (Some(samples), Some(channel)) if samples.is_aligned() => copied_in(channel, samples, buffer, frames),
+            (Some(samples), Some(channel)) if samples.is_aligned() => copied_in(channel, samples, room_in(buffer).min(frames)),
             (Some(_), _) => silenced(buffer),
         }
     }
@@ -59,9 +59,12 @@ fn lent(channel: &mut [f32], buffer: &mut AudioBuffer, frames: usize) {
     buffer.mDataByteSize = u32::try_from(given * BYTES_A_SAMPLE).unwrap_or(u32::MAX);
 }
 
-fn copied_in(channel: &[f32], samples: NonNull<f32>, buffer: &AudioBuffer, frames: usize) {
-    let room = buffer.mDataByteSize as usize / BYTES_A_SAMPLE;
-    let samples = unsafe { slice::from_raw_parts_mut(samples.as_ptr(), room.min(frames)) };
+fn room_in(buffer: &AudioBuffer) -> usize {
+    buffer.mDataByteSize as usize / BYTES_A_SAMPLE
+}
+
+fn copied_in(channel: &[f32], samples: NonNull<f32>, filled: usize) {
+    let samples = unsafe { slice::from_raw_parts_mut(samples.as_ptr(), filled) };
     let given = samples.len().min(channel.len());
     samples[..given].copy_from_slice(&channel[..given]);
     samples[given..].fill(0.0);

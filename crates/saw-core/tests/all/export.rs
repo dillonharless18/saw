@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use saw_core::export::{ReverbStemToWrite, SilentTracks, StemToWrite, export_midi, export_of, midi_file_name, stem_file_name};
 use saw_core::storage::StorageError;
-use saw_core::{Command, Project, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, midi_file};
+use saw_core::{Automated, Command, CurveEdit, Project, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, midi_file};
 
 fn scratch(test: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("saw-export-{}-{test}", std::process::id()));
@@ -229,4 +229,29 @@ fn with_the_only_send_up_on_a_track_left_out_there_is_no_reverb_stem() {
 
     assert_eq!(export_of(&project, SilentTracks::LeaveOut).reverb, None);
     assert!(export_of(&project, SilentTracks::Include).reverb.is_some());
+}
+
+fn send_curve(project: &mut Project, track: TrackId, points: &[(u64, f32)]) {
+    for &(tick, value) in points {
+        project.apply(Command::EditCurve { of: Automated::ReverbSend(track), edit: CurveEdit::Add { tick, value } }).unwrap();
+    }
+}
+
+#[test]
+fn a_send_curve_that_turns_the_send_up_somewhere_gives_a_reverb_stem_though_the_slider_is_down() {
+    let mut project = keys_vox_and_kit();
+    let every_track: Vec<_> = project.tracks().iter().map(|track| track.id).collect();
+    send_curve(&mut project, every_track[1], &[(0, 0.0), (3_840, 40.0)]);
+
+    assert_eq!(export_of(&project, SilentTracks::Include).reverb, Some(ReverbStemToWrite { sending: every_track, file_name: "04 Reverb.wav".to_string() }));
+}
+
+#[test]
+fn a_send_curve_held_at_nothing_gives_no_reverb_stem_though_the_slider_is_up() {
+    let mut project = keys_vox_and_kit();
+    let vox = project.tracks()[1].id;
+    project.apply(Command::SetTrackSend { track: vox, send: 60 }).unwrap();
+    send_curve(&mut project, vox, &[(0, 0.0), (3_840, 0.0)]);
+
+    assert_eq!(export_of(&project, SilentTracks::Include).reverb, None);
 }

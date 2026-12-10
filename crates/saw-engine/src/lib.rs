@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use rtrb::{Consumer, Producer, RingBuffer};
 pub use saw_core::{Cycling, Metronome};
-use saw_core::{FrameClock, GlideTime, Pad, Project, Sound, TimeSignature, TimelineNote, TrackId};
+use saw_core::{Automated, FrameClock, GlideTime, Pad, Project, Sound, TimeSignature, TimelineNote, TrackId};
 
 mod audio_clips;
 mod by_tick;
@@ -287,7 +287,9 @@ struct TrackMix {
     volume: FrameCurve,
     law: PanLaw,
     panning: Gains,
+    pan: FrameCurve,
     send: f32,
+    reverb_send: FrameCurve,
 }
 
 impl TrackMix {
@@ -297,23 +299,40 @@ impl TrackMix {
     }
 
     fn panned(track: u32, level: f32, law: PanLaw, pan: Pan) -> TrackMix {
-        TrackMix { track, level, volume: FrameCurve::NONE, law, panning: law.gains(pan), send: NOTHING_SENT }
+        TrackMix {
+            track,
+            level,
+            volume: FrameCurve::NONE,
+            law,
+            panning: law.gains(pan),
+            pan: FrameCurve::NONE,
+            send: NOTHING_SENT,
+            reverb_send: FrameCurve::NONE,
+        }
     }
 
-    fn following(self, volume: FrameCurve) -> TrackMix {
-        TrackMix { volume, ..self }
+    fn following(self, curves: TrackCurves) -> TrackMix {
+        TrackMix { volume: curves.volume, pan: curves.pan, reverb_send: curves.reverb_send, ..self }
     }
 
     fn sending(self, send: f32) -> TrackMix {
-        TrackMix { send, ..self }
+        TrackMix { send, reverb_send: FrameCurve::NONE, ..self }
     }
 
     fn only_sending(self) -> TrackMix {
-        TrackMix { panning: Gains::SILENT, ..self }
+        TrackMix { panning: Gains::SILENT, pan: FrameCurve::NONE, ..self }
     }
 
     fn level_at(&self, frame: u64) -> f32 {
         self.volume.value_at(frame).map_or(self.level, saw_core::level_of_the_fader)
+    }
+
+    fn panning_at(&self, frame: u64) -> Gains {
+        self.pan.value_at(frame).map_or(self.panning, |value| self.law.gains(Pan::of_the_value(value)))
+    }
+
+    fn send_at(&self, frame: u64) -> f32 {
+        self.reverb_send.value_at(frame).map_or(self.send, sent_of_the_value)
     }
 
     fn is_silent_throughout(&self) -> bool {
@@ -321,12 +340,18 @@ impl TrackMix {
     }
 
     fn gains_at(&self, frame: u64) -> Gains {
-        self.panning * self.level_at(frame)
+        self.panning_at(frame) * self.level_at(frame)
     }
 
     fn sent_at(&self, frame: u64) -> f32 {
-        self.level_at(frame) * self.send
+        self.level_at(frame) * self.send_at(frame)
     }
+}
+
+struct TrackCurves {
+    volume: FrameCurve,
+    pan: FrameCurve,
+    reverb_send: FrameCurve,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -348,6 +373,7 @@ pub struct Sequence {
     sounds: Vec<TrackSound>,
     reverb: ReverbSetting,
     master_level: f32,
+    master: FrameCurve,
     cycle: Cycle,
     clock: Option<FrameClock>,
     meter: TimeSignature,
@@ -397,7 +423,7 @@ impl Sequence {
     }
 
     fn before_the_master(self) -> Self {
-        Self { master_level: MasterBus::LEVEL_AS_WRITTEN, ..self }
+        Self { master_level: MasterBus::LEVEL_AS_WRITTEN, master: FrameCurve::NONE, ..self }
     }
 
     fn with_cycle(project: &Project, sample_rate: u32, regions: &[AudioRegion], cycle: Cycle) -> Self {
@@ -420,6 +446,7 @@ impl Sequence {
             sounds,
             reverb: ReverbSetting::of(project),
             master_level: project.master_level(),
+            master: curve_in_frames(project.curve(Automated::MasterVolume), frame),
             cycle,
             clock: Some(clock).filter(FrameClock::has_frames),
             meter: project.time_signature(),
@@ -434,6 +461,7 @@ impl Sequence {
             sounds: Vec::new(),
             reverb: ReverbSetting::AT_REST,
             master_level: MasterBus::LEVEL_AS_WRITTEN,
+            master: FrameCurve::NONE,
             cycle: Cycle::OFF,
             clock: None,
             meter: METER_OF_AN_EMPTY_SEQUENCE,
@@ -482,6 +510,10 @@ impl Sequence {
 
     fn send_for(&self, slot: usize, frame: u64) -> f32 {
         self.tracks.get(slot).map_or(NOTHING_SENT, |mix| mix.sent_at(frame))
+    }
+
+    fn master_level_at(&self, frame: u64) -> f32 {
+        self.master.value_at(frame).map_or(self.master_level, saw_core::level_of_the_master)
     }
 
     #[cfg(test)]
@@ -554,12 +586,20 @@ fn mixes_of(project: &Project, regions: &[AudioRegion], frame_at: impl Fn(u64) -
     let tracks: HashMap<u32, &saw_core::Track> = project.tracks().iter().map(|track| (track.id.0, track)).collect();
     let pan_of = |track: u32| tracks.get(&track).map_or(Pan::CENTRE, |track| Pan::of_the_project(track.pan));
     let send_of = |track: u32| tracks.get(&track).map_or(NOTHING_SENT, |track| sent_from_the_project(track.reverb_send));
-    let volume_of = |track: saw_core::TrackId| project.volume_curve_heard(track).map_or(FrameCurve::NONE, |curve| FrameCurve::of(curve, frame_at));
+    let curves_of = |track: saw_core::TrackId| TrackCurves {
+        volume: curve_in_frames(project.volume_curve_heard(track), frame_at),
+        pan: curve_in_frames(project.curve(Automated::Pan(track)), frame_at),
+        reverb_send: curve_in_frames(project.curve(Automated::ReverbSend(track)), frame_at),
+    };
     project
         .track_levels()
         .iter()
-        .map(|(id, level)| TrackMix::panned(id.0, *level, pan_law_of(id.0, regions), pan_of(id.0)).sending(send_of(id.0)).following(volume_of(*id)))
+        .map(|(id, level)| TrackMix::panned(id.0, *level, pan_law_of(id.0, regions), pan_of(id.0)).sending(send_of(id.0)).following(curves_of(*id)))
         .collect()
+}
+
+fn curve_in_frames(curve: Option<&saw_core::Curve>, frame_at: impl Fn(u64) -> u64) -> FrameCurve {
+    curve.map_or(FrameCurve::NONE, |curve| FrameCurve::of(curve, frame_at))
 }
 
 fn sent_from_the_project(send: saw_core::ReverbSend) -> f32 {
@@ -901,10 +941,12 @@ struct RunFrame {
     mixed: Stereo,
     sent: f32,
     beside_the_strips: Stereo,
+    master_level: f32,
 }
 
 impl RunFrame {
-    const SILENT: RunFrame = RunFrame { mixed: Stereo::SILENCE, sent: NOTHING_SENT, beside_the_strips: Stereo::SILENCE };
+    const SILENT: RunFrame =
+        RunFrame { mixed: Stereo::SILENCE, sent: NOTHING_SENT, beside_the_strips: Stereo::SILENCE, master_level: MasterBus::LEVEL_AS_WRITTEN };
 }
 
 impl AudioProcessor {
@@ -953,7 +995,7 @@ impl AudioProcessor {
     fn met_on_the_master(&mut self, at: usize) -> Stereo {
         let frame = self.run[at];
         let (mixed, sent) = self.chains.iter().fold((frame.mixed, frame.sent), |(mixed, sent), chain| (mixed + chain.heard(at), sent + chain.sent(at)));
-        self.heard_on_the_master(mixed, sent, frame.beside_the_strips)
+        self.heard_on_the_master(mixed, sent, frame.beside_the_strips, frame.master_level)
     }
 
     fn play_at_full_level(&mut self, sequence: Sequence) {
@@ -973,6 +1015,7 @@ impl AudioProcessor {
 
     fn gathered(&mut self, at: usize, frames_left: usize, slots: &[Option<usize>; CHAINS_AT_ONCE]) -> RunFrame {
         self.frames_rendered += 1;
+        let master_level = self.sequence.master_level_at(self.position);
         self.strips.clear();
         self.advance_fade();
         let click = self.next_click();
@@ -987,7 +1030,7 @@ impl AudioProcessor {
         let beside_the_strips = self.next_beside_the_strips(click);
         self.hand_the_chains_their_strips(at, slots);
         self.record_once_counted_in();
-        RunFrame { mixed: self.strips.mixed(), sent: self.strips.sent(), beside_the_strips }
+        RunFrame { mixed: self.strips.mixed(), sent: self.strips.sent(), beside_the_strips, master_level }
     }
 
     fn hand_the_chains_their_strips(&mut self, at: usize, slots: &[Option<usize>; CHAINS_AT_ONCE]) {
@@ -997,9 +1040,9 @@ impl AudioProcessor {
         }
     }
 
-    fn heard_on_the_master(&mut self, mixed: Stereo, sent: f32, beside_the_strips: Stereo) -> Stereo {
+    fn heard_on_the_master(&mut self, mixed: Stereo, sent: f32, beside_the_strips: Stereo, master_level: f32) -> Stereo {
         let returned = self.next_reverb_return(sent);
-        let (master, heard) = self.master.carrying(mixed + returned, beside_the_strips, self.sequence.master_level);
+        let (master, heard) = self.master.carrying(mixed + returned, beside_the_strips, master_level);
         self.master = master;
         heard
     }
@@ -1389,7 +1432,7 @@ impl AudioProcessor {
         let (seq, position) = (&self.sequence, self.position);
         self.strips.settle_at(|slot| seq.gains_for(slot, position));
         self.strips.settle_sends_at(|slot| seq.send_for(slot, position));
-        self.master = self.master.settled_at(seq.master_level);
+        self.master = self.master.settled_at(seq.master_level_at(position));
     }
 
     fn move_to(&mut self, frame: u64) {

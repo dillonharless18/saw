@@ -205,19 +205,21 @@ fn the_audio_thread_neither_allocates_nor_frees_with_audio_through_play_load_tem
     assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
 }
 
-fn ramped_down_over_the_cycle_on_every_track(mut p: Project) -> Project {
+fn curved_over_the_cycle_on_every_setting(mut p: Project) -> Project {
     let tracks: Vec<TrackId> = p.tracks().iter().map(|track| track.id).collect();
-    for track in tracks {
-        for (tick, value) in [(0, 1.0), (BEAT, 0.75), (TWO_BARS - BEAT, 0.25)] {
-            p.apply(Command::EditCurve { of: Automated::Volume(track), edit: CurveEdit::Add { tick, value } }).unwrap();
+    let on_every_track = tracks.iter().flat_map(|&track| [Automated::Volume(track), Automated::Pan(track), Automated::ReverbSend(track)]);
+    for of in on_every_track.chain([Automated::MasterVolume]) {
+        let (low, high) = (*of.range().start(), *of.range().end());
+        for (tick, value) in [(0, high), (BEAT, (low + high) / 2.0), (TWO_BARS - BEAT, low)] {
+            p.apply(Command::EditCurve { of, edit: CurveEdit::Add { tick, value } }).unwrap();
         }
     }
     p
 }
 
 #[test]
-fn the_audio_thread_neither_allocates_nor_frees_while_volume_curves_play_through_play_load_seek_the_wrap_and_stop() {
-    let p = ramped_down_over_the_cycle_on_every_track(synth_bass_and_drums());
+fn the_audio_thread_neither_allocates_nor_frees_while_curves_play_through_play_load_seek_the_wrap_and_stop() {
+    let p = curved_over_the_cycle_on_every_setting(synth_bass_and_drums());
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
     let mut buffer = a_block();
 

@@ -2,7 +2,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::storage::{StorageError, UNTITLED, Writing, write_and_flush_to_disk, write_into_folder};
-use crate::{Project, ReverbSend, TrackId, midi_file};
+use crate::{Project, ReverbSend, Track, TrackId, midi_file};
 
 const MIDI_ENDING: &str = "mid";
 const STEM_ENDING: &str = "wav";
@@ -63,11 +63,16 @@ fn stems_kept(project: &Project, left_out: &[TrackId]) -> Vec<StemToWrite> {
 
 fn reverb_stem(exported: &Project, tracks_listed: usize) -> Option<ReverbStemToWrite> {
     let tracks = exported.tracks();
-    let a_send_is_up = tracks.iter().any(|track| track.reverb_send != ReverbSend::NONE);
+    let a_send_is_up = tracks.iter().any(sends_at_some_point);
     a_send_is_up.then(|| ReverbStemToWrite {
         sending: tracks.iter().map(|track| track.id).collect(),
         file_name: stem_file_name(tracks_listed + 1, REVERB_STEM_NAME),
     })
+}
+
+fn sends_at_some_point(track: &Track) -> bool {
+    let curve = &track.automation.reverb_send;
+    if curve.is_empty() { track.reverb_send != ReverbSend::NONE } else { curve.points().iter().any(|point| point.value > 0.0) }
 }
 
 fn safe_for_a_file(name: &str) -> String {

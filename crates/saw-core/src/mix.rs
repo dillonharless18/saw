@@ -146,7 +146,7 @@ pub fn level_of_the_master(percent: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{REST_VOLUME, is_on_the_fader, is_silent, level_of_the_fader, set_reporting_change};
+    use super::{MASTER_AT_REST, REST_VOLUME, is_on_the_fader, is_silent, level_of_the_fader, level_of_the_master, set_reporting_change};
     use crate::{Sound, Track, TrackId, TrackKind};
 
     #[test]
@@ -163,6 +163,13 @@ mod tests {
         assert_eq!(level_of_the_fader(0.0), 0.0);
         assert_eq!(level_of_the_fader(0.5), 0.25);
         assert_eq!(level_of_the_fader(REST_VOLUME), 1.0);
+    }
+
+    #[test]
+    fn the_masters_level_rises_with_the_square_of_its_percentage_as_a_tracks_does_with_its_fader() {
+        assert_eq!(level_of_the_master(0.0), 0.0);
+        assert_eq!(level_of_the_master(50.0), level_of_the_fader(0.5));
+        assert_eq!(level_of_the_master(f32::from(MASTER_AT_REST)), 1.0);
     }
 
     #[test]

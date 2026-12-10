@@ -23,14 +23,15 @@ opened from either side.
   page calls the `quit` command once the user has answered its prompt. If
   that event cannot be sent, no one could answer the prompt, so the shell
   quits at once, unsaved work and all.
-- The app menu keeps the stock Quit (⌘Q), which sends `terminate:`. It,
+- The app menu keeps the stock Quit (⌘Q), which sends `terminate:`. It
   and macOS's own quit requests (the Dock's Quit, and logging out,
-  restarting or shutting down, which arrive as the quit Apple event), go
-  through the same check and the same `quit-requested`, by
+  restarting or shutting down, which arrive as the quit Apple event) all
+  go through the same check and the same `quit-requested`, by
   `applicationShouldTerminate:` added to tao's app delegate class, which
-  answers `NSTerminateLater` while the prompt is up. SAW must never call `terminate:` from inside a Tauri callback:
-  Tauri's event proxy, and with it the save panel, stalls until it
-  returns (seen in ticket 08's spike).
+  answers `NSTerminateLater` while the prompt is up. SAW must never call
+  `terminate:` from inside a Tauri callback: Tauri's event proxy, and
+  with it the save panel, stalls until it returns (seen in ticket 08's
+  spike).
 - If macOS gives up waiting during a log-out, SAW is not told. It keeps
   the prompt up and loses nothing, and the late answer is still its one
   reply. That macOS then calls the log-out off, and that a late yes still
@@ -66,3 +67,5 @@ opened from either side.
   place, the page.
 - The menu ids and event names are part of the bridge and are pinned by
   the shell's tests.
+- Off macOS there is no `applicationShouldTerminate:`, so the stock Quit
+  there quits without asking; only closing the window asks.

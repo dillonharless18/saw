@@ -388,6 +388,7 @@ export interface BarsCopy {
   into: ProposalId | null;
   summary: string;
   onTop: boolean;
+  toBeat: number;
 }
 
 export interface MixChange {

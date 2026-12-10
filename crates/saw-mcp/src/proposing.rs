@@ -74,14 +74,14 @@ fn copied_in_words(copied: &BarsCopied) -> String {
     let filled: Vec<String> = copied.filled.iter().map(|(track, notes)| format!("{} ({notes} note(s))", quoted_name(track))).collect();
     let on_tracks = if filled.is_empty() { String::new() } else { format!(" on {}", filled.join(", ")) };
     if copied.on_top {
-        return format!("Added on top of what is in {}{on_tracks}; nothing that starts in those bars gives way", copied.to);
+        return format!("Added on top of what is in {}{on_tracks}; nothing that starts there gives way", copied.to);
     }
     let cleared: Vec<String> = copied.cleared.iter().map(|track| quoted_name(track)).collect();
     let mut words = format!("Copied to {}{on_tracks}", copied.to);
     if !cleared.is_empty() {
-        words.push_str(&format!("; nothing to copy on {}, so those bars are cleared there", cleared.join(", ")));
+        words.push_str(&format!("; nothing to copy on {}, so what starts there is cleared", cleared.join(", ")));
     }
-    words + &format!("; {} note(s) that start in those bars give way", copied.replaced)
+    words + &format!("; {} note(s) that start there give way", copied.replaced)
 }
 
 fn blank_track_left_out(fields: &Value) -> Value {
@@ -95,12 +95,13 @@ fn blank_track_left_out(fields: &Value) -> Value {
 pub fn copy(session: &mut Session, asked: &Asked) -> Answered {
     let fields = blank_track_left_out(asked.fields);
     let Summarised { asked: copy, summary } = copy_bars(Fields::of(&fields), &said(asked.fields))?;
-    let CopyAsked { track, from_start_bar, from_end_bar, to_start_bar, times, variation, on_top, .. } = &copy;
+    let CopyAsked { track, from_start_bar, from_end_bar, to_start_bar, to_beat, times, variation, on_top, .. } = &copy;
     let bars_copy = BarsCopy {
         track: track.as_deref(),
         from_start_bar: *from_start_bar,
         from_end_bar: *from_end_bar,
         to_start_bar: *to_start_bar,
+        to_beat: *to_beat,
         times: *times,
         variation: variation.as_deref(),
         into: None,

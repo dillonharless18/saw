@@ -6,6 +6,7 @@ use super::fields::{Fields, bar_number, refused_quoting, step_names, step_ticks,
 
 const MAX_BARS: i64 = 999;
 const MAX_STEPS: i64 = 32_000;
+const BAR_LINE: u32 = 0;
 const MAX_SEMITONES: i64 = 127;
 const MIN_VELOCITY: i64 = 1;
 const MAX_VELOCITY: i64 = 127;
@@ -88,17 +89,23 @@ pub struct CopyAsked {
     pub from_start_bar: u32,
     pub from_end_bar: u32,
     pub to_start_bar: u32,
+    pub to_beat: u32,
     pub times: u32,
     pub variation: Option<String>,
     pub extend: bool,
     pub on_top: bool,
 }
 
+fn beat_or_bar_line(value: &serde_json::Value) -> Option<u32> {
+    whole_in(value, i64::from(BAR_LINE), i64::from(u32::MAX)).map(|beat| beat as u32)
+}
+
 fn copy_bars_needs() -> String {
     format!(
         "INVALID_INPUT: copy_bars needs track (its name) with every_track false, or track \"\" with every_track true; from_start_bar, from_end_bar \
          and to_start_bar (whole numbers from 1), times (a whole number from 1 to {MAX_BARS}), variation (a \
-         label, or empty for none), extend (true or false) and on_top (true or false)."
+         label, or empty for none), extend (true or false), on_top (true or false) and to_beat (the beat of \
+         to_start_bar the first copy starts on, a whole number from 1, or 0 for the bar line)."
     )
 }
 
@@ -121,6 +128,7 @@ fn copy_asked(fields: Fields) -> Option<CopyAsked> {
         from_start_bar: fields.needed("from_start_bar", bar_number)?,
         from_end_bar: fields.needed("from_end_bar", bar_number)?,
         to_start_bar: fields.needed("to_start_bar", bar_number)?,
+        to_beat: fields.optional("to_beat", beat_or_bar_line)?.unwrap_or(BAR_LINE),
         times: fields.needed("times", |value| whole_in(value, 1, MAX_BARS))? as u32,
         variation: label(fields)?,
         extend: fields.yes_or_no_left_out_as_no("extend")?,

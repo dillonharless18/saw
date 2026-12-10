@@ -13,6 +13,7 @@ mod claudes_mix_undo;
 mod clips_cut;
 mod commands;
 mod copy_cost;
+mod copy_on_a_beat;
 mod count_in;
 mod record_snap;
 mod create_clip;

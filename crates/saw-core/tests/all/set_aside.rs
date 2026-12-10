@@ -41,6 +41,7 @@ fn copy_bar_3_to_bar_4() -> BarsCopy<'static> {
         from_start_bar: 3,
         from_end_bar: 3,
         to_start_bar: 4,
+        to_beat: 0,
         times: 1,
         variation: None,
         into: None,

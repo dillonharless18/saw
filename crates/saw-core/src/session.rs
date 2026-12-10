@@ -4,7 +4,7 @@ use std::ops::Range;
 use std::time::SystemTime;
 
 use crate::commands::{BarSpan, FILE_STAYS, clip_at_bars_words, clip_words, clip_name_as_given, span_words, split_in_words};
-use crate::bars_and_beats::{BarsAndBeats, BeatRefused};
+use crate::bars_and_beats::{BarsAndBeats, BeatRefused, ticks_into_the_bar};
 use crate::cut::Cut;
 use crate::{AudioOnto, Clip, MissingAudio, PickedAudio};
 use crate::record_input::RecordInput;
@@ -784,6 +784,7 @@ pub struct BarsCopy<'a> {
     pub from_start_bar: u32,
     pub from_end_bar: u32,
     pub to_start_bar: u32,
+    pub to_beat: u32,
     pub times: u32,
     pub variation: Option<&'a str>,
     pub into: Option<u32>,
@@ -806,6 +807,7 @@ pub enum CopyError {
     UnknownTrack { name: String, known: Vec<String> },
     Region(RegionError),
     NoTimes,
+    BeatPastTheMeter { beat: u32, time_signature: TimeSignature },
     OntoItself { from: String, to: String },
     BeyondProject { to: String, length_bars: u32 },
     FromBeyondProject { from: String, length_bars: u32 },
@@ -828,6 +830,12 @@ impl fmt::Display for CopyError {
             CopyError::AudioTrack(refusal) => write!(f, "nothing was copied: {refusal}"),
             CopyError::InRepeats(repeats) => write!(f, "nothing was copied: {}.", repeats.changed_by("copy into")),
             CopyError::NoTimes => write!(f, "nothing was copied: times must be at least 1 (copy the bars at least once)"),
+            CopyError::BeatPastTheMeter { beat, time_signature: TimeSignature { numerator, denominator } } => write!(
+                f,
+                "nothing was copied: a bar of {numerator}/{denominator} has {numerator} beats, each {}, so to_beat is 1 to \
+                 {numerator}, or 0 for the bar line (got beat {beat}).",
+                beat_name(*denominator)
+            ),
             CopyError::OntoItself { from, to } => write!(
                 f,
                 "nothing was copied: the copies would land on the bars being copied ({from} copied to {to}). Copy to \
@@ -2412,7 +2420,10 @@ impl Session {
     }
 
     fn first_copy_tick(&self, copy: &BarsCopy) -> Result<u64, CopyError> {
-        self.project.tick_of_bar(copy.to_start_bar).filter(|first| *first < self.latest_end()).ok_or_else(|| {
+        let time_signature = self.project.time_signature();
+        let into_the_bar = ticks_into_the_bar(copy.to_beat, time_signature).ok_or(CopyError::BeatPastTheMeter { beat: copy.to_beat, time_signature })?;
+        let bar_line = self.project.tick_of_bar(copy.to_start_bar);
+        bar_line.map(|bar_line| bar_line + into_the_bar).filter(|first| *first < self.latest_end()).ok_or_else(|| {
             CopyError::Region(RegionError::BadBarRange {
                 start_bar: copy.to_start_bar,
                 end_bar: last_bar_copied_to(copy),
@@ -2421,7 +2432,11 @@ impl Session {
     }
 
     fn ticks_in_words(&self, ticks: &Range<u64>) -> String {
-        span_words(&self.project.bars_of(ticks.clone()))
+        let per_bar = self.project.time_signature().ticks_per_bar();
+        if ticks.start % per_bar == 0 && ticks.end % per_bar == 0 {
+            return span_words(&self.project.bars_of(ticks.clone()));
+        }
+        format!("the stretch from {} up to {}", self.project.position_at(ticks.start), self.project.position_at(ticks.end))
     }
 
     fn with_parts_applied<'a>(&self, parts: impl IntoIterator<Item = &'a Part>) -> Result<Project, Refusal> {
@@ -3010,6 +3025,7 @@ mod tests {
             from_start_bar: 1,
             from_end_bar: 1,
             to_start_bar: 2,
+            to_beat: 0,
             times: 1,
             variation,
             into: Some(id),

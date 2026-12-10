@@ -647,6 +647,13 @@ export function copyBarsTool(
           from_start_bar: { type: "integer", description: "First bar to copy, counted from 1." },
           from_end_bar: { type: "integer", description: "Last bar to copy, inclusive." },
           to_start_bar: { type: "integer", description: "The bar the first copy starts at." },
+          to_beat: {
+            type: "integer",
+            description:
+              "The beat of to_start_bar the first copy starts on, counted from 1 as the meter counts beats (in 6/8 an " +
+              'eighth note), or 0 for the bar line. "Copy bar 4 to start on beat 3 of bar 8" is to_start_bar 8, to_beat 3. ' +
+              "The copies still go back to back, each as long as the bars copied, so a copy can run over a bar line.",
+          },
           times: {
             type: "integer",
             description:

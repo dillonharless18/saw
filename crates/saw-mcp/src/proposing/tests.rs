@@ -227,9 +227,22 @@ fn a_copy_on_top_says_it_was_added_and_that_nothing_gave_way() {
     );
 
     assert!(
-        told.as_ref().is_ok_and(|told| told.starts_with("Added on top of what is in bar 2 on \"Synth\"") && told.contains("; nothing that starts in those bars gives way")),
+        told.as_ref().is_ok_and(|told| told.starts_with("Added on top of what is in bar 2 on \"Synth\"") && told.contains("; nothing that starts there gives way")),
         "{told:?}"
     );
+}
+
+#[test]
+fn a_copy_from_a_beat_says_where_it_runs_by_position() {
+    let mut s = session();
+
+    let told = called(
+        &mut s,
+        "copy_bars",
+        json!({ "track": "Synth", "from_start_bar": 1, "from_end_bar": 1, "to_start_bar": 3, "to_beat": 3, "times": 1, "on_top": false, "summary": "Bar 1 from beat 3 of bar 3." }),
+    );
+
+    assert!(told.as_ref().is_ok_and(|told| told.starts_with("Copied to the stretch from 3.3.000 up to 4.3.000 on \"Synth\" (1 note(s))")), "{told:?}");
 }
 
 #[test]

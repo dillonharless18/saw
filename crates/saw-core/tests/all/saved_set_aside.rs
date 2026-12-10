@@ -44,7 +44,7 @@ fn written_and_rejected(s: &mut Session, track: &str, notes: &str) -> u32 {
 }
 
 fn copied_and_rejected(s: &mut Session) -> u32 {
-    let copy = BarsCopy { track: Some("Synth"), from_start_bar: 3, from_end_bar: 3, to_start_bar: 4, times: 1, variation: None, into: None, summary: "", on_top: false };
+    let copy = BarsCopy { track: Some("Synth"), from_start_bar: 3, from_end_bar: 3, to_start_bar: 4, to_beat: 0, times: 1, variation: None, into: None, summary: "", on_top: false };
     let id = s.copy_bars(copy).unwrap().id;
     s.reject();
     id

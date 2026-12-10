@@ -58,3 +58,13 @@ fn beat_within(beat: u32, time_signature: TimeSignature) -> Result<u32, BeatRefu
         Err(BeatRefused::PastTheMeter { beat, time_signature })
     }
 }
+
+const AT_THE_BAR_LINE: u32 = 0;
+
+pub(crate) fn ticks_into_the_bar(beat: u32, time_signature: TimeSignature) -> Option<u64> {
+    if beat == AT_THE_BAR_LINE {
+        return Some(0);
+    }
+    let beat = beat_within(beat, time_signature).ok()?;
+    Some(u64::from(beat - FIRST_BEAT) * time_signature.ticks_per_beat())
+}

@@ -339,16 +339,22 @@ function writeChecked(fields: Fields, said: string): Checked<Unsummarised<ToolRe
 
 const isTimes = (value: unknown): value is number => isWhole(value) && value >= 1 && value <= MAX_BARS;
 
+const BAR_LINE = 0;
+
+const isBeatOrBarLine = (value: unknown): value is number => isWhole(value) && value >= BAR_LINE;
+
 const isTrackIfNeeded = (track: unknown, needed: boolean): track is string | null => (needed ? isName(track) : track === null);
 
 function copyChecked(fields: Fields, said: string): Checked<Unsummarised<ToolRequests["copy_bars"]>> {
   const { track, every_track = false, from_start_bar, from_end_bar, to_start_bar, times, variation, extend = false, on_top } = withNamesTrimmed(fields);
+  const to_beat = fields.to_beat ?? BAR_LINE;
   if (
     !isBoolean(every_track) ||
     !isTrackIfNeeded(track, !every_track) ||
     !isBarNumber(from_start_bar) ||
     !isBarNumber(from_end_bar) ||
     !isBarNumber(to_start_bar) ||
+    !isBeatOrBarLine(to_beat) ||
     !isTimes(times) ||
     !isLabelOrNone(variation) ||
     !isBoolean(extend) ||
@@ -358,7 +364,8 @@ function copyChecked(fields: Fields, said: string): Checked<Unsummarised<ToolReq
       said,
       'INVALID_INPUT: copy_bars needs track (its name) with every_track false, or track "" with every_track true; from_start_bar, from_end_bar ' +
         `and to_start_bar (whole numbers from 1), times (a whole number from 1 to ${MAX_BARS}), variation (a ` +
-        `label, or empty for none), extend (true or false) and on_top (true or false).`,
+        `label, or empty for none), extend (true or false), on_top (true or false) and to_beat (the beat of ` +
+        `to_start_bar the first copy starts on, a whole number from 1, or 0 for the bar line).`,
     );
   }
   return {
@@ -367,6 +374,7 @@ function copyChecked(fields: Fields, said: string): Checked<Unsummarised<ToolReq
       fromStartBar: from_start_bar,
       fromEndBar: from_end_bar,
       toStartBar: to_start_bar,
+      toBeat: to_beat,
       times,
       variation: trimmed(variation),
       extend,

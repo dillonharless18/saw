@@ -1687,6 +1687,7 @@ describe("the copy_bars tool", () => {
     from_start_bar: 1,
     from_end_bar: 4,
     to_start_bar: 5,
+    to_beat: 0,
     times: 3,
     variation: "",
     extend: false,
@@ -1699,12 +1700,32 @@ describe("the copy_bars tool", () => {
     const tool = copyBarsTool(bridge, () => {}, { answering: () => 1, open: () => null });
 
     await tool.run(INPUT);
-    await tool.run({ ...INPUT, track: "", every_track: true, on_top: true });
+    await tool.run({ ...INPUT, track: "", every_track: true, on_top: true, to_beat: 3 });
 
     expect(bridge.copyCalls).toEqual([
-      { track: "Synth", fromStartBar: 1, fromEndBar: 4, toStartBar: 5, times: 3, variation: null, into: 1, summary: "A test change.", onTop: false },
-      { track: null, fromStartBar: 1, fromEndBar: 4, toStartBar: 5, times: 3, variation: null, into: 1, summary: "A test change.", onTop: true },
+      { track: "Synth", fromStartBar: 1, fromEndBar: 4, toStartBar: 5, toBeat: 0, times: 3, variation: null, into: 1, summary: "A test change.", onTop: false },
+      { track: null, fromStartBar: 1, fromEndBar: 4, toStartBar: 5, toBeat: 3, times: 3, variation: null, into: 1, summary: "A test change.", onTop: true },
     ]);
+  });
+
+  it("refuses a negative or fractional to_beat, without the core acting on it", async () => {
+    const bridge = createFakeBridge();
+    const tool = copyBarsTool(bridge, () => {});
+
+    for (const bad of [{ ...INPUT, to_beat: -1 }, { ...INPUT, to_beat: 2.5 }, { ...INPUT, to_beat: "3" }]) {
+      await expect(tool.run(bad)).rejects.toThrow("and to_beat (the beat of to_start_bar the first copy starts on");
+    }
+    expect(bridge.copyCalls).toEqual([]);
+  });
+
+  it("is offered to_beat as an integer, with an example of a copy that starts part-way through a bar", () => {
+    const { inputSchema } = copyBarsTool(createFakeBridge(), () => {}).spec;
+    const schema = inputSchema as { properties: Record<string, { type: string; description: string }>; required: string[] };
+
+    expect(schema.properties.to_beat.type).toBe("integer");
+    expect(schema.required).toContain("to_beat");
+    expect(schema.properties.to_beat.description).toContain('"Copy bar 4 to start on beat 3 of bar 8" is to_start_bar 8, to_beat 3');
+    expect(SYSTEM_PROMPT).toContain('"copy bar 4 to start on beat 3 of bar 8" is to_start_bar 8 with to_beat 3');
   });
 
   it("refuses on_top left out or not true or false, without the core acting on it", async () => {
@@ -1713,7 +1734,7 @@ describe("the copy_bars tool", () => {
     const { on_top: _leftOut, ...withoutOnTop } = INPUT;
 
     for (const bad of [withoutOnTop, { ...INPUT, on_top: null }, { ...INPUT, on_top: "yes" }, { ...INPUT, on_top: 1 }]) {
-      await expect(tool.run(bad)).rejects.toThrow("and on_top (true or false)");
+      await expect(tool.run(bad)).rejects.toThrow("on_top (true or false) and to_beat");
     }
     expect(bridge.copyCalls).toEqual([]);
   });

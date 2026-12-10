@@ -121,7 +121,7 @@ fn a_brought_back_write_accepts_like_any_proposal() {
 #[test]
 fn a_copy_brought_back_after_its_bars_changed_replaces_what_starts_there_now() {
     let Fixture { mut s, synth, .. } = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4_beside_empty_keys();
-    let copy = BarsCopy { track: Some("Synth"), from_start_bar: 3, from_end_bar: 3, to_start_bar: 4, times: 1, variation: None, into: None, summary: "", on_top: false };
+    let copy = BarsCopy { track: Some("Synth"), from_start_bar: 3, from_end_bar: 3, to_start_bar: 4, to_beat: 0, times: 1, variation: None, into: None, summary: "", on_top: false };
     let copied = s.copy_bars(copy).unwrap().id;
     let first = s.proposal().unwrap().clone();
     s.reject();
@@ -871,7 +871,7 @@ fn a_brought_back_write_joined_by_a_copy_takes_only_the_bars_written_and_copied_
     let mut s = four_bar_clip_with_a_note_in_bar_2_and_one_in_bar_3();
     let kept_between = bars_2_and_3(&s);
     let first = written(&mut s, NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/4 v100")).id;
-    let copy = BarsCopy { track: Some("Synth"), from_start_bar: 2, from_end_bar: 2, to_start_bar: 4, times: 1, variation: None, into: Some(first), summary: "", on_top: false };
+    let copy = BarsCopy { track: Some("Synth"), from_start_bar: 2, from_end_bar: 2, to_start_bar: 4, to_beat: 0, times: 1, variation: None, into: Some(first), summary: "", on_top: false };
     s.copy_bars(copy).unwrap();
     let joined = s.proposal().unwrap().clone();
     assert!(joined.picked()[0].removed.is_empty(), "the open proposal takes no note between its bars");

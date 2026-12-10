@@ -47,7 +47,8 @@ with one label build that alternative), or \"\" for none: a proposal's writes ar
 one or two sentences in plain words on what this changes in the music, never a count of notes.";
 
 const COPY_BARS_SAYS: &str = "Propose a copy of bars from_start_bar to from_end_bar, laid times times in a row from \
-to_start_bar, on one track (track) or on every track that takes notes (every_track true and no track). With on_top \
+to_start_bar (from beat to_beat of it, if not 0), on one track (track) or on every track that takes notes (every_track \
+true and no track). With on_top \
 false the copies replace the notes that start in the bars they land on; with on_top true they are added on top of them. To vary a copy, write_notes the bars that should differ. \
 variation and summary as for write_notes.";
 
@@ -230,6 +231,13 @@ fn copy_fields() -> Arc<JsonObject> {
             "from_start_bar" => whole_from_one("The first bar copied."),
             "from_end_bar" => whole_from_one("The last bar copied, included."),
             "to_start_bar" => whole_from_one("Where the first copy starts."),
+            "to_beat" => json!({
+                "type": "integer",
+                "minimum": 0,
+                "description": "The beat of to_start_bar the first copy starts on, counted from 1 as the meter counts beats (in 6/8 \
+                 an eighth note), or 0 (or left out) for the bar line. The copies still go back to back, each as long as the bars \
+                 copied, so they can run over a bar line."
+            }),
             "times" => json!({ "type": "integer", "minimum": 1, "maximum": 999, "description": "How many copies, one after another." }),
             "on_top" => json!({
                 "type": "boolean",

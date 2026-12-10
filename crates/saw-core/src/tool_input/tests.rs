@@ -58,7 +58,7 @@ fn copy_bars_names_one_track_or_every_track_but_not_both() {
     let both = refusal("copy_bars", on(json!({ "track": "Synth", "every_track": true })));
     assert!(both.starts_with(
         "INVALID_INPUT: copy_bars needs track (its name) with every_track false, or track \"\" with every_track true; from_start_bar, \
-from_end_bar and to_start_bar (whole numbers from 1), times (a whole number from 1 to 999), variation (a label, or empty for none), extend (true or false) and on_top (true or false). Got "
+from_end_bar and to_start_bar (whole numbers from 1), times (a whole number from 1 to 999), variation (a label, or empty for none), extend (true or false), on_top (true or false) and to_beat (the beat of to_start_bar the first copy starts on, a whole number from 1, or 0 for the bar line). Got "
     ));
     assert!(refusal("copy_bars", on(json!({ "track": "Synth", "times": 1000 }))).starts_with("INVALID_INPUT: copy_bars needs"));
 }
@@ -74,7 +74,23 @@ fn copy_bars_reads_on_top_and_refuses_it_left_out_or_not_true_or_false() {
     assert_eq!(asked("copy_bars", with_on_top(json!(true)))["onTop"], json!(true));
     assert_eq!(asked("copy_bars", with_on_top(json!(false)))["onTop"], json!(false));
     for refused in [copy.clone(), with_on_top(Value::Null), with_on_top(json!("yes")), with_on_top(json!(1))] {
-        assert!(refusal("copy_bars", refused).contains("and on_top (true or false). Got "));
+        assert!(refusal("copy_bars", refused).contains("on_top (true or false) and to_beat"));
+    }
+}
+
+#[test]
+fn copy_bars_reads_to_beat_as_a_whole_number_from_0_and_left_out_as_the_bar_line() {
+    let copy = json!({ "track": "Synth", "from_start_bar": 1, "from_end_bar": 1, "to_start_bar": 3, "times": 1, "variation": "", "on_top": false, "summary": "Bar 1 from beat 3 of bar 3." });
+    let with_to_beat = |to_beat: Value| {
+        let mut fields = copy.clone();
+        fields["to_beat"] = to_beat;
+        fields
+    };
+    assert_eq!(asked("copy_bars", with_to_beat(json!(3)))["toBeat"], json!(3));
+    assert_eq!(asked("copy_bars", with_to_beat(json!(0)))["toBeat"], json!(0));
+    assert_eq!(asked("copy_bars", copy.clone())["toBeat"], json!(0));
+    for refused in [with_to_beat(json!(-1)), with_to_beat(json!(1.5)), with_to_beat(json!("3"))] {
+        assert!(refusal("copy_bars", refused).contains("and to_beat (the beat of to_start_bar the first copy starts on, a whole number from 1, or 0 for the bar line). Got "));
     }
 }
 

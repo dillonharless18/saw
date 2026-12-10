@@ -732,7 +732,7 @@ describe("a section Claude writes and then lays out", () => {
     const card = await askForEdit(user);
 
     expect(bridge.copyCalls).toEqual([
-      { track: null, fromStartBar: 1, fromEndBar: 1, toStartBar: 2, times: 1, variation: null, into: 1, summary: "A test change.", onTop: false },
+      { track: null, fromStartBar: 1, fromEndBar: 1, toStartBar: 2, toBeat: 0, times: 1, variation: null, into: 1, summary: "A test change.", onTop: false },
     ]);
     expect(bridge.proposalsOpened).toBe(1);
     expect(screen.getAllByRole("group", { name: "Proposed change" })).toEqual([card]);

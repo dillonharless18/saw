@@ -24,7 +24,7 @@ fn said<'a>(track: &'a str, notes: &'a str, summary: &'a str, into: Option<u32>)
 }
 
 fn copy_of_bar_3(track: Option<&'static str>, summary: &'static str, into: Option<u32>) -> BarsCopy<'static> {
-    BarsCopy { track, from_start_bar: 3, from_end_bar: 3, to_start_bar: 4, times: 1, variation: None, into, summary, on_top: false }
+    BarsCopy { track, from_start_bar: 3, from_end_bar: 3, to_start_bar: 4, to_beat: 0, times: 1, variation: None, into, summary, on_top: false }
 }
 
 fn summaries(proposal: &Proposal) -> Vec<(String, String)> {

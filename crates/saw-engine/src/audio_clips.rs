@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::io;
+use std::ops::Range;
 
 use saw_core::storage::{AudioFileFound, FileIdentity};
 use saw_core::{AudioSource, ClipOnTimeline, FrameClock, MissingAudio, Project, Track};
@@ -45,7 +46,7 @@ pub fn audio_regions(project: &Project, device_rate: u32, buffer_of: impl Fn(&Au
         .flat_map(|track| audio_on(project, track).map(move |(on, source)| (track, on, source)))
         .filter_map(|(track, on, source)| {
             let buffer = buffer_of(&AudioId::new(source.file.as_str()))?;
-            Some(region_of(track, &on, source, buffer, &clock, device_rate))
+            Some(region_of(track, &on, on.heard.clone(), source, buffer, &clock, device_rate))
         })
         .collect()
 }
@@ -78,12 +79,12 @@ fn audio_on<'a>(project: &'a Project, track: &'a Track) -> impl Iterator<Item = 
     project.clips_on(track).into_iter().filter_map(|on| Some((on.clone(), on.clip.audio_source()?)))
 }
 
-fn region_of(track: &Track, on: &ClipOnTimeline<'_>, source: &AudioSource, buffer: SampleBuffer, clock: &FrameClock, device_rate: u32) -> AudioRegion {
+fn region_of(track: &Track, on: &ClipOnTimeline<'_>, over: Range<u64>, source: &AudioSource, buffer: SampleBuffer, clock: &FrameClock, device_rate: u32) -> AudioRegion {
     let trimmed = clock.frame_at(on.placement.offset_ticks) as usize;
     AudioRegion {
         track: track.id,
-        start_tick: on.heard.start,
-        end_tick: on.heard.end,
+        start_tick: over.start,
+        end_tick: over.end,
         buffer,
         source_start: start_at_rate(source.start_frame, source.rate, device_rate).saturating_add(trimmed),
         source_frames: (length_at_rate(source.frames, source.rate, device_rate)).saturating_sub(trimmed),

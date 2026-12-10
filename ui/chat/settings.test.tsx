@@ -331,9 +331,25 @@ describe("what Claude can do to the project", () => {
 
     const changeTrack = provider.requests[0].tools.find((tool) => tool.name === "change_track");
     const { properties, required } = changeTrack?.inputSchema as { properties: Record<string, { type: unknown }>; required: string[] };
-    expect(Object.keys(properties)).toEqual(["operation", "track", "name", "sound", "amount"]);
+    expect(Object.keys(properties)).toEqual(["operation", "track", "name", "sound", "amount", "setting", "points"]);
     expect(required).toEqual(Object.keys(properties));
     expect(properties.amount.type).toBe("integer");
+  });
+
+  it("is offered set_curve as one more change_track operation, with a setting and a list of points, each of one type and required", async () => {
+    const { provider, user } = await renderApp();
+    await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
+
+    const changeTrack = provider.requests[0].tools.find((tool) => tool.name === "change_track");
+    const { properties, required } = changeTrack?.inputSchema as {
+      properties: Record<string, { type: unknown; enum?: string[]; items?: { required: string[] } }>;
+      required: string[];
+    };
+    expect(provider.requests[0].tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
+    expect(properties.operation.enum).toContain("set_curve");
+    expect(properties.setting).toMatchObject({ type: "string", enum: ["volume", "pan", "send", "master_volume", "none"] });
+    expect(properties.points).toMatchObject({ type: "array", items: { required: ["bar", "value"] } });
+    expect(required).toEqual(Object.keys(properties));
   });
 
   it("is offered set_project with one more field for the master volume, of one type and required, and no new tool", async () => {
@@ -393,7 +409,7 @@ describe("what Claude can do to the project", () => {
     };
     expect(tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
     expect(properties.operation.enum).toContain("set_pan");
-    expect(Object.keys(properties)).toHaveLength(5);
+    expect(Object.keys(properties)).toHaveLength(7);
     expect(required).toEqual(Object.keys(properties));
     expect(properties.amount.type).toBe("integer");
     const offered = whatTheApiCounts(tools);
@@ -412,7 +428,7 @@ describe("what Claude can do to the project", () => {
 
   it("is told that while the user records its changes wait, and only reading, the view and the mix still work", () => {
     expect(SYSTEM_PROMPT).toContain("While they record, every change that would move their take or close a proposal is refused");
-    expect(SYSTEM_PROMPT).toContain("change_track other than set_pan, set_send and set_glide, set_project other than the master volume and the reverb, and set_aside_proposals bring_back");
+    expect(SYSTEM_PROMPT).toContain("change_track other than set_pan, set_send, set_glide and set_curve, set_project other than the master volume and the reverb, and set_aside_proposals bring_back");
     expect(SYSTEM_PROMPT).toContain("say what you would do, and do it once they stop; reading, set_view, set_notes_behind and the mix still work.");
   });
 
@@ -439,7 +455,7 @@ describe("what Claude can do to the project", () => {
     };
     expect(tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
     expect(properties.operation.enum).toContain("set_send");
-    expect(Object.keys(properties)).toHaveLength(5);
+    expect(Object.keys(properties)).toHaveLength(7);
     expect(required).toEqual(Object.keys(properties));
     expect(properties.amount.type).toBe("integer");
     const offered = whatTheApiCounts(tools);

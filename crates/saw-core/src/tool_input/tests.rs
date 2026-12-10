@@ -307,6 +307,23 @@ fn change_track_reads_each_operation() {
 }
 
 #[test]
+fn change_track_reads_set_curve_with_its_setting_and_points_and_no_track_for_the_master() {
+    let fade_in = json!([{ "bar": 1, "value": 0 }, { "bar": 5, "value": 80 }]);
+    assert_eq!(
+        asked("change_track", json!({ "operation": "set_curve", "track": "Strings", "setting": "volume", "points": fade_in })),
+        json!({ "type": "setCurve", "track": "Strings", "setting": "volume", "points": fade_in })
+    );
+    assert_eq!(
+        asked("change_track", json!({ "operation": "set_curve", "track": "", "setting": "master_volume", "points": [] })),
+        json!({ "type": "setCurve", "track": "", "setting": "master_volume", "points": [] })
+    );
+    for (setting, points) in [(json!("none"), json!([])), (json!("tempo"), json!([])), (json!("pan"), json!(null)), (json!("pan"), json!([{ "bar": 0, "value": 1 }]))] {
+        let words = refusal("change_track", json!({ "operation": "set_curve", "track": "Hats", "setting": setting, "points": points }));
+        assert!(words.contains("or set_curve with setting (volume, pan, send or master_volume)"), "{words}");
+    }
+}
+
+#[test]
 fn change_track_reads_duplicate_rename_delete_and_set_sound_by_the_track_they_act_on() {
     assert_eq!(asked("change_track", json!({ "operation": "duplicate", "track": "Bass" })), json!({ "type": "duplicate", "track": "Bass", "name": null }));
     assert_eq!(
@@ -342,7 +359,9 @@ fn change_track_refuses_an_operation_without_what_it_acts_on() {
 duplicate with track (and name, or empty to have it named after the original), rename with track and name, delete with track, set_sound with track and sound, \
 set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to 1000), \
 set_pan with track and amount (the pan: a whole number from -100, hard left, to 100, hard right, 0 at the centre), \
-or set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to 100). \
+set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to 100), \
+or set_curve with setting (volume, pan, send or master_volume), track (\"\" for master_volume) and points (a list of \
+{bar, value}, whole numbers, bar from 1; an empty list clears the curve). \
 Got {\"amount\":1001,\"operation\":\"set_glide\",\"track\":\"Bass\"}"
     );
     for past_a_side in [150, -101] {
@@ -351,7 +370,7 @@ Got {\"amount\":1001,\"operation\":\"set_glide\",\"track\":\"Bass\"}"
     }
     for past_the_top in [120, -1] {
         let words = refusal("change_track", json!({ "operation": "set_send", "track": "Snare", "amount": past_the_top }));
-        assert!(words.contains("or set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to 100)"), "{words}");
+        assert!(words.contains("set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to 100)"), "{words}");
     }
 }
 

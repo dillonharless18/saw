@@ -104,7 +104,7 @@ const TOOLS_THE_CORE_READS: [&str; 12] = [
 fn every_field_an_operation_could_take(tool: &str, operation: &str) -> Value {
     match tool {
         "set_aside_proposals" if operation == "list" => json!({ "proposal": null }),
-        "change_track" => json!({ "track": "Bass", "name": "Bass 2", "sound": SOUNDS[0].id(), "amount": 0 }),
+        "change_track" => json!({ "track": "Bass", "name": "Bass 2", "sound": SOUNDS[0].id(), "amount": 0, "setting": "volume", "points": [] }),
         "change_clip" => json!({ "track": "Bass", "bar": 2, "name": "Fill", "to_bar": 3, "start_bar": 2, "end_bar": 4, "to_track": "Lead" }),
         "transform_notes" => json!({ "target": "bars", "track": "Bass", "start_bar": 1, "end_bar": 2, "semitones": 1, "step": "1/8", "count": 1, "velocity": 10, "percent": 50, "summary": "Changed." }),
         "set_aside_proposals" => json!({ "proposal": 1 }),

@@ -43,6 +43,7 @@ pub enum CurveEdit {
     Move { from_tick: u64, tick: u64, value: f32 },
     Delete { tick: u64 },
     Clear,
+    Write { points: Vec<AutomationPoint> },
     Restore { points: Vec<AutomationPoint> },
 }
 
@@ -130,8 +131,18 @@ impl Curve {
             CurveEdit::Move { from_tick, tick, value } => self.without_point(from_tick)?.with_point_added(AutomationPoint { tick, value }, of),
             CurveEdit::Delete { tick } => self.without_point(tick),
             CurveEdit::Clear => Ok(Curve::EMPTY),
+            CurveEdit::Write { points } => self.written_over(Curve::checked(points, of)?, of),
             CurveEdit::Restore { points } => Curve::checked(points, of),
         }
+    }
+
+    fn written_over(&self, written: Curve, of: Automated) -> Result<Curve, CurveRefusal> {
+        let (Some(first), Some(last)) = (written.points.first(), written.points.last()) else {
+            return Ok(self.clone());
+        };
+        let before = self.points.iter().take_while(|point| point.tick < first.tick);
+        let after = self.points.iter().skip_while(|point| point.tick <= last.tick);
+        Curve::checked(before.chain(&written.points).chain(after).copied().collect(), of)
     }
 
     fn with_point_added(&self, point: AutomationPoint, of: Automated) -> Result<Curve, CurveRefusal> {

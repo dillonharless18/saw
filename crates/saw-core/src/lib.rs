@@ -963,6 +963,7 @@ mod bars_and_beats;
 mod base64;
 mod bring_back;
 mod change;
+mod claudes_curves;
 mod clock;
 mod commands;
 mod cut;
@@ -1009,6 +1010,7 @@ pub use automation::{Automated, AutomationPoint, Curve, CurveEdit, CurveRefusal,
 pub use bars_and_beats::{BarsAndBeats, BeatRefused};
 pub use bring_back::{BringBackError, BroughtBack};
 pub use change::{Changed, KINDS_OF_CHANGE, KindCount, KindOfChange};
+pub use claudes_curves::{BarPoint, CurveAskRefusal, CurveSetting, LAST_BAR_OF_A_CURVE, curve_card, curve_edit_asked};
 pub use clock::FrameClock;
 pub use cycling::Cycling;
 pub use metronome::Metronome;

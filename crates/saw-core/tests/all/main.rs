@@ -12,6 +12,7 @@ mod automation;
 mod automation_saved;
 mod bring_back;
 mod claude_around_repeats;
+mod claudes_curves;
 mod claudes_mix_undo;
 mod clips_cut;
 mod commands;

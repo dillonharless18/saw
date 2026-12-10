@@ -20,7 +20,7 @@ use crate::proposer::{Became, LastProposal, Proposer};
 use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
 use crate::notation::{AN_AUDIO_TRACK, SettingsInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
 use crate::{
-    AUDIO_WORD, Changed, ClipId, ClipPlacement, Cycling, CountInSwitch, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Project, RegionError, RepeatsHeard, ReverbPart, SOUNDS, Sound,
+    AUDIO_WORD, Automated, BarPoint, Changed, ClipId, CurveAskRefusal, CurveSetting, curve_card, curve_edit_asked, ClipPlacement, Cycling, CountInSwitch, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Project, RegionError, RepeatsHeard, ReverbPart, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId, TrackKind,
     TrackSetting, Transform, TransformError, TransformTarget, track_name,
 };
@@ -1264,6 +1264,7 @@ pub enum TrackChange<'a> {
     SetGlide { track: &'a str, ms: u64 },
     SetPan { track: &'a str, pan: i8 },
     SetSend { track: &'a str, send: u8 },
+    SetCurve { track: &'a str, setting: CurveSetting, points: &'a [BarPoint] },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1275,6 +1276,7 @@ pub enum TrackChangeError {
     HasNotes,
     SoundToAudio,
     Refused(CommandError),
+    Curve(CurveAskRefusal),
     AlreadySo,
 }
 
@@ -1307,6 +1309,7 @@ impl fmt::Display for TrackChangeError {
             ),
             TrackChangeError::SoundToAudio => f.write_str("a track cannot be turned into an audio track; add an audio track instead"),
             TrackChangeError::Refused(reason) => write!(f, "{reason}"),
+            TrackChangeError::Curve(refusal) => write!(f, "{refusal}"),
             TrackChangeError::AlreadySo => write!(f, "the track is already as asked"),
         }
     }
@@ -2070,6 +2073,7 @@ impl Session {
             TrackChange::SetGlide { track, ms } => self.setting_glide(track, ms),
             TrackChange::SetPan { track, pan } => self.setting_pan(track, pan),
             TrackChange::SetSend { track, send } => self.setting_send(track, send),
+            TrackChange::SetCurve { track, setting, points } => self.setting_curve(track, setting, points),
         }
     }
 
@@ -2151,6 +2155,23 @@ impl Session {
             command: Command::SetTrackSend { track: track.id, send },
             lines: vec![format!("Reverb send on {} {} → {send}", quoted_name(name), track.reverb_send.percent())],
         })
+    }
+
+    fn setting_curve(&self, name: &str, setting: CurveSetting, points: &[BarPoint]) -> Result<CardedStep, TrackChangeError> {
+        let of = self.curve_asked_for(name, setting)?;
+        let edit = curve_edit_asked(setting, points, self.project.time_signature().ticks_per_bar()).map_err(TrackChangeError::Curve)?;
+        Ok(CardedStep {
+            command: Command::EditCurve { of, edit },
+            lines: vec![curve_card(setting, name, points)],
+        })
+    }
+
+    fn curve_asked_for(&self, name: &str, setting: CurveSetting) -> Result<Automated, TrackChangeError> {
+        match (setting.of_a_track(), name.trim().is_empty()) {
+            (false, true) => Ok(Automated::MasterVolume),
+            (false, false) => Err(TrackChangeError::Curve(CurveAskRefusal::MasterHasNoTrack)),
+            (true, _) => Ok(setting.automated(self.track_for_change(name)?.id)),
+        }
     }
 
     fn track_or<E>(&self, name: &str, unknown: impl FnOnce(String, Vec<String>) -> E) -> Result<&Track, E> {

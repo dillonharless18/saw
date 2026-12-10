@@ -223,7 +223,15 @@ export type TrackChange =
   | { type: "setSound"; track: string; sound: Sound }
   | { type: "setGlide"; track: string; ms: number }
   | { type: "setPan"; track: string; pan: number }
-  | { type: "setSend"; track: string; send: number };
+  | { type: "setSend"; track: string; send: number }
+  | { type: "setCurve"; track: string; setting: CurveSetting; points: BarPoint[] };
+
+export type CurveSetting = "volume" | "pan" | "send" | "master_volume";
+
+export interface BarPoint {
+  bar: number;
+  value: number;
+}
 
 export type ClipChange =
   | { type: "split"; track: string; bar: number }

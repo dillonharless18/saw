@@ -4,8 +4,9 @@ use std::ops::{Range, RangeInclusive};
 
 use crate::commands::span_words;
 use crate::repeats::reaches_into;
+use crate::claudes_curves::{capitalised, curve_in_words};
 
-use crate::{Clip, ClipId, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PluginRef, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
+use crate::{Clip, ClipId, Curve, CurveSetting, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PluginRef, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -267,10 +268,11 @@ fn how_it_is_shown(track: &Track) -> [Option<String>; 2] {
     ]
 }
 
-fn said_of(track: &Track, any_soloed: bool) -> String {
+fn said_of(track: &Track, any_soloed: bool, curves: Vec<String>) -> String {
     let said: Vec<String> = how_it_plays(track)
         .into_iter()
         .chain(how_it_is_heard(track, any_soloed))
+        .chain(curves.into_iter().map(Some))
         .chain(how_it_is_shown(track))
         .flatten()
         .collect();
@@ -631,7 +633,7 @@ impl Project {
             self.where_notes_sound(),
             bars_long(self.length_bars),
             key_in_words(self.key),
-            self.the_mix_unless_at_rest(),
+            self.the_mix_unless_at_rest() + &self.master_curve_unless_none(),
             when_the_metronome_is_on(self.metronome),
             when_the_count_in_is_off(self.count_in),
             when_snap_is_on(self.record_snap),
@@ -691,10 +693,25 @@ impl Project {
     fn track_line(&self, track: &Track, notes: &[TimelineNote], any_soloed: bool, missing: &MissingAudio) -> String {
         let bar = self.time_signature.ticks_per_bar();
         let counts = bar_counts(notes.iter().filter(|n| n.track == track.id).map(|n| n.start_tick / bar + 1));
-        let said_of_it = said_of(track, any_soloed);
+        let said_of_it = said_of(track, any_soloed, self.curves_said(track));
         let clips = self.clips_of(track, self.whole_project(), missing);
         let kind = kind_in_words(track.kind, !track.placements.is_empty());
         format!("{} ({kind}{said_of_it}): {clips}; {counts}\n", quoted_name(&track.name))
+    }
+
+    fn curves_said(&self, track: &Track) -> Vec<String> {
+        [(CurveSetting::Volume, &track.automation.volume), (CurveSetting::Pan, &track.automation.pan), (CurveSetting::Send, &track.automation.reverb_send)]
+            .into_iter()
+            .filter_map(|(setting, curve)| self.curve_said(setting, curve))
+            .collect()
+    }
+
+    fn curve_said(&self, setting: CurveSetting, curve: &Curve) -> Option<String> {
+        curve_in_words(setting, curve, |tick| self.position_at(tick).to_string())
+    }
+
+    fn master_curve_unless_none(&self) -> String {
+        self.curve_said(CurveSetting::MasterVolume, &self.master_volume_curve).map_or_else(String::new, |said| format!(" {}.", capitalised(&said)))
     }
 
     fn whole_project(&self) -> Range<u64> {

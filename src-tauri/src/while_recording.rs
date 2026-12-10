@@ -35,7 +35,10 @@ pub(crate) fn settings_only_mix(settings: &SettingsAsked) -> bool {
 }
 
 pub(crate) fn track_change_only_mix(change: &TrackChangeAsked) -> bool {
-    matches!(change, TrackChangeAsked::SetPan { .. } | TrackChangeAsked::SetSend { .. } | TrackChangeAsked::SetGlide { .. })
+    matches!(
+        change,
+        TrackChangeAsked::SetPan { .. } | TrackChangeAsked::SetSend { .. } | TrackChangeAsked::SetGlide { .. } | TrackChangeAsked::SetCurve { .. }
+    )
 }
 
 pub(crate) fn claude_waits(state: &AppState) -> Result<(), String> {
@@ -80,11 +83,12 @@ mod tests {
     }
 
     #[test]
-    fn change_track_is_only_mix_for_pan_send_and_glide() {
+    fn change_track_is_only_mix_for_pan_send_glide_and_curves() {
         for mix in [
             serde_json::json!({ "type": "setPan", "track": "Synth", "pan": -20 }),
             serde_json::json!({ "type": "setSend", "track": "Synth", "send": 40 }),
             serde_json::json!({ "type": "setGlide", "track": "Synth", "ms": 50 }),
+            serde_json::json!({ "type": "setCurve", "track": "Synth", "setting": "volume", "points": [{ "bar": 1, "value": 0 }] }),
         ] {
             assert!(track_change_only_mix(&track_change(mix.clone())), "{mix}");
         }

@@ -35,6 +35,21 @@ fn an_added_audio_track_is_said_to_stay_empty() {
 }
 
 #[test]
+fn an_app_writes_and_clears_a_curve_with_change_track() {
+    let mut s = session();
+    let fade_in = json!([{ "bar": 1, "value": 0 }, { "bar": 5, "value": 100 }]);
+
+    let told = called(&mut s, "change_track", json!({ "operation": "set_curve", "track": "Synth", "setting": "volume", "points": fade_in })).unwrap();
+    let synth = s.project().tracks()[0].id;
+    let points = s.project().curve(saw_core::Automated::Volume(synth)).unwrap().points().len();
+    let cleared = called(&mut s, "change_track", json!({ "operation": "set_curve", "setting": "volume", "track": "Synth", "points": [] })).unwrap();
+
+    assert!(told.starts_with("Done: Volume curve on \"Synth\": 0% at bar 1 → 100% at bar 5."), "{told}");
+    assert_eq!(points, 2);
+    assert!(cleared.starts_with("Done: Cleared the volume curve on \"Synth\"."), "{cleared}");
+}
+
+#[test]
 fn shortening_the_project_past_an_open_proposal_says_it_was_set_aside() {
     let mut s = session();
     called(&mut s, "write_notes", json!({ "track": "Synth", "start_bar": 8, "end_bar": 8, "notes": "8.1.000 G4 1/4 v100", "summary": "A G." })).unwrap();

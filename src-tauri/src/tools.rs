@@ -910,7 +910,7 @@ pub(crate) fn selection_in_words(state: tauri::State<'_, AppState>, notes: Vec<N
 #[cfg(test)]
 mod tests {
     use super::*;
-    use saw_core::{ClipChange, Command, CycleAsked, Key, MixChange, ProjectSettings, Sound, TrackChange, TrackKind};
+    use saw_core::{BarPoint, ClipChange, CurveSetting, Command, CycleAsked, Key, MixChange, ProjectSettings, Sound, TrackChange, TrackKind};
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json, rewrite_bar_1};
 
     #[test]
@@ -1371,6 +1371,21 @@ mod tests {
         let set_send = track_change(r#"{"type":"setSend","track":"Snare","send":25}"#);
         assert_eq!(set_send.as_change(), TrackChange::SetSend { track: "Snare", send: 25 });
         assert!([duplicate, rename, delete, set_sound, set_glide, set_pan, set_send].iter().all(|change| said_of_the_track_added(change).is_none()));
+    }
+
+    #[test]
+    fn a_curve_from_the_model_becomes_the_cores_and_its_summary_says_it_can_be_undone() {
+        let mut session = demo_session();
+        let fade_in = track_change(r#"{"type":"setCurve","track":"Synth","setting":"volume","points":[{"bar":1,"value":0},{"bar":5,"value":80}]}"#);
+        let points = [BarPoint { bar: 1, value: 0 }, BarPoint { bar: 5, value: 80 }];
+        assert_eq!(fade_in.as_change(), TrackChange::SetCurve { track: "Synth", setting: CurveSetting::Volume, points: &points });
+
+        let (summary, _) = track_changed(&mut session, &fade_in).unwrap();
+
+        assert_eq!(
+            summary,
+            "Done: Volume curve on \"Synth\": 0% at bar 1 → 80% at bar 5. It took effect at once; the user sees it in the chat and can undo it."
+        );
     }
 
     #[test]

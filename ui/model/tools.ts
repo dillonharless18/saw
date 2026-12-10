@@ -1,4 +1,4 @@
-import { AUDIO, isBringBackRefused, type AudioPicked, type Bridge, type Lyrics, type LyricsCard, type MixResult, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView, type WriteResult } from "../bridge";
+import { AUDIO, isBringBackRefused, type AudioPicked, type Bridge, type CurveSetting, type Lyrics, type LyricsCard, type MixResult, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView, type WriteResult } from "../bridge";
 import { messageOf } from "../errors";
 import { HARD_SIDE } from "../pan";
 import { MOST_REVERB } from "../reverbSettings";
@@ -415,6 +415,10 @@ export function setProjectTool(
   };
 }
 
+const CURVE_SETTINGS: readonly CurveSetting[] = ["volume", "pan", "send", "master_volume"];
+
+const NO_SETTING = "none";
+
 const AN_AUDIO_TRACK: Listed = { id: AUDIO, name: "an audio track, which holds no notes" };
 
 const withAnAudioTrack = (sounds: readonly SoundView[]): readonly Listed[] => (sounds.length > 0 ? [...sounds, AN_AUDIO_TRACK] : sounds);
@@ -444,7 +448,10 @@ export function changeTrackTool(
         "notes and stays empty until audio is imported, and what it plays cannot be set. set_glide sets how long a track whose sound plays " +
         "one note at a time takes to slide into a note that overlaps the one before; it is refused on any other track. set_pan places a " +
         "track between the left and right speakers, from -100 (hard left) through 0 (centre) to 100 (hard right). set_send sets how " +
-        "much of a track goes into the one shared reverb, from 0 (none, where every track starts) to 100.",
+        "much of a track goes into the one shared reverb, from 0 (none, where every track starts) to 100. set_curve gives a track's " +
+        "volume, pan or reverb send, or the master volume, a curve: points at the start of bars, joined by straight ramps, that the " +
+        "setting follows as the song plays; it replaces the curve's points from the first bar given to the last and keeps the rest, " +
+        "and no points clears the curve.",
       inputSchema: {
         type: "object",
         properties: propertiesOf("change_track", {
@@ -456,13 +463,14 @@ export function changeTrackTool(
               'copy of track straight after it, with its notes, sound and settings, called name (or "<track> copy" ' +
               'if name is ""): for doubling a part, or for trying a change on a copy. rename: call ' +
               "track name. delete: take track away with its notes. set_sound: have track play sound. set_glide: give " +
-              "track the glide time amount. set_pan: pan track to amount. set_send: send amount of track to the reverb.",
+              "track the glide time amount. set_pan: pan track to amount. set_send: send amount of track to the reverb. " +
+              "set_curve: write points on the curve of setting.",
           },
           track: {
             type: "string",
             description:
-              "For duplicate, rename, delete, set_sound, set_glide, set_pan and set_send: the track's name exactly as the user's message lists it, or as this " +
-              'tool\'s result gave it if you have just added, duplicated or renamed it. For add: "".',
+              "For duplicate, rename, delete, set_sound, set_glide, set_pan, set_send and set_curve: the track's name exactly as the user's message lists it, or as this " +
+              'tool\'s result gave it if you have just added, duplicated or renamed it. For add, and set_curve of master_volume: "".',
           },
           name: {
             type: "string",
@@ -483,6 +491,25 @@ export function changeTrackTool(
               `For set_glide: the glide time in milliseconds, 0 to ${MOST_GLIDE_MS} (0 is no slide). ` +
               `For set_pan: the pan, -${HARD_SIDE} (hard left) to ${HARD_SIDE} (hard right), 0 at the centre. ` +
               `For set_send: the reverb send, 0 (nothing sent) to ${MOST_SENT}. Otherwise 0.`,
+          },
+          setting: {
+            type: "string",
+            enum: [...CURVE_SETTINGS, NO_SETTING],
+            description:
+              `For set_curve: the curve's setting, volume, pan or send of track, or master_volume (with track ""). Otherwise "${NO_SETTING}".`,
+          },
+          points: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { bar: { type: "integer" }, value: { type: "integer" } },
+              required: ["bar", "value"],
+              additionalProperties: false,
+            },
+            description:
+              "For set_curve: the points, in rising order of bar, one per bar, each at the start of bar (from 1). value is the setting's own: " +
+              `volume and master_volume 0 to 100, pan -${HARD_SIDE} to ${HARD_SIDE}, send 0 to ${MOST_SENT}. A fade-in over bars 1 to 4 is ` +
+              "value 0 at bar 1 and the fader's volume at bar 5. [] clears the curve. Otherwise [].",
           },
         }),
         required: [...listedFields("change_track")],

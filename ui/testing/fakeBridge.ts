@@ -1,4 +1,7 @@
 import type {
+  BarPoint,
+  CurvePoint,
+  CurveSetting,
   NotesCopy,
   TrackId,
   AudioFileKey,
@@ -438,9 +441,11 @@ const newProposal = (id: number, label: string, part: FakePart, nameOf: NameOf):
 interface TrackLists {
   tracks: TrackView[];
   notes: NoteView[];
+  ticksPerBar: number;
+  masterVolumeCurve: CurvePoint[];
 }
 
-type TracksChanged = TrackLists & { line: string };
+type TracksChanged = Pick<TrackLists, "tracks" | "notes"> & { line: string; masterVolumeCurve?: CurvePoint[] };
 
 const AUDIO_TRACK_NAME = "Audio";
 
@@ -522,6 +527,17 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
       line: `Panned "${change.track}" ${panInWords(panning.pan)} → ${panInWords(change.pan)}`,
     };
   },
+  setCurve: ({ tracks, notes, ticksPerBar, masterVolumeCurve }, change) => {
+    const line = curveCard(change.setting, change.track, change.points);
+    if (change.setting === "master_volume") {
+      return { tracks, notes, line, masterVolumeCurve: curveWritten(masterVolumeCurve, change.setting, change.points, ticksPerBar) };
+    }
+    const curving = trackNamedOrRefused(tracks, change.track);
+    const curve = TRACK_CURVES[change.setting];
+    const written = curveWritten(curving[curve], change.setting, change.points, ticksPerBar);
+    if (written.length === 0 && curving[curve].length === 0) throw "nothing was changed: the track is already as asked";
+    return { tracks: tracks.map((t) => (t === curving ? { ...t, [curve]: written } : t)), notes, line };
+  },
   setSend: ({ tracks, notes }, change) => {
     const sending = trackNamedOrRefused(tracks, change.track);
     if (change.send > MOST_SENT) throw `nothing was changed: a reverb send is a whole number from 0 (nothing sent) to ${MOST_SENT} (got ${change.send})`;
@@ -533,6 +549,46 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
     };
   },
 };
+
+const CURVE_RANGES: Readonly<Record<CurveSetting, readonly [number, number]>> = {
+  volume: [0, 100],
+  pan: [-HARD_SIDE, HARD_SIDE],
+  send: [NOTHING_SENT, MOST_SENT],
+  master_volume: [0, 100],
+};
+
+const CURVE_NAMES: Readonly<Record<CurveSetting, string>> = { volume: "volume", pan: "pan", send: "reverb send", master_volume: "master volume" };
+
+const TRACK_CURVES: Readonly<Record<Exclude<CurveSetting, "master_volume">, "volumeCurve" | "panCurve" | "reverbSendCurve">> = {
+  volume: "volumeCurve",
+  pan: "panCurve",
+  send: "reverbSendCurve",
+};
+
+const curveValueInWords = (setting: CurveSetting, value: number) =>
+  setting === "pan" ? panInWords(value) : setting === "send" ? `${value}` : `${value}%`;
+
+const curveOf = (setting: CurveSetting, track: string) =>
+  setting === "master_volume" ? "master volume curve" : `${CURVE_NAMES[setting]} curve on "${track}"`;
+
+function curveCard(setting: CurveSetting, track: string, points: readonly BarPoint[]): string {
+  if (points.length === 0) return `Cleared the ${curveOf(setting, track)}`;
+  const said = points.map((point) => `${curveValueInWords(setting, point.value)} at bar ${point.bar}`).join(" → ");
+  const whose = curveOf(setting, track);
+  return `${whose[0].toUpperCase()}${whose.slice(1)}: ${said}`;
+}
+
+function curveWritten(before: readonly CurvePoint[], setting: CurveSetting, points: readonly BarPoint[], ticksPerBar: number): CurvePoint[] {
+  const [least, most] = CURVE_RANGES[setting];
+  const outside = points.find((point) => point.value < least || point.value > most);
+  if (outside) {
+    throw `nothing was changed: a ${CURVE_NAMES[setting]} curve's values are whole numbers from ${least} to ${most} (got ${outside.value} at bar ${outside.bar})`;
+  }
+  if (points.length === 0) return [];
+  const written = points.map((point) => ({ tick: (point.bar - 1) * ticksPerBar, value: setting === "volume" ? point.value / 100 : point.value }));
+  const [first, last] = [written[0].tick, written[written.length - 1].tick];
+  return [...before.filter((point) => point.tick < first), ...written, ...before.filter((point) => point.tick > last)];
+}
 
 function changeTracks(before: TrackLists, change: TrackChange): TracksChanged {
   const applyChange = trackChanges[change.type] as (before: TrackLists, change: TrackChange) => TracksChanged;
@@ -624,7 +680,7 @@ const MIX_SETTINGS: readonly (keyof ProjectSettings)[] = ["masterVolume", "rever
 const settingsOnlyMix = (settings: ProjectSettings) =>
   Object.entries(settingsAsked({})).every(([field, empty]) => MIX_SETTINGS.includes(field as keyof ProjectSettings) || settings[field as keyof ProjectSettings] === empty);
 
-const MIX_TRACK_CHANGES: readonly TrackChange["type"][] = ["setPan", "setSend", "setGlide"];
+const MIX_TRACK_CHANGES: readonly TrackChange["type"][] = ["setPan", "setSend", "setGlide", "setCurve"];
 
 const trackChangeOnlyMix = (change: TrackChange) => MIX_TRACK_CHANGES.includes(change.type);
 
@@ -1220,9 +1276,9 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     trackChanges: [] as TrackChange[],
     refuseTrackChange: null as string | null,
     respondTrackChange: (change: TrackChange): SettingsResult => {
-      const { tracks, notes, line } = changeTracks(afterSteps, change);
+      const { tracks, notes, line, masterVolumeCurve = afterSteps.masterVolumeCurve } = changeTracks(afterSteps, change);
       stepsMade += 1;
-      afterSteps = { ...afterSteps, tracks, notes, doneSteps: [...afterSteps.doneSteps, stepsMade], redoStep: null };
+      afterSteps = { ...afterSteps, tracks, notes, masterVolumeCurve, doneSteps: [...afterSteps.doneSteps, stepsMade], redoStep: null };
       return { summary: `Done: ${line}.`, changes: [line], step: stepsMade, project: afterSteps };
     },
     async changeTrack(change: TrackChange): Promise<SettingsResult> {

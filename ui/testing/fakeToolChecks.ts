@@ -1,4 +1,4 @@
-import type { ClipChange, MixChange, NoteTransform, ProjectSettings, RecordInput, TrackChange } from "../bridge";
+import type { BarPoint, ClipChange, CurveSetting, MixChange, NoteTransform, ProjectSettings, RecordInput, TrackChange } from "../bridge";
 import {
   type Checked,
   FULL_VOLUME,
@@ -179,7 +179,16 @@ const isPan = (pan: number) => pan >= -HARD_SIDE && pan <= HARD_SIDE;
 
 const isSend = (send: number) => send >= 0 && send <= MOST_SENT;
 
-const trackOperation = operationsChecking({ track: isName, name: isName, sound: isName, amount: isWhole });
+const CURVE_SETTINGS: readonly CurveSetting[] = ["volume", "pan", "send", "master_volume"];
+
+const isCurveSetting = (value: unknown): value is CurveSetting => CURVE_SETTINGS.includes(value as CurveSetting);
+
+const isBarPoint = (value: unknown): value is BarPoint =>
+  typeof value === "object" && value !== null && isBarNumber((value as BarPoint).bar) && isWhole((value as BarPoint).value);
+
+const isBarPoints = (value: unknown): value is BarPoint[] => Array.isArray(value) && value.every(isBarPoint);
+
+const trackOperation = operationsChecking({ track: isName, name: isName, sound: isName, amount: isWhole, setting: isCurveSetting, points: isBarPoints });
 
 const trimmed = (name: string | null) => (name === null ? null : name.trim());
 
@@ -209,6 +218,12 @@ const TRACK_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Opera
     ({ track, amount }) => ({ type: "setSend", track, send: amount }),
     ({ amount }) => isSend(amount),
   ),
+  set_curve: trackOperation({ track: "optional", setting: "needed", points: "needed" }, ({ track, setting, points }) => ({
+    type: "setCurve",
+    track: track ?? "",
+    setting,
+    points: points.map(({ bar, value }) => ({ bar, value })),
+  })),
 });
 
 const clipOperation = operationsChecking({
@@ -541,7 +556,9 @@ function changeTrack(fields: Fields, said: string): Checked<TrackChange> {
         "rename with track and name, delete with track, set_sound with track and sound, " +
         `set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to ${MOST_GLIDE_MS}), ` +
         `set_pan with track and amount (the pan: a whole number from -${HARD_SIDE}, hard left, to ${HARD_SIDE}, hard right, 0 at the centre), ` +
-        `or set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to ${MOST_SENT}).`,
+        `set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to ${MOST_SENT}), ` +
+        'or set_curve with setting (volume, pan, send or master_volume), track ("" for master_volume) and points (a list of ' +
+        "{bar, value}, whole numbers, bar from 1; an empty list clears the curve).",
     );
   }
   if ("sound" in change && !isKnown(change.sound, soundsTheCoreHas())) {

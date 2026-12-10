@@ -124,7 +124,9 @@ fn change_track_says() -> String {
          time slides into an overlapping note, amount milliseconds from 0 to {MAX_GLIDE_MS}. set_pan: place track between the \
          left and right speakers, amount from -{HARD_SIDE} (hard left) through 0 (the centre) to {HARD_SIDE} (hard right). \
          set_send: how much of track goes into the one shared reverb, amount from 0 (none, where every track starts) to \
-         {MOST_SENT}. Adding or deleting a track sets an open proposal aside (the user can bring it back), and so does \
+         {MOST_SENT}. set_curve: change a track's volume, pan or send, or the master volume, over the song: points at bars, \
+         joined by straight ramps (a fade-in over bars 1 to 4 is 0 at bar 1 and the fader's value at bar 5); while a setting \
+         has a curve its slider follows it; an empty points clears the curve. Adding or deleting a track sets an open proposal aside (the user can bring it back), and so does \
          changing a track it writes to into or out of the drum kit. {AT_ONCE}"
     )
 }
@@ -310,6 +312,17 @@ fn track_fields() -> Arc<JsonObject> {
             "name" => text("For rename: the new name. For add and duplicate: the new track's name, or left out for the usual one."),
             "sound" => json!({ "type": "string", "enum": sounds, "description": "For add and set_sound: what the track plays." }),
             "amount" => json!({ "type": "integer", "minimum": -i64::from(HARD_SIDE), "description": format!("For set_glide: the glide time in milliseconds (0 is no slide). For set_pan: -{HARD_SIDE} (hard left) to {HARD_SIDE} (hard right), 0 at the centre. For set_send: how much of the track goes to the shared reverb, 0 (none) to {MOST_SENT}.") }),
+            "setting" => json!({ "type": "string", "enum": ["volume", "pan", "send", "master_volume"], "description": "For set_curve: the setting the curve changes over the song; master_volume belongs to no track, so leave track out with it." }),
+            "points" => json!({
+                "type": "array",
+                "description": format!("For set_curve: the curve's points, in rising order of bar, one per bar, each at the start of its bar and joined by straight ramps. Values as the setting's own: volume and master_volume 0 to 100, pan -{HARD_SIDE} to {HARD_SIDE}, send 0 to {MOST_SENT}. They replace the curve's points from the first bar given to the last, keeping the rest; an empty list clears the curve."),
+                "items": {
+                    "type": "object",
+                    "properties": { "bar": { "type": "integer", "minimum": 1 }, "value": { "type": "integer" } },
+                    "required": ["bar", "value"],
+                    "additionalProperties": false
+                }
+            }),
             _ => return None,
         })
     })

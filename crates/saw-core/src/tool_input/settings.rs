@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use super::fields::{Fields, bar_number, number, refused_quoting, text, whole_from_one, whole_in, yes_or_no};
+use super::fields::{Fields, bar_number, number, refused_quoting, text, trimmed, whole, whole_from_one, whole_in, yes_or_no};
 use crate::notation::NOTE_NAMES;
-use crate::{AUDIO_WORD, ClipChange, CycleAsked, Cycling, HARD_SIDE, Key, MOST_REVERB, MOST_SENT, KeyChange, MAX_GLIDE_MS, MixChange, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
+use crate::{AUDIO_WORD, BarPoint, ClipChange, CurveSetting, CycleAsked, Cycling, HARD_SIDE, Key, MOST_REVERB, MOST_SENT, KeyChange, MAX_GLIDE_MS, MixChange, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
 
 const NO_KEY: &str = "none";
 pub(super) const UNCHANGED: &str = "unchanged";
@@ -182,6 +182,7 @@ pub enum TrackChangeAsked {
     SetGlide { track: String, ms: u64 },
     SetPan { track: String, pan: i8 },
     SetSend { track: String, send: u8 },
+    SetCurve { track: String, setting: CurveSetting, points: Vec<BarPoint> },
 }
 
 impl TrackChangeAsked {
@@ -195,6 +196,7 @@ impl TrackChangeAsked {
             TrackChangeAsked::SetGlide { track, ms } => TrackChange::SetGlide { track, ms: *ms },
             TrackChangeAsked::SetPan { track, pan } => TrackChange::SetPan { track, pan: *pan },
             TrackChangeAsked::SetSend { track, send } => TrackChange::SetSend { track, send: *send },
+            TrackChangeAsked::SetCurve { track, setting, points } => TrackChange::SetCurve { track, setting: *setting, points },
         }
     }
 
@@ -219,6 +221,9 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
     if operation == "add" {
         return Some(TrackChangeAsked::Add { name: fields.named_if_given("name")?, sound: fields.named("sound")? });
     }
+    if operation == "set_curve" {
+        return curve_asked(fields);
+    }
     let track = fields.named("track")?;
     Some(match operation {
         "duplicate" => TrackChangeAsked::Duplicate { track, name: fields.named_if_given("name")? },
@@ -232,6 +237,27 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
     })
 }
 
+fn curve_asked(fields: Fields) -> Option<TrackChangeAsked> {
+    Some(TrackChangeAsked::SetCurve {
+        track: fields.optional("track", text)?.map(trimmed).unwrap_or_default(),
+        setting: fields.needed("setting", curve_setting)?,
+        points: fields.needed("points", bar_points)?,
+    })
+}
+
+fn curve_setting(value: &serde_json::Value) -> Option<CurveSetting> {
+    serde_json::from_value(value.clone()).ok()
+}
+
+fn bar_points(value: &serde_json::Value) -> Option<Vec<BarPoint>> {
+    value.as_array()?.iter().map(bar_point).collect()
+}
+
+fn bar_point(value: &serde_json::Value) -> Option<BarPoint> {
+    let point = Fields::of(value);
+    Some(BarPoint { bar: point.needed("bar", bar_number)?, value: point.needed("value", whole)? })
+}
+
 fn change_track_needs() -> String {
     format!(
         "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or empty to have it named for its sound), \
@@ -239,7 +265,9 @@ fn change_track_needs() -> String {
          rename with track and name, delete with track, set_sound with track and sound, \
          set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to {MAX_GLIDE_MS}), \
          set_pan with track and amount (the pan: a whole number from -{HARD_SIDE}, hard left, to {HARD_SIDE}, hard right, 0 at the centre), \
-         or set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to {MOST_SENT})."
+         set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to {MOST_SENT}), \
+         or set_curve with setting (volume, pan, send or master_volume), track (\"\" for master_volume) and points (a list of \
+         {{bar, value}}, whole numbers, bar from 1; an empty list clears the curve)."
     )
 }
 

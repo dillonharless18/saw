@@ -19,6 +19,8 @@ pub(crate) const MAX_COUNTER: u32 = 1 << 31;
 
 pub const MAX_HEARD_NOTES: u64 = 1_000_000;
 
+pub const MAX_AUDIO_TIMES_THROUGH: u64 = 1_000_000;
+
 pub const DEFAULT_TEMPO: f64 = 120.0;
 pub const MIN_TEMPO: f64 = 20.0;
 pub const MAX_TEMPO: f64 = 300.0;
@@ -409,6 +411,11 @@ impl ClipPlacement {
     fn times_through(self, length_ticks: u64, heard_until: u64) -> u64 {
         let room = heard_until.min(self.ticks_covered(length_ticks).end).saturating_sub(self.start_tick);
         if length_ticks == 0 { 1 } else { room.div_ceil(length_ticks).max(1) }
+    }
+
+    fn audio_times_through(self, length_ticks: u64, project_end: u64) -> u64 {
+        let repeats = self.repeats_heard(length_ticks, project_end);
+        1 + (repeats.end - repeats.start).div_ceil(length_ticks.max(1))
     }
 
     fn heard_within(self, clip_length: u64, project_end: u64) -> Range<u64> {
@@ -811,6 +818,19 @@ impl Project {
     pub(crate) fn notes_heard_past_reach(&self) -> Option<u64> {
         let heard = self.notes_heard_at_most();
         (heard > MAX_HEARD_NOTES).then_some(heard)
+    }
+
+    pub fn audio_times_through(&self) -> u64 {
+        let project_end = self.length_ticks();
+        self.placed_clips()
+            .filter(|(_, _, clip)| clip.is_audio())
+            .map(|(_, placement, clip)| placement.audio_times_through(clip.length_ticks, project_end))
+            .fold(0, u64::saturating_add)
+    }
+
+    pub(crate) fn audio_times_through_past_reach(&self) -> Option<u64> {
+        let times = self.audio_times_through();
+        (times > MAX_AUDIO_TIMES_THROUGH).then_some(times)
     }
 
     pub fn heard_notes(&self) -> Vec<HeardNote> {

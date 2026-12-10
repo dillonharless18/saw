@@ -15,7 +15,7 @@ use crate::set_aside::SetAside;
 use crate::reverb_settings::ReverbSettings;
 use crate::{
     Automated, AutomationPoint, Curve, CurveRefusal, TrackAutomation,
-    AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
+    AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
     HARD_SIDE, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, REVERB_AT_REST, RecordInput, ReverbPart, Sound, TimeSignature, Track, TrackId, TrackKind,
 };
 
@@ -825,14 +825,17 @@ impl ProjectFile {
             reverb_settings,
             next_id: self.next_id,
         };
-        check_heard_notes(&project)?;
+        check_times_heard(&project)?;
         Ok(project)
     }
 }
 
-fn check_heard_notes(project: &Project) -> Result<(), StorageError> {
+fn check_times_heard(project: &Project) -> Result<(), StorageError> {
     if let Some(heard) = project.notes_heard_past_reach() {
         return Err(damaged(format!("its clips play {heard} notes, counting every repeat, and a project plays at most {MAX_HEARD_NOTES}")));
+    }
+    if let Some(times) = project.audio_times_through_past_reach() {
+        return Err(damaged(format!("its audio clips are heard through {times} times, counting every repeat, and a project plays audio clips through at most {MAX_AUDIO_TIMES_THROUGH} times")));
     }
     Ok(())
 }

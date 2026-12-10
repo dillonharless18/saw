@@ -116,7 +116,7 @@ fn as_far_as_usize_reaches(frames: u128) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use saw_core::{AudioSource, Clip, ClipPlacement, Command, Note, Project, Sound, TimeSignature, TrackId, TrackKind};
+    use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Note, Project, Sound, TimeSignature, TrackId, TrackKind};
 
     use super::*;
     use crate::stereo::Stereo;
@@ -277,6 +277,27 @@ mod tests {
         let region = &audio_regions(&project, DEVICE, every_file_known(&buffer()))[0];
 
         assert_eq!((region.start_tick, region.end_tick), (BAR, 2 * BAR));
+    }
+
+    #[test]
+    fn the_projects_count_of_audio_times_through_is_the_regions_made_for_them() {
+        let shapes = [
+            ClipPlacement::at(ClipId(0), BAR),
+            ClipPlacement::at(ClipId(0), BAR).looping_over(7 * BAR),
+            ClipPlacement { offset_ticks: BEAT, ..ClipPlacement::at(ClipId(0), BAR) }.looping_over(7 * BAR),
+            ClipPlacement { offset_ticks: BAR - BEAT, ..ClipPlacement::at(ClipId(0), 0) }.looping_over(4 * BAR - 1),
+            ClipPlacement::at(ClipId(0), 6 * BAR).looping_over(2 * BAR),
+        ];
+        for shape in shapes {
+            let mut project = bars_long(4);
+            let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
+            let clip = project.add_clip(Clip::audio(BAR, source(TAKE, 0, 96_000, DEVICE)));
+            project.place(vocals, ClipPlacement { clip, ..shape });
+
+            let regions = audio_regions(&project, DEVICE, every_file_known(&buffer()));
+
+            assert_eq!(regions.len() as u64, project.audio_times_through(), "{shape:?}");
+        }
     }
 
     #[test]

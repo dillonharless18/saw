@@ -3,7 +3,7 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::{
-    AudioOnto, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, PluginRef, Project, Sound, TimeSignature, Track, TrackId, TrackKind,
+    AudioOnto, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, PluginRef, Project, Sound, TimeSignature, Track, TrackId, TrackKind,
     SplitParts, clip_name, clip_spans, in_order, track_name,
 };
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
@@ -337,6 +337,7 @@ pub enum CommandError {
     TooManyTracks { max: usize },
     NoIdsLeft,
     TooManyNotesHeard { heard: u64 },
+    TooManyAudioTimesThrough { times: u64 },
     LoopShorterThanABeat { clip: String },
     BeyondReach { clip: String },
     NoProposalNumbersLeft,
@@ -387,7 +388,7 @@ impl fmt::Display for NoNotesOnAudio {
 
 impl CommandError {
     pub(crate) fn names_no_note(&self) -> bool {
-        matches!(self, CommandError::TooManyNotesHeard { .. } | CommandError::LoopShorterThanABeat { .. } | CommandError::BeyondReach { .. } | CommandError::NoProposalNumbersLeft)
+        matches!(self, CommandError::TooManyNotesHeard { .. } | CommandError::TooManyAudioTimesThrough { .. } | CommandError::LoopShorterThanABeat { .. } | CommandError::BeyondReach { .. } | CommandError::NoProposalNumbersLeft)
     }
 }
 
@@ -430,6 +431,10 @@ impl fmt::Display for CommandError {
             CommandError::TooManyNotesHeard { heard } => write!(
                 f,
                 "the project would play {heard} notes, counting every repeat of a looped clip, and a project plays at most {MAX_HEARD_NOTES}; remove notes from a looped clip, or shorten a loop or the project"
+            ),
+            CommandError::TooManyAudioTimesThrough { times } => write!(
+                f,
+                "the project would play its audio clips through {times} times, counting every repeat of a looped clip, and a project plays audio clips through at most {MAX_AUDIO_TIMES_THROUGH} times; shorten a loop or the project, or remove a looped audio clip"
             ),
             CommandError::LoopShorterThanABeat { clip } => {
                 write!(f, "{} is shorter than a beat, and a clip loops only if it lasts a beat at least: lengthen it first", quoted_name(clip))
@@ -1809,6 +1814,9 @@ impl Project {
     pub(crate) fn within_what_saves(&self) -> Result<(), CommandError> {
         if let Some(heard) = self.notes_heard_past_reach() {
             return Err(CommandError::TooManyNotesHeard { heard });
+        }
+        if let Some(times) = self.audio_times_through_past_reach() {
+            return Err(CommandError::TooManyAudioTimesThrough { times });
         }
         if let Some(clip) = looped_clip_shorter_than_a_beat(&self.tracks, &self.clips, self.time_signature) {
             return Err(CommandError::LoopShorterThanABeat { clip: self.clip_name(clip) });

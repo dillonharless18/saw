@@ -956,8 +956,20 @@ enum Copied {
     TheseNotes(Vec<TimelineNote>),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct CopyLane {
+    from: TrackId,
+    onto: TrackId,
+}
+
+impl CopyLane {
+    fn on(track: TrackId) -> CopyLane {
+        CopyLane { from: track, onto: track }
+    }
+}
+
 struct Copying<'a> {
-    tracks: Vec<TrackId>,
+    lanes: Vec<CopyLane>,
     span: CopySpan,
     copied: Copied,
     track: Option<String>,
@@ -1007,15 +1019,15 @@ impl CopySpan {
         (0..u64::from(self.times)).map(|time| self.to.start.saturating_add(time.saturating_mul(self.apart)))
     }
 
-    fn notes_gained(&self, tracks: &[TrackId], notes: &CopiedNotes, on_top: bool) -> usize {
-        let tracks: HashSet<TrackId> = tracks.iter().copied().collect();
+    fn notes_gained(&self, lanes: &[CopyLane], notes: &CopiedNotes, on_top: bool) -> usize {
+        let tracks: HashSet<TrackId> = lanes.iter().map(|lane| lane.onto).collect();
         let added = notes.copied.len().saturating_mul(self.times as usize);
         let giving_way = if on_top { 0 } else { notes.there_now.iter().filter(|n| tracks.contains(&n.track) && self.to.contains(&n.start_tick)).count() };
         added.saturating_sub(giving_way)
     }
 
-    fn starting_in_the_bars_copied(&self, tracks: &[TrackId], heard: &[TimelineNote]) -> Vec<TimelineNote> {
-        heard.iter().filter(|n| tracks.contains(&n.track) && self.from.contains(&n.start_tick)).copied().collect()
+    fn starting_in_the_bars_copied(&self, lanes: &[CopyLane], heard: &[TimelineNote]) -> Vec<TimelineNote> {
+        heard.iter().filter(|n| lanes.iter().any(|lane| lane.from == n.track) && self.from.contains(&n.start_tick)).copied().collect()
     }
 
     fn copies_of(&self, notes: &[TimelineNote]) -> Vec<Note> {
@@ -2403,10 +2415,10 @@ impl Session {
 
     pub(crate) fn copy_bars_by(&mut self, copy: BarsCopy, by: &Proposer) -> Result<BarsCopied, CopyError> {
         self.end_drag();
-        let tracks = self.tracks_to_copy(copy.track)?;
+        let lanes = self.lanes_to_copy(copy.track)?;
         let span = self.copy_span(&copy)?;
         let copying = Copying {
-            tracks,
+            lanes,
             span,
             copied: Copied::StartingInTheBarsCopied,
             track: copy.track.map(str::to_string),
@@ -2428,7 +2440,7 @@ impl Session {
         let track = self.selections_track(&selected, copy.track)?;
         let span = self.selection_span(&selected, &copy)?;
         let copying = Copying {
-            tracks: vec![track.id],
+            lanes: vec![CopyLane::on(track.id)],
             span,
             copied: Copied::TheseNotes(selected),
             track: Some(track.name.clone()),
@@ -2482,26 +2494,26 @@ impl Session {
     }
 
     fn propose_copy(&mut self, copying: Copying, by: &Proposer) -> Result<BarsCopied, CopyError> {
-        let Copying { tracks, span, copied, track, variation, into, summary, on_top } = copying;
+        let Copying { lanes, span, copied, track, variation, into, summary, on_top } = copying;
         let label = given_label(variation).unwrap_or(PLAIN);
-        self.not_copying_into_repeats(&tracks, &span)?;
+        self.not_copying_into_repeats(&lanes, &span)?;
         let joined = self.variation_joined(into, label, by)?;
         let as_proposed = self.project_as_proposed(joined)?;
         let (proposed, there_now) = (as_proposed.timeline_notes(), self.project.timeline_notes());
         let heard: Vec<TimelineNote> = as_proposed.heard_notes().into_iter().map(|heard| heard.note).collect();
         let copied = match copied {
-            Copied::StartingInTheBarsCopied => span.starting_in_the_bars_copied(&tracks, &heard),
+            Copied::StartingInTheBarsCopied => span.starting_in_the_bars_copied(&lanes, &heard),
             Copied::TheseNotes(notes) => notes,
         };
         let notes = CopiedNotes { copied: &copied, proposed: &proposed, there_now: &there_now };
-        let gained = span.notes_gained(&tracks, &notes, on_top);
+        let gained = span.notes_gained(&lanes, &notes, on_top);
         if gained > MAX_NOTES_GAINED {
             return Err(CopyError::Proposal(NotProposed::TooManyNotes { gained }.into()));
         }
         let summary_on = |id| summary_of_copy(summary, track.is_none(), joined.and_then(|joined| joined.summary_on(id)));
-        let copied: Vec<CopiedPart> = tracks
+        let copied: Vec<CopiedPart> = lanes
             .into_iter()
-            .filter_map(|id| self.copied_part(id, &span, &notes, on_top).map(|copied| copied.summarised(summary_on(id))))
+            .filter_map(|lane| self.copied_part(lane, &span, &notes, on_top).map(|copied| copied.summarised(summary_on(lane.onto))))
             .collect();
         if copied.is_empty() {
             return Err(CopyError::NothingToCopy {
@@ -2531,10 +2543,10 @@ impl Session {
         })
     }
 
-    fn not_copying_into_repeats(&self, tracks: &[TrackId], span: &CopySpan) -> Result<(), CopyError> {
-        tracks
+    fn not_copying_into_repeats(&self, lanes: &[CopyLane], span: &CopySpan) -> Result<(), CopyError> {
+        lanes
             .iter()
-            .filter_map(|id| self.project.track_with(*id))
+            .filter_map(|lane| self.project.track_with(lane.onto))
             .try_for_each(|track| self.project.not_into_repeats(track, span.to.clone()))
             .map_err(CopyError::InRepeats)
     }
@@ -2557,13 +2569,13 @@ impl Session {
         })
     }
 
-    fn tracks_to_copy(&self, track: Option<&str>) -> Result<Vec<TrackId>, CopyError> {
+    fn lanes_to_copy(&self, track: Option<&str>) -> Result<Vec<CopyLane>, CopyError> {
         let Some(name) = track else {
-            return Ok(self.project.tracks().iter().filter(|t| t.takes_notes()).map(|t| t.id).collect());
+            return Ok(self.project.tracks().iter().filter(|t| t.takes_notes()).map(|t| CopyLane::on(t.id)).collect());
         };
         let named = self.track_or(name, |name, known| CopyError::UnknownTrack { name, known })?;
         named.sound_of_notes().map_err(CopyError::AudioTrack)?;
-        Ok(vec![named.id])
+        Ok(vec![CopyLane::on(named.id)])
     }
 
     fn copy_span(&self, copy: &BarsCopy) -> Result<CopySpan, CopyError> {
@@ -2614,12 +2626,12 @@ impl Session {
         Ok(applied)
     }
 
-    fn copied_part(&self, id: TrackId, span: &CopySpan, notes: &CopiedNotes, on_top: bool) -> Option<CopiedPart> {
-        let track = self.project.track_with(id)?;
-        let on_this_track: Vec<TimelineNote> = notes.copied.iter().filter(|n| n.track == id).copied().collect();
-        let added = span.copies_of(&on_this_track);
-        let there_now = notes_starting_in(notes.there_now, id, as_pair(&span.to));
-        let as_proposed = notes_starting_in(notes.proposed, id, as_pair(&span.to));
+    fn copied_part(&self, lane: CopyLane, span: &CopySpan, notes: &CopiedNotes, on_top: bool) -> Option<CopiedPart> {
+        let track = self.project.track_with(lane.onto)?;
+        let from_this_track: Vec<TimelineNote> = notes.copied.iter().filter(|n| n.track == lane.from).copied().collect();
+        let added = span.copies_of(&from_this_track);
+        let there_now = notes_starting_in(notes.there_now, lane.onto, as_pair(&span.to));
+        let as_proposed = notes_starting_in(notes.proposed, lane.onto, as_pair(&span.to));
         if on_top {
             return copied_on_top(track, span, added, &there_now, &as_proposed);
         }

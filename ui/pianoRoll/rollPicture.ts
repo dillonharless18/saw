@@ -197,8 +197,10 @@ export function stepCells(
   return columns;
 }
 
+const linesFit = (vp: Viewport, step: number) => stepWidth(vp, step) >= MIN_GRID_LINE_GAP;
+
 export function gridLineStep(meter: Pick<ProjectView, "ticksPerBeat">, vp: Viewport, grid: number, cells: boolean): number {
-  const fineStepsFit = grid < meter.ticksPerBeat && stepWidth(vp, grid) >= MIN_GRID_LINE_GAP;
+  const fineStepsFit = grid < meter.ticksPerBeat && linesFit(vp, grid);
   return cells || fineStepsFit ? grid : meter.ticksPerBeat;
 }
 

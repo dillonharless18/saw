@@ -1200,10 +1200,10 @@ impl AudioProcessor {
 
     fn load(&mut self, sequence: Box<Sequence>) {
         let old = std::mem::replace(&mut self.sequence, sequence);
-        self.carry_the_mix_over_from(&old);
-        self.live.reroute(rerouted_after_a_load(&self.sequence, &self.strips));
         self.position = self.sequence.carried_from(&old, self.position);
         self.cue = self.cue.map(|cue| self.sequence.carried_from(&old, cue));
+        self.carry_the_mix_over_from(&old);
+        self.live.reroute(rerouted_after_a_load(&self.sequence, &self.strips));
         self.carry_the_recording_over_from(&old);
         self.hand_back_to_be_freed(old);
         self.place_at(self.position);

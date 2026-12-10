@@ -91,6 +91,11 @@ describe("where a dragged clip start lands", () => {
     expect(startAfter(lost, -6 * PX_PER_BAR)).toBe(4 * BAR);
   });
 
+  it("stops an audio clip whose audio starts off a bar line exactly where its audio starts", () => {
+    const pickup = { ...take, startTick: 6 * BAR + BEAT, offsetTicks: BAR };
+    expect(startAfter(pickup, -4 * PX_PER_BAR)).toBe(5 * BAR + BEAT);
+  });
+
   it("lets a clip of notes trimmed at its start reach back past where it was trimmed", () => {
     expect(startAfter({ ...chorus, offsetTicks: BAR }, -20 * PX_PER_BAR)).toBe(0);
   });

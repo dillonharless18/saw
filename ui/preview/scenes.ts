@@ -1,4 +1,4 @@
-import type { FileMenuItem, NoteView, ProjectView, ProposalPart, ProposedNote, TrackView } from "../bridge";
+import type { FileMenuItem, NoteView, PluginsView, ProjectView, ProposalPart, ProposedNote, TrackView } from "../bridge";
 import type { ToolCall } from "../model/provider";
 import { clipOverBars, emptyProject, track } from "../testing/fakeBridge";
 import { asks, says, stalls, type Script } from "../testing/scriptedProvider";
@@ -12,6 +12,7 @@ export interface Scene {
   scripts: Script[];
   proposal: Omit<ProposalPart, "trackId"> | null;
   opening: Opening;
+  plugins: PluginsView;
 }
 
 const BEAT = emptyProject.ticksPerBeat;
@@ -20,6 +21,7 @@ const BEATS_PER_BAR = BAR / BEAT;
 const SONG_BARS = 8;
 const PREVIEW_KEY = "preview-key";
 const NO_OPENING: Opening = { type: "none" };
+const NO_PLUGINS: PluginsView = { scanning: false, found: [], effects: [], missing: [], missingEffects: [] };
 
 type Played = [pitch: number, beat: number, beats: number, velocity?: number];
 
@@ -183,8 +185,15 @@ const sceneOf = (name: string, project: ProjectView, rest: Partial<Omit<Scene, "
   scripts: [],
   proposal: null,
   opening: NO_OPENING,
+  plugins: NO_PLUGINS,
   ...rest,
 });
+
+const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple" };
+const DELAY = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple" };
+const NOT_INSTALLED = "au:aufx:Vrb1:Acme";
+const EFFECTS_FOUND: PluginsView = { ...NO_PLUGINS, effects: [LOWPASS, DELAY], missingEffects: [{ track: KEYS, effect: 2 }] };
+const KEYS_THROUGH_EFFECTS: TrackView[] = SONG_TRACKS.map((shown) => (shown.id === KEYS ? { ...shown, effects: [LOWPASS.id, DELAY.id, NOT_INSTALLED] } : shown));
 
 const SCENES: Record<string, () => Scene> = {
   empty: () => sceneOf("empty", newProject),
@@ -204,6 +213,7 @@ const SCENES: Record<string, () => Scene> = {
     }),
   settings: () => sceneOf("settings", newProject, { apiKey: null }),
   "new-project": () => sceneOf("new-project", song(KEYS), { opening: { type: "fileMenu", item: "new" } }),
+  effects: () => sceneOf("effects", song(KEYS, { tracks: KEYS_THROUGH_EFFECTS }), { plugins: EFFECTS_FOUND }),
 };
 
 export const SCENE_NAMES: readonly string[] = Object.keys(SCENES);

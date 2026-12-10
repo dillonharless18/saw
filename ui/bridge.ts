@@ -5,10 +5,14 @@ export type PluginStopped = { track: TrackId; notice: string };
 
 export type FoundPlugin = { id: string; name: string; maker: string };
 
+export type MissingEffect = { track: TrackId; effect: number };
+
 export interface PluginsView {
   scanning: boolean;
   found: FoundPlugin[];
+  effects: FoundPlugin[];
   missing: TrackId[];
+  missingEffects: MissingEffect[];
 }
 
 export type Tick = number;
@@ -130,6 +134,7 @@ export interface TrackView {
   shownOnOthers: boolean;
   showsOthers: boolean;
   plugin: string | null;
+  effects: string[];
   clips: ClipView[];
 }
 
@@ -554,6 +559,8 @@ export type EditCommand =
   | { type: "renameTrack"; trackId: TrackId; name: string }
   | { type: "setTrackSound"; trackId: TrackId; sound: Sound }
   | { type: "setTrackPlugin"; trackId: TrackId; pluginId: string | null }
+  | { type: "addTrackEffect"; trackId: TrackId; pluginId: string }
+  | { type: "removeTrackEffect"; trackId: TrackId; place: number }
   | { type: "setGlideTime"; trackId: TrackId; ms: number }
   | { type: "setTrackPan"; trackId: TrackId; pan: number }
   | { type: "setTrackSend"; trackId: TrackId; send: number }
@@ -625,6 +632,7 @@ export interface Bridge {
   onPluginStopped(callback: (stopped: PluginStopped) => void): Unsubscribe;
   restartPlugin(trackId: TrackId): Promise<void>;
   openPluginWindow(trackId: TrackId): Promise<void>;
+  openEffectWindow(trackId: TrackId, place: number): Promise<void>;
   settleBeforeLeaving(): Promise<ProjectView>;
   onPluginEdited(callback: (project: ProjectView) => void): Unsubscribe;
   plugins(): Promise<PluginsView>;
@@ -754,6 +762,7 @@ export const tauriBridge: Bridge = {
   onPluginStopped: (callback) => subscribe<PluginStopped>("plugin-stopped", callback),
   restartPlugin: (trackId) => invoke<void>("restart_plugin", { track: trackId }),
   openPluginWindow: (trackId) => invoke<void>("open_plugin_window", { track: trackId }),
+  openEffectWindow: (trackId, place) => invoke<void>("open_effect_window", { track: trackId, effect: place }),
   settleBeforeLeaving: () => invoke<ProjectView>("settle_before_leaving"),
   onPluginEdited: (callback) => subscribe<ProjectView>("plugin-edited", callback),
   plugins: () => invoke<PluginsView>("plugins"),

@@ -626,8 +626,40 @@ button:disabled {
   flex: none;
 }
 
-.track-plugin-row {
+.track-plugin-row,
+.track-effects-row {
   display: flex;
+}
+
+.track-effects-menu {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: inherit;
+  font-size: 12px;
+}
+
+.track-effects {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.track-effect {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.track-effect-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .track-plugin {

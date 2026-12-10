@@ -3,8 +3,15 @@ import { describe, expect, it } from "vitest";
 import { SCENE_NAMES, sceneNamed } from "./scenes";
 
 describe("the preview's scenes", () => {
-  it("covers the screens critique 01 judged, apart from the macOS export panel", () => {
-    expect(SCENE_NAMES).toEqual(["empty", "tracks", "piano-roll", "mix", "proposal", "thinking", "settings", "new-project"]);
+  it("covers the screens critique 01 judged, apart from the macOS export panel, and a track's effects", () => {
+    expect(SCENE_NAMES).toEqual(["empty", "tracks", "piano-roll", "mix", "proposal", "thinking", "settings", "new-project", "effects"]);
+  });
+
+  it("gives Keys three effects in effects, the last missing, and finds the first two", () => {
+    const scene = sceneNamed("effects")!;
+    expect(scene.project.tracks.find((t) => t.name === "Keys")?.effects).toHaveLength(3);
+    expect(scene.plugins.effects).toHaveLength(2);
+    expect(scene.plugins.missingEffects).toHaveLength(1);
   });
 
   it.each(SCENE_NAMES)("builds %s", (name) => {

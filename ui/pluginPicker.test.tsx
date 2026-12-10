@@ -14,7 +14,7 @@ afterEach(cleanup);
 
 const DLS = { id: "au:aumu:dls :appl", name: "DLSMusicDevice", maker: "Apple" };
 const NOT_INSTALLED = "au:aumu:choi:none";
-const found: PluginsView = { scanning: false, found: [DLS], missing: [] };
+const found: PluginsView = { scanning: false, found: [DLS], effects: [], missing: [], missingEffects: [] };
 const track = project.tracks[0];
 
 const playing = (plugin: string | null): ProjectView => ({
@@ -79,7 +79,7 @@ describe("picking a plugin for a track", () => {
   });
 
   it("shows what a finished scan found", async () => {
-    const { bridge } = await renderApp(project, { scanning: true, found: [], missing: [] });
+    const { bridge } = await renderApp(project, { scanning: true, found: [], effects: [], missing: [], missingEffects: [] });
     expect(pluginLines()).toEqual(["Looking for plugins…", "Rescan plugins"]);
 
     act(() => bridge.changePlugins(found));
@@ -95,7 +95,7 @@ describe("picking a plugin for a track", () => {
     await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
 
     act(() => bridge.changePlugins(found));
-    await act(async () => answer({ scanning: true, found: [], missing: [] }));
+    await act(async () => answer({ scanning: true, found: [], effects: [], missing: [], missingEffects: [] }));
 
     expect(pluginLines()).toEqual(["DLSMusicDevice (Apple)", "Rescan plugins"]);
   });

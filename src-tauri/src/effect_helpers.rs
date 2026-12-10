@@ -1,12 +1,12 @@
 use std::io;
 
-use saw_core::{PluginRef, Project, Track, TrackId};
+use saw_core::{Command, PluginRef, Project, Track, TrackId};
 use saw_engine::{Effect, EngineHandle};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Found, Reply, Request};
 
-use crate::plugin_helper::asked;
-use crate::plugin_helpers::{A_HELPER_SETTLES_WITHIN, HelperChanges, HelperStart, PluginNotice};
+use crate::plugin_helper::{asked, asked_within};
+use crate::plugin_helpers::{A_HELPER_SETTLES_WITHIN, A_WINDOW_OPENS_WITHIN, HelperChanges, HelperStart, PluginNotice};
 use crate::plugin_scan::name_of;
 use crate::track_of;
 
@@ -76,13 +76,20 @@ fn given_the_state(kept: &mut KeptEffect, wanted: &PluginRef) -> bool {
         return true;
     }
     let taken = match &mut kept.helping {
-        Helping::Running(helper) => restated(helper, &wanted.state).is_ok(),
+        Helping::Running(helper) => {
+            let _edits_made_before_the_state_given_back_are_overtaken = helper.edits();
+            restated(helper, &wanted.state).is_ok()
+        }
         Helping::NotStarted(_) => true,
     };
     if taken {
         kept.plugin = wanted.clone();
     }
     taken
+}
+
+fn no_effect_window(track: TrackId, place: usize) -> io::Error {
+    io::Error::new(io::ErrorKind::NotFound, format!("track {} has no running effect in place {} to show", track.0, place + 1))
 }
 
 pub struct EffectHelpers {
@@ -151,6 +158,27 @@ impl EffectHelpers {
             Helping::Running(helper) => helper.has_stopped(),
             Helping::NotStarted(_) => true,
         })
+    }
+
+    pub fn open_window(&mut self, track: TrackId, place: usize, title: &str) -> io::Result<()> {
+        let kept = self.chains.iter_mut().filter(|chain| chain.track == track).flat_map(|chain| chain.effects.get_mut(place)).next();
+        let Some(KeptEffect { helping: Helping::Running(helper), .. }) = kept else { return Err(no_effect_window(track, place)) };
+        let opening = Request::OpenWindow { title: title.to_string() };
+        asked_within(helper, &opening, A_WINDOW_OPENS_WITHIN, |reply| matches!(reply, Reply::WindowOpened).then_some(()))
+    }
+
+    pub fn window_edits(&mut self) -> Vec<Command> {
+        let mut edits = Vec::new();
+        for chain in &mut self.chains {
+            for (place, kept) in chain.effects.iter_mut().enumerate() {
+                let Helping::Running(helper) = &mut kept.helping else { continue };
+                for edited in helper.edits() {
+                    kept.plugin.state = edited.state;
+                    edits.push(Command::SetTrackEffect { track: chain.track, place, effect: kept.plugin.clone() });
+                }
+            }
+        }
+        edits
     }
 
     pub fn settle(&mut self) {

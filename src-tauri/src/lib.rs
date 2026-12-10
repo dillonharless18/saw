@@ -379,6 +379,7 @@ struct TrackView {
     shown_on_others: bool,
     shows_others: bool,
     plugin: Option<String>,
+    effects: Vec<String>,
     clips: Vec<ClipView>,
 }
 
@@ -461,6 +462,7 @@ impl TrackView {
             shown_on_others: track.shown_on_others,
             shows_others: track.shows_others,
             plugin: track.instrument.as_ref().map(|plugin| plugin.id.clone()),
+            effects: track.effects.iter().map(|effect| effect.id.clone()).collect(),
             clips: project.clips_on(track).into_iter().map(|on| ClipView::of(project, on, missing)).collect(),
         }
     }
@@ -722,6 +724,14 @@ enum CommandDto {
         track_id: u32,
         plugin_id: Option<String>,
     },
+    AddTrackEffect {
+        track_id: u32,
+        plugin_id: String,
+    },
+    RemoveTrackEffect {
+        track_id: u32,
+        place: usize,
+    },
     SetTrackPan {
         track_id: u32,
         pan: i8,
@@ -912,6 +922,11 @@ impl TryFrom<CommandDto> for Command {
                 track: TrackId(track_id),
                 instrument: plugin_id.map(|id| saw_core::PluginRef { id, state: Vec::new() }),
             },
+            CommandDto::AddTrackEffect { track_id, plugin_id } => Command::AddTrackEffect {
+                track: TrackId(track_id),
+                effect: saw_core::PluginRef { id: plugin_id, state: Vec::new() },
+            },
+            CommandDto::RemoveTrackEffect { track_id, place } => Command::RemoveTrackEffect { track: TrackId(track_id), place },
             CommandDto::SetGlideTime { track_id, ms } => Command::SetGlideTime { track: TrackId(track_id), ms },
             CommandDto::SetTrackPan { track_id, pan } => Command::SetTrackPan { track: TrackId(track_id), pan },
             CommandDto::SetTrackSend { track_id, send } => Command::SetTrackSend { track: TrackId(track_id), send },
@@ -1513,6 +1528,7 @@ pub fn run() {
             toggle_playback,
             plugin_tracks::restart_plugin,
             plugin_tracks::open_plugin_window,
+            plugin_tracks::open_effect_window,
             leaving::settle_before_leaving,
             plugin_tracks::plugins,
             plugin_tracks::rescan_plugins,
@@ -1891,6 +1907,28 @@ mod tests {
     }
 
     #[test]
+    fn a_track_is_given_the_effect_the_page_picks_with_no_state_yet_or_loses_the_effect_in_the_place_the_page_names() {
+        assert_eq!(
+            edit(r#"{"type":"addTrackEffect","trackId":1,"pluginId":"au:aufx:lpas:appl"}"#),
+            Ok(Command::AddTrackEffect { track: TrackId(1), effect: saw_core::PluginRef { id: "au:aufx:lpas:appl".to_string(), state: Vec::new() } })
+        );
+        assert_eq!(edit(r#"{"type":"removeTrackEffect","trackId":1,"place":2}"#), Ok(Command::RemoveTrackEffect { track: TrackId(1), place: 2 }));
+    }
+
+    #[test]
+    fn a_track_tells_the_page_its_effects_in_order() {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        let track = project.add_track_playing("Piano", Sound::Synth);
+        let mut session = Session::new(project);
+        for id in ["au:aufx:lpas:appl", "au:aufx:dely:appl"] {
+            session.edit(vec![Command::AddTrackEffect { track, effect: saw_core::PluginRef { id: id.to_string(), state: vec![1] } }]).expect("the effect is added");
+        }
+        let view = page_json(ProjectView::of(&session));
+        let piano = view["tracks"].as_array().expect("tracks").iter().find(|t| t["id"] == track.0).expect("the piano").clone();
+        assert_eq!(piano["effects"], serde_json::json!(["au:aufx:lpas:appl", "au:aufx:dely:appl"]));
+    }
+
+    #[test]
     fn picking_a_built_in_sound_on_a_plugin_track_clears_the_plugin_in_the_same_undo_step() {
         let mut project = Project::new(120.0, TimeSignature::new(4, 4));
         let track = project.add_track_playing("Piano", Sound::Synth);
@@ -2015,8 +2053,8 @@ mod tests {
         assert_eq!(
             keys_of(&project["tracks"][0]),
             [
-                "clips", "glideMs", "id", "muted", "name", "pan", "panCurve", "plugin", "reverbSend", "reverbSendCurve", "shownOnOthers", "showsOthers", "soloed", "sound", "volume",
-                "volumeCurve",
+                "clips", "effects", "glideMs", "id", "muted", "name", "pan", "panCurve", "plugin", "reverbSend", "reverbSendCurve", "shownOnOthers", "showsOthers", "soloed", "sound",
+                "volume", "volumeCurve",
             ]
         );
         assert!(project["tracks"][0]["plugin"].is_null());

@@ -96,7 +96,7 @@ describe("a track that is not to see the others", () => {
 });
 
 describe("a track in the list", () => {
-  it("is an item of a list, with its name first and its two switches under it as a group of their own", async () => {
+  it("is an item of a list, with its name first, its effects under it, and its two switches as a group of their own", async () => {
     await renderApp();
 
     const items = trackRows();
@@ -111,7 +111,9 @@ describe("a track in the list", () => {
     expect(nameLine?.contains(switches)).toBe(false);
     const clipsOverview = within(bass).getByRole("list", { name: "Bass: clips" });
     const mix = within(bass).getByRole("group", { name: "Bass: mix" });
-    expect(clipsOverview.previousElementSibling).toBe(nameLine);
+    const effects = within(bass).getByRole("combobox", { name: "Bass: add an effect" }).parentElement;
+    expect(effects?.previousElementSibling).toBe(nameLine);
+    expect(clipsOverview.previousElementSibling).toBe(effects);
     expect(mix.previousElementSibling).toBe(clipsOverview);
     expect(switches.parentElement?.previousElementSibling).toBe(mix);
     expect(within(switches.parentElement as HTMLElement).getByRole("button", { name: "Rename Bass" })).toBeTruthy();

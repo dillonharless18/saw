@@ -71,10 +71,8 @@ pub fn helper_changes(kept: &[Pair<'_>], wanted: &[Pair<'_>]) -> HelperChanges {
     }
 }
 
-pub fn edits_into(session: &mut Session, edits: Vec<(TrackId, PluginRef)>) -> bool {
-    edits.into_iter().fold(false, |any, (track, plugin)| {
-        session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(plugin) }]).is_ok() || any
-    })
+pub fn edits_into(session: &mut Session, edits: Vec<Command>) -> bool {
+    edits.into_iter().fold(false, |any, edit| session.edit(vec![edit]).is_ok() || any)
 }
 
 pub fn plugins_wanted(project: &Project) -> Vec<(TrackId, &PluginRef)> {
@@ -267,20 +265,25 @@ impl PluginHelpers {
         })
     }
 
-    pub fn window_edits(&mut self) -> Vec<(TrackId, PluginRef)> {
+    pub fn open_effect_window(&mut self, track: TrackId, place: usize, title: &str) -> io::Result<()> {
+        self.effects.open_window(track, place, title)
+    }
+
+    pub fn window_edits(&mut self) -> Vec<Command> {
         let mut edits = Vec::new();
         for kept in &mut self.kept {
             let Helping::Running { helper, reported, reported_changed } = &mut kept.helping else { continue };
             for edited in helper.edits() {
                 *reported_changed |= (edited.latency_frames, edited.tail_frames) != *reported;
                 kept.plugin.state = edited.state;
-                edits.push((kept.track, kept.plugin.clone()));
+                edits.push(Command::SetTrackInstrument { track: kept.track, instrument: Some(kept.plugin.clone()) });
             }
         }
+        edits.extend(self.effects.window_edits());
         edits
     }
 
-    pub fn settle(&mut self) -> Vec<(TrackId, PluginRef)> {
+    pub fn settle(&mut self) -> Vec<Command> {
         for kept in &mut self.kept {
             if let Helping::Running { helper, .. } = &mut kept.helping {
                 let _a_helper_gone_or_busy_is_skipped = helper.answer_within(&Request::Settle, A_HELPER_SETTLES_WITHIN);

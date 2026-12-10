@@ -91,7 +91,7 @@ fn a_change_in_a_plugins_window_reaches_the_project_by_itself() {
     while edits.is_empty() && Instant::now() < until {
         edits = open.helpers.window_edits();
     }
-    assert_eq!(edits, vec![(open.track, PluginRef { id: FAKE_KNOB.to_string(), state: HALF.to_vec() })]);
+    assert_eq!(edits, vec![Command::SetTrackInstrument { track: open.track, instrument: Some(PluginRef { id: FAKE_KNOB.to_string(), state: HALF.to_vec() }) }]);
 }
 
 #[test]

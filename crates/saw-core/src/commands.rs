@@ -86,6 +86,24 @@ pub enum Command {
         track: TrackId,
         instrument: Option<PluginRef>,
     },
+    AddTrackEffect {
+        track: TrackId,
+        effect: PluginRef,
+    },
+    RemoveTrackEffect {
+        track: TrackId,
+        place: usize,
+    },
+    RestoreTrackEffect {
+        track: TrackId,
+        place: usize,
+        effect: PluginRef,
+    },
+    SetTrackEffect {
+        track: TrackId,
+        place: usize,
+        effect: PluginRef,
+    },
     SetTrackSend {
         track: TrackId,
         send: u8,
@@ -202,6 +220,10 @@ impl Command {
             | Command::SetGlideTime { .. }
             | Command::SetTrackPan { .. }
             | Command::SetTrackInstrument { .. }
+            | Command::AddTrackEffect { .. }
+            | Command::RemoveTrackEffect { .. }
+            | Command::RestoreTrackEffect { .. }
+            | Command::SetTrackEffect { .. }
             | Command::SetTrackSend { .. }
             | Command::SetTrackSetting { .. }
             | Command::EditCurve { .. }
@@ -368,6 +390,8 @@ pub enum CommandError {
     AudioTrackHasNoSound { name: String },
     AudioTrackHasNoInstrument { name: String },
     NoPluginId,
+    NoEffectThere { name: String, place: usize },
+    AnotherEffectThere { name: String, place: usize, there: String, given: String },
     NoGlide { name: String, plays: Option<Sound> },
     BadGlideTime { ms: u64 },
     BadPan { pan: i8 },
@@ -500,6 +524,10 @@ impl fmt::Display for CommandError {
             CommandError::AudioTrackHasNoSound { name } => write!(f, "{} is an audio track, so it has no sound to change", quoted_name(name)),
             CommandError::AudioTrackHasNoInstrument { name } => write!(f, "{} is an audio track, so it plays no plugin instrument", quoted_name(name)),
             CommandError::NoPluginId => f.write_str("a plugin needs an id"),
+            CommandError::NoEffectThere { name, place } => write!(f, "{} has no effect in place {}", quoted_name(name), place + 1),
+            CommandError::AnotherEffectThere { name, place, there, given } => {
+                write!(f, "the effect in place {} on {} is {}, not {}", place + 1, quoted_name(name), quoted_name(there), quoted_name(given))
+            }
             CommandError::NoGlide { name, plays } => f.write_str(&no_glide_words(name, *plays)),
             CommandError::BadPan { pan } => write!(
                 f,
@@ -1093,6 +1121,10 @@ impl Project {
             Command::SetGlideTime { track, ms } => self.set_glide_time(track, ms),
             Command::SetTrackPan { track, pan } => self.set_track_pan(track, pan),
             Command::SetTrackInstrument { track, instrument } => self.set_track_instrument(track, instrument),
+            Command::AddTrackEffect { track, effect } => self.add_track_effect(track, effect),
+            Command::RemoveTrackEffect { track, place } => self.remove_track_effect(track, place),
+            Command::RestoreTrackEffect { track, place, effect } => self.restore_track_effect(track, place, effect),
+            Command::SetTrackEffect { track, place, effect } => self.set_track_effect(track, place, effect),
             Command::SetTrackSend { track, send } => self.set_track_send(track, send),
             Command::SetTrackSetting { track, setting } => self.replace_track_setting(track, setting),
             Command::RemoveTrack { track } => self.remove_track(track),
@@ -1288,6 +1320,46 @@ impl Project {
         }
         let was = std::mem::replace(&mut self.tracks[index].instrument, instrument);
         Ok((Vec::new(), Command::SetTrackInstrument { track, instrument: was }))
+    }
+
+    fn effect_place(&self, index: usize, place: usize) -> Result<usize, CommandError> {
+        let track = &self.tracks[index];
+        (place < track.effects.len()).then_some(place).ok_or_else(|| CommandError::NoEffectThere { name: track.name.clone(), place })
+    }
+
+    fn add_track_effect(&mut self, track: TrackId, effect: PluginRef) -> Result<Applied, CommandError> {
+        let place = self.tracks[self.track_index(track)?].effects.len();
+        self.restore_track_effect(track, place, effect)
+    }
+
+    fn restore_track_effect(&mut self, track: TrackId, place: usize, effect: PluginRef) -> Result<Applied, CommandError> {
+        let index = self.track_index(track)?;
+        if effect.has_no_id() {
+            return Err(CommandError::NoPluginId);
+        }
+        if place > self.tracks[index].effects.len() {
+            return Err(CommandError::NoEffectThere { name: self.tracks[index].name.clone(), place });
+        }
+        self.tracks[index].effects.insert(place, effect);
+        Ok((Vec::new(), Command::RemoveTrackEffect { track, place }))
+    }
+
+    fn remove_track_effect(&mut self, track: TrackId, place: usize) -> Result<Applied, CommandError> {
+        let index = self.track_index(track)?;
+        let place = self.effect_place(index, place)?;
+        let effect = self.tracks[index].effects.remove(place);
+        Ok((Vec::new(), Command::RestoreTrackEffect { track, place, effect }))
+    }
+
+    fn set_track_effect(&mut self, track: TrackId, place: usize, effect: PluginRef) -> Result<Applied, CommandError> {
+        let index = self.track_index(track)?;
+        let place = self.effect_place(index, place)?;
+        let there = &self.tracks[index].effects[place];
+        if there.id != effect.id {
+            return Err(CommandError::AnotherEffectThere { name: self.tracks[index].name.clone(), place, there: there.id.clone(), given: effect.id });
+        }
+        let was = std::mem::replace(&mut self.tracks[index].effects[place], effect);
+        Ok((Vec::new(), Command::SetTrackEffect { track, place, effect: was }))
     }
 
     fn replace_track_setting(&mut self, track: TrackId, setting: TrackSetting) -> Result<Applied, CommandError> {
@@ -2201,6 +2273,7 @@ impl Project {
             Command::SetGlideTime { track, ms } => self.track_with(*track).is_some_and(|t| u64::from(t.glide_time.ms()) == *ms),
             Command::SetTrackPan { track, pan } => self.track_with(*track).is_some_and(|t| t.pan.towards_the_right() == *pan),
             Command::SetTrackInstrument { track, instrument } => self.track_with(*track).is_some_and(|t| t.instrument == *instrument),
+            Command::SetTrackEffect { track, place, effect } => self.track_with(*track).is_some_and(|t| t.effects.get(*place) == Some(effect)),
             Command::SetTrackSend { track, send } => self.track_with(*track).is_some_and(|t| t.reverb_send.percent() == *send),
             Command::EditCurve { of, edit } => self.curve_edit_changes_nothing(*of, edit),
             Command::SetTrackSetting { track, setting } => self.track_with(*track).is_some_and(|t| t.setting_like(*setting) == *setting),

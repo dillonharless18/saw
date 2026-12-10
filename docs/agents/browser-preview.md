@@ -24,6 +24,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `thinking` | Claude part-way through a reply, with Stop showing. |
 | `settings` | No API key kept, so the chat shows the key form. |
 | `new-project` | The New project dialog, opened from the File menu, over the song. |
+| `effects` | The song with Keys showing, through three effects: two the scan found, and one missing. |
 
 Asking Claude anything after a scene's script gets one fixed reply saying the replies are scripted. No API key and no network are used.
 
@@ -33,7 +34,7 @@ Asking Claude anything after a scene's script gets one fixed reply saying the re
 - **Window chrome.** No title bar, traffic lights or macOS menu bar; the File menu exists only as the native menu.
 - **Native panels.** Save, open, export and the audio file picker are macOS panels; the stand-in answers them without showing anything.
 - **Sound and time.** Nothing is heard. The meters don't move, and Play doesn't move the playhead. Record does nothing without a MIDI keyboard, and there is none.
-- **Plugins.** No plugins are found and no plugin windows open.
+- **Plugins.** No plugins are found, except the stand-in effects of the `effects` scene, and no plugin windows open.
 - **Claude.** Replies are scripted, not Claude's.
 - **The stand-in engine.** It answers as the UI tests need, which is close to the core but not the core: a result that depends on the engine's rules (a refusal, how notes are written) is checked in the real app.
 - **Light mode and window size** follow the browser: set the pane's colour scheme and size to match what is being checked.

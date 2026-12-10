@@ -41,6 +41,8 @@ import { keyPressOf, textIsSelectedOnPage } from "./keyPress";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
 import { pluginPicked, soundPicked, type SoundChoice } from "./soundMenu";
+import { effectAdded, effectRemoved } from "./effectsMenu";
+import type { EffectActions } from "./TrackEffects";
 import { masterSlider } from "./masterSlider";
 import { followed } from "./automation";
 import { reverbSliders } from "./reverbSliders";
@@ -151,7 +153,8 @@ const TRACK_NOT_RENAMED = "Could not rename the track";
 const TRACK_NOT_DELETED = "Could not delete the track";
 const TRACK_NOT_DUPLICATED = "Could not duplicate the track";
 const SOUND_NOT_CHANGED = "Could not change the sound";
-const NO_PLUGINS_YET: PluginsView = { scanning: true, found: [], missing: [] };
+const EFFECTS_NOT_CHANGED = "Could not change the effects";
+const NO_PLUGINS_YET: PluginsView = { scanning: true, found: [], effects: [], missing: [], missingEffects: [] };
 const GLIDE_NOT_CHANGED = "Could not change the glide time";
 const TRACK_NOT_CHANGED = "Could not change the track";
 const METRONOME_NOT_SWITCHED = "Could not switch the metronome";
@@ -889,6 +892,20 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [stepOrSay, rescanPlugins],
   );
 
+  const effectActions = useMemo<EffectActions>(
+    () => ({
+      onEffect: (track, choice) => {
+        if (choice.kind === "rescan") return rescanPlugins();
+        if (choice.kind === "effect") stepOrSay(effectAdded(track, choice.id), EFFECTS_NOT_CHANGED);
+      },
+      onOpenEffect: (trackId, place) => {
+        bridge.openEffectWindow(trackId, place).catch((error) => setNotice(messageOf(error)));
+      },
+      onRemoveEffect: (track, place) => stepOrSay(effectRemoved(track, place), EFFECTS_NOT_CHANGED),
+    }),
+    [bridge, stepOrSay, rescanPlugins],
+  );
+
   const setGlideTime = useCallback(
     (trackId: number, ms: number) => {
       editOrSay({ type: "setGlideTime", trackId, ms }, GLIDE_NOT_CHANGED);
@@ -1485,6 +1502,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onSound={setTrackSound}
               onGlide={setGlideTime}
               onOpenPlugin={openPlugin}
+              effectActions={effectActions}
               onDelete={deleteTrack}
               onTrackSetting={setTrackSetting}
               onOthersShown={setOthersShown}

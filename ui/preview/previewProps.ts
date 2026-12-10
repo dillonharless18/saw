@@ -8,6 +8,7 @@ export type PreviewBridge = ReturnType<typeof createFakeBridge>;
 export function previewProps(scene: Scene): AppProps & { bridge: PreviewBridge } {
   const bridge = createFakeBridge(scene.project);
   bridge.apiKey = scene.apiKey;
+  bridge.pluginsView = scene.plugins;
   if (scene.proposal) bridge.nextProposal = scene.proposal;
   const provider = createPreviewProvider(scene.scripts);
   return { bridge, createProvider: () => provider };

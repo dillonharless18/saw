@@ -169,6 +169,7 @@ export function track(id: number, name: string, settings: Partial<TrackView> = {
     shownOnOthers: true,
     showsOthers: true,
     plugin: null,
+    effects: [],
     clips: [clipOverBars(id, name, 1, FAKE_PROJECT_BARS, FAKE_TICKS_PER_BAR)],
     ...settings,
   };
@@ -632,6 +633,8 @@ const COMMANDS_THAT_ALWAYS_LEAVE_THE_NOTES_ALONE: ReadonlySet<EditCommand["type"
   "renameClip",
   "setTrackSound",
   "setTrackPlugin",
+  "addTrackEffect",
+  "removeTrackEffect",
   "setGlideTime",
   "setTempo",
   "setMasterVolume",
@@ -995,6 +998,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async restartPlugin(trackId: number) {
       fake.restartPluginCalls.push(trackId);
     },
+    openEffectWindowCalls: [] as [number, number][],
+    async openEffectWindow(trackId: number, place: number) {
+      fake.openEffectWindowCalls.push([trackId, place]);
+    },
     openPluginWindowCalls: [] as number[],
     async openPluginWindow(trackId: number) {
       fake.openPluginWindowCalls.push(trackId);
@@ -1009,7 +1016,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     onPluginEdited: listenedBy<ProjectView>((emit) => {
       fake.editInPlugin = emit;
     }),
-    pluginsView: { scanning: false, found: [], missing: [] } as PluginsView,
+    pluginsView: { scanning: false, found: [], effects: [], missing: [], missingEffects: [] } as PluginsView,
     async plugins(): Promise<PluginsView> {
       return fake.pluginsView;
     },

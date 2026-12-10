@@ -24,6 +24,7 @@ import { MOST_GLIDE_MS } from "./model/toolRequests";
 import { clickGivingKeysBack, choiceGivingKeysBack } from "./givingKeysBack";
 import { NameBox, renamedUnlessKept } from "./NameBox";
 import { NumberField } from "./NumberField";
+import { TrackEffects, type EffectActions } from "./TrackEffects";
 import { TrackPlugin } from "./TrackPlugin";
 import { RESCAN_PLUGINS, choiceOf, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
 import { SILENT_UNTIL_ITS_FILE_IS_BACK, overviewBlocks, placedClipName, type ClipBlock } from "./pianoRoll/clipBlocks";
@@ -48,6 +49,7 @@ export interface TrackListProps {
   onSound(track: TrackView, choice: SoundChoice): void;
   onGlide(trackId: number, ms: number): void;
   onOpenPlugin(trackId: number): void;
+  effectActions: EffectActions;
   onDelete(trackId: number): void;
   onTrackSetting(trackId: number, setting: TrackSetting): Promise<void>;
   onOthersShown(othersShown: boolean): void;
@@ -142,6 +144,7 @@ interface TrackHeadProps {
   onSound: TrackListProps["onSound"];
   onGlide: TrackListProps["onGlide"];
   onOpenPlugin: TrackListProps["onOpenPlugin"];
+  effectActions: EffectActions;
 }
 
 type TrackNameProps = Pick<
@@ -174,7 +177,7 @@ function TrackName({ track, isShown, isRenaming, onShow, onStartRename, onRename
   );
 }
 
-function TrackHead({ track, isProposed, sounds, plugins, onSound, onGlide, onOpenPlugin, ...naming }: TrackHeadProps) {
+function TrackHead({ track, isProposed, sounds, plugins, onSound, onGlide, onOpenPlugin, effectActions, ...naming }: TrackHeadProps) {
   return (
     <>
       <div className="track-head">
@@ -183,6 +186,7 @@ function TrackHead({ track, isProposed, sounds, plugins, onSound, onGlide, onOpe
         <TrackSound track={track} sounds={sounds} plugins={plugins} onSound={onSound} />
       </div>
       <TrackPlugin track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} />
+      <TrackEffects track={track} plugins={plugins} effectActions={effectActions} />
       {playsOneNoteAtATime(track, sounds) && <GlideField track={track} onGlide={onGlide} />}
     </>
   );
@@ -459,7 +463,7 @@ function RowTools({ name, several, onDuplicate, onStartRename, onDelete }: RowTo
 interface TrackRowProps
   extends Pick<
       TrackListProps,
-      "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onGlide" | "onOpenPlugin" | "onTrackSetting" | "sliders" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip"
+      "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onGlide" | "onOpenPlugin" | "effectActions" | "onTrackSetting" | "sliders" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip"
     >,
     Pick<TrackHeadProps, "track" | "isShown" | "isProposed" | "isRenaming" | "onStartRename" | "onRenamed"> {
   several: boolean;
@@ -541,6 +545,7 @@ export function TrackList({
   onSound,
   onGlide,
   onOpenPlugin,
+  effectActions,
   onDelete,
   onTrackSetting,
   onOthersShown,
@@ -584,6 +589,7 @@ export function TrackList({
             onSound={onSound}
             onGlide={onGlide}
             onOpenPlugin={onOpenPlugin}
+            effectActions={effectActions}
             onDelete={onDelete}
             onTrackSetting={onTrackSetting}
             sliders={sliders}

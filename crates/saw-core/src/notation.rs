@@ -5,7 +5,7 @@ use std::ops::{Range, RangeInclusive};
 use crate::commands::span_words;
 use crate::repeats::reaches_into;
 
-use crate::{Clip, ClipId, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
+use crate::{Clip, ClipId, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PluginRef, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -230,9 +230,19 @@ const TRACKS_HEADING: &str = "Tracks, in order, each with its clips and then how
 
 const VOLUME_AT_REST_PERCENT: u8 = 100;
 
-fn how_it_plays(track: &Track) -> [Option<String>; 2] {
+fn heard_through(effects: &[PluginRef]) -> Option<String> {
+    let named: Vec<String> = effects.iter().map(|effect| quoted_name(&effect.id)).collect();
+    match named.as_slice() {
+        [] => None,
+        [one] => Some(format!("heard through the effect {one}")),
+        many => Some(format!("heard through the effects {}", many.join(" then "))),
+    }
+}
+
+fn how_it_plays(track: &Track) -> [Option<String>; 3] {
     [
         track.instrument.as_ref().map(|plugin| format!("plays the plugin {} in place of its built-in sound", quoted_name(&plugin.id))),
+        heard_through(&track.effects),
         track.sound().is_some_and(Sound::plays_one_note_at_a_time).then(|| format!("glide {} ms", track.glide_time.ms())),
     ]
 }

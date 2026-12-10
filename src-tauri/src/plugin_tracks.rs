@@ -9,7 +9,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::plugin_helpers::{HelperStart, PluginHelpers, PluginNotice, edits_into};
-use crate::plugin_scan::{Find, PluginsView, rescan};
+use crate::plugin_scan::{Find, PluginsView, name_of, rescan};
 use crate::{AppState, ProjectView, lock, play_session, track_of};
 
 const PLUGIN_STOPPED: &str = "plugin-stopped";
@@ -124,7 +124,7 @@ pub(crate) fn rescan_plugins(app: AppHandle, state: tauri::State<'_, AppState>) 
     rescan_in(&state, move || scan_ended(&app))
 }
 
-type Taking = fn(&mut PluginHelpers) -> Vec<(TrackId, saw_core::PluginRef)>;
+type Taking = fn(&mut PluginHelpers) -> Vec<saw_core::Command>;
 
 fn window_edits_taken(state: &AppState, taking: Taking) -> Result<Option<ProjectView>, String> {
     let mut session = lock(&state.session, "session")?;
@@ -178,6 +178,23 @@ pub(crate) fn open_plugin_window(state: tauri::State<'_, AppState>, track: u32) 
     let track = TrackId(track);
     let title = track_of(lock(&state.session, "session")?.project(), track).map(|t| t.name.clone()).ok_or_else(|| format!("there is no track {}", track.0))?;
     lock(&state.plugins, "plugins")?.open_window(track, &title).map_err(|error| format!("The plugin's window could not open: {error}"))
+}
+
+pub fn effect_window_title(track: &str, effect: &str) -> String {
+    format!("{track}: {effect}")
+}
+
+#[tauri::command]
+pub(crate) fn open_effect_window(state: tauri::State<'_, AppState>, track: u32, effect: usize) -> Result<(), String> {
+    let track = TrackId(track);
+    let found = found_now(&state)?;
+    let title = {
+        let session = lock(&state.session, "session")?;
+        let on = track_of(session.project(), track).ok_or_else(|| format!("there is no track {}", track.0))?;
+        let plugin = on.effects.get(effect).ok_or_else(|| format!("“{}” has no effect in place {}", on.name, effect + 1))?;
+        effect_window_title(&on.name, name_of(&found, &plugin.id))
+    };
+    lock(&state.plugins, "plugins")?.open_effect_window(track, effect, &title).map_err(|error| format!("The effect's window could not open: {error}"))
 }
 
 pub(crate) fn settled_view(state: &AppState) -> Result<ProjectView, String> {

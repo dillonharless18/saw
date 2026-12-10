@@ -6,6 +6,8 @@ mod common;
 #[cfg(target_os = "macos")]
 mod helper_allocation;
 #[cfg(target_os = "macos")]
+mod helper_crash;
+#[cfg(target_os = "macos")]
 mod helper_deadline;
 #[cfg(target_os = "macos")]
 mod helper_plays;

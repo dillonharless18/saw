@@ -12,6 +12,8 @@ pub const FORMAT: Format = Format {
 
 const TONE: &str = "tone";
 const LATE: &str = "late";
+const FRAGILE: &str = "fragile";
+const THE_BREAKING_PITCH: u8 = 0;
 const FIRST_RENDER: Duration = Duration::from_millis(50);
 const PITCHES: usize = 128;
 const A4_HZ: f32 = 440.0;
@@ -25,8 +27,9 @@ fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
     match name {
         TONE => Ok(Box::new(Tone::new(setup))),
         LATE => Ok(Box::new(Late { tone: Tone::new(setup), waited: false })),
+        FRAGILE => Ok(Box::new(Fragile { tone: Tone::new(setup) })),
         _ => Err(Refused(format!(
-            "the fake format has only {TONE:?} and {LATE:?}, not {name:?}"
+            "the fake format has only {TONE:?}, {LATE:?} and {FRAGILE:?}, not {name:?}"
         ))),
     }
 }
@@ -149,6 +152,43 @@ impl Plugin for Late {
         if !self.waited {
             thread::sleep(FIRST_RENDER);
             self.waited = true;
+        }
+        self.tone.render(notes, out);
+    }
+
+    fn state(&self) -> Vec<u8> {
+        self.tone.state()
+    }
+
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
+        self.tone.set_state(state)
+    }
+
+    fn latency_frames(&self) -> u32 {
+        self.tone.latency_frames()
+    }
+
+    fn tail_frames(&self) -> u32 {
+        self.tone.tail_frames()
+    }
+
+    fn reset(&mut self) {
+        self.tone.reset();
+    }
+}
+
+struct Fragile {
+    tone: Tone,
+}
+
+fn breaks_on(note: &NoteAt) -> bool {
+    matches!(note.event, NoteEvent::On { pitch: THE_BREAKING_PITCH, .. })
+}
+
+impl Plugin for Fragile {
+    fn render(&mut self, notes: &[NoteAt], out: &mut [Frame]) {
+        if notes.iter().any(breaks_on) {
+            std::process::abort();
         }
         self.tone.render(notes, out);
     }

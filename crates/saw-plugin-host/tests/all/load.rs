@@ -18,6 +18,6 @@ fn an_id_with_no_format_is_refused_in_words() {
 }
 
 #[test]
-fn the_fake_format_loads_only_its_tone_and_its_late_tone() {
-    assert_eq!(refusal_of("fake:choir"), "the fake format has only \"tone\" and \"late\", not \"choir\"");
+fn the_fake_format_loads_only_its_tone_its_late_tone_and_its_fragile_tone() {
+    assert_eq!(refusal_of("fake:choir"), "the fake format has only \"tone\", \"late\" and \"fragile\", not \"choir\"");
 }

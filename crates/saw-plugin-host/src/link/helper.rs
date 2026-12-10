@@ -48,6 +48,10 @@ impl Helper {
         self.sample_rate
     }
 
+    pub fn has_stopped(&mut self) -> bool {
+        !matches!(self.child.try_wait(), Ok(None))
+    }
+
     pub fn answer(&mut self, request: &Request) -> io::Result<Reply> {
         writeln!(self.to_it, "{}", request_line(request))?;
         self.to_it.flush()?;

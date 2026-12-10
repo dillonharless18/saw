@@ -41,9 +41,10 @@ impl Engine {
         Engine { handle, processor, keys, recorded, blocks_rendered: 0 }
     }
 
-    fn sent(&mut self, then: impl FnOnce(&mut EngineHandle)) {
-        then(&mut self.handle);
+    fn sent<R>(&mut self, then: impl FnOnce(&mut EngineHandle) -> R) -> R {
+        let answer = then(&mut self.handle);
         self.processor.apply_pending_commands();
+        answer
     }
 
     fn down(&mut self, track: TrackId, pitch: u8) {
@@ -171,7 +172,7 @@ fn keys_played_during_the_count_in_are_heard_but_not_stamped_and_keys_after_it_a
 fn stop_during_the_count_in_leaves_the_playhead_where_it_was_records_nothing_ends_the_take_that_never_began_and_counts_no_further() {
     let (p, track) = silent(TimeSignature::new(4, 4));
     let mut counted = Engine::at_the_playhead(&p, Metronome::Off);
-    counted.sent(|handle| handle.record_counting_in(track));
+    let take = counted.sent(|handle| handle.record_counting_in(track));
     counted.frames(A_BEAT + A_BEAT / 2);
 
     counted.sent(EngineHandle::stop);
@@ -180,21 +181,21 @@ fn stop_during_the_count_in_leaves_the_playhead_where_it_was_records_nothing_end
     assert_eq!(counted.processor.position, PLAYHEAD);
     assert!(after.iter().all(|frame| *frame == Stereo::SILENCE), "no click after the stop");
     assert!(counted.processor.recording.is_none() && !counted.processor.playing);
-    assert_eq!(counted.so_far(), vec![Recorded::EndOfTake], "no notes, and the take that never began is over");
+    assert_eq!(counted.so_far(), vec![Recorded::EndOfTake(take)], "no notes, and the take that never began is over");
 }
 
 #[test]
 fn play_during_the_count_in_ends_the_take_that_never_began_and_plays_without_recording() {
     let (p, track) = silent(TimeSignature::new(4, 4));
     let mut counted = Engine::at_the_playhead(&p, Metronome::Off);
-    counted.sent(|handle| handle.record_counting_in(track));
+    let take = counted.sent(|handle| handle.record_counting_in(track));
     counted.frames(A_BEAT);
 
     counted.sent(EngineHandle::play);
     counted.frames(A_BAR);
 
     assert!(counted.processor.playing && counted.processor.recording.is_none());
-    assert_eq!(counted.so_far(), vec![Recorded::EndOfTake]);
+    assert_eq!(counted.so_far(), vec![Recorded::EndOfTake(take)]);
 }
 
 #[test]

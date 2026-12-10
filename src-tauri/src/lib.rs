@@ -38,6 +38,7 @@ mod quit;
 mod recorder;
 mod reporter;
 mod settings;
+mod takes;
 #[cfg(test)]
 mod testing;
 #[cfg(test)]
@@ -62,6 +63,7 @@ struct AppState {
     outside_apps: Mutex<Option<saw_channel::Listening>>,
     launch_notice: Mutex<Option<String>>,
     voice: Mutex<humming::Voice>,
+    takes: Mutex<takes::Takes>,
     dictation: Mutex<dictation::Dictation>,
     editor: Arc<editor_route::EditorRoute>,
     audio: Mutex<AudioPool>,
@@ -913,6 +915,7 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
     let mut session = lock(&state.session, "session")?;
     let mut where_saved = lock(&state.where_saved, "where saved")?;
     let mut engine = lock(&state.engine, "engine")?;
+    let mut takes = lock(&state.takes, "takes")?;
     let mut voice = lock(&state.voice, "voice")?;
     let mut pool = lock(&state.audio, "audio")?;
     let mut picks = lock(&state.audio_picks, "audio picks")?;
@@ -920,6 +923,7 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
     *where_saved = WhereSaved::from(folder);
     state.opened.fetch_add(1, Ordering::SeqCst);
     state.keys.take_ended();
+    *takes = takes::Takes::default();
     voice.drop_the_take();
     engine.stop();
     engine.load(sequence_of(&session, &audio, state.sample_rate));
@@ -1381,6 +1385,7 @@ pub fn run() {
         outside_apps: Mutex::new(None),
         launch_notice: Mutex::new(None),
         voice: Mutex::new(humming::Voice::from(Box::new(DefaultMic::default()))),
+        takes: Mutex::default(),
         dictation: Mutex::new(dictation::Dictation::from(Box::new(apple_speech::AppleSpeech), Box::new(DefaultMic::default()))),
         editor: Arc::default(),
         audio: Mutex::new(AudioPool::new(info.sample_rate)),

@@ -2,13 +2,14 @@ use std::convert::Infallible;
 use std::thread;
 
 use saw_core::{Note, PassJoined, Session, TrackId};
-use saw_engine::{Recorded, RecordedNote, RecordedNotes};
+use saw_engine::{EngineHandle, PlayNumber, Recorded, RecordedNote, RecordedNotes};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::humming::{Heard, HumEnded, MicHeard, NotStarted, hummed, hums_onto, mic_heard};
+use crate::humming::{Heard, Hum, HumEnded, MicHeard, NotStarted, hummed, hums_onto, mic_heard};
 use crate::keyboard::keys_go_to;
 use crate::reporter::REPORT_INTERVAL;
+use crate::takes::{PassJoins, TakeEnded};
 use crate::{AppState, ProjectView, grid_step_sent, lock, play_session};
 
 const RECORDED_EVENT: &str = "recorded";
@@ -37,8 +38,8 @@ pub(crate) enum HandedOver {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Ended {
-    Pass(Vec<RecordedNote>),
-    Take(Vec<RecordedNote>),
+    Pass(PlayNumber, Vec<RecordedNote>),
+    Take(PlayNumber, Vec<RecordedNote>),
 }
 
 #[tauri::command]
@@ -52,23 +53,28 @@ fn begin_recording(state: &AppState, track_id: u32, count_in: bool) -> Result<Re
         let track = recordable(&session, track_id)?;
         (track, hums_onto(session.project(), track))
     };
-    if !state.keys.record_onto(track) {
+    let mut engine = lock(&state.engine, "engine")?;
+    let mut takes = lock(&state.takes, "takes")?;
+    if takes.current().is_some_and(|take| engine.is_still_taking(take)) {
         return Ok(RecordAnswer::Recording);
     }
-    start_the_take(state, track, hums, count_in)
-}
-
-fn start_the_take(state: &AppState, track: TrackId, hums: bool, count_in: bool) -> Result<RecordAnswer, String> {
-    if hums && let Err(not_started) = lock(&state.voice, "voice")?.start() {
-        state.keys.take_ended();
+    let mut voice = lock(&state.voice, "voice")?;
+    if let Some(stopped_on) = state.keys.take_ended() {
+        takes.set_aside(stopped_on, voice.end());
+    }
+    if hums && let Err(not_started) = voice.start() {
         return answer_when_the_mic_did_not_open(not_started);
     }
-    let mut engine = lock(&state.engine, "engine")?;
-    match how_the_take_starts(count_in, hums) {
+    takes.began(start_the_take(&mut engine, track, how_the_take_starts(count_in, hums)));
+    state.keys.record_onto(track);
+    Ok(RecordAnswer::Recording)
+}
+
+fn start_the_take(engine: &mut EngineHandle, track: TrackId, start: TakeStart) -> PlayNumber {
+    match start {
         TakeStart::CountingIn => engine.record_counting_in(track),
         TakeStart::AtOnce => engine.record(track),
     }
-    Ok(RecordAnswer::Recording)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,8 +155,8 @@ fn passes_ended(gathering: Vec<RecordedNote>, drained: impl Iterator<Item = Reco
     drained.fold((gathering, Vec::new()), |(mut gathering, mut ended), recorded| {
         match recorded {
             Recorded::Note(note) => gathering.push(note),
-            Recorded::EndOfPass => ended.push(Ended::Pass(std::mem::take(&mut gathering))),
-            Recorded::EndOfTake => ended.push(Ended::Take(std::mem::take(&mut gathering))),
+            Recorded::EndOfPass(take) => ended.push(Ended::Pass(take, std::mem::take(&mut gathering))),
+            Recorded::EndOfTake(take) => ended.push(Ended::Take(take, std::mem::take(&mut gathering))),
         }
         (gathering, ended)
     })
@@ -158,21 +164,30 @@ fn passes_ended(gathering: Vec<RecordedNote>, drained: impl Iterator<Item = Reco
 
 fn ended_joined(state: &AppState, ended: &Ended) -> Result<Vec<HandedOver>, String> {
     match ended {
-        Ended::Pass(pass) => pass_joined(state, pass),
-        Ended::Take(last_pass) => take_joined(state, last_pass),
+        Ended::Pass(take, pass) => pass_joined(state, *take, pass),
+        Ended::Take(take, last_pass) => take_joined(state, *take, last_pass),
     }
 }
 
-fn pass_joined(state: &AppState, pass: &[RecordedNote]) -> Result<Vec<HandedOver>, String> {
-    let Some(track) = state.keys.recording() else { return Ok(Vec::new()) };
-    {
-        let mut voice = lock(&state.voice, "voice")?;
-        if voice.is_humming() {
-            voice.pass_ended();
-            return Ok(Vec::new());
-        }
-    }
+fn pass_joined(state: &AppState, take: PlayNumber, pass: &[RecordedNote]) -> Result<Vec<HandedOver>, String> {
+    let Some(track) = keys_pass_joins(state, take)? else { return Ok(Vec::new()) };
     passes_joined(state, track, &[played_on(track, pass)])
+}
+
+fn keys_pass_joins(state: &AppState, take: PlayNumber) -> Result<Option<TrackId>, String> {
+    let takes = lock(&state.takes, "takes")?;
+    match takes.pass_joins(take) {
+        PassJoins::Current => {
+            let mut voice = lock(&state.voice, "voice")?;
+            if voice.is_humming() {
+                voice.pass_ended();
+                return Ok(None);
+            }
+            Ok(state.keys.recording())
+        }
+        PassJoins::Onto(track) => Ok(Some(track)),
+        PassJoins::Nowhere => Ok(None),
+    }
 }
 
 fn hummed_passes_over(state: &AppState) -> Result<Vec<HandedOver>, String> {
@@ -185,14 +200,25 @@ fn hummed_passes_over(state: &AppState) -> Result<Vec<HandedOver>, String> {
     passes_joined(state, track, &hummed(&to_join, &project, track, state.sample_rate))
 }
 
-fn take_joined(state: &AppState, last_pass: &[RecordedNote]) -> Result<Vec<HandedOver>, String> {
-    let Some(track) = state.keys.take_ended() else { return Ok(Vec::new()) };
-    let hum = lock(&state.voice, "voice")?.end();
+fn take_joined(state: &AppState, take: PlayNumber, last_pass: &[RecordedNote]) -> Result<Vec<HandedOver>, String> {
+    let Some((track, hum)) = take_ended(state, take)? else { return Ok(Vec::new()) };
     let Some(hum) = hum else { return passes_joined(state, track, &[played_on(track, last_pass)]) };
     let project = lock(&state.session, "session")?.project().clone();
     match hum.ended(&project, track, state.sample_rate) {
         HumEnded::Refused => Ok(vec![HandedOver::MicRefused]),
         HumEnded::Sung(passes) => passes_joined(state, track, &passes),
+    }
+}
+
+fn take_ended(state: &AppState, take: PlayNumber) -> Result<Option<(TrackId, Option<Hum>)>, String> {
+    let mut takes = lock(&state.takes, "takes")?;
+    match takes.ended(take) {
+        TakeEnded::Current => {
+            let Some(track) = state.keys.take_ended() else { return Ok(None) };
+            Ok(Some((track, lock(&state.voice, "voice")?.end())))
+        }
+        TakeEnded::SetAside { track, hum } => Ok(Some((track, hum.map(|hum| *hum)))),
+        TakeEnded::Unknown => Ok(None),
     }
 }
 
@@ -361,6 +387,7 @@ mod tests {
                 outside_apps: Mutex::new(None),
                 launch_notice: Mutex::new(None),
                 voice: Mutex::new(Voice::from(Box::new(NoMic))),
+                takes: Mutex::default(),
                 dictation: Mutex::new(Dictation::from(Box::new(recognizer.clone()), Box::new(mic_hearing(&sine(A4_HZ, 1.0), CLOCK_STARTS)))),
                 editor: Arc::default(),
                 audio: Mutex::new(saw_engine::AudioPool::new(SAMPLE_RATE)),
@@ -400,6 +427,10 @@ mod tests {
             self.run(samples.len() * SAMPLE_RATE as usize / MIC_RATE as usize);
             self.stop();
             self.hand_over()
+        }
+
+        fn current_take(&self) -> PlayNumber {
+            self.state.takes.lock().unwrap().current().expect("a take")
         }
 
         fn is_humming(&self) -> bool {
@@ -548,19 +579,20 @@ mod tests {
 
     #[test]
     fn each_pass_ends_at_its_marker_the_take_at_its_own_and_the_next_take_starts_empty() {
+        let take = PlayNumber::default();
         let drained = [
             Recorded::Note(recorded(C4, 0)),
-            Recorded::EndOfPass,
+            Recorded::EndOfPass(take),
             Recorded::Note(recorded(E4, BEAT)),
-            Recorded::EndOfTake,
+            Recorded::EndOfTake(take),
             Recorded::Note(recorded(G4, 0)),
         ];
 
         let (gathering, ended) = passes_ended(Vec::new(), drained.into_iter());
 
-        assert_eq!(ended, vec![Ended::Pass(vec![recorded(C4, 0)]), Ended::Take(vec![recorded(E4, BEAT)])]);
+        assert_eq!(ended, vec![Ended::Pass(take, vec![recorded(C4, 0)]), Ended::Take(take, vec![recorded(E4, BEAT)])]);
         assert_eq!(gathering, vec![recorded(G4, 0)]);
-        assert_eq!(passes_ended(gathering, [Recorded::EndOfTake].into_iter()).1, vec![Ended::Take(vec![recorded(G4, 0)])]);
+        assert_eq!(passes_ended(gathering, [Recorded::EndOfTake(take)].into_iter()).1, vec![Ended::Take(take, vec![recorded(G4, 0)])]);
     }
 
     #[test]
@@ -749,7 +781,7 @@ mod tests {
         let track = recording.tracks[0];
         let take = [RecordedNote { track, ..recorded(C4, 0) }, RecordedNote { track, ..recorded(E4, end) }, RecordedNote { track, ..recorded(G4, end + BEAT) }];
 
-        let handed_over = take_joined(&recording.state, &take).unwrap();
+        let handed_over = take_joined(&recording.state, recording.current_take(), &take).unwrap();
         let [HandedOver::Recorded(handed)] = handed_over.as_slice() else { panic!("the take is handed over") };
 
         assert_eq!(handed.left_out, "2 notes were left out: 2 past the project's end.");
@@ -762,7 +794,7 @@ mod tests {
         recording.record_the_track_showing(0);
         let take = [RecordedNote { track: recording.tracks[0], ..recorded(C4, 0) }];
 
-        let handed_over = take_joined(&recording.state, &take).unwrap();
+        let handed_over = take_joined(&recording.state, recording.current_take(), &take).unwrap();
         let [HandedOver::Recorded(handed)] = handed_over.as_slice() else { panic!("the take is handed over") };
         assert_eq!(handed.left_out, "");
     }
@@ -1218,5 +1250,90 @@ mod tests {
         for (start, sung_at) in starts.iter().zip([0, BEAT, 2 * BEAT].map(|nth| recording_began + LEAD_IN + nth)) {
             assert!(start.abs_diff(sung_at) <= A_SIXTEENTH, "{starts:?}");
         }
+    }
+
+    fn a_project_of_one_synth() -> (Session, TrackId) {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        let track = project.add_track_of_kind("New", SYNTH);
+        (Session::new(project), track)
+    }
+
+    fn notes_on_track(recording: &Recording, track: TrackId) -> Vec<(u8, u64, u64)> {
+        let session = recording.state.session.lock().unwrap();
+        session.project().timeline_notes().into_iter().filter(|note| note.track == track).map(|note| (note.pitch, note.start_tick, note.duration_ticks)).collect()
+    }
+
+    fn a_take_begun_straight_after_new(began: impl FnOnce(&mut Recording)) -> Vec<(u8, u64, u64)> {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        began(&mut recording);
+        let (session, track) = a_project_of_one_synth();
+        crate::replace_session(&recording.state, session, None, saw_engine::AudioPool::new(SAMPLE_RATE)).unwrap();
+
+        begin_recording(&recording.state, track.0, false).unwrap();
+        recording.play_a_beat_of(E4);
+        recording.stop();
+        recording.hand_over();
+        recording.hand_over();
+
+        notes_on_track(&recording, track)
+    }
+
+    #[test]
+    fn a_take_begun_straight_after_new_while_recording_is_kept() {
+        let kept = a_take_begun_straight_after_new(|recording| {
+            recording.record_the_track_showing(0);
+            recording.play_a_beat_of(C4);
+        });
+
+        assert_eq!(kept, vec![(E4, 0, BEAT)]);
+    }
+
+    #[test]
+    fn a_take_begun_straight_after_new_while_counting_in_is_kept() {
+        let kept = a_take_begun_straight_after_new(|recording| {
+            recording.count_in_and_record_the_track_showing(0);
+            recording.rest(1);
+        });
+
+        assert_eq!(kept, vec![(E4, 0, BEAT)]);
+    }
+
+    #[test]
+    fn r_straight_after_stop_records_and_the_stopped_take_is_kept_on_its_own_track() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.record_the_track_showing(0);
+        recording.play_a_beat_of(C4);
+        recording.stop();
+
+        recording.record_the_track_showing(1);
+        recording.play_a_beat_of(E4);
+        recording.stop();
+        recording.hand_over();
+
+        assert_eq!(recording.notes_on(0), vec![(C4, 0, BEAT)]);
+        assert_eq!(pitches_on(&recording, 1), vec![E4]);
+        assert_eq!(recording.state.keys.recording(), None, "both takes are over");
+    }
+
+    #[test]
+    fn r_straight_after_stopping_a_hum_records_and_the_hum_is_kept() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.records_voice();
+        let sung = c_e_g_a_beat_each();
+        recording.mic_will_hear(&sung);
+        recording.record_the_track_showing(0);
+        recording.run(A_BEAT_OF_FRAMES);
+        recording.hand_over();
+        recording.run(sung.len() * SAMPLE_RATE as usize / MIC_RATE as usize);
+        recording.stop();
+
+        recording.record_the_track_showing(KIT);
+        recording.play_a_beat_of(Pad::Kick.pitch());
+        recording.stop();
+        recording.hand_over();
+
+        assert_eq!(pitches_on(&recording, 0), vec![C4, E4, G4]);
+        assert_eq!(pitches_on(&recording, KIT), vec![Pad::Kick.pitch()]);
+        assert!(!recording.is_humming(), "the mic is closed");
     }
 }

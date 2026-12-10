@@ -4,6 +4,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use rtrb::{Consumer, Producer, RingBuffer};
 use saw_core::TrackId;
 
+use crate::PlayNumber;
+
 pub(crate) const RECORDED_QUEUE_CAPACITY: usize = 4_096;
 const KEPT_FOR_THE_MARKER: usize = 1;
 const PITCHES: usize = 128;
@@ -22,8 +24,8 @@ pub struct RecordedNote {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Recorded {
     Note(RecordedNote),
-    EndOfPass,
-    EndOfTake,
+    EndOfPass(PlayNumber),
+    EndOfTake(PlayNumber),
 }
 
 pub struct RecordedNotes {
@@ -68,7 +70,7 @@ impl Recorder {
 fn room_needed_for(recorded: Recorded) -> usize {
     match recorded {
         Recorded::Note(_) => 1 + KEPT_FOR_THE_MARKER,
-        Recorded::EndOfPass | Recorded::EndOfTake => 1,
+        Recorded::EndOfPass(_) | Recorded::EndOfTake(_) => 1,
     }
 }
 
@@ -398,8 +400,8 @@ mod tests {
         filled_with_notes(&mut recorder, RECORDED_QUEUE_CAPACITY);
         assert_eq!(recorded.dropped(), 1);
 
-        recorder.send(Recorded::EndOfPass);
-        recorder.send(Recorded::EndOfPass);
+        recorder.send(Recorded::EndOfPass(PlayNumber::default()));
+        recorder.send(Recorded::EndOfPass(PlayNumber::default()));
 
         assert_eq!(recorded.dropped(), 2);
         assert_eq!(recorded.by_ref().count(), RECORDED_QUEUE_CAPACITY);
@@ -408,7 +410,7 @@ mod tests {
     #[test]
     fn what_is_sent_comes_back_in_order() {
         let (mut recorder, recorded) = recorded_queue();
-        let sent = [Recorded::Note(note(C4, LOUD, 0, BEAT)), Recorded::EndOfPass, Recorded::Note(note(E4, SOFT, BEAT, 1))];
+        let sent = [Recorded::Note(note(C4, LOUD, 0, BEAT)), Recorded::EndOfPass(PlayNumber::default()), Recorded::Note(note(E4, SOFT, BEAT, 1))];
         for recorded in sent {
             recorder.send(recorded);
         }

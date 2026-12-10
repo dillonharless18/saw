@@ -552,8 +552,8 @@ const AUDITION: NoteKey = NoteKey {
     start_tick: 0,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-struct PlayNumber(u64);
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub struct PlayNumber(u64);
 
 impl PlayNumber {
     fn next(self) -> PlayNumber {
@@ -635,6 +635,7 @@ pub struct AudioProcessor {
     master: MasterBus,
     playing: bool,
     play_in_progress: PlayNumber,
+    taking: PlayNumber,
     ran_to_the_end: PlayNumber,
     fade_gain: f32,
     fade_step: f32,
@@ -691,6 +692,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             master: MasterBus::new(sample_rate),
             playing: false,
             play_in_progress: PlayNumber::default(),
+            taking: PlayNumber::default(),
             ran_to_the_end: PlayNumber::default(),
             fade_gain: 0.0,
             fade_step: 1.0 / (FADE_SECONDS * sample_rate as f32),
@@ -722,14 +724,20 @@ impl EngineHandle {
         self.send(Command::Stop);
     }
 
-    pub fn record(&mut self, track: TrackId) {
+    pub fn record(&mut self, track: TrackId) -> PlayNumber {
         let play = self.ask_to_play();
         self.send(Command::Record(track, play));
+        play
     }
 
-    pub fn record_counting_in(&mut self, track: TrackId) {
+    pub fn record_counting_in(&mut self, track: TrackId) -> PlayNumber {
         let play = self.ask_to_play();
         self.send(Command::RecordCountingIn(track, play));
+        play
+    }
+
+    pub fn is_still_taking(&self, take: PlayNumber) -> bool {
+        self.plays_as_asked() && self.last_play_sent == take
     }
 
     pub fn toggle(&mut self) {
@@ -985,11 +993,11 @@ impl AudioProcessor {
     }
 
     fn end_the_pass_at(&mut self, tick: u64) {
-        self.end_with(tick, Recorded::EndOfPass);
+        self.end_with(tick, Recorded::EndOfPass(self.taking));
     }
 
     fn end_the_take_at(&mut self, tick: u64) {
-        self.end_with(tick, Recorded::EndOfTake);
+        self.end_with(tick, Recorded::EndOfTake(self.taking));
     }
 
     fn end_with(&mut self, tick: u64, marker: Recorded) {
@@ -1008,6 +1016,7 @@ impl AudioProcessor {
         if self.recording.is_some() {
             return;
         }
+        self.taking = self.play_in_progress;
         self.begin(Recording::of(track, self.frames_rendered, self.position));
     }
 
@@ -1021,7 +1030,10 @@ impl AudioProcessor {
             return;
         }
         match self.sequence.clock {
-            Some(clock) if !self.playing => self.counting_in = Some(CountIn::a_bar(track, clock, self.sequence.meter)),
+            Some(clock) if !self.playing => {
+                self.taking = self.play_in_progress;
+                self.counting_in = Some(CountIn::a_bar(track, clock, self.sequence.meter));
+            }
             _ => self.record(track),
         }
     }
@@ -1348,7 +1360,7 @@ impl AudioProcessor {
 
     fn ending_any_count_in(&mut self) -> &mut Self {
         if self.counting_in.take().is_some() {
-            self.recorder.send(Recorded::EndOfTake);
+            self.recorder.send(Recorded::EndOfTake(self.taking));
         }
         self
     }

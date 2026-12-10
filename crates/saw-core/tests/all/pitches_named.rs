@@ -140,3 +140,13 @@ fn pitches_named_on_an_audio_track_are_refused_in_the_cores_audio_words() {
 
     assert_eq!(refused, Err(NotesStartingInError::Track(CommandError::AudioTrack(NoNotesOnAudio { track: "Vocal".to_string() }))));
 }
+
+#[test]
+fn two_words_that_are_no_pad_on_a_pitched_track_are_refused_as_they_were_written() {
+    let OnTrack { project, track } = a_bass_of_g2s_and_a2s_in_bar_1();
+
+    let words = project.notes_starting_in(track, 0..BAR, "G2, low note").expect_err("no pitch is called low note").to_string();
+
+    assert!(words.contains("`low note`: pitch `low note` is not a note name from C-1 to G9"), "{words}");
+    assert!(!words.contains("low-note"), "{words}");
+}

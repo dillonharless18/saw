@@ -10,14 +10,16 @@ use saw_plugin_host::{Deadline, Reply, Request};
 use crate::plugin_helper::{InAHelper, asked, asked_within, started_with_state};
 use crate::track_of;
 
-pub fn stopped_notice(track: &Track) -> Option<String> {
-    let plugin = track.instrument.as_ref()?;
-    Some(format!("The plugin “{}” on “{}” stopped, so that track is silent. Restart it to hear it again.", plugin.id, track.name))
+pub fn stopped_notice(plugin: &str, track: &Track) -> String {
+    format!("The plugin “{plugin}” on “{}” stopped, so that track is silent. Restart it to hear it again.", track.name)
 }
 
-pub fn not_started_notice(track: &Track, why: &str) -> Option<String> {
-    let plugin = track.instrument.as_ref()?;
-    Some(format!("The plugin “{}” on “{}” could not start ({why}), so that track plays its own sound. Restart it to try again.", plugin.id, track.name))
+pub fn not_started_notice(plugin: &str, track: &Track, why: &str) -> String {
+    format!("The plugin “{plugin}” on “{}” could not start ({why}), so that track plays its own sound. Restart it to try again.", track.name)
+}
+
+fn id_of_its_plugin(track: &Track) -> Option<(&str, &Track)> {
+    Some((track.instrument.as_ref()?.id.as_str(), track))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -229,9 +231,9 @@ impl PluginHelpers {
                     if !helper.has_stopped() {
                         continue;
                     }
-                    track_of(project, kept.track).and_then(stopped_notice)
+                    track_of(project, kept.track).and_then(id_of_its_plugin).map(|(plugin, track)| stopped_notice(plugin, track))
                 }
-                Helping::NotStarted(why) => track_of(project, kept.track).and_then(|track| not_started_notice(track, why)),
+                Helping::NotStarted(why) => track_of(project, kept.track).and_then(id_of_its_plugin).map(|(plugin, track)| not_started_notice(plugin, track, why)),
             };
             kept.told = true;
             notices.extend(words.map(|words| PluginNotice { track: kept.track, words }));
@@ -261,23 +263,17 @@ mod tests {
     #[test]
     fn the_notice_names_the_plugin_that_stopped_and_its_track() {
         assert_eq!(
-            stopped_notice(&strings(Some(tone()))).as_deref(),
-            Some("The plugin “fake:tone” on “Strings” stopped, so that track is silent. Restart it to hear it again.")
+            stopped_notice("fake:tone", &strings(Some(tone()))),
+            "The plugin “fake:tone” on “Strings” stopped, so that track is silent. Restart it to hear it again."
         );
     }
 
     #[test]
     fn the_notice_of_a_plugin_that_could_not_start_says_why_and_that_its_track_plays_its_own_sound() {
         assert_eq!(
-            not_started_notice(&strings(Some(tone())), "no such plugin").as_deref(),
-            Some("The plugin “fake:tone” on “Strings” could not start (no such plugin), so that track plays its own sound. Restart it to try again.")
+            not_started_notice("fake:tone", &strings(Some(tone())), "no such plugin"),
+            "The plugin “fake:tone” on “Strings” could not start (no such plugin), so that track plays its own sound. Restart it to try again."
         );
-    }
-
-    #[test]
-    fn a_track_with_no_plugin_has_no_notice() {
-        assert_eq!(stopped_notice(&strings(None)), None);
-        assert_eq!(not_started_notice(&strings(None), "why"), None);
     }
 
     #[test]

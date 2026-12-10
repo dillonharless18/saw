@@ -4,7 +4,6 @@ use std::fs;
 use std::time::SystemTime;
 
 use common::{BAR, C4, E4, QUARTER, add_a_quarter_by_hand, ids_set_aside, newest_set_aside, project_with};
-use saw_core::storage;
 use saw_core::{
     BarsCopy, Became, ClipChange, LastProposal, MixChange, Note, NotesWrite, ProjectSettings, Proposer, Session, SettingsChange, TrackChange, TrackId, Transform,
     TransformError, TransformTarget, WhySetAside,
@@ -333,7 +332,7 @@ fn an_apps_set_aside_proposal_is_saved_and_opened_with_its_name_and_the_assistan
     let folder = std::env::temp_dir().join(format!("saw-outside-{}", std::process::id())).join("Song.saw");
     let _ = fs::remove_dir_all(folder.parent().unwrap());
 
-    storage::save_chat(&folder, &[], &kept).unwrap();
+    common::save_chat(&folder, &[], &kept).unwrap();
     let opened = common::open_chat_beside_no_drums(&folder).unwrap();
 
     assert_eq!(opened.set_aside, kept);

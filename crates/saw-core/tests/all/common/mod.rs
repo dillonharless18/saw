@@ -261,3 +261,7 @@ pub fn one_beat_clip_of_32_16_looping_to_the_end_of(bars: u32, notes: usize) -> 
 pub fn open_chat_beside_no_drums(folder: &std::path::Path) -> Result<saw_core::storage::SavedChat, saw_core::storage::StorageError> {
     saw_core::storage::open_chat(folder, &std::collections::HashSet::new())
 }
+
+pub fn save_chat(folder: &std::path::Path, entries: &[saw_core::storage::ChatEntry], set_aside: &[saw_core::SetAside]) -> Result<(), saw_core::storage::StorageError> {
+    saw_core::storage::save_chat(folder, entries, set_aside)
+}

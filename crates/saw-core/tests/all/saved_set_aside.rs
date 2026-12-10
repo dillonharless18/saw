@@ -80,7 +80,7 @@ fn every_kind_set_aside() -> Vec<SetAside> {
 
 fn saved_and_opened(test: &str, entries: &[ChatEntry], kept: &[SetAside]) -> storage::SavedChat {
     let folder = song_folder(test);
-    storage::save_chat(&folder, entries, kept).unwrap();
+    common::save_chat(&folder, entries, kept).unwrap();
     common::open_chat_beside_no_drums(&folder).unwrap()
 }
 
@@ -144,7 +144,7 @@ fn a_set_aside_card_saves_its_number_and_reads_as_discarded_once_its_proposal_is
     let entries = [carding(PastProposal::SetAside { id: kept_id }), carding(PastProposal::SetAside { id: 99 })];
     let folder = song_folder("kept-cards");
 
-    storage::save_chat(&folder, &entries, &kept).unwrap();
+    common::save_chat(&folder, &entries, &kept).unwrap();
 
     let text = fs::read_to_string(folder.join("chat.json")).unwrap();
     assert!(text.contains(&format!("\"proposal\": {{\n        \"outcome\": \"setaside\",\n        \"id\": {kept_id}\n      }}")), "{text}");
@@ -213,7 +213,7 @@ fn with_no_room_left_the_conversation_is_saved_with_nothing_kept() {
 fn a_file_whose_kept_notes_take_it_over_what_saw_shows_is_refused_on_open() {
     let folder = song_folder("kept-over-the-cap");
     let kept = three_kept_of_ten_notes_each();
-    storage::save_chat(&folder, &conversation_of(storage::MAX_CHAT_ITEMS - 10), &kept[..1]).unwrap();
+    common::save_chat(&folder, &conversation_of(storage::MAX_CHAT_ITEMS - 10), &kept[..1]).unwrap();
     assert!(common::open_chat_beside_no_drums(&folder).is_ok());
     let text = fs::read_to_string(folder.join("chat.json")).unwrap();
 
@@ -239,7 +239,7 @@ fn a_version_1_chat_file_opens_with_nothing_kept() {
 
 fn opened_with_kept_edited(test: &str, edit: impl FnOnce(&mut serde_json::Value)) -> Result<storage::SavedChat, storage::StorageError> {
     let folder = song_folder(test);
-    storage::save_chat(&folder, &[], &every_kind_set_aside()).unwrap();
+    common::save_chat(&folder, &[], &every_kind_set_aside()).unwrap();
     let mut file: serde_json::Value = serde_json::from_str(&fs::read_to_string(folder.join("chat.json")).unwrap()).unwrap();
     edit(&mut file["set_aside"]);
     fs::write(folder.join("chat.json"), file.to_string()).unwrap();
@@ -305,7 +305,7 @@ fn after_a_chat_keeping_the_largest_proposal_number_no_proposal_is_numbered_past
     let written = s.write_notes(NotesWrite::new("Synth", 3, 3, "3.1.000 C4 1/8 v100")).map(|proposal| proposal.id);
     s.reject();
     let folder = song_folder("kept-largest-number-saved-again");
-    storage::save_chat(&folder, &[], &s.set_aside_to_save(SystemTime::UNIX_EPOCH + AT)).unwrap();
+    common::save_chat(&folder, &[], &s.set_aside_to_save(SystemTime::UNIX_EPOCH + AT)).unwrap();
 
     assert_eq!(written, Err(WriteError::Refused { position: String::new(), reason: CommandError::NoProposalNumbersLeft }));
     assert_eq!(
@@ -369,7 +369,7 @@ fn every_reason_a_proposal_was_set_aside_comes_back_from_its_file_as_it_went_in(
     for (why, word) in reasons {
         let kept = SetAside { why, ..one.clone() };
         let folder = song_folder(&format!("kept-why-{word}"));
-        storage::save_chat(&folder, &[], std::slice::from_ref(&kept)).unwrap();
+        common::save_chat(&folder, &[], std::slice::from_ref(&kept)).unwrap();
         let file: serde_json::Value = serde_json::from_str(&fs::read_to_string(folder.join("chat.json")).unwrap()).unwrap();
         let opened = common::open_chat_beside_no_drums(&folder).unwrap();
 

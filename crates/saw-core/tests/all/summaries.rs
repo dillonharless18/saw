@@ -4,7 +4,6 @@ use std::fs;
 use std::time::{Duration, SystemTime};
 
 use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, project_with};
-use saw_core::storage;
 use saw_core::{BarsCopy, Clip, Note, NotesWrite, Proposal, Session, Transform, TransformTarget};
 
 const BUSY_SYNTH: &str = "A busier synth line, climbing to G.";
@@ -127,7 +126,7 @@ fn a_set_aside_proposal_is_saved_and_opened_with_its_summaries() {
     let folder = std::env::temp_dir().join(format!("saw-summaries-{}", std::process::id())).join("Song.saw");
     let _ = fs::remove_dir_all(&folder);
 
-    storage::save_chat(&folder, &[], &kept).unwrap();
+    common::save_chat(&folder, &[], &kept).unwrap();
     let opened = common::open_chat_beside_no_drums(&folder).unwrap();
 
     assert_eq!(summaries(&opened.set_aside[0].proposal), pairs(&[("Synth", BUSY_SYNTH), ("Bass", ROOTS)]));

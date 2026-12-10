@@ -733,11 +733,15 @@ impl EngineHandle {
     }
 
     pub fn toggle(&mut self) {
-        if still_plays_as_asked(self.asked_to_play, self.last_play_sent, self.published.ran_to_the_end()) {
+        if self.plays_as_asked() {
             self.stop();
         } else {
             self.play();
         }
+    }
+
+    fn plays_as_asked(&self) -> bool {
+        still_plays_as_asked(self.asked_to_play, self.last_play_sent, self.published.ran_to_the_end())
     }
 
     pub fn load(&mut self, sequence: Sequence) {

@@ -30,31 +30,42 @@ impl AudioIn {
     pub fn take(&mut self, audio: &[Frame]) {
         self.frames = audio.len().min(self.left.len());
         deinterleave(&audio[..self.frames], &mut self.left, &mut self.right);
+        self.left[self.frames..].fill(0.0);
+        self.right[self.frames..].fill(0.0);
     }
 
-    fn channel(&self, which: usize) -> &[f32] {
-        let channel = if which == 0 { &self.left } else { &self.right };
-        &channel[..self.frames]
+    fn channel(&mut self, which: usize) -> Option<&mut [f32]> {
+        match which {
+            0 => Some(&mut self.left),
+            1 => Some(&mut self.right),
+            _ => None,
+        }
     }
 
-    fn give(&self, which: usize, buffer: &mut AudioBuffer, frames: usize) {
+    fn give(&mut self, which: usize, buffer: &mut AudioBuffer, frames: usize) {
         let channel = self.channel(which);
-        let given = channel.len().min(frames);
-        match NonNull::new(buffer.mData.cast::<f32>()) {
-            Some(samples) if samples.is_aligned() => {
+        match (NonNull::new(buffer.mData.cast::<f32>()), channel) {
+            (None, Some(channel)) => {
+                let given = channel.len().min(frames);
+                buffer.mData = channel.as_mut_ptr().cast::<c_void>();
+                buffer.mDataByteSize = u32::try_from(given * BYTES_A_SAMPLE).unwrap_or(u32::MAX);
+            }
+            (None, None) => {}
+            (Some(samples), Some(channel)) if samples.is_aligned() => {
                 let room = buffer.mDataByteSize as usize / BYTES_A_SAMPLE;
                 let samples = unsafe { slice::from_raw_parts_mut(samples.as_ptr(), room.min(frames)) };
-                let given = given.min(samples.len());
+                let given = samples.len().min(channel.len());
                 samples[..given].copy_from_slice(&channel[..given]);
                 samples[given..].fill(0.0);
             }
-            Some(_) => {}
-            None => {
-                buffer.mData = channel.as_ptr().cast_mut().cast::<c_void>();
-                buffer.mDataByteSize = u32::try_from(given * BYTES_A_SAMPLE).unwrap_or(u32::MAX);
-            }
+            (Some(_), _) => silenced(buffer),
         }
     }
+}
+
+fn silenced(buffer: &mut AudioBuffer) {
+    let bytes = unsafe { slice::from_raw_parts_mut(buffer.mData.cast::<u8>(), buffer.mDataByteSize as usize) };
+    bytes.fill(0);
 }
 
 pub unsafe extern "C-unwind" fn give_audio_in(
@@ -68,7 +79,7 @@ pub unsafe extern "C-unwind" fn give_audio_in(
     let Some(mut buffers) = NonNull::new(buffers) else {
         return NO_BUFFERS_GIVEN;
     };
-    let audio_in = unsafe { audio_in.cast::<AudioIn>().as_ref() };
+    let audio_in = unsafe { audio_in.cast::<AudioIn>().as_mut() };
     let list = unsafe { buffers.as_mut() };
     let count = list.mNumberBuffers as usize;
     let each = unsafe { slice::from_raw_parts_mut(list.mBuffers.as_mut_ptr(), count) };

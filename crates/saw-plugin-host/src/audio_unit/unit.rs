@@ -188,8 +188,9 @@ impl AudioUnitPlugin {
             self.set_property(kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, &format),
             "play stereo float at this sample rate",
         )?;
-        let _an_instrument_has_no_input = self.set_property(kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, &format);
+        let input_format = self.set_property(kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, &format);
         if self.takes_audio_in {
+            succeeded(input_format, "take stereo float in at this sample rate")?;
             succeeded(self.feed_audio_in(), "take audio in")?;
         }
         let most = u32::try_from(self.most_frames).unwrap_or(u32::MAX);
@@ -279,18 +280,20 @@ impl AudioUnitPlugin {
 }
 
 impl Plugin for AudioUnitPlugin {
-    fn render(&mut self, notes: &[NoteAt], out: &mut [Frame]) {
-        let frames = out.len();
+    fn render(&mut self, notes: &[NoteAt], audio: &mut [Frame]) {
+        let frames = audio.len();
         if frames == 0 || frames > self.most_frames {
-            out.fill(Frame::SILENCE);
+            audio.fill(Frame::SILENCE);
             return;
         }
         self.send(notes, frames);
-        unsafe { self.audio_in.as_mut() }.take(out);
+        if self.takes_audio_in {
+            unsafe { self.audio_in.as_mut() }.take(audio);
+        }
         if self.rendered_into_channels(frames) {
-            interleave(self.channel(0, frames), self.channel(1, frames), out);
+            interleave(self.channel(0, frames), self.channel(1, frames), audio);
         } else {
-            out.fill(Frame::SILENCE);
+            audio.fill(Frame::SILENCE);
         }
         self.sample_time += frames as f64;
     }

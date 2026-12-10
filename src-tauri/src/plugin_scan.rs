@@ -94,11 +94,11 @@ pub struct PluginsView {
 
 impl PluginsView {
     pub fn of(scan: &PluginScan, missing: &[TrackId]) -> PluginsView {
-        let of = |kind| scan.found().iter().filter(|found| found.kind == kind).map(FoundView::from).collect();
+        let of_kind = |kind| scan.found().iter().filter(|found| found.kind == kind).map(FoundView::from).collect();
         PluginsView {
             scanning: scan.is_scanning(),
-            found: of(PluginKind::Instrument),
-            effects: of(PluginKind::Effect),
+            found: of_kind(PluginKind::Instrument),
+            effects: of_kind(PluginKind::Effect),
             missing: missing.iter().map(|track| track.0).collect(),
         }
     }

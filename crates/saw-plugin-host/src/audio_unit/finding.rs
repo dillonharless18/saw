@@ -26,8 +26,10 @@ pub fn maker_and_name(full: &str, codes: ComponentCodes) -> (String, String) {
     }
 }
 
+const LISTED: [(u32, PluginKind); 2] = [(kAudioUnitType_MusicDevice, PluginKind::Instrument), (kAudioUnitType_Effect, PluginKind::Effect)];
+
 pub fn kind_of(codes: ComponentCodes) -> Option<PluginKind> {
-    [(kAudioUnitType_MusicDevice, PluginKind::Instrument), (kAudioUnitType_Effect, PluginKind::Effect)]
+    LISTED
         .into_iter()
         .find_map(|(kind, plugin_kind)| (kind == codes.kind).then_some(plugin_kind))
 }
@@ -61,7 +63,7 @@ fn full_name_of(component: AudioComponent) -> String {
 }
 
 pub fn installed() -> Vec<Found> {
-    [kAudioUnitType_MusicDevice, kAudioUnitType_Effect].into_iter().flat_map(every_installed).collect()
+    LISTED.into_iter().flat_map(|(kind, _)| every_installed(kind)).collect()
 }
 
 fn every_installed(kind: u32) -> Vec<Found> {

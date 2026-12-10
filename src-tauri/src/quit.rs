@@ -328,7 +328,7 @@ mod tests {
     }
 
     #[test]
-    fn a_log_out_macos_gave_up_on_keeps_the_prompt_and_the_late_answer_is_the_one_reply() {
+    fn a_second_log_out_while_the_prompt_is_up_asks_nothing_new_and_the_late_answer_is_the_one_reply() {
         assert_eq!(on_macos_request(MacosQuit::NotWaiting), OnMacosRequest::AskThePage);
         let (waiting, to_macos) = after_asking_the_page(true);
         assert_eq!(to_macos, ToMacos::Later);
@@ -339,6 +339,7 @@ mod tests {
         let (after_save, reply) = answered(waiting, Answer::GoAhead);
         assert_eq!(reply, AfterAnswer::ReplyToMacos(true));
         assert_eq!(answered(after_save, Answer::CallOff), (MacosQuit::NotWaiting, AfterAnswer::Nothing));
+        assert_eq!(answered(after_save, Answer::GoAhead), (MacosQuit::NotWaiting, AfterAnswer::Exit));
     }
 
     #[test]

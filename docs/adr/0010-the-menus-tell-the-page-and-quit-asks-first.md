@@ -27,20 +27,20 @@ opened from either side.
   once, unsaved work and all.
 - macOS's own quit requests (the Dock's Quit, and logging out,
   restarting or shutting down, which arrive as the quit Apple event) go
-  through the same check. The shell adds `applicationShouldTerminate:` to
-  tao's app delegate class. With nothing unsaved it answers
-  `NSTerminateNow`. Otherwise it emits `quit-requested`, brings the window
-  forward, answers `NSTerminateLater`, and replies once the page calls
-  `quit` (yes) or `call_off_quit` (no). A request that arrives while one
-  waits asks nothing new and only brings the window forward again. SAW
-  must never call `terminate:` from inside a Tauri callback: Tauri's
-  event proxy, and with it the save panel, stalls until it returns.
-- If macOS gives up waiting during a log-out, restart or shut-down, it
-  calls that off and says SAW stopped it. SAW keeps the prompt up and
-  loses nothing; the late answer is still its one reply, so Save or
-  Don't Save then quits SAW and Cancel keeps it open. Nothing in SAW opts
-  into sudden or automatic termination, which would let macOS end it at
-  log-out without asking; a test pins `Info.plist` to that.
+  through the same check, by `applicationShouldTerminate:` added to tao's
+  app delegate class, which answers `NSTerminateLater` while the prompt is
+  up. SAW must never call `terminate:` from inside a Tauri callback:
+  Tauri's event proxy, and with it the save panel, stalls until it
+  returns (seen in ticket 08's spike).
+- If macOS gives up waiting during a log-out, SAW is not told. It keeps
+  the prompt up and loses nothing, and the late answer is still its one
+  reply. That macOS then calls the log-out off, and that a late yes still
+  quits SAW, is how AppKit's `NSTerminateLater` is meant to work; it is
+  not yet seen, and the ticket's hand checks confirm it.
+- Nothing in SAW opts into sudden or automatic termination, which would
+  let macOS end it at log-out without asking. A test pins SAW's own
+  `Info.plist` to that; the bundler's defaults and runtime calls are not
+  covered by it.
 - The Edit menu ends with the shell's checkable **Ask Before Discarding a
   Proposal** (`askBeforeDiscardingAProposal`), after a separator, or sits
   in an Edit menu of its own after File. It is app-wide, not per project,

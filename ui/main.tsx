@@ -8,7 +8,7 @@ import { CatchPageFailure } from "./PageFailed";
 
 const rootElement = document.getElementById("root") as HTMLElement;
 const page = (
-  <CatchPageFailure reload={() => window.location.reload()}>
+  <CatchPageFailure onReload={() => window.location.reload()}>
     <App bridge={tauriBridge} />
   </CatchPageFailure>
 );

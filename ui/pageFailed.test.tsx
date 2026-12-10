@@ -19,7 +19,7 @@ const reloadButton = () => screen.queryByRole("button", { name: "Reload" });
 describe("a page that fails while drawing", () => {
   it("shows what went wrong and a Reload instead of an empty window", () => {
     render(
-      <CatchPageFailure reload={() => {}}>
+      <CatchPageFailure onReload={() => {}}>
         <FailsToDraw />
       </CatchPageFailure>,
     );
@@ -29,10 +29,24 @@ describe("a page that fails while drawing", () => {
     expect(reloadButton()).not.toBeNull();
   });
 
+  it("says Reload keeps the music but may lose the conversation since it was last saved", () => {
+    render(
+      <CatchPageFailure onReload={() => {}}>
+        <FailsToDraw />
+      </CatchPageFailure>,
+    );
+
+    expect(
+      screen.getByText(
+        "Reload to carry on. The music stays open in SAW, but the conversation since it was last saved may be lost.",
+      ),
+    ).not.toBeNull();
+  });
+
   it("reloads the page when Reload is pressed", async () => {
     const reload = vi.fn();
     render(
-      <CatchPageFailure reload={reload}>
+      <CatchPageFailure onReload={reload}>
         <FailsToDraw />
       </CatchPageFailure>,
     );
@@ -47,7 +61,7 @@ describe("a page that fails while drawing", () => {
       throw "the engine is not answering";
     }
     render(
-      <CatchPageFailure reload={() => {}}>
+      <CatchPageFailure onReload={() => {}}>
         <ThrowsAString />
       </CatchPageFailure>,
     );
@@ -59,7 +73,7 @@ describe("a page that fails while drawing", () => {
 describe("a page that draws", () => {
   it("is shown as itself, with no Reload", () => {
     render(
-      <CatchPageFailure reload={() => {}}>
+      <CatchPageFailure onReload={() => {}}>
         <p>The tracks</p>
       </CatchPageFailure>,
     );

@@ -2,20 +2,16 @@ import { Component, type ReactNode } from "react";
 
 import { messageOf } from "./errors";
 
-export interface PageFailedProps {
-  error: unknown;
-  onReload(): void;
-}
-
-export function PageFailed({ error, onReload }: PageFailedProps) {
+function PageFailed({ error, onReload }: { error: unknown; onReload(): void }) {
   return (
     <div className="dialog-backdrop">
       <div role="alertdialog" aria-modal="true" aria-label="SAW's window stopped" className="dialog">
         <strong>SAW's window stopped</strong>
-        <p className="muted small">
-          Something went wrong while drawing it. Reload to carry on: your project stays open in SAW.
-        </p>
+        <p className="muted small">Something went wrong while drawing it.</p>
         <p className="chat-entry from-notice">{messageOf(error)}</p>
+        <p className="muted small">
+          Reload to carry on. The music stays open in SAW, but the conversation since it was last saved may be lost.
+        </p>
         <div className="dialog-actions">
           <button type="button" className="primary" autoFocus onClick={onReload}>
             Reload
@@ -26,27 +22,20 @@ export function PageFailed({ error, onReload }: PageFailedProps) {
   );
 }
 
-export interface CatchPageFailureProps {
-  reload(): void;
-  children: ReactNode;
-}
-
 interface Caught {
-  failed: boolean;
-  error: unknown;
+  caught: { error: unknown } | null;
 }
 
-const NOTHING_CAUGHT: Caught = { failed: false, error: null };
-
-export class CatchPageFailure extends Component<CatchPageFailureProps, Caught> {
-  state = NOTHING_CAUGHT;
+export class CatchPageFailure extends Component<{ onReload(): void; children: ReactNode }, Caught> {
+  state: Caught = { caught: null };
 
   static getDerivedStateFromError(error: unknown): Caught {
-    return { failed: true, error };
+    return { caught: { error } };
   }
 
   render() {
-    if (!this.state.failed) return this.props.children;
-    return <PageFailed error={this.state.error} onReload={this.props.reload} />;
+    const { caught } = this.state;
+    if (caught === null) return this.props.children;
+    return <PageFailed error={caught.error} onReload={this.props.onReload} />;
   }
 }

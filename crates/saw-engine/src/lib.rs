@@ -955,18 +955,8 @@ impl AudioProcessor {
 
     fn play_live(&mut self, key: LiveKey) {
         match key {
-            LiveKey::Key { track, event: KeyEvent::Down { pitch, velocity } } => {
-                if let Some(press) = self.sequence.press(track, pitch, velocity) {
-                    self.live.down(press, self.strips.heard_at());
-                    if self.recording_stamps_a_key_now() {
-                        self.stamp(TrackId(track), |held, tick| held.down(pitch, velocity, tick));
-                    }
-                }
-            }
-            LiveKey::Key { track, event: KeyEvent::Up { pitch } } => {
-                self.live.up(track, pitch);
-                self.stamp(TrackId(track), |held, tick| held.up(pitch, tick));
-            }
+            LiveKey::Key { track, event: KeyEvent::Down { pitch, velocity } } => self.live_key_down(track, pitch, velocity),
+            LiveKey::Key { track, event: KeyEvent::Up { pitch } } => self.live_key_up(track, pitch),
             LiveKey::AllUp => {
                 self.live.all_up();
                 if let Some(tick) = self.tick_heard_while_recording() {
@@ -974,6 +964,19 @@ impl AudioProcessor {
                 }
             }
         }
+    }
+
+    fn live_key_down(&mut self, track: u32, pitch: u8, velocity: u8) {
+        let Some(press) = self.sequence.press(track, pitch, velocity) else { return };
+        self.live.down(press, self.strips.heard_at());
+        if self.recording_stamps_a_key_now() {
+            self.stamp(TrackId(track), |held, tick| held.down(pitch, velocity, tick));
+        }
+    }
+
+    fn live_key_up(&mut self, track: u32, pitch: u8) {
+        self.live.up(track, pitch);
+        self.stamp(TrackId(track), |held, tick| held.up(pitch, tick));
     }
 
     fn rendered_frame_heard_now(&self) -> u64 {

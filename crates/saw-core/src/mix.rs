@@ -1,7 +1,12 @@
+use std::ops::RangeInclusive;
+
 use crate::{CommandError, Project, Track, TrackId};
 
 pub const REST_VOLUME: f32 = 1.0;
 pub const MASTER_AT_REST: u8 = 100;
+
+pub const FADER: RangeInclusive<f32> = 0.0..=REST_VOLUME;
+pub const MASTER_RANGE: RangeInclusive<u8> = 0..=MASTER_AT_REST;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum TrackSetting {
@@ -70,7 +75,7 @@ impl Project {
     }
 
     pub(crate) fn replace_master_volume(&mut self, percent: u8) -> Result<u8, CommandError> {
-        if percent > MASTER_AT_REST {
+        if !MASTER_RANGE.contains(&percent) {
             return Err(CommandError::BadMasterVolume);
         }
         Ok(std::mem::replace(&mut self.master_volume, percent))
@@ -118,7 +123,7 @@ pub(crate) fn set_reporting_change<T: PartialEq>(slot: &mut T, value: T) -> bool
 }
 
 fn is_on_the_fader(volume: f32) -> bool {
-    (0.0..=REST_VOLUME).contains(&volume)
+    FADER.contains(&volume)
 }
 
 fn is_silent(track: &Track, any_soloed: bool) -> bool {

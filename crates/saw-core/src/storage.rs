@@ -15,7 +15,7 @@ use crate::set_aside::SetAside;
 use crate::reverb_settings::ReverbSettings;
 use crate::{
     AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
-    HARD_SIDE, MASTER_AT_REST, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, REVERB_AT_REST, RecordInput, ReverbPart, Sound, TimeSignature, Track, TrackId, TrackKind,
+    HARD_SIDE, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, REVERB_AT_REST, RecordInput, ReverbPart, Sound, TimeSignature, Track, TrackId, TrackKind,
 };
 
 pub const PROJECT_FILE: &str = "project.json";
@@ -828,7 +828,7 @@ fn check_tempo(tempo_bpm: f64) -> Result<(), StorageError> {
 }
 
 fn check_master_volume(percent: u8) -> Result<(), StorageError> {
-    if percent > MASTER_AT_REST {
+    if !MASTER_RANGE.contains(&percent) {
         return Err(damaged(format!("the master volume is {percent}; it must be 0 to {MASTER_AT_REST}")));
     }
     Ok(())

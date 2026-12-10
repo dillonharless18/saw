@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 
-import { curveValueAt, type Curve } from "../automation";
+import type { Curve } from "../automation";
 import {
   LANES,
-  LANE_SETTINGS,
   automatedOf,
   curveLine,
   laneOf,
   laneTick,
+  lanesFor,
   lanesToggled,
+  pointAtPlayhead,
   pointAdded,
   pointMoved,
   pointNudged,
@@ -17,6 +18,7 @@ import {
   withPointAt,
   yOfValue,
   type LaneKind,
+  type LaneProject,
   type LaneSetting,
 } from "../automationLane";
 import type { CurveEdit, CurvePoint, EditCommand, ProjectView, Tick, TrackId } from "../bridge";
@@ -26,10 +28,10 @@ import { DRAG_START_PX } from "./pointerDrag";
 export const LANE_HEIGHT = 48;
 const POINT_SIZE = 9;
 
-type LaneProject = Pick<ProjectView, "tracks" | "masterVolume" | "masterVolumeCurve" | "ticksPerBar" | "ticksPerBeat" | "lengthTicks">;
+type LanesProject = LaneProject & Pick<ProjectView, "ticksPerBar" | "ticksPerBeat" | "lengthTicks">;
 
 export interface AutomationLanesProps {
-  project: LaneProject;
+  project: LanesProject;
   trackId: TrackId | null;
   shown: readonly LaneSetting[];
   onShown(shown: readonly LaneSetting[]): void;
@@ -48,8 +50,6 @@ interface PointHeld {
 interface PointDragged extends PointHeld {
   to: CurvePoint;
 }
-
-const settingsFor = (trackId: TrackId | null) => (trackId === null ? LANE_SETTINGS.filter((setting) => setting === "masterVolume") : LANE_SETTINGS);
 
 export function AutomationLanes({ project, trackId, shown, onShown, viewport, gutter, grid, playheadTick, onEdit }: AutomationLanesProps) {
   const [selected, setSelected] = useState<PointHeld | null>(null);
@@ -70,12 +70,13 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     }
   });
 
-  const settings = settingsFor(trackId);
-  const curveOf = (setting: LaneSetting) => laneOf(project, trackId ?? -1, setting);
+  const settings = lanesFor(trackId);
+  const curveOf = (setting: LaneSetting) => laneOf(project, trackId, setting);
 
   function send(setting: LaneSetting, edit: CurveEdit | null, then: PointHeld | null = null) {
-    if (!edit) return;
-    onEdit({ type: "editCurve", of: automatedOf(setting, trackId ?? -1), edit });
+    const of = automatedOf(setting, trackId);
+    if (!edit || !of) return;
+    onEdit({ type: "editCurve", of, edit });
     if (then) {
       focusWanted.current = true;
       setSelected(then);
@@ -150,9 +151,8 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     if (event.target !== event.currentTarget || event.key !== "Enter") return;
     event.preventDefault();
     event.stopPropagation();
-    const { curve, own } = curveOf(setting);
-    const tick = Math.round(Math.min(playheadTick, project.lengthTicks));
-    send(setting, pointAdded(curve, tick, curveValueAt(curve, tick) ?? own), { setting, tick });
+    const edit = pointAtPlayhead(curveOf(setting), playheadTick, project.lengthTicks);
+    send(setting, edit, edit?.type === "add" ? { setting, tick: edit.tick } : null);
   }
 
   const shownCurve = (setting: LaneSetting, curve: Curve) =>

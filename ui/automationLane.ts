@@ -1,4 +1,4 @@
-import type { Curve } from "./automation";
+import { curveValueAt, type Curve } from "./automation";
 import type { Automated, CurvePoint, CurveEdit, ProjectView, Tick, TrackId } from "./bridge";
 import { panInWords } from "./pan";
 import { clamp } from "./pianoRoll/extent";
@@ -34,13 +34,18 @@ export interface Lane {
   own: number;
 }
 
-export function automatedOf(setting: LaneSetting, trackId: TrackId): Automated {
-  return setting === "masterVolume" ? { setting } : { setting, trackId };
+export function lanesFor(trackId: TrackId | null): readonly LaneSetting[] {
+  return trackId === null ? LANE_SETTINGS.filter((setting) => setting === "masterVolume") : LANE_SETTINGS;
 }
 
-type LaneProject = Pick<ProjectView, "tracks" | "masterVolume" | "masterVolumeCurve">;
+export function automatedOf(setting: LaneSetting, trackId: TrackId | null): Automated | null {
+  if (setting === "masterVolume") return { setting };
+  return trackId === null ? null : { setting, trackId };
+}
 
-export function laneOf(project: LaneProject, trackId: TrackId, setting: LaneSetting): Lane {
+export type LaneProject = Pick<ProjectView, "tracks" | "masterVolume" | "masterVolumeCurve">;
+
+export function laneOf(project: LaneProject, trackId: TrackId | null, setting: LaneSetting): Lane {
   if (setting === "masterVolume") return { curve: project.masterVolumeCurve, own: project.masterVolume };
   const track = project.tracks.find((each) => each.id === trackId);
   if (!track) return { curve: [], own: LANES[setting].rest };
@@ -82,6 +87,11 @@ const holdsAPoint = (curve: Curve, tick: Tick) => curve.some((point) => point.ti
 
 export function pointAdded(curve: Curve, tick: Tick, value: number): CurveEdit | null {
   return holdsAPoint(curve, tick) ? null : { type: "add", tick, value };
+}
+
+export function pointAtPlayhead({ curve, own }: Lane, playheadTick: Tick, lengthTicks: Tick): CurveEdit | null {
+  const tick = Math.round(clamp(playheadTick, 0, lengthTicks));
+  return pointAdded(curve, tick, curveValueAt(curve, tick) ?? own);
 }
 
 export function pointMoved(curve: Curve, fromTick: Tick, tick: Tick, value: number): CurveEdit | null {

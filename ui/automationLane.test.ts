@@ -6,7 +6,9 @@ import {
   curveLine,
   laneOf,
   laneTick,
+  lanesFor,
   lanesToggled,
+  pointAtPlayhead,
   pointAdded,
   pointMoved,
   pointNudged,
@@ -46,6 +48,13 @@ describe("a lane's setting", () => {
   it("is named for the core by its track, or as the master's", () => {
     expect(automatedOf("pan", 3)).toEqual({ setting: "pan", trackId: 3 });
     expect(automatedOf("masterVolume", 3)).toEqual({ setting: "masterVolume" });
+    expect(automatedOf("masterVolume", null)).toEqual({ setting: "masterVolume" });
+    expect(automatedOf("volume", null)).toBeNull();
+  });
+
+  it("offers every lane with a track shown, and only the master's without one", () => {
+    expect(lanesFor(3)).toEqual(["volume", "pan", "reverbSend", "masterVolume"]);
+    expect(lanesFor(null)).toEqual(["masterVolume"]);
   });
 
   it("reads its curve and its own value from the track, or from the project for the master", () => {
@@ -126,6 +135,18 @@ describe("editing points", () => {
   it("does not move a point onto another, or nowhere", () => {
     expect(pointMoved(curve, BAR, 2 * BAR, 0.4)).toBeNull();
     expect(pointMoved(curve, BAR, BAR, 0.25)).toBeNull();
+  });
+});
+
+describe("a point added at the playhead", () => {
+  it("takes the value the curve has there, held to the song's end", () => {
+    expect(pointAtPlayhead({ curve, own: 1 }, 1.5 * BAR, LENGTH)).toEqual({ type: "add", tick: 1.5 * BAR, value: 0.5 });
+    expect(pointAtPlayhead({ curve, own: 1 }, LENGTH + 10, LENGTH)).toEqual({ type: "add", tick: LENGTH, value: 0.75 });
+  });
+
+  it("takes the setting's own value where there is no curve, and is not added onto a point", () => {
+    expect(pointAtPlayhead({ curve: [], own: 0.3 }, 100.4, LENGTH)).toEqual({ type: "add", tick: 100, value: 0.3 });
+    expect(pointAtPlayhead({ curve, own: 1 }, BAR, LENGTH)).toBeNull();
   });
 });
 

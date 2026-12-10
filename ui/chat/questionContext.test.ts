@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { lyricsContext } from "./lyrics";
+import { cardOf, lyricsContext } from "../model/lyrics";
 import { questionContext } from "./questionContext";
 import { EARLIER_CONVERSATION_NOTE, withContext } from "./systemPrompt";
 
@@ -27,7 +27,7 @@ describe("the context a question is sent with", () => {
 });
 
 describe("the lyrics in the context", () => {
-  const lyrics = [{ title: "Night Line", sections: [{ name: "Chorus", lines: ["Hold on tonight"] }] }];
+  const lyrics = [cardOf(1, 0, { title: "Night Line", sections: [{ name: "Chorus", lines: ["Hold on tonight"] }] })];
 
   it("come after the Grid step and before the note about the earlier conversation", () => {
     expect(questionContext({ told, grid: "1/8", inView: null, earlierOnScreen: true, lyrics })).toBe(

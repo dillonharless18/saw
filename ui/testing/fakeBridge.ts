@@ -50,6 +50,7 @@ import type {
   ProposalView,
   BringBackRefused,
   SavedChatEntry,
+  LyricsCard,
   SetAsideView,
   SettingsResult,
   TimeSignature,
@@ -872,6 +873,15 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       return { name, project: fake.afterSave };
     },
     chats: {} as Record<string, SavedChatEntry[]>,
+    lyricsIn: {} as Record<string, LyricsCard[]>,
+    copied: [] as string[],
+    async copyText(text: string): Promise<void> {
+      fake.copied.push(text);
+    },
+    async loadLyrics(): Promise<LyricsCard[]> {
+      if (fake.refuseChat !== null) throw fake.refuseChat;
+      return fake.savedAs === null ? [] : (fake.lyricsIn[fake.savedAs] ?? []);
+    },
     keptIn: {} as Record<string, KeptInTheChatFile>,
     chatSaves: [] as SavedChatEntry[][],
     conversationWaiting: false,
@@ -881,14 +891,15 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (fake.refuseChat !== null) throw fake.refuseChat;
       return fake.savedAs === null ? [] : (fake.chats[fake.savedAs] ?? []);
     },
-    async saveChat(entries: SavedChatEntry[]): Promise<ChatSaved> {
+    async saveChat(entries: SavedChatEntry[], lyrics: LyricsCard[]): Promise<ChatSaved> {
       fake.chatSaves.push(entries);
       if (fake.savedAs === null) {
-        fake.conversationWaiting = entries.length > 0;
+        fake.conversationWaiting = entries.length > 0 || lyrics.length > 0;
         return "waitingForFirstSave";
       }
       if (fake.musicUnsaved) return "waitingForMusicSave";
       fake.chats[fake.savedAs] = entries;
+      fake.lyricsIn[fake.savedAs] = lyrics;
       fake.keptIn[fake.savedAs] = keptToSave();
       return "written";
     },

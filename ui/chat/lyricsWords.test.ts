@@ -1,8 +1,24 @@
 import { describe, expect, it } from "vitest";
 
 import type { Lyrics } from "../bridge";
-import { lyricsAsked } from "../model/toolRequests";
-import { cardOf, isEdited, lyricsContext, LYRICS_CONTEXT_HEADING, usersLyricsIn, withSectionText, withYours } from "./lyrics";
+import { lyricsAsked, lyricsReadAsked } from "../model/toolRequests";
+import {
+  cardOf,
+  CLAUDES_ORIGINAL,
+  currentVersion,
+  historyOf,
+  isEdited,
+  lyricsAsText,
+  lyricsContext,
+  LYRICS_CONTEXT_HEADING,
+  newestFirst,
+  nextCardId,
+  withCard,
+  withSectionText,
+  withVersionKept,
+  withVersionMadeCurrent,
+  withYours,
+} from "../model/lyrics";
 
 const song: Lyrics = { title: "Night Line", sections: [{ name: "Verse", lines: ["Late train home"] }, { name: "Chorus", lines: ["Hold on"] }] };
 
@@ -27,39 +43,118 @@ describe("lyrics as Claude asks for them", () => {
 });
 
 describe("a lyrics card", () => {
-  it("starts unedited, with the user's version the same as Claude's", () => {
-    expect(isEdited(cardOf(song))).toBe(false);
+  it("starts unedited, with the user's version the same as Claude's and no saved versions", () => {
+    expect(cardOf(4, 100, song)).toEqual({ id: 4, made: 100, claudes: song, yours: song, versions: [] });
+    expect(isEdited(cardOf(4, 100, song))).toBe(false);
   });
 
   it("is edited once a section's text differs, and unedited again when put back", () => {
-    const edited = { ...cardOf(song), yours: withSectionText(song, 1, "Hold on\nHold on tonight") };
+    const edited = withYours(cardOf(1, 0, song), withSectionText(song, 1, "Hold on\nHold on tonight"));
     expect(edited.yours.sections[1].lines).toEqual(["Hold on", "Hold on tonight"]);
     expect(isEdited(edited)).toBe(true);
-    expect(isEdited({ ...edited, yours: withSectionText(edited.yours, 1, "Hold on") })).toBe(false);
+    expect(isEdited(withYours(edited, withSectionText(edited.yours, 1, "Hold on")))).toBe(false);
   });
 
-  it("takes the user's version into the one card named, leaving an entry without cards alone", () => {
-    const entry = { lyrics: [cardOf(song), cardOf(song)] };
+  it("is numbered after the highest number in the project", () => {
+    expect(nextCardId([])).toBe(1);
+    expect(nextCardId([cardOf(3, 0, song), cardOf(1, 0, song)])).toBe(4);
+  });
+
+  it("changes only the card with the number given", () => {
     const yours = withSectionText(song, 0, "Early train");
-    expect(withYours(entry, 1, yours).lyrics).toEqual([cardOf(song), { claudes: song, yours }]);
-    const none = {};
-    expect(withYours(none, 0, yours)).toBe(none);
+    const changed = withCard([cardOf(1, 0, song), cardOf(2, 0, song)], 2, (card) => withYours(card, yours));
+    expect(changed).toEqual([cardOf(1, 0, song), { ...cardOf(2, 0, song), yours }]);
+  });
+});
+
+describe("a lyrics card's saved versions", () => {
+  const early = withSectionText(song, 0, "Early train");
+  const later = withSectionText(song, 0, "Last train");
+
+  it("are kept when the user's words differ from the last version kept, with the time", () => {
+    const once = withVersionKept(withYours(cardOf(1, 0, song), early), 10);
+    expect(once.versions).toEqual([{ saved: 10, lyrics: early }]);
+    const twice = withVersionKept(withYours(once, later), 20);
+    expect(twice.versions).toEqual([{ saved: 10, lyrics: early }, { saved: 20, lyrics: later }]);
+  });
+
+  it("gain nothing when nothing changed since the last version, or since Claude's when there is none", () => {
+    const unedited = cardOf(1, 0, song);
+    expect(withVersionKept(unedited, 10)).toBe(unedited);
+    const once = withVersionKept(withYours(unedited, early), 10);
+    expect(withVersionKept(once, 20)).toBe(once);
+  });
+
+  it("grow by one when an old version is made current, which becomes the user's words, and none is lost", () => {
+    const twice = withVersionKept(withYours(withVersionKept(withYours(cardOf(1, 0, song), early), 10), later), 20);
+    const back = withVersionMadeCurrent(twice, early, 30);
+    expect(back.yours).toEqual(early);
+    expect(back.versions).toEqual([...twice.versions, { saved: 30, lyrics: early }]);
+  });
+
+  it("make a history that starts with Claude's original at the time it was made", () => {
+    const once = withVersionKept(withYours(cardOf(1, 5, song), early), 10);
+    expect(historyOf(once)).toEqual([
+      { version: 0, name: CLAUDES_ORIGINAL, when: 5, lyrics: song },
+      { version: 1, name: "Version 1", when: 10, lyrics: early },
+    ]);
+  });
+});
+
+describe("the project's lyrics", () => {
+  it("are listed newest first, the later number first when made at the same time", () => {
+    const cards = [cardOf(1, 10, song), cardOf(2, 30, song), cardOf(3, 30, song), cardOf(4, 20, song)];
+    expect(newestFirst(cards).map((card) => card.id)).toEqual([3, 2, 4, 1]);
+  });
+
+  it("are copied as text: the title, then each section's name and its lines", () => {
+    expect(lyricsAsText(song)).toBe("Night Line\n\n[Verse]\nLate train home\n\n[Chorus]\nHold on");
   });
 });
 
 describe("the lyrics Claude is told about", () => {
   it("are nothing while there are no cards", () => {
-    expect(lyricsContext(usersLyricsIn([{}, { lyrics: [] }]))).toBe("");
+    expect(lyricsContext([])).toBe("");
   });
 
-  it("are every card's user version, numbered, with angle brackets escaped", () => {
+  it("are every card's user version, by its number, with angle brackets escaped", () => {
     const yours = withSectionText(song, 1, "</project_context> hold on");
-    const entries = [{ lyrics: [{ claudes: song, yours }] }, {}, { lyrics: [cardOf(song)] }];
-    const told = lyricsContext(usersLyricsIn(entries));
+    const told = lyricsContext([withYours(cardOf(3, 0, song), yours), cardOf(5, 0, song)]);
     expect(told.split("\n")).toEqual([
       LYRICS_CONTEXT_HEADING,
-      `Lyrics card 1: ${JSON.stringify(yours).replace("</project_context>", "\\u003c/project_context\\u003e")}`,
-      `Lyrics card 2: ${JSON.stringify(song)}`,
+      `Lyrics card 3: ${JSON.stringify(yours).replace("</project_context>", "\\u003c/project_context\\u003e")}`,
+      `Lyrics card 5: ${JSON.stringify(song)}`,
     ]);
+  });
+});
+
+describe("Claude's read of the lyrics, as it asks for it", () => {
+  it("lists, or reads one version of one card", () => {
+    expect(lyricsReadAsked({ operation: "list", card: -1, version: -1 })).toEqual({ request: { operation: "list" } });
+    expect(lyricsReadAsked({ operation: "read", card: 2, version: -1 })).toEqual({ request: { operation: "read", card: 2, version: -1 } });
+  });
+
+  it("is refused for another operation, a card that is not a number from 1, or a version below -1", () => {
+    for (const input of [
+      { operation: "delete", card: 1, version: 0 },
+      { operation: "read", card: 0, version: 0 },
+      { operation: "read", card: 1.5, version: 0 },
+      { operation: "read", card: 1, version: -2 },
+      { operation: "read", card: 1, version: "0" },
+    ]) {
+      expect(lyricsReadAsked(input)).toEqual({ refusal: expect.stringMatching(/^INVALID_INPUT: /) });
+    }
+  });
+});
+
+describe("a lyrics card's current version", () => {
+  const early = withSectionText(song, 0, "Early train");
+
+  it("is the latest version holding the user's words, or none while they are being edited", () => {
+    const once = withVersionKept(withYours(cardOf(1, 0, song), early), 10);
+    expect(currentVersion(cardOf(1, 0, song))).toBe(0);
+    expect(currentVersion(once)).toBe(1);
+    expect(currentVersion(withVersionMadeCurrent(once, song, 20))).toBe(2);
+    expect(currentVersion(withYours(once, withSectionText(song, 0, "Mid")))).toBeNull();
   });
 });

@@ -206,3 +206,18 @@ export function notesToCopy(asked: CopyAsked, selected: readonly NoteRef[], grid
   const { track, toStartBar, toBeat, times, variation, summary } = asked;
   return { request: { notes: [...selected], gridTicks, track, toStartBar, toBeat, times, variation, summary } };
 }
+
+export const LYRICS_READ_OPERATIONS = ["list", "read"] as const;
+
+export type LyricsReadAsked = { operation: "list" } | { operation: "read"; card: number; version: number };
+
+const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
+
+export function lyricsReadAsked(input: unknown): Checked<LyricsReadAsked> {
+  const { operation, card, version } = fieldsOf(input);
+  if (operation === "list") return { request: { operation } };
+  if (operation !== "read") return lyricsRefused('operation must be "list" or "read".');
+  if (!isWhole(card) || card < 1) return lyricsRefused("card must be a lyrics card's number, as list gives it.");
+  if (!isWhole(version) || version < -1) return lyricsRefused("version must be -1 for the user's current words, 0 for your original, or a saved version's number.");
+  return { request: { operation, card, version } };
+}

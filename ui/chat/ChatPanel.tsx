@@ -8,7 +8,6 @@ import {
   type Hearing,
   type KindOfChangeView,
   type OutsideWork,
-  type Lyrics,
   type LyricsCard,
   type ProjectView,
   type ProposalView,
@@ -59,8 +58,9 @@ import {
   StepList,
 } from "./ChatParts";
 import { useFollowNewest } from "./followNewest";
-import { cardOf, usersLyricsIn, withYours } from "./lyrics";
-import { LyricsCardView } from "./LyricsCardView";
+import { cardOf, lyricsAsText, nextCardId, withCard, withVersionKept, withVersionMadeCurrent, withYours } from "../model/lyrics";
+import { LyricsCards, type LyricsEditing } from "./LyricsCardView";
+import { LyricsList, type LyricsListActions } from "./LyricsList";
 import { EarlierConversation, type KeptFromEarlier } from "./EarlierConversation";
 import { NOTHING_YET, pendingAfter, type Pending } from "./liveReply";
 import { nothing, ProposalCard, type ProposalAnswers } from "./ProposalCard";
@@ -130,12 +130,13 @@ interface CurrentEntryProps {
   onBringBack(id: number): void;
   answers: ProposalAnswers;
   settingsCard(change: SettingsChange): ReactNode;
-  onEditLyrics(entry: number, card: number, yours: Lyrics): void;
+  lyrics: readonly LyricsCard[];
+  lyricsEditing: LyricsEditing;
   onCarryOn: (() => void) | null;
   stillWriting: boolean;
 }
 
-function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBack, answers, settingsCard, onEditLyrics, onCarryOn, stillWriting }: CurrentEntryProps) {
+function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBack, answers, settingsCard, lyrics, lyricsEditing, onCarryOn, stillWriting }: CurrentEntryProps) {
   const { proposal } = entry;
   return (
     <div data-entry className={`chat-entry from-${entry.from}`}>
@@ -152,9 +153,7 @@ function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBac
         />
       )}
       {entry.settings?.map(settingsCard)}
-      {entry.lyrics?.map((card, index) => (
-        <LyricsCardView key={index} card={card} onEdit={(yours) => onEditLyrics(entry.id, index, yours)} />
-      ))}
+      <LyricsCards ids={entry.lyrics} lyrics={lyrics} editing={lyricsEditing} />
       <StepList steps={entry.steps} />
       {entry.offersCarryOn && onCarryOn && (
         <button type="button" className="primary" onClick={onCarryOn}>
@@ -219,7 +218,7 @@ export function ChatPanel({
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const { earlier, earlierOnScreen, storageError, conversationLength, save, forget, editEarlierLyrics } = useSavedConversation({
+  const { earlier, earlierOnScreen, storageError, conversationLength, save, forget, lyrics, changeLyrics } = useSavedConversation({
     bridge,
     entries,
     accepted,
@@ -258,9 +257,11 @@ export function ChatPanel({
   const openProposal = useRef(proposal);
   openProposal.current = proposal;
   const appliedThisAnswer = useRef<SettingsChange[]>([]);
-  const lyricsThisAnswer = useRef<LyricsCard[]>([]);
-  const lyricsAsTheUserHasThem = useRef<Lyrics[]>([]);
-  lyricsAsTheUserHasThem.current = usersLyricsIn([...(earlier ?? []), ...entries]);
+  const lyricsThisAnswer = useRef<number[]>([]);
+  const lyricsNow = useRef<LyricsCard[]>(lyrics);
+  lyricsNow.current = lyrics;
+  const nextLyricsId = useRef(1);
+  const [showingLyrics, setShowingLyrics] = useState(false);
   const carded = useRef(new Set<number>());
   const selectedAsked = useRef<Selected>(NOTHING_SELECTED);
   const gridNow = useRef(grid);
@@ -297,9 +298,15 @@ export function ChatPanel({
         onProposed(project);
       },
       onPicked: (project) => reportProject.current(project),
-      onLyrics: (lyrics) => (lyricsThisAnswer.current = [...lyricsThisAnswer.current, cardOf(lyrics)]),
+      onLyrics: (words) => {
+        const id = Math.max(nextLyricsId.current, nextCardId(lyricsNow.current));
+        nextLyricsId.current = id + 1;
+        changeLyrics((cards) => [...cards, cardOf(id, Date.now(), words)]);
+        lyricsThisAnswer.current = [...lyricsThisAnswer.current, id];
+      },
+      lyricsKept: () => lyricsNow.current,
     });
-  }, [bridge, scales, sounds]);
+  }, [bridge, scales, sounds, changeLyrics]);
 
   const answering = pending !== null;
   const reportBusy = useRef(onBusy);
@@ -322,9 +329,18 @@ export function ChatPanel({
     setEntries((all) => [...all, { id, from, text, ...cards, offersCarryOn, steps }]);
   }
 
-  function editLyrics(entryId: number, card: number, yours: Lyrics) {
-    setEntries((all) => all.map((entry) => (entry.id === entryId ? withYours(entry, card, yours) : entry)));
-  }
+  const lyricsEditing = useMemo(
+    (): LyricsEditing => ({
+      onEdit: (id, yours) => changeLyrics((cards) => withCard(cards, id, (card) => withYours(card, yours))),
+      onKeep: (id) => changeLyrics((cards) => withCard(cards, id, (card) => withVersionKept(card, Date.now()))),
+    }),
+    [changeLyrics],
+  );
+  const lyricsListActions: LyricsListActions = {
+    onMakeCurrent: (id, words) => changeLyrics((cards) => withCard(cards, id, (card) => withVersionMadeCurrent(card, words, Date.now()))),
+    onCopy: (words) => void bridge.copyText(lyricsAsText(words)),
+    onClose: () => setShowingLyrics(false),
+  };
 
   function addCarded(text: string, proposal: ProposalLink) {
     carded.current.add(proposal.id);
@@ -407,7 +423,7 @@ export function ChatPanel({
     setPending(NOTHING_YET);
     try {
       const told = await bridge.chatContext(selectedAsked.current, showing);
-      const context = questionContext({ told, grid: gridLabel(grid), inView, earlierOnScreen, lyrics: lyricsAsTheUserHasThem.current });
+      const context = questionContext({ told, grid: gridLabel(grid), inView, earlierOnScreen, lyrics: lyricsNow.current });
       const setup = { provider, tools, system: SYSTEM_PROMPT };
       const result = await ask(setup, modelHistory.current, withContext(context, question), onEvent, signal);
       modelHistory.current = result.history;
@@ -473,17 +489,20 @@ export function ChatPanel({
         answering={answering}
         onClear={() => setConfirmingClear(true)}
         onChangeKey={changeKey}
+        showingLyrics={showingLyrics}
+        onLyrics={() => setShowingLyrics((showing) => !showing)}
       />
 
       {confirmingClear && <ClearConfirm answering={answering} onClear={clear} onCancel={() => setConfirmingClear(false)} />}
 
-      <div className="chat-messages" ref={listRef}>
+      {showingLyrics && <LyricsList lyrics={lyrics} actions={lyricsListActions} />}
+      <div className="chat-messages" ref={listRef} hidden={showingLyrics}>
         {storageError && (
           <p role="alert" className="chat-entry from-notice">
             {storageError}
           </p>
         )}
-        <EarlierConversation earlier={earlier} kinds={kindsOfChange} kept={keptFromEarlier} onEditLyrics={editEarlierLyrics} />
+        <EarlierConversation earlier={earlier} kinds={kindsOfChange} kept={keptFromEarlier} lyrics={lyrics} editing={lyricsEditing} />
         {earlierOnScreen && <EarlierDivider />}
         {showsEmptyHint(panel) && <EmptyHint />}
         {entries.map((entry) => (
@@ -497,7 +516,8 @@ export function ChatPanel({
             onBringBack={bringBack}
             answers={answers}
             settingsCard={settingsCard}
-            onEditLyrics={editLyrics}
+            lyrics={lyrics}
+            lyricsEditing={lyricsEditing}
             onCarryOn={!answering && entry === entries.at(-1) ? carryOn : null}
             stillWriting={answering}
           />
@@ -509,9 +529,7 @@ export function ChatPanel({
               <ProposalCard kinds={kindsOfChange} open={proposal} accepted={undefined} stillWriting {...answers} />
             )}
             {appliedThisAnswer.current.map(settingsCard)}
-            {lyricsThisAnswer.current.map((card, index) => (
-              <LyricsCardView key={index} card={card} />
-            ))}
+            <LyricsCards ids={lyricsThisAnswer.current} lyrics={lyrics} />
             <StepList steps={pending.steps} />
           </LiveReply>
         )}

@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use saw_core::Session;
-use saw_core::storage::ChatEntry;
+use saw_core::storage::{ChatEntry, LyricsCard};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) enum WhereSaved {
@@ -15,6 +15,18 @@ pub(crate) enum WhereSaved {
 pub(crate) enum ConversationWaits {
     ForFirstSave,
     ForMusicSave,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum ChatHolds {
+    Nothing,
+    Something,
+}
+
+impl ChatHolds {
+    pub(crate) fn of(entries: &[ChatEntry], lyrics: &[LyricsCard]) -> Self {
+        if entries.is_empty() && lyrics.is_empty() { ChatHolds::Nothing } else { ChatHolds::Something }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -49,10 +61,10 @@ impl WhereSaved {
         matches!(self, WhereSaved::NotYetWithAConversationWaiting)
     }
 
-    pub(crate) fn with_conversation_sent(self, conversation: &[ChatEntry]) -> Self {
+    pub(crate) fn with_conversation_sent(self, holds: ChatHolds) -> Self {
         match self {
             WhereSaved::In(folder) => WhereSaved::In(folder),
-            _ if conversation.is_empty() => WhereSaved::NotYet,
+            _ if holds == ChatHolds::Nothing => WhereSaved::NotYet,
             _ => WhereSaved::NotYetWithAConversationWaiting,
         }
     }
@@ -67,13 +79,18 @@ impl From<Option<PathBuf>> for WhereSaved {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use saw_core::storage::Speaker;
+    use saw_core::storage::{Lyrics, Speaker};
     use saw_core::{Command, Project};
 
-    const CLEARED: &[ChatEntry] = &[];
+    const CLEARED: ChatHolds = ChatHolds::Nothing;
 
-    fn a_question() -> Vec<ChatEntry> {
-        vec![ChatEntry::said(Speaker::User, "what is here?")]
+    fn a_question() -> ChatHolds {
+        ChatHolds::of(&[ChatEntry::said(Speaker::User, "what is here?")], &[])
+    }
+
+    fn lyrics_kept_after_clear_chat() -> ChatHolds {
+        let words = Lyrics { title: "Night Line".to_string(), sections: Vec::new() };
+        ChatHolds::of(&[], &[LyricsCard { id: 1, made: 0, claudes: words.clone(), yours: words, versions: Vec::new() }])
     }
 
     fn song() -> PathBuf {
@@ -94,20 +111,26 @@ mod tests {
 
     #[test]
     fn a_conversation_sent_with_no_folder_to_go_to_waits_for_the_first_save() {
-        let waiting = WhereSaved::NotYet.with_conversation_sent(&a_question());
+        let waiting = WhereSaved::NotYet.with_conversation_sent(a_question());
         assert!(waiting.conversation_waiting());
-        assert!(waiting.with_conversation_sent(&a_question()).conversation_waiting());
+        assert!(waiting.with_conversation_sent(a_question()).conversation_waiting());
         assert!(!WhereSaved::NotYet.conversation_waiting());
     }
 
     #[test]
     fn an_empty_conversation_sent_after_clear_chat_no_longer_waits() {
         assert_eq!(WhereSaved::NotYetWithAConversationWaiting.with_conversation_sent(CLEARED), WhereSaved::NotYet);
+        assert_eq!(ChatHolds::of(&[], &[]), CLEARED);
+    }
+
+    #[test]
+    fn lyrics_kept_after_clear_chat_still_wait_for_the_first_save() {
+        assert!(WhereSaved::NotYet.with_conversation_sent(lyrics_kept_after_clear_chat()).conversation_waiting());
     }
 
     #[test]
     fn a_conversation_sent_to_a_saved_project_is_written_there_and_does_not_wait() {
-        assert_eq!(WhereSaved::In(song()).with_conversation_sent(&a_question()), WhereSaved::In(song()));
+        assert_eq!(WhereSaved::In(song()).with_conversation_sent(a_question()), WhereSaved::In(song()));
         assert!(!WhereSaved::In(song()).conversation_waiting());
     }
 

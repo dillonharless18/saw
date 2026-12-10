@@ -263,5 +263,5 @@ pub fn open_chat_beside_no_drums(folder: &std::path::Path) -> Result<saw_core::s
 }
 
 pub fn save_chat(folder: &std::path::Path, entries: &[saw_core::storage::ChatEntry], set_aside: &[saw_core::SetAside]) -> Result<(), saw_core::storage::StorageError> {
-    saw_core::storage::save_chat(folder, entries, set_aside)
+    saw_core::storage::save_chat(folder, entries, &[], set_aside)
 }

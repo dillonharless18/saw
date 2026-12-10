@@ -7,14 +7,19 @@ interface ChatHeaderProps {
   canClear: boolean;
   keyReady: boolean;
   answering: boolean;
+  showingLyrics: boolean;
   onClear(): void;
   onChangeKey(): void;
+  onLyrics(): void;
 }
 
-export function ChatHeader({ canClear, keyReady, answering, onClear, onChangeKey }: ChatHeaderProps) {
+export function ChatHeader({ canClear, keyReady, answering, showingLyrics, onClear, onChangeKey, onLyrics }: ChatHeaderProps) {
   return (
     <header className="chat-header">
       <strong>Claude</strong>
+      <button type="button" className="quiet" aria-pressed={showingLyrics} title="Every lyrics card in the project, with its saved versions" onClick={onLyrics}>
+        Lyrics
+      </button>
       <button
         type="button"
         className="quiet"
@@ -37,8 +42,8 @@ export function ClearConfirm({ answering, onClear, onCancel }: { answering: bool
   return (
     <div role="alertdialog" aria-label="Clear chat" className="chat-confirm">
       <p>
-        Clear the whole conversation? It is removed from the saved project too and cannot be brought back. The music and
-        the undo history are not touched.
+        Clear the whole conversation? It is removed from the saved project too and cannot be brought back. The music, the
+        undo history and the Lyrics list are not touched.
       </p>
       <div className="proposal-actions">
         <button type="button" className="primary" autoFocus disabled={answering} onClick={onClear}>

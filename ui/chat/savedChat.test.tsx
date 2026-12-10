@@ -315,7 +315,7 @@ describe("clearing the chat", () => {
     await screen.findByText("Two takes for you.");
     await user.click(clearButton());
 
-    expect(confirmation()!.textContent).toMatch(/music and the undo history are not touched/);
+    expect(confirmation()!.textContent).toMatch(/music, the undo history and the Lyrics list are not touched/);
     await user.click(within(confirmation()!).getByRole("button", { name: "Cancel" }));
     expect(confirmation()).toBeNull();
     expect(screen.getByText("Two takes for you.")).toBeTruthy();

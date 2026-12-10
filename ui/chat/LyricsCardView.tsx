@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, type FocusEvent } from "react";
 
 import type { Lyrics, LyricsCard } from "../bridge";
-import { isEdited, textOf, withSectionText } from "./lyrics";
+import { cardNumbered, isEdited, textOf, withSectionText } from "../model/lyrics";
 
 type Version = "yours" | "claudes";
 
@@ -25,7 +25,7 @@ function VersionSwitch({ showing, onShow }: { showing: Version; onShow(version: 
   );
 }
 
-function ReadOnlySections({ lyrics }: { lyrics: Lyrics }) {
+export function ReadOnlySections({ lyrics }: { lyrics: Lyrics }) {
   return lyrics.sections.map((section, place) => (
     <section key={place} className="lyrics-section">
       <h4>{section.name}</h4>
@@ -50,17 +50,32 @@ function EditableSections({ lyrics, onEdit }: { lyrics: Lyrics; onEdit(yours: Ly
   ));
 }
 
-interface LyricsCardProps {
-  card: LyricsCard;
-  onEdit?(yours: Lyrics): void;
+export interface LyricsEditing {
+  onEdit(card: number, yours: Lyrics): void;
+  onKeep(card: number): void;
 }
 
-export function LyricsCardView({ card, onEdit }: LyricsCardProps) {
+const focusLeaves = (event: FocusEvent<HTMLElement>) => !event.currentTarget.contains(event.relatedTarget);
+
+interface LyricsCardProps {
+  card: LyricsCard;
+  editing?: LyricsEditing;
+}
+
+export function LyricsCardView({ card, editing }: LyricsCardProps) {
   const [chosen, setChosen] = useState<Version>("yours");
   const edited = isEdited(card);
   const showing = edited ? chosen : "yours";
+  const onEdit = editing && ((yours: Lyrics) => editing.onEdit(card.id, yours));
   return (
-    <div role="group" aria-label="Lyrics" className="lyrics-card">
+    <div
+      role="group"
+      aria-label="Lyrics"
+      className="lyrics-card"
+      onBlur={(event) => {
+        if (editing && focusLeaves(event)) editing.onKeep(card.id);
+      }}
+    >
       <p>
         <strong>{card.yours.title}</strong>
       </p>
@@ -72,4 +87,17 @@ export function LyricsCardView({ card, onEdit }: LyricsCardProps) {
       )}
     </div>
   );
+}
+
+interface LyricsCardsProps {
+  ids: readonly number[] | undefined;
+  lyrics: readonly LyricsCard[];
+  editing?: LyricsEditing;
+}
+
+export function LyricsCards({ ids, lyrics, editing }: LyricsCardsProps) {
+  return ids?.map((id) => {
+    const card = cardNumbered(lyrics, id);
+    return card && <LyricsCardView key={id} card={card} editing={editing} />;
+  });
 }

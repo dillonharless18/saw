@@ -738,7 +738,7 @@ mod chat {
     use std::time::{Duration, SystemTime};
 
     use common::QUARTER;
-    use saw_core::storage::{ChatEntry, Lyrics, LyricsCard, LyricsSection, PastKindOfChange, PastProposal, PastSettingsChange, PastTrackChange, Speaker};
+    use saw_core::storage::{ChatEntry, Lyrics, LyricsCard, LyricsSection, LyricsVersion, PastKindOfChange, PastProposal, PastSettingsChange, PastTrackChange, Speaker};
     use saw_core::{SetAside, Transform, TransformTarget};
 
     fn kind(kind: &str, notes: u32) -> PastKindOfChange {
@@ -795,7 +795,7 @@ mod chat {
         let folder = song_folder("chat-text");
         common::save_chat(&folder, &conversation_with_every_kind_of_entry_and_card(), &[]).unwrap();
         let text = fs::read_to_string(folder.join("chat.json")).unwrap();
-        assert!(text.starts_with("{\n  \"format\": \"saw-chat\",\n  \"version\": 3,\n"), "{text}");
+        assert!(text.starts_with("{\n  \"format\": \"saw-chat\",\n  \"version\": 4,\n"), "{text}");
         assert!(text.contains("\"from\": \"user\""), "{text}");
         assert!(text.contains("\"outcome\": \"accepted\""), "{text}");
         assert!(text.contains("\"outcome\": \"discarded\""), "{text}");
@@ -885,21 +885,83 @@ mod chat {
         Lyrics { title: title.to_string(), sections: vec![section("Verse", &["Late train home", ""]), section("Chorus", chorus)] }
     }
 
-    fn a_reply_with_lyrics_the_user_edited() -> ChatEntry {
-        let card = LyricsCard { claudes: lyrics("Night Line", &["Hold on"]), yours: lyrics("Night Line", &["Hold on, “hold” on"]) };
-        ChatEntry { lyrics: vec![card], ..says(Speaker::Claude, "Here are some words.") }
+    fn kept(id: u32, made: u64, claudes: Lyrics, versions: &[(u64, Lyrics)]) -> LyricsCard {
+        let versions: Vec<LyricsVersion> = versions.iter().map(|(saved, lyrics)| LyricsVersion { saved: *saved, lyrics: lyrics.clone() }).collect();
+        let yours = versions.last().map_or_else(|| claudes.clone(), |version| version.lyrics.clone());
+        LyricsCard { id, made, claudes, yours, versions }
+    }
+
+    fn lyrics_edited_twice() -> LyricsCard {
+        let edits = [(1_765_400_000_000, lyrics("Night Line", &["Hold on, “hold” on"])), (1_765_400_060_000, lyrics("Night Line", &["Hold on tight"]))];
+        kept(7, 1_765_399_000_000, lyrics("Night Line", &["Hold on"]), &edits)
+    }
+
+    fn a_reply_showing_lyrics(id: u32) -> ChatEntry {
+        ChatEntry { lyrics: vec![id], ..says(Speaker::Claude, "Here are some words.") }
     }
 
     #[test]
-    fn a_lyrics_card_is_saved_with_claudes_words_and_the_users_and_comes_back() {
+    fn the_projects_lyrics_are_saved_with_every_version_and_come_back() {
         let folder = song_folder("chat-lyrics");
         let mut conversation = conversation_with_every_kind_of_entry_and_card();
-        conversation.push(a_reply_with_lyrics_the_user_edited());
+        conversation.push(a_reply_showing_lyrics(7));
+        let lyrics = [lyrics_edited_twice(), kept(8, 1_765_401_000_000, lyrics("Day Line", &["Let go"]), &[])];
 
-        common::save_chat(&folder, &conversation, &[]).unwrap();
+        storage::save_chat(&folder, &conversation, &lyrics, &[]).unwrap();
 
         assert!(fs::read_to_string(folder.join("chat.json")).unwrap().contains("\"Hold on, “hold” on\""));
-        assert_eq!(common::open_chat_beside_no_drums(&folder).unwrap().entries, conversation);
+        let opened = common::open_chat_beside_no_drums(&folder).unwrap();
+        assert_eq!((opened.entries, opened.lyrics), (conversation, lyrics.to_vec()));
+    }
+
+    #[test]
+    fn the_lyrics_stay_when_the_conversation_is_cleared() {
+        let folder = song_folder("chat-lyrics-cleared");
+        storage::save_chat(&folder, &[a_reply_showing_lyrics(7)], &[lyrics_edited_twice()], &[]).unwrap();
+
+        storage::save_chat(&folder, &[], &[lyrics_edited_twice()], &[]).unwrap();
+
+        let opened = common::open_chat_beside_no_drums(&folder).unwrap();
+        assert_eq!((opened.entries, opened.lyrics), (Vec::new(), vec![lyrics_edited_twice()]));
+    }
+
+    #[test]
+    fn two_lyrics_cards_with_one_number_are_not_saved_and_not_opened() {
+        let folder = song_folder("chat-lyrics-twice");
+        let twice = [lyrics_edited_twice(), lyrics_edited_twice()];
+
+        let error = storage::save_chat(&folder, &[], &twice, &[]).unwrap_err();
+        assert!(error.to_string().contains("two lyrics cards have the same number"), "{error}");
+
+        let file = json!({ "format": "saw-chat", "version": 4, "entries": [], "lyrics": twice });
+        chat_file_written_as(&folder, &serde_json::to_string(&file).unwrap());
+        let error = common::open_chat_beside_no_drums(&folder).unwrap_err();
+        assert!(error.to_string().contains("two lyrics cards have the same number"), "{error}");
+    }
+
+    #[test]
+    fn lyrics_cards_kept_in_a_version_3_chat_file_join_the_projects_lyrics_with_the_users_edit_as_a_version() {
+        let folder = song_folder("chat-v3-lyrics");
+        let claudes = lyrics("Night Line", &["Hold on"]);
+        let yours = lyrics("Night Line", &["Hold on, “hold” on"]);
+        let unedited = lyrics("Day Line", &["Let go"]);
+        let card = |claudes: &Lyrics, yours: &Lyrics| json!({ "claudes": claudes, "yours": yours });
+        let entries = json!([
+            { "from": "user", "text": "words please" },
+            { "from": "claude", "text": "Two goes.", "lyrics": [card(&claudes, &yours), card(&unedited, &unedited)] },
+        ]);
+        chat_file_written_as(&folder, &serde_json::to_string(&json!({ "format": "saw-chat", "version": 3, "entries": entries })).unwrap());
+
+        let opened = common::open_chat_beside_no_drums(&folder).unwrap();
+
+        assert_eq!(opened.entries[1].lyrics, [1, 2]);
+        let made = opened.lyrics[0].made;
+        assert!(made > 1_765_000_000_000);
+        let edit = LyricsVersion { saved: made, lyrics: yours.clone() };
+        assert_eq!(
+            opened.lyrics,
+            [LyricsCard { id: 1, made, claudes, yours, versions: vec![edit] }, LyricsCard { id: 2, made, claudes: unedited.clone(), yours: unedited, versions: Vec::new() }]
+        );
     }
 
     #[test]
@@ -911,22 +973,26 @@ mod chat {
 
         assert!(!opened.entries.is_empty());
         assert!(opened.entries.iter().all(|entry| entry.lyrics.is_empty()));
+        assert!(opened.lyrics.is_empty());
     }
 
     #[test]
-    fn each_line_of_lyrics_counts_toward_what_a_chat_file_may_hold() {
+    fn each_line_of_every_version_of_the_lyrics_counts_toward_what_a_chat_file_may_hold() {
         let folder = song_folder("chat-too-many-lyrics");
-        let the_entry_card_and_two_sections_twice = 1 + 1 + 4;
+        let the_card_and_two_sections_three_times = 1 + 2 * 3 + 1;
         let lines_of = |count: usize| {
             let lines: Vec<String> = vec![String::new(); count];
             let words = Lyrics { title: String::new(), sections: vec![LyricsSection { name: String::new(), lines }, LyricsSection { name: String::new(), lines: Vec::new() }] };
-            vec![ChatEntry { lyrics: vec![LyricsCard { claudes: words.clone(), yours: words }], ..says(Speaker::Claude, "") }]
+            [kept(1, 0, words.clone(), &[(0, words)])]
         };
-        let most = (storage::MAX_CHAT_ITEMS - the_entry_card_and_two_sections_twice) / 2;
-        written_by_hand(&folder, &lines_of(most));
+        let most = (storage::MAX_CHAT_ITEMS - the_card_and_two_sections_three_times) / 3;
+        storage::save_chat(&folder, &[], &lines_of(most), &[]).unwrap();
         assert!(common::open_chat_beside_no_drums(&folder).is_ok());
 
-        written_by_hand(&folder, &lines_of(most + 1));
+        let error = storage::save_chat(&folder, &[], &lines_of(most + 1), &[]).unwrap_err();
+        assert!(error.to_string().contains("holds more than the 50000"), "{error}");
+        let file = json!({ "format": "saw-chat", "version": 4, "entries": [], "lyrics": lines_of(most + 1) });
+        chat_file_written_as(&folder, &serde_json::to_string(&file).unwrap());
         assert_eq!(common::open_chat_beside_no_drums(&folder).unwrap_err().to_string(), HELD);
     }
 
@@ -976,18 +1042,24 @@ mod chat {
         let folder = song_folder("chat-bytes");
         let kept = kept_for_the_fixture();
         common::save_chat(&folder, &conversation_with_a_card_whose_proposal_is_kept(&kept), &kept).unwrap();
-        assert_eq!(fs::read_to_string(folder.join("chat.json")).unwrap(), include_str!("../fixtures/chat-v3.json"));
+        assert_eq!(fs::read_to_string(folder.join("chat.json")).unwrap(), include_str!("../fixtures/chat-v4.json"));
     }
 
     #[test]
-    fn a_version_2_chat_file_opens_as_version_3_holds_it() {
-        let [v2, v3] = [("chat-v2-same", include_str!("../fixtures/chat-v2.json")), ("chat-v3-same", include_str!("../fixtures/chat-v3.json"))].map(|(test, text)| {
+    fn version_2_and_3_chat_files_open_as_version_4_holds_them() {
+        let [v2, v3, v4] = [
+            ("chat-v2-same", include_str!("../fixtures/chat-v2.json")),
+            ("chat-v3-same", include_str!("../fixtures/chat-v3.json")),
+            ("chat-v4-same", include_str!("../fixtures/chat-v4.json")),
+        ]
+        .map(|(test, text)| {
             let folder = song_folder(test);
             fs::create_dir_all(&folder).unwrap();
             fs::write(folder.join("chat.json"), text).unwrap();
             common::open_chat_beside_no_drums(&folder).unwrap()
         });
-        assert_eq!(v2, v3);
+        assert_eq!(v2, v4);
+        assert_eq!(v3, v4);
     }
 
     fn chat_file_written_as(folder: &Path, text: &str) {
@@ -1048,10 +1120,10 @@ mod chat {
 
     #[test]
     fn a_chat_file_from_a_newer_saw_is_refused_with_the_newer_version_words() {
-        let error = opened_from("chat-version-4", r#"{"format": "saw-chat", "version": 4, "entries": []}"#).unwrap_err();
+        let error = opened_from("chat-version-5", r#"{"format": "saw-chat", "version": 5, "entries": []}"#).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "it was made by a newer version of SAW (file format 4; this version reads up to 3)"
+            "it was made by a newer version of SAW (file format 5; this version reads up to 4)"
         );
     }
 
@@ -1150,8 +1222,8 @@ mod chat {
             "it is damaged: the chat file is not a SAW chat file"
         );
         assert_eq!(
-            with_file(r#"{"format": "saw-chat", "version": 4, "entries": "whatever"}"#),
-            StorageError::NewerVersion { found: 4, supported: 3 }
+            with_file(r#"{"format": "saw-chat", "version": 5, "entries": "whatever"}"#),
+            StorageError::NewerVersion { found: 5, supported: 4 }
         );
         let odd = with_file(r#"{"format": "saw-chat", "version": 1, "entries": [{"from": "nobody", "text": "hi"}]}"#);
         assert!(odd.to_string().starts_with("it is damaged: the chat file is not laid out as expected ("), "{odd}");

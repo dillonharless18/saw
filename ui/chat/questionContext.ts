@@ -1,5 +1,5 @@
-import type { Lyrics } from "../bridge";
-import { lyricsContext } from "./lyrics";
+import type { LyricsCard } from "../bridge";
+import { lyricsContext } from "../model/lyrics";
 import { EARLIER_CONVERSATION_NOTE } from "./systemPrompt";
 
 export interface WhatTheAppKnows {
@@ -7,7 +7,7 @@ export interface WhatTheAppKnows {
   grid: string;
   inView: string | null;
   earlierOnScreen: boolean;
-  lyrics: readonly Lyrics[];
+  lyrics: readonly LyricsCard[];
 }
 
 export function questionContext({ told, grid, inView, earlierOnScreen, lyrics }: WhatTheAppKnows): string {

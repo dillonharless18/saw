@@ -1,8 +1,8 @@
 import { memo } from "react";
 
-import type { KindOfChangeView, Lyrics, PastProposal, SavedChatEntry, SetAsideView } from "../bridge";
+import type { KindOfChangeView, LyricsCard, PastProposal, SavedChatEntry, SetAsideView } from "../bridge";
 import { closedCardOf, howAccepted, NOT_KEPT, pastStanding, type ClosedCard, type KeptCards } from "./entries";
-import { LyricsCardView } from "./LyricsCardView";
+import { LyricsCards, type LyricsEditing } from "./LyricsCardView";
 import { NO_ANSWERS, nothing, ProposalCard } from "./ProposalCard";
 import { StepList } from "./ChatParts";
 import { SettingsCard } from "./SettingsCard";
@@ -17,16 +17,15 @@ const closedCardFor = (proposal: PastProposal, kept: KeptFromEarlier): ClosedCar
 const bringBackFor = (proposal: PastProposal, kept: KeptFromEarlier) =>
   proposal.outcome === "setaside" ? () => kept.onBringBack(proposal.id) : nothing;
 
-export type EditEarlierLyrics = (entry: number, card: number, yours: Lyrics) => void;
-
 interface EarlierEntryProps {
   entry: SavedChatEntry;
   kinds: readonly KindOfChangeView[];
   kept: KeptFromEarlier;
-  onEditLyrics(card: number, yours: Lyrics): void;
+  lyrics: readonly LyricsCard[];
+  editing: LyricsEditing;
 }
 
-function EarlierEntry({ entry, kinds, kept, onEditLyrics }: EarlierEntryProps) {
+function EarlierEntry({ entry, kinds, kept, lyrics, editing }: EarlierEntryProps) {
   const { proposal } = entry;
   return (
     <div data-entry className={`chat-entry from-${entry.from} is-earlier`}>
@@ -45,9 +44,7 @@ function EarlierEntry({ entry, kinds, kept, onEditLyrics }: EarlierEntryProps) {
       {entry.settings?.map((change, index) => (
         <SettingsCard key={index} change={change} standing={pastStanding(change)} onUndo={nothing} />
       ))}
-      {entry.lyrics?.map((card, index) => (
-        <LyricsCardView key={index} card={card} onEdit={(yours) => onEditLyrics(index, yours)} />
-      ))}
+      <LyricsCards ids={entry.lyrics} lyrics={lyrics} editing={editing} />
       <StepList steps={entry.steps} />
     </div>
   );
@@ -57,7 +54,8 @@ interface EarlierProps {
   earlier: SavedChatEntry[] | null;
   kinds: readonly KindOfChangeView[];
   kept: KeptFromEarlier;
-  onEditLyrics: EditEarlierLyrics;
+  lyrics: readonly LyricsCard[];
+  editing: LyricsEditing;
 }
 
 export const sameKinds = (a: readonly KindOfChangeView[], b: readonly KindOfChangeView[]) =>
@@ -72,10 +70,9 @@ const unchanged = (before: EarlierProps, after: EarlierProps) =>
   before.earlier === after.earlier &&
   sameKinds(before.kinds, after.kinds) &&
   sameKept(before.kept, after.kept) &&
-  before.onEditLyrics === after.onEditLyrics;
+  before.lyrics === after.lyrics &&
+  before.editing === after.editing;
 
-export const EarlierConversation = memo(function EarlierConversation({ earlier, kinds, kept, onEditLyrics }: EarlierProps) {
-  return earlier?.map((entry, index) => (
-    <EarlierEntry key={index} entry={entry} kinds={kinds} kept={kept} onEditLyrics={(card, yours) => onEditLyrics(index, card, yours)} />
-  ));
+export const EarlierConversation = memo(function EarlierConversation({ earlier, kinds, kept, lyrics, editing }: EarlierProps) {
+  return earlier?.map((entry, index) => <EarlierEntry key={index} entry={entry} kinds={kinds} kept={kept} lyrics={lyrics} editing={editing} />);
 }, unchanged);

@@ -1627,6 +1627,7 @@ describe("every tool the model is offered", () => {
     onBroughtBack: () => {},
     onPicked: () => {},
     onLyrics: () => {},
+    lyricsKept: () => [],
   });
 
   it("ends with the tool for proposals set aside", () => {
@@ -2657,7 +2658,7 @@ describe("the set_aside_proposals tool", () => {
     const { bridge, setAside, broughtBack } = tool();
     bridge.savedAs = "Song";
     await setAsideTwice(bridge);
-    await bridge.saveChat([]);
+    await bridge.saveChat([], []);
     bridge.pickedInOpenPanel = { name: "Waltz", project: bridge.demo };
     await bridge.openProject();
     expect(await setAside.run(LIST)).toBe("No proposals are set aside.");

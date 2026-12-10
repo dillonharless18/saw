@@ -386,9 +386,9 @@ describe("a conversation in a never-saved project", () => {
     const { bridge, user } = await talkedTo((b) => (b.pickedInOpenPanel = waltz));
     await untilShownAsEdited();
     const saveChat = bridge.saveChat;
-    bridge.saveChat = async (entries) => {
+    bridge.saveChat = async (entries, lyrics) => {
       if (bridge.savedAs !== null) throw "The conversation could not be saved: it could not be written: the disk is full";
-      return saveChat(entries);
+      return saveChat(entries, lyrics);
     };
     await user.keyboard(OPEN);
     await answer(user, "Save");
@@ -452,8 +452,8 @@ describe("a conversation in a never-saved project", () => {
     const answers: (() => void)[] = [];
     const { bridge, user } = await renderApp(project, () => {}, [says(REPLY)]);
     const saveChat = bridge.saveChat;
-    bridge.saveChat = (entries) =>
-      new Promise<ChatSaved>((resolve) => answers.push(() => void saveChat(entries).then(resolve)));
+    bridge.saveChat = (entries, lyrics) =>
+      new Promise<ChatSaved>((resolve) => answers.push(() => void saveChat(entries, lyrics).then(resolve)));
     await askClaude(user, QUESTION, REPLY);
     await user.click(screen.getByRole("button", { name: "Clear chat" }));
     await user.click(within(screen.getByRole("alertdialog", { name: "Clear chat" })).getByRole("button", { name: "Clear" }));
@@ -485,8 +485,8 @@ describe("a conversation in a never-saved project", () => {
     const answers: (() => void)[] = [];
     const { bridge, user } = await renderApp(project, () => {}, [says(REPLY)]);
     const saveChat = bridge.saveChat;
-    bridge.saveChat = (entries) =>
-      new Promise<ChatSaved>((resolve) => answers.push(() => void saveChat(entries).then(resolve)));
+    bridge.saveChat = (entries, lyrics) =>
+      new Promise<ChatSaved>((resolve) => answers.push(() => void saveChat(entries, lyrics).then(resolve)));
     await askClaude(user, QUESTION, REPLY);
     await user.keyboard(NEW);
     await user.click(within(newDialog()!).getByRole("button", { name: "Create" }));

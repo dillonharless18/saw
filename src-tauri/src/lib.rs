@@ -1464,6 +1464,7 @@ pub fn run() {
             waveforms::audio_peaks,
             files::load_chat,
             files::save_chat,
+            files::load_lyrics,
             files::launch_notice,
             files::set_window_title,
             quit::quit,

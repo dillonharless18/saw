@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import type { Lyrics, SavedChatEntry } from "../bridge";
+import type { Lyrics, LyricsCard, SavedChatEntry } from "../bridge";
+import { cardOf } from "../model/lyrics";
 import type { ModelRequest, ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
@@ -143,20 +144,26 @@ describe("lyrics saved with the chat", () => {
   it("saves each card with Claude's words and the user's edits", async () => {
     const { bridge, user } = await renderApp([asks(proposing(nightLine)), says("Here are some words.")]);
     const card = await askForLyrics(user);
-    await waitFor(() => expect(bridge.chats[SONG]?.[1].lyrics).toEqual([{ claudes: nightLine, yours: nightLine }]));
+    await waitFor(() => expect(bridge.chats[SONG]?.[1].lyrics).toEqual([1]));
+    expect(bridge.lyricsIn[SONG]).toMatchObject([{ id: 1, claudes: nightLine, yours: nightLine }]);
 
     await editTheChorus(user, card);
 
-    await waitFor(() => expect(bridge.chats[SONG][1].lyrics).toEqual([{ claudes: nightLine, yours: editedChorus }]));
+    await waitFor(() => expect(bridge.lyricsIn[SONG]).toMatchObject([{ id: 1, claudes: nightLine, yours: editedChorus }]));
   });
 
   const earlier: SavedChatEntry[] = [
     { from: "user", text: "write a verse and chorus" },
-    { from: "claude", text: "Here are some words.", lyrics: [{ claudes: nightLine, yours: editedChorus }] },
+    { from: "claude", text: "Here are some words.", lyrics: [1] },
   ];
+  const keptEarlier: LyricsCard[] = [{ ...cardOf(1, 0, nightLine), yours: editedChorus }];
+  const reopened = (fake: Fake) => {
+    fake.chats[SONG] = earlier;
+    fake.lyricsIn[SONG] = keptEarlier;
+  };
 
   it("reopens a card with the user's edits, Claude's original a switch away, and still editable", async () => {
-    const { bridge, user } = await renderApp([], (fake) => (fake.chats[SONG] = earlier));
+    const { bridge, user } = await renderApp([], reopened);
     const [card] = await screen.findAllByRole("group", { name: "Lyrics" });
     expect(box(card, "Chorus").value).toBe("Hold on\nHold on tonight");
 
@@ -165,12 +172,12 @@ describe("lyrics saved with the chat", () => {
     await user.click(yours(card)!);
 
     await user.type(box(card, "Verse"), "s");
-    await waitFor(() => expect(bridge.chats[SONG][1].lyrics?.[0].yours.sections[0].lines).toEqual(["Late train home", "Window lights"]));
-    expect(bridge.chats[SONG][1].lyrics?.[0].claudes).toEqual(nightLine);
+    await waitFor(() => expect(bridge.lyricsIn[SONG][0].yours.sections[0].lines).toEqual(["Late train home", "Window lights"]));
+    expect(bridge.lyricsIn[SONG][0].claudes).toEqual(nightLine);
   });
 
   it("gives Claude a reopened card as the user has it", async () => {
-    const { provider, user } = await renderApp([says("Sure.")], (fake) => (fake.chats[SONG] = earlier));
+    const { provider, user } = await renderApp([says("Sure.")], reopened);
     await askClaude(user, "make the chorus punchier", "Sure.");
 
     expect(lastQuestion(provider.requests[0])).toContain("Hold on tonight");

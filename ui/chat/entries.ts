@@ -1,4 +1,4 @@
-import type { LyricsCard, OutsideWork, PastProposal, PastSettingsChange, PickRow, ProposalView, SavedChatEntry, SetAsideView, TrackId, TrackRow, WhySetAside } from "../bridge";
+import type { OutsideWork, PastProposal, PastSettingsChange, PickRow, ProposalView, SavedChatEntry, SetAsideView, TrackId, TrackRow, WhySetAside } from "../bridge";
 
 export type Speaker = SavedChatEntry["from"];
 
@@ -29,7 +29,7 @@ export interface AcceptedCard {
 export interface Cards {
   proposal?: ProposalLink;
   settings?: SettingsChange[];
-  lyrics?: LyricsCard[];
+  lyrics?: number[];
 }
 
 export interface Entry extends Cards {
@@ -44,7 +44,7 @@ export interface Entry extends Cards {
 export interface UnclaimedCards {
   written: ProposalLink | null;
   applied: SettingsChange[];
-  lyrics: LyricsCard[];
+  lyrics: number[];
 }
 
 export const NOTHING_UNCLAIMED: UnclaimedCards = { written: null, applied: [], lyrics: [] };
@@ -242,9 +242,9 @@ export const whatIsKeptWithTheChat = (open: ProposalView | null, setAside: reado
 
 export type WhenToWrite = "onceLoaded" | "notNow" | "now";
 
-export function whenToWrite(loaded: boolean, unreadable: boolean, conversationLength: number): WhenToWrite {
+export function whenToWrite(loaded: boolean, unreadable: boolean, itemsHeld: number): WhenToWrite {
   if (!loaded) return "onceLoaded";
-  return unreadable && conversationLength === 0 ? "notNow" : "now";
+  return unreadable && itemsHeld === 0 ? "notNow" : "now";
 }
 
 export const fromTheApp = (app: string) => `From ${app}`;

@@ -266,7 +266,7 @@ export interface SavedChatEntry {
   settings?: PastSettingsChange[];
   steps?: string[];
   app?: string;
-  lyrics?: LyricsCard[];
+  lyrics?: number[];
 }
 
 export interface LyricsSection {
@@ -279,9 +279,17 @@ export interface Lyrics {
   sections: LyricsSection[];
 }
 
+export interface LyricsVersion {
+  saved: number;
+  lyrics: Lyrics;
+}
+
 export interface LyricsCard {
+  id: number;
+  made: number;
   claudes: Lyrics;
   yours: Lyrics;
+  versions: LyricsVersion[];
 }
 
 export type PastProposal =
@@ -602,7 +610,9 @@ export interface Bridge {
   importAudio(pick: AudioPick, trackId: TrackId | null, bar: number): Promise<EditResult>;
   audioPeaks(fileKey: AudioFileKey): Promise<PeaksView | null>;
   loadChat(): Promise<SavedChatEntry[]>;
-  saveChat(entries: SavedChatEntry[]): Promise<ChatSaved>;
+  loadLyrics(): Promise<LyricsCard[]>;
+  saveChat(entries: SavedChatEntry[], lyrics: LyricsCard[]): Promise<ChatSaved>;
+  copyText(text: string): Promise<void>;
   launchNotice(): Promise<string | null>;
   setWindowTitle(title: string): Promise<void>;
   quit(): Promise<void>;
@@ -728,7 +738,9 @@ export const tauriBridge: Bridge = {
   importAudio: (pick, trackId, bar) => invoke<EditResult>("import_audio", { pick, trackId, bar }),
   audioPeaks: (fileKey) => invoke<PeaksView | null>("audio_peaks", { fileKey }),
   loadChat: () => invoke<SavedChatEntry[]>("load_chat"),
-  saveChat: (entries) => invoke<ChatSaved>("save_chat", { entries }),
+  loadLyrics: () => invoke<LyricsCard[]>("load_lyrics"),
+  saveChat: (entries, lyrics) => invoke<ChatSaved>("save_chat", { entries, lyrics }),
+  copyText: (text) => navigator.clipboard.writeText(text),
   launchNotice: () => invoke<string | null>("launch_notice"),
   setWindowTitle: (title) => invoke<void>("set_window_title", { title }),
   quit: () => invoke<void>("quit"),

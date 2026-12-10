@@ -47,10 +47,8 @@ describe("which cards a message carries", () => {
   });
 
   it("gives Claude's reply the lyrics cards it proposed while answering", () => {
-    const words = { title: "Night Line", sections: [{ name: "Chorus", lines: ["Hold on"] }] };
-    const card = { claudes: words, yours: words };
-    expect(claimCards("claude", { ...NOTHING_UNCLAIMED, lyrics: [card] }, new Set())).toEqual({
-      cards: { proposal: undefined, settings: undefined, lyrics: [card] },
+    expect(claimCards("claude", { ...NOTHING_UNCLAIMED, lyrics: [3, 4] }, new Set())).toEqual({
+      cards: { proposal: undefined, settings: undefined, lyrics: [3, 4] },
       left: NOTHING_UNCLAIMED,
     });
   });

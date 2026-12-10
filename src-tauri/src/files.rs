@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use saw_core::storage::{self, ChatEntry, StorageError, UNTITLED};
+use saw_core::storage::{self, ChatEntry, LyricsCard, StorageError, UNTITLED};
 use saw_core::{Project, SavePoint, Session, SetAside, missing_audio_notice};
 use saw_engine::{AudioPool, audio_files, audio_missing, grouped_by_file};
 use serde::Serialize;
@@ -10,7 +10,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::menus;
-use crate::where_saved::{ConversationWaits, Music, WhereSaved};
+use crate::where_saved::{ChatHolds, ConversationWaits, Music, WhereSaved};
 use crate::{AppState, ProjectView, lock, replace_session};
 
 #[cfg(test)]
@@ -267,6 +267,15 @@ pub(crate) fn load_chat(state: tauri::State<'_, AppState>) -> Result<Vec<ChatEnt
     storage::open_chat(&folder, &kit_tracks).map(|saved| saved.entries).map_err(|e| chat_not_shown_words(&e))
 }
 
+#[tauri::command]
+pub(crate) fn load_lyrics(state: tauri::State<'_, AppState>) -> Result<Vec<LyricsCard>, String> {
+    let Some(folder) = known_folder(&state)? else {
+        return Ok(Vec::new());
+    };
+    let kit_tracks = lock(&state.session, "session")?.project().kit_tracks();
+    storage::open_chat(&folder, &kit_tracks).map(|saved| saved.lyrics).map_err(|e| chat_not_shown_words(&e))
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum ChatSaved {
@@ -285,12 +294,12 @@ impl From<ConversationWaits> for ChatSaved {
 }
 
 #[tauri::command]
-pub(crate) fn save_chat(state: tauri::State<'_, AppState>, entries: Vec<ChatEntry>) -> Result<ChatSaved, String> {
-    let chat = match where_the_conversation_sent_goes(&state, &entries)? {
+pub(crate) fn save_chat(state: tauri::State<'_, AppState>, entries: Vec<ChatEntry>, lyrics: Vec<LyricsCard>) -> Result<ChatSaved, String> {
+    let chat = match where_the_conversation_sent_goes(&state, ChatHolds::of(&entries, &lyrics))? {
         Ok(chat) => chat,
         Err(waits) => return Ok(waits.into()),
     };
-    chat.write(&entries)?;
+    chat.write(&entries, &lyrics)?;
     Ok(ChatSaved::Written)
 }
 
@@ -305,18 +314,18 @@ impl ChatToWrite {
         Ok(ChatToWrite { folder, kept: session.set_aside_to_save(now) })
     }
 
-    fn write(&self, entries: &[ChatEntry]) -> Result<(), String> {
-        storage::save_chat(&self.folder, entries, &self.kept).map_err(|e| chat_not_saved_words(&e))
+    fn write(&self, entries: &[ChatEntry], lyrics: &[LyricsCard]) -> Result<(), String> {
+        storage::save_chat(&self.folder, entries, lyrics, &self.kept).map_err(|e| chat_not_saved_words(&e))
     }
 }
 
 fn where_the_conversation_sent_goes(
     state: &AppState,
-    conversation: &[ChatEntry],
+    holds: ChatHolds,
 ) -> Result<Result<ChatToWrite, ConversationWaits>, String> {
     let session = lock(&state.session, "session")?;
     let mut where_saved = lock(&state.where_saved, "where saved")?;
-    *where_saved = std::mem::take(&mut *where_saved).with_conversation_sent(conversation);
+    *where_saved = std::mem::take(&mut *where_saved).with_conversation_sent(holds);
     Ok(ChatToWrite::of(&session, &where_saved, SystemTime::now()))
 }
 
@@ -722,7 +731,7 @@ mod tests {
 
     fn written_from(session: &Session, folder: &Path, entries: &[ChatEntry]) {
         let saved = WhereSaved::In(folder.to_path_buf());
-        ChatToWrite::of(session, &saved, SystemTime::now()).expect("the music is saved").write(entries).unwrap();
+        ChatToWrite::of(session, &saved, SystemTime::now()).expect("the music is saved").write(entries, &[]).unwrap();
     }
 
     #[test]

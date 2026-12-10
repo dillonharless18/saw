@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -1705,7 +1706,7 @@ pub fn forget_last(marker: &Path) {
 
 pub const CHAT_FILE: &str = "chat.json";
 
-const CHAT_VERSION: u64 = 3;
+const CHAT_VERSION: u64 = 4;
 
 const CHAT_KIND: FileKind = FileKind {
     called: "chat file",
@@ -1737,7 +1738,7 @@ pub struct ChatEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub lyrics: Vec<LyricsCard>,
+    pub lyrics: Vec<u32>,
 }
 
 impl ChatEntry {
@@ -1748,8 +1749,18 @@ impl ChatEntry {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LyricsCard {
+    pub id: u32,
+    pub made: u64,
     pub claudes: Lyrics,
     pub yours: Lyrics,
+    #[serde(default)]
+    pub versions: Vec<LyricsVersion>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LyricsVersion {
+    pub saved: u64,
+    pub lyrics: Lyrics,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1766,7 +1777,8 @@ pub struct LyricsSection {
 
 impl LyricsCard {
     fn items(&self) -> usize {
-        1 + self.claudes.items() + self.yours.items()
+        let versions: usize = self.versions.iter().map(|version| 1 + version.lyrics.items()).sum();
+        1 + self.claudes.items() + self.yours.items() + versions
     }
 }
 
@@ -1774,6 +1786,85 @@ impl Lyrics {
     fn items(&self) -> usize {
         self.sections.iter().map(|section| 1 + section.lines.len()).sum()
     }
+}
+
+fn items_in_lyrics(lyrics: &[LyricsCard]) -> usize {
+    lyrics.iter().map(LyricsCard::items).sum()
+}
+
+#[derive(Deserialize)]
+struct LyricsCardBeforeHistory {
+    claudes: Lyrics,
+    yours: Lyrics,
+}
+
+impl LyricsCardBeforeHistory {
+    fn kept_as(self, id: u32, made: u64) -> LyricsCard {
+        let edited = self.yours != self.claudes;
+        let versions = if edited { vec![LyricsVersion { saved: made, lyrics: self.yours.clone() }] } else { Vec::new() };
+        LyricsCard { id, made, claudes: self.claudes, yours: self.yours, versions }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum EntryLyricsFile {
+    Kept(Vec<u32>),
+    BeforeHistory(Vec<LyricsCardBeforeHistory>),
+}
+
+impl Default for EntryLyricsFile {
+    fn default() -> Self {
+        EntryLyricsFile::Kept(Vec::new())
+    }
+}
+
+#[derive(Deserialize)]
+struct ChatEntryFile {
+    from: Speaker,
+    text: String,
+    #[serde(default)]
+    proposal: Option<PastProposal>,
+    #[serde(default)]
+    settings: Vec<PastSettingsChange>,
+    #[serde(default)]
+    steps: Vec<String>,
+    #[serde(default)]
+    app: Option<String>,
+    #[serde(default)]
+    lyrics: EntryLyricsFile,
+}
+
+fn lyrics_lifted_from_entries(entries: Vec<ChatEntryFile>, mut lyrics: Vec<LyricsCard>, made: u64) -> (Vec<ChatEntry>, Vec<LyricsCard>) {
+    let mut next_id = lyrics.iter().map(|card| card.id).max().map_or(1, |id| id.saturating_add(1));
+    let entries = entries
+        .into_iter()
+        .map(|file| {
+            let ids = match file.lyrics {
+                EntryLyricsFile::Kept(ids) => ids,
+                EntryLyricsFile::BeforeHistory(cards) => cards
+                    .into_iter()
+                    .map(|card| {
+                        let id = next_id;
+                        next_id = next_id.saturating_add(1);
+                        lyrics.push(card.kept_as(id, made));
+                        id
+                    })
+                    .collect(),
+            };
+            ChatEntry { from: file.from, text: file.text, proposal: file.proposal, settings: file.settings, steps: file.steps, app: file.app, lyrics: ids }
+        })
+        .collect();
+    (entries, lyrics)
+}
+
+fn has_a_number_twice(lyrics: &[LyricsCard]) -> bool {
+    let mut seen = HashSet::new();
+    !lyrics.iter().all(|card| seen.insert(card.id))
+}
+
+fn millis_since_1970(time: SystemTime) -> u64 {
+    time.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1858,6 +1949,8 @@ struct ChatFileOut<'a> {
     format: &'static str,
     version: u64,
     entries: &'a [ChatEntry],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    lyrics: &'a [LyricsCard],
     #[serde(skip_serializing_if = "Vec::is_empty")]
     set_aside: Vec<KeptFile>,
 }
@@ -1865,7 +1958,9 @@ struct ChatFileOut<'a> {
 #[derive(Deserialize)]
 struct ChatFileIn {
     version: u64,
-    entries: Vec<ChatEntry>,
+    entries: Vec<ChatEntryFile>,
+    #[serde(default)]
+    lyrics: Vec<LyricsCard>,
     #[serde(default)]
     set_aside: Vec<KeptFile>,
 }
@@ -1873,6 +1968,7 @@ struct ChatFileIn {
 #[derive(Debug, Clone, PartialEq)]
 pub struct SavedChat {
     pub entries: Vec<ChatEntry>,
+    pub lyrics: Vec<LyricsCard>,
     pub set_aside: Vec<SetAside>,
     pub ids_named: Vec<u32>,
 }
@@ -1883,8 +1979,7 @@ fn items_in(entries: &[ChatEntry]) -> usize {
     let cards_and_changes: usize = entries.iter().flat_map(|e| &e.settings).map(|card| 1 + card.changes.len()).sum();
     let rows_and_kinds: usize = entries.iter().flat_map(|e| &e.proposal).map(rows_and_kinds_in).sum();
     let steps: usize = entries.iter().map(|e| e.steps.len()).sum();
-    let lyrics: usize = entries.iter().flat_map(|e| &e.lyrics).map(LyricsCard::items).sum();
-    entries.len() + cards_and_changes + rows_and_kinds + steps + lyrics
+    entries.len() + cards_and_changes + rows_and_kinds + steps
 }
 
 fn rows_and_kinds_in(proposal: &PastProposal) -> usize {
@@ -1902,26 +1997,33 @@ fn holds_more_than_shown(items: usize, what: &str) -> Option<String> {
     (items > MAX_CHAT_ITEMS).then(|| format!("{what} holds more than the {MAX_CHAT_ITEMS} messages, cards, changes and notes SAW shows"))
 }
 
-fn within_what_the_conversation_leaves<'a>(entries: &[ChatEntry], set_aside: &'a [SetAside]) -> &'a [SetAside] {
-    let left = MAX_CHAT_ITEMS - items_in(entries);
+fn within_what_the_conversation_leaves(held: usize, set_aside: &[SetAside]) -> &[SetAside] {
+    let left = MAX_CHAT_ITEMS - held;
     let mut kept = 0;
     let fits = set_aside.iter().take_while(|one| { kept += items_held(one); kept <= left }).count();
     &set_aside[..fits]
 }
 
-pub fn save_chat(folder: &Path, entries: &[ChatEntry], set_aside: &[SetAside]) -> Result<(), StorageError> {
-    if let Some(why) = holds_more_than_shown(items_in(entries), "the conversation") {
+pub fn save_chat(folder: &Path, entries: &[ChatEntry], lyrics: &[LyricsCard], set_aside: &[SetAside]) -> Result<(), StorageError> {
+    let held = items_in(entries) + items_in_lyrics(lyrics);
+    if let Some(why) = holds_more_than_shown(held, "the conversation") {
         return Err(StorageError::NotWritten(why));
     }
-    let set_aside = within_what_the_conversation_leaves(entries, set_aside);
-    write_whole(folder, CHAT_FILE, &chat_file_text(entries, set_aside), &CHAT_KIND)
+    if has_a_number_twice(lyrics) {
+        return Err(StorageError::NotWritten(LYRICS_NUMBERED_TWICE.to_string()));
+    }
+    let set_aside = within_what_the_conversation_leaves(held, set_aside);
+    write_whole(folder, CHAT_FILE, &chat_file_text(entries, lyrics, set_aside), &CHAT_KIND)
 }
 
-fn chat_file_text(entries: &[ChatEntry], set_aside: &[SetAside]) -> String {
+const LYRICS_NUMBERED_TWICE: &str = "two lyrics cards have the same number";
+
+fn chat_file_text(entries: &[ChatEntry], lyrics: &[LyricsCard], set_aside: &[SetAside]) -> String {
     let file = ChatFileOut {
         format: CHAT_KIND.format,
         version: CHAT_KIND.newest_version,
         entries,
+        lyrics,
         set_aside: set_aside.iter().map(KeptFile::of).collect(),
     };
     file_text(&file, &CHAT_KIND)
@@ -1929,19 +2031,24 @@ fn chat_file_text(entries: &[ChatEntry], set_aside: &[SetAside]) -> String {
 
 pub fn open_chat(folder: &Path, kit_tracks: &HashSet<TrackId>) -> Result<SavedChat, StorageError> {
     let Some(bytes) = read_if_there(folder, CHAT_FILE, &CHAT_KIND)? else {
-        return Ok(SavedChat { entries: Vec::new(), set_aside: Vec::new(), ids_named: Vec::new() });
+        return Ok(SavedChat { entries: Vec::new(), lyrics: Vec::new(), set_aside: Vec::new(), ids_named: Vec::new() });
     };
     let file: ChatFileIn = parse_file(&as_text(bytes, &CHAT_KIND)?, &CHAT_KIND)?;
+    let (entries, lyrics) = lyrics_lifted_from_entries(file.entries, file.lyrics, millis_since_1970(SystemTime::now()));
+    if has_a_number_twice(&lyrics) {
+        return Err(damaged(format!("the {}: {LYRICS_NUMBERED_TWICE}", CHAT_KIND.called)));
+    }
     let pad_at = CHAT_KIND.pad_at_in(file.version);
     let kept_files = file.set_aside.into_iter().map(|kept| kept.with_hits_read_through(pad_at, kit_tracks)).collect();
     let set_aside = kept_from_files(kept_files).map_err(|why| damaged(format!("the {} {why}", CHAT_KIND.called)))?;
-    if let Some(why) = holds_more_than_shown(items_in(&file.entries) + items_kept(&set_aside), &format!("the {}", CHAT_KIND.called)) {
+    let held = items_in(&entries) + items_in_lyrics(&lyrics) + items_kept(&set_aside);
+    if let Some(why) = holds_more_than_shown(held, &format!("the {}", CHAT_KIND.called)) {
         return Err(StorageError::NotRead(why));
     }
-    CHAT_KIND.check_saves_again(&chat_file_text(&file.entries, &set_aside))?;
-    let ids_named = file.entries.iter().filter_map(id_named).collect();
-    let entries = file.entries.into_iter().map(|entry| with_a_card_not_kept_as_discarded(entry, &set_aside)).collect();
-    Ok(SavedChat { entries, set_aside, ids_named })
+    CHAT_KIND.check_saves_again(&chat_file_text(&entries, &lyrics, &set_aside))?;
+    let ids_named = entries.iter().filter_map(id_named).collect();
+    let entries = entries.into_iter().map(|entry| with_a_card_not_kept_as_discarded(entry, &set_aside)).collect();
+    Ok(SavedChat { entries, lyrics, set_aside, ids_named })
 }
 
 fn id_named(entry: &ChatEntry) -> Option<u32> {

@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import type { Bridge, ChatSaved, Lyrics, SavedChatEntry } from "../bridge";
+import type { Bridge, ChatSaved, LyricsCard, SavedChatEntry } from "../bridge";
 import { messageOf } from "../errors";
 import { savedEntry, whenToWrite, type AcceptedProposal, type Entry, type WhenToWrite } from "./entries";
-import { withYours } from "./lyrics";
 import { isWaitingForFirstSave } from "./waitingForFirstSave";
 import { whenToWriteWhatWaited } from "./waitingForMusicSave";
 import {
@@ -39,8 +38,11 @@ export interface SavedConversation {
   conversationLength: number;
   save(): Promise<ConversationSaved>;
   forget(): void;
-  editEarlierLyrics(entry: number, card: number, yours: Lyrics): void;
+  lyrics: LyricsCard[];
+  changeLyrics(change: (cards: LyricsCard[]) => LyricsCard[]): void;
 }
+
+const sentTextOf = (conversation: readonly SavedChatEntry[], lyrics: readonly LyricsCard[]) => JSON.stringify([conversation, lyrics]);
 
 export function useSavedConversation({
   bridge,
@@ -52,6 +54,7 @@ export function useSavedConversation({
   onWaitingForFirstSave,
 }: SavedConversationInputs): SavedConversation {
   const [earlier, setEarlier] = useState<SavedChatEntry[] | null>(null);
+  const [lyrics, setLyrics] = useState<LyricsCard[]>([]);
   const [storageError, setStorageError] = useState<string | null>(null);
   const lastSent = useRef<string | null>(null);
   const keptNow = useRef(keptKey);
@@ -61,19 +64,19 @@ export function useSavedConversation({
 
   useEffect(function loadTheSavedConversation() {
     let current = true;
-    bridge
-      .loadChat()
-      .then((saved) => {
+    Promise.all([bridge.loadChat(), bridge.loadLyrics()])
+      .then(([saved, savedLyrics]) => {
         if (!current) return;
-        lastSent.current = JSON.stringify(saved);
+        lastSent.current = sentTextOf(saved, savedLyrics);
         keptLastSent.current = keptNow.current;
         setEarlier(saved);
+        setLyrics((madeWhileLoading) => [...savedLyrics, ...madeWhileLoading]);
       })
       .catch((error) => {
         if (!current) return;
         setStorageError(`${messageOf(error)}. It will be replaced when this conversation is next saved.`);
         unreadableOnDisk.current = true;
-        lastSent.current = JSON.stringify([]);
+        lastSent.current = sentTextOf([], []);
         setEarlier([]);
       });
     return () => {
@@ -88,18 +91,18 @@ export function useSavedConversation({
     ],
     [earlier, entries, accepted, doneSteps],
   );
-  const conversationText = useMemo(() => JSON.stringify(conversation), [conversation]);
+  const conversationText = useMemo(() => sentTextOf(conversation, lyrics), [conversation, lyrics]);
   const writeAskedBeforeLoaded = useRef(false);
   const loaded = earlier !== null;
   const earlierOnScreen = earlier !== null && earlier.length > 0;
   const writes = useRef(NO_WRITES_IN_FLIGHT);
   const [writesSettled, setWritesSettled] = useState(0);
   const [latestWriteOutcome, setLatestWriteOutcome] = useState<ChatSaved | null>(null);
-  const waitingForFirstSave = isWaitingForFirstSave(latestWriteOutcome, conversation);
+  const waitingForFirstSave = isWaitingForFirstSave(latestWriteOutcome, { conversation, lyrics });
   useEffect(() => onWaitingForFirstSave(waitingForFirstSave), [onWaitingForFirstSave, waitingForFirstSave]);
 
   function write(): Promise<ConversationSaved> {
-    const when = whenToWrite(loaded, unreadableOnDisk.current, conversation.length);
+    const when = whenToWrite(loaded, unreadableOnDisk.current, conversation.length + lyrics.length);
     if (when === "onceLoaded") writeAskedBeforeLoaded.current = true;
     return when === "now" ? writeNow() : Promise.resolve(when);
   }
@@ -110,7 +113,7 @@ export function useSavedConversation({
     lastSent.current = conversationText;
     keptLastSent.current = keptKey;
     try {
-      const outcome = await bridge.saveChat(conversation);
+      const outcome = await bridge.saveChat(conversation, lyrics);
       if (outcome === "written") unreadableOnDisk.current = false;
       const [answered, latest] = aWriteIsAnswered(writes.current, thisWrite);
       writes.current = answered;
@@ -151,9 +154,5 @@ export function useSavedConversation({
     setStorageError(null);
   }
 
-  const editEarlierLyrics = useCallback((entry: number, card: number, yours: Lyrics) => {
-    setEarlier((all) => all && all.map((each, place) => (place === entry ? withYours(each, card, yours) : each)));
-  }, []);
-
-  return { earlier, earlierOnScreen, storageError, conversationLength: conversation.length, save, forget, editEarlierLyrics };
+  return { earlier, earlierOnScreen, storageError, conversationLength: conversation.length, save, forget, lyrics, changeLyrics: setLyrics };
 }

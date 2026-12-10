@@ -1,4 +1,4 @@
-import { AUDIO, isBringBackRefused, type AudioPicked, type Bridge, type Lyrics, type MixResult, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView, type WriteResult } from "../bridge";
+import { AUDIO, isBringBackRefused, type AudioPicked, type Bridge, type Lyrics, type LyricsCard, type MixResult, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView, type WriteResult } from "../bridge";
 import { messageOf } from "../errors";
 import { HARD_SIDE } from "../pan";
 import { MOST_REVERB } from "../reverbSettings";
@@ -6,9 +6,12 @@ import { MOST_SENT } from "../reverbSend";
 import { NO_VIEW_CHANGE, REPLACE, SELECT_HOWS, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Tool } from "./chat";
+import { lyricsListed, lyricsVersionRead } from "./lyrics";
 import {
   askedOf,
   lyricsAsked,
+  lyricsReadAsked,
+  LYRICS_READ_OPERATIONS,
   CLIP_OPERATIONS,
   COPY_SOURCES,
   type Checked,
@@ -1095,6 +1098,40 @@ export function proposeLyricsTool(onLyrics: (lyrics: Lyrics) => void): Tool {
   };
 }
 
+export function readLyricsTool(lyricsKept: () => readonly LyricsCard[], now: () => number = Date.now): Tool {
+  return {
+    spec: {
+      name: "read_lyrics",
+      strict: false,
+      description:
+        "List or read the project's lyrics cards: every card you have shown with propose_lyrics, in this conversation " +
+        "or an earlier one, kept with each version the user saved. list gives them newest first, each by its number " +
+        "with its title, when it was made and its versions with when each was saved, and the time now: version 0 is " +
+        "your original, 1 and up the user's saved edits in order. read gives one version's words; version -1 gives the " +
+        'user\'s current words. Use it when the user refers to lyrics by when or by an earlier version ("the chorus from ' +
+        'yesterday", "my first edit"). It changes nothing: to bring old words back, show them again with propose_lyrics.',
+      inputSchema: {
+        type: "object",
+        properties: {
+          operation: { type: "string", enum: [...LYRICS_READ_OPERATIONS], description: "list: every lyrics card and its versions. read: one version's words." },
+          card: { type: "integer", description: "For read: the card's number, as list gives it. For list: -1." },
+          version: {
+            type: "integer",
+            description: "For read: 0 for your original, 1 and up for the user's saved versions, -1 for the user's current words. For list: -1.",
+          },
+        },
+        required: ["operation", "card", "version"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      const asked = requested(lyricsReadAsked(input));
+      if (asked.operation === "list") return lyricsListed(lyricsKept(), now());
+      return requested(lyricsVersionRead(lyricsKept(), asked));
+    },
+  };
+}
+
 export interface ToolWiring {
   bridge: Pick<
     Bridge,
@@ -1127,6 +1164,7 @@ export interface ToolWiring {
   onBroughtBack: (from: number, project: ProjectView) => void;
   onPicked: (project: ProjectView) => void;
   onLyrics: (lyrics: Lyrics) => void;
+  lyricsKept: () => readonly LyricsCard[];
 }
 
 export function claudeTools({
@@ -1145,6 +1183,7 @@ export function claudeTools({
   onBroughtBack,
   onPicked,
   onLyrics,
+  lyricsKept,
 }: ToolWiring): Tool[] {
   return [
     readRegionTool(bridge),
@@ -1159,6 +1198,7 @@ export function claudeTools({
     setNotesBehindTool(bridge, onView),
     pickVariationTool(bridge, onPicked),
     proposeLyricsTool(onLyrics),
+    readLyricsTool(lyricsKept),
     setAsideProposalsTool(bridge, onBroughtBack),
   ];
 }

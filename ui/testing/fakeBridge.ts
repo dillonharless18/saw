@@ -1273,7 +1273,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       const part: FakePart = { ...fake.nextProposal, trackId: idOfTrackNamed(project, write.track) ?? fake.proposalTrack, summary: write.summary };
       const open = fake.openProposal;
       fake.openProposal = open && write.into === open.id ? joined(open, label, part) : opened(label, part);
-      return { summary: `Proposed ${part.added.length} notes.`, project: { ...project, proposal: fake.openProposal } };
+      return { summary: `Proposed ${part.added.length} notes.`, project: { ...afterSteps, proposal: fake.openProposal } };
     },
     mixCalls: [] as MixChange[],
     refuseMix: null as string | null,
@@ -1342,7 +1342,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async rejectProposal(): Promise<ProjectView> {
       fake.rejectCalls += 1;
       setOpenAside("rejected");
-      return { ...project, proposal: null };
+      return { ...afterSteps, proposal: null };
     },
     setAside: project.setAside,
     cantBringBackBecause: null as CantBringBackReason | null,

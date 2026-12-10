@@ -6,7 +6,7 @@ import App from "../App";
 import { toolParam } from "../model/claudeProvider";
 import type { ToolCall, ToolSpec } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
-import { createFakeBridge, settingsAsked } from "../testing/fakeBridge";
+import { createFakeBridge, emptyProject, settingsAsked } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, offeredTool, says, toolNamesOffered, TOOLS_OFFERED_IN_ORDER, type Script } from "../testing/scriptedProvider";
@@ -79,6 +79,68 @@ describe("a change of key Claude makes", () => {
       properties: { key_scale: { enum: unknown[] } };
     };
     expect(offered.properties.key_scale.enum).toEqual(["major", "minor", "dorian", "unchanged"]);
+  });
+});
+
+describe("a piece Claude writes from scratch in a key", () => {
+  const SONG = "1.1.000 D3 1/2 v90\n1.3.000 F3 1/2 v90";
+  const writeCall = (summary: string): ToolCall => ({
+    id: "w1",
+    name: "write_notes",
+    input: { track: "Synth", start_bar: 1, end_bar: 1, notes: SONG, summary },
+  });
+  const intoDMinorThenTheSong: Script[] = [
+    asks(settingsCall("k1", { key_root: "D", key_scale: "minor" })),
+    asks(writeCall("A song in D minor.")),
+    says("I set the key to D minor and proposed a song in it."),
+  ];
+
+  it("in an empty project with no key, sets the key before proposing the notes, and the reply names it", async () => {
+    const { bridge, provider, user } = await renderApp(intoDMinorThenTheSong, createFakeBridge(emptyProject));
+
+    await askClaude(user, "write a song in D minor", "I set the key to D minor and proposed a song in it.");
+
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ key: { root: 2, scale: "minor" } })]);
+    expect(provider.requests[1].messages.at(-1)).toMatchObject({ role: "toolResults", results: [{ callId: "k1", isError: false }] });
+    expect(provider.requests[2].messages.at(-1)).toMatchObject({ role: "toolResults", results: [{ callId: "w1", isError: false }] });
+    expect(bridge.writeCalls.map((write) => write.notes)).toEqual([SONG]);
+    expect([shownIn("Key"), shownIn("Scale")]).toEqual(["D", "Minor"]);
+    expect(within(await card()).getByText("Key → root 2, minor")).toBeTruthy();
+    expect(await screen.findByRole("group", { name: "Proposed change" })).toBeTruthy();
+  });
+
+  it("keeps the key when the user rejects the notes", async () => {
+    const { user } = await renderApp(intoDMinorThenTheSong, createFakeBridge(emptyProject));
+    await askClaude(user, "write a song in D minor", "I set the key to D minor and proposed a song in it.");
+
+    const proposal = await screen.findByRole("group", { name: "Proposed change" });
+    await user.click(within(proposal).getByRole("button", { name: "Reject" }));
+
+    expect(await within(proposal).findByText("Rejected")).toBeTruthy();
+    expect([shownIn("Key"), shownIn("Scale")]).toEqual(["D", "Minor"]);
+    expect(within(await card()).getByRole("button", { name: /Undo/ })).toBeTruthy();
+  });
+
+  it("sends no key change when the project already has pitched notes", async () => {
+    const aNewPart: Script[] = [asks(writeCall("A new part.")), says("I proposed a new part.")];
+    const { bridge, user } = await renderApp(aNewPart);
+
+    await askClaude(user, "write a new part for this", "I proposed a new part.");
+
+    expect(bridge.settingsCalls).toEqual([]);
+    expect(bridge.writeCalls).toHaveLength(1);
+    expect(shownIn("Key")).toBe("None");
+  });
+
+  it("is told to set the key of a piece it writes from scratch, and to change an existing key on a project with notes only when asked", () => {
+    expect(SYSTEM_PROMPT).toContain("When you write music from scratch, in a project with no pitched notes yet, in a definite key");
+    expect(SYSTEM_PROMPT).toContain("Drums alone have no key, so set none for them.");
+    expect(SYSTEM_PROMPT).toContain("If no key is set, set the one you write in.");
+    expect(SYSTEM_PROMPT).toContain("If a key is set and the user names a different one for the new piece, switch to it; otherwise write in the key that is set.");
+    expect(SYSTEM_PROMPT).toContain("before you propose the notes, in one set_project call with any length or tempo the request needs");
+    expect(SYSTEM_PROMPT).toContain("rejecting the notes leaves the key as it is, with its own card and Undo");
+    expect(SYSTEM_PROMPT).toContain("Once the project has pitched notes, keep its key: change or clear it only when the user asks you to.");
+    expect(SYSTEM_PROMPT).not.toContain("Set or clear the key with set_project only when the user asks you to.");
   });
 });
 

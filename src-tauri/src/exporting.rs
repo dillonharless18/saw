@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use saw_core::export::{export_file, export_midi, midi_file_name, reverb_stem, stems};
+use saw_core::export::{Export, SilentTracks, export_file, export_midi, export_of, midi_file_name};
 use saw_core::storage::{self, StorageError, UNTITLED};
 use saw_core::{MissingAudio, Project, TrackId, missing_audio_in_export_notice};
 use saw_engine::{
@@ -95,7 +95,7 @@ impl Drop for ExportUnderWay {
 }
 
 struct ExportJob {
-    project: Project,
+    export: Export,
     project_folder: Option<PathBuf>,
     folder: PathBuf,
     project_name: String,
@@ -103,14 +103,14 @@ struct ExportJob {
     _under_way: ExportUnderWay,
 }
 
-fn take_export(state: &AppState, folder: &Path, project_name: &str) -> Result<ExportJob, String> {
+fn take_export(state: &AppState, folder: &Path, project_name: &str, silent: SilentTracks) -> Result<ExportJob, String> {
     let under_way = ExportUnderWay::take(&state.exporting).ok_or_else(|| ALREADY_UNDER_WAY.to_string())?;
     let session = lock(&state.session, "session")?;
     let project_folder = known_folder(state)?;
-    let project = session.project().clone();
+    let export = export_of(session.project(), silent);
     drop(session);
     let helpers = offline_helper_start(RENDER_SAMPLE_RATE);
-    Ok(ExportJob { project, project_folder, folder: folder.to_path_buf(), project_name: project_name.to_string(), helpers, _under_way: under_way })
+    Ok(ExportJob { export, project_folder, folder: folder.to_path_buf(), project_name: project_name.to_string(), helpers, _under_way: under_way })
 }
 
 struct RenderedStem {
@@ -172,16 +172,17 @@ fn rendered_beside(folder: &Path, file_name: String, render: impl FnOnce(&mut Wa
     Ok(RenderedStem { file_name, rendered, frames })
 }
 
-fn rendered_stems(folder: &Path, project: &Project, regions: &[AudioRegion], helpers: &HelperStart) -> Result<RenderedStems, StorageError> {
+fn rendered_stems(folder: &Path, export: &Export, regions: &[AudioRegion], helpers: &HelperStart) -> Result<RenderedStems, StorageError> {
+    let Export { project, stems, reverb } = export;
     let mut rendered = RenderedStems(Vec::new());
-    for stem in stems(project) {
+    for stem in stems.iter().cloned() {
         let track_stem = |wav: &mut WavFileWriter| {
             let (_helper, instrument) = playing_its_plugin(project, stem.track, helpers)?.unzip();
             render_stem_playing_through_into(project, stem.track, regions, instrument, |block| wav.put(block))
         };
         rendered.0.push(rendered_beside(folder, stem.file_name, track_stem)?);
     }
-    if let Some(reverb) = reverb_stem(project) {
+    if let Some(reverb) = reverb.clone() {
         let reverb_stem = |wav: &mut WavFileWriter| {
             let (_helpers, instruments) = playing_their_plugins(project, &reverb.sending, helpers)?;
             render_reverb_stem_playing_through_into(project, &reverb.sending, regions, instruments, |block| wav.put(block))
@@ -191,8 +192,8 @@ fn rendered_stems(folder: &Path, project: &Project, regions: &[AudioRegion], hel
     Ok(rendered)
 }
 
-fn too_long_for_a_wav(project: &Project) -> bool {
-    !stems(project).is_empty() && most_frames_a_stem_runs(project) > MOST_FRAMES_A_WAV_FILE_HOLDS
+fn too_long_for_a_wav(export: &Export) -> bool {
+    !export.stems.is_empty() && most_frames_a_stem_runs(&export.project) > MOST_FRAMES_A_WAV_FILE_HOLDS
 }
 
 struct AudioToRender {
@@ -223,23 +224,24 @@ fn put_stem(rendered: &Path, silence_after: u64, unfinished: &Path) -> io::Resul
 }
 
 fn run_export(job: ExportJob, put: impl Fn(&Path, u64, &Path) -> io::Result<()>) -> Result<String, String> {
-    let ExportJob { project, project_folder, folder, project_name, helpers, .. } = &job;
+    let ExportJob { export, project_folder, folder, project_name, helpers, .. } = &job;
+    let project = &export.project;
     let failed = |error: StorageError| could_not_export_words(project_name, &error);
-    if too_long_for_a_wav(project) {
+    if too_long_for_a_wav(export) {
         return Err(too_long_words(project_name));
     }
     export_midi(folder, project, project_name).map_err(failed)?;
     let audio = audio_at_the_render_rate(project, project_folder.as_deref());
-    let stems = rendered_stems(folder, project, &audio.regions, helpers).map_err(failed)?;
-    let longest = stems.longest();
-    for stem in stems.each() {
+    let rendered = rendered_stems(folder, export, &audio.regions, helpers).map_err(failed)?;
+    let longest = rendered.longest();
+    for stem in rendered.each() {
         export_file(folder, &stem.file_name, |unfinished| put(&stem.rendered, longest - stem.frames, unfinished)).map_err(failed)?;
     }
-    Ok(finished_words(exported_words(folder, project_name, stems.each().len()), missing_audio_in_export_notice(project, &audio.missing)))
+    Ok(finished_words(exported_words(folder, project_name, rendered.each().len()), missing_audio_in_export_notice(project, &audio.missing)))
 }
 
 #[tauri::command(async)]
-pub(crate) fn export_to_logic(app: AppHandle, window: tauri::WebviewWindow, state: tauri::State<'_, AppState>) -> Result<Option<String>, String> {
+pub(crate) fn export_to_logic(app: AppHandle, window: tauri::WebviewWindow, state: tauri::State<'_, AppState>, include_silent: bool) -> Result<Option<String>, String> {
     if state.exporting.load(Ordering::Acquire) {
         return Err(ALREADY_UNDER_WAY.to_string());
     }
@@ -247,7 +249,7 @@ pub(crate) fn export_to_logic(app: AppHandle, window: tauri::WebviewWindow, stat
     let Some(folder) = ask_where_to_export(&app, &window, &panel) else {
         return Ok(None);
     };
-    let job = take_export(&state, &folder, &panel.project_name)?;
+    let job = take_export(&state, &folder, &panel.project_name, silent_tracks(include_silent))?;
     std::thread::Builder::new()
         .name("export".to_string())
         .spawn(move || {
@@ -258,6 +260,10 @@ pub(crate) fn export_to_logic(app: AppHandle, window: tauri::WebviewWindow, stat
         })
         .map_err(|error| could_not_start_words(&panel.project_name, &error))?;
     Ok(Some(exporting_words(&folder)))
+}
+
+fn silent_tracks(include: bool) -> SilentTracks {
+    if include { SilentTracks::Include } else { SilentTracks::LeaveOut }
 }
 
 fn ask_where_to_export(app: &AppHandle, window: &tauri::WebviewWindow, panel: &ExportPanel) -> Option<PathBuf> {
@@ -271,7 +277,7 @@ fn ask_where_to_export(app: &AppHandle, window: &tauri::WebviewWindow, panel: &E
 #[cfg(test)]
 mod tests {
     use super::*;
-    use saw_core::{AudioSource, Clip, Command, Hearing, Note, Session, Sound, TimeSignature, TrackId, TrackKind, midi_file};
+    use saw_core::{AudioSource, Clip, Command, Hearing, Note, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, midi_file};
     use saw_engine::{AudioId, AudioPool, EDGE_FADE_SECONDS, Render, Stereo, audio_regions, render_reverb_stem, render_stems, wav_file, wav_shape};
 
     use crate::testing::{app_state_on_an_engine, demo_session, rewrite_bar_1};
@@ -286,7 +292,7 @@ mod tests {
     const KICK: u8 = 36;
 
     fn export_into(state: &AppState, folder: &Path, name: &str) -> Result<String, String> {
-        run_export(take_export(state, folder, name)?, put_stem)
+        run_export(take_export(state, folder, name, SilentTracks::Include)?, put_stem)
     }
 
     fn names_in(folder: &Path) -> Vec<String> {
@@ -367,13 +373,100 @@ mod tests {
         assert_eq!(std::fs::read(folder.join("04 Reverb.wav")).unwrap(), wav_file(&reverb, RENDER_SAMPLE_RATE));
     }
 
+    fn keys_bass_and_kit_with(settings: &[(usize, TrackSetting)]) -> Session {
+        let mut project = keys_bass_and_kit().project().clone();
+        let tracks: Vec<TrackId> = project.tracks().iter().map(|track| track.id).collect();
+        for &(place, setting) in settings {
+            project.apply(Command::SetTrackSetting { track: tracks[place], setting }).unwrap();
+        }
+        Session::new(project)
+    }
+
+    fn export_choosing(session: Session, folder: &Path, silent: SilentTracks) -> (String, Project) {
+        let project = session.project().clone();
+        let (state, _processor) = app_state_on_an_engine(session, RATE);
+        let notice = run_export(take_export(&state, folder, "Song", silent).unwrap(), put_stem).unwrap();
+        (notice, project)
+    }
+
+    fn holds(bytes: &[u8], words: &str) -> bool {
+        bytes.windows(words.len()).any(|window| window == words.as_bytes())
+    }
+
+    fn assert_stems_are(folder: &Path, project: &Project, written: &[(&str, usize)]) {
+        let tracks: Vec<TrackId> = written.iter().map(|&(_, place)| project.tracks()[place].id).collect();
+        for (&(stem, _), render) in written.iter().zip(render_stems(project, &tracks, &[])) {
+            assert_eq!(std::fs::read(folder.join(stem)).unwrap(), wav_file(&render.frames, render.sample_rate), "{stem}");
+        }
+    }
+
+    #[test]
+    fn a_muted_track_left_out_has_no_midi_track_and_no_stem_and_the_stems_left_keep_their_numbers() {
+        let folder = scratch("muted-left-out");
+
+        let (notice, project) = export_choosing(keys_bass_and_kit_with(&[(1, TrackSetting::Muted(true))]), &folder, SilentTracks::LeaveOut);
+
+        assert_eq!(notice, "Exported “Song.mid” and 2 stems to “Song Export”: drag them into Logic at bar 1.");
+        assert_eq!(names_in(&folder), ["01 Keys.wav", "03 Kit.wav", "Song.mid"]);
+        let midi = std::fs::read(folder.join("Song.mid")).unwrap();
+        assert_eq!(midi, midi_file(&export_of(&project, SilentTracks::LeaveOut).project, "Song"));
+        assert!(holds(&midi, "Keys") && holds(&midi, "Kit") && !holds(&midi, "Bass"), "the MIDI file has no track for Bass");
+        assert_stems_are(&folder, &project, &[("01 Keys.wav", 0), ("03 Kit.wav", 2)]);
+    }
+
+    #[test]
+    fn tracks_silenced_by_another_tracks_solo_are_left_out_in_the_same_way() {
+        let folder = scratch("solo-left-out");
+
+        let (_, project) = export_choosing(keys_bass_and_kit_with(&[(1, TrackSetting::Soloed(true))]), &folder, SilentTracks::LeaveOut);
+
+        assert_eq!(names_in(&folder), ["02 Bass.wav", "Song.mid"]);
+        let midi = std::fs::read(folder.join("Song.mid")).unwrap();
+        assert!(holds(&midi, "Bass") && !holds(&midi, "Keys") && !holds(&midi, "Kit"), "the MIDI file holds only Bass");
+        assert_stems_are(&folder, &project, &[("02 Bass.wav", 1)]);
+    }
+
+    #[test]
+    fn with_silent_tracks_included_every_track_is_exported_as_before() {
+        let folder = scratch("silent-included");
+        let settings = [(0, TrackSetting::Muted(true)), (1, TrackSetting::Soloed(true))];
+
+        let (notice, project) = export_choosing(keys_bass_and_kit_with(&settings), &folder, SilentTracks::Include);
+
+        assert_eq!(notice, "Exported “Song.mid” and 3 stems to “Song Export”: drag them into Logic at bar 1.");
+        assert_eq!(names_in(&folder), ["01 Keys.wav", "02 Bass.wav", "03 Kit.wav", "Song.mid"]);
+        assert_eq!(std::fs::read(folder.join("Song.mid")).unwrap(), midi_file(&project, "Song"));
+        assert_stems_are(&folder, &project, &[("01 Keys.wav", 0), ("02 Bass.wav", 1), ("03 Kit.wav", 2)]);
+    }
+
+    #[test]
+    fn a_left_out_tracks_send_is_not_in_the_reverb_stem() {
+        let mut session = keys_bass_and_kit_with(&[(0, TrackSetting::Muted(true))]);
+        let tracks: Vec<TrackId> = session.project().tracks().iter().map(|track| track.id).collect();
+        let sends = tracks.iter().map(|&track| Command::SetTrackSend { track, send: SENT_MORE_THAN_HALF }).collect();
+        session.edit(sends).unwrap();
+        let folder = scratch("left-out-send");
+
+        let (_, project) = export_choosing(session, &folder, SilentTracks::LeaveOut);
+
+        assert_eq!(names_in(&folder), ["02 Bass.wav", "03 Kit.wav", "04 Reverb.wav", "Song.mid"]);
+        let longest = frames_in(&folder.join("02 Bass.wav"));
+        let mut without_keys = render_reverb_stem(&project, &tracks[1..], &[]).frames;
+        without_keys.resize(longest as usize, Stereo::SILENCE);
+        let reverb = std::fs::read(folder.join("04 Reverb.wav")).unwrap();
+        assert_eq!(reverb, wav_file(&without_keys, RENDER_SAMPLE_RATE));
+        let mut with_keys = render_reverb_stem(&project, &tracks, &[]).frames;
+        with_keys.resize(longest as usize, Stereo::SILENCE);
+        assert_ne!(reverb, wav_file(&with_keys, RENDER_SAMPLE_RATE), "the Keys send would change the Reverb stem");
+    }
+
     #[test]
     fn an_edit_made_while_the_stems_render_is_not_in_them() {
         let (state, _processor) = app_state_on_an_engine(keys_bass_and_kit(), RATE);
         let as_taken = state.session.lock().unwrap().project().clone();
         let folder = scratch("edit-meanwhile");
 
-        let job = take_export(&state, &folder, "Song").unwrap();
+        let job = take_export(&state, &folder, "Song", SilentTracks::Include).unwrap();
         state.session.lock().unwrap().edit(vec![Command::SetTempo { bpm: 60.0 }]).unwrap();
         run_export(job, put_stem).unwrap();
 
@@ -391,11 +484,11 @@ mod tests {
         let (state, _processor) = app_state_on_an_engine(keys_bass_and_kit(), RATE);
         let folder = scratch("twice");
 
-        let rendering = take_export(&state, &folder, "Song").unwrap();
+        let rendering = take_export(&state, &folder, "Song", SilentTracks::Include).unwrap();
 
-        assert_eq!(take_export(&state, &folder, "Song").err(), Some(ALREADY_UNDER_WAY.to_string()));
+        assert_eq!(take_export(&state, &folder, "Song", SilentTracks::Include).err(), Some(ALREADY_UNDER_WAY.to_string()));
         run_export(rendering, put_stem).unwrap();
-        assert!(take_export(&state, &folder, "Song").is_ok());
+        assert!(take_export(&state, &folder, "Song", SilentTracks::Include).is_ok());
     }
 
     #[test]
@@ -413,11 +506,11 @@ mod tests {
             Err(io::Error::other("the disk is full"))
         };
 
-        let failed = run_export(take_export(&state, &folder, "Song").unwrap(), second_fails_half_written);
+        let failed = run_export(take_export(&state, &folder, "Song", SilentTracks::Include).unwrap(), second_fails_half_written);
 
         assert_eq!(failed, Err("Could not export “Song”: it could not be written: the disk is full".to_string()));
         assert_eq!(names_in(&folder), ["01 Keys.wav", "Song.mid"]);
-        assert!(take_export(&state, &folder, "Song").is_ok(), "a failed export is no longer under way");
+        assert!(take_export(&state, &folder, "Song", SilentTracks::Include).is_ok(), "a failed export is no longer under way");
     }
 
     const VOX: &str = "audio/Vox.wav";
@@ -577,6 +670,22 @@ mod tests {
     }
 
     #[test]
+    fn a_left_out_audio_tracks_missing_file_is_not_named_since_it_has_no_stem() {
+        let mut project = two_bars();
+        let source = AudioSource { file: VOX.to_string(), start_frame: 0, frames: A_SECOND_AT_CD_RATE as u64, rate: RATE };
+        let vox = project.add_track_of_kind("Vox", TrackKind::Audio);
+        let take = project.add_clip(Clip::audio(BAR, source).named("Take 1"));
+        project.place_clip(vox, take, 0);
+        project.apply(Command::SetTrackSetting { track: vox, setting: TrackSetting::Muted(true) }).unwrap();
+        let folder = scratch("left-out-audio");
+
+        let (notice, _) = export_choosing(Session::new(project), &folder, SilentTracks::LeaveOut);
+
+        assert_eq!(notice, "Exported “Song.mid” and no stems to “Song Export”: drag them into Logic at bar 1.");
+        assert_eq!(names_in(&folder), ["Song.mid"]);
+    }
+
+    #[test]
     fn with_every_audio_file_present_the_notice_says_nothing_of_missing_audio() {
         let project_folder = scratch("present-project").with_file_name("Song.saw");
         let mut project = two_bars();
@@ -703,7 +812,7 @@ mod tests {
             Err("Could not export “Song”: it lasts longer than a WAV file can hold, about 4 hours; shorten the song or raise its tempo, then export again.".to_string())
         );
         assert!(!folder.exists());
-        assert!(take_export(&state, &folder, "Song").is_ok(), "a refused export is no longer under way");
+        assert!(take_export(&state, &folder, "Song", SilentTracks::Include).is_ok(), "a refused export is no longer under way");
     }
 
     #[test]

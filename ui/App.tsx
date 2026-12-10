@@ -59,6 +59,8 @@ import { useAskingSwitch } from "./useAskingSwitch";
 import { useDiscardQuestion } from "./useDiscardQuestion";
 import { useQuestion } from "./useQuestion";
 import { SaveFirstDialog } from "./SaveFirstDialog";
+import { ExportSilentDialog } from "./ExportSilentDialog";
+import { silentTrackCount } from "./silentTracks";
 import { importPlace } from "./audioImport";
 import { useOpenedKeyboards } from "./useOpenedKeyboards";
 import { RECORDING_REFUSALS, recordingAsked, whyRecordingIsRefused } from "./recordRefusal";
@@ -473,14 +475,19 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   );
 
   const exportsFinished = useRef(0);
+  const { answer: includeSilentAnswer, ask: askToIncludeSilent } = useQuestion();
+  const [silentCount, setSilentCount] = useState(0);
   const exportToLogic = useCallback(
     () =>
       withFile(async () => {
+        const silent = silentTrackCount(latest.current.whole?.tracks ?? []);
+        setSilentCount(silent);
+        const includeSilent = silent > 0 && (await askToIncludeSilent());
         const finishedBefore = exportsFinished.current;
-        const exporting = await bridge.exportToLogic();
+        const exporting = await bridge.exportToLogic(includeSilent);
         if (exporting !== null && exportsFinished.current === finishedBefore) setNotice(exporting);
       }),
-    [bridge, withFile],
+    [askToIncludeSilent, bridge, withFile],
   );
 
   const open = useCallback(() => {
@@ -1327,7 +1334,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const selectedNotes = whereDraggedTo(chosenNotes, dragEffect?.landedNotes);
 
-  const dialogIsUp = creating || leaving !== null || discardAnswer !== null || saveFirstAnswer !== null;
+  const dialogIsUp = creating || leaving !== null || discardAnswer !== null || saveFirstAnswer !== null || includeSilentAnswer !== null;
 
   return (
     <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>
@@ -1503,6 +1510,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         />
       )}
       {saveFirstAnswer && <SaveFirstDialog onSave={() => saveFirstAnswer(true)} onCancel={() => saveFirstAnswer(false)} />}
+      {includeSilentAnswer && (
+        <ExportSilentDialog count={silentCount} onLeaveOut={() => includeSilentAnswer(false)} onInclude={() => includeSilentAnswer(true)} />
+      )}
       {discardAnswer && (
         <DiscardProposalDialog
           onDiscard={(dontAskAgain) => {

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import type { FileMenuItem, ProjectView } from "./bridge";
-import { createFakeBridge } from "./testing/fakeBridge";
+import { createFakeBridge, track } from "./testing/fakeBridge";
 import { shownAsEdited, shownName } from "./testing/projectTitle";
 import { renderLoaded } from "./testing/renderLoaded";
 import { project, useFixedRollSize } from "./testing/rollFixture";
@@ -162,6 +162,46 @@ describe("Export to Logic", () => {
     await choose("exportToLogic");
 
     expect(bridge.exportCalls).toBe(1);
+  });
+});
+
+describe("Export to Logic with tracks you can't hear", () => {
+  const withTracks = (...tracks: ProjectView["tracks"]): ProjectView => ({ ...project, tracks });
+  const question = () => screen.queryByRole("alertdialog", { name: /muted/ });
+
+  it("asks nothing when every track is heard, and exports them all", async () => {
+    const { bridge, choose } = await renderApp(withTracks(track(1, "Bass"), track(2, "Keys")));
+
+    await choose("exportToLogic");
+
+    expect(question()).toBeNull();
+    expect(bridge.exportedSilent).toEqual([false]);
+  });
+
+  it("names the count of tracks you can't hear, a soloed-out one too, with Leave Out the default", async () => {
+    const { bridge, choose, user } = await renderApp(
+      withTracks(track(1, "Bass", { soloed: true }), track(2, "Keys", { muted: true }), track(3, "Pad"), track(4, "Kit", { soloed: true })),
+    );
+
+    await choose("exportToLogic");
+
+    expect(question()?.textContent).toContain("2 tracks are muted. Export them too?");
+    expect(bridge.exportCalls).toBe(0);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Leave Out" }));
+    await user.keyboard("{Enter}");
+    expect(question()).toBeNull();
+    expect(bridge.exportedSilent).toEqual([false]);
+  });
+
+  it("says it of one track alone, and Include exports every track", async () => {
+    const { bridge, choose, user } = await renderApp(withTracks(track(1, "Bass", { muted: true }), track(2, "Keys")));
+
+    await choose("exportToLogic");
+    expect(question()?.textContent).toContain("1 track is muted. Export it too?");
+    await user.click(screen.getByRole("button", { name: "Include" }));
+
+    expect(question()).toBeNull();
+    expect(bridge.exportedSilent).toEqual([true]);
   });
 });
 

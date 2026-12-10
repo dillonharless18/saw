@@ -25,9 +25,10 @@ pub struct StemToWrite {
     pub file_name: String,
 }
 
-pub fn stems(project: &Project) -> Vec<StemToWrite> {
-    let numbered = project.tracks().iter().zip(1..);
-    numbered.map(|(track, number)| StemToWrite { track: track.id, file_name: stem_file_name(number, &track.name) }).collect()
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SilentTracks {
+    LeaveOut,
+    Include,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,12 +37,36 @@ pub struct ReverbStemToWrite {
     pub file_name: String,
 }
 
-pub fn reverb_stem(project: &Project) -> Option<ReverbStemToWrite> {
-    let tracks = project.tracks();
+#[derive(Debug, Clone, PartialEq)]
+pub struct Export {
+    pub project: Project,
+    pub stems: Vec<StemToWrite>,
+    pub reverb: Option<ReverbStemToWrite>,
+}
+
+pub fn export_of(project: &Project, silent: SilentTracks) -> Export {
+    let left_out = match silent {
+        SilentTracks::LeaveOut => project.silent_tracks(),
+        SilentTracks::Include => Vec::new(),
+    };
+    let exported = project.without_tracks(&left_out);
+    Export { stems: stems_kept(project, &left_out), reverb: reverb_stem(&exported, project.tracks().len()), project: exported }
+}
+
+fn stems_kept(project: &Project, left_out: &[TrackId]) -> Vec<StemToWrite> {
+    let numbered = project.tracks().iter().zip(1..);
+    numbered
+        .filter(|(track, _)| !left_out.contains(&track.id))
+        .map(|(track, number)| StemToWrite { track: track.id, file_name: stem_file_name(number, &track.name) })
+        .collect()
+}
+
+fn reverb_stem(exported: &Project, tracks_listed: usize) -> Option<ReverbStemToWrite> {
+    let tracks = exported.tracks();
     let a_send_is_up = tracks.iter().any(|track| track.reverb_send != ReverbSend::NONE);
     a_send_is_up.then(|| ReverbStemToWrite {
         sending: tracks.iter().map(|track| track.id).collect(),
-        file_name: stem_file_name(tracks.len() + 1, REVERB_STEM_NAME),
+        file_name: stem_file_name(tracks_listed + 1, REVERB_STEM_NAME),
     })
 }
 

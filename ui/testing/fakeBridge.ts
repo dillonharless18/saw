@@ -931,11 +931,13 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       return { ...fake.pickedInOpenPanel, notice: fake.noticeOnOpen };
     },
     exportCalls: 0,
+    exportedSilent: [] as boolean[],
     noticeOnExport: "Exporting to “Untitled Export”…" as string | null,
     refuseExport: null as string | null,
     finishedBeforeReplying: null as string | null,
-    async exportToLogic(): Promise<string | null> {
+    async exportToLogic(includeSilent: boolean): Promise<string | null> {
       fake.exportCalls += 1;
+      fake.exportedSilent.push(includeSilent);
       if (fake.refuseExport !== null) throw fake.refuseExport;
       if (fake.finishedBeforeReplying !== null) fake.finishExport(fake.finishedBeforeReplying);
       return fake.noticeOnExport;

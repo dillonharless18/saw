@@ -80,6 +80,16 @@ impl Project {
         self.tracks.iter().any(|t| t.soloed)
     }
 
+    pub fn silent_tracks(&self) -> Vec<TrackId> {
+        let any_soloed = self.any_soloed();
+        self.tracks.iter().filter(|t| is_silent(t, any_soloed)).map(|t| t.id).collect()
+    }
+
+    pub fn without_tracks(&self, left_out: &[TrackId]) -> Project {
+        let tracks = self.tracks.iter().filter(|t| !left_out.contains(&t.id)).cloned().collect();
+        Project { tracks, ..self.clone() }
+    }
+
     pub fn track_levels(&self) -> Vec<(TrackId, f32)> {
         let any_soloed = self.any_soloed();
         self.tracks

@@ -1,9 +1,9 @@
 use std::fs;
 use std::path::PathBuf;
 
-use saw_core::export::{ReverbStemToWrite, StemToWrite, export_midi, midi_file_name, reverb_stem, stems, stem_file_name};
+use saw_core::export::{ReverbStemToWrite, SilentTracks, StemToWrite, export_midi, export_of, midi_file_name, stem_file_name};
 use saw_core::storage::StorageError;
-use saw_core::{Command, Project, Sound, TimeSignature, TrackKind, TrackSetting, midi_file};
+use saw_core::{Command, Project, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, midi_file};
 
 fn scratch(test: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("saw-export-{}-{test}", std::process::id()));
@@ -114,7 +114,7 @@ fn every_track_instrument_or_audio_has_a_stem_numbered_by_its_place_in_the_track
     let drums = project.add_track_playing("Kit", Sound::DrumKit);
 
     assert_eq!(
-        stems(&project),
+        export_of(&project, SilentTracks::Include).stems,
         [
             StemToWrite { track: synth, file_name: "01 Keys.wav".to_string() },
             StemToWrite { track: vox, file_name: "02 Vox.wav".to_string() },
@@ -134,16 +134,99 @@ fn keys_vox_and_kit() -> Project {
 
 #[test]
 fn with_no_send_turned_up_there_is_no_reverb_stem() {
-    assert_eq!(reverb_stem(&keys_vox_and_kit()), None);
+    assert_eq!(export_of(&keys_vox_and_kit(), SilentTracks::Include).reverb, None);
 }
 
 #[test]
-fn with_a_send_turned_up_the_reverb_stem_is_numbered_after_the_tracks_stems_and_fed_by_every_track_muted_or_not() {
+fn with_a_send_turned_up_and_silent_tracks_included_the_reverb_stem_is_numbered_after_the_tracks_stems_and_fed_by_every_track_muted_or_not() {
     let mut project = keys_vox_and_kit();
     let every_track: Vec<_> = project.tracks().iter().map(|track| track.id).collect();
     project.apply(Command::SetTrackSend { track: every_track[1], send: 1 }).unwrap();
     project.set_track_setting(every_track[0], TrackSetting::Muted(true)).unwrap();
     project.set_track_setting(every_track[2], TrackSetting::Soloed(true)).unwrap();
 
-    assert_eq!(reverb_stem(&project), Some(ReverbStemToWrite { sending: every_track, file_name: "04 Reverb.wav".to_string() }));
+    assert_eq!(export_of(&project, SilentTracks::Include).reverb, Some(ReverbStemToWrite { sending: every_track, file_name: "04 Reverb.wav".to_string() }));
+}
+
+fn keys_vox_bass_kit() -> (Project, [TrackId; 4]) {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let keys = project.add_track_playing("Keys", Sound::Synth);
+    let vox = project.add_track_of_kind("Vox", TrackKind::Audio);
+    let bass = project.add_track_playing("Bass", Sound::Bass);
+    let kit = project.add_track_playing("Kit", Sound::DrumKit);
+    (project, [keys, vox, bass, kit])
+}
+
+fn set(project: &mut Project, track: TrackId, setting: TrackSetting) {
+    project.apply(Command::SetTrackSetting { track, setting }).unwrap();
+}
+
+fn stem_names(project: &Project, silent: SilentTracks) -> Vec<String> {
+    export_of(project, silent).stems.into_iter().map(|stem| stem.file_name).collect()
+}
+
+fn track_names(project: &Project) -> Vec<&str> {
+    project.tracks().iter().map(|track| track.name.as_str()).collect()
+}
+
+#[test]
+fn a_muted_track_left_out_has_no_stem_and_the_stems_left_keep_their_track_list_numbers() {
+    let (mut project, [_, vox, ..]) = keys_vox_bass_kit();
+    set(&mut project, vox, TrackSetting::Muted(true));
+
+    assert_eq!(stem_names(&project, SilentTracks::LeaveOut), ["01 Keys.wav", "03 Bass.wav", "04 Kit.wav"]);
+    assert_eq!(track_names(&export_of(&project, SilentTracks::LeaveOut).project), ["Keys", "Bass", "Kit"]);
+}
+
+#[test]
+fn tracks_silenced_by_another_tracks_solo_are_left_out_and_a_muted_soloed_one_too() {
+    let (mut project, [keys, _, bass, _]) = keys_vox_bass_kit();
+    set(&mut project, bass, TrackSetting::Soloed(true));
+    set(&mut project, keys, TrackSetting::Soloed(true));
+    set(&mut project, keys, TrackSetting::Muted(true));
+
+    assert_eq!(project.silent_tracks().len(), 3);
+    assert_eq!(stem_names(&project, SilentTracks::LeaveOut), ["03 Bass.wav"]);
+    assert_eq!(track_names(&export_of(&project, SilentTracks::LeaveOut).project), ["Bass"]);
+}
+
+#[test]
+fn with_silent_tracks_included_every_track_is_exported_as_before() {
+    let (mut project, [keys, _, bass, _]) = keys_vox_bass_kit();
+    set(&mut project, keys, TrackSetting::Muted(true));
+    set(&mut project, bass, TrackSetting::Soloed(true));
+
+    assert_eq!(stem_names(&project, SilentTracks::Include), ["01 Keys.wav", "02 Vox.wav", "03 Bass.wav", "04 Kit.wav"]);
+    assert_eq!(export_of(&project, SilentTracks::Include).project, project);
+}
+
+#[test]
+fn with_no_silent_track_leaving_them_out_leaves_out_nothing() {
+    let (project, _) = keys_vox_bass_kit();
+
+    assert!(project.silent_tracks().is_empty());
+    assert_eq!(export_of(&project, SilentTracks::LeaveOut).project, project);
+    assert_eq!(export_of(&project, SilentTracks::LeaveOut), export_of(&project, SilentTracks::Include));
+}
+
+#[test]
+fn a_track_left_out_does_not_feed_the_reverb_stem_which_keeps_its_number_after_the_whole_track_list() {
+    let (mut project, [keys, vox, bass, kit]) = keys_vox_bass_kit();
+    project.apply(Command::SetTrackSend { track: keys, send: 1 }).unwrap();
+    project.apply(Command::SetTrackSend { track: vox, send: 1 }).unwrap();
+    set(&mut project, vox, TrackSetting::Muted(true));
+
+    let reverb = export_of(&project, SilentTracks::LeaveOut).reverb;
+
+    assert_eq!(reverb, Some(ReverbStemToWrite { sending: vec![keys, bass, kit], file_name: "05 Reverb.wav".to_string() }));
+}
+
+#[test]
+fn with_the_only_send_up_on_a_track_left_out_there_is_no_reverb_stem() {
+    let (mut project, [_, vox, ..]) = keys_vox_bass_kit();
+    project.apply(Command::SetTrackSend { track: vox, send: 1 }).unwrap();
+    set(&mut project, vox, TrackSetting::Muted(true));
+
+    assert_eq!(export_of(&project, SilentTracks::LeaveOut).reverb, None);
+    assert!(export_of(&project, SilentTracks::Include).reverb.is_some());
 }

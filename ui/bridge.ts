@@ -549,7 +549,7 @@ export interface Bridge {
   projectName(): Promise<string | null>;
   saveProject(saveAs: boolean): Promise<NamedProject | null>;
   openProject(): Promise<OpenedProject | null>;
-  exportToLogic(): Promise<string | null>;
+  exportToLogic(includeSilent: boolean): Promise<string | null>;
   onExportFinished(callback: (notice: string) => void): Unsubscribe;
   onPluginStopped(callback: (stopped: PluginStopped) => void): Unsubscribe;
   restartPlugin(trackId: TrackId): Promise<void>;
@@ -667,7 +667,7 @@ export const tauriBridge: Bridge = {
   projectName: () => invoke<string | null>("project_name"),
   saveProject: (saveAs) => invoke<NamedProject | null>("save_project", { saveAs }),
   openProject: () => invoke<OpenedProject | null>("open_saved_project"),
-  exportToLogic: () => invoke<string | null>("export_to_logic"),
+  exportToLogic: (includeSilent) => invoke<string | null>("export_to_logic", { includeSilent }),
   onExportFinished: (callback) => subscribe<string>("export-finished", callback),
   onPluginStopped: (callback) => subscribe<PluginStopped>("plugin-stopped", callback),
   restartPlugin: (trackId) => invoke<void>("restart_plugin", { track: trackId }),

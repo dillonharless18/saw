@@ -598,7 +598,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     () =>
       bridge.onQuitRequested(() => {
         setLeaveError(null);
-        setLeaving(leavingRequest(() => void bridge.quit()));
+        setLeaving(
+          leavingRequest(
+            () => void bridge.quit(),
+            () => void bridge.callOffQuit(),
+          ),
+        );
       }),
     [bridge],
   );

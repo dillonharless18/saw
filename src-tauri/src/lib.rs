@@ -1411,11 +1411,13 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(state)
+        .manage(quit::MacosQuitState::default())
         .menu(app_menu)
         .on_menu_event(on_menu_event)
         .on_window_event(quit::on_window_event)
         .setup(move |app| {
             mix_undo::start_as_kept(app.handle());
+            quit::answer_macos_quit_requests(app.handle());
             files::reopen_last_project(app.handle(), &app.state::<AppState>());
             reporter::spawn_engine_reporter(app.handle().clone(), engine);
             recorder::spawn_recorder(app.handle().clone(), recorded);
@@ -1449,6 +1451,7 @@ pub fn run() {
             files::launch_notice,
             files::set_window_title,
             quit::quit,
+            quit::call_off_quit,
             asking::asking_before_discarding,
             asking::set_asking_before_discarding,
             scales,

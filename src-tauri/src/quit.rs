@@ -1,4 +1,4 @@
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 
 use saw_core::Session;
 use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
@@ -6,6 +6,9 @@ use tauri::{AppHandle, Emitter, Manager, Window, WindowEvent, Wry};
 
 use crate::AppState;
 use crate::where_saved::WhereSaved;
+
+#[cfg(target_os = "macos")]
+mod macos;
 
 const QUIT_REQUESTED: &str = "quit-requested";
 pub(crate) const MENU_ID: &str = "quit";
@@ -44,9 +47,99 @@ pub(crate) fn quit_or_ask(app: &AppHandle) {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum MacosQuit {
+    #[default]
+    NotWaiting,
+    Waiting,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ToMacos {
+    QuitNow,
+    Later,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Answer {
+    GoAhead,
+    CallOff,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AfterAnswer {
+    ReplyToMacos(bool),
+    Exit,
+    Nothing,
+}
+
+fn macos_asks_to_quit(state: MacosQuit, ask_the_page: impl FnOnce() -> bool) -> (MacosQuit, ToMacos) {
+    match state {
+        MacosQuit::Waiting => (MacosQuit::Waiting, ToMacos::Later),
+        MacosQuit::NotWaiting if ask_the_page() => (MacosQuit::Waiting, ToMacos::Later),
+        MacosQuit::NotWaiting => (MacosQuit::NotWaiting, ToMacos::QuitNow),
+    }
+}
+
+fn answered(state: MacosQuit, answer: Answer) -> (MacosQuit, AfterAnswer) {
+    let after = match (state, answer) {
+        (MacosQuit::Waiting, Answer::GoAhead) => AfterAnswer::ReplyToMacos(true),
+        (MacosQuit::Waiting, Answer::CallOff) => AfterAnswer::ReplyToMacos(false),
+        (MacosQuit::NotWaiting, Answer::GoAhead) => AfterAnswer::Exit,
+        (MacosQuit::NotWaiting, Answer::CallOff) => AfterAnswer::Nothing,
+    };
+    (MacosQuit::NotWaiting, after)
+}
+
+#[derive(Default)]
+pub(crate) struct MacosQuitState(Mutex<MacosQuit>);
+
+fn stepped<T>(app: &AppHandle, step: impl FnOnce(MacosQuit) -> (MacosQuit, T)) -> T {
+    let quit = app.state::<MacosQuitState>();
+    let mut state = quit.0.lock().unwrap_or_else(PoisonError::into_inner);
+    let (next, out) = step(*state);
+    *state = next;
+    out
+}
+
+#[cfg(target_os = "macos")]
+fn macos_asked(app: &AppHandle) -> ToMacos {
+    stepped(app, |state| macos_asks_to_quit(state, || asked_before_quitting(app)))
+}
+
+pub(crate) fn answer_macos_quit_requests(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    macos::answer_quit_requests(app);
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+}
+
+fn after_answer(app: &AppHandle, answer: Answer) {
+    match stepped(app, |state| answered(state, answer)) {
+        AfterAnswer::ReplyToMacos(go_ahead) => reply_to_macos(app, go_ahead),
+        AfterAnswer::Exit => app.exit(0),
+        AfterAnswer::Nothing => {}
+    }
+}
+
+#[cfg(target_os = "macos")]
+use macos::reply as reply_to_macos;
+
+#[cfg(not(target_os = "macos"))]
+fn reply_to_macos(app: &AppHandle, go_ahead: bool) {
+    if go_ahead {
+        app.exit(0);
+    }
+}
+
 #[tauri::command]
 pub(crate) fn quit(app: AppHandle) {
-    app.exit(0);
+    after_answer(&app, Answer::GoAhead);
+}
+
+#[tauri::command]
+pub(crate) fn call_off_quit(app: AppHandle) {
+    after_answer(&app, Answer::CallOff);
 }
 
 pub(crate) fn on_window_event(window: &Window, event: &WindowEvent) {
@@ -159,6 +252,47 @@ mod tests {
         assert!(asks(Session::new(Project::demo()), WhereSaved::NotYetWithAConversationWaiting));
         assert!(asks(edited(), WhereSaved::NotYetWithAConversationWaiting));
         assert!(!asks(Session::new(Project::demo()), WhereSaved::In(PathBuf::from("/Music/SAW/Song.saw"))));
+    }
+
+    #[test]
+    fn macos_asking_to_quit_with_unsaved_work_asks_the_page_and_tells_macos_later() {
+        let mut asked = 0;
+        let after = macos_asks_to_quit(MacosQuit::NotWaiting, || {
+            asked += 1;
+            true
+        });
+        assert_eq!(after, (MacosQuit::Waiting, ToMacos::Later));
+        assert_eq!(asked, 1);
+    }
+
+    #[test]
+    fn macos_asking_to_quit_with_nothing_unsaved_quits_now() {
+        assert_eq!(macos_asks_to_quit(MacosQuit::NotWaiting, || false), (MacosQuit::NotWaiting, ToMacos::QuitNow));
+    }
+
+    #[test]
+    fn macos_asking_again_while_it_waits_asks_the_page_nothing_new() {
+        let after = macos_asks_to_quit(MacosQuit::Waiting, || panic!("asked the page a second time"));
+        assert_eq!(after, (MacosQuit::Waiting, ToMacos::Later));
+    }
+
+    #[test]
+    fn an_answer_while_macos_waits_is_its_one_reply() {
+        assert_eq!(answered(MacosQuit::Waiting, Answer::GoAhead), (MacosQuit::NotWaiting, AfterAnswer::ReplyToMacos(true)));
+        assert_eq!(answered(MacosQuit::Waiting, Answer::CallOff), (MacosQuit::NotWaiting, AfterAnswer::ReplyToMacos(false)));
+    }
+
+    #[test]
+    fn a_second_answer_does_not_reply_to_macos_again() {
+        let (state, _) = answered(MacosQuit::Waiting, Answer::CallOff);
+        assert_eq!(answered(state, Answer::CallOff), (MacosQuit::NotWaiting, AfterAnswer::Nothing));
+        assert_eq!(answered(state, Answer::GoAhead), (MacosQuit::NotWaiting, AfterAnswer::Exit));
+    }
+
+    #[test]
+    fn with_no_macos_request_waiting_going_ahead_exits_and_calling_off_does_nothing() {
+        assert_eq!(answered(MacosQuit::NotWaiting, Answer::GoAhead), (MacosQuit::NotWaiting, AfterAnswer::Exit));
+        assert_eq!(answered(MacosQuit::NotWaiting, Answer::CallOff), (MacosQuit::NotWaiting, AfterAnswer::Nothing));
     }
 
     #[test]

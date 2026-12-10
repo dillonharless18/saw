@@ -135,11 +135,11 @@ describe("leaving a project with unsaved changes", () => {
     }
   });
 
-  it("asks when the window is closed or Quit is chosen: Save saves then quits, Don't Save quits, Cancel stays", async () => {
-    for (const [reply, saves, quits] of [
-      ["Save", 1, 1],
-      ["Don't Save", 0, 1],
-      ["Cancel", 0, 0],
+  it("asks when the window is closed or Quit is chosen: Save saves then quits, Don't Save quits, Cancel stays and calls the quit off", async () => {
+    for (const [reply, saves, quits, callsOff] of [
+      ["Save", 1, 1, 0],
+      ["Don't Save", 0, 1, 0],
+      ["Cancel", 0, 0, 1],
     ] as const) {
       const { bridge, user } = await renderApp();
       await act(async () => bridge.requestQuit());
@@ -147,18 +147,20 @@ describe("leaving a project with unsaved changes", () => {
       await answer(user, reply);
 
       await waitFor(() => expect(bridge.quitCalls).toBe(quits));
+      expect(bridge.callOffQuitCalls).toBe(callsOff);
       expect(bridge.saveCalls).toHaveLength(saves);
       expect(prompt()).toBeNull();
       cleanup();
     }
   });
 
-  it("cancels with Escape", async () => {
+  it("cancels with Escape, calling the quit off", async () => {
     const { bridge, user } = await renderApp();
     await act(async () => bridge.requestQuit());
     await user.keyboard("{Escape}");
     expect(prompt()).toBeNull();
     expect(bridge.quitCalls).toBe(0);
+    expect(bridge.callOffQuitCalls).toBe(1);
   });
 
   it("stays, and does not leave, if the save panel is cancelled", async () => {

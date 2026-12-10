@@ -582,6 +582,7 @@ export interface Bridge {
   launchNotice(): Promise<string | null>;
   setWindowTitle(title: string): Promise<void>;
   quit(): Promise<void>;
+  callOffQuit(): Promise<void>;
   onQuitRequested(callback: () => void): Unsubscribe;
   onFileMenu(callback: (item: FileMenuItem) => void): Unsubscribe;
   askingBeforeDiscarding(): Promise<boolean>;
@@ -703,6 +704,7 @@ export const tauriBridge: Bridge = {
   launchNotice: () => invoke<string | null>("launch_notice"),
   setWindowTitle: (title) => invoke<void>("set_window_title", { title }),
   quit: () => invoke<void>("quit"),
+  callOffQuit: () => invoke<void>("call_off_quit"),
   onQuitRequested: (callback) => subscribe("quit-requested", () => callback()),
   onFileMenu: (callback) => subscribe<FileMenuItem>("file-menu", callback),
   askingBeforeDiscarding: () => invoke<boolean>("asking_before_discarding"),

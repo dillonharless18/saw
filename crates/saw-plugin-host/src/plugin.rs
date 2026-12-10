@@ -2,6 +2,8 @@ use std::fmt;
 
 use crate::steps::Edit;
 
+pub const WINDOWS_OUT_OF_SIGHT: &str = "SAW_PLUGIN_WINDOWS_OUT_OF_SIGHT";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoteEvent {
     On { pitch: u8, velocity: u8 },

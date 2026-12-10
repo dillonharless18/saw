@@ -37,8 +37,10 @@ let go.
   the preset's step.
 - **The helper writes each edit as its own line,** ahead of any reply, and
   SAW reads them on a thread of its own and takes them every 250 ms. SAW
-  never asks a helper for its edits, so it never waits on one whose
-  window is in a drag.
+  never asks a helper for its edits, so taking them never waits on one
+  whose window is in a drag. What SAW does ask a helper about a window is
+  bounded: opening it waits up to 2 s, settling up to 500 ms, and a helper
+  still busy is skipped until it has caught up with its replies.
 - **Saving, quitting and leaving settle first.** `settle` closes any open
   step at once and compares the state, so a change made a moment before
   is saved and counted by the unsaved prompt.
@@ -56,3 +58,8 @@ let go.
   render thread also takes, so a slow read can cost that track a slice.
 - A plugin whose latency changes from its window is restarted, which
   closes its window.
+- A window is built while the helper holds its plugin, which the render
+  thread also needs, so opening one during playback can cost that track a
+  slice or a few while a plugin's view is made.
+- An edit still on its way when undo gives a plugin its state back is
+  dropped: undo wins, and the plugin and the project agree.

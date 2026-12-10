@@ -3,7 +3,8 @@ use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
+use std::time::Duration;
 use std::thread;
 
 use super::asker::Asker;
@@ -19,6 +20,7 @@ pub struct Helper {
     to_it: ChildStdin,
     replies: Receiver<String>,
     edits: Receiver<Edited>,
+    replies_owed: usize,
     sample_rate: u32,
 }
 
@@ -46,6 +48,14 @@ fn broken(what: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, what.into())
 }
 
+fn gone() -> io::Error {
+    io::Error::new(io::ErrorKind::UnexpectedEof, "the helper has gone")
+}
+
+fn still_busy() -> io::Error {
+    io::Error::new(io::ErrorKind::TimedOut, "the helper is still busy with an earlier request")
+}
+
 fn a_new_name() -> String {
     format!("saw-{}-{}", std::process::id(), STARTED.fetch_add(1, Ordering::Relaxed))
 }
@@ -58,7 +68,7 @@ impl Helper {
         let helper = started.and_then(|mut child| {
             let (to_it, from_it) = child.stdin.take().zip(child.stdout.take()).ok_or_else(|| broken("the helper's stdin and stdout were not piped"))?;
             let (replies, edits) = read_aside(from_it);
-            let mut helper = Helper { child, to_it, replies, edits, sample_rate };
+            let mut helper = Helper { child, to_it, replies, edits, replies_owed: 0, sample_rate };
             match helper.read_line()?.as_str() {
                 READY => Ok(helper),
                 other => Err(broken(format!("the helper began with {other:?}"))),
@@ -77,8 +87,11 @@ impl Helper {
     }
 
     pub fn answer(&mut self, request: &Request) -> io::Result<Reply> {
-        writeln!(self.to_it, "{}", request_line(request))?;
-        self.to_it.flush()?;
+        while self.replies_owed > 0 {
+            self.read_line()?;
+            self.replies_owed -= 1;
+        }
+        self.send(request)?;
         let line = self.read_line()?;
         reply_from_line(&line).map_err(|refused| broken(refused.0))
     }
@@ -87,8 +100,37 @@ impl Helper {
         self.edits.try_iter().collect()
     }
 
+    pub fn answer_within(&mut self, request: &Request, within: Duration) -> io::Result<Reply> {
+        self.caught_up()?;
+        self.send(request)?;
+        match self.replies.recv_timeout(within) {
+            Ok(line) => reply_from_line(&line).map_err(|refused| broken(refused.0)),
+            Err(RecvTimeoutError::Timeout) => {
+                self.replies_owed += 1;
+                Err(still_busy())
+            }
+            Err(RecvTimeoutError::Disconnected) => Err(gone()),
+        }
+    }
+
+    fn caught_up(&mut self) -> io::Result<()> {
+        while self.replies_owed > 0 {
+            match self.replies.try_recv() {
+                Ok(_a_reply_given_up_on) => self.replies_owed -= 1,
+                Err(TryRecvError::Empty) => return Err(still_busy()),
+                Err(TryRecvError::Disconnected) => return Err(gone()),
+            }
+        }
+        Ok(())
+    }
+
+    fn send(&mut self, request: &Request) -> io::Result<()> {
+        writeln!(self.to_it, "{}", request_line(request))?;
+        self.to_it.flush()
+    }
+
     fn read_line(&mut self) -> io::Result<String> {
-        self.replies.recv().map_err(|_| io::Error::new(io::ErrorKind::UnexpectedEof, "the helper has gone"))
+        self.replies.recv().map_err(|_| gone())
     }
 }
 

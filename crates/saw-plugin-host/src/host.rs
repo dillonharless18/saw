@@ -98,7 +98,8 @@ impl Host {
         for edit in plugin.edits() {
             closed |= self.steps.heard(edit, now);
         }
-        if closed | self.steps.quiet_by(now) {
+        let quiet = self.steps.quiet_by(now);
+        if closed || quiet {
             self.step_closed();
         }
     }

@@ -8,9 +8,8 @@ use objc2::{msg_send, sel};
 use objc2_audio_toolbox::{AudioUnit, kAudioUnitProperty_CocoaUI};
 
 use super::listening::{default_mode, property_list, run_loop_sources_handled};
-use crate::plugin::Refused;
+use crate::plugin::{Refused, WINDOWS_OUT_OF_SIGHT};
 
-pub const OUT_OF_SIGHT: &str = "SAW_PLUGIN_WINDOWS_OUT_OF_SIGHT";
 const GENERIC_VIEWS: &str = "/System/Library/Frameworks/CoreAudioKit.framework";
 const SIZE_ASKED_OF_A_PLUGINS_OWN_VIEW: Size = Size { width: 480.0, height: 320.0 };
 const TITLED_CLOSABLE_AND_MINIATURIZABLE: usize = 1 | 2 | 4;
@@ -84,7 +83,7 @@ fn text(words: &str) -> Result<Retained<AnyObject>, Refused> {
 }
 
 fn out_of_sight() -> bool {
-    std::env::var_os(OUT_OF_SIGHT).is_some()
+    std::env::var_os(WINDOWS_OUT_OF_SIGHT).is_some()
 }
 
 fn the_app() -> Result<Retained<AnyObject>, Refused> {
@@ -111,7 +110,8 @@ fn its_own_view(unit: AudioUnit) -> Option<Retained<AnyObject>> {
         let factory_class: *const AnyClass = unsafe { msg_send![&*bundle?, classNamed: class_name.cast::<AnyObject>()] };
         let factory_class = unsafe { factory_class.as_ref() }?;
         let allocated: Allocated<AnyObject> = unsafe { msg_send![factory_class, alloc] };
-        let factory: Retained<AnyObject> = unsafe { msg_send![allocated, init] };
+        let factory: Option<Retained<AnyObject>> = unsafe { msg_send![allocated, init] };
+        let factory = factory?;
         let send: ViewForAUnitOfSize = unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
         let view = unsafe { send(Retained::as_ptr(&factory).cast_mut(), sel!(uiViewForAudioUnit:withSize:), unit, SIZE_ASKED_OF_A_PLUGINS_OWN_VIEW) };
         unsafe { Retained::retain(view) }

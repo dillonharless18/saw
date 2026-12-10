@@ -1,12 +1,13 @@
 use std::io;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use saw_core::{Command, PluginRef, Project, Session, Track, TrackId};
 use saw_engine::{EngineHandle, Instrument};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Reply, Request};
 
-use crate::plugin_helper::{InAHelper, asked, started_with_state};
+use crate::plugin_helper::{InAHelper, asked, asked_within, started_with_state};
 
 pub fn stopped_notice(track: &Track) -> Option<String> {
     let plugin = track.instrument.as_ref()?;
@@ -73,6 +74,9 @@ impl HelperStart {
 }
 
 type LatencyAndTail = (u32, u32);
+
+pub const A_WINDOW_OPENS_WITHIN: Duration = Duration::from_secs(2);
+pub const A_HELPER_SETTLES_WITHIN: Duration = Duration::from_millis(500);
 
 enum Helping {
     Running { helper: Helper, reported: LatencyAndTail, reported_changed: bool },
@@ -161,7 +165,10 @@ impl PluginHelpers {
     fn restate(&mut self, project: &Project, track: TrackId, engine: &mut EngineHandle) {
         let (Some(plugin), Some(kept)) = (plugin_of(project, track), self.kept.iter_mut().find(|kept| kept.track == track)) else { return };
         let taken = match &mut kept.helping {
-            Helping::Running { helper, reported, .. } => restated(helper, &plugin.state).is_ok_and(|now| now == *reported),
+            Helping::Running { helper, reported, .. } => {
+                let _edits_made_before_the_state_given_back_are_overtaken = helper.edits();
+                restated(helper, &plugin.state).is_ok_and(|now| now == *reported)
+            }
             Helping::NotStarted(_) => false,
         };
         match taken {
@@ -180,7 +187,8 @@ impl PluginHelpers {
     }
 
     pub fn open_window(&mut self, track: TrackId, title: &str) -> io::Result<()> {
-        asked(self.running(track)?, &Request::OpenWindow { title: title.to_string() }, |reply| matches!(reply, Reply::WindowOpened).then_some(()))
+        let opening = Request::OpenWindow { title: title.to_string() };
+        asked_within(self.running(track)?, &opening, A_WINDOW_OPENS_WITHIN, |reply| matches!(reply, Reply::WindowOpened).then_some(()))
     }
 
     pub fn state_of(&mut self, track: TrackId) -> io::Result<Vec<u8>> {
@@ -206,7 +214,7 @@ impl PluginHelpers {
     pub fn settle(&mut self) -> Vec<(TrackId, PluginRef)> {
         for kept in &mut self.kept {
             if let Helping::Running { helper, .. } = &mut kept.helping {
-                let _a_helper_gone_is_told_of_through_newly_stopped = helper.answer(&Request::Settle);
+                let _a_helper_gone_or_busy_is_skipped = helper.answer_within(&Request::Settle, A_HELPER_SETTLES_WITHIN);
             }
         }
         self.window_edits()

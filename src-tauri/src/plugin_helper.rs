@@ -1,5 +1,6 @@
 use std::io;
 use std::path::Path;
+use std::time::Duration;
 
 use saw_core::PluginRef;
 use saw_engine::{Instrument, NoteEvent, Stereo};
@@ -32,6 +33,11 @@ fn unexpected(reply: Reply) -> io::Error {
 
 pub(crate) fn asked<T>(helper: &mut Helper, request: &Request, wanted: impl FnOnce(&Reply) -> Option<T>) -> io::Result<T> {
     let reply = helper.answer(request)?;
+    wanted(&reply).ok_or_else(|| unexpected(reply))
+}
+
+pub(crate) fn asked_within<T>(helper: &mut Helper, request: &Request, within: Duration, wanted: impl FnOnce(&Reply) -> Option<T>) -> io::Result<T> {
+    let reply = helper.answer_within(request, within)?;
     wanted(&reply).ok_or_else(|| unexpected(reply))
 }
 

@@ -10,10 +10,13 @@ use crate::where_saved::WhereSaved;
 const QUIT_REQUESTED: &str = "quit-requested";
 pub(crate) const MENU_ID: &str = "quit";
 
-fn has_unsaved_work(app: &AppHandle) -> bool {
+fn plugin_windows_settled(app: &AppHandle) {
     if let Err(error) = crate::plugin_tracks::settled(app) {
         eprintln!("changes made in plugins' windows were not counted before quitting: {error}");
     }
+}
+
+fn has_unsaved_work(app: &AppHandle) -> bool {
     let state = app.state::<AppState>();
     has_unsaved_work_in(&state.session, &state.where_saved)
 }
@@ -35,6 +38,7 @@ fn asked_before_quitting(app: &AppHandle) -> bool {
 }
 
 pub(crate) fn quit_or_ask(app: &AppHandle) {
+    plugin_windows_settled(app);
     if !asked_before_quitting(app) {
         app.exit(0);
     }
@@ -46,10 +50,11 @@ pub(crate) fn quit(app: AppHandle) {
 }
 
 pub(crate) fn on_window_event(window: &Window, event: &WindowEvent) {
-    if let WindowEvent::CloseRequested { api, .. } = event
-        && asked_before_quitting(window.app_handle())
-    {
-        api.prevent_close();
+    if let WindowEvent::CloseRequested { api, .. } = event {
+        plugin_windows_settled(window.app_handle());
+        if asked_before_quitting(window.app_handle()) {
+            api.prevent_close();
+        }
     }
 }
 

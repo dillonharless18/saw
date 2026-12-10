@@ -5,7 +5,7 @@ mod window;
 
 pub use codes::{ComponentCodes, codes_of, four_char_code, frames_of, interleave, midi_of, offset_within};
 pub use unit::AudioUnitPlugin;
-pub use window::{OUT_OF_SIGHT, pump};
+pub use window::pump;
 
 use crate::host::Format;
 use crate::plugin::{Plugin, Refused, Setup};

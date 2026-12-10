@@ -121,18 +121,18 @@ fn listened_for(unit: AudioUnit) -> Vec<UnitEvent> {
 
 pub struct Listening {
     listener: Listener,
-    heard: Box<Mutex<Vec<Edit>>>,
+    heard: *mut Mutex<Vec<Edit>>,
 }
 
 impl Listening {
     pub fn on_this_thread(unit: AudioUnit) -> Option<Listening> {
-        let heard = Box::new(Mutex::new(Vec::new()));
+        let heard = Box::into_raw(Box::new(Mutex::new(Vec::new())));
         let mut listener: Listener = null_mut();
-        let user_data = (&raw const *heard).cast_mut().cast::<c_void>();
         let status = unsafe {
-            AUEventListenerCreate(on_heard, user_data, CFRunLoopGetCurrent(), default_mode(), REPORTED_EVERY_SECONDS, EVERY_CHANGE, &mut listener)
+            AUEventListenerCreate(on_heard, heard.cast::<c_void>(), CFRunLoopGetCurrent(), default_mode(), REPORTED_EVERY_SECONDS, EVERY_CHANGE, &mut listener)
         };
         if status != NO_ERROR || listener.is_null() {
+            drop(unsafe { Box::from_raw(heard) });
             return None;
         }
         let listening = Listening { listener, heard };
@@ -143,13 +143,15 @@ impl Listening {
     }
 
     pub fn edits(&self) -> Vec<Edit> {
-        std::mem::take(&mut *self.heard.lock().unwrap_or_else(PoisonError::into_inner))
+        let heard = unsafe { &*self.heard };
+        std::mem::take(&mut *heard.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
 
 impl Drop for Listening {
     fn drop(&mut self) {
         let _a_disposal_has_nothing_to_report = unsafe { AUListenerDispose(self.listener) };
+        drop(unsafe { Box::from_raw(self.heard) });
     }
 }
 

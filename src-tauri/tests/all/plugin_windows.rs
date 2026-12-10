@@ -3,10 +3,10 @@ use std::time::{Duration, Instant};
 
 use saw_core::{Command, PluginRef, Project, Session, TrackId, storage};
 use saw_engine::{EngineHandle, create_engine};
-use saw_lib::plugin_helpers::{HelperStart, PluginHelpers, edits_into};
-use saw_plugin_host::audio_unit::OUT_OF_SIGHT;
+use saw_lib::plugin_helpers::{A_HELPER_SETTLES_WITHIN, A_WINDOW_OPENS_WITHIN, HelperStart, PluginHelpers, edits_into};
 use saw_plugin_host::link::Helper;
-use saw_plugin_host::{Deadline, Reply, Request};
+use saw_plugin_host::fake::STUCK_WINDOW_TAKES;
+use saw_plugin_host::{Deadline, Reply, Request, WINDOWS_OUT_OF_SIGHT};
 
 use crate::common::{SAMPLE_RATE, project_playing, the_helper};
 
@@ -31,9 +31,13 @@ struct Open {
 }
 
 fn a_saved_session_playing(state: &[u8]) -> (Session, TrackId) {
+    a_saved_session_playing_through(FAKE_KNOB, state)
+}
+
+fn a_saved_session_playing_through(id: &str, state: &[u8]) -> (Session, TrackId) {
     let (project, track) = project_playing(Vec::new());
     let mut session = Session::new(project);
-    let plugin = PluginRef { id: FAKE_KNOB.to_string(), state: state.to_vec() };
+    let plugin = PluginRef { id: id.to_string(), state: state.to_vec() };
     session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(plugin) }]).expect("the plugin is set");
     let point = session.save_point();
     session.mark_saved(point);
@@ -155,7 +159,7 @@ fn a_state_changed_in_the_window_is_saved_with_the_project_and_restored_on_reope
 }
 
 fn audio_unit_out_of_sight(id: &str) -> Helper {
-    unsafe { std::env::set_var(OUT_OF_SIGHT, "1") };
+    unsafe { std::env::set_var(WINDOWS_OUT_OF_SIGHT, "1") };
     let (mut helper, _asker) = Helper::start(the_helper(), SAMPLE_RATE).expect("the helper starts");
     assert_eq!(helper.answer(&Request::Load { id: id.to_string() }).expect("an answer"), Reply::Loaded);
     helper
@@ -178,4 +182,22 @@ fn an_audio_unit_with_no_window_of_its_own_opens_in_apples_generic_one() {
     let mut helper = audio_unit_out_of_sight(DLS_MUSIC_DEVICE);
     assert_eq!(window_opened(&mut helper), Reply::WindowOpened);
     assert!(!helper.has_stopped());
+}
+
+#[test]
+fn a_plugin_whose_window_hangs_holds_up_neither_its_opening_nor_a_save_for_long() {
+    let (session, track) = a_saved_session_playing_through("fake:stuck", &FULL);
+    let mut open = followed(session, track);
+
+    let asked = Instant::now();
+    let opened = open.helpers.open_window(open.track, TITLE);
+    assert!(opened.is_err_and(|error| error.kind() == std::io::ErrorKind::TimedOut));
+    assert!(asked.elapsed() < STUCK_WINDOW_TAKES, "given up on after {:?}", A_WINDOW_OPENS_WITHIN);
+
+    let settling = Instant::now();
+    assert!(!open.settled());
+    assert!(settling.elapsed() < A_HELPER_SETTLES_WITHIN, "a helper still busy is skipped at once");
+
+    std::thread::sleep(STUCK_WINDOW_TAKES);
+    assert_eq!(open.helper_state(), FULL, "the helper is in step again once it has caught up");
 }

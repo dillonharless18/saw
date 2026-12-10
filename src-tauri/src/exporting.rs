@@ -7,7 +7,7 @@ use saw_core::export::{Export, SilentTracks, export_file, export_midi, export_of
 use saw_core::storage::{self, StorageError, UNTITLED};
 use saw_core::{MissingAudio, Project, TrackId, missing_audio_in_export_notice};
 use saw_engine::{
-    AudioPool, AudioRegion, Instrument, MOST_FRAMES_A_WAV_FILE_HOLDS, RENDER_SAMPLE_RATE, WavFileWriter, audio_missing, audio_regions,
+    AudioPool, AudioRegion, Instrument, MOST_FRAMES_A_WAV_FILE_HOLDS, PlayingThrough, RENDER_SAMPLE_RATE, WavFileWriter, audio_missing, audio_regions,
     most_frames_a_stem_runs, render_reverb_stem_playing_through_into, render_stem_playing_through_into,
 };
 use saw_plugin_host::link::Helper;
@@ -139,9 +139,7 @@ impl Drop for RenderedStems {
     }
 }
 
-type PlayingItsPlugin = Option<(Helper, Box<dyn Instrument>)>;
-
-fn playing_its_plugin(project: &Project, track: TrackId, helpers: &HelperStart) -> io::Result<PlayingItsPlugin> {
+fn playing_its_plugin(project: &Project, track: TrackId, helpers: &HelperStart) -> io::Result<Option<(Helper, Box<dyn Instrument>)>> {
     let Some(plugin) = plugin_of(project, track) else {
         return Ok(None);
     };
@@ -151,15 +149,15 @@ fn playing_its_plugin(project: &Project, track: TrackId, helpers: &HelperStart) 
 
 struct PlayingTheirPlugins {
     helpers: Vec<Helper>,
-    instruments: Vec<(TrackId, Box<dyn Instrument>)>,
+    through: PlayingThrough,
 }
 
 fn playing_their_plugins(project: &Project, tracks: &[TrackId], helpers: &HelperStart) -> io::Result<PlayingTheirPlugins> {
-    let mut playing = PlayingTheirPlugins { helpers: Vec::new(), instruments: Vec::new() };
+    let mut playing = PlayingTheirPlugins { helpers: Vec::new(), through: PlayingThrough::default() };
     for &track in tracks {
         if let Some((helper, instrument)) = playing_its_plugin(project, track, helpers)? {
             playing.helpers.push(helper);
-            playing.instruments.push((track, instrument));
+            playing.through.instruments.push((track, instrument));
         }
     }
     Ok(playing)
@@ -180,15 +178,15 @@ fn rendered_stems(folder: &Path, export: &Export, regions: &[AudioRegion], helpe
     let mut rendered = RenderedStems(Vec::new());
     for stem in stems.iter().cloned() {
         let track_stem = |wav: &mut WavFileWriter| {
-            let (_helper, instrument) = playing_its_plugin(project, stem.track, helpers)?.unzip();
-            render_stem_playing_through_into(project, stem.track, regions, instrument, |block| wav.put(block))
+            let PlayingTheirPlugins { helpers: _held_until_rendered, through } = playing_their_plugins(project, &[stem.track], helpers)?;
+            render_stem_playing_through_into(project, stem.track, regions, through, |block| wav.put(block))
         };
         rendered.0.push(rendered_beside(folder, stem.file_name, track_stem)?);
     }
     if let Some(reverb) = reverb.clone() {
         let reverb_stem = |wav: &mut WavFileWriter| {
-            let PlayingTheirPlugins { helpers: _held_until_rendered, instruments } = playing_their_plugins(project, &reverb.sending, helpers)?;
-            render_reverb_stem_playing_through_into(project, &reverb.sending, regions, instruments, |block| wav.put(block))
+            let PlayingTheirPlugins { helpers: _held_until_rendered, through } = playing_their_plugins(project, &reverb.sending, helpers)?;
+            render_reverb_stem_playing_through_into(project, &reverb.sending, regions, through, |block| wav.put(block))
         };
         rendered.0.push(rendered_beside(folder, reverb.file_name, reverb_stem)?);
     }

@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use saw_core::{Command, Note, PluginRef, Project, Session, TrackId, storage};
-use saw_engine::{AudioProcessor, EngineHandle, KeyEvent, LiveKeys, Sequence, Stereo, create_engine, render_to_the_end_playing_through};
+use saw_engine::{AudioProcessor, EngineHandle, KeyEvent, LiveKeys, PlayingThrough, Sequence, Stereo, create_engine, render_to_the_end_through};
 use saw_lib::plugin_helpers::{HelperStart, PluginHelpers};
 use saw_plugin_host::Deadline;
 
@@ -87,7 +87,7 @@ fn a_track_with_dls_music_device_sounds_its_notes_in_an_offline_render() {
     let (session, track) = session_playing(DLS_MUSIC_DEVICE, a_note_on_the_second_beat());
     let (_helper, instrument) = helper_start().started(&plugin(DLS_MUSIC_DEVICE)).expect("DLSMusicDevice starts in a helper");
 
-    let render = render_to_the_end_playing_through(session.project(), &[], vec![(track, Box::new(instrument))]);
+    let render = render_to_the_end_through(session.project(), &[], PlayingThrough::instruments(vec![(track, Box::new(instrument))]));
 
     assert_sounds_from_the_second_beat(&render.frames);
 }
@@ -110,8 +110,8 @@ fn an_offline_render_makes_up_for_a_plugins_reported_latency() {
     let (_late_helper, late) = helper_start().started(&plugin(FAKE_DELAYED)).expect("the delayed fake starts");
     let (_helper, on_time) = helper_start().started(&plugin(FAKE_TONE)).expect("the fake tone starts");
 
-    let late = render_to_the_end_playing_through(session.project(), &[], vec![(track, Box::new(late))]);
-    let on_time = render_to_the_end_playing_through(session.project(), &[], vec![(track, Box::new(on_time))]);
+    let late = render_to_the_end_through(session.project(), &[], PlayingThrough::instruments(vec![(track, Box::new(late))]));
+    let on_time = render_to_the_end_through(session.project(), &[], PlayingThrough::instruments(vec![(track, Box::new(on_time))]));
 
     assert_eq!(late, on_time);
 }

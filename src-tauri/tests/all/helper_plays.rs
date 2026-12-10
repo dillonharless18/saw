@@ -1,5 +1,5 @@
 use saw_core::Note;
-use saw_engine::{Instrument, NoteEvent, Stereo, render_to_the_end_playing_through};
+use saw_engine::{Instrument, NoteEvent, PlayingThrough, Stereo, render_to_the_end_through};
 use saw_lib::plugin_helper::started_in_a_helper;
 use saw_plugin_host::{Deadline, Reply, Request};
 
@@ -42,8 +42,8 @@ fn an_offline_render_through_the_helper_is_the_render_in_this_process() {
     let (project, track) = project_playing(a_note_on_the_second_beat_and_one_just_after());
     let (_helper, instrument) = in_a_helper(FAKE_TONE);
 
-    let through_the_helper = render_to_the_end_playing_through(&project, &[], vec![(track, Box::new(instrument))]);
-    let in_this_process = render_to_the_end_playing_through(&project, &[], vec![(track, Box::new(the_fake_tone_in_this_process()))]);
+    let through_the_helper = render_to_the_end_through(&project, &[], PlayingThrough::instruments(vec![(track, Box::new(instrument))]));
+    let in_this_process = render_to_the_end_through(&project, &[], PlayingThrough::instruments(vec![(track, Box::new(the_fake_tone_in_this_process()))]));
 
     assert_eq!(through_the_helper, in_this_process);
     let sounding = first_sounding(&through_the_helper.frames).expect("the note is heard");

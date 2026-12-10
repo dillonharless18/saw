@@ -1,7 +1,7 @@
 use saw_core::{Clip, Command, Note, Pad, Project, ReverbPart, Sound, TimeSignature, TrackId, TrackSetting};
 use saw_engine::{
     AudioRegion, RENDER_SAMPLE_RATE, Render, SampleBuffer, Instrument, Sequence, SinePerNote, Stereo, create_engine, most_frames_a_stem_runs, render_reverb_stem, render_reverb_stem_into, render_reverb_stem_playing_through_into, render_stem, render_stem_into, render_stem_playing_through_into,
-    render_stems, render_to_the_end, render_to_the_end_playing_through,
+    render_stems, render_to_the_end, render_to_the_end_through, PlayingThrough,
 };
 
 use crate::counting::{MIB, most_bytes_held_while};
@@ -316,7 +316,7 @@ fn played_back(sequence: Sequence, instruments: Vec<(TrackId, Box<dyn Instrument
 fn an_offline_render_plays_a_tracks_instrument_as_playback_does() {
     let (project, through) = a_synth_beside_a_turned_down_panned_track();
     let two_bars = 2 * BAR_FRAMES_AT_120_BPM;
-    let render = render_to_the_end_playing_through(&project, &[], vec![(through, Box::new(SinePerNote::new(RENDER_SAMPLE_RATE)))]);
+    let render = render_to_the_end_through(&project, &[], PlayingThrough::instruments(vec![(through, Box::new(SinePerNote::new(RENDER_SAMPLE_RATE)))]));
     let played = played_back_through_sines(&project, through, two_bars);
 
     let built_in = render_to_the_end(&project, &[]);
@@ -560,9 +560,9 @@ fn a_track_playing_through_its_instrument_sends_what_the_instrument_plays_into_t
     send(&mut project, synth, SENT_ALL);
     let every_track = [synth, bass, drums];
 
-    let whole = render_to_the_end_playing_through(&project, &[], vec![(synth, sines())]);
-    let synth_stem = handed_over(|put| render_stem_playing_through_into(&project, synth, &[], Some(sines()), put));
-    let reverb = handed_over(|put| render_reverb_stem_playing_through_into(&project, &every_track, &[], vec![(synth, sines())], put));
+    let whole = render_to_the_end_through(&project, &[], PlayingThrough::instruments(vec![(synth, sines())]));
+    let synth_stem = handed_over(|put| render_stem_playing_through_into(&project, synth, &[], PlayingThrough::instruments(vec![(synth, sines())]), put));
+    let reverb = handed_over(|put| render_reverb_stem_playing_through_into(&project, &every_track, &[], PlayingThrough::instruments(vec![(synth, sines())]), put));
     let stems = [synth_stem, render_stem(&project, bass, &[]), render_stem(&project, drums, &[]), reverb.clone()];
 
     let built_in = reverb_stem_of_every_track(&project);

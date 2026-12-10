@@ -19,7 +19,7 @@ pub struct PlayingThrough {
 }
 
 impl PlayingThrough {
-    fn instruments(instruments: Vec<(TrackId, Box<dyn Instrument>)>) -> PlayingThrough {
+    pub fn instruments(instruments: Vec<(TrackId, Box<dyn Instrument>)>) -> PlayingThrough {
         PlayingThrough { instruments, effects: Vec::new() }
     }
 
@@ -55,14 +55,6 @@ pub fn render_to_the_end(project: &Project, regions: &[AudioRegion]) -> Render {
     render_to_the_end_through(project, regions, PlayingThrough::default())
 }
 
-pub fn render_to_the_end_playing_through(
-    project: &Project,
-    regions: &[AudioRegion],
-    instruments: Vec<(TrackId, Box<dyn Instrument>)>,
-) -> Render {
-    render_to_the_end_through(project, regions, PlayingThrough::instruments(instruments))
-}
-
 pub fn render_to_the_end_through(project: &Project, regions: &[AudioRegion], through: PlayingThrough) -> Render {
     rendered(Sequence::to_the_end_of(project, RENDER_SAMPLE_RATE, regions), through)
 }
@@ -86,18 +78,17 @@ pub fn render_stem(project: &Project, track: TrackId, regions: &[AudioRegion]) -
 }
 
 pub fn render_stem_into<E>(project: &Project, track: TrackId, regions: &[AudioRegion], put: impl FnMut(&[Stereo]) -> Result<(), E>) -> Result<u64, E> {
-    render_stem_playing_through_into(project, track, regions, None, put)
+    render_stem_playing_through_into(project, track, regions, PlayingThrough::default(), put)
 }
 
 pub fn render_stem_playing_through_into<E>(
     project: &Project,
     track: TrackId,
     regions: &[AudioRegion],
-    instrument: Option<Box<dyn Instrument>>,
+    through: PlayingThrough,
     put: impl FnMut(&[Stereo]) -> Result<(), E>,
 ) -> Result<u64, E> {
-    let instruments = instrument.map(|instrument| (track, instrument)).into_iter().collect();
-    rendered_into(Sequence::for_a_stem(project, track, RENDER_SAMPLE_RATE, regions), PlayingThrough::instruments(instruments), put)
+    rendered_into(Sequence::for_a_stem(project, track, RENDER_SAMPLE_RATE, regions), through, put)
 }
 
 pub fn render_reverb_stem(project: &Project, sending: &[TrackId], regions: &[AudioRegion]) -> Render {
@@ -105,17 +96,17 @@ pub fn render_reverb_stem(project: &Project, sending: &[TrackId], regions: &[Aud
 }
 
 pub fn render_reverb_stem_into<E>(project: &Project, sending: &[TrackId], regions: &[AudioRegion], put: impl FnMut(&[Stereo]) -> Result<(), E>) -> Result<u64, E> {
-    render_reverb_stem_playing_through_into(project, sending, regions, Vec::new(), put)
+    render_reverb_stem_playing_through_into(project, sending, regions, PlayingThrough::default(), put)
 }
 
 pub fn render_reverb_stem_playing_through_into<E>(
     project: &Project,
     sending: &[TrackId],
     regions: &[AudioRegion],
-    instruments: Vec<(TrackId, Box<dyn Instrument>)>,
+    through: PlayingThrough,
     put: impl FnMut(&[Stereo]) -> Result<(), E>,
 ) -> Result<u64, E> {
-    rendered_into(Sequence::for_the_reverb(project, sending, RENDER_SAMPLE_RATE, regions), PlayingThrough::instruments(instruments), put)
+    rendered_into(Sequence::for_the_reverb(project, sending, RENDER_SAMPLE_RATE, regions), through, put)
 }
 
 fn rendered_into<E>(sequence: Sequence, through: PlayingThrough, put: impl FnMut(&[Stereo]) -> Result<(), E>) -> Result<u64, E> {

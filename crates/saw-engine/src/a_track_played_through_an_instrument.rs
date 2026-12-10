@@ -290,8 +290,8 @@ fn an_instrument_reporting_latency_is_sent_its_notes_early_so_they_sound_on_the_
 fn an_offline_render_makes_up_for_an_instruments_latency_too() {
     let (p, track) = project_playing(notes_after_the_first_beat(), TWO_BARS);
 
-    let late = crate::render_to_the_end_playing_through(&p, &[], vec![(track, Box::new(LateBy::frames(A_PLUGINS_LATENCY, crate::RENDER_SAMPLE_RATE)))]);
-    let on_time = crate::render_to_the_end_playing_through(&p, &[], vec![(track, Box::new(SinePerNote::new(crate::RENDER_SAMPLE_RATE)))]);
+    let late = crate::render_to_the_end_through(&p, &[], crate::PlayingThrough::instruments(vec![(track, Box::new(LateBy::frames(A_PLUGINS_LATENCY, crate::RENDER_SAMPLE_RATE)))]));
+    let on_time = crate::render_to_the_end_through(&p, &[], crate::PlayingThrough::instruments(vec![(track, Box::new(SinePerNote::new(crate::RENDER_SAMPLE_RATE)))]));
 
     assert!(peak(on_time.frames.iter().copied()) > 0.1);
     assert_eq!(late.frames.len(), on_time.frames.len());

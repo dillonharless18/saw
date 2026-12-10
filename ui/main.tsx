@@ -4,8 +4,13 @@ import ReactDOM from "react-dom/client";
 import "./theme.css";
 import App from "./App";
 import { tauriBridge } from "./bridge";
+import { CatchPageFailure } from "./PageFailed";
 
 const rootElement = document.getElementById("root") as HTMLElement;
-const page = <App bridge={tauriBridge} />;
+const page = (
+  <CatchPageFailure reload={() => window.location.reload()}>
+    <App bridge={tauriBridge} />
+  </CatchPageFailure>
+);
 
 ReactDOM.createRoot(rootElement).render(<React.StrictMode>{page}</React.StrictMode>);

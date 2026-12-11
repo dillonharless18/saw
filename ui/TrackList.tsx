@@ -425,37 +425,33 @@ interface RowToolsProps {
   onDelete(): void;
 }
 
+interface TrackToolProps {
+  glyph: string;
+  label: string;
+  title: string;
+  disabled?: boolean;
+  onClick(event: React.MouseEvent<HTMLButtonElement>): void;
+}
+
+function TrackTool({ glyph, label, title, disabled, onClick }: TrackToolProps) {
+  return (
+    <button type="button" className="quiet track-tool" aria-label={label} title={title} disabled={disabled} onClick={onClick}>
+      {glyph}
+    </button>
+  );
+}
+
 function RowTools({ name, several, onDuplicate, onStartRename, onDelete }: RowToolsProps) {
   return (
     <>
-      <button
-        type="button"
-        className="quiet track-tool"
-        aria-label={`Duplicate ${name}`}
+      <TrackTool
+        glyph="⧉"
+        label={`Duplicate ${name}`}
         title={`Duplicate ${name}: a copy with the same notes, straight after it. \u2318Z takes it away.`}
         onClick={onSingleClick(onDuplicate)}
-      >
-        ⧉
-      </button>
-      <button
-        type="button"
-        className="quiet track-tool"
-        aria-label={`Rename ${name}`}
-        title={`Rename ${name}`}
-        onClick={onStartRename}
-      >
-        ✎
-      </button>
-      <button
-        type="button"
-        className="quiet track-tool"
-        aria-label={`Delete ${name}`}
-        title={deleteTitle(name, several)}
-        disabled={!several}
-        onClick={onSingleClick(onDelete)}
-      >
-        ✕
-      </button>
+      />
+      <TrackTool glyph="✎" label={`Rename ${name}`} title={`Rename ${name}`} onClick={onStartRename} />
+      <TrackTool glyph="✕" label={`Delete ${name}`} title={deleteTitle(name, several)} disabled={!several} onClick={onSingleClick(onDelete)} />
     </>
   );
 }

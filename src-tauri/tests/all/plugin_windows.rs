@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use saw_core::{Command, PluginRef, Project, Session, TrackId, storage};
 use saw_engine::{EngineHandle, create_engine};
-use saw_lib::plugin_helpers::{A_HELPER_SETTLES_WITHIN, A_WINDOW_OPENS_WITHIN, HelperStart, PluginHelpers, edits_into, with_the_windows_settled};
+use saw_lib::plugin_helpers::{A_HELPER_SETTLES_WITHIN, A_WINDOW_OPENS_WITHIN, HelperStart, PluginHelpers, edits_into, the_windows_settled_into};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::fake::STUCK_WINDOW_TAKES;
 use saw_plugin_host::{Deadline, Pressed, Reply, Request, WINDOWS_OUT_OF_SIGHT};
@@ -88,11 +88,9 @@ impl Open {
         self.copy()
     }
 
-    fn duplicated_as_the_window_shows(&mut self) -> TrackId {
-        let track = self.track;
-        with_the_windows_settled(&mut self.session, &mut self.helpers, |session| session.edit(vec![duplicate(track)])).expect("the track is duplicated");
-        self.helpers.follow(self.session.project(), &mut self.engine);
-        self.copy()
+    fn duplicated_settled(&mut self) -> TrackId {
+        the_windows_settled_into(&mut self.session, &mut self.helpers);
+        self.duplicated_unsettled()
     }
 
     fn copy(&self) -> TrackId {
@@ -163,7 +161,7 @@ fn a_track_duplicated_after_a_change_in_its_plugins_window_plays_the_copy_with_t
     let mut open = the_knob_playing(&FULL);
     open.window_turned();
 
-    let copy = open.duplicated_as_the_window_shows();
+    let copy = open.duplicated_settled();
 
     assert_eq!(open.plugin_state_of(copy), HALF);
     assert_eq!(open.helpers.state_of(copy).expect("the copy's helper answers"), HALF);

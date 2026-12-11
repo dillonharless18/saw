@@ -75,9 +75,8 @@ pub fn edits_into(session: &mut Session, edits: Vec<Command>) -> bool {
     edits.into_iter().fold(false, |any, edit| session.edit(vec![edit]).is_ok() || any)
 }
 
-pub fn with_the_windows_settled<R>(session: &mut Session, helpers: &mut PluginHelpers, then: impl FnOnce(&mut Session) -> R) -> R {
-    edits_into(session, helpers.settle());
-    then(session)
+pub fn the_windows_settled_into(session: &mut Session, helpers: &mut PluginHelpers) {
+    let _a_window_with_no_change_leaves_the_session_as_it_was = edits_into(session, helpers.settle());
 }
 
 pub fn plugins_wanted(project: &Project) -> Vec<(TrackId, &PluginRef)> {

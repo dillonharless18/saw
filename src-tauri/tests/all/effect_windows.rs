@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use saw_core::{Command, PluginRef, Session, TrackId};
 use saw_engine::{EngineHandle, create_engine};
-use saw_lib::plugin_helpers::{HelperStart, PluginHelpers, edits_into, with_the_windows_settled};
+use saw_lib::plugin_helpers::{HelperStart, PluginHelpers, edits_into, the_windows_settled_into};
 use saw_plugin_host::{Deadline, Pressed};
 
 use crate::common::{SAMPLE_RATE, project_playing, the_helper};
@@ -98,19 +98,21 @@ fn a_track_duplicated_after_a_change_in_an_effects_window_plays_the_copy_through
     open.window_turned(1);
     let track = open.track;
 
-    with_the_windows_settled(&mut open.session, &mut open.helpers, |session| session.edit(vec![Command::DuplicateTrack { track, name: COPY.to_string() }]))
-        .expect("the track is duplicated");
+    the_windows_settled_into(&mut open.session, &mut open.helpers);
+    open.session.edit(vec![Command::DuplicateTrack { track, name: COPY.to_string() }]).expect("the track is duplicated");
     open.helpers.follow(open.session.project(), &mut open.engine);
 
-    let copy = open.session.project().tracks().iter().find(|t| t.name == COPY).expect("the copy").id;
-    assert_eq!(open.session.project().tracks().iter().find(|t| t.id == copy).expect("the copy").effects, vec![effect(FAKE_QUIETER, &[]), effect(FAKE_KNOB, &HALF)]);
-    open.track = copy;
+    open.track = open.session.project().tracks().iter().find(|t| t.name == COPY).expect("the copy").id;
+    assert_eq!(open.effects(), vec![effect(FAKE_QUIETER, &[]), effect(FAKE_KNOB, &HALF)]);
     open.window_turned(1);
     open.settled();
     assert_eq!(open.effects(), vec![effect(FAKE_QUIETER, &[]), effect(FAKE_KNOB, &QUARTER)], "the copy's running effect started from the change");
-    open.session.undo().expect("a step to undo");
-    open.session.undo().expect("a step to undo");
-    assert!(open.session.project().tracks().iter().all(|t| t.name != COPY), "undo takes the copy away");
+    open.session.undo().expect("the copy's turn to undo");
+    assert_eq!(open.effects(), vec![effect(FAKE_QUIETER, &[]), effect(FAKE_KNOB, &HALF)]);
+    open.session.undo().expect("the copy to undo");
+    assert!(open.session.project().tracks().iter().all(|t| t.name != COPY), "one undo takes the copy away");
+    open.track = track;
+    assert_eq!(open.effects(), vec![effect(FAKE_QUIETER, &[]), effect(FAKE_KNOB, &HALF)], "and leaves the change in the window");
 }
 
 #[test]

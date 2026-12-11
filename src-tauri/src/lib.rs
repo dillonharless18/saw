@@ -82,7 +82,7 @@ struct AppState {
     audio_picks: Mutex<importing::AudioPicks>,
     exporting: Arc<AtomicBool>,
     grid_step_sent: AtomicU64,
-    plugins: Mutex<plugin_helpers::PluginHelpers>,
+    plugins: Arc<Mutex<plugin_helpers::PluginHelpers>>,
     scan: Arc<Mutex<plugin_scan::PluginScan>>,
     find: plugin_scan::Find,
     sample_rate: u32,
@@ -1141,7 +1141,8 @@ fn change_with_the_windows_settled(
     change: impl FnOnce(&mut Session) -> Result<Vec<NoteRef>, CommandError>,
 ) -> Result<EditResult, String> {
     let mut session = lock(&state.session, "session")?;
-    let outcome = plugin_helpers::with_the_windows_settled(&mut session, &mut *lock(&state.plugins, "plugins")?, change);
+    plugin_helpers::the_windows_settled_into(&mut session, &mut *lock(&state.plugins, "plugins")?);
+    let outcome = change(&mut session);
     play_session(state, &session)?;
     EditResult::after(&session, outcome)
 }
@@ -1536,7 +1537,7 @@ pub fn run() {
         audio_picks: Mutex::default(),
         exporting: Arc::default(),
         grid_step_sent: AtomicU64::default(),
-        plugins: Mutex::new(plugin_helpers::PluginHelpers::new(plugin_tracks::live_helper_start(info.sample_rate))),
+        plugins: Arc::new(Mutex::new(plugin_helpers::PluginHelpers::new(plugin_tracks::live_helper_start(info.sample_rate)))),
         scan: Arc::default(),
         find: plugin_tracks::plugins_installed(),
         sample_rate: info.sample_rate,

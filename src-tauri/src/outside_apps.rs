@@ -8,6 +8,7 @@ use saw_mcp::{OpenSession, Opened, SawMcp, serve};
 use tauri::menu::{CheckMenuItem, Menu};
 use tauri::{AppHandle, Manager, Wry};
 
+use crate::plugin_helpers::{PluginHelpers, the_windows_settled_into};
 use crate::settings::{AppSettings, change_settings_in, settings_file, settings_in};
 use crate::where_saved::WhereSaved;
 use crate::menus::{self, EDIT_MENU_TITLE};
@@ -24,11 +25,12 @@ pub(crate) struct OpenProject {
     session: Arc<Mutex<Session>>,
     where_saved: Arc<Mutex<WhereSaved>>,
     opened: Arc<AtomicU64>,
+    plugins: Arc<Mutex<PluginHelpers>>,
 }
 
 impl OpenProject {
     fn of(state: &AppState) -> OpenProject {
-        OpenProject { session: Arc::clone(&state.session), where_saved: Arc::clone(&state.where_saved), opened: Arc::clone(&state.opened) }
+        OpenProject { session: Arc::clone(&state.session), where_saved: Arc::clone(&state.where_saved), opened: Arc::clone(&state.opened), plugins: Arc::clone(&state.plugins) }
     }
 }
 
@@ -42,7 +44,10 @@ impl OpenSession for OpenProject {
     }
 
     fn change<R>(&self, at: impl FnOnce(&mut Session) -> R) -> Result<R, String> {
-        self.session.change(at)
+        self.session.change(|session| {
+            the_windows_settled_into(session, &mut self.plugins.lock().unwrap_or_else(PoisonError::into_inner));
+            at(session)
+        })
     }
 
     fn opened(&self) -> Opened {

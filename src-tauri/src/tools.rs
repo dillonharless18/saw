@@ -8,7 +8,7 @@ use saw_core::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::plugin_helpers::with_the_windows_settled;
+use crate::plugin_helpers::the_windows_settled_into;
 use crate::while_recording::{claude_waits, claude_waits_unless, settings_only_mix, track_change_only_mix};
 use crate::{AppState, EditResult, HearingDto, importing, NoteRefDto, ProjectView, change, lock, play_session, refs, track_of};
 
@@ -327,11 +327,10 @@ fn track_change_asked(state: &AppState, change: TrackChangeAsked) -> Result<Sett
     claude_waits_unless(track_change_only_mix(&change), state)?;
     let found = lock(&state.scan, "plugin scan")?.for_the_core();
     let mut session = lock(&state.session, "session")?;
-    let (summary, made) = if settles_the_windows_first(&change) {
-        with_the_windows_settled(&mut session, &mut *lock(&state.plugins, "plugins")?, |session| track_changed(session, &change, &found))
-    } else {
-        track_changed(&mut session, &change, &found)
-    }?;
+    if settles_the_windows_first(&change) {
+        the_windows_settled_into(&mut session, &mut *lock(&state.plugins, "plugins")?);
+    }
+    let (summary, made) = track_changed(&mut session, &change, &found)?;
     play_session(state, &session)?;
     Ok(SettingsResult::of(summary, made, &session))
 }

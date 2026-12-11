@@ -87,6 +87,21 @@ export type KeyAction =
   | { type: "toggleMetronome" }
   | { type: "record" };
 
+export const TOOLBAR_KEYS = {
+  togglePlayback: "Space",
+  record: "R",
+  toggleCycle: "C",
+  toggleMetronome: "K",
+  togglePencil: "P",
+  fit: "F",
+} as const satisfies Partial<Record<KeyAction["type"], string>>;
+
+export type ToolbarCommand = keyof typeof TOOLBAR_KEYS;
+
+export const withKey = (words: string, command: ToolbarCommand) => `${words} (${TOOLBAR_KEYS[command]})`;
+
+const letterFor = (command: ToolbarCommand) => TOOLBAR_KEYS[command].toLowerCase();
+
 export interface KeyOutcome {
   preventDefault: boolean;
   action: KeyAction | null;
@@ -306,12 +321,12 @@ const pickVariation: Rule = (press, state) => {
 };
 
 const APP_PLAIN_LETTERS = new Map<string, Rule>([
-  ["f", (press) => takenOnce(press, { type: "fit" })],
+  [letterFor("fit"), (press) => takenOnce(press, { type: "fit" })],
   ["a", (press, state) => (state.proposal ? takenOnce(press, { type: "hear", side: otherSide(state.proposal.hearing) }) : NEXT_RULE)],
-  ["p", (press) => (press.shiftKey ? NEXT_RULE : takenOnce(press, { type: "togglePencil" }))],
-  ["c", (press) => (press.shiftKey ? NEXT_RULE : takenOnce(press, { type: "toggleCycle" }))],
-  ["k", (press) => (press.shiftKey ? NEXT_RULE : takenOnce(press, { type: "toggleMetronome" }))],
-  ["r", (press, state) => (press.shiftKey ? NEXT_RULE : state.recording ? taken(null) : takenOnce(press, { type: "record" }))],
+  [letterFor("togglePencil"), (press) => (press.shiftKey ? NEXT_RULE : takenOnce(press, { type: "togglePencil" }))],
+  [letterFor("toggleCycle"), (press) => (press.shiftKey ? NEXT_RULE : takenOnce(press, { type: "toggleCycle" }))],
+  [letterFor("toggleMetronome"), (press) => (press.shiftKey ? NEXT_RULE : takenOnce(press, { type: "toggleMetronome" }))],
+  [letterFor("record"), (press, state) => (press.shiftKey ? NEXT_RULE : state.recording ? taken(null) : takenOnce(press, { type: "record" }))],
 ]);
 
 const undoRedo: Rule = (press) =>
@@ -319,7 +334,7 @@ const undoRedo: Rule = (press) =>
 
 const escapeLetsGo: Rule = (press) => (press.key === "Escape" ? passedOn({ type: "clearSelection" }) : NEXT_RULE);
 
-const spacePlays: Rule = (press) => (press.code === "Space" ? takenOnce(press, { type: "togglePlayback" }) : NEXT_RULE);
+const spacePlays: Rule = (press) => (press.code === TOOLBAR_KEYS.togglePlayback ? takenOnce(press, { type: "togglePlayback" }) : NEXT_RULE);
 
 const bareEnter = (press: KeyPress) => press.key === "Enter" && noModifier(press) && !press.shiftKey && !press.target.control;
 

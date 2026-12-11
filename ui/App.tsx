@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { keyOutcome, runKeyAction, type KeyHandlers } from "./appKeys";
+import { keyOutcome, runKeyAction, TOOLBAR_KEYS, withKey, type KeyHandlers } from "./appKeys";
 import { clipOnTrack, clipsOf, emptyClipOver, noteStep, oneEditOfNotes, splitAtThePlayhead } from "./clipCommands";
 import {
   anyStartsFrom,
@@ -73,6 +73,7 @@ import { MicReadout } from "./MicReadout";
 import { KeySnapSwitch } from "./KeySnapSwitch";
 import { RecordInputSwitch } from "./RecordInputSwitch";
 import { aTakeIsUnderway, PlayControls } from "./PlayControls";
+import { ToolbarKey } from "./ToolbarKey";
 import { ToolbarSwitch, type SwitchWords } from "./ToolbarSwitch";
 import { MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES, VOICE_NOTICES, forgetHeadphonesTold, headphonesTold, rememberHeadphonesTold } from "./voiceNotices";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
@@ -212,20 +213,22 @@ const countsIn = (whole: ProjectView | null) => whole?.countInOn ?? true;
 
 const CYCLE_WORDS: SwitchWords = {
   label: "Cycle",
-  whenOn: "Cycle on: play goes round the cycle's bars (C)",
-  whenOff: "Cycle off: play runs from the playhead to the end of the project (C)",
+  whenOn: "Cycle on: play goes round the cycle's bars",
+  whenOff: "Cycle off: play runs from the playhead to the end of the project",
+  command: "toggleCycle",
 };
 
 const METRONOME_WORDS: SwitchWords = {
   label: "Metronome",
-  whenOn: "Metronome on: it clicks while playing or recording (K)",
-  whenOff: "Metronome off: no click while playing or recording (K)",
+  whenOn: "Metronome on: it clicks while playing or recording",
+  whenOff: "Metronome off: no click while playing or recording",
+  command: "toggleMetronome",
 };
 
 const COUNT_IN_WORDS: SwitchWords = {
   label: "Count-in",
-  whenOn: "Count-in on: R from stopped clicks one bar before recording",
-  whenOff: "Count-in off: R from stopped records at once",
+  whenOn: `Count-in on: ${TOOLBAR_KEYS.record} from stopped clicks one bar before recording`,
+  whenOff: `Count-in off: ${TOOLBAR_KEYS.record} from stopped records at once`,
 };
 
 const SNAP_WORDS: SwitchWords = {
@@ -1419,13 +1422,16 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           className="quiet toolbar-switch"
           style={{ marginLeft: "auto" }}
           aria-pressed={pencil}
-          title="Pencil: a click on empty grid draws a note, a drag draws a longer one (P)"
+          aria-keyshortcuts={TOOLBAR_KEYS.togglePencil}
+          title={withKey("Pencil: a click on empty grid draws a note, a drag draws a longer one", "togglePencil")}
           onClick={togglePencil}
         >
           Pencil
+          <ToolbarKey command="togglePencil" />
         </button>
-        <button type="button" className="tool" title="Show the whole project (F)" onClick={fit}>
+        <button type="button" className="tool" title={withKey("Show the whole project", "fit")} aria-keyshortcuts={TOOLBAR_KEYS.fit} onClick={fit}>
           Fit
+          <ToolbarKey command="fit" />
         </button>
         <label className="muted">
           Grid{" "}

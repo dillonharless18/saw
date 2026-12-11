@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
 import type { KeyboardName, NoteView, ProjectView, TransportView } from "./bridge";
 import { createFakeBridge, track } from "./testing/fakeBridge";
+import { playOrStopShown } from "./testing/playButton";
 import { renderLoaded } from "./testing/renderLoaded";
 import { openProposal, project, useFixedRollSize } from "./testing/rollFixture";
 import { unsavedPrompt } from "./testing/unsavedPrompt";
@@ -37,7 +38,6 @@ async function renderApp(opened: KeyboardName[] = ["Keys"], start: ProjectView =
 }
 
 const row = (name: string) => within(screen.getByRole("navigation", { name: "Tracks" })).getByRole("button", { name });
-const transportButton = () => screen.getByRole("button", { name: /^(Play|Stop)$/ }).textContent;
 const recordButton = () => screen.getByRole("button", { name: "Record" }) as HTMLButtonElement;
 const engineReports = async (bridge: ReturnType<typeof createFakeBridge>, transport: TransportView) => {
   await act(async () => bridge.emitTransport(transport));
@@ -80,13 +80,13 @@ describe("recording a take onto the track showing", () => {
     await engineReports(bridge, { playing: true, recording: true, countInBeat: null });
     const words = screen.getByText("Recording");
     expect(words.style.color).toBe("var(--recording)");
-    expect(transportButton()).toBe("Stop");
+    expect(playOrStopShown()).toBe("Stop");
     expect(recordButton().disabled).toBe(true);
 
     await engineReports(bridge, { playing: false, recording: false, countInBeat: null });
     expect(screen.queryByText("Recording")).toBeNull();
     expect(screen.getByText("Stopped")).toBeTruthy();
-    expect(transportButton()).toBe("Play");
+    expect(playOrStopShown()).toBe("Play");
     expect(recordButton().disabled).toBe(false);
   });
 
@@ -111,7 +111,7 @@ describe("recording a take onto the track showing", () => {
 
     await engineReports(bridge, { playing: false, recording: false, countInBeat: 1 });
     expect(screen.getByText("Count-in 1").style.color).toBe("var(--recording)");
-    expect(transportButton()).toBe("Stop");
+    expect(playOrStopShown()).toBe("Stop");
     expect(recordButton().disabled).toBe(true);
     await user.keyboard("r");
     expect(bridge.recordCalls).toEqual([]);
@@ -135,7 +135,7 @@ describe("recording a take onto the track showing", () => {
     expect(bridge.toggleCalls).toBe(1);
 
     expect(screen.getByText("Stopped")).toBeTruthy();
-    expect(transportButton()).toBe("Play");
+    expect(playOrStopShown()).toBe("Play");
     expect(recordButton().disabled).toBe(false);
   });
 
@@ -147,7 +147,7 @@ describe("recording a take onto the track showing", () => {
     await engineReports(bridge, { playing: false, recording: false, countInBeat: null });
 
     expect(screen.getByText("Stopped")).toBeTruthy();
-    expect(transportButton()).toBe("Play");
+    expect(playOrStopShown()).toBe("Play");
     expect(recordButton().disabled).toBe(false);
     expect(bridge.toggleCalls).toBe(0);
   });
@@ -184,7 +184,7 @@ describe("recording a take onto the track showing", () => {
 
     expect(screen.getByText("3 notes selected")).toBeTruthy();
     expect(screen.getByText("Recording")).toBeTruthy();
-    expect(transportButton()).toBe("Stop");
+    expect(playOrStopShown()).toBe("Stop");
   });
 });
 

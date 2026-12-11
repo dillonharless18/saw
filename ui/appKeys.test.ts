@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { arrowMove, keyOutcome, LEFT_ALONE, runKeyAction, type KeyAction, type KeyHandlers, type KeyPress, type KeyState } from "./appKeys";
+import { arrowMove, keyOutcome, LEFT_ALONE, runKeyAction, TOOLBAR_KEYS, type KeyAction, type KeyHandlers, type KeyPress, type KeyState } from "./appKeys";
 
 const GRID = 240;
 const loud = { clipId: 1, noteId: 1, velocity: 120 };
@@ -331,5 +331,13 @@ describe("running a key's action", () => {
     const handlers = new Proxy({} as KeyHandlers, { get: () => record });
     runKeyAction(handlers, { type: "save", saveAs: true });
     expect(ran).toEqual([{ type: "save", saveAs: true }]);
+  });
+});
+
+describe("the toolbar's keys", () => {
+  const pressOf = (key: string) => (key === "Space" ? press(" ") : press(key.toLowerCase()));
+
+  it.each(Object.entries(TOOLBAR_KEYS))("%s is the key the app answers with that command: %s", (type, key) => {
+    expect(outcome(pressOf(key)).action?.type).toBe(type);
   });
 });

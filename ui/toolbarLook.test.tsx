@@ -34,7 +34,7 @@ describe("the toolbar's switches", () => {
     const buttons = within(await toolbar()).getAllByRole("button");
     const switches = buttons.filter((b) => b.hasAttribute("aria-pressed"));
 
-    expect(switches.map((b) => b.textContent)).toEqual(expect.arrayContaining(["Metronome", "Snap", "Keys", "Voice", "Pencil"]));
+    expect(switches.map((b) => b.firstChild?.textContent)).toEqual(expect.arrayContaining(["Metronome", "Snap", "Keys", "Voice", "Pencil"]));
     for (const each of switches) expect(each.classList.contains("toolbar-switch")).toBe(true);
     for (const each of buttons.filter((b) => !b.hasAttribute("aria-pressed"))) expect(each.classList.contains("toolbar-switch")).toBe(false);
   });

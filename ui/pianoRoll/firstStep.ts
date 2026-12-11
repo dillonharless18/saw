@@ -1,6 +1,7 @@
+import { withKey } from "../appKeys";
 import type { ProjectView } from "../bridge";
 
-export const FIRST_STEP_HINT = "Draw with Pencil (P), play your keyboard, or ask Claude";
+export const FIRST_STEP_HINT = `${withKey("Draw with Pencil", "togglePencil")}, play your keyboard, or ask Claude`;
 
 export interface FirstStepRoll {
   project: Pick<ProjectView, "notes" | "proposal">;

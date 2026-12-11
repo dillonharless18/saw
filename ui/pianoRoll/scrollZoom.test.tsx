@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
+import { playOrStopShown } from "../testing/playButton";
 import { renderLoaded } from "../testing/renderLoaded";
 import { click, drag, GUTTER, onHigh, project, ref, high, tickANoteIsAddedAt, useFixedRollSize } from "../testing/rollFixture";
 import { WHEEL_ZOOM_RATE } from "./PianoRoll";
@@ -215,7 +216,6 @@ describe("Enter going back to the start", () => {
       fireEvent.keyDown(window, { code: "Enter", key: "Enter", ...init });
     });
   }
-  const transport = () => screen.getByRole("button", { name: /^(Play|Stop)$/ }).textContent;
 
   it("puts the playhead at bar 1 when stopped, and the roll shows it there", async () => {
     const { bridge, canvas } = await renderApp();
@@ -226,7 +226,7 @@ describe("Enter going back to the start", () => {
 
     expect(bridge.seekCalls).toEqual([0]);
     expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(0);
-    expect(transport()).toBe("Play");
+    expect(playOrStopShown()).toBe("Play");
     expect(bridge.toggleCalls).toBe(0);
   });
 
@@ -241,7 +241,7 @@ describe("Enter going back to the start", () => {
 
     expect(bridge.seekCalls).toEqual([0]);
     expect(bridge.toggleCalls).toBe(1);
-    expect(transport()).toBe("Stop");
+    expect(playOrStopShown()).toBe("Stop");
     expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(0);
   });
 

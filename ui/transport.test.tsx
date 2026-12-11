@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
 import type { NamedProject, ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
+import { playOrStopShown } from "./testing/playButton";
 import { renderLoaded } from "./testing/renderLoaded";
 import { openProposal, project, useFixedRollSize } from "./testing/rollFixture";
 
@@ -17,7 +18,6 @@ async function renderApp(opened: ProjectView = project) {
   return { bridge, user: userEvent.setup() };
 }
 
-const transportButton = () => screen.getByRole("button", { name: /^(Play|Stop)$/ }).textContent;
 const hearing = () => screen.getByRole("status", { name: "Now hearing" }).textContent;
 const engineReports = async (bridge: ReturnType<typeof createFakeBridge>, playing: boolean) => {
   await act(async () => bridge.emitTransport({ playing, recording: false, countInBeat: null }));
@@ -28,14 +28,14 @@ const saved: NamedProject = { name: "Saved", project };
 describe("the transport the toolbar shows", () => {
   it("follows the engine's transport event alone, with no toggle", async () => {
     const { bridge } = await renderApp();
-    expect(transportButton()).toBe("Play");
+    expect(playOrStopShown()).toBe("Play");
 
     await engineReports(bridge, true);
-    expect(transportButton()).toBe("Stop");
+    expect(playOrStopShown()).toBe("Stop");
     expect(screen.getByText("Playing")).toBeTruthy();
 
     await engineReports(bridge, false);
-    expect(transportButton()).toBe("Play");
+    expect(playOrStopShown()).toBe("Play");
     expect(screen.getByText("Stopped")).toBeTruthy();
     expect(bridge.toggleCalls).toBe(0);
   });
@@ -55,24 +55,24 @@ describe("the transport the toolbar shows", () => {
   it("shows Stopped on a project that is opened while playing", async () => {
     const { bridge, user } = await renderApp();
     await user.click(screen.getByRole("button", { name: "Play" }));
-    expect(transportButton()).toBe("Stop");
+    expect(playOrStopShown()).toBe("Stop");
 
     bridge.pickedInOpenPanel = saved;
     await user.keyboard("{Meta>}o{/Meta}");
 
-    await waitFor(() => expect(transportButton()).toBe("Play"));
+    await waitFor(() => expect(playOrStopShown()).toBe("Play"));
     expect(screen.getByText("Stopped")).toBeTruthy();
   });
 
   it("shows Stopped on a project that is created while playing", async () => {
     const { user } = await renderApp();
     await user.click(screen.getByRole("button", { name: "Play" }));
-    expect(transportButton()).toBe("Stop");
+    expect(playOrStopShown()).toBe("Stop");
 
     await user.keyboard("{Meta>}n{/Meta}");
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Create" }));
 
-    await waitFor(() => expect(transportButton()).toBe("Play"));
+    await waitFor(() => expect(playOrStopShown()).toBe("Play"));
     expect(screen.getByText("Stopped")).toBeTruthy();
   });
 
@@ -84,6 +84,6 @@ describe("the transport the toolbar shows", () => {
     await user.keyboard("{Meta>}n{/Meta}");
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Create" }));
 
-    await waitFor(() => expect(transportButton()).toBe("Play"));
+    await waitFor(() => expect(playOrStopShown()).toBe("Play"));
   });
 });

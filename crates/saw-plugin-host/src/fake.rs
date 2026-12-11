@@ -56,9 +56,18 @@ fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
         BRITTLE => Ok(Box::new(Brittle { quieter: Quieter { level: QUIETER_AT_FIRST }, runs: 0 })),
         LAGGING => Ok(Box::new(Lagging::by(LAGGING_AT_FIRST_FRAMES as usize))),
         CHATTY => Ok(Box::new(Chatty::loaded(setup))),
-        _ => Err(Refused(format!(
-            "the fake format has only {TONE:?}, {LATE:?}, {FRAGILE:?}, {DELAYED:?}, {KNOB:?}, {STUCK:?}, {QUIETER:?}, {NEEDS_AN_APP:?}, {BRITTLE:?}, {LAGGING:?} and {CHATTY:?}, not {name:?}"
-        ))),
+        _ => Err(Refused(format!("the fake format has only {}, not {name:?}", listed(&NAMES)))),
+    }
+}
+
+const NAMES: [&str; 11] = [TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY];
+
+fn listed(names: &[&str]) -> String {
+    let quoted: Vec<String> = names.iter().map(|name| format!("{name:?}")).collect();
+    match quoted.split_last() {
+        Some((last, [])) => last.clone(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+        None => String::new(),
     }
 }
 

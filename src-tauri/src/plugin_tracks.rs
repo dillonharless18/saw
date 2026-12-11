@@ -173,12 +173,16 @@ fn tell_the_page(app: &AppHandle, edited: Option<ProjectView>) {
     }
 }
 
+fn windows_settled(state: &AppState) -> Result<Option<ProjectView>, String> {
+    window_edits_taken(state, PluginHelpers::settle)
+}
+
 pub(crate) fn settled_in(state: &AppState) -> Result<(), String> {
-    window_edits_taken(state, PluginHelpers::settle).map(|_the_save_returns_the_project| ())
+    windows_settled(state).map(|_the_save_returns_the_project| ())
 }
 
 pub(crate) fn settled(app: &AppHandle) -> Result<(), String> {
-    tell_the_page(app, window_edits_taken(&app.state::<AppState>(), PluginHelpers::settle)?);
+    tell_the_page(app, windows_settled(&app.state::<AppState>())?);
     Ok(())
 }
 
@@ -246,7 +250,7 @@ pub(crate) fn open_effect_window(state: tauri::State<'_, AppState>, track: u32, 
 }
 
 pub(crate) fn settled_view(state: &AppState) -> Result<ProjectView, String> {
-    let edited = window_edits_taken(state, PluginHelpers::settle)?;
+    let edited = windows_settled(state)?;
     match edited {
         Some(project) => Ok(project),
         None => Ok(ProjectView::of(&*lock(&state.session, "session")?)),

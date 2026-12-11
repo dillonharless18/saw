@@ -21,7 +21,7 @@ unsafe extern "C" {
     fn dup2(from: c_int, onto: c_int) -> c_int;
 }
 
-fn stdout_sent_to_the_log() -> io::Result<()> {
+fn stdout_sent_to_stderr() -> io::Result<()> {
     match unsafe { dup2(io::stderr().as_raw_fd(), io::stdout().as_raw_fd()) } {
         -1 => Err(io::Error::last_os_error()),
         _ => Ok(()),
@@ -30,7 +30,7 @@ fn stdout_sent_to_the_log() -> io::Result<()> {
 
 fn replies_out_of_the_plugins_reach() -> io::Result<BufWriter<File>> {
     let replies = io::stdout().as_fd().try_clone_to_owned()?;
-    stdout_sent_to_the_log()?;
+    stdout_sent_to_stderr()?;
     Ok(BufWriter::new(File::from(replies)))
 }
 

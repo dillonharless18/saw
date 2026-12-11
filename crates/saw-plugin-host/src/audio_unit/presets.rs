@@ -1,28 +1,11 @@
 use std::ffi::c_void;
-use std::mem::size_of;
 use std::ptr::{NonNull, null};
 
-use objc2_audio_toolbox::{
-    AUPreset, AudioUnit, AudioUnitGetProperty, AudioUnitPropertyID, AudioUnitSetProperty, kAudioUnitProperty_FactoryPresets,
-    kAudioUnitProperty_PresentPreset, kAudioUnitScope_Global,
-};
+use objc2_audio_toolbox::{AUPreset, AudioUnit, AudioUnitSetProperty, kAudioUnitProperty_FactoryPresets, kAudioUnitProperty_PresentPreset, kAudioUnitScope_Global};
 use objc2_core_foundation::{CFArray, CFRetained, CFString};
 
+use super::property::{FIRST_ELEMENT, NO_ERROR, OsStatus, read, size_of_u32};
 use crate::plugin::Preset;
-
-type OsStatus = i32;
-
-const NO_ERROR: OsStatus = 0;
-const FIRST_ELEMENT: u32 = 0;
-
-fn size_of_u32<T>() -> u32 {
-    u32::try_from(size_of::<T>()).unwrap_or(u32::MAX)
-}
-
-fn read<T>(unit: AudioUnit, id: AudioUnitPropertyID, value: &mut T) -> OsStatus {
-    let mut size = size_of_u32::<T>();
-    unsafe { AudioUnitGetProperty(unit, id, kAudioUnitScope_Global, FIRST_ELEMENT, NonNull::from(value).cast::<c_void>(), NonNull::from(&mut size)) }
-}
 
 fn borrowed_text(name: *const CFString) -> String {
     unsafe { name.as_ref() }.map(ToString::to_string).unwrap_or_default()

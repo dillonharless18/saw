@@ -5,7 +5,7 @@ use std::slice;
 
 use objc2_audio_toolbox::{
     AURenderCallbackStruct, AudioComponentDescription, AudioComponentFindNext, AudioComponentInstanceDispose,
-    AudioComponentInstanceNew, AudioUnit, AudioUnitGetProperty, AudioUnitInitialize,
+    AudioComponentInstanceNew, AudioUnit, AudioUnitInitialize,
     AudioUnitPropertyID, AudioUnitRender, AudioUnitRenderActionFlags, AudioUnitReset,
     AudioUnitScope, AudioUnitSetParameter, AudioUnitSetProperty, AudioUnitUninitialize,
     MusicDeviceMIDIEvent, kAudioUnitProperty_ClassInfo, kAudioUnitProperty_Latency,
@@ -28,6 +28,7 @@ use super::codes::{ComponentCodes, codes_of, frames_of, interleave, midi_of, off
 use super::finding::kind_of;
 use super::listening::{Listening, turned};
 use super::presets::{factory_presets, picked, present_preset};
+use super::property::read;
 use super::window::Window;
 use crate::found::PluginKind;
 use crate::plugin::{Frame, NoteAt, Plugin, Preset, Refused, Setup, preset_numbered};
@@ -228,17 +229,7 @@ impl AudioUnitPlugin {
     }
 
     fn get_property<T>(&self, id: AudioUnitPropertyID, value: &mut T) -> OsStatus {
-        let mut size = u32::try_from(size_of::<T>()).unwrap_or(u32::MAX);
-        unsafe {
-            AudioUnitGetProperty(
-                self.unit,
-                id,
-                kAudioUnitScope_Global,
-                FIRST_ELEMENT,
-                NonNull::from(value).cast::<c_void>(),
-                NonNull::from(&mut size),
-            )
-        }
+        read(self.unit, id, value)
     }
 
     fn seconds_of(&self, id: AudioUnitPropertyID) -> f64 {

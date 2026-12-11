@@ -1,4 +1,4 @@
-use saw_core::{Automated, Clip, Command, CurveEdit, Note, Pad, Project, Sound, TimeSignature, TrackId};
+use saw_core::{Automated, Clip, Command, CurveEdit, Note, Pad, Project, Sound, SoundSettings, TimeSignature, TrackId};
 use saw_engine::{AudioProcessor, AudioRegion, Effect, HeardLater, KeyEvent, LiveKeys, Metronome, Moment, OutputTimestamp, SampleBuffer, ScaledAndRaised, Sequence, SinePerNote, Stereo, create_engine, voice_ring};
 
 use crate::counting;
@@ -78,6 +78,27 @@ fn the_audio_thread_neither_allocates_nor_frees_through_play_load_seek_delete_an
     p.apply(Command::RemoveTrack { track: sounding }).unwrap();
     handle.load(sequence_of(&p));
     assert_eq!(processed(&mut processor, &mut buffer), 0, "a sounding track deleted");
+
+    handle.stop();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
+}
+
+#[test]
+fn the_audio_thread_neither_allocates_nor_frees_picking_up_a_change_of_sound_settings_while_playing() {
+    let mut p = synth_bass_and_drums();
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = a_block();
+    handle.load(sequence_of(&p));
+    handle.play();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "play");
+
+    for track in [p.tracks()[0].id, p.tracks()[1].id] {
+        let settings = p.tracks().iter().find(|t| t.id == track).unwrap().sound_settings().unwrap();
+        let darker = SoundSettings { settled_cutoff_hz: settings.settled_cutoff_hz / 2.0, gain: settings.gain / 2.0, ..settings };
+        p.apply(Command::SetSoundSettings { track, settings: Some(darker) }).unwrap();
+        handle.load(sequence_of(&p));
+        assert_eq!(processed(&mut processor, &mut buffer), 0, "settings changed while playing");
+    }
 
     handle.stop();
     assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");

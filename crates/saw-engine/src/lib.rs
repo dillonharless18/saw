@@ -206,11 +206,11 @@ fn notes_in_frames(
     notes: &[TimelineNote],
     frame_at: impl Fn(u64) -> u64,
     slot_of: impl Fn(u32) -> usize,
-    glide_frames_of: impl Fn(u32) -> u32,
+    sound_of: impl Fn(u32) -> Option<TrackSound>,
 ) -> Vec<SequenceNote> {
     let placed = notes
         .iter()
-        .filter_map(|n| note_in_frames(n, &frame_at, slot_of(n.track.0), glide_frames_of(n.track.0)))
+        .filter_map(|n| note_in_frames(n, &frame_at, slot_of(n.track.0), sound_of(n.track.0)?))
         .collect();
     as_heard_one_note_at_a_time(placed)
 }
@@ -219,9 +219,9 @@ fn note_in_frames(
     n: &TimelineNote,
     frame_at: impl Fn(u64) -> u64,
     level_slot: usize,
-    glide_frames: u32,
+    sound: TrackSound,
 ) -> Option<SequenceNote> {
-    let played = Played::of(n.sound, n.pitch)?;
+    let played = sound.plays(n.pitch)?;
     let end_frame = frame_at(n.start_tick.saturating_add(n.duration_ticks));
     Some(SequenceNote {
         key: NoteKey {
@@ -235,7 +235,7 @@ fn note_in_frames(
         end_frame,
         heard_until: end_frame,
         glides_in: false,
-        glide_frames,
+        glide_frames: sound.glide_frames,
         velocity: n.velocity,
     })
 }
@@ -248,10 +248,11 @@ enum Played {
 }
 
 impl Played {
-    fn of(sound: Sound, pitch: u8) -> Option<Played> {
-        let Some(settings) = sound.default_settings() else {
+    fn of(sound: Sound, settings: Option<SoundSettings>, pitch: u8) -> Option<Played> {
+        if sound.is_kit() {
             return Pad::at_pitch(pitch).map(Played::Hit);
-        };
+        }
+        let settings = settings?;
         Some(if sound.plays_one_note_at_a_time() { Played::OneAtATime(settings) } else { Played::Held(settings) })
     }
 
@@ -345,7 +346,23 @@ struct TrackCurves {
 struct TrackSound {
     track: u32,
     sound: Sound,
+    settings: Option<SoundSettings>,
     glide_frames: u32,
+}
+
+impl TrackSound {
+    fn of(track: &saw_core::Track, sample_rate: u32) -> Option<TrackSound> {
+        Some(TrackSound {
+            track: track.id.0,
+            sound: track.sound()?,
+            settings: track.sound_settings(),
+            glide_frames: frames_of_a_glide(track.glide_time, sample_rate),
+        })
+    }
+
+    fn plays(self, pitch: u8) -> Option<Played> {
+        Played::of(self.sound, self.settings, pitch)
+    }
 }
 
 fn end_frame_of(project: &Project, sample_rate: u32) -> u64 {
@@ -421,10 +438,10 @@ impl Sequence {
         let slot_or_the_first = |track: u32| slots.get(&track).copied().unwrap_or(0);
         let slot_if_listed = |track: u32| slots.get(&track).copied();
         let sounds = sounds_of(project, sample_rate);
-        let glide_frames: HashMap<u32, u32> = sounds.iter().map(|sound| (sound.track, sound.glide_frames)).collect();
-        let glide_frames_of = |track: u32| glide_frames.get(&track).copied().unwrap_or(0);
+        let sound_by_track: HashMap<u32, TrackSound> = sounds.iter().map(|sound| (sound.track, *sound)).collect();
+        let sound_of = |track: u32| sound_by_track.get(&track).copied();
         let heard: Vec<TimelineNote> = project.heard_notes().into_iter().map(|heard| heard.note).collect();
-        let notes = notes_in_frames(&heard, frame, slot_or_the_first, glide_frames_of);
+        let notes = notes_in_frames(&heard, frame, slot_or_the_first, sound_of);
         let regions = regions_in_frames(regions, frame, slot_if_listed);
         Self {
             notes,
@@ -481,7 +498,7 @@ impl Sequence {
             pitch,
             velocity,
             level_slot: slot_among(&self.tracks, track)?,
-            played: Played::of(sound.sound, pitch)?,
+            played: sound.plays(pitch)?,
             glide_frames: sound.glide_frames,
         })
     }
@@ -605,7 +622,7 @@ fn sounds_of(project: &Project, sample_rate: u32) -> Vec<TrackSound> {
     project
         .tracks()
         .iter()
-        .filter_map(|track| Some(TrackSound { track: track.id.0, sound: track.sound()?, glide_frames: frames_of_a_glide(track.glide_time, sample_rate) }))
+        .filter_map(|track| TrackSound::of(track, sample_rate))
         .collect()
 }
 
@@ -1712,10 +1729,10 @@ mod tests {
     fn every_sound_the_core_lists_is_played_with_a_voice_or_a_pad() {
         for sound in SOUNDS {
             let pitch = if sound == Sound::DrumKit { Pad::Kick.pitch() } else { 60 };
-            assert!(Played::of(sound, pitch).is_some(), "{sound:?}");
+            assert!(Played::of(sound, sound.default_settings(), pitch).is_some(), "{sound:?}");
         }
         for pad in PADS {
-            assert_eq!(Played::of(Sound::DrumKit, pad.pitch()), Some(Played::Hit(pad)));
+            assert_eq!(Played::of(Sound::DrumKit, None, pad.pitch()), Some(Played::Hit(pad)));
         }
     }
 
@@ -1832,7 +1849,7 @@ mod tests {
     #[test]
     fn a_drum_tracks_note_on_no_pad_is_left_out() {
         for pitch in (0..=MIDI_MAX).filter(|pitch| PADS.iter().all(|pad| pad.pitch() != *pitch)) {
-            assert_eq!(Played::of(Sound::DrumKit, pitch), None, "{pitch}");
+            assert_eq!(Played::of(Sound::DrumKit, None, pitch), None, "{pitch}");
         }
     }
 
@@ -1976,6 +1993,28 @@ mod tests {
         }
         assert_eq!(sequence.press(bass, C4, LOUD).map(|press| press.glide_frames), Some(A_SLOW_GLIDE));
         assert_eq!(sequence.press(synth, C4, LOUD).map(|press| press.glide_frames), Some(A_GLIDE_AT_REST));
+    }
+
+    #[test]
+    fn a_tracks_notes_and_keys_are_voiced_with_its_own_settings_and_the_other_tracks_with_theirs() {
+        const A_BAR: u64 = 4 * PPQ;
+        let mut p = Project::new(120.0, saw_core::TimeSignature::new(4, 4));
+        p.set_loop(0, A_BAR);
+        let [synth, other] = [0, 1].map(|_| p.add_track_playing("Track", Sound::Synth));
+        for track in [synth, other] {
+            let clip = p.add_clip(Clip::midi(A_BAR, vec![Note::new(C4, 0, A_BAR, LOUD)]));
+            p.place_clip(track, clip, 0);
+        }
+        let darker = SoundSettings { settled_cutoff_hz: 600.0, ..SYNTH };
+        p.apply(saw_core::Command::SetSoundSettings { track: synth, settings: Some(darker) }).unwrap();
+
+        let sequence = Sequence::from_project(&p, SAMPLE_RATE);
+
+        let played_on = |track: TrackId| sequence.notes.iter().find(|n| n.key.track == track.0).map(|n| n.played);
+        assert_eq!(played_on(synth), Some(Played::Held(darker)));
+        assert_eq!(played_on(other), Some(Played::Held(SYNTH)));
+        assert_eq!(sequence.press(synth.0, C4, LOUD).map(|press| press.played), Some(Played::Held(darker)));
+        assert_eq!(sequence.press(other.0, C4, LOUD).map(|press| press.played), Some(Played::Held(SYNTH)));
     }
 
     const BPM_OF_25_FRAMES_A_TICK: f64 = 120.0;

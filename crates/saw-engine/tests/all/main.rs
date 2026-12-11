@@ -19,6 +19,7 @@ mod midi;
 mod render;
 mod sample_buffers;
 mod samples;
+mod sound_settings;
 mod stereo;
 mod transport;
 mod voice;

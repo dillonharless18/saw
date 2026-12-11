@@ -146,6 +146,17 @@ export function addedOutline(r: Rect): Rect {
   return { x: r.x + 1, y: r.y + 1.5, width: Math.max(fillWidth - 1, 1), height: r.height - 3 };
 }
 
+function markFills(mark: RowMark, band: Rect): Fill[] {
+  const { x: gutter, y, width, height } = band;
+  const markerWidth = MARKER_WIDTH[mark];
+  const fills: Fill[] = [];
+  if (markerWidth !== null) {
+    fills.push({ colour: "scaleMarker", rect: { x: gutter - markerWidth, y: y + 1, width: markerWidth, height: Math.max(height - 2, 1) } });
+  }
+  if (mark === "root") fills.push({ colour: "scaleRootLine", rect: { x: gutter, y: y + height - ROOT_LINE, width, height: ROOT_LINE } });
+  return fills;
+}
+
 export function rowPaint({ pitch, label, band, mark }: RollRow, vp: Viewport, gutter: number): RowPaint {
   const height = rowHeight(vp);
   const y = pitchToY(pitch, vp);
@@ -154,13 +165,7 @@ export function rowPaint({ pitch, label, band, mark }: RollRow, vp: Viewport, gu
     { colour: GUTTER_FILL[band], rect: { x: 0, y, width: gutter, height } },
   ];
   if (band === "pad") fills.push({ colour: "gridBarLine", rect: { x: 0, y: y + height - 1, width: gutter + vp.width, height: 1 } });
-  const markerWidth = MARKER_WIDTH[mark];
-  if (markerWidth !== null) {
-    fills.push({ colour: "scaleMarker", rect: { x: gutter - markerWidth, y: y + 1, width: markerWidth, height: Math.max(height - 2, 1) } });
-  }
-  if (mark === "root") {
-    fills.push({ colour: "scaleRootLine", rect: { x: gutter, y: y + height - ROOT_LINE, width: vp.width, height: ROOT_LINE } });
-  }
+  fills.push(...markFills(mark, { x: gutter, y, width: vp.width, height }));
   return { fills, label: label === null ? null : { text: label, font: LABEL_FONT[band], x: LABEL_X, y: y + height / 2 } };
 }
 

@@ -430,12 +430,13 @@ interface TrackToolProps {
   label: string;
   title: string;
   disabled?: boolean;
+  apart?: boolean;
   onClick(event: React.MouseEvent<HTMLButtonElement>): void;
 }
 
-function TrackTool({ glyph, label, title, disabled, onClick }: TrackToolProps) {
+function TrackTool({ glyph, label, title, disabled, apart, onClick }: TrackToolProps) {
   return (
-    <button type="button" className="quiet track-tool" aria-label={label} title={title} disabled={disabled} onClick={onClick}>
+    <button type="button" className={apart ? "quiet track-tool track-tool-delete" : "quiet track-tool"} aria-label={label} title={title} disabled={disabled} onClick={onClick}>
       {glyph}
     </button>
   );
@@ -451,7 +452,7 @@ function RowTools({ name, several, onDuplicate, onStartRename, onDelete }: RowTo
         onClick={onSingleClick(onDuplicate)}
       />
       <TrackTool glyph="✎" label={`Rename ${name}`} title={`Rename ${name}`} onClick={onStartRename} />
-      <TrackTool glyph="✕" label={`Delete ${name}`} title={deleteTitle(name, several)} disabled={!several} onClick={onSingleClick(onDelete)} />
+      <TrackTool glyph="✕" label={`Delete ${name}`} title={deleteTitle(name, several)} disabled={!several} apart onClick={onSingleClick(onDelete)} />
     </>
   );
 }

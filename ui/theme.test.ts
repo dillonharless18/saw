@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { declares, rule } from "./testing/themeRules";
+
 const theme = readFileSync(join(__dirname, "theme.css"), "utf8");
 const lightAt = theme.indexOf("@media (prefers-color-scheme: light)");
 const dark = theme.slice(0, lightAt);
@@ -69,5 +71,27 @@ describe("control edges you can see", () => {
     const divider = contrast(hexValue(block, "--divider"), surface);
     expect(divider).toBeLessThan(3);
     expect(divider).toBeLessThan(contrast(hexValue(block, "--border"), surface));
+  });
+});
+
+describe("track tools you can hit", () => {
+  it("are 24 by 24 px or more", () => {
+    expect(declares("button.track-tool", "min-width", "24px")).toBe(true);
+    expect(declares("button.track-tool", "min-height", "24px")).toBe(true);
+  });
+
+  const toolColour = () => {
+    const found = /\scolor:\s*var\((--[\w-]+)\);/.exec(rule("button.track-tool"));
+    if (!found) throw new Error("button.track-tool sets no colour token");
+    return found[1];
+  };
+  const grounds = themes.flatMap(([name, block]) => ["--surface", "--bg"].map((ground) => [ground, name, block] as const));
+
+  it.each(grounds)("draw their icons at 3:1 or more against %s in the %s theme", (ground, _, block) => {
+    expect(contrast(hexValue(block, toolColour()), hexValue(block, ground))).toBeGreaterThanOrEqual(3);
+  });
+
+  it("keep Delete apart from Rename", () => {
+    expect(declares("button.track-tool-delete", "margin-left", "8px")).toBe(true);
   });
 });

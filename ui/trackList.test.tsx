@@ -169,6 +169,14 @@ describe("a track's row", () => {
     expect(onDelete.mock.calls).toEqual([[BASS]]);
   });
 
+  it("ends with Duplicate, Rename and Delete as track tools, Delete set apart", () => {
+    renderList();
+
+    const tools = Array.from(rowOf("Bass").querySelectorAll(".track-tool"));
+    expect(tools.map((tool) => tool.getAttribute("aria-label"))).toEqual(["Duplicate Bass", "Rename Bass", "Delete Bass"]);
+    expect(tools.map((tool) => tool.classList.contains("track-tool-delete"))).toEqual([false, false, true]);
+  });
+
   it("ignores the second click of a double-click on Duplicate and on Delete", () => {
     const { onDuplicate, onDelete } = renderList();
 

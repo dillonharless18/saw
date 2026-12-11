@@ -8,7 +8,6 @@ import {
   type Hearing,
   type KindOfChangeView,
   type OutsideWork,
-  type Lyrics,
   type LyricsCard,
   type ProjectView,
   type ProposalView,
@@ -59,14 +58,14 @@ import {
   StepList,
 } from "./ChatParts";
 import { useFollowNewest } from "./followNewest";
-import { cardOf, lyricsAsText, nextCardId, withCard, withVersionKept, withVersionMadeCurrent, withYours } from "../model/lyrics";
 import { LyricsCards, type LyricsEditing } from "./LyricsCardView";
-import { LyricsList, type LyricsListActions } from "./LyricsList";
+import { LyricsList } from "./LyricsList";
 import { EarlierConversation, type KeptFromEarlier } from "./EarlierConversation";
 import { NOTHING_YET, pendingAfter, type Pending } from "./liveReply";
 import { nothing, ProposalCard, type ProposalAnswers } from "./ProposalCard";
 import { SettingsCard } from "./SettingsCard";
 import { useDictation } from "./useDictation";
+import { useLyricsCards } from "./useLyricsCards";
 import { draftKey, draftPlaceholder, keepsEnterOutOfTheBox, type DraftKeyAction } from "./draftKeys";
 import { canClear, showsEmptyHint, type PanelState } from "./panelRules";
 import { questionContext } from "./questionContext";
@@ -259,23 +258,12 @@ export function ChatPanel({
   openProposal.current = proposal;
   const appliedThisAnswer = useRef<SettingsChange[]>([]);
   const lyricsThisAnswer = useRef<number[]>([]);
-  const lyricsNow = useRef<LyricsCard[]>(lyrics);
-  lyricsNow.current = lyrics;
-  const lastLyricsId = useRef(0);
-  const [showingLyrics, setShowingLyrics] = useState(false);
+  const lyricsCards = useLyricsCards(lyrics, changeLyrics, bridge);
+  const { added: lyricsAdded, makeCurrent: makeLyricsCurrent, kept: lyricsKept } = lyricsCards;
   const carded = useRef(new Set<number>());
   const selectedAsked = useRef<Selected>(NOTHING_SELECTED);
   const gridNow = useRef(grid);
   gridNow.current = grid;
-  const makeLyricsCurrent = useCallback(
-    (id: number, words: Lyrics) => {
-      const now = Date.now();
-      const madeCurrent = (cards: LyricsCard[]) => withCard(cards, id, (card) => withVersionMadeCurrent(card, words, now));
-      lyricsNow.current = madeCurrent(lyricsNow.current);
-      changeLyrics(madeCurrent);
-    },
-    [changeLyrics],
-  );
   const tools = useMemo(() => {
     const onProposed = (project: ProjectView) => {
       const opened = project.proposal;
@@ -309,15 +297,12 @@ export function ChatPanel({
       },
       onPicked: (project) => reportProject.current(project),
       onLyrics: (words) => {
-        const id = nextCardId(lyricsNow.current, lastLyricsId.current);
-        lastLyricsId.current = id;
-        changeLyrics((cards) => [...cards, cardOf(id, Date.now(), words)]);
-        lyricsThisAnswer.current = [...lyricsThisAnswer.current, id];
+        lyricsThisAnswer.current = [...lyricsThisAnswer.current, lyricsAdded(words)];
       },
-      lyricsKept: () => lyricsNow.current,
-      onMakeLyricsCurrent: (id, words) => makeLyricsCurrent(id, words),
+      lyricsKept,
+      onMakeLyricsCurrent: makeLyricsCurrent,
     });
-  }, [bridge, scales, sounds, changeLyrics, makeLyricsCurrent]);
+  }, [bridge, scales, sounds, lyricsAdded, lyricsKept, makeLyricsCurrent]);
 
   const answering = pending !== null;
   const reportBusy = useRef(onBusy);
@@ -339,19 +324,6 @@ export function ChatPanel({
     if (cards.proposal) carded.current.add(cards.proposal.id);
     setEntries((all) => [...all, { id, from, text, ...cards, offersCarryOn, steps }]);
   }
-
-  const lyricsEditing = useMemo(
-    (): LyricsEditing => ({
-      onEdit: (id, yours) => changeLyrics((cards) => withCard(cards, id, (card) => withYours(card, yours))),
-      onKeep: (id) => changeLyrics((cards) => withCard(cards, id, (card) => withVersionKept(card, Date.now()))),
-    }),
-    [changeLyrics],
-  );
-  const lyricsListActions: LyricsListActions = {
-    onMakeCurrent: makeLyricsCurrent,
-    onCopy: (words) => void bridge.copyText(lyricsAsText(words)),
-    onClose: () => setShowingLyrics(false),
-  };
 
   function addCarded(text: string, proposal: ProposalLink) {
     carded.current.add(proposal.id);
@@ -434,7 +406,7 @@ export function ChatPanel({
     setPending(NOTHING_YET);
     try {
       const told = await bridge.chatContext(selectedAsked.current, showing);
-      const context = questionContext({ told, grid: gridLabel(grid), inView, earlierOnScreen, lyrics: lyricsNow.current });
+      const context = questionContext({ told, grid: gridLabel(grid), inView, earlierOnScreen, lyrics: lyricsKept() });
       const setup = { provider, tools, system: SYSTEM_PROMPT };
       const result = await ask(setup, modelHistory.current, withContext(context, question), onEvent, signal);
       modelHistory.current = result.history;
@@ -502,20 +474,20 @@ export function ChatPanel({
         answering={answering}
         onClear={() => setConfirmingClear(true)}
         onChangeKey={changeKey}
-        showingLyrics={showingLyrics}
-        onLyrics={() => setShowingLyrics((showing) => !showing)}
+        showingLyrics={lyricsCards.listShown}
+        onLyrics={lyricsCards.toggleList}
       />
 
       {confirmingClear && <ClearConfirm answering={answering} onClear={clear} onCancel={() => setConfirmingClear(false)} />}
 
-      {showingLyrics && <LyricsList lyrics={lyrics} actions={lyricsListActions} />}
-      <div className="chat-messages" ref={listRef} hidden={showingLyrics}>
+      {lyricsCards.listShown && <LyricsList lyrics={lyrics} actions={lyricsCards.listActions} />}
+      <div className="chat-messages" ref={listRef} hidden={lyricsCards.listShown}>
         {storageError && (
           <p role="alert" className="chat-entry from-notice">
             {storageError}
           </p>
         )}
-        <EarlierConversation earlier={earlier} kinds={kindsOfChange} kept={keptFromEarlier} lyrics={lyrics} editing={lyricsEditing} />
+        <EarlierConversation earlier={earlier} kinds={kindsOfChange} kept={keptFromEarlier} lyrics={lyrics} editing={lyricsCards.editing} />
         {earlierOnScreen && <EarlierDivider />}
         {showsEmptyHint(panel) && <EmptyHint />}
         {entries.map((entry) => (
@@ -530,7 +502,7 @@ export function ChatPanel({
             answers={answers}
             settingsCard={settingsCard}
             lyrics={lyrics}
-            lyricsEditing={lyricsEditing}
+            lyricsEditing={lyricsCards.editing}
             onCarryOn={!answering && entry === entries.at(-1) ? carryOn : null}
             stillWriting={answering}
           />

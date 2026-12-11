@@ -24,10 +24,10 @@ pub(crate) struct Hum {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Transport {
+pub(crate) enum TakeMoment {
     CountingIn(Option<WhenHeard>),
     Recording(Option<WhenHeard>),
-    Other,
+    NoTake,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,10 +90,10 @@ impl Voice {
         self.take = None;
     }
 
-    pub(crate) fn hear(&mut self, transport: Transport) -> Heard {
+    pub(crate) fn hear(&mut self, moment: TakeMoment) -> Heard {
         let Some(hum) = self.take.as_mut() else { return Heard::Listening };
         hum.blocks.extend(hum.listening.read());
-        hum.anchored(transport);
+        hum.anchored(moment);
         if hum.refused || hum.listening.mic() != MicState::Refused {
             return Heard::Listening;
         }
@@ -143,11 +143,11 @@ impl Hum {
         HumEnded::Sung(hummed(&to_join, project, track, sample_rate))
     }
 
-    fn anchored(&mut self, transport: Transport) {
-        match transport {
-            Transport::CountingIn(held) => self.held_at = self.held_at.or(held.map(|held| held.frame)),
-            Transport::Recording(Some(anchor)) if self.anchors.last() != Some(&anchor) => self.anchors.push(anchor),
-            Transport::Recording(_) | Transport::Other => {}
+    fn anchored(&mut self, moment: TakeMoment) {
+        match moment {
+            TakeMoment::CountingIn(held) => self.held_at = self.held_at.or(held.map(|held| held.frame)),
+            TakeMoment::Recording(Some(anchor)) if self.anchors.last() != Some(&anchor) => self.anchors.push(anchor),
+            TakeMoment::Recording(_) | TakeMoment::NoTake => {}
         }
     }
 

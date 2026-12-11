@@ -6,7 +6,7 @@ use saw_engine::{EngineHandle, PlayNumber, Recorded, RecordedNote, RecordedNotes
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::humming::{Heard, Hum, HumEnded, MicHeard, NotStarted, Transport, hummed, hums_onto, mic_heard};
+use crate::humming::{Heard, Hum, HumEnded, MicHeard, NotStarted, TakeMoment, hummed, hums_onto, mic_heard};
 use crate::keyboard::keys_go_to;
 use crate::leaving::Wait;
 use crate::reporter::REPORT_INTERVAL;
@@ -174,26 +174,26 @@ fn takes_handed_over_from(state: &AppState, gathering: &mut Gathering) -> Result
 }
 
 fn listen(state: &AppState) -> Result<(), String> {
-    let transport = transport_heard(&*lock(&state.engine, "engine")?);
-    if lock(&state.voice, "voice")?.hear(transport) == Heard::RefusedJustNow {
+    let moment = take_moment(&*lock(&state.engine, "engine")?);
+    if lock(&state.voice, "voice")?.hear(moment) == Heard::RefusedJustNow {
         lock(&state.engine, "engine")?.stop();
     }
     Ok(())
 }
 
-fn transport_heard(engine: &EngineHandle) -> Transport {
+fn take_moment(engine: &EngineHandle) -> TakeMoment {
     let anchor = engine.when_heard();
     if engine.is_recording() {
-        Transport::Recording(anchor)
+        TakeMoment::Recording(anchor)
     } else if engine.count_in_beat().is_some() {
-        Transport::CountingIn(anchor)
+        TakeMoment::CountingIn(anchor)
     } else {
-        Transport::Other
+        TakeMoment::NoTake
     }
 }
 
 fn mic_readout(state: &AppState) -> Result<Option<MicHeard>, String> {
-    if transport_heard(&*lock(&state.engine, "engine")?) == Transport::Other {
+    if take_moment(&*lock(&state.engine, "engine")?) == TakeMoment::NoTake {
         return Ok(None);
     }
     let Some(lately) = lock(&state.voice, "voice")?.heard_lately() else { return Ok(None) };
@@ -1210,6 +1210,50 @@ mod tests {
 
         assert!(recording.count_in_beat().is_some());
         assert!(!heard.is_empty() && heard.iter().all(|heard| heard.pitch == Some(A4) && heard.level > 0.0), "{heard:?}");
+    }
+
+    #[test]
+    fn a_mic_refused_during_the_count_in_ends_it_with_nothing_added_and_says_so() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.records_voice();
+        recording.mic_will_hear(&silence(2.0));
+        recording.count_in_and_record_the_track_showing(0);
+
+        let when_heard = recording.hand_over();
+        recording.rest(1);
+        let after = recording.hand_over();
+        recording.rest(4);
+
+        assert!(when_heard.is_empty());
+        assert!(matches!(after.as_slice(), [HandedOver::MicRefused]), "{}", after.len());
+        assert_eq!(recording.count_in_beat(), None, "the count-in ended");
+        assert!(!recording.is_recording() && !recording.is_humming());
+        assert_eq!(recording.notes_on(0), vec![]);
+        assert_eq!(recording.undo(), None, "no step to undo");
+    }
+
+    #[test]
+    fn r_with_voice_while_playing_asking_for_a_count_in_records_the_hum_at_once_where_it_was_sung() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.records_voice();
+        recording.show(0);
+        recording.play();
+        recording.rest(1);
+        recording.mic_will_hear(&c_e_g_a_beat_each());
+
+        recording.count_in_and_record_the_track_showing(0);
+        recording.run(A_BEAT_OF_FRAMES);
+        assert_eq!(recording.count_in_beat(), None);
+        assert!(recording.drain().is_empty());
+        recording.rest(3);
+        recording.stop();
+        recording.hand_over();
+
+        assert_eq!(pitches_on(&recording, 0), vec![C4, E4, G4]);
+        let starts: Vec<u64> = recording.notes_on(0).iter().map(|(_, start, _)| *start).collect();
+        for (start, sung_at) in starts.iter().zip([0, BEAT, 2 * BEAT].map(|nth| BEAT + LEAD_IN + nth)) {
+            assert!(start.abs_diff(sung_at) <= A_SIXTEENTH, "{starts:?}");
+        }
     }
 
     #[test]

@@ -94,7 +94,7 @@ is decided here and not yet built.
   exact silence, the recorder stops the transport, the take ends with
   nothing added, and the page is told (`mic-refused`).
 - Key snap (ticket 06) is passed as off; the count-in (ticket 17) is
-  not built.
+  not built. (Superseded: see "As built (plugins-and-voice 17)".)
 
 ## As built (plugins-and-voice 05, 2026-12-01)
 
@@ -109,7 +109,8 @@ is decided here and not yet built.
   the session lock is taken for the key (ADR 9).
 - The page names the pitch with the piano roll's `pitchName`, listens
   only while the transport is recording, and hides the readout and
-  forgets it when recording stops.
+  forgets it when recording stops. (Plugins-and-voice 17 widens both
+  to the count-in as well; see below.)
 
 ## As built (plugins-and-voice 06, 2026-12-01)
 

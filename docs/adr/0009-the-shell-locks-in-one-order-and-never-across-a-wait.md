@@ -73,7 +73,7 @@ wait on any of this.
   it out under the voice's lock alone, copies the project under the
   session alone, and hears the hum holding neither. For the toolbar's
   readout (plugins-and-voice 05) it asks the engine whether it is
-  recording, hears the last tenth of a second under the voice's lock
+  recording or counting in (plugins-and-voice 17), hears the last tenth of a second under the voice's lock
   alone, and names the note under the session's alone. `record` and
   `mic_name` hold it while the device is opened or named, which is
   short; whether macOS's first mic prompt blocks the open is a hand check.

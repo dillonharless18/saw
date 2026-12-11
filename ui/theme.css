@@ -635,7 +635,8 @@ button:disabled {
 
 .track-sound,
 .track-kind,
-.track-add {
+.track-add,
+.track-effects-menu {
   font: inherit;
   font-size: 12px;
 }
@@ -657,8 +658,6 @@ button:disabled {
 .track-effects-menu {
   flex: 1 1 auto;
   min-width: 0;
-  font: inherit;
-  font-size: 12px;
 }
 
 .track-effects {

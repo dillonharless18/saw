@@ -70,6 +70,8 @@ const TRACK_CHANGES: Record<string, Describe> = {
   set_glide: (input) => step(SETTING, `the glide on ${input.track}`),
   set_pan: (input) => step(PANNING, `${input.track}`),
   set_send: (input) => step(SENDING, `${input.track} to the reverb`),
+  set_plugin: (input) => step(CHANGING, `the sound of ${input.track} to a plugin`),
+  clear_plugin: (input) => step(CHANGING, `the sound of ${input.track} back to its built-in sound`),
 };
 
 const theClip = (input: ToolInput) => `the ${input.track} clip in bar ${input.bar}`;

@@ -14,6 +14,7 @@ mod bring_back;
 mod claude_around_repeats;
 mod claudes_curves;
 mod claudes_mix_undo;
+mod claudes_plugins;
 mod clips_cut;
 mod clips_shown;
 mod commands;

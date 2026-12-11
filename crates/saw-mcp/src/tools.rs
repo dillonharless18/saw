@@ -168,9 +168,10 @@ fn no_fields() -> Arc<JsonObject> {
 
 const READ_REGION: &str = "read_region";
 
-const OPERATIONS_NOT_OFFERED: [(&str, &str); 1] = [(CHANGE_CLIP, "import")];
+const OPERATIONS_NOT_OFFERED: [(&str, &str); 3] = [(CHANGE_CLIP, "import"), (CHANGE_TRACK, "set_plugin"), (CHANGE_TRACK, "clear_plugin")];
 
-const FIELDS_NOT_OFFERED: [(&str, &str); 4] = [(WRITE_NOTES, "extend"), (COPY_BARS, "extend"), (COPY_BARS, "source"), (COPY_BARS, "to_track")];
+const FIELDS_NOT_OFFERED: [(&str, &str); 5] =
+    [(WRITE_NOTES, "extend"), (COPY_BARS, "extend"), (COPY_BARS, "source"), (COPY_BARS, "to_track"), (CHANGE_TRACK, "plugin")];
 
 fn offered(tool: &str, listed: &'static [String], not_offered: &[(&str, &str)]) -> Vec<&'static str> {
     listed.iter().map(String::as_str).filter(|name| !not_offered.contains(&(tool, *name))).collect()

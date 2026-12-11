@@ -909,8 +909,20 @@ describe("the change_track tool", () => {
     const { properties, required } = inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }>; required: string[] };
 
     expect(properties.sound).toMatchObject({ type: "string", enum: [...SOUNDS.map((sound) => sound.id), "audio", "none"] });
-    expect(properties.operation.enum).toEqual(["add", "duplicate", "rename", "delete", "set_sound", "set_glide", "set_pan", "set_send", "set_curve"]);
-    expect(required).toEqual(["operation", "track", "name", "sound", "amount", "setting", "points"]);
+    expect(properties.operation.enum).toEqual([
+      "add",
+      "duplicate",
+      "rename",
+      "delete",
+      "set_sound",
+      "set_glide",
+      "set_pan",
+      "set_send",
+      "set_curve",
+      "set_plugin",
+      "clear_plugin",
+    ]);
+    expect(required).toEqual(["operation", "track", "name", "sound", "amount", "setting", "points", "plugin"]);
     expect(inputSchema).toMatchObject({ additionalProperties: false });
   });
 

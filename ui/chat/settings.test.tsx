@@ -371,7 +371,7 @@ describe("what Claude can do to the project", () => {
 
     const changeTrack = provider.requests[0].tools.find((tool) => tool.name === "change_track");
     const { properties, required } = changeTrack?.inputSchema as { properties: Record<string, { type: unknown }>; required: string[] };
-    expect(Object.keys(properties)).toEqual(["operation", "track", "name", "sound", "amount", "setting", "points"]);
+    expect(Object.keys(properties)).toEqual(["operation", "track", "name", "sound", "amount", "setting", "points", "plugin"]);
     expect(required).toEqual(Object.keys(properties));
     expect(properties.amount.type).toBe("integer");
   });
@@ -449,12 +449,38 @@ describe("what Claude can do to the project", () => {
     };
     expect(tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
     expect(properties.operation.enum).toContain("set_pan");
-    expect(Object.keys(properties)).toHaveLength(7);
+    expect(Object.keys(properties)).toHaveLength(8);
     expect(required).toEqual(Object.keys(properties));
     expect(properties.amount.type).toBe("integer");
     const offered = whatTheApiCounts(tools);
     expect(offered.optional).toEqual([]);
     expect(offered.ofMoreThanOneType).toBe(0);
+  });
+
+  it("is offered set_plugin and clear_plugin as two more change_track operations through one more field, plugin, a plain string, required, within the API's limits", async () => {
+    const { provider, user } = await renderApp();
+    await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
+
+    const tools = provider.requests[0].tools;
+    const changeTrack = tools.find((tool) => tool.name === "change_track");
+    const { properties, required } = changeTrack?.inputSchema as {
+      properties: Record<string, { type: unknown; enum?: string[] }>;
+      required: string[];
+    };
+    expect(tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
+    expect(properties.operation.enum).toEqual(expect.arrayContaining(["set_plugin", "clear_plugin"]));
+    expect(properties.plugin).toEqual({ type: "string", description: expect.any(String) });
+    expect(required).toEqual(Object.keys(properties));
+    const offered = whatTheApiCounts(tools);
+    expect(offered.optional).toEqual([]);
+    expect(offered.ofMoreThanOneType).toBe(0);
+  });
+
+  it("is told to put a plugin on a track only when asked, by the id <project_context> lists, one call a track, and to say so when none matches", () => {
+    expect(SYSTEM_PROMPT).toContain("<project_context> ends with the instrument plugins SAW has found, each by name and maker with its id");
+    expect(SYSTEM_PROMPT).toContain("To put a plugin on several tracks, call set_plugin once for each track; each is a step of its own.");
+    expect(SYSTEM_PROMPT).toContain("Put a plugin on a track only when the user asks for it");
+    expect(SYSTEM_PROMPT).toContain("say so plainly and put no other plugin on instead");
   });
 
   it("is told to pan only when asked, that a pan keeps a proposal open, and that pan is change_track's undo step and not mix_track's", () => {
@@ -495,7 +521,7 @@ describe("what Claude can do to the project", () => {
     };
     expect(tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
     expect(properties.operation.enum).toContain("set_send");
-    expect(Object.keys(properties)).toHaveLength(7);
+    expect(Object.keys(properties)).toHaveLength(8);
     expect(required).toEqual(Object.keys(properties));
     expect(properties.amount.type).toBe("integer");
     const offered = whatTheApiCounts(tools);

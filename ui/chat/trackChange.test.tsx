@@ -130,6 +130,38 @@ describe("the other changes Claude makes to the tracks", () => {
   });
 });
 
+describe("a plugin Claude puts on tracks", () => {
+  const SAMPLER = "au:aumu:Smpl:ACME";
+
+  it("plays on each track asked for at once, with a line on the reply's card for each, and comes off with clear_plugin", async () => {
+    const twoTracks = createFakeBridge(project);
+    twoTracks.respondTrackChange({ type: "add", name: "Pad", sound: "synth" });
+    const { bridge, user } = await renderApp(
+      [
+        asks(trackCall("t1", { operation: "set_plugin", track: "Synth", plugin: SAMPLER })),
+        asks(trackCall("t2", { operation: "set_plugin", track: "Pad", plugin: SAMPLER })),
+        asks(trackCall("t3", { operation: "clear_plugin", track: "Pad" })),
+        says("Both play the sampler; the pad is back on its synth."),
+      ],
+      twoTracks,
+    );
+
+    await askClaude(user, "put the sampler on both, then take it off the pad", "Both play the sampler; the pad is back on its synth.");
+
+    expect(bridge.trackChanges).toEqual([
+      { type: "setPlugin", track: "Synth", plugin: SAMPLER },
+      { type: "setPlugin", track: "Pad", plugin: SAMPLER },
+      { type: "clearPlugin", track: "Pad" },
+    ]);
+    expect((screen.getByRole("combobox", { name: "Synth: sound" }) as HTMLSelectElement).value).toBe(`plugin:${SAMPLER}`);
+    expect(within(await card()).getAllByRole("list").map((change) => change.textContent)).toEqual([
+      `The track "Synth" plays the plugin "${SAMPLER}"`,
+      `The track "Pad" plays the plugin "${SAMPLER}"`,
+      'The track "Pad" plays its built-in sound, Synth',
+    ]);
+  });
+});
+
 describe("a glide time Claude sets", () => {
   const withABass = createFakeBridge({ ...project, tracks: [...project.tracks, track(2, "Bass", { sound: "bass", clips: [] })] });
   const slides: Script[] = [asks(trackCall("g1", { operation: "set_glide", track: "Bass", amount: 200 })), says("The bass slides for longer now.")];

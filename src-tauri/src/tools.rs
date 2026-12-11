@@ -3,7 +3,7 @@ use std::time::SystemTime;
 
 use saw_core::tool_input::{ClipChangeAsked, MixAsked, SettingsAsked, TrackChangeAsked};
 use saw_core::{
-    BarsAndBeats, BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesCopy, NotesWrite, Picked, PickedAudio, Proposal, Session, SettingsChange, Track, TrackId, Transform,
+    BarsAndBeats, BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesCopy, NotesWrite, Picked, PickedAudio, PluginsFound, Proposal, Session, SettingsChange, Track, TrackId, Transform,
     TransformTarget, Variation, open_proposal_set_aside_in_words, quoted_name,
 };
 use serde::{Deserialize, Serialize};
@@ -308,8 +308,8 @@ fn track_change_summary(made: &SettingsChange, said_of_the_track_added: Option<&
     summary + &open_proposal_set_aside_in_words(made.proposal_set_aside)
 }
 
-fn track_changed(session: &mut Session, change: &TrackChangeAsked) -> Result<(String, SettingsChange), String> {
-    let made = session.change_track(change.as_change()).map_err(|e| e.to_string())?;
+fn track_changed(session: &mut Session, change: &TrackChangeAsked, found: &PluginsFound) -> Result<(String, SettingsChange), String> {
+    let made = session.change_track(change.as_change(found)).map_err(|e| e.to_string())?;
     Ok((track_change_summary(&made, said_of_the_track_added(change)), made))
 }
 
@@ -320,8 +320,9 @@ pub(crate) fn change_track(state: tauri::State<'_, AppState>, change: TrackChang
 
 fn track_change_asked(state: &AppState, change: TrackChangeAsked) -> Result<SettingsResult, String> {
     claude_waits_unless(track_change_only_mix(&change), state)?;
+    let found = lock(&state.scan, "plugin scan")?.for_the_core();
     let mut session = lock(&state.session, "session")?;
-    let (summary, made) = track_changed(&mut session, &change)?;
+    let (summary, made) = track_changed(&mut session, &change, &found)?;
     play_session(state, &session)?;
     Ok(SettingsResult::of(summary, made, &session))
 }
@@ -834,10 +835,15 @@ fn context_for(session: &Session, selected: SelectedDto, showing: Option<TrackId
 
 #[tauri::command]
 pub(crate) fn chat_context(state: tauri::State<'_, AppState>, selected: SelectedDto, showing: Option<u32>) -> Result<String, String> {
+    context_asked(&state, selected, showing)
+}
+
+fn context_asked(state: &AppState, selected: SelectedDto, showing: Option<u32>) -> Result<String, String> {
     let session = lock(&state.session, "session")?;
     let recording = state.keys.recording();
     let humming = lock(&state.voice, "voice")?.is_humming();
-    Ok(format!("{}{}", context_for(&session, selected, showing.map(TrackId)), recording_in_words(&session, recording, humming)))
+    let plugins = lock(&state.scan, "plugin scan")?.for_the_core().in_words();
+    Ok(format!("{}{}{plugins}", context_for(&session, selected, showing.map(TrackId)), recording_in_words(&session, recording, humming)))
 }
 
 fn recording_in_words(session: &Session, recording: Option<TrackId>, humming: bool) -> String {
@@ -970,6 +976,41 @@ mod tests {
         let track = &session.project().tracks()[0];
 
         assert_eq!(recording_in_words(&session, Some(track.id), true), format!("The user is humming onto \"{}\".\n", track.name));
+    }
+
+    #[test]
+    fn claudes_context_ends_with_the_instrument_plugins_the_scan_found_and_their_ids() {
+        let (state, _processor) = crate::testing::app_state_on_an_engine(demo_session(), 48_000);
+        let nothing_selected = || serde_json::from_str::<SelectedDto>(r#"{"notes":[]}"#).expect("the page's words for a selection");
+        assert!(context_asked(&state, nothing_selected(), None).expect("a context").ends_with("SAW has found no instrument plugins.\n"));
+
+        *state.scan.lock().expect("the scan") = crate::plugin_scan::PluginScan::finished_with(vec![crate::testing::lowpass_found(), crate::testing::dls_found()]);
+        let context = context_asked(&state, nothing_selected(), None).expect("a context");
+
+        assert!(
+            context.ends_with(
+                "Instrument plugins SAW has found, each by name and maker, with the id change_track's set_plugin takes: \
+                 \"DLSMusicDevice\" by \"Apple\" (id \"au:aumu:dls :appl\").\n"
+            ),
+            "{context}"
+        );
+    }
+
+    #[test]
+    fn claudes_set_plugin_is_checked_against_the_scan_and_makes_a_card() {
+        let mut session = demo_session();
+        let track = session.project().tracks()[0].name.clone();
+        let found = crate::plugin_scan::PluginScan::finished_with(vec![crate::testing::dls_found(), crate::testing::lowpass_found()]).for_the_core();
+        let asked = |json: serde_json::Value| serde_json::from_value::<TrackChangeAsked>(json).expect("the page's words for a change to the tracks");
+
+        let (summary, _) = track_changed(&mut session, &asked(serde_json::json!({ "type": "setPlugin", "track": track, "plugin": "au:aumu:dls :appl" })), &found).unwrap();
+        assert!(summary.contains(&format!("The track \"{track}\" plays the plugin \"DLSMusicDevice\"")), "{summary}");
+
+        let effect = track_changed(&mut session, &asked(serde_json::json!({ "type": "setPlugin", "track": track, "plugin": "au:aufx:lpas:appl" })), &found);
+        assert_eq!(effect.map(|_| ()), Err("nothing was changed: \"AULowpass\" is an effect plugin, not an instrument, so it cannot play a track's notes.".to_string()));
+
+        let (summary, _) = track_changed(&mut session, &asked(serde_json::json!({ "type": "clearPlugin", "track": track })), &found).unwrap();
+        assert!(summary.contains("plays its built-in sound"), "{summary}");
     }
 
     #[test]
@@ -1354,22 +1395,22 @@ mod tests {
     #[test]
     fn a_change_to_the_tracks_from_the_model_becomes_the_cores() {
         let add = track_change(r#"{"type":"add","name":null,"sound":"bass"}"#);
-        assert_eq!(add.as_change(), TrackChange::Add { name: None, sound: "bass" });
+        assert_eq!(add.as_change(&PluginsFound::default()), TrackChange::Add { name: None, sound: "bass" });
         assert_eq!(said_of_the_track_added(&add), Some(NEW_TRACK_HAS_NO_NOTES));
         let duplicate = track_change(r#"{"type":"duplicate","track":"Bass","name":"Bass 2"}"#);
-        assert_eq!(duplicate.as_change(), TrackChange::Duplicate { track: "Bass", name: Some("Bass 2") });
+        assert_eq!(duplicate.as_change(&PluginsFound::default()), TrackChange::Duplicate { track: "Bass", name: Some("Bass 2") });
         let rename = track_change(r#"{"type":"rename","track":"Synth","name":"Lead"}"#);
-        assert_eq!(rename.as_change(), TrackChange::Rename { track: "Synth", name: "Lead" });
+        assert_eq!(rename.as_change(&PluginsFound::default()), TrackChange::Rename { track: "Synth", name: "Lead" });
         let delete = track_change(r#"{"type":"delete","track":"Synth"}"#);
-        assert_eq!(delete.as_change(), TrackChange::Delete { track: "Synth" });
+        assert_eq!(delete.as_change(&PluginsFound::default()), TrackChange::Delete { track: "Synth" });
         let set_sound = track_change(r#"{"type":"setSound","track":"Synth","sound":"drums"}"#);
-        assert_eq!(set_sound.as_change(), TrackChange::SetSound { track: "Synth", sound: "drums" });
+        assert_eq!(set_sound.as_change(&PluginsFound::default()), TrackChange::SetSound { track: "Synth", sound: "drums" });
         let set_glide = track_change(r#"{"type":"setGlide","track":"Bass","ms":200}"#);
-        assert_eq!(set_glide.as_change(), TrackChange::SetGlide { track: "Bass", ms: 200 });
+        assert_eq!(set_glide.as_change(&PluginsFound::default()), TrackChange::SetGlide { track: "Bass", ms: 200 });
         let set_pan = track_change(r#"{"type":"setPan","track":"Hats","pan":-30}"#);
-        assert_eq!(set_pan.as_change(), TrackChange::SetPan { track: "Hats", pan: -30 });
+        assert_eq!(set_pan.as_change(&PluginsFound::default()), TrackChange::SetPan { track: "Hats", pan: -30 });
         let set_send = track_change(r#"{"type":"setSend","track":"Snare","send":25}"#);
-        assert_eq!(set_send.as_change(), TrackChange::SetSend { track: "Snare", send: 25 });
+        assert_eq!(set_send.as_change(&PluginsFound::default()), TrackChange::SetSend { track: "Snare", send: 25 });
         assert!([duplicate, rename, delete, set_sound, set_glide, set_pan, set_send].iter().all(|change| said_of_the_track_added(change).is_none()));
     }
 
@@ -1378,9 +1419,9 @@ mod tests {
         let mut session = demo_session();
         let fade_in = track_change(r#"{"type":"setCurve","track":"Synth","setting":"volume","points":[{"bar":1,"value":0},{"bar":5,"value":80}]}"#);
         let points = [BarPoint { bar: 1, value: 0 }, BarPoint { bar: 5, value: 80 }];
-        assert_eq!(fade_in.as_change(), TrackChange::SetCurve { track: "Synth", setting: CurveSetting::Volume, points: &points });
+        assert_eq!(fade_in.as_change(&PluginsFound::default()), TrackChange::SetCurve { track: "Synth", setting: CurveSetting::Volume, points: &points });
 
-        let (summary, _) = track_changed(&mut session, &fade_in).unwrap();
+        let (summary, _) = track_changed(&mut session, &fade_in, &PluginsFound::default()).unwrap();
 
         assert_eq!(
             summary,
@@ -1406,7 +1447,7 @@ mod tests {
         let mut session = demo_session();
         let add = track_change(r#"{"type":"add","name":null,"sound":"audio"}"#);
 
-        let (summary, _) = track_changed(&mut session, &add).unwrap();
+        let (summary, _) = track_changed(&mut session, &add, &PluginsFound::default()).unwrap();
         let written = notes_written(&mut session, &notes_write("Audio", 1, "1.1.000 C4 1/4 v100", None, None));
 
         assert_eq!(
@@ -1437,7 +1478,7 @@ mod tests {
         let mut session = demo_session();
         session.change_track(TrackChange::Add { name: None, sound: "bass" }).unwrap();
         let open = rewrite_bar_1(&mut session);
-        (open, track_changed(&mut session, &track_change(change)).unwrap().0)
+        (open, track_changed(&mut session, &track_change(change), &PluginsFound::default()).unwrap().0)
     }
 
     #[test]

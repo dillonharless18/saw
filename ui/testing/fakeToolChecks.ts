@@ -186,7 +186,15 @@ const isBarPoint = (value: unknown): value is BarPoint =>
 
 const isBarPoints = (value: unknown): value is BarPoint[] => Array.isArray(value) && value.every(isBarPoint);
 
-const trackOperation = operationsChecking({ track: isName, name: isName, sound: isName, amount: isWhole, setting: isCurveSetting, points: isBarPoints });
+const trackOperation = operationsChecking({
+  track: isName,
+  name: isName,
+  sound: isName,
+  amount: isWhole,
+  setting: isCurveSetting,
+  points: isBarPoints,
+  plugin: isName,
+});
 
 const trimmed = (name: string | null) => (name === null ? null : name.trim());
 
@@ -222,6 +230,8 @@ const TRACK_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Opera
     setting,
     points: points.map(({ bar, value }) => ({ bar, value })),
   })),
+  set_plugin: trackOperation({ track: "needed", plugin: "needed" }, ({ track, plugin }) => ({ type: "setPlugin", track, plugin })),
+  clear_plugin: trackOperation({ track: "needed" }, ({ track }) => ({ type: "clearPlugin", track })),
 });
 
 const clipOperation = operationsChecking({
@@ -555,8 +565,9 @@ function changeTrack(fields: Fields, said: string): Checked<TrackChange> {
         `set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to ${MOST_GLIDE_MS}), ` +
         `set_pan with track and amount (the pan: a whole number from -${HARD_SIDE}, hard left, to ${HARD_SIDE}, hard right, 0 at the centre), ` +
         `set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to ${MOST_SENT}), ` +
-        'or set_curve with setting (volume, pan, send or master_volume), track ("" for master_volume) and points (a list of ' +
-        "{bar, value}, whole numbers, bar from 1; an empty list clears the curve).",
+        'set_curve with setting (volume, pan, send or master_volume), track ("" for master_volume) and points (a list of ' +
+        "{bar, value}, whole numbers, bar from 1; an empty list clears the curve), " +
+        "set_plugin with track and plugin (the id of an instrument plugin SAW has found), or clear_plugin with track.",
     );
   }
   if ("sound" in change && !isKnown(change.sound, soundsTheCoreHas())) {

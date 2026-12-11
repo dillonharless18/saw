@@ -225,7 +225,9 @@ export type TrackChange =
   | { type: "setGlide"; track: string; ms: number }
   | { type: "setPan"; track: string; pan: number }
   | { type: "setSend"; track: string; send: number }
-  | { type: "setCurve"; track: string; setting: CurveSetting; points: BarPoint[] };
+  | { type: "setCurve"; track: string; setting: CurveSetting; points: BarPoint[] }
+  | { type: "setPlugin"; track: string; plugin: string }
+  | { type: "clearPlugin"; track: string };
 
 export const CURVE_SETTINGS = ["volume", "pan", "send", "master_volume"] as const;
 

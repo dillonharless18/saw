@@ -1,5 +1,6 @@
 use std::fmt;
 
+use crate::notation::quoted_name;
 use crate::storage;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -11,6 +12,82 @@ pub struct PluginRef {
 impl PluginRef {
     pub(crate) fn has_no_id(&self) -> bool {
         storage::is_blank(&self.id)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginFound {
+    pub id: String,
+    pub name: String,
+    pub maker: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PluginsFound {
+    pub scanning: bool,
+    pub instruments: Vec<PluginFound>,
+    pub effects: Vec<PluginFound>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PluginNotPlayable {
+    NotFound { id: String },
+    StillLooking { id: String },
+    AnEffect { name: String },
+}
+
+impl fmt::Display for PluginNotPlayable {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            PluginNotPlayable::NotFound { id } => write!(
+                f,
+                "SAW has found no instrument plugin with the id {}. Give the id of one of the instrument plugins <project_context> lists.",
+                quoted_name(id)
+            ),
+            PluginNotPlayable::StillLooking { id } => write!(
+                f,
+                "SAW is still looking for plugins and has not found {} yet. Say so to the user, and try again once it is listed in <project_context>.",
+                quoted_name(id)
+            ),
+            PluginNotPlayable::AnEffect { name } => {
+                write!(f, "{} is an effect plugin, not an instrument, so it cannot play a track's notes.", quoted_name(name))
+            }
+        }
+    }
+}
+
+const FOUND_HEADING: &str = "Instrument plugins SAW has found, each by name and maker, with the id change_track's set_plugin takes: ";
+const STILL_LOOKING_FOR_MORE: &str = " SAW is still looking for more.";
+const NONE_FOUND: &str = "SAW has found no instrument plugins.\n";
+const NONE_FOUND_YET: &str = "SAW is still looking for plugins and has found no instrument plugin yet.\n";
+
+fn found_in_words(plugin: &PluginFound) -> String {
+    format!("{} by {} (id {})", quoted_name(&plugin.name), quoted_name(&plugin.maker), quoted_name(&plugin.id))
+}
+
+impl PluginsFound {
+    pub fn instrument_asked(&self, id: &str) -> Result<&PluginFound, PluginNotPlayable> {
+        if let Some(found) = self.instruments.iter().find(|plugin| plugin.id == id) {
+            return Ok(found);
+        }
+        if let Some(effect) = self.effects.iter().find(|plugin| plugin.id == id) {
+            return Err(PluginNotPlayable::AnEffect { name: effect.name.clone() });
+        }
+        let id = id.to_string();
+        Err(if self.scanning { PluginNotPlayable::StillLooking { id } } else { PluginNotPlayable::NotFound { id } })
+    }
+
+    pub fn name_of<'a>(&'a self, id: &'a str) -> &'a str {
+        self.instruments.iter().find(|plugin| plugin.id == id).map_or(id, |plugin| plugin.name.as_str())
+    }
+
+    pub fn in_words(&self) -> String {
+        if self.instruments.is_empty() {
+            return if self.scanning { NONE_FOUND_YET } else { NONE_FOUND }.to_string();
+        }
+        let listed: Vec<String> = self.instruments.iter().map(found_in_words).collect();
+        let more = if self.scanning { STILL_LOOKING_FOR_MORE } else { "" };
+        format!("{FOUND_HEADING}{}.{more}\n", listed.join("; "))
     }
 }
 

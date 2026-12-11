@@ -7,7 +7,7 @@ use std::time::SystemTime;
 use crate::commands::{BarSpan, FILE_STAYS, clip_at_bars_words, clip_words, clip_name_as_given, span_words, split_in_words};
 use crate::bars_and_beats::{AT_THE_BAR_LINE, BarsAndBeats, BeatRefused, STRAIGHT_AFTER_BAR, ticks_into_the_bar};
 use crate::cut::Cut;
-use crate::{AudioOnto, Clip, MissingAudio, PickedAudio};
+use crate::{AudioOnto, Clip, MissingAudio, PickedAudio, PluginNotPlayable, PluginRef, PluginsFound};
 use crate::record_input::RecordInput;
 use crate::recorded::{PassCommands, PassJoined, pass_commands, snapped};
 use crate::drag::{Drag, LiveSetting};
@@ -1254,6 +1254,13 @@ impl fmt::Display for MixError {
 
 impl std::error::Error for MixError {}
 
+fn what_it_plays(track: &Track, found: &PluginsFound) -> String {
+    match &track.instrument {
+        Some(plugin) => format!("the plugin {}", quoted_name(found.name_of(&plugin.id))),
+        None => track.kind.track_name().to_string(),
+    }
+}
+
 fn plays_card(track: &str, now: &str, it_played: &str) -> String {
     format!("The track {} plays {now} (it played {it_played})", quoted_name(track))
 }
@@ -1269,6 +1276,8 @@ pub enum TrackChange<'a> {
     SetPan { track: &'a str, pan: i8 },
     SetSend { track: &'a str, send: u8 },
     SetCurve { track: &'a str, setting: CurveSetting, points: &'a [BarPoint] },
+    SetPlugin { track: &'a str, plugin: &'a str, found: &'a PluginsFound },
+    ClearPlugin { track: &'a str, found: &'a PluginsFound },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1281,6 +1290,7 @@ pub enum TrackChangeError {
     SoundToAudio,
     Refused(CommandError),
     Curve(CurveAskRefusal),
+    Plugin(PluginNotPlayable),
     AlreadySo,
 }
 
@@ -1314,6 +1324,7 @@ impl fmt::Display for TrackChangeError {
             TrackChangeError::SoundToAudio => f.write_str("a track cannot be turned into an audio track; add an audio track instead"),
             TrackChangeError::Refused(reason) => write!(f, "{reason}"),
             TrackChangeError::Curve(refusal) => write!(f, "{refusal}"),
+            TrackChangeError::Plugin(refusal) => refusal.fmt(f),
             TrackChangeError::AlreadySo => write!(f, "the track is already as asked"),
         }
     }
@@ -2082,6 +2093,8 @@ impl Session {
             TrackChange::SetPan { track, pan } => self.setting_pan(track, pan),
             TrackChange::SetSend { track, send } => self.setting_send(track, send),
             TrackChange::SetCurve { track, setting, points } => self.setting_curve(track, setting, points),
+            TrackChange::SetPlugin { track, plugin, found } => self.setting_plugin(track, plugin, found),
+            TrackChange::ClearPlugin { track, found } => self.clearing_plugin(track, found),
         }
     }
 
@@ -2137,6 +2150,31 @@ impl Session {
         Ok(CardedStep {
             command: Command::SetTrackSound { track: was.id, sound: now },
             lines: vec![plays_card(name, now.track_name(), it_played.track_name())],
+        })
+    }
+
+    fn setting_plugin(&self, name: &str, id: &str, found: &PluginsFound) -> Result<CardedStep, TrackChangeError> {
+        let was = self.track_for_change(name)?;
+        let plugin = found.instrument_asked(id).map_err(TrackChangeError::Plugin)?;
+        if was.instrument.as_ref().is_some_and(|on| on.id == plugin.id) {
+            return Err(TrackChangeError::AlreadySo);
+        }
+        let now = format!("the plugin {}", quoted_name(&plugin.name));
+        Ok(CardedStep {
+            command: Command::SetTrackInstrument { track: was.id, instrument: Some(PluginRef { id: plugin.id.clone(), state: Vec::new() }) },
+            lines: vec![plays_card(name, &now, &what_it_plays(was, found))],
+        })
+    }
+
+    fn clearing_plugin(&self, name: &str, found: &PluginsFound) -> Result<CardedStep, TrackChangeError> {
+        let was = self.track_for_change(name)?;
+        if was.instrument.is_none() {
+            return Err(TrackChangeError::AlreadySo);
+        }
+        let built_in = format!("its built-in sound, {}", was.kind.track_name());
+        Ok(CardedStep {
+            command: Command::SetTrackInstrument { track: was.id, instrument: None },
+            lines: vec![plays_card(name, &built_in, &what_it_plays(was, found))],
         })
     }
 

@@ -1,7 +1,16 @@
 use saw_core::tool_input::{fields_of, operations_of};
 use serde_json::Value;
 
-const NOT_OFFERED_TO_OUTSIDE_APPS: [(&str, &str); 5] = [("change_clip", "import"), ("write_notes", "extend"), ("copy_bars", "extend"), ("copy_bars", "source"), ("copy_bars", "to_track")];
+const NOT_OFFERED_TO_OUTSIDE_APPS: [(&str, &str); 8] = [
+    ("change_clip", "import"),
+    ("change_track", "set_plugin"),
+    ("change_track", "clear_plugin"),
+    ("change_track", "plugin"),
+    ("write_notes", "extend"),
+    ("copy_bars", "extend"),
+    ("copy_bars", "source"),
+    ("copy_bars", "to_track"),
+];
 
 const READ_BY_THE_CORE_AS: [(&str, &str); 10] = [
     ("read_bars", "read_region"),
@@ -42,7 +51,7 @@ fn every_field_the_core_lists_is_offered_to_outside_apps_but_the_ones_named_as_n
 }
 
 #[test]
-fn every_operation_the_core_lists_is_offered_to_outside_apps_but_import() {
+fn every_operation_the_core_lists_is_offered_to_outside_apps_but_import_and_the_plugin_ones() {
     for tool in ["transform_notes", "change_track", "change_clip"] {
         let schema = schema_of(tool);
         let enumerated = schema["properties"]["operation"]["enum"].as_array().expect("an operation enum").iter().map(|name| name.as_str().unwrap().to_string());

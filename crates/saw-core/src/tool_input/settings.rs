@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use super::fields::{Fields, bar_number, number, refused_quoting, text, trimmed, whole, whole_from_one, whole_in, yes_or_no};
+use super::fields::{Fields, bar_number, name, number, refused_quoting, text, trimmed, whole, whole_from_one, whole_in, yes_or_no};
 use crate::notation::NOTE_NAMES;
-use crate::{AUDIO_WORD, BarPoint, ClipChange, CurveSetting, CycleAsked, Cycling, HARD_SIDE, Key, MOST_REVERB, MOST_SENT, KeyChange, MAX_GLIDE_MS, MixChange, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
+use crate::{AUDIO_WORD, BarPoint, ClipChange, CurveSetting, CycleAsked, Cycling, HARD_SIDE, Key, MOST_REVERB, MOST_SENT, KeyChange, MAX_GLIDE_MS, MixChange, PluginsFound, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
 
 const NO_KEY: &str = "none";
 pub(super) const UNCHANGED: &str = "unchanged";
@@ -183,10 +183,12 @@ pub enum TrackChangeAsked {
     SetPan { track: String, pan: i8 },
     SetSend { track: String, send: u8 },
     SetCurve { track: String, setting: CurveSetting, points: Vec<BarPoint> },
+    SetPlugin { track: String, plugin: String },
+    ClearPlugin { track: String },
 }
 
 impl TrackChangeAsked {
-    pub fn as_change(&self) -> TrackChange<'_> {
+    pub fn as_change<'a>(&'a self, found: &'a PluginsFound) -> TrackChange<'a> {
         match self {
             TrackChangeAsked::Add { name, sound } => TrackChange::Add { name: name.as_deref(), sound },
             TrackChangeAsked::Duplicate { track, name } => TrackChange::Duplicate { track, name: name.as_deref() },
@@ -197,7 +199,13 @@ impl TrackChangeAsked {
             TrackChangeAsked::SetPan { track, pan } => TrackChange::SetPan { track, pan: *pan },
             TrackChangeAsked::SetSend { track, send } => TrackChange::SetSend { track, send: *send },
             TrackChangeAsked::SetCurve { track, setting, points } => TrackChange::SetCurve { track, setting: *setting, points },
+            TrackChangeAsked::SetPlugin { track, plugin } => TrackChange::SetPlugin { track, plugin, found },
+            TrackChangeAsked::ClearPlugin { track } => TrackChange::ClearPlugin { track, found },
         }
+    }
+
+    pub fn is_about_plugins(&self) -> bool {
+        matches!(self, TrackChangeAsked::SetPlugin { .. } | TrackChangeAsked::ClearPlugin { .. })
     }
 
     pub fn adds_an_audio_track(&self) -> bool {
@@ -233,6 +241,8 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
         "set_glide" => TrackChangeAsked::SetGlide { track, ms: amount_in(fields, 0, i64::from(MAX_GLIDE_MS))? as u64 },
         "set_pan" => TrackChangeAsked::SetPan { track, pan: amount_in(fields, -i64::from(HARD_SIDE), i64::from(HARD_SIDE))? as i8 },
         "set_send" => TrackChangeAsked::SetSend { track, send: amount_in(fields, 0, i64::from(MOST_SENT))? as u8 },
+        "set_plugin" => TrackChangeAsked::SetPlugin { track, plugin: fields.needed("plugin", name)?.to_string() },
+        "clear_plugin" => TrackChangeAsked::ClearPlugin { track },
         _ => return None,
     })
 }
@@ -266,8 +276,9 @@ fn change_track_needs() -> String {
          set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to {MAX_GLIDE_MS}), \
          set_pan with track and amount (the pan: a whole number from -{HARD_SIDE}, hard left, to {HARD_SIDE}, hard right, 0 at the centre), \
          set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to {MOST_SENT}), \
-         or set_curve with setting (volume, pan, send or master_volume), track (\"\" for master_volume) and points (a list of \
-         {{bar, value}}, whole numbers, bar from 1; an empty list clears the curve)."
+         set_curve with setting (volume, pan, send or master_volume), track (\"\" for master_volume) and points (a list of \
+         {{bar, value}}, whole numbers, bar from 1; an empty list clears the curve), \
+         set_plugin with track and plugin (the id of an instrument plugin SAW has found), or clear_plugin with track."
     )
 }
 

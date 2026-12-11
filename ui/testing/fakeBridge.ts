@@ -549,6 +549,24 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
       line: `Reverb send on "${change.track}" ${sending.reverbSend} → ${change.send}`,
     };
   },
+  setPlugin: ({ tracks, notes }, change) => {
+    const playing = trackNamedOrRefused(tracks, change.track);
+    if (playing.plugin === change.plugin) throw "nothing was changed: the track is already as asked";
+    return {
+      tracks: tracks.map((t) => (t === playing ? { ...t, plugin: change.plugin } : t)),
+      notes,
+      line: `The track "${change.track}" plays the plugin "${change.plugin}"`,
+    };
+  },
+  clearPlugin: ({ tracks, notes }, change) => {
+    const playing = trackNamedOrRefused(tracks, change.track);
+    if (playing.plugin === null) throw "nothing was changed: the track is already as asked";
+    return {
+      tracks: tracks.map((t) => (t === playing ? { ...t, plugin: null } : t)),
+      notes,
+      line: `The track "${change.track}" plays its built-in sound, ${soundName(playing.sound)}`,
+    };
+  },
 };
 
 const CURVE_RANGES: Readonly<Record<CurveSetting, readonly [number, number]>> = {

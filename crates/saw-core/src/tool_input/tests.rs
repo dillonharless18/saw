@@ -319,7 +319,7 @@ fn change_track_reads_set_curve_with_its_setting_and_points_and_no_track_for_the
     );
     for (setting, points) in [(json!("none"), json!([])), (json!("tempo"), json!([])), (json!("pan"), json!(null)), (json!("pan"), json!([{ "bar": 0, "value": 1 }]))] {
         let words = refusal("change_track", json!({ "operation": "set_curve", "track": "Hats", "setting": setting, "points": points }));
-        assert!(words.contains("or set_curve with setting (volume, pan, send or master_volume)"), "{words}");
+        assert!(words.contains("set_curve with setting (volume, pan, send or master_volume)"), "{words}");
     }
 }
 
@@ -360,8 +360,9 @@ duplicate with track (and name, or empty to have it named after the original), r
 set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to 1000), \
 set_pan with track and amount (the pan: a whole number from -100, hard left, to 100, hard right, 0 at the centre), \
 set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to 100), \
-or set_curve with setting (volume, pan, send or master_volume), track (\"\" for master_volume) and points (a list of \
-{bar, value}, whole numbers, bar from 1; an empty list clears the curve). \
+set_curve with setting (volume, pan, send or master_volume), track (\"\" for master_volume) and points (a list of \
+{bar, value}, whole numbers, bar from 1; an empty list clears the curve), \
+set_plugin with track and plugin (the id of an instrument plugin SAW has found), or clear_plugin with track. \
 Got {\"amount\":1001,\"operation\":\"set_glide\",\"track\":\"Bass\"}"
     );
     for past_a_side in [150, -101] {
@@ -666,4 +667,16 @@ fn copy_bars_reads_to_track_with_the_selection_as_the_track_its_copies_go_on() {
     let selection = json!({ "source": "selection", "to_track": " Toms ", "to_start_bar": 5, "times": 1, "on_top": true, "summary": "The fill on the toms too." });
 
     assert_eq!(asked("copy_bars", selection)["toTrack"], json!("Toms"));
+}
+
+#[test]
+fn change_track_reads_set_plugin_with_the_id_as_given_and_clear_plugin() {
+    let plugin_whose_maker_ends_in_a_space = "au:aumu:Smpl:ACM ";
+    assert_eq!(
+        asked("change_track", json!({ "operation": "set_plugin", "track": "Keys", "plugin": plugin_whose_maker_ends_in_a_space })),
+        json!({ "type": "setPlugin", "track": "Keys", "plugin": plugin_whose_maker_ends_in_a_space })
+    );
+    assert_eq!(asked("change_track", json!({ "operation": "clear_plugin", "track": "Keys" })), json!({ "type": "clearPlugin", "track": "Keys" }));
+    let words = refusal("change_track", json!({ "operation": "set_plugin", "track": "Keys" }));
+    assert!(words.contains("set_plugin with track and plugin (the id of an instrument plugin SAW has found)"), "{words}");
 }

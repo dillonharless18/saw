@@ -35,6 +35,18 @@ fn an_added_audio_track_is_said_to_stay_empty() {
 }
 
 #[test]
+fn an_app_is_refused_a_plugin_on_a_track_and_nothing_changes() {
+    let mut s = session();
+    let refused = "INVALID_INPUT: change_track's set_plugin and clear_plugin are not offered to outside apps: the user picks a track's plugin in SAW.";
+
+    let set = called(&mut s, "change_track", json!({ "operation": "set_plugin", "track": "Synth", "plugin": "au:aumu:Smpl:ACME" }));
+    let cleared = called(&mut s, "change_track", json!({ "operation": "clear_plugin", "track": "Synth" }));
+
+    assert_eq!((set, cleared), (Err(refused.to_string()), Err(refused.to_string())));
+    assert_eq!(s.project().tracks()[0].instrument, None);
+}
+
+#[test]
 fn an_app_writes_and_clears_a_curve_with_change_track() {
     let mut s = session();
     let fade_in = json!([{ "bar": 1, "value": 0 }, { "bar": 5, "value": 100 }]);

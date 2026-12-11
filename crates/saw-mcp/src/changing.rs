@@ -1,5 +1,5 @@
 use saw_core::tool_input::{Fields, TrackChangeAsked, change_clip, change_track, mix_track, set_project};
-use saw_core::{OutsideAgent, Session, SettingsChange, open_proposal_set_aside_in_words};
+use saw_core::{OutsideAgent, PluginsFound, Session, SettingsChange, open_proposal_set_aside_in_words};
 use serde_json::Value;
 
 use crate::answers::Asked;
@@ -69,10 +69,16 @@ pub fn settings(session: &mut Session, asked: &Asked) -> Answered {
     })
 }
 
+const PLUGINS_ARE_PICKED_IN_SAW: &str =
+    "INVALID_INPUT: change_track's set_plugin and clear_plugin are not offered to outside apps: the user picks a track's plugin in SAW.";
+
 pub fn track(session: &mut Session, asked: &Asked) -> Answered {
     let change = change_track(Fields::of(&placeholders_left_out(asked.fields)), &said(asked.fields))?;
+    if change.is_about_plugins() {
+        return Err(PLUGINS_ARE_PICKED_IN_SAW.to_string());
+    }
     changed(session, asked, |mut agent| {
-        let made = agent.change_track(change.as_change()).map_err(|refused| refused.to_string())?;
+        let made = agent.change_track(change.as_change(&PluginsFound::default())).map_err(|refused| refused.to_string())?;
         Ok(stepped_in_words(&made, said_of_the_track_added(&change)))
     })
 }

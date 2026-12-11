@@ -2,7 +2,7 @@ use std::io;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use saw_core::{PluginRef, TrackId};
+use saw_core::{PluginFound, PluginRef, PluginsFound, TrackId};
 use saw_plugin_host::{Found, PluginKind};
 use serde::Serialize;
 
@@ -25,6 +25,11 @@ impl PluginScan {
         &self.found
     }
 
+    pub fn for_the_core(&self) -> PluginsFound {
+        let of_kind = |kind| self.found.iter().filter(|found| found.kind == kind).map(found_for_the_core).collect();
+        PluginsFound { scanning: self.scanning, instruments: of_kind(PluginKind::Instrument), effects: of_kind(PluginKind::Effect) }
+    }
+
     fn begun(&mut self) -> bool {
         !std::mem::replace(&mut self.scanning, true)
     }
@@ -37,6 +42,17 @@ impl PluginScan {
     fn never_begun(&mut self) {
         self.scanning = false;
     }
+}
+
+#[cfg(test)]
+impl PluginScan {
+    pub(crate) fn finished_with(found: Vec<Found>) -> PluginScan {
+        PluginScan { scanning: false, found }
+    }
+}
+
+fn found_for_the_core(found: &Found) -> PluginFound {
+    PluginFound { id: found.id.clone(), name: found.name.clone(), maker: found.maker.clone() }
 }
 
 pub fn rescan(scan: &Arc<Mutex<PluginScan>>, find: &Find, ended: impl FnOnce() + Send + 'static) -> io::Result<bool> {
@@ -157,6 +173,19 @@ mod tests {
                 "missing": [3],
                 "missingEffects": [{ "track": 2, "effect": 1 }],
             })
+        );
+    }
+
+    #[test]
+    fn the_core_is_handed_the_found_instruments_and_effects_apart_and_whether_a_scan_runs() {
+        let scan = PluginScan { scanning: true, found: vec![lowpass(), dls()] };
+        assert_eq!(
+            scan.for_the_core(),
+            PluginsFound {
+                scanning: true,
+                instruments: vec![PluginFound { id: "au:aumu:dls :appl".to_string(), name: "DLSMusicDevice".to_string(), maker: "Apple".to_string() }],
+                effects: vec![PluginFound { id: "au:aufx:lpas:appl".to_string(), name: "AULowpass".to_string(), maker: "Apple".to_string() }],
+            }
         );
     }
 

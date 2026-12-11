@@ -7,6 +7,12 @@ use crate::strips::StripLevels;
 
 pub const MOST_FRAMES_A_RUN: usize = MOST_FRAMES_A_BLOCK;
 
+pub struct WorkedAhead<'a> {
+    pub track: u32,
+    pub sources: &'a mut Sources,
+    pub at: u64,
+}
+
 pub struct EffectChain {
     track: u32,
     effects: Vec<Box<dyn Effect>>,
@@ -39,9 +45,9 @@ impl EffectChain {
         self.ahead.as_mut()
     }
 
-    pub fn worked_ahead_of(&mut self, frame: u64, cycle: Cycle) -> Option<(u32, &mut Sources, u64)> {
-        let ahead_at = cycle.heard_ahead(frame, self.latency);
-        self.ahead.as_mut().map(|ahead| (self.track, ahead, ahead_at))
+    pub fn worked_ahead_of(&mut self, frame: u64, cycle: Cycle) -> Option<WorkedAhead<'_>> {
+        let at = cycle.heard_ahead(frame, self.latency);
+        self.ahead.as_mut().map(|sources| WorkedAhead { track: self.track, sources, at })
     }
 
     pub fn take(&mut self, at: usize, dry: Stereo, levels: StripLevels) {
@@ -124,7 +130,7 @@ mod tests {
         let latent: Vec<Box<dyn Effect>> = vec![Box::new(HeardLater::by(100))];
         let mut chain = EffectChain::new(TRACK, latent, SAMPLE_RATE);
 
-        let ahead_at = |chain: &mut EffectChain, frame, cycle| chain.worked_ahead_of(frame, cycle).map(|(track, _, at)| (track, at));
+        let ahead_at = |chain: &mut EffectChain, frame, cycle| chain.worked_ahead_of(frame, cycle).map(|ahead| (ahead.track, ahead.at));
         assert_eq!(ahead_at(&mut chain, 1_000, Cycle::OFF), Some((TRACK, 1_100)));
         assert_eq!(ahead_at(&mut chain, 1_950, Cycle::between(0, 2_000)), Some((TRACK, 1_999)));
     }

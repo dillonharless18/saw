@@ -63,12 +63,18 @@ impl Sources {
         }
     }
 
-    pub fn start_due_notes(&mut self, sequence: &Sequence, position: u64, plays: impl Fn(u32) -> bool, heard_at: impl Fn(Route) -> Gains) {
-        while let Some(note) = sequence.note_due(self.next_note, position) {
-            if note.start_frame == position && plays(note.key.track) {
+    pub fn catch_up_to(&mut self, sequence: &Sequence, at: u64, plays: impl Fn(u32) -> bool, heard_at: impl Fn(Route) -> Gains) {
+        while let Some(note) = sequence.note_due(self.next_note, at) {
+            if plays(note.key.track) {
                 self.start(note, sequence, &heard_at);
             }
             self.next_note += 1;
+        }
+        while let Some(region) = sequence.region_due(self.next_region, at) {
+            if plays(region.key.track) && at < region.end_frame {
+                self.samples.start(region, at, &heard_at);
+            }
+            self.next_region += 1;
         }
     }
 

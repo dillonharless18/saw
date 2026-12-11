@@ -68,7 +68,7 @@ struct KeptChain {
     latency_changed: bool,
 }
 
-fn restated(helper: &mut Helper, state: &[u8]) -> io::Result<u32> {
+fn restated_reporting_its_latency(helper: &mut Helper, state: &[u8]) -> io::Result<u32> {
     asked(helper, &Request::SetState { state: state.to_vec() }, |reply| matches!(reply, Reply::StateSet).then_some(()))?;
     asked(helper, &Request::Report, |reply| match reply {
         Reply::Report { latency_frames, .. } => Some(*latency_frames),
@@ -83,7 +83,7 @@ fn given_the_state(kept: &mut KeptEffect, wanted: &PluginRef) -> bool {
     let taken = match &mut kept.helping {
         Helping::Running { helper, latency_frames } => {
             let _edits_made_before_the_state_given_back_are_overtaken = helper.edits();
-            restated(helper, &wanted.state).is_ok_and(|now| now == *latency_frames)
+            restated_reporting_its_latency(helper, &wanted.state).is_ok_and(|now| now == *latency_frames)
         }
         Helping::NotStarted(_) => true,
     };

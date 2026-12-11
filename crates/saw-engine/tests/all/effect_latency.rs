@@ -20,6 +20,7 @@ const TWENTY_MS: usize = 960;
 const A_CALL: usize = 700;
 const HEARD: f32 = 1e-3;
 const CLIP_SECONDS: usize = 1;
+const A_FADE_IN: usize = 64;
 
 fn latent(frames: usize) -> Vec<Box<dyn Effect>> {
     vec![Box::new(HeardLater::by(frames))]
@@ -272,4 +273,50 @@ fn an_audio_clip_on_a_plugin_instruments_track_still_plays_without_latent_effect
     let with_sines = PlayingThrough { instruments: vec![(track, Box::new(SinePerNote::new(SAMPLE_RATE)))], effects: Vec::new() };
 
     assert_eq!(render_to_the_end_through(&project, &regions, with_sines), render_to_the_end(&project, &regions));
+}
+
+fn a_kick_on_the_first_beat() -> (Project, TrackId) {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let drums = track_of(&mut project, Sound::DrumKit, vec![Note::new(KICK, 0, BEAT / 4, LOUD)]);
+    (project, drums)
+}
+
+#[test]
+fn a_drum_hit_within_the_latency_of_where_playback_starts_is_struck_late_by_up_to_it_not_lost() {
+    let (project, drums) = a_kick_on_the_first_beat();
+    let frames = FRAMES_A_BEAT;
+
+    let on_time = first_heard(&played(&project, vec![(drums, as_it_was())], frames)).expect("the kick is heard");
+
+    assert_eq!(first_heard(&played(&project, vec![(drums, latent(TEN_MS))], frames)), Some(on_time + TEN_MS));
+}
+
+#[test]
+fn a_drum_hit_on_a_cycles_first_beat_is_struck_on_every_pass_through_a_latent_effect() {
+    let (mut project, drums) = a_kick_on_the_first_beat();
+    project.set_loop(0, BAR);
+    let a_pass = 4 * FRAMES_A_BEAT;
+
+    let three_passes = played(&project, vec![(drums, latent(TEN_MS))], 3 * a_pass);
+
+    for pass in 0..3 {
+        let start = pass * a_pass * CHANNELS;
+        let heard = first_heard(&three_passes[start..start + a_pass * CHANNELS]).expect("the kick is heard");
+        assert!((TEN_MS..TEN_MS + A_FADE_IN).contains(&heard), "pass {pass}: heard at {heard}");
+    }
+}
+
+#[test]
+fn a_load_while_playing_strikes_no_drum_hit_twice_through_a_latent_effect() {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let drums = track_of(&mut project, Sound::DrumKit, vec![Note::new(KICK, BEAT, BEAT / 4, LOUD)]);
+    let just_before_the_kick = FRAMES_A_BEAT - TEN_MS / 2;
+    let effects = || vec![(drums, latent(TEN_MS))];
+
+    let (mut handle, mut processor) = engine_for(&project, effects());
+    let mut loaded_once_struck = next(&mut processor, just_before_the_kick);
+    handle.load(Sequence::from_project(&project, SAMPLE_RATE));
+    loaded_once_struck.extend(next(&mut processor, FRAMES_A_BEAT));
+
+    assert_eq!(loaded_once_struck, played(&project, effects(), just_before_the_kick + FRAMES_A_BEAT));
 }

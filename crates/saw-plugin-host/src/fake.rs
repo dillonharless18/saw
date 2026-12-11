@@ -405,7 +405,9 @@ struct Lagging {
 
 impl Lagging {
     fn by(latency: usize) -> Lagging {
-        Lagging { line: vec![Frame::SILENCE; LAGGING_AT_MOST_FRAMES], latency, next: 0, edits: Vec::new() }
+        let mut lagging = Lagging { line: vec![Frame::SILENCE; LAGGING_AT_MOST_FRAMES], latency, next: 0, edits: Vec::new() };
+        lagging.lagging_by(latency);
+        lagging
     }
 
     fn lagging_by(&mut self, latency: usize) {

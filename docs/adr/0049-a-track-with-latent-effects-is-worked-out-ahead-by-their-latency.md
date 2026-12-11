@@ -32,7 +32,11 @@ frame at the playhead, by sources shared with every other track.
   own latency plus its chain's.
 - **The same cycle rule as ADR 42:** ahead stops at a cycle's last frame,
   so a note within the latency of where playback starts, or of a cycle's
-  start on its repeat, sounds late by up to the latency.
+  start on its repeat, sounds late by up to the latency. After a start, a
+  seek or a wrap, the track's own set catches up from the playhead: each
+  note and drum hit it has passed is started at once, late, never dropped.
+  A load while playing keeps the set where it had reached, so nothing is
+  struck twice.
 - **Live keys cannot be worked ahead.** A key played on that track goes
   through its effects and sounds late by their latency. No other track
   and no live input is delayed.
@@ -51,7 +55,10 @@ frame at the playhead, by sources shared with every other track.
   20 ms fade this is not heard.
 - Starting a chain again (a new latency, an effect added or removed)
   sounds the track's notes under the playhead afresh from their start, as
-  putting a chain on always has.
+  putting a chain on always has. While playing, a track that becomes
+  latent keeps its notes already sounding in the shared sources until they
+  end, beside the same notes started in its own set; a latent chain taken
+  off takes its set's sounding notes with it, cut.
 - A drum hit struck again while it rings fades its old sound out beside
   the track's strip, so that short tail skips the effects and, with a
   latent chain, comes out early (bug 96).

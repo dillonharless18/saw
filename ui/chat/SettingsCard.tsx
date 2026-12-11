@@ -13,8 +13,16 @@ export function SettingsCard({ change, standing, onUndo }: SettingsCardProps) {
       <p>
         <strong>Project changed</strong>
       </p>
+      <ChangeLines lines={change.changes} standing={standing} onUndo={onUndo} />
+    </div>
+  );
+}
+
+function ChangeLines({ lines, standing, onUndo }: { lines: readonly string[]; standing: Standing; onUndo(): void }) {
+  return (
+    <>
       <ul>
-        {change.changes.map((line, index) => (
+        {lines.map((line, index) => (
           <li key={index}>{line}</li>
         ))}
       </ul>
@@ -26,6 +34,6 @@ export function SettingsCard({ change, standing, onUndo }: SettingsCardProps) {
         </div>
       )}
       <UndoneNote standing={standing} />
-    </div>
+    </>
   );
 }

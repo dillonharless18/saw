@@ -680,7 +680,7 @@ function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]
         `key_snap ("on", "off", or "${UNCHANGED}"), metronome ("on", "off", or "${UNCHANGED}"), count_in ("on", "off", or "${UNCHANGED}"), record_snap ("on", "off", or "${UNCHANGED}"), and clips_strip ("on", "off", or "${UNCHANGED}").`,
     );
   }
-  return { request: { track, gridTicks, bars, select: selection, recordInput: record_input, keySnap: key_snap, metronome, countIn: count_in, recordSnap: record_snap, clipsStrip: clips_strip } };
+  return { request: { track, gridTicks, bars, select: selection, recordInput: record_input, keySnap: key_snap, metronome, countIn: count_in, recordSnap: record_snap, clipsShown: clips_strip } };
 }
 
 function setNotesBehind(fields: Fields, said: string): Checked<ToolRequests["set_notes_behind"]> {

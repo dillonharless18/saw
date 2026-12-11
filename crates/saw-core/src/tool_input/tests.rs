@@ -482,11 +482,11 @@ fn set_view_reads_what_to_show_and_select() {
         asked("set_view", json!({ "grid": "1/16", "select": "bars", "select_start_bar": 2, "select_end_bar": 3, "select_pitches": "C4, kick" })),
         json!({
             "track": null, "gridTicks": 240, "bars": null,
-            "select": { "startBar": 2, "endBar": 3, "startBeat": null, "endBeat": null, "pitches": "C4, kick", "how": "replace" }, "recordInput": null, "keySnap": null, "metronome": null, "countIn": null, "recordSnap": null, "clipsStrip": null
+            "select": { "startBar": 2, "endBar": 3, "startBeat": null, "endBeat": null, "pitches": "C4, kick", "how": "replace" }, "recordInput": null, "keySnap": null, "metronome": null, "countIn": null, "recordSnap": null, "clipsShown": null
         })
     );
-    assert_eq!(asked("set_view", json!({ "clips_strip": true }))["clipsStrip"], json!(true));
-    assert_eq!(asked("set_view", json!({ "clips_strip": false }))["clipsStrip"], json!(false));
+    assert_eq!(asked("set_view", json!({ "clips_strip": true }))["clipsShown"], json!(true));
+    assert_eq!(asked("set_view", json!({ "clips_strip": false }))["clipsShown"], json!(false));
     assert_eq!(asked("set_view", json!({ "select": "clip", "select_start_bar": 4 }))["select"], json!({ "clipAtBar": 4 }));
     assert_eq!(asked("set_view", json!({ "select": "notes", "select_notes": "1.1.000 C4" }))["select"], json!({ "namedNotes": "1.1.000 C4", "how": "replace" }));
     assert_eq!(asked("set_view", json!({ "select": "none" }))["select"], json!("none"));

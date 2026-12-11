@@ -842,7 +842,7 @@ async fn an_app_shows_the_clips_strips_through_the_editor_as_true() {
             .unwrap()
             .iter()
             .map(|asked| match asked {
-                ViewChangeAsked::View(view) => view.clips_strip,
+                ViewChangeAsked::View(view) => view.clips_shown,
                 ViewChangeAsked::NotesBehind(_) => None,
             })
             .collect::<Vec<_>>(),

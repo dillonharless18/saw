@@ -222,7 +222,7 @@ describe("planView, every part at once and at its edges", () => {
         metronome: true,
         countIn: false,
         recordSnap: true,
-        clipsStrip: true,
+        clipsShown: true,
       }),
     ).toEqual({
       showTrack: BASS,
@@ -276,7 +276,7 @@ describe("planView, every part at once and at its edges", () => {
   });
 
   it("says the clips strips hidden in words", () => {
-    expect(plan({ clipsStrip: false })).toMatchObject({ clipsShown: false, done: ["The clips strips in the track list are hidden"] });
+    expect(plan({ clipsShown: false })).toMatchObject({ clipsShown: false, done: ["The clips strips in the track list are hidden"] });
   });
 
   it("says Snap off in words", () => {

@@ -122,7 +122,7 @@ describe("the quieter switches for other tracks' notes", () => {
   });
 });
 
-describe("a track's clips on its name line", () => {
+describe("the clips strip", () => {
   const blockEdges = [token(".track-clip-block", "border-color"), token(".track-clip-block.is-selected", "border-color"), "--recording"];
   const blocks = themes.flatMap(([name, block]) => blockEdges.map((edge) => [edge, name, block] as const));
 

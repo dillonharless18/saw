@@ -57,7 +57,7 @@ export interface ViewChangeSelecting<Select> {
   metronome: boolean | LeftAsItIs;
   countIn: boolean | LeftAsItIs;
   recordSnap: boolean | LeftAsItIs;
-  clipsStrip: boolean | LeftAsItIs;
+  clipsShown: boolean | LeftAsItIs;
 }
 
 export type ViewChange = ViewChangeSelecting<PitchesInBars | ClipAtBar | NamedNotes>;
@@ -78,7 +78,7 @@ export const NO_VIEW_CHANGE: ViewChange = {
   metronome: null,
   countIn: null,
   recordSnap: null,
-  clipsStrip: null,
+  clipsShown: null,
 };
 
 type NothingToDo = null;
@@ -373,7 +373,7 @@ const RECORD_INPUT_WORDS: Record<RecordInput, string> = {
 const recordInputPart = (recordInput: RecordInput | null): PlanPart =>
   recordInput === null ? NOTHING_TO_DO : { recordInput, done: [RECORD_INPUT_WORDS[recordInput]] };
 
-type ProjectSwitch = "keySnap" | "metronome" | "countIn" | "recordSnap";
+type ProjectSwitch = "keySnap" | "metronome" | "countIn" | "recordSnap" | "clipsShown";
 
 const PROJECT_SWITCH_WORDS: Record<ProjectSwitch, { whenOn: string; whenOff: string }> = {
   keySnap: {
@@ -386,15 +386,11 @@ const PROJECT_SWITCH_WORDS: Record<ProjectSwitch, { whenOn: string; whenOff: str
     whenOn: "Snap is on: each pass recorded lands its notes' starts on the Grid step, keeping their lengths",
     whenOff: "Snap is off: a recording keeps its timing as played",
   },
+  clipsShown: { whenOn: "Each track in the track list shows a strip of where its clips are", whenOff: "The clips strips in the track list are hidden" },
 };
 
 const projectSwitchPart = (name: ProjectSwitch, on: boolean | null): PlanPart =>
   on === null ? NOTHING_TO_DO : { [name]: on, done: [on ? PROJECT_SWITCH_WORDS[name].whenOn : PROJECT_SWITCH_WORDS[name].whenOff] };
-
-const clipsShownPart = (shown: boolean | null): PlanPart =>
-  shown === null
-    ? NOTHING_TO_DO
-    : { clipsShown: shown, done: [shown ? "Each track in the track list shows a strip of where its clips are" : "The clips strips in the track list are hidden"] };
 
 type BehindSwitch = "shownOnOthers" | "showsOthers";
 
@@ -441,7 +437,7 @@ export function planView(
     projectSwitchPart("metronome", change.metronome),
     projectSwitchPart("countIn", change.countIn),
     projectSwitchPart("recordSnap", change.recordSnap),
-    clipsShownPart(change.clipsStrip),
+    projectSwitchPart("clipsShown", change.clipsShown),
   ]);
   if (plan.done.length === 0) throw new Error("nothing was changed: nothing was asked for.");
   return plan;

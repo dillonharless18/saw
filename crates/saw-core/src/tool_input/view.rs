@@ -30,7 +30,7 @@ pub struct ViewAsked {
     pub metronome: Option<bool>,
     pub count_in: Option<bool>,
     pub record_snap: Option<bool>,
-    pub clips_strip: Option<bool>,
+    pub clips_shown: Option<bool>,
 }
 
 fn bars_of(fields: Fields, start: &str, end: &str) -> Option<Option<BarsAsked>> {
@@ -128,14 +128,14 @@ fn view_asked(fields: Fields) -> Option<ViewAsked> {
         metronome: fields.optional("metronome", yes_or_no)?,
         count_in: fields.optional("count_in", yes_or_no)?,
         record_snap: fields.optional("record_snap", yes_or_no)?,
-        clips_strip: fields.optional("clips_strip", yes_or_no)?,
+        clips_shown: fields.optional("clips_strip", yes_or_no)?,
     };
     asked.asks_for_any().then_some(asked)
 }
 
 impl ViewAsked {
     fn asks_for_any(&self) -> bool {
-        self.track.is_some() || self.grid_ticks.is_some() || self.bars.is_some() || self.select.is_some() || self.record_input.is_some() || self.key_snap.is_some() || self.metronome.is_some() || self.count_in.is_some() || self.record_snap.is_some() || self.clips_strip.is_some()
+        self.track.is_some() || self.grid_ticks.is_some() || self.bars.is_some() || self.select.is_some() || self.record_input.is_some() || self.key_snap.is_some() || self.metronome.is_some() || self.count_in.is_some() || self.record_snap.is_some() || self.clips_shown.is_some()
     }
 }
 

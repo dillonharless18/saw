@@ -166,6 +166,16 @@ describe("the roll's drawing calls", () => {
     expect(frame).not.toContain("fillStyle = cycle-region");
   });
 
+  it("draws notes played live in the note colour, fainter than a note, over the notes and under the playhead", () => {
+    renderRoll({ live: [{ pitch: 64, startTick: 2_880, durationTicks: 480, velocity: 100 }] });
+    const lastNoteAt = frame.lastIndexOf(`globalAlpha = ${velocityAlpha(middle.velocity)}`);
+    const liveAt = frame.lastIndexOf("fillStyle = note");
+    expect(liveAt).toBeGreaterThan(lastNoteAt);
+    expect(frame[liveAt + 1]).toBe(`globalAlpha = ${velocityAlpha(100) * 0.45}`);
+    expect(frame[liveAt + 2]).toMatch(/^fillRect\(288\.5, /);
+    expect(frame.indexOf("strokeStyle = playhead")).toBeGreaterThan(liveAt);
+  });
+
   it("shades nothing where the shown track's clips cover the project", () => {
     renderRoll();
     expect(frame).not.toContain("fillStyle = clip-gap");

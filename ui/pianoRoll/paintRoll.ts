@@ -96,6 +96,7 @@ function paintRepeats(ctx: Ctx, colours: Colours, repeats: ShadedRect[]) {
 }
 
 function paintLive(ctx: Ctx, colours: Colours, live: ShadedRect[]) {
+  if (live.length === 0) return;
   ctx.fillStyle = colours.note;
   for (const { alpha, rect } of live) {
     ctx.globalAlpha = alpha;

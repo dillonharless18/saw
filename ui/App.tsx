@@ -72,6 +72,7 @@ import { RECORDING_REFUSALS, recordingAsked, whyRecordingIsRefused } from "./rec
 import { MicReadout } from "./MicReadout";
 import { KeySnapSwitch } from "./KeySnapSwitch";
 import { RecordInputSwitch } from "./RecordInputSwitch";
+import { aTakeIsUnderway, PlayControls } from "./PlayControls";
 import { ToolbarSwitch, type SwitchWords } from "./ToolbarSwitch";
 import { MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES, VOICE_NOTICES, forgetHeadphonesTold, headphonesTold, rememberHeadphonesTold } from "./voiceNotices";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
@@ -207,34 +208,7 @@ function RecordInputControls({
   );
 }
 
-const isCountingIn = ({ countInBeat }: TransportView) => countInBeat !== null;
-const aTakeIsUnderway = (transport: TransportView) => transport.recording || isCountingIn(transport);
-const transportWords = (transport: TransportView) =>
-  isCountingIn(transport) ? `Count-in ${transport.countInBeat}` : transport.recording ? "Recording" : transport.playing ? "Playing" : "Stopped";
-
 const countsIn = (whole: ProjectView | null) => whole?.countInOn ?? true;
-
-const RECORD_TITLES = {
-  countingIn: "Record what you play onto the track showing, after a bar's count-in when stopped (R)",
-  atOnce: "Record what you play onto the track showing, at once (R)",
-};
-
-function PlayControls({ transport, countIn, onToggle, onRecord }: { transport: TransportView; countIn: boolean; onToggle: () => void; onRecord: () => void }) {
-  const underway = aTakeIsUnderway(transport);
-  return (
-    <>
-      <button type="button" className="primary" onClick={onToggle}>
-        {transport.playing || isCountingIn(transport) ? "Stop" : "Play"}
-      </button>
-      <button type="button" className="tool" title={countIn ? RECORD_TITLES.countingIn : RECORD_TITLES.atOnce} disabled={underway} onClick={onRecord}>
-        Record
-      </button>
-      <p className={underway ? undefined : "muted"} style={{ margin: 0, color: underway ? "var(--recording)" : undefined }}>
-        {transportWords(transport)}
-      </p>
-    </>
-  );
-}
 
 const CYCLE_WORDS: SwitchWords = {
   label: "Cycle",

@@ -27,10 +27,10 @@ use super::audio_in::{AudioIn, give_audio_in};
 use super::codes::{ComponentCodes, codes_of, frames_of, interleave, midi_of, offset_within};
 use super::finding::kind_of;
 use super::listening::{Listening, turned};
-use super::presets::{factory_presets, listed, picked, present_preset};
+use super::presets::{factory_presets, picked, present_preset};
 use super::window::Window;
 use crate::found::PluginKind;
-use crate::plugin::{Frame, NoteAt, Plugin, Preset, Refused, Setup};
+use crate::plugin::{Frame, NoteAt, Plugin, Preset, Refused, Setup, preset_numbered};
 use crate::steps::Edit;
 
 type OsStatus = i32;
@@ -360,7 +360,7 @@ impl Plugin for AudioUnitPlugin {
 
     fn pick_preset(&mut self, number: i32) -> Result<(), Refused> {
         let presets = self.presets();
-        let preset = listed(&presets, number)?;
+        let preset = preset_numbered(&presets, number)?;
         succeeded(picked(self.unit, preset), "take this sound")
     }
 }

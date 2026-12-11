@@ -4,7 +4,7 @@ use std::thread;
 use std::time::Duration;
 
 use crate::host::Format;
-use crate::plugin::{Frame, NoteAt, NoteEvent, Plugin, Preset, Refused, Setup};
+use crate::plugin::{Frame, NoteAt, NoteEvent, Plugin, Preset, Refused, Setup, preset_numbered};
 use crate::steps::Edit;
 
 pub const FORMAT: Format = Format {
@@ -59,13 +59,13 @@ fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
         LAGGING => Ok(Box::new(Lagging::by(LAGGING_AT_FIRST_FRAMES as usize))),
         CHATTY => Ok(Box::new(Chatty::loaded(setup))),
         SOUNDS => Ok(Box::new(Sounds { tone: Tone::new(setup), picked: 0, edits: Vec::new() })),
-        _ => Err(Refused(format!("the fake format has only {}, not {name:?}", listed(&NAMES)))),
+        _ => Err(Refused(format!("the fake format has only {}, not {name:?}", quoted_and_joined(&NAMES)))),
     }
 }
 
 const NAMES: [&str; 12] = [TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY, SOUNDS];
 
-fn listed(names: &[&str]) -> String {
+fn quoted_and_joined(names: &[&str]) -> String {
     let quoted: Vec<String> = names.iter().map(|name| format!("{name:?}")).collect();
     match quoted.split_last() {
         Some((last, [])) => last.clone(),
@@ -561,9 +561,8 @@ struct Sounds {
     edits: Vec<Edit>,
 }
 
-fn sound_numbered(number: i32) -> Option<(usize, f32)> {
-    let at = usize::try_from(number).ok()?;
-    SOUNDS_LISTED.get(at).map(|(_, level)| (at, *level))
+fn sound_at_level(level: f32) -> Option<usize> {
+    SOUNDS_LISTED.iter().position(|(_, listed_level)| *listed_level == level)
 }
 
 impl Plugin for Sounds {
@@ -576,7 +575,10 @@ impl Plugin for Sounds {
     }
 
     fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
-        self.tone.set_state(state)
+        self.tone.set_state(state)?;
+        self.picked = sound_at_level(self.tone.level).unwrap_or(self.picked);
+        self.edits.push(Edit::Replaced);
+        Ok(())
     }
 
     fn latency_frames(&self) -> u32 {
@@ -609,9 +611,11 @@ impl Plugin for Sounds {
     }
 
     fn pick_preset(&mut self, number: i32) -> Result<(), Refused> {
-        let (at, level) = sound_numbered(number).ok_or_else(|| Refused(format!("the fake has no sound numbered {number}")))?;
+        let presets = self.presets();
+        let picked = preset_numbered(&presets, number)?;
+        let at = presets.iter().position(|preset| preset == picked).unwrap_or_default();
         self.picked = at;
-        self.tone.level = level;
+        self.tone.level = SOUNDS_LISTED[at].1;
         self.edits.push(Edit::Replaced);
         Ok(())
     }

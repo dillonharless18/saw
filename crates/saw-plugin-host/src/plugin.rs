@@ -61,6 +61,16 @@ pub fn no_sounds_of_its_own() -> Refused {
     Refused("this plugin has no sounds of its own".to_string())
 }
 
+pub fn preset_numbered(presets: &[Preset], number: i32) -> Result<&Preset, Refused> {
+    if presets.is_empty() {
+        return Err(no_sounds_of_its_own());
+    }
+    presets
+        .iter()
+        .find(|preset| preset.number == number)
+        .ok_or_else(|| Refused(format!("this plugin lists no sound numbered {number}")))
+}
+
 impl fmt::Display for Refused {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)

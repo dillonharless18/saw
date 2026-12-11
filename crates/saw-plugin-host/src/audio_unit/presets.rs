@@ -8,7 +8,7 @@ use objc2_audio_toolbox::{
 };
 use objc2_core_foundation::{CFArray, CFRetained, CFString};
 
-use crate::plugin::{Preset, Refused, no_sounds_of_its_own};
+use crate::plugin::Preset;
 
 type OsStatus = i32;
 
@@ -52,16 +52,6 @@ pub fn present_preset(unit: AudioUnit) -> Option<Preset> {
     let status = read(unit, kAudioUnitProperty_PresentPreset, &mut preset);
     let name = owned_text(preset.presetName);
     (status == NO_ERROR).then_some(Preset { number: preset.presetNumber, name })
-}
-
-pub fn listed(presets: &[Preset], number: i32) -> Result<&Preset, Refused> {
-    if presets.is_empty() {
-        return Err(no_sounds_of_its_own());
-    }
-    presets
-        .iter()
-        .find(|preset| preset.number == number)
-        .ok_or_else(|| Refused(format!("this plugin lists no sound numbered {number}")))
 }
 
 pub fn picked(unit: AudioUnit, preset: &Preset) -> OsStatus {

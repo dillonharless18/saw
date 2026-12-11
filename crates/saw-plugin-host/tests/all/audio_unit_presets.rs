@@ -1,6 +1,7 @@
+use std::thread;
 use std::time::{Duration, Instant};
 
-use saw_plugin_host::audio_unit::{self, AudioUnitPlugin, listed};
+use saw_plugin_host::audio_unit::{self, AudioUnitPlugin};
 use saw_plugin_host::{Edit, Plugin, Preset, Refused, Setup, no_sounds_of_its_own};
 
 use crate::common::{MOST_FRAMES_A_BLOCK, SAMPLE_RATE};
@@ -11,6 +12,7 @@ const HARD: i32 = 1;
 const UNLISTED: i32 = 99;
 const AS_A_USER_PRESET: i32 = -1;
 const LONG_ENOUGH_TO_BE_TOLD: Duration = Duration::from_secs(2);
+const PUMPED_EVERY: Duration = Duration::from_millis(10);
 
 fn loaded(codes: &str) -> AudioUnitPlugin {
     AudioUnitPlugin::load(codes, Setup { sample_rate: SAMPLE_RATE, most_frames_a_block: MOST_FRAMES_A_BLOCK }).expect("Apple's Audio Unit loads")
@@ -27,6 +29,7 @@ fn replaced_heard(plugin: &mut AudioUnitPlugin) -> bool {
         if plugin.edits().contains(&Edit::Replaced) {
             return true;
         }
+        thread::sleep(PUMPED_EVERY);
     }
     false
 }
@@ -76,12 +79,4 @@ fn an_instrument_with_no_factory_presets_lists_none_and_refuses_a_pick() {
     let mut dls = loaded(DLS_CODES);
     assert_eq!(dls.presets(), Vec::new());
     assert_eq!(dls.pick_preset(0), Err(no_sounds_of_its_own()));
-}
-
-#[test]
-fn a_preset_is_found_by_its_number_among_those_listed() {
-    let presets = [preset(0, "Small Room"), preset(4, "Large Hall")];
-    assert_eq!(listed(&presets, 4), Ok(&presets[1]));
-    assert!(listed(&presets, 1).is_err());
-    assert_eq!(listed(&[], 0), Err(no_sounds_of_its_own()));
 }

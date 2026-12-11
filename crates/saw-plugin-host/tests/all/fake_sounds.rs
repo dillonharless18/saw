@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use saw_plugin_host::{Edit, Plugin, Preset, Refused, Reply, Request, Setup, fake};
+use saw_plugin_host::{Edit, Host, Plugin, Preset, Refused, Reply, Request, Setup, fake, no_sounds_of_its_own, preset_numbered};
 
 use crate::common::{A4, MOST_FRAMES_A_BLOCK, SAMPLE_RATE, loaded, on, rendered};
 
@@ -8,6 +8,7 @@ const SOUNDS: &str = "sounds";
 const FAKE_SOUNDS: &str = "fake:sounds";
 const FULL: [u8; 4] = 1.0f32.to_le_bytes();
 const HALF: [u8; 4] = 0.5f32.to_le_bytes();
+const WHISPER: [u8; 4] = 0.125f32.to_le_bytes();
 const SOFT: i32 = 1;
 const UNLISTED: i32 = 7;
 
@@ -19,12 +20,12 @@ fn preset(number: i32, name: &str) -> Preset {
     Preset { number, name: name.to_string() }
 }
 
-fn state_of(host: &mut saw_plugin_host::Host) -> Vec<u8> {
+fn state_of(host: &mut Host) -> Vec<u8> {
     let Reply::State { state } = host.answer(Request::GetState) else { panic!("a state") };
     state
 }
 
-fn ticked(host: &mut saw_plugin_host::Host) -> Vec<Vec<u8>> {
+fn ticked(host: &mut Host) -> Vec<Vec<u8>> {
     host.tick(Instant::now());
     host.take_edited().into_iter().map(|edited| edited.state).collect()
 }
@@ -57,7 +58,7 @@ fn a_picked_sound_is_heard_and_a_project_holding_its_state_sounds_the_same() {
 #[test]
 fn a_sound_the_plugin_does_not_list_is_refused_and_changes_nothing() {
     let mut sounds = fake(SOUNDS);
-    assert!(sounds.pick_preset(UNLISTED).is_err());
+    assert_eq!(sounds.pick_preset(UNLISTED), Err(Refused(format!("this plugin lists no sound numbered {UNLISTED}"))));
     assert_eq!(sounds.state(), Ok(FULL.to_vec()));
     assert_eq!(sounds.edits(), Vec::<Edit>::new());
 }
@@ -67,6 +68,29 @@ fn a_plugin_with_no_sounds_of_its_own_lists_none_and_refuses_a_pick() {
     let mut tone = fake("tone");
     assert_eq!(tone.presets(), Vec::<Preset>::new());
     assert_eq!(tone.pick_preset(0), Err(Refused("this plugin has no sounds of its own".to_string())));
+}
+
+#[test]
+fn a_restored_state_is_heard_as_a_whole_state_change_as_an_audio_units_is() {
+    let mut sounds = fake(SOUNDS);
+    sounds.set_state(&HALF).expect("a level is taken");
+    assert_eq!(sounds.edits(), vec![Edit::Replaced]);
+}
+
+#[test]
+fn after_a_state_is_restored_the_window_picks_the_sound_after_the_one_it_holds() {
+    let mut host = loaded(FAKE_SOUNDS);
+    host.answer(Request::SetState { state: HALF.to_vec() });
+    host.answer(Request::OpenWindow { title: "Bass".to_string() });
+    assert_eq!(state_of(&mut host), WHISPER.to_vec());
+}
+
+#[test]
+fn a_preset_is_found_by_its_number_among_those_listed() {
+    let presets = [preset(0, "Small Room"), preset(4, "Large Hall")];
+    assert_eq!(preset_numbered(&presets, 4), Ok(&presets[1]));
+    assert!(preset_numbered(&presets, 1).is_err());
+    assert_eq!(preset_numbered(&[], 0), Err(no_sounds_of_its_own()));
 }
 
 #[test]

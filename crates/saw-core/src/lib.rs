@@ -462,6 +462,7 @@ pub struct Track {
     pub instrument: Option<PluginRef>,
     pub effects: Vec<PluginRef>,
     pub automation: TrackAutomation,
+    pub settings_tweaked: Option<SoundSettings>,
 }
 
 impl Track {
@@ -482,11 +483,17 @@ impl Track {
             instrument: None,
             effects: Vec::new(),
             automation: TrackAutomation::default(),
+            settings_tweaked: None,
         }
     }
 
     pub fn sound(&self) -> Option<Sound> {
         self.kind.sound()
+    }
+
+    pub fn sound_settings(&self) -> Option<SoundSettings> {
+        let defaults = self.sound()?.default_settings()?;
+        Some(self.settings_tweaked.unwrap_or(defaults))
     }
 
     pub fn takes_notes(&self) -> bool {

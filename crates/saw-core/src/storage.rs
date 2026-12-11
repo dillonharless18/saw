@@ -9,21 +9,21 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::base64;
 use crate::clock::FrameClock;
-use crate::commands::{clip_lengths, looped_clip_shorter_than_a_beat};
+use crate::commands::{clip_lengths, looped_clip_shorter_than_a_beat, tweak_kept};
 use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
 use crate::reverb_settings::ReverbSettings;
 use crate::{
     Automated, AutomationPoint, Curve, CurveRefusal, TrackAutomation,
     AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
-    HARD_SIDE, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, REVERB_AT_REST, RecordInput, ReverbPart, Sound, TimeSignature, Track, TrackId, TrackKind,
+    HARD_SIDE, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, REVERB_AT_REST, RecordInput, ReverbPart, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackId, TrackKind, Wave,
 };
 
 pub const PROJECT_FILE: &str = "project.json";
 pub const FOLDER_EXTENSION: &str = "saw";
 
 const PROJECT_FORMAT: &str = "saw-project";
-const PROJECT_VERSION: u64 = 6;
+const PROJECT_VERSION: u64 = 7;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StorageError {
@@ -155,7 +155,97 @@ struct TrackFile {
     pan_curve: Vec<PointFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     reverb_send_curve: Vec<PointFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sound_settings: Option<SoundSettingsFile>,
     placements: Vec<PlacementFile>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy)]
+struct SoundSettingsFile {
+    wave: WaveFile,
+    gain: f32,
+    attack_s: f32,
+    decay_s: f32,
+    sustain_level: f32,
+    release_s: f32,
+    settled_cutoff_hz: f32,
+    opening_cutoff_hz: f32,
+    opening_fades_s: f32,
+    sine_under: f32,
+    vibrato_depth: f32,
+    breath: f32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum WaveFile {
+    Saw,
+    TwoSaws { apart: f32 },
+    Pulse { width: f32 },
+    Fm { depth: f32, ratio: f32 },
+    Sines { levels: [f32; SINE_HARMONICS.len()] },
+}
+
+impl From<SoundSettings> for SoundSettingsFile {
+    fn from(settings: SoundSettings) -> Self {
+        SoundSettingsFile {
+            wave: WaveFile::from(settings.wave),
+            gain: settings.gain,
+            attack_s: settings.attack_s,
+            decay_s: settings.decay_s,
+            sustain_level: settings.sustain_level,
+            release_s: settings.release_s,
+            settled_cutoff_hz: settings.settled_cutoff_hz,
+            opening_cutoff_hz: settings.opening_cutoff_hz,
+            opening_fades_s: settings.opening_fades_s,
+            sine_under: settings.sine_under,
+            vibrato_depth: settings.vibrato_depth,
+            breath: settings.breath,
+        }
+    }
+}
+
+impl From<SoundSettingsFile> for SoundSettings {
+    fn from(file: SoundSettingsFile) -> Self {
+        SoundSettings {
+            wave: Wave::from(file.wave),
+            gain: file.gain,
+            attack_s: file.attack_s,
+            decay_s: file.decay_s,
+            sustain_level: file.sustain_level,
+            release_s: file.release_s,
+            settled_cutoff_hz: file.settled_cutoff_hz,
+            opening_cutoff_hz: file.opening_cutoff_hz,
+            opening_fades_s: file.opening_fades_s,
+            sine_under: file.sine_under,
+            vibrato_depth: file.vibrato_depth,
+            breath: file.breath,
+        }
+    }
+}
+
+impl From<Wave> for WaveFile {
+    fn from(wave: Wave) -> Self {
+        match wave {
+            Wave::Saw => WaveFile::Saw,
+            Wave::TwoSaws { apart } => WaveFile::TwoSaws { apart },
+            Wave::Pulse { width } => WaveFile::Pulse { width },
+            Wave::Fm { depth, ratio } => WaveFile::Fm { depth, ratio },
+            Wave::Sines { levels } => WaveFile::Sines { levels },
+        }
+    }
+}
+
+impl From<WaveFile> for Wave {
+    fn from(file: WaveFile) -> Self {
+        match file {
+            WaveFile::Saw => Wave::Saw,
+            WaveFile::TwoSaws { apart } => Wave::TwoSaws { apart },
+            WaveFile::Pulse { width } => Wave::Pulse { width },
+            WaveFile::Fm { depth, ratio } => Wave::Fm { depth, ratio },
+            WaveFile::Sines { levels } => Wave::Sines { levels },
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -400,6 +490,7 @@ impl From<&Track> for TrackFile {
             volume_curve: points_file(&track.automation.volume),
             pan_curve: points_file(&track.automation.pan),
             reverb_send_curve: points_file(&track.automation.reverb_send),
+            sound_settings: track.settings_tweaked.map(SoundSettingsFile::from),
             placements: track.placements.iter().map(PlacementFile::from).collect(),
         }
     }
@@ -1052,6 +1143,7 @@ impl TrackFile {
         let instrument = self.instrument(kind)?;
         let effects = self.effects()?;
         let automation = self.automation()?;
+        let settings_tweaked = self.settings_tweaked(kind)?;
         Ok(Track {
             id: TrackId(self.id),
             name: self.name,
@@ -1067,8 +1159,15 @@ impl TrackFile {
             instrument,
             effects,
             automation,
+            settings_tweaked,
             placements: self.placements.iter().map(ClipPlacement::from).collect(),
         })
+    }
+
+    fn settings_tweaked(&self, kind: TrackKind) -> Result<Option<SoundSettings>, StorageError> {
+        let Some(file) = self.sound_settings else { return Ok(None) };
+        tweak_kept(&self.name, kind.sound(), Some(SoundSettings::from(file)))
+            .map_err(|refusal| damaged(format!("the sound settings of track \"{}\": {refusal}", self.name)))
     }
 
     fn automation(&self) -> Result<TrackAutomation, StorageError> {

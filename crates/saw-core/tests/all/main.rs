@@ -18,6 +18,7 @@ mod claudes_plugins;
 mod clips_cut;
 mod clips_shown;
 mod sound_menus;
+mod sound_settings;
 mod commands;
 mod copy_cost;
 mod copy_on_a_beat;

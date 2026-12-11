@@ -11,7 +11,7 @@ use saw_core::storage::{self, StorageError};
 use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, MASTER_AT_REST, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Pan, Project, REVERB_AT_REST, ReverbPart, ReverbSend, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
 use serde_json::{Value, json};
 
-const NEWEST_PROJECT_VERSION: u64 = 6;
+const NEWEST_PROJECT_VERSION: u64 = 7;
 
 fn busy_project() -> Project {
     let mut p = Project::empty(TimeSignature::new(6, 8));
@@ -272,6 +272,16 @@ fn a_version_5_file_from_before_automation_opens_under_the_newest_version_unchan
     let opened = opened_saving_again_changed_only_in_its_version(include_str!("../fixtures/project-version-5.json"), 5);
 
     assert_eq!(opened, project_with_every_field_set());
+}
+
+#[test]
+fn a_version_6_file_from_before_sound_settings_opens_under_the_newest_version_unchanged_with_every_track_at_its_sounds_defaults() {
+    let opened = opened_saving_again_changed_only_in_its_version(include_str!("../fixtures/project-version-6.json"), 6);
+
+    assert_eq!(opened, project_with_every_field_set());
+    for track in opened.tracks() {
+        assert_eq!(track.sound_settings(), track.sound().and_then(Sound::default_settings), "{}", track.name);
+    }
 }
 
 fn opened_saving_again_changed_only_in_its_version(fixture: &str, version: u64) -> Project {
@@ -676,8 +686,8 @@ fn a_project_file_that_is_not_text_is_damaged() {
 #[test]
 fn a_project_file_from_a_newer_version_is_refused_as_newer() {
     let mut newer = saved();
-    newer["version"] = json!(7);
-    assert_eq!(refusal_to_open_a_project_file_holding("bad-files-newer", newer.to_string().as_bytes()), StorageError::NewerVersion { found: 7, supported: NEWEST_PROJECT_VERSION });
+    newer["version"] = json!(NEWEST_PROJECT_VERSION + 1);
+    assert_eq!(refusal_to_open_a_project_file_holding("bad-files-newer", newer.to_string().as_bytes()), StorageError::NewerVersion { found: NEWEST_PROJECT_VERSION + 1, supported: NEWEST_PROJECT_VERSION });
 }
 
 #[test]

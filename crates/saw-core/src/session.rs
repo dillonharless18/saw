@@ -1531,7 +1531,9 @@ fn keeps_an_open_proposal(step: &[Command], project: &Project, open: &Proposal) 
 
 fn changes_what_its_notes_mean(command: &Command, project: &Project, open: &Proposal) -> bool {
     match command {
-        Command::SetTrackSound { track, sound } => open.writes_to(*track) && project.sound_change_crosses_the_kit(*track, *sound),
+        Command::SetTrackSound { track, sound } | Command::RestoreTrackSound { track, sound, .. } => {
+            open.writes_to(*track) && project.sound_change_crosses_the_kit(*track, *sound)
+        }
         _ => false,
     }
 }

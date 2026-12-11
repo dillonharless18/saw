@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use crate::{
     AudioOnto, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, PluginRef, Project, Sound, TimeSignature, Track, TrackId, TrackKind,
-    SplitParts, clip_name, clip_spans, in_order, track_name,
+    SplitParts, SoundSettings, clip_name, clip_spans, in_order, track_name,
 };
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
 use crate::pan::{HARD_SIDE, Pan};
@@ -77,6 +77,15 @@ pub enum Command {
     SetTrackSound {
         track: TrackId,
         sound: Sound,
+    },
+    RestoreTrackSound {
+        track: TrackId,
+        sound: Sound,
+        settings_tweaked: Option<SoundSettings>,
+    },
+    SetSoundSettings {
+        track: TrackId,
+        settings: Option<SoundSettings>,
     },
     SetTrackPan {
         track: TrackId,
@@ -217,6 +226,8 @@ impl Command {
             | Command::RenameClip { .. }
             | Command::RestoreClipName { .. }
             | Command::SetTrackSound { .. }
+            | Command::RestoreTrackSound { .. }
+            | Command::SetSoundSettings { .. }
             | Command::SetGlideTime { .. }
             | Command::SetTrackPan { .. }
             | Command::SetTrackInstrument { .. }
@@ -393,6 +404,8 @@ pub enum CommandError {
     NoEffectThere { name: String, place: usize },
     AnotherEffectThere { name: String, place: usize, there: String, given: String },
     NoGlide { name: String, plays: Option<Sound> },
+    NoSoundSettings { name: String, plays: Option<Sound> },
+    BadSoundSetting { said: String },
     BadGlideTime { ms: u64 },
     BadPan { pan: i8 },
     BadSend { send: u8 },
@@ -529,6 +542,8 @@ impl fmt::Display for CommandError {
                 write!(f, "the effect in place {} on {} is {}, not {}", place + 1, quoted_name(name), quoted_name(there), quoted_name(given))
             }
             CommandError::NoGlide { name, plays } => f.write_str(&no_glide_words(name, *plays)),
+            CommandError::NoSoundSettings { name, plays } => f.write_str(&no_sound_settings_words(name, *plays)),
+            CommandError::BadSoundSetting { said } => f.write_str(said),
             CommandError::BadPan { pan } => write!(
                 f,
                 "a pan is a whole number from -{HARD_SIDE} (hard left) to {HARD_SIDE} (hard right), 0 at the centre (got {pan})"
@@ -552,6 +567,23 @@ fn no_glide_words(name: &str, plays: Option<Sound>) -> String {
             sound.track_name()
         ),
         None => format!("{} is an audio track, so it has no glide time to set", quoted_name(name)),
+    }
+}
+
+pub(crate) fn tweak_kept(name: &str, sound: Option<Sound>, settings: Option<SoundSettings>) -> Result<Option<SoundSettings>, CommandError> {
+    let defaults = sound
+        .and_then(Sound::default_settings)
+        .ok_or_else(|| CommandError::NoSoundSettings { name: name.to_string(), plays: sound })?;
+    if let Some(out) = settings.as_ref().and_then(SoundSettings::first_out_of_bounds) {
+        return Err(CommandError::BadSoundSetting { said: out.to_string() });
+    }
+    Ok(settings.filter(|wanted| *wanted != defaults))
+}
+
+fn no_sound_settings_words(name: &str, plays: Option<Sound>) -> String {
+    match plays {
+        Some(sound) => format!("{} plays {}, which has no sound settings", quoted_name(name), sound.track_name()),
+        None => format!("{} is an audio track, so it has no sound settings", quoted_name(name)),
     }
 }
 
@@ -1118,6 +1150,8 @@ impl Project {
             Command::DuplicateTrack { track, name } => self.duplicate_track(track, name),
             Command::RenameTrack { track, name } => self.rename_track(track, name),
             Command::SetTrackSound { track, sound } => self.set_track_sound(track, sound),
+            Command::RestoreTrackSound { track, sound, settings_tweaked } => self.restore_track_sound(track, sound, settings_tweaked),
+            Command::SetSoundSettings { track, settings } => self.set_sound_settings(track, settings),
             Command::SetGlideTime { track, ms } => self.set_glide_time(track, ms),
             Command::SetTrackPan { track, pan } => self.set_track_pan(track, pan),
             Command::SetTrackInstrument { track, instrument } => self.set_track_instrument(track, instrument),
@@ -1288,8 +1322,25 @@ impl Project {
         if crosses_the_kit(was, sound) && self.track_holds_notes(index) {
             return Err(CommandError::SoundChangeNeedsNoNotes { track });
         }
-        self.tracks[index].kind = TrackKind::Instrument(sound);
-        Ok((Vec::new(), Command::SetTrackSound { track, sound: was }))
+        let it = &mut self.tracks[index];
+        it.kind = TrackKind::Instrument(sound);
+        let settings_tweaked = it.settings_tweaked.take();
+        Ok((Vec::new(), Command::RestoreTrackSound { track, sound: was, settings_tweaked }))
+    }
+
+    fn restore_track_sound(&mut self, track: TrackId, sound: Sound, settings_tweaked: Option<SoundSettings>) -> Result<Applied, CommandError> {
+        let (_, undone) = self.set_track_sound(track, sound)?;
+        let index = self.track_index(track)?;
+        self.tracks[index].settings_tweaked = settings_tweaked;
+        Ok((Vec::new(), undone))
+    }
+
+    fn set_sound_settings(&mut self, track: TrackId, settings: Option<SoundSettings>) -> Result<Applied, CommandError> {
+        let index = self.track_index(track)?;
+        let it = &mut self.tracks[index];
+        let tweak = tweak_kept(&it.name, it.sound(), settings)?;
+        let was = std::mem::replace(&mut it.settings_tweaked, tweak);
+        Ok((Vec::new(), Command::SetSoundSettings { track, settings: was }))
     }
 
     fn set_glide_time(&mut self, track: TrackId, ms: u64) -> Result<Applied, CommandError> {
@@ -2270,6 +2321,12 @@ impl Project {
                 self.track_with(*track).is_some_and(|t| t.name == track_name(name.trim()))
             }
             Command::SetTrackSound { track, sound } => self.track_with(*track).is_some_and(|t| t.sound() == Some(*sound)),
+            Command::RestoreTrackSound { track, sound, settings_tweaked } => {
+                self.track_with(*track).is_some_and(|t| t.sound() == Some(*sound) && t.settings_tweaked == *settings_tweaked)
+            }
+            Command::SetSoundSettings { track, settings } => self
+                .track_with(*track)
+                .is_some_and(|t| tweak_kept(&t.name, t.sound(), *settings).is_ok_and(|tweak| tweak == t.settings_tweaked)),
             Command::SetGlideTime { track, ms } => self.track_with(*track).is_some_and(|t| u64::from(t.glide_time.ms()) == *ms),
             Command::SetTrackPan { track, pan } => self.track_with(*track).is_some_and(|t| t.pan.towards_the_right() == *pan),
             Command::SetTrackInstrument { track, instrument } => self.track_with(*track).is_some_and(|t| t.instrument == *instrument),

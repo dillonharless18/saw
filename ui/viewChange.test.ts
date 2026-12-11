@@ -223,6 +223,7 @@ describe("planView, every part at once and at its edges", () => {
         countIn: false,
         recordSnap: true,
         clipsShown: true,
+        soundMenus: true,
       }),
     ).toEqual({
       showTrack: BASS,
@@ -237,6 +238,7 @@ describe("planView, every part at once and at its edges", () => {
       countIn: false,
       recordSnap: true,
       clipsShown: true,
+      soundMenus: true,
       settings: [
         { trackId: SYNTH, setting: { type: "shownOnOthers", on: true } },
         { trackId: SYNTH, setting: { type: "showsOthers", on: false } },
@@ -255,6 +257,7 @@ describe("planView, every part at once and at its edges", () => {
         "The count-in is off: R from stopped records at once",
         "Snap is on: each pass recorded lands its notes' starts on the Grid step, keeping their lengths",
         "Each track in the track list shows a strip of where its clips are",
+        "Each track picks its sound from a menu, with Open plugin under it",
       ],
     });
   });
@@ -277,6 +280,14 @@ describe("planView, every part at once and at its edges", () => {
 
   it("says the clips strips hidden in words", () => {
     expect(plan({ clipsShown: false })).toMatchObject({ clipsShown: false, done: ["The clips strips in the track list are hidden"] });
+  });
+
+  it("says the sound menus on and off in words", () => {
+    expect(plan({ soundMenus: true })).toMatchObject({ soundMenus: true, done: ["Each track picks its sound from a menu, with Open plugin under it"] });
+    expect(plan({ soundMenus: false })).toMatchObject({
+      soundMenus: false,
+      done: ["Each plugin track shows a button with its plugin's name that opens it, and Change beside it"],
+    });
   });
 
   it("says Snap off in words", () => {
@@ -314,6 +325,7 @@ describe("planView, every part at once and at its edges", () => {
       countIn: null,
       recordSnap: null,
       clipsShown: null,
+      soundMenus: null,
       settings: [],
       done: ["The Grid is 480 ticks"],
     });

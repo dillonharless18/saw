@@ -728,10 +728,35 @@ select:disabled {
   white-space: nowrap;
 }
 
-.track-plugin {
+button.track-plugin {
   flex: none;
+  min-height: 24px;
+  padding: 2px 10px;
   font-size: 12px;
+  color: var(--text);
   white-space: nowrap;
+}
+
+.track-menus .track-plugin-name {
+  flex: 3 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
+.track-menus .track-plugin-missing {
+  line-height: 22px;
+}
+
+.track-plugin-name + .track-effects-menu {
+  flex: none;
+  width: 84px;
+}
+
+.track-sound-change {
+  flex: none;
+  width: 76px;
 }
 
 .track-plugin-missing {

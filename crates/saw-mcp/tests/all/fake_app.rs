@@ -850,6 +850,28 @@ async fn an_app_shows_the_clips_strips_through_the_editor_as_true() {
 }
 
 #[tokio::test]
+async fn an_app_shows_the_sound_menus_through_the_editor_as_true() {
+    let session = shared();
+    let editor = FakeEditor::seeing(Selected::Notes(vec![]));
+    let mut cursor = cursor_seeing(Version::Stateless, &session, &editor).await;
+
+    let (told, refused) = cursor.call("set_view", json!({ "sound_menus": true })).await;
+
+    assert!(!refused, "{told}");
+    assert_eq!(editor
+            .shown
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|asked| match asked {
+                ViewChangeAsked::View(view) => view.sound_menus,
+                ViewChangeAsked::NotesBehind(_) => None,
+            })
+            .collect::<Vec<_>>(),
+        [Some(true)]);
+}
+
+#[tokio::test]
 async fn over_2025_11_25_an_app_changes_the_view_through_the_editor() {
     an_app_changes_the_view_through_the_editor(Version::WithHandshake).await;
 }

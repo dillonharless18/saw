@@ -54,6 +54,14 @@ impl Project {
         set_reporting_change(&mut self.clips_shown, shown)
     }
 
+    pub fn sound_menus(&self) -> bool {
+        self.sound_menus
+    }
+
+    pub fn set_sound_menus(&mut self, shown: bool) -> bool {
+        set_reporting_change(&mut self.sound_menus, shown)
+    }
+
     pub fn set_track_setting(&mut self, track: TrackId, setting: TrackSetting) -> Result<bool, CommandError> {
         let track = self
             .tracks

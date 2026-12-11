@@ -20,6 +20,11 @@ export function choiceOf(value: string): SoundChoice {
 
 export const pluginLabel = (plugin: FoundPlugin) => `${plugin.name} (${plugin.maker})`;
 
+export const pluginName = (track: Pick<TrackView, "plugin">, plugins: PluginsView) =>
+  plugins.found.find((plugin) => plugin.id === track.plugin)?.name ?? track.plugin ?? "";
+
+export const isAnotherChoice = (track: Pick<TrackView, "sound" | "plugin">, value: string) => value !== valueOf(track);
+
 export const pluginIsMissing = (track: Pick<TrackView, "id" | "plugin">, plugins: PluginsView) =>
   track.plugin !== null && plugins.missing.includes(track.id);
 

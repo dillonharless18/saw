@@ -3,8 +3,16 @@ import { describe, expect, it } from "vitest";
 import { SCENE_NAMES, sceneNamed } from "./scenes";
 
 describe("the preview's scenes", () => {
-  it("covers the screens critique 01 judged, apart from the macOS export panel, a track's effects and a turn of settings changes", () => {
-    expect(SCENE_NAMES).toEqual(["empty", "tracks", "piano-roll", "mix", "proposal", "thinking", "settings", "new-project", "effects", "settings-card"]);
+  it("covers the screens critique 01 judged, apart from the macOS export panel, a track's effects, a turn of settings changes and tracks playing plugins", () => {
+    expect(SCENE_NAMES).toEqual(["empty", "tracks", "piano-roll", "mix", "proposal", "thinking", "settings", "new-project", "effects", "plugins", "settings-card"]);
+  });
+
+  it("puts Keys on a plugin the scan found and Pad on one that is missing, in plugins", () => {
+    const scene = sceneNamed("plugins")!;
+    const keys = scene.project.tracks.find((t) => t.name === "Keys")!;
+    const pad = scene.project.tracks.find((t) => t.name === "Pad")!;
+    expect(scene.plugins.found.map((plugin) => plugin.id)).toEqual([keys.plugin]);
+    expect(scene.plugins.missing).toEqual([pad.id]);
   });
 
   it("gives Keys three effects in effects, the last missing, and finds the first two", () => {

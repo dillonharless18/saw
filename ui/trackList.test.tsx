@@ -28,6 +28,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     onTrackSetting: vi.fn(async () => {}),
     onOthersShown: vi.fn(),
     onClipsShown: vi.fn(),
+    onSoundMenus: vi.fn(),
     onShowClip: vi.fn(),
   };
   const all: TrackListProps = {
@@ -35,6 +36,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     shown: SYNTH,
     othersShown: true,
     clipsShown: false,
+    soundMenus: false,
     restVolume: REST_VOLUME,
     playheadTick: 0,
     proposed: [],
@@ -507,15 +509,17 @@ describe("the Add track menu", () => {
   });
 });
 
-describe("a track that plays a plugin", () => {
-  const withAPlugin = { tracks: [track(SYNTH, "Synth", { plugin: "au:aumu:dls :appl" }), track(BASS, "Bass", { sound: "bass" })] };
+describe("a track that plays a plugin, with the sound menus showing", () => {
+  const withAPlugin = { soundMenus: true, tracks: [track(SYNTH, "Synth", { plugin: "au:aumu:dls :appl" }), track(BASS, "Bass", { sound: "bass" })] };
   const openPlugin = (name: string) => screen.queryByRole("button", { name: `${name}: open plugin` });
 
-  it("shows Open plugin on its row, and a track without one doesn't", () => {
+  it("shows Open plugin on its row as a real button, and a track without one doesn't", () => {
     renderList(withAPlugin);
 
     expect(openPlugin("Synth")?.textContent).toBe("Open plugin");
+    expect(openPlugin("Synth")?.classList.contains("quiet")).toBe(false);
     expect(openPlugin("Bass")).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Synth: change sound" })).toBeNull();
   });
 
   it("asks to open the plugin's window when Open plugin is pressed", async () => {
@@ -524,5 +528,128 @@ describe("a track that plays a plugin", () => {
     await userEvent.setup().click(openPlugin("Synth")!);
 
     expect(onOpenPlugin).toHaveBeenCalledWith(SYNTH);
+  });
+});
+
+const DLS = { id: "au:aumu:dls :appl", name: "DLSMusicDevice", maker: "Apple" };
+const DLS_FOUND = { scanning: false, found: [DLS], effects: [], missing: [], missingEffects: [] };
+const optionLines = (menu: HTMLElement) => [...menu.querySelectorAll("option")].filter((option) => !option.hidden).map((option) => option.textContent);
+
+describe("a track that plays a plugin, picked by its name", () => {
+  const withAPlugin = { plugins: DLS_FOUND, tracks: [track(SYNTH, "Synth", { plugin: DLS.id }), track(BASS, "Bass", { sound: "bass" })] };
+  const nameButton = () => screen.getByRole("button", { name: "Synth: open plugin DLSMusicDevice" });
+  const change = () => screen.getByRole("combobox", { name: "Synth: change sound" }) as HTMLSelectElement;
+
+  it("shows the plugin's name as a button that opens it, beside Effects in the menu's place, with Change under it and no menu or Open plugin", async () => {
+    const { onOpenPlugin } = renderList(withAPlugin);
+
+    expect(nameButton().textContent).toBe("DLSMusicDevice");
+    expect(nameButton().nextElementSibling).toBe(screen.getByRole("combobox", { name: "Synth: add an effect" }));
+    expect(change().parentElement).toBe(nameButton().parentElement?.nextElementSibling);
+    expect(change().parentElement?.className).toBe("track-plugin-row");
+    expect(screen.queryByRole("combobox", { name: "Synth: sound" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Synth: open plugin" })).toBeNull();
+    await userEvent.setup().click(nameButton());
+    expect(onOpenPlugin).toHaveBeenCalledWith(SYNTH);
+  });
+
+  it("offers in Change the same choices as the sound menu, Rescan and the scan's line included", () => {
+    const scanning = { ...DLS_FOUND, scanning: true };
+    const { rerender } = renderList({ ...withAPlugin, plugins: scanning });
+    const named = optionLines(change());
+    expect(change().selectedOptions[0].textContent).toBe("Change");
+
+    rerender({ ...withAPlugin, plugins: scanning, soundMenus: true });
+
+    expect(named).toEqual(optionLines(screen.getByRole("combobox", { name: "Synth: sound" })));
+    expect(named).toContain("Rescan plugins");
+    expect(named).toContain("Looking for plugins…");
+  });
+
+  it("asks for what is picked in Change", async () => {
+    const { onSound } = renderList(withAPlugin);
+    const user = userEvent.setup();
+
+    await user.selectOptions(change(), "Bass");
+    await user.selectOptions(change(), "Rescan plugins");
+
+    expect(onSound.mock.calls.map(([, choice]) => choice)).toEqual([
+      { kind: "sound", sound: "bass" },
+      { kind: "rescan" },
+    ]);
+    expect(change().selectedOptions[0].textContent).toBe("Change");
+  });
+
+  it("asks for nothing when Change picks the plugin the track already plays", async () => {
+    const { onSound } = renderList(withAPlugin);
+
+    await userEvent.setup().selectOptions(change(), "DLSMusicDevice (Apple)");
+
+    expect(onSound).not.toHaveBeenCalled();
+  });
+
+  it("shows a missing plugin by its name as missing, with no button to open it, and Change beside it", () => {
+    renderList({ ...withAPlugin, plugins: { ...DLS_FOUND, missing: [SYNTH] } });
+
+    const missing = screen.getByRole("status", { name: "Synth: plugin DLSMusicDevice missing" });
+    expect(missing.textContent).toBe("DLSMusicDevice (missing)");
+    expect(screen.queryByRole("button", { name: /^Synth: open plugin/ })).toBeNull();
+    expect(change().parentElement).toBe(missing.parentElement?.nextElementSibling);
+    expect(optionLines(change())).toContain("DLSMusicDevice (Apple) (missing)");
+  });
+
+  it("names a plugin the scan didn't find by what the track keeps", () => {
+    renderList({ tracks: [track(SYNTH, "Synth", { plugin: "au:aumu:choi:none" })] });
+
+    expect(screen.getByRole("button", { name: "Synth: open plugin au:aumu:choi:none" }).textContent).toBe("au:aumu:choi:none");
+  });
+
+  it("leaves a track with a built-in sound one control with its sound's name, which opens the choices", () => {
+    renderList(withAPlugin);
+
+    const bass = screen.getByRole("combobox", { name: "Bass: sound" }) as HTMLSelectElement;
+    expect(bass.selectedOptions[0].textContent).toBe("Bass");
+    expect(screen.queryByRole("combobox", { name: "Bass: change sound" })).toBeNull();
+  });
+});
+
+describe("the Sound menus switch", () => {
+  const soundMenus = () => screen.getByRole("button", { name: "Sound menus" });
+
+  it("is off in a new list, and sits in the header beside Show clips", () => {
+    renderList();
+
+    expect(soundMenus().getAttribute("aria-pressed")).toBe("false");
+    expect(soundMenus().parentElement).toBe(screen.getByRole("button", { name: "Show clips" }).parentElement);
+  });
+
+  it("asks to flip, and is there with one track", async () => {
+    const { onSoundMenus } = renderList({ tracks: [track(SYNTH, "Synth")] });
+
+    await userEvent.setup().click(soundMenus());
+
+    expect(onSoundMenus.mock.calls).toEqual([[true]]);
+  });
+
+  it("switches every plugin track between its name button and its menu", () => {
+    const tracks = [track(SYNTH, "Synth", { plugin: DLS.id }), track(BASS, "Bass", { plugin: DLS.id })];
+    const { rerender } = renderList({ tracks, plugins: DLS_FOUND });
+    expect(screen.getAllByRole("combobox", { name: /: change sound$/ })).toHaveLength(2);
+    expect(screen.queryAllByRole("button", { name: /: open plugin$/ })).toEqual([]);
+
+    rerender({ tracks, plugins: DLS_FOUND, soundMenus: true });
+
+    expect(screen.queryAllByRole("combobox", { name: /: change sound$/ })).toEqual([]);
+    expect(screen.getAllByRole("button", { name: /: open plugin$/ })).toHaveLength(2);
+    expect(screen.getAllByRole("combobox", { name: /: sound$/ })).toHaveLength(2);
+  });
+
+  it("says what it does now", () => {
+    const { rerender } = renderList();
+    expect(soundMenus().title).toBe(
+      "Each plugin track shows its plugin\u2019s name, which opens it, and Change, which picks another sound. Click to pick sounds from menus instead.",
+    );
+    rerender({ soundMenus: true });
+    expect(soundMenus().title).toBe("Each track picks its sound from a menu, with Open plugin under it. Click to show plugins by name instead.");
   });
 });

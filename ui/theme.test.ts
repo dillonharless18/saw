@@ -90,6 +90,13 @@ describe("control edges you can see", () => {
   });
 });
 
+describe("a plugin's open button", () => {
+  it("is 24 px tall or more, in the full text colour", () => {
+    expect(declares("button.track-plugin", "min-height", "24px")).toBe(true);
+    expect(token("button.track-plugin", "color")).toBe("--text");
+  });
+});
+
 describe("track tools you can hit", () => {
   it("are 24 by 24 px or more", () => {
     expect(declares("button.track-tool", "min-width", "24px")).toBe(true);

@@ -24,7 +24,9 @@ const playingAPlugin: ProjectView = {
 const pluginTrack = playingAPlugin.tracks[0];
 const editedInItsWindow: ProjectView = { ...playingAPlugin, unsaved: true };
 
-async function renderApp(open: ProjectView = playingAPlugin) {
+const withSoundMenus: ProjectView = { ...playingAPlugin, soundMenus: true };
+
+async function renderApp(open: ProjectView = withSoundMenus) {
   const bridge = createFakeBridge(open);
   const provider = createScriptedProvider();
   await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
@@ -39,6 +41,14 @@ describe("a plugin's window", () => {
     const { bridge, user } = await renderApp();
 
     await user.click(openPlugin());
+
+    expect(bridge.openPluginWindowCalls).toEqual([pluginTrack.id]);
+  });
+
+  it("opens from the plugin's name on its track's row, while the sound menus are hidden", async () => {
+    const { bridge, user } = await renderApp(playingAPlugin);
+
+    await user.click(screen.getByRole("button", { name: `${pluginTrack.name}: open plugin ${DLS}` }));
 
     expect(bridge.openPluginWindowCalls).toEqual([pluginTrack.id]);
   });

@@ -19,6 +19,7 @@ const track = project.tracks[0];
 
 const playing = (plugin: string | null): ProjectView => ({
   ...project,
+  soundMenus: true,
   tracks: project.tracks.map((each, index) => (index === 0 ? { ...each, plugin } : each)),
 });
 
@@ -128,5 +129,43 @@ describe("a missing plugin", () => {
     expect(screen.queryByRole("button", { name: `${track.name}: open plugin` })).toBeNull();
     expect(soundMenu().value).toBe(`plugin:${NOT_INSTALLED}`);
     expect(pluginLines()).toContain(`${NOT_INSTALLED} (missing)`);
+  });
+});
+
+describe("changing a plugin track's sound, while it shows its plugin's name", () => {
+  const byName = (plugin: string): ProjectView => ({ ...playing(plugin), soundMenus: false });
+  const change = () => screen.getByRole("combobox", { name: `${track.name}: change sound` }) as HTMLSelectElement;
+
+  it("clears the plugin when a built-in sound is picked in Change, with the sound, as one edit", async () => {
+    const { bridge, user } = await renderApp(byName(DLS.id));
+    const bass = project.sounds.find((sound) => sound.id === "bass");
+
+    await user.selectOptions(change(), bass?.name ?? "");
+
+    expect(bridge.batches).toEqual([
+      [
+        { type: "setTrackPlugin", trackId: track.id, pluginId: null },
+        { type: "setTrackSound", trackId: track.id, sound: "bass" },
+      ],
+    ]);
+  });
+
+  it("rescans from Change without changing the track", async () => {
+    const { bridge, user } = await renderApp(byName(DLS.id));
+
+    await user.selectOptions(change(), "Rescan plugins");
+
+    expect(bridge.rescanPluginsCalls).toBe(1);
+    expect(bridge.commands).toEqual([]);
+    expect(bridge.batches).toEqual([]);
+  });
+
+  it("shows a missing plugin as missing by its name, and Change still offers it", async () => {
+    const { bridge } = await renderApp(byName(NOT_INSTALLED));
+
+    act(() => bridge.changePlugins({ ...found, missing: [track.id] }));
+
+    expect((await screen.findByRole("status", { name: `${track.name}: plugin ${NOT_INSTALLED} missing` })).textContent).toBe(`${NOT_INSTALLED} (missing)`);
+    expect([...change().options].map((option) => option.textContent)).toContain(`${NOT_INSTALLED} (missing)`);
   });
 });

@@ -1750,6 +1750,10 @@ impl Session {
         self.set_outside_undo(|project| project.set_clips_shown(shown))
     }
 
+    pub fn set_sound_menus(&mut self, shown: bool) -> bool {
+        self.set_outside_undo(|project| project.set_sound_menus(shown))
+    }
+
     fn set_outside_undo(&mut self, set: impl FnOnce(&mut Project) -> bool) -> bool {
         self.end_drag();
         let changed = set(&mut self.project);

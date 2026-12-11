@@ -25,8 +25,8 @@ import { clickGivingKeysBack, choiceGivingKeysBack } from "./givingKeysBack";
 import { NameBox, renamedUnlessKept } from "./NameBox";
 import { NumberField } from "./NumberField";
 import { EffectsList, EffectsMenu, type EffectActions } from "./TrackEffects";
-import { TrackPlugin } from "./TrackPlugin";
-import { RESCAN_PLUGINS, choiceOf, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
+import { PluginByName, TrackPlugin } from "./TrackPlugin";
+import { RESCAN_PLUGINS, choiceOf, isAnotherChoice, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
 import { SILENT_UNTIL_ITS_FILE_IS_BACK, overviewBlocks, placedClipName, type ClipBlock } from "./pianoRoll/clipBlocks";
 
 export interface TrackListProps {
@@ -34,6 +34,7 @@ export interface TrackListProps {
   shown: number | null;
   othersShown: boolean;
   clipsShown: boolean;
+  soundMenus: boolean;
   restVolume: number;
   playheadTick: Tick;
   proposed: readonly number[];
@@ -55,6 +56,7 @@ export interface TrackListProps {
   onTrackSetting(trackId: number, setting: TrackSetting): Promise<void>;
   onOthersShown(othersShown: boolean): void;
   onClipsShown(clipsShown: boolean): void;
+  onSoundMenus(soundMenus: boolean): void;
   master: MasterRowProps;
   reverb: ReverbRowProps;
   sliders: TrackSliders;
@@ -140,6 +142,11 @@ const clipsShownTitle = (clipsShown: boolean) =>
     ? "Each track shows a strip of where its clips are; a click on a clip shows that track with the clip selected. Click to hide the strips."
     : "Click to show a strip under each track\u2019s menus of where its clips are.";
 
+const soundMenusTitle = (soundMenus: boolean) =>
+  soundMenus
+    ? "Each track picks its sound from a menu, with Open plugin under it. Click to show plugins by name instead."
+    : "Each plugin track shows its plugin\u2019s name, which opens it, and Change, which picks another sound. Click to pick sounds from menus instead.";
+
 const allTracksTitle = (allShown: boolean) =>
   allShown
     ? "The other tracks\u2019 notes are drawn as outlines behind the track you are editing. Click to hide them all."
@@ -152,6 +159,7 @@ interface TrackBlockProps {
   isRenaming: boolean;
   sounds: readonly SoundView[];
   plugins: PluginsView;
+  soundMenus: boolean;
   onShow(): void;
   onStartRename(): void;
   onRenamed(): void;
@@ -205,16 +213,20 @@ function TrackNameLine({ isProposed, ...naming }: TrackNameLineProps) {
   );
 }
 
-type TrackSoundLinesProps = Pick<TrackBlockProps, "track" | "sounds" | "plugins" | "onSound" | "onGlide" | "onOpenPlugin" | "effectActions">;
+type TrackSoundLinesProps = Pick<TrackBlockProps, "track" | "sounds" | "plugins" | "soundMenus" | "onSound" | "onGlide" | "onOpenPlugin" | "effectActions">;
 
-function TrackSoundLines({ track, sounds, plugins, onSound, onGlide, onOpenPlugin, effectActions }: TrackSoundLinesProps) {
+function TrackSoundLines({ track, sounds, plugins, soundMenus, onSound, onGlide, onOpenPlugin, effectActions }: TrackSoundLinesProps) {
   return (
     <>
       <div className="track-menus">
-        <TrackSound track={track} sounds={sounds} plugins={plugins} onSound={onSound} />
+        <TrackSound track={track} sounds={sounds} plugins={plugins} soundMenus={soundMenus} onSound={onSound} onOpenPlugin={onOpenPlugin} />
         <EffectsMenu track={track} plugins={plugins} onEffect={effectActions.onEffect} />
       </div>
-      <TrackPlugin track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} />
+      {soundMenus ? (
+        <TrackPlugin track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} />
+      ) : (
+        <ChangeLine track={track} sounds={sounds} plugins={plugins} onSound={onSound} />
+      )}
       <EffectsList track={track} plugins={plugins} effectActions={effectActions} />
       {playsOneNoteAtATime(track, sounds) && <GlideField track={track} onGlide={onGlide} />}
     </>
@@ -234,11 +246,21 @@ function ProposedMark({ track }: Pick<TrackBlockProps, "track">) {
   );
 }
 
-type TrackSoundProps = Pick<TrackBlockProps, "track" | "sounds" | "plugins" | "onSound">;
+type TrackSoundProps = Pick<TrackBlockProps, "track" | "sounds" | "plugins" | "soundMenus" | "onSound" | "onOpenPlugin">;
 
-function TrackSound({ track, sounds, plugins, onSound }: TrackSoundProps) {
+function TrackSound({ track, sounds, plugins, soundMenus, onSound, onOpenPlugin }: TrackSoundProps) {
   if (isAudioTrack(track)) return <AudioKind track={track} />;
-  return <SoundPicker track={track} sounds={sounds} plugins={plugins} onSound={onSound} />;
+  if (soundMenus || track.plugin === null) return <SoundPicker track={track} sounds={sounds} plugins={plugins} onSound={onSound} />;
+  return <PluginByName track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} />;
+}
+
+function ChangeLine({ track, sounds, plugins, onSound }: SoundPickerProps) {
+  if (isAudioTrack(track) || track.plugin === null) return null;
+  return (
+    <div className="track-plugin-row">
+      <ChangeSound track={track} sounds={sounds} plugins={plugins} onSound={onSound} />
+    </div>
+  );
 }
 
 const WHOLE_MS = /^\d+$/;
@@ -284,6 +306,25 @@ function SoundPicker({ track, sounds, plugins, onSound }: SoundPickerProps) {
       value={valueOf(track)}
       onChange={choiceGivingKeysBack((value) => onSound(track, choiceOf(value)))}
     >
+      <SoundOptions track={track} sounds={sounds} plugins={plugins} />
+    </select>
+  );
+}
+
+function ChangeSound({ track, sounds, plugins, onSound }: SoundPickerProps) {
+  return (
+    <select
+      className="track-sound-change"
+      aria-label={`${track.name}: change sound`}
+      title={`Pick another sound or plugin for ${track.name}, or rescan for plugins.`}
+      value={NOTHING_CHOSEN}
+      onChange={choiceGivingKeysBack((value) => {
+        if (isAnotherChoice(track, value)) onSound(track, choiceOf(value));
+      })}
+    >
+      <option value={NOTHING_CHOSEN} disabled hidden>
+        Change
+      </option>
       <SoundOptions track={track} sounds={sounds} plugins={plugins} />
     </select>
   );
@@ -510,7 +551,7 @@ function RowTools({ name, several, onDuplicate, onDelete }: RowToolsProps) {
 interface TrackRowProps
   extends Pick<
       TrackListProps,
-      "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onGlide" | "onOpenPlugin" | "effectActions" | "onTrackSetting" | "sliders" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip" | "clipsShown"
+      "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onGlide" | "onOpenPlugin" | "effectActions" | "onTrackSetting" | "sliders" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip" | "clipsShown" | "soundMenus"
     >,
     Pick<TrackBlockProps, "track" | "isShown" | "isProposed" | "isRenaming" | "onStartRename" | "onRenamed"> {
   several: boolean;
@@ -587,6 +628,7 @@ export function TrackList({
   shown,
   othersShown,
   clipsShown,
+  soundMenus,
   restVolume,
   playheadTick,
   proposed,
@@ -608,6 +650,7 @@ export function TrackList({
   onTrackSetting,
   onOthersShown,
   onClipsShown,
+  onSoundMenus,
   master,
   reverb,
   sliders,
@@ -626,6 +669,7 @@ export function TrackList({
           />
         )}
         <Switch label="Show clips" on={clipsShown} title={clipsShownTitle(clipsShown)} onFlip={() => onClipsShown(!clipsShown)} />
+        <Switch label="Sound menus" on={soundMenus} title={soundMenusTitle(soundMenus)} onFlip={() => onSoundMenus(!soundMenus)} />
       </div>
       <ul className="track-rows">
         {tracks.map((track) => (
@@ -638,6 +682,7 @@ export function TrackList({
             several={several}
             allShown={othersShown}
             clipsShown={clipsShown}
+            soundMenus={soundMenus}
             restVolume={restVolume}
             playheadTick={playheadTick}
             sounds={sounds}

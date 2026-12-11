@@ -58,6 +58,7 @@ export interface ViewChangeSelecting<Select> {
   countIn: boolean | LeftAsItIs;
   recordSnap: boolean | LeftAsItIs;
   clipsShown: boolean | LeftAsItIs;
+  soundMenus: boolean | LeftAsItIs;
 }
 
 export type ViewChange = ViewChangeSelecting<PitchesInBars | ClipAtBar | NamedNotes>;
@@ -79,6 +80,7 @@ export const NO_VIEW_CHANGE: ViewChange = {
   countIn: null,
   recordSnap: null,
   clipsShown: null,
+  soundMenus: null,
 };
 
 type NothingToDo = null;
@@ -98,6 +100,7 @@ export interface ViewPlan {
   countIn: boolean | NothingToDo;
   recordSnap: boolean | NothingToDo;
   clipsShown: boolean | NothingToDo;
+  soundMenus: boolean | NothingToDo;
   settings: { trackId: TrackId; setting: TrackSetting }[];
   done: LineForClaude[];
 }
@@ -145,6 +148,7 @@ const EMPTY_PLAN: ViewPlan = {
   countIn: null,
   recordSnap: null,
   clipsShown: null,
+  soundMenus: null,
   settings: [],
   done: [],
 };
@@ -373,7 +377,7 @@ const RECORD_INPUT_WORDS: Record<RecordInput, string> = {
 const recordInputPart = (recordInput: RecordInput | null): PlanPart =>
   recordInput === null ? NOTHING_TO_DO : { recordInput, done: [RECORD_INPUT_WORDS[recordInput]] };
 
-type ProjectSwitch = "keySnap" | "metronome" | "countIn" | "recordSnap" | "clipsShown";
+type ProjectSwitch = "keySnap" | "metronome" | "countIn" | "recordSnap" | "clipsShown" | "soundMenus";
 
 const PROJECT_SWITCH_WORDS: Record<ProjectSwitch, { whenOn: string; whenOff: string }> = {
   keySnap: {
@@ -387,6 +391,10 @@ const PROJECT_SWITCH_WORDS: Record<ProjectSwitch, { whenOn: string; whenOff: str
     whenOff: "Snap is off: a recording keeps its timing as played",
   },
   clipsShown: { whenOn: "Each track in the track list shows a strip of where its clips are", whenOff: "The clips strips in the track list are hidden" },
+  soundMenus: {
+    whenOn: "Each track picks its sound from a menu, with Open plugin under it",
+    whenOff: "Each plugin track shows a button with its plugin's name that opens it, and Change beside it",
+  },
 };
 
 const projectSwitchPart = (name: ProjectSwitch, on: boolean | null): PlanPart =>
@@ -438,6 +446,7 @@ export function planView(
     projectSwitchPart("countIn", change.countIn),
     projectSwitchPart("recordSnap", change.recordSnap),
     projectSwitchPart("clipsShown", change.clipsShown),
+    projectSwitchPart("soundMenus", change.soundMenus),
   ]);
   if (plan.done.length === 0) throw new Error("nothing was changed: nothing was asked for.");
   return plan;

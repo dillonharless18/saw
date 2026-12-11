@@ -17,6 +17,7 @@ const NOTHING_ASKED: ViewPlan = {
   countIn: null,
   recordSnap: null,
   clipsShown: null,
+  soundMenus: null,
   settings: [],
   done: [],
 };
@@ -35,6 +36,7 @@ function bridgeTellingWhatIsSet() {
     setCountIn: (on) => told(`countIn ${on}`),
     setRecordSnap: (on) => told(`recordSnap ${on}`),
     setClipsShown: (shown) => told(`clipsShown ${shown}`),
+    setSoundMenus: (shown) => told(`soundMenus ${shown}`),
     setTrackSetting: (trackId, setting) => told(`track ${trackId} ${JSON.stringify(setting)}`),
   };
   return { bridge, set };

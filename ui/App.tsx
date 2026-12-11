@@ -996,6 +996,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge, showSetting],
   );
 
+  const setSoundMenus = useCallback(
+    (soundMenus: boolean) => showSetting(bridge.setSoundMenus(soundMenus)),
+    [bridge, showSetting],
+  );
+
   const proposedTracks = proposedTracksOf(whole);
   const proposalId = whole?.proposal?.id;
   useEffect(() => {
@@ -1476,6 +1481,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               shown={shown.trackId}
               othersShown={whole.othersShown}
               clipsShown={whole.clipsShown}
+              soundMenus={whole.soundMenus}
               restVolume={whole.restVolume}
               sounds={whole.sounds}
               plugins={plugins}
@@ -1496,6 +1502,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onTrackSetting={setTrackSetting}
               onOthersShown={setOthersShown}
               onClipsShown={setClipsShown}
+              onSoundMenus={setSoundMenus}
               master={master}
               reverb={reverb}
               sliders={sliders}

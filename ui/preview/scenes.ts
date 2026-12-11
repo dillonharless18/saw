@@ -206,6 +206,12 @@ const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple" };
 const DELAY = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple" };
 const NOT_INSTALLED = "au:aufx:Vrb1:Acme";
 const EFFECTS_FOUND: PluginsView = { ...NO_PLUGINS, effects: [LOWPASS, DELAY], missingEffects: [{ track: KEYS, effect: 2 }] };
+const INSTRUMENT = { id: "au:aumu:dls :appl", name: "DLSMusicDevice", maker: "Apple" };
+const INSTRUMENT_NOT_INSTALLED = "au:aumu:Smpl:Acme";
+const INSTRUMENTS_FOUND: PluginsView = { ...NO_PLUGINS, found: [INSTRUMENT], missing: [PAD_TRACK] };
+const PLAYING_PLUGINS: TrackView[] = SONG_TRACKS.map((shown) =>
+  shown.id === KEYS ? { ...shown, plugin: INSTRUMENT.id } : shown.id === PAD_TRACK ? { ...shown, plugin: INSTRUMENT_NOT_INSTALLED } : shown,
+);
 const KEYS_THROUGH_EFFECTS: TrackView[] = SONG_TRACKS.map((shown) => (shown.id === KEYS ? { ...shown, effects: [LOWPASS.id, DELAY.id, NOT_INSTALLED] } : shown));
 
 const SCENES: Record<string, () => Scene> = {
@@ -227,6 +233,7 @@ const SCENES: Record<string, () => Scene> = {
   settings: () => sceneOf("settings", newProject, { apiKey: null }),
   "new-project": () => sceneOf("new-project", song(KEYS), { opening: { type: "fileMenu", item: "new" } }),
   effects: () => sceneOf("effects", song(KEYS, { tracks: KEYS_THROUGH_EFFECTS }), { plugins: EFFECTS_FOUND }),
+  plugins: () => sceneOf("plugins", song(KEYS, { tracks: PLAYING_PLUGINS }), { plugins: INSTRUMENTS_FOUND }),
   "settings-card": () =>
     sceneOf("settings-card", newProject, {
       scripts: [asks(setProject("preview-length", { length_bars: 8 }), setProject("preview-tempo", { tempo_bpm: 96 }), renameSynth), says(SETTINGS_SAID)],

@@ -153,7 +153,8 @@ describe("a plugin Claude puts on tracks", () => {
       { type: "setPlugin", track: "Pad", plugin: SAMPLER },
       { type: "clearPlugin", track: "Pad" },
     ]);
-    expect((screen.getByRole("combobox", { name: "Synth: sound" }) as HTMLSelectElement).value).toBe(`plugin:${SAMPLER}`);
+    expect(screen.getByRole("button", { name: `Synth: open plugin ${SAMPLER}` })).toBeTruthy();
+    expect((screen.getByRole("combobox", { name: "Pad: sound" }) as HTMLSelectElement).value).toBe("synth");
     expect(within(await card()).getAllByRole("list").map((change) => change.textContent)).toEqual([
       `The track "Synth" plays the plugin "${SAMPLER}"`,
       `The track "Pad" plays the plugin "${SAMPLER}"`,
@@ -923,6 +924,36 @@ describe("the view Claude changes", () => {
     expect(bridge.clipsShownCalls).toEqual([true, false]);
     expect(shown()).toBe("false");
     expect(strips()).toEqual([]);
+  });
+
+  it("switches every track between the sound menus and the plugin name buttons, which the core is asked to save, and the Sound menus switch follows", async () => {
+    const switches: Script[] = [
+      asks(viewCall("c1", { sound_menus: "on" })),
+      says("The sound menus are showing."),
+      asks(viewCall("c2", { sound_menus: "off" })),
+      says("The name buttons are back."),
+    ];
+    const bridge = withBass();
+    const { provider, user } = await renderApp(switches, bridge);
+    const shown = () => screen.getByRole("button", { name: "Sound menus" }).getAttribute("aria-pressed");
+    expect(shown()).toBe("false");
+
+    await askClaude(user, "give me the old sound menus", "The sound menus are showing.");
+    expect(bridge.soundMenusCalls).toEqual([true]);
+    expect(shown()).toBe("true");
+    expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("Each track picks its sound from a menu, with Open plugin under it");
+
+    await askClaude(user, "back to the name buttons", "The name buttons are back.");
+    expect(bridge.soundMenusCalls).toEqual([true, false]);
+    expect(shown()).toBe("false");
+  });
+
+  it("is told that the sound menus are set_view's to switch", async () => {
+    const { provider, user } = await renderApp();
+
+    await askClaude(user, "I need a bass", "I added a bass track.");
+
+    expect(provider.requests[0].system).toContain("set_view sound_menus picks, when the user asks, how each track shows its sound");
   });
 
   it("is told that the clips strips are set_view's to show or hide", async () => {

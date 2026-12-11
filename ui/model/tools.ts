@@ -976,6 +976,13 @@ export function setViewTool(
               `Whether each track in the track list shows, under its menus, a strip of where its clips are: "on" shows the strips, "off" hides them, "${UNCHANGED}" leaves them. ` +
               "It is saved with the project and is not an undo step. Set it only when the user asks.",
           },
+          sound_menus: {
+            type: "string",
+            enum: [...SWITCH],
+            description:
+              `How each track in the track list shows its sound: "on" as a menu, with an Open plugin button under it for a plugin; "off" as a button with the plugin's name that opens it, and a Change list beside it; "${UNCHANGED}" leaves it. ` +
+              "It is saved with the project and is not an undo step. Set it only when the user asks.",
+          },
         }),
         required: [...listedFields("set_view")],
         additionalProperties: false,

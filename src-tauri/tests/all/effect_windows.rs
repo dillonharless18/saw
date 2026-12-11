@@ -3,12 +3,13 @@ use std::time::Duration;
 use saw_core::{Command, PluginRef, Session, TrackId};
 use saw_engine::{EngineHandle, create_engine};
 use saw_lib::plugin_helpers::{HelperStart, PluginHelpers, edits_into};
-use saw_plugin_host::Deadline;
+use saw_plugin_host::{Deadline, Pressed};
 
 use crate::common::{SAMPLE_RATE, project_playing, the_helper};
 
 const FAKE_KNOB: &str = "fake:knob";
 const FAKE_QUIETER: &str = "fake:quieter";
+const FAKE_TYPIST: &str = "fake:typist";
 const FULL: [u8; 4] = 1.0f32.to_le_bytes();
 const HALF: [u8; 4] = 0.5f32.to_le_bytes();
 const QUARTER: [u8; 4] = 0.25f32.to_le_bytes();
@@ -102,4 +103,17 @@ fn an_effect_window_in_a_place_with_no_effect_does_not_open() {
     let mut open = a_track_through(&[effect(FAKE_KNOB, &FULL)]);
     let error = open.helpers.open_effect_window(open.track, 1, TITLE).expect_err("no effect in place 2");
     assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+}
+
+#[test]
+fn space_in_an_effects_window_comes_back_to_saw() {
+    let mut open = a_track_through(&[effect(FAKE_QUIETER, &HALF), effect(FAKE_TYPIST, &[])]);
+    open.window_turned(1);
+    let until = std::time::Instant::now() + LONG_ENOUGH_FOR_A_BUSY_MACHINE;
+    let mut keys: Vec<Pressed> = Vec::new();
+    while keys.is_empty() && std::time::Instant::now() < until {
+        keys.extend(open.helpers.window_keys());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(keys.first().map(|pressed| pressed.code.as_str()), Some("Space"));
 }

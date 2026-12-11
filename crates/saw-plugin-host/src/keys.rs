@@ -38,8 +38,18 @@ fn edits_text(down: &KeyDown) -> bool {
     TEXT_EDITING_LETTERS.contains(&down.key.to_lowercase().as_str())
 }
 
+const APPLES_FUNCTION_KEYS: std::ops::RangeInclusive<char> = '\u{f700}'..='\u{f8ff}';
+
+fn named_as_the_page_names_it(key: &str) -> bool {
+    let mut chars = key.chars();
+    match (chars.next(), chars.next()) {
+        (Some(only), None) => !only.is_control() && !APPLES_FUNCTION_KEYS.contains(&only),
+        _ => false,
+    }
+}
+
 fn a_saw_shortcut(down: &KeyDown, typing: bool) -> bool {
-    down.command && !down.key.is_empty() && !(typing && edits_text(down))
+    down.command && named_as_the_page_names_it(&down.key) && !(typing && edits_text(down))
 }
 
 fn code_of(down: &KeyDown) -> &'static str {

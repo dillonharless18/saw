@@ -216,6 +216,7 @@ fn space_and_a_command_chord_in_a_plugins_window_come_back_to_saw_and_a_plain_le
     let mut keys = Vec::new();
     while keys.len() < 2 && Instant::now() < until {
         keys.extend(open.helpers.window_keys());
+        std::thread::sleep(Duration::from_millis(10));
     }
     assert_eq!(keys, vec![pressed(" ", "Space", false), pressed("s", "Unidentified", true)]);
 }

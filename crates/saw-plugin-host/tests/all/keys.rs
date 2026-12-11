@@ -70,3 +70,15 @@ fn text_editing_chords_while_typing_stay_with_the_text_field() {
 fn a_command_chord_with_no_key_stays_with_the_plugin() {
     assert_eq!(sent_to_saw(&command(letter("", Z_KEY_CODE)), false), None);
 }
+
+#[test]
+fn a_command_chord_on_an_arrow_delete_or_return_stays_with_the_plugin() {
+    for key in ["\u{f700}", "\u{7f}", "\r", "\u{1b}"] {
+        assert_eq!(sent_to_saw(&command(letter(key, Z_KEY_CODE)), false), None, "{key:?}");
+    }
+}
+
+#[test]
+fn a_command_chord_on_punctuation_goes_to_saw() {
+    assert!(sent_to_saw(&command(letter(".", Z_KEY_CODE)), false).is_some());
+}

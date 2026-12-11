@@ -34,5 +34,12 @@ every key went to the helper, so Space no longer played (bug 101).
   from a plugin window; the menu itself works by clicking.
 - A plugin that activates its own process (some do, for a file dialog)
   takes the menu bar for as long as it stays active.
+- A ⌘ chord on a key the page names differently from AppKit (an arrow,
+  Delete, Return, Escape) stays with the plugin.
+- The helper keeps the key-down it sends SAW, but the plugin still sees
+  its key-up, a release with no press; plugins ignore that.
+- Keys are polled from the helpers every 10 ms on their own thread, apart
+  from the quarter-second watcher for window edits, so Space plays
+  without a noticeable lag.
 - Posting keys into SAW's process as events was ruled out: it needs
   macOS's Accessibility permission.

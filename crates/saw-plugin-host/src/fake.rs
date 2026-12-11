@@ -1,4 +1,5 @@
 use std::f32::consts::TAU;
+use std::io::{self, Write};
 use std::thread;
 use std::time::Duration;
 
@@ -23,6 +24,9 @@ const NEEDS_AN_APP: &str = "needs-an-app";
 const QUIETER_AT_FIRST: f32 = 0.5;
 const BRITTLE: &str = "brittle";
 const LAGGING: &str = "lagging";
+const CHATTY: &str = "chatty";
+pub const CHATTY_SAYS_AS_IT_LOADS: &str = "initializing the chatty fake";
+pub const CHATTY_SAYS_AS_IT_RENDERS: &str = "the chatty fake rendered a block";
 pub const LAGGING_AT_FIRST_FRAMES: u32 = 96;
 const LAGGING_AT_MOST_FRAMES: usize = 4_096;
 pub const BRITTLE_BREAKS_ON_RUN: usize = 40;
@@ -51,8 +55,9 @@ fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
         NEEDS_AN_APP => needing_an_app(setup),
         BRITTLE => Ok(Box::new(Brittle { quieter: Quieter { level: QUIETER_AT_FIRST }, runs: 0 })),
         LAGGING => Ok(Box::new(Lagging::by(LAGGING_AT_FIRST_FRAMES as usize))),
+        CHATTY => Ok(Box::new(Chatty::loaded(setup))),
         _ => Err(Refused(format!(
-            "the fake format has only {TONE:?}, {LATE:?}, {FRAGILE:?}, {DELAYED:?}, {KNOB:?}, {STUCK:?}, {QUIETER:?}, {NEEDS_AN_APP:?}, {BRITTLE:?} and {LAGGING:?}, not {name:?}"
+            "the fake format has only {TONE:?}, {LATE:?}, {FRAGILE:?}, {DELAYED:?}, {KNOB:?}, {STUCK:?}, {QUIETER:?}, {NEEDS_AN_APP:?}, {BRITTLE:?}, {LAGGING:?} and {CHATTY:?}, not {name:?}"
         ))),
     }
 }
@@ -493,4 +498,47 @@ impl Plugin for Brittle {
     }
 
     fn reset(&mut self) {}
+}
+
+struct Chatty {
+    tone: Tone,
+}
+
+fn said_on_stdout(line: &str) {
+    let mut stdout = io::stdout().lock();
+    let _a_plugin_ignores_whether_its_print_went_anywhere = writeln!(stdout, "{line}").and_then(|()| stdout.flush());
+}
+
+impl Chatty {
+    fn loaded(setup: Setup) -> Chatty {
+        said_on_stdout(CHATTY_SAYS_AS_IT_LOADS);
+        Chatty { tone: Tone::new(setup) }
+    }
+}
+
+impl Plugin for Chatty {
+    fn render(&mut self, notes: &[NoteAt], out: &mut [Frame]) {
+        said_on_stdout(CHATTY_SAYS_AS_IT_RENDERS);
+        self.tone.render(notes, out);
+    }
+
+    fn state(&self) -> Result<Vec<u8>, Refused> {
+        self.tone.state()
+    }
+
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
+        self.tone.set_state(state)
+    }
+
+    fn latency_frames(&self) -> u32 {
+        self.tone.latency_frames()
+    }
+
+    fn tail_frames(&self) -> u32 {
+        self.tone.tail_frames()
+    }
+
+    fn reset(&mut self) {
+        self.tone.reset();
+    }
 }

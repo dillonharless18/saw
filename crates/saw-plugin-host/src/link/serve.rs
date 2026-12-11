@@ -1,4 +1,7 @@
-use std::io::{self, BufRead, Write};
+use std::ffi::c_int;
+use std::fs::File;
+use std::io::{self, BufRead, BufWriter, Write};
+use std::os::fd::{AsFd, AsRawFd};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -13,6 +16,23 @@ use crate::wire::{edited_line, reply_line, request_from_line};
 
 pub(super) const READY: &str = "ready";
 const PUMPED_EVERY: Duration = Duration::from_millis(10);
+
+unsafe extern "C" {
+    fn dup2(from: c_int, onto: c_int) -> c_int;
+}
+
+fn stdout_sent_to_the_log() -> io::Result<()> {
+    match unsafe { dup2(io::stderr().as_raw_fd(), io::stdout().as_raw_fd()) } {
+        -1 => Err(io::Error::last_os_error()),
+        _ => Ok(()),
+    }
+}
+
+fn replies_out_of_the_plugins_reach() -> io::Result<BufWriter<File>> {
+    let replies = io::stdout().as_fd().try_clone_to_owned()?;
+    stdout_sent_to_the_log()?;
+    Ok(BufWriter::new(File::from(replies)))
+}
 
 fn name_and_setup(args: &[String]) -> Result<(&str, Setup), Refused> {
     match args {
@@ -94,20 +114,20 @@ fn pumped(formats: &[Format], host: &Mutex<Host>, out: &mut impl Write) -> io::R
 
 pub fn serve(formats: impl IntoIterator<Item = Format>, args: &[String]) -> io::Result<()> {
     let (name, setup) = name_and_setup(args).map_err(invalid_input)?;
+    let mut replies = replies_out_of_the_plugins_reach()?;
     launched_as_an_app().map_err(not_launched)?;
     let formats: Vec<Format> = formats.into_iter().collect();
     let answerer = Answerer::new(Region::open(name)?);
     let host = Arc::new(Mutex::new(Host::new(formats.iter().copied(), setup)));
     answering_in_the_background(answerer, Arc::clone(&host));
-    let mut stdout = io::stdout().lock();
-    said_ready(&mut stdout)?;
+    said_ready(&mut replies)?;
     let lines = lines_read_aside();
     loop {
         match lines.recv_timeout(PUMPED_EVERY) {
-            Ok(line) => replied(&host, &line?, &mut stdout)?,
+            Ok(line) => replied(&host, &line?, &mut replies)?,
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return Ok(()),
         }
-        pumped(&formats, &host, &mut stdout)?;
+        pumped(&formats, &host, &mut replies)?;
     }
 }

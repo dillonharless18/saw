@@ -24,6 +24,10 @@ _Avoid_: Live note event, MIDI note, input note
 Any MIDI input SAW has open, a virtual one included, whose keys play as live keys: those there at launch, and any plugged in since, until it is pulled out. The toolbar names it; the code calls the inputs opened `Keyboards` and the log says `midi input`.
 _Avoid_: MIDI device, controller, port
 
+**Live notes**:
+The notes of a take's current pass drawn on the track being recorded as they are played, each held key's note reaching the playhead, before the pass joins the project. Drawn dimmer than notes and only on that track; nothing selects or edits them, and a hum shows none. The engine sends a held mark (`Recorded::Held`) when a key goes down while recording; the shell sends the page `live-notes`.
+_Avoid_: ghost notes, preview notes, pending notes
+
 **Beat**:
 One count of the meter: a quarter note in 4/4, an eighth note in 6/8 (`ticks_per_beat`). A position inside a bar, for the cycle and for a selection Claude makes in bars, is given as a beat counted from 1, the last beat included; Claude gives 0 for the bar line at the start or the whole bar at the end. The core reads bars and beats into ticks with `BarsAndBeats`, and refuses a beat past the meter or a start after the end within one bar.
 _Avoid_: Count (the metronome's word for the beat it clicks), step (a Grid step)

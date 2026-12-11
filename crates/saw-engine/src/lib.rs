@@ -1117,7 +1117,7 @@ impl AudioProcessor {
             None => self.live.down(press, self.strips.heard_at()),
         }
         if self.recording_stamps_a_key_now() {
-            self.stamp(TrackId(track), |held, tick| held.down(pitch, velocity, tick).into_iter().flat_map(KeyDown::sent));
+            self.stamp(TrackId(track), |held, tick| held.down(pitch, velocity, tick).into_iter().flat_map(KeyDown::recorded));
         }
     }
 

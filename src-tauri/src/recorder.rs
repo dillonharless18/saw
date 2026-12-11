@@ -65,6 +65,12 @@ impl Gathering {
     pub(crate) fn from(recorded: RecordedNotes) -> Gathering {
         Gathering { recorded, gathered: Gathered::default(), live_shown: LiveNotesView::default() }
     }
+
+    fn live_to_send(&mut self, now: LiveNotesView) -> Option<LiveNotesView> {
+        let sent = live_notes_to_send(&self.live_shown, now)?;
+        self.live_shown = sent.clone();
+        Some(sent)
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -93,20 +99,21 @@ impl Gathered {
 const SHORTEST_LIVE_NOTE_TICKS: u64 = 1;
 
 fn live_notes(gathered: &Gathered, track: TrackId, now_tick: u64) -> LiveNotesView {
-    let ended = gathered.notes.iter().filter(|note| note.track == track).map(|note| LiveNoteView {
-        pitch: note.pitch,
-        start_tick: note.start_tick,
-        duration_ticks: note.duration_ticks,
-        velocity: note.velocity,
-    });
-    let held = gathered.held.iter().filter(|held| held.track == track).map(|held| LiveNoteView {
-        pitch: held.pitch,
-        start_tick: held.start_tick,
-        duration_ticks: now_tick.saturating_sub(held.start_tick).max(SHORTEST_LIVE_NOTE_TICKS),
-        velocity: held.velocity,
-    });
+    let ended = gathered.notes.iter().filter(|note| note.track == track).map(LiveNoteView::ended);
+    let held = gathered.held.iter().filter(|held| held.track == track).map(|held| LiveNoteView::held_until(held, now_tick));
     let notes: Vec<LiveNoteView> = ended.chain(held).collect();
     if notes.is_empty() { LiveNotesView::default() } else { LiveNotesView { track_id: Some(track.0), notes } }
+}
+
+impl LiveNoteView {
+    fn ended(note: &RecordedNote) -> LiveNoteView {
+        LiveNoteView { pitch: note.pitch, start_tick: note.start_tick, duration_ticks: note.duration_ticks, velocity: note.velocity }
+    }
+
+    fn held_until(held: &HeldNote, now_tick: u64) -> LiveNoteView {
+        let duration_ticks = now_tick.saturating_sub(held.start_tick).max(SHORTEST_LIVE_NOTE_TICKS);
+        LiveNoteView { pitch: held.pitch, start_tick: held.start_tick, duration_ticks, velocity: held.velocity }
+    }
 }
 
 fn live_notes_to_send(shown: &LiveNotesView, now: LiveNotesView) -> Option<LiveNotesView> {
@@ -233,28 +240,34 @@ fn takes_handed_over(state: &AppState) -> Result<Vec<HandedOver>, String> {
 fn takes_handed_over_from(state: &AppState, gathering: &mut Gathering) -> Result<Vec<HandedOver>, String> {
     listen(state)?;
     let heard = mic_readout(state)?.map(HandedOver::MicHeard);
+    let keys_take = keys_take_now(state)?;
     let (still_gathering, ended) = passes_ended(std::mem::take(&mut gathering.gathered), gathering.recorded.by_ref());
     gathering.gathered = still_gathering;
     let joined: Vec<Vec<HandedOver>> = ended.iter().map(|ended| ended_joined(state, ended)).collect::<Result<_, _>>()?;
     let hummed = hummed_passes_over(state)?;
-    let live = live_notes_now(state, &gathering.gathered)?;
-    let live_sent = live_notes_to_send(&gathering.live_shown, live);
-    if let Some(sent) = &live_sent {
-        gathering.live_shown = sent.clone();
-    }
+    let live_sent = gathering.live_to_send(live_notes_now(keys_take, &gathering.gathered));
     Ok(heard.into_iter().chain(joined.into_iter().flatten()).chain(hummed).chain(live_sent.map(HandedOver::LiveNotes)).collect())
 }
 
-fn live_notes_now(state: &AppState, gathered: &Gathered) -> Result<LiveNotesView, String> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct KeysTake {
+    track: TrackId,
+    now_tick: u64,
+}
+
+fn keys_take_now(state: &AppState) -> Result<Option<KeysTake>, String> {
     let (recording, now_tick) = {
         let engine = lock(&state.engine, "engine")?;
         (engine.is_recording(), engine.playhead_tick())
     };
-    let keys_take = recording && !lock(&state.voice, "voice")?.is_humming();
-    Ok(match state.keys.recording().filter(|_| keys_take) {
-        Some(track) => live_notes(gathered, track, now_tick),
-        None => LiveNotesView::default(),
-    })
+    if !recording || lock(&state.voice, "voice")?.is_humming() {
+        return Ok(None);
+    }
+    Ok(state.keys.recording().map(|track| KeysTake { track, now_tick }))
+}
+
+fn live_notes_now(keys_take: Option<KeysTake>, gathered: &Gathered) -> LiveNotesView {
+    keys_take.map_or_else(LiveNotesView::default, |take| live_notes(gathered, take.track, take.now_tick))
 }
 
 fn listen(state: &AppState) -> Result<(), String> {
@@ -764,6 +777,21 @@ mod tests {
         assert_eq!(recording.live_notes_sent(), vec![LiveNotesView::default()], "at stop the live notes go");
         assert_eq!(recording.live_notes_sent(), vec![], "and none are sent after");
         assert_eq!(recording.notes_on(0).len(), 2, "the take landed");
+    }
+
+    #[test]
+    fn on_a_cycle_a_pass_joins_the_track_at_its_end_and_the_next_pass_is_live_with_only_its_own_notes() {
+        let mut recording = Recording::cycling_a_bar();
+        let track = recording.tracks[0];
+        recording.record_the_track_showing(0);
+        recording.play_a_beat_of(C4);
+        recording.rest(3);
+        recording.play_a_beat_of(E4);
+
+        let sent = recording.live_notes_sent();
+
+        assert_eq!(recording.notes_on(0), vec![(C4, 0, BEAT)], "pass one has joined");
+        assert_eq!(sent.last(), Some(&live_on(track, vec![live(E4, 0, BEAT)])), "pass two is live over it");
     }
 
     #[test]

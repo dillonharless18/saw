@@ -113,7 +113,7 @@ pub(crate) struct KeyDown {
 }
 
 impl KeyDown {
-    pub fn sent(self) -> impl Iterator<Item = Recorded> {
+    pub fn recorded(self) -> impl Iterator<Item = Recorded> {
         self.ended.map(Recorded::Note).into_iter().chain(std::iter::once(Recorded::Held(self.held)))
     }
 }
@@ -274,7 +274,7 @@ mod tests {
     }
 
     fn sent(down: Option<KeyDown>) -> Vec<Recorded> {
-        down.into_iter().flat_map(KeyDown::sent).collect()
+        down.into_iter().flat_map(KeyDown::recorded).collect()
     }
 
     #[test]

@@ -41,11 +41,11 @@ import { useClipResize } from "./useClipResize";
 import { useClipLoop } from "./useClipLoop";
 import { usePeaks, type PeaksOf } from "./usePeaks";
 import type { View, ViewLimits } from "./view";
+import { NONE_LIVE } from "../useLiveNotes";
 
 const KEY_GUTTER = 44;
 export const PAD_GUTTER = 76;
 const NONE_BEHIND: readonly NoteView[] = [];
-const NONE_LIVE: readonly LiveNoteView[] = [];
 const NO_CLIPS: readonly ClipView[] = [];
 const NO_PEAKS: PeaksOf = async () => null;
 const NO_LANES: readonly LaneSetting[] = [];

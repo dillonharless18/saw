@@ -4,7 +4,7 @@ import { NO_LIVE_NOTES, type Bridge, type LiveNoteView, type LiveNotesView, type
 
 type LiveNotesBridge = Pick<Bridge, "onLiveNotes">;
 
-const NONE_LIVE: readonly LiveNoteView[] = [];
+export const NONE_LIVE: readonly LiveNoteView[] = [];
 
 export const liveOn = (live: LiveNotesView, trackId: TrackId | null): readonly LiveNoteView[] =>
   trackId !== null && live.trackId === trackId ? live.notes : NONE_LIVE;

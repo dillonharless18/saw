@@ -276,7 +276,6 @@ function AudioKind({ track }: Pick<TrackBlockProps, "track">) {
 type SoundPickerProps = Pick<TrackBlockProps, "track" | "sounds" | "plugins" | "onSound">;
 
 function SoundPicker({ track, sounds, plugins, onSound }: SoundPickerProps) {
-  const line = pluginsLine(plugins);
   return (
     <select
       className="track-sound"
@@ -285,6 +284,15 @@ function SoundPicker({ track, sounds, plugins, onSound }: SoundPickerProps) {
       value={valueOf(track)}
       onChange={choiceGivingKeysBack((value) => onSound(track, choiceOf(value)))}
     >
+      <SoundOptions track={track} sounds={sounds} plugins={plugins} />
+    </select>
+  );
+}
+
+function SoundOptions({ track, sounds, plugins }: Omit<SoundPickerProps, "onSound">) {
+  const line = pluginsLine(plugins);
+  return (
+    <>
       {sounds.map((sound) => (
         <option key={sound.id} value={soundValue(sound.id)}>
           {sound.name}
@@ -299,7 +307,7 @@ function SoundPicker({ track, sounds, plugins, onSound }: SoundPickerProps) {
         {line !== null && <option disabled>{line}</option>}
         <option value={RESCAN_PLUGINS}>Rescan plugins</option>
       </optgroup>
-    </select>
+    </>
   );
 }
 

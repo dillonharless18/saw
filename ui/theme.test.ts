@@ -1,8 +1,8 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { declares, rule, token } from "./testing/themeRules";
+import { allRules, declares, rule, token } from "./testing/themeRules";
 
 const theme = readFileSync(join(__dirname, "theme.css"), "utf8");
 const lightAt = theme.indexOf("@media (prefers-color-scheme: light)");
@@ -107,11 +107,12 @@ describe("track tools you can hit", () => {
 });
 
 describe("one select style", () => {
-  const rules = [...theme.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, body]) => ({
-    selectors: selectors.split(",").map((each) => each.trim().split("\n").pop()!.trim()),
-    body,
-  }));
-  const selectClasses = [".track-sound", ".track-add", ".track-effects-menu"];
+  const uiSources = readdirSync(__dirname, { recursive: true, encoding: "utf8" })
+    .filter((path) => path.endsWith(".tsx") && !path.includes(".test."))
+    .map((path) => readFileSync(join(__dirname, path), "utf8"));
+  const selectClasses = uiSources.flatMap((source) =>
+    [...source.matchAll(/<select\b[^>]*?className="([^"]+)"/g)].flatMap(([, names]) => names.split(" ").map((name) => `.${name}`)),
+  );
   const looks = /\s(color|background[\w-]*|border[\w-]*|outline[\w-]*|appearance|-webkit-appearance|box-shadow):/;
   const namesASelect = (selector: string) => /(^|[\s>+~(])select\b/.test(selector) || selectClasses.some((name) => selector.includes(name));
   const theSelectRules = ["select", "select:hover", "select:focus-visible", "select:disabled"];
@@ -122,10 +123,10 @@ describe("one select style", () => {
     expect(declares("select", "background-color", "var\\(--surface-raised\\)")).toBe(true);
     expect(declares("select", "border", "1px solid var\\(--border\\)")).toBe(true);
     expect(declares("select", "border-radius", "6px")).toBe(true);
+    expect(/\sbackground-image:[^;]*var\(--text-muted\)/.test(rule("select"))).toBe(true);
   });
 
   it.each(themes)("draws its arrow in --text-muted at 3:1 or more against --surface-raised in the %s theme", (_, block) => {
-    expect(/\sbackground-image:[^;]*var\(--text-muted\)/.test(rule("select"))).toBe(true);
     expect(contrast(hexValue(block, "--text-muted"), hexValue(block, "--surface-raised"))).toBeGreaterThanOrEqual(3);
   });
 
@@ -146,8 +147,12 @@ describe("one select style", () => {
     },
   );
 
+  it("finds the classes the UI gives its selects", () => {
+    expect(selectClasses).toEqual(expect.arrayContaining([".track-sound", ".track-add", ".track-effects-menu"]));
+  });
+
   it("leaves no select a look of its own", () => {
-    const ownLooks = rules
+    const ownLooks = allRules()
       .filter(({ selectors }) => selectors.some(namesASelect) && !selectors.every((each) => theSelectRules.includes(each)))
       .filter(({ body }) => looks.test(body))
       .map(({ selectors }) => selectors.join(", "));

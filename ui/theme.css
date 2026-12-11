@@ -668,11 +668,6 @@ select:disabled {
   color: var(--note-proposed);
 }
 
-.track-kind {
-  font: inherit;
-  font-size: 12px;
-}
-
 .track-sound {
   flex: 1 1 auto;
   min-width: 0;
@@ -680,6 +675,8 @@ select:disabled {
 
 .track-kind {
   flex: none;
+  font: inherit;
+  font-size: 12px;
 }
 
 .track-plugin-row,

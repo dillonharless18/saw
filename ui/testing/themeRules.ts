@@ -18,3 +18,9 @@ export const token = (selector: string, property: string) => {
   if (!found) throw new Error(`${selector} sets no ${property} token`);
   return found[1];
 };
+
+export const allRules = () =>
+  [...theme.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, body]) => ({
+    selectors: selectors.split(",").map((each) => each.trim().split("\n").pop()!.trim()),
+    body,
+  }));

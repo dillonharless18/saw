@@ -96,7 +96,7 @@ describe("a track that is not to see the others", () => {
 });
 
 describe("a track in the list", () => {
-  it("is an item of a list, with its name first, its effects under it, and its two switches as a group of their own", async () => {
+  it("is an item of a list, with its name alone first, its menus under it, and its two switches as a group of their own", async () => {
     await renderApp();
 
     const items = trackRows();
@@ -105,7 +105,7 @@ describe("a track in the list", () => {
     const nameLine = bass.firstElementChild;
     expect(nameLine?.firstElementChild?.textContent).toBe("Bass");
     expect(nameLine?.firstElementChild?.className).toContain("track");
-    expect(within(nameLine as HTMLElement).getByRole("combobox", { name: "Bass: sound" })).toBeTruthy();
+    expect(within(nameLine as HTMLElement).queryByRole("combobox")).toBeNull();
     const switches = within(bass).getByRole("group", { name: "Bass: other tracks\u2019 notes" });
     expect(within(switches).getAllByRole("button").map((each) => each.textContent)).toEqual(["On others", "Others here"]);
     expect(nameLine?.contains(switches)).toBe(false);
@@ -116,7 +116,7 @@ describe("a track in the list", () => {
     expect(clipsOverview.previousElementSibling).toBe(effects);
     expect(mix.previousElementSibling).toBe(clipsOverview);
     expect(switches.parentElement?.previousElementSibling).toBe(mix);
-    expect(within(switches.parentElement as HTMLElement).getByRole("button", { name: "Rename Bass" })).toBeTruthy();
+    expect(within(switches.parentElement as HTMLElement).getByRole("button", { name: "Delete Bass" })).toBeTruthy();
   });
 
   it("has its name and its tools, and no switches, in a project with one track", async () => {
@@ -125,7 +125,7 @@ describe("a track in the list", () => {
     const [only] = trackRows();
     expect(only.firstElementChild?.firstElementChild?.textContent).toBe("Synth");
     expect(within(only).queryByRole("group", { name: /other tracks/ })).toBeNull();
-    expect(within(only).getByRole("button", { name: "Rename Synth" })).toBeTruthy();
+    expect(within(only).getByRole("button", { name: "Duplicate Synth" })).toBeTruthy();
   });
 });
 

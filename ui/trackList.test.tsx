@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { overviewBlock as blockIn, overviewOf } from "./testing/clipsOverview";
 import { clipOverBars, emptyProject, MASTER_AT_REST, REST_VOLUME, REVERB_AT_REST, SOUNDS, track } from "./testing/fakeBridge";
+import { AUDIO } from "./bridge";
 import { TrackList, type TrackListProps } from "./TrackList";
 
 afterEach(cleanup);
@@ -51,6 +52,68 @@ function renderList(props: Partial<TrackListProps> = {}) {
 
 const rowOf = (name: string) => screen.getByRole("button", { name }).closest("li") as HTMLElement;
 const inRow = (name: string) => within(rowOf(name));
+const lineOf = (element: Element) => element.closest("li > *") as HTMLElement;
+const comesBefore = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+async function renameFromKeys(name: string) {
+  screen.getByRole("button", { name }).focus();
+  await userEvent.setup().keyboard("{F2}");
+}
+
+describe("one track's block", () => {
+  it("heads the track with its name alone on the first line", () => {
+    renderList({ proposed: [BASS] });
+
+    const head = rowOf("Bass").firstElementChild as HTMLElement;
+    expect(head.className).toBe("track-head");
+    expect(within(head).getAllByRole("button").map((button) => button.textContent)).toEqual(["Bass"]);
+    expect(within(head).queryByRole("combobox")).toBeNull();
+  });
+
+  it("puts the sound menu and the Effects menu together on the next line", () => {
+    renderList();
+
+    const sound = inRow("Bass").getByRole("combobox", { name: "Bass: sound" });
+    const effects = inRow("Bass").getByRole("combobox", { name: "Bass: add an effect" });
+    expect(lineOf(sound)).toBe(lineOf(effects));
+    expect(lineOf(sound).className).toBe("track-menus");
+    expect(lineOf(sound).previousElementSibling?.className).toBe("track-head");
+  });
+
+  it("puts an audio track's kind on that line in place of the sound menu", () => {
+    renderList({ tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { sound: AUDIO })] });
+
+    const effects = inRow("Bass").getByRole("combobox", { name: "Bass: add an effect" });
+    expect(lineOf(effects).textContent).toContain("Audio");
+  });
+
+  it("puts M and S with the Vol, Pan and Send sliders, each after the slider it sits beside", () => {
+    renderList();
+    const mix = within(screen.getByRole("group", { name: "Bass: mix" }));
+
+    const volume = mix.getByRole("slider", { name: "Bass: volume" });
+    const mute = mix.getByRole("button", { name: "Bass: mute" });
+    const pan = mix.getByRole("slider", { name: "Bass: pan" });
+    const solo = mix.getByRole("button", { name: "Bass: solo" });
+    const send = mix.getByRole("slider", { name: "Bass: reverb send" });
+    expect(comesBefore(volume, mute) && comesBefore(mute, pan) && comesBefore(pan, solo) && comesBefore(solo, send)).toBe(true);
+  });
+
+  it("has no Rename button: the name renames on a double-click or F2", () => {
+    renderList();
+
+    expect(screen.queryByRole("button", { name: /^Rename/ })).toBeNull();
+  });
+
+  it("deletes with a trash can drawn for the pointer and named for screen readers", () => {
+    renderList();
+
+    const remove = inRow("Bass").getByRole("button", { name: "Delete Bass" });
+    const icon = remove.querySelector("svg");
+    expect(icon?.getAttribute("aria-hidden")).toBe("true");
+    expect(remove.textContent).toBe("");
+  });
+});
 
 describe("a track's row", () => {
   it("marks the track showing, and says what a click on each would do", () => {
@@ -60,10 +123,10 @@ describe("a track's row", () => {
     const bass = screen.getByRole("button", { name: "Bass" });
     expect(synth.className).toBe("track is-shown");
     expect(synth.getAttribute("aria-current")).toBe("true");
-    expect(synth.title).toBe("Synth is showing in the editor. Double-click to rename it.");
+    expect(synth.title).toBe("Synth is showing in the editor. Double-click or press F2 to rename it.");
     expect(bass.className).toBe("track");
     expect(bass.getAttribute("aria-current")).toBeNull();
-    expect(bass.title).toBe("Show Bass in the editor. Double-click to rename it.");
+    expect(bass.title).toBe("Show Bass in the editor. Double-click or press F2 to rename it.");
   });
 
   it("marks only the tracks the open proposal changes", () => {
@@ -169,12 +232,12 @@ describe("a track's row", () => {
     expect(onDelete.mock.calls).toEqual([[BASS]]);
   });
 
-  it("ends with Duplicate, Rename and Delete as track tools, Delete set apart", () => {
+  it("ends with Duplicate and Delete as track tools, Delete set apart", () => {
     renderList();
 
     const tools = Array.from(rowOf("Bass").querySelectorAll(".track-tool"));
-    expect(tools.map((tool) => tool.getAttribute("aria-label"))).toEqual(["Duplicate Bass", "Rename Bass", "Delete Bass"]);
-    expect(tools.map((tool) => tool.classList.contains("track-tool-apart"))).toEqual([false, false, true]);
+    expect(tools.map((tool) => tool.getAttribute("aria-label"))).toEqual(["Duplicate Bass", "Delete Bass"]);
+    expect(tools.map((tool) => tool.classList.contains("track-tool-apart"))).toEqual([false, true]);
   });
 
   it("ignores the second click of a double-click on Duplicate and on Delete", () => {
@@ -201,7 +264,7 @@ describe("a track's row", () => {
 });
 
 describe("renaming a track from its row", () => {
-  it("opens the name on a double-click or the rename button, putting the tools away", async () => {
+  it("opens the name on a double-click, putting the tools away", async () => {
     renderList();
     const user = userEvent.setup();
 
@@ -211,16 +274,36 @@ describe("renaming a track from its row", () => {
     expect(box.value).toBe("Bass");
     const row = box.closest("li") as HTMLElement;
     expect(within(row).queryByRole("button", { name: "Duplicate Bass" })).toBeNull();
-    expect(within(row).queryByRole("button", { name: "Rename Bass" })).toBeNull();
     expect(within(row).queryByRole("button", { name: "Delete Bass" })).toBeNull();
     expect(within(row).getByRole("button", { name: "Bass: mute" })).toBeTruthy();
+  });
+
+  it("opens the name on F2 while the name has the keyboard, and keeps the keyboard in the box", async () => {
+    const { onShow } = renderList();
+
+    await renameFromKeys("Bass");
+
+    const box = screen.getByRole("textbox", { name: "Track name" }) as HTMLInputElement;
+    expect(box.value).toBe("Bass");
+    expect(document.activeElement).toBe(box);
+    expect(onShow).not.toHaveBeenCalled();
+  });
+
+  it("still shows the track on Enter, without opening its name", async () => {
+    const { onShow } = renderList();
+    screen.getByRole("button", { name: "Bass" }).focus();
+
+    await userEvent.setup().keyboard("{Enter}");
+
+    expect(onShow.mock.calls).toEqual([[BASS]]);
+    expect(screen.queryByRole("textbox", { name: "Track name" })).toBeNull();
   });
 
   it("asks for a new name, and closes once it is taken", async () => {
     const { onRename } = renderList();
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: "Rename Bass" }));
+    await renameFromKeys("Bass");
     await user.clear(screen.getByRole("textbox", { name: "Track name" }));
     await user.keyboard("Low end{Enter}");
 
@@ -232,11 +315,11 @@ describe("renaming a track from its row", () => {
     const { onRename } = renderList();
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: "Rename Bass" }));
+    await renameFromKeys("Bass");
     await user.type(screen.getByRole("textbox", { name: "Track name" }), " {Enter}");
     expect(screen.queryByRole("textbox", { name: "Track name" })).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Rename Bass" }));
+    await renameFromKeys("Bass");
     await user.type(screen.getByRole("textbox", { name: "Track name" }), "x{Escape}");
     expect(screen.queryByRole("textbox", { name: "Track name" })).toBeNull();
     expect(onRename).not.toHaveBeenCalled();
@@ -247,7 +330,7 @@ describe("renaming a track from its row", () => {
     renderList({ onRename });
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: "Rename Bass" }));
+    await renameFromKeys("Bass");
     await user.type(screen.getByRole("textbox", { name: "Track name" }), "!{Enter}");
 
     const box = screen.getByRole("textbox", { name: "Track name" });
@@ -257,9 +340,8 @@ describe("renaming a track from its row", () => {
 
   it("does not take an Enter that settles a character being composed as the end of the name", async () => {
     const { onRename } = renderList();
-    const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: "Rename Bass" }));
+    await renameFromKeys("Bass");
     const box = screen.getByRole("textbox", { name: "Track name" });
     fireEvent.keyDown(box, { key: "Enter", keyCode: 229 });
     fireEvent.keyDown(box, { key: "Enter", isComposing: true });
@@ -274,7 +356,7 @@ describe("renaming a track from its row", () => {
     renderList({ onRename });
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: "Rename Bass" }));
+    await renameFromKeys("Bass");
     const box = screen.getByRole("textbox", { name: "Track name" });
     await user.type(box, "!");
     fireEvent.keyDown(box, { key: "Enter" });

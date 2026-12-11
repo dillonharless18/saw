@@ -24,7 +24,7 @@ import { MOST_GLIDE_MS } from "./model/toolRequests";
 import { clickGivingKeysBack, choiceGivingKeysBack } from "./givingKeysBack";
 import { NameBox, renamedUnlessKept } from "./NameBox";
 import { NumberField } from "./NumberField";
-import { TrackEffects, type EffectActions } from "./TrackEffects";
+import { EffectsList, EffectsMenu, type EffectActions } from "./TrackEffects";
 import { TrackPlugin } from "./TrackPlugin";
 import { RESCAN_PLUGINS, choiceOf, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
 import { SILENT_UNTIL_ITS_FILE_IS_BACK, overviewBlocks, placedClipName, type ClipBlock } from "./pianoRoll/clipBlocks";
@@ -101,7 +101,9 @@ function Switch({ label, owner, fullName, on, title, overruled = false, onFlip }
 const NOTHING_CHOSEN = "";
 
 const showTitle = (name: string, isShown: boolean) =>
-  `${isShown ? `${name} is showing in the editor` : `Show ${name} in the editor`}. Double-click to rename it.`;
+  `${isShown ? `${name} is showing in the editor` : `Show ${name} in the editor`}. Double-click or press F2 to rename it.`;
+
+const RENAME_KEY = "F2";
 
 const muteTitle = ({ name, muted }: TrackView) => (muted ? `${name} is muted. Click to hear it again.` : `Mute ${name}.`);
 
@@ -171,6 +173,11 @@ function TrackName({ track, isShown, isRenaming, onShow, onStartRename, onRename
       title={showTitle(track.name, isShown)}
       onClick={clickGivingKeysBack(onShow)}
       onDoubleClick={onStartRename}
+      onKeyDown={(event) => {
+        if (event.key !== RENAME_KEY) return;
+        event.preventDefault();
+        onStartRename();
+      }}
     >
       {track.name}
     </button>
@@ -183,10 +190,13 @@ function TrackHead({ track, isProposed, sounds, plugins, onSound, onGlide, onOpe
       <div className="track-head">
         <TrackName track={track} {...naming} />
         {isProposed && <ProposedMark track={track} />}
+      </div>
+      <div className="track-menus">
         <TrackSound track={track} sounds={sounds} plugins={plugins} onSound={onSound} />
+        <EffectsMenu track={track} plugins={plugins} onEffect={effectActions.onEffect} />
       </div>
       <TrackPlugin track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} />
-      <TrackEffects track={track} plugins={plugins} effectActions={effectActions} />
+      <EffectsList track={track} plugins={plugins} effectActions={effectActions} />
       {playsOneNoteAtATime(track, sounds) && <GlideField track={track} onGlide={onGlide} />}
     </>
   );
@@ -329,20 +339,6 @@ function TrackMix({ track, restVolume, playheadTick, onTrackSetting, sliders }: 
   const setBy = ({ byCurve }: Followed, setting: string) => (byCurve ? curveSetsIt(`${track.name}\u2019s ${setting}`) : undefined);
   return (
     <div className="track-mix" role="group" aria-label={`${track.name}: mix`}>
-      <Switch
-        label="M"
-        fullName={`${track.name}: mute`}
-        on={track.muted}
-        title={muteTitle(track)}
-        onFlip={() => onTrackSetting(track.id, { type: "muted", on: !track.muted })}
-      />
-      <Switch
-        label="S"
-        fullName={`${track.name}: solo`}
-        on={track.soloed}
-        title={soloTitle(track)}
-        onFlip={() => onTrackSetting(track.id, { type: "soloed", on: !track.soloed })}
-      />
       <Fader
         name={`${track.name}: volume`}
         label="Vol"
@@ -351,6 +347,13 @@ function TrackMix({ track, restVolume, playheadTick, onTrackSetting, sliders }: 
         volume={volume.value}
         restVolume={restVolume}
         onVolume={(volume) => onTrackSetting(track.id, { type: "volume", volume })}
+      />
+      <Switch
+        label="M"
+        fullName={`${track.name}: mute`}
+        on={track.muted}
+        title={muteTitle(track)}
+        onFlip={() => onTrackSetting(track.id, { type: "muted", on: !track.muted })}
       />
       <div className="track-pan">
         <Slider
@@ -368,6 +371,13 @@ function TrackMix({ track, restVolume, playheadTick, onTrackSetting, sliders }: 
           onDragEnd={sliders.onDragEnd}
         />
       </div>
+      <Switch
+        label="S"
+        fullName={`${track.name}: solo`}
+        on={track.soloed}
+        title={soloTitle(track)}
+        onFlip={() => onTrackSetting(track.id, { type: "soloed", on: !track.soloed })}
+      />
       <div className="track-send">
         <Slider
           name={`${track.name}: reverb send`}
@@ -421,12 +431,11 @@ interface RowToolsProps {
   name: string;
   several: boolean;
   onDuplicate(): void;
-  onStartRename(): void;
   onDelete(): void;
 }
 
 interface TrackToolProps {
-  glyph: string;
+  glyph: React.ReactNode;
   label: string;
   title: string;
   disabled?: boolean;
@@ -449,7 +458,15 @@ function TrackTool({ glyph, label, title, disabled, apart, onClick }: TrackToolP
   );
 }
 
-function RowTools({ name, several, onDuplicate, onStartRename, onDelete }: RowToolsProps) {
+function TrashCan() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2.5 4h11M6 4V2.5h4V4M3.75 4l.75 9.5h7l.75-9.5M6.5 6.5v4.5M9.5 6.5v4.5" />
+    </svg>
+  );
+}
+
+function RowTools({ name, several, onDuplicate, onDelete }: RowToolsProps) {
   return (
     <>
       <TrackTool
@@ -458,8 +475,7 @@ function RowTools({ name, several, onDuplicate, onStartRename, onDelete }: RowTo
         title={`Duplicate ${name}: a copy with the same notes, straight after it. \u2318Z takes it away.`}
         onClick={onSingleClick(onDuplicate)}
       />
-      <TrackTool glyph="✎" label={`Rename ${name}`} title={`Rename ${name}`} onClick={onStartRename} />
-      <TrackTool glyph="✕" label={`Delete ${name}`} title={deleteTitle(name, several)} disabled={!several} apart onClick={onSingleClick(onDelete)} />
+      <TrackTool glyph={<TrashCan />} label={`Delete ${name}`} title={deleteTitle(name, several)} disabled={!several} apart onClick={onSingleClick(onDelete)} />
     </>
   );
 }
@@ -520,7 +536,6 @@ function TrackRow({
             name={track.name}
             several={several}
             onDuplicate={() => onDuplicate(track.id)}
-            onStartRename={onStartRename}
             onDelete={() => onDelete(track.id)}
           />
         )}

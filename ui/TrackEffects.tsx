@@ -9,24 +9,13 @@ export interface EffectActions {
   onRemoveEffect(track: TrackView, place: number): void;
 }
 
-interface TrackEffectsProps {
+interface EffectsListProps {
   track: TrackView;
   plugins: PluginsView;
   effectActions: EffectActions;
 }
 
-export function TrackEffects({ track, plugins, effectActions }: TrackEffectsProps) {
-  return (
-    <>
-      <div className="track-effects-row">
-        <EffectsMenu track={track} plugins={plugins} onEffect={effectActions.onEffect} />
-      </div>
-      <EffectsList track={track} plugins={plugins} effectActions={effectActions} />
-    </>
-  );
-}
-
-export function EffectsList({ track, plugins, effectActions }: TrackEffectsProps) {
+export function EffectsList({ track, plugins, effectActions }: EffectsListProps) {
   const { onOpenEffect, onRemoveEffect } = effectActions;
   const effects = effectsOn(track, plugins);
   if (effects.length === 0) return null;
@@ -39,7 +28,7 @@ export function EffectsList({ track, plugins, effectActions }: TrackEffectsProps
   );
 }
 
-export function EffectsMenu({ track, plugins, onEffect }: Pick<TrackEffectsProps, "track" | "plugins"> & Pick<EffectActions, "onEffect">) {
+export function EffectsMenu({ track, plugins, onEffect }: Pick<EffectsListProps, "track" | "plugins"> & Pick<EffectActions, "onEffect">) {
   const line = effectsLine(plugins);
   return (
     <select

@@ -50,7 +50,6 @@ const trackList = () => screen.getByRole("navigation", { name: "Tracks" });
 const nameOf = (name: string) => within(trackList()).getByRole("button", { name });
 const names = () => [...trackList().querySelectorAll("button.track")].map((button) => button.textContent);
 const showing = () => within(trackList()).getByRole("button", { current: true }).textContent;
-const renameButton = (track: string) => within(trackList()).getByRole("button", { name: `Rename ${track}` });
 const deleteButton = (track: string) => within(trackList()).getByRole("button", { name: `Delete ${track}` }) as HTMLButtonElement;
 const nameBox = () => within(trackList()).queryByRole("textbox", { name: "Track name" }) as HTMLInputElement | null;
 const notice = () => screen.queryByRole("alert")?.textContent ?? null;
@@ -65,10 +64,11 @@ describe("renaming a track", () => {
     expect(document.activeElement).toBe(nameBox());
   });
 
-  it("opens it from the Rename button too", async () => {
+  it("opens it on F2 too, while the name has the keyboard", async () => {
     const { user } = await renderApp();
+    nameOf("Lead").focus();
 
-    await user.click(renameButton("Lead"));
+    await user.keyboard("{F2}");
 
     expect(nameBox()?.value).toBe("Lead");
   });
@@ -168,14 +168,13 @@ describe("renaming a track", () => {
     expect(names()).toEqual(["Synth", "Bass", "Lead"]);
   });
 
-  it("puts the track's Rename and Delete away while its name is open, so neither can cut across the typing", async () => {
+  it("puts the track's Delete away while its name is open, so it cannot cut across the typing", async () => {
     const { user } = await renderApp();
 
     await user.dblClick(nameOf("Bass"));
 
-    expect(within(trackList()).queryByRole("button", { name: "Rename Bass" })).toBeNull();
     expect(within(trackList()).queryByRole("button", { name: "Delete Bass" })).toBeNull();
-    expect(renameButton("Lead")).toBeTruthy();
+    expect(deleteButton("Lead")).toBeTruthy();
   });
 
   it("keeps the selected notes when the showing track's own name is double-clicked", async () => {

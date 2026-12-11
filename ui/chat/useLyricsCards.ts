@@ -8,8 +8,8 @@ import type { LyricsListActions } from "./LyricsList";
 type ChangeLyrics = (change: (cards: LyricsCard[]) => LyricsCard[]) => void;
 
 export interface LyricsCards {
-  kept(): LyricsCard[];
-  added(words: Lyrics): number;
+  cards(): LyricsCard[];
+  addCard(words: Lyrics): number;
   makeCurrent(id: number, words: Lyrics): void;
   editing: LyricsEditing;
   listActions: LyricsListActions;
@@ -23,12 +23,12 @@ export function useLyricsCards(lyrics: LyricsCard[], changeLyrics: ChangeLyrics,
   const lastId = useRef(0);
   const [listShown, setListShown] = useState(false);
 
-  const kept = useCallback(() => lyricsNow.current, []);
-  const added = useCallback(
+  const cards = useCallback(() => lyricsNow.current, []);
+  const addCard = useCallback(
     (words: Lyrics) => {
       const id = nextCardId(lyricsNow.current, lastId.current);
       lastId.current = id;
-      changeLyrics((cards) => [...cards, cardOf(id, Date.now(), words)]);
+      changeLyrics((all) => [...all, cardOf(id, Date.now(), words)]);
       return id;
     },
     [changeLyrics],
@@ -36,7 +36,7 @@ export function useLyricsCards(lyrics: LyricsCard[], changeLyrics: ChangeLyrics,
   const makeCurrent = useCallback(
     (id: number, words: Lyrics) => {
       const now = Date.now();
-      const madeCurrent = (cards: LyricsCard[]) => withCard(cards, id, (card) => withVersionMadeCurrent(card, words, now));
+      const madeCurrent = (all: LyricsCard[]) => withCard(all, id, (card) => withVersionMadeCurrent(card, words, now));
       lyricsNow.current = madeCurrent(lyricsNow.current);
       changeLyrics(madeCurrent);
     },
@@ -44,8 +44,8 @@ export function useLyricsCards(lyrics: LyricsCard[], changeLyrics: ChangeLyrics,
   );
   const editing = useMemo(
     (): LyricsEditing => ({
-      onEdit: (id, yours) => changeLyrics((cards) => withCard(cards, id, (card) => withYours(card, yours))),
-      onKeep: (id) => changeLyrics((cards) => withCard(cards, id, (card) => withVersionKept(card, Date.now()))),
+      onEdit: (id, yours) => changeLyrics((all) => withCard(all, id, (card) => withYours(card, yours))),
+      onKeep: (id) => changeLyrics((all) => withCard(all, id, (card) => withVersionKept(card, Date.now()))),
     }),
     [changeLyrics],
   );
@@ -55,5 +55,5 @@ export function useLyricsCards(lyrics: LyricsCard[], changeLyrics: ChangeLyrics,
     onClose: () => setListShown(false),
   };
 
-  return { kept, added, makeCurrent, editing, listActions, listShown, toggleList: () => setListShown((shown) => !shown) };
+  return { cards, addCard, makeCurrent, editing, listActions, listShown, toggleList: () => setListShown((shown) => !shown) };
 }

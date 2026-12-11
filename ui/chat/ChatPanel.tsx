@@ -259,7 +259,6 @@ export function ChatPanel({
   const appliedThisAnswer = useRef<SettingsChange[]>([]);
   const lyricsThisAnswer = useRef<number[]>([]);
   const lyricsCards = useLyricsCards(lyrics, changeLyrics, bridge);
-  const { added: lyricsAdded, makeCurrent: makeLyricsCurrent, kept: lyricsKept } = lyricsCards;
   const carded = useRef(new Set<number>());
   const selectedAsked = useRef<Selected>(NOTHING_SELECTED);
   const gridNow = useRef(grid);
@@ -297,12 +296,12 @@ export function ChatPanel({
       },
       onPicked: (project) => reportProject.current(project),
       onLyrics: (words) => {
-        lyricsThisAnswer.current = [...lyricsThisAnswer.current, lyricsAdded(words)];
+        lyricsThisAnswer.current = [...lyricsThisAnswer.current, lyricsCards.addCard(words)];
       },
-      lyricsKept,
-      onMakeLyricsCurrent: makeLyricsCurrent,
+      lyricsKept: lyricsCards.cards,
+      onMakeLyricsCurrent: lyricsCards.makeCurrent,
     });
-  }, [bridge, scales, sounds, lyricsAdded, lyricsKept, makeLyricsCurrent]);
+  }, [bridge, scales, sounds, lyricsCards.addCard, lyricsCards.cards, lyricsCards.makeCurrent]);
 
   const answering = pending !== null;
   const reportBusy = useRef(onBusy);
@@ -406,7 +405,7 @@ export function ChatPanel({
     setPending(NOTHING_YET);
     try {
       const told = await bridge.chatContext(selectedAsked.current, showing);
-      const context = questionContext({ told, grid: gridLabel(grid), inView, earlierOnScreen, lyrics: lyricsKept() });
+      const context = questionContext({ told, grid: gridLabel(grid), inView, earlierOnScreen, lyrics: lyricsCards.cards() });
       const setup = { provider, tools, system: SYSTEM_PROMPT };
       const result = await ask(setup, modelHistory.current, withContext(context, question), onEvent, signal);
       modelHistory.current = result.history;

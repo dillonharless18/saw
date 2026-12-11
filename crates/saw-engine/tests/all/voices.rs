@@ -213,6 +213,7 @@ fn waver(sound: Sound) -> f32 {
 }
 
 const SAXES_SMALLEST_TO_BIGGEST: [Sound; 3] = [Sound::AltoSax, Sound::TenorSax, Sound::BaritoneSax];
+const WOODWINDS: [Sound; 4] = [Sound::Flute, Sound::AltoSax, Sound::TenorSax, Sound::BaritoneSax];
 
 #[test]
 fn in_tune_is_under_a_fifth_of_a_semitone() {
@@ -335,7 +336,7 @@ fn the_saxes_are_darker_the_bigger_they_are() {
 fn the_flute_and_the_saxes_have_breath_in_them_and_the_synth_none() {
     let breath = |sound: Sound| breathiness(&a3_held(sound), A3_HZ);
 
-    for sound in [Sound::Flute, Sound::AltoSax, Sound::TenorSax, Sound::BaritoneSax] {
+    for sound in WOODWINDS {
         assert!(breath(sound) > CLEARLY * NO_BREATH, "{sound:?}: {}", breath(sound));
     }
     assert!(breath(Sound::Synth) < NO_BREATH, "the synth: {}", breath(Sound::Synth));
@@ -1113,4 +1114,5 @@ fn a_bass_track_with_a_glide_of_200_ms_is_still_between_the_two_notes_100_ms_in_
     let after_200_ms = pitch_hz(&heard[AFTER_IT..AFTER_IT + SECOND / 10], A3_HZ);
     assert!(in_tune(after_200_ms, A3_HZ), "after 200 ms it is A3 ({after_200_ms} Hz)");
 }
+
 

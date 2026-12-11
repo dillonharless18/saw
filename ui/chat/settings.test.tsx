@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import { toolParam } from "../model/claudeProvider";
 import type { ToolCall, ToolSpec } from "../model/provider";
+import { letTheAppRunItsEffects } from "../testing/appEffects";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge, emptyProject, settingsAsked } from "../testing/fakeBridge";
 import { comesBefore } from "../testing/comesBefore";
@@ -217,12 +218,14 @@ describe("a settings change Claude makes", () => {
     const { bridge, user } = await renderApp();
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
     await user.click(within(await card()).getByRole("button", { name: "Undo" }));
+    await within(await card()).findByText(/Undone/);
 
     bridge.respondHistory = () => ({ project: { ...project, lengthBars: 8, doneSteps: [1] }, notes: [] });
     await user.click(screen.getByLabelText("Piano roll"));
+    await letTheAppRunItsEffects();
     await user.keyboard("{Meta>}{Shift>}z{/Shift}{/Meta}");
 
-    expect(within(await card()).getByRole("button", { name: "Undo" })).toBeTruthy();
+    expect(await within(await card()).findByRole("button", { name: "Undo" })).toBeTruthy();
   });
 
   it("no longer offers Undo once something else has been done since", async () => {
@@ -235,7 +238,7 @@ describe("a settings change Claude makes", () => {
     await user.type(bars, "4{Enter}");
 
     const shown = await card();
-    expect(within(shown).queryByRole("button", { name: "Undo" })).toBeNull();
+    await waitFor(() => expect(within(shown).queryByRole("button", { name: "Undo" })).toBeNull());
     expect(within(shown).queryByText(/Undone/)).toBeNull();
     expect(within(shown).getByText("Length 2 → 8 bars")).toBeTruthy();
   });
@@ -246,8 +249,9 @@ describe("a settings change Claude makes", () => {
 
     bridge.respondHistory = () => ({ project: { ...project, redoStep: 1 }, notes: [] });
     await user.click(screen.getByLabelText("Piano roll"));
+    await letTheAppRunItsEffects();
     await user.keyboard("{Meta>}z{/Meta}");
-    expect(within(await card()).getByText(/Undone · ⇧⌘Z brings it back/)).toBeTruthy();
+    expect(await within(await card()).findByText(/Undone · ⇧⌘Z brings it back/)).toBeTruthy();
 
     bridge.respond = () => ({ project: { ...project, lengthBars: 4, doneSteps: [2] }, notes: [] });
     const bars = screen.getByLabelText("Bars");
@@ -255,7 +259,7 @@ describe("a settings change Claude makes", () => {
     await user.type(bars, "4{Enter}");
 
     const shown = await card();
-    expect(within(shown).getByText("Undone")).toBeTruthy();
+    await waitFor(() => expect(within(shown).getByText("Undone")).toBeTruthy());
     expect(within(shown).queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
@@ -280,7 +284,9 @@ describe("a settings change Claude makes", () => {
       asks(settingsCall("s1", { length_bars: 8 }), settingsCall("s2", { tempo_bpm: 90 })),
       stalls("Longer, and now slower"),
     ]);
-    await askClaude(user, "longer and slower", "Longer, and now slower");
+    await user.click(screen.getByLabelText("Ask Claude"));
+    await user.keyboard("longer and slower{Enter}");
+    await screen.findByText("Longer, and now slower");
 
     const [shown, ...more] = screen.getAllByRole("group", { name: "Project changed" });
     expect(more).toEqual([]);
@@ -307,7 +313,7 @@ describe("a settings change Claude makes", () => {
     const after = await card();
     const [longer, slower] = within(after).getAllByRole("list");
     expect(longer.classList.contains("is-undone")).toBe(false);
-    expect(slower.classList.contains("is-undone")).toBe(true);
+    await waitFor(() => expect(slower.classList.contains("is-undone")).toBe(true));
     expect(comesBefore(slower, await within(after).findByText("Undone · ⇧⌘Z brings it back"))).toBe(true);
   });
 

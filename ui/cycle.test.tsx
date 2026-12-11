@@ -1,4 +1,4 @@
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -55,7 +55,7 @@ describe("the cycle switch", () => {
     await user.click(cycleSwitch());
 
     expect(bridge.commands).toEqual([{ type: "setCycling", on: false }]);
-    expect(pressed()).toBe("false");
+    await waitFor(() => expect(pressed()).toBe("false"));
   });
 
   it("leaves ⌘C to copy the selected notes", async () => {

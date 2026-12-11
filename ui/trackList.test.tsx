@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -317,7 +317,7 @@ describe("renaming a track from its row", () => {
     await user.keyboard("Low end{Enter}");
 
     expect(onRename.mock.calls).toEqual([[BASS, "Low end"]]);
-    expect(screen.queryByRole("textbox", { name: "Track name" })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Track name" })).toBeNull());
   });
 
   it("does not ask for a name that is no different, or one given up with Escape", async () => {

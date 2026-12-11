@@ -4,7 +4,7 @@
 // Rust core, which keeps the setting (saved with the project, not an undo
 // step) and has the engine play each track at its level.
 
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -89,8 +89,8 @@ describe("mute and solo", () => {
 
     await user.click(muteButton("Bass"));
 
+    await waitFor(() => expect(isOn(muteButton("Bass"))).toBe(true));
     expect(bridge.trackSettingCalls).toEqual([{ trackId: BASS, setting: { type: "muted", on: true } }]);
-    expect(isOn(muteButton("Bass"))).toBe(true);
     expect(isOn(muteButton("Synth"))).toBe(false);
   });
 
@@ -98,10 +98,11 @@ describe("mute and solo", () => {
     const { bridge, user } = await renderApp();
 
     await user.click(muteButton("Bass"));
+    await waitFor(() => expect(isOn(muteButton("Bass"))).toBe(true));
     await user.click(muteButton("Bass"));
 
+    await waitFor(() => expect(isOn(muteButton("Bass"))).toBe(false));
     expect(bridge.trackSettingCalls.at(-1)).toEqual({ trackId: BASS, setting: { type: "muted", on: false } });
-    expect(isOn(muteButton("Bass"))).toBe(false);
   });
 
   it("solo a track, and several at once", async () => {
@@ -110,6 +111,7 @@ describe("mute and solo", () => {
     await user.click(soloButton("Synth"));
     await user.click(soloButton("Bass"));
 
+    await waitFor(() => expect([isOn(soloButton("Synth")), isOn(soloButton("Bass"))]).toEqual([true, true]));
     expect(bridge.trackSettingCalls).toEqual([
       { trackId: SYNTH, setting: { type: "soloed", on: true } },
       { trackId: BASS, setting: { type: "soloed", on: true } },
@@ -316,7 +318,7 @@ describe("mute, solo and volume as changes", () => {
 
     await user.click(muteButton("Bass"));
 
-    expect(shownAsEdited()).toBe(true);
+    await waitFor(() => expect(shownAsEdited()).toBe(true));
   });
 
   it("do not change which track is showing", async () => {
@@ -344,7 +346,7 @@ describe("mute, solo and volume as changes", () => {
 
     await user.click(muteButton("Bass"));
 
-    expect(screen.getByRole("alert").textContent).toBe("Could not change the track: there is no track 2");
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not change the track: there is no track 2");
     expect(isOn(muteButton("Bass"))).toBe(false);
   });
 });
@@ -361,12 +363,13 @@ describe("the switches for other tracks' notes", () => {
     await user.click(othersHere("Synth"));
     await user.click(allSwitch());
 
+    await waitFor(() => expect(isOn(allSwitch())).toBe(false));
     expect(bridge.trackSettingCalls).toEqual([
       { trackId: BASS, setting: { type: "shownOnOthers", on: false } },
       { trackId: SYNTH, setting: { type: "showsOthers", on: false } },
     ]);
     expect(bridge.othersShownCalls).toEqual([false]);
-    expect(shownAsEdited()).toBe(true);
+    await waitFor(() => expect(shownAsEdited()).toBe(true));
   });
 
   it("come with the project that is opened, as it was saved", async () => {

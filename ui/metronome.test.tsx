@@ -1,4 +1,4 @@
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -48,7 +48,7 @@ describe("the metronome switch", () => {
 
     expect(bridge.metronomeCalls).toEqual([true]);
     expect(bridge.commands).toEqual([]);
-    expect(pressed()).toBe("true");
+    await waitFor(() => expect(pressed()).toBe("true"));
   });
 
   it("says so when the switch is refused, and the button stays as it was", async () => {

@@ -113,10 +113,10 @@ describe("⌘A on a crowded track", () => {
     const bridge = createFakeBridge({ ...project, notes: crowd });
     await renderApp(bridge);
 
-    const started = performance.now();
+    const started = Date.now();
     await selectAll();
     await pressKey("Delete");
-    const took = performance.now() - started;
+    const took = Date.now() - started;
 
     expect(screen.getByText("20000 notes selected")).toBeTruthy();
     expect(bridge.commands).toEqual([{ type: "deleteNotes", notes: crowd.map(ref) }]);

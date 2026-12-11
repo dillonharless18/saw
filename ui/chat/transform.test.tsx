@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ModelEvent, ModelProvider, ToolCall } from "../model/provider";
+import { claudeHasAnswered } from "../testing/askClaude";
 import { createFakeBridge, KINDS_OF_CHANGE } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { click, high, low, onHigh, onLow, project, ref, useFixedRollSize } from "../testing/rollFixture";
@@ -139,6 +140,7 @@ describe("a transform Claude makes", () => {
     await click(canvas, onLow);
     await ask(user, "up a fifth");
     const card = await screen.findByRole("group", { name: "Proposed change" });
+    await claudeHasAnswered();
 
     await user.click(within(card).getByRole("button", { name: "Accept" }));
 

@@ -4,7 +4,7 @@
 // which owns the table of scales and works out which notes a key holds. The
 // fake offers three of the scales, which is enough to choose between.
 
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -124,14 +124,14 @@ describe("a project in a key", () => {
     const { bridge, user } = await renderApp();
     bridge.respond = () => ({ project: { ...inAMinor, doneSteps: [1] }, notes: [] });
     await user.selectOptions(keyMenu(), "A");
-    expect(scaleMenu()?.selectedOptions[0].textContent).toBe("Minor");
+    await waitFor(() => expect(scaleMenu()?.selectedOptions[0].textContent).toBe("Minor"));
 
     // The core undoes the step: no key again.
     bridge.respondHistory = () => ({ project: { ...project, redoStep: 1 }, notes: [] });
     await user.keyboard("{Meta>}z{/Meta}");
 
     expect(bridge.undoCalls).toBe(1);
-    expect(keyMenu().selectedOptions[0].textContent).toBe("None");
+    await waitFor(() => expect(keyMenu().selectedOptions[0].textContent).toBe("None"));
     expect(scaleMenu()).toBeNull();
   });
 });

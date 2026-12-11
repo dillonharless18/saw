@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ModelEvent, ModelProvider, ToolCall } from "../model/provider";
+import { letTheAppRunItsEffects } from "../testing/appEffects";
 import { askClaude } from "../testing/askClaude";
 import { answersOn, rowsOn } from "../testing/cardRows";
 import { createFakeBridge } from "../testing/fakeBridge";
@@ -50,11 +51,9 @@ const variationsPicked = (bridge: ReturnType<typeof createFakeBridge>) => bridge
 
 const chatBox = () => screen.findByLabelText("Ask Claude") as Promise<HTMLTextAreaElement>;
 
-const letTheAppTakeInTheNewState = () => act(async () => {});
-
 async function askForEdit(user: ReturnType<typeof userEvent.setup>) {
   await askClaude(user, "make this busier", "I doubled the rhythm in bar 1.");
-  return screen.findByRole("group", { name: "Proposed change" });
+  return screen.getByRole("group", { name: "Proposed change" });
 }
 
 describe("an edit Claude makes", () => {
@@ -282,7 +281,7 @@ describe("hearing the original or the proposal", () => {
     fireEvent.keyDown(window, { key: "a" });
     await waitFor(() => expect(hearing()).toMatch(/original/i));
     expect(within(card).getByRole("button", { name: "Original" }).getAttribute("aria-pressed")).toBe("true");
-    await letTheAppTakeInTheNewState();
+    await letTheAppRunItsEffects();
 
     fireEvent.keyDown(window, { key: "A" });
     await waitFor(() => expect(hearing()).toMatch(/proposal/i));
@@ -365,7 +364,7 @@ describe("variations", () => {
 
   async function askForVariations(user: ReturnType<typeof userEvent.setup>) {
     await askClaude(user, "give me 3 variations", "Here are three takes.");
-    return screen.findByRole("group", { name: "Proposed change" });
+    return screen.getByRole("group", { name: "Proposed change" });
   }
 
   const tabs = (card: HTMLElement) => within(card).getAllByRole("tab");
@@ -461,7 +460,7 @@ describe("variations", () => {
 
     fireEvent.keyDown(window, { key: "a" });
     await waitFor(() => expect(hearing()).toMatch(/original/));
-    await letTheAppTakeInTheNewState();
+    await letTheAppRunItsEffects();
     fireEvent.keyDown(window, { key: "1" });
     await waitFor(() => expect(hearing()).toMatch(/proposal/));
     expect(variationsPicked(bridge)).toEqual([0]);
@@ -675,8 +674,8 @@ describe("a proposal that is overtaken", () => {
 
     expect(bridge.commands).toHaveLength(1);
     expect(await within(card).findByText(/Discarded/)).toBeTruthy();
+    await letTheAppRunItsEffects();
     fireEvent.keyDown(window, { key: "Enter" });
-    await act(async () => {});
     expect(bridge.acceptCalls).toEqual([]);
   });
 

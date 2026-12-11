@@ -4,7 +4,7 @@
 // play the Rust core, which owns the rules for a track's name and takes a
 // deleted track's notes with it.
 
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -84,9 +84,9 @@ describe("renaming a track", () => {
     await user.clear(nameBox()!);
     await user.keyboard("Sub{Enter}");
 
+    await waitFor(() => expect(names()).toEqual(["Synth", "Sub", "Lead"]));
     expect(bridge.commands).toEqual([{ type: "renameTrack", trackId: BASS, name: "Sub" }]);
     expect(nameBox()).toBeNull();
-    expect(names()).toEqual(["Synth", "Sub", "Lead"]);
   });
 
   it("keeps what was typed when the box is left", async () => {
@@ -131,7 +131,7 @@ describe("renaming a track", () => {
 
     await user.keyboard("Synth{Enter}");
 
-    expect(notice()).toBe('Could not rename the track: there is already a track called "Synth"');
+    await waitFor(() => expect(notice()).toBe('Could not rename the track: there is already a track called "Synth"'));
     // Still open, to be put right; Escape gives the old name back.
     expect(nameBox()?.value).toBe("Synth");
     expect(document.activeElement).toBe(nameBox());
@@ -150,7 +150,7 @@ describe("renaming a track", () => {
     await user.keyboard("{Enter}");
 
     expect(bridge.commands).toEqual([{ type: "renameTrack", trackId: BASS, name: "" }]);
-    expect(notice()).toBe("Could not rename the track: a track needs a name");
+    await waitFor(() => expect(notice()).toBe("Could not rename the track: a track needs a name"));
   });
 
   it("is undone like any other edit, and the list follows", async () => {
@@ -160,12 +160,13 @@ describe("renaming a track", () => {
     await user.dblClick(nameOf("Bass"));
     await user.clear(nameBox()!);
     await user.keyboard("Sub{Enter}");
+    await waitFor(() => expect(names()).toEqual(["Synth", "Sub", "Lead"]));
     bridge.respondHistory = () => ({ project: { ...threeTracks, redoStep: 1 }, notes: [] });
 
     await pressKey("z", { metaKey: true }, document.activeElement ?? undefined);
 
+    await waitFor(() => expect(names()).toEqual(["Synth", "Bass", "Lead"]));
     expect(bridge.undoCalls).toBe(1);
-    expect(names()).toEqual(["Synth", "Bass", "Lead"]);
   });
 
   it("puts the track's Delete away while its name is open, so it cannot cut across the typing", async () => {
@@ -217,8 +218,8 @@ describe("deleting a track", () => {
 
     await user.click(deleteButton("Lead"));
 
+    await waitFor(() => expect(names()).toEqual(["Synth", "Bass"]));
     expect(bridge.commands).toEqual([{ type: "removeTrack", trackId: LEAD }]);
-    expect(names()).toEqual(["Synth", "Bass"]);
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
@@ -229,7 +230,7 @@ describe("deleting a track", () => {
 
     await user.click(deleteButton("Bass"));
 
-    expect(showing()).toBe("Lead");
+    await waitFor(() => expect(showing()).toBe("Lead"));
   });
 
   it("shows the track before it, when the one deleted was last and showing", async () => {
@@ -239,7 +240,7 @@ describe("deleting a track", () => {
 
     await user.click(deleteButton("Lead"));
 
-    expect(showing()).toBe("Bass");
+    await waitFor(() => expect(showing()).toBe("Bass"));
   });
 
   it("leaves the showing track showing when another is deleted", async () => {
@@ -249,6 +250,7 @@ describe("deleting a track", () => {
 
     await user.click(deleteButton("Synth"));
 
+    await waitFor(() => expect(names()).toEqual(["Bass", "Lead"]));
     expect(showing()).toBe("Lead");
   });
 
@@ -256,13 +258,14 @@ describe("deleting a track", () => {
     const { bridge, user } = await renderApp();
     bridge.respond = () => ({ project: without(BASS), notes: [] });
     await user.click(deleteButton("Bass"));
+    await waitFor(() => expect(names()).toEqual(["Synth", "Lead"]));
     expect(showing()).toBe("Synth");
     // The core undoes step 1: the track is back, and its note with it.
     bridge.respondHistory = () => ({ project: { ...threeTracks, redoStep: 1 }, notes: [ref(bassNote)] });
 
     await pressKey("z", { metaKey: true });
 
-    expect(names()).toEqual(["Synth", "Bass", "Lead"]);
+    await waitFor(() => expect(names()).toEqual(["Synth", "Bass", "Lead"]));
     expect(showing()).toBe("Bass");
   });
 
@@ -270,11 +273,12 @@ describe("deleting a track", () => {
     const { bridge, user } = await renderApp();
     bridge.respond = () => ({ project: without(LEAD), notes: [] });
     await user.click(deleteButton("Lead"));
+    await waitFor(() => expect(names()).toEqual(["Synth", "Bass"]));
     bridge.respondHistory = () => ({ project: { ...threeTracks, redoStep: 1 }, notes: [] });
 
     await pressKey("z", { metaKey: true });
 
-    expect(showing()).toBe("Lead");
+    await waitFor(() => expect(showing()).toBe("Lead"));
   });
 
   it("shows the same neighbour when the delete is undone and then done again", async () => {
@@ -282,15 +286,16 @@ describe("deleting a track", () => {
     await user.click(nameOf("Bass"));
     bridge.respond = () => ({ project: without(BASS), notes: [] });
     await user.click(deleteButton("Bass"));
+    await waitFor(() => expect(names()).toEqual(["Synth", "Lead"]));
     bridge.respondHistory = () => ({ project: { ...threeTracks, redoStep: 1 }, notes: [ref(bassNote)] });
     await pressKey("z", { metaKey: true });
-    expect(showing()).toBe("Bass");
+    await waitFor(() => expect(showing()).toBe("Bass"));
     // The core redoes the delete.
     bridge.respondHistory = () => ({ project: without(BASS), notes: [] });
 
     await pressKey("z", { metaKey: true, shiftKey: true });
 
-    expect(showing()).toBe("Lead");
+    await waitFor(() => expect(showing()).toBe("Lead"));
   });
 
   it("says what was deleted and that it can be undone, until the next change", async () => {
@@ -298,10 +303,11 @@ describe("deleting a track", () => {
     bridge.respond = () => ({ project: without(LEAD), notes: [] });
 
     await user.click(deleteButton("Lead"));
-    expect(notice()).toBe("Deleted \u201cLead\u201d. \u2318Z brings it back.");
+    await waitFor(() => expect(notice()).toBe("Deleted \u201cLead\u201d. \u2318Z brings it back."));
 
     bridge.respondHistory = () => ({ project: { ...threeTracks, redoStep: 1 }, notes: [] });
     await pressKey("z", { metaKey: true });
+    await waitFor(() => expect(names()).toEqual(["Synth", "Bass", "Lead"]));
     expect(notice()).toBeNull();
   });
 
@@ -329,7 +335,7 @@ describe("deleting a track", () => {
 
     await user.click(deleteButton("Bass"));
 
-    expect(notice()).toBe("Could not delete the track: a project keeps at least one track");
+    await waitFor(() => expect(notice()).toBe("Could not delete the track: a project keeps at least one track"));
     expect(names()).toEqual(["Synth", "Bass", "Lead"]);
   });
 

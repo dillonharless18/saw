@@ -1,16 +1,14 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import type { EditCommand, ProjectView, Sound, TrackView } from "./bridge";
-import { runOutEverySchedulerSliceAtOnce } from "./testing/busyScheduler";
 import { createFakeBridge, emptyProject, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
 import { pressKey } from "./testing/rollFixture";
 import { createScriptedProvider } from "./testing/scriptedProvider";
 
-beforeEach(runOutEverySchedulerSliceAtOnce);
 afterEach(cleanup);
 
 const SYNTH = 1;

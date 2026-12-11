@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -101,7 +101,7 @@ describe("⇧⌘D", () => {
 
     await pressDictationKey(user);
     expect(document.activeElement).toBe(chatBox());
-    expect(listening()).toBe(true);
+    await waitFor(() => expect(listening()).toBe(true));
     await hear(bridge, "make it louder");
 
     await pressDictationKey(user);
@@ -115,7 +115,7 @@ describe("⇧⌘D", () => {
 
     await user.keyboard("{Shift>}{Meta>}{D>3/}{/Meta}{/Shift}");
 
-    expect(listening()).toBe(true);
+    await waitFor(() => expect(listening()).toBe(true));
     expect(bridge.dictationStarts).toBe(1);
     expect(bridge.dictationStops).toBe(0);
   });
@@ -136,7 +136,7 @@ describe("⇧⌘D", () => {
     await pressDictationKey(user);
 
     expect(listening()).toBe(false);
-    expect(screen.getByRole("alert").textContent).toBe(NOT_WHILE_RECORDING);
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(NOT_WHILE_RECORDING));
   });
 
   it("is named by the hint line and the mic button's tooltip, before and while listening", async () => {

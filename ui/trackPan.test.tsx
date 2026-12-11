@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -115,7 +115,7 @@ describe("dragging a pan slider", () => {
     await user.keyboard("{Meta>}z{/Meta}");
 
     expect(bridge.undoCalls).toBe(1);
-    expect(readout()).toBe("C");
+    await waitFor(() => expect(readout()).toBe("C"));
   });
 });
 

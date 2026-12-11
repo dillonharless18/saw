@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -135,7 +135,7 @@ describe("clearing the curve", () => {
 
     await user.keyboard("{Meta>}z{/Meta}");
 
-    expect(shown("Synth: volume")).toBe(80);
+    await waitFor(() => expect(shown("Synth: volume")).toBe(80));
     expect(slider("Synth: volume").getAttribute("aria-readonly")).toBeNull();
     expect(slider("Synth: volume").getAttribute("title")).toBe("Synth’s volume: all the way up is as written. Option-click to put it back there.");
     await dragAcross("Synth: volume");

@@ -1,10 +1,11 @@
-import { act, cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import type { NoteView, ProjectView, TrackView } from "./bridge";
 import type { ToolCall } from "./model/provider";
+import { letTheAppRunItsEffects } from "./testing/appEffects";
 import { rowsOn } from "./testing/cardRows";
 import { createFakeBridge, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
@@ -79,8 +80,8 @@ describe("adding a track", () => {
 
     await addSynthFromTheAddTrackMenu(user);
 
+    await waitFor(() => expect(showing()).toBe("Synth 2"));
     expect(bridge.addTrackCalls).toBe(1);
-    expect(showing()).toBe("Synth 2");
     expect(trackNamesInOrderNotTheirSwitches()).toEqual(["Synth", "Synth 2"]);
   });
 
@@ -102,7 +103,7 @@ describe("adding a track", () => {
 
     await addSynthFromTheAddTrackMenu(user);
 
-    expect(screen.getByRole("alert").textContent).toBe("Could not add a track: the project is full");
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not add a track: the project is full");
     expect(showing()).toBe("Synth");
   });
 });
@@ -193,10 +194,8 @@ describe("a selection never outlives its track being shown", () => {
     await user.keyboard("a bassline{Enter}");
     await screen.findByText("A bassline.");
     (document.activeElement as HTMLElement).blur();
-    const letTheAppBringTheProposalsTrackIntoView = () => act(async () => {});
-    await letTheAppBringTheProposalsTrackIntoView();
 
-    expect(showing()).toBe("Bass");
+    await waitFor(() => expect(showing()).toBe("Bass"));
     expect(selected()).toBeNull();
     await pressKey("Delete");
     await pressKey("q");
@@ -248,7 +247,7 @@ describe("a proposal for a track that is not showing", () => {
     await user.keyboard("a bassline{Enter}");
     await screen.findByText("A bassline.");
 
-    expect(showing()).toBe("Bass");
+    await waitFor(() => expect(showing()).toBe("Bass"));
   });
 });
 
@@ -276,14 +275,14 @@ describe("duplicating a track", () => {
 
     await user.click(row("Duplicate Bass"));
 
-    expect(trackNamesInOrderNotTheirSwitches()).toEqual(["Synth", "Bass", "Bass copy", "Lead"]);
+    await waitFor(() => expect(trackNamesInOrderNotTheirSwitches()).toEqual(["Synth", "Bass", "Bass copy", "Lead"]));
     expect(showing()).toBe("Bass copy");
   });
 
   it("goes back to the original, not to the track after it, when the duplicate is undone", async () => {
     const { bridge, user } = await renderThree();
     await user.click(row("Duplicate Bass"));
-    expect(showing()).toBe("Bass copy");
+    await waitFor(() => expect(showing()).toBe("Bass copy"));
     bridge.respondHistory = () => ({ project: { ...leadAfterTheBass, redoStep: 1 }, notes: [] });
 
     await pressKey("z", { metaKey: true });
@@ -307,6 +306,8 @@ describe("duplicating a track", () => {
     const { bridge, user } = await renderThree();
 
     await user.click(row("Duplicate Bass"));
+    await waitFor(() => expect(showing()).toBe("Bass copy"));
+    await letTheAppRunItsEffects();
     await user.keyboard("{Meta>}a{/Meta}{Delete}");
 
     const deleted = bridge.commands.at(-1) as { type: string; notes: { clipId: number; noteId: number }[] };
@@ -318,27 +319,28 @@ describe("duplicating a track", () => {
   it("shows the copy again when the duplicate is redone", async () => {
     const { bridge, user } = await renderThree();
     await user.click(row("Duplicate Bass"));
+    await waitFor(() => expect(showing()).toBe("Bass copy"));
     const duplicated = bridge.respondDuplicate(BASS).project;
     bridge.respondHistory = () => ({ project: { ...leadAfterTheBass, redoStep: 1 }, notes: [] });
     await pressKey("z", { metaKey: true });
-    expect(showing()).toBe("Bass");
+    await waitFor(() => expect(showing()).toBe("Bass"));
     bridge.respondHistory = () => ({ project: duplicated, notes: [] });
 
     await pressKey("z", { metaKey: true, shiftKey: true });
 
-    expect(showing()).toBe("Bass copy");
+    await waitFor(() => expect(showing()).toBe("Bass copy"));
   });
 
   it("shows the track after a copy that is deleted by hand as a new step, as for any track deleted", async () => {
     const { bridge, user } = await renderThree();
     await user.click(row("Duplicate Bass"));
-    expect(showing()).toBe("Bass copy");
+    await waitFor(() => expect(showing()).toBe("Bass copy"));
     const theCoreTakesTheCopyAwayAsANewStep = () => ({ project: { ...leadAfterTheBass, doneSteps: [1, 2] }, notes: [] });
     bridge.respond = theCoreTakesTheCopyAwayAsANewStep;
 
     await user.click(row("Delete Bass copy"));
 
-    expect(showing()).toBe("Lead");
+    await waitFor(() => expect(showing()).toBe("Lead"));
   });
 
   it("says why if the core refuses", async () => {
@@ -349,7 +351,7 @@ describe("duplicating a track", () => {
 
     await user.click(row("Duplicate Bass"));
 
-    expect(screen.getByRole("alert").textContent).toBe("Could not duplicate the track: the project is full");
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not duplicate the track: the project is full");
     expect(showing()).toBe("Synth");
   });
 });
@@ -380,7 +382,7 @@ describe("a proposal that changes several tracks", () => {
     await user.click(await screen.findByLabelText("Ask Claude"));
     await user.keyboard("a groove{Enter}");
     await screen.findByText("A groove.");
-    await act(async () => {});
+    await screen.findByRole("group", { name: "Proposed change" });
   }
 
   it("is one proposal, with every track it changes marked in the track list and the others not", async () => {
@@ -389,8 +391,8 @@ describe("a proposal that changes several tracks", () => {
 
     await ask(user);
 
+    await waitFor(() => expect(tracksMarkedAsChangedByTheProposal()).toEqual(["Bass", "Drums"]));
     expect(bridge.proposalsOpened).toBe(1);
-    expect(tracksMarkedAsChangedByTheProposal()).toEqual(["Bass", "Drums"]);
     expect(screen.getByRole("group", { name: "Proposed change" }).textContent).toContain("on 2 tracks");
   });
 
@@ -400,7 +402,7 @@ describe("a proposal that changes several tracks", () => {
 
     await ask(user);
 
-    expect(showing()).toBe("Drums");
+    await waitFor(() => expect(showing()).toBe("Drums"));
   });
 
   it("leaves the editor on the track showing when that is one it changes", async () => {
@@ -408,8 +410,8 @@ describe("a proposal that changes several tracks", () => {
 
     await ask(user);
 
+    await waitFor(() => expect(tracksMarkedAsChangedByTheProposal()).toEqual(["Synth", "Bass"]));
     expect(showing()).toBe("Synth");
-    expect(tracksMarkedAsChangedByTheProposal()).toEqual(["Synth", "Bass"]);
   });
 
   it("does not move the editor when another of its variations, changing other tracks, is chosen: the bass's mark goes and the bass stays showing", async () => {
@@ -423,13 +425,14 @@ describe("a proposal that changes several tracks", () => {
     await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
     const user = userEvent.setup();
     await ask(user);
+    await waitFor(() => expect(showing()).toBe("Drums"));
     expect(tracksMarkedAsChangedByTheProposal()).toEqual(["Bass", "Drums"]);
     await user.click(within(trackList()).getByRole("button", { name: "Bass" }));
+    await waitFor(() => expect(showing()).toBe("Bass"));
 
     await user.click(screen.getByRole("tab", { name: /2/ }));
-    await act(async () => {});
 
-    expect(tracksMarkedAsChangedByTheProposal()).toEqual(["Drums"]);
+    await waitFor(() => expect(tracksMarkedAsChangedByTheProposal()).toEqual(["Drums"]));
     expect(showing()).toBe("Bass");
   });
 
@@ -450,10 +453,9 @@ describe("a proposal that changes several tracks", () => {
     expect([pressed(rowPicks(card, "Drums")), pressed(rowPicks(card, "Bass"))]).toEqual([["1 busy"], ["1 busy"]]);
 
     await user.click(within(rowPicks(card, "Bass")).getByRole("button", { name: "2 sparse" }));
-    await act(async () => {});
 
+    await waitFor(() => expect([pressed(rowPicks(card, "Drums")), pressed(rowPicks(card, "Bass"))]).toEqual([["1 busy"], ["2 sparse"]]));
     expect(bridge.pickCalls).toEqual([{ trackId: BASS, index: 1 }]);
-    expect([pressed(rowPicks(card, "Drums")), pressed(rowPicks(card, "Bass"))]).toEqual([["1 busy"], ["2 sparse"]]);
     expect(tracksMarkedAsChangedByTheProposal()).toEqual(["Drums"]);
     expect(bridge.openProposal?.parts.map((part) => part.trackId)).toEqual([DRUMS]);
     expect(bridge.openProposal?.hearing).toBe("proposal");
@@ -464,7 +466,7 @@ describe("a proposal that changes several tracks", () => {
   it("accepts each track's picked part, and the card names no one variation when the picks differ", async () => {
     const { bridge, user, card } = await busyAndSparseOnDrumsAndBass();
     await user.click(within(rowPicks(card, "Drums")).getByRole("button", { name: "2 sparse" }));
-    await act(async () => {});
+    await waitFor(() => expect(pressed(rowPicks(card, "Drums"))).toEqual(["2 sparse"]));
 
     await user.click(within(card).getByRole("button", { name: "Accept" }));
 
@@ -476,25 +478,25 @@ describe("a proposal that changes several tracks", () => {
   it("picks one variation on every track from a tab, after rows were picked one by one", async () => {
     const { bridge, user, card } = await busyAndSparseOnDrumsAndBass();
     await user.click(within(rowPicks(card, "Drums")).getByRole("button", { name: "2 sparse" }));
-    await act(async () => {});
+    await waitFor(() => expect(pressed(rowPicks(card, "Drums"))).toEqual(["2 sparse"]));
 
     await user.click(within(card).getByRole("tab", { name: "1 busy" }));
-    await act(async () => {});
 
+    await waitFor(() => expect([pressed(rowPicks(card, "Drums")), pressed(rowPicks(card, "Bass"))]).toEqual([["1 busy"], ["1 busy"]]));
     expect(bridge.pickCalls).toEqual([
       { trackId: DRUMS, index: 1 },
       { trackId: null, index: 0 },
     ]);
-    expect([pressed(rowPicks(card, "Drums")), pressed(rowPicks(card, "Bass"))]).toEqual([["1 busy"], ["1 busy"]]);
   });
 
   it("loses its marks when it is rejected", async () => {
     const { user } = await askFor("Drums", "Bass");
     await ask(user);
+    await waitFor(() => expect(tracksMarkedAsChangedByTheProposal()).toEqual(["Bass", "Drums"]));
 
     await user.click(within(screen.getByRole("group", { name: "Proposed change" })).getByRole("button", { name: /Reject/ }));
 
-    expect(tracksMarkedAsChangedByTheProposal()).toEqual([]);
+    await waitFor(() => expect(tracksMarkedAsChangedByTheProposal()).toEqual([]));
   });
 
   it("gives each track's roll its own part of the proposal, and a track it does not change none, though it is still open to be answered there", () => {

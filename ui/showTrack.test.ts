@@ -186,9 +186,9 @@ describe("a crowded project", () => {
     const was = crowded();
     const now: ProjectView = { ...was, notes: [...was.notes, note(MANY_TRACKS, MANY_NOTES + 1)] };
     const timed = <T,>(work: () => T): [T, number] => {
-      const started = performance.now();
+      const started = Date.now();
       const done = work();
-      return [done, performance.now() - started];
+      return [done, Date.now() - started];
     };
 
     const [shown, shownIn] = timed(() => showTrack(was, 1));

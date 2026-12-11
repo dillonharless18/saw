@@ -149,7 +149,7 @@ describe("leaving a project with unsaved changes", () => {
       await waitFor(() => expect(bridge.quitCalls).toBe(quits));
       expect(bridge.callOffQuitCalls).toBe(callsOff);
       expect(bridge.saveCalls).toHaveLength(saves);
-      expect(prompt()).toBeNull();
+      await waitFor(() => expect(prompt()).toBeNull());
       cleanup();
     }
   });
@@ -578,7 +578,7 @@ describe("Save from the prompt in a saved project with unsaved music", () => {
     expect(alert.textContent).toBe("Something changed while saving. Save again.");
     expect(bridge.quitCalls).toBe(0);
     await untilShownAsEdited();
-    expect(tempo()).toBe("130");
+    await waitFor(() => expect(tempo()).toBe("130"));
     expect(bridge.chats[SAVED_AS]).toEqual(EARLIER);
 
     await answer(user, "Save");

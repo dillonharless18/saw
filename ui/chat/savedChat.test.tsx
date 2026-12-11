@@ -410,10 +410,10 @@ describe("a long saved conversation", () => {
     });
     await waitFor(() => expect(screen.getByText(`Change ${lines - 1}`)).toBeTruthy());
 
-    const started = performance.now();
+    const started = Date.now();
     await user.type(screen.getByLabelText("Ask Claude"), "can it be a bit slower");
     for (let tick = 0; tick < 30; tick++) act(() => bridge.emitPlayhead(tick * 96));
-    const took = performance.now() - started;
+    const took = Date.now() - started;
 
     expect(took).toBeLessThan(1_000);
   }, 60_000);

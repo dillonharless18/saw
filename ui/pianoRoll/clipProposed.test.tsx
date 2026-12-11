@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -57,7 +57,7 @@ describe("a clip Claude's proposal would make", () => {
 
     await user.click(within(screen.getByRole("group", { name: "Proposed change" })).getByRole("button", { name: /Reject/ }));
 
-    expect(proposedBlocks()).toEqual([]);
+    await waitFor(() => expect(proposedBlocks()).toEqual([]));
     expect(blocksInTheStrip().map((block) => block.getAttribute("aria-label"))).toEqual(["Verse, bar 1"]);
   });
 });

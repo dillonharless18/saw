@@ -43,7 +43,7 @@ describe("starting a new project", () => {
     await user.click(within(shown).getByRole("button", { name: "Create" }));
 
     expect(bridge.newProjectCalls).toEqual([{ numerator: 6, denominator: 8 }]);
-    expect(dialog()).toBeNull();
+    await waitFor(() => expect(dialog()).toBeNull());
     const emptyIn68 = ["6/8", "4", "120"];
     await waitFor(() => expect([meter(), field("Bars"), field("Tempo")]).toEqual(emptyIn68));
   });
@@ -75,7 +75,7 @@ describe("starting a new project", () => {
     await user.click(within(dialog()!).getByRole("button", { name: "New from demo" }));
 
     expect(bridge.demoCalls).toBe(1);
-    expect(dialog()).toBeNull();
+    await waitFor(() => expect(dialog()).toBeNull());
     await waitFor(() => expect(field("Tempo")).toBe("110"));
   });
 
@@ -108,7 +108,7 @@ describe("starting a new project", () => {
     await answerUnsavedPrompt(user, "Don't Save");
     await user.click(within(dialog()!).getByRole("button", { name: "Create" }));
 
-    expect(screen.queryByRole("status", { name: "Selected notes" })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("status", { name: "Selected notes" })).toBeNull());
     expect(screen.getByText("Stopped")).toBeTruthy();
     expect(screen.queryByText("Two notes, a D and an A.")).toBeNull();
     expect(screen.queryByText("what is here?")).toBeNull();

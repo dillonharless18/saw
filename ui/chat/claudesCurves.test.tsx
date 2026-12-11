@@ -1,4 +1,4 @@
-import { act, cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -73,7 +73,7 @@ describe("a curve Claude writes", () => {
     await user.click(within(shown).getByRole("button", { name: "Undo" }));
 
     expect(bridge.stepUndoCalls).toEqual([FIRST_STEP]);
-    expect(volumeSlider().getAttribute("aria-readonly")).toBeNull();
+    await waitFor(() => expect(volumeSlider().getAttribute("aria-readonly")).toBeNull());
     expect(within(await card()).getByText(/Undone/)).toBeTruthy();
   });
 

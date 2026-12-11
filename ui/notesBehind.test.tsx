@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -59,13 +59,13 @@ describe("the other tracks' notes", () => {
     const { user } = await renderApp();
 
     await user.click(allSwitch());
-    expect(isOn(allSwitch())).toBe(false);
+    await waitFor(() => expect(isOn(allSwitch())).toBe(false));
     expect(otherTracksNotesGivenToDrawBehind()).toBe(0);
     await showTrackNamed(user, "Bass");
     expect(otherTracksNotesGivenToDrawBehind()).toBe(0);
 
     await user.click(allSwitch());
-    expect(otherTracksNotesGivenToDrawBehind()).toBe(SYNTH_NOTES.length);
+    await waitFor(() => expect(otherTracksNotesGivenToDrawBehind()).toBe(SYNTH_NOTES.length));
   });
 });
 
@@ -75,7 +75,7 @@ describe("a track that is not to be seen from the others", () => {
 
     await user.click(onOthersSwitch("Bass"));
 
-    expect(isOn(onOthersSwitch("Bass"))).toBe(false);
+    await waitFor(() => expect(isOn(onOthersSwitch("Bass"))).toBe(false));
     expect(otherTracksNotesGivenToDrawBehind()).toBe(0);
     await showTrackNamed(user, "Bass");
     expect(otherTracksNotesGivenToDrawBehind()).toBe(SYNTH_NOTES.length);
@@ -88,7 +88,7 @@ describe("a track that is not to see the others", () => {
 
     await user.click(othersHereSwitch("Bass"));
 
-    expect(isOn(othersHereSwitch("Bass"))).toBe(false);
+    await waitFor(() => expect(isOn(othersHereSwitch("Bass"))).toBe(false));
     expect(otherTracksNotesGivenToDrawBehind()).toBe(BASS_NOTES.length);
     await showTrackNamed(user, "Bass");
     expect(otherTracksNotesGivenToDrawBehind()).toBe(0);
@@ -151,11 +151,11 @@ describe("the switches", () => {
     await user.click(allSwitch());
 
     for (const each of [onOthersSwitch("Bass"), othersHereSwitch("Bass")]) {
-      expect(each.className).toContain("is-overruled");
+      await waitFor(() => expect(each.className).toContain("is-overruled"));
       expect(each.title).toMatch(/Show other tracks/);
     }
     await user.click(allSwitch());
-    expect(onOthersSwitch("Bass").className).not.toContain("is-overruled");
+    await waitFor(() => expect(onOthersSwitch("Bass").className).not.toContain("is-overruled"));
   });
 
   it("can be worked from the keyboard: Space flips one without starting playback, and the keyboard stays on it", async () => {
@@ -173,10 +173,13 @@ describe("the switches", () => {
   it("keep each track's setting while the switch for all tracks is off", async () => {
     const { user } = await renderApp();
     await user.click(onOthersSwitch("Bass"));
+    await waitFor(() => expect(isOn(onOthersSwitch("Bass"))).toBe(false));
 
     await user.click(allSwitch());
+    await waitFor(() => expect(isOn(allSwitch())).toBe(false));
     await user.click(allSwitch());
 
+    await waitFor(() => expect(isOn(allSwitch())).toBe(true));
     expect(isOn(onOthersSwitch("Bass"))).toBe(false);
     expect(otherTracksNotesGivenToDrawBehind()).toBe(0);
   });

@@ -1,4 +1,4 @@
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -43,11 +43,11 @@ describe("the count-in switch", () => {
 
     await user.click(countInSwitch());
     expect(bridge.countInCalls).toEqual([false]);
-    expect(pressed()).toBe("false");
+    await waitFor(() => expect(pressed()).toBe("false"));
 
     await user.click(countInSwitch());
     expect(bridge.countInCalls).toEqual([false, true]);
-    expect(pressed()).toBe("true");
+    await waitFor(() => expect(pressed()).toBe("true"));
     expect(bridge.commands).toEqual([]);
   });
 
@@ -89,7 +89,7 @@ describe("R with the count-in switch", () => {
     const { bridge, user } = await renderApp();
     await user.click(countInSwitch());
 
-    expect(recordButton().title).toBe("Record what you play onto the track showing, at once (R)");
+    await waitFor(() => expect(recordButton().title).toBe("Record what you play onto the track showing, at once (R)"));
     await user.click(recordButton());
 
     expect(bridge.recordCountIns).toEqual([false]);

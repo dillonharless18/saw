@@ -1,10 +1,21 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import type userEvent from "@testing-library/user-event";
+import { expect } from "vitest";
+
+import { letTheAppRunItsEffects } from "./appEffects";
+
+const stopClaude = () => within(screen.getByRole("complementary", { name: "Chat" })).queryByRole("button", { name: "Stop" });
+
+export async function claudeHasAnswered() {
+  await waitFor(() => expect(stopClaude()).toBeNull());
+  await letTheAppRunItsEffects();
+}
 
 export async function askClaude(user: ReturnType<typeof userEvent.setup>, question: string, reply: string) {
   await user.click(await screen.findByLabelText("Ask Claude"));
   await user.keyboard(`${question}{Enter}`);
   await screen.findByText(reply);
+  await claudeHasAnswered();
 }
 
 export async function askClaudeAndLeaveTheBox(user: ReturnType<typeof userEvent.setup>, question: string, reply: string) {

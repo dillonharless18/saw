@@ -71,7 +71,7 @@ describe("a clip Claude splits", () => {
     await user.click(within(await card()).getByRole("button", { name: "Undo" }));
 
     expect(bridge.stepUndoCalls).toEqual([SPLIT_STEP]);
-    expect(within(await card()).getByText(/Undone/)).toBeTruthy();
+    expect(await within(await card()).findByText(/Undone/)).toBeTruthy();
   });
 
   it("is refused in the core's words, naming the bars, with no card", async () => {

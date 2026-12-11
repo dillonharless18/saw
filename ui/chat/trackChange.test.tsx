@@ -68,7 +68,7 @@ describe("a track Claude adds", () => {
 
     expect(bridge.stepUndoCalls).toEqual([FIRST_STEP]);
     const shown = await card();
-    expect(within(shown).queryByRole("button", { name: "Undo" })).toBeNull();
+    await waitFor(() => expect(within(shown).queryByRole("button", { name: "Undo" })).toBeNull());
     expect(within(shown).getByText(/Undone/)).toBeTruthy();
   });
 });
@@ -224,7 +224,7 @@ describe("a track Claude deletes", () => {
     await user.click(within(await card()).getByRole("button", { name: "Undo" }));
 
     expect(bridge.stepUndoCalls).toEqual([FIRST_STEP]);
-    expect(trackNames()).toEqual(["Synth", "Bass", "Lead"]);
+    await waitFor(() => expect(trackNames()).toEqual(["Synth", "Bass", "Lead"]));
     expect(showing()).toBe("Bass");
   });
 
@@ -237,7 +237,7 @@ describe("a track Claude deletes", () => {
 
     await user.click(within(await card()).getByRole("button", { name: "Undo" }));
 
-    expect(showing()).toBe("Synth");
+    await waitFor(() => expect(showing()).toBe("Synth"));
     expect(screen.queryByText("1 note selected")).toBeNull();
   });
 });

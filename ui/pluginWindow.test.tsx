@@ -73,7 +73,7 @@ describe("leaving a project that plays a plugin", () => {
 
     await waitFor(() => expect(unsavedPrompt()).not.toBeNull());
     expect(bridge.settleBeforeLeavingCalls).toBe(1);
-    expect(shownAsEdited()).toBe(true);
+    await waitFor(() => expect(shownAsEdited()).toBe(true));
     expect(newDialog()).toBeNull();
   });
 

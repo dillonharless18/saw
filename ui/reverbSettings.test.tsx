@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -104,7 +104,7 @@ describe.each(PARTS)("dragging the reverb's %s slider", (part) => {
     await user.keyboard("{Meta>}z{/Meta}");
 
     expect(bridge.undoCalls).toBe(1);
-    expect(position(part)).toBe(REVERB_AT_REST);
+    await waitFor(() => expect(position(part)).toBe(REVERB_AT_REST));
   });
 });
 

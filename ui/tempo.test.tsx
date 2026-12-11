@@ -1,7 +1,7 @@
 // Seam: the tempo, set by hand in the header, through the UI.
 // The bridge is faked at the IPC boundary; `respond` plays the Rust core.
 
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -77,6 +77,6 @@ describe("the Tempo field", () => {
     bridge.respondHistory = () => ({ project, notes: [] });
     await user.keyboard("{Meta>}z{/Meta}");
 
-    expect(tempo.value).toBe("120");
+    await waitFor(() => expect(tempo.value).toBe("120"));
   });
 });

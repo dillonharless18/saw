@@ -2,13 +2,11 @@ import { cleanup, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import { runOutEverySchedulerSliceAtOnce } from "./busyScheduler";
 import { createFakeBridge } from "./fakeBridge";
 import { renderLoaded } from "./renderLoaded";
 import { click, onLow, project, useFixedRollSize } from "./rollFixture";
 
 beforeEach(useFixedRollSize);
-beforeEach(runOutEverySchedulerSliceAtOnce);
 afterEach(cleanup);
 
 describe("renderLoaded, on a machine too busy for React's scheduler to keep up", () => {

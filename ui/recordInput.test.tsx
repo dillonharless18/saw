@@ -1,4 +1,4 @@
-import { act, cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -54,13 +54,13 @@ describe("the Keys/Voice switch", () => {
 
     await user.click(choice("Voice"));
     expect(bridge.recordInputCalls).toEqual(["voice"]);
-    expect(choice("Voice").getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() => expect(choice("Voice").getAttribute("aria-pressed")).toBe("true"));
     expect(await screen.findByRole("status", { name: "Microphone" })).toBeTruthy();
     expect(micStatus()).toBe("Built-in Microphone");
 
     await user.click(choice("Keys"));
     expect(bridge.recordInputCalls).toEqual(["voice", "keys"]);
-    expect(micStatus()).toBeNull();
+    await waitFor(() => expect(micStatus()).toBeNull());
   });
 
   it("names no mic when none is there", async () => {

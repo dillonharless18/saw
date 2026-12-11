@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -36,7 +36,7 @@ describe("the Snap to key switch", () => {
     expect(snapSwitch()).toBeNull();
 
     await user.click(within(screen.getByRole("group", { name: "Record from" })).getByRole("button", { name: "Voice" }));
-    expect(snapSwitch()).not.toBeNull();
+    await waitFor(() => expect(snapSwitch()).not.toBeNull());
     await user.click(row("Drums"));
     expect(snapSwitch()).toBeNull();
     await user.click(row("Vocals"));
@@ -49,11 +49,11 @@ describe("the Snap to key switch", () => {
 
     await user.click(snapSwitch()!);
     expect(bridge.keySnapCalls).toEqual([true]);
-    expect(snapSwitch()!.getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() => expect(snapSwitch()!.getAttribute("aria-pressed")).toBe("true"));
 
     await user.click(snapSwitch()!);
     expect(bridge.keySnapCalls).toEqual([true, false]);
-    expect(snapSwitch()!.getAttribute("aria-pressed")).toBe("false");
+    await waitFor(() => expect(snapSwitch()!.getAttribute("aria-pressed")).toBe("false"));
   });
 
   it("is greyed with 'Set a key first' when the project has no key", async () => {

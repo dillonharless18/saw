@@ -1,4 +1,4 @@
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -41,9 +41,9 @@ describe("the Snap switch", () => {
     await user.click(snapSwitch());
 
     expect(bridge.recordSnapCalls).toEqual([true]);
-    expect(pressed()).toBe("true");
+    await waitFor(() => expect(pressed()).toBe("true"));
     expect(snapSwitch().title).toBe("Snap on: each pass recorded lands its notes' starts on the Grid step");
-    expect(bridge.gridSteps).toEqual([SIXTEENTH]);
+    await waitFor(() => expect(bridge.gridSteps).toEqual([SIXTEENTH]));
     expect(bridge.commands).toEqual([]);
   });
 
@@ -71,7 +71,7 @@ describe("the Snap switch", () => {
     await user.click(snapSwitch());
 
     expect(bridge.recordSnapCalls).toEqual([false]);
-    expect(pressed()).toBe("false");
+    await waitFor(() => expect(pressed()).toBe("false"));
     expect(bridge.gridSteps).toEqual([SIXTEENTH]);
   });
 

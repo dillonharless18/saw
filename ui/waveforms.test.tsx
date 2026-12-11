@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -62,7 +62,7 @@ describe("waveforms on audio clips", () => {
   it("are drawn in the audio lane and on the clip's block, from peaks asked for once", async () => {
     const { bridge } = await showingVocals(withVocals([audioClip(1, "Vox", 1, TAKE)]));
 
-    expect(laneWaveforms()).toHaveLength(1);
+    await waitFor(() => expect(laneWaveforms()).toHaveLength(1));
     expect(laneWaveforms()[0]).toMatch(/^M0\.5 /);
     expect(blockWaveform(/^Vox/)).toMatch(/^M0\.5 /);
     expect(bridge.audioPeaksCalls).toEqual([TAKE]);
@@ -82,7 +82,7 @@ describe("waveforms on audio clips", () => {
   it("ask once for a file two clips play, and once for each other file", async () => {
     const { bridge } = await showingVocals(withVocals([audioClip(1, "Vox", 1, TAKE), audioClip(2, "Vox again", 2, TAKE), audioClip(3, "Backing", 3, OTHER_TAKE)]));
 
-    expect(laneWaveforms()).toHaveLength(3);
+    await waitFor(() => expect(laneWaveforms()).toHaveLength(3));
     expect([...bridge.audioPeaksCalls].sort()).toEqual([TAKE, OTHER_TAKE]);
   });
 
@@ -109,7 +109,7 @@ describe("waveforms on audio clips", () => {
     await user.click(tracks.getByRole("button", { name: "Vocals" }));
 
     expect(bridge.audioPeaksCalls).toEqual([TAKE, TAKE]);
-    expect(laneWaveforms()).toHaveLength(1);
+    await waitFor(() => expect(laneWaveforms()).toHaveLength(1));
   });
 
   it("are not drawn for a clip whose audio is missing", async () => {

@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -42,7 +42,7 @@ describe("an audio track", () => {
     await user.selectOptions(addMenu(), "Audio");
 
     expect(bridge.addTrackSounds).toEqual(["audio"]);
-    expect(showing()).toBe("Audio");
+    await waitFor(() => expect(showing()).toBe("Audio"));
     expect(screen.getByRole("region", { name: "Audio lane" })).toBeTruthy();
     expect(screen.queryByLabelText("Piano roll")).toBeNull();
     expect(screen.queryByLabelText("Step grid")).toBeNull();

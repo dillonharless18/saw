@@ -1,9 +1,10 @@
-import { act, cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ProjectView } from "../bridge";
+import { askClaude } from "../testing/askClaude";
 import { createFakeBridge, emptyProject } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { declares } from "../testing/themeRules";
@@ -67,9 +68,8 @@ describe("the first step in an empty piano roll", () => {
     await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
     const user = userEvent.setup();
 
-    await user.click(await screen.findByLabelText("Ask Claude"));
-    await user.keyboard("start me off{Enter}");
-    const card = await screen.findByRole("group", { name: "Proposed change" });
+    await askClaude(user, "start me off", "Here is a first note.");
+    const card = screen.getByRole("group", { name: "Proposed change" });
     expect(hint()).toBeNull();
 
     await user.click(within(card).getByRole("button", { name: "Accept" }));

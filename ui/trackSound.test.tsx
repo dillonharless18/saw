@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -66,7 +66,7 @@ describe("a track's sound menu", () => {
     await user.selectOptions(menu("Synth: sound"), "bass");
 
     expect(bridge.commands).toEqual([{ type: "setTrackSound", trackId: SYNTH, sound: "bass" }]);
-    expect(menu("Synth: sound").value).toBe("bass");
+    await waitFor(() => expect(menu("Synth: sound").value).toBe("bass"));
     expect(showing()).toBe("Synth");
   });
 
@@ -88,7 +88,7 @@ describe("a track's sound menu", () => {
 
     await user.selectOptions(menu("Synth: sound"), "drums");
 
-    expect(screen.getByRole("alert").textContent).toBe("Could not change the sound: its notes would mean something else");
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Could not change the sound: its notes would mean something else"));
     expect(menu("Synth: sound").value).toBe("synth");
   });
 });
@@ -101,7 +101,7 @@ describe("the menu that adds a track", () => {
     await user.selectOptions(menu("Add track"), "bass");
 
     expect(bridge.addTrackSounds).toEqual(["bass"]);
-    expect(showing()).toBe("Bass");
+    await waitFor(() => expect(showing()).toBe("Bass"));
     expect(menu("Add track").selectedOptions[0].text).toBe("Add track…");
     expect(document.activeElement).not.toBe(menu("Add track"));
   });
@@ -112,7 +112,7 @@ describe("the menu that adds a track", () => {
     await user.selectOptions(menu("Add track"), "Electric piano");
 
     expect(bridge.addTrackSounds).toEqual(["epiano"]);
-    expect(showing()).toBe("Electric piano");
+    await waitFor(() => expect(showing()).toBe("Electric piano"));
     expect(menu("Electric piano: sound").value).toBe("epiano");
   });
 

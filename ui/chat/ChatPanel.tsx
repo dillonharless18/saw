@@ -130,7 +130,7 @@ interface CurrentEntryProps {
   closedCard(id: number): ClosedCard;
   onBringBack(id: number): void;
   answers: ProposalAnswers;
-  settingsCard(changes: readonly SettingsChange[] | undefined): ReactNode;
+  settingsCard(changes: readonly SettingsChange[]): ReactNode;
   lyrics: readonly LyricsCard[];
   lyricsEditing: LyricsEditing;
   onCarryOn: (() => void) | null;
@@ -153,7 +153,7 @@ function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBac
           {...answers}
         />
       )}
-      {settingsCard(entry.settings)}
+      {settingsCard(entry.settings ?? [])}
       <LyricsCards ids={entry.lyrics} lyrics={lyrics} editing={lyricsEditing} />
       <StepList steps={entry.steps} />
       {entry.offersCarryOn && onCarryOn && (
@@ -483,7 +483,7 @@ export function ChatPanel({
   const acceptedCard = (id: number) => acceptedCardOf(id, accepted, doneSteps, redoStep);
   const closedCard = (id: number) => closedCardOf(id, keptFromEarlier);
 
-  const settingsCard = (changes: readonly SettingsChange[] = []) => (
+  const settingsCard = (changes: readonly SettingsChange[]) => (
     <SettingsCard
       steps={changes.map(({ step, changes: lines }) => ({
         key: step,

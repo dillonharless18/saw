@@ -7,9 +7,10 @@ import { toolParam } from "../model/claudeProvider";
 import type { ToolCall, ToolSpec } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge, emptyProject, settingsAsked } from "../testing/fakeBridge";
+import { comesBefore } from "../testing/comesBefore";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
-import { asks, createScriptedProvider, offeredTool, says, toolNamesOffered, TOOLS_OFFERED_IN_ORDER, type Script } from "../testing/scriptedProvider";
+import { asks, createScriptedProvider, offeredTool, says, stalls, toolNamesOffered, TOOLS_OFFERED_IN_ORDER, type Script } from "../testing/scriptedProvider";
 import { SYSTEM_PROMPT } from "./systemPrompt";
 
 beforeEach(useFixedRollSize);
@@ -60,7 +61,6 @@ function whatTheApiCounts(tools: readonly ToolSpec[]) {
 const THE_CORES_SCALES = ["major", "minor", "dorian", "phrygian", "lydian", "mixolydian", "locrian", "major-pentatonic", "minor-pentatonic"];
 
 const card = () => screen.findByRole("group", { name: "Project changed" });
-const comesBefore = (first: Node, then: Node) => (first.compareDocumentPosition(then) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 const field = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
 const shownIn = (menu: string) => (screen.getByLabelText(menu) as HTMLSelectElement).selectedOptions[0].textContent;
 
@@ -273,6 +273,19 @@ describe("a settings change Claude makes", () => {
     expect(slower.textContent).toBe("Tempo 120 → 90 bpm");
     expect(within(shown).getAllByRole("button", { name: "Undo" })).toHaveLength(1);
     expect(comesBefore(slower, within(shown).getByRole("button", { name: "Undo" }))).toBe(true);
+  });
+
+  it("shows one card listing each change while Claude is still answering", async () => {
+    const { user } = await renderApp([
+      asks(settingsCall("s1", { length_bars: 8 }), settingsCall("s2", { tempo_bpm: 90 })),
+      stalls("Longer, and now slower"),
+    ]);
+    await askClaude(user, "longer and slower", "Longer, and now slower");
+
+    const [shown, ...more] = screen.getAllByRole("group", { name: "Project changed" });
+    expect(more).toEqual([]);
+    expect(within(shown).getAllByRole("list").map((change) => change.textContent)).toEqual(["Length 2 → 8 bars", "Tempo 120 → 90 bpm"]);
+    expect(within(shown).getAllByRole("button", { name: "Undo" })).toHaveLength(1);
   });
 
   it("undoes the newest change in a card of several, keeping the others", async () => {

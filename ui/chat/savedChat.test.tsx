@@ -8,6 +8,7 @@ import type { ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { shownAsEdited, shownName, untilShownAsEdited } from "../testing/projectTitle";
+import { comesBefore } from "../testing/comesBefore";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
@@ -69,7 +70,6 @@ const withEarlier = (bridge: Fake) => {
   bridge.chats[SONG] = earlier;
 };
 
-const comesBefore = (first: Node, then: Node) => (first.compareDocumentPosition(then) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 const divider = () => screen.queryByRole("separator", { name: "Earlier session" });
 const clearButton = () => screen.getByRole("button", { name: "Clear chat" }) as HTMLButtonElement;
 const confirmation = () => screen.queryByRole("alertdialog", { name: "Clear chat" });

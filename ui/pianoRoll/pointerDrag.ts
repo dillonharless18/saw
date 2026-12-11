@@ -8,16 +8,23 @@ export interface PointerDrag {
   onEnd(): void;
 }
 
-export type FollowPointer = (originX: number, drag: PointerDrag) => void;
+export type FarEnoughToDrag = (pointer: MouseEvent) => boolean;
 
-export function usePointerDrag(dragUnderway: { current: boolean }): FollowPointer {
+export const sidewaysFrom = (originX: number): FarEnoughToDrag => (pointer) => Math.abs(pointer.clientX - originX) >= DRAG_START_PX;
+
+export const anyWayFrom = (originX: number, originY: number): FarEnoughToDrag => (pointer) =>
+  Math.hypot(pointer.clientX - originX, pointer.clientY - originY) >= DRAG_START_PX;
+
+export type FollowPointer = (farEnough: FarEnoughToDrag, drag: PointerDrag) => void;
+
+export function usePointerDrag(dragUnderway: { current: boolean } = { current: false }): FollowPointer {
   const stopGesture = useRef<() => void>(() => {});
   useEffect(() => () => stopGesture.current(), []);
 
-  return function follow(originX, drag) {
+  return function follow(farEnough, drag) {
     stopGesture.current();
     let dragging = false;
-    const draggingAt = (pointer: MouseEvent) => (dragging ||= Math.abs(pointer.clientX - originX) >= DRAG_START_PX);
+    const draggingAt = (pointer: MouseEvent) => (dragging ||= farEnough(pointer));
 
     function onPointerMove(pointer: MouseEvent) {
       if (draggingAt(pointer)) drag.onDrag(pointer);
@@ -58,7 +65,7 @@ export function useFollowedValue<T>(dragUnderway: { current: boolean }): Followe
   const followPointer = usePointerDrag(dragUnderway);
 
   function follow(originX: number, valueAt: (pointer: MouseEvent) => T | null, onDrop: (value: T) => void) {
-    followPointer(originX, {
+    followPointer(sidewaysFrom(originX), {
       onDrag(pointer) {
         const value = valueAt(pointer);
         if (value !== null) setShown(value);

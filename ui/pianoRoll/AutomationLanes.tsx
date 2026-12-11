@@ -23,7 +23,7 @@ import {
 } from "../automationLane";
 import type { CurveEdit, CurvePoint, EditCommand, ProjectView, Tick, TrackId } from "../bridge";
 import { gridPoint, tickToX, type TimeAxis } from "./geometry";
-import { DRAG_START_PX } from "./pointerDrag";
+import { anyWayFrom, usePointerDrag } from "./pointerDrag";
 
 export const LANE_HEIGHT = 48;
 const POINT_SIZE = 9;
@@ -56,8 +56,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   const [dragged, setDragged] = useState<PointDragged | null>(null);
   const focusWanted = useRef(false);
   const lanesRef = useRef<HTMLDivElement>(null);
-  const stopDrag = useRef<() => void>(() => {});
-  useEffect(() => () => stopDrag.current(), []);
+  const followPointer = usePointerDrag();
   const latest = useRef({ viewport, grid, project });
   latest.current = { viewport, grid, project };
 
@@ -108,34 +107,17 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   }
 
   function followDrag(row: Element, setting: LaneSetting, point: CurvePoint, originX: number, originY: number) {
-    stopDrag.current();
-    let moving = false;
-    const movedFar = (pointer: MouseEvent) => (moving ||= Math.hypot(pointer.clientX - originX, pointer.clientY - originY) >= DRAG_START_PX);
-    function onMove(pointer: MouseEvent) {
-      const to = movedFar(pointer) && pressedAt(row, pointer, LANES[setting]);
-      if (to) setDragged({ setting, tick: point.tick, to });
-    }
-    function onUp(pointer: MouseEvent) {
-      if (pointer.button !== 0) return;
-      stopDrag.current();
-      const to = movedFar(pointer) && pressedAt(row, pointer, LANES[setting]);
-      if (to) send(setting, pointMoved(curveOf(setting).curve, point.tick, to.tick, to.value), { setting, tick: to.tick });
-    }
-    function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      event.stopPropagation();
-      stopDrag.current();
-    }
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
-    window.addEventListener("keydown", onKey, true);
-    stopDrag.current = () => {
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-      window.removeEventListener("keydown", onKey, true);
-      setDragged(null);
-      stopDrag.current = () => {};
-    };
+    followPointer(anyWayFrom(originX, originY), {
+      onDrag(pointer) {
+        const to = pressedAt(row, pointer, LANES[setting]);
+        if (to) setDragged({ setting, tick: point.tick, to });
+      },
+      onDrop(pointer) {
+        const to = pressedAt(row, pointer, LANES[setting]);
+        if (to) send(setting, pointMoved(curveOf(setting).curve, point.tick, to.tick, to.value), { setting, tick: to.tick });
+      },
+      onEnd: () => setDragged(null),
+    });
   }
 
   function keyOnPoint(setting: LaneSetting, point: CurvePoint, event: React.KeyboardEvent<HTMLDivElement>) {

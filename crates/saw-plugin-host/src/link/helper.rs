@@ -24,12 +24,24 @@ pub struct Helper {
     sample_rate: u32,
 }
 
+enum Heard {
+    Reply(String),
+    Edited(Edited),
+}
+
+fn heard(line: String) -> Heard {
+    match edited_from_line(&line) {
+        Some(edited) => Heard::Edited(edited),
+        None => Heard::Reply(line),
+    }
+}
+
 fn sorted(from_it: ChildStdout, replies: &Sender<String>, edits: &Sender<Edited>) {
     for line in BufReader::new(from_it).lines() {
         let Ok(line) = line else { return };
-        let sent = match edited_from_line(&line) {
-            Some(edited) => edits.send(edited).is_ok(),
-            None => replies.send(line).is_ok(),
+        let sent = match heard(line) {
+            Heard::Edited(edited) => edits.send(edited).is_ok(),
+            Heard::Reply(line) => replies.send(line).is_ok(),
         };
         if !sent {
             return;

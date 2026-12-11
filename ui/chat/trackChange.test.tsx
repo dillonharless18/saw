@@ -159,6 +159,7 @@ describe("a plugin Claude puts on tracks", () => {
       `The track "Pad" plays the plugin "${SAMPLER}"`,
       'The track "Pad" plays its built-in sound, Synth',
     ]);
+    expect(within(await card()).getAllByRole("button", { name: "Undo" })).toHaveLength(1);
   });
 });
 

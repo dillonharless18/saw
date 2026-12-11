@@ -839,10 +839,10 @@ pub(crate) fn chat_context(state: tauri::State<'_, AppState>, selected: Selected
 }
 
 fn context_asked(state: &AppState, selected: SelectedDto, showing: Option<u32>) -> Result<String, String> {
+    let plugins = lock(&state.scan, "plugin scan")?.for_the_core().in_words();
     let session = lock(&state.session, "session")?;
     let recording = state.keys.recording();
     let humming = lock(&state.voice, "voice")?.is_humming();
-    let plugins = lock(&state.scan, "plugin scan")?.for_the_core().in_words();
     Ok(format!("{}{}{plugins}", context_for(&session, selected, showing.map(TrackId)), recording_in_words(&session, recording, humming)))
 }
 
@@ -984,7 +984,7 @@ mod tests {
         let nothing_selected = || serde_json::from_str::<SelectedDto>(r#"{"notes":[]}"#).expect("the page's words for a selection");
         assert!(context_asked(&state, nothing_selected(), None).expect("a context").ends_with("SAW has found no instrument plugins.\n"));
 
-        *state.scan.lock().expect("the scan") = crate::plugin_scan::PluginScan::finished_with(vec![crate::testing::lowpass_found(), crate::testing::dls_found()]);
+        *state.scan.lock().expect("the scan") = crate::testing::scan_that_found(vec![crate::testing::lowpass_found(), crate::testing::dls_found()]);
         let context = context_asked(&state, nothing_selected(), None).expect("a context");
 
         assert!(
@@ -1000,7 +1000,7 @@ mod tests {
     fn claudes_set_plugin_is_checked_against_the_scan_and_makes_a_card() {
         let mut session = demo_session();
         let track = session.project().tracks()[0].name.clone();
-        let found = crate::plugin_scan::PluginScan::finished_with(vec![crate::testing::dls_found(), crate::testing::lowpass_found()]).for_the_core();
+        let found = crate::testing::scan_that_found(vec![crate::testing::dls_found(), crate::testing::lowpass_found()]).for_the_core();
         let asked = |json: serde_json::Value| serde_json::from_value::<TrackChangeAsked>(json).expect("the page's words for a change to the tracks");
 
         let (summary, _) = track_changed(&mut session, &asked(serde_json::json!({ "type": "setPlugin", "track": track, "plugin": "au:aumu:dls :appl" })), &found).unwrap();

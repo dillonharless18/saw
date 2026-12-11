@@ -34,20 +34,13 @@ impl PluginScan {
         !std::mem::replace(&mut self.scanning, true)
     }
 
-    fn ended(&mut self, found: Vec<Found>) {
+    pub(crate) fn ended(&mut self, found: Vec<Found>) {
         self.found = found;
         self.scanning = false;
     }
 
     fn never_begun(&mut self) {
         self.scanning = false;
-    }
-}
-
-#[cfg(test)]
-impl PluginScan {
-    pub(crate) fn finished_with(found: Vec<Found>) -> PluginScan {
-        PluginScan { scanning: false, found }
     }
 }
 

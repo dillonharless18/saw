@@ -105,3 +105,9 @@ pub(crate) fn settings_asked(changed: serde_json::Value) -> SettingsAsked {
     asked.as_object_mut().expect("an object").extend(changed.as_object().expect("an object").clone());
     serde_json::from_value(asked).expect("the page's words for set_project")
 }
+
+pub(crate) fn scan_that_found(found: Vec<saw_plugin_host::Found>) -> crate::plugin_scan::PluginScan {
+    let mut scan = crate::plugin_scan::PluginScan::default();
+    scan.ended(found);
+    scan
+}

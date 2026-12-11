@@ -1254,9 +1254,21 @@ impl fmt::Display for MixError {
 
 impl std::error::Error for MixError {}
 
+fn built_in_sound_under_a_plugin_card(track: &str, now: &str, it_was: &str, plugin: &str) -> String {
+    format!(
+        "The track {}'s built-in sound is {now} (it was {it_was}); it still plays {}",
+        quoted_name(track),
+        the_plugin(plugin)
+    )
+}
+
+fn the_plugin(name: &str) -> String {
+    format!("the plugin {}", quoted_name(name))
+}
+
 fn what_it_plays(track: &Track, found: &PluginsFound) -> String {
     match &track.instrument {
-        Some(plugin) => format!("the plugin {}", quoted_name(found.name_of(&plugin.id))),
+        Some(plugin) => the_plugin(found.name_of(&plugin.id)),
         None => track.kind.track_name().to_string(),
     }
 }
@@ -2147,10 +2159,11 @@ impl Session {
             return Err(TrackChangeError::Refused(CommandError::AudioTrackHasNoSound { name: was.name.clone() }));
         };
         let now = sound_called(word)?;
-        Ok(CardedStep {
-            command: Command::SetTrackSound { track: was.id, sound: now },
-            lines: vec![plays_card(name, now.track_name(), it_played.track_name())],
-        })
+        let card = match &was.instrument {
+            Some(plugin) => built_in_sound_under_a_plugin_card(name, now.track_name(), it_played.track_name(), &plugin.id),
+            None => plays_card(name, now.track_name(), it_played.track_name()),
+        };
+        Ok(CardedStep { command: Command::SetTrackSound { track: was.id, sound: now }, lines: vec![card] })
     }
 
     fn setting_plugin(&self, name: &str, id: &str, found: &PluginsFound) -> Result<CardedStep, TrackChangeError> {
@@ -2159,7 +2172,7 @@ impl Session {
         if was.instrument.as_ref().is_some_and(|on| on.id == plugin.id) {
             return Err(TrackChangeError::AlreadySo);
         }
-        let now = format!("the plugin {}", quoted_name(&plugin.name));
+        let now = the_plugin(&plugin.name);
         Ok(CardedStep {
             command: Command::SetTrackInstrument { track: was.id, instrument: Some(PluginRef { id: plugin.id.clone(), state: Vec::new() }) },
             lines: vec![plays_card(name, &now, &what_it_plays(was, found))],

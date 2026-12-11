@@ -177,12 +177,13 @@ fn claude_is_told_each_found_instrument_by_name_and_maker_with_its_id() {
 }
 
 #[test]
-fn a_new_sound_on_a_track_that_plays_a_plugin_leaves_the_plugin_on() {
+fn a_new_sound_on_a_track_that_plays_a_plugin_leaves_the_plugin_on_and_the_card_says_so() {
     let mut band = a_synth_drums_and_vocals();
     let scan = the_scan();
     band.session.change_track(TrackChange::SetPlugin { track: "Synth", plugin: SAMPLER, found: &scan }).unwrap();
 
-    band.session.change_track(TrackChange::SetSound { track: "Synth", sound: "bass" }).unwrap();
+    let made = band.session.change_track(TrackChange::SetSound { track: "Synth", sound: "bass" }).unwrap();
 
+    assert_eq!(made.changes, vec![format!("The track \"Synth\"'s built-in sound is Bass (it was Synth); it still plays the plugin \"{SAMPLER}\"")]);
     assert_eq!(plugin_of(&band.session, band.synth).as_deref(), Some(SAMPLER));
 }

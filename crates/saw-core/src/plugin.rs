@@ -29,9 +29,31 @@ pub struct PluginsFound {
     pub effects: Vec<PluginFound>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PluginRole {
+    Instrument,
+    Effect,
+}
+
+impl PluginRole {
+    const fn word(self) -> &'static str {
+        match self {
+            PluginRole::Instrument => "instrument",
+            PluginRole::Effect => "effect",
+        }
+    }
+
+    const fn operation(self) -> &'static str {
+        match self {
+            PluginRole::Instrument => "set_plugin",
+            PluginRole::Effect => "add_effect",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PluginNotPlayable {
-    NotFound { id: String },
+    NotFound { id: String, role: PluginRole },
     StillLooking { id: String },
     AnEffect { name: String },
 }
@@ -39,10 +61,11 @@ pub enum PluginNotPlayable {
 impl fmt::Display for PluginNotPlayable {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            PluginNotPlayable::NotFound { id } => write!(
+            PluginNotPlayable::NotFound { id, role } => write!(
                 f,
-                "SAW has found no instrument plugin with the id {}. Give the id of one of the instrument plugins <project_context> lists.",
-                quoted_name(id)
+                "SAW has found no {role} plugin with the id {}. Give the id of one of the {role} plugins <project_context> lists.",
+                quoted_name(id),
+                role = role.word()
             ),
             PluginNotPlayable::StillLooking { id } => write!(
                 f,
@@ -56,39 +79,67 @@ impl fmt::Display for PluginNotPlayable {
     }
 }
 
-const FOUND_HEADING: &str = "Instrument plugins SAW has found, each by name and maker, with the id change_track's set_plugin takes: ";
 const STILL_LOOKING_FOR_MORE: &str = " SAW is still looking for more.";
-const NONE_FOUND: &str = "SAW has found no instrument plugins.\n";
-const NONE_FOUND_YET: &str = "SAW is still looking for plugins and has found no instrument plugin yet.\n";
 
 fn found_in_words(plugin: &PluginFound) -> String {
     format!("{} by {} (id {})", quoted_name(&plugin.name), quoted_name(&plugin.maker), quoted_name(&plugin.id))
 }
 
 impl PluginsFound {
+    fn of_role(&self, role: PluginRole) -> &[PluginFound] {
+        match role {
+            PluginRole::Instrument => &self.instruments,
+            PluginRole::Effect => &self.effects,
+        }
+    }
+
+    fn asked(&self, id: &str, role: PluginRole) -> Option<&PluginFound> {
+        self.of_role(role).iter().find(|plugin| plugin.id == id)
+    }
+
+    fn not_found(&self, id: &str, role: PluginRole) -> PluginNotPlayable {
+        let id = id.to_string();
+        if self.scanning { PluginNotPlayable::StillLooking { id } } else { PluginNotPlayable::NotFound { id, role } }
+    }
+
     pub fn instrument_asked(&self, id: &str) -> Result<&PluginFound, PluginNotPlayable> {
-        if let Some(found) = self.instruments.iter().find(|plugin| plugin.id == id) {
+        if let Some(found) = self.asked(id, PluginRole::Instrument) {
             return Ok(found);
         }
-        if let Some(effect) = self.effects.iter().find(|plugin| plugin.id == id) {
+        if let Some(effect) = self.asked(id, PluginRole::Effect) {
             return Err(PluginNotPlayable::AnEffect { name: effect.name.clone() });
         }
-        let id = id.to_string();
-        Err(if self.scanning { PluginNotPlayable::StillLooking { id } } else { PluginNotPlayable::NotFound { id } })
+        Err(self.not_found(id, PluginRole::Instrument))
     }
 
     pub fn name_of<'a>(&'a self, id: &'a str) -> &'a str {
-        self.instruments.iter().find(|plugin| plugin.id == id).map_or(id, |plugin| plugin.name.as_str())
+        self.asked(id, PluginRole::Instrument).map_or(id, |plugin| plugin.name.as_str())
     }
 
     pub fn in_words(&self) -> String {
-        if self.instruments.is_empty() {
-            return if self.scanning { NONE_FOUND_YET } else { NONE_FOUND }.to_string();
-        }
-        let listed: Vec<String> = self.instruments.iter().map(found_in_words).collect();
-        let more = if self.scanning { STILL_LOOKING_FOR_MORE } else { "" };
-        format!("{FOUND_HEADING}{}.{more}\n", listed.join("; "))
+        self.role_in_words(PluginRole::Instrument)
     }
+
+    fn role_in_words(&self, role: PluginRole) -> String {
+        let word = role.word();
+        let found = self.of_role(role);
+        if found.is_empty() {
+            return if self.scanning {
+                format!("SAW is still looking for plugins and has found no {word} plugin yet.\n")
+            } else {
+                format!("SAW has found no {word} plugins.\n")
+            };
+        }
+        let listed: Vec<String> = found.iter().map(found_in_words).collect();
+        let more = if self.scanning { STILL_LOOKING_FOR_MORE } else { "" };
+        let heading = capitalised(word);
+        format!("{heading} plugins SAW has found, each by name and maker, with the id change_track's {} takes: {}.{more}\n", role.operation(), listed.join("; "))
+    }
+}
+
+fn capitalised(word: &str) -> String {
+    let mut letters = word.chars();
+    letters.next().map(|first| first.to_uppercase().chain(letters).collect()).unwrap_or_default()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

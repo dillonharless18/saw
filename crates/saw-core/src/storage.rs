@@ -9,7 +9,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::base64;
 use crate::clock::FrameClock;
-use crate::commands::{clip_lengths, looped_clip_shorter_than_a_beat, tweak_kept};
+use crate::commands::{clip_lengths, looped_clip_shorter_than_a_beat};
+use crate::sound_settings::tweak_kept;
 use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
 use crate::reverb_settings::ReverbSettings;

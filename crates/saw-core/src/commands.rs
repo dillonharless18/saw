@@ -16,6 +16,7 @@ use crate::cut::{Cut, LoopCut, cuts_over, cuts_under, loops_cut_short, parts_add
 use crate::repeats::RepeatsHeard;
 use crate::notation::{its_notes, join_with_and, pads_with_pitches, quoted_name};
 use crate::sound::{kit_pitches, pad_stepped};
+use crate::sound_settings::tweak_kept;
 use crate::quantise::nearest_step_within;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -568,16 +569,6 @@ fn no_glide_words(name: &str, plays: Option<Sound>) -> String {
         ),
         None => format!("{} is an audio track, so it has no glide time to set", quoted_name(name)),
     }
-}
-
-pub(crate) fn tweak_kept(name: &str, sound: Option<Sound>, settings: Option<SoundSettings>) -> Result<Option<SoundSettings>, CommandError> {
-    let defaults = sound
-        .and_then(Sound::default_settings)
-        .ok_or_else(|| CommandError::NoSoundSettings { name: name.to_string(), plays: sound })?;
-    if let Some(out) = settings.as_ref().and_then(SoundSettings::first_out_of_bounds) {
-        return Err(CommandError::BadSoundSetting { said: out.to_string() });
-    }
-    Ok(settings.filter(|wanted| *wanted != defaults))
 }
 
 fn no_sound_settings_words(name: &str, plays: Option<Sound>) -> String {

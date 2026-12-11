@@ -1,4 +1,4 @@
-use crate::Sound;
+use crate::{CommandError, Sound};
 
 pub const SINE_HARMONICS: [f32; 5] = [1.0, 2.0, 3.0, 4.0, 6.0];
 
@@ -160,7 +160,7 @@ pub(crate) struct Bounds {
 }
 
 impl Bounds {
-    const fn from(lowest: f32, highest: f32) -> Bounds {
+    const fn between(lowest: f32, highest: f32) -> Bounds {
         Bounds { lowest, highest, whole: false }
     }
 
@@ -168,16 +168,16 @@ impl Bounds {
         Bounds { lowest, highest, whole: true }
     }
 
-    fn hold(self, value: f32) -> bool {
+    fn holds(self, value: f32) -> bool {
         (self.lowest..=self.highest).contains(&value) && (!self.whole || value == value.round())
     }
 }
 
 const SHORTEST_S: f32 = 0.001;
 const LONGEST_S: f32 = 10.0;
-const A_TIME: Bounds = Bounds::from(SHORTEST_S, LONGEST_S);
-const A_SHARE: Bounds = Bounds::from(0.0, 1.0);
-const HEARD_HZ: Bounds = Bounds::from(20.0, 20_000.0);
+const A_TIME: Bounds = Bounds::between(SHORTEST_S, LONGEST_S);
+const A_SHARE: Bounds = Bounds::between(0.0, 1.0);
+const HEARD_HZ: Bounds = Bounds::between(20.0, 20_000.0);
 const MOST_APART: f32 = 0.05;
 const MOST_VIBRATO: f32 = 0.05;
 const NARROWEST_PULSE: f32 = 0.01;
@@ -197,9 +197,9 @@ impl Wave {
     fn settings_with_bounds(self) -> Vec<(&'static str, f32, Bounds)> {
         match self {
             Wave::Saw => Vec::new(),
-            Wave::TwoSaws { apart } => vec![("how far apart the two saws are", apart, Bounds::from(0.0, MOST_APART))],
-            Wave::Pulse { width } => vec![("the pulse width", width, Bounds::from(NARROWEST_PULSE, 1.0 - NARROWEST_PULSE))],
-            Wave::Fm { depth, ratio } => vec![("the FM depth", depth, Bounds::from(0.0, DEEPEST_FM)), ("the FM ratio", ratio, Bounds::whole(1.0, HIGHEST_FM_RATIO))],
+            Wave::TwoSaws { apart } => vec![("how far apart the two saws are", apart, Bounds::between(0.0, MOST_APART))],
+            Wave::Pulse { width } => vec![("the pulse width", width, Bounds::between(NARROWEST_PULSE, 1.0 - NARROWEST_PULSE))],
+            Wave::Fm { depth, ratio } => vec![("the FM depth", depth, Bounds::between(0.0, DEEPEST_FM)), ("the FM ratio", ratio, Bounds::whole(1.0, HIGHEST_FM_RATIO))],
             Wave::Sines { levels } => HARMONIC_NAMES.into_iter().zip(levels).map(|(name, level)| (name, level, A_SHARE)).collect(),
         }
     }
@@ -217,7 +217,7 @@ impl SoundSettings {
             ("the brightness at the start of a note", self.opening_cutoff_hz, HEARD_HZ),
             ("how long the start's brightness takes to fade", self.opening_fades_s, A_TIME),
             ("the sine underneath", self.sine_under, A_SHARE),
-            ("the vibrato", self.vibrato_depth, Bounds::from(0.0, MOST_VIBRATO)),
+            ("the vibrato", self.vibrato_depth, Bounds::between(0.0, MOST_VIBRATO)),
             ("the breath", self.breath, A_SHARE),
         ];
         each.extend(self.wave.settings_with_bounds());
@@ -227,7 +227,7 @@ impl SoundSettings {
     pub(crate) fn first_out_of_bounds(&self) -> Option<OutOfBounds> {
         self.settings_with_bounds()
             .into_iter()
-            .find(|(_, value, bounds)| !bounds.hold(*value))
+            .find(|(_, value, bounds)| !bounds.holds(*value))
             .map(|(setting, value, bounds)| OutOfBounds { setting, value, bounds })
     }
 }
@@ -238,4 +238,14 @@ impl std::fmt::Display for OutOfBounds {
         let kind = if bounds.whole { "a whole number" } else { "a number" };
         write!(f, "{setting} is {kind} from {} to {} (got {value})", bounds.lowest, bounds.highest)
     }
+}
+
+pub(crate) fn tweak_kept(name: &str, sound: Option<Sound>, settings: Option<SoundSettings>) -> Result<Option<SoundSettings>, CommandError> {
+    let defaults = sound
+        .and_then(Sound::default_settings)
+        .ok_or_else(|| CommandError::NoSoundSettings { name: name.to_string(), plays: sound })?;
+    if let Some(out) = settings.as_ref().and_then(SoundSettings::first_out_of_bounds) {
+        return Err(CommandError::BadSoundSetting { said: out.to_string() });
+    }
+    Ok(settings.filter(|wanted| *wanted != defaults))
 }

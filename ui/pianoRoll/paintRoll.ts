@@ -8,7 +8,10 @@ const COLOUR_TOKENS: Record<Colour, string> = {
   keyBlack: "--key-black",
   gridLine: "--grid-line",
   gridBarLine: "--grid-bar-line",
+  text: "--text",
   textMuted: "--text-muted",
+  keyboardWhite: "--keyboard-white",
+  keyboardBlack: "--keyboard-black",
   note: "--note",
   noteSelected: "--note-selected",
   noteGhost: "--note-ghost",
@@ -50,7 +53,7 @@ function verticalLine(ctx: Ctx, x: number, height: number) {
 function paintRow(ctx: Ctx, colours: Colours, { fills, label }: RowPaint) {
   for (const each of fills) fill(ctx, colours, each);
   if (!label) return;
-  ctx.fillStyle = colours.textMuted;
+  ctx.fillStyle = colours[label.colour];
   ctx.font = label.font;
   ctx.textBaseline = "middle";
   ctx.fillText(label.text, label.x, label.y);

@@ -66,18 +66,20 @@ export interface RollRow {
   label: string | null;
   band: "white" | "black" | "pad";
   mark: RowMark;
+  hovered: boolean;
 }
 
 function padRow(pad: RollPad): RollRow {
-  return { pitch: pad.pitch, label: pad.name, band: "pad", mark: "none" };
+  return { pitch: pad.pitch, label: pad.name, band: "pad", mark: "none", hovered: false };
 }
 
-function keyRow(pitch: number, key: RollKey | null): RollRow {
+function keyRow(pitch: number, key: RollKey | null, hovered: boolean): RollRow {
   return {
     pitch,
-    label: pitch % 12 === 0 ? pitchName(pitch) : null,
+    label: pitch % 12 === 0 || hovered ? pitchName(pitch) : null,
     band: BLACK_KEYS.has(pitch % 12) ? "black" : "white",
     mark: rowInKey(pitch, key),
+    hovered,
   };
 }
 
@@ -85,10 +87,11 @@ export function rollRows(
   range: PitchRange,
   key: RollKey | null,
   pads: readonly RollPad[] | null,
+  hoveredPitch: number | null = null,
 ): RollRow[] {
   if (pads) return [...pads].reverse().map(padRow);
   const rows: RollRow[] = [];
-  for (let pitch = range.highPitch; pitch >= range.lowPitch; pitch--) rows.push(keyRow(pitch, key));
+  for (let pitch = range.highPitch; pitch >= range.lowPitch; pitch--) rows.push(keyRow(pitch, key, pitch === hoveredPitch));
   return rows;
 }
 
@@ -135,6 +138,10 @@ export function rowHeight(vp: Viewport): number {
 
 export function pitchToY(pitch: number, vp: Viewport): number {
   return (rowSpan(vp.rows).high - rowOf(pitch, vp.rows)) * rowHeight(vp);
+}
+
+export function pitchUnder(point: Point, vp: Viewport): number | null {
+  return vp.rows.kind === "semitones" ? pitchAt(pointToCell(point, vp).row, vp.rows) : null;
 }
 
 export function pointToCell(point: Point, vp: Viewport): Cell {

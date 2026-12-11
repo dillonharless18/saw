@@ -15,6 +15,7 @@ import { FirstStepHint } from "./FirstStepHint";
 import { dragEffect, gestureOutcome, isEmptyGridGesture, pressOutcome, type Drag, type DragEffect, type PressOutcome } from "./editing";
 import {
   gridPoint as pointOnGrid,
+  pitchUnder,
   playRange,
   reachableTick,
   rollRows,
@@ -158,7 +159,8 @@ export function PianoRoll({
   const onPads = Boolean(pads);
   const pianoRange = useSteadyPianoRange(onPads, project.notes, home);
   const rows = rowsFor(pads, pianoRange);
-  const drawnRows = rollRows(pianoRange, project.key, pads);
+  const [hoveredPitch, setHoveredPitch] = useState<number | null>(null);
+  const drawnRows = rollRows(pianoRange, project.key, pads, hoveredPitch);
   const gutter = onPads ? PAD_GUTTER : KEY_GUTTER;
 
   const limits: ViewLimits = { lengthTicks: project.lengthTicks, minSpanTicks: project.ticksPerBeat };
@@ -216,7 +218,7 @@ export function PianoRoll({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const picture = rollPicture({ project, behind, vp, playheadTick, selection, drag, grid, cycle, rows: drawnRows, gutter });
     paintRoll(ctx, rollColours(), picture);
-  }, [project, behind, pads, playheadTick, size, pianoRange.lowPitch, pianoRange.highPitch, view, themeVersion, selection, drag, grid, cycle.startTick, cycle.endTick]);
+  }, [project, behind, pads, playheadTick, size, pianoRange.lowPitch, pianoRange.highPitch, view, themeVersion, selection, drag, grid, cycle.startTick, cycle.endTick, hoveredPitch]);
 
   const previewListener = useRef(onPreview);
   previewListener.current = onPreview;
@@ -330,6 +332,7 @@ export function PianoRoll({
   }
 
   function onHover(event: React.MouseEvent<HTMLCanvasElement>) {
+    if (vp) setHoveredPitch(pitchUnder(gridPoint(event), vp));
     if (drag || !vp || !canvasRef.current) return;
     canvasRef.current.style.cursor = cursorAt(gridPoint(event), project.notes, vp, pads, pencil);
   }
@@ -392,6 +395,7 @@ export function PianoRoll({
             data-notes-behind={behind.length}
             onMouseDown={onMouseDown}
             onMouseMove={onHover}
+            onMouseLeave={() => setHoveredPitch(null)}
             style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
           />
         )}

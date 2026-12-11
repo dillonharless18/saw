@@ -50,57 +50,78 @@ describe("a note's rectangles", () => {
 });
 
 describe("a row of the roll", () => {
-  it("is a white key's band and the plain gutter, with nothing else on it", () => {
-    const paint = rowPaint({ pitch: 71, label: null, band: "white", mark: "none" }, keys, 44);
+  it("is a white key's band, the plain gutter and a white key at the gutter's left edge", () => {
+    const paint = rowPaint({ pitch: 71, label: null, band: "white", mark: "none", hovered: false }, keys, 44);
 
     expect(paint).toEqual({
       fills: [
         { colour: "keyWhite", rect: { x: 44, y: 0, width: 768, height: 20 } },
         { colour: "surface", rect: { x: 0, y: 0, width: 44, height: 20 } },
+        { colour: "keyboardWhite", rect: { x: 0, y: 0, width: 12, height: 20 } },
       ],
       label: null,
     });
   });
 
-  it("shades a black key's gutter too", () => {
-    const paint = rowPaint({ pitch: 70, label: null, band: "black", mark: "none" }, keys, 44);
+  it("shades a black key's gutter too, and draws a shorter black key over the white", () => {
+    const paint = rowPaint({ pitch: 70, label: null, band: "black", mark: "none", hovered: false }, keys, 44);
 
-    expect(paint.fills.map((each) => each.colour)).toEqual(["keyBlack", "keyBlack"]);
+    expect(paint.fills).toEqual([
+      { colour: "keyBlack", rect: { x: 44, y: 20, width: 768, height: 20 } },
+      { colour: "keyBlack", rect: { x: 0, y: 20, width: 44, height: 20 } },
+      { colour: "keyboardWhite", rect: { x: 0, y: 20, width: 12, height: 20 } },
+      { colour: "keyboardBlack", rect: { x: 0, y: 20, width: 8, height: 20 } },
+    ]);
+  });
+
+  it.each([
+    ["C", 60, 239],
+    ["F", 65, 139],
+  ])("closes a %s's key at its foot, where two white keys meet", (_, pitch, lineY) => {
+    const paint = rowPaint({ pitch, label: null, band: "white", mark: "none", hovered: false }, keys, 44);
+
+    expect(paint.fills[3]).toEqual({ colour: "keyboardBlack", rect: { x: 0, y: lineY, width: 12, height: 1 } });
   });
 
   it("marks the root wider than another note of the key, and lines the foot of the root's row", () => {
-    const root = rowPaint({ pitch: 60, label: "C4", band: "white", mark: "root" }, keys, 44);
-    const scale = rowPaint({ pitch: 62, label: null, band: "white", mark: "scale" }, keys, 44);
+    const root = rowPaint({ pitch: 60, label: "C4", band: "white", mark: "root", hovered: false }, keys, 44);
+    const scale = rowPaint({ pitch: 62, label: null, band: "white", mark: "scale", hovered: false }, keys, 44);
 
-    expect(root.fills.slice(2)).toEqual([
+    expect(root.fills.slice(4)).toEqual([
       { colour: "scaleMarker", rect: { x: 34, y: 221, width: 10, height: 18 } },
       { colour: "scaleRootLine", rect: { x: 44, y: 238, width: 768, height: 2 } },
     ]);
-    expect(scale.fills.slice(2)).toEqual([{ colour: "scaleMarker", rect: { x: 40, y: 181, width: 4, height: 18 } }]);
+    expect(scale.fills.slice(3)).toEqual([{ colour: "scaleMarker", rect: { x: 40, y: 181, width: 4, height: 18 } }]);
   });
 
-  it("names a C in the gutter, halfway down its row", () => {
-    const paint = rowPaint({ pitch: 60, label: "C4", band: "white", mark: "none" }, keys, 44);
+  it("names a C in the gutter, muted, right of the keyboard and halfway down its row", () => {
+    const paint = rowPaint({ pitch: 60, label: "C4", band: "white", mark: "none", hovered: false }, keys, 44);
 
-    expect(paint.label).toEqual({ text: "C4", font: "10px system-ui", x: 6, y: 230 });
+    expect(paint.label).toEqual({ text: "C4", font: "10px system-ui", colour: "textMuted", x: 16, y: 230 });
   });
 
-  it("is a pad's row with a line under it, gutter and all, and its name a size larger", () => {
-    const paint = rowPaint({ pitch: 36, label: "kick", band: "pad", mark: "none" }, pads, 76);
+  it("names the row under the pointer in the full text colour", () => {
+    const paint = rowPaint({ pitch: 70, label: "A#4", band: "black", mark: "none", hovered: true }, keys, 44);
+
+    expect(paint.label).toEqual({ text: "A#4", font: "10px system-ui", colour: "text", x: 16, y: 30 });
+  });
+
+  it("is a pad's row with a line under it, gutter and all, no keyboard, and its name a size larger at the gutter's edge", () => {
+    const paint = rowPaint({ pitch: 36, label: "kick", band: "pad", mark: "none", hovered: false }, pads, 76);
 
     expect(paint.fills).toEqual([
       { colour: "keyWhite", rect: { x: 76, y: 60, width: 768, height: 60 } },
       { colour: "surface", rect: { x: 0, y: 60, width: 76, height: 60 } },
       { colour: "gridBarLine", rect: { x: 0, y: 119, width: 844, height: 1 } },
     ]);
-    expect(paint.label?.font).toBe("11px system-ui");
+    expect(paint.label).toEqual({ text: "kick", font: "11px system-ui", colour: "textMuted", x: 6, y: 90 });
   });
 });
 
 describe("the step grid's cells", () => {
   const rows = [
-    { pitch: 38, label: "snare", band: "pad" as const, mark: "none" as const },
-    { pitch: 36, label: "kick", band: "pad" as const, mark: "none" as const },
+    { pitch: 38, label: "snare", band: "pad" as const, mark: "none" as const, hovered: false },
+    { pitch: 36, label: "kick", band: "pad" as const, mark: "none" as const, hovered: false },
   ];
 
   it("are not drawn on a piano roll", () => {

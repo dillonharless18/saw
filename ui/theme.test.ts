@@ -55,6 +55,16 @@ describe("bar lines you can count", () => {
   });
 });
 
+describe("the piano roll's keyboard", () => {
+  it.each(themes)("tells --keyboard-black from --keyboard-white at 3:1 or more in the %s theme", (_, block) => {
+    expect(contrast(hexValue(block, "--keyboard-black"), hexValue(block, "--keyboard-white"))).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(themes)("sets its white keys apart from the gutter's --surface in the %s theme", (_, block) => {
+    expect(contrast(hexValue(block, "--keyboard-white"), hexValue(block, "--surface"))).toBeGreaterThanOrEqual(1.2);
+  });
+});
+
 describe("control edges you can see", () => {
   const edges = ["--border", "--switch-off-border"];
   const grounds = ["--bg", "--surface", "--surface-raised"];

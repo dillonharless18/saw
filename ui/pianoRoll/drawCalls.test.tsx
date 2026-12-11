@@ -14,7 +14,10 @@ const THEME_TOKENS = [
   "--key-black",
   "--grid-line",
   "--grid-bar-line",
+  "--text",
   "--text-muted",
+  "--keyboard-white",
+  "--keyboard-black",
   "--note",
   "--note-selected",
   "--note-ghost",
@@ -246,6 +249,28 @@ describe("the roll's drawing calls", () => {
     await pressAndMove(canvas, { clientX: GUTTER + 250, clientY: 230 }, { clientX: GUTTER + 310, clientY: 150 });
     expect(frame.slice(-11, -8)).toEqual(["globalAlpha = 0.9043307086614174", "fillStyle = note-selected", "fillRect(240.5, 221, 71, 18)"]);
     expect(frame).toMatchSnapshot();
+  });
+
+  it("names the row under the pointer in the full text colour, over the grid or the keyboard, until the pointer leaves", () => {
+    const canvas = renderRoll();
+    const d4 = { clientX: GUTTER + 300, clientY: 190 };
+    const named = () => frame.slice(frame.indexOf("fillStyle = text") + 1).find((call) => call.startsWith("fillText"));
+
+    expect(frame).not.toContain("fillStyle = text");
+    fireEvent.mouseMove(canvas, d4);
+    expect(named()).toBe("fillText(D4, 16, 190)");
+    fireEvent.mouseMove(canvas, { clientX: 4, clientY: 210 });
+    expect(named()).toBe("fillText(C#4, 16, 210)");
+    fireEvent.mouseLeave(canvas);
+    expect(frame).not.toContain("fillStyle = text");
+  });
+
+  it("keeps a drum track's pad names and draws no keyboard, wherever the pointer is", () => {
+    const canvas = renderRoll({ project: beat, pads: PADS, playheadTick: 0 });
+    const before = [...frame];
+    fireEvent.mouseMove(canvas, { clientX: PAD_GUTTER + 10, clientY: 450 });
+    expect(frame).toEqual(before);
+    expect(frame.some((call) => call.includes("keyboard"))).toBe(false);
   });
 
   it("draws a hit being moved on the step grid", async () => {

@@ -19,6 +19,8 @@
   --grid-bar-line: #5f6370;
   --key-white: #2c2f37;
   --key-black: #1a1c21;
+  --keyboard-white: #a9adb8;
+  --keyboard-black: #101114;
   --note: #4fc3d9;
   --note-selected: #ff5c8a;
   --note-ghost: rgb(79 195 217 / 0.35);
@@ -55,6 +57,8 @@
     --grid-bar-line: #8e919b;
     --key-white: #ffffff;
     --key-black: #dcdde2;
+    --keyboard-white: #e4e5ea;
+    --keyboard-black: #3a3d46;
     --note: #1e8aa3;
     --note-selected: #d6336c;
     --note-ghost: rgb(30 138 163 / 0.35);

@@ -417,21 +417,33 @@ describe("the rows of the roll, from the top", () => {
     const rows = rollRows({ lowPitch: 59, highPitch: 61 }, inC, null);
 
     expect(rows).toEqual([
-      { pitch: 61, label: null, band: "black", mark: "none" },
-      { pitch: 60, label: "C4", band: "white", mark: "root" },
-      { pitch: 59, label: null, band: "white", mark: "scale" },
+      { pitch: 61, label: null, band: "black", mark: "none", hovered: false },
+      { pitch: 60, label: "C4", band: "white", mark: "root", hovered: false },
+      { pitch: 59, label: null, band: "white", mark: "scale", hovered: false },
     ]);
   });
 
-  it("are a drum track's pads, the last pad on top, each named and none marked: a pad is no pitch", () => {
-    const rows = rollRows({ lowPitch: 48, highPitch: 71 }, inC, [
-      { pitch: 36, name: "kick" },
-      { pitch: 48, name: "high tom" },
-    ]);
+  it("name the row under the pointer too", () => {
+    const rows = rollRows({ lowPitch: 59, highPitch: 61 }, inC, null, 61);
+
+    expect(rows[0]).toEqual({ pitch: 61, label: "C#4", band: "black", mark: "none", hovered: true });
+    expect(rows.slice(1).map((row) => row.hovered)).toEqual([false, false]);
+  });
+
+  it("are a drum track's pads, the last pad on top, each named by its pad whatever the pointer is over, and none marked: a pad is no pitch", () => {
+    const rows = rollRows(
+      { lowPitch: 48, highPitch: 71 },
+      inC,
+      [
+        { pitch: 36, name: "kick" },
+        { pitch: 48, name: "high tom" },
+      ],
+      36,
+    );
 
     expect(rows).toEqual([
-      { pitch: 48, label: "high tom", band: "pad", mark: "none" },
-      { pitch: 36, label: "kick", band: "pad", mark: "none" },
+      { pitch: 48, label: "high tom", band: "pad", mark: "none", hovered: false },
+      { pitch: 36, label: "kick", band: "pad", mark: "none", hovered: false },
     ]);
   });
 

@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { declares } from "../testing/themeRules";
+import { declares, rule } from "../testing/themeRules";
 
-const CLOSED = ".proposal-row-summary";
-const OPENED = ".proposal-row-summary.is-opened";
+const CLOSED = ".proposal-row-summary-text";
+const OPENED = ".proposal-row-summary.is-opened .proposal-row-summary-text";
 
 describe("a track's summary on a proposal card", () => {
   it("wraps onto a second line, so a summary up to two lines shows whole", () => {
-    expect(declares(CLOSED, "white-space", "nowrap")).toBe(false);
+    expect(rule(".proposal-row-summary")).not.toContain("white-space");
+    expect(rule(CLOSED)).not.toContain("white-space");
     expect(declares(CLOSED, "display", "-webkit-box")).toBe(true);
     expect(declares(CLOSED, "-webkit-box-orient", "vertical")).toBe(true);
   });

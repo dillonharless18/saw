@@ -60,7 +60,7 @@ describe("each track's summary on a proposal card", () => {
     expect(summariesOn(card)).toEqual([KEYS_SAID, BASS_SAID]);
   });
 
-  it("shows its first line folded, opens in place on a click and folds again on the next", async () => {
+  it("shows its first two lines folded, opens in place on a click and folds again on the next", async () => {
     const { card, user } = await proposedChordsAndBassline();
     const drums = summaryOn(card, KEYS_SAID);
     expect(drums.getAttribute("aria-expanded")).toBe("false");

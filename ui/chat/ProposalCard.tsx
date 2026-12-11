@@ -84,7 +84,7 @@ function RowSummary({ summary }: { summary: string }) {
       aria-expanded={opened}
       onClick={() => setOpened(!opened)}
     >
-      {summary}
+      <span className="proposal-row-summary-text">{summary}</span>
     </button>
   );
 }

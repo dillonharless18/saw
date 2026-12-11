@@ -406,14 +406,17 @@ button:disabled {
   color: var(--text-muted);
   font: inherit;
   text-align: left;
+  cursor: pointer;
+}
+
+.proposal-row-summary-text {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  cursor: pointer;
 }
 
-.proposal-row-summary.is-opened {
+.proposal-row-summary.is-opened .proposal-row-summary-text {
   display: block;
   -webkit-line-clamp: unset;
   overflow: visible;

@@ -99,7 +99,7 @@ describe("one track's block", () => {
     expect(comesBefore(volume, mute) && comesBefore(mute, pan) && comesBefore(pan, solo) && comesBefore(solo, send)).toBe(true);
   });
 
-  it("has no Rename button: the name renames on a double-click or F2", () => {
+  it("has no Rename button", () => {
     renderList();
 
     expect(screen.queryByRole("button", { name: /^Rename/ })).toBeNull();
@@ -287,6 +287,12 @@ describe("renaming a track from its row", () => {
     expect(box.value).toBe("Bass");
     expect(document.activeElement).toBe(box);
     expect(onShow).not.toHaveBeenCalled();
+  });
+
+  it("tells screen readers the name renames on F2", () => {
+    renderList();
+
+    expect(screen.getByRole("button", { name: "Bass" }).getAttribute("aria-keyshortcuts")).toBe("F2");
   });
 
   it("still shows the track on Enter, without opening its name", async () => {

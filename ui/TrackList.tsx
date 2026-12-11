@@ -105,6 +105,12 @@ const showTitle = (name: string, isShown: boolean) =>
 
 const RENAME_KEY = "F2";
 
+const renamesOnTheRenameKey = (startRename: () => void) => (event: React.KeyboardEvent) => {
+  if (event.key !== RENAME_KEY) return;
+  event.preventDefault();
+  startRename();
+};
+
 const muteTitle = ({ name, muted }: TrackView) => (muted ? `${name} is muted. Click to hear it again.` : `Mute ${name}.`);
 
 const soloTitle = ({ name, soloed }: TrackView) =>
@@ -173,11 +179,8 @@ function TrackName({ track, isShown, isRenaming, onShow, onStartRename, onRename
       title={showTitle(track.name, isShown)}
       onClick={clickGivingKeysBack(onShow)}
       onDoubleClick={onStartRename}
-      onKeyDown={(event) => {
-        if (event.key !== RENAME_KEY) return;
-        event.preventDefault();
-        onStartRename();
-      }}
+      aria-keyshortcuts={RENAME_KEY}
+      onKeyDown={renamesOnTheRenameKey(onStartRename)}
     >
       {track.name}
     </button>

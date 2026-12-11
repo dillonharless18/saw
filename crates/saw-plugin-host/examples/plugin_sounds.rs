@@ -8,13 +8,15 @@ mod on_a_mac {
 
     use saw_plugin_host::audio_unit::{self, AudioUnitPlugin};
     use saw_plugin_host::sounds::{Tried, chosen, report};
-    use saw_plugin_host::which_sound::{Findings, SELECTORS_TRIED, attempts, look, looks_like_a_sound_selector, report as which_sound_report};
+    use saw_plugin_host::which_sound::{Findings, PROGRAMS_TRIED, SELECTORS_TRIED, attempts, look, looks_like_a_sound_selector, report as which_sound_report};
     use saw_plugin_host::{Edit, Found, Plugin, Preset, Setup, app};
 
     const SETUP: Setup = Setup { sample_rate: 48_000, most_frames_a_block: 512 };
     const LISTENED_FOR: Duration = Duration::from_millis(500);
     const PUMPED_EVERY: Duration = Duration::from_millis(10);
     const SETTLED_FOR: Duration = Duration::from_secs(1);
+    const READ_AGAIN_AFTER: Duration = Duration::from_millis(250);
+    const SETTLED_AT_MOST: Duration = Duration::from_secs(5);
     const WHICH_SOUND: &str = "--which-sound";
     const USAGE: &str = "usage: cargo run -p saw-plugin-host --example plugin_sounds -- [--which-sound] \"<plugin name or id>\"";
 
@@ -56,11 +58,25 @@ mod on_a_mac {
         Ok(report(found, before.len(), &presets, present.as_ref(), tried.as_ref()))
     }
 
-    fn settle() {
-        let until = Instant::now() + SETTLED_FOR;
+    fn pumped_for(how_long: Duration) {
+        let until = Instant::now() + how_long;
         while Instant::now() < until {
             (audio_unit::FORMAT.pump)();
             thread::sleep(PUMPED_EVERY);
+        }
+    }
+
+    fn settle(plugin: &dyn Plugin) {
+        pumped_for(SETTLED_FOR);
+        let given_up_at = Instant::now() + SETTLED_AT_MOST;
+        let mut last = plugin.state().ok();
+        while Instant::now() < given_up_at {
+            pumped_for(READ_AGAIN_AFTER);
+            let now = plugin.state().ok();
+            if now == last {
+                return;
+            }
+            last = now;
         }
     }
 
@@ -84,17 +100,26 @@ mod on_a_mac {
     fn which_sound(found: &Found) -> Result<String, String> {
         let mut plugin = AudioUnitPlugin::load(name_in_its_format(&found.id), SETUP).map_err(|refused| refused.to_string())?;
         plugin.open_window(&found.name).map_err(|refused| format!("its window would not open: {refused}"))?;
-        settle();
+        settle(&plugin);
         let before = look(&plugin).map_err(|refused| refused.to_string())?;
         eprintln!(
             "{}'s window is open. Pick a different sound in it. Then come back here, type that sound's name if you like, and press Enter.",
             found.name
         );
         let typed = typed_while_the_window_is_open();
-        settle();
+        settle(&plugin);
         let after = look(&plugin).map_err(|refused| refused.to_string())?;
         let selectors: Vec<_> = after.parameters.iter().filter(|parameter| looks_like_a_sound_selector(parameter)).take(SELECTORS_TRIED).cloned().collect();
-        eprintln!("Trying {} sound selector parameters and program changes 0 to 5, each from the sound you picked. This takes up to half a minute.", selectors.len());
+        let tries = 1 + selectors.len() + PROGRAMS_TRIED.count();
+        let at_most = (SETTLED_FOR + SETTLED_AT_MOST + READ_AGAIN_AFTER) * u32::try_from(2 * tries + 1).unwrap_or(u32::MAX);
+        eprintln!(
+            "Trying {} sound selector parameters and program changes {} to {}, each from the sound you picked. Each waits for the plugin to settle, so this takes from about {} seconds up to {}.",
+            selectors.len(),
+            PROGRAMS_TRIED.start(),
+            PROGRAMS_TRIED.end(),
+            (SETTLED_FOR * u32::try_from(2 * tries + 1).unwrap_or(u32::MAX)).as_secs(),
+            at_most.as_secs()
+        );
         let attempts = attempts(&mut plugin, &after.state, &selectors, &mut settle);
         Ok(which_sound_report(&Findings { found: found.clone(), before, after, typed, attempts }))
     }

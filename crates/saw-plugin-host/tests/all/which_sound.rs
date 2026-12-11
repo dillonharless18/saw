@@ -92,6 +92,7 @@ fn a_parameter_looks_like_a_sound_selector_by_its_name() {
 fn another_value_is_the_next_named_one_or_the_other_end_of_the_range() {
     assert_eq!(another_value(&parameter(0, "Program", 1.0, &["Rhodes", "Wurli", "Clav"])), 2.0);
     assert_eq!(another_value(&parameter(0, "Program", 2.0, &["Rhodes", "Wurli", "Clav"])), 0.0);
+    assert_eq!(another_value(&parameter(0, "Program", 1.0e30, &["Rhodes", "Wurli", "Clav"])), 0.0);
     assert_eq!(another_value(&parameter(0, "Cutoff", 0.4, &[])), 0.0);
     assert_eq!(another_value(&parameter(0, "Cutoff", 0.0, &[])), 1.0);
 }
@@ -121,6 +122,7 @@ fn the_report_answers_each_of_the_three_places_with_names_changes_and_yes_or_no(
         after: look(br#"sound="Wurli""#, 1.0, "Untitled"),
         typed: "wurli".to_string(),
         attempts: vec![
+            Attempt { tried: Tried::PutBack, outcome: Ok(Outcome { state_changed: false, present: None, came: Vec::new() }) },
             Attempt { tried: Tried::Parameter { name: "Program".to_string(), value: 0.0 }, outcome: Ok(Outcome { state_changed: true, present: None, came: texts(&["Rhodes"]) }) },
             Attempt { tried: Tried::Program(0), outcome: Ok(Outcome { state_changed: false, present: None, came: Vec::new() }) },
             Attempt { tried: Tried::Program(1), outcome: Err("this plugin takes no program change".to_string()) },
@@ -139,6 +141,7 @@ fn the_report_answers_each_of_the_three_places_with_names_changes_and_yes_or_no(
          \x20 The name you typed, \"wurli\", is in the saved state: yes (before your pick: no)\n\
          \x20 Present preset before: 0  Untitled\n\
          \x20 Present preset after: 0  Untitled\n\
+         \x20 Your sound put back, nothing else done: saved state changed: no; present preset now: none reported; text that came: none\n\
          \n\
          2. The plugin's parameters: 2\n\
          \x20 Look like a sound selector: 1\n\
@@ -151,6 +154,19 @@ fn the_report_answers_each_of_the_three_places_with_names_changes_and_yes_or_no(
          \x20 Program change 0: saved state changed: no; present preset now: none reported; text that came: none\n\
          \x20 Program change 1: refused: this plugin takes no program change\n"
     );
+}
+
+#[test]
+fn the_report_says_when_only_the_first_selectors_are_tried() {
+    let selectors: Vec<Parameter> = (0..6).map(|id| parameter(id, "Program", 0.0, &[])).collect();
+    let findings = Findings {
+        found: found(),
+        before: Look { state: Vec::new(), parameters: selectors.clone(), present: None },
+        after: Look { state: Vec::new(), parameters: selectors, present: None },
+        typed: String::new(),
+        attempts: Vec::new(),
+    };
+    assert!(report(&findings).contains("  Look like a sound selector: 6 (the first 4 are tried)\n"));
 }
 
 #[test]
@@ -168,4 +184,12 @@ fn the_report_cuts_a_long_list_and_says_how_many_more_there_are() {
     assert!(text.contains("  Text that went: none\n"), "{text}");
     assert!(!text.contains("name you typed"), "{text}");
     assert!(text.contains("2. The plugin's parameters: none in global scope\n"), "{text}");
+}
+
+#[test]
+fn a_property_list_nested_deeper_than_one_data_blob_is_scanned_not_walked() {
+    let innermost = binary_property_list(&[[b"\x54".as_slice(), b"Clav"].concat()]);
+    let inner = binary_property_list(&[[vec![0x4f, 0x10, u8::try_from(innermost.len()).expect("small")], innermost].concat()]);
+    let outer = binary_property_list(&[[vec![0x4f, 0x10, u8::try_from(inner.len()).expect("small")], inner].concat()]);
+    assert_eq!(readable_text(&outer), texts(&["bplist00TClav"]));
 }

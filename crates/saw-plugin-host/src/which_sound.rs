@@ -1,11 +1,12 @@
 use std::collections::HashMap;
 use std::fmt::{self, Write};
+use std::ops::RangeInclusive;
 
 use crate::found::Found;
 use crate::plugin::{Frame, Parameter, Plugin, Preset, Refused};
 use crate::sounds::{kind_words, named, yes_or_no};
 
-pub const PROGRAMS_TRIED: std::ops::RangeInclusive<u8> = 0..=5;
+pub const PROGRAMS_TRIED: RangeInclusive<u8> = 0..=5;
 pub const SELECTORS_TRIED: usize = 4;
 const SHOWN_AT_MOST: usize = 12;
 const SHORTEST_RUN: usize = 4;
@@ -20,6 +21,9 @@ const OBJECT_COUNT_AT: usize = 8;
 const OFFSET_TABLE_AT: usize = 24;
 const TRAILER_NUMBER: usize = 8;
 const LENGTH_FOLLOWS: usize = 0x0f;
+const LOW_NIBBLE: u8 = 0x0f;
+const HIGH_NIBBLE_SHIFT: u8 = 4;
+const MOST_NESTED_LISTS: usize = 1;
 const INTEGER: u8 = 0x1;
 const DATA: u8 = 0x4;
 const ASCII_STRING: u8 = 0x5;
@@ -97,7 +101,12 @@ fn scanned_text(state: &[u8]) -> Vec<String> {
 }
 
 pub fn readable_text(state: &[u8]) -> Vec<String> {
-    binary_property_list_text(state).unwrap_or_else(|| scanned_text(state))
+    text_nested(state, 0)
+}
+
+fn text_nested(state: &[u8], nesting: usize) -> Vec<String> {
+    let walked = (nesting <= MOST_NESTED_LISTS).then(|| binary_property_list_text(state, nesting)).flatten();
+    walked.unwrap_or_else(|| scanned_text(state))
 }
 
 fn unsigned_at(bytes: &[u8], at: usize, size: usize) -> Option<usize> {
@@ -107,21 +116,21 @@ fn unsigned_at(bytes: &[u8], at: usize, size: usize) -> Option<usize> {
 
 fn sized_object(bytes: &[u8], at: usize) -> Option<(u8, usize, usize)> {
     let marker = *bytes.get(at)?;
-    let (kind, small_length) = (marker >> 4, usize::from(marker & 0x0f));
+    let (kind, small_length) = (marker >> HIGH_NIBBLE_SHIFT, usize::from(marker & LOW_NIBBLE));
     if small_length != LENGTH_FOLLOWS {
         return Some((kind, small_length, at + 1));
     }
     let length_marker = *bytes.get(at + 1)?;
-    let size = 1_usize.checked_shl(u32::from(length_marker & 0x0f))?;
-    (length_marker >> 4 == INTEGER).then_some(())?;
+    let size = 1_usize.checked_shl(u32::from(length_marker & LOW_NIBBLE))?;
+    (length_marker >> HIGH_NIBBLE_SHIFT == INTEGER).then_some(())?;
     Some((kind, unsigned_at(bytes, at + 2, size)?, at + 2 + size))
 }
 
-fn object_text(bytes: &[u8], at: usize) -> Option<Vec<String>> {
+fn object_text(bytes: &[u8], at: usize, nesting: usize) -> Option<Vec<String>> {
     let (kind, length, start) = sized_object(bytes, at)?;
     let span = |units: usize| bytes.get(start..start.checked_add(length.checked_mul(units)?)?);
     match kind {
-        DATA => Some(readable_text(span(1)?)),
+        DATA => Some(text_nested(span(1)?, nesting + 1)),
         ASCII_STRING => Some(pieces_of(&String::from_utf8_lossy(span(1)?)).collect()),
         UTF16_STRING => {
             let units: Vec<u16> = span(size_of::<u16>())?.as_chunks::<2>().0.iter().map(|pair| u16::from_be_bytes(*pair)).collect();
@@ -131,7 +140,7 @@ fn object_text(bytes: &[u8], at: usize) -> Option<Vec<String>> {
     }
 }
 
-fn binary_property_list_text(bytes: &[u8]) -> Option<Vec<String>> {
+fn binary_property_list_text(bytes: &[u8], nesting: usize) -> Option<Vec<String>> {
     bytes.starts_with(BINARY_PROPERTY_LIST).then_some(())?;
     let trailer = bytes.get(bytes.len().checked_sub(TRAILER)?..)?;
     let offset_size = usize::from(trailer[OFFSET_SIZE_AT]).max(1);
@@ -141,7 +150,7 @@ fn binary_property_list_text(bytes: &[u8]) -> Option<Vec<String>> {
     let mut text = Vec::new();
     for object in 0..objects {
         let at = unsigned_at(bytes, table.checked_add(object.checked_mul(offset_size)?)?, offset_size)?;
-        text.extend(object_text(bytes, at)?);
+        text.extend(object_text(bytes, at, nesting)?);
     }
     Some(text)
 }
@@ -187,7 +196,7 @@ pub fn looks_like_a_sound_selector(parameter: &Parameter) -> bool {
 pub fn another_value(parameter: &Parameter) -> f32 {
     let count = parameter.value_names.len();
     if count > 0 {
-        let index = (parameter.value - parameter.least).round().max(0.0) as usize;
+        let index = (parameter.value.clamp(parameter.least, parameter.most) - parameter.least).round() as usize % count;
         return parameter.least + ((index + 1) % count) as f32;
     }
     if parameter.value == parameter.least { parameter.most } else { parameter.least }
@@ -223,6 +232,7 @@ pub fn look(plugin: &dyn Plugin) -> Result<Look, Refused> {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Tried {
+    PutBack,
     Parameter { name: String, value: f32 },
     Program(u8),
 }
@@ -230,6 +240,7 @@ pub enum Tried {
 impl fmt::Display for Tried {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Tried::PutBack => write!(f, "Your sound put back, nothing else done"),
             Tried::Parameter { name, value } => write!(f, "Setting {name} to {value}"),
             Tried::Program(program) => write!(f, "Program change {program}"),
         }
@@ -255,29 +266,30 @@ fn observed(plugin: &dyn Plugin, from: &[u8]) -> Result<Outcome, Refused> {
     Ok(Outcome { state_changed: state != from, present: plugin.present_preset(), came })
 }
 
-fn put_back(plugin: &mut dyn Plugin, from: &[u8], settle: &mut dyn FnMut()) -> Result<(), Refused> {
+fn put_back(plugin: &mut dyn Plugin, from: &[u8], settle: &mut dyn FnMut(&dyn Plugin)) -> Result<(), Refused> {
     plugin.set_state(from)?;
-    settle();
+    settle(&*plugin);
     Ok(())
 }
 
-fn parameter_set(plugin: &mut dyn Plugin, from: &[u8], parameter: &Parameter, value: f32, settle: &mut dyn FnMut()) -> Result<Outcome, Refused> {
+fn parameter_set(plugin: &mut dyn Plugin, from: &[u8], parameter: &Parameter, value: f32, settle: &mut dyn FnMut(&dyn Plugin)) -> Result<Outcome, Refused> {
     put_back(plugin, from, settle)?;
     plugin.set_parameter(parameter.id, value)?;
-    settle();
+    settle(&*plugin);
     observed(plugin, from)
 }
 
-fn program_changed(plugin: &mut dyn Plugin, from: &[u8], program: u8, settle: &mut dyn FnMut()) -> Result<Outcome, Refused> {
+fn program_changed(plugin: &mut dyn Plugin, from: &[u8], program: u8, settle: &mut dyn FnMut(&dyn Plugin)) -> Result<Outcome, Refused> {
     put_back(plugin, from, settle)?;
     plugin.change_program(program)?;
     plugin.render(&[], &mut [Frame::SILENCE; FRAMES_TO_TAKE_A_PROGRAM_CHANGE]);
-    settle();
+    settle(&*plugin);
     observed(plugin, from)
 }
 
-pub fn attempts(plugin: &mut dyn Plugin, from: &[u8], selectors: &[Parameter], settle: &mut dyn FnMut()) -> Vec<Attempt> {
-    let mut tried = Vec::new();
+pub fn attempts(plugin: &mut dyn Plugin, from: &[u8], selectors: &[Parameter], settle: &mut dyn FnMut(&dyn Plugin)) -> Vec<Attempt> {
+    let baseline = put_back(plugin, from, settle).and_then(|()| observed(plugin, from)).map_err(|refused| refused.0);
+    let mut tried = vec![Attempt { tried: Tried::PutBack, outcome: baseline }];
     for parameter in selectors {
         let value = another_value(parameter);
         let outcome = parameter_set(plugin, from, parameter, value, settle).map_err(|refused| refused.0);
@@ -383,13 +395,22 @@ fn is_a_parameter(attempt: &&Attempt) -> bool {
     matches!(attempt.tried, Tried::Parameter { .. })
 }
 
+fn is_a_program(attempt: &&Attempt) -> bool {
+    matches!(attempt.tried, Tried::Program(_))
+}
+
+fn is_the_baseline(attempt: &&Attempt) -> bool {
+    attempt.tried == Tried::PutBack
+}
+
 fn parameter_section(text: &mut String, findings: &Findings) {
     let parameters = &findings.after.parameters;
     if parameters.is_empty() {
         let _writing_to_a_string_cannot_fail = writeln!(text, "2. The plugin's parameters: none in global scope");
     } else {
         let selectors: Vec<&Parameter> = parameters.iter().filter(|parameter| looks_like_a_sound_selector(parameter)).collect();
-        let _writing_to_a_string_cannot_fail = writeln!(text, "2. The plugin's parameters: {}\n  Look like a sound selector: {}", parameters.len(), selectors.len());
+        let tried_only = if selectors.len() > SELECTORS_TRIED { format!(" (the first {SELECTORS_TRIED} are tried)") } else { String::new() };
+        let _writing_to_a_string_cannot_fail = writeln!(text, "2. The plugin's parameters: {}\n  Look like a sound selector: {}{tried_only}", parameters.len(), selectors.len());
         lines(text, selectors.iter().map(|parameter| parameter_line(parameter)).collect::<Vec<_>>().into_iter());
         let moved = parameters_moved(&findings.before.parameters, parameters);
         let _writing_to_a_string_cannot_fail = writeln!(text, "  Changed by your pick: {}", moved.len());
@@ -402,9 +423,10 @@ pub fn report(findings: &Findings) -> String {
     let found = &findings.found;
     let mut text = format!("{} by {} ({}), {}\n\n", found.name, found.maker, found.id, kind_words(found.kind));
     text_section(&mut text, findings);
+    attempt_lines(&mut text, findings.attempts.iter().filter(is_the_baseline));
     text.push('\n');
     parameter_section(&mut text, findings);
     text.push_str("\n3. MIDI program change, each sent from the state you left\n");
-    attempt_lines(&mut text, findings.attempts.iter().filter(|attempt| !is_a_parameter(attempt)));
+    attempt_lines(&mut text, findings.attempts.iter().filter(is_a_program));
     text
 }

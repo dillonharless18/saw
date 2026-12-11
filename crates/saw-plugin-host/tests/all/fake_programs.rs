@@ -11,7 +11,7 @@ fn fake(name: &str) -> Box<dyn Plugin> {
     (fake::FORMAT.load)(name, Setup { sample_rate: SAMPLE_RATE, most_frames_a_block: MOST_FRAMES_A_BLOCK }).expect("a fake loads")
 }
 
-fn settled() {}
+fn settled(_plugin: &dyn Plugin) {}
 
 fn tried(plugin: &mut dyn Plugin) -> Vec<Attempt> {
     let from = plugin.state().expect("a state");
@@ -48,13 +48,14 @@ fn a_look_holds_the_state_the_parameters_and_the_present_preset() {
 }
 
 #[test]
-fn the_probe_tries_the_selector_then_programs_0_to_5_each_from_the_state_left_and_puts_it_back() {
+fn the_probe_puts_the_state_back_once_as_a_baseline_then_tries_the_selector_then_programs_0_to_5_each_from_the_state_left_and_puts_it_back() {
     let mut programs = fake("programs");
     programs.open_window("Keys").expect("its window opens");
     let tried = tried(&mut *programs);
     assert_eq!(
         tried.iter().map(said).collect::<Vec<_>>(),
         vec![
+            ("Your sound put back, nothing else done".to_string(), false, Vec::new()),
             ("Setting Program to 2".to_string(), true, vec!["Clav".to_string()]),
             ("Program change 0".to_string(), true, vec!["Rhodes".to_string()]),
             ("Program change 1".to_string(), false, Vec::new()),
@@ -78,8 +79,9 @@ fn a_program_change_is_heard_as_the_fake_switches_its_sound() {
 fn the_probe_on_a_plugin_with_neither_parameters_nor_program_change_says_each_was_refused() {
     let mut tone = fake("tone");
     let tried = tried(&mut *tone);
-    assert_eq!(tried.len(), 6);
-    assert!(tried.iter().all(|attempt| attempt.outcome == Err("this plugin takes no program change".to_string())), "{tried:?}");
+    assert_eq!(tried.len(), 7);
+    assert!(tried[0].outcome.as_ref().is_ok_and(|outcome| !outcome.state_changed), "{tried:?}");
+    assert!(tried[1..].iter().all(|attempt| attempt.outcome == Err("this plugin takes no program change".to_string())), "{tried:?}");
 }
 
 #[test]

@@ -17,7 +17,7 @@ fn loaded(codes: &str) -> AudioUnitPlugin {
     AudioUnitPlugin::load(codes, Setup { sample_rate: SAMPLE_RATE, most_frames_a_block: MOST_FRAMES_A_BLOCK }).expect("Apple's Audio Unit loads")
 }
 
-fn settled() {
+fn settled(_plugin: &dyn Plugin) {
     let until = Instant::now() + SETTLED_FOR;
     while Instant::now() < until {
         audio_unit::pump();
@@ -48,7 +48,7 @@ fn setting_a_parameter_through_the_seam_changes_the_saved_state_and_the_probe_pu
     let from = dynamics.state().expect("a state");
     let threshold = dynamics.parameters().into_iter().filter(|parameter| parameter.name == "Compression Threshold").collect::<Vec<_>>();
     let tried = attempts(&mut dynamics, &from, &threshold, &mut settled);
-    let outcome = tried[0].outcome.as_ref().expect("the threshold is set");
+    let outcome = tried[1].outcome.as_ref().expect("the threshold is set");
     assert!(outcome.state_changed, "{tried:?}");
     assert_eq!(dynamics.state().expect("a state"), from);
 }
@@ -58,7 +58,7 @@ fn apples_dls_synth_takes_a_program_change_and_its_saved_state_does_not_say_so()
     let mut dls = loaded(DLS_CODES);
     let from = dls.state().expect("a state");
     let tried = attempts(&mut dls, &from, &[], &mut settled);
-    assert_eq!(tried.len(), 6);
+    assert_eq!(tried.len(), 7);
     assert!(tried.iter().all(|attempt| attempt.outcome.as_ref().is_ok_and(|outcome| !outcome.state_changed)), "{tried:?}");
 }
 

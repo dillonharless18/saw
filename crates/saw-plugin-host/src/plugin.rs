@@ -67,6 +67,10 @@ pub struct Parameter {
     pub value_names: Vec<String>,
 }
 
+pub fn no_parameters() -> Refused {
+    Refused("this plugin has no parameters".to_string())
+}
+
 pub fn no_program_change() -> Refused {
     Refused("this plugin takes no program change".to_string())
 }
@@ -126,7 +130,7 @@ pub trait Plugin: Send {
     }
 
     fn set_parameter(&mut self, _id: u32, _value: f32) -> Result<(), Refused> {
-        Err(Refused("this plugin has no parameters".to_string()))
+        Err(no_parameters())
     }
 
     fn change_program(&mut self, _program: u8) -> Result<(), Refused> {

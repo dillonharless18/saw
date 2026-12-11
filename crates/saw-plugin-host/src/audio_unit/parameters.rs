@@ -1,9 +1,9 @@
-use std::ffi::{CStr, c_char};
+use std::ffi::CStr;
 use std::mem::zeroed;
 use std::ptr::{NonNull, null, null_mut};
 
 use objc2_audio_toolbox::{
-    AudioUnit, AudioUnitGetParameter, AudioUnitGetPropertyInfo, AudioUnitParameterID, AudioUnitParameterInfo, AudioUnitParameterOptions,
+    AudioUnit, AudioUnitGetParameter, AudioUnitGetProperty, AudioUnitGetPropertyInfo, AudioUnitParameterID, AudioUnitParameterInfo, AudioUnitParameterOptions,
     AudioUnitParameterUnit, kAudioUnitProperty_ParameterInfo, kAudioUnitProperty_ParameterList, kAudioUnitProperty_ParameterValueStrings,
     kAudioUnitScope_Global,
 };
@@ -22,12 +22,12 @@ fn parameter_ids(unit: AudioUnit) -> Vec<AudioUnitParameterID> {
     let mut ids = vec![0 as AudioUnitParameterID; count];
     let mut read_size = size;
     let status = unsafe {
-        objc2_audio_toolbox::AudioUnitGetProperty(
+        AudioUnitGetProperty(
             unit,
             kAudioUnitProperty_ParameterList,
             kAudioUnitScope_Global,
             FIRST_ELEMENT,
-            NonNull::new_unchecked(ids.as_mut_ptr()).cast(),
+            NonNull::from(ids.as_mut_slice()).cast(),
             NonNull::from(&mut read_size),
         )
     };
@@ -38,12 +38,16 @@ fn parameter_ids(unit: AudioUnit) -> Vec<AudioUnitParameterID> {
     ids
 }
 
+fn fixed_name(bytes: &[u8]) -> String {
+    CStr::from_bytes_until_nul(bytes).map_or_else(|_| String::from_utf8_lossy(bytes).into_owned(), |name| name.to_string_lossy().into_owned())
+}
+
 fn name_of(info: &AudioUnitParameterInfo) -> String {
     let given = info.flags.contains(AudioUnitParameterOptions::Flag_HasCFNameString).then_some(info.cfNameString).filter(|name| !name.is_null());
     match given {
         Some(name) if info.flags.contains(AudioUnitParameterOptions::Flag_CFNameRelease) => unsafe { CFRetained::from_raw(NonNull::new_unchecked(name.cast_mut())) }.to_string(),
         Some(name) => unsafe { &*name }.to_string(),
-        None => unsafe { CStr::from_ptr(info.name.as_ptr().cast::<c_char>()) }.to_string_lossy().into_owned(),
+        None => fixed_name(&info.name.map(|character| character as u8)),
     }
 }
 

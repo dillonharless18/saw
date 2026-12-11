@@ -32,6 +32,8 @@ const EVERY_VOICE: u8 = 16;
 const THE_SAME: f32 = 1e-4;
 const SOONEST_HEARD: f32 = 0.01;
 const NO_BREATH: f32 = 0.1;
+const QUIETEST_BREATH_HEARD: f32 = 0.005;
+const WELL_UNDER_THE_NOTE: f32 = 0.1;
 const DARKER: f32 = 1.2;
 const WAVERS: f32 = 0.002;
 const VIBRATO_HZ: f32 = 5.2;
@@ -185,7 +187,25 @@ fn breathiness(samples: &[f32], hz: f32) -> f32 {
     rms(not_the_note_repeating) / rms(early_before_much_vibrato.iter().copied())
 }
 
-fn measures_each_floored_where_too_small_to_hear(samples: &[f32]) -> [NamedMeasure; 6] {
+fn a3_held_on_a_second_track(sound: Sound) -> Vec<f32> {
+    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    p.set_loop(0, p.tick_at(Position::new(3, 1, 0)));
+    p.add_track_playing("Empty", sound);
+    let clip = p.add_clip(Clip::midi(TWO_BAR_LOOP_TICKS, vec![Note::new(A3, 0, TWO_BAR_LOOP_TICKS, VELOCITY)]));
+    let track = p.add_track_playing("Track", sound);
+    p.place_clip(track, clip, 0);
+    played_from_its_start(&p, A_SECOND_AND_A_HALF)
+}
+
+fn breath_against_the_note(sound: Sound) -> f32 {
+    let (once, on_another_track) = (a3_held(sound), a3_held_on_a_second_track(sound));
+    let held = SECOND / 2..SECOND;
+    let only_the_breath_differs = once[held.clone()].iter().zip(&on_another_track[held.clone()]).map(|(a, b)| (a - b) / std::f32::consts::SQRT_2);
+    rms(only_the_breath_differs) / rms(once[held].iter().copied())
+}
+
+fn measures_each_floored_where_too_small_to_hear(sound: Sound) -> [NamedMeasure; 7] {
+    let samples = &a3_held(sound);
     [
         ("brightness", brightness(&samples[SECOND / 10..SECOND / 4])),
         ("seconds to come in", comes_in(samples).max(SOONEST_HEARD)),
@@ -193,6 +213,7 @@ fn measures_each_floored_where_too_small_to_hear(samples: &[f32]) -> [NamedMeasu
         ("fullness", fullness(samples, A3_HZ).max(HOLLOW)),
         ("bright at first", bright_at_first(samples)),
         ("breathiness", breathiness(samples, A3_HZ).max(NO_BREATH)),
+        ("breath against the note", breath_against_the_note(sound).max(QUIETEST_BREATH_HEARD)),
     ]
 }
 
@@ -261,7 +282,7 @@ fn every_pitched_sound_is_loud_enough_to_hear_and_leaves_room_for_the_rest() {
 
 #[test]
 fn every_two_instruments_are_clearly_different() {
-    let measured: Vec<_> = pitched().into_iter().map(|sound| (sound, measures_each_floored_where_too_small_to_hear(&a3_held(sound)))).collect();
+    let measured: Vec<_> = pitched().into_iter().map(|sound| (sound, measures_each_floored_where_too_small_to_hear(sound))).collect();
 
     for (n, (one, of_one)) in measured.iter().enumerate() {
         for (other, of_other) in &measured[n + 1..] {
@@ -334,12 +355,19 @@ fn the_saxes_are_darker_the_bigger_they_are() {
 
 #[test]
 fn the_flute_and_the_saxes_have_breath_in_them_and_the_synth_none() {
-    let breath = |sound: Sound| breathiness(&a3_held(sound), A3_HZ);
-
     for sound in WOODWINDS {
-        assert!(breath(sound) > CLEARLY * NO_BREATH, "{sound:?}: {}", breath(sound));
+        let breath = breath_against_the_note(sound);
+        assert!(breath > QUIETEST_BREATH_HEARD, "{sound:?}: {breath}");
     }
-    assert!(breath(Sound::Synth) < NO_BREATH, "the synth: {}", breath(Sound::Synth));
+    assert_eq!(breath_against_the_note(Sound::Synth), 0.0);
+}
+
+#[test]
+fn the_breath_of_the_flute_and_the_saxes_is_well_under_their_note() {
+    for sound in WOODWINDS {
+        let breath = breath_against_the_note(sound);
+        assert!(breath < WELL_UNDER_THE_NOTE, "{sound:?}: {breath} of its note");
+    }
 }
 
 #[test]
@@ -1114,5 +1142,3 @@ fn a_bass_track_with_a_glide_of_200_ms_is_still_between_the_two_notes_100_ms_in_
     let after_200_ms = pitch_hz(&heard[AFTER_IT..AFTER_IT + SECOND / 10], A3_HZ);
     assert!(in_tune(after_200_ms, A3_HZ), "after 200 ms it is A3 ({after_200_ms} Hz)");
 }
-
-

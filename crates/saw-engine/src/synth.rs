@@ -161,7 +161,7 @@ pub const BRASS: Patch = Patch::plain(Wave::Saw, 0.21, (0.04, 0.2, 0.85, 0.1), (
 
 pub const FLUTE: Patch = Patch {
     vibrato_depth: 0.004,
-    breath: 0.5,
+    breath: 0.05,
     ..Patch::plain(Wave::Fm { depth: 0.5, ratio: 1.0 }, 0.24, (0.05, 0.2, 0.85, 0.1), (2_600.0, 2_600.0, 0.3))
 };
 
@@ -173,9 +173,9 @@ const fn sax(settled_cutoff_hz: f32, gain: f32, breath: f32) -> Patch {
     }
 }
 
-pub const ALTO_SAX: Patch = sax(3_200.0, 0.15, 0.6);
-pub const TENOR_SAX: Patch = sax(1_800.0, 0.16, 0.8);
-pub const BARITONE_SAX: Patch = sax(950.0, 0.18, 1.2);
+pub const ALTO_SAX: Patch = sax(3_200.0, 0.15, 0.06);
+pub const TENOR_SAX: Patch = sax(1_800.0, 0.16, 0.08);
+pub const BARITONE_SAX: Patch = sax(950.0, 0.18, 0.12);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NoteKey {

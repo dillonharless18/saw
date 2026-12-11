@@ -75,6 +75,11 @@ pub fn edits_into(session: &mut Session, edits: Vec<Command>) -> bool {
     edits.into_iter().fold(false, |any, edit| session.edit(vec![edit]).is_ok() || any)
 }
 
+pub fn with_the_windows_settled<R>(session: &mut Session, helpers: &mut PluginHelpers, then: impl FnOnce(&mut Session) -> R) -> R {
+    edits_into(session, helpers.settle());
+    then(session)
+}
+
 pub fn plugins_wanted(project: &Project) -> Vec<(TrackId, &PluginRef)> {
     project.tracks().iter().filter_map(|track| Some((track.id, track.instrument.as_ref()?))).collect()
 }

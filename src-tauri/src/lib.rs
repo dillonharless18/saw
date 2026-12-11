@@ -1136,6 +1136,16 @@ fn change(
     EditResult::after(&session, outcome)
 }
 
+fn change_with_the_windows_settled(
+    state: &AppState,
+    change: impl FnOnce(&mut Session) -> Result<Vec<NoteRef>, CommandError>,
+) -> Result<EditResult, String> {
+    let mut session = lock(&state.session, "session")?;
+    let outcome = plugin_helpers::with_the_windows_settled(&mut session, &mut *lock(&state.plugins, "plugins")?, change);
+    play_session(state, &session)?;
+    EditResult::after(&session, outcome)
+}
+
 impl EditResult {
     fn after(session: &Session, outcome: Result<Vec<NoteRef>, CommandError>) -> Result<EditResult, String> {
         let touched = outcome.map_err(|e| e.to_string())?;
@@ -1176,7 +1186,7 @@ fn track_added(project: &Project, kind: TrackKind) -> Command {
 
 #[tauri::command]
 fn duplicate_track(state: tauri::State<'_, AppState>, track_id: u32) -> Result<EditResult, String> {
-    change(&state, |session| {
+    change_with_the_windows_settled(&state, |session| {
         let duplicated = track_duplicated(session.project(), TrackId(track_id));
         session.edit(vec![duplicated])
     })

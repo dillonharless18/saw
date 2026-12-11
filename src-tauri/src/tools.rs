@@ -8,6 +8,7 @@ use saw_core::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::plugin_helpers::with_the_windows_settled;
 use crate::while_recording::{claude_waits, claude_waits_unless, settings_only_mix, track_change_only_mix};
 use crate::{AppState, EditResult, HearingDto, importing, NoteRefDto, ProjectView, change, lock, play_session, refs, track_of};
 
@@ -313,6 +314,10 @@ fn track_changed(session: &mut Session, change: &TrackChangeAsked, found: &Plugi
     Ok((track_change_summary(&made, said_of_the_track_added(change)), made))
 }
 
+fn settles_the_windows_first(change: &TrackChangeAsked) -> bool {
+    matches!(change, TrackChangeAsked::Duplicate { .. })
+}
+
 #[tauri::command]
 pub(crate) fn change_track(state: tauri::State<'_, AppState>, change: TrackChangeAsked) -> Result<SettingsResult, String> {
     track_change_asked(&state, change)
@@ -322,7 +327,11 @@ fn track_change_asked(state: &AppState, change: TrackChangeAsked) -> Result<Sett
     claude_waits_unless(track_change_only_mix(&change), state)?;
     let found = lock(&state.scan, "plugin scan")?.for_the_core();
     let mut session = lock(&state.session, "session")?;
-    let (summary, made) = track_changed(&mut session, &change, &found)?;
+    let (summary, made) = if settles_the_windows_first(&change) {
+        with_the_windows_settled(&mut session, &mut *lock(&state.plugins, "plugins")?, |session| track_changed(session, &change, &found))
+    } else {
+        track_changed(&mut session, &change, &found)
+    }?;
     play_session(state, &session)?;
     Ok(SettingsResult::of(summary, made, &session))
 }
@@ -1433,6 +1442,13 @@ mod tests {
         let set_send = track_change(r#"{"type":"setSend","track":"Snare","send":25}"#);
         assert_eq!(set_send.as_change(&PluginsFound::default()), TrackChange::SetSend { track: "Snare", send: 25 });
         assert!([duplicate, rename, delete, set_sound, set_glide, set_pan, set_send].iter().all(|change| said_of_the_track_added(change).is_none()));
+    }
+
+    #[test]
+    fn only_a_duplicate_from_the_model_settles_the_plugin_windows_first() {
+        assert!(settles_the_windows_first(&track_change(r#"{"type":"duplicate","track":"Bass","name":null}"#)));
+        assert!(!settles_the_windows_first(&track_change(r#"{"type":"rename","track":"Synth","name":"Lead"}"#)));
+        assert!(!settles_the_windows_first(&track_change(r#"{"type":"setPan","track":"Hats","pan":-30}"#)));
     }
 
     #[test]

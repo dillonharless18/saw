@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use saw_core::{Command, PluginRef, Project, Session, TrackId, storage};
 use saw_engine::{EngineHandle, create_engine};
-use saw_lib::plugin_helpers::{A_HELPER_SETTLES_WITHIN, A_WINDOW_OPENS_WITHIN, HelperStart, PluginHelpers, edits_into};
+use saw_lib::plugin_helpers::{A_HELPER_SETTLES_WITHIN, A_WINDOW_OPENS_WITHIN, HelperStart, PluginHelpers, edits_into, with_the_windows_settled};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::fake::STUCK_WINDOW_TAKES;
 use saw_plugin_host::{Deadline, Pressed, Reply, Request, WINDOWS_OUT_OF_SIGHT};
@@ -18,7 +18,12 @@ const FULL: [u8; 4] = 1.0f32.to_le_bytes();
 const HALF: [u8; 4] = 0.5f32.to_le_bytes();
 const QUARTER: [u8; 4] = 0.25f32.to_le_bytes();
 const TITLE: &str = "Track";
+const COPY: &str = "Track copy";
 const LONG_ENOUGH_FOR_A_BUSY_MACHINE: Duration = Duration::from_secs(5);
+
+fn duplicate(track: TrackId) -> Command {
+    Command::DuplicateTrack { track, name: COPY.to_string() }
+}
 
 fn helper_start() -> HelperStart {
     HelperStart { program: the_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE) }
@@ -77,6 +82,27 @@ impl Open {
         taken
     }
 
+    fn duplicated_unsettled(&mut self) -> TrackId {
+        self.session.edit(vec![duplicate(self.track)]).expect("the track is duplicated");
+        self.helpers.follow(self.session.project(), &mut self.engine);
+        self.copy()
+    }
+
+    fn duplicated_as_the_window_shows(&mut self) -> TrackId {
+        let track = self.track;
+        with_the_windows_settled(&mut self.session, &mut self.helpers, |session| session.edit(vec![duplicate(track)])).expect("the track is duplicated");
+        self.helpers.follow(self.session.project(), &mut self.engine);
+        self.copy()
+    }
+
+    fn copy(&self) -> TrackId {
+        self.session.project().tracks().iter().find(|t| t.name == COPY).expect("the copy").id
+    }
+
+    fn plugin_state_of(&self, track: TrackId) -> Vec<u8> {
+        self.session.project().tracks().iter().find(|t| t.id == track).and_then(|t| t.instrument.clone()).expect("a plugin").state
+    }
+
     fn undone(&mut self) {
         self.session.undo().expect("a step to undo");
         self.helpers.follow(self.session.project(), &mut self.engine);
@@ -130,6 +156,31 @@ fn a_change_in_the_window_is_undone_in_one_step_and_the_running_plugin_is_given_
     open.window_turned();
     open.settled();
     assert_eq!(open.plugin_state(), HALF, "the same running plugin, turned again from its state given back");
+}
+
+#[test]
+fn a_track_duplicated_after_a_change_in_its_plugins_window_plays_the_copy_with_that_change() {
+    let mut open = the_knob_playing(&FULL);
+    open.window_turned();
+
+    let copy = open.duplicated_as_the_window_shows();
+
+    assert_eq!(open.plugin_state_of(copy), HALF);
+    assert_eq!(open.helpers.state_of(copy).expect("the copy's helper answers"), HALF);
+    assert_eq!(open.plugin_state(), HALF, "the original keeps the change too");
+    open.undone();
+    assert!(open.session.project().tracks().iter().all(|t| t.name != COPY), "one undo takes the copy away");
+    assert_eq!(open.plugin_state(), HALF, "and leaves the change in the window");
+}
+
+#[test]
+fn a_duplicate_with_the_windows_unsettled_copies_only_the_state_the_core_has_heard() {
+    let mut open = the_knob_playing(&FULL);
+    open.window_turned();
+
+    let copy = open.duplicated_unsettled();
+
+    assert_eq!(open.plugin_state_of(copy), FULL, "why duplicating settles the windows first");
 }
 
 fn a_folder(test: &str) -> PathBuf {

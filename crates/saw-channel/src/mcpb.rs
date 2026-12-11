@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_json::{Value, json};
 
@@ -10,24 +10,20 @@ const LAUNCHER: &str = "server/saw-mcp-helper";
 const EXECUTABLE: u32 = 0o100_755;
 const READABLE: u32 = 0o100_644;
 
-pub fn mcpb_in(folder: &Path) -> PathBuf {
-    folder.join(MCPB)
-}
-
-pub fn bundle(helper_link: &Path) -> Vec<u8> {
-    let manifest = serde_json::to_string_pretty(&manifest()).unwrap_or_default();
+pub fn bundle(helper_link: &Path, version: &str) -> Vec<u8> {
+    let manifest = serde_json::to_string_pretty(&manifest(version)).expect("a JSON value always serialises");
     zip::stored(&[
         zip::Member { name: MANIFEST, mode: READABLE, bytes: manifest.as_bytes() },
         zip::Member { name: LAUNCHER, mode: EXECUTABLE, bytes: launcher(helper_link).as_bytes() },
     ])
 }
 
-fn manifest() -> Value {
+fn manifest(version: &str) -> Value {
     json!({
         "manifest_version": "0.3",
         "name": "saw",
         "display_name": "SAW",
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": version,
         "description": "Compose in the project open in SAW, the Smart Audio Workshop. Note changes come to SAW as proposals to accept.",
         "author": { "name": "SAW" },
         "server": {

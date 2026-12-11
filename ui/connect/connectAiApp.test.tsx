@@ -78,20 +78,20 @@ describe("the Connect an AI App page", () => {
 
   it("shows why Claude Desktop could not install it", async () => {
     const { page, user } = await openThePage({}, (bridge) => {
-      bridge.refuseInstall = "SAW's extension did not open in Claude Desktop. Is Claude Desktop installed?";
+      bridge.refuseInstall = "SAW's extension did not open in Claude Desktop.";
     });
 
     await user.click(within(page).getByRole("button", { name: "Install in Claude Desktop" }));
 
     expect((await within(part(page, "Claude Desktop")).findByRole("alert")).textContent).toBe(
-      "SAW's extension did not open in Claude Desktop. Is Claude Desktop installed?",
+      "SAW's extension did not open in Claude Desktop.",
     );
   });
 
   it("says the helper is missing, and offers no way to connect, when it is not in place", async () => {
-    const { page } = await openThePage({ helper: null });
+    const { page } = await openThePage({ helper: { missing: "SAW's helper for AI apps is not in place yet." } });
 
-    expect(within(page).getByRole("alert").textContent).toContain("SAW's helper for AI apps isn't in place yet");
+    expect(within(page).getByRole("alert").textContent).toBe("SAW's helper for AI apps is not in place yet.");
     expect(within(page).queryByRole("region", { name: "Claude Desktop" })).toBeNull();
     expect(within(page).queryByRole("region", { name: "Claude Code" })).toBeNull();
   });
@@ -139,6 +139,27 @@ describe("the Connect an AI App page", () => {
     const { page } = await openThePage();
 
     expect(within(part(page, "Apps allowed")).getByText("No apps yet. SAW asks you the first time an app wants in.")).toBeTruthy();
+  });
+
+  it("says why when SAW could not change the switch or the list", async () => {
+    const { page, user } = await openThePage({ apps: [{ name: "Zed", connected: false }] }, (bridge) => {
+      bridge.takeBackAiApp = () => Promise.reject(new Error("SAW is busy."));
+    });
+
+    await user.click(within(page).getByRole("button", { name: "Take Back Zed" }));
+
+    expect((await within(page).findByRole("alert")).textContent).toBe("SAW is busy.");
+  });
+
+  it("does not open over the New dialog", async () => {
+    const { bridge, user } = await openThePage();
+    await user.click(screen.getByRole("button", { name: "Done" }));
+
+    act(() => bridge.chooseFromFileMenu("new"));
+    await screen.findByRole("dialog", { name: "New project" });
+    act(() => bridge.chooseConnectFromMenu());
+
+    expect(screen.queryByRole("dialog", { name: "Connect an AI App" })).toBeNull();
   });
 
   it("keeps up with apps connecting and being allowed while it is open", async () => {

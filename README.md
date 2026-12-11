@@ -60,9 +60,9 @@ When you run SAW from a terminal, macOS grants the microphone to the terminal ap
 
 ## Connecting an AI app (optional)
 
-1. Start SAW. It links its helper at `~/Library/Application Support/com.saw.app/saw-mcp-helper`.
-2. In your AI app's MCP settings (for Claude Desktop, its config file), add a server whose `command` is that path.
-3. In SAW, turn on **Edit ▸ Let AI Apps Connect**.
+1. In SAW, choose **Edit ▸ Connect an AI App…** and turn on **Let AI Apps Connect**.
+2. On the same page, click **Install in Claude Desktop**, or copy the line for Claude Code, or the snippet for Cursor and other apps.
+3. The first time an app wants in, SAW asks you. The page lists the apps you allowed, and Take Back takes one back.
 
 Until you turn the switch on, the app is told SAW can't be reached.
 

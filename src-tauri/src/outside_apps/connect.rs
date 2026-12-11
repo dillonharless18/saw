@@ -1,17 +1,17 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use saw_channel::{bundle, home_folder, link_in, mcpb_in};
+use saw_channel::{MCPB, bundle, home_folder, link_in};
 use saw_mcp::Listed;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::allowed::{self, Keeper};
-use super::{NO_HOME, listening, switch_to};
+use super::{is_listening, switch_to};
 
 const AI_APPS_CHANGED: &str = "ai-apps-changed";
 const NO_HELPER: &str = "SAW's helper for AI apps is not in place yet. Quit SAW and open it again; if this stays, SAW needs reinstalling.";
-const NOT_OPENED: &str = "SAW's extension did not open in Claude Desktop. Is Claude Desktop installed?";
+const NOT_OPENED: &str = "SAW's extension did not open in Claude Desktop. Install Claude Desktop, or open SAW.mcpb from SAW's folder in your Library's Application Support with it, then try again.";
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -19,7 +19,14 @@ pub(crate) struct AiAppsView {
     on: bool,
     notice: Option<String>,
     apps: Vec<AppView>,
-    helper: Option<String>,
+    helper: HelperView,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+enum HelperView {
+    Path(String),
+    Missing(String),
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -33,7 +40,7 @@ fn view_of(on: bool, notice: Option<String>, listed: &[Listed], helper: Option<&
         on,
         notice,
         apps: listed.iter().map(|app| AppView { name: app.name.clone(), connected: app.connected }).collect(),
-        helper: helper.map(|link| link.to_string_lossy().into_owned()),
+        helper: helper.map_or_else(|| HelperView::Missing(NO_HELPER.to_string()), |link| HelperView::Path(link.to_string_lossy().into_owned())),
     }
 }
 
@@ -43,7 +50,7 @@ fn helper_link() -> Option<PathBuf> {
 
 fn ai_apps_now(app: &AppHandle, notice: Option<String>) -> AiAppsView {
     let listed = app.try_state::<Keeper>().map(|keeper| keeper.listed()).unwrap_or_default();
-    view_of(listening(app), notice, &listed, helper_link().as_deref())
+    view_of(is_listening(app), notice, &listed, helper_link().as_deref())
 }
 
 pub(super) fn show_changed(app: &AppHandle) {
@@ -70,14 +77,14 @@ pub(crate) fn take_back_ai_app(app: AppHandle, name: String) -> AiAppsView {
 }
 
 #[tauri::command]
-pub(crate) fn install_in_claude_desktop() -> Result<(), String> {
-    let folder = home_folder().ok_or_else(|| NO_HOME.to_string())?;
-    let link = link_in(&folder);
-    if !link.exists() {
-        return Err(NO_HELPER.to_string());
-    }
-    let mcpb = mcpb_in(&folder);
-    std::fs::write(&mcpb, bundle(&link)).map_err(|error| format!("SAW could not write its extension for Claude Desktop: {error}"))?;
+pub(crate) async fn install_in_claude_desktop() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(install).await.map_err(|_| NOT_OPENED.to_string())?
+}
+
+fn install() -> Result<(), String> {
+    let link = helper_link().ok_or_else(|| NO_HELPER.to_string())?;
+    let mcpb = link.with_file_name(MCPB);
+    std::fs::write(&mcpb, bundle(&link, env!("CARGO_PKG_VERSION"))).map_err(|error| format!("SAW could not write its extension for Claude Desktop ({error}). Check there is room on your Mac, then try again."))?;
     let opened = Command::new("open").arg(&mcpb).output().map_err(|_| NOT_OPENED.to_string())?;
     opened.status.success().then_some(()).ok_or_else(|| NOT_OPENED.to_string())
 }
@@ -99,7 +106,7 @@ mod tests {
                 "on": true,
                 "notice": "another SAW listens",
                 "apps": [{ "name": "Zed", "connected": false }, { "name": "Cursor", "connected": true }],
-                "helper": "/Users/ada/Library/Application Support/com.saw.app/saw-mcp-helper",
+                "helper": { "path": "/Users/ada/Library/Application Support/com.saw.app/saw-mcp-helper" },
             })
         );
     }
@@ -108,7 +115,7 @@ mod tests {
     fn with_no_helper_in_place_the_page_is_told_there_is_none() {
         let view = view_of(false, None, &[], None);
 
-        assert_eq!(serde_json::to_value(view).unwrap(), serde_json::json!({ "on": false, "notice": null, "apps": [], "helper": null }));
+        assert_eq!(serde_json::to_value(view).unwrap(), serde_json::json!({ "on": false, "notice": null, "apps": [], "helper": { "missing": NO_HELPER } }));
     }
 
     #[test]

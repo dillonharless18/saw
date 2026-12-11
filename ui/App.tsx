@@ -551,7 +551,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     choices[item]?.();
   };
   useEffect(() => bridge.onFileMenu((item) => chooseFromFileMenu.current(item)), [bridge]);
-  useEffect(() => bridge.onConnectAnAiApp(() => setConnecting(true)), [bridge]);
+  const openConnectPage = useRef(() => {});
+  openConnectPage.current = () => {
+    if (!leaving && !creating) setConnecting(true);
+  };
+  useEffect(() => bridge.onConnectAnAiApp(() => openConnectPage.current()), [bridge]);
   useEffect(
     () =>
       bridge.onExportFinished((finished) => {

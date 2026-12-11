@@ -641,7 +641,7 @@ export interface AiAppsView {
   on: boolean;
   notice: string | null;
   apps: AiAppView[];
-  helper: string | null;
+  helper: { path: string } | { missing: string };
 }
 
 export interface Bridge {

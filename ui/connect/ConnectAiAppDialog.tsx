@@ -23,6 +23,15 @@ export function ConnectAiAppDialog({ bridge, onClose }: ConnectAiAppDialogProps)
   const titleId = useId();
   const [view, setView] = useState<AiAppsView | null>(null);
   const [installing, setInstalling] = useState<Installing>({ type: "not yet" });
+  const [failed, setFailed] = useState<string | null>(null);
+  const answered = (asked: Promise<AiAppsView>) =>
+    asked.then(
+      (changed) => {
+        setFailed(null);
+        setView(changed);
+      },
+      (why: unknown) => setFailed(messageOf(why)),
+    );
 
   useEffect(() => {
     let heard = false;
@@ -30,7 +39,10 @@ export function ConnectAiAppDialog({ bridge, onClose }: ConnectAiAppDialogProps)
       heard = true;
       setView(changed);
     });
-    bridge.aiApps().then((read) => heard || setView(read));
+    bridge.aiApps().then(
+      (read) => heard || setView(read),
+      (why: unknown) => setFailed(messageOf(why)),
+    );
     return stop;
   }, [bridge]);
 
@@ -48,14 +60,15 @@ export function ConnectAiAppDialog({ bridge, onClose }: ConnectAiAppDialogProps)
           Let an AI app you already use compose in the project open in SAW. Its note changes come to you here as proposals to
           accept.
         </p>
+        {failed !== null && <p role="alert">{failed}</p>}
         {view && (
           <>
-            <TheSwitch view={view} onSwitch={(on) => bridge.setLettingAiAppsConnect(on).then(setView)} />
-            <AppsAllowed apps={view.apps} onTakeBack={(name) => bridge.takeBackAiApp(name).then(setView)} />
-            {view.helper === null ? (
-              <p role="alert">SAW&apos;s helper for AI apps isn&apos;t in place yet. Quit SAW and open it again; if this stays, SAW needs reinstalling.</p>
+            <TheSwitch view={view} onSwitch={(on) => answered(bridge.setLettingAiAppsConnect(on))} />
+            <AppsAllowed apps={view.apps} onTakeBack={(name) => answered(bridge.takeBackAiApp(name))} />
+            {"missing" in view.helper ? (
+              <p role="alert">{view.helper.missing}</p>
             ) : (
-              <WaysToConnect helper={view.helper} installing={installing} onInstall={install} copy={bridge.copyText} />
+              <WaysToConnect helper={view.helper.path} installing={installing} onInstall={install} copy={bridge.copyText} />
             )}
           </>
         )}

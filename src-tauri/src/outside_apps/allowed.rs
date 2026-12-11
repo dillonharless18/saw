@@ -28,7 +28,7 @@ fn question(app: &str) -> (String, String) {
         format!(
             "An AI app that calls itself \u{201c}{app}\u{201d} wants to read the project open in SAW and change it. Its note \
 changes come to you as proposals to accept. The name is the one the app gives itself. You can take this back in \
-{EDIT_MENU_TITLE} \u{25b8} {MENU_TEXT}"
+{EDIT_MENU_TITLE} \u{25b8} {MENU_TEXT}."
         ),
     )
 }

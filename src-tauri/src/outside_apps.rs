@@ -57,7 +57,7 @@ impl OpenSession for OpenProject {
     }
 }
 
-const NO_HOME: &str = "SAW cannot find the home folder to put its channel in.";
+const NO_HOME: &str = "SAW cannot find your home folder, where it keeps its channel for AI apps. Check that SAW was opened from your own Mac account, then try again.";
 
 fn switch_on_disk(app: &AppHandle) -> bool {
     settings_file(app).map_or(AppSettings::default().let_ai_apps_connect, |file| settings_in(&file).let_ai_apps_connect)
@@ -99,7 +99,7 @@ fn switch_to(app: &AppHandle, on: bool) -> Result<(), String> {
     listening_as_switched(app, on)
 }
 
-fn listening(app: &AppHandle) -> bool {
+fn is_listening(app: &AppHandle) -> bool {
     app.state::<AppState>().outside_apps.lock().unwrap_or_else(PoisonError::into_inner).is_some()
 }
 

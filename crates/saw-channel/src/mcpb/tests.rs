@@ -3,6 +3,7 @@ use std::process::Command;
 
 use super::*;
 
+const VERSION: &str = "1.2.3";
 const HELPER_LINK: &str = "/Users/ada/Library/Application Support/com.saw.app/saw-mcp-helper";
 
 fn scratch(name: &str) -> PathBuf {
@@ -38,10 +39,11 @@ fn crc_32_is_the_one_zip_uses() {
 
 #[test]
 fn the_manifest_runs_the_launcher_in_the_bundle_through_sh() {
-    let manifest = manifest();
+    let manifest = manifest(VERSION);
 
     assert_eq!(manifest["manifest_version"], "0.3");
     assert_eq!(manifest["name"], "saw");
+    assert_eq!(manifest["version"], VERSION);
     assert_eq!(manifest["display_name"], "SAW");
     assert_eq!(manifest["author"]["name"], "SAW");
     assert!(manifest["description"].as_str().is_some_and(|text| !text.is_empty()));
@@ -63,17 +65,17 @@ fn the_launcher_hands_everything_to_the_helpers_stable_link() {
 
 #[test]
 fn the_bundle_is_a_zip_holding_the_manifest_and_the_launcher() {
-    let archive = written("listed", &bundle(Path::new(HELPER_LINK)));
+    let archive = written("listed", &bundle(Path::new(HELPER_LINK), VERSION));
 
     assert_eq!(unzip(&archive, &["-Z1"]), "manifest.json\nserver/saw-mcp-helper\n");
     unzip(&archive, &["-t"]);
     let read_back: serde_json::Value = serde_json::from_str(&member(&archive, MANIFEST)).unwrap();
-    assert_eq!(read_back, manifest());
+    assert_eq!(read_back, manifest(VERSION));
 }
 
 #[test]
 fn the_launcher_in_the_bundle_is_the_one_for_this_helper_and_executable() {
-    let archive = written("launcher", &bundle(Path::new(HELPER_LINK)));
+    let archive = written("launcher", &bundle(Path::new(HELPER_LINK), VERSION));
 
     assert_eq!(member(&archive, LAUNCHER), launcher(Path::new(HELPER_LINK)));
     assert!(unzip(&archive, &["-Z"]).lines().any(|line| line.starts_with("-rwxr-xr-x") && line.ends_with(LAUNCHER)));

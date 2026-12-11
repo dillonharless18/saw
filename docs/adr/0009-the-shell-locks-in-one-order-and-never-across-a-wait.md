@@ -90,8 +90,8 @@ wait on any of this.
 - The permissions for outside apps (mcp-native 09) are held under the
   doorkeeper's own lock alone, only to decide whether a call comes in
   and to note an answer. It is let go before the user is asked, before
-  the apps allowed are written to the settings file and before the Edit
-  menu's list is rebuilt. Both are sent to the main thread without
+  the apps allowed are written to the settings file and before the Connect
+  page is told the list changed. Both are sent to the main thread without
   waiting, and each reads the permissions as they are when it runs, so
   the latest wins and the settings file is written by one thread. The question is a dialog with a callback, so
   nothing waits for the user's answer: the app's calls are answered at

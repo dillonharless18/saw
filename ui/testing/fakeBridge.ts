@@ -833,7 +833,7 @@ function mixLines({ track, muted, soloed, volumePercent }: MixChange, was: Track
 
 export const FAKE_HELPER = "/Users/ada/Library/Application Support/com.saw.app/saw-mcp-helper";
 
-export const NO_AI_APPS: AiAppsView = { on: false, notice: null, apps: [], helper: FAKE_HELPER };
+export const NO_AI_APPS: AiAppsView = { on: false, notice: null, apps: [], helper: { path: FAKE_HELPER } };
 
 export function createFakeBridge(project: ProjectView = emptyProject) {
   let transport: TransportView = { playing: false, recording: false, countInBeat: null };

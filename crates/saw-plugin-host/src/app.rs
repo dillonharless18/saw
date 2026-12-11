@@ -30,7 +30,7 @@ pub(crate) fn launched() -> Result<Retained<AnyObject>, Refused> {
     Ok(app)
 }
 
-pub(crate) fn launched_as_an_app() -> Result<(), Refused> {
+pub fn launched_as_an_app() -> Result<(), Refused> {
     objc2::rc::autoreleasepool(|_| launched().map(drop))
 }
 

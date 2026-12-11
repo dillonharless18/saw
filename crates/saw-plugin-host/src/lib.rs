@@ -9,6 +9,7 @@ mod host;
 #[cfg(target_os = "macos")]
 pub mod link;
 mod plugin;
+pub mod sounds;
 mod steps;
 mod wire;
 
@@ -16,5 +17,5 @@ pub use deadline::Deadline;
 pub use found::{Found, PluginKind};
 pub use host::{Edited, Format, Host, Load, Pump, Reply, Request, no_pump};
 pub use steps::{Edit, QUIET_CLOSES_A_STEP, Steps};
-pub use plugin::{WINDOWS_OUT_OF_SIGHT, BlockTooLong, Frame, NoteAt, NoteEvent, Plugin, Refused, Setup};
+pub use plugin::{WINDOWS_OUT_OF_SIGHT, BlockTooLong, Frame, NoteAt, NoteEvent, Plugin, Preset, Refused, Setup, no_sounds_of_its_own};
 pub use wire::{edited_from_line, edited_line, note_from_words, note_words, reply_from_line, reply_line, request_from_line, request_line};

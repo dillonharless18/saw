@@ -4,7 +4,7 @@ use std::thread;
 use std::time::Duration;
 
 use crate::host::Format;
-use crate::plugin::{Frame, NoteAt, NoteEvent, Plugin, Refused, Setup};
+use crate::plugin::{Frame, NoteAt, NoteEvent, Plugin, Preset, Refused, Setup};
 use crate::steps::Edit;
 
 pub const FORMAT: Format = Format {
@@ -25,6 +25,8 @@ const QUIETER_AT_FIRST: f32 = 0.5;
 const BRITTLE: &str = "brittle";
 const LAGGING: &str = "lagging";
 const CHATTY: &str = "chatty";
+const SOUNDS: &str = "sounds";
+const SOUNDS_LISTED: [(&str, f32); 3] = [("Full", FULL_LEVEL), ("Soft", 0.5), ("Whisper", 0.125)];
 pub const CHATTY_SAYS_AS_IT_LOADS: &str = "initializing the chatty fake";
 pub const CHATTY_SAYS_AS_IT_RENDERS: &str = "the chatty fake rendered a block";
 pub const LAGGING_AT_FIRST_FRAMES: u32 = 96;
@@ -56,11 +58,12 @@ fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
         BRITTLE => Ok(Box::new(Brittle { quieter: Quieter { level: QUIETER_AT_FIRST }, runs: 0 })),
         LAGGING => Ok(Box::new(Lagging::by(LAGGING_AT_FIRST_FRAMES as usize))),
         CHATTY => Ok(Box::new(Chatty::loaded(setup))),
+        SOUNDS => Ok(Box::new(Sounds { tone: Tone::new(setup), picked: 0, edits: Vec::new() })),
         _ => Err(Refused(format!("the fake format has only {}, not {name:?}", listed(&NAMES)))),
     }
 }
 
-const NAMES: [&str; 11] = [TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY];
+const NAMES: [&str; 12] = [TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY, SOUNDS];
 
 fn listed(names: &[&str]) -> String {
     let quoted: Vec<String> = names.iter().map(|name| format!("{name:?}")).collect();
@@ -549,5 +552,67 @@ impl Plugin for Chatty {
 
     fn reset(&mut self) {
         self.tone.reset();
+    }
+}
+
+struct Sounds {
+    tone: Tone,
+    picked: usize,
+    edits: Vec<Edit>,
+}
+
+fn sound_numbered(number: i32) -> Option<(usize, f32)> {
+    let at = usize::try_from(number).ok()?;
+    SOUNDS_LISTED.get(at).map(|(_, level)| (at, *level))
+}
+
+impl Plugin for Sounds {
+    fn render(&mut self, notes: &[NoteAt], out: &mut [Frame]) {
+        self.tone.render(notes, out);
+    }
+
+    fn state(&self) -> Result<Vec<u8>, Refused> {
+        self.tone.state()
+    }
+
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
+        self.tone.set_state(state)
+    }
+
+    fn latency_frames(&self) -> u32 {
+        self.tone.latency_frames()
+    }
+
+    fn tail_frames(&self) -> u32 {
+        self.tone.tail_frames()
+    }
+
+    fn reset(&mut self) {
+        self.tone.reset();
+    }
+
+    fn open_window(&mut self, _title: &str) -> Result<(), Refused> {
+        let next = (self.picked + 1) % SOUNDS_LISTED.len();
+        self.pick_preset(i32::try_from(next).unwrap_or_default())
+    }
+
+    fn edits(&mut self) -> Vec<Edit> {
+        std::mem::take(&mut self.edits)
+    }
+
+    fn presets(&self) -> Vec<Preset> {
+        SOUNDS_LISTED
+            .iter()
+            .zip(0..)
+            .map(|((name, _), number)| Preset { number, name: (*name).to_string() })
+            .collect()
+    }
+
+    fn pick_preset(&mut self, number: i32) -> Result<(), Refused> {
+        let (at, level) = sound_numbered(number).ok_or_else(|| Refused(format!("the fake has no sound numbered {number}")))?;
+        self.picked = at;
+        self.tone.level = level;
+        self.edits.push(Edit::Replaced);
+        Ok(())
     }
 }

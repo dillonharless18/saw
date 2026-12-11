@@ -51,6 +51,16 @@ pub struct BlockTooLong {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refused(pub String);
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Preset {
+    pub number: i32,
+    pub name: String,
+}
+
+pub fn no_sounds_of_its_own() -> Refused {
+    Refused("this plugin has no sounds of its own".to_string())
+}
+
 impl fmt::Display for Refused {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
@@ -73,5 +83,13 @@ pub trait Plugin: Send {
 
     fn edits(&mut self) -> Vec<Edit> {
         Vec::new()
+    }
+
+    fn presets(&self) -> Vec<Preset> {
+        Vec::new()
+    }
+
+    fn pick_preset(&mut self, _number: i32) -> Result<(), Refused> {
+        Err(no_sounds_of_its_own())
     }
 }

@@ -27,9 +27,10 @@ use super::audio_in::{AudioIn, give_audio_in};
 use super::codes::{ComponentCodes, codes_of, frames_of, interleave, midi_of, offset_within};
 use super::finding::kind_of;
 use super::listening::{Listening, turned};
+use super::presets::{factory_presets, listed, picked, present_preset};
 use super::window::Window;
 use crate::found::PluginKind;
-use crate::plugin::{Frame, NoteAt, Plugin, Refused, Setup};
+use crate::plugin::{Frame, NoteAt, Plugin, Preset, Refused, Setup};
 use crate::steps::Edit;
 
 type OsStatus = i32;
@@ -180,6 +181,10 @@ impl AudioUnitPlugin {
 
     pub fn turn(&mut self, id: u32, value: f32) -> Result<(), Refused> {
         succeeded(turned(self.unit, id, value), "turn a parameter")
+    }
+
+    pub fn present_preset(&self) -> Option<Preset> {
+        present_preset(self.unit)
     }
 
     fn prepare(&mut self) -> Result<(), Refused> {
@@ -347,6 +352,16 @@ impl Plugin for AudioUnitPlugin {
 
     fn edits(&mut self) -> Vec<Edit> {
         self.listening.as_ref().map(Listening::edits).unwrap_or_default()
+    }
+
+    fn presets(&self) -> Vec<Preset> {
+        factory_presets(self.unit)
+    }
+
+    fn pick_preset(&mut self, number: i32) -> Result<(), Refused> {
+        let presets = self.presets();
+        let preset = listed(&presets, number)?;
+        succeeded(picked(self.unit, preset), "take this sound")
     }
 }
 

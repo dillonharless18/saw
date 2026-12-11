@@ -27,12 +27,14 @@ function renderList(props: Partial<TrackListProps> = {}) {
     onDelete: vi.fn(),
     onTrackSetting: vi.fn(async () => {}),
     onOthersShown: vi.fn(),
+    onClipsShown: vi.fn(),
     onShowClip: vi.fn(),
   };
   const all: TrackListProps = {
     tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { sound: "bass" })],
     shown: SYNTH,
     othersShown: true,
+    clipsShown: false,
     restVolume: REST_VOLUME,
     playheadTick: 0,
     proposed: [],
@@ -62,22 +64,13 @@ async function renameFromKeys(name: string) {
 }
 
 describe("one track's block", () => {
-  it("heads the track with its name, then its clips, on the first line", () => {
-    renderList({ proposed: [BASS], tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { clips: [clipOverBars(BASSLINE, "Bassline", 1, 1, BAR)] })] });
+  it("heads the track with its name alone on the first line", () => {
+    renderList({ proposed: [BASS], clipsShown: true });
 
     const head = rowOf("Bass").firstElementChild as HTMLElement;
     expect(head.className).toBe("track-head");
-    expect(head.contains(blockIn("Bass", "Bassline"))).toBe(true);
-    expect(comesBefore(within(head).getByRole("button", { name: "Bass" }), blockIn("Bass", "Bassline"))).toBe(true);
-    expect(comesBefore(within(head).getByRole("img", { name: "Bass: the open proposal changes this track" }), blockIn("Bass", "Bassline"))).toBe(true);
+    expect(within(head).getAllByRole("button").map((button) => button.textContent)).toEqual(["Bass"]);
     expect(within(head).queryByRole("combobox")).toBeNull();
-  });
-
-  it("gives the clips no line of their own across the track", () => {
-    renderList();
-
-    const lines = [...rowOf("Bass").children];
-    expect(lines.some((line) => line.matches("ul.track-clips"))).toBe(false);
   });
 
   it("puts the sound menu and the Effects menu together on the next line", () => {
@@ -417,6 +410,7 @@ describe("a track's clips overview", () => {
   const eightBars = { lengthTicks: 8 * BAR };
   const withClips = {
     ...eightBars,
+    clipsShown: true,
     tracks: [
       track(SYNTH, "Synth", { clips: [clipOverBars(VERSE, "Verse", 1, 2, BAR), clipOverBars(CHORUS, "Chorus", 5, 4, BAR)] }),
       track(BASS, "Bass", { sound: "bass", clips: [clipOverBars(BASSLINE, "Bassline", 3, 2, BAR)] }),
@@ -451,6 +445,53 @@ describe("a track's clips overview", () => {
     expect(blockIn("Synth", "Chorus").getAttribute("aria-current")).toBe("true");
     expect(blockIn("Synth", "Verse").getAttribute("aria-current")).toBeNull();
     expect(blockIn("Bass", "Bassline").getAttribute("aria-current")).toBeNull();
+  });
+});
+
+describe("the Show clips switch", () => {
+  const strips = () => screen.queryAllByRole("list", { name: /: clips$/ });
+
+  it("hides every track's clips strip while it is off", () => {
+    renderList();
+
+    expect(screen.getByRole("button", { name: "Show clips" }).getAttribute("aria-pressed")).toBe("false");
+    expect(strips()).toEqual([]);
+  });
+
+  it("shows a clips strip on every track while it is on, on its own line between the menus and the mix", () => {
+    renderList({ clipsShown: true });
+
+    expect(screen.getByRole("button", { name: "Show clips" }).getAttribute("aria-pressed")).toBe("true");
+    expect(strips()).toHaveLength(2);
+    const strip = screen.getByRole("list", { name: "Bass: clips" });
+    expect(strip.parentElement).toBe(rowOf("Bass"));
+    expect(comesBefore(inRow("Bass").getByRole("combobox", { name: "Bass: add an effect" }), strip)).toBe(true);
+    expect(strip.nextElementSibling).toBe(screen.getByRole("group", { name: "Bass: mix" }));
+  });
+
+  it("sits beside Show other tracks in the list's header, and asks to flip", async () => {
+    const { onClipsShown } = renderList();
+    const clips = screen.getByRole("button", { name: "Show clips" });
+
+    expect(clips.parentElement).toBe(screen.getByRole("button", { name: "Show other tracks" }).parentElement);
+    await userEvent.setup().click(clips);
+
+    expect(onClipsShown.mock.calls).toEqual([[true]]);
+  });
+
+  it("is there with one track, where Show other tracks is not", () => {
+    renderList({ tracks: [track(SYNTH, "Synth")] });
+
+    expect(screen.getByRole("button", { name: "Show clips" })).toBeTruthy();
+  });
+
+  it("says what it does now", () => {
+    const { rerender } = renderList();
+    expect(screen.getByRole("button", { name: "Show clips" }).title).toBe("Click to show a strip under each track\u2019s menus of where its clips are.");
+    rerender({ clipsShown: true });
+    expect(screen.getByRole("button", { name: "Show clips" }).title).toBe(
+      "Each track shows a strip of where its clips are; a click on a clip shows that track with the clip selected. Click to hide the strips.",
+    );
   });
 });
 

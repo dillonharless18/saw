@@ -47,6 +47,8 @@ mod takes;
 #[cfg(test)]
 mod testing;
 #[cfg(test)]
+mod the_clips_shown_switch;
+#[cfg(test)]
 mod the_count_in_switch;
 #[cfg(test)]
 mod the_helpers_ship;
@@ -98,6 +100,7 @@ struct ProjectView {
     key: Option<KeyView>,
     tracks: Vec<TrackView>,
     others_shown: bool,
+    clips_shown: bool,
     record_input: RecordInput,
     key_snap: bool,
     metronome_on: bool,
@@ -624,6 +627,7 @@ impl ProjectView {
             key: project.key().map(Into::into),
             tracks: project.tracks().iter().map(|track| TrackView::of(project, track, session.audio_missing())).collect(),
             others_shown: project.others_shown(),
+            clips_shown: project.clips_shown(),
             record_input: project.record_input(),
             key_snap: project.key_snap(),
             metronome_on: project.metronome().is_on(),
@@ -1326,6 +1330,17 @@ fn record_snap_set(state: &AppState, on: bool) -> Result<ProjectView, String> {
 }
 
 #[tauri::command]
+fn set_clips_shown(state: tauri::State<'_, AppState>, shown: bool) -> Result<ProjectView, String> {
+    clips_shown_set(&state, shown)
+}
+
+fn clips_shown_set(state: &AppState, shown: bool) -> Result<ProjectView, String> {
+    let mut session = lock(&state.session, "session")?;
+    session.set_clips_shown(shown);
+    Ok(ProjectView::of(&session))
+}
+
+#[tauri::command]
 fn set_grid_step(state: tauri::State<'_, AppState>, step: u64) {
     keep_grid_step(&state, step);
 }
@@ -1566,6 +1581,7 @@ pub fn run() {
             set_metronome,
             set_count_in,
             set_record_snap,
+            set_clips_shown,
             set_grid_step,
             mic_name,
             add_track,
@@ -2043,7 +2059,7 @@ mod tests {
         assert_eq!(
             keys_of(&project),
             [
-                "countInOn", "cycleOn", "cycleRange", "doneSteps", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "proposal",
+                "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "proposal",
                 "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "reverbMix", "reverbSize", "setAside", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
                 "tracks", "unsaved",
             ]

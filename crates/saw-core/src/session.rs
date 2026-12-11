@@ -1704,6 +1704,10 @@ impl Session {
         self.set_outside_undo(|project| project.set_record_snap(on))
     }
 
+    pub fn set_clips_shown(&mut self, shown: bool) -> bool {
+        self.set_outside_undo(|project| project.set_clips_shown(shown))
+    }
+
     fn set_outside_undo(&mut self, set: impl FnOnce(&mut Project) -> bool) -> bool {
         self.end_drag();
         let changed = set(&mut self.project);

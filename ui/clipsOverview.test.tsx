@@ -20,6 +20,7 @@ const CHORUS = 12;
 const BASSLINE = 21;
 const song: ProjectView = {
   ...emptyProject,
+  clipsShown: true,
   tracks: [
     track(SYNTH, "Synth", { clips: [clipOverBars(VERSE, "Verse", 1, 1, BAR), clipOverBars(CHORUS, "Chorus", 2, 1, BAR)] }),
     track(BASS, "Bass", { clips: [clipOverBars(BASSLINE, "Bassline", 2, 1, BAR)] }),

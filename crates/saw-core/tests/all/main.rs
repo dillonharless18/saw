@@ -15,6 +15,7 @@ mod claude_around_repeats;
 mod claudes_curves;
 mod claudes_mix_undo;
 mod clips_cut;
+mod clips_shown;
 mod commands;
 mod copy_cost;
 mod copy_on_a_beat;

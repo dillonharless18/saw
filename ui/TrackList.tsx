@@ -33,6 +33,7 @@ export interface TrackListProps {
   tracks: readonly TrackView[];
   shown: number | null;
   othersShown: boolean;
+  clipsShown: boolean;
   restVolume: number;
   playheadTick: Tick;
   proposed: readonly number[];
@@ -53,6 +54,7 @@ export interface TrackListProps {
   onDelete(trackId: number): void;
   onTrackSetting(trackId: number, setting: TrackSetting): Promise<void>;
   onOthersShown(othersShown: boolean): void;
+  onClipsShown(clipsShown: boolean): void;
   master: MasterRowProps;
   reverb: ReverbRowProps;
   sliders: TrackSliders;
@@ -133,6 +135,11 @@ const deleteTitle = (name: string, several: boolean) =>
     ? `Delete ${name} and its notes. \u2318Z brings it back.`
     : "A project keeps at least one track, so this one cannot be deleted.";
 
+const clipsShownTitle = (clipsShown: boolean) =>
+  clipsShown
+    ? "Each track shows a strip of where its clips are; a click on a clip shows that track with the clip selected. Click to hide the strips."
+    : "Click to show a strip under each track\u2019s menus of where its clips are.";
+
 const allTracksTitle = (allShown: boolean) =>
   allShown
     ? "The other tracks\u2019 notes are drawn as outlines behind the track you are editing. Click to hide them all."
@@ -187,14 +194,13 @@ function TrackName({ track, isShown, isRenaming, onShow, onStartRename, onRename
   );
 }
 
-type TrackNameLineProps = TrackNameProps & Pick<TrackBlockProps, "isProposed"> & { clips: React.ReactNode };
+type TrackNameLineProps = TrackNameProps & Pick<TrackBlockProps, "isProposed">;
 
-function TrackNameLine({ isProposed, clips, ...naming }: TrackNameLineProps) {
+function TrackNameLine({ isProposed, ...naming }: TrackNameLineProps) {
   return (
     <div className="track-head">
       <TrackName {...naming} />
       {isProposed && <ProposedMark track={naming.track} />}
-      {clips}
     </div>
   );
 }
@@ -496,7 +502,7 @@ function RowTools({ name, several, onDuplicate, onDelete }: RowToolsProps) {
 interface TrackRowProps
   extends Pick<
       TrackListProps,
-      "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onGlide" | "onOpenPlugin" | "effectActions" | "onTrackSetting" | "sliders" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip"
+      "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onGlide" | "onOpenPlugin" | "effectActions" | "onTrackSetting" | "sliders" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip" | "clipsShown"
     >,
     Pick<TrackBlockProps, "track" | "isShown" | "isProposed" | "isRenaming" | "onStartRename" | "onRenamed"> {
   several: boolean;
@@ -523,6 +529,7 @@ function TrackRow({
   ticksPerBar,
   selectedClip,
   onShowClip,
+  clipsShown,
   isShown,
   isProposed,
   onRenamed,
@@ -540,17 +547,17 @@ function TrackRow({
         onStartRename={onStartRename}
         onRenamed={onRenamed}
         onRename={onRename}
-        clips={
-          <ClipsOverview
-            track={track}
-            lengthTicks={lengthTicks}
-            ticksPerBar={ticksPerBar}
-            selectedClip={selectedClip}
-            onShowClip={(clip) => onShowClip(track.id, clip)}
-          />
-        }
       />
       <TrackSoundLines track={track} {...sounding} />
+      {clipsShown && (
+        <ClipsOverview
+          track={track}
+          lengthTicks={lengthTicks}
+          ticksPerBar={ticksPerBar}
+          selectedClip={selectedClip}
+          onShowClip={(clip) => onShowClip(track.id, clip)}
+        />
+      )}
       <TrackMix track={track} restVolume={restVolume} playheadTick={playheadTick} onTrackSetting={onTrackSetting} sliders={sliders} />
       <div className="track-tools">
         {several && <BehindSwitches track={track} allShown={allShown} onTrackSetting={onTrackSetting} />}
@@ -571,6 +578,7 @@ export function TrackList({
   tracks,
   shown,
   othersShown,
+  clipsShown,
   restVolume,
   playheadTick,
   proposed,
@@ -591,6 +599,7 @@ export function TrackList({
   onDelete,
   onTrackSetting,
   onOthersShown,
+  onClipsShown,
   master,
   reverb,
   sliders,
@@ -599,14 +608,17 @@ export function TrackList({
   const several = tracks.length > 1;
   return (
     <nav className="track-list" aria-label="Tracks">
-      {several && (
-        <Switch
-          label="Show other tracks"
-          on={othersShown}
-          title={allTracksTitle(othersShown)}
-          onFlip={() => onOthersShown(!othersShown)}
-        />
-      )}
+      <div className="track-list-switches">
+        {several && (
+          <Switch
+            label="Show other tracks"
+            on={othersShown}
+            title={allTracksTitle(othersShown)}
+            onFlip={() => onOthersShown(!othersShown)}
+          />
+        )}
+        <Switch label="Show clips" on={clipsShown} title={clipsShownTitle(clipsShown)} onFlip={() => onClipsShown(!clipsShown)} />
+      </div>
       <ul className="track-rows">
         {tracks.map((track) => (
           <TrackRow
@@ -617,6 +629,7 @@ export function TrackList({
             isRenaming={renaming === track.id}
             several={several}
             allShown={othersShown}
+            clipsShown={clipsShown}
             restVolume={restVolume}
             playheadTick={playheadTick}
             sounds={sounds}

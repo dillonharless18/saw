@@ -16,6 +16,7 @@ const NOTHING_ASKED: ViewPlan = {
   metronome: null,
   countIn: null,
   recordSnap: null,
+  clipsShown: null,
   settings: [],
   done: [],
 };
@@ -33,6 +34,7 @@ function bridgeTellingWhatIsSet() {
     setMetronome: (on) => told(`metronome ${on}`),
     setCountIn: (on) => told(`countIn ${on}`),
     setRecordSnap: (on) => told(`recordSnap ${on}`),
+    setClipsShown: (shown) => told(`clipsShown ${shown}`),
     setTrackSetting: (trackId, setting) => told(`track ${trackId} ${JSON.stringify(setting)}`),
   };
   return { bridge, set };
@@ -58,6 +60,7 @@ describe("the settings a view plan asks for", () => {
       metronome: false,
       countIn: false,
       recordSnap: true,
+      clipsShown: true,
       settings: [
         { trackId: 2, setting: { type: "muted", on: true } },
         { trackId: 1, setting: { type: "soloed", on: false } },
@@ -71,6 +74,7 @@ describe("the settings a view plan asks for", () => {
       "metronome false",
       "countIn false",
       "recordSnap true",
+      "clipsShown true",
       'track 2 {"type":"muted","on":true}',
       'track 1 {"type":"soloed","on":false}',
     ]);

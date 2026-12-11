@@ -249,6 +249,7 @@ export const emptyProject: ProjectView = {
   metronomeOn: false,
   countInOn: true,
   recordSnap: false,
+  clipsShown: false,
   masterVolume: MASTER_AT_REST,
   masterVolumeCurve: [],
   reverbSize: REVERB_AT_REST,
@@ -851,6 +852,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async setRecordSnap(on: boolean): Promise<ProjectView> {
       fake.recordSnapCalls.push(on);
       afterMixing = { ...afterMixing, unsaved: true, recordSnap: on };
+      return afterMixing;
+    },
+    clipsShownCalls: [] as boolean[],
+    async setClipsShown(shown: boolean): Promise<ProjectView> {
+      fake.clipsShownCalls.push(shown);
+      afterMixing = { ...afterMixing, unsaved: true, clipsShown: shown };
       return afterMixing;
     },
     gridSteps: [] as number[],

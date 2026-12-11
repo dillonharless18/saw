@@ -75,6 +75,8 @@ struct ProjectFile {
     key: Option<KeyFile>,
     #[serde(default = "on_unless_turned_off")]
     others_shown: bool,
+    #[serde(default, skip_serializing_if = "is_off")]
+    clips_shown: bool,
     #[serde(default, skip_serializing_if = "records_keys")]
     record_input: RecordInput,
     #[serde(default, skip_serializing_if = "is_off")]
@@ -328,6 +330,7 @@ impl Project {
             cycle_on: self.cycling.is_on(),
             key: self.key.map(KeyFile::from),
             others_shown: self.others_shown,
+            clips_shown: self.clips_shown,
             record_input: self.record_input,
             key_snap: self.key_snap,
             metronome_on: self.metronome.is_on(),
@@ -815,6 +818,7 @@ impl ProjectFile {
             cycling: Cycling::on_if(self.cycle_on),
             key,
             others_shown: self.others_shown,
+            clips_shown: self.clips_shown,
             record_input: self.record_input,
             key_snap: self.key_snap,
             metronome: Metronome::on_if(self.metronome_on),

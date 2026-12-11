@@ -840,6 +840,39 @@ describe("the view Claude changes", () => {
     expect(screen.getByRole("button", { name: "Snap" }).getAttribute("aria-pressed")).toBe("false");
   });
 
+  it("shows and hides the clips strips, which the core is asked to save, and the Show clips switch follows", async () => {
+    const switches: Script[] = [
+      asks(viewCall("c1", { clips_strip: "on" })),
+      says("The clips strips are showing."),
+      asks(viewCall("c2", { clips_strip: "off" })),
+      says("The clips strips are hidden."),
+    ];
+    const bridge = withBass();
+    const { provider, user } = await renderApp(switches, bridge);
+    const shown = () => screen.getByRole("button", { name: "Show clips" }).getAttribute("aria-pressed");
+    const strips = () => screen.queryAllByRole("list", { name: /: clips$/ });
+    expect(strips()).toEqual([]);
+
+    await askClaude(user, "show me where the clips are", "The clips strips are showing.");
+    expect(bridge.clipsShownCalls).toEqual([true]);
+    expect(shown()).toBe("true");
+    expect(strips().length).toBeGreaterThan(0);
+    expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("Each track in the track list shows a strip of where its clips are");
+
+    await askClaude(user, "hide those strips", "The clips strips are hidden.");
+    expect(bridge.clipsShownCalls).toEqual([true, false]);
+    expect(shown()).toBe("false");
+    expect(strips()).toEqual([]);
+  });
+
+  it("is told that the clips strips are set_view's to show or hide", async () => {
+    const { provider, user } = await renderApp();
+
+    await askClaude(user, "I need a bass", "I added a bass track.");
+
+    expect(provider.requests[0].system).toContain("set_view clips_strip shows or hides, under each track's menus in the track list, a strip of where its clips are, when the user asks");
+  });
+
   it("is told that Snap is set_view's to switch, and that quantise tightens a take already recorded", async () => {
     const { provider, user } = await renderApp();
 

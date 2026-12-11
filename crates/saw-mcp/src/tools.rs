@@ -82,7 +82,7 @@ const SET_VIEW_SAYS: &str = "Change what the user is looking at in SAW's editor,
 the Grid step, the bars in view (show_start_bar and show_end_bar), and what is selected: the notes of a track in some bars \
 (select \"bars\", from a beat of the first bar to a beat of the last with select_start_beat and select_end_beat, only select_pitches if given), one clip (select \"clip\" and a bar it plays in), named notes (select \
 \"notes\" with select_notes, one per line as read_bars gives them), each added to the selection or taken out of it with select_how, or \"none\"; what R records on an instrument track \
-(record_input), whether a hum snaps to the key (key_snap), whether the metronome clicks (metronome), whether R from stopped counts in a bar first (count_in) and whether each pass recorded lands its notes' starts on the Grid step (record_snap). Give only the ones to change. It changes nothing in the music \
+(record_input), whether a hum snaps to the key (key_snap), whether the metronome clicks (metronome), whether R from stopped counts in a bar first (count_in), whether each pass recorded lands its notes' starts on the Grid step (record_snap) and whether each track in the track list shows a strip of where its clips are (clips_strip). Give only the ones to change. It changes nothing in the music \
 and is not a proposal. Use it only when the user asks (\"show me the bass\", \"select the last two bars\"): showing another \
 track lets go of what they had selected, and what is selected is what their next key acts on.";
 
@@ -376,6 +376,7 @@ fn view_fields() -> Arc<JsonObject> {
             "metronome" => json!({ "type": "boolean", "description": "true to turn the metronome on, so it clicks while the transport runs, playing or recording; false to turn it off. It is saved with the project and is not an undo step. Only when the user asks." }),
             "count_in" => json!({ "type": "boolean", "description": "true to have a recording started from stopped count in one bar first; false to have it start at once. It is saved with the project and is not an undo step. Only when the user asks." }),
             "record_snap" => json!({ "type": "boolean", "description": "true to have each pass the user records land its notes' starts on the editor's Grid step, keeping their lengths; false to keep their timing as played. It is saved with the project and is not an undo step. Only when the user asks." }),
+            "clips_strip" => json!({ "type": "boolean", "description": "true to show, under each track's menus in the track list, a strip of where its clips are; false to hide the strips. It is saved with the project and is not an undo step. Only when the user asks." }),
             _ => return None,
         })
     })

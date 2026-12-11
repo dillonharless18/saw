@@ -958,6 +958,13 @@ export function setViewTool(
               "It is saved with the project and is not an undo step. Set it only when the user asks; you still cannot record. " +
               "To tighten a take already recorded, use transform_notes' quantise instead.",
           },
+          clips_strip: {
+            type: "string",
+            enum: [...SWITCH],
+            description:
+              `Whether each track in the track list shows, under its menus, a strip of where its clips are: "on" shows the strips, "off" hides them, "${UNCHANGED}" leaves them. ` +
+              "It is saved with the project and is not an undo step. Set it only when the user asks.",
+          },
         }),
         required: [...listedFields("set_view")],
         additionalProperties: false,

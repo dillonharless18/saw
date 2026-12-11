@@ -57,6 +57,7 @@ export interface ViewChangeSelecting<Select> {
   metronome: boolean | LeftAsItIs;
   countIn: boolean | LeftAsItIs;
   recordSnap: boolean | LeftAsItIs;
+  clipsStrip: boolean | LeftAsItIs;
 }
 
 export type ViewChange = ViewChangeSelecting<PitchesInBars | ClipAtBar | NamedNotes>;
@@ -77,6 +78,7 @@ export const NO_VIEW_CHANGE: ViewChange = {
   metronome: null,
   countIn: null,
   recordSnap: null,
+  clipsStrip: null,
 };
 
 type NothingToDo = null;
@@ -95,6 +97,7 @@ export interface ViewPlan {
   metronome: boolean | NothingToDo;
   countIn: boolean | NothingToDo;
   recordSnap: boolean | NothingToDo;
+  clipsShown: boolean | NothingToDo;
   settings: { trackId: TrackId; setting: TrackSetting }[];
   done: LineForClaude[];
 }
@@ -141,6 +144,7 @@ const EMPTY_PLAN: ViewPlan = {
   metronome: null,
   countIn: null,
   recordSnap: null,
+  clipsShown: null,
   settings: [],
   done: [],
 };
@@ -387,6 +391,11 @@ const PROJECT_SWITCH_WORDS: Record<ProjectSwitch, { whenOn: string; whenOff: str
 const projectSwitchPart = (name: ProjectSwitch, on: boolean | null): PlanPart =>
   on === null ? NOTHING_TO_DO : { [name]: on, done: [on ? PROJECT_SWITCH_WORDS[name].whenOn : PROJECT_SWITCH_WORDS[name].whenOff] };
 
+const clipsShownPart = (shown: boolean | null): PlanPart =>
+  shown === null
+    ? NOTHING_TO_DO
+    : { clipsShown: shown, done: [shown ? "Each track in the track list shows a strip of where its clips are" : "The clips strips in the track list are hidden"] };
+
 type BehindSwitch = "shownOnOthers" | "showsOthers";
 
 const SWITCH_WORDS: Record<BehindSwitch, (name: string, on: boolean) => string> = {
@@ -432,6 +441,7 @@ export function planView(
     projectSwitchPart("metronome", change.metronome),
     projectSwitchPart("countIn", change.countIn),
     projectSwitchPart("recordSnap", change.recordSnap),
+    clipsShownPart(change.clipsStrip),
   ]);
   if (plan.done.length === 0) throw new Error("nothing was changed: nothing was asked for.");
   return plan;

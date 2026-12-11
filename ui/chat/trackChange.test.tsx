@@ -408,8 +408,7 @@ describe("a track whose volume Claude sets", () => {
     const fader = () => screen.getByRole("slider", { name: "Synth: volume" });
     fader().focus();
     await user.keyboard("{Home}");
-    await act(async () => {});
-    expect(fader().getAttribute("aria-valuenow")).toBe("0");
+    await waitFor(() => expect(fader().getAttribute("aria-valuenow")).toBe("0"));
 
     await askClaude(user, "turn the synth down a bit", "I turned the synth down.");
 
@@ -521,7 +520,6 @@ describe("the view Claude changes", () => {
     const BAR_TICKS = 3_840;
 
     await askClaude(user, "zoom in on bar 2", "Bar 2.");
-    await act(async () => {});
     const startOfBar1WithBothBarsInView = { clientX: GUTTER + 2, clientY: 10 };
     await addNoteByHand(screen.getByLabelText("Piano roll"), startOfBar1WithBothBarsInView);
 

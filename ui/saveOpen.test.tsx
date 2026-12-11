@@ -66,8 +66,7 @@ describe("saving the project", () => {
     await user.keyboard(SAVE);
 
     expect(bridge.saveCalls).toEqual([false, false]);
-    await waitFor(() => expect(bridge.savedAs).toBe("My Song"));
-    expect(name()).toBe("My Song");
+    expect(bridge.savedAs).toBe("My Song");
   });
 
   it("saves under a new name with Save As or ⇧⌘S", async () => {

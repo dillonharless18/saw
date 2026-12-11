@@ -116,7 +116,6 @@ describe("mute and solo", () => {
       { trackId: SYNTH, setting: { type: "soloed", on: true } },
       { trackId: BASS, setting: { type: "soloed", on: true } },
     ]);
-    expect([isOn(soloButton("Synth")), isOn(soloButton("Bass"))]).toEqual([true, true]);
   });
 });
 

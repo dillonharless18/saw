@@ -4,10 +4,10 @@ import { expect } from "vitest";
 
 import { letTheAppRunItsEffects } from "./appEffects";
 
-const stopClaude = () => within(screen.getByRole("complementary", { name: "Chat" })).queryByRole("button", { name: "Stop" });
+const stopButton = () => within(screen.getByRole("complementary", { name: "Chat" })).queryByRole("button", { name: "Stop" });
 
 export async function claudeHasAnswered() {
-  await waitFor(() => expect(stopClaude()).toBeNull());
+  await waitFor(() => expect(stopButton()).toBeNull());
   await letTheAppRunItsEffects();
 }
 

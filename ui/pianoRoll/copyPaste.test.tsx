@@ -155,7 +155,7 @@ describe("copy and paste", () => {
     const user = userEvent.setup();
     await user.keyboard("{Meta>}n{/Meta}");
     await user.click(screen.getByRole("button", { name: "Create" }));
-    await act(async () => {});
+    await waitFor(() => expect(screen.queryByRole("status", { name: "Selected notes" })).toBeNull());
     expect(bridge.newProjectCalls).toHaveLength(1);
 
     await pressCommand("v");

@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use rtrb::{Consumer, Producer, RingBuffer};
 pub use saw_core::{Cycling, Metronome};
-use saw_core::{Automated, FrameClock, GlideTime, Pad, Project, Sound, TimeSignature, TimelineNote, TrackId};
+use saw_core::{Automated, FrameClock, GlideTime, Pad, Project, Sound, SoundSettings, TimeSignature, TimelineNote, TrackId};
 
 mod audio_clips;
 mod by_tick;
@@ -116,10 +116,7 @@ use reverb::{Reverb, ReverbSetting};
 use route::Route;
 use sources::Sources;
 use strips::{ChannelStrips, NOTHING_SENT, StripLevels};
-use synth::{
-    ALTO_SAX, BARITONE_SAX, BASS, BELL, BRASS, ELECTRIC_PIANO, FLUTE, LEAD, NoteKey, ORGAN, PLUCK, Patch, Place,
-    STRINGS, SUB_BASS, SYNTH, TENOR_SAX, WARM_PAD, takes_over,
-};
+use synth::{NoteKey, Place, takes_over};
 use when_heard::HeardLatest;
 
 const COMMAND_QUEUE_CAPACITY: usize = 256;
@@ -173,7 +170,7 @@ impl SequenceNote {
     }
 
     fn place(&self) -> Option<Place> {
-        self.played.voiced_by().map(|patch| Place { end_frame: self.end_frame, level_slot: self.level_slot, patch })
+        self.played.voiced_by().map(|settings| Place { end_frame: self.end_frame, level_slot: self.level_slot, settings })
     }
 }
 
@@ -245,37 +242,22 @@ fn note_in_frames(
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Played {
-    Held(Patch),
-    OneAtATime(Patch),
+    Held(SoundSettings),
+    OneAtATime(SoundSettings),
     Hit(Pad),
 }
 
 impl Played {
     fn of(sound: Sound, pitch: u8) -> Option<Played> {
-        let patch = match sound {
-            Sound::DrumKit => return Pad::at_pitch(pitch).map(Played::Hit),
-            Sound::Synth => SYNTH,
-            Sound::Bass => BASS,
-            Sound::SubBass => SUB_BASS,
-            Sound::ElectricPiano => ELECTRIC_PIANO,
-            Sound::Organ => ORGAN,
-            Sound::Bell => BELL,
-            Sound::WarmPad => WARM_PAD,
-            Sound::Strings => STRINGS,
-            Sound::Pluck => PLUCK,
-            Sound::Lead => LEAD,
-            Sound::Brass => BRASS,
-            Sound::Flute => FLUTE,
-            Sound::AltoSax => ALTO_SAX,
-            Sound::TenorSax => TENOR_SAX,
-            Sound::BaritoneSax => BARITONE_SAX,
+        let Some(settings) = sound.default_settings() else {
+            return Pad::at_pitch(pitch).map(Played::Hit);
         };
-        Some(if sound.plays_one_note_at_a_time() { Played::OneAtATime(patch) } else { Played::Held(patch) })
+        Some(if sound.plays_one_note_at_a_time() { Played::OneAtATime(settings) } else { Played::Held(settings) })
     }
 
-    fn voiced_by(self) -> Option<Patch> {
+    fn voiced_by(self) -> Option<SoundSettings> {
         match self {
-            Played::Held(patch) | Played::OneAtATime(patch) => Some(patch),
+            Played::Held(settings) | Played::OneAtATime(settings) => Some(settings),
             Played::Hit(_) => None,
         }
     }
@@ -1688,6 +1670,9 @@ fn what_it_had<T: Copy>(old: &Sequence, was: &[T; LEVEL_SLOTS], track: u32) -> O
 mod tests {
     use super::*;
     use saw_core::{Clip, ClipPlacement, MIDI_MAX, Note, PADS, PPQ, SOUNDS, TimeSignature};
+
+    const SYNTH: SoundSettings = Sound::Synth.default_settings().unwrap();
+    const BASS: SoundSettings = Sound::Bass.default_settings().unwrap();
 
     #[test]
     fn the_engine_still_plays_as_asked_until_stopped_or_until_the_play_last_sent_runs_to_the_end() {

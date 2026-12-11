@@ -985,6 +985,7 @@ mod pan;
 mod reverb_send;
 mod reverb_settings;
 mod sound;
+mod sound_settings;
 mod notation;
 mod outside_agent;
 mod outside_work;
@@ -1033,6 +1034,7 @@ pub use missing_audio::{MissingAudio, missing_audio_in_export_notice, missing_au
 pub use mix::{level_of_the_fader, level_of_the_master, VOLUME_RANGE, MASTER_AT_REST, MASTER_RANGE, REST_VOLUME, TrackSetting};
 pub use named_notes::{MAX_NAMED_NOTE_LINES, NamedNotesError};
 pub use sound::{AUDIO_WORD, PADS, Pad, SOUNDS, Sound, TrackKind};
+pub use sound_settings::{SINE_HARMONICS, SoundSettings, Wave};
 pub use picks::Picks;
 pub use plugin::{AudioUnitId, FourCharCode, PluginFormat, PluginFound, PluginId, PluginIdRefused, PluginNotPlayable, PluginRef, PluginRole, PluginsFound};
 pub use pitches_named::{BadName, NoPitchesThere, NotesStartingInError};

@@ -96,8 +96,8 @@ impl Sources {
 
     pub fn hold(&mut self, note: SequenceNote) {
         match note.played {
-            Played::Held(patch) => self.synth.note_on(note.key, patch, note.level_slot, note.velocity, note.end_frame),
-            Played::OneAtATime(patch) => self.one_note.note_on(note.key, patch, note.level_slot, note.velocity, note.end_frame),
+            Played::Held(settings) => self.synth.note_on(note.key, settings, note.level_slot, note.velocity, note.end_frame),
+            Played::OneAtATime(settings) => self.one_note.note_on(note.key, settings, note.level_slot, note.velocity, note.end_frame),
             Played::Hit(_) => {}
         }
     }
@@ -106,8 +106,8 @@ impl Sources {
         match note.played {
             Played::Hit(_) if sequence.is_silent_throughout(note.level_slot) => {}
             Played::Hit(pad) => self.drums.strike(pad, note.key, note.level_slot, note.velocity, heard_at),
-            Played::OneAtATime(patch) if note.glides_in => {
-                self.one_note.glide_on(note.key, patch, note.level_slot, note.velocity, note.end_frame, note.glide_frames)
+            Played::OneAtATime(settings) if note.glides_in => {
+                self.one_note.glide_on(note.key, settings, note.level_slot, note.velocity, note.end_frame, note.glide_frames)
             }
             Played::Held(_) | Played::OneAtATime(_) => self.hold(note),
         }

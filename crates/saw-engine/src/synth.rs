@@ -1,6 +1,6 @@
 use std::f32::consts::TAU;
 
-use saw_core::MIDI_MAX;
+use saw_core::{MIDI_MAX, SINE_HARMONICS, Sound, SoundSettings, Wave};
 
 use crate::gains::kept_each_frame;
 use crate::route::Route;
@@ -42,16 +42,6 @@ impl Slide {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Wave {
-    Saw,
-    TwoSaws { apart: f32 },
-    Pulse { width: f32 },
-    Fm { depth: f32, ratio: f32 },
-    Sines { levels: [f32; SINE_HARMONICS.len()] },
-}
-
-const SINE_HARMONICS: [f32; 5] = [1.0, 2.0, 3.0, 4.0, 6.0];
 const FEWEST_SAMPLES_A_CYCLE: f32 = 2.5;
 const VIBRATO_HZ: f32 = 5.2;
 const VIBRATO_IN_S: f32 = 0.35;
@@ -59,123 +49,7 @@ const VIBRATO_IN_S: f32 = 0.35;
 const FM_BEND_LEFT_ONCE_SETTLED: f32 = 0.3;
 const FM_OVERTONE_CEILING_OF_RATE: f32 = 0.45;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Patch {
-    wave: Wave,
-    gain: f32,
-    attack_s: f32,
-    decay_s: f32,
-    sustain_level: f32,
-    release_s: f32,
-    settled_cutoff_hz: f32,
-    opening_cutoff_hz: f32,
-    opening_fades_s: f32,
-    sine_under: f32,
-    vibrato_depth: f32,
-    breath: f32,
-}
-
-impl Patch {
-    const fn plain(
-        wave: Wave,
-        gain: f32,
-        (attack_s, decay_s, sustain_level, release_s): (f32, f32, f32, f32),
-        (settled_cutoff_hz, opening_cutoff_hz, opening_fades_s): (f32, f32, f32),
-    ) -> Patch {
-        Patch {
-            wave,
-            gain,
-            attack_s,
-            decay_s,
-            sustain_level,
-            release_s,
-            settled_cutoff_hz,
-            opening_cutoff_hz,
-            opening_fades_s,
-            sine_under: 0.0,
-            vibrato_depth: 0.0,
-            breath: 0.0,
-        }
-    }
-}
-
-pub const SYNTH: Patch = Patch::plain(Wave::Saw, 0.2, (0.005, 0.12, 0.7, 0.08), (2_500.0, 2_500.0, 1.0));
-
-pub const BASS: Patch = Patch {
-    sine_under: 0.9,
-    ..Patch::plain(Wave::Saw, 0.24, (0.004, 0.25, 0.8, 0.06), (220.0, 1_600.0, 0.09))
-};
-
-pub const SUB_BASS: Patch = Patch::plain(
-    Wave::Fm { depth: 0.35, ratio: 1.0 },
-    0.3,
-    (0.004, 1.6, 0.0, 0.4),
-    (1_200.0, 1_200.0, 0.3),
-);
-
-pub const ELECTRIC_PIANO: Patch = Patch::plain(
-    Wave::Fm { depth: 2.4, ratio: 1.0 },
-    0.26,
-    (0.003, 1.6, 0.1, 0.15),
-    (6_000.0, 6_000.0, 0.2),
-);
-
-pub const ORGAN: Patch = Patch::plain(
-    Wave::Sines { levels: [1.0, 0.7, 0.45, 0.3, 0.15] },
-    0.11,
-    (0.004, 0.05, 1.0, 0.02),
-    (8_000.0, 8_000.0, 1.0),
-);
-
-pub const BELL: Patch = Patch::plain(
-    Wave::Fm { depth: 3.0, ratio: 4.0 },
-    0.22,
-    (0.001, 2.2, 0.0, 0.5),
-    (9_000.0, 9_000.0, 0.6),
-);
-
-pub const WARM_PAD: Patch = Patch::plain(
-    Wave::TwoSaws { apart: 0.004 },
-    0.2,
-    (0.35, 0.5, 0.85, 0.7),
-    (1_400.0, 1_400.0, 1.0),
-);
-
-pub const STRINGS: Patch = Patch::plain(
-    Wave::TwoSaws { apart: 0.006 },
-    0.17,
-    (0.09, 0.3, 0.9, 0.3),
-    (4_800.0, 4_800.0, 1.0),
-);
-
-pub const PLUCK: Patch = Patch::plain(Wave::Saw, 0.3, (0.002, 0.5, 0.0, 0.08), (500.0, 6_000.0, 0.07));
-
-pub const LEAD: Patch = Patch::plain(
-    Wave::Pulse { width: 0.5 },
-    0.16,
-    (0.005, 0.1, 0.85, 0.1),
-    (5_000.0, 5_000.0, 1.0),
-);
-
-pub const BRASS: Patch = Patch::plain(Wave::Saw, 0.21, (0.04, 0.2, 0.85, 0.1), (4_200.0, 250.0, 0.09));
-
-pub const FLUTE: Patch = Patch {
-    vibrato_depth: 0.004,
-    breath: 0.05,
-    ..Patch::plain(Wave::Fm { depth: 0.5, ratio: 1.0 }, 0.24, (0.05, 0.2, 0.85, 0.1), (2_600.0, 2_600.0, 0.3))
-};
-
-const fn sax(settled_cutoff_hz: f32, gain: f32, breath: f32) -> Patch {
-    Patch {
-        vibrato_depth: 0.005,
-        breath,
-        ..Patch::plain(Wave::Pulse { width: 0.28 }, gain, (0.025, 0.2, 0.85, 0.09), (settled_cutoff_hz, 350.0, 0.04))
-    }
-}
-
-pub const ALTO_SAX: Patch = sax(3_200.0, 0.15, 0.06);
-pub const TENOR_SAX: Patch = sax(1_800.0, 0.16, 0.08);
-pub const BARITONE_SAX: Patch = sax(950.0, 0.18, 0.12);
+const SYNTH: SoundSettings = Sound::Synth.default_settings().unwrap();
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NoteKey {
@@ -188,7 +62,7 @@ pub struct NoteKey {
 pub struct Place {
     pub end_frame: u64,
     pub level_slot: usize,
-    pub patch: Patch,
+    pub settings: SoundSettings,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -225,7 +99,7 @@ struct Voice {
     velocity_gain: Slide,
     env: f32,
     lowpass: f32,
-    patch: Patch,
+    settings: SoundSettings,
     attack_step: f32,
     decay_step: f32,
     release_step: f32,
@@ -254,37 +128,37 @@ impl Voice {
         }
     }
 
-    fn tune(&mut self, pitch: f32, patch: Patch, sample_rate: f32) {
+    fn tune(&mut self, pitch: f32, settings: SoundSettings, sample_rate: f32) {
         let sr = sample_rate;
         let freq = hz_of(pitch);
-        let (first, second) = oscillators_against_the_pitch(patch.wave);
+        let (first, second) = oscillators_against_the_pitch(settings.wave);
         self.phase_step = freq * first / sr;
         self.second_step = freq * second / sr;
-        self.fm_depth = match patch.wave {
+        self.fm_depth = match settings.wave {
             Wave::Fm { depth, ratio } => fm_depth_within_the_ceiling(depth, ratio, freq, sr),
             Wave::Saw | Wave::TwoSaws { .. } | Wave::Pulse { .. } | Wave::Sines { .. } => 0.0,
         };
     }
 
-    fn strike(&mut self, key: NoteKey, patch: Patch, velocity: u8, sample_rate: f32) {
+    fn strike(&mut self, key: NoteKey, settings: SoundSettings, velocity: u8, sample_rate: f32) {
         let sr = sample_rate;
-        let cutoff_coeff = lowpass_coeff_at(patch.settled_cutoff_hz, sr);
+        let cutoff_coeff = lowpass_coeff_at(settings.settled_cutoff_hz, sr);
         self.stage = Stage::Attack;
         self.breath_noise = breath_seed(key);
         self.pitch = Slide::still(key.pitch as f32);
         self.velocity_gain = Slide::still(velocity_gain_of(velocity));
-        self.patch = patch;
-        self.attack_step = 1.0 / (patch.attack_s * sr);
-        self.decay_step = (1.0 - patch.sustain_level) / (patch.decay_s * sr);
-        self.release_step = 1.0 / (patch.release_s * sr);
+        self.settings = settings;
+        self.attack_step = 1.0 / (settings.attack_s * sr);
+        self.decay_step = (1.0 - settings.sustain_level) / (settings.decay_s * sr);
+        self.release_step = 1.0 / (settings.release_s * sr);
         self.settled_lowpass_coeff = cutoff_coeff;
-        self.lowpass_opening_above_settled = lowpass_coeff_at(patch.opening_cutoff_hz, sr) - cutoff_coeff;
+        self.lowpass_opening_above_settled = lowpass_coeff_at(settings.opening_cutoff_hz, sr) - cutoff_coeff;
         self.opening_left = 1.0;
-        self.opening_left_falls_by = kept_each_frame(patch.opening_fades_s, sr);
-        self.tune(key.pitch as f32, patch, sr);
+        self.opening_left_falls_by = kept_each_frame(settings.opening_fades_s, sr);
+        self.tune(key.pitch as f32, settings, sr);
     }
 
-    fn take_over(&mut self, key: NoteKey, patch: Patch, level_slot: usize, velocity: u8, end_frame: u64, sample_rate: f32) {
+    fn take_over(&mut self, key: NoteKey, settings: SoundSettings, level_slot: usize, velocity: u8, end_frame: u64, sample_rate: f32) {
         let loudness = (self.env * self.velocity_gain.now()).min(FULL);
         let opening_left = self.opening_left;
         *self = Voice {
@@ -295,7 +169,7 @@ impl Voice {
             vibrato_come_in: 0.0,
             ..*self
         };
-        self.strike(key, patch, velocity, sample_rate);
+        self.strike(key, settings, velocity, sample_rate);
         (self.stage, self.env) = attack_from(loudness, self.velocity_gain.now());
         self.opening_left = opening_from(opening_left, self.env);
     }
@@ -304,8 +178,8 @@ impl Voice {
         Some(self.key).filter(|held| self.is_held() && held.track == track)
     }
 
-    fn can_glide_to(&self, key: NoteKey, patch: Patch) -> bool {
-        self.held_on(key.track).is_some() && self.patch == patch
+    fn can_glide_to(&self, key: NoteKey, settings: SoundSettings) -> bool {
+        self.held_on(key.track).is_some() && self.settings == settings
     }
 
     fn glide_to(&mut self, key: NoteKey, level_slot: usize, velocity: u8, end_frame: u64, steps: u32, sample_rate: f32) {
@@ -319,14 +193,14 @@ impl Voice {
             velocity_gain: Slide::over(gain, velocity_gain_of(velocity), steps),
             ..*self
         };
-        self.tune(self.pitch.now(), self.patch, sample_rate);
+        self.tune(self.pitch.now(), self.settings, sample_rate);
     }
 
     fn next_glide(&mut self, sample_rate: f32) {
         self.velocity_gain = self.velocity_gain.stepped();
         if self.pitch.is_moving() {
             self.pitch = self.pitch.stepped();
-            self.tune(self.pitch.now(), self.patch, sample_rate);
+            self.tune(self.pitch.now(), self.settings, sample_rate);
         }
     }
 
@@ -348,10 +222,10 @@ impl Voice {
         let wave = self.wave(step, second_step);
         advance(&mut self.second_phase, second_step);
         let raw = self.with_breath(wave);
-        let sine = sine_under_the_saw(self.phase, self.patch.sine_under);
+        let sine = sine_under_the_saw(self.phase, self.settings.sine_under);
         advance(&mut self.phase, step);
         self.next_lowpass(raw);
-        (self.lowpass + sine) * self.env * self.velocity_gain.now() * self.patch.gain
+        (self.lowpass + sine) * self.env * self.velocity_gain.now() * self.settings.gain
     }
 
     fn next_envelope(&self) -> Option<(Stage, f32)> {
@@ -362,7 +236,7 @@ impl Voice {
                 Some(if env >= 1.0 { (Stage::Decay, 1.0) } else { (Stage::Attack, env) })
             }
             Stage::Decay => {
-                let (env, sustain_level) = (self.env - self.decay_step, self.patch.sustain_level);
+                let (env, sustain_level) = (self.env - self.decay_step, self.settings.sustain_level);
                 Some(if env <= sustain_level { (Stage::Sustain, sustain_level) } else { (Stage::Decay, env) })
             }
             Stage::Sustain => Some((Stage::Sustain, self.env)),
@@ -374,17 +248,17 @@ impl Voice {
     }
 
     fn next_vibrato_ratio(&mut self, sample_rate: f32) -> f32 {
-        if self.patch.vibrato_depth > 0.0 {
+        if self.settings.vibrato_depth > 0.0 {
             advance(&mut self.vibrato_phase, VIBRATO_HZ / sample_rate);
             self.vibrato_come_in = (self.vibrato_come_in + 1.0 / (VIBRATO_IN_S * sample_rate)).min(1.0);
-            ON_PITCH + self.patch.vibrato_depth * self.vibrato_come_in * (TAU * self.vibrato_phase).sin()
+            ON_PITCH + self.settings.vibrato_depth * self.vibrato_come_in * (TAU * self.vibrato_phase).sin()
         } else {
             ON_PITCH
         }
     }
 
     fn wave(&self, step: f32, second_step: f32) -> f32 {
-        match self.patch.wave {
+        match self.settings.wave {
             Wave::Saw => poly_blep_saw(self.phase, step),
             Wave::TwoSaws { .. } => 0.5 * (poly_blep_saw(self.phase, step) + poly_blep_saw(self.second_phase, second_step)),
             Wave::Pulse { width } => pulse_as_a_saw_less_itself_later(self.phase, width, step),
@@ -398,8 +272,8 @@ impl Voice {
     }
 
     fn with_breath(&mut self, wave: f32) -> f32 {
-        if self.patch.breath > 0.0 {
-            wave + self.patch.breath * next_white_noise(&mut self.breath_noise)
+        if self.settings.breath > 0.0 {
+            wave + self.settings.breath * next_white_noise(&mut self.breath_noise)
         } else {
             wave
         }
@@ -431,7 +305,7 @@ impl Voice {
         velocity_gain: Slide::still(0.0),
         env: 0.0,
         lowpass: 0.0,
-        patch: SYNTH,
+        settings: SYNTH,
         attack_step: 0.0,
         decay_step: 0.0,
         release_step: 0.0,
@@ -507,15 +381,15 @@ impl<const VOICES: usize> Synth<VOICES> {
         }
     }
 
-    pub fn note_on(&mut self, key: NoteKey, patch: Patch, level_slot: usize, velocity: u8, end_frame: u64) {
+    pub fn note_on(&mut self, key: NoteKey, settings: SoundSettings, level_slot: usize, velocity: u8, end_frame: u64) {
         match self.voicing {
-            Voicing::Chords => self.strike_a_free_voice(key, patch, level_slot, velocity, end_frame),
-            Voicing::OneNotePerTrack => self.take_the_tracks_voice(key, patch, level_slot, velocity, end_frame),
+            Voicing::Chords => self.strike_a_free_voice(key, settings, level_slot, velocity, end_frame),
+            Voicing::OneNotePerTrack => self.take_the_tracks_voice(key, settings, level_slot, velocity, end_frame),
         }
     }
 
-    fn strike_a_free_voice(&mut self, key: NoteKey, patch: Patch, level_slot: usize, velocity: u8, end_frame: u64) {
-        if self.holds(key, patch) {
+    fn strike_a_free_voice(&mut self, key: NoteKey, settings: SoundSettings, level_slot: usize, velocity: u8, end_frame: u64) {
+        if self.holds(key, settings) {
             return;
         }
         let slot = self
@@ -530,28 +404,28 @@ impl<const VOICES: usize> Synth<VOICES> {
             end_frame,
             ..Voice::IDLE
         };
-        voice.strike(key, patch, velocity, self.sample_rate);
+        voice.strike(key, settings, velocity, self.sample_rate);
     }
 
-    fn take_the_tracks_voice(&mut self, key: NoteKey, patch: Patch, level_slot: usize, velocity: u8, end_frame: u64) {
+    fn take_the_tracks_voice(&mut self, key: NoteKey, settings: SoundSettings, level_slot: usize, velocity: u8, end_frame: u64) {
         let voice = &mut self.voices[voice_of_track(&self.voices, key.track)];
         if takes_over(voice.held_on(key.track), key) {
-            voice.take_over(key, patch, level_slot, velocity, end_frame, self.sample_rate);
+            voice.take_over(key, settings, level_slot, velocity, end_frame, self.sample_rate);
         }
     }
 
-    pub fn glide_on(&mut self, key: NoteKey, patch: Patch, level_slot: usize, velocity: u8, end_frame: u64, glide_frames: u32) {
+    pub fn glide_on(&mut self, key: NoteKey, settings: SoundSettings, level_slot: usize, velocity: u8, end_frame: u64, glide_frames: u32) {
         let slot = voice_of_track(&self.voices, key.track);
         let voice = &self.voices[slot];
-        if self.voicing == Voicing::OneNotePerTrack && voice.can_glide_to(key, patch) && takes_over(voice.held_on(key.track), key) {
+        if self.voicing == Voicing::OneNotePerTrack && voice.can_glide_to(key, settings) && takes_over(voice.held_on(key.track), key) {
             self.voices[slot].glide_to(key, level_slot, velocity, end_frame, glide_frames, self.sample_rate);
         } else {
-            self.note_on(key, patch, level_slot, velocity, end_frame);
+            self.note_on(key, settings, level_slot, velocity, end_frame);
         }
     }
 
-    fn holds(&self, key: NoteKey, patch: Patch) -> bool {
-        self.voices.iter().any(|v| v.is_held() && v.key == key && v.patch == patch)
+    fn holds(&self, key: NoteKey, settings: SoundSettings) -> bool {
+        self.voices.iter().any(|v| v.is_held() && v.key == key && v.settings == settings)
     }
 
     pub fn retain(
@@ -560,7 +434,7 @@ impl<const VOICES: usize> Synth<VOICES> {
         rerouted: impl Fn(Route, u32) -> Route,
     ) {
         for v in self.sounding_mut() {
-            match place_of(v.key).filter(|place| v.is_held() && place.patch == v.patch) {
+            match place_of(v.key).filter(|place| v.is_held() && place.settings == v.settings) {
                 Some(place) => {
                     v.end_frame = place.end_frame;
                     v.route = v.route.moved_to(place.level_slot);
@@ -705,6 +579,8 @@ fn poly_blep_saw(phase: f32, step: f32) -> f32 {
 mod tests {
     use super::*;
 
+    const BASS: SoundSettings = Sound::Bass.default_settings().unwrap();
+
     fn voice(stage: Stage, env: f32) -> Voice {
         Voice {
             stage,
@@ -712,7 +588,7 @@ mod tests {
             attack_step: 0.25,
             decay_step: 0.25,
             release_step: 0.25,
-            patch: Patch { sustain_level: 0.5, ..SYNTH },
+            settings: SoundSettings { sustain_level: 0.5, ..SYNTH },
             ..Voice::IDLE
         }
     }
@@ -796,16 +672,11 @@ mod tests {
         assert_eq!(poly_blep_saw(0.25, 0.001), -0.5);
     }
 
-    const EVERY_PATCH: [Patch; 15] = [
-        SYNTH, BASS, SUB_BASS, ELECTRIC_PIANO, ORGAN, BELL, WARM_PAD, STRINGS, PLUCK, LEAD, BRASS, FLUTE, ALTO_SAX,
-        TENOR_SAX, BARITONE_SAX,
-    ];
-
     #[test]
     fn every_fm_wave_is_bent_by_a_whole_number_times_its_pitch_so_that_the_note_keeps_its_pitch() {
-        for patch in EVERY_PATCH {
-            if let Wave::Fm { ratio, .. } = patch.wave {
-                assert_eq!(ratio, ratio.round(), "{patch:?}");
+        for settings in saw_core::SOUNDS.into_iter().filter_map(Sound::default_settings) {
+            if let Wave::Fm { ratio, .. } = settings.wave {
+                assert_eq!(ratio, ratio.round(), "{settings:?}");
             }
         }
     }
@@ -932,15 +803,15 @@ mod tests {
     }
 
     #[test]
-    fn a_voice_glides_only_from_a_note_it_holds_on_the_same_track_with_the_same_patch() {
+    fn a_voice_glides_only_from_a_note_it_holds_on_the_same_track_with_the_same_settings() {
         let held = Voice { key: HELD, ..voice(Stage::Sustain, 0.5) };
         let next = NoteKey { start_tick: 1_920, ..HELD };
 
-        assert!(held.can_glide_to(next, held.patch));
+        assert!(held.can_glide_to(next, held.settings));
         assert!(!held.can_glide_to(next, BASS));
-        assert!(!held.can_glide_to(NoteKey { track: 2, ..next }, held.patch));
-        assert!(!Voice { stage: Stage::Release, ..held }.can_glide_to(next, held.patch));
-        assert!(!Voice::IDLE.can_glide_to(next, held.patch));
+        assert!(!held.can_glide_to(NoteKey { track: 2, ..next }, held.settings));
+        assert!(!Voice { stage: Stage::Release, ..held }.can_glide_to(next, held.settings));
+        assert!(!Voice::IDLE.can_glide_to(next, held.settings));
     }
 
     const HELD_UNTIL_LET_GO: u64 = u64::MAX;

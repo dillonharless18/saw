@@ -117,11 +117,11 @@ const ROOT_MARKER_WIDTH = 10;
 const ROOT_LINE = 2;
 const MIN_GRID_LINE_GAP = 8;
 const MIN_CELL_WIDTH = 5;
-const LABEL_X = 6;
+const PAD_LABEL_X = 6;
 const KEYBOARD_WIDTH = 12;
 const BLACK_KEY_WIDTH = 8;
 const KEYBOARD_LABEL_X = KEYBOARD_WIDTH + 4;
-const PITCH_CLASSES_UNDER_A_WHITE_KEY = new Set([0, 5]);
+const WHITE_KEYS_WITH_A_WHITE_KEY_BELOW = new Set([0, 5]);
 const WEAK_BEAT_CELL_ALPHA = 0.55;
 const BEAT_LINE_ALPHA = 0.6;
 const ORIGINAL_HEARD_ADDED_ALPHA = 0.7;
@@ -135,7 +135,7 @@ const HELD_EDGE_WIDTH = 2;
 const KEY_FILL: Record<RollRow["band"], Colour> = { white: "keyWhite", black: "keyBlack", pad: "keyWhite" };
 const GUTTER_FILL: Record<RollRow["band"], Colour> = { white: "surface", black: "keyBlack", pad: "surface" };
 const LABEL_FONT: Record<RollRow["band"], string> = { white: "10px system-ui", black: "10px system-ui", pad: "11px system-ui" };
-const LABEL_X_BY_BAND: Record<RollRow["band"], number> = { white: KEYBOARD_LABEL_X, black: KEYBOARD_LABEL_X, pad: LABEL_X };
+const LABEL_X: Record<RollRow["band"], number> = { white: KEYBOARD_LABEL_X, black: KEYBOARD_LABEL_X, pad: PAD_LABEL_X };
 const MARKER_WIDTH: Record<RowMark, number | null> = { root: ROOT_MARKER_WIDTH, scale: SCALE_MARKER_WIDTH, none: null };
 
 export function noteFill(r: Rect): Rect {
@@ -159,14 +159,14 @@ function keyboardFills(pitch: number, band: RollRow["band"], y: number, height: 
   if (band === "pad") return [];
   const fills: Fill[] = [{ colour: "keyboardWhite", rect: { x: 0, y, width: KEYBOARD_WIDTH, height } }];
   if (band === "black") fills.push({ colour: "keyboardBlack", rect: { x: 0, y, width: BLACK_KEY_WIDTH, height } });
-  if (PITCH_CLASSES_UNDER_A_WHITE_KEY.has(pitch % 12)) {
+  if (WHITE_KEYS_WITH_A_WHITE_KEY_BELOW.has(pitch % 12)) {
     fills.push({ colour: "keyboardBlack", rect: { x: 0, y: y + height - 1, width: KEYBOARD_WIDTH, height: 1 } });
   }
   return fills;
 }
 
-function markFills(mark: RowMark, band: Rect): Fill[] {
-  const { x: gutter, y, width, height } = band;
+function markFills(mark: RowMark, gridRow: Rect): Fill[] {
+  const { x: gutter, y, width, height } = gridRow;
   const markerWidth = MARKER_WIDTH[mark];
   const fills: Fill[] = [];
   if (markerWidth !== null) {
@@ -187,7 +187,7 @@ export function rowPaint({ pitch, label, band, mark, hovered }: RollRow, vp: Vie
   fills.push(...keyboardFills(pitch, band, y, height), ...markFills(mark, { x: gutter, y, width: vp.width, height }));
   if (label === null) return { fills, label: null };
   const colour = hovered ? "text" : "textMuted";
-  return { fills, label: { text: label, font: LABEL_FONT[band], colour, x: LABEL_X_BY_BAND[band], y: y + height / 2 } };
+  return { fills, label: { text: label, font: LABEL_FONT[band], colour, x: LABEL_X[band], y: y + height / 2 } };
 }
 
 export function stepWidth(vp: Viewport, grid: number): number {

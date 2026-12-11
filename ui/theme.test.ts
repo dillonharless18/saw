@@ -60,6 +60,12 @@ describe("the piano roll's keyboard", () => {
     expect(contrast(hexValue(block, "--keyboard-black"), hexValue(block, "--keyboard-white"))).toBeGreaterThanOrEqual(3);
   });
 
+  it.each(themes)("names the row under the pointer in --text at 4.5:1 or more on both kinds of gutter row in the %s theme", (_, block) => {
+    const text = hexValue(block, "--text");
+    expect(contrast(text, hexValue(block, "--surface"))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(text, hexValue(block, "--key-black"))).toBeGreaterThanOrEqual(4.5);
+  });
+
   it.each(themes)("sets its white keys apart from the gutter's --surface in the %s theme", (_, block) => {
     expect(contrast(hexValue(block, "--keyboard-white"), hexValue(block, "--surface"))).toBeGreaterThanOrEqual(1.2);
   });

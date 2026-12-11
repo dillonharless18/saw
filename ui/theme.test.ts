@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { declares, token } from "./testing/themeRules";
+import { declares, rule, token } from "./testing/themeRules";
 
 const theme = readFileSync(join(__dirname, "theme.css"), "utf8");
 const lightAt = theme.indexOf("@media (prefers-color-scheme: light)");
@@ -103,5 +103,54 @@ describe("track tools you can hit", () => {
 
   it("keep Delete apart from Rename", () => {
     expect(declares("button.track-tool-apart", "margin-left", "8px")).toBe(true);
+  });
+});
+
+describe("one select style", () => {
+  const rules = [...theme.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, body]) => ({
+    selectors: selectors.split(",").map((each) => each.trim().split("\n").pop()!.trim()),
+    body,
+  }));
+  const selectClasses = [".track-sound", ".track-add", ".track-effects-menu"];
+  const looks = /\s(color|background[\w-]*|border[\w-]*|outline[\w-]*|appearance|-webkit-appearance|box-shadow):/;
+  const namesASelect = (selector: string) => /(^|[\s>+~(])select\b/.test(selector) || selectClasses.some((name) => selector.includes(name));
+  const theSelectRules = ["select", "select:hover", "select:focus-visible", "select:disabled"];
+
+  it("draws every select from the theme, not the system", () => {
+    expect(declares("select", "appearance", "none")).toBe(true);
+    expect(declares("select", "color", "var\\(--text\\)")).toBe(true);
+    expect(declares("select", "background-color", "var\\(--surface-raised\\)")).toBe(true);
+    expect(declares("select", "border", "1px solid var\\(--border\\)")).toBe(true);
+    expect(declares("select", "border-radius", "6px")).toBe(true);
+  });
+
+  it.each(themes)("draws its arrow in --text-muted at 3:1 or more against --surface-raised in the %s theme", (_, block) => {
+    expect(/\sbackground-image:[^;]*var\(--text-muted\)/.test(rule("select"))).toBe(true);
+    expect(contrast(hexValue(block, "--text-muted"), hexValue(block, "--surface-raised"))).toBeGreaterThanOrEqual(3);
+  });
+
+  it("answers the pointer as a button does", () => {
+    expect(declares("select:hover", "border-color", "var\\(--text-muted\\)")).toBe(true);
+    expect(declares("button:hover", "border-color", "var\\(--text-muted\\)")).toBe(true);
+  });
+
+  it("rings a focused select as a focused button is ringed", () => {
+    expect(declares("select:focus-visible", "outline", "2px solid var\\(--accent\\)")).toBe(true);
+    expect(declares("select:focus-visible", "outline-offset", "2px")).toBe(true);
+  });
+
+  it.each(themes.flatMap(([name, block]) => ["--bg", "--surface", "--surface-raised"].map((ground) => [ground, name, block] as const)))(
+    "the focus ring is 3:1 or more against %s in the %s theme",
+    (ground, _, block) => {
+      expect(contrast(hexValue(block, "--accent"), hexValue(block, ground))).toBeGreaterThanOrEqual(3);
+    },
+  );
+
+  it("leaves no select a look of its own", () => {
+    const ownLooks = rules
+      .filter(({ selectors }) => selectors.some(namesASelect) && !selectors.every((each) => theSelectRules.includes(each)))
+      .filter(({ body }) => looks.test(body))
+      .map(({ selectors }) => selectors.join(", "));
+    expect(ownLooks).toEqual([]);
   });
 });

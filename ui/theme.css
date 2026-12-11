@@ -759,13 +759,13 @@ select:disabled {
 .track-clips {
   position: relative;
   flex: 0 0 40%;
-  box-sizing: border-box;
-  height: 12px;
+  height: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid;
-  border-color: var(--border);
+  outline: 1px solid;
+  outline-color: var(--border);
+  outline-offset: 1px;
   border-radius: 2px;
   background: var(--bg);
 }

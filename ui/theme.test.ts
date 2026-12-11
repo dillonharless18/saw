@@ -127,11 +127,17 @@ describe("a track's clips on its name line", () => {
   const blocks = themes.flatMap(([name, block]) => blockEdges.map((edge) => [edge, name, block] as const));
 
   it.each(themes)("edge the strip at 3:1 or more against the track list's --surface in the %s theme", (_, block) => {
-    expect(contrast(hexValue(block, token(".track-clips", "border-color")), hexValue(block, "--surface"))).toBeGreaterThanOrEqual(3);
+    expect(contrast(hexValue(block, token(".track-clips", "outline-color")), hexValue(block, "--surface"))).toBeGreaterThanOrEqual(3);
   });
 
-  it.each(blocks)("edge a clip in %s at 3:1 or more against the strip's own ground in the %s theme", (edge, _, block) => {
+  it("draw the strip's edge clear of it, so a clip at either end of the song never touches that edge", () => {
+    expect(declares(".track-clips", "outline-offset", "1px")).toBe(true);
+    expect(declares(".track-clips", "border", "[^;]+")).toBe(false);
+  });
+
+  it.each(blocks)("edge a clip in %s at 3:1 or more against the strip's own ground and the --surface between strip and edge in the %s theme", (edge, _, block) => {
     expect(contrast(hexValue(block, edge), hexValue(block, token(".track-clips", "background")))).toBeGreaterThanOrEqual(3);
+    expect(contrast(hexValue(block, edge), hexValue(block, "--surface"))).toBeGreaterThanOrEqual(3);
   });
 });
 

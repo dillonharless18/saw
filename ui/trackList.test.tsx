@@ -69,6 +69,7 @@ describe("one track's block", () => {
     expect(head.className).toBe("track-head");
     expect(head.contains(blockIn("Bass", "Bassline"))).toBe(true);
     expect(comesBefore(within(head).getByRole("button", { name: "Bass" }), blockIn("Bass", "Bassline"))).toBe(true);
+    expect(comesBefore(within(head).getByRole("img", { name: "Bass: the open proposal changes this track" }), blockIn("Bass", "Bassline"))).toBe(true);
     expect(within(head).queryByRole("combobox")).toBeNull();
   });
 

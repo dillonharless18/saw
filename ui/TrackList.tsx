@@ -138,7 +138,7 @@ const allTracksTitle = (allShown: boolean) =>
     ? "The other tracks\u2019 notes are drawn as outlines behind the track you are editing. Click to hide them all."
     : "No track\u2019s notes are drawn behind another. Click to show them again.";
 
-interface TrackHeadProps {
+interface TrackBlockProps {
   track: TrackView;
   isShown: boolean;
   isProposed: boolean;
@@ -156,7 +156,7 @@ interface TrackHeadProps {
 }
 
 type TrackNameProps = Pick<
-  TrackHeadProps,
+  TrackBlockProps,
   "track" | "isShown" | "isRenaming" | "onShow" | "onStartRename" | "onRenamed" | "onRename"
 >;
 
@@ -187,7 +187,7 @@ function TrackName({ track, isShown, isRenaming, onShow, onStartRename, onRename
   );
 }
 
-type TrackNameLineProps = TrackNameProps & Pick<TrackHeadProps, "isProposed"> & { clips: React.ReactNode };
+type TrackNameLineProps = TrackNameProps & Pick<TrackBlockProps, "isProposed"> & { clips: React.ReactNode };
 
 function TrackNameLine({ isProposed, clips, ...naming }: TrackNameLineProps) {
   return (
@@ -199,7 +199,7 @@ function TrackNameLine({ isProposed, clips, ...naming }: TrackNameLineProps) {
   );
 }
 
-type TrackSoundLinesProps = Pick<TrackHeadProps, "track" | "sounds" | "plugins" | "onSound" | "onGlide" | "onOpenPlugin" | "effectActions">;
+type TrackSoundLinesProps = Pick<TrackBlockProps, "track" | "sounds" | "plugins" | "onSound" | "onGlide" | "onOpenPlugin" | "effectActions">;
 
 function TrackSoundLines({ track, sounds, plugins, onSound, onGlide, onOpenPlugin, effectActions }: TrackSoundLinesProps) {
   return (
@@ -215,7 +215,7 @@ function TrackSoundLines({ track, sounds, plugins, onSound, onGlide, onOpenPlugi
   );
 }
 
-function ProposedMark({ track }: Pick<TrackHeadProps, "track">) {
+function ProposedMark({ track }: Pick<TrackBlockProps, "track">) {
   return (
     <span
       className="track-proposed"
@@ -228,7 +228,7 @@ function ProposedMark({ track }: Pick<TrackHeadProps, "track">) {
   );
 }
 
-type TrackSoundProps = Pick<TrackHeadProps, "track" | "sounds" | "plugins" | "onSound">;
+type TrackSoundProps = Pick<TrackBlockProps, "track" | "sounds" | "plugins" | "onSound">;
 
 function TrackSound({ track, sounds, plugins, onSound }: TrackSoundProps) {
   if (isAudioTrack(track)) return <AudioKind track={track} />;
@@ -238,7 +238,7 @@ function TrackSound({ track, sounds, plugins, onSound }: TrackSoundProps) {
 const WHOLE_MS = /^\d+$/;
 const GLIDE_STEP_MS = 10;
 
-function GlideField({ track, onGlide }: Pick<TrackHeadProps, "track" | "onGlide">) {
+function GlideField({ track, onGlide }: Pick<TrackBlockProps, "track" | "onGlide">) {
   return (
     <div className="track-glide">
       <NumberField
@@ -259,7 +259,7 @@ function GlideField({ track, onGlide }: Pick<TrackHeadProps, "track" | "onGlide"
   );
 }
 
-function AudioKind({ track }: Pick<TrackHeadProps, "track">) {
+function AudioKind({ track }: Pick<TrackBlockProps, "track">) {
   return (
     <span className="track-kind" title={`${track.name} is an audio track: it holds audio, not notes.`}>
       Audio
@@ -267,7 +267,7 @@ function AudioKind({ track }: Pick<TrackHeadProps, "track">) {
   );
 }
 
-type SoundPickerProps = Pick<TrackHeadProps, "track" | "sounds" | "plugins" | "onSound">;
+type SoundPickerProps = Pick<TrackBlockProps, "track" | "sounds" | "plugins" | "onSound">;
 
 function SoundPicker({ track, sounds, plugins, onSound }: SoundPickerProps) {
   const line = pluginsLine(plugins);
@@ -498,7 +498,7 @@ interface TrackRowProps
       TrackListProps,
       "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onGlide" | "onOpenPlugin" | "effectActions" | "onTrackSetting" | "sliders" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip"
     >,
-    Pick<TrackHeadProps, "track" | "isShown" | "isProposed" | "isRenaming" | "onStartRename" | "onRenamed"> {
+    Pick<TrackBlockProps, "track" | "isShown" | "isProposed" | "isRenaming" | "onStartRename" | "onRenamed"> {
   several: boolean;
   allShown: boolean;
   onShow(trackId: number): void;

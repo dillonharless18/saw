@@ -10,6 +10,7 @@ import {
   boxPaint,
   gridLines,
   gridLineStep,
+  livePaint,
   cycleFill,
   drawnPaint,
   gapFills,
@@ -324,5 +325,27 @@ describe("the bars no clip covers", () => {
       { colour: "clipGap", rect: { x: 0, y: 0, width: 96, height: 480 } },
       { colour: "clipGap", rect: { x: 384, y: 0, width: 384, height: 480 } },
     ]);
+  });
+});
+
+describe("a note played live while recording", () => {
+  const played = { pitch: 60, startTick: 960, durationTicks: 480, velocity: 100 };
+  const asANote: NoteView = { ...played, clipId: 1, noteId: 1, trackId: 1 };
+  const state: NoteState = { selected: new Set(), removed: new Set(), dragged: new Set(), hearingProposal: false, preview: {} };
+
+  it("fills the same place a note would, dimmer than a note as loud", () => {
+    const live = livePaint(played, keys);
+    const note = notePaint(asANote, state, keys);
+
+    expect(live.rect).toEqual(note.body!.rect);
+    expect(live.alpha).toBeLessThan(note.body!.alpha / 2);
+  });
+
+  it("grows with its length while its key is held", () => {
+    const now = livePaint(played, keys);
+    const later = livePaint({ ...played, durationTicks: 960 }, keys);
+
+    expect(later.rect.x).toBe(now.rect.x);
+    expect(later.rect.width).toBeGreaterThan(now.rect.width);
   });
 });

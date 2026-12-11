@@ -86,7 +86,7 @@ pub use offline::{
 };
 pub use peaks::{FRAMES_A_PEAK, Peak, peaks_of};
 pub use pool::{AudioId, AudioPool, FilePeaks, FileToRead, READERS_AT_ONCE, Reading};
-pub use recording::{Recorded, RecordedNote, RecordedNotes};
+pub use recording::{HeldNote, Recorded, RecordedNote, RecordedNotes};
 pub use refused::MicState;
 pub use regions::AudioRegion;
 pub use sample_buffer::SampleBuffer;
@@ -110,7 +110,7 @@ use master::MasterBus;
 use metronome::{Click, Count, count_on};
 use live::{LiveKey, LiveVoices, Press, live_key_queue};
 use pan::{Pan, PanLaw};
-use recording::{HeardPlayhead, HeldStarts, Recorder, Recording, recorded_queue};
+use recording::{HeardPlayhead, HeldStarts, KeyDown, Recorder, Recording, recorded_queue};
 use regions::{SequenceRegion, regions_in_frames};
 use reverb::{Reverb, ReverbSetting};
 use route::Route;
@@ -1117,7 +1117,7 @@ impl AudioProcessor {
             None => self.live.down(press, self.strips.heard_at()),
         }
         if self.recording_stamps_a_key_now() {
-            self.stamp(TrackId(track), |held, tick| held.down(pitch, velocity, tick));
+            self.stamp(TrackId(track), |held, tick| held.down(pitch, velocity, tick).into_iter().flat_map(KeyDown::sent));
         }
     }
 
@@ -1126,7 +1126,7 @@ impl AudioProcessor {
             Some(through) => through.live_off(pitch),
             None => self.live.up(track, pitch),
         }
-        self.stamp(TrackId(track), |held, tick| held.up(pitch, tick));
+        self.stamp(TrackId(track), |held, tick| held.up(pitch, tick).map(Recorded::Note));
     }
 
     fn rendered_frame_heard_now(&self) -> u64 {
@@ -1143,11 +1143,12 @@ impl AudioProcessor {
         Some(self.sequence.tick_at(recording.heard.frame_heard_at(self.rendered_frame_heard_now())))
     }
 
-    fn stamp(&mut self, track: TrackId, stamped: impl FnOnce(&mut HeldStarts, u64) -> Option<RecordedNote>) {
+    fn stamp<Sent: IntoIterator<Item = Recorded>>(&mut self, track: TrackId, stamped: impl FnOnce(&mut HeldStarts, u64) -> Sent) {
         let Some(tick) = self.tick_heard_while_recording() else { return };
         let Some(recording) = self.recording.as_mut().filter(|recording| recording.is_of(track)) else { return };
-        let ended = stamped(&mut recording.held, tick);
-        self.recorder.send_notes(ended);
+        for recorded in stamped(&mut recording.held, tick) {
+            self.recorder.send(recorded);
+        }
     }
 
     fn end_every_held_note_at(&mut self, tick: u64) {

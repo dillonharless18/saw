@@ -17,6 +17,7 @@ const pictureOf = (project: ProjectView) =>
   rollPicture({
     project,
     behind: [],
+    live: [],
     vp,
     playheadTick: 0,
     selection: [],

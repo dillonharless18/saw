@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { ClipId, ClipView, DuplicateClip, EditCommand, LoopClip, MoveClip, NoteRef, NoteView, PadView, ProjectView, ResizeClip } from "../bridge";
+import type { ClipId, ClipView, DuplicateClip, EditCommand, LiveNoteView, LoopClip, MoveClip, NoteRef, NoteView, PadView, ProjectView, ResizeClip } from "../bridge";
 import type { LaneSetting } from "../automationLane";
 import { AudioLane } from "./AudioLane";
 import { AutomationLanes } from "./AutomationLanes";
@@ -45,6 +45,7 @@ import type { View, ViewLimits } from "./view";
 const KEY_GUTTER = 44;
 export const PAD_GUTTER = 76;
 const NONE_BEHIND: readonly NoteView[] = [];
+const NONE_LIVE: readonly LiveNoteView[] = [];
 const NO_CLIPS: readonly ClipView[] = [];
 const NO_PEAKS: PeaksOf = async () => null;
 const NO_LANES: readonly LaneSetting[] = [];
@@ -75,6 +76,7 @@ function useSteadyPianoRange(onPads: boolean, notes: readonly NoteView[], home: 
 export interface PianoRollProps {
   project: ProjectView;
   behind?: readonly NoteView[];
+  live?: readonly LiveNoteView[];
   clips?: readonly ClipView[];
   pads?: readonly PadView[] | null;
   home?: PitchRange | null;
@@ -116,6 +118,7 @@ const clipHeldBy = (gesture: { clipId: ClipId } | null): ClipId | null => gestur
 export function PianoRoll({
   project,
   behind = NONE_BEHIND,
+  live = NONE_LIVE,
   clips = NO_CLIPS,
   pads = null,
   home = null,
@@ -216,9 +219,9 @@ export function PianoRoll({
     canvas.width = size.width * dpr;
     canvas.height = size.height * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const picture = rollPicture({ project, behind, vp, playheadTick, selection, drag, grid, cycle, rows: drawnRows, gutter });
+    const picture = rollPicture({ project, behind, live, vp, playheadTick, selection, drag, grid, cycle, rows: drawnRows, gutter });
     paintRoll(ctx, rollColours(), picture);
-  }, [project, behind, pads, playheadTick, size, pianoRange.lowPitch, pianoRange.highPitch, view, themeVersion, selection, drag, grid, cycle.startTick, cycle.endTick, hoveredPitch]);
+  }, [project, behind, live, pads, playheadTick, size, pianoRange.lowPitch, pianoRange.highPitch, view, themeVersion, selection, drag, grid, cycle.startTick, cycle.endTick, hoveredPitch]);
 
   const previewListener = useRef(onPreview);
   previewListener.current = onPreview;
@@ -393,6 +396,7 @@ export function PianoRoll({
             ref={canvasRef}
             aria-label={pads ? "Step grid" : "Piano roll"}
             data-notes-behind={behind.length}
+            data-live-notes={live.length}
             onMouseDown={onMouseDown}
             onMouseMove={onHover}
             onMouseLeave={() => setHoveredPitch(null)}

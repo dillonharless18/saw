@@ -22,8 +22,17 @@ pub struct RecordedNote {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeldNote {
+    pub track: TrackId,
+    pub pitch: u8,
+    pub velocity: u8,
+    pub start_tick: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Recorded {
     Note(RecordedNote),
+    Held(HeldNote),
     EndOfPass(PlayNumber),
     EndOfTake(PlayNumber),
 }
@@ -69,7 +78,7 @@ impl Recorder {
 
 fn room_needed_for(recorded: Recorded) -> usize {
     match recorded {
-        Recorded::Note(_) => 1 + KEPT_FOR_THE_MARKER,
+        Recorded::Note(_) | Recorded::Held(_) => 1 + KEPT_FOR_THE_MARKER,
         Recorded::EndOfPass(_) | Recorded::EndOfTake(_) => 1,
     }
 }
@@ -91,6 +100,22 @@ impl HeldStart {
         let duration_ticks = end_tick.saturating_sub(self.start_tick).max(SHORTEST_NOTE_TICKS);
         RecordedNote { track, pitch, velocity: self.velocity, start_tick: self.start_tick, duration_ticks }
     }
+
+    fn held_on(self, track: TrackId, pitch: u8) -> HeldNote {
+        HeldNote { track, pitch, velocity: self.velocity, start_tick: self.start_tick }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct KeyDown {
+    ended: Option<RecordedNote>,
+    held: HeldNote,
+}
+
+impl KeyDown {
+    pub fn sent(self) -> impl Iterator<Item = Recorded> {
+        self.ended.map(Recorded::Note).into_iter().chain(std::iter::once(Recorded::Held(self.held)))
+    }
 }
 
 pub(crate) struct HeldStarts {
@@ -103,12 +128,13 @@ impl HeldStarts {
         Self { track, held: [None; PITCHES] }
     }
 
-    pub fn down(&mut self, pitch: u8, velocity: u8, tick: u64) -> Option<RecordedNote> {
+    pub fn down(&mut self, pitch: u8, velocity: u8, tick: u64) -> Option<KeyDown> {
         let track = self.track;
         let held = self.held.get_mut(usize::from(pitch))?;
         let ended = held.map(|start| start.ended_at(track, pitch, tick));
-        *held = Some(HeldStart { start_tick: tick, velocity });
-        ended
+        let start = HeldStart { start_tick: tick, velocity };
+        *held = Some(start);
+        Some(KeyDown { ended, held: start.held_on(track, pitch) })
     }
 
     pub fn up(&mut self, pitch: u8, tick: u64) -> Option<RecordedNote> {
@@ -243,20 +269,34 @@ mod tests {
         RecordedNote { track: TRACK, pitch, velocity, start_tick, duration_ticks }
     }
 
+    fn held(pitch: u8, velocity: u8, start_tick: u64) -> HeldNote {
+        HeldNote { track: TRACK, pitch, velocity, start_tick }
+    }
+
+    fn sent(down: Option<KeyDown>) -> Vec<Recorded> {
+        down.into_iter().flat_map(KeyDown::sent).collect()
+    }
+
     #[test]
     fn a_key_down_then_up_is_a_note_from_one_to_the_other_at_the_velocity_it_went_down_with() {
         let mut held = HeldStarts::on(TRACK);
-        assert_eq!(held.down(C4, SOFT, BEAT), None);
+        held.down(C4, SOFT, BEAT);
         assert_eq!(held.up(C4, 3 * BEAT), Some(note(C4, SOFT, BEAT, 2 * BEAT)));
         assert_eq!(held.up(C4, 4 * BEAT), None, "let go once");
     }
 
     #[test]
-    fn a_second_key_down_on_a_held_pitch_ends_the_first_there() {
-        let mut held = HeldStarts::on(TRACK);
-        held.down(C4, LOUD, 0);
-        assert_eq!(held.down(C4, SOFT, BEAT), Some(note(C4, LOUD, 0, BEAT)));
-        assert_eq!(held.up(C4, 2 * BEAT), Some(note(C4, SOFT, BEAT, BEAT)));
+    fn a_key_down_sends_that_its_note_is_held_from_there_at_its_velocity() {
+        let mut keys = HeldStarts::on(TRACK);
+        assert_eq!(sent(keys.down(C4, SOFT, BEAT)), vec![Recorded::Held(held(C4, SOFT, BEAT))]);
+    }
+
+    #[test]
+    fn a_second_key_down_on_a_held_pitch_ends_the_first_there_before_the_second_is_held() {
+        let mut keys = HeldStarts::on(TRACK);
+        keys.down(C4, LOUD, 0);
+        assert_eq!(sent(keys.down(C4, SOFT, BEAT)), vec![Recorded::Note(note(C4, LOUD, 0, BEAT)), Recorded::Held(held(C4, SOFT, BEAT))]);
+        assert_eq!(keys.up(C4, 2 * BEAT), Some(note(C4, SOFT, BEAT, BEAT)));
     }
 
     #[test]

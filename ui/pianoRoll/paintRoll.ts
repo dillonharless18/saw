@@ -95,6 +95,15 @@ function paintRepeats(ctx: Ctx, colours: Colours, repeats: ShadedRect[]) {
   ctx.globalAlpha = 1;
 }
 
+function paintLive(ctx: Ctx, colours: Colours, live: ShadedRect[]) {
+  ctx.fillStyle = colours.note;
+  for (const { alpha, rect } of live) {
+    ctx.globalAlpha = alpha;
+    fillRect(ctx, rect);
+  }
+  ctx.globalAlpha = 1;
+}
+
 function paintNote(ctx: Ctx, colours: Colours, { ghost, body, removalRing }: NotePaint) {
   if (ghost) {
     ctx.globalAlpha = 1;
@@ -164,6 +173,7 @@ export function paintRoll(ctx: Ctx, colours: Colours, picture: RollPicture) {
   paintRepeats(ctx, colours, picture.repeats);
   for (const note of picture.notes) paintNote(ctx, colours, note);
   ctx.globalAlpha = 1;
+  paintLive(ctx, colours, picture.live);
   for (const note of picture.added) paintAdded(ctx, colours, note);
   ctx.globalAlpha = 1;
   paintBox(ctx, colours, picture.box);

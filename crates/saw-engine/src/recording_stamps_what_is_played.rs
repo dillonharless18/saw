@@ -1,7 +1,7 @@
 use saw_core::{Command, Cycling, Pad, Project, Sound, TimeSignature, TrackId};
 
 use crate::recording::RECORDED_QUEUE_CAPACITY;
-use crate::{AudioProcessor, EngineHandle, KeyEvent, LiveKeys, Moment, OutputTimestamp, PlayNumber, Recorded, RecordedNote, RecordedNotes, Sequence, create_engine};
+use crate::{AudioProcessor, EngineHandle, HeldNote, KeyEvent, LiveKeys, Moment, OutputTimestamp, PlayNumber, Recorded, RecordedNote, RecordedNotes, Sequence, create_engine};
 
 const SAMPLE_RATE: u32 = 48_000;
 const CHANNELS: usize = 2;
@@ -79,8 +79,12 @@ impl Take {
         }
     }
 
-    fn ended_so_far(&mut self) -> Vec<Recorded> {
+    fn so_far(&mut self) -> Vec<Recorded> {
         self.recorded.by_ref().collect()
+    }
+
+    fn ended_so_far(&mut self) -> Vec<Recorded> {
+        self.so_far().into_iter().filter(|recorded| !matches!(recorded, Recorded::Held(_))).collect()
     }
 }
 
@@ -121,6 +125,32 @@ fn a_key_held_from_beat_1_to_beat_2_while_recording_comes_back_as_one_note_a_bea
     take.up(track, C4);
 
     assert_eq!(take.ended_so_far(), vec![note(track, C4, 0, BEAT)]);
+}
+
+#[test]
+fn a_key_down_while_recording_sends_its_note_held_from_where_it_is_heard_and_its_up_sends_the_note() {
+    let (mut take, track) = recording_a_synth_track(2, A_LATENCY_OF_25_MS);
+    take.run(2 * A_BEAT_OF_FRAMES);
+
+    take.down_at(track, C4, SOFT);
+    let held_from = 2 * BEAT - LATENCY_TICKS;
+    assert_eq!(take.so_far(), vec![Recorded::Held(HeldNote { track, pitch: C4, velocity: SOFT, start_tick: held_from })]);
+
+    take.run(A_BEAT_OF_FRAMES);
+    take.up(track, C4);
+    assert_eq!(take.so_far(), vec![Recorded::Note(RecordedNote { track, pitch: C4, velocity: SOFT, start_tick: held_from, duration_ticks: BEAT })]);
+}
+
+#[test]
+fn a_key_down_on_a_track_not_being_recorded_sends_nothing() {
+    let (p, track) = with_a_track(2, Sound::Synth);
+    let mut take = Take::of(&p, NO_LATENCY);
+    let other = TrackId(track.0 + 1);
+    take.sent(|handle| handle.record(track));
+
+    take.down(other, C4);
+
+    assert_eq!(take.so_far(), vec![]);
 }
 
 #[test]
@@ -390,9 +420,10 @@ fn a_key_let_go_in_the_block_it_went_down_is_a_note_one_tick_long() {
 }
 
 #[test]
-fn a_full_ring_drops_notes_and_counts_them_and_keeps_room_for_the_marker() {
+fn a_full_ring_drops_held_marks_and_notes_and_counts_them_and_keeps_room_for_the_marker() {
     let (mut take, track) = recording_a_synth_track(2, NO_LATENCY);
     let pressed = RECORDED_QUEUE_CAPACITY + 10;
+    let sent_for_each_press = 2;
 
     for _ in 0..pressed {
         take.down(track, C4);
@@ -400,10 +431,10 @@ fn a_full_ring_drops_notes_and_counts_them_and_keeps_room_for_the_marker() {
     }
     take.sent(EngineHandle::stop);
 
-    let recorded = take.ended_so_far();
+    let recorded = take.so_far();
     assert_eq!(recorded.len(), RECORDED_QUEUE_CAPACITY);
     assert_eq!(recorded.last(), Some(&Recorded::EndOfTake(take.taking)));
-    assert_eq!(take.recorded.dropped(), (pressed - (RECORDED_QUEUE_CAPACITY - 1)) as u64);
+    assert_eq!(take.recorded.dropped(), (sent_for_each_press * pressed - (RECORDED_QUEUE_CAPACITY - 1)) as u64);
 }
 
 #[test]

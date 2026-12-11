@@ -49,6 +49,7 @@ import type {
   DictationAnswer,
   DictationEnded,
   RecordInput,
+  LiveNotesView,
   RecordedView,
   ProposalPart,
   PickRow,
@@ -1625,6 +1626,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     }),
     onRecorded: listenedBy<RecordedView>((emit) => {
       fake.emitRecorded = emit;
+    }),
+    emitLiveNotes: (_live: LiveNotesView) => {},
+    onLiveNotes: listenedBy<LiveNotesView>((emit) => {
+      fake.emitLiveNotes = emit;
     }),
     emitKeyboards: (_opened: KeyboardName[]) => {},
     onKeyboards: listenedBy<KeyboardName[]>((emit) => {

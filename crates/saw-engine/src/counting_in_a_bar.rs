@@ -76,8 +76,12 @@ impl Engine {
         }
     }
 
-    fn ended_so_far(&mut self) -> Vec<Recorded> {
+    fn so_far(&mut self) -> Vec<Recorded> {
         self.recorded.by_ref().collect()
+    }
+
+    fn ended_so_far(&mut self) -> Vec<Recorded> {
+        self.so_far().into_iter().filter(|recorded| !matches!(recorded, Recorded::Held(_))).collect()
     }
 }
 

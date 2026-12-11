@@ -50,6 +50,7 @@ import { reverbSliders } from "./reverbSliders";
 import { useLiveSlider } from "./useLiveSlider";
 import { trackSliders } from "./trackSliders";
 import { firstNotShowing, neighbourAfter, showTrack, trackOf, trackToShowAfter, type TrackToShow } from "./tracks";
+import { useLiveNotesOn } from "./useLiveNotes";
 import { askingFirst, commandStep, keptTheProposal } from "./handStep";
 import { clipCopied, EMPTY_CLIPBOARD, forAnotherProject, notesCopied, notesOn, type Clipboard } from "./clipboard";
 import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "./viewChange";
@@ -331,6 +332,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const shown = useMemo(() => (whole ? showTrack(whole, wantedTrack) : null), [whole, wantedTrack]);
   const { project, trackId: shownTrack, pads, onDrumTrack, proposal } = onScreenOf(shown);
   const keyboards = useOpenedKeyboards(bridge);
+  const liveNotes = useLiveNotesOn(bridge, shownTrack);
   const latest = useRef({ whole, shownTrack, onDrumTrack, keyboards, onScreen: NOTHING_ON_SCREEN });
   latest.current = { ...latest.current, whole, shownTrack, onDrumTrack, keyboards };
   const [playheadTick, setPlayheadTick] = useState(0);
@@ -1523,6 +1525,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               key={projectsOpened}
               project={shown.onRoll}
               behind={shown.behind}
+              live={liveNotes}
               clips={shown.clips}
               pads={shown.pads}
               home={shown.home}

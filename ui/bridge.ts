@@ -739,6 +739,7 @@ export interface Bridge {
   onPlayhead(callback: (tick: Tick) => void): Unsubscribe;
   onTransport(callback: (transport: TransportView) => void): Unsubscribe;
   onRecorded(callback: (recorded: RecordedView) => void): Unsubscribe;
+  onLiveNotes(callback: (live: LiveNotesView) => void): Unsubscribe;
   onMicRefused(callback: () => void): Unsubscribe;
   onMicHeard(callback: (heard: MicHeardView) => void): Unsubscribe;
   onDictationHeard(callback: (words: string) => void): Unsubscribe;
@@ -759,6 +760,20 @@ export interface RecordedView {
   project: ProjectView;
   leftOut: string;
 }
+
+export interface LiveNoteView {
+  pitch: Pitch;
+  startTick: Tick;
+  durationTicks: Tick;
+  velocity: Velocity;
+}
+
+export interface LiveNotesView {
+  trackId: TrackId | null;
+  notes: LiveNoteView[];
+}
+
+export const NO_LIVE_NOTES: LiveNotesView = { trackId: null, notes: [] };
 
 export interface TransportView {
   playing: boolean;
@@ -878,6 +893,7 @@ export const tauriBridge: Bridge = {
   onPlayhead: (callback) => subscribe<Tick>("playhead", callback),
   onTransport: (callback) => subscribe<TransportView>("transport", callback),
   onRecorded: (callback) => subscribe<RecordedView>("recorded", callback),
+  onLiveNotes: (callback) => subscribe<LiveNotesView>("live-notes", callback),
   onMicRefused: (callback) => subscribe("mic-refused", () => callback()),
   onMicHeard: (callback) => subscribe<MicHeardView>("mic-heard", callback),
   onDictationHeard: (callback) => subscribe<string>("dictation-heard", callback),

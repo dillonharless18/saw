@@ -1,4 +1,4 @@
-use saw_plugin_host::audio_unit::{ComponentCodes, codes_of, four_char_code, frames_of, interleave, midi_of, offset_within};
+use saw_plugin_host::audio_unit::{ComponentCodes, codes_of, four_char_code, frames_of, interleave, midi_of, offset_within, program_change_of};
 use saw_plugin_host::{Frame, NoteEvent, Refused};
 
 #[test]
@@ -45,4 +45,10 @@ fn two_channels_become_frames() {
     let mut out = [Frame::SILENCE; 2];
     interleave(&[0.5, 0.25], &[-0.5, -0.25], &mut out);
     assert_eq!(out, [Frame { left: 0.5, right: -0.5 }, Frame { left: 0.25, right: -0.25 }]);
+}
+
+#[test]
+fn a_program_change_is_status_c0_with_the_program_kept_to_one_data_byte() {
+    assert_eq!(program_change_of(5), (0xc0, 5, 0));
+    assert_eq!(program_change_of(200), (0xc0, 0x7f, 0));
 }

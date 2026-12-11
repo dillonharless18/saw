@@ -3,6 +3,8 @@ use crate::plugin::{Frame, NoteEvent, Refused};
 const PART_SEPARATOR: char = ':';
 const NOTE_ON: u32 = 0x90;
 const NOTE_OFF: u32 = 0x80;
+const PROGRAM_CHANGE: u32 = 0xc0;
+const NO_SECOND_DATA_BYTE: u32 = 0;
 const RELEASE_VELOCITY: u32 = 0;
 const HIGHEST_DATA_BYTE: u8 = 0x7f;
 
@@ -51,6 +53,10 @@ pub fn midi_of(event: NoteEvent) -> (u32, u32, u32) {
         ),
         NoteEvent::Off { pitch } => (NOTE_OFF, u32::from(pitch.min(HIGHEST_DATA_BYTE)), RELEASE_VELOCITY),
     }
+}
+
+pub fn program_change_of(program: u8) -> (u32, u32, u32) {
+    (PROGRAM_CHANGE, u32::from(program.min(HIGHEST_DATA_BYTE)), NO_SECOND_DATA_BYTE)
 }
 
 pub fn offset_within(frame: u32, frames: usize) -> u32 {

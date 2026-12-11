@@ -24,14 +24,15 @@ use objc2_core_foundation::{
 };
 
 use super::audio_in::{AudioIn, give_audio_in};
-use super::codes::{ComponentCodes, codes_of, frames_of, interleave, midi_of, offset_within};
+use super::codes::{ComponentCodes, codes_of, frames_of, interleave, midi_of, offset_within, program_change_of};
 use super::finding::kind_of;
 use super::listening::{Listening, turned};
+use super::parameters::parameters;
 use super::presets::{factory_presets, picked, present_preset};
 use super::property::read;
 use super::window::Window;
 use crate::found::PluginKind;
-use crate::plugin::{Frame, NoteAt, Plugin, Preset, Refused, Setup, preset_numbered};
+use crate::plugin::{Frame, NoteAt, Parameter, Plugin, Preset, Refused, Setup, preset_numbered};
 use crate::steps::Edit;
 
 type OsStatus = i32;
@@ -173,19 +174,8 @@ impl AudioUnitPlugin {
         Ok(plugin)
     }
 
-    pub fn set_parameter(&mut self, id: u32, value: f32) -> Result<(), Refused> {
-        succeeded(
-            unsafe { AudioUnitSetParameter(self.unit, id, kAudioUnitScope_Global, FIRST_ELEMENT, value, IMMEDIATELY) },
-            "set a parameter",
-        )
-    }
-
     pub fn turn(&mut self, id: u32, value: f32) -> Result<(), Refused> {
         succeeded(turned(self.unit, id, value), "turn a parameter")
-    }
-
-    pub fn present_preset(&self) -> Option<Preset> {
-        present_preset(self.unit)
     }
 
     fn prepare(&mut self) -> Result<(), Refused> {
@@ -353,6 +343,26 @@ impl Plugin for AudioUnitPlugin {
         let presets = self.presets();
         let preset = preset_numbered(&presets, number)?;
         succeeded(picked(self.unit, preset), "take this sound")
+    }
+
+    fn present_preset(&self) -> Option<Preset> {
+        present_preset(self.unit)
+    }
+
+    fn parameters(&self) -> Vec<Parameter> {
+        parameters(self.unit)
+    }
+
+    fn set_parameter(&mut self, id: u32, value: f32) -> Result<(), Refused> {
+        succeeded(
+            unsafe { AudioUnitSetParameter(self.unit, id, kAudioUnitScope_Global, FIRST_ELEMENT, value, IMMEDIATELY) },
+            "set a parameter",
+        )
+    }
+
+    fn change_program(&mut self, program: u8) -> Result<(), Refused> {
+        let (status, data1, data2) = program_change_of(program);
+        succeeded(unsafe { MusicDeviceMIDIEvent(self.unit, status, data1, data2, IMMEDIATELY) }, "take a program change")
     }
 }
 

@@ -1,17 +1,22 @@
 #[cfg(target_os = "macos")]
 mod on_a_mac {
+    use std::io;
     use std::process::ExitCode;
+    use std::sync::mpsc::{self, RecvTimeoutError};
     use std::thread;
     use std::time::{Duration, Instant};
 
     use saw_plugin_host::audio_unit::{self, AudioUnitPlugin};
     use saw_plugin_host::sounds::{Tried, chosen, report};
+    use saw_plugin_host::which_sound::{Findings, SELECTORS_TRIED, attempts, look, looks_like_a_sound_selector, report as which_sound_report};
     use saw_plugin_host::{Edit, Found, Plugin, Preset, Setup, app};
 
     const SETUP: Setup = Setup { sample_rate: 48_000, most_frames_a_block: 512 };
     const LISTENED_FOR: Duration = Duration::from_millis(500);
     const PUMPED_EVERY: Duration = Duration::from_millis(10);
-    const USAGE: &str = "usage: cargo run -p saw-plugin-host --example plugin_sounds -- \"<plugin name or id>\"";
+    const SETTLED_FOR: Duration = Duration::from_secs(1);
+    const WHICH_SOUND: &str = "--which-sound";
+    const USAGE: &str = "usage: cargo run -p saw-plugin-host --example plugin_sounds -- [--which-sound] \"<plugin name or id>\"";
 
     fn name_in_its_format(id: &str) -> &str {
         id.strip_prefix(audio_unit::FORMAT.prefix).and_then(|rest| rest.strip_prefix(':')).unwrap_or(id)
@@ -51,8 +56,56 @@ mod on_a_mac {
         Ok(report(found, before.len(), &presets, present.as_ref(), tried.as_ref()))
     }
 
+    fn settle() {
+        let until = Instant::now() + SETTLED_FOR;
+        while Instant::now() < until {
+            (audio_unit::FORMAT.pump)();
+            thread::sleep(PUMPED_EVERY);
+        }
+    }
+
+    fn typed_while_the_window_is_open() -> String {
+        let (send, typed) = mpsc::channel();
+        thread::spawn(move || {
+            let mut line = String::new();
+            let _an_unread_line_is_taken_as_empty = io::stdin().read_line(&mut line);
+            let _the_waiting_side_may_have_gone = send.send(line);
+        });
+        loop {
+            (audio_unit::FORMAT.pump)();
+            match typed.recv_timeout(PUMPED_EVERY) {
+                Ok(line) => return line.trim().to_string(),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return String::new(),
+            }
+        }
+    }
+
+    fn which_sound(found: &Found) -> Result<String, String> {
+        let mut plugin = AudioUnitPlugin::load(name_in_its_format(&found.id), SETUP).map_err(|refused| refused.to_string())?;
+        plugin.open_window(&found.name).map_err(|refused| format!("its window would not open: {refused}"))?;
+        settle();
+        let before = look(&plugin).map_err(|refused| refused.to_string())?;
+        eprintln!(
+            "{}'s window is open. Pick a different sound in it. Then come back here, type that sound's name if you like, and press Enter.",
+            found.name
+        );
+        let typed = typed_while_the_window_is_open();
+        settle();
+        let after = look(&plugin).map_err(|refused| refused.to_string())?;
+        let selectors: Vec<_> = after.parameters.iter().filter(|parameter| looks_like_a_sound_selector(parameter)).take(SELECTORS_TRIED).cloned().collect();
+        eprintln!("Trying {} sound selector parameters and program changes 0 to 5, each from the sound you picked. This takes up to half a minute.", selectors.len());
+        let attempts = attempts(&mut plugin, &after.state, &selectors, &mut settle);
+        Ok(which_sound_report(&Findings { found: found.clone(), before, after, typed, attempts }))
+    }
+
     pub fn main() -> ExitCode {
-        let asked = std::env::args().skip(1).collect::<Vec<_>>().join(" ");
+        let mut words: Vec<String> = std::env::args().skip(1).collect();
+        let asks_which_sound = words.first().is_some_and(|word| word == WHICH_SOUND);
+        if asks_which_sound {
+            words.remove(0);
+        }
+        let asked = words.join(" ");
         if asked.trim().is_empty() {
             eprintln!("{USAGE}");
             return ExitCode::FAILURE;
@@ -67,7 +120,7 @@ mod on_a_mac {
                 eprintln!("no installed instrument or effect is named {asked:?}");
                 ExitCode::FAILURE
             }
-            [found] => match reported(found) {
+            [found] => match if asks_which_sound { which_sound(found) } else { reported(found) } {
                 Ok(text) => {
                     print!("{text}");
                     ExitCode::SUCCESS

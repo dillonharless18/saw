@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use crate::host::Format;
 use crate::keys::{KeyDown, Pressed, SPACE_KEY_CODE, sent_to_saw};
-use crate::plugin::{Frame, NoteAt, NoteEvent, Plugin, Preset, Refused, Setup, preset_numbered};
+use crate::plugin::{Frame, NoteAt, NoteEvent, Parameter, Plugin, Preset, Refused, Setup, preset_numbered};
 use crate::steps::Edit;
 
 pub const FORMAT: Format = Format {
@@ -29,6 +29,9 @@ const LAGGING: &str = "lagging";
 const CHATTY: &str = "chatty";
 const SOUNDS: &str = "sounds";
 const TYPIST: &str = "typist";
+const PROGRAMS: &str = "programs";
+const PROGRAMS_LISTED: [(&str, f32); 3] = [("Rhodes", FULL_LEVEL), ("Wurli", 0.5), ("Clav", 0.25)];
+const PROGRAM_PARAMETER: u32 = 0;
 const S_KEY_CODE: u16 = 1;
 const K_KEY_CODE: u16 = 40;
 const SOUNDS_LISTED: [(&str, f32); 3] = [("Full", FULL_LEVEL), ("Soft", 0.5), ("Whisper", 0.125)];
@@ -65,11 +68,12 @@ fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
         CHATTY => Ok(Box::new(Chatty::loaded(setup))),
         SOUNDS => Ok(Box::new(Sounds { tone: Tone::new(setup), picked: 0, edits: Vec::new() })),
         TYPIST => Ok(Box::new(Typist { tone: Tone::new(setup) })),
+        PROGRAMS => Ok(Box::new(Programs { tone: Tone::new(setup), picked: 0 })),
         _ => Err(Refused(format!("the fake format has only {}, not {name:?}", quoted_and_joined(&NAMES)))),
     }
 }
 
-const NAMES: [&str; 13] = [TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY, SOUNDS, TYPIST];
+const NAMES: [&str; 14] = [TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY, SOUNDS, TYPIST, PROGRAMS];
 
 fn quoted_and_joined(names: &[&str]) -> String {
     let quoted: Vec<String> = names.iter().map(|name| format!("{name:?}")).collect();
@@ -673,6 +677,92 @@ impl Plugin for Typist {
 
     fn open_window(&mut self, _title: &str) -> Result<(), Refused> {
         KEYS_DOWN_IN_ITS_WINDOW.lock().unwrap_or_else(PoisonError::into_inner).extend(typist_presses());
+        Ok(())
+    }
+}
+
+struct Programs {
+    tone: Tone,
+    picked: usize,
+}
+
+fn program_state(picked: usize) -> Vec<u8> {
+    format!("sound={:?}", PROGRAMS_LISTED[picked].0).into_bytes()
+}
+
+fn program_from(state: &[u8]) -> Result<usize, Refused> {
+    (0..PROGRAMS_LISTED.len())
+        .find(|picked| program_state(*picked) == state)
+        .ok_or_else(|| Refused("the fake with programs names one of its sounds in its state".to_string()))
+}
+
+impl Programs {
+    fn picks(&mut self, picked: usize) {
+        self.picked = picked;
+        self.tone.level = PROGRAMS_LISTED[picked].1;
+    }
+}
+
+impl Plugin for Programs {
+    fn render(&mut self, notes: &[NoteAt], out: &mut [Frame]) {
+        self.tone.render(notes, out);
+    }
+
+    fn state(&self) -> Result<Vec<u8>, Refused> {
+        Ok(program_state(self.picked))
+    }
+
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
+        let picked = program_from(state)?;
+        self.picks(picked);
+        Ok(())
+    }
+
+    fn latency_frames(&self) -> u32 {
+        0
+    }
+
+    fn tail_frames(&self) -> u32 {
+        0
+    }
+
+    fn reset(&mut self) {
+        self.tone.reset();
+    }
+
+    fn open_window(&mut self, _title: &str) -> Result<(), Refused> {
+        self.picks((self.picked + 1) % PROGRAMS_LISTED.len());
+        Ok(())
+    }
+
+    fn present_preset(&self) -> Option<Preset> {
+        Some(Preset { number: i32::try_from(self.picked).unwrap_or_default(), name: PROGRAMS_LISTED[self.picked].0.to_string() })
+    }
+
+    fn parameters(&self) -> Vec<Parameter> {
+        vec![Parameter {
+            id: PROGRAM_PARAMETER,
+            name: "Program".to_string(),
+            value: self.picked as f32,
+            least: 0.0,
+            most: (PROGRAMS_LISTED.len() - 1) as f32,
+            value_names: PROGRAMS_LISTED.iter().map(|(name, _)| (*name).to_string()).collect(),
+        }]
+    }
+
+    fn set_parameter(&mut self, id: u32, value: f32) -> Result<(), Refused> {
+        let picked = (id == PROGRAM_PARAMETER)
+            .then(|| value.round())
+            .filter(|value| (0.0..PROGRAMS_LISTED.len() as f32).contains(value))
+            .ok_or_else(|| Refused(format!("the fake with programs has no parameter {id} that takes {value}")))?;
+        self.picks(picked as usize);
+        Ok(())
+    }
+
+    fn change_program(&mut self, program: u8) -> Result<(), Refused> {
+        if usize::from(program) < PROGRAMS_LISTED.len() {
+            self.picks(usize::from(program));
+        }
         Ok(())
     }
 }

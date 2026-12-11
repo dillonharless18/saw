@@ -19,18 +19,18 @@ pub fn chosen<'found>(installed: &'found [Found], asked: &str) -> Vec<&'found Fo
     [by_id, by_name, by_part].into_iter().find(|matched| !matched.is_empty()).unwrap_or_default()
 }
 
-fn kind_words(kind: PluginKind) -> &'static str {
+pub(crate) fn kind_words(kind: PluginKind) -> &'static str {
     match kind {
         PluginKind::Instrument => "an instrument",
         PluginKind::Effect => "an effect",
     }
 }
 
-fn yes_or_no(yes: bool) -> &'static str {
+pub(crate) fn yes_or_no(yes: bool) -> &'static str {
     if yes { "yes" } else { "no" }
 }
 
-fn named(preset: Option<&Preset>) -> String {
+pub(crate) fn named(preset: Option<&Preset>) -> String {
     preset.map_or_else(|| "none reported".to_string(), |preset| format!("{}  {}", preset.number, preset.name))
 }
 

@@ -2,12 +2,13 @@ mod audio_in;
 mod codes;
 mod finding;
 mod listening;
+mod parameters;
 mod presets;
 mod property;
 mod unit;
 mod window;
 
-pub use codes::{ComponentCodes, code_text, codes_of, deinterleave, four_char_code, frames_of, interleave, midi_of, offset_within};
+pub use codes::{ComponentCodes, code_text, codes_of, deinterleave, four_char_code, frames_of, interleave, midi_of, offset_within, program_change_of};
 pub use finding::{found_as, id_of, installed, kind_of, maker_and_name};
 pub use unit::AudioUnitPlugin;
 pub use window::{key_down_in, pump};

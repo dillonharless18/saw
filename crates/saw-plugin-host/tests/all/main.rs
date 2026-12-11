@@ -14,7 +14,10 @@ mod audio_unit_keys;
 mod audio_unit_finding;
 #[cfg(target_os = "macos")]
 mod audio_unit_presets;
+#[cfg(target_os = "macos")]
+mod audio_unit_which_sound;
 mod fake_effect;
+mod fake_programs;
 mod fake_renders;
 mod fake_sounds;
 #[cfg(target_os = "macos")]
@@ -28,4 +31,5 @@ mod sounds_report;
 mod state;
 mod steps;
 mod window;
+mod which_sound;
 mod wire;

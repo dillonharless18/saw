@@ -57,6 +57,20 @@ pub struct Preset {
     pub name: String,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct Parameter {
+    pub id: u32,
+    pub name: String,
+    pub value: f32,
+    pub least: f32,
+    pub most: f32,
+    pub value_names: Vec<String>,
+}
+
+pub fn no_program_change() -> Refused {
+    Refused("this plugin takes no program change".to_string())
+}
+
 pub fn no_sounds_of_its_own() -> Refused {
     Refused("this plugin has no sounds of its own".to_string())
 }
@@ -101,5 +115,21 @@ pub trait Plugin: Send {
 
     fn pick_preset(&mut self, _number: i32) -> Result<(), Refused> {
         Err(no_sounds_of_its_own())
+    }
+
+    fn present_preset(&self) -> Option<Preset> {
+        None
+    }
+
+    fn parameters(&self) -> Vec<Parameter> {
+        Vec::new()
+    }
+
+    fn set_parameter(&mut self, _id: u32, _value: f32) -> Result<(), Refused> {
+        Err(Refused("this plugin has no parameters".to_string()))
+    }
+
+    fn change_program(&mut self, _program: u8) -> Result<(), Refused> {
+        Err(no_program_change())
     }
 }

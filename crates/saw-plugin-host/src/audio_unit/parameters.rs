@@ -1,0 +1,86 @@
+use std::ffi::{CStr, c_char};
+use std::mem::zeroed;
+use std::ptr::{NonNull, null, null_mut};
+
+use objc2_audio_toolbox::{
+    AudioUnit, AudioUnitGetParameter, AudioUnitGetPropertyInfo, AudioUnitParameterID, AudioUnitParameterInfo, AudioUnitParameterOptions,
+    AudioUnitParameterUnit, kAudioUnitProperty_ParameterInfo, kAudioUnitProperty_ParameterList, kAudioUnitProperty_ParameterValueStrings,
+    kAudioUnitScope_Global,
+};
+use objc2_core_foundation::{CFArray, CFRetained, CFString};
+
+use super::property::{FIRST_ELEMENT, NO_ERROR, read_in, size_of_u32};
+use crate::plugin::Parameter;
+
+fn parameter_ids(unit: AudioUnit) -> Vec<AudioUnitParameterID> {
+    let mut size = 0_u32;
+    let status = unsafe { AudioUnitGetPropertyInfo(unit, kAudioUnitProperty_ParameterList, kAudioUnitScope_Global, FIRST_ELEMENT, &raw mut size, null_mut()) };
+    let count = (size / size_of_u32::<AudioUnitParameterID>()) as usize;
+    if status != NO_ERROR || count == 0 {
+        return Vec::new();
+    }
+    let mut ids = vec![0 as AudioUnitParameterID; count];
+    let mut read_size = size;
+    let status = unsafe {
+        objc2_audio_toolbox::AudioUnitGetProperty(
+            unit,
+            kAudioUnitProperty_ParameterList,
+            kAudioUnitScope_Global,
+            FIRST_ELEMENT,
+            NonNull::new_unchecked(ids.as_mut_ptr()).cast(),
+            NonNull::from(&mut read_size),
+        )
+    };
+    if status != NO_ERROR {
+        return Vec::new();
+    }
+    ids.truncate((read_size / size_of_u32::<AudioUnitParameterID>()) as usize);
+    ids
+}
+
+fn name_of(info: &AudioUnitParameterInfo) -> String {
+    let given = info.flags.contains(AudioUnitParameterOptions::Flag_HasCFNameString).then_some(info.cfNameString).filter(|name| !name.is_null());
+    match given {
+        Some(name) if info.flags.contains(AudioUnitParameterOptions::Flag_CFNameRelease) => unsafe { CFRetained::from_raw(NonNull::new_unchecked(name.cast_mut())) }.to_string(),
+        Some(name) => unsafe { &*name }.to_string(),
+        None => unsafe { CStr::from_ptr(info.name.as_ptr().cast::<c_char>()) }.to_string_lossy().into_owned(),
+    }
+}
+
+fn value_names(unit: AudioUnit, id: AudioUnitParameterID) -> Vec<String> {
+    let mut list: *const CFArray = null();
+    if read_in(unit, kAudioUnitProperty_ParameterValueStrings, kAudioUnitScope_Global, id, &mut list) != NO_ERROR {
+        return Vec::new();
+    }
+    let Some(list) = NonNull::new(list.cast_mut()) else { return Vec::new() };
+    let list = unsafe { CFRetained::from_raw(list) };
+    (0..list.count())
+        .filter_map(|at| unsafe { list.value_at_index(at).cast::<CFString>().as_ref() }.map(ToString::to_string))
+        .collect()
+}
+
+fn value_of(unit: AudioUnit, id: AudioUnitParameterID) -> Option<f32> {
+    let mut value = 0.0_f32;
+    let status = unsafe { AudioUnitGetParameter(unit, id, kAudioUnitScope_Global, FIRST_ELEMENT, NonNull::from(&mut value)) };
+    (status == NO_ERROR).then_some(value)
+}
+
+fn parameter(unit: AudioUnit, id: AudioUnitParameterID) -> Option<Parameter> {
+    let mut info: AudioUnitParameterInfo = unsafe { zeroed() };
+    if read_in(unit, kAudioUnitProperty_ParameterInfo, kAudioUnitScope_Global, id, &mut info) != NO_ERROR {
+        return None;
+    }
+    let indexed = info.unit == AudioUnitParameterUnit::Indexed;
+    Some(Parameter {
+        id,
+        name: name_of(&info),
+        value: value_of(unit, id)?,
+        least: info.minValue,
+        most: info.maxValue,
+        value_names: if indexed { value_names(unit, id) } else { Vec::new() },
+    })
+}
+
+pub fn parameters(unit: AudioUnit) -> Vec<Parameter> {
+    parameter_ids(unit).into_iter().filter_map(|id| parameter(unit, id)).collect()
+}

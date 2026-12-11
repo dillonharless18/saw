@@ -1,27 +1,31 @@
-import { inEffect, type SettingsChange, type Standing } from "./entries";
+import { inEffect, type Standing } from "./entries";
 import { UndoneNote } from "./UndoneNote";
 
-interface SettingsCardProps {
-  change: Pick<SettingsChange, "changes">;
+export interface SettingsStep {
+  key: number;
+  lines: readonly string[];
   standing: Standing;
   onUndo(): void;
 }
 
-export function SettingsCard({ change, standing, onUndo }: SettingsCardProps) {
+export function SettingsCard({ steps }: { steps: readonly SettingsStep[] }) {
+  if (steps.length === 0) return null;
   return (
-    <div role="group" aria-label="Project changed" className={`settings-card${inEffect(standing) ? "" : " is-undone"}`}>
+    <div role="group" aria-label="Project changed" className="settings-card">
       <p>
         <strong>Project changed</strong>
       </p>
-      <ChangeLines lines={change.changes} standing={standing} onUndo={onUndo} />
+      {steps.map(({ key, ...step }) => (
+        <ChangeLines key={key} {...step} />
+      ))}
     </div>
   );
 }
 
-function ChangeLines({ lines, standing, onUndo }: { lines: readonly string[]; standing: Standing; onUndo(): void }) {
+function ChangeLines({ lines, standing, onUndo }: Omit<SettingsStep, "key">) {
   return (
     <>
-      <ul>
+      <ul className={inEffect(standing) ? undefined : "is-undone"}>
         {lines.map((line, index) => (
           <li key={index}>{line}</li>
         ))}

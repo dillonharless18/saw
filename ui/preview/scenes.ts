@@ -171,6 +171,19 @@ const writeMelody: ToolCall = {
   },
 };
 
+const SETTINGS_ASKED = "Make it eight bars, a bit slower, and call the synth Lead.";
+const SETTINGS_SAID = "Eight bars at 96 bpm, and the synth is Lead now.";
+const setProject = (id: string, input: object): ToolCall => ({
+  id,
+  name: "set_project",
+  input: { length_bars: null, cycle_start_bar: null, cycle_end_bar: null, tempo_bpm: null, ...input },
+});
+const renameSynth: ToolCall = {
+  id: "preview-rename",
+  name: "change_track",
+  input: { operation: "rename", track: "Synth", name: "Lead", sound: "none" },
+};
+
 const MELODY: ProposedNote[] = [57, 60, 64, 62, 64, 67, 69, 67, 69, 72, 71, 74, 76, 74, 77, 79].map((pitch, index) => ({
   pitch,
   startTick: index * BEAT,
@@ -214,6 +227,11 @@ const SCENES: Record<string, () => Scene> = {
   settings: () => sceneOf("settings", newProject, { apiKey: null }),
   "new-project": () => sceneOf("new-project", song(KEYS), { opening: { type: "fileMenu", item: "new" } }),
   effects: () => sceneOf("effects", song(KEYS, { tracks: KEYS_THROUGH_EFFECTS }), { plugins: EFFECTS_FOUND }),
+  "settings-card": () =>
+    sceneOf("settings-card", newProject, {
+      scripts: [asks(setProject("preview-length", { length_bars: 8 }), setProject("preview-tempo", { tempo_bpm: 96 }), renameSynth), says(SETTINGS_SAID)],
+      opening: { type: "ask", question: SETTINGS_ASKED, shows: SETTINGS_SAID },
+    }),
 };
 
 export const SCENE_NAMES: readonly string[] = Object.keys(SCENES);

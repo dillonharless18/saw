@@ -486,7 +486,7 @@ button:disabled {
   padding-left: 18px;
 }
 
-.settings-card.is-undone ul {
+.settings-card ul.is-undone {
   text-decoration: line-through;
   color: var(--text-muted);
 }

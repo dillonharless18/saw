@@ -178,7 +178,7 @@ describe("an outside app's change to the settings", () => {
     await act(() => bridge.outsideSets(CURSOR, { ...fasterTempo, tempoBpm: 100 }));
 
     expect(screen.getAllByText("From Cursor")).toHaveLength(2);
-    expect(settingsCards()).toHaveLength(3);
+    expect(settingsCards().map((card) => within(card).getAllByRole("list").length)).toEqual([2, 1]);
   });
 });
 

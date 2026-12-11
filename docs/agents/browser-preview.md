@@ -25,6 +25,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `settings` | No API key kept, so the chat shows the key form. |
 | `new-project` | The New project dialog, opened from the File menu, over the song. |
 | `effects` | The song with Keys showing, through three effects: two the scan found, and one missing. |
+| `settings-card` | A new project after asking Claude for three changes in one turn: one "Project changed" card listing them. |
 
 Asking Claude anything after a scene's script gets one fixed reply saying the replies are scripted. No API key and no network are used.
 

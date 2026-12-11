@@ -130,7 +130,7 @@ interface CurrentEntryProps {
   closedCard(id: number): ClosedCard;
   onBringBack(id: number): void;
   answers: ProposalAnswers;
-  settingsCard(change: SettingsChange): ReactNode;
+  settingsCard(changes: readonly SettingsChange[] | undefined): ReactNode;
   lyrics: readonly LyricsCard[];
   lyricsEditing: LyricsEditing;
   onCarryOn: (() => void) | null;
@@ -153,7 +153,7 @@ function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBac
           {...answers}
         />
       )}
-      {entry.settings?.map(settingsCard)}
+      {settingsCard(entry.settings)}
       <LyricsCards ids={entry.lyrics} lyrics={lyrics} editing={lyricsEditing} />
       <StepList steps={entry.steps} />
       {entry.offersCarryOn && onCarryOn && (
@@ -483,12 +483,14 @@ export function ChatPanel({
   const acceptedCard = (id: number) => acceptedCardOf(id, accepted, doneSteps, redoStep);
   const closedCard = (id: number) => closedCardOf(id, keptFromEarlier);
 
-  const settingsCard = (change: SettingsChange) => (
+  const settingsCard = (changes: readonly SettingsChange[] = []) => (
     <SettingsCard
-      key={change.step}
-      change={change}
-      standing={standingOf(change.step, doneSteps, redoStep)}
-      onUndo={() => onUndoStep(change.step)}
+      steps={changes.map(({ step, changes: lines }) => ({
+        key: step,
+        lines,
+        standing: standingOf(step, doneSteps, redoStep),
+        onUndo: () => onUndoStep(step),
+      }))}
     />
   );
 
@@ -539,7 +541,7 @@ export function ChatPanel({
             {proposal && writtenButNotCarded(proposal, writtenThisAnswer.current, carded.current) && (
               <ProposalCard kinds={kindsOfChange} open={proposal} accepted={undefined} stillWriting {...answers} />
             )}
-            {appliedThisAnswer.current.map(settingsCard)}
+            {settingsCard(appliedThisAnswer.current)}
             <LyricsCards ids={lyricsThisAnswer.current} lyrics={lyrics} />
             <StepList steps={pending.steps} />
           </LiveReply>

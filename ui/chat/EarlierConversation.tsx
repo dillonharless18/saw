@@ -41,9 +41,7 @@ function EarlierEntry({ entry, kinds, kept, lyrics, editing }: EarlierEntryProps
           {...NO_ANSWERS}
         />
       )}
-      {entry.settings?.map((change, index) => (
-        <SettingsCard key={index} change={change} standing={pastStanding(change)} onUndo={nothing} />
-      ))}
+      <SettingsCard steps={(entry.settings ?? []).map((change, index) => ({ key: index, lines: change.changes, standing: pastStanding(change), onUndo: nothing }))} />
       <LyricsCards ids={entry.lyrics} lyrics={lyrics} editing={editing} />
       <StepList steps={entry.steps} />
     </div>

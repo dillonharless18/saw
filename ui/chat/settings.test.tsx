@@ -60,6 +60,7 @@ function whatTheApiCounts(tools: readonly ToolSpec[]) {
 const THE_CORES_SCALES = ["major", "minor", "dorian", "phrygian", "lydian", "mixolydian", "locrian", "major-pentatonic", "minor-pentatonic"];
 
 const card = () => screen.findByRole("group", { name: "Project changed" });
+const comesBefore = (first: Node, then: Node) => (first.compareDocumentPosition(then) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 const field = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
 const shownIn = (menu: string) => (screen.getByLabelText(menu) as HTMLSelectElement).selectedOptions[0].textContent;
 
@@ -258,17 +259,43 @@ describe("a settings change Claude makes", () => {
     expect(within(shown).queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
-  it("gets a card for each change when Claude makes more than one", async () => {
+  it("gets one card listing each change when Claude makes more than one, with Undo by the newest", async () => {
     const { user } = await renderApp([
       asks(settingsCall("s1", { length_bars: 8 }), settingsCall("s2", { tempo_bpm: 90 })),
       says("Longer and slower."),
     ]);
     await askClaude(user, "longer and slower", "Longer and slower.");
 
-    const cards = await screen.findAllByRole("group", { name: "Project changed" });
-    expect(cards).toHaveLength(2);
-    expect(within(cards[0]).queryByRole("button", { name: "Undo" })).toBeNull();
-    expect(within(cards[1]).getByRole("button", { name: "Undo" })).toBeTruthy();
+    const [shown, ...more] = await screen.findAllByRole("group", { name: "Project changed" });
+    expect(more).toEqual([]);
+    const [longer, slower] = within(shown).getAllByRole("list");
+    expect(longer.textContent).toBe("Length 2 → 8 bars");
+    expect(slower.textContent).toBe("Tempo 120 → 90 bpm");
+    expect(within(shown).getAllByRole("button", { name: "Undo" })).toHaveLength(1);
+    expect(comesBefore(slower, within(shown).getByRole("button", { name: "Undo" }))).toBe(true);
+  });
+
+  it("undoes the newest change in a card of several, keeping the others", async () => {
+    const { bridge, user } = await renderApp([
+      asks(settingsCall("s1", { length_bars: 8 }), settingsCall("s2", { tempo_bpm: 90 })),
+      says("Longer and slower."),
+    ]);
+    await askClaude(user, "longer and slower", "Longer and slower.");
+    const undoesOnlyTheNewest = bridge.respondStepUndo;
+    bridge.respondStepUndo = (step) => {
+      const undone = undoesOnlyTheNewest(step);
+      return { ...undone, project: { ...undone.project, doneSteps: [1] } };
+    };
+    const shown = await card();
+
+    await user.click(within(shown).getByRole("button", { name: "Undo" }));
+
+    expect(bridge.stepUndoCalls).toEqual([2]);
+    const after = await card();
+    const [longer, slower] = within(after).getAllByRole("list");
+    expect(longer.classList.contains("is-undone")).toBe(false);
+    expect(slower.classList.contains("is-undone")).toBe(true);
+    expect(comesBefore(slower, await within(after).findByText("Undone · ⇧⌘Z brings it back"))).toBe(true);
   });
 
   it("comes back to Claude as an error it can correct when the core refuses", async () => {

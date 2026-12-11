@@ -74,7 +74,7 @@ describe("a track Claude adds", () => {
 });
 
 describe("the other changes Claude makes to the tracks", () => {
-  it("each take effect at once and each have a card under the reply", async () => {
+  it("each take effect at once and share one card under the reply", async () => {
     const setsUp: Script[] = [
       asks(trackCall("t1", { operation: "add", sound: "drums", name: "Kit" })),
       asks(trackCall("t2", { operation: "rename", track: "Synth", name: "Keys" })),
@@ -92,12 +92,14 @@ describe("the other changes Claude makes to the tracks", () => {
     ]);
     expect(trackNames()).toEqual(["Keys", "Kit"]);
     expect((screen.getByRole("combobox", { name: "Keys: sound" }) as HTMLSelectElement).value).toBe("epiano");
-    const cards = await screen.findAllByRole("group", { name: "Project changed" });
-    expect(cards).toHaveLength(3);
-    expect(within(cards[0]).getByText('Added the track "Kit" (Drums)')).toBeTruthy();
-    expect(within(cards[1]).getByText('Renamed the track "Synth" to "Keys"')).toBeTruthy();
-    expect(within(cards[2]).getByText('The track "Keys" plays Electric piano')).toBeTruthy();
-    expect(cards.map((each) => within(each).queryByRole("button", { name: "Undo" }) !== null)).toEqual([false, false, true]);
+    const [shown, ...more] = await screen.findAllByRole("group", { name: "Project changed" });
+    expect(more).toEqual([]);
+    expect(within(shown).getAllByRole("list").map((change) => change.textContent)).toEqual([
+      'Added the track "Kit" (Drums)',
+      'Renamed the track "Synth" to "Keys"',
+      'The track "Keys" plays Electric piano',
+    ]);
+    expect(within(shown).getAllByRole("button", { name: "Undo" })).toHaveLength(1);
   });
 
   it("gives a track a copy straight after it when Claude duplicates it, with a card", async () => {
@@ -347,7 +349,7 @@ describe("a track Claude mutes", () => {
     expect(within(await card()).getByText(/Undone/)).toBeTruthy();
   });
 
-  it("gives a solo and a volume change each a card worded as the other settings cards are, the newest one keeping the Undo", async () => {
+  it("lists a solo and a volume change in one card worded as the other settings cards are, with one Undo", async () => {
     const bridge = createFakeBridge(project);
     bridge.mixChangesUndoable = true;
     const solosAndTurnsDown: Script[] = [asks(mixCall("m1", { soloed: true })), asks(mixCall("m2", { volume: 60 })), says("Soloed and turned down.")];
@@ -355,9 +357,10 @@ describe("a track Claude mutes", () => {
 
     await askClaude(user, "solo the synth and turn it down", "Soloed and turned down.");
 
-    const cards = await screen.findAllByRole("group", { name: "Project changed" });
-    expect(cards.map((each) => each.querySelector("li")?.textContent)).toEqual(['Soloed "Synth"', 'Volume "Synth" 100% → 60%']);
-    expect(cards.map((each) => within(each).queryByRole("button", { name: "Undo" }) !== null)).toEqual([false, true]);
+    const [shown, ...more] = await screen.findAllByRole("group", { name: "Project changed" });
+    expect(more).toEqual([]);
+    expect(within(shown).getAllByRole("listitem").map((line) => line.textContent)).toEqual(['Soloed "Synth"', 'Volume "Synth" 100% → 60%']);
+    expect(within(shown).getAllByRole("button", { name: "Undo" })).toHaveLength(1);
   });
 });
 

@@ -184,16 +184,21 @@ describe("reopening a project with a saved conversation", () => {
     expect(comesBefore(lastEarlier, mark)).toBe(true);
   });
 
-  it("shows earlier cards as past: accepted or discarded, with nothing to press", async () => {
+  it("shows earlier cards as past: accepted or discarded, a turn's settings changes in one card, with nothing to press", async () => {
     await renderApp([], withEarlier);
     const [accepted, discarded] = await screen.findAllByRole("group", { name: "Proposed change" });
     expect(accepted.textContent).toContain("Accepted variation “Busy”: 12 notes written");
     expect(accepted.textContent).not.toContain("⌘Z");
     expect(discarded.textContent).toContain("Discarded");
 
-    const [kept, undone] = screen.getAllByRole("group", { name: "Project changed" });
-    expect(kept.textContent).toContain("Length 4 → 8 bars");
-    expect(undone.textContent).toContain("Undone");
+    const [settings, ...more] = screen.getAllByRole("group", { name: "Project changed" });
+    expect(more).toEqual([]);
+    const [kept, undone] = within(settings).getAllByRole("list");
+    expect(kept.textContent).toBe("Length 4 → 8 bars");
+    expect(kept.classList.contains("is-undone")).toBe(false);
+    expect(undone.textContent).toBe("Tempo 120 → 126 bpm");
+    expect(undone.classList.contains("is-undone")).toBe(true);
+    expect(within(settings).getAllByText("Undone")).toHaveLength(1);
     for (const name of ["Accept", "Reject", "Undo"]) expect(screen.queryByRole("button", { name })).toBeNull();
   });
 

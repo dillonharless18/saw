@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ModelEvent, ModelProvider, ToolCall } from "../model/provider";
+import { askClaude } from "../testing/askClaude";
 import { answersOn, rowsOn } from "../testing/cardRows";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { answerDiscardPrompt } from "../testing/discardPrompt";
@@ -52,9 +53,7 @@ const chatBox = () => screen.findByLabelText("Ask Claude") as Promise<HTMLTextAr
 const letTheAppTakeInTheNewState = () => act(async () => {});
 
 async function askForEdit(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await chatBox());
-  await user.keyboard("make this busier{Enter}");
-  await screen.findByText("I doubled the rhythm in bar 1.");
+  await askClaude(user, "make this busier", "I doubled the rhythm in bar 1.");
   return screen.findByRole("group", { name: "Proposed change" });
 }
 
@@ -365,9 +364,7 @@ describe("variations", () => {
   ];
 
   async function askForVariations(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(await chatBox());
-    await user.keyboard("give me 3 variations{Enter}");
-    await screen.findByText("Here are three takes.");
+    await askClaude(user, "give me 3 variations", "Here are three takes.");
     return screen.findByRole("group", { name: "Proposed change" });
   }
 

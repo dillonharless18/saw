@@ -406,14 +406,16 @@ button:disabled {
   color: var(--text-muted);
   font: inherit;
   text-align: left;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
   cursor: pointer;
 }
 
 .proposal-row-summary.is-opened {
-  white-space: normal;
+  display: block;
+  -webkit-line-clamp: unset;
   overflow: visible;
 }
 

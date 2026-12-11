@@ -185,6 +185,8 @@ pub enum TrackChangeAsked {
     SetCurve { track: String, setting: CurveSetting, points: Vec<BarPoint> },
     SetPlugin { track: String, plugin: String },
     ClearPlugin { track: String },
+    AddEffect { track: String, plugin: String },
+    RemoveEffect { track: String, place: usize },
 }
 
 impl TrackChangeAsked {
@@ -201,11 +203,16 @@ impl TrackChangeAsked {
             TrackChangeAsked::SetCurve { track, setting, points } => TrackChange::SetCurve { track, setting: *setting, points },
             TrackChangeAsked::SetPlugin { track, plugin } => TrackChange::SetPlugin { track, plugin, found },
             TrackChangeAsked::ClearPlugin { track } => TrackChange::ClearPlugin { track, found },
+            TrackChangeAsked::AddEffect { track, plugin } => TrackChange::AddEffect { track, effect: plugin, found },
+            TrackChangeAsked::RemoveEffect { track, place } => TrackChange::RemoveEffect { track, place: *place, found },
         }
     }
 
     pub fn is_about_plugins(&self) -> bool {
-        matches!(self, TrackChangeAsked::SetPlugin { .. } | TrackChangeAsked::ClearPlugin { .. })
+        matches!(
+            self,
+            TrackChangeAsked::SetPlugin { .. } | TrackChangeAsked::ClearPlugin { .. } | TrackChangeAsked::AddEffect { .. } | TrackChangeAsked::RemoveEffect { .. }
+        )
     }
 
     pub fn adds_an_audio_track(&self) -> bool {
@@ -243,6 +250,8 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
         "set_send" => TrackChangeAsked::SetSend { track, send: amount_in(fields, 0, i64::from(MOST_SENT))? as u8 },
         "set_plugin" => TrackChangeAsked::SetPlugin { track, plugin: fields.needed("plugin", name)?.to_string() },
         "clear_plugin" => TrackChangeAsked::ClearPlugin { track },
+        "add_effect" => TrackChangeAsked::AddEffect { track, plugin: fields.needed("plugin", name)?.to_string() },
+        "remove_effect" => TrackChangeAsked::RemoveEffect { track, place: fields.needed("amount", whole_from_one)? as usize - 1 },
         _ => return None,
     })
 }
@@ -278,7 +287,9 @@ fn change_track_needs() -> String {
          set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to {MOST_SENT}), \
          set_curve with setting (volume, pan, send or master_volume), track (\"\" for master_volume) and points (a list of \
          {{bar, value}}, whole numbers, bar from 1; an empty list clears the curve), \
-         set_plugin with track and plugin (the id of an instrument plugin SAW has found), or clear_plugin with track."
+         set_plugin with track and plugin (the id of an instrument plugin SAW has found), clear_plugin with track, \
+         add_effect with track and plugin (the id of an effect plugin SAW has found), \
+         or remove_effect with track and amount (the effect's place among the track's effects, from 1)."
     )
 }
 

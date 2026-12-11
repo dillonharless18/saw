@@ -163,6 +163,35 @@ describe("a plugin Claude puts on tracks", () => {
   });
 });
 
+describe("effects Claude adds to a track and removes", () => {
+  const ECHO = "au:aufx:Echo:ACME";
+  const DELAY = "au:aufx:Dlay:ACME";
+
+  it("go on at the end of the track's effects and come off by their place, with a line on the reply's card for each", async () => {
+    const { bridge, user } = await renderApp([
+      asks(trackCall("e1", { operation: "add_effect", track: "Synth", plugin: ECHO })),
+      asks(trackCall("e2", { operation: "add_effect", track: "Synth", plugin: DELAY })),
+      asks(trackCall("e3", { operation: "remove_effect", track: "Synth", amount: 1 })),
+      says("The synth goes through the delay now."),
+    ]);
+
+    await askClaude(user, "put the echo and the delay on the synth, then take the echo off", "The synth goes through the delay now.");
+
+    expect(bridge.trackChanges).toEqual([
+      { type: "addEffect", track: "Synth", plugin: ECHO },
+      { type: "addEffect", track: "Synth", plugin: DELAY },
+      { type: "removeEffect", track: "Synth", place: 0 },
+    ]);
+    expect(within(await card()).getAllByRole("list").map((change) => change.textContent)).toEqual([
+      `Added the effect "${ECHO}" to the track "Synth", in place 1`,
+      `Added the effect "${DELAY}" to the track "Synth", in place 2`,
+      `Removed the effect "${ECHO}" from place 1 on the track "Synth"`,
+    ]);
+    expect(within(await card()).getAllByRole("button", { name: "Undo" })).toHaveLength(1);
+  });
+
+});
+
 describe("a glide time Claude sets", () => {
   const withABass = createFakeBridge({ ...project, tracks: [...project.tracks, track(2, "Bass", { sound: "bass", clips: [] })] });
   const slides: Script[] = [asks(trackCall("g1", { operation: "set_glide", track: "Bass", amount: 200 })), says("The bass slides for longer now.")];

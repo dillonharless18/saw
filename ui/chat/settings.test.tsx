@@ -78,9 +78,10 @@ describe("a change of key Claude makes", () => {
     expect(shownIn("Scale")).toBe("Minor");
     expect(within(await card()).getByText("Key → root 9, minor")).toBeTruthy();
     const offered = offeredTool(provider.requests[0], "set_project").inputSchema as {
-      properties: { key_scale: { enum: unknown[] } };
+      properties: { key_scale: { type: string; enum?: unknown[]; description: string } };
     };
-    expect(offered.properties.key_scale.enum).toEqual(["major", "minor", "dorian", "unchanged"]);
+    expect(offered.properties.key_scale.enum).toBeUndefined();
+    expect(offered.properties.key_scale.description).toContain("One of: major (Major), minor (Minor), dorian (Dorian).");
   });
 });
 
@@ -480,6 +481,27 @@ describe("what Claude can do to the project", () => {
     const offered = whatTheApiCounts(tools);
     expect(offered.optional).toEqual([]);
     expect(offered.ofMoreThanOneType).toBe(0);
+  });
+
+  it("is offered add_effect and remove_effect as two more change_track operations through plugin and amount, with no field added, within the API's limits", async () => {
+    const { provider, user } = await renderApp();
+    await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
+
+    const tools = provider.requests[0].tools;
+    const changeTrack = tools.find((tool) => tool.name === "change_track");
+    const { properties } = changeTrack?.inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }> };
+    expect(tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
+    expect(properties.operation.enum).toEqual(expect.arrayContaining(["add_effect", "remove_effect"]));
+    expect(Object.keys(properties)).toHaveLength(8);
+    const offered = whatTheApiCounts(tools);
+    expect(offered.optional).toEqual([]);
+    expect(offered.ofMoreThanOneType).toBe(0);
+  });
+
+  it("is told to add an effect only when asked, by the id <project_context> lists, and to remove one by its place", () => {
+    expect(SYSTEM_PROMPT).toContain("<project_context> also lists the effect plugins SAW has found, each by name and maker with its id");
+    expect(SYSTEM_PROMPT).toContain("remove_effect takes one off by its place in that list, amount 1 for the first");
+    expect(SYSTEM_PROMPT).toContain("Add or remove an effect only when the user asks for it");
   });
 
   it("is told to put a plugin on a track only when asked, by the id <project_context> lists, one call a track, and to say so when none matches", () => {

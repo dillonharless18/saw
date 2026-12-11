@@ -607,17 +607,18 @@ describe("the set_project tool and the key", () => {
     expect(bridge.settingsCalls).toEqual([]);
   });
 
-  it("offers the model exactly the notes and the scales there are, as plain text choices, never on a field that may be null", () => {
+  it("offers the model exactly the notes there are as plain text choices, and the scales there are by name in a plain string, never on a field that may be null", () => {
     const { properties } = setProjectTool(createFakeBridge(), () => {}, SCALES).spec.inputSchema as {
-      properties: Record<string, { type: unknown; enum?: unknown[] }>;
+      properties: Record<string, { type: unknown; enum?: unknown[]; description?: string }>;
     };
 
     const notes = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
     expect(properties.key_root.enum).toEqual([...notes, "none", "unchanged"]);
-    expect(properties.key_scale.enum).toEqual(["major", "minor", "minor-pentatonic", "unchanged"]);
+    expect(properties.key_scale.enum).toBeUndefined();
+    expect(properties.key_scale.description).toContain("One of: major (Major), minor (Minor), minor-pentatonic (Minor pentatonic).");
     for (const field of [properties.key_root, properties.key_scale]) {
       expect(field.type).toBe("string");
-      expect(field.enum).not.toContain(null);
+      expect(field.enum ?? []).not.toContain(null);
     }
   });
 
@@ -921,6 +922,8 @@ describe("the change_track tool", () => {
       "set_curve",
       "set_plugin",
       "clear_plugin",
+      "add_effect",
+      "remove_effect",
     ]);
     expect(required).toEqual(["operation", "track", "name", "sound", "amount", "setting", "points", "plugin"]);
     expect(inputSchema).toMatchObject({ additionalProperties: false });

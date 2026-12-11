@@ -1273,6 +1273,10 @@ fn what_it_plays(track: &Track, found: &PluginsFound) -> String {
     }
 }
 
+fn effect_in_place(name: &str, place: usize) -> String {
+    format!("{} in place {}", quoted_name(name), place + 1)
+}
+
 fn plays_card(track: &str, now: &str, it_played: &str) -> String {
     format!("The track {} plays {now} (it played {it_played})", quoted_name(track))
 }
@@ -1290,6 +1294,8 @@ pub enum TrackChange<'a> {
     SetCurve { track: &'a str, setting: CurveSetting, points: &'a [BarPoint] },
     SetPlugin { track: &'a str, plugin: &'a str, found: &'a PluginsFound },
     ClearPlugin { track: &'a str, found: &'a PluginsFound },
+    AddEffect { track: &'a str, effect: &'a str, found: &'a PluginsFound },
+    RemoveEffect { track: &'a str, place: usize, found: &'a PluginsFound },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1303,6 +1309,7 @@ pub enum TrackChangeError {
     Refused(CommandError),
     Curve(CurveAskRefusal),
     Plugin(PluginNotPlayable),
+    NoEffectThere { track: String, place: usize, effects: Vec<String> },
     AlreadySo,
 }
 
@@ -1337,6 +1344,14 @@ impl fmt::Display for TrackChangeError {
             TrackChangeError::Refused(reason) => write!(f, "{reason}"),
             TrackChangeError::Curve(refusal) => write!(f, "{refusal}"),
             TrackChangeError::Plugin(refusal) => refusal.fmt(f),
+            TrackChangeError::NoEffectThere { track, effects, .. } if effects.is_empty() => write!(f, "the track {} has no effects.", quoted_name(track)),
+            TrackChangeError::NoEffectThere { track, place, effects } => write!(
+                f,
+                "the track {} has no effect in place {}. Its effects are: {}.",
+                quoted_name(track),
+                place + 1,
+                effects.iter().enumerate().map(|(at, name)| effect_in_place(name, at)).collect::<Vec<_>>().join(", ")
+            ),
             TrackChangeError::AlreadySo => write!(f, "the track is already as asked"),
         }
     }
@@ -2107,6 +2122,8 @@ impl Session {
             TrackChange::SetCurve { track, setting, points } => self.setting_curve(track, setting, points),
             TrackChange::SetPlugin { track, plugin, found } => self.setting_plugin(track, plugin, found),
             TrackChange::ClearPlugin { track, found } => self.clearing_plugin(track, found),
+            TrackChange::AddEffect { track, effect, found } => self.adding_effect(track, effect, found),
+            TrackChange::RemoveEffect { track, place, found } => self.removing_effect(track, place, found),
         }
     }
 
@@ -2188,6 +2205,27 @@ impl Session {
         Ok(CardedStep {
             command: Command::SetTrackInstrument { track: was.id, instrument: None },
             lines: vec![plays_card(name, &built_in, &what_it_plays(was, found))],
+        })
+    }
+
+    fn adding_effect(&self, name: &str, id: &str, found: &PluginsFound) -> Result<CardedStep, TrackChangeError> {
+        let track = self.track_for_change(name)?;
+        let effect = found.effect_asked(id).map_err(TrackChangeError::Plugin)?;
+        Ok(CardedStep {
+            command: Command::AddTrackEffect { track: track.id, effect: PluginRef { id: effect.id.clone(), state: Vec::new() } },
+            lines: vec![format!("Added the effect {} to the track {}, in place {}", quoted_name(&effect.name), quoted_name(name), track.effects.len() + 1)],
+        })
+    }
+
+    fn removing_effect(&self, name: &str, place: usize, found: &PluginsFound) -> Result<CardedStep, TrackChangeError> {
+        let track = self.track_for_change(name)?;
+        let Some(effect) = track.effects.get(place) else {
+            let effects = track.effects.iter().map(|effect| found.name_of(&effect.id).to_string()).collect();
+            return Err(TrackChangeError::NoEffectThere { track: name.to_string(), place, effects });
+        };
+        Ok(CardedStep {
+            command: Command::RemoveTrackEffect { track: track.id, place },
+            lines: vec![format!("Removed the effect {} from place {} on the track {}", quoted_name(found.name_of(&effect.id)), place + 1, quoted_name(name))],
         })
     }
 

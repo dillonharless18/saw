@@ -56,6 +56,7 @@ pub enum PluginNotPlayable {
     NotFound { id: String, role: PluginRole },
     StillLooking { id: String },
     AnEffect { name: String },
+    AnInstrument { name: String },
 }
 
 impl fmt::Display for PluginNotPlayable {
@@ -75,6 +76,11 @@ impl fmt::Display for PluginNotPlayable {
             PluginNotPlayable::AnEffect { name } => {
                 write!(f, "{} is an effect plugin, not an instrument, so it cannot play a track's notes.", quoted_name(name))
             }
+            PluginNotPlayable::AnInstrument { name } => write!(
+                f,
+                "{} is an instrument plugin, not an effect, so it cannot be one of a track's effects. Use set_plugin to have a track play it.",
+                quoted_name(name)
+            ),
         }
     }
 }
@@ -112,12 +118,22 @@ impl PluginsFound {
         Err(self.not_found(id, PluginRole::Instrument))
     }
 
+    pub fn effect_asked(&self, id: &str) -> Result<&PluginFound, PluginNotPlayable> {
+        if let Some(found) = self.asked(id, PluginRole::Effect) {
+            return Ok(found);
+        }
+        if let Some(instrument) = self.asked(id, PluginRole::Instrument) {
+            return Err(PluginNotPlayable::AnInstrument { name: instrument.name.clone() });
+        }
+        Err(self.not_found(id, PluginRole::Effect))
+    }
+
     pub fn name_of<'a>(&'a self, id: &'a str) -> &'a str {
-        self.asked(id, PluginRole::Instrument).map_or(id, |plugin| plugin.name.as_str())
+        self.asked(id, PluginRole::Instrument).or_else(|| self.asked(id, PluginRole::Effect)).map_or(id, |plugin| plugin.name.as_str())
     }
 
     pub fn in_words(&self) -> String {
-        self.role_in_words(PluginRole::Instrument)
+        self.role_in_words(PluginRole::Instrument) + &self.role_in_words(PluginRole::Effect)
     }
 
     fn role_in_words(&self, role: PluginRole) -> String {

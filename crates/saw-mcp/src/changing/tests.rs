@@ -35,15 +35,17 @@ fn an_added_audio_track_is_said_to_stay_empty() {
 }
 
 #[test]
-fn an_app_is_refused_a_plugin_on_a_track_and_nothing_changes() {
+fn an_app_is_refused_a_plugin_or_an_effect_on_a_track_and_nothing_changes() {
     let mut s = session();
-    let refused = "INVALID_INPUT: change_track's set_plugin and clear_plugin are not offered to outside apps: the user picks a track's plugin in SAW.";
+    let refused = "INVALID_INPUT: change_track's set_plugin, clear_plugin, add_effect and remove_effect are not offered to outside apps: the user picks a track's plugins in SAW.";
 
     let set = called(&mut s, "change_track", json!({ "operation": "set_plugin", "track": "Synth", "plugin": "au:aumu:Smpl:ACME" }));
     let cleared = called(&mut s, "change_track", json!({ "operation": "clear_plugin", "track": "Synth" }));
+    let added = called(&mut s, "change_track", json!({ "operation": "add_effect", "track": "Synth", "plugin": "au:aufx:Echo:ACME" }));
+    let removed = called(&mut s, "change_track", json!({ "operation": "remove_effect", "track": "Synth", "amount": 1 }));
 
-    assert_eq!((set, cleared), (Err(refused.to_string()), Err(refused.to_string())));
-    assert_eq!(s.project().tracks()[0].instrument, None);
+    assert!([set, cleared, added, removed].iter().all(|answer| answer == &Err(refused.to_string())));
+    assert_eq!((&s.project().tracks()[0].instrument, s.project().tracks()[0].effects.len()), (&None, 0));
 }
 
 #[test]

@@ -6,6 +6,7 @@ use saw_core::{PluginFound, PluginRef, PluginsFound, Project, Session, Sound, Ti
 const SAMPLER: &str = "au:aumu:Smpl:ACME";
 const ORGAN: &str = "au:aumu:Orgn:ACME";
 const ECHO: &str = "au:aufx:Echo:ACME";
+const DELAY: &str = "au:aufx:Dlay:ACME";
 const NOT_FOUND: &str = "au:aumu:Gone:ACME";
 
 struct Band {
@@ -30,7 +31,7 @@ fn the_scan() -> PluginsFound {
     PluginsFound {
         scanning: false,
         instruments: vec![found(SAMPLER, "Fake Sampler"), found(ORGAN, "Fake Organ")],
-        effects: vec![found(ECHO, "Fake Echo")],
+        effects: vec![found(ECHO, "Fake Echo"), found(DELAY, "Fake Delay")],
     }
 }
 
@@ -158,22 +159,24 @@ fn an_audio_track_an_unknown_track_the_plugin_already_on_and_clearing_no_plugin_
     );
 }
 
+const INSTRUMENTS_FOUND: &str = "Instrument plugins SAW has found, each by name and maker, with the id change_track's set_plugin takes: \
+     \"Fake Sampler\" by \"ACME\" (id \"au:aumu:Smpl:ACME\"); \"Fake Organ\" by \"ACME\" (id \"au:aumu:Orgn:ACME\").";
+const EFFECTS_FOUND: &str = "Effect plugins SAW has found, each by name and maker, with the id change_track's add_effect takes: \
+     \"Fake Echo\" by \"ACME\" (id \"au:aufx:Echo:ACME\"); \"Fake Delay\" by \"ACME\" (id \"au:aufx:Dlay:ACME\").";
+
 #[test]
-fn claude_is_told_each_found_instrument_by_name_and_maker_with_its_id() {
-    assert_eq!(
-        the_scan().in_words(),
-        "Instrument plugins SAW has found, each by name and maker, with the id change_track's set_plugin takes: \
-         \"Fake Sampler\" by \"ACME\" (id \"au:aumu:Smpl:ACME\"); \"Fake Organ\" by \"ACME\" (id \"au:aumu:Orgn:ACME\").\n"
-    );
+fn claude_is_told_each_found_instrument_and_effect_by_name_and_maker_with_its_id() {
+    assert_eq!(the_scan().in_words(), format!("{INSTRUMENTS_FOUND}\n{EFFECTS_FOUND}\n"));
     assert_eq!(
         still_scanning().in_words(),
-        "Instrument plugins SAW has found, each by name and maker, with the id change_track's set_plugin takes: \
-         \"Fake Sampler\" by \"ACME\" (id \"au:aumu:Smpl:ACME\"); \"Fake Organ\" by \"ACME\" (id \"au:aumu:Orgn:ACME\"). \
-         SAW is still looking for more.\n"
+        format!("{INSTRUMENTS_FOUND} SAW is still looking for more.\n{EFFECTS_FOUND} SAW is still looking for more.\n")
     );
-    let none = PluginsFound { scanning: false, instruments: vec![], effects: vec![found(ECHO, "Fake Echo")] };
-    assert_eq!(none.in_words(), "SAW has found no instrument plugins.\n");
-    assert_eq!(PluginsFound { scanning: true, ..none }.in_words(), "SAW is still looking for plugins and has found no instrument plugin yet.\n");
+    let none = PluginsFound { scanning: false, instruments: vec![], effects: vec![] };
+    assert_eq!(none.in_words(), "SAW has found no instrument plugins.\nSAW has found no effect plugins.\n");
+    assert_eq!(
+        PluginsFound { scanning: true, ..none }.in_words(),
+        "SAW is still looking for plugins and has found no instrument plugin yet.\nSAW is still looking for plugins and has found no effect plugin yet.\n"
+    );
 }
 
 #[test]
@@ -186,4 +189,114 @@ fn a_new_sound_on_a_track_that_plays_a_plugin_leaves_the_plugin_on_and_the_card_
 
     assert_eq!(made.changes, vec![format!("The track \"Synth\"'s built-in sound is Bass (it was Synth); it still plays the plugin \"{SAMPLER}\"")]);
     assert_eq!(plugin_of(&band.session, band.synth).as_deref(), Some(SAMPLER));
+}
+
+fn effects_of(s: &Session, track: TrackId) -> Vec<String> {
+    s.project().tracks().iter().find(|t| t.id == track).unwrap().effects.iter().map(|effect| effect.id.clone()).collect()
+}
+
+#[test]
+fn claude_adds_a_found_effect_at_the_end_of_a_track_as_one_step_with_a_card_keeping_a_proposal_open() {
+    let mut band = a_synth_drums_and_vocals();
+    let scan = the_scan();
+    let open = open_proposal_on(&mut band.session, "Synth", 1);
+
+    let first = band.session.change_track(TrackChange::AddEffect { track: "Synth", effect: ECHO, found: &scan }).unwrap();
+    let second = band.session.change_track(TrackChange::AddEffect { track: "Synth", effect: DELAY, found: &scan }).unwrap();
+
+    assert_eq!(first.changes, vec!["Added the effect \"Fake Echo\" to the track \"Synth\", in place 1".to_string()]);
+    assert_eq!(second.changes, vec!["Added the effect \"Fake Delay\" to the track \"Synth\", in place 2".to_string()]);
+    assert_ne!(first.step, second.step);
+    assert_eq!((second.proposal_set_aside, band.session.proposal()), (None, Some(&open)));
+    assert_eq!(effects_of(&band.session, band.synth), vec![ECHO, DELAY]);
+    band.session.undo().unwrap();
+    assert_eq!(effects_of(&band.session, band.synth), vec![ECHO]);
+}
+
+#[test]
+fn claude_adds_the_same_effect_twice_and_effects_on_an_audio_or_drum_track() {
+    let mut band = a_synth_drums_and_vocals();
+    let scan = the_scan();
+    let vocals = band.session.project().tracks()[2].id;
+
+    for track in ["Synth", "Synth", "Drums", "Vocals"] {
+        band.session.change_track(TrackChange::AddEffect { track, effect: ECHO, found: &scan }).unwrap();
+    }
+
+    assert_eq!(effects_of(&band.session, band.synth), vec![ECHO, ECHO]);
+    assert_eq!((effects_of(&band.session, band.drums), effects_of(&band.session, vocals)), (vec![ECHO.to_string()], vec![ECHO.to_string()]));
+}
+
+#[test]
+fn claude_removes_an_effect_by_its_place_as_one_step_and_undo_puts_it_back_there_with_its_state() {
+    let mut band = a_synth_drums_and_vocals();
+    let scan = the_scan();
+    let echo_turned = PluginRef { id: ECHO.to_string(), state: vec![3, 1] };
+    band.session.edit(vec![saw_core::Command::AddTrackEffect { track: band.synth, effect: echo_turned.clone() }]).unwrap();
+    band.session.change_track(TrackChange::AddEffect { track: "Synth", effect: DELAY, found: &scan }).unwrap();
+    let open = open_proposal_on(&mut band.session, "Synth", 1);
+
+    let made = band.session.change_track(TrackChange::RemoveEffect { track: "Synth", place: 0, found: &scan }).unwrap();
+
+    assert_eq!(made.changes, vec!["Removed the effect \"Fake Echo\" from place 1 on the track \"Synth\"".to_string()]);
+    assert_eq!((made.proposal_set_aside, band.session.proposal()), (None, Some(&open)));
+    assert_eq!(effects_of(&band.session, band.synth), vec![DELAY]);
+    band.session.undo().unwrap();
+    assert_eq!(band.session.project().tracks()[0].effects[0], echo_turned);
+    assert_eq!(effects_of(&band.session, band.synth), vec![ECHO, DELAY]);
+}
+
+#[test]
+fn an_effect_no_scan_knows_is_removed_and_named_by_its_id() {
+    let mut band = a_synth_drums_and_vocals();
+    let gone = "au:aufx:Gone:ACME";
+    band.session.edit(vec![saw_core::Command::AddTrackEffect { track: band.synth, effect: PluginRef { id: gone.to_string(), state: vec![] } }]).unwrap();
+
+    let made = band.session.change_track(TrackChange::RemoveEffect { track: "Synth", place: 0, found: &the_scan() }).unwrap();
+
+    assert_eq!(made.changes, vec![format!("Removed the effect \"{gone}\" from place 1 on the track \"Synth\"")]);
+}
+
+#[test]
+fn an_effect_not_found_an_instrument_or_one_asked_for_while_saw_still_looks_is_refused_saying_why() {
+    let mut band = a_synth_drums_and_vocals();
+    let (scan, scanning) = (the_scan(), still_scanning());
+    let add = |effect, found| TrackChange::AddEffect { track: "Synth", effect, found };
+    let gone = "au:aufx:Gone:ACME";
+
+    assert_eq!(
+        refusal(&mut band.session, add(gone, &scan)),
+        format!("nothing was changed: SAW has found no effect plugin with the id \"{gone}\". Give the id of one of the effect plugins <project_context> lists.")
+    );
+    assert_eq!(
+        refusal(&mut band.session, add(gone, &scanning)),
+        format!("nothing was changed: SAW is still looking for plugins and has not found \"{gone}\" yet. Say so to the user, and try again once it is listed in <project_context>.")
+    );
+    assert_eq!(
+        refusal(&mut band.session, add(SAMPLER, &scan)),
+        "nothing was changed: \"Fake Sampler\" is an instrument plugin, not an effect, so it cannot be one of a track's effects. Use set_plugin to have a track play it."
+    );
+    assert_eq!(
+        refusal(&mut band.session, TrackChange::AddEffect { track: "Keys", effect: ECHO, found: &scan }),
+        "nothing was changed: there is no track named \"Keys\". The tracks are: \"Synth\", \"Drums\", \"Vocals\"."
+    );
+    band.session.change_track(add(DELAY, &scanning)).unwrap();
+    assert_eq!(effects_of(&band.session, band.synth), vec![DELAY]);
+}
+
+#[test]
+fn a_place_past_a_tracks_effects_is_refused_naming_the_effects_it_has() {
+    let mut band = a_synth_drums_and_vocals();
+    let scan = the_scan();
+    let remove = |place| TrackChange::RemoveEffect { track: "Synth", place, found: &scan };
+
+    assert_eq!(refusal(&mut band.session, remove(0)), "nothing was changed: the track \"Synth\" has no effects.");
+    band.session.change_track(TrackChange::AddEffect { track: "Synth", effect: ECHO, found: &scan }).unwrap();
+    band.session.change_track(TrackChange::AddEffect { track: "Synth", effect: DELAY, found: &scan }).unwrap();
+
+    assert_eq!(
+        refusal(&mut band.session, remove(2)),
+        "nothing was changed: the track \"Synth\" has no effect in place 3. Its effects are: \"Fake Echo\" in place 1, \"Fake Delay\" in place 2."
+    );
+    assert_eq!(effects_of(&band.session, band.synth), vec![ECHO, DELAY]);
 }

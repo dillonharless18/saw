@@ -40,6 +40,7 @@ const BRINGING_BACK = verb("Bringing back", "Brought back", "bring back");
 const LOOKING = verb("Looking", "Looked", "look");
 const USING = verb("Using", "Used", "use");
 const SHOWING = verb("Showing", "Showed", "show");
+const REMOVING = verb("Removing", "Removed", "remove");
 
 const step = (verb: Verb, what: string): Step => ({ verb, what });
 
@@ -72,6 +73,8 @@ const TRACK_CHANGES: Record<string, Describe> = {
   set_send: (input) => step(SENDING, `${input.track} to the reverb`),
   set_plugin: (input) => step(CHANGING, `the sound of ${input.track} to a plugin`),
   clear_plugin: (input) => step(CHANGING, `the sound of ${input.track} back to its built-in sound`),
+  add_effect: (input) => step(ADDING, `an effect to ${input.track}`),
+  remove_effect: (input) => step(REMOVING, `effect ${input.amount} from ${input.track}`),
 };
 
 const theClip = (input: ToolInput) => `the ${input.track} clip in bar ${input.bar}`;

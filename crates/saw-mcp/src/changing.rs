@@ -70,7 +70,7 @@ pub fn settings(session: &mut Session, asked: &Asked) -> Answered {
 }
 
 const PLUGINS_ARE_PICKED_IN_SAW: &str =
-    "INVALID_INPUT: change_track's set_plugin and clear_plugin are not offered to outside apps: the user picks a track's plugin in SAW.";
+    "INVALID_INPUT: change_track's set_plugin, clear_plugin, add_effect and remove_effect are not offered to outside apps: the user picks a track's plugins in SAW.";
 
 pub fn track(session: &mut Session, asked: &Asked) -> Answered {
     let change = change_track(Fields::of(&placeholders_left_out(asked.fields)), &said(asked.fields))?;

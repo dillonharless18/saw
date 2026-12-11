@@ -168,7 +168,13 @@ fn no_fields() -> Arc<JsonObject> {
 
 const READ_REGION: &str = "read_region";
 
-const OPERATIONS_NOT_OFFERED: [(&str, &str); 3] = [(CHANGE_CLIP, "import"), (CHANGE_TRACK, "set_plugin"), (CHANGE_TRACK, "clear_plugin")];
+const OPERATIONS_NOT_OFFERED: [(&str, &str); 5] = [
+    (CHANGE_CLIP, "import"),
+    (CHANGE_TRACK, "set_plugin"),
+    (CHANGE_TRACK, "clear_plugin"),
+    (CHANGE_TRACK, "add_effect"),
+    (CHANGE_TRACK, "remove_effect"),
+];
 
 const FIELDS_NOT_OFFERED: [(&str, &str); 5] =
     [(WRITE_NOTES, "extend"), (COPY_BARS, "extend"), (COPY_BARS, "source"), (COPY_BARS, "to_track"), (CHANGE_TRACK, "plugin")];

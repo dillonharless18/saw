@@ -47,6 +47,12 @@ its grammar.
   send. The twelve strict tools measured 4,467 and were refused; the set
   before clips 26 measured 4,332 and compiled, as far as the user saw.
   The four strict tools measure about 1,770.
+- **Long lists are plain strings, not enums,** where the tool's own check
+  refuses a wrong word with the list: `change_track`'s plugin id
+  (plugins ticket 20), and `set_project`'s `key_scale` (plugins ticket
+  21, when `add_effect` and `remove_effect` took `change_track` to 2,522).
+  The scales are listed in `key_scale`'s description, as before the
+  page knows them, and the core refuses any other scale by name.
 
 ## Consequences
 

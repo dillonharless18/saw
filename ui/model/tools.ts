@@ -381,7 +381,6 @@ export function setProjectTool(
           },
           key_scale: {
             type: "string",
-            ...choicesOnceKnown(scales, UNCHANGED),
             description:
               `The scale of the key, with a key_root note; "${UNCHANGED}" with "${NO_KEY}" or to leave the key as it is.` +
               oneOfOnceKnown(scales),
@@ -450,7 +449,8 @@ export function changeTrackTool(
         "volume, pan or reverb send, or the master volume, a curve: points at the start of bars, joined by straight ramps, that the " +
         "setting follows as the song plays; it replaces the curve's points from the first bar given to the last and keeps the rest, " +
         "and no points clears the curve. set_plugin has a track play an instrument plugin SAW has found in place of its built-in " +
-        "sound, and clear_plugin gives the track its built-in sound back; each keeps an open proposal open.",
+        "sound, and clear_plugin gives the track its built-in sound back. add_effect puts an effect plugin SAW has found at the end " +
+        "of a track's effects, and remove_effect takes off the effect in a place among them; each of the four keeps an open proposal open.",
       inputSchema: {
         type: "object",
         properties: propertiesOf("change_track", {
@@ -464,12 +464,13 @@ export function changeTrackTool(
               "track name. delete: take track away with its notes. set_sound: have track play sound. set_glide: give " +
               "track the glide time amount. set_pan: pan track to amount. set_send: send amount of track to the reverb. " +
               "set_curve: write points on the curve of setting. set_plugin: have track play the instrument plugin plugin. " +
-              "clear_plugin: have track play its built-in sound again.",
+              "clear_plugin: have track play its built-in sound again. add_effect: put the effect plugin plugin last among track's " +
+              "effects. remove_effect: take the effect in place amount off track.",
           },
           track: {
             type: "string",
             description:
-              "For duplicate, rename, delete, set_sound, set_glide, set_pan, set_send, set_curve, set_plugin and clear_plugin: the track's name exactly as the user's message lists it, or as this " +
+              "For duplicate, rename, delete, set_sound, set_glide, set_pan, set_send, set_curve, set_plugin, clear_plugin, add_effect and remove_effect: the track's name exactly as the user's message lists it, or as this " +
               'tool\'s result gave it if you have just added, duplicated or renamed it. For add, and set_curve of master_volume: "".',
           },
           name: {
@@ -490,7 +491,8 @@ export function changeTrackTool(
             description:
               `For set_glide: the glide time in milliseconds, 0 to ${MOST_GLIDE_MS} (0 is no slide). ` +
               `For set_pan: the pan, -${HARD_SIDE} (hard left) to ${HARD_SIDE} (hard right), 0 at the centre. ` +
-              `For set_send: the reverb send, 0 (nothing sent) to ${MOST_SENT}. Otherwise 0.`,
+              `For set_send: the reverb send, 0 (nothing sent) to ${MOST_SENT}. ` +
+              "For remove_effect: the effect's place among the track's effects, as the track list gives them, 1 for the first. Otherwise 0.",
           },
           setting: {
             type: "string",
@@ -515,7 +517,8 @@ export function changeTrackTool(
             type: "string",
             description:
               "For set_plugin: the id of an instrument plugin, exactly as <project_context>'s list of the instrument plugins SAW has " +
-              'found gives it. Otherwise "".',
+              "found gives it. For add_effect: the id of an effect plugin, exactly as <project_context>'s list of the effect plugins " +
+              'SAW has found gives it. Otherwise "".',
           },
         }),
         required: [...listedFields("change_track")],

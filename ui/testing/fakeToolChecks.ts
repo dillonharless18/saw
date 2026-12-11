@@ -232,6 +232,12 @@ const TRACK_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Opera
   })),
   set_plugin: trackOperation({ track: "needed", plugin: "needed" }, ({ track, plugin }) => ({ type: "setPlugin", track, plugin })),
   clear_plugin: trackOperation({ track: "needed" }, ({ track }) => ({ type: "clearPlugin", track })),
+  add_effect: trackOperation({ track: "needed", plugin: "needed" }, ({ track, plugin }) => ({ type: "addEffect", track, plugin })),
+  remove_effect: trackOperation(
+    { track: "needed", amount: "needed" },
+    ({ track, amount }) => ({ type: "removeEffect", track, place: amount - 1 }),
+    ({ amount }) => amount >= 1,
+  ),
 });
 
 const clipOperation = operationsChecking({
@@ -567,7 +573,9 @@ function changeTrack(fields: Fields, said: string): Checked<TrackChange> {
         `set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to ${MOST_SENT}), ` +
         'set_curve with setting (volume, pan, send or master_volume), track ("" for master_volume) and points (a list of ' +
         "{bar, value}, whole numbers, bar from 1; an empty list clears the curve), " +
-        "set_plugin with track and plugin (the id of an instrument plugin SAW has found), or clear_plugin with track.",
+        "set_plugin with track and plugin (the id of an instrument plugin SAW has found), clear_plugin with track, " +
+        "add_effect with track and plugin (the id of an effect plugin SAW has found), " +
+        "or remove_effect with track and amount (the effect's place among the track's effects, from 1).",
     );
   }
   if ("sound" in change && !isKnown(change.sound, soundsTheCoreHas())) {

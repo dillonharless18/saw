@@ -567,6 +567,24 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
       line: `The track "${change.track}" plays its built-in sound, ${soundName(playing.sound)}`,
     };
   },
+  addEffect: ({ tracks, notes }, change) => {
+    const effected = trackNamedOrRefused(tracks, change.track);
+    return {
+      tracks: tracks.map((t) => (t === effected ? { ...t, effects: [...t.effects, change.plugin] } : t)),
+      notes,
+      line: `Added the effect "${change.plugin}" to the track "${change.track}", in place ${effected.effects.length + 1}`,
+    };
+  },
+  removeEffect: ({ tracks, notes }, change) => {
+    const effected = trackNamedOrRefused(tracks, change.track);
+    const removed = effected.effects[change.place];
+    if (removed === undefined) throw `nothing was changed: the track "${change.track}" has no effect in place ${change.place + 1}.`;
+    return {
+      tracks: tracks.map((t) => (t === effected ? { ...t, effects: t.effects.filter((_, at) => at !== change.place) } : t)),
+      notes,
+      line: `Removed the effect "${removed}" from place ${change.place + 1} on the track "${change.track}"`,
+    };
+  },
 };
 
 const CURVE_RANGES: Readonly<Record<CurveSetting, readonly [number, number]>> = {

@@ -362,7 +362,9 @@ set_pan with track and amount (the pan: a whole number from -100, hard left, to 
 set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to 100), \
 set_curve with setting (volume, pan, send or master_volume), track (\"\" for master_volume) and points (a list of \
 {bar, value}, whole numbers, bar from 1; an empty list clears the curve), \
-set_plugin with track and plugin (the id of an instrument plugin SAW has found), or clear_plugin with track. \
+set_plugin with track and plugin (the id of an instrument plugin SAW has found), clear_plugin with track, \
+add_effect with track and plugin (the id of an effect plugin SAW has found), \
+or remove_effect with track and amount (the effect's place among the track's effects, from 1). \
 Got {\"amount\":1001,\"operation\":\"set_glide\",\"track\":\"Bass\"}"
     );
     for past_a_side in [150, -101] {
@@ -679,4 +681,23 @@ fn change_track_reads_set_plugin_with_the_id_as_given_and_clear_plugin() {
     assert_eq!(asked("change_track", json!({ "operation": "clear_plugin", "track": "Keys" })), json!({ "type": "clearPlugin", "track": "Keys" }));
     let words = refusal("change_track", json!({ "operation": "set_plugin", "track": "Keys" }));
     assert!(words.contains("set_plugin with track and plugin (the id of an instrument plugin SAW has found)"), "{words}");
+}
+
+#[test]
+fn change_track_reads_add_effect_with_the_id_as_given_and_remove_effect_with_its_place_counted_from_one() {
+    let effect_whose_maker_ends_in_a_space = "au:aufx:Echo:ACM ";
+    assert_eq!(
+        asked("change_track", json!({ "operation": "add_effect", "track": "Keys", "plugin": effect_whose_maker_ends_in_a_space })),
+        json!({ "type": "addEffect", "track": "Keys", "plugin": effect_whose_maker_ends_in_a_space })
+    );
+    assert_eq!(
+        asked("change_track", json!({ "operation": "remove_effect", "track": "Keys", "amount": 2 })),
+        json!({ "type": "removeEffect", "track": "Keys", "place": 1 })
+    );
+    for not_a_place in [json!(0), json!(-1), json!(1.5), json!(null)] {
+        let words = refusal("change_track", json!({ "operation": "remove_effect", "track": "Keys", "amount": not_a_place }));
+        assert!(words.contains("remove_effect with track and amount (the effect's place among the track's effects, from 1)"), "{words}");
+    }
+    let words = refusal("change_track", json!({ "operation": "add_effect", "track": "Keys" }));
+    assert!(words.contains("add_effect with track and plugin (the id of an effect plugin SAW has found)"), "{words}");
 }

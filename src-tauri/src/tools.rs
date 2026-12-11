@@ -979,10 +979,10 @@ mod tests {
     }
 
     #[test]
-    fn claudes_context_ends_with_the_instrument_plugins_the_scan_found_and_their_ids() {
+    fn claudes_context_ends_with_the_instrument_and_effect_plugins_the_scan_found_and_their_ids() {
         let (state, _processor) = crate::testing::app_state_on_an_engine(demo_session(), 48_000);
         let nothing_selected = || serde_json::from_str::<SelectedDto>(r#"{"notes":[]}"#).expect("the page's words for a selection");
-        assert!(context_asked(&state, nothing_selected(), None).expect("a context").ends_with("SAW has found no instrument plugins.\n"));
+        assert!(context_asked(&state, nothing_selected(), None).expect("a context").ends_with("SAW has found no instrument plugins.\nSAW has found no effect plugins.\n"));
 
         *state.scan.lock().expect("the scan") = crate::testing::scan_that_found(vec![crate::testing::lowpass_found(), crate::testing::dls_found()]);
         let context = context_asked(&state, nothing_selected(), None).expect("a context");
@@ -990,7 +990,9 @@ mod tests {
         assert!(
             context.ends_with(
                 "Instrument plugins SAW has found, each by name and maker, with the id change_track's set_plugin takes: \
-                 \"DLSMusicDevice\" by \"Apple\" (id \"au:aumu:dls :appl\").\n"
+                 \"DLSMusicDevice\" by \"Apple\" (id \"au:aumu:dls :appl\").\n\
+                 Effect plugins SAW has found, each by name and maker, with the id change_track's add_effect takes: \
+                 \"AULowpass\" by \"Apple\" (id \"au:aufx:lpas:appl\").\n"
             ),
             "{context}"
         );
@@ -1011,6 +1013,25 @@ mod tests {
 
         let (summary, _) = track_changed(&mut session, &asked(serde_json::json!({ "type": "clearPlugin", "track": track })), &found).unwrap();
         assert!(summary.contains("plays its built-in sound"), "{summary}");
+    }
+
+    #[test]
+    fn claudes_add_effect_and_remove_effect_are_checked_against_the_scan_and_make_cards() {
+        let mut session = demo_session();
+        let track = session.project().tracks()[0].name.clone();
+        let found = crate::testing::scan_that_found(vec![crate::testing::dls_found(), crate::testing::lowpass_found()]).for_the_core();
+        let asked = |json: serde_json::Value| serde_json::from_value::<TrackChangeAsked>(json).expect("the page's words for a change to the tracks");
+
+        let (summary, _) = track_changed(&mut session, &asked(serde_json::json!({ "type": "addEffect", "track": track, "plugin": "au:aufx:lpas:appl" })), &found).unwrap();
+        assert!(summary.contains(&format!("Added the effect \"AULowpass\" to the track \"{track}\", in place 1")), "{summary}");
+        assert_eq!(session.project().tracks()[0].effects.iter().map(|effect| effect.id.as_str()).collect::<Vec<_>>(), ["au:aufx:lpas:appl"]);
+
+        let instrument = track_changed(&mut session, &asked(serde_json::json!({ "type": "addEffect", "track": track, "plugin": "au:aumu:dls :appl" })), &found);
+        assert!(instrument.unwrap_err().contains("\"DLSMusicDevice\" is an instrument plugin, not an effect"));
+
+        let (summary, _) = track_changed(&mut session, &asked(serde_json::json!({ "type": "removeEffect", "track": track, "place": 0 })), &found).unwrap();
+        assert!(summary.contains(&format!("Removed the effect \"AULowpass\" from place 1 on the track \"{track}\"")), "{summary}");
+        assert!(session.project().tracks()[0].effects.is_empty());
     }
 
     #[test]

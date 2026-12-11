@@ -98,6 +98,8 @@ mod tests {
             serde_json::json!({ "type": "rename", "track": "Synth", "name": "Lead" }),
             serde_json::json!({ "type": "delete", "track": "Synth" }),
             serde_json::json!({ "type": "setSound", "track": "Synth", "sound": "pad" }),
+            serde_json::json!({ "type": "addEffect", "track": "Synth", "plugin": "au:aufx:lpas:appl" }),
+            serde_json::json!({ "type": "removeEffect", "track": "Synth", "place": 0 }),
         ] {
             assert!(!track_change_only_mix(&track_change(not_mix.clone())), "{not_mix}");
         }

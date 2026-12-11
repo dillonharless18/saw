@@ -84,6 +84,10 @@ fn switch_item(app: &AppHandle) -> Option<CheckMenuItem<Wry>> {
 
 pub(crate) fn switch_chosen(app: &AppHandle) {
     let on = switch_item(app).and_then(|item| item.is_checked().ok()).unwrap_or(false);
+    switch_to(app, on);
+}
+
+fn switch_to(app: &AppHandle, on: bool) {
     keep_switch_for_the_next_launch(app, on);
     follow_the_switch(app, on);
 }

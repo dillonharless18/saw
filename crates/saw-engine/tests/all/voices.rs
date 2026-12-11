@@ -34,6 +34,7 @@ const SOONEST_HEARD: f32 = 0.01;
 const NO_BREATH: f32 = 0.1;
 const QUIETEST_BREATH_HEARD: f32 = 0.005;
 const WELL_UNDER_THE_NOTE: f32 = 0.1;
+const TWO_UNRELATED_BREATHS_ADD_UP_TO: f32 = std::f32::consts::SQRT_2;
 const DARKER: f32 = 1.2;
 const WAVERS: f32 = 0.002;
 const VIBRATO_HZ: f32 = 5.2;
@@ -198,10 +199,14 @@ fn a3_held_on_a_second_track(sound: Sound) -> Vec<f32> {
 }
 
 fn breath_against_the_note(sound: Sound) -> f32 {
-    let (once, on_another_track) = (a3_held(sound), a3_held_on_a_second_track(sound));
+    breath_between(&a3_held(sound), &a3_held_on_a_second_track(sound))
+}
+
+fn breath_between(once: &[f32], on_another_track: &[f32]) -> f32 {
     let held = SECOND / 2..SECOND;
-    let only_the_breath_differs = once[held.clone()].iter().zip(&on_another_track[held.clone()]).map(|(a, b)| (a - b) / std::f32::consts::SQRT_2);
-    rms(only_the_breath_differs) / rms(once[held].iter().copied())
+    let (once, on_another_track) = (&once[held.clone()], &on_another_track[held]);
+    let only_the_breath_differs = once.iter().zip(on_another_track).map(|(a, b)| (a - b) / TWO_UNRELATED_BREATHS_ADD_UP_TO);
+    rms(only_the_breath_differs) / rms(once.iter().copied())
 }
 
 fn measures_each_floored_where_too_small_to_hear(sound: Sound) -> [NamedMeasure; 7] {
@@ -213,7 +218,7 @@ fn measures_each_floored_where_too_small_to_hear(sound: Sound) -> [NamedMeasure;
         ("fullness", fullness(samples, A3_HZ).max(HOLLOW)),
         ("bright at first", bright_at_first(samples)),
         ("breathiness", breathiness(samples, A3_HZ).max(NO_BREATH)),
-        ("breath against the note", breath_against_the_note(sound).max(QUIETEST_BREATH_HEARD)),
+        ("breath against the note", breath_between(samples, &a3_held_on_a_second_track(sound)).max(QUIETEST_BREATH_HEARD)),
     ]
 }
 

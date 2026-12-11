@@ -684,24 +684,40 @@ const MIX_TRACK_CHANGES: readonly TrackChange["type"][] = ["setPan", "setSend", 
 
 const trackChangeOnlyMix = (change: TrackChange) => MIX_TRACK_CHANGES.includes(change.type);
 
-const COMMANDS_THAT_ALWAYS_LEAVE_THE_NOTES_ALONE: ReadonlySet<EditCommand["type"]> = new Set([
-  "setLength",
-  "setCycle",
-  "setCycling",
-  "setKey",
-  "renameTrack",
-  "renameClip",
-  "setTrackSound",
-  "setTrackPlugin",
-  "addTrackEffect",
-  "removeTrackEffect",
-  "setGlideTime",
-  "setTempo",
-  "setMasterVolume",
-  "setReverb",
-  "setTrackPan",
-  "setTrackSend",
-]);
+const ALWAYS_LEAVES_THE_NOTES_ALONE: Record<EditCommand["type"], boolean> = {
+  addNote: false,
+  moveNotes: false,
+  resizeNotes: false,
+  deleteNotes: false,
+  quantiseNotes: false,
+  setVelocities: false,
+  setLength: true,
+  setCycle: true,
+  setCycling: true,
+  setKey: true,
+  renameTrack: true,
+  setTrackSound: true,
+  setTrackPlugin: true,
+  addTrackEffect: true,
+  removeTrackEffect: true,
+  setGlideTime: true,
+  setTrackPan: true,
+  setTrackSend: true,
+  removeTrack: false,
+  setTempo: true,
+  setMasterVolume: true,
+  setReverb: true,
+  splitClip: false,
+  renameClip: true,
+  deleteClip: false,
+  moveClip: false,
+  duplicateClip: false,
+  resizeClip: false,
+  loopClip: false,
+  createClip: false,
+  fillGaps: false,
+  editCurve: true,
+};
 
 const CLIP_EDITS_THAT_LEAVE_AUDIO_CLIPS_NOTES_ALONE: ReadonlySet<EditCommand["type"]> = new Set(["moveClip", "deleteClip", "duplicateClip", "splitClip", "resizeClip", "loopClip"]);
 
@@ -718,7 +734,7 @@ function leavesTheNotesAlone(command: EditCommand, audioClips: ReadonlySet<numbe
   if (CLIP_EDITS_THAT_LEAVE_AUDIO_CLIPS_NOTES_ALONE.has(command.type) && "clipId" in command) {
     return audioClips.has(command.clipId);
   }
-  return COMMANDS_THAT_ALWAYS_LEAVE_THE_NOTES_ALONE.has(command.type);
+  return ALWAYS_LEAVES_THE_NOTES_ALONE[command.type];
 }
 
 function keepsAProposalOpen(step: HandStep, project: ProjectView): boolean {

@@ -4,9 +4,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import type { CurvePoint, EditCommand, ProjectView } from "./bridge";
+import { askClaudeAndLeaveTheBox } from "./testing/askClaude";
+import { discardPrompt, letTheAppTakeInTheAnswer, WROTE, writeCall } from "./testing/discardPrompt";
 import { createFakeBridge, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
-import { GRID_STEP, GUTTER, pinchOver, pressKey, project, sentDuring, tickANoteIsAddedAt, useFixedRollSize } from "./testing/rollFixture";
+import { GRID_STEP, GUTTER, low, pinchOver, pressKey, project, ref, sentDuring, tickANoteIsAddedAt, useFixedRollSize } from "./testing/rollFixture";
+import { asks, createScriptedProvider, says } from "./testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -322,5 +325,25 @@ describe("keyboard users", () => {
       edit(synthVolume, { type: "move", fromTick: BAR, tick: BAR, value: 0.4 }),
     ]);
     expect(bridge.toggleCalls).toBe(0);
+  });
+});
+
+describe("a lane edit with a proposal open", () => {
+  it("asks nothing, and the proposal stays open", async () => {
+    const bridge = createFakeBridge(withSynth());
+    bridge.nextProposal = { range: { startTick: 0, endTick: 3_840 }, removed: [ref(low)], added: [] };
+    const provider = createScriptedProvider(asks(writeCall("w1")), says(WROTE));
+    await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
+    await askClaudeAndLeaveTheBox(userEvent.setup(), "make this busier", WROTE);
+    bridge.respond = () => ({ project: { ...withSynth(), proposal: bridge.openProposal }, notes: [] });
+    await show("Volume");
+
+    await press(laneArea("Volume"), { clientX: xOf(BAR) + 2, clientY: THREE_QUARTERS_UP });
+    await letTheAppTakeInTheAnswer();
+
+    const added = edit(synthVolume, { type: "add", tick: BAR, value: 0.75 });
+    expect(discardPrompt()).toBeNull();
+    expect(curveEdits(bridge)).toEqual([added]);
+    expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: added }]);
   });
 });

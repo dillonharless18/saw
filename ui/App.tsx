@@ -318,7 +318,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const chatInput = useRef<HTMLTextAreaElement | HTMLInputElement>(null);
   const chat = useRef<ChatHandle>(null);
   const [transport, setTransport] = useState<TransportView>(STOPPED);
-  const { playing, recording } = transport;
+  const { playing } = transport;
   const takeUnderway = aTakeIsUnderway(transport);
   const takeAskedFor = useRef(false);
   useEffect(() => {
@@ -1419,7 +1419,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
             <RecordInputControls bridge={bridge} whole={whole} shownTrack={shownTrack} onDrumTrack={onDrumTrack} onPickInput={pickRecordInput} onSetKeySnap={setKeySnap} />
           </>
         )}
-        <MicReadout bridge={bridge} recording={recording} />
+        <MicReadout bridge={bridge} takeUnderway={takeUnderway} />
         <SelectedCount count={selection.length} />
         {project && <SelectionReadout notes={selectedNotes} meter={project} pads={pads} />}
         <SelectionVelocity notes={chosenNotes} revision={coreAnswers} onChange={setVelocities} />

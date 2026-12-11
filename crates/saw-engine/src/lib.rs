@@ -93,7 +93,7 @@ pub use sample_buffer::SampleBuffer;
 pub use samples::EDGE_FADE_SECONDS;
 pub use stereo::Stereo;
 pub use voice::{FakeVoice, InputInfo, Listening, PreparedBlock, VoiceInput};
-pub use voice_take::{SungPass, heard_lately, passes_sung, sung_in_frames};
+pub use voice_take::{SungPass, after_the_count_in, heard_lately, passes_sung, sung_in_frames};
 pub use wav::{MOST_FRAMES_A_WAV_FILE_HOLDS, ReadError, WavFileWriter, WavShape, wav_file, wav_shape};
 pub use when_heard::{Moment, OutputTimestamp, WhenHeard};
 

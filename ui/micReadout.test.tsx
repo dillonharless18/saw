@@ -41,6 +41,18 @@ describe("the mic readout", () => {
     expect(micLevel()).toBeNull();
   });
 
+  it("shows what the mic hears during the count-in, from beat to beat", async () => {
+    const { bridge, user } = await renderApp();
+    await user.keyboard("r");
+    await act(async () => bridge.countsIn(1));
+
+    await act(async () => bridge.emitMicHeard({ level: SUNG_LEVEL, pitch: A4 }));
+    expect(noteHeard()?.textContent).toBe("A4");
+
+    await act(async () => bridge.countsIn(4));
+    expect(noteHeard()?.textContent).toBe("A4");
+  });
+
   it("is blank for silence but still shows the level", async () => {
     const { bridge, user } = await renderApp();
     await user.keyboard("r");

@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use saw_core::{Note, Project, RecordInput, Track, TrackId, heard_note, hummed_pass};
-use saw_engine::{CapturedBlock, Heard as HeardLately, Listening, MicState, SungPass, VoiceInput, WhenHeard, heard_lately, passes_sung};
+use saw_engine::{CapturedBlock, after_the_count_in, Heard as HeardLately, Listening, MicState, SungPass, VoiceInput, WhenHeard, heard_lately, passes_sung};
 use serde::Serialize;
 
 use crate::track_of;
@@ -17,9 +17,17 @@ pub(crate) struct Hum {
     listening: Listening,
     blocks: Vec<CapturedBlock>,
     anchors: Vec<WhenHeard>,
+    held_at: Option<u64>,
     refused: bool,
     passes_ended: usize,
     passes_joined: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Transport {
+    CountingIn(Option<WhenHeard>),
+    Recording(Option<WhenHeard>),
+    Other,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,10 +90,10 @@ impl Voice {
         self.take = None;
     }
 
-    pub(crate) fn hear(&mut self, anchor: Option<WhenHeard>) -> Heard {
+    pub(crate) fn hear(&mut self, transport: Transport) -> Heard {
         let Some(hum) = self.take.as_mut() else { return Heard::Listening };
         hum.blocks.extend(hum.listening.read());
-        hum.anchors.extend(anchor.filter(|anchor| hum.anchors.last() != Some(anchor)));
+        hum.anchored(transport);
         if hum.refused || hum.listening.mic() != MicState::Refused {
             return Heard::Listening;
         }
@@ -119,7 +127,7 @@ impl Voice {
 
 impl Hum {
     fn listening_to(listening: Listening) -> Self {
-        Self { listening, blocks: Vec::new(), anchors: Vec::new(), refused: false, passes_ended: 0, passes_joined: 0 }
+        Self { listening, blocks: Vec::new(), anchors: Vec::new(), held_at: None, refused: false, passes_ended: 0, passes_joined: 0 }
     }
 
     pub(crate) fn ended(mut self, project: &Project, track: TrackId, sample_rate: u32) -> HumEnded {
@@ -133,6 +141,14 @@ impl Hum {
         let every_pass = placed.len();
         let (to_join, _) = not_yet_joined(placed, self.passes_joined, every_pass);
         HumEnded::Sung(hummed(&to_join, project, track, sample_rate))
+    }
+
+    fn anchored(&mut self, transport: Transport) {
+        match transport {
+            Transport::CountingIn(held) => self.held_at = self.held_at.or(held.map(|held| held.frame)),
+            Transport::Recording(Some(anchor)) if self.anchors.last() != Some(&anchor) => self.anchors.push(anchor),
+            Transport::Recording(_) | Transport::Other => {}
+        }
     }
 
     fn waits_on_a_pass(&self) -> bool {
@@ -151,7 +167,11 @@ impl Hum {
     }
 
     fn placed(&self, project: &Project, sample_rate: u32) -> Vec<SungPass> {
-        passes_sung(&self.blocks, self.listening.info().sample_rate, &self.anchors, cycle_frames(project, sample_rate))
+        let heard = match self.held_at {
+            Some(held_at) => after_the_count_in(&self.blocks, &self.anchors, held_at),
+            None => &self.blocks,
+        };
+        passes_sung(heard, self.listening.info().sample_rate, &self.anchors, cycle_frames(project, sample_rate))
     }
 }
 

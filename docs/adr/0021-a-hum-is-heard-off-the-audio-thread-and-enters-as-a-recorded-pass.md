@@ -121,6 +121,22 @@ is decided here and not yet built.
   so the two never disagree. Keyboard takes never
   read it.
 
+## As built (plugins-and-voice 17, 2026-12-10)
+
+- **A hum counts in as keys do.** R with Voice asks the engine for the
+  same one-bar count-in (recording 22), or none when the switch is off
+  (recording 25). The mic opens at R, so a refused mic is spotted and
+  the readout runs during the count-in; the page shows the readout
+  while a take is underway, count-in included.
+- **The count-in bar is left out before hearing.** While the engine
+  counts in, the transport is held, so its `when_heard` names the frame
+  the take will start from; the recorder keeps that frame
+  (`Transport::CountingIn`). At hearing, `saw_engine::after_the_count_in`
+  drops the blocks the first anchor of the take places before it, so
+  nothing hummed during the count-in lands, and what follows lands from
+  where recording began. So the count-in's click, if the mic picks it
+  up from the speakers, is dropped with the rest of that bar.
+
 ## Consequences
 
 - A hum needs nothing new from the undo history, the cycle or the

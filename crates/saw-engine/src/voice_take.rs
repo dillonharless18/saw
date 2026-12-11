@@ -32,6 +32,13 @@ pub fn passes_sung(blocks: &[CapturedBlock], mic_rate: u32, anchors: &[WhenHeard
     passes(blocks, anchors, &cycle, Rates { mic: mic_rate, output: output_rate })
 }
 
+pub fn after_the_count_in<'a>(blocks: &'a [CapturedBlock], anchors: &[WhenHeard], held_at: u64) -> &'a [CapturedBlock] {
+    let Some(first) = anchors.first() else { return &[] };
+    let held_at = i64::try_from(held_at).unwrap_or(i64::MAX);
+    let counted_in = blocks.partition_point(|block| first.frame_at(block.captured_at) < held_at);
+    &blocks[counted_in..]
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Rates {
     mic: u32,
@@ -204,6 +211,36 @@ mod tests {
     #[test]
     fn with_nothing_captured_nothing_was_heard_lately() {
         assert_eq!(heard_lately(&[], MIC_RATE), Heard { pitch: None, level: 0.0 });
+    }
+
+    #[test]
+    fn after_a_count_in_only_the_blocks_heard_from_the_frame_it_held_are_kept() {
+        let held_at = output_frames(1.0);
+        let blocks = in_blocks(&[sine(E4_HZ, 2.0), sine(A3_HZ, 0.5)].concat());
+        let anchors = [anchor(2.25, held_at + output_frames(0.25))];
+
+        let kept = after_the_count_in(&blocks, &anchors, held_at);
+
+        assert_eq!(kept.len(), blocks.len() - 2 * MIC_RATE as usize / BLOCK);
+        let sung = sung_in_frames(kept, MIC_RATE, &anchors, NO_CYCLE).concat();
+        assert_eq!(sung.len(), 1, "{sung:?}");
+        assert_near(&sung[0], held_at, A3);
+    }
+
+    #[test]
+    fn after_a_count_in_blocks_placed_before_the_held_frame_by_a_later_wrap_are_kept() {
+        let cycle = 0..output_frames(1.0);
+        let held_at = output_frames(0.5);
+        let blocks = in_blocks(&sine(A3_HZ, 1.0));
+        let anchors = [anchor(0.0, held_at), anchor(0.5, 0)];
+
+        assert_eq!(after_the_count_in(&blocks, &anchors, held_at).len(), blocks.len());
+        assert_eq!(passes_sung(&blocks, MIC_RATE, &anchors, cycle).len(), 2);
+    }
+
+    #[test]
+    fn after_a_count_in_with_no_anchor_yet_nothing_is_kept() {
+        assert!(after_the_count_in(&in_blocks(&sine(A3_HZ, 0.5)), &[], 0).is_empty());
     }
 
     #[test]

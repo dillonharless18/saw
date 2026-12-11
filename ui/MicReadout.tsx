@@ -10,15 +10,15 @@ export const levelShown = (level: number): number => {
   return Math.min(1, Math.max(0, (decibels - QUIETEST_DBFS) / -QUIETEST_DBFS));
 };
 
-export function MicReadout({ bridge, recording }: { bridge: Pick<Bridge, "onMicHeard">; recording: boolean }) {
+export function MicReadout({ bridge, takeUnderway }: { bridge: Pick<Bridge, "onMicHeard">; takeUnderway: boolean }) {
   const [heard, setHeard] = useState<MicHeardView | null>(null);
 
   useEffect(() => {
     setHeard(null);
-    return recording ? bridge.onMicHeard(setHeard) : undefined;
-  }, [bridge, recording]);
+    return takeUnderway ? bridge.onMicHeard(setHeard) : undefined;
+  }, [bridge, takeUnderway]);
 
-  if (!recording || heard === null) return null;
+  if (!takeUnderway || heard === null) return null;
   return (
     <div role="group" aria-label="Mic hears" style={{ display: "flex", alignItems: "center", gap: 6 }}>
       <meter aria-label="Mic level" min={0} max={1} value={levelShown(heard.level)} style={{ width: 64 }} />

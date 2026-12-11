@@ -187,13 +187,14 @@ function TrackName({ track, isShown, isRenaming, onShow, onStartRename, onRename
   );
 }
 
-type TrackNameLineProps = TrackNameProps & Pick<TrackHeadProps, "isProposed">;
+type TrackNameLineProps = TrackNameProps & Pick<TrackHeadProps, "isProposed"> & { clips: React.ReactNode };
 
-function TrackNameLine({ isProposed, ...naming }: TrackNameLineProps) {
+function TrackNameLine({ isProposed, clips, ...naming }: TrackNameLineProps) {
   return (
     <div className="track-head">
       <TrackName {...naming} />
       {isProposed && <ProposedMark track={naming.track} />}
+      {clips}
     </div>
   );
 }
@@ -539,15 +540,17 @@ function TrackRow({
         onStartRename={onStartRename}
         onRenamed={onRenamed}
         onRename={onRename}
+        clips={
+          <ClipsOverview
+            track={track}
+            lengthTicks={lengthTicks}
+            ticksPerBar={ticksPerBar}
+            selectedClip={selectedClip}
+            onShowClip={(clip) => onShowClip(track.id, clip)}
+          />
+        }
       />
       <TrackSoundLines track={track} {...sounding} />
-      <ClipsOverview
-        track={track}
-        lengthTicks={lengthTicks}
-        ticksPerBar={ticksPerBar}
-        selectedClip={selectedClip}
-        onShowClip={(clip) => onShowClip(track.id, clip)}
-      />
       <TrackMix track={track} restVolume={restVolume} playheadTick={playheadTick} onTrackSetting={onTrackSetting} sliders={sliders} />
       <div className="track-tools">
         {several && <BehindSwitches track={track} allShown={allShown} onTrackSetting={onTrackSetting} />}

@@ -122,6 +122,19 @@ describe("the quieter switches for other tracks' notes", () => {
   });
 });
 
+describe("a track's clips on its name line", () => {
+  const blockEdges = [token(".track-clip-block", "border-color"), token(".track-clip-block.is-selected", "border-color"), "--recording"];
+  const blocks = themes.flatMap(([name, block]) => blockEdges.map((edge) => [edge, name, block] as const));
+
+  it.each(themes)("edge the strip at 3:1 or more against the track list's --surface in the %s theme", (_, block) => {
+    expect(contrast(hexValue(block, token(".track-clips", "border-color")), hexValue(block, "--surface"))).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(blocks)("edge a clip in %s at 3:1 or more against the strip's own ground in the %s theme", (edge, _, block) => {
+    expect(contrast(hexValue(block, edge), hexValue(block, token(".track-clips", "background")))).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe("one select style", () => {
   const uiSources = readdirSync(__dirname, { recursive: true, encoding: "utf8" })
     .filter((path) => path.endsWith(".tsx") && !path.includes(".test."))

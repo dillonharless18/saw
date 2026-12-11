@@ -12,6 +12,7 @@ afterEach(cleanup);
 const SYNTH = 1;
 const BASS = 2;
 const BAR = emptyProject.ticksPerBar;
+const BASSLINE = 21;
 
 function renderList(props: Partial<TrackListProps> = {}) {
   const calls = {
@@ -61,13 +62,21 @@ async function renameFromKeys(name: string) {
 }
 
 describe("one track's block", () => {
-  it("heads the track with its name alone on the first line", () => {
-    renderList({ proposed: [BASS] });
+  it("heads the track with its name, then its clips, on the first line", () => {
+    renderList({ proposed: [BASS], tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { clips: [clipOverBars(BASSLINE, "Bassline", 1, 1, BAR)] })] });
 
     const head = rowOf("Bass").firstElementChild as HTMLElement;
     expect(head.className).toBe("track-head");
-    expect(within(head).getAllByRole("button").map((button) => button.textContent)).toEqual(["Bass"]);
+    expect(head.contains(blockIn("Bass", "Bassline"))).toBe(true);
+    expect(comesBefore(within(head).getByRole("button", { name: "Bass" }), blockIn("Bass", "Bassline"))).toBe(true);
     expect(within(head).queryByRole("combobox")).toBeNull();
+  });
+
+  it("gives the clips no line of their own across the track", () => {
+    renderList();
+
+    const lines = [...rowOf("Bass").children];
+    expect(lines.some((line) => line.matches("ul.track-clips"))).toBe(false);
   });
 
   it("puts the sound menu and the Effects menu together on the next line", () => {
@@ -404,7 +413,6 @@ describe("a switch in the track list", () => {
 describe("a track's clips overview", () => {
   const VERSE = 11;
   const CHORUS = 12;
-  const BASSLINE = 21;
   const eightBars = { lengthTicks: 8 * BAR };
   const withClips = {
     ...eightBars,

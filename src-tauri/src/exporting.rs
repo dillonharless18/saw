@@ -41,6 +41,10 @@ fn export_panel(known: Option<&Path>, projects: Option<PathBuf>) -> ExportPanel 
     }
 }
 
+fn panel_message(project_name: &str) -> String {
+    format!("{PANEL_TITLE}: a folder with “{}” and a WAV for each track.", midi_file_name(project_name))
+}
+
 fn folder_name(folder: &Path) -> String {
     folder.file_name().unwrap_or(folder.as_os_str()).to_string_lossy().into_owned()
 }
@@ -243,7 +247,7 @@ fn silent_tracks(include: bool) -> SilentTracks {
 }
 
 fn ask_where_to_export(app: &AppHandle, window: &tauri::WebviewWindow, panel: &ExportPanel) -> Option<PathBuf> {
-    let mut dialog = app.dialog().file().set_parent(window).set_title(PANEL_TITLE).set_file_name(&panel.folder_name);
+    let mut dialog = app.dialog().file().set_parent(window).set_title(panel_message(&panel.project_name)).set_file_name(&panel.folder_name);
     if let Some(start_in) = panel.start_in.as_ref().filter(|folder| folder.is_dir()) {
         dialog = dialog.set_directory(start_in);
     }
@@ -690,6 +694,11 @@ mod tests {
             export_panel(Some(Path::new("/Desktop/Waltz.saw")), Some(PathBuf::from("/Music/SAW"))).start_in,
             Some(PathBuf::from("/Desktop"))
         );
+    }
+
+    #[test]
+    fn the_panel_says_it_makes_a_folder_with_the_midi_file_and_a_wav_for_each_track() {
+        assert_eq!(panel_message("Song"), "Export to Logic: a folder with “Song.mid” and a WAV for each track.");
     }
 
     #[test]

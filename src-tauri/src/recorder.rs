@@ -39,13 +39,18 @@ pub(crate) enum HandedOver {
 
 pub(crate) struct Gathering {
     recorded: RecordedNotes,
-    notes: Vec<RecordedNote>,
+    gathered: Gathered,
 }
 
 impl Gathering {
     pub(crate) fn from(recorded: RecordedNotes) -> Gathering {
-        Gathering { recorded, notes: Vec::new() }
+        Gathering { recorded, gathered: Gathered::default() }
     }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Gathered {
+    notes: Vec<RecordedNote>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -167,8 +172,8 @@ fn takes_handed_over(state: &AppState) -> Result<Vec<HandedOver>, String> {
 fn takes_handed_over_from(state: &AppState, gathering: &mut Gathering) -> Result<Vec<HandedOver>, String> {
     listen(state)?;
     let heard = mic_readout(state)?.map(HandedOver::MicHeard);
-    let (still_gathering, ended) = passes_ended(std::mem::take(&mut gathering.notes), gathering.recorded.by_ref());
-    gathering.notes = still_gathering;
+    let (still_gathering, ended) = passes_ended(std::mem::take(&mut gathering.gathered), gathering.recorded.by_ref());
+    gathering.gathered = still_gathering;
     let joined: Vec<Vec<HandedOver>> = ended.iter().map(|ended| ended_joined(state, ended)).collect::<Result<_, _>>()?;
     Ok(heard.into_iter().chain(joined.into_iter().flatten()).chain(hummed_passes_over(state)?).collect())
 }
@@ -200,12 +205,12 @@ fn mic_readout(state: &AppState) -> Result<Option<MicHeard>, String> {
     Ok(Some(mic_heard(lately, lock(&state.session, "session")?.project())))
 }
 
-fn passes_ended(gathering: Vec<RecordedNote>, drained: impl Iterator<Item = Recorded>) -> (Vec<RecordedNote>, Vec<Ended>) {
+fn passes_ended(gathering: Gathered, drained: impl Iterator<Item = Recorded>) -> (Gathered, Vec<Ended>) {
     drained.fold((gathering, Vec::new()), |(mut gathering, mut ended), recorded| {
         match recorded {
-            Recorded::Note(note) => gathering.push(note),
-            Recorded::EndOfPass(take) => ended.push(Ended::Pass(take, std::mem::take(&mut gathering))),
-            Recorded::EndOfTake(take) => ended.push(Ended::Take(take, std::mem::take(&mut gathering))),
+            Recorded::Note(note) => gathering.notes.push(note),
+            Recorded::EndOfPass(take) => ended.push(Ended::Pass(take, std::mem::take(&mut gathering.notes))),
+            Recorded::EndOfTake(take) => ended.push(Ended::Take(take, std::mem::take(&mut gathering.notes))),
         }
         (gathering, ended)
     })
@@ -635,10 +640,10 @@ mod tests {
             Recorded::Note(recorded(G4, 0)),
         ];
 
-        let (gathering, ended) = passes_ended(Vec::new(), drained.into_iter());
+        let (gathering, ended) = passes_ended(Gathered::default(), drained.into_iter());
 
         assert_eq!(ended, vec![Ended::Pass(take, vec![recorded(C4, 0)]), Ended::Take(take, vec![recorded(E4, BEAT)])]);
-        assert_eq!(gathering, vec![recorded(G4, 0)]);
+        assert_eq!(gathering.notes, vec![recorded(G4, 0)]);
         assert_eq!(passes_ended(gathering, [Recorded::EndOfTake(take)].into_iter()).1, vec![Ended::Take(take, vec![recorded(G4, 0)])]);
     }
 

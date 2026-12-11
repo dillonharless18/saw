@@ -76,7 +76,7 @@ impl Engine {
         }
     }
 
-    fn so_far(&mut self) -> Vec<Recorded> {
+    fn ended_so_far(&mut self) -> Vec<Recorded> {
         self.recorded.by_ref().collect()
     }
 }
@@ -165,7 +165,7 @@ fn keys_played_during_the_count_in_are_heard_but_not_stamped_and_keys_after_it_a
     played.frames(A_BEAT);
     played.up(track, G4);
 
-    assert_eq!(played.so_far(), vec![note(track, G4, PLAYHEAD_TICK + BEAT, BEAT)], "only the key after the count-in");
+    assert_eq!(played.ended_so_far(), vec![note(track, G4, PLAYHEAD_TICK + BEAT, BEAT)], "only the key after the count-in");
 }
 
 #[test]
@@ -181,7 +181,7 @@ fn stop_during_the_count_in_leaves_the_playhead_where_it_was_records_nothing_end
     assert_eq!(counted.processor.position, PLAYHEAD);
     assert!(after.iter().all(|frame| *frame == Stereo::SILENCE), "no click after the stop");
     assert!(counted.processor.recording.is_none() && !counted.processor.playing);
-    assert_eq!(counted.so_far(), vec![Recorded::EndOfTake(take)], "no notes, and the take that never began is over");
+    assert_eq!(counted.ended_so_far(), vec![Recorded::EndOfTake(take)], "no notes, and the take that never began is over");
 }
 
 #[test]
@@ -195,7 +195,7 @@ fn play_during_the_count_in_ends_the_take_that_never_began_and_plays_without_rec
     counted.frames(A_BAR);
 
     assert!(counted.processor.playing && counted.processor.recording.is_none());
-    assert_eq!(counted.so_far(), vec![Recorded::EndOfTake(take)]);
+    assert_eq!(counted.ended_so_far(), vec![Recorded::EndOfTake(take)]);
 }
 
 #[test]
@@ -208,7 +208,7 @@ fn stop_with_no_count_in_and_no_take_sends_nothing() {
     stopped.sent(EngineHandle::stop);
     stopped.frames(A_BEAT);
 
-    assert_eq!(stopped.so_far(), vec![]);
+    assert_eq!(stopped.ended_so_far(), vec![]);
 }
 
 #[test]
@@ -262,7 +262,7 @@ fn record_counting_in_while_playing_records_at_once_and_while_counting_in_change
     counted.frames(A_BEAT);
     counted.up(track, C4);
 
-    assert_eq!(counted.so_far(), vec![note(track, C4, PLAYHEAD_TICK, BEAT)], "the first track asked for, a bar after it was asked");
+    assert_eq!(counted.ended_so_far(), vec![note(track, C4, PLAYHEAD_TICK, BEAT)], "the first track asked for, a bar after it was asked");
 }
 
 #[test]
@@ -283,5 +283,5 @@ fn with_an_output_latency_a_key_played_while_the_end_of_the_count_in_is_still_he
     let clock = FrameClock::new(120.0, SAMPLE_RATE);
     let pressed = PLAYHEAD + BLOCK as u64 - LATENCY_FRAMES;
     let (start, end) = (clock.tick_at(pressed), clock.tick_at(pressed + BLOCK as u64));
-    assert_eq!(counted.so_far(), vec![note(track, C4, start, end - start)], "only the key heard in the take");
+    assert_eq!(counted.ended_so_far(), vec![note(track, C4, start, end - start)], "only the key heard in the take");
 }

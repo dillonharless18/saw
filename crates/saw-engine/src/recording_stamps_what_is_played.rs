@@ -79,7 +79,7 @@ impl Take {
         }
     }
 
-    fn so_far(&mut self) -> Vec<Recorded> {
+    fn ended_so_far(&mut self) -> Vec<Recorded> {
         self.recorded.by_ref().collect()
     }
 }
@@ -117,10 +117,10 @@ fn a_key_held_from_beat_1_to_beat_2_while_recording_comes_back_as_one_note_a_bea
 
     take.down(track, C4);
     take.run(A_BEAT_OF_FRAMES);
-    assert_eq!(take.so_far(), vec![], "nothing comes back while the key is held");
+    assert_eq!(take.ended_so_far(), vec![], "nothing comes back while the key is held");
     take.up(track, C4);
 
-    assert_eq!(take.so_far(), vec![note(track, C4, 0, BEAT)]);
+    assert_eq!(take.ended_so_far(), vec![note(track, C4, 0, BEAT)]);
 }
 
 #[test]
@@ -131,7 +131,7 @@ fn a_note_keeps_the_velocity_its_key_went_down_with() {
     take.run(A_BEAT_OF_FRAMES);
     take.up(track, C4);
 
-    assert_eq!(take.so_far(), vec![Recorded::Note(RecordedNote { track, pitch: C4, velocity: SOFT, start_tick: 0, duration_ticks: BEAT })]);
+    assert_eq!(take.ended_so_far(), vec![Recorded::Note(RecordedNote { track, pitch: C4, velocity: SOFT, start_tick: 0, duration_ticks: BEAT })]);
 }
 
 fn a_beat_held_from_beat_3(latency_nanos: u64) -> (TrackId, Vec<Recorded>) {
@@ -140,7 +140,7 @@ fn a_beat_held_from_beat_3(latency_nanos: u64) -> (TrackId, Vec<Recorded>) {
     take.down(track, C4);
     take.run(A_BEAT_OF_FRAMES);
     take.up(track, C4);
-    (track, take.so_far())
+    (track, take.ended_so_far())
 }
 
 #[test]
@@ -162,7 +162,7 @@ fn a_key_pressed_before_anything_recorded_is_heard_is_stamped_where_recording_be
     take.run(A_BEAT_OF_FRAMES - before_it_is_heard);
     take.up(track, C4);
 
-    assert_eq!(take.so_far(), vec![note(track, C4, 0, BEAT - LATENCY_TICKS)]);
+    assert_eq!(take.ended_so_far(), vec![note(track, C4, 0, BEAT - LATENCY_TICKS)]);
 }
 
 #[test]
@@ -172,10 +172,10 @@ fn a_note_held_over_a_wrap_ends_at_the_cycles_end_and_an_end_of_pass_marker_foll
 
     take.down(track, C4);
     take.run(2 * A_BEAT_OF_FRAMES);
-    assert_eq!(take.so_far(), vec![note(track, C4, 3 * BEAT, BEAT), Recorded::EndOfPass(take.taking)]);
+    assert_eq!(take.ended_so_far(), vec![note(track, C4, 3 * BEAT, BEAT), Recorded::EndOfPass(take.taking)]);
 
     take.up(track, C4);
-    assert_eq!(take.so_far(), vec![], "the key held over the wrap starts no note in the next pass");
+    assert_eq!(take.ended_so_far(), vec![], "the key held over the wrap starts no note in the next pass");
 }
 
 #[test]
@@ -188,7 +188,7 @@ fn each_wrap_sends_a_marker_and_notes_of_the_next_pass_are_stamped_from_the_cycl
     take.up(track, E4);
     take.run(2 * A_BEAT_OF_FRAMES + A_BAR_OF_FRAMES + A_BLOCK_TO_HEAR_THE_LAST_WRAP);
 
-    assert_eq!(take.so_far(), vec![Recorded::EndOfPass(take.taking), note(track, E4, BEAT, BEAT), Recorded::EndOfPass(take.taking), Recorded::EndOfPass(take.taking)]);
+    assert_eq!(take.ended_so_far(), vec![Recorded::EndOfPass(take.taking), note(track, E4, BEAT, BEAT), Recorded::EndOfPass(take.taking), Recorded::EndOfPass(take.taking)]);
 }
 
 #[test]
@@ -198,13 +198,13 @@ fn a_key_heard_just_before_a_wrap_belongs_to_the_pass_heard_and_the_marker_waits
     take.run(A_BAR_OF_FRAMES + after_the_wrap_is_rendered);
 
     take.down(track, C4);
-    assert_eq!(take.so_far(), vec![], "the wrap is rendered but not heard yet");
+    assert_eq!(take.ended_so_far(), vec![], "the wrap is rendered but not heard yet");
     take.run(LATENCY_FRAMES - after_the_wrap_is_rendered);
-    assert_eq!(take.so_far(), vec![], "the wrap is heard during this block");
+    assert_eq!(take.ended_so_far(), vec![], "the wrap is heard during this block");
 
     take.run(BLOCK_FRAMES);
     let heard_before_the_wrap = (after_the_wrap_is_rendered / FRAMES_A_TICK) as u64;
-    assert_eq!(take.so_far(), vec![note(track, C4, BAR - heard_before_the_wrap, heard_before_the_wrap), Recorded::EndOfPass(take.taking)]);
+    assert_eq!(take.ended_so_far(), vec![note(track, C4, BAR - heard_before_the_wrap, heard_before_the_wrap), Recorded::EndOfPass(take.taking)]);
 }
 
 #[test]
@@ -218,7 +218,7 @@ fn stop_ends_held_notes_where_it_is_heard_and_sends_the_end_of_the_take() {
     take.sent(EngineHandle::stop);
 
     let held_from = BEAT - LATENCY_TICKS;
-    assert_eq!(take.so_far(), vec![note(track, C4, held_from, BEAT), note(track, E4, held_from, BEAT), Recorded::EndOfTake(take.taking)]);
+    assert_eq!(take.ended_so_far(), vec![note(track, C4, held_from, BEAT), note(track, E4, held_from, BEAT), Recorded::EndOfTake(take.taking)]);
 }
 
 fn a_bar_long_with_the_cycle_off() -> (Project, TrackId) {
@@ -238,11 +238,11 @@ fn with_the_cycle_off_a_note_held_at_the_projects_end_ends_there_and_the_end_of_
     take.down(track, C4);
     take.run(A_BAR_OF_FRAMES);
     let held_from = BEAT - LATENCY_TICKS;
-    assert_eq!(take.so_far(), vec![note(track, C4, held_from, BAR - held_from), Recorded::EndOfTake(take.taking)]);
+    assert_eq!(take.ended_so_far(), vec![note(track, C4, held_from, BAR - held_from), Recorded::EndOfTake(take.taking)]);
     assert!(!take.handle.is_recording(), "the take is over at the end");
 
     take.up(track, C4);
-    assert_eq!(take.so_far(), vec![], "the key let go after the end starts and ends nothing");
+    assert_eq!(take.ended_so_far(), vec![], "the key let go after the end starts and ends nothing");
 }
 
 #[test]
@@ -256,7 +256,7 @@ fn with_the_cycle_off_recording_from_the_projects_end_starts_from_its_start_as_p
     take.run(A_BEAT_OF_FRAMES);
     take.up(track, C4);
 
-    assert_eq!(take.so_far(), vec![note(track, C4, 0, BEAT)]);
+    assert_eq!(take.ended_so_far(), vec![note(track, C4, 0, BEAT)]);
 }
 
 #[test]
@@ -268,16 +268,16 @@ fn live_keys_while_playing_but_not_recording_and_after_stop_are_not_stamped_and_
     take.run(A_BEAT_OF_FRAMES);
     take.up(track, C4);
     take.sent(EngineHandle::stop);
-    assert_eq!(take.so_far(), vec![], "playing");
+    assert_eq!(take.ended_so_far(), vec![], "playing");
 
     take.taking = take.sent(|handle| handle.record(track));
     take.sent(EngineHandle::stop);
-    take.so_far();
+    take.ended_so_far();
     take.down(track, C4);
     take.run(A_BEAT_OF_FRAMES);
     take.up(track, C4);
     take.sent(EngineHandle::stop);
-    assert_eq!(take.so_far(), vec![], "after stop");
+    assert_eq!(take.ended_so_far(), vec![], "after stop");
 }
 
 #[test]
@@ -295,7 +295,7 @@ fn record_plays_from_the_playhead_and_record_while_recording_changes_nothing() {
     take.all_up();
 
     assert!(take.handle.is_playing());
-    assert_eq!(take.so_far(), vec![note(track, C4, BEAT, BEAT)]);
+    assert_eq!(take.ended_so_far(), vec![note(track, C4, BEAT, BEAT)]);
 }
 
 #[test]
@@ -316,7 +316,7 @@ fn record_while_playing_starts_stamping_at_the_current_position_without_moving_t
 
     assert_eq!(take.handle.playhead_tick(), 4 * BEAT, "the playhead ran on from where it was");
     assert!(take.handle.is_recording());
-    assert_eq!(take.so_far(), vec![note(track, C4, 3 * BEAT, BEAT)], "the key held from before Record is not stamped");
+    assert_eq!(take.ended_so_far(), vec![note(track, C4, 3 * BEAT, BEAT)], "the key held from before Record is not stamped");
 }
 
 #[test]
@@ -334,7 +334,7 @@ fn a_load_while_recording_keeps_a_held_notes_start() {
     take.run(2 * A_BEAT_OF_FRAMES);
     take.up(track, C4);
 
-    assert_eq!(take.so_far(), vec![note(track, C4, BEAT, 2 * BEAT)]);
+    assert_eq!(take.ended_so_far(), vec![note(track, C4, BEAT, 2 * BEAT)]);
 }
 
 #[test]
@@ -354,7 +354,7 @@ fn a_load_at_a_new_tempo_while_recording_with_latency_keeps_a_held_notes_start_a
     let start = BEAT - LATENCY_TICKS;
     let heard_at_the_slower_tempo = (2 * A_BEAT_OF_FRAMES - LATENCY_FRAMES) as u64 / FRAMES_A_TICK_AT_THE_SLOWER_TEMPO;
     let end = 2 * BEAT + heard_at_the_slower_tempo;
-    assert_eq!(take.so_far(), vec![note(track, C4, start, end - start)]);
+    assert_eq!(take.ended_so_far(), vec![note(track, C4, start, end - start)]);
 }
 
 #[test]
@@ -375,7 +375,7 @@ fn keys_on_another_track_and_a_drum_tracks_keys_on_no_pad_are_not_stamped() {
         take.up(track, pitch);
     }
 
-    assert_eq!(take.so_far(), vec![note(drums, kick, 0, BEAT)]);
+    assert_eq!(take.ended_so_far(), vec![note(drums, kick, 0, BEAT)]);
 }
 
 #[test]
@@ -386,7 +386,7 @@ fn a_key_let_go_in_the_block_it_went_down_is_a_note_one_tick_long() {
     take.down(track, C4);
     take.up(track, C4);
 
-    assert_eq!(take.so_far(), vec![note(track, C4, BEAT, 1)]);
+    assert_eq!(take.ended_so_far(), vec![note(track, C4, BEAT, 1)]);
 }
 
 #[test]
@@ -400,7 +400,7 @@ fn a_full_ring_drops_notes_and_counts_them_and_keeps_room_for_the_marker() {
     }
     take.sent(EngineHandle::stop);
 
-    let recorded = take.so_far();
+    let recorded = take.ended_so_far();
     assert_eq!(recorded.len(), RECORDED_QUEUE_CAPACITY);
     assert_eq!(recorded.last(), Some(&Recorded::EndOfTake(take.taking)));
     assert_eq!(take.recorded.dropped(), (pressed - (RECORDED_QUEUE_CAPACITY - 1)) as u64);

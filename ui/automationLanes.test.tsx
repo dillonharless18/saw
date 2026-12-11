@@ -6,7 +6,7 @@ import App from "./App";
 import type { CurvePoint, EditCommand, ProjectView } from "./bridge";
 import { createFakeBridge, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
-import { GRID_STEP, GUTTER, pinchOver, project, sentDuring, tickANoteIsAddedAt, useFixedRollSize } from "./testing/rollFixture";
+import { GRID_STEP, GUTTER, pinchOver, pressKey, project, sentDuring, tickANoteIsAddedAt, useFixedRollSize } from "./testing/rollFixture";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -136,6 +136,52 @@ describe("editing a lane's points by hand", () => {
     expect(curveEdits(bridge).map((command) => command.type === "editCurve" && command.edit.type)).toEqual(["add", "move", "delete"]);
     expect(bridge.batches).toEqual([]);
     expect(bridge.undoCalls).toBe(1);
+  });
+});
+
+describe("dragging a lane's point", () => {
+  const from = { clientX: xOf(BAR), clientY: HALF_WAY_UP };
+
+  async function pressAndMove(to: { clientX: number; clientY: number }) {
+    await act(async () => {
+      fireEvent.mouseDown(point(/^Volume point at 2\.1/), { button: 0, ...from });
+      fireEvent.mouseMove(window, to);
+    });
+  }
+
+  it("sends nothing on Escape mid-drag, and the point goes back", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+    const to = { clientX: xOf(1.5 * BAR) + 2, clientY: 0 };
+
+    await pressAndMove(to);
+    const whileDragged = screen.queryByRole("button", { name: /^Volume point at 2\.1/ });
+    await pressKey("Escape");
+    await act(async () => {
+      fireEvent.mouseUp(window, { button: 0, ...to });
+    });
+
+    expect(whileDragged).toBeNull();
+    expect(curveEdits(bridge)).toEqual([]);
+    expect(point(/^Volume point at 2\.1/)).toBeTruthy();
+  });
+
+  it("sends nothing for a press that hardly moves", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+
+    await dragPoint(point(/^Volume point at 2\.1/), from, { clientX: from.clientX + 2, clientY: from.clientY - 2 });
+
+    expect(curveEdits(bridge)).toEqual([]);
+  });
+
+  it("counts a move straight up or down as a drag, as much as one sideways", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+
+    await dragPoint(point(/^Volume point at 2\.1/), from, { clientX: from.clientX, clientY: 0 });
+
+    expect(curveEdits(bridge)).toEqual([edit(synthVolume, { type: "move", fromTick: BAR, tick: BAR, value: 1 })]);
   });
 });
 

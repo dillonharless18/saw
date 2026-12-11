@@ -384,7 +384,7 @@ fn view_fields() -> Arc<JsonObject> {
             "count_in" => json!({ "type": "boolean", "description": "true to have a recording started from stopped count in one bar first; false to have it start at once. It is saved with the project and is not an undo step. Only when the user asks." }),
             "record_snap" => json!({ "type": "boolean", "description": "true to have each pass the user records land its notes' starts on the editor's Grid step, keeping their lengths; false to keep their timing as played. It is saved with the project and is not an undo step. Only when the user asks." }),
             "clips_strip" => json!({ "type": "boolean", "description": "true to show, under each track's menus in the track list, a strip of where its clips are; false to hide the strips. It is saved with the project and is not an undo step. Only when the user asks." }),
-            "sound_menus" => json!({ "type": "boolean", "description": "true to show each track's sound as a menu, with an Open plugin button under it for a plugin; false to show a button with the plugin's name that opens it, and a Change list beside it. It is saved with the project and is not an undo step. Only when the user asks." }),
+            "sound_menus" => json!({ "type": "boolean", "description": "true to show each track's sound as a menu, with an Open plugin button under it for a plugin; false to show a button with the plugin's name that opens it, and a Change list under it. It is saved with the project and is not an undo step. Only when the user asks." }),
             _ => return None,
         })
     })

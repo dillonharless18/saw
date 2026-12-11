@@ -286,7 +286,7 @@ describe("planView, every part at once and at its edges", () => {
     expect(plan({ soundMenus: true })).toMatchObject({ soundMenus: true, done: ["Each track picks its sound from a menu, with Open plugin under it"] });
     expect(plan({ soundMenus: false })).toMatchObject({
       soundMenus: false,
-      done: ["Each plugin track shows a button with its plugin's name that opens it, and Change beside it"],
+      done: ["Each plugin track shows a button with its plugin's name that opens it, and Change under it"],
     });
   });
 

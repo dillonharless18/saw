@@ -26,7 +26,7 @@ import { NameBox, renamedUnlessKept } from "./NameBox";
 import { NumberField } from "./NumberField";
 import { EffectsList, EffectsMenu, type EffectActions } from "./TrackEffects";
 import { PluginByName, TrackPlugin } from "./TrackPlugin";
-import { RESCAN_PLUGINS, choiceOf, isAnotherChoice, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
+import { RESCAN_PLUGINS, choiceOf, isAnotherChoice, showsPluginByName, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
 import { SILENT_UNTIL_ITS_FILE_IS_BACK, overviewBlocks, placedClipName, type ClipBlock } from "./pianoRoll/clipBlocks";
 
 export interface TrackListProps {
@@ -222,11 +222,8 @@ function TrackSoundLines({ track, sounds, plugins, soundMenus, onSound, onGlide,
         <TrackSound track={track} sounds={sounds} plugins={plugins} soundMenus={soundMenus} onSound={onSound} onOpenPlugin={onOpenPlugin} />
         <EffectsMenu track={track} plugins={plugins} onEffect={effectActions.onEffect} />
       </div>
-      {soundMenus ? (
-        <TrackPlugin track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} />
-      ) : (
-        <ChangeLine track={track} sounds={sounds} plugins={plugins} onSound={onSound} />
-      )}
+      {soundMenus && <TrackPlugin track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} />}
+      <ChangeLine track={track} sounds={sounds} plugins={plugins} soundMenus={soundMenus} onSound={onSound} />
       <EffectsList track={track} plugins={plugins} effectActions={effectActions} />
       {playsOneNoteAtATime(track, sounds) && <GlideField track={track} onGlide={onGlide} />}
     </>
@@ -250,12 +247,12 @@ type TrackSoundProps = Pick<TrackBlockProps, "track" | "sounds" | "plugins" | "s
 
 function TrackSound({ track, sounds, plugins, soundMenus, onSound, onOpenPlugin }: TrackSoundProps) {
   if (isAudioTrack(track)) return <AudioKind track={track} />;
-  if (soundMenus || track.plugin === null) return <SoundPicker track={track} sounds={sounds} plugins={plugins} onSound={onSound} />;
+  if (!showsPluginByName(track, soundMenus)) return <SoundPicker track={track} sounds={sounds} plugins={plugins} onSound={onSound} />;
   return <PluginByName track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} />;
 }
 
-function ChangeLine({ track, sounds, plugins, onSound }: SoundPickerProps) {
-  if (isAudioTrack(track) || track.plugin === null) return null;
+function ChangeLine({ track, sounds, plugins, soundMenus, onSound }: SoundPickerProps & Pick<TrackBlockProps, "soundMenus">) {
+  if (isAudioTrack(track) || !showsPluginByName(track, soundMenus)) return null;
   return (
     <div className="track-plugin-row">
       <ChangeSound track={track} sounds={sounds} plugins={plugins} onSound={onSound} />

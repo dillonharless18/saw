@@ -12,20 +12,32 @@ export function TrackPlugin({ track, plugins, onOpenPlugin }: TrackPluginProps) 
   if (track.plugin === null) return null;
   return (
     <div className="track-plugin-row">
-      {pluginIsMissing(track, plugins) ? <MissingPlugin track={track} /> : <OpenPlugin track={track} onOpenPlugin={onOpenPlugin} />}
+      {pluginIsMissing(track, plugins) ? (
+        <MissingPlugin track={track} label={`${track.name}: plugin missing`}>
+          Plugin missing
+        </MissingPlugin>
+      ) : (
+        <OpenPlugin track={track} onOpenPlugin={onOpenPlugin} />
+      )}
     </div>
   );
 }
 
-function MissingPlugin({ track }: Pick<TrackPluginProps, "track">) {
+interface MissingPluginProps extends Pick<TrackPluginProps, "track"> {
+  label: string;
+  className?: string;
+  children: React.ReactNode;
+}
+
+function MissingPlugin({ track, label, className = "track-plugin-missing", children }: MissingPluginProps) {
   return (
     <span
-      className="track-plugin-missing"
+      className={className}
       role="status"
-      aria-label={`${track.name}: plugin missing`}
+      aria-label={label}
       title={`The plugin ${track.name} plays through is not installed or could not load, so ${track.name} is silent. Its settings are kept and come back once it loads.`}
     >
-      Plugin missing
+      {children}
     </span>
   );
 }
@@ -48,14 +60,9 @@ export function PluginByName({ track, plugins, onOpenPlugin }: TrackPluginProps)
   const name = pluginName(track, plugins);
   if (pluginIsMissing(track, plugins)) {
     return (
-      <span
-        className="track-plugin-missing track-plugin-name"
-        role="status"
-        aria-label={`${track.name}: plugin ${name} missing`}
-        title={`The plugin ${track.name} plays through is not installed or could not load, so ${track.name} is silent. Its settings are kept and come back once it loads.`}
-      >
-        {`${name} (missing)`}
-      </span>
+      <MissingPlugin track={track} label={`${track.name}: plugin ${name} missing`} className="track-plugin-missing track-plugin-name is-missing">
+        <span className="track-plugin-name-text">{name}</span> (missing)
+      </MissingPlugin>
     );
   }
   return (

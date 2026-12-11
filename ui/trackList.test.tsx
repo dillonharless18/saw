@@ -588,7 +588,7 @@ describe("a track that plays a plugin, picked by its name", () => {
     expect(onSound).not.toHaveBeenCalled();
   });
 
-  it("shows a missing plugin by its name as missing, with no button to open it, and Change beside it", () => {
+  it("shows a missing plugin by its name as missing, with no button to open it, and Change under it", () => {
     renderList({ ...withAPlugin, plugins: { ...DLS_FOUND, missing: [SYNTH] } });
 
     const missing = screen.getByRole("status", { name: "Synth: plugin DLSMusicDevice missing" });

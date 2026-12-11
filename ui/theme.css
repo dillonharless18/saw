@@ -749,6 +749,17 @@ button.track-plugin {
   line-height: 22px;
 }
 
+.track-menus .track-plugin-name.is-missing {
+  display: flex;
+  gap: 0.3em;
+}
+
+.track-plugin-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .track-plugin-name + .track-effects-menu {
   flex: none;
   width: 84px;

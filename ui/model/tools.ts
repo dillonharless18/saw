@@ -980,7 +980,7 @@ export function setViewTool(
             type: "string",
             enum: [...SWITCH],
             description:
-              `How each track in the track list shows its sound: "on" as a menu, with an Open plugin button under it for a plugin; "off" as a button with the plugin's name that opens it, and a Change list beside it; "${UNCHANGED}" leaves it. ` +
+              `How each track in the track list shows its sound: "on" as a menu, with an Open plugin button under it for a plugin; "off" as a button with the plugin's name that opens it, and a Change list under it; "${UNCHANGED}" leaves it. ` +
               "It is saved with the project and is not an undo step. Set it only when the user asks.",
           },
         }),

@@ -11,6 +11,7 @@ pub struct EffectInAHelper {
     asker: Asker,
     deadline: Deadline,
     sample_rate: u32,
+    latency_frames: u32,
 }
 
 pub struct InAHelper {
@@ -57,8 +58,8 @@ pub(crate) fn started_with_state(program: &Path, plugin: &PluginRef, sample_rate
 }
 
 pub(crate) fn effect_started_with_state(program: &Path, plugin: &PluginRef, sample_rate: u32, deadline: Deadline) -> io::Result<(Helper, EffectInAHelper)> {
-    let (helper, asker, _no_latency_is_made_up_for_an_effect) = loaded_with_state(program, plugin, sample_rate)?;
-    Ok((helper, EffectInAHelper { asker, deadline, sample_rate }))
+    let (helper, asker, (latency_frames, _tail_frames)) = loaded_with_state(program, plugin, sample_rate)?;
+    Ok((helper, EffectInAHelper { asker, deadline, sample_rate, latency_frames }))
 }
 
 fn loaded_with_state(program: &Path, plugin: &PluginRef, sample_rate: u32) -> io::Result<(Helper, Asker, (u32, u32))> {
@@ -118,5 +119,9 @@ impl Effect for EffectInAHelper {
 
     fn reset(&mut self) {
         self.asker.reset();
+    }
+
+    fn latency_frames(&self) -> u32 {
+        self.latency_frames
     }
 }

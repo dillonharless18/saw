@@ -50,6 +50,10 @@ impl Effect for Limiter {
     fn reset(&mut self) {
         self.reduction = NO_REDUCTION;
     }
+
+    fn latency_frames(&self) -> u32 {
+        0
+    }
 }
 
 fn reduction_holding_at_full_scale(mix: Stereo) -> f32 {

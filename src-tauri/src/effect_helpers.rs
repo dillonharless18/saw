@@ -52,7 +52,7 @@ pub fn effects_of(project: &Project, track: TrackId) -> &[PluginRef] {
 }
 
 enum Helping {
-    Running(Helper),
+    Running { helper: Helper, latency_frames: u32 },
     NotStarted(String),
 }
 
@@ -65,10 +65,15 @@ struct KeptEffect {
 struct KeptChain {
     track: TrackId,
     effects: Vec<KeptEffect>,
+    latency_changed: bool,
 }
 
-fn restated(helper: &mut Helper, state: &[u8]) -> io::Result<()> {
-    asked(helper, &Request::SetState { state: state.to_vec() }, |reply| matches!(reply, Reply::StateSet).then_some(()))
+fn restated(helper: &mut Helper, state: &[u8]) -> io::Result<u32> {
+    asked(helper, &Request::SetState { state: state.to_vec() }, |reply| matches!(reply, Reply::StateSet).then_some(()))?;
+    asked(helper, &Request::Report, |reply| match reply {
+        Reply::Report { latency_frames, .. } => Some(*latency_frames),
+        _ => None,
+    })
 }
 
 fn given_the_state(kept: &mut KeptEffect, wanted: &PluginRef) -> bool {
@@ -76,9 +81,9 @@ fn given_the_state(kept: &mut KeptEffect, wanted: &PluginRef) -> bool {
         return true;
     }
     let taken = match &mut kept.helping {
-        Helping::Running(helper) => {
+        Helping::Running { helper, latency_frames } => {
             let _edits_made_before_the_state_given_back_are_overtaken = helper.edits();
-            restated(helper, &wanted.state).is_ok()
+            restated(helper, &wanted.state).is_ok_and(|now| now == *latency_frames)
         }
         Helping::NotStarted(_) => true,
     };
@@ -108,8 +113,9 @@ impl EffectHelpers {
         for plugin in effects_of(project, track) {
             let helping = match self.start.started_effect(plugin) {
                 Ok((helper, effect)) => {
+                    let latency_frames = effect.latency_frames();
                     chain.push(Box::new(effect));
-                    Helping::Running(helper)
+                    Helping::Running { helper, latency_frames }
                 }
                 Err(error) => Helping::NotStarted(error.to_string()),
             };
@@ -118,7 +124,7 @@ impl EffectHelpers {
         engine.put_effects_on(track, chain);
         self.chains.retain(|chain| chain.track != track);
         if !kept.is_empty() {
-            self.chains.push(KeptChain { track, effects: kept });
+            self.chains.push(KeptChain { track, effects: kept, latency_changed: false });
         }
     }
 
@@ -133,7 +139,8 @@ impl EffectHelpers {
         for track in changes.restate {
             self.restate(project, track, engine);
         }
-        for track in changes.start {
+        let latency_changed: Vec<TrackId> = self.chains.iter().filter(|chain| chain.latency_changed && !changes.start.contains(&chain.track)).map(|chain| chain.track).collect();
+        for track in changes.start.into_iter().chain(latency_changed) {
             self.play(project, track, engine);
         }
     }
@@ -148,14 +155,14 @@ impl EffectHelpers {
 
     fn running(&mut self) -> impl Iterator<Item = &mut Helper> {
         self.chains.iter_mut().flat_map(|chain| &mut chain.effects).filter_map(|kept| match &mut kept.helping {
-            Helping::Running(helper) => Some(helper),
+            Helping::Running { helper, .. } => Some(helper),
             Helping::NotStarted(_) => None,
         })
     }
 
     pub fn is_down(&mut self, track: TrackId) -> bool {
         self.chains.iter_mut().filter(|chain| chain.track == track).flat_map(|chain| &mut chain.effects).any(|kept| match &mut kept.helping {
-            Helping::Running(helper) => helper.has_stopped(),
+            Helping::Running { helper, .. } => helper.has_stopped(),
             Helping::NotStarted(_) => true,
         })
     }
@@ -165,7 +172,7 @@ impl EffectHelpers {
     }
 
     pub fn open_window(&mut self, track: TrackId, place: usize, title: &str) -> io::Result<()> {
-        let Some(KeptEffect { helping: Helping::Running(helper), .. }) = self.kept_effect(track, place) else { return Err(no_effect_window(track, place)) };
+        let Some(KeptEffect { helping: Helping::Running { helper, .. }, .. }) = self.kept_effect(track, place) else { return Err(no_effect_window(track, place)) };
         let opening = Request::OpenWindow { title: title.to_string() };
         asked_within(helper, &opening, A_WINDOW_OPENS_WITHIN, |reply| matches!(reply, Reply::WindowOpened).then_some(()))
     }
@@ -174,8 +181,9 @@ impl EffectHelpers {
         let mut edits = Vec::new();
         for chain in &mut self.chains {
             for (place, kept) in chain.effects.iter_mut().enumerate() {
-                let Helping::Running(helper) = &mut kept.helping else { continue };
+                let Helping::Running { helper, latency_frames } = &mut kept.helping else { continue };
                 for edited in helper.edits() {
+                    chain.latency_changed |= edited.latency_frames != *latency_frames;
                     kept.plugin.state = edited.state;
                     edits.push(Command::SetTrackEffect { track: chain.track, place, effect: kept.plugin.clone() });
                 }
@@ -217,7 +225,7 @@ impl EffectHelpers {
             let track = chain.track;
             for kept in chain.effects.iter_mut().filter(|kept| !kept.told) {
                 let words = match &mut kept.helping {
-                    Helping::Running(helper) => {
+                    Helping::Running { helper, .. } => {
                         if !helper.has_stopped() {
                             continue;
                         }

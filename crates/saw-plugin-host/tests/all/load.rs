@@ -19,5 +19,5 @@ fn an_id_with_no_format_is_refused_in_words() {
 
 #[test]
 fn the_fake_format_loads_only_its_tone_its_late_tone_its_fragile_tone_its_delayed_tone_its_knob_its_stuck_tone_its_quieter_effect_its_tone_that_needs_an_app_and_its_brittle_effect() {
-    assert_eq!(refusal_of("fake:choir"), "the fake format has only \"tone\", \"late\", \"fragile\", \"delayed\", \"knob\", \"stuck\", \"quieter\", \"needs-an-app\" and \"brittle\", not \"choir\"");
+    assert_eq!(refusal_of("fake:choir"), "the fake format has only \"tone\", \"late\", \"fragile\", \"delayed\", \"knob\", \"stuck\", \"quieter\", \"needs-an-app\", \"brittle\" and \"lagging\", not \"choir\"");
 }

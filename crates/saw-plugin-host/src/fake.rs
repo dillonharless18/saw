@@ -22,6 +22,9 @@ const QUIETER: &str = "quieter";
 const NEEDS_AN_APP: &str = "needs-an-app";
 const QUIETER_AT_FIRST: f32 = 0.5;
 const BRITTLE: &str = "brittle";
+const LAGGING: &str = "lagging";
+pub const LAGGING_AT_FIRST_FRAMES: u32 = 96;
+const LAGGING_AT_MOST_FRAMES: usize = 4_096;
 pub const BRITTLE_BREAKS_ON_RUN: usize = 40;
 pub const STUCK_WINDOW_TAKES: Duration = Duration::from_secs(3);
 const A_TURN_OF_THE_KNOB: f32 = 0.5;
@@ -47,8 +50,9 @@ fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
         QUIETER => Ok(Box::new(Quieter { level: QUIETER_AT_FIRST })),
         NEEDS_AN_APP => needing_an_app(setup),
         BRITTLE => Ok(Box::new(Brittle { quieter: Quieter { level: QUIETER_AT_FIRST }, runs: 0 })),
+        LAGGING => Ok(Box::new(Lagging::by(LAGGING_AT_FIRST_FRAMES as usize))),
         _ => Err(Refused(format!(
-            "the fake format has only {TONE:?}, {LATE:?}, {FRAGILE:?}, {DELAYED:?}, {KNOB:?}, {STUCK:?}, {QUIETER:?}, {NEEDS_AN_APP:?} and {BRITTLE:?}, not {name:?}"
+            "the fake format has only {TONE:?}, {LATE:?}, {FRAGILE:?}, {DELAYED:?}, {KNOB:?}, {STUCK:?}, {QUIETER:?}, {NEEDS_AN_APP:?}, {BRITTLE:?} and {LAGGING:?}, not {name:?}"
         ))),
     }
 }
@@ -390,6 +394,70 @@ impl Plugin for Quieter {
     }
 
     fn reset(&mut self) {}
+}
+
+struct Lagging {
+    line: Vec<Frame>,
+    latency: usize,
+    next: usize,
+    edits: Vec<Edit>,
+}
+
+impl Lagging {
+    fn by(latency: usize) -> Lagging {
+        Lagging { line: vec![Frame::SILENCE; LAGGING_AT_MOST_FRAMES], latency, next: 0, edits: Vec::new() }
+    }
+
+    fn lagging_by(&mut self, latency: usize) {
+        self.latency = latency.clamp(1, LAGGING_AT_MOST_FRAMES);
+        self.reset();
+    }
+}
+
+fn latency_from(state: &[u8]) -> Result<usize, Refused> {
+    let bytes: [u8; 4] = state.try_into().map_err(|_| Refused(format!("a lagging fake's latency is 4 bytes, not {}", state.len())))?;
+    Ok(u32::from_le_bytes(bytes) as usize)
+}
+
+impl Plugin for Lagging {
+    fn render(&mut self, _an_effect_takes_no_notes: &[NoteAt], audio: &mut [Frame]) {
+        for frame in audio {
+            *frame = std::mem::replace(&mut self.line[self.next], *frame);
+            self.next = (self.next + 1) % self.latency;
+        }
+    }
+
+    fn state(&self) -> Result<Vec<u8>, Refused> {
+        Ok((self.latency as u32).to_le_bytes().to_vec())
+    }
+
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
+        self.lagging_by(latency_from(state)?);
+        Ok(())
+    }
+
+    fn latency_frames(&self) -> u32 {
+        self.latency as u32
+    }
+
+    fn tail_frames(&self) -> u32 {
+        0
+    }
+
+    fn reset(&mut self) {
+        self.line.fill(Frame::SILENCE);
+        self.next = 0;
+    }
+
+    fn open_window(&mut self, _title: &str) -> Result<(), Refused> {
+        self.lagging_by(2 * self.latency);
+        self.edits.extend([Edit::Began, Edit::Changed, Edit::Ended]);
+        Ok(())
+    }
+
+    fn edits(&mut self) -> Vec<Edit> {
+        std::mem::take(&mut self.edits)
+    }
 }
 
 struct Brittle {

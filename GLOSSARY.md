@@ -105,6 +105,10 @@ _Avoid_: FX, processor, plugin (a plugin is someone else's program, which may be
 A track's effects, in the order added, which its sound passes through before its fader, pan and send. The engine holds it as `EffectChain` and swaps a track's whole chain at once.
 _Avoid_: Insert chain, rack
 
+**Worked ahead**:
+Made before the playhead reaches it, by a latency, so that what comes out late lines up with the rest. A plugin instrument is sent its notes early by its latency (ADR 42), and a track whose effects report a latency has its own sound made ahead by it (ADR 49). Live keys cannot be worked ahead.
+_Avoid_: Delay compensation, PDC (those delay everything else to match)
+
 **Run**:
 A stretch of up to 512 frames that the engine works at once, so a track's effects (and a plugin's helper) are asked once a run, not once a frame (ADR 46).
 _Avoid_: Block (except in the code that names a helper's run), buffer, pass (a pass is one time through while recording)

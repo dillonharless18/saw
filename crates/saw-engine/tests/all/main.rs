@@ -8,6 +8,7 @@ mod audio_pool;
 mod automation;
 mod cycle_off;
 mod drums;
+mod effect_latency;
 mod effects;
 mod full_scale;
 mod golden;

@@ -88,6 +88,10 @@ impl Effect for Reverb {
         self.right.clear();
         self.now = self.aim;
     }
+
+    fn latency_frames(&self) -> u32 {
+        0
+    }
 }
 
 fn heard_in(sent: Stereo) -> f32 {

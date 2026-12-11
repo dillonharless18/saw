@@ -73,7 +73,7 @@ mod the_strips_meet_on_the_master_bus;
 
 pub use audio_clips::{AudioWindow, audio_files, audio_missing, audio_regions, audio_window, grouped_by_file};
 pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
-pub use effect::{Effect, ScaledAndRaised};
+pub use effect::{Effect, HeardLater, ScaledAndRaised};
 pub use hum::{Heard, SungNote, hear, hear_analysed_at, hear_latest};
 pub use instrument::{Instrument, MOST_FRAMES_A_BLOCK, NoteEvent, SinePerNote};
 pub use keyboard::{FakeKeyboard, InputId, KeptOpen, KeyboardInput, Keyboards, KeysHeard, KeysRouted, KeysShowing, Listed, MidiInputs, Port, play_keys};
@@ -696,6 +696,7 @@ struct Published {
 }
 
 pub struct EngineHandle {
+    sample_rate: u32,
     commands: Producer<Command>,
     handed_back: Consumer<Box<Sequence>>,
     instruments_handed_back: Consumer<Box<dyn Instrument>>,
@@ -754,6 +755,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
     let (recorder, recorded) = recorded_queue();
     (
         EngineHandle {
+            sample_rate,
             commands: command_tx,
             handed_back: handed_back_rx,
             instruments_handed_back: instruments_handed_back_rx,
@@ -870,7 +872,7 @@ impl EngineHandle {
     }
 
     pub fn put_effects_on(&mut self, track: TrackId, effects: Vec<Box<dyn Effect>>) {
-        let command = if effects.is_empty() { Command::TakeEffectsOff(track.0) } else { Command::PutEffects(EffectChain::new(track.0, effects)) };
+        let command = if effects.is_empty() { Command::TakeEffectsOff(track.0) } else { Command::PutEffects(EffectChain::new(track.0, effects, self.sample_rate)) };
         self.send(command);
     }
 
@@ -1289,6 +1291,7 @@ impl AudioProcessor {
             }
             None => return self.hand_back_the_instrument(instrument),
         }
+        self.work_the_instrument_ahead_for_its_effects(track);
         if self.playing {
             self.hold_the_notes_running_at(self.position);
         }
@@ -1304,20 +1307,38 @@ impl AudioProcessor {
     }
 
     fn put_effects(&mut self, chain: Box<EffectChain>) {
+        let track = chain.track();
         match self.chains.iter().position(|held| held.track() == chain.track()) {
             Some(place) => {
                 let old = std::mem::replace(&mut self.chains[place], chain);
                 self.hand_back_the_chain(old);
             }
             None if self.chains.len() < CHAINS_AT_ONCE => self.chains.push(chain),
-            None => self.hand_back_the_chain(chain),
+            None => return self.hand_back_the_chain(chain),
         }
+        self.after_the_effects_change_on(track);
     }
 
     fn take_effects_off(&mut self, track: u32) {
         let Some(place) = self.chains.iter().position(|held| held.track() == track) else { return };
         let old = self.chains.remove(place);
         self.hand_back_the_chain(old);
+        self.after_the_effects_change_on(track);
+    }
+
+    fn after_the_effects_change_on(&mut self, track: u32) {
+        self.work_the_instrument_ahead_for_its_effects(track);
+        self.place_the_worked_ahead_at(self.position);
+        if self.playing {
+            self.start_what_is_running_under_the_playhead();
+        }
+    }
+
+    fn work_the_instrument_ahead_for_its_effects(&mut self, track: u32) {
+        let latency = self.chains.iter().find(|chain| chain.track() == track).map_or(0, |chain| chain.latency());
+        if let Some(through) = self.played_through(track) {
+            through.ahead_also_by(latency);
+        }
     }
 
     fn hand_back_the_chain(&mut self, chain: Box<EffectChain>) {
@@ -1364,6 +1385,9 @@ impl AudioProcessor {
         let (seq, position) = (&self.sequence, self.position);
         let rerouted = rerouted_after_a_load(seq, &self.strips);
         self.sources.keep_what_is_still_there(seq, position, rerouted);
+        for (_, ahead, ahead_at) in self.chains.iter_mut().filter_map(|chain| chain.worked_ahead_of(position, seq.cycle)) {
+            ahead.keep_what_is_still_there(seq, ahead_at, rerouted);
+        }
         for through in &mut self.instruments {
             through.keep(|key| seq.heard_until_of(key, position), rerouted);
         }
@@ -1378,18 +1402,21 @@ impl AudioProcessor {
         for n in 0..self.sources.next_note {
             let note = self.sequence.notes[n];
             if note.started_before_and_heard_at(frame) {
-                self.hold(note);
+                self.played_through_an_instrument(note);
             }
+        }
+        let (instruments, chains) = (&self.instruments, &self.chains);
+        self.sources.hold_the_notes_running_at(&self.sequence, frame, |track| played_by_the_sources(instruments, chains, track));
+        for (track, ahead, ahead_at) in self.chains.iter_mut().filter_map(|chain| chain.worked_ahead_of(frame, self.sequence.cycle)) {
+            ahead.hold_the_notes_running_at(&self.sequence, ahead_at, worked_ahead_by(instruments, track));
         }
     }
 
     fn start_the_regions_running_at(&mut self, frame: u64) {
-        self.sources.start_the_regions_running_at(&self.sequence, frame, self.strips.heard_at());
-    }
-
-    fn hold(&mut self, note: SequenceNote) {
-        if !self.played_through_an_instrument(note) {
-            self.sources.hold(note);
+        let (chains, heard_at) = (&self.chains, self.strips.heard_at());
+        self.sources.start_the_regions_running_at(&self.sequence, frame, |track| !worked_ahead(chains, track), &heard_at);
+        for (track, ahead, ahead_at) in self.chains.iter_mut().filter_map(|chain| chain.worked_ahead_of(frame, self.sequence.cycle)) {
+            ahead.start_the_regions_running_at(&self.sequence, ahead_at, |region_on| region_on == track, &heard_at);
         }
     }
 
@@ -1431,15 +1458,26 @@ impl AudioProcessor {
         self.sources.placed_at(&self.sequence, frame);
         let next_note = self.sources.next_note;
         self.instruments.iter_mut().for_each(|through| through.placed_at(next_note));
+        self.place_the_worked_ahead_at(frame);
+    }
+
+    fn place_the_worked_ahead_at(&mut self, frame: u64) {
+        for (_, ahead, ahead_at) in self.chains.iter_mut().filter_map(|chain| chain.worked_ahead_of(frame, self.sequence.cycle)) {
+            ahead.placed_at(&self.sequence, ahead_at);
+        }
+    }
+
+    fn every_set_of_sources(&mut self) -> impl Iterator<Item = &mut Sources> {
+        std::iter::once(&mut self.sources).chain(self.chains.iter_mut().filter_map(|chain| chain.sources_ahead()))
     }
 
     fn release_every_held_voice(&mut self) {
-        self.sources.release_every_held_voice();
+        self.every_set_of_sources().for_each(Sources::release_every_held_voice);
         self.instruments.iter_mut().for_each(PlayedThrough::let_go_of_every_note);
     }
 
     fn reset_every_source(&mut self) {
-        self.sources.reset();
+        self.every_set_of_sources().for_each(Sources::reset);
         self.instruments.iter_mut().for_each(PlayedThrough::let_go_of_every_note);
     }
 
@@ -1458,6 +1496,7 @@ impl AudioProcessor {
         self.glide_the_mix();
         let position = self.position;
         self.strips.take_all(self.sources.next_samples(position, self.fade_gain));
+        self.fill_the_strips_worked_ahead_of(position);
         let playing_at = self.playing.then_some((&*self.sequence, position));
         self.strips.take_all(Self::next_samples_played_through(&mut self.instruments, playing_at, frames_left));
         self.step_on_round_the_cycle();
@@ -1487,7 +1526,17 @@ impl AudioProcessor {
     }
 
     fn start_due_regions(&mut self) {
-        self.sources.start_due_regions(&self.sequence, self.position, self.strips.heard_at());
+        let chains = &self.chains;
+        self.sources.start_due_regions(&self.sequence, self.position, |track| !worked_ahead(chains, track), self.strips.heard_at());
+    }
+
+    fn fill_the_strips_worked_ahead_of(&mut self, position: u64) {
+        let (seq, instruments, fade) = (&self.sequence, &self.instruments, self.fade_gain);
+        for (track, ahead, ahead_at) in self.chains.iter_mut().filter_map(|chain| chain.worked_ahead_of(position, seq.cycle)) {
+            ahead.start_due_notes(seq, ahead_at, worked_ahead_by(instruments, track), self.strips.heard_at());
+            ahead.start_due_regions(seq, ahead_at, |region_on| region_on == track, self.strips.heard_at());
+            self.strips.take_all(ahead.next_samples(ahead_at, fade));
+        }
     }
 
     fn played_through(&mut self, track: u32) -> Option<&mut PlayedThrough> {
@@ -1503,7 +1552,7 @@ impl AudioProcessor {
     }
 
     fn start_note(&mut self, note: SequenceNote) {
-        if self.played_through(note.key.track).is_none() {
+        if played_by_the_sources(&self.instruments, &self.chains, note.key.track) {
             self.sources.start(note, &self.sequence, self.strips.heard_at());
         }
     }
@@ -1573,6 +1622,18 @@ impl AudioProcessor {
             self.reset_every_source();
         }
     }
+}
+
+fn played_by_the_sources(instruments: &[PlayedThrough], chains: &[Box<EffectChain>], track: u32) -> bool {
+    !instruments.iter().any(|through| through.plays(track)) && !worked_ahead(chains, track)
+}
+
+fn worked_ahead(chains: &[Box<EffectChain>], track: u32) -> bool {
+    chains.iter().any(|chain| chain.works_ahead_of(track))
+}
+
+fn worked_ahead_by(instruments: &[PlayedThrough], track: u32) -> impl Fn(u32) -> bool + '_ {
+    move |note_on| note_on == track && !instruments.iter().any(|through| through.plays(track))
 }
 
 fn faded_towards(gain: f32, target: f32, step: f32) -> f32 {

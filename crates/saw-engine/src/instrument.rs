@@ -113,6 +113,7 @@ pub struct PlayedThrough {
     route: Route,
     instrument: Box<dyn Instrument>,
     latency: u64,
+    ahead_for_effects: u64,
     next_note: usize,
     held: [Option<HeldNote>; PITCHES],
     live: [bool; PITCHES],
@@ -127,6 +128,7 @@ impl PlayedThrough {
             track,
             route,
             latency: u64::from(instrument.latency_frames()),
+            ahead_for_effects: 0,
             instrument,
             next_note: 0,
             held: [None; PITCHES],
@@ -148,6 +150,14 @@ impl PlayedThrough {
         self.run_out();
         self.latency = u64::from(instrument.latency_frames());
         std::mem::replace(&mut self.instrument, instrument)
+    }
+
+    pub fn ahead_also_by(&mut self, effects_latency: u64) {
+        self.ahead_for_effects = effects_latency;
+    }
+
+    fn lead(&self) -> u64 {
+        self.latency + self.ahead_for_effects
     }
 
     pub fn handed_back(mut self) -> Box<dyn Instrument> {
@@ -228,7 +238,7 @@ impl PlayedThrough {
     }
 
     pub fn play_a_run_of(&mut self, notes: &[SequenceNote], position: u64, cycle: Cycle, frames_left: usize) {
-        let heard_ahead = cycle.heard_ahead(position, self.latency);
+        let heard_ahead = cycle.heard_ahead(position, self.lead());
         self.let_go_of_the_notes_ended_by(heard_ahead);
         while let Some(note) = notes.get(self.next_note).copied().filter(|note| note.start_frame <= heard_ahead) {
             if note.key.track == self.track && note.heard_until > note.start_frame {
@@ -237,7 +247,7 @@ impl PlayedThrough {
             self.next_note += 1;
         }
         let next_start = notes.get(self.next_note).map(|note| note.start_frame);
-        let changes = next_start.into_iter().chain(self.ends_held()).map(|frame| frame.saturating_sub(self.latency)).chain(cycle.next_change_after(position));
+        let changes = next_start.into_iter().chain(self.ends_held()).map(|frame| frame.saturating_sub(self.lead())).chain(cycle.next_change_after(position));
         let frames = frames_of_the_next_run(position, frames_left, changes);
         self.render_a_run(frames);
     }

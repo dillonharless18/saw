@@ -3,6 +3,7 @@ use crate::stereo::Stereo;
 pub trait Effect: Send {
     fn process(&mut self, audio: &mut [Stereo]);
     fn reset(&mut self);
+    fn latency_frames(&self) -> u32;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -19,6 +20,41 @@ impl Effect for ScaledAndRaised {
     }
 
     fn reset(&mut self) {}
+
+    fn latency_frames(&self) -> u32 {
+        0
+    }
+}
+
+pub struct HeardLater {
+    line: Vec<Stereo>,
+    next: usize,
+}
+
+impl HeardLater {
+    pub fn by(frames: usize) -> HeardLater {
+        HeardLater { line: vec![Stereo::SILENCE; frames], next: 0 }
+    }
+}
+
+impl Effect for HeardLater {
+    fn process(&mut self, audio: &mut [Stereo]) {
+        if self.line.is_empty() {
+            return;
+        }
+        for frame in audio {
+            *frame = std::mem::replace(&mut self.line[self.next], *frame);
+            self.next = (self.next + 1) % self.line.len();
+        }
+    }
+
+    fn reset(&mut self) {
+        self.line.fill(Stereo::SILENCE);
+    }
+
+    fn latency_frames(&self) -> u32 {
+        u32::try_from(self.line.len()).unwrap_or(u32::MAX)
+    }
 }
 
 pub(crate) fn through<E: Effect + ?Sized>(effect: &mut E, frame: Stereo) -> Stereo {
@@ -42,6 +78,9 @@ mod tests {
     impl Effect for DoesNothing {
         fn process(&mut self, _audio: &mut [Stereo]) {}
         fn reset(&mut self) {}
+        fn latency_frames(&self) -> u32 {
+            0
+        }
     }
 
     struct TurnsOver;
@@ -53,6 +92,9 @@ mod tests {
             }
         }
         fn reset(&mut self) {}
+        fn latency_frames(&self) -> u32 {
+            0
+        }
     }
 
     fn every_pairing_of_sides() -> Vec<Stereo> {
@@ -73,6 +115,17 @@ mod tests {
         let mut audio = [Stereo { left: 1.0, right: -1.0 }, Stereo::SILENCE];
         effect.process(&mut audio);
         assert_eq!(audio, [Stereo { left: 0.75, right: -0.25 }, Stereo::centred(0.25)]);
+    }
+
+    #[test]
+    fn the_test_effect_heard_later_plays_each_frame_its_latency_later_whatever_the_runs() {
+        let mut later = HeardLater::by(3);
+        let mut first = [1.0, 2.0].map(Stereo::centred);
+        let mut then = [3.0, 4.0, 5.0, 6.0].map(Stereo::centred);
+        later.process(&mut first);
+        later.process(&mut then);
+        assert_eq!(later.latency_frames(), 3);
+        assert_eq!([first.as_slice(), then.as_slice()].concat(), [0.0, 0.0, 0.0, 1.0, 2.0, 3.0].map(Stereo::centred));
     }
 
     #[test]

@@ -32,8 +32,8 @@ the send, the reverb return and the master all worked frame by frame.
   in whole; the old one is handed back to be freed. An empty list takes
   the chain off. The audio thread neither allocates nor frees (ADR 13).
 - **No compensation for an effect's latency** (the user, 2026-12-10,
-  decision A): the track sounds late by it. Ticket 16f works an effected
-  track out ahead instead.
+  decision A): the track sounds late by it. Superseded by ADR 49, which
+  works an effected track out ahead by its effects' latency.
 - **A track's effects are not reset on Stop or Seek:** their tails ring
   on, as the reverb return's does.
 

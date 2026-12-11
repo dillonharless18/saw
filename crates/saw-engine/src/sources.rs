@@ -54,16 +54,34 @@ impl Sources {
         self.samples.retain(&sequence.regions, position, rerouted);
     }
 
-    pub fn start_the_regions_running_at(&mut self, sequence: &Sequence, frame: u64, heard_at: impl Fn(Route) -> Gains) {
-        let running = sequence.regions[..self.next_region].iter().filter(|r| r.started_before_and_plays_at(frame));
+    pub fn hold_the_notes_running_at(&mut self, sequence: &Sequence, frame: u64, plays: impl Fn(u32) -> bool) {
+        for n in 0..self.next_note {
+            let note = sequence.notes[n];
+            if note.started_before_and_heard_at(frame) && plays(note.key.track) {
+                self.hold(note);
+            }
+        }
+    }
+
+    pub fn start_due_notes(&mut self, sequence: &Sequence, position: u64, plays: impl Fn(u32) -> bool, heard_at: impl Fn(Route) -> Gains) {
+        while let Some(note) = sequence.note_due(self.next_note, position) {
+            if note.start_frame == position && plays(note.key.track) {
+                self.start(note, sequence, &heard_at);
+            }
+            self.next_note += 1;
+        }
+    }
+
+    pub fn start_the_regions_running_at(&mut self, sequence: &Sequence, frame: u64, plays: impl Fn(u32) -> bool, heard_at: impl Fn(Route) -> Gains) {
+        let running = sequence.regions[..self.next_region].iter().filter(|r| r.started_before_and_plays_at(frame) && plays(r.key.track));
         for region in running {
             self.samples.start(region, frame, &heard_at);
         }
     }
 
-    pub fn start_due_regions(&mut self, sequence: &Sequence, position: u64, heard_at: impl Fn(Route) -> Gains) {
+    pub fn start_due_regions(&mut self, sequence: &Sequence, position: u64, plays: impl Fn(u32) -> bool, heard_at: impl Fn(Route) -> Gains) {
         while let Some(region) = sequence.region_due(self.next_region, position) {
-            if region.start_frame == position {
+            if region.start_frame == position && plays(region.key.track) {
                 self.samples.start(region, position, &heard_at);
             }
             self.next_region += 1;

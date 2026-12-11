@@ -1,0 +1,275 @@
+use saw_core::{Clip, Note, Project, Sound, TimeSignature, TrackId};
+use saw_engine::{
+    AudioProcessor, AudioRegion, Effect, EngineHandle, HeardLater, Instrument, KeyEvent, PlayingThrough, SampleBuffer, ScaledAndRaised, Sequence, SinePerNote, Stereo,
+    create_engine, render_to_the_end, render_to_the_end_through,
+};
+
+const SAMPLE_RATE: u32 = 48_000;
+const CHANNELS: usize = 2;
+const BEAT: u64 = 960;
+const BAR: u64 = 4 * BEAT;
+const FRAMES_A_BEAT: usize = 24_000;
+const LOUD: u8 = 100;
+const A3: u8 = 57;
+const C4: u8 = 60;
+const E4: u8 = 64;
+const KICK: u8 = 36;
+const SNARE: u8 = 38;
+const TEN_MS: usize = 480;
+const TWENTY_MS: usize = 960;
+const A_CALL: usize = 700;
+const HEARD: f32 = 1e-3;
+const CLIP_SECONDS: usize = 1;
+
+fn latent(frames: usize) -> Vec<Box<dyn Effect>> {
+    vec![Box::new(HeardLater::by(frames))]
+}
+
+fn latent_then_halved(frames: usize) -> Vec<Box<dyn Effect>> {
+    vec![Box::new(ScaledAndRaised { scaled_by: 0.5, then_raised_by: 0.0 }), Box::new(HeardLater::by(frames))]
+}
+
+fn as_it_was() -> Vec<Box<dyn Effect>> {
+    vec![Box::new(ScaledAndRaised { scaled_by: 1.0, then_raised_by: 0.0 })]
+}
+
+fn halved() -> Vec<Box<dyn Effect>> {
+    vec![Box::new(ScaledAndRaised { scaled_by: 0.5, then_raised_by: 0.0 })]
+}
+
+fn track_of(p: &mut Project, sound: Sound, notes: Vec<Note>) -> TrackId {
+    let clip = p.add_clip(Clip::midi(2 * BAR, notes));
+    let track = p.add_track_playing("Track", sound);
+    p.place_clip(track, clip, 0);
+    track
+}
+
+fn notes_from_the_second_beat(pitch: u8) -> Vec<Note> {
+    vec![Note::new(pitch, BEAT, BEAT / 2, LOUD), Note::new(pitch + 4, 2 * BEAT + 13, BEAT / 3, LOUD), Note::new(pitch + 7, 5 * BEAT, BEAT, LOUD)]
+}
+
+struct Band {
+    project: Project,
+    effected: TrackId,
+    beside: TrackId,
+}
+
+fn a_band() -> Band {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let effected = track_of(&mut project, Sound::Synth, notes_from_the_second_beat(C4));
+    let beside = track_of(&mut project, Sound::Bass, notes_from_the_second_beat(A3));
+    track_of(&mut project, Sound::DrumKit, vec![Note::new(KICK, BEAT, BEAT / 4, LOUD), Note::new(SNARE, 3 * BEAT, BEAT / 4, LOUD)]);
+    Band { project, effected, beside }
+}
+
+fn engine_for(project: &Project, effects: Vec<(TrackId, Vec<Box<dyn Effect>>)>) -> (EngineHandle, AudioProcessor) {
+    let (mut handle, processor) = create_engine(SAMPLE_RATE);
+    for (track, chain) in effects {
+        handle.put_effects_on(track, chain);
+    }
+    handle.load(Sequence::from_project(project, SAMPLE_RATE));
+    handle.play();
+    (handle, processor)
+}
+
+fn next(processor: &mut AudioProcessor, frames: usize) -> Vec<f32> {
+    let mut heard = vec![f32::NAN; frames * CHANNELS];
+    for call in heard.chunks_mut(A_CALL * CHANNELS) {
+        processor.process(call, CHANNELS);
+    }
+    heard
+}
+
+fn played(project: &Project, effects: Vec<(TrackId, Vec<Box<dyn Effect>>)>, frames: usize) -> Vec<f32> {
+    next(&mut engine_for(project, effects).1, frames)
+}
+
+fn sounds(samples: &[f32]) -> bool {
+    samples.iter().any(|sample| sample.abs() > HEARD)
+}
+
+fn first_heard(samples: &[f32]) -> Option<usize> {
+    samples.iter().position(|sample| sample.abs() > HEARD).map(|at| at / CHANNELS)
+}
+
+#[test]
+fn a_track_through_an_effect_reporting_latency_plays_in_line_to_the_frame_with_one_reporting_none() {
+    let band = a_band();
+    let frames = 7 * FRAMES_A_BEAT;
+
+    let on_time = played(&band.project, vec![(band.effected, as_it_was())], frames);
+    let through_a_latent_effect = played(&band.project, vec![(band.effected, latent(TEN_MS))], frames);
+
+    assert!(sounds(&on_time));
+    assert_eq!(through_a_latent_effect, on_time);
+}
+
+#[test]
+fn a_lone_track_through_an_effect_reporting_latency_plays_in_line_to_the_frame_with_itself_dry() {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let track = track_of(&mut project, Sound::Synth, notes_from_the_second_beat(C4));
+    let frames = 7 * FRAMES_A_BEAT;
+
+    assert_eq!(played(&project, vec![(track, latent(TEN_MS))], frames), played(&project, Vec::new(), frames));
+}
+
+#[test]
+fn an_offline_render_of_a_track_through_an_effect_reporting_latency_lines_up_with_it_dry() {
+    let band = a_band();
+
+    let through = |effects| PlayingThrough { instruments: Vec::new(), effects: vec![(band.effected, effects)] };
+
+    assert_eq!(render_to_the_end_through(&band.project, &[], through(latent(TEN_MS))), render_to_the_end_through(&band.project, &[], through(as_it_was())));
+}
+
+#[test]
+fn every_effect_in_a_chain_adds_its_latency_and_the_track_still_lines_up() {
+    let band = a_band();
+    let two_latent: Vec<Box<dyn Effect>> = vec![Box::new(HeardLater::by(TEN_MS)), Box::new(HeardLater::by(TWENTY_MS))];
+
+    let through = |effects| PlayingThrough { instruments: Vec::new(), effects: vec![(band.effected, effects)] };
+
+    assert_eq!(render_to_the_end_through(&band.project, &[], through(two_latent)), render_to_the_end_through(&band.project, &[], through(as_it_was())));
+}
+
+#[test]
+fn a_one_note_sound_and_a_drum_kit_through_a_latent_effect_line_up_too() {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let lead = track_of(&mut project, Sound::Lead, vec![Note::new(E4, BEAT, BEAT, LOUD), Note::new(E4 + 2, BEAT + BEAT / 2, BEAT, LOUD)]);
+    let drums = track_of(&mut project, Sound::DrumKit, vec![Note::new(KICK, BEAT, BEAT / 4, LOUD), Note::new(SNARE, 2 * BEAT, BEAT / 4, LOUD)]);
+
+    let through = PlayingThrough { instruments: Vec::new(), effects: vec![(lead, latent(TEN_MS)), (drums, latent(TWENTY_MS))] };
+    let on_time = PlayingThrough { instruments: Vec::new(), effects: vec![(lead, as_it_was()), (drums, as_it_was())] };
+
+    assert_eq!(render_to_the_end_through(&project, &[], through), render_to_the_end_through(&project, &[], on_time));
+}
+
+fn a_second_of_rising_audio() -> SampleBuffer {
+    let frames: Vec<Stereo> = (0..SAMPLE_RATE as usize * CLIP_SECONDS).map(|at| Stereo::centred(0.5 * (at as f32 / 100.0).sin())).collect();
+    SampleBuffer::new(frames)
+}
+
+#[test]
+fn an_audio_clip_through_a_latent_effect_lines_up_with_it_dry() {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let vocals = track_of(&mut project, Sound::Synth, Vec::new());
+    let frames = SAMPLE_RATE as usize * CLIP_SECONDS;
+    let region = AudioRegion { track: vocals, start_tick: BEAT, end_tick: 3 * BEAT, buffer: a_second_of_rising_audio(), source_start: 0, source_frames: frames, repeat: false };
+    let regions = [region];
+
+    let through = PlayingThrough { instruments: Vec::new(), effects: vec![(vocals, latent(TEN_MS))] };
+
+    let dry = render_to_the_end(&project, &regions);
+    assert!(dry.frames.iter().any(|frame| frame.left.abs() > HEARD));
+    assert_eq!(render_to_the_end_through(&project, &regions, through), dry);
+}
+
+#[test]
+fn a_plugin_instruments_notes_are_sent_early_by_its_tracks_effects_latency_too() {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let track = track_of(&mut project, Sound::Synth, notes_from_the_second_beat(C4));
+    let sines = || -> Vec<(TrackId, Box<dyn Instrument>)> { vec![(track, Box::new(SinePerNote::new(SAMPLE_RATE)))] };
+
+    let dry = render_to_the_end_through(&project, &[], PlayingThrough { instruments: sines(), effects: vec![(track, halved())] });
+    let through = render_to_the_end_through(&project, &[], PlayingThrough { instruments: sines(), effects: vec![(track, latent_then_halved(TEN_MS))] });
+
+    assert!(dry.frames.iter().any(|frame| frame.left.abs() > HEARD));
+    assert_eq!(through, dry);
+}
+
+#[test]
+fn a_track_through_a_latent_effect_lines_up_on_every_pass_round_a_cycle() {
+    let mut band = a_band();
+    band.project.set_loop(0, 2 * BAR);
+    let three_passes = 3 * 8 * FRAMES_A_BEAT;
+
+    assert_eq!(played(&band.project, vec![(band.effected, latent(TEN_MS))], three_passes), played(&band.project, vec![(band.effected, as_it_was())], three_passes));
+}
+
+#[test]
+fn after_a_seek_while_playing_a_track_through_a_latent_effect_lines_up_again() {
+    let band = a_band();
+    let seeked = |effects| {
+        let (mut handle, mut processor) = engine_for(&band.project, effects);
+        next(&mut processor, FRAMES_A_BEAT / 2);
+        handle.seek(FRAMES_A_BEAT as u64 / 2);
+        next(&mut processor, 6 * FRAMES_A_BEAT)
+    };
+
+    assert_eq!(seeked(vec![(band.effected, latent(TEN_MS))]), seeked(vec![(band.effected, as_it_was())]));
+}
+
+#[test]
+fn when_a_tracks_effects_report_a_new_latency_it_is_worked_ahead_by_the_new_one() {
+    let band = a_band();
+    let changed_after_the_first_note = |first: Vec<Box<dyn Effect>>, then: Vec<Box<dyn Effect>>| {
+        let (mut handle, mut processor) = engine_for(&band.project, vec![(band.effected, first)]);
+        next(&mut processor, FRAMES_A_BEAT * 3 / 2 + A_CALL);
+        handle.put_effects_on(band.effected, then);
+        next(&mut processor, 5 * FRAMES_A_BEAT)
+    };
+
+    let at_ten_then_twenty = changed_after_the_first_note(latent(TEN_MS), latent(TWENTY_MS));
+    let at_ten_then_none = changed_after_the_first_note(latent(TEN_MS), as_it_was());
+
+    let once_the_new_latency_has_passed = TWENTY_MS * CHANNELS;
+    assert!(sounds(&at_ten_then_none[once_the_new_latency_has_passed..]));
+    assert_eq!(at_ten_then_twenty[once_the_new_latency_has_passed..], at_ten_then_none[once_the_new_latency_has_passed..]);
+}
+
+fn a_live_key_first_heard(latency: Option<usize>, on: impl Fn(&Band) -> TrackId) -> Option<usize> {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let effected = track_of(&mut project, Sound::Synth, Vec::new());
+    let beside = track_of(&mut project, Sound::Synth, Vec::new());
+    let band = Band { project, effected, beside };
+    let effects = latency.map(|frames| (band.effected, latent(frames))).into_iter().collect();
+    let (mut handle, mut processor) = engine_for(&band.project, effects);
+    let mut keys = handle.take_live_keys().expect("the live keys");
+    next(&mut processor, A_CALL);
+    keys.key(on(&band), KeyEvent::Down { pitch: C4, velocity: LOUD });
+    first_heard(&next(&mut processor, FRAMES_A_BEAT))
+}
+
+#[test]
+fn a_live_key_on_another_track_is_not_delayed() {
+    let on_the_other = |band: &Band| band.beside;
+
+    let without = a_live_key_first_heard(None, on_the_other);
+
+    assert!(without.is_some());
+    assert_eq!(a_live_key_first_heard(Some(TEN_MS), on_the_other), without);
+}
+
+#[test]
+fn a_live_key_on_the_effected_track_sounds_late_by_its_effects_latency() {
+    let on_the_effected = |band: &Band| band.effected;
+
+    let without = a_live_key_first_heard(None, on_the_effected).expect("the key is heard");
+
+    assert_eq!(a_live_key_first_heard(Some(TEN_MS), on_the_effected), Some(without + TEN_MS));
+}
+
+
+
+#[test]
+fn known_bug_96_a_drum_struck_again_fades_its_old_sound_out_beside_the_tracks_effects() {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let drums = track_of(&mut project, Sound::DrumKit, vec![Note::new(KICK, BEAT, BEAT / 4, LOUD), Note::new(KICK, 2 * BEAT, BEAT / 4, LOUD)]);
+    let through = |effects| render_to_the_end_through(&project, &[], PlayingThrough { instruments: Vec::new(), effects: vec![(drums, effects)] }).frames;
+
+    let (late, on_time) = (through(latent(TEN_MS)), through(as_it_was()));
+
+    let first_apart = late.iter().zip(&on_time).position(|(late, on_time)| late != on_time);
+    assert_eq!(first_apart, Some(2 * FRAMES_A_BEAT - TEN_MS), "the first kick's fading tail comes out a latency before the second kick");
+}
+
+#[test]
+fn an_audio_clip_on_a_plugin_instruments_track_still_plays_without_latent_effects() {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let track = track_of(&mut project, Sound::Synth, Vec::new());
+    let frames = SAMPLE_RATE as usize * CLIP_SECONDS;
+    let regions = [AudioRegion { track, start_tick: BEAT, end_tick: 3 * BEAT, buffer: a_second_of_rising_audio(), source_start: 0, source_frames: frames, repeat: false }];
+    let with_sines = PlayingThrough { instruments: vec![(track, Box::new(SinePerNote::new(SAMPLE_RATE)))], effects: Vec::new() };
+
+    assert_eq!(render_to_the_end_through(&project, &regions, with_sines), render_to_the_end(&project, &regions));
+}

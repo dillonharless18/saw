@@ -48,3 +48,19 @@ fn an_instrument_sounds_over_whatever_its_block_held() {
     let mut given_silence = loaded(FAKE_TONE);
     assert_eq!(through(&mut given_noise, &[on(0, A4)], &a_ramp_apart_on_each_side()), through(&mut given_silence, &[on(0, A4)], &[Frame::SILENCE; BLOCK]));
 }
+
+#[test]
+fn the_lagging_fake_plays_its_audio_in_later_by_the_latency_it_reports_and_its_window_doubles_it() {
+    let mut host = loaded("fake:lagging");
+    let input = a_ramp_apart_on_each_side();
+    let lag = saw_plugin_host::fake::LAGGING_AT_FIRST_FRAMES;
+    assert_eq!(host.answer(Request::Report), Reply::Report { latency_frames: lag, tail_frames: 0 });
+
+    let heard = through(&mut host, &[], &input);
+
+    let lag = lag as usize;
+    assert!(heard[..lag].iter().all(|frame| *frame == Frame::SILENCE));
+    assert_eq!(heard[lag..], input[..BLOCK - lag]);
+    assert_eq!(host.answer(Request::OpenWindow { title: "Lagging".to_string() }), Reply::WindowOpened);
+    assert_eq!(host.answer(Request::Report), Reply::Report { latency_frames: 2 * lag as u32, tail_frames: 0 });
+}

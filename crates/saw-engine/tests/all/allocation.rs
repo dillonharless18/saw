@@ -1,5 +1,5 @@
 use saw_core::{Automated, Clip, Command, CurveEdit, Note, Pad, Project, Sound, TimeSignature, TrackId};
-use saw_engine::{AudioProcessor, AudioRegion, Effect, KeyEvent, LiveKeys, Metronome, Moment, OutputTimestamp, SampleBuffer, ScaledAndRaised, Sequence, SinePerNote, Stereo, create_engine, voice_ring};
+use saw_engine::{AudioProcessor, AudioRegion, Effect, HeardLater, KeyEvent, LiveKeys, Metronome, Moment, OutputTimestamp, SampleBuffer, ScaledAndRaised, Sequence, SinePerNote, Stereo, create_engine, voice_ring};
 
 use crate::counting;
 
@@ -151,6 +151,49 @@ fn the_audio_thread_neither_allocates_nor_frees_playing_through_an_instrument_th
 
     handle.play_through(tracks[0], Box::new(SinePerNote::new(SAMPLE_RATE)));
     assert_eq!(processed(&mut processor, &mut buffer), 0, "a new instrument for a sounding track");
+
+    handle.stop();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
+}
+
+fn latent_effects() -> Vec<Box<dyn Effect>> {
+    vec![Box::new(HeardLater::by(BLOCK_FRAMES + 7)), Box::new(ScaledAndRaised { scaled_by: 0.5, then_raised_by: 0.0 })]
+}
+
+#[test]
+fn the_audio_thread_neither_allocates_nor_frees_working_tracks_ahead_of_latent_effects_through_play_load_tempo_seek_wrap_a_new_chain_and_stop() {
+    let mut p = synth_bass_and_drums();
+    let tracks: Vec<TrackId> = p.tracks().iter().map(|track| track.id).collect();
+    let regions = audio_on_every_track(&p);
+    let with_audio = |p: &Project| Sequence::from_project_with_audio(p, SAMPLE_RATE, &regions);
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = a_block();
+    handle.play_through(tracks[2], Box::new(SinePerNote::new(SAMPLE_RATE)));
+    for track in &tracks {
+        handle.put_effects_on(*track, latent_effects());
+    }
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "latent effects taken in");
+
+    handle.load(with_audio(&p));
+    handle.play();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "play");
+
+    p.apply(Command::SetTempo { bpm: SLOWER_BPM }).unwrap();
+    handle.load(with_audio(&p));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a new tempo");
+
+    handle.seek(A_SECOND_IN);
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "seek");
+
+    for pass in 0..PASSES_PAST_THE_SLOWER_CYCLE_END {
+        assert_eq!(processed(&mut processor, &mut buffer), 0, "towards the wrap, {pass}");
+    }
+
+    handle.put_effects_on(tracks[0], latent_effects());
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a new latent chain for a sounding track");
+
+    handle.put_effects_on(tracks[1], Vec::new());
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a latent chain taken off a sounding track");
 
     handle.stop();
     assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");

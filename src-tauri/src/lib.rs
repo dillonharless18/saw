@@ -1069,8 +1069,7 @@ enum MenuChoice<'a> {
     FileItem(&'a str),
     AskingSwitch,
     MixUndoSwitch,
-    OutsideAppsSwitch,
-    TakeBackAiApp(&'a str),
+    ConnectAnAiApp,
     NotOurs,
 }
 
@@ -1082,9 +1081,7 @@ fn menu_choice(id: &str) -> MenuChoice<'_> {
     } else if id == mix_undo::MENU_ID {
         MenuChoice::MixUndoSwitch
     } else if id == outside_apps::MENU_ID {
-        MenuChoice::OutsideAppsSwitch
-    } else if let Some(app) = outside_apps::taken_back(id) {
-        MenuChoice::TakeBackAiApp(app)
+        MenuChoice::ConnectAnAiApp
     } else {
         MenuChoice::NotOurs
     }
@@ -1095,8 +1092,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         MenuChoice::FileItem(id) => files::file_item_chosen(app, id),
         MenuChoice::AskingSwitch => asking::asking_item_chosen(app),
         MenuChoice::MixUndoSwitch => mix_undo::switch_chosen(app),
-        MenuChoice::OutsideAppsSwitch => outside_apps::switch_chosen(app),
-        MenuChoice::TakeBackAiApp(name) => outside_apps::take_back(app, name),
+        MenuChoice::ConnectAnAiApp => outside_apps::connect_chosen(app),
         MenuChoice::NotOurs => {}
     }
 }
@@ -1106,7 +1102,7 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     files::add_file_items(app, &menu)?;
     asking::add_asking_item(app, &menu)?;
     mix_undo::add_switch(app, &menu)?;
-    outside_apps::add_switch(app, &menu)?;
+    outside_apps::add_connect_item(app, &menu)?;
     Ok(menu)
 }
 
@@ -1598,6 +1594,10 @@ pub fn run() {
             quit::quit_prompt_shown,
             asking::asking_before_discarding,
             asking::set_asking_before_discarding,
+            outside_apps::connect::ai_apps,
+            outside_apps::connect::set_letting_ai_apps_connect,
+            outside_apps::connect::take_back_ai_app,
+            outside_apps::connect::install_in_claude_desktop,
             scales,
             set_track_setting,
             drag_setting,
@@ -2543,8 +2543,8 @@ mod tests {
         }
         assert_eq!(menu_choice("askBeforeDiscardingAProposal"), MenuChoice::AskingSwitch);
         assert_eq!(menu_choice("undoClaudesMixChanges"), MenuChoice::MixUndoSwitch);
-        assert_eq!(menu_choice("letAiAppsConnect"), MenuChoice::OutsideAppsSwitch);
-        assert_eq!(menu_choice("takeBackAiApp:Cursor"), MenuChoice::TakeBackAiApp("Cursor"));
+        assert_eq!(menu_choice("connectAnAiApp"), MenuChoice::ConnectAnAiApp);
+        assert_eq!(menu_choice("letAiAppsConnect"), MenuChoice::NotOurs);
         assert_eq!(menu_choice("about"), MenuChoice::NotOurs);
         assert_eq!(menu_choice(""), MenuChoice::NotOurs);
     }

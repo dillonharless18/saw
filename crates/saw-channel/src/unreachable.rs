@@ -8,7 +8,8 @@ use rmcp::{ErrorData, RoleServer, ServerHandler};
 use saw_mcp::{VERSIONS, saw_info, tools};
 
 pub const UNREACHABLE: &str = "SAW cannot be reached: either SAW is not open, or \"Let AI Apps Connect\" is off in SAW's \
-Edit menu. Nothing was read or changed. Ask the user to open SAW and turn on Let AI Apps Connect, then try again.";
+Edit \u{25b8} Connect an AI App\u{2026}. Nothing was read or changed. Ask the user to open SAW and turn on Let AI Apps \
+Connect there, then try again.";
 
 pub struct Unreachable;
 

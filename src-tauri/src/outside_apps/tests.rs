@@ -12,9 +12,9 @@ fn the_channel_lives_in_the_folder_tauri_gives_this_app() {
 }
 
 #[test]
-fn the_switch_is_named_as_the_helper_tells_the_model_to_find_it() {
-    assert_eq!((MENU_ID, MENU_TEXT, EDIT_MENU_TITLE), ("letAiAppsConnect", "Let AI Apps Connect", "Edit"));
-    assert!(saw_channel::UNREACHABLE.contains("\"Let AI Apps Connect\" is off in SAW's Edit menu"));
+fn the_page_is_where_the_helper_tells_the_model_the_switch_is() {
+    assert_eq!((MENU_ID, MENU_TEXT, EDIT_MENU_TITLE), ("connectAnAiApp", "Connect an AI App\u{2026}", "Edit"));
+    assert!(saw_channel::UNREACHABLE.contains("\"Let AI Apps Connect\" is off in SAW's Edit \u{25b8} Connect an AI App\u{2026}"));
 }
 
 #[test]

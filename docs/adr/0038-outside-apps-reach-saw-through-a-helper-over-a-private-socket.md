@@ -39,8 +39,9 @@ the model should be told which, in words, rather than see a broken tool.
   answers each request left waiting: as lost (done or not, unknown) when
   SAW went away, as unreachable when the stand-in held it. The helper's
   core (`relay`) is pure; its shell does the I/O.
-- **The on-switch is SAW's listening.** "Let AI Apps Connect", a check
-  item in the Edit menu kept in `settings.json`, starts off (plan
+- **The on-switch is SAW's listening.** "Let AI Apps Connect", a switch
+  on the Connect an AI App page (Edit ▸ Connect an AI App…, mcp-native
+  11) kept in `settings.json`, starts off (plan
   decision 13). On, SAW binds the socket and serves each connection with
   its own `SawMcp` over the open project. Off, SAW drops the listener,
   every live connection with it, and removes the socket file. A socket
@@ -50,7 +51,11 @@ the model should be told which, in words, rather than see a broken tool.
   link, `saw-mcp-helper` in the same folder, that SAW points at the
   helper beside itself at every launch. An update in place keeps the
   path; a move is followed at the next launch. Outside apps are given
-  the link's path.
+  the link's path: the Connect page shows it in a line for Claude Code
+  and a snippet for other apps, and installs a Claude Desktop extension
+  (`SAW.mcpb`, written into the same folder when asked) whose launcher
+  script runs the link. The extension carries no copy of the helper, so
+  SAW's updates reach Claude Desktop without reinstalling it.
 - **The agent follows the open project** (plan decision 6, provisional).
   The shell numbers each project it opens; each connection remembers the
   number it last answered under. After a change, a read starts with a
@@ -63,8 +68,8 @@ the model should be told which, in words, rather than see a broken tool.
   announces. That name is a label, not proof of who the app is: the
   switch and the user's yes are the lock. The tool list and the
   instructions stay open, since they carry nothing of the project. The
-  apps allowed are kept in `settings.json` and listed in the Edit menu,
-  where choosing one takes its permission back.
+  apps allowed are kept in `settings.json` and listed on the Connect
+  page, where Take Back takes an app's permission back.
 
 ## Consequences
 

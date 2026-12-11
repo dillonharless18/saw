@@ -35,6 +35,7 @@ import {
 import { BarsField } from "./BarsField";
 import { messageOf } from "./errors";
 import { NewProjectDialog } from "./NewProjectDialog";
+import { ConnectAiAppDialog } from "./connect/ConnectAiAppDialog";
 import { KeyPicker } from "./KeyPicker";
 import { KeyboardStatus } from "./KeyboardStatus";
 import { keyPressFromAPlugin, keyPressOf, textIsSelectedOnPage } from "./keyPress";
@@ -358,6 +359,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [dragEffect, setDragEffect] = useState<DragEffect | null>(null);
   const [acceptedProposals, setAcceptedProposals] = useState<AcceptedProposal[]>([]);
   const [creating, setCreating] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [projectsOpened, setProjectsOpened] = useState(0);
   const [claudeBusy, setClaudeBusy] = useState(false);
@@ -537,7 +539,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const chooseFromFileMenu = useRef((_item: FileMenuItem) => {});
   chooseFromFileMenu.current = (item) => {
-    if (leaving || creating) return;
+    if (leaving || creating || connecting) return;
     const choices: Record<FileMenuItem, () => void> = {
       new: openNewDialog,
       open,
@@ -549,6 +551,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     choices[item]?.();
   };
   useEffect(() => bridge.onFileMenu((item) => chooseFromFileMenu.current(item)), [bridge]);
+  useEffect(() => bridge.onConnectAnAiApp(() => setConnecting(true)), [bridge]);
   useEffect(
     () =>
       bridge.onExportFinished((finished) => {
@@ -1289,6 +1292,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       keepProposal: () => discardAnswer?.(false),
       cancelLeaving,
       closeNewDialog: () => setCreating(false),
+      closeConnectPage: () => setConnecting(false),
       newProject: () => openNewDialog(),
       save: ({ saveAs }) => save(saveAs),
       open: () => open(),
@@ -1340,6 +1344,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         leaving: leaving !== null,
         savingToLeave,
         creating,
+        connecting,
         opening,
         selected: selection.length,
         chosenNotes,
@@ -1389,6 +1394,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     pickVariation,
     fit,
     creating,
+    connecting,
     leaving,
     cancelLeaving,
     savingToLeave,
@@ -1410,7 +1416,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const selectedNotes = whereDraggedTo(chosenNotes, dragEffect?.landedNotes);
 
-  const dialogIsUp = creating || leaving !== null || discardAnswer !== null || saveFirstAnswer !== null || includeSilentAnswer !== null;
+  const dialogIsUp = creating || connecting || leaving !== null || discardAnswer !== null || saveFirstAnswer !== null || includeSilentAnswer !== null;
 
   return (
     <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>
@@ -1587,6 +1593,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onCancel={() => opening || setCreating(false)}
         />
       )}
+      {connecting && !leaving && <ConnectAiAppDialog bridge={bridge} onClose={() => setConnecting(false)} />}
       {saveFirstAnswer && <SaveFirstDialog onSave={() => saveFirstAnswer(true)} onCancel={() => saveFirstAnswer(false)} />}
       {includeSilentAnswer && (
         <ExportSilentDialog count={silentCount} onLeaveOut={() => includeSilentAnswer(false)} onInclude={() => includeSilentAnswer(true)} />

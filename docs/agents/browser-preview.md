@@ -26,6 +26,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `new-project` | The New project dialog, opened from the File menu, over the song. |
 | `effects` | The song with Keys showing, through three effects: two the scan found, and one missing. |
 | `settings-card` | A new project after asking Claude for three changes in one turn: one "Project changed" card listing them. |
+| `connect-an-app` | The Connect an AI App page, opened from the Edit menu over the song: the switch on, Claude Desktop connected and Cursor allowed. |
 | `plugins` | The song with Keys playing an instrument plugin the scan found and Pad one that is missing. The "Sound menus" switch turns the name buttons into menus. |
 
 Asking Claude anything after a scene's script gets one fixed reply saying the replies are scripted. No API key and no network are used.

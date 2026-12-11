@@ -632,6 +632,18 @@ export interface EditResult {
   notes: NoteRef[];
 }
 
+export interface AiAppView {
+  name: string;
+  connected: boolean;
+}
+
+export interface AiAppsView {
+  on: boolean;
+  notice: string | null;
+  apps: AiAppView[];
+  helper: string | null;
+}
+
 export interface Bridge {
   toggle(): Promise<void>;
   record(trackId: TrackId, countIn: boolean): Promise<RecordAnswer>;
@@ -735,6 +747,12 @@ export interface Bridge {
   onEditorAsked(callback: (asked: EditorAsked) => void): Unsubscribe;
   answerEditor(id: number, answer: EditorAnswer): Promise<void>;
   onOutsideWork(callback: (work: OutsideWork) => void): Unsubscribe;
+  aiApps(): Promise<AiAppsView>;
+  setLettingAiAppsConnect(on: boolean): Promise<AiAppsView>;
+  takeBackAiApp(name: string): Promise<AiAppsView>;
+  installInClaudeDesktop(): Promise<void>;
+  onConnectAnAiApp(callback: () => void): Unsubscribe;
+  onAiAppsChanged(callback: (apps: AiAppsView) => void): Unsubscribe;
 }
 
 export interface RecordedView {
@@ -868,4 +886,10 @@ export const tauriBridge: Bridge = {
   onEditorAsked: (callback) => subscribe<EditorAsked>("editor-asked", callback),
   answerEditor: (id, answer) => invoke<void>("answer_editor", { id, answer }),
   onOutsideWork: (callback) => subscribe<OutsideWork>("outside-work", callback),
+  aiApps: () => invoke<AiAppsView>("ai_apps"),
+  setLettingAiAppsConnect: (on) => invoke<AiAppsView>("set_letting_ai_apps_connect", { on }),
+  takeBackAiApp: (name) => invoke<AiAppsView>("take_back_ai_app", { name }),
+  installInClaudeDesktop: () => invoke<void>("install_in_claude_desktop"),
+  onConnectAnAiApp: (callback) => subscribe("connect-an-ai-app", () => callback()),
+  onAiAppsChanged: (callback) => subscribe<AiAppsView>("ai-apps-changed", callback),
 };

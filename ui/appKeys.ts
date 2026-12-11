@@ -33,6 +33,7 @@ export interface KeyState {
   leaving: boolean;
   savingToLeave: boolean;
   creating: boolean;
+  connecting: boolean;
   opening: boolean;
   selected: number;
   chosenNotes: readonly VelocityNote[];
@@ -51,6 +52,7 @@ export type KeyAction =
   | { type: "keepProposal" }
   | { type: "cancelLeaving" }
   | { type: "closeNewDialog" }
+  | { type: "closeConnectPage" }
   | { type: "newProject" }
   | { type: "save"; saveAs: boolean }
   | { type: "open" }
@@ -167,6 +169,11 @@ const unsavedPromptOwnsKeys: Rule = (press, state) => {
 const newDialogOwnsKeys: Rule = (press, state) => {
   if (!state.creating) return NEXT_RULE;
   return passedOn(press.key === "Escape" && !state.opening ? { type: "closeNewDialog" } : null);
+};
+
+const connectPageOwnsKeys: Rule = (press, state) => {
+  if (!state.connecting) return NEXT_RULE;
+  return passedOn(press.key === "Escape" ? { type: "closeConnectPage" } : null);
 };
 
 const PROJECT_FILE_LETTERS = new Map<string, Rule>([
@@ -346,6 +353,7 @@ const RULES_IN_ORDER: readonly Rule[] = [
   discardPromptOwnsKeys,
   unsavedPromptOwnsKeys,
   newDialogOwnsKeys,
+  connectPageOwnsKeys,
   projectFiles,
   toChat,
   dictate,

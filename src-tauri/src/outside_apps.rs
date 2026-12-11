@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use saw_channel::{Listening, helper_beside, home_folder, link_in, listen, refresh_link, socket_in};
 use saw_core::{Session, storage};
 use saw_mcp::{OpenSession, Opened, SawMcp, serve};
-use tauri::menu::{CheckMenuItem, Menu};
-use tauri::{AppHandle, Manager, Wry};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::{AppHandle, Emitter, Manager, Wry};
 
 use crate::plugin_helpers::{PluginHelpers, the_windows_settled_into};
 use crate::settings::{AppSettings, change_settings_in, settings_file, settings_in};
@@ -15,11 +15,11 @@ use crate::menus::{self, EDIT_MENU_TITLE};
 use crate::{AppState, PageEditor};
 
 mod allowed;
+pub(crate) mod connect;
 
-pub(crate) use allowed::{take_back, taken_back};
-
-pub(crate) const MENU_ID: &str = "letAiAppsConnect";
-const MENU_TEXT: &str = "Let AI Apps Connect";
+pub(crate) const MENU_ID: &str = "connectAnAiApp";
+const MENU_TEXT: &str = "Connect an AI App\u{2026}";
+const CONNECT_CHOSEN: &str = "connect-an-ai-app";
 
 pub(crate) struct OpenProject {
     session: Arc<Mutex<Session>>,
@@ -57,6 +57,8 @@ impl OpenSession for OpenProject {
     }
 }
 
+const NO_HOME: &str = "SAW cannot find the home folder to put its channel in.";
+
 fn switch_on_disk(app: &AppHandle) -> bool {
     settings_file(app).map_or(AppSettings::default().let_ai_apps_connect, |file| settings_in(&file).let_ai_apps_connect)
 }
@@ -70,67 +72,52 @@ fn keep_switch_for_the_next_launch(app: &AppHandle, on: bool) {
     }
 }
 
-pub(crate) fn add_switch(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
-    let item = CheckMenuItem::with_id(app, MENU_ID, MENU_TEXT, true, switch_on_disk(app), None::<&str>)?;
+pub(crate) fn add_connect_item(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
+    let item = MenuItem::with_id(app, MENU_ID, MENU_TEXT, true, None::<&str>)?;
     if let Some(edit) = menus::submenu_titled(menu, EDIT_MENU_TITLE)? {
-        edit.append_items(&[&item, &allowed::allowed_submenu(app)?])?;
+        edit.append_items(&[&PredefinedMenuItem::separator(app)?, &item])?;
     }
     Ok(())
 }
 
-fn switch_item(app: &AppHandle) -> Option<CheckMenuItem<Wry>> {
-    menus::edit_check_item(app, MENU_ID)
-}
-
-pub(crate) fn switch_chosen(app: &AppHandle) {
-    let on = switch_item(app).and_then(|item| item.is_checked().ok()).unwrap_or(false);
-    switch_to(app, on);
-}
-
-fn switch_to(app: &AppHandle, on: bool) {
-    keep_switch_for_the_next_launch(app, on);
-    follow_the_switch(app, on);
+pub(crate) fn connect_chosen(app: &AppHandle) {
+    if let Err(error) = app.emit(CONNECT_CHOSEN, ()) {
+        eprintln!("warning: the Edit menu's {MENU_TEXT} did not reach the window: {error}");
+    }
 }
 
 pub(crate) fn start_as_kept(app: &AppHandle) {
     allowed::start_asking(app);
     refresh_helper_link();
-    if switch_on_disk(app) {
-        follow_the_switch(app, true);
+    if switch_on_disk(app) && let Err(reason) = listening_as_switched(app, true) {
+        eprintln!("warning: AI apps cannot connect: {reason}");
     }
 }
 
-fn follow_the_switch(app: &AppHandle, on: bool) {
-    let listening = listening_as_switched(app, on);
-    if on && !listening {
-        uncheck_the_switch(app);
-    }
+fn switch_to(app: &AppHandle, on: bool) -> Result<(), String> {
+    keep_switch_for_the_next_launch(app, on);
+    listening_as_switched(app, on)
 }
 
-fn uncheck_the_switch(app: &AppHandle) {
-    if let Some(item) = switch_item(app) {
-        let _ = item.set_checked(false);
-    }
+fn listening(app: &AppHandle) -> bool {
+    app.state::<AppState>().outside_apps.lock().unwrap_or_else(PoisonError::into_inner).is_some()
 }
 
-fn listening_as_switched(app: &AppHandle, on: bool) -> bool {
+fn listening_as_switched(app: &AppHandle, on: bool) -> Result<(), String> {
     let state = app.state::<AppState>();
     let mut listening = state.outside_apps.lock().unwrap_or_else(PoisonError::into_inner);
     if !on {
         *listening = None;
-        return false;
+        return Ok(());
     }
     if listening.is_none() {
-        *listening = started(app, &state);
+        *listening = Some(started(app, &state)?);
     }
-    listening.is_some()
+    Ok(())
 }
 
-fn started(app: &AppHandle, state: &AppState) -> Option<Listening> {
-    let Some(folder) = home_folder() else {
-        eprintln!("warning: AI apps cannot connect: SAW cannot find the home folder to put its channel in");
-        return None;
-    };
+fn started(app: &AppHandle, state: &AppState) -> Result<Listening, String> {
+    let folder = home_folder().ok_or_else(|| NO_HOME.to_string())?;
     let open = Arc::new(OpenProject::of(state));
     let keeper = app.state::<allowed::Keeper>().inner().clone();
     let app = app.clone();
@@ -142,9 +129,7 @@ fn started(app: &AppHandle, state: &AppState) -> Option<Listening> {
             }
         }
     };
-    tauri::async_runtime::block_on(listen(&socket_in(&folder), serve_one))
-        .inspect_err(|error| eprintln!("warning: AI apps cannot connect: {error}"))
-        .ok()
+    tauri::async_runtime::block_on(listen(&socket_in(&folder), serve_one)).map_err(|error| error.to_string())
 }
 
 fn refresh_helper_link() {

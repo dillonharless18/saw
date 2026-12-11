@@ -1,4 +1,5 @@
 import type {
+  AiAppsView,
   BarPoint,
   CurvePoint,
   CurveSetting,
@@ -830,6 +831,10 @@ function mixLines({ track, muted, soloed, volumePercent }: MixChange, was: Track
   ].filter((line) => line !== null);
 }
 
+export const FAKE_HELPER = "/Users/ada/Library/Application Support/com.saw.app/saw-mcp-helper";
+
+export const NO_AI_APPS: AiAppsView = { on: false, notice: null, apps: [], helper: FAKE_HELPER };
+
 export function createFakeBridge(project: ProjectView = emptyProject) {
   let transport: TransportView = { playing: false, recording: false, countInBeat: null };
   let afterSteps = project;
@@ -1655,6 +1660,38 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async outsideSets(app: string, settings: ProjectSettings): Promise<void> {
       const { step, changes, project: view } = await fake.setProject(settings);
       fake.emitOutsideWork({ ...NO_OUTSIDE_WORK, app, settings: [{ step, changes }], project: view });
+    },
+    aiAppsNow: NO_AI_APPS,
+    refuseListening: null as string | null,
+    async aiApps(): Promise<AiAppsView> {
+      return fake.aiAppsNow;
+    },
+    async setLettingAiAppsConnect(on: boolean): Promise<AiAppsView> {
+      const refused = on ? fake.refuseListening : null;
+      fake.aiAppsNow = { ...fake.aiAppsNow, on: on && refused === null, notice: null };
+      return { ...fake.aiAppsNow, notice: refused };
+    },
+    async takeBackAiApp(name: string): Promise<AiAppsView> {
+      fake.aiAppsNow = { ...fake.aiAppsNow, apps: fake.aiAppsNow.apps.filter((app) => app.name !== name) };
+      return fake.aiAppsNow;
+    },
+    installs: 0,
+    refuseInstall: null as string | null,
+    async installInClaudeDesktop(): Promise<void> {
+      if (fake.refuseInstall !== null) throw fake.refuseInstall;
+      fake.installs += 1;
+    },
+    chooseConnectFromMenu: () => {},
+    onConnectAnAiApp: listenedBy<void>((emit) => {
+      fake.chooseConnectFromMenu = emit;
+    }),
+    emitAiAppsChanged: (_apps: AiAppsView) => {},
+    onAiAppsChanged: listenedBy<AiAppsView>((emit) => {
+      fake.emitAiAppsChanged = emit;
+    }),
+    aiAppsChange(apps: AiAppsView) {
+      fake.aiAppsNow = apps;
+      fake.emitAiAppsChanged(apps);
     },
   } satisfies Bridge & Record<string, unknown>;
   heedingWhetherTheMusicIsUnsaved(fake);

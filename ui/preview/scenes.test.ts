@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { SCENE_NAMES, sceneNamed } from "./scenes";
 
 describe("the preview's scenes", () => {
-  it("covers the screens critique 01 judged, apart from the macOS export panel, a track's effects, a turn of settings changes and tracks playing plugins", () => {
-    expect(SCENE_NAMES).toEqual(["empty", "tracks", "piano-roll", "mix", "proposal", "thinking", "settings", "new-project", "effects", "plugins", "settings-card"]);
+  it("covers the screens critique 01 judged, apart from the macOS export panel, a track's effects, a turn of settings changes, tracks playing plugins and the Connect page", () => {
+    expect(SCENE_NAMES).toEqual(["empty", "tracks", "piano-roll", "mix", "proposal", "thinking", "settings", "new-project", "effects", "plugins", "settings-card", "connect-an-app"]);
   });
 
   it("puts Keys on a plugin the scan found and Pad on one that is missing, in plugins", () => {

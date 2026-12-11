@@ -1,9 +1,13 @@
-import type { FileMenuItem, NoteView, PluginsView, ProjectView, ProposalPart, ProposedNote, TrackView } from "../bridge";
+import type { AiAppsView, FileMenuItem, NoteView, PluginsView, ProjectView, ProposalPart, ProposedNote, TrackView } from "../bridge";
 import type { ToolCall } from "../model/provider";
-import { clipOverBars, emptyProject, track } from "../testing/fakeBridge";
+import { clipOverBars, emptyProject, NO_AI_APPS, track } from "../testing/fakeBridge";
 import { asks, says, stalls, type Script } from "../testing/scriptedProvider";
 
-export type Opening = { type: "none" } | { type: "ask"; question: string; shows: string } | { type: "fileMenu"; item: FileMenuItem };
+export type Opening =
+  | { type: "none" }
+  | { type: "ask"; question: string; shows: string }
+  | { type: "fileMenu"; item: FileMenuItem }
+  | { type: "connectPage" };
 
 export interface Scene {
   name: string;
@@ -13,6 +17,7 @@ export interface Scene {
   proposal: Omit<ProposalPart, "trackId"> | null;
   opening: Opening;
   plugins: PluginsView;
+  aiApps: AiAppsView;
 }
 
 const BEAT = emptyProject.ticksPerBeat;
@@ -199,6 +204,7 @@ const sceneOf = (name: string, project: ProjectView, rest: Partial<Omit<Scene, "
   proposal: null,
   opening: NO_OPENING,
   plugins: NO_PLUGINS,
+  aiApps: NO_AI_APPS,
   ...rest,
 });
 
@@ -213,6 +219,15 @@ const PLAYING_PLUGINS: TrackView[] = SONG_TRACKS.map((shown) =>
   shown.id === KEYS ? { ...shown, plugin: INSTRUMENT.id } : shown.id === PAD_TRACK ? { ...shown, plugin: INSTRUMENT_NOT_INSTALLED } : shown,
 );
 const KEYS_THROUGH_EFFECTS: TrackView[] = SONG_TRACKS.map((shown) => (shown.id === KEYS ? { ...shown, effects: [LOWPASS.id, DELAY.id, NOT_INSTALLED] } : shown));
+
+const TWO_APPS_ALLOWED: AiAppsView = {
+  ...NO_AI_APPS,
+  on: true,
+  apps: [
+    { name: "Claude Desktop", connected: true },
+    { name: "Cursor", connected: false },
+  ],
+};
 
 const SCENES: Record<string, () => Scene> = {
   empty: () => sceneOf("empty", newProject),
@@ -239,6 +254,7 @@ const SCENES: Record<string, () => Scene> = {
       scripts: [asks(setProject("preview-length", { length_bars: 8 }), setProject("preview-tempo", { tempo_bpm: 96 }), renameSynth), says(SETTINGS_SAID)],
       opening: { type: "ask", question: SETTINGS_ASKED, shows: SETTINGS_SAID },
     }),
+  "connect-an-app": () => sceneOf("connect-an-app", song(KEYS), { opening: { type: "connectPage" }, aiApps: TWO_APPS_ALLOWED }),
 };
 
 export const SCENE_NAMES: readonly string[] = Object.keys(SCENES);

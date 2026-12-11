@@ -1254,6 +1254,10 @@ impl fmt::Display for MixError {
 
 impl std::error::Error for MixError {}
 
+fn plays_card(track: &str, now: &str, it_played: &str) -> String {
+    format!("The track {} plays {now} (it played {it_played})", quoted_name(track))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum TrackChange<'a> {
     Add { name: Option<&'a str>, sound: &'a str },
@@ -2132,7 +2136,7 @@ impl Session {
         let now = sound_called(word)?;
         Ok(CardedStep {
             command: Command::SetTrackSound { track: was.id, sound: now },
-            lines: vec![format!("The track {} plays {} (it played {})", quoted_name(name), now.track_name(), it_played.track_name())],
+            lines: vec![plays_card(name, now.track_name(), it_played.track_name())],
         })
     }
 

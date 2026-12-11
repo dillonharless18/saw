@@ -5,7 +5,7 @@ use std::time::Duration;
 use saw_core::{Command, PluginRef, Project, Session, Track, TrackId};
 use saw_engine::{Effect, EngineHandle, Instrument, NoteEvent, PlayingThrough, Stereo};
 use saw_plugin_host::link::Helper;
-use saw_plugin_host::{Deadline, Found, Reply, Request};
+use saw_plugin_host::{Deadline, Found, Pressed, Reply, Request};
 
 use crate::effect_helpers::{EffectHelpers, effects_of};
 use crate::plugin_helper::{EffectInAHelper, InAHelper, asked, asked_within, effect_started_with_state, started_with_state};
@@ -281,6 +281,19 @@ impl PluginHelpers {
         }
         edits.extend(self.effects.window_edits());
         edits
+    }
+
+    pub fn window_keys(&mut self) -> Vec<Pressed> {
+        let mut keys: Vec<Pressed> = self.running_helpers().flat_map(Helper::keys).collect();
+        keys.extend(self.effects.window_keys());
+        keys
+    }
+
+    fn running_helpers(&mut self) -> impl Iterator<Item = &mut Helper> {
+        self.kept.iter_mut().filter_map(|kept| match &mut kept.helping {
+            Helping::Running { helper, .. } => Some(helper),
+            Helping::NotStarted(_) => None,
+        })
     }
 
     pub fn settle(&mut self) -> Vec<Command> {

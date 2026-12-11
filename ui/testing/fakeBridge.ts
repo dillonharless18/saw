@@ -41,6 +41,7 @@ import type {
   NoteRef,
   OutsideWork,
   ProjectSettings,
+  PluginKey,
   ProjectView,
   MicHeardView,
   RecordAnswer,
@@ -1134,6 +1135,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     editInPlugin: (_project: ProjectView) => {},
     onPluginEdited: listenedBy<ProjectView>((emit) => {
       fake.editInPlugin = emit;
+    }),
+    pressInPlugin: (_key: PluginKey) => {},
+    onPluginKey: listenedBy<PluginKey>((emit) => {
+      fake.pressInPlugin = emit;
     }),
     pluginsView: { scanning: false, found: [], effects: [], missing: [], missingEffects: [] } as PluginsView,
     async plugins(): Promise<PluginsView> {

@@ -1,12 +1,13 @@
 use std::time::Instant;
 
+use crate::keys::Pressed;
 use crate::plugin::{BlockTooLong, Frame, NoteAt, Plugin, Refused, Setup};
 use crate::steps::Steps;
 
 const FORMAT_SEPARATOR: char = ':';
 
 pub type Load = fn(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused>;
-pub type Pump = fn();
+pub type Pump = fn() -> Vec<Pressed>;
 
 #[derive(Clone, Copy)]
 pub struct Format {
@@ -15,7 +16,9 @@ pub struct Format {
     pub pump: Pump,
 }
 
-pub fn no_pump() {}
+pub fn no_pump() -> Vec<Pressed> {
+    Vec::new()
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {

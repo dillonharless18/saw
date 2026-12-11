@@ -11,7 +11,8 @@ use super::asker::Asker;
 use super::region::Region;
 use super::serve::READY;
 use crate::host::{Edited, Reply, Request};
-use crate::wire::{edited_from_line, reply_from_line, request_line};
+use crate::keys::Pressed;
+use crate::wire::{edited_from_line, pressed_from_line, reply_from_line, request_line};
 
 static STARTED: AtomicU32 = AtomicU32::new(0);
 
@@ -20,6 +21,7 @@ pub struct Helper {
     to_it: ChildStdin,
     replies: Receiver<String>,
     edits: Receiver<Edited>,
+    keys: Receiver<Pressed>,
     replies_owed: usize,
     sample_rate: u32,
 }
@@ -27,21 +29,38 @@ pub struct Helper {
 enum Heard {
     Reply(String),
     Edited(Edited),
+    Pressed(Pressed),
 }
 
 fn heard(line: String) -> Heard {
-    match edited_from_line(&line) {
-        Some(edited) => Heard::Edited(edited),
+    if let Some(edited) = edited_from_line(&line) {
+        return Heard::Edited(edited);
+    }
+    match pressed_from_line(&line) {
+        Some(pressed) => Heard::Pressed(pressed),
         None => Heard::Reply(line),
     }
 }
 
-fn sorted(from_it: ChildStdout, replies: &Sender<String>, edits: &Sender<Edited>) {
+struct Sorted {
+    replies: Sender<String>,
+    edits: Sender<Edited>,
+    keys: Sender<Pressed>,
+}
+
+struct ReadAside {
+    replies: Receiver<String>,
+    edits: Receiver<Edited>,
+    keys: Receiver<Pressed>,
+}
+
+fn sorted(from_it: ChildStdout, to: &Sorted) {
     for line in BufReader::new(from_it).lines() {
         let Ok(line) = line else { return };
         let sent = match heard(line) {
-            Heard::Edited(edited) => edits.send(edited).is_ok(),
-            Heard::Reply(line) => replies.send(line).is_ok(),
+            Heard::Edited(edited) => to.edits.send(edited).is_ok(),
+            Heard::Pressed(pressed) => to.keys.send(pressed).is_ok(),
+            Heard::Reply(line) => to.replies.send(line).is_ok(),
         };
         if !sent {
             return;
@@ -49,11 +68,13 @@ fn sorted(from_it: ChildStdout, replies: &Sender<String>, edits: &Sender<Edited>
     }
 }
 
-fn read_aside(from_it: ChildStdout) -> (Receiver<String>, Receiver<Edited>) {
+fn read_aside(from_it: ChildStdout) -> ReadAside {
     let (send_reply, replies) = mpsc::channel();
     let (send_edit, edits) = mpsc::channel();
-    thread::spawn(move || sorted(from_it, &send_reply, &send_edit));
-    (replies, edits)
+    let (send_key, keys) = mpsc::channel();
+    let to = Sorted { replies: send_reply, edits: send_edit, keys: send_key };
+    thread::spawn(move || sorted(from_it, &to));
+    ReadAside { replies, edits, keys }
 }
 
 fn broken(what: impl Into<String>) -> io::Error {
@@ -93,8 +114,8 @@ impl Helper {
         let started = helper_command(program, &name, sample_rate, log).spawn();
         let helper = started.and_then(|mut child| {
             let (to_it, from_it) = child.stdin.take().zip(child.stdout.take()).ok_or_else(|| broken("the helper's stdin and stdout were not piped"))?;
-            let (replies, edits) = read_aside(from_it);
-            let mut helper = Helper { child, to_it, replies, edits, replies_owed: 0, sample_rate };
+            let ReadAside { replies, edits, keys } = read_aside(from_it);
+            let mut helper = Helper { child, to_it, replies, edits, keys, replies_owed: 0, sample_rate };
             match helper.read_line()?.as_str() {
                 READY => Ok(helper),
                 other => Err(broken(format!("the helper began with {other:?}"))),
@@ -123,6 +144,10 @@ impl Helper {
 
     pub fn edits(&mut self) -> Vec<Edited> {
         self.edits.try_iter().collect()
+    }
+
+    pub fn keys(&mut self) -> Vec<Pressed> {
+        self.keys.try_iter().collect()
     }
 
     pub fn answer_within(&mut self, request: &Request, within: Duration) -> io::Result<Reply> {

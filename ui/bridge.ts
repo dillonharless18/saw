@@ -560,6 +560,17 @@ export interface RepeatView {
 
 export type FileMenuItem = "new" | "open" | "save" | "saveAs" | "exportToLogic" | "importAudio";
 
+export interface PluginKey {
+  key: string;
+  code: string;
+  metaKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+  ctrlKey: boolean;
+  repeat: boolean;
+  typing: boolean;
+}
+
 export type EditCommand =
   | { type: "addNote"; trackId: TrackId; pitch: Pitch; startTick: Tick; durationTicks: Tick; velocity: Velocity }
   | { type: "moveNotes"; notes: NoteRef[]; deltaTicks: Tick; deltaPitch: number }
@@ -651,6 +662,7 @@ export interface Bridge {
   openEffectWindow(trackId: TrackId, place: number): Promise<void>;
   settleBeforeLeaving(): Promise<ProjectView>;
   onPluginEdited(callback: (project: ProjectView) => void): Unsubscribe;
+  onPluginKey(callback: (key: PluginKey) => void): Unsubscribe;
   plugins(): Promise<PluginsView>;
   rescanPlugins(): Promise<PluginsView>;
   onPluginsChanged(callback: (plugins: PluginsView) => void): Unsubscribe;
@@ -782,6 +794,7 @@ export const tauriBridge: Bridge = {
   openEffectWindow: (trackId, place) => invoke<void>("open_effect_window", { track: trackId, place }),
   settleBeforeLeaving: () => invoke<ProjectView>("settle_before_leaving"),
   onPluginEdited: (callback) => subscribe<ProjectView>("plugin-edited", callback),
+  onPluginKey: (callback) => subscribe<PluginKey>("plugin-key", callback),
   plugins: () => invoke<PluginsView>("plugins"),
   rescanPlugins: () => invoke<PluginsView>("rescan_plugins"),
   onPluginsChanged: (callback) => subscribe<PluginsView>("plugins-changed", callback),

@@ -1535,6 +1535,7 @@ pub fn run() {
             keyboard::spawn_keyboard_watcher(app.handle().clone());
             dictating::spawn_dictation_listener(app.handle().clone());
             plugin_tracks::spawn_plugin_watcher(app.handle().clone());
+            plugin_tracks::spawn_plugin_key_watcher(app.handle().clone());
             plugin_tracks::start_scan(app.handle());
             outside_apps::start_as_kept(app.handle());
             Ok(())

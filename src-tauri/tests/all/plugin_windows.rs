@@ -6,11 +6,12 @@ use saw_engine::{EngineHandle, create_engine};
 use saw_lib::plugin_helpers::{A_HELPER_SETTLES_WITHIN, A_WINDOW_OPENS_WITHIN, HelperStart, PluginHelpers, edits_into};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::fake::STUCK_WINDOW_TAKES;
-use saw_plugin_host::{Deadline, Reply, Request, WINDOWS_OUT_OF_SIGHT};
+use saw_plugin_host::{Deadline, Pressed, Reply, Request, WINDOWS_OUT_OF_SIGHT};
 
 use crate::common::{SAMPLE_RATE, project_playing, the_helper};
 
 const FAKE_KNOB: &str = "fake:knob";
+const FAKE_TYPIST: &str = "fake:typist";
 const AU_DELAY: &str = "au:aufx:dely:appl";
 const DLS_MUSIC_DEVICE: &str = "au:aumu:dls :appl";
 const FULL: [u8; 4] = 1.0f32.to_le_bytes();
@@ -200,4 +201,21 @@ fn a_plugin_whose_window_hangs_holds_up_neither_its_opening_nor_a_save_for_long(
 
     std::thread::sleep(STUCK_WINDOW_TAKES);
     assert_eq!(open.helper_state(), FULL, "the helper is in step again once it has caught up");
+}
+
+fn pressed(key: &str, code: &str, meta: bool) -> Pressed {
+    Pressed { key: key.to_string(), code: code.to_string(), meta, shift: false, alt: false, ctrl: false, repeat: false, typing: false }
+}
+
+#[test]
+fn space_and_a_command_chord_in_a_plugins_window_come_back_to_saw_and_a_plain_letter_does_not() {
+    let (session, track) = a_saved_session_playing_through(FAKE_TYPIST, &[]);
+    let mut open = followed(session, track);
+    open.window_turned();
+    let until = Instant::now() + LONG_ENOUGH_FOR_A_BUSY_MACHINE;
+    let mut keys = Vec::new();
+    while keys.len() < 2 && Instant::now() < until {
+        keys.extend(open.helpers.window_keys());
+    }
+    assert_eq!(keys, vec![pressed(" ", "Space", false), pressed("s", "Unidentified", true)]);
 }

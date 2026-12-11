@@ -1,6 +1,7 @@
 use std::fmt::Write;
 
 use crate::host::{Edited, Reply, Request};
+use crate::keys::Pressed;
 use crate::plugin::{NoteAt, NoteEvent, Refused};
 
 const OFF: u32 = 0;
@@ -38,6 +39,8 @@ const SETTLE: &str = "settle";
 const WINDOW_OPENED: &str = "window-opened";
 const SETTLED: &str = "settled";
 const EDITED: &str = "edited";
+const PRESSED: &str = "pressed";
+const FLAGS: usize = 6;
 const LOADED: &str = "loaded";
 const STATE: &str = "state";
 const STATE_SET: &str = "state-set";
@@ -137,4 +140,30 @@ pub fn edited_from_line(line: &str) -> Option<Edited> {
     let mut parts = rest.splitn(3, ' ');
     let (latency, tail, state) = (parts.next()?, parts.next()?, parts.next().unwrap_or(""));
     Some(Edited { state: bytes_of(state).ok()?, latency_frames: latency.parse().ok()?, tail_frames: tail.parse().ok()? })
+}
+
+fn flag(on: bool) -> char {
+    if on { '1' } else { '0' }
+}
+
+fn flags_of(text: &str) -> Option<[bool; FLAGS]> {
+    let flags: Vec<bool> = text.chars().map(|c| match c {
+        '1' => Some(true),
+        '0' => Some(false),
+        _ => None,
+    }).collect::<Option<_>>()?;
+    flags.try_into().ok()
+}
+
+pub fn pressed_line(pressed: &Pressed) -> String {
+    let flags: String = [pressed.meta, pressed.shift, pressed.alt, pressed.ctrl, pressed.repeat, pressed.typing].into_iter().map(flag).collect();
+    format!("{PRESSED} {flags} {} {}", pressed.code, on_one_line(&pressed.key))
+}
+
+pub fn pressed_from_line(line: &str) -> Option<Pressed> {
+    let (PRESSED, rest) = word_and_rest(line) else { return None };
+    let (flags, rest) = rest.split_once(' ')?;
+    let (code, key) = rest.split_once(' ')?;
+    let [meta, shift, alt, ctrl, repeat, typing] = flags_of(flags)?;
+    (!code.is_empty() && !key.is_empty()).then(|| Pressed { key: key.to_string(), code: code.to_string(), meta, shift, alt, ctrl, repeat, typing })
 }

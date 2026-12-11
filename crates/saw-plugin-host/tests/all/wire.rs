@@ -1,4 +1,4 @@
-use saw_plugin_host::{Edited, NoteAt, NoteEvent, Reply, Request, edited_from_line, edited_line, note_from_words, note_words, reply_from_line, reply_line, request_from_line, request_line};
+use saw_plugin_host::{Edited, NoteAt, NoteEvent, Pressed, Reply, Request, edited_from_line, edited_line, note_from_words, note_words, pressed_from_line, pressed_line, reply_from_line, reply_line, request_from_line, request_line};
 
 #[test]
 fn a_note_packed_into_words_unpacks_to_itself() {
@@ -100,4 +100,24 @@ fn a_reply_is_no_edit() {
 fn a_window_title_over_two_lines_is_sent_as_one() {
     let line = request_line(&Request::OpenWindow { title: "Lead\nsynth".to_string() });
     assert_eq!(request_from_line(&line), Ok(Request::OpenWindow { title: "Lead synth".to_string() }));
+}
+
+#[test]
+fn a_press_written_as_a_line_reads_back_the_same_and_is_no_reply_or_edit() {
+    let space = Pressed { key: " ".to_string(), code: "Space".to_string(), meta: false, shift: false, alt: false, ctrl: false, repeat: true, typing: false };
+    let save_as = Pressed { key: "s".to_string(), code: "Unidentified".to_string(), meta: true, shift: true, alt: true, ctrl: true, repeat: false, typing: true };
+    for pressed in [space, save_as] {
+        let line = pressed_line(&pressed);
+        assert_eq!(pressed_from_line(&line), Some(pressed));
+        assert!(reply_from_line(&line).is_err(), "{line:?}");
+        assert_eq!(edited_from_line(&line), None);
+    }
+}
+
+#[test]
+fn a_reply_or_a_broken_line_is_no_press() {
+    assert_eq!(pressed_from_line(&reply_line(&Reply::Settled)), None);
+    assert_eq!(pressed_from_line("pressed 10000 Space  "), None);
+    assert_eq!(pressed_from_line("pressed 1000002 Space s"), None);
+    assert_eq!(pressed_from_line("pressed 100000 Space"), None);
 }

@@ -3,7 +3,7 @@ use std::io;
 use saw_core::{Command, PluginRef, Project, Track, TrackId};
 use saw_engine::{Effect, EngineHandle};
 use saw_plugin_host::link::Helper;
-use saw_plugin_host::{Found, Reply, Request};
+use saw_plugin_host::{Found, Pressed, Reply, Request};
 
 use crate::plugin_helper::{asked, asked_within};
 use crate::plugin_helpers::{A_HELPER_SETTLES_WITHIN, A_WINDOW_OPENS_WITHIN, HelperChanges, HelperStart, PluginNotice};
@@ -190,6 +190,10 @@ impl EffectHelpers {
             }
         }
         edits
+    }
+
+    pub fn window_keys(&mut self) -> Vec<Pressed> {
+        self.running().flat_map(Helper::keys).collect()
     }
 
     pub fn settle(&mut self) {

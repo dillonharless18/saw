@@ -6,6 +6,7 @@ mod deadline;
 pub mod fake;
 mod found;
 mod host;
+mod keys;
 #[cfg(target_os = "macos")]
 pub mod link;
 mod plugin;
@@ -15,7 +16,8 @@ mod wire;
 
 pub use deadline::Deadline;
 pub use found::{Found, PluginKind};
+pub use keys::{KeyDown, Pressed, SPACE_KEY_CODE, sent_to_saw};
 pub use host::{Edited, Format, Host, Load, Pump, Reply, Request, no_pump};
 pub use steps::{Edit, QUIET_CLOSES_A_STEP, Steps};
 pub use plugin::{WINDOWS_OUT_OF_SIGHT, BlockTooLong, Frame, NoteAt, NoteEvent, Plugin, Preset, Refused, Setup, no_sounds_of_its_own, preset_numbered};
-pub use wire::{edited_from_line, edited_line, note_from_words, note_words, reply_from_line, reply_line, request_from_line, request_line};
+pub use wire::{edited_from_line, edited_line, note_from_words, note_words, pressed_from_line, pressed_line, reply_from_line, reply_line, request_from_line, request_line};

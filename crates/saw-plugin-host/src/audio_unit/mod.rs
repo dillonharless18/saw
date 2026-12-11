@@ -9,7 +9,7 @@ mod window;
 pub use codes::{ComponentCodes, code_text, codes_of, deinterleave, four_char_code, frames_of, interleave, midi_of, offset_within};
 pub use finding::{found_as, id_of, installed, kind_of, maker_and_name};
 pub use unit::AudioUnitPlugin;
-pub use window::pump;
+pub use window::{key_down_in, pump};
 
 use crate::host::Format;
 use crate::plugin::{Plugin, Refused, Setup};

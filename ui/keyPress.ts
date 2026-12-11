@@ -1,4 +1,5 @@
 import type { KeyPress, KeyTarget } from "./appKeys";
+import type { PluginKey } from "./bridge";
 
 const NON_TEXT_INPUTS = ["button", "checkbox", "radio", "range", "submit", "reset"];
 
@@ -36,4 +37,8 @@ export function keyPressOf(event: KeyboardEvent): KeyPress {
 export function textIsSelectedOnPage(): boolean {
   const selected = window.getSelection();
   return selected !== null && !selected.isCollapsed;
+}
+
+export function keyPressFromAPlugin({ typing, ...pressed }: PluginKey): KeyPress {
+  return { ...pressed, target: { textEntry: typing, control: false, keyedControl: false } };
 }

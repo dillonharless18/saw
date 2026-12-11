@@ -4,7 +4,7 @@ use std::thread;
 use std::time::Duration;
 
 use saw_core::TrackId;
-use saw_plugin_host::{Deadline, Found};
+use saw_plugin_host::{Deadline, Found, Pressed};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -15,7 +15,9 @@ use crate::{AppState, ProjectView, lock, play_session, track_of};
 const PLUGIN_STOPPED: &str = "plugin-stopped";
 const PLUGIN_EDITED: &str = "plugin-edited";
 const PLUGINS_CHANGED: &str = "plugins-changed";
+const PLUGIN_KEY: &str = "plugin-key";
 const WATCHED_EVERY: Duration = Duration::from_millis(250);
+const KEYS_WATCHED_EVERY: Duration = Duration::from_millis(10);
 pub(crate) const HELPER_PROGRAM: &str = "saw-plugin-helper";
 const LONG_ENOUGH_FOR_A_PLUGIN_RENDERING_OFFLINE: Duration = Duration::from_secs(2);
 
@@ -45,6 +47,34 @@ struct PluginStoppedView {
 impl From<PluginNotice> for PluginStoppedView {
     fn from(notice: PluginNotice) -> Self {
         PluginStoppedView { track: notice.track.0, notice: notice.words }
+    }
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct PluginKeyView {
+    key: String,
+    code: String,
+    meta_key: bool,
+    shift_key: bool,
+    alt_key: bool,
+    ctrl_key: bool,
+    repeat: bool,
+    typing: bool,
+}
+
+impl From<Pressed> for PluginKeyView {
+    fn from(pressed: Pressed) -> Self {
+        PluginKeyView {
+            key: pressed.key,
+            code: pressed.code,
+            meta_key: pressed.meta,
+            shift_key: pressed.shift,
+            alt_key: pressed.alt,
+            ctrl_key: pressed.ctrl,
+            repeat: pressed.repeat,
+            typing: pressed.typing,
+        }
     }
 }
 
@@ -173,6 +203,24 @@ pub(crate) fn spawn_plugin_watcher(app: AppHandle) {
     });
 }
 
+fn keys_now(state: &AppState) -> Result<Vec<Pressed>, String> {
+    Ok(lock(&state.plugins, "plugins")?.window_keys())
+}
+
+pub(crate) fn spawn_plugin_key_watcher(app: AppHandle) {
+    thread::spawn(move || {
+        loop {
+            thread::sleep(KEYS_WATCHED_EVERY);
+            let Ok(keys) = keys_now(&app.state::<AppState>()) else { return };
+            for pressed in keys {
+                if let Err(error) = app.emit(PLUGIN_KEY, PluginKeyView::from(pressed)) {
+                    eprintln!("a key pressed in a plugin's window did not reach the page: {error}");
+                }
+            }
+        }
+    });
+}
+
 #[tauri::command]
 pub(crate) fn open_plugin_window(state: tauri::State<'_, AppState>, track: u32) -> Result<(), String> {
     let track = TrackId(track);
@@ -227,6 +275,15 @@ mod tests {
     fn with_no_helper_to_start(state: &AppState) {
         let start = HelperStart { program: PathBuf::from("/no/such/saw-plugin-helper"), sample_rate: RATE, deadline: Deadline::HalfTheRun };
         *state.plugins.lock().unwrap() = PluginHelpers::new(start);
+    }
+
+    #[test]
+    fn a_key_from_a_plugin_reaches_the_page_named_as_a_browser_names_a_key() {
+        let pressed = Pressed { key: "s".to_string(), code: "Unidentified".to_string(), meta: true, shift: true, alt: false, ctrl: false, repeat: false, typing: true };
+        assert_eq!(
+            page_json(PluginKeyView::from(pressed)),
+            serde_json::json!({ "key": "s", "code": "Unidentified", "metaKey": true, "shiftKey": true, "altKey": false, "ctrlKey": false, "repeat": false, "typing": true })
+        );
     }
 
     #[test]

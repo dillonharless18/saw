@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { keyOutcome, runKeyAction, TOOLBAR_KEYS, withKey, type KeyHandlers } from "./appKeys";
+import { keyOutcome, runKeyAction, TOOLBAR_KEYS, withKey, type KeyHandlers, type KeyPress } from "./appKeys";
 import { clipOnTrack, clipsOf, emptyClipOver, noteStep, oneEditOfNotes, splitAtThePlayhead } from "./clipCommands";
 import {
   anyStartsFrom,
@@ -37,7 +37,7 @@ import { messageOf } from "./errors";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { KeyPicker } from "./KeyPicker";
 import { KeyboardStatus } from "./KeyboardStatus";
-import { keyPressOf, textIsSelectedOnPage } from "./keyPress";
+import { keyPressFromAPlugin, keyPressOf, textIsSelectedOnPage } from "./keyPress";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
 import { pluginPicked, soundPicked, type SoundChoice } from "./soundMenu";
@@ -101,6 +101,7 @@ import {
   type AudioPicked,
   type EditCommand,
   type FileMenuItem,
+  type PluginKey,
   type ScaleInfo,
   type Sound,
   type TrackSetting,
@@ -566,6 +567,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge],
   );
   useEffect(() => bridge.onPluginEdited(setWhole), [bridge]);
+  const pressedInAPlugin = useRef<(key: PluginKey) => void>(() => {});
+  useEffect(() => bridge.onPluginKey((key) => pressedInAPlugin.current(key)), [bridge]);
   useEffect(() => {
     let changedSince = false;
     const unsubscribe = bridge.onPluginsChanged((changed) => {
@@ -1326,8 +1329,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       toggleMetronome,
       record: () => record(),
     };
-    function onKeyDown(event: KeyboardEvent) {
-      const { preventDefault, action } = keyOutcome(keyPressOf(event), {
+    function outcomeOf(press: KeyPress) {
+      const { preventDefault, action } = keyOutcome(press, {
         askingToDiscard: discardAnswer !== null,
         leaving: leaving !== null,
         savingToLeave,
@@ -1344,9 +1347,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         clipSelected: selectedClip !== null,
         recording: takeUnderway,
       });
-      if (preventDefault) event.preventDefault();
       if (action) runKeyAction(handlers, action);
+      return preventDefault;
     }
+    function onKeyDown(event: KeyboardEvent) {
+      if (outcomeOf(keyPressOf(event))) event.preventDefault();
+    }
+    pressedInAPlugin.current = (key) => outcomeOf(keyPressFromAPlugin(key));
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [

@@ -1,16 +1,18 @@
 use std::f32::consts::TAU;
 use std::io::{self, Write};
+use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
 use crate::host::Format;
+use crate::keys::{KeyDown, Pressed, SPACE_KEY_CODE, sent_to_saw};
 use crate::plugin::{Frame, NoteAt, NoteEvent, Plugin, Preset, Refused, Setup, preset_numbered};
 use crate::steps::Edit;
 
 pub const FORMAT: Format = Format {
     prefix: "fake",
     load,
-    pump: crate::host::no_pump,
+    pump,
 };
 
 const TONE: &str = "tone";
@@ -26,6 +28,9 @@ const BRITTLE: &str = "brittle";
 const LAGGING: &str = "lagging";
 const CHATTY: &str = "chatty";
 const SOUNDS: &str = "sounds";
+const TYPIST: &str = "typist";
+const S_KEY_CODE: u16 = 1;
+const K_KEY_CODE: u16 = 40;
 const SOUNDS_LISTED: [(&str, f32); 3] = [("Full", FULL_LEVEL), ("Soft", 0.5), ("Whisper", 0.125)];
 pub const CHATTY_SAYS_AS_IT_LOADS: &str = "initializing the chatty fake";
 pub const CHATTY_SAYS_AS_IT_RENDERS: &str = "the chatty fake rendered a block";
@@ -59,11 +64,12 @@ fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
         LAGGING => Ok(Box::new(Lagging::by(LAGGING_AT_FIRST_FRAMES as usize))),
         CHATTY => Ok(Box::new(Chatty::loaded(setup))),
         SOUNDS => Ok(Box::new(Sounds { tone: Tone::new(setup), picked: 0, edits: Vec::new() })),
+        TYPIST => Ok(Box::new(Typist { tone: Tone::new(setup) })),
         _ => Err(Refused(format!("the fake format has only {}, not {name:?}", quoted_and_joined(&NAMES)))),
     }
 }
 
-const NAMES: [&str; 12] = [TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY, SOUNDS];
+const NAMES: [&str; 13] = [TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY, SOUNDS, TYPIST];
 
 fn quoted_and_joined(names: &[&str]) -> String {
     let quoted: Vec<String> = names.iter().map(|name| format!("{name:?}")).collect();
@@ -617,6 +623,56 @@ impl Plugin for Sounds {
         self.picked = at;
         self.tone.level = SOUNDS_LISTED[at].1;
         self.edits.push(Edit::Replaced);
+        Ok(())
+    }
+}
+
+static KEYS_DOWN_IN_ITS_WINDOW: Mutex<Vec<KeyDown>> = Mutex::new(Vec::new());
+
+fn pump() -> Vec<Pressed> {
+    let keys_down = std::mem::take(&mut *KEYS_DOWN_IN_ITS_WINDOW.lock().unwrap_or_else(PoisonError::into_inner));
+    keys_down.iter().filter_map(|down| sent_to_saw(down, false)).collect()
+}
+
+fn key_down(key: &str, key_code: u16, command: bool) -> KeyDown {
+    KeyDown { key: key.to_string(), key_code, command, shift: false, option: false, control: false, repeat: false }
+}
+
+fn typist_presses() -> [KeyDown; 3] {
+    [key_down(" ", SPACE_KEY_CODE, false), key_down("k", K_KEY_CODE, false), key_down("s", S_KEY_CODE, true)]
+}
+
+struct Typist {
+    tone: Tone,
+}
+
+impl Plugin for Typist {
+    fn render(&mut self, notes: &[NoteAt], audio: &mut [Frame]) {
+        self.tone.render(notes, audio);
+    }
+
+    fn state(&self) -> Result<Vec<u8>, Refused> {
+        self.tone.state()
+    }
+
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
+        self.tone.set_state(state)
+    }
+
+    fn latency_frames(&self) -> u32 {
+        self.tone.latency_frames()
+    }
+
+    fn tail_frames(&self) -> u32 {
+        self.tone.tail_frames()
+    }
+
+    fn reset(&mut self) {
+        self.tone.reset();
+    }
+
+    fn open_window(&mut self, _title: &str) -> Result<(), Refused> {
+        KEYS_DOWN_IN_ITS_WINDOW.lock().unwrap_or_else(PoisonError::into_inner).extend(typist_presses());
         Ok(())
     }
 }

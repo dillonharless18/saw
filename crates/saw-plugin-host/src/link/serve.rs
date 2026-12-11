@@ -12,7 +12,8 @@ use super::region::{MOST_FRAMES, Region};
 use crate::app::launched_as_an_app;
 use crate::host::{Format, Host, Reply, Request};
 use crate::plugin::{Frame, Refused, Setup};
-use crate::wire::{edited_line, reply_line, request_from_line};
+use crate::keys::Pressed;
+use crate::wire::{edited_line, pressed_line, reply_line, request_from_line};
 
 pub(super) const READY: &str = "ready";
 const PUMPED_EVERY: Duration = Duration::from_millis(10);
@@ -105,8 +106,13 @@ fn replied(host: &Mutex<Host>, line: &str, out: &mut impl Write) -> io::Result<(
     writeln!(out, "{}", reply_line(&reply))
 }
 
+fn write_presses(presses: &[Pressed], out: &mut impl Write) -> io::Result<()> {
+    presses.iter().try_for_each(|pressed| writeln!(out, "{}", pressed_line(pressed)))
+}
+
 fn pumped(formats: &[Format], host: &Mutex<Host>, out: &mut impl Write) -> io::Result<()> {
-    formats.iter().for_each(|format| (format.pump)());
+    let presses: Vec<Pressed> = formats.iter().flat_map(|format| (format.pump)()).collect();
+    write_presses(&presses, out)?;
     held(host).tick(Instant::now());
     write_edits(host, out)?;
     out.flush()

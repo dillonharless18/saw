@@ -187,13 +187,22 @@ function TrackName({ track, isShown, isRenaming, onShow, onStartRename, onRename
   );
 }
 
-function TrackHead({ track, isProposed, sounds, plugins, onSound, onGlide, onOpenPlugin, effectActions, ...naming }: TrackHeadProps) {
+type TrackNameLineProps = TrackNameProps & Pick<TrackHeadProps, "isProposed">;
+
+function TrackNameLine({ isProposed, ...naming }: TrackNameLineProps) {
+  return (
+    <div className="track-head">
+      <TrackName {...naming} />
+      {isProposed && <ProposedMark track={naming.track} />}
+    </div>
+  );
+}
+
+type TrackSoundLinesProps = Pick<TrackHeadProps, "track" | "sounds" | "plugins" | "onSound" | "onGlide" | "onOpenPlugin" | "effectActions">;
+
+function TrackSoundLines({ track, sounds, plugins, onSound, onGlide, onOpenPlugin, effectActions }: TrackSoundLinesProps) {
   return (
     <>
-      <div className="track-head">
-        <TrackName track={track} {...naming} />
-        {isProposed && <ProposedMark track={track} />}
-      </div>
       <div className="track-menus">
         <TrackSound track={track} sounds={sounds} plugins={plugins} onSound={onSound} />
         <EffectsMenu track={track} plugins={plugins} onEffect={effectActions.onEffect} />
@@ -513,17 +522,25 @@ function TrackRow({
   ticksPerBar,
   selectedClip,
   onShowClip,
-  ...head
+  isShown,
+  isProposed,
+  onRenamed,
+  onRename,
+  ...sounding
 }: TrackRowProps) {
   return (
     <li className="track-row">
-      <TrackHead
-        {...head}
+      <TrackNameLine
         track={track}
+        isShown={isShown}
+        isProposed={isProposed}
         isRenaming={isRenaming}
         onShow={() => onShow(track.id)}
         onStartRename={onStartRename}
+        onRenamed={onRenamed}
+        onRename={onRename}
       />
+      <TrackSoundLines track={track} {...sounding} />
       <ClipsOverview
         track={track}
         lengthTicks={lengthTicks}

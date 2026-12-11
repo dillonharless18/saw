@@ -74,7 +74,7 @@ impl Voice {
             return Err(NotStarted::NoMicrophone);
         }
         let listening = self.input.open().map_err(NotStarted::Failed)?;
-        self.take = Some(Hum { listening, blocks: Vec::new(), anchors: Vec::new(), refused: false, passes_ended: 0, passes_joined: 0 });
+        self.take = Some(Hum::listening_to(listening));
         Ok(())
     }
 
@@ -118,6 +118,10 @@ impl Voice {
 }
 
 impl Hum {
+    fn listening_to(listening: Listening) -> Self {
+        Self { listening, blocks: Vec::new(), anchors: Vec::new(), refused: false, passes_ended: 0, passes_joined: 0 }
+    }
+
     pub(crate) fn ended(mut self, project: &Project, track: TrackId, sample_rate: u32) -> HumEnded {
         self.blocks.extend(self.listening.read());
         if self.refused {

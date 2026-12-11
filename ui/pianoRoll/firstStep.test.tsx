@@ -1,4 +1,5 @@
-import { act, cleanup, screen } from "@testing-library/react";
+import { act, cleanup, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
@@ -7,6 +8,7 @@ import { createFakeBridge, emptyProject } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { declares } from "../testing/themeRules";
 import { addNoteByHand, GUTTER, low, useFixedRollSize } from "../testing/rollFixture";
+import { asks, createScriptedProvider, says } from "../testing/scriptedProvider";
 import { FIRST_STEP_HINT } from "./firstStep";
 
 beforeEach(useFixedRollSize);
@@ -49,6 +51,29 @@ describe("the first step in an empty piano roll", () => {
 
     await act(async () => bridge.emitRecorded({ project: withANote, leftOut: "" }));
 
+    expect(hint()).toBeNull();
+  });
+
+  it("hides while Claude's proposal adds notes, and stays gone once it is accepted", async () => {
+    const bridge = createFakeBridge(emptyProject);
+    bridge.nextProposal = { range: { startTick: 0, endTick: 3_840 }, removed: [], added: [{ pitch: 50, startTick: 0, durationTicks: 960, velocity: 100 }] };
+    bridge.respondAccept = () => ({ project: withANote, notes: [], accepted: true, variation: null });
+    const writesANote = asks({
+      id: "w1",
+      name: "write_notes",
+      input: { track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 D3 1/4 v100", summary: "A first note." },
+    });
+    const provider = createScriptedProvider(writesANote, says("Here is a first note."));
+    await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByLabelText("Ask Claude"));
+    await user.keyboard("start me off{Enter}");
+    const card = await screen.findByRole("group", { name: "Proposed change" });
+    expect(hint()).toBeNull();
+
+    await user.click(within(card).getByRole("button", { name: "Accept" }));
+    await within(card).findByText(/Accepted/);
     expect(hint()).toBeNull();
   });
 

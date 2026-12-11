@@ -10,7 +10,8 @@ import { clipsWhileMoving } from "./clipMove";
 import { clipsWhileResizing } from "./clipResize";
 import { clipsWhileLooping, loopRoom, repeatNotice, repeatNoticeAt, repeatsOf } from "./clipLoop";
 import { cursorAt } from "./cursor";
-import { FIRST_STEP_HINT, showsFirstStep } from "./firstStep";
+import { showsFirstStep } from "./firstStep";
+import { FirstStepHint } from "./FirstStepHint";
 import { dragEffect, gestureOutcome, isEmptyGridGesture, pressOutcome, type Drag, type DragEffect, type PressOutcome } from "./editing";
 import {
   gridPoint as pointOnGrid,
@@ -110,14 +111,6 @@ export { NO_VIEW_REQUEST, type ViewRequest } from "./timelineFrame";
 export type { DragEffect };
 
 const clipHeldBy = (gesture: { clipId: ClipId } | null): ClipId | null => gesture?.clipId ?? null;
-
-function FirstStep({ left }: { left: number }) {
-  return (
-    <div className="first-step" style={{ left }}>
-      <p>{FIRST_STEP_HINT}</p>
-    </div>
-  );
-}
 
 export function PianoRoll({
   project,
@@ -402,7 +395,7 @@ export function PianoRoll({
             style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
           />
         )}
-        {showsFirstStep({ project, onPads, audio, gestureUnderWay: drag !== null }) && <FirstStep left={gutter} />}
+        {showsFirstStep({ project, onPads, audio, gestureUnderWay: drag !== null }) && <FirstStepHint left={gutter} />}
       </div>
       <AutomationLanes
         project={project}

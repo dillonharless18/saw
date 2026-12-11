@@ -123,7 +123,7 @@ fn a_track_played_through_an_instrument_sounds_its_notes_in_its_own_strip_at_its
 
     let played = frames(&mut processor, HALF_A_SECOND);
 
-    assert!(processor.synth.is_silent() && processor.one_note.is_silent(), "the built-in sound is not played");
+    assert!(processor.sources.synth.is_silent() && processor.sources.one_note.is_silent(), "the built-in sound is not played");
     let level = processor.sequence.level_for(FIRST, 0);
     assert!(0.0 < level && level < 1.0, "the track's fader is turned down");
     let gains = PanLaw::ConstantPower.gains(pan) * level;
@@ -196,7 +196,7 @@ fn stop_ends_an_instrument_tracks_notes_as_it_ends_the_synths() {
     let after = frames(&mut processor, AFTER_THE_FADE_OUT);
 
     assert!(after[AFTER_THE_FADE_OUT / 2..].iter().all(|frame| frame.out == Stereo::SILENCE));
-    assert!(processor.synth.is_silent(), "the synth holds nothing");
+    assert!(processor.sources.synth.is_silent(), "the synth holds nothing");
     assert_eq!(heard.sounding(), 0, "the instrument sounds nothing");
 }
 
@@ -414,7 +414,7 @@ fn a_track_let_go_of_its_instrument_plays_its_built_in_sound_again_and_hands_the
     let (p, track) = project_playing(a_long_c4(), TWO_BARS);
     let (mut handle, mut processor) = played_through_sines(&p, track, Pan::CENTRE);
     frames(&mut processor, PAST_THE_FADE_IN);
-    assert!(processor.synth.is_silent());
+    assert!(processor.sources.synth.is_silent());
 
     handle.play_built_in(track);
     processor.apply_pending_commands();
@@ -422,5 +422,5 @@ fn a_track_let_go_of_its_instrument_plays_its_built_in_sound_again_and_hands_the
     assert!(processor.instruments.is_empty());
     assert!(handle.instruments_handed_back.pop().is_ok(), "the instrument is handed back to be freed");
     frames(&mut processor, A_FEW_FRAMES);
-    assert!(!processor.synth.is_silent(), "the built-in sound takes up the note under the playhead");
+    assert!(!processor.sources.synth.is_silent(), "the built-in sound takes up the note under the playhead");
 }

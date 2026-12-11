@@ -337,7 +337,7 @@ describe("running a key's action", () => {
 describe("the toolbar's keys", () => {
   const pressOf = (key: string) => (key === "Space" ? press(" ") : press(key.toLowerCase()));
 
-  it.each(Object.entries(TOOLBAR_KEYS))("%s is the key the app answers with that command: %s", (type, key) => {
+  it.each(Object.entries(TOOLBAR_KEYS))("%s is answered by its toolbar key, %s", (type, key) => {
     expect(outcome(pressOf(key)).action?.type).toBe(type);
   });
 });

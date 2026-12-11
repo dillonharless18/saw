@@ -225,6 +225,13 @@ const METRONOME_WORDS: SwitchWords = {
   command: "toggleMetronome",
 };
 
+const PENCIL_WORDS: SwitchWords = {
+  label: "Pencil",
+  whenOn: "Pencil: a click on empty grid draws a note, a drag draws a longer one",
+  whenOff: "Pencil: a click on empty grid draws a note, a drag draws a longer one",
+  command: "togglePencil",
+};
+
 const COUNT_IN_WORDS: SwitchWords = {
   label: "Count-in",
   whenOn: `Count-in on: ${TOOLBAR_KEYS.record} from stopped clicks one bar before recording`,
@@ -279,7 +286,7 @@ function HearingStatus({ hearing, playing }: { hearing: Hearing; playing: boolea
   return (
     <p role="status" aria-label="Now hearing" className={`hearing is-${hearing}`}>
       {playing ? "Hearing" : "Stopped on"} the <strong>{hearing}</strong>
-      <span className="muted"> · A switches{playing ? "" : " · Space plays"}</span>
+      <span className="muted"> · A switches{playing ? "" : ` · ${TOOLBAR_KEYS.togglePlayback} plays`}</span>
     </p>
   );
 }
@@ -1417,18 +1424,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         {project && <SelectionReadout notes={selectedNotes} meter={project} pads={pads} />}
         <SelectionVelocity notes={chosenNotes} revision={coreAnswers} onChange={setVelocities} />
         {proposal && <HearingStatus hearing={proposal.hearing} playing={playing} />}
-        <button
-          type="button"
-          className="quiet toolbar-switch"
-          style={{ marginLeft: "auto" }}
-          aria-pressed={pencil}
-          aria-keyshortcuts={TOOLBAR_KEYS.togglePencil}
-          title={withKey("Pencil: a click on empty grid draws a note, a drag draws a longer one", "togglePencil")}
-          onClick={togglePencil}
-        >
-          Pencil
-          <ToolbarKey command="togglePencil" />
-        </button>
+        <ToolbarSwitch words={PENCIL_WORDS} on={pencil} onToggle={togglePencil} pushedRight />
         <button type="button" className="tool" title={withKey("Show the whole project", "fit")} aria-keyshortcuts={TOOLBAR_KEYS.fit} onClick={fit}>
           Fit
           <ToolbarKey command="fit" />

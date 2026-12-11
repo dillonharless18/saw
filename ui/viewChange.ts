@@ -1,4 +1,5 @@
 import { NOTHING_SELECTED, sameNote, type BarsAndBeats, type ClipId, type LeftAsItIs, type NoteRef, type ProjectView, type RecordInput, type Selected, type Tick, type TrackId, type TrackSetting, type TrackView } from "./bridge";
+import { TOOLBAR_KEYS } from "./appKeys";
 import type { OnScreen } from "./editorAsked";
 import type { TickRange } from "./pianoRoll/geometry";
 import { barOf } from "./pianoRoll/noteText";
@@ -361,8 +362,8 @@ const behindAllPart = (behindAll: boolean | null): PlanPart =>
       };
 
 const RECORD_INPUT_WORDS: Record<RecordInput, string> = {
-  keys: "R records the MIDI keyboard on an instrument track",
-  voice: "R records a hum from the microphone on an instrument track",
+  keys: `${TOOLBAR_KEYS.record} records the MIDI keyboard on an instrument track`,
+  voice: `${TOOLBAR_KEYS.record} records a hum from the microphone on an instrument track`,
 };
 
 const recordInputPart = (recordInput: RecordInput | null): PlanPart =>

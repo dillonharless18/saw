@@ -38,5 +38,6 @@ describe("the toolbar's keys", () => {
 
   it("are in muted text", () => {
     expect(declares(".toolbar-key", "color", "var\\(--text-muted\\)")).toBe(true);
+    expect(declares("button.primary .toolbar-key", "opacity", "0.7")).toBe(true);
   });
 });

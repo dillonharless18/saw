@@ -16,10 +16,11 @@ const playOrStop = (transport: TransportView) => (transport.playing || isCountin
 
 export function PlayControls({ transport, countIn, onToggle, onRecord }: { transport: TransportView; countIn: boolean; onToggle: () => void; onRecord: () => void }) {
   const underway = aTakeIsUnderway(transport);
+  const word = playOrStop(transport);
   return (
     <>
-      <button type="button" className="primary" title={withKey(playOrStop(transport), "togglePlayback")} aria-keyshortcuts={TOOLBAR_KEYS.togglePlayback} onClick={onToggle}>
-        {playOrStop(transport)}
+      <button type="button" className="primary" title={withKey(word, "togglePlayback")} aria-keyshortcuts={TOOLBAR_KEYS.togglePlayback} onClick={onToggle}>
+        {word}
         <ToolbarKey command="togglePlayback" />
       </button>
       <button

@@ -13,12 +13,13 @@ const titleOf = (words: SwitchWords, on: boolean) => {
   return words.command ? withKey(title, words.command) : title;
 };
 
-export function ToolbarSwitch({ words, on, onToggle }: { words: SwitchWords; on: boolean; onToggle: () => void }) {
+export function ToolbarSwitch({ words, on, onToggle, pushedRight = false }: { words: SwitchWords; on: boolean; onToggle: () => void; pushedRight?: boolean }) {
   const { command } = words;
   return (
     <button
       type="button"
       className="quiet toolbar-switch"
+      style={pushedRight ? { marginLeft: "auto" } : undefined}
       aria-pressed={on}
       aria-keyshortcuts={command && TOOLBAR_KEYS[command]}
       title={titleOf(words, on)}

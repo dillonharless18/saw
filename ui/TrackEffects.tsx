@@ -16,25 +16,30 @@ interface TrackEffectsProps {
 }
 
 export function TrackEffects({ track, plugins, effectActions }: TrackEffectsProps) {
-  const { onEffect, onOpenEffect, onRemoveEffect } = effectActions;
-  const effects = effectsOn(track, plugins);
   return (
     <>
       <div className="track-effects-row">
-        <EffectsMenu track={track} plugins={plugins} onEffect={onEffect} />
+        <EffectsMenu track={track} plugins={plugins} onEffect={effectActions.onEffect} />
       </div>
-      {effects.length > 0 && (
-        <ul className="track-effects" aria-label={`${track.name}: effects`}>
-          {effects.map((effect) => (
-            <EffectLine key={effect.place} track={track} effect={effect} onOpenEffect={onOpenEffect} onRemoveEffect={onRemoveEffect} />
-          ))}
-        </ul>
-      )}
+      <EffectsList track={track} plugins={plugins} effectActions={effectActions} />
     </>
   );
 }
 
-function EffectsMenu({ track, plugins, onEffect }: Pick<TrackEffectsProps, "track" | "plugins"> & Pick<EffectActions, "onEffect">) {
+export function EffectsList({ track, plugins, effectActions }: TrackEffectsProps) {
+  const { onOpenEffect, onRemoveEffect } = effectActions;
+  const effects = effectsOn(track, plugins);
+  if (effects.length === 0) return null;
+  return (
+    <ul className="track-effects" aria-label={`${track.name}: effects`}>
+      {effects.map((effect) => (
+        <EffectLine key={effect.place} track={track} effect={effect} onOpenEffect={onOpenEffect} onRemoveEffect={onRemoveEffect} />
+      ))}
+    </ul>
+  );
+}
+
+export function EffectsMenu({ track, plugins, onEffect }: Pick<TrackEffectsProps, "track" | "plugins"> & Pick<EffectActions, "onEffect">) {
   const line = effectsLine(plugins);
   return (
     <select

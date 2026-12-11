@@ -12,3 +12,9 @@ export const rule = (selector: string) => {
 
 export const declares = (selector: string, property: string, value: string) =>
   new RegExp(`\\s${property}:\\s*${value};`).test(rule(selector));
+
+export const token = (selector: string, property: string) => {
+  const found = new RegExp(`\\s${property}:\\s*var\\((--[\\w-]+)\\);`).exec(rule(selector));
+  if (!found) throw new Error(`${selector} sets no ${property} token`);
+  return found[1];
+};

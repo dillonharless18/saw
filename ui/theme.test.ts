@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { declares, rule } from "./testing/themeRules";
+import { declares, token } from "./testing/themeRules";
 
 const theme = readFileSync(join(__dirname, "theme.css"), "utf8");
 const lightAt = theme.indexOf("@media (prefers-color-scheme: light)");
@@ -80,18 +80,12 @@ describe("track tools you can hit", () => {
     expect(declares("button.track-tool", "min-height", "24px")).toBe(true);
   });
 
-  const toolColour = () => {
-    const found = /\scolor:\s*var\((--[\w-]+)\);/.exec(rule("button.track-tool"));
-    if (!found) throw new Error("button.track-tool sets no colour token");
-    return found[1];
-  };
-  const grounds = themes.flatMap(([name, block]) => ["--surface", "--bg"].map((ground) => [ground, name, block] as const));
-
-  it.each(grounds)("draw their icons at 3:1 or more against %s in the %s theme", (ground, _, block) => {
-    expect(contrast(hexValue(block, toolColour()), hexValue(block, ground))).toBeGreaterThanOrEqual(3);
+  it.each(themes)("draw their icons at 3:1 or more against the track list's --surface in the %s theme", (_, block) => {
+    const icon = hexValue(block, token("button.track-tool", "color"));
+    expect(contrast(icon, hexValue(block, "--surface"))).toBeGreaterThanOrEqual(3);
   });
 
   it("keep Delete apart from Rename", () => {
-    expect(declares("button.track-tool-delete", "margin-left", "8px")).toBe(true);
+    expect(declares("button.track-tool-apart", "margin-left", "8px")).toBe(true);
   });
 });

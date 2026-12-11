@@ -436,7 +436,14 @@ interface TrackToolProps {
 
 function TrackTool({ glyph, label, title, disabled, apart, onClick }: TrackToolProps) {
   return (
-    <button type="button" className={apart ? "quiet track-tool track-tool-delete" : "quiet track-tool"} aria-label={label} title={title} disabled={disabled} onClick={onClick}>
+    <button
+      type="button"
+      className={`quiet track-tool${apart ? " track-tool-apart" : ""}`}
+      aria-label={label}
+      title={title}
+      disabled={disabled}
+      onClick={onClick}
+    >
       {glyph}
     </button>
   );

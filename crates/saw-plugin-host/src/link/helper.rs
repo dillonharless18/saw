@@ -64,11 +64,17 @@ fn a_new_name() -> String {
     format!("saw-{}-{}", std::process::id(), STARTED.fetch_add(1, Ordering::Relaxed))
 }
 
+fn helper_command(program: &Path, name: &str, sample_rate: u32) -> Command {
+    let mut command = Command::new(program);
+    command.arg(name).arg(sample_rate.to_string()).stdin(Stdio::piped()).stdout(Stdio::piped());
+    command
+}
+
 impl Helper {
     pub fn start(program: &Path, sample_rate: u32) -> io::Result<(Helper, Asker)> {
         let name = a_new_name();
         let region = Arc::new(Region::create(&name)?);
-        let started = Command::new(program).arg(&name).arg(sample_rate.to_string()).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn();
+        let started = helper_command(program, &name, sample_rate).spawn();
         let helper = started.and_then(|mut child| {
             let (to_it, from_it) = child.stdin.take().zip(child.stdout.take()).ok_or_else(|| broken("the helper's stdin and stdout were not piped"))?;
             let (replies, edits) = read_aside(from_it);

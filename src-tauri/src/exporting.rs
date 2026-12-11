@@ -28,21 +28,31 @@ const SECONDS_AN_HOUR: u64 = 3_600;
 #[derive(Debug, PartialEq)]
 struct ExportPanel {
     project_name: String,
+    title: String,
     folder_name: String,
     start_in: Option<PathBuf>,
 }
 
-fn export_panel(known: Option<&Path>, projects: Option<PathBuf>) -> ExportPanel {
+fn export_panel(known: Option<&Path>, projects: Option<PathBuf>, export: &Export) -> ExportPanel {
     let project_name = known.map(storage::project_name).unwrap_or_else(|| UNTITLED.to_string());
     ExportPanel {
+        title: panel_title_words(&project_name, export.stems.len(), export.reverb.is_some()),
         folder_name: format!("{project_name}{EXPORT_FOLDER_SUFFIX}"),
         start_in: known.and_then(Path::parent).map(Path::to_path_buf).or(projects),
         project_name,
     }
 }
 
-fn panel_message(project_name: &str) -> String {
-    format!("{PANEL_TITLE}: a folder with “{}” and a WAV for each track.", midi_file_name(project_name))
+fn panel_title_words(project_name: &str, track_stems: usize, reverb_stem: bool) -> String {
+    let midi = midi_file_name(project_name);
+    let wavs = match (track_stems, reverb_stem) {
+        (0, false) => return format!("{PANEL_TITLE}: a folder with only “{midi}”."),
+        (0, true) => "a WAV for the reverb".to_string(),
+        (1, _) => "a WAV for its 1 track".to_string(),
+        (many, _) => format!("a WAV for each of its {many} tracks"),
+    };
+    let plus_reverb = if reverb_stem && track_stems > 0 { ", plus one for the reverb" } else { "" };
+    format!("{PANEL_TITLE}: a folder with “{midi}” and {wavs}{plus_reverb}.")
 }
 
 fn folder_name(folder: &Path) -> String {
@@ -106,12 +116,14 @@ struct ExportJob {
     _under_way: ExportUnderWay,
 }
 
+fn export_now(state: &AppState, silent: SilentTracks) -> Result<Export, String> {
+    Ok(export_of(lock(&state.session, "session")?.project(), silent))
+}
+
 fn take_export(state: &AppState, folder: &Path, project_name: &str, silent: SilentTracks) -> Result<ExportJob, String> {
     let under_way = ExportUnderWay::take(&state.exporting).ok_or_else(|| ALREADY_UNDER_WAY.to_string())?;
-    let session = lock(&state.session, "session")?;
     let project_folder = known_folder(state)?;
-    let export = export_of(session.project(), silent);
-    drop(session);
+    let export = export_now(state, silent)?;
     let helpers = offline_helper_start(RENDER_SAMPLE_RATE);
     Ok(ExportJob { export, project_folder, folder: folder.to_path_buf(), project_name: project_name.to_string(), helpers, _under_way: under_way })
 }
@@ -225,11 +237,12 @@ pub(crate) fn export_to_logic(app: AppHandle, window: tauri::WebviewWindow, stat
     if state.exporting.load(Ordering::Acquire) {
         return Err(ALREADY_UNDER_WAY.to_string());
     }
-    let panel = export_panel(known_folder(&state)?.as_deref(), projects_folder(&app));
+    let silent = silent_tracks(include_silent);
+    let panel = export_panel(known_folder(&state)?.as_deref(), projects_folder(&app), &export_now(&state, silent)?);
     let Some(folder) = ask_where_to_export(&app, &window, &panel) else {
         return Ok(None);
     };
-    let job = take_export(&state, &folder, &panel.project_name, silent_tracks(include_silent))?;
+    let job = take_export(&state, &folder, &panel.project_name, silent)?;
     std::thread::Builder::new()
         .name("export".to_string())
         .spawn(move || {
@@ -247,7 +260,7 @@ fn silent_tracks(include: bool) -> SilentTracks {
 }
 
 fn ask_where_to_export(app: &AppHandle, window: &tauri::WebviewWindow, panel: &ExportPanel) -> Option<PathBuf> {
-    let mut dialog = app.dialog().file().set_parent(window).set_title(panel_message(&panel.project_name)).set_file_name(&panel.folder_name);
+    let mut dialog = app.dialog().file().set_parent(window).set_title(&panel.title).set_file_name(&panel.folder_name);
     if let Some(start_in) = panel.start_in.as_ref().filter(|folder| folder.is_dir()) {
         dialog = dialog.set_directory(start_in);
     }
@@ -684,30 +697,63 @@ mod tests {
         folder.join("Song Export")
     }
 
+    fn no_tracks() -> Export {
+        export_of(&two_bars(), SilentTracks::Include)
+    }
+
     #[test]
     fn a_saved_project_is_exported_under_its_name_into_a_folder_beside_its_own() {
         assert_eq!(
-            export_panel(Some(Path::new("/Music/SAW/Song.saw")), Some(PathBuf::from("/Music/SAW"))),
-            ExportPanel { project_name: "Song".to_string(), folder_name: "Song Export".to_string(), start_in: Some(PathBuf::from("/Music/SAW")) }
+            export_panel(Some(Path::new("/Music/SAW/Song.saw")), Some(PathBuf::from("/Music/SAW")), &no_tracks()),
+            ExportPanel {
+                project_name: "Song".to_string(),
+                title: "Export to Logic: a folder with only “Song.mid”.".to_string(),
+                folder_name: "Song Export".to_string(),
+                start_in: Some(PathBuf::from("/Music/SAW")),
+            }
         );
         assert_eq!(
-            export_panel(Some(Path::new("/Desktop/Waltz.saw")), Some(PathBuf::from("/Music/SAW"))).start_in,
+            export_panel(Some(Path::new("/Desktop/Waltz.saw")), Some(PathBuf::from("/Music/SAW")), &no_tracks()).start_in,
             Some(PathBuf::from("/Desktop"))
         );
     }
 
     #[test]
-    fn the_panel_says_it_makes_a_folder_with_the_midi_file_and_a_wav_for_each_track() {
-        assert_eq!(panel_message("Song"), "Export to Logic: a folder with “Song.mid” and a WAV for each track.");
+    fn the_panel_says_it_makes_a_folder_with_the_midi_file_and_a_wav_for_each_track_it_exports() {
+        assert_eq!(panel_title_words("Song", 3, false), "Export to Logic: a folder with “Song.mid” and a WAV for each of its 3 tracks.");
+        assert_eq!(panel_title_words("Song", 1, false), "Export to Logic: a folder with “Song.mid” and a WAV for its 1 track.");
+        assert_eq!(panel_title_words("Song", 0, false), "Export to Logic: a folder with only “Song.mid”.");
+    }
+
+    #[test]
+    fn the_panel_names_the_reverb_wav_when_a_track_sends_to_it() {
+        assert_eq!(
+            panel_title_words("Song", 2, true),
+            "Export to Logic: a folder with “Song.mid” and a WAV for each of its 2 tracks, plus one for the reverb."
+        );
+        assert_eq!(panel_title_words("Song", 0, true), "Export to Logic: a folder with “Song.mid” and a WAV for the reverb.");
+    }
+
+    #[test]
+    fn the_panel_counts_the_tracks_the_export_keeps() {
+        let session = keys_bass_and_kit_with(&[(0, TrackSetting::Muted(true))]);
+        let title = |silent| export_panel(None, None, &export_of(session.project(), silent)).title;
+        assert_eq!(title(SilentTracks::Include), "Export to Logic: a folder with “Untitled.mid” and a WAV for each of its 3 tracks.");
+        assert_eq!(title(SilentTracks::LeaveOut), "Export to Logic: a folder with “Untitled.mid” and a WAV for each of its 2 tracks.");
     }
 
     #[test]
     fn a_project_never_saved_is_exported_as_untitled_from_the_projects_folder() {
         assert_eq!(
-            export_panel(None, Some(PathBuf::from("/Music/SAW"))),
-            ExportPanel { project_name: "Untitled".to_string(), folder_name: "Untitled Export".to_string(), start_in: Some(PathBuf::from("/Music/SAW")) }
+            export_panel(None, Some(PathBuf::from("/Music/SAW")), &no_tracks()),
+            ExportPanel {
+                project_name: "Untitled".to_string(),
+                title: "Export to Logic: a folder with only “Untitled.mid”.".to_string(),
+                folder_name: "Untitled Export".to_string(),
+                start_in: Some(PathBuf::from("/Music/SAW")),
+            }
         );
-        assert_eq!(export_panel(None, None).start_in, None);
+        assert_eq!(export_panel(None, None, &no_tracks()).start_in, None);
     }
 
     #[test]

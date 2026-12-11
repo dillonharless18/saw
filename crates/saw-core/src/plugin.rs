@@ -55,8 +55,7 @@ impl PluginRole {
 pub enum PluginNotPlayable {
     NotFound { id: String, role: PluginRole },
     StillLooking { id: String },
-    AnEffect { name: String },
-    AnInstrument { name: String },
+    OtherRole { name: String, is: PluginRole },
 }
 
 impl fmt::Display for PluginNotPlayable {
@@ -73,10 +72,10 @@ impl fmt::Display for PluginNotPlayable {
                 "SAW is still looking for plugins and has not found {} yet. Say so to the user, and try again once it is listed in <project_context>.",
                 quoted_name(id)
             ),
-            PluginNotPlayable::AnEffect { name } => {
+            PluginNotPlayable::OtherRole { name, is: PluginRole::Effect } => {
                 write!(f, "{} is an effect plugin, not an instrument, so it cannot play a track's notes.", quoted_name(name))
             }
-            PluginNotPlayable::AnInstrument { name } => write!(
+            PluginNotPlayable::OtherRole { name, is: PluginRole::Instrument } => write!(
                 f,
                 "{} is an instrument plugin, not an effect, so it cannot be one of a track's effects. Use set_plugin to have a track play it.",
                 quoted_name(name)
@@ -109,23 +108,21 @@ impl PluginsFound {
     }
 
     pub fn instrument_asked(&self, id: &str) -> Result<&PluginFound, PluginNotPlayable> {
-        if let Some(found) = self.asked(id, PluginRole::Instrument) {
-            return Ok(found);
-        }
-        if let Some(effect) = self.asked(id, PluginRole::Effect) {
-            return Err(PluginNotPlayable::AnEffect { name: effect.name.clone() });
-        }
-        Err(self.not_found(id, PluginRole::Instrument))
+        self.asked_as(id, PluginRole::Instrument, PluginRole::Effect)
     }
 
     pub fn effect_asked(&self, id: &str) -> Result<&PluginFound, PluginNotPlayable> {
-        if let Some(found) = self.asked(id, PluginRole::Effect) {
+        self.asked_as(id, PluginRole::Effect, PluginRole::Instrument)
+    }
+
+    fn asked_as(&self, id: &str, role: PluginRole, other: PluginRole) -> Result<&PluginFound, PluginNotPlayable> {
+        if let Some(found) = self.asked(id, role) {
             return Ok(found);
         }
-        if let Some(instrument) = self.asked(id, PluginRole::Instrument) {
-            return Err(PluginNotPlayable::AnInstrument { name: instrument.name.clone() });
+        if let Some(found) = self.asked(id, other) {
+            return Err(PluginNotPlayable::OtherRole { name: found.name.clone(), is: other });
         }
-        Err(self.not_found(id, PluginRole::Effect))
+        Err(self.not_found(id, role))
     }
 
     pub fn name_of<'a>(&'a self, id: &'a str) -> &'a str {

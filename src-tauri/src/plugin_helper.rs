@@ -7,8 +7,6 @@ use saw_engine::{Effect, Instrument, NoteEvent, Stereo};
 use saw_plugin_host::link::{Asker, Helper, MOST_FRAMES};
 use saw_plugin_host::{Deadline, Frame, NoteAt, Reply, Request};
 
-use crate::plugin_helpers::PLUGINS_START_WITHIN;
-
 pub struct EffectInAHelper {
     asker: Asker,
     deadline: Deadline,
@@ -22,6 +20,32 @@ pub struct InAHelper {
     sample_rate: u32,
     latency_frames: u32,
     tail_frames: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StartsWithin {
+    pub a_plugin: Duration,
+    pub all_at_once: Duration,
+}
+
+pub const PLUGINS_START_WITHIN: StartsWithin = StartsWithin { a_plugin: Duration::from_secs(20), all_at_once: Duration::from_secs(60) };
+
+#[derive(Debug, Clone, Copy)]
+pub struct Starting {
+    all_by: Instant,
+    a_plugin: Duration,
+}
+
+impl StartsWithin {
+    pub fn from_now(self) -> Starting {
+        Starting { all_by: Instant::now() + self.all_at_once, a_plugin: self.a_plugin }
+    }
+}
+
+impl Starting {
+    pub fn a_plugin_by(self) -> Instant {
+        self.all_by.min(Instant::now() + self.a_plugin)
+    }
 }
 
 fn at_the_runs_start(event: NoteEvent) -> NoteAt {

@@ -137,7 +137,7 @@ fn many_plugins_that_never_take_their_states_are_given_up_on_within_the_time_for
 }
 
 #[test]
-fn a_running_instrument_that_never_takes_a_new_state_is_given_up_on_within_the_time_for_all_at_once() {
+fn a_running_instrument_that_never_takes_a_new_state_is_given_up_on_in_time_and_counts_as_not_started() {
     let (project, tracks) = tracks(1);
     let running = edited(project, vec![Command::SetTrackInstrument { track: tracks[0], instrument: Some(without_state()) }]);
     let stand_in = a_helper_that_never_takes_a_state("restate");
@@ -152,7 +152,7 @@ fn a_running_instrument_that_never_takes_a_new_state_is_given_up_on_within_the_t
 }
 
 #[test]
-fn a_running_effect_that_never_takes_a_new_state_is_given_up_on_within_the_time_for_all_at_once() {
+fn a_running_effect_that_never_takes_a_new_state_is_given_up_on_in_time_and_counts_as_not_started() {
     let (project, tracks) = tracks(1);
     let running = edited(project, vec![Command::AddTrackEffect { track: tracks[0], effect: without_state() }]);
     let stand_in = a_helper_that_never_takes_a_state("effect-restate");

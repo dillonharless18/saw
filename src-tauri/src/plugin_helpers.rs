@@ -8,6 +8,7 @@ use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Found, Pressed, Reply, Request};
 
 use crate::effect_helpers::{EffectHelpers, effects_of};
+pub use crate::plugin_helper::{PLUGINS_START_WITHIN, Starting, StartsWithin};
 use crate::plugin_helper::{EffectInAHelper, InAHelper, asked, asked_by, asked_within, effect_started_with_state, started_with_state};
 use crate::plugin_scan::{name_of, now_found};
 use crate::track_of;
@@ -91,29 +92,9 @@ pub struct HelperStart {
     pub starts_within: StartsWithin,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct StartsWithin {
-    pub a_plugin: Duration,
-    pub all_at_once: Duration,
-}
-
-pub const PLUGINS_START_WITHIN: StartsWithin = StartsWithin { a_plugin: Duration::from_secs(20), all_at_once: Duration::from_secs(60) };
-
-#[derive(Debug, Clone, Copy)]
-pub struct Starting {
-    all_by: Instant,
-    a_plugin: Duration,
-}
-
-impl Starting {
-    pub fn a_plugin_by(self) -> Instant {
-        self.all_by.min(Instant::now() + self.a_plugin)
-    }
-}
-
 impl HelperStart {
     pub fn starting(&self) -> Starting {
-        Starting { all_by: Instant::now() + self.starts_within.all_at_once, a_plugin: self.starts_within.a_plugin }
+        self.starts_within.from_now()
     }
 
     pub fn started(&self, plugin: &PluginRef) -> io::Result<(Helper, InAHelper)> {

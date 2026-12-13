@@ -5,6 +5,7 @@ import { MOST_REVERB } from "../reverbSettings";
 import { MOST_SENT } from "../reverbSend";
 import { NO_VIEW_CHANGE, REPLACE, SELECT_HOWS, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
+import SOUND_SETTING_WORDS from "../../crates/saw-core/src/sound_setting_words.json";
 import type { Tool } from "./chat";
 import { lyricsListed, lyricsMadeCurrent, lyricsVersionRead } from "./lyrics";
 import {
@@ -526,12 +527,8 @@ export function changeTrackTool(
             type: "string",
             description:
               'For set_sound_settings: settings and their values, separated by commas, applied in order, such as "breath 0.3, vibrato 0.01". ' +
-              'A value is a number, or "default" for the sound\'s own; "default" alone puts back every setting. ' +
-              "loudness, sustain, sine_under and breath are 0 to 1; attack, decay, release and start_fades are seconds, 0.001 to 10; " +
-              "brightness (once a note settles) and start_brightness (at its start) are Hz, 20 to 20000; vibrato is 0 to 0.05. " +
-              'wave is saw, two_saws, pulse, fm or sines, and each wave has its own: apart (two_saws, 0 to 0.05), width (pulse, 0.01 to 0.99), ' +
-              "fm_depth (fm, 0 to 10), fm_ratio (fm, a whole number 1 to 8), sine_1, sine_2, sine_3, sine_4 and sine_6 (sines, 0 to 1); " +
-              'give wave before its own settings. Otherwise "".',
+              `A value is a number, or "default" for the sound's own; "default" alone puts back every setting. ${SOUND_SETTING_WORDS.ranges} ` +
+              'Otherwise "".',
           },
         }),
         required: [...listedFields("change_track")],

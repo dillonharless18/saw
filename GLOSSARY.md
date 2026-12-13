@@ -59,7 +59,7 @@ How long a track whose sound plays one note at a time takes to slide its pitch i
 _Avoid_: Portamento, slide time, legato time
 
 **Sound settings**:
-The settings one of SAW's own sounds plays with: its wave, loudness, attack, decay, sustain, release, brightness, the brightness at the start of a note and how fast it fades, a sine underneath, vibrato and breath. Each track with a built-in sound keeps its own, starting at its sound's defaults; changing them is an undo step, and changing the track's sound puts them back to the new sound's defaults. The drum kit and audio tracks have none. They are changed in the track's **Sound settings window**. The code calls them `SoundSettings` (a track keeps only a tweak, `settings_tweaked`, none meaning the defaults), and the file `sound_settings`, written only when tweaked.
+The settings one of SAW's own sounds plays with: its wave, loudness, attack, decay, sustain, release, brightness, the brightness at the start of a note and how fast it fades, a sine underneath, vibrato and breath. Each track with a built-in sound keeps its own, starting at its sound's defaults; changing them is an undo step, and changing the track's sound puts them back to the new sound's defaults. The drum kit and audio tracks have none. They are changed in the track's **Sound settings window**, or by Claude with change_track's set_sound_settings, which names each by a word (`breath`, `start_brightness`) and is refused on a track that plays a plugin. The code calls them `SoundSettings` (a track keeps only a tweak, `settings_tweaked`, none meaning the defaults), and the file `sound_settings`, written only when tweaked.
 _Avoid_: Patch, preset
 
 **Sound settings window**:

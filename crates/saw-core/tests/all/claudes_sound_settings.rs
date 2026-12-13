@@ -180,3 +180,10 @@ fn claudes_context_lists_only_the_settings_that_differ_from_the_sounds_own() {
     );
     assert_eq!(overview.matches("sound settings").count(), 1, "{overview}");
 }
+
+#[test]
+fn the_ranges_claude_is_told_are_the_ones_the_core_holds_settings_to() {
+    let words: serde_json::Value = serde_json::from_str(include_str!("../../src/sound_setting_words.json")).unwrap();
+
+    assert_eq!(words["ranges"], saw_core::sound_setting_ranges_in_words());
+}

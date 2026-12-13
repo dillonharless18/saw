@@ -195,7 +195,7 @@ describe("effects Claude adds to a track and removes", () => {
 });
 
 describe("sound settings Claude changes", () => {
-  it("are one step with a line on the reply's card, whose one Undo takes them back", async () => {
+  it("are one step with a line on the reply's card and one Undo", async () => {
     const { bridge, user } = await renderApp([
       asks(trackCall("s1", { operation: "set_sound_settings", track: "Synth", sound_settings: "breath 0.3, vibrato 0.01" })),
       says("The synth is breathier now."),

@@ -2252,10 +2252,10 @@ impl Session {
         if let Some(plugin) = &track.instrument {
             return Err(TrackChangeError::SoundSettingsUnderAPlugin { track: name.to_string(), plugin: plugin.id.clone() });
         }
-        let (Some(sound), Some(now)) = (track.sound(), track.sound_settings()) else {
+        let Some((sound, defaults)) = track.sound().and_then(|sound| Some((sound, sound.default_settings()?))) else {
             return Err(TrackChangeError::Refused(CommandError::NoSoundSettings { name: track.name.clone(), plays: track.sound() }));
         };
-        let defaults = sound.default_settings().expect("a sound with settings has defaults");
+        let now = track.settings_tweaked.unwrap_or(defaults);
         let asked = sound_settings_asked(said).map_err(TrackChangeError::SoundSettings)?;
         let wanted = sound_settings_applied(&asked, now, &defaults).map_err(TrackChangeError::SoundSettings)?;
         let changes: Vec<String> = sound_settings_differing(&now, &wanted).iter().map(|differs| differs.as_a_change()).collect();

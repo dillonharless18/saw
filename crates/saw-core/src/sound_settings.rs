@@ -1,3 +1,4 @@
+use crate::sound_settings_asked::SoundSetting;
 use crate::{CommandError, Sound};
 
 pub const SINE_HARMONICS: [f32; 5] = [1.0, 2.0, 3.0, 4.0, 6.0];
@@ -47,6 +48,59 @@ impl SoundSettings {
             sine_under: 0.0,
             vibrato_depth: 0.0,
             breath: 0.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaveKind {
+    Saw,
+    TwoSaws,
+    Pulse,
+    Fm,
+    Sines,
+}
+
+impl WaveKind {
+    pub const ALL: [WaveKind; 5] = [WaveKind::Saw, WaveKind::TwoSaws, WaveKind::Pulse, WaveKind::Fm, WaveKind::Sines];
+
+    pub const fn word(self) -> &'static str {
+        match self {
+            WaveKind::Saw => "saw",
+            WaveKind::TwoSaws => "two_saws",
+            WaveKind::Pulse => "pulse",
+            WaveKind::Fm => "fm",
+            WaveKind::Sines => "sines",
+        }
+    }
+
+    pub const fn starting(self) -> Wave {
+        match self {
+            WaveKind::Saw => Wave::Saw,
+            WaveKind::TwoSaws => Wave::TwoSaws { apart: 0.005 },
+            WaveKind::Pulse => Wave::Pulse { width: 0.5 },
+            WaveKind::Fm => Wave::Fm { depth: 1.0, ratio: 1.0 },
+            WaveKind::Sines => Wave::Sines { levels: [1.0, 0.5, 0.3, 0.2, 0.1] },
+        }
+    }
+
+    pub(crate) fn called(word: &str) -> Option<WaveKind> {
+        WaveKind::ALL.into_iter().find(|kind| kind.word() == word)
+    }
+
+    pub(crate) fn picked_from(self, defaults: &SoundSettings) -> Wave {
+        if defaults.wave.kind() == self { defaults.wave } else { self.starting() }
+    }
+}
+
+impl Wave {
+    pub const fn kind(self) -> WaveKind {
+        match self {
+            Wave::Saw => WaveKind::Saw,
+            Wave::TwoSaws { .. } => WaveKind::TwoSaws,
+            Wave::Pulse { .. } => WaveKind::Pulse,
+            Wave::Fm { .. } => WaveKind::Fm,
+            Wave::Sines { .. } => WaveKind::Sines,
         }
     }
 }
@@ -191,6 +245,21 @@ pub(crate) struct OutOfBounds {
     pub(crate) setting: &'static str,
     pub(crate) value: f32,
     pub(crate) bounds: Bounds,
+}
+
+impl SoundSetting {
+    pub(crate) const fn bounds(self) -> Bounds {
+        match self {
+            SoundSetting::Apart => Bounds::between(0.0, MOST_APART),
+            SoundSetting::Width => Bounds::between(NARROWEST_PULSE, 1.0 - NARROWEST_PULSE),
+            SoundSetting::FmDepth => Bounds::between(0.0, DEEPEST_FM),
+            SoundSetting::FmRatio => Bounds::whole(1.0, HIGHEST_FM_RATIO),
+            SoundSetting::Sine(_) | SoundSetting::Loudness | SoundSetting::Sustain | SoundSetting::SineUnder | SoundSetting::Breath => A_SHARE,
+            SoundSetting::Attack | SoundSetting::Decay | SoundSetting::Release | SoundSetting::StartFades => A_TIME,
+            SoundSetting::Brightness | SoundSetting::StartBrightness => HEARD_HZ,
+            SoundSetting::Vibrato => Bounds::between(0.0, MOST_VIBRATO),
+        }
+    }
 }
 
 impl Wave {

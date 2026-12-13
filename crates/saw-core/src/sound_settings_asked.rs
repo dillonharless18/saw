@@ -1,63 +1,6 @@
 use std::fmt;
 
-use crate::sound_settings::{SINE_HARMONICS, SoundSettings, Wave};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WaveKind {
-    Saw,
-    TwoSaws,
-    Pulse,
-    Fm,
-    Sines,
-}
-
-const WAVE_KINDS: [WaveKind; 5] = [WaveKind::Saw, WaveKind::TwoSaws, WaveKind::Pulse, WaveKind::Fm, WaveKind::Sines];
-
-impl WaveKind {
-    pub const fn word(self) -> &'static str {
-        match self {
-            WaveKind::Saw => "saw",
-            WaveKind::TwoSaws => "two_saws",
-            WaveKind::Pulse => "pulse",
-            WaveKind::Fm => "fm",
-            WaveKind::Sines => "sines",
-        }
-    }
-
-    pub const fn starting(self) -> Wave {
-        match self {
-            WaveKind::Saw => Wave::Saw,
-            WaveKind::TwoSaws => Wave::TwoSaws { apart: 0.005 },
-            WaveKind::Pulse => Wave::Pulse { width: 0.5 },
-            WaveKind::Fm => Wave::Fm { depth: 1.0, ratio: 1.0 },
-            WaveKind::Sines => Wave::Sines { levels: [1.0, 0.5, 0.3, 0.2, 0.1] },
-        }
-    }
-
-    pub fn all() -> [WaveKind; 5] {
-        WAVE_KINDS
-    }
-
-    fn called(word: &str) -> Option<WaveKind> {
-        WAVE_KINDS.into_iter().find(|kind| kind.word() == word)
-    }
-
-    fn picked_from(self, defaults: &SoundSettings) -> Wave {
-        if defaults.wave.kind() == self { defaults.wave } else { self.starting() }
-    }
-}
-
-impl Wave {
-    pub const fn kind(self) -> WaveKind {
-        match self {
-            Wave::Saw => WaveKind::Saw,
-            Wave::TwoSaws { .. } => WaveKind::TwoSaws,
-            Wave::Pulse { .. } => WaveKind::Pulse,
-            Wave::Fm { .. } => WaveKind::Fm,
-            Wave::Sines { .. } => WaveKind::Sines,
-        }
-    }
-}
+use crate::sound_settings::{Bounds, SINE_HARMONICS, SoundSettings, Wave, WaveKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SoundSetting {
@@ -82,24 +25,28 @@ pub enum SoundSetting {
 const SINE_WORDS: [&str; SINE_HARMONICS.len()] = ["sine_1", "sine_2", "sine_3", "sine_4", "sine_6"];
 
 impl SoundSetting {
-    pub fn all() -> Vec<SoundSetting> {
-        let wave = [SoundSetting::Apart, SoundSetting::Width, SoundSetting::FmDepth, SoundSetting::FmRatio];
-        let sines = (0..SINE_HARMONICS.len()).map(SoundSetting::Sine);
-        let rest = [
-            SoundSetting::Loudness,
-            SoundSetting::Attack,
-            SoundSetting::Decay,
-            SoundSetting::Sustain,
-            SoundSetting::Release,
-            SoundSetting::Brightness,
-            SoundSetting::StartBrightness,
-            SoundSetting::StartFades,
-            SoundSetting::SineUnder,
-            SoundSetting::Vibrato,
-            SoundSetting::Breath,
-        ];
-        wave.into_iter().chain(sines).chain(rest).collect()
-    }
+    pub const ALL: [SoundSetting; 20] = [
+        SoundSetting::Apart,
+        SoundSetting::Width,
+        SoundSetting::FmDepth,
+        SoundSetting::FmRatio,
+        SoundSetting::Sine(0),
+        SoundSetting::Sine(1),
+        SoundSetting::Sine(2),
+        SoundSetting::Sine(3),
+        SoundSetting::Sine(4),
+        SoundSetting::Loudness,
+        SoundSetting::Attack,
+        SoundSetting::Decay,
+        SoundSetting::Sustain,
+        SoundSetting::Release,
+        SoundSetting::Brightness,
+        SoundSetting::StartBrightness,
+        SoundSetting::StartFades,
+        SoundSetting::SineUnder,
+        SoundSetting::Vibrato,
+        SoundSetting::Breath,
+    ];
 
     pub const fn word(self) -> &'static str {
         match self {
@@ -123,7 +70,7 @@ impl SoundSetting {
     }
 
     fn called(word: &str) -> Option<SoundSetting> {
-        SoundSetting::all().into_iter().find(|setting| setting.word() == word)
+        SoundSetting::ALL.into_iter().find(|setting| setting.word() == word)
     }
 
     pub const fn of_wave(self) -> Option<WaveKind> {
@@ -204,7 +151,7 @@ pub enum SoundSettingsRefusal {
     NothingAsked,
     UnknownSetting { word: String },
     NoValue { setting: String },
-    NotANumber { setting: &'static str, said: String },
+    NotANumber { setting: String, said: String },
     UnknownWave { said: String },
     NotOfThisWave { setting: SoundSetting, wave: WaveKind },
 }
@@ -217,11 +164,11 @@ fn words_in_order(words: impl IntoIterator<Item = &'static str>) -> String {
 }
 
 fn setting_words() -> String {
-    words_in_order(std::iter::once(WAVE).chain(SoundSetting::all().into_iter().map(SoundSetting::word)))
+    words_in_order(std::iter::once(WAVE).chain(SoundSetting::ALL.into_iter().map(SoundSetting::word)))
 }
 
 fn wave_words() -> String {
-    words_in_order(WaveKind::all().into_iter().map(WaveKind::word))
+    words_in_order(WaveKind::ALL.into_iter().map(WaveKind::word))
 }
 
 impl fmt::Display for SoundSettingsRefusal {
@@ -232,14 +179,10 @@ impl fmt::Display for SoundSettingsRefusal {
             SoundSettingsRefusal::NoValue { setting } => write!(f, "{setting} has no value: give a number, or \"{BACK}\""),
             SoundSettingsRefusal::NotANumber { setting, said } => write!(f, "{setting} takes a number, or \"{BACK}\" (got \"{said}\")"),
             SoundSettingsRefusal::UnknownWave { said } => write!(f, "there is no wave \"{said}\". The waves are {}, or \"{BACK}\"", wave_words()),
-            SoundSettingsRefusal::NotOfThisWave { setting, wave } => write!(
-                f,
-                "{} is a setting of the {} wave, and the sound's wave is {}: give \"wave {}\" before it",
-                setting.word(),
-                setting.of_wave().map_or("", WaveKind::word),
-                wave.word(),
-                setting.of_wave().map_or("", WaveKind::word),
-            ),
+            SoundSettingsRefusal::NotOfThisWave { setting, wave } => {
+                let its_wave = setting.of_wave().map_or("", WaveKind::word);
+                write!(f, "{} is a setting of the {its_wave} wave, and the sound's wave is {}: give \"wave {its_wave}\" before it", setting.word(), wave.word())
+            }
         }
     }
 }
@@ -270,7 +213,7 @@ fn one_asked(piece: &str) -> Result<SoundSettingAsked, SoundSettingsRefusal> {
         .ok()
         .filter(|number| number.is_finite())
         .map(|number| SoundSettingAsked::Set(setting, number))
-        .ok_or_else(|| SoundSettingsRefusal::NotANumber { setting: setting.word(), said: value.to_string() })
+        .ok_or_else(|| SoundSettingsRefusal::NotANumber { setting: setting.word().to_string(), said: value.to_string() })
 }
 
 pub fn sound_settings_asked(said: &str) -> Result<Vec<SoundSettingAsked>, SoundSettingsRefusal> {
@@ -315,20 +258,16 @@ pub struct SoundSettingDiffers {
     pub is: String,
 }
 
-fn number_in_words(value: f32) -> String {
-    value.to_string()
-}
-
 pub fn sound_settings_differing(from: &SoundSettings, to: &SoundSettings) -> Vec<SoundSettingDiffers> {
     let wave = (from.wave.kind() != to.wave.kind()).then(|| SoundSettingDiffers {
         word: WAVE,
         was: Some(from.wave.kind().word().to_string()),
         is: to.wave.kind().word().to_string(),
     });
-    let settings = SoundSetting::all().into_iter().filter_map(|setting| {
+    let settings = SoundSetting::ALL.into_iter().filter_map(|setting| {
         let is = setting.read(to)?;
         let was = setting.read(from);
-        (was != Some(is)).then(|| SoundSettingDiffers { word: setting.word(), was: was.map(number_in_words), is: number_in_words(is) })
+        (was != Some(is)).then(|| SoundSettingDiffers { word: setting.word(), was: was.map(|was| was.to_string()), is: is.to_string() })
     });
     wave.into_iter().chain(settings).collect()
 }
@@ -347,4 +286,30 @@ impl SoundSettingDiffers {
             None => format!("{} {}", self.word, self.is),
         }
     }
+}
+
+const fn unit(setting: SoundSetting) -> &'static str {
+    match setting {
+        SoundSetting::Attack | SoundSetting::Decay | SoundSetting::Release | SoundSetting::StartFades => " seconds",
+        SoundSetting::Brightness | SoundSetting::StartBrightness => " Hz",
+        _ => "",
+    }
+}
+
+fn range_in_words(setting: SoundSetting) -> String {
+    let Bounds { lowest, highest, whole } = setting.bounds();
+    let wave = setting.of_wave().map_or_else(String::new, |kind| format!(" ({})", kind.word()));
+    let kind = if whole { "a whole number " } else { "" };
+    format!("{}{wave} {kind}{lowest} to {highest}{}", setting.word(), unit(setting))
+}
+
+pub fn sound_setting_ranges_in_words() -> String {
+    let (of_a_wave, of_every_sound): (Vec<SoundSetting>, Vec<SoundSetting>) = SoundSetting::ALL.into_iter().partition(|setting| setting.of_wave().is_some());
+    let listed = |settings: Vec<SoundSetting>| settings.into_iter().map(range_in_words).collect::<Vec<_>>().join(", ");
+    format!(
+        "{}. {WAVE} is one of {}, given before its own settings: {}.",
+        listed(of_every_sound),
+        wave_words(),
+        listed(of_a_wave)
+    )
 }

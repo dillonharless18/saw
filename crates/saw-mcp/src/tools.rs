@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
 use saw_core::tool_input::{Fields, ViewChangeAsked, fields_of, fields_read_for, operations_of, set_notes_behind, set_view};
-use saw_core::{AUDIO_WORD, HARD_SIDE, MASTER_AT_REST, MAX_BARS, MAX_GLIDE_MS, MAX_TEMPO, MIN_TEMPO, MOST_REVERB, MOST_SENT, NOTE_NAMES, SCALES, SOUNDS, Session};
+use saw_core::{AUDIO_WORD, HARD_SIDE, MASTER_AT_REST, MAX_BARS, MAX_GLIDE_MS, MAX_TEMPO, MIN_TEMPO, MOST_REVERB, MOST_SENT, NOTE_NAMES, SCALES, SOUNDS, Session, sound_setting_ranges_in_words};
 use serde_json::{Map, Value, json};
 
 use crate::answers::{Asked, bars, overview, proposals, seen_by};
@@ -127,7 +127,7 @@ fn change_track_says() -> String {
          {MOST_SENT}. set_curve: change a track's volume, pan or send, or the master volume, over the song: points at bars, \
          joined by straight ramps (a fade-in over bars 1 to 4 is 0 at bar 1 and the fader's value at bar 5); while a setting \
          has a curve its slider follows it and its own value is not heard, so change the curve to change it; an empty points clears the curve. \
-         set_sound_settings: change the settings of the built-in sound track plays, as sound_settings says, as one step; the \
+         set_sound_settings: change the settings of the built-in sound a track plays, as sound_settings says, as one step; the \
          overview gives the settings that differ from the sound's own. Adding or deleting a track sets an open proposal aside (the user can bring it back), and so does \
          changing a track it writes to into or out of the drum kit. {AT_ONCE}"
     )
@@ -332,18 +332,20 @@ fn track_fields() -> Arc<JsonObject> {
                     "additionalProperties": false
                 }
             }),
-            "sound_settings" => text(SOUND_SETTINGS_SAY),
+            "sound_settings" => text(&sound_settings_say()),
             _ => return None,
         })
     })
 }
 
-const SOUND_SETTINGS_SAY: &str = "For set_sound_settings: settings and their values, separated by commas and applied in order, such as \
-\"breath 0.3, vibrato 0.01\". A value is a number, or \"default\" for the sound's own; \"default\" alone puts back every setting. \
-loudness, sustain, sine_under and breath are 0 to 1; attack, decay, release and start_fades are seconds, 0.001 to 10; brightness and \
-start_brightness are Hz, 20 to 20000; vibrato is 0 to 0.05. wave is saw, two_saws, pulse, fm or sines, given before its own settings: \
-apart (two_saws, 0 to 0.05), width (pulse, 0.01 to 0.99), fm_depth (fm, 0 to 10), fm_ratio (fm, a whole number 1 to 8), sine_1, sine_2, \
-sine_3, sine_4 and sine_6 (sines, 0 to 1). A track playing a plugin, an audio track and the drum kit have none.";
+fn sound_settings_say() -> String {
+    format!(
+        "For set_sound_settings: settings and their values, separated by commas and applied in order, such as \"breath 0.3, vibrato 0.01\". \
+         A value is a number, or \"default\" for the sound's own; \"default\" alone puts back every setting. {} A track playing a plugin, \
+         an audio track and the drum kit have none.",
+        sound_setting_ranges_in_words()
+    )
+}
 
 fn clip_fields() -> Arc<JsonObject> {
     listed_fields(CHANGE_CLIP, &["operation", "track"], |field| {

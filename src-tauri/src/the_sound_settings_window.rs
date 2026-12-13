@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use saw_core::{Command, Project, Session, Sound, TimeSignature, TrackId, Wave, WaveKind};
 use serde_json::{Value, json};
 
@@ -186,11 +188,11 @@ fn the_windows_slider_ranges_reach_every_value_the_core_takes_and_none_it_refuse
 
 #[test]
 fn the_window_starts_a_picked_wave_as_the_core_starts_one_claude_picks() {
-    let page: std::collections::BTreeMap<String, WaveDto> = serde_json::from_str(include_str!("../../ui/soundStartingWaves.json")).unwrap();
+    let page: BTreeMap<String, WaveDto> = serde_json::from_str(include_str!("../../ui/soundStartingWaves.json")).unwrap();
     let page_waves: Vec<Wave> = page.into_values().map(Wave::from).collect();
 
-    assert_eq!(page_waves.len(), WaveKind::all().len());
-    for kind in WaveKind::all() {
+    assert_eq!(page_waves.len(), WaveKind::ALL.len());
+    for kind in WaveKind::ALL {
         assert!(page_waves.contains(&kind.starting()), "{} starts as {:?}", kind.word(), kind.starting());
     }
 }

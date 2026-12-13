@@ -411,6 +411,18 @@ describe("an instant jump", () => {
     ]);
   });
 
+  it("is not passed by a nudged point, and the lane says why", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: [{ tick: BAR - GRID_STEP, value: 0.5 }, ...jumpAtBar2] }));
+    await show("Volume");
+    const lone = point(/^Volume point at 1\.4/);
+    lone.focus();
+
+    await key(lone, "ArrowRight");
+
+    expect(curveEdits(bridge)).toEqual([]);
+    expect(screen.getByRole("status", { name: "Automation lane refused" }).textContent).toBe("2.1.000 already holds two points, the most one moment can hold.");
+  });
+
   it("keeps the nudged point chosen, not its partner", async () => {
     const { bridge } = await renderApp(withSynth({ volumeCurve: jumpAtBar2 }));
     await show("Volume");

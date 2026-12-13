@@ -12,23 +12,22 @@ import {
   lanesToggled,
   lanePoints,
   movedAs,
-  playheadPointTick,
   pointAtPlayhead,
   pointAdded,
   pointMoved,
   pointNudged,
   pointWords,
-  twoAtOnceWords,
   valueAtY,
   withPointAt,
   yOfValue,
+  type LaneEdit,
   type LaneKind,
   type LanePoint,
   type LaneProject,
   type LaneSetting,
   type PointId,
 } from "../automationLane";
-import type { CurveEdit, CurvePoint, EditCommand, ProjectView, Tick, TrackId } from "../bridge";
+import type { CurvePoint, EditCommand, ProjectView, Tick, TrackId } from "../bridge";
 import { gridPoint, tickToX, type TimeAxis } from "./geometry";
 import { anyWayFrom, usePointerDrag } from "./pointerDrag";
 
@@ -82,9 +81,10 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   const settings = lanesFor(trackId);
   const curveOf = (setting: LaneSetting) => laneOf(project, trackId, setting);
 
-  function send(setting: LaneSetting, edit: CurveEdit | null, then: PointHeld | null = null) {
+  function send(setting: LaneSetting, edit: LaneEdit | null, then: PointHeld | null = null) {
     const of = automatedOf(setting, trackId);
     if (!edit || !of) return;
+    if (edit.type === "refused") return setRefusal(edit.words);
     setRefusal(null);
     onEdit({ type: "editCurve", of, edit });
     if (then) {
@@ -104,27 +104,24 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     if (event.button !== 0 || event.target !== event.currentTarget.querySelector(".automation-lane-area")) return;
     event.preventDefault();
     const at = pressedAt(event.currentTarget, event, LANES[setting]);
-    if (at) add(setting, pointAdded(curveOf(setting).curve, at.tick, at.value), at.tick);
+    if (at) sendAndFollow(setting, pointAdded(curveOf(setting).curve, at.tick, at.value, project));
   }
 
-  function add(setting: LaneSetting, edit: CurveEdit | null, tick: Tick) {
-    const { curve } = curveOf(setting);
-    if (!edit) return setRefusal(twoAtOnceWords(tick, project));
-    send(setting, edit, { setting, ...addedAs(curve, tick) });
-  }
-
-  function moved(setting: LaneSetting, edit: CurveEdit | null) {
+  function sendAndFollow(setting: LaneSetting, edit: LaneEdit | null) {
+    if (edit?.type === "add") return send(setting, edit, { setting, ...addedAs(curveOf(setting).curve, edit.tick) });
     if (edit?.type !== "move") return send(setting, edit);
     const as = movedAs(curveOf(setting).curve, { tick: edit.fromTick, which: edit.fromWhich }, edit.tick);
     send(setting, edit, { setting, ...as });
   }
+
+  const choose = (setting: LaneSetting, point: LanePoint) => setSelected({ setting, tick: point.tick, which: point.which });
 
   function pressPoint(setting: LaneSetting, point: LanePoint, event: React.MouseEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.focus();
-    setSelected({ setting, tick: point.tick, which: point.which });
+    choose(setting, point);
     const row = event.currentTarget.closest("[data-lane]");
     if (row) followDrag(row, setting, point, event.clientX, event.clientY);
   }
@@ -138,7 +135,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
       },
       onDrop(pointer) {
         const to = pressedAt(row, pointer, LANES[setting]);
-        if (to) moved(setting, pointMoved(curveOf(setting).curve, from, to.tick, to.value));
+        if (to) sendAndFollow(setting, pointMoved(curveOf(setting).curve, from, to.tick, to.value, project));
       },
       onEnd: () => setDragged(null),
     });
@@ -146,18 +143,18 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
 
   function keyOnPoint(setting: LaneSetting, point: LanePoint, event: React.KeyboardEvent<HTMLDivElement>) {
     const { curve } = curveOf(setting);
-    const edit = pointNudged(curve, point, { key: event.key, shift: event.shiftKey }, { grid, kind: LANES[setting], lengthTicks: project.lengthTicks });
+    const edit = pointNudged(curve, point, { key: event.key, shift: event.shiftKey }, { grid, kind: LANES[setting], lengthTicks: project.lengthTicks, meter: project });
     if (!edit && !event.key.startsWith("Arrow")) return;
     event.preventDefault();
     event.stopPropagation();
-    moved(setting, edit);
+    sendAndFollow(setting, edit);
   }
 
   function keyOnLane(setting: LaneSetting, event: React.KeyboardEvent<HTMLDivElement>) {
     if (event.target !== event.currentTarget || event.key !== "Enter") return;
     event.preventDefault();
     event.stopPropagation();
-    add(setting, pointAtPlayhead(curveOf(setting), playheadTick, project.lengthTicks), playheadPointTick(playheadTick, project.lengthTicks));
+    sendAndFollow(setting, pointAtPlayhead(curveOf(setting), playheadTick, project.lengthTicks, project));
   }
 
   const shownCurve = (setting: LaneSetting, curve: Curve) =>
@@ -230,7 +227,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
                       className="automation-lane-point"
                       onMouseDown={(event) => pressPoint(setting, point, event)}
                       onKeyDown={(event) => keyOnPoint(setting, point, event)}
-                      onFocus={() => setSelected({ setting, tick: point.tick, which: point.which })}
+                      onFocus={() => choose(setting, point)}
                       style={{
                         position: "absolute",
                         width: POINT_SIZE,

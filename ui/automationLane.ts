@@ -114,12 +114,21 @@ const placeOf = (curve: Curve, { tick, which }: PointId) => {
 
 export const holdsTwo = (curve: Curve, tick: Tick) => pointsAt(curve, tick) >= MOST_POINTS_AT_ONCE;
 
-export function twoAtOnceWords(tick: Tick, meter: Meter): string {
-  return `${positionText(tick, meter)} already holds two points, the most one moment can hold.`;
+
+export interface Refused {
+  type: "refused";
+  words: string;
 }
 
-export function pointAdded(curve: Curve, tick: Tick, value: number): CurveEdit | null {
-  return holdsTwo(curve, tick) ? null : { type: "add", tick, value };
+export type LaneEdit = CurveEdit | Refused;
+
+const refusedAtOnce = (tick: Tick, meter: Meter): Refused => ({
+  type: "refused",
+  words: `${positionText(tick, meter)} already holds two points, the most one moment can hold.`,
+});
+
+export function pointAdded(curve: Curve, tick: Tick, value: number, meter: Meter): LaneEdit {
+  return holdsTwo(curve, tick) ? refusedAtOnce(tick, meter) : { type: "add", tick, value };
 }
 
 export function addedAs(curve: Curve, tick: Tick): PointId {
@@ -132,17 +141,17 @@ export function movedAs(curve: Curve, from: PointId, tick: Tick): PointId {
   return { tick, which: from.tick > tick ? "second" : from.which };
 }
 
-export const playheadPointTick = (playheadTick: Tick, lengthTicks: Tick): Tick => Math.round(clamp(playheadTick, 0, lengthTicks));
+const playheadPointTick = (playheadTick: Tick, lengthTicks: Tick): Tick => Math.round(clamp(playheadTick, 0, lengthTicks));
 
-export function pointAtPlayhead({ curve, own }: Lane, playheadTick: Tick, lengthTicks: Tick): CurveEdit | null {
+export function pointAtPlayhead({ curve, own }: Lane, playheadTick: Tick, lengthTicks: Tick, meter: Meter): LaneEdit {
   const tick = playheadPointTick(playheadTick, lengthTicks);
-  return pointAdded(curve, tick, curveValueAt(curve, tick) ?? own);
+  return pointAdded(curve, tick, curveValueAt(curve, tick) ?? own, meter);
 }
 
-export function pointMoved(curve: Curve, from: PointId, tick: Tick, value: number): CurveEdit | null {
+export function pointMoved(curve: Curve, from: PointId, tick: Tick, value: number, meter: Meter): LaneEdit | null {
   const place = placeOf(curve, from);
   if (place === -1 || (tick === from.tick && value === curve[place].value)) return null;
-  if (tick !== from.tick && holdsTwo(curve, tick)) return null;
+  if (tick !== from.tick && holdsTwo(curve, tick)) return refusedAtOnce(tick, meter);
   return { type: "move", fromTick: from.tick, fromWhich: from.which, tick, value };
 }
 
@@ -155,21 +164,22 @@ export interface NudgeRoom {
   grid: number;
   kind: LaneKind;
   lengthTicks: Tick;
+  meter: Meter;
 }
 
 const STEPS_WITH_SHIFT = 10;
 
-export function pointNudged(curve: Curve, point: CurvePoint & PointId, { key, shift }: PointKey, { grid, kind, lengthTicks }: NudgeRoom): CurveEdit | null {
+export function pointNudged(curve: Curve, point: CurvePoint & PointId, { key, shift }: PointKey, { grid, kind, lengthTicks, meter }: NudgeRoom): LaneEdit | null {
   if (key === "Delete" || key === "Backspace") return { type: "delete", tick: point.tick, which: point.which };
   const steps = shift ? STEPS_WITH_SHIFT : 1;
   const sideways = { ArrowLeft: -grid, ArrowRight: grid }[key];
   if (sideways !== undefined) {
     const tick = point.tick + sideways;
-    return tick < 0 || tick > lengthTicks ? null : pointMoved(curve, point, tick, point.value);
+    return tick < 0 || tick > lengthTicks ? null : pointMoved(curve, point, tick, point.value, meter);
   }
   const upwards = { ArrowUp: 1, ArrowDown: -1 }[key];
   if (upwards === undefined) return null;
-  return pointMoved(curve, point, point.tick, valueFixed(point.value + upwards * steps * kind.step, kind));
+  return pointMoved(curve, point, point.tick, valueFixed(point.value + upwards * steps * kind.step, kind), meter);
 }
 
 const JUMP_WORDS: Readonly<Record<JumpSide, string>> = { before: ", before the jump", after: ", after the jump" };

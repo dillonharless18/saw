@@ -16,7 +16,6 @@ import {
   pointMoved,
   pointNudged,
   pointWords,
-  twoAtOnceWords,
   valueAtY,
   withPointAt,
   yOfValue,
@@ -35,6 +34,7 @@ const curve = [
 ];
 const first = (tick: number) => ({ tick, which: "first" as const });
 const second = (tick: number) => ({ tick, which: "second" as const });
+const refusedAtBar2 = { type: "refused", words: "2.1.000 already holds two points, the most one moment can hold." };
 const jump = [
   { tick: 0, value: 0.5 },
   { tick: BAR, value: 0 },
@@ -129,63 +129,62 @@ describe("where a press lands", () => {
 
 describe("editing points", () => {
   it("adds a point where none is", () => {
-    expect(pointAdded(curve, 3 * BAR, 0.5)).toEqual({ type: "add", tick: 3 * BAR, value: 0.5 });
+    expect(pointAdded(curve, 3 * BAR, 0.5, meter)).toEqual({ type: "add", tick: 3 * BAR, value: 0.5 });
   });
 
   it("adds the second point of a jump where one point already is, the one after it", () => {
-    expect(pointAdded(curve, BAR, 0.5)).toEqual({ type: "add", tick: BAR, value: 0.5 });
+    expect(pointAdded(curve, BAR, 0.5, meter)).toEqual({ type: "add", tick: BAR, value: 0.5 });
     expect(addedAs(curve, BAR)).toEqual(second(BAR));
     expect(addedAs(curve, 3 * BAR)).toEqual(first(3 * BAR));
   });
 
   it("adds nothing where two points already are, and says why", () => {
-    expect(pointAdded(jump, BAR, 0.5)).toBeNull();
-    expect(twoAtOnceWords(BAR, meter)).toBe("2.1.000 already holds two points, the most one moment can hold.");
+    expect(pointAdded(jump, BAR, 0.5, meter)).toEqual(refusedAtBar2);
   });
 
   it("moves a point to a free tick", () => {
-    expect(pointMoved(curve, first(BAR), 3 * BAR, 0.4)).toEqual({ type: "move", fromTick: BAR, fromWhich: "first", tick: 3 * BAR, value: 0.4 });
+    expect(pointMoved(curve, first(BAR), 3 * BAR, 0.4, meter)).toEqual({ type: "move", fromTick: BAR, fromWhich: "first", tick: 3 * BAR, value: 0.4 });
   });
 
   it("moves a point up or down in place", () => {
-    expect(pointMoved(curve, first(BAR), BAR, 0.4)).toEqual({ type: "move", fromTick: BAR, fromWhich: "first", tick: BAR, value: 0.4 });
+    expect(pointMoved(curve, first(BAR), BAR, 0.4, meter)).toEqual({ type: "move", fromTick: BAR, fromWhich: "first", tick: BAR, value: 0.4 });
   });
 
   it("moves either point of a jump on its own", () => {
-    expect(pointMoved(jump, second(BAR), BAR, 0.8)).toEqual({ type: "move", fromTick: BAR, fromWhich: "second", tick: BAR, value: 0.8 });
-    expect(pointMoved(jump, first(BAR), BAR + BEAT, 0)).toEqual({ type: "move", fromTick: BAR, fromWhich: "first", tick: BAR + BEAT, value: 0 });
+    expect(pointMoved(jump, second(BAR), BAR, 0.8, meter)).toEqual({ type: "move", fromTick: BAR, fromWhich: "second", tick: BAR, value: 0.8 });
+    expect(pointMoved(jump, first(BAR), BAR + BEAT, 0, meter)).toEqual({ type: "move", fromTick: BAR, fromWhich: "first", tick: BAR + BEAT, value: 0 });
   });
 
   it("moves a point onto a lone point to make a jump, on the side it came from", () => {
-    expect(pointMoved(curve, first(2 * BAR), BAR, 0.75)).toEqual({ type: "move", fromTick: 2 * BAR, fromWhich: "first", tick: BAR, value: 0.75 });
+    expect(pointMoved(curve, first(2 * BAR), BAR, 0.75, meter)).toEqual({ type: "move", fromTick: 2 * BAR, fromWhich: "first", tick: BAR, value: 0.75 });
     expect(movedAs(curve, first(2 * BAR), BAR)).toEqual(second(BAR));
     expect(movedAs(curve, first(BAR), 2 * BAR)).toEqual(first(2 * BAR));
     expect(movedAs(jump, second(BAR), BAR)).toEqual(second(BAR));
     expect(movedAs(curve, first(BAR), 3 * BAR)).toEqual(first(3 * BAR));
   });
 
-  it("does not move a point onto a jump, or nowhere, or one that isn't there", () => {
-    expect(pointMoved(jump, first(0), BAR, 0.4)).toBeNull();
-    expect(pointMoved(curve, first(BAR), BAR, 0.25)).toBeNull();
-    expect(pointMoved(curve, second(BAR), BAR, 0.4)).toBeNull();
+  it("does not move a point onto a jump, saying why, or nowhere, or one that isn't there", () => {
+    expect(pointMoved(jump, first(0), BAR, 0.4, meter)).toEqual(refusedAtBar2);
+    expect(pointMoved(curve, first(BAR), BAR, 0.25, meter)).toBeNull();
+    expect(pointMoved(curve, second(BAR), BAR, 0.4, meter)).toBeNull();
   });
 });
 
 describe("a point added at the playhead", () => {
   it("takes the value the curve has there, held to the song's end", () => {
-    expect(pointAtPlayhead({ curve, own: 1 }, 1.5 * BAR, LENGTH)).toEqual({ type: "add", tick: 1.5 * BAR, value: 0.5 });
-    expect(pointAtPlayhead({ curve, own: 1 }, LENGTH + 10, LENGTH)).toEqual({ type: "add", tick: LENGTH, value: 0.75 });
+    expect(pointAtPlayhead({ curve, own: 1 }, 1.5 * BAR, LENGTH, meter)).toEqual({ type: "add", tick: 1.5 * BAR, value: 0.5 });
+    expect(pointAtPlayhead({ curve, own: 1 }, LENGTH + 10, LENGTH, meter)).toEqual({ type: "add", tick: LENGTH, value: 0.75 });
   });
 
   it("takes the setting's own value where there is no curve, and is not added onto a jump", () => {
-    expect(pointAtPlayhead({ curve: [], own: 0.3 }, 100.4, LENGTH)).toEqual({ type: "add", tick: 100, value: 0.3 });
-    expect(pointAtPlayhead({ curve: jump, own: 1 }, BAR, LENGTH)).toBeNull();
+    expect(pointAtPlayhead({ curve: [], own: 0.3 }, 100.4, LENGTH, meter)).toEqual({ type: "add", tick: 100, value: 0.3 });
+    expect(pointAtPlayhead({ curve: jump, own: 1 }, BAR, LENGTH, meter)).toEqual(refusedAtBar2);
   });
 });
 
 describe("keys on a point", () => {
   const nudge = (key: string, shift = false) =>
-    pointNudged(curve, { ...curve[0], which: "first" }, { key, shift }, { grid: BEAT, kind: LANES.volume, lengthTicks: LENGTH });
+    pointNudged(curve, { ...curve[0], which: "first" }, { key, shift }, { grid: BEAT, kind: LANES.volume, lengthTicks: LENGTH, meter });
 
   it("move it a grid step left or right", () => {
     expect(nudge("ArrowRight")).toEqual({ type: "move", fromTick: BAR, fromWhich: "first", tick: BAR + BEAT, value: 0.25 });
@@ -203,17 +202,20 @@ describe("keys on a point", () => {
   });
 
   it("act on the one point of a jump they are pressed on", () => {
-    const room = { grid: BEAT, kind: LANES.volume, lengthTicks: LENGTH };
+    const room = { grid: BEAT, kind: LANES.volume, lengthTicks: LENGTH, meter };
     const [, before, after] = lanePoints(jump);
     expect(pointNudged(jump, after, { key: "Delete", shift: false }, room)).toEqual({ type: "delete", tick: BAR, which: "second" });
     expect(pointNudged(jump, before, { key: "ArrowUp", shift: false }, room)).toEqual({ type: "move", fromTick: BAR, fromWhich: "first", tick: BAR, value: 0.01 });
   });
 
-  it("do nothing past the start or onto a jump, or for other keys", () => {
+  it("do nothing past the start or for other keys, and say why they do not move it onto a jump", () => {
     const start = [{ tick: 0, value: 0.5 }];
-    expect(pointNudged(start, { ...start[0], which: "first" }, { key: "ArrowLeft", shift: false }, { grid: BEAT, kind: LANES.volume, lengthTicks: LENGTH })).toBeNull();
+    expect(pointNudged(start, { ...start[0], which: "first" }, { key: "ArrowLeft", shift: false }, { grid: BEAT, kind: LANES.volume, lengthTicks: LENGTH, meter })).toBeNull();
     const close = [curve[0], { tick: BAR + BEAT, value: 0.3 }, { tick: BAR + BEAT, value: 0.6 }];
-    expect(pointNudged(close, { ...close[0], which: "first" }, { key: "ArrowRight", shift: false }, { grid: BEAT, kind: LANES.volume, lengthTicks: LENGTH })).toBeNull();
+    expect(pointNudged(close, { ...close[0], which: "first" }, { key: "ArrowRight", shift: false }, { grid: BEAT, kind: LANES.volume, lengthTicks: LENGTH, meter })).toEqual({
+      type: "refused",
+      words: "2.2.000 already holds two points, the most one moment can hold.",
+    });
     expect(nudge("a")).toBeNull();
   });
 });

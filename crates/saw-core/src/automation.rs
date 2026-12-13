@@ -149,7 +149,7 @@ impl Curve {
         match edit {
             CurveEdit::Add { tick, value } => self.with_point_added(AutomationPoint { tick, value }, Arriving::Last, of),
             CurveEdit::Move { from_tick, from_which, tick, value } => {
-                let arriving = Arriving::from(from_tick, from_which, tick);
+                let arriving = Arriving::when_moved(from_tick, from_which, tick);
                 self.without_point(from_tick, from_which)?.with_point_added(AutomationPoint { tick, value }, arriving, of)
             }
             CurveEdit::Delete { tick, which } => self.without_point(tick, which),
@@ -208,7 +208,7 @@ enum Arriving {
 }
 
 impl Arriving {
-    fn from(from_tick: u64, from_which: Which, tick: u64) -> Arriving {
+    fn when_moved(from_tick: u64, from_which: Which, tick: u64) -> Arriving {
         match (from_tick.cmp(&tick), from_which) {
             (std::cmp::Ordering::Less, _) | (std::cmp::Ordering::Equal, Which::First) => Arriving::First,
             _ => Arriving::Last,

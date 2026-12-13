@@ -450,7 +450,9 @@ export function changeTrackTool(
         "setting follows as the song plays; it replaces the curve's points from the first bar given to the last and keeps the rest, " +
         "and no points clears the curve. set_plugin has a track play an instrument plugin SAW has found in place of its built-in " +
         "sound, and clear_plugin gives the track its built-in sound back. add_effect puts an effect plugin SAW has found at the end " +
-        "of a track's effects, and remove_effect takes off the effect in a place among them; each of the four keeps an open proposal open.",
+        "of a track's effects, and remove_effect takes off the effect in a place among them; each of the four keeps an open proposal open. " +
+        "set_sound_settings changes the settings of the built-in sound a track plays, as the user can in its sound settings window: " +
+        "one or more at once, as one step, or puts them back to the sound's own; it keeps an open proposal open.",
       inputSchema: {
         type: "object",
         properties: propertiesOf("change_track", {
@@ -465,12 +467,12 @@ export function changeTrackTool(
               "track the glide time amount. set_pan: pan track to amount. set_send: send amount of track to the reverb. " +
               "set_curve: write points on the curve of setting. set_plugin: have track play the instrument plugin plugin. " +
               "clear_plugin: have track play its built-in sound again. add_effect: put the effect plugin plugin last among track's " +
-              "effects. remove_effect: take the effect in place amount off track.",
+              "effects. remove_effect: take the effect in place amount off track. set_sound_settings: set track's sound settings as sound_settings says.",
           },
           track: {
             type: "string",
             description:
-              "For duplicate, rename, delete, set_sound, set_glide, set_pan, set_send, set_curve, set_plugin, clear_plugin, add_effect and remove_effect: the track's name exactly as the user's message lists it, or as this " +
+              "For duplicate, rename, delete, set_sound, set_glide, set_pan, set_send, set_curve, set_plugin, clear_plugin, add_effect, remove_effect and set_sound_settings: the track's name exactly as the user's message lists it, or as this " +
               'tool\'s result gave it if you have just added, duplicated or renamed it. For add, and set_curve of master_volume: "".',
           },
           name: {
@@ -519,6 +521,17 @@ export function changeTrackTool(
               "For set_plugin: the id of an instrument plugin, exactly as <project_context>'s list of the instrument plugins SAW has " +
               "found gives it. For add_effect: the id of an effect plugin, exactly as <project_context>'s list of the effect plugins " +
               'SAW has found gives it. Otherwise "".',
+          },
+          sound_settings: {
+            type: "string",
+            description:
+              'For set_sound_settings: settings and their values, separated by commas, applied in order, such as "breath 0.3, vibrato 0.01". ' +
+              'A value is a number, or "default" for the sound\'s own; "default" alone puts back every setting. ' +
+              "loudness, sustain, sine_under and breath are 0 to 1; attack, decay, release and start_fades are seconds, 0.001 to 10; " +
+              "brightness (once a note settles) and start_brightness (at its start) are Hz, 20 to 20000; vibrato is 0 to 0.05. " +
+              'wave is saw, two_saws, pulse, fm or sines, and each wave has its own: apart (two_saws, 0 to 0.05), width (pulse, 0.01 to 0.99), ' +
+              "fm_depth (fm, 0 to 10), fm_ratio (fm, a whole number 1 to 8), sine_1, sine_2, sine_3, sine_4 and sine_6 (sines, 0 to 1); " +
+              'give wave before its own settings. Otherwise "".',
           },
         }),
         required: [...listedFields("change_track")],

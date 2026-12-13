@@ -993,6 +993,7 @@ mod reverb_send;
 mod reverb_settings;
 mod sound;
 mod sound_settings;
+mod sound_settings_asked;
 mod notation;
 mod outside_agent;
 mod outside_work;
@@ -1042,6 +1043,10 @@ pub use mix::{level_of_the_fader, level_of_the_master, VOLUME_RANGE, MASTER_AT_R
 pub use named_notes::{MAX_NAMED_NOTE_LINES, NamedNotesError};
 pub use sound::{AUDIO_WORD, PADS, Pad, SOUNDS, Sound, TrackKind};
 pub use sound_settings::{SINE_HARMONICS, SoundSettings, Wave};
+pub use sound_settings_asked::{
+    SoundSetting, SoundSettingAsked, SoundSettingDiffers, SoundSettingsRefusal, WaveKind, sound_settings_applied, sound_settings_asked,
+    sound_settings_differing,
+};
 pub use picks::Picks;
 pub use plugin::{AudioUnitId, FourCharCode, PluginFormat, PluginFound, PluginId, PluginIdRefused, PluginNotPlayable, PluginRef, PluginRole, PluginsFound};
 pub use pitches_named::{BadName, NoPitchesThere, NotesStartingInError};

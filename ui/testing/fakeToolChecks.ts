@@ -194,6 +194,7 @@ const trackOperation = operationsChecking({
   setting: isCurveSetting,
   points: isBarPoints,
   plugin: isName,
+  sound_settings: isName,
 });
 
 const trimmed = (name: string | null) => (name === null ? null : name.trim());
@@ -238,6 +239,11 @@ const TRACK_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Opera
     ({ track, amount }) => ({ type: "removeEffect", track, place: amount - 1 }),
     ({ amount }) => amount >= 1,
   ),
+  set_sound_settings: trackOperation({ track: "needed", sound_settings: "needed" }, ({ track, sound_settings }) => ({
+    type: "setSoundSettings",
+    track,
+    settings: sound_settings,
+  })),
 });
 
 const clipOperation = operationsChecking({
@@ -575,7 +581,8 @@ function changeTrack(fields: Fields, said: string): Checked<TrackChange> {
         "{bar, value}, whole numbers, bar from 1; an empty list clears the curve), " +
         "set_plugin with track and plugin (the id of an instrument plugin SAW has found), clear_plugin with track, " +
         "add_effect with track and plugin (the id of an effect plugin SAW has found), " +
-        "or remove_effect with track and amount (the effect's place among the track's effects, from 1).",
+        "remove_effect with track and amount (the effect's place among the track's effects, from 1), " +
+        'or set_sound_settings with track and sound_settings (settings and values, such as "breath 0.3, vibrato 0.01", or "default").',
     );
   }
   if ("sound" in change && !isKnown(change.sound, soundsTheCoreHas())) {

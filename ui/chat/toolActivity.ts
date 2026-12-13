@@ -75,6 +75,7 @@ const TRACK_CHANGES: Record<string, Describe> = {
   clear_plugin: (input) => step(CHANGING, `the sound of ${input.track} back to its built-in sound`),
   add_effect: (input) => step(ADDING, `an effect to ${input.track}`),
   remove_effect: (input) => step(REMOVING, `effect ${input.amount} from ${input.track}`),
+  set_sound_settings: (input) => step(CHANGING, `the sound settings of ${input.track}`),
 };
 
 const theClip = (input: ToolInput) => `the ${input.track} clip in bar ${input.bar}`;

@@ -606,6 +606,12 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
       line: `Removed the effect "${removed}" from place ${change.place + 1} on the track "${change.track}"`,
     };
   },
+  setSoundSettings: ({ tracks, notes }, change) => {
+    const tweaked = trackNamedOrRefused(tracks, change.track);
+    if (tweaked.plugin !== null) throw `nothing was changed: the track "${change.track}" plays the plugin "${tweaked.plugin}" in place of its built-in sound`;
+    if (tweaked.soundSettings === null) throw `nothing was changed: "${change.track}" has no sound settings`;
+    return { tracks, notes, line: `Sound settings of "${change.track}": ${change.settings}` };
+  },
 };
 
 const CURVE_RANGES: Readonly<Record<CurveSetting, readonly [number, number]>> = {

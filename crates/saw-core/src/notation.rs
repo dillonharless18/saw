@@ -6,7 +6,7 @@ use crate::claudes_curves::curve_in_words;
 use crate::commands::span_words;
 use crate::repeats::reaches_into;
 
-use crate::{Clip, ClipId, Curve, CurveSetting, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PluginRef, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
+use crate::{Clip, ClipId, Curve, CurveSetting, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PluginRef, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind, sound_settings_differing};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -240,9 +240,19 @@ fn heard_through(effects: &[PluginRef]) -> Option<String> {
     }
 }
 
-fn how_it_plays(track: &Track) -> [Option<String>; 3] {
+fn sound_settings_said(track: &Track) -> Option<String> {
+    let sound = track.sound()?;
+    let tweaked = track.settings_tweaked?;
+    let whose = format!("{}'s", sound.track_name());
+    let differing = sound_settings_differing(&sound.default_settings()?, &tweaked);
+    let said: Vec<String> = differing.iter().map(|differs| differs.beside(&whose)).collect();
+    Some(format!("sound settings changed from {whose}: {}", said.join(" and ")))
+}
+
+fn how_it_plays(track: &Track) -> [Option<String>; 4] {
     [
         track.instrument.as_ref().map(|plugin| format!("plays the plugin {} in place of its built-in sound", quoted_name(&plugin.id))),
+        sound_settings_said(track),
         heard_through(&track.effects),
         track.sound().is_some_and(Sound::plays_one_note_at_a_time).then(|| format!("glide {} ms", track.glide_time.ms())),
     ]

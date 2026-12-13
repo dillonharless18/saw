@@ -7,7 +7,7 @@ use std::time::SystemTime;
 use crate::commands::{BarSpan, FILE_STAYS, clip_at_bars_words, clip_words, clip_name_as_given, span_words, split_in_words};
 use crate::bars_and_beats::{AT_THE_BAR_LINE, BarsAndBeats, BeatRefused, STRAIGHT_AFTER_BAR, ticks_into_the_bar};
 use crate::cut::Cut;
-use crate::{AudioOnto, Clip, MissingAudio, PickedAudio, PluginNotPlayable, PluginRef, PluginsFound};
+use crate::{AudioOnto, Clip, MissingAudio, PickedAudio, PluginNotPlayable, PluginRef, PluginsFound, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
 use crate::record_input::RecordInput;
 use crate::recorded::{PassCommands, PassJoined, pass_commands, snapped};
 use crate::drag::{Drag, LiveSetting};
@@ -1296,6 +1296,7 @@ pub enum TrackChange<'a> {
     ClearPlugin { track: &'a str, found: &'a PluginsFound },
     AddEffect { track: &'a str, effect: &'a str, found: &'a PluginsFound },
     RemoveEffect { track: &'a str, place: usize, found: &'a PluginsFound },
+    SetSoundSettings { track: &'a str, said: &'a str },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1310,6 +1311,8 @@ pub enum TrackChangeError {
     Curve(CurveAskRefusal),
     Plugin(PluginNotPlayable),
     NoEffectThere { track: String, place: usize, effects: Vec<String> },
+    SoundSettings(SoundSettingsRefusal),
+    SoundSettingsUnderAPlugin { track: String, plugin: String },
     AlreadySo,
 }
 
@@ -1351,6 +1354,14 @@ impl fmt::Display for TrackChangeError {
                 quoted_name(track),
                 place + 1,
                 effects.iter().enumerate().map(|(at, name)| effect_in_place(name, at)).collect::<Vec<_>>().join(", ")
+            ),
+            TrackChangeError::SoundSettings(refusal) => refusal.fmt(f),
+            TrackChangeError::SoundSettingsUnderAPlugin { track, plugin } => write!(
+                f,
+                "the track {} plays the plugin {} in place of its built-in sound, so its sound settings are not heard. \
+                 Give it its built-in sound back first (clear_plugin) to change them.",
+                quoted_name(track),
+                quoted_name(plugin)
             ),
             TrackChangeError::AlreadySo => write!(f, "the track is already as asked"),
         }
@@ -2130,6 +2141,7 @@ impl Session {
             TrackChange::ClearPlugin { track, found } => self.clearing_plugin(track, found),
             TrackChange::AddEffect { track, effect, found } => self.adding_effect(track, effect, found),
             TrackChange::RemoveEffect { track, place, found } => self.removing_effect(track, place, found),
+            TrackChange::SetSoundSettings { track, said } => self.setting_sound_settings(track, said),
         }
     }
 
@@ -2232,6 +2244,25 @@ impl Session {
         Ok(CardedStep {
             command: Command::RemoveTrackEffect { track: track.id, place },
             lines: vec![format!("Removed the effect {} from place {} on the track {}", quoted_name(found.name_of(&effect.id)), place + 1, quoted_name(name))],
+        })
+    }
+
+    fn setting_sound_settings(&self, name: &str, said: &str) -> Result<CardedStep, TrackChangeError> {
+        let track = self.track_for_change(name)?;
+        if let Some(plugin) = &track.instrument {
+            return Err(TrackChangeError::SoundSettingsUnderAPlugin { track: name.to_string(), plugin: plugin.id.clone() });
+        }
+        let (Some(sound), Some(now)) = (track.sound(), track.sound_settings()) else {
+            return Err(TrackChangeError::Refused(CommandError::NoSoundSettings { name: track.name.clone(), plays: track.sound() }));
+        };
+        let defaults = sound.default_settings().expect("a sound with settings has defaults");
+        let asked = sound_settings_asked(said).map_err(TrackChangeError::SoundSettings)?;
+        let wanted = sound_settings_applied(&asked, now, &defaults).map_err(TrackChangeError::SoundSettings)?;
+        let changes: Vec<String> = sound_settings_differing(&now, &wanted).iter().map(|differs| differs.as_a_change()).collect();
+        let all_back = if wanted == defaults { format!(", all as {}'s own", sound.track_name()) } else { String::new() };
+        Ok(CardedStep {
+            command: Command::SetSoundSettings { track: track.id, settings: Some(wanted) },
+            lines: vec![format!("Sound settings of {}: {}{all_back}", quoted_name(name), changes.join(", "))],
         })
     }
 

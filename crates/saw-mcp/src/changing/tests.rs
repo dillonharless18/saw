@@ -64,6 +64,16 @@ fn an_app_writes_and_clears_a_curve_with_change_track() {
 }
 
 #[test]
+fn an_app_changes_a_tracks_sound_settings_and_the_overview_says_which_differ() {
+    let mut s = session();
+
+    let told = called(&mut s, "change_track", json!({ "operation": "set_sound_settings", "track": "Synth", "sound_settings": "brightness 1200" })).unwrap();
+
+    assert!(told.starts_with("Done: Sound settings of \"Synth\": brightness 2500 → 1200."), "{told}");
+    assert!(s.project().overview().contains("sound settings changed from Synth's: brightness 1200 (Synth's 2500)"));
+}
+
+#[test]
 fn shortening_the_project_past_an_open_proposal_says_it_was_set_aside() {
     let mut s = session();
     called(&mut s, "write_notes", json!({ "track": "Synth", "start_bar": 8, "end_bar": 8, "notes": "8.1.000 G4 1/4 v100", "summary": "A G." })).unwrap();

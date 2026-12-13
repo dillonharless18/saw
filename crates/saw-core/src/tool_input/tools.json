@@ -22,9 +22,9 @@
     "switches": ["cycle"]
   },
   "change_track": {
-    "fields": ["operation", "track", "name", "sound", "amount", "setting", "points", "plugin"],
-    "operations": ["add", "duplicate", "rename", "delete", "set_sound", "set_glide", "set_pan", "set_send", "set_curve", "set_plugin", "clear_plugin", "add_effect", "remove_effect"],
-    "unused": {"track": "", "name": "", "sound": "none", "setting": "none", "plugin": ""}
+    "fields": ["operation", "track", "name", "sound", "amount", "setting", "points", "plugin", "sound_settings"],
+    "operations": ["add", "duplicate", "rename", "delete", "set_sound", "set_glide", "set_pan", "set_send", "set_curve", "set_plugin", "clear_plugin", "add_effect", "remove_effect", "set_sound_settings"],
+    "unused": {"track": "", "name": "", "sound": "none", "setting": "none", "plugin": "", "sound_settings": ""}
   },
   "change_clip": {
     "fields": ["operation", "track", "bar", "name", "to_bar", "start_bar", "end_bar", "to_track"],

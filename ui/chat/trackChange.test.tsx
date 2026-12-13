@@ -8,6 +8,7 @@ import { askClaude } from "../testing/askClaude";
 import { clipOverBars, createFakeBridge, PADS, SOUNDS, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { addNoteByHand, click, GUTTER, high, low, onLow, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
+import { SYSTEM_PROMPT } from "./systemPrompt";
 import { asks, createScriptedProvider, offeredTool, says, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
@@ -191,6 +192,27 @@ describe("effects Claude adds to a track and removes", () => {
     expect(within(await card()).getAllByRole("button", { name: "Undo" })).toHaveLength(1);
   });
 
+});
+
+describe("sound settings Claude changes", () => {
+  it("are one step with a line on the reply's card, whose one Undo takes them back", async () => {
+    const { bridge, user } = await renderApp([
+      asks(trackCall("s1", { operation: "set_sound_settings", track: "Synth", sound_settings: "breath 0.3, vibrato 0.01" })),
+      says("The synth is breathier now."),
+    ]);
+
+    await askClaude(user, "make the synth breathier", "The synth is breathier now.");
+
+    expect(bridge.trackChanges).toEqual([{ type: "setSoundSettings", track: "Synth", settings: "breath 0.3, vibrato 0.01" }]);
+    expect(within(await card()).getAllByRole("list").map((change) => change.textContent)).toEqual(['Sound settings of "Synth": breath 0.3, vibrato 0.01']);
+    expect(within(await card()).getAllByRole("button", { name: "Undo" })).toHaveLength(1);
+  });
+
+  it("are what Claude is told to change for how a sound sounds, from the values the track list gives, and never for the mix", () => {
+    expect(SYSTEM_PROMPT).toContain("\"sound settings changed from Flute's: breath 0.3 (Flute's 0.05)\"");
+    expect(SYSTEM_PROMPT).toContain("change_track's set_sound_settings changes them");
+    expect(SYSTEM_PROMPT).toContain("a quieter track is its volume, not its loudness setting");
+  });
 });
 
 describe("a glide time Claude sets", () => {

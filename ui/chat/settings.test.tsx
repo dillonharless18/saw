@@ -378,7 +378,7 @@ describe("what Claude can do to the project", () => {
 
     const changeTrack = provider.requests[0].tools.find((tool) => tool.name === "change_track");
     const { properties, required } = changeTrack?.inputSchema as { properties: Record<string, { type: unknown }>; required: string[] };
-    expect(Object.keys(properties)).toEqual(["operation", "track", "name", "sound", "amount", "setting", "points", "plugin"]);
+    expect(Object.keys(properties)).toEqual(["operation", "track", "name", "sound", "amount", "setting", "points", "plugin", "sound_settings"]);
     expect(required).toEqual(Object.keys(properties));
     expect(properties.amount.type).toBe("integer");
   });
@@ -456,7 +456,7 @@ describe("what Claude can do to the project", () => {
     };
     expect(tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
     expect(properties.operation.enum).toContain("set_pan");
-    expect(Object.keys(properties)).toHaveLength(8);
+    expect(Object.keys(properties)).toHaveLength(9);
     expect(required).toEqual(Object.keys(properties));
     expect(properties.amount.type).toBe("integer");
     const offered = whatTheApiCounts(tools);
@@ -492,7 +492,7 @@ describe("what Claude can do to the project", () => {
     const { properties } = changeTrack?.inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }> };
     expect(tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
     expect(properties.operation.enum).toEqual(expect.arrayContaining(["add_effect", "remove_effect"]));
-    expect(Object.keys(properties)).toHaveLength(8);
+    expect(Object.keys(properties)).toHaveLength(9);
     const offered = whatTheApiCounts(tools);
     expect(offered.optional).toEqual([]);
     expect(offered.ofMoreThanOneType).toBe(0);
@@ -549,7 +549,7 @@ describe("what Claude can do to the project", () => {
     };
     expect(tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
     expect(properties.operation.enum).toContain("set_send");
-    expect(Object.keys(properties)).toHaveLength(8);
+    expect(Object.keys(properties)).toHaveLength(9);
     expect(required).toEqual(Object.keys(properties));
     expect(properties.amount.type).toBe("integer");
     const offered = whatTheApiCounts(tools);

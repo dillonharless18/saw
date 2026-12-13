@@ -1,4 +1,4 @@
-import type { AiAppsView, FileMenuItem, NoteView, PluginsView, ProjectView, ProposalPart, ProposedNote, TrackView } from "../bridge";
+import type { AiAppsView, FileMenuItem, LevelView, NoteView, PluginsView, ProjectView, ProposalPart, ProposedNote, TrackView } from "../bridge";
 import type { ToolCall } from "../model/provider";
 import { clipOverBars, emptyProject, NO_AI_APPS, track } from "../testing/fakeBridge";
 import { asks, says, stalls, type Script } from "../testing/scriptedProvider";
@@ -8,7 +8,8 @@ export type Opening =
   | { type: "ask"; question: string; shows: string }
   | { type: "fileMenu"; item: FileMenuItem }
   | { type: "connectPage" }
-  | { type: "soundSettings"; track: string };
+  | { type: "soundSettings"; track: string }
+  | { type: "levels"; levels: LevelView[] };
 
 export interface Scene {
   name: string;
@@ -236,6 +237,13 @@ const TWO_APPS_ALLOWED: AiAppsView = {
   ],
 };
 
+const PLAYING_LEVELS: LevelView[] = [
+  { track: DRUMS, level: 1, clipped: true },
+  { track: BASS, level: 0.5, clipped: false },
+  { track: KEYS, level: 0.12, clipped: false },
+  { track: PAD_TRACK, level: 0.03, clipped: false },
+];
+
 const SCENES: Record<string, () => Scene> = {
   empty: () => sceneOf("empty", newProject),
   tracks: () => sceneOf("tracks", song(KEYS)),
@@ -264,6 +272,10 @@ const SCENES: Record<string, () => Scene> = {
   "connect-an-app": () => sceneOf("connect-an-app", song(KEYS), { opening: { type: "connectPage" }, aiApps: TWO_APPS_ALLOWED }),
   "sound-settings": () =>
     sceneOf("sound-settings", song(HOOK_TRACK, { tracks: HOOK_BREATHIER }), { opening: { type: "soundSettings", track: "Vox Hook" } }),
+  meters: () =>
+    sceneOf("meters", song(BASS, { tracks: MIXED_TRACKS, masterVolume: 85, reverbSize: 70, reverbMix: 35 }), {
+      opening: { type: "levels", levels: PLAYING_LEVELS },
+    }),
 };
 
 export const SCENE_NAMES: readonly string[] = Object.keys(SCENES);

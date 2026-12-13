@@ -28,6 +28,8 @@
   --note-proposed: #8fe388;
   --playhead: #ffd166;
   --recording: #ff4d4d;
+  --meter: #5fd38a;
+  --meter-clipped: #ff4d4d;
   --cycle-region: rgb(255 92 138 / 0.12);
   --cycle-region-off: rgb(154 158 168 / 0.1);
   --cycle-bar-off: rgb(154 158 168 / 0.45);
@@ -41,6 +43,8 @@
   :root {
     --bg: #f5f5f7;
     --recording: #d92d2d;
+    --meter: #22803a;
+    --meter-clipped: #d92d2d;
     --surface: #ffffff;
     --surface-raised: #ececf0;
     --border: #82858e;
@@ -1024,6 +1028,42 @@ button.track-tool-apart {
 
 .track-pan {
   display: flex;
+}
+
+.track-volume {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.level-meter {
+  position: relative;
+  height: 4px;
+  margin: 0 calc(4ch + 4px + 7px) 0 calc(28px + 4px + 7px);
+  font-size: 11px;
+  border-radius: 2px;
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.level-meter-fill {
+  height: 100%;
+  background: var(--meter);
+}
+
+.level-meter.is-clipped .level-meter-fill {
+  background: var(--meter-clipped);
+}
+
+.level-meter.is-clipped::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 6px;
+  background: var(--meter-clipped);
 }
 
 .track-send {

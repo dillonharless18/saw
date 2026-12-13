@@ -4,6 +4,7 @@ import {
   AUDIO,
   playsOneNoteAtATime,
   type ClipId,
+  type LevelView,
   type PluginsView,
   type Sound,
   type SoundView,
@@ -13,6 +14,7 @@ import {
 } from "./bridge";
 import { curveSetsIt, followed, type Followed } from "./automation";
 import { Fader } from "./Fader";
+import { LevelMeter } from "./LevelMeter";
 import { MasterRow, type MasterRowProps } from "./MasterRow";
 import { ReverbRow, type ReverbRowProps } from "./ReverbRow";
 import { HARD_SIDE, PAN_CENTRE, panInWords } from "./pan";
@@ -37,6 +39,7 @@ export interface TrackListProps {
   soundMenus: boolean;
   restVolume: number;
   playheadTick: Tick;
+  levels: readonly LevelView[];
   proposed: readonly number[];
   sounds: readonly SoundView[];
   plugins: PluginsView;
@@ -404,28 +407,32 @@ function ClipsOverview({ track, lengthTicks, ticksPerBar, selectedClip, onShowCl
 
 interface TrackMixProps {
   track: TrackView;
+  heard: LevelView | undefined;
   restVolume: number;
   playheadTick: Tick;
   onTrackSetting: TrackListProps["onTrackSetting"];
   sliders: TrackSliders;
 }
 
-function TrackMix({ track, restVolume, playheadTick, onTrackSetting, sliders }: TrackMixProps) {
+function TrackMix({ track, heard, restVolume, playheadTick, onTrackSetting, sliders }: TrackMixProps) {
   const volume = followed(track.volume, track.volumeCurve, playheadTick);
   const pan = followed(track.pan, track.panCurve, playheadTick);
   const send = followed(track.reverbSend, track.reverbSendCurve, playheadTick);
   const setBy = ({ byCurve }: Followed, setting: string) => (byCurve ? curveSetsIt(`${track.name}\u2019s ${setting}`) : undefined);
   return (
     <div className="track-mix" role="group" aria-label={`${track.name}: mix`}>
-      <Fader
-        name={`${track.name}: volume`}
-        label="Vol"
-        title={() => `${track.name}\u2019s volume: all the way up is as written. Option-click to put it back there.`}
-        setBy={setBy(volume, "volume")}
-        volume={volume.value}
-        restVolume={restVolume}
-        onVolume={(volume) => onTrackSetting(track.id, { type: "volume", volume })}
-      />
+      <div className="track-volume">
+        <Fader
+          name={`${track.name}: volume`}
+          label="Vol"
+          title={() => `${track.name}\u2019s volume: all the way up is as written. Option-click to put it back there.`}
+          setBy={setBy(volume, "volume")}
+          volume={volume.value}
+          restVolume={restVolume}
+          onVolume={(volume) => onTrackSetting(track.id, { type: "volume", volume })}
+        />
+        <LevelMeter name={track.name} heard={heard} />
+      </div>
       <Switch
         label="M"
         fullName={`${track.name}: mute`}
@@ -564,6 +571,7 @@ interface TrackRowProps
       "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onGlide" | "onOpenPlugin" | "onOpenSound" | "effectActions" | "onTrackSetting" | "sliders" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip" | "clipsShown" | "soundMenus"
     >,
     Pick<TrackBlockProps, "track" | "isShown" | "isProposed" | "isRenaming" | "onStartRename" | "onRenamed"> {
+  heard: LevelView | undefined;
   several: boolean;
   allShown: boolean;
   onShow(trackId: number): void;
@@ -573,6 +581,7 @@ interface TrackRowProps
 
 function TrackRow({
   track,
+  heard,
   several,
   allShown,
   isRenaming,
@@ -617,7 +626,7 @@ function TrackRow({
           onShowClip={(clip) => onShowClip(track.id, clip)}
         />
       )}
-      <TrackMix track={track} restVolume={restVolume} playheadTick={playheadTick} onTrackSetting={onTrackSetting} sliders={sliders} />
+      <TrackMix track={track} heard={heard} restVolume={restVolume} playheadTick={playheadTick} onTrackSetting={onTrackSetting} sliders={sliders} />
       <div className="track-tools">
         {several && <BehindSwitches track={track} allShown={allShown} onTrackSetting={onTrackSetting} />}
         {!isRenaming && (
@@ -641,6 +650,7 @@ export function TrackList({
   soundMenus,
   restVolume,
   playheadTick,
+  levels,
   proposed,
   sounds,
   plugins,
@@ -687,6 +697,7 @@ export function TrackList({
           <TrackRow
             key={track.id}
             track={track}
+            heard={levels.find((level) => level.track === track.id)}
             isShown={track.id === shown}
             isProposed={proposed.includes(track.id)}
             isRenaming={renaming === track.id}

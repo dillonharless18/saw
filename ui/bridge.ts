@@ -768,6 +768,7 @@ export interface Bridge {
   setApiKey(key: string): Promise<void>;
   onPlayhead(callback: (tick: Tick) => void): Unsubscribe;
   onTransport(callback: (transport: TransportView) => void): Unsubscribe;
+  onLevels(callback: (levels: readonly LevelView[]) => void): Unsubscribe;
   onRecorded(callback: (recorded: RecordedView) => void): Unsubscribe;
   onLiveNotes(callback: (live: LiveNotesView) => void): Unsubscribe;
   onMicRefused(callback: () => void): Unsubscribe;
@@ -810,6 +811,14 @@ export interface TransportView {
   recording: boolean;
   countInBeat: number | null;
 }
+
+export interface LevelView {
+  track: TrackId;
+  level: number;
+  clipped: boolean;
+}
+
+export const NO_LEVELS: readonly LevelView[] = [];
 
 export type HandStep =
   | { type: "command"; command: EditCommand }
@@ -922,6 +931,7 @@ export const tauriBridge: Bridge = {
   setApiKey: (key) => invoke<void>("set_api_key", { key }),
   onPlayhead: (callback) => subscribe<Tick>("playhead", callback),
   onTransport: (callback) => subscribe<TransportView>("transport", callback),
+  onLevels: (callback) => subscribe<readonly LevelView[]>("levels", callback),
   onRecorded: (callback) => subscribe<RecordedView>("recorded", callback),
   onLiveNotes: (callback) => subscribe<LiveNotesView>("live-notes", callback),
   onMicRefused: (callback) => subscribe("mic-refused", () => callback()),

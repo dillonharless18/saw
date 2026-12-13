@@ -23,4 +23,5 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
     fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${opening.track}: edit sound`) }));
     await screen.findByRole("dialog", { name: `${opening.track}: sound settings` });
   }
+  if (opening.type === "levels") await getConfig().asyncWrapper(async () => bridge.emitLevels(opening.levels));
 }

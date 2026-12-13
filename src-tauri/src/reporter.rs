@@ -6,25 +6,38 @@ use saw_engine::EngineHandle;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
+use crate::meter_hold::{Ballistics, MeterHold};
+
 pub(crate) const REPORT_INTERVAL: Duration = Duration::from_millis(33);
 
-fn report_once(engine: &Mutex<EngineHandle>) -> Option<(u64, TransportView)> {
+struct Report {
+    tick: u64,
+    transport: TransportView,
+    levels: MeterHold,
+}
+
+fn report_once(engine: &Mutex<EngineHandle>, levels: &MeterHold, ballistics: Ballistics) -> Option<Report> {
     let mut engine = engine.lock().ok()?;
     engine.free_what_the_audio_thread_handed_back();
-    Some((engine.playhead_tick(), TransportView::of(&engine)))
+    Some(Report { tick: engine.playhead_tick(), transport: TransportView::of(&engine), levels: levels.after(&engine.take_levels(), ballistics) })
 }
 
 pub(crate) fn spawn_engine_reporter(app: AppHandle, engine: Arc<Mutex<EngineHandle>>) {
     thread::spawn(move || {
+        let ballistics = Ballistics::reported_every(REPORT_INTERVAL);
         let mut playhead = LastSent::default();
         let mut transport = LastSent::default();
+        let mut levels_sent = LastSent::default();
+        let mut levels = MeterHold::default();
         loop {
             thread::sleep(REPORT_INTERVAL);
-            let Some((tick, transport_now)) = report_once(&engine) else {
+            let Some(report) = report_once(&engine, &levels, ballistics) else {
                 return;
             };
-            emit_if_changed(&app, TRANSPORT_EVENT, &mut transport, transport_now);
-            emit_if_changed(&app, PLAYHEAD_EVENT, &mut playhead, tick);
+            emit_if_changed(&app, TRANSPORT_EVENT, &mut transport, report.transport);
+            emit_if_changed(&app, PLAYHEAD_EVENT, &mut playhead, report.tick);
+            emit_if_changed(&app, LEVELS_EVENT, &mut levels_sent, report.levels.view());
+            levels = report.levels;
         }
     });
 }
@@ -37,6 +50,7 @@ fn emit_if_changed<T: PartialEq + Clone + Serialize>(app: &AppHandle, event: &st
 
 const PLAYHEAD_EVENT: &str = "playhead";
 const TRANSPORT_EVENT: &str = "transport";
+const LEVELS_EVENT: &str = "levels";
 
 #[derive(Serialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -86,6 +100,7 @@ mod tests {
         assert!(!playhead.changed_to(480));
         assert!(playhead.changed_to(0), "back at the cycle's start");
         assert_eq!(PLAYHEAD_EVENT, "playhead");
+        assert_eq!(LEVELS_EVENT, "levels");
         assert_eq!(REPORT_INTERVAL, Duration::from_millis(33));
     }
 

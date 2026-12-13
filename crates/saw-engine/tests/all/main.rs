@@ -14,6 +14,7 @@ mod full_scale;
 mod golden;
 mod hum;
 mod keyboard;
+mod levels;
 mod master_volume;
 mod midi;
 mod render;

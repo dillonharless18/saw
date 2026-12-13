@@ -125,6 +125,8 @@ import {
   type ProjectView,
   type RecordInput,
   type TransportView,
+  type LevelView,
+  NO_LEVELS,
   type Bridge,
   type ClipId,
   isAudioTrack,
@@ -323,6 +325,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const chatInput = useRef<HTMLTextAreaElement | HTMLInputElement>(null);
   const chat = useRef<ChatHandle>(null);
   const [transport, setTransport] = useState<TransportView>(STOPPED);
+  const [levels, setLevels] = useState<readonly LevelView[]>(NO_LEVELS);
   const { playing } = transport;
   const takeUnderway = aTakeIsUnderway(transport);
   const takeAskedFor = useRef(false);
@@ -702,6 +705,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, [bridge]);
 
   useEffect(() => bridge.onTransport(setTransport), [bridge]);
+
+  useEffect(() => bridge.onLevels(setLevels), [bridge]);
 
   useEffect(() => {
     bridge.trackShowing(shownTrack).catch((error) => console.error("could not tell the keyboard which track shows:", error));
@@ -1493,6 +1498,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
             <TrackList
               tracks={whole.tracks}
               playheadTick={playheadTick}
+              levels={levels}
               shown={shown.trackId}
               othersShown={whole.othersShown}
               clipsShown={whole.clipsShown}

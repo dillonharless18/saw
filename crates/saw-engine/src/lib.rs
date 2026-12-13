@@ -22,6 +22,7 @@ mod keyboard;
 mod limiter;
 mod live;
 mod master;
+mod meters;
 mod metronome;
 mod mic;
 mod midi;
@@ -78,6 +79,7 @@ pub use hum::{Heard, SungNote, hear, hear_analysed_at, hear_latest};
 pub use instrument::{Instrument, MOST_FRAMES_A_BLOCK, NoteEvent, SinePerNote};
 pub use keyboard::{FakeKeyboard, InputId, KeptOpen, KeyboardInput, Keyboards, KeysHeard, KeysRouted, KeysShowing, Listed, MidiInputs, Port, play_keys};
 pub use live::LiveKeys;
+pub use meters::TrackLevel;
 pub use mic::DefaultMic;
 pub use midi::{KeyEvent, MidiReader};
 pub use offline::{
@@ -107,6 +109,7 @@ use frame_curve::FrameCurve;
 use gains::Gains;
 use instrument::PlayedThrough;
 use master::MasterBus;
+use meters::{Meters, PeaksSoFar};
 use metronome::{Click, Count, count_on};
 use live::{LiveKey, LiveVoices, Press, live_key_queue};
 use pan::{Pan, PanLaw};
@@ -692,6 +695,7 @@ struct Published {
     count_in_beat: AtomicU64,
     ran_to_the_end: AtomicU64,
     when_heard: HeardLatest,
+    meters: Meters,
 }
 
 pub struct EngineHandle {
@@ -722,6 +726,8 @@ pub struct AudioProcessor {
     sources: Sources,
     instruments: Vec<PlayedThrough>,
     chains: Vec<Box<EffectChain>>,
+    chain_slots: [Option<usize>; CHAINS_AT_ONCE],
+    peaks: PeaksSoFar,
     run: Box<[RunFrame; MOST_FRAMES_A_RUN]>,
     auditioned: DrumKit,
     auditioned_strips: ChannelStrips,
@@ -780,6 +786,8 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             sources: Sources::new(sample_rate),
             instruments: Vec::with_capacity(INSTRUMENTS_AT_ONCE),
             chains: Vec::with_capacity(CHAINS_AT_ONCE),
+            chain_slots: [None; CHAINS_AT_ONCE],
+            peaks: PeaksSoFar::new(),
             run: Box::new([RunFrame::SILENT; MOST_FRAMES_A_RUN]),
             auditioned: DrumKit::new(sample_rate),
             auditioned_strips: ChannelStrips::as_written(sample_rate),
@@ -920,6 +928,10 @@ impl EngineHandle {
         self.published.when_heard.read()
     }
 
+    pub fn take_levels(&self) -> Vec<TrackLevel> {
+        self.published.meters.take()
+    }
+
     fn send(&mut self, command: Command) {
         self.free_what_the_audio_thread_handed_back();
         let _dropped_if_the_audio_thread_has_stalled = self.commands.push(command);
@@ -983,6 +995,7 @@ impl AudioProcessor {
     fn gather_a_run(&mut self, run: usize, frames_left: usize) {
         let slots: [Option<usize>; CHAINS_AT_ONCE] =
             std::array::from_fn(|place| self.chains.get(place).and_then(|chain| slot_among(&self.sequence.tracks, chain.track())));
+        self.chain_slots = slots;
         for at in 0..run {
             self.run[at] = self.gathered(at, frames_left - at, &slots);
         }
@@ -990,6 +1003,7 @@ impl AudioProcessor {
 
     fn met_on_the_master(&mut self, at: usize) -> Stereo {
         let frame = self.run[at];
+        self.measure_the_chains(at);
         let (mixed, sent) = self.chains.iter().fold((frame.mixed, frame.sent), |(mixed, sent), chain| (mixed + chain.heard(at), sent + chain.sent(at)));
         self.heard_on_the_master(mixed, sent, frame.beside_the_strips, frame.master_level)
     }
@@ -1025,6 +1039,7 @@ impl AudioProcessor {
         self.strips.take_all(self.live.next_samples());
         let beside_the_strips = self.next_beside_the_strips(click);
         self.hand_the_chains_their_strips(at, slots);
+        self.measure_the_strips();
         self.record_once_counted_in();
         RunFrame { mixed: self.strips.mixed(), sent: self.strips.sent(), beside_the_strips, master_level }
     }
@@ -1033,6 +1048,20 @@ impl AudioProcessor {
         for (chain, slot) in self.chains.iter_mut().zip(slots) {
             let (dry, levels) = slot.map_or((Stereo::SILENCE, StripLevels::SILENT), |slot| self.strips.taken_out(slot));
             chain.take(at, dry, levels);
+        }
+    }
+
+    fn measure_the_strips(&mut self) {
+        for slot in 0..self.sequence.tracks.len().min(LEVEL_SLOTS) {
+            self.peaks.reach(slot, self.strips.heard(slot));
+        }
+    }
+
+    fn measure_the_chains(&mut self, at: usize) {
+        for (chain, slot) in self.chains.iter().zip(&self.chain_slots) {
+            if let Some(slot) = *slot {
+                self.peaks.reach(slot, chain.heard(at));
+            }
         }
     }
 
@@ -1075,7 +1104,8 @@ impl AudioProcessor {
         self.auditioned_strips.mixed()
     }
 
-    fn publish(&self) {
+    fn publish(&mut self) {
+        self.peaks.handed_to(&self.published.meters, self.sequence.tracks.iter().map(|mix| mix.track));
         let published = &self.published;
         published.playhead_frame.store(self.position, Ordering::Relaxed);
         published.playhead_tick.store(self.sequence.tick_at(self.position), Ordering::Relaxed);

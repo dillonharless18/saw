@@ -201,3 +201,22 @@ describe("one select style", () => {
     expect(ownLooks).toEqual([]);
   });
 });
+
+describe("each track's level meter", () => {
+  const fills = [token(".level-meter-fill", "background"), token(".level-meter.is-clipped .level-meter-fill", "background")];
+  const pairs = themes.flatMap(([name, block]) => fills.map((fill) => [fill, name, block] as const));
+
+  it("turns the warning colour when the track clipped, and lights the meter's end", () => {
+    expect(fills).toEqual(["--meter", "--meter-clipped"]);
+    expect(token(".level-meter.is-clipped::after", "background")).toBe("--meter-clipped");
+  });
+
+  it.each(themes)("defines --meter and --meter-clipped apart in the %s theme", (_, block) => {
+    expect(hexValue(block, "--meter")).not.toBe(hexValue(block, "--meter-clipped"));
+  });
+
+  it.each(pairs)("fills in %s at 3:1 or more against the track list's --surface and the meter's own groove in the %s theme", (fill, _, block) => {
+    expect(contrast(hexValue(block, fill), hexValue(block, "--surface"))).toBeGreaterThanOrEqual(3);
+    expect(contrast(hexValue(block, fill), hexValue(block, token(".level-meter", "background")))).toBeGreaterThanOrEqual(3);
+  });
+});

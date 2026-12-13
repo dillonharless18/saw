@@ -29,6 +29,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `connect-an-app` | The Connect an AI App page, opened from the Edit menu over the song: the switch on, Claude Desktop connected and Cursor allowed. |
 | `plugins` | The song with Keys playing an instrument plugin the scan found and Pad one that is missing. The "Sound menus" switch turns the name buttons into menus. |
 | `sound-settings` | The song with Vox Hook's sound settings window open, its Flute made breathier, with more vibrato and a longer release. |
+| `meters` | The mixed song as if playing: each track's level meter still at one moment, Drums clipping, muted Vox Hook silent. |
 
 Asking Claude anything after a scene's script gets one fixed reply saying the replies are scripted. No API key and no network are used.
 
@@ -37,7 +38,7 @@ Asking Claude anything after a scene's script gets one fixed reply saying the re
 - **Fonts and rendering.** The page uses the browser's fonts and text rendering, not the macOS web view's, so widths, wrapping and weights can differ a little.
 - **Window chrome.** No title bar, traffic lights or macOS menu bar; the File menu exists only as the native menu.
 - **Native panels.** Save, open, export and the audio file picker are macOS panels; the stand-in answers them without showing anything.
-- **Sound and time.** Nothing is heard. The meters don't move, and Play doesn't move the playhead. Record does nothing without a MIDI keyboard, and there is none.
+- **Sound and time.** Nothing is heard. The meters don't move (the `meters` scene holds them still at one moment), and Play doesn't move the playhead. Record does nothing without a MIDI keyboard, and there is none.
 - **Plugins.** No plugins are found, except the stand-in effects of the `effects` scene and the stand-in instrument of the `plugins` scene, and no plugin windows open.
 - **Claude.** Replies are scripted, not Claude's.
 - **The stand-in engine.** It answers as the UI tests need, which is close to the core but not the core: a result that depends on the engine's rules (a refusal, how notes are written) is checked in the real app.

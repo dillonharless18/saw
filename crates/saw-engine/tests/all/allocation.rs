@@ -177,6 +177,24 @@ fn the_audio_thread_neither_allocates_nor_frees_playing_through_an_instrument_th
     assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
 }
 
+#[test]
+fn the_audio_thread_neither_allocates_nor_frees_measuring_levels_through_effects_and_an_instrument_while_they_are_taken() {
+    let p = synth_bass_and_drums();
+    let tracks: Vec<TrackId> = p.tracks().iter().map(|track| track.id).collect();
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = a_block();
+    handle.play_through(tracks[0], Box::new(SinePerNote::new(SAMPLE_RATE)));
+    handle.put_effects_on(tracks[1], two_effects());
+    handle.load(sequence_of(&p));
+    handle.play();
+
+    for block in 0..BLOCKS {
+        let counted = allocations_and_frees_while(|| processor.process(&mut buffer, CHANNELS));
+        assert_eq!(counted, 0, "block {block}");
+        assert!(!handle.take_levels().is_empty(), "block {block} is measured");
+    }
+}
+
 fn latent_effects() -> Vec<Box<dyn Effect>> {
     vec![Box::new(HeardLater::by(BLOCK_FRAMES + 7)), Box::new(ScaledAndRaised { scaled_by: 0.5, then_raised_by: 0.0 })]
 }

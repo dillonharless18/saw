@@ -31,6 +31,7 @@ mod keyboard;
 mod kept_helper;
 mod leaving;
 mod menus;
+mod meter_hold;
 mod outside_apps;
 pub mod effect_helpers;
 #[cfg(target_os = "macos")]

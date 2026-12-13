@@ -40,6 +40,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     soundMenus: false,
     restVolume: REST_VOLUME,
     playheadTick: 0,
+    levels: [],
     proposed: [],
     sounds: SOUNDS,
     plugins: { scanning: false, found: [], effects: [], missing: [], missingEffects: [] },
@@ -674,5 +675,48 @@ describe("the Sound menus switch", () => {
     );
     rerender({ soundMenus: true });
     expect(soundMenus().title).toBe("Each track picks its sound from a menu, with Open plugin under it. Click to show plugins by name instead.");
+  });
+});
+
+describe("each track's level meter", () => {
+  const meterOf = (name: string) => inRow(name).getByRole("meter", { name: `${name}: level` });
+  const fillOf = (meter: HTMLElement) => meter.querySelector(".level-meter-fill") as HTMLElement | null;
+
+  it("fills a playing track's meter to its level and leaves a silent track's meter empty", () => {
+    renderList({ levels: [{ track: SYNTH, level: 0.5, clipped: false }] });
+
+    const playing = meterOf("Synth");
+    expect(playing.getAttribute("aria-valuetext")).toBe("-6 dB");
+    expect(parseFloat(fillOf(playing)?.style.width ?? "")).toBeCloseTo(90, 0);
+    expect(meterOf("Bass").getAttribute("aria-valuetext")).toBe("silent");
+    expect(fillOf(meterOf("Bass"))).toBeNull();
+  });
+
+  it("moves as new levels come", () => {
+    const { rerender } = renderList({ levels: [{ track: SYNTH, level: 0.5, clipped: false }] });
+
+    rerender({ levels: [{ track: BASS, level: 0.1, clipped: false }] });
+
+    expect(fillOf(meterOf("Synth"))).toBeNull();
+    expect(meterOf("Bass").getAttribute("aria-valuetext")).toBe("-20 dB");
+  });
+
+  it("marks a track that clipped", () => {
+    renderList({ levels: [{ track: BASS, level: 1, clipped: true }] });
+
+    expect(meterOf("Bass").classList.contains("is-clipped")).toBe(true);
+    expect(meterOf("Bass").getAttribute("aria-valuetext")).toBe("clipping");
+    expect(meterOf("Synth").classList.contains("is-clipped")).toBe(false);
+  });
+
+  it("sits under the Vol slider, in the track's mix", () => {
+    renderList();
+
+    const volume = inRow("Synth").getByRole("slider", { name: "Synth: volume" });
+    const meter = meterOf("Synth");
+    expect(volume.closest(".track-volume")).not.toBeNull();
+    expect(meter.closest(".track-volume")).toBe(volume.closest(".track-volume"));
+    expect(comesBefore(volume, meter)).toBe(true);
+    expect(meter.closest(".track-mix")).not.toBeNull();
   });
 });

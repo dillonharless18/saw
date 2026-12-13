@@ -70,6 +70,7 @@ import type {
   TrackView,
   StepUndoResult,
   TransportView,
+  LevelView,
   Unsubscribe,
   VariationView,
   WhySetAside,
@@ -1637,6 +1638,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     emitPlayhead: (_tick: number) => {},
     onPlayhead: listenedBy<number>((emit) => {
       fake.emitPlayhead = emit;
+    }),
+    emitLevels: (_levels: readonly LevelView[]) => {},
+    onLevels: listenedBy<readonly LevelView[]>((emit) => {
+      fake.emitLevels = emit;
     }),
     emitTransport: (_transport: TransportView) => {},
     onTransport: listenedBy<TransportView>((emit) => {

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { SCENE_NAMES, sceneNamed } from "./scenes";
 
 describe("the preview's scenes", () => {
-  it("covers the screens critique 01 judged, apart from the macOS export panel, a track's effects, a turn of settings changes, tracks playing plugins, the Connect page and a sound's settings", () => {
+  it("covers the screens critique 01 judged, apart from the macOS export panel, a track's effects, a turn of settings changes, tracks playing plugins, the Connect page, a sound's settings and the tracks' meters", () => {
     expect(SCENE_NAMES).toEqual([
       "empty",
       "tracks",
@@ -18,6 +18,7 @@ describe("the preview's scenes", () => {
       "settings-card",
       "connect-an-app",
       "sound-settings",
+      "meters",
     ]);
   });
 
@@ -34,6 +35,14 @@ describe("the preview's scenes", () => {
     expect(scene.project.tracks.find((t) => t.name === "Keys")?.effects).toHaveLength(3);
     expect(scene.plugins.effects).toHaveLength(2);
     expect(scene.plugins.missingEffects).toHaveLength(1);
+  });
+
+  it("opens meters with Drums clipping, three more tracks heard and muted Vox Hook left silent", () => {
+    const scene = sceneNamed("meters")!;
+    const hook = scene.project.tracks.find((t) => t.name === "Vox Hook")!;
+    expect(scene.opening.type === "levels" && scene.opening.levels.map((level) => level.clipped)).toEqual([true, false, false, false]);
+    expect(scene.opening.type === "levels" && scene.opening.levels.some((level) => level.track === hook.id)).toBe(false);
+    expect(hook.muted).toBe(true);
   });
 
   it.each(SCENE_NAMES)("builds %s", (name) => {

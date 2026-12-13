@@ -93,7 +93,14 @@ pub(crate) fn effect_started_with_state(program: &Path, plugin: &PluginRef, samp
     Ok((helper, EffectInAHelper { asker, deadline, sample_rate, latency_frames }))
 }
 
+fn no_time_left_to_start() -> io::Error {
+    io::Error::new(io::ErrorKind::TimedOut, "there was no time left to start it")
+}
+
 fn loaded_with_state(program: &Path, plugin: &PluginRef, sample_rate: u32, by: Instant) -> io::Result<(Helper, Asker, (u32, u32))> {
+    if Instant::now() >= by {
+        return Err(no_time_left_to_start());
+    }
     let (mut helper, asker) = Helper::start(program, sample_rate)?;
     asked_by(&mut helper, &Request::Load { id: plugin.id.clone() }, by, |reply| matches!(reply, Reply::Loaded).then_some(()))?;
     if !plugin.state.is_empty() {

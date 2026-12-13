@@ -18,6 +18,8 @@ const GIVEN_UP_ON_BY_NOW: Duration = Duration::from_secs(20);
 const A_SAVED_STATE: [u8; 3] = [1, 2, 3];
 const THE_ID: &str = "stand-in:never-takes-a-state";
 const MANY_TRACKS: usize = 8;
+const MORE_TRACKS_THAN_THE_TIME_ALLOWS: usize = 20;
+const READY_AFTER_HALF_A_SECOND: &str = "0.5";
 
 struct StandIn {
     folder: PathBuf,
@@ -31,13 +33,17 @@ impl Drop for StandIn {
 }
 
 fn a_helper_that_never_takes_a_state(test: &str) -> StandIn {
+    a_helper_ready_after_that_never_takes_a_state(test, "0")
+}
+
+fn a_helper_ready_after_that_never_takes_a_state(test: &str, seconds: &str) -> StandIn {
     let folder = std::env::temp_dir().join(format!("saw-start-deadline-{}-{test}", std::process::id()));
     let _a_folder_left_by_an_earlier_run = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("the scratch folder is made");
     let program = folder.join("stand-in-helper");
     let refused = reply_line(&Reply::Refused { reason: "the stand-in answers only load and report".to_string() });
     let script = format!(
-        "#!/bin/sh\necho ready\nwhile read request rest; do\n  case \"$request\" in\n    load) echo '{}' ;;\n    report) echo '{}' ;;\n    set-state) exec sleep 600 ;;\n    *) echo '{refused}' ;;\n  esac\ndone\n",
+        "#!/bin/sh\nsleep {seconds}\necho ready\nwhile read request rest; do\n  case \"$request\" in\n    load) echo '{}' ;;\n    report) echo '{}' ;;\n    set-state) exec sleep 600 ;;\n    *) echo '{refused}' ;;\n  esac\ndone\n",
         reply_line(&Reply::Loaded),
         reply_line(&Reply::Report { latency_frames: 0, tail_frames: 0 }),
     );
@@ -164,4 +170,16 @@ fn a_running_effect_that_never_takes_a_new_state_is_given_up_on_in_time_and_coun
 
     assert!(followed.took < ALL_AT_ONCE + SLACK_ON_A_BUSY_MACHINE, "given up on after {:?}", followed.took);
     assert_eq!(followed.helpers.missing_effects(), vec![(tracks[0], 0)]);
+}
+
+#[test]
+fn once_the_time_for_all_at_once_is_spent_the_plugins_left_are_not_started_at_all() {
+    let (project, tracks) = tracks(MORE_TRACKS_THAN_THE_TIME_ALLOWS);
+    let project = edited(project, tracks.iter().map(|&track| Command::SetTrackInstrument { track, instrument: Some(with_state()) }).collect());
+    let stand_in = a_helper_ready_after_that_never_takes_a_state("spent", READY_AFTER_HALF_A_SECOND);
+
+    let opened = followed(helpers_starting(&stand_in), project);
+
+    assert!(opened.took < ALL_AT_ONCE + SLACK_ON_A_BUSY_MACHINE, "given up on after {:?}", opened.took);
+    assert_eq!(opened.helpers.missing(), tracks);
 }

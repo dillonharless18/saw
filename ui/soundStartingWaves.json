@@ -1,0 +1,7 @@
+{
+  "saw": { "type": "saw" },
+  "twoSaws": { "type": "twoSaws", "apart": 0.005 },
+  "pulse": { "type": "pulse", "width": 0.5 },
+  "fm": { "type": "fm", "depth": 1, "ratio": 1 },
+  "sines": { "type": "sines", "levels": [1, 0.5, 0.3, 0.2, 0.1] }
+}

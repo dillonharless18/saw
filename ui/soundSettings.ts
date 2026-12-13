@@ -1,5 +1,6 @@
 import type { ProjectView, SoundSettings, SoundView, TrackId, TrackView, Wave } from "./bridge";
 import RANGES from "./soundSettingRanges.json";
+import STARTING from "./soundStartingWaves.json";
 import { editsSoundSettings, soundOf } from "./soundMenu";
 import { trackOf } from "./tracks";
 
@@ -13,13 +14,7 @@ export const WAVE_KINDS: readonly { kind: WaveKind; name: string }[] = [
   { kind: "sines", name: "Sines" },
 ];
 
-const STARTING_WAVES: Record<WaveKind, Wave> = {
-  saw: { type: "saw" },
-  twoSaws: { type: "twoSaws", apart: 0.005 },
-  pulse: { type: "pulse", width: 0.5 },
-  fm: { type: "fm", depth: 1, ratio: 1 },
-  sines: { type: "sines", levels: [1, 0.5, 0.3, 0.2, 0.1] },
-};
+const STARTING_WAVES = STARTING as Record<WaveKind, Wave>;
 
 export type ControlGroup = "Wave" | "Shape" | "Tone" | "Movement";
 

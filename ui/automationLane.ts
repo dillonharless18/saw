@@ -175,17 +175,28 @@ export interface NudgeRoom {
 
 const STEPS_WITH_SHIFT = 10;
 
-export function pointNudged(curve: Curve, point: CurvePoint & PointId, { key, shift }: PointKey, { grid, kind, lengthTicks, meter }: NudgeRoom): LaneEdit | null {
-  if (key === "Delete" || key === "Backspace") return { type: "delete", tick: point.tick, which: point.which };
-  const steps = shift ? STEPS_WITH_SHIFT : 1;
-  const sideways = { ArrowLeft: -grid, ArrowRight: grid }[key];
-  if (sideways !== undefined) {
-    const tick = point.tick + sideways;
-    return tick < 0 || tick > lengthTicks ? null : pointMoved(curve, point, tick, point.value, meter);
-  }
-  const upwards = { ArrowUp: 1, ArrowDown: -1 }[key];
+type NudgedPoint = CurvePoint & PointId;
+
+const DELETING_KEYS: ReadonlySet<string> = new Set(["Delete", "Backspace"]);
+const GRID_STEPS_SIDEWAYS: ReadonlyMap<string, number> = new Map([["ArrowLeft", -1], ["ArrowRight", 1]]);
+const STEPS_UPWARDS: ReadonlyMap<string, number> = new Map([["ArrowUp", 1], ["ArrowDown", -1]]);
+
+function nudgedSideways(curve: Curve, point: NudgedPoint, gridSteps: number, { grid, lengthTicks, meter }: NudgeRoom): LaneEdit | null {
+  const tick = point.tick + gridSteps * grid;
+  return tick < 0 || tick > lengthTicks ? null : pointMoved(curve, point, tick, point.value, meter);
+}
+
+function nudgedUpwards(curve: Curve, point: NudgedPoint, steps: number, { kind, meter }: NudgeRoom): LaneEdit | null {
+  return pointMoved(curve, point, point.tick, valueFixed(point.value + steps * kind.step, kind), meter);
+}
+
+export function pointNudged(curve: Curve, point: NudgedPoint, { key, shift }: PointKey, room: NudgeRoom): LaneEdit | null {
+  if (DELETING_KEYS.has(key)) return { type: "delete", tick: point.tick, which: point.which };
+  const sideways = GRID_STEPS_SIDEWAYS.get(key);
+  if (sideways !== undefined) return nudgedSideways(curve, point, sideways, room);
+  const upwards = STEPS_UPWARDS.get(key);
   if (upwards === undefined) return null;
-  return pointMoved(curve, point, point.tick, valueFixed(point.value + upwards * steps * kind.step, kind), meter);
+  return nudgedUpwards(curve, point, upwards * (shift ? STEPS_WITH_SHIFT : 1), room);
 }
 
 const JUMP_WORDS: Readonly<Record<JumpSide, string>> = { before: ", before the jump", after: ", after the jump" };

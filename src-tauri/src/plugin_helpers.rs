@@ -8,6 +8,7 @@ use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Found, Pressed, Reply, Request};
 
 use crate::effect_helpers::{EffectHelpers, effects_of};
+pub use crate::kept_helper::A_HELPER_SETTLES_WITHIN;
 pub use crate::plugin_helper::{PLUGINS_START_WITHIN, Starting, StartsWithin};
 use crate::plugin_helper::{EffectInAHelper, InAHelper, asked, asked_by, asked_within, effect_started_with_state, started_with_state};
 use crate::plugin_scan::{name_of, now_found};
@@ -148,7 +149,6 @@ pub fn playing_through(project: &Project, tracks: &[TrackId], start: &HelperStar
 type LatencyAndTail = (u32, u32);
 
 pub const A_WINDOW_OPENS_WITHIN: Duration = Duration::from_secs(2);
-pub const A_HELPER_SETTLES_WITHIN: Duration = Duration::from_millis(500);
 
 enum Helping {
     Running { helper: Helper, reported: LatencyAndTail, reported_changed: bool },

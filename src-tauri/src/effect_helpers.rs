@@ -1,13 +1,13 @@
 use std::io;
-use std::time::Instant;
 
 use saw_core::{Command, PluginRef, Project, Track, TrackId};
 use saw_engine::{Effect, EngineHandle};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Found, Pressed, Reply, Request};
 
-use crate::plugin_helper::{asked_by, asked_within};
-use crate::plugin_helpers::{A_HELPER_SETTLES_WITHIN, A_WINDOW_OPENS_WITHIN, HelperChanges, HelperStart, PluginNotice, Starting};
+use crate::kept_helper::{Helping, KeptHelper, Latency, News};
+use crate::plugin_helper::asked_within;
+use crate::plugin_helpers::{A_WINDOW_OPENS_WITHIN, HelperChanges, HelperStart, PluginNotice, Starting};
 use crate::plugin_scan::name_of;
 use crate::track_of;
 
@@ -52,16 +52,7 @@ pub fn effects_of(project: &Project, track: TrackId) -> &[PluginRef] {
     track_of(project, track).map_or(&[], |track| track.effects.as_slice())
 }
 
-enum Helping {
-    Running { helper: Helper, latency_frames: u32 },
-    NotStarted(String),
-}
-
-struct KeptEffect {
-    plugin: PluginRef,
-    helping: Helping,
-    told: bool,
-}
+type KeptEffect = KeptHelper<Latency>;
 
 struct KeptChain {
     track: TrackId,
@@ -69,25 +60,11 @@ struct KeptChain {
     latency_changed: bool,
 }
 
-fn restated_reporting_its_latency(helper: &mut Helper, state: &[u8], by: Instant) -> io::Result<u32> {
-    asked_by(helper, &Request::SetState { state: state.to_vec() }, by, |reply| matches!(reply, Reply::StateSet).then_some(()))?;
-    asked_by(helper, &Request::Report, by, |reply| match reply {
-        Reply::Report { latency_frames, .. } => Some(*latency_frames),
-        _ => None,
-    })
-}
-
 fn given_the_state(kept: &mut KeptEffect, wanted: &PluginRef, starting: Starting) -> bool {
     if kept.plugin.state == wanted.state {
         return true;
     }
-    let taken = match &mut kept.helping {
-        Helping::Running { helper, latency_frames } => {
-            let _edits_made_before_the_state_given_back_are_overtaken = helper.edits();
-            restated_reporting_its_latency(helper, &wanted.state, starting.a_plugin_by()).is_ok_and(|now| now == *latency_frames)
-        }
-        Helping::NotStarted(_) => true,
-    };
+    let taken = kept.state_given(&wanted.state, starting.a_plugin_by()).unwrap_or(true);
     if taken {
         kept.plugin = wanted.clone();
     }
@@ -114,13 +91,13 @@ impl EffectHelpers {
         for plugin in effects_of(project, track) {
             let helping = match self.start.started_effect_within(plugin, starting) {
                 Ok((helper, effect)) => {
-                    let latency_frames = effect.latency_frames();
+                    let reported = effect.latency_frames();
                     chain.push(Box::new(effect));
-                    Helping::Running { helper, latency_frames }
+                    Helping::Running { helper, reported }
                 }
                 Err(error) => Helping::NotStarted(error.to_string()),
             };
-            kept.push(KeptEffect { plugin: plugin.clone(), helping, told: false });
+            kept.push(KeptEffect::new(plugin.clone(), helping));
         }
         engine.put_effects_on(track, chain);
         self.chains.retain(|chain| chain.track != track);
@@ -155,17 +132,11 @@ impl EffectHelpers {
     }
 
     fn running(&mut self) -> impl Iterator<Item = &mut Helper> {
-        self.chains.iter_mut().flat_map(|chain| &mut chain.effects).filter_map(|kept| match &mut kept.helping {
-            Helping::Running { helper, .. } => Some(helper),
-            Helping::NotStarted(_) => None,
-        })
+        self.chains.iter_mut().flat_map(|chain| &mut chain.effects).filter_map(KeptEffect::running)
     }
 
     pub fn is_down(&mut self, track: TrackId) -> bool {
-        self.chains.iter_mut().filter(|chain| chain.track == track).flat_map(|chain| &mut chain.effects).any(|kept| match &mut kept.helping {
-            Helping::Running { helper, .. } => helper.has_stopped(),
-            Helping::NotStarted(_) => true,
-        })
+        self.chains.iter_mut().filter(|chain| chain.track == track).flat_map(|chain| &mut chain.effects).any(KeptEffect::is_down)
     }
 
     fn kept_effect(&mut self, track: TrackId, place: usize) -> Option<&mut KeptEffect> {
@@ -173,7 +144,7 @@ impl EffectHelpers {
     }
 
     pub fn open_window(&mut self, track: TrackId, place: usize, title: &str) -> io::Result<()> {
-        let Some(KeptEffect { helping: Helping::Running { helper, .. }, .. }) = self.kept_effect(track, place) else { return Err(no_effect_window(track, place)) };
+        let Some(helper) = self.kept_effect(track, place).and_then(KeptEffect::running) else { return Err(no_effect_window(track, place)) };
         let opening = Request::OpenWindow { title: title.to_string() };
         asked_within(helper, &opening, A_WINDOW_OPENS_WITHIN, |reply| matches!(reply, Reply::WindowOpened).then_some(()))
     }
@@ -182,12 +153,9 @@ impl EffectHelpers {
         let mut edits = Vec::new();
         for chain in &mut self.chains {
             for (place, kept) in chain.effects.iter_mut().enumerate() {
-                let Helping::Running { helper, latency_frames } = &mut kept.helping else { continue };
-                for edited in helper.edits() {
-                    chain.latency_changed |= edited.latency_frames != *latency_frames;
-                    kept.plugin.state = edited.state;
-                    edits.push(Command::SetTrackEffect { track: chain.track, place, effect: kept.plugin.clone() });
-                }
+                let made = kept.edits();
+                chain.latency_changed |= made.reported_changed;
+                edits.extend(made.plugins.into_iter().map(|effect| Command::SetTrackEffect { track: chain.track, place, effect }));
             }
         }
         edits
@@ -198,15 +166,13 @@ impl EffectHelpers {
     }
 
     pub fn settle(&mut self) {
-        for helper in self.running() {
-            let _a_helper_gone_or_busy_is_skipped = helper.answer_within(&Request::Settle, A_HELPER_SETTLES_WITHIN);
-        }
+        self.chains.iter_mut().flat_map(|chain| &mut chain.effects).for_each(KeptEffect::settle);
     }
 
     pub fn missing(&self) -> Vec<(TrackId, usize)> {
         let not_started = |chain: &KeptChain| {
             let track = chain.track;
-            chain.effects.iter().enumerate().filter(|(_, kept)| matches!(kept.helping, Helping::NotStarted(_))).map(move |(place, _)| (track, place)).collect::<Vec<_>>()
+            chain.effects.iter().enumerate().filter(|(_, kept)| kept.is_not_started()).map(move |(place, _)| (track, place)).collect::<Vec<_>>()
         };
         self.chains.iter().flat_map(not_started).collect()
     }
@@ -216,7 +182,7 @@ impl EffectHelpers {
         let now_found: Vec<TrackId> = self
             .chains
             .iter()
-            .filter(|chain| chain.effects.iter().any(|kept| matches!(kept.helping, Helping::NotStarted(_)) && is_found(&kept.plugin)))
+            .filter(|chain| chain.effects.iter().any(|kept| kept.is_not_started() && is_found(&kept.plugin)))
             .map(|chain| chain.track)
             .collect();
         for track in now_found {
@@ -228,17 +194,12 @@ impl EffectHelpers {
         let mut notices = Vec::new();
         for chain in &mut self.chains {
             let track = chain.track;
-            for kept in chain.effects.iter_mut().filter(|kept| !kept.told) {
-                let words = match &mut kept.helping {
-                    Helping::Running { helper, .. } => {
-                        if !helper.has_stopped() {
-                            continue;
-                        }
-                        track_of(project, track).map(|on| effect_stopped_notice(name_of(found, &kept.plugin.id), on))
-                    }
-                    Helping::NotStarted(why) => track_of(project, track).map(|on| effect_not_started_notice(name_of(found, &kept.plugin.id), on, why)),
-                };
-                kept.told = true;
+            for (plugin, news) in chain.effects.iter_mut().filter_map(KeptEffect::untold) {
+                let effect = name_of(found, &plugin.id);
+                let words = track_of(project, track).map(|on| match news {
+                    News::Stopped => effect_stopped_notice(effect, on),
+                    News::NotStarted(why) => effect_not_started_notice(effect, on, why),
+                });
                 notices.extend(words.map(|words| PluginNotice { track, words }));
             }
         }

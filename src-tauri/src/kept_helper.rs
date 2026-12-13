@@ -1,0 +1,165 @@
+use std::io;
+use std::time::{Duration, Instant};
+
+use saw_core::PluginRef;
+use saw_plugin_host::link::Helper;
+use saw_plugin_host::{Edited, Reply, Request};
+
+use crate::plugin_helper::asked_by;
+
+pub const A_HELPER_SETTLES_WITHIN: Duration = Duration::from_millis(500);
+
+pub trait Reported: PartialEq + Sized {
+    fn of_reply(reply: &Reply) -> Option<Self>;
+    fn of_edit(edited: &Edited) -> Self;
+}
+
+pub type LatencyAndTail = (u32, u32);
+
+impl Reported for LatencyAndTail {
+    fn of_reply(reply: &Reply) -> Option<Self> {
+        match reply {
+            Reply::Report { latency_frames, tail_frames } => Some((*latency_frames, *tail_frames)),
+            _ => None,
+        }
+    }
+
+    fn of_edit(edited: &Edited) -> Self {
+        (edited.latency_frames, edited.tail_frames)
+    }
+}
+
+pub type Latency = u32;
+
+impl Reported for Latency {
+    fn of_reply(reply: &Reply) -> Option<Self> {
+        match reply {
+            Reply::Report { latency_frames, .. } => Some(*latency_frames),
+            _ => None,
+        }
+    }
+
+    fn of_edit(edited: &Edited) -> Self {
+        edited.latency_frames
+    }
+}
+
+fn restated<R: Reported>(helper: &mut Helper, state: &[u8], by: Instant) -> io::Result<R> {
+    asked_by(helper, &Request::SetState { state: state.to_vec() }, by, |reply| matches!(reply, Reply::StateSet).then_some(()))?;
+    asked_by(helper, &Request::Report, by, R::of_reply)
+}
+
+pub enum Helping<R> {
+    Running { helper: Helper, reported: R },
+    NotStarted(String),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum News<'a> {
+    Stopped,
+    NotStarted(&'a str),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Edits {
+    pub plugins: Vec<PluginRef>,
+    pub reported_changed: bool,
+}
+
+pub struct KeptHelper<R> {
+    pub plugin: PluginRef,
+    helping: Helping<R>,
+    told: bool,
+}
+
+impl<R: Reported> KeptHelper<R> {
+    pub fn new(plugin: PluginRef, helping: Helping<R>) -> KeptHelper<R> {
+        KeptHelper { plugin, helping, told: false }
+    }
+
+    pub fn running(&mut self) -> Option<&mut Helper> {
+        match &mut self.helping {
+            Helping::Running { helper, .. } => Some(helper),
+            Helping::NotStarted(_) => None,
+        }
+    }
+
+    pub fn is_not_started(&self) -> bool {
+        matches!(self.helping, Helping::NotStarted(_))
+    }
+
+    pub fn is_down(&mut self) -> bool {
+        self.running().is_none_or(Helper::has_stopped)
+    }
+
+    pub fn settle(&mut self) {
+        if let Some(helper) = self.running() {
+            let _a_helper_gone_or_busy_is_skipped = helper.answer_within(&Request::Settle, A_HELPER_SETTLES_WITHIN);
+        }
+    }
+
+    pub fn edits(&mut self) -> Edits {
+        let mut edits = Edits { plugins: Vec::new(), reported_changed: false };
+        let Helping::Running { helper, reported } = &mut self.helping else { return edits };
+        for edited in helper.edits() {
+            edits.reported_changed |= R::of_edit(&edited) != *reported;
+            self.plugin.state = edited.state;
+            edits.plugins.push(self.plugin.clone());
+        }
+        edits
+    }
+
+    pub fn state_given(&mut self, state: &[u8], by: Instant) -> Option<bool> {
+        let Helping::Running { helper, reported } = &mut self.helping else { return None };
+        let _edits_made_before_the_state_given_back_are_overtaken = helper.edits();
+        Some(restated::<R>(helper, state, by).is_ok_and(|now| now == *reported))
+    }
+
+    pub fn untold(&mut self) -> Option<(&PluginRef, News<'_>)> {
+        if self.told || !self.is_down() {
+            return None;
+        }
+        self.told = true;
+        let news = match &self.helping {
+            Helping::Running { .. } => News::Stopped,
+            Helping::NotStarted(why) => News::NotStarted(why),
+        };
+        Some((&self.plugin, news))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use saw_core::PluginRef;
+
+    use super::{Edits, Helping, KeptHelper, Latency, News};
+
+    fn missing() -> KeptHelper<Latency> {
+        KeptHelper::new(PluginRef { id: "fake:quieter".to_string(), state: vec![1] }, Helping::NotStarted("no such plugin".to_string()))
+    }
+
+    #[test]
+    fn a_helper_that_did_not_start_is_down_and_not_running() {
+        let mut kept = missing();
+        assert!(kept.is_not_started());
+        assert!(kept.is_down());
+        assert!(kept.running().is_none());
+    }
+
+    #[test]
+    fn a_helper_that_did_not_start_is_told_of_once_with_why() {
+        let mut kept = missing();
+        assert_eq!(kept.untold().map(|(plugin, news)| (plugin.id.clone(), news)), Some(("fake:quieter".to_string(), News::NotStarted("no such plugin"))));
+        assert!(kept.untold().is_none());
+    }
+
+    #[test]
+    fn a_helper_that_did_not_start_makes_no_edits_and_takes_no_state() {
+        let mut kept = missing();
+        assert_eq!(kept.edits(), Edits { plugins: Vec::new(), reported_changed: false });
+        assert_eq!(kept.state_given(&[2], Instant::now()), None);
+        assert_eq!(kept.plugin.state, vec![1]);
+    }
+}

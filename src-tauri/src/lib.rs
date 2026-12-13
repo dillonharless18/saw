@@ -28,6 +28,7 @@ mod files;
 mod humming;
 mod importing;
 mod keyboard;
+mod kept_helper;
 mod leaving;
 mod menus;
 mod outside_apps;

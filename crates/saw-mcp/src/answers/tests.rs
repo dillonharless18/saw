@@ -137,7 +137,7 @@ fn the_proposals_give_the_open_one_and_those_set_aside() {
 #[test]
 fn an_unknown_tool_is_refused_naming_the_tools() {
     let mut s = Session::new(project(8, 4));
-    let asked = Asked { tool: "play", fields: &Value::Null, by: &cursor(), at: SystemTime::now(), seen: None };
+    let asked = Asked { tool: "play", fields: &Value::Null, by: &cursor(), at: SystemTime::now(), seen: None, recording: false };
 
     assert_eq!(
         answer(&mut s, &asked),

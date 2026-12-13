@@ -19,6 +19,7 @@ pub struct Asked<'a> {
     pub by: &'a Proposer,
     pub at: SystemTime,
     pub seen: Option<&'a Seen>,
+    pub recording: bool,
 }
 
 pub fn seen_by<'a>(asked: &Asked<'a>) -> Result<&'a Seen, String> {

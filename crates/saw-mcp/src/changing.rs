@@ -5,6 +5,7 @@ use serde_json::Value;
 use crate::answers::Asked;
 use crate::proposing::{agent, no_longer_open_told, said};
 use crate::tools::Answered;
+use crate::while_recording::{waits, waits_unless};
 
 const UNDONE_IN_SAW: &str = "It took effect at once: the user hears it, sees it in SAW and can undo it there.";
 
@@ -62,7 +63,9 @@ fn changed(session: &mut Session, asked: &Asked, change: impl FnOnce(OutsideAgen
 }
 
 pub fn settings(session: &mut Session, asked: &Asked) -> Answered {
-    let settings = set_project(Fields::of(&placeholders_left_out(asked.fields)), &said(asked.fields))?.as_settings()?;
+    let settings = set_project(Fields::of(&placeholders_left_out(asked.fields)), &said(asked.fields))?;
+    waits_unless(settings.is_only_mix(), asked)?;
+    let settings = settings.as_settings()?;
     changed(session, asked, |mut agent| {
         let made = agent.set_project(settings).map_err(|refused| refused.to_string())?;
         Ok(stepped_in_words(&made, None))
@@ -77,6 +80,7 @@ pub fn track(session: &mut Session, asked: &Asked) -> Answered {
     if change.is_about_plugins() {
         return Err(PLUGINS_ARE_PICKED_IN_SAW.to_string());
     }
+    waits_unless(change.is_only_mix(), asked)?;
     changed(session, asked, |mut agent| {
         let made = agent.change_track(change.as_change(&PluginsFound::default())).map_err(|refused| refused.to_string())?;
         Ok(stepped_in_words(&made, said_of_the_track_added(&change)))
@@ -84,6 +88,7 @@ pub fn track(session: &mut Session, asked: &Asked) -> Answered {
 }
 
 pub fn clip(session: &mut Session, asked: &Asked) -> Answered {
+    waits(asked)?;
     let change = change_clip(Fields::of(&placeholders_left_out(asked.fields)), &said(asked.fields))?;
     changed(session, asked, |mut agent| {
         let made = agent.change_clip(change.as_change()).map_err(|refused| refused.to_string())?;

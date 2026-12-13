@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use saw_channel::{Listening, helper_beside, home_folder, link_in, listen, refresh_link, socket_in};
 use saw_core::{Session, storage};
+use saw_engine::KeysShowing;
 use saw_mcp::{OpenSession, Opened, SawMcp, serve};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Manager, Wry};
@@ -26,11 +27,12 @@ pub(crate) struct OpenProject {
     where_saved: Arc<Mutex<WhereSaved>>,
     opened: Arc<AtomicU64>,
     plugins: Arc<Mutex<PluginHelpers>>,
+    keys: KeysShowing,
 }
 
 impl OpenProject {
     fn of(state: &AppState) -> OpenProject {
-        OpenProject { session: Arc::clone(&state.session), where_saved: Arc::clone(&state.where_saved), opened: Arc::clone(&state.opened), plugins: Arc::clone(&state.plugins) }
+        OpenProject { session: Arc::clone(&state.session), where_saved: Arc::clone(&state.where_saved), opened: Arc::clone(&state.opened), plugins: Arc::clone(&state.plugins), keys: state.keys.clone() }
     }
 }
 
@@ -54,6 +56,10 @@ impl OpenSession for OpenProject {
         let _no_project_half_replaced = self.session.lock().unwrap_or_else(PoisonError::into_inner);
         let where_saved = self.where_saved.lock().unwrap_or_else(PoisonError::into_inner);
         opened_as(self.opened.load(Ordering::SeqCst), &where_saved)
+    }
+
+    fn recording(&self) -> bool {
+        self.keys.recording().is_some()
     }
 }
 

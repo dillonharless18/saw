@@ -18,7 +18,7 @@ fn session() -> Session {
 }
 
 fn called_by(s: &mut Session, by: &Proposer, tool: &str, fields: Value) -> Result<String, String> {
-    answer(s, &Asked { tool, fields: &fields, by, at: SystemTime::now(), seen: None })
+    answer(s, &Asked { tool, fields: &fields, by, at: SystemTime::now(), seen: None, recording: false })
 }
 
 fn called(s: &mut Session, tool: &str, fields: Value) -> Result<String, String> {

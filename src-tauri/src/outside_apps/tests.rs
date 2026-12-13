@@ -1,6 +1,9 @@
 use std::path::PathBuf;
 
 use saw_channel::APP_ID;
+use saw_mcp::OpenSession;
+
+use crate::testing::{app_state_on_an_engine, demo_session};
 
 use super::*;
 
@@ -23,4 +26,18 @@ fn a_project_is_named_by_its_folder_or_not_at_all_before_its_first_save() {
 
     assert_eq!(opened_as(2, &WhereSaved::NotYet), Opened::unsaved(2));
     assert_eq!(opened_as(3, &saved), Opened::named(3, &storage::project_name(Path::new("/Music/Song B.saw"))));
+}
+
+#[test]
+fn outside_apps_are_told_the_user_is_recording_from_the_same_flag_as_saws_assistant() {
+    let (state, _processor) = app_state_on_an_engine(demo_session(), 48_000);
+    let open = OpenProject::of(&state);
+    let first = state.session.look(|session| session.project().tracks()[0].id).unwrap();
+
+    let before = open.recording();
+    state.keys.record_onto(first);
+    let during = open.recording();
+    state.keys.take_ended();
+
+    assert_eq!((before, during, open.recording()), (false, true, false));
 }

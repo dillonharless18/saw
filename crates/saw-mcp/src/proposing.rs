@@ -8,6 +8,7 @@ use serde_json::Value;
 use crate::answers::{Asked, seen_by};
 use crate::editor::selected_notes;
 use crate::tools::{Answered, BRING_BACK};
+use crate::while_recording::waits;
 
 const ONLY_FOR_APPS: &str = "INVALID_INPUT: these tools work for an outside app, and the asker is not one.";
 
@@ -53,6 +54,7 @@ fn proposed(session: &mut Session, by: &Proposer, propose: impl FnOnce(OutsideAg
 }
 
 pub fn write(session: &mut Session, asked: &Asked) -> Answered {
+    waits(asked)?;
     let Summarised { asked: write, summary } = write_notes(Fields::of(asked.fields), &said(asked.fields))?;
     let WriteAsked { track, start_bar, end_bar, notes, variation, .. } = &write;
     let notes_write = NotesWrite {
@@ -97,6 +99,7 @@ in SAW's own chat, which knows the grid it is placed by. Nothing was proposed. C
 on the selection's track, as selection_and_view names them.";
 
 pub fn copy(session: &mut Session, asked: &Asked) -> Answered {
+    waits(asked)?;
     let fields = blank_track_left_out(asked.fields);
     let Summarised { asked: copy, summary } = copy_bars(Fields::of(&fields), &said(asked.fields))?;
     let CopyAsked { source, track, to_track, from_start_bar, from_end_bar, to_start_bar, to_beat, times, variation, on_top, .. } = &copy;
@@ -123,6 +126,7 @@ pub fn copy(session: &mut Session, asked: &Asked) -> Answered {
 }
 
 pub fn transform(session: &mut Session, asked: &Asked) -> Answered {
+    waits(asked)?;
     let Summarised { asked: transform, summary } = transform_notes(Fields::of(asked.fields), &said(asked.fields))?;
     match transform {
         NotesTransformAsked::Bars { track, start_bar, end_bar, pitches, transform } => {
@@ -166,6 +170,7 @@ pub(crate) fn brought_back_from(asked: &Asked, answered: &Answered) -> Option<u3
 }
 
 pub fn bring_back(session: &mut Session, asked: &Asked) -> Answered {
+    waits(asked)?;
     let id = id_asked(asked.fields).ok_or_else(|| format!("{BRING_BACK_NEEDS} Got {}", said(asked.fields)))?;
     let brought = session.bring_back(id).map_err(|refused| refused.to_string())?;
     let card = session.proposal().map(|open| open.picked_in_words()).unwrap_or_default();

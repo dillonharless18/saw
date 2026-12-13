@@ -8,6 +8,7 @@ mod permission;
 mod proposing;
 mod server;
 mod tools;
+mod while_recording;
 
 pub use answers::{Asked, MOST_CHARS_A_RESULT, answer, bars, overview, proposals};
 pub use doorkeeper::{Answer, Doorkeeper, Gate, NoGate, User};

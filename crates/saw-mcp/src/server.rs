@@ -28,6 +28,7 @@ pub trait OpenSession: Send + Sync + 'static {
     fn look<R>(&self, at: impl FnOnce(&Session) -> R) -> Result<R, String>;
     fn change<R>(&self, at: impl FnOnce(&mut Session) -> R) -> Result<R, String>;
     fn opened(&self) -> Opened;
+    fn recording(&self) -> bool;
 }
 
 const BROKEN: &str = "SAW hit an internal error earlier and takes no changes until it is restarted. Nothing was changed or proposed. \
@@ -47,6 +48,10 @@ impl OpenSession for Mutex<Session> {
     fn opened(&self) -> Opened {
         Opened::default()
     }
+
+    fn recording(&self) -> bool {
+        false
+    }
 }
 
 impl<T: OpenSession> OpenSession for Arc<T> {
@@ -60,6 +65,10 @@ impl<T: OpenSession> OpenSession for Arc<T> {
 
     fn opened(&self) -> Opened {
         self.as_ref().opened()
+    }
+
+    fn recording(&self) -> bool {
+        self.as_ref().recording()
     }
 }
 
@@ -112,7 +121,7 @@ impl<S: OpenSession, E: Editor, G: Gate> SawMcp<S, E, G> {
         let saw_tool = answering(tool)?;
         let seen = if (saw_tool.sees)(fields) { Some(self.editor.seen().await?) } else { None };
         let heading = heading(self.another_project_opened(), asks(saw_tool.answers))?;
-        let asked = Asked { tool, fields, by, at: SystemTime::now(), seen: seen.as_ref() };
+        let asked = Asked { tool, fields, by, at: SystemTime::now(), seen: seen.as_ref(), recording: self.open.recording() };
         headed(&heading, self.answered_now(saw_tool.answers, &asked).await)
     }
 

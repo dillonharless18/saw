@@ -345,6 +345,10 @@ impl OpenSession for OpenInSaw {
     fn opened(&self) -> Opened {
         self.opened.lock().unwrap().clone()
     }
+
+    fn recording(&self) -> bool {
+        false
+    }
 }
 
 fn song_b() -> Session {

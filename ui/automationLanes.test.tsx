@@ -211,9 +211,10 @@ describe("dragging a lane's point", () => {
     await dropAt(onto);
 
     expect(marked.dataset.replaced).toBe("true");
+    expect([document.activeElement?.getAttribute("data-tick"), document.activeElement?.getAttribute("data-which")]).toEqual([String(2 * BAR), "first"]);
     expect(dotsWhileDragged).toBe(twoPoints.length);
     expect(curveEdits(bridge)).toEqual([
-      edit(synthVolume, { type: "moveOnto", fromTick: BAR, fromWhich: "first", ontoTick: 2 * BAR, ontoWhich: "first", tick: 2 * BAR, value: 0.96 }),
+      edit(synthVolume, { type: "moveOnto", fromTick: BAR, fromWhich: "first", ontoTick: 2 * BAR, ontoWhich: "first", value: 0.96 }),
     ]);
   });
 

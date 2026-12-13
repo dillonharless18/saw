@@ -282,7 +282,6 @@ describe("a point being dragged", () => {
       fromWhich: "first",
       ontoTick: 2 * BAR,
       ontoWhich: "first",
-      tick: 2 * BAR,
       value: 0.7,
     });
     expect(dragPreview(curve, first(BAR), onto)).toEqual({

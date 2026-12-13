@@ -61,7 +61,7 @@ fn moved(of: Automated, from_tick: u64, from_which: Which, tick: u64, value: f32
 }
 
 fn moved_onto(of: Automated, from: (u64, Which), onto: (u64, Which), value: f32) -> Command {
-    let edit = CurveEdit::MoveOnto { from_tick: from.0, from_which: from.1, onto_tick: onto.0, onto_which: onto.1, tick: onto.0, value };
+    let edit = CurveEdit::MoveOnto { from_tick: from.0, from_which: from.1, onto_tick: onto.0, onto_which: onto.1, value };
     Command::EditCurve { of, edit }
 }
 

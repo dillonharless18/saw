@@ -28,6 +28,7 @@ import {
   type LanePoint,
   type LaneProject,
   type LaneSetting,
+  type LinePoint,
   type PointId,
 } from "../automationLane";
 import type { CurvePoint, EditCommand, ProjectView, Tick, TrackId } from "../bridge";
@@ -276,9 +277,9 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   );
 }
 
-const dotBox = (at: { x: number; y: number }) => ({ position: "absolute" as const, width: POINT_SIZE, height: POINT_SIZE, left: at.x - POINT_SIZE / 2, top: at.y - POINT_SIZE / 2 });
+const dotBox = (at: LinePoint) => ({ position: "absolute" as const, width: POINT_SIZE, height: POINT_SIZE, left: at.x - POINT_SIZE / 2, top: at.y - POINT_SIZE / 2 });
 
-function ReplacedDot({ point, at, words }: { point: LanePoint; at: { x: number; y: number }; words: string }) {
+function ReplacedDot({ point, at, words }: { point: LanePoint; at: LinePoint; words: string }) {
   return (
     <div
       role="img"
@@ -292,7 +293,7 @@ function ReplacedDot({ point, at, words }: { point: LanePoint; at: { x: number; 
   );
 }
 
-function DragReadout({ at, words }: { at: { x: number; y: number }; words: string }) {
+function DragReadout({ at, words }: { at: LinePoint; words: string }) {
   return (
     <div
       role="status"

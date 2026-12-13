@@ -57,7 +57,7 @@ impl Which {
 pub enum CurveEdit {
     Add { tick: u64, value: f32 },
     Move { from_tick: u64, from_which: Which, tick: u64, value: f32 },
-    MoveOnto { from_tick: u64, from_which: Which, onto_tick: u64, onto_which: Which, tick: u64, value: f32 },
+    MoveOnto { from_tick: u64, from_which: Which, onto_tick: u64, onto_which: Which, value: f32 },
     Delete { tick: u64, which: Which },
     Clear,
     Write { points: Vec<AutomationPoint> },
@@ -153,10 +153,10 @@ impl Curve {
                 let arriving = Arriving::when_moved(from_tick, from_which, tick);
                 self.without_point(from_tick, from_which)?.with_point_added(AutomationPoint { tick, value }, arriving, of)
             }
-            CurveEdit::MoveOnto { from_tick, from_which, onto_tick, onto_which, tick, value } => {
-                let arriving = Arriving::when_moved(from_tick, from_which, tick);
+            CurveEdit::MoveOnto { from_tick, from_which, onto_tick, onto_which, value } => {
+                let arriving = Arriving::when_moved(from_tick, from_which, onto_tick);
                 self.without_points(&[(from_tick, from_which), (onto_tick, onto_which)])?
-                    .with_point_added(AutomationPoint { tick, value }, arriving, of)
+                    .with_point_added(AutomationPoint { tick: onto_tick, value }, arriving, of)
             }
             CurveEdit::Delete { tick, which } => self.without_point(tick, which),
             CurveEdit::Clear => Ok(Curve::EMPTY),

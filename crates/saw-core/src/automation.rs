@@ -57,6 +57,7 @@ impl Which {
 pub enum CurveEdit {
     Add { tick: u64, value: f32 },
     Move { from_tick: u64, from_which: Which, tick: u64, value: f32 },
+    MoveOnto { from_tick: u64, from_which: Which, onto_tick: u64, onto_which: Which, tick: u64, value: f32 },
     Delete { tick: u64, which: Which },
     Clear,
     Write { points: Vec<AutomationPoint> },
@@ -152,6 +153,11 @@ impl Curve {
                 let arriving = Arriving::when_moved(from_tick, from_which, tick);
                 self.without_point(from_tick, from_which)?.with_point_added(AutomationPoint { tick, value }, arriving, of)
             }
+            CurveEdit::MoveOnto { from_tick, from_which, onto_tick, onto_which, tick, value } => {
+                let arriving = Arriving::when_moved(from_tick, from_which, tick);
+                self.without_points(&[(from_tick, from_which), (onto_tick, onto_which)])?
+                    .with_point_added(AutomationPoint { tick, value }, arriving, of)
+            }
             CurveEdit::Delete { tick, which } => self.without_point(tick, which),
             CurveEdit::Clear => Ok(Curve::EMPTY),
             CurveEdit::Write { points } => self.written_over(Curve::checked(points, of)?, of),
@@ -180,10 +186,22 @@ impl Curve {
     }
 
     fn without_point(&self, tick: u64, which: Which) -> Result<Curve, CurveRefusal> {
-        let place = which.place_in(self.at_tick(tick)).ok_or(CurveRefusal::NoPointAt { tick, which })?;
+        self.without_points(&[(tick, which)])
+    }
+
+    fn without_points(&self, named: &[(u64, Which)]) -> Result<Curve, CurveRefusal> {
+        let mut places = named.iter().map(|&(tick, which)| self.place_of(tick, which)).collect::<Result<Vec<_>, _>>()?;
+        places.sort_unstable();
+        places.dedup();
         let mut points = self.points.clone();
-        points.remove(place);
+        for place in places.into_iter().rev() {
+            points.remove(place);
+        }
         Ok(Curve { points })
+    }
+
+    fn place_of(&self, tick: u64, which: Which) -> Result<usize, CurveRefusal> {
+        which.place_in(self.at_tick(tick)).ok_or(CurveRefusal::NoPointAt { tick, which })
     }
 
     fn at_tick(&self, tick: u64) -> Range<usize> {

@@ -5,6 +5,9 @@ import {
   addedAs,
   automatedOf,
   curveLine,
+  dragDropped,
+  dragPreview,
+  pointDragged,
   laneOf,
   laneTick,
   lanesFor,
@@ -17,9 +20,10 @@ import {
   pointNudged,
   pointWords,
   valueAtY,
-  withPointAt,
   yOfValue,
+  type PointId,
 } from "./automationLane";
+import type { Curve } from "./automation";
 import { emptyProject, track } from "./testing/fakeBridge";
 
 const BAR = 3_840;
@@ -237,17 +241,86 @@ describe("a point's words", () => {
 });
 
 describe("a point being dragged", () => {
+  const view = { axis, kind: LANES.volume, height: HEIGHT, grid: BEAT, free: false, lengthTicks: LENGTH, dotSize: 9 };
+  const free = { ...view, free: true };
+  const xOf = (tick: number) => (tick / BAR) * 100;
+  const shown = (from: Curve, id: PointId, to: { tick: number; value: number }) => dragPreview(from, id, { to, onto: null }).curve;
+
   it("hides no other point, and lands on a lone point's side it came from", () => {
-    expect(withPointAt(curve, first(2 * BAR), { tick: BAR, value: 0.5 })).toEqual([curve[0], { tick: BAR, value: 0.5 }]);
-    expect(withPointAt(curve, first(BAR), { tick: 2 * BAR, value: 0.5 })).toEqual([{ tick: 2 * BAR, value: 0.5 }, curve[1]]);
-    expect(withPointAt(jump, second(BAR), { tick: BAR, value: 0.2 })).toEqual([jump[0], jump[1], { tick: BAR, value: 0.2 }, jump[3]]);
+    expect(shown(curve, first(2 * BAR), { tick: BAR, value: 0.5 })).toEqual([curve[0], { tick: BAR, value: 0.5 }]);
+    expect(shown(curve, first(BAR), { tick: 2 * BAR, value: 0.5 })).toEqual([{ tick: 2 * BAR, value: 0.5 }, curve[1]]);
+    expect(shown(jump, second(BAR), { tick: BAR, value: 0.2 })).toEqual([jump[0], jump[1], { tick: BAR, value: 0.2 }, jump[3]]);
   });
 
   it("is drawn where it is dragged, in order among the others", () => {
-    expect(withPointAt(curve, first(BAR), { tick: 3 * BAR, value: 0.5 })).toEqual([
+    expect(shown(curve, first(BAR), { tick: 2 * BAR, value: 0.5 })).toEqual([
+      { tick: 2 * BAR, value: 0.5 },
       { tick: 2 * BAR, value: 0.75 },
-      { tick: 3 * BAR, value: 0.5 },
     ]);
+  });
+
+  it("stops at a neighbour's moment, higher or lower, and a drop there makes a jump with both points kept", () => {
+    const past = pointDragged(curve, first(BAR), { x: xOf(3 * BAR), y: 20 }, view);
+    const below = pointDragged(curve, first(2 * BAR), { x: 0, y: 40 }, free);
+
+    expect(past).toEqual({ to: { tick: 2 * BAR, value: 0.5 }, onto: null });
+    expect(below).toEqual({ to: { tick: BAR, value: 0 }, onto: null });
+    expect(dragDropped(curve, first(BAR), past, meter)).toEqual({ type: "move", fromTick: BAR, fromWhich: "first", tick: 2 * BAR, value: 0.5 });
+    expect(dragPreview(curve, first(BAR), past).curve).toEqual([
+      { tick: 2 * BAR, value: 0.5 },
+      { tick: 2 * BAR, value: 0.75 },
+    ]);
+  });
+
+  it("dropped right onto a neighbour, takes its moment and replaces it in one edit, the neighbour marked first", () => {
+    const onto = pointDragged(curve, first(BAR), { x: xOf(2 * BAR) - 5, y: 12 }, view);
+
+    expect(onto).toEqual({ to: { tick: 2 * BAR, value: 0.7 }, onto: first(2 * BAR) });
+    expect(dragDropped(curve, first(BAR), onto, meter)).toEqual({
+      type: "moveOnto",
+      fromTick: BAR,
+      fromWhich: "first",
+      ontoTick: 2 * BAR,
+      ontoWhich: "first",
+      tick: 2 * BAR,
+      value: 0.7,
+    });
+    expect(dragPreview(curve, first(BAR), onto)).toEqual({
+      curve: [{ tick: 2 * BAR, value: 0.7 }],
+      dragged: { tick: 2 * BAR, value: 0.7, which: "first", jump: null },
+      replaced: { tick: 2 * BAR, value: 0.75, which: "first", jump: null },
+    });
+  });
+
+  it("can't reach a jump's moment, which holds two already, stopping at the grid line short of it", () => {
+    expect(pointDragged(jump, first(0), { x: xOf(1.5 * BAR), y: 20 }, view).to).toEqual({ tick: BAR - BEAT, value: 0.5 });
+    expect(pointDragged(jump, first(0), { x: xOf(1.5 * BAR), y: 20 }, free).to).toEqual({ tick: BAR - 1, value: 0.5 });
+    expect(pointDragged(jump, first(2 * BAR), { x: 0, y: 20 }, view).to).toEqual({ tick: BAR + BEAT, value: 0.5 });
+  });
+
+  it("dropped onto one side of a jump, replaces that side", () => {
+    const onto = pointDragged(jump, first(0), { x: xOf(BAR) - 1, y: 38 }, view);
+
+    expect(onto).toEqual({ to: { tick: BAR, value: 0.05 }, onto: first(BAR) });
+    expect(dragPreview(jump, first(0), onto).curve).toEqual([{ tick: BAR, value: 0.05 }, jump[2], jump[3]]);
+    expect(dragPreview(jump, first(0), onto).dragged.jump).toBe("before");
+  });
+
+  it("at a jump, either side stays on its side of the other", () => {
+    expect(pointDragged(jump, second(BAR), { x: 0, y: 20 }, view).to).toEqual({ tick: BAR, value: 0.5 });
+    expect(pointDragged(jump, first(BAR), { x: xOf(3 * BAR), y: 20 }, view).to).toEqual({ tick: BAR, value: 0.5 });
+  });
+
+  it("keeps every point in the preview however it is dragged", () => {
+    const counts = [0, 50, 99, 100, 101, 150, 200, 250, 400].flatMap((x) =>
+      [0, 2, 20, 38, 40].flatMap((y) =>
+        lanePoints(jump).map((point) => {
+          const preview = dragPreview(jump, point, pointDragged(jump, point, { x, y }, view));
+          return preview.curve.length + (preview.replaced ? 1 : 0);
+        }),
+      ),
+    );
+    expect(new Set(counts)).toEqual(new Set([jump.length]));
   });
 });
 

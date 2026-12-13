@@ -138,10 +138,13 @@ export function addedAs(curve: Curve, tick: Tick): PointId {
   return { tick, which: pointsAt(curve, tick) === 0 ? "first" : "second" };
 }
 
+const arrivesSecond = (othersThere: boolean, from: PointId, tick: Tick) =>
+  othersThere && (from.tick > tick || (from.tick === tick && from.which === "second"));
+
+const othersAt = (curve: Curve, tick: Tick, from: PointId) => pointsAt(curve, tick) - (tick === from.tick ? 1 : 0);
+
 export function movedAs(curve: Curve, from: PointId, tick: Tick): PointId {
-  const othersThere = pointsAt(curve, tick) - (tick === from.tick ? 1 : 0);
-  if (othersThere === 0 || from.tick < tick) return { tick, which: "first" };
-  return { tick, which: from.tick > tick ? "second" : from.which };
+  return { tick, which: arrivesSecond(othersAt(curve, tick, from) > 0, from, tick) ? "second" : "first" };
 }
 
 const playheadPointTick = (playheadTick: Tick, lengthTicks: Tick): Tick => Math.round(clamp(playheadTick, 0, lengthTicks));
@@ -192,12 +195,79 @@ export function pointWords(point: CurvePoint & { jump?: JumpSide | null }, kind:
   return `${kind.name} point at ${positionText(point.tick, meter)}${jump}: ${kind.reads(point.value)}`;
 }
 
-export function withPointAt(curve: Curve, from: PointId, to: CurvePoint): CurvePoint[] {
-  const { which } = movedAs(curve, from, to.tick);
-  const dragged = placeOf(curve, from);
-  const others = curve.filter((_, place) => place !== dragged);
-  const ahead = others.filter((point) => point.tick < to.tick || (point.tick === to.tick && which === "second"));
-  return [...ahead, to, ...others.slice(ahead.length)];
+export interface DragView {
+  axis: TimeAxis;
+  kind: LaneKind;
+  height: number;
+  grid: number;
+  free: boolean;
+  lengthTicks: Tick;
+  dotSize: number;
+}
+
+export interface Dragging {
+  to: CurvePoint;
+  onto: PointId | null;
+}
+
+export interface DragPreview {
+  curve: CurvePoint[];
+  dragged: LanePoint;
+  replaced: LanePoint | null;
+}
+
+interface Neighbours {
+  before: LanePoint | undefined;
+  after: LanePoint | undefined;
+}
+
+function neighboursOf(curve: Curve, from: PointId): Neighbours {
+  const points = lanePoints(curve);
+  const place = placeOf(curve, from);
+  return { before: points[place - 1], after: points[place + 1] };
+}
+
+function heldBetween({ before, after }: Neighbours, curve: Curve, from: PointId, tick: Tick, { grid, free, lengthTicks }: DragView): Tick {
+  const full = (point: LanePoint | undefined) => point !== undefined && othersAt(curve, point.tick, from) >= MOST_POINTS_AT_ONCE;
+  const low = before ? before.tick + (full(before) ? 1 : 0) : 0;
+  const high = after ? after.tick - (full(after) ? 1 : 0) : lengthTicks;
+  const held = clamp(tick, low, high);
+  if (free || held === tick) return held;
+  const gridded = held === high && full(after) ? Math.floor(high / grid) * grid : held === low && full(before) ? Math.ceil(low / grid) * grid : held;
+  return gridded >= low && gridded <= high ? gridded : held;
+}
+
+const overlapping = (a: LinePoint, b: LinePoint, size: number) => Math.abs(a.x - b.x) < size && Math.abs(a.y - b.y) < size;
+
+const apart = (a: LinePoint, b: LinePoint) => Math.hypot(a.x - b.x, a.y - b.y);
+
+export function pointDragged(curve: Curve, from: PointId, wanted: LinePoint, view: DragView): Dragging {
+  const { axis, kind, height, grid, free, lengthTicks, dotSize } = view;
+  const neighbours = neighboursOf(curve, from);
+  const value = valueAtY(wanted.y, kind, height);
+  const held = { tick: heldBetween(neighbours, curve, from, laneTick(wanted.x, axis, grid, free, lengthTicks), view), value };
+  const dot = dotAt(held, axis, kind, height);
+  const [onto] = [neighbours.before, neighbours.after]
+    .filter((point): point is LanePoint => point !== undefined)
+    .map((point) => ({ point, at: dotAt(point, axis, kind, height) }))
+    .filter(({ at }) => overlapping(dot, at, dotSize) || overlapping(wanted, at, dotSize))
+    .sort((a, b) => apart(a.at, dot) - apart(b.at, dot));
+  if (!onto) return { to: held, onto: null };
+  return { to: { tick: onto.point.tick, value }, onto: { tick: onto.point.tick, which: onto.point.which } };
+}
+
+export function dragPreview(curve: Curve, from: PointId, { to, onto }: Dragging): DragPreview {
+  const gone = [placeOf(curve, from), onto ? placeOf(curve, onto) : -1];
+  const others = curve.filter((_, place) => !gone.includes(place));
+  const second = arrivesSecond(others.some((point) => point.tick === to.tick), from, to.tick);
+  const ahead = others.filter((point) => point.tick < to.tick || (point.tick === to.tick && second));
+  const shown = [...ahead, to, ...others.slice(ahead.length)];
+  return { curve: shown, dragged: lanePoints(shown)[ahead.length], replaced: onto ? lanePoints(curve)[gone[1]] : null };
+}
+
+export function dragDropped(curve: Curve, from: PointId, { to, onto }: Dragging, meter: Meter): LaneEdit | null {
+  if (!onto) return pointMoved(curve, from, to.tick, to.value, meter);
+  return { type: "moveOnto", fromTick: from.tick, fromWhich: from.which, ontoTick: onto.tick, ontoWhich: onto.which, tick: to.tick, value: to.value };
 }
 
 export function lanesToggled(shown: readonly LaneSetting[], setting: LaneSetting): LaneSetting[] {

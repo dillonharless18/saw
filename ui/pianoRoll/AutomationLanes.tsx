@@ -7,6 +7,8 @@ import {
   automatedOf,
   curveLine,
   dotAt,
+  dragDropped,
+  dragPreview,
   laneOf,
   laneTick,
   lanesFor,
@@ -15,11 +17,12 @@ import {
   movedAs,
   pointAtPlayhead,
   pointAdded,
-  pointMoved,
+  pointDragged,
   pointNudged,
   pointWords,
   valueAtY,
-  withPointAt,
+  type DragPreview,
+  type Dragging,
   type LaneEdit,
   type LaneKind,
   type LanePoint,
@@ -53,7 +56,7 @@ interface PointHeld extends PointId {
 }
 
 interface PointDragged extends PointHeld {
-  to: CurvePoint;
+  dragging: Dragging;
 }
 
 const isHeld = (held: PointHeld | null, setting: LaneSetting, point: PointId) =>
@@ -126,16 +129,26 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     if (row) followDrag(row, setting, point, event.clientX, event.clientY);
   }
 
+  function draggedTo(row: Element, setting: LaneSetting, from: PointId, pointer: MouseEvent): Dragging | null {
+    const { viewport, grid, project } = latest.current;
+    if (!viewport) return null;
+    const view = { axis: viewport, kind: LANES[setting], height: LANE_HEIGHT, grid, free: pointer.altKey, lengthTicks: project.lengthTicks, dotSize: POINT_SIZE };
+    return pointDragged(curveOf(setting).curve, from, gridPoint(pointer, row, gutter), view);
+  }
+
   function followDrag(row: Element, setting: LaneSetting, point: LanePoint, originX: number, originY: number) {
     const from = { tick: point.tick, which: point.which };
     followPointer(anyWayFrom(originX, originY), {
       onDrag(pointer) {
-        const to = pressedAt(row, pointer, LANES[setting]);
-        if (to) setDragged({ setting, ...from, to });
+        const dragging = draggedTo(row, setting, from, pointer);
+        if (dragging) setDragged({ setting, ...from, dragging });
       },
       onDrop(pointer) {
-        const to = pressedAt(row, pointer, LANES[setting]);
-        if (to) sendAndFollow(setting, pointMoved(curveOf(setting).curve, from, to.tick, to.value, project));
+        const dragging = draggedTo(row, setting, from, pointer);
+        if (!dragging) return;
+        const { curve } = curveOf(setting);
+        const { dragged } = dragPreview(curve, from, dragging);
+        send(setting, dragDropped(curve, from, dragging, project), { setting, tick: dragged.tick, which: dragged.which });
       },
       onEnd: () => setDragged(null),
     });
@@ -157,8 +170,8 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     sendAndFollow(setting, pointAtPlayhead(curveOf(setting), playheadTick, project.lengthTicks, project));
   }
 
-  const shownCurve = (setting: LaneSetting, curve: Curve) =>
-    dragged?.setting === setting ? withPointAt(curve, dragged, dragged.to) : curve;
+  const previewOf = (setting: LaneSetting, curve: Curve): DragPreview | null =>
+    dragged?.setting === setting ? dragPreview(curve, dragged, dragged.dragging) : null;
 
   return (
     <div ref={lanesRef} role="region" aria-label="Automation lanes" className="automation-lanes">
@@ -186,14 +199,15 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
         .map((setting) => {
           const kind = LANES[setting];
           const { curve } = curveOf(setting);
-          const drawn = shownCurve(setting, curve);
+          const preview = previewOf(setting, curve);
+          const drawn = preview?.curve ?? curve;
           return (
             <div
               key={setting}
               data-lane={setting}
               role="group"
               aria-label={`${kind.name} lane`}
-              title={`${kind.name} lane: click to add a point, drag one to move it (hold Option not to snap), Delete removes the chosen one. Enter adds one at the playhead.`}
+              title={`${kind.name} lane: click to add a point, drag one to move it up to its neighbours (hold Option not to snap; dropped onto a neighbour, it replaces it), Delete removes the chosen one. Enter adds one at the playhead.`}
               tabIndex={0}
               className="automation-lane"
               onMouseDown={(event) => pressLane(setting, event)}
@@ -230,16 +244,12 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
                         onMouseDown={(event) => pressPoint(setting, point, event)}
                         onKeyDown={(event) => keyOnPoint(setting, point, event)}
                         onFocus={() => choose(setting, point)}
-                        style={{
-                          position: "absolute",
-                          width: POINT_SIZE,
-                          height: POINT_SIZE,
-                          left: dot.x - POINT_SIZE / 2,
-                          top: dot.y - POINT_SIZE / 2,
-                        }}
+                        style={dotBox(dot)}
                       />
                     );
                   })}
+                  {preview?.replaced && <ReplacedDot point={preview.replaced} at={dotAt(preview.replaced, viewport, kind, LANE_HEIGHT)} words={pointWords(preview.replaced, kind, project)} />}
+                  {preview && <DragReadout at={dotAt(preview.dragged, viewport, kind, LANE_HEIGHT)} words={pointWords(preview.dragged, kind, project)} />}
                 </div>
               )}
               {curve.length > 0 && (
@@ -262,6 +272,35 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
           {refusal}
         </p>
       )}
+    </div>
+  );
+}
+
+const dotBox = (at: { x: number; y: number }) => ({ position: "absolute" as const, width: POINT_SIZE, height: POINT_SIZE, left: at.x - POINT_SIZE / 2, top: at.y - POINT_SIZE / 2 });
+
+function ReplacedDot({ point, at, words }: { point: LanePoint; at: { x: number; y: number }; words: string }) {
+  return (
+    <div
+      role="img"
+      aria-label={`${words}, replaced if dropped here`}
+      data-tick={point.tick}
+      data-which={point.which}
+      data-replaced="true"
+      className="automation-lane-point automation-lane-point-replaced"
+      style={{ ...dotBox(at), pointerEvents: "none" }}
+    />
+  );
+}
+
+function DragReadout({ at, words }: { at: { x: number; y: number }; words: string }) {
+  return (
+    <div
+      role="status"
+      aria-label="Dragged point"
+      className="automation-lane-readout small"
+      style={{ position: "absolute", left: at.x + POINT_SIZE, top: Math.max(0, at.y - POINT_SIZE), pointerEvents: "none", whiteSpace: "nowrap" }}
+    >
+      {words}
     </div>
   );
 }

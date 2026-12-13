@@ -153,7 +153,7 @@ A track's plugin that is not installed or does not load in its helper. The track
 _Avoid_: broken plugin, dead plugin
 
 **Automation curve**:
-How one mix setting changes over the song: a track's volume, pan or send, or the master volume. Points, each a tick and a value in the setting's own range, at most two per tick (an instant jump), joined by straight ramps and flat before the first and after the last. With no points the setting itself applies. Adding, moving or deleting a point, or clearing the curve, is one undo step.
+How one mix setting changes over the song: a track's volume, pan or send, or the master volume. Points, each a tick and a value in the setting's own range, at most two per tick (an instant jump), joined by straight ramps and flat before the first and after the last. With no points the setting itself applies. Adding, moving or deleting a point, moving one onto another (which replaces it), or clearing the curve, is one undo step.
 _Avoid_: envelope, automation lane (the lane is where a curve is drawn), breakpoint
 
 **Instant jump**:

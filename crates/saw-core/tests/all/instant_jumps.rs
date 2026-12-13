@@ -60,6 +60,11 @@ fn moved(of: Automated, from_tick: u64, from_which: Which, tick: u64, value: f32
     Command::EditCurve { of, edit: CurveEdit::Move { from_tick, from_which, tick, value } }
 }
 
+fn moved_onto(of: Automated, from: (u64, Which), onto: (u64, Which), value: f32) -> Command {
+    let edit = CurveEdit::MoveOnto { from_tick: from.0, from_which: from.1, onto_tick: onto.0, onto_which: onto.1, tick: onto.0, value };
+    Command::EditCurve { of, edit }
+}
+
 fn delete(of: Automated, tick: u64, which: Which) -> Command {
     Command::EditCurve { of, edit: CurveEdit::Delete { tick, which } }
 }
@@ -154,6 +159,56 @@ fn a_point_moved_onto_a_lone_point_makes_a_jump_on_the_side_it_came_from() {
     song.session.undo().unwrap();
     song.edit(moved(MASTER, 2 * BAR, Which::First, BAR, 90.0));
     assert_eq!(song.points(MASTER), [(0, 10.0), (BAR, 50.0), (BAR, 90.0)]);
+}
+
+#[test]
+fn a_point_dropped_onto_its_neighbour_replaces_it_in_one_undo_step() {
+    let mut song = a_song();
+    song.edit(add(MASTER, 0, 10.0));
+    song.edit(add(MASTER, BAR, 50.0));
+    song.edit(add(MASTER, 2 * BAR, 90.0));
+
+    let replaced = song.one_undo_step(moved_onto(MASTER, (0, Which::First), (BAR, Which::First), 30.0), MASTER);
+
+    assert_eq!(replaced, [(BAR, 30.0), (2 * BAR, 90.0)]);
+}
+
+#[test]
+fn a_point_dropped_onto_one_side_of_a_jump_takes_that_side() {
+    let mut song = a_song();
+    song.edit(add(MASTER, 0, 10.0));
+    song.edit(add(MASTER, BAR, 0.0));
+    song.edit(add(MASTER, BAR, 100.0));
+    song.edit(add(MASTER, 2 * BAR, 90.0));
+
+    let from_before = song.one_undo_step(moved_onto(MASTER, (0, Which::First), (BAR, Which::First), 20.0), MASTER);
+    assert_eq!(from_before, [(BAR, 20.0), (BAR, 100.0), (2 * BAR, 90.0)]);
+    song.session.undo().unwrap();
+
+    let from_after = song.one_undo_step(moved_onto(MASTER, (2 * BAR, Which::First), (BAR, Which::Second), 80.0), MASTER);
+    assert_eq!(from_after, [(0, 10.0), (BAR, 0.0), (BAR, 80.0)]);
+}
+
+#[test]
+fn one_side_of_a_jump_dropped_onto_the_other_leaves_one_point() {
+    let mut song = a_song();
+    song.edit(add(MASTER, BAR, 0.0));
+    song.edit(add(MASTER, BAR, 100.0));
+
+    let replaced = song.one_undo_step(moved_onto(MASTER, (BAR, Which::Second), (BAR, Which::First), 5.0), MASTER);
+
+    assert_eq!(replaced, [(BAR, 5.0)]);
+}
+
+#[test]
+fn a_drop_onto_a_point_that_isnt_there_is_refused_and_changes_nothing() {
+    let mut song = a_song();
+    song.edit(add(MASTER, 0, 10.0));
+    song.edit(add(MASTER, BAR, 50.0));
+
+    let refused = refused_changing_nothing(&mut song.session, vec![moved_onto(MASTER, (0, Which::First), (BAR, Which::Second), 30.0)]);
+
+    assert_eq!(refused, "there is no second point at tick 3840");
 }
 
 #[test]

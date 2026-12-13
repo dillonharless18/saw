@@ -1506,6 +1506,22 @@ button.track-tool-apart {
   outline: none;
 }
 
+.automation-lane-point-replaced {
+  border-style: dashed;
+  border-color: var(--text-muted);
+  background: transparent;
+  opacity: 0.6;
+}
+
+.automation-lane-readout {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 10px;
+  line-height: 1.2;
+}
+
 .automation-lane-clear {
   font-size: 10px;
   padding: 1px 6px;

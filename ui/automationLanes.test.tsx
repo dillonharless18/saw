@@ -178,6 +178,91 @@ describe("dragging a lane's point", () => {
     expect(curveEdits(bridge)).toEqual([]);
   });
 
+  const readout = () => screen.queryByRole("status", { name: "Dragged point" });
+  const dots = () => lane("Volume").querySelectorAll(".automation-lane-point");
+
+  async function dropAt(to: { clientX: number; clientY: number }) {
+    await act(async () => {
+      fireEvent.mouseUp(window, { button: 0, ...to });
+    });
+  }
+
+  it("stops at the neighbour's moment when dragged past it, and a drop there makes a jump", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+    const past = { clientX: xOf(3 * BAR), clientY: HALF_WAY_UP };
+
+    await pressAndMove(past);
+    const shownWhileDragged = [point(/^Volume point at 3\.1\.000, before the jump: 50%/), point(/^Volume point at 3\.1\.000, after the jump: 100%/)];
+    await dropAt(past);
+
+    expect(shownWhileDragged).toHaveLength(2);
+    expect(curveEdits(bridge)).toEqual([edit(synthVolume, { type: "move", fromTick: BAR, fromWhich: "first", tick: 2 * BAR, value: 0.5 })]);
+  });
+
+  it("dropped right onto the neighbour, marks it while dragged and replaces it in one edit", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+    const onto = { clientX: xOf(2 * BAR) - 2, clientY: 2 };
+
+    await pressAndMove(onto);
+    const marked = screen.getByRole("img", { name: "Volume point at 3.1.000: 100%, replaced if dropped here" });
+    const dotsWhileDragged = dots().length;
+    await dropAt(onto);
+
+    expect(marked.dataset.replaced).toBe("true");
+    expect(dotsWhileDragged).toBe(twoPoints.length);
+    expect(curveEdits(bridge)).toEqual([
+      edit(synthVolume, { type: "moveOnto", fromTick: BAR, fromWhich: "first", ontoTick: 2 * BAR, ontoWhich: "first", tick: 2 * BAR, value: 0.96 }),
+    ]);
+  });
+
+  it("hides no dot while dragged anywhere", async () => {
+    await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+    const counts: number[] = [];
+
+    await act(async () => {
+      fireEvent.mouseDown(point(/^Volume point at 2\.1/), { button: 0, ...from });
+    });
+    for (const tick of [0, BAR / 2, BAR, 1.5 * BAR, 2 * BAR, 3 * BAR]) {
+      for (const clientY of [0, 2, HALF_WAY_UP, LANE_HEIGHT]) {
+        await act(async () => {
+          fireEvent.mouseMove(window, { clientX: xOf(tick), clientY });
+        });
+        counts.push(dots().length);
+      }
+    }
+    await dropAt(from);
+
+    expect(new Set(counts)).toEqual(new Set([twoPoints.length]));
+  });
+
+  it("reads out the dragged point's place and value beside it, until the drag ends", async () => {
+    await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+    const to = { clientX: xOf(1.5 * BAR) + 2, clientY: THREE_QUARTERS_UP };
+
+    const before = readout();
+    await pressAndMove(to);
+    const during = readout()?.textContent;
+    await dropAt(to);
+
+    expect(before).toBeNull();
+    expect(during).toBe("Volume point at 2.3.000: 75%");
+    expect(readout()).toBeNull();
+  });
+
+  it("reads out nothing more after Escape", async () => {
+    await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+
+    await pressAndMove({ clientX: xOf(1.5 * BAR), clientY: 0 });
+    await pressKey("Escape");
+
+    expect(readout()).toBeNull();
+  });
+
   it("counts a move straight up or down as a drag, as much as one sideways", async () => {
     const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
     await show("Volume");

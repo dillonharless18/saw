@@ -854,6 +854,7 @@ impl From<AutomatedDto> for Automated {
 enum CurveEditDto {
     Add { tick: u64, value: f32 },
     Move { from_tick: u64, from_which: WhichDto, tick: u64, value: f32 },
+    MoveOnto { from_tick: u64, from_which: WhichDto, onto_tick: u64, onto_which: WhichDto, tick: u64, value: f32 },
     Delete { tick: u64, which: WhichDto },
     Clear,
 }
@@ -879,6 +880,9 @@ impl From<CurveEditDto> for CurveEdit {
         match dto {
             CurveEditDto::Add { tick, value } => CurveEdit::Add { tick, value },
             CurveEditDto::Move { from_tick, from_which, tick, value } => CurveEdit::Move { from_tick, from_which: from_which.into(), tick, value },
+            CurveEditDto::MoveOnto { from_tick, from_which, onto_tick, onto_which, tick, value } => {
+                CurveEdit::MoveOnto { from_tick, from_which: from_which.into(), onto_tick, onto_which: onto_which.into(), tick, value }
+            }
             CurveEditDto::Delete { tick, which } => CurveEdit::Delete { tick, which: which.into() },
             CurveEditDto::Clear => CurveEdit::Clear,
         }
@@ -2161,6 +2165,13 @@ mod tests {
         assert_eq!(
             curve(r#"{"setting":"pan","trackId":2}"#, r#"{"type":"move","fromTick":480,"fromWhich":"second","tick":960,"value":-40}"#),
             Ok(Command::EditCurve { of: Automated::Pan(TrackId(2)), edit: CurveEdit::Move { from_tick: 480, from_which: Which::Second, tick: 960, value: -40.0 } })
+        );
+        assert_eq!(
+            curve(volume, r#"{"type":"moveOnto","fromTick":0,"fromWhich":"first","ontoTick":480,"ontoWhich":"second","tick":480,"value":0.25}"#),
+            Ok(Command::EditCurve {
+                of: Automated::Volume(TrackId(2)),
+                edit: CurveEdit::MoveOnto { from_tick: 0, from_which: Which::First, onto_tick: 480, onto_which: Which::Second, tick: 480, value: 0.25 }
+            })
         );
         assert_eq!(
             curve(r#"{"setting":"reverbSend","trackId":2}"#, r#"{"type":"delete","tick":960,"which":"first"}"#),

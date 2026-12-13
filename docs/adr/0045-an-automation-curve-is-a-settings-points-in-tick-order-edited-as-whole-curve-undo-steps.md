@@ -28,7 +28,10 @@ the lanes (05) drag points, and Claude (06) writes and clears curves.
   jump, which of the two it is (`Which::First` or `Second`; a lone point is
   the first). Adding where one point stands makes the second; a third is
   refused. A point moved onto a lone point lands on the side it came from,
-  so points never pass each other at a moment.
+  so points never pass each other at a moment. A point can also be moved
+  onto another (`CurveEdit::MoveOnto`): it takes that point's place and
+  the other goes, in one edit, as a lane does when a dragged dot is
+  dropped onto its neighbour's (automation-editing ticket 02).
 - **The value at a tick is a pure function of the curve,**
   `Curve::value_at`: none with no points, so the setting itself applies;
   the first point's value before it, the last's after it, and a straight
@@ -38,8 +41,8 @@ the lanes (05) drag points, and Claude (06) writes and clears curves.
   strips glide each level change over 10 ms, so a jump is heard as fast as
   a level can change without a click.
 - **Edits are one command, `EditCurve { of, edit }`,** where `CurveEdit` is
-  add, move, delete, clear, write or restore (move and delete name their
-  point by tick and `Which`), and `Curve::edited` is the pure
+  add, move, move onto, delete, clear, write or restore (move, move onto
+  and delete name their points by tick and `Which`), and `Curve::edited` is the pure
   function that makes the new curve. Each edit's inverse restores the
   whole curve as it was, so undo of a move that re-orders points is exact
   without working out where each point went. Curves are small, so this

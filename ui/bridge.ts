@@ -641,6 +641,7 @@ export type Which = "first" | "second";
 export type CurveEdit =
   | { type: "add"; tick: Tick; value: number }
   | { type: "move"; fromTick: Tick; fromWhich: Which; tick: Tick; value: number }
+  | { type: "moveOnto"; fromTick: Tick; fromWhich: Which; ontoTick: Tick; ontoWhich: Which; tick: Tick; value: number }
   | { type: "delete"; tick: Tick; which: Which }
   | { type: "clear" };
 

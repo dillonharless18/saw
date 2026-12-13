@@ -29,8 +29,8 @@ pub(crate) fn spawn_engine_reporter(app: AppHandle, engine: Arc<Mutex<EngineHand
     });
 }
 
-fn emit_if_changed<T: PartialEq + Copy + Serialize>(app: &AppHandle, event: &str, last: &mut LastSent<T>, now: T) {
-    if last.changed_to(now) {
+fn emit_if_changed<T: PartialEq + Clone + Serialize>(app: &AppHandle, event: &str, last: &mut LastSent<T>, now: T) {
+    if last.changed_to(now.clone()) {
         let _ = app.emit(event, now);
     }
 }

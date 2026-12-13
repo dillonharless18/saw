@@ -9,7 +9,7 @@ use saw_core::{
 use serde::{Deserialize, Serialize};
 
 use crate::plugin_helpers::the_windows_settled_into;
-use crate::while_recording::{claude_waits, claude_waits_unless, settings_only_mix, track_change_only_mix};
+use crate::while_recording::{claude_waits, claude_waits_unless};
 use crate::{AppState, EditResult, HearingDto, importing, NoteRefDto, ProjectView, change, lock, play_session, refs, track_of};
 
 #[derive(Serialize)]
@@ -97,7 +97,7 @@ pub(crate) fn set_project(state: tauri::State<'_, AppState>, settings: SettingsA
 }
 
 fn project_set(state: &AppState, settings: SettingsAsked) -> Result<SettingsResult, String> {
-    claude_waits_unless(settings_only_mix(&settings), state)?;
+    claude_waits_unless(settings.is_only_mix(), state)?;
     let settings = settings.as_settings()?;
     let mut session = lock(&state.session, "session")?;
     let change = session.set_project(settings).map_err(|e| e.to_string())?;
@@ -324,7 +324,7 @@ pub(crate) fn change_track(state: tauri::State<'_, AppState>, change: TrackChang
 }
 
 fn track_change_asked(state: &AppState, change: TrackChangeAsked) -> Result<SettingsResult, String> {
-    claude_waits_unless(track_change_only_mix(&change), state)?;
+    claude_waits_unless(change.is_only_mix(), state)?;
     let found = lock(&state.scan, "plugin scan")?.for_the_core();
     let mut session = lock(&state.session, "session")?;
     if settles_the_windows_first(&change) {
@@ -2228,7 +2228,7 @@ mod tests {
 
         use super::*;
         use crate::testing::{app_state_on_an_engine, settings_asked as settings};
-        use crate::while_recording::CLAUDE_WAITS;
+        use saw_core::tool_input::WAIT_WHILE_RECORDING;
 
         const RATE: u32 = 48_000;
 
@@ -2258,7 +2258,7 @@ mod tests {
         fn refused_and_unchanged<T>(state: &AppState, command: impl FnOnce(&AppState) -> Result<T, String>, what: &str) {
             let before = project_now(state);
             let answer = command(state).map(|_| ());
-            assert_eq!(answer, Err(CLAUDE_WAITS.to_string()), "{what}");
+            assert_eq!(answer, Err(WAIT_WHILE_RECORDING.to_string()), "{what}");
             assert_eq!(project_now(state), before, "{what} changed nothing");
         }
 
@@ -2344,7 +2344,7 @@ mod tests {
         #[test]
         fn claude_is_told_to_wait_before_the_file_panel_opens_for_an_import() {
             let state = recording();
-            assert_eq!(claude_waits(&state), Err(CLAUDE_WAITS.to_string()));
+            assert_eq!(claude_waits(&state), Err(WAIT_WHILE_RECORDING.to_string()));
 
             state.keys.take_ended();
             assert_eq!(claude_waits(&state), Ok(()));

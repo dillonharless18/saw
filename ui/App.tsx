@@ -48,6 +48,9 @@ import { masterSlider } from "./masterSlider";
 import { followed } from "./automation";
 import { reverbSliders } from "./reverbSliders";
 import { useLiveSlider } from "./useLiveSlider";
+import { SoundSettingsWindow } from "./SoundSettingsWindow";
+import { soundWindowOf } from "./soundSettings";
+import { soundSettingsSends } from "./soundSettingsSends";
 import { trackSliders } from "./trackSliders";
 import { firstNotShowing, neighbourAfter, showTrack, trackOf, trackToShowAfter, type TrackToShow } from "./tracks";
 import { useLiveNotesOn } from "./useLiveNotes";
@@ -936,6 +939,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, []);
 
   const slider = useLiveSlider({ bridge, showSetting, editOrSay });
+  const [soundWindowTrack, setSoundWindowTrack] = useState<number | null>(null);
+  const soundWindow = soundWindowOf(whole, soundWindowTrack);
+  const soundSends = useMemo(() => soundSettingsSends(slider, editOrSay), [slider, editOrSay]);
   const { masterVolume, reverbSize, reverbMix } = mixOf(whole);
   const masterNow = followed(masterVolume, whole?.masterVolumeCurve ?? [], playheadTick);
   const master = useMemo(() => masterSlider(masterNow.value, masterNow.byCurve, slider), [masterNow.value, masterNow.byCurve, slider]);
@@ -1509,6 +1515,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onSound={setTrackSound}
               onGlide={setGlideTime}
               onOpenPlugin={openPlugin}
+              onOpenSound={setSoundWindowTrack}
               effectActions={effectActions}
               onDelete={deleteTrack}
               onTrackSetting={setTrackSetting}
@@ -1590,6 +1597,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onPickVariation={pickVariation}
           onPickAudio={pickAudioForClaude}
         />
+        {soundWindow && <SoundSettingsWindow key={soundWindow.track.id} {...soundWindow} sends={soundSends} onClose={() => setSoundWindowTrack(null)} />}
       </div>
       {creating && !leaving && (
         <NewProjectDialog

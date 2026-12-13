@@ -19,4 +19,8 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
     await getConfig().asyncWrapper(async () => bridge.chooseConnectFromMenu());
     await screen.findByRole("checkbox", { name: "Let AI Apps Connect" });
   }
+  if (opening.type === "soundSettings") {
+    fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${opening.track}: edit sound`) }));
+    await screen.findByRole("dialog", { name: `${opening.track}: sound settings` });
+  }
 }

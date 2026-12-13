@@ -50,11 +50,13 @@ describe("an audio track", () => {
     expect(blocks()).toEqual([]);
   });
 
-  it("has no sound picker in the track list, and says it is audio", async () => {
+  it("has no sound picker nor sound settings in the track list, and says it is audio", async () => {
     await renderApp(synthAndVocals);
 
     expect(within(trackList()).queryByRole("combobox", { name: "Vocals: sound" })).toBeNull();
-    expect(within(trackList()).getByRole("combobox", { name: "Synth: sound" })).toBeTruthy();
+    expect(within(trackList()).queryByRole("combobox", { name: "Vocals: change sound" })).toBeNull();
+    expect(within(trackList()).queryByRole("button", { name: /^Vocals: edit sound/ })).toBeNull();
+    expect(within(trackList()).getByRole("button", { name: "Synth: edit sound Synth" })).toBeTruthy();
     expect(within(trackList()).getByTitle("Vocals is an audio track: it holds audio, not notes.").textContent).toBe("Audio");
   });
 

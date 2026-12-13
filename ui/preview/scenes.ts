@@ -7,7 +7,8 @@ export type Opening =
   | { type: "none" }
   | { type: "ask"; question: string; shows: string }
   | { type: "fileMenu"; item: FileMenuItem }
-  | { type: "connectPage" };
+  | { type: "connectPage" }
+  | { type: "soundSettings"; track: string };
 
 export interface Scene {
   name: string;
@@ -220,6 +221,12 @@ const PLAYING_PLUGINS: TrackView[] = SONG_TRACKS.map((shown) =>
 );
 const KEYS_THROUGH_EFFECTS: TrackView[] = SONG_TRACKS.map((shown) => (shown.id === KEYS ? { ...shown, effects: [LOWPASS.id, DELAY.id, NOT_INSTALLED] } : shown));
 
+const HOOK_BREATHIER: TrackView[] = SONG_TRACKS.map((shown) =>
+  shown.id === HOOK_TRACK && shown.soundSettings !== null
+    ? { ...shown, soundSettings: { ...shown.soundSettings, breath: 0.15, vibratoDepth: 0.008, releaseS: 0.3 } }
+    : shown,
+);
+
 const TWO_APPS_ALLOWED: AiAppsView = {
   ...NO_AI_APPS,
   on: true,
@@ -255,6 +262,8 @@ const SCENES: Record<string, () => Scene> = {
       opening: { type: "ask", question: SETTINGS_ASKED, shows: SETTINGS_SAID },
     }),
   "connect-an-app": () => sceneOf("connect-an-app", song(KEYS), { opening: { type: "connectPage" }, aiApps: TWO_APPS_ALLOWED }),
+  "sound-settings": () =>
+    sceneOf("sound-settings", song(HOOK_TRACK, { tracks: HOOK_BREATHIER }), { opening: { type: "soundSettings", track: "Vox Hook" } }),
 };
 
 export const SCENE_NAMES: readonly string[] = Object.keys(SCENES);

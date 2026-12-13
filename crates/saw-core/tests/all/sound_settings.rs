@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{refused_changing_nothing, saved_json, saved_track, track_in};
-use saw_core::{Command, Project, SOUNDS, Session, Sound, SoundSettings, TimeSignature, TrackId, TrackKind, Wave};
+use saw_core::{Command, LiveSetting, Project, SOUNDS, Session, Sound, SoundSettings, TimeSignature, TrackId, TrackKind, Wave};
 use serde_json::{Value, json};
 
 struct Band {
@@ -215,4 +215,47 @@ fn settings_out_of_bounds_or_on_a_kit_or_an_audio_track_are_refused_as_damaged()
         reopened_with_settings(p, band.vocals, saved).unwrap_err(),
         "it is damaged: the sound settings of track \"Vocals\": \"Vocals\" is an audio track, so it has no sound settings"
     );
+}
+
+fn breath(track: TrackId, breath: f32) -> LiveSetting {
+    LiveSetting::SoundSettings { track, settings: Some(SoundSettings { breath, ..flute() }) }
+}
+
+#[test]
+fn a_drag_of_a_tracks_settings_changes_them_as_it_moves_and_is_one_undo_step() {
+    let mut band = a_flute_a_kit_and_an_audio_track();
+    let before = band.session.done_step_ids().len();
+
+    for amount in [0.1, 0.2, 0.3] {
+        band.session.drag(breath(band.flute, amount)).unwrap();
+        assert_eq!(settings_of(band.session.project(), band.flute).unwrap().breath, amount);
+    }
+    band.session.end_drag();
+
+    assert_eq!(band.session.done_step_ids().len(), before + 1);
+    band.session.undo().unwrap();
+    assert_eq!(settings_of(band.session.project(), band.flute), Some(flute()));
+    assert_eq!(band.session.project().tracks().iter().find(|t| t.id == band.flute).unwrap().settings_tweaked, None);
+}
+
+#[test]
+fn a_drag_back_to_the_defaults_keeps_no_tweak() {
+    let mut band = a_flute_a_kit_and_an_audio_track();
+    let before = band.session.done_step_ids();
+
+    band.session.drag(breath(band.flute, 0.3)).unwrap();
+    band.session.drag(LiveSetting::SoundSettings { track: band.flute, settings: None }).unwrap();
+    band.session.end_drag();
+
+    assert_eq!(band.session.project().tracks().iter().find(|t| t.id == band.flute).unwrap().settings_tweaked, None);
+    assert_eq!(band.session.done_step_ids(), before);
+}
+
+#[test]
+fn a_drag_of_settings_out_of_bounds_or_on_a_kit_is_refused() {
+    let mut band = a_flute_a_kit_and_an_audio_track();
+
+    assert!(band.session.drag(breath(band.flute, 2.0)).is_err());
+    assert!(band.session.drag(breath(band.drums, 0.1)).is_err());
+    assert_eq!(settings_of(band.session.project(), band.flute), Some(flute()));
 }

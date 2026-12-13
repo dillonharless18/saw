@@ -25,7 +25,8 @@ import { NameBox, renamedUnlessKept } from "./NameBox";
 import { NumberField } from "./NumberField";
 import { EffectsList, EffectsMenu, type EffectActions } from "./TrackEffects";
 import { PluginByName, TrackPlugin } from "./TrackPlugin";
-import { RESCAN_PLUGINS, choiceOf, isAnotherChoice, soundLineOf, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
+import { EditSound, SoundByName } from "./TrackSoundButtons";
+import { RESCAN_PLUGINS, choiceOf, editsSoundSettings, isAnotherChoice, soundLineOf, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
 import { SILENT_UNTIL_ITS_FILE_IS_BACK, overviewBlocks, placedClipName, type ClipBlock } from "./pianoRoll/clipBlocks";
 
 export interface TrackListProps {
@@ -50,6 +51,7 @@ export interface TrackListProps {
   onSound(track: TrackView, choice: SoundChoice): void;
   onGlide(trackId: number, ms: number): void;
   onOpenPlugin(trackId: number): void;
+  onOpenSound(trackId: number): void;
   effectActions: EffectActions;
   onDelete(trackId: number): void;
   onTrackSetting(trackId: number, setting: TrackSetting): Promise<void>;
@@ -166,6 +168,7 @@ interface TrackBlockProps {
   onSound: TrackListProps["onSound"];
   onGlide: TrackListProps["onGlide"];
   onOpenPlugin: TrackListProps["onOpenPlugin"];
+  onOpenSound: TrackListProps["onOpenSound"];
   effectActions: EffectActions;
 }
 
@@ -212,16 +215,20 @@ function TrackNameLine({ isProposed, ...naming }: TrackNameLineProps) {
   );
 }
 
-type TrackSoundLinesProps = Pick<TrackBlockProps, "track" | "sounds" | "plugins" | "soundMenus" | "onSound" | "onGlide" | "onOpenPlugin" | "effectActions">;
+type TrackSoundLinesProps = Pick<
+  TrackBlockProps,
+  "track" | "sounds" | "plugins" | "soundMenus" | "onSound" | "onGlide" | "onOpenPlugin" | "onOpenSound" | "effectActions"
+>;
 
-function TrackSoundLines({ track, sounds, plugins, soundMenus, onSound, onGlide, onOpenPlugin, effectActions }: TrackSoundLinesProps) {
+function TrackSoundLines({ track, sounds, plugins, soundMenus, onSound, onGlide, onOpenPlugin, onOpenSound, effectActions }: TrackSoundLinesProps) {
   return (
     <>
       <div className="track-menus">
-        <TrackSound track={track} sounds={sounds} plugins={plugins} soundMenus={soundMenus} onSound={onSound} onOpenPlugin={onOpenPlugin} />
+        <TrackSound track={track} sounds={sounds} plugins={plugins} soundMenus={soundMenus} onSound={onSound} onOpenPlugin={onOpenPlugin} onOpenSound={onOpenSound} />
         <EffectsMenu track={track} plugins={plugins} onEffect={effectActions.onEffect} />
       </div>
       {soundMenus && <TrackPlugin track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} />}
+      {soundMenus && editsSoundSettings(track) && <EditSound track={track} sounds={sounds} onOpenSound={onOpenSound} />}
       <ChangeLine track={track} sounds={sounds} plugins={plugins} soundMenus={soundMenus} onSound={onSound} />
       <EffectsList track={track} plugins={plugins} effectActions={effectActions} />
       {playsOneNoteAtATime(track, sounds) && <GlideField track={track} onGlide={onGlide} />}
@@ -242,9 +249,9 @@ function ProposedMark({ track }: Pick<TrackBlockProps, "track">) {
   );
 }
 
-type TrackSoundProps = Pick<TrackBlockProps, "track" | "sounds" | "plugins" | "soundMenus" | "onSound" | "onOpenPlugin">;
+type TrackSoundProps = Pick<TrackBlockProps, "track" | "sounds" | "plugins" | "soundMenus" | "onSound" | "onOpenPlugin" | "onOpenSound">;
 
-function TrackSound({ track, sounds, plugins, soundMenus, onSound, onOpenPlugin }: TrackSoundProps) {
+function TrackSound({ track, sounds, plugins, soundMenus, onSound, onOpenPlugin, onOpenSound }: TrackSoundProps) {
   switch (soundLineOf(track, soundMenus)) {
     case "audio":
       return <AudioKind track={track} />;
@@ -252,11 +259,14 @@ function TrackSound({ track, sounds, plugins, soundMenus, onSound, onOpenPlugin 
       return <SoundPicker track={track} sounds={sounds} plugins={plugins} onSound={onSound} />;
     case "pluginName":
       return <PluginByName track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} />;
+    case "soundName":
+      return <SoundByName track={track} sounds={sounds} onOpenSound={onOpenSound} />;
   }
 }
 
 function ChangeLine({ track, sounds, plugins, soundMenus, onSound }: SoundPickerProps & Pick<TrackBlockProps, "soundMenus">) {
-  if (soundLineOf(track, soundMenus) !== "pluginName") return null;
+  const line = soundLineOf(track, soundMenus);
+  if (line !== "pluginName" && line !== "soundName") return null;
   return (
     <div className="track-plugin-row">
       <ChangeSound track={track} sounds={sounds} plugins={plugins} onSound={onSound} />
@@ -552,7 +562,7 @@ function RowTools({ name, several, onDuplicate, onDelete }: RowToolsProps) {
 interface TrackRowProps
   extends Pick<
       TrackListProps,
-      "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onGlide" | "onOpenPlugin" | "effectActions" | "onTrackSetting" | "sliders" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip" | "clipsShown" | "soundMenus"
+      "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onGlide" | "onOpenPlugin" | "onOpenSound" | "effectActions" | "onTrackSetting" | "sliders" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip" | "clipsShown" | "soundMenus"
     >,
     Pick<TrackBlockProps, "track" | "isShown" | "isProposed" | "isRenaming" | "onStartRename" | "onRenamed"> {
   several: boolean;
@@ -646,6 +656,7 @@ export function TrackList({
   onSound,
   onGlide,
   onOpenPlugin,
+  onOpenSound,
   effectActions,
   onDelete,
   onTrackSetting,
@@ -698,6 +709,7 @@ export function TrackList({
             onSound={onSound}
             onGlide={onGlide}
             onOpenPlugin={onOpenPlugin}
+            onOpenSound={onOpenSound}
             effectActions={effectActions}
             onDelete={onDelete}
             onTrackSetting={onTrackSetting}

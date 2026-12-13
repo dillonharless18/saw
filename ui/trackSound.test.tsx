@@ -29,7 +29,7 @@ const synthWithAnEmptyBassAndKit: ProjectView = {
 };
 
 async function renderApp(open: ProjectView = synthWithAnEmptyBassAndKit) {
-  const bridge = createFakeBridge(open);
+  const bridge = createFakeBridge({ ...open, soundMenus: true });
   const provider = createScriptedProvider();
   const canvas = await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
   return { bridge, canvas, user: userEvent.setup() };
@@ -59,7 +59,12 @@ describe("a track's sound menu", () => {
   it("asks the core to change the sound, and shows what comes back", async () => {
     const { bridge, user } = await renderApp();
     bridge.respond = () => ({
-      project: { ...synthWithAnEmptyBassAndKit, tracks: [track(SYNTH, "Synth", { sound: "bass" }), ...synthWithAnEmptyBassAndKit.tracks.slice(1)], doneSteps: [1] },
+      project: {
+        ...synthWithAnEmptyBassAndKit,
+        soundMenus: true,
+        tracks: [track(SYNTH, "Synth", { sound: "bass" }), ...synthWithAnEmptyBassAndKit.tracks.slice(1)],
+        doneSteps: [1],
+      },
       notes: [],
     });
 

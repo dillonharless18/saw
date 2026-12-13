@@ -25,11 +25,14 @@ export const pluginName = (track: Pick<TrackView, "plugin">, plugins: PluginsVie
 
 export const showsPluginByName = (track: Pick<TrackView, "plugin">, soundMenus: boolean) => !soundMenus && track.plugin !== null;
 
-export type SoundLine = "audio" | "menu" | "pluginName";
+export const editsSoundSettings = (track: Pick<TrackView, "plugin" | "soundSettings">) => track.plugin === null && track.soundSettings !== null;
 
-export function soundLineOf(track: Pick<TrackView, "sound" | "plugin">, soundMenus: boolean): SoundLine {
+export type SoundLine = "audio" | "menu" | "pluginName" | "soundName";
+
+export function soundLineOf(track: Pick<TrackView, "sound" | "plugin" | "soundSettings">, soundMenus: boolean): SoundLine {
   if (isAudioTrack(track)) return "audio";
-  return showsPluginByName(track, soundMenus) ? "pluginName" : "menu";
+  if (showsPluginByName(track, soundMenus)) return "pluginName";
+  return !soundMenus && editsSoundSettings(track) ? "soundName" : "menu";
 }
 
 export const isAnotherChoice = (track: Pick<TrackView, "sound" | "plugin">, value: string) => value !== valueOf(track);

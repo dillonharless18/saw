@@ -1,0 +1,264 @@
+{
+  "alto-sax": {
+    "attackS": 0.025,
+    "breath": 0.06,
+    "decayS": 0.2,
+    "gain": 0.15,
+    "openingCutoffHz": 350.0,
+    "openingFadesS": 0.04,
+    "releaseS": 0.09,
+    "settledCutoffHz": 3200.0,
+    "sineUnder": 0.0,
+    "sustainLevel": 0.85,
+    "vibratoDepth": 0.005,
+    "wave": {
+      "type": "pulse",
+      "width": 0.28
+    }
+  },
+  "baritone-sax": {
+    "attackS": 0.025,
+    "breath": 0.12,
+    "decayS": 0.2,
+    "gain": 0.18,
+    "openingCutoffHz": 350.0,
+    "openingFadesS": 0.04,
+    "releaseS": 0.09,
+    "settledCutoffHz": 950.0,
+    "sineUnder": 0.0,
+    "sustainLevel": 0.85,
+    "vibratoDepth": 0.005,
+    "wave": {
+      "type": "pulse",
+      "width": 0.28
+    }
+  },
+  "bass": {
+    "attackS": 0.004,
+    "breath": 0.0,
+    "decayS": 0.25,
+    "gain": 0.24,
+    "openingCutoffHz": 1600.0,
+    "openingFadesS": 0.09,
+    "releaseS": 0.06,
+    "settledCutoffHz": 220.0,
+    "sineUnder": 0.9,
+    "sustainLevel": 0.8,
+    "vibratoDepth": 0.0,
+    "wave": {
+      "type": "saw"
+    }
+  },
+  "bell": {
+    "attackS": 0.001,
+    "breath": 0.0,
+    "decayS": 2.2,
+    "gain": 0.22,
+    "openingCutoffHz": 9000.0,
+    "openingFadesS": 0.6,
+    "releaseS": 0.5,
+    "settledCutoffHz": 9000.0,
+    "sineUnder": 0.0,
+    "sustainLevel": 0.0,
+    "vibratoDepth": 0.0,
+    "wave": {
+      "depth": 3.0,
+      "ratio": 4.0,
+      "type": "fm"
+    }
+  },
+  "brass": {
+    "attackS": 0.04,
+    "breath": 0.0,
+    "decayS": 0.2,
+    "gain": 0.21,
+    "openingCutoffHz": 250.0,
+    "openingFadesS": 0.09,
+    "releaseS": 0.1,
+    "settledCutoffHz": 4200.0,
+    "sineUnder": 0.0,
+    "sustainLevel": 0.85,
+    "vibratoDepth": 0.0,
+    "wave": {
+      "type": "saw"
+    }
+  },
+  "drums": null,
+  "epiano": {
+    "attackS": 0.003,
+    "breath": 0.0,
+    "decayS": 1.6,
+    "gain": 0.26,
+    "openingCutoffHz": 6000.0,
+    "openingFadesS": 0.2,
+    "releaseS": 0.15,
+    "settledCutoffHz": 6000.0,
+    "sineUnder": 0.0,
+    "sustainLevel": 0.1,
+    "vibratoDepth": 0.0,
+    "wave": {
+      "depth": 2.4,
+      "ratio": 1.0,
+      "type": "fm"
+    }
+  },
+  "flute": {
+    "attackS": 0.05,
+    "breath": 0.05,
+    "decayS": 0.2,
+    "gain": 0.24,
+    "openingCutoffHz": 2600.0,
+    "openingFadesS": 0.3,
+    "releaseS": 0.1,
+    "settledCutoffHz": 2600.0,
+    "sineUnder": 0.0,
+    "sustainLevel": 0.85,
+    "vibratoDepth": 0.004,
+    "wave": {
+      "depth": 0.5,
+      "ratio": 1.0,
+      "type": "fm"
+    }
+  },
+  "lead": {
+    "attackS": 0.005,
+    "breath": 0.0,
+    "decayS": 0.1,
+    "gain": 0.16,
+    "openingCutoffHz": 5000.0,
+    "openingFadesS": 1.0,
+    "releaseS": 0.1,
+    "settledCutoffHz": 5000.0,
+    "sineUnder": 0.0,
+    "sustainLevel": 0.85,
+    "vibratoDepth": 0.0,
+    "wave": {
+      "type": "pulse",
+      "width": 0.5
+    }
+  },
+  "organ": {
+    "attackS": 0.004,
+    "breath": 0.0,
+    "decayS": 0.05,
+    "gain": 0.11,
+    "openingCutoffHz": 8000.0,
+    "openingFadesS": 1.0,
+    "releaseS": 0.02,
+    "settledCutoffHz": 8000.0,
+    "sineUnder": 0.0,
+    "sustainLevel": 1.0,
+    "vibratoDepth": 0.0,
+    "wave": {
+      "levels": [
+        1.0,
+        0.7,
+        0.45,
+        0.3,
+        0.15
+      ],
+      "type": "sines"
+    }
+  },
+  "pluck": {
+    "attackS": 0.002,
+    "breath": 0.0,
+    "decayS": 0.5,
+    "gain": 0.3,
+    "openingCutoffHz": 6000.0,
+    "openingFadesS": 0.07,
+    "releaseS": 0.08,
+    "settledCutoffHz": 500.0,
+    "sineUnder": 0.0,
+    "sustainLevel": 0.0,
+    "vibratoDepth": 0.0,
+    "wave": {
+      "type": "saw"
+    }
+  },
+  "strings": {
+    "attackS": 0.09,
+    "breath": 0.0,
+    "decayS": 0.3,
+    "gain": 0.17,
+    "openingCutoffHz": 4800.0,
+    "openingFadesS": 1.0,
+    "releaseS": 0.3,
+    "settledCutoffHz": 4800.0,
+    "sineUnder": 0.0,
+    "sustainLevel": 0.9,
+    "vibratoDepth": 0.0,
+    "wave": {
+      "apart": 0.006,
+      "type": "twoSaws"
+    }
+  },
+  "sub-bass": {
+    "attackS": 0.004,
+    "breath": 0.0,
+    "decayS": 1.6,
+    "gain": 0.3,
+    "openingCutoffHz": 1200.0,
+    "openingFadesS": 0.3,
+    "releaseS": 0.4,
+    "settledCutoffHz": 1200.0,
+    "sineUnder": 0.0,
+    "sustainLevel": 0.0,
+    "vibratoDepth": 0.0,
+    "wave": {
+      "depth": 0.35,
+      "ratio": 1.0,
+      "type": "fm"
+    }
+  },
+  "synth": {
+    "attackS": 0.005,
+    "breath": 0.0,
+    "decayS": 0.12,
+    "gain": 0.2,
+    "openingCutoffHz": 2500.0,
+    "openingFadesS": 1.0,
+    "releaseS": 0.08,
+    "settledCutoffHz": 2500.0,
+    "sineUnder": 0.0,
+    "sustainLevel": 0.7,
+    "vibratoDepth": 0.0,
+    "wave": {
+      "type": "saw"
+    }
+  },
+  "tenor-sax": {
+    "attackS": 0.025,
+    "breath": 0.08,
+    "decayS": 0.2,
+    "gain": 0.16,
+    "openingCutoffHz": 350.0,
+    "openingFadesS": 0.04,
+    "releaseS": 0.09,
+    "settledCutoffHz": 1800.0,
+    "sineUnder": 0.0,
+    "sustainLevel": 0.85,
+    "vibratoDepth": 0.005,
+    "wave": {
+      "type": "pulse",
+      "width": 0.28
+    }
+  },
+  "warm-pad": {
+    "attackS": 0.35,
+    "breath": 0.0,
+    "decayS": 0.5,
+    "gain": 0.2,
+    "openingCutoffHz": 1400.0,
+    "openingFadesS": 1.0,
+    "releaseS": 0.7,
+    "settledCutoffHz": 1400.0,
+    "sineUnder": 0.0,
+    "sustainLevel": 0.85,
+    "vibratoDepth": 0.0,
+    "wave": {
+      "apart": 0.004,
+      "type": "twoSaws"
+    }
+  }
+}

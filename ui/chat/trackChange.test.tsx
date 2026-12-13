@@ -91,7 +91,7 @@ describe("the other changes Claude makes to the tracks", () => {
       { type: "setSound", track: "Keys", sound: "epiano" },
     ]);
     expect(trackNames()).toEqual(["Keys", "Kit"]);
-    expect((screen.getByRole("combobox", { name: "Keys: sound" }) as HTMLSelectElement).value).toBe("epiano");
+    expect(screen.getByRole("button", { name: "Keys: edit sound Electric piano" })).toBeTruthy();
     const [shown, ...more] = await screen.findAllByRole("group", { name: "Project changed" });
     expect(more).toEqual([]);
     expect(within(shown).getAllByRole("list").map((change) => change.textContent)).toEqual([
@@ -154,7 +154,7 @@ describe("a plugin Claude puts on tracks", () => {
       { type: "clearPlugin", track: "Pad" },
     ]);
     expect(screen.getByRole("button", { name: `Synth: open plugin ${SAMPLER}` })).toBeTruthy();
-    expect((screen.getByRole("combobox", { name: "Pad: sound" }) as HTMLSelectElement).value).toBe("synth");
+    expect(screen.getByRole("button", { name: "Pad: edit sound Synth" })).toBeTruthy();
     expect(within(await card()).getAllByRole("list").map((change) => change.textContent)).toEqual([
       `The track "Synth" plays the plugin "${SAMPLER}"`,
       `The track "Pad" plays the plugin "${SAMPLER}"`,

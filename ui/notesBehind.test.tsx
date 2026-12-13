@@ -112,8 +112,10 @@ describe("a track in the list", () => {
     const clipsOverview = within(bass).getByRole("list", { name: "Bass: clips" });
     const mix = within(bass).getByRole("group", { name: "Bass: mix" });
     const effects = within(bass).getByRole("combobox", { name: "Bass: add an effect" }).parentElement;
+    const change = within(bass).getByRole("combobox", { name: "Bass: change sound" }).parentElement;
     expect(effects?.previousElementSibling).toBe(nameLine);
-    expect(clipsOverview.previousElementSibling).toBe(effects);
+    expect(change?.previousElementSibling).toBe(effects);
+    expect(clipsOverview.previousElementSibling).toBe(change);
     expect(mix.previousElementSibling).toBe(clipsOverview);
     expect(switches.parentElement?.previousElementSibling).toBe(mix);
     expect(within(switches.parentElement as HTMLElement).getByRole("button", { name: "Delete Bass" })).toBeTruthy();

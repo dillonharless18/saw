@@ -23,7 +23,9 @@ const playing = (plugin: string | null): ProjectView => ({
   tracks: project.tracks.map((each, index) => (index === 0 ? { ...each, plugin } : each)),
 });
 
-async function renderApp(open: ProjectView = project, plugins: PluginsView = found) {
+const withMenus: ProjectView = { ...project, soundMenus: true };
+
+async function renderApp(open: ProjectView = withMenus, plugins: PluginsView = found) {
   const bridge = createFakeBridge(open);
   bridge.pluginsView = plugins;
   const provider = createScriptedProvider();
@@ -80,7 +82,7 @@ describe("picking a plugin for a track", () => {
   });
 
   it("shows what a finished scan found", async () => {
-    const { bridge } = await renderApp(project, { scanning: true, found: [], effects: [], missing: [], missingEffects: [] });
+    const { bridge } = await renderApp(withMenus, { scanning: true, found: [], effects: [], missing: [], missingEffects: [] });
     expect(pluginLines()).toEqual(["Looking for plugins…", "Rescan plugins"]);
 
     act(() => bridge.changePlugins(found));
@@ -89,7 +91,7 @@ describe("picking a plugin for a track", () => {
   });
 
   it("keeps a finished scan's news over an older answer to the first ask", async () => {
-    const bridge = createFakeBridge(project);
+    const bridge = createFakeBridge(withMenus);
     let answer: (plugins: PluginsView) => void = () => {};
     bridge.plugins = () => new Promise((resolve) => (answer = resolve));
     const provider = createScriptedProvider();

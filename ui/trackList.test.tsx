@@ -23,6 +23,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     onSound: vi.fn(),
     onGlide: vi.fn(),
     onOpenPlugin: vi.fn(),
+    onOpenSound: vi.fn(),
     effectActions: { onEffect: vi.fn(), onOpenEffect: vi.fn(), onRemoveEffect: vi.fn() },
     onDelete: vi.fn(),
     onTrackSetting: vi.fn(async () => {}),
@@ -76,7 +77,7 @@ describe("one track's block", () => {
   });
 
   it("puts the sound menu and the Effects menu together on the next line", () => {
-    renderList();
+    renderList({ soundMenus: true });
 
     const sound = inRow("Bass").getByRole("combobox", { name: "Bass: sound" });
     const effects = inRow("Bass").getByRole("combobox", { name: "Bass: add an effect" });
@@ -144,7 +145,7 @@ describe("a track's row", () => {
   });
 
   it("offers every sound, holding the track's own, and asks for the one chosen", async () => {
-    const { onSound } = renderList();
+    const { onSound } = renderList({ soundMenus: true });
     const menu = inRow("Bass").getByRole("combobox", { name: "Bass: sound" }) as HTMLSelectElement;
 
     expect(menu.value).toBe("bass");
@@ -604,12 +605,34 @@ describe("a track that plays a plugin, picked by its name", () => {
     expect(screen.getByRole("button", { name: "Synth: open plugin au:aumu:choi:none" }).textContent).toBe("au:aumu:choi:none");
   });
 
-  it("leaves a track with a built-in sound one control with its sound's name, which opens the choices", () => {
-    renderList(withAPlugin);
+  it("shows a built-in sound's name as a button that opens its settings, with Change under it, as a plugin's", async () => {
+    const { onOpenSound } = renderList(withAPlugin);
 
-    const bass = screen.getByRole("combobox", { name: "Bass: sound" }) as HTMLSelectElement;
-    expect(bass.selectedOptions[0].textContent).toBe("Bass");
-    expect(screen.queryByRole("combobox", { name: "Bass: change sound" })).toBeNull();
+    const bass = screen.getByRole("button", { name: "Bass: edit sound Bass" });
+    expect(bass.textContent).toBe("Bass");
+    expect(bass.nextElementSibling).toBe(screen.getByRole("combobox", { name: "Bass: add an effect" }));
+    expect(screen.getByRole("combobox", { name: "Bass: change sound" }).parentElement).toBe(bass.parentElement?.nextElementSibling);
+    expect(screen.queryByRole("combobox", { name: "Bass: sound" })).toBeNull();
+    await userEvent.setup().click(bass);
+    expect(onOpenSound).toHaveBeenCalledWith(BASS);
+  });
+
+  it("leaves a drum kit, which has no settings to open, one menu with its sound's name", () => {
+    renderList({ tracks: [track(SYNTH, "Synth"), track(BASS, "Drums", { sound: "drums" })] });
+
+    expect((screen.getByRole("combobox", { name: "Drums: sound" }) as HTMLSelectElement).selectedOptions[0].textContent).toBe("Drums");
+    expect(screen.queryByRole("combobox", { name: "Drums: change sound" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Drums: edit sound/ })).toBeNull();
+  });
+
+  it("puts Edit sound under a built-in sound's menu in the Sound menus way, in Open plugin's place", async () => {
+    const { onOpenSound } = renderList({ ...withAPlugin, soundMenus: true });
+
+    const edit = screen.getByRole("button", { name: "Bass: edit sound" });
+    expect(edit.textContent).toBe("Edit sound");
+    expect(edit.parentElement?.previousElementSibling).toBe(lineOf(screen.getByRole("combobox", { name: "Bass: sound" })));
+    await userEvent.setup().click(edit);
+    expect(onOpenSound).toHaveBeenCalledWith(BASS);
   });
 });
 

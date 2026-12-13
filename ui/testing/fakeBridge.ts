@@ -1,4 +1,5 @@
 import type {
+  SoundSettings,
   AiAppsView,
   BarPoint,
   CurvePoint,
@@ -77,6 +78,7 @@ import type {
 import { HARD_SIDE, PAN_CENTRE, panInWords } from "../pan";
 import { MOST_SENT, NOTHING_SENT } from "../reverbSend";
 import { AUDIO, playsOneNoteAtATime } from "../bridge";
+import SOUND_DEFAULTS from "./soundDefaults.json";
 import type { ToolName } from "../model/toolRequests";
 import { copyOf, duplicateShift, pasteAt } from "../pianoRoll/editing";
 import { pitchName, positionText } from "../pianoRoll/noteText";
@@ -115,23 +117,25 @@ export const PADS: PadView[] = [
   { name: "open hat", pitch: 46 },
 ];
 
+const defaultsOf = (sound: Sound): SoundSettings | null => (SOUND_DEFAULTS as Record<Sound, SoundSettings | null>)[sound] ?? null;
+
 export const SOUNDS: SoundView[] = [
-  { id: "synth", name: "Synth", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
-  { id: "bass", name: "Bass", kit: false, oneNoteAtATime: true, lowPitch: 28, highPitch: 51 },
-  { id: "sub-bass", name: "Sub bass", kit: false, oneNoteAtATime: true, lowPitch: 28, highPitch: 51 },
-  { id: "epiano", name: "Electric piano", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
-  { id: "organ", name: "Organ", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
-  { id: "bell", name: "Bell", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
-  { id: "warm-pad", name: "Warm pad", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
-  { id: "strings", name: "Strings", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
-  { id: "pluck", name: "Pluck", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
-  { id: "lead", name: "Lead", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
-  { id: "brass", name: "Brass", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
-  { id: "flute", name: "Flute", kit: false, oneNoteAtATime: false, lowPitch: 60, highPitch: 83 },
-  { id: "alto-sax", name: "Alto sax", kit: false, oneNoteAtATime: false, lowPitch: 53, highPitch: 76 },
-  { id: "tenor-sax", name: "Tenor sax", kit: false, oneNoteAtATime: false, lowPitch: 46, highPitch: 69 },
-  { id: "baritone-sax", name: "Baritone sax", kit: false, oneNoteAtATime: false, lowPitch: 36, highPitch: 59 },
-  { id: "drums", name: "Drums", kit: true, oneNoteAtATime: false, lowPitch: 36, highPitch: 50 },
+  { id: "synth", name: "Synth", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71, defaults: defaultsOf("synth") },
+  { id: "bass", name: "Bass", kit: false, oneNoteAtATime: true, lowPitch: 28, highPitch: 51, defaults: defaultsOf("bass") },
+  { id: "sub-bass", name: "Sub bass", kit: false, oneNoteAtATime: true, lowPitch: 28, highPitch: 51, defaults: defaultsOf("sub-bass") },
+  { id: "epiano", name: "Electric piano", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71, defaults: defaultsOf("epiano") },
+  { id: "organ", name: "Organ", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71, defaults: defaultsOf("organ") },
+  { id: "bell", name: "Bell", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71, defaults: defaultsOf("bell") },
+  { id: "warm-pad", name: "Warm pad", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71, defaults: defaultsOf("warm-pad") },
+  { id: "strings", name: "Strings", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71, defaults: defaultsOf("strings") },
+  { id: "pluck", name: "Pluck", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71, defaults: defaultsOf("pluck") },
+  { id: "lead", name: "Lead", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71, defaults: defaultsOf("lead") },
+  { id: "brass", name: "Brass", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71, defaults: defaultsOf("brass") },
+  { id: "flute", name: "Flute", kit: false, oneNoteAtATime: false, lowPitch: 60, highPitch: 83, defaults: defaultsOf("flute") },
+  { id: "alto-sax", name: "Alto sax", kit: false, oneNoteAtATime: false, lowPitch: 53, highPitch: 76, defaults: defaultsOf("alto-sax") },
+  { id: "tenor-sax", name: "Tenor sax", kit: false, oneNoteAtATime: false, lowPitch: 46, highPitch: 69, defaults: defaultsOf("tenor-sax") },
+  { id: "baritone-sax", name: "Baritone sax", kit: false, oneNoteAtATime: false, lowPitch: 36, highPitch: 59, defaults: defaultsOf("baritone-sax") },
+  { id: "drums", name: "Drums", kit: true, oneNoteAtATime: false, lowPitch: 36, highPitch: 50, defaults: defaultsOf("drums") },
 ];
 
 const FAKE_PROJECT_BARS = 2;
@@ -155,7 +159,19 @@ function liveSettingOn(project: ProjectView, setting: LiveSetting): Partial<Proj
       return onTrack(setting.trackId, { pan: setting.pan });
     case "trackSend":
       return onTrack(setting.trackId, { reverbSend: setting.send });
+    case "soundSettings":
+      return onTrack(setting.trackId, soundSettingsSet(project, setting.trackId, setting.settings));
   }
+}
+
+function soundSettingsSet(project: ProjectView, trackId: number, settings: SoundSettings | null): Partial<TrackView> {
+  const sound = project.tracks.find((each) => each.id === trackId)?.sound;
+  return { soundSettings: settings ?? (sound === undefined ? null : defaultsOf(sound)) };
+}
+
+function withSoundSettingsSet(project: ProjectView, command: EditCommand): ProjectView {
+  if (command.type !== "setSoundSettings") return project;
+  return { ...project, ...liveSettingOn(project, { type: "soundSettings", trackId: command.trackId, settings: command.settings }) };
 }
 
 export function track(id: number, name: string, settings: Partial<TrackView> = {}): TrackView {
@@ -163,6 +179,7 @@ export function track(id: number, name: string, settings: Partial<TrackView> = {
     id,
     name,
     sound: "synth",
+    soundSettings: defaultsOf(settings.sound ?? "synth"),
     glideMs: GLIDE_AT_REST_MS,
     pan: PAN_CENTRE,
     panCurve: [],
@@ -503,7 +520,7 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
     return { tracks: tracks.filter((t) => t !== gone), notes: kept, line: `Deleted the track "${change.track}"${withIt}` };
   },
   setSound: ({ tracks, notes }, change) => ({
-    tracks: tracks.map((t) => (named(change.track)(t) ? { ...t, sound: change.sound } : t)),
+    tracks: tracks.map((t) => (named(change.track)(t) ? { ...t, sound: change.sound, soundSettings: defaultsOf(change.sound) } : t)),
     notes,
     line: `The track "${change.track}" plays ${soundName(change.sound)}`,
   }),
@@ -744,6 +761,7 @@ const ALWAYS_LEAVES_THE_NOTES_ALONE: Record<EditCommand["type"], boolean> = {
   setGlideTime: true,
   setTrackPan: true,
   setTrackSend: true,
+  setSoundSettings: true,
   removeTrack: false,
   setTempo: true,
   setMasterVolume: true,
@@ -844,7 +862,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
   const fake = {
     toggleCalls: 0,
     commands: [] as EditCommand[],
-    respond: (_command: EditCommand): EditResult => ({ project: afterMixing, notes: [] }),
+    respond: (command: EditCommand): EditResult => {
+      afterMixing = withSoundSettingsSet(afterMixing, command);
+      return { project: afterMixing, notes: [] };
+    },
     projectCalls: 0,
     undoCalls: 0,
     redoCalls: 0,

@@ -135,7 +135,7 @@ describe("a bass track's glide field", () => {
 
   it("goes when the bass is switched to the synth, and comes back with the time it kept", async () => {
     const { user } = await renderApp(bridgeKeepingTheBassAsSent(withTheBass(band, { glideMs: 120 })));
-    const sound = () => within(trackList()).getByRole("combobox", { name: "Bass: sound" });
+    const sound = () => within(trackList()).getByRole("combobox", { name: "Bass: change sound" });
 
     await user.selectOptions(sound(), "synth");
     await waitFor(() => expect(glide("Bass")).toBeNull());

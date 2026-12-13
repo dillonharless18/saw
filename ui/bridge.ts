@@ -108,6 +108,29 @@ export interface SoundView {
   oneNoteAtATime: boolean;
   lowPitch: Pitch;
   highPitch: Pitch;
+  defaults: SoundSettings | null;
+}
+
+export type Wave =
+  | { type: "saw" }
+  | { type: "twoSaws"; apart: number }
+  | { type: "pulse"; width: number }
+  | { type: "fm"; depth: number; ratio: number }
+  | { type: "sines"; levels: number[] };
+
+export interface SoundSettings {
+  wave: Wave;
+  gain: number;
+  attackS: number;
+  decayS: number;
+  sustainLevel: number;
+  releaseS: number;
+  settledCutoffHz: number;
+  openingCutoffHz: number;
+  openingFadesS: number;
+  sineUnder: number;
+  vibratoDepth: number;
+  breath: number;
 }
 
 export interface PadView {
@@ -124,6 +147,7 @@ export interface TrackView {
   id: TrackId;
   name: string;
   sound: Sound;
+  soundSettings: SoundSettings | null;
   glideMs: number;
   pan: number;
   panCurve: CurvePoint[];
@@ -215,7 +239,8 @@ export type LiveSetting =
   | { type: "masterVolume"; percent: number }
   | { type: "reverb"; part: ReverbPart; percent: number }
   | { type: "trackPan"; trackId: TrackId; pan: number }
-  | { type: "trackSend"; trackId: TrackId; send: number };
+  | { type: "trackSend"; trackId: TrackId; send: number }
+  | { type: "soundSettings"; trackId: TrackId; settings: SoundSettings | null };
 
 export type TrackChange =
   | { type: "add"; name: string | null; sound: Sound }
@@ -591,6 +616,7 @@ export type EditCommand =
   | { type: "setGlideTime"; trackId: TrackId; ms: number }
   | { type: "setTrackPan"; trackId: TrackId; pan: number }
   | { type: "setTrackSend"; trackId: TrackId; send: number }
+  | { type: "setSoundSettings"; trackId: TrackId; settings: SoundSettings | null }
   | { type: "removeTrack"; trackId: TrackId }
   | { type: "setTempo"; bpm: number }
   | { type: "setMasterVolume"; percent: number }

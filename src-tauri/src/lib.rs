@@ -43,6 +43,7 @@ mod quit;
 mod recorder;
 mod reporter;
 mod settings;
+mod sound_settings_page;
 mod takes;
 #[cfg(test)]
 mod testing;
@@ -50,6 +51,8 @@ mod testing;
 mod the_clips_shown_switch;
 #[cfg(test)]
 mod the_sound_menus_switch;
+#[cfg(test)]
+mod the_sound_settings_window;
 #[cfg(test)]
 mod the_count_in_switch;
 #[cfg(test)]
@@ -373,6 +376,7 @@ struct TrackView {
     id: u32,
     name: String,
     sound: &'static str,
+    sound_settings: Option<sound_settings_page::SoundSettingsDto>,
     glide_ms: u32,
     pan: i8,
     pan_curve: Vec<CurvePointView>,
@@ -456,6 +460,7 @@ impl TrackView {
             id: track.id.0,
             name: track.name.clone(),
             sound: track.kind.word(),
+            sound_settings: track.sound_settings().map(Into::into),
             glide_ms: track.glide_time.ms(),
             pan: track.pan.towards_the_right(),
             pan_curve: CurvePointView::all_of(&track.automation.pan),
@@ -483,6 +488,7 @@ struct SoundView {
     one_note_at_a_time: bool,
     low_pitch: u8,
     high_pitch: u8,
+    defaults: Option<sound_settings_page::SoundSettingsDto>,
 }
 
 impl SoundView {
@@ -495,6 +501,7 @@ impl SoundView {
             one_note_at_a_time: sound.plays_one_note_at_a_time(),
             low_pitch,
             high_pitch,
+            defaults: sound.default_settings().map(Into::into),
         }
     }
 }
@@ -748,6 +755,10 @@ enum CommandDto {
         track_id: u32,
         send: u8,
     },
+    SetSoundSettings {
+        track_id: u32,
+        settings: Option<sound_settings_page::SoundSettingsDto>,
+    },
     SetGlideTime {
         track_id: u32,
         ms: u64,
@@ -954,6 +965,10 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::SetGlideTime { track_id, ms } => Command::SetGlideTime { track: TrackId(track_id), ms },
             CommandDto::SetTrackPan { track_id, pan } => Command::SetTrackPan { track: TrackId(track_id), pan },
             CommandDto::SetTrackSend { track_id, send } => Command::SetTrackSend { track: TrackId(track_id), send },
+            CommandDto::SetSoundSettings { track_id, settings } => Command::SetSoundSettings {
+                track: TrackId(track_id),
+                settings: settings.map(Into::into),
+            },
             CommandDto::SplitClip { clip_id, bar } => Command::SplitClip { clip: ClipId(clip_id), bar },
             CommandDto::RenameClip { clip_id, name } => Command::RenameClip { clip: ClipId(clip_id), name },
             CommandDto::DeleteClip { clip_id } => Command::DeleteClip { clip: ClipId(clip_id) },
@@ -1268,6 +1283,8 @@ enum LiveSettingDto {
     TrackPan { track_id: u32, pan: i8 },
     #[serde(rename_all = "camelCase")]
     TrackSend { track_id: u32, send: u8 },
+    #[serde(rename_all = "camelCase")]
+    SoundSettings { track_id: u32, settings: Option<sound_settings_page::SoundSettingsDto> },
 }
 
 impl From<LiveSettingDto> for LiveSetting {
@@ -1277,6 +1294,10 @@ impl From<LiveSettingDto> for LiveSetting {
             LiveSettingDto::Reverb { part, percent } => LiveSetting::Reverb { part: part.into(), percent },
             LiveSettingDto::TrackPan { track_id, pan } => LiveSetting::TrackPan { track: TrackId(track_id), pan },
             LiveSettingDto::TrackSend { track_id, send } => LiveSetting::TrackSend { track: TrackId(track_id), send },
+            LiveSettingDto::SoundSettings { track_id, settings } => LiveSetting::SoundSettings {
+                track: TrackId(track_id),
+                settings: settings.map(Into::into),
+            },
         }
     }
 }
@@ -2114,12 +2135,12 @@ mod tests {
             keys_of(&project["tracks"][0]),
             [
                 "clips", "effects", "glideMs", "id", "muted", "name", "pan", "panCurve", "plugin", "reverbSend", "reverbSendCurve", "shownOnOthers", "showsOthers", "soloed", "sound",
-                "volume", "volumeCurve",
+                "soundSettings", "volume", "volumeCurve",
             ]
         );
         assert!(project["tracks"][0]["plugin"].is_null());
         assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["endTick", "id", "kind", "lengthTicks", "loopEndTick", "name", "offsetTicks", "startTick", "waveform"]);
-        assert_eq!(keys_of(&project["sounds"][0]), ["highPitch", "id", "kit", "lowPitch", "name", "oneNoteAtATime"]);
+        assert_eq!(keys_of(&project["sounds"][0]), ["defaults", "highPitch", "id", "kit", "lowPitch", "name", "oneNoteAtATime"]);
         assert_eq!(keys_of(&project["pads"][0]), ["name", "pitch"]);
         assert_eq!(
             keys_of(&project["notes"][0]),
@@ -2320,7 +2341,10 @@ mod tests {
 
     #[test]
     fn the_page_is_given_each_sound_pad_and_note_with_its_own_values() {
-        let project = page_json(ProjectView::of(&demo_session()));
+        let mut project = page_json(ProjectView::of(&demo_session()));
+        for sound in project["sounds"].as_array_mut().unwrap() {
+            sound.as_object_mut().unwrap().remove("defaults");
+        }
         assert_eq!(
             project["sounds"][0],
             serde_json::json!({ "id": "synth", "name": "Synth", "kit": false, "oneNoteAtATime": false, "lowPitch": 48, "highPitch": 71 })

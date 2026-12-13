@@ -1,4 +1,4 @@
-use std::ops::RangeInclusive;
+use std::ops::{Range, RangeInclusive};
 
 use crate::commands::Applied;
 use crate::{Command, CommandError, VOLUME_RANGE, MASTER_RANGE, MAX_TICKS, Pan, Project, ReverbSend, Track, TrackId};
@@ -163,15 +163,18 @@ impl Curve {
         Ok(Curve { points })
     }
 
+    fn at_tick(&self, tick: u64) -> Range<usize> {
+        self.points.partition_point(|point| point.tick < tick)..self.points.partition_point(|point| point.tick <= tick)
+    }
+
     fn place_of(&self, tick: u64) -> Option<usize> {
-        self.points.binary_search_by_key(&tick, |point| point.tick).ok()
+        let at = self.at_tick(tick);
+        (!at.is_empty()).then_some(at.start)
     }
 
     fn place_for(&self, tick: u64) -> Result<usize, CurveRefusal> {
-        match self.points.binary_search_by_key(&tick, |point| point.tick) {
-            Ok(_) => Err(CurveRefusal::PointExists { tick }),
-            Err(place) => Ok(place),
-        }
+        let at = self.at_tick(tick);
+        if at.is_empty() { Ok(at.start) } else { Err(CurveRefusal::PointExists { tick }) }
     }
 }
 

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 
-import type { EditCommand, ProjectView, TrackId } from "./bridge";
+import type { ProjectView, TrackId } from "./bridge";
 import { soundWindowOf, type SoundWindowShown } from "./soundSettings";
-import { soundSettingsSends, type SoundSettingsSends } from "./soundSettingsSends";
+import { soundSettingsSends, type EditOrSay, type SoundSettingsSends } from "./soundSettingsSends";
 import type { LiveSlider } from "./useLiveSlider";
 
 export interface SoundWindow {
@@ -12,11 +12,7 @@ export interface SoundWindow {
   close(): void;
 }
 
-export function useSoundWindow(
-  whole: ProjectView | null,
-  slider: LiveSlider,
-  editOrSay: (command: EditCommand, refused: string) => Promise<unknown>,
-): SoundWindow {
+export function useSoundWindow(whole: ProjectView | null, slider: LiveSlider, editOrSay: EditOrSay): SoundWindow {
   const [trackId, setTrackId] = useState<TrackId | null>(null);
   const shown = soundWindowOf(whole, trackId);
   const sends = useMemo(() => soundSettingsSends(slider, editOrSay), [slider, editOrSay]);

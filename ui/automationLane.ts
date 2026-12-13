@@ -238,32 +238,32 @@ function neighboursOf(curve: Curve, from: PointId): Neighbours {
   return { before: points[place - 1], after: points[place + 1] };
 }
 
-interface Room {
+interface HeldRoom {
   low: Tick;
   high: Tick;
   fullBefore: boolean;
   fullAfter: boolean;
 }
 
-const stepOff = (full: boolean): Tick => (full ? 1 : 0);
+const tickAwayIfFull = (full: boolean): Tick => (full ? 1 : 0);
 
-function roomBetween({ before, after }: Neighbours, curve: Curve, from: PointId, lengthTicks: Tick): Room {
+function roomBetween({ before, after }: Neighbours, curve: Curve, from: PointId, lengthTicks: Tick): HeldRoom {
   const full = (point: LanePoint | undefined) => point !== undefined && othersAt(curve, point.tick, from) >= MOST_POINTS_AT_ONCE;
   const fullBefore = full(before);
   const fullAfter = full(after);
   return {
-    low: before ? before.tick + stepOff(fullBefore) : 0,
-    high: after ? after.tick - stepOff(fullAfter) : lengthTicks,
+    low: before ? before.tick + tickAwayIfFull(fullBefore) : 0,
+    high: after ? after.tick - tickAwayIfFull(fullAfter) : lengthTicks,
     fullBefore,
     fullAfter,
   };
 }
 
-const insideOr = (gridded: Tick, { low, high }: Room, held: Tick) => (gridded >= low && gridded <= high ? gridded : held);
+const griddedIfInside = (gridded: Tick, { low, high }: HeldRoom, held: Tick) => (gridded >= low && gridded <= high ? gridded : held);
 
-function awayFromAFullNeighbour(held: Tick, room: Room, grid: number): Tick {
-  if (held === room.high && room.fullAfter) return insideOr(Math.floor(room.high / grid) * grid, room, held);
-  if (held === room.low && room.fullBefore) return insideOr(Math.ceil(room.low / grid) * grid, room, held);
+function awayFromAFullNeighbour(held: Tick, room: HeldRoom, grid: number): Tick {
+  if (held === room.high && room.fullAfter) return griddedIfInside(Math.floor(room.high / grid) * grid, room, held);
+  if (held === room.low && room.fullBefore) return griddedIfInside(Math.ceil(room.low / grid) * grid, room, held);
   return held;
 }
 

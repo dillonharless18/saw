@@ -10,7 +10,9 @@ export interface SoundSettingsSends {
   onDragEnd(): void;
 }
 
-export function soundSettingsSends(slider: LiveSlider, editOrSay: (command: EditCommand, refused: string) => Promise<unknown>): SoundSettingsSends {
+export type EditOrSay = (command: EditCommand, refused: string) => Promise<unknown>;
+
+export function soundSettingsSends(slider: LiveSlider, editOrSay: EditOrSay): SoundSettingsSends {
   return {
     onMove: (trackId, settings) =>
       slider.move({

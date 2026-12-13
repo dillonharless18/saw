@@ -17,6 +17,7 @@ mod claudes_mix_undo;
 mod claudes_plugins;
 mod clips_cut;
 mod clips_shown;
+mod instant_jumps;
 mod sound_menus;
 mod sound_settings;
 mod commands;

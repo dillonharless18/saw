@@ -77,12 +77,12 @@ fn a_damaged_curve_is_refused_saying_which_curve_and_what_is_wrong() {
         (
             "out of order",
             |f| f["tracks"][SYNTH]["volume_curve"] = json!([{ "tick": 960, "value": 0.5 }, { "tick": 0, "value": 0.5 }]),
-            "the volume curve of track \"Synth\": the point at tick 0 is not after the one before it",
+            "the volume curve of track \"Synth\": the point at tick 0 is before the one before it",
         ),
         (
-            "two at one tick",
-            |f| f["tracks"][SYNTH]["pan_curve"] = json!([{ "tick": 960, "value": 0.0 }, { "tick": 960, "value": 10.0 }]),
-            "the pan curve of track \"Synth\": the point at tick 960 is not after the one before it",
+            "three at one tick",
+            |f| f["tracks"][SYNTH]["pan_curve"] = json!([{ "tick": 960, "value": 0.0 }, { "tick": 960, "value": 10.0 }, { "tick": 960, "value": 20.0 }]),
+            "the pan curve of track \"Synth\": tick 960 already holds two points, the most one moment can hold",
         ),
         (
             "out of range",

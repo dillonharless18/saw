@@ -332,3 +332,31 @@ fn the_reverb_stem_carries_no_dry_sound_whatever_a_pan_curve() {
 
     assert_eq!(panned.reverb_stem(), sending.reverb_stem());
 }
+
+fn jumps_from_silent_to_full_at_bar_2_without_a_click(curved: &[f32], as_set: &[f32]) {
+    let heard = level_frame_by_frame(curved, as_set);
+    let jump = BAR_FRAMES;
+    let level_in = |frames: std::ops::Range<usize>| heard.iter().filter(move |(at, _)| frames.contains(at)).map(|(_, level)| *level).collect::<Vec<f32>>();
+    let just_before = level_in(jump - WINDOW..jump);
+    assert!(!just_before.is_empty() && just_before.iter().all(|level| *level < 0.01), "silent up to the jump: {just_before:?}");
+    let landed = level_in(jump + GLIDE_SETTLED_FRAMES..jump + 2 * GLIDE_SETTLED_FRAMES);
+    assert!(!landed.is_empty() && landed.iter().all(|level| *level > 0.99), "full one glide after the jump: {landed:?}");
+    let around = level_in(jump - WINDOW..jump + GLIDE_SETTLED_FRAMES);
+    let largest = around.windows(2).map(|pair| (pair[1] - pair[0]).abs()).fold(0.0, f32::max);
+    assert!(largest < LARGEST_STEP_WITHOUT_A_CLICK, "the level steps by {largest} between frames");
+}
+
+fn a_jump_from_silent_to_full_at_bar_2() -> Song {
+    a_tone_for_four_bars().with_volume_curve(&[(BAR, 0.0), (BAR, 1.0)])
+}
+
+#[test]
+fn an_exported_jump_from_silent_to_full_reaches_full_within_one_glide_without_a_click() {
+    jumps_from_silent_to_full_at_bar_2_without_a_click(&a_jump_from_silent_to_full_at_bar_2().exported(), &a_tone_for_four_bars().exported());
+}
+
+#[test]
+fn a_played_jump_from_silent_to_full_reaches_full_within_one_glide_without_a_click() {
+    let frames = 3 * BAR_FRAMES;
+    jumps_from_silent_to_full_at_bar_2_without_a_click(&a_jump_from_silent_to_full_at_bar_2().cycled(frames), &a_tone_for_four_bars().cycled(frames));
+}

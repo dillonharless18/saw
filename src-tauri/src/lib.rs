@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use saw_core::{
     Automated, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, CountInSwitch, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
-    TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
+    TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, Which, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
 use saw_engine::{AudioPool, DefaultMic, EngineHandle, Keyboards, KeysShowing, Sequence, audio_regions};
@@ -842,17 +842,33 @@ impl From<AutomatedDto> for Automated {
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 enum CurveEditDto {
     Add { tick: u64, value: f32 },
-    Move { from_tick: u64, tick: u64, value: f32 },
-    Delete { tick: u64 },
+    Move { from_tick: u64, from_which: WhichDto, tick: u64, value: f32 },
+    Delete { tick: u64, which: WhichDto },
     Clear,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum WhichDto {
+    First,
+    Second,
+}
+
+impl From<WhichDto> for Which {
+    fn from(dto: WhichDto) -> Self {
+        match dto {
+            WhichDto::First => Which::First,
+            WhichDto::Second => Which::Second,
+        }
+    }
 }
 
 impl From<CurveEditDto> for CurveEdit {
     fn from(dto: CurveEditDto) -> Self {
         match dto {
             CurveEditDto::Add { tick, value } => CurveEdit::Add { tick, value },
-            CurveEditDto::Move { from_tick, tick, value } => CurveEdit::Move { from_tick, tick, value },
-            CurveEditDto::Delete { tick } => CurveEdit::Delete { tick },
+            CurveEditDto::Move { from_tick, from_which, tick, value } => CurveEdit::Move { from_tick, from_which: from_which.into(), tick, value },
+            CurveEditDto::Delete { tick, which } => CurveEdit::Delete { tick, which: which.into() },
             CurveEditDto::Clear => CurveEdit::Clear,
         }
     }
@@ -2122,12 +2138,12 @@ mod tests {
             Ok(Command::EditCurve { of: Automated::Volume(TrackId(2)), edit: CurveEdit::Add { tick: 480, value: 0.5 } })
         );
         assert_eq!(
-            curve(r#"{"setting":"pan","trackId":2}"#, r#"{"type":"move","fromTick":480,"tick":960,"value":-40}"#),
-            Ok(Command::EditCurve { of: Automated::Pan(TrackId(2)), edit: CurveEdit::Move { from_tick: 480, tick: 960, value: -40.0 } })
+            curve(r#"{"setting":"pan","trackId":2}"#, r#"{"type":"move","fromTick":480,"fromWhich":"second","tick":960,"value":-40}"#),
+            Ok(Command::EditCurve { of: Automated::Pan(TrackId(2)), edit: CurveEdit::Move { from_tick: 480, from_which: Which::Second, tick: 960, value: -40.0 } })
         );
         assert_eq!(
-            curve(r#"{"setting":"reverbSend","trackId":2}"#, r#"{"type":"delete","tick":960}"#),
-            Ok(Command::EditCurve { of: Automated::ReverbSend(TrackId(2)), edit: CurveEdit::Delete { tick: 960 } })
+            curve(r#"{"setting":"reverbSend","trackId":2}"#, r#"{"type":"delete","tick":960,"which":"first"}"#),
+            Ok(Command::EditCurve { of: Automated::ReverbSend(TrackId(2)), edit: CurveEdit::Delete { tick: 960, which: Which::First } })
         );
         assert_eq!(
             curve(r#"{"setting":"masterVolume"}"#, r#"{"type":"clear"}"#),
@@ -2150,7 +2166,7 @@ mod tests {
         let send = |change: &str| edit(&format!(r#"{{"type":"editCurve","of":{volume},"edit":{change}}}"#)).unwrap();
 
         session.edit(vec![send(r#"{"type":"add","tick":0,"value":0.25}"#)]).unwrap();
-        session.edit(vec![send(r#"{"type":"move","fromTick":0,"tick":960,"value":0.75}"#)]).unwrap();
+        session.edit(vec![send(r#"{"type":"move","fromTick":0,"fromWhich":"first","tick":960,"value":0.75}"#)]).unwrap();
 
         let view = page_json(ProjectView::of(&session));
         assert_eq!(view["tracks"][0]["volumeCurve"], serde_json::json!([{ "tick": 960, "value": 0.75 }]));

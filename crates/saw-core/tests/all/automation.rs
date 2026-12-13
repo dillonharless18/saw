@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{open_proposal_on, refused_changing_nothing};
-use saw_core::{Automated, AutomationPoint, Command, Curve, CurveEdit, CurveRefusal, HandStep, MAX_AUTOMATION_POINTS, MAX_AUTOMATION_TICK, Project, Session, Sound, TimeSignature, TrackId, TrackSetting};
+use saw_core::{Automated, AutomationPoint, Command, Curve, CurveEdit, CurveRefusal, HandStep, MAX_AUTOMATION_POINTS, MAX_AUTOMATION_TICK, Project, Session, Sound, TimeSignature, TrackId, TrackSetting, Which};
 
 const BAR: u64 = 3840;
 const ANY_VOLUME: Automated = Automated::Volume(TrackId(1));
@@ -40,11 +40,11 @@ fn add(of: Automated, tick: u64, value: f32) -> Command {
 }
 
 fn moved(of: Automated, from_tick: u64, tick: u64, value: f32) -> Command {
-    Command::EditCurve { of, edit: CurveEdit::Move { from_tick, tick, value } }
+    Command::EditCurve { of, edit: CurveEdit::Move { from_tick, from_which: Which::First, tick, value } }
 }
 
 fn delete(of: Automated, tick: u64) -> Command {
-    Command::EditCurve { of, edit: CurveEdit::Delete { tick } }
+    Command::EditCurve { of, edit: CurveEdit::Delete { tick, which: Which::First } }
 }
 
 fn clear(of: Automated) -> Command {
@@ -238,7 +238,7 @@ fn points_stay_in_tick_order_however_they_are_added_or_moved() {
 }
 
 #[test]
-fn a_point_where_one_is_already_or_where_none_is_or_without_a_number_is_refused_and_changes_nothing() {
+fn a_point_where_none_is_or_without_a_number_is_refused_and_changes_nothing() {
     let mut song = a_song();
     let volume = Automated::Volume(song.synth);
     song.edit(add(volume, 0, 0.2));
@@ -246,11 +246,6 @@ fn a_point_where_one_is_already_or_where_none_is_or_without_a_number_is_refused_
 
     let refused = |song: &mut Song, command| refused_changing_nothing(&mut song.session, vec![command]);
 
-    assert_eq!(refused(&mut song, add(volume, BAR, 0.9)), "there is already a point at tick 3840");
-    assert_eq!(
-        refused(&mut song, moved(volume, 0, BAR, 0.9)),
-        "there is already a point at tick 3840"
-    );
     assert_eq!(refused(&mut song, delete(volume, 5)), "there is no point at tick 5");
     assert_eq!(
         refused(&mut song, moved(volume, 5, 9, 0.9)),

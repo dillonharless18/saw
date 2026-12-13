@@ -37,11 +37,27 @@ fn as_values<T: Copy + Into<f32>>(range: RangeInclusive<T>) -> RangeInclusive<f3
     (*range.start()).into()..=(*range.end()).into()
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Which {
+    First,
+    Second,
+}
+
+impl Which {
+    fn place_in(self, at: Range<usize>) -> Option<usize> {
+        let place = match self {
+            Which::First => at.start,
+            Which::Second => at.start + 1,
+        };
+        (place < at.end).then_some(place)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum CurveEdit {
     Add { tick: u64, value: f32 },
-    Move { from_tick: u64, tick: u64, value: f32 },
-    Delete { tick: u64 },
+    Move { from_tick: u64, from_which: Which, tick: u64, value: f32 },
+    Delete { tick: u64, which: Which },
     Clear,
     Write { points: Vec<AutomationPoint> },
     Restore { points: Vec<AutomationPoint> },
@@ -63,8 +79,8 @@ pub enum CurveRefusal {
     NotANumber,
     OutOfRange { tick: u64, of: Automated },
     PastReach { tick: u64 },
-    PointExists { tick: u64 },
-    NoPointAt { tick: u64 },
+    ThreeAtOnce { tick: u64 },
+    NoPointAt { tick: u64, which: Which },
     OutOfOrder { tick: u64 },
     TooManyPoints,
 }
@@ -80,9 +96,10 @@ impl std::fmt::Display for CurveRefusal {
             CurveRefusal::PastReach { tick } => {
                 write!(f, "tick {tick} is past the last tick a point can be at, {MAX_AUTOMATION_TICK}")
             }
-            CurveRefusal::PointExists { tick } => write!(f, "there is already a point at tick {tick}"),
-            CurveRefusal::NoPointAt { tick } => write!(f, "there is no point at tick {tick}"),
-            CurveRefusal::OutOfOrder { tick } => write!(f, "the point at tick {tick} is not after the one before it"),
+            CurveRefusal::ThreeAtOnce { tick } => write!(f, "tick {tick} already holds two points, the most one moment can hold"),
+            CurveRefusal::NoPointAt { tick, which: Which::First } => write!(f, "there is no point at tick {tick}"),
+            CurveRefusal::NoPointAt { tick, which: Which::Second } => write!(f, "there is no second point at tick {tick}"),
+            CurveRefusal::OutOfOrder { tick } => write!(f, "the point at tick {tick} is before the one before it"),
             CurveRefusal::TooManyPoints => write!(f, "a curve holds at most {MAX_AUTOMATION_POINTS} points"),
         }
     }
@@ -100,8 +117,11 @@ impl Curve {
         for point in &points {
             check_point(*point, of)?;
         }
-        if let Some(pair) = points.windows(2).find(|pair| pair[1].tick <= pair[0].tick) {
+        if let Some(pair) = points.windows(2).find(|pair| pair[1].tick < pair[0].tick) {
             return Err(CurveRefusal::OutOfOrder { tick: pair[1].tick });
+        }
+        if let Some(three) = points.windows(3).find(|three| three[0].tick == three[2].tick) {
+            return Err(CurveRefusal::ThreeAtOnce { tick: three[0].tick });
         }
         Ok(Curve { points })
     }
@@ -127,9 +147,12 @@ impl Curve {
 
     pub fn edited(&self, edit: CurveEdit, of: Automated) -> Result<Curve, CurveRefusal> {
         match edit {
-            CurveEdit::Add { tick, value } => self.with_point_added(AutomationPoint { tick, value }, of),
-            CurveEdit::Move { from_tick, tick, value } => self.without_point(from_tick)?.with_point_added(AutomationPoint { tick, value }, of),
-            CurveEdit::Delete { tick } => self.without_point(tick),
+            CurveEdit::Add { tick, value } => self.with_point_added(AutomationPoint { tick, value }, Arriving::Last, of),
+            CurveEdit::Move { from_tick, from_which, tick, value } => {
+                let arriving = Arriving::from(from_tick, from_which, tick);
+                self.without_point(from_tick, from_which)?.with_point_added(AutomationPoint { tick, value }, arriving, of)
+            }
+            CurveEdit::Delete { tick, which } => self.without_point(tick, which),
             CurveEdit::Clear => Ok(Curve::EMPTY),
             CurveEdit::Write { points } => self.written_over(Curve::checked(points, of)?, of),
             CurveEdit::Restore { points } => Curve::checked(points, of),
@@ -145,9 +168,9 @@ impl Curve {
         Curve::checked(before.chain(&written.points).chain(after).copied().collect(), of)
     }
 
-    fn with_point_added(&self, point: AutomationPoint, of: Automated) -> Result<Curve, CurveRefusal> {
+    fn with_point_added(&self, point: AutomationPoint, arriving: Arriving, of: Automated) -> Result<Curve, CurveRefusal> {
         let point = held_to(point, of)?;
-        let place = self.place_for(point.tick)?;
+        let place = self.place_for(point.tick, arriving)?;
         if self.points.len() >= MAX_AUTOMATION_POINTS {
             return Err(CurveRefusal::TooManyPoints);
         }
@@ -156,8 +179,8 @@ impl Curve {
         Ok(Curve { points })
     }
 
-    fn without_point(&self, tick: u64) -> Result<Curve, CurveRefusal> {
-        let place = self.place_of(tick).ok_or(CurveRefusal::NoPointAt { tick })?;
+    fn without_point(&self, tick: u64, which: Which) -> Result<Curve, CurveRefusal> {
+        let place = which.place_in(self.at_tick(tick)).ok_or(CurveRefusal::NoPointAt { tick, which })?;
         let mut points = self.points.clone();
         points.remove(place);
         Ok(Curve { points })
@@ -167,14 +190,29 @@ impl Curve {
         self.points.partition_point(|point| point.tick < tick)..self.points.partition_point(|point| point.tick <= tick)
     }
 
-    fn place_of(&self, tick: u64) -> Option<usize> {
+    fn place_for(&self, tick: u64, arriving: Arriving) -> Result<usize, CurveRefusal> {
         let at = self.at_tick(tick);
-        (!at.is_empty()).then_some(at.start)
+        match (at.len(), arriving) {
+            (0, _) => Ok(at.start),
+            (1, Arriving::First) => Ok(at.start),
+            (1, Arriving::Last) => Ok(at.end),
+            _ => Err(CurveRefusal::ThreeAtOnce { tick }),
+        }
     }
+}
 
-    fn place_for(&self, tick: u64) -> Result<usize, CurveRefusal> {
-        let at = self.at_tick(tick);
-        if at.is_empty() { Ok(at.start) } else { Err(CurveRefusal::PointExists { tick }) }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Arriving {
+    First,
+    Last,
+}
+
+impl Arriving {
+    fn from(from_tick: u64, from_which: Which, tick: u64) -> Arriving {
+        match (from_tick.cmp(&tick), from_which) {
+            (std::cmp::Ordering::Less, _) | (std::cmp::Ordering::Equal, Which::First) => Arriving::First,
+            _ => Arriving::Last,
+        }
     }
 }
 

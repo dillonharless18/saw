@@ -9,7 +9,7 @@ use saw_plugin_host::{Deadline, Found, Pressed, Reply, Request};
 
 use crate::effect_helpers::{EffectHelpers, effects_of};
 pub use crate::kept_helper::A_HELPER_SETTLES_WITHIN;
-use crate::kept_helper::{Helping, KeptHelper, LatencyAndTail, News};
+use crate::kept_helper::{Helping, KeptHelper, LatencyAndTail, News, Restating};
 pub use crate::plugin_helper::{PLUGINS_START_WITHIN, Starting, StartsWithin};
 use crate::plugin_helper::{EffectInAHelper, InAHelper, asked, asked_within, effect_started_with_state, started_with_state};
 use crate::plugin_scan::{name_of, now_found};
@@ -236,10 +236,7 @@ impl PluginHelpers {
 
     fn restate(&mut self, project: &Project, track: TrackId, engine: &mut EngineHandle, starting: Starting) {
         let (Some(plugin), Some(kept)) = (plugin_of(project, track), self.kept.iter_mut().find(|kept| kept.track == track)) else { return };
-        let taken = kept.helper.state_given(&plugin.state, starting.a_plugin_by()).unwrap_or(false);
-        if taken {
-            kept.helper.plugin = plugin.clone();
-        } else {
+        if kept.helper.restated(plugin, starting.a_plugin_by()) != Restating::Taken {
             let _told_of_through_newly_stopped = self.play_starting(project, track, engine, starting);
         }
     }
@@ -276,13 +273,9 @@ impl PluginHelpers {
     }
 
     pub fn window_keys(&mut self) -> Vec<Pressed> {
-        let mut keys: Vec<Pressed> = self.running_helpers().flat_map(Helper::keys).collect();
+        let mut keys: Vec<Pressed> = self.kept.iter_mut().flat_map(|kept| kept.helper.keys()).collect();
         keys.extend(self.effects.window_keys());
         keys
-    }
-
-    fn running_helpers(&mut self) -> impl Iterator<Item = &mut Helper> {
-        self.kept.iter_mut().filter_map(|kept| kept.helper.running())
     }
 
     pub fn settle(&mut self) -> Vec<Command> {

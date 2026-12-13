@@ -2,10 +2,9 @@ use std::io;
 
 use saw_core::{Command, PluginRef, Project, Track, TrackId};
 use saw_engine::{Effect, EngineHandle};
-use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Found, Pressed, Reply, Request};
 
-use crate::kept_helper::{Helping, KeptHelper, Latency, News};
+use crate::kept_helper::{Helping, KeptHelper, Latency, News, Restating};
 use crate::plugin_helper::asked_within;
 use crate::plugin_helpers::{A_WINDOW_OPENS_WITHIN, HelperChanges, HelperStart, PluginNotice, Starting};
 use crate::plugin_scan::name_of;
@@ -64,11 +63,14 @@ fn given_the_state(kept: &mut KeptEffect, wanted: &PluginRef, starting: Starting
     if kept.plugin.state == wanted.state {
         return true;
     }
-    let taken = kept.state_given(&wanted.state, starting.a_plugin_by()).unwrap_or(true);
-    if taken {
-        kept.plugin = wanted.clone();
+    match kept.restated(wanted, starting.a_plugin_by()) {
+        Restating::Taken => true,
+        Restating::Refused => false,
+        Restating::NotRunning => {
+            kept.plugin = wanted.clone();
+            true
+        }
     }
-    taken
 }
 
 fn no_effect_window(track: TrackId, place: usize) -> io::Error {
@@ -131,10 +133,6 @@ impl EffectHelpers {
         }
     }
 
-    fn running(&mut self) -> impl Iterator<Item = &mut Helper> {
-        self.chains.iter_mut().flat_map(|chain| &mut chain.effects).filter_map(KeptEffect::running)
-    }
-
     pub fn is_down(&mut self, track: TrackId) -> bool {
         self.chains.iter_mut().filter(|chain| chain.track == track).flat_map(|chain| &mut chain.effects).any(KeptEffect::is_down)
     }
@@ -162,7 +160,7 @@ impl EffectHelpers {
     }
 
     pub fn window_keys(&mut self) -> Vec<Pressed> {
-        self.running().flat_map(Helper::keys).collect()
+        self.chains.iter_mut().flat_map(|chain| &mut chain.effects).flat_map(KeptEffect::keys).collect()
     }
 
     pub fn settle(&mut self) {

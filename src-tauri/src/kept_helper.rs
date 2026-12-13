@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use saw_core::PluginRef;
 use saw_plugin_host::link::Helper;
-use saw_plugin_host::{Edited, Reply, Request};
+use saw_plugin_host::{Edited, Pressed, Reply, Request};
 
 use crate::plugin_helper::asked_by;
 
@@ -60,6 +60,13 @@ pub enum News<'a> {
     NotStarted(&'a str),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Restating {
+    Taken,
+    Refused,
+    NotRunning,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Edits {
     pub plugins: Vec<PluginRef>,
@@ -92,6 +99,10 @@ impl<R: Reported> KeptHelper<R> {
         self.running().is_none_or(Helper::has_stopped)
     }
 
+    pub fn keys(&mut self) -> Vec<Pressed> {
+        self.running().map(Helper::keys).unwrap_or_default()
+    }
+
     pub fn settle(&mut self) {
         if let Some(helper) = self.running() {
             let _a_helper_gone_or_busy_is_skipped = helper.answer_within(&Request::Settle, A_HELPER_SETTLES_WITHIN);
@@ -109,10 +120,14 @@ impl<R: Reported> KeptHelper<R> {
         edits
     }
 
-    pub fn state_given(&mut self, state: &[u8], by: Instant) -> Option<bool> {
-        let Helping::Running { helper, reported } = &mut self.helping else { return None };
+    pub fn restated(&mut self, wanted: &PluginRef, by: Instant) -> Restating {
+        let Helping::Running { helper, reported } = &mut self.helping else { return Restating::NotRunning };
         let _edits_made_before_the_state_given_back_are_overtaken = helper.edits();
-        Some(restated::<R>(helper, state, by).is_ok_and(|now| now == *reported))
+        if !restated::<R>(helper, &wanted.state, by).is_ok_and(|now| now == *reported) {
+            return Restating::Refused;
+        }
+        self.plugin = wanted.clone();
+        Restating::Taken
     }
 
     pub fn untold(&mut self) -> Option<(&PluginRef, News<'_>)> {
@@ -134,10 +149,14 @@ mod tests {
 
     use saw_core::PluginRef;
 
-    use super::{Edits, Helping, KeptHelper, Latency, News};
+    use super::{Edits, Helping, KeptHelper, Latency, News, Restating};
+
+    fn quieter(state: u8) -> PluginRef {
+        PluginRef { id: "fake:quieter".to_string(), state: vec![state] }
+    }
 
     fn missing() -> KeptHelper<Latency> {
-        KeptHelper::new(PluginRef { id: "fake:quieter".to_string(), state: vec![1] }, Helping::NotStarted("no such plugin".to_string()))
+        KeptHelper::new(quieter(1), Helping::NotStarted("no such plugin".to_string()))
     }
 
     #[test]
@@ -146,6 +165,7 @@ mod tests {
         assert!(kept.is_not_started());
         assert!(kept.is_down());
         assert!(kept.running().is_none());
+        assert!(kept.keys().is_empty());
     }
 
     #[test]
@@ -159,7 +179,7 @@ mod tests {
     fn a_helper_that_did_not_start_makes_no_edits_and_takes_no_state() {
         let mut kept = missing();
         assert_eq!(kept.edits(), Edits { plugins: Vec::new(), reported_changed: false });
-        assert_eq!(kept.state_given(&[2], Instant::now()), None);
+        assert_eq!(kept.restated(&quieter(2), Instant::now()), Restating::NotRunning);
         assert_eq!(kept.plugin.state, vec![1]);
     }
 }

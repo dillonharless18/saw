@@ -12,12 +12,14 @@ export interface MeterReading {
 
 const SILENT: MeterReading = { dbfs: METER_FLOOR_DBFS, fill: 0, clipped: false, words: "silent" };
 
+const withoutNegativeZero = (value: number) => value + 0;
+
 const onTheScale = (dbfs: number) => Math.min(FULL_SCALE_DBFS, Math.max(METER_FLOOR_DBFS, dbfs));
 
 export function meterReading(heard: LevelView | undefined): MeterReading {
   if (heard === undefined) return SILENT;
   const dbfs = onTheScale(20 * Math.log10(heard.level));
-  const rounded = Math.round(dbfs) + 0;
+  const rounded = withoutNegativeZero(Math.round(dbfs));
   return {
     dbfs: rounded,
     fill: (dbfs - METER_FLOOR_DBFS) / (FULL_SCALE_DBFS - METER_FLOOR_DBFS),

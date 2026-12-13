@@ -787,7 +787,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             instruments: Vec::with_capacity(INSTRUMENTS_AT_ONCE),
             chains: Vec::with_capacity(CHAINS_AT_ONCE),
             chain_slots: [None; CHAINS_AT_ONCE],
-            peaks: PeaksSoFar::new(),
+            peaks: PeaksSoFar::default(),
             run: Box::new([RunFrame::SILENT; MOST_FRAMES_A_RUN]),
             auditioned: DrumKit::new(sample_rate),
             auditioned_strips: ChannelStrips::as_written(sample_rate),

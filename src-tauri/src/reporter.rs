@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use saw_engine::EngineHandle;
+use saw_engine::{EngineHandle, TrackLevel};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
@@ -13,13 +13,13 @@ pub(crate) const REPORT_INTERVAL: Duration = Duration::from_millis(33);
 struct Report {
     tick: u64,
     transport: TransportView,
-    levels: MeterHold,
+    heard: Vec<TrackLevel>,
 }
 
-fn report_once(engine: &Mutex<EngineHandle>, levels: &MeterHold, ballistics: Ballistics) -> Option<Report> {
+fn report_once(engine: &Mutex<EngineHandle>) -> Option<Report> {
     let mut engine = engine.lock().ok()?;
     engine.free_what_the_audio_thread_handed_back();
-    Some(Report { tick: engine.playhead_tick(), transport: TransportView::of(&engine), levels: levels.after(&engine.take_levels(), ballistics) })
+    Some(Report { tick: engine.playhead_tick(), transport: TransportView::of(&engine), heard: engine.take_levels() })
 }
 
 pub(crate) fn spawn_engine_reporter(app: AppHandle, engine: Arc<Mutex<EngineHandle>>) {
@@ -31,13 +31,13 @@ pub(crate) fn spawn_engine_reporter(app: AppHandle, engine: Arc<Mutex<EngineHand
         let mut levels = MeterHold::default();
         loop {
             thread::sleep(REPORT_INTERVAL);
-            let Some(report) = report_once(&engine, &levels, ballistics) else {
+            let Some(report) = report_once(&engine) else {
                 return;
             };
+            levels = levels.after(&report.heard, ballistics);
             emit_if_changed(&app, TRANSPORT_EVENT, &mut transport, report.transport);
             emit_if_changed(&app, PLAYHEAD_EVENT, &mut playhead, report.tick);
-            emit_if_changed(&app, LEVELS_EVENT, &mut levels_sent, report.levels.view());
-            levels = report.levels;
+            emit_if_changed(&app, LEVELS_EVENT, &mut levels_sent, levels.view());
         }
     });
 }

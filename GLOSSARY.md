@@ -164,6 +164,10 @@ _Avoid_: step, discontinuity
 The strip under the note editor where one automation curve of the shown track (or the master volume) is drawn and edited, lined up with the bars above. Each setting has its own lane, shown or hidden on its own; which are shown is a view setting, not an undo step, and a hidden lane's curve still plays.
 _Avoid_: track (a lane belongs to a track), envelope
 
+**Level meter**:
+The thin bar under a track's Vol slider that shows how loud the track is playing: the loudest sample of either side, after its effects, fader, pan, mute and solo, on a scale from -60 dBFS to full scale. A new peak shows at once and is held half a second, then the bar falls 20 dB a second; under -60 dBFS the track reads silent and the bar is empty, so a muted or silent track shows none. A peak at full scale (0 dBFS) turns the bar the warning red and lights its end for a second and a half. The engine keeps each track's peaks (`PeaksSoFar`) and hands them over through `Meters`; the shell holds and lets them fall (`MeterHold`) and sends the page `levels`.
+_Avoid_: meter on its own (the meter is the time signature's count), VU meter, volume meter
+
 **Master volume**:
 The Master fader at the foot of the track list, from 0 (silent) to 100 (as written, where it rests). It turns down everything heard, the pad preview included, ahead of the limiter, and cannot make anything louder. A drag of it is one undo step. Exported stems leave it out.
 _Avoid_: main volume, output gain, master level (the level is what the engine hears from the volume)

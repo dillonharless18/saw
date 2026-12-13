@@ -1014,6 +1014,8 @@ button.track-tool-apart {
 }
 
 .track-mix {
+  --mix-label-width: 28px;
+  --mix-readout-width: 4ch;
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 4px 8px;
@@ -1040,7 +1042,7 @@ button.track-tool-apart {
 .level-meter {
   position: relative;
   height: 4px;
-  margin: 0 calc(4ch + 4px + 7px) 0 calc(28px + 4px + 7px);
+  margin: 0 calc(var(--mix-readout-width) + 4px + 7px) 0 calc(var(--mix-label-width) + 4px + 7px);
   font-size: 11px;
   border-radius: 2px;
   background: var(--surface-raised);
@@ -1071,7 +1073,11 @@ button.track-tool-apart {
 }
 
 .track-mix .slider-label {
-  width: 28px;
+  width: var(--mix-label-width);
+}
+
+.track-mix .slider-readout {
+  width: var(--mix-readout-width);
 }
 
 .track-pan .slider-fill {

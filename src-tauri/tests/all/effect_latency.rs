@@ -1,6 +1,6 @@
 use saw_core::{Command, Note, PluginRef, Session, TrackId};
 use saw_engine::{AudioProcessor, EngineHandle, Sequence, Stereo, create_engine, render_to_the_end, render_to_the_end_through};
-use saw_lib::plugin_helpers::{HelperStart, PluginHelpers, edits_into, playing_through};
+use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, edits_into, playing_through};
 use saw_plugin_host::Deadline;
 use saw_plugin_host::fake::LAGGING_AT_FIRST_FRAMES;
 
@@ -11,7 +11,7 @@ const TITLE: &str = "Track: Lagging";
 const HEARD: f32 = 1e-3;
 
 fn helper_start() -> HelperStart {
-    HelperStart { program: the_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE) }
+    HelperStart { program: the_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN }
 }
 
 fn notes_on_the_second_and_sixth_beats() -> Vec<Note> {

@@ -6,7 +6,7 @@ use saw_engine::{AudioProcessor, Sequence, create_engine};
 
 use saw_engine::Stereo;
 
-use saw_lib::plugin_helpers::HelperStart;
+use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN};
 use saw_plugin_host::Deadline;
 use saw_plugin_host::link::MOST_FRAMES;
 
@@ -51,7 +51,7 @@ fn the_audio_thread_neither_allocates_nor_frees_while_the_helper_plays_through_p
 #[test]
 fn the_audio_thread_neither_allocates_nor_frees_while_a_track_plays_through_an_effect_in_a_helper_through_play_load_seek_and_stop() {
     let (project, track) = project_playing(vec![Note::new(A4, 0, BEAT, LOUD), Note::new(C5, BEAT, BEAT, LOUD)]);
-    let start = HelperStart { program: the_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE) };
+    let start = HelperStart { program: the_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN };
     let (_helper, effect) = start.started_effect(&PluginRef { id: "fake:quieter".to_string(), state: Vec::new() }).expect("the effect starts");
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
     let mut buffer = vec![0.0; BLOCK_FRAMES * TWO_CHANNELS];

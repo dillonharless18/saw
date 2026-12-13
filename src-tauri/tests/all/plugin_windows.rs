@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use saw_core::{Command, PluginRef, Project, Session, TrackId, storage};
 use saw_engine::{EngineHandle, create_engine};
-use saw_lib::plugin_helpers::{A_HELPER_SETTLES_WITHIN, A_WINDOW_OPENS_WITHIN, HelperStart, PluginHelpers, edits_into, the_windows_settled_into};
+use saw_lib::plugin_helpers::{A_HELPER_SETTLES_WITHIN, A_WINDOW_OPENS_WITHIN, HelperStart, PLUGINS_START_WITHIN, PluginHelpers, edits_into, the_windows_settled_into};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::fake::STUCK_WINDOW_TAKES;
 use saw_plugin_host::{Deadline, Pressed, Reply, Request, WINDOWS_OUT_OF_SIGHT};
@@ -26,7 +26,7 @@ fn duplicate(track: TrackId) -> Command {
 }
 
 fn helper_start() -> HelperStart {
-    HelperStart { program: the_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE) }
+    HelperStart { program: the_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN }
 }
 
 struct Open {

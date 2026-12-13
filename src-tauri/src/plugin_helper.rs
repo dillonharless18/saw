@@ -1,11 +1,13 @@
 use std::io;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use saw_core::PluginRef;
 use saw_engine::{Effect, Instrument, NoteEvent, Stereo};
 use saw_plugin_host::link::{Asker, Helper, MOST_FRAMES};
 use saw_plugin_host::{Deadline, Frame, NoteAt, Reply, Request};
+
+use crate::plugin_helpers::PLUGINS_START_WITHIN;
 
 pub struct EffectInAHelper {
     asker: Asker,
@@ -43,32 +45,37 @@ pub(crate) fn asked<T>(helper: &mut Helper, request: &Request, wanted: impl FnOn
     wanted(&reply).ok_or_else(|| unexpected(reply))
 }
 
+pub(crate) fn asked_by<T>(helper: &mut Helper, request: &Request, by: Instant, wanted: impl FnOnce(&Reply) -> Option<T>) -> io::Result<T> {
+    let reply = helper.answer_by(request, by)?;
+    wanted(&reply).ok_or_else(|| unexpected(reply))
+}
+
 pub(crate) fn asked_within<T>(helper: &mut Helper, request: &Request, within: Duration, wanted: impl FnOnce(&Reply) -> Option<T>) -> io::Result<T> {
     let reply = helper.answer_within(request, within)?;
     wanted(&reply).ok_or_else(|| unexpected(reply))
 }
 
 pub fn started_in_a_helper(program: &Path, id: &str, sample_rate: u32, deadline: Deadline) -> io::Result<(Helper, InAHelper)> {
-    started_with_state(program, &PluginRef { id: id.to_string(), state: Vec::new() }, sample_rate, deadline)
+    started_with_state(program, &PluginRef { id: id.to_string(), state: Vec::new() }, sample_rate, deadline, Instant::now() + PLUGINS_START_WITHIN.a_plugin)
 }
 
-pub(crate) fn started_with_state(program: &Path, plugin: &PluginRef, sample_rate: u32, deadline: Deadline) -> io::Result<(Helper, InAHelper)> {
-    let (helper, asker, (latency_frames, tail_frames)) = loaded_with_state(program, plugin, sample_rate)?;
+pub(crate) fn started_with_state(program: &Path, plugin: &PluginRef, sample_rate: u32, deadline: Deadline, by: Instant) -> io::Result<(Helper, InAHelper)> {
+    let (helper, asker, (latency_frames, tail_frames)) = loaded_with_state(program, plugin, sample_rate, by)?;
     Ok((helper, InAHelper { asker, deadline, sample_rate, latency_frames, tail_frames }))
 }
 
-pub(crate) fn effect_started_with_state(program: &Path, plugin: &PluginRef, sample_rate: u32, deadline: Deadline) -> io::Result<(Helper, EffectInAHelper)> {
-    let (helper, asker, (latency_frames, _tail_frames)) = loaded_with_state(program, plugin, sample_rate)?;
+pub(crate) fn effect_started_with_state(program: &Path, plugin: &PluginRef, sample_rate: u32, deadline: Deadline, by: Instant) -> io::Result<(Helper, EffectInAHelper)> {
+    let (helper, asker, (latency_frames, _tail_frames)) = loaded_with_state(program, plugin, sample_rate, by)?;
     Ok((helper, EffectInAHelper { asker, deadline, sample_rate, latency_frames }))
 }
 
-fn loaded_with_state(program: &Path, plugin: &PluginRef, sample_rate: u32) -> io::Result<(Helper, Asker, (u32, u32))> {
+fn loaded_with_state(program: &Path, plugin: &PluginRef, sample_rate: u32, by: Instant) -> io::Result<(Helper, Asker, (u32, u32))> {
     let (mut helper, asker) = Helper::start(program, sample_rate)?;
-    asked(&mut helper, &Request::Load { id: plugin.id.clone() }, |reply| matches!(reply, Reply::Loaded).then_some(()))?;
+    asked_by(&mut helper, &Request::Load { id: plugin.id.clone() }, by, |reply| matches!(reply, Reply::Loaded).then_some(()))?;
     if !plugin.state.is_empty() {
-        asked(&mut helper, &Request::SetState { state: plugin.state.clone() }, |reply| matches!(reply, Reply::StateSet).then_some(()))?;
+        asked_by(&mut helper, &Request::SetState { state: plugin.state.clone() }, by, |reply| matches!(reply, Reply::StateSet).then_some(()))?;
     }
-    let (latency_frames, tail_frames) = asked(&mut helper, &Request::Report, |reply| match reply {
+    let (latency_frames, tail_frames) = asked_by(&mut helper, &Request::Report, by, |reply| match reply {
         Reply::Report { latency_frames, tail_frames } => Some((*latency_frames, *tail_frames)),
         _ => None,
     })?;

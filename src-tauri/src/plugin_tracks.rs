@@ -8,7 +8,7 @@ use saw_plugin_host::{Deadline, Found, Pressed};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::plugin_helpers::{HelperStart, PluginHelpers, PluginNotice, edits_into};
+use crate::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice, edits_into};
 use crate::plugin_scan::{Find, PluginsView, name_of, rescan};
 use crate::{AppState, ProjectView, lock, play_session, track_of};
 
@@ -30,11 +30,11 @@ fn the_plugin_helper() -> PathBuf {
 }
 
 pub(crate) fn live_helper_start(sample_rate: u32) -> HelperStart {
-    HelperStart { program: the_plugin_helper(), sample_rate, deadline: Deadline::HalfTheRun }
+    HelperStart { program: the_plugin_helper(), sample_rate, deadline: Deadline::HalfTheRun, starts_within: PLUGINS_START_WITHIN }
 }
 
 pub(crate) fn offline_helper_start(sample_rate: u32) -> HelperStart {
-    HelperStart { program: the_plugin_helper(), sample_rate, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_PLUGIN_RENDERING_OFFLINE) }
+    HelperStart { program: the_plugin_helper(), sample_rate, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_PLUGIN_RENDERING_OFFLINE), starts_within: PLUGINS_START_WITHIN }
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -277,7 +277,7 @@ mod tests {
     const RATE: u32 = 48_000;
 
     fn with_no_helper_to_start(state: &AppState) {
-        let start = HelperStart { program: PathBuf::from("/no/such/saw-plugin-helper"), sample_rate: RATE, deadline: Deadline::HalfTheRun };
+        let start = HelperStart { program: PathBuf::from("/no/such/saw-plugin-helper"), sample_rate: RATE, deadline: Deadline::HalfTheRun, starts_within: PLUGINS_START_WITHIN };
         *state.plugins.lock().unwrap() = PluginHelpers::new(start);
     }
 

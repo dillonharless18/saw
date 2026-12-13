@@ -1,12 +1,13 @@
 use std::io;
+use std::time::Instant;
 
 use saw_core::{Command, PluginRef, Project, Track, TrackId};
 use saw_engine::{Effect, EngineHandle};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Found, Pressed, Reply, Request};
 
-use crate::plugin_helper::{asked, asked_within};
-use crate::plugin_helpers::{A_HELPER_SETTLES_WITHIN, A_WINDOW_OPENS_WITHIN, HelperChanges, HelperStart, PluginNotice};
+use crate::plugin_helper::{asked_by, asked_within};
+use crate::plugin_helpers::{A_HELPER_SETTLES_WITHIN, A_WINDOW_OPENS_WITHIN, HelperChanges, HelperStart, PluginNotice, Starting};
 use crate::plugin_scan::name_of;
 use crate::track_of;
 
@@ -68,22 +69,22 @@ struct KeptChain {
     latency_changed: bool,
 }
 
-fn restated_reporting_its_latency(helper: &mut Helper, state: &[u8]) -> io::Result<u32> {
-    asked(helper, &Request::SetState { state: state.to_vec() }, |reply| matches!(reply, Reply::StateSet).then_some(()))?;
-    asked(helper, &Request::Report, |reply| match reply {
+fn restated_reporting_its_latency(helper: &mut Helper, state: &[u8], by: Instant) -> io::Result<u32> {
+    asked_by(helper, &Request::SetState { state: state.to_vec() }, by, |reply| matches!(reply, Reply::StateSet).then_some(()))?;
+    asked_by(helper, &Request::Report, by, |reply| match reply {
         Reply::Report { latency_frames, .. } => Some(*latency_frames),
         _ => None,
     })
 }
 
-fn given_the_state(kept: &mut KeptEffect, wanted: &PluginRef) -> bool {
+fn given_the_state(kept: &mut KeptEffect, wanted: &PluginRef, starting: Starting) -> bool {
     if kept.plugin.state == wanted.state {
         return true;
     }
     let taken = match &mut kept.helping {
         Helping::Running { helper, latency_frames } => {
             let _edits_made_before_the_state_given_back_are_overtaken = helper.edits();
-            restated_reporting_its_latency(helper, &wanted.state).is_ok_and(|now| now == *latency_frames)
+            restated_reporting_its_latency(helper, &wanted.state, starting.a_plugin_by()).is_ok_and(|now| now == *latency_frames)
         }
         Helping::NotStarted(_) => true,
     };
@@ -107,11 +108,11 @@ impl EffectHelpers {
         EffectHelpers { start, chains: Vec::new() }
     }
 
-    pub fn play(&mut self, project: &Project, track: TrackId, engine: &mut EngineHandle) {
+    pub fn play(&mut self, project: &Project, track: TrackId, engine: &mut EngineHandle, starting: Starting) {
         let mut chain: Vec<Box<dyn Effect>> = Vec::new();
         let mut kept = Vec::new();
         for plugin in effects_of(project, track) {
-            let helping = match self.start.started_effect(plugin) {
+            let helping = match self.start.started_effect_within(plugin, starting) {
                 Ok((helper, effect)) => {
                     let latency_frames = effect.latency_frames();
                     chain.push(Box::new(effect));
@@ -128,7 +129,7 @@ impl EffectHelpers {
         }
     }
 
-    pub fn follow(&mut self, project: &Project, engine: &mut EngineHandle) {
+    pub fn follow(&mut self, project: &Project, engine: &mut EngineHandle, starting: Starting) {
         let kept: Vec<(TrackId, Vec<PluginRef>)> = self.chains.iter().map(|chain| (chain.track, chain.effects.iter().map(|kept| kept.plugin.clone()).collect())).collect();
         let kept: Vec<Chain<'_>> = kept.iter().map(|(track, effects)| (*track, effects.as_slice())).collect();
         let changes = chain_changes(&kept, &effects_wanted(project));
@@ -137,19 +138,19 @@ impl EffectHelpers {
             self.chains.retain(|chain| chain.track != track);
         }
         for track in changes.restate {
-            self.restate(project, track, engine);
+            self.restate(project, track, engine, starting);
         }
         let latency_changed: Vec<TrackId> = self.chains.iter().filter(|chain| chain.latency_changed && !changes.start.contains(&chain.track)).map(|chain| chain.track).collect();
         for track in changes.start.into_iter().chain(latency_changed) {
-            self.play(project, track, engine);
+            self.play(project, track, engine, starting);
         }
     }
 
-    fn restate(&mut self, project: &Project, track: TrackId, engine: &mut EngineHandle) {
+    fn restate(&mut self, project: &Project, track: TrackId, engine: &mut EngineHandle, starting: Starting) {
         let Some(chain) = self.chains.iter_mut().find(|chain| chain.track == track) else { return };
-        let taken = chain.effects.iter_mut().zip(effects_of(project, track)).fold(true, |taken, (kept, wanted)| given_the_state(kept, wanted) && taken);
+        let taken = chain.effects.iter_mut().zip(effects_of(project, track)).fold(true, |taken, (kept, wanted)| given_the_state(kept, wanted, starting) && taken);
         if !taken {
-            self.play(project, track, engine);
+            self.play(project, track, engine, starting);
         }
     }
 
@@ -210,7 +211,7 @@ impl EffectHelpers {
         self.chains.iter().flat_map(not_started).collect()
     }
 
-    pub fn start_found(&mut self, project: &Project, found: &[Found], engine: &mut EngineHandle) {
+    pub fn start_found(&mut self, project: &Project, found: &[Found], engine: &mut EngineHandle, starting: Starting) {
         let is_found = |plugin: &PluginRef| found.iter().any(|found| found.id == plugin.id);
         let now_found: Vec<TrackId> = self
             .chains
@@ -219,7 +220,7 @@ impl EffectHelpers {
             .map(|chain| chain.track)
             .collect();
         for track in now_found {
-            self.play(project, track, engine);
+            self.play(project, track, engine, starting);
         }
     }
 

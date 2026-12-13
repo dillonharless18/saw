@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use saw_core::{Command, Note, PluginRef, Project, Session, TrackId, storage};
 use saw_engine::{AudioProcessor, EngineHandle, KeyEvent, LiveKeys, PlayingThrough, Sequence, Stereo, create_engine, render_to_the_end_through};
-use saw_lib::plugin_helpers::{HelperStart, PluginHelpers};
+use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers};
 use saw_plugin_host::Deadline;
 
 use crate::common::{A4, BEAT, BLOCK_FRAMES, FAKE_TONE, FRAMES_A_BEAT, LOUD, SAMPLE_RATE, TWO_CHANNELS, first_sounding, played_back, project_playing, the_helper};
@@ -19,7 +19,7 @@ const CLEARLY_HEARD: f32 = 0.01;
 const LONG_ENOUGH_FOR_A_BUSY_MACHINE: Duration = Duration::from_secs(5);
 
 fn helper_start() -> HelperStart {
-    HelperStart { program: the_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE) }
+    HelperStart { program: the_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN }
 }
 
 fn plugin(id: &str) -> PluginRef {

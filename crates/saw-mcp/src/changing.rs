@@ -88,8 +88,8 @@ pub fn track(session: &mut Session, asked: &Asked) -> Answered {
 }
 
 pub fn clip(session: &mut Session, asked: &Asked) -> Answered {
-    waits(asked)?;
     let change = change_clip(Fields::of(&placeholders_left_out(asked.fields)), &said(asked.fields))?;
+    waits(asked)?;
     changed(session, asked, |mut agent| {
         let made = agent.change_clip(change.as_change()).map_err(|refused| refused.to_string())?;
         Ok(stepped_in_words(&made, None))

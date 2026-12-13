@@ -1,4 +1,4 @@
-use saw_core::tool_input::refused_while;
+use saw_core::tool_input::{refused_unless, refused_while};
 
 use crate::AppState;
 
@@ -7,5 +7,5 @@ pub(crate) fn claude_waits(state: &AppState) -> Result<(), String> {
 }
 
 pub(crate) fn claude_waits_unless(only_mix: bool, state: &AppState) -> Result<(), String> {
-    if only_mix { Ok(()) } else { claude_waits(state) }
+    refused_unless(only_mix, state.keys.recording().is_some())
 }

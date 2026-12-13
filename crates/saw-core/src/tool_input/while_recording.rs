@@ -6,6 +6,10 @@ pub fn refused_while(recording: bool) -> Result<(), String> {
     if recording { Err(WAIT_WHILE_RECORDING.to_string()) } else { Ok(()) }
 }
 
+pub fn refused_unless(only_mix: bool, recording: bool) -> Result<(), String> {
+    refused_while(recording && !only_mix)
+}
+
 impl SettingsAsked {
     pub fn is_only_mix(&self) -> bool {
         let SettingsAsked {
@@ -64,6 +68,13 @@ mod tests {
     fn the_refusal_tells_the_asker_to_wait_and_say_what_it_would_do() {
         assert_eq!(refused_while(true), Err("The user is recording. Say what you would do, and do it once they stop.".to_string()));
         assert_eq!(refused_while(false), Ok(()));
+    }
+
+    #[test]
+    fn only_a_change_to_the_mix_goes_ahead_while_recording() {
+        assert_eq!(refused_unless(true, true), Ok(()));
+        assert_eq!(refused_unless(false, true), Err(WAIT_WHILE_RECORDING.to_string()));
+        assert_eq!(refused_unless(false, false), Ok(()));
     }
 
     #[test]

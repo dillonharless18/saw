@@ -14,7 +14,7 @@ pub use notes::{BarsAsked, CopyAsked, CopySource, NotesTransformAsked, SUMMARY_E
 pub use placeholders::fields_read_for;
 pub use table::{fields_of, operations_of};
 pub use settings::{ClipChangeAsked, KeyAsked, MixAsked, SettingsAsked, TrackChangeAsked, change_clip, change_track, mix_track, set_project};
-pub use while_recording::{WAIT_WHILE_RECORDING, refused_while};
+pub use while_recording::{WAIT_WHILE_RECORDING, refused_unless, refused_while};
 pub use view::{NotesBehindAsked, SelectAsked, SetAsideAsked, VariationPickAsked, ViewAsked, ViewChangeAsked, pick_variation, set_aside_proposals, set_notes_behind, set_view};
 
 fn as_value(asked: Result<impl Serialize, String>) -> Result<Value, String> {

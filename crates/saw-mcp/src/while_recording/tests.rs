@@ -82,6 +82,9 @@ fn while_the_user_records_an_app_changes_no_track_clip_or_setting_that_moves_the
 #[test]
 fn while_the_user_records_an_app_may_still_mix_read_and_finish_its_proposal() {
     let mut s = with_one_set_aside();
+    answered(&mut s, false, "write_notes", write_bar(5)).unwrap();
+    let synth = |s: &Session| s.project().tracks()[0].clone();
+    let before = synth(&s);
 
     for (tool, fields) in [
         ("project_overview", json!({})),
@@ -89,11 +92,15 @@ fn while_the_user_records_an_app_may_still_mix_read_and_finish_its_proposal() {
         ("mix_track", json!({ "track": "Synth", "volume": 70, "muted": "" })),
         ("set_project", json!({ "master_volume": 70, "reverb_size": 30, "reverb_mix": 20 })),
         ("change_track", json!({ "operation": "set_pan", "track": "Synth", "amount": -20 })),
-        ("finish_proposal", json!({})),
     ] {
         let answer = while_recording(&mut s, tool, fields.clone());
         assert!(answer.is_ok(), "{tool} {fields}: {answer:?}");
     }
+    let finished = while_recording(&mut s, "finish_proposal", json!({}));
+
+    assert_ne!(synth(&s).volume, before.volume);
+    assert_ne!(synth(&s).pan, before.pan);
+    assert!(finished.as_ref().is_ok_and(|told| told.starts_with("Your proposal 3 is finished.")), "{finished:?}");
 }
 
 #[test]

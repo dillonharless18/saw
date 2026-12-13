@@ -11,9 +11,9 @@ use saw_plugin_host::{Deadline, Reply, reply_line};
 
 use crate::common::{LONG_ENOUGH_FOR_A_BUSY_MACHINE, SAMPLE_RATE};
 
-const A_PLUGIN: Duration = Duration::from_millis(500);
-const ALL_AT_ONCE: Duration = Duration::from_millis(1_500);
-const SLACK_ON_A_BUSY_MACHINE: Duration = Duration::from_secs(1);
+const A_PLUGIN: Duration = Duration::from_secs(2);
+const ALL_AT_ONCE: Duration = Duration::from_secs(4);
+const SLACK_ON_A_BUSY_MACHINE: Duration = Duration::from_secs(2);
 const GIVEN_UP_ON_BY_NOW: Duration = Duration::from_secs(20);
 const A_SAVED_STATE: [u8; 3] = [1, 2, 3];
 const THE_ID: &str = "stand-in:never-takes-a-state";

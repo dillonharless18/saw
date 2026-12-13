@@ -4,7 +4,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use std::thread;
 
 use super::asker::Asker;
@@ -93,6 +93,10 @@ fn still_busy() -> io::Error {
     io::Error::new(io::ErrorKind::TimedOut, "the helper is still busy with an earlier request")
 }
 
+fn too_slow() -> io::Error {
+    io::Error::new(io::ErrorKind::TimedOut, "it did not answer in time")
+}
+
 fn a_new_name() -> String {
     format!("saw-{}-{}", std::process::id(), STARTED.fetch_add(1, Ordering::Relaxed))
 }
@@ -159,6 +163,27 @@ impl Helper {
                 self.replies_owed += 1;
                 Err(still_busy())
             }
+            Err(RecvTimeoutError::Disconnected) => Err(gone()),
+        }
+    }
+
+    pub fn answer_by(&mut self, request: &Request, by: Instant) -> io::Result<Reply> {
+        while self.replies_owed > 0 {
+            self.reply_by(by)?;
+            self.replies_owed -= 1;
+        }
+        self.send(request)?;
+        let reply = self.reply_by(by);
+        if reply.as_ref().is_err_and(|error| error.kind() == io::ErrorKind::TimedOut) {
+            self.replies_owed += 1;
+        }
+        reply_in(&reply?)
+    }
+
+    fn reply_by(&mut self, by: Instant) -> io::Result<String> {
+        match self.replies.recv_timeout(by.saturating_duration_since(Instant::now())) {
+            Ok(line) => Ok(line),
+            Err(RecvTimeoutError::Timeout) => Err(too_slow()),
             Err(RecvTimeoutError::Disconnected) => Err(gone()),
         }
     }

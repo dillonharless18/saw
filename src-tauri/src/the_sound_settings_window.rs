@@ -107,3 +107,78 @@ fn the_ui_tests_stand_in_engine_knows_each_sounds_defaults_as_the_core_has_them(
 
     assert_eq!(stand_in, core, "{}", serde_json::to_string_pretty(&core).unwrap());
 }
+
+struct RangeEdge {
+    sound: Sound,
+    path: &'static [&'static str],
+}
+
+const fn edge(sound: Sound, path: &'static [&'static str]) -> RangeEdge {
+    RangeEdge { sound, path }
+}
+
+fn step_into<'a>(value: &'a mut Value, step: &str) -> &'a mut Value {
+    match step.parse::<usize>() {
+        Ok(place) => &mut value[place],
+        Err(_) => &mut value[step],
+    }
+}
+
+fn settings_of_sound_with(sound: Sound, path: &[&str], value: f64) -> Value {
+    let mut settings = sound_view(&page_json(ProjectView::of(&a_flute_and_a_kit().session)), sound.id())["defaults"].clone();
+    let at = path.iter().fold(&mut settings, |at, step| step_into(at, step));
+    *at = json!(value);
+    settings
+}
+
+fn takes(edge: &RangeEdge, value: f64) -> bool {
+    let mut project = Project::empty(TimeSignature::new(4, 4));
+    let track = project.add_track_playing("Track", edge.sound);
+    let mut session = Session::new(project);
+    let dto = json!({ "type": "setSoundSettings", "trackId": track.0, "settings": settings_of_sound_with(edge.sound, edge.path, value) });
+    let command = Command::try_from(serde_json::from_value::<CommandDto>(dto).unwrap()).unwrap();
+    session.edit(vec![command]).is_ok()
+}
+
+const EDGES: [(&str, &[RangeEdge]); 8] = [
+    (
+        "share",
+        &[
+            edge(Sound::Flute, &["gain"]),
+            edge(Sound::Flute, &["sustainLevel"]),
+            edge(Sound::Flute, &["sineUnder"]),
+            edge(Sound::Flute, &["breath"]),
+            edge(Sound::Organ, &["wave", "levels", "2"]),
+        ],
+    ),
+    (
+        "seconds",
+        &[
+            edge(Sound::Flute, &["attackS"]),
+            edge(Sound::Flute, &["decayS"]),
+            edge(Sound::Flute, &["releaseS"]),
+            edge(Sound::Flute, &["openingFadesS"]),
+        ],
+    ),
+    ("hertz", &[edge(Sound::Flute, &["settledCutoffHz"]), edge(Sound::Flute, &["openingCutoffHz"])]),
+    ("apart", &[edge(Sound::WarmPad, &["wave", "apart"])]),
+    ("vibrato", &[edge(Sound::Flute, &["vibratoDepth"])]),
+    ("width", &[edge(Sound::Lead, &["wave", "width"])]),
+    ("depth", &[edge(Sound::Flute, &["wave", "depth"])]),
+    ("ratio", &[edge(Sound::Flute, &["wave", "ratio"])]),
+];
+
+#[test]
+fn the_windows_slider_ranges_reach_every_value_the_core_takes_and_none_it_refuses() {
+    let ranges: Value = serde_json::from_str(include_str!("../../ui/soundSettingRanges.json")).unwrap();
+    assert_eq!(ranges.as_object().map(|all| all.len()), Some(EDGES.len()));
+
+    for (range, edges) in EDGES {
+        let [low, high] = [0, 1].map(|end| ranges[range][end].as_f64().unwrap());
+        for edge in edges {
+            assert!(takes(edge, low) && takes(edge, high), "{range} {:?}: the core takes both ends", edge.path);
+            assert!(!takes(edge, low - low.abs().max(0.001) * 0.5), "{range} {:?}: below the low end is refused", edge.path);
+            assert!(!takes(edge, high * 1.1 + 0.001), "{range} {:?}: above the high end is refused", edge.path);
+        }
+    }
+}

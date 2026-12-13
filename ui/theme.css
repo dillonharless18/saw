@@ -1612,3 +1612,7 @@ button.sound-window-default {
   padding: 8px 12px;
   border-top: 1px solid var(--divider);
 }
+
+.sound-window:focus:not(:focus-visible) {
+  outline: none;
+}

@@ -37,6 +37,7 @@ export function SoundSettingsWindow({ track, settings, sound, defaults, sends, o
   const own = useRef<HTMLElement>(null);
   const stopMoving = useRef<(() => void) | null>(null);
   useEffect(() => () => stopMoving.current?.(), []);
+  useEffect(() => own.current?.focus(), []);
 
   const startMoving = (event: ReactMouseEvent) => {
     if (event.button !== 0 || (event.target as HTMLElement).closest("button")) return;
@@ -71,7 +72,13 @@ export function SoundSettingsWindow({ track, settings, sound, defaults, sends, o
       role="dialog"
       aria-modal="false"
       aria-label={`${track.name}: sound settings`}
+      tabIndex={-1}
       style={{ left: place.left, top: place.top }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        onClose();
+      }}
     >
       <header className="sound-window-bar" onMouseDown={startMoving}>
         <h2 className="sound-window-title">

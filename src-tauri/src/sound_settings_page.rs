@@ -53,39 +53,39 @@ impl From<WaveDto> for Wave {
 }
 
 impl From<SoundSettings> for SoundSettingsDto {
-    fn from(s: SoundSettings) -> Self {
+    fn from(settings: SoundSettings) -> Self {
         SoundSettingsDto {
-            wave: s.wave.into(),
-            gain: s.gain,
-            attack_s: s.attack_s,
-            decay_s: s.decay_s,
-            sustain_level: s.sustain_level,
-            release_s: s.release_s,
-            settled_cutoff_hz: s.settled_cutoff_hz,
-            opening_cutoff_hz: s.opening_cutoff_hz,
-            opening_fades_s: s.opening_fades_s,
-            sine_under: s.sine_under,
-            vibrato_depth: s.vibrato_depth,
-            breath: s.breath,
+            wave: settings.wave.into(),
+            gain: settings.gain,
+            attack_s: settings.attack_s,
+            decay_s: settings.decay_s,
+            sustain_level: settings.sustain_level,
+            release_s: settings.release_s,
+            settled_cutoff_hz: settings.settled_cutoff_hz,
+            opening_cutoff_hz: settings.opening_cutoff_hz,
+            opening_fades_s: settings.opening_fades_s,
+            sine_under: settings.sine_under,
+            vibrato_depth: settings.vibrato_depth,
+            breath: settings.breath,
         }
     }
 }
 
 impl From<SoundSettingsDto> for SoundSettings {
-    fn from(s: SoundSettingsDto) -> Self {
+    fn from(dto: SoundSettingsDto) -> Self {
         SoundSettings {
-            wave: s.wave.into(),
-            gain: s.gain,
-            attack_s: s.attack_s,
-            decay_s: s.decay_s,
-            sustain_level: s.sustain_level,
-            release_s: s.release_s,
-            settled_cutoff_hz: s.settled_cutoff_hz,
-            opening_cutoff_hz: s.opening_cutoff_hz,
-            opening_fades_s: s.opening_fades_s,
-            sine_under: s.sine_under,
-            vibrato_depth: s.vibrato_depth,
-            breath: s.breath,
+            wave: dto.wave.into(),
+            gain: dto.gain,
+            attack_s: dto.attack_s,
+            decay_s: dto.decay_s,
+            sustain_level: dto.sustain_level,
+            release_s: dto.release_s,
+            settled_cutoff_hz: dto.settled_cutoff_hz,
+            opening_cutoff_hz: dto.opening_cutoff_hz,
+            opening_fades_s: dto.opening_fades_s,
+            sine_under: dto.sine_under,
+            vibrato_depth: dto.vibrato_depth,
+            breath: dto.breath,
         }
     }
 }

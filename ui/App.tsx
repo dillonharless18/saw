@@ -942,6 +942,10 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [soundWindowTrack, setSoundWindowTrack] = useState<number | null>(null);
   const soundWindow = soundWindowOf(whole, soundWindowTrack);
   const soundSends = useMemo(() => soundSettingsSends(slider, editOrSay), [slider, editOrSay]);
+  const soundWindowGone = soundWindowTrack !== null && soundWindow === null;
+  useEffect(() => {
+    if (soundWindowGone) setSoundWindowTrack(null);
+  }, [soundWindowGone]);
   const { masterVolume, reverbSize, reverbMix } = mixOf(whole);
   const masterNow = followed(masterVolume, whole?.masterVolumeCurve ?? [], playheadTick);
   const master = useMemo(() => masterSlider(masterNow.value, masterNow.byCurve, slider), [masterNow.value, masterNow.byCurve, slider]);
@@ -1527,6 +1531,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               sliders={sliders}
             />
           )}
+          {soundWindow && <SoundSettingsWindow key={soundWindow.track.id} {...soundWindow} sends={soundSends} onClose={() => setSoundWindowTrack(null)} />}
           {shown && (
             <PianoRoll
               key={projectsOpened}
@@ -1597,7 +1602,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onPickVariation={pickVariation}
           onPickAudio={pickAudioForClaude}
         />
-        {soundWindow && <SoundSettingsWindow key={soundWindow.track.id} {...soundWindow} sends={soundSends} onClose={() => setSoundWindowTrack(null)} />}
       </div>
       {creating && !leaving && (
         <NewProjectDialog

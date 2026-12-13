@@ -1,4 +1,7 @@
 import type { ProjectView, SoundSettings, SoundView, TrackId, TrackView, Wave } from "./bridge";
+import RANGES from "./soundSettingRanges.json";
+import { editsSoundSettings, soundOf } from "./soundMenu";
+import { trackOf } from "./tracks";
 
 export type WaveKind = Wave["type"];
 
@@ -43,12 +46,18 @@ const pitch = (hz: number) => (hz < 1000 ? `${Math.round(hz)} Hz` : `${(hz / 100
 
 type Field = Exclude<keyof SoundSettings, "wave">;
 
-const SHARE = { low: 0, high: 1, steps: 100, scale: "linear", readout: percent } as const;
-const SECONDS = { low: 0.001, high: 10, steps: 120, scale: "log", readout: time } as const;
-const HERTZ = { low: 20, high: 20_000, steps: 120, scale: "log", readout: pitch } as const;
-const SMALL_SHARE = { low: 0, high: 0.05, steps: 100, scale: "linear", readout: finePercent } as const;
-
 type Range = Pick<SettingControl, "low" | "high" | "steps" | "scale" | "readout">;
+
+const range = ([low, high]: number[], steps: number, scale: Range["scale"], readout: Range["readout"]): Range => ({ low, high, steps, scale, readout });
+
+const SHARE = range(RANGES.share, 100, "linear", percent);
+const SECONDS = range(RANGES.seconds, 120, "log", time);
+const HERTZ = range(RANGES.hertz, 120, "log", pitch);
+const APART = range(RANGES.apart, 100, "linear", finePercent);
+const VIBRATO = range(RANGES.vibrato, 100, "linear", finePercent);
+const WIDTH = range(RANGES.width, 98, "linear", percent);
+const DEPTH = range(RANGES.depth, 100, "linear", (v) => v.toFixed(1));
+const RATIO = range(RANGES.ratio, 7, "linear", (v) => `${v}\u00d7`);
 
 function field(id: Field, group: ControlGroup, label: string, about: string, range: Range): SettingControl {
   return {
@@ -97,10 +106,10 @@ const sineLevel = (place: number) =>
   );
 
 export const CONTROLS: readonly SettingControl[] = [
-  waveField("twoSaws", "apart", "Apart", "How far apart the two saws are tuned, which makes the sound wider", SMALL_SHARE, (w) => w.apart, (w, apart) => ({ ...w, apart })),
-  waveField("pulse", "width", "Width", "How wide the pulse is: 50% is hollow, narrower is thinner and buzzier", { low: 0.01, high: 0.99, steps: 98, scale: "linear", readout: percent }, (w) => w.width, (w, width) => ({ ...w, width })),
-  waveField("fm", "depth", "FM depth", "How much the second wave bends the first: more is brighter and more metallic", { low: 0, high: 10, steps: 100, scale: "linear", readout: (v) => v.toFixed(1) }, (w) => w.depth, (w, depth) => ({ ...w, depth })),
-  waveField("fm", "ratio", "FM ratio", "How many times faster the second wave runs than the note: higher is more bell-like", { low: 1, high: 8, steps: 7, scale: "linear", readout: (v) => `${v}×` }, (w) => w.ratio, (w, ratio) => ({ ...w, ratio })),
+  waveField("twoSaws", "apart", "Apart", "How far apart the two saws are tuned, which makes the sound wider", APART, (w) => w.apart, (w, apart) => ({ ...w, apart })),
+  waveField("pulse", "width", "Width", "How wide the pulse is: 50% is hollow, narrower is thinner and buzzier", WIDTH, (w) => w.width, (w, width) => ({ ...w, width })),
+  waveField("fm", "depth", "FM depth", "How much the second wave bends the first: more is brighter and more metallic", DEPTH, (w) => w.depth, (w, depth) => ({ ...w, depth })),
+  waveField("fm", "ratio", "FM ratio", "How many times faster the second wave runs than the note: higher is more bell-like", RATIO, (w) => w.ratio, (w, ratio) => ({ ...w, ratio })),
   ...HARMONICS.map((_, place) => sineLevel(place)),
   field("gain", "Shape", "Loudness", "How loud the sound plays, before the track's own volume", SHARE),
   field("attackS", "Shape", "Attack", "How long a note takes to reach full loudness", SECONDS),
@@ -111,13 +120,13 @@ export const CONTROLS: readonly SettingControl[] = [
   field("openingCutoffHz", "Tone", "Start brightness", "How bright a note is at its start, before it settles", HERTZ),
   field("openingFadesS", "Tone", "Start fades", "How long the start brightness takes to settle", SECONDS),
   field("sineUnder", "Tone", "Sine under", "A pure sine an octave down, under the sound", SHARE),
-  field("vibratoDepth", "Movement", "Vibrato", "How far the pitch wavers", SMALL_SHARE),
+  field("vibratoDepth", "Movement", "Vibrato", "How far the pitch wavers", VIBRATO),
   field("breath", "Movement", "Breath", "How much breath noise is in the sound", SHARE),
 ];
 
 export const controlsOf = (settings: SoundSettings): SettingControl[] => CONTROLS.filter((control) => control.read(settings) !== null);
 
-const tidy = (value: number) => Number(value.toPrecision(4));
+const toFourFigures = (value: number) => Number(value.toPrecision(4));
 
 const clamped = (control: SettingControl, value: number) => Math.min(control.high, Math.max(control.low, value));
 
@@ -136,7 +145,7 @@ export function valueAt(control: SettingControl, position: number, byDefault: nu
     control.scale === "log"
       ? control.low * (control.high / control.low) ** along
       : control.low + along * (control.high - control.low);
-  return clamped(control, tidy(value));
+  return clamped(control, toFourFigures(value));
 }
 
 const waveOfKind = (kind: WaveKind, defaults: SoundSettings): Wave => (defaults.wave.type === kind ? defaults.wave : STARTING_WAVES[kind]);
@@ -170,10 +179,8 @@ export const wavePicked = (settings: SoundSettings, defaults: SoundSettings, kin
   wave: waveOfKind(kind, defaults),
 });
 
-const sameWave = (a: Wave, b: Wave) => JSON.stringify(a) === JSON.stringify(b);
-
 export const allAtDefault = (settings: SoundSettings, defaults: SoundSettings) =>
-  sameWave(settings.wave, defaults.wave) && controlsOf(settings).every((control) => isAtDefault(control, settings, defaults));
+  settings.wave.type === defaults.wave.type && controlsOf(settings).every((control) => isAtDefault(control, settings, defaults));
 
 export interface SoundWindowShown {
   track: TrackView;
@@ -182,9 +189,9 @@ export interface SoundWindowShown {
   defaults: SoundSettings;
 }
 
-export function soundWindowOf(project: Pick<ProjectView, "tracks" | "sounds"> | null, trackId: TrackId | null): SoundWindowShown | null {
-  const track = project?.tracks.find((each) => each.id === trackId);
-  const sound = project?.sounds.find((each) => each.id === track?.sound);
-  if (!track || !sound?.defaults || track.plugin !== null || track.soundSettings === null) return null;
+export function soundWindowOf(project: ProjectView | null, trackId: TrackId | null): SoundWindowShown | null {
+  const track = project && trackOf(project, trackId);
+  const sound = track && soundOf(track, project.sounds);
+  if (!track || !sound?.defaults || !editsSoundSettings(track) || track.soundSettings === null) return null;
   return { track, settings: track.soundSettings, sound, defaults: sound.defaults };
 }

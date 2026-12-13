@@ -116,14 +116,40 @@ describe("opening a track's sound settings", () => {
     expect(noWindow()).toBeNull();
   });
 
-  it("goes away when the track no longer plays a SAW sound with settings", async () => {
+  it("takes the keys when it opens, and closes on Escape", async () => {
+    const { user } = await renderApp();
+    const opened = await openByName(user);
+
+    expect(document.activeElement).toBe(opened);
+    await user.keyboard("{Escape}");
+
+    expect(noWindow()).toBeNull();
+  });
+
+  it("goes away when the track no longer plays a SAW sound with settings, and stays away when undo brings the sound back", async () => {
     const { bridge, user } = await renderApp();
     await openByName(user);
 
     bridge.respond = () => ({ project: { ...band(), tracks: band().tracks.map((t) => (t.id === FLUTE ? { ...t, sound: "drums", soundSettings: null } : t)) }, notes: [] });
     await user.selectOptions(within(trackList()).getByRole("combobox", { name: "Flute: change sound" }), "drums");
-
     await waitFor(() => expect(noWindow()).toBeNull());
+    bridge.respondHistory = () => ({ project: band(), notes: [] });
+    await user.keyboard("{Meta>}z{/Meta}");
+
+    await waitFor(() => expect(within(trackList()).getByRole("button", { name: "Flute: edit sound Flute" })).toBeTruthy());
+    expect(bridge.undoCalls).toBe(1);
+    expect(noWindow()).toBeNull();
+  });
+
+  it("follows the project, so an undo shows in it at once", async () => {
+    const { bridge, user } = await renderApp(band({ ...flute, breath: 0.4 }));
+    await openByName(user);
+    expect(slider("Breath").getAttribute("aria-valuetext")).toBe("40%");
+
+    bridge.respondHistory = () => ({ project: band(), notes: [] });
+    await user.keyboard("{Meta>}z{/Meta}");
+
+    await waitFor(() => expect(slider("Breath").getAttribute("aria-valuetext")).toBe("5%"));
   });
 });
 
@@ -168,6 +194,21 @@ describe("moving a sound setting", () => {
     ]);
     await waitFor(() => expect(wholeDefault().disabled).toBe(true));
     expect(slider("Breath").getAttribute("aria-valuetext")).toBe("5%");
+  });
+
+  it("says why when the core refuses a change, and keeps the settings as they were", async () => {
+    const { bridge, user } = await renderApp();
+    await openByName(user);
+    bridge.respond = () => {
+      throw "the breath is a number from 0 to 1";
+    };
+
+    await act(async () => {
+      fireEvent.keyDown(slider("Breath"), { key: "ArrowRight" });
+    });
+
+    expect(await screen.findByText(/Could not change the sound\u2019s settings: the breath is a number from 0 to 1/)).toBeTruthy();
+    await waitFor(() => expect(slider("Breath").getAttribute("aria-valuetext")).toBe("5%"));
   });
 
   it("picks another wave, with that wave's own settings to move", async () => {

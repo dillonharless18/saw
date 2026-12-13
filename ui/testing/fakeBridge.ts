@@ -1,5 +1,4 @@
 import type {
-  SoundSettings,
   AiAppsView,
   BarPoint,
   CurvePoint,
@@ -63,6 +62,7 @@ import type {
   TimeSignature,
   PadView,
   Sound,
+  SoundSettings,
   SoundView,
   TrackChange,
   TrackRow,

@@ -26,7 +26,7 @@ import { NumberField } from "./NumberField";
 import { EffectsList, EffectsMenu, type EffectActions } from "./TrackEffects";
 import { PluginByName, TrackPlugin } from "./TrackPlugin";
 import { EditSound, SoundByName } from "./TrackSoundButtons";
-import { RESCAN_PLUGINS, choiceOf, editsSoundSettings, isAnotherChoice, soundLineOf, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
+import { RESCAN_PLUGINS, choiceOf, editsSoundSettings, isAnotherChoice, showsChange, soundLineOf, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
 import { SILENT_UNTIL_ITS_FILE_IS_BACK, overviewBlocks, placedClipName, type ClipBlock } from "./pianoRoll/clipBlocks";
 
 export interface TrackListProps {
@@ -265,8 +265,7 @@ function TrackSound({ track, sounds, plugins, soundMenus, onSound, onOpenPlugin,
 }
 
 function ChangeLine({ track, sounds, plugins, soundMenus, onSound }: SoundPickerProps & Pick<TrackBlockProps, "soundMenus">) {
-  const line = soundLineOf(track, soundMenus);
-  if (line !== "pluginName" && line !== "soundName") return null;
+  if (!showsChange(soundLineOf(track, soundMenus))) return null;
   return (
     <div className="track-plugin-row">
       <ChangeSound track={track} sounds={sounds} plugins={plugins} onSound={onSound} />

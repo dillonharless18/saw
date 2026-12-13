@@ -59,8 +59,12 @@ How long a track whose sound plays one note at a time takes to slide its pitch i
 _Avoid_: Portamento, slide time, legato time
 
 **Sound settings**:
-The settings one of SAW's own sounds plays with: its wave, loudness, attack, decay, sustain, release, brightness, the brightness at the start of a note and how fast it fades, a sine underneath, vibrato and breath. Each track with a built-in sound keeps its own, starting at its sound's defaults; changing them is an undo step, and changing the track's sound puts them back to the new sound's defaults. The drum kit and audio tracks have none. The code calls them `SoundSettings` (a track keeps only a tweak, `settings_tweaked`, none meaning the defaults), and the file `sound_settings`, written only when tweaked.
+The settings one of SAW's own sounds plays with: its wave, loudness, attack, decay, sustain, release, brightness, the brightness at the start of a note and how fast it fades, a sine underneath, vibrato and breath. Each track with a built-in sound keeps its own, starting at its sound's defaults; changing them is an undo step, and changing the track's sound puts them back to the new sound's defaults. The drum kit and audio tracks have none. They are changed in the track's **Sound settings window**. The code calls them `SoundSettings` (a track keeps only a tweak, `settings_tweaked`, none meaning the defaults), and the file `sound_settings`, written only when tweaked.
 _Avoid_: Patch, preset
+
+**Sound settings window**:
+The window of a track's **Sound settings**, which SAW draws itself: a slider for each setting with Default beside it, a Wave menu, and Back to default for the whole sound. It opens from the track's sound name button, or from Edit sound under the sound menu in the Sound menus way, as a plugin track's name opens its **Plugin window**. It floats inside SAW's window, one at a time, and leaves the rest of SAW in reach (ADR 51). A slider drag is heard as it moves and is one undo step. The code calls it `SoundSettingsWindow`.
+_Avoid_: Patch editor, sound editor
 
 **Played through**:
 A track is played through an instrument when the engine sends its notes, as note-ons and note-offs, to something other than the built-in sounds, which writes the track's sound into its channel strip in blocks. A plugin does it, from its plugin helper; so does the engine's test instrument, a sine per note. The code's shape for it is `Instrument` in `saw-engine`. This is not the same thing as an instrument track, which is any track that plays notes rather than audio.

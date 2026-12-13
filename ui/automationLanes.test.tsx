@@ -142,6 +142,246 @@ describe("editing a lane's points by hand", () => {
   });
 });
 
+describe("deleting a point with the mouse", () => {
+  const at = { clientX: xOf(BAR), clientY: HALF_WAY_UP };
+  const deleteAtBar2 = edit(synthVolume, { type: "delete", tick: BAR, which: "first" });
+  const pointMenu = () => screen.queryByRole("menu", { name: /^Volume point at 2\.1\.000/ });
+
+  async function release(init: object = {}) {
+    await act(async () => {
+      fireEvent.mouseUp(window, { button: 0, ...at, ...init });
+    });
+  }
+
+  async function rightClick(target: HTMLElement) {
+    await act(async () => {
+      fireEvent.contextMenu(target, at);
+    });
+  }
+
+  async function choose(item: string) {
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: item }));
+    });
+  }
+
+  it("deletes the point chosen from its right-click menu, as one edit", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+
+    const sent = await sentDuring(bridge, async () => {
+      await rightClick(point(/^Volume point at 2\.1/));
+      await choose("Delete point");
+    });
+
+    expect(sent).toEqual([deleteAtBar2]);
+    expect(bridge.batches).toEqual([]);
+    expect(pointMenu()).toBeNull();
+  });
+
+  it("deletes a point double-clicked, as one edit", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+    const dot = point(/^Volume point at 2\.1/);
+
+    const sent = await sentDuring(bridge, async () => {
+      await press(dot, at, { detail: 1 });
+      await release();
+      await press(dot, at, { detail: 2 });
+      await release();
+      await act(async () => {
+        fireEvent.doubleClick(dot, at);
+      });
+    });
+
+    expect(sent).toEqual([deleteAtBar2]);
+    expect(bridge.batches).toEqual([]);
+  });
+
+  it("deletes nothing on a double-click whose first press was on empty lane, as when the second lands on the point the first just added", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+    const dot = point(/^Volume point at 2\.1/);
+
+    const sent = await sentDuring(bridge, async () => {
+      await press(laneArea("Volume"), at, { detail: 1 });
+      await release();
+      await press(dot, at, { detail: 2 });
+      await release();
+      await act(async () => {
+        fireEvent.doubleClick(dot, at);
+      });
+    });
+
+    expect(sent.map((command) => command.type === "editCurve" && command.edit.type)).toEqual(["add"]);
+  });
+
+  it("deletes a point Option-clicked, as one edit", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+
+    const sent = await sentDuring(bridge, async () => {
+      await press(point(/^Volume point at 2\.1/), at, { altKey: true });
+      await release({ altKey: true });
+    });
+
+    expect(sent).toEqual([deleteAtBar2]);
+    expect(bridge.batches).toEqual([]);
+  });
+
+  it("moves an Option-dragged point without snapping, and deletes nothing", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+    const to = { clientX: xOf(1.5 * BAR) + 2, clientY: HALF_WAY_UP };
+
+    const sent = await sentDuring(bridge, () => dragPoint(point(/^Volume point at 2\.1/), at, to, { altKey: true }));
+
+    expect(sent).toEqual([edit(synthVolume, { type: "move", fromTick: BAR, fromWhich: "first", tick: Math.round(1.5 * BAR + 2 * TICKS_PER_PX), value: 0.5 })]);
+  });
+
+  it("deletes nothing on a plain click", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+
+    const sent = await sentDuring(bridge, async () => {
+      await press(point(/^Volume point at 2\.1/), at, { detail: 1 });
+      await release();
+    });
+
+    expect(sent).toEqual([]);
+  });
+
+  it("names the ways to delete in the lane's tooltip", async () => {
+    await renderApp(withSynth());
+    await show("Volume");
+
+    expect(lane("Volume").title).toMatch(/double-click/i);
+    expect(lane("Volume").title).toMatch(/Option-click/);
+    expect(lane("Volume").title).toMatch(/right-click/i);
+    expect(lane("Volume").title).toMatch(/Delete/);
+  });
+
+  describe("Set value\u2026", () => {
+    const form = () => screen.getByRole("dialog", { name: /^Set the volume point at 2\.1\.000/ });
+    const field = (name: string) => within(form()).getByRole("textbox", { name }) as HTMLInputElement;
+
+    async function openSetValue() {
+      await rightClick(point(/^Volume point at 2\.1/));
+      await choose("Set value\u2026");
+    }
+
+    async function setTo(value: string, position: string) {
+      await act(async () => {
+        fireEvent.change(field("Value"), { target: { value } });
+        fireEvent.change(field("Position (bar.beat.tick)"), { target: { value: position } });
+        fireEvent.click(within(form()).getByRole("button", { name: "Set" }));
+      });
+    }
+
+    it("starts from the point's own value and position", async () => {
+      await renderApp(withSynth({ volumeCurve: twoPoints }));
+      await show("Volume");
+
+      await openSetValue();
+
+      expect(field("Value").value).toBe("50%");
+      expect(field("Position (bar.beat.tick)").value).toBe("2.1.000");
+    });
+
+    it("sets the value and position typed, as one edit", async () => {
+      const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+      await show("Volume");
+
+      const sent = await sentDuring(bridge, async () => {
+        await openSetValue();
+        await setTo("30", "2.3");
+      });
+
+      expect(sent).toEqual([edit(synthVolume, { type: "move", fromTick: BAR, fromWhich: "first", tick: BAR + 2 * project.ticksPerBeat, value: 0.3 })]);
+      expect(bridge.batches).toEqual([]);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("refuses an out-of-range value in words, sends nothing and stays open", async () => {
+      const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+      await show("Volume");
+      await openSetValue();
+
+      const sent = await sentDuring(bridge, () => setTo("150%", "2.1.000"));
+
+      expect(sent).toEqual([]);
+      expect(within(form()).getByRole("alert").textContent).toBe("Volume takes 0% to 100%.");
+    });
+
+    it("refuses an out-of-range position in words, sends nothing and stays open", async () => {
+      const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+      await show("Volume");
+      await openSetValue();
+      const end = `The song ends at ${project.lengthTicks / BAR + 1}.1.000.`;
+
+      const sent = await sentDuring(bridge, () => setTo("50%", "99"));
+
+      expect(sent).toEqual([]);
+      expect(within(form()).getByRole("alert").textContent).toBe(end);
+    });
+
+    it("closes on Cancel or Escape, sending nothing, and gives focus back to the point", async () => {
+      const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+      await show("Volume");
+
+      const sent = await sentDuring(bridge, async () => {
+        await openSetValue();
+        await act(async () => {
+          fireEvent.click(within(form()).getByRole("button", { name: "Cancel" }));
+        });
+        await openSetValue();
+        await pressKey("Escape", {}, field("Value"));
+      });
+
+      expect(sent).toEqual([]);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(document.activeElement).toBe(point(/^Volume point at 2\.1/));
+    });
+  });
+
+  describe("the point's menu from the keyboard", () => {
+    it.each([
+      ["the context-menu key", "ContextMenu", {}],
+      ["Shift-F10", "F10", { shiftKey: true }],
+    ])("opens with %s on a focused point, its first item focused, and deletes from there", async (_, name, init) => {
+      const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+      await show("Volume");
+      const dot = point(/^Volume point at 2\.1/);
+      await act(async () => {
+        dot.focus();
+      });
+
+      await key(dot, name, init);
+      const firstItem = within(screen.getByRole("menu", { name: /^Volume point at 2\.1\.000/ })).getByRole("menuitem", { name: "Delete point" });
+      const focused = document.activeElement;
+      const sent = await sentDuring(bridge, () => choose("Delete point"));
+
+      expect(focused).toBe(firstItem);
+      expect(sent).toEqual([deleteAtBar2]);
+    });
+
+    it("closes on Escape and gives focus back to the point", async () => {
+      await renderApp(withSynth({ volumeCurve: twoPoints }));
+      await show("Volume");
+      const dot = point(/^Volume point at 2\.1/);
+      await act(async () => {
+        dot.focus();
+      });
+
+      await key(dot, "ContextMenu");
+      await pressKey("Escape", {}, document.activeElement as Element);
+
+      expect(pointMenu()).toBeNull();
+      expect(document.activeElement).toBe(point(/^Volume point at 2\.1/));
+    });
+  });
+});
+
 describe("dragging a lane's point", () => {
   const from = { clientX: xOf(BAR), clientY: HALF_WAY_UP };
 

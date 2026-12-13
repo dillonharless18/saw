@@ -3,7 +3,7 @@ import type { Automated, CurvePoint, CurveEdit, ProjectView, Tick, TrackId, Whic
 import { panInWords } from "./pan";
 import { clamp } from "./pianoRoll/extent";
 import { xToTick, tickToX, type TimeAxis } from "./pianoRoll/geometry";
-import { positionText, type Meter } from "./pianoRoll/noteText";
+import { positionText, positionTyped, type Meter } from "./pianoRoll/noteText";
 import { snapNearest } from "./pianoRoll/snap";
 
 export type LaneSetting = Automated["setting"];
@@ -18,15 +18,39 @@ export interface LaneKind {
   step: number;
   rest: number;
   reads(value: number): string;
+  typed(text: string): number | null;
 }
 
 const percentOf = (value: number) => `${Math.round(value)}%`;
 
+const PERCENT_TYPED = /^(-?\d+(?:\.\d+)?)\s*%?$/;
+const PAN_TYPED = /^(?:([LR])(\d+(?:\.\d+)?)|(C)|(-?\d+(?:\.\d+)?))$/i;
+
+const percentTyped = (text: string): number | null => {
+  const parts = PERCENT_TYPED.exec(text.trim());
+  return parts ? Number(parts[1]) : null;
+};
+
+const fractionTyped = (text: string): number | null => {
+  const percent = percentTyped(text);
+  return percent === null ? null : percent / 100;
+};
+
+const PAN_SIDES: Readonly<Record<string, number>> = { L: -1, R: 1 };
+
+const panTyped = (text: string): number | null => {
+  const parts = PAN_TYPED.exec(text.trim());
+  if (!parts) return null;
+  const [, side, amount, centre, signed] = parts;
+  if (side) return PAN_SIDES[side.toUpperCase()] * Number(amount);
+  return centre ? 0 : Number(signed);
+};
+
 export const LANES: Readonly<Record<LaneSetting, LaneKind>> = {
-  volume: { setting: "volume", name: "Volume", low: 0, high: 1, step: 0.01, rest: 1, reads: (value) => percentOf(value * 100) },
-  pan: { setting: "pan", name: "Pan", low: -100, high: 100, step: 1, rest: 0, reads: (value) => panInWords(Math.round(value)) },
-  reverbSend: { setting: "reverbSend", name: "Reverb send", low: 0, high: 100, step: 1, rest: 0, reads: percentOf },
-  masterVolume: { setting: "masterVolume", name: "Master volume", low: 0, high: 100, step: 1, rest: 100, reads: percentOf },
+  volume: { setting: "volume", name: "Volume", low: 0, high: 1, step: 0.01, rest: 1, reads: (value) => percentOf(value * 100), typed: fractionTyped },
+  pan: { setting: "pan", name: "Pan", low: -100, high: 100, step: 1, rest: 0, reads: (value) => panInWords(Math.round(value)), typed: panTyped },
+  reverbSend: { setting: "reverbSend", name: "Reverb send", low: 0, high: 100, step: 1, rest: 0, reads: percentOf, typed: percentTyped },
+  masterVolume: { setting: "masterVolume", name: "Master volume", low: 0, high: 100, step: 1, rest: 100, reads: percentOf, typed: percentTyped },
 };
 
 export interface Lane {
@@ -161,6 +185,33 @@ export function pointMoved(curve: Curve, from: PointId, tick: Tick, value: numbe
   return { type: "move", fromTick: from.tick, fromWhich: from.which, tick, value };
 }
 
+export const pointDeleted = ({ tick, which }: PointId): CurveEdit => ({ type: "delete", tick, which });
+
+export interface TypedPoint {
+  value: string;
+  position: string;
+}
+
+export type SetRoom = Pick<NudgeRoom, "kind" | "lengthTicks" | "meter">;
+
+const refused = (words: string): Refused => ({ type: "refused", words });
+
+const rangeWords = (kind: LaneKind) => `${kind.name} takes ${kind.reads(kind.low)} to ${kind.reads(kind.high)}.`;
+
+function valueTyped(text: string, kind: LaneKind): number | Refused {
+  const value = kind.typed(text);
+  if (value === null) return refused(`\u201c${text.trim()}\u201d isn't a ${kind.name.toLowerCase()} value. ${rangeWords(kind)}`);
+  return value < kind.low || value > kind.high ? refused(rangeWords(kind)) : valueFixed(value, kind);
+}
+
+export function pointSet(curve: Curve, point: PointId, typed: TypedPoint, { kind, lengthTicks, meter }: SetRoom): LaneEdit | null {
+  const value = valueTyped(typed.value, kind);
+  if (typeof value !== "number") return value;
+  const position = positionTyped(typed.position, meter, lengthTicks);
+  if ("refused" in position) return refused(position.refused);
+  return pointMoved(curve, point, position.tick, value, meter);
+}
+
 export interface PointKey {
   key: string;
   shift: boolean;
@@ -191,7 +242,7 @@ function nudgedUpwards(curve: Curve, point: NudgedPoint, steps: number, { kind, 
 }
 
 export function pointNudged(curve: Curve, point: NudgedPoint, { key, shift }: PointKey, room: NudgeRoom): LaneEdit | null {
-  if (DELETING_KEYS.has(key)) return { type: "delete", tick: point.tick, which: point.which };
+  if (DELETING_KEYS.has(key)) return pointDeleted(point);
   const sideways = GRID_STEPS_SIDEWAYS.get(key);
   if (sideways !== undefined) return nudgedSideways(curve, point, sideways, room);
   const upwards = STEPS_UPWARDS.get(key);

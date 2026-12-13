@@ -17,8 +17,10 @@ import {
   movedAs,
   pointAtPlayhead,
   pointAdded,
+  pointDeleted,
   pointDragged,
   pointNudged,
+  pointSet,
   pointWords,
   valueAtY,
   type DragPreview,
@@ -30,9 +32,12 @@ import {
   type LaneSetting,
   type LinePoint,
   type PointId,
+  type TypedPoint,
 } from "../automationLane";
 import type { CurvePoint, EditCommand, ProjectView, Tick, TrackId } from "../bridge";
 import { gridPoint, type TimeAxis } from "./geometry";
+import { positionText, type Meter } from "./noteText";
+import { PointMenu, SetPointValue, type MenuAt } from "./PointMenu";
 import { anyWayFrom, usePointerDrag } from "./pointerDrag";
 
 export const LANE_HEIGHT = 48;
@@ -60,6 +65,15 @@ interface PointDragged extends PointHeld {
   dragging: Dragging;
 }
 
+interface PointAsked extends PointHeld {
+  at: MenuAt;
+  asking: "menu" | "value";
+}
+
+const MENU_KEYS = (event: React.KeyboardEvent) => event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
+
+const FIRST_PRESS_OF_A_SERIES = 1;
+
 const isHeld = (held: PointHeld | null, setting: LaneSetting, point: PointId) =>
   held?.setting === setting && held.tick === point.tick && held.which === point.which;
 
@@ -67,6 +81,9 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   const [selected, setSelected] = useState<PointHeld | null>(null);
   const [dragged, setDragged] = useState<PointDragged | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [asked, setAsked] = useState<PointAsked | null>(null);
+  const [valueRefusal, setValueRefusal] = useState<string | null>(null);
+  const firstPress = useRef<PointHeld | null>(null);
   const focusWanted = useRef(false);
   const lanesRef = useRef<HTMLDivElement>(null);
   const followPointer = usePointerDrag();
@@ -106,6 +123,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
 
   function pressLane(setting: LaneSetting, event: React.MouseEvent<HTMLDivElement>) {
     if (event.button !== 0 || event.target !== event.currentTarget.querySelector(".automation-lane-area")) return;
+    firstPress.current = null;
     event.preventDefault();
     const at = pressedAt(event.currentTarget, event, LANES[setting]);
     if (at) sendAndFollow(setting, pointAdded(curveOf(setting).curve, at.tick, at.value, project));
@@ -126,8 +144,42 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     event.stopPropagation();
     event.currentTarget.focus();
     choose(setting, point);
+    if (event.detail <= FIRST_PRESS_OF_A_SERIES) firstPress.current = { setting, tick: point.tick, which: point.which };
     const row = event.currentTarget.closest("[data-lane]");
-    if (row) followDrag(row, setting, point, event.clientX, event.clientY);
+    if (row) followDrag(row, setting, point, event.clientX, event.clientY, event.altKey);
+  }
+
+  function doubleClickPoint(setting: LaneSetting, point: LanePoint) {
+    if (isHeld(firstPress.current, setting, point)) send(setting, pointDeleted(point));
+    firstPress.current = null;
+  }
+
+  function openMenu(setting: LaneSetting, point: LanePoint, at: MenuAt) {
+    setValueRefusal(null);
+    setAsked({ setting, tick: point.tick, which: point.which, at, asking: "menu" });
+  }
+
+  function closeAsked(backToThePoint: boolean) {
+    if (asked && backToThePoint) {
+      focusWanted.current = true;
+      setSelected({ setting: asked.setting, tick: asked.tick, which: asked.which });
+    }
+    setAsked(null);
+  }
+
+  function deleteAsked() {
+    if (asked) send(asked.setting, pointDeleted(asked));
+    setAsked(null);
+  }
+
+  function setAskedValue(typed: TypedPoint) {
+    if (!asked) return;
+    const { curve } = curveOf(asked.setting);
+    const edit = pointSet(curve, asked, typed, { kind: LANES[asked.setting], lengthTicks: project.lengthTicks, meter: project });
+    if (edit?.type === "refused") return setValueRefusal(edit.words);
+    setAsked(null);
+    if (!edit) return closeAsked(true);
+    sendAndFollow(asked.setting, edit);
   }
 
   function draggedTo(row: Element, setting: LaneSetting, from: PointId, pointer: MouseEvent): Dragging | null {
@@ -137,7 +189,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     return pointDragged(curveOf(setting).curve, from, gridPoint(pointer, row, gutter), view);
   }
 
-  function followDrag(row: Element, setting: LaneSetting, point: LanePoint, originX: number, originY: number) {
+  function followDrag(row: Element, setting: LaneSetting, point: LanePoint, originX: number, originY: number, optionHeld: boolean) {
     const from = { tick: point.tick, which: point.which };
     followPointer(anyWayFrom(originX, originY), {
       onDrag(pointer) {
@@ -151,11 +203,20 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
         const { dragged } = dragPreview(curve, from, dragging);
         send(setting, dragDropped(curve, from, dragging, project), { setting, tick: dragged.tick, which: dragged.which });
       },
+      onStill() {
+        if (optionHeld) send(setting, pointDeleted(from));
+      },
       onEnd: () => setDragged(null),
     });
   }
 
   function keyOnPoint(setting: LaneSetting, point: LanePoint, event: React.KeyboardEvent<HTMLDivElement>) {
+    if (MENU_KEYS(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      const { right, bottom } = event.currentTarget.getBoundingClientRect();
+      return openMenu(setting, point, { x: right, y: bottom });
+    }
     const { curve } = curveOf(setting);
     const edit = pointNudged(curve, point, { key: event.key, shift: event.shiftKey }, { grid, kind: LANES[setting], lengthTicks: project.lengthTicks, meter: project });
     if (!edit && !event.key.startsWith("Arrow")) return;
@@ -208,7 +269,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
               data-lane={setting}
               role="group"
               aria-label={`${kind.name} lane`}
-              title={`${kind.name} lane: click to add a point, drag one to move it up to its neighbours (hold Option not to snap; dropped onto a neighbour, it replaces it), Delete removes the chosen one. Enter adds one at the playhead.`}
+              title={`${kind.name} lane: click to add a point, drag one to move it up to its neighbours (hold Option not to snap; dropped onto a neighbour, it replaces it). To delete a point, double-click it, Option-click it, right-click it for Delete point (or Set value… to type it), or press Delete on the chosen one. Enter adds one at the playhead.`}
               tabIndex={0}
               className="automation-lane"
               onMouseDown={(event) => pressLane(setting, event)}
@@ -244,6 +305,11 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
                         className="automation-lane-point"
                         onMouseDown={(event) => pressPoint(setting, point, event)}
                         onKeyDown={(event) => keyOnPoint(setting, point, event)}
+                        onDoubleClick={() => doubleClickPoint(setting, point)}
+                        onContextMenu={(event) => {
+                          event.preventDefault();
+                          openMenu(setting, point, { x: event.clientX, y: event.clientY });
+                        }}
                         onFocus={() => choose(setting, point)}
                         style={dotBox(dot)}
                       />
@@ -268,6 +334,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
             </div>
           );
         })}
+      {asked && <AskedAboutPoint asked={asked} curve={curveOf(asked.setting).curve} meter={project} refusal={valueRefusal} onDelete={deleteAsked} onAskValue={() => setAsked({ ...asked, asking: "value" })} onSet={setAskedValue} onClose={() => closeAsked(true)} />}
       {refusal && (
         <p role="status" aria-label="Automation lane refused" className="automation-lane-refusal small" style={{ margin: 0, paddingLeft: gutter }}>
           {refusal}
@@ -304,4 +371,25 @@ function DragReadout({ at, words }: { at: LinePoint; words: string }) {
       {words}
     </div>
   );
+}
+
+interface AskedAboutPointProps {
+  asked: PointAsked;
+  curve: Curve;
+  meter: Meter;
+  refusal: string | null;
+  onDelete(): void;
+  onAskValue(): void;
+  onSet(typed: TypedPoint): void;
+  onClose(): void;
+}
+
+function AskedAboutPoint({ asked, curve, meter, refusal, onDelete, onAskValue, onSet, onClose }: AskedAboutPointProps) {
+  const kind = LANES[asked.setting];
+  const point = lanePoints(curve).find((each) => each.tick === asked.tick && each.which === asked.which);
+  if (!point) return null;
+  const words = pointWords(point, kind, meter);
+  if (asked.asking === "menu") return <PointMenu at={asked.at} words={words} onDelete={onDelete} onSetValue={onAskValue} onClose={onClose} />;
+  const start = { value: kind.reads(point.value), position: positionText(point.tick, meter) };
+  return <SetPointValue at={asked.at} name={`Set the ${words.charAt(0).toLowerCase()}${words.slice(1)}`} start={start} refusal={refusal} onSet={onSet} onClose={onClose} />;
 }

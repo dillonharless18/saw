@@ -16,7 +16,9 @@ import {
   movedAs,
   pointAtPlayhead,
   pointAdded,
+  pointDeleted,
   pointMoved,
+  pointSet,
   pointNudged,
   pointWords,
   valueAtY,
@@ -327,5 +329,72 @@ describe("showing and hiding lanes", () => {
   it("shows a hidden lane in its place among the shown ones and hides a shown one, leaving the others", () => {
     expect(lanesToggled(["volume", "masterVolume"], "pan")).toEqual(["volume", "pan", "masterVolume"]);
     expect(lanesToggled(["volume", "pan"], "volume")).toEqual(["pan"]);
+  });
+});
+
+describe("typing a lane's value", () => {
+  it("reads back what the lane shows, with or without its percent sign", () => {
+    expect(["50%", "50", " 7.5 % "].map(LANES.volume.typed)).toEqual([0.5, 0.5, 0.075]);
+    expect(["40%", "40"].map(LANES.reverbSend.typed)).toEqual([40, 40]);
+    expect(LANES.masterVolume.typed("100%")).toBe(100);
+  });
+
+  it("reads pan as L, R or C, or as a signed number", () => {
+    expect(["L20", "r35", "C", "-20", "15"].map(LANES.pan.typed)).toEqual([-20, 35, 0, -20, 15]);
+  });
+
+  it("reads nothing from what isn't a value", () => {
+    expect(["", "loud", "5%5", "L"].map(LANES.volume.typed)).toEqual([null, null, null, null]);
+    expect(["X20", "L-5", ""].map(LANES.pan.typed)).toEqual([null, null, null]);
+  });
+});
+
+describe("a point set to a typed value and position", () => {
+  const room = { kind: LANES.volume, meter, lengthTicks: LENGTH };
+
+  it("moves the point to the value and position typed, as one edit", () => {
+    expect(pointSet(curve, first(BAR), { value: "40%", position: "4.2" }, room)).toEqual({
+      type: "move",
+      fromTick: BAR,
+      fromWhich: "first",
+      tick: 3 * BAR + BEAT,
+      value: 0.4,
+    });
+  });
+
+  it("puts a value between steps on the lane's step", () => {
+    expect(pointSet(curve, first(BAR), { value: "40.4", position: "2" }, room)).toMatchObject({ value: 0.4 });
+  });
+
+  it("sends nothing when nothing changed", () => {
+    expect(pointSet(curve, first(BAR), { value: "25%", position: "2.1.000" }, room)).toBeNull();
+  });
+
+  it("refuses a value out of the lane's range, saying the range in the lane's words", () => {
+    expect(pointSet(curve, first(BAR), { value: "120%", position: "2" }, room)).toEqual({ type: "refused", words: "Volume takes 0% to 100%." });
+    expect(pointSet(curve, first(BAR), { value: "R120", position: "2" }, { ...room, kind: LANES.pan })).toEqual({ type: "refused", words: "Pan takes L100 to R100." });
+  });
+
+  it("refuses what isn't a value, in words", () => {
+    expect(pointSet(curve, first(BAR), { value: "loud", position: "2" }, room)).toEqual({
+      type: "refused",
+      words: "\u201cloud\u201d isn't a volume value. Volume takes 0% to 100%.",
+    });
+  });
+
+  it("refuses a position out of range, in words", () => {
+    expect(pointSet(curve, first(BAR), { value: "25%", position: "12" }, room)).toEqual({ type: "refused", words: "The song ends at 9.1.000." });
+    expect(pointSet(curve, first(BAR), { value: "25%", position: "2.7" }, room)).toEqual({ type: "refused", words: "A bar has beats 1 to 4." });
+  });
+
+  it("refuses a moment that already holds two points, as a drag or nudge does", () => {
+    expect(pointSet(jump, first(0), { value: "50%", position: "2" }, room)).toEqual(refusedAtBar2);
+  });
+});
+
+describe("a point deleted", () => {
+  it("is the delete edit for that point, either side of a jump", () => {
+    expect(pointDeleted(first(BAR))).toEqual({ type: "delete", tick: BAR, which: "first" });
+    expect(pointDeleted(second(BAR))).toEqual({ type: "delete", tick: BAR, which: "second" });
   });
 });

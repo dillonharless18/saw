@@ -35,6 +35,28 @@ export function positionText(tick: number, meter: Meter): string {
   return `${barOf(tick, meter)}.${beat}.${String(inBeat).padStart(3, "0")}`;
 }
 
+export type PositionTyped = { tick: number } | { refused: string };
+
+const POSITION_TYPED = /^(\d+)(?:\.(\d+)(?:\.(\d+))?)?$/;
+
+const typedPart = (part: string | undefined, absent: number) => (part === undefined ? absent : Number(part));
+
+function placeInMeter(bar: number, beat: number, inBeat: number, meter: Meter): PositionTyped {
+  const beatsPerBar = meter.ticksPerBar / meter.ticksPerBeat;
+  if (bar < 1) return { refused: "Bars start at 1." };
+  if (beat < 1 || beat > beatsPerBar) return { refused: `A bar has beats 1 to ${beatsPerBar}.` };
+  if (inBeat >= meter.ticksPerBeat) return { refused: `A beat has ticks 000 to ${meter.ticksPerBeat - 1}.` };
+  return { tick: (bar - 1) * meter.ticksPerBar + (beat - 1) * meter.ticksPerBeat + inBeat };
+}
+
+export function positionTyped(text: string, meter: Meter, lengthTicks: number): PositionTyped {
+  const parts = POSITION_TYPED.exec(text.trim());
+  if (!parts) return { refused: `\u201c${text.trim()}\u201d isn't a position: type bar.beat.tick, like 3.2.000.` };
+  const placed = placeInMeter(Number(parts[1]), typedPart(parts[2], 1), typedPart(parts[3], 0), meter);
+  if ("tick" in placed && placed.tick > lengthTicks) return { refused: `The song ends at ${positionText(lengthTicks, meter)}.` };
+  return placed;
+}
+
 export function noteText(
   note: NoteLike,
   meter: Meter,

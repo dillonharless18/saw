@@ -5,6 +5,7 @@ export const DRAG_START_PX = 3;
 export interface PointerDrag {
   onDrag(pointer: MouseEvent): void;
   onDrop(pointer: MouseEvent): void;
+  onStill?(pointer: MouseEvent): void;
   onEnd(): void;
 }
 
@@ -34,6 +35,7 @@ export function usePointerDrag(dragUnderway: { current: boolean } = { current: f
       const dropped = draggingAt(pointer);
       stopGesture.current();
       if (dropped) drag.onDrop(pointer);
+      else drag.onStill?.(pointer);
     }
     function onKey(event: KeyboardEvent) {
       if (event.key !== "Escape") return;

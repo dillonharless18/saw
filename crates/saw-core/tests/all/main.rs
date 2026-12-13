@@ -19,6 +19,7 @@ mod claudes_sound_settings;
 mod clips_cut;
 mod clips_shown;
 mod instant_jumps;
+mod selected_points;
 mod sound_menus;
 mod sound_settings;
 mod commands;

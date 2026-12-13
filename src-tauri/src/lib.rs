@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use saw_core::{
-    Automated, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, CountInSwitch, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
+    Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, CountInSwitch, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, Which, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -858,7 +858,26 @@ enum CurveEditDto {
     Move { from_tick: u64, from_which: WhichDto, tick: u64, value: f32 },
     MoveOnto { from_tick: u64, from_which: WhichDto, onto_tick: u64, onto_which: WhichDto, value: f32 },
     Delete { tick: u64, which: WhichDto },
+    MoveSeveral { points: Vec<PointNamedDto>, by_ticks: i64, by_value: f32 },
+    DeleteSeveral { points: Vec<PointNamedDto> },
+    Write { points: Vec<CurvePointDto> },
     Clear,
+}
+
+#[derive(Deserialize)]
+struct PointNamedDto {
+    tick: u64,
+    which: WhichDto,
+}
+
+#[derive(Deserialize)]
+struct CurvePointDto {
+    tick: u64,
+    value: f32,
+}
+
+fn named(points: Vec<PointNamedDto>) -> Vec<(u64, Which)> {
+    points.into_iter().map(|point| (point.tick, point.which.into())).collect()
 }
 
 #[derive(Deserialize)]
@@ -886,6 +905,9 @@ impl From<CurveEditDto> for CurveEdit {
                 CurveEdit::MoveOnto { from_tick, from_which: from_which.into(), onto_tick, onto_which: onto_which.into(), value }
             }
             CurveEditDto::Delete { tick, which } => CurveEdit::Delete { tick, which: which.into() },
+            CurveEditDto::MoveSeveral { points, by_ticks, by_value } => CurveEdit::MoveSeveral { points: named(points), by_ticks, by_value },
+            CurveEditDto::DeleteSeveral { points } => CurveEdit::DeleteSeveral { points: named(points) },
+            CurveEditDto::Write { points } => CurveEdit::Write { points: points.into_iter().map(|point| AutomationPoint { tick: point.tick, value: point.value }).collect() },
             CurveEditDto::Clear => CurveEdit::Clear,
         }
     }
@@ -2178,6 +2200,24 @@ mod tests {
         assert_eq!(
             curve(r#"{"setting":"reverbSend","trackId":2}"#, r#"{"type":"delete","tick":960,"which":"first"}"#),
             Ok(Command::EditCurve { of: Automated::ReverbSend(TrackId(2)), edit: CurveEdit::Delete { tick: 960, which: Which::First } })
+        );
+        assert_eq!(
+            curve(volume, r#"{"type":"moveSeveral","points":[{"tick":0,"which":"first"},{"tick":480,"which":"second"}],"byTicks":-240,"byValue":0.125}"#),
+            Ok(Command::EditCurve {
+                of: Automated::Volume(TrackId(2)),
+                edit: CurveEdit::MoveSeveral { points: vec![(0, Which::First), (480, Which::Second)], by_ticks: -240, by_value: 0.125 }
+            })
+        );
+        assert_eq!(
+            curve(volume, r#"{"type":"deleteSeveral","points":[{"tick":960,"which":"first"}]}"#),
+            Ok(Command::EditCurve { of: Automated::Volume(TrackId(2)), edit: CurveEdit::DeleteSeveral { points: vec![(960, Which::First)] } })
+        );
+        assert_eq!(
+            curve(volume, r#"{"type":"write","points":[{"tick":960,"value":0.5},{"tick":1920,"value":0.25}]}"#),
+            Ok(Command::EditCurve {
+                of: Automated::Volume(TrackId(2)),
+                edit: CurveEdit::Write { points: vec![AutomationPoint { tick: 960, value: 0.5 }, AutomationPoint { tick: 1920, value: 0.25 }] }
+            })
         );
         assert_eq!(
             curve(r#"{"setting":"masterVolume"}"#, r#"{"type":"clear"}"#),

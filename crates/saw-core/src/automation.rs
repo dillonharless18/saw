@@ -59,6 +59,8 @@ pub enum CurveEdit {
     Move { from_tick: u64, from_which: Which, tick: u64, value: f32 },
     MoveOnto { from_tick: u64, from_which: Which, onto_tick: u64, onto_which: Which, value: f32 },
     Delete { tick: u64, which: Which },
+    MoveSeveral { points: Vec<(u64, Which)>, by_ticks: i64, by_value: f32 },
+    DeleteSeveral { points: Vec<(u64, Which)> },
     Clear,
     Write { points: Vec<AutomationPoint> },
     Restore { points: Vec<AutomationPoint> },
@@ -80,6 +82,7 @@ pub enum CurveRefusal {
     NotANumber,
     OutOfRange { tick: u64, of: Automated },
     PastReach { tick: u64 },
+    BeforeTheStart,
     ThreeAtOnce { tick: u64 },
     NoPointAt { tick: u64, which: Which },
     OutOfOrder { tick: u64 },
@@ -97,6 +100,7 @@ impl std::fmt::Display for CurveRefusal {
             CurveRefusal::PastReach { tick } => {
                 write!(f, "tick {tick} is past the last tick a point can be at, {MAX_AUTOMATION_TICK}")
             }
+            CurveRefusal::BeforeTheStart => f.write_str("a point can't move before the start of the song"),
             CurveRefusal::ThreeAtOnce { tick } => write!(f, "tick {tick} already holds two points, the most one moment can hold"),
             CurveRefusal::NoPointAt { tick, which: Which::First } => write!(f, "there is no point at tick {tick}"),
             CurveRefusal::NoPointAt { tick, which: Which::Second } => write!(f, "there is no second point at tick {tick}"),
@@ -159,6 +163,8 @@ impl Curve {
                     .with_point_added(AutomationPoint { tick: onto_tick, value }, arriving, of)
             }
             CurveEdit::Delete { tick, which } => self.without_point(tick, which),
+            CurveEdit::MoveSeveral { points, by_ticks, by_value } => self.with_points_moved(&points, by_ticks, by_value, of),
+            CurveEdit::DeleteSeveral { points } => self.without_points(&points),
             CurveEdit::Clear => Ok(Curve::EMPTY),
             CurveEdit::Write { points } => self.written_over(Curve::checked(points, of)?, of),
             CurveEdit::Restore { points } => Curve::checked(points, of),
@@ -172,6 +178,22 @@ impl Curve {
         let before = self.points.iter().take_while(|point| point.tick < first.tick);
         let after = self.points.iter().skip_while(|point| point.tick <= last.tick);
         Curve::checked(before.chain(&written.points).chain(after).copied().collect(), of)
+    }
+
+    fn with_points_moved(&self, named: &[(u64, Which)], by_ticks: i64, by_value: f32, of: Automated) -> Result<Curve, CurveRefusal> {
+        let mut moving = vec![false; self.points.len()];
+        for place in self.places_of(named)? {
+            moving[place] = true;
+        }
+        let arriving = Arrival::when_moved_by(by_ticks);
+        let mut points = self
+            .points
+            .iter()
+            .zip(moving)
+            .map(|(&point, moves)| if moves { Ok((moved_by(point, by_ticks, by_value, of)?, arriving)) } else { Ok((point, Arrival::Staying)) })
+            .collect::<Result<Vec<_>, CurveRefusal>>()?;
+        points.sort_by_key(|&(point, arrival)| (point.tick, arrival));
+        Curve::checked(points.into_iter().map(|(point, _)| point).collect(), of)
     }
 
     fn with_point_added(&self, point: AutomationPoint, arriving: Arriving, of: Automated) -> Result<Curve, CurveRefusal> {
@@ -190,14 +212,19 @@ impl Curve {
     }
 
     fn without_points(&self, named: &[(u64, Which)]) -> Result<Curve, CurveRefusal> {
-        let mut places = named.iter().map(|&(tick, which)| self.place_of(tick, which)).collect::<Result<Vec<_>, _>>()?;
-        places.sort_unstable();
-        places.dedup();
+        let places = self.places_of(named)?;
         let mut points = self.points.clone();
         for place in places.into_iter().rev() {
             points.remove(place);
         }
         Ok(Curve { points })
+    }
+
+    fn places_of(&self, named: &[(u64, Which)]) -> Result<Vec<usize>, CurveRefusal> {
+        let mut places = named.iter().map(|&(tick, which)| self.place_of(tick, which)).collect::<Result<Vec<_>, _>>()?;
+        places.sort_unstable();
+        places.dedup();
+        Ok(places)
     }
 
     fn place_of(&self, tick: u64, which: Which) -> Result<usize, CurveRefusal> {
@@ -232,6 +259,28 @@ impl Arriving {
             _ => Arriving::Last,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Arrival {
+    FromTheLeft,
+    Staying,
+    FromTheRight,
+}
+
+impl Arrival {
+    fn when_moved_by(by_ticks: i64) -> Arrival {
+        match by_ticks.cmp(&0) {
+            std::cmp::Ordering::Greater => Arrival::FromTheLeft,
+            std::cmp::Ordering::Equal => Arrival::Staying,
+            std::cmp::Ordering::Less => Arrival::FromTheRight,
+        }
+    }
+}
+
+fn moved_by(point: AutomationPoint, by_ticks: i64, by_value: f32, of: Automated) -> Result<AutomationPoint, CurveRefusal> {
+    let tick = point.tick.checked_add_signed(by_ticks).ok_or(CurveRefusal::BeforeTheStart)?;
+    held_to(AutomationPoint { tick, value: point.value + by_value }, of)
 }
 
 fn ramped(from: AutomationPoint, to: AutomationPoint, tick: u64) -> f32 {

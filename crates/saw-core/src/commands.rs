@@ -1623,9 +1623,9 @@ impl Project {
             return Err(self.starts_past_the_end(to.start));
         }
         let on = &self.tracks[self.track_index(track)?];
-        let (offset_ticks, notes_later_by) = start_within_what_it_plays(from, to.start);
+        let (offset_ticks, earlier_by) = start_within_what_it_plays(from, to.start);
         let (_, clip) = self.place_and_clip(from.clip);
-        let shifted = clip.with_notes_later_by(notes_later_by).ok_or_else(|| self.starts_before_its_audio_refused(on, from))?;
+        let shifted = clip.started_earlier_by(earlier_by).ok_or_else(|| self.starts_before_its_audio_refused(on, from))?;
         if let Some(reach) = self.end_its_audio_reaches(from).filter(|reach| to.end > played.end && to.end > *reach) {
             return Err(self.past_its_audio_refused(on, from, reach));
         }

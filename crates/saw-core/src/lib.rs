@@ -271,7 +271,7 @@ impl Clip {
         }
     }
 
-    pub(crate) fn with_notes_later_by(&self, ticks: u64) -> Option<Clip> {
+    pub(crate) fn started_earlier_by(&self, ticks: u64) -> Option<Clip> {
         if ticks > 0 && !self.can_shift_what_it_plays() {
             return None;
         }

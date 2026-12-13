@@ -137,7 +137,11 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     firstPress.current = null;
     if (secondPressAfterAPoint) return;
     event.preventDefault();
-    const at = pressedAt(event.currentTarget, event, LANES[setting]);
+    addPointAt(event.currentTarget, setting, event);
+  }
+
+  function addPointAt(row: Element, setting: LaneSetting, pointer: { clientX: number; clientY: number; altKey: boolean }) {
+    const at = pressedAt(row, pointer, LANES[setting]);
     if (at) sendAndFollow(setting, pointAdded(curveOf(setting).curve, at.tick, at.value, project));
   }
 

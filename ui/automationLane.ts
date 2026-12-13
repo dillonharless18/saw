@@ -1,5 +1,5 @@
 import { curveValueAt, type Curve } from "./automation";
-import type { Automated, CurvePoint, CurveEdit, ProjectView, Tick, TrackId } from "./bridge";
+import type { Automated, CurvePoint, CurveEdit, ProjectView, Tick, TrackId, Which } from "./bridge";
 import { panInWords } from "./pan";
 import { clamp } from "./pianoRoll/extent";
 import { xToTick, tickToX, type TimeAxis } from "./pianoRoll/geometry";
@@ -83,22 +83,67 @@ export function laneTick(x: number, axis: TimeAxis, grid: number, free: boolean,
   return clamp(free ? Math.round(tick) : snapNearest(tick, grid), 0, lengthTicks);
 }
 
-const holdsAPoint = (curve: Curve, tick: Tick) => curve.some((point) => point.tick === tick);
+export type JumpSide = "before" | "after";
 
-export function pointAdded(curve: Curve, tick: Tick, value: number): CurveEdit | null {
-  return holdsAPoint(curve, tick) ? null : { type: "add", tick, value };
+export interface PointId {
+  tick: Tick;
+  which: Which;
 }
 
+export interface LanePoint extends CurvePoint, PointId {
+  jump: JumpSide | null;
+}
+
+export const MOST_POINTS_AT_ONCE = 2;
+
+export function lanePoints(curve: Curve): LanePoint[] {
+  return curve.map((point, place) => {
+    const after = curve[place - 1]?.tick === point.tick;
+    const before = curve[place + 1]?.tick === point.tick;
+    return { ...point, which: after ? "second" : "first", jump: after ? "after" : before ? "before" : null };
+  });
+}
+
+const pointsAt = (curve: Curve, tick: Tick) => curve.filter((point) => point.tick === tick).length;
+
+const placeOf = (curve: Curve, { tick, which }: PointId) => {
+  const first = curve.findIndex((point) => point.tick === tick);
+  const place = which === "first" ? first : first + 1;
+  return first === -1 || curve[place]?.tick !== tick ? -1 : place;
+};
+
+export const holdsTwo = (curve: Curve, tick: Tick) => pointsAt(curve, tick) >= MOST_POINTS_AT_ONCE;
+
+export function twoAtOnceWords(tick: Tick, meter: Meter): string {
+  return `${positionText(tick, meter)} already holds two points, the most one moment can hold.`;
+}
+
+export function pointAdded(curve: Curve, tick: Tick, value: number): CurveEdit | null {
+  return holdsTwo(curve, tick) ? null : { type: "add", tick, value };
+}
+
+export function addedAs(curve: Curve, tick: Tick): PointId {
+  return { tick, which: pointsAt(curve, tick) === 0 ? "first" : "second" };
+}
+
+export function movedAs(curve: Curve, from: PointId, tick: Tick): PointId {
+  const othersThere = pointsAt(curve, tick) - (tick === from.tick ? 1 : 0);
+  if (othersThere === 0 || from.tick < tick) return { tick, which: "first" };
+  return { tick, which: from.tick > tick ? "second" : from.which };
+}
+
+export const playheadPointTick = (playheadTick: Tick, lengthTicks: Tick): Tick => Math.round(clamp(playheadTick, 0, lengthTicks));
+
 export function pointAtPlayhead({ curve, own }: Lane, playheadTick: Tick, lengthTicks: Tick): CurveEdit | null {
-  const tick = Math.round(clamp(playheadTick, 0, lengthTicks));
+  const tick = playheadPointTick(playheadTick, lengthTicks);
   return pointAdded(curve, tick, curveValueAt(curve, tick) ?? own);
 }
 
-export function pointMoved(curve: Curve, fromTick: Tick, tick: Tick, value: number): CurveEdit | null {
-  const from = curve.find((point) => point.tick === fromTick);
-  if (!from || (tick === fromTick && value === from.value)) return null;
-  if (tick !== fromTick && holdsAPoint(curve, tick)) return null;
-  return { type: "move", fromTick, tick, value };
+export function pointMoved(curve: Curve, from: PointId, tick: Tick, value: number): CurveEdit | null {
+  const place = placeOf(curve, from);
+  if (place === -1 || (tick === from.tick && value === curve[place].value)) return null;
+  if (tick !== from.tick && holdsTwo(curve, tick)) return null;
+  return { type: "move", fromTick: from.tick, fromWhich: from.which, tick, value };
 }
 
 export interface PointKey {
@@ -114,25 +159,32 @@ export interface NudgeRoom {
 
 const STEPS_WITH_SHIFT = 10;
 
-export function pointNudged(curve: Curve, point: CurvePoint, { key, shift }: PointKey, { grid, kind, lengthTicks }: NudgeRoom): CurveEdit | null {
-  if (key === "Delete" || key === "Backspace") return { type: "delete", tick: point.tick };
+export function pointNudged(curve: Curve, point: CurvePoint & PointId, { key, shift }: PointKey, { grid, kind, lengthTicks }: NudgeRoom): CurveEdit | null {
+  if (key === "Delete" || key === "Backspace") return { type: "delete", tick: point.tick, which: point.which };
   const steps = shift ? STEPS_WITH_SHIFT : 1;
   const sideways = { ArrowLeft: -grid, ArrowRight: grid }[key];
   if (sideways !== undefined) {
     const tick = point.tick + sideways;
-    return tick < 0 || tick > lengthTicks ? null : pointMoved(curve, point.tick, tick, point.value);
+    return tick < 0 || tick > lengthTicks ? null : pointMoved(curve, point, tick, point.value);
   }
   const upwards = { ArrowUp: 1, ArrowDown: -1 }[key];
   if (upwards === undefined) return null;
-  return pointMoved(curve, point.tick, point.tick, valueFixed(point.value + upwards * steps * kind.step, kind));
+  return pointMoved(curve, point, point.tick, valueFixed(point.value + upwards * steps * kind.step, kind));
 }
 
-export function pointWords(point: CurvePoint, kind: LaneKind, meter: Meter): string {
-  return `${kind.name} point at ${positionText(point.tick, meter)}: ${kind.reads(point.value)}`;
+const JUMP_WORDS: Readonly<Record<JumpSide, string>> = { before: ", before the jump", after: ", after the jump" };
+
+export function pointWords(point: CurvePoint & { jump?: JumpSide | null }, kind: LaneKind, meter: Meter): string {
+  const jump = point.jump ? JUMP_WORDS[point.jump] : "";
+  return `${kind.name} point at ${positionText(point.tick, meter)}${jump}: ${kind.reads(point.value)}`;
 }
 
-export function withPointAt(curve: Curve, fromTick: Tick, to: CurvePoint): CurvePoint[] {
-  return [...curve.filter((point) => point.tick !== fromTick && point.tick !== to.tick), to].sort((a, b) => a.tick - b.tick);
+export function withPointAt(curve: Curve, from: PointId, to: CurvePoint): CurvePoint[] {
+  const { which } = movedAs(curve, from, to.tick);
+  const dragged = placeOf(curve, from);
+  const others = curve.filter((_, place) => place !== dragged);
+  const ahead = others.filter((point) => point.tick < to.tick || (point.tick === to.tick && which === "second"));
+  return [...ahead, to, ...others.slice(ahead.length)];
 }
 
 export function lanesToggled(shown: readonly LaneSetting[], setting: LaneSetting): LaneSetting[] {

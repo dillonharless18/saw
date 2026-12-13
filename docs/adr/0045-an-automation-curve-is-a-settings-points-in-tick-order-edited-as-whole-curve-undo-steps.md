@@ -22,29 +22,40 @@ the lanes (05) drag points, and Claude (06) writes and clears curves.
   `Track.volume`, not the level heard), -100 to 100 for pan, 0 to 100 for
   a send and for the master volume. Values are `f32`, not rounded, since a
   ramp passes through fractions anyway.
-- **Points are in strictly rising tick order, one per tick,** so a point is
-  named by its tick and needs no id. A sudden change is two points a tick
-  apart.
+- **Points are in rising tick order, and a moment holds at most two,** an
+  instant jump (automation-editing ticket 01, 2026-12-12; this replaces
+  "one per tick"). A point needs no id: it is named by its tick and, at a
+  jump, which of the two it is (`Which::First` or `Second`; a lone point is
+  the first). Adding where one point stands makes the second; a third is
+  refused. A point moved onto a lone point lands on the side it came from,
+  so points never pass each other at a moment.
 - **The value at a tick is a pure function of the curve,**
   `Curve::value_at`: none with no points, so the setting itself applies;
   the first point's value before it, the last's after it, and a straight
-  line between neighbours.
+  line between neighbours. At a jump the curve holds the first point's
+  value up to the moment and **the second point's value is heard at the
+  moment itself**. The engine reads its frame curve the same way, and its
+  strips glide each level change over 10 ms, so a jump is heard as fast as
+  a level can change without a click.
 - **Edits are one command, `EditCurve { of, edit }`,** where `CurveEdit` is
-  add, move, delete, clear or restore, and `Curve::edited` is the pure
+  add, move, delete, clear, write or restore (move and delete name their
+  point by tick and `Which`), and `Curve::edited` is the pure
   function that makes the new curve. Each edit's inverse restores the
   whole curve as it was, so undo of a move that re-orders points is exact
   without working out where each point went. Curves are small, so this
   costs the history little.
 - **A value past its setting's range is held at the edge,** as a drag past
   a lane's top lands at the top. A value that is not a number, a tick past
-  the furthest a project reaches, a point where one already is, a point
+  the furthest a project reaches, a third point at one moment, a point
   that isn't there, and a curve of more than 10,000 points are refused.
 - **Curve edits are always undo steps** and leave the notes alone, so an
   open proposal stays open through them. This differs from a plain mix
   setting, which the mixer may keep outside undo.
 - **The file keeps each curve as a list of `{ tick, value }`,** left out
   while empty, under file version 6 (ADR 4). Opening refuses a curve whose
-  points are out of order, share a tick, lie out of range or out of reach.
+  points go back in time, hold three at one tick, lie out of range or out
+  of reach. A jump is saved as two entries with the same tick, in order,
+  so the file version did not change for it.
 
 ## Consequences
 

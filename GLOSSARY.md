@@ -149,8 +149,12 @@ A track's plugin that is not installed or does not load in its helper. The track
 _Avoid_: broken plugin, dead plugin
 
 **Automation curve**:
-How one mix setting changes over the song: a track's volume, pan or send, or the master volume. Points, each a tick and a value in the setting's own range, one per tick, joined by straight ramps and flat before the first and after the last. With no points the setting itself applies. Adding, moving or deleting a point, or clearing the curve, is one undo step.
+How one mix setting changes over the song: a track's volume, pan or send, or the master volume. Points, each a tick and a value in the setting's own range, at most two per tick (an instant jump), joined by straight ramps and flat before the first and after the last. With no points the setting itself applies. Adding, moving or deleting a point, or clearing the curve, is one undo step.
 _Avoid_: envelope, automation lane (the lane is where a curve is drawn), breakpoint
+
+**Instant jump**:
+Two points of an automation curve at one moment: the curve holds the first's value up to it and the second's from it, so the second is heard at the moment itself. On the lane the two dots are "before the jump" and "after the jump". A moment holds no third point.
+_Avoid_: step, discontinuity
 
 **Automation lane**:
 The strip under the note editor where one automation curve of the shown track (or the master volume) is drawn and edited, lined up with the bars above. Each setting has its own lane, shown or hidden on its own; which are shown is a view setting, not an undo step, and a hidden lane's curve still plays.

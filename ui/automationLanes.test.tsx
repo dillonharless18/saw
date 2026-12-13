@@ -95,8 +95,8 @@ describe("editing a lane's points by hand", () => {
     await dragPoint(point(/^Volume point at 2\.1/), from, { clientX: xOf(1.5 * BAR) + 2, clientY: 0 }, { altKey: true });
 
     const [snapped, free] = curveEdits(bridge);
-    expect(snapped).toEqual(edit(synthVolume, { type: "move", fromTick: BAR, tick: 1.5 * BAR, value: 1 }));
-    expect(free).toEqual(edit(synthVolume, { type: "move", fromTick: BAR, tick: Math.round(1.5 * BAR + 2 * TICKS_PER_PX), value: 1 }));
+    expect(snapped).toEqual(edit(synthVolume, { type: "move", fromTick: BAR, fromWhich: "first", tick: 1.5 * BAR, value: 1 }));
+    expect(free).toEqual(edit(synthVolume, { type: "move", fromTick: BAR, fromWhich: "first", tick: Math.round(1.5 * BAR + 2 * TICKS_PER_PX), value: 1 }));
   });
 
   it("deletes the point you chose with Delete, and nothing else", async () => {
@@ -110,7 +110,7 @@ describe("editing a lane's points by hand", () => {
 
     const sent = await sentDuring(bridge, () => key(chosen, "Delete"));
 
-    expect(sent).toEqual([edit(synthVolume, { type: "delete", tick: 2 * BAR })]);
+    expect(sent).toEqual([edit(synthVolume, { type: "delete", tick: 2 * BAR, which: "first" })]);
   });
 
   it("clears the lane's whole curve with its Clear button", async () => {
@@ -184,7 +184,7 @@ describe("dragging a lane's point", () => {
 
     await dragPoint(point(/^Volume point at 2\.1/), from, { clientX: from.clientX, clientY: 0 });
 
-    expect(curveEdits(bridge)).toEqual([edit(synthVolume, { type: "move", fromTick: BAR, tick: BAR, value: 1 })]);
+    expect(curveEdits(bridge)).toEqual([edit(synthVolume, { type: "move", fromTick: BAR, fromWhich: "first", tick: BAR, value: 1 })]);
   });
 });
 
@@ -273,7 +273,7 @@ describe("two shown lanes", () => {
 
     expect(curveEdits(bridge)).toEqual([
       edit({ setting: "masterVolume" }, { type: "add", tick: BAR, value: 50 }),
-      edit({ setting: "pan", trackId: SYNTH }, { type: "move", fromTick: BAR, tick: BAR, value: 1 }),
+      edit({ setting: "pan", trackId: SYNTH }, { type: "move", fromTick: BAR, fromWhich: "first", tick: BAR, value: 1 }),
     ]);
   });
 });
@@ -321,8 +321,8 @@ describe("keyboard users", () => {
     });
 
     expect(sent).toEqual([
-      edit(synthVolume, { type: "move", fromTick: BAR, tick: BAR + GRID_STEP, value: 0.5 }),
-      edit(synthVolume, { type: "move", fromTick: BAR, tick: BAR, value: 0.4 }),
+      edit(synthVolume, { type: "move", fromTick: BAR, fromWhich: "first", tick: BAR + GRID_STEP, value: 0.5 }),
+      edit(synthVolume, { type: "move", fromTick: BAR, fromWhich: "first", tick: BAR, value: 0.4 }),
     ]);
     expect(bridge.toggleCalls).toBe(0);
   });
@@ -345,5 +345,81 @@ describe("a lane edit with a proposal open", () => {
     expect(discardPrompt()).toBeNull();
     expect(curveEdits(bridge)).toEqual([added]);
     expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: added }]);
+  });
+});
+
+describe("an instant jump", () => {
+  const jumpAtBar2: CurvePoint[] = [
+    { tick: BAR, value: 0 },
+    { tick: BAR, value: 1 },
+    { tick: 2 * BAR, value: 0.5 },
+  ];
+  const before = () => point(/^Volume point at 2\.1\.000, before the jump: 0%$/);
+  const after = () => point(/^Volume point at 2\.1\.000, after the jump: 100%$/);
+
+  it("is drawn as a vertical line between its two dots", async () => {
+    await renderApp(withSynth({ volumeCurve: jumpAtBar2 }));
+    await show("Volume");
+
+    const line = (lane("Volume").querySelector(".automation-lane-curve") as SVGPolylineElement).getAttribute("points") ?? "";
+    const [, bottom, top] = line.split(" ").map((pair) => pair.split(",").map(Number));
+    expect(bottom[0]).toBeCloseTo(top[0]);
+    expect([bottom[1], top[1]]).toEqual([LANE_HEIGHT, 0]);
+    expect(Number.parseFloat(before().style.left)).toBeCloseTo(Number.parseFloat(after().style.left));
+  });
+
+  it("is made by clicking where a point already is", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+
+    await press(laneArea("Volume"), { clientX: xOf(BAR) + 2, clientY: THREE_QUARTERS_UP });
+
+    expect(curveEdits(bridge)).toEqual([edit(synthVolume, { type: "add", tick: BAR, value: 0.75 })]);
+    expect(screen.queryByRole("status", { name: "Automation lane refused" })).toBeNull();
+  });
+
+  it("takes no third point, by click or by Enter, and says why", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: jumpAtBar2 }));
+    await show("Volume");
+
+    await press(laneArea("Volume"), { clientX: xOf(BAR) + 2, clientY: THREE_QUARTERS_UP });
+    await act(async () => bridge.emitPlayhead(BAR));
+    await key(lane("Volume"), "Enter");
+
+    expect(curveEdits(bridge)).toEqual([]);
+    expect(screen.getByRole("status", { name: "Automation lane refused" }).textContent).toBe("2.1.000 already holds two points, the most one moment can hold.");
+  });
+
+  it("lets keyboard users focus, nudge and delete each of its two points on its own", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: jumpAtBar2 }));
+    await show("Volume");
+
+    const sent = await sentDuring(bridge, async () => {
+      after().focus();
+      await key(after(), "ArrowDown");
+      before().focus();
+      await key(before(), "ArrowUp");
+      await key(before(), "Delete");
+      await key(after(), "Backspace");
+    });
+
+    expect(sent).toEqual([
+      edit(synthVolume, { type: "move", fromTick: BAR, fromWhich: "second", tick: BAR, value: 0.99 }),
+      edit(synthVolume, { type: "move", fromTick: BAR, fromWhich: "first", tick: BAR, value: 0.01 }),
+      edit(synthVolume, { type: "delete", tick: BAR, which: "first" }),
+      edit(synthVolume, { type: "delete", tick: BAR, which: "second" }),
+    ]);
+  });
+
+  it("keeps the nudged point chosen, not its partner", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: jumpAtBar2 }));
+    await show("Volume");
+    after().focus();
+
+    await key(after(), "ArrowDown");
+
+    expect(curveEdits(bridge)).toHaveLength(1);
+    expect(after().dataset.selected).toBe("true");
+    expect(before().dataset.selected).toBe("false");
   });
 });

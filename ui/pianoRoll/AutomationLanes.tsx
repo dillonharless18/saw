@@ -3,23 +3,30 @@ import { useEffect, useRef, useState } from "react";
 import type { Curve } from "../automation";
 import {
   LANES,
+  addedAs,
   automatedOf,
   curveLine,
   laneOf,
   laneTick,
   lanesFor,
   lanesToggled,
+  lanePoints,
+  movedAs,
+  playheadPointTick,
   pointAtPlayhead,
   pointAdded,
   pointMoved,
   pointNudged,
   pointWords,
+  twoAtOnceWords,
   valueAtY,
   withPointAt,
   yOfValue,
   type LaneKind,
+  type LanePoint,
   type LaneProject,
   type LaneSetting,
+  type PointId,
 } from "../automationLane";
 import type { CurveEdit, CurvePoint, EditCommand, ProjectView, Tick, TrackId } from "../bridge";
 import { gridPoint, tickToX, type TimeAxis } from "./geometry";
@@ -42,18 +49,21 @@ export interface AutomationLanesProps {
   onEdit(command: EditCommand): void;
 }
 
-interface PointHeld {
+interface PointHeld extends PointId {
   setting: LaneSetting;
-  tick: Tick;
 }
 
 interface PointDragged extends PointHeld {
   to: CurvePoint;
 }
 
+const isHeld = (held: PointHeld | null, setting: LaneSetting, point: PointId) =>
+  held?.setting === setting && held.tick === point.tick && held.which === point.which;
+
 export function AutomationLanes({ project, trackId, shown, onShown, viewport, gutter, grid, playheadTick, onEdit }: AutomationLanesProps) {
   const [selected, setSelected] = useState<PointHeld | null>(null);
   const [dragged, setDragged] = useState<PointDragged | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
   const focusWanted = useRef(false);
   const lanesRef = useRef<HTMLDivElement>(null);
   const followPointer = usePointerDrag();
@@ -62,7 +72,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
 
   useEffect(() => {
     if (!focusWanted.current || !selected) return;
-    const point = lanesRef.current?.querySelector<HTMLElement>(`[data-setting="${selected.setting}"][data-tick="${selected.tick}"]`);
+    const point = lanesRef.current?.querySelector<HTMLElement>(`[data-setting="${selected.setting}"][data-tick="${selected.tick}"][data-which="${selected.which}"]`);
     if (point) {
       focusWanted.current = false;
       point.focus();
@@ -75,6 +85,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   function send(setting: LaneSetting, edit: CurveEdit | null, then: PointHeld | null = null) {
     const of = automatedOf(setting, trackId);
     if (!edit || !of) return;
+    setRefusal(null);
     onEdit({ type: "editCurve", of, edit });
     if (then) {
       focusWanted.current = true;
@@ -93,52 +104,64 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     if (event.button !== 0 || event.target !== event.currentTarget.querySelector(".automation-lane-area")) return;
     event.preventDefault();
     const at = pressedAt(event.currentTarget, event, LANES[setting]);
-    if (at) send(setting, pointAdded(curveOf(setting).curve, at.tick, at.value), { setting, tick: at.tick });
+    if (at) add(setting, pointAdded(curveOf(setting).curve, at.tick, at.value), at.tick);
   }
 
-  function pressPoint(setting: LaneSetting, point: CurvePoint, event: React.MouseEvent<HTMLDivElement>) {
+  function add(setting: LaneSetting, edit: CurveEdit | null, tick: Tick) {
+    const { curve } = curveOf(setting);
+    if (!edit) return setRefusal(twoAtOnceWords(tick, project));
+    send(setting, edit, { setting, ...addedAs(curve, tick) });
+  }
+
+  function moved(setting: LaneSetting, edit: CurveEdit | null) {
+    if (edit?.type !== "move") return send(setting, edit);
+    const as = movedAs(curveOf(setting).curve, { tick: edit.fromTick, which: edit.fromWhich }, edit.tick);
+    send(setting, edit, { setting, ...as });
+  }
+
+  function pressPoint(setting: LaneSetting, point: LanePoint, event: React.MouseEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.focus();
-    setSelected({ setting, tick: point.tick });
+    setSelected({ setting, tick: point.tick, which: point.which });
     const row = event.currentTarget.closest("[data-lane]");
     if (row) followDrag(row, setting, point, event.clientX, event.clientY);
   }
 
-  function followDrag(row: Element, setting: LaneSetting, point: CurvePoint, originX: number, originY: number) {
+  function followDrag(row: Element, setting: LaneSetting, point: LanePoint, originX: number, originY: number) {
+    const from = { tick: point.tick, which: point.which };
     followPointer(anyWayFrom(originX, originY), {
       onDrag(pointer) {
         const to = pressedAt(row, pointer, LANES[setting]);
-        if (to) setDragged({ setting, tick: point.tick, to });
+        if (to) setDragged({ setting, ...from, to });
       },
       onDrop(pointer) {
         const to = pressedAt(row, pointer, LANES[setting]);
-        if (to) send(setting, pointMoved(curveOf(setting).curve, point.tick, to.tick, to.value), { setting, tick: to.tick });
+        if (to) moved(setting, pointMoved(curveOf(setting).curve, from, to.tick, to.value));
       },
       onEnd: () => setDragged(null),
     });
   }
 
-  function keyOnPoint(setting: LaneSetting, point: CurvePoint, event: React.KeyboardEvent<HTMLDivElement>) {
+  function keyOnPoint(setting: LaneSetting, point: LanePoint, event: React.KeyboardEvent<HTMLDivElement>) {
     const { curve } = curveOf(setting);
     const edit = pointNudged(curve, point, { key: event.key, shift: event.shiftKey }, { grid, kind: LANES[setting], lengthTicks: project.lengthTicks });
     if (!edit && !event.key.startsWith("Arrow")) return;
     event.preventDefault();
     event.stopPropagation();
-    send(setting, edit, edit?.type === "move" ? { setting, tick: edit.tick } : null);
+    moved(setting, edit);
   }
 
   function keyOnLane(setting: LaneSetting, event: React.KeyboardEvent<HTMLDivElement>) {
     if (event.target !== event.currentTarget || event.key !== "Enter") return;
     event.preventDefault();
     event.stopPropagation();
-    const edit = pointAtPlayhead(curveOf(setting), playheadTick, project.lengthTicks);
-    send(setting, edit, edit?.type === "add" ? { setting, tick: edit.tick } : null);
+    add(setting, pointAtPlayhead(curveOf(setting), playheadTick, project.lengthTicks), playheadPointTick(playheadTick, project.lengthTicks));
   }
 
   const shownCurve = (setting: LaneSetting, curve: Curve) =>
-    dragged?.setting === setting ? withPointAt(curve, dragged.tick, dragged.to) : curve;
+    dragged?.setting === setting ? withPointAt(curve, dragged, dragged.to) : curve;
 
   return (
     <div ref={lanesRef} role="region" aria-label="Automation lanes" className="automation-lanes">
@@ -194,19 +217,20 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
                         .join(" ")}
                     />
                   </svg>
-                  {drawn.map((point) => (
+                  {lanePoints(drawn).map((point) => (
                     <div
-                      key={point.tick}
+                      key={`${point.tick}-${point.which}`}
                       role="button"
                       tabIndex={0}
                       aria-label={pointWords(point, kind, project)}
                       data-setting={setting}
                       data-tick={point.tick}
-                      data-selected={selected?.setting === setting && selected.tick === point.tick}
+                      data-which={point.which}
+                      data-selected={isHeld(selected, setting, point)}
                       className="automation-lane-point"
                       onMouseDown={(event) => pressPoint(setting, point, event)}
                       onKeyDown={(event) => keyOnPoint(setting, point, event)}
-                      onFocus={() => setSelected({ setting, tick: point.tick })}
+                      onFocus={() => setSelected({ setting, tick: point.tick, which: point.which })}
                       style={{
                         position: "absolute",
                         width: POINT_SIZE,
@@ -233,6 +257,11 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
             </div>
           );
         })}
+      {refusal && (
+        <p role="status" aria-label="Automation lane refused" className="automation-lane-refusal small" style={{ margin: 0, paddingLeft: gutter }}>
+          {refusal}
+        </p>
+      )}
     </div>
   );
 }

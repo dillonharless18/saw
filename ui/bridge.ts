@@ -610,10 +610,12 @@ export type TrackSettingAutomated = "volume" | "pan" | "reverbSend";
 
 export type Automated = { setting: TrackSettingAutomated; trackId: TrackId } | { setting: "masterVolume" };
 
+export type Which = "first" | "second";
+
 export type CurveEdit =
   | { type: "add"; tick: Tick; value: number }
-  | { type: "move"; fromTick: Tick; tick: Tick; value: number }
-  | { type: "delete"; tick: Tick }
+  | { type: "move"; fromTick: Tick; fromWhich: Which; tick: Tick; value: number }
+  | { type: "delete"; tick: Tick; which: Which }
   | { type: "clear" };
 
 export type AddNote = Extract<EditCommand, { type: "addNote" }>;

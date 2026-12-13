@@ -71,10 +71,13 @@ export interface LinePoint {
   y: number;
 }
 
+export function dotAt(point: CurvePoint, axis: TimeAxis, kind: LaneKind, height: number): LinePoint {
+  return { x: tickToX(point.tick, axis), y: yOfValue(point.value, kind, height) };
+}
+
 export function curveLine(curve: Curve, axis: TimeAxis, kind: LaneKind, height: number): LinePoint[] {
   if (curve.length === 0) return [];
-  const at = (point: CurvePoint): LinePoint => ({ x: tickToX(point.tick, axis), y: yOfValue(point.value, kind, height) });
-  const inner = curve.map(at);
+  const inner = curve.map((point) => dotAt(point, axis, kind, height));
   return [{ x: 0, y: inner[0].y }, ...inner, { x: axis.width, y: inner[inner.length - 1].y }];
 }
 

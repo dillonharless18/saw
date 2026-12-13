@@ -6,6 +6,7 @@ import {
   addedAs,
   automatedOf,
   curveLine,
+  dotAt,
   laneOf,
   laneTick,
   lanesFor,
@@ -19,7 +20,6 @@ import {
   pointWords,
   valueAtY,
   withPointAt,
-  yOfValue,
   type LaneEdit,
   type LaneKind,
   type LanePoint,
@@ -28,7 +28,7 @@ import {
   type PointId,
 } from "../automationLane";
 import type { CurvePoint, EditCommand, ProjectView, Tick, TrackId } from "../bridge";
-import { gridPoint, tickToX, type TimeAxis } from "./geometry";
+import { gridPoint, type TimeAxis } from "./geometry";
 import { anyWayFrom, usePointerDrag } from "./pointerDrag";
 
 export const LANE_HEIGHT = 48;
@@ -214,29 +214,32 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
                         .join(" ")}
                     />
                   </svg>
-                  {lanePoints(drawn).map((point) => (
-                    <div
-                      key={`${point.tick}-${point.which}`}
-                      role="button"
-                      tabIndex={0}
-                      aria-label={pointWords(point, kind, project)}
-                      data-setting={setting}
-                      data-tick={point.tick}
-                      data-which={point.which}
-                      data-selected={isHeld(selected, setting, point)}
-                      className="automation-lane-point"
-                      onMouseDown={(event) => pressPoint(setting, point, event)}
-                      onKeyDown={(event) => keyOnPoint(setting, point, event)}
-                      onFocus={() => choose(setting, point)}
-                      style={{
-                        position: "absolute",
-                        width: POINT_SIZE,
-                        height: POINT_SIZE,
-                        left: tickToX(point.tick, viewport) - POINT_SIZE / 2,
-                        top: yOfValue(point.value, kind, LANE_HEIGHT) - POINT_SIZE / 2,
-                      }}
-                    />
-                  ))}
+                  {lanePoints(drawn).map((point) => {
+                    const dot = dotAt(point, viewport, kind, LANE_HEIGHT);
+                    return (
+                      <div
+                        key={`${point.tick}-${point.which}`}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={pointWords(point, kind, project)}
+                        data-setting={setting}
+                        data-tick={point.tick}
+                        data-which={point.which}
+                        data-selected={isHeld(selected, setting, point)}
+                        className="automation-lane-point"
+                        onMouseDown={(event) => pressPoint(setting, point, event)}
+                        onKeyDown={(event) => keyOnPoint(setting, point, event)}
+                        onFocus={() => choose(setting, point)}
+                        style={{
+                          position: "absolute",
+                          width: POINT_SIZE,
+                          height: POINT_SIZE,
+                          left: dot.x - POINT_SIZE / 2,
+                          top: dot.y - POINT_SIZE / 2,
+                        }}
+                      />
+                    );
+                  })}
                 </div>
               )}
               {curve.length > 0 && (

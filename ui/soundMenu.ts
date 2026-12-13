@@ -1,4 +1,4 @@
-import type { FoundPlugin, HandStep, PluginsView, Sound, TrackView } from "./bridge";
+import { isAudioTrack, type FoundPlugin, type HandStep, type PluginsView, type Sound, type TrackView } from "./bridge";
 
 export const RESCAN_PLUGINS = "rescan plugins";
 const PLUGIN = "plugin:";
@@ -24,6 +24,13 @@ export const pluginName = (track: Pick<TrackView, "plugin">, plugins: PluginsVie
   plugins.found.find((plugin) => plugin.id === track.plugin)?.name ?? track.plugin ?? "";
 
 export const showsPluginByName = (track: Pick<TrackView, "plugin">, soundMenus: boolean) => !soundMenus && track.plugin !== null;
+
+export type SoundLine = "audio" | "menu" | "pluginName";
+
+export function soundLineOf(track: Pick<TrackView, "sound" | "plugin">, soundMenus: boolean): SoundLine {
+  if (isAudioTrack(track)) return "audio";
+  return showsPluginByName(track, soundMenus) ? "pluginName" : "menu";
+}
 
 export const isAnotherChoice = (track: Pick<TrackView, "sound" | "plugin">, value: string) => value !== valueOf(track);
 

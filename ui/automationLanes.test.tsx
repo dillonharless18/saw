@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -249,6 +249,55 @@ describe("deleting a point with the mouse", () => {
     });
 
     expect(sent).toEqual([]);
+  });
+
+  it("deletes only once on an Option-double-click, adding nothing where the point was", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+
+    const sent = await sentDuring(bridge, async () => {
+      await press(point(/^Volume point at 2\.1/), at, { altKey: true, detail: 1 });
+      await release({ altKey: true });
+      await press(laneArea("Volume"), at, { altKey: true, detail: 2 });
+      await release({ altKey: true });
+    });
+
+    expect(sent).toEqual([deleteAtBar2]);
+  });
+
+  it("opens the menu on a Control-click, as a Mac does, without moving or deleting the point", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+    const dot = point(/^Volume point at 2\.1/);
+    const wobbled = { clientX: at.clientX + 10, clientY: at.clientY + 10 };
+
+    const sent = await sentDuring(bridge, async () => {
+      await act(async () => {
+        fireEvent.mouseDown(dot, { button: 0, ctrlKey: true, altKey: true, ...at });
+        fireEvent.contextMenu(dot, at);
+        fireEvent.mouseMove(window, { ctrlKey: true, ...wobbled });
+        fireEvent.mouseUp(window, { button: 0, ctrlKey: true, altKey: true, ...wobbled });
+      });
+    });
+
+    expect(sent).toEqual([]);
+    expect(pointMenu()).not.toBeNull();
+  });
+
+  it("closes the menu when its point goes, by undo, and doesn't bring it back", async () => {
+    const { bridge, user } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+    bridge.respondHistory = () => ({ project: withSynth({ volumeCurve: [twoPoints[1]] }), notes: [] });
+    await rightClick(point(/^Volume point at 2\.1/));
+
+    await user.keyboard("{Meta>}z{/Meta}");
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Volume point at 2\.1/ })).toBeNull());
+    expect(screen.queryByRole("menu")).toBeNull();
+    bridge.respondHistory = () => ({ project: withSynth({ volumeCurve: twoPoints }), notes: [] });
+    await user.keyboard("{Meta>}{Shift>}z{/Shift}{/Meta}");
+    await waitFor(() => expect(point(/^Volume point at 2\.1/)).toBeTruthy());
+
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("names the ways to delete in the lane's tooltip", async () => {

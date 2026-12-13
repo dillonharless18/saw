@@ -18,7 +18,10 @@ import {
   pointAdded,
   pointDeleted,
   pointMoved,
+  pointNamed,
   pointSet,
+  settingPointWords,
+  typedPointOf,
   pointNudged,
   pointWords,
   valueAtY,
@@ -396,5 +399,19 @@ describe("a point deleted", () => {
   it("is the delete edit for that point, either side of a jump", () => {
     expect(pointDeleted(first(BAR))).toEqual({ type: "delete", tick: BAR, which: "first" });
     expect(pointDeleted(second(BAR))).toEqual({ type: "delete", tick: BAR, which: "second" });
+  });
+});
+
+describe("a point named for its menu", () => {
+  it("is found by its moment and side, or not at all once gone", () => {
+    expect(pointNamed(jump, second(BAR))).toMatchObject({ tick: BAR, value: 1, jump: "after" });
+    expect(pointNamed(curve, second(BAR))).toBeUndefined();
+  });
+
+  it("starts Set value\u2026 from its own words, and names the form after it", () => {
+    const [point] = lanePoints(curve);
+    expect(typedPointOf(point, LANES.volume, meter)).toEqual({ value: "25%", position: "2.1.000" });
+    expect(settingPointWords(point, LANES.volume, meter)).toBe("Set the volume point at 2.1.000: 25%");
+    expect(settingPointWords({ ...point, value: 40 }, LANES.reverbSend, meter)).toBe("Set the reverb send point at 2.1.000: 40%");
   });
 });

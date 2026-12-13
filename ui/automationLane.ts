@@ -149,10 +149,10 @@ export interface Refused {
 
 export type LaneEdit = CurveEdit | Refused;
 
-const refusedAtOnce = (tick: Tick, meter: Meter): Refused => ({
-  type: "refused",
-  words: `${positionText(tick, meter)} already holds two points, the most one moment can hold.`,
-});
+const refused = (words: string): Refused => ({ type: "refused", words });
+
+const refusedAtOnce = (tick: Tick, meter: Meter): Refused =>
+  refused(`${positionText(tick, meter)} already holds two points, the most one moment can hold.`);
 
 export function pointAdded(curve: Curve, tick: Tick, value: number, meter: Meter): LaneEdit {
   return holdsTwo(curve, tick) ? refusedAtOnce(tick, meter) : { type: "add", tick, value };
@@ -194,8 +194,6 @@ export interface TypedPoint {
 
 export type SetRoom = Pick<NudgeRoom, "kind" | "lengthTicks" | "meter">;
 
-const refused = (words: string): Refused => ({ type: "refused", words });
-
 const rangeWords = (kind: LaneKind) => `${kind.name} takes ${kind.reads(kind.low)} to ${kind.reads(kind.high)}.`;
 
 function valueTyped(text: string, kind: LaneKind): number | Refused {
@@ -203,6 +201,14 @@ function valueTyped(text: string, kind: LaneKind): number | Refused {
   if (value === null) return refused(`\u201c${text.trim()}\u201d isn't a ${kind.name.toLowerCase()} value. ${rangeWords(kind)}`);
   return value < kind.low || value > kind.high ? refused(rangeWords(kind)) : valueFixed(value, kind);
 }
+
+export const pointNamed = (curve: Curve, { tick, which }: PointId): LanePoint | undefined =>
+  lanePoints(curve).find((point) => point.tick === tick && point.which === which);
+
+export const typedPointOf = (point: CurvePoint, kind: LaneKind, meter: Meter): TypedPoint => ({
+  value: kind.reads(point.value),
+  position: positionText(point.tick, meter),
+});
 
 export function pointSet(curve: Curve, point: PointId, typed: TypedPoint, { kind, lengthTicks, meter }: SetRoom): LaneEdit | null {
   const value = valueTyped(typed.value, kind);
@@ -256,6 +262,9 @@ export function pointWords(point: CurvePoint & { jump?: JumpSide | null }, kind:
   const jump = point.jump ? JUMP_WORDS[point.jump] : "";
   return `${kind.name} point at ${positionText(point.tick, meter)}${jump}: ${kind.reads(point.value)}`;
 }
+
+export const settingPointWords = (point: LanePoint, kind: LaneKind, meter: Meter): string =>
+  `Set the ${kind.name.toLowerCase()} ${pointWords(point, kind, meter).slice(kind.name.length + 1)}`;
 
 export interface DragView {
   axis: TimeAxis;

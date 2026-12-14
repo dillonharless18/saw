@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { curveValueAt } from "./automation";
 import { LANES, valueAtY, written, yOfValue } from "./automationLane";
 import type { CurvePoint } from "./bridge";
-import { THIN_PX, drawnOver, drawnTo, lineDrawn, strokeExtended, strokeStarted, thinned, type Stroke } from "./laneDrawing";
+import { THIN_PX, drawnOver, drawnTo, lineDrawn, shapeDrawn, strokeExtended, strokeStarted, thinned, type Pen, type Stroke } from "./laneDrawing";
 
 const BAR = 3840;
 const HEIGHT = 48;
@@ -72,18 +72,133 @@ describe("a line", () => {
 
 describe("drawing with a tool", () => {
   const start = sampleAt(100, 0);
+  const penOf = (tool: Pen["tool"]): Pen => ({ tool, shape: "square", cycle: BAR / 4 });
 
   it("with Line, keeps the stroke as it was and draws press to pointer", () => {
     const stroke = strokeStarted(start);
 
-    expect(drawnTo("line", start, stroke, sampleAt(200, HEIGHT), scale)).toEqual({ stroke, points: [start, sampleAt(200, HEIGHT)] });
+    expect(drawnTo(penOf("line"), start, stroke, sampleAt(200, HEIGHT), scale)).toEqual({ stroke, points: [start, sampleAt(200, HEIGHT)] });
   });
 
   it("with Pencil, adds the pointer to the stroke and thins it", () => {
-    const { stroke, points } = drawnTo("pencil", start, strokeThrough([start, sampleAt(150, 0)]), sampleAt(200, 0), scale);
+    const { stroke, points } = drawnTo(penOf("pencil"), start, strokeThrough([start, sampleAt(150, 0)]), sampleAt(200, 0), scale);
 
     expect(stroke.points).toEqual([start, sampleAt(150, 0), sampleAt(200, 0)]);
     expect(points).toEqual([start, sampleAt(200, 0)]);
+  });
+
+  it("with Shape, keeps the stroke as it was and draws the picked shape from press to pointer, a cycle per grid step", () => {
+    const stroke = strokeStarted(start);
+    const press = { tick: BAR, value: 0.5 };
+    const at = { tick: 2 * BAR, value: 0.9 };
+
+    expect(drawnTo({ tool: "shape", shape: "triangle", cycle: BAR / 4 }, press, stroke, at, scale)).toEqual({
+      stroke,
+      points: shapeDrawn("triangle", press, at, BAR / 4, kind),
+    });
+  });
+});
+
+describe("a repeating shape", () => {
+  const CYCLE = BAR / 4;
+  const press = { tick: BAR, value: 0.5 };
+  const twoCyclesOn = (value: number) => ({ tick: BAR + 2 * CYCLE, value });
+  const valueAt = (points: readonly CurvePoint[], tick: number) => curveValueAt(points, tick) ?? NaN;
+
+  it("draws a triangle a cycle per grid step, from the press's value up to the pointer's and down as far below", () => {
+    expect(shapeDrawn("triangle", press, twoCyclesOn(0.9), CYCLE, kind)).toEqual([
+      { tick: BAR, value: 0.5 },
+      { tick: BAR + CYCLE / 4, value: 0.9 },
+      { tick: BAR + (3 * CYCLE) / 4, value: 0.1 },
+      { tick: BAR + CYCLE, value: 0.5 },
+      { tick: BAR + (5 * CYCLE) / 4, value: 0.9 },
+      { tick: BAR + (7 * CYCLE) / 4, value: 0.1 },
+      { tick: BAR + 2 * CYCLE, value: 0.5 },
+    ]);
+  });
+
+  it("draws a square whose every edge is an instant jump: two points at one moment", () => {
+    expect(shapeDrawn("square", press, twoCyclesOn(0.9), CYCLE, kind)).toEqual([
+      { tick: BAR, value: 0.9 },
+      { tick: BAR + CYCLE / 2, value: 0.9 },
+      { tick: BAR + CYCLE / 2, value: 0.1 },
+      { tick: BAR + CYCLE, value: 0.1 },
+      { tick: BAR + CYCLE, value: 0.9 },
+      { tick: BAR + (3 * CYCLE) / 2, value: 0.9 },
+      { tick: BAR + (3 * CYCLE) / 2, value: 0.1 },
+      { tick: BAR + 2 * CYCLE, value: 0.1 },
+    ]);
+  });
+
+  it("draws a saw that rises to the pointer's value across each cycle and jumps back down", () => {
+    expect(shapeDrawn("saw", press, twoCyclesOn(0.9), CYCLE, kind)).toEqual([
+      { tick: BAR, value: 0.1 },
+      { tick: BAR + CYCLE, value: 0.9 },
+      { tick: BAR + CYCLE, value: 0.1 },
+      { tick: BAR + 2 * CYCLE, value: 0.9 },
+    ]);
+  });
+
+  it("draws a sine a cycle per grid step, peaking at the pointer's value", () => {
+    const points = shapeDrawn("sine", press, twoCyclesOn(0.9), CYCLE, kind);
+
+    expect(points[0]).toEqual(press);
+    expect(points[points.length - 1]).toEqual({ tick: BAR + 2 * CYCLE, value: 0.5 });
+    for (let tick = BAR; tick <= BAR + 2 * CYCLE; tick += CYCLE / 64) {
+      expect(Math.abs(valueAt(points, tick) - (0.5 + 0.4 * Math.sin((2 * Math.PI * (tick - BAR)) / CYCLE)))).toBeLessThan(0.015);
+    }
+    expect(valueAt(points, BAR + CYCLE / 4)).toBe(0.9);
+    expect(valueAt(points, BAR + (7 * CYCLE) / 4)).toBe(0.1);
+  });
+
+  it("is turned over when dragged down", () => {
+    expect(shapeDrawn("triangle", press, twoCyclesOn(0.2), CYCLE, kind).slice(0, 3)).toEqual([
+      { tick: BAR, value: 0.5 },
+      { tick: BAR + CYCLE / 4, value: 0.2 },
+      { tick: BAR + (3 * CYCLE) / 4, value: 0.8 },
+    ]);
+  });
+
+  it("runs its cycles from the stretch's start when dragged leftwards", () => {
+    const leftwards = shapeDrawn("saw", { tick: BAR + 2 * CYCLE, value: 0.5 }, { tick: BAR, value: 0.9 }, CYCLE, kind);
+
+    expect(leftwards).toEqual(shapeDrawn("saw", press, twoCyclesOn(0.9), CYCLE, kind));
+  });
+
+  it("ends where the stretch ends, at the shape's value there, part way through a cycle", () => {
+    const points = shapeDrawn("triangle", press, { tick: BAR + CYCLE / 2, value: 0.9 }, CYCLE, kind);
+
+    expect(points).toEqual([
+      { tick: BAR, value: 0.5 },
+      { tick: BAR + CYCLE / 4, value: 0.9 },
+      { tick: BAR + CYCLE / 2, value: 0.5 },
+    ]);
+  });
+
+  it("stays within the lane, flattening peaks that would leave it", () => {
+    const points = shapeDrawn("triangle", { tick: BAR, value: 0.8 }, twoCyclesOn(0.4), CYCLE, kind);
+
+    expect(points.slice(0, 3)).toEqual([
+      { tick: BAR, value: 0.8 },
+      { tick: BAR + CYCLE / 4, value: 0.4 },
+      { tick: BAR + (3 * CYCLE) / 4, value: 1 },
+    ]);
+  });
+
+  it("is a flat line at the press's value when dragged only sideways", () => {
+    expect(shapeDrawn("sine", press, twoCyclesOn(0.5), CYCLE, kind)).toEqual([press, twoCyclesOn(0.5)]);
+  });
+
+  it("draws nothing when the drag has no width", () => {
+    expect(shapeDrawn("square", press, { tick: BAR, value: 0.9 }, CYCLE, kind)).toEqual([]);
+  });
+
+  it("never puts more than two points at one moment, however fine the grid", () => {
+    const points = shapeDrawn("sine", press, { tick: BAR + 40, value: 0.9 }, 4, kind);
+    const perTick = points.reduce((counts, point) => counts.set(point.tick, (counts.get(point.tick) ?? 0) + 1), new Map<number, number>());
+
+    expect(Math.max(...perTick.values())).toBeLessThanOrEqual(2);
+    expect(points.map((point) => point.tick)).toEqual([...points.map((point) => point.tick)].sort((a, b) => a - b));
   });
 });
 

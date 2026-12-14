@@ -1,10 +1,14 @@
 import type { Curve } from "./automation";
-import { dotAt, type DragView } from "./automationLane";
-import type { CurvePoint } from "./bridge";
+import { dotAt, valueFixed, type DragView, type LaneKind } from "./automationLane";
+import type { CurvePoint, Tick } from "./bridge";
 
-export type LaneTool = "pointer" | "pencil" | "line";
+export type LaneTool = "pointer" | "pencil" | "line" | "shape";
 
-export const LANE_TOOLS: readonly LaneTool[] = ["pointer", "pencil", "line"];
+export const LANE_TOOLS: readonly LaneTool[] = ["pointer", "pencil", "line", "shape"];
+
+export type ShapeKind = "square" | "triangle" | "sine" | "saw";
+
+export const SHAPES: readonly ShapeKind[] = ["square", "triangle", "sine", "saw"];
 
 export interface ToolWords {
   name: string;
@@ -15,6 +19,17 @@ export const TOOL_WORDS: Readonly<Record<LaneTool, ToolWords>> = {
   pointer: { name: "Pointer", title: "Pointer: click to add a point, drag a point to move it, drag across empty lane to choose points" },
   pencil: { name: "Pencil", title: "Pencil: drag to draw freehand; the drawing replaces the points under it (hold Option not to snap)" },
   line: { name: "Line", title: "Line: drag to draw a straight ramp; it replaces the points under it (hold Option not to snap)" },
+  shape: {
+    name: "Shape",
+    title: "Shape: drag across to draw the picked shape, one cycle per grid step; drag up or down to set its height around where you pressed; it replaces the points under it (hold Option not to snap)",
+  },
+};
+
+export const SHAPE_WORDS: Readonly<Record<ShapeKind, ToolWords>> = {
+  square: { name: "Square", title: "Square: high for half of each grid step and low for the other half, with instant jumps between" },
+  triangle: { name: "Triangle", title: "Triangle: straight ramps up and down, one peak and one dip each grid step" },
+  sine: { name: "Sine", title: "Sine: a smooth wave, one peak and one dip each grid step" },
+  saw: { name: "Saw", title: "Saw: a ramp up across each grid step, then an instant jump back down" },
 };
 
 export const draws = (tool: LaneTool) => tool !== "pointer";
@@ -74,13 +89,86 @@ export function lineDrawn(press: CurvePoint, release: CurvePoint): CurvePoint[] 
   return press.tick < release.tick ? [press, release] : [release, press];
 }
 
+interface Corner {
+  phase: number;
+  level: number;
+}
+
+const SINE_STEPS = 16;
+
+const CYCLES: Readonly<Record<ShapeKind, readonly Corner[]>> = {
+  square: [
+    { phase: 0, level: 1 },
+    { phase: 0.5, level: 1 },
+    { phase: 0.5, level: -1 },
+    { phase: 1, level: -1 },
+  ],
+  triangle: [
+    { phase: 0, level: 0 },
+    { phase: 0.25, level: 1 },
+    { phase: 0.75, level: -1 },
+    { phase: 1, level: 0 },
+  ],
+  sine: Array.from({ length: SINE_STEPS + 1 }, (_, step) => ({ phase: step / SINE_STEPS, level: Math.sin((2 * Math.PI * step) / SINE_STEPS) })),
+  saw: [
+    { phase: 0, level: -1 },
+    { phase: 1, level: 1 },
+  ],
+};
+
+interface Timed {
+  at: number;
+  level: number;
+}
+
+function cornersAcross(shape: ShapeKind, from: Tick, to: Tick, cycle: Tick): Timed[] {
+  const cycles = Math.ceil((to - from) / cycle);
+  const all = Array.from({ length: cycles }, (_, each) => CYCLES[shape].map(({ phase, level }) => ({ at: from + (each + phase) * cycle, level }))).flat();
+  const past = all.findIndex(({ at }) => at > to);
+  if (past === -1) return all;
+  const [before, after] = [all[past - 1], all[past]];
+  const level = before.level + ((after.level - before.level) * (to - before.at)) / (after.at - before.at);
+  return [...all.slice(0, past), { at: to, level }];
+}
+
+function byMoment(points: readonly CurvePoint[]): CurvePoint[][] {
+  return points.reduce<CurvePoint[][]>((runs, point) => {
+    const last = runs[runs.length - 1];
+    return last?.[0].tick === point.tick ? [...runs.slice(0, -1), [...last, point]] : [...runs, [point]];
+  }, []);
+}
+
+const atMostTwoAMoment = (points: readonly CurvePoint[]): CurvePoint[] =>
+  byMoment(points).flatMap((run) => {
+    const [first, last] = [run[0], run[run.length - 1]];
+    return first.value === last.value ? [first] : [first, last];
+  });
+
+export function shapeDrawn(shape: ShapeKind, press: CurvePoint, at: CurvePoint, cycle: Tick, kind: LaneKind): CurvePoint[] {
+  const from = Math.min(press.tick, at.tick);
+  const to = Math.max(press.tick, at.tick);
+  if (from === to) return [];
+  const middle = press.value;
+  const height = at.value - press.value;
+  if (height === 0) return [{ tick: from, value: middle }, { tick: to, value: middle }];
+  const points = cornersAcross(shape, from, to, cycle).map(({ at, level }) => ({ tick: Math.round(at), value: valueFixed(middle + height * level, kind) }));
+  return atMostTwoAMoment(points);
+}
+
+export interface Pen {
+  tool: LaneTool;
+  shape: ShapeKind;
+  cycle: Tick;
+}
+
 export interface Drawn {
   stroke: Stroke;
   points: CurvePoint[];
 }
 
-export function drawnTo(tool: LaneTool, start: CurvePoint, stroke: Stroke, at: CurvePoint, scale: LaneScale): Drawn {
+export function drawnTo({ tool, shape, cycle }: Pen, start: CurvePoint, stroke: Stroke, at: CurvePoint, scale: LaneScale): Drawn {
   if (tool === "line") return { stroke, points: lineDrawn(start, at) };
+  if (tool === "shape") return { stroke, points: shapeDrawn(shape, start, at, cycle, scale.kind) };
   const extended = strokeExtended(stroke, at);
   return { stroke: extended, points: thinned(extended.points, scale) };
 }

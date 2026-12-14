@@ -68,7 +68,7 @@ import {
   type Selection,
   type Shift,
 } from "../laneSelection";
-import { LANE_TOOLS, TOOL_WORDS, draws, drawnOver, drawnTo, strokeStarted, type LaneTool, type ToolWords } from "../laneDrawing";
+import { LANE_TOOLS, SHAPES, SHAPE_WORDS, TOOL_WORDS, draws, drawnOver, drawnTo, strokeStarted, type LaneTool, type ShapeKind, type ToolWords } from "../laneDrawing";
 import { gridPoint, type TimeAxis } from "./geometry";
 import type { Meter } from "./noteText";
 import { PointMenu, SetPointValue, type MenuAt } from "./PointMenu";
@@ -168,6 +168,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   const [boxDrawn, setBoxDrawn] = useState<BoxDrawn | null>(null);
   const [bending, setBending] = useState<RampBent | null>(null);
   const [tool, setTool] = useState<LaneTool>("pointer");
+  const [shape, setShape] = useState<ShapeKind>("square");
   const [drawing, setDrawing] = useState<Drawing | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [asked, setAsked] = useState<PointAsked | null>(null);
@@ -261,9 +262,9 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     let stroke = strokeStarted(start);
     const drawnAt = (pointer: MouseEvent): Drawing | null => {
       const at = pressedAt(row, pointer, kind);
-      const { viewport } = latest.current;
+      const { viewport, grid } = latest.current;
       if (!at || !viewport) return null;
-      const drawn = drawnTo(tool, start, stroke, at, { axis: viewport, kind, height: LANE_HEIGHT });
+      const drawn = drawnTo({ tool, shape, cycle: grid }, start, stroke, at, { axis: viewport, kind, height: LANE_HEIGHT });
       stroke = drawn.stroke;
       return { setting, points: drawn.points, at };
     };
@@ -545,6 +546,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
           );
         })}
         {shown.length > 0 && <PressedChoice label="Automation tool" options={LANE_TOOLS} words={TOOL_WORDS} picked={tool} onPick={setTool} />}
+        {shown.length > 0 && tool === "shape" && <PressedChoice label="Shape" options={SHAPES} words={SHAPE_WORDS} picked={shape} onPick={setShape} />}
       </div>
       {settings
         .filter((setting) => shown.includes(setting))

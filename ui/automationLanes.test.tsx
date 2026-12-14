@@ -1267,3 +1267,154 @@ describe("drawing on a lane with Pencil or Line", () => {
     expect(curveEdits(bridge)).toEqual([edit(synthVolume, { type: "move", fromTick: BAR, fromWhich: "first", tick: 1.5 * BAR, value: 1 })]);
   });
 });
+
+describe("drawing a repeating shape on a lane", () => {
+  const tools = () => screen.getByRole("group", { name: "Automation tool" });
+  const shapes = () => screen.queryByRole("group", { name: "Shape" });
+  const pressed = (group: HTMLElement) => within(group).getAllByRole("button").filter((button) => button.getAttribute("aria-pressed") === "true").map((button) => button.textContent);
+
+  async function pick(group: HTMLElement, name: string, user: ReturnType<typeof userEvent.setup>) {
+    within(group).getByRole("button", { name }).focus();
+    await user.keyboard("{Enter}");
+  }
+
+  async function pickShape(name: string, user: ReturnType<typeof userEvent.setup>) {
+    await pick(tools(), "Shape", user);
+    await pick(shapes() as HTMLElement, name, user);
+  }
+
+  async function drag(from: { clientX: number; clientY: number }, to: { clientX: number; clientY: number }, init: object = {}, letGo = true) {
+    await act(async () => {
+      fireEvent.mouseDown(laneArea("Volume"), { button: 0, ...from, ...init });
+      fireEvent.mouseMove(window, { ...to, ...init });
+      if (letGo) fireEvent.mouseUp(window, { button: 0, ...to, ...init });
+    });
+  }
+
+  const pressMiddle = { clientX: xOf(BAR) + 2, clientY: HALF_WAY_UP };
+  const twoStepsOnAndUp = { clientX: xOf(BAR + 2 * GRID_STEP) + 2, clientY: THREE_QUARTERS_UP };
+
+  it("picks Shape and then a shape from the keyboard, Square to start with, the shapes shown only while Shape is picked, as no edit", async () => {
+    const { bridge, user } = await renderApp(withSynth());
+    await show("Volume");
+    expect(shapes()).toBeNull();
+
+    await pick(tools(), "Shape", user);
+    expect(pressed(tools())).toEqual(["Shape"]);
+    expect(pressed(shapes() as HTMLElement)).toEqual(["Square"]);
+
+    await pick(shapes() as HTMLElement, "Sine", user);
+    expect(pressed(shapes() as HTMLElement)).toEqual(["Sine"]);
+
+    await pick(tools(), "Pencil", user);
+    expect(shapes()).toBeNull();
+    expect(curveEdits(bridge)).toEqual([]);
+  });
+
+  it("draws a square a cycle per grid step at the height dragged, its edges instant jumps, as one write", async () => {
+    const { bridge, user } = await renderApp(withSynth());
+    await show("Volume");
+    await pickShape("Square", user);
+
+    await drag(pressMiddle, twoStepsOnAndUp);
+
+    const half = GRID_STEP / 2;
+    expect(curveEdits(bridge)).toEqual([
+      edit(synthVolume, {
+        type: "write",
+        points: [
+          { tick: BAR, value: 0.75 },
+          { tick: BAR + half, value: 0.75 },
+          { tick: BAR + half, value: 0.25 },
+          { tick: BAR + 2 * half, value: 0.25 },
+          { tick: BAR + 2 * half, value: 0.75 },
+          { tick: BAR + 3 * half, value: 0.75 },
+          { tick: BAR + 3 * half, value: 0.25 },
+          { tick: BAR + 4 * half, value: 0.25 },
+        ],
+      }),
+    ]);
+  });
+
+  it("draws a triangle a cycle per grid step around where it was pressed", async () => {
+    const { bridge, user } = await renderApp(withSynth());
+    await show("Volume");
+    await pickShape("Triangle", user);
+
+    await drag(pressMiddle, twoStepsOnAndUp);
+
+    const quarter = GRID_STEP / 4;
+    const [sent] = curveEdits(bridge) as Extract<EditCommand, { type: "editCurve" }>[];
+    expect(sent.edit).toEqual({
+      type: "write",
+      points: [0.5, 0.75, 0.25, 0.5, 0.75, 0.25, 0.5].map((value, place) => ({ tick: BAR + [0, 1, 3, 4, 5, 7, 8][place] * quarter, value })),
+    });
+  });
+
+  it("draws a sine and a saw a cycle per grid step, the saw jumping back at each step", async () => {
+    const { bridge, user } = await renderApp(withSynth());
+    await show("Volume");
+    await pickShape("Sine", user);
+    await drag(pressMiddle, twoStepsOnAndUp);
+    await pick(shapes() as HTMLElement, "Saw", user);
+    await drag(pressMiddle, twoStepsOnAndUp);
+
+    const [sine, saw] = (curveEdits(bridge) as Extract<EditCommand, { type: "editCurve" }>[]).map((command) => (command.edit as { points: CurvePoint[] }).points);
+    const peaks = sine.filter((each) => each.value === 0.75).map((each) => each.tick);
+    expect(peaks).toEqual([BAR + GRID_STEP / 4, BAR + (5 * GRID_STEP) / 4]);
+    expect(sine[sine.length - 1]).toEqual({ tick: BAR + 2 * GRID_STEP, value: 0.5 });
+    expect(saw).toEqual([
+      { tick: BAR, value: 0.25 },
+      { tick: BAR + GRID_STEP, value: 0.75 },
+      { tick: BAR + GRID_STEP, value: 0.25 },
+      { tick: BAR + 2 * GRID_STEP, value: 0.75 },
+    ]);
+  });
+
+  it("replaces only the points under its stretch, while drawing and when dropped", async () => {
+    const curve: CurvePoint[] = [
+      { tick: BAR - GRID_STEP, value: 0.1 },
+      { tick: BAR + GRID_STEP, value: 0.1 },
+      { tick: BAR + 3 * GRID_STEP, value: 0.1 },
+    ];
+    const { bridge, user } = await renderApp(withSynth({ volumeCurve: curve }));
+    await show("Volume");
+    await pickShape("Square", user);
+
+    await drag(pressMiddle, twoStepsOnAndUp, {}, false);
+
+    const tenPercent = within(lane("Volume")).getAllByRole("button", { name: /^Volume point at .*: 10%$/ });
+    expect(tenPercent.map((dot) => Number(dot.dataset.tick))).toEqual([BAR - GRID_STEP, BAR + 3 * GRID_STEP]);
+    expect(screen.getByRole("status", { name: "Drawn point" }).textContent).toMatch(/: 75%$/);
+
+    await act(async () => {
+      fireEvent.mouseUp(window, { button: 0, ...twoStepsOnAndUp });
+    });
+    const [sent] = curveEdits(bridge) as Extract<EditCommand, { type: "editCurve" }>[];
+    const { points } = sent.edit as { points: CurvePoint[] };
+    expect(points[0].tick).toBe(BAR);
+    expect(points[points.length - 1].tick).toBe(BAR + 2 * GRID_STEP);
+  });
+
+  it("ends off the grid, part way through a cycle, with Option held", async () => {
+    const { bridge, user } = await renderApp(withSynth());
+    await show("Volume");
+    await pickShape("Triangle", user);
+
+    await drag(pressMiddle, { clientX: xOf(BAR + 1.5 * GRID_STEP) + 2, clientY: THREE_QUARTERS_UP }, { altKey: true });
+
+    const [sent] = curveEdits(bridge) as Extract<EditCommand, { type: "editCurve" }>[];
+    const { points } = sent.edit as { points: CurvePoint[] };
+    expect(points[0].tick).toBe(Math.round(BAR + 2 * TICKS_PER_PX));
+    expect(points[points.length - 1]).toEqual({ tick: Math.round(BAR + 1.5 * GRID_STEP + 2 * TICKS_PER_PX), value: 0.5 });
+  });
+
+  it("names the shape gesture in the lane's tooltip", async () => {
+    const { user } = await renderApp(withSynth());
+    await show("Volume");
+
+    await pick(tools(), "Shape", user);
+
+    expect(lane("Volume").title).toContain("Shape: drag across to draw the picked shape, one cycle per grid step");
+  });
+});

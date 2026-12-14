@@ -36,12 +36,16 @@ fn played_back_with_the_deadline_used_live_the_helper_keeps_time_as_this_process
     let (project, track) = project_playing(a_note_on_the_second_beat_and_one_just_after());
     let in_this_process = played_back_in_this_process(&project, track);
 
-    let kept_time = (0..TRIES_ON_A_BUSY_MACHINE).any(|_| {
+    let mut through_the_helper = Vec::new();
+    for _ in 0..TRIES_ON_A_BUSY_MACHINE {
         let (_helper, instrument) = in_a_helper_with(FAKE_TONE, Deadline::HalfTheRun);
-        played_back(&project, vec![(track, Box::new(instrument))], TWO_BEATS_AND_A_BIT) == in_this_process
-    });
+        through_the_helper = played_back(&project, vec![(track, Box::new(instrument))], TWO_BEATS_AND_A_BIT);
+        if through_the_helper == in_this_process {
+            break;
+        }
+    }
 
-    assert!(kept_time, "a fresh helper missed the live deadline in each of {TRIES_ON_A_BUSY_MACHINE} tries");
+    assert_eq!(through_the_helper, in_this_process, "a fresh helper missed the live deadline in each of {TRIES_ON_A_BUSY_MACHINE} tries");
 }
 
 #[test]

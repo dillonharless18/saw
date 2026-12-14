@@ -88,6 +88,18 @@ describe("the picture of an automation lane", () => {
     expect(picture.drawnAt).toEqual(at);
   });
 
+  it("draws a group drag over a point drag, and a point drag over a bend, under way at once", () => {
+    const bending = { setting: "volume" as const, ...first, bend: 0.5 };
+    const groupDrag = { setting: "volume" as const, ...first, points: [first], by: { byTicks: 120, byValue: 0.1 } };
+    const dragged = dragSecondTo("volume", 480, 0.9).dragged;
+    const overABend = lanePicture("volume", curve, { ...NONE, bending, dragged }, NOTHING_CHOSEN);
+    expect(overABend.curve).toEqual(lanePicture("volume", curve, { ...NONE, dragged }, NOTHING_CHOSEN).curve);
+    expect(overABend.bent).not.toBeNull();
+    const overADrag = lanePicture("volume", curve, { ...NONE, dragged, groupDrag }, NOTHING_CHOSEN);
+    expect(overADrag.curve).toEqual(lanePicture("volume", curve, { ...NONE, groupDrag }, NOTHING_CHOSEN).curve);
+    expect(overADrag.chosen).toEqual([{ tick: 120, which: "first" }]);
+  });
+
   it("draws the stroke over any drag under way at once, and still shows the dragged point as chosen", () => {
     const at = { tick: 1_200, value: 1 };
     const gestures: Gestures = { ...dragSecondTo("volume", 480, 0.9), drawing: { setting: "volume", points: [at], at } };

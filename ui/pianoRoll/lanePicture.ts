@@ -49,35 +49,58 @@ export interface LanePicture {
   drawnAt: CurvePoint | null;
 }
 
+type GesturesPart = Partial<Omit<LanePicture, "grabbed">>;
+
+const NOTHING_UNDER_WAY: GesturesPart = {};
+
 const inLane = <G extends { setting: LaneSetting }>(gesture: G | null, setting: LaneSetting): G | null =>
   gesture?.setting === setting ? gesture : null;
 
-function grabbedIn(curve: Curve, drawn: Curve, groupDrag: GroupDragged): LanePoint | null {
-  const to = followedTo(curve, groupDrag.points, groupDrag, groupDrag.by);
+const stillPicture = (curve: Curve, chosen: Selection): LanePicture => ({
+  curve,
+  chosen,
+  replaced: null,
+  dragged: null,
+  grabbed: null,
+  bent: null,
+  drawnAt: null,
+});
+
+function bendPart(curve: Curve, bending: RampBent | null): GesturesPart {
+  if (!bending) return NOTHING_UNDER_WAY;
+  const bent = bentPreview(curve, bending, bending.bend);
+  const ramp = pointNamed(bent, bending);
+  return { curve: bent, bent: ramp ? { ramp, bend: bending.bend } : null };
+}
+
+function dragPart(curve: Curve, dragged: PointDragged | null): GesturesPart {
+  if (!dragged) return NOTHING_UNDER_WAY;
+  const preview = dragPreview(curve, dragged, dragged.dragging);
+  return { curve: preview.curve, chosen: [preview.dragged], dragged: preview.dragged, replaced: preview.replaced };
+}
+
+function groupPart(curve: Curve, groupDrag: GroupDragged | null): GesturesPart {
+  if (!groupDrag) return NOTHING_UNDER_WAY;
+  const { curve: moved, moved: chosen } = shifted(curve, groupDrag.points, groupDrag.by);
+  return { curve: moved, chosen };
+}
+
+const drawPart = (curve: Curve, drawing: Drawing | null): GesturesPart =>
+  drawing ? { curve: drawnOver(curve, drawing.points), drawnAt: drawing.at } : NOTHING_UNDER_WAY;
+
+function grabbedIn(curve: Curve, drawn: Curve, groupDrag: GroupDragged | null): LanePoint | null {
+  const to = groupDrag && followedTo(curve, groupDrag.points, groupDrag, groupDrag.by);
   return (to && pointNamed(drawn, to)) ?? null;
 }
 
-function bentFrom(bent: Curve, bending: RampBent): BentFrom | null {
-  const ramp = pointNamed(bent, bending);
-  return ramp ? { ramp, bend: bending.bend } : null;
-}
-
 export function lanePicture(setting: LaneSetting, curve: Curve, gestures: Gestures, chosen: Selection): LanePicture {
-  const dragged = inLane(gestures.dragged, setting);
   const groupDrag = inLane(gestures.groupDrag, setting);
-  const bending = inLane(gestures.bending, setting);
-  const drawing = inLane(gestures.drawing, setting);
-  const preview = dragged && dragPreview(curve, dragged, dragged.dragging);
-  const group = groupDrag && shifted(curve, groupDrag.points, groupDrag.by);
-  const bent = bending && bentPreview(curve, bending, bending.bend);
-  const drawn = (drawing && drawnOver(curve, drawing.points)) ?? group?.curve ?? preview?.curve ?? bent ?? curve;
-  return {
-    curve: drawn,
-    chosen: group?.moved ?? (preview ? [preview.dragged] : chosen),
-    replaced: preview?.replaced ?? null,
-    dragged: preview?.dragged ?? null,
-    grabbed: groupDrag && grabbedIn(curve, drawn, groupDrag),
-    bent: bending && bent && bentFrom(bent, bending),
-    drawnAt: drawing?.at ?? null,
+  const drawnOverEachOther: LanePicture = {
+    ...stillPicture(curve, chosen),
+    ...bendPart(curve, inLane(gestures.bending, setting)),
+    ...dragPart(curve, inLane(gestures.dragged, setting)),
+    ...groupPart(curve, groupDrag),
+    ...drawPart(curve, inLane(gestures.drawing, setting)),
   };
+  return { ...drawnOverEachOther, grabbed: grabbedIn(curve, drawnOverEachOther.curve, groupDrag) };
 }

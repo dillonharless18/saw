@@ -7,14 +7,12 @@ use objc2_audio_toolbox::{
     kAudioUnitProperty_ParameterList, kAudioUnitProperty_PresentPreset, kAudioUnitScope_Global,
 };
 
+use super::property::{FIRST_ELEMENT, NO_ERROR, OsStatus};
 use crate::steps::Edit;
 
-type OsStatus = i32;
 type Listener = *mut c_void;
 type Heard = unsafe extern "C" fn(heard: *mut c_void, object: *mut c_void, event: *const UnitEvent, host_time: u64, value: f32);
 
-const NO_ERROR: OsStatus = 0;
-const FIRST_ELEMENT: u32 = 0;
 const VALUE_CHANGED: u32 = 0;
 const GESTURE_BEGAN: u32 = 1;
 const GESTURE_ENDED: u32 = 2;

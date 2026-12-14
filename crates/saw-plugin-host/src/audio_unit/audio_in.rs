@@ -6,10 +6,10 @@ use objc2_audio_toolbox::AudioUnitRenderActionFlags;
 use objc2_core_audio_types::{AudioBuffer, AudioBufferList, AudioTimeStamp};
 
 use super::codes::deinterleave;
+use super::property::{NO_ERROR, OsStatus};
 use crate::plugin::Frame;
 
-const NO_ERROR: i32 = 0;
-const NO_BUFFERS_GIVEN: i32 = -50;
+const NO_BUFFERS_GIVEN: OsStatus = -50;
 const BYTES_A_SAMPLE: usize = size_of::<f32>();
 
 pub struct AudioIn {
@@ -82,7 +82,7 @@ pub unsafe extern "C-unwind" fn give_audio_in(
     _bus: u32,
     frames: u32,
     buffers: *mut AudioBufferList,
-) -> i32 {
+) -> OsStatus {
     let Some(mut buffers) = NonNull::new(buffers) else {
         return NO_BUFFERS_GIVEN;
     };

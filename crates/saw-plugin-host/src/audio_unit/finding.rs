@@ -8,9 +8,9 @@ use objc2_core_foundation::{CFRetained, CFString};
 
 use super::FORMAT;
 use super::codes::{ComponentCodes, code_text};
+use super::property::NO_ERROR;
 use crate::found::{Found, PluginKind};
 
-const NO_ERROR: i32 = 0;
 const MAKER_SEPARATOR: &str = ":";
 
 pub fn id_of(codes: ComponentCodes) -> Option<String> {

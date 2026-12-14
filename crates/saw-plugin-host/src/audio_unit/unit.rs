@@ -31,15 +31,11 @@ use super::instance::Instance;
 use super::listening::turned;
 use super::parameters::parameters;
 use super::presets::{factory_presets, picked, present_preset};
-use super::property::{read, write};
+use super::property::{FIRST_ELEMENT, NO_ERROR, OsStatus, read, size_of_u32, write};
 use crate::found::PluginKind;
 use crate::plugin::{Alongside, Frame, NoteAt, Parameter, Plugin, Preset, Refused, Setup, preset_numbered};
 use crate::steps::Edit;
 
-type OsStatus = i32;
-
-const NO_ERROR: OsStatus = 0;
-const FIRST_ELEMENT: u32 = 0;
 const OUTPUT_BUS: u32 = 0;
 const INPUT_BUS: u32 = 0;
 const CHANNELS: u32 = 2;
@@ -226,7 +222,7 @@ impl AudioUnitPlugin {
                 kAudioUnitScope_Input,
                 INPUT_BUS,
                 (&raw const callback).cast::<c_void>(),
-                u32::try_from(size_of::<AURenderCallbackStruct>()).unwrap_or(u32::MAX),
+                size_of_u32::<AURenderCallbackStruct>(),
             )
         }
     }

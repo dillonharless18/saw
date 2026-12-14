@@ -256,10 +256,12 @@ function KeptAnswers({ kept, onBringBack }: { kept: SetAsideView; onBringBack():
   );
 }
 
+const writtenInWords = (accepted: AcceptedCard) => `${plural(accepted.added)} written`;
+
 function AcceptedNote({ accepted, past }: { accepted: AcceptedCard; past: boolean }) {
   return (
     <p className="muted small">
-      Accepted{accepted.variation !== null && ` variation “${accepted.variation}”`}: {plural(accepted.added)} written
+      Accepted{accepted.variation !== null && ` variation “${accepted.variation}”`}: {writtenInWords(accepted)}
       {!past && " · ⌘Z undoes it"}
     </p>
   );

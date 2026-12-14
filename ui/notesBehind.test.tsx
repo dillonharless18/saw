@@ -35,6 +35,7 @@ async function renderApp(open: ProjectView = twoSynthNotesAndOneBassNote) {
 const trackList = () => screen.getByRole("navigation", { name: "Tracks" });
 const isOutermostItem = (item: HTMLElement) => item.parentElement?.closest("li") === null;
 const trackRows = () => within(trackList()).getAllByRole("listitem").filter(isOutermostItem);
+const headOf = (line: Element | null | undefined) => Array.from(line?.children ?? [], (child) => child.getAttribute("aria-label") ?? child.textContent);
 const otherTracksNotesGivenToDrawBehind = () => Number(screen.getByLabelText("Piano roll").getAttribute("data-notes-behind"));
 const allSwitch = () => within(trackList()).getByRole("button", { name: "Show other tracks" });
 const onOthersSwitch = (track: string) => within(trackList()).getByRole("button", { name: `${track}: on others` });
@@ -96,15 +97,15 @@ describe("a track that is not to see the others", () => {
 });
 
 describe("a track in the list", () => {
-  it("is an item of a list, with its name alone first, its menus under it, its clips strip when shown, and its two switches as a group of their own", async () => {
+  it("is an item of a list, with its fold arrow and name alone first, its menus under it, its clips strip when shown, and its two switches as a group of their own", async () => {
     await renderApp({ ...twoSynthNotesAndOneBassNote, clipsShown: true });
 
     const items = trackRows();
     expect(items).toHaveLength(2);
     const bass = items[1];
     const nameLine = bass.firstElementChild;
-    expect(nameLine?.firstElementChild?.textContent).toBe("Bass");
-    expect(nameLine?.firstElementChild?.className).toContain("track");
+    expect(headOf(nameLine)).toEqual(["Bass: all controls", "Bass"]);
+    expect(nameLine?.lastElementChild?.className).toContain("track");
     expect(within(nameLine as HTMLElement).queryByRole("combobox")).toBeNull();
     const switches = within(bass).getByRole("group", { name: "Bass: other tracks\u2019 notes" });
     expect(within(switches).getAllByRole("button").map((each) => each.textContent)).toEqual(["On others", "Others here"]);
@@ -121,11 +122,11 @@ describe("a track in the list", () => {
     expect(within(switches.parentElement as HTMLElement).getByRole("button", { name: "Delete Bass" })).toBeTruthy();
   });
 
-  it("has its name and its tools, and no switches, in a project with one track", async () => {
+  it("has its fold arrow, its name and its tools, and no switches, in a project with one track", async () => {
     await renderApp(project);
 
     const [only] = trackRows();
-    expect(only.firstElementChild?.firstElementChild?.textContent).toBe("Synth");
+    expect(headOf(only.firstElementChild)).toEqual(["Synth: all controls", "Synth"]);
     expect(within(only).queryByRole("group", { name: /other tracks/ })).toBeNull();
     expect(within(only).getByRole("button", { name: "Duplicate Synth" })).toBeTruthy();
   });

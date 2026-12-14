@@ -62,7 +62,7 @@ pub enum CurveEdit {
     MoveSeveral { points: Vec<(u64, Which)>, by_ticks: i64, by_value: f32 },
     DeleteSeveral { points: Vec<(u64, Which)> },
     Bend { tick: u64, which: Which, bend: f32 },
-    Replace { from_tick: u64, from_which: Which, with: AutomationPoint },
+    MoveWithBend { from_tick: u64, from_which: Which, with: AutomationPoint },
     Clear,
     Write { points: Vec<AutomationPoint> },
     Restore { points: Vec<AutomationPoint> },
@@ -199,7 +199,7 @@ impl Curve {
                 let bend = self.point_at(from_tick, from_which)?.bend;
                 self.moved(from_tick, from_which, AutomationPoint { tick, value, bend }, of)
             }
-            CurveEdit::Replace { from_tick, from_which, with } => self.moved(from_tick, from_which, with, of),
+            CurveEdit::MoveWithBend { from_tick, from_which, with } => self.moved(from_tick, from_which, with, of),
             CurveEdit::MoveOnto { from_tick, from_which, onto_tick, onto_which, value } => {
                 let arriving = Arriving::when_moved(from_tick, from_which, onto_tick);
                 let bend = self.point_at(from_tick, from_which)?.bend;

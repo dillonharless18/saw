@@ -41,8 +41,8 @@ the lanes (05) drag points, and Claude (06) writes and clears curves.
   strips glide each level change over 10 ms, so a jump is heard as fast as
   a level can change without a click.
 - **Edits are one command, `EditCurve { of, edit }`,** where `CurveEdit` is
-  add, move, move onto, delete, move several, delete several, clear, write
-  or restore (move, move onto, delete and the two for several name their
+  add, move, move with bend, move onto, delete, move several, delete several,
+  bend, clear, write or restore (move, move with bend, move onto, delete and the two for several name their
   points by tick and `Which`), and `Curve::edited` is the pure function that
   makes the new curve. Several points move by the same ticks and value; one
   that reaches a moment held by a point that stays arrives on the side it
@@ -62,7 +62,14 @@ the lanes (05) drag points, and Claude (06) writes and clears curves.
   `p = 2^(3|bend|)`, chosen so a positive bend bows above the straight
   line whichever way the ramp runs; bend 0 is exactly the straight line.
   One function, `ramp_value`, gives the value for the core and the engine;
-  the page computes the same formula to draw it.
+  the page computes the same formula to draw it. After every edit a point
+  with no ramp leaving it is made straight, so a write or a
+  `CurveEdit::MoveWithBend` (a move that sets the point's bend, which SAW's
+  assistant sends for `change_point`, ticket 09) can't leave a bend that
+  shapes nothing. The assistant's layer runs its edit through
+  `Curve::edited` first and refuses, in words, a bend that would be lost
+  that way, and refuses one outside -100 to 100 percent rather than holding
+  it at the edge, since its card would otherwise say a bend that isn't so.
 - **A value past its setting's range is held at the edge,** as a drag past
   a lane's top lands at the top. A value that is not a number, a tick past
   the furthest a project reaches, a third point at one moment, a point

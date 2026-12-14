@@ -257,7 +257,8 @@ describe("the system prompt", () => {
     expect(automation()).toContain("change_point moves or deletes one point.");
     expect(automation()).toContain("so one point adds it");
     expect(automation()).toContain("a cut from silence to full at bar 9 is 0 and 100, both at 9");
-    expect(automation()).toContain("A point's bend, -100 to 100, shapes the ramp from it to the next point");
+    expect(automation()).toContain("A point's bend, -100 to 100, bows the ramp to the next point above the straight line (over 0) or under it (below 0)");
+    expect(automation()).toContain("so give a moved point's bend again to keep it");
     expect(automation()).toContain("one that starts gently has bend -50 at 1");
     expect(automation().split(/\s+/).length).toBeLessThan(WORDS_IT_HAD_BEFORE_BEATS_AND_JUMPS);
   });

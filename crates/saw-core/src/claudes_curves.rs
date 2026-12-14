@@ -23,7 +23,6 @@ pub enum CurveSetting {
 pub struct PointAsked {
     pub at: String,
     pub value: i64,
-    #[serde(default)]
     pub bend: i64,
 }
 
@@ -216,7 +215,7 @@ impl CurveAsked<'_> {
             return Err(CurveAskRefusal::ThreeAtOnce { at: self.project.position_at(to.tick) });
         }
         let with = to.point(self.setting);
-        let edit = CurveEdit::Replace { from_tick: from.tick, from_which: which, with };
+        let edit = CurveEdit::MoveWithBend { from_tick: from.tick, from_which: which, with };
         self.check_bends_kept(&edit, &[with])?;
         let what = if (to.tick, to.value) == (from.tick, from.value) {
             match to.bend {
@@ -224,9 +223,18 @@ impl CurveAsked<'_> {
                 bend => format!("bent the ramp from {was} {}", which_way_bent(bend)),
             }
         } else {
-            format!("moved {was} to {}", self.said_bent(to))
+            let straightened = to.bend == 0 && self.bend_of(from.tick, which) != STRAIGHT;
+            format!("moved {was} to {}{}", self.said_bent(to), if straightened { ", its ramp straightened" } else { "" })
         };
         Ok(CardedCurveEdit { edit, line: self.card(&what) })
+    }
+
+    fn bend_of(&self, tick: u64, which: Which) -> f32 {
+        let place = match which {
+            Which::First => 0,
+            Which::Second => 1,
+        };
+        self.curve.points().iter().filter(|point| point.tick == tick).nth(place).map_or(STRAIGHT, |point| point.bend)
     }
 
     fn check_bends_kept(&self, edit: &CurveEdit, asked: &[AutomationPoint]) -> Result<(), CurveAskRefusal> {

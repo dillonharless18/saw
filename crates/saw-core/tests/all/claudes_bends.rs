@@ -113,7 +113,7 @@ fn a_point_claude_moves_takes_the_bend_it_is_given_in_one_step() {
 }
 
 #[test]
-fn a_point_moved_with_its_bend_said_again_keeps_it_and_the_card_says_only_the_move() {
+fn a_point_moved_with_its_bend_said_again_keeps_it_and_the_card_says_the_move_with_its_bend() {
     let mut band = strings_at_80();
     band.session.change_track(set_curve(&[bent("1", 0, 30), at("5", 80)])).unwrap();
 
@@ -124,6 +124,17 @@ fn a_point_moved_with_its_bend_said_again_keeps_it_and_the_card_says_only_the_mo
 }
 
 #[test]
+fn a_bent_point_moved_with_no_bend_has_its_ramp_straightened_and_the_card_says_so() {
+    let mut band = strings_at_80();
+    band.session.change_track(set_curve(&[bent("1", 0, 30), at("5", 80)])).unwrap();
+
+    let moved = band.session.change_track(change_point(&[at("1", 0), at("2", 0)])).unwrap();
+
+    assert_eq!(moved.changes, vec!["Volume curve on \"Strings\": moved 0% at 1.1.000 to 0% at 2.1.000, its ramp straightened".to_string()]);
+    assert_eq!(band.points(), vec![(BAR, 0.0, 0.0), (4 * BAR, 0.8, 0.0)]);
+}
+
+#[test]
 fn claude_is_told_the_bends_of_a_curve() {
     let mut band = strings_at_80();
     band.session.change_track(set_curve(&[bent("1", 0, -50), at("5", 80)])).unwrap();
@@ -131,6 +142,18 @@ fn claude_is_told_the_bends_of_a_curve() {
     let overview = band.session.project().overview();
 
     assert!(overview.contains("volume curve 0% at 1.1.000 (ramp bent down 50%) → 80% at 5.1.000"), "{overview}");
+}
+
+#[test]
+fn claude_is_told_the_bends_at_the_ends_of_a_long_curve() {
+    let mut band = strings_at_80();
+    let mut many: Vec<PointAsked> = (1..=9).map(|bar| at(&bar.to_string(), 10 * i64::from(bar))).collect();
+    many[0].bend = 20;
+    band.session.change_track(set_curve(&many)).unwrap();
+
+    let overview = band.session.project().overview();
+
+    assert!(overview.contains("volume curve of 9 points, 10% at 1.1.000 (ramp bent up 20%) to 90% at 9.1.000"), "{overview}");
 }
 
 #[test]

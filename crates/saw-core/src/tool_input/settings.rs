@@ -298,7 +298,7 @@ fn change_track_needs() -> String {
          set_pan with track and amount (the pan: a whole number from -{HARD_SIDE}, hard left, to {HARD_SIDE}, hard right, 0 at the centre), \
          set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to {MOST_SENT}), \
          set_curve with setting (volume, pan, send or master_volume), track (\"\" for master_volume) and points (a list of \
-         {{at, value}}, at a moment such as \"3.2.000\" and value a whole number; an empty list clears the curve), \
+         {{at, value, bend}}, at a moment such as \"3.2.000\", value a whole number and bend one from -100 to 100, 0 straight; an empty list clears the curve), \
          change_point with setting, track and points (the point as it is, then what it becomes, or alone to delete it), \
          set_plugin with track and plugin (the id of an instrument plugin SAW has found), clear_plugin with track, \
          add_effect with track and plugin (the id of an effect plugin SAW has found), \

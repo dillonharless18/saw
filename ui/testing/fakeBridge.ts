@@ -722,8 +722,9 @@ function pointChanged(before: readonly CurvePoint[], setting: CurveSetting, trac
   if (to === undefined) return { points: others, line: curveCard(setting, track, `deleted ${was}`) };
   const moved = asCurvePoint(setting, to, tickAsked(setting, to, meter));
   const bentOnly = moved.tick === fromTick && to.value === from.value;
+  const straightened = to.bend === 0 && (before[place].bend ?? 0) !== 0;
   const what = !bentOnly
-    ? `moved ${was} to ${pointBentSaid(setting, to, moved.tick, meter)}`
+    ? `moved ${was} to ${pointBentSaid(setting, to, moved.tick, meter)}${straightened ? ", its ramp straightened" : ""}`
     : to.bend === 0
       ? `straightened the ramp from ${was}`
       : `bent the ramp from ${was} ${whichWayBent(to.bend)}`;

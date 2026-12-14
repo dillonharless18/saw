@@ -26,7 +26,8 @@ import { PluginByName, TrackPlugin } from "./TrackPlugin";
 import { EditSound, SoundByName } from "./TrackSoundButtons";
 import { RESCAN_PLUGINS, choiceOf, editsSoundSettings, isAnotherChoice, showsChange, soundLineOf, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
 import { anyWayFrom, usePointerDrag } from "./pianoRoll/pointerDrag";
-import { TrackMenu, type TrackMenuAt } from "./TrackMenu";
+import { TrackMenu } from "./TrackMenu";
+import type { MenuAt } from "./useKeptOnScreen";
 import { soundsToAdd } from "./trackMenuBar";
 import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, onOthersTitle, othersHereTitle, withOverruledNote } from "./notesBehindWords";
 import { dropLineAt, gapUnder, oneStepFrom, placeForGap, type DropLine, type Step, type TrackMove } from "./trackOrder";
@@ -520,7 +521,7 @@ const MENU_KEYS = "Shift+F10 ContextMenu";
 const asksForMenu = (event: React.KeyboardEvent) =>
   event.key === MENU_KEY || (event.key === "F10" && event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey);
 
-const menuUnder = (element: Element | null): TrackMenuAt => {
+const menuUnder = (element: Element | null): MenuAt => {
   const { left, bottom } = element?.getBoundingClientRect() ?? { left: 0, bottom: 0 };
   return { x: left, y: bottom };
 };
@@ -609,7 +610,7 @@ function TrackRow({
 }
 
 function useTrackMenu(isRenaming: boolean) {
-  const [at, setAt] = useState<TrackMenuAt | null>(null);
+  const [at, setAt] = useState<MenuAt | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   return {
     at,

@@ -1,18 +1,13 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef } from "react";
 
 import type { TrackSetting, TrackView } from "./bridge";
 import { movesBetweenItems, useClosedByEscapeOrAPressOutside, useFirstItemFocused } from "./menuFocus";
 import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, OVERRULED_NOTE, onOthersTitle, othersHereTitle, withOverruledNote } from "./notesBehindWords";
-import { placedWithin, type Place } from "./windowPlace";
-
-export interface TrackMenuAt {
-  x: number;
-  y: number;
-}
+import { useKeptOnScreen, type MenuAt } from "./useKeptOnScreen";
 
 export interface TrackMenuProps {
   track: TrackView;
-  at: TrackMenuAt;
+  at: MenuAt;
   several: boolean;
   overruled: boolean;
   onDuplicate(): void;
@@ -58,15 +53,6 @@ function CheckItem({ words, checked, overruled, title, onChoose }: CheckItemProp
       </span>
     </button>
   );
-}
-
-function useKeptOnScreen(menu: React.RefObject<HTMLElement | null>, at: TrackMenuAt): Place {
-  const [place, setPlace] = useState<Place>({ left: at.x, top: at.y });
-  useLayoutEffect(() => {
-    const size = menu.current?.getBoundingClientRect() ?? { width: 0, height: 0 };
-    setPlace(placedWithin({ left: at.x, top: at.y }, size, { width: window.innerWidth, height: window.innerHeight }));
-  }, [menu, at]);
-  return place;
 }
 
 const closesOnTab = (onClose: () => void) => (event: React.KeyboardEvent) => {

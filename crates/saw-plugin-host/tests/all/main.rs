@@ -29,9 +29,9 @@ mod fake_programs;
 mod fake_renders;
 mod fake_sounds;
 mod heavy_window;
-mod host_time;
 #[cfg(target_os = "macos")]
 mod host_seen;
+mod host_time;
 mod keys;
 mod load;
 mod macos_only;

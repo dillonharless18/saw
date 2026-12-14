@@ -16,6 +16,7 @@ pub struct Clock {
     song: Song,
     sample: AtomicU64,
     playing: AtomicBool,
+    changed: AtomicBool,
     beat_and_tempo: AtomicU64,
     musical_time: AtomicU64,
     transport: AtomicU64,
@@ -28,6 +29,7 @@ impl Clock {
             song,
             sample: AtomicU64::new(0),
             playing: AtomicBool::new(false),
+            changed: AtomicBool::new(false),
             beat_and_tempo: AtomicU64::new(0),
             musical_time: AtomicU64::new(0),
             transport: AtomicU64::new(0),
@@ -37,7 +39,8 @@ impl Clock {
 
     pub fn play_from_the_start(&self) {
         self.sample.store(0, Ordering::Relaxed);
-        self.playing.store(true, Ordering::Relaxed);
+        self.playing.store(true, Ordering::Release);
+        self.changed.store(true, Ordering::Release);
     }
 
     pub fn advance(&self, frames: usize) {
@@ -60,11 +63,15 @@ impl Clock {
     }
 
     fn playing(&self) -> Boolean {
-        Boolean::from(self.playing.load(Ordering::Relaxed))
+        Boolean::from(self.playing.load(Ordering::Acquire))
+    }
+
+    fn changed_since_last_asked(&self) -> Boolean {
+        Boolean::from(self.changed.swap(false, Ordering::AcqRel))
     }
 }
 
-unsafe fn clock<'told>(user_data: *mut c_void) -> Option<&'told Clock> {
+unsafe fn clock(user_data: *mut c_void) -> Option<&'static Clock> {
     unsafe { user_data.cast::<Clock>().as_ref() }
 }
 
@@ -96,7 +103,7 @@ unsafe extern "C-unwind" fn musical_time(
     clock.musical_time.fetch_add(1, Ordering::Relaxed);
     let now = clock.now();
     unsafe {
-        put(to_next_beat, 0);
+        put(to_next_beat, now.samples_to_next_beat);
         put(beats_a_bar, now.beats_a_bar as f32);
         put(note_value, now.note_value);
         put(bar_downbeat, now.bar_downbeat);
@@ -149,7 +156,7 @@ unsafe fn told_transport(
 ) {
     unsafe {
         put(playing, clock.playing());
-        put(changed, 0);
+        put(changed, clock.changed_since_last_asked());
         put(sample, clock.now().sample);
         put(cycling, 0);
         put(cycle_start, 0.0);

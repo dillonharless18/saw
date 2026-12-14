@@ -21,7 +21,7 @@ mod on_a_mac {
     const USAGE: &str = "usage: cargo run -p saw-plugin-host --example vocaloid_probe -- \
         play [--state FILE] [--seconds N] [--out DIR] | window --save FILE [WORD ...]";
 
-    struct Asked {
+    struct Options {
         state: Option<PathBuf>,
         seconds: u64,
         out: PathBuf,
@@ -29,8 +29,8 @@ mod on_a_mac {
         words: Vec<String>,
     }
 
-    fn asked(words: &[String]) -> Result<Asked, String> {
-        let mut asked = Asked { state: None, seconds: SECONDS_PLAYED, out: PathBuf::from("."), save: None, words: Vec::new() };
+    fn options(words: &[String]) -> Result<Options, String> {
+        let mut asked = Options { state: None, seconds: SECONDS_PLAYED, out: PathBuf::from("."), save: None, words: Vec::new() };
         let mut words = words.iter();
         while let Some(word) = words.next() {
             let mut value = || words.next().cloned().ok_or_else(|| format!("{word} needs a value"));
@@ -85,6 +85,7 @@ mod on_a_mac {
             let due = block_lasts * u32::try_from(audio.len() / block).unwrap_or(u32::MAX);
             thread::sleep(due.saturating_sub(started.elapsed()));
         }
+        audio.truncate(frames_wanted);
         audio
     }
 
@@ -95,7 +96,7 @@ mod on_a_mac {
         Ok(())
     }
 
-    fn play(asked: &Asked) -> Result<String, String> {
+    fn play(asked: &Options) -> Result<String, String> {
         let found = vocaloid()?;
         let (mut plugin, initialised_in_seconds) = loaded(&found)?;
         if let Some(state) = &asked.state {
@@ -104,7 +105,7 @@ mod on_a_mac {
             pumped_for(SETTLED_FOR);
         }
         let state_bytes = plugin.state().map(|state| state.len()).unwrap_or(0);
-        eprintln!("Playing {} s telling no time, then {} s telling 120 bpm and playing.", asked.seconds, asked.seconds);
+        eprintln!("Playing {} s telling no time, then {} s telling {} bpm and playing.", asked.seconds, asked.seconds, SONG.tempo);
         let untold = Clock::new(SONG);
         let silent = played(&mut plugin, &untold, asked.seconds);
         written(&asked.out, "vocaloid-told-no-time.wav", &silent)?;
@@ -119,8 +120,8 @@ mod on_a_mac {
             initialised_in_seconds,
             state_bytes,
             passes: vec![
-                Pass { told_the_time: false, asked: untold.asked(), loudness: loudness_each_second(&silent, SETUP.sample_rate) },
-                Pass { told_the_time: true, asked: clock.asked(), loudness: loudness_each_second(&told, SETUP.sample_rate) },
+                Pass { told: None, loudness: loudness_each_second(&silent, SETUP.sample_rate) },
+                Pass { told: Some((SONG, clock.asked())), loudness: loudness_each_second(&told, SETUP.sample_rate) },
             ],
         }))
     }
@@ -141,7 +142,7 @@ mod on_a_mac {
         }
     }
 
-    fn window(asked: &Asked) -> Result<String, String> {
+    fn window(asked: &Options) -> Result<String, String> {
         let save = asked.save.as_ref().ok_or("window needs --save FILE")?;
         let found = vocaloid()?;
         let (mut plugin, _) = loaded(&found)?;
@@ -165,7 +166,7 @@ mod on_a_mac {
             eprintln!("could not start as an app: {refused}");
             return ExitCode::FAILURE;
         }
-        let outcome = asked(rest).and_then(|asked| match mode.as_str() {
+        let outcome = options(rest).and_then(|asked| match mode.as_str() {
             "play" => play(&asked),
             "window" => window(&asked),
             _ => Err(USAGE.to_string()),

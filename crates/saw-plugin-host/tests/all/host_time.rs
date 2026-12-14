@@ -12,14 +12,19 @@ fn at_120_bpm_two_and_a_half_seconds_in_is_beat_five_beat_one_of_bar_two() {
     let at = position(SONG, 120_000.0);
     assert!((at.beat - 5.0).abs() < 1e-9);
     assert!((at.bar_downbeat - 4.0).abs() < 1e-9);
-    assert!((at.beat_in_bar - 1.0).abs() < 1e-6);
+    assert_eq!(at.samples_to_next_beat, 0);
     assert_eq!((at.beats_a_bar, at.note_value, at.tempo), (4, 4, 120.0));
 }
 
 #[test]
 fn the_very_start_is_beat_zero_of_bar_one() {
     let at = position(SONG, 0.0);
-    assert_eq!((at.beat, at.bar_downbeat, at.beat_in_bar), (0.0, 0.0, 0.0));
+    assert_eq!((at.beat, at.bar_downbeat, at.samples_to_next_beat), (0.0, 0.0, 0));
+}
+
+#[test]
+fn a_quarter_of_a_beat_after_beat_two_the_next_beat_is_three_quarters_of_a_beat_away() {
+    assert_eq!(position(SONG, 54_000.0).samples_to_next_beat, 18_000);
 }
 
 #[test]
@@ -54,6 +59,8 @@ fn a_word_shows_in_a_state_as_utf8_or_either_utf16() {
     assert!(shows_in_state(&state, "Twin"));
     assert!(shows_in_state(&state, "kle"));
     assert!(!shows_in_state(&state, "little"));
+    assert!(shows_in_state(&state, "Star"));
+    assert!(shows_in_state(&state, "twin"));
     assert!(!shows_in_state(&state, ""));
 }
 
@@ -64,15 +71,17 @@ fn the_report_says_what_each_pass_asked_for_and_whether_it_made_sound() {
         initialised_in_seconds: 3.25,
         state_bytes: 900,
         passes: vec![
-            Pass { told_the_time: false, asked: Asked::default(), loudness: vec![0.0, 0.0] },
-            Pass { told_the_time: true, asked: Asked { beat_and_tempo: 3, musical_time: 2, transport: 1, transport_2: 0 }, loudness: vec![0.0, 0.25] },
+            Pass { told: None, loudness: vec![0.0, 0.0] },
+            Pass { told: Some((SONG, Asked { beat_and_tempo: 3, musical_time: 2, transport: 1, transport_2: 0 })), loudness: vec![0.0, 0.25] },
+            Pass { told: Some((SONG, Asked::default())), loudness: vec![0.0] },
         ],
     };
     assert_eq!(
         report(&played),
         "VOCALOID AU: initialised in 3.2 s, saved state 900 bytes\n\
-         Told no time: asked for no time; silent; peak each second: 0.000 0.000\n\
-         Told 120 bpm, 4/4, playing from bar 1: asked beat and tempo 3 times, musical time 2 times, transport 1 times, transport (2) 0 times; made sound; peak each second: 0.000 0.250\n"
+         Told no time; silent; peak each second: 0.000 0.000\n\
+         Told 120 bpm, 4/4, playing from bar 1: asked for beat and tempo: 3, musical time: 2, transport: 1, transport (2): 0; made sound; peak each second: 0.000 0.250\n\
+         Told 120 bpm, 4/4, playing from bar 1: asked for no time; silent; peak each second: 0.000\n"
     );
 }
 

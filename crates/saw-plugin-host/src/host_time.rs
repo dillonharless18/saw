@@ -23,7 +23,7 @@ pub struct Position {
     pub beat: f64,
     pub tempo: f64,
     pub bar_downbeat: f64,
-    pub beat_in_bar: f32,
+    pub samples_to_next_beat: u32,
     pub beats_a_bar: u32,
     pub note_value: u32,
     pub sample: f64,
@@ -33,11 +33,12 @@ pub fn position(song: Song, sample: f64) -> Position {
     let beat = sample / f64::from(song.sample_rate) * song.tempo / SECONDS_A_MINUTE;
     let beats_a_bar = f64::from(song.beats_a_bar.max(1));
     let bar_downbeat = (beat / beats_a_bar).floor() * beats_a_bar;
+    let samples_a_beat = f64::from(song.sample_rate) * SECONDS_A_MINUTE / song.tempo;
     Position {
         beat,
         tempo: song.tempo,
         bar_downbeat,
-        beat_in_bar: (beat - bar_downbeat) as f32,
+        samples_to_next_beat: ((beat.ceil() - beat) * samples_a_beat).round() as u32,
         beats_a_bar: song.beats_a_bar.max(1),
         note_value: QUARTER_NOTE,
         sample,
@@ -75,7 +76,9 @@ fn sample_16(value: f32) -> [u8; 2] {
 
 pub fn wav(audio: &[Frame], sample_rate: u32) -> Vec<u8> {
     let block_align = u32::from(CHANNELS) * BYTES_A_SAMPLE;
-    let data_bytes = u32::try_from(audio.len()).unwrap_or(u32::MAX / block_align).saturating_mul(block_align);
+    let most_frames = ((u32::MAX - WAV_HEADER_BYTES) / block_align) as usize;
+    let audio = &audio[..audio.len().min(most_frames)];
+    let data_bytes = audio.len() as u32 * block_align;
     let mut bytes = Vec::with_capacity(data_bytes as usize + WAV_HEADER_BYTES as usize + 8);
     bytes.extend(b"RIFF");
     bytes.extend((WAV_HEADER_BYTES + data_bytes).to_le_bytes());
@@ -89,7 +92,7 @@ pub fn wav(audio: &[Frame], sample_rate: u32) -> Vec<u8> {
     bytes.extend(BITS.to_le_bytes());
     bytes.extend(b"data");
     bytes.extend(data_bytes.to_le_bytes());
-    bytes.extend(audio.iter().flat_map(|frame| [sample_16(frame.left), sample_16(frame.right)].concat()));
+    bytes.extend(audio.iter().flat_map(|frame| sample_16(frame.left).into_iter().chain(sample_16(frame.right))));
     bytes
 }
 
@@ -105,14 +108,25 @@ fn holds(bytes: &[u8], wanted: &[u8]) -> bool {
     !wanted.is_empty() && bytes.windows(wanted.len()).any(|window| window == wanted)
 }
 
+fn capitalised(word: &str) -> String {
+    let mut letters = word.chars();
+    letters.next().map(|first| first.to_uppercase().chain(letters).collect()).unwrap_or_default()
+}
+
+fn spellings(word: &str) -> [String; 3] {
+    [word.to_string(), word.to_lowercase(), capitalised(&word.to_lowercase())]
+}
+
 pub fn shows_in_state(state: &[u8], word: &str) -> bool {
-    [word.as_bytes().to_vec(), utf16_le(word), utf16_be(word)].iter().any(|wanted| holds(state, wanted))
+    spellings(word)
+        .iter()
+        .flat_map(|spelling| [spelling.as_bytes().to_vec(), utf16_le(spelling), utf16_be(spelling)])
+        .any(|wanted| holds(state, &wanted))
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pass {
-    pub told_the_time: bool,
-    pub asked: Asked,
+    pub told: Option<(Song, Asked)>,
     pub loudness: Vec<f32>,
 }
 
@@ -133,8 +147,15 @@ fn asked_words(asked: Asked) -> String {
         return "asked for no time".to_string();
     }
     format!(
-        "asked beat and tempo {} times, musical time {} times, transport {} times, transport (2) {} times",
+        "asked for beat and tempo: {}, musical time: {}, transport: {}, transport (2): {}",
         asked.beat_and_tempo, asked.musical_time, asked.transport, asked.transport_2
+    )
+}
+
+fn told_words(told: Option<(Song, Asked)>) -> String {
+    told.map_or_else(
+        || "Told no time".to_string(),
+        |(song, asked)| format!("Told {} bpm, {}/4, playing from bar 1: {}", song.tempo, song.beats_a_bar, asked_words(asked)),
     )
 }
 
@@ -144,10 +165,8 @@ pub fn report(played: &Played) -> String {
         played.plugin, played.initialised_in_seconds, played.state_bytes
     );
     for pass in &played.passes {
-        let told = if pass.told_the_time { "Told 120 bpm, 4/4, playing from bar 1" } else { "Told no time" };
         let sound = if heard(&pass.loudness) { "made sound" } else { "silent" };
-        let _writing_to_a_string_cannot_fail =
-            writeln!(text, "{told}: {}; {sound}; peak each second: {}", asked_words(pass.asked), peaks(&pass.loudness));
+        let _writing_to_a_string_cannot_fail = writeln!(text, "{}; {sound}; peak each second: {}", told_words(pass.told), peaks(&pass.loudness));
     }
     text
 }

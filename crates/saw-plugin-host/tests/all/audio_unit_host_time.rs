@@ -26,10 +26,10 @@ fn the_clock_tells_the_beat_bar_and_transport_where_it_has_played_to_and_counts_
     assert_eq!((to_next_beat, beats_a_bar, note_value, downbeat), (0, 4.0, 4, 4.0));
     let (mut playing, mut changed, mut sample, mut cycling, mut start, mut end) = (0, 1, 0.0, 1, 1.0, 1.0);
     assert_eq!(unsafe { callbacks.transportStateProc.unwrap()(user_data, &mut playing, &mut changed, &mut sample, &mut cycling, &mut start, &mut end) }, NO_ERROR);
-    assert_eq!((playing, changed, sample, cycling, start, end), (1, 0, 120_000.0, 0, 0.0, 0.0));
+    assert_eq!((playing, changed, sample, cycling, start, end), (1, 1, 120_000.0, 0, 0.0, 0.0));
     let mut recording = 1;
     assert_eq!(unsafe { callbacks.transportStateProc2.unwrap()(user_data, &mut playing, &mut recording, &mut changed, &mut sample, &mut cycling, &mut start, &mut end) }, NO_ERROR);
-    assert_eq!(recording, 0);
+    assert_eq!((recording, changed), (0, 0));
     assert_eq!(clock.asked(), Asked { beat_and_tempo: 1, musical_time: 1, transport: 1, transport_2: 1 });
 }
 

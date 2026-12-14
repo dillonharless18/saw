@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 
 import type { TrackId } from "../bridge";
 import type { TrackChoice } from "./clipToTrack";
-import { useClosedByEscapeOrAPressOutside, useFirstItemFocused } from "./menuFocus";
+import { useClosedByEscapeOrAPressOutside, useFirstItemFocused } from "../menuFocus";
 
 export interface ClipMenuAt {
   x: number;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { TypedPoint } from "../automationLane";
-import { useClosedByEscapeOrAPressOutside, useFirstItemFocused } from "./menuFocus";
+import { useClosedByEscapeOrAPressOutside, useFirstItemFocused } from "../menuFocus";
 
 export interface MenuAt {
   x: number;

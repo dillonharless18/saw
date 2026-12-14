@@ -50,7 +50,7 @@ pub const STUCK_WINDOW_TAKES: Duration = Duration::from_secs(3);
 const A_TURN_OF_THE_KNOB: f32 = 0.5;
 pub const DELAYED_BY_FRAMES: usize = 96;
 const THE_BREAKING_PITCH: u8 = 0;
-const FIRST_RENDER: Duration = Duration::from_millis(50);
+pub const LATE_FIRST_RENDER_TAKES: Duration = Duration::from_millis(50);
 const PITCHES: usize = 128;
 const A4_HZ: f32 = 440.0;
 const A4_PITCH: f32 = 69.0;
@@ -220,7 +220,7 @@ struct Late {
 impl Plugin for Late {
     fn render(&mut self, notes: &[NoteAt], out: &mut [Frame]) {
         if !self.waited {
-            thread::sleep(FIRST_RENDER);
+            thread::sleep(LATE_FIRST_RENDER_TAKES);
             self.waited = true;
         }
         self.tone.render(notes, out);

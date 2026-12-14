@@ -1,12 +1,11 @@
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use saw_plugin_host::fake::DELAYED_BY_FRAMES;
+use saw_plugin_host::fake::{DELAYED_BY_FRAMES, LATE_FIRST_RENDER_TAKES};
 use saw_plugin_host::{BlockTooLong, Frame, Reply, Request};
 
 use crate::common::{A4, BLOCK, FAKE_TONE, MOST_FRAMES_A_BLOCK, SAMPLE_RATE, first_sounding, host_with_the_fake, loaded, off, on, rendered};
 
 const C5: u8 = 72;
-const A_LATE_FIRST_BLOCK: Duration = Duration::from_millis(50);
 
 #[test]
 fn a_note_sounds_from_the_frame_it_is_due_and_not_before() {
@@ -85,11 +84,11 @@ fn the_late_fake_takes_its_time_over_its_first_block_then_plays_as_the_tone() {
     let (mut late, mut tone) = (loaded("fake:late"), loaded(FAKE_TONE));
     let started = Instant::now();
     let first = rendered(&mut late, &[on(100, A4)]);
-    assert!(started.elapsed() >= A_LATE_FIRST_BLOCK);
+    assert!(started.elapsed() >= LATE_FIRST_RENDER_TAKES);
     assert_eq!(first, rendered(&mut tone, &[on(100, A4)]));
     let started = Instant::now();
     assert_eq!(rendered(&mut late, &[]), rendered(&mut tone, &[]));
-    assert!(started.elapsed() < A_LATE_FIRST_BLOCK);
+    assert!(started.elapsed() < LATE_FIRST_RENDER_TAKES);
 }
 
 #[test]

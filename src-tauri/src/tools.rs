@@ -662,6 +662,19 @@ pub(crate) struct AcceptResult {
     tracks: Vec<PickRowView>,
 }
 
+#[derive(Default)]
+struct Taken {
+    variation: Option<String>,
+    tracks: Vec<PickRowView>,
+}
+
+fn to_be_taken(proposal: Option<&Proposal>, id: u32) -> Taken {
+    Taken {
+        variation: variation_to_be_accepted(proposal, id),
+        tracks: proposal.filter(|open| open.id == id).map_or_else(Vec::new, rows_of),
+    }
+}
+
 fn variation_to_be_accepted(proposal: Option<&Proposal>, id: u32) -> Option<String> {
     let open = proposal.filter(|p| p.id == id && p.variations.len() > 1)?;
     open.picked_for_every_track().map(|picked| open.variations[picked].label.clone())
@@ -701,13 +714,13 @@ fn proposal_accepted(state: &AppState, id: u32) -> Result<AcceptResult, String> 
     )?;
     let mut taken = None;
     let edit = change(state, |session| {
-        let chosen = (variation_to_be_accepted(session.proposal(), id), session.proposal().map_or_else(Vec::new, rows_of));
+        let chosen = to_be_taken(session.proposal(), id);
         let added = session.accept(id)?;
         taken = added.as_ref().map(|_| chosen);
         Ok(added.unwrap_or_default())
     })?;
     let accepted = taken.is_some();
-    let (variation, tracks) = taken.unwrap_or_default();
+    let Taken { variation, tracks } = taken.unwrap_or_default();
     Ok(AcceptResult {
         edit,
         accepted,
@@ -2230,6 +2243,19 @@ mod tests {
 
             assert_eq!(answer["variation"], "Sparse", "{answer}");
             assert_eq!(answer["tracks"], sparse_rows, "{answer}");
+        }
+
+        #[test]
+        fn variations_picked_track_by_track_are_accepted_with_the_rows_of_each_track_s_pick_and_no_one_name() {
+            let (mut session, id, bass) = busy_and_sparse_on_synth_and_bass();
+            session.pick_variation(id, Some(bass), 1);
+            let mixed_rows = rows_on_the_card(&session);
+
+            let answer = accepted_on(session, id);
+
+            assert_eq!(answer["variation"], Value::Null, "{answer}");
+            assert_eq!(answer["tracks"], mixed_rows, "{answer}");
+            assert_eq!(answer["tracks"][1]["picked"], 1, "{answer}");
         }
 
         #[test]

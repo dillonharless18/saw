@@ -34,7 +34,7 @@ A tool whose call changes the project at once, with no proposal in between, is s
 
 - there are at most 20 of them;
 - at most 16 fields can be of more than one type;
-- their schemas, without descriptions, come to at most 2,500 characters. The API's own limit on the grammar's size is unpublished: the twelve tools were refused at 4,467.
+- their schemas, without descriptions, come to at most 3,000 characters (the user, 2026-12-14). The API's own limit on the grammar's size is unpublished: the twelve tools were refused at 4,467.
 
 No field of any tool is optional (the API's third limit is 24). A field that is not in use takes a stated empty value (`0`, `""`, `"unchanged"` or `-1`), never null. The test "within what Anthropic's API will compile" in `ui/chat/settings.test.tsx` counts all of this.
 

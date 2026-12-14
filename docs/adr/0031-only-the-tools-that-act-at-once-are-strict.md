@@ -40,13 +40,16 @@ its grammar.
   guarantee for a refusal and a second try, never a wrong change.
 - **Every field of every tool stays required,** with a stated empty
   value, strict or not.
-- **The strict schemas have a budget of 2,500 characters,** counted as
+- **The strict schemas have a budget of 3,000 characters,** counted as
   their JSON with every description removed, since descriptions are not
-  part of the grammar. The test "within what Anthropic's API will
+  part of the grammar. The user chose 3,000 on 2026-12-14, up from 2,500,
+  when automation-editing ticket 08 brought the four strict tools to
+  2,487; it is still under the 4,332 that compiled and the 4,467 that was
+  refused. The test "within what Anthropic's API will
   compile" (`ui/chat/settings.test.tsx`) measures what the provider would
   send. The twelve strict tools measured 4,467 and were refused; the set
   before clips 26 measured 4,332 and compiled, as far as the user saw.
-  The four strict tools measure about 1,770.
+  The four strict tools measure 2,487 (2026-12-14).
 - **Long lists are plain strings, not enums,** where the tool's own check
   refuses a wrong word with the list: `change_track`'s plugin id
   (plugins ticket 20), and `set_project`'s `key_scale` (plugins ticket

@@ -356,7 +356,7 @@ describe("what Claude can do to the project", () => {
   it("is offered tools that, taken together, are within what Anthropic's API will compile", async () => {
     const MOST_STRICT_TOOLS = 20;
     const MOST_FIELDS_OF_MORE_THAN_ONE_TYPE = 16;
-    const MOST_STRICT_GRAMMAR_CHARACTERS = 2_500;
+    const MOST_STRICT_GRAMMAR_CHARACTERS = 3_000;
     const bridge = createFakeBridge(project);
     bridge.scales = async () => THE_CORES_SCALES.map((id) => ({ id, name: id }));
     const { provider, user } = await renderApp(longerAndFaster, bridge);

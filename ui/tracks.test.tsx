@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
 import type { NoteView, ProjectView, TrackView } from "./bridge";
 import type { ToolCall } from "./model/provider";
-import { rowsOn } from "./testing/cardRows";
+import { rowsOn, unfold } from "./testing/cardRows";
 import { createFakeBridge, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
 import { addNoteByHand, click, GUTTER, high, low, onLow, openProposal, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
@@ -468,9 +468,9 @@ describe("a proposal that changes several tracks", () => {
 
     await user.click(within(card).getByRole("button", { name: "Accept" }));
 
-    expect(await within(card).findByText(/^Accepted: /)).toBeTruthy();
+    expect(await within(card).findByText("Accepted: 2 tracks, 2 new")).toBeTruthy();
     expect(bridge.acceptCalls).toEqual([1]);
-    expect(rowsOn(card)).toEqual(["Drums: 1 note · 1 new", "Bass: 1 note · 1 new"]);
+    expect(rowsOn(unfold(card))).toEqual(["Drums: 1 note · 1 new", "Bass: 1 note · 1 new"]);
   });
 
   it("picks one variation on every track from a tab, after rows were picked one by one", async () => {

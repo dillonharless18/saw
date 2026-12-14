@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { ModelEvent, ModelProvider, ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
-import { answersOn, rowsOn } from "../testing/cardRows";
+import { answersOn, rowsOn, unfold } from "../testing/cardRows";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { answerDiscardPrompt } from "../testing/discardPrompt";
 import { renderLoaded } from "../testing/renderLoaded";
@@ -98,6 +98,7 @@ describe("an edit Claude makes", () => {
 
     await user.click(within(card).getByRole("button", { name: "Accept" }));
     await within(card).findByText(/Accepted/);
+    unfold(card);
 
     expect(within(card).getByText(/3 notes changed\./)).toBeTruthy();
     expect(rowsOn(card)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
@@ -161,7 +162,7 @@ describe("an edit Claude makes", () => {
     await user.click(within(card).getByRole("button", { name: "Reject" }));
 
     expect(bridge.rejectCalls).toBe(1);
-    expect(await within(card).findByText("Rejected")).toBeTruthy();
+    expect(await within(card).findByText("Set aside · Rejected")).toBeTruthy();
     expect(answersOn(card).map((button) => button.textContent)).toEqual(["Bring back"]);
     expect(bridge.acceptCalls).toEqual([]);
   });
@@ -199,7 +200,7 @@ describe("accepting and rejecting from the keyboard", () => {
     const secondCard = await askForEdit(second.user);
     await second.user.keyboard("{Escape}");
     expect(second.bridge.rejectCalls).toBe(1);
-    expect(await within(secondCard).findByText("Rejected")).toBeTruthy();
+    expect(await within(secondCard).findByText("Set aside · Rejected")).toBeTruthy();
   });
 
   it("still sends on Enter when there is text in the chat box", async () => {
@@ -411,7 +412,7 @@ describe("variations", () => {
 
     fireEvent.keyDown(window, { key: "Enter" });
 
-    expect(await within(card).findByText(/Accepted variation “sparse”/)).toBeTruthy();
+    expect(await within(card).findByText("Accepted: sparse · Synth, 2 new, 1 removed")).toBeTruthy();
     const theOneProposal = 1;
     expect(bridge.acceptCalls).toEqual([theOneProposal]);
     expect(within(card).queryByRole("tab")).toBeNull();
@@ -443,9 +444,8 @@ describe("variations", () => {
 
     await user.click(within(card).getByRole("button", { name: "Accept" }));
 
-    const foot = await within(card).findByText(/Accepted variation “sparse”/);
-    expect(rowsOn(card)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
-    expect(foot.textContent).toBe("Accepted variation “sparse”: 2 new, 1 removed · ⌘Z undoes it");
+    expect(await within(card).findByText("Accepted: sparse · Synth, 2 new, 1 removed")).toBeTruthy();
+    expect(rowsOn(unfold(card))).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
   });
 
   it("names the variation the core applied, not the one the UI last showed", async () => {
@@ -456,7 +456,7 @@ describe("variations", () => {
 
     await user.click(within(card).getByRole("button", { name: "Accept" }));
 
-    expect(await within(card).findByText(/Accepted variation “high”/)).toBeTruthy();
+    expect(await within(card).findByText(/^Accepted: high/)).toBeTruthy();
   });
 
   it("counts the variation the core applied, not the one the UI last showed", async () => {
@@ -469,9 +469,8 @@ describe("variations", () => {
 
     await user.click(within(card).getByRole("button", { name: "Accept" }));
 
-    const foot = await within(card).findByText(/Accepted variation “high”/);
-    expect(rowsOn(card)).toEqual(["Synth: 1 note · 1 new"]);
-    expect(foot.textContent).toBe("Accepted variation “high”: 1 new · ⌘Z undoes it");
+    expect(await within(card).findByText("Accepted: high · Synth, 1 new")).toBeTruthy();
+    expect(rowsOn(unfold(card))).toEqual(["Synth: 1 note · 1 new"]);
   });
 
   it("picking the variation already shown does nothing while it plays, and switches back to the proposal while the original plays", async () => {
@@ -548,7 +547,7 @@ describe("variations", () => {
     ]);
     const cards = screen.getAllByRole("group", { name: "Proposed change" });
     expect(cards).toHaveLength(2);
-    expect(within(firstCard).getByText("Replaced by a newer proposal")).toBeTruthy();
+    expect(within(firstCard).getByText("Set aside · Replaced by a newer proposal")).toBeTruthy();
     expect(tabs(cards[1]).map((tab) => tab.textContent)).toEqual(["1 busy", "2 calm"]);
   });
 });
@@ -713,7 +712,7 @@ describe("a proposal that is overtaken", () => {
 
     const cards = screen.getAllByRole("group", { name: "Proposed change" });
     expect(cards).toHaveLength(2);
-    expect(within(firstCard).getByText("Replaced by a newer proposal")).toBeTruthy();
+    expect(within(firstCard).getByText("Set aside · Replaced by a newer proposal")).toBeTruthy();
     expect(within(cards[1]).getByRole("button", { name: "Accept" })).toBeTruthy();
   });
 

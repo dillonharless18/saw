@@ -13,7 +13,8 @@ import { asks, createScriptedProvider, says, stalls, type Script } from "../test
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-const STILL_WRITING = "Claude is still writing…";
+const WRITING = /^Writing…/;
+const READY = "Ready for you";
 
 const writes = (id: string, bar: number, variation = ""): ToolCall => ({
   id,
@@ -48,18 +49,23 @@ async function send(user: ReturnType<typeof userEvent.setup>, text: string) {
 
 const accept = () => screen.getByRole("button", { name: "Accept" }) as HTMLButtonElement;
 
-async function acceptWaits() {
+const card = () => screen.getByRole("group", { name: "Proposed change" });
+
+async function acceptWaits(writing: string | RegExp = WRITING) {
   await waitFor(() => expect(accept().disabled).toBe(true));
-  expect(screen.getByText(STILL_WRITING).id).toBe(accept().getAttribute("aria-describedby"));
+  expect(screen.getByText(writing).id).toBe(accept().getAttribute("aria-describedby"));
+  expect(card().classList).toContain("is-writing");
 }
 
 async function acceptIsLive() {
   await waitFor(() => expect(accept().disabled).toBe(false));
-  expect(screen.queryByText(STILL_WRITING)).toBeNull();
+  expect(screen.queryByText(WRITING)).toBeNull();
+  expect(screen.getByText(READY)).toBeTruthy();
+  expect(card().classList).not.toContain("is-writing");
 }
 
 describe("Accept while Claude is still working", () => {
-  it("is greyed out with the hint while the question runs, and comes back when Claude answers", async () => {
+  it("is greyed out, the card saying Claude is still writing, while the question runs, and comes back with Ready for you when Claude answers", async () => {
     const rest = held();
     const { bridge, user } = await renderApp(asks(writes("w1", 1)), heldThen(rest.until, says("Done.")));
 
@@ -121,7 +127,7 @@ describe("Accept while Claude is still working", () => {
     const { bridge, user } = await renderApp(twoTakes, heldThen(rest.until, says("Done.")));
 
     await send(user, "write the synth two ways");
-    await acceptWaits();
+    await acceptWaits("Writing… variation 2");
     await user.click(screen.getByRole("tab", { name: "2 Calm" }));
     await waitFor(() => expect(bridge.pickCalls).toEqual([{ trackId: null, index: 1 }]));
 

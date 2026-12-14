@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { ProjectView } from "../bridge";
 import type { ToolCall } from "../model/provider";
-import { answersOn, rowsOn } from "../testing/cardRows";
+import { answersOn, rowsOn, unfold } from "../testing/cardRows";
 import { createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { low, project, ref, useFixedRollSize } from "../testing/rollFixture";
@@ -77,7 +77,7 @@ async function proposedAndRejected(user: ReturnType<typeof userEvent.setup>) {
   await ask(user, "make this busier", "I doubled the rhythm in bar 1.");
   const [card] = cards();
   await user.click(within(card).getByRole("button", { name: "Reject" }));
-  await within(card).findByText("Rejected");
+  await within(card).findByText("Set aside · Rejected");
   return card;
 }
 
@@ -117,7 +117,7 @@ describe("a set-aside proposal's card", () => {
     await user.click(within(old).getByRole("button", { name: "Bring back" }));
     await within(old).findByText("Brought back below");
 
-    expect(rowsOn(old)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
+    expect(rowsOn(unfold(old))).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
     expect(rowsOn(cards().at(-1) as HTMLElement)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
   });
 
@@ -137,11 +137,11 @@ describe("a set-aside proposal's card", () => {
     await ask(user, "make this busier", "I doubled the rhythm in bar 1.");
     await ask(user, "try again", "Here is another go.");
     const [first, second] = cards();
-    expect(within(first).getByText("Replaced by a newer proposal")).toBeTruthy();
+    expect(within(first).getByText("Set aside · Replaced by a newer proposal")).toBeTruthy();
 
     await user.click(within(first).getByRole("button", { name: "Bring back" }));
 
-    expect(await within(second).findByText("Replaced by a newer proposal")).toBeTruthy();
+    expect(await within(second).findByText("Set aside · Replaced by a newer proposal")).toBeTruthy();
     expect(within(second).getByRole("button", { name: "Bring back" })).toBeTruthy();
     expect(within(first).getByText("Brought back below")).toBeTruthy();
   });
@@ -167,7 +167,8 @@ describe("a set-aside proposal's card", () => {
     await ask(user, "make both busier", "I doubled both.");
     const [card] = cards();
     await user.click(within(card).getByRole("button", { name: "Reject" }));
-    await within(card).findByText("Rejected");
+    await within(card).findByText("Set aside · Rejected");
+    unfold(card);
 
     expect(within(card).getByText(/6 notes changed, on 2 tracks\./)).toBeTruthy();
     expect(rowsOn(card)).toEqual(["Synth: 3 notes · 2 new, 1 removed", "Bass: 3 notes · 2 new, 1 removed"]);
@@ -197,7 +198,7 @@ describe("a set-aside proposal's card", () => {
     await ask(user, "up a tone", "Up a tone.");
     const [old] = cards();
     await user.click(within(old).getByRole("button", { name: "Reject" }));
-    await within(old).findByText("Rejected");
+    await within(old).findByText("Set aside · Rejected");
 
     await user.click(within(old).getByRole("button", { name: "Bring back" }));
 
@@ -221,7 +222,7 @@ describe("a set-aside proposal that can't come back as the music is now", () => 
     await ask(app.user, "make both busier", "I doubled both.");
     const [card] = cards();
     await app.user.click(within(card).getByRole("button", { name: "Reject" }));
-    await within(card).findByText("Rejected");
+    await within(card).findByText("Set aside · Rejected");
     expect(within(card).getByRole<HTMLButtonElement>("button", { name: "Bring back" }).disabled).toBe(false);
 
     app.bridge.respond = () => ({ project: { ...twelveBars, lengthBars: 8, lengthTicks: 8 * 3_840, doneSteps: [1] }, notes: [] });
@@ -244,10 +245,11 @@ describe("a set-aside proposal that can't come back as the music is now", () => 
 
   it("still shows its total and a row per track while disabled", async () => {
     const { card } = await rejectedThenShortened();
+    unfold(card);
 
     expect(within(card).getByText(/6 notes changed, on 2 tracks\./)).toBeTruthy();
     expect(rowsOn(card)).toEqual(["Synth: 3 notes · 2 new, 1 removed", "Bass: 3 notes · 2 new, 1 removed"]);
-    expect(within(card).getByText("Rejected")).toBeTruthy();
+    expect(within(card).getByText("Set aside · Rejected")).toBeTruthy();
   });
 
   it("is not asked to come back by a press on its disabled button", async () => {

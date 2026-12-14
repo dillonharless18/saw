@@ -1,5 +1,5 @@
-import type { KindCount, KindOfChangeView, SetAsideView } from "../bridge";
-import { kindsChanged, type AcceptedCard } from "./entries";
+import type { KindCount, KindOfChangeView, SetAsideView, TrackRow } from "../bridge";
+import { kindsChanged, undoneWords, whySetAsideInWords, type AcceptedCard, type ProposalCardState } from "./entries";
 
 export const plural = (count: number) =>
   `${count} ${count === 1 ? "note" : "notes"}`;
@@ -41,3 +41,45 @@ export function writtenInWords(
     ? kindsInWords(kinds, changed)
     : `${plural(accepted.added)} written`;
 }
+
+export interface Headline {
+  mark: "✓" | "✕" | "";
+  words: string;
+}
+
+const placeInWords = (tracks: readonly TrackRow[] | undefined): string => {
+  const changed = (tracks ?? []).filter((row) => row.notes > 0);
+  if (changed.length === 1) return changed[0].name;
+  return changed.length > 1 ? `${changed.length} tracks` : "";
+};
+
+function acceptedInWords(kinds: readonly KindOfChangeView[], accepted: AcceptedCard): string {
+  const what = [accepted.variation ?? "", placeInWords(accepted.tracks)].filter((part) => part !== "").join(" · ");
+  const written = writtenInWords(kinds, accepted);
+  return `Accepted: ${what === "" ? written : `${what}, ${written}`}`;
+}
+
+const SET_ASIDE = "Set aside";
+
+function setAsideInWords(kept: SetAsideView | undefined): string {
+  if (!kept) return SET_ASIDE;
+  const why = whySetAsideInWords(kept.why);
+  return why.startsWith(SET_ASIDE) ? why : `${SET_ASIDE} · ${why}`;
+}
+
+export function decidedHeadline(
+  kinds: readonly KindOfChangeView[],
+  state: ProposalCardState,
+  accepted: AcceptedCard | undefined,
+  kept: SetAsideView | undefined,
+): Headline | null {
+  if (state === "accepted" && accepted) return { mark: "✓", words: acceptedInWords(kinds, accepted) };
+  if (state === "undone" && accepted) return { mark: "", words: undoneWords(accepted.standing) ?? "Undone" };
+  if (state === "broughtBack") return { mark: "", words: "Brought back below" };
+  if (state === "setAside") return { mark: "", words: setAsideInWords(kept) };
+  if (state === "discarded") return { mark: "✕", words: "Discarded" };
+  return null;
+}
+
+export const openHeadline = (stillWriting: boolean, variations: number): string =>
+  stillWriting ? `Writing…${variations > 1 ? ` variation ${variations}` : ""}` : "Ready for you";

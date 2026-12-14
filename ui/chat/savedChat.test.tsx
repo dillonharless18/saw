@@ -187,7 +187,7 @@ describe("reopening a project with a saved conversation", () => {
   it("shows earlier cards as past: accepted or discarded, a turn's settings changes in one card, with nothing to press", async () => {
     await renderApp([], withEarlier);
     const [accepted, discarded] = await screen.findAllByRole("group", { name: "Proposed change" });
-    expect(accepted.textContent).toContain("Accepted variation “Busy”: 12 new");
+    expect(accepted.textContent).toContain("Accepted: Busy · Bass, 12 new");
     expect(accepted.textContent).not.toContain("⌘Z");
     expect(discarded.textContent).toContain("Discarded");
 

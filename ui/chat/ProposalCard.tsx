@@ -6,13 +6,10 @@ import {
   NOT_KEPT,
   notesChanged,
   proposalCardState,
-  whySetAsideInWords,
   type AcceptedCard,
   type ClosedCard,
-  type ProposalCardState,
 } from "./entries";
-import { chosenInWords, kindsInWords, onTracks, plural, tabText, writtenInWords } from "./cardWords";
-import { UndoneNote } from "./UndoneNote";
+import { chosenInWords, decidedHeadline, kindsInWords, onTracks, openHeadline, plural, tabText, type Headline } from "./cardWords";
 
 export interface ProposalAnswers {
   onAccept(): void;
@@ -179,69 +176,60 @@ function HearingSwitch({ hearing, onHear }: { hearing: Hearing; onHear(side: Hea
   );
 }
 
-const STILL_WRITING = "Claude is still writing…";
-
 const shortcutsInWords = (variations: number, stillWriting: boolean) =>
   `${stillWriting ? "" : "Enter accepts · "}Esc rejects · A switches what plays${variations > 1 ? ` · 1–${variations} pick a variation for every track` : ""} (keys work outside this chat box)`;
 
-function AcceptOrReject({ stillWriting, onAccept, onReject }: { stillWriting: boolean } & Pick<ProposalAnswers, "onAccept" | "onReject">) {
-  const hintId = useId();
+interface AcceptOrRejectProps extends Pick<ProposalAnswers, "onAccept" | "onReject"> {
+  stillWriting: boolean;
+  statusId: string;
+}
+
+function AcceptOrReject({ stillWriting, statusId, onAccept, onReject }: AcceptOrRejectProps) {
   return (
     <div className="proposal-actions">
-      <button type="button" className="primary" onClick={onAccept} disabled={stillWriting} aria-describedby={stillWriting ? hintId : undefined}>
+      <button type="button" className="primary" onClick={onAccept} disabled={stillWriting} aria-describedby={stillWriting ? statusId : undefined}>
         Accept
       </button>
       <button type="button" onClick={onReject}>
         Reject
       </button>
-      {stillWriting && (
-        <span id={hintId} className="muted small">
-          {STILL_WRITING}
-        </span>
-      )}
     </div>
   );
 }
 
-function OpenAnswers({ open, stillWriting, onAccept, onReject, onHear, onPick }: { open: ProposalView; stillWriting: boolean } & ProposalAnswers) {
+interface OpenAnswersProps extends ProposalAnswers {
+  open: ProposalView;
+  stillWriting: boolean;
+  statusId: string;
+}
+
+function OpenAnswers({ open, stillWriting, statusId, onAccept, onReject, onHear, onPick }: OpenAnswersProps) {
   const variations = open.variations.length;
   return (
     <>
       {variations > 1 && <VariationTabs open={open} onPick={onPick} />}
       <HearingSwitch hearing={open.hearing} onHear={onHear} />
-      <AcceptOrReject stillWriting={stillWriting} onAccept={onAccept} onReject={onReject} />
+      <AcceptOrReject stillWriting={stillWriting} statusId={statusId} onAccept={onAccept} onReject={onReject} />
       <p className="muted small">{shortcutsInWords(variations, stillWriting)}</p>
     </>
   );
 }
 
-function KeptAnswers({ kept, onBringBack }: { kept: SetAsideView; onBringBack(): void }) {
+function BringBack({ kept, onBringBack }: { kept: SetAsideView; onBringBack(): void }) {
   const reasonId = useId();
   const reason = kept.cantBringBack;
   const refused = reason !== null;
   return (
     <>
-      <div className="proposal-actions">
-        <span className="muted small">{whySetAsideInWords(kept.why)}</span>
-        <button type="button" onClick={onBringBack} disabled={refused} aria-describedby={refused ? reasonId : undefined}>
-          Bring back
-        </button>
-      </div>
+      <button type="button" onClick={onBringBack} disabled={refused} aria-describedby={refused ? reasonId : undefined}>
+        Bring back
+      </button>
       {refused && (
-        <p id={reasonId} className="muted small">
+        <p id={reasonId} className="muted small proposal-refused">
           {reason}
         </p>
       )}
     </>
-  );
-}
-
-function AcceptedNote({ kinds, accepted, past }: { kinds: readonly KindOfChangeView[]; accepted: AcceptedCard; past: boolean }) {
-  return (
-    <p className="muted small">
-      Accepted{accepted.variation !== null && ` variation “${accepted.variation}”`}: {writtenInWords(kinds, accepted)}
-      {!past && " · ⌘Z undoes it"}
-    </p>
   );
 }
 
@@ -254,48 +242,69 @@ function ClosedSummary({ tracks, kinds }: { tracks: readonly TrackRow[] | undefi
   );
 }
 
-interface WhatWasProposedProps {
+function OpenParts({ kinds, open, stillWriting, answers }: { kinds: readonly KindOfChangeView[]; open: ProposalView; stillWriting: boolean; answers: ProposalAnswers }) {
+  const statusId = useId();
+  return (
+    <>
+      <p id={statusId} className="proposal-headline" aria-live="polite">
+        {openHeadline(stillWriting, open.variations.length)}
+      </p>
+      <PickedSummary open={open} kinds={kinds} onPick={answers.onPick} />
+      {open.notApplied !== null && <NotApplied reason={open.notApplied} />}
+      <OpenAnswers open={open} stillWriting={stillWriting} statusId={statusId} {...answers} />
+    </>
+  );
+}
+
+function Fold({ headline, folded, detailsId, onToggle }: { headline: Headline; folded: boolean; detailsId: string; onToggle(): void }) {
+  return (
+    <button type="button" className="proposal-fold" aria-expanded={!folded} aria-controls={detailsId} onClick={onToggle}>
+      {headline.mark && (
+        <span className="proposal-mark" aria-hidden="true">
+          {headline.mark}
+        </span>
+      )}
+      <span>{headline.words}</span>
+    </button>
+  );
+}
+
+interface DecidedDetailsProps {
   kinds: readonly KindOfChangeView[];
-  open: ProposalView | null;
   kept: SetAsideView | undefined;
   seen: readonly TrackRow[] | undefined;
-  stillWriting: boolean;
+  undoable: boolean;
+}
+
+function DecidedDetails({ kinds, kept, seen, undoable }: DecidedDetailsProps) {
+  if (kept) return <ChangeSummary tracks={keptTracks(kept)} kinds={kinds} lead={chosenInWords(kept)} />;
+  return (
+    <>
+      <ClosedSummary tracks={seen} kinds={kinds} />
+      {undoable && <p className="muted small">⌘Z undoes it</p>}
+    </>
+  );
+}
+
+interface DecidedPartsProps extends DecidedDetailsProps {
+  headline: Headline;
   onBringBack(): void;
-  answers: ProposalAnswers;
 }
 
-function WhatWasProposed({ kinds, open, kept, seen, stillWriting, onBringBack, answers }: WhatWasProposedProps) {
-  if (open)
-    return (
-      <>
-        <PickedSummary open={open} kinds={kinds} onPick={answers.onPick} />
-        {open.notApplied !== null && <NotApplied reason={open.notApplied} />}
-        <OpenAnswers open={open} stillWriting={stillWriting} {...answers} />
-      </>
-    );
-  if (kept)
-    return (
-      <>
-        <ChangeSummary tracks={keptTracks(kept)} kinds={kinds} lead={chosenInWords(kept)} />
-        <KeptAnswers kept={kept} onBringBack={onBringBack} />
-      </>
-    );
-  return <ClosedSummary tracks={seen} kinds={kinds} />;
-}
-
-interface WhatBecameOfItProps {
-  kinds: readonly KindOfChangeView[];
-  state: ProposalCardState;
-  accepted: AcceptedCard | undefined;
-  past: boolean;
-}
-
-function WhatBecameOfIt({ kinds, state, accepted, past }: WhatBecameOfItProps) {
-  if (state === "accepted" && accepted) return <AcceptedNote kinds={kinds} accepted={accepted} past={past} />;
-  if (state === "undone" && accepted) return <UndoneNote standing={accepted.standing} />;
-  if (state === "broughtBack") return <p className="muted small">Brought back below</p>;
-  if (state === "discarded") return <p className="muted small">Discarded</p>;
-  return null;
+function DecidedParts({ headline, onBringBack, ...details }: DecidedPartsProps) {
+  const [folded, setFolded] = useState(true);
+  const detailsId = useId();
+  return (
+    <>
+      <div className="proposal-headline">
+        <Fold headline={headline} folded={folded} detailsId={detailsId} onToggle={() => setFolded(!folded)} />
+        {details.kept && <BringBack kept={details.kept} onBringBack={onBringBack} />}
+      </div>
+      <div id={detailsId} className="proposal-details" hidden={folded}>
+        {!folded && <DecidedDetails {...details} />}
+      </div>
+    </>
+  );
 }
 
 export function ProposalCard({
@@ -311,10 +320,14 @@ export function ProposalCard({
   const state = proposalCardState(open, accepted, closed);
   const kept = state === "setAside" ? closed.kept : undefined;
   const seen = accepted ? accepted.tracks : closed.seen;
+  const headline = decidedHeadline(kinds, state, accepted, kept) ?? { mark: "", words: "Proposed change" };
   return (
-    <div role="group" aria-label="Proposed change" className={`proposal-card is-${state}`}>
-      <WhatWasProposed kinds={kinds} open={open} kept={kept} seen={seen} stillWriting={stillWriting} onBringBack={onBringBack} answers={answers} />
-      <WhatBecameOfIt kinds={kinds} state={state} accepted={accepted} past={past} />
+    <div role="group" aria-label="Proposed change" className={`proposal-card is-${state}${open && stillWriting ? " is-writing" : ""}`}>
+      {open ? (
+        <OpenParts kinds={kinds} open={open} stillWriting={stillWriting} answers={answers} />
+      ) : (
+        <DecidedParts kinds={kinds} headline={headline} kept={kept} seen={seen} undoable={state === "accepted" && !past} onBringBack={onBringBack} />
+      )}
     </div>
   );
 }

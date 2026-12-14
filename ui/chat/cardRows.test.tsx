@@ -5,6 +5,7 @@ import type { KindOfChangeView, PickRow, ProposalView, SavedChatEntry, SetAsideV
 import { KINDS_OF_CHANGE } from "../testing/fakeBridge";
 import { EarlierConversation, sameKinds, type KeptFromEarlier } from "./EarlierConversation";
 import { NO_ROWS_SEEN, notesChanged, rowsSeen, savedEntry, type AcceptedCard, type ClosedCard } from "./entries";
+import { answersOn, headlineOn, unfold } from "../testing/cardRows";
 import { kindsInWords, wordingOf } from "./cardWords";
 import { NO_ANSWERS, nothing, ProposalCard } from "./ProposalCard";
 
@@ -58,10 +59,10 @@ const closed = (broughtBack: boolean, seen: readonly TrackRow[] | undefined): Cl
 
 function shown(card: Partial<Parameters<typeof ProposalCard>[0]>, kinds: readonly KindOfChangeView[] = KINDS_OF_CHANGE) {
   render(<ProposalCard kinds={kinds} open={null} accepted={undefined} {...NO_ANSWERS} {...card} />);
-  return screen.getByRole("group", { name: "Proposed change" });
+  return unfold(screen.getByRole("group", { name: "Proposed change" }));
 }
 
-const header = (card: HTMLElement) => card.querySelector("p")?.textContent;
+const header = (card: HTMLElement) => [...card.querySelectorAll("p")].find((line) => line.querySelector("strong"))?.textContent;
 
 const rows = (card: HTMLElement) => within(card).queryAllByRole("listitem").map((row) => (row.querySelector("span") ?? row).textContent);
 
@@ -137,14 +138,15 @@ describe("a proposal card's rows", () => {
 
     expect(header(card)).toBe("Proposed change: 68 notes changed, on 2 tracks.");
     expect(rows(card)).toEqual(["Pluck: 65 notes · 40 new, 25 removed", "Bass: 3 notes · 2 removed, 1 moved"]);
-    expect(card.textContent).toContain("Accepted variation “background”: 40 new, 27 removed, 1 moved · ⌘Z undoes it");
+    expect(headlineOn(card)).toBe("Accepted: background · 2 tracks, 40 new, 27 removed, 1 moved");
+    expect(card.textContent).toContain("⌘Z undoes it");
   });
 
   it("keeps its rows once accepted, and once that is undone", () => {
     const acceptedCard = shown({ accepted: accepted("latest", BUSY) });
     expect(header(acceptedCard)).toBe("Proposed change: 6 notes changed, on 2 tracks.");
     expect(rows(acceptedCard)).toEqual(BUSY_ROWS);
-    expect(acceptedCard.textContent).toContain("Accepted: 3 moved, 2 harder, 2 on another pad");
+    expect(headlineOn(acceptedCard)).toBe("Accepted: 2 tracks, 3 moved, 2 harder, 2 on another pad");
     cleanup();
 
     const undoneCard = shown({ accepted: accepted("gone", BUSY) });
@@ -259,7 +261,7 @@ describe("a saved card's rows", () => {
 
   const shownEarlier = (proposal: SavedChatEntry["proposal"], kept: KeptFromEarlier = NOTHING_KEPT) => {
     render(<EarlierConversation earlier={earlier(proposal)} kinds={KINDS_OF_CHANGE} kept={kept} lyrics={[]} editing={{ onEdit: nothing, onKeep: nothing }} />);
-    return screen.getByRole("group", { name: "Proposed change" });
+    return unfold(screen.getByRole("group", { name: "Proposed change" }));
   };
 
   it("are shown again when the conversation is opened", () => {
@@ -293,8 +295,8 @@ describe("a saved card's rows", () => {
 
     expect(header(card)).toBe("Proposed change");
     expect(rows(card)).toEqual([]);
-    expect(card.textContent).toContain("Discarded");
-    expect(within(card).queryByRole("button")).toBeNull();
+    expect(headlineOn(card)).toBe("Discarded");
+    expect(answersOn(card)).toEqual([]);
   });
 
   it("are drawn again only when the list of kinds says something new", () => {

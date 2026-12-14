@@ -118,7 +118,7 @@ describe("a piece Claude writes from scratch in a key", () => {
     const proposal = await screen.findByRole("group", { name: "Proposed change" });
     await user.click(within(proposal).getByRole("button", { name: "Reject" }));
 
-    expect(await within(proposal).findByText("Rejected")).toBeTruthy();
+    expect(await within(proposal).findByText("Set aside · Rejected")).toBeTruthy();
     expect([shownIn("Key"), shownIn("Scale")]).toEqual(["D", "Minor"]);
     expect(within(await card()).getByRole("button", { name: /Undo/ })).toBeTruthy();
   });

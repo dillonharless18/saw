@@ -6,7 +6,7 @@ import App from "../App";
 import type { ProjectView, SavedChatEntry } from "../bridge";
 import type { ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
-import { summariesOn } from "../testing/cardRows";
+import { summariesOn, unfold } from "../testing/cardRows";
 import { createFakeBridge, KINDS_OF_CHANGE, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
@@ -90,7 +90,8 @@ describe("each track's summary on a proposal card", () => {
 
     await user.click(within(card).getByRole("button", { name: "Accept" }));
 
-    await waitFor(() => expect(summariesOn(screen.getByRole("group", { name: "Proposed change" }))).toEqual([KEYS_SAID, BASS_SAID]));
+    await within(card).findByText(/^Accepted: /);
+    expect(summariesOn(unfold(card))).toEqual([KEYS_SAID, BASS_SAID]);
     await waitFor(() => {
       const saved = bridge.chats[SONG]?.find((entry) => entry.proposal?.outcome === "accepted")?.proposal;
       expect(saved?.outcome === "accepted" && saved.tracks?.map((row) => row.summary)).toEqual([KEYS_SAID, BASS_SAID]);
@@ -103,7 +104,7 @@ describe("each track's summary on a proposal card", () => {
     await user.click(within(card).getByRole("button", { name: "Reject" }));
 
     expect(await within(card).findByRole("button", { name: "Bring back" })).toBeTruthy();
-    expect(summariesOn(card)).toEqual([KEYS_SAID, BASS_SAID]);
+    expect(summariesOn(unfold(card))).toEqual([KEYS_SAID, BASS_SAID]);
   });
 });
 
@@ -126,7 +127,7 @@ describe("a saved chat's accepted card", () => {
       bridge.savedAs = SONG;
       bridge.chats[SONG] = entries;
     });
-    return screen.findByRole("group", { name: "Proposed change" });
+    return unfold(await screen.findByRole("group", { name: "Proposed change" }));
   };
 
   it("shows each track's summary when the project is opened again", async () => {

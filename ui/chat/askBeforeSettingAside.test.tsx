@@ -239,6 +239,6 @@ describe("Claude replacing the open proposal", () => {
 
     expect(discardPrompt()).toBeNull();
     expect(bridge.wouldSetAsideCalls).toEqual([]);
-    expect(within(card).getByText("Replaced by a newer proposal")).toBeTruthy();
+    expect(within(card).getByText("Set aside · Replaced by a newer proposal")).toBeTruthy();
   });
 });

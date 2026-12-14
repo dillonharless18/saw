@@ -21,6 +21,8 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `piano-roll` | The same song with Vox Hook showing, the other tracks' notes behind. |
 | `mix` | The song mixed: volumes, pans and sends turned, Vox Hook muted, reverb and master changed. |
 | `proposal` | A new project after asking Claude for a melody: Claude's reply and the open proposal. |
+| `writing` | A new project with Claude's melody proposed and its reply still running: the card says "Writing…" with a moving edge, and Accept waits. |
+| `card-states` | A saved song whose earlier chat holds an accepted card, a discarded one and one set aside, each folded to its headline, above an open card ready for you. Reject it and press its Bring back to see a card that reads Brought back below. |
 | `thinking` | Claude part-way through a reply, with Stop showing. |
 | `settings` | No API key kept, so the chat shows the key form. |
 | `new-project` | The New project dialog, opened from the File menu, over the song. |

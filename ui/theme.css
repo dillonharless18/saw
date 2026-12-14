@@ -26,6 +26,9 @@
   --note-ghost: rgb(79 195 217 / 0.35);
   --note-behind: rgb(255 255 255 / 0.32);
   --note-proposed: #8fe388;
+  --card-accepted: #7ea6d8;
+  --card-set-aside: #e3a948;
+  --card-discarded: #8a8e98;
   --playhead: #ffd166;
   --recording: #ff4d4d;
   --meter: #5fd38a;
@@ -68,7 +71,10 @@
   --note-selected: #d6336c;
   --note-ghost: rgb(30 138 163 / 0.35);
   --note-behind: rgb(0 0 0 / 0.38);
-  --note-proposed: #2f9e44;
+  --note-proposed: #2b9540;
+  --card-accepted: #3b6fb0;
+  --card-set-aside: #a86400;
+  --card-discarded: #7b7e88;
   --playhead: #c98a00;
   --cycle-region: rgb(214 51 108 / 0.1);
   --cycle-region-off: rgb(95 99 109 / 0.08);
@@ -399,6 +405,10 @@ select:disabled {
   .chat-status-dot {
     animation: none;
   }
+
+  .proposal-card.is-writing::before {
+    animation: none;
+  }
 }
 
 .chat-form {
@@ -427,9 +437,11 @@ select:disabled {
 }
 
 .proposal-card {
+  position: relative;
   margin-top: 8px;
   padding: 8px 10px;
-  border: 1px solid var(--note-proposed);
+  border: 1px solid var(--divider);
+  border-left: 4px solid var(--card-discarded);
   border-radius: 8px;
   background: var(--surface-raised);
   display: flex;
@@ -437,12 +449,111 @@ select:disabled {
   gap: 6px;
 }
 
-.proposal-card.is-accepted,
-.proposal-card.is-undone,
-.proposal-card.is-broughtBack,
-.proposal-card.is-setAside,
+.proposal-card.is-not-applied,
+.proposal-card.is-open {
+  border-color: var(--note-proposed);
+  border-left-color: var(--note-proposed);
+}
+
+.proposal-card.is-accepted {
+  border-left-color: var(--card-accepted);
+}
+
+.proposal-card.is-setAside {
+  border-left-color: var(--card-set-aside);
+}
+
 .proposal-card.is-discarded {
-  border-color: var(--divider);
+  border-left-color: var(--card-discarded);
+}
+
+.proposal-card.is-broughtBack {
+  border-left-color: var(--card-discarded);
+}
+
+.proposal-card.is-undone {
+  border-left-color: var(--card-discarded);
+}
+
+.proposal-card.is-writing {
+  border-left-color: transparent;
+}
+
+.proposal-card.is-writing::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: -4px;
+  width: 4px;
+  border-radius: 8px 0 0 8px;
+  background: repeating-linear-gradient(to bottom, var(--note-proposed) 0 6px, transparent 6px 12px);
+  background-size: 100% 24px;
+  animation: proposal-card-writing 0.8s linear infinite;
+}
+
+@keyframes proposal-card-writing {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 0 24px;
+  }
+}
+
+.proposal-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.proposal-refused {
+  flex-basis: 100%;
+  font-weight: normal;
+}
+
+.proposal-fold {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-weight: 600;
+  text-align: left;
+}
+
+.proposal-fold::after {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 4px 0 auto;
+  border-right: 1.5px solid var(--text-muted);
+  border-bottom: 1.5px solid var(--text-muted);
+  transform: rotate(-45deg);
+}
+
+.proposal-fold[aria-expanded="true"]::after {
+  transform: rotate(45deg);
+}
+
+.proposal-card.is-accepted .proposal-mark {
+  color: var(--card-accepted);
+}
+
+.proposal-card.is-discarded .proposal-mark {
+  color: var(--card-discarded);
+}
+
+.proposal-details:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .proposal-actions {

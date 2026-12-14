@@ -104,7 +104,7 @@ describe("an outside app's proposal", () => {
     const { bridge, user } = await renderApp();
     const old = await cursorProposes(bridge);
     await user.click(within(old).getByRole("button", { name: "Reject" }));
-    await within(old).findByText("Rejected");
+    await within(old).findByText("Set aside · Rejected");
 
     await act(() => bridge.outsideBringsBack(CURSOR, 1));
 
@@ -150,7 +150,7 @@ describe("an outside app's proposal", () => {
     await screen.findByText("I doubled the rhythm.");
     const [assistants] = proposalCards().filter((card) => card !== outside);
     expect(entryHolding(assistants).textContent).toContain("I doubled the rhythm.");
-    expect(within(assistants).getByText("Replaced by a newer proposal")).toBeTruthy();
+    expect(within(assistants).getByText("Set aside · Replaced by a newer proposal")).toBeTruthy();
     expect(within(outside).getByRole("button", { name: "Accept" })).toBeTruthy();
   });
 });

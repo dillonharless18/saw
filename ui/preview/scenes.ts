@@ -1,4 +1,4 @@
-import type { AiAppsView, FileMenuItem, LevelView, NoteView, PluginsView, ProjectView, ProposalPart, ProposedNote, TrackView } from "../bridge";
+import type { AiAppsView, FileMenuItem, LevelView, NoteView, PluginsView, ProjectView, ProposalPart, ProposedNote, SavedChatEntry, SetAsideView, TrackView } from "../bridge";
 import type { ToolCall } from "../model/provider";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeads } from "../trackHeads";
@@ -23,6 +23,7 @@ export interface Scene {
   opening: Opening;
   plugins: PluginsView;
   aiApps: AiAppsView;
+  earlier: SavedChatEntry[] | null;
 }
 
 const BEAT = emptyProject.ticksPerBeat;
@@ -181,6 +182,38 @@ const writeMelody: ToolCall = {
   },
 };
 
+const STILL_WRITING_SAID = "Writing the melody now, then a second take";
+
+const pluckRow = (notes: number, removed: number) => ({
+  name: "Synth",
+  notes: notes + removed,
+  kinds: [
+    { kind: "new", notes },
+    { kind: "removed", notes: removed },
+  ].filter((count) => count.notes > 0),
+  summary: "A plucked line that climbs through the bar.",
+});
+
+const KEPT_ID = 3;
+
+const EARLIER_CARDS: SavedChatEntry[] = [
+  { from: "user", text: "Give me a background line, two ways." },
+  { from: "claude", text: "Two takes: a busy one and a sparse background.", proposal: { outcome: "accepted", variation: "background", added: 40, undone: false, tracks: [pluckRow(40, 25)] } },
+  { from: "user", text: "Try a bass under it." },
+  { from: "claude", text: "Here is a walking bass.", proposal: { outcome: "discarded" } },
+  { from: "user", text: "Double the line an octave up." },
+  { from: "claude", text: "Doubled an octave up.", proposal: { outcome: "setaside", id: KEPT_ID } },
+];
+
+const KEPT_OCTAVE_UP: SetAsideView = {
+  id: KEPT_ID,
+  why: "rejected",
+  pickedForAll: 0,
+  variations: [{ label: "" }],
+  tracks: [{ ...pluckRow(12, 0), trackId: 1, picked: 0 }],
+  cantBringBack: null,
+};
+
 const SETTINGS_ASKED = "Make it eight bars, a bit slower, and call the synth Lead.";
 const SETTINGS_SAID = "Eight bars at 96 bpm, and the synth is Lead now.";
 const setProject = (id: string, input: object): ToolCall => ({
@@ -210,6 +243,7 @@ const sceneOf = (name: string, project: ProjectView, rest: Partial<Omit<Scene, "
   opening: NO_OPENING,
   plugins: NO_PLUGINS,
   aiApps: NO_AI_APPS,
+  earlier: null,
   ...rest,
 });
 
@@ -272,6 +306,19 @@ const SCENES: Record<string, () => Scene> = {
       scripts: [asks(writeMelody), says(MELODY_SAID)],
       proposal: { range: { startTick: 0, endTick: NEW_PROJECT_BARS * BAR }, removed: [], added: MELODY },
       opening: { type: "ask", question: MELODY_ASKED, shows: MELODY_SAID },
+    }),
+  writing: () =>
+    sceneOf("writing", newProject, {
+      scripts: [asks(writeMelody), stalls(STILL_WRITING_SAID)],
+      proposal: { range: { startTick: 0, endTick: NEW_PROJECT_BARS * BAR }, removed: [], added: MELODY },
+      opening: { type: "ask", question: MELODY_ASKED, shows: STILL_WRITING_SAID },
+    }),
+  "card-states": () =>
+    sceneOf("card-states", { ...newProject, setAside: [KEPT_OCTAVE_UP] }, {
+      scripts: [asks(writeMelody), says(MELODY_SAID)],
+      proposal: { range: { startTick: 0, endTick: NEW_PROJECT_BARS * BAR }, removed: [], added: MELODY },
+      opening: { type: "ask", question: MELODY_ASKED, shows: MELODY_SAID },
+      earlier: EARLIER_CARDS,
     }),
   thinking: () =>
     sceneOf("thinking", song(HOOK_TRACK), {

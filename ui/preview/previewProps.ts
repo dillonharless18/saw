@@ -1,9 +1,17 @@
 import type { AppProps } from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { createPreviewProvider } from "./previewProvider";
+import type { SavedChatEntry } from "../bridge";
 import type { Scene } from "./scenes";
 
 export type PreviewBridge = ReturnType<typeof createFakeBridge>;
+
+const PREVIEW_SONG = "Preview Song";
+
+function withEarlierChat(bridge: PreviewBridge, entries: SavedChatEntry[]) {
+  bridge.savedAs = PREVIEW_SONG;
+  bridge.chats[PREVIEW_SONG] = entries;
+}
 
 export function previewProps(scene: Scene): AppProps & { bridge: PreviewBridge } {
   const bridge = createFakeBridge(scene.project);
@@ -11,6 +19,7 @@ export function previewProps(scene: Scene): AppProps & { bridge: PreviewBridge }
   bridge.pluginsView = scene.plugins;
   bridge.aiAppsNow = scene.aiApps;
   if (scene.proposal) bridge.nextProposal = scene.proposal;
+  if (scene.earlier) withEarlierChat(bridge, scene.earlier);
   const provider = createPreviewProvider(scene.scripts);
   return { bridge, createProvider: () => provider };
 }

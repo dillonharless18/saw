@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { allRules, declares, rule, token } from "./testing/themeRules";
+import { allRules, declares, declaresWhen, rule, token } from "./testing/themeRules";
 
 const theme = readFileSync(join(__dirname, "theme.css"), "utf8");
 const lightAt = theme.indexOf(':root[data-theme="light"] {');
@@ -232,5 +232,41 @@ describe("each track's level meter", () => {
   it.each(pairs)("fills in %s at 3:1 or more against the track list's --surface and the meter's own groove in the %s theme", (fill, _, block) => {
     expect(contrast(hexValue(block, fill), hexValue(block, "--surface"))).toBeGreaterThanOrEqual(3);
     expect(contrast(hexValue(block, fill), hexValue(block, token(".level-meter", "background")))).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("a proposal card's state", () => {
+  const edge = (selector: string) => token(selector, "border-left-color");
+  const states = [".proposal-card.is-open", ".proposal-card.is-accepted", ".proposal-card.is-setAside", ".proposal-card.is-discarded"];
+  const pairs = themes.flatMap(([name, block]) => states.map((state) => [edge(state), name, block] as const));
+
+  it("edges a card waiting for you in the green of proposed notes, and each decided state in a colour of its own", () => {
+    expect(edge(".proposal-card.is-open")).toBe("--note-proposed");
+    expect(new Set(states.map(edge)).size).toBe(states.length);
+  });
+
+  it("edges a brought-back or undone card in the discarded grey", () => {
+    expect(edge(".proposal-card.is-broughtBack")).toBe(edge(".proposal-card.is-discarded"));
+    expect(edge(".proposal-card.is-undone")).toBe(edge(".proposal-card.is-discarded"));
+  });
+
+  it.each(themes)("defines each state's colour apart in the %s theme", (_, block) => {
+    const colours = states.map((state) => hexValue(block, edge(state)));
+    expect(new Set(colours).size).toBe(states.length);
+  });
+
+  it.each(pairs)("draws its %s edge at 3:1 or more against the card's ground and the chat's --surface in the %s theme", (colour, _, block) => {
+    expect(contrast(hexValue(block, colour), hexValue(block, token(".proposal-card", "background")))).toBeGreaterThanOrEqual(3);
+    expect(contrast(hexValue(block, colour), hexValue(block, "--surface"))).toBeGreaterThanOrEqual(3);
+  });
+
+  it("moves the edge of a card Claude is still writing, and holds it still for reduced motion", () => {
+    expect(rule(".proposal-card.is-writing::before")).toMatch(/\sanimation:\s*proposal-card-writing\s/);
+    expect(declaresWhen("(prefers-reduced-motion: reduce)", ".proposal-card.is-writing::before", "animation", "none")).toBe(true);
+  });
+
+  it("names the outcome in normal-size text", () => {
+    expect(rule(".proposal-fold")).not.toMatch(/font-size/);
+    expect(token(".proposal-fold", "color")).toBe("--text");
   });
 });

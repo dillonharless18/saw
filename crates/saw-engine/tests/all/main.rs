@@ -22,6 +22,7 @@ mod sample_buffers;
 mod samples;
 mod sound_settings;
 mod stereo;
+mod sustain_pedal;
 mod transport;
 mod voice;
 mod voices;

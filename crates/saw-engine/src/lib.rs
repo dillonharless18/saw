@@ -85,7 +85,7 @@ pub use keyboard::{FakeKeyboard, InputId, KeptOpen, KeyboardInput, Keyboards, Ke
 pub use live::LiveKeys;
 pub use meters::TrackLevel;
 pub use mic::DefaultMic;
-pub use midi::{KeyEvent, MidiEvent, MidiReader};
+pub use midi::{KeyEvent, MidiEvent, MidiReader, Pedal};
 pub use offline::{
     PlayingThrough, RENDER_SAMPLE_RATE, Render, most_frames_a_stem_runs, render_offline, render_reverb_stem, render_reverb_stem_into, render_reverb_stem_playing_through_into, render_stem,
     render_stem_into, render_stem_playing_through_into, render_stems, render_to_the_end, render_to_the_end_through,

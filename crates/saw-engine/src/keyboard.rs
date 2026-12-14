@@ -6,7 +6,7 @@ use midir::MidiInput;
 use saw_core::TrackId;
 
 use crate::live::LiveKeys;
-use crate::midi::{KeyEvent, MidiEvent, MidiReader};
+use crate::midi::{KeyEvent, MidiEvent, MidiReader, Pedal};
 
 const CLIENT_NAME: &str = "SAW";
 const INPUT_NAME: &str = "SAW keys";
@@ -216,6 +216,8 @@ fn owned(names: &[&str]) -> Vec<String> {
 pub struct KeysRouted {
     readers: Vec<MidiReader>,
     held: BTreeMap<u8, TrackId>,
+    sustained: BTreeMap<u8, TrackId>,
+    pedal_down: bool,
 }
 
 impl KeysRouted {
@@ -230,28 +232,51 @@ impl KeysRouted {
     }
 
     pub fn all_up(self) -> KeysRouted {
-        KeysRouted { held: BTreeMap::new(), ..self }
+        KeysRouted { readers: self.readers, ..KeysRouted::default() }
     }
 
     fn routed(&mut self, event: MidiEvent, showing: Option<TrackId>) -> Vec<(TrackId, KeyEvent)> {
         match event {
             MidiEvent::Key(key) => self.key_routed(key, showing),
+            MidiEvent::SustainPedal(Pedal::Down) => self.pedal_pressed(),
+            MidiEvent::SustainPedal(Pedal::Up) => self.pedal_let_go(),
         }
+    }
+
+    fn pedal_pressed(&mut self) -> Vec<(TrackId, KeyEvent)> {
+        self.pedal_down = true;
+        Vec::new()
+    }
+
+    fn pedal_let_go(&mut self) -> Vec<(TrackId, KeyEvent)> {
+        self.pedal_down = false;
+        mem::take(&mut self.sustained).into_iter().map(|(pitch, track)| (track, KeyEvent::Up { pitch })).collect()
+    }
+
+    fn let_go(&mut self, pitch: u8) -> Vec<(TrackId, KeyEvent)> {
+        let Some(held_on) = self.held.remove(&pitch) else { return Vec::new() };
+        if self.pedal_down {
+            self.sustained.insert(pitch, held_on);
+            return Vec::new();
+        }
+        vec![(held_on, KeyEvent::Up { pitch })]
     }
 
     fn key_routed(&mut self, event: KeyEvent, showing: Option<TrackId>) -> Vec<(TrackId, KeyEvent)> {
         match (event, showing) {
             (KeyEvent::Down { pitch, .. }, Some(track)) => self.pressed_on(track, pitch, event),
             (KeyEvent::Down { .. }, None) => Vec::new(),
-            (KeyEvent::Up { pitch }, _) => self.held.remove(&pitch).map(|held_on| (held_on, event)).into_iter().collect(),
+            (KeyEvent::Up { pitch }, _) => self.let_go(pitch),
         }
     }
 
     fn pressed_on(&mut self, track: TrackId, pitch: u8, event: KeyEvent) -> Vec<(TrackId, KeyEvent)> {
+        let struck_again = self.sustained.remove(&pitch);
         let let_go_elsewhere = self.held.insert(pitch, track).filter(|held_on| *held_on != track);
-        let_go_elsewhere
-            .map(|held_on| (held_on, KeyEvent::Up { pitch }))
+        struck_again
             .into_iter()
+            .chain(let_go_elsewhere)
+            .map(|held_on| (held_on, KeyEvent::Up { pitch }))
             .chain([(track, event)])
             .collect()
     }

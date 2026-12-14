@@ -698,19 +698,17 @@ fn proposal_accepted(state: &AppState, id: u32) -> Result<AcceptResult, String> 
         std::env::var_os(REFUSE_ONE_ACCEPT).is_some(),
         &ONE_ACCEPT_REFUSED,
     )?;
-    let mut accepted = false;
-    let mut variation = None;
+    let mut taken = None;
     let edit = change(state, |session| {
         let chosen = variation_to_be_accepted(session.proposal(), id);
         let added = session.accept(id)?;
-        accepted = added.is_some();
-        variation = chosen.filter(|_| accepted);
+        taken = added.as_ref().map(|_| chosen);
         Ok(added.unwrap_or_default())
     })?;
     Ok(AcceptResult {
         edit,
-        accepted,
-        variation,
+        accepted: taken.is_some(),
+        variation: taken.flatten(),
     })
 }
 

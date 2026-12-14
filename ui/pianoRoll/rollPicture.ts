@@ -3,6 +3,7 @@ import { gapsBetween } from "./clipBlocks";
 import { edgeTick, type ClipEdge } from "./clipRoom";
 import { dragPreview, heldAt, landed, MAX_VELOCITY, NEW_NOTE_VELOCITY, type Drag, type DragDeltas } from "./editing";
 import { noteRect, pitchToY, rowHeight, tickSpan, tickToX, type NoteLike, type Rect, type RollRow, type RowMark, type TickRange, type Viewport } from "./geometry";
+import { showingPart } from "./proposalFrame";
 import { snapDown, snapUp } from "./snap";
 
 export type Colour =
@@ -354,7 +355,7 @@ export function rollPicture(scene: RollScene): RollPicture {
   const cells = stepCells(project, vp, grid, scene.rows);
   const proposal = project.proposal;
   const hearingProposal = proposal?.hearing === "proposal";
-  const proposed = proposal?.parts[0];
+  const proposed = showingPart(proposal);
   const state: NoteState = {
     selected: noteKeys(scene.selection),
     removed: noteKeys(proposed?.removed ?? []),

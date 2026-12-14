@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { fittedFrame, frameAfter, type FrameChange, type Shown } from "./frameState";
-import type { ProposedFrame } from "./proposalFrame";
+import type { TickRange } from "./geometry";
 import type { View, ViewLimits } from "./view";
 
 export interface ViewRequest {
   serial: number;
   show: Shown;
+}
+
+export interface FrameOnce {
+  id: number;
+  range: TickRange;
 }
 
 export const NO_VIEW_REQUEST: ViewRequest = { serial: 0, show: "all" };
@@ -21,7 +26,7 @@ export interface TimelineFrameOptions {
   playheadTick: number;
   playing: boolean;
   viewRequest: ViewRequest;
-  proposed: ProposedFrame | null;
+  frameOnce: FrameOnce | null;
   onViewChange?(view: View): void;
   gridAt(event: { clientX: number; clientY: number }): GridSpot | null;
 }
@@ -34,7 +39,7 @@ export interface TimelineFrame {
 
 const sameLimits = (a: ViewLimits, b: ViewLimits) => a.lengthTicks === b.lengthTicks && a.minSpanTicks === b.minSpanTicks;
 
-export function useTimelineFrame({ limits, playheadTick, playing, viewRequest, proposed, onViewChange, gridAt }: TimelineFrameOptions): TimelineFrame {
+export function useTimelineFrame({ limits, playheadTick, playing, viewRequest, frameOnce, onViewChange, gridAt }: TimelineFrameOptions): TimelineFrame {
   const [frame, setFrame] = useState(() => fittedFrame(limits));
   const [limitsSeen, setLimitsSeen] = useState(limits);
   if (!sameLimits(limitsSeen, limits)) {
@@ -81,12 +86,12 @@ export function useTimelineFrame({ limits, playheadTick, playing, viewRequest, p
     if (viewRequest.serial !== 0) changeFrame({ kind: "show", show: viewRequest.show });
   }, [viewRequest]);
 
-  const framedProposal = useRef<number | null>(null);
+  const framedId = useRef<number | null>(null);
   useEffect(() => {
-    if (!proposed || proposed.id === framedProposal.current) return;
-    framedProposal.current = proposed.id;
-    changeFrame({ kind: "bring", range: proposed.range });
-  }, [proposed?.id, proposed?.range.startTick, proposed?.range.endTick]);
+    if (!frameOnce || frameOnce.id === framedId.current) return;
+    framedId.current = frameOnce.id;
+    changeFrame({ kind: "bring", range: frameOnce.range });
+  }, [frameOnce?.id]);
 
   const lastPlayheadTick = useRef(playheadTick);
   useEffect(() => {

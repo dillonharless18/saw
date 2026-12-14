@@ -1,3 +1,4 @@
+import type { TickRange } from "./geometry";
 import { bringIntoView, fitted, follow, isFitted, keepInside, ranOffView, showing, START_TICK, wheelView, type View, type ViewLimits, type Wheel } from "./view";
 
 export interface FrameState {
@@ -10,7 +11,7 @@ export type Shown = "all" | "start" | View;
 export type FrameChange =
   | { kind: "wheel"; wheel: Wheel; width: number }
   | { kind: "show"; show: Shown }
-  | { kind: "bring"; range: View }
+  | { kind: "bring"; range: TickRange }
   | { kind: "playheadMoved"; fromTick: number; toTick: number }
   | { kind: "playing"; playheadTick: number }
   | { kind: "limits" };

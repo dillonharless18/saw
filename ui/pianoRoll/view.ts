@@ -1,4 +1,5 @@
 import { clamp } from "./extent";
+import type { TickRange } from "./geometry";
 
 export interface View {
   startTick: number;
@@ -46,7 +47,7 @@ export function follow(view: View, playheadTick: number, limits: ViewLimits): Vi
   return placedNear(playheadTick, spanOf(view), limits);
 }
 
-export function bringIntoView(view: View, range: View, limits: ViewLimits): View {
+export function bringIntoView(view: View, range: TickRange, limits: ViewLimits): View {
   if (range.startTick >= view.startTick && range.endTick <= view.endTick) return view;
   const span = spanOf(view);
   if (spanOf(range) > span) return showing(range, limits);

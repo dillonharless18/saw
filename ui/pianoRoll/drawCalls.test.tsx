@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import type { NoteRef, NoteView, ProjectView, ProposalView, RepeatView } from "../bridge";
+import type { NoteRef, NoteView, ProjectView, ProposalView, ProposedNote, RepeatView } from "../bridge";
 import { useCanvasStandIn } from "../testing/canvasStandIn";
 import { clipOverBars, PADS, track } from "../testing/fakeBridge";
 import { FIXED_ROLL_HEIGHT, FIXED_ROLL_WIDTH, GRID_STEP, GUTTER, high, low, project, ref, useFixedRollSize } from "../testing/rollFixture";
@@ -55,6 +55,11 @@ const inC: ProjectView = {
   key: { root: 0, scale: "major", pitchClasses: [0, 2, 4, 5, 7, 9, 11] },
   cycleRange: { startTick: 960, endTick: 4_800 },
 };
+
+function proposalAdding(added: ProposedNote[]): ProposalView {
+  const heard = proposalHearing("proposal");
+  return { ...heard, parts: heard.parts.map((part) => ({ ...part, added })) };
+}
 
 function proposalHearing(hearing: ProposalView["hearing"]): ProposalView {
   return {
@@ -217,8 +222,7 @@ describe("the roll's drawing calls", () => {
   });
 
   it("widens its pitches to take in a proposal's notes above and below the ones it shows", () => {
-    const wideMelody = { ...proposalHearing("proposal"), parts: [{ ...proposalHearing("proposal").parts[0], added: [96, 36].map((pitch) => ({ pitch, startTick: 0, durationTicks: 480, velocity: 90 })) }] };
-    renderRoll({ project: { ...inC, proposal: wideMelody } });
+    renderRoll({ project: { ...inC, proposal: proposalAdding([96, 36].map((pitch) => ({ pitch, startTick: 0, durationTicks: 480, velocity: 90 }))) } });
     const labels = frame.filter((call) => call.startsWith("fillText("));
     expect(labels.some((label) => label.startsWith("fillText(C7,"))).toBe(true);
     expect(labels.some((label) => label.startsWith("fillText(C2,"))).toBe(true);
@@ -226,9 +230,8 @@ describe("the roll's drawing calls", () => {
 
   it("scrolls to a proposal's bars when it opens off screen, keeping the zoom", () => {
     const views: View[] = [];
-    const lateMelody = { ...proposalHearing("proposal"), parts: [{ ...proposalHearing("proposal").parts[0], added: [{ pitch: 64, startTick: BAR, durationTicks: BAR / 2, velocity: 90 }] }] };
     renderRoll({
-      project: { ...inC, proposal: lateMelody },
+      project: { ...inC, proposal: proposalAdding([{ pitch: 64, startTick: BAR, durationTicks: BAR / 2, velocity: 90 }]) },
       viewRequest: { serial: 1, show: { startTick: 0, endTick: BAR / 2 } },
       onViewChange: (view) => views.push(view),
     });

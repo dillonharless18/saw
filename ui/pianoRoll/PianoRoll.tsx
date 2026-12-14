@@ -158,7 +158,7 @@ export function PianoRoll({
   const gutter = onPads ? PAD_GUTTER : KEY_GUTTER;
 
   const limits: ViewLimits = { lengthTicks: project.lengthTicks, minSpanTicks: project.ticksPerBeat };
-  const { view, wheelArea, dragUnderway } = useTimelineFrame({ limits, playheadTick, playing, viewRequest, proposed: proposalFrame(project.proposal), onViewChange, gridAt });
+  const { view, wheelArea, dragUnderway } = useTimelineFrame({ limits, playheadTick, playing, viewRequest, frameOnce: proposalFrame(project.proposal), onViewChange, gridAt });
 
   const vp = viewportOf(view, rows, size, gutter);
   const clipGestureContext = () => ({ axis: vp, ticksPerBar: project.ticksPerBar, lengthTicks: project.lengthTicks });

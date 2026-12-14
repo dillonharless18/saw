@@ -11,12 +11,13 @@ export interface MenuAt {
 interface PointMenuProps {
   at: MenuAt;
   words: string;
+  deleting: string;
   onDelete(): void;
   onSetValue(): void;
   onClose(): void;
 }
 
-export function PointMenu({ at, words, onDelete, onSetValue, onClose }: PointMenuProps) {
+export function PointMenu({ at, words, deleting, onDelete, onSetValue, onClose }: PointMenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   useClosedByEscapeOrAPressOutside(menu, onClose);
   useFirstItemFocused(menu, at);
@@ -30,7 +31,7 @@ export function PointMenu({ at, words, onDelete, onSetValue, onClose }: PointMen
       onMouseDown={(event) => event.stopPropagation()}
     >
       <button type="button" role="menuitem" onClick={onDelete}>
-        Delete point
+        {deleting}
       </button>
       <button type="button" role="menuitem" onClick={onSetValue}>
         Set value…

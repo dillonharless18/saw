@@ -54,6 +54,13 @@ async function press(target: HTMLElement, at: { clientX: number; clientY: number
   });
 }
 
+async function click(target: HTMLElement, at: { clientX: number; clientY: number }, init: object = {}) {
+  await act(async () => {
+    fireEvent.mouseDown(target, { button: 0, ...at, ...init });
+    fireEvent.mouseUp(window, { button: 0, ...at, ...init });
+  });
+}
+
 async function dragPoint(target: HTMLElement, from: { clientX: number; clientY: number }, to: { clientX: number; clientY: number }, init: object = {}) {
   await act(async () => {
     fireEvent.mouseDown(target, { button: 0, ...from, ...init });
@@ -81,7 +88,7 @@ describe("editing a lane's points by hand", () => {
     const { bridge } = await renderApp(withSynth());
     await show("Volume");
 
-    await press(laneArea("Volume"), { clientX: xOf(BAR) + 2, clientY: THREE_QUARTERS_UP });
+    await click(laneArea("Volume"), { clientX: xOf(BAR) + 2, clientY: THREE_QUARTERS_UP });
 
     expect(curveEdits(bridge)).toEqual([edit(synthVolume, { type: "add", tick: BAR, value: 0.75 })]);
   });
@@ -128,7 +135,7 @@ describe("editing a lane's points by hand", () => {
     const { bridge, user } = await renderApp(withSynth({ volumeCurve: twoPoints }));
     await show("Volume");
 
-    await press(laneArea("Volume"), { clientX: xOf(BAR / 2), clientY: 0 });
+    await click(laneArea("Volume"), { clientX: xOf(BAR / 2), clientY: 0 });
     await dragPoint(point(/^Volume point at 2\.1/), { clientX: xOf(BAR), clientY: 0 }, { clientX: xOf(1.5 * BAR), clientY: 0 });
     await key(point(/^Volume point at 3\.1/), "Backspace");
     await act(async () => {
@@ -568,7 +575,7 @@ describe("a lane lines up with the bars of the editor above it", () => {
     const { bridge, canvas } = await renderApp(withSynth());
     await show("Volume");
     const laneTickAt = async (gridX: number) => {
-      const sent = await sentDuring(bridge, () => press(laneArea("Volume"), { clientX: GUTTER + gridX, clientY: 0 }, { altKey: true }));
+      const sent = await sentDuring(bridge, () => click(laneArea("Volume"), { clientX: GUTTER + gridX, clientY: 0 }, { altKey: true }));
       const added = sent.find((command) => command.type === "editCurve");
       if (added?.type !== "editCurve" || added.edit.type !== "add") throw new Error("the click did not add a point");
       return added.edit.tick;
@@ -643,7 +650,7 @@ describe("two shown lanes", () => {
     await show("Pan");
     await show("Master volume");
 
-    await press(laneArea("Master volume"), { clientX: xOf(BAR), clientY: HALF_WAY_UP });
+    await click(laneArea("Master volume"), { clientX: xOf(BAR), clientY: HALF_WAY_UP });
     await key(point(/^Pan point at 2\.1/), "ArrowUp");
 
     expect(curveEdits(bridge)).toEqual([
@@ -713,7 +720,7 @@ describe("a lane edit with a proposal open", () => {
     bridge.respond = () => ({ project: { ...withSynth(), proposal: bridge.openProposal }, notes: [] });
     await show("Volume");
 
-    await press(laneArea("Volume"), { clientX: xOf(BAR) + 2, clientY: THREE_QUARTERS_UP });
+    await click(laneArea("Volume"), { clientX: xOf(BAR) + 2, clientY: THREE_QUARTERS_UP });
     await letTheAppTakeInTheAnswer();
 
     const added = edit(synthVolume, { type: "add", tick: BAR, value: 0.75 });
@@ -747,7 +754,7 @@ describe("an instant jump", () => {
     const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
     await show("Volume");
 
-    await press(laneArea("Volume"), { clientX: xOf(BAR) + 2, clientY: THREE_QUARTERS_UP });
+    await click(laneArea("Volume"), { clientX: xOf(BAR) + 2, clientY: THREE_QUARTERS_UP });
 
     expect(curveEdits(bridge)).toEqual([edit(synthVolume, { type: "add", tick: BAR, value: 0.75 })]);
     expect(screen.queryByRole("status", { name: "Automation lane refused" })).toBeNull();
@@ -757,7 +764,7 @@ describe("an instant jump", () => {
     const { bridge } = await renderApp(withSynth({ volumeCurve: jumpAtBar2 }));
     await show("Volume");
 
-    await press(laneArea("Volume"), { clientX: xOf(BAR) + 2, clientY: THREE_QUARTERS_UP });
+    await click(laneArea("Volume"), { clientX: xOf(BAR) + 2, clientY: THREE_QUARTERS_UP });
     await act(async () => bridge.emitPlayhead(BAR));
     await key(lane("Volume"), "Enter");
 
@@ -808,5 +815,138 @@ describe("an instant jump", () => {
     expect(curveEdits(bridge)).toHaveLength(1);
     expect(after().dataset.selected).toBe("true");
     expect(before().dataset.selected).toBe("false");
+  });
+});
+
+describe("several points chosen together", () => {
+  const HALF = BAR / 2;
+  const four: CurvePoint[] = [
+    { tick: 0, value: 0.5 },
+    { tick: HALF, value: 0.25 },
+    { tick: BAR, value: 0.75 },
+    { tick: 1.5 * BAR, value: 0.5 },
+  ];
+  const dots = () => within(lane("Volume")).getAllByRole("button", { name: /^Volume point/ });
+  const chosenNow = () => dots().filter((dot) => dot.dataset.selected === "true").map((dot) => Number(dot.dataset.tick));
+  const second = () => point(/^Volume point at 1\.3/);
+  const third = () => point(/^Volume point at 2\.1/);
+  const named = (...ticks: number[]) => ticks.map((tick) => ({ tick, which: "first" }));
+
+  async function drawBox(from: { clientX: number; clientY: number }, to: { clientX: number; clientY: number }, init: object = {}) {
+    await act(async () => {
+      fireEvent.mouseDown(laneArea("Volume"), { button: 0, ...from, ...init });
+      fireEvent.mouseMove(window, { ...to, ...init });
+      fireEvent.mouseUp(window, { button: 0, ...to, ...init });
+    });
+  }
+
+  async function boxTheMiddleTwo() {
+    await drawBox({ clientX: xOf(HALF / 2), clientY: 0 }, { clientX: xOf(1.25 * BAR), clientY: LANE_HEIGHT });
+  }
+
+  it("are chosen by a box dragged across empty lane, while a click without a drag still adds a point", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: four }));
+    await show("Volume");
+
+    const boxed = await sentDuring(bridge, boxTheMiddleTwo);
+    const clicked = await sentDuring(bridge, () => click(laneArea("Volume"), { clientX: xOf(1.75 * BAR), clientY: HALF_WAY_UP }));
+
+    expect(boxed).toEqual([]);
+    expect(clicked).toEqual([edit(synthVolume, { type: "add", tick: 1.75 * BAR, value: 0.5 })]);
+  });
+
+  it("show which are chosen once boxed", async () => {
+    await renderApp(withSynth({ volumeCurve: four }));
+    await show("Volume");
+
+    await boxTheMiddleTwo();
+
+    expect(chosenNow()).toEqual([HALF, BAR]);
+  });
+
+  it("are added to and taken from with Shift-click, and let go with Escape", async () => {
+    await renderApp(withSynth({ volumeCurve: four }));
+    await show("Volume");
+
+    await click(second(), { clientX: xOf(HALF), clientY: 0 });
+    await click(third(), { clientX: xOf(BAR), clientY: 0 }, { shiftKey: true });
+    const both = chosenNow();
+    await click(second(), { clientX: xOf(HALF), clientY: 0 }, { shiftKey: true });
+    const one = chosenNow();
+    await key(third(), "Escape");
+
+    expect(both).toEqual([HALF, BAR]);
+    expect(one).toEqual([BAR]);
+    expect(chosenNow()).toEqual([]);
+  });
+
+  it("move together when one is dragged, held by the unchosen neighbours, as one edit", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: four }));
+    await show("Volume");
+    await boxTheMiddleTwo();
+
+    const sent = await sentDuring(bridge, () => dragPoint(second(), { clientX: xOf(HALF), clientY: 36 }, { clientX: xOf(1.9 * BAR), clientY: 36 }));
+
+    expect(sent).toEqual([edit(synthVolume, { type: "moveSeveral", points: named(HALF, BAR), byTicks: HALF, byValue: 0 })]);
+    expect(bridge.batches).toEqual([]);
+  });
+
+  it("nudge together with the arrows and go together with Delete, one edit each", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: four }));
+    await show("Volume");
+    await boxTheMiddleTwo();
+    second().focus();
+
+    const nudged = await sentDuring(bridge, () => key(second(), "ArrowUp"));
+    const deleted = await sentDuring(bridge, () => key(second(), "Delete"));
+
+    expect(nudged).toEqual([edit(synthVolume, { type: "moveSeveral", points: named(HALF, BAR), byTicks: 0, byValue: 0.01 })]);
+    expect(deleted).toEqual([edit(synthVolume, { type: "deleteSeveral", points: named(HALF, BAR) })]);
+  });
+
+  it("go together by a double-click, an Option-click or the menu on one of them", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: four }));
+    await show("Volume");
+    await boxTheMiddleTwo();
+
+    await act(async () => {
+      fireEvent.contextMenu(third(), { clientX: xOf(BAR), clientY: 0 });
+    });
+    const fromTheMenu = await sentDuring(bridge, async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: "Delete 2 points" }));
+    });
+    await boxTheMiddleTwo();
+    const optionClicked = await sentDuring(bridge, () => click(second(), { clientX: xOf(HALF), clientY: 36 }, { altKey: true }));
+    await boxTheMiddleTwo();
+    const doubleClicked = await sentDuring(bridge, async () => {
+      await click(third(), { clientX: xOf(BAR), clientY: 0 }, { detail: 1 });
+      await click(third(), { clientX: xOf(BAR), clientY: 0 }, { detail: 2 });
+      fireEvent.doubleClick(third(), { clientX: xOf(BAR), clientY: 0 });
+    });
+
+    const both = edit(synthVolume, { type: "deleteSeveral", points: named(HALF, BAR) });
+    expect([fromTheMenu, optionClicked, doubleClicked]).toEqual([[both], [both], [both]]);
+  });
+
+  it("copy with Command-C and paste with Command-V at the playhead as one write, which replaces the points under it", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: four }));
+    await show("Volume");
+    await boxTheMiddleTwo();
+    await act(async () => bridge.emitPlayhead(BAR));
+
+    const copied = await sentDuring(bridge, () => key(second(), "c", { metaKey: true }));
+    const pasted = await sentDuring(bridge, () => key(second(), "v", { metaKey: true }));
+
+    expect(copied).toEqual([]);
+    expect(pasted).toEqual([edit(synthVolume, { type: "write", points: [{ tick: BAR, value: 0.25 }, { tick: 1.5 * BAR, value: 0.75 }] })]);
+  });
+
+  it("leave Command-V alone when nothing was copied from a lane", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: four }));
+    await show("Volume");
+
+    const sent = await sentDuring(bridge, () => key(lane("Volume"), "v", { metaKey: true }));
+
+    expect(sent).toEqual([]);
   });
 });

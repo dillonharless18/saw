@@ -41,9 +41,15 @@ the lanes (05) drag points, and Claude (06) writes and clears curves.
   strips glide each level change over 10 ms, so a jump is heard as fast as
   a level can change without a click.
 - **Edits are one command, `EditCurve { of, edit }`,** where `CurveEdit` is
-  add, move, move onto, delete, clear, write or restore (move, move onto
-  and delete name their points by tick and `Which`), and `Curve::edited` is the pure
-  function that makes the new curve. Each edit's inverse restores the
+  add, move, move onto, delete, move several, delete several, clear, write
+  or restore (move, move onto, delete and the two for several name their
+  points by tick and `Which`), and `Curve::edited` is the pure function that
+  makes the new curve. Several points move by the same ticks and value; one
+  that reaches a moment held by a point that stays arrives on the side it
+  came from (automation-editing ticket 04). The page may send every edit but
+  restore: a whole curve from the page could write over a change it had not
+  seen yet, while an edit that names points it saw is refused if they are
+  gone. Each edit's inverse restores the
   whole curve as it was, so undo of a move that re-orders points is exact
   without working out where each point went. Curves are small, so this
   costs the history little.

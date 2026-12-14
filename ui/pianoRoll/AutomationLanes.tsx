@@ -22,6 +22,7 @@ import {
   pointNamed,
   pointNudged,
   pointSet,
+  playheadPointTick,
   pointWords,
   settingPointWords,
   typedPointOf,
@@ -37,7 +38,28 @@ import {
   type PointId,
   type TypedPoint,
 } from "../automationLane";
-import type { CurvePoint, EditCommand, ProjectView, Tick, TrackId } from "../bridge";
+import type { CurveEdit, CurvePoint, EditCommand, ProjectView, Tick, TrackId } from "../bridge";
+import {
+  NOTHING_CHOSEN,
+  boxAround,
+  copiedFrom,
+  groupDeleted,
+  groupDragged,
+  groupKeyed,
+  groupMoved,
+  isSelected,
+  pasted,
+  pointsInBox,
+  selectionAfter,
+  selectionJoined,
+  selectionToggled,
+  followedTo,
+  shifted,
+  type Box,
+  type Copied,
+  type Selection,
+  type Shift,
+} from "../laneSelection";
 import { gridPoint, type TimeAxis } from "./geometry";
 import type { Meter } from "./noteText";
 import { PointMenu, SetPointValue, type MenuAt } from "./PointMenu";
@@ -68,12 +90,35 @@ interface PointDragged extends PointHeld {
   dragging: Dragging;
 }
 
+interface GroupDragged extends PointHeld {
+  points: Selection;
+  by: Shift;
+}
+
 interface PointAsked extends PointHeld {
   at: MenuAt;
   asking: "menu" | "value";
 }
 
+interface Chosen {
+  setting: LaneSetting;
+  points: Selection;
+}
+
+interface BoxDrawn {
+  setting: LaneSetting;
+  box: Box;
+}
+
+interface Pointer {
+  clientX: number;
+  clientY: number;
+  altKey: boolean;
+}
+
 const opensMenu = (event: React.KeyboardEvent) => event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
+
+const withCommand = (event: React.KeyboardEvent, letter: string) => event.metaKey && !event.altKey && !event.ctrlKey && event.key.toLowerCase() === letter;
 
 const FIRST_PRESS_OF_A_SERIES = 1;
 
@@ -82,24 +127,40 @@ const heldAt = (setting: LaneSetting, { tick, which }: PointId): PointHeld => ({
 const isHeld = (held: PointHeld | null, setting: LaneSetting, point: PointId) =>
   held?.setting === setting && held.tick === point.tick && held.which === point.which;
 
+const onlyThePoint = (held: PointHeld): Chosen => ({ setting: held.setting, points: [{ tick: held.tick, which: held.which }] });
+
+const deleteWords = (several: number) => (several > 1 ? `Delete ${several} points` : "Delete point");
+
+function keyed<E>(event: React.KeyboardEvent, edit: E | null, then: (edit: E | null) => void) {
+  if (!edit && !event.key.startsWith("Arrow")) return;
+  event.preventDefault();
+  event.stopPropagation();
+  then(edit);
+}
+
 export function AutomationLanes({ project, trackId, shown, onShown, viewport, gutter, grid, playheadTick, onEdit }: AutomationLanesProps) {
-  const [selected, setSelected] = useState<PointHeld | null>(null);
+  const [chosen, setChosen] = useState<Chosen | null>(null);
   const [dragged, setDragged] = useState<PointDragged | null>(null);
+  const [groupDrag, setGroupDrag] = useState<GroupDragged | null>(null);
+  const [boxDrawn, setBoxDrawn] = useState<BoxDrawn | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [asked, setAsked] = useState<PointAsked | null>(null);
   const [valueRefusal, setValueRefusal] = useState<string | null>(null);
   const firstPress = useRef<PointHeld | null>(null);
-  const focusWanted = useRef(false);
+  const focusWanted = useRef<PointHeld | null>(null);
+  const togglingWithShift = useRef(false);
+  const clipboard = useRef<Copied | null>(null);
   const lanesRef = useRef<HTMLDivElement>(null);
   const followPointer = usePointerDrag();
   const latest = useRef({ viewport, grid, project });
   latest.current = { viewport, grid, project };
 
   useEffect(() => {
-    if (!focusWanted.current || !selected) return;
-    const point = lanesRef.current?.querySelector<HTMLElement>(`[data-setting="${selected.setting}"][data-tick="${selected.tick}"][data-which="${selected.which}"]`);
+    const wanted = focusWanted.current;
+    if (!wanted) return;
+    const point = lanesRef.current?.querySelector<HTMLElement>(`[data-setting="${wanted.setting}"][data-tick="${wanted.tick}"][data-which="${wanted.which}"]`);
     if (point) {
-      focusWanted.current = false;
+      focusWanted.current = null;
       point.focus();
     }
   });
@@ -112,6 +173,14 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     if (asked && !askedPoint) setAsked(null);
   }, [asked, askedPoint]);
 
+  const chosenIn = (setting: LaneSetting): Selection =>
+    chosen?.setting === setting ? chosen.points.filter((point) => pointNamed(curveOf(setting).curve, point) !== undefined) : NOTHING_CHOSEN;
+
+  const severalChosenWith = (setting: LaneSetting, point: PointId): Selection | null => {
+    const points = chosenIn(setting);
+    return points.length > 1 && isSelected(points, point) ? points : null;
+  };
+
   function send(setting: LaneSetting, edit: LaneEdit | null, then: PointHeld | null = null) {
     const of = automatedOf(setting, trackId);
     if (!edit || !of) return;
@@ -119,12 +188,20 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     setRefusal(null);
     onEdit({ type: "editCurve", of, edit });
     if (then) {
-      focusWanted.current = true;
-      setSelected(then);
+      focusWanted.current = then;
+      setChosen(onlyThePoint(then));
     }
   }
 
-  function pressedAt(row: Element, pointer: { clientX: number; clientY: number; altKey: boolean }, kind: LaneKind): CurvePoint | null {
+  function sendForSeveral(setting: LaneSetting, edit: CurveEdit | null) {
+    if (!edit) return;
+    const after = selectionAfter(curveOf(setting).curve, edit);
+    send(setting, edit);
+    setChosen({ setting, points: after });
+    if (after.length > 0) focusWanted.current = heldAt(setting, after[0]);
+  }
+
+  function pressedAt(row: Element, pointer: Pointer, kind: LaneKind): CurvePoint | null {
     const { viewport, grid, project } = latest.current;
     if (!viewport) return null;
     const { x, y } = gridPoint(pointer, row, gutter);
@@ -137,10 +214,26 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     firstPress.current = null;
     if (secondPressAfterAPoint) return;
     event.preventDefault();
-    addPointAt(event.currentTarget, setting, event);
+    followBox(event.currentTarget, setting, { clientX: event.clientX, clientY: event.clientY, altKey: event.altKey }, event.shiftKey);
   }
 
-  function addPointAt(row: Element, setting: LaneSetting, pointer: { clientX: number; clientY: number; altKey: boolean }) {
+  function followBox(row: HTMLElement, setting: LaneSetting, pressed: Pointer, adding: boolean) {
+    const boxTo = (pointer: MouseEvent): Box => boxAround(gridPoint(pressed, row, gutter), gridPoint(pointer, row, gutter));
+    followPointer(anyWayFrom(pressed.clientX, pressed.clientY), {
+      onDrag: (pointer) => setBoxDrawn({ setting, box: boxTo(pointer) }),
+      onDrop(pointer) {
+        const { viewport } = latest.current;
+        if (!viewport) return;
+        const inBox = pointsInBox(curveOf(setting).curve, boxTo(pointer), viewport, LANES[setting], LANE_HEIGHT);
+        setChosen({ setting, points: adding ? selectionJoined(chosenIn(setting), inBox) : inBox });
+        row.focus();
+      },
+      onStill: () => addPointAt(row, setting, pressed),
+      onEnd: () => setBoxDrawn(null),
+    });
+  }
+
+  function addPointAt(row: Element, setting: LaneSetting, pointer: Pointer) {
     const at = pressedAt(row, pointer, LANES[setting]);
     if (at) sendAndFollow(setting, pointAdded(curveOf(setting).curve, at.tick, at.value, project));
   }
@@ -152,21 +245,41 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     send(setting, edit, { setting, ...as });
   }
 
-  const choose = (setting: LaneSetting, point: LanePoint) => setSelected(heldAt(setting, point));
+  function choose(setting: LaneSetting, point: PointId) {
+    if (togglingWithShift.current || isSelected(chosenIn(setting), point)) return;
+    setChosen(onlyThePoint(heldAt(setting, point)));
+  }
 
   function pressPoint(setting: LaneSetting, point: LanePoint, event: React.MouseEvent<HTMLDivElement>) {
     if (event.button !== 0 || event.ctrlKey) return;
     event.preventDefault();
     event.stopPropagation();
+    if (event.shiftKey) return toggle(setting, point, event.currentTarget);
     event.currentTarget.focus();
     choose(setting, point);
     if (event.detail <= FIRST_PRESS_OF_A_SERIES) firstPress.current = heldAt(setting, point);
     const row = event.currentTarget.closest("[data-lane]");
-    if (row) followDrag(row, setting, point, event.clientX, event.clientY, event.altKey);
+    if (!row) return;
+    const several = severalChosenWith(setting, point);
+    if (several) followGroupDrag(row, setting, point, several, event.clientX, event.clientY, event.altKey);
+    else followDrag(row, setting, point, event.clientX, event.clientY, event.altKey);
+  }
+
+  function toggle(setting: LaneSetting, point: LanePoint, target: HTMLElement) {
+    togglingWithShift.current = true;
+    target.focus();
+    togglingWithShift.current = false;
+    setChosen({ setting, points: selectionToggled(chosenIn(setting), point) });
+  }
+
+  function deletePoint(setting: LaneSetting, point: PointId) {
+    const several = severalChosenWith(setting, point);
+    if (several) return sendForSeveral(setting, groupDeleted(several));
+    send(setting, pointDeleted(point));
   }
 
   function doubleClickPoint(setting: LaneSetting, point: LanePoint) {
-    if (isHeld(firstPress.current, setting, point)) send(setting, pointDeleted(point));
+    if (isHeld(firstPress.current, setting, point)) deletePoint(setting, point);
     firstPress.current = null;
   }
 
@@ -177,14 +290,14 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
 
   function closeAsked(backToThePoint: boolean) {
     if (asked && backToThePoint) {
-      focusWanted.current = true;
-      setSelected(heldAt(asked.setting, asked));
+      focusWanted.current = heldAt(asked.setting, asked);
+      choose(asked.setting, asked);
     }
     setAsked(null);
   }
 
   function deleteAsked() {
-    if (asked) send(asked.setting, pointDeleted(asked));
+    if (asked) deletePoint(asked.setting, asked);
     setAsked(null);
   }
 
@@ -198,11 +311,15 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     sendAndFollow(asked.setting, edit);
   }
 
-  function draggedTo(row: Element, setting: LaneSetting, from: PointId, pointer: MouseEvent): Dragging | null {
+  function dragView(setting: LaneSetting, pointer: MouseEvent) {
     const { viewport, grid, project } = latest.current;
     if (!viewport) return null;
-    const view = { axis: viewport, kind: LANES[setting], height: LANE_HEIGHT, grid, free: pointer.altKey, lengthTicks: project.lengthTicks, dotSize: POINT_SIZE };
-    return pointDragged(curveOf(setting).curve, from, gridPoint(pointer, row, gutter), view);
+    return { axis: viewport, kind: LANES[setting], height: LANE_HEIGHT, grid, free: pointer.altKey, lengthTicks: project.lengthTicks, dotSize: POINT_SIZE };
+  }
+
+  function draggedTo(row: Element, setting: LaneSetting, from: PointId, pointer: MouseEvent): Dragging | null {
+    const view = dragView(setting, pointer);
+    return view && pointDragged(curveOf(setting).curve, from, gridPoint(pointer, row, gutter), view);
   }
 
   function followDrag(row: Element, setting: LaneSetting, point: LanePoint, originX: number, originY: number, optionHeld: boolean) {
@@ -226,6 +343,29 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     });
   }
 
+  function groupDraggedTo(row: Element, setting: LaneSetting, grabbed: PointId, points: Selection, pointer: MouseEvent): Shift | null {
+    const view = dragView(setting, pointer);
+    return view && groupDragged(curveOf(setting).curve, points, grabbed, gridPoint(pointer, row, gutter), view);
+  }
+
+  function followGroupDrag(row: Element, setting: LaneSetting, point: LanePoint, points: Selection, originX: number, originY: number, optionHeld: boolean) {
+    const grabbed = { tick: point.tick, which: point.which };
+    followPointer(anyWayFrom(originX, originY), {
+      onDrag(pointer) {
+        const by = groupDraggedTo(row, setting, grabbed, points, pointer);
+        if (by) setGroupDrag({ setting, ...grabbed, points, by });
+      },
+      onDrop(pointer) {
+        const by = groupDraggedTo(row, setting, grabbed, points, pointer);
+        if (by) sendForSeveral(setting, groupMoved(points, by));
+      },
+      onStill() {
+        if (optionHeld) sendForSeveral(setting, groupDeleted(points));
+      },
+      onEnd: () => setGroupDrag(null),
+    });
+  }
+
   function keyOnPoint(setting: LaneSetting, point: LanePoint, event: React.KeyboardEvent<HTMLDivElement>) {
     if (opensMenu(event)) {
       event.preventDefault();
@@ -234,11 +374,36 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
       return openMenu(setting, point, { x: right, y: bottom });
     }
     const { curve } = curveOf(setting);
-    const edit = pointNudged(curve, point, { key: event.key, shift: event.shiftKey }, { grid, kind: LANES[setting], lengthTicks: project.lengthTicks, meter: project });
-    if (!edit && !event.key.startsWith("Arrow")) return;
-    event.preventDefault();
-    event.stopPropagation();
-    sendAndFollow(setting, edit);
+    const room = { grid, kind: LANES[setting], lengthTicks: project.lengthTicks, meter: project };
+    const pressed = { key: event.key, shift: event.shiftKey };
+    const several = severalChosenWith(setting, point);
+    if (several) return keyed(event, groupKeyed(curve, several, pressed, room), (edit) => sendForSeveral(setting, edit));
+    keyed(event, pointNudged(curve, point, pressed, room), (edit) => sendAndFollow(setting, edit));
+  }
+
+  function copy(setting: LaneSetting): boolean {
+    const copied = copiedFrom(curveOf(setting).curve, chosenIn(setting), setting);
+    if (copied) clipboard.current = copied;
+    return copied !== null;
+  }
+
+  function paste(setting: LaneSetting): boolean {
+    if (!clipboard.current) return false;
+    const at = playheadPointTick(playheadTick, project.lengthTicks);
+    const edit = pasted(clipboard.current, setting, at, project.lengthTicks);
+    sendForSeveral(setting, edit);
+    return true;
+  }
+
+  function keyInLane(setting: LaneSetting, event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape") return setChosen(null);
+    const taken = (withCommand(event, "c") && copy(setting)) || (withCommand(event, "v") && paste(setting));
+    if (taken) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    keyOnLane(setting, event);
   }
 
   function keyOnLane(setting: LaneSetting, event: React.KeyboardEvent<HTMLDivElement>) {
@@ -250,6 +415,8 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
 
   const previewOf = (setting: LaneSetting, curve: Curve): DragPreview | null =>
     dragged?.setting === setting ? dragPreview(curve, dragged, dragged.dragging) : null;
+
+  const groupPreviewOf = (setting: LaneSetting, curve: Curve) => (groupDrag?.setting === setting ? shifted(curve, groupDrag.points, groupDrag.by) : null);
 
   return (
     <div ref={lanesRef} role="region" aria-label="Automation lanes" className="automation-lanes">
@@ -278,18 +445,22 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
           const kind = LANES[setting];
           const { curve } = curveOf(setting);
           const preview = previewOf(setting, curve);
-          const drawn = preview?.curve ?? curve;
+          const groupPreview = groupPreviewOf(setting, curve);
+          const drawn = groupPreview?.curve ?? preview?.curve ?? curve;
+          const shownChosen = groupPreview?.moved ?? (preview ? [preview.dragged] : chosenIn(setting));
+          const grabbedTo = groupDrag && groupPreview ? followedTo(curve, groupDrag.points, groupDrag, groupDrag.by) : undefined;
+          const grabbed = grabbedTo && pointNamed(drawn, grabbedTo);
           return (
             <div
               key={setting}
               data-lane={setting}
               role="group"
               aria-label={`${kind.name} lane`}
-              title={`${kind.name} lane: click to add a point, drag one to move it up to its neighbours (hold Option not to snap; dropped onto a neighbour, it replaces it). To delete a point, double-click it, Option-click it, right-click it for Delete point (or Set value… to type it), or press Delete on the chosen one. Enter adds one at the playhead.`}
+              title={`${kind.name} lane: click to add a point, drag one to move it up to its neighbours (hold Option not to snap; dropped onto a neighbour, it replaces it). Drag across empty lane to choose the points in a box, Shift-click to add or take away one; the chosen points move, nudge, delete and copy together, and Command-V pastes them at the playhead. Escape lets them go. To delete a point, double-click it, Option-click it, right-click it for Delete point (or Set value… to type it), or press Delete on the chosen one. Enter adds one at the playhead.`}
               tabIndex={0}
               className="automation-lane"
               onMouseDown={(event) => pressLane(setting, event)}
-              onKeyDown={(event) => keyOnLane(setting, event)}
+              onKeyDown={(event) => keyInLane(setting, event)}
               style={{ position: "relative", height: LANE_HEIGHT }}
             >
               <div className="automation-lane-name" style={{ position: "absolute", left: 0, top: 0, width: gutter }}>
@@ -317,7 +488,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
                         data-setting={setting}
                         data-tick={point.tick}
                         data-which={point.which}
-                        data-selected={isHeld(selected, setting, point)}
+                        data-selected={isSelected(shownChosen, point)}
                         className="automation-lane-point"
                         onMouseDown={(event) => pressPoint(setting, point, event)}
                         onKeyDown={(event) => keyOnPoint(setting, point, event)}
@@ -333,6 +504,8 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
                   })}
                   {preview?.replaced && <ReplacedDot point={preview.replaced} at={dotAt(preview.replaced, viewport, kind, LANE_HEIGHT)} words={pointWords(preview.replaced, kind, project)} />}
                   {preview && <DragReadout at={dotAt(preview.dragged, viewport, kind, LANE_HEIGHT)} words={pointWords(preview.dragged, kind, project)} />}
+                  {grabbed && <DragReadout at={dotAt(grabbed, viewport, kind, LANE_HEIGHT)} words={pointWords(grabbed, kind, project)} />}
+                  {boxDrawn?.setting === setting && <ChoosingBox box={boxDrawn.box} />}
                 </div>
               )}
               {curve.length > 0 && (
@@ -350,13 +523,35 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
             </div>
           );
         })}
-      {asked && askedPoint && <AskedAboutPoint asked={asked} point={askedPoint} meter={project} refusal={valueRefusal} onDelete={deleteAsked} onAskValue={() => setAsked({ ...asked, asking: "value" })} onSet={setAskedValue} onClose={() => closeAsked(true)} />}
+      {asked && askedPoint && (
+        <AskedAboutPoint
+          asked={asked}
+          point={askedPoint}
+          meter={project}
+          deleting={deleteWords(severalChosenWith(asked.setting, asked)?.length ?? 1)}
+          refusal={valueRefusal}
+          onDelete={deleteAsked}
+          onAskValue={() => setAsked({ ...asked, asking: "value" })}
+          onSet={setAskedValue}
+          onClose={() => closeAsked(true)}
+        />
+      )}
       {refusal && (
         <p role="status" aria-label="Automation lane refused" className="automation-lane-refusal small" style={{ margin: 0, paddingLeft: gutter }}>
           {refusal}
         </p>
       )}
     </div>
+  );
+}
+
+function ChoosingBox({ box }: { box: Box }) {
+  return (
+    <div
+      aria-hidden="true"
+      className="automation-lane-box"
+      style={{ position: "absolute", left: box.left, top: box.top, width: box.right - box.left, height: box.bottom - box.top, pointerEvents: "none" }}
+    />
   );
 }
 
@@ -393,6 +588,7 @@ interface AskedAboutPointProps {
   asked: PointAsked;
   point: LanePoint;
   meter: Meter;
+  deleting: string;
   refusal: string | null;
   onDelete(): void;
   onAskValue(): void;
@@ -400,8 +596,8 @@ interface AskedAboutPointProps {
   onClose(): void;
 }
 
-function AskedAboutPoint({ asked, point, meter, refusal, onDelete, onAskValue, onSet, onClose }: AskedAboutPointProps) {
+function AskedAboutPoint({ asked, point, meter, deleting, refusal, onDelete, onAskValue, onSet, onClose }: AskedAboutPointProps) {
   const kind = LANES[asked.setting];
-  if (asked.asking === "menu") return <PointMenu at={asked.at} words={pointWords(point, kind, meter)} onDelete={onDelete} onSetValue={onAskValue} onClose={onClose} />;
+  if (asked.asking === "menu") return <PointMenu at={asked.at} words={pointWords(point, kind, meter)} deleting={deleting} onDelete={onDelete} onSetValue={onAskValue} onClose={onClose} />;
   return <SetPointValue at={asked.at} name={settingPointWords(point, kind, meter)} start={typedPointOf(point, kind, meter)} refusal={refusal} onSet={onSet} onClose={onClose} />;
 }

@@ -80,7 +80,7 @@ export function laneOf(project: LaneProject, trackId: TrackId | null, setting: L
 
 const onStep = (value: number, kind: LaneKind) => clamp(Math.round(value / kind.step) * kind.step, kind.low, kind.high);
 
-const valueFixed = (value: number, kind: LaneKind) => Number(onStep(value, kind).toFixed(6));
+export const valueFixed = (value: number, kind: LaneKind) => Number(onStep(value, kind).toFixed(6));
 
 export function yOfValue(value: number, kind: LaneKind, height: number): number {
   return ((kind.high - value) / (kind.high - kind.low)) * height;
@@ -171,7 +171,7 @@ export function movedAs(curve: Curve, from: PointId, tick: Tick): PointId {
   return { tick, which: arrivesSecond(othersAt(curve, tick, from) > 0, from, tick) ? "second" : "first" };
 }
 
-const playheadPointTick = (playheadTick: Tick, lengthTicks: Tick): Tick => Math.round(clamp(playheadTick, 0, lengthTicks));
+export const playheadPointTick = (playheadTick: Tick, lengthTicks: Tick): Tick => Math.round(clamp(playheadTick, 0, lengthTicks));
 
 export function pointAtPlayhead({ curve, own }: Lane, playheadTick: Tick, lengthTicks: Tick, meter: Meter): LaneEdit {
   const tick = playheadPointTick(playheadTick, lengthTicks);
@@ -230,13 +230,13 @@ export interface NudgeRoom {
   meter: Meter;
 }
 
-const STEPS_WITH_SHIFT = 10;
+export const STEPS_WITH_SHIFT = 10;
 
 type NudgedPoint = CurvePoint & PointId;
 
-const DELETING_KEYS: ReadonlySet<string> = new Set(["Delete", "Backspace"]);
-const GRID_STEPS_SIDEWAYS: ReadonlyMap<string, number> = new Map([["ArrowLeft", -1], ["ArrowRight", 1]]);
-const STEPS_UPWARDS: ReadonlyMap<string, number> = new Map([["ArrowUp", 1], ["ArrowDown", -1]]);
+export const DELETING_KEYS: ReadonlySet<string> = new Set(["Delete", "Backspace"]);
+export const GRID_STEPS_SIDEWAYS: ReadonlyMap<string, number> = new Map([["ArrowLeft", -1], ["ArrowRight", 1]]);
+export const STEPS_UPWARDS: ReadonlyMap<string, number> = new Map([["ArrowUp", 1], ["ArrowDown", -1]]);
 
 function nudgedSideways(curve: Curve, point: NudgedPoint, gridSteps: number, { grid, lengthTicks, meter }: NudgeRoom): LaneEdit | null {
   const tick = point.tick + gridSteps * grid;

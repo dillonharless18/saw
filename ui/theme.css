@@ -1696,3 +1696,9 @@ button.sound-window-default {
 .sound-window:focus:not(:focus-visible) {
   outline: none;
 }
+
+.automation-lane-box {
+  box-sizing: border-box;
+  border: 1px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}

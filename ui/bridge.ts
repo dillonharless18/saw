@@ -644,7 +644,15 @@ export type CurveEdit =
   | { type: "move"; fromTick: Tick; fromWhich: Which; tick: Tick; value: number }
   | { type: "moveOnto"; fromTick: Tick; fromWhich: Which; ontoTick: Tick; ontoWhich: Which; value: number }
   | { type: "delete"; tick: Tick; which: Which }
+  | { type: "moveSeveral"; points: NamedPoint[]; byTicks: number; byValue: number }
+  | { type: "deleteSeveral"; points: NamedPoint[] }
+  | { type: "write"; points: CurvePoint[] }
   | { type: "clear" };
+
+export interface NamedPoint {
+  tick: Tick;
+  which: Which;
+}
 
 export type AddNote = Extract<EditCommand, { type: "addNote" }>;
 

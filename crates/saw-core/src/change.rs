@@ -126,10 +126,17 @@ fn pairs_taken_and_added(paired: &[(NoteRef, Note)], taken: &[TimelineNote], add
 }
 
 fn over_bars(before: &[TimelineNote], after: &[Note]) -> Vec<NoteBeforeAndAfter> {
-    let staying = in_both(before, after);
-    let gone = unmatched(before, TimelineNote::as_played, staying.clone()).map(|before| NoteBeforeAndAfter { before: Some(*before), after: None });
-    let new = unmatched(after, |note| *note, staying).map(|after| NoteBeforeAndAfter { before: None, after: Some(*after) });
+    let (gone, new) = not_in_both(before, after);
+    let gone = gone.into_iter().map(|before| NoteBeforeAndAfter { before: Some(before), after: None });
+    let new = new.into_iter().map(|after| NoteBeforeAndAfter { before: None, after: Some(after) });
     gone.chain(new).collect()
+}
+
+fn not_in_both(before: &[TimelineNote], after: &[Note]) -> (Vec<TimelineNote>, Vec<Note>) {
+    let staying = in_both(before, after);
+    let gone = unmatched(before, TimelineNote::as_played, staying.clone()).copied().collect();
+    let new = unmatched(after, |note| *note, staying).copied().collect();
+    (gone, new)
 }
 
 fn counted(notes: impl Iterator<Item = Note>) -> HashMap<Note, usize> {

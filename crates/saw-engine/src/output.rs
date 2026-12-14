@@ -53,24 +53,33 @@ fn after_stream_error(kind: cpal::ErrorKind) -> AfterError {
 }
 
 fn keep(stream: cpal::Stream, errors: mpsc::Receiver<cpal::Error>) -> ! {
-    loop {
-        match errors.recv() {
-            Ok(err) => {
-                eprintln!("audio stream error: {err}");
-                if after_stream_error(err.kind()) == AfterError::Resume
-                    && let Err(e) = stream.play()
-                {
-                    eprintln!("audio output could not play again: {e}");
-                }
-            }
-            Err(mpsc::RecvError) => loop {
-                thread::park();
-            },
+    while let Ok(err) = errors.recv() {
+        eprintln!("audio stream error: {err}");
+        if after_stream_error(err.kind()) == AfterError::Resume {
+            resume(&stream);
         }
+    }
+    loop {
+        thread::park();
     }
 }
 
-fn open_stream(errors: mpsc::Sender<cpal::Error>) -> Result<(cpal::Stream, EngineHandle, OutputInfo), String> {
+fn resume(stream: &cpal::Stream) {
+    match stream.play() {
+        Ok(()) => eprintln!("audio output: now {}", default_output_name()),
+        Err(e) => eprintln!("audio output could not play again: {e}"),
+    }
+}
+
+fn default_output_name() -> String {
+    cpal::default_host()
+        .default_output_device()
+        .map_or_else(|| "none".into(), |d| name_of(&d))
+}
+
+fn open_stream(
+    errors: mpsc::Sender<cpal::Error>,
+) -> Result<(cpal::Stream, EngineHandle, OutputInfo), String> {
     let host = cpal::default_host();
     let device = host
         .default_output_device()
@@ -126,12 +135,21 @@ mod tests {
 
     #[test]
     fn a_new_default_output_plays_the_stream_again() {
-        assert_eq!(after_stream_error(cpal::ErrorKind::DeviceChanged), AfterError::Resume);
+        assert_eq!(
+            after_stream_error(cpal::ErrorKind::DeviceChanged),
+            AfterError::Resume
+        );
     }
 
     #[test]
     fn any_other_stream_error_waits() {
-        for kind in [cpal::ErrorKind::DeviceNotAvailable, cpal::ErrorKind::Xrun, cpal::ErrorKind::StreamInvalidated, cpal::ErrorKind::BackendError] {
+        let others = [
+            cpal::ErrorKind::DeviceNotAvailable,
+            cpal::ErrorKind::Xrun,
+            cpal::ErrorKind::StreamInvalidated,
+            cpal::ErrorKind::BackendError,
+        ];
+        for kind in others {
             assert_eq!(after_stream_error(kind), AfterError::Wait, "{kind:?}");
         }
     }

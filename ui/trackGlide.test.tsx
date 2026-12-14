@@ -99,6 +99,20 @@ describe("a bass track's glide field", () => {
     ]);
   });
 
+  it("counts every arrow press, stepping from the last time sent while the core has not answered", async () => {
+    const { bridge, user } = await renderApp();
+
+    await user.click(bassGlide());
+    await user.keyboard("{ArrowUp}{ArrowUp}{ArrowDown}");
+
+    expect(bridge.commands).toEqual([
+      { type: "setGlideTime", trackId: BASS, ms: 60 },
+      { type: "setGlideTime", trackId: BASS, ms: 70 },
+      { type: "setGlideTime", trackId: BASS, ms: 60 },
+    ]);
+    await bassGlideShows(60);
+  });
+
   it("steps no further than 0 or 1000 ms", async () => {
     const { bridge, user } = await renderApp(bridgeKeepingTheBassAsSent(withTheBass(band, { glideMs: 1000 })));
 

@@ -34,6 +34,23 @@ const STEP_KEYS: Readonly<Record<string, number>> = { ArrowUp: 1, ArrowDown: -1 
 const stepped = (value: number | NoOneValue, by: number, min: number, max: number) =>
   value === null ? null : Math.min(max, Math.max(min, value + by));
 
+type SentButNotYetShown = readonly number[];
+
+export const stepFrom = (value: number | NoOneValue, sentAhead: SentButNotYetShown) => sentAhead.at(-1) ?? value;
+
+export const stillAhead = (sentAhead: SentButNotYetShown, shown: number | NoOneValue): SentButNotYetShown => {
+  const answered = shown === null ? -1 : sentAhead.indexOf(shown);
+  return answered < 0 ? [] : sentAhead.slice(answered + 1);
+};
+
+function useSentAheadOfTheCore(value: number | NoOneValue, revision: ChangesWheneverTheCoreHasAnswered) {
+  const sentAhead = useRef<SentButNotYetShown>([]);
+  useEffect(() => {
+    sentAhead.current = stillAhead(sentAhead.current, value);
+  }, [value, revision]);
+  return sentAhead;
+}
+
 function useDraftFollowingTheCore(value: number | NoOneValue, revision: ChangesWheneverTheCoreHasAnswered) {
   const [draft, setDraft] = useState(shown(value));
   const [refused, setRefused] = useState(false);
@@ -62,8 +79,10 @@ export function NumberField({
 }: NumberFieldProps) {
   const { draft, setDraft, refused, setRefused, backToTheCoresValue } = useDraftFollowingTheCore(value, revision);
   const leavingByEscape = useRef(false);
+  const sentAhead = useSentAheadOfTheCore(value, revision);
 
   function send(next: number) {
+    sentAhead.current = [...sentAhead.current, next];
     onChange(next);
   }
 
@@ -80,8 +99,9 @@ export function NumberField({
   }
 
   function stepBy(by: number) {
-    const next = stepped(value, by, min, max);
-    if (next !== null && next !== value) send(next);
+    const from = stepFrom(value, sentAhead.current);
+    const next = stepped(from, by, min, max);
+    if (next !== null && next !== from) send(next);
   }
 
   function leaveByEscape(input: HTMLInputElement) {

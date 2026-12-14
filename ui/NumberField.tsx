@@ -43,12 +43,15 @@ export const stillAhead = (sentAhead: SentButNotYetShown, shown: number | NoOneV
   return answered < 0 ? [] : sentAhead.slice(answered + 1);
 };
 
-function useSentAheadOfTheCore(value: number | NoOneValue, revision: ChangesWheneverTheCoreHasAnswered) {
+function useSentAheadOfTheCore(value: number | NoOneValue) {
   const sentAhead = useRef<SentButNotYetShown>([]);
   useEffect(() => {
     sentAhead.current = stillAhead(sentAhead.current, value);
-  }, [value, revision]);
-  return sentAhead;
+  }, [value]);
+  const forgetSentAhead = () => {
+    sentAhead.current = [];
+  };
+  return { sentAhead, forgetSentAhead };
 }
 
 function useDraftFollowingTheCore(value: number | NoOneValue, revision: ChangesWheneverTheCoreHasAnswered) {
@@ -79,7 +82,7 @@ export function NumberField({
 }: NumberFieldProps) {
   const { draft, setDraft, refused, setRefused, backToTheCoresValue } = useDraftFollowingTheCore(value, revision);
   const leavingByEscape = useRef(false);
-  const sentAhead = useSentAheadOfTheCore(value, revision);
+  const { sentAhead, forgetSentAhead } = useSentAheadOfTheCore(value);
 
   function send(next: number) {
     sentAhead.current = [...sentAhead.current, next];
@@ -126,6 +129,7 @@ export function NumberField({
           setRefused(false);
         }}
         onBlur={() => {
+          forgetSentAhead();
           if (leavingByEscape.current) leavingByEscape.current = false;
           else proposeWhatWasTyped();
         }}

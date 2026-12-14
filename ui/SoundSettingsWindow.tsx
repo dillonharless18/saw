@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 
-import type { SoundSettings, SoundView, TrackView } from "./bridge";
+import type { SoundSettings, SoundView, TrackId, TrackView } from "./bridge";
 import { choiceGivingKeysBack, clickGivingKeysBack } from "./givingKeysBack";
+import { MOST_GLIDE_MS } from "./model/toolRequests";
+import { NumberField } from "./NumberField";
 import { Slider } from "./Slider";
 import {
   allAtDefault,
@@ -27,12 +29,13 @@ export interface SoundSettingsWindowProps {
   sound: SoundView;
   defaults: SoundSettings;
   sends: SoundSettingsSends;
+  onGlide(trackId: TrackId, ms: number): void;
   onClose(): void;
 }
 
 const FIRST_PLACE: Place = { left: 120, top: 90 };
 
-export function SoundSettingsWindow({ track, settings, sound, defaults, sends, onClose }: SoundSettingsWindowProps) {
+export function SoundSettingsWindow({ track, settings, sound, defaults, sends, onGlide, onClose }: SoundSettingsWindowProps) {
   const [place, setPlace] = useState(FIRST_PLACE);
   const own = useRef<HTMLElement>(null);
   const stopMoving = useRef<(() => void) | null>(null);
@@ -100,6 +103,7 @@ export function SoundSettingsWindow({ track, settings, sound, defaults, sends, o
               ))}
           </fieldset>
         ))}
+        {sound.oneNoteAtATime && <GlideGroup track={track} onGlide={onGlide} />}
       </div>
       <footer className="sound-window-foot">
         <button
@@ -194,5 +198,32 @@ function DefaultButton({ label, atDefault, onClick }: { label: string; atDefault
     >
       Default
     </button>
+  );
+}
+
+const WHOLE_MS = /^\d+$/;
+const GLIDE_STEP_MS = 10;
+
+function GlideGroup({ track, onGlide }: Pick<SoundSettingsWindowProps, "track" | "onGlide">) {
+  return (
+    <fieldset className="sound-window-group">
+      <legend>Notes</legend>
+      <div className="sound-window-row">
+        <NumberField
+          label={`${track.name}: glide`}
+          caption="Glide"
+          value={track.glideMs}
+          revision={track}
+          min={0}
+          max={MOST_GLIDE_MS}
+          pattern={WHOLE_MS}
+          range={`How long ${track.name} slides into a note that overlaps the one before: a whole number from 0 to ${MOST_GLIDE_MS} ms, 0 for no slide`}
+          size={4}
+          unit="ms"
+          step={GLIDE_STEP_MS}
+          onChange={(ms) => onGlide(track.id, ms)}
+        />
+      </div>
+    </fieldset>
   );
 }

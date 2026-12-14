@@ -108,38 +108,6 @@ describe("a plugin's open button", () => {
   });
 });
 
-describe("track tools you can hit", () => {
-  it("are 24 by 24 px or more", () => {
-    expect(declares("button.track-tool", "min-width", "24px")).toBe(true);
-    expect(declares("button.track-tool", "min-height", "24px")).toBe(true);
-  });
-
-  it.each(themes)("draw their icons at 3:1 or more against the track list's --surface in the %s theme", (_, block) => {
-    const icon = hexValue(block, token("button.track-tool", "color"));
-    expect(contrast(icon, hexValue(block, "--surface"))).toBeGreaterThanOrEqual(3);
-  });
-
-  it("keep Delete apart from Duplicate", () => {
-    expect(declares("button.track-tool-apart", "margin-left", "8px")).toBe(true);
-  });
-});
-
-describe("the quieter switches for other tracks' notes", () => {
-  const on = '.track-switches .track-switch[aria-pressed="true"]';
-
-  it.each(themes)("edge a switch that is on at 3:1 or more against its own fill and the track list's --surface in the %s theme", (_, block) => {
-    const edge = hexValue(block, token(on, "border-color"));
-    expect(contrast(edge, hexValue(block, token(on, "background")))).toBeGreaterThanOrEqual(3);
-    expect(contrast(edge, hexValue(block, "--surface"))).toBeGreaterThanOrEqual(3);
-  });
-
-  it.each(themes)("set an on switch's edge 1.5:1 or more apart from an off switch's in the %s theme", (_, block) => {
-    const onEdge = hexValue(block, token(on, "border-color"));
-    const offEdge = hexValue(block, token('.track-switches .track-switch[aria-pressed="false"]', "border-color"));
-    expect(contrast(onEdge, offEdge)).toBeGreaterThanOrEqual(1.5);
-  });
-});
-
 describe("the song map", () => {
   const ground = (block: string) => hexValue(block, token(".song-map", "background"));
   const lane = (block: string) => hexValue(block, token(".song-map-lane", "background"));

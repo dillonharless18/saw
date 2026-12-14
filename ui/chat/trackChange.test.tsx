@@ -248,8 +248,9 @@ describe("a glide time Claude sets", () => {
   const slides: Script[] = [asks(trackCall("g1", { operation: "set_glide", track: "Bass", amount: 200 })), says("The bass slides for longer now.")];
   const glide = () => screen.getByRole("textbox", { name: "Bass: glide" }) as HTMLInputElement;
 
-  it("is set at once, shown on the track's row, with a card whose Undo puts the old time back", async () => {
+  it("is set at once, shown in the bass sound's window, with a card whose Undo puts the old time back", async () => {
     const { bridge, user } = await renderApp(slides, withABass);
+    await user.click(within(screen.getByRole("navigation", { name: "Tracks" })).getByRole("button", { name: /^Bass: edit sound/ }));
 
     await askClaude(user, "make the bass slide more", "The bass slides for longer now.");
 

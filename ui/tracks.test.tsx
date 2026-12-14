@@ -12,6 +12,7 @@ import { addNoteByHand, click, GUTTER, high, low, onLow, openProposal, pressKey,
 import { asks, createScriptedProvider, says } from "./testing/scriptedProvider";
 import { changedTracks, showTrack } from "./tracks";
 import { proposalBar } from "./testing/proposalBar";
+import { trackMenuItem } from "./testing/trackMenu";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -262,10 +263,10 @@ describe("duplicating a track", () => {
     return { bridge, user: userEvent.setup() };
   }
 
-  it("has a button on each track's row that asks the core for a copy of that track", async () => {
+  it("has an item in each track's menu that asks the core for a copy of that track", async () => {
     const { bridge, user } = await renderThree();
 
-    await user.click(row("Duplicate Bass"));
+    await user.click(trackMenuItem("Bass", "Duplicate"));
 
     expect(bridge.duplicateCalls).toEqual([BASS]);
   });
@@ -273,7 +274,7 @@ describe("duplicating a track", () => {
   it("puts the copy straight after the original and shows it", async () => {
     const { user } = await renderThree();
 
-    await user.click(row("Duplicate Bass"));
+    await user.click(trackMenuItem("Bass", "Duplicate"));
 
     await waitFor(() => expect(trackNamesInOrderNotTheirSwitches()).toEqual(["Synth", "Bass", "Bass copy", "Lead"]));
     expect(showing()).toBe("Bass copy");
@@ -281,7 +282,7 @@ describe("duplicating a track", () => {
 
   it("goes back to the original, not to the track after it, when the duplicate is undone", async () => {
     const { bridge, user } = await renderThree();
-    await user.click(row("Duplicate Bass"));
+    await user.click(trackMenuItem("Bass", "Duplicate"));
     await waitFor(() => expect(showing()).toBe("Bass copy"));
     bridge.respondHistory = () => ({ project: { ...leadAfterTheBass, redoStep: 1 }, notes: [] });
 
@@ -293,7 +294,7 @@ describe("duplicating a track", () => {
 
   it("gives the keyboard back: Enter straight after does not duplicate again", async () => {
     const { bridge, user } = await renderThree();
-    const button = row("Duplicate Bass");
+    const button = trackMenuItem("Bass", "Duplicate");
 
     await user.click(button);
     expect(document.activeElement).not.toBe(button);
@@ -305,7 +306,7 @@ describe("duplicating a track", () => {
   it("shows the copy's own notes: what is then selected and deleted is the copy's, not the original's", async () => {
     const { bridge, user } = await renderThree();
 
-    await user.click(row("Duplicate Bass"));
+    await user.click(trackMenuItem("Bass", "Duplicate"));
     await waitFor(() => expect(showing()).toBe("Bass copy"));
     await user.keyboard("{Meta>}a{/Meta}{Delete}");
 
@@ -317,7 +318,7 @@ describe("duplicating a track", () => {
 
   it("shows the copy again when the duplicate is redone", async () => {
     const { bridge, user } = await renderThree();
-    await user.click(row("Duplicate Bass"));
+    await user.click(trackMenuItem("Bass", "Duplicate"));
     await waitFor(() => expect(showing()).toBe("Bass copy"));
     const duplicated = bridge.respondDuplicate(BASS).project;
     bridge.respondHistory = () => ({ project: { ...leadAfterTheBass, redoStep: 1 }, notes: [] });
@@ -332,12 +333,12 @@ describe("duplicating a track", () => {
 
   it("shows the track after a copy that is deleted by hand as a new step, as for any track deleted", async () => {
     const { bridge, user } = await renderThree();
-    await user.click(row("Duplicate Bass"));
+    await user.click(trackMenuItem("Bass", "Duplicate"));
     await waitFor(() => expect(showing()).toBe("Bass copy"));
     const theCoreTakesTheCopyAwayAsANewStep = () => ({ project: { ...leadAfterTheBass, doneSteps: [1, 2] }, notes: [] });
     bridge.respond = theCoreTakesTheCopyAwayAsANewStep;
 
-    await user.click(row("Delete Bass copy"));
+    await user.click(trackMenuItem("Bass copy", "Delete"));
 
     await waitFor(() => expect(showing()).toBe("Lead"));
   });
@@ -348,7 +349,7 @@ describe("duplicating a track", () => {
       throw "the project is full";
     };
 
-    await user.click(row("Duplicate Bass"));
+    await user.click(trackMenuItem("Bass", "Duplicate"));
 
     expect((await screen.findByRole("alert")).textContent).toBe("Could not duplicate the track: the project is full");
     expect(showing()).toBe("Synth");

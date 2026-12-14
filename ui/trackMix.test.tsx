@@ -9,6 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
+import { trackMenuItem } from "./testing/trackMenu";
 import { FADER_END_INSET } from "./Fader";
 import type { ProjectView } from "./bridge";
 import { createFakeBridge, REST_VOLUME, track } from "./testing/fakeBridge";
@@ -38,7 +39,7 @@ const soloButton = (name: string) => within(trackList()).getByRole("button", { n
 const fader = (name: string) => within(trackList()).getByRole("slider", { name: `${name}: volume` });
 /** Where a fader stands, 0 to 100. */
 const position = (name: string) => Number(fader(name).getAttribute("aria-valuenow"));
-const isOn = (button: HTMLElement) => button.getAttribute("aria-pressed") === "true";
+const isOn = (button: HTMLElement) => (button.getAttribute("aria-pressed") ?? button.getAttribute("aria-checked")) === "true";
 /** How wide a fader is taken to be on screen: jsdom lays nothing out, so it is told. */
 const FADER_WIDTH = 200;
 /** The fader of `name`, laid out from x 0 to `FADER_WIDTH`. */
@@ -352,8 +353,8 @@ describe("mute, solo and volume as changes", () => {
 
 describe("the switches for other tracks' notes", () => {
   const allSwitch = () => within(trackList()).getByRole("button", { name: "Show other tracks" });
-  const onOthers = (name: string) => within(trackList()).getByRole("button", { name: `${name}: on others` });
-  const othersHere = (name: string) => within(trackList()).getByRole("button", { name: `${name}: others here` });
+  const onOthers = (name: string) => trackMenuItem(name, "On others");
+  const othersHere = (name: string) => trackMenuItem(name, "Others here");
 
   it("are the project's own settings now: each change is asked of the core, which saves it", async () => {
     const { bridge, user } = await renderApp();

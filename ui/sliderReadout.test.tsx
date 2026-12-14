@@ -163,7 +163,7 @@ describe("the readout's room", () => {
     expect(declares(".slider-readout", "flex", "none")).toBe(true);
     expect(declares(".slider", "min-width", "0")).toBe(true);
     expect(declares(".labelled-slider", "min-width", "0")).toBe(true);
-    expect(declares(".track-list", "width", "224px")).toBe(true);
+    expect(declares(".track-list", "width", "280px")).toBe(true);
     expect(declares(".track-list", "flex", "none")).toBe(true);
   });
 

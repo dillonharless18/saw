@@ -1501,7 +1501,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onDuplicate={duplicateTrack}
               onMove={moveTrack}
               onSound={setTrackSound}
-              onGlide={setGlideTime}
               onOpenPlugin={openPlugin}
               onOpenSound={soundWindow.open}
               effectActions={effectActions}
@@ -1515,7 +1514,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               sliders={sliders}
             />
           )}
-          {soundWindow.shown && <SoundSettingsWindow key={soundWindow.shown.track.id} {...soundWindow.shown} sends={soundWindow.sends} onClose={soundWindow.close} />}
+          {soundWindow.shown && <SoundSettingsWindow key={soundWindow.shown.track.id} {...soundWindow.shown} sends={soundWindow.sends} onGlide={setGlideTime} onClose={soundWindow.close} />}
           <div className="roll-column">
             {shown && whole && whole.clipsShown && (
               <SongMap

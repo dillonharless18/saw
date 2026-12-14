@@ -8,6 +8,7 @@ import { createFakeBridge, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
 import { high, low, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider } from "./testing/scriptedProvider";
+import { queryTrackMenuItem, trackMenuItem, trackMenuOf } from "./testing/trackMenu";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -38,9 +39,9 @@ const trackRows = () => within(trackList()).getAllByRole("listitem").filter(isOu
 const headOf = (line: Element | null | undefined) => Array.from(line?.children ?? [], (child) => child.getAttribute("aria-label") ?? child.textContent);
 const otherTracksNotesGivenToDrawBehind = () => Number(screen.getByLabelText("Piano roll").getAttribute("data-notes-behind"));
 const allSwitch = () => within(trackList()).getByRole("button", { name: "Show other tracks" });
-const onOthersSwitch = (track: string) => within(trackList()).getByRole("button", { name: `${track}: on others` });
-const othersHereSwitch = (track: string) => within(trackList()).getByRole("button", { name: `${track}: others here` });
-const isOn = (button: HTMLElement) => button.getAttribute("aria-pressed") === "true";
+const onOthersSwitch = (track: string) => trackMenuItem(track, "On others");
+const othersHereSwitch = (track: string) => trackMenuItem(track, "Others here");
+const isOn = (button: HTMLElement) => (button.getAttribute("aria-pressed") ?? button.getAttribute("aria-checked")) === "true";
 const showTrackNamed = (user: ReturnType<typeof userEvent.setup>, name: string) =>
   user.click(within(trackList()).getByRole("button", { name }));
 
@@ -97,48 +98,43 @@ describe("a track that is not to see the others", () => {
 });
 
 describe("a track in the list", () => {
-  it("is an item of a list, with its fold arrow, name, M and S first, its sound, Change and Effects under it, then its mix, and its two switches as a group of their own", async () => {
+  it("is an item of a list, with its fold arrow, then its name, M and S, its sound, Change and Effects under it, then its mix", async () => {
     await renderApp({ ...twoSynthNotesAndOneBassNote, clipsShown: true });
 
     const items = trackRows();
     expect(items).toHaveLength(2);
     const bass = items[1];
-    const nameLine = bass.firstElementChild;
-    expect(headOf(nameLine)).toEqual(["Bass: all controls", "Bass", "Bass: mute", "Bass: solo"]);
-    expect(nameLine?.children[1]?.className).toContain("track");
+    const fold = bass.firstElementChild;
+    expect(fold?.getAttribute("aria-label")).toBe("Bass: all controls");
+    const nameLine = fold?.nextElementSibling;
+    expect(headOf(nameLine)).toEqual(["Bass", "Bass: mute", "Bass: solo"]);
+    expect(nameLine?.children[0]?.className).toContain("track");
     expect(within(nameLine as HTMLElement).queryByRole("combobox")).toBeNull();
-    const switches = within(bass).getByRole("group", { name: "Bass: other tracks\u2019 notes" });
-    expect(within(switches).getAllByRole("button").map((each) => each.getAttribute("aria-label"))).toEqual(["Bass: on others", "Bass: others here"]);
-    expect(nameLine?.contains(switches)).toBe(false);
     const mix = within(bass).getByRole("group", { name: "Bass: mix" });
     const soundLine = within(bass).getByRole("combobox", { name: "Bass: add an effect" }).parentElement;
     expect(within(soundLine as HTMLElement).getByRole("combobox", { name: "Bass: change sound" })).toBeTruthy();
     expect(soundLine?.previousElementSibling).toBe(nameLine);
     expect(mix.previousElementSibling).toBe(soundLine);
-    expect(switches.parentElement?.previousElementSibling).toBe(mix);
-    expect(within(switches.parentElement as HTMLElement).getByRole("button", { name: "Delete Bass" })).toBeTruthy();
+    expect(within(bass).queryByRole("group", { name: /other tracks/ })).toBeNull();
   });
 
-  it("has its fold arrow, its name, M, S and its tools, and no switches, in a project with one track", async () => {
+  it("has its fold arrow, its name, M and S, and a menu with no switches, in a project with one track", async () => {
     await renderApp(project);
 
     const [only] = trackRows();
-    expect(headOf(only.firstElementChild)).toEqual(["Synth: all controls", "Synth", "Synth: mute", "Synth: solo"]);
-    expect(within(only).queryByRole("group", { name: /other tracks/ })).toBeNull();
-    expect(within(only).getByRole("button", { name: "Duplicate Synth" })).toBeTruthy();
+    expect(headOf(only.firstElementChild?.nextElementSibling)).toEqual(["Synth", "Synth: mute", "Synth: solo"]);
+    expect(queryTrackMenuItem("Synth", "On others")).toBeNull();
+    expect(trackMenuItem("Synth", "Duplicate")).toBeTruthy();
   });
 });
 
 describe("the switches", () => {
-  it("say what they do in their own words: the switch for all tracks in its text, each track's two as small icons named for screen readers", async () => {
+  it("say what they do in their own words: the switch for all tracks on the list, each track's two in full in its menu", async () => {
     await renderApp();
 
     expect(allSwitch().textContent).toBe("Show other tracks");
-    for (const each of [onOthersSwitch("Bass"), othersHereSwitch("Bass")]) {
-      expect(each.textContent).toBe("");
-      expect(each.querySelector("svg")).not.toBeNull();
-      expect(each.className).toContain("track-icon-switch");
-    }
+    expect(onOthersSwitch("Bass").textContent).toBe("\u2713Show this track\u2019s notes on other tracks");
+    expect(othersHereSwitch("Bass").textContent).toBe("\u2713Show other tracks\u2019 notes here");
     expect(onOthersSwitch("Bass").title).toMatch(/^Bass\u2019s notes are/);
     expect(othersHereSwitch("Bass").title).toMatch(/notes are drawn behind Bass|notes is drawn behind Bass/);
   });
@@ -147,7 +143,7 @@ describe("the switches", () => {
     await renderApp(project);
 
     expect(within(trackList()).queryByRole("button", { name: "Show other tracks" })).toBeNull();
-    expect(within(trackList()).queryByRole("button", { name: /on others$/ })).toBeNull();
+    expect(queryTrackMenuItem("Synth", "On others")).toBeNull();
   });
 
   it("show that a track's own switches are overruled while the one for all tracks is off", async () => {
@@ -155,24 +151,31 @@ describe("the switches", () => {
 
     await user.click(allSwitch());
 
+    await waitFor(() => expect(isOn(allSwitch())).toBe(false));
     for (const each of [onOthersSwitch("Bass"), othersHereSwitch("Bass")]) {
-      await waitFor(() => expect(each.className).toContain("is-overruled"));
-      expect(each.title).toMatch(/Show other tracks/);
+      expect(each.className).toContain("is-overruled");
+      expect(each.textContent).toContain("No effect while \u201cShow other tracks\u201d is off.");
     }
     await user.click(allSwitch());
-    await waitFor(() => expect(onOthersSwitch("Bass").className).not.toContain("is-overruled"));
+    await waitFor(() => expect(isOn(allSwitch())).toBe(true));
+    expect(onOthersSwitch("Bass").className).not.toContain("is-overruled");
   });
 
-  it("can be worked from the keyboard: Space flips one without starting playback, and the keyboard stays on it", async () => {
-    const { bridge } = await renderApp();
-    const bassOthersHere = othersHereSwitch("Bass");
-    bassOthersHere.focus();
+  it("can be worked from the keyboard: Shift-F10 opens the menu, Space starts no playback, Enter flips one, and the keyboard goes back to the name", async () => {
+    const { bridge, user } = await renderApp();
+    const bassName = within(trackList()).getByRole("button", { name: "Bass" });
+    bassName.focus();
 
-    await pressKey(" ", { code: "Space" }, bassOthersHere);
-
-    expect(isOn(othersHereSwitch("Bass"))).toBe(false);
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Show other tracks\u2019 notes here");
+    await pressKey(" ", { code: "Space" }, document.activeElement ?? undefined);
     expect(bridge.toggleCalls).toBe(0);
-    expect(document.activeElement).toBe(othersHereSwitch("Bass"));
+    await user.keyboard("{Enter}");
+
+    expect(trackMenuOf("Bass")).toBeNull();
+    expect(document.activeElement).toBe(bassName);
+    await waitFor(() => expect(isOn(othersHereSwitch("Bass"))).toBe(false));
   });
 
   it("keep each track's setting while the switch for all tracks is off", async () => {

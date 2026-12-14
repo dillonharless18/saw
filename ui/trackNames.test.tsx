@@ -4,7 +4,7 @@
 // play the Rust core, which owns the rules for a track's name and takes a
 // deleted track's notes with it.
 
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -15,6 +15,7 @@ import { renderLoaded } from "./testing/renderLoaded";
 import { click, high, low, onLow, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
 import { neighbourOf } from "./tracks";
 import { createScriptedProvider } from "./testing/scriptedProvider";
+import { trackMenuItem, trackMenuOf } from "./testing/trackMenu";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -50,7 +51,7 @@ const trackList = () => screen.getByRole("navigation", { name: "Tracks" });
 const nameOf = (name: string) => within(trackList()).getByRole("button", { name });
 const names = () => [...trackList().querySelectorAll("button.track")].map((button) => button.textContent);
 const showing = () => within(trackList()).getByRole("button", { current: true }).textContent;
-const deleteButton = (track: string) => within(trackList()).getByRole("button", { name: `Delete ${track}` }) as HTMLButtonElement;
+const deleteButton = (track: string) => trackMenuItem(track, "Delete");
 const nameBox = () => within(trackList()).queryByRole("textbox", { name: "Track name" }) as HTMLInputElement | null;
 const notice = () => screen.queryByRole("alert")?.textContent ?? null;
 
@@ -169,12 +170,13 @@ describe("renaming a track", () => {
     expect(bridge.undoCalls).toBe(1);
   });
 
-  it("puts the track's Delete away while its name is open, so it cannot cut across the typing", async () => {
+  it("puts the track's menu, and its Delete, away while its name is open, so it cannot cut across the typing", async () => {
     const { user } = await renderApp();
 
     await user.dblClick(nameOf("Bass"));
+    fireEvent.contextMenu(screen.getByRole("textbox", { name: "Track name" }));
 
-    expect(within(trackList()).queryByRole("button", { name: "Delete Bass" })).toBeNull();
+    expect(trackMenuOf("Bass")).toBeNull();
     expect(deleteButton("Lead")).toBeTruthy();
   });
 

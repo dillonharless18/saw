@@ -1042,7 +1042,7 @@ export function setViewTool(
             type: "string",
             enum: [...SWITCH],
             description:
-              `Whether each track head shows its two notes-behind switches (its notes drawn behind the other tracks, the other tracks' notes drawn behind it): "on" shows them, "off" hides them (they keep working as set), "${UNCHANGED}" leaves them. ` +
+              `Whether each track head's menu (a right-click on the track) offers its two notes-behind switches (its notes drawn behind the other tracks, the other tracks' notes drawn behind it): "on" offers them, "off" leaves them out (they keep working as set), "${UNCHANGED}" leaves it. ` +
               "Kept for SAW as a whole, not an undo step. Set it only when the user asks; set_notes_behind sets the switches themselves.",
           },
           theme: {

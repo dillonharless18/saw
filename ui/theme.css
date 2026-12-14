@@ -884,7 +884,7 @@ select:disabled {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 224px;
+  width: 280px;
   flex: none;
   padding: 8px;
   overflow-y: auto;
@@ -944,10 +944,6 @@ button.track-fold svg {
 
 button.track-fold[aria-expanded="true"] svg {
   transform: rotate(90deg);
-}
-
-.track-glide {
-  white-space: nowrap;
 }
 
 .track-proposed {
@@ -1083,15 +1079,26 @@ button.track-plugin {
 
 .track-row {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 0;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: 4px;
+  row-gap: 6px;
+  align-items: center;
+  padding: 12px 8px 12px 0;
   border-bottom: 2px solid var(--divider);
 }
 
+.track-row > * {
+  grid-column: 2;
+}
+
+.track-row > .track-fold {
+  grid-column: 1;
+  grid-row: 1;
+}
+
 .track-row.is-folded {
-  gap: 4px;
+  row-gap: 4px;
   padding: 6px 0;
 }
 
@@ -1285,23 +1292,10 @@ button.track-plugin {
   background: var(--playhead);
 }
 
-.track-switches {
-  display: flex;
-  gap: 4px;
-}
-
 .track-switch {
   flex: none;
   font-size: 11px;
   padding: 3px 6px;
-}
-
-.track-switches .track-switch {
-  flex: none;
-  min-height: 24px;
-  padding: 0 6px;
-  font-size: 11px;
-  white-space: nowrap;
 }
 
 .track-switch[aria-pressed="true"],
@@ -1318,50 +1312,10 @@ button.track-plugin {
   background: transparent;
 }
 
-.track-switches .track-switch[aria-pressed="true"] {
-  color: var(--text);
-  border-color: var(--text);
-  background: var(--surface-raised);
-}
-
-.track-switches .track-switch[aria-pressed="false"] {
-  color: var(--text-muted);
-  border-color: var(--switch-off-border);
-}
-
-.track-switch.is-overruled[aria-pressed="true"] {
-  color: var(--text-muted);
-  border-color: var(--text-muted);
-  border-style: dashed;
-  background: transparent;
-}
-
 .track-tools {
   display: flex;
   gap: 3px;
   align-items: center;
-}
-
-.track-tools .track-switches {
-  gap: 2px;
-}
-
-.track-tools > button:first-of-type,
-.track-mix > button:first-of-type {
-  margin-left: auto;
-}
-
-.track-switches .track-icon-switch {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 20px;
-  padding: 0;
-}
-
-.track-icon-switch svg {
-  width: 14px;
-  height: 14px;
 }
 
 .labelled-knob {
@@ -1432,28 +1386,6 @@ button.track-plugin {
   border: 1px solid var(--accent);
   border-radius: 6px;
   padding: 4px 8px;
-}
-
-button.track-tool {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  min-height: 24px;
-  padding: 0 4px;
-  font-size: 14px;
-  line-height: 1;
-  color: var(--text);
-}
-
-button.track-tool svg {
-  width: 14px;
-  height: 14px;
-}
-
-button.track-tool-apart {
-  margin-left: 8px;
 }
 
 .track-mix {
@@ -1825,6 +1757,52 @@ button.track-tool-apart {
 
 .clip-menu [role="menuitem"]:disabled {
   color: color-mix(in srgb, var(--text) 45%, transparent);
+}
+
+.track-menu {
+  max-width: 260px;
+}
+
+.track-menu [role="menuitemcheckbox"] {
+  display: flex;
+  gap: 4px;
+  padding: 4px 8px 4px 4px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+
+.track-menu [role="menuitemcheckbox"]:hover,
+.track-menu [role="menuitemcheckbox"]:focus-visible {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.track-menu [role="menuitem"] {
+  padding-left: 20px;
+}
+
+.track-menu-tick {
+  flex: none;
+  width: 12px;
+}
+
+.track-menu-note {
+  display: block;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.track-menu-check.is-overruled {
+  color: var(--text-muted);
+}
+
+.track-menu-separator {
+  margin: 4px 0;
+  border-top: 1px solid var(--divider);
 }
 
 .point-value-form {

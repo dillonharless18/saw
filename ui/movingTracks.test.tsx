@@ -152,6 +152,6 @@ describe("moving a track from the keyboard", () => {
     await renderApp();
 
     expect(nameOf("Bass").title).toContain("Drag it, or press ⌥↑ or ⌥↓, to move it up or down the tracks.");
-    expect(nameOf("Bass").getAttribute("aria-keyshortcuts")).toBe("F2 Alt+ArrowUp Alt+ArrowDown");
+    expect(nameOf("Bass").getAttribute("aria-keyshortcuts")).toBe("F2 Alt+ArrowUp Alt+ArrowDown Shift+F10 ContextMenu");
   });
 });

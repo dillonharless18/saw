@@ -2,7 +2,6 @@ import { useRef, useState } from "react";
 
 import {
   AUDIO,
-  playsOneNoteAtATime,
   type LevelView,
   type PluginsView,
   type Sound,
@@ -21,15 +20,14 @@ import { MOST_SENT, NOTHING_SENT } from "./reverbSend";
 import { Knob } from "./Knob";
 import type { TrackHeads } from "./trackHeads";
 import type { TrackSliders } from "./trackSliders";
-import { MOST_GLIDE_MS } from "./model/toolRequests";
 import { clickGivingKeysBack, choiceGivingKeysBack } from "./givingKeysBack";
 import { NameBox, renamedUnlessKept } from "./NameBox";
-import { NumberField } from "./NumberField";
 import { EffectsList, EffectsMenu, type EffectActions } from "./TrackEffects";
 import { PluginByName, TrackPlugin } from "./TrackPlugin";
 import { EditSound, SoundByName } from "./TrackSoundButtons";
 import { RESCAN_PLUGINS, choiceOf, editsSoundSettings, isAnotherChoice, showsChange, soundLineOf, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
 import { anyWayFrom, usePointerDrag } from "./pianoRoll/pointerDrag";
+import { TrackMenu, type TrackMenuAt } from "./TrackMenu";
 import { dropLineAt, gapUnder, oneStepFrom, placeForGap, type DropLine, type Step, type TrackMove } from "./trackOrder";
 
 export interface TrackListProps {
@@ -51,7 +49,6 @@ export interface TrackListProps {
   onDuplicate(trackId: number): void;
   onMove(trackId: number, place: number): Promise<unknown>;
   onSound(track: TrackView, choice: SoundChoice): void;
-  onGlide(trackId: number, ms: number): void;
   onOpenPlugin(trackId: number): void;
   onOpenSound(trackId: number): void;
   effectActions: EffectActions;
@@ -65,23 +62,13 @@ export interface TrackListProps {
   sliders: TrackSliders;
 }
 
-const isSecondClick = (event: React.MouseEvent) => event.detail > 1;
-
-const onSingleClick = (action: () => void) => (event: React.MouseEvent<HTMLButtonElement>) => {
-  if (isSecondClick(event)) return;
-  clickGivingKeysBack(action)(event);
-};
-
 const isSpaceTap = (event: React.KeyboardEvent) => event.key === " " && !event.repeat;
 
 interface SwitchProps {
   label: string;
-  glyph?: React.ReactNode;
-  owner?: string;
   fullName?: string;
   on: boolean;
   title: string;
-  overruled?: boolean;
   onFlip(): void;
 }
 
@@ -92,31 +79,30 @@ const flipsOnASpaceTap = (onFlip: () => void) => (event: React.KeyboardEvent) =>
   onFlip();
 };
 
-const switchClass = (overruled: boolean, glyph: React.ReactNode) =>
-  ["quiet track-switch", glyph !== undefined && "track-icon-switch", overruled && "is-overruled"].filter(Boolean).join(" ");
-
-function Switch({ label, glyph, owner, fullName, on, title, overruled = false, onFlip }: SwitchProps) {
+function Switch({ label, fullName, on, title, onFlip }: SwitchProps) {
   return (
     <button
       type="button"
-      className={switchClass(overruled, glyph)}
+      className="quiet track-switch"
       aria-pressed={on}
-      aria-label={fullName ?? (owner ? `${owner}: ${label.toLowerCase()}` : undefined)}
-      title={overruled ? `${title} (No effect while \u201cShow other tracks\u201d is off.)` : title}
+      aria-label={fullName}
+      title={title}
       onClick={clickGivingKeysBack(onFlip)}
       onKeyDown={flipsOnASpaceTap(onFlip)}
     >
-      {glyph ?? label}
+      {label}
     </button>
   );
 }
 
 const NOTHING_CHOSEN = "";
 
+const MENU_HINT = " Right-click, Control-click or press Shift-F10 for Duplicate, Delete and more.";
+
 const MOVE_HINT = " Drag it, or press \u2325\u2191 or \u2325\u2193, to move it up or down the tracks.";
 
 const showTitle = (name: string, isShown: boolean, movable: boolean) =>
-  `${isShown ? `${name} is showing in the editor` : `Show ${name} in the editor`}. Double-click or press F2 to rename it.${movable ? MOVE_HINT : ""}`;
+  `${isShown ? `${name} is showing in the editor` : `Show ${name} in the editor`}. Double-click or press F2 to rename it.${movable ? MOVE_HINT : ""}${MENU_HINT}`;
 
 const RENAME_KEY = "F2";
 
@@ -154,21 +140,6 @@ const soloTitle = ({ name, soloed }: TrackView) =>
     ? `${name} is soloed: tracks that are not soloed are silent. Click to end it.`
     : `Solo ${name}: hear it without the tracks that are not soloed.`;
 
-const onOthersTitle = ({ name, shownOnOthers }: TrackView) =>
-  shownOnOthers
-    ? `${name}\u2019s notes are drawn behind the other tracks. Click to keep them to this track.`
-    : `${name}\u2019s notes are drawn nowhere but on this track. Click to show them behind the others.`;
-
-const othersHereTitle = ({ name, showsOthers }: TrackView) =>
-  showsOthers
-    ? `The other tracks\u2019 notes are drawn behind ${name}. Click to edit it on its own.`
-    : `No other track\u2019s notes are drawn behind ${name}. Click to show them.`;
-
-const deleteTitle = (name: string, several: boolean) =>
-  several
-    ? `Delete ${name} and its notes. \u2318Z brings it back.`
-    : "A project keeps at least one track, so this one cannot be deleted.";
-
 const clipsShownTitle = (clipsShown: boolean) =>
   clipsShown
     ? "The song map above the piano roll shows every track\u2019s clips across the whole song; a click on a clip shows that track there. Click to hide it."
@@ -200,7 +171,6 @@ interface TrackBlockProps {
   onRenamed(): void;
   onRename: TrackListProps["onRename"];
   onSound: TrackListProps["onSound"];
-  onGlide: TrackListProps["onGlide"];
   onOpenPlugin: TrackListProps["onOpenPlugin"];
   onOpenSound: TrackListProps["onOpenSound"];
   effectActions: EffectActions;
@@ -231,7 +201,7 @@ function TrackName({ track, isShown, isRenaming, movable, onShow, onStep, onStar
       title={showTitle(track.name, isShown, movable)}
       onClick={clickGivingKeysBack(onShow)}
       onDoubleClick={onStartRename}
-      aria-keyshortcuts={nameKeysOf(movable)}
+      aria-keyshortcuts={`${nameKeysOf(movable)} ${MENU_KEYS}`}
       onKeyDown={nameKeys(onStartRename, onStep)}
     >
       {track.name}
@@ -268,14 +238,11 @@ function FoldArrow({ track, onFold }: FoldArrowProps) {
   );
 }
 
-type TrackNameLineProps = TrackNameProps &
-  Pick<TrackBlockProps, "isProposed" | "onGrab"> &
-  Pick<FoldArrowProps, "onFold"> & { onTrackSetting: TrackListProps["onTrackSetting"] };
+type TrackNameLineProps = TrackNameProps & Pick<TrackBlockProps, "isProposed" | "onGrab"> & { onTrackSetting: TrackListProps["onTrackSetting"] };
 
-function TrackNameLine({ isProposed, onFold, onGrab, onTrackSetting, ...naming }: TrackNameLineProps) {
+function TrackNameLine({ isProposed, onGrab, onTrackSetting, ...naming }: TrackNameLineProps) {
   return (
     <div className="track-head" onMouseDown={naming.isRenaming ? undefined : onGrab}>
-      <FoldArrow track={naming.track} onFold={onFold} />
       <TrackName {...naming} />
       {isProposed && <ProposedMark track={naming.track} />}
       <MuteAndSolo track={naming.track} onTrackSetting={onTrackSetting} />
@@ -306,10 +273,10 @@ function MuteAndSolo({ track, onTrackSetting }: Pick<TrackMixProps, "track" | "o
 
 type TrackSoundLinesProps = Pick<
   TrackBlockProps,
-  "track" | "sounds" | "plugins" | "soundMenus" | "onSound" | "onGlide" | "onOpenPlugin" | "onOpenSound" | "effectActions"
+  "track" | "sounds" | "plugins" | "soundMenus" | "onSound" | "onOpenPlugin" | "onOpenSound" | "effectActions"
 >;
 
-function TrackSoundLines({ track, sounds, plugins, soundMenus, onSound, onGlide, onOpenPlugin, onOpenSound, effectActions }: TrackSoundLinesProps) {
+function TrackSoundLines({ track, sounds, plugins, soundMenus, onSound, onOpenPlugin, onOpenSound, effectActions }: TrackSoundLinesProps) {
   return (
     <>
       <div className="track-menus">
@@ -320,7 +287,6 @@ function TrackSoundLines({ track, sounds, plugins, soundMenus, onSound, onGlide,
       {soundMenus && <TrackPlugin track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} />}
       {soundMenus && editsSoundSettings(track) && <EditSound track={track} sounds={sounds} onOpenSound={onOpenSound} />}
       <EffectsList track={track} plugins={plugins} effectActions={effectActions} />
-      {playsOneNoteAtATime(track, sounds) && <GlideField track={track} onGlide={onGlide} />}
     </>
   );
 }
@@ -351,30 +317,6 @@ function TrackSound({ track, sounds, plugins, soundMenus, onSound, onOpenPlugin,
     case "soundName":
       return <SoundByName track={track} sounds={sounds} onOpenSound={onOpenSound} />;
   }
-}
-
-const WHOLE_MS = /^\d+$/;
-const GLIDE_STEP_MS = 10;
-
-function GlideField({ track, onGlide }: Pick<TrackBlockProps, "track" | "onGlide">) {
-  return (
-    <div className="track-glide">
-      <NumberField
-        label={`${track.name}: glide`}
-        caption="Glide"
-        value={track.glideMs}
-        revision={track}
-        min={0}
-        max={MOST_GLIDE_MS}
-        pattern={WHOLE_MS}
-        range={`How long ${track.name} slides into a note that overlaps the one before: a whole number from 0 to ${MOST_GLIDE_MS} ms, 0 for no slide`}
-        size={4}
-        unit="ms"
-        step={GLIDE_STEP_MS}
-        onChange={(ms) => onGlide(track.id, ms)}
-      />
-    </div>
-  );
 }
 
 function AudioKind({ track }: Pick<TrackBlockProps, "track">) {
@@ -503,10 +445,9 @@ interface TrackMixProps {
   restVolume: number;
   playheadTick: Tick;
   onTrackSetting: TrackListProps["onTrackSetting"];
-  rowTools: React.ReactNode;
 }
 
-function TrackMix({ track, heard, restVolume, playheadTick, onTrackSetting, rowTools }: TrackMixProps) {
+function TrackMix({ track, heard, restVolume, playheadTick, onTrackSetting }: TrackMixProps) {
   const volume = followed(track.volume, track.volumeCurve, playheadTick);
   return (
     <div className="track-mix" role="group" aria-label={`${track.name}: mix`}>
@@ -522,140 +463,38 @@ function TrackMix({ track, heard, restVolume, playheadTick, onTrackSetting, rowT
         />
         <LevelMeter name={track.name} heard={heard} />
       </div>
-      {rowTools}
     </div>
   );
 }
 
-interface BehindSwitchesProps {
-  track: TrackView;
-  allShown: boolean;
-  onTrackSetting: TrackListProps["onTrackSetting"];
-}
+type TrackToolsLineProps = MixControlProps & { trackHeads: TrackHeads };
 
-function BehindSwitches({ track, allShown, onTrackSetting }: BehindSwitchesProps) {
-  return (
-    <div className="track-switches" role="group" aria-label={`${track.name}: other tracks\u2019 notes`}>
-      <Switch
-        label="On others"
-        glyph={<OnOthersGlyph />}
-        owner={track.name}
-        on={track.shownOnOthers}
-        overruled={!allShown}
-        title={onOthersTitle(track)}
-        onFlip={() => onTrackSetting(track.id, { type: "shownOnOthers", on: !track.shownOnOthers })}
-      />
-      <Switch
-        label="Others here"
-        glyph={<OthersHereGlyph />}
-        owner={track.name}
-        on={track.showsOthers}
-        overruled={!allShown}
-        title={othersHereTitle(track)}
-        onFlip={() => onTrackSetting(track.id, { type: "showsOthers", on: !track.showsOthers })}
-      />
-    </div>
-  );
-}
+const showsToolsLine = ({ pan, send }: TrackHeads) => pan || send;
 
-function OnOthersGlyph() {
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M2 4.5h5M2 8h3.5M2 11.5h5" />
-      <rect x="9.5" y="3" width="5" height="10" rx="1" strokeDasharray="2 1.5" />
-    </svg>
-  );
-}
-
-function OthersHereGlyph() {
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="1.5" y="3" width="5" height="10" rx="1" strokeDasharray="2 1.5" />
-      <path d="M9 4.5h5M10.5 8H14M9 11.5h5" />
-    </svg>
-  );
-}
-
-interface RowToolsProps {
-  name: string;
-  several: boolean;
-  onDuplicate(): void;
-  onDelete(): void;
-}
-
-interface TrackToolProps {
-  glyph: React.ReactNode;
-  label: string;
-  title: string;
-  disabled?: boolean;
-  apart?: boolean;
-  onClick(event: React.MouseEvent<HTMLButtonElement>): void;
-}
-
-function TrackTool({ glyph, label, title, disabled, apart, onClick }: TrackToolProps) {
-  return (
-    <button
-      type="button"
-      className={`quiet track-tool${apart ? " track-tool-apart" : ""}`}
-      aria-label={label}
-      title={title}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      {glyph}
-    </button>
-  );
-}
-
-function TrashCan() {
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M2.5 4h11M6 4V2.5h4V4M3.75 4l.75 9.5h7l.75-9.5M6.5 6.5v4.5M9.5 6.5v4.5" />
-    </svg>
-  );
-}
-
-function RowTools({ name, several, onDuplicate, onDelete }: RowToolsProps) {
-  return (
-    <>
-      <TrackTool
-        glyph="⧉"
-        label={`Duplicate ${name}`}
-        title={`Duplicate ${name}: a copy with the same notes, straight after it. \u2318Z takes it away.`}
-        onClick={onSingleClick(onDuplicate)}
-      />
-      <TrackTool glyph={<TrashCan />} label={`Delete ${name}`} title={deleteTitle(name, several)} disabled={!several} apart onClick={onSingleClick(onDelete)} />
-    </>
-  );
-}
-
-type TrackToolsLineProps = BehindSwitchesProps &
-  MixControlProps & {
-    several: boolean;
-    trackHeads: TrackHeads;
-    rowTools: React.ReactNode;
-  };
-
-const toolsLineParts = ({ pan, send, notesBehind }: TrackHeads, several: boolean) => ({ pan, send, behind: several && notesBehind });
-
-const holdsMoreThanRowTools = (heads: TrackHeads, several: boolean) => Object.values(toolsLineParts(heads, several)).some(Boolean);
-
-function TrackToolsLine({ track, playheadTick, sliders, several, trackHeads, allShown, onTrackSetting, rowTools }: TrackToolsLineProps) {
-  const { pan, send, behind } = toolsLineParts(trackHeads, several);
+function TrackToolsLine({ track, playheadTick, sliders, trackHeads }: TrackToolsLineProps) {
   return (
     <div className="track-tools">
-      {pan && <PanControl track={track} playheadTick={playheadTick} sliders={sliders} />}
-      {send && <SendControl track={track} playheadTick={playheadTick} sliders={sliders} />}
-      {behind && <BehindSwitches track={track} allShown={allShown} onTrackSetting={onTrackSetting} />}
-      {rowTools}
+      {trackHeads.pan && <PanControl track={track} playheadTick={playheadTick} sliders={sliders} />}
+      {trackHeads.send && <SendControl track={track} playheadTick={playheadTick} sliders={sliders} />}
     </div>
   );
 }
+
+const MENU_KEY = "ContextMenu";
+const MENU_KEYS = "Shift+F10 ContextMenu";
+
+const asksForMenu = (event: React.KeyboardEvent) =>
+  event.key === MENU_KEY || (event.key === "F10" && event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey);
+
+const menuUnder = (element: Element | null): TrackMenuAt => {
+  const { left, bottom } = element?.getBoundingClientRect() ?? { left: 0, bottom: 0 };
+  return { x: left, y: bottom, byKeys: true };
+};
 
 interface TrackRowProps
   extends Pick<
       TrackListProps,
-      "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onGlide" | "onOpenPlugin" | "onOpenSound" | "effectActions" | "onTrackSetting" | "sliders" | "soundMenus" | "trackHeads"
+      "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onOpenPlugin" | "onOpenSound" | "effectActions" | "onTrackSetting" | "sliders" | "soundMenus" | "trackHeads"
     >,
     Pick<TrackBlockProps, "track" | "isShown" | "isProposed" | "isRenaming" | "onStep" | "onGrab" | "onStartRename" | "onRenamed"> {
   heard: LevelView | undefined;
@@ -697,12 +536,10 @@ function TrackRow({
   ...sounding
 }: TrackRowProps) {
   const { folded } = track;
-  const toolsLineShown = !folded && holdsMoreThanRowTools(trackHeads, several);
-  const rowTools = !isRenaming && (
-    <RowTools name={track.name} several={several} onDuplicate={() => onDuplicate(track.id)} onDelete={() => onDelete(track.id)} />
-  );
+  const menu = useTrackMenu(isRenaming);
   return (
-    <li className={rowClass(folded, isMoving, dropLine)}>
+    <li className={rowClass(folded, isMoving, dropLine)} onContextMenu={menu.openAtPointer} onKeyDown={menu.openFromKeys}>
+      <FoldArrow track={track} onFold={() => onTrackSetting(track.id, { type: "folded", on: !folded })} />
       <TrackNameLine
         track={track}
         isShown={isShown}
@@ -715,32 +552,51 @@ function TrackRow({
         onStartRename={onStartRename}
         onRenamed={onRenamed}
         onRename={onRename}
-        onFold={() => onTrackSetting(track.id, { type: "folded", on: !folded })}
         onTrackSetting={onTrackSetting}
       />
       {!folded && <TrackSoundLines track={track} {...sounding} />}
-      <TrackMix
-        track={track}
-        heard={heard}
-        restVolume={restVolume}
-        playheadTick={playheadTick}
-        onTrackSetting={onTrackSetting}
-        rowTools={!folded && !toolsLineShown && rowTools}
-      />
-      {toolsLineShown && (
-        <TrackToolsLine
+      <TrackMix track={track} heard={heard} restVolume={restVolume} playheadTick={playheadTick} onTrackSetting={onTrackSetting} />
+      {!folded && showsToolsLine(trackHeads) && <TrackToolsLine track={track} playheadTick={playheadTick} sliders={sliders} trackHeads={trackHeads} />}
+      {menu.at && (
+        <TrackMenu
           track={track}
-          playheadTick={playheadTick}
-          sliders={sliders}
+          at={menu.at}
           several={several}
-          trackHeads={trackHeads}
+          offersSwitches={several && trackHeads.notesBehind}
           allShown={allShown}
-          onTrackSetting={onTrackSetting}
-          rowTools={rowTools}
+          onDuplicate={() => onDuplicate(track.id)}
+          onDelete={() => onDelete(track.id)}
+          onTrackSetting={(setting) => void onTrackSetting(track.id, setting)}
+          onClose={menu.close}
         />
       )}
     </li>
   );
+}
+
+function useTrackMenu(isRenaming: boolean) {
+  const [at, setAt] = useState<TrackMenuAt | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  return {
+    at,
+    openAtPointer(event: React.MouseEvent<HTMLLIElement>) {
+      if (isRenaming) return;
+      event.preventDefault();
+      opener.current = null;
+      setAt({ x: event.clientX, y: event.clientY, byKeys: false });
+    },
+    openFromKeys(event: React.KeyboardEvent<HTMLLIElement>) {
+      if (isRenaming || !asksForMenu(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      opener.current = event.target as HTMLElement;
+      setAt(menuUnder(event.currentTarget.querySelector("button.track")));
+    },
+    close() {
+      setAt(null);
+      opener.current?.focus();
+    },
+  };
 }
 
 const rowMiddles = (list: HTMLUListElement | null): number[] =>
@@ -758,7 +614,7 @@ function useTrackMoves(tracks: readonly TrackView[], onMove: TrackListProps["onM
   const followPointer = usePointerDrag();
 
   function grab(from: number, event: React.MouseEvent) {
-    if (event.button !== 0 || tracks.length < 2) return;
+    if (event.button !== 0 || event.ctrlKey || tracks.length < 2) return;
     const middles = rowMiddles(rows.current);
     const trackId = tracks[from].id;
     followPointer(anyWayFrom(event.clientX, event.clientY), {
@@ -801,7 +657,6 @@ export function TrackList({
   onDuplicate,
   onMove,
   onSound,
-  onGlide,
   onOpenPlugin,
   onOpenSound,
   effectActions,
@@ -856,7 +711,6 @@ export function TrackList({
             onRename={onRename}
             onDuplicate={onDuplicate}
             onSound={onSound}
-            onGlide={onGlide}
             onOpenPlugin={onOpenPlugin}
             onOpenSound={onOpenSound}
             effectActions={effectActions}

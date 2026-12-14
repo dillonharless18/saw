@@ -53,13 +53,37 @@ async function renderApp(bridge = bridgeKeepingTheBassAsSent()) {
 }
 
 const trackList = () => screen.getByRole("navigation", { name: "Tracks" });
-const glide = (name: string) => within(trackList()).queryByRole("textbox", { name: `${name}: glide` }) as HTMLInputElement | null;
+const soundWindowOf = (name: string) => screen.getByRole("dialog", { name: `${name}: sound settings` });
+const glide = (name: string) => screen.queryByRole("textbox", { name: `${name}: glide` }) as HTMLInputElement | null;
 const bassGlide = () => glide("Bass") as HTMLInputElement;
 const bassGlideShows = (ms: number) => waitFor(() => expect(bassGlide().value).toBe(String(ms)));
 
+async function openSoundOf(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(within(trackList()).getByRole("button", { name: new RegExp(`^${name}: edit sound`) }));
+}
+
+async function renderWithBassSound(bridge = bridgeKeepingTheBassAsSent()) {
+  const opened = await renderApp(bridge);
+  await openSoundOf(opened.user, "Bass");
+  return opened;
+}
+
 describe("a bass track's glide field", () => {
+  it("is in the bass sound's own window, not on the track's head", async () => {
+    const { user } = await renderApp();
+    expect(glide("Bass")).toBeNull();
+
+    await openSoundOf(user, "Bass");
+
+    const field = bassGlide().closest("label") as HTMLLabelElement;
+    expect(field.textContent?.replace(/\s+/g, " ")).toBe("Glide ms");
+    expect(soundWindowOf("Bass").contains(field)).toBe(true);
+    expect(within(soundWindowOf("Bass")).getByRole("group", { name: "Notes" }).contains(field)).toBe(true);
+    expect(trackList().contains(field)).toBe(false);
+  });
+
   it("shows the glide time in ms, sends a new one, and Undo puts back the old", async () => {
-    const { bridge, user } = await renderApp();
+    const { bridge, user } = await renderWithBassSound();
     expect(bassGlide().value).toBe("50");
 
     await user.clear(bassGlide());
@@ -72,17 +96,8 @@ describe("a bass track's glide field", () => {
     await bassGlideShows(50);
   });
 
-  it("reads Glide, the box and ms on a line of its own under the name, still named for its track", async () => {
-    await renderApp();
-    const field = bassGlide().closest("label") as HTMLLabelElement;
-
-    expect(field.textContent?.replace(/\s+/g, " ")).toBe("Glide ms");
-    expect(field.closest(".track-glide")).not.toBeNull();
-    expect(field.closest(".track-head")).toBeNull();
-  });
-
   it("steps by 10 ms with the arrow keys, sending each step", async () => {
-    const { bridge, user } = await renderApp();
+    const { bridge, user } = await renderWithBassSound();
 
     await user.click(bassGlide());
     await user.keyboard("{ArrowUp}");
@@ -100,7 +115,7 @@ describe("a bass track's glide field", () => {
   });
 
   it("counts every arrow press, stepping from the last time sent while the core has not answered", async () => {
-    const { bridge, user } = await renderApp();
+    const { bridge, user } = await renderWithBassSound();
 
     await user.click(bassGlide());
     await user.keyboard("{ArrowUp}{ArrowUp}{ArrowDown}");
@@ -114,7 +129,7 @@ describe("a bass track's glide field", () => {
   });
 
   it("steps no further than 0 or 1000 ms", async () => {
-    const { bridge, user } = await renderApp(bridgeKeepingTheBassAsSent(withTheBass(band, { glideMs: 1000 })));
+    const { bridge, user } = await renderWithBassSound(bridgeKeepingTheBassAsSent(withTheBass(band, { glideMs: 1000 })));
 
     await user.click(bassGlide());
     await user.keyboard("{ArrowUp}");
@@ -123,32 +138,37 @@ describe("a bass track's glide field", () => {
   });
 
   it("refuses a time outside 0 to 1000 ms, saying the range, and sends nothing", async () => {
-    const { bridge, user } = await renderApp();
+    const { bridge, user } = await renderWithBassSound();
 
     await user.clear(bassGlide());
     await user.type(bassGlide(), "1500{Enter}");
 
     expect(bridge.commands).toEqual([]);
-    expect(within(trackList()).getByRole("alert").textContent).toContain("0 to 1000 ms");
+    expect(within(soundWindowOf("Bass")).getByRole("alert").textContent).toContain("0 to 1000 ms");
     expect(bassGlide().value).toBe("50");
   });
 
-  it("is on no track whose sound plays chords, nor a drum kit, nor an audio track", async () => {
-    await renderApp();
+  it("is in no window of a sound that plays chords, and a drum kit or an audio track has no such window", async () => {
+    const { user } = await renderApp();
 
+    await openSoundOf(user, "Synth");
+
+    expect(soundWindowOf("Synth")).toBeTruthy();
     expect(glide("Synth")).toBeNull();
-    expect(glide("Drums")).toBeNull();
-    expect(glide("Vocals")).toBeNull();
+    expect(within(trackList()).queryByRole("button", { name: /^Drums: edit sound/ })).toBeNull();
+    expect(within(trackList()).queryByRole("button", { name: /^Vocals: edit sound/ })).toBeNull();
   });
 
-  it("is on a sub bass track, which plays one note at a time too", async () => {
-    await renderApp(bridgeKeepingTheBassAsSent({ ...band, tracks: [...band.tracks, track(5, "Boom", { sound: "sub-bass" })] }));
+  it("is in a sub bass sound's window, which plays one note at a time too", async () => {
+    const { user } = await renderApp(bridgeKeepingTheBassAsSent({ ...band, tracks: [...band.tracks, track(5, "Boom", { sound: "sub-bass" })] }));
+
+    await openSoundOf(user, "Boom");
 
     expect(glide("Boom")?.value).toBe("50");
   });
 
   it("goes when the bass is switched to the synth, and comes back with the time it kept", async () => {
-    const { user } = await renderApp(bridgeKeepingTheBassAsSent(withTheBass(band, { glideMs: 120 })));
+    const { user } = await renderWithBassSound(bridgeKeepingTheBassAsSent(withTheBass(band, { glideMs: 120 })));
     const sound = () => within(trackList()).getByRole("combobox", { name: "Bass: change sound" });
 
     await user.selectOptions(sound(), "synth");

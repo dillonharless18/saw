@@ -98,10 +98,13 @@ unsafe extern "C" {
     static NSApp: *mut AnyObject;
 }
 
+fn policy_of(app: &AnyObject) -> isize {
+    unsafe { msg_send![app, activationPolicy] }
+}
+
 fn app_launched() -> bool {
     let Some(app) = (unsafe { NSApp.as_ref() }) else { return false };
-    let policy: isize = unsafe { msg_send![app, activationPolicy] };
-    policy != PROHIBITED
+    policy_of(app) != PROHIBITED
 }
 
 pub fn seen() -> HostSeen {

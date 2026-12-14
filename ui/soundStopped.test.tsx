@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
-import { SOUND_STOPPED } from "./soundStopped";
 import { createFakeBridge } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
 import { project, useFixedRollSize } from "./testing/rollFixture";
@@ -12,6 +11,7 @@ import { createScriptedProvider } from "./testing/scriptedProvider";
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
+const STOPPED = "Sound has stopped: the Mac's sound output went away or stopped working. Quit SAW and open it again to bring the sound back.";
 const EXPORTED = "Exported “Untitled.mid” and no stems to “Untitled Export”: drag them into Logic at bar 1.";
 
 async function renderApp() {
@@ -22,6 +22,7 @@ async function renderApp() {
 }
 
 const notice = () => screen.queryByRole("alert")?.textContent ?? null;
+const dismiss = () => screen.queryByRole("button", { name: "Dismiss" });
 
 describe("a sound output that stops", () => {
   it("says in the window that the sound has stopped and how to bring it back", async () => {
@@ -29,8 +30,7 @@ describe("a sound output that stops", () => {
 
     act(() => bridge.emitSoundStopped(true));
 
-    expect(notice()).toBe("Sound has stopped: the Mac's sound output changed or stopped working. Quit SAW and open it again to bring the sound back.");
-    expect(notice()).toBe(SOUND_STOPPED);
+    expect(notice()).toBe(STOPPED);
   });
 
   it("takes the notice away if the sound comes back", async () => {
@@ -42,6 +42,25 @@ describe("a sound output that stops", () => {
     expect(notice()).toBeNull();
   });
 
+  it("offers no Dismiss, since the sound stays stopped until SAW opens again", async () => {
+    const { bridge } = await renderApp();
+
+    act(() => bridge.emitSoundStopped(true));
+
+    expect(dismiss()).toBeNull();
+  });
+
+  it("lets another notice show, and says it again once that one is dismissed", async () => {
+    const { bridge, user } = await renderApp();
+    act(() => bridge.emitSoundStopped(true));
+    act(() => bridge.finishExport(EXPORTED));
+    expect(notice()).toBe(EXPORTED);
+
+    await user.click(dismiss()!);
+
+    expect(notice()).toBe(STOPPED);
+  });
+
   it("leaves another notice alone when the sound comes back", async () => {
     const { bridge } = await renderApp();
     act(() => bridge.emitSoundStopped(true));
@@ -50,14 +69,5 @@ describe("a sound output that stops", () => {
     act(() => bridge.emitSoundStopped(false));
 
     expect(notice()).toBe(EXPORTED);
-  });
-
-  it("can be dismissed like any notice", async () => {
-    const { bridge, user } = await renderApp();
-    act(() => bridge.emitSoundStopped(true));
-
-    await user.click(screen.getByRole("button", { name: "Dismiss" }));
-
-    expect(notice()).toBeNull();
   });
 });

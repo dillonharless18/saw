@@ -84,7 +84,7 @@ import { aTakeIsUnderway, PlayControls } from "./PlayControls";
 import { ToolbarKey } from "./ToolbarKey";
 import { ToolbarSlot, ToolbarZone } from "./ToolbarZone";
 import { ToolbarSwitch, type SwitchWords } from "./ToolbarSwitch";
-import { noticeWhenTheSound } from "./soundStopped";
+import { noticeShown } from "./soundStopped";
 import { MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES, VOICE_NOTICES, forgetHeadphonesTold, headphonesTold, rememberHeadphonesTold } from "./voiceNotices";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
@@ -718,7 +718,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   useEffect(() => bridge.onLevels(setLevels), [bridge]);
 
-  useEffect(() => bridge.onSoundStopped((stopped) => setNotice(noticeWhenTheSound(stopped))), [bridge]);
+  const [soundStopped, setSoundStopped] = useState(false);
+  useEffect(() => bridge.onSoundStopped(setSoundStopped), [bridge]);
+  const shownNotice = noticeShown(notice, soundStopped);
 
   useEffect(() => {
     bridge.trackShowing(shownTrack).catch((error) => console.error("could not tell the keyboard which track shows:", error));
@@ -1462,17 +1464,19 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           )}
         </div>
       </header>
-      {notice && (
+      {shownNotice && (
         <div className="app-notice" inert={dialogIsUp}>
-          <p role="alert">{notice}</p>
+          <p role="alert">{shownNotice}</p>
           {pluginStopped?.notice === notice && (
             <button type="button" onClick={() => restartPlugin(pluginStopped)}>
               Restart
             </button>
           )}
-          <button type="button" className="quiet" onClick={() => setNotice(null)}>
-            Dismiss
-          </button>
+          {notice && (
+            <button type="button" className="quiet" onClick={() => setNotice(null)}>
+              Dismiss
+            </button>
+          )}
         </div>
       )}
       <div inert={dialogIsUp} style={{ display: "flex", flex: 1, minHeight: 0 }}>

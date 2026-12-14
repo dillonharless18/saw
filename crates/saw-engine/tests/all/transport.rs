@@ -1,4 +1,4 @@
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use saw_core::{Clip, GlideTime, Note, Position, Project, Sound, TimeSignature, TrackSetting};
 use saw_engine::{AudioProcessor, COMMAND_QUEUE_CAPACITY, STALLED_AFTER, Sent, Sequence, create_engine};
@@ -14,6 +14,7 @@ const LOOP_FRAMES: usize = 2 * 4 * QUARTER_NOTE_FRAMES;
 const HALF_SECOND: usize = SAMPLE_RATE as usize / 2;
 const TENTH_OF_A_SECOND: usize = SAMPLE_RATE as usize / 10;
 const ONE_MS: usize = 48;
+const ONE_MS_LATER: Duration = Duration::from_millis(1);
 const OFF_CYCLE_FRAMES: usize = 4_827;
 const BAR_2_BEAT_3: u64 = 5_760;
 
@@ -1453,4 +1454,15 @@ fn the_sound_has_stopped_once_the_audio_thread_has_not_run_for_the_stall_time() 
 
     assert!(!handle.sound_stopped_at(now));
     assert!(handle.sound_stopped_at(now + STALLED_AFTER));
+}
+
+#[test]
+fn the_sound_that_stopped_has_not_stopped_once_the_audio_thread_runs_again() {
+    let (mut handle, mut processor) = engine_with(&sustained_a4());
+    let stalled = Instant::now() + STALLED_AFTER;
+    assert!(handle.sound_stopped_at(stalled));
+
+    render_interleaved(&mut processor, ONE_MS);
+
+    assert!(!handle.sound_stopped_at(stalled + ONE_MS_LATER));
 }

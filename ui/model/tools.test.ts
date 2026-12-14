@@ -819,15 +819,15 @@ describe("the change_track tool", () => {
     ]);
   });
 
-  it("tells the model to name an added track after its part's role, never its sound, and of the number it gets otherwise", () => {
+  it("tells the model to name an added track after its part's role, not its sound, and of the number it gets otherwise", () => {
     const { inputSchema } = changeTrackTool(createFakeBridge(), () => {}, SOUNDS).spec;
     const said = JSON.stringify(inputSchema);
 
-    expect(said).toContain('For add: the part\'s role (\\"Lead\\", \\"Bass\\", \\"Drums\\"), never the name of its sound');
+    expect(said).toContain('For add: the part\'s role (\\"Lead\\", \\"Bass\\", \\"Drums\\"), not the name of its sound');
     expect(said).toContain('numbered by its place (\\"Track 2\\")');
     expect(said).not.toContain("named for its sound");
     expect(SYSTEM_PROMPT).toContain("Name a track you add after its part's role in the music");
-    expect(SYSTEM_PROMPT).toContain("never after the sound it plays");
+    expect(SYSTEM_PROMPT).toContain('not after the sound it plays: a lead melody on an electric piano is "Lead", not "Electric piano"');
   });
 
   it("adds an audio track with the sound \"audio\", which the model is offered among the sounds", async () => {

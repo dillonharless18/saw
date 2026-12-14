@@ -119,7 +119,7 @@ fn set_project_says() -> String {
 fn change_track_says() -> String {
     format!(
         "Change the project's tracks, one change per call. add: a new, empty track playing sound, called name: the part's \
-         role (\"Lead\", \"Bass\", \"Drums\"), never its sound's name, or empty for \"Track\" and its place; sound \"{AUDIO_WORD}\" makes an audio track, which holds no notes. duplicate: a copy of track \
+         role (\"Lead\", \"Bass\", \"Drums\"), not its sound's name, or empty for \"Track\" and its place; sound \"{AUDIO_WORD}\" makes an audio track, which holds no notes. duplicate: a copy of track \
          straight after it, with its notes and settings, called name (or \"<track> copy\"). rename: call track name. delete: \
          take track away with its notes, only when the user asked for that track to be deleted. move: put track in place \
          amount among the tracks, 1 at the top, as the overview lists them; the others close up around it. set_sound: have track play \

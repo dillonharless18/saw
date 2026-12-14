@@ -1,4 +1,4 @@
-use crate::{Clip, Command, DEFAULT_TEMPO, Note, Project, SYNTH_TRACK_NAME, Sound, TimeSignature, TrackId};
+use crate::{first_track_name, Clip, Command, DEFAULT_TEMPO, Note, Project, SYNTH_TRACK_NAME, Sound, TimeSignature, TrackId};
 
 const EIGHTH: u64 = 480;
 
@@ -53,8 +53,7 @@ impl Project {
     }
 
     pub fn empty(time_signature: TimeSignature) -> Project {
-        let name = Project::new(DEFAULT_TEMPO, time_signature).name_for_added_track();
-        Project::empty_with_track_named(&name, time_signature)
+        Project::empty_with_track_named(&first_track_name(), time_signature)
     }
 
     pub fn empty_with_track_named(name: &str, time_signature: TimeSignature) -> Project {

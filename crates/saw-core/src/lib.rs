@@ -201,7 +201,11 @@ pub(crate) fn first_free_track_name(start: &str, ending: &str, taken: impl Fn(&s
 const NUMBERED_TRACK_WORD: &str = "Track";
 
 fn numbered_track_name(place: usize, taken: impl Fn(&str) -> bool) -> String {
-    (place..).map(|n| format!("{NUMBERED_TRACK_WORD} {n}")).find(|name| !taken(name)).expect("there are more numbers than tracks")
+    (place..).map(|n| track_name_ending_with(NUMBERED_TRACK_WORD, &format!(" {n}"))).find(|name| !taken(name)).expect("there are more numbers than tracks")
+}
+
+pub(crate) fn first_track_name() -> String {
+    numbered_track_name(1, |_| false)
 }
 
 impl Clip {

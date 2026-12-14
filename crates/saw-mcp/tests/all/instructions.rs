@@ -65,5 +65,5 @@ fn transform_notes_tells_outside_apps_velocity_is_softer_or_harder_and_louder_is
 #[test]
 fn change_track_tells_outside_apps_to_name_an_added_track_by_its_role_not_its_sound() {
     let words = description_of(CHANGE_TRACK);
-    assert!(words.contains("called name: the part's role (\"Lead\", \"Bass\", \"Drums\"), never its sound's name, or empty for \"Track\" and its place"), "{words}");
+    assert!(words.contains("called name: the part's role (\"Lead\", \"Bass\", \"Drums\"), not its sound's name, or empty for \"Track\" and its place"), "{words}");
 }

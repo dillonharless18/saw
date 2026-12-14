@@ -481,7 +481,7 @@ export function changeTrackTool(
           name: {
             type: "string",
             description:
-              'For rename: the new name. For duplicate: the copy\'s name, or "" for "<track> copy". For add: the part\'s role ("Lead", "Bass", "Drums"), never the name of its sound, or "" when no role is known ' +
+              'For rename: the new name. For duplicate: the copy\'s name, or "" for "<track> copy". For add: the part\'s role ("Lead", "Bass", "Drums"), not the name of its sound, or "" when no role is known ' +
               'to have it numbered by its place ("Track 2"). No two tracks have the same name. Otherwise "".',
           },
           sound: {

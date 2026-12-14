@@ -88,7 +88,7 @@ import { ToolbarSwitch, type SwitchWords } from "./ToolbarSwitch";
 import { MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES, VOICE_NOTICES, forgetHeadphonesTold, headphonesTold, rememberHeadphonesTold } from "./voiceNotices";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
-import { acceptedStep, isPickedAlready, pickedTracks } from "./chat/entries";
+import { acceptedStep, changedRows, isPickedAlready } from "./chat/entries";
 import { createClaudeProvider } from "./model/claudeProvider";
 import type { ModelProvider } from "./model/provider";
 import {
@@ -1268,12 +1268,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const acceptProposal = useCallback(() => {
     if (!proposal || claudeBusy) return;
     const { id } = proposal;
-    const tracks = pickedTracks(proposal);
     const newestStepBefore = stepAnUndoWouldUndo.current;
-    show(bridge.acceptProposal(id), ({ accepted, variation, notes, project }) => {
+    show(bridge.acceptProposal(id), ({ accepted, variation, notes, project, tracks }) => {
       if (!accepted) return;
       const step = acceptedStep(newestStepBefore, project.doneSteps);
-      setAcceptedProposals((all) => [...all, { id, variation, added: notes.length, step, tracks }]);
+      setAcceptedProposals((all) => [...all, { id, variation, added: notes.length, step, tracks: changedRows(tracks) }]);
     });
   }, [bridge, claudeBusy, proposal, show]);
 

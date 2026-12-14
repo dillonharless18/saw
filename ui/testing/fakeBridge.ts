@@ -1589,7 +1589,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       const open = fake.openProposal;
       const picked = open && open.variations.length > 1 ? open.pickedForAll : null;
       const variation = open && picked !== null ? open.variations[picked].label : null;
-      return { project, notes: [], accepted: true, variation };
+      return { project, notes: [], accepted: true, variation, tracks: open?.tracks ?? [] };
     },
     async writeNotes(write: NotesWrite): Promise<WriteResult> {
       fake.writeCalls.push(write);

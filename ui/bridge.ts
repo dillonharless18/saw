@@ -463,6 +463,7 @@ export interface SetAsideView {
 export interface AcceptResult extends EditResult {
   accepted: boolean;
   variation: string | null;
+  tracks: PickRow[];
 }
 
 export interface NotesWrite {

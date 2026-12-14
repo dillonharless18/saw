@@ -58,7 +58,7 @@ describe("the first step in an empty piano roll", () => {
   it("hides while Claude's proposal adds notes, and stays gone once it is accepted", async () => {
     const bridge = createFakeBridge(emptyProject);
     bridge.nextProposal = { range: { startTick: 0, endTick: 3_840 }, removed: [], added: [{ pitch: 50, startTick: 0, durationTicks: 960, velocity: 100 }] };
-    bridge.respondAccept = () => ({ project: withANote, notes: [], accepted: true, variation: null });
+    bridge.respondAccept = () => ({ project: withANote, notes: [], accepted: true, variation: null, tracks: [] });
     const writesANote = asks({
       id: "w1",
       name: "write_notes",

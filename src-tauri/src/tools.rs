@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::plugin_helpers::the_windows_settled_into;
 use crate::while_recording::{claude_waits, claude_waits_unless};
-use crate::{AppState, EditResult, HearingDto, importing, NoteRefDto, ProjectView, change, lock, play_session, refs, track_of};
+use crate::{AppState, EditResult, HearingDto, importing, NoteRefDto, PickRowView, ProjectView, change, lock, play_session, refs, rows_of, track_of};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -659,6 +659,7 @@ pub(crate) struct AcceptResult {
     edit: EditResult,
     accepted: bool,
     variation: Option<String>,
+    tracks: Vec<PickRowView>,
 }
 
 fn variation_to_be_accepted(proposal: Option<&Proposal>, id: u32) -> Option<String> {
@@ -700,15 +701,18 @@ fn proposal_accepted(state: &AppState, id: u32) -> Result<AcceptResult, String> 
     )?;
     let mut taken = None;
     let edit = change(state, |session| {
-        let chosen = variation_to_be_accepted(session.proposal(), id);
+        let chosen = (variation_to_be_accepted(session.proposal(), id), session.proposal().map_or_else(Vec::new, rows_of));
         let added = session.accept(id)?;
         taken = added.as_ref().map(|_| chosen);
         Ok(added.unwrap_or_default())
     })?;
+    let accepted = taken.is_some();
+    let (variation, tracks) = taken.unwrap_or_default();
     Ok(AcceptResult {
         edit,
-        accepted: taken.is_some(),
-        variation: taken.flatten(),
+        accepted,
+        variation,
+        tracks,
     })
 }
 
@@ -1165,8 +1169,9 @@ mod tests {
                 edit: edit_result(),
                 accepted: true,
                 variation: None,
+                tracks: Vec::new(),
             })),
-            ["accepted", "notes", "project", "variation"]
+            ["accepted", "notes", "project", "tracks", "variation"]
         );
         let project = || ProjectView::of(&demo_session());
         assert_eq!(
@@ -2209,6 +2214,24 @@ mod tests {
             assert_eq!(answer["variation"], "Sparse", "{answer}");
         }
 
+        fn rows_on_the_card(session: &Session) -> Value {
+            page_json(ProjectView::of(session))["proposal"]["tracks"].clone()
+        }
+
+        #[test]
+        fn a_choice_of_variations_accepted_through_the_app_carries_the_rows_of_the_one_applied() {
+            let (mut session, id, _) = busy_and_sparse_on_synth_and_bass();
+            let busy_rows = rows_on_the_card(&session);
+            session.pick_variation(id, None, 1);
+            let sparse_rows = rows_on_the_card(&session);
+            assert_ne!(busy_rows, sparse_rows);
+
+            let answer = accepted_on(session, id);
+
+            assert_eq!(answer["variation"], "Sparse", "{answer}");
+            assert_eq!(answer["tracks"], sparse_rows, "{answer}");
+        }
+
         #[test]
         fn an_id_that_names_no_open_proposal_is_not_accepted_and_the_open_one_stays() {
             let (session, id, _) = busy_and_sparse_on_synth_and_bass();
@@ -2217,6 +2240,7 @@ mod tests {
 
             assert_eq!(answer["accepted"], false, "{answer}");
             assert_eq!(answer["variation"], Value::Null, "{answer}");
+            assert_eq!(answer["tracks"], serde_json::json!([]), "{answer}");
             assert_eq!(answer["project"]["proposal"]["id"], id, "{answer}");
         }
     }

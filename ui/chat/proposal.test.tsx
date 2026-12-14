@@ -451,7 +451,7 @@ describe("variations", () => {
   it("names the variation the core applied, not the one the UI last showed", async () => {
     const { bridge, user } = await renderApp(threeVariations);
     const card = await askForVariations(user);
-    const acceptedOnceTheCoreHadMovedToHigh = () => ({ project, notes: [ref(low)], accepted: true, variation: "high" });
+    const acceptedOnceTheCoreHadMovedToHigh = () => ({ project, notes: [ref(low)], accepted: true, variation: "high", tracks: [] });
     bridge.respondAccept = acceptedOnceTheCoreHadMovedToHigh;
 
     await user.click(within(card).getByRole("button", { name: "Accept" }));
@@ -459,17 +459,19 @@ describe("variations", () => {
     expect(await within(card).findByText(/Accepted variation “high”/)).toBeTruthy();
   });
 
-  it("known bug 113: counts the variation the UI last showed when the core applied another", async () => {
+  it("counts the variation the core applied, not the one the UI last showed", async () => {
     const { bridge, user } = await renderApp(threeVariations);
     const card = await askForVariations(user);
-    const acceptedOnceTheCoreHadMovedToHigh = () => ({ project, notes: [ref(low)], accepted: true, variation: "high" });
+    expect(rowsOn(card)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
+    const highsRow = { trackId: 1, picked: 2, name: "Synth", notes: 1, kinds: [{ kind: "new", notes: 1 }], summary: "A test change." };
+    const acceptedOnceTheCoreHadMovedToHigh = () => ({ project, notes: [ref(low)], accepted: true, variation: "high", tracks: [highsRow] });
     bridge.respondAccept = acceptedOnceTheCoreHadMovedToHigh;
 
     await user.click(within(card).getByRole("button", { name: "Accept" }));
 
     const foot = await within(card).findByText(/Accepted variation “high”/);
-    expect(rowsOn(card)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
-    expect(foot.textContent).toBe("Accepted variation “high”: 2 new, 1 removed · ⌘Z undoes it");
+    expect(rowsOn(card)).toEqual(["Synth: 1 note · 1 new"]);
+    expect(foot.textContent).toBe("Accepted variation “high”: 1 new · ⌘Z undoes it");
   });
 
   it("picking the variation already shown does nothing while it plays, and switches back to the proposal while the original plays", async () => {
@@ -663,7 +665,7 @@ describe("keys that must not accept by accident", () => {
   it("does not call a proposal accepted when the core no longer had it", async () => {
     const { bridge, user } = await renderApp();
     const card = await askForEdit(user);
-    bridge.respondAccept = () => ({ project, notes: [], accepted: false, variation: null });
+    bridge.respondAccept = () => ({ project, notes: [], accepted: false, variation: null, tracks: [] });
 
     await user.click(within(card).getByRole("button", { name: "Accept" }));
 

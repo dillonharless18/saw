@@ -1,0 +1,97 @@
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import App from "./App";
+import { createFakeBridge, layoutOf, track } from "./testing/fakeBridge";
+import { shownAsEdited, untilShownAsEdited } from "./testing/projectTitle";
+import { renderLoaded } from "./testing/renderLoaded";
+import { project, useFixedRollSize } from "./testing/rollFixture";
+
+beforeEach(useFixedRollSize);
+afterEach(cleanup);
+
+const twoTracks = { ...project, tracks: [track(1, "Synth"), track(2, "Bass", { sound: "bass" })] };
+
+const mixing = layoutOf({
+  ...twoTracks,
+  toolbarHidden: ["pencil"],
+  trackHeads: { pan: false, send: true, notesBehind: true },
+  othersShown: true,
+  clipsShown: false,
+  soundMenus: false,
+});
+
+async function renderApp(start = twoTracks) {
+  const bridge = createFakeBridge(start);
+  await renderLoaded(<App bridge={bridge} />);
+  return { bridge, user: userEvent.setup() };
+}
+
+const sheet = () => screen.getByRole("dialog", { name: "Save Layout" });
+const panKnob = () => within(screen.getByRole("navigation", { name: "Tracks" })).queryByRole("slider", { name: "Bass: pan" });
+const pencil = () => screen.queryByRole("button", { name: /^Pencil/ });
+
+async function saveAsFromTheMenu(app: Awaited<ReturnType<typeof renderApp>>, name: string) {
+  act(() => app.bridge.chooseLayoutFromMenu({ type: "saveAs" }));
+  await screen.findByRole("dialog", { name: "Save Layout" });
+  await app.user.type(within(sheet()).getByRole("textbox", { name: "Name" }), name);
+  await app.user.click(within(sheet()).getByRole("button", { name: "Save" }));
+}
+
+describe("View ▸ Layouts", () => {
+  it("saves the layout in the window under the name typed in Save Layout As…, and closes the sheet", async () => {
+    const app = await renderApp({ ...twoTracks, ...mixing });
+
+    await saveAsFromTheMenu(app, "Mix");
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Save Layout" })).toBeNull());
+    expect(app.bridge.savedLayouts).toEqual([{ name: "Mix", layout: mixing }]);
+    expect(shownAsEdited()).toBe(false);
+  });
+
+  it("refuses a name already used, saying so in the sheet, which stays open until Cancel", async () => {
+    const app = await renderApp();
+    app.bridge.savedLayouts = [{ name: "Mix", layout: mixing }];
+
+    await saveAsFromTheMenu(app, "mix");
+
+    expect((await within(sheet()).findByRole("alert")).textContent).toContain('a layout is already named "Mix"');
+    await app.user.click(within(sheet()).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: "Save Layout" })).toBeNull();
+    expect(app.bridge.savedLayouts).toEqual([{ name: "Mix", layout: mixing }]);
+  });
+
+  it("does not offer Save with no name, and Escape closes the sheet", async () => {
+    const app = await renderApp();
+    act(() => app.bridge.chooseLayoutFromMenu({ type: "saveAs" }));
+    await screen.findByRole("dialog", { name: "Save Layout" });
+
+    expect(within(sheet()).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
+    await app.user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("dialog", { name: "Save Layout" })).toBeNull();
+  });
+
+  it("applies a saved layout chosen from the menu to the project, which shows it and is Edited", async () => {
+    const app = await renderApp();
+    app.bridge.savedLayouts = [{ name: "Mix", layout: mixing }];
+    expect(panKnob()).not.toBeNull();
+    expect(pencil()).not.toBeNull();
+
+    act(() => app.bridge.chooseLayoutFromMenu({ type: "apply", name: "Mix" }));
+
+    await waitFor(() => expect(panKnob()).toBeNull());
+    expect(pencil()).toBeNull();
+    await untilShownAsEdited();
+    await waitFor(() => expect(app.bridge.ticked.at(-1)).toEqual(mixing.trackHeads));
+  });
+
+  it("says so when a layout chosen can no longer be applied", async () => {
+    const app = await renderApp();
+
+    act(() => app.bridge.chooseLayoutFromMenu({ type: "apply", name: "Gone" }));
+
+    expect(await screen.findByText(/Could not apply the layout: nothing was changed: no layout is named "Gone"/)).toBeTruthy();
+  });
+});

@@ -9,6 +9,7 @@ import { createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project } from "../testing/rollFixture";
 import { asks, createScriptedProvider, offeredTool, says, type Script } from "../testing/scriptedProvider";
+import { untilShownAsEdited } from "../testing/projectTitle";
 import { queryTrackHeadSwitch, trackMenuItem } from "../testing/trackMenu";
 
 afterEach(cleanup);
@@ -31,9 +32,8 @@ const trackList = () => screen.getByRole("navigation", { name: "Tracks" });
 const inList = (name: string, role: "slider" | "button") => within(trackList()).queryByRole(role, { name });
 
 describe("the parts of the track heads", () => {
-  it("are all shown as SAW keeps them, and those kept hidden are left out from the start", async () => {
-    const bridge = createFakeBridge(twoTracks);
-    bridge.heads = { pan: false, send: true, notesBehind: false };
+  it("are all shown as the project keeps them, those it keeps hidden left out from the start and unticked in the menu", async () => {
+    const bridge = createFakeBridge({ ...twoTracks, trackHeads: { pan: false, send: true, notesBehind: false } });
 
     await renderApp([], bridge);
 
@@ -43,17 +43,23 @@ describe("the parts of the track heads", () => {
     expect(trackMenuItem("Bass", "On others")).toBeTruthy();
     expect(inList("Bass: volume", "slider")).not.toBeNull();
     expect(inList("Bass: mute", "button")).not.toBeNull();
+    expect(bridge.ticked.at(-1)).toEqual({ pan: false, send: true, notesBehind: false });
   });
 
-  it("follow View ▸ Track Heads, hiding a part and showing it again", async () => {
+  it("follow View ▸ Track Heads, hiding a part and showing it again, saved with the project and ticked in the menu", async () => {
     const { bridge } = await renderApp();
     expect(inList("Bass: pan", "slider")).not.toBeNull();
 
-    await act(async () => bridge.chooseTrackHeadFromMenu({ pan: false, send: true, notesBehind: false }));
+    await act(async () => bridge.chooseTrackHeadFromMenu("pan"));
+    await act(async () => bridge.chooseTrackHeadFromMenu("notesBehind"));
     expect(inList("Bass: pan", "slider")).toBeNull();
     expect(queryTrackHeadSwitch("Bass", "Others here")).toBeNull();
+    expect(bridge.settingTrackHeadsCalls.at(-1)).toEqual({ pan: false, send: true, notesBehind: false });
+    await waitFor(() => expect(bridge.ticked.at(-1)).toEqual({ pan: false, send: true, notesBehind: false }));
+    await untilShownAsEdited();
 
-    await act(async () => bridge.chooseTrackHeadFromMenu({ pan: true, send: true, notesBehind: true }));
+    await act(async () => bridge.chooseTrackHeadFromMenu("pan"));
+    await act(async () => bridge.chooseTrackHeadFromMenu("notesBehind"));
     expect(inList("Bass: pan", "slider")).not.toBeNull();
     expect(queryTrackHeadSwitch("Bass", "Others here")).not.toBeNull();
   });
@@ -61,7 +67,7 @@ describe("the parts of the track heads", () => {
   it("leave out the knobs' line when neither knob is left for it, with Duplicate and Delete still in the track's menu", async () => {
     const { bridge } = await renderApp();
 
-    await act(async () => bridge.chooseTrackHeadFromMenu({ pan: false, send: false, notesBehind: false }));
+    for (const part of ["pan", "send", "notesBehind"] as const) await act(async () => bridge.chooseTrackHeadFromMenu(part));
 
     const mix = within(trackList()).getByRole("group", { name: "Bass: mix" });
     expect(mix.parentElement?.querySelector(".track-tools")).toBeNull();
@@ -83,7 +89,7 @@ describe("the parts of the track heads", () => {
     expect(queryTrackHeadSwitch("Bass", "Others here")).toBeNull();
     expect(inList("Bass: reverb send", "slider")).not.toBeNull();
     expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain(
-      "Each track head hides its pan knob and notes-behind switches, kept for SAW as a whole and not an undo step",
+      "Each track head hides its pan knob and notes-behind switches, saved with the project and not an undo step",
     );
   });
 

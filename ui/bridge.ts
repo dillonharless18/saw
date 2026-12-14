@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { ClickSound } from "./settings/click";
-import type { TrackHeads } from "./trackHeads";
+import type { TrackHeadPart, TrackHeads } from "./trackHeads";
 import type { Theme } from "./settings/theme";
 import type { ToolbarHidden } from "./toolbar/toolbarItems";
 
@@ -69,6 +69,8 @@ export interface MicHeardView {
   pitch: Pitch | null;
 }
 
+export type LayoutChosen = { type: "apply"; name: string } | { type: "saveAs" };
+
 export interface ProjectView {
   tempoBpm: number;
   timeSignature: TimeSignature;
@@ -90,6 +92,7 @@ export interface ProjectView {
   soundMenus: boolean;
   gridTicks: Tick;
   toolbarHidden: ToolbarHidden;
+  trackHeads: TrackHeads;
   masterVolume: number;
   masterVolumeCurve: CurvePoint[];
   reverbSize: number;
@@ -717,6 +720,12 @@ export interface Bridge {
   setSoundMenus(shown: boolean): Promise<ProjectView>;
   setGrid(ticks: Tick): Promise<ProjectView>;
   setToolbarHidden(hidden: ToolbarHidden): Promise<ProjectView>;
+  setTrackHeads(heads: TrackHeads): Promise<ProjectView>;
+  tickTrackHeads(heads: TrackHeads): Promise<void>;
+  onTrackHeadChosen(callback: (part: TrackHeadPart) => void): Unsubscribe;
+  applyLayout(name: string): Promise<ProjectView>;
+  saveLayoutAs(name: string): Promise<void>;
+  onLayoutChosen(callback: (chosen: LayoutChosen) => void): Unsubscribe;
   setGridStep(step: number): Promise<void>;
   micName(): Promise<string | null>;
   startDictation(): Promise<DictationAnswer>;
@@ -766,9 +775,6 @@ export interface Bridge {
   setClickSound(sound: ClickSound): Promise<void>;
   tryTheClick(): Promise<void>;
   onClickSound(callback: (sound: ClickSound) => void): Unsubscribe;
-  trackHeads(): Promise<TrackHeads>;
-  setTrackHeads(heads: TrackHeads): Promise<void>;
-  onTrackHeads(callback: (heads: TrackHeads) => void): Unsubscribe;
   theme(): Promise<Theme>;
   setTheme(theme: Theme): Promise<void>;
   onTheme(callback: (theme: Theme) => void): Unsubscribe;
@@ -946,9 +952,12 @@ export const tauriBridge: Bridge = {
   setClickSound: (sound) => invoke<void>("set_click_sound", { sound }),
   tryTheClick: () => invoke<void>("try_the_click"),
   onClickSound: (callback) => subscribe<ClickSound>("click-sound", callback),
-  trackHeads: () => invoke<TrackHeads>("track_heads"),
-  setTrackHeads: (heads) => invoke<void>("set_track_heads", { heads }),
-  onTrackHeads: (callback) => subscribe<TrackHeads>("track-heads", callback),
+  setTrackHeads: (heads) => invoke<ProjectView>("set_track_heads", { heads }),
+  tickTrackHeads: (heads) => invoke<void>("tick_track_heads", { heads }),
+  onTrackHeadChosen: (callback) => subscribe<TrackHeadPart>("track-head-chosen", callback),
+  applyLayout: (name) => invoke<ProjectView>("apply_layout", { name }),
+  saveLayoutAs: (name) => invoke<void>("save_layout_as", { name }),
+  onLayoutChosen: (callback) => subscribe<LayoutChosen>("layout-chosen", callback),
   theme: () => invoke<Theme>("theme"),
   setTheme: (theme) => invoke<void>("set_theme", { theme }),
   onTheme: (callback) => subscribe<Theme>("theme", callback),

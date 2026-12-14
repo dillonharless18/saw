@@ -44,6 +44,7 @@ import type {
   OutsideWork,
   ProjectSettings,
   PluginKey,
+  LayoutChosen,
   ProjectView,
   MicHeardView,
   RecordAnswer,
@@ -88,7 +89,7 @@ import { pitchName, positionText, positionTyped, type Meter } from "../pianoRoll
 import { withTrackAt } from "../trackOrder";
 import { fakeCoreRequest } from "./fakeToolChecks";
 import { CLICK_AS_BUILT, type ClickSound } from "../settings/click";
-import { TRACK_HEADS_ALL_SHOWN, type TrackHeads } from "../trackHeads";
+import { TRACK_HEADS_ALL_SHOWN, type TrackHeadPart, type TrackHeads } from "../trackHeads";
 import { THEME_AS_BUILT, type Theme } from "../settings/theme";
 
 export const REST_VOLUME = 1;
@@ -288,6 +289,7 @@ export const emptyProject: ProjectView = {
   soundMenus: false,
   gridTicks: 240,
   toolbarHidden: [],
+  trackHeads: TRACK_HEADS_ALL_SHOWN,
   masterVolume: MASTER_AT_REST,
   masterVolumeCurve: [],
   reverbSize: REVERB_AT_REST,
@@ -963,6 +965,10 @@ export const FAKE_HELPER = "/Users/ada/Library/Application Support/com.saw.app/s
 
 export const NO_AI_APPS: AiAppsView = { on: false, notice: null, apps: [], helper: { path: FAKE_HELPER } };
 
+export type Layout = Pick<ProjectView, "toolbarHidden" | "trackHeads" | "othersShown" | "clipsShown" | "soundMenus">;
+
+export const layoutOf = ({ toolbarHidden, trackHeads, othersShown, clipsShown, soundMenus }: ProjectView): Layout => ({ toolbarHidden, trackHeads, othersShown, clipsShown, soundMenus });
+
 export function createFakeBridge(project: ProjectView = emptyProject) {
   let transport: TransportView = { playing: false, recording: false, countInBeat: null };
   let afterSteps = project;
@@ -1051,6 +1057,57 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.toolbarHiddenCalls.push(hidden);
       afterMixing = { ...afterMixing, unsaved: true, toolbarHidden: hidden };
       return afterMixing;
+    },
+    settingTrackHeadsCalls: [] as TrackHeads[],
+    async setTrackHeads(heads: TrackHeads): Promise<ProjectView> {
+      fake.settingTrackHeadsCalls.push(heads);
+      afterMixing = { ...afterMixing, unsaved: true, trackHeads: heads };
+      return afterMixing;
+    },
+    ticked: [] as TrackHeads[],
+    async tickTrackHeads(heads: TrackHeads): Promise<void> {
+      fake.ticked.push(heads);
+    },
+    trackHeadChosenListeners: new Set<(part: TrackHeadPart) => void>(),
+    onTrackHeadChosen(callback: (part: TrackHeadPart) => void) {
+      fake.trackHeadChosenListeners.add(callback);
+      return () => {
+        fake.trackHeadChosenListeners.delete(callback);
+      };
+    },
+    chooseTrackHeadFromMenu(part: TrackHeadPart) {
+      fake.trackHeadChosenListeners.forEach((listener) => listener(part));
+    },
+    savedLayouts: [] as { name: string; layout: Layout }[],
+    savingLayoutCalls: [] as string[],
+    async saveLayoutAs(name: string): Promise<void> {
+      fake.savingLayoutCalls.push(name);
+      const trimmed = name.trim();
+      if (trimmed === "") throw new Error("nothing was changed: a layout needs a name.");
+      const taken = fake.savedLayouts.find((saved) => saved.name.toLowerCase() === trimmed.toLowerCase());
+      if (taken) throw new Error(`nothing was changed: a layout is already named "${taken.name}": choose another name, or use View ▸ Layouts ▸ Update Layout to change it.`);
+      fake.savedLayouts = [...fake.savedLayouts, { name: trimmed, layout: layoutOf(afterMixing) }];
+    },
+    applyingLayoutCalls: [] as string[],
+    async applyLayout(name: string): Promise<ProjectView> {
+      fake.applyingLayoutCalls.push(name);
+      const saved = fake.savedLayouts.find((each) => each.name.toLowerCase() === name.trim().toLowerCase());
+      if (!saved) {
+        const names = fake.savedLayouts.map((each) => `"${each.name}"`).join(", ");
+        throw new Error(`nothing was changed: no layout is named "${name}". The saved layouts are: ${names}.`);
+      }
+      afterMixing = { ...afterMixing, ...saved.layout, unsaved: true };
+      return afterMixing;
+    },
+    layoutChosenListeners: new Set<(chosen: LayoutChosen) => void>(),
+    onLayoutChosen(callback: (chosen: LayoutChosen) => void) {
+      fake.layoutChosenListeners.add(callback);
+      return () => {
+        fake.layoutChosenListeners.delete(callback);
+      };
+    },
+    chooseLayoutFromMenu(chosen: LayoutChosen) {
+      fake.layoutChosenListeners.forEach((listener) => listener(chosen));
     },
     gridSteps: [] as number[],
     async setGridStep(step: number): Promise<void> {
@@ -1264,23 +1321,6 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         fake.clickListeners.delete(callback);
       };
     },
-    heads: TRACK_HEADS_ALL_SHOWN,
-    async trackHeads(): Promise<TrackHeads> {
-      return fake.heads;
-    },
-    settingTrackHeadsCalls: [] as TrackHeads[],
-    async setTrackHeads(heads: TrackHeads): Promise<void> {
-      fake.settingTrackHeadsCalls.push(heads);
-      fake.heads = heads;
-      fake.trackHeadsListeners.forEach((listener) => listener(heads));
-    },
-    trackHeadsListeners: new Set<(heads: TrackHeads) => void>(),
-    onTrackHeads(callback: (heads: TrackHeads) => void) {
-      fake.trackHeadsListeners.add(callback);
-      return () => {
-        fake.trackHeadsListeners.delete(callback);
-      };
-    },
     keptTheme: THEME_AS_BUILT as Theme,
     async theme(): Promise<Theme> {
       return fake.keptTheme;
@@ -1299,10 +1339,6 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       return () => {
         fake.themeListeners.delete(callback);
       };
-    },
-    chooseTrackHeadFromMenu(heads: TrackHeads) {
-      fake.heads = heads;
-      fake.trackHeadsListeners.forEach((listener) => listener(heads));
     },
     clicksTried: 0,
     async tryTheClick(): Promise<void> {

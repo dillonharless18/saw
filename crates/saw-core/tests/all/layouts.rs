@@ -1,0 +1,156 @@
+use crate::common;
+
+use common::{new_session, saved_json};
+use saw_core::{Layout, LayoutRefused, Project, SavedLayout, ToolbarItem, TrackHeads, deleted, named, saved_as, updated};
+use serde_json::json;
+
+fn mixing() -> Layout {
+    Layout {
+        toolbar_hidden: vec![ToolbarItem::Pencil, ToolbarItem::Grid],
+        track_heads: TrackHeads { notes_behind: false, ..TrackHeads::ALL_SHOWN },
+        others_shown: false,
+        clips_shown: true,
+        sound_menus: true,
+    }
+}
+
+fn saved(name: &str, layout: Layout) -> SavedLayout {
+    SavedLayout { name: name.to_string(), layout }
+}
+
+#[test]
+fn a_new_project_has_the_default_layout() {
+    assert_eq!(new_session().project().layout(), Layout::default());
+    assert_eq!(Layout::default(), Layout { toolbar_hidden: vec![], track_heads: TrackHeads::ALL_SHOWN, others_shown: true, clips_shown: false, sound_menus: false });
+}
+
+#[test]
+fn applying_a_layout_sets_every_part_and_marks_the_project_unsaved_with_no_step_to_undo() {
+    let mut s = new_session();
+    let saved = s.save_point();
+    s.mark_saved(saved);
+
+    assert!(s.set_layout(mixing()));
+
+    assert_eq!(s.project().layout(), mixing());
+    assert!(s.has_unsaved_changes());
+    assert_eq!(s.undo().unwrap(), None, "no step to undo");
+    assert_eq!(s.project().layout(), mixing());
+    assert!(!s.set_layout(mixing()), "applied already: no change");
+}
+
+#[test]
+fn setting_the_track_heads_marks_the_project_unsaved_with_no_step_to_undo() {
+    let mut s = new_session();
+    let bare = TrackHeads { pan: false, send: false, notes_behind: false };
+
+    assert!(s.set_track_heads(bare));
+
+    assert_eq!(s.project().track_heads(), bare);
+    assert!(s.has_unsaved_changes());
+    assert_eq!(s.undo().unwrap(), None);
+}
+
+#[test]
+fn a_project_saved_with_a_layout_opens_with_it() {
+    let mut s = new_session();
+    s.set_layout(mixing());
+
+    let back = Project::from_file_text(&s.project().to_file_text()).unwrap();
+
+    assert_eq!(saved_json(s.project())["track_heads"], json!({ "pan": true, "send": true, "notesBehind": false }));
+    assert_eq!(back.layout(), mixing());
+}
+
+#[test]
+fn every_track_head_part_shown_is_left_out_of_the_file_and_an_older_file_shows_every_part() {
+    let demo = Project::demo();
+    let file = saved_json(&demo);
+    assert_eq!(file.get("track_heads"), None);
+
+    assert_eq!(Project::from_file_text(&file.to_string()).unwrap().track_heads(), TrackHeads::ALL_SHOWN);
+}
+
+#[test]
+fn track_heads_a_project_file_cannot_read_show_every_part_and_the_song_still_opens() {
+    let mut file = saved_json(&Project::demo());
+    file["track_heads"] = json!("hidden");
+
+    assert_eq!(Project::from_file_text(&file.to_string()).unwrap().track_heads(), TrackHeads::ALL_SHOWN);
+}
+
+#[test]
+fn a_layout_kept_as_text_reads_back_the_same() {
+    let text = serde_json::to_value(mixing()).unwrap();
+
+    assert_eq!(
+        text,
+        json!({ "toolbarHidden": ["pencil", "grid"], "trackHeads": { "pan": true, "send": true, "notesBehind": false }, "othersShown": false, "clipsShown": true, "soundMenus": true })
+    );
+    assert_eq!(serde_json::from_value::<Layout>(text).unwrap(), mixing());
+}
+
+#[test]
+fn a_layout_from_an_older_saw_gives_the_parts_it_does_not_name_their_defaults() {
+    let older: Layout = serde_json::from_value(json!({ "toolbarHidden": ["tempo"] })).unwrap();
+
+    assert_eq!(older, Layout { toolbar_hidden: vec![ToolbarItem::Tempo], ..Layout::default() });
+}
+
+#[test]
+fn a_layout_from_a_newer_saw_passes_over_the_parts_and_controls_it_does_not_know() {
+    let newer: Layout = serde_json::from_value(json!({
+        "toolbarHidden": ["tempo", "loudness_meter"],
+        "arrangement": "tracks-across",
+        "clipsShown": "sometimes",
+        "soundMenus": true
+    }))
+    .unwrap();
+
+    assert_eq!(newer, Layout { toolbar_hidden: vec![ToolbarItem::Tempo], sound_menus: true, ..Layout::default() });
+}
+
+#[test]
+fn a_layout_is_saved_under_a_new_name_at_the_end_of_the_list() {
+    let list = saved_as(&[saved("Write", Layout::default())], "  Mix ", mixing()).unwrap();
+
+    assert_eq!(list, [saved("Write", Layout::default()), saved("Mix", mixing())]);
+}
+
+#[test]
+fn a_layout_needs_a_name_not_already_used_whatever_its_case() {
+    let list = [saved("Mix", mixing())];
+
+    assert_eq!(saved_as(&list, "   ", Layout::default()), Err(LayoutRefused::NoName));
+    assert_eq!(saved_as(&list, "mix", Layout::default()), Err(LayoutRefused::NameTaken { taken: "Mix".to_string() }));
+    assert_eq!(
+        LayoutRefused::NameTaken { taken: "Mix".to_string() }.to_string(),
+        "a layout is already named \"Mix\": choose another name, or use View \u{25b8} Layouts \u{25b8} Update Layout to change it"
+    );
+}
+
+#[test]
+fn updating_a_layout_keeps_its_name_and_place_and_takes_the_new_parts() {
+    let list = [saved("Mix", Layout::default()), saved("Write", Layout::default())];
+
+    assert_eq!(updated(&list, "mix", mixing()).unwrap(), [saved("Mix", mixing()), saved("Write", Layout::default())]);
+}
+
+#[test]
+fn deleting_a_layout_leaves_the_others_in_order() {
+    let list = [saved("Mix", mixing()), saved("Write", Layout::default()), saved("Edit", Layout::default())];
+
+    assert_eq!(deleted(&list, "Write").unwrap(), [saved("Mix", mixing()), saved("Edit", Layout::default())]);
+}
+
+#[test]
+fn a_layout_is_found_by_its_name_whatever_its_case_and_an_unknown_name_lists_the_saved_ones() {
+    let list = [saved("Mix", mixing()), saved("Write", Layout::default())];
+
+    assert_eq!(named(&list, "MIX").unwrap(), &saved("Mix", mixing()));
+    let refused = named(&list, "mixing").unwrap_err();
+    assert_eq!(refused.to_string(), "no layout is named \"mixing\". The saved layouts are: \"Mix\", \"Write\"");
+    assert_eq!(updated(&list, "mixing", mixing()), Err(refused.clone()));
+    assert_eq!(deleted(&list, "mixing"), Err(refused));
+    assert_eq!(named(&[], "Mix").unwrap_err().to_string(), "no layout is named \"Mix\": no layout has been saved yet");
+}

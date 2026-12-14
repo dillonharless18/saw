@@ -8,6 +8,10 @@ export type TrackHeadsAsked = { [part in keyof TrackHeads]: boolean | null };
 
 export const TRACK_HEADS_ALL_SHOWN: TrackHeads = { pan: true, send: true, notesBehind: true };
 
+export type TrackHeadPart = keyof TrackHeads;
+
+export const flippedPart = (heads: TrackHeads, part: TrackHeadPart): TrackHeads => ({ ...heads, [part]: !heads[part] });
+
 export function trackHeadsAfter(now: TrackHeads, asked: TrackHeadsAsked): TrackHeads {
   return {
     pan: asked.pan ?? now.pan,
@@ -34,5 +38,5 @@ function partsSetTo(asked: TrackHeadsAsked, shown: boolean): string[] {
 
 export function trackHeadsAskedInWords(asked: TrackHeadsAsked): string | null {
   const told = [...partsSetTo(asked, true), ...partsSetTo(asked, false)];
-  return told.length === 0 ? null : `Each track head ${told.join(" and ")}, kept for SAW as a whole and not an undo step`;
+  return told.length === 0 ? null : `Each track head ${told.join(" and ")}, saved with the project and not an undo step`;
 }

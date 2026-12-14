@@ -22,17 +22,21 @@ const NOTHING_ASKED: ViewPlan = {
   trackHeads: null,
   theme: null,
   toolbarHidden: null,
+  layout: null,
   settings: [],
   done: [],
 };
 
 function bridgeTellingWhatIsSet() {
   const set: string[] = [];
-  const told = (what: string) => {
+  let now = project;
+  const told = (what: string, after = project) => {
     set.push(what);
-    return Promise.resolve(project);
+    now = after;
+    return Promise.resolve(now);
   };
   const bridge: SettingsBridge = {
+    applyLayout: (name) => told(`layout ${name}`, { ...project, trackHeads: { pan: false, send: false, notesBehind: true } }),
     setOthersShown: (shown) => told(`othersShown ${shown}`),
     setRecordInput: (input) => told(`recordInput ${input}`),
     setKeySnap: (on) => told(`keySnap ${on}`),
@@ -42,7 +46,8 @@ function bridgeTellingWhatIsSet() {
     setClipsShown: (shown) => told(`clipsShown ${shown}`),
     setSoundMenus: (shown) => told(`soundMenus ${shown}`),
     setGrid: (ticks) => told(`grid ${ticks}`),
-    setToolbarHidden: (hidden) => told(`toolbarHidden ${hidden.join(",")}`),
+    setToolbarHidden: (hidden) => told(`toolbarHidden ${hidden.join(",")}`, now),
+    setTrackHeads: (heads) => told(`trackHeads ${JSON.stringify(heads)}`, now),
     setTrackSetting: (trackId, setting) => told(`track ${trackId} ${JSON.stringify(setting)}`),
   };
   return { bridge, set };
@@ -50,7 +55,8 @@ function bridgeTellingWhatIsSet() {
 
 async function setInTurn(plan: ViewPlan) {
   const { bridge, set } = bridgeTellingWhatIsSet();
-  for (const call of settingsCallsFor(plan, bridge)) await call();
+  let shown = project;
+  for (const call of settingsCallsFor(plan, bridge)) shown = await call(shown);
   return set;
 }
 
@@ -92,6 +98,12 @@ describe("the settings a view plan asks for", () => {
     ]);
   });
 
+  it("apply the layout first, so the parts asked beside it change the layout applied, keeping its other parts", async () => {
+    const plan: ViewPlan = { ...NOTHING_ASKED, layout: "Mix", toolbarHidden: ["tempo"], trackHeads: { pan: true, send: null, notesBehind: null } };
+
+    expect(await setInTurn(plan)).toEqual(["layout Mix", "toolbarHidden tempo", 'trackHeads {"pan":true,"send":false,"notesBehind":true}']);
+  });
+
   it("leave out every switch the plan leaves as it is, even beside one it turns off", async () => {
     expect(await setInTurn({ ...NOTHING_ASKED, countIn: false })).toEqual(["countIn false"]);
   });
@@ -108,7 +120,6 @@ describe("the settings a view plan asks for", () => {
 const EVERY_APP_SETTING_ASKED: ViewPlan = {
   ...NOTHING_ASKED,
   click: { volume: 50, semitones: null, lengthMs: null },
-  trackHeads: { pan: false, send: null, notesBehind: null },
   theme: "dark",
 };
 
@@ -117,8 +128,6 @@ function appBridgeTellingWhatIsSet() {
   const bridge: AppSettingsBridge = {
     clickSound: async () => ({ volume: 80, semitones: 2, lengthMs: 40 }),
     setClickSound: async (sound) => void set.push(`click ${JSON.stringify(sound)}`),
-    trackHeads: async () => ({ pan: true, send: false, notesBehind: true }),
-    setTrackHeads: async (heads) => void set.push(`trackHeads ${JSON.stringify(heads)}`),
     setTheme: async (theme) => void set.push(`theme ${theme}`),
   };
   return { bridge, set };
@@ -129,10 +138,9 @@ describe("the app-wide settings a view plan asks for", () => {
     expect(appSettingsCallsFor(NOTHING_ASKED, appBridgeTellingWhatIsSet().bridge)).toEqual([]);
   });
 
-  it("are the click, the track heads and the theme, in that order, each with the words its failure starts with", () => {
+  it("are the click and the theme, in that order, each with the words its failure starts with", () => {
     expect(appSettingsCallsFor(EVERY_APP_SETTING_ASKED, appBridgeTellingWhatIsSet().bridge).map((call) => call.notChanged)).toEqual([
       "the metronome's click was not changed",
-      "the track heads were not changed",
       "the theme was not changed",
     ]);
   });
@@ -143,7 +151,6 @@ describe("the app-wide settings a view plan asks for", () => {
 
     expect(set).toEqual([
       'click {"volume":50,"semitones":2,"lengthMs":40}',
-      'trackHeads {"pan":false,"send":false,"notesBehind":true}',
       "theme dark",
     ]);
   });

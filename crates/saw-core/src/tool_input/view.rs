@@ -42,6 +42,7 @@ pub struct ViewAsked {
     pub behind_switches: Option<bool>,
     pub theme: Option<&'static str>,
     pub toolbar_hidden: Option<Vec<ToolbarItem>>,
+    pub layout: Option<String>,
 }
 
 fn bars_of(fields: Fields, start: &str, end: &str) -> Option<Option<BarsAsked>> {
@@ -177,6 +178,7 @@ fn view_asked(fields: Fields) -> Option<ViewAsked> {
         behind_switches: fields.optional("notes_behind_switches", yes_or_no)?,
         theme: theme_of(fields)?,
         toolbar_hidden: fields.optional("toolbar_hidden", toolbar_hidden_of)?,
+        layout: fields.named_if_given("layout")?,
     };
     asked.asks_for_any().then_some(asked)
 }
@@ -199,8 +201,9 @@ fn set_view_needs() -> String {
          key_snap (\"on\", \"off\", or \"{UNCHANGED}\"), metronome (\"on\", \"off\", or \"{UNCHANGED}\"), count_in (\"on\", \"off\", or \"{UNCHANGED}\"), record_snap (\"on\", \"off\", or \"{UNCHANGED}\"), clips_strip (\"on\", \"off\", or \"{UNCHANGED}\"), sound_menus (\"on\", \"off\", or \"{UNCHANGED}\"), \
          click_volume (a whole number from 0 to 100, or -1), click_pitch (a whole number of semitones from -12 to 12, or \"{UNCHANGED}\"), click_length (a whole number of milliseconds from 10 to 100, or 0), \
          pan_knobs (\"on\", \"off\", or \"{UNCHANGED}\"), send_knobs (\"on\", \"off\", or \"{UNCHANGED}\"), notes_behind_switches (\"on\", \"off\", or \"{UNCHANGED}\"), \
-         theme (\"system\", \"light\", \"dark\", or \"{UNCHANGED}\") \
-         and toolbar_hidden (every toolbar control to hide, from {toolbar_items}; [] to show them all, or [\"{UNCHANGED}\"])."
+         theme (\"system\", \"light\", \"dark\", or \"{UNCHANGED}\"), \
+         toolbar_hidden (every toolbar control to hide, from {toolbar_items}; [] to show them all, or [\"{UNCHANGED}\"]) \
+         and layout (a saved layout's name, or empty to leave it)."
     )
 }
 

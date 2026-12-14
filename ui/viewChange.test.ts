@@ -232,6 +232,7 @@ describe("planView, every part at once and at its edges", () => {
         behindSwitches: true,
         theme: "dark",
         toolbarHidden: ["tempo"],
+        layout: "Mix",
       }),
     ).toEqual({
       showTrack: BASS,
@@ -251,11 +252,13 @@ describe("planView, every part at once and at its edges", () => {
       trackHeads: { pan: false, send: null, notesBehind: true },
       theme: "dark",
       toolbarHidden: ["tempo"],
+      layout: "Mix",
       settings: [
         { trackId: SYNTH, setting: { type: "shownOnOthers", on: true } },
         { trackId: SYNTH, setting: { type: "showsOthers", on: false } },
       ],
       done: [
+        'The layout "Mix" is applied: the toolbar, the track heads, the song map, the sound menus and the notes behind are as it keeps them, saved with the project and not an undo step',
         'The editor shows the track "Bass"',
         "The Grid is 240 ticks",
         "Bars 1 to 2 in view",
@@ -271,7 +274,7 @@ describe("planView, every part at once and at its edges", () => {
         "The song map shows above the piano roll: every track's clips across the whole song, the cycle and the playhead",
         "Each track picks its sound from a menu, with Open plugin under it",
         "The metronome's click is set to volume 40%, length 60 ms, kept for SAW as a whole and not an undo step",
-        "Each track head shows its notes-behind switches and hides its pan knob, kept for SAW as a whole and not an undo step",
+        "Each track head shows its notes-behind switches and hides its pan knob, saved with the project and not an undo step",
         "SAW's theme is set to Dark, kept for SAW as a whole and not an undo step",
         "The toolbar leaves out: Tempo. Their keys still work",
       ],
@@ -309,7 +312,7 @@ describe("planView, every part at once and at its edges", () => {
   it("says which parts of the track heads are hidden in words", () => {
     expect(plan({ sendKnobs: false })).toMatchObject({
       trackHeads: { pan: null, send: false, notesBehind: null },
-      done: ["Each track head hides its reverb send knob, kept for SAW as a whole and not an undo step"],
+      done: ["Each track head hides its reverb send knob, saved with the project and not an undo step"],
     });
   });
 
@@ -360,6 +363,7 @@ describe("planView, every part at once and at its edges", () => {
       trackHeads: null,
       theme: null,
       toolbarHidden: null,
+      layout: null,
       settings: [],
       done: ["The Grid is 480 ticks"],
     });

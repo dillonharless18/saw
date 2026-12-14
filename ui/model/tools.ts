@@ -930,7 +930,7 @@ export function setViewTool(
         "Change what the user is looking at in the editor, as they do by hand: which track is showing, the Grid " +
         "step (where their clicks land and how far the arrow keys move a note), which bars are in view (to zoom " +
         "or scroll to a passage; every bar of the project to show it all), and what is selected: some notes, " +
-        `or one clip; what R records on an instrument track, the keyboard or the user's hummed voice; whether a hum snaps to the key; whether the metronome clicks; whether R from stopped counts in a bar first; whether the user's recordings snap to the Grid step; how the metronome's click sounds (its volume, pitch and length, kept for SAW as a whole); whether each track head shows its pan knob, its reverb send knob and its two notes-behind switches (kept for SAW as a whole); and SAW's theme, System, Light or Dark (kept for SAW as a whole too); and which controls the toolbar leaves out (kept with the project). Give the ones to change and "", 0, -1, "${UNCHANGED}" or ["${UNCHANGED}"] for the rest. It changes nothing in the ` +
+        `or one clip; what R records on an instrument track, the keyboard or the user's hummed voice; whether a hum snaps to the key; whether the metronome clicks; whether R from stopped counts in a bar first; whether the user's recordings snap to the Grid step; how the metronome's click sounds (its volume, pitch and length, kept for SAW as a whole); and SAW's theme, System, Light or Dark (kept for SAW as a whole too); whether each track head shows its pan knob, its reverb send knob and its two notes-behind switches, and which controls the toolbar leaves out (kept with the project); and a layout the user saved, by its name, which sets those and the song map, the sound menus and the notes behind at once. Give the ones to change and "", 0, -1, "${UNCHANGED}" or ["${UNCHANGED}"] for the rest. It changes nothing in the ` +
         "music and is not a proposal. Use it when the user asks (\"show me the bass\", \"zoom in on bars 5 to 8\", " +
         "\"select the last two bars\", \"select the last beat of bar 4\", \"select only the hats in bars 1 to 4\", \"select the verse clip\", \"select the high C in bar 3\"). Select a clip or notes only when the user asks, " +
         "and do not change the track showing unasked: the user is working there, showing another track lets go " +
@@ -1086,21 +1086,21 @@ export function setViewTool(
             enum: [...SWITCH],
             description:
               `Whether each track head in the track list shows its small pan knob: "on" shows it, "off" hides it (the pan stays as it is), "${UNCHANGED}" leaves it. ` +
-              "Kept for SAW as a whole, not with the project, and not an undo step; the user's too in View ▸ Track Heads. Set it only when the user asks.",
+              "Kept with the project, not an undo step; the user's too in View ▸ Track Heads. Set it only when the user asks.",
           },
           send_knobs: {
             type: "string",
             enum: [...SWITCH],
             description:
               `Whether each track head shows its small reverb send knob: "on" shows it, "off" hides it (the send stays as it is), "${UNCHANGED}" leaves it. ` +
-              "Kept for SAW as a whole, not an undo step. Set it only when the user asks.",
+              "Kept with the project, not an undo step. Set it only when the user asks.",
           },
           notes_behind_switches: {
             type: "string",
             enum: [...SWITCH],
             description:
               `Whether each track head shows its two notes-behind switches (its notes drawn behind the other tracks, the other tracks' notes drawn behind it): "on" shows them, "off" hides them (they keep working as set, and the track's right-click menu still has them), "${UNCHANGED}" leaves it. ` +
-              "Kept for SAW as a whole, not an undo step. Set it only when the user asks; set_notes_behind sets the switches themselves.",
+              "Kept with the project, not an undo step. Set it only when the user asks; set_notes_behind sets the switches themselves.",
           },
           theme: {
             type: "string",
@@ -1115,6 +1115,12 @@ export function setViewTool(
             description:
               `Every toolbar control to leave out of the toolbar, the whole list: [] shows them all, ["${UNCHANGED}"] leaves it. Play, Record and the status are always shown, and a hidden control's key still works. ` +
               "Kept with the project, not an undo step; the user's too in View ▸ Customize Toolbar…. Set it only when the user asks (\"hide the tempo from the toolbar\"), giving the controls already hidden too.",
+          },
+          layout: {
+            type: "string",
+            description:
+              "The name of a layout the user saved in View ▸ Layouts, to apply to the project; \"\" leaves it. A layout sets at once which toolbar controls and track-head parts show, the song map, the sound menus and whether other tracks' notes show behind; it is applied before the other fields of this call, which then change it. " +
+              "Saved with the project, not an undo step. A name not saved is refused with the names saved, so try the user's words first. Set it only when the user asks (\"switch to my mixing layout\").",
           },
         }),
         required: [...listedFields("set_view")],

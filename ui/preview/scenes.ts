@@ -1,7 +1,7 @@
 import type { AiAppsView, FileMenuItem, LevelView, NoteView, PluginsView, ProjectView, ProposalPart, ProposedNote, SavedChatEntry, SetAsideView, TrackView } from "../bridge";
 import type { ToolCall } from "../model/provider";
 import type { SettingsPane } from "../settings/settingsPanes";
-import type { TrackHeads } from "../trackHeads";
+import type { TrackHeadPart } from "../trackHeads";
 import { clipOverBars, emptyProject, NO_AI_APPS, track } from "../testing/fakeBridge";
 import { asks, says, stalls, type Script } from "../testing/scriptedProvider";
 
@@ -12,7 +12,7 @@ export type Opening =
   | { type: "settings"; pane: SettingsPane }
   | { type: "soundSettings"; track: string }
   | { type: "levels"; levels: LevelView[] }
-  | { type: "trackHeads"; heads: TrackHeads };
+  | { type: "trackHeads"; hidden: TrackHeadPart[] };
 
 export interface Scene {
   name: string;
@@ -386,7 +386,7 @@ const SCENES: Record<string, () => Scene> = {
   folded: () => sceneOf("folded", song(KEYS, { tracks: DRUMS_BASS_AND_PAD_FOLDED })),
   "bare-heads": () =>
     sceneOf("bare-heads", song(KEYS, { tracks: MIXED_TRACKS, masterVolume: 85, reverbSize: 70, reverbMix: 35 }), {
-      opening: { type: "trackHeads", heads: { pan: false, send: false, notesBehind: false } },
+      opening: { type: "trackHeads", hidden: ["pan", "send", "notesBehind"] },
     }),
   "notes-behind": () => sceneOf("notes-behind", song(KEYS, { tracks: SOME_NOTES_KEPT_APART })),
   "notes-behind-off": () => sceneOf("notes-behind-off", song(KEYS, { tracks: SOME_NOTES_KEPT_APART, othersShown: false })),

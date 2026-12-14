@@ -211,7 +211,7 @@ const trackOperation = operationsChecking({
 
 const trimmed = (name: string | null) => (name === null ? null : name.trim());
 
-const NAMED_FIELDS = new Set(["track", "sound", "name", "to_track"]);
+const NAMED_FIELDS = new Set(["track", "sound", "name", "to_track", "layout"]);
 
 const withNamesTrimmed = (fields: Fields): Fields =>
   Object.fromEntries(Object.entries(fields).map(([field, value]) => [field, NAMED_FIELDS.has(field) && isText(value) ? value.trim() : value]));
@@ -738,7 +738,7 @@ function toolbarHiddenAsked(hidden: unknown): ToolbarHidden | null | typeof MALF
 }
 
 function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]> {
-  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_start_beat, select_end_beat, select_notes, select_pitches, select_how, record_input, key_snap, metronome, count_in, record_snap, clips_strip, sound_menus, click_volume, click_pitch, click_length, pan_knobs = null, send_knobs = null, notes_behind_switches = null, theme = null, toolbar_hidden = null } =
+  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_start_beat, select_end_beat, select_notes, select_pitches, select_how, record_input, key_snap, metronome, count_in, record_snap, clips_strip, sound_menus, click_volume, click_pitch, click_length, pan_knobs = null, send_knobs = null, notes_behind_switches = null, theme = null, toolbar_hidden = null, layout = null } =
     withNamesTrimmed(fields);
   const toolbarHidden = toolbarHiddenAsked(toolbar_hidden);
   const clickPitch = clickPitchAsked(click_pitch);
@@ -774,7 +774,8 @@ function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]
     !isSwitchOrLeft(notes_behind_switches) ||
     !isThemeOrLeft(theme) ||
     toolbarHidden === MALFORMED ||
-    noneAsked(track, gridTicks, bars, selection, record_input, key_snap, metronome, count_in, record_snap, clips_strip, sound_menus, click_volume, clickPitch, click_length, pan_knobs, send_knobs, notes_behind_switches, theme, toolbarHidden)
+    !isNameOrNone(layout) ||
+    noneAsked(track, gridTicks, bars, selection, record_input, key_snap, metronome, count_in, record_snap, clips_strip, sound_menus, click_volume, clickPitch, click_length, pan_knobs, send_knobs, notes_behind_switches, theme, toolbarHidden, layout)
   ) {
     return refusedQuoting(
       said,
@@ -785,11 +786,12 @@ function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]
         `key_snap ("on", "off", or "${UNCHANGED}"), metronome ("on", "off", or "${UNCHANGED}"), count_in ("on", "off", or "${UNCHANGED}"), record_snap ("on", "off", or "${UNCHANGED}"), clips_strip ("on", "off", or "${UNCHANGED}"), sound_menus ("on", "off", or "${UNCHANGED}"), ` +
         `click_volume (a whole number from 0 to 100, or -1), click_pitch (a whole number of semitones from -12 to 12, or "${UNCHANGED}"), click_length (a whole number of milliseconds from 10 to 100, or 0), ` +
         `pan_knobs ("on", "off", or "${UNCHANGED}"), send_knobs ("on", "off", or "${UNCHANGED}"), notes_behind_switches ("on", "off", or "${UNCHANGED}"), ` +
-        `theme ("system", "light", "dark", or "${UNCHANGED}") ` +
-        `and toolbar_hidden (every toolbar control to hide, from ${TOOLBAR_ITEMS.map((item) => `"${item}"`).join(", ")}; [] to show them all, or ["${UNCHANGED}"]).`,
+        `theme ("system", "light", "dark", or "${UNCHANGED}"), ` +
+        `toolbar_hidden (every toolbar control to hide, from ${TOOLBAR_ITEMS.map((item) => `"${item}"`).join(", ")}; [] to show them all, or ["${UNCHANGED}"]) ` +
+        "and layout (a saved layout's name, or empty to leave it).",
     );
   }
-  return { request: { track, gridTicks, bars, select: selection, recordInput: record_input, keySnap: key_snap, metronome, countIn: count_in, recordSnap: record_snap, clipsShown: clips_strip, soundMenus: sound_menus, clickVolume: click_volume, clickPitch, clickLength: click_length, panKnobs: pan_knobs, sendKnobs: send_knobs, behindSwitches: notes_behind_switches, theme, toolbarHidden } };
+  return { request: { track, gridTicks, bars, select: selection, recordInput: record_input, keySnap: key_snap, metronome, countIn: count_in, recordSnap: record_snap, clipsShown: clips_strip, soundMenus: sound_menus, clickVolume: click_volume, clickPitch, clickLength: click_length, panKnobs: pan_knobs, sendKnobs: send_knobs, behindSwitches: notes_behind_switches, theme, toolbarHidden, layout } };
 }
 
 function setNotesBehind(fields: Fields, said: string): Checked<ToolRequests["set_notes_behind"]> {

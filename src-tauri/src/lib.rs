@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use saw_core::{
     Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Grid, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, CountInSwitch, Lyric, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
-    TimeSignature, TimelineNote, ToolbarItem, Track, TrackId, TrackSetting, Variation, Which, WhySetAside,
+    TimeSignature, TimelineNote, ToolbarItem, Track, TrackHeads, TrackId, TrackSetting, Variation, Which, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
 use saw_engine::{AudioPool, DefaultMic, EngineHandle, Keyboards, KeysShowing, Sent, Sequence, audio_regions};
@@ -32,6 +32,7 @@ mod files;
 mod humming;
 mod importing;
 mod keyboard;
+mod layouts;
 mod kept_helper;
 mod leaving;
 mod menus;
@@ -61,6 +62,8 @@ mod testing;
 mod the_clips_shown_switch;
 #[cfg(test)]
 mod the_grid_choice;
+#[cfg(test)]
+mod the_layouts;
 #[cfg(test)]
 mod the_toolbar_choice;
 #[cfg(test)]
@@ -125,6 +128,7 @@ struct ProjectView {
     sound_menus: bool,
     grid_ticks: u64,
     toolbar_hidden: Vec<ToolbarItem>,
+    track_heads: TrackHeads,
     record_input: RecordInput,
     key_snap: bool,
     metronome_on: bool,
@@ -678,6 +682,7 @@ impl ProjectView {
             sound_menus: project.sound_menus(),
             grid_ticks: project.grid().ticks(),
             toolbar_hidden: project.toolbar_hidden().to_vec(),
+            track_heads: project.track_heads(),
             record_input: project.record_input(),
             key_snap: project.key_snap(),
             metronome_on: project.metronome().is_on(),
@@ -1201,7 +1206,7 @@ fn new_project(state: tauri::State<'_, AppState>, time_signature: TimeSignatureD
 }
 
 fn made_new(state: &AppState, project: Project) -> Result<ProjectView, String> {
-    let project = toolbar::with_the_toolbar_of(&*lock(&state.session, "session")?, project);
+    let project = layouts::with_the_layout_of(&*lock(&state.session, "session")?, project);
     replace_session(state, Session::new(project), None, AudioPool::new(state.sample_rate))
 }
 
@@ -1222,6 +1227,7 @@ enum MenuChoice<'a> {
     Settings,
     CustomizeToolbar,
     TrackHead(track_heads::Part),
+    Layout(layouts::LayoutChoice<'a>),
     NotOurs,
 }
 
@@ -1234,6 +1240,8 @@ fn menu_choice(id: &str) -> MenuChoice<'_> {
         MenuChoice::CustomizeToolbar
     } else if let Some(part) = track_heads::part_chosen_by(id) {
         MenuChoice::TrackHead(part)
+    } else if let Some(choice) = layouts::layout_chosen_by(id) {
+        MenuChoice::Layout(choice)
     } else {
         MenuChoice::NotOurs
     }
@@ -1245,6 +1253,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         MenuChoice::Settings => settings_window::settings_chosen(app),
         MenuChoice::CustomizeToolbar => toolbar::customize_toolbar_chosen(app),
         MenuChoice::TrackHead(part) => track_heads::part_chosen(app, part),
+        MenuChoice::Layout(choice) => layouts::layout_chosen(app, choice),
         MenuChoice::NotOurs => {}
     }
 }
@@ -1255,6 +1264,7 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     settings_window::add_settings_item(app, &menu)?;
     track_heads::add_track_heads_menu(app, &menu)?;
     toolbar::add_customize_toolbar_item(app, &menu)?;
+    layouts::add_layouts_menu(app, &menu)?;
     Ok(menu)
 }
 
@@ -1467,7 +1477,11 @@ fn end_drag(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
 }
 
 #[tauri::command]
-fn set_others_shown(state: tauri::State<'_, AppState>, shown: bool) -> Result<ProjectView, String> {
+fn set_others_shown(app: AppHandle, state: tauri::State<'_, AppState>, shown: bool) -> Result<ProjectView, String> {
+    layouts::kept_as_last_used(&app, &state, others_shown_set(&state, shown))
+}
+
+fn others_shown_set(state: &AppState, shown: bool) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
     session.set_others_shown(shown);
     Ok(ProjectView::of(&session))
@@ -1516,8 +1530,8 @@ fn record_snap_set(state: &AppState, on: bool) -> Result<ProjectView, String> {
 }
 
 #[tauri::command]
-fn set_clips_shown(state: tauri::State<'_, AppState>, shown: bool) -> Result<ProjectView, String> {
-    clips_shown_set(&state, shown)
+fn set_clips_shown(app: AppHandle, state: tauri::State<'_, AppState>, shown: bool) -> Result<ProjectView, String> {
+    layouts::kept_as_last_used(&app, &state, clips_shown_set(&state, shown))
 }
 
 fn clips_shown_set(state: &AppState, shown: bool) -> Result<ProjectView, String> {
@@ -1527,8 +1541,8 @@ fn clips_shown_set(state: &AppState, shown: bool) -> Result<ProjectView, String>
 }
 
 #[tauri::command]
-fn set_sound_menus(state: tauri::State<'_, AppState>, shown: bool) -> Result<ProjectView, String> {
-    sound_menus_set(&state, shown)
+fn set_sound_menus(app: AppHandle, state: tauri::State<'_, AppState>, shown: bool) -> Result<ProjectView, String> {
+    layouts::kept_as_last_used(&app, &state, sound_menus_set(&state, shown))
 }
 
 fn sound_menus_set(state: &AppState, shown: bool) -> Result<ProjectView, String> {
@@ -1736,7 +1750,7 @@ pub fn run() {
         .on_menu_event(on_menu_event)
         .on_window_event(quit::on_window_event)
         .setup(move |app| {
-            toolbar::start_as_kept(app.handle(), launch_project());
+            layouts::start_as_kept(app.handle(), launch_project());
             mix_undo::start_as_kept(app.handle());
             click::start_as_kept(app.handle());
             theme::start_as_kept(app.handle());
@@ -1789,8 +1803,10 @@ pub fn run() {
             click::click_sound,
             click::set_click_sound,
             click::try_the_click,
-            track_heads::track_heads,
             track_heads::set_track_heads,
+            track_heads::tick_track_heads,
+            layouts::save_layout_as,
+            layouts::apply_layout,
             theme::theme,
             theme::set_theme,
             outside_apps::connect::ai_apps,
@@ -2314,7 +2330,7 @@ mod tests {
             keys_of(&project),
             [
                 "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "gridTicks", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "proposal",
-                "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "reverbMix", "reverbSize", "setAside", "soundMenus", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "toolbarHidden", "trackId",
+                "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "reverbMix", "reverbSize", "setAside", "soundMenus", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "toolbarHidden", "trackHeads", "trackId",
                 "tracks", "unsaved",
             ]
         );
@@ -2869,6 +2885,8 @@ mod tests {
         assert_eq!(menu_choice("settings"), MenuChoice::Settings);
         assert_eq!(menu_choice("customizeToolbar"), MenuChoice::CustomizeToolbar);
         assert_eq!(menu_choice("trackHeadPan"), MenuChoice::TrackHead(track_heads::Part::Pan));
+        assert_eq!(menu_choice("layoutApply:Mix"), MenuChoice::Layout(layouts::LayoutChoice::Apply("Mix")));
+        assert_eq!(menu_choice("layoutSaveAs"), MenuChoice::Layout(layouts::LayoutChoice::SaveAs));
         assert_eq!(menu_choice("askBeforeDiscardingAProposal"), MenuChoice::NotOurs, "left the Edit menu for Settings");
         assert_eq!(menu_choice("undoClaudesMixChanges"), MenuChoice::NotOurs, "left the Edit menu for Settings");
         assert_eq!(menu_choice("connectAnAiApp"), MenuChoice::NotOurs, "left the Edit menu for Settings");

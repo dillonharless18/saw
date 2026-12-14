@@ -633,6 +633,7 @@ pub struct Project {
     sound_menus: bool,
     grid: Grid,
     toolbar_hidden: Vec<ToolbarItem>,
+    track_heads: TrackHeads,
     record_input: RecordInput,
     key_snap: bool,
     metronome: Metronome,
@@ -661,6 +662,7 @@ impl Project {
             sound_menus: false,
             grid: Grid::Sixteenth,
             toolbar_hidden: Vec::new(),
+            track_heads: TrackHeads::ALL_SHOWN,
             record_input: RecordInput::Keys,
             key_snap: false,
             metronome: Metronome::Off,
@@ -1120,7 +1122,7 @@ pub use pitches_named::{BadName, NoPitchesThere, NotesStartingInError};
 pub use notation::{BadLine, NOTE_NAMES, NotesError, RegionError, quoted_name};
 pub use record_input::RecordInput;
 pub use grid::Grid;
-pub use layout::TrackHeads;
+pub use layout::{Layout, LayoutRefused, SavedLayout, TrackHeads, deleted, heads_or_all_shown, layout_names, named, saved_as, saved_layouts_readable, updated};
 pub use toolbar::{ToolbarItem, known_items_only, toolbar_items_known_in};
 pub use recorded::{LeftOut, PassJoined};
 pub use repeats::RepeatsHeard;

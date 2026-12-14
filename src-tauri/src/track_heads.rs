@@ -1,17 +1,19 @@
 use saw_core::TrackHeads;
+use serde::Serialize;
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Emitter, Wry};
+use tauri::{AppHandle, Emitter, Manager, Wry};
 
-use crate::menus;
-use crate::settings::{SettingChange, keep_setting, settings_file, settings_in};
+use crate::layouts::kept_as_last_used;
+use crate::{AppState, ProjectView, lock, menus};
 
-const TRACK_HEADS_CHANGED: &str = "track-heads";
+const TRACK_HEAD_CHOSEN: &str = "track-head-chosen";
 const VIEW_MENU_TITLE: &str = "View";
 const VIEW_MENU_POSITION_AFTER_EDIT: usize = 3;
 const SUBMENU_ID: &str = "trackHeads";
 const SUBMENU_TEXT: &str = "Track Heads";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub(crate) enum Part {
     Pan,
     Send,
@@ -36,20 +38,12 @@ pub(crate) fn shows(heads: TrackHeads, part: Part) -> bool {
     }
 }
 
-pub(crate) fn flipped(heads: TrackHeads, part: Part) -> TrackHeads {
-    match part {
-        Part::Pan => TrackHeads { pan: !heads.pan, ..heads },
-        Part::Send => TrackHeads { send: !heads.send, ..heads },
-        Part::NotesBehind => TrackHeads { notes_behind: !heads.notes_behind, ..heads },
-    }
-}
-
-fn kept_on_disk(app: &AppHandle) -> TrackHeads {
-    settings_file(app).map_or(TrackHeads::ALL_SHOWN, |file| settings_in(&file).track_heads)
+fn shown_in_the_window(app: &AppHandle) -> TrackHeads {
+    lock(&app.state::<AppState>().session, "session").map_or(TrackHeads::ALL_SHOWN, |session| session.project().track_heads())
 }
 
 pub(crate) fn add_track_heads_menu(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
-    let heads = kept_on_disk(app);
+    let heads = shown_in_the_window(app);
     let items = PARTS
         .iter()
         .map(|(part, id, text)| CheckMenuItem::with_id(app, *id, *text, true, shows(heads, *part), None::<&str>))
@@ -77,29 +71,27 @@ fn ticked_as(app: &AppHandle, heads: TrackHeads) {
     }
 }
 
-fn shown_as(app: &AppHandle, heads: TrackHeads) -> Result<(), String> {
-    ticked_as(app, heads);
-    app.emit(TRACK_HEADS_CHANGED, heads).map_err(|error| error.to_string())
-}
-
 pub(crate) fn part_chosen(app: &AppHandle, part: Part) {
-    let now = flipped(kept_on_disk(app), part);
-    let shown = keep_setting(app, SettingChange::TrackHeads(now)).and_then(|()| shown_as(app, now));
-    if let Err(error) = shown {
-        ticked_as(app, kept_on_disk(app));
-        eprintln!("warning: {VIEW_MENU_TITLE} \u{25b8} {SUBMENU_TEXT} did not change the track heads: {error}");
+    if let Err(error) = app.emit(TRACK_HEAD_CHOSEN, part) {
+        ticked_as(app, shown_in_the_window(app));
+        eprintln!("warning: {VIEW_MENU_TITLE} \u{25b8} {SUBMENU_TEXT} did not reach the window: {error}");
     }
 }
 
-#[tauri::command]
-pub(crate) fn track_heads(app: AppHandle) -> TrackHeads {
-    kept_on_disk(&app)
+pub(crate) fn track_heads_set(state: &AppState, heads: TrackHeads) -> Result<ProjectView, String> {
+    let mut session = lock(&state.session, "session")?;
+    session.set_track_heads(heads);
+    Ok(ProjectView::of(&session))
 }
 
 #[tauri::command]
-pub(crate) fn set_track_heads(app: AppHandle, heads: TrackHeads) -> Result<(), String> {
-    keep_setting(&app, SettingChange::TrackHeads(heads))?;
-    shown_as(&app, heads)
+pub(crate) fn set_track_heads(app: AppHandle, state: tauri::State<'_, AppState>, heads: TrackHeads) -> Result<ProjectView, String> {
+    kept_as_last_used(&app, &state, track_heads_set(&state, heads))
+}
+
+#[tauri::command]
+pub(crate) fn tick_track_heads(app: AppHandle, heads: TrackHeads) {
+    ticked_as(&app, heads);
 }
 
 #[cfg(test)]
@@ -107,8 +99,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_page_hears_of_a_change_under_the_name_it_listens_for() {
-        assert_eq!(TRACK_HEADS_CHANGED, "track-heads");
+    fn the_page_hears_a_part_chosen_under_the_names_it_listens_for() {
+        assert_eq!(TRACK_HEAD_CHOSEN, "track-head-chosen");
+        assert_eq!(PARTS.map(|(part, _, _)| serde_json::to_value(part).unwrap()), [serde_json::json!("pan"), serde_json::json!("send"), serde_json::json!("notesBehind")]);
     }
 
     #[test]
@@ -124,16 +117,6 @@ mod tests {
         }
         assert_eq!(part_chosen_by("settings"), None);
         assert_eq!(part_chosen_by(SUBMENU_ID), None);
-    }
-
-    #[test]
-    fn choosing_a_part_flips_it_alone() {
-        let all = TrackHeads::ALL_SHOWN;
-
-        assert_eq!(flipped(all, Part::Pan), TrackHeads { pan: false, ..all });
-        assert_eq!(flipped(all, Part::Send), TrackHeads { send: false, ..all });
-        assert_eq!(flipped(all, Part::NotesBehind), TrackHeads { notes_behind: false, ..all });
-        assert_eq!(flipped(flipped(all, Part::Pan), Part::Pan), all);
     }
 
     #[test]

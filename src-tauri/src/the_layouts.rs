@@ -1,0 +1,110 @@
+use saw_core::{Layout, Project, SavedLayout, Session, TimeSignature, ToolbarItem, TrackHeads};
+
+use crate::layouts::{layout_applied, saved_from_the_window, updated_from_the_window, with_the_layout_of};
+use crate::made_new;
+use crate::testing::{app_state_on_an_engine, page_json};
+use crate::track_heads::track_heads_set;
+
+const SAMPLE_RATE: u32 = 48_000;
+
+fn a_new_project() -> Session {
+    Session::new(Project::new(120.0, TimeSignature::new(4, 4)))
+}
+
+fn mixing() -> Layout {
+    Layout {
+        toolbar_hidden: vec![ToolbarItem::Pencil],
+        track_heads: TrackHeads { pan: false, ..TrackHeads::ALL_SHOWN },
+        others_shown: false,
+        clips_shown: true,
+        sound_menus: true,
+    }
+}
+
+fn saved() -> Vec<SavedLayout> {
+    vec![SavedLayout { name: "Write".to_string(), layout: Layout::DEFAULT }, SavedLayout { name: "Mix".to_string(), layout: mixing() }]
+}
+
+#[test]
+fn applying_a_saved_layout_shows_it_and_marks_the_project_unsaved_with_no_step_to_undo() {
+    let (state, _processor) = app_state_on_an_engine(a_new_project(), SAMPLE_RATE);
+
+    let view = page_json(layout_applied(&state, &saved(), "mix").unwrap());
+
+    assert_eq!(view["toolbarHidden"], serde_json::json!(["pencil"]));
+    assert_eq!(view["trackHeads"], serde_json::json!({ "pan": false, "send": true, "notesBehind": true }));
+    assert_eq!((view["othersShown"].clone(), view["clipsShown"].clone(), view["soundMenus"].clone()), (false.into(), true.into(), true.into()));
+    assert_eq!(view["unsaved"], true);
+    let mut session = state.session.lock().unwrap();
+    assert_eq!(session.undo().unwrap(), None, "no step to undo");
+    assert_eq!(session.project().layout(), mixing());
+}
+
+#[test]
+fn a_layout_not_saved_is_refused_with_the_names_saved_and_changes_nothing() {
+    let (state, _processor) = app_state_on_an_engine(a_new_project(), SAMPLE_RATE);
+
+    let refused = layout_applied(&state, &saved(), "mixing").err().unwrap();
+
+    assert_eq!(refused, "nothing was changed: no layout is named \"mixing\". The saved layouts are: \"Write\", \"Mix\".");
+    assert_eq!(state.session.lock().unwrap().project().layout(), Layout::DEFAULT);
+}
+
+#[test]
+fn saving_takes_the_layout_in_the_window_and_a_name_used_already_is_refused() {
+    let (state, _processor) = app_state_on_an_engine(a_new_project(), SAMPLE_RATE);
+    state.session.lock().unwrap().set_layout(mixing());
+
+    let list = saved_from_the_window(&state, &[], "Mix").unwrap();
+
+    assert_eq!(list, [SavedLayout { name: "Mix".to_string(), layout: mixing() }]);
+    assert!(saved_from_the_window(&state, &list, "MIX").err().unwrap().starts_with("nothing was changed: a layout is already named"));
+}
+
+#[test]
+fn updating_takes_the_layout_in_the_window_under_the_same_name() {
+    let (state, _processor) = app_state_on_an_engine(a_new_project(), SAMPLE_RATE);
+    state.session.lock().unwrap().set_layout(mixing());
+
+    let list = updated_from_the_window(&state, &saved(), "Write").unwrap();
+
+    assert_eq!(list[0], SavedLayout { name: "Write".to_string(), layout: mixing() });
+    assert_eq!(list[1], saved()[1]);
+}
+
+#[test]
+fn a_new_project_starts_with_the_layout_of_the_project_it_replaces_and_not_edited() {
+    let mut last = a_new_project();
+    last.set_layout(mixing());
+
+    let made = Session::new(with_the_layout_of(&last, Project::demo()));
+
+    assert_eq!(made.project().layout(), mixing());
+    assert!(!made.has_unsaved_changes());
+}
+
+#[test]
+fn new_and_new_from_demo_keep_the_layout_in_the_window_and_are_not_edited() {
+    let (state, _processor) = app_state_on_an_engine(a_new_project(), SAMPLE_RATE);
+    state.session.lock().unwrap().set_layout(mixing());
+
+    let view = page_json(made_new(&state, Project::demo()).unwrap());
+
+    assert_eq!(view["trackHeads"]["pan"], false);
+    assert_eq!(view["clipsShown"], true);
+    assert_eq!(view["unsaved"], false);
+}
+
+#[test]
+fn hiding_a_track_head_part_is_kept_with_the_project_and_is_no_step_to_undo() {
+    let (state, _processor) = app_state_on_an_engine(a_new_project(), SAMPLE_RATE);
+    let bare = TrackHeads { pan: false, send: false, notes_behind: false };
+
+    let view = page_json(track_heads_set(&state, bare).unwrap());
+
+    assert_eq!(view["trackHeads"], serde_json::json!({ "pan": false, "send": false, "notesBehind": false }));
+    assert_eq!(view["unsaved"], true);
+    let mut session = state.session.lock().unwrap();
+    assert_eq!(session.undo().unwrap(), None);
+    assert_eq!(session.project().track_heads(), bare);
+}

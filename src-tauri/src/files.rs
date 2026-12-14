@@ -11,7 +11,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::menus;
 use crate::where_saved::{ChatHolds, ConversationWaits, Music, WhereSaved};
-use crate::{AppState, ProjectView, lock, replace_session, toolbar};
+use crate::{AppState, ProjectView, layouts, lock, replace_session};
 
 #[cfg(test)]
 mod audio_on_open;
@@ -214,7 +214,7 @@ pub(crate) fn open_saved_project(
     let project = storage::open(&folder).map_err(|e| could_not_open_words(&name, &e))?;
     let opened = replace_with_opened(&state, project, &folder)?;
     remember_as_last(&app, &folder);
-    toolbar::keep_as_last_used(&app, opened.view.toolbar_hidden.clone());
+    layouts::keep_the_window_layout(&app, &state);
     Ok(Some(OpenedProject { project: opened.view, name, notice: opened.notice }))
 }
 
@@ -363,6 +363,7 @@ pub(crate) fn reopen_last_project(app: &AppHandle, state: &AppState) {
         storage::open(folder)
             .map_err(|e| why_not_reopened(e, folder, || folder.exists()))
             .and_then(|project| replace_with_opened(state, project, folder))
+            .inspect(|_| layouts::keep_the_window_layout(app, state))
             .map(|opened| opened.notice)
     };
     if let Some(told) = reopened_as_noted(&marker, reopen)

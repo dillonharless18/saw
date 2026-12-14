@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_core::{ClickSound, ToolbarItem, TrackHeads};
+use saw_core::{ClickSound, Layout, SavedLayout};
 use serde::{Deserialize, Deserializer, Serialize};
 use tauri::AppHandle;
 
@@ -26,20 +26,16 @@ pub(crate) struct AppSettings {
     pub(crate) undo_claudes_mix_changes: bool,
     #[serde(default, deserialize_with = "click_or_as_built")]
     pub(crate) click: ClickSound,
-    #[serde(default, deserialize_with = "heads_or_all_shown")]
-    pub(crate) track_heads: TrackHeads,
     #[serde(default, deserialize_with = "theme_or_system")]
     pub(crate) theme: Theme,
-    #[serde(default, deserialize_with = "saw_core::known_items_only")]
-    pub(crate) toolbar_hidden: Vec<ToolbarItem>,
+    #[serde(flatten)]
+    pub(crate) last_layout: Layout,
+    #[serde(default, deserialize_with = "saw_core::saved_layouts_readable")]
+    pub(crate) layouts: Vec<SavedLayout>,
 }
 
 fn theme_or_system<'de, D: Deserializer<'de>>(kept: D) -> Result<Theme, D::Error> {
     Ok(Theme::deserialize(serde_json::Value::deserialize(kept)?).unwrap_or_default())
-}
-
-fn heads_or_all_shown<'de, D: Deserializer<'de>>(kept: D) -> Result<TrackHeads, D::Error> {
-    Ok(TrackHeads::deserialize(serde_json::Value::deserialize(kept)?).unwrap_or_default())
 }
 
 fn click_or_as_built<'de, D: Deserializer<'de>>(kept: D) -> Result<ClickSound, D::Error> {
@@ -54,9 +50,9 @@ impl Default for AppSettings {
             allowed_ai_apps: Vec::new(),
             undo_claudes_mix_changes: MIX_UNDO_BY_DEFAULT,
             click: ClickSound::AS_BUILT,
-            track_heads: TrackHeads::ALL_SHOWN,
             theme: Theme::default(),
-            toolbar_hidden: Vec::new(),
+            last_layout: Layout::DEFAULT,
+            layouts: Vec::new(),
         }
     }
 }
@@ -95,9 +91,9 @@ pub(crate) enum SettingChange {
     AllowedAiApps(Vec<String>),
     UndoClaudesMixChanges(bool),
     Click(ClickSound),
-    TrackHeads(TrackHeads),
     Theme(Theme),
-    ToolbarHidden(Vec<ToolbarItem>),
+    LastLayout(Layout),
+    Layouts(Vec<SavedLayout>),
 }
 
 pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettings {
@@ -107,9 +103,9 @@ pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettin
         SettingChange::AllowedAiApps(apps) => AppSettings { allowed_ai_apps: apps, ..settings },
         SettingChange::UndoClaudesMixChanges(on) => AppSettings { undo_claudes_mix_changes: on, ..settings },
         SettingChange::Click(click) => AppSettings { click, ..settings },
-        SettingChange::TrackHeads(track_heads) => AppSettings { track_heads, ..settings },
         SettingChange::Theme(theme) => AppSettings { theme, ..settings },
-        SettingChange::ToolbarHidden(toolbar_hidden) => AppSettings { toolbar_hidden, ..settings },
+        SettingChange::LastLayout(last_layout) => AppSettings { last_layout, ..settings },
+        SettingChange::Layouts(layouts) => AppSettings { layouts, ..settings },
     }
 }
 
@@ -124,6 +120,7 @@ pub(crate) fn change_settings_in(file: &Path, change: SettingChange) -> std::io:
 #[cfg(test)]
 mod tests {
     use super::*;
+    use saw_core::{ToolbarItem, TrackHeads};
 
     fn scratch(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("saw-settings-{}-{name}", std::process::id()));
@@ -153,9 +150,9 @@ mod tests {
                 allowed_ai_apps: Vec::new(),
                 undo_claudes_mix_changes: false,
                 click: ClickSound::AS_BUILT,
-                track_heads: TrackHeads::ALL_SHOWN,
                 theme: Theme::System,
-                toolbar_hidden: Vec::new()
+                last_layout: Layout::DEFAULT,
+                layouts: Vec::new()
             }
         );
     }
@@ -183,13 +180,11 @@ mod tests {
         assert_eq!(changed(start.clone(), SettingChange::UndoClaudesMixChanges(true)), AppSettings { undo_claudes_mix_changes: true, ..start.clone() });
         let quieter = ClickSound::new(40, -3, 60).unwrap();
         assert_eq!(changed(start.clone(), SettingChange::Click(quieter)), AppSettings { click: quieter, ..start.clone() });
-        let no_pan = TrackHeads { pan: false, ..TrackHeads::ALL_SHOWN };
-        assert_eq!(changed(start.clone(), SettingChange::TrackHeads(no_pan)), AppSettings { track_heads: no_pan, ..start.clone() });
         assert_eq!(changed(start.clone(), SettingChange::Theme(Theme::Dark)), AppSettings { theme: Theme::Dark, ..start.clone() });
-        assert_eq!(
-            changed(start.clone(), SettingChange::ToolbarHidden(vec![ToolbarItem::Tempo])),
-            AppSettings { toolbar_hidden: vec![ToolbarItem::Tempo], ..start }
-        );
+        let mixing = Layout { clips_shown: true, ..Layout::DEFAULT };
+        assert_eq!(changed(start.clone(), SettingChange::LastLayout(mixing.clone())), AppSettings { last_layout: mixing.clone(), ..start.clone() });
+        let saved = vec![SavedLayout { name: "Mix".to_string(), layout: mixing }];
+        assert_eq!(changed(start.clone(), SettingChange::Layouts(saved.clone())), AppSettings { layouts: saved, ..start });
     }
 
     #[test]
@@ -207,21 +202,6 @@ mod tests {
     }
 
     #[test]
-    fn the_track_heads_are_kept_and_a_file_from_before_or_one_unreadable_shows_every_part() {
-        let file = settings_file_in(&scratch("heads"));
-        let bare = TrackHeads { pan: false, send: false, notes_behind: false };
-
-        change_settings_in(&file, SettingChange::TrackHeads(bare)).unwrap();
-
-        assert_eq!(settings_in(&file).track_heads, bare);
-        assert_eq!(settings_from(r#"{"undoClaudesMixChanges": true}"#).track_heads, TrackHeads::ALL_SHOWN);
-        let unreadable = settings_from(r#"{"undoClaudesMixChanges": true, "trackHeads": {"pan": "hidden"}}"#);
-        assert_eq!(unreadable.track_heads, TrackHeads::ALL_SHOWN);
-        assert!(unreadable.undo_claudes_mix_changes, "the other settings are kept");
-        assert_eq!(settings_from(r#"{"trackHeads": {"send": false}}"#).track_heads, TrackHeads { send: false, ..TrackHeads::ALL_SHOWN }, "a part not named stays shown");
-    }
-
-    #[test]
     fn the_theme_is_kept_and_a_file_from_before_or_one_unreadable_follows_the_system() {
         let file = settings_file_in(&scratch("theme"));
 
@@ -235,17 +215,34 @@ mod tests {
     }
 
     #[test]
-    fn the_toolbar_last_used_is_kept_and_a_file_from_before_or_one_unreadable_hides_nothing() {
-        let file = settings_file_in(&scratch("toolbar"));
+    fn the_layout_last_used_is_kept_where_an_older_saw_kept_its_toolbar_and_track_heads() {
+        let file = settings_file_in(&scratch("last-layout"));
+        let bare = Layout { toolbar_hidden: vec![ToolbarItem::Cycle, ToolbarItem::Tempo], track_heads: TrackHeads { pan: false, ..TrackHeads::ALL_SHOWN }, ..Layout::DEFAULT };
 
-        change_settings_in(&file, SettingChange::ToolbarHidden(vec![ToolbarItem::Cycle, ToolbarItem::Tempo])).unwrap();
+        change_settings_in(&file, SettingChange::LastLayout(bare.clone())).unwrap();
 
-        assert_eq!(settings_in(&file).toolbar_hidden, [ToolbarItem::Cycle, ToolbarItem::Tempo]);
-        assert!(settings_from(r#"{"undoClaudesMixChanges": true}"#).toolbar_hidden.is_empty());
-        let unreadable = settings_from(r#"{"undoClaudesMixChanges": true, "toolbarHidden": "tempo"}"#);
-        assert!(unreadable.toolbar_hidden.is_empty());
+        assert_eq!(settings_in(&file).last_layout, bare);
+        let older = settings_from(r#"{"undoClaudesMixChanges": true, "toolbarHidden": ["tempo", "loudness_meter"], "trackHeads": {"send": false}}"#);
+        assert_eq!(older.last_layout, Layout { toolbar_hidden: vec![ToolbarItem::Tempo], track_heads: TrackHeads { send: false, ..TrackHeads::ALL_SHOWN }, ..Layout::DEFAULT });
+        assert!(older.undo_claudes_mix_changes, "the other settings are kept");
+        assert_eq!(settings_from(r#"{"undoClaudesMixChanges": true}"#).last_layout, Layout::DEFAULT);
+        let unreadable = settings_from(r#"{"undoClaudesMixChanges": true, "toolbarHidden": "tempo", "trackHeads": {"pan": "hidden"}}"#);
+        assert_eq!(unreadable.last_layout, Layout::DEFAULT);
         assert!(unreadable.undo_claudes_mix_changes, "the other settings are kept");
-        assert_eq!(settings_from(r#"{"toolbarHidden": ["tempo", "loudness_meter"]}"#).toolbar_hidden, [ToolbarItem::Tempo], "a control a newer SAW names is passed over");
+    }
+
+    #[test]
+    fn the_saved_layouts_are_kept_and_one_that_cannot_be_read_is_passed_over() {
+        let file = settings_file_in(&scratch("layouts"));
+        let saved = vec![SavedLayout { name: "Mix".to_string(), layout: Layout { sound_menus: true, ..Layout::DEFAULT } }];
+
+        change_settings_in(&file, SettingChange::Layouts(saved.clone())).unwrap();
+
+        assert_eq!(settings_in(&file).layouts, saved);
+        assert!(settings_from(r#"{"undoClaudesMixChanges": true}"#).layouts.is_empty());
+        let mixed = settings_from(r#"{"undoClaudesMixChanges": true, "layouts": [{"layout": {}}, {"name": "Write", "layout": {"clipsShown": true, "zoom": 3}}, 7]}"#);
+        assert_eq!(mixed.layouts, [SavedLayout { name: "Write".to_string(), layout: Layout { clips_shown: true, ..Layout::DEFAULT } }]);
+        assert!(settings_from(r#"{"undoClaudesMixChanges": true, "layouts": "Mix"}"#).undo_claudes_mix_changes, "the other settings are kept");
     }
 
     #[test]

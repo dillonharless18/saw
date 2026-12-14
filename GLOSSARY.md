@@ -75,8 +75,12 @@ The window of a track's **Sound settings**, which SAW draws itself: a slider for
 _Avoid_: Patch editor, sound editor
 
 **Customize Toolbar**:
-View ▸ Customize Toolbar…, also on a right-click of the toolbar: a sheet inside SAW's window with a checkbox for each toolbar control that may be hidden, grouped by zone, and Restore Defaults. A hidden control leaves the toolbar; the rest keep their zones and order, and a zone with every control hidden is left out. Play, Record and the status are always shown. A hidden control's key still works, since the keys belong to the window. The hidden controls are saved with the project (`toolbar_hidden`), and a change marks it Edited without an undo step. A new project starts with the toolbar last used: the one in the window, or at launch the list kept in `settings.json` as `toolbarHidden`, the one project setting that file also remembers. The code calls each control a `ToolbarItem`.
-_Avoid_: Layout (a saved set of choices, settings 05), control bar
+View ▸ Customize Toolbar…, also on a right-click of the toolbar: a sheet inside SAW's window with a checkbox for each toolbar control that may be hidden, grouped by zone, and Restore Defaults. A hidden control leaves the toolbar; the rest keep their zones and order, and a zone with every control hidden is left out. Play, Record and the status are always shown. A hidden control's key still works, since the keys belong to the window. The hidden controls are saved with the project (`toolbar_hidden`), and a change marks it Edited without an undo step. They are part of the project's **Layout**, and a new project starts with the layout last used. The code calls each control a `ToolbarItem`.
+_Avoid_: Layout (the whole set of view choices, below), control bar
+
+**Layout**:
+The set of view choices a project keeps together: the toolbar's hidden controls, the track-head parts shown (View ▸ Track Heads), the Song map, the Sound menus and whether other tracks' notes show behind. Each project keeps its own and reopens with it; changing any part marks it Edited without an undo step. A new project starts with the layout last used: the one in the window, or at launch the one `settings.json` keeps. A **saved layout** is a named copy kept for SAW as a whole, in View ▸ Layouts, which saves, updates and deletes them; applying one to a project sets every part at once. Claude applies one by name with set_view's `layout`.
+_Avoid_: Screenset, workspace (other DAWs' window arrangements)
 
 **Settings window**:
 The window for settings that belong to SAW as a whole, not to a project: SAW ▸ Settings… (⌘,), with panes General, Sound, Appearance, Claude and AI Apps. Settings that belong to a project stay in the toolbar. It is drawn inside SAW's window, one at a time, and the song's keys wait while it is open (ADR 53). The settings are kept in `settings.json` in SAW's own folder. The code calls it `SettingsWindow` and each change a `SettingChange`.

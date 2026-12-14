@@ -65,7 +65,6 @@ import { afterSavingToLeave, SOMETHING_CHANGED_WHILE_SAVING } from "./leavingAft
 import { askedToLeave, leavingRequest, type LeavingRequest } from "./leavingRequest";
 import { onceDrawn } from "./onceDrawn";
 import { appSettingsCallsFor, settingsCallsFor } from "./settingsCalls";
-import { useTrackHeads } from "./useTrackHeads";
 import { useTheme } from "./useTheme";
 import { DiscardProposalDialog } from "./DiscardProposalDialog";
 import { useAskingSwitch } from "./useAskingSwitch";
@@ -79,6 +78,8 @@ import { useOpenedKeyboards } from "./useOpenedKeyboards";
 import { RECORDING_REFUSALS, recordingAsked, whyRecordingIsRefused } from "./recordRefusal";
 import { MicReadout } from "./MicReadout";
 import { CustomizeToolbar } from "./toolbar/CustomizeToolbar";
+import { SaveLayoutSheet } from "./layouts/SaveLayoutSheet";
+import { flippedPart, TRACK_HEADS_ALL_SHOWN } from "./trackHeads";
 import { ToolbarMenu } from "./toolbar/ToolbarMenu";
 import { NONE_HIDDEN, shows, zoneShown, type ToolbarHidden, type ToolbarItem } from "./toolbar/toolbarItems";
 import type { MenuAt } from "./useKeptOnScreen";
@@ -138,6 +139,7 @@ import {
   type PadView,
   type PluginStopped,
   type PluginsView,
+  type LayoutChosen,
   type ProjectView,
   type Tick,
   type RecordInput,
@@ -186,6 +188,8 @@ const GLIDE_NOT_CHANGED = "Could not change the glide time";
 const TRACK_NOT_CHANGED = "Could not change the track";
 const GRID_NOT_CHANGED = "Could not change the Grid";
 const TOOLBAR_NOT_CHANGED = "Could not change the toolbar";
+const TRACK_HEADS_NOT_CHANGED = "Could not change the track heads";
+const LAYOUT_NOT_APPLIED = "Could not apply the layout";
 const METRONOME_NOT_SWITCHED = "Could not switch the metronome";
 const COUNT_IN_NOT_SWITCHED = "Could not switch the count-in";
 const SNAP_NOT_SWITCHED = "Could not switch Snap";
@@ -420,6 +424,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [settingsRaised, setSettingsRaised] = useState<number | null>(null);
   const inSettings = settingsRaised !== null;
   const [customizing, setCustomizing] = useState(false);
+  const [savingLayout, setSavingLayout] = useState(false);
   const [toolbarMenuAt, setToolbarMenuAt] = useState<MenuAt | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [projectsOpened, setProjectsOpened] = useState(0);
@@ -600,7 +605,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const chooseFromFileMenu = useRef((_item: FileMenuItem) => {});
   chooseFromFileMenu.current = (item) => {
-    if (leaving || creating || inSettings || customizing) return;
+    if (leaving || creating || inSettings || customizing || savingLayout) return;
     const choices: Record<FileMenuItem, () => void> = {
       new: openNewDialog,
       open,
@@ -616,6 +621,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   useEffect(() => bridge.onOpenSettings(() => openSettings.current()), [bridge]);
   const openCustomizeToolbar = useRef(() => {});
   useEffect(() => bridge.onOpenCustomizeToolbar(() => openCustomizeToolbar.current()), [bridge]);
+  const chooseLayout = useRef((_chosen: LayoutChosen) => {});
+  useEffect(() => bridge.onLayoutChosen((chosen) => chooseLayout.current(chosen)), [bridge]);
   useEffect(
     () =>
       bridge.onExportFinished((finished) => {
@@ -1130,7 +1137,18 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [showAtOnce, requestView, pickAtOnce],
   );
 
-  const trackHeads = useTrackHeads(bridge);
+  const trackHeads = whole?.trackHeads ?? TRACK_HEADS_ALL_SHOWN;
+  useEffect(() => {
+    bridge.tickTrackHeads(trackHeads).catch((why: unknown) => console.error(`View ▸ Track Heads could not be ticked: ${messageOf(why)}`));
+  }, [bridge, trackHeads.pan, trackHeads.send, trackHeads.notesBehind]);
+  useEffect(
+    () =>
+      bridge.onTrackHeadChosen((part) => {
+        const now = latest.current.whole;
+        if (now) void showSetting(bridge.setTrackHeads(flippedPart(now.trackHeads, part)), TRACK_HEADS_NOT_CHANGED);
+      }),
+    [bridge, showSetting],
+  );
   useTheme(bridge);
 
   const changeView = useCallback(
@@ -1139,8 +1157,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       if (!now) throw new Error("nothing was changed: no project is open");
       const plan = planView(await viewToPlan(change, now, shownTrack, bridge), now, shownTrack, onScreen.selected, gridLabel);
       const told = plan.selectionToTell === null ? [] : [(await bridge.selectionInWords(plan.selectionToTell)).trim()];
+      let shown = now;
       for (const set of settingsCallsFor(plan, bridge)) {
-        setWhole(await withFailureWords("nothing more was changed", set));
+        const before = shown;
+        shown = await withFailureWords("nothing more was changed", () => set(before));
+        setWhole(shown);
       }
       for (const { notChanged, set } of appSettingsCallsFor(plan, bridge)) await withFailureWords(notChanged, set);
       showPlannedView(plan);
@@ -1425,6 +1446,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     closeSettings: () => {
       setSettingsRaised(null);
       setCustomizing(false);
+      setSavingLayout(false);
     },
     newProject: () => openNewDialog(),
     save: ({ saveAs }) => save(saveAs),
@@ -1478,7 +1500,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       leaving: leaving !== null,
       savingToLeave,
       creating,
-      inSettings: inSettings || customizing,
+      inSettings: inSettings || customizing || savingLayout,
       opening,
       selected: selection.length,
       chosenNotes,
@@ -1498,7 +1520,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const selectedNotes = whereDraggedTo(chosenNotes, dragEffect?.landedNotes);
 
-  const dialogIsUp = creating || inSettings || customizing || leaving !== null || discardAnswer !== null || saveFirstAnswer !== null || includeSilentAnswer !== null;
+  const dialogIsUp = creating || inSettings || customizing || savingLayout || leaving !== null || discardAnswer !== null || saveFirstAnswer !== null || includeSilentAnswer !== null;
   openSettings.current = () => {
     if (inSettings || !dialogIsUp) setSettingsRaised((raised) => (raised ?? 0) + 1);
   };
@@ -1507,6 +1529,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, [dialogIsUp]);
   openCustomizeToolbar.current = () => {
     if (!dialogIsUp && whole) setCustomizing(true);
+  };
+  chooseLayout.current = (chosen) => {
+    if (dialogIsUp || !whole) return;
+    if (chosen.type === "saveAs") setSavingLayout(true);
+    else void showSetting(bridge.applyLayout(chosen.name), LAYOUT_NOT_APPLIED);
   };
 
   return (
@@ -1742,6 +1769,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       )}
       {settingsRaised !== null && !leaving && <SettingsWindow bridge={bridge} raised={settingsRaised} onClose={() => setSettingsRaised(null)} />}
       {customizing && !leaving && <CustomizeToolbar hidden={toolbarHidden} onChange={setToolbarHidden} onClose={() => setCustomizing(false)} />}
+      {savingLayout && !leaving && <SaveLayoutSheet onSave={(name) => bridge.saveLayoutAs(name)} onClose={() => setSavingLayout(false)} />}
       {toolbarMenuAt && !dialogIsUp && <ToolbarMenu at={toolbarMenuAt} onCustomize={() => openCustomizeToolbar.current()} onClose={() => setToolbarMenuAt(null)} />}
       {saveFirstAnswer && <SaveFirstDialog onSave={() => saveFirstAnswer(true)} onCancel={() => saveFirstAnswer(false)} />}
       {includeSilentAnswer && (

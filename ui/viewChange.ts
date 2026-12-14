@@ -71,6 +71,7 @@ export interface ViewChangeSelecting<Select> {
   behindSwitches: boolean | LeftAsItIs;
   theme: Theme | LeftAsItIs;
   toolbarHidden: ToolbarHidden | LeftAsItIs;
+  layout: string | LeftAsItIs;
 }
 
 export type ViewChange = ViewChangeSelecting<PitchesInBars | ClipAtBar | NamedNotes>;
@@ -101,6 +102,7 @@ export const NO_VIEW_CHANGE: ViewChange = {
   behindSwitches: null,
   theme: null,
   toolbarHidden: null,
+  layout: null,
 };
 
 type NothingToDo = null;
@@ -125,6 +127,7 @@ export interface ViewPlan {
   trackHeads: TrackHeadsAsked | NothingToDo;
   theme: Theme | NothingToDo;
   toolbarHidden: ToolbarHidden | NothingToDo;
+  layout: string | NothingToDo;
   settings: { trackId: TrackId; setting: TrackSetting }[];
   done: LineForClaude[];
 }
@@ -177,6 +180,7 @@ const EMPTY_PLAN: ViewPlan = {
   trackHeads: null,
   theme: null,
   toolbarHidden: null,
+  layout: null,
   settings: [],
   done: [],
 };
@@ -444,6 +448,14 @@ function themePart({ theme }: ViewToPlan): PlanPart {
   return theme === null ? NOTHING_TO_DO : { theme, done: [themeAskedInWords(theme)] };
 }
 
+const LAYOUT_PARTS = "the toolbar, the track heads, the song map, the sound menus and the notes behind";
+
+function layoutPart({ layout }: ViewToPlan): PlanPart {
+  return layout === null
+    ? NOTHING_TO_DO
+    : { layout, done: [`The layout ${quotedName(layout)} is applied: ${LAYOUT_PARTS} are as it keeps them, saved with the project and not an undo step`] };
+}
+
 function toolbarPart({ toolbarHidden }: ViewToPlan): PlanPart {
   return toolbarHidden === null ? NOTHING_TO_DO : { toolbarHidden, done: [toolbarHiddenInWords(toolbarHidden)] };
 }
@@ -482,6 +494,7 @@ export function planView(
 ): ViewPlan {
   const { onTrack, part: shown } = shownTrackPart(change, whole, showing);
   const plan = joined([
+    layoutPart(change),
     shown,
     gridPart(change.gridTicks, gridLabel),
     inViewPart(change.bars, whole),

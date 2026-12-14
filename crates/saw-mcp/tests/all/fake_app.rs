@@ -942,6 +942,28 @@ async fn an_app_sets_the_theme_through_the_editor() {
 }
 
 #[tokio::test]
+async fn an_app_applies_a_saved_layout_through_the_editor() {
+    let session = shared();
+    let editor = FakeEditor::seeing(Selected::Notes(vec![]));
+    let mut cursor = cursor_seeing(Version::Stateless, &session, &editor).await;
+
+    let (told, refused) = cursor.call("set_view", json!({ "layout": "Mix" })).await;
+
+    assert!(!refused, "{told}");
+    assert_eq!(editor
+            .shown
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|asked| match asked {
+                ViewChangeAsked::View(view) => view.layout.clone(),
+                ViewChangeAsked::NotesBehind(_) => None,
+            })
+            .collect::<Vec<_>>(),
+        [Some("Mix".to_string())]);
+}
+
+#[tokio::test]
 async fn an_app_hides_toolbar_controls_through_the_editor() {
     let session = shared();
     let editor = FakeEditor::seeing(Selected::Notes(vec![]));

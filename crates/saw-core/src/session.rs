@@ -11,6 +11,7 @@ use crate::words_put_on::{WordsError, WordsLeft};
 use crate::{AudioOnto, Clip, MissingAudio, PickedAudio, PluginNotPlayable, PluginRef, PluginsFound, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
 use crate::record_input::RecordInput;
 use crate::grid::Grid;
+use crate::layout::{Layout, TrackHeads};
 use crate::toolbar::ToolbarItem;
 use crate::recorded::{PassCommands, PassJoined, pass_commands, snapped};
 use crate::drag::{Drag, LiveSetting};
@@ -1779,6 +1780,14 @@ impl Session {
 
     pub fn set_toolbar_hidden(&mut self, hidden: Vec<ToolbarItem>) -> bool {
         self.set_outside_undo(|project| project.set_toolbar_hidden(hidden))
+    }
+
+    pub fn set_track_heads(&mut self, heads: TrackHeads) -> bool {
+        self.set_outside_undo(|project| project.set_track_heads(heads))
+    }
+
+    pub fn set_layout(&mut self, layout: Layout) -> bool {
+        self.set_outside_undo(|project| project.set_layout(layout))
     }
 
     fn set_outside_undo(&mut self, set: impl FnOnce(&mut Project) -> bool) -> bool {

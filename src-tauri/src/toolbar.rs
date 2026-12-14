@@ -1,10 +1,9 @@
-use saw_core::{Project, Session, ToolbarItem};
+use saw_core::ToolbarItem;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
-use tauri::{AppHandle, Emitter, Manager, Wry};
+use tauri::{AppHandle, Emitter, Wry};
 
-use crate::menus;
-use crate::settings::{SettingChange, keep_setting, settings_file, settings_in};
-use crate::{AppState, ProjectView, lock, with_the_switch_of};
+use crate::layouts::kept_as_last_used;
+use crate::{AppState, ProjectView, lock, menus};
 
 pub(crate) const MENU_ID: &str = "customizeToolbar";
 const MENU_TEXT: &str = "Customize Toolbar\u{2026}";
@@ -26,27 +25,6 @@ pub(crate) fn customize_toolbar_chosen(app: &AppHandle) {
     }
 }
 
-pub(crate) fn hiding(mut project: Project, hidden: &[ToolbarItem]) -> Project {
-    project.set_toolbar_hidden(hidden.to_vec());
-    project
-}
-
-pub(crate) fn with_the_toolbar_of(last: &Session, project: Project) -> Project {
-    hiding(project, last.project().toolbar_hidden())
-}
-
-fn kept_on_disk(app: &AppHandle) -> Vec<ToolbarItem> {
-    settings_file(app).map_or_else(Vec::new, |file| settings_in(&file).toolbar_hidden)
-}
-
-pub(crate) fn start_as_kept(app: &AppHandle, launch: Project) {
-    let state = app.state::<AppState>();
-    match lock(&state.session, "session") {
-        Ok(mut session) => *session = with_the_switch_of(&session, Session::new(hiding(launch, &kept_on_disk(app)))),
-        Err(error) => eprintln!("warning: the toolbar last used could not be shown: {error}"),
-    }
-}
-
 pub(crate) fn toolbar_hidden_set(state: &AppState, hidden: Vec<ToolbarItem>) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
     session.set_toolbar_hidden(hidden);
@@ -55,15 +33,7 @@ pub(crate) fn toolbar_hidden_set(state: &AppState, hidden: Vec<ToolbarItem>) -> 
 
 #[tauri::command]
 pub(crate) fn set_toolbar_hidden(app: AppHandle, state: tauri::State<'_, AppState>, hidden: Vec<ToolbarItem>) -> Result<ProjectView, String> {
-    let view = toolbar_hidden_set(&state, hidden.clone())?;
-    keep_as_last_used(&app, hidden);
-    Ok(view)
-}
-
-pub(crate) fn keep_as_last_used(app: &AppHandle, hidden: Vec<ToolbarItem>) {
-    if let Err(error) = keep_setting(app, SettingChange::ToolbarHidden(hidden)) {
-        eprintln!("warning: a new project will not start with this toolbar: {error}");
-    }
+    kept_as_last_used(&app, &state, toolbar_hidden_set(&state, hidden))
 }
 
 #[cfg(test)]

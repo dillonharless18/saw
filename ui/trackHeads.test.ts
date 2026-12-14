@@ -13,12 +13,12 @@ describe("track heads", () => {
 
   it("tells Claude which parts each head shows and hides", () => {
     expect(trackHeadsAskedInWords(NOTHING_ASKED)).toBeNull();
-    expect(trackHeadsAskedInWords({ ...NOTHING_ASKED, pan: false })).toBe("Each track head hides its pan knob, kept for SAW as a whole and not an undo step");
+    expect(trackHeadsAskedInWords({ ...NOTHING_ASKED, pan: false })).toBe("Each track head hides its pan knob, saved with the project and not an undo step");
     expect(trackHeadsAskedInWords({ pan: false, send: false, notesBehind: true })).toBe(
-      "Each track head shows its notes-behind switches and hides its pan knob and reverb send knob, kept for SAW as a whole and not an undo step",
+      "Each track head shows its notes-behind switches and hides its pan knob and reverb send knob, saved with the project and not an undo step",
     );
     expect(trackHeadsAskedInWords({ pan: true, send: true, notesBehind: true })).toBe(
-      "Each track head shows its pan knob, reverb send knob and notes-behind switches, kept for SAW as a whole and not an undo step",
+      "Each track head shows its pan knob, reverb send knob and notes-behind switches, saved with the project and not an undo step",
     );
   });
 });

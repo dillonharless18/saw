@@ -237,6 +237,12 @@ function RecordInputControls({
   );
 }
 
+const inputZoneHasControls = (whole: ProjectView, shownTrack: TrackId | null, onDrumTrack: boolean, onToolbar: (item: ToolbarItem) => boolean) =>
+  onToolbar("record_snap") ||
+  (takesARecordInput(whole, shownTrack, onDrumTrack) && (onToolbar("record_input") || (onToolbar("key_snap") && whole.recordInput === "voice")));
+
+const isTextEntry = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+
 const countsIn = (whole: ProjectView | null) => whole?.countInOn ?? true;
 
 const clipNamed = (whole: ProjectView | null, trackId: TrackId, clipId: ClipId) =>
@@ -1078,8 +1084,19 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   );
 
   const setGrid = useCallback((ticks: number) => showSetting(bridge.setGrid(ticks), GRID_NOT_CHANGED), [bridge, showSetting]);
-  const toolbarHidden = whole?.toolbarHidden ?? NONE_HIDDEN;
-  const setToolbarHidden = useCallback((hidden: ToolbarHidden) => showSetting(bridge.setToolbarHidden(hidden), TOOLBAR_NOT_CHANGED), [bridge, showSetting]);
+  const [toolbarAsked, setToolbarAsked] = useState<{ hidden: ToolbarHidden; asking: number } | null>(null);
+  const toolbarAsking = useRef(0);
+  const toolbarHidden = toolbarAsked?.hidden ?? whole?.toolbarHidden ?? NONE_HIDDEN;
+  const setToolbarHidden = useCallback(
+    (hidden: ToolbarHidden) => {
+      const asking = ++toolbarAsking.current;
+      setToolbarAsked({ hidden, asking });
+      return showSetting(bridge.setToolbarHidden(hidden), TOOLBAR_NOT_CHANGED).finally(() =>
+        setToolbarAsked((asked) => (asked?.asking === asking ? null : asked)),
+      );
+    },
+    [bridge, showSetting],
+  );
   const onToolbar = (item: ToolbarItem) => shows(toolbarHidden, item);
 
   const proposedTracks = proposedTracksOf(whole);
@@ -1480,6 +1497,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   openSettings.current = () => {
     if (inSettings || !dialogIsUp) setSettingsRaised((raised) => (raised ?? 0) + 1);
   };
+  useEffect(() => {
+    if (dialogIsUp) setToolbarMenuAt(null);
+  }, [dialogIsUp]);
   openCustomizeToolbar.current = () => {
     if (!dialogIsUp && whole) setCustomizing(true);
   };
@@ -1490,7 +1510,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         className="toolbar"
         inert={dialogIsUp}
         onContextMenu={(event) => {
-          if (!whole) return;
+          if (!whole || isTextEntry(event.target)) return;
           event.preventDefault();
           setToolbarMenuAt({ x: event.clientX, y: event.clientY });
         }}
@@ -1508,7 +1528,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
                   {onToolbar("count_in") && <ToolbarSwitch words={COUNT_IN_WORDS} on={whole.countInOn} onToggle={toggleCountIn} />}
                 </ToolbarZone>
               )}
-              {zoneShown(toolbarHidden, "Input") && (
+              {inputZoneHasControls(whole, shownTrack, onDrumTrack, onToolbar) && (
                 <ToolbarZone name="Input">
                   <RecordInputControls
                     bridge={bridge}

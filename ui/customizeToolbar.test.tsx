@@ -162,3 +162,45 @@ describe("a hidden control", () => {
     expect(checkbox("Cycle").checked).toBe(true);
   });
 });
+
+describe("the toolbar's edges", () => {
+  it("keeps two quick changes, the second building on the first before the project answers", async () => {
+    const { bridge, user } = await openFromTheViewMenu();
+    const answers: (() => void)[] = [];
+    const answered = bridge.setToolbarHidden.bind(bridge);
+    bridge.setToolbarHidden = (hidden) => new Promise((resolve) => answers.push(() => resolve(answered(hidden))));
+
+    await user.click(checkbox("Cycle"));
+    await user.click(checkbox("Tempo"));
+    for (const answer of answers) answer();
+
+    expect(bridge.toolbarHiddenCalls).toEqual([["cycle"], ["cycle", "tempo"]]);
+    await waitFor(() => expect(checkbox("Cycle").checked).toBe(false));
+    expect(checkbox("Tempo").checked).toBe(false);
+  });
+
+  it("leaves the Input zone out when all it would show is Snap to key while recording from the keyboard", async () => {
+    await renderApp({ ...project, recordInput: "keys", toolbarHidden: ["record_input", "record_snap"] });
+
+    expect(zoneNamed("Input")).toBeNull();
+  });
+
+  it("leaves a text field's own right-click alone", async () => {
+    await renderApp();
+
+    fireEvent.contextMenu(within(screen.getByRole("group", { name: "Project" })).getByLabelText("Tempo"));
+
+    expect(screen.queryByRole("menu", { name: "Toolbar" })).toBeNull();
+  });
+
+  it("does not bring the right-click menu back after a dialog it was under closes", async () => {
+    const { bridge, user } = await renderApp();
+    fireEvent.contextMenu(toolbar(), { clientX: 40, clientY: 20 });
+    await screen.findByRole("menu", { name: "Toolbar" });
+
+    act(() => bridge.chooseSettingsFromMenu());
+    await user.click(within(await screen.findByRole("dialog", { name: "Settings" })).getByRole("button", { name: "Done" }));
+
+    expect(screen.queryByRole("menu", { name: "Toolbar" })).toBeNull();
+  });
+});

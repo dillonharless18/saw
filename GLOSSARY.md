@@ -74,6 +74,10 @@ _Avoid_: Patch, preset
 The window of a track's **Sound settings**, which SAW draws itself: a slider for each setting with Default beside it, a Wave menu, and Back to default for the whole sound. It opens from the track's sound name button, or from Edit sound under the sound menu in the Sound menus way, as a plugin track's name opens its **Plugin window**. It floats inside SAW's window, one at a time, and leaves the rest of SAW in reach (ADR 51). A slider drag is heard as it moves and is one undo step. The code calls it `SoundSettingsWindow`.
 _Avoid_: Patch editor, sound editor
 
+**Customize Toolbar**:
+View ▸ Customize Toolbar…, also on a right-click of the toolbar: a sheet inside SAW's window with a checkbox for each toolbar control that may be hidden, grouped by zone, and Restore Defaults. A hidden control leaves the toolbar; the rest keep their zones and order, and a zone with every control hidden is left out. Play, Record and the status are always shown. A hidden control's key still works, since the keys belong to the window. The hidden controls are saved with the project (`toolbar_hidden`), and a change marks it Edited without an undo step. A new project starts with the toolbar last used: the one in the window, or at launch the list kept in `settings.json` as `toolbarHidden`, the one project setting that file also remembers. The code calls each control a `ToolbarItem`.
+_Avoid_: Layout (a saved set of choices, settings 05), control bar
+
 **Settings window**:
 The window for settings that belong to SAW as a whole, not to a project: SAW ▸ Settings… (⌘,), with panes General, Sound, Appearance, Claude and AI Apps. Settings that belong to a project stay in the toolbar. It is drawn inside SAW's window, one at a time, and the song's keys wait while it is open (ADR 53). The settings are kept in `settings.json` in SAW's own folder. The code calls it `SettingsWindow` and each change a `SettingChange`.
 _Avoid_: Preferences, app settings dialog

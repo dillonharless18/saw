@@ -56,10 +56,14 @@ pub(crate) fn toolbar_hidden_set(state: &AppState, hidden: Vec<ToolbarItem>) -> 
 #[tauri::command]
 pub(crate) fn set_toolbar_hidden(app: AppHandle, state: tauri::State<'_, AppState>, hidden: Vec<ToolbarItem>) -> Result<ProjectView, String> {
     let view = toolbar_hidden_set(&state, hidden.clone())?;
-    if let Err(error) = keep_setting(&app, SettingChange::ToolbarHidden(hidden)) {
+    keep_as_last_used(&app, hidden);
+    Ok(view)
+}
+
+pub(crate) fn keep_as_last_used(app: &AppHandle, hidden: Vec<ToolbarItem>) {
+    if let Err(error) = keep_setting(app, SettingChange::ToolbarHidden(hidden)) {
         eprintln!("warning: a new project will not start with this toolbar: {error}");
     }
-    Ok(view)
 }
 
 #[cfg(test)]

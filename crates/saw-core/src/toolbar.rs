@@ -89,7 +89,7 @@ pub fn toolbar_items_known_in(kept: &serde_json::Value) -> Vec<ToolbarItem> {
     in_toolbar_order(names.iter().filter_map(|name| name.as_str().and_then(ToolbarItem::named)).collect())
 }
 
-pub(crate) fn known_items_only<'de, D: Deserializer<'de>>(kept: D) -> Result<Vec<ToolbarItem>, D::Error> {
+pub fn known_items_only<'de, D: Deserializer<'de>>(kept: D) -> Result<Vec<ToolbarItem>, D::Error> {
     Ok(toolbar_items_known_in(&serde_json::Value::deserialize(kept)?))
 }
 

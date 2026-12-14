@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use saw_core::{
-    Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Grid, HandStep, ToolbarItem, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, CountInSwitch, Lyric, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
-    TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, Which, WhySetAside,
+    Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Grid, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, CountInSwitch, Lyric, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
+    TimeSignature, TimelineNote, ToolbarItem, Track, TrackId, TrackSetting, Variation, Which, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
 use saw_engine::{AudioPool, DefaultMic, EngineHandle, Keyboards, KeysShowing, Sent, Sequence, audio_regions};

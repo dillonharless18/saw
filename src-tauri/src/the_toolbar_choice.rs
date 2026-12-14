@@ -1,5 +1,6 @@
 use saw_core::{Project, Session, TimeSignature, ToolbarItem};
 
+use crate::made_new;
 use crate::testing::{app_state_on_an_engine, page_json};
 use crate::toolbar::{toolbar_hidden_set, with_the_toolbar_of};
 
@@ -44,9 +45,12 @@ fn a_new_project_starts_with_the_toolbar_of_the_project_it_replaces_and_not_edit
 }
 
 #[test]
-fn the_page_names_each_control_as_the_core_does() {
-    let hidden: Vec<ToolbarItem> = serde_json::from_value(serde_json::json!(["count_in", "midi_keyboard"])).unwrap();
+fn new_and_new_from_demo_keep_the_toolbar_in_the_window_and_are_not_edited() {
+    let (state, _processor) = app_state_on_an_engine(a_new_project(), SAMPLE_RATE);
+    toolbar_hidden_set(&state, vec![ToolbarItem::Cycle]).unwrap();
 
-    assert_eq!(hidden, [ToolbarItem::CountIn, ToolbarItem::MidiKeyboard]);
-    assert!(serde_json::from_value::<Vec<ToolbarItem>>(serde_json::json!(["play"])).is_err(), "Play cannot be hidden");
+    let view = page_json(made_new(&state, Project::demo()).unwrap());
+
+    assert_eq!(view["toolbarHidden"], serde_json::json!(["cycle"]));
+    assert_eq!(view["unsaved"], false);
 }

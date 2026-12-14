@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_core::{ClickSound, ToolbarItem, toolbar_items_known_in};
+use saw_core::{ClickSound, ToolbarItem};
 use serde::{Deserialize, Deserializer, Serialize};
 use tauri::AppHandle;
 
@@ -31,12 +31,8 @@ pub(crate) struct AppSettings {
     pub(crate) track_heads: TrackHeads,
     #[serde(default, deserialize_with = "theme_or_system")]
     pub(crate) theme: Theme,
-    #[serde(default, deserialize_with = "toolbar_or_none_hidden")]
+    #[serde(default, deserialize_with = "saw_core::known_items_only")]
     pub(crate) toolbar_hidden: Vec<ToolbarItem>,
-}
-
-fn toolbar_or_none_hidden<'de, D: Deserializer<'de>>(kept: D) -> Result<Vec<ToolbarItem>, D::Error> {
-    Ok(toolbar_items_known_in(&serde_json::Value::deserialize(kept)?))
 }
 
 fn theme_or_system<'de, D: Deserializer<'de>>(kept: D) -> Result<Theme, D::Error> {

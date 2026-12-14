@@ -8,7 +8,6 @@ use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::base64;
-use crate::toolbar::known_items_only;
 use crate::clock::FrameClock;
 use crate::commands::{clip_lengths, looped_clip_shorter_than_a_beat};
 use crate::sound_settings::tweak_kept;
@@ -83,7 +82,7 @@ struct ProjectFile {
     sound_menus: bool,
     #[serde(default, skip_serializing_if = "is_a_sixteenth")]
     grid: Grid,
-    #[serde(default, deserialize_with = "known_items_only", skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, deserialize_with = "crate::toolbar::known_items_only", skip_serializing_if = "Vec::is_empty")]
     toolbar_hidden: Vec<ToolbarItem>,
     #[serde(default, skip_serializing_if = "records_keys")]
     record_input: RecordInput,

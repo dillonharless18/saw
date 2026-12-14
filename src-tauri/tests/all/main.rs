@@ -26,5 +26,7 @@ mod helper_prints;
 #[cfg(target_os = "macos")]
 mod helper_start_deadline;
 #[cfg(target_os = "macos")]
+mod heavy_plugin_windows;
+#[cfg(target_os = "macos")]
 mod plugin_tracks;
 mod plugin_windows;

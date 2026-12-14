@@ -1,12 +1,13 @@
 use std::f32::consts::TAU;
 use std::io::{self, Write};
-use std::sync::{Mutex, PoisonError};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
 use crate::host::Format;
 use crate::keys::{KeyDown, Pressed, SPACE_KEY_CODE, sent_to_saw};
-use crate::plugin::{Frame, NoteAt, NoteEvent, Parameter, Plugin, Preset, Refused, Setup, preset_numbered};
+use crate::plugin::{Alongside, Frame, NoteAt, NoteEvent, Parameter, Plugin, Preset, Refused, Setup, preset_numbered};
 use crate::steps::Edit;
 
 pub const FORMAT: Format = Format {
@@ -30,6 +31,11 @@ const CHATTY: &str = "chatty";
 const SOUNDS: &str = "sounds";
 const TYPIST: &str = "typist";
 const PROGRAMS: &str = "programs";
+const HEAVY: &str = "heavy";
+pub const HEAVY_WINDOW_TAKES: Duration = Duration::from_millis(300);
+pub const HEAVY_STATE_TAKES: Duration = Duration::from_millis(300);
+pub const HEAVY_STATE_BYTES: usize = 1 << 20;
+const LEVEL_BYTES: usize = 4;
 const PROGRAMS_LISTED: [(&str, f32); 3] = [("Rhodes", FULL_LEVEL), ("Wurli", 0.5), ("Clav", 0.25)];
 const PROGRAM_PARAMETER: u32 = 0;
 const S_KEY_CODE: u16 = 1;
@@ -69,11 +75,12 @@ fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
         SOUNDS => Ok(Box::new(Sounds { tone: Tone::new(setup), picked: 0, edits: Vec::new() })),
         TYPIST => Ok(Box::new(Typist { tone: Tone::new(setup) })),
         PROGRAMS => Ok(Box::new(Programs { tone: Tone::new(setup), picked: 0 })),
+        HEAVY => Ok(Box::new(Heavy::new(setup))),
         _ => Err(Refused(format!("the fake format has only {}, not {name:?}", quoted_and_joined(&NAMES)))),
     }
 }
 
-const NAMES: [&str; 14] = [TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY, SOUNDS, TYPIST, PROGRAMS];
+const NAMES: [&str; 15] = [TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY, SOUNDS, TYPIST, PROGRAMS, HEAVY];
 
 fn quoted_and_joined(names: &[&str]) -> String {
     let quoted: Vec<String> = names.iter().map(|name| format!("{name:?}")).collect();
@@ -348,6 +355,87 @@ impl Plugin for Knob {
 
     fn open_window(&mut self, _title: &str) -> Result<(), Refused> {
         self.tone.level *= A_TURN_OF_THE_KNOB;
+        self.edits.extend([Edit::Began, Edit::Changed, Edit::Ended]);
+        Ok(())
+    }
+
+    fn edits(&mut self) -> Vec<Edit> {
+        std::mem::take(&mut self.edits)
+    }
+}
+
+struct Heavy {
+    tone: Tone,
+    level: Arc<AtomicU32>,
+    alongside: Option<HeavyAlongside>,
+}
+
+struct HeavyAlongside {
+    level: Arc<AtomicU32>,
+    edits: Vec<Edit>,
+}
+
+fn level_in(level: &AtomicU32) -> f32 {
+    f32::from_bits(level.load(Ordering::Acquire))
+}
+
+fn heavy_state(level: f32) -> Vec<u8> {
+    thread::sleep(HEAVY_STATE_TAKES);
+    let mut state = vec![0; HEAVY_STATE_BYTES];
+    state[..LEVEL_BYTES].copy_from_slice(&level.to_le_bytes());
+    state
+}
+
+impl Heavy {
+    fn new(setup: Setup) -> Heavy {
+        let level = Arc::new(AtomicU32::new(FULL_LEVEL.to_bits()));
+        let alongside = HeavyAlongside { level: Arc::clone(&level), edits: Vec::new() };
+        Heavy { tone: Tone::new(setup), level, alongside: Some(alongside) }
+    }
+}
+
+impl Plugin for Heavy {
+    fn render(&mut self, notes: &[NoteAt], out: &mut [Frame]) {
+        self.tone.level = level_in(&self.level);
+        self.tone.render(notes, out);
+    }
+
+    fn state(&self) -> Result<Vec<u8>, Refused> {
+        Ok(heavy_state(level_in(&self.level)))
+    }
+
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
+        let level = level_from(state.get(..LEVEL_BYTES).unwrap_or(state))?;
+        self.level.store(level.to_bits(), Ordering::Release);
+        Ok(())
+    }
+
+    fn latency_frames(&self) -> u32 {
+        0
+    }
+
+    fn tail_frames(&self) -> u32 {
+        0
+    }
+
+    fn reset(&mut self) {
+        self.tone.reset();
+    }
+
+    fn alongside(&mut self) -> Option<Box<dyn Alongside>> {
+        self.alongside.take().map(|alongside| Box::new(alongside) as Box<dyn Alongside>)
+    }
+}
+
+impl Alongside for HeavyAlongside {
+    fn state(&self) -> Result<Vec<u8>, Refused> {
+        Ok(heavy_state(level_in(&self.level)))
+    }
+
+    fn open_window(&mut self, _title: &str) -> Result<(), Refused> {
+        thread::sleep(HEAVY_WINDOW_TAKES);
+        let turned = level_in(&self.level) * A_TURN_OF_THE_KNOB;
+        self.level.store(turned.to_bits(), Ordering::Release);
         self.edits.extend([Edit::Began, Edit::Changed, Edit::Ended]);
         Ok(())
     }

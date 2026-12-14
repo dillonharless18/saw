@@ -1,6 +1,7 @@
 mod audio_in;
 mod codes;
 mod finding;
+mod instance;
 mod listening;
 mod parameters;
 mod presets;

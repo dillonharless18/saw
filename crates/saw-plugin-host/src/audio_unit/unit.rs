@@ -2,12 +2,13 @@ use std::ffi::c_void;
 use std::mem::{size_of, zeroed};
 use std::ptr::{NonNull, null_mut};
 use std::slice;
+use std::sync::Arc;
 
 use objc2_audio_toolbox::{
-    AURenderCallbackStruct, AudioComponentDescription, AudioComponentFindNext, AudioComponentInstanceDispose,
+    AURenderCallbackStruct, AudioComponentDescription, AudioComponentFindNext,
     AudioComponentInstanceNew, AudioUnit, AudioUnitInitialize,
     AudioUnitPropertyID, AudioUnitRender, AudioUnitRenderActionFlags, AudioUnitReset,
-    AudioUnitScope, AudioUnitSetParameter, AudioUnitSetProperty, AudioUnitUninitialize,
+    AudioUnitScope, AudioUnitSetParameter, AudioUnitSetProperty,
     MusicDeviceMIDIEvent, kAudioUnitProperty_ClassInfo, kAudioUnitProperty_Latency,
     kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitProperty_SetRenderCallback, kAudioUnitProperty_StreamFormat,
     kAudioUnitProperty_TailTime, kAudioUnitScope_Global, kAudioUnitScope_Input,
@@ -26,13 +27,13 @@ use objc2_core_foundation::{
 use super::audio_in::{AudioIn, give_audio_in};
 use super::codes::{ComponentCodes, codes_of, frames_of, interleave, midi_of, offset_within, program_change_of};
 use super::finding::kind_of;
-use super::listening::{Listening, turned};
+use super::instance::Instance;
+use super::listening::turned;
 use super::parameters::parameters;
 use super::presets::{factory_presets, picked, present_preset};
 use super::property::read;
-use super::window::Window;
 use crate::found::PluginKind;
-use crate::plugin::{Frame, NoteAt, Parameter, Plugin, Preset, Refused, Setup, preset_numbered};
+use crate::plugin::{Alongside, Frame, NoteAt, Parameter, Plugin, Preset, Refused, Setup, preset_numbered};
 use crate::steps::Edit;
 
 type OsStatus = i32;
@@ -55,6 +56,7 @@ struct StereoBufferList {
 }
 
 pub struct AudioUnitPlugin {
+    instance: Arc<Instance>,
     unit: AudioUnit,
     sample_rate: u32,
     most_frames: usize,
@@ -64,10 +66,9 @@ pub struct AudioUnitPlugin {
     audio_in: NonNull<AudioIn>,
     takes_audio_in: bool,
     sample_time: f64,
-    initialised: bool,
-    listening: Option<Listening>,
-    window: Option<Window>,
 }
+
+struct AudioUnitAlongside(Arc<Instance>);
 
 unsafe impl Send for AudioUnitPlugin {}
 
@@ -165,7 +166,9 @@ impl AudioUnitPlugin {
             unsafe { AudioComponentInstanceNew(component, NonNull::from(&mut unit)) },
             "make an instance",
         )?;
+        let audio_in = NonNull::from(Box::leak(Box::new(AudioIn::holding(setup.most_frames_a_block))));
         let mut plugin = AudioUnitPlugin {
+            instance: Arc::new(Instance::new(unit, audio_in)),
             unit,
             sample_rate: setup.sample_rate,
             most_frames: setup.most_frames_a_block,
@@ -175,15 +178,12 @@ impl AudioUnitPlugin {
                 number_buffers: CHANNELS,
                 buffers: [empty_buffer(), empty_buffer()],
             },
-            audio_in: NonNull::from(Box::leak(Box::new(AudioIn::holding(setup.most_frames_a_block)))),
+            audio_in,
             takes_audio_in: kind_of(codes) == Some(PluginKind::Effect),
             sample_time: 0.0,
-            initialised: false,
-            listening: None,
-            window: None,
         };
         plugin.prepare()?;
-        plugin.listening = Listening::on_this_thread(plugin.unit);
+        plugin.instance.listened_to_on_this_thread();
         Ok(plugin)
     }
 
@@ -208,7 +208,7 @@ impl AudioUnitPlugin {
             "take blocks this long",
         )?;
         succeeded(unsafe { AudioUnitInitialize(self.unit) }, "initialise")?;
-        self.initialised = true;
+        self.instance.initialised();
         Ok(())
     }
 
@@ -326,17 +326,15 @@ impl Plugin for AudioUnitPlugin {
     }
 
     fn open_window(&mut self, title: &str) -> Result<(), Refused> {
-        match &self.window {
-            Some(window) => window.shown_again(),
-            None => {
-                self.window = Some(Window::opened(self.unit, title)?);
-                Ok(())
-            }
-        }
+        self.instance.open_window(title)
     }
 
     fn edits(&mut self) -> Vec<Edit> {
-        self.listening.as_ref().map(Listening::edits).unwrap_or_default()
+        self.instance.edits()
+    }
+
+    fn alongside(&mut self) -> Option<Box<dyn Alongside>> {
+        Some(Box::new(AudioUnitAlongside(Arc::clone(&self.instance))))
     }
 
     fn presets(&self) -> Vec<Preset> {
@@ -370,14 +368,16 @@ impl Plugin for AudioUnitPlugin {
     }
 }
 
-impl Drop for AudioUnitPlugin {
-    fn drop(&mut self) {
-        self.window = None;
-        self.listening = None;
-        if self.initialised {
-            let _an_ending_has_nothing_to_report = unsafe { AudioUnitUninitialize(self.unit) };
-        }
-        let _a_disposal_has_nothing_to_report = unsafe { AudioComponentInstanceDispose(self.unit) };
-        drop(unsafe { Box::from_raw(self.audio_in.as_ptr()) });
+impl Alongside for AudioUnitAlongside {
+    fn state(&self) -> Result<Vec<u8>, Refused> {
+        state_of(self.0.unit())
+    }
+
+    fn open_window(&mut self, title: &str) -> Result<(), Refused> {
+        self.0.open_window(title)
+    }
+
+    fn edits(&mut self) -> Vec<Edit> {
+        self.0.edits()
     }
 }

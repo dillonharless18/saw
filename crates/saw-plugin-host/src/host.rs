@@ -1,8 +1,9 @@
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use crate::keys::Pressed;
-use crate::plugin::{BlockTooLong, Frame, NoteAt, Plugin, Refused, Setup};
-use crate::steps::Steps;
+use crate::plugin::{Alongside, BlockTooLong, Frame, NoteAt, Plugin, Refused, Setup};
+use crate::steps::{Edit, Steps};
 
 const FORMAT_SEPARATOR: char = ':';
 
@@ -63,17 +64,30 @@ pub struct Edited {
     pub tail_frames: u32,
 }
 
+type Held = Arc<Mutex<Option<Box<dyn Plugin>>>>;
+
+#[derive(Clone)]
+pub struct Renderer {
+    plugin: Held,
+    most_frames_a_block: usize,
+}
+
 pub struct Host {
     formats: Vec<Format>,
     setup: Setup,
-    plugin: Option<Box<dyn Plugin>>,
+    renderer: Renderer,
+    alongside: Option<Box<dyn Alongside>>,
     steps: Steps,
     known: Vec<u8>,
     edited: Vec<Edited>,
 }
 
-fn state_or_empty(plugin: &dyn Plugin) -> Vec<u8> {
-    plugin.state().unwrap_or_default()
+fn held(plugin: &Held) -> MutexGuard<'_, Option<Box<dyn Plugin>>> {
+    plugin.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn no_plugin_loaded() -> Refused {
+    Refused("no plugin is loaded".to_string())
 }
 
 fn format_and_name<'id>(formats: &[Format], id: &'id str) -> Result<(Format, &'id str), Refused> {
@@ -87,22 +101,58 @@ fn format_and_name<'id>(formats: &[Format], id: &'id str) -> Result<(Format, &'i
     Ok((*format, name))
 }
 
+impl Renderer {
+    pub fn render(&self, notes: &[NoteAt], audio: &mut [Frame]) -> Result<(), BlockTooLong> {
+        let most = self.most_frames_a_block;
+        if audio.len() > most {
+            audio.fill(Frame::SILENCE);
+            return Err(BlockTooLong { frames: audio.len(), most });
+        }
+        match held(&self.plugin).as_mut() {
+            Some(plugin) => plugin.render(notes, audio),
+            None => audio.fill(Frame::SILENCE),
+        }
+        Ok(())
+    }
+
+    pub fn reset(&self) {
+        if let Some(plugin) = held(&self.plugin).as_mut() {
+            plugin.reset();
+        }
+    }
+
+    fn with_plugin<T>(&self, work: impl FnOnce(&mut dyn Plugin) -> T) -> Result<T, Refused> {
+        let mut plugin = held(&self.plugin);
+        let plugin = plugin.as_mut().ok_or_else(no_plugin_loaded)?;
+        Ok(work(plugin.as_mut()))
+    }
+
+    fn replaced_by(&self, plugin: Box<dyn Plugin>) -> Option<Box<dyn Plugin>> {
+        held(&self.plugin).replace(plugin)
+    }
+}
+
 impl Host {
     pub fn new(formats: impl IntoIterator<Item = Format>, setup: Setup) -> Host {
         Host {
             formats: formats.into_iter().collect(),
             setup,
-            plugin: None,
+            renderer: Renderer { plugin: Arc::new(Mutex::new(None)), most_frames_a_block: setup.most_frames_a_block },
+            alongside: None,
             steps: Steps::default(),
             known: Vec::new(),
             edited: Vec::new(),
         }
     }
 
+    pub fn renderer(&self) -> Renderer {
+        self.renderer.clone()
+    }
+
     pub fn tick(&mut self, now: Instant) {
-        let Some(plugin) = &mut self.plugin else { return };
+        let Ok(edits) = self.edits() else { return };
         let mut closed = false;
-        for edit in plugin.edits() {
+        for edit in edits {
             closed |= self.steps.heard(edit, now);
         }
         let quiet = self.steps.quiet_by(now);
@@ -115,17 +165,33 @@ impl Host {
         std::mem::take(&mut self.edited)
     }
 
-    fn step_closed(&mut self) {
-        let Some(plugin) = &self.plugin else { return };
-        let state = state_or_empty(plugin.as_ref());
-        if state != self.known {
-            self.known.clone_from(&state);
-            self.edited.push(Edited { state, latency_frames: plugin.latency_frames(), tail_frames: plugin.tail_frames() });
+    fn edits(&mut self) -> Result<Vec<Edit>, Refused> {
+        match &mut self.alongside {
+            Some(alongside) => Ok(alongside.edits()),
+            None => self.renderer.with_plugin(|plugin| plugin.edits()),
         }
     }
 
+    fn state(&self) -> Result<Vec<u8>, Refused> {
+        let state = match &self.alongside {
+            Some(alongside) => alongside.state(),
+            None => self.renderer.with_plugin(|plugin| plugin.state())?,
+        };
+        Ok(state.unwrap_or_default())
+    }
+
+    fn step_closed(&mut self) {
+        let Ok(state) = self.state() else { return };
+        if state == self.known {
+            return;
+        }
+        let Ok((latency_frames, tail_frames)) = self.renderer.with_plugin(|plugin| (plugin.latency_frames(), plugin.tail_frames())) else { return };
+        self.known.clone_from(&state);
+        self.edited.push(Edited { state, latency_frames, tail_frames });
+    }
+
     fn knowing_its_state(&mut self) {
-        self.known = self.plugin.as_deref().map(state_or_empty).unwrap_or_default();
+        self.known = self.state().unwrap_or_default();
         self.steps = Steps::default();
     }
 
@@ -134,61 +200,55 @@ impl Host {
     }
 
     pub fn render(&mut self, notes: &[NoteAt], audio: &mut [Frame]) -> Result<(), BlockTooLong> {
-        let most = self.setup.most_frames_a_block;
-        if audio.len() > most {
-            audio.fill(Frame::SILENCE);
-            return Err(BlockTooLong { frames: audio.len(), most });
-        }
-        match &mut self.plugin {
-            Some(plugin) => plugin.render(notes, audio),
-            None => audio.fill(Frame::SILENCE),
-        }
+        self.renderer.render(notes, audio)
+    }
+
+    fn loaded(&mut self, id: &str) -> Result<(), Refused> {
+        let (format, name) = format_and_name(&self.formats, id)?;
+        let mut plugin = (format.load)(name, self.setup)?;
+        self.alongside = plugin.alongside();
+        let _the_plugin_before_goes_outside_the_render_lock = self.renderer.replaced_by(plugin);
+        self.knowing_its_state();
         Ok(())
+    }
+
+    fn window_opened(&mut self, title: &str) -> Result<(), Refused> {
+        match &mut self.alongside {
+            Some(alongside) => alongside.open_window(title),
+            None => self.renderer.with_plugin(|plugin| plugin.open_window(title))?,
+        }
     }
 
     fn answered(&mut self, request: Request) -> Result<Reply, Refused> {
         match request {
             Request::Load { id } => {
-                let (format, name) = format_and_name(&self.formats, &id)?;
-                self.plugin = Some((format.load)(name, self.setup)?);
-                self.knowing_its_state();
+                self.loaded(&id)?;
                 Ok(Reply::Loaded)
             }
-            Request::GetState => Ok(Reply::State {
-                state: state_or_empty(self.loaded()?.as_ref()),
-            }),
+            Request::GetState => Ok(Reply::State { state: self.state()? }),
             Request::SetState { state } => {
-                self.loaded()?.set_state(&state)?;
+                self.renderer.with_plugin(|plugin| plugin.set_state(&state))??;
                 self.knowing_its_state();
                 Ok(Reply::StateSet)
             }
             Request::Reset => {
-                self.loaded()?.reset();
+                self.renderer.with_plugin(|plugin| plugin.reset())?;
                 Ok(Reply::Reset)
             }
             Request::Report => {
-                let plugin = self.loaded()?;
-                Ok(Reply::Report {
-                    latency_frames: plugin.latency_frames(),
-                    tail_frames: plugin.tail_frames(),
-                })
+                let (latency_frames, tail_frames) = self.renderer.with_plugin(|plugin| (plugin.latency_frames(), plugin.tail_frames()))?;
+                Ok(Reply::Report { latency_frames, tail_frames })
             }
             Request::OpenWindow { title } => {
-                self.loaded()?.open_window(&title)?;
+                self.window_opened(&title)?;
                 Ok(Reply::WindowOpened)
             }
             Request::Settle => {
-                self.loaded()?;
+                self.renderer.with_plugin(|_| ())?;
                 self.steps.settled();
                 self.step_closed();
                 Ok(Reply::Settled)
             }
         }
-    }
-
-    fn loaded(&mut self) -> Result<&mut Box<dyn Plugin>, Refused> {
-        self.plugin
-            .as_mut()
-            .ok_or_else(|| Refused("no plugin is loaded".to_string()))
     }
 }

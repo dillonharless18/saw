@@ -49,6 +49,13 @@ let go.
 - **Undo of a window edit gives the running plugin its state,** rather than
   restarting it, so its window stays open. Only if the plugin's latency or
   tail then differs from what the engine was told is it restarted.
+- **The window and the state read never hold the plugin's render** (ticket
+  19, the user's word 2026-12-14: no gap is acceptable). The helper's render
+  thread locks only the plugin's sound. A plugin hands the host an
+  `Alongside` at load, which reads its whole state, builds its window and
+  hears its edits while it renders on; Audio Units allow exactly that, as
+  every host relies on. A plugin with no `Alongside` (the test fakes) is
+  read under the render lock as before.
 
 ## Consequences
 
@@ -56,12 +63,13 @@ let go.
   `AudioUnitSetParameter` without notifying) makes no step until a save,
   quit or leave settles it; then its change is one step.
 - Reading a whole state can be large for a sampler; it happens once per
-  closed step, off the audio thread, but under the lock the helper's
-  render thread also takes, so a slow read can cost that track a slice.
+  closed step, off the audio thread and beside the render, so however slow
+  it is, the track plays on.
 - A plugin whose latency changes from its window is restarted, which
   closes its window.
-- A window is built while the helper holds its plugin, which the render
-  thread also needs, so opening one during playback can cost that track a
-  slice or a few while a plugin's view is made.
+- A window is built beside the render, so opening one during playback
+  costs that track no slice. Setting a state (undo, redo) and a reset
+  still take the render lock, so a plugin slow to take a state can still
+  cost its track a slice then.
 - An edit still on its way when undo gives a plugin its state back is
   dropped: undo wins, and the plugin and the project agree.

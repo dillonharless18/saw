@@ -20,6 +20,7 @@ mod fake_effect;
 mod fake_programs;
 mod fake_renders;
 mod fake_sounds;
+mod heavy_window;
 #[cfg(target_os = "macos")]
 mod host_seen;
 mod keys;

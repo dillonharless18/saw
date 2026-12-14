@@ -3,14 +3,13 @@ use std::fs::File;
 use std::io::{self, BufRead, BufWriter, Write};
 use std::os::fd::{AsFd, AsRawFd};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use super::answerer::{Answerer, Question};
 use super::region::{MOST_FRAMES, Region};
 use crate::app::launched_as_an_app;
-use crate::host::{Format, Host, Reply, Request};
+use crate::host::{Format, Host, Renderer, Reply};
 use crate::plugin::{Frame, Refused, Setup};
 use crate::keys::Pressed;
 use crate::wire::{edited_line, pressed_line, reply_line, request_from_line};
@@ -45,21 +44,16 @@ fn name_and_setup(args: &[String]) -> Result<(&str, Setup), Refused> {
     }
 }
 
-fn answered(host: &Mutex<Host>, question: Question<'_>, audio: &mut [Frame]) {
-    let mut host = held(host);
+fn answered(renderer: &Renderer, question: Question<'_>, audio: &mut [Frame]) {
     if question.reset_first {
-        host.answer(Request::Reset);
+        renderer.reset();
     }
-    let _a_block_within_the_most_is_never_too_long = host.render(question.notes, audio);
+    let _a_block_within_the_most_is_never_too_long = renderer.render(question.notes, audio);
 }
 
-fn held(host: &Mutex<Host>) -> MutexGuard<'_, Host> {
-    host.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-fn answer_line(host: &Mutex<Host>, line: &str) -> Reply {
+fn answer_line(host: &mut Host, line: &str) -> Reply {
     match request_from_line(line) {
-        Ok(request) => held(host).answer(request),
+        Ok(request) => host.answer(request),
         Err(refused) => Reply::from(refused),
     }
 }
@@ -76,8 +70,8 @@ fn lines_read_aside() -> Receiver<io::Result<String>> {
     lines
 }
 
-fn write_edits(host: &Mutex<Host>, out: &mut impl Write) -> io::Result<()> {
-    for edited in held(host).take_edited() {
+fn write_edits(host: &mut Host, out: &mut impl Write) -> io::Result<()> {
+    for edited in host.take_edited() {
         writeln!(out, "{}", edited_line(&edited))?;
     }
     Ok(())
@@ -91,8 +85,8 @@ fn not_launched(refused: Refused) -> io::Error {
     io::Error::other(refused.0)
 }
 
-fn answering_in_the_background(mut answerer: Answerer, host: Arc<Mutex<Host>>) {
-    thread::spawn(move || while answerer.answer_the_next(|question, audio| answered(&host, question, audio)).is_ok() {});
+fn answering_in_the_background(mut answerer: Answerer, renderer: Renderer) {
+    thread::spawn(move || while answerer.answer_the_next(|question, audio| answered(&renderer, question, audio)).is_ok() {});
 }
 
 fn said_ready(out: &mut impl Write) -> io::Result<()> {
@@ -100,7 +94,7 @@ fn said_ready(out: &mut impl Write) -> io::Result<()> {
     out.flush()
 }
 
-fn replied(host: &Mutex<Host>, line: &str, out: &mut impl Write) -> io::Result<()> {
+fn replied(host: &mut Host, line: &str, out: &mut impl Write) -> io::Result<()> {
     launched_as_an_app().map_err(not_launched)?;
     let reply = answer_line(host, line);
     write_edits(host, out)?;
@@ -111,10 +105,10 @@ fn write_presses(presses: &[Pressed], out: &mut impl Write) -> io::Result<()> {
     presses.iter().try_for_each(|pressed| writeln!(out, "{}", pressed_line(pressed)))
 }
 
-fn pumped(formats: &[Format], host: &Mutex<Host>, out: &mut impl Write) -> io::Result<()> {
+fn pumped(formats: &[Format], host: &mut Host, out: &mut impl Write) -> io::Result<()> {
     let presses: Vec<Pressed> = formats.iter().flat_map(|format| (format.pump)()).collect();
     write_presses(&presses, out)?;
-    held(host).tick(Instant::now());
+    host.tick(Instant::now());
     write_edits(host, out)?;
     out.flush()
 }
@@ -125,16 +119,16 @@ pub fn serve(formats: impl IntoIterator<Item = Format>, args: &[String]) -> io::
     launched_as_an_app().map_err(not_launched)?;
     let formats: Vec<Format> = formats.into_iter().collect();
     let answerer = Answerer::new(Region::open(name)?);
-    let host = Arc::new(Mutex::new(Host::new(formats.iter().copied(), setup)));
-    answering_in_the_background(answerer, Arc::clone(&host));
+    let mut host = Host::new(formats.iter().copied(), setup);
+    answering_in_the_background(answerer, host.renderer());
     said_ready(&mut replies)?;
     let lines = lines_read_aside();
     loop {
         match lines.recv_timeout(PUMPED_EVERY) {
-            Ok(line) => replied(&host, &line?, &mut replies)?,
+            Ok(line) => replied(&mut host, &line?, &mut replies)?,
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return Ok(()),
         }
-        pumped(&formats, &host, &mut replies)?;
+        pumped(&formats, &mut host, &mut replies)?;
     }
 }

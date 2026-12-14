@@ -97,6 +97,12 @@ impl fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
+pub trait Alongside: Send {
+    fn state(&self) -> Result<Vec<u8>, Refused>;
+    fn open_window(&mut self, title: &str) -> Result<(), Refused>;
+    fn edits(&mut self) -> Vec<Edit>;
+}
+
 pub trait Plugin: Send {
     fn render(&mut self, notes: &[NoteAt], audio: &mut [Frame]);
     fn state(&self) -> Result<Vec<u8>, Refused>;
@@ -111,6 +117,10 @@ pub trait Plugin: Send {
 
     fn edits(&mut self) -> Vec<Edit> {
         Vec::new()
+    }
+
+    fn alongside(&mut self) -> Option<Box<dyn Alongside>> {
+        None
     }
 
     fn presets(&self) -> Vec<Preset> {

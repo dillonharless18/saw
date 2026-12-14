@@ -1,6 +1,7 @@
 import type { ToolOutcome } from "../model/chat";
 import type { ToolCall } from "../model/provider";
 import type { ChatToolName } from "../model/tools";
+import { everyListedOperation } from "../model/toolRequests";
 
 type ToolInput = Record<string, unknown>;
 
@@ -62,7 +63,9 @@ function selectionCopied(input: ToolInput): string {
   return `the selected notes${input.to_track ? ` to ${input.to_track}` : ""} ${where}${timesOver(input)}`;
 }
 
-const TRACK_CHANGES: Record<string, Describe> = {
+const THE_TRACKS = step(CHANGING, "the tracks");
+
+const TRACK_CHANGES = everyListedOperation<Record<string, Describe>>("the chat's words for", "change_track", {
   add: (input) => step(ADDING, input.name ? `a track called ${input.name}` : `${withArticle(String(input.sound))} track`),
   duplicate: (input) => step(DUPLICATING, `${input.track}`),
   rename: (input) => step(RENAMING, `${input.track} to ${input.name}`),
@@ -72,12 +75,14 @@ const TRACK_CHANGES: Record<string, Describe> = {
   set_glide: (input) => step(SETTING, `the glide on ${input.track}`),
   set_pan: (input) => step(PANNING, `${input.track}`),
   set_send: (input) => step(SENDING, `${input.track} to the reverb`),
+  set_curve: () => THE_TRACKS,
+  change_point: () => THE_TRACKS,
   set_plugin: (input) => step(CHANGING, `the sound of ${input.track} to a plugin`),
   clear_plugin: (input) => step(CHANGING, `the sound of ${input.track} back to its built-in sound`),
   add_effect: (input) => step(ADDING, `an effect to ${input.track}`),
   remove_effect: (input) => step(REMOVING, `effect ${input.amount} from ${input.track}`),
   set_sound_settings: (input) => step(CHANGING, `the sound settings of ${input.track}`),
-};
+});
 
 const theClip = (input: ToolInput) => `the ${input.track} clip in bar ${input.bar}`;
 
@@ -89,16 +94,20 @@ function resizedTo(input: ToolInput): string {
   return barRange(input);
 }
 
-const CLIP_CHANGES: Record<string, Describe> = {
+const THE_CLIPS = step(CHANGING, "the clips");
+
+const CLIP_CHANGES = everyListedOperation<Record<string, Describe>>("the chat's words for", "change_clip", {
   split: (input) => step(SPLITTING, `the ${input.track} clip at bar ${input.bar}`),
   rename: (input) => step(RENAMING, `${theClip(input)} to ${input.name}`),
   delete: (input) => step(DELETING, theClip(input)),
   move: (input) => step(MOVING, `${theClip(input)} to bar ${input.to_bar}${onTrack(input)}`),
   duplicate: (input) => step(COPYING, `${theClip(input)} to ${input.to_bar ? `bar ${input.to_bar}` : "just after it"}`),
   resize: (input) => step(RESIZING, `${theClip(input)} to ${resizedTo(input)}`),
+  loop: () => THE_CLIPS,
+  unloop: () => THE_CLIPS,
   create: (input) => step(MAKING, `${withArticle(String(input.track))} clip over ${barRange(input)}`),
   import: (input) => step(IMPORTING, `audio at bar ${input.bar}${input.track ? ` onto ${input.track}` : ""}`),
-};
+});
 
 const byOperation =
   (table: Record<string, Describe>, otherwise: Step): Describe =>
@@ -124,8 +133,8 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
     input.target === "selection" ? step(CHANGING, "the selected notes") : step(CHANGING, `${input.track}, ${barRange(input)}`),
   copy_bars: (input) => step(COPYING, input.source === "selection" ? selectionCopied(input) : `${copiedFrom(input)} bar ${input.to_start_bar}${timesOver(input)}`),
   set_project: () => step(CHANGING, "the project"),
-  change_track: byOperation(TRACK_CHANGES, step(CHANGING, "the tracks")),
-  change_clip: byOperation(CLIP_CHANGES, step(CHANGING, "the clips")),
+  change_track: byOperation(TRACK_CHANGES, THE_TRACKS),
+  change_clip: byOperation(CLIP_CHANGES, THE_CLIPS),
   mix_track: (input) => step(SETTING, `how ${input.track} is heard`),
   set_view: () => THE_VIEW,
   set_notes_behind: () => THE_VIEW,

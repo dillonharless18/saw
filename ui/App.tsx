@@ -583,8 +583,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge],
   );
   useEffect(() => bridge.onPluginEdited(setWhole), [bridge]);
-  const pressedInAPlugin = useRef<(key: PluginKey) => void>(() => {});
-  useEffect(() => bridge.onPluginKey((key) => pressedInAPlugin.current(key)), [bridge]);
   useEffect(() => {
     let changedSince = false;
     const unsubscribe = bridge.onPluginsChanged((changed) => {
@@ -1315,6 +1313,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge, proposal],
   );
 
+  const pressedInAPlugin = useRef<(key: PluginKey) => void>(() => {});
+  useEffect(() => bridge.onPluginKey((key) => pressedInAPlugin.current(key)), [bridge]);
   useEffect(() => {
     const handlers: KeyHandlers = {
       stopClaude: () => chat.current?.stop(),

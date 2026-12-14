@@ -123,13 +123,22 @@ fn played_through(heard: impl Iterator<Item = HeardNote>, project_end: u64) -> V
     soundings
 }
 
-fn events_of<'a>(sounding: Sounding, channel: u8) -> [EdgeEvent<'a>; 2] {
-    let key = u7::new(sounding.pitch);
-    let on_channel = |message| TrackEventKind::Midi { channel: u4::new(channel), message };
-    [
-        (sounding.on, Edge::Strike, on_channel(MidiMessage::NoteOn { key, vel: u7::new(sounding.velocity) })),
-        (sounding.off, Edge::Release, on_channel(MidiMessage::NoteOff { key, vel: u7::new(RELEASE_VELOCITY) })),
-    ]
+fn events_of<'a>(sounding: Sounding, channel: u8) -> Vec<EdgeEvent<'a>> {
+    vec![strike(sounding, channel), release(sounding, channel)]
+}
+
+fn strike<'a>(sounding: Sounding, channel: u8) -> EdgeEvent<'a> {
+    let message = MidiMessage::NoteOn { key: u7::new(sounding.pitch), vel: u7::new(sounding.velocity) };
+    (sounding.on, Edge::Strike, on_channel(channel, message))
+}
+
+fn release<'a>(sounding: Sounding, channel: u8) -> EdgeEvent<'a> {
+    let message = MidiMessage::NoteOff { key: u7::new(sounding.pitch), vel: u7::new(RELEASE_VELOCITY) };
+    (sounding.off, Edge::Release, on_channel(channel, message))
+}
+
+fn on_channel<'a>(channel: u8, message: MidiMessage) -> TrackEventKind<'a> {
+    TrackEventKind::Midi { channel: u4::new(channel), message }
 }
 
 fn meta(message: MetaMessage<'_>) -> TrackEventKind<'_> {

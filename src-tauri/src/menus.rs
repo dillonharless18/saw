@@ -1,4 +1,4 @@
-use tauri::menu::{IsMenuItem, Menu, MenuItemKind, Submenu};
+use tauri::menu::{IsMenuItem, Menu, MenuItemKind, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Wry};
 
 pub(crate) const VIEW_MENU_TITLE: &str = "View";
@@ -24,4 +24,28 @@ pub(crate) fn insert_own_submenu(
     items: &[&dyn IsMenuItem<Wry>],
 ) -> tauri::Result<()> {
     menu.insert(&Submenu::with_items(app, title, true, items)?, position)
+}
+
+fn add_to_view_menu(
+    app: &AppHandle,
+    menu: &Menu<Wry>,
+    item: &dyn IsMenuItem<Wry>,
+    into_view: impl FnOnce(&Submenu<Wry>) -> tauri::Result<()>,
+) -> tauri::Result<()> {
+    match submenu_titled(menu, VIEW_MENU_TITLE)? {
+        Some(view) => into_view(&view),
+        None => insert_own_submenu(app, menu, VIEW_MENU_TITLE, VIEW_MENU_POSITION_AFTER_EDIT, &[item]),
+    }
+}
+
+pub(crate) fn append_to_view_menu(app: &AppHandle, menu: &Menu<Wry>, item: &dyn IsMenuItem<Wry>) -> tauri::Result<()> {
+    add_to_view_menu(app, menu, item, |view| view.append_items(&[&PredefinedMenuItem::separator(app)?, item]))
+}
+
+pub(crate) fn prepend_to_view_menu(app: &AppHandle, menu: &Menu<Wry>, item: &dyn IsMenuItem<Wry>) -> tauri::Result<()> {
+    add_to_view_menu(app, menu, item, |view| view.prepend_items(&[item, &PredefinedMenuItem::separator(app)?]))
+}
+
+pub(crate) fn view_menu(app: &AppHandle) -> Option<Submenu<Wry>> {
+    submenu_titled(&app.menu()?, VIEW_MENU_TITLE).ok()?
 }

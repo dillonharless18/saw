@@ -1,10 +1,10 @@
 use saw_core::TrackHeads;
 use serde::Serialize;
-use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, PredefinedMenuItem, Submenu};
+use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, Submenu};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
 use crate::layouts::kept_as_last_used;
-use crate::menus::{self, VIEW_MENU_POSITION_AFTER_EDIT, VIEW_MENU_TITLE};
+use crate::menus::{self, VIEW_MENU_TITLE};
 use crate::{AppState, ProjectView, lock};
 
 const TRACK_HEAD_CHOSEN: &str = "track-head-chosen";
@@ -49,14 +49,11 @@ pub(crate) fn add_track_heads_menu(app: &AppHandle, menu: &Menu<Wry>) -> tauri::
         .collect::<tauri::Result<Vec<_>>>()?;
     let as_items: Vec<&dyn IsMenuItem<Wry>> = items.iter().map(|item| item as &dyn IsMenuItem<Wry>).collect();
     let track_heads = Submenu::with_id_and_items(app, SUBMENU_ID, SUBMENU_TEXT, true, &as_items)?;
-    match menus::submenu_titled(menu, VIEW_MENU_TITLE)? {
-        Some(view) => view.prepend_items(&[&track_heads, &PredefinedMenuItem::separator(app)?]),
-        None => menus::insert_own_submenu(app, menu, VIEW_MENU_TITLE, VIEW_MENU_POSITION_AFTER_EDIT, &[&track_heads]),
-    }
+    menus::prepend_to_view_menu(app, menu, &track_heads)
 }
 
 fn check_item(app: &AppHandle, part_id: &str) -> Option<CheckMenuItem<Wry>> {
-    let view = menus::submenu_titled(&app.menu()?, VIEW_MENU_TITLE).ok()??;
+    let view = menus::view_menu(app)?;
     let track_heads = view.get(SUBMENU_ID)?.as_submenu()?.clone();
     track_heads.get(part_id)?.as_check_menuitem().cloned()
 }

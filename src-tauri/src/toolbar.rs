@@ -1,9 +1,9 @@
 use saw_core::ToolbarItem;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{Menu, MenuItem};
 use tauri::{AppHandle, Emitter, Wry};
 
 use crate::layouts::kept_as_last_used;
-use crate::menus::{self, VIEW_MENU_POSITION_AFTER_EDIT, VIEW_MENU_TITLE};
+use crate::menus::{self, VIEW_MENU_TITLE};
 use crate::{AppState, ProjectView, lock};
 
 pub(crate) const MENU_ID: &str = "customizeToolbar";
@@ -12,10 +12,7 @@ const OPEN_CUSTOMIZE_TOOLBAR: &str = "open-customize-toolbar";
 
 pub(crate) fn add_customize_toolbar_item(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
     let item = MenuItem::with_id(app, MENU_ID, MENU_TEXT, true, None::<&str>)?;
-    match menus::submenu_titled(menu, VIEW_MENU_TITLE)? {
-        Some(view) => view.append_items(&[&PredefinedMenuItem::separator(app)?, &item]),
-        None => menus::insert_own_submenu(app, menu, VIEW_MENU_TITLE, VIEW_MENU_POSITION_AFTER_EDIT, &[&item]),
-    }
+    menus::append_to_view_menu(app, menu, &item)
 }
 
 pub(crate) fn customize_toolbar_chosen(app: &AppHandle) {

@@ -4,7 +4,7 @@ use tauri::menu::{IsMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, 
 use tauri::{AppHandle, Emitter, Manager, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
-use crate::menus::{self, VIEW_MENU_POSITION_AFTER_EDIT, VIEW_MENU_TITLE};
+use crate::menus::{self, VIEW_MENU_TITLE};
 use crate::settings::{SettingChange, keep_setting, settings_file, settings_in};
 use crate::{AppState, ProjectView, lock, with_the_switch_of};
 
@@ -220,14 +220,11 @@ fn layout_items(app: &AppHandle, names: &[String]) -> tauri::Result<MenuItems> {
 pub(crate) fn add_layouts_menu(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
     let items = layout_items(app, &layout_names(&saved_on_disk(app)))?;
     let layouts = Submenu::with_id_and_items(app, SUBMENU_ID, SUBMENU_TEXT, true, &as_refs(&items))?;
-    match menus::submenu_titled(menu, VIEW_MENU_TITLE)? {
-        Some(view) => view.append_items(&[&PredefinedMenuItem::separator(app)?, &layouts]),
-        None => menus::insert_own_submenu(app, menu, VIEW_MENU_TITLE, VIEW_MENU_POSITION_AFTER_EDIT, &[&layouts]),
-    }
+    menus::append_to_view_menu(app, menu, &layouts)
 }
 
 fn layouts_submenu(app: &AppHandle) -> Option<Submenu<Wry>> {
-    let view = menus::submenu_titled(&app.menu()?, VIEW_MENU_TITLE).ok()??;
+    let view = menus::view_menu(app)?;
     view.get(SUBMENU_ID)?.as_submenu().cloned()
 }
 

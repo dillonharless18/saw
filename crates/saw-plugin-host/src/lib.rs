@@ -11,6 +11,7 @@ mod keys;
 #[cfg(target_os = "macos")]
 pub mod link;
 mod plugin;
+mod property_list;
 pub mod sounds;
 pub mod which_sound;
 mod steps;

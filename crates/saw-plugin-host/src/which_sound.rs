@@ -4,6 +4,7 @@ use std::ops::RangeInclusive;
 
 use crate::found::Found;
 use crate::plugin::{Frame, Parameter, Plugin, Preset, Refused};
+use crate::property_list::{ASCII_STRING, DATA, UTF16_STRING, layout, sized_object};
 use crate::sounds::{kind_words, named, yes_or_no};
 
 pub const PROGRAMS_TRIED: RangeInclusive<u8> = 0..=5;
@@ -14,20 +15,7 @@ const SHORTEST_PIECE: usize = 2;
 const LONGEST_PIECE_SHOWN: usize = 80;
 const MARKS_AROUND_A_NAME: [char; 7] = ['<', '>', '"', '=', '&', '{', '}'];
 const WORDS_FOR_A_SOUND: [&str; 7] = ["program", "preset", "patch", "sound", "instrument", "bank", "snapshot"];
-const BINARY_PROPERTY_LIST: &[u8] = b"bplist00";
-const TRAILER: usize = 32;
-const OFFSET_SIZE_AT: usize = 6;
-const OBJECT_COUNT_AT: usize = 8;
-const OFFSET_TABLE_AT: usize = 24;
-const TRAILER_NUMBER: usize = 8;
-const LENGTH_FOLLOWS: usize = 0x0f;
-const LOW_NIBBLE: u8 = 0x0f;
-const HIGH_NIBBLE_SHIFT: u8 = 4;
 const MOST_NESTED_LISTS: usize = 1;
-const INTEGER: u8 = 0x1;
-const DATA: u8 = 0x4;
-const ASCII_STRING: u8 = 0x5;
-const UTF16_STRING: u8 = 0x6;
 const FRAMES_TO_TAKE_A_PROGRAM_CHANGE: usize = 64;
 
 fn readable(character: char) -> bool {
@@ -109,23 +97,6 @@ fn text_nested(state: &[u8], nesting: usize) -> Vec<String> {
     walked.unwrap_or_else(|| scanned_text(state))
 }
 
-fn unsigned_at(bytes: &[u8], at: usize, size: usize) -> Option<usize> {
-    let field = bytes.get(at..at.checked_add(size)?)?;
-    (size <= size_of::<usize>()).then(|| field.iter().fold(0_usize, |value, byte| (value << 8) | usize::from(*byte)))
-}
-
-fn sized_object(bytes: &[u8], at: usize) -> Option<(u8, usize, usize)> {
-    let marker = *bytes.get(at)?;
-    let (kind, small_length) = (marker >> HIGH_NIBBLE_SHIFT, usize::from(marker & LOW_NIBBLE));
-    if small_length != LENGTH_FOLLOWS {
-        return Some((kind, small_length, at + 1));
-    }
-    let length_marker = *bytes.get(at + 1)?;
-    let size = 1_usize.checked_shl(u32::from(length_marker & LOW_NIBBLE))?;
-    (length_marker >> HIGH_NIBBLE_SHIFT == INTEGER).then_some(())?;
-    Some((kind, unsigned_at(bytes, at + 2, size)?, at + 2 + size))
-}
-
 fn object_text(bytes: &[u8], at: usize, nesting: usize) -> Option<Vec<String>> {
     let (kind, length, start) = sized_object(bytes, at)?;
     let span = |units: usize| bytes.get(start..start.checked_add(length.checked_mul(units)?)?);
@@ -141,15 +112,8 @@ fn object_text(bytes: &[u8], at: usize, nesting: usize) -> Option<Vec<String>> {
 }
 
 fn binary_property_list_text(bytes: &[u8], nesting: usize) -> Option<Vec<String>> {
-    bytes.starts_with(BINARY_PROPERTY_LIST).then_some(())?;
-    let trailer = bytes.get(bytes.len().checked_sub(TRAILER)?..)?;
-    let offset_size = usize::from(trailer[OFFSET_SIZE_AT]).max(1);
-    let objects = unsigned_at(trailer, OBJECT_COUNT_AT, TRAILER_NUMBER)?;
-    let table = unsigned_at(trailer, OFFSET_TABLE_AT, TRAILER_NUMBER)?;
-    (objects <= bytes.len()).then_some(())?;
     let mut text = Vec::new();
-    for object in 0..objects {
-        let at = unsigned_at(bytes, table.checked_add(object.checked_mul(offset_size)?)?, offset_size)?;
+    for at in layout(bytes)?.offsets {
         text.extend(object_text(bytes, at, nesting)?);
     }
     Some(text)

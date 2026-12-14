@@ -1021,7 +1021,7 @@ pub mod tool_input;
 mod transform;
 
 pub use audio_import::{AudioOnto, PickedAudio};
-pub use automation::{Automated, AutomationPoint, Curve, CurveEdit, CurveRefusal, MAX_AUTOMATION_POINTS, MAX_AUTOMATION_TICK, TrackAutomation, Which};
+pub use automation::{Automated, AutomationPoint, Curve, CurveEdit, CurveRefusal, MAX_AUTOMATION_POINTS, MAX_AUTOMATION_TICK, TrackAutomation, Which, ramp_value};
 pub use bars_and_beats::{BarsAndBeats, BeatRefused};
 pub use bring_back::{BringBackError, BroughtBack};
 pub use change::{Changed, KINDS_OF_CHANGE, KindCount, KindOfChange};

@@ -1,4 +1,4 @@
-use saw_core::Curve;
+use saw_core::{Curve, ramp_value};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct FramePoint {
@@ -36,8 +36,7 @@ impl FrameCurve {
 }
 
 fn ramped(from: FramePoint, to: FramePoint, frame: u64) -> f32 {
-    let along = (frame - from.frame) as f64 / (to.frame - from.frame) as f64;
-    (f64::from(from.value) + (f64::from(to.value) - f64::from(from.value)) * along) as f32
+    ramp_value(from.value, to.value, (frame - from.frame) as f64 / (to.frame - from.frame) as f64)
 }
 
 #[cfg(test)]

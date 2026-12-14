@@ -284,8 +284,11 @@ fn moved_by(point: AutomationPoint, by_ticks: i64, by_value: f32, of: Automated)
 }
 
 fn ramped(from: AutomationPoint, to: AutomationPoint, tick: u64) -> f32 {
-    let along = (tick - from.tick) as f64 / (to.tick - from.tick) as f64;
-    (f64::from(from.value) + (f64::from(to.value) - f64::from(from.value)) * along) as f32
+    ramp_value(from.value, to.value, (tick - from.tick) as f64 / (to.tick - from.tick) as f64)
+}
+
+pub fn ramp_value(from: f32, to: f32, along: f64) -> f32 {
+    (f64::from(from) + (f64::from(to) - f64::from(from)) * along) as f32
 }
 
 fn check_tick(tick: u64) -> Result<(), CurveRefusal> {

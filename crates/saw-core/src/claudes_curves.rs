@@ -19,7 +19,7 @@ pub enum CurveSetting {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BarPoint {
+pub struct PointAsked {
     pub bar: u32,
     pub value: i64,
 }
@@ -112,7 +112,7 @@ impl CurveSetting {
     }
 }
 
-pub fn curve_edit_asked(setting: CurveSetting, points: &[BarPoint], ticks_per_bar: u64) -> Result<CurveEdit, CurveAskRefusal> {
+pub fn curve_edit_asked(setting: CurveSetting, points: &[PointAsked], ticks_per_bar: u64) -> Result<CurveEdit, CurveAskRefusal> {
     if points.is_empty() {
         return Ok(CurveEdit::Clear);
     }
@@ -127,7 +127,7 @@ pub fn curve_edit_asked(setting: CurveSetting, points: &[BarPoint], ticks_per_ba
     Ok(CurveEdit::Write { points: points.collect::<Result<_, _>>()? })
 }
 
-fn check_bars(points: &[BarPoint]) -> Result<(), CurveAskRefusal> {
+fn check_bars(points: &[PointAsked]) -> Result<(), CurveAskRefusal> {
     if let Some(past) = points.iter().find(|point| !(1..=LAST_BAR_OF_A_CURVE).contains(&point.bar)) {
         return Err(CurveAskRefusal::PastReach { bar: past.bar });
     }
@@ -137,7 +137,7 @@ fn check_bars(points: &[BarPoint]) -> Result<(), CurveAskRefusal> {
     }
 }
 
-pub fn curve_card(setting: CurveSetting, track: &str, points: &[BarPoint], replaced: usize) -> String {
+pub fn curve_card(setting: CurveSetting, track: &str, points: &[PointAsked], replaced: usize) -> String {
     if points.is_empty() {
         return format!("Cleared the {}", setting.curve_of(track));
     }

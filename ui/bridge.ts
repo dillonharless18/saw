@@ -256,7 +256,7 @@ export type TrackChange =
   | { type: "setGlide"; track: string; ms: number }
   | { type: "setPan"; track: string; pan: number }
   | { type: "setSend"; track: string; send: number }
-  | { type: "setCurve"; track: string; setting: CurveSetting; points: BarPoint[] }
+  | { type: "setCurve"; track: string; setting: CurveSetting; points: PointAsked[] }
   | { type: "setPlugin"; track: string; plugin: string }
   | { type: "clearPlugin"; track: string }
   | { type: "addEffect"; track: string; plugin: string }
@@ -267,7 +267,7 @@ export const CURVE_SETTINGS = ["volume", "pan", "send", "master_volume"] as cons
 
 export type CurveSetting = (typeof CURVE_SETTINGS)[number];
 
-export interface BarPoint {
+export interface PointAsked {
   bar: number;
   value: number;
 }

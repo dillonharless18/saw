@@ -20,7 +20,7 @@ use crate::proposer::{Became, LastProposal, Proposer};
 use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
 use crate::notation::{AN_AUDIO_TRACK, SettingsInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
 use crate::{
-    AUDIO_WORD, Automated, BarPoint, Changed, ClipId, ClipPlacement, CurveAskRefusal, CurveSetting, Cycling, CountInSwitch, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Project, RegionError, RepeatsHeard, ReverbPart, SOUNDS, Sound,
+    AUDIO_WORD, Automated, PointAsked, Changed, ClipId, ClipPlacement, CurveAskRefusal, CurveSetting, Cycling, CountInSwitch, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Project, RegionError, RepeatsHeard, ReverbPart, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId, TrackKind,
     TrackSetting, Transform, TransformError, TransformTarget, curve_card, curve_edit_asked, points_a_write_replaces, track_name,
 };
@@ -1292,7 +1292,7 @@ pub enum TrackChange<'a> {
     SetGlide { track: &'a str, ms: u64 },
     SetPan { track: &'a str, pan: i8 },
     SetSend { track: &'a str, send: u8 },
-    SetCurve { track: &'a str, setting: CurveSetting, points: &'a [BarPoint] },
+    SetCurve { track: &'a str, setting: CurveSetting, points: &'a [PointAsked] },
     SetPlugin { track: &'a str, plugin: &'a str, found: &'a PluginsFound },
     ClearPlugin { track: &'a str, found: &'a PluginsFound },
     AddEffect { track: &'a str, effect: &'a str, found: &'a PluginsFound },
@@ -2316,7 +2316,7 @@ impl Session {
         })
     }
 
-    fn setting_curve(&self, name: &str, setting: CurveSetting, points: &[BarPoint]) -> Result<CardedStep, TrackChangeError> {
+    fn setting_curve(&self, name: &str, setting: CurveSetting, points: &[PointAsked]) -> Result<CardedStep, TrackChangeError> {
         let of = self.curve_asked_for(name, setting)?;
         let edit = curve_edit_asked(setting, points, self.project.time_signature().ticks_per_bar()).map_err(TrackChangeError::Curve)?;
         let replaced = self.project.curve(of).map_or(0, |curve| points_a_write_replaces(curve, &edit));

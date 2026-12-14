@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import type { BarPoint, CurveSetting } from "../bridge";
+import type { PointAsked, CurveSetting } from "../bridge";
 import type { ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
@@ -18,7 +18,7 @@ afterEach(cleanup);
 const BAR = project.ticksPerBar;
 const FIRST_STEP = 1;
 
-const curveCall = (id: string, track: string, setting: CurveSetting, points: BarPoint[]): ToolCall => ({
+const curveCall = (id: string, track: string, setting: CurveSetting, points: PointAsked[]): ToolCall => ({
   id,
   name: "change_track",
   input: { operation: "set_curve", track, name: "", sound: "none", amount: 0, setting, points },

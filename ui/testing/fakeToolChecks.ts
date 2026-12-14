@@ -1,4 +1,4 @@
-import { CURVE_SETTINGS, type BarPoint, type ClipChange, type CurveSetting, type MixChange, type NoteTransform, type ProjectSettings, type RecordInput, type TrackChange } from "../bridge";
+import { CURVE_SETTINGS, type PointAsked, type ClipChange, type CurveSetting, type MixChange, type NoteTransform, type ProjectSettings, type RecordInput, type TrackChange } from "../bridge";
 import {
   type Checked,
   FULL_VOLUME,
@@ -181,10 +181,10 @@ const isSend = (send: number) => send >= 0 && send <= MOST_SENT;
 
 const isCurveSetting = (value: unknown): value is CurveSetting => CURVE_SETTINGS.includes(value as CurveSetting);
 
-const isBarPoint = (value: unknown): value is BarPoint =>
-  typeof value === "object" && value !== null && isBarNumber((value as BarPoint).bar) && isWhole((value as BarPoint).value);
+const isPointAsked = (value: unknown): value is PointAsked =>
+  typeof value === "object" && value !== null && isBarNumber((value as PointAsked).bar) && isWhole((value as PointAsked).value);
 
-const isBarPoints = (value: unknown): value is BarPoint[] => Array.isArray(value) && value.every(isBarPoint);
+const arePointsAsked = (value: unknown): value is PointAsked[] => Array.isArray(value) && value.every(isPointAsked);
 
 const trackOperation = operationsChecking({
   track: isName,
@@ -192,7 +192,7 @@ const trackOperation = operationsChecking({
   sound: isName,
   amount: isWhole,
   setting: isCurveSetting,
-  points: isBarPoints,
+  points: arePointsAsked,
   plugin: isName,
   sound_settings: isName,
 });

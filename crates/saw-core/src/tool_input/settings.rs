@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::fields::{Fields, bar_number, name, number, refused_quoting, text, trimmed, whole, whole_from_one, whole_in, yes_or_no};
 use crate::notation::NOTE_NAMES;
-use crate::{AUDIO_WORD, BarPoint, ClipChange, CurveSetting, CycleAsked, Cycling, HARD_SIDE, Key, MOST_REVERB, MOST_SENT, KeyChange, MAX_GLIDE_MS, MixChange, PluginsFound, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
+use crate::{AUDIO_WORD, PointAsked, ClipChange, CurveSetting, CycleAsked, Cycling, HARD_SIDE, Key, MOST_REVERB, MOST_SENT, KeyChange, MAX_GLIDE_MS, MixChange, PluginsFound, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
 
 const NO_KEY: &str = "none";
 pub(super) const UNCHANGED: &str = "unchanged";
@@ -183,7 +183,7 @@ pub enum TrackChangeAsked {
     SetGlide { track: String, ms: u64 },
     SetPan { track: String, pan: i8 },
     SetSend { track: String, send: u8 },
-    SetCurve { track: String, setting: CurveSetting, points: Vec<BarPoint> },
+    SetCurve { track: String, setting: CurveSetting, points: Vec<PointAsked> },
     SetPlugin { track: String, plugin: String },
     ClearPlugin { track: String },
     AddEffect { track: String, plugin: String },
@@ -266,7 +266,7 @@ fn curve_asked(fields: Fields) -> Option<TrackChangeAsked> {
     Some(TrackChangeAsked::SetCurve {
         track: fields.optional("track", text)?.map(trimmed).unwrap_or_default(),
         setting: fields.needed("setting", curve_setting)?,
-        points: fields.needed("points", bar_points)?,
+        points: fields.needed("points", points_asked)?,
     })
 }
 
@@ -274,13 +274,13 @@ fn curve_setting(value: &serde_json::Value) -> Option<CurveSetting> {
     serde_json::from_value(value.clone()).ok()
 }
 
-fn bar_points(value: &serde_json::Value) -> Option<Vec<BarPoint>> {
-    value.as_array()?.iter().map(bar_point).collect()
+fn points_asked(value: &serde_json::Value) -> Option<Vec<PointAsked>> {
+    value.as_array()?.iter().map(point_asked).collect()
 }
 
-fn bar_point(value: &serde_json::Value) -> Option<BarPoint> {
+fn point_asked(value: &serde_json::Value) -> Option<PointAsked> {
     let point = Fields::of(value);
-    Some(BarPoint { bar: point.needed("bar", bar_number)?, value: point.needed("value", whole)? })
+    Some(PointAsked { bar: point.needed("bar", bar_number)?, value: point.needed("value", whole)? })
 }
 
 fn change_track_needs() -> String {

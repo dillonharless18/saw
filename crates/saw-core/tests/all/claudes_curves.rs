@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::open_proposal_on;
-use saw_core::{Automated, BarPoint, CurveSetting, Project, Session, Sound, TimeSignature, TrackChange, TrackId, TrackSetting};
+use saw_core::{Automated, PointAsked, CurveSetting, Project, Session, Sound, TimeSignature, TrackChange, TrackId, TrackSetting};
 
 const BAR: u64 = 3840;
 
@@ -18,11 +18,11 @@ fn strings_at_80() -> Band {
     Band { session, strings }
 }
 
-fn at(bar: u32, value: i64) -> BarPoint {
-    BarPoint { bar, value }
+fn at(bar: u32, value: i64) -> PointAsked {
+    PointAsked { bar, value }
 }
 
-fn set_curve<'a>(track: &'a str, setting: CurveSetting, points: &'a [BarPoint]) -> TrackChange<'a> {
+fn set_curve<'a>(track: &'a str, setting: CurveSetting, points: &'a [PointAsked]) -> TrackChange<'a> {
     TrackChange::SetCurve { track, setting, points }
 }
 
@@ -68,7 +68,7 @@ fn the_card_says_what_changed_in_words_and_undo_takes_it_back() {
 #[test]
 fn each_setting_has_its_own_words_on_the_card() {
     let mut band = strings_at_80();
-    let card = |s: &mut Session, track, setting, points: &[BarPoint]| s.change_track(set_curve(track, setting, points)).unwrap().changes;
+    let card = |s: &mut Session, track, setting, points: &[PointAsked]| s.change_track(set_curve(track, setting, points)).unwrap().changes;
 
     assert_eq!(card(&mut band.session, "Strings", CurveSetting::Pan, &[at(1, -50), at(9, 50)]), vec!["Pan curve on \"Strings\": L50 at bar 1 → R50 at bar 9"]);
     assert_eq!(card(&mut band.session, "Strings", CurveSetting::Send, &[at(3, 40)]), vec!["Reverb send curve on \"Strings\": 40 at bar 3"]);
@@ -164,7 +164,7 @@ fn claude_is_told_each_curve_a_track_or_the_master_has_and_only_a_curves_ends_wh
     band.session.change_track(set_curve("Strings", CurveSetting::Volume, &[at(1, 0), at(5, 80)])).unwrap();
     band.session.change_track(set_curve("Strings", CurveSetting::Pan, &[at(1, -50)])).unwrap();
     band.session.change_track(set_curve("", CurveSetting::MasterVolume, &[at(9, 100), at(10, 0)])).unwrap();
-    let many: Vec<BarPoint> = (1..=9).map(|bar| at(bar, 10 * i64::from(bar))).collect();
+    let many: Vec<PointAsked> = (1..=9).map(|bar| at(bar, 10 * i64::from(bar))).collect();
     band.session.change_track(set_curve("Synth", CurveSetting::Send, &many)).unwrap();
 
     let overview = band.session.project().overview();

@@ -1,6 +1,6 @@
 import type {
   AiAppsView,
-  BarPoint,
+  PointAsked,
   CurvePoint,
   CurveSetting,
   NotesCopy,
@@ -658,14 +658,14 @@ const curveValueInWords = (setting: CurveSetting, value: number) =>
 const curveOf = (setting: CurveSetting, track: string) =>
   setting === "master_volume" ? "master volume curve" : `${CURVE_NAMES[setting]} curve on "${track}"`;
 
-function curveCard(setting: CurveSetting, track: string, points: readonly BarPoint[]): string {
+function curveCard(setting: CurveSetting, track: string, points: readonly PointAsked[]): string {
   if (points.length === 0) return `Cleared the ${curveOf(setting, track)}`;
   const said = points.map((point) => `${curveValueInWords(setting, point.value)} at bar ${point.bar}`).join(" → ");
   const whose = curveOf(setting, track);
   return `${whose[0].toUpperCase()}${whose.slice(1)}: ${said}`;
 }
 
-function curveWritten(before: readonly CurvePoint[], setting: CurveSetting, points: readonly BarPoint[], ticksPerBar: number): CurvePoint[] {
+function curveWritten(before: readonly CurvePoint[], setting: CurveSetting, points: readonly PointAsked[], ticksPerBar: number): CurvePoint[] {
   const [least, most] = CURVE_RANGES[setting];
   const outside = points.find((point) => point.value < least || point.value > most);
   if (outside) {

@@ -87,6 +87,8 @@ import { ToolbarSwitch, type SwitchWords } from "./ToolbarSwitch";
 import { noticeShown } from "./soundStopped";
 import { MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES, VOICE_NOTICES, forgetHeadphonesTold, headphonesTold, rememberHeadphonesTold } from "./voiceNotices";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
+import { firstInTime, lyricChange, neighbourNote } from "./pianoRoll/lyricEditing";
+import type { LyricThen } from "./pianoRoll/LyricBox";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
 import { acceptedStep, changedRows, isPickedAlready } from "./chat/entries";
 import { createClaudeProvider } from "./model/claudeProvider";
@@ -1153,6 +1155,36 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [addAsOneEdit, grid],
   );
 
+  const [lyricOf, setLyricOf] = useState<NoteRef | null>(null);
+
+  const openLyric = useCallback(
+    (note: NoteView) => {
+      selectNotes([{ clipId: note.clipId, noteId: note.noteId }]);
+      setLyricOf({ clipId: note.clipId, noteId: note.noteId });
+      const ticksPerBar = latest.current.whole?.ticksPerBar;
+      const outOfView = inView && (note.startTick < inView.startTick || note.startTick >= inView.endTick);
+      const atItsBar = outOfView && ticksPerBar !== undefined ? viewFromBarLineBefore(note.startTick, inView, ticksPerBar) : null;
+      if (atItsBar) requestView(atItsBar);
+    },
+    [selectNotes, inView, requestView],
+  );
+
+  const lyricDone = useCallback(
+    (note: NoteView, typed: string | null, then: LyricThen) => {
+      const change = typed === null ? null : lyricChange(note, typed);
+      if (change) edit(change);
+      const next = then === "close" ? null : neighbourNote(project?.notes ?? [], note, then);
+      if (next) openLyric(next);
+      else setLyricOf(null);
+    },
+    [edit, openLyric, project],
+  );
+
+  const editLyric = useCallback(() => {
+    const first = firstInTime(chosenNotes);
+    if (first) openLyric(first);
+  }, [chosenNotes, openLyric]);
+
   const splitClip = useCallback(() => {
     const ticksPerBar = latest.current.whole?.ticksPerBar;
     if (selectedClip === null || ticksPerBar === undefined) return;
@@ -1357,6 +1389,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     setVelocities: ({ notes }) => setVelocities(notes),
     selectVariation: ({ index }) => pickVariation(null, index),
     quantise: ({ stepTicks }) => edit({ type: "quantiseNotes", notes: selection, stepTicks }),
+    editLyric: () => editLyric(),
     fit: () => fit(),
     hear: ({ side }) => hear(side),
     deleteNotes: () => edit({ type: "deleteNotes", notes: selection }),
@@ -1567,6 +1600,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
                 onPreview={showDragEffect}
                 lanesShown={lanesShown}
                 onLanesShown={setLanesShown}
+                lyricOf={lyricOf}
+                onOpenLyric={openLyric}
+                onLyricDone={lyricDone}
               />
             )}
             {proposalInRoll && proposal && (

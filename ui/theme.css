@@ -26,6 +26,7 @@
   --note-ghost: rgb(79 195 217 / 0.35);
   --note-behind: rgb(255 255 255 / 0.32);
   --note-proposed: #8fe388;
+  --note-lyric: #0b0c0f;
   --card-accepted: #7ea6d8;
   --card-set-aside: #e3a948;
   --card-discarded: #8a8e98;
@@ -73,6 +74,7 @@
   --note-ghost: rgb(30 138 163 / 0.35);
   --note-behind: rgb(0 0 0 / 0.38);
   --note-proposed: #2b9540;
+  --note-lyric: #0b0c0f;
   --card-accepted: #3b6fb0;
   --card-set-aside: #a86400;
   --card-discarded: #7b7e88;
@@ -1715,6 +1717,18 @@ button.track-plugin {
   width: 100%;
   height: 100%;
   font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  padding: 0 4px;
+}
+
+.lyric-box {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  font: 12px system-ui;
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--accent);

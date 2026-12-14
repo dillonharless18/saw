@@ -1,6 +1,6 @@
 import type { Rect } from "./geometry";
 import { clipToGrid, themeColours } from "./painting";
-import type { AddedPaint, BoxPaint, CellColumn, Colour, Colours, Fill, GridLine, NotePaint, RollPicture, RowPaint, ShadedRect } from "./rollPicture";
+import type { AddedPaint, BoxPaint, CellColumn, Colour, Colours, Fill, GridLine, LyricPaint, NotePaint, RollPicture, RowPaint, ShadedRect } from "./rollPicture";
 
 const COLOUR_TOKENS: Record<Colour, string> = {
   surface: "--surface",
@@ -17,6 +17,7 @@ const COLOUR_TOKENS: Record<Colour, string> = {
   noteGhost: "--note-ghost",
   noteBehind: "--note-behind",
   noteProposed: "--note-proposed",
+  noteLyric: "--note-lyric",
   playhead: "--playhead",
   cycleRegion: "--cycle-region",
   cycleRegionOff: "--cycle-region-off",
@@ -106,7 +107,21 @@ function paintLive(ctx: Ctx, colours: Colours, live: ShadedRect[]) {
   ctx.globalAlpha = 1;
 }
 
-function paintNote(ctx: Ctx, colours: Colours, { ghost, body, removalRing }: NotePaint) {
+function paintLyric(ctx: Ctx, colours: Colours, lyric: LyricPaint | null) {
+  if (!lyric) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(lyric.within.x, lyric.within.y, lyric.within.width, lyric.within.height);
+  ctx.clip();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = colours.noteLyric;
+  ctx.font = lyric.font;
+  ctx.textBaseline = "middle";
+  ctx.fillText(lyric.text, lyric.x, lyric.y);
+  ctx.restore();
+}
+
+function paintNote(ctx: Ctx, colours: Colours, { ghost, body, removalRing, lyric }: NotePaint) {
   if (ghost) {
     ctx.globalAlpha = 1;
     ctx.fillStyle = colours.noteGhost;
@@ -125,6 +140,7 @@ function paintNote(ctx: Ctx, colours: Colours, { ghost, body, removalRing }: Not
     strokeRect(ctx, removalRing);
     ctx.setLineDash([]);
   }
+  paintLyric(ctx, colours, lyric);
 }
 
 function paintAdded(ctx: Ctx, colours: Colours, { fill: filled, outline }: AddedPaint) {

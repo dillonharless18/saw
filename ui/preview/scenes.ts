@@ -45,6 +45,7 @@ const played = (trackId: number, clipId: number, notes: Played[], firstNoteId: n
     startTick: Math.round(beat * BEAT),
     durationTicks: Math.round(beats * BEAT),
     velocity,
+    lyric: "",
   }));
 
 const everyBar = (bars: number, firstBar: number, oneBar: Played[]): Played[] =>
@@ -125,6 +126,12 @@ const SONG_NOTES: NoteView[] = [
   ...played(HOOK_TRACK, HOOK_TRACK, HOOK, 300),
   ...played(PAD_TRACK, PAD_TRACK, PAD, 400),
 ];
+
+const HOOK_WORDS = ["Hold", "on", "to", "me", "now", "the", "night", "is", "cold", "and", "we", "are", "far", "home"];
+
+const SUNG_HOOK: NoteView[] = SONG_NOTES.map((note) =>
+  note.trackId === HOOK_TRACK ? { ...note, lyric: HOOK_WORDS[note.noteId - 300] ?? "" } : note,
+);
 
 const A_MINOR = { root: 9, scale: "minor", pitchClasses: [9, 11, 0, 2, 4, 5, 7] };
 
@@ -379,6 +386,7 @@ const SCENES: Record<string, () => Scene> = {
   appearance: () => sceneOf("appearance", song(KEYS), { opening: { type: "settings", pane: "Appearance" } }),
   "song-map": () =>
     sceneOf("song-map", song(KEYS, { tracks: ARRANGED_TRACKS, notes: ARRANGED_NOTES, clipsShown: true, cycleOn: true, cycleRange: { startTick: 4 * BAR, endTick: SONG_BARS * BAR } })),
+  lyrics: () => sceneOf("lyrics", song(HOOK_TRACK, { notes: SUNG_HOOK })),
 };
 
 export const SCENE_NAMES: readonly string[] = Object.keys(SCENES);

@@ -184,7 +184,7 @@ describe("a selection of a million notes", () => {
 
 describe("what a drag in progress would do", () => {
   const view: Viewport = { startTick: 0, endTick: 7_680, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }), width: 768, height: 480 };
-  const note: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch: 60, startTick: 960, durationTicks: 480, velocity: 100 };
+  const note: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch: 60, startTick: 960, durationTicks: 480, velocity: 100, lyric: "" };
   const dragOf = (kind: Drag["kind"], current: { x: number; y: number }): Drag => ({
     kind,
     origin: { x: 100, y: 230 },
@@ -230,7 +230,7 @@ describe("a drag of notes in a 4-bar clip of an 8-bar project", () => {
   const verse = clipOverBars(1, "Verse", 1, 4, BAR);
   const eightBars = { lengthTicks: 8 * BAR, tracks: [track(1, "Synth", { clips: [verse] })], notes: [] };
   const wholeProjectInView: Viewport = { startTick: 0, endTick: 8 * BAR, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }), width: 768, height: 480 };
-  const atBar4: NoteView = { clipId: verse.id, noteId: 1, trackId: 1, pitch: 60, startTick: 3 * BAR, durationTicks: 240, velocity: 100 };
+  const atBar4: NoteView = { clipId: verse.id, noteId: 1, trackId: 1, pitch: 60, startTick: 3 * BAR, durationTicks: 240, velocity: 100, lyric: "" };
   const farIntoBar8 = { x: 700, y: 230 };
   const dragged = (to: { x: number; y: number }): Drag => ({
     kind: "move",
@@ -298,8 +298,8 @@ describe("a drag of notes in a 4-bar clip of an 8-bar project", () => {
 
 describe("what a finished gesture does", () => {
   const view: Viewport = { startTick: 0, endTick: 7_680, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }), width: 768, height: 480 };
-  const a: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch: 60, startTick: 960, durationTicks: 480, velocity: 100 };
-  const b: NoteView = { clipId: 1, noteId: 2, trackId: 1, pitch: 64, startTick: 3_840, durationTicks: 480, velocity: 100 };
+  const a: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch: 60, startTick: 960, durationTicks: 480, velocity: 100, lyric: "" };
+  const b: NoteView = { clipId: 1, noteId: 2, trackId: 1, pitch: 64, startTick: 3_840, durationTicks: 480, velocity: 100, lyric: "" };
   const project = { ...inTheProject, trackId: 1, notes: [a, b] };
   const refA = { clipId: 1, noteId: 1 };
   const refB = { clipId: 1, noteId: 2 };
@@ -372,7 +372,7 @@ describe("what a finished gesture does", () => {
     const EIGHTH = 2 * SIXTEENTH;
     const [KICK, SNARE] = [36, 38];
     const steps: Viewport = { ...view, rows: padRows([{ pitch: KICK }, { pitch: SNARE }]), height: 40 };
-    const hit = (pitch: number, startTick: number): NoteView => ({ clipId: 1, noteId: startTick + pitch, trackId: 1, pitch, startTick, durationTicks: SIXTEENTH, velocity: 100 });
+    const hit = (pitch: number, startTick: number): NoteView => ({ clipId: 1, noteId: startTick + pitch, trackId: 1, pitch, startTick, durationTicks: SIXTEENTH, velocity: 100, lyric: "" });
     const onSnareJustPastTheSixteenthAt480 = gesture("box", { x: 80, y: 10 }, { x: 80, y: 10 }, { clicks: 2 });
 
     it("adds nothing with a double-click whose eighth starts where that pad already has a hit", () => {
@@ -505,8 +505,8 @@ describe("what a finished gesture does", () => {
 
 describe("what a press does", () => {
   const view: Viewport = { startTick: 0, endTick: 7_680, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }), width: 768, height: 480 };
-  const a: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch: 60, startTick: 960, durationTicks: 480, velocity: 100 };
-  const b: NoteView = { clipId: 1, noteId: 2, trackId: 1, pitch: 64, startTick: 3_840, durationTicks: 480, velocity: 100 };
+  const a: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch: 60, startTick: 960, durationTicks: 480, velocity: 100, lyric: "" };
+  const b: NoteView = { clipId: 1, noteId: 2, trackId: 1, pitch: 64, startTick: 3_840, durationTicks: 480, velocity: 100, lyric: "" };
   const project = { notes: [a, b] };
   const refA = { clipId: 1, noteId: 1 };
   const refB = { clipId: 1, noteId: 2 };

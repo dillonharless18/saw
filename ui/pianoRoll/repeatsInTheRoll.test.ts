@@ -8,7 +8,7 @@ import { rollPicture, velocityAlpha } from "./rollPicture";
 
 const BAR = 3_840;
 const vp: Viewport = { startTick: 0, endTick: 2 * BAR, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }), width: 768, height: 480 };
-const source: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch: 60, startTick: 0, durationTicks: 960, velocity: 100 };
+const source: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch: 60, startTick: 0, durationTicks: 960, velocity: 100, lyric: "" };
 const repeat = (trackId: number): RepeatView => ({ clipId: 1, trackId, pitch: 60, startTick: BAR, durationTicks: 960, velocity: 100 });
 const looped: ProjectView = { ...emptyProject, trackId: 1, notes: [source], repeats: [repeat(1), repeat(2)] };
 const ON_THE_REPEAT = { x: 400, y: 230 };

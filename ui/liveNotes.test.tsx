@@ -62,8 +62,8 @@ describe("notes played while recording", () => {
     const { bridge } = await renderApp();
     await shellSends(bridge, liveOnSynth);
     const take: NoteView[] = [
-      { ...middleC, clipId: 1, noteId: 3, trackId: SYNTH },
-      { ...heldE, clipId: 1, noteId: 4, trackId: SYNTH },
+      { ...middleC, clipId: 1, noteId: 3, trackId: SYNTH, lyric: "" },
+      { ...heldE, clipId: 1, noteId: 4, trackId: SYNTH, lyric: "" },
     ];
 
     await act(async () => bridge.emitRecorded({ project: { ...twoTracks, notes: [...twoTracks.notes, ...take] }, leftOut: "" }));

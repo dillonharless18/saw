@@ -291,6 +291,7 @@ export function duplicateShift(selected: readonly NoteLike[], grid: number): num
 
 export interface PlacedNote extends NoteLike {
   velocity: number;
+  lyric?: string;
 }
 
 export interface CopiedNote {
@@ -298,25 +299,30 @@ export interface CopiedNote {
   offsetTicks: number;
   durationTicks: number;
   velocity: number;
+  lyric?: string;
 }
+
+export const sungAs = (lyric: string | undefined): { lyric?: string } => (lyric ? { lyric } : {});
 
 export function copyOf(selected: readonly PlacedNote[], grid: number): CopiedNote[] {
   const anchor = snapDown(lowest(selected.map((n) => n.startTick)), grid);
-  return selected.map(({ pitch, startTick, durationTicks, velocity }) => ({
+  return selected.map(({ pitch, startTick, durationTicks, velocity, lyric }) => ({
     pitch,
     offsetTicks: startTick - anchor,
     durationTicks,
     velocity,
+    ...sungAs(lyric),
   }));
 }
 
 export function pasteAt(copied: readonly CopiedNote[], tick: number, grid: number): PlacedNote[] {
   const anchor = snapDown(tick, grid);
-  return copied.map(({ pitch, offsetTicks, durationTicks, velocity }) => ({
+  return copied.map(({ pitch, offsetTicks, durationTicks, velocity, lyric }) => ({
     pitch,
     startTick: anchor + offsetTicks,
     durationTicks,
     velocity,
+    ...sungAs(lyric),
   }));
 }
 

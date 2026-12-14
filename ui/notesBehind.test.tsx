@@ -15,7 +15,7 @@ afterEach(cleanup);
 
 const SYNTH = 1;
 const BASS = 2;
-const bassNote: NoteView = { clipId: 2, noteId: 1, trackId: BASS, pitch: 60, startTick: 1_920, durationTicks: 960, velocity: 100 };
+const bassNote: NoteView = { clipId: 2, noteId: 1, trackId: BASS, pitch: 60, startTick: 1_920, durationTicks: 960, velocity: 100, lyric: "" };
 const SYNTH_NOTES = [low, high];
 const BASS_NOTES = [bassNote];
 const twoSynthNotesAndOneBassNote: ProjectView = {

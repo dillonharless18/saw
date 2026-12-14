@@ -852,6 +852,7 @@ const ALWAYS_LEAVES_THE_NOTES_ALONE: Record<EditCommand["type"], boolean> = {
   deleteNotes: false,
   quantiseNotes: false,
   setVelocities: false,
+  setLyrics: false,
   setLength: true,
   setCycle: true,
   setCycling: true,
@@ -1117,7 +1118,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     demo: {
       ...emptyProject,
       tempoBpm: 110,
-      notes: [{ clipId: 1, noteId: 1, trackId: 1, pitch: 57, startTick: 0, durationTicks: 420, velocity: 100 }],
+      notes: [{ clipId: 1, noteId: 1, trackId: 1, pitch: 57, startTick: 0, durationTicks: 420, velocity: 100, lyric: "" }],
     } as ProjectView,
     async newFromDemo(): Promise<ProjectView> {
       fake.demoCalls += 1;

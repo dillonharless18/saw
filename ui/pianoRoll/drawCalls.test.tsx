@@ -46,8 +46,8 @@ const BAR = project.ticksPerBar;
 const FIXED_ROLL_GRID_WIDTH = FIXED_ROLL_WIDTH - GUTTER;
 const coveredByOneClip = [track(1, "Synth", { clips: [clipOverBars(1, "Synth", 1, project.lengthBars, BAR)] })];
 const withAGapInBar2 = [track(1, "Synth", { clips: [clipOverBars(1, "Synth", 1, 1, BAR)] })];
-const middle: NoteView = { clipId: 1, noteId: 3, trackId: 1, pitch: 60, startTick: 1_920, durationTicks: 480, velocity: 40 };
-const other: NoteView = { clipId: 9, noteId: 1, trackId: 2, pitch: 55, startTick: 960, durationTicks: 1_920, velocity: 100 };
+const middle: NoteView = { clipId: 1, noteId: 3, trackId: 1, pitch: 60, startTick: 1_920, durationTicks: 480, velocity: 40, lyric: "" };
+const other: NoteView = { clipId: 9, noteId: 1, trackId: 2, pitch: 55, startTick: 960, durationTicks: 1_920, velocity: 100, lyric: "" };
 const inC: ProjectView = {
   ...project,
   tracks: coveredByOneClip,
@@ -87,7 +87,7 @@ const hit = (noteId: number, pitch: number, startTick: number): NoteView => ({
   pitch,
   startTick,
   durationTicks: GRID_STEP,
-  velocity: 100,
+  velocity: 100, lyric: "",
 });
 const beat: ProjectView = { ...project, tracks: coveredByOneClip, notes: [hit(1, PADS[0].pitch, 0), hit(2, PADS[2].pitch, 960), hit(3, PADS[6].pitch, 1_200)] };
 

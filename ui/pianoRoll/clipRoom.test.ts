@@ -22,7 +22,7 @@ const noteAt = (clipId: number, noteId: number, startTick: number): NoteView => 
   pitch: 60,
   startTick,
   durationTicks: SIXTEENTH,
-  velocity: 100,
+  velocity: 100, lyric: "",
 });
 
 describe("the room a selection has to move", () => {

@@ -1,6 +1,6 @@
 import { noteKey, noteKeys, type KindOfChangeView, type NoteRef, type PadView, type ProjectView, type ProposalView, type SoundView } from "./bridge";
 import { MASTER_AT_REST } from "./MasterRow";
-import type { PlacedNote } from "./pianoRoll/editing";
+import { sungAs, type PlacedNote } from "./pianoRoll/editing";
 import { barsText, noteText, spanText, type Meter } from "./pianoRoll/noteText";
 import type { View } from "./pianoRoll/view";
 import { REVERB_AT_REST } from "./reverbSettings";
@@ -69,7 +69,7 @@ export const trackNameOf = (whole: ProjectView | null, trackId: number) =>
 export const anyStartsFrom = (notes: readonly PlacedNote[], tick: number) => notes.some((note) => note.startTick >= tick);
 
 export const shiftedLater = (notes: readonly PlacedNote[], shift: number): PlacedNote[] =>
-  notes.map(({ pitch, startTick, durationTicks, velocity }) => ({ pitch, startTick: startTick + shift, durationTicks, velocity }));
+  notes.map(({ pitch, startTick, durationTicks, velocity, lyric }) => ({ pitch, startTick: startTick + shift, durationTicks, velocity, ...sungAs(lyric) }));
 
 export function barsInViewText(view: View | null, ticksPerBar: number | null): string | null {
   if (!view || ticksPerBar === null) return null;

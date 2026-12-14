@@ -26,6 +26,7 @@ describe("the preview's scenes", () => {
       "bare-heads",
       "appearance",
       "song-map",
+      "lyrics",
     ]);
   });
 

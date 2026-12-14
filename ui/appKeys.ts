@@ -71,6 +71,7 @@ export type KeyAction =
   | { type: "setVelocities"; notes: VelocityNote[] }
   | { type: "selectVariation"; index: number }
   | { type: "quantise"; stepTicks: number }
+  | { type: "editLyric" }
   | { type: "fit" }
   | { type: "hear"; side: Hearing }
   | { type: "deleteNotes" }
@@ -99,6 +100,8 @@ export const TOOLBAR_KEYS = {
 } as const satisfies Partial<Record<KeyAction["type"], string>>;
 
 export type ToolbarCommand = keyof typeof TOOLBAR_KEYS;
+
+export const LYRIC_LETTER = "l";
 
 export const withKey = (words: string, command: ToolbarCommand) => `${words} (${TOOLBAR_KEYS[command]})`;
 
@@ -249,6 +252,7 @@ const changeLoudness: Rule = (press, state) => {
 
 const NOTE_PLAIN_LETTERS = new Map<string, Rule>([
   ["q", (press, state) => (notesSelected(state) ? takenOnce(press, { type: "quantise", stepTicks: state.grid }) : NEXT_RULE)],
+  [LYRIC_LETTER, (press, state) => (notesSelected(state) && !state.onDrumTrack ? takenOnce(press, { type: "editLyric" }) : NEXT_RULE)],
 ]);
 
 const isDeleteKey = (key: string) => key === "Delete" || key === "Backspace";

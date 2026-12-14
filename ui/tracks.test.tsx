@@ -19,7 +19,7 @@ afterEach(cleanup);
 
 const SYNTH = 1;
 const BASS = 2;
-const bassNoteInTheMiddleOfBar1: NoteView = { clipId: 2, noteId: 1, trackId: BASS, pitch: 60, startTick: 1_920, durationTicks: 960, velocity: 100 };
+const bassNoteInTheMiddleOfBar1: NoteView = { clipId: 2, noteId: 1, trackId: BASS, pitch: 60, startTick: 1_920, durationTicks: 960, velocity: 100, lyric: "" };
 const onBassNoteShowingOrBehind = { clientX: GUTTER + 240, clientY: 230 };
 const twoTracks: ProjectView = {
   ...project,
@@ -553,7 +553,7 @@ describe("which notes the editor works on", () => {
 
 describe("which other tracks' notes are drawn behind", () => {
   const LEAD = 3;
-  const leadNote: NoteView = { clipId: 3, noteId: 1, trackId: LEAD, pitch: 72, startTick: 0, durationTicks: 480, velocity: 100 };
+  const leadNote: NoteView = { clipId: 3, noteId: 1, trackId: LEAD, pitch: 72, startTick: 0, durationTicks: 480, velocity: 100, lyric: "" };
   const threeTracks: ProjectView = {
     ...twoTracks,
     tracks: [...twoTracks.tracks, track(LEAD, "Lead")],

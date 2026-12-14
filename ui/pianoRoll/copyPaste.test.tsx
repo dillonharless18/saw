@@ -64,7 +64,7 @@ describe("copy and paste", () => {
 
   it("keeps several notes as far apart as they were", async () => {
     // A second note two beats after `low` starts.
-    const later: NoteView = { clipId: 1, noteId: 2, trackId: 1, pitch: 69, startTick: 2 * BEAT, durationTicks: 480, velocity: 80 };
+    const later: NoteView = { clipId: 1, noteId: 2, trackId: 1, pitch: 69, startTick: 2 * BEAT, durationTicks: 480, velocity: 80, lyric: "" };
     const { bridge, canvas } = await renderApp(createFakeBridge({ ...project, notes: [low, later] }));
     await click(canvas, onLow);
     // 0.1 px per tick after the 44 px gutter: x 250 is inside `later`; y 50 is its row.

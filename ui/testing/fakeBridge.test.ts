@@ -11,7 +11,7 @@ const onTrack = (trackId: number, noteId: number, clipId = trackId): NoteView =>
   pitch: 60,
   startTick: 0,
   durationTicks: 240,
-  velocity: 100,
+  velocity: 100, lyric: "",
 });
 const twoTracks = {
   ...emptyProject,

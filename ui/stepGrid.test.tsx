@@ -55,7 +55,7 @@ const hitAt = (step: number, pitch: number, startTick = step * GRID_STEP): NoteV
   pitch,
   startTick,
   durationTicks: GRID_STEP,
-  velocity: HIT_VELOCITY,
+  velocity: HIT_VELOCITY, lyric: "",
 });
 const addHit = (step: number, pitch: number, durationTicks = GRID_STEP) => ({
   type: "addNote",

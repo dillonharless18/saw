@@ -23,7 +23,7 @@ afterEach(cleanup);
 const SYNTH = 1;
 const BASS = 2;
 const LEAD = 3;
-const bassNote: NoteView = { clipId: 2, noteId: 1, trackId: BASS, pitch: 60, startTick: 1_920, durationTicks: 960, velocity: 100 };
+const bassNote: NoteView = { clipId: 2, noteId: 1, trackId: BASS, pitch: 60, startTick: 1_920, durationTicks: 960, velocity: 100, lyric: "" };
 const threeTracks: ProjectView = {
   ...project,
   tracks: [

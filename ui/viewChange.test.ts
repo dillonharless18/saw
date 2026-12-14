@@ -24,7 +24,7 @@ const BAR = 3_840;
 const SYNTH_CLIP = 11;
 const BASS_INTRO = 21;
 const BASS_VERSE = 22;
-const bassNoteInBar2: NoteView = { clipId: 2, noteId: 1, trackId: BASS, pitch: 40, startTick: BAR, durationTicks: 960, velocity: 100 };
+const bassNoteInBar2: NoteView = { clipId: 2, noteId: 1, trackId: BASS, pitch: 40, startTick: BAR, durationTicks: 960, velocity: 100, lyric: "" };
 const fixtureSynthInBars1And2WithABass: ProjectView = {
   ...project,
   tracks: [

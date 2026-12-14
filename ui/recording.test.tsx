@@ -23,7 +23,7 @@ const played = (noteId: number, startTick: number): NoteView => ({
   pitch: 40,
   startTick,
   durationTicks: 480,
-  velocity: 90,
+  velocity: 90, lyric: "",
 });
 const withTheTake: ProjectView = { ...twoTracks, notes: [played(1, 0), played(2, 480), played(3, 960)] };
 

@@ -50,7 +50,7 @@ describe("duplicating the selection", () => {
 
   it("copies several notes together, keeping their spacing", async () => {
     // A second note an eighth long, a beat after `low` ends: the pair spans 0 to 2_400.
-    const later: NoteView = { clipId: 1, noteId: 2, trackId: 1, pitch: 69, startTick: 1_920, durationTicks: 480, velocity: 80 };
+    const later: NoteView = { clipId: 1, noteId: 2, trackId: 1, pitch: 69, startTick: 1_920, durationTicks: 480, velocity: 80, lyric: "" };
     const { bridge, canvas } = await renderApp(createFakeBridge({ ...project, notes: [low, later] }));
     await click(canvas, onLow);
     await click(canvas, { clientX: 44 + 200, clientY: 50 }, { shiftKey: true });

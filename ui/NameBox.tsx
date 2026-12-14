@@ -4,7 +4,7 @@ import type { LeftAsItIs } from "./bridge";
 
 const KEY_CODE_WHILE_COMPOSING = 229;
 
-const isComposing = (event: React.KeyboardEvent) =>
+export const isComposing = (event: React.KeyboardEvent) =>
   event.nativeEvent.isComposing || event.keyCode === KEY_CODE_WHILE_COMPOSING;
 
 export type Typed = string | LeftAsItIs;

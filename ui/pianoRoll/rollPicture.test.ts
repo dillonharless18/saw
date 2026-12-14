@@ -17,6 +17,9 @@ import {
   noteFill,
   outsideFills,
   notePaint,
+  lyricPaint,
+  LARGEST_LYRIC_PX,
+  SMALLEST_LYRIC_PX,
   removalRing,
   rowPaint,
   stepCells,
@@ -206,7 +209,7 @@ describe("the grid's lines", () => {
 });
 
 describe("a note of the track being edited", () => {
-  const note: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch: 60, startTick: 960, durationTicks: 480, velocity: 127 };
+  const note: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch: 60, startTick: 960, durationTicks: 480, velocity: 127, lyric: "" };
   const none = new Set<string>();
   const plain: NoteState = { selected: none, removed: none, dragged: none, hearingProposal: false, preview: {} };
   const mine = new Set(["1:1"]);
@@ -216,6 +219,7 @@ describe("a note of the track being edited", () => {
       ghost: null,
       body: { colour: "note", alpha: 1, rect: { x: 96.5, y: 221, width: 47, height: 18 } },
       removalRing: null,
+      lyric: null,
     });
     expect(notePaint({ ...note, velocity: 0 }, plain, keys).body?.alpha).toBe(0.55);
   });
@@ -229,6 +233,7 @@ describe("a note of the track being edited", () => {
       ghost: { x: 96.5, y: 221, width: 47, height: 18 },
       body: null,
       removalRing: null,
+      lyric: null,
     });
   });
 
@@ -243,11 +248,42 @@ describe("a note of the track being edited", () => {
       ghost: { x: 96.5, y: 221, width: 47, height: 18 },
       body: { colour: "note", alpha: 1, rect: { x: 192.5, y: 201, width: 47, height: 18 } },
       removalRing: null,
+      lyric: null,
     });
   });
 
   it("leaves no ghost for a resize that changes nothing yet", () => {
     expect(notePaint(note, { ...plain, dragged: mine, preview: { resize: 0 } }, keys).ghost).toBeNull();
+  });
+  it("shows its lyric inside its bar, at the bar's left, clipped to the bar", () => {
+    expect(notePaint({ ...note, lyric: "twin" }, plain, keys).lyric).toEqual({
+      text: "twin",
+      font: "12px system-ui",
+      x: 99.5,
+      y: 230,
+      within: { x: 96.5, y: 221, width: 47, height: 18 },
+    });
+  });
+
+  it("moves its lyric with it while dragged", () => {
+    const moving = { ...plain, dragged: mine, preview: { move: { deltaTicks: 960, deltaRows: 1 } } };
+
+    expect(notePaint({ ...note, lyric: "twin" }, moving, keys).lyric?.within).toEqual({ x: 192.5, y: 201, width: 47, height: 18 });
+  });
+});
+
+describe("a note's lyric", () => {
+  const bar = (width: number, height: number) => ({ x: 10, y: 20, width, height });
+
+  it("is drawn as large as the row allows, up to a size that sits well in the roll", () => {
+    expect(lyricPaint("star", bar(40, 10))?.font).toBe("10px system-ui");
+    expect(lyricPaint("star", bar(40, 30))?.font).toBe(`${LARGEST_LYRIC_PX}px system-ui`);
+  });
+
+  it("is left out where the row is too short or the bar too narrow to read it", () => {
+    expect(lyricPaint("star", bar(40, SMALLEST_LYRIC_PX - 1))).toBeNull();
+    expect(lyricPaint("star", bar(6, 18))).toBeNull();
+    expect(lyricPaint("", bar(40, 18))).toBeNull();
   });
 });
 
@@ -340,7 +376,7 @@ describe("the bars outside an open proposal", () => {
 
 describe("a note played live while recording", () => {
   const played = { pitch: 60, startTick: 960, durationTicks: 480, velocity: 100 };
-  const asANote: NoteView = { ...played, clipId: 1, noteId: 1, trackId: 1 };
+  const asANote: NoteView = { ...played, clipId: 1, noteId: 1, trackId: 1, lyric: "" };
   const state: NoteState = { selected: new Set(), removed: new Set(), dragged: new Set(), hearingProposal: false, preview: {} };
 
   it("fills the same place a note would, dimmer than a note as loud", () => {

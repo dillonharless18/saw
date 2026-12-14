@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { ClipId, ClipView, DuplicateClip, EditCommand, LiveNoteView, LoopClip, MoveClip, NoteRef, NoteView, PadView, ProjectView, ResizeClip } from "../bridge";
+import { noteKey, type ClipId, type ClipView, type DuplicateClip, type EditCommand, type LiveNoteView, type LoopClip, type MoveClip, type NoteRef, type NoteView, type PadView, type ProjectView, type ResizeClip } from "../bridge";
 import type { LaneSetting } from "../automationLane";
 import { AudioLane } from "./AudioLane";
 import { AutomationLanes } from "./AutomationLanes";
@@ -13,9 +13,12 @@ import { cursorAt } from "./cursor";
 import { useThemeVersion } from "./useThemeVersion";
 import { showsFirstStep } from "./firstStep";
 import { FirstStepHint } from "./FirstStepHint";
+import { LyricBox, type LyricThen } from "./LyricBox";
 import { dragEffect, gestureOutcome, isEmptyGridGesture, pressOutcome, type Drag, type DragEffect, type PressOutcome } from "./editing";
 import {
   gridPoint as pointOnGrid,
+  hitTest,
+  noteRect,
   pitchUnder,
   playRange,
   reachableTick,
@@ -51,6 +54,9 @@ const NO_CLIPS: readonly ClipView[] = [];
 const NO_PEAKS: PeaksOf = async () => null;
 const NO_LANES: readonly LaneSetting[] = [];
 const LEAVE_LANES = () => {};
+const NO_LYRIC_EDITING = () => {};
+
+const sameRef = (a: NoteRef) => (b: NoteRef) => a.clipId === b.clipId && a.noteId === b.noteId;
 
 export { WHEEL_ZOOM_RATE } from "./view";
 
@@ -98,6 +104,9 @@ export interface PianoRollProps {
   onPreview?(preview: DragEffect | null): void;
   lanesShown?: readonly LaneSetting[];
   onLanesShown?(shown: readonly LaneSetting[]): void;
+  lyricOf?: NoteRef | null;
+  onOpenLyric?(note: NoteView): void;
+  onLyricDone?(note: NoteView, typed: string | null, then: LyricThen): void;
 }
 
 export { NO_VIEW_REQUEST, type ViewRequest } from "./timelineFrame";
@@ -140,6 +149,9 @@ export function PianoRoll({
   onPreview,
   lanesShown = NO_LANES,
   onLanesShown = LEAVE_LANES,
+  lyricOf = null,
+  onOpenLyric = NO_LYRIC_EDITING,
+  onLyricDone = NO_LYRIC_EDITING,
 }: PianoRollProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -318,6 +330,20 @@ export function PianoRoll({
     startGesture({ ...base, kind: press.kind, notes: press.notes, grabbed: press.grabbed });
   }
 
+  function openLyricUnder(event: React.MouseEvent<HTMLCanvasElement>) {
+    const hit = !pads && vp ? hitTest(project.notes, gridPoint(event), vp) : null;
+    if (hit) onOpenLyric(hit.note);
+  }
+
+  const lyricNote = lyricOf && !pads ? (project.notes.find(sameRef(lyricOf)) ?? null) : null;
+
+  function lyricBox() {
+    if (!lyricNote || !vp) return null;
+    const { x, y, width, height } = noteRect(lyricNote, vp);
+    const done = (typed: string | null, then: LyricThen) => onLyricDone(lyricNote, typed, then);
+    return <LyricBox key={noteKey(lyricNote)} note={lyricNote} at={{ x: gutter + x, y, width, height }} onDone={done} />;
+  }
+
   function onHover(event: React.MouseEvent<HTMLCanvasElement>) {
     if (vp) setHoveredPitch(pitchUnder(gridPoint(event), vp));
     if (drag || !vp || !canvasRef.current) return;
@@ -382,11 +408,13 @@ export function PianoRoll({
             data-notes-behind={behind.length}
             data-live-notes={live.length}
             onMouseDown={onMouseDown}
+            onDoubleClick={openLyricUnder}
             onMouseMove={onHover}
             onMouseLeave={() => setHoveredPitch(null)}
             style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
           />
         )}
+        {!audio && lyricBox()}
         {showsFirstStep({ project, onPads, audio, gestureUnderWay: drag !== null }) && <FirstStepHint left={gutter} />}
       </div>
       <AutomationLanes

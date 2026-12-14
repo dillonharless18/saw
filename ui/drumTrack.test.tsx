@@ -23,7 +23,7 @@ const OPEN_HAT = PADS[7].pitch;
 const PAD_ROW = FIXED_ROLL_HEIGHT / PADS.length;
 const KICKS_ROW_AT_THE_FOOT = PADS.length - 1;
 const middleOfRow = (fromTop: number) => (fromTop + 0.5) * PAD_ROW;
-const kick: NoteView = { clipId: 2, noteId: 1, trackId: DRUMS, pitch: KICK, startTick: 0, durationTicks: GRID_STEP, velocity: 100 };
+const kick: NoteView = { clipId: 2, noteId: 1, trackId: DRUMS, pitch: KICK, startTick: 0, durationTicks: GRID_STEP, velocity: 100, lyric: "" };
 const onKick = { clientX: PAD_GUTTER + 5, clientY: middleOfRow(KICKS_ROW_AT_THE_FOOT) };
 const emptyPlaceALittleWayAlongRow = (fromTop: number) => ({ clientX: PAD_GUTTER + 200, clientY: middleOfRow(fromTop) });
 

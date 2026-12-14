@@ -643,7 +643,7 @@ describe("the view Claude changes", () => {
   });
 
   it("adds only on the track the call before showed, even before the editor has drawn it, so a selection never mixes tracks", async () => {
-    const bassNote = { clipId: 2, noteId: 1, trackId: BASS, pitch: 40, startTick: 0, durationTicks: 960, velocity: 100 };
+    const bassNote = { clipId: 2, noteId: 1, trackId: BASS, pitch: 40, startTick: 0, durationTicks: 960, velocity: 100, lyric: "" };
     const bridge = createFakeBridge({ ...project, tracks: [...project.tracks, track(BASS, "Bass", { sound: "bass" })], notes: [...project.notes, bassNote] });
     const { provider, user } = await renderApp(
       [
@@ -661,7 +661,7 @@ describe("the view Claude changes", () => {
   });
 
   it("selects on the track it is asked to show, in one call", async () => {
-    const bassNote = { clipId: 2, noteId: 1, trackId: BASS, pitch: 40, startTick: 0, durationTicks: 960, velocity: 100 };
+    const bassNote = { clipId: 2, noteId: 1, trackId: BASS, pitch: 40, startTick: 0, durationTicks: 960, velocity: 100, lyric: "" };
     const bridge = createFakeBridge({
       ...project,
       tracks: [...project.tracks, track(BASS, "Bass", { sound: "bass" })],
@@ -680,7 +680,7 @@ describe("the view Claude changes", () => {
 
   it("selects only the hat hits in the bars when asked for the hats, so the user's next key acts on them alone", async () => {
     const DRUMS = 3;
-    const hit = (noteId: number, pitch: number, startTick: number) => ({ clipId: 3, noteId, trackId: DRUMS, pitch, startTick, durationTicks: 240, velocity: 100 });
+    const hit = (noteId: number, pitch: number, startTick: number) => ({ clipId: 3, noteId, trackId: DRUMS, pitch, startTick, durationTicks: 240, velocity: 100, lyric: "" });
     const [KICK, CLOSED_HAT, OPEN_HAT] = [PADS[0].pitch, PADS[6].pitch, PADS[7].pitch];
     const hats = [hit(2, CLOSED_HAT, 0), hit(3, OPEN_HAT, 480)];
     const bridge = createFakeBridge({
@@ -706,7 +706,7 @@ describe("the view Claude changes", () => {
 
   it("selects only the notes that start in the last beat of a bar when asked for that beat, so the user's next key acts on them alone", async () => {
     const beat = project.ticksPerBeat;
-    const quarter = (noteId: number, pitch: number, startTick: number) => ({ clipId: 2, noteId, trackId: BASS, pitch, startTick, durationTicks: beat, velocity: 100 });
+    const quarter = (noteId: number, pitch: number, startTick: number) => ({ clipId: 2, noteId, trackId: BASS, pitch, startTick, durationTicks: beat, velocity: 100, lyric: "" });
     const lastBeat = [quarter(4, 43, 3 * beat), quarter(5, 47, 3 * beat + beat / 2)];
     const bridge = createFakeBridge({
       ...project,

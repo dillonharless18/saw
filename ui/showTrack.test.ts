@@ -15,7 +15,7 @@ const note = (trackId: number, noteId: number): NoteView => ({
   pitch: 40,
   startTick: 0,
   durationTicks: 480,
-  velocity: 100,
+  velocity: 100, lyric: "",
 });
 const synthNote = note(SYNTH, 1);
 const drumHit = note(DRUMS, 1);

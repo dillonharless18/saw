@@ -185,8 +185,8 @@ describe("a project in 3/4", () => {
   const ROLL_PX = 768;
   const BAR_PX = ROLL_PX / 2;
   const BEAT_PX = BAR_PX / 3;
-  const highRowSoTheRollShowsTheFixturePitches = { clipId: 1, noteId: 2, trackId: 1, pitch: 69, startTick: 0, durationTicks: 960, velocity: 100 };
-  const lowRowOnBar2Beat1 = { clipId: 1, noteId: 1, trackId: 1, pitch: 50, startTick: 2_880, durationTicks: 960, velocity: 100 };
+  const highRowSoTheRollShowsTheFixturePitches = { clipId: 1, noteId: 2, trackId: 1, pitch: 69, startTick: 0, durationTicks: 960, velocity: 100, lyric: "" };
+  const lowRowOnBar2Beat1 = { clipId: 1, noteId: 1, trackId: 1, pitch: 50, startTick: 2_880, durationTicks: 960, velocity: 100, lyric: "" };
   const waltz: ProjectView = {
     ...project,
     timeSignature: { numerator: 3, denominator: 4 },

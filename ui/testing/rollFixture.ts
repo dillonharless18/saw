@@ -12,8 +12,8 @@ const PINCH_IN = { deltaY: -200, ctrlKey: true, clientY: 200 };
 export const FIXED_ROLL_WIDTH = GUTTER + GRID_WIDTH;
 export const FIXED_ROLL_HEIGHT = ROWS * ROW_HEIGHT;
 export const GRID_STEP = emptyProject.ticksPerBeat / 4;
-export const low: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch: 50, startTick: 0, durationTicks: 960, velocity: 100 };
-export const high: NoteView = { clipId: 1, noteId: 2, trackId: 1, pitch: 69, startTick: 3_840, durationTicks: 480, velocity: 100 };
+export const low: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch: 50, startTick: 0, durationTicks: 960, velocity: 100, lyric: "" };
+export const high: NoteView = { clipId: 1, noteId: 2, trackId: 1, pitch: 69, startTick: 3_840, durationTicks: 480, velocity: 100, lyric: "" };
 export const project: ProjectView = { ...emptyProject, notes: [low, high] };
 
 export const onLow = { clientX: 90, clientY: 430 };

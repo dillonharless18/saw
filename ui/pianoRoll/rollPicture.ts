@@ -21,6 +21,7 @@ export type Colour =
   | "noteGhost"
   | "noteBehind"
   | "noteProposed"
+  | "noteLyric"
   | "playhead"
   | "cycleRegion"
   | "cycleRegionOff"
@@ -66,10 +67,19 @@ export interface ShadedRect {
   rect: Rect;
 }
 
+export interface LyricPaint {
+  text: string;
+  font: string;
+  x: number;
+  y: number;
+  within: Rect;
+}
+
 export interface NotePaint {
   ghost: Rect | null;
   body: (ShadedRect & { colour: Colour }) | null;
   removalRing: Rect | null;
+  lyric: LyricPaint | null;
 }
 
 export interface AddedPaint {
@@ -276,7 +286,17 @@ const filledAt = (note: NoteLike, vp: Viewport) => noteFill(noteRect(note, vp));
 
 const isLeftBehind = (key: string, state: NoteState) => state.dragged.has(key) && previewMovesNotes(state.preview);
 
-const onlyItsGhost = (note: NoteView, vp: Viewport): NotePaint => ({ ghost: filledAt(note, vp), body: null, removalRing: null });
+const onlyItsGhost = (note: NoteView, vp: Viewport): NotePaint => ({ ghost: filledAt(note, vp), body: null, removalRing: null, lyric: null });
+
+export const LARGEST_LYRIC_PX = 12;
+export const SMALLEST_LYRIC_PX = 9;
+const LYRIC_INSET = 3;
+
+export function lyricPaint(lyric: string, body: Rect): LyricPaint | null {
+  const px = Math.min(LARGEST_LYRIC_PX, Math.floor(body.height));
+  if (lyric === "" || px < SMALLEST_LYRIC_PX || body.width <= 2 * LYRIC_INSET) return null;
+  return { text: lyric, font: `${px}px system-ui`, x: body.x + LYRIC_INSET, y: body.y + body.height / 2, within: body };
+}
 
 const bodyColour = (key: string, state: NoteState): Colour => (state.selected.has(key) ? "noteSelected" : "note");
 
@@ -286,10 +306,12 @@ export function notePaint(note: NoteView, state: NoteState, vp: Viewport): NoteP
   if (state.hearingProposal && removed) return onlyItsGhost(note, vp);
   const leftBehind = isLeftBehind(key, state);
   const r = noteRect(leftBehind ? landed(note, state.preview, vp.rows) : note, vp);
+  const body = noteFill(r);
   return {
     ghost: leftBehind ? filledAt(note, vp) : null,
-    body: { colour: bodyColour(key, state), alpha: velocityAlpha(note.velocity), rect: noteFill(r) },
+    body: { colour: bodyColour(key, state), alpha: velocityAlpha(note.velocity), rect: body },
     removalRing: removed ? removalRing(r) : null,
+    lyric: lyricPaint(note.lyric, body),
   };
 }
 

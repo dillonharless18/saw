@@ -586,6 +586,7 @@ export interface NoteView extends NoteRef {
   startTick: Tick;
   durationTicks: Tick;
   velocity: Velocity;
+  lyric: string;
 }
 
 export interface RepeatView {
@@ -611,12 +612,13 @@ export interface PluginKey {
 }
 
 export type EditCommand =
-  | { type: "addNote"; trackId: TrackId; pitch: Pitch; startTick: Tick; durationTicks: Tick; velocity: Velocity }
+  | { type: "addNote"; trackId: TrackId; pitch: Pitch; startTick: Tick; durationTicks: Tick; velocity: Velocity; lyric?: string }
   | { type: "moveNotes"; notes: NoteRef[]; deltaTicks: Tick; deltaPitch: number }
   | { type: "resizeNotes"; notes: NoteRef[]; deltaTicks: Tick }
   | { type: "deleteNotes"; notes: NoteRef[] }
   | { type: "quantiseNotes"; notes: NoteRef[]; stepTicks: Tick }
   | { type: "setVelocities"; notes: (NoteRef & { velocity: Velocity })[] }
+  | { type: "setLyrics"; notes: (NoteRef & { lyric: string })[] }
   | { type: "setLength"; bars: number }
   | { type: "setCycle"; startTick: Tick; endTick: Tick }
   | { type: "setCycling"; on: boolean }

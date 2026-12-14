@@ -41,7 +41,7 @@ const hitAt = (step: number, place: number, trackId = DRUMS): NoteView => ({
   pitch: PADS[place].pitch,
   startTick: step * GRID_STEP,
   durationTicks: GRID_STEP,
-  velocity: 100,
+  velocity: 100, lyric: "",
 });
 
 const kitWith = (hits: NoteView[], more: Partial<ProjectView> = {}): ProjectView => ({

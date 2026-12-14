@@ -142,7 +142,7 @@ describe("the rows of a bass track", () => {
   });
 
   it("fits a bass track's own notes when it has some, not the rows of the track shown before", async () => {
-    const lowNote: NoteView = { clipId: 2, noteId: 1, trackId: BASS, pitch: LOW_F_SHARP_BELOW_THE_SYNTHS_NOTES, startTick: 0, durationTicks: 960, velocity: 100 };
+    const lowNote: NoteView = { clipId: 2, noteId: 1, trackId: BASS, pitch: LOW_F_SHARP_BELOW_THE_SYNTHS_NOTES, startTick: 0, durationTicks: 960, velocity: 100, lyric: "" };
     const { bridge, canvas, user } = await renderApp({ ...synthWithAnEmptyBassAndKit, notes: [...synthWithAnEmptyBassAndKit.notes, lowNote] });
 
     await user.click(within(trackList()).getByRole("button", { name: "Bass" }));
@@ -175,8 +175,8 @@ describe("the rows of a bass track", () => {
 });
 
 describe("other tracks' notes behind a track", () => {
-  const bassNote: NoteView = { clipId: 2, noteId: 1, trackId: BASS, pitch: LOW_E_IN_THE_BASS_ROWS, startTick: 0, durationTicks: 960, velocity: 100 };
-  const hit: NoteView = { clipId: 3, noteId: 1, trackId: DRUMS, pitch: PADS[0].pitch, startTick: 0, durationTicks: 240, velocity: 100 };
+  const bassNote: NoteView = { clipId: 2, noteId: 1, trackId: BASS, pitch: LOW_E_IN_THE_BASS_ROWS, startTick: 0, durationTicks: 960, velocity: 100, lyric: "" };
+  const hit: NoteView = { clipId: 3, noteId: 1, trackId: DRUMS, pitch: PADS[0].pitch, startTick: 0, durationTicks: 240, velocity: 100, lyric: "" };
   const all = { ...synthWithAnEmptyBassAndKit, notes: [...synthWithAnEmptyBassAndKit.notes, bassNote, hit] };
 
   it("draws a bass's notes behind a synth and a synth's behind a bass: both are pitches", () => {

@@ -1848,7 +1848,7 @@ describe("the copy_bars tool", () => {
   const withTheSelection = (selected: readonly NoteRef[]) => ({ selected: () => selected, gridTicks: () => 240 });
 
   it("copies the selection with the Grid step the user has now, joining the proposal this answer has started", async () => {
-    const note = (noteId: number, startTick: number) => ({ clipId: 1, noteId, trackId: 1, pitch: 60, startTick, durationTicks: 240, velocity: 100 });
+    const note = (noteId: number, startTick: number) => ({ clipId: 1, noteId, trackId: 1, pitch: 60, startTick, durationTicks: 240, velocity: 100, lyric: "" });
     const bridge = createFakeBridge({ ...emptyProject, notes: [note(2, 3_900), note(3, 4_140)] });
     const tool = copyBarsTool(bridge, () => {}, { answering: () => 1, open: () => null }, withTheSelection(SELECTED));
 
@@ -1879,7 +1879,7 @@ describe("the copy_bars tool", () => {
   });
 
   it("copies the selection onto the track to_track names, placed as on its own track, straight after it at to_start_bar 0", async () => {
-    const note = (noteId: number, startTick: number) => ({ clipId: 1, noteId, trackId: 1, pitch: 60, startTick, durationTicks: 960, velocity: 100 });
+    const note = (noteId: number, startTick: number) => ({ clipId: 1, noteId, trackId: 1, pitch: 60, startTick, durationTicks: 960, velocity: 100, lyric: "" });
     const bridge = createFakeBridge({ ...emptyProject, tracks: [track(1, "Synth"), track(2, "Toms")], notes: [note(2, 0), note(3, 120)] });
     const tool = copyBarsTool(bridge, () => {}, NO_PROPOSALS, { selected: () => SELECTED, gridTicks: () => 480 });
 
@@ -1891,7 +1891,7 @@ describe("the copy_bars tool", () => {
   });
 
   it("duplicates the selection straight after itself at to_start_bar 0, spaced by its length rounded up to the Grid", async () => {
-    const note = (noteId: number, startTick: number) => ({ clipId: 1, noteId, trackId: 1, pitch: 60, startTick, durationTicks: 960, velocity: 100 });
+    const note = (noteId: number, startTick: number) => ({ clipId: 1, noteId, trackId: 1, pitch: 60, startTick, durationTicks: 960, velocity: 100, lyric: "" });
     const bridge = createFakeBridge({ ...emptyProject, notes: [note(2, 0), note(3, 120)] });
     const tool = copyBarsTool(bridge, () => {}, NO_PROPOSALS, { selected: () => SELECTED, gridTicks: () => 480 });
 

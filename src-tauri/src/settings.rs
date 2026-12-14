@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_core::{ClickSound, Layout, SavedLayout};
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
 use crate::files;
@@ -24,22 +24,14 @@ pub(crate) struct AppSettings {
     pub(crate) allowed_ai_apps: Vec<String>,
     #[serde(default)]
     pub(crate) undo_claudes_mix_changes: bool,
-    #[serde(default, deserialize_with = "click_or_as_built")]
+    #[serde(default, deserialize_with = "saw_core::read_or_default")]
     pub(crate) click: ClickSound,
-    #[serde(default, deserialize_with = "theme_or_system")]
+    #[serde(default, deserialize_with = "saw_core::read_or_default")]
     pub(crate) theme: Theme,
     #[serde(flatten)]
     pub(crate) last_layout: Layout,
     #[serde(default, deserialize_with = "saw_core::saved_layouts_readable")]
     pub(crate) layouts: Vec<SavedLayout>,
-}
-
-fn theme_or_system<'de, D: Deserializer<'de>>(kept: D) -> Result<Theme, D::Error> {
-    Ok(Theme::deserialize(serde_json::Value::deserialize(kept)?).unwrap_or_default())
-}
-
-fn click_or_as_built<'de, D: Deserializer<'de>>(kept: D) -> Result<ClickSound, D::Error> {
-    Ok(ClickSound::deserialize(serde_json::Value::deserialize(kept)?).unwrap_or_default())
 }
 
 impl Default for AppSettings {

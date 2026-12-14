@@ -1124,7 +1124,7 @@ pub use pitches_named::{BadName, NoPitchesThere, NotesStartingInError};
 pub use notation::{BadLine, NOTE_NAMES, NotesError, RegionError, quoted_name};
 pub use record_input::RecordInput;
 pub use grid::Grid;
-pub use layout::{Layout, LayoutRefused, SavedLayout, TrackHeads, layout_named, layout_names, saved_layouts_readable, with_layout_saved_as, with_layout_updated, without_layout};
+pub use layout::{Layout, LayoutRefused, SavedLayout, TrackHeads, layout_named, layout_names, read_or_default, saved_layouts_readable, with_layout_saved_as, with_layout_updated, without_layout};
 pub use toolbar::{ToolbarItem, known_items_only, toolbar_items_known_in};
 pub use recorded::{LeftOut, PassJoined};
 pub use repeats::RepeatsHeard;

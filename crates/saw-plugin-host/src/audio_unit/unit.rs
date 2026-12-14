@@ -231,7 +231,7 @@ impl AudioUnitPlugin {
         }
     }
 
-    fn set_property<T>(&self, id: AudioUnitPropertyID, scope: AudioUnitScope, value: &T) -> OsStatus {
+    pub(super) fn set_property<T>(&self, id: AudioUnitPropertyID, scope: AudioUnitScope, value: &T) -> OsStatus {
         write(self.unit, id, scope, value)
     }
 

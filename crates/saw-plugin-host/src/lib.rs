@@ -8,6 +8,7 @@ mod deadline;
 pub mod fake;
 mod found;
 mod host;
+pub mod host_time;
 mod keys;
 #[cfg(target_os = "macos")]
 pub mod link;

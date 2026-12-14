@@ -19,6 +19,8 @@ mod audio_unit_keys;
 #[cfg(target_os = "macos")]
 mod audio_unit_finding;
 #[cfg(target_os = "macos")]
+mod audio_unit_host_time;
+#[cfg(target_os = "macos")]
 mod audio_unit_presets;
 #[cfg(target_os = "macos")]
 mod audio_unit_which_sound;
@@ -27,6 +29,7 @@ mod fake_programs;
 mod fake_renders;
 mod fake_sounds;
 mod heavy_window;
+mod host_time;
 #[cfg(target_os = "macos")]
 mod host_seen;
 mod keys;

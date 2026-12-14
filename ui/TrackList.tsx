@@ -467,6 +467,55 @@ function ClipsOverview({ track, lengthTicks, ticksPerBar, selectedClip, onShowCl
   );
 }
 
+const setByCurve = ({ byCurve }: Followed, track: TrackView, setting: string) =>
+  byCurve ? curveSetsIt(`${track.name}\u2019s ${setting}`) : undefined;
+
+type MixControlProps = Pick<TrackMixProps, "track" | "playheadTick" | "sliders">;
+
+function PanControl({ track, playheadTick, sliders }: MixControlProps) {
+  const pan = followed(track.pan, track.panCurve, playheadTick);
+  return (
+    <div className="track-pan">
+      <Slider
+        name={`${track.name}: pan`}
+        label="Pan"
+        min={-HARD_SIDE}
+        max={HARD_SIDE}
+        rest={PAN_CENTRE}
+        value={pan.value}
+        setBy={setByCurve(pan, track, "pan")}
+        readout={panInWords}
+        title={(readout) => `${track.name}\u2019s pan: ${readout}. Option-click to centre it.`}
+        onChange={(pan) => sliders.onPan(track.id, pan)}
+        onDragStart={sliders.onDragStart}
+        onDragEnd={sliders.onDragEnd}
+      />
+    </div>
+  );
+}
+
+function SendControl({ track, playheadTick, sliders }: MixControlProps) {
+  const send = followed(track.reverbSend, track.reverbSendCurve, playheadTick);
+  return (
+    <div className="track-send">
+      <Slider
+        name={`${track.name}: reverb send`}
+        label="Send"
+        min={NOTHING_SENT}
+        max={MOST_SENT}
+        rest={NOTHING_SENT}
+        value={send.value}
+        setBy={setByCurve(send, track, "reverb send")}
+        readout={String}
+        title={(readout) => `${track.name}\u2019s reverb send: ${readout}. Option-click to send nothing.`}
+        onChange={(send) => sliders.onSend(track.id, send)}
+        onDragStart={sliders.onDragStart}
+        onDragEnd={sliders.onDragEnd}
+      />
+    </div>
+  );
+}
+
 interface TrackMixProps {
   track: TrackView;
   heard: LevelView | undefined;
@@ -479,9 +528,6 @@ interface TrackMixProps {
 function TrackMix({ track, heard, restVolume, playheadTick, onTrackSetting, sliders }: TrackMixProps) {
   const { folded } = track;
   const volume = followed(track.volume, track.volumeCurve, playheadTick);
-  const pan = followed(track.pan, track.panCurve, playheadTick);
-  const send = followed(track.reverbSend, track.reverbSendCurve, playheadTick);
-  const setBy = ({ byCurve }: Followed, setting: string) => (byCurve ? curveSetsIt(`${track.name}\u2019s ${setting}`) : undefined);
   return (
     <div className="track-mix" role="group" aria-label={`${track.name}: mix`}>
       <div className="track-volume">
@@ -489,7 +535,7 @@ function TrackMix({ track, heard, restVolume, playheadTick, onTrackSetting, slid
           name={`${track.name}: volume`}
           label="Vol"
           title={() => `${track.name}\u2019s volume: all the way up is as written. Option-click to put it back there.`}
-          setBy={setBy(volume, "volume")}
+          setBy={setByCurve(volume, track, "volume")}
           volume={volume.value}
           restVolume={restVolume}
           onVolume={(volume) => onTrackSetting(track.id, { type: "volume", volume })}
@@ -503,24 +549,7 @@ function TrackMix({ track, heard, restVolume, playheadTick, onTrackSetting, slid
         title={muteTitle(track)}
         onFlip={() => onTrackSetting(track.id, { type: "muted", on: !track.muted })}
       />
-      {!folded && (
-        <div className="track-pan">
-          <Slider
-            name={`${track.name}: pan`}
-            label="Pan"
-            min={-HARD_SIDE}
-            max={HARD_SIDE}
-            rest={PAN_CENTRE}
-            value={pan.value}
-            setBy={setBy(pan, "pan")}
-            readout={panInWords}
-            title={(readout) => `${track.name}\u2019s pan: ${readout}. Option-click to centre it.`}
-            onChange={(pan) => sliders.onPan(track.id, pan)}
-            onDragStart={sliders.onDragStart}
-            onDragEnd={sliders.onDragEnd}
-          />
-        </div>
-      )}
+      {!folded && <PanControl track={track} playheadTick={playheadTick} sliders={sliders} />}
       <Switch
         label="S"
         fullName={`${track.name}: solo`}
@@ -528,24 +557,7 @@ function TrackMix({ track, heard, restVolume, playheadTick, onTrackSetting, slid
         title={soloTitle(track)}
         onFlip={() => onTrackSetting(track.id, { type: "soloed", on: !track.soloed })}
       />
-      {!folded && (
-        <div className="track-send">
-          <Slider
-            name={`${track.name}: reverb send`}
-            label="Send"
-            min={NOTHING_SENT}
-            max={MOST_SENT}
-            rest={NOTHING_SENT}
-            value={send.value}
-            setBy={setBy(send, "reverb send")}
-            readout={String}
-            title={(readout) => `${track.name}\u2019s reverb send: ${readout}. Option-click to send nothing.`}
-            onChange={(send) => sliders.onSend(track.id, send)}
-            onDragStart={sliders.onDragStart}
-            onDragEnd={sliders.onDragEnd}
-          />
-        </div>
-      )}
+      {!folded && <SendControl track={track} playheadTick={playheadTick} sliders={sliders} />}
     </div>
   );
 }

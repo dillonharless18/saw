@@ -42,3 +42,20 @@ export const askingFirst =
     if ((await wouldSetItAside(bridge, step, ask)) && !(await ask.toDiscard())) throw KEPT_THE_PROPOSAL;
     return sendHandStep(bridge, step);
   };
+
+export function inTurn<Step, Made>(send: (step: Step) => Promise<Made>): (step: Step) => Promise<Made> {
+  let before: Promise<unknown> | undefined;
+  return (step) => {
+    const sendIt = () => send(step);
+    const sent = before ? before.then(sendIt, sendIt) : sendIt();
+    const settled = sent.then(
+      () => undefined,
+      () => undefined,
+    );
+    before = settled;
+    void settled.then(() => {
+      if (before === settled) before = undefined;
+    });
+    return sent;
+  };
+}

@@ -54,7 +54,7 @@ import { trackSliders } from "./trackSliders";
 import { firstNotShowing, neighbourAfter, showTrack, trackOf, trackToShowAfter, type TrackToShow } from "./tracks";
 import { useLiveNotesOn } from "./useLiveNotes";
 import { useSoundWindow } from "./useSoundWindow";
-import { askingFirst, commandStep, keptTheProposal } from "./handStep";
+import { askingFirst, commandStep, inTurn, keptTheProposal } from "./handStep";
 import { clipCopied, EMPTY_CLIPBOARD, forAnotherProject, notesCopied, notesOn, type Clipboard } from "./clipboard";
 import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "./viewChange";
 import { viewToPlan } from "./viewLookup";
@@ -848,11 +848,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const { askingIsOn, stopAsking } = useAskingSwitch(bridge);
   const handStep = useMemo(
     () =>
-      askingFirst(bridge, {
-        askingIsOn,
-        proposalOpen: () => Boolean(latest.current.whole?.proposal),
-        toDiscard: askToDiscard,
-      }),
+      inTurn(
+        askingFirst(bridge, {
+          askingIsOn,
+          proposalOpen: () => Boolean(latest.current.whole?.proposal),
+          toDiscard: askToDiscard,
+        }),
+      ),
     [bridge, askToDiscard, askingIsOn],
   );
   const edit = useCallback((command: EditCommand) => show(handStep(commandStep(command))), [handStep, show]);

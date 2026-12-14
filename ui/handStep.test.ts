@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { EditCommand } from "./bridge";
-import { askingFirst, commandStep, KEPT_THE_PROPOSAL, sendHandStep, type AskFirst } from "./handStep";
+import { askingFirst, commandStep, inTurn, KEPT_THE_PROPOSAL, sendHandStep, type AskFirst } from "./handStep";
 import { createFakeBridge, emptyProject, track } from "./testing/fakeBridge";
 
 const twoTracks = { ...emptyProject, tracks: [track(1, "Synth"), track(2, "Bass", { sound: "bass" })] };
@@ -169,5 +169,60 @@ describe("one gate for every hand change", () => {
       .map(([path]) => path);
 
     expect(callers).toEqual([]);
+  });
+});
+
+describe("hand steps leave in turn", () => {
+  const held = () => {
+    let letGo = (_: string) => {};
+    let refuse = (_: Error) => {};
+    const answer = new Promise<string>((resolve, reject) => {
+      letGo = resolve;
+      refuse = reject;
+    });
+    return { answer, letGo, refuse };
+  };
+
+  it("sends a step only once the one before it has answered, so the engine takes them in the order made", async () => {
+    const first = held();
+    const sent: string[] = [];
+    const send = inTurn((step: string) => {
+      sent.push(step);
+      return step === "undo" ? first.answer : Promise.resolve(step);
+    });
+
+    const undone = send("undo");
+    const redone = send("redo");
+    await Promise.resolve();
+    expect(sent).toEqual(["undo"]);
+
+    first.letGo("undone");
+    expect(await undone).toBe("undone");
+    expect(await redone).toBe("redo");
+    expect(sent).toEqual(["undo", "redo"]);
+  });
+
+  it("sends a step at once when none is waiting for its answer", () => {
+    const sent: string[] = [];
+    const send = inTurn((step: string) => {
+      sent.push(step);
+      return Promise.resolve(step);
+    });
+
+    void send("undo");
+
+    expect(sent).toEqual(["undo"]);
+  });
+
+  it("still sends the next step after one is refused", async () => {
+    const first = held();
+    const send = inTurn((step: string) => (step === "bad" ? first.answer : Promise.resolve(step)));
+
+    const refused = send("bad");
+    const next = send("good");
+    first.refuse(new Error("no"));
+
+    await expect(refused).rejects.toThrow("no");
+    expect(await next).toBe("good");
   });
 });

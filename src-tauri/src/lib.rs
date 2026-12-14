@@ -1296,7 +1296,7 @@ fn kind_called(word: &str) -> Result<TrackKind, String> {
     TrackKind::called(word).ok_or_else(|| format!("there is no sound called \"{word}\""))
 }
 
-#[tauri::command(async)]
+#[tauri::command]
 fn add_track(state: tauri::State<'_, AppState>, sound: String) -> Result<EditResult, String> {
     let kind = kind_called(&sound)?;
     change(&state, |session| {

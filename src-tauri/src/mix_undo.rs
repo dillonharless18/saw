@@ -4,7 +4,7 @@ use tauri::menu::{CheckMenuItem, Menu};
 use tauri::{AppHandle, Manager, Wry};
 
 use crate::menus::{self, EDIT_MENU_TITLE};
-use crate::settings::{AppSettings, change_settings_in, settings_file, settings_in};
+use crate::settings::{AppSettings, SettingChange, change_settings_in, settings_file, settings_in};
 use crate::{AppState, lock};
 
 pub(crate) const MENU_ID: &str = "undoClaudesMixChanges";
@@ -15,7 +15,7 @@ fn undoable_in(file: &Path) -> bool {
 }
 
 fn save_undoable_to(file: &Path, undoable: bool) -> std::io::Result<()> {
-    change_settings_in(file, |settings| settings.undo_claudes_mix_changes = undoable)
+    change_settings_in(file, SettingChange::UndoClaudesMixChanges(undoable))
 }
 
 fn undoable_on_disk(app: &AppHandle) -> bool {
@@ -83,7 +83,7 @@ mod tests {
     #[test]
     fn the_switch_is_kept_between_launches_and_leaves_the_other_settings_alone() {
         let file = settings_file_in(&scratch("kept").join("not yet made"));
-        change_settings_in(&file, |settings| settings.ask_before_discarding_a_proposal = false).unwrap();
+        change_settings_in(&file, SettingChange::AskBeforeDiscardingAProposal(false)).unwrap();
 
         save_undoable_to(&file, true).unwrap();
         assert!(undoable_in(&file));

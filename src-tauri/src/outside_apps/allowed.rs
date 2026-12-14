@@ -6,7 +6,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use super::connect::show_changed;
 use super::{EDIT_MENU_TITLE, MENU_TEXT};
-use crate::settings::{change_settings_in, settings_file, settings_in};
+use crate::settings::{SettingChange, change_settings_in, settings_file, settings_in};
 
 const ALLOW: &str = "Allow";
 const DONT_ALLOW: &str = "Don't Allow";
@@ -70,7 +70,7 @@ fn keep_allowed(app: &AppHandle, allowed: &BTreeSet<String>) {
     let Some(file) = settings_file(app) else {
         return;
     };
-    if let Err(error) = change_settings_in(&file, |settings| settings.allowed_ai_apps = allowed.iter().cloned().collect()) {
+    if let Err(error) = change_settings_in(&file, SettingChange::AllowedAiApps(allowed.iter().cloned().collect())) {
         eprintln!("warning: the AI apps allowed were not kept for the next launch: {error}");
     }
 }

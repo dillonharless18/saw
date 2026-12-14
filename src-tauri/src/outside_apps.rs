@@ -10,7 +10,7 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
 use crate::plugin_helpers::{PluginHelpers, the_windows_settled_into};
-use crate::settings::{AppSettings, change_settings_in, settings_file, settings_in};
+use crate::settings::{AppSettings, SettingChange, change_settings_in, settings_file, settings_in};
 use crate::where_saved::WhereSaved;
 use crate::menus::{self, EDIT_MENU_TITLE};
 use crate::{AppState, PageEditor};
@@ -73,7 +73,7 @@ fn keep_switch_for_the_next_launch(app: &AppHandle, on: bool) {
     let Some(file) = settings_file(app) else {
         return;
     };
-    if let Err(error) = change_settings_in(&file, |settings| settings.let_ai_apps_connect = on) {
+    if let Err(error) = change_settings_in(&file, SettingChange::LetAiAppsConnect(on)) {
         eprintln!("warning: whether AI apps may connect was not kept for the next launch: {error}");
     }
 }

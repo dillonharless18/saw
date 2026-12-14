@@ -4,7 +4,7 @@ use tauri::menu::{CheckMenuItem, Menu, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Wry};
 
 use crate::menus::{self, EDIT_MENU_TITLE};
-use crate::settings::{AppSettings, change_settings_in, settings_file, settings_in};
+use crate::settings::{AppSettings, SettingChange, change_settings_in, settings_file, settings_in};
 
 pub(crate) const MENU_ID: &str = "askBeforeDiscardingAProposal";
 const MENU_TEXT: &str = "Ask Before Discarding a Proposal";
@@ -16,7 +16,7 @@ fn asking_in(file: &Path) -> bool {
 }
 
 fn save_asking_to(file: &Path, asking: bool) -> std::io::Result<()> {
-    change_settings_in(file, |settings| settings.ask_before_discarding_a_proposal = asking)
+    change_settings_in(file, SettingChange::AskBeforeDiscardingAProposal(asking))
 }
 
 fn asking_on_disk(app: &AppHandle) -> bool {

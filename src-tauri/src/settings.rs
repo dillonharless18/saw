@@ -55,9 +55,25 @@ pub(crate) fn settings_in(file: &Path) -> AppSettings {
     fs::read_to_string(file).map_or_else(|_| AppSettings::default(), |text| settings_from(&text))
 }
 
-pub(crate) fn change_settings_in(file: &Path, change: impl FnOnce(&mut AppSettings)) -> std::io::Result<()> {
-    let mut settings = settings_in(file);
-    change(&mut settings);
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum SettingChange {
+    AskBeforeDiscardingAProposal(bool),
+    LetAiAppsConnect(bool),
+    AllowedAiApps(Vec<String>),
+    UndoClaudesMixChanges(bool),
+}
+
+pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettings {
+    match change {
+        SettingChange::AskBeforeDiscardingAProposal(on) => AppSettings { ask_before_discarding_a_proposal: on, ..settings },
+        SettingChange::LetAiAppsConnect(on) => AppSettings { let_ai_apps_connect: on, ..settings },
+        SettingChange::AllowedAiApps(apps) => AppSettings { allowed_ai_apps: apps, ..settings },
+        SettingChange::UndoClaudesMixChanges(on) => AppSettings { undo_claudes_mix_changes: on, ..settings },
+    }
+}
+
+pub(crate) fn change_settings_in(file: &Path, change: SettingChange) -> std::io::Result<()> {
+    let settings = changed(settings_in(file), change);
     if let Some(folder) = file.parent() {
         fs::create_dir_all(folder)?;
     }
@@ -85,8 +101,8 @@ mod tests {
     fn changing_one_setting_keeps_the_other() {
         let file = settings_file_in(&scratch("both"));
 
-        change_settings_in(&file, |settings| settings.let_ai_apps_connect = true).unwrap();
-        change_settings_in(&file, |settings| settings.ask_before_discarding_a_proposal = false).unwrap();
+        change_settings_in(&file, SettingChange::LetAiAppsConnect(true)).unwrap();
+        change_settings_in(&file, SettingChange::AskBeforeDiscardingAProposal(false)).unwrap();
 
         assert_eq!(
             settings_in(&file),
@@ -98,7 +114,7 @@ mod tests {
     fn the_apps_allowed_are_kept_and_a_file_from_before_allows_none() {
         let file = settings_file_in(&scratch("allowed"));
 
-        change_settings_in(&file, |settings| settings.allowed_ai_apps = vec!["Cursor".to_string(), "Zed".to_string()]).unwrap();
+        change_settings_in(&file, SettingChange::AllowedAiApps(vec!["Cursor".to_string(), "Zed".to_string()])).unwrap();
 
         assert_eq!(settings_in(&file).allowed_ai_apps, ["Cursor", "Zed"]);
         assert!(settings_from(r#"{"letAiAppsConnect": true}"#).allowed_ai_apps.is_empty());

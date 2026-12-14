@@ -1,9 +1,12 @@
 mod common;
 
 mod allocation;
+mod controls;
 mod deadline;
 #[cfg(target_os = "macos")]
 mod audio_unit;
+#[cfg(target_os = "macos")]
+mod audio_unit_controls;
 #[cfg(target_os = "macos")]
 mod audio_unit_edits;
 #[cfg(target_os = "macos")]

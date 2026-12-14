@@ -196,10 +196,6 @@ impl AudioUnitPlugin {
         Ok(plugin)
     }
 
-    pub fn turn(&mut self, id: u32, value: f32) -> Result<(), Refused> {
-        succeeded(turned(self.unit, id, value), "turn a parameter")
-    }
-
     fn prepare(&mut self) -> Result<(), Refused> {
         let format = stereo_float_at(self.sample_rate);
         succeeded(
@@ -360,6 +356,10 @@ impl Plugin for AudioUnitPlugin {
             unsafe { AudioUnitSetParameter(self.unit, id, kAudioUnitScope_Global, FIRST_ELEMENT, value, IMMEDIATELY) },
             "set a parameter",
         )
+    }
+
+    fn turn_parameter(&mut self, id: u32, value: f32) -> Result<(), Refused> {
+        succeeded(turned(self.unit, id, value), "turn a parameter")
     }
 
     fn change_program(&mut self, program: u8) -> Result<(), Refused> {

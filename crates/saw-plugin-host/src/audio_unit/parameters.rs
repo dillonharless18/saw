@@ -69,6 +69,39 @@ fn value_of(unit: AudioUnit, id: AudioUnitParameterID) -> Option<f32> {
     (status == NO_ERROR).then_some(value)
 }
 
+fn custom_unit(info: &AudioUnitParameterInfo) -> String {
+    NonNull::new(info.unitName.cast_mut()).map_or_else(String::new, |name| unsafe { name.as_ref() }.to_string())
+}
+
+fn unit_words(info: &AudioUnitParameterInfo) -> String {
+    let words = match info.unit {
+        AudioUnitParameterUnit::Boolean => "on or off",
+        AudioUnitParameterUnit::Percent => "%",
+        AudioUnitParameterUnit::Seconds => "s",
+        AudioUnitParameterUnit::Milliseconds => "ms",
+        AudioUnitParameterUnit::SampleFrames => "frames",
+        AudioUnitParameterUnit::Phase | AudioUnitParameterUnit::Degrees => "degrees",
+        AudioUnitParameterUnit::Rate => "rate",
+        AudioUnitParameterUnit::Hertz => "Hz",
+        AudioUnitParameterUnit::Cents | AudioUnitParameterUnit::AbsoluteCents => "cents",
+        AudioUnitParameterUnit::RelativeSemiTones => "semitones",
+        AudioUnitParameterUnit::MIDINoteNumber => "MIDI note",
+        AudioUnitParameterUnit::MIDIController => "MIDI controller value",
+        AudioUnitParameterUnit::Decibels | AudioUnitParameterUnit::MixerFaderCurve1 => "dB",
+        AudioUnitParameterUnit::LinearGain => "gain",
+        AudioUnitParameterUnit::EqualPowerCrossfade => "crossfade",
+        AudioUnitParameterUnit::Pan => "pan",
+        AudioUnitParameterUnit::Meters => "metres",
+        AudioUnitParameterUnit::Octaves => "octaves",
+        AudioUnitParameterUnit::BPM => "BPM",
+        AudioUnitParameterUnit::Beats => "beats",
+        AudioUnitParameterUnit::Ratio => "ratio",
+        AudioUnitParameterUnit::CustomUnit => return custom_unit(info),
+        _ => "",
+    };
+    words.to_string()
+}
+
 fn info_of(unit: AudioUnit, id: AudioUnitParameterID) -> Option<AudioUnitParameterInfo> {
     let mut info: AudioUnitParameterInfo = unsafe { zeroed() };
     (read_in(unit, kAudioUnitProperty_ParameterInfo, kAudioUnitScope_Global, id, &mut info) == NO_ERROR).then_some(info)
@@ -83,6 +116,9 @@ fn parameter(unit: AudioUnit, id: AudioUnitParameterID) -> Option<Parameter> {
         value: value_of(unit, id)?,
         least: info.minValue,
         most: info.maxValue,
+        default: info.defaultValue,
+        unit: unit_words(&info),
+        writable: info.flags.contains(AudioUnitParameterOptions::Flag_IsWritable),
         value_names: if indexed { value_names(unit, id) } else { Vec::new() },
     })
 }

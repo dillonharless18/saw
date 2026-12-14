@@ -32,6 +32,9 @@ const SOUNDS: &str = "sounds";
 const TYPIST: &str = "typist";
 const PROGRAMS: &str = "programs";
 const HEAVY: &str = "heavy";
+const CONTROLS: &str = "controls";
+const LEVEL_CONTROL: u32 = 0;
+const UNNAMED_CONTROL: u32 = 1;
 pub const HEAVY_WINDOW_TAKES: Duration = Duration::from_millis(300);
 pub const HEAVY_STATE_TAKES: Duration = Duration::from_millis(300);
 pub const HEAVY_STATE_BYTES: usize = 1 << 20;
@@ -76,11 +79,12 @@ fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
         TYPIST => Ok(Box::new(Typist { tone: Tone::new(setup) })),
         PROGRAMS => Ok(Box::new(Programs { tone: Tone::new(setup), picked: 0 })),
         HEAVY => Ok(Box::new(Heavy::new(setup))),
+        CONTROLS => Ok(Box::new(Controls { tone: Tone::new(setup), unnamed: 0.0, edits: Vec::new() })),
         _ => Err(Refused(format!("the fake format has only {}, not {name:?}", quoted_and_joined(&NAMES)))),
     }
 }
 
-const NAMES: [&str; 15] = [TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY, SOUNDS, TYPIST, PROGRAMS, HEAVY];
+const NAMES: [&str; 16] = [TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY, SOUNDS, TYPIST, PROGRAMS, HEAVY, CONTROLS];
 
 fn quoted_and_joined(names: &[&str]) -> String {
     let quoted: Vec<String> = names.iter().map(|name| format!("{name:?}")).collect();
@@ -843,6 +847,9 @@ impl Plugin for Programs {
             value: self.picked as f32,
             least: 0.0,
             most: (PROGRAMS_LISTED.len() - 1) as f32,
+            default: 0.0,
+            unit: String::new(),
+            writable: true,
             value_names: PROGRAMS_LISTED.iter().map(|(name, _)| (*name).to_string()).collect(),
         }]
     }
@@ -860,6 +867,60 @@ impl Plugin for Programs {
         if usize::from(program) < PROGRAMS_LISTED.len() {
             self.picks(usize::from(program));
         }
+        Ok(())
+    }
+}
+
+struct Controls {
+    tone: Tone,
+    unnamed: f32,
+    edits: Vec<Edit>,
+}
+
+fn control(id: u32, name: &str, value: f32, unit: &str) -> Parameter {
+    Parameter { id, name: name.to_string(), value, least: 0.0, most: FULL_LEVEL, default: FULL_LEVEL, unit: unit.to_string(), writable: true, value_names: Vec::new() }
+}
+
+impl Plugin for Controls {
+    fn render(&mut self, notes: &[NoteAt], out: &mut [Frame]) {
+        self.tone.render(notes, out);
+    }
+
+    fn state(&self) -> Result<Vec<u8>, Refused> {
+        self.tone.state()
+    }
+
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
+        self.tone.set_state(state)
+    }
+
+    fn latency_frames(&self) -> u32 {
+        0
+    }
+
+    fn tail_frames(&self) -> u32 {
+        0
+    }
+
+    fn reset(&mut self) {
+        self.tone.reset();
+    }
+
+    fn edits(&mut self) -> Vec<Edit> {
+        std::mem::take(&mut self.edits)
+    }
+
+    fn parameters(&self) -> Vec<Parameter> {
+        vec![control(LEVEL_CONTROL, "Level", self.tone.level, "gain"), control(UNNAMED_CONTROL, "Param 2", self.unnamed, "")]
+    }
+
+    fn set_parameter(&mut self, id: u32, value: f32) -> Result<(), Refused> {
+        match id {
+            LEVEL_CONTROL => self.tone.level = value,
+            UNNAMED_CONTROL => self.unnamed = value,
+            _ => return Err(Refused(format!("the fake with controls has no parameter {id}"))),
+        }
+        self.edits.push(Edit::Changed);
         Ok(())
     }
 }

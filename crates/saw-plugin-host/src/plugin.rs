@@ -64,6 +64,9 @@ pub struct Parameter {
     pub value: f32,
     pub least: f32,
     pub most: f32,
+    pub default: f32,
+    pub unit: String,
+    pub writable: bool,
     pub value_names: Vec<String>,
 }
 
@@ -142,6 +145,10 @@ pub trait Plugin: Send {
 
     fn set_parameter(&mut self, _id: u32, _value: f32) -> Result<(), Refused> {
         Err(no_parameters())
+    }
+
+    fn turn_parameter(&mut self, id: u32, value: f32) -> Result<(), Refused> {
+        self.set_parameter(id, value)
     }
 
     fn change_program(&mut self, _program: u8) -> Result<(), Refused> {

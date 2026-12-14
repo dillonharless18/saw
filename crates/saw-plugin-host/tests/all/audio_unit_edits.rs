@@ -32,7 +32,7 @@ fn edits_heard(plugin: &mut AudioUnitPlugin) -> Vec<Edit> {
 fn a_control_turned_as_its_window_turns_it_is_heard_as_a_change() {
     let mut delay = delay();
     assert_eq!(delay.edits(), Vec::new());
-    delay.turn(DELAY_TIME, A_LONGER_DELAY).expect("the delay time turns");
+    delay.turn_parameter(DELAY_TIME, A_LONGER_DELAY).expect("the delay time turns");
     assert!(edits_heard(&mut delay).contains(&Edit::Changed));
 }
 
@@ -95,7 +95,7 @@ fn an_audio_unit_takes_a_changed_state_beside_it_while_it_renders_on_another_thr
     let mut delay = delay();
     let before = delay.state().expect("its state");
     let first_time = delay_time(&delay);
-    delay.turn(DELAY_TIME, A_LONGER_DELAY).expect("the delay time turns");
+    delay.turn_parameter(DELAY_TIME, A_LONGER_DELAY).expect("the delay time turns");
     assert_ne!(delay_time(&delay), first_time, "the delay time changed");
     let longer = delay.state().expect("its longer state");
     let mut alongside = delay.alongside().expect("an Audio Unit is given its state beside its render");

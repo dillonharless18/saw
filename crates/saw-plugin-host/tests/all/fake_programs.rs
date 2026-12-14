@@ -36,7 +36,7 @@ fn the_fake_with_programs_keeps_its_sounds_name_as_readable_text_in_its_state() 
 fn the_fake_with_programs_names_its_program_parameter_and_present_sound() {
     let programs = fake("programs");
     let names = ["Rhodes", "Wurli", "Clav"].map(ToString::to_string).to_vec();
-    assert_eq!(programs.parameters(), vec![Parameter { id: 0, name: "Program".to_string(), value: 0.0, least: 0.0, most: 2.0, value_names: names }]);
+    assert_eq!(programs.parameters(), vec![Parameter { id: 0, name: "Program".to_string(), value: 0.0, least: 0.0, most: 2.0, default: 0.0, unit: String::new(), writable: true, value_names: names }]);
     assert_eq!(programs.present_preset(), Some(Preset { number: 0, name: "Rhodes".to_string() }));
 }
 

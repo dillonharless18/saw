@@ -17,7 +17,7 @@ _Avoid_: Detected note, pitch event, hummed note
 ### Playing live
 
 **Key**:
-The project's musical key, a tonic and a scale, which the toolbar's Key and Scale show and key snap moves a hum to. In SAW's words "key" means only this; a key on a keyboard is a **live key**, and the Anthropic secret is the **API key**.
+The project's musical key, a tonic and a scale, which the toolbar's Key and Scale show and key snap moves a hum to. Besides a key pressed (a shortcut, or a **live key** on a keyboard), "key" in SAW's words means only this: the Anthropic secret is always the **API key**, and the record-input switch is **Keyboard**.
 _Avoid_: Key for the API key or for the Keyboard switch
 
 **Record input**:

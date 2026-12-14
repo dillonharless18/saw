@@ -92,7 +92,7 @@ export function KeyForm({ inputRef, keyDraft, keyError, current, onDraft, onSave
       </button>
       {current !== null && (
         <button type="button" onClick={() => onKeep(current)}>
-          Keep the current key
+          Keep the current API key
         </button>
       )}
     </form>

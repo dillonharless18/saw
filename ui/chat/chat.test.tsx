@@ -262,7 +262,7 @@ describe("the API key", () => {
 
     expect(await screen.findByLabelText("Anthropic API key")).toBeTruthy();
     expect(screen.getByText("the Keychain is locked")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Keep the current key" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Keep the current API key" })).toBeNull();
     expect(screen.queryByLabelText("Ask Claude")).toBeNull();
   });
 
@@ -310,7 +310,7 @@ describe("going back to the piano roll", () => {
   });
 });
 
-describe("changing the key", () => {
+describe("changing the API key", () => {
   it("is the header's API key…, its tooltip naming the Anthropic API key", async () => {
     await renderApp([]);
 
@@ -318,12 +318,12 @@ describe("changing the key", () => {
     expect(screen.queryByRole("button", { name: "Change key" })).toBeNull();
   });
 
-  it("can be backed out of, keeping the key in use", async () => {
+  it("can be backed out of, keeping the API key in use", async () => {
     const { user, bridge, keysUsed } = await renderApp([says("Still here.")]);
 
     await user.click(await screen.findByRole("button", { name: "API key…" }));
     expect(screen.queryByLabelText("Ask Claude")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Keep the current key" }));
+    await user.click(screen.getByRole("button", { name: "Keep the current API key" }));
 
     await send(user, "hi");
     expect(await screen.findByText("Still here.")).toBeTruthy();

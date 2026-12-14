@@ -35,6 +35,7 @@ import type {
   KindOfChangeView,
   Selected,
   NotesTransform,
+  WordsPut,
   NoteView,
   NotesWrite,
   NamedProject,
@@ -1706,6 +1707,15 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (fake.refuseTransform !== null) throw fake.refuseTransform;
       fake.openProposal = opened(NO_LABEL, { ...fake.nextProposal, trackId: fake.proposalTrack, summary: request.summary });
       return { summary: "Proposed a transform.", project: { ...project, proposal: fake.openProposal } };
+    },
+    putWordsCalls: [] as WordsPut[],
+    refusePutWords: null as string | null,
+    async putWordsOnNotes(request: WordsPut): Promise<WriteResult> {
+      fake.putWordsCalls.push(request);
+      fake.claudeWaits();
+      if (fake.refusePutWords !== null) throw fake.refusePutWords;
+      fake.openProposal = opened(NO_LABEL, { ...fake.nextProposal, trackId: fake.proposalTrack, summary: request.summary });
+      return { summary: "Proposed: the words on the notes.", project: { ...project, proposal: fake.openProposal } };
     },
     async acceptProposal(id: number): Promise<AcceptResult> {
       fake.acceptCalls.push(id);

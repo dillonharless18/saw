@@ -546,6 +546,10 @@ interface NotesInBarsOfATrack {
 
 export type NotesTransform = (SelectedNotes | NotesInBarsOfATrack) & { transform: NoteTransform; summary: string };
 
+export type NotesForWords = Omit<SelectedNotes, "pitches"> | Omit<NotesInBarsOfATrack, "pitches">;
+
+export type WordsPut = NotesForWords & { words: string; summary: string };
+
 export interface WriteResult {
   summary: string;
   project: ProjectView;
@@ -798,6 +802,7 @@ export interface Bridge {
   copyBars(copy: BarsCopy): Promise<WriteResult>;
   copyNotes(copy: NotesCopy): Promise<WriteResult>;
   transformNotes(request: NotesTransform): Promise<WriteResult>;
+  putWordsOnNotes(request: WordsPut): Promise<WriteResult>;
   acceptProposal(id: ProposalId): Promise<AcceptResult>;
   rejectProposal(): Promise<ProjectView>;
   bringBack(id: ProposalId): Promise<WriteResult>;
@@ -974,6 +979,7 @@ export const tauriBridge: Bridge = {
   selectionInWords: (notes) => invoke<string>("selection_in_words", { notes }),
   writeNotes: (write) => invoke<WriteResult>("write_notes", { write }),
   transformNotes: (request) => invoke<WriteResult>("transform_notes", { request }),
+  putWordsOnNotes: (request) => invoke<WriteResult>("put_words_on_notes", { request }),
   copyBars: (copy) => invoke<WriteResult>("copy_bars", { copy }),
   copyNotes: (copy) => invoke<WriteResult>("copy_notes", { copy }),
   mixTrack: (change) => invoke<MixResult>("mix_track", { change }),

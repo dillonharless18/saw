@@ -378,6 +378,24 @@ const copyBars = (fields: Fields, said: string): Checked<ToolRequests["copy_bars
 const transformNotes = (fields: Fields, said: string): Checked<ToolRequests["transform_notes"]> =>
   summarised<ToolRequests["transform_notes"]>("transform_notes", fields, said, transformChecked(fields, said));
 
+const putWordsOnNotes = (fields: Fields, said: string): Checked<ToolRequests["put_words_on_notes"]> =>
+  summarised<ToolRequests["put_words_on_notes"]>("put_words_on_notes", fields, said, wordsPutChecked(fields, said));
+
+function wordsPutChecked(fields: Fields, said: string): Checked<Unsummarised<ToolRequests["put_words_on_notes"]>> {
+  const { target, track = null, start_bar, end_bar, words } = withNamesTrimmed(fields);
+  const onBars = target === "bars" && isName(track) && isBarNumber(start_bar) && isBarNumber(end_bar);
+  const onSelection = target === "selection" && track === null;
+  if (!isText(words) || (!onSelection && !onBars)) {
+    return refusedQuoting(
+      said,
+      'INVALID_INPUT: put_words_on_notes needs target ("selection", or "bars" with track, start_bar and end_bar; track is "" and the ' +
+        'bars 0 with "selection") and words (the words to sing, one line of the song per line).',
+    );
+  }
+  if (onBars) return { request: { target: "bars", track, startBar: start_bar, endBar: end_bar, words } };
+  return { request: { target: "selection", words } };
+}
+
 function writeChecked(fields: Fields, said: string): Checked<Unsummarised<ToolRequests["write_notes"]>> {
   const { track, start_bar, end_bar, notes, variation, extend = false } = withNamesTrimmed(fields);
   if (
@@ -831,6 +849,7 @@ export const FAKE_TOOL_CHECKS: { readonly [Tool in ToolName]: (fields: Fields, s
   write_notes: writeNotes,
   copy_bars: copyBars,
   transform_notes: transformNotes,
+  put_words_on_notes: putWordsOnNotes,
   set_project: setProject,
   change_track: changeTrack,
   change_clip: changeClip,

@@ -10,7 +10,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 pub use fields::Fields;
-pub use notes::{BarsAsked, CopyAsked, CopySource, NotesTransformAsked, SUMMARY_EXAMPLE, Summarised, TransformAsked, WriteAsked, copy_bars, read_region, transform_notes, write_notes};
+pub use notes::{BarsAsked, CopyAsked, CopySource, NotesTransformAsked, SUMMARY_EXAMPLE, Summarised, TransformAsked, WordsPutAsked, WriteAsked, copy_bars, put_words_on_notes, read_region, transform_notes, write_notes};
 pub use placeholders::fields_read_for;
 pub use table::{fields_of, operations_of};
 pub use settings::{ClipChangeAsked, KeyAsked, MixAsked, SettingsAsked, TrackChangeAsked, change_clip, change_track, mix_track, set_project};
@@ -28,6 +28,7 @@ pub fn tool_request(tool: &str, fields: &Value, said: &str) -> Result<Value, Str
         "write_notes" => as_value(write_notes(fields, said)),
         "copy_bars" => as_value(copy_bars(fields, said)),
         "transform_notes" => as_value(transform_notes(fields, said)),
+        "put_words_on_notes" => as_value(put_words_on_notes(fields, said)),
         "set_project" => as_value(set_project(fields, said)),
         "change_track" => as_value(change_track(fields, said)),
         "change_clip" => as_value(change_clip(fields, said)),

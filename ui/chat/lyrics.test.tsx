@@ -10,7 +10,7 @@ import { letTheAppRunItsEffects } from "../testing/appEffects";
 import { askClaude, claudeHasAnswered } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { project, useFixedRollSize } from "../testing/rollFixture";
+import { click, high, onHigh, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, offeredTool, says, type Script } from "../testing/scriptedProvider";
 import { SYSTEM_PROMPT } from "./systemPrompt";
 
@@ -250,9 +250,10 @@ describe("what Claude is told about lyrics", () => {
     expect(SYSTEM_PROMPT).toContain("call propose_lyrics again with the whole revised lyrics, starting from the user's version");
   });
 
-  it("is to put words on notes by writing the notes back with a syllable in quotes on each, copying the lyrics it keeps", () => {
+  it("is to put words on a melody with put_words_on_notes, and to change one word by writing the notes back, copying the lyrics it keeps", () => {
     expect(SYSTEM_PROMPT).toContain('a note\'s lyric ends its note line in double quotes, as in `3.1.000 C4 1/4 v100 "twin"`');
-    expect(SYSTEM_PROMPT).toMatch(/put words on a melody[^.]*read its bars, then write_notes them back exactly as they are with one syllable in quotes/);
+    expect(SYSTEM_PROMPT).toMatch(/put words on a melody[^.]*use put_words_on_notes with the words, one line of the song per line/);
+    expect(SYSTEM_PROMPT).toContain("as the lyrics card's Put on notes does");
     expect(SYSTEM_PROMPT).toMatch(/to clear one, leave its quotes off/);
     expect(SYSTEM_PROMPT).toMatch(/copy the lyric of every note you write back unchanged, or it is cleared/);
   });
@@ -266,5 +267,95 @@ describe("what Claude is told about lyrics", () => {
     expect(tool.strict).toBe(false);
     expect(schema.required).toEqual(["title", "sections"]);
     expect(schema.properties.sections.items.required).toEqual(["name", "lines"]);
+  });
+});
+
+const putOnNotes = (card: HTMLElement) => within(card).getByRole("button", { name: "Put on notes" });
+
+describe("putting a lyrics card's words on notes", () => {
+  it("proposes the card's words, line by line, on every note of the track shown when nothing is selected", async () => {
+    const { bridge, user } = await renderApp([asks(proposing(nightLine)), says("Here are some words.")]);
+    const card = await askForLyrics(user);
+
+    await user.click(putOnNotes(card));
+
+    expect(bridge.putWordsCalls).toEqual([
+      {
+        notes: null,
+        track: project.tracks[0].name,
+        startBar: 1,
+        endBar: project.lengthBars,
+        words: "Late train home\nWindow light\nHold on\nHold on",
+        summary: 'The words of "Night Line" on the melody.',
+      },
+    ]);
+    expect(await screen.findByRole("group", { name: "Proposed change" })).toBeTruthy();
+  });
+
+  it("puts them on the selected notes when notes are selected", async () => {
+    const { bridge, user } = await renderApp([asks(proposing(nightLine)), says("Here are some words.")]);
+    const card = await askForLyrics(user);
+    await click(screen.getByLabelText("Piano roll"), onHigh);
+
+    await user.click(putOnNotes(card));
+
+    expect(bridge.putWordsCalls[0]).toMatchObject({ notes: [ref(high)], track: null, startBar: null, endBar: null });
+  });
+
+  it("puts the version shown, Claude's when it is switched to", async () => {
+    const { bridge, user } = await renderApp([asks(proposing(nightLine)), says("Here are some words.")]);
+    const card = await askForLyrics(user);
+    await editTheChorus(user, card);
+
+    await user.click(theirs(card)!);
+    await user.click(putOnNotes(card));
+
+    expect(bridge.putWordsCalls[0].words).toBe("Late train home\nWindow light\nHold on\nHold on");
+  });
+
+  it("shows SAW's refusal under the card and proposes nothing", async () => {
+    const { user } = await renderApp([asks(proposing(nightLine)), says("Here are some words.")], (bridge) => {
+      bridge.refusePutWords = "nothing was proposed: there are no notes there to change";
+    });
+    const card = await askForLyrics(user);
+
+    await user.click(putOnNotes(card));
+
+    expect((await within(card).findByRole("status")).textContent).toBe("nothing was proposed: there are no notes there to change");
+    expect(screen.queryAllByRole("group", { name: "Proposed change" })).toEqual([]);
+  });
+});
+
+describe("Claude putting words on notes", () => {
+  const putting = (input: Record<string, unknown>): ToolCall => ({ id: "p1", name: "put_words_on_notes", input });
+
+  it("offers put_words_on_notes as a proposal, not strict, with every field required", async () => {
+    const { provider, user } = await renderApp([says("Two notes.")]);
+    await askClaude(user, "what is here?", "Two notes.");
+
+    const tool = offeredTool(provider.requests[0], "put_words_on_notes");
+    expect(tool.strict).toBe(false);
+    expect(tool.inputSchema.required).toEqual(["target", "track", "start_bar", "end_bar", "words", "summary"]);
+  });
+
+  it("puts the words on a track's bars and opens the proposal", async () => {
+    const asked = { target: "bars", track: "Synth", start_bar: 1, end_bar: 2, words: "twinkle twinkle\nlittle star", summary: "The first line sung." };
+    const { bridge, user } = await renderApp([asks(putting(asked)), says("The words are on the melody.")]);
+
+    await askClaude(user, "put twinkle twinkle on the melody", "The words are on the melody.");
+
+    expect(bridge.putWordsCalls).toEqual([{ notes: null, track: "Synth", startBar: 1, endBar: 2, words: "twinkle twinkle\nlittle star", summary: "The first line sung." }]);
+    expect(screen.getAllByRole("group", { name: "Proposed change" }).length).toBeGreaterThan(0);
+  });
+
+  it("is told when nothing is selected for the selection", async () => {
+    const asked = { target: "selection", track: "", start_bar: 0, end_bar: 0, words: "la", summary: "La." };
+    const { bridge, provider, user } = await renderApp([asks(putting(asked)), says("Nothing selected.")]);
+
+    await askClaude(user, "sing la on these", "Nothing selected.");
+
+    expect(bridge.putWordsCalls).toEqual([]);
+    const results = provider.requests[1].messages.at(-1);
+    expect(results?.role === "toolResults" && results.results[0].isError).toBe(true);
   });
 });

@@ -770,3 +770,22 @@ fn change_track_reads_add_effect_with_the_id_as_given_and_remove_effect_with_its
     let words = refusal("change_track", json!({ "operation": "add_effect", "track": "Keys" }));
     assert!(words.contains("add_effect with track and plugin (the id of an effect plugin SAW has found)"), "{words}");
 }
+
+#[test]
+fn put_words_on_notes_reads_words_for_bars_or_the_selection() {
+    assert_eq!(
+        asked("put_words_on_notes", json!({ "target": "bars", "track": "Vocal", "start_bar": 1, "end_bar": 4, "words": "twinkle twinkle\nlittle star", "summary": "The verse's words." })),
+        json!({ "target": "bars", "track": "Vocal", "startBar": 1, "endBar": 4, "words": "twinkle twinkle\nlittle star", "summary": "The verse's words." })
+    );
+    assert_eq!(
+        asked("put_words_on_notes", json!({ "target": "selection", "words": "how I wonder", "summary": "Words on the run." })),
+        json!({ "target": "selection", "words": "how I wonder", "summary": "Words on the run." })
+    );
+}
+
+#[test]
+fn put_words_on_notes_refuses_a_track_with_the_selection() {
+    let refused = refusal("put_words_on_notes", json!({ "target": "selection", "track": "Vocal", "words": "la", "summary": "La." }));
+
+    assert!(refused.starts_with("INVALID_INPUT: put_words_on_notes needs target"), "{refused}");
+}

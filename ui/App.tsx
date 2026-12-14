@@ -113,6 +113,7 @@ import type { LaneSetting } from "./automationLane";
 import { ProposalBar } from "./pianoRoll/ProposalBar";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
 import { SongMap } from "./SongMap";
+import { wordsOnto } from "./model/lyrics";
 import { START_TICK, viewBringing, viewFromBarLineBefore, type View } from "./pianoRoll/view";
 import type { Shown } from "./pianoRoll/frameState";
 import {
@@ -1148,6 +1149,10 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge, showPlannedView],
   );
 
+  const wordsGoOnto = useMemo(
+    () => wordsOnto(onScreenSelection, project?.tracks.find((track) => track.id === shownTrack), project?.lengthBars ?? 0),
+    [onScreenSelection, project, shownTrack],
+  );
   const barsInView = useMemo(() => barsInViewText(inView, whole?.ticksPerBar ?? null), [inView, whole]);
 
   latest.current.onScreen = { selected: onScreenSelection, showing: shownTrack, inView };
@@ -1723,6 +1728,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onPickVariation={pickVariation}
           onPickAudio={pickAudioForClaude}
           proposalInRoll={proposalInRoll}
+          wordsGoOnto={wordsGoOnto}
         />
       </div>
       {creating && !leaving && (

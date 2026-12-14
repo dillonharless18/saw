@@ -399,3 +399,31 @@ fn transform_asked(fields: Fields) -> Option<NotesTransformAsked> {
         _ => None,
     }
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "target", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum WordsPutAsked {
+    Selection { words: String },
+    Bars { track: String, start_bar: u32, end_bar: u32, words: String },
+}
+
+const PUT_WORDS_ON_NOTES_NEEDS: &str = "INVALID_INPUT: put_words_on_notes needs target (\"selection\", or \"bars\" with track, \
+start_bar and end_bar; track is \"\" and the bars 0 with \"selection\") and words (the words to sing, one line of the song per line).";
+
+pub fn put_words_on_notes(fields: Fields, said: &str) -> Result<Summarised<WordsPutAsked>, String> {
+    summarised("put_words_on_notes", fields, said, words_put_asked(fields).ok_or_else(|| refused_quoting(PUT_WORDS_ON_NOTES_NEEDS, said)))
+}
+
+fn words_put_asked(fields: Fields) -> Option<WordsPutAsked> {
+    let words = fields.needed("words", text)?.to_string();
+    match fields.needed("target", text)? {
+        "selection" if !fields.is_given("track") => Some(WordsPutAsked::Selection { words }),
+        "bars" => Some(WordsPutAsked::Bars {
+            track: fields.named("track")?,
+            start_bar: fields.needed("start_bar", bar_number)?,
+            end_bar: fields.needed("end_bar", bar_number)?,
+            words,
+        }),
+        _ => None,
+    }
+}

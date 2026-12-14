@@ -8,6 +8,7 @@ import {
   type Hearing,
   type KindOfChangeView,
   type OutsideWork,
+  type Lyrics,
   type LyricsCard,
   type ProjectView,
   type ProposalView,
@@ -20,6 +21,9 @@ import {
 } from "../bridge";
 import { gridLabel } from "../appView";
 import { notesIn } from "../selection";
+import { messageOf } from "../errors";
+import { wordsOf, wordsSummary, type WordsOnto } from "../model/lyrics";
+import type { Checked } from "../model/toolRequests";
 import { ask, whenStopped, type ChatEvent } from "../model/chat";
 import type { ModelMessage, ModelProvider } from "../model/provider";
 import { claudeTools } from "../model/tools";
@@ -120,6 +124,7 @@ export interface ChatPanelProps {
   onPickAudio(): Promise<AudioPicked | null>;
   recording: boolean;
   proposalInRoll: boolean;
+  wordsGoOnto: Checked<WordsOnto>;
 }
 
 interface CurrentEntryProps {
@@ -207,6 +212,7 @@ export function ChatPanel({
   onPickAudio,
   recording,
   proposalInRoll,
+  wordsGoOnto,
 }: ChatPanelProps) {
   const { key, apiKey, keyDraft, keyError, setKeyDraft, saveKey, keepKey, changeKey, askForAnotherKey } = useApiKey(bridge);
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -316,6 +322,24 @@ export function ChatPanel({
     reportBusy.current?.(answering);
     return () => reportBusy.current?.(false);
   }, [answering]);
+
+  const putOnNotes = useCallback(
+    async (words: Lyrics): Promise<string | null> => {
+      if ("refusal" in wordsGoOnto) return wordsGoOnto.refusal;
+      try {
+        const { project } = await bridge.putWordsOnNotes({ ...wordsGoOnto.request, words: wordsOf(words), summary: wordsSummary(words) });
+        reportProject.current(project);
+        return null;
+      } catch (refused) {
+        return messageOf(refused);
+      }
+    },
+    [bridge, wordsGoOnto],
+  );
+  const lyricsEditing = useMemo(
+    (): LyricsEditing => ({ ...lyricsCards.editing, putOnNotes, putWaits: answering }),
+    [lyricsCards.editing, putOnNotes, answering],
+  );
 
   const { newBelow, jumpToNewest } = useFollowNewest(listRef, [entries, pending, earlier]);
 
@@ -508,7 +532,7 @@ export function ChatPanel({
             answers={answers}
             settingsCard={settingsCard}
             lyrics={lyrics}
-            lyricsEditing={lyricsCards.editing}
+            lyricsEditing={lyricsEditing}
             onCarryOn={!answering && entry === entries.at(-1) ? carryOn : null}
             stillWriting={answering}
             inRoll={proposalInRoll}

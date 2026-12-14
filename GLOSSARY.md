@@ -243,6 +243,10 @@ _Avoid_: lyrics history panel, revisions
 The words a note is sung to: a syllable, a word or a few, at most 31 bytes, held on the note (ADR 57). Claude reads and writes it at the end of the note's line, in quotes; a proposal that changes only a note's lyric counts it as **with other words** (kind `words`).
 _Avoid_: sung note (a note heard in a hum), syllable event
 
+**Put on notes**:
+Matching words onto a melody's notes, a syllable to each, a run held with `-` or a long note shared, as a proposal (ADR 58): the lyrics card's button and Claude's `put_words_on_notes`.
+_Avoid_: align, auto-lyric
+
 ### Proposals
 
 **Proposer**:

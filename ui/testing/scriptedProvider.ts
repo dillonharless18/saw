@@ -41,6 +41,7 @@ export const TOOLS_OFFERED_IN_ORDER: readonly string[] = [
   "write_notes",
   "copy_bars",
   "transform_notes",
+  "put_words_on_notes",
   "set_project",
   "change_track",
   "change_clip",

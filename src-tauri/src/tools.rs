@@ -4,7 +4,7 @@ use std::time::SystemTime;
 use saw_core::tool_input::{ClipChangeAsked, MixAsked, SettingsAsked, TrackChangeAsked};
 use saw_core::{
     BarsAndBeats, BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesCopy, NotesWrite, Picked, PickedAudio, PluginsFound, Proposal, Session, SettingsChange, Track, TrackId, Transform,
-    TransformTarget, Variation, open_proposal_set_aside_in_words, quoted_name,
+    TransformTarget, Variation, WordsLeft, open_proposal_set_aside_in_words, quoted_name,
 };
 use serde::{Deserialize, Serialize};
 
@@ -130,6 +130,17 @@ pub(crate) struct NotesTransformDto {
     end_bar: Option<u32>,
     pitches: Option<String>,
     transform: TransformDto,
+    summary: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WordsPutDto {
+    notes: Option<Vec<NoteRefDto>>,
+    track: Option<String>,
+    start_bar: Option<u32>,
+    end_bar: Option<u32>,
+    words: String,
     summary: String,
 }
 
@@ -286,6 +297,53 @@ fn notes_transform_asked(state: &AppState, request: NotesTransformDto) -> Result
     let chosen = NotesChosen::asked(notes, track, (start_bar, end_bar), pitches)?;
     let mut session = lock(&state.session, "session")?;
     let summary = notes_transformed(&mut session, &chosen, Transform::from(transform), &summary)?;
+    let session = play_session(state, session)?;
+    Ok(WriteResult::of(summary, &session))
+}
+
+fn left_over_in_words(left: WordsLeft) -> String {
+    let syllables = match left.syllables {
+        0 => String::new(),
+        1 => " 1 syllable of the words was left over, past the last note.".to_string(),
+        n => format!(" {n} syllables of the words were left over, past the last note."),
+    };
+    let notes = match left.notes {
+        0 => String::new(),
+        1 => " 1 note past the last word is left without one.".to_string(),
+        n => format!(" {n} notes past the last word are left without one."),
+    };
+    syllables + &notes
+}
+
+fn words_put_summary(proposed: &Variation, left: WordsLeft) -> String {
+    format!(
+        "Proposed: the words on {} note(s), a syllable on each, \"-\" holding a syllable on over the notes after it; every other \
+         note is untouched.{}{} The user sees the proposal in their editor, can hear it, and decides whether to accept it. \
+         The music has not changed.",
+        proposed.notes_changed(),
+        left_over_in_words(left),
+        on_the_card(proposed),
+    )
+}
+
+fn words_put(session: &mut Session, chosen: &NotesChosen, words: &str, summary: &str) -> Result<String, String> {
+    proposed_telling_what_was_set_aside(session, |session| {
+        let (proposed, left) = session.put_words_on_notes(chosen.target(), words, summary).map_err(|e| e.to_string())?;
+        Ok(words_put_summary(&proposed.variations[0], left))
+    })
+}
+
+#[tauri::command]
+pub(crate) fn put_words_on_notes(state: tauri::State<'_, AppState>, request: WordsPutDto) -> Result<WriteResult, String> {
+    words_put_asked(&state, request)
+}
+
+fn words_put_asked(state: &AppState, request: WordsPutDto) -> Result<WriteResult, String> {
+    claude_waits(state)?;
+    let WordsPutDto { notes, track, start_bar, end_bar, words, summary } = request;
+    let chosen = NotesChosen::asked(notes, track, (start_bar, end_bar), None)?;
+    let mut session = lock(&state.session, "session")?;
+    let summary = words_put(&mut session, &chosen, &words, &summary)?;
     let session = play_session(state, session)?;
     Ok(WriteResult::of(summary, &session))
 }
@@ -1626,6 +1684,20 @@ mod tests {
              \"Synth\": 9 note(s) (9 transposed). The user sees the proposal in their editor, can hear it, and decides whether to accept it. The music has not changed, so \
              another transform_notes call would start again from the music as it is and set this proposal aside."
         );
+    }
+
+    #[test]
+    fn words_put_on_notes_come_from_the_notes_given_or_a_tracks_bars_and_say_what_was_left_over() {
+        let given: WordsPutDto = serde_json::from_str(r#"{"notes":[{"clipId":1,"noteId":2}],"track":null,"startBar":null,"endBar":null,"words":"la","summary":""}"#).unwrap();
+        let chosen = NotesChosen::asked(given.notes, given.track, (given.start_bar, given.end_bar), None).unwrap();
+        assert_eq!(chosen.target(), TransformTarget::Notes(&[note(1, 2)]));
+
+        let mut session = demo_session();
+        let bars = NotesChosen::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1, pitches: String::new() };
+        let said = words_put(&mut session, &bars, "la", "").unwrap();
+        assert!(said.starts_with("Proposed: the words on 4 note(s), a syllable on each"), "{said}");
+        assert!(said.contains("notes past the last word are left without one"), "{said}");
+        assert_eq!(left_over_in_words(WordsLeft { syllables: 1, notes: 0 }), " 1 syllable of the words was left over, past the last note.");
     }
 
     fn a_bass_of_a_g2_and_an_a2_in_bar_1() -> Session {

@@ -53,6 +53,26 @@ function EditableSections({ lyrics, onEdit }: { lyrics: Lyrics; onEdit(yours: Ly
 export interface LyricsEditing {
   onEdit(card: number, yours: Lyrics): void;
   onKeep(card: number): void;
+  putOnNotes?(lyrics: Lyrics): Promise<string | null>;
+  putWaits?: boolean;
+}
+
+function PutOnNotes({ lyrics, editing }: { lyrics: Lyrics; editing: LyricsEditing }) {
+  const [refused, setRefused] = useState<string | null>(null);
+  const put = editing.putOnNotes;
+  if (!put) return null;
+  return (
+    <>
+      <button type="button" className="lyrics-put" disabled={editing.putWaits} onClick={async () => setRefused(await put(lyrics))}>
+        Put on notes
+      </button>
+      {refused && (
+        <p role="status" className="lyrics-refused">
+          {refused}
+        </p>
+      )}
+    </>
+  );
 }
 
 const focusLeaves = (event: FocusEvent<HTMLElement>) => !event.currentTarget.contains(event.relatedTarget);
@@ -85,6 +105,7 @@ export function LyricsCardView({ card, editing }: LyricsCardProps) {
       ) : (
         <EditableSections lyrics={card.yours} onEdit={onEdit} />
       )}
+      {editing && <PutOnNotes lyrics={card[showing]} editing={editing} />}
     </div>
   );
 }

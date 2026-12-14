@@ -37,6 +37,7 @@ const RESIZING = verb("Resizing", "Resized", "resize");
 const MAKING = verb("Making", "Made", "make");
 const IMPORTING = verb("Importing", "Imported", "import");
 const PICKING = verb("Picking", "Picked", "pick");
+const PUTTING = verb("Putting", "Put", "put");
 const BRINGING_BACK = verb("Bringing back", "Brought back", "bring back");
 const LOOKING = verb("Looking", "Looked", "look");
 const USING = verb("Using", "Used", "use");
@@ -136,6 +137,8 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   write_notes: (input) => step(WRITING, `${input.track}, ${barRange(input)}${inVariation(input)}`),
   transform_notes: (input) =>
     input.target === "selection" ? step(CHANGING, "the selected notes") : step(CHANGING, `${input.track}, ${barRange(input)}`),
+  put_words_on_notes: (input) =>
+    input.target === "selection" ? step(PUTTING, "words on the selected notes") : step(PUTTING, `words on ${input.track}, ${barRange(input)}`),
   copy_bars: (input) => step(COPYING, `${copied(input)}${inVariation(input)}`),
   set_project: () => step(CHANGING, "the project"),
   change_track: byOperation(TRACK_CHANGES, THE_TRACKS),

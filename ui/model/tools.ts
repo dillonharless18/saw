@@ -34,6 +34,7 @@ import {
   NO_SOUND,
   notesToCopy,
   notesToTransform,
+  wordsToPut,
   OPERATIONS,
   propertiesOf,
   SET_ASIDE_OPERATIONS,
@@ -313,6 +314,59 @@ export function transformNotesTool(
     async run(input) {
       const transform = requested(notesToTransform(await fromCore(askedOf(bridge, "transform_notes", input)), selected()));
       return summaryOnceDone(bridge.transformNotes(transform), ({ project }) => onProposed(project));
+    },
+  };
+}
+
+export function putWordsOnNotesTool(
+  bridge: Pick<Bridge, "putWordsOnNotes" | "toolRequest">,
+  onProposed: (project: ProjectView) => void,
+  selected: () => readonly NoteRef[],
+): Tool {
+  return {
+    spec: {
+      name: "put_words_on_notes",
+      strict: false,
+      description:
+        "Put words on a melody that is already there: SAW splits the words into syllables and matches them onto the notes " +
+        "in order, one syllable to a note, a syllable held over a run of short notes (the later notes get \"-\"), or two or " +
+        "three syllables on one long note, with each line of the words ending where the melody breaks. It changes only the " +
+        "notes' lyrics, never what they play. Use it for \"put these words on the melody\" or \"sing the chorus on the " +
+        "lead\"; to change or clear one word, use write_notes. Where notes start together, the top one takes the syllable. " +
+        "Words past the last note are left over and notes past the last word get no lyric; the result says how many. Like " +
+        "write_notes it changes nothing: it opens a proposal the user hears and accepts or rejects, setting aside one that " +
+        "is still open, and it cannot be one of several variations.",
+      inputSchema: {
+        type: "object",
+        properties: propertiesOf("put_words_on_notes", {
+          target: {
+            type: "string",
+            enum: ["selection", "bars"],
+            description:
+              'Which notes: "selection" for the notes the user had selected when they asked, or "bars" for the notes ' +
+              "of track that start in start_bar to end_bar.",
+          },
+          track: {
+            type: "string",
+            description: 'With "bars": the track\'s name exactly as read_region lists it, for example "Lead". Otherwise "".',
+          },
+          start_bar: { type: "integer", description: 'With "bars": the first bar, counted from 1. Otherwise 0.' },
+          end_bar: { type: "integer", description: 'With "bars": the last bar, inclusive. Otherwise 0.' },
+          words: {
+            type: "string",
+            description:
+              "The words to sing, as written, one line of the song per line (a line break tells where a phrase ends). " +
+              "Take them from the user's lyrics card when they mean one, leaving out its section names.",
+          },
+          summary: summaryField("It says which words go on which part of the melody."),
+        }),
+        required: [...listedFields("put_words_on_notes")],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      const request = requested(wordsToPut(await fromCore(askedOf(bridge, "put_words_on_notes", input)), selected()));
+      return summaryOnceDone(bridge.putWordsOnNotes(request), ({ project }) => onProposed(project));
     },
   };
 }
@@ -1304,6 +1358,7 @@ export interface ToolWiring {
     | "copyBars"
     | "copyNotes"
     | "transformNotes"
+    | "putWordsOnNotes"
     | "setProject"
     | "changeTrack"
     | "changeClip"
@@ -1358,6 +1413,7 @@ export function claudeTools({
     writeNotesTool(bridge, onProposed, proposals),
     copyBarsTool(bridge, onProposed, proposals, { selected: asked, gridTicks }),
     transformNotesTool(bridge, onProposed, asked),
+    putWordsOnNotesTool(bridge, onProposed, asked),
     setProjectTool(bridge, onApplied, scales),
     changeTrackTool(bridge, onApplied, sounds),
     changeClipTool(bridge, onApplied, pickAudio),

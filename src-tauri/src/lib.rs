@@ -1840,6 +1840,7 @@ pub fn run() {
             tools::copy_notes,
             tools::mix_track,
             tools::transform_notes,
+            tools::put_words_on_notes,
             tools::accept_proposal,
             tools::reject_proposal,
             tools::bring_back,

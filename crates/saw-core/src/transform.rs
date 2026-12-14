@@ -112,7 +112,7 @@ impl fmt::Display for ClipEdge {
     }
 }
 
-const NOTHING_PROPOSED: &str = "nothing was proposed: ";
+pub(crate) const NOTHING_PROPOSED: &str = "nothing was proposed: ";
 
 fn beyond_the_range(above: bool) -> (&'static str, String) {
     if above { ("above the highest note", pitch_name(MIDI_MAX)) } else { ("below the lowest note", pitch_name(0)) }
@@ -249,7 +249,7 @@ impl Project {
         Ok(Variation::of(PLAIN.to_string(), part))
     }
 
-    fn targeted(&self, target: TransformTarget) -> Result<Vec<TimelineNote>, TransformError> {
+    pub(crate) fn targeted(&self, target: TransformTarget) -> Result<Vec<TimelineNote>, TransformError> {
         let notes = match target {
             TransformTarget::Notes(refs) => {
                 let mut notes = referred_to(self.timeline_notes(), refs).ok_or(TransformError::NotThere)?;

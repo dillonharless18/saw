@@ -1,5 +1,5 @@
 import TOOL_TABLES from "../../crates/saw-core/src/tool_input/tools.json";
-import type { BarsCopy, Bridge, Lyrics, LyricsSection, ClipChange, MixChange, NoteRef, NotesCopy, NotesTransform, NotesWrite, NoteTransform, ProjectSettings, RecordInput, TrackChange } from "../bridge";
+import type { BarsCopy, Bridge, Lyrics, LyricsSection, ClipChange, MixChange, NoteRef, NotesCopy, NotesTransform, NotesWrite, NoteTransform, WordsPut, ProjectSettings, RecordInput, TrackChange } from "../bridge";
 import type { Bars, ViewChange } from "../viewChange";
 import { CURRENT_WORDS } from "./lyrics";
 
@@ -142,6 +142,11 @@ export type TransformAsked = (
   | { readonly target: "bars"; readonly track: string; readonly startBar: number; readonly endBar: number; readonly pitches: string; readonly transform: NoteTransform }
 ) & { readonly summary: string };
 
+export type WordsPutAsked = (
+  | { readonly target: "selection"; readonly words: string }
+  | { readonly target: "bars"; readonly track: string; readonly startBar: number; readonly endBar: number; readonly words: string }
+) & { readonly summary: string };
+
 export type ViewAsked = Pick<ViewChange, "track" | "gridTicks" | "bars" | "select" | "recordInput" | "keySnap" | "metronome" | "countIn" | "recordSnap" | "clipsShown" | "soundMenus" | "clickVolume" | "clickPitch" | "clickLength" | "panKnobs" | "sendKnobs" | "behindSwitches" | "theme" | "toolbarHidden">;
 
 export type NotesBehindAsked = Pick<ViewChange, "behindAll" | "behindTrack" | "onOthers" | "othersHere">;
@@ -157,6 +162,7 @@ export interface ToolRequests {
   write_notes: Joining<NotesWrite>;
   copy_bars: CopyAsked;
   transform_notes: TransformAsked;
+  put_words_on_notes: WordsPutAsked;
   set_project: ProjectSettings;
   change_track: TrackChange;
   change_clip: ClipChange;
@@ -183,6 +189,15 @@ export function notesToTransform(asked: TransformAsked, selected: readonly NoteR
     );
   }
   return { request: { notes: [...selected], track: null, startBar: null, endBar: null, pitches: null, transform: asked.transform, summary: asked.summary } };
+}
+
+export function wordsToPut(asked: WordsPutAsked, selected: readonly NoteRef[]): Checked<WordsPut> {
+  const { words, summary } = asked;
+  if (asked.target === "bars") return { request: { notes: null, track: asked.track, startBar: asked.startBar, endBar: asked.endBar, words, summary } };
+  if (selected.length === 0) {
+    return refused('INVALID_INPUT: nothing is selected, so there are no selected notes to put words on. Use target "bars" with a track and a range of bars.');
+  }
+  return { request: { notes: [...selected], track: null, startBar: null, endBar: null, words, summary } };
 }
 
 const isListOfText = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);

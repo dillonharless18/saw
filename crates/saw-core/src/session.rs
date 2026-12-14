@@ -7,6 +7,7 @@ use std::time::SystemTime;
 use crate::commands::{BarSpan, FILE_STAYS, clip_at_bars_words, clip_words, clip_name_as_given, span_words, split_in_words};
 use crate::bars_and_beats::{AT_THE_BAR_LINE, BarsAndBeats, BeatRefused, STRAIGHT_AFTER_BAR, ticks_into_the_bar};
 use crate::cut::Cut;
+use crate::words_put_on::{WordsError, WordsLeft};
 use crate::{AudioOnto, Clip, MissingAudio, PickedAudio, PluginNotPlayable, PluginRef, PluginsFound, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
 use crate::record_input::RecordInput;
 use crate::grid::Grid;
@@ -2994,6 +2995,17 @@ impl Session {
         let variation = self.project.transformed(target, transform)?.summarised(summary);
         let variation = self.tried(variation)?;
         Ok(self.open_proposal(variation, by))
+    }
+
+    pub fn put_words_on_notes(&mut self, target: TransformTarget, words: &str, summary: &str) -> Result<(&Proposal, WordsLeft), WordsError> {
+        self.put_words_on_notes_by(target, words, summary, ASSISTANT)
+    }
+
+    pub(crate) fn put_words_on_notes_by(&mut self, target: TransformTarget, words: &str, summary: &str, by: &Proposer) -> Result<(&Proposal, WordsLeft), WordsError> {
+        self.end_drag();
+        let put = self.project.words_put_on(target, words)?;
+        let variation = self.tried(put.variation.summarised(summary)).map_err(TransformError::from)?;
+        Ok((self.open_proposal(variation, by), put.left))
     }
 
     pub(crate) fn transform_notes_joining_by(&mut self, target: TransformTarget, transform: Transform, summary: &str, by: &Proposer) -> Result<&Proposal, TransformError> {

@@ -27,7 +27,7 @@ describe("the Settings window", () => {
     const { window } = await openSettings();
 
     const tabs = within(window).getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["General", "Sound", "Claude", "AI Apps"]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["General", "Sound", "Appearance", "Claude", "AI Apps"]);
     expect(within(window).getByRole("tab", { selected: true }).textContent).toBe("General");
     expect(within(window).getByRole("tabpanel", { name: "General" })).toBeTruthy();
   });
@@ -138,7 +138,7 @@ describe("the keyboard and a screen reader", () => {
     await checkbox(window, "Ask Before Discarding a Proposal");
     within(window).getByRole("tab", { name: "General" }).focus();
 
-    await user.keyboard("{ArrowRight}{ArrowRight}");
+    await user.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}");
     expect(document.activeElement).toBe(within(window).getByRole("tab", { name: "Claude" }));
     expect(within(window).getByRole("tabpanel", { name: "Claude" })).toBeTruthy();
     const box = await checkbox(window, "Undo Claude's Mix Changes");
@@ -230,5 +230,56 @@ describe("Sound: the metronome's click", () => {
 
     expect((await within(window).findByRole("alert")).textContent).toBe("SAW could not keep this setting for the next launch: disk full");
     expect(length.value).toBe("30");
+  });
+});
+
+describe("Appearance: the theme", () => {
+  const radio = (window: HTMLElement, name: string) => within(window).findByRole<HTMLInputElement>("radio", { name });
+
+  async function onAppearance(setUp: (bridge: Fake) => void = () => {}) {
+    const opened = await openSettings(setUp);
+    await opened.user.click(within(opened.window).getByRole("tab", { name: "Appearance" }));
+    return opened;
+  }
+
+  it("offers System, Light and Dark under Theme, with the kept one picked", async () => {
+    const { window } = await onAppearance((bridge) => {
+      bridge.keptTheme = "dark";
+    });
+
+    const group = await within(window).findByRole("group", { name: "Theme" });
+    expect(within(group).getAllByRole("radio").map((each) => each.closest("label")?.textContent)).toEqual(["System", "Light", "Dark"]);
+    expect((await radio(window, "Dark")).checked).toBe(true);
+    expect(group.getAttribute("aria-describedby")).toBeTruthy();
+  });
+
+  it("keeps the theme picked, and the page shows it at once", async () => {
+    const { bridge, window, user } = await onAppearance();
+
+    await user.click(await radio(window, "Light"));
+
+    expect(bridge.settingThemeCalls).toEqual(["light"]);
+    expect((await radio(window, "Light")).checked).toBe(true);
+    expect(document.documentElement.dataset.theme).toBe("light");
+  });
+
+  it("shows a theme set elsewhere, such as by Claude", async () => {
+    const { bridge, window } = await onAppearance();
+    await radio(window, "System");
+
+    await act(() => bridge.setTheme("dark"));
+
+    expect((await radio(window, "Dark")).checked).toBe(true);
+  });
+
+  it("says why a theme could not be kept and keeps the one before", async () => {
+    const { window, user } = await onAppearance((bridge) => {
+      bridge.themeRefusal = "SAW could not keep this setting for the next launch: disk full";
+    });
+
+    await user.click(await radio(window, "Light"));
+
+    expect((await within(window).findByRole("alert")).textContent).toBe("SAW could not keep this setting for the next launch: disk full");
+    expect((await radio(window, "System")).checked).toBe(true);
   });
 });

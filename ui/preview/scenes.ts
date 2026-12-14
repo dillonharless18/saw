@@ -286,6 +286,7 @@ const SCENES: Record<string, () => Scene> = {
     sceneOf("bare-heads", song(KEYS, { tracks: MIXED_TRACKS, masterVolume: 85, reverbSize: 70, reverbMix: 35 }), {
       opening: { type: "trackHeads", heads: { pan: false, send: false, notesBehind: false } },
     }),
+  appearance: () => sceneOf("appearance", song(KEYS), { opening: { type: "settings", pane: "Appearance" } }),
 };
 
 export const SCENE_NAMES: readonly string[] = Object.keys(SCENES);

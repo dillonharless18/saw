@@ -87,6 +87,7 @@ import { withTrackAt } from "../trackOrder";
 import { fakeCoreRequest } from "./fakeToolChecks";
 import { CLICK_AS_BUILT, type ClickSound } from "../settings/click";
 import { TRACK_HEADS_ALL_SHOWN, type TrackHeads } from "../trackHeads";
+import { THEME_AS_BUILT, type Theme } from "../settings/theme";
 
 export const REST_VOLUME = 1;
 export const MASTER_AT_REST = 100;
@@ -1249,6 +1250,25 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.trackHeadsListeners.add(callback);
       return () => {
         fake.trackHeadsListeners.delete(callback);
+      };
+    },
+    keptTheme: THEME_AS_BUILT as Theme,
+    async theme(): Promise<Theme> {
+      return fake.keptTheme;
+    },
+    settingThemeCalls: [] as Theme[],
+    themeRefusal: null as string | null,
+    async setTheme(theme: Theme): Promise<void> {
+      fake.settingThemeCalls.push(theme);
+      if (fake.themeRefusal !== null) throw new Error(fake.themeRefusal);
+      fake.keptTheme = theme;
+      fake.themeListeners.forEach((listener) => listener(theme));
+    },
+    themeListeners: new Set<(theme: Theme) => void>(),
+    onTheme(callback: (theme: Theme) => void) {
+      fake.themeListeners.add(callback);
+      return () => {
+        fake.themeListeners.delete(callback);
       };
     },
     chooseTrackHeadFromMenu(heads: TrackHeads) {

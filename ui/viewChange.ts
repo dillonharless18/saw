@@ -6,6 +6,7 @@ import { barOf } from "./pianoRoll/noteText";
 import { quotedName } from "./quotedName";
 import { clickAskedInWords, type ClickAsked } from "./settings/click";
 import { trackHeadsAskedInWords, type TrackHeadsAsked } from "./trackHeads";
+import { themeAskedInWords, type Theme } from "./settings/theme";
 
 export interface Bars {
   startBar: number;
@@ -67,6 +68,7 @@ export interface ViewChangeSelecting<Select> {
   panKnobs: boolean | LeftAsItIs;
   sendKnobs: boolean | LeftAsItIs;
   behindSwitches: boolean | LeftAsItIs;
+  theme: Theme | LeftAsItIs;
 }
 
 export type ViewChange = ViewChangeSelecting<PitchesInBars | ClipAtBar | NamedNotes>;
@@ -95,6 +97,7 @@ export const NO_VIEW_CHANGE: ViewChange = {
   panKnobs: null,
   sendKnobs: null,
   behindSwitches: null,
+  theme: null,
 };
 
 type NothingToDo = null;
@@ -117,6 +120,7 @@ export interface ViewPlan {
   soundMenus: boolean | NothingToDo;
   click: ClickAsked | NothingToDo;
   trackHeads: TrackHeadsAsked | NothingToDo;
+  theme: Theme | NothingToDo;
   settings: { trackId: TrackId; setting: TrackSetting }[];
   done: LineForClaude[];
 }
@@ -167,6 +171,7 @@ const EMPTY_PLAN: ViewPlan = {
   soundMenus: null,
   click: null,
   trackHeads: null,
+  theme: null,
   settings: [],
   done: [],
 };
@@ -430,6 +435,10 @@ function trackHeadsPart({ panKnobs, sendKnobs, behindSwitches }: ViewToPlan): Pl
   return told === null ? NOTHING_TO_DO : { trackHeads, done: [told] };
 }
 
+function themePart({ theme }: ViewToPlan): PlanPart {
+  return theme === null ? NOTHING_TO_DO : { theme, done: [themeAskedInWords(theme)] };
+}
+
 type BehindSwitch = "shownOnOthers" | "showsOthers";
 
 const SWITCH_WORDS: Record<BehindSwitch, (name: string, on: boolean) => string> = {
@@ -479,6 +488,7 @@ export function planView(
     projectSwitchPart("soundMenus", change.soundMenus),
     clickPart(change),
     trackHeadsPart(change),
+    themePart(change),
   ]);
   if (plan.done.length === 0) throw new Error("nothing was changed: nothing was asked for.");
   return plan;

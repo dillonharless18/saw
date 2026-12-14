@@ -6,6 +6,7 @@ use super::settings::UNCHANGED;
 use crate::{CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES};
 
 const RECORD_INPUTS: [&str; 2] = ["keys", "voice"];
+const THEMES: [&str; 3] = ["system", "light", "dark"];
 const NO_SELECTION: &str = "none";
 const REPLACE: &str = "replace";
 const SELECT_HOWS: [&str; 3] = [REPLACE, "add", "remove"];
@@ -39,6 +40,7 @@ pub struct ViewAsked {
     pub pan_knobs: Option<bool>,
     pub send_knobs: Option<bool>,
     pub behind_switches: Option<bool>,
+    pub theme: Option<&'static str>,
 }
 
 fn bars_of(fields: Fields, start: &str, end: &str) -> Option<Option<BarsAsked>> {
@@ -125,6 +127,13 @@ fn record_input_of(fields: Fields) -> Option<Option<&'static str>> {
     })
 }
 
+fn theme_of(fields: Fields) -> Option<Option<&'static str>> {
+    fields.optional("theme", |value| {
+        let theme = text(value)?;
+        THEMES.into_iter().find(|each| *each == theme)
+    })
+}
+
 fn click_volume_of(value: &serde_json::Value) -> Option<u8> {
     whole_in(value, i64::from(*CLICK_VOLUMES.start()), i64::from(*CLICK_VOLUMES.end())).map(|volume| volume as u8)
 }
@@ -160,6 +169,7 @@ fn view_asked(fields: Fields) -> Option<ViewAsked> {
         pan_knobs: fields.optional("pan_knobs", yes_or_no)?,
         send_knobs: fields.optional("send_knobs", yes_or_no)?,
         behind_switches: fields.optional("notes_behind_switches", yes_or_no)?,
+        theme: theme_of(fields)?,
     };
     asked.asks_for_any().then_some(asked)
 }
@@ -173,6 +183,7 @@ impl ViewAsked {
             || self.pan_knobs.is_some()
             || self.send_knobs.is_some()
             || self.behind_switches.is_some()
+            || self.theme.is_some()
     }
 }
 
@@ -186,7 +197,8 @@ fn set_view_needs() -> String {
          are the first beat of the first bar and the last beat of the last bar, whole numbers from 1, or 0 for the whole bar, and are 0 otherwise), record_input (\"keys\", \"voice\", or \"{UNCHANGED}\"), \
          key_snap (\"on\", \"off\", or \"{UNCHANGED}\"), metronome (\"on\", \"off\", or \"{UNCHANGED}\"), count_in (\"on\", \"off\", or \"{UNCHANGED}\"), record_snap (\"on\", \"off\", or \"{UNCHANGED}\"), clips_strip (\"on\", \"off\", or \"{UNCHANGED}\"), sound_menus (\"on\", \"off\", or \"{UNCHANGED}\"), \
          click_volume (a whole number from 0 to 100, or -1), click_pitch (a whole number of semitones from -12 to 12, or \"{UNCHANGED}\"), click_length (a whole number of milliseconds from 10 to 100, or 0), \
-         pan_knobs (\"on\", \"off\", or \"{UNCHANGED}\"), send_knobs (\"on\", \"off\", or \"{UNCHANGED}\") and notes_behind_switches (\"on\", \"off\", or \"{UNCHANGED}\")."
+         pan_knobs (\"on\", \"off\", or \"{UNCHANGED}\"), send_knobs (\"on\", \"off\", or \"{UNCHANGED}\"), notes_behind_switches (\"on\", \"off\", or \"{UNCHANGED}\") \
+         and theme (\"system\", \"light\", \"dark\", or \"{UNCHANGED}\")."
     )
 }
 

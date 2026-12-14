@@ -21,6 +21,7 @@ pub use editor_route::PageEditor;
 mod apple_speech;
 mod asking;
 mod click;
+mod theme;
 mod track_heads;
 mod mix_undo;
 mod dictating;
@@ -1655,6 +1656,7 @@ pub fn run() {
         .setup(move |app| {
             mix_undo::start_as_kept(app.handle());
             click::start_as_kept(app.handle());
+            theme::start_as_kept(app.handle());
             quit::answer_macos_quit_requests(app.handle());
             files::reopen_last_project(app.handle(), &app.state::<AppState>());
             reporter::spawn_engine_reporter(app.handle().clone(), engine);
@@ -1706,6 +1708,8 @@ pub fn run() {
             click::try_the_click,
             track_heads::track_heads,
             track_heads::set_track_heads,
+            theme::theme,
+            theme::set_theme,
             outside_apps::connect::ai_apps,
             outside_apps::connect::set_letting_ai_apps_connect,
             outside_apps::connect::take_back_ai_app,

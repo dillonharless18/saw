@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { allRules, declares, rule, token } from "./testing/themeRules";
 
 const theme = readFileSync(join(__dirname, "theme.css"), "utf8");
-const lightAt = theme.indexOf("@media (prefers-color-scheme: light)");
+const lightAt = theme.indexOf(':root[data-theme="light"] {');
 const dark = theme.slice(0, lightAt);
 const light = theme.slice(lightAt);
 const themes = [
@@ -13,6 +13,17 @@ const themes = [
   ["light", light],
 ] as const;
 const defines = (block: string, token: string) => new RegExp(`\\s${token}:\\s*[^;]+;`).test(block);
+
+describe("the theme the page picks", () => {
+  it("lights the page by its data-theme, so SAW's own choice wins over macOS's", () => {
+    expect(lightAt).toBeGreaterThan(-1);
+    expect(theme).not.toContain("prefers-color-scheme");
+  });
+
+  it.each(themes)("draws the system's own controls in the %s theme's scheme", (name, block) => {
+    expect(block).toMatch(new RegExp(`^[^}]*\\scolor-scheme: ${name};`));
+  });
+});
 
 describe("the faint colours of a cycle that is off", () => {
   it.each(["--cycle-region-off", "--cycle-bar-off"])("%s is defined in the dark theme and the light theme", (token) => {

@@ -1,6 +1,6 @@
 export const SETTINGS_TITLE = "Settings";
 
-export const SETTINGS_PANES = ["General", "Sound", "Claude", "AI Apps"] as const;
+export const SETTINGS_PANES = ["General", "Sound", "Appearance", "Claude", "AI Apps"] as const;
 
 export type SettingsPane = (typeof SETTINGS_PANES)[number];
 

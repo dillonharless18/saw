@@ -6,6 +6,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use tauri::AppHandle;
 
 use crate::files;
+use crate::theme::Theme;
 use crate::track_heads::TrackHeads;
 
 const SETTINGS_FILE: &str = "settings.json";
@@ -28,6 +29,12 @@ pub(crate) struct AppSettings {
     pub(crate) click: ClickSound,
     #[serde(default, deserialize_with = "heads_or_all_shown")]
     pub(crate) track_heads: TrackHeads,
+    #[serde(default, deserialize_with = "theme_or_system")]
+    pub(crate) theme: Theme,
+}
+
+fn theme_or_system<'de, D: Deserializer<'de>>(kept: D) -> Result<Theme, D::Error> {
+    Ok(Theme::deserialize(serde_json::Value::deserialize(kept)?).unwrap_or_default())
 }
 
 fn heads_or_all_shown<'de, D: Deserializer<'de>>(kept: D) -> Result<TrackHeads, D::Error> {
@@ -47,6 +54,7 @@ impl Default for AppSettings {
             undo_claudes_mix_changes: MIX_UNDO_BY_DEFAULT,
             click: ClickSound::AS_BUILT,
             track_heads: TrackHeads::ALL_SHOWN,
+            theme: Theme::System,
         }
     }
 }
@@ -86,6 +94,7 @@ pub(crate) enum SettingChange {
     UndoClaudesMixChanges(bool),
     Click(ClickSound),
     TrackHeads(TrackHeads),
+    Theme(Theme),
 }
 
 pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettings {
@@ -96,6 +105,7 @@ pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettin
         SettingChange::UndoClaudesMixChanges(on) => AppSettings { undo_claudes_mix_changes: on, ..settings },
         SettingChange::Click(click) => AppSettings { click, ..settings },
         SettingChange::TrackHeads(track_heads) => AppSettings { track_heads, ..settings },
+        SettingChange::Theme(theme) => AppSettings { theme, ..settings },
     }
 }
 
@@ -139,7 +149,8 @@ mod tests {
                 allowed_ai_apps: Vec::new(),
                 undo_claudes_mix_changes: false,
                 click: ClickSound::AS_BUILT,
-                track_heads: TrackHeads::ALL_SHOWN
+                track_heads: TrackHeads::ALL_SHOWN,
+                theme: Theme::System
             }
         );
     }
@@ -168,7 +179,8 @@ mod tests {
         let quieter = ClickSound::new(40, -3, 60).unwrap();
         assert_eq!(changed(start.clone(), SettingChange::Click(quieter)), AppSettings { click: quieter, ..start.clone() });
         let no_pan = TrackHeads { pan: false, ..TrackHeads::ALL_SHOWN };
-        assert_eq!(changed(start.clone(), SettingChange::TrackHeads(no_pan)), AppSettings { track_heads: no_pan, ..start });
+        assert_eq!(changed(start.clone(), SettingChange::TrackHeads(no_pan)), AppSettings { track_heads: no_pan, ..start.clone() });
+        assert_eq!(changed(start.clone(), SettingChange::Theme(Theme::Dark)), AppSettings { theme: Theme::Dark, ..start });
     }
 
     #[test]
@@ -198,6 +210,19 @@ mod tests {
         assert_eq!(unreadable.track_heads, TrackHeads::ALL_SHOWN);
         assert!(unreadable.undo_claudes_mix_changes, "the other settings are kept");
         assert_eq!(settings_from(r#"{"trackHeads": {"send": false}}"#).track_heads, TrackHeads { send: false, ..TrackHeads::ALL_SHOWN }, "a part not named stays shown");
+    }
+
+    #[test]
+    fn the_theme_is_kept_and_a_file_from_before_or_one_unreadable_follows_the_system() {
+        let file = settings_file_in(&scratch("theme"));
+
+        change_settings_in(&file, SettingChange::Theme(Theme::Light)).unwrap();
+
+        assert_eq!(settings_in(&file).theme, Theme::Light);
+        assert_eq!(settings_from(r#"{"undoClaudesMixChanges": true}"#).theme, Theme::System);
+        let unreadable = settings_from(r#"{"undoClaudesMixChanges": true, "theme": "purple"}"#);
+        assert_eq!(unreadable.theme, Theme::System);
+        assert!(unreadable.undo_claudes_mix_changes, "the other settings are kept");
     }
 
     #[test]

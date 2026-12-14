@@ -2,12 +2,14 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type R
 
 import type { Bridge } from "../bridge";
 import { AiAppsPane, type ConnectBridge } from "../connect/AiAppsPane";
+import { AppearancePane, type AppearanceBridge } from "./AppearancePane";
 import { FIRST_PANE, paneAfterKey, SETTINGS_PANES, SETTINGS_TITLE, type SettingsPane } from "./settingsPanes";
 import { SoundPane, type SoundBridge } from "./SoundPane";
 import { useKeptSwitch, type KeptSwitch } from "./useKeptSwitch";
 
 export type SettingsBridge = ConnectBridge &
   SoundBridge &
+  AppearanceBridge &
   Pick<
     Bridge,
     "askingBeforeDiscarding" | "setAskingBeforeDiscarding" | "onAskingBeforeDiscarding" | "undoingClaudesMixChanges" | "setUndoingClaudesMixChanges"
@@ -95,6 +97,7 @@ function Pane({ pane, bridge }: { pane: SettingsPane; bridge: SettingsBridge }) 
       </SwitchRow>
     ),
     Sound: () => <SoundPane bridge={bridge} />,
+    Appearance: () => <AppearancePane bridge={bridge} />,
     Claude: () => (
       <SwitchRow kept={mixUndo} label="Undo Claude's Mix Changes">
         Command-Z takes back each mute, solo and volume change Claude makes. Off, Claude says what it set instead.

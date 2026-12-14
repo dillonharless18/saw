@@ -20,6 +20,7 @@ const NOTHING_ASKED: ViewPlan = {
   soundMenus: null,
   click: null,
   trackHeads: null,
+  theme: null,
   settings: [],
   done: [],
 };

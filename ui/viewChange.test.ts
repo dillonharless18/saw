@@ -230,6 +230,7 @@ describe("planView, every part at once and at its edges", () => {
         panKnobs: false,
         sendKnobs: null,
         behindSwitches: true,
+        theme: "dark",
       }),
     ).toEqual({
       showTrack: BASS,
@@ -247,6 +248,7 @@ describe("planView, every part at once and at its edges", () => {
       soundMenus: true,
       click: { volume: 40, semitones: null, lengthMs: 60 },
       trackHeads: { pan: false, send: null, notesBehind: true },
+      theme: "dark",
       settings: [
         { trackId: SYNTH, setting: { type: "shownOnOthers", on: true } },
         { trackId: SYNTH, setting: { type: "showsOthers", on: false } },
@@ -268,6 +270,7 @@ describe("planView, every part at once and at its edges", () => {
         "Each track picks its sound from a menu, with Open plugin under it",
         "The metronome's click is set to volume 40%, length 60 ms, kept for SAW as a whole and not an undo step",
         "Each track head shows its notes-behind switches and hides its pan knob, kept for SAW as a whole and not an undo step",
+        "SAW's theme is set to Dark, kept for SAW as a whole and not an undo step",
       ],
     });
   });
@@ -304,6 +307,13 @@ describe("planView, every part at once and at its edges", () => {
     expect(plan({ sendKnobs: false })).toMatchObject({
       trackHeads: { pan: null, send: false, notesBehind: null },
       done: ["Each track head hides its reverb send knob, kept for SAW as a whole and not an undo step"],
+    });
+  });
+
+  it("says the theme set in words", () => {
+    expect(plan({ theme: "light" })).toMatchObject({
+      theme: "light",
+      done: ["SAW's theme is set to Light, kept for SAW as a whole and not an undo step"],
     });
   });
 
@@ -345,6 +355,7 @@ describe("planView, every part at once and at its edges", () => {
       soundMenus: null,
       click: null,
       trackHeads: null,
+      theme: null,
       settings: [],
       done: ["The Grid is 480 ticks"],
     });

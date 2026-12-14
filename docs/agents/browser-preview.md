@@ -32,6 +32,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `meters` | The mixed song as if playing: each track's level meter still at one moment, Drums clipping, muted Vox Hook silent. |
 | `folded` | The mixed song with Drums, Bass and Pad folded to their name, M, S and Vol; Keys showing and Vox Hook open. |
 | `bare-heads` | The mixed song with View ▸ Track Heads' Pan, Send and Notes Behind Switches all off: each open head is its name, M, S, its sound line, and Vol with Duplicate and Delete. |
+| `appearance` | Settings' Appearance pane, opened from SAW ▸ Settings… over the song: the Theme choice, System picked, so the page follows the browser's colour scheme. |
 
 Asking Claude anything after a scene's script gets one fixed reply saying the replies are scripted. No API key and no network are used.
 

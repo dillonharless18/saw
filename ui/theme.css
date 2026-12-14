@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
 
   --bg: #16171b;
   --surface: #1e2026;
@@ -39,43 +39,43 @@
   --scale-root-line: rgb(110 168 255 / 0.55);
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    --bg: #f5f5f7;
-    --recording: #d92d2d;
-    --meter: #22803a;
-    --meter-clipped: #d92d2d;
-    --surface: #ffffff;
-    --surface-raised: #ececf0;
-    --border: #82858e;
-    --divider: #d4d5db;
+:root[data-theme="light"] {
+  color-scheme: light;
 
-    --text: #1c1d21;
-    --text-muted: #5f636d;
-    --switch-off-border: #767983;
+  --bg: #f5f5f7;
+  --recording: #d92d2d;
+  --meter: #22803a;
+  --meter-clipped: #d92d2d;
+  --surface: #ffffff;
+  --surface-raised: #ececf0;
+  --border: #82858e;
+  --divider: #d4d5db;
 
-    --accent: #d6336c;
-    --accent-text: #ffffff;
+  --text: #1c1d21;
+  --text-muted: #5f636d;
+  --switch-off-border: #767983;
 
-    --grid-line: #e6e7eb;
-    --grid-bar-line: #8e919b;
-    --key-white: #ffffff;
-    --key-black: #dcdde2;
-    --keyboard-white: #e4e5ea;
-    --keyboard-black: #3a3d46;
-    --note: #1e8aa3;
-    --note-selected: #d6336c;
-    --note-ghost: rgb(30 138 163 / 0.35);
-    --note-behind: rgb(0 0 0 / 0.38);
-    --note-proposed: #2f9e44;
-    --playhead: #c98a00;
-    --cycle-region: rgb(214 51 108 / 0.1);
-    --cycle-region-off: rgb(95 99 109 / 0.08);
-    --cycle-bar-off: rgb(95 99 109 / 0.4);
-    --clip-gap: rgb(20 22 28 / 0.14);
-    --scale-marker: #2463eb;
-    --scale-root-line: rgb(36 99 235 / 0.5);
-  }
+  --accent: #d6336c;
+  --accent-text: #ffffff;
+
+  --grid-line: #e6e7eb;
+  --grid-bar-line: #8e919b;
+  --key-white: #ffffff;
+  --key-black: #dcdde2;
+  --keyboard-white: #e4e5ea;
+  --keyboard-black: #3a3d46;
+  --note: #1e8aa3;
+  --note-selected: #d6336c;
+  --note-ghost: rgb(30 138 163 / 0.35);
+  --note-behind: rgb(0 0 0 / 0.38);
+  --note-proposed: #2f9e44;
+  --playhead: #c98a00;
+  --cycle-region: rgb(214 51 108 / 0.1);
+  --cycle-region-off: rgb(95 99 109 / 0.08);
+  --cycle-bar-off: rgb(95 99 109 / 0.4);
+  --clip-gap: rgb(20 22 28 / 0.14);
+  --scale-marker: #2463eb;
+  --scale-root-line: rgb(36 99 235 / 0.5);
 }
 
 *,
@@ -1945,4 +1945,19 @@ button.sound-window-default {
 
 .click-try {
   align-self: flex-start;
+}
+
+.settings-choice {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.settings-choice legend {
+  float: left;
+  width: 5em;
+  padding: 0;
+  font-weight: 600;
 }

@@ -65,6 +65,9 @@ function selectionCopied(input: ToolInput): string {
   return `the selected notes${input.to_track ? ` to ${input.to_track}` : ""} ${where}${timesOver(input)}`;
 }
 
+const copied = (input: ToolInput) =>
+  input.source === "selection" ? selectionCopied(input) : `${copiedFrom(input)} bar ${input.to_start_bar}${timesOver(input)}`;
+
 const THE_TRACKS = step(CHANGING, "the tracks");
 
 const TRACK_CHANGES = everyListedOperation<Record<string, Describe>>("the chat's words for", "change_track", {
@@ -133,8 +136,7 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   write_notes: (input) => step(WRITING, `${input.track}, ${barRange(input)}${inVariation(input)}`),
   transform_notes: (input) =>
     input.target === "selection" ? step(CHANGING, "the selected notes") : step(CHANGING, `${input.track}, ${barRange(input)}`),
-  copy_bars: (input) =>
-    step(COPYING, `${input.source === "selection" ? selectionCopied(input) : `${copiedFrom(input)} bar ${input.to_start_bar}${timesOver(input)}`}${inVariation(input)}`),
+  copy_bars: (input) => step(COPYING, `${copied(input)}${inVariation(input)}`),
   set_project: () => step(CHANGING, "the project"),
   change_track: byOperation(TRACK_CHANGES, THE_TRACKS),
   change_clip: byOperation(CLIP_CHANGES, THE_CLIPS),

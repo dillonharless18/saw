@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ProposalView, SetAsideView } from "../bridge";
 import {
+  kindsChanged,
   claimCards,
   NOTHING_UNCLAIMED,
   hasNoCard,
@@ -307,5 +308,23 @@ describe("outside work in the chat", () => {
   it("saves the app's name with the entry", () => {
     const entry: Entry = { id: 1, from: "notice", text: "From Cursor", app: "Cursor" };
     expect(savedEntry(entry, [], [])).toEqual({ from: "notice", text: "From Cursor", app: "Cursor" });
+  });
+});
+
+describe("the kinds of change a kept proposal made, over its tracks", () => {
+  it("adds up each kind across the tracks, in the order the kinds first come", () => {
+    const tracks = [
+      { name: "Pluck", notes: 65, kinds: [{ kind: "new", notes: 40 }, { kind: "removed", notes: 25 }] },
+      { name: "Bass", notes: 3, kinds: [{ kind: "moved", notes: 1 }, { kind: "removed", notes: 2 }] },
+    ];
+    expect(kindsChanged(tracks)).toEqual([
+      { kind: "new", notes: 40 },
+      { kind: "removed", notes: 27 },
+      { kind: "moved", notes: 1 },
+    ]);
+  });
+
+  it("is empty for no tracks", () => {
+    expect(kindsChanged([])).toEqual([]);
   });
 });

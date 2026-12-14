@@ -62,7 +62,7 @@ its own like `BehindSwitches`.
 ## Amended 2026-12-14 (settings 05)
 
 The track-head parts are kept with the project, as part of its layout
-(ADR 58), not for SAW as a whole. `settings.json`'s `trackHeads` now holds
+(ADR 59), not for SAW as a whole. `settings.json`'s `trackHeads` now holds
 the parts of the layout last used, for a new project. A View ▸ Track Heads
 choice goes to the page, which flips the part in the project and ticks the
 menu from the project it shows; the `track_heads` command and the

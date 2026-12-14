@@ -206,21 +206,21 @@ fn what_the_transform_did(transform: Transform) -> String {
     }
 }
 
-enum NotesToTransform {
+enum NotesChosen {
     Given(Vec<NoteRef>),
     Bars { track: String, start_bar: u32, end_bar: u32, pitches: String },
 }
 
-impl NotesToTransform {
+impl NotesChosen {
     fn asked(
         notes: Option<Vec<NoteRefDto>>,
         track: Option<String>,
         (start_bar, end_bar): (Option<u32>, Option<u32>),
         pitches: Option<String>,
-    ) -> Result<NotesToTransform, String> {
+    ) -> Result<NotesChosen, String> {
         match (notes, track, start_bar, end_bar, pitches) {
-            (Some(given), None, None, None, None) => Ok(NotesToTransform::Given(refs(given))),
-            (None, Some(track), Some(start_bar), Some(end_bar), pitches) => Ok(NotesToTransform::Bars {
+            (Some(given), None, None, None, None) => Ok(NotesChosen::Given(refs(given))),
+            (None, Some(track), Some(start_bar), Some(end_bar), pitches) => Ok(NotesChosen::Bars {
                 track,
                 start_bar,
                 end_bar,
@@ -232,8 +232,8 @@ impl NotesToTransform {
 
     fn target(&self) -> TransformTarget<'_> {
         match self {
-            NotesToTransform::Given(notes) => TransformTarget::Notes(notes),
-            NotesToTransform::Bars {
+            NotesChosen::Given(notes) => TransformTarget::Notes(notes),
+            NotesChosen::Bars {
                 track,
                 start_bar,
                 end_bar,
@@ -259,7 +259,7 @@ fn transform_summary(proposed: &Variation, done: &str, missed: Option<&str>) -> 
     )
 }
 
-fn notes_transformed(session: &mut Session, chosen: &NotesToTransform, transform: Transform, summary: &str) -> Result<String, String> {
+fn notes_transformed(session: &mut Session, chosen: &NotesChosen, transform: Transform, summary: &str) -> Result<String, String> {
     proposed_telling_what_was_set_aside(session, |session| {
         let missed = session.project().pitches_starting_nowhere_in_words(chosen.target()).map_err(|e| e.to_string())?;
         let proposed = session.transform_notes_with_summary(chosen.target(), transform, summary).map_err(|e| e.to_string())?;
@@ -283,7 +283,7 @@ fn notes_transform_asked(state: &AppState, request: NotesTransformDto) -> Result
         transform,
         summary,
     } = request;
-    let chosen = NotesToTransform::asked(notes, track, (start_bar, end_bar), pitches)?;
+    let chosen = NotesChosen::asked(notes, track, (start_bar, end_bar), pitches)?;
     let mut session = lock(&state.session, "session")?;
     let summary = notes_transformed(&mut session, &chosen, Transform::from(transform), &summary)?;
     let session = play_session(state, session)?;
@@ -1572,7 +1572,7 @@ mod tests {
         assert_eq!(refused, Err("nothing was changed: there is no track named \"Nope\". The tracks are: \"Synth\".".to_string()));
     }
 
-    fn notes_to_transform(json: &str) -> Result<NotesToTransform, String> {
+    fn notes_to_transform(json: &str) -> Result<NotesChosen, String> {
         let NotesTransformDto {
             notes,
             track,
@@ -1581,7 +1581,7 @@ mod tests {
             pitches,
             ..
         } = serde_json::from_str(json).expect("the model's words for a transform of notes");
-        NotesToTransform::asked(notes, track, (start_bar, end_bar), pitches)
+        NotesChosen::asked(notes, track, (start_bar, end_bar), pitches)
     }
 
     const QUANTISE: &str = r#""transform":{"type":"quantise","stepTicks":240},"summary":"The synth tightened to sixteenths.""#;
@@ -1640,7 +1640,7 @@ mod tests {
     #[test]
     fn a_transform_names_each_pitch_named_that_starts_nowhere_in_those_bars() {
         let mut session = a_bass_of_a_g2_and_an_a2_in_bar_1();
-        let some = NotesToTransform::Bars { track: "Bass".to_string(), start_bar: 1, end_bar: 1, pitches: "G2, C3, D3".to_string() };
+        let some = NotesChosen::Bars { track: "Bass".to_string(), start_bar: 1, end_bar: 1, pitches: "G2, C3, D3".to_string() };
 
         let said = notes_transformed(&mut session, &some, Transform::ChangeVelocity { amount: 10 }, "The G harder.").unwrap();
 
@@ -1653,7 +1653,7 @@ mod tests {
     #[test]
     fn a_transform_whose_pitches_all_start_there_names_none_as_missing() {
         let mut session = a_bass_of_a_g2_and_an_a2_in_bar_1();
-        let both = NotesToTransform::Bars { track: "Bass".to_string(), start_bar: 1, end_bar: 1, pitches: "G2, A2".to_string() };
+        let both = NotesChosen::Bars { track: "Bass".to_string(), start_bar: 1, end_bar: 1, pitches: "G2, A2".to_string() };
 
         let said = notes_transformed(&mut session, &both, Transform::ChangeVelocity { amount: 10 }, "Harder.").unwrap();
 
@@ -1663,7 +1663,7 @@ mod tests {
     #[test]
     fn a_transform_naming_no_pitch_there_is_refused_in_the_cores_words() {
         let mut session = a_bass_of_a_g2_and_an_a2_in_bar_1();
-        let none = NotesToTransform::Bars { track: "Bass".to_string(), start_bar: 1, end_bar: 1, pitches: "C3".to_string() };
+        let none = NotesChosen::Bars { track: "Bass".to_string(), start_bar: 1, end_bar: 1, pitches: "C3".to_string() };
 
         let refused = notes_transformed(&mut session, &none, Transform::ChangeVelocity { amount: 10 }, "Harder.").unwrap_err();
 
@@ -1672,13 +1672,13 @@ mod tests {
 
     fn transpose_bar_1(session: &mut Session) -> Result<String, String> {
         let up = Transform::Transpose { semitones: 2 };
-        notes_transformed(session, &NotesToTransform::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1, pitches: String::new() }, up, "")
+        notes_transformed(session, &NotesChosen::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1, pitches: String::new() }, up, "")
     }
 
     #[test]
     fn a_transforms_summary_reaches_the_tracks_it_changes() {
         let mut session = demo_session();
-        let bar_1 = NotesToTransform::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1, pitches: String::new() };
+        let bar_1 = NotesChosen::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1, pitches: String::new() };
 
         notes_transformed(&mut session, &bar_1, Transform::Transpose { semitones: 2 }, "The synth up a tone.").unwrap();
 

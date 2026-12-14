@@ -143,6 +143,27 @@ describe("the song map", () => {
     expect(await answered(bridge.askEditor({ type: "seen" }))).toMatchObject({ inView: { startTick: 4 * BAR, endTick: 6 * BAR } });
   });
 
+  it("leaves the view as it is while the piano roll shows the whole song", async () => {
+    const bridge = await renderSong();
+
+    await click(mapBlock("Bass", "Bassline"));
+
+    expect(await answered(bridge.askEditor({ type: "seen" }))).toMatchObject({ inView: { startTick: 0, endTick: BARS * BAR } });
+  });
+
+  it("keeps the view inside the song for a clip near its end", async () => {
+    const OUTRO = 22;
+    const bridge = await renderSong({
+      ...song,
+      tracks: song.tracks.map((each) => (each.id === BASS ? { ...each, clips: [...each.clips, clipOverBars(OUTRO, "Outro", 8, 1, BAR)] } : each)),
+    });
+    await answered(bridge.askEditor({ type: "show", change: { bars: { startBar: 1, endBar: 4 } } }));
+
+    await click(mapBlock("Bass", "Outro"));
+
+    expect(await answered(bridge.askEditor({ type: "seen" }))).toMatchObject({ inView: { startTick: 4 * BAR, endTick: BARS * BAR } });
+  });
+
   it("selects the clicked clip on the track already showing", async () => {
     await renderSong();
 

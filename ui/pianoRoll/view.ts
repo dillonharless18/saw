@@ -1,5 +1,5 @@
 import { clamp } from "./extent";
-import type { TickRange } from "./geometry";
+import { barLineAtOrBefore, type TickRange } from "./geometry";
 
 export interface View {
   startTick: number;
@@ -16,6 +16,12 @@ export const START_TICK = 0;
 const spanOf = (view: View) => view.endTick - view.startTick;
 const shows = (view: View, tick: number) => tick >= view.startTick && tick < view.endTick;
 const narrowestSpan = (limits: ViewLimits) => Math.min(limits.minSpanTicks, limits.lengthTicks);
+
+export function viewFromBarLineBefore(tick: number, inView: View | null, ticksPerBar: number): View | null {
+  if (!inView) return null;
+  const startTick = barLineAtOrBefore(tick, ticksPerBar);
+  return { startTick, endTick: startTick + spanOf(inView) };
+}
 
 export function fitted(limits: ViewLimits): View {
   return { startTick: 0, endTick: limits.lengthTicks };

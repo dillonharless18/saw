@@ -60,8 +60,10 @@ export function repeatBlocks(clips: readonly ClipView[], view: TimeAxis, ticksPe
 
 const WHOLE_IN_PERCENT = 100;
 
+export const wholeSongInPercent = (lengthTicks: Tick): TimeAxis => ({ startTick: 0, endTick: lengthTicks, width: WHOLE_IN_PERCENT });
+
 export const overviewBlocks = (clips: readonly ClipView[], lengthTicks: Tick, ticksPerBar: number): ClipBlock[] =>
-  clipBlocks(clips, { startTick: 0, endTick: lengthTicks, width: WHOLE_IN_PERCENT }, ticksPerBar);
+  clipBlocks(clips, wholeSongInPercent(lengthTicks), ticksPerBar);
 
 export const drawnBlock = (drawn: TickRange, view: TimeAxis, ticksPerBar: number): DrawnBlock | null =>
   placedOn(NEW_CLIP, drawn, view, ticksPerBar);

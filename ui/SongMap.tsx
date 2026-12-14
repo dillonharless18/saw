@@ -1,4 +1,4 @@
-import type { ClipId, ClipView, Tick, TrackId, TrackView } from "./bridge";
+import type { ClipId, Tick, TrackId, TrackView } from "./bridge";
 import { clickGivingKeysBack } from "./givingKeysBack";
 import { SILENT_UNTIL_ITS_FILE_IS_BACK, overviewBlocks, placedClipName, type ClipBlock } from "./pianoRoll/clipBlocks";
 import type { TickRange } from "./pianoRoll/geometry";
@@ -14,14 +14,18 @@ export interface SongMapProps {
   cycling: boolean;
   playheadTick: Tick;
   selectedClip: ClipId | null;
-  onShowClip(trackId: TrackId, clip: ClipView): void;
+  onShowClip(trackId: TrackId, clip: ClipId): void;
 }
 
 const percent = (share: number) => `${share}%`;
 
-const placed = ({ left, width }: SongSpan) => ({ left: percent(left), width: percent(width) });
+const placed = ({ left, width }: SongSpan) => ({
+  left: percent(left),
+  width: percent(width),
+});
 
-const blockClass = (block: ClipBlock, selected: boolean) => ["song-map-block", block.missing && "is-missing", selected && "is-selected"].filter(Boolean).join(" ");
+const blockClass = (block: ClipBlock, selected: boolean) =>
+  ["song-map-block", block.missing && "is-missing", selected && "is-selected"].filter(Boolean).join(" ");
 
 const blockTitle = (block: ClipBlock, trackName: string) => {
   const show = `Show ${trackName} in the editor at this clip, with it selected.`;
@@ -30,24 +34,22 @@ const blockTitle = (block: ClipBlock, trackName: string) => {
 
 interface LaneProps {
   track: TrackView;
-  showing: boolean;
+  isShowing: boolean;
   lengthTicks: Tick;
   ticksPerBar: number;
   selectedClip: ClipId | null;
-  onShowClip(clip: ClipView): void;
+  onShowClip(clip: ClipId): void;
 }
 
-function Lane({ track, showing, lengthTicks, ticksPerBar, selectedClip, onShowClip }: LaneProps) {
-  const clipOf = (id: ClipId) => track.clips.find((clip) => clip.id === id);
+function Lane({ track, isShowing, lengthTicks, ticksPerBar, selectedClip, onShowClip }: LaneProps) {
   return (
-    <li className={showing ? "song-map-row is-showing" : "song-map-row"} aria-current={showing || undefined}>
+    <li className={isShowing ? "song-map-row is-showing" : "song-map-row"} aria-current={isShowing || undefined}>
       <span className="song-map-name" title={track.name}>
         {track.name}
       </span>
       <ul className="song-map-lane" aria-label={`${track.name}: clips`}>
         {overviewBlocks(track.clips, lengthTicks, ticksPerBar).map((block) => {
           const selected = block.id === selectedClip;
-          const clip = clipOf(block.id);
           return (
             <li key={block.id} className="song-map-clip" style={placed(block)}>
               <button
@@ -56,7 +58,7 @@ function Lane({ track, showing, lengthTicks, ticksPerBar, selectedClip, onShowCl
                 aria-label={placedClipName(block)}
                 aria-current={selected || undefined}
                 title={blockTitle(block, track.name)}
-                onClick={clickGivingKeysBack(() => clip && onShowClip(clip))}
+                onClick={clickGivingKeysBack(() => onShowClip(block.id))}
               />
             </li>
           );
@@ -66,7 +68,8 @@ function Lane({ track, showing, lengthTicks, ticksPerBar, selectedClip, onShowCl
   );
 }
 
-const cycleName = (cycle: TickRange, ticksPerBar: number) => `Cycle, ${barsText(barOf(cycle.startTick, { ticksPerBar }), barOf(cycle.endTick - 1, { ticksPerBar }))}`;
+const cycleName = (cycle: TickRange, ticksPerBar: number) =>
+  `Cycle, ${barsText(barOf(cycle.startTick, { ticksPerBar }), barOf(cycle.endTick - 1, { ticksPerBar }))}`;
 
 function CycleBracket({ cycle, cycling, lengthTicks, ticksPerBar }: Pick<SongMapProps, "cycle" | "cycling" | "lengthTicks" | "ticksPerBar">) {
   const span = songSpan(cycle, lengthTicks);
@@ -78,22 +81,24 @@ function CycleBracket({ cycle, cycling, lengthTicks, ticksPerBar }: Pick<SongMap
 export function SongMap({ tracks, showing, lengthTicks, ticksPerBar, cycle, cycling, playheadTick, selectedClip, onShowClip }: SongMapProps) {
   return (
     <section className="song-map" aria-label="Song map">
-      <ul className="song-map-rows">
-        {tracks.map((track) => (
-          <Lane
-            key={track.id}
-            track={track}
-            showing={track.id === showing}
-            lengthTicks={lengthTicks}
-            ticksPerBar={ticksPerBar}
-            selectedClip={selectedClip}
-            onShowClip={(clip) => onShowClip(track.id, clip)}
-          />
-        ))}
-      </ul>
-      <div className="song-map-over">
-        <CycleBracket cycle={cycle} cycling={cycling} lengthTicks={lengthTicks} ticksPerBar={ticksPerBar} />
-        <div className="song-map-playhead" aria-hidden="true" style={{ left: percent(songShare(playheadTick, lengthTicks)) }} />
+      <div className="song-map-body">
+        <ul className="song-map-rows">
+          {tracks.map((track) => (
+            <Lane
+              key={track.id}
+              track={track}
+              isShowing={track.id === showing}
+              lengthTicks={lengthTicks}
+              ticksPerBar={ticksPerBar}
+              selectedClip={selectedClip}
+              onShowClip={(clip) => onShowClip(track.id, clip)}
+            />
+          ))}
+        </ul>
+        <div className="song-map-over">
+          <CycleBracket cycle={cycle} cycling={cycling} lengthTicks={lengthTicks} ticksPerBar={ticksPerBar} />
+          <div className="song-map-playhead" aria-hidden="true" style={{ left: percent(songShare(playheadTick, lengthTicks)) }} />
+        </div>
       </div>
     </section>
   );

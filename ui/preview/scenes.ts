@@ -233,6 +233,19 @@ const HOOK_BREATHIER: TrackView[] = SONG_TRACKS.map((shown) =>
 
 const DRUMS_BASS_AND_PAD_FOLDED: TrackView[] = MIXED_TRACKS.map((shown) => ({ ...shown, folded: [DRUMS, BASS, PAD_TRACK].includes(shown.id) }));
 
+const ARRANGED_CLIPS: Record<number, TrackView["clips"]> = {
+  [DRUMS]: [clipOverBars(DRUMS, "Beat", 3, 6, BAR)],
+  [KEYS]: [clipOverBars(KEYS, "Verse", 1, 4, BAR), clipOverBars(KEYS + 10, "Chorus", 5, 4, BAR)],
+  [PAD_TRACK]: [clipOverBars(PAD_TRACK, "Pad", 1, 2, BAR), clipOverBars(PAD_TRACK + 10, "Swell", 7, 2, BAR)],
+};
+const ARRANGED_TRACKS: TrackView[] = SONG_TRACKS.map((shown) => ({ ...shown, clips: ARRANGED_CLIPS[shown.id] ?? shown.clips }));
+const holdingClip = (note: NoteView) =>
+  ARRANGED_TRACKS.find((each) => each.id === note.trackId)?.clips.find((clip) => note.startTick >= clip.startTick && note.startTick < clip.endTick);
+const ARRANGED_NOTES: NoteView[] = SONG_NOTES.flatMap((note) => {
+  const clip = holdingClip(note);
+  return clip ? [{ ...note, clipId: clip.id }] : [];
+});
+
 const TWO_APPS_ALLOWED: AiAppsView = {
   ...NO_AI_APPS,
   on: true,
@@ -287,7 +300,8 @@ const SCENES: Record<string, () => Scene> = {
       opening: { type: "trackHeads", heads: { pan: false, send: false, notesBehind: false } },
     }),
   appearance: () => sceneOf("appearance", song(KEYS), { opening: { type: "settings", pane: "Appearance" } }),
-  "song-map": () => sceneOf("song-map", song(KEYS, { clipsShown: true, cycleOn: true, cycleRange: { startTick: 4 * BAR, endTick: SONG_BARS * BAR } })),
+  "song-map": () =>
+    sceneOf("song-map", song(KEYS, { tracks: ARRANGED_TRACKS, notes: ARRANGED_NOTES, clipsShown: true, cycleOn: true, cycleRange: { startTick: 4 * BAR, endTick: SONG_BARS * BAR } })),
 };
 
 export const SCENE_NAMES: readonly string[] = Object.keys(SCENES);

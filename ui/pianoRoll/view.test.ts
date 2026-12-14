@@ -5,6 +5,7 @@ import {
   fitted,
   follow,
   isFitted,
+  viewFromBarLineBefore,
   keepInside,
   ranOffView,
   scrollBy,
@@ -220,5 +221,17 @@ describe("bringing a range into view", () => {
 
   it("zooms out to the range only when it is wider than the view", () => {
     expect(bringIntoView(bars3and4, { startTick: BAR, endTick: 6 * BAR }, limits)).toEqual({ startTick: BAR, endTick: 6 * BAR });
+  });
+});
+
+describe("the view that starts on a clip's bar", () => {
+  const BAR = 1920;
+
+  it("starts on the bar line at or before the tick and keeps the span in view", () => {
+    expect(viewFromBarLineBefore(5 * BAR + 480, { startTick: 0, endTick: 2 * BAR }, BAR)).toEqual({ startTick: 5 * BAR, endTick: 7 * BAR });
+  });
+
+  it("asks for nothing while the editor has not said what it shows", () => {
+    expect(viewFromBarLineBefore(5 * BAR, null, BAR)).toBeNull();
   });
 });

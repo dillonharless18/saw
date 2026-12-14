@@ -106,8 +106,7 @@ import { tracksToSendTo } from "./pianoRoll/clipToTrack";
 import type { LaneSetting } from "./automationLane";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
 import { SongMap } from "./SongMap";
-import { viewFromBar } from "./songMapPlaces";
-import { START_TICK, type View } from "./pianoRoll/view";
+import { START_TICK, viewFromBarLineBefore, type View } from "./pianoRoll/view";
 import type { Shown } from "./pianoRoll/frameState";
 import {
   type AddNote,
@@ -137,7 +136,6 @@ import {
   NO_LEVELS,
   type Bridge,
   type ClipId,
-  type ClipView,
   isAudioTrack,
   isBringBackRefused,
   NOTHING_SELECTED,
@@ -227,6 +225,9 @@ function RecordInputControls({
 }
 
 const countsIn = (whole: ProjectView | null) => whole?.countInOn ?? true;
+
+const clipNamed = (whole: ProjectView | null, trackId: TrackId, clipId: ClipId) =>
+  whole?.tracks.find((track) => track.id === trackId)?.clips.find((clip) => clip.id === clipId);
 
 const CYCLE_WORDS: SwitchWords = {
   label: "Cycle",
@@ -810,10 +811,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, []);
 
   const showClip = useCallback(
-    (trackId: TrackId, clip: ClipView) => {
+    (trackId: TrackId, clipId: ClipId) => {
       chooseTrack(trackId);
-      selectClip(clip.id);
-      const atItsBar = whole && viewFromBar(clip.startTick, inView, whole.ticksPerBar);
+      selectClip(clipId);
+      const clip = clipNamed(whole, trackId, clipId);
+      const atItsBar = clip && whole && viewFromBarLineBefore(clip.startTick, inView, whole.ticksPerBar);
       if (atItsBar) requestView(atItsBar);
     },
     [chooseTrack, selectClip, inView, whole, requestView],
@@ -1530,57 +1532,57 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           )}
           {soundWindow.shown && <SoundSettingsWindow key={soundWindow.shown.track.id} {...soundWindow.shown} sends={soundWindow.sends} onClose={soundWindow.close} />}
           <div className="roll-column">
-          {shown && whole && whole.clipsShown && (
-            <SongMap
-              tracks={whole.tracks}
-              showing={shown.trackId}
-              lengthTicks={whole.lengthTicks}
-              ticksPerBar={whole.ticksPerBar}
-              cycle={whole.cycleRange}
-              cycling={whole.cycleOn}
-              playheadTick={playheadTick}
-              selectedClip={selectedClip}
-              onShowClip={showClip}
-            />
-          )}
-          {shown && (
-            <PianoRoll
-              key={projectsOpened}
-              project={shown.onRoll}
-              behind={shown.behind}
-              live={liveNotes}
-              clips={shown.clips}
-              pads={shown.pads}
-              home={shown.home}
-              audio={shown.audio}
-              peaksOf={bridge.audioPeaks}
-              playheadTick={playheadTick}
-              selection={selection}
-              selectedClip={selectedClip}
-              grid={grid}
-              pencil={pencil}
-              onEdit={editOnRoll}
-              onAudition={auditionPad}
-              onSelect={selectNotes}
-              onSelectClip={selectClip}
-              onRenameClip={renameClip}
-              onDropClip={dropClip}
-              tracksToSendTo={clipSendTargets}
-              onMoveClipToTrack={dropClip}
-              onCopyClipToTrack={copyClipToTrack}
-              onResizeClip={resizeClip}
-              onLoopClip={loopClip}
-              onRepeatsPressed={setNotice}
-              onDrawClip={drawClip}
-              onSeek={seek}
-              playing={playing}
-              viewRequest={viewRequest}
-              onViewChange={setInView}
-              onPreview={showDragEffect}
-              lanesShown={lanesShown}
-              onLanesShown={setLanesShown}
-            />
-          )}
+            {shown && whole && whole.clipsShown && (
+              <SongMap
+                tracks={whole.tracks}
+                showing={shown.trackId}
+                lengthTicks={whole.lengthTicks}
+                ticksPerBar={whole.ticksPerBar}
+                cycle={whole.cycleRange}
+                cycling={whole.cycleOn}
+                playheadTick={playheadTick}
+                selectedClip={selectedClip}
+                onShowClip={showClip}
+              />
+            )}
+            {shown && (
+              <PianoRoll
+                key={projectsOpened}
+                project={shown.onRoll}
+                behind={shown.behind}
+                live={liveNotes}
+                clips={shown.clips}
+                pads={shown.pads}
+                home={shown.home}
+                audio={shown.audio}
+                peaksOf={bridge.audioPeaks}
+                playheadTick={playheadTick}
+                selection={selection}
+                selectedClip={selectedClip}
+                grid={grid}
+                pencil={pencil}
+                onEdit={editOnRoll}
+                onAudition={auditionPad}
+                onSelect={selectNotes}
+                onSelectClip={selectClip}
+                onRenameClip={renameClip}
+                onDropClip={dropClip}
+                tracksToSendTo={clipSendTargets}
+                onMoveClipToTrack={dropClip}
+                onCopyClipToTrack={copyClipToTrack}
+                onResizeClip={resizeClip}
+                onLoopClip={loopClip}
+                onRepeatsPressed={setNotice}
+                onDrawClip={drawClip}
+                onSeek={seek}
+                playing={playing}
+                viewRequest={viewRequest}
+                onViewChange={setInView}
+                onPreview={showDragEffect}
+                lanesShown={lanesShown}
+                onLanesShown={setLanesShown}
+              />
+            )}
           </div>
         </div>
         <ChatPanel

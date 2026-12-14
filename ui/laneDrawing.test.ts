@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { curveValueAt } from "./automation";
+import { MOST_POINTS, curveValueAt } from "./automation";
 import { LANES, valueAtY, written, yOfValue } from "./automationLane";
 import type { CurvePoint } from "./bridge";
-import { THIN_PX, drawnOver, drawnTo, lineDrawn, shapeDrawn, strokeExtended, strokeStarted, thinned, type Pen, type Stroke } from "./laneDrawing";
+import { THIN_PX, drawingSent, drawnOver, drawnTo, lineDrawn, shapeDrawn, strokeExtended, strokeStarted, thinned, type Pen, type Stroke } from "./laneDrawing";
 
 const BAR = 3840;
 const HEIGHT = 48;
@@ -175,6 +175,14 @@ describe("a repeating shape", () => {
     ]);
   });
 
+  it("ends on the jump when the stretch ends half way through a square's cycle", () => {
+    expect(shapeDrawn("square", press, { tick: BAR + CYCLE / 2, value: 0.9 }, CYCLE, kind)).toEqual([
+      { tick: BAR, value: 0.9 },
+      { tick: BAR + CYCLE / 2, value: 0.9 },
+      { tick: BAR + CYCLE / 2, value: 0.1 },
+    ]);
+  });
+
   it("stays within the lane, flattening peaks that would leave it", () => {
     const points = shapeDrawn("triangle", { tick: BAR, value: 0.8 }, twoCyclesOn(0.4), CYCLE, kind);
 
@@ -218,6 +226,13 @@ describe("what a drawing replaces", () => {
     ];
 
     expect(drawnOver(curve, drawn)).toEqual([curve[0], ...drawn, curve[4]]);
+  });
+
+  it("is refused, saying why, when the curve would hold more points than a curve can", () => {
+    const many = Array.from({ length: MOST_POINTS }, (_, tick) => ({ tick: 4 * BAR + tick, value: 0.5 }));
+
+    expect(drawingSent(curve, many)).toEqual({ type: "refused", words: "A curve holds at most 10,000 points. Draw over a shorter stretch, or on a coarser grid." });
+    expect(drawingSent([], many)).toEqual(written(many));
   });
 
   it("is sent as one write, or nothing when nothing was drawn", () => {

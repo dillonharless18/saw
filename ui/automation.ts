@@ -11,6 +11,8 @@ export const STRAIGHT = 0;
 
 export const MOST_BEND = 1;
 
+export const MOST_POINTS = 10_000;
+
 const STEEPEST_POWER_OF_TWO = 3;
 
 export const bendOf = (point: CurvePoint) => point.bend ?? STRAIGHT;

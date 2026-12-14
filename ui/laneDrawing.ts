@@ -1,5 +1,5 @@
-import type { Curve } from "./automation";
-import { dotAt, valueFixed, type DragView, type LaneKind } from "./automationLane";
+import { MOST_POINTS, type Curve } from "./automation";
+import { dotAt, valueFixed, written, type DragView, type LaneEdit, type LaneKind } from "./automationLane";
 import type { CurvePoint, Tick } from "./bridge";
 
 export type LaneTool = "pointer" | "pencil" | "line" | "shape";
@@ -177,3 +177,8 @@ export function drawnOver(curve: Curve, drawn: readonly CurvePoint[]): CurvePoin
   const last = drawn[drawn.length - 1].tick;
   return [...curve.filter((point) => point.tick < first), ...drawn, ...curve.filter((point) => point.tick > last)];
 }
+
+const TOO_MANY_POINTS = `A curve holds at most ${MOST_POINTS.toLocaleString("en-US")} points. Draw over a shorter stretch, or on a coarser grid.`;
+
+export const drawingSent = (curve: Curve, drawn: readonly CurvePoint[]): LaneEdit | null =>
+  drawnOver(curve, drawn).length > MOST_POINTS ? { type: "refused", words: TOO_MANY_POINTS } : written(drawn);

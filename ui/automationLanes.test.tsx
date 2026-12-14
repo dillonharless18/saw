@@ -1418,6 +1418,33 @@ describe("drawing a repeating shape on a lane", () => {
     expect(points[points.length - 1]).toEqual({ tick: Math.round(BAR + 1.5 * GRID_STEP + 2 * TICKS_PER_PX), value: 0.5 });
   });
 
+  it("sends nothing when let go with Escape, and still adds a point with a click on empty lane", async () => {
+    const { bridge, user } = await renderApp(withSynth());
+    await show("Volume");
+    await pickShape("Square", user);
+
+    await drag(pressMiddle, twoStepsOnAndUp, {}, false);
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "Escape" });
+      fireEvent.mouseUp(window, { button: 0, ...twoStepsOnAndUp });
+    });
+    await click(laneArea("Volume"), pressMiddle);
+
+    expect(curveEdits(bridge)).toEqual([edit(synthVolume, { type: "add", tick: BAR, value: 0.5 })]);
+  });
+
+  it("keeps the chosen points when a drag straight up draws nothing", async () => {
+    const { bridge, user } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+    await click(point(/^Volume point at 2\.1/), { clientX: xOf(BAR), clientY: HALF_WAY_UP });
+    await pickShape("Square", user);
+
+    await drag(pressMiddle, { clientX: pressMiddle.clientX, clientY: 0 });
+
+    expect(curveEdits(bridge)).toEqual([]);
+    expect(point(/^Volume point at 2\.1/).dataset.selected).toBe("true");
+  });
+
   it("names the shape gesture in the lane's tooltip", async () => {
     const { user } = await renderApp(withSynth());
     await show("Volume");

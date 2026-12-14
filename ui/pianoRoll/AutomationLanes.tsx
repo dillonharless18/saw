@@ -34,7 +34,6 @@ import {
   settingPointWords,
   typedPointOf,
   valueAtY,
-  written,
   type DragPreview,
   type Dragging,
   type LaneEdit,
@@ -68,7 +67,7 @@ import {
   type Selection,
   type Shift,
 } from "../laneSelection";
-import { LANE_TOOLS, SHAPES, SHAPE_WORDS, TOOL_WORDS, draws, drawnOver, drawnTo, strokeStarted, type LaneTool, type ShapeKind, type ChoiceWords } from "../laneDrawing";
+import { LANE_TOOLS, SHAPES, SHAPE_WORDS, TOOL_WORDS, draws, drawingSent, drawnOver, drawnTo, strokeStarted, type LaneTool, type ShapeKind, type ChoiceWords } from "../laneDrawing";
 import { gridPoint, type TimeAxis } from "./geometry";
 import type { Meter } from "./noteText";
 import { PointMenu, SetPointValue, type MenuAt } from "./PointMenu";
@@ -275,9 +274,9 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
       },
       onDrop(pointer) {
         const drawn = drawnAt(pointer);
-        if (!drawn) return;
+        if (!drawn || drawn.points.length === 0) return;
         setChosen(null);
-        send(setting, written(drawn.points));
+        send(setting, drawingSent(curveOf(setting).curve, drawn.points));
       },
       onStill,
       onEnd: () => setDrawing(null),

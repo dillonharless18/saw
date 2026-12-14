@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use super::fields::{Fields, STEPS, bar_number, refused_quoting, text, whole_from_one, whole_in, yes_or_no};
+use super::fields::{Fields, bar_number, refused_quoting, step_names, step_ticks, text, whole_from_one, whole_in, yes_or_no};
 use super::notes::BarsAsked;
 use super::settings::UNCHANGED;
 use crate::{CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES};
@@ -52,10 +52,7 @@ fn bars_of(fields: Fields, start: &str, end: &str) -> Option<Option<BarsAsked>> 
 }
 
 fn grid_of(fields: Fields) -> Option<Option<u64>> {
-    fields.optional("grid", |value| {
-        let grid = text(value)?;
-        STEPS.iter().find(|(name, _)| *name == grid).map(|(_, ticks)| *ticks)
-    })
+    fields.optional("grid", step_ticks)
 }
 
 const ONLY_WITH_BARS: [&str; 3] = ["select_pitches", "select_start_beat", "select_end_beat"];
@@ -188,7 +185,7 @@ impl ViewAsked {
 }
 
 fn set_view_needs() -> String {
-    let grids = STEPS.map(|(name, _)| name).join(", ");
+    let grids = step_names();
     format!(
         "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid \
          ({grids}, or \"{UNCHANGED}\"), show_start_bar with show_end_bar (whole numbers from 1 \

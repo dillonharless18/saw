@@ -25,7 +25,7 @@ fn probed(plugin: &mut dyn Plugin) -> Probe {
 
 #[test]
 fn a_name_that_only_numbers_a_slot_says_nothing_of_what_it_does() {
-    for name in ["Param 37", "Parameter 12", "Automation 1", "#5", "", "P12", "Macro 3", "CC 74", "Unassigned"] {
+    for name in ["Param 37", "Parameter 12", "Automation 1", "#5", "", "P12", "Macro 3", "CC 74", "Unassigned", "Performance Parameter 3"] {
         assert!(!says_what_it_does(name), "{name:?}");
     }
     for name in ["Filter Cutoff", "Dry/Wet Mix", "Delay Time", "Volume", "Osc 2 Detune"] {

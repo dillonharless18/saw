@@ -10,8 +10,8 @@ use crate::which_sound::another_value;
 pub const CONTROLS_TRIED: usize = 4;
 pub const LISTED_AT_MOST: usize = 24;
 const NAMELESS_SHOWN_AT_MOST: usize = 6;
-const WORDS_THAT_NAME_NOTHING: [&str; 12] =
-    ["", "param", "parameter", "automation", "auto", "macro", "control", "ctrl", "cc", "slot", "unassigned", "p"];
+const WORDS_THAT_NAME_NOTHING: [&str; 13] =
+    ["", "param", "parameter", "performance parameter", "automation", "auto", "macro", "control", "ctrl", "cc", "slot", "unassigned", "p"];
 const TEST_SECONDS: usize = 2;
 const TEST_BLOCK_FRAMES: usize = 500;
 const TEST_BLOCKS: usize = TEST_SECONDS * TEST_SAMPLE_RATE as usize / TEST_BLOCK_FRAMES;

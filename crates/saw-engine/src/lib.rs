@@ -974,9 +974,14 @@ impl EngineHandle {
     fn send(&mut self, command: Command) -> Sent {
         self.free_what_the_audio_thread_handed_back();
         let now = Instant::now();
-        self.heartbeat = self.heartbeat.felt(self.published.runs(), now);
+        let heartbeat = self.heartbeat_felt_at(now);
         let queued = self.commands.push(command).is_ok();
-        sent_when(queued, self.heartbeat.has_stalled(now))
+        sent_when(queued, heartbeat.has_stalled(now))
+    }
+
+    fn heartbeat_felt_at(&mut self, now: Instant) -> Heartbeat {
+        self.heartbeat = self.heartbeat.felt(self.published.runs(), now);
+        self.heartbeat
     }
 
     pub fn free_what_the_audio_thread_handed_back(&mut self) {

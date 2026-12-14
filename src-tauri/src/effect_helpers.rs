@@ -7,7 +7,7 @@ use saw_plugin_host::{Found, Pressed, Reply, Request};
 
 use crate::for_the_engine::PlaysPlugins;
 use crate::kept_helper::{Helping, KeptHelper, Latency, News, Restating};
-use crate::plugin_helper::asked_within;
+use crate::plugin_helper::{EffectInAHelper, asked_within};
 use crate::plugin_helpers::{A_WINDOW_OPENS_WITHIN, HelperChanges, HelperStart, PluginNotice, Starting};
 use crate::plugin_scan::name_of;
 use crate::track_of;
@@ -55,6 +55,12 @@ pub fn effects_of(project: &Project, track: TrackId) -> &[PluginRef] {
 
 type KeptEffect = KeptHelper<Latency>;
 
+pub type EffectBegun = (PluginRef, io::Result<(Helper, EffectInAHelper)>);
+
+pub fn chain_started(start: &HelperStart, effects: &[PluginRef], starting: Starting) -> Vec<EffectBegun> {
+    effects.iter().map(|plugin| (plugin.clone(), start.started_effect_within(plugin, starting))).collect()
+}
+
 struct KeptChain {
     track: TrackId,
     effects: Vec<KeptEffect>,
@@ -90,10 +96,15 @@ impl EffectHelpers {
     }
 
     pub fn play(&mut self, project: &Project, track: TrackId, engine: &mut impl PlaysPlugins, starting: Starting) {
+        let begun = chain_started(&self.start, effects_of(project, track), starting);
+        self.kept_chain(track, begun, engine);
+    }
+
+    fn kept_chain(&mut self, track: TrackId, begun: Vec<EffectBegun>, engine: &mut impl PlaysPlugins) {
         let mut chain: Vec<Box<dyn Effect>> = Vec::new();
         let mut kept = Vec::new();
-        for plugin in effects_of(project, track) {
-            let helping = match self.start.started_effect_within(plugin, starting) {
+        for (plugin, started) in begun {
+            let helping = match started {
                 Ok((helper, effect)) => {
                     let reported = effect.latency_frames();
                     chain.push(Box::new(effect));
@@ -101,7 +112,7 @@ impl EffectHelpers {
                 }
                 Err(error) => Helping::NotStarted(error.to_string()),
             };
-            kept.push(KeptEffect::new(plugin.clone(), helping));
+            kept.push(KeptEffect::new(plugin, helping));
         }
         engine.put_effects_on(track, chain);
         self.chains.retain(|chain| chain.track != track);

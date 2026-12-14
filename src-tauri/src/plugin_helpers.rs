@@ -187,6 +187,10 @@ impl PluginHelpers {
     fn play_starting(&mut self, project: &Project, track: TrackId, engine: &mut impl PlaysPlugins, starting: Starting) -> io::Result<()> {
         let plugin = plugin_of(project, track).ok_or_else(|| no_plugin_on(track))?;
         let started = self.start.started_within(plugin, starting);
+        self.kept_started(track, plugin.clone(), started, engine)
+    }
+
+    fn kept_started(&mut self, track: TrackId, plugin: PluginRef, started: io::Result<(Helper, InAHelper)>, engine: &mut impl PlaysPlugins) -> io::Result<()> {
         self.kept.retain(|kept| kept.track != track);
         let (helping, outcome) = match started {
             Ok((helper, instrument)) => {
@@ -199,7 +203,7 @@ impl PluginHelpers {
                 (Helping::NotStarted(error.to_string()), Err(error))
             }
         };
-        self.kept.push(Kept { track, helper: KeptHelper::new(plugin.clone(), helping), reported_changed: false });
+        self.kept.push(Kept { track, helper: KeptHelper::new(plugin, helping), reported_changed: false });
         outcome
     }
 

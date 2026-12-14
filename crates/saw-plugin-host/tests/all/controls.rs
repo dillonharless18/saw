@@ -1,4 +1,4 @@
-use saw_plugin_host::controls::{Findings, Probe, Setter, difference, line_for_claude, listing_for_claude, named_for_claude, probe, report, says_what_it_does, sound_changed, worth_trying};
+use saw_plugin_host::controls::{Findings, Probe, Setter, difference, line_for_claude, listing_for_claude, named_for_claude, probe, report, says_what_it_does, sound_changed, sweep, worth_trying};
 use saw_plugin_host::{Found, Frame, Parameter, Plugin, PluginKind, Refused, Setup, fake};
 
 use crate::common::{MOST_FRAMES_A_BLOCK, SAMPLE_RATE};
@@ -147,4 +147,9 @@ fn a_numbered_name_from_claudes_listing_finds_its_control() {
     let bands = [control("Gain", "dB", -12.0, 12.0, 0.0), Parameter { id: 1, ..control("Gain", "dB", -12.0, 12.0, 3.0) }];
     assert_eq!(named_for_claude(&bands, "gain 2").map(|parameter| parameter.id), Some(1));
     assert_eq!(named_for_claude(&bands, "Gain"), None);
+}
+
+#[test]
+fn a_sweep_goes_from_where_a_control_is_to_its_other_end_and_back_in_even_steps() {
+    assert_eq!(sweep(&control("Mix", "%", 0.0, 100.0, 0.0), 4), vec![0.0, 25.0, 50.0, 75.0, 100.0, 75.0, 50.0, 25.0, 0.0]);
 }

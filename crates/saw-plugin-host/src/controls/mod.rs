@@ -7,6 +7,7 @@ use std::fmt::Write;
 use crate::found::Found;
 use crate::plugin::{Frame, ON_OR_OFF, Parameter};
 use crate::sounds::{kind_words, yes_or_no};
+use crate::which_sound::another_value;
 
 pub use probing::{Setter, Settle, probe, test_sound};
 
@@ -100,6 +101,11 @@ pub fn worth_trying(parameters: &[Parameter]) -> Vec<Parameter> {
         .take(CONTROLS_TRIED)
         .cloned()
         .collect()
+}
+
+pub fn sweep(control: &Parameter, steps: u32) -> Vec<f32> {
+    let other = another_value(control);
+    (0..=steps).chain((0..steps).rev()).map(|step| control.value + (other - control.value) * step as f32 / steps as f32).collect()
 }
 
 pub fn difference(one: &[Frame], other: &[Frame]) -> f32 {

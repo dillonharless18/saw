@@ -7,7 +7,7 @@ mod on_a_mac {
     use std::time::{Duration, Instant};
 
     use saw_plugin_host::audio_unit::{self, AudioUnitPlugin};
-    use saw_plugin_host::controls::{Findings, named_for_claude, probe, report, worth_trying};
+    use saw_plugin_host::controls::{Findings, named_for_claude, probe, report, sweep, worth_trying};
     use saw_plugin_host::sounds::chosen;
     use saw_plugin_host::which_sound::another_value;
     use saw_plugin_host::{Found, Parameter, Plugin, Refused, Setup, app};
@@ -101,10 +101,8 @@ mod on_a_mac {
     }
 
     fn swept(plugin: &mut dyn Plugin, control: &Parameter) -> Result<(), String> {
-        let other = another_value(control);
         for _ in 0..SWEEPS {
-            for step in (0..=SWEEP_STEPS).chain((0..SWEEP_STEPS).rev()) {
-                let value = control.value + (other - control.value) * step as f32 / SWEEP_STEPS as f32;
+            for value in sweep(control, SWEEP_STEPS) {
                 plugin.turn_parameter(control.id, value).map_err(|refused| refused.to_string())?;
                 pumped_for(SWEEP_STEP_TAKES);
             }

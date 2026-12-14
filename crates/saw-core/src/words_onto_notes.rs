@@ -101,6 +101,79 @@ fn is_sung_in_lines(syllables: &[Syllable]) -> bool {
     syllables.iter().filter(|s| s.line_end).count() > 1
 }
 
+type Cell = (usize, usize);
+
+struct Table {
+    cost: Vec<Vec<f64>>,
+    back: Vec<Vec<Option<(Cell, Step)>>>,
+}
+
+impl Table {
+    fn starting_at_nothing_sung(syllables: usize, notes: usize) -> Self {
+        let mut cost = vec![vec![f64::INFINITY; notes + 1]; syllables + 1];
+        cost[0][0] = 0.0;
+        Table { cost, back: vec![vec![None; notes + 1]; syllables + 1] }
+    }
+
+    fn cost_at(&self, (syllable, note): Cell) -> f64 {
+        self.cost[syllable][note]
+    }
+
+    fn reach(&mut self, from: Cell, to: Cell, step_cost: f64, step: Step) {
+        let total = self.cost_at(from) + step_cost;
+        if total < self.cost_at(to) {
+            self.cost[to.0][to.1] = total;
+            self.back[to.0][to.1] = Some((from, step));
+        }
+    }
+}
+
+fn filled(costs: &Costs) -> Table {
+    let (n_s, n_n) = (costs.syllables.len(), costs.notes.len());
+    let mut table = Table::starting_at_nothing_sung(n_s, n_n);
+    for i in 0..n_s {
+        for j in 0..n_n {
+            if table.cost_at((i, j)).is_infinite() {
+                continue;
+            }
+            for k in 1..=MOST_NOTES_A_SYLLABLE_SPANS.min(n_n - j) {
+                table.reach((i, j), (i + 1, j + k), costs.span(i, j, k), Step::Span { syllable: i, first_note: j, notes: k });
+            }
+            for k in 2..=MOST_SYLLABLES_A_NOTE_SHARES.min(n_s - i) {
+                table.reach((i, j), (i + k, j + 1), costs.shared(i, j, k), Step::Share { first_syllable: i, note: j, syllables: k });
+            }
+        }
+    }
+    table
+}
+
+fn cheapest_ending(table: &Table, costs: &Costs) -> Option<Cell> {
+    let (n_s, n_n) = (costs.syllables.len(), costs.notes.len());
+    let every_note_sung = (1..=n_s).map(|i| (table.cost_at((i, n_n)) + costs.left_over_from(i), (i, n_n)));
+    let notes_left_unsung = (0..n_n).map(|j| (table.cost_at((n_s, j)) + (n_n - j) as f64 * NOTE_LEFT_UNSUNG, (n_s, j)));
+    [(table.cost_at((n_s, n_n)), (n_s, n_n))]
+        .into_iter()
+        .chain(every_note_sung)
+        .chain(notes_left_unsung)
+        .fold(None, |best: Option<(f64, Cell)>, (total, at)| match best {
+            Some((least, _)) if least <= total => best,
+            _ if total.is_finite() => Some((total, at)),
+            _ => best,
+        })
+        .map(|(_, at)| at)
+}
+
+fn walked_back(table: &Table, ending: Cell) -> Vec<Step> {
+    let mut steps = Vec::new();
+    let mut at = ending;
+    while let Some((from, step)) = table.back[at.0][at.1] {
+        steps.push(step);
+        at = from;
+    }
+    steps.reverse();
+    steps
+}
+
 pub fn matched(notes: &[TimedNote], syllables: &[Syllable]) -> Vec<Step> {
     if notes.is_empty() || syllables.is_empty() {
         return Vec::new();
@@ -111,51 +184,8 @@ pub fn matched(notes: &[TimedNote], syllables: &[Syllable]) -> Vec<Step> {
         typical_ms: median(notes.iter().map(|n| n.length_ms).collect()),
         by_lines: is_sung_in_lines(syllables),
     };
-    let (n_s, n_n) = (syllables.len(), notes.len());
-    let mut cost = vec![vec![f64::INFINITY; n_n + 1]; n_s + 1];
-    let mut back: Vec<Vec<Option<(usize, usize, Step)>>> = vec![vec![None; n_n + 1]; n_s + 1];
-    cost[0][0] = 0.0;
-    for i in 0..=n_s {
-        for j in 0..=n_n {
-            let here = cost[i][j];
-            if here.is_infinite() || i == n_s || j == n_n {
-                continue;
-            }
-            let mut reach = |to: (usize, usize), step_cost: f64, step: Step| {
-                if here + step_cost < cost[to.0][to.1] {
-                    cost[to.0][to.1] = here + step_cost;
-                    back[to.0][to.1] = Some((i, j, step));
-                }
-            };
-            for k in 1..=MOST_NOTES_A_SYLLABLE_SPANS.min(n_n - j) {
-                reach((i + 1, j + k), costs.span(i, j, k), Step::Span { syllable: i, first_note: j, notes: k });
-            }
-            for k in 2..=MOST_SYLLABLES_A_NOTE_SHARES.min(n_s - i) {
-                reach((i + k, j + 1), costs.shared(i, j, k), Step::Share { first_syllable: i, note: j, syllables: k });
-            }
-        }
-    }
-    let every_note_sung = (1..=n_s).map(|i| (cost[i][n_n] + costs.left_over_from(i), (i, n_n)));
-    let notes_left_unsung = (0..n_n).map(|j| (cost[n_s][j] + (n_n - j) as f64 * NOTE_LEFT_UNSUNG, (n_s, j)));
-    let ending = [(cost[n_s][n_n], (n_s, n_n))]
-        .into_iter()
-        .chain(every_note_sung)
-        .chain(notes_left_unsung)
-        .fold(None, |best: Option<(f64, (usize, usize))>, (total, at)| match best {
-            Some((least, _)) if least <= total => best,
-            _ if total.is_finite() => Some((total, at)),
-            _ => best,
-        });
-    let Some((_, mut at)) = ending else {
-        return Vec::new();
-    };
-    let mut steps = Vec::new();
-    while let Some((i, j, step)) = back[at.0][at.1] {
-        steps.push(step);
-        at = (i, j);
-    }
-    steps.reverse();
-    steps
+    let table = filled(&costs);
+    cheapest_ending(&table, &costs).map_or_else(Vec::new, |ending| walked_back(&table, ending))
 }
 
 pub fn sung_words(steps: &[Step], syllables: &[Syllable], note_count: usize) -> Vec<String> {

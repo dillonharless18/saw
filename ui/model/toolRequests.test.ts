@@ -154,21 +154,23 @@ describe("a tool's fields and operations, as the core lists them", () => {
     expect(listedOperations("mix_track")).toEqual([]);
     expect(listedOperations("change_track")).toContain("set_pan");
   });
+});
 
+describe("a table with an entry for each of a tool's operations", () => {
   const everySetAsideOperation = Object.fromEntries(listedOperations("set_aside_proposals").map((operation) => [operation, operation]));
 
-  it("hand back a table that has every operation the core lists", () => {
+  it("is handed back as it is when it has every operation the core lists", () => {
     expect(everyListedOperation("the test's", "set_aside_proposals", everySetAsideOperation)).toBe(everySetAsideOperation);
   });
 
-  it("refuse a table missing an operation the core lists, saying whose table it is", () => {
+  it("is refused when it misses an operation the core lists, saying whose table it is", () => {
     const { bring_back: _, ...missing } = everySetAsideOperation;
     expect(() => everyListedOperation("the test's", "set_aside_proposals", missing)).toThrow(
       'the test\'s set_aside_proposals operations are not as the core lists them: not listed [], missing ["bring_back"]',
     );
   });
 
-  it("refuse a table with an operation the core does not list", () => {
+  it("is refused when it has an operation the core does not list", () => {
     expect(() => everyListedOperation("the test's", "set_aside_proposals", { ...everySetAsideOperation, sing: "sing" })).toThrow('not listed ["sing"], missing []');
   });
 });

@@ -44,8 +44,9 @@ one list rather than three copies checked against each other.
   page and saw-mcp give it a form, or saw-mcp names it as not offered,
   their tools do not build and every test that builds them fails.
 - TypeScript sees the listed operations as `string[]`, since a JSON
-  import carries no literal types. The fake core's operation tables are
-  checked against the list when the module loads instead
-  (`everyListedOperation`).
+  import carries no literal types. The fake core's operation tables, and
+  the chat's words for each change_track and change_clip operation, are
+  checked against the list when their modules load instead
+  (`everyListedOperation`, in `ui/model/toolRequests.ts`).
 - A field a reader reads but the list leaves out is offered by neither
   side; only the shared cases catch it.

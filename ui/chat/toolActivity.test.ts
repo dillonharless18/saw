@@ -85,11 +85,13 @@ describe("what the panel says Claude is doing while a tool runs", () => {
   it("known bug 109: says only that the tracks change for a curve written or a curve point changed", () => {
     expect(tracks({ operation: "set_curve", track: "Bass" })).toBe("Changing the tracks…");
     expect(tracks({ operation: "change_point", track: "Bass" })).toBe("Changing the tracks…");
+    expect(stepWorded(call("change_track", { operation: "set_curve", track: "Bass" }), "done")).toBe("Changed the tracks");
   });
 
   it("known bug 109: says only that the clips change for a clip looped or unlooped", () => {
     expect(clips({ operation: "loop" })).toBe("Changing the clips…");
     expect(clips({ operation: "unloop" })).toBe("Changing the clips…");
+    expect(stepWorded(call("change_clip", { operation: "loop", track: "Bass", bar: 5 }), "done")).toBe("Changed the clips");
   });
 
   it("names the bars a clip is resized to, or made over", () => {

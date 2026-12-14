@@ -1,5 +1,3 @@
-import { listedOperations, throwUnlessAsListed, type ToolName } from "../model/toolRequests";
-
 type FieldUse = "needed" | "optional";
 
 type FieldChecks<Fields> = { readonly [Field in keyof Fields]: (value: unknown) => value is Fields[Field] };
@@ -16,11 +14,6 @@ export interface Operation<Change> {
 }
 
 export type OperationTable<Change> = Readonly<Record<string, Operation<Change>>>;
-
-export function everyListedOperation<Table extends Readonly<Record<string, unknown>>>(tool: ToolName, table: Table): Table {
-  throwUnlessAsListed(`the fake core's ${tool} operations`, listedOperations(tool), Object.keys(table));
-  return table;
-}
 
 const passes = (check: (value: unknown) => boolean, use: FieldUse | undefined, value: unknown) =>
   (use === "optional" && value === null) || check(value);

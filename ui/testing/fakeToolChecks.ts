@@ -1,6 +1,7 @@
 import { CURVE_SETTINGS, type PointAsked, type ClipChange, type CurveSetting, type MixChange, type NoteTransform, type ProjectSettings, type RecordInput, type TrackChange } from "../bridge";
 import {
   type Checked,
+  everyListedOperation,
   FULL_VOLUME,
   idsWithNames,
   LEAVE_VOLUME,
@@ -21,7 +22,7 @@ import {
   type ToolRequests,
   UNCHANGED,
 } from "../model/toolRequests";
-import { changeFrom, everyListedOperation, operationsChecking, type Operation } from "./operationFields";
+import { changeFrom, operationsChecking, type Operation } from "./operationFields";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import { HARD_SIDE } from "../pan";
 import { MOST_REVERB } from "../reverbSettings";
@@ -93,7 +94,7 @@ const isPercent = ({ percent }: { percent: number }) => percent > 0 && percent <
 const PERCENT_VALUES = "a whole number above 0";
 const STEP_NAMES = Object.keys(STEP_TICKS).join(", ");
 
-export const TRANSFORM_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, TransformOperation>>>("transform_notes", {
+export const TRANSFORM_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, TransformOperation>>>("the fake core's", "transform_notes", {
   transpose: {
     ...transformOperation(
       { semitones: "needed" },
@@ -204,7 +205,7 @@ const NAMED_FIELDS = new Set(["track", "sound", "name", "to_track"]);
 const withNamesTrimmed = (fields: Fields): Fields =>
   Object.fromEntries(Object.entries(fields).map(([field, value]) => [field, NAMED_FIELDS.has(field) && isText(value) ? value.trim() : value]));
 
-const TRACK_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Operation<TrackChange>>>>("change_track", {
+const TRACK_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Operation<TrackChange>>>>("the fake core's", "change_track", {
   add: trackOperation({ name: "optional", sound: "needed" }, ({ name, sound }) => ({ type: "add", name, sound })),
   duplicate: trackOperation({ track: "needed", name: "optional" }, ({ track, name }) => ({ type: "duplicate", track, name })),
   rename: trackOperation({ track: "needed", name: "needed" }, ({ track, name }) => ({ type: "rename", track, name })),
@@ -267,7 +268,7 @@ const clipOperation = operationsChecking({
   to_track: isName,
 });
 
-const CLIP_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Operation<ClipChange>>>>("change_clip", {
+const CLIP_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Operation<ClipChange>>>>("the fake core's", "change_clip", {
   split: clipOperation({ track: "needed", bar: "needed" }, ({ track, bar }) => ({ type: "split", track, bar })),
   rename: clipOperation({ track: "needed", bar: "needed", name: "needed" }, ({ track, bar, name }) => ({ type: "rename", track, bar, name })),
   delete: clipOperation({ track: "needed", bar: "needed" }, ({ track, bar }) => ({ type: "delete", track, bar })),
@@ -742,7 +743,7 @@ function setNotesBehind(fields: Fields, said: string): Checked<ToolRequests["set
   return { request: { behindAll: all, behindTrack: track, onOthers: on_others, othersHere: others_here } };
 }
 
-const SET_ASIDE_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, (proposal: unknown) => SetAsideRequest | null>>>("set_aside_proposals", {
+const SET_ASIDE_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, (proposal: unknown) => SetAsideRequest | null>>>("the fake core's", "set_aside_proposals", {
   list: (proposal) => (proposal === null ? { operation: "list" } : null),
   bring_back: (proposal) => (isProposalNumber(proposal) ? { operation: "bring_back", proposal } : null),
 });

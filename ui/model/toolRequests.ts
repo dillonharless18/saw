@@ -57,6 +57,11 @@ export function throwUnlessAsListed(what: string, listed: readonly string[], giv
   }
 }
 
+export function everyListedOperation<Table extends Readonly<Record<string, unknown>>>(whose: string, tool: ToolName, table: Table): Table {
+  throwUnlessAsListed(`${whose} ${tool} operations`, listedOperations(tool), Object.keys(table));
+  return table;
+}
+
 export function propertiesOf<Form>(tool: ToolName, forms: Readonly<Record<string, Form>>): Record<string, Form> {
   throwUnlessAsListed(`${tool}'s fields`, listedFields(tool), Object.keys(forms));
   return Object.fromEntries(listedFields(tool).map((field) => [field, forms[field]]));

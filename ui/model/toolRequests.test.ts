@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import TOOL_TABLES from "../../crates/saw-core/src/tool_input/tools.json";
 import PLACEHOLDER_CASES from "../../crates/saw-core/tests/placeholder_cases.json";
 import { createFakeBridge } from "../testing/fakeBridge";
-import { askedOf, fieldsReadFor, idsWithNames, LEAVE_VOLUME, listedFields, listedOperations, NO_SOUND, notesToTransform, propertiesOf, saidOf, type ToolName, UNCHANGED } from "./toolRequests";
+import { askedOf, everyListedOperation, fieldsReadFor, idsWithNames, LEAVE_VOLUME, listedFields, listedOperations, NO_SOUND, notesToTransform, propertiesOf, saidOf, type ToolName, UNCHANGED } from "./toolRequests";
 
 interface PlaceholderCase {
   readonly tool: ToolName;
@@ -153,5 +153,22 @@ describe("a tool's fields and operations, as the core lists them", () => {
   it("are none for a tool with no operation field", () => {
     expect(listedOperations("mix_track")).toEqual([]);
     expect(listedOperations("change_track")).toContain("set_pan");
+  });
+
+  const everySetAsideOperation = Object.fromEntries(listedOperations("set_aside_proposals").map((operation) => [operation, operation]));
+
+  it("hand back a table that has every operation the core lists", () => {
+    expect(everyListedOperation("the test's", "set_aside_proposals", everySetAsideOperation)).toBe(everySetAsideOperation);
+  });
+
+  it("refuse a table missing an operation the core lists, saying whose table it is", () => {
+    const { bring_back: _, ...missing } = everySetAsideOperation;
+    expect(() => everyListedOperation("the test's", "set_aside_proposals", missing)).toThrow(
+      'the test\'s set_aside_proposals operations are not as the core lists them: not listed [], missing ["bring_back"]',
+    );
+  });
+
+  it("refuse a table with an operation the core does not list", () => {
+    expect(() => everyListedOperation("the test's", "set_aside_proposals", { ...everySetAsideOperation, sing: "sing" })).toThrow('not listed ["sing"], missing []');
   });
 });

@@ -54,13 +54,13 @@ pub fn settling_by(asked_at: Instant) -> Instant {
     asked_at + A_HELPER_SETTLES_WITHIN.min(ALL_HELPERS_SETTLE_WITHIN)
 }
 
-fn asked_to_settle(helper: &mut Helper) -> Option<(&mut Helper, Asked)> {
+fn asked_to_settle_unless_busy_or_gone(helper: &mut Helper) -> Option<(&mut Helper, Asked)> {
     let asked = helper.ask(&Request::Settle).ok()?;
     Some((helper, asked))
 }
 
 pub fn settled_together<'a>(helpers: impl IntoIterator<Item = &'a mut Helper>, by: Instant) {
-    let asked: Vec<(&mut Helper, Asked)> = helpers.into_iter().filter_map(asked_to_settle).collect();
+    let asked: Vec<(&mut Helper, Asked)> = helpers.into_iter().filter_map(asked_to_settle_unless_busy_or_gone).collect();
     for (helper, asked) in asked {
         let _a_helper_slow_to_answer_is_owed_its_reply = helper.answered_by(asked, by);
     }

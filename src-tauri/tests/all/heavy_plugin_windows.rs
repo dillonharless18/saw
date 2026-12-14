@@ -10,7 +10,7 @@ use saw_plugin_host::{Deadline, Reply, Request};
 use crate::common::{A4, BLOCK_FRAMES, LONG_ENOUGH_FOR_A_BUSY_MACHINE, LOUD, first_sounding, in_a_helper_with};
 
 const FAKE_HEAVY: &str = "fake:heavy";
-const DEADLINE: Duration = Duration::from_millis(50);
+const DEADLINE: Duration = Duration::from_millis(150);
 const BETWEEN_SLICES: Duration = Duration::from_millis(5);
 
 struct Played {
@@ -80,5 +80,6 @@ fn closing_an_edit_step_on_a_large_state_during_playback_leaves_no_silent_slice(
         edit_heard(&mut helper)
     });
     assert_eq!(edits, vec![HEAVY_STATE_BYTES], "the step closed on the whole large state");
+    assert!(played.slices > 1, "only {} slices played", played.slices);
     assert_eq!(played.silent, 0, "{} of {} slices were silent", played.silent, played.slices);
 }

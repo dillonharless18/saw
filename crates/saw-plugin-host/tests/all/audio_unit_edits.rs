@@ -1,7 +1,9 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use saw_plugin_host::audio_unit::{self, AudioUnitPlugin};
-use saw_plugin_host::{Edit, Edited, Host, Plugin, Reply, Request, Setup};
+use saw_plugin_host::{Edit, Edited, Frame, Host, Plugin, Reply, Request, Setup};
 
 use crate::common::{MOST_FRAMES_A_BLOCK, SAMPLE_RATE, loaded_with};
 
@@ -9,6 +11,7 @@ const DELAY_CODES: &str = "aufx:dely:appl";
 const DELAY_TIME: u32 = 0;
 const A_LONGER_DELAY: f32 = 0.5;
 const LONG_ENOUGH_TO_BE_TOLD: Duration = Duration::from_secs(2);
+const STATES_READ_WHILE_RENDERING: usize = 200;
 
 fn delay() -> AudioUnitPlugin {
     AudioUnitPlugin::load(DELAY_CODES, Setup { sample_rate: SAMPLE_RATE, most_frames_a_block: MOST_FRAMES_A_BLOCK }).expect("AUDelay loads")
@@ -58,4 +61,26 @@ fn a_state_taken_in_through_the_host_makes_no_edit() {
     let Reply::State { state } = host.answer(Request::GetState) else { panic!("a state") };
     assert_eq!(host.answer(Request::SetState { state }), Reply::StateSet);
     assert_eq!(ticked_until_edited(&mut host), Vec::<Edited>::new());
+}
+
+#[test]
+fn an_audio_units_state_is_read_beside_it_while_it_renders_on_another_thread() {
+    let mut delay = delay();
+    let alongside = delay.alongside().expect("an Audio Unit is read beside its render");
+    let done = AtomicBool::new(false);
+    thread::scope(|scope| {
+        let rendering = scope.spawn(|| {
+            let mut out = vec![Frame::SILENCE; MOST_FRAMES_A_BLOCK];
+            let mut blocks = 0_usize;
+            while !done.load(Ordering::Acquire) {
+                delay.render(&[], &mut out);
+                blocks += 1;
+            }
+            blocks
+        });
+        let states: Vec<usize> = (0..STATES_READ_WHILE_RENDERING).map(|_| alongside.state().expect("its state").len()).collect();
+        done.store(true, Ordering::Release);
+        assert!(rendering.join().expect("the render thread ends") > 0);
+        assert!(states.iter().all(|bytes| *bytes > 0), "{states:?}");
+    });
 }

@@ -101,6 +101,22 @@ fn format_and_name<'id>(formats: &[Format], id: &'id str) -> Result<(Format, &'i
     Ok((*format, name))
 }
 
+struct UnderTheRenderLock(Renderer);
+
+impl Alongside for UnderTheRenderLock {
+    fn state(&self) -> Result<Vec<u8>, Refused> {
+        self.0.with_plugin(|plugin| plugin.state())?
+    }
+
+    fn open_window(&mut self, title: &str) -> Result<(), Refused> {
+        self.0.with_plugin(|plugin| plugin.open_window(title))?
+    }
+
+    fn edits(&mut self) -> Vec<Edit> {
+        self.0.with_plugin(|plugin| plugin.edits()).unwrap_or_default()
+    }
+}
+
 impl Renderer {
     pub fn render(&self, notes: &[NoteAt], audio: &mut [Frame]) -> Result<(), BlockTooLong> {
         let most = self.most_frames_a_block;
@@ -165,19 +181,16 @@ impl Host {
         std::mem::take(&mut self.edited)
     }
 
-    fn edits(&mut self) -> Result<Vec<Edit>, Refused> {
-        match &mut self.alongside {
-            Some(alongside) => Ok(alongside.edits()),
-            None => self.renderer.with_plugin(|plugin| plugin.edits()),
-        }
+    fn alongside(&mut self) -> Result<&mut Box<dyn Alongside>, Refused> {
+        self.alongside.as_mut().ok_or_else(no_plugin_loaded)
     }
 
-    fn state(&self) -> Result<Vec<u8>, Refused> {
-        let state = match &self.alongside {
-            Some(alongside) => alongside.state(),
-            None => self.renderer.with_plugin(|plugin| plugin.state())?,
-        };
-        Ok(state.unwrap_or_default())
+    fn edits(&mut self) -> Result<Vec<Edit>, Refused> {
+        Ok(self.alongside()?.edits())
+    }
+
+    fn state(&mut self) -> Result<Vec<u8>, Refused> {
+        Ok(self.alongside()?.state().unwrap_or_default())
     }
 
     fn step_closed(&mut self) {
@@ -206,17 +219,10 @@ impl Host {
     fn loaded(&mut self, id: &str) -> Result<(), Refused> {
         let (format, name) = format_and_name(&self.formats, id)?;
         let mut plugin = (format.load)(name, self.setup)?;
-        self.alongside = plugin.alongside();
+        self.alongside = Some(plugin.alongside().unwrap_or_else(|| Box::new(UnderTheRenderLock(self.renderer()))));
         let _the_plugin_before_goes_outside_the_render_lock = self.renderer.replaced_by(plugin);
         self.knowing_its_state();
         Ok(())
-    }
-
-    fn window_opened(&mut self, title: &str) -> Result<(), Refused> {
-        match &mut self.alongside {
-            Some(alongside) => alongside.open_window(title),
-            None => self.renderer.with_plugin(|plugin| plugin.open_window(title))?,
-        }
     }
 
     fn answered(&mut self, request: Request) -> Result<Reply, Refused> {
@@ -240,11 +246,11 @@ impl Host {
                 Ok(Reply::Report { latency_frames, tail_frames })
             }
             Request::OpenWindow { title } => {
-                self.window_opened(&title)?;
+                self.alongside()?.open_window(&title)?;
                 Ok(Reply::WindowOpened)
             }
             Request::Settle => {
-                self.renderer.with_plugin(|_| ())?;
+                self.alongside()?;
                 self.steps.settled();
                 self.step_closed();
                 Ok(Reply::Settled)

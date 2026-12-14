@@ -49,13 +49,17 @@ let go.
 - **Undo of a window edit gives the running plugin its state,** rather than
   restarting it, so its window stays open. Only if the plugin's latency or
   tail then differs from what the engine was told is it restarted.
-- **The window and the state read never hold the plugin's render** (ticket
+- **The window and the state read run beside the plugin's render** (ticket
   19, the user's word 2026-12-14: no gap is acceptable). The helper's render
   thread locks only the plugin's sound. A plugin hands the host an
   `Alongside` at load, which reads its whole state, builds its window and
-  hears its edits while it renders on; Audio Units allow exactly that, as
-  every host relies on. A plugin with no `Alongside` (the test fakes) is
-  read under the render lock as before.
+  hears its edits while it renders on. Audio Units give one: their state is
+  read and their view built on the helper's main thread while
+  `AudioUnitRender` runs on another. That this is safe for every Audio Unit
+  is not checked against Apple's documentation here; a test reads AUDelay's
+  state while it renders on another thread. A plugin with no `Alongside`
+  (most test fakes) is read under the render lock as before. Its latency and
+  tail are still read under that lock when a step closes, a brief hold.
 
 ## Consequences
 

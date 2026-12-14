@@ -730,14 +730,25 @@ function pointChanged(before: readonly CurvePoint[], setting: CurveSetting, trac
   const others = before.filter((_, at) => at !== place);
   if (to === undefined) return { points: others, line: curveCard(setting, track, `deleted ${was}`) };
   const moved = asCurvePoint(setting, to, tickAsked(setting, to, meter));
-  const bentOnly = moved.tick === fromTick && to.value === from.value;
-  const straightened = to.bend === 0 && (before[place].bend ?? 0) !== 0;
-  const what = !bentOnly
-    ? `moved ${was} to ${pointBentSaid(setting, to, moved.tick, meter)}${straightened ? ", its ramp straightened" : ""}`
-    : to.bend === 0
-      ? `straightened the ramp from ${was}`
-      : `bent the ramp from ${was} ${whichWayBent(to.bend)}`;
+  const seen: PointChangeSeen = {
+    bentOnly: moved.tick === fromTick && to.value === from.value,
+    straightened: to.bend === 0 && (before[place].bend ?? 0) !== 0,
+    bend: to.bend,
+  };
+  const what = pointChangeSaid(was, pointBentSaid(setting, to, moved.tick, meter), seen);
   return { points: [...others, moved].sort((a, b) => a.tick - b.tick), line: curveCard(setting, track, what) };
+}
+
+interface PointChangeSeen {
+  bentOnly: boolean;
+  straightened: boolean;
+  bend: number;
+}
+
+function pointChangeSaid(was: string, movedSaid: string, { bentOnly, straightened, bend }: PointChangeSeen): string {
+  if (!bentOnly) return `moved ${was} to ${movedSaid}${straightened ? ", its ramp straightened" : ""}`;
+  if (bend === 0) return `straightened the ramp from ${was}`;
+  return `bent the ramp from ${was} ${whichWayBent(bend)}`;
 }
 
 function changeTracks(before: TrackLists, change: TrackChange): TracksChanged {

@@ -101,6 +101,13 @@ describe("the settings a view plan asks for", () => {
   });
 });
 
+const EVERY_APP_SETTING_ASKED: ViewPlan = {
+  ...NOTHING_ASKED,
+  click: { volume: 50, semitones: null, lengthMs: null },
+  trackHeads: { pan: false, send: null, notesBehind: null },
+  theme: "dark",
+};
+
 function appBridgeTellingWhatIsSet() {
   const set: string[] = [];
   const bridge: AppSettingsBridge = {
@@ -119,14 +126,7 @@ describe("the app-wide settings a view plan asks for", () => {
   });
 
   it("are the click, the track heads and the theme, in that order, each with the words its failure starts with", () => {
-    const plan: ViewPlan = {
-      ...NOTHING_ASKED,
-      click: { volume: 50, semitones: null, lengthMs: null },
-      trackHeads: { pan: false, send: null, notesBehind: null },
-      theme: "dark",
-    };
-
-    expect(appSettingsCallsFor(plan, appBridgeTellingWhatIsSet().bridge).map((call) => call.notChanged)).toEqual([
+    expect(appSettingsCallsFor(EVERY_APP_SETTING_ASKED, appBridgeTellingWhatIsSet().bridge).map((call) => call.notChanged)).toEqual([
       "the metronome's click was not changed",
       "the track heads were not changed",
       "the theme was not changed",
@@ -135,14 +135,7 @@ describe("the app-wide settings a view plan asks for", () => {
 
   it("change only the parts asked for, keeping the rest as they are now", async () => {
     const { bridge, set } = appBridgeTellingWhatIsSet();
-    const plan: ViewPlan = {
-      ...NOTHING_ASKED,
-      click: { volume: 50, semitones: null, lengthMs: null },
-      trackHeads: { pan: false, send: null, notesBehind: null },
-      theme: "dark",
-    };
-
-    for (const call of appSettingsCallsFor(plan, bridge)) await call.set();
+    for (const call of appSettingsCallsFor(EVERY_APP_SETTING_ASKED, bridge)) await call.set();
 
     expect(set).toEqual([
       'click {"volume":50,"semitones":2,"lengthMs":40}',

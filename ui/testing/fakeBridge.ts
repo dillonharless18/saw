@@ -745,8 +745,8 @@ interface PointChangeSeen {
   bend: number;
 }
 
-function pointChangeSaid(was: string, movedSaid: string, { bentOnly, straightened, bend }: PointChangeSeen): string {
-  if (!bentOnly) return `moved ${was} to ${movedSaid}${straightened ? ", its ramp straightened" : ""}`;
+function pointChangeSaid(was: string, pointNowSaid: string, { bentOnly, straightened, bend }: PointChangeSeen): string {
+  if (!bentOnly) return `moved ${was} to ${pointNowSaid}${straightened ? ", its ramp straightened" : ""}`;
   if (bend === 0) return `straightened the ramp from ${was}`;
   return `bent the ramp from ${was} ${whichWayBent(bend)}`;
 }

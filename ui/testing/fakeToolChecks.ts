@@ -182,7 +182,7 @@ const isSend = (send: number) => send >= 0 && send <= MOST_SENT;
 const isCurveSetting = (value: unknown): value is CurveSetting => CURVE_SETTINGS.includes(value as CurveSetting);
 
 const isPointAsked = (value: unknown): value is PointAsked =>
-  typeof value === "object" && value !== null && isBarNumber((value as PointAsked).bar) && isWhole((value as PointAsked).value);
+  typeof value === "object" && value !== null && isText((value as PointAsked).at) && isWhole((value as PointAsked).value);
 
 const arePointsAsked = (value: unknown): value is PointAsked[] => Array.isArray(value) && value.every(isPointAsked);
 
@@ -234,7 +234,13 @@ const TRACK_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Opera
     type: "setCurve",
     track: track ?? "",
     setting,
-    points: points.map(({ bar, value }) => ({ bar, value })),
+    points: points.map(({ at, value }) => ({ at, value })),
+  })),
+  change_point: trackOperation({ track: "optional", setting: "needed", points: "needed" }, ({ track, setting, points }) => ({
+    type: "changePoint",
+    track: track ?? "",
+    setting,
+    points: points.map(({ at, value }) => ({ at, value })),
   })),
   set_plugin: trackOperation({ track: "needed", plugin: "needed" }, ({ track, plugin }) => ({ type: "setPlugin", track, plugin })),
   clear_plugin: trackOperation({ track: "needed" }, ({ track }) => ({ type: "clearPlugin", track })),
@@ -584,7 +590,8 @@ function changeTrack(fields: Fields, said: string): Checked<TrackChange> {
         `set_pan with track and amount (the pan: a whole number from -${HARD_SIDE}, hard left, to ${HARD_SIDE}, hard right, 0 at the centre), ` +
         `set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to ${MOST_SENT}), ` +
         'set_curve with setting (volume, pan, send or master_volume), track ("" for master_volume) and points (a list of ' +
-        "{bar, value}, whole numbers, bar from 1; an empty list clears the curve), " +
+        '{at, value}, at a moment such as "3.2.000" and value a whole number; an empty list clears the curve), ' +
+        "change_point with setting, track and points (the point as it is, then what it becomes, or alone to delete it), " +
         "set_plugin with track and plugin (the id of an instrument plugin SAW has found), clear_plugin with track, " +
         "add_effect with track and plugin (the id of an effect plugin SAW has found), " +
         "remove_effect with track and amount (the effect's place among the track's effects, from 1), " +

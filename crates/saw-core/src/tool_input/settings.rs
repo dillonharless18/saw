@@ -184,6 +184,7 @@ pub enum TrackChangeAsked {
     SetPan { track: String, pan: i8 },
     SetSend { track: String, send: u8 },
     SetCurve { track: String, setting: CurveSetting, points: Vec<PointAsked> },
+    ChangePoint { track: String, setting: CurveSetting, points: Vec<PointAsked> },
     SetPlugin { track: String, plugin: String },
     ClearPlugin { track: String },
     AddEffect { track: String, plugin: String },
@@ -204,6 +205,7 @@ impl TrackChangeAsked {
             TrackChangeAsked::SetPan { track, pan } => TrackChange::SetPan { track, pan: *pan },
             TrackChangeAsked::SetSend { track, send } => TrackChange::SetSend { track, send: *send },
             TrackChangeAsked::SetCurve { track, setting, points } => TrackChange::SetCurve { track, setting: *setting, points },
+            TrackChangeAsked::ChangePoint { track, setting, points } => TrackChange::ChangePoint { track, setting: *setting, points },
             TrackChangeAsked::SetPlugin { track, plugin } => TrackChange::SetPlugin { track, plugin, found },
             TrackChangeAsked::ClearPlugin { track } => TrackChange::ClearPlugin { track, found },
             TrackChangeAsked::AddEffect { track, plugin } => TrackChange::AddEffect { track, effect: plugin, found },
@@ -240,8 +242,8 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
     if operation == "add" {
         return Some(TrackChangeAsked::Add { name: fields.named_if_given("name")?, sound: fields.named("sound")? });
     }
-    if operation == "set_curve" {
-        return curve_asked(fields);
+    if operation == "set_curve" || operation == "change_point" {
+        return curve_asked(operation, fields);
     }
     let track = fields.named("track")?;
     Some(match operation {
@@ -262,11 +264,13 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
     })
 }
 
-fn curve_asked(fields: Fields) -> Option<TrackChangeAsked> {
-    Some(TrackChangeAsked::SetCurve {
-        track: fields.optional("track", text)?.map(trimmed).unwrap_or_default(),
-        setting: fields.needed("setting", curve_setting)?,
-        points: fields.needed("points", points_asked)?,
+fn curve_asked(operation: &str, fields: Fields) -> Option<TrackChangeAsked> {
+    let track = fields.optional("track", text)?.map(trimmed).unwrap_or_default();
+    let setting = fields.needed("setting", curve_setting)?;
+    let points = fields.needed("points", points_asked)?;
+    Some(match operation {
+        "set_curve" => TrackChangeAsked::SetCurve { track, setting, points },
+        _ => TrackChangeAsked::ChangePoint { track, setting, points },
     })
 }
 
@@ -280,7 +284,7 @@ fn points_asked(value: &serde_json::Value) -> Option<Vec<PointAsked>> {
 
 fn point_asked(value: &serde_json::Value) -> Option<PointAsked> {
     let point = Fields::of(value);
-    Some(PointAsked { bar: point.needed("bar", bar_number)?, value: point.needed("value", whole)? })
+    Some(PointAsked { at: point.needed("at", text)?.to_string(), value: point.needed("value", whole)? })
 }
 
 fn change_track_needs() -> String {
@@ -293,7 +297,8 @@ fn change_track_needs() -> String {
          set_pan with track and amount (the pan: a whole number from -{HARD_SIDE}, hard left, to {HARD_SIDE}, hard right, 0 at the centre), \
          set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to {MOST_SENT}), \
          set_curve with setting (volume, pan, send or master_volume), track (\"\" for master_volume) and points (a list of \
-         {{bar, value}}, whole numbers, bar from 1; an empty list clears the curve), \
+         {{at, value}}, at a moment such as \"3.2.000\" and value a whole number; an empty list clears the curve), \
+         change_point with setting, track and points (the point as it is, then what it becomes, or alone to delete it), \
          set_plugin with track and plugin (the id of an instrument plugin SAW has found), clear_plugin with track, \
          add_effect with track and plugin (the id of an effect plugin SAW has found), \
          remove_effect with track and amount (the effect's place among the track's effects, from 1), \

@@ -448,9 +448,9 @@ export function changeTrackTool(
         "one note at a time takes to slide into a note that overlaps the one before; it is refused on any other track. set_pan places a " +
         "track between the left and right speakers, from -100 (hard left) through 0 (centre) to 100 (hard right). set_send sets how " +
         "much of a track goes into the one shared reverb, from 0 (none, where every track starts) to 100. set_curve gives a track's " +
-        "volume, pan or reverb send, or the master volume, a curve: points at the start of bars, joined by straight ramps, that the " +
-        "setting follows as the song plays; it replaces the curve's points from the first bar given to the last and keeps the rest, " +
-        "and no points clears the curve. set_plugin has a track play an instrument plugin SAW has found in place of its built-in " +
+        "volume, pan or reverb send, or the master volume, a curve: points at any moment, joined by straight ramps, that the " +
+        "setting follows as the song plays; it replaces the curve's points from the first moment given to the last and keeps the rest, " +
+        "so one point adds it, and no points clears the curve. change_point moves or deletes one point and keeps the rest. set_plugin has a track play an instrument plugin SAW has found in place of its built-in " +
         "sound, and clear_plugin gives the track its built-in sound back. add_effect puts an effect plugin SAW has found at the end " +
         "of a track's effects, and remove_effect takes off the effect in a place among them; each of the four keeps an open proposal open. " +
         "set_sound_settings changes the settings of the built-in sound a track plays, as the user can in its sound settings window: " +
@@ -467,15 +467,15 @@ export function changeTrackTool(
               'if name is ""): for doubling a part, or for trying a change on a copy. rename: call ' +
               "track name. delete: take track away with its notes. move: put track in place amount among the tracks, 1 at the top. set_sound: have track play sound. set_glide: give " +
               "track the glide time amount. set_pan: pan track to amount. set_send: send amount of track to the reverb. " +
-              "set_curve: write points on the curve of setting. set_plugin: have track play the instrument plugin plugin. " +
+              "set_curve: write points on the curve of setting. change_point: move or delete one point of the curve of setting. set_plugin: have track play the instrument plugin plugin. " +
               "clear_plugin: have track play its built-in sound again. add_effect: put the effect plugin plugin last among track's " +
               "effects. remove_effect: take the effect in place amount off track. set_sound_settings: set track's sound settings as sound_settings says.",
           },
           track: {
             type: "string",
             description:
-              "For duplicate, rename, delete, move, set_sound, set_glide, set_pan, set_send, set_curve, set_plugin, clear_plugin, add_effect, remove_effect and set_sound_settings: the track's name exactly as the user's message lists it, or as this " +
-              'tool\'s result gave it if you have just added, duplicated or renamed it. For add, and set_curve of master_volume: "".',
+              "For duplicate, rename, delete, move, set_sound, set_glide, set_pan, set_send, set_curve, change_point, set_plugin, clear_plugin, add_effect, remove_effect and set_sound_settings: the track's name exactly as the user's message lists it, or as this " +
+              'tool\'s result gave it if you have just added, duplicated or renamed it. For add, and set_curve or change_point of master_volume: "".',
           },
           name: {
             type: "string",
@@ -503,20 +503,21 @@ export function changeTrackTool(
             type: "string",
             enum: [...CURVE_SETTINGS, NO_SETTING],
             description:
-              `For set_curve: the curve's setting, volume, pan or send of track, or master_volume (with track ""). Otherwise "${NO_SETTING}".`,
+              `For set_curve and change_point: the curve's setting, volume, pan or send of track, or master_volume (with track ""). Otherwise "${NO_SETTING}".`,
           },
           points: {
             type: "array",
             items: {
               type: "object",
-              properties: { bar: { type: "integer" }, value: { type: "integer" } },
-              required: ["bar", "value"],
+              properties: { at: { type: "string" }, value: { type: "integer" } },
+              required: ["at", "value"],
               additionalProperties: false,
             },
             description:
-              "For set_curve: the points, in rising order of bar, one per bar, each at the start of bar (from 1). value is the setting's own: " +
-              `volume and master_volume 0 to 100, pan -${HARD_SIDE} to ${HARD_SIDE}, send 0 to ${MOST_SENT}. A fade-in over bars 1 to 4 is ` +
-              "value 0 at bar 1 and the fader's volume at bar 5. [] clears the curve. Otherwise [].",
+              'For set_curve: the points, in the order they are heard. at is a moment, bar.beat.tick as <project_context> gives it ("3.2.000"; "3.2" and "3" are read too). ' +
+              `value is the setting's own: volume and master_volume 0 to 100, pan -${HARD_SIDE} to ${HARD_SIDE}, send 0 to ${MOST_SENT}. ` +
+              "Two points at one moment are an instant jump. [] clears the curve. " +
+              "For change_point: the point as it is (its at and value), then what it becomes; given alone, it is deleted. Otherwise [].",
           },
           plugin: {
             type: "string",

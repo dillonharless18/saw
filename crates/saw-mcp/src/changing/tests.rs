@@ -61,16 +61,18 @@ fn an_app_is_refused_a_plugin_or_an_effect_on_a_track_and_nothing_changes() {
 }
 
 #[test]
-fn an_app_writes_and_clears_a_curve_with_change_track() {
+fn an_app_writes_a_curve_at_a_beat_moves_a_point_and_clears_it_with_change_track() {
     let mut s = session();
-    let fade_in = json!([{ "bar": 1, "value": 0 }, { "bar": 5, "value": 100 }]);
+    let fade_in = json!([{ "at": "1", "value": 0 }, { "at": "4.3", "value": 100 }]);
 
     let told = called(&mut s, "change_track", json!({ "operation": "set_curve", "track": "Synth", "setting": "volume", "points": fade_in })).unwrap();
     let synth = s.project().tracks()[0].id;
+    let moved = called(&mut s, "change_track", json!({ "operation": "change_point", "track": "Synth", "setting": "volume", "points": [{ "at": "4.3.000", "value": 100 }, { "at": "5", "value": 100 }] })).unwrap();
     let points = s.project().curve(saw_core::Automated::Volume(synth)).unwrap().points().len();
     let cleared = called(&mut s, "change_track", json!({ "operation": "set_curve", "setting": "volume", "track": "Synth", "points": [] })).unwrap();
 
-    assert!(told.starts_with("Done: Volume curve on \"Synth\": 0% at bar 1 → 100% at bar 5."), "{told}");
+    assert!(told.starts_with("Done: Volume curve on \"Synth\": 0% at 1.1.000 → 100% at 4.3.000."), "{told}");
+    assert!(moved.starts_with("Done: Volume curve on \"Synth\": moved 100% at 4.3.000 to 100% at 5.1.000."), "{moved}");
     assert_eq!(points, 2);
     assert!(cleared.starts_with("Done: Cleared the volume curve on \"Synth\"."), "{cleared}");
 }

@@ -1453,15 +1453,15 @@ mod tests {
     #[test]
     fn a_curve_from_the_model_becomes_the_cores_and_its_summary_says_it_can_be_undone() {
         let mut session = demo_session();
-        let fade_in = track_change(r#"{"type":"setCurve","track":"Synth","setting":"volume","points":[{"bar":1,"value":0},{"bar":5,"value":80}]}"#);
-        let points = [PointAsked { bar: 1, value: 0 }, PointAsked { bar: 5, value: 80 }];
+        let fade_in = track_change(r#"{"type":"setCurve","track":"Synth","setting":"volume","points":[{"at":"1.1.000","value":0},{"at":"5","value":80}]}"#);
+        let points = [PointAsked { at: "1.1.000".to_string(), value: 0 }, PointAsked { at: "5".to_string(), value: 80 }];
         assert_eq!(fade_in.as_change(&PluginsFound::default()), TrackChange::SetCurve { track: "Synth", setting: CurveSetting::Volume, points: &points });
 
         let (summary, _) = track_changed(&mut session, &fade_in, &PluginsFound::default()).unwrap();
 
         assert_eq!(
             summary,
-            "Done: Volume curve on \"Synth\": 0% at bar 1 → 80% at bar 5. It took effect at once; the user sees it in the chat and can undo it."
+            "Done: Volume curve on \"Synth\": 0% at 1.1.000 → 80% at 5.1.000. It took effect at once; the user sees it in the chat and can undo it."
         );
     }
 

@@ -42,7 +42,7 @@ impl TrackChangeAsked {
     pub fn is_only_mix(&self) -> bool {
         matches!(
             self,
-            TrackChangeAsked::SetPan { .. } | TrackChangeAsked::SetSend { .. } | TrackChangeAsked::SetGlide { .. } | TrackChangeAsked::SetCurve { .. }
+            TrackChangeAsked::SetPan { .. } | TrackChangeAsked::SetSend { .. } | TrackChangeAsked::SetGlide { .. } | TrackChangeAsked::SetCurve { .. } | TrackChangeAsked::ChangePoint { .. }
         )
     }
 }
@@ -100,7 +100,8 @@ mod tests {
             serde_json::json!({ "type": "setPan", "track": "Synth", "pan": -20 }),
             serde_json::json!({ "type": "setSend", "track": "Synth", "send": 40 }),
             serde_json::json!({ "type": "setGlide", "track": "Synth", "ms": 50 }),
-            serde_json::json!({ "type": "setCurve", "track": "Synth", "setting": "volume", "points": [{ "bar": 1, "value": 0 }] }),
+            serde_json::json!({ "type": "setCurve", "track": "Synth", "setting": "volume", "points": [{ "at": "1", "value": 0 }] }),
+            serde_json::json!({ "type": "changePoint", "track": "Synth", "setting": "volume", "points": [{ "at": "1", "value": 0 }] }),
         ] {
             assert!(track_change(mix.clone()).is_only_mix(), "{mix}");
         }

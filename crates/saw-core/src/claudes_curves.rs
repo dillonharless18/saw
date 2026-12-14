@@ -3,8 +3,8 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
-use crate::notation::{capitalised, quoted_name};
-use crate::{Automated, AutomationPoint, Curve, CurveEdit, MASTER_RANGE, MAX_BARS, Pan, REST_VOLUME, ReverbSend, TrackId};
+use crate::notation::{capitalised, join_with_and, quoted_name};
+use crate::{Automated, AutomationPoint, Curve, CurveEdit, MASTER_RANGE, MAX_BARS, Pan, Position, Project, REST_VOLUME, ReverbSend, TrackId, Which};
 
 const PERCENT: RangeInclusive<i64> = 0..=100;
 pub const LAST_BAR_OF_A_CURVE: u32 = MAX_BARS + 1;
@@ -18,31 +18,48 @@ pub enum CurveSetting {
     MasterVolume,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PointAsked {
-    pub bar: u32,
+    pub at: String,
     pub value: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CurveAskRefusal {
-    OutOfRange { setting: CurveSetting, bar: u32, value: i64 },
-    OutOfOrder { bar: u32, after: u32 },
-    PastReach { bar: u32 },
+    NotAMoment { at: String, beats: u8, ticks_per_beat: u64 },
+    OutOfRange { setting: CurveSetting, at: Position, value: i64 },
+    OutOfOrder { at: Position, after: Position },
+    PastReach { at: Position },
+    ThreeAtOnce { at: Position },
+    NoSuchPoint { curve: String, said: String, at: Position, there: Vec<String> },
+    PointsToChange { got: usize },
     MasterHasNoTrack,
 }
 
 impl fmt::Display for CurveAskRefusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            CurveAskRefusal::OutOfRange { setting, bar, value } => {
+            CurveAskRefusal::NotAMoment { at, beats, ticks_per_beat } => write!(
+                f,
+                "a point's at is a moment written bar.beat.tick, such as 3.2.000 (3.2 and 3 are read too), bars from 1, beats 1 to {beats} \
+                 and ticks 0 to {} (got \"{at}\")",
+                ticks_per_beat - 1
+            ),
+            CurveAskRefusal::OutOfRange { setting, at, value } => {
                 let range = setting.whole_range();
-                write!(f, "a {} curve's values are whole numbers from {} to {} (got {value} at bar {bar})", setting.name(), range.start(), range.end())
+                write!(f, "a {} curve's values are whole numbers from {} to {} (got {value} at {at})", setting.name(), range.start(), range.end())
             }
-            CurveAskRefusal::OutOfOrder { bar, after } => {
-                write!(f, "a curve's points go in rising order of bar, one per bar (bar {bar} comes after bar {after})")
+            CurveAskRefusal::OutOfOrder { at, after } => write!(f, "a curve's points go in the order they are heard ({at} comes after {after})"),
+            CurveAskRefusal::PastReach { at } => write!(f, "a curve's points are from 1.1.000 to {LAST_BAR_OF_A_CURVE}.1.000 (got {at})"),
+            CurveAskRefusal::ThreeAtOnce { at } => write!(f, "at most two points share a moment, for a jump (got three at {at})"),
+            CurveAskRefusal::NoSuchPoint { curve, said, at, there } => {
+                let there = if there.is_empty() { "none".to_string() } else { join_with_and(there) };
+                write!(f, "the {curve} has no point of {said} at {at} (it has {there} there)")
             }
-            CurveAskRefusal::PastReach { bar } => write!(f, "a curve's points are at bars 1 to {LAST_BAR_OF_A_CURVE} (got bar {bar})"),
+            CurveAskRefusal::PointsToChange { got } => write!(
+                f,
+                "change_point takes the point as it is, then, to move it, what it becomes; alone, it is deleted (got {got} points)"
+            ),
             CurveAskRefusal::MasterHasNoTrack => f.write_str("the master volume's curve belongs to no track: give track as \"\""),
         }
     }
@@ -112,55 +129,139 @@ impl CurveSetting {
     }
 }
 
-pub fn curve_edit_asked(setting: CurveSetting, points: &[PointAsked], ticks_per_bar: u64) -> Result<CurveEdit, CurveAskRefusal> {
-    if points.is_empty() {
-        return Ok(CurveEdit::Clear);
-    }
-    check_bars(points)?;
-    let range = setting.whole_range();
-    let points = points.iter().map(|point| {
-        if !range.contains(&point.value) {
-            return Err(CurveAskRefusal::OutOfRange { setting, bar: point.bar, value: point.value });
+#[derive(Debug, Clone, PartialEq)]
+pub struct CardedCurveEdit {
+    pub edit: CurveEdit,
+    pub line: String,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct CurveAsked<'a> {
+    pub setting: CurveSetting,
+    pub track: &'a str,
+    pub curve: &'a Curve,
+    pub project: &'a Project,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Placed {
+    tick: u64,
+    value: i64,
+}
+
+impl CurveAsked<'_> {
+    pub fn written(&self, points: &[PointAsked]) -> Result<CardedCurveEdit, CurveAskRefusal> {
+        if points.is_empty() {
+            return Ok(CardedCurveEdit { edit: CurveEdit::Clear, line: format!("Cleared the {}", self.setting.curve_of(self.track)) });
         }
-        Ok(AutomationPoint::straight(u64::from(point.bar - 1) * ticks_per_bar, setting.value_of(point.value)))
-    });
-    Ok(CurveEdit::Write { points: points.collect::<Result<_, _>>()? })
-}
-
-fn check_bars(points: &[PointAsked]) -> Result<(), CurveAskRefusal> {
-    if let Some(past) = points.iter().find(|point| !(1..=LAST_BAR_OF_A_CURVE).contains(&point.bar)) {
-        return Err(CurveAskRefusal::PastReach { bar: past.bar });
+        let placed = points.iter().map(|point| self.placed(point)).collect::<Result<Vec<_>, _>>()?;
+        self.check_order(&placed)?;
+        let written: Vec<AutomationPoint> = placed.iter().map(|point| AutomationPoint::straight(point.tick, self.setting.value_of(point.value))).collect();
+        let said: Vec<String> = placed.iter().map(|point| self.said(point.value, point.tick)).collect();
+        let replaced = self.replaced_in_words(placed[0].tick..=placed[placed.len() - 1].tick);
+        Ok(CardedCurveEdit { edit: CurveEdit::Write { points: written }, line: self.card(&format!("{}{replaced}", said.join(" → "))) })
     }
-    match points.windows(2).find(|pair| pair[1].bar <= pair[0].bar) {
-        Some(pair) => Err(CurveAskRefusal::OutOfOrder { bar: pair[1].bar, after: pair[0].bar }),
-        None => Ok(()),
-    }
-}
 
-pub fn curve_card(setting: CurveSetting, track: &str, points: &[PointAsked], replaced: usize) -> String {
-    if points.is_empty() {
-        return format!("Cleared the {}", setting.curve_of(track));
+    pub fn point_changed(&self, points: &[PointAsked]) -> Result<CardedCurveEdit, CurveAskRefusal> {
+        let (from, to) = match points {
+            [from] => (from, None),
+            [from, to] => (from, Some(to)),
+            _ => return Err(CurveAskRefusal::PointsToChange { got: points.len() }),
+        };
+        let from = Placed { tick: self.moment_of(&from.at)?, value: from.value };
+        let which = self.which_is(from)?;
+        let was = self.said(from.value, from.tick);
+        let Some(to) = to else {
+            return Ok(CardedCurveEdit { edit: CurveEdit::Delete { tick: from.tick, which }, line: self.card(&format!("deleted {was}")) });
+        };
+        let to = self.placed(to)?;
+        if to.tick != from.tick && self.curve.points().iter().filter(|point| point.tick == to.tick).count() >= 2 {
+            return Err(CurveAskRefusal::ThreeAtOnce { at: self.project.position_at(to.tick) });
+        }
+        Ok(CardedCurveEdit {
+            edit: CurveEdit::Move { from_tick: from.tick, from_which: which, tick: to.tick, value: self.setting.value_of(to.value) },
+            line: self.card(&format!("moved {was} to {}", self.said(to.value, to.tick))),
+        })
     }
-    let said: Vec<String> = points.iter().map(|point| format!("{} at bar {}", setting.in_words(point.value), point.bar)).collect();
-    format!("{}: {}{}", capitalised(&setting.curve_of(track)), said.join(" → "), replaced_in_words(replaced))
-}
 
-fn replaced_in_words(replaced: usize) -> String {
-    match replaced {
-        0 => String::new(),
-        1 => " (in place of the 1 point it had in those bars)".to_string(),
-        many => format!(" (in place of the {many} points it had in those bars)"),
+    fn placed(&self, point: &PointAsked) -> Result<Placed, CurveAskRefusal> {
+        let tick = self.moment_of(&point.at)?;
+        let at = self.project.position_at(tick);
+        if tick > self.project.tick_at(Position::new(LAST_BAR_OF_A_CURVE, 1, 0)) {
+            return Err(CurveAskRefusal::PastReach { at });
+        }
+        if !self.setting.whole_range().contains(&point.value) {
+            return Err(CurveAskRefusal::OutOfRange { setting: self.setting, at, value: point.value });
+        }
+        Ok(Placed { tick, value: point.value })
     }
-}
 
-pub fn points_a_write_replaces(curve: &Curve, edit: &CurveEdit) -> usize {
-    let CurveEdit::Write { points } = edit else {
-        return 0;
-    };
-    let (Some(first), Some(last)) = (points.first(), points.last()) else {
-        return 0;
-    };
-    curve.points().iter().filter(|point| (first.tick..=last.tick).contains(&point.tick)).count()
+    fn moment_of(&self, at: &str) -> Result<u64, CurveAskRefusal> {
+        let ts = self.project.time_signature();
+        let refused = || CurveAskRefusal::NotAMoment { at: at.to_string(), beats: ts.numerator, ticks_per_beat: ts.ticks_per_beat() };
+        let numbers: Vec<Option<u64>> = at.split('.').map(|number| number.parse().ok()).collect();
+        let (bar, beat, tick) = match numbers[..] {
+            [Some(bar)] => (bar, 1, 0),
+            [Some(bar), Some(beat)] => (bar, beat, 0),
+            [Some(bar), Some(beat), Some(tick)] => (bar, beat, tick),
+            _ => return Err(refused()),
+        };
+        let bar = u32::try_from(bar).ok().filter(|bar| *bar >= 1).ok_or_else(refused)?;
+        if !(1..=u64::from(ts.numerator)).contains(&beat) || tick >= ts.ticks_per_beat() {
+            return Err(refused());
+        }
+        Ok(self.project.tick_at(Position::new(bar, beat as u32, tick)))
+    }
+
+    fn check_order(&self, placed: &[Placed]) -> Result<(), CurveAskRefusal> {
+        let at = |tick| self.project.position_at(tick);
+        if let Some(pair) = placed.windows(2).find(|pair| pair[1].tick < pair[0].tick) {
+            return Err(CurveAskRefusal::OutOfOrder { at: at(pair[1].tick), after: at(pair[0].tick) });
+        }
+        match placed.windows(3).find(|three| three[0].tick == three[2].tick) {
+            Some(three) => Err(CurveAskRefusal::ThreeAtOnce { at: at(three[0].tick) }),
+            None => Ok(()),
+        }
+    }
+
+    fn which_is(&self, asked: Placed) -> Result<Which, CurveAskRefusal> {
+        let there: Vec<&AutomationPoint> = self.curve.points().iter().filter(|point| point.tick == asked.tick).collect();
+        match there.iter().position(|point| self.setting.whole_of(point.value) == asked.value) {
+            Some(0) => Ok(Which::First),
+            Some(_) => Ok(Which::Second),
+            None => Err(CurveAskRefusal::NoSuchPoint {
+                curve: self.setting.curve_of(self.track),
+                said: self.setting.in_words(asked.value),
+                at: self.project.position_at(asked.tick),
+                there: there.iter().map(|point| self.setting.in_words(self.setting.whole_of(point.value))).collect(),
+            }),
+        }
+    }
+
+    fn replaced_in_words(&self, written: RangeInclusive<u64>) -> String {
+        let replaced: Vec<&AutomationPoint> = self.curve.points().iter().filter(|point| written.contains(&point.tick)).collect();
+        match replaced[..] {
+            [] => String::new(),
+            [first, .., last] if replaced.len() > MOST_POINTS_SAID => format!(
+                ", in place of the {} points it had from {} to {}",
+                replaced.len(),
+                self.project.position_at(first.tick),
+                self.project.position_at(last.tick)
+            ),
+            _ => {
+                let said: Vec<String> = replaced.iter().map(|point| self.said(self.setting.whole_of(point.value), point.tick)).collect();
+                format!(", in place of {}", join_with_and(&said))
+            }
+        }
+    }
+
+    fn said(&self, whole: i64, tick: u64) -> String {
+        format!("{} at {}", self.setting.in_words(whole), self.project.position_at(tick))
+    }
+
+    fn card(&self, what: &str) -> String {
+        format!("{}: {what}", capitalised(&self.setting.curve_of(self.track)))
+    }
 }
 
 const MOST_POINTS_SAID: usize = 8;

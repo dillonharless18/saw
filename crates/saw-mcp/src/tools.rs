@@ -127,9 +127,12 @@ fn change_track_says() -> String {
          time slides into an overlapping note, amount milliseconds from 0 to {MAX_GLIDE_MS}. set_pan: place track between the \
          left and right speakers, amount from -{HARD_SIDE} (hard left) through 0 (the centre) to {HARD_SIDE} (hard right). \
          set_send: how much of track goes into the one shared reverb, amount from 0 (none, where every track starts) to \
-         {MOST_SENT}. set_curve: change a track's volume, pan or send, or the master volume, over the song: points at bars, \
-         joined by straight ramps (a fade-in over bars 1 to 4 is 0 at bar 1 and the fader's value at bar 5); while a setting \
-         has a curve its slider follows it and its own value is not heard, so change the curve to change it; an empty points clears the curve. \
+         {MOST_SENT}. set_curve: change a track's volume, pan or send, or the master volume, over the song: points at moments \
+         (bar.beat.tick, as the overview gives them), joined by straight ramps (a fade-in over bars 1 to 4 is 0 at 1 and the \
+         fader's value at 5); two points at one moment are an instant jump; the points replace the curve's from the first moment \
+         to the last and keep the rest, so one point adds it; while a setting has a curve its slider follows it and its own value \
+         is not heard, so change the curve to change it; an empty points clears the curve. change_point: move one point of a \
+         curve, points giving it as it is and then what it becomes, or delete it, giving it alone. \
          set_sound_settings: change the settings of the built-in sound a track plays, as sound_settings says, as one step; the \
          overview gives the settings that differ from the sound's own. Adding or deleting a track sets an open proposal aside (the user can bring it back), and so does \
          changing a track it writes to into or out of the drum kit. {AT_ONCE}"
@@ -324,14 +327,14 @@ fn track_fields() -> Arc<JsonObject> {
             "name" => text("For rename: the new name. For add and duplicate: the new track's name, or left out for the usual one."),
             "sound" => json!({ "type": "string", "enum": sounds, "description": "For add and set_sound: what the track plays." }),
             "amount" => json!({ "type": "integer", "minimum": -i64::from(HARD_SIDE), "description": format!("For set_glide: the glide time in milliseconds (0 is no slide). For set_pan: -{HARD_SIDE} (hard left) to {HARD_SIDE} (hard right), 0 at the centre. For set_send: how much of the track goes to the shared reverb, 0 (none) to {MOST_SENT}. For move: the track's new place, 1 at the top.") }),
-            "setting" => json!({ "type": "string", "enum": ["volume", "pan", "send", "master_volume"], "description": "For set_curve: the setting the curve changes over the song; master_volume belongs to no track, so give track as \"\" with it." }),
+            "setting" => json!({ "type": "string", "enum": ["volume", "pan", "send", "master_volume"], "description": "For set_curve and change_point: the setting the curve changes over the song; master_volume belongs to no track, so give track as \"\" with it." }),
             "points" => json!({
                 "type": "array",
-                "description": format!("For set_curve: the curve's points, in rising order of bar, one per bar, each at the start of its bar and joined by straight ramps. Values as the setting's own: volume and master_volume 0 to 100, pan -{HARD_SIDE} to {HARD_SIDE}, send 0 to {MOST_SENT}. They replace the curve's points from the first bar given to the last, keeping the rest; an empty list clears the curve."),
+                "description": format!("For set_curve: the curve's points, in the order they are heard, joined by straight ramps; at is a moment, bar.beat.tick such as \"3.2.000\" (\"3.2\" and \"3\" are read too), and two points at one moment are a jump. Values as the setting's own: volume and master_volume 0 to 100, pan -{HARD_SIDE} to {HARD_SIDE}, send 0 to {MOST_SENT}. They replace the curve's points from the first moment given to the last, keeping the rest; an empty list clears the curve. For change_point: the point as it is, then what it becomes; alone, it is deleted."),
                 "items": {
                     "type": "object",
-                    "properties": { "bar": { "type": "integer", "minimum": 1 }, "value": { "type": "integer" } },
-                    "required": ["bar", "value"],
+                    "properties": { "at": { "type": "string" }, "value": { "type": "integer" } },
+                    "required": ["at", "value"],
                     "additionalProperties": false
                 }
             }),

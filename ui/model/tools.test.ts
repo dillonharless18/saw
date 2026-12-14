@@ -921,6 +921,7 @@ describe("the change_track tool", () => {
       "set_pan",
       "set_send",
       "set_curve",
+      "change_point",
       "set_plugin",
       "clear_plugin",
       "add_effect",

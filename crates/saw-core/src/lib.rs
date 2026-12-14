@@ -1049,7 +1049,7 @@ pub use automation::{Automated, AutomationPoint, Curve, CurveEdit, CurveRefusal,
 pub use bars_and_beats::{BarsAndBeats, BeatRefused};
 pub use bring_back::{BringBackError, BroughtBack};
 pub use change::{Changed, KINDS_OF_CHANGE, KindCount, KindOfChange};
-pub use claudes_curves::{PointAsked, CurveAskRefusal, CurveSetting, LAST_BAR_OF_A_CURVE, curve_card, curve_edit_asked, points_a_write_replaces};
+pub use claudes_curves::{CardedCurveEdit, CurveAskRefusal, CurveAsked, CurveSetting, LAST_BAR_OF_A_CURVE, PointAsked};
 pub use clock::FrameClock;
 pub use cycling::Cycling;
 pub use metronome::Metronome;

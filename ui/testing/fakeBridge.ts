@@ -82,7 +82,7 @@ import { AUDIO, playsOneNoteAtATime } from "../bridge";
 import SOUND_DEFAULTS from "./soundDefaults.json";
 import type { ToolName } from "../model/toolRequests";
 import { copyOf, duplicateShift, pasteAt } from "../pianoRoll/editing";
-import { pitchName, positionText } from "../pianoRoll/noteText";
+import { pitchName, positionText, positionTyped, type Meter } from "../pianoRoll/noteText";
 import { withTrackAt } from "../trackOrder";
 import { fakeCoreRequest } from "./fakeToolChecks";
 
@@ -473,6 +473,7 @@ interface TrackLists {
   tracks: TrackView[];
   notes: NoteView[];
   ticksPerBar: number;
+  ticksPerBeat: number;
   masterVolumeCurve: CurvePoint[];
 }
 
@@ -572,17 +573,8 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
       line: `Panned "${change.track}" ${panInWords(panning.pan)} → ${panInWords(change.pan)}`,
     };
   },
-  setCurve: ({ tracks, notes, ticksPerBar, masterVolumeCurve }, change) => {
-    const line = curveCard(change.setting, change.track, change.points);
-    if (change.setting === "master_volume") {
-      return { tracks, notes, line, masterVolumeCurve: curveWritten(masterVolumeCurve, change.setting, change.points, ticksPerBar) };
-    }
-    const curving = trackNamedOrRefused(tracks, change.track);
-    const curve = TRACK_CURVES[change.setting];
-    const written = curveWritten(curving[curve], change.setting, change.points, ticksPerBar);
-    if (written.length === 0 && curving[curve].length === 0) throw "nothing was changed: the track is already as asked";
-    return { tracks: tracks.map((t) => (t === curving ? { ...t, [curve]: written } : t)), notes, line };
-  },
+  setCurve: (before, change) => curveEdited(before, change, (curve, meter) => curveWritten(curve, change.setting, change.track, change.points, meter)),
+  changePoint: (before, change) => curveEdited(before, change, (curve, meter) => pointChanged(curve, change.setting, change.track, change.points, meter)),
   setSend: ({ tracks, notes }, change) => {
     const sending = trackNamedOrRefused(tracks, change.track);
     if (change.send > MOST_SENT) throw `nothing was changed: a reverb send is a whole number from 0 (nothing sent) to ${MOST_SENT} (got ${change.send})`;
@@ -658,23 +650,72 @@ const curveValueInWords = (setting: CurveSetting, value: number) =>
 const curveOf = (setting: CurveSetting, track: string) =>
   setting === "master_volume" ? "master volume curve" : `${CURVE_NAMES[setting]} curve on "${track}"`;
 
-function curveCard(setting: CurveSetting, track: string, points: readonly PointAsked[]): string {
-  if (points.length === 0) return `Cleared the ${curveOf(setting, track)}`;
-  const said = points.map((point) => `${curveValueInWords(setting, point.value)} at bar ${point.bar}`).join(" → ");
-  const whose = curveOf(setting, track);
-  return `${whose[0].toUpperCase()}${whose.slice(1)}: ${said}`;
+type CurveEdited = { points: CurvePoint[]; line: string };
+
+function curveEdited(
+  { tracks, notes, ticksPerBar, ticksPerBeat, masterVolumeCurve }: TrackLists,
+  change: { track: string; setting: CurveSetting },
+  edit: (curve: readonly CurvePoint[], meter: Meter) => CurveEdited,
+): TracksChanged {
+  const meter = { ticksPerBar, ticksPerBeat };
+  if (change.setting === "master_volume") {
+    const { points, line } = edit(masterVolumeCurve, meter);
+    return { tracks, notes, line, masterVolumeCurve: points };
+  }
+  const curving = trackNamedOrRefused(tracks, change.track);
+  const curve = TRACK_CURVES[change.setting];
+  const { points, line } = edit(curving[curve], meter);
+  if (points.length === 0 && curving[curve].length === 0) throw "nothing was changed: the track is already as asked";
+  return { tracks: tracks.map((t) => (t === curving ? { ...t, [curve]: points } : t)), notes, line };
 }
 
-function curveWritten(before: readonly CurvePoint[], setting: CurveSetting, points: readonly PointAsked[], ticksPerBar: number): CurvePoint[] {
+const curveCard = (setting: CurveSetting, track: string, what: string) => {
+  const whose = curveOf(setting, track);
+  return `${whose[0].toUpperCase()}${whose.slice(1)}: ${what}`;
+};
+
+const wholeOf = (setting: CurveSetting, value: number) => Math.round(setting === "volume" ? value * 100 : value);
+
+const pointSaid = (setting: CurveSetting, whole: number, tick: number, meter: Meter) => `${curveValueInWords(setting, whole)} at ${positionText(tick, meter)}`;
+
+function tickAsked(setting: CurveSetting, point: PointAsked, meter: Meter): number {
+  const typed = positionTyped(point.at, meter, Number.MAX_SAFE_INTEGER);
+  if ("refused" in typed) throw `nothing was changed: a point's at is a moment written bar.beat.tick (got "${point.at}")`;
   const [least, most] = CURVE_RANGES[setting];
-  const outside = points.find((point) => point.value < least || point.value > most);
-  if (outside) {
-    throw `nothing was changed: a ${CURVE_NAMES[setting]} curve's values are whole numbers from ${least} to ${most} (got ${outside.value} at bar ${outside.bar})`;
+  if (point.value < least || point.value > most) {
+    throw `nothing was changed: a ${CURVE_NAMES[setting]} curve's values are whole numbers from ${least} to ${most} (got ${point.value} at ${positionText(typed.tick, meter)})`;
   }
-  if (points.length === 0) return [];
-  const written = points.map((point) => ({ tick: (point.bar - 1) * ticksPerBar, value: setting === "volume" ? point.value / 100 : point.value }));
+  return typed.tick;
+}
+
+const curveValueOf = (setting: CurveSetting, whole: number) => (setting === "volume" ? whole / 100 : whole);
+
+function curveWritten(before: readonly CurvePoint[], setting: CurveSetting, track: string, points: readonly PointAsked[], meter: Meter): CurveEdited {
+  if (points.length === 0) return { points: [], line: `Cleared the ${curveOf(setting, track)}` };
+  const written = points.map((point) => ({ tick: tickAsked(setting, point, meter), value: curveValueOf(setting, point.value) }));
   const [first, last] = [written[0].tick, written[written.length - 1].tick];
-  return [...before.filter((point) => point.tick < first), ...written, ...before.filter((point) => point.tick > last)];
+  const replaced = before.filter((point) => point.tick >= first && point.tick <= last);
+  const said = points.map((point, at) => pointSaid(setting, point.value, written[at].tick, meter)).join(" → ");
+  const inPlaceOf = replaced.length === 0 ? "" : `, in place of ${replaced.map((point) => pointSaid(setting, wholeOf(setting, point.value), point.tick, meter)).join(" and ")}`;
+  return {
+    points: [...before.filter((point) => point.tick < first), ...written, ...before.filter((point) => point.tick > last)],
+    line: curveCard(setting, track, `${said}${inPlaceOf}`),
+  };
+}
+
+function pointChanged(before: readonly CurvePoint[], setting: CurveSetting, track: string, points: readonly PointAsked[], meter: Meter): CurveEdited {
+  const [from, to] = points;
+  const fromTick = tickAsked(setting, from, meter);
+  const place = before.findIndex((point) => point.tick === fromTick && wholeOf(setting, point.value) === from.value);
+  const was = pointSaid(setting, from.value, fromTick, meter);
+  if (place < 0) throw `nothing was changed: the ${curveOf(setting, track)} has no point of ${was}`;
+  const others = before.filter((_, at) => at !== place);
+  if (to === undefined) return { points: others, line: curveCard(setting, track, `deleted ${was}`) };
+  const moved = { tick: tickAsked(setting, to, meter), value: curveValueOf(setting, to.value) };
+  return {
+    points: [...others, moved].sort((a, b) => a.tick - b.tick),
+    line: curveCard(setting, track, `moved ${was} to ${pointSaid(setting, to.value, moved.tick, meter)}`),
+  };
 }
 
 function changeTracks(before: TrackLists, change: TrackChange): TracksChanged {

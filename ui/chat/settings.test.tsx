@@ -395,7 +395,7 @@ describe("what Claude can do to the project", () => {
     expect(provider.requests[0].tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
     expect(properties.operation.enum).toContain("set_curve");
     expect(properties.setting).toMatchObject({ type: "string", enum: ["volume", "pan", "send", "master_volume", "none"] });
-    expect(properties.points).toMatchObject({ type: "array", items: { required: ["bar", "value"] } });
+    expect(properties.points).toMatchObject({ type: "array", items: { required: ["at", "value"] } });
     expect(required).toEqual(Object.keys(properties));
   });
 
@@ -522,7 +522,7 @@ describe("what Claude can do to the project", () => {
 
   it("is told that while the user records its changes wait, and only reading, the view and the mix still work", () => {
     expect(SYSTEM_PROMPT).toContain("While they record, every change that would move their take or close a proposal is refused");
-    expect(SYSTEM_PROMPT).toContain("change_track other than set_pan, set_send, set_glide and set_curve, set_project other than the master volume and the reverb, and set_aside_proposals bring_back");
+    expect(SYSTEM_PROMPT).toContain("change_track other than set_pan, set_send, set_glide, set_curve and change_point, set_project other than the master volume and the reverb, and set_aside_proposals bring_back");
     expect(SYSTEM_PROMPT).toContain("say what you would do, and do it once they stop; reading, set_view, set_notes_behind and the mix still work.");
   });
 

@@ -58,6 +58,12 @@ describe("the Snap switch", () => {
     await waitFor(() => expect(bridge.gridSteps).toEqual([SIXTEENTH, EIGHTH, QUARTER]));
   });
 
+  it("sends the Grid a project was saved with when it opens with Snap on", async () => {
+    const { bridge } = await renderApp({ ...project, recordSnap: true, gridTicks: EIGHTH });
+
+    expect(bridge.gridSteps).toEqual([EIGHTH]);
+  });
+
   it("changing the Grid while it is off sends nothing", async () => {
     const { bridge, user } = await renderApp();
 

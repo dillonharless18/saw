@@ -7,15 +7,18 @@ use serde_json::json;
 #[test]
 fn a_new_project_starts_at_a_sixteenth_grid() {
     assert_eq!(new_session().project().grid(), Grid::Sixteenth);
-    assert_eq!(Grid::Sixteenth.ticks(), 240);
 }
 
 #[test]
 fn each_grid_step_is_found_by_its_ticks_and_nothing_else_is() {
     for grid in Grid::ALL {
         assert_eq!(Grid::of_ticks(grid.ticks()), Some(grid));
+        assert_eq!(Grid::named(grid.name()), Some(grid));
+        assert_eq!(serde_json::to_value(grid).unwrap(), json!(grid.name()), "the file names a Grid as set_view does");
     }
+    assert_eq!(Grid::ALL.map(Grid::ticks), [960, 480, 240, 120]);
     assert_eq!(Grid::of_ticks(300), None);
+    assert_eq!(Grid::named("1/12"), None);
 }
 
 #[test]

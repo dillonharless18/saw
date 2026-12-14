@@ -1,6 +1,6 @@
 use serde_json::{Map, Value};
 
-use crate::PPQ;
+use crate::Grid;
 
 const MOST_A_WHOLE_FLOAT_IS_EXACT: f64 = 9_007_199_254_740_991.0;
 
@@ -66,15 +66,12 @@ pub fn bar_number(value: &Value) -> Option<u32> {
     whole_from_one(value)
 }
 
-pub const STEPS: [(&str, u64); 4] = [("1/4", PPQ), ("1/8", PPQ / 2), ("1/16", PPQ / 4), ("1/32", PPQ / 8)];
-
 pub fn step_ticks(value: &Value) -> Option<u64> {
-    let step = text(value)?;
-    STEPS.iter().find(|(name, _)| *name == step).map(|(_, ticks)| *ticks)
+    Grid::named(text(value)?).map(Grid::ticks)
 }
 
 pub fn step_names() -> String {
-    STEPS.map(|(name, _)| name).join(", ")
+    Grid::ALL.map(Grid::name).join(", ")
 }
 
 pub fn text(value: &Value) -> Option<&str> {

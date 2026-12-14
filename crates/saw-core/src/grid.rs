@@ -28,6 +28,19 @@ impl Grid {
         }
     }
 
+    pub fn name(self) -> &'static str {
+        match self {
+            Grid::Quarter => "1/4",
+            Grid::Eighth => "1/8",
+            Grid::Sixteenth => "1/16",
+            Grid::ThirtySecond => "1/32",
+        }
+    }
+
+    pub fn named(name: &str) -> Option<Grid> {
+        Grid::ALL.into_iter().find(|grid| grid.name() == name)
+    }
+
     pub fn of_ticks(ticks: u64) -> Option<Grid> {
         Grid::ALL.into_iter().find(|grid| grid.ticks() == ticks)
     }

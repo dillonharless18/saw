@@ -1,13 +1,13 @@
 const BINARY_PROPERTY_LIST: &[u8] = b"bplist00";
-pub(crate) const TRAILER: usize = 32;
-pub(crate) const OFFSET_SIZE_AT: usize = 6;
+const TRAILER: usize = 32;
+const OFFSET_SIZE_AT: usize = 6;
 const OBJECT_COUNT_AT: usize = 8;
-pub(crate) const OFFSET_TABLE_AT: usize = 24;
-pub(crate) const TRAILER_NUMBER: usize = 8;
-pub(crate) const LENGTH_FOLLOWS: usize = 0x0f;
+const OFFSET_TABLE_AT: usize = 24;
+const TRAILER_NUMBER: usize = 8;
+const LENGTH_FOLLOWS: usize = 0x0f;
 const LOW_NIBBLE: u8 = 0x0f;
-pub(crate) const HIGH_NIBBLE_SHIFT: u8 = 4;
-pub(crate) const INTEGER: u8 = 0x1;
+const HIGH_NIBBLE_SHIFT: u8 = 4;
+const INTEGER: u8 = 0x1;
 pub(crate) const DATA: u8 = 0x4;
 pub(crate) const ASCII_STRING: u8 = 0x5;
 pub(crate) const UTF16_STRING: u8 = 0x6;
@@ -17,7 +17,7 @@ pub(crate) struct Layout {
     pub offsets: Vec<usize>,
 }
 
-pub(crate) fn unsigned_at(bytes: &[u8], at: usize, size: usize) -> Option<usize> {
+fn unsigned_at(bytes: &[u8], at: usize, size: usize) -> Option<usize> {
     let field = bytes.get(at..at.checked_add(size)?)?;
     (size <= size_of::<usize>()).then(|| field.iter().fold(0_usize, |value, byte| (value << 8) | usize::from(*byte)))
 }

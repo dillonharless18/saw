@@ -104,6 +104,7 @@ pub fn worth_trying(parameters: &[Parameter]) -> Vec<Parameter> {
 }
 
 pub fn sweep(control: &Parameter, steps: u32) -> Vec<f32> {
+    let steps = steps.max(1);
     let other = another_value(control);
     (0..=steps).chain((0..steps).rev()).map(|step| control.value + (other - control.value) * step as f32 / steps as f32).collect()
 }

@@ -6,7 +6,7 @@ mod on_a_mac {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use saw_plugin_host::assigning::{Findings, Reloaded, Written, report, slots_renamed, transplanted};
+    use saw_plugin_host::assigning::{Findings, NotWritten, Reloaded, Written, another_preset, first_assigned, picked_another, report, slots_renamed, transplanted};
     use saw_plugin_host::audio_unit::{self, AudioUnitPlugin};
     use saw_plugin_host::controls::sweep;
     use saw_plugin_host::sounds::chosen;
@@ -71,8 +71,7 @@ mod on_a_mac {
     }
 
     fn seen_swept(plugin: &mut AudioUnitPlugin, before: &Look, after: &Look) -> Result<Option<String>, String> {
-        let Some(renamed) = slots_renamed(&before.parameters, &after.parameters).into_iter().next() else { return Ok(None) };
-        let Some(control) = after.parameters.iter().find(|parameter| parameter.id == renamed.id).cloned() else { return Ok(None) };
+        let Some(control) = first_assigned(&before.parameters, &after.parameters) else { return Ok(None) };
         eprintln!("SAW will now move \"{}\" up and down {SWEEPS} times. Find that control in the window, then press Enter here and watch it.", control.name);
         let _ready = typed_while_the_window_is_open();
         swept(plugin, &control)?;
@@ -81,12 +80,14 @@ mod on_a_mac {
         Ok(Some(typed_while_the_window_is_open()))
     }
 
-    fn picked_in_the_window(plugin: &AudioUnitPlugin, after: &Look) -> Result<Option<Look>, String> {
+    fn picked_in_the_window(plugin: &AudioUnitPlugin) -> Result<Option<Look>, String> {
+        settle(plugin);
+        let left_as = look(plugin).map_err(|refused| refused.to_string())?;
         eprintln!("Now pick a different sound in the window (another instrument or preset), then press Enter here. To skip this, just press Enter.");
         let _picked = typed_while_the_window_is_open();
         settle(plugin);
         let other = look(plugin).map_err(|refused| refused.to_string())?;
-        Ok((other.state != after.state).then_some(other))
+        Ok(picked_another(&left_as, other))
     }
 
     fn swept(plugin: &mut dyn Plugin, control: &Parameter) -> Result<(), String> {
@@ -109,8 +110,7 @@ mod on_a_mac {
     }
 
     fn another_sound(scratch: &mut AudioUnitPlugin) -> String {
-        let present = scratch.present_preset().map(|preset| preset.number);
-        let Some(other) = scratch.presets().into_iter().find(|preset| Some(preset.number) != present) else {
+        let Some(other) = another_preset(&scratch.presets(), scratch.present_preset().as_ref()) else {
             return "the state a fresh copy loads with, as it offers no other factory preset".to_string();
         };
         match scratch.pick_preset(other.number) {
@@ -125,14 +125,14 @@ mod on_a_mac {
         Ok("the other sound you picked in the window".to_string())
     }
 
-    fn written(found: &Found, before: &Look, after: &Look, other_sound: Option<&Look>) -> Result<Written, String> {
-        let mut scratch = loaded(found)?;
+    fn written(found: &Found, before: &Look, after: &Look, other_sound: Option<&Look>) -> Result<Written, NotWritten> {
+        let mut scratch = loaded(found).map_err(NotWritten::Refused)?;
         settle(&scratch);
-        let into = into_another_sound(&mut scratch, other_sound)?;
+        let into = into_another_sound(&mut scratch, other_sound).map_err(NotWritten::Refused)?;
         settle(&scratch);
-        let base = look(&scratch).map_err(|refused| refused.to_string())?;
-        let placed = transplanted(&base.state, &before.state, &after.state).map_err(|unplaced| unplaced.to_string())?;
-        scratch.set_state(&placed.state).map_err(|refused| format!("it would not take the written state: {refused}"))?;
+        let base = look(&scratch).map_err(|refused| NotWritten::Refused(refused.to_string()))?;
+        let placed = transplanted(&base.state, &before.state, &after.state).map_err(NotWritten::Unplaced)?;
+        scratch.set_state(&placed.state).map_err(|refused| NotWritten::Refused(format!("it would not take the written state: {refused}")))?;
         settle(&scratch);
         Ok(Written { into, context: placed.context, went: placed.went, came: placed.came, renamed: slots_renamed(&base.parameters, &scratch.parameters()) })
     }
@@ -150,7 +150,7 @@ mod on_a_mac {
         settle(&plugin);
         let after = look(&plugin).map_err(|refused| refused.to_string())?;
         let swept = seen_swept(&mut plugin, &before, &after)?;
-        let other_sound = picked_in_the_window(&plugin, &after)?;
+        let other_sound = picked_in_the_window(&plugin)?;
         eprintln!("Now trying the assigned state on two scratch copies, with no window. This takes about 20 seconds.");
         let reloaded = reloaded(found, &after.state);
         let written = written(found, &before, &after, other_sound.as_ref());

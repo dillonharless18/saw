@@ -153,3 +153,8 @@ fn a_numbered_name_from_claudes_listing_finds_its_control() {
 fn a_sweep_goes_from_where_a_control_is_to_its_other_end_and_back_in_even_steps() {
     assert_eq!(sweep(&control("Mix", "%", 0.0, 100.0, 0.0), 4), vec![0.0, 25.0, 50.0, 75.0, 100.0, 75.0, 50.0, 25.0, 0.0]);
 }
+
+#[test]
+fn a_sweep_of_no_steps_is_taken_as_one() {
+    assert_eq!(sweep(&control("Mix", "%", 0.0, 100.0, 0.0), 0), vec![0.0, 100.0, 0.0]);
+}

@@ -2,7 +2,7 @@ use std::fmt::{self, Write};
 
 use crate::controls::says_what_it_does;
 use crate::found::Found;
-use crate::plugin::Parameter;
+use crate::plugin::{Parameter, Preset};
 use crate::property_list::{DATA, Layout, data_object, layout, sized_object, with_object_replaced};
 use crate::sounds::{kind_words, yes_or_no};
 use crate::which_sound::{Look, lines, names_the_sound, quoted_list, readable_text, text_change};
@@ -33,26 +33,52 @@ struct DataAt {
     ends: usize,
 }
 
-fn largest_data(state: &[u8], layout: &Layout) -> Option<DataAt> {
-    layout
-        .offsets
-        .iter()
-        .filter_map(|at| {
-            let (kind, length, starts) = sized_object(state, *at)?;
-            let ends = starts.checked_add(length).filter(|ends| *ends <= state.len())?;
-            (kind == DATA).then_some(DataAt { at: *at, starts, ends })
-        })
-        .max_by_key(|data| data.ends - data.starts)
+fn data_numbered(state: &[u8], layout: &Layout, index: usize) -> Option<DataAt> {
+    let at = *layout.offsets.get(index)?;
+    let (kind, length, starts) = sized_object(state, at)?;
+    let ends = starts.checked_add(length).filter(|ends| *ends <= state.len())?;
+    (kind == DATA).then_some(DataAt { at, starts, ends })
+}
+
+fn largest_data_index(state: &[u8], layout: &Layout) -> Option<usize> {
+    (0..layout.offsets.len()).filter_map(|index| Some((index, data_numbered(state, layout, index)?))).max_by_key(|(_, data)| data.ends - data.starts).map(|(index, _)| index)
+}
+
+fn own_index(state: &[u8]) -> Option<usize> {
+    layout(state).and_then(|layout| largest_data_index(state, &layout))
+}
+
+fn own_data_numbered(state: &[u8], index: Option<usize>) -> Option<&[u8]> {
+    let Some(layout) = layout(state) else { return Some(state) };
+    let data = data_numbered(state, &layout, index?)?;
+    Some(&state[data.starts..data.ends])
+}
+
+fn with_data_numbered(state: &[u8], index: Option<usize>, own: &[u8]) -> Option<Vec<u8>> {
+    let Some(layout) = layout(state) else { return Some(own.to_vec()) };
+    let data = data_numbered(state, &layout, index?)?;
+    with_object_replaced(state, &layout, data.at, data.ends, &data_object(own))
 }
 
 pub fn own_data(state: &[u8]) -> &[u8] {
-    layout(state).and_then(|layout| largest_data(state, &layout)).map_or(state, |data| &state[data.starts..data.ends])
+    own_data_numbered(state, own_index(state)).unwrap_or(state)
 }
 
 pub fn with_own_data(state: &[u8], own: &[u8]) -> Option<Vec<u8>> {
-    let Some(layout) = layout(state) else { return Some(own.to_vec()) };
-    let data = largest_data(state, &layout)?;
-    with_object_replaced(state, &layout, data.at, data.ends, &data_object(own))
+    with_data_numbered(state, own_index(state), own)
+}
+
+pub fn first_assigned(before: &[Parameter], after: &[Parameter]) -> Option<Parameter> {
+    let renamed = slots_renamed(before, after).into_iter().next()?;
+    after.iter().find(|parameter| parameter.id == renamed.id).cloned()
+}
+
+pub fn another_preset(presets: &[Preset], present: Option<&Preset>) -> Option<Preset> {
+    presets.iter().find(|preset| Some(preset.number) != present.map(|present| present.number)).cloned()
+}
+
+pub fn picked_another(left_as: &Look, now: Look) -> Option<Look> {
+    (now.state != left_as.state).then_some(now)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +87,7 @@ pub enum Unplaced {
     NotFound,
     NotUnique,
     Unwritable,
+    Elsewhere,
 }
 
 impl fmt::Display for Unplaced {
@@ -70,6 +97,7 @@ impl fmt::Display for Unplaced {
             Unplaced::NotFound => "the bytes around the change are not in that state",
             Unplaced::NotUnique => "the bytes around the change are in that state more than once, however many are taken",
             Unplaced::Unwritable => "that state could not be written back as a property list",
+            Unplaced::Elsewhere => "the plugin's own data is not in the same place in that state's property list",
         })
     }
 }
@@ -96,7 +124,10 @@ fn places(within: &[u8], needle: &[u8]) -> Vec<usize> {
 }
 
 pub fn transplanted(base: &[u8], before: &[u8], after: &[u8]) -> Result<Placed, Unplaced> {
-    let (was, now, into) = (own_data(before), own_data(after), own_data(base));
+    let index = own_index(before);
+    let was = own_data_numbered(before, index).unwrap_or(before);
+    let now = own_data_numbered(after, index).ok_or(Unplaced::Elsewhere)?;
+    let into = own_data_numbered(base, index).ok_or(Unplaced::Elsewhere)?;
     if was == now {
         return Err(Unplaced::NoChange);
     }
@@ -107,12 +138,15 @@ pub fn transplanted(base: &[u8], before: &[u8], after: &[u8]) -> Result<Placed, 
         let left = &was[prefix.saturating_sub(context)..prefix];
         let right = &was[was.len() - suffix..][..context.min(suffix)];
         let needle = [left, went, right].concat();
+        if needle.is_empty() {
+            return Err(Unplaced::NotFound);
+        }
         match places(into, &needle).as_slice() {
             [] => return Err(Unplaced::NotFound),
             [at] => {
                 let from = at + left.len();
                 let own = [&into[..from], came, &into[from + went.len()..]].concat();
-                let state = with_own_data(base, &own).ok_or(Unplaced::Unwritable)?;
+                let state = with_data_numbered(base, index, &own).ok_or(Unplaced::Unwritable)?;
                 return Ok(Placed { state, context, went: went.len(), came: came.len() });
             }
             _ if left.len() < context && right.len() < context => break,
@@ -120,6 +154,21 @@ pub fn transplanted(base: &[u8], before: &[u8], after: &[u8]) -> Result<Placed, 
         }
     }
     Err(Unplaced::NotUnique)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotWritten {
+    Unplaced(Unplaced),
+    Refused(String),
+}
+
+impl fmt::Display for NotWritten {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            NotWritten::Unplaced(unplaced) => write!(f, "not placed: {unplaced}"),
+            NotWritten::Refused(refused) => write!(f, "refused: {refused}"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,7 +193,7 @@ pub struct Findings {
     pub before: Look,
     pub after: Look,
     pub reloaded: Result<Reloaded, String>,
-    pub written: Result<Written, String>,
+    pub written: Result<Written, NotWritten>,
     pub swept: Option<String>,
     pub other_sound: Option<Look>,
 }
@@ -160,8 +209,6 @@ fn renamed_lines_as(text: &mut String, heading: &str, renamed: &[Renamed]) {
         renamed
             .iter()
             .map(|renamed| format!("{}: \"{}\" -> \"{}\" (says what it does: {})", renamed.id, renamed.was, renamed.now, yes_or_no(says_what_it_does(&renamed.now))))
-            .collect::<Vec<_>>()
-            .into_iter(),
     );
 }
 
@@ -188,7 +235,7 @@ fn changed_section(text: &mut String, findings: &Findings) {
         before.parameters.len(),
         after.parameters.len()
     );
-    renamed_lines(text, &slots_renamed(&before.parameters, &after.parameters));
+    renamed_lines(text, &assigned(findings));
     let typed = findings.typed.trim();
     if !typed.is_empty() {
         let names_a_control = after.parameters.iter().any(|parameter| parameter.name.to_lowercase().contains(&typed.to_lowercase()));
@@ -199,6 +246,39 @@ fn changed_section(text: &mut String, findings: &Findings) {
             yes_or_no(names_a_control)
         );
     }
+}
+
+fn swept_section(text: &mut String, findings: &Findings) {
+    text.push_str("\n2. Setting the assigned control from SAW, announced\n");
+    let _writing_to_a_string_cannot_fail = match (&findings.swept, assigned(findings).is_empty()) {
+        (_, true) => writeln!(text, "  not tried: no control was renamed"),
+        (None, false) => writeln!(text, "  not tried"),
+        (Some(seen), false) => writeln!(text, "  The window followed: {}", if seen.is_empty() { "not said" } else { seen }),
+    };
+}
+
+fn assigned(findings: &Findings) -> Vec<Renamed> {
+    slots_renamed(&findings.before.parameters, &findings.after.parameters)
+}
+
+fn still_assigned(findings: &Findings, other: &Look) -> usize {
+    let assigned = assigned(findings);
+    let kept = slots_renamed(&findings.before.parameters, &other.parameters);
+    assigned.iter().filter(|renamed| kept.contains(renamed)).count()
+}
+
+fn other_sound_section(text: &mut String, findings: &Findings) {
+    text.push_str("\n3. After you picked another sound in the window\n");
+    let _writing_to_a_string_cannot_fail = match &findings.other_sound {
+        None => writeln!(text, "  not tried: no other sound was picked, or the saved state did not change"),
+        Some(other) => writeln!(
+            text,
+            "  Saved state changed: {}\n  Still assigned: {} of {}",
+            yes_or_no(other.state != findings.after.state),
+            still_assigned(findings, other),
+            assigned(findings).len()
+        ),
+    };
 }
 
 fn reloaded_section(text: &mut String, findings: &Findings) {
@@ -225,40 +305,10 @@ fn written_section(text: &mut String, findings: &Findings) {
             );
             renamed_lines(text, &written.renamed);
         }
-        Err(unplaced) => {
-            let _writing_to_a_string_cannot_fail = writeln!(text, "  not placed: {unplaced}");
+        Err(not_written) => {
+            let _writing_to_a_string_cannot_fail = writeln!(text, "  {not_written}");
         }
     }
-}
-
-fn swept_section(text: &mut String, findings: &Findings) {
-    text.push_str("\n2. Setting the assigned control from SAW, announced\n");
-    let renamed = slots_renamed(&findings.before.parameters, &findings.after.parameters);
-    let _writing_to_a_string_cannot_fail = match (&findings.swept, renamed.is_empty()) {
-        (_, true) => writeln!(text, "  not tried: no control was renamed"),
-        (None, false) => writeln!(text, "  not tried"),
-        (Some(seen), false) => writeln!(text, "  The window followed: {}", if seen.is_empty() { "not said" } else { seen }),
-    };
-}
-
-fn still_assigned(findings: &Findings, other: &Look) -> usize {
-    let assigned = slots_renamed(&findings.before.parameters, &findings.after.parameters);
-    let kept = slots_renamed(&findings.before.parameters, &other.parameters);
-    assigned.iter().filter(|renamed| kept.contains(renamed)).count()
-}
-
-fn other_sound_section(text: &mut String, findings: &Findings) {
-    text.push_str("\n3. After you picked another sound in the window\n");
-    let _writing_to_a_string_cannot_fail = match &findings.other_sound {
-        None => writeln!(text, "  not tried: no other sound was picked"),
-        Some(other) => writeln!(
-            text,
-            "  Saved state changed: {}\n  Still assigned: {} of {}",
-            yes_or_no(other.state != findings.after.state),
-            still_assigned(findings, other),
-            slots_renamed(&findings.before.parameters, &findings.after.parameters).len()
-        ),
-    };
 }
 
 pub fn report(findings: &Findings) -> String {

@@ -1,6 +1,6 @@
-use saw_plugin_host::assigning::{Findings, Reloaded, Renamed, Unplaced, Written, own_data, report, slots_renamed, transplanted, with_own_data};
+use saw_plugin_host::assigning::{Findings, NotWritten, Reloaded, Renamed, Unplaced, Written, another_preset, first_assigned, own_data, picked_another, report, slots_renamed, transplanted, with_own_data};
 use saw_plugin_host::which_sound::Look;
-use saw_plugin_host::{Found, Parameter, PluginKind};
+use saw_plugin_host::{Found, Parameter, PluginKind, Preset};
 
 fn slot(id: u32, name: &str) -> Parameter {
     Parameter { id, name: name.to_string(), value: 0.0, least: 0.0, most: 1.0, unit: String::new(), writable: true, value_names: Vec::new() }
@@ -174,7 +174,7 @@ fn the_report_says_whether_the_assignment_is_kept_reloads_can_be_written_and_mov
 fn the_report_says_plainly_when_nothing_was_renamed_or_the_assignment_could_not_be_placed() {
     let text = report(&Findings {
         reloaded: Err("it would not take the state".to_string()),
-        written: Err(Unplaced::NotFound.to_string()),
+        written: Err(NotWritten::Unplaced(Unplaced::NotFound)),
         swept: None,
         other_sound: None,
         after: look(b"<slots><slot id=2/></slots>", vec![slot(1, "Parameter 1"), slot(2, "Parameter 2")]),
@@ -186,8 +186,52 @@ fn the_report_says_plainly_when_nothing_was_renamed_or_the_assignment_could_not_
         "refused: it would not take the state",
         "not placed: the bytes around the change are not in that state",
         "not tried: no control was renamed",
-        "not tried: no other sound was picked",
+        "not tried: no other sound was picked, or the saved state did not change",
     ] {
         assert!(text.contains(expected), "{expected:?} not in:\n{text}");
     }
+}
+
+#[test]
+fn a_scratch_copy_that_will_not_load_is_reported_as_refused_not_as_unplaced() {
+    let text = report(&Findings { written: Err(NotWritten::Refused("no such plugin".to_string())), ..findings() });
+    assert!(text.contains("  refused: no such plugin"), "{text}");
+}
+
+#[test]
+fn own_data_filled_in_from_nothing_is_not_found_rather_than_searched_for_as_empty() {
+    assert_eq!(transplanted(b"", b"", b"assigned").map(|written| written.context), Err(Unplaced::NotFound));
+}
+
+#[test]
+fn the_assignment_is_written_into_the_same_object_even_where_another_state_holds_a_larger_one() {
+    let before = state(b"<slot id=7/><slot id=8/>");
+    let after = state(b"<slot id=7 target=cutoff/><slot id=8/>");
+    let sample = data_object(&[9_u8; 100]);
+    let base = property_list(&[[b"\x54".as_slice(), b"data"].concat(), sample.clone(), data_object(b"<slot id=7/><slot id=8/>"), [b"\x54".as_slice(), b"name"].concat()]);
+    let written = transplanted(&base, &before, &after).expect("placed");
+    let wanted = property_list(&[[b"\x54".as_slice(), b"data"].concat(), sample, data_object(b"<slot id=7 target=cutoff/><slot id=8/>"), [b"\x54".as_slice(), b"name"].concat()]);
+    assert_eq!(written.state, wanted);
+}
+
+#[test]
+fn the_control_swept_is_the_first_one_assigned() {
+    let after = [slot(1, "Parameter 1"), slot(2, "Part 1/Cutoff")];
+    assert_eq!(first_assigned(&[slot(1, "Parameter 1"), slot(2, "Parameter 2")], &after).map(|control| control.name), Some("Part 1/Cutoff".to_string()));
+    assert_eq!(first_assigned(&after, &after), None);
+}
+
+#[test]
+fn another_preset_is_any_but_the_present_one() {
+    let presets = [Preset { number: 0, name: "Untitled".to_string() }, Preset { number: 1, name: "Pad".to_string() }];
+    assert_eq!(another_preset(&presets, Some(&presets[0])), Some(presets[1].clone()));
+    assert_eq!(another_preset(&presets[..1], Some(&presets[0])), None);
+}
+
+#[test]
+fn another_sound_counts_as_picked_only_if_the_state_moved_from_where_the_probe_left_it() {
+    let left_as = look(b"<sound>Lead</sound>", Vec::new());
+    assert_eq!(picked_another(&left_as, left_as.clone()), None);
+    let other = look(b"<sound>Pad</sound>", Vec::new());
+    assert_eq!(picked_another(&left_as, other.clone()), Some(other));
 }

@@ -68,21 +68,15 @@ fn closing_a_step_on_a_large_state_never_holds_up_its_render() {
 }
 
 #[test]
-fn taking_a_state_never_holds_up_its_render() {
-    let mut host = loaded(FAKE_HEAVY);
-    let Reply::State { state } = host.answer(Request::GetState) else { panic!("a state") };
-    let rendered = rendered_while(&mut host, |host| {
-        assert_eq!(host.answer(Request::SetState { state }), Reply::StateSet);
-    });
-    assert!(rendered.slices > 1, "only {} slices rendered", rendered.slices);
-    assert!(rendered.slowest < HEAVY_STATE_TAKES / 4, "a slice waited {:?}", rendered.slowest);
-}
-
-#[test]
-fn a_state_taken_beside_the_render_is_the_one_it_then_gives() {
+fn undoing_a_window_edit_never_holds_up_its_render() {
     let mut host = loaded(FAKE_HEAVY);
     let Reply::State { state: before } = host.answer(Request::GetState) else { panic!("a state") };
-    host.answer(Request::OpenWindow { title: "Heavy".to_string() });
-    assert_eq!(host.answer(Request::SetState { state: before.clone() }), Reply::StateSet);
+    assert_eq!(host.answer(Request::OpenWindow { title: "Heavy".to_string() }), Reply::WindowOpened);
+    assert_ne!(host.answer(Request::GetState), Reply::State { state: before.clone() }, "the window turned its knob");
+    let rendered = rendered_while(&mut host, |host| {
+        assert_eq!(host.answer(Request::SetState { state: before.clone() }), Reply::StateSet);
+    });
     assert_eq!(host.answer(Request::GetState), Reply::State { state: before });
+    assert!(rendered.slices > 1, "only {} slices rendered", rendered.slices);
+    assert!(rendered.slowest < HEAVY_STATE_TAKES / 4, "a slice waited {:?}", rendered.slowest);
 }

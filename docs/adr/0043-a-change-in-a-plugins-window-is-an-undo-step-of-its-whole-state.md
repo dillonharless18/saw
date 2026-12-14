@@ -49,18 +49,24 @@ let go.
 - **Undo of a window edit gives the running plugin its state,** rather than
   restarting it, so its window stays open. Only if the plugin's latency or
   tail then differs from what the engine was told is it restarted.
-- **The window and the state read run beside the plugin's render** (ticket
-  19, the user's word 2026-12-14: no gap is acceptable). The helper's render
-  thread locks only the plugin's sound. A plugin hands the host an
-  `Alongside` at load, which reads its whole state, builds its window and
-  hears its edits while it renders on, and since bugs 114 also gives it a
-  whole state. Audio Units give one: their state is
-  read and their view built on the helper's main thread while
-  `AudioUnitRender` runs on another. That this is safe for every Audio Unit
-  is not checked against Apple's documentation here; a test reads AUDelay's
-  state while it renders on another thread. A plugin with no `Alongside`
-  (most test fakes) is read under the render lock as before. Its latency and
-  tail are still read under that lock when a step closes, a brief hold.
+- **The window, the state read and setting a state run beside the plugin's
+  render** (ticket 19, the user's word 2026-12-14: no gap is acceptable;
+  setting a state since bugs 114). The helper's render thread locks only
+  the plugin's sound. A plugin hands the host an `Alongside` at load, which
+  reads its whole state, gives it a whole state (undo, redo), builds its
+  window and hears its edits while it renders on. Audio Units give one:
+  their state is read and set (`ClassInfo`) and their view built on the
+  helper's main thread while `AudioUnitRender` runs on another. That this
+  is safe for every Audio Unit is not checked against Apple's
+  documentation here. Setting a state is the stronger assumption: an Audio
+  Unit restoring a state may rebuild what its render uses (a sampler's
+  samples, an impulse response) and must guard that itself. That risk is
+  accepted, as hosts commonly restore a state from the main thread during
+  playback; tests read AUDelay's state and give it a changed state back
+  while it renders on another thread. A plugin with no `Alongside` (most
+  test fakes) is read and given its state under the render lock as before.
+  Its latency and tail are still read under that lock when a step closes,
+  a brief hold.
 
 ## Consequences
 
@@ -73,11 +79,9 @@ let go.
 - A plugin whose latency changes from its window is restarted, which
   closes its window.
 - A window is built beside the render, so opening one during playback
-  costs that track no slice. Setting a state (undo, redo) also runs
-  beside the render (bugs 114): an Audio Unit takes its `ClassInfo` on
-  the helper's main thread while it renders on, so a plugin slow to take
-  a state costs its track no slice either. A test gives AUDelay its state
-  while it renders on another thread. A reset still takes the render
-  lock, a brief hold.
+  costs that track no slice. Setting a state (undo, redo) also runs beside
+  the render for a plugin with an `Alongside`, Audio Units among them, so
+  one slow to take a state costs its track no slice either. A reset still
+  takes the render lock, a brief hold.
 - An edit still on its way when undo gives a plugin its state back is
   dropped: undo wins, and the plugin and the project agree.

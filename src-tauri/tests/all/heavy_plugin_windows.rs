@@ -87,9 +87,11 @@ fn closing_an_edit_step_on_a_large_state_during_playback_leaves_no_silent_slice(
 #[test]
 fn undoing_a_plugins_window_edit_during_playback_leaves_no_silent_slice() {
     let (mut helper, instrument) = in_a_helper_with(FAKE_HEAVY, Deadline::Fixed(DEADLINE));
-    let Reply::State { state } = helper.answer(&Request::GetState).expect("the helper answers") else { panic!("a state") };
-    let (played, reply) = played_while(instrument, || helper.answer(&Request::SetState { state }).expect("the helper answers"));
+    let Reply::State { state: before } = helper.answer(&Request::GetState).expect("the helper answers") else { panic!("a state") };
+    window_opened(&mut helper);
+    let (played, reply) = played_while(instrument, || helper.answer(&Request::SetState { state: before.clone() }).expect("the helper answers"));
     assert_eq!(reply, Reply::StateSet);
+    assert_eq!(helper.answer(&Request::GetState).expect("the helper answers"), Reply::State { state: before });
     assert!(played.slices > 1, "only {} slices played", played.slices);
     assert_eq!(played.silent, 0, "{} of {} slices were silent", played.silent, played.slices);
 }

@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+use saw_core::TrackHeads;
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Wry};
 
@@ -10,31 +10,6 @@ const VIEW_MENU_TITLE: &str = "View";
 const VIEW_MENU_POSITION_AFTER_EDIT: usize = 3;
 const SUBMENU_ID: &str = "trackHeads";
 const SUBMENU_TEXT: &str = "Track Heads";
-
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct TrackHeads {
-    #[serde(default = "shown")]
-    pub(crate) pan: bool,
-    #[serde(default = "shown")]
-    pub(crate) send: bool,
-    #[serde(default = "shown")]
-    pub(crate) notes_behind: bool,
-}
-
-const fn shown() -> bool {
-    true
-}
-
-impl TrackHeads {
-    pub(crate) const ALL_SHOWN: TrackHeads = TrackHeads { pan: true, send: true, notes_behind: true };
-}
-
-impl Default for TrackHeads {
-    fn default() -> Self {
-        TrackHeads::ALL_SHOWN
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Part {

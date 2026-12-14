@@ -1,13 +1,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_core::{ClickSound, ToolbarItem};
+use saw_core::{ClickSound, ToolbarItem, TrackHeads};
 use serde::{Deserialize, Deserializer, Serialize};
 use tauri::AppHandle;
 
 use crate::files;
 use crate::theme::Theme;
-use crate::track_heads::TrackHeads;
 
 const SETTINGS_FILE: &str = "settings.json";
 const ASKING_BY_DEFAULT: bool = true;

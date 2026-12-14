@@ -1,7 +1,7 @@
 use saw_core::{Command, NotesWrite, Project, ProjectSettings, Session, TimeSignature};
 
 fn session() -> Session {
-    Session::new(Project::empty(TimeSignature::new(4, 4)))
+    Session::new(Project::empty_with_track_named("Synth", TimeSignature::new(4, 4)))
 }
 
 fn add_a_quarter_note_by_hand(s: &mut Session, start_tick: u64) {

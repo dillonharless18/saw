@@ -22,7 +22,7 @@ struct Keys {
 }
 
 fn sixteen_bars() -> Project {
-    let mut project = Project::empty(TimeSignature::new(4, 4));
+    let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     project.apply(Command::SetLength { bars: BARS }).expect("an empty project can be lengthened");
     project
 }

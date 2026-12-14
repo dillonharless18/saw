@@ -16,7 +16,7 @@ struct Band {
 }
 
 fn a_synth_drums_and_vocals() -> Band {
-    let mut project = Project::empty(TimeSignature::new(4, 4));
+    let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     let synth = project.tracks()[0].id;
     let drums = project.add_track_playing("Drums", Sound::DrumKit);
     project.add_track_of_kind("Vocals", TrackKind::Audio);

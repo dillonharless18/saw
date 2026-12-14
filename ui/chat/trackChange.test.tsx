@@ -19,7 +19,7 @@ const trackCall = (id: string, input: object): ToolCall => ({
   name: "change_track",
   input: { operation: "add", track: null, name: null, sound: "none", ...input },
 });
-const addsABass: Script[] = [asks(trackCall("t1", { operation: "add", sound: "bass" })), says("I added a bass track.")];
+const addsABass: Script[] = [asks(trackCall("t1", { operation: "add", sound: "bass", name: "Bass" })), says("I added a bass track.")];
 const FIRST_STEP = 1;
 
 async function renderApp(scripts: Script[] = addsABass, bridge = createFakeBridge(project)) {
@@ -38,7 +38,7 @@ describe("a track Claude adds", () => {
 
     await askClaude(user, "I need a bass", "I added a bass track.");
 
-    expect(bridge.trackChanges).toEqual([{ type: "add", name: null, sound: "bass" }]);
+    expect(bridge.trackChanges).toEqual([{ type: "add", name: "Bass", sound: "bass" }]);
     expect(trackNames()).toEqual(["Synth", "Bass"]);
     const shown = await card();
     expect(within(shown).getByText('Added the track "Bass" (Bass)')).toBeTruthy();
@@ -325,7 +325,7 @@ describe("a track Claude deletes", () => {
 describe("a part asked for that there is no track for", () => {
   it("gets its track, and then its notes as a proposal on that track, in one reply", async () => {
     const addsThenWrites: Script[] = [
-      asks(trackCall("t1", { operation: "add", sound: "bass" })),
+      asks(trackCall("t1", { operation: "add", sound: "bass", name: "Bass" })),
       asks({
         id: "w1",
         name: "write_notes",
@@ -337,7 +337,7 @@ describe("a part asked for that there is no track for", () => {
 
     await askClaude(user, "give me a bassline", "I added a bass track and proposed a line on it.");
 
-    expect(bridge.trackChanges).toEqual([{ type: "add", name: null, sound: "bass" }]);
+    expect(bridge.trackChanges).toEqual([{ type: "add", name: "Bass", sound: "bass" }]);
     expect(bridge.writeCalls.map((write) => write.track)).toEqual(["Bass"]);
     expect(within(await card()).getByText('Added the track "Bass" (Bass)')).toBeTruthy();
     expect(await screen.findByRole("group", { name: "Proposed change" })).toBeTruthy();

@@ -12,7 +12,7 @@ struct Band {
 }
 
 fn strings_at_80() -> Band {
-    let mut project = Project::empty(TimeSignature::new(4, 4));
+    let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     let strings = project.add_track_playing("Strings", Sound::Synth);
     let mut session = Session::new(project);
     session.set_track_setting(strings, TrackSetting::Volume(0.8)).unwrap();
@@ -329,7 +329,7 @@ fn the_master_volumes_point_is_changed_with_track_given_as_empty() {
 
 #[test]
 fn in_6_8_a_point_is_at_one_of_six_eighth_note_beats() {
-    let mut project = Project::empty(TimeSignature::new(6, 8));
+    let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(6, 8));
     project.add_track_playing("Strings", Sound::Synth);
     let mut session = Session::new(project);
 

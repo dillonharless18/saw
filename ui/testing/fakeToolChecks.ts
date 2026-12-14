@@ -592,7 +592,7 @@ function changeTrack(fields: Fields, said: string): Checked<TrackChange> {
   if (!change) {
     return refusedQuoting(
       said,
-      "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or empty to have it named for its sound), " +
+      "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or empty to have it numbered by its place, \"Track 2\"), " +
         "duplicate with track (and name, or empty to have it named after the original), " +
         "rename with track and name, delete with track, " +
         "move with track and amount (the place to move it to among the tracks, from 1 at the top), set_sound with track and sound, " +

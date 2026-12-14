@@ -46,7 +46,7 @@ fn the_demo_is_an_eighth_note_arpeggio_over_a_held_root_a_minor_then_f_major_in_
 
 #[test]
 fn an_empty_project_has_one_synth_track_holding_one_empty_clip_as_long_as_the_project_from_its_start() {
-    let p = Project::empty(TimeSignature::new(3, 4));
+    let p = Project::empty_with_track_named("Synth", TimeSignature::new(3, 4));
 
     assert_eq!(p.tracks().len(), 1);
     assert_eq!(p.tracks()[0].sound(), Some(Sound::Synth));

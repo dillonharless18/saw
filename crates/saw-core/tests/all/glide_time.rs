@@ -12,7 +12,7 @@ struct Band {
 }
 
 fn a_bass_a_synth_a_kit_and_an_audio_track() -> Band {
-    let mut project = Project::empty(TimeSignature::new(4, 4));
+    let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     let synth = project.tracks()[0].id;
     let bass = project.add_track_playing("Bass", Sound::Bass);
     let drums = project.add_track_playing("Drums", Sound::DrumKit);
@@ -147,7 +147,7 @@ fn claudes_glide_time_is_refused_in_words_where_a_hand_one_is() {
 
 #[test]
 fn a_sub_bass_tracks_glide_time_is_set_by_hand_and_by_claude() {
-    let mut project = Project::empty(TimeSignature::new(4, 4));
+    let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     let sub = project.add_track_playing("Boom", Sound::SubBass);
     let mut s = Session::new(project);
 

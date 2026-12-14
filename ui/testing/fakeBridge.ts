@@ -490,6 +490,11 @@ const addedTrack = (id: number, name: string, sound: Sound): TrackView =>
 
 const nextId = (ids: number[]) => Math.max(0, ...ids) + 1;
 
+const numberedTrackName = (tracks: readonly TrackView[]) => {
+  const free = (place: number): string => (tracks.some(named(`Track ${place}`)) ? free(place + 1) : `Track ${place}`);
+  return free(tracks.length + 1);
+};
+
 const notesCounted = (count: number) => `${count} ${count === 1 ? "note" : "notes"}`;
 
 function trackNamedOrRefused(tracks: readonly TrackView[], name: string): TrackView {
@@ -500,7 +505,7 @@ function trackNamedOrRefused(tracks: readonly TrackView[], name: string): TrackV
 
 const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: Extract<TrackChange, { type: T }>) => TracksChanged } = {
   add: ({ tracks, notes }, change) => {
-    const name = change.name ?? soundName(change.sound);
+    const name = change.name ?? numberedTrackName(tracks);
     const added = addedTrack(nextId(tracks.map((t) => t.id)), name, change.sound);
     return { tracks: [...tracks, added], notes, line: `Added the track "${name}" (${soundName(change.sound)})` };
   },

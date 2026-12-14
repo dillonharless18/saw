@@ -5,7 +5,7 @@ const SYNTH: usize = 0;
 const BAR: u64 = 3840;
 
 fn a_project() -> (Project, TrackId) {
-    let project = Project::empty(TimeSignature::new(4, 4));
+    let project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     let synth = project.tracks()[SYNTH].id;
     (project, synth)
 }

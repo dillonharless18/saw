@@ -36,7 +36,7 @@ fn a_saved_song(test: &str) -> Importing {
     let scratch = scratch(test);
     let (folder, outside) = (scratch.join("Song.saw"), scratch.join("Desktop"));
     std::fs::create_dir_all(&outside).unwrap();
-    let mut project = Project::empty(TimeSignature::new(4, 4));
+    let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     project.apply(Command::SetLength { bars: 4 }).unwrap();
     let (state, processor) = app_state_on_an_engine(Session::new(project), DEVICE_RATE);
     save_in(&state, folder.clone()).unwrap();
@@ -151,7 +151,7 @@ fn an_import_saved_and_opened_again_plays_from_the_projects_own_folder() {
     save_in(&importing.state, importing.folder.clone()).unwrap();
     std::fs::remove_file(&chosen).unwrap();
 
-    let (state, processor) = app_state_on_an_engine(Session::new(Project::empty(TimeSignature::new(4, 4))), DEVICE_RATE);
+    let (state, processor) = app_state_on_an_engine(Session::new(Project::empty_with_track_named("Synth", TimeSignature::new(4, 4))), DEVICE_RATE);
     replace_with_opened(&state, storage::open(&importing.folder).unwrap(), &importing.folder).unwrap();
     let mut reopened = Importing { state, processor, ..importing };
 

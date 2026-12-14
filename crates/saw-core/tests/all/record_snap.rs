@@ -9,7 +9,7 @@ const BARS: u32 = 4;
 const PROJECT_END: u64 = BARS as u64 * BAR;
 
 fn keys_on_four_bars() -> (Session, TrackId) {
-    let mut project = Project::empty(TimeSignature::new(4, 4));
+    let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     project.apply(Command::SetLength { bars: BARS }).expect("an empty project can be lengthened");
     let track = project.add_track("Keys");
     let clip = project.add_clip(Clip::midi(PROJECT_END, vec![]));
@@ -80,7 +80,7 @@ fn a_start_whose_nearest_step_is_the_project_end_goes_to_the_step_before_it() {
 
 #[test]
 fn a_note_snapped_onto_a_looped_clips_repeat_is_judged_where_it_lands_and_left_out() {
-    let mut project = Project::empty(TimeSignature::new(4, 4));
+    let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     project.apply(Command::SetLength { bars: BARS }).expect("an empty project can be lengthened");
     let track = project.add_track("Keys");
     let clip = project.add_clip(Clip::midi(BAR, vec![]));

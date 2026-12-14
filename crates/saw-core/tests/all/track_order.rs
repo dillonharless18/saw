@@ -4,7 +4,7 @@ use common::{C4, SIXTEENTH, track_names};
 use saw_core::{Command, CommandError, History, NotesWrite, Project, Session, Sound, TimeSignature, TrackChange, TrackChangeError, TrackId, TrackKind};
 
 fn four_tracks() -> Project {
-    let mut p = Project::empty(TimeSignature::new(4, 4));
+    let mut p = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     for name in ["Bass", "Keys", "Pad"] {
         p.apply(Command::AddTrack { name: name.to_string(), kind: TrackKind::Instrument(Sound::Synth) }).unwrap();
     }

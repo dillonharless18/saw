@@ -85,7 +85,7 @@ fn each_transform_records_its_kind_of_change() {
 
 #[test]
 fn a_pad_shift_on_a_kit_is_another_pad_not_a_transposition() {
-    let mut s = Session::new(saw_core::Project::empty(saw_core::TimeSignature::new(4, 4)));
+    let mut s = Session::new(saw_core::Project::empty_with_track_named("Synth", saw_core::TimeSignature::new(4, 4)));
     s.edit(vec![Command::AddTrack { name: "Drums".to_string(), kind: TrackKind::Instrument(Sound::DrumKit) }]).unwrap();
     let drums = s.project().tracks()[1].id;
     s.edit(vec![add_sixteenth(drums, Pad::Kick.pitch(), 0), add_sixteenth(drums, Pad::Kick.pitch(), QUARTER)]).unwrap();

@@ -12,7 +12,7 @@ struct Band {
 }
 
 fn a_flute_a_kit_and_an_audio_track() -> Band {
-    let mut project = Project::empty(TimeSignature::new(4, 4));
+    let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     let flute = project.add_track_playing("Flute", Sound::Flute);
     let drums = project.add_track_playing("Drums", Sound::DrumKit);
     let mut session = Session::new(project);
@@ -50,7 +50,7 @@ fn a_track_starts_with_its_sounds_settings_and_a_kit_and_an_audio_track_have_non
 #[test]
 fn every_sound_but_the_kit_has_settings_within_their_bounds() {
     for sound in SOUNDS {
-        let mut project = Project::empty(TimeSignature::new(4, 4));
+        let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
         let track = project.add_track_playing("Track", sound);
         let mut s = Session::new(project);
         let defaults = sound.default_settings();

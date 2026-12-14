@@ -223,8 +223,8 @@ fn claude_adds_an_audio_track_with_the_sound_word_audio() {
 
     let added = s.change_track(TrackChange::Add { name: None, sound: "audio" }).unwrap();
 
-    assert_eq!(added.changes, ["Added the track \"Audio\" (an audio track)"]);
-    let audio = track_named(&s, "Audio");
+    assert_eq!(added.changes, ["Added the track \"Track 2\" (an audio track)"]);
+    let audio = track_named(&s, "Track 2");
     assert_eq!(kind_of(s.project(), audio), TrackKind::Audio);
     assert_eq!(clips_on(s.project(), audio), 0);
 }

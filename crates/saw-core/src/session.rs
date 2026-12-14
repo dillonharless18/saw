@@ -2159,7 +2159,7 @@ impl Session {
 
     fn adding_track(&self, name: Option<&str>, word: &str) -> Result<CardedStep, TrackChangeError> {
         let kind = kind_called(word)?;
-        let name = name.map_or_else(|| self.project.name_for_added_track(kind), |name| track_name(name.trim()));
+        let name = name.map_or_else(|| self.project.name_for_added_track(), |name| track_name(name.trim()));
         let card = format!("Added the track {} ({})", quoted_name(&name), kind_on_a_card(kind));
         Ok(CardedStep {
             command: Command::AddTrack { name, kind },
@@ -3275,7 +3275,7 @@ mod tests {
     const C4: Note = Note { pitch: 60, start_tick: 0, duration_ticks: PPQ, velocity: 100 };
 
     fn a_project_with_c4_at_the_start() -> (Project, NoteRef) {
-        let mut project = Project::empty(TimeSignature::new(4, 4));
+        let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
         let track = project.tracks()[0].id;
         let Note { pitch, start_tick, duration_ticks, velocity } = C4;
         let c4 = project.apply(Command::AddNote { track, pitch, start_tick, duration_ticks, velocity }).unwrap()[0];
@@ -3454,7 +3454,7 @@ mod tests {
     }
 
     fn a_proposal_whose_note_was_deleted_under_it(variation: Option<&'static str>) -> NoLongerApplies {
-        let mut project = Project::empty(TimeSignature::new(4, 4));
+        let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
         let track = project.tracks()[0].id;
         let gone = project.apply(Command::AddNote { track, pitch: 60, start_tick: 0, duration_ticks: PPQ, velocity: 100 }).unwrap()[0];
         let mut session = Session::new(project);

@@ -2288,7 +2288,7 @@ mod tests {
     }
 
     fn a_kit_a_bass_and_a_take_each_with_a_clip() -> Saved {
-        let mut project = Project::empty(TimeSignature::new(4, 4));
+        let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
         let hit = |pitch, start_tick| Note::new(pitch, start_tick, 240, 100);
         let kit = project.add_track_playing("Drums", Sound::DrumKit);
         let drums = project.add_clip(Clip::midi(ONE_BAR, vec![hit(Pad::Kick.pitch(), 0), hit(Pad::Snare.pitch(), 480), hit(Pad::Kick.pitch(), ONE_BAR + 240)]));
@@ -2319,7 +2319,7 @@ mod tests {
     }
 
     fn opened_from_a_kit_clip_of(pitches: &[u8], pad_at: PadAt) -> Result<Vec<u8>, String> {
-        let mut project = Project::empty(TimeSignature::new(4, 4));
+        let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
         let kit = project.add_track_playing("Drums", Sound::DrumKit);
         let clip = project.add_clip(Clip::midi(ONE_BAR, pitches.iter().map(|&pitch| Note::new(pitch, 0, 240, 100)).collect()));
         project.place_clip(kit, clip, 0);

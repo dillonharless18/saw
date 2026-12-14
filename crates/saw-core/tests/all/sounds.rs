@@ -47,7 +47,7 @@ fn a_project_starts_with_a_synth_track_and_a_drum_track_can_be_added() {
 }
 
 #[test]
-fn a_new_track_is_named_for_its_sound() {
+fn each_sound_has_a_name_and_a_name_taken_is_numbered_past() {
     assert_eq!(Sound::Synth.track_name(), "Synth");
     assert_eq!(Sound::DrumKit.track_name(), "Drums");
 

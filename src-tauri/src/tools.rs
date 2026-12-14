@@ -1485,16 +1485,16 @@ mod tests {
         let add = track_change(r#"{"type":"add","name":null,"sound":"audio"}"#);
 
         let (summary, _) = track_changed(&mut session, &add, &PluginsFound::default()).unwrap();
-        let written = notes_written(&mut session, &notes_write("Audio", 1, "1.1.000 C4 1/4 v100", None, None));
+        let written = notes_written(&mut session, &notes_write("Track 2", 1, "1.1.000 C4 1/4 v100", None, None));
 
         assert_eq!(
             summary,
-            "Done: Added the track \"Audio\" (an audio track). It took effect at once; the user sees it in the chat and can \
+            "Done: Added the track \"Track 2\" (an audio track). It took effect at once; the user sees it in the chat and can \
              undo it. It is an audio track: it holds no notes and stays empty until audio is imported, so write no notes on it."
         );
         assert_eq!(
             written,
-            Err("nothing was written: \"Audio\" is an audio track: it holds no notes, so it stays empty until audio is \
+            Err("nothing was written: \"Track 2\" is an audio track: it holds no notes, so it stays empty until audio is \
                  imported; write the notes on another track, or add one"
                 .to_string())
         );
@@ -1513,7 +1513,7 @@ mod tests {
 
     fn track_changed_over_an_open_proposal(change: &str) -> (u32, String) {
         let mut session = demo_session();
-        session.change_track(TrackChange::Add { name: None, sound: "bass" }).unwrap();
+        session.change_track(TrackChange::Add { name: Some("Bass"), sound: "bass" }).unwrap();
         let open = rewrite_bar_1(&mut session);
         (open, track_changed(&mut session, &track_change(change), &PluginsFound::default()).unwrap().0)
     }
@@ -1917,7 +1917,7 @@ mod tests {
     #[test]
     fn a_write_joining_another_tracks_proposal_names_every_track_the_variation_changes() {
         let mut session = demo_session();
-        session.change_track(TrackChange::Add { name: None, sound: "bass" }).unwrap();
+        session.change_track(TrackChange::Add { name: Some("Bass"), sound: "bass" }).unwrap();
         notes_written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, None, None)).unwrap();
         let id = session.proposal().unwrap().id;
         assert_eq!(

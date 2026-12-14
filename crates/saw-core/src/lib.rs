@@ -198,6 +198,12 @@ pub(crate) fn first_free_track_name(start: &str, ending: &str, taken: impl Fn(&s
         .expect("there are more numbers than tracks")
 }
 
+const NUMBERED_TRACK_WORD: &str = "Track";
+
+fn numbered_track_name(place: usize, taken: impl Fn(&str) -> bool) -> String {
+    (place..).map(|n| format!("{NUMBERED_TRACK_WORD} {n}")).find(|name| !taken(name)).expect("there are more numbers than tracks")
+}
+
 impl Clip {
     pub fn midi(length_ticks: u64, notes: Vec<Note>) -> Self {
         let notes: Vec<(NoteId, Note)> = notes
@@ -777,8 +783,8 @@ impl Project {
         self.next_free_track_name(kind, "")
     }
 
-    pub fn name_for_added_track(&self, kind: TrackKind) -> String {
-        self.next_track_name(kind.track_name())
+    pub fn name_for_added_track(&self) -> String {
+        numbered_track_name(self.tracks.len() + 1, |name| self.tracks.iter().any(|t| t.name == name))
     }
 
     pub fn next_copy_name(&self, of: &str) -> String {

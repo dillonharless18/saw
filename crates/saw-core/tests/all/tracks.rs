@@ -7,7 +7,7 @@ use saw_core::{
 };
 
 fn empty() -> Project {
-    Project::empty(TimeSignature::new(4, 4))
+    Project::empty_with_track_named("Synth", TimeSignature::new(4, 4))
 }
 
 fn add(name: &str) -> Command {
@@ -109,6 +109,38 @@ fn a_name_is_kept_without_the_space_around_it() {
     let mut p = empty();
     p.apply(add("  Bass ")).unwrap();
     assert_eq!(track_names(&p), ["Synth", "Bass"]);
+}
+
+#[test]
+fn a_new_project_s_first_track_is_track_1_with_its_clip_named_alike() {
+    let p = Project::empty(TimeSignature::new(4, 4));
+
+    assert_eq!(track_names(&p), ["Track 1"]);
+    assert_eq!(p.tracks()[0].sound(), Some(Sound::Synth));
+    assert_eq!(clip_names(&p), [["Track 1"]]);
+}
+
+#[test]
+fn a_project_saved_with_tracks_named_after_their_sounds_opens_with_those_names() {
+    let mut old = Project::new(120.0, TimeSignature::new(4, 4));
+    old.add_track_playing("Synth", Sound::Synth);
+    old.add_track_playing("Drums", Sound::DrumKit);
+
+    let opened = Project::from_file_text(&old.to_file_text()).unwrap();
+
+    assert_eq!(track_names(&opened), ["Synth", "Drums"]);
+}
+
+#[test]
+fn an_added_track_s_name_is_its_place_stepping_past_a_name_taken() {
+    let mut p = empty();
+    assert_eq!(p.name_for_added_track(), "Track 2");
+
+    p.apply(add("Track 3")).unwrap();
+    assert_eq!(p.name_for_added_track(), "Track 4");
+
+    p.apply(Command::RenameTrack { track: p.tracks()[0].id, name: "Track 4".to_string() }).unwrap();
+    assert_eq!(p.name_for_added_track(), "Track 5");
 }
 
 #[test]
@@ -334,14 +366,14 @@ fn the_model_adds_a_track_with_a_name_and_a_sound_as_one_undo_step() {
 }
 
 #[test]
-fn a_track_added_without_a_name_is_named_for_its_sound() {
+fn a_track_added_without_a_name_is_numbered_by_its_place_and_not_named_after_its_sound() {
     let mut s = just_synth();
 
     s.change_track(TrackChange::Add { name: None, sound: "drums" }).unwrap();
     let again = s.change_track(TrackChange::Add { name: None, sound: "drums" }).unwrap();
 
-    assert_eq!(track_names(s.project()), ["Synth", "Drums", "Drums 2"]);
-    assert_eq!(again.changes, ["Added the track \"Drums 2\" (Drums)"]);
+    assert_eq!(track_names(s.project()), ["Synth", "Track 2", "Track 3"]);
+    assert_eq!(again.changes, ["Added the track \"Track 3\" (Drums)"]);
 }
 
 #[test]
@@ -480,7 +512,7 @@ fn a_change_to_the_tracks_names_the_open_proposal_it_set_aside_and_a_rename_sets
     assert!(s.proposal().is_none());
 
     proposed(&mut s);
-    let renamed = s.change_track(TrackChange::Rename { track: "Bass", name: "Low end" }).unwrap();
+    let renamed = s.change_track(TrackChange::Rename { track: "Track 2", name: "Low end" }).unwrap();
     assert_eq!(renamed.proposal_set_aside, None);
     assert!(s.proposal().is_some());
 }

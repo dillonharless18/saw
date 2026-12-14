@@ -13,7 +13,7 @@ struct Song {
 }
 
 fn a_song_with(points: &[(u64, f32)]) -> Song {
-    let mut song = Song { session: Session::new(Project::empty(TimeSignature::new(4, 4))) };
+    let mut song = Song { session: Session::new(Project::empty_with_track_named("Synth", TimeSignature::new(4, 4))) };
     let points = points.iter().map(|&(tick, value)| AutomationPoint::straight(tick, value)).collect();
     song.session.edit(vec![Command::EditCurve { of: MASTER, edit: CurveEdit::Restore { points } }]).unwrap();
     song

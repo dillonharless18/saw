@@ -8,7 +8,7 @@ struct Band {
 }
 
 fn strings_at_80() -> Band {
-    let mut project = Project::empty(TimeSignature::new(4, 4));
+    let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     let strings = project.add_track_playing("Strings", Sound::Synth);
     let mut session = Session::new(project);
     session.set_track_setting(strings, TrackSetting::Volume(0.8)).unwrap();

@@ -85,7 +85,7 @@ fn there_is_no_key_on_a_note_or_a_scale_that_does_not_exist() {
 
 #[test]
 fn a_project_starts_with_no_key_and_takes_and_drops_one() {
-    for mut p in [Project::empty(TimeSignature::new(4, 4)), Project::demo()] {
+    for mut p in [Project::empty_with_track_named("Synth", TimeSignature::new(4, 4)), Project::demo()] {
         assert_eq!(p.key(), None);
 
         p.apply(set(A, "minor")).unwrap();

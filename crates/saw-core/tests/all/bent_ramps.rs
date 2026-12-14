@@ -21,7 +21,7 @@ fn moved(from_tick: u64, tick: u64, value: f32) -> Command {
 }
 
 fn a_session(commands: Vec<Command>) -> Session {
-    let mut session = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut session = Session::new(Project::empty_with_track_named("Synth", TimeSignature::new(4, 4)));
     for command in commands {
         session.edit(vec![command]).unwrap();
     }

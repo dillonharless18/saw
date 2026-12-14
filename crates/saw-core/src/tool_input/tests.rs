@@ -375,7 +375,7 @@ fn change_track_refuses_an_operation_it_does_not_know_or_one_without_its_track()
 fn change_track_refuses_an_operation_without_what_it_acts_on() {
     assert_eq!(
         refusal("change_track", json!({ "operation": "set_glide", "track": "Bass", "amount": 1001 })),
-        "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or empty to have it named for its sound), \
+        "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or empty to have it numbered by its place, \"Track 2\"), \
 duplicate with track (and name, or empty to have it named after the original), rename with track and name, delete with track, \
 move with track and amount (the place to move it to among the tracks, from 1 at the top), set_sound with track and sound, \
 set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to 1000), \

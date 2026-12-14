@@ -20,7 +20,7 @@ struct Song {
 }
 
 fn a_song() -> Song {
-    let project = Project::empty(TimeSignature::new(4, 4));
+    let project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     let synth = project.tracks()[0].id;
     Song { session: Session::new(project), synth }
 }

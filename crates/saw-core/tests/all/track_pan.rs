@@ -13,7 +13,7 @@ struct Band {
 }
 
 fn a_synth_and_hats() -> Band {
-    let mut project = Project::empty(TimeSignature::new(4, 4));
+    let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     let synth = project.tracks()[0].id;
     let hats = project.add_track_playing("Hats", Sound::DrumKit);
     Band { session: Session::new(project), synth, hats }

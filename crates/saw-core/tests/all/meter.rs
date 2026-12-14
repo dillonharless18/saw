@@ -4,21 +4,21 @@ const QUARTER: u64 = 960;
 const EIGHTH: u64 = 480;
 
 fn three_four() -> Project {
-    Project::empty(TimeSignature::new(3, 4))
+    Project::empty_with_track_named("Synth", TimeSignature::new(3, 4))
 }
 
 fn six_eight() -> Project {
-    Project::empty(TimeSignature::new(6, 8))
+    Project::empty_with_track_named("Synth", TimeSignature::new(6, 8))
 }
 
 #[test]
-fn a_new_project_is_empty_four_bars_at_120_with_one_synth_track() {
+fn a_new_project_is_empty_four_bars_at_120_with_one_synth_track_called_track_1() {
     let p = Project::empty(TimeSignature::new(4, 4));
     assert_eq!((p.length_bars(), p.tempo_bpm()), (4, 120.0));
     assert_eq!(p.loop_range(), (0, p.length_ticks()));
     assert!(p.timeline_notes().is_empty());
     let names: Vec<&str> = p.tracks().iter().map(|t| t.name.as_str()).collect();
-    assert_eq!(names, ["Synth"]);
+    assert_eq!(names, ["Track 1"]);
 }
 
 #[test]
@@ -101,7 +101,7 @@ fn the_facts_claude_is_given_name_the_meter_and_what_a_beat_is() {
 #[test]
 fn a_beat_of_a_half_or_a_sixteenth_note_is_named_for_claude_too() {
     let in_meter = |numerator, denominator| {
-        Session::new(Project::empty(TimeSignature::new(numerator, denominator))).chat_context(&[], None)
+        Session::new(Project::empty_with_track_named("Synth", TimeSignature::new(numerator, denominator))).chat_context(&[], None)
     };
     let text = in_meter(2, 2);
     assert!(

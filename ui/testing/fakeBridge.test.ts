@@ -250,22 +250,24 @@ describe("the fake bridge's transformNotes", () => {
 });
 
 describe("the fake bridge's respondTrackChange", () => {
-  it("adds a track with the next id, named for its sound unless named, as the next step", () => {
+  it("adds a track with the next id, numbered by its place unless named, as the next step", () => {
     const fake = createFakeBridge(twoTracks);
 
     const named = fake.respondTrackChange({ type: "add", name: "Lead line", sound: "lead" });
     const unnamed = fake.respondTrackChange({ type: "add", name: null, sound: "sub-bass" });
-    const unknown = fake.respondTrackChange({ type: "add", name: null, sound: "kazoo" });
+    const unknown = fake.respondTrackChange({ type: "add", name: "kazoo", sound: "kazoo" });
+    const fourth = fake.respondTrackChange({ type: "add", name: null, sound: "drums" });
 
     expect(named.changes).toEqual(['Added the track "Lead line" (Lead)']);
     expect(named.summary).toBe('Done: Added the track "Lead line" (Lead).');
-    expect(unnamed.changes).toEqual(['Added the track "Sub bass" (Sub bass)']);
+    expect(unnamed.changes).toEqual(['Added the track "Track 4" (Sub bass)']);
     expect(unknown.changes).toEqual(['Added the track "kazoo" (kazoo)']);
     expect(unknown.project.tracks.slice(2)).toEqual([
       track(3, "Lead line", { sound: "lead" }),
-      track(4, "Sub bass", { sound: "sub-bass" }),
+      track(4, "Track 4", { sound: "sub-bass" }),
       track(5, "kazoo", { sound: "kazoo" }),
     ]);
+    expect(fourth.changes).toEqual(['Added the track "Track 6" (Drums)']);
     expect([named.step, unnamed.step, unknown.step]).toEqual([1, 2, 3]);
     expect(unknown.project.doneSteps).toEqual([1, 2, 3]);
     expect(unknown.project.redoStep).toBeNull();

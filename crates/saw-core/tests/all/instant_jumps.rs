@@ -21,7 +21,7 @@ struct Song {
 }
 
 fn a_song() -> Song {
-    let project = Project::empty(TimeSignature::new(4, 4));
+    let project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     let synth = project.tracks()[0].id;
     Song { session: Session::new(project), synth }
 }
@@ -213,7 +213,7 @@ fn a_drop_onto_a_point_that_isnt_there_is_refused_and_changes_nothing() {
 
 #[test]
 fn a_jump_is_saved_as_two_points_at_one_tick_and_reopens_the_same() {
-    let mut project = Project::empty(TimeSignature::new(4, 4));
+    let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     project.apply(add(MASTER, BAR_5, 0.0)).unwrap();
     project.apply(add(MASTER, BAR_5, 100.0)).unwrap();
 

@@ -10,7 +10,7 @@ struct Band {
 }
 
 fn a_synth_and_snare() -> Band {
-    let mut project = Project::empty(TimeSignature::new(4, 4));
+    let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     let synth = project.tracks()[0].id;
     let snare = project.add_track_playing("Snare", Sound::DrumKit);
     Band { session: Session::new(project), synth, snare }

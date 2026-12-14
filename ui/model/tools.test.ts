@@ -807,7 +807,7 @@ describe("the change_track tool", () => {
   const call = (changed: object) => ({ operation: "add", track: null, name: null, sound: "none", ...changed });
   const tool = (bridge = createFakeBridge()) => ({ bridge, run: changeTrackTool(bridge, () => {}, SOUNDS).run });
 
-  it("adds a track with the sound the model names, called what it says or named for its sound", async () => {
+  it("adds a track with the sound the model names, called what it says or left to be numbered", async () => {
     const { bridge, run } = tool();
 
     await run(call({ operation: "add", sound: "bass", name: " Low end " }));
@@ -817,6 +817,17 @@ describe("the change_track tool", () => {
       { type: "add", name: "Low end", sound: "bass" },
       { type: "add", name: null, sound: "drums" },
     ]);
+  });
+
+  it("tells the model to name an added track after its part's role, never its sound, and of the number it gets otherwise", () => {
+    const { inputSchema } = changeTrackTool(createFakeBridge(), () => {}, SOUNDS).spec;
+    const said = JSON.stringify(inputSchema);
+
+    expect(said).toContain('For add: the part\'s role (\\"Lead\\", \\"Bass\\", \\"Drums\\"), never the name of its sound');
+    expect(said).toContain('numbered by its place (\\"Track 2\\")');
+    expect(said).not.toContain("named for its sound");
+    expect(SYSTEM_PROMPT).toContain("Name a track you add after its part's role in the music");
+    expect(SYSTEM_PROMPT).toContain("never after the sound it plays");
   });
 
   it("adds an audio track with the sound \"audio\", which the model is offered among the sounds", async () => {
@@ -860,7 +871,7 @@ describe("the change_track tool", () => {
     const bridge = createFakeBridge();
     const applied: string[][] = [];
     const result = await changeTrackTool(bridge, ({ changes }) => applied.push(changes), SOUNDS).run(
-      call({ operation: "add", sound: "bass" }),
+      call({ operation: "add", sound: "bass", name: "Bass" }),
     );
 
     expect(applied).toEqual([['Added the track "Bass" (Bass)']]);

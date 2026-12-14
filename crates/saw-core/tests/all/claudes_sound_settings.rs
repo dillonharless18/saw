@@ -12,7 +12,7 @@ struct Band {
 }
 
 fn a_flute_bass_drums_and_vocals() -> Band {
-    let mut project = Project::empty(TimeSignature::new(4, 4));
+    let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     let flute = project.add_track_playing("Flute", Sound::Flute);
     project.add_track_playing("Bass", Sound::Bass);
     project.add_track_playing("Drums", Sound::DrumKit);

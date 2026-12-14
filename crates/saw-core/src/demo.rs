@@ -53,8 +53,13 @@ impl Project {
     }
 
     pub fn empty(time_signature: TimeSignature) -> Project {
+        let name = Project::new(DEFAULT_TEMPO, time_signature).name_for_added_track();
+        Project::empty_with_track_named(&name, time_signature)
+    }
+
+    pub fn empty_with_track_named(name: &str, time_signature: TimeSignature) -> Project {
         let mut p = Project::new(DEFAULT_TEMPO, time_signature);
-        p.add_track_holding(SYNTH_TRACK_NAME, Sound::Synth, Clip::midi(p.length_ticks(), Vec::new()));
+        p.add_track_holding(name, Sound::Synth, Clip::midi(p.length_ticks(), Vec::new()));
         p
     }
 

@@ -14,7 +14,7 @@ struct Band {
 }
 
 fn a_synth_and_vocals() -> Band {
-    let mut project = Project::empty(TimeSignature::new(4, 4));
+    let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     let synth = project.tracks()[0].id;
     let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
     Band { session: Session::new(project), synth, vocals }

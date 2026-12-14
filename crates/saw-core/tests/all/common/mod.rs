@@ -160,7 +160,7 @@ pub fn track_in(file: &mut Value, track: TrackId) -> &mut Value {
 }
 
 pub fn new_session() -> Session {
-    Session::new(Project::empty(TimeSignature::new(4, 4)))
+    Session::new(Project::empty_with_track_named("Synth", TimeSignature::new(4, 4)))
 }
 
 pub fn refused_changing_nothing(s: &mut Session, commands: Vec<Command>) -> String {

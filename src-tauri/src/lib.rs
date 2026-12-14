@@ -1275,7 +1275,7 @@ fn add_track(state: tauri::State<'_, AppState>, sound: String) -> Result<EditRes
 }
 
 fn track_added(project: &Project, kind: TrackKind) -> Command {
-    let name = project.name_for_added_track(kind);
+    let name = project.name_for_added_track();
     Command::AddTrack { name, kind }
 }
 
@@ -2818,17 +2818,27 @@ mod tests {
     }
 
     #[test]
-    fn an_audio_track_added_by_hand_is_named_audio_and_the_page_is_told_its_sound_is_audio() {
+    fn an_audio_track_added_by_hand_is_numbered_by_its_place_and_the_page_is_told_its_sound_is_audio() {
         let mut session = demo_session();
 
         let step = hand_step_read(session.project(), r#"{"type":"addTrack","sound":"audio"}"#);
-        assert_eq!(step, Ok(HandStep::Edit(vec![Command::AddTrack { name: "Audio".to_string(), kind: TrackKind::Audio }])));
+        assert_eq!(step, Ok(HandStep::Edit(vec![Command::AddTrack { name: "Track 2".to_string(), kind: TrackKind::Audio }])));
         session.edit(vec![track_added(session.project(), TrackKind::Audio)]).unwrap();
 
         let project = page_json(ProjectView::of(&session));
         let audio = &project["tracks"][1];
-        assert_eq!((&audio["name"], &audio["sound"]), (&serde_json::json!("Audio"), &serde_json::json!("audio")));
+        assert_eq!((&audio["name"], &audio["sound"]), (&serde_json::json!("Track 2"), &serde_json::json!("audio")));
         assert_eq!(audio["clips"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn a_track_added_by_hand_is_numbered_by_its_place_and_not_named_after_its_sound() {
+        let mut session = Session::new(launch_project());
+
+        session.edit(vec![track_added(session.project(), TrackKind::Instrument(Sound::DrumKit))]).unwrap();
+
+        let names: Vec<&str> = session.project().tracks().iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(names, ["Track 1", "Track 2"]);
     }
 
     #[test]
@@ -2958,6 +2968,6 @@ mod tests {
         session.change_track(TrackChange::Add { name: None, sound: "bass" }).unwrap();
         let project = page_json(ProjectView::of(&session));
         assert_eq!(project["trackId"], project["tracks"][0]["id"]);
-        assert_eq!(project["tracks"][1]["name"], "Bass");
+        assert_eq!(project["tracks"][1]["name"], "Track 2");
     }
 }

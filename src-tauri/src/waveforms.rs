@@ -92,7 +92,7 @@ mod tests {
     const A_BEAT_OF_THE_TAKE_AT_120_BPM: u64 = 22_050;
 
     fn with_a_take(trimmed_frames: u64) -> Project {
-        let mut project = Project::empty(TimeSignature::new(4, 4));
+        let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
         project.apply(Command::SetLength { bars: 4 }).unwrap();
         let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
         let bar = project.time_signature().ticks_per_bar();

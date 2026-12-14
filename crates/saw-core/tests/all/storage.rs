@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 const NEWEST_PROJECT_VERSION: u64 = 9;
 
 fn busy_project() -> Project {
-    let mut p = Project::empty(TimeSignature::new(6, 8));
+    let mut p = Project::empty_with_track_named("Synth", TimeSignature::new(6, 8));
     let synth = p.tracks()[0].id;
     let bar = p.time_signature().ticks_per_bar();
     let note = |pitch, start_tick| Command::AddNote { track: synth, pitch, start_tick, duration_ticks: EIGHTH, velocity: 96 };
@@ -149,7 +149,7 @@ fn a_file_without_the_reverbs_size_and_mix_opens_at_50_and_50_and_they_are_not_w
 
 #[test]
 fn the_cycle_is_saved_and_opened_under_the_files_old_key_loop() {
-    let mut p = Project::empty(TimeSignature::new(4, 4));
+    let mut p = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     p.apply(Command::SetLength { bars: 4 }).unwrap();
     p.apply(Command::SetLoop { start_tick: BAR, end_tick: 3 * BAR }).unwrap();
 
@@ -380,7 +380,7 @@ fn project_with_a_hit_on_every_pad() -> Project {
 
 #[test]
 fn clip_names_are_saved_and_come_back_even_names_that_repeat() {
-    let mut p = Project::empty(TimeSignature::new(4, 4));
+    let mut p = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     p.apply(Command::SetLength { bars: 8 }).unwrap();
     let bass = p.add_track("Bass");
     for (name, bar) in [("Verse", 0), ("Chorus", 2), ("Verse", 4)] {
@@ -1944,7 +1944,7 @@ fn a_file_of_two_tracks_whose_names_are_the_same_once_cut_opens_with_the_later_o
 
 
 fn with_a_clip_trimmed_by_a_bar() -> (Project, TrackId) {
-    let mut p = Project::empty(TimeSignature::new(4, 4));
+    let mut p = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     p.apply(Command::SetLength { bars: 8 }).unwrap();
     let keys = p.add_track("Keys");
     let verse = p.add_clip(Clip::midi(2 * BAR, vec![Note::new(C4, 0, EIGHTH, 90)]).named("Verse"));

@@ -307,9 +307,9 @@ fn the_track_list_gives_each_clip_by_its_name_and_bars_before_the_notes_counted(
 
 #[test]
 fn a_track_with_one_clip_over_the_whole_project_says_one_clip_every_bar() {
-    assert_eq!(track_lines(Project::empty(TimeSignature::new(4, 4))), ["\"Synth\" (a synth): one clip, \"Synth\" every bar; no notes"]);
+    assert_eq!(track_lines(Project::empty_with_track_named("Synth", TimeSignature::new(4, 4))), ["\"Synth\" (a synth): one clip, \"Synth\" every bar; no notes"]);
     assert_eq!(
-        read_region_clip_lines(&Project::empty(TimeSignature::new(4, 4)), 2, 3),
+        read_region_clip_lines(&Project::empty_with_track_named("Synth", TimeSignature::new(4, 4)), 2, 3),
         ["Clips that reach into bars 2 to 3, each given whole, by track:", "\"Synth\": one clip, \"Synth\" every bar"]
     );
 }

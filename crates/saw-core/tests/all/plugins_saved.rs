@@ -9,7 +9,7 @@ fn every_byte() -> impl Iterator<Item = u8> + Clone {
 }
 
 fn saved_with_an_audio_track() -> Value {
-    let mut p = Project::empty(TimeSignature::new(4, 4));
+    let mut p = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     p.add_track_of_kind("Vocals", TrackKind::Audio);
     serde_json::from_str(&p.to_file_text()).unwrap()
 }

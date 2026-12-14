@@ -463,7 +463,7 @@ export function changeTrackTool(
             type: "string",
             enum: [...TRACK_OPERATIONS],
             description:
-              'add: a new track playing sound, called name (or named for its sound if name is ""). duplicate: a ' +
+              'add: a new track playing sound, called name (or "Track" and its place if name is ""). duplicate: a ' +
               'copy of track straight after it, with its notes, sound and settings, called name (or "<track> copy" ' +
               'if name is ""): for doubling a part, or for trying a change on a copy. rename: call ' +
               "track name. delete: take track away with its notes. move: put track in place amount among the tracks, 1 at the top. set_sound: have track play sound. set_glide: give " +
@@ -481,8 +481,8 @@ export function changeTrackTool(
           name: {
             type: "string",
             description:
-              'For rename: the new name. For duplicate: the copy\'s name, or "" for "<track> copy". For add: the name to give the track, or "" to have it named for its sound ' +
-              '("Bass", then "Bass 2"). No two tracks have the same name. Otherwise "".',
+              'For rename: the new name. For duplicate: the copy\'s name, or "" for "<track> copy". For add: the part\'s role ("Lead", "Bass", "Drums"), never the name of its sound, or "" when no role is known ' +
+              'to have it numbered by its place ("Track 2"). No two tracks have the same name. Otherwise "".',
           },
           sound: {
             type: "string",

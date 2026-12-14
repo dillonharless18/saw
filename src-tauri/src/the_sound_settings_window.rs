@@ -13,7 +13,7 @@ struct Band {
 }
 
 fn a_flute_and_a_kit() -> Band {
-    let mut project = Project::empty(TimeSignature::new(4, 4));
+    let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     let flute = project.add_track_playing("Flute", Sound::Flute);
     project.add_track_playing("Drums", Sound::DrumKit);
     Band { session: Session::new(project), flute }
@@ -135,7 +135,7 @@ fn settings_of_sound_with(sound: Sound, path: &[&str], value: f64) -> Value {
 }
 
 fn takes(edge: &RangeEdge, value: f64) -> bool {
-    let mut project = Project::empty(TimeSignature::new(4, 4));
+    let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     let track = project.add_track_playing("Track", edge.sound);
     let mut session = Session::new(project);
     let dto = json!({ "type": "setSoundSettings", "trackId": track.0, "settings": settings_of_sound_with(edge.sound, edge.path, value) });

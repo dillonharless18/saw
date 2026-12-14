@@ -1,4 +1,4 @@
-use saw_core::{Command, NotesWrite, Project, ProjectSettings, Session, TimeSignature};
+use saw_core::{Command, Lyric, NotesWrite, Project, ProjectSettings, Session, TimeSignature};
 
 fn session() -> Session {
     Session::new(Project::empty_with_track_named("Synth", TimeSignature::new(4, 4)))
@@ -6,7 +6,7 @@ fn session() -> Session {
 
 fn add_a_quarter_note_by_hand(s: &mut Session, start_tick: u64) {
     let track = s.project().tracks()[0].id;
-    s.edit(vec![Command::AddNote { track, pitch: 60, start_tick, duration_ticks: 960, velocity: 100 }]).unwrap();
+    s.edit(vec![Command::AddNote { track, pitch: 60, start_tick, duration_ticks: 960, velocity: 100, lyric: Lyric::NONE }]).unwrap();
 }
 
 fn save_as_the_app_does(s: &mut Session) {

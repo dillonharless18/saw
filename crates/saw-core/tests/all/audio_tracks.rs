@@ -2,7 +2,7 @@ use crate::common;
 
 use common::{clips_on_track, new_session, refused_changing_nothing, saved_json, track_in, BAR, C4, QUARTER};
 use saw_core::{
-    BarsCopy, ClipChange, Command, NotesWrite, Project, Session, Sound, TrackChange, TrackId, TrackKind, Transform, TransformTarget,
+    BarsCopy, ClipChange, Command, Lyric, NotesWrite, Project, Session, Sound, TrackChange, TrackId, TrackKind, Transform, TransformTarget,
 };
 
 const VOCALS: &str = "Vocals";
@@ -144,7 +144,7 @@ fn no_empty_clip_is_made_on_an_audio_track() {
 #[test]
 fn no_note_is_added_on_an_audio_track() {
     let (mut s, vocals) = a_synth_and_an_audio_track();
-    let add = Command::AddNote { track: vocals, pitch: C4, start_tick: 0, duration_ticks: QUARTER, velocity: 100 };
+    let add = Command::AddNote { track: vocals, pitch: C4, start_tick: 0, duration_ticks: QUARTER, velocity: 100, lyric: Lyric::NONE };
 
     assert_eq!(refused(&mut s, add.clone()), AUDIO_REFUSAL);
     let fill_then_add = vec![Command::FillGaps { track: vocals, start_tick: 0, end_tick: QUARTER }, add];

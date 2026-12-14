@@ -73,13 +73,7 @@ pub(crate) fn pass_commands(project: &Project, track: TrackId, played: &[Note]) 
     if kept.is_empty() {
         return Ok(PassCommands { commands: Vec::new(), left_out });
     }
-    let adds = kept.into_iter().map(|note| Command::AddNote {
-        track,
-        pitch: note.pitch,
-        start_tick: note.start_tick,
-        duration_ticks: note.duration_ticks,
-        velocity: note.velocity,
-    });
+    let adds = kept.into_iter().map(|note| Command::add_note(track, note));
     Ok(PassCommands { commands: fills.into_iter().chain(adds).collect(), left_out })
 }
 

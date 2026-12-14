@@ -235,7 +235,7 @@ fn a_take_that_links_outside_the_project_folder_is_not_read() {
 }
 
 fn a_synth_beat_on_bar_1() -> Vec<Note> {
-    vec![Note { pitch: 69, start_tick: 0, duration_ticks: 960, velocity: 100 }]
+    vec![Note::new(69, 0, 960, 100)]
 }
 
 const TOLD: &str = "The audio clip “Vocals” is silent: its file audio/take.wav is missing or cannot be read. Put it back in the project folder and open the project again.";

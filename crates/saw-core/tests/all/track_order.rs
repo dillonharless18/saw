@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{C4, SIXTEENTH, track_names};
-use saw_core::{Command, CommandError, History, NotesWrite, Project, Session, Sound, TimeSignature, TrackChange, TrackChangeError, TrackId, TrackKind};
+use saw_core::{Command, CommandError, History, Lyric, NotesWrite, Project, Session, Sound, TimeSignature, TrackChange, TrackChangeError, TrackId, TrackKind};
 
 fn four_tracks() -> Project {
     let mut p = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
@@ -37,7 +37,7 @@ fn a_track_moved_up_or_down_takes_the_place_asked_and_the_others_close_up() {
 fn moving_a_track_keeps_its_notes_and_settings_with_it() {
     let mut p = four_tracks();
     let keys = id_of(&p, "Keys");
-    p.apply(Command::AddNote { track: keys, pitch: C4, start_tick: 0, duration_ticks: SIXTEENTH, velocity: 100 }).unwrap();
+    p.apply(Command::AddNote { track: keys, pitch: C4, start_tick: 0, duration_ticks: SIXTEENTH, velocity: 100, lyric: Lyric::NONE }).unwrap();
     let keys_before = p.tracks()[2].clone();
     let notes_before = p.timeline_notes();
 

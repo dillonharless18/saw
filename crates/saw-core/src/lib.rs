@@ -110,6 +110,7 @@ pub struct Note {
     pub start_tick: u64,
     pub duration_ticks: u64,
     pub velocity: u8,
+    pub lyric: Lyric,
 }
 
 impl Note {
@@ -119,7 +120,12 @@ impl Note {
             start_tick,
             duration_ticks,
             velocity,
+            lyric: Lyric::NONE,
         }
+    }
+
+    pub fn sung(self, lyric: Lyric) -> Self {
+        Self { lyric, ..self }
     }
 }
 
@@ -550,6 +556,7 @@ pub struct TimelineNote {
     pub start_tick: u64,
     pub duration_ticks: u64,
     pub velocity: u8,
+    pub lyric: Lyric,
 }
 
 pub(crate) type TrackNamesInUse = Vec<String>;
@@ -567,11 +574,12 @@ impl TimelineNote {
             start_tick: placement.to_timeline(note.start_tick),
             duration_ticks: note.duration_ticks,
             velocity: note.velocity,
+            lyric: note.lyric,
         }
     }
 
     pub(crate) fn as_played(&self) -> Note {
-        Note::new(self.pitch, self.start_tick, self.duration_ticks, self.velocity)
+        Note::new(self.pitch, self.start_tick, self.duration_ticks, self.velocity).sung(self.lyric)
     }
 
     pub(crate) fn timeline_order(&self) -> (u64, u8) {
@@ -1049,6 +1057,7 @@ mod proposer;
 mod pitches_named;
 mod plugin;
 mod key_snap;
+mod lyric;
 mod quantise;
 mod cycling;
 mod metronome;
@@ -1083,6 +1092,7 @@ pub use reverb_settings::{MOST_REVERB, REVERB_AT_REST, ReverbPart};
 use reverb_settings::ReverbSettings;
 pub use reverb_send::{MOST_SENT, ReverbSend};
 pub use history::History;
+pub use lyric::{Lyric, LyricRefused, MAX_LYRIC_BYTES};
 pub use hummed::{PlacedSungNote, heard_note, hummed_pass};
 pub use midi_file::midi_file;
 pub use missing_audio::{MissingAudio, missing_audio_in_export_notice, missing_audio_notice};
@@ -1115,7 +1125,7 @@ pub use set_aside::{KeptNow, MAX_SET_ASIDE, MAX_SET_ASIDE_NOTES, SetAside, WhySe
 
 #[cfg(test)]
 mod tests {
-    use super::{Clip, ClipId, ClipPlacement, Command, Key, MAX_CLIP_NAME_CHARS, Note, NoteId, PPQ, Project, TimeSignature, TrackId, any_overlap, clip_name, clip_spans, in_order, in_place_order, slotted_in_at_their_places};
+    use super::{Clip, ClipId, ClipPlacement, Command, Key, Lyric, MAX_CLIP_NAME_CHARS, Note, NoteId, PPQ, Project, TimeSignature, TrackId, any_overlap, clip_name, clip_spans, in_order, in_place_order, slotted_in_at_their_places};
 
     const BAR: u64 = 4 * PPQ;
     const BEAT: u64 = PPQ;
@@ -1364,7 +1374,7 @@ mod tests {
         p.apply(Command::SetKey { key: Some(c_major) }).unwrap();
         let c_sharp = C4 + 1;
 
-        let added = p.apply(Command::AddNote { track, pitch: c_sharp, start_tick: 0, duration_ticks: BEAT, velocity: 100 });
+        let added = p.apply(Command::AddNote { track, pitch: c_sharp, start_tick: 0, duration_ticks: BEAT, velocity: 100, lyric: Lyric::NONE });
 
         assert!(added.is_ok(), "{added:?}");
         assert_eq!(p.timeline_notes()[0].pitch, c_sharp);

@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{clip_ids_in_list_order, four_four_bars_long, heard_from, intro_fill_and_chorus_holding, lengthened, placed, quarter_note, saved_json, ticks_heard_from, IntroFillAndChorus, BAR, BAR_6, BAR_9, C4, E4, EIGHT_BARS, FOUR_BARS, G4, QUARTER};
-use saw_core::{Clip, ClipChange, ClipEdge, ClipId, ClipPlacement, Command, NoteRef, Project, Session, TrackId, Transform, TransformError, TransformTarget};
+use saw_core::{Clip, ClipChange, ClipEdge, ClipId, ClipPlacement, Command, Lyric, NoteRef, Project, Session, TrackId, Transform, TransformError, TransformTarget};
 
 const BAR_3: u64 = 2 * BAR;
 const BAR_5: u64 = 4 * BAR;
@@ -277,7 +277,7 @@ fn the_part_after_is_independent_of_the_part_before() {
 
     pad.session
         .edit(vec![
-            Command::AddNote { track: pad.track, pitch: G4, start_tick: BAR_14, duration_ticks: QUARTER, velocity: 90 },
+            Command::AddNote { track: pad.track, pitch: G4, start_tick: BAR_14, duration_ticks: QUARTER, velocity: 90, lyric: Lyric::NONE },
             Command::RenameClip { clip: after, name: "Pad end".to_string() },
         ])
         .unwrap();
@@ -449,7 +449,7 @@ fn a_note_added_moved_resized_quantised_and_deleted_in_a_trimmed_clip_sounds_whe
     let off_the_grid = BAR_11 + QUARTER + 7;
     let mut heard_before_each_edit = vec![keys.session.project().timeline_notes()];
 
-    let added = edit(&mut keys.session, Command::AddNote { track: keys.track, pitch: G4, start_tick: off_the_grid, duration_ticks: QUARTER, velocity: 90 });
+    let added = edit(&mut keys.session, Command::AddNote { track: keys.track, pitch: G4, start_tick: off_the_grid, duration_ticks: QUARTER, velocity: 90, lyric: Lyric::NONE });
     assert_eq!(first_heard_of_the_chorus(&keys), (added[0], off_the_grid));
     heard_before_each_edit.push(keys.session.project().timeline_notes());
 
@@ -480,7 +480,7 @@ fn a_note_added_moved_resized_quantised_and_deleted_in_a_trimmed_clip_sounds_whe
 fn a_note_added_at_a_trimmed_clips_first_tick_is_held_as_far_into_the_clip_as_it_plays_from() {
     let mut keys = chorus_trimmed_to_bar_11();
 
-    let added = edit(&mut keys.session, Command::AddNote { track: keys.track, pitch: G4, start_tick: BAR_11, duration_ticks: QUARTER, velocity: 90 });
+    let added = edit(&mut keys.session, Command::AddNote { track: keys.track, pitch: G4, start_tick: BAR_11, duration_ticks: QUARTER, velocity: 90, lyric: Lyric::NONE });
 
     let held = keys.session.project().clip(keys.chorus).and_then(|chorus| chorus.notes().iter().find(|(id, _)| *id == added[0].note).map(|(_, n)| n.start_tick));
     assert_eq!(held, Some(TWO_BARS));

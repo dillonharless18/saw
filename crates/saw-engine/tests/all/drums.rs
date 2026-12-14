@@ -1,4 +1,4 @@
-use saw_core::{Clip, Command, Note, PADS, Pad, Position, Project, Sound, TimeSignature, TrackId, TrackSetting};
+use saw_core::{Clip, Command, Lyric, Note, PADS, Pad, Position, Project, Sound, TimeSignature, TrackId, TrackSetting};
 use saw_engine::{AudioProcessor, EngineHandle, Sequence, create_engine};
 
 const SAMPLE_RATE: u32 = 48_000;
@@ -303,6 +303,7 @@ fn an_edit_elsewhere_does_not_strike_a_hit_again() {
         start_tick: the_next_bar,
         duration_ticks: SIXTEENTH,
         velocity: FULL,
+        lyric: Lyric::NONE,
     })
     .unwrap();
     handle.load(Sequence::from_project(&p, SAMPLE_RATE));

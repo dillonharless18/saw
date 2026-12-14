@@ -56,6 +56,7 @@ mod loop_a_clip;
 mod loop_audio_clip;
 mod loop_repeats;
 mod looping;
+mod lyrics;
 mod loops_last_a_beat;
 mod loops_meet_other_clips;
 mod master_volume;

@@ -176,7 +176,7 @@ fn row_in_words(part: &Part) -> String {
 #[cfg(test)]
 mod tests {
     use super::{Changed, KINDS_OF_CHANGE, NoteBeforeAndAfter};
-    use crate::{ClipId, Note, NoteId, NoteRef, Sound, TimelineNote, TrackId};
+    use crate::{ClipId, Lyric, Note, NoteId, NoteRef, Sound, TimelineNote, TrackId};
 
     fn paired(before: &[TimelineNote], after: &[Note]) -> Changed {
         let pairs: Vec<(NoteRef, Note)> = before.iter().map(|note| note.id).zip(after.iter().copied()).collect();
@@ -201,6 +201,7 @@ mod tests {
             start_tick,
             duration_ticks: BEAT,
             velocity: 100,
+            lyric: Lyric::NONE,
         }
     }
 

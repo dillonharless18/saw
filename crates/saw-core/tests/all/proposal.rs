@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{BAR, C4, E4, FIXTURE_CLIP_START, add_a_quarter_by_hand, four_four, project_with, refs, summary};
-use saw_core::{BarsCopy, Clip, Command, CopyError, Hearing, Note, NotesWrite, Proposal, RegionError, Session, Sound, TrackId, TrackKind, WriteError};
+use saw_core::{BarsCopy, Clip, Command, CopyError, Hearing, Lyric, Note, NotesWrite, Proposal, RegionError, Session, Sound, TrackId, TrackKind, WriteError};
 
 const G4: u8 = 67;
 const A4: u8 = 69;
@@ -735,6 +735,7 @@ fn a_hand_edit_on_a_track_the_proposal_does_not_change_still_discards_all_of_it(
         start_tick: FIXTURE_CLIP_START + 2 * QUARTER,
         duration_ticks: QUARTER,
         velocity: 100,
+        lyric: Lyric::NONE,
     }])
     .unwrap();
 
@@ -1273,7 +1274,7 @@ fn bars_written_after_a_copy_are_rewritten_and_the_other_copies_stay() {
 #[test]
 fn a_note_that_rings_past_the_bars_copied_is_copied_whole() {
     let (mut s, bass, _) = fixture_8_bars_long_with_empty_bass_and_drums();
-    s.edit(vec![Command::AddNote { track: bass, pitch: C2, start_tick: BAR_3, duration_ticks: 2 * BAR, velocity: 100 }]).unwrap();
+    s.edit(vec![Command::AddNote { track: bass, pitch: C2, start_tick: BAR_3, duration_ticks: 2 * BAR, velocity: 100, lyric: Lyric::NONE }]).unwrap();
 
     let id = s.copy_bars(copy(Some("Bass"), (3, 3), 6, 1)).unwrap().id;
 
@@ -1483,7 +1484,7 @@ fn a_proposed_note_where_clips_overlap_lands_in_the_clip_listed_first_as_a_note_
     p.place_clip(track, listed_second, BAR);
     let mut by_hand = p.clone();
     by_hand
-        .apply(Command::AddNote { track, pitch: C4, start_tick: BAR, duration_ticks: QUARTER, velocity: 100 })
+        .apply(Command::AddNote { track, pitch: C4, start_tick: BAR, duration_ticks: QUARTER, velocity: 100, lyric: Lyric::NONE })
         .unwrap();
     let mut s = Session::new(p);
 

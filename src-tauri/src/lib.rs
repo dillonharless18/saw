@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use saw_core::{
-    Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Grid, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, CountInSwitch, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
+    Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Grid, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, CountInSwitch, Lyric, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, Which, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -329,6 +329,7 @@ struct ProposedNote {
     start_tick: u64,
     duration_ticks: u64,
     velocity: u8,
+    lyric: String,
 }
 
 impl ProposalView {
@@ -373,6 +374,7 @@ impl ProposedNote {
             start_tick: note.start_tick,
             duration_ticks: note.duration_ticks,
             velocity: note.velocity,
+            lyric: note.lyric.to_string(),
         }
     }
 }
@@ -597,6 +599,7 @@ struct NoteView {
     start_tick: u64,
     duration_ticks: u64,
     velocity: u8,
+    lyric: String,
 }
 
 impl NoteView {
@@ -609,6 +612,7 @@ impl NoteView {
             start_tick: note.start_tick,
             duration_ticks: note.duration_ticks,
             velocity: note.velocity,
+            lyric: note.lyric.to_string(),
         }
     }
 }
@@ -728,6 +732,8 @@ enum CommandDto {
         start_tick: u64,
         duration_ticks: u64,
         velocity: u8,
+        #[serde(default)]
+        lyric: String,
     },
     MoveNotes {
         notes: Vec<NoteRefDto>,
@@ -747,6 +753,9 @@ enum CommandDto {
     },
     SetVelocities {
         notes: Vec<NoteVelocityDto>,
+    },
+    SetLyrics {
+        notes: Vec<NoteLyricDto>,
     },
     SetLength {
         bars: u32,
@@ -959,6 +968,17 @@ struct NoteVelocityDto {
     velocity: u8,
 }
 
+#[derive(Deserialize)]
+struct NoteLyricDto {
+    #[serde(flatten)]
+    note: NoteRefDto,
+    lyric: String,
+}
+
+fn lyric_of(text: &str) -> Result<Lyric, String> {
+    Lyric::new(text).map_err(|refused| refused.to_string())
+}
+
 fn refs(notes: Vec<NoteRefDto>) -> Vec<NoteRef> {
     notes.into_iter().map(Into::into).collect()
 }
@@ -974,12 +994,14 @@ impl TryFrom<CommandDto> for Command {
                 start_tick,
                 duration_ticks,
                 velocity,
+                lyric,
             } => Command::AddNote {
                 track: TrackId(track_id),
                 pitch,
                 start_tick,
                 duration_ticks,
                 velocity,
+                lyric: lyric_of(&lyric)?,
             },
             CommandDto::MoveNotes {
                 notes,
@@ -1001,6 +1023,9 @@ impl TryFrom<CommandDto> for Command {
             },
             CommandDto::SetVelocities { notes } => Command::SetVelocities {
                 notes: notes.into_iter().map(|n| (n.note.into(), n.velocity)).collect(),
+            },
+            CommandDto::SetLyrics { notes } => Command::SetLyrics {
+                notes: notes.into_iter().map(|n| Ok((n.note.into(), lyric_of(&n.lyric)?))).collect::<Result<_, String>>()?,
             },
             CommandDto::SetLength { bars } => Command::SetLength { bars },
             CommandDto::SetCycle { start_tick, end_tick } => Command::SetLoop { start_tick, end_tick },
@@ -1965,6 +1990,7 @@ mod tests {
                 start_tick: 480,
                 duration_ticks: 240,
                 velocity: 100,
+                lyric: Lyric::NONE,
             })
         );
         assert_eq!(
@@ -2078,6 +2104,27 @@ mod tests {
                 notes: vec![(note(1, 2), 90), (note(1, 3), 30)],
             })
         );
+    }
+
+    #[test]
+    fn the_page_sets_lyrics_and_pastes_a_sung_note_in_its_own_words() {
+        let sung = |text| Lyric::new(text).unwrap();
+        assert_eq!(
+            edit(r#"{"type":"setLyrics","notes":[{"clipId":1,"noteId":2,"lyric":"twin"},{"clipId":1,"noteId":3,"lyric":""}]}"#),
+            Ok(Command::SetLyrics { notes: vec![(note(1, 2), sung("twin")), (note(1, 3), Lyric::NONE)] })
+        );
+        assert_eq!(
+            edit(r#"{"type":"addNote","trackId":2,"pitch":60,"startTick":480,"durationTicks":240,"velocity":100,"lyric":"star"}"#),
+            Ok(Command::AddNote { track: TrackId(2), pitch: 60, start_tick: 480, duration_ticks: 240, velocity: 100, lyric: sung("star") })
+        );
+    }
+
+    #[test]
+    fn a_lyric_too_long_for_a_note_is_refused_in_the_cores_words() {
+        let too_long = "a".repeat(32);
+        let refused = edit(&format!(r#"{{"type":"setLyrics","notes":[{{"clipId":1,"noteId":2,"lyric":"{too_long}"}}]}}"#)).unwrap_err();
+
+        assert_eq!(refused, "a lyric on one note is at most 31 bytes of text, and this is 32");
     }
 
     #[test]

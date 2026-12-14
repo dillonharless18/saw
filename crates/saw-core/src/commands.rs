@@ -3,7 +3,7 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::{
-    AudioOnto, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, PluginRef, Project, Sound, TimeSignature, Track, TrackId, TrackKind,
+    AudioOnto, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, Lyric, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, PluginRef, Project, Sound, TimeSignature, Track, TrackId, TrackKind,
     SplitParts, SoundSettings, clip_name, clip_spans, in_order, track_name,
 };
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
@@ -27,6 +27,7 @@ pub enum Command {
         start_tick: u64,
         duration_ticks: u64,
         velocity: u8,
+        lyric: Lyric,
     },
     MoveNotes {
         notes: Vec<NoteRef>,
@@ -49,6 +50,9 @@ pub enum Command {
     },
     SetVelocities {
         notes: Vec<(NoteRef, u8)>,
+    },
+    SetLyrics {
+        notes: Vec<(NoteRef, Lyric)>,
     },
     SetLength {
         bars: u32,
@@ -217,6 +221,10 @@ pub enum Command {
 }
 
 impl Command {
+    pub fn add_note(track: TrackId, note: Note) -> Command {
+        Command::AddNote { track, pitch: note.pitch, start_tick: note.start_tick, duration_ticks: note.duration_ticks, velocity: note.velocity, lyric: note.lyric }
+    }
+
     pub(crate) fn leaves_the_notes_alone(&self, project: &Project) -> bool {
         match self {
             Command::SetLoop { .. }
@@ -259,6 +267,7 @@ impl Command {
             | Command::QuantiseNotes { .. }
             | Command::RestoreStarts { .. }
             | Command::SetVelocities { .. }
+            | Command::SetLyrics { .. }
             | Command::AddTrack { .. }
             | Command::RemoveTrack { .. }
             | Command::RestoreTrack { .. }
@@ -1143,7 +1152,8 @@ impl Project {
                 start_tick,
                 duration_ticks,
                 velocity,
-            } => self.add_note(track, pitch, start_tick, duration_ticks, velocity),
+                lyric,
+            } => self.add_note(track, Note::new(pitch, start_tick, duration_ticks, velocity).sung(lyric)),
             Command::MoveNotes {
                 notes,
                 delta_ticks,
@@ -1153,6 +1163,7 @@ impl Project {
             Command::QuantiseNotes { notes, step_ticks } => self.quantise_notes(notes, step_ticks),
             Command::RestoreStarts { notes } => self.restore_starts(notes),
             Command::SetVelocities { notes } => self.set_velocities(notes),
+            Command::SetLyrics { notes } => self.set_lyrics(notes),
             Command::SetLength { bars } => self.set_length(bars),
             Command::SetTempo { bpm } => self.set_tempo(bpm),
             Command::SetMasterVolume { percent } => self.set_master_volume(percent),
@@ -2116,6 +2127,7 @@ impl Project {
                 start_tick,
                 duration_ticks,
                 velocity,
+                lyric,
             } => {
                 let lookup = lookup.get_or_insert_with(|| ClipLookup::of(self));
                 let placement = match lookup.placement_at(track, start_tick) {
@@ -2123,7 +2135,7 @@ impl Project {
                     None => self.clip_for_a_note(track, start_tick)?,
                 };
                 let sound = lookup.sound_of(placement.clip);
-                self.add_note_in(placement, sound, Note::new(pitch, start_tick, duration_ticks, velocity))
+                self.add_note_in(placement, sound, Note::new(pitch, start_tick, duration_ticks, velocity).sung(lyric))
             }
             command @ Command::DeleteNotes { .. } => self.apply_invertibly(command),
             command => {
@@ -2133,10 +2145,10 @@ impl Project {
         }
     }
 
-    fn add_note(&mut self, track: TrackId, pitch: u8, start_tick: u64, duration_ticks: u64, velocity: u8) -> Result<Applied, CommandError> {
-        let placement = self.clip_for_a_note(track, start_tick)?;
+    fn add_note(&mut self, track: TrackId, on_timeline: Note) -> Result<Applied, CommandError> {
+        let placement = self.clip_for_a_note(track, on_timeline.start_tick)?;
         let sound = self.sound_of_clip(placement.clip);
-        self.add_note_in(placement, sound, Note::new(pitch, start_tick, duration_ticks, velocity))
+        self.add_note_in(placement, sound, on_timeline)
     }
 
     fn add_note_in(&mut self, placement: ClipPlacement, sound: Sound, on_timeline: Note) -> Result<Applied, CommandError> {
@@ -2218,6 +2230,19 @@ impl Project {
         }
         let changed = previous.iter().map(|(r, _)| *r).collect();
         Ok((changed, Command::SetVelocities { notes: previous }))
+    }
+
+    fn set_lyrics(&mut self, notes: Vec<(NoteRef, Lyric)>) -> Result<Applied, CommandError> {
+        let had = notes
+            .iter()
+            .map(|(r, _)| self.note(*r).map(|note| (*r, note.lyric)).ok_or(CommandError::UnknownNote(*r)))
+            .collect::<Result<Vec<_>, _>>()?;
+        let previous = once_per_note(had);
+        for (r, lyric) in notes {
+            self.note_mut(r).expect("checked above").lyric = lyric;
+        }
+        let changed = previous.iter().map(|(r, _)| *r).collect();
+        Ok((changed, Command::SetLyrics { notes: previous }))
     }
 
     fn delete_notes(&mut self, notes: Vec<NoteRef>) -> Result<Applied, CommandError> {
@@ -2388,6 +2413,7 @@ impl Project {
             Command::SetVelocities { notes } => notes
                 .iter()
                 .all(|(r, velocity)| self.note(*r).is_some_and(|n| n.velocity == *velocity)),
+            Command::SetLyrics { notes } => notes.iter().all(|(r, lyric)| self.note(*r).is_some_and(|n| n.lyric == *lyric)),
             _ => false,
         }
     }

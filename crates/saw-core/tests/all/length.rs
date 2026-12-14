@@ -1,14 +1,14 @@
 use crate::common;
 
 use common::{BAR, C4, E4, G4, QUARTER, OneClip, one_clip_project, placed, project_with, refs, refs_of, summary};
-use saw_core::{Clip, ClipId, Command, CommandError, History, Note, NoteRef, NotesWrite, Project, ProjectSettings, Session, TimeSignature, TrackId, WriteError};
+use saw_core::{Clip, ClipId, Command, CommandError, History, Lyric, Note, NoteRef, NotesWrite, Project, ProjectSettings, Session, TimeSignature, TrackId, WriteError};
 
 fn set_length(bars: u32) -> Command {
     Command::SetLength { bars }
 }
 
 fn add_g4_quarter(track: TrackId, start_tick: u64) -> Command {
-    Command::AddNote { track, pitch: G4, start_tick, duration_ticks: QUARTER, velocity: 100 }
+    Command::AddNote { track, pitch: G4, start_tick, duration_ticks: QUARTER, velocity: 100, lyric: Lyric::NONE }
 }
 
 fn two_notes_in_bars_3_and_4() -> Project {

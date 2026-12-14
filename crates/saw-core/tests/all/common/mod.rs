@@ -4,7 +4,7 @@ pub mod audio_takes;
 pub mod counting;
 pub mod verse_and_chorus;
 
-use saw_core::{Clip, ClipId, ClipOnTimeline, Command, Note, NoteId, NoteRef, NotesWrite, Part, Project, Proposal, Session, TimeSignature, TrackId, WhySetAside};
+use saw_core::{Clip, ClipId, ClipOnTimeline, Command, Lyric, Note, NoteId, NoteRef, NotesWrite, Part, Project, Proposal, Session, TimeSignature, TrackId, WhySetAside};
 use serde_json::Value;
 
 pub const C4: u8 = 60;
@@ -95,7 +95,7 @@ pub fn two_clips_with_a_gap(first: Vec<Note>, second: Vec<Note>) -> (Project, Tr
 }
 
 pub fn add_sixteenth(track: TrackId, pitch: u8, start_tick: u64) -> Command {
-    Command::AddNote { track, pitch, start_tick, duration_ticks: SIXTEENTH, velocity: 100 }
+    Command::AddNote { track, pitch, start_tick, duration_ticks: SIXTEENTH, velocity: 100, lyric: Lyric::NONE }
 }
 
 pub type PitchStartDurationVelocity = (u8, u64, u64, u8);
@@ -131,7 +131,7 @@ pub fn ref_of_note_at(s: &Session, track: TrackId, start_tick: u64) -> NoteRef {
 pub fn add_a_quarter_by_hand(s: &mut Session, track: TrackId, pitch: u8, start_tick: u64) {
     let end_tick = start_tick + QUARTER;
     let fill_where_no_clip_is = Command::FillGaps { track, start_tick, end_tick };
-    let add = Command::AddNote { track, pitch, start_tick, duration_ticks: QUARTER, velocity: 100 };
+    let add = Command::AddNote { track, pitch, start_tick, duration_ticks: QUARTER, velocity: 100, lyric: Lyric::NONE };
     s.edit(vec![fill_where_no_clip_is, add]).expect("a note can be added by hand inside the project");
 }
 

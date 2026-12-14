@@ -1,4 +1,4 @@
-use saw_core::{Command, NotesWrite, Position, Project, Session, TimeSignature};
+use saw_core::{Command, Lyric, NotesWrite, Position, Project, Session, TimeSignature};
 
 const QUARTER: u64 = 960;
 const EIGHTH: u64 = 480;
@@ -26,7 +26,7 @@ fn a_new_project_can_be_written_into_anywhere_up_to_its_end() {
     let mut p = three_four();
     let track = p.tracks()[0].id;
     let last_beat = p.length_ticks() - QUARTER;
-    let note = |start_tick| Command::AddNote { track, pitch: 60, start_tick, duration_ticks: QUARTER, velocity: 100 };
+    let note = |start_tick| Command::AddNote { track, pitch: 60, start_tick, duration_ticks: QUARTER, velocity: 100, lyric: Lyric::NONE };
     p.apply(note(0)).unwrap();
     p.apply(note(last_beat)).unwrap();
     assert!(p.apply(note(p.length_ticks())).is_err());

@@ -2,7 +2,7 @@ use crate::common;
 
 use common::{C4, SIXTEENTH, gliding_for, new_session, saved_json, summary};
 use saw_core::{
-    Command, CommandError, NoteRef, NotesWrite, PADS, Pad, Project, SOUNDS, Session, Sound, TrackId, TrackKind, TrackSetting, Transform,
+    Command, CommandError, Lyric, NoteRef, NotesWrite, PADS, Pad, Project, SOUNDS, Session, Sound, TrackId, TrackKind, TrackSetting, Transform,
     TransformError, TransformTarget,
 };
 use serde_json::json;
@@ -31,6 +31,7 @@ fn note_at_the_start(s: &mut Session, track: TrackId, pitch: u8) -> Result<Vec<N
         start_tick: 0,
         duration_ticks: SIXTEENTH,
         velocity: HIT_VELOCITY,
+        lyric: Lyric::NONE,
     }])
 }
 
@@ -254,6 +255,7 @@ fn a_drum_tracks_hits_can_still_be_made_louder_or_quantised_by_a_transform() {
         start_tick: late,
         duration_ticks: SIXTEENTH,
         velocity: HIT_VELOCITY,
+        lyric: Lyric::NONE,
     }])
     .unwrap();
     let tightened = s.transform_notes(drums_bar(2), Transform::Quantise { step_ticks: SIXTEENTH }).unwrap();
@@ -450,6 +452,7 @@ fn synth_drums_and_bass() -> (Session, [TrackId; 3]) {
             start_tick,
             duration_ticks: SIXTEENTH,
             velocity: HIT_VELOCITY,
+            lyric: Lyric::NONE,
         }])
         .unwrap();
     }
@@ -700,6 +703,7 @@ fn notes_hidden_beyond_the_end_of_the_project_still_keep_a_track_from_becoming_a
         start_tick: last_bar,
         duration_ticks: SIXTEENTH,
         velocity: HIT_VELOCITY,
+        lyric: Lyric::NONE,
     }])
     .unwrap();
     s.edit(vec![Command::SetLength { bars: 1 }]).unwrap();
@@ -912,6 +916,7 @@ fn bars_in_a_row_with_as_many_notes_each_are_counted_once_in_the_context() {
             start_tick,
             duration_ticks: SIXTEENTH,
             velocity: HIT_VELOCITY,
+            lyric: Lyric::NONE,
         }])
         .unwrap();
     }
@@ -993,6 +998,7 @@ fn drums_hitting(pads: &[Pad]) -> (Session, Vec<NoteRef>) {
                 start_tick: sixteenth * SIXTEENTH,
                 duration_ticks: SIXTEENTH,
                 velocity: HIT_VELOCITY,
+                lyric: Lyric::NONE,
             }])
             .unwrap(),
         );

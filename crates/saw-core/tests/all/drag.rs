@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{C4, FIXTURE_CLIP_START, QUARTER, project_with};
-use saw_core::{Command, Key, KeyChange, LiveSetting, Note, NotesWrite, ProjectSettings, Session};
+use saw_core::{Command, Key, KeyChange, LiveSetting, Lyric, Note, NotesWrite, ProjectSettings, Session};
 
 const AT_START_BPM: f64 = 120.0;
 const BAR_3: &str = "3.1.000 C4 1/4 v100";
@@ -34,7 +34,7 @@ fn save_as_the_app_does(s: &mut Session) {
 fn a_note_added_by_hand_on_beat_2_of_bar_3(s: &Session) -> Vec<Command> {
     let track = s.project().tracks()[0].id;
     let start_tick = FIXTURE_CLIP_START + QUARTER;
-    vec![Command::AddNote { track, pitch: C4, start_tick, duration_ticks: QUARTER, velocity: 100 }]
+    vec![Command::AddNote { track, pitch: C4, start_tick, duration_ticks: QUARTER, velocity: 100, lyric: Lyric::NONE }]
 }
 
 #[test]

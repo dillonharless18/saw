@@ -2,7 +2,7 @@ use crate::common;
 
 use common::{C4, SIXTEENTH, four_four, new_session, saved_json};
 use saw_core::{
-    Clip, Command, CommandError, MixChange, MixError, Note, NotesWrite, Project, REST_VOLUME, Session, Sound, TrackId, TrackKind,
+    Clip, Command, CommandError, Lyric, MixChange, MixError, Note, NotesWrite, Project, REST_VOLUME, Session, Sound, TrackId, TrackKind,
     TrackSetting,
 };
 use serde_json::json;
@@ -110,7 +110,7 @@ fn a_volume_outside_the_fader_or_a_track_that_is_not_there_is_refused() {
 fn a_setting_is_not_an_undo_step_and_undo_does_not_touch_it() {
     let (mut s, [synth, bass, _]) = synth_bass_and_lead();
     let steps = s.done_step_ids();
-    s.edit(vec![Command::AddNote { track: synth, pitch: C4, start_tick: 0, duration_ticks: SIXTEENTH, velocity: 100 }])
+    s.edit(vec![Command::AddNote { track: synth, pitch: C4, start_tick: 0, duration_ticks: SIXTEENTH, velocity: 100, lyric: Lyric::NONE }])
         .unwrap();
 
     set(&mut s, bass, TrackSetting::Muted(true));

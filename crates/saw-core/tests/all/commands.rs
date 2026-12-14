@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{a_note_not_in_the_clip_of, add_sixteenth, four_four, one_clip_project, quarter_note, OneClip, project_with, refs, refs_of, set_clip_length, summary, BAR, C4, E4, FIXTURE_CLIP_END, FIXTURE_CLIP_LENGTH, FIXTURE_CLIP_START, QUARTER, SIXTEENTH};
-use saw_core::{Clip, Command, CommandError, History, Note, NoteRef, NotesStartingInError, Project, TrackId};
+use saw_core::{Clip, Command, CommandError, History, Lyric, Note, NoteRef, NotesStartingInError, Project, TrackId};
 
 const LAST_QUARTER: u64 = 3 * QUARTER;
 
@@ -286,6 +286,7 @@ fn adding_a_note_outside_midi_range_or_with_no_length_is_rejected() {
         start_tick: 2 * BAR,
         duration_ticks,
         velocity,
+        lyric: Lyric::NONE,
     };
 
     assert!(matches!(p.apply(add(128, 240, 100)), Err(CommandError::OutOfRange(_))));
@@ -593,7 +594,7 @@ fn adding_or_lengthening_a_note_past_the_longest_length_a_project_holds_is_rejec
     let longest = 1 << 40;
     let (mut p, track) = project_with(vec![Note::new(C4, 0, longest, 100)]);
     let before = summary(&p);
-    let add = Command::AddNote { track, pitch: E4, start_tick: 2 * BAR, duration_ticks: longest + 1, velocity: 100 };
+    let add = Command::AddNote { track, pitch: E4, start_tick: 2 * BAR, duration_ticks: longest + 1, velocity: 100, lyric: Lyric::NONE };
 
     assert!(matches!(p.apply(add), Err(CommandError::TooLong(None))));
     let lengthen = Command::ResizeNotes { notes: refs(&p), delta_ticks: 1 };

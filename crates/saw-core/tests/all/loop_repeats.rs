@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{BAR, C4, E4, LOWEST_LOOPED_PITCH, QUARTER, TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_MAX_BARS_OF_32_16, add_sixteenth, four_four_bars_long, one_beat_clip_of_32_16_looping_to_the_end_of, quarter_note, refs};
-use saw_core::{BarSpan, BarsCopy, Clip, ClipId, ClipPlacement, Command, CommandError, CopyError, HeardNote, MAX_BARS, MAX_HEARD_NOTES, NotesWrite, Project, ProjectSettings, RepeatsHeard, Session, TrackId, TransformError, WriteError};
+use saw_core::{BarSpan, BarsCopy, Clip, ClipId, ClipPlacement, Command, CommandError, CopyError, HeardNote, Lyric, MAX_BARS, MAX_HEARD_NOTES, NotesWrite, Project, ProjectSettings, RepeatsHeard, Session, TrackId, TransformError, WriteError};
 
 const BARS: u32 = 16;
 const BAR_3: u64 = 2 * BAR;
@@ -261,7 +261,7 @@ fn a_note_that_would_make_the_loops_play_more_notes_than_a_project_plays_is_refu
     let mut session = Session::new(project);
     let before = session.project().clone();
 
-    let added = session.edit(vec![Command::AddNote { track, pitch: 90, start_tick: 0, duration_ticks: 60, velocity: 100 }]);
+    let added = session.edit(vec![Command::AddNote { track, pitch: 90, start_tick: 0, duration_ticks: 60, velocity: 100, lyric: Lyric::NONE }]);
 
     assert_eq!(added, Err(too_many_heard(32)));
     assert_eq!(session.project().timeline_notes(), before.timeline_notes());

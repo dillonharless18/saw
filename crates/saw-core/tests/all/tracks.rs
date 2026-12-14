@@ -2,7 +2,7 @@ use crate::common;
 
 use common::{BAR, C4, E4, G4, SIXTEENTH, add_sixteenth, clip_ids_in_list_order, clip_names, glide_ms_of, saved_json, summary, track_names};
 use saw_core::{
-    BarsCopy, Clip, ClipChange, Command, CommandError, History, MixChange, NotesWrite, Project, Session, Sound, TimeSignature, TrackChange, TrackChangeError, TrackKind,
+    BarsCopy, Clip, ClipChange, Command, CommandError, History, Lyric, MixChange, NotesWrite, Project, Session, Sound, TimeSignature, TrackChange, TrackChangeError, TrackKind,
     Transform, TransformTarget,
 };
 
@@ -15,7 +15,7 @@ fn add(name: &str) -> Command {
 }
 
 fn sixteenth_at_the_start_on(track: saw_core::TrackId, pitch: u8) -> Command {
-    Command::AddNote { track, pitch, start_tick: 0, duration_ticks: SIXTEENTH, velocity: 100 }
+    Command::AddNote { track, pitch, start_tick: 0, duration_ticks: SIXTEENTH, velocity: 100, lyric: Lyric::NONE }
 }
 
 #[test]
@@ -34,7 +34,7 @@ fn adding_a_track_puts_it_last_with_room_to_write_anywhere_in_the_project() {
     let bass = p.tracks()[1].id;
     assert_eq!(p.length_bars(), 4);
     let start_of_the_last_bar = 3 * BAR;
-    p.apply(Command::AddNote { track: bass, pitch: C4, start_tick: start_of_the_last_bar, duration_ticks: SIXTEENTH, velocity: 100 })
+    p.apply(Command::AddNote { track: bass, pitch: C4, start_tick: start_of_the_last_bar, duration_ticks: SIXTEENTH, velocity: 100, lyric: Lyric::NONE })
         .unwrap();
     assert_eq!(summary(&p), vec![(C4, start_of_the_last_bar, SIXTEENTH, 100)]);
 }
@@ -85,7 +85,7 @@ fn a_track_added_after_the_project_was_lengthened_starts_with_one_clip_to_its_en
     let bass = &p.tracks()[1];
     let (bass_id, clips) = (bass.id, p.clips_on(bass).iter().map(|on| (on.placement.start_tick, on.clip.length_ticks)).collect::<Vec<_>>());
     assert_eq!(clips, [(0, 8 * BAR)]);
-    let in_bar = |bar: u64| Command::AddNote { track: bass_id, pitch: C4, start_tick: (bar - 1) * BAR, duration_ticks: SIXTEENTH, velocity: 100 };
+    let in_bar = |bar: u64| Command::AddNote { track: bass_id, pitch: C4, start_tick: (bar - 1) * BAR, duration_ticks: SIXTEENTH, velocity: 100, lyric: Lyric::NONE };
 
     p.apply(in_bar(8)).unwrap();
     p.apply(Command::SetLength { bars: 12 }).unwrap();
@@ -539,7 +539,7 @@ fn the_card_for_a_deleted_track_counts_the_notes_hidden_beyond_the_end_of_the_pr
     s.change_track(TrackChange::Add { name: Some("Bass"), sound: "bass" }).unwrap();
     let bass = s.project().tracks()[1].id;
     let in_the_last_bar = s.project().length_ticks() - SIXTEENTH;
-    s.edit(vec![Command::AddNote { track: bass, pitch: C4, start_tick: in_the_last_bar, duration_ticks: SIXTEENTH, velocity: 100 }])
+    s.edit(vec![Command::AddNote { track: bass, pitch: C4, start_tick: in_the_last_bar, duration_ticks: SIXTEENTH, velocity: 100, lyric: Lyric::NONE }])
         .unwrap();
     s.edit(vec![Command::SetLength { bars: 1 }]).unwrap();
     assert!(s.project().timeline_notes().is_empty(), "the note is hidden");
@@ -625,7 +625,7 @@ fn a_copys_notes_are_its_own() {
 fn notes_hidden_beyond_the_end_of_the_project_are_copied_too() {
     let (mut s, bass) = synth_bass_lead_with_the_bass_muted_at_half_volume_holding_c4_and_e4();
     let in_the_last_bar = s.project().length_ticks() - SIXTEENTH;
-    s.edit(vec![Command::AddNote { track: bass, pitch: C4, start_tick: in_the_last_bar, duration_ticks: SIXTEENTH, velocity: 100 }])
+    s.edit(vec![Command::AddNote { track: bass, pitch: C4, start_tick: in_the_last_bar, duration_ticks: SIXTEENTH, velocity: 100, lyric: Lyric::NONE }])
         .unwrap();
     s.edit(vec![Command::SetLength { bars: 1 }]).unwrap();
 

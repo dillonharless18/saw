@@ -8,16 +8,16 @@ use common::{
     saved_track, summary, track_in,
 };
 use saw_core::storage::{self, StorageError};
-use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, MASTER_AT_REST, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Pan, Project, REVERB_AT_REST, ReverbPart, ReverbSend, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
+use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, Lyric, MASTER_AT_REST, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Pan, Project, REVERB_AT_REST, ReverbPart, ReverbSend, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
 use serde_json::{Value, json};
 
-const NEWEST_PROJECT_VERSION: u64 = 9;
+const NEWEST_PROJECT_VERSION: u64 = 10;
 
 fn busy_project() -> Project {
     let mut p = Project::empty_with_track_named("Synth", TimeSignature::new(6, 8));
     let synth = p.tracks()[0].id;
     let bar = p.time_signature().ticks_per_bar();
-    let note = |pitch, start_tick| Command::AddNote { track: synth, pitch, start_tick, duration_ticks: EIGHTH, velocity: 96 };
+    let note = |pitch, start_tick| Command::AddNote { track: synth, pitch, start_tick, duration_ticks: EIGHTH, velocity: 96, lyric: Lyric::NONE };
     p.apply(note(C4, 0)).unwrap();
     let deleted_so_the_ids_have_a_gap = p.apply(note(E4, EIGHTH)).unwrap();
     let hidden_beyond_the_shortened_end = 3 * bar + EIGHTH;
@@ -168,7 +168,7 @@ fn a_reopened_project_carries_on_as_the_original_would() {
     let mut reopened = Project::from_file_text(&original.to_file_text()).unwrap();
     let track = original.tracks()[0].id;
     let brings_the_hidden_note_back = Command::SetLength { bars: 4 };
-    let gets_a_fresh_id_not_the_deleted_ones = Command::AddNote { track, pitch: C4, start_tick: BAR, duration_ticks: EIGHTH, velocity: 80 };
+    let gets_a_fresh_id_not_the_deleted_ones = Command::AddNote { track, pitch: C4, start_tick: BAR, duration_ticks: EIGHTH, velocity: 80, lyric: Lyric::NONE };
     for p in [&mut original, &mut reopened] {
         p.apply(brings_the_hidden_note_back.clone()).unwrap();
         p.apply(gets_a_fresh_id_not_the_deleted_ones.clone()).unwrap();
@@ -190,7 +190,7 @@ fn the_file_is_readable_text_that_names_its_format_and_version() {
 fn the_undo_history_and_an_open_proposal_are_not_saved() {
     let mut s = new_session();
     let track = s.project().tracks()[0].id;
-    s.edit(vec![Command::AddNote { track, pitch: C4, start_tick: 0, duration_ticks: EIGHTH, velocity: 100 }]).unwrap();
+    s.edit(vec![Command::AddNote { track, pitch: C4, start_tick: 0, duration_ticks: EIGHTH, velocity: 100, lyric: Lyric::NONE }]).unwrap();
     s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 E4 1/4 v100\n1.2.000 E4 1/4 v100")).unwrap();
 
     let mut reopened = Session::new(Project::from_file_text(&s.project().to_file_text()).unwrap());
@@ -297,6 +297,14 @@ fn a_version_8_file_from_before_audio_trims_in_frames_opens_under_the_newest_ver
     let opened = opened_saving_again_changed_only_in_its_version(include_str!("../fixtures/project-version-8.json"), 8);
 
     assert_eq!(opened, project_with_every_field_set());
+}
+
+#[test]
+fn a_version_9_file_from_before_lyrics_opens_under_the_newest_version_unchanged_with_no_note_sung() {
+    let opened = opened_saving_again_changed_only_in_its_version(include_str!("../fixtures/project-version-9.json"), 9);
+
+    assert_eq!(opened, project_with_every_field_set());
+    assert!(opened.timeline_notes().iter().all(|note| note.lyric.is_none()));
 }
 
 fn opened_saving_again_changed_only_in_its_version(fixture: &str, version: u64) -> Project {
@@ -827,7 +835,7 @@ mod chat {
         let folder = song_folder("chat-text");
         common::save_chat(&folder, &conversation_with_every_kind_of_entry_and_card(), &[]).unwrap();
         let text = fs::read_to_string(folder.join("chat.json")).unwrap();
-        assert!(text.starts_with("{\n  \"format\": \"saw-chat\",\n  \"version\": 4,\n"), "{text}");
+        assert!(text.starts_with("{\n  \"format\": \"saw-chat\",\n  \"version\": 5,\n"), "{text}");
         assert!(text.contains("\"from\": \"user\""), "{text}");
         assert!(text.contains("\"outcome\": \"accepted\""), "{text}");
         assert!(text.contains("\"outcome\": \"discarded\""), "{text}");
@@ -1076,15 +1084,16 @@ mod chat {
         let folder = song_folder("chat-bytes");
         let kept = kept_for_the_fixture();
         common::save_chat(&folder, &conversation_with_a_card_whose_proposal_is_kept(&kept), &kept).unwrap();
-        assert_eq!(fs::read_to_string(folder.join("chat.json")).unwrap(), include_str!("../fixtures/chat-v4.json"));
+        assert_eq!(fs::read_to_string(folder.join("chat.json")).unwrap(), include_str!("../fixtures/chat-v5.json"));
     }
 
     #[test]
-    fn version_2_and_3_chat_files_open_as_version_4_holds_them() {
-        let [v2, v3, v4] = [
+    fn version_2_3_and_4_chat_files_open_as_version_5_holds_them() {
+        let [v2, v3, v4, v5] = [
             ("chat-v2-same", include_str!("../fixtures/chat-v2.json")),
             ("chat-v3-same", include_str!("../fixtures/chat-v3.json")),
             ("chat-v4-same", include_str!("../fixtures/chat-v4.json")),
+            ("chat-v5-same", include_str!("../fixtures/chat-v5.json")),
         ]
         .map(|(test, text)| {
             let folder = song_folder(test);
@@ -1092,8 +1101,9 @@ mod chat {
             fs::write(folder.join("chat.json"), text).unwrap();
             common::open_chat_beside_no_drums(&folder).unwrap()
         });
-        assert_eq!(v2, v4);
-        assert_eq!(v3, v4);
+        assert_eq!(v2, v5);
+        assert_eq!(v3, v5);
+        assert_eq!(v4, v5);
     }
 
     fn chat_file_written_as(folder: &Path, text: &str) {
@@ -1154,10 +1164,10 @@ mod chat {
 
     #[test]
     fn a_chat_file_from_a_newer_saw_is_refused_with_the_newer_version_words() {
-        let error = opened_from("chat-version-5", r#"{"format": "saw-chat", "version": 5, "entries": []}"#).unwrap_err();
+        let error = opened_from("chat-version-6", r#"{"format": "saw-chat", "version": 6, "entries": []}"#).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "it was made by a newer version of SAW (file format 5; this version reads up to 4)"
+            "it was made by a newer version of SAW (file format 6; this version reads up to 5)"
         );
     }
 
@@ -1256,8 +1266,8 @@ mod chat {
             "it is damaged: the chat file is not a SAW chat file"
         );
         assert_eq!(
-            with_file(r#"{"format": "saw-chat", "version": 5, "entries": "whatever"}"#),
-            StorageError::NewerVersion { found: 5, supported: 4 }
+            with_file(r#"{"format": "saw-chat", "version": 6, "entries": "whatever"}"#),
+            StorageError::NewerVersion { found: 6, supported: 5 }
         );
         let odd = with_file(r#"{"format": "saw-chat", "version": 1, "entries": [{"from": "nobody", "text": "hi"}]}"#);
         assert!(odd.to_string().starts_with("it is damaged: the chat file is not laid out as expected ("), "{odd}");
@@ -1577,7 +1587,7 @@ fn a_clip_with_no_length_is_damaged() {
 type Edit = fn(&Project) -> Command;
 
 fn add_a_note(p: &Project) -> Command {
-    Command::AddNote { track: p.tracks()[0].id, pitch: C4, start_tick: 240, duration_ticks: EIGHTH, velocity: 96 }
+    Command::AddNote { track: p.tracks()[0].id, pitch: C4, start_tick: 240, duration_ticks: EIGHTH, velocity: 96, lyric: Lyric::NONE }
 }
 
 fn add_a_track(_: &Project) -> Command {

@@ -15,7 +15,7 @@ use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
 use crate::reverb_settings::ReverbSettings;
 use crate::{
-    Automated, AutomationPoint, Curve, CurveRefusal, TrackAutomation, is_straight,
+    Automated, AutomationPoint, Curve, CurveRefusal, Lyric, TrackAutomation, is_straight,
     AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
     HARD_SIDE, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, REVERB_AT_REST, RecordInput, Grid, ReverbPart, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackId, TrackKind, Wave,
 };
@@ -24,7 +24,7 @@ pub const PROJECT_FILE: &str = "project.json";
 pub const FOLDER_EXTENSION: &str = "saw";
 
 const PROJECT_FORMAT: &str = "saw-project";
-const PROJECT_VERSION: u64 = 9;
+const PROJECT_VERSION: u64 = 10;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StorageError {
@@ -420,6 +420,8 @@ struct NoteFile {
     start_tick_in_clip: u64,
     duration_ticks: u64,
     velocity: u8,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    lyric: String,
 }
 
 impl Project {
@@ -570,6 +572,7 @@ impl From<&(NoteId, Note)> for NoteFile {
             start_tick_in_clip: note.start_tick,
             duration_ticks: note.duration_ticks,
             velocity: note.velocity,
+            lyric: note.lyric.to_string(),
         }
     }
 }
@@ -1512,9 +1515,10 @@ impl NoteFile {
         if !self.starts_within_reach() {
             return Err(damaged(format!("a note in clip {clip} starts too late")));
         }
+        let lyric = Lyric::new(&self.lyric).map_err(|refused| damaged(format!("a note in clip {clip} has a lyric that SAW refuses: {refused}")))?;
         Ok((
             NoteId(self.id),
-            Note::new(self.pitch, self.start_tick_in_clip, self.duration_ticks, self.velocity),
+            Note::new(self.pitch, self.start_tick_in_clip, self.duration_ticks, self.velocity).sung(lyric),
         ))
     }
 
@@ -1898,7 +1902,7 @@ pub fn forget_last(marker: &Path) {
 
 pub const CHAT_FILE: &str = "chat.json";
 
-const CHAT_VERSION: u64 = 4;
+const CHAT_VERSION: u64 = 5;
 
 const CHAT_KIND: FileKind = FileKind {
     called: "chat file",

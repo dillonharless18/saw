@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::ops::{Range, RangeInclusive};
 
+use crate::Lyric;
 use crate::claudes_curves::curve_in_words;
 use crate::commands::span_words;
 use crate::repeats::reaches_into;
@@ -967,6 +968,7 @@ impl Project {
             pitch: pitch_or_pad(pitch, sound)?,
             duration_ticks: parse_length(length)?,
             velocity: parse_velocity(velocity)?,
+            lyric: Lyric::NONE,
         })
     }
 

@@ -133,13 +133,7 @@ impl Part {
                 notes: self.removed.clone(),
             });
         }
-        commands.extend(self.added.iter().map(|n| Command::AddNote {
-            track: self.track,
-            pitch: n.pitch,
-            start_tick: n.start_tick,
-            duration_ticks: n.duration_ticks,
-            velocity: n.velocity,
-        }));
+        commands.extend(self.added.iter().map(|n| Command::add_note(self.track, *n)));
         commands
     }
 }
@@ -3172,7 +3166,7 @@ mod tests {
         BarsCopy, CopyError, CopySpan, Hearing, NotProposed, NotesWrite, PLAIN, PickedRow, Refusal, Session, no_longer_applies_words, not_applied_words,
         stretches_joined, tracks_changed_in_words, variations_offered_in_words,
     };
-    use crate::{Changed, Command, CommandError, Note, NoteRef, PPQ, Part, Picks, Project, Proposal, Proposer, Takes, TimeSignature, TrackId, Variation};
+    use crate::{Changed, Command, CommandError, Lyric, Note, NoteRef, PPQ, Part, Picks, Project, Proposal, Proposer, Takes, TimeSignature, TrackId, Variation};
 
     #[test]
     fn copies_start_apart_from_the_first_and_land_until_the_last_one_ends() {
@@ -3276,13 +3270,12 @@ mod tests {
         );
     }
 
-    const C4: Note = Note { pitch: 60, start_tick: 0, duration_ticks: PPQ, velocity: 100 };
+    const C4: Note = Note { pitch: 60, start_tick: 0, duration_ticks: PPQ, velocity: 100, lyric: Lyric::NONE };
 
     fn a_project_with_c4_at_the_start() -> (Project, NoteRef) {
         let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
         let track = project.tracks()[0].id;
-        let Note { pitch, start_tick, duration_ticks, velocity } = C4;
-        let c4 = project.apply(Command::AddNote { track, pitch, start_tick, duration_ticks, velocity }).unwrap()[0];
+        let c4 = project.apply(Command::add_note(track, C4)).unwrap()[0];
         (project, c4)
     }
 
@@ -3460,7 +3453,7 @@ mod tests {
     fn a_proposal_whose_note_was_deleted_under_it(variation: Option<&'static str>) -> NoLongerApplies {
         let mut project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
         let track = project.tracks()[0].id;
-        let gone = project.apply(Command::AddNote { track, pitch: 60, start_tick: 0, duration_ticks: PPQ, velocity: 100 }).unwrap()[0];
+        let gone = project.apply(Command::AddNote { track, pitch: 60, start_tick: 0, duration_ticks: PPQ, velocity: 100, lyric: Lyric::NONE }).unwrap()[0];
         let mut session = Session::new(project);
         let rewrite = NotesWrite { variation, ..NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100") };
         let id = session.write_notes(rewrite).unwrap().id;

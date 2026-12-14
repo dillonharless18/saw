@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{BAR, project_with};
-use saw_core::{Command, CommandError, Hearing, History, NotesWrite, Project, Session};
+use saw_core::{Command, CommandError, Hearing, History, Lyric, NotesWrite, Project, Session};
 
 const BEAT: u64 = 960;
 
@@ -135,7 +135,7 @@ fn undoing_and_redoing_a_loop_change_keeps_an_open_proposal_too() {
 fn undoing_a_change_to_the_notes_still_rejects_an_open_proposal() {
     let (project, track) = project_with(Vec::new());
     let mut s = Session::new(project);
-    s.edit(vec![Command::AddNote { track, pitch: 60, start_tick: 2 * BAR, duration_ticks: BEAT, velocity: 100 }])
+    s.edit(vec![Command::AddNote { track, pitch: 60, start_tick: 2 * BAR, duration_ticks: BEAT, velocity: 100, lyric: Lyric::NONE }])
         .unwrap();
     s.write_notes(NotesWrite::new("Synth", 3, 3, "3.1.000 C4 1/4 v100")).unwrap();
 

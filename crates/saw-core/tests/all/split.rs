@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{clip_ids_in_list_order, four_four, placed, summary, BAR, C4, E4, G4, QUARTER};
-use saw_core::{BarSpan, Clip, ClipChange, ClipId, Command, CommandError, Note, NoteId, NoteRef, NotesWrite, Project, Session, TrackId, WhySetAside};
+use saw_core::{BarSpan, Clip, ClipChange, ClipId, Command, CommandError, Lyric, Note, NoteId, NoteRef, NotesWrite, Project, Session, TrackId, WhySetAside};
 
 const BARS: u32 = 16;
 const BAR_9: u64 = 8 * BAR;
@@ -134,7 +134,7 @@ fn a_clip_split_then_undone_takes_new_notes_under_ids_it_had_not_given_out() {
 
     let added = bass
         .session
-        .edit(vec![Command::AddNote { track: bass.track, pitch: C4, start_tick: 0, duration_ticks: QUARTER, velocity: 90 }])
+        .edit(vec![Command::AddNote { track: bass.track, pitch: C4, start_tick: 0, duration_ticks: QUARTER, velocity: 90, lyric: Lyric::NONE }])
         .unwrap();
 
     assert_eq!(added, vec![NoteRef { clip: bass.clip, note: NoteId(5) }]);

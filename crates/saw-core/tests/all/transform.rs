@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{BAR, C4, E4, FIXTURE_CLIP_START, SIXTEENTH, project_with, refs, summary, two_clips_with_a_gap};
-use saw_core::{Clip, ClipEdge, Command, CommandError, Note, NoteRef, RegionError, Session, Transform, TransformError, TransformTarget};
+use saw_core::{Clip, ClipEdge, Command, CommandError, Lyric, Note, NoteRef, RegionError, Session, Transform, TransformError, TransformTarget};
 
 const G4: u8 = 67;
 const QUARTER: u64 = 960;
@@ -462,7 +462,7 @@ fn a_change_of_length_is_refused_on_a_drum_track_where_it_would_change_nothing()
     s.edit(vec![Command::AddTrack { name: "Drums".to_string(), kind: saw_core::TrackKind::Instrument(saw_core::Sound::DrumKit) }]).unwrap();
     let drums = s.project().tracks()[1].id;
     let kick = saw_core::Pad::Kick.pitch();
-    s.edit(vec![Command::AddNote { track: drums, pitch: kick, start_tick: 0, duration_ticks: SIXTEENTH, velocity: 100 }]).unwrap();
+    s.edit(vec![Command::AddNote { track: drums, pitch: kick, start_tick: 0, duration_ticks: SIXTEENTH, velocity: 100, lyric: Lyric::NONE }]).unwrap();
     let hits = TransformTarget::Bars { track: "Drums", start_bar: 1, end_bar: 1, pitches: "" };
 
     for of_length in [

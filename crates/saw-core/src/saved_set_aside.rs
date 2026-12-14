@@ -3,6 +3,7 @@ use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
+use crate::Lyric;
 use crate::proposer::Proposer;
 use crate::set_aside::{MAX_SET_ASIDE_NOTES, SetAside, WhySetAside};
 use crate::storage::{PadAt, PastKindOfChange, note_fault, pitch_read_through};
@@ -85,15 +86,17 @@ struct NoteRefFile {
     note: u32,
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy)]
+#[derive(Serialize, Deserialize, Clone)]
 struct NoteFile {
     pitch: u8,
     start_tick: u64,
     duration_ticks: u64,
     velocity: u8,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    lyric: String,
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy)]
+#[derive(Serialize, Deserialize, Clone)]
 struct PairFile {
     note: NoteRefFile,
     becomes: NoteFile,
@@ -200,7 +203,9 @@ impl NoteFile {
         if self.start_tick > MAX_TICKS {
             return Some(format!("a note starting at tick {}", self.start_tick));
         }
-        note_fault(self.pitch, self.velocity, self.duration_ticks).map(|fault| format!("a note of {fault}"))
+        note_fault(self.pitch, self.velocity, self.duration_ticks)
+            .map(|fault| format!("a note of {fault}"))
+            .or_else(|| Lyric::new(&self.lyric).err().map(|refused| format!("a note whose lyric SAW refuses: {refused}")))
     }
 }
 
@@ -286,13 +291,14 @@ impl From<NoteRefFile> for NoteRef {
 
 impl From<Note> for NoteFile {
     fn from(note: Note) -> Self {
-        NoteFile { pitch: note.pitch, start_tick: note.start_tick, duration_ticks: note.duration_ticks, velocity: note.velocity }
+        NoteFile { pitch: note.pitch, start_tick: note.start_tick, duration_ticks: note.duration_ticks, velocity: note.velocity, lyric: note.lyric.to_string() }
     }
 }
 
 impl From<NoteFile> for Note {
     fn from(note: NoteFile) -> Self {
-        Note::new(note.pitch, note.start_tick, note.duration_ticks, note.velocity)
+        let lyric = Lyric::new(&note.lyric).expect("checked when read");
+        Note::new(note.pitch, note.start_tick, note.duration_ticks, note.velocity).sung(lyric)
     }
 }
 

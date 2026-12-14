@@ -1,0 +1,1035 @@
+use saw_core::{Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SOUNDS, Session, Sound, TimeSignature, TimelineNote, ToolbarItem, Track, TrackHeads, TrackId, TrackSetting, Variation, Which, WhySetAside};
+use serde::{Deserialize, Serialize};
+
+use crate::{ReverbPartDto, sound_called, sound_settings_page, waveforms};
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProjectView {
+    pub(crate) tempo_bpm: f64,
+    pub(crate) time_signature: TimeSignatureDto,
+    pub(crate) ticks_per_beat: u64,
+    pub(crate) ticks_per_bar: u64,
+    pub(crate) length_bars: u32,
+    pub(crate) length_ticks: u64,
+    pub(crate) cycle_range: TickRange,
+    pub(crate) cycle_on: bool,
+    pub(crate) key: Option<KeyView>,
+    pub(crate) tracks: Vec<TrackView>,
+    pub(crate) others_shown: bool,
+    pub(crate) clips_shown: bool,
+    pub(crate) sound_menus: bool,
+    pub(crate) grid_ticks: u64,
+    pub(crate) toolbar_hidden: Vec<ToolbarItem>,
+    pub(crate) track_heads: TrackHeads,
+    pub(crate) record_input: RecordInput,
+    pub(crate) key_snap: bool,
+    pub(crate) metronome_on: bool,
+    pub(crate) count_in_on: bool,
+    pub(crate) record_snap: bool,
+    pub(crate) master_volume: u8,
+    pub(crate) master_volume_curve: Vec<CurvePointView>,
+    pub(crate) reverb_size: u8,
+    pub(crate) reverb_mix: u8,
+    pub(crate) rest_volume: f32,
+    pub(crate) sounds: Vec<SoundView>,
+    pub(crate) pads: Vec<PadView>,
+    pub(crate) kinds_of_change: Vec<KindOfChangeView>,
+    pub(crate) track_id: Option<u32>,
+    pub(crate) notes: Vec<NoteView>,
+    pub(crate) repeats: Vec<RepeatView>,
+    pub(crate) proposal: Option<ProposalView>,
+    pub(crate) set_aside: Vec<SetAsideView>,
+    pub(crate) done_steps: Vec<u64>,
+    pub(crate) redo_step: Option<u64>,
+    pub(crate) unsaved: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct KeyView {
+    pub(crate) root: u8,
+    pub(crate) scale: &'static str,
+    pub(crate) pitch_classes: Vec<u8>,
+}
+
+impl From<Key> for KeyView {
+    fn from(key: Key) -> Self {
+        KeyView {
+            root: key.root(),
+            scale: key.scale().id,
+            pitch_classes: key.pitch_classes(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub(crate) struct ScaleView {
+    pub(crate) id: &'static str,
+    pub(crate) name: &'static str,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct KeyDto {
+    pub(crate) root: u8,
+    pub(crate) scale: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProposalView {
+    pub(crate) id: u32,
+    pub(crate) variations: Vec<VariationView>,
+    pub(crate) picked_for_all: Option<usize>,
+    pub(crate) tracks: Vec<PickRowView>,
+    pub(crate) parts: Vec<PartView>,
+    pub(crate) hearing: HearingDto,
+    pub(crate) not_applied: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PartView {
+    pub(crate) track_id: u32,
+    pub(crate) range: TickRange,
+    pub(crate) removed: Vec<NoteRefDto>,
+    pub(crate) added: Vec<ProposedNote>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum HearingDto {
+    Original,
+    Proposal,
+}
+
+impl From<Hearing> for HearingDto {
+    fn from(hearing: Hearing) -> Self {
+        match hearing {
+            Hearing::Original => HearingDto::Original,
+            Hearing::Proposal => HearingDto::Proposal,
+        }
+    }
+}
+
+impl From<HearingDto> for Hearing {
+    fn from(hearing: HearingDto) -> Self {
+        match hearing {
+            HearingDto::Original => Hearing::Original,
+            HearingDto::Proposal => Hearing::Proposal,
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SetAsideView {
+    pub(crate) id: u32,
+    pub(crate) why: WhySetAsideDto,
+    pub(crate) picked_for_all: Option<usize>,
+    pub(crate) variations: Vec<VariationView>,
+    pub(crate) tracks: Vec<PickRowView>,
+    pub(crate) cant_bring_back: Option<String>,
+}
+
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum WhySetAsideDto {
+    Rejected,
+    HandEdit,
+    Undo,
+    Redo,
+    Replaced,
+    TrackChange,
+    ClipChange,
+    CutOff,
+    Saved,
+}
+
+impl From<WhySetAside> for WhySetAsideDto {
+    fn from(why: WhySetAside) -> Self {
+        match why {
+            WhySetAside::Rejected => WhySetAsideDto::Rejected,
+            WhySetAside::HandEdit => WhySetAsideDto::HandEdit,
+            WhySetAside::Undo => WhySetAsideDto::Undo,
+            WhySetAside::Redo => WhySetAsideDto::Redo,
+            WhySetAside::Replaced => WhySetAsideDto::Replaced,
+            WhySetAside::TrackChange => WhySetAsideDto::TrackChange,
+            WhySetAside::ClipChange => WhySetAsideDto::ClipChange,
+            WhySetAside::CutOff => WhySetAsideDto::CutOff,
+            WhySetAside::Saved => WhySetAsideDto::Saved,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub(crate) struct KindCountView {
+    pub(crate) kind: &'static str,
+    pub(crate) notes: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PickRowView {
+    pub(crate) track_id: u32,
+    pub(crate) picked: usize,
+    pub(crate) name: String,
+    pub(crate) notes: usize,
+    pub(crate) kinds: Vec<KindCountView>,
+    pub(crate) summary: String,
+}
+
+pub(crate) fn rows_of(proposal: &Proposal) -> Vec<PickRowView> {
+    proposal.rows().iter().map(PickRowView::of).collect()
+}
+
+impl PickRowView {
+    pub(crate) fn of(row: &PickedRow) -> Self {
+        let changed = row.part.map(|part| &part.changed);
+        PickRowView {
+            track_id: row.track.0,
+            picked: row.picked,
+            name: row.name.to_string(),
+            notes: changed.map_or(0, |changed| changed.notes),
+            kinds: changed.map_or(Vec::new(), KindCountView::all_of),
+            summary: row.part.map_or(String::new(), |part| part.summary.clone()),
+        }
+    }
+}
+
+impl SetAsideView {
+    pub(crate) fn of(KeptNow { kept, can_bring_back }: &KeptNow) -> Self {
+        let proposal = &kept.proposal;
+        SetAsideView {
+            id: proposal.id,
+            why: kept.why.into(),
+            picked_for_all: proposal.picked_for_every_track(),
+            variations: proposal.variations.iter().map(VariationView::of).collect(),
+            tracks: rows_of(proposal),
+            cant_bring_back: can_bring_back.as_ref().err().map(BringBackError::shown),
+        }
+    }
+}
+
+impl KindCountView {
+    pub(crate) fn all_of(changed: &Changed) -> Vec<Self> {
+        changed.kinds.iter().map(|count| KindCountView { kind: count.kind.name, notes: count.notes }).collect()
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct VariationView {
+    pub(crate) label: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProposedNote {
+    pub(crate) pitch: u8,
+    pub(crate) start_tick: u64,
+    pub(crate) duration_ticks: u64,
+    pub(crate) velocity: u8,
+    pub(crate) lyric: String,
+}
+
+impl ProposalView {
+    pub(crate) fn of(session: &Session) -> Option<Self> {
+        let proposal = session.proposal()?;
+        Some(Self {
+            hearing: session.hearing().into(),
+            not_applied: session.not_applied().map(str::to_string),
+            id: proposal.id,
+            variations: proposal.variations.iter().map(VariationView::of).collect(),
+            picked_for_all: proposal.picked_for_every_track(),
+            tracks: rows_of(proposal),
+            parts: proposal.picked().into_iter().map(PartView::of).collect(),
+        })
+    }
+}
+
+impl VariationView {
+    pub(crate) fn of(variation: &Variation) -> Self {
+        VariationView { label: variation.label.clone() }
+    }
+}
+
+impl PartView {
+    pub(crate) fn of(part: &Part) -> Self {
+        PartView {
+            track_id: part.track.0,
+            range: TickRange {
+                start_tick: part.start_tick,
+                end_tick: part.end_tick,
+            },
+            removed: part.removed.iter().copied().map(Into::into).collect(),
+            added: part.added.iter().map(ProposedNote::of).collect(),
+        }
+    }
+}
+
+impl ProposedNote {
+    pub(crate) fn of(note: &Note) -> Self {
+        ProposedNote {
+            pitch: note.pitch,
+            start_tick: note.start_tick,
+            duration_ticks: note.duration_ticks,
+            velocity: note.velocity,
+            lyric: note.lyric.to_string(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TickRange {
+    pub(crate) start_tick: u64,
+    pub(crate) end_tick: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TrackView {
+    pub(crate) id: u32,
+    pub(crate) name: String,
+    pub(crate) sound: &'static str,
+    pub(crate) sound_settings: Option<sound_settings_page::SoundSettingsDto>,
+    pub(crate) glide_ms: u32,
+    pub(crate) pan: i8,
+    pub(crate) pan_curve: Vec<CurvePointView>,
+    pub(crate) reverb_send: u8,
+    pub(crate) reverb_send_curve: Vec<CurvePointView>,
+    pub(crate) muted: bool,
+    pub(crate) soloed: bool,
+    pub(crate) volume: f32,
+    pub(crate) volume_curve: Vec<CurvePointView>,
+    pub(crate) shown_on_others: bool,
+    pub(crate) shows_others: bool,
+    pub(crate) folded: bool,
+    pub(crate) plugin: Option<String>,
+    pub(crate) plugin_sound: Option<String>,
+    pub(crate) effects: Vec<String>,
+    pub(crate) clips: Vec<ClipView>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CurvePointView {
+    pub(crate) tick: u64,
+    pub(crate) value: f32,
+    #[serde(skip_serializing_if = "saw_core::is_straight")]
+    pub(crate) bend: f32,
+}
+
+impl CurvePointView {
+    pub(crate) fn all_of(curve: &Curve) -> Vec<Self> {
+        curve.points().iter().map(|point| CurvePointView { tick: point.tick, value: point.value, bend: point.bend }).collect()
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ClipView {
+    pub(crate) id: u32,
+    pub(crate) name: String,
+    pub(crate) start_tick: u64,
+    pub(crate) length_ticks: u64,
+    pub(crate) end_tick: u64,
+    pub(crate) loop_end_tick: u64,
+    pub(crate) offset_ticks: u64,
+    pub(crate) kind: ClipKindView,
+    pub(crate) waveform: Option<waveforms::WaveformView>,
+    pub(crate) audio_reach_tick: Option<u64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ClipKindView {
+    Midi,
+    Audio,
+    MissingAudio,
+}
+
+impl ClipKindView {
+    pub(crate) fn of(clip: &Clip, missing: &MissingAudio) -> Self {
+        match clip.content {
+            ClipContent::Midi { .. } => ClipKindView::Midi,
+            ClipContent::Audio(_) if missing.silences(clip) => ClipKindView::MissingAudio,
+            ClipContent::Audio(_) => ClipKindView::Audio,
+        }
+    }
+}
+
+impl ClipView {
+    pub(crate) fn of(project: &Project, on: ClipOnTimeline, missing: &MissingAudio) -> Self {
+        ClipView {
+            id: on.placement.clip.0,
+            name: on.clip.name().to_string(),
+            start_tick: on.placement.start_tick,
+            length_ticks: on.clip.length_ticks,
+            end_tick: on.heard.end,
+            loop_end_tick: if on.repeats_heard.is_empty() { on.heard.end } else { on.repeats_heard.end },
+            offset_ticks: offset_ticks_of(project, &on),
+            kind: ClipKindView::of(on.clip, missing),
+            waveform: waveforms::WaveformView::of(project, &on, missing),
+            audio_reach_tick: project.end_its_audio_reaches(on.placement),
+        }
+    }
+}
+
+pub(crate) fn offset_ticks_of(project: &Project, on: &ClipOnTimeline) -> u64 {
+    match on.clip.audio_source() {
+        Some(source) => project.tick_at_frame(source.trimmed_frames, source.rate),
+        None => on.placement.offset_ticks,
+    }
+}
+
+impl TrackView {
+    pub(crate) fn of(project: &Project, track: &Track, missing: &MissingAudio) -> Self {
+        TrackView {
+            id: track.id.0,
+            name: track.name.clone(),
+            sound: track.kind.word(),
+            sound_settings: track.sound_settings().map(Into::into),
+            glide_ms: track.glide_time.ms(),
+            pan: track.pan.towards_the_right(),
+            pan_curve: CurvePointView::all_of(&track.automation.pan),
+            reverb_send: track.reverb_send.percent(),
+            reverb_send_curve: CurvePointView::all_of(&track.automation.reverb_send),
+            muted: track.muted,
+            soloed: track.soloed,
+            volume: track.volume,
+            volume_curve: CurvePointView::all_of(&track.automation.volume),
+            shown_on_others: track.shown_on_others,
+            shows_others: track.shows_others,
+            folded: track.folded,
+            plugin: track.instrument.as_ref().map(|plugin| plugin.id.clone()),
+            plugin_sound: track.instrument.as_ref().and_then(saw_core::PluginRef::sound_name),
+            effects: track.effects.iter().map(|effect| effect.id.clone()).collect(),
+            clips: project.clips_on(track).into_iter().map(|on| ClipView::of(project, on, missing)).collect(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SoundView {
+    pub(crate) id: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) kit: bool,
+    pub(crate) one_note_at_a_time: bool,
+    pub(crate) low_pitch: u8,
+    pub(crate) high_pitch: u8,
+    pub(crate) defaults: Option<sound_settings_page::SoundSettingsDto>,
+}
+
+impl SoundView {
+    pub(crate) fn of(sound: &Sound) -> Self {
+        let (low_pitch, high_pitch) = sound.home_range();
+        SoundView {
+            id: sound.id(),
+            name: sound.track_name(),
+            kit: sound.is_kit(),
+            one_note_at_a_time: sound.plays_one_note_at_a_time(),
+            low_pitch,
+            high_pitch,
+            defaults: sound.default_settings().map(Into::into),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub(crate) struct PadView {
+    pub(crate) pitch: u8,
+    pub(crate) name: &'static str,
+}
+
+impl PadView {
+    pub(crate) fn of(pad: &Pad) -> Self {
+        PadView {
+            pitch: pad.pitch(),
+            name: pad.name(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub(crate) struct KindOfChangeView {
+    pub(crate) kind: &'static str,
+    pub(crate) wording: &'static str,
+}
+
+impl KindOfChangeView {
+    pub(crate) fn of(kind: &KindOfChange) -> Self {
+        KindOfChangeView {
+            kind: kind.name,
+            wording: kind.wording,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub(crate) enum TrackSettingDto {
+    Muted { on: bool },
+    Soloed { on: bool },
+    Volume { volume: f32 },
+    ShownOnOthers { on: bool },
+    ShowsOthers { on: bool },
+    Folded { on: bool },
+}
+
+impl From<TrackSettingDto> for TrackSetting {
+    fn from(dto: TrackSettingDto) -> Self {
+        match dto {
+            TrackSettingDto::Muted { on } => TrackSetting::Muted(on),
+            TrackSettingDto::Soloed { on } => TrackSetting::Soloed(on),
+            TrackSettingDto::Volume { volume } => TrackSetting::Volume(volume),
+            TrackSettingDto::ShownOnOthers { on } => TrackSetting::ShownOnOthers(on),
+            TrackSettingDto::ShowsOthers { on } => TrackSetting::ShowsOthers(on),
+            TrackSettingDto::Folded { on } => TrackSetting::Folded(on),
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NoteView {
+    pub(crate) clip_id: u32,
+    pub(crate) note_id: u32,
+    pub(crate) track_id: u32,
+    pub(crate) pitch: u8,
+    pub(crate) start_tick: u64,
+    pub(crate) duration_ticks: u64,
+    pub(crate) velocity: u8,
+    pub(crate) lyric: String,
+}
+
+impl NoteView {
+    pub(crate) fn of(note: &TimelineNote) -> Self {
+        NoteView {
+            clip_id: note.id.clip.0,
+            note_id: note.id.note.0,
+            track_id: note.track.0,
+            pitch: note.pitch,
+            start_tick: note.start_tick,
+            duration_ticks: note.duration_ticks,
+            velocity: note.velocity,
+            lyric: note.lyric.to_string(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RepeatView {
+    pub(crate) clip_id: u32,
+    pub(crate) track_id: u32,
+    pub(crate) pitch: u8,
+    pub(crate) start_tick: u64,
+    pub(crate) duration_ticks: u64,
+    pub(crate) velocity: u8,
+}
+
+impl RepeatView {
+    pub(crate) fn of(note: &TimelineNote) -> Self {
+        RepeatView {
+            clip_id: note.id.clip.0,
+            track_id: note.track.0,
+            pitch: note.pitch,
+            start_tick: note.start_tick,
+            duration_ticks: note.duration_ticks,
+            velocity: note.velocity,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy)]
+pub(crate) struct TimeSignatureDto {
+    pub(crate) numerator: u8,
+    pub(crate) denominator: u8,
+}
+
+impl ProjectView {
+    pub(crate) fn of(session: &Session) -> Self {
+        let project = session.project();
+        let ts = project.time_signature();
+        let (start_tick, end_tick) = project.loop_range();
+        Self {
+            tempo_bpm: project.tempo_bpm(),
+            time_signature: TimeSignatureDto {
+                numerator: ts.numerator,
+                denominator: ts.denominator,
+            },
+            ticks_per_beat: ts.ticks_per_beat(),
+            ticks_per_bar: ts.ticks_per_bar(),
+            length_bars: project.length_bars(),
+            length_ticks: project.length_ticks(),
+            cycle_range: TickRange {
+                start_tick,
+                end_tick,
+            },
+            cycle_on: project.cycling().is_on(),
+            key: project.key().map(Into::into),
+            tracks: project.tracks().iter().map(|track| TrackView::of(project, track, session.audio_missing())).collect(),
+            others_shown: project.others_shown(),
+            clips_shown: project.clips_shown(),
+            sound_menus: project.sound_menus(),
+            grid_ticks: project.grid().ticks(),
+            toolbar_hidden: project.toolbar_hidden().to_vec(),
+            track_heads: project.track_heads(),
+            record_input: project.record_input(),
+            key_snap: project.key_snap(),
+            metronome_on: project.metronome().is_on(),
+            count_in_on: project.count_in().is_on(),
+            record_snap: project.record_snap(),
+            master_volume: project.master_volume(),
+            master_volume_curve: project.curve(Automated::MasterVolume).map(CurvePointView::all_of).unwrap_or_default(),
+            reverb_size: project.reverb(ReverbPart::Size),
+            reverb_mix: project.reverb(ReverbPart::Mix),
+            rest_volume: REST_VOLUME,
+            sounds: SOUNDS.iter().map(SoundView::of).collect(),
+            pads: PADS.iter().map(PadView::of).collect(),
+            kinds_of_change: KINDS_OF_CHANGE.iter().map(KindOfChangeView::of).collect(),
+            track_id: project.tracks().first().map(|t| t.id.0),
+            notes: project.timeline_notes().iter().map(NoteView::of).collect(),
+            repeats: project.heard_notes().iter().filter(|heard| heard.repeat).map(|heard| RepeatView::of(&heard.note)).collect(),
+            proposal: ProposalView::of(session),
+            set_aside: session.set_aside_now().iter().map(SetAsideView::of).collect(),
+            done_steps: session.done_step_ids(),
+            redo_step: session.redo_step_id(),
+            unsaved: session.has_unsaved_changes(),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NoteRefDto {
+    pub(crate) clip_id: u32,
+    pub(crate) note_id: u32,
+}
+
+impl From<NoteRefDto> for NoteRef {
+    fn from(r: NoteRefDto) -> Self {
+        NoteRef {
+            clip: ClipId(r.clip_id),
+            note: NoteId(r.note_id),
+        }
+    }
+}
+
+impl From<NoteRef> for NoteRefDto {
+    fn from(r: NoteRef) -> Self {
+        NoteRefDto {
+            clip_id: r.clip.0,
+            note_id: r.note.0,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub(crate) enum CommandDto {
+    AddNote {
+        track_id: u32,
+        pitch: u8,
+        start_tick: u64,
+        duration_ticks: u64,
+        velocity: u8,
+        #[serde(default)]
+        lyric: String,
+    },
+    MoveNotes {
+        notes: Vec<NoteRefDto>,
+        delta_ticks: i64,
+        delta_pitch: i32,
+    },
+    ResizeNotes {
+        notes: Vec<NoteRefDto>,
+        delta_ticks: i64,
+    },
+    DeleteNotes {
+        notes: Vec<NoteRefDto>,
+    },
+    QuantiseNotes {
+        notes: Vec<NoteRefDto>,
+        step_ticks: u64,
+    },
+    SetVelocities {
+        notes: Vec<NoteVelocityDto>,
+    },
+    SetLyrics {
+        notes: Vec<NoteLyricDto>,
+    },
+    SetLength {
+        bars: u32,
+    },
+    SetKey {
+        key: Option<KeyDto>,
+    },
+    RenameTrack {
+        track_id: u32,
+        name: String,
+    },
+    RemoveTrack {
+        track_id: u32,
+    },
+    MoveTrack {
+        track_id: u32,
+        place: usize,
+    },
+    SetTrackSound {
+        track_id: u32,
+        sound: String,
+    },
+    SetTrackPlugin {
+        track_id: u32,
+        plugin_id: Option<String>,
+    },
+    AddTrackEffect {
+        track_id: u32,
+        plugin_id: String,
+    },
+    RemoveTrackEffect {
+        track_id: u32,
+        place: usize,
+    },
+    SetTrackPan {
+        track_id: u32,
+        pan: i8,
+    },
+    SetTrackSend {
+        track_id: u32,
+        send: u8,
+    },
+    SetSoundSettings {
+        track_id: u32,
+        settings: Option<sound_settings_page::SoundSettingsDto>,
+    },
+    SetGlideTime {
+        track_id: u32,
+        ms: u64,
+    },
+    SetCycle {
+        start_tick: u64,
+        end_tick: u64,
+    },
+    SetCycling {
+        on: bool,
+    },
+    SetTempo {
+        bpm: f64,
+    },
+    SetMasterVolume {
+        percent: u8,
+    },
+    SetReverb {
+        part: ReverbPartDto,
+        percent: u8,
+    },
+    SplitClip {
+        clip_id: u32,
+        bar: u32,
+    },
+    RenameClip {
+        clip_id: u32,
+        name: String,
+    },
+    DeleteClip {
+        clip_id: u32,
+    },
+    MoveClip {
+        clip_id: u32,
+        start_tick: u64,
+        #[serde(default)]
+        to_track_id: Option<u32>,
+    },
+    DuplicateClip {
+        clip_id: u32,
+        start_tick: u64,
+        #[serde(default)]
+        to_track_id: Option<u32>,
+    },
+    ResizeClip {
+        clip_id: u32,
+        start_tick: u64,
+        end_tick: u64,
+    },
+    LoopClip {
+        clip_id: u32,
+        end_tick: u64,
+    },
+    CreateClip {
+        track_id: u32,
+        start_tick: u64,
+        end_tick: u64,
+        name: String,
+    },
+    FillGaps {
+        track_id: u32,
+        start_tick: u64,
+        end_tick: u64,
+    },
+    EditCurve {
+        of: AutomatedDto,
+        edit: CurveEditDto,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "setting", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub(crate) enum AutomatedDto {
+    Volume { track_id: u32 },
+    Pan { track_id: u32 },
+    ReverbSend { track_id: u32 },
+    MasterVolume,
+}
+
+impl From<AutomatedDto> for Automated {
+    fn from(dto: AutomatedDto) -> Self {
+        match dto {
+            AutomatedDto::Volume { track_id } => Automated::Volume(TrackId(track_id)),
+            AutomatedDto::Pan { track_id } => Automated::Pan(TrackId(track_id)),
+            AutomatedDto::ReverbSend { track_id } => Automated::ReverbSend(TrackId(track_id)),
+            AutomatedDto::MasterVolume => Automated::MasterVolume,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub(crate) enum CurveEditDto {
+    Add { tick: u64, value: f32 },
+    Move { from_tick: u64, from_which: WhichDto, tick: u64, value: f32 },
+    MoveOnto { from_tick: u64, from_which: WhichDto, onto_tick: u64, onto_which: WhichDto, value: f32 },
+    Delete { tick: u64, which: WhichDto },
+    MoveSeveral { points: Vec<PointNamedDto>, by_ticks: i64, by_value: f32 },
+    DeleteSeveral { points: Vec<PointNamedDto> },
+    Bend { tick: u64, which: WhichDto, bend: f32 },
+    Write { points: Vec<CurvePointDto> },
+    Clear,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct PointNamedDto {
+    pub(crate) tick: u64,
+    pub(crate) which: WhichDto,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct CurvePointDto {
+    pub(crate) tick: u64,
+    pub(crate) value: f32,
+    #[serde(default)]
+    pub(crate) bend: f32,
+}
+
+pub(crate) fn named(points: Vec<PointNamedDto>) -> Vec<(u64, Which)> {
+    points.into_iter().map(|point| (point.tick, point.which.into())).collect()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum WhichDto {
+    First,
+    Second,
+}
+
+impl From<WhichDto> for Which {
+    fn from(dto: WhichDto) -> Self {
+        match dto {
+            WhichDto::First => Which::First,
+            WhichDto::Second => Which::Second,
+        }
+    }
+}
+
+impl From<CurveEditDto> for CurveEdit {
+    fn from(dto: CurveEditDto) -> Self {
+        match dto {
+            CurveEditDto::Add { tick, value } => CurveEdit::Add { tick, value },
+            CurveEditDto::Move { from_tick, from_which, tick, value } => CurveEdit::Move { from_tick, from_which: from_which.into(), tick, value },
+            CurveEditDto::MoveOnto { from_tick, from_which, onto_tick, onto_which, value } => {
+                CurveEdit::MoveOnto { from_tick, from_which: from_which.into(), onto_tick, onto_which: onto_which.into(), value }
+            }
+            CurveEditDto::Delete { tick, which } => CurveEdit::Delete { tick, which: which.into() },
+            CurveEditDto::MoveSeveral { points, by_ticks, by_value } => CurveEdit::MoveSeveral { points: named(points), by_ticks, by_value },
+            CurveEditDto::DeleteSeveral { points } => CurveEdit::DeleteSeveral { points: named(points) },
+            CurveEditDto::Bend { tick, which, bend } => CurveEdit::Bend { tick, which: which.into(), bend },
+            CurveEditDto::Write { points } => {
+                CurveEdit::Write { points: points.into_iter().map(|point| AutomationPoint { tick: point.tick, value: point.value, bend: point.bend }).collect() }
+            }
+            CurveEditDto::Clear => CurveEdit::Clear,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NoteVelocityDto {
+    #[serde(flatten)]
+    pub(crate) note: NoteRefDto,
+    pub(crate) velocity: u8,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct NoteLyricDto {
+    #[serde(flatten)]
+    pub(crate) note: NoteRefDto,
+    pub(crate) lyric: String,
+}
+
+pub(crate) fn lyric_of(text: &str) -> Result<Lyric, String> {
+    Lyric::new(text).map_err(|refused| refused.to_string())
+}
+
+pub(crate) fn refs(notes: Vec<NoteRefDto>) -> Vec<NoteRef> {
+    notes.into_iter().map(Into::into).collect()
+}
+
+impl TryFrom<CommandDto> for Command {
+    type Error = String;
+
+    fn try_from(dto: CommandDto) -> Result<Self, String> {
+        Ok(match dto {
+            CommandDto::AddNote {
+                track_id,
+                pitch,
+                start_tick,
+                duration_ticks,
+                velocity,
+                lyric,
+            } => Command::AddNote {
+                track: TrackId(track_id),
+                pitch,
+                start_tick,
+                duration_ticks,
+                velocity,
+                lyric: lyric_of(&lyric)?,
+            },
+            CommandDto::MoveNotes {
+                notes,
+                delta_ticks,
+                delta_pitch,
+            } => Command::MoveNotes {
+                notes: refs(notes),
+                delta_ticks,
+                delta_pitch,
+            },
+            CommandDto::ResizeNotes { notes, delta_ticks } => Command::ResizeNotes {
+                notes: refs(notes),
+                delta_ticks,
+            },
+            CommandDto::DeleteNotes { notes } => Command::DeleteNotes { notes: refs(notes) },
+            CommandDto::QuantiseNotes { notes, step_ticks } => Command::QuantiseNotes {
+                notes: refs(notes),
+                step_ticks,
+            },
+            CommandDto::SetVelocities { notes } => Command::SetVelocities {
+                notes: notes.into_iter().map(|n| (n.note.into(), n.velocity)).collect(),
+            },
+            CommandDto::SetLyrics { notes } => Command::SetLyrics {
+                notes: notes.into_iter().map(|n| Ok((n.note.into(), lyric_of(&n.lyric)?))).collect::<Result<_, String>>()?,
+            },
+            CommandDto::SetLength { bars } => Command::SetLength { bars },
+            CommandDto::SetCycle { start_tick, end_tick } => Command::SetLoop { start_tick, end_tick },
+            CommandDto::SetCycling { on } => Command::SetCycling { cycling: Cycling::on_if(on) },
+            CommandDto::SetTempo { bpm } => Command::SetTempo { bpm },
+            CommandDto::SetMasterVolume { percent } => Command::SetMasterVolume { percent },
+            CommandDto::SetReverb { part, percent } => Command::SetReverb { part: part.into(), percent },
+            CommandDto::RenameTrack { track_id, name } => Command::RenameTrack {
+                track: TrackId(track_id),
+                name,
+            },
+            CommandDto::RemoveTrack { track_id } => Command::RemoveTrack {
+                track: TrackId(track_id),
+            },
+            CommandDto::MoveTrack { track_id, place } => Command::MoveTrack { track: TrackId(track_id), place },
+            CommandDto::SetTrackSound { track_id, sound } => Command::SetTrackSound {
+                track: TrackId(track_id),
+                sound: sound_called(&sound)?,
+            },
+            CommandDto::SetTrackPlugin { track_id, plugin_id } => Command::SetTrackInstrument {
+                track: TrackId(track_id),
+                instrument: plugin_id.map(|id| saw_core::PluginRef { id, state: Vec::new() }),
+            },
+            CommandDto::AddTrackEffect { track_id, plugin_id } => Command::AddTrackEffect {
+                track: TrackId(track_id),
+                effect: saw_core::PluginRef { id: plugin_id, state: Vec::new() },
+            },
+            CommandDto::RemoveTrackEffect { track_id, place } => Command::RemoveTrackEffect { track: TrackId(track_id), place },
+            CommandDto::SetGlideTime { track_id, ms } => Command::SetGlideTime { track: TrackId(track_id), ms },
+            CommandDto::SetTrackPan { track_id, pan } => Command::SetTrackPan { track: TrackId(track_id), pan },
+            CommandDto::SetTrackSend { track_id, send } => Command::SetTrackSend { track: TrackId(track_id), send },
+            CommandDto::SetSoundSettings { track_id, settings } => Command::SetSoundSettings {
+                track: TrackId(track_id),
+                settings: settings.map(Into::into),
+            },
+            CommandDto::SplitClip { clip_id, bar } => Command::SplitClip { clip: ClipId(clip_id), bar },
+            CommandDto::RenameClip { clip_id, name } => Command::RenameClip { clip: ClipId(clip_id), name },
+            CommandDto::DeleteClip { clip_id } => Command::DeleteClip { clip: ClipId(clip_id) },
+            CommandDto::MoveClip { clip_id, start_tick, to_track_id } => Command::MoveClip {
+                clip: ClipId(clip_id),
+                start_tick,
+                to_track: to_track_id.map(TrackId),
+            },
+            CommandDto::DuplicateClip { clip_id, start_tick, to_track_id } => Command::DuplicateClip {
+                clip: ClipId(clip_id),
+                start_tick,
+                to_track: to_track_id.map(TrackId),
+            },
+            CommandDto::ResizeClip { clip_id, start_tick, end_tick } => Command::ResizeClip {
+                clip: ClipId(clip_id),
+                start_tick,
+                end_tick,
+            },
+            CommandDto::LoopClip { clip_id, end_tick } => Command::LoopClip { clip: ClipId(clip_id), end_tick },
+            CommandDto::CreateClip { track_id, start_tick, end_tick, name } => Command::CreateClip {
+                track: TrackId(track_id),
+                start_tick,
+                end_tick,
+                name,
+            },
+            CommandDto::FillGaps { track_id, start_tick, end_tick } => Command::FillGaps {
+                track: TrackId(track_id),
+                start_tick,
+                end_tick,
+            },
+            CommandDto::EditCurve { of, edit } => Command::EditCurve { of: of.into(), edit: edit.into() },
+            CommandDto::SetKey { key: None } => Command::SetKey { key: None },
+            CommandDto::SetKey {
+                key: Some(KeyDto { root, scale }),
+            } => {
+                let key = Key::named(root, &scale).map_err(|e| e.to_string())?;
+                Command::SetKey { key: Some(key) }
+            }
+        })
+    }
+}
+
+pub(crate) fn commands_read(commands: Vec<CommandDto>) -> Result<Vec<Command>, String> {
+    commands.into_iter().map(Command::try_from).collect()
+}
+
+#[derive(Serialize)]
+pub(crate) struct EditResult {
+    pub(crate) project: ProjectView,
+    pub(crate) notes: Vec<NoteRefDto>,
+}
+
+impl TimeSignatureDto {
+    pub(crate) fn asked(self) -> Result<TimeSignature, String> {
+        TimeSignature::try_new(self.numerator, self.denominator).map_err(|e| e.to_string())
+    }
+}
+
+impl EditResult {
+    pub(crate) fn after(session: &Session, outcome: Result<Vec<NoteRef>, CommandError>) -> Result<EditResult, String> {
+        let touched = outcome.map_err(|e| e.to_string())?;
+        Ok(EditResult {
+            project: ProjectView::of(session),
+            notes: touched.into_iter().map(Into::into).collect(),
+        })
+    }
+}

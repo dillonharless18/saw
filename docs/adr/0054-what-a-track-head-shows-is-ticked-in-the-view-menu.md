@@ -55,4 +55,6 @@ own after the knobs' line, captioned Notes and worded "On others" and
 Claude's `notes_behind_switches` once more show or hide them on the
 head. The track's menu offers them whenever there are other tracks,
 whatever the part says, so hiding them from the head never takes them
-away.
+away. The menu no longer depends on any part: a new part a head may
+hide takes its place on the head, in `TrackToolsLine` or on a line of
+its own like `BehindSwitches`.

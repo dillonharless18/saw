@@ -1340,7 +1340,7 @@ button.track-plugin {
 .track-switch.is-overruled[aria-pressed="true"] {
   border-color: var(--text-muted);
   border-style: dashed;
-  background: transparent;
+  background: var(--lit-fill);
 }
 
 .track-tools {

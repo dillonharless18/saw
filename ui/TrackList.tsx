@@ -482,6 +482,8 @@ function TrackToolsLine({ track, playheadTick, sliders, trackHeads }: TrackTools
   );
 }
 
+const showsBehindSwitches = ({ folded }: TrackView, { notesBehind }: TrackHeads, several: boolean) => !folded && several && notesBehind;
+
 interface BehindSwitchesProps {
   track: TrackView;
   overruled: boolean;
@@ -589,7 +591,7 @@ function TrackRow({
       {!folded && <TrackSoundLines track={track} {...sounding} />}
       <TrackMix track={track} heard={heard} restVolume={restVolume} playheadTick={playheadTick} onTrackSetting={onTrackSetting} />
       {!folded && showsToolsLine(trackHeads) && <TrackToolsLine track={track} playheadTick={playheadTick} sliders={sliders} trackHeads={trackHeads} />}
-      {!folded && several && trackHeads.notesBehind && <BehindSwitches track={track} overruled={!allShown} onTrackSetting={onTrackSetting} />}
+      {showsBehindSwitches(track, trackHeads, several) && <BehindSwitches track={track} overruled={!allShown} onTrackSetting={onTrackSetting} />}
       {menu.at && (
         <TrackMenu
           track={track}

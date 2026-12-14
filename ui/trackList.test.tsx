@@ -717,6 +717,8 @@ describe("folding a track", () => {
     expect(row.queryByRole("combobox")).toBeNull();
     expect(row.queryByRole("list", { name: "Bass: clips" })).toBeNull();
     expect(row.getByRole("img", { name: "Bass: the open proposal changes this track" })).toBeTruthy();
+    expect(queryTrackHeadSwitch("Bass", "On others")).toBeNull();
+    expect(queryTrackHeadSwitch("Bass", "Others here")).toBeNull();
     expect(rowOf("Bass").className).toBe("track-row is-folded");
     expect(rowOf("Synth").className).toBe("track-row");
   });

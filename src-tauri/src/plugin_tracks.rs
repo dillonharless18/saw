@@ -8,10 +8,10 @@ use saw_plugin_host::{Deadline, Found, Pressed};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::for_the_engine::ForTheEngine;
+use crate::helper_starts::Starts;
 use crate::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice, edits_into};
 use crate::plugin_scan::{Find, PluginsView, name_of, rescan};
-use crate::{AppState, ProjectView, lock, play_session, track_of};
+use crate::{AppState, ProjectView, handed_over, lock, play_session, track_of};
 
 const PLUGIN_STOPPED: &str = "plugin-stopped";
 const PLUGIN_EDITED: &str = "plugin-edited";
@@ -112,11 +112,15 @@ fn notices_now(state: &AppState) -> Result<Vec<PluginNotice>, String> {
 
 fn start_found(state: &AppState) -> Result<(), String> {
     let found = found_now(state)?;
-    let session = lock(&state.session, "session")?;
-    let mut plugins = lock(&state.plugins, "plugins")?;
-    let started = ForTheEngine::gathered(|engine| plugins.start_found(session.project(), &found, engine));
-    started.handed_to(&mut *lock(&state.engine, "engine")?);
-    Ok(())
+    started_then_handed_over(state, |plugins, project| plugins.planned_found(project, &found))
+}
+
+fn started_then_handed_over(state: &AppState, planned: impl FnOnce(&mut PluginHelpers, &saw_core::Project) -> Starts) -> Result<(), String> {
+    let starts = {
+        let session = lock(&state.session, "session")?;
+        planned(&mut *lock(&state.plugins, "plugins")?, session.project())
+    };
+    handed_over(state, starts.started()).map(drop)
 }
 
 fn tell_of_plugins(app: &AppHandle, state: &AppState) {
@@ -164,7 +168,7 @@ fn window_edits_taken(state: &AppState, taking: Taking) -> Result<Option<Project
     if !edits_into(&mut session, edits) {
         return Ok(None);
     }
-    play_session(state, &session)?;
+    let session = play_session(state, session)?;
     Ok(Some(ProjectView::of(&session)))
 }
 
@@ -265,11 +269,7 @@ pub(crate) fn restart_plugin(state: tauri::State<'_, AppState>, track: u32) -> R
 }
 
 fn restarted(state: &AppState, track: TrackId) -> Result<(), String> {
-    let session = lock(&state.session, "session")?;
-    let mut plugins = lock(&state.plugins, "plugins")?;
-    let started = ForTheEngine::gathered(|engine| plugins.restart(session.project(), track, engine));
-    started.handed_to(&mut *lock(&state.engine, "engine")?);
-    Ok(())
+    started_then_handed_over(state, |plugins, project| plugins.planned_restart(project, track))
 }
 
 #[cfg(test)]
@@ -418,13 +418,21 @@ mod tests {
         (session.project().clone(), track)
     }
 
-    fn the_engine_is_free_while_the_plugin_starts(state: &AppState, stand_in: &StandIn, starts: impl FnOnce(&AppState) -> Result<(), String> + Send) {
+    fn while_the_plugin_starts(state: &AppState, stand_in: &StandIn, starts: impl FnOnce(&AppState) -> Result<(), String> + Send, meanwhile: impl FnOnce(&AppState)) {
         thread::scope(|scope| {
             let starting = scope.spawn(|| starts(state));
             assert!(asked_to_load_within(stand_in, ASKED_TO_LOAD_WITHIN), "the stand-in was asked to load the plugin");
-            assert!(state.engine.try_lock().is_ok(), "the engine is free while the plugin starts");
-            assert!(!starting.is_finished(), "the plugin was still starting when the engine was taken");
+            meanwhile(state);
+            assert!(!starting.is_finished(), "the plugin was still starting meanwhile");
             starting.join().expect("the start does not panic").expect("the locks");
+        });
+    }
+
+    fn the_engine_is_free_while_the_plugin_starts(state: &AppState, stand_in: &StandIn, starts: impl FnOnce(&AppState) -> Result<(), String> + Send) {
+        while_the_plugin_starts(state, stand_in, starts, |state| {
+            assert!(state.engine.try_lock().is_ok(), "the engine is free while the plugin starts");
+            assert!(state.session.try_lock().is_ok(), "the session is free while the plugin starts");
+            assert!(state.plugins.try_lock().is_ok(), "the plugin helpers are free while the plugin starts");
         });
     }
 
@@ -487,6 +495,47 @@ mod tests {
         hanging(&stand_in);
 
         the_engine_is_free_while_the_plugin_starts(&state, &stand_in, start_found);
+
+        the_track_is_missing_once_given_up_on(&state, track);
+    }
+
+    #[test]
+    fn a_plugin_taken_off_its_track_while_it_starts_is_not_handed_over() {
+        let (project, track) = a_project_with_a_track();
+        let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
+        let stand_in = a_helper_that_never_loads("taken-off");
+        hanging(&stand_in);
+        helpers_starting(&state, &stand_in);
+
+        while_the_plugin_starts(
+            &state,
+            &stand_in,
+            |state| crate::change(state, |session| session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(dls_plugin()) }])).map(|_| ()),
+            |state| {
+                crate::change(state, |session| session.edit(vec![Command::SetTrackInstrument { track, instrument: None }])).expect("the plugin is taken off");
+            },
+        );
+
+        assert_eq!(missing_now(&state).expect("the locks").0, Vec::<TrackId>::new(), "the start given up on was for a plugin no longer wanted");
+    }
+
+    #[test]
+    fn an_edit_made_while_a_plugin_starts_answers_without_starting_it_again() {
+        let (project, track) = a_project_with_a_track();
+        let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
+        let stand_in = a_helper_that_never_loads("edit-meanwhile");
+        hanging(&stand_in);
+        helpers_starting(&state, &stand_in);
+
+        while_the_plugin_starts(
+            &state,
+            &stand_in,
+            |state| crate::change(state, |session| session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(dls_plugin()) }])).map(|_| ()),
+            |state| {
+                let edited = crate::change(state, |session| session.edit(vec![Command::SetTempo { bpm: 90.0 }])).expect("the edit answers");
+                assert_eq!(edited.project.tempo_bpm, 90.0);
+            },
+        );
 
         the_track_is_missing_once_given_up_on(&state, track);
     }

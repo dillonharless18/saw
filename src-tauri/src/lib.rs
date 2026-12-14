@@ -39,6 +39,7 @@ mod meter_hold;
 mod outside_apps;
 pub mod effect_helpers;
 pub mod for_the_engine;
+pub mod helper_starts;
 #[cfg(target_os = "macos")]
 pub mod plugin_helper;
 pub mod plugin_helpers;
@@ -1129,30 +1130,37 @@ fn with_the_switch_of(old: &Session, mut new: Session) -> Session {
 }
 
 fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBuf>, audio: AudioPool) -> Result<ProjectView, String> {
-    let mut session = lock(&state.session, "session")?;
-    let mut where_saved = lock(&state.where_saved, "where saved")?;
-    let mut plugins = lock(&state.plugins, "plugins")?;
-    lock(&state.engine, "engine")?.stop();
-    let started = ForTheEngine::gathered(|engine| plugins.follow(replacement.project(), engine));
-    let mut engine = lock(&state.engine, "engine")?;
-    let mut takes = lock(&state.takes, "takes")?;
-    let mut voice = lock(&state.voice, "voice")?;
-    let mut pool = lock(&state.audio, "audio")?;
-    let mut picks = lock(&state.audio_picks, "audio picks")?;
-    *session = with_the_switch_of(&session, replacement);
-    *where_saved = WhereSaved::from(folder);
-    state.opened.fetch_add(1, Ordering::SeqCst);
-    state.keys.take_ended();
-    *takes = takes::Takes::default();
-    voice.drop_the_take();
-    engine.stop();
-    started.handed_to(&mut *engine);
-    engine.load(sequence_of(&session, &audio, state.sample_rate));
-    engine.metronome(session.project().metronome());
-    engine.seek(0);
-    *pool = audio;
-    *picks = importing::AudioPicks::default();
-    Ok(ProjectView::of(&session))
+    let (view, starts) = {
+        let mut session = lock(&state.session, "session")?;
+        let mut where_saved = lock(&state.where_saved, "where saved")?;
+        let mut plugins = lock(&state.plugins, "plugins")?;
+        lock(&state.engine, "engine")?.stop();
+        let mut for_the_engine = ForTheEngine::default();
+        let starts = plugins.planned(replacement.project(), &mut for_the_engine);
+        let mut engine = lock(&state.engine, "engine")?;
+        let mut takes = lock(&state.takes, "takes")?;
+        let mut voice = lock(&state.voice, "voice")?;
+        let mut pool = lock(&state.audio, "audio")?;
+        let mut picks = lock(&state.audio_picks, "audio picks")?;
+        *session = with_the_switch_of(&session, replacement);
+        *where_saved = WhereSaved::from(folder);
+        state.opened.fetch_add(1, Ordering::SeqCst);
+        state.keys.take_ended();
+        *takes = takes::Takes::default();
+        voice.drop_the_take();
+        engine.stop();
+        for_the_engine.handed_to(&mut *engine);
+        engine.load(sequence_of(&session, &audio, state.sample_rate));
+        engine.metronome(session.project().metronome());
+        engine.seek(0);
+        *pool = audio;
+        *picks = importing::AudioPicks::default();
+        (ProjectView::of(&session), starts)
+    };
+    if starts.is_empty() {
+        return Ok(view);
+    }
+    Ok(ProjectView::of(&*handed_over(state, starts.started())?))
 }
 
 #[tauri::command]
@@ -1214,15 +1222,31 @@ fn sequence_of(session: &Session, audio: &AudioPool, sample_rate: u32) -> Sequen
     Sequence::from_project_with_audio(&audible, sample_rate, &regions)
 }
 
-pub(crate) fn play_session(state: &AppState, session: &Session) -> Result<(), String> {
+pub(crate) fn play_session<'a>(state: &'a AppState, session: MutexGuard<'a, Session>) -> Result<MutexGuard<'a, Session>, String> {
+    let starts = loaded(state, &session, |plugins, engine| plugins.planned(session.project(), engine))?;
+    if starts.is_empty() {
+        return Ok(session);
+    }
+    drop(session);
+    handed_over(state, starts.started())
+}
+
+pub(crate) fn handed_over(state: &AppState, started: helper_starts::Started) -> Result<MutexGuard<'_, Session>, String> {
+    let session = lock(&state.session, "session")?;
+    loaded(state, &session, |plugins, engine| plugins.handed_over(session.project(), started, engine))?;
+    Ok(session)
+}
+
+fn loaded<R>(state: &AppState, session: &Session, helpers: impl FnOnce(&mut plugin_helpers::PluginHelpers, &mut ForTheEngine) -> R) -> Result<R, String> {
     let audio = lock(&state.audio, "audio")?.clone();
     let sequence = sequence_of(session, &audio, state.sample_rate);
     let mut plugins = lock(&state.plugins, "plugins")?;
-    let started = ForTheEngine::gathered(|engine| plugins.follow(session.project(), engine));
+    let mut for_the_engine = ForTheEngine::default();
+    let made = helpers(&mut plugins, &mut for_the_engine);
     let mut engine = lock(&state.engine, "engine")?;
-    started.handed_to(&mut *engine);
+    for_the_engine.handed_to(&mut *engine);
     engine.load(sequence);
-    Ok(())
+    Ok(made)
 }
 
 fn change(
@@ -1231,7 +1255,7 @@ fn change(
 ) -> Result<EditResult, String> {
     let mut session = lock(&state.session, "session")?;
     let outcome = change(&mut session);
-    play_session(state, &session)?;
+    let session = play_session(state, session)?;
     EditResult::after(&session, outcome)
 }
 
@@ -1242,7 +1266,7 @@ fn change_with_the_windows_settled(
     let mut session = lock(&state.session, "session")?;
     plugin_helpers::the_windows_settled_into(&mut session, &mut *lock(&state.plugins, "plugins")?);
     let outcome = change(&mut session);
-    play_session(state, &session)?;
+    let session = play_session(state, session)?;
     EditResult::after(&session, outcome)
 }
 
@@ -1326,7 +1350,7 @@ fn set_track_setting(
 fn track_setting_set(state: &AppState, track: TrackId, setting: TrackSetting) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
     session.set_track_setting(track, setting).map_err(|e| e.to_string())?;
-    play_session(state, &session)?;
+    let session = play_session(state, session)?;
     Ok(ProjectView::of(&session))
 }
 
@@ -1388,7 +1412,7 @@ fn drag_ended(session: &mut Session) -> ProjectView {
 fn drag_setting(state: tauri::State<'_, AppState>, setting: LiveSettingDto) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
     let view = dragged(&mut session, setting);
-    play_session(&state, &session)?;
+    drop(play_session(&state, session)?);
     view
 }
 
@@ -1396,7 +1420,7 @@ fn drag_setting(state: tauri::State<'_, AppState>, setting: LiveSettingDto) -> R
 fn end_drag(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
     let view = drag_ended(&mut session);
-    play_session(&state, &session)?;
+    drop(play_session(&state, session)?);
     Ok(view)
 }
 

@@ -9,6 +9,7 @@ use saw_plugin_host::{Deadline, Found, Pressed, Reply, Request};
 
 use crate::effect_helpers::{EffectHelpers, effects_of};
 use crate::for_the_engine::PlaysPlugins;
+use crate::helper_starts::{Begun, Started, Starts, Wanted, not_pending};
 pub use crate::kept_helper::{A_HELPER_SETTLES_WITHIN, ALL_HELPERS_SETTLE_WITHIN};
 use crate::kept_helper::{Helping, KeptHelper, LatencyAndTail, News, Restating, settled_together, settling_by};
 pub use crate::plugin_helper::{PLUGINS_START_WITHIN, Starting, StartsWithin};
@@ -164,6 +165,11 @@ pub struct PluginHelpers {
     start: HelperStart,
     kept: Vec<Kept>,
     effects: EffectHelpers,
+    pending: Vec<Wanted>,
+}
+
+fn instruments_wanted(project: &Project, tracks: impl IntoIterator<Item = TrackId>) -> Vec<Wanted> {
+    tracks.into_iter().filter_map(|track| Some(Wanted::Instrument(track, plugin_of(project, track)?.clone()))).collect()
 }
 
 pub fn plugin_of(project: &Project, track: TrackId) -> Option<&PluginRef> {
@@ -176,7 +182,7 @@ fn no_plugin_on(track: TrackId) -> io::Error {
 
 impl PluginHelpers {
     pub fn new(start: HelperStart) -> PluginHelpers {
-        PluginHelpers { effects: EffectHelpers::new(start.clone()), start, kept: Vec::new() }
+        PluginHelpers { effects: EffectHelpers::default(), start, kept: Vec::new(), pending: Vec::new() }
     }
 
     pub fn play(&mut self, project: &Project, track: TrackId, engine: &mut impl PlaysPlugins) -> io::Result<()> {
@@ -208,20 +214,46 @@ impl PluginHelpers {
     }
 
     pub fn follow(&mut self, project: &Project, engine: &mut impl PlaysPlugins) {
+        let starts = self.planned(project, engine);
+        self.handed_over(project, starts.started(), engine);
+    }
+
+    pub fn planned(&mut self, project: &Project, engine: &mut impl PlaysPlugins) -> Starts {
         let kept: Vec<(TrackId, &PluginRef)> = self.kept.iter().map(|kept| (kept.track, &kept.helper.plugin)).collect();
         let changes = helper_changes(&kept, &plugins_wanted(project));
         let starting = self.start.starting();
         for track in changes.stop {
             self.stop(track, engine);
         }
-        for track in changes.restate {
-            self.restate(project, track, engine, starting);
-        }
+        let refused: Vec<TrackId> = changes.restate.into_iter().filter(|&track| !self.restated(project, track, starting)).collect();
         let reported_changed: Vec<TrackId> = self.kept.iter().filter(|kept| kept.reported_changed).map(|kept| kept.track).collect();
-        for track in changes.start.into_iter().chain(reported_changed) {
-            let _told_of_through_newly_stopped = self.play_starting(project, track, engine, starting);
+        let mut wanted = instruments_wanted(project, changes.start.into_iter().chain(refused).chain(reported_changed));
+        wanted.extend(self.effects.planned(project, engine, starting));
+        self.starts_of(wanted, starting)
+    }
+
+    fn starts_of(&mut self, wanted: Vec<Wanted>, starting: Starting) -> Starts {
+        let fresh = not_pending(wanted, &self.pending);
+        self.pending.extend(fresh.iter().cloned());
+        Starts::new(self.start.clone(), starting, fresh)
+    }
+
+    pub fn handed_over(&mut self, project: &Project, started: Started, engine: &mut impl PlaysPlugins) {
+        for begun in started.0 {
+            let wanted = begun.wanted();
+            if let Some(place) = self.pending.iter().position(|pending| *pending == wanted) {
+                self.pending.remove(place);
+            }
+            if !wanted.is_still_wanted_by(project) {
+                continue;
+            }
+            match begun {
+                Begun::Instrument(track, plugin, started) => {
+                    let _told_of_through_newly_stopped = self.kept_started(track, plugin, started, engine);
+                }
+                Begun::Effects(track, begun) => self.effects.kept_chain(track, begun, engine),
+            }
         }
-        self.effects.follow(project, engine, starting);
     }
 
     fn instrument_is_down(&mut self, track: TrackId) -> bool {
@@ -229,21 +261,24 @@ impl PluginHelpers {
     }
 
     pub fn restart(&mut self, project: &Project, track: TrackId, engine: &mut impl PlaysPlugins) {
-        let effects_down = self.effects.is_down(track);
-        let starting = self.start.starting();
-        if plugin_of(project, track).is_some() && (self.instrument_is_down(track) || !effects_down) {
-            let _told_of_through_newly_stopped = self.play_starting(project, track, engine, starting);
-        }
-        if effects_down {
-            self.effects.play(project, track, engine, starting);
-        }
+        let starts = self.planned_restart(project, track);
+        self.handed_over(project, starts.started(), engine);
     }
 
-    fn restate(&mut self, project: &Project, track: TrackId, engine: &mut impl PlaysPlugins, starting: Starting) {
-        let (Some(plugin), Some(kept)) = (plugin_of(project, track), self.kept.iter_mut().find(|kept| kept.track == track)) else { return };
-        if kept.helper.restated(plugin, starting.a_plugin_by()) != Restating::Taken {
-            let _told_of_through_newly_stopped = self.play_starting(project, track, engine, starting);
+    pub fn planned_restart(&mut self, project: &Project, track: TrackId) -> Starts {
+        let effects_down = self.effects.is_down(track);
+        let starting = self.start.starting();
+        let instrument = plugin_of(project, track).is_some() && (self.instrument_is_down(track) || !effects_down);
+        let mut wanted = instruments_wanted(project, instrument.then_some(track));
+        if effects_down {
+            wanted.push(Wanted::Effects(track, effects_of(project, track).to_vec()));
         }
+        self.starts_of(wanted, starting)
+    }
+
+    fn restated(&mut self, project: &Project, track: TrackId, starting: Starting) -> bool {
+        let (Some(plugin), Some(kept)) = (plugin_of(project, track), self.kept.iter_mut().find(|kept| kept.track == track)) else { return true };
+        kept.helper.restated(plugin, starting.a_plugin_by()) == Restating::Taken
     }
 
     fn running(&mut self, track: TrackId) -> io::Result<&mut Helper> {
@@ -307,12 +342,16 @@ impl PluginHelpers {
     }
 
     pub fn start_found(&mut self, project: &Project, found: &[Found], engine: &mut impl PlaysPlugins) {
+        let starts = self.planned_found(project, found);
+        self.handed_over(project, starts.started(), engine);
+    }
+
+    pub fn planned_found(&mut self, project: &Project, found: &[Found]) -> Starts {
         let missing: Vec<(TrackId, &PluginRef)> = self.not_started().map(|kept| (kept.track, &kept.helper.plugin)).collect();
         let starting = self.start.starting();
-        for track in now_found(&missing, found) {
-            let _told_of_through_newly_stopped = self.play_starting(project, track, engine, starting);
-        }
-        self.effects.start_found(project, found, engine, starting);
+        let mut wanted = instruments_wanted(project, now_found(&missing, found));
+        wanted.extend(self.effects.found(project, found));
+        self.starts_of(wanted, starting)
     }
 
     pub fn newly_stopped(&mut self, project: &Project, found: &[Found]) -> Vec<PluginNotice> {

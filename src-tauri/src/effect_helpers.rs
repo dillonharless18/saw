@@ -6,6 +6,7 @@ use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Found, Pressed, Reply, Request};
 
 use crate::for_the_engine::PlaysPlugins;
+use crate::helper_starts::Wanted;
 use crate::kept_helper::{Helping, KeptHelper, Latency, News, Restating};
 use crate::plugin_helper::{EffectInAHelper, asked_within};
 use crate::plugin_helpers::{A_WINDOW_OPENS_WITHIN, HelperChanges, HelperStart, PluginNotice, Starting};
@@ -49,6 +50,10 @@ pub fn effects_wanted(project: &Project) -> Vec<Chain<'_>> {
     project.tracks().iter().filter(|track| !track.effects.is_empty()).map(|track| (track.id, track.effects.as_slice())).collect()
 }
 
+fn chains_wanted(project: &Project, tracks: impl IntoIterator<Item = TrackId>) -> Vec<Wanted> {
+    tracks.into_iter().map(|track| Wanted::Effects(track, effects_of(project, track).to_vec())).collect()
+}
+
 pub fn effects_of(project: &Project, track: TrackId) -> &[PluginRef] {
     track_of(project, track).map_or(&[], |track| track.effects.as_slice())
 }
@@ -85,22 +90,13 @@ fn no_effect_window(track: TrackId, place: usize) -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, format!("track {} has no running effect in place {} to show", track.0, place + 1))
 }
 
+#[derive(Default)]
 pub struct EffectHelpers {
-    start: HelperStart,
     chains: Vec<KeptChain>,
 }
 
 impl EffectHelpers {
-    pub fn new(start: HelperStart) -> EffectHelpers {
-        EffectHelpers { start, chains: Vec::new() }
-    }
-
-    pub fn play(&mut self, project: &Project, track: TrackId, engine: &mut impl PlaysPlugins, starting: Starting) {
-        let begun = chain_started(&self.start, effects_of(project, track), starting);
-        self.kept_chain(track, begun, engine);
-    }
-
-    fn kept_chain(&mut self, track: TrackId, begun: Vec<EffectBegun>, engine: &mut impl PlaysPlugins) {
+    pub fn kept_chain(&mut self, track: TrackId, begun: Vec<EffectBegun>, engine: &mut impl PlaysPlugins) {
         let mut chain: Vec<Box<dyn Effect>> = Vec::new();
         let mut kept = Vec::new();
         for (plugin, started) in begun {
@@ -121,7 +117,7 @@ impl EffectHelpers {
         }
     }
 
-    pub fn follow(&mut self, project: &Project, engine: &mut impl PlaysPlugins, starting: Starting) {
+    pub fn planned(&mut self, project: &Project, engine: &mut impl PlaysPlugins, starting: Starting) -> Vec<Wanted> {
         let kept: Vec<(TrackId, Vec<PluginRef>)> = self.chains.iter().map(|chain| (chain.track, chain.effects.iter().map(|kept| kept.plugin.clone()).collect())).collect();
         let kept: Vec<Chain<'_>> = kept.iter().map(|(track, effects)| (*track, effects.as_slice())).collect();
         let changes = chain_changes(&kept, &effects_wanted(project));
@@ -129,21 +125,14 @@ impl EffectHelpers {
             engine.put_effects_on(track, Vec::new());
             self.chains.retain(|chain| chain.track != track);
         }
-        for track in changes.restate {
-            self.restate(project, track, engine, starting);
-        }
+        let refused: Vec<TrackId> = changes.restate.into_iter().filter(|&track| !self.restated(project, track, starting)).collect();
         let latency_changed: Vec<TrackId> = self.chains.iter().filter(|chain| chain.latency_changed && !changes.start.contains(&chain.track)).map(|chain| chain.track).collect();
-        for track in changes.start.into_iter().chain(latency_changed) {
-            self.play(project, track, engine, starting);
-        }
+        chains_wanted(project, changes.start.into_iter().chain(refused).chain(latency_changed))
     }
 
-    fn restate(&mut self, project: &Project, track: TrackId, engine: &mut impl PlaysPlugins, starting: Starting) {
-        let Some(chain) = self.chains.iter_mut().find(|chain| chain.track == track) else { return };
-        let taken = chain.effects.iter_mut().zip(effects_of(project, track)).fold(true, |taken, (kept, wanted)| given_the_state(kept, wanted, starting) && taken);
-        if !taken {
-            self.play(project, track, engine, starting);
-        }
+    fn restated(&mut self, project: &Project, track: TrackId, starting: Starting) -> bool {
+        let Some(chain) = self.chains.iter_mut().find(|chain| chain.track == track) else { return true };
+        chain.effects.iter_mut().zip(effects_of(project, track)).fold(true, |taken, (kept, wanted)| given_the_state(kept, wanted, starting) && taken)
     }
 
     pub fn is_down(&mut self, track: TrackId) -> bool {
@@ -188,17 +177,10 @@ impl EffectHelpers {
         self.chains.iter().flat_map(not_started).collect()
     }
 
-    pub fn start_found(&mut self, project: &Project, found: &[Found], engine: &mut impl PlaysPlugins, starting: Starting) {
+    pub fn found(&self, project: &Project, found: &[Found]) -> Vec<Wanted> {
         let is_found = |plugin: &PluginRef| found.iter().any(|found| found.id == plugin.id);
-        let now_found: Vec<TrackId> = self
-            .chains
-            .iter()
-            .filter(|chain| chain.effects.iter().any(|kept| kept.is_not_started() && is_found(&kept.plugin)))
-            .map(|chain| chain.track)
-            .collect();
-        for track in now_found {
-            self.play(project, track, engine, starting);
-        }
+        let now_found = self.chains.iter().filter(|chain| chain.effects.iter().any(|kept| kept.is_not_started() && is_found(&kept.plugin))).map(|chain| chain.track);
+        chains_wanted(project, now_found)
     }
 
     pub fn newly_stopped(&mut self, project: &Project, found: &[Found]) -> Vec<PluginNotice> {

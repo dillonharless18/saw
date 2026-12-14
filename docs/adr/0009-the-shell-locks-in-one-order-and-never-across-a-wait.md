@@ -107,22 +107,34 @@ wait on any of this.
   found and whether a scan runs) is taken with no other lock, only to
   mark a scan begun or ended or to copy the list out. The scan itself
   runs on its own thread holding no lock. When it ends, that thread
-  copies the list, then takes the session and the plugin helpers, as an
-  edit does, to start the plugins it now finds, and the engine after.
-- Plugin helpers start with the plugin helpers' lock held and the
-  engine's not yet taken (bugs 112): a start can take up to a minute,
-  and Play, Stop and the playhead take only the engine. The helpers
-  gather what the engine should play into a `ForTheEngine`, and the
-  engine is taken after, only to hand it over (and, for an edit or a
-  replace, to load the sequence). `replace_session` therefore takes the
-  session, where it is saved and the plugins, takes the engine only to
-  stop it, starts the new project's plugins, then takes the engine and
-  the locks after it again, before it changes the session, and stops
-  the engine once more in case Play was pressed meanwhile. If one of those later locks is
-  poisoned, the helpers have moved to the new project and the session
-  has not; that follows only a panic, when every engine command fails
-  anyway. The session is still held across a start, so a seek or an
-  edit still waits (bugs 115).
+  copies the list, then plans, starts and hands over the plugins it now
+  finds, as an edit does.
+- Plugin helpers start with no lock held (bugs 112, then bugs 115): a
+  start can take up to a minute, and Play, Stop, the playhead, a seek and
+  every edit take the engine, the session or the helpers. A path that
+  starts helpers works in three steps. It plans under the session and the
+  helpers: it stops the helpers no longer wanted, gives running ones their
+  new state, copies out what must start, and marks it pending, so another
+  path planning meanwhile does not start it again; the engine gets the
+  stops and the session's sequence, gathered in a `ForTheEngine` and
+  handed over under the engine's lock after. It lets every lock go and
+  starts the helpers. Then it takes the session, the helpers and the
+  engine again and hands over only what the project still wants: a
+  helper whose track now wants another plugin, another state or none is
+  dropped, which stops it. `play_session` takes the session's guard and
+  gives one back, let go and taken again only when something started, so
+  what an edit answers describes the session after the hand-over.
+  `replace_session` takes the session, where it is saved and the
+  helpers, stops the engine at once, plans the new project's helpers,
+  then takes the engine and the locks after it and swaps the project as
+  one step; the start and the hand-over follow with none held. If one of
+  those later locks is poisoned, the helpers have moved to the new
+  project and the session has not; that follows only a panic, when every
+  engine command fails anyway. So does a start whose hand-over meets a
+  poisoned lock: it stays pending, and its track is not started again
+  until Restart. A plain command runs on the main thread, so an edit made
+  in the window that starts a plugin still holds the main thread for its
+  own start, though no lock.
 - The quit's two small states, whether macOS waits for a reply
   (`MacosQuitState`) and which ask of the page is unseen or alerted
   (`QuitPromptState`, bugs 89), are each taken with no other lock, only

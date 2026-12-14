@@ -1,0 +1,123 @@
+use std::io;
+
+use saw_core::{PluginRef, Project, TrackId};
+use saw_plugin_host::link::Helper;
+
+use crate::effect_helpers::{EffectBegun, chain_started, effects_of};
+use crate::plugin_helper::InAHelper;
+use crate::plugin_helpers::{HelperStart, Starting, plugin_of};
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Wanted {
+    Instrument(TrackId, PluginRef),
+    Effects(TrackId, Vec<PluginRef>),
+}
+
+impl Wanted {
+    pub fn is_still_wanted_by(&self, project: &Project) -> bool {
+        match self {
+            Wanted::Instrument(track, plugin) => plugin_of(project, *track) == Some(plugin),
+            Wanted::Effects(track, effects) => effects_of(project, *track) == effects.as_slice(),
+        }
+    }
+
+    fn begun(self, start: &HelperStart, starting: Starting) -> Begun {
+        match self {
+            Wanted::Instrument(track, plugin) => {
+                let started = start.started_within(&plugin, starting);
+                Begun::Instrument(track, plugin, started)
+            }
+            Wanted::Effects(track, effects) => Begun::Effects(track, chain_started(start, &effects, starting)),
+        }
+    }
+}
+
+pub fn not_pending(wanted: Vec<Wanted>, pending: &[Wanted]) -> Vec<Wanted> {
+    wanted.into_iter().fold(Vec::new(), |mut fresh, wanted| {
+        if !pending.contains(&wanted) && !fresh.contains(&wanted) {
+            fresh.push(wanted);
+        }
+        fresh
+    })
+}
+
+pub enum Begun {
+    Instrument(TrackId, PluginRef, io::Result<(Helper, InAHelper)>),
+    Effects(TrackId, Vec<EffectBegun>),
+}
+
+impl Begun {
+    pub fn wanted(&self) -> Wanted {
+        match self {
+            Begun::Instrument(track, plugin, _) => Wanted::Instrument(*track, plugin.clone()),
+            Begun::Effects(track, begun) => Wanted::Effects(*track, begun.iter().map(|(plugin, _)| plugin.clone()).collect()),
+        }
+    }
+}
+
+#[must_use = "what was planned is started with no lock held, then handed over"]
+pub struct Starts {
+    start: HelperStart,
+    starting: Starting,
+    wanted: Vec<Wanted>,
+}
+
+impl Starts {
+    pub fn new(start: HelperStart, starting: Starting, wanted: Vec<Wanted>) -> Starts {
+        Starts { start, starting, wanted }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.wanted.is_empty()
+    }
+
+    pub fn started(self) -> Started {
+        let Starts { start, starting, wanted } = self;
+        Started(wanted.into_iter().map(|wanted| wanted.begun(&start, starting)).collect())
+    }
+}
+
+#[must_use = "what started is handed over under the locks"]
+pub struct Started(pub Vec<Begun>);
+
+#[cfg(test)]
+mod tests {
+    use saw_core::{Command, PluginRef, Project, Session, Sound, TimeSignature, TrackId};
+
+    use super::{Wanted, not_pending};
+
+    fn tone(state: u8) -> PluginRef {
+        PluginRef { id: "fake:tone".to_string(), state: vec![state] }
+    }
+
+    fn a_track_playing(plugin: PluginRef) -> (Project, TrackId) {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        let track = project.add_track_playing("Piano", Sound::Synth);
+        let mut session = Session::new(project);
+        session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(plugin) }]).expect("the plugin is set");
+        (session.project().clone(), track)
+    }
+
+    #[test]
+    fn a_start_already_pending_or_listed_twice_is_started_once() {
+        let pending = [Wanted::Instrument(TrackId(1), tone(1))];
+        let wanted = vec![Wanted::Instrument(TrackId(1), tone(1)), Wanted::Instrument(TrackId(2), tone(1)), Wanted::Instrument(TrackId(2), tone(1))];
+        assert_eq!(not_pending(wanted, &pending), vec![Wanted::Instrument(TrackId(2), tone(1))]);
+    }
+
+    #[test]
+    fn a_pending_start_of_another_state_does_not_stand_for_the_one_wanted_now() {
+        let pending = [Wanted::Instrument(TrackId(1), tone(1))];
+        assert_eq!(not_pending(vec![Wanted::Instrument(TrackId(1), tone(2))], &pending), vec![Wanted::Instrument(TrackId(1), tone(2))]);
+    }
+
+    #[test]
+    fn a_start_is_still_wanted_only_while_its_track_wants_that_plugin_with_that_state() {
+        let (project, track) = a_track_playing(tone(1));
+        assert!(Wanted::Instrument(track, tone(1)).is_still_wanted_by(&project));
+        assert!(!Wanted::Instrument(track, tone(2)).is_still_wanted_by(&project));
+        assert!(!Wanted::Instrument(TrackId(track.0 + 1), tone(1)).is_still_wanted_by(&project));
+        assert!(Wanted::Effects(track, Vec::new()).is_still_wanted_by(&project));
+        assert!(!Wanted::Effects(track, vec![tone(1)]).is_still_wanted_by(&project));
+    }
+}

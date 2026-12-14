@@ -31,12 +31,6 @@ enum Handing {
 pub struct ForTheEngine(Vec<Handing>);
 
 impl ForTheEngine {
-    pub fn gathered(start: impl FnOnce(&mut ForTheEngine)) -> ForTheEngine {
-        let mut gathered = ForTheEngine::default();
-        start(&mut gathered);
-        gathered
-    }
-
     pub fn handed_to(self, engine: &mut impl PlaysPlugins) {
         for handing in self.0 {
             match handing {

@@ -101,7 +101,7 @@ fn project_set(state: &AppState, settings: SettingsAsked) -> Result<SettingsResu
     let settings = settings.as_settings()?;
     let mut session = lock(&state.session, "session")?;
     let change = session.set_project(settings).map_err(|e| e.to_string())?;
-    play_session(state, &session)?;
+    let session = play_session(state, session)?;
     let summary = settings_summary(&change, settings.key);
     Ok(SettingsResult::of(summary, change, &session))
 }
@@ -286,7 +286,7 @@ fn notes_transform_asked(state: &AppState, request: NotesTransformDto) -> Result
     let chosen = NotesToTransform::asked(notes, track, (start_bar, end_bar), pitches)?;
     let mut session = lock(&state.session, "session")?;
     let summary = notes_transformed(&mut session, &chosen, Transform::from(transform), &summary)?;
-    play_session(state, &session)?;
+    let session = play_session(state, session)?;
     Ok(WriteResult::of(summary, &session))
 }
 
@@ -331,7 +331,7 @@ fn track_change_asked(state: &AppState, change: TrackChangeAsked) -> Result<Sett
         the_windows_settled_into(&mut session, &mut *lock(&state.plugins, "plugins")?);
     }
     let (summary, made) = track_changed(&mut session, &change, &found)?;
-    play_session(state, &session)?;
+    let session = play_session(state, session)?;
     Ok(SettingsResult::of(summary, made, &session))
 }
 
@@ -361,7 +361,7 @@ fn clip_change_asked(state: &AppState, change: ClipChangeAsked) -> Result<Settin
     let picked = audio_picked_for(state, &change)?;
     let mut session = lock(&state.session, "session")?;
     let (summary, made) = clip_changed(&mut session, change.as_change().with_audio(picked.as_ref()))?;
-    play_session(state, &session)?;
+    let session = play_session(state, session)?;
     Ok(SettingsResult::of(summary, made, &session))
 }
 
@@ -382,7 +382,7 @@ pub(crate) fn mix_track(state: tauri::State<'_, AppState>, change: MixAsked) -> 
 fn mix_asked(state: &AppState, change: MixAsked) -> Result<MixResult, String> {
     let mut session = lock(&state.session, "session")?;
     let done = session.mix_track_stepped(change.as_change()).map_err(|e| e.to_string())?;
-    play_session(state, &session)?;
+    let session = play_session(state, session)?;
     Ok(MixResult::of(done, &session))
 }
 
@@ -493,7 +493,7 @@ fn copy_asked(state: &AppState, copy: BarsCopyDto) -> Result<WriteResult, String
     claude_waits(state)?;
     let mut session = lock(&state.session, "session")?;
     let summary = bars_copied(&mut session, &copy)?;
-    play_session(state, &session)?;
+    let session = play_session(state, session)?;
     Ok(WriteResult::of(summary, &session))
 }
 
@@ -541,7 +541,7 @@ fn notes_copy_asked(state: &AppState, copy: NotesCopyDto) -> Result<WriteResult,
     claude_waits(state)?;
     let mut session = lock(&state.session, "session")?;
     let summary = notes_copied(&mut session, copy)?;
-    play_session(state, &session)?;
+    let session = play_session(state, session)?;
     Ok(WriteResult::of(summary, &session))
 }
 
@@ -649,7 +649,7 @@ fn write_asked(state: &AppState, write: NotesWriteDto) -> Result<WriteResult, St
     claude_waits(state)?;
     let mut session = lock(&state.session, "session")?;
     let summary = notes_written(&mut session, &write)?;
-    play_session(state, &session)?;
+    let session = play_session(state, session)?;
     Ok(WriteResult::of(summary, &session))
 }
 
@@ -733,7 +733,7 @@ fn proposal_accepted(state: &AppState, id: u32) -> Result<AcceptResult, String> 
 pub(crate) fn reject_proposal(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
     session.reject();
-    play_session(&state, &session)?;
+    let session = play_session(&state, session)?;
     Ok(ProjectView::of(&session))
 }
 
@@ -761,7 +761,7 @@ fn brought_back(state: &AppState, id: u32) -> Result<WriteResult, BringBackRefus
     let mut session = lock(&state.session, "session")?;
     let brought = session.bring_back(id).map_err(|refusal| BringBackRefused::of(&refusal))?;
     let summary = brought_back_summary(&brought, session.proposal());
-    play_session(state, &session)?;
+    let session = play_session(state, session)?;
     Ok(WriteResult::of(summary, &session))
 }
 
@@ -803,7 +803,7 @@ pub(crate) fn list_set_aside(state: tauri::State<'_, AppState>) -> Result<String
 pub(crate) fn pick_variation(state: tauri::State<'_, AppState>, id: u32, track: Option<u32>, index: usize) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
     session.pick_variation(id, track.map(TrackId), index);
-    play_session(&state, &session)?;
+    let session = play_session(&state, session)?;
     Ok(ProjectView::of(&session))
 }
 
@@ -812,7 +812,7 @@ pub(crate) fn pick_variation_named(state: tauri::State<'_, AppState>, track: Str
     let mut session = lock(&state.session, "session")?;
     let picked = session.pick_variation_named(&track, &variation).map_err(|e| e.to_string())?;
     let summary = picked_summary(&picked, session.proposal());
-    play_session(&state, &session)?;
+    let session = play_session(&state, session)?;
     Ok(WriteResult::of(summary, &session))
 }
 
@@ -824,7 +824,7 @@ fn picked_summary(picked: &Picked, open: Option<&Proposal>) -> String {
 pub(crate) fn set_hearing(state: tauri::State<'_, AppState>, hearing: HearingDto) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
     session.hear(hearing.into());
-    play_session(&state, &session)?;
+    let session = play_session(&state, session)?;
     Ok(ProjectView::of(&session))
 }
 

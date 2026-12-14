@@ -20,6 +20,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     onAdd: vi.fn(),
     onRename: vi.fn(async () => true),
     onDuplicate: vi.fn(),
+    onMove: vi.fn(async () => {}),
     onSound: vi.fn(),
     onGlide: vi.fn(),
     onOpenPlugin: vi.fn(),
@@ -130,10 +131,22 @@ describe("a track's row", () => {
     const bass = screen.getByRole("button", { name: "Bass" });
     expect(synth.className).toBe("track is-shown");
     expect(synth.getAttribute("aria-current")).toBe("true");
-    expect(synth.title).toBe("Synth is showing in the editor. Double-click or press F2 to rename it.");
+    expect(synth.title).toBe(
+      "Synth is showing in the editor. Double-click or press F2 to rename it. Drag it, or press \u2325\u2191 or \u2325\u2193, to move it up or down the tracks.",
+    );
     expect(bass.className).toBe("track");
     expect(bass.getAttribute("aria-current")).toBeNull();
-    expect(bass.title).toBe("Show Bass in the editor. Double-click or press F2 to rename it.");
+    expect(bass.title).toBe(
+      "Show Bass in the editor. Double-click or press F2 to rename it. Drag it, or press \u2325\u2191 or \u2325\u2193, to move it up or down the tracks.",
+    );
+  });
+
+  it("says nothing of moving the only track", () => {
+    renderList({ tracks: [track(SYNTH, "Synth")] });
+
+    const synth = screen.getByRole("button", { name: "Synth" });
+    expect(synth.title).toBe("Synth is showing in the editor. Double-click or press F2 to rename it.");
+    expect(synth.getAttribute("aria-keyshortcuts")).toBe("F2");
   });
 
   it("marks only the tracks the open proposal changes", () => {
@@ -296,10 +309,10 @@ describe("renaming a track from its row", () => {
     expect(onShow).not.toHaveBeenCalled();
   });
 
-  it("tells screen readers the name renames on F2", () => {
+  it("tells screen readers the name renames on F2 and moves on Option and an arrow", () => {
     renderList();
 
-    expect(screen.getByRole("button", { name: "Bass" }).getAttribute("aria-keyshortcuts")).toBe("F2");
+    expect(screen.getByRole("button", { name: "Bass" }).getAttribute("aria-keyshortcuts")).toBe("F2 Alt+ArrowUp Alt+ArrowDown");
   });
 
   it("still shows the track on Enter, without opening its name", async () => {

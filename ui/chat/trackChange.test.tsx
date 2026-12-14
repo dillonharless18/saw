@@ -165,6 +165,34 @@ describe("a plugin Claude puts on tracks", () => {
   });
 });
 
+describe("a track Claude moves", () => {
+  const threeTracks = { ...project, tracks: [track(1, "Synth"), track(2, "Bass"), track(3, "Drums")] };
+
+  it("takes the place Claude gives, counted from 1 at the top, with a card and one Undo", async () => {
+    const { bridge, user } = await renderApp(
+      [asks(trackCall("m1", { operation: "move", track: "Drums", amount: 1 })), says("The drums are at the top now.")],
+      createFakeBridge(threeTracks),
+    );
+
+    await askClaude(user, "put the drums first", "The drums are at the top now.");
+
+    expect(bridge.trackChanges).toEqual([{ type: "move", track: "Drums", place: 0 }]);
+    expect(trackNames()).toEqual(["Drums", "Synth", "Bass"]);
+    expect(within(await card()).getByText('Moved the track "Drums" to place 1 (it was in place 3)')).toBeTruthy();
+    expect(within(await card()).getAllByRole("button", { name: "Undo" })).toHaveLength(1);
+  });
+
+  it("is offered move among change_track's operations, and told to reorder only when asked", async () => {
+    const { provider, user } = await renderApp();
+
+    await askClaude(user, "I need a bass", "I added a bass track.");
+
+    const offered = offeredTool(provider.requests[0], "change_track").inputSchema as { properties: { operation: { enum: string[] } } };
+    expect(offered.properties.operation.enum).toContain("move");
+    expect(SYSTEM_PROMPT).toContain("move puts a track in place amount among the tracks, 1 at the top");
+  });
+});
+
 describe("effects Claude adds to a track and removes", () => {
   const ECHO = "au:aufx:Echo:ACME";
   const DELAY = "au:aufx:Dlay:ACME";

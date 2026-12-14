@@ -129,6 +129,10 @@ pub enum Command {
     RemoveTrack {
         track: TrackId,
     },
+    MoveTrack {
+        track: TrackId,
+        place: usize,
+    },
     RestoreTrack {
         index: usize,
         track: Track,
@@ -239,6 +243,7 @@ impl Command {
             | Command::SetTrackSend { .. }
             | Command::SetTrackSetting { .. }
             | Command::EditCurve { .. }
+            | Command::MoveTrack { .. }
             | Command::DuplicateTrack { .. } => true,
             Command::DeleteClip { clip }
             | Command::MoveClip { clip, .. }
@@ -378,6 +383,7 @@ pub enum CommandError {
     BadTrackName { name: String },
     NoClipName,
     UnknownTrack(TrackId),
+    NoTrackPlace { place: usize, tracks: usize },
     TrackExists(TrackId),
     ClipsDoNotFit,
     LastTrack,
@@ -472,6 +478,7 @@ impl fmt::Display for CommandError {
             CommandError::BadTrackName { name } => f.write_str(&bad_track_name_words(name)),
             CommandError::NoClipName => f.write_str("a clip needs a name"),
             CommandError::UnknownTrack(track) => write!(f, "there is no track {}", track.0),
+            CommandError::NoTrackPlace { place, tracks } => write!(f, "there is no place {} among the {tracks} tracks", place + 1),
             CommandError::TrackExists(track) => write!(f, "track {} is already there", track.0),
             CommandError::LastTrack => f.write_str("a project keeps at least one track"),
             CommandError::TooManyTracks { max } => write!(f, "a project holds at most {max} tracks; delete one before adding another"),
@@ -1166,6 +1173,7 @@ impl Project {
             Command::SetTrackSend { track, send } => self.set_track_send(track, send),
             Command::SetTrackSetting { track, setting } => self.replace_track_setting(track, setting),
             Command::RemoveTrack { track } => self.remove_track(track),
+            Command::MoveTrack { track, place } => self.move_track(track, place),
             Command::RestoreTrack { index, track, clips } => self.restore_track(index, track, clips),
             Command::RestoreClips { tracks, clips } => self.restore_clips(tracks, clips),
             Command::SetKey { key } => self.set_key(key),
@@ -1452,6 +1460,16 @@ impl Project {
                 clips,
             },
         ))
+    }
+
+    fn move_track(&mut self, track: TrackId, place: usize) -> Result<Applied, CommandError> {
+        let was = self.track_index(track)?;
+        if place >= self.tracks.len() {
+            return Err(CommandError::NoTrackPlace { place, tracks: self.tracks.len() });
+        }
+        let moving = self.tracks.remove(was);
+        self.tracks.insert(place, moving);
+        Ok((Vec::new(), Command::MoveTrack { track, place: was }))
     }
 
     fn clips_only_it_played(&self, removed: &Track) -> Vec<usize> {
@@ -2331,6 +2349,7 @@ impl Project {
                 self.track_with(*track).is_some_and(|t| t.name == track_name(name.trim()))
             }
             Command::SetTrackSound { track, sound } => self.track_with(*track).is_some_and(|t| t.sound() == Some(*sound)),
+            Command::MoveTrack { track, place } => self.track_index(*track) == Ok(*place),
             Command::RestoreTrackSound { track, sound, settings_tweaked } => {
                 self.track_with(*track).is_some_and(|t| t.sound() == Some(*sound) && t.settings_tweaked == *settings_tweaked)
             }

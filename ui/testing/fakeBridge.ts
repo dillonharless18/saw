@@ -83,6 +83,7 @@ import SOUND_DEFAULTS from "./soundDefaults.json";
 import type { ToolName } from "../model/toolRequests";
 import { copyOf, duplicateShift, pasteAt } from "../pianoRoll/editing";
 import { pitchName, positionText } from "../pianoRoll/noteText";
+import { withTrackAt } from "../trackOrder";
 import { fakeCoreRequest } from "./fakeToolChecks";
 
 export const REST_VOLUME = 1;
@@ -173,6 +174,11 @@ function soundSettingsSet(project: ProjectView, trackId: number, settings: Sound
 function withSoundSettingsSet(project: ProjectView, command: EditCommand): ProjectView {
   if (command.type !== "setSoundSettings") return project;
   return { ...project, ...liveSettingOn(project, { type: "soundSettings", trackId: command.trackId, settings: command.settings }) };
+}
+
+function withTrackMoved(project: ProjectView, command: EditCommand): ProjectView {
+  if (command.type !== "moveTrack") return project;
+  return { ...project, tracks: withTrackAt(project.tracks, command.trackId, command.place) };
 }
 
 export function track(id: number, name: string, settings: Partial<TrackView> = {}): TrackView {
@@ -509,6 +515,17 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
       line: `Duplicated the track "${change.track}" as "${name}" (${withIts})`,
     };
   },
+  move: ({ tracks, notes }, change) => {
+    const moving = trackNamedOrRefused(tracks, change.track);
+    const was = tracks.indexOf(moving);
+    if (change.place >= tracks.length) throw `nothing was changed: there is no place ${change.place + 1} among the ${tracks.length} tracks.`;
+    if (change.place === was) throw "nothing was changed: the track is already as asked";
+    return {
+      tracks: withTrackAt(tracks, moving.id, change.place),
+      notes,
+      line: `Moved the track "${change.track}" to place ${change.place + 1} (it was in place ${was + 1})`,
+    };
+  },
   rename: ({ tracks, notes }, change) => ({
     tracks: tracks.map((t) => (named(change.track)(t) ? { ...t, name: change.name } : t)),
     notes,
@@ -771,6 +788,7 @@ const ALWAYS_LEAVES_THE_NOTES_ALONE: Record<EditCommand["type"], boolean> = {
   setTrackSend: true,
   setSoundSettings: true,
   removeTrack: false,
+  moveTrack: true,
   setTempo: true,
   setMasterVolume: true,
   setReverb: true,
@@ -871,7 +889,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     toggleCalls: 0,
     commands: [] as EditCommand[],
     respond: (command: EditCommand): EditResult => {
-      afterMixing = withSoundSettingsSet(afterMixing, command);
+      afterMixing = withTrackMoved(withSoundSettingsSet(afterMixing, command), command);
       return { project: afterMixing, notes: [] };
     },
     projectCalls: 0,

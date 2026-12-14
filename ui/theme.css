@@ -881,6 +881,7 @@ button.track-plugin {
 }
 
 .track-row {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -891,6 +892,30 @@ button.track-plugin {
 .track-row.is-folded {
   gap: 4px;
   padding: 6px 0;
+}
+
+.track-row.is-moving {
+  opacity: 0.45;
+}
+
+.track-row.drops-above::before,
+.track-row.drops-below::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.track-row.drops-above::before {
+  top: -2px;
+}
+
+.track-row.drops-below::after {
+  bottom: -2px;
 }
 
 .track-row:first-child {

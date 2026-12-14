@@ -178,6 +178,7 @@ pub enum TrackChangeAsked {
     Duplicate { track: String, name: Option<String> },
     Rename { track: String, name: String },
     Delete { track: String },
+    Move { track: String, place: usize },
     SetSound { track: String, sound: String },
     SetGlide { track: String, ms: u64 },
     SetPan { track: String, pan: i8 },
@@ -197,6 +198,7 @@ impl TrackChangeAsked {
             TrackChangeAsked::Duplicate { track, name } => TrackChange::Duplicate { track, name: name.as_deref() },
             TrackChangeAsked::Rename { track, name } => TrackChange::Rename { track, name },
             TrackChangeAsked::Delete { track } => TrackChange::Delete { track },
+            TrackChangeAsked::Move { track, place } => TrackChange::Move { track, place: *place },
             TrackChangeAsked::SetSound { track, sound } => TrackChange::SetSound { track, sound },
             TrackChangeAsked::SetGlide { track, ms } => TrackChange::SetGlide { track, ms: *ms },
             TrackChangeAsked::SetPan { track, pan } => TrackChange::SetPan { track, pan: *pan },
@@ -246,6 +248,7 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
         "duplicate" => TrackChangeAsked::Duplicate { track, name: fields.named_if_given("name")? },
         "rename" => TrackChangeAsked::Rename { track, name: fields.named("name")? },
         "delete" => TrackChangeAsked::Delete { track },
+        "move" => TrackChangeAsked::Move { track, place: fields.needed("amount", whole_from_one)? as usize - 1 },
         "set_sound" => TrackChangeAsked::SetSound { track, sound: fields.named("sound")? },
         "set_glide" => TrackChangeAsked::SetGlide { track, ms: amount_in(fields, 0, i64::from(MAX_GLIDE_MS))? as u64 },
         "set_pan" => TrackChangeAsked::SetPan { track, pan: amount_in(fields, -i64::from(HARD_SIDE), i64::from(HARD_SIDE))? as i8 },
@@ -284,7 +287,8 @@ fn change_track_needs() -> String {
     format!(
         "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or empty to have it named for its sound), \
          duplicate with track (and name, or empty to have it named after the original), \
-         rename with track and name, delete with track, set_sound with track and sound, \
+         rename with track and name, delete with track, \
+         move with track and amount (the place to move it to among the tracks, from 1 at the top), set_sound with track and sound, \
          set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to {MAX_GLIDE_MS}), \
          set_pan with track and amount (the pan: a whole number from -{HARD_SIDE}, hard left, to {HARD_SIDE}, hard right, 0 at the centre), \
          set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to {MOST_SENT}), \

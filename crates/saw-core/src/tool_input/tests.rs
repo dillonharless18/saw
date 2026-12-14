@@ -356,7 +356,8 @@ fn change_track_refuses_an_operation_without_what_it_acts_on() {
     assert_eq!(
         refusal("change_track", json!({ "operation": "set_glide", "track": "Bass", "amount": 1001 })),
         "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or empty to have it named for its sound), \
-duplicate with track (and name, or empty to have it named after the original), rename with track and name, delete with track, set_sound with track and sound, \
+duplicate with track (and name, or empty to have it named after the original), rename with track and name, delete with track, \
+move with track and amount (the place to move it to among the tracks, from 1 at the top), set_sound with track and sound, \
 set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to 1000), \
 set_pan with track and amount (the pan: a whole number from -100, hard left, to 100, hard right, 0 at the centre), \
 set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to 100), \
@@ -684,6 +685,18 @@ fn change_track_reads_set_plugin_with_the_id_as_given_and_clear_plugin() {
     assert_eq!(asked("change_track", json!({ "operation": "clear_plugin", "track": "Keys" })), json!({ "type": "clearPlugin", "track": "Keys" }));
     let words = refusal("change_track", json!({ "operation": "set_plugin", "track": "Keys" }));
     assert!(words.contains("set_plugin with track and plugin (the id of an instrument plugin SAW has found)"), "{words}");
+}
+
+#[test]
+fn change_track_reads_move_with_its_place_counted_from_one() {
+    assert_eq!(
+        asked("change_track", json!({ "operation": "move", "track": "Pad", "amount": 1 })),
+        json!({ "type": "move", "track": "Pad", "place": 0 })
+    );
+    for not_a_place in [json!(0), json!(-1), json!(1.5), json!(null)] {
+        let words = refusal("change_track", json!({ "operation": "move", "track": "Pad", "amount": not_a_place }));
+        assert!(words.contains("move with track and amount (the place to move it to among the tracks, from 1 at the top)"), "{words}");
+    }
 }
 
 #[test]

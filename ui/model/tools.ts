@@ -442,7 +442,8 @@ export function changeTrackTool(
         "track that has notes cannot be changed to or from the drum kit (its notes would mean something else): add " +
         "a new track with the sound wanted instead. Adding or deleting a track sets a proposal of yours that is " +
         "still open aside (the user can bring it back), and so does changing a track that proposal writes to into or out of the drum kit. A rename, a " +
-        "duplicate, any other change of sound, a glide time, a pan or a reverb send keeps it open. Adding with the sound \"audio\" makes an audio track: it holds no " +
+        "duplicate, a move, any other change of sound, a glide time, a pan or a reverb send keeps it open. move puts a track in a new place " +
+        "among the tracks, 1 at the top, and the others close up around it; reorder tracks only when the user asks. Adding with the sound \"audio\" makes an audio track: it holds no " +
         "notes and stays empty until audio is imported, and what it plays cannot be set. set_glide sets how long a track whose sound plays " +
         "one note at a time takes to slide into a note that overlaps the one before; it is refused on any other track. set_pan places a " +
         "track between the left and right speakers, from -100 (hard left) through 0 (centre) to 100 (hard right). set_send sets how " +
@@ -464,7 +465,7 @@ export function changeTrackTool(
               'add: a new track playing sound, called name (or named for its sound if name is ""). duplicate: a ' +
               'copy of track straight after it, with its notes, sound and settings, called name (or "<track> copy" ' +
               'if name is ""): for doubling a part, or for trying a change on a copy. rename: call ' +
-              "track name. delete: take track away with its notes. set_sound: have track play sound. set_glide: give " +
+              "track name. delete: take track away with its notes. move: put track in place amount among the tracks, 1 at the top. set_sound: have track play sound. set_glide: give " +
               "track the glide time amount. set_pan: pan track to amount. set_send: send amount of track to the reverb. " +
               "set_curve: write points on the curve of setting. set_plugin: have track play the instrument plugin plugin. " +
               "clear_plugin: have track play its built-in sound again. add_effect: put the effect plugin plugin last among track's " +
@@ -473,7 +474,7 @@ export function changeTrackTool(
           track: {
             type: "string",
             description:
-              "For duplicate, rename, delete, set_sound, set_glide, set_pan, set_send, set_curve, set_plugin, clear_plugin, add_effect, remove_effect and set_sound_settings: the track's name exactly as the user's message lists it, or as this " +
+              "For duplicate, rename, delete, move, set_sound, set_glide, set_pan, set_send, set_curve, set_plugin, clear_plugin, add_effect, remove_effect and set_sound_settings: the track's name exactly as the user's message lists it, or as this " +
               'tool\'s result gave it if you have just added, duplicated or renamed it. For add, and set_curve of master_volume: "".',
           },
           name: {
@@ -495,7 +496,8 @@ export function changeTrackTool(
               `For set_glide: the glide time in milliseconds, 0 to ${MOST_GLIDE_MS} (0 is no slide). ` +
               `For set_pan: the pan, -${HARD_SIDE} (hard left) to ${HARD_SIDE} (hard right), 0 at the centre. ` +
               `For set_send: the reverb send, 0 (nothing sent) to ${MOST_SENT}. ` +
-              "For remove_effect: the effect's place among the track's effects, as the track list gives them, 1 for the first. Otherwise 0.",
+              "For remove_effect: the effect's place among the track's effects, as the track list gives them, 1 for the first. " +
+              "For move: the track's new place among the tracks, as the track list gives them, 1 at the top. Otherwise 0.",
           },
           setting: {
             type: "string",

@@ -161,6 +161,7 @@ const AUDIO_NOT_IMPORTED = "Could not import the audio";
 const TRACK_NOT_RENAMED = "Could not rename the track";
 const TRACK_NOT_DELETED = "Could not delete the track";
 const TRACK_NOT_DUPLICATED = "Could not duplicate the track";
+const TRACK_NOT_MOVED = "Could not move the track";
 const SOUND_NOT_CHANGED = "Could not change the sound";
 const EFFECTS_NOT_CHANGED = "Could not change the effects";
 const NO_PLUGINS_YET: PluginsView = { scanning: true, found: [], effects: [], missing: [], missingEffects: [] };
@@ -881,6 +882,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [editOrSay],
   );
 
+  const moveTrack = useCallback(
+    (trackId: number, place: number) => editOrSay({ type: "moveTrack", trackId, place }, TRACK_NOT_MOVED),
+    [editOrSay],
+  );
+
   const renameClip = useCallback(
     (clipId: number, name: string) => editOrSay({ type: "renameClip", clipId, name }, CLIP_NOT_RENAMED),
     [editOrSay],
@@ -1515,6 +1521,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onAdd={addTrack}
               onRename={renameTrack}
               onDuplicate={duplicateTrack}
+              onMove={moveTrack}
               onSound={setTrackSound}
               onGlide={setGlideTime}
               onOpenPlugin={openPlugin}

@@ -67,6 +67,7 @@ const TRACK_CHANGES: Record<string, Describe> = {
   duplicate: (input) => step(DUPLICATING, `${input.track}`),
   rename: (input) => step(RENAMING, `${input.track} to ${input.name}`),
   delete: (input) => step(DELETING, `${input.track}`),
+  move: (input) => step(MOVING, `${input.track} to place ${input.amount}`),
   set_sound: (input) => step(CHANGING, `the sound of ${input.track} to ${input.sound}`),
   set_glide: (input) => step(SETTING, `the glide on ${input.track}`),
   set_pan: (input) => step(PANNING, `${input.track}`),

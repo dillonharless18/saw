@@ -96,6 +96,7 @@ mod tempo;
 mod tempo_with_audio_clips;
 mod timing;
 mod tool_input;
+mod track_order;
 mod track_pan;
 mod track_effects;
 mod track_plugin;

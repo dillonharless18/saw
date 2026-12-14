@@ -915,6 +915,7 @@ describe("the change_track tool", () => {
       "duplicate",
       "rename",
       "delete",
+      "move",
       "set_sound",
       "set_glide",
       "set_pan",

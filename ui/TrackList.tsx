@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   AUDIO,
@@ -30,6 +30,8 @@ import { PluginByName, TrackPlugin } from "./TrackPlugin";
 import { EditSound, SoundByName } from "./TrackSoundButtons";
 import { RESCAN_PLUGINS, choiceOf, editsSoundSettings, isAnotherChoice, showsChange, soundLineOf, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
 import { SILENT_UNTIL_ITS_FILE_IS_BACK, overviewBlocks, placedClipName, type ClipBlock } from "./pianoRoll/clipBlocks";
+import { anyWayFrom, usePointerDrag } from "./pianoRoll/pointerDrag";
+import { dropLineAt, gapUnder, oneStepFrom, placeForGap, type DropLine, type Step, type TrackMove } from "./trackOrder";
 
 export interface TrackListProps {
   tracks: readonly TrackView[];
@@ -51,6 +53,7 @@ export interface TrackListProps {
   onAdd(sound: Sound): void;
   onRename(trackId: number, name: string): Promise<boolean>;
   onDuplicate(trackId: number): void;
+  onMove(trackId: number, place: number): Promise<unknown>;
   onSound(track: TrackView, choice: SoundChoice): void;
   onGlide(trackId: number, ms: number): void;
   onOpenPlugin(trackId: number): void;
@@ -110,15 +113,31 @@ function Switch({ label, owner, fullName, on, title, overruled = false, onFlip }
 
 const NOTHING_CHOSEN = "";
 
-const showTitle = (name: string, isShown: boolean) =>
-  `${isShown ? `${name} is showing in the editor` : `Show ${name} in the editor`}. Double-click or press F2 to rename it.`;
+const MOVE_HINT = " Drag it, or press \u2325\u2191 or \u2325\u2193, to move it up or down the tracks.";
+
+const showTitle = (name: string, isShown: boolean, movable: boolean) =>
+  `${isShown ? `${name} is showing in the editor` : `Show ${name} in the editor`}. Double-click or press F2 to rename it.${movable ? MOVE_HINT : ""}`;
 
 const RENAME_KEY = "F2";
 
-const renamesOnTheRenameKey = (startRename: () => void) => (event: React.KeyboardEvent) => {
-  if (event.key !== RENAME_KEY) return;
+const nameKeysOf = (movable: boolean) => (movable ? `${RENAME_KEY} Alt+ArrowUp Alt+ArrowDown` : RENAME_KEY);
+
+const MOVE_KEYS = new Map<string, Step>([
+  ["ArrowUp", -1],
+  ["ArrowDown", 1],
+]);
+
+const onlyOption = (event: React.KeyboardEvent) => event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey;
+
+const stepOf = (event: React.KeyboardEvent): Step | null => (onlyOption(event) ? (MOVE_KEYS.get(event.key) ?? null) : null);
+
+const nameKeys = (startRename: () => void, onStep: (step: Step) => void) => (event: React.KeyboardEvent) => {
+  const step = stepOf(event);
+  if (event.key !== RENAME_KEY && step === null) return;
   event.preventDefault();
-  startRename();
+  event.stopPropagation();
+  if (step === null) startRename();
+  else onStep(step);
 };
 
 const foldTitle = ({ name, folded }: TrackView) =>
@@ -166,10 +185,13 @@ interface TrackBlockProps {
   isShown: boolean;
   isProposed: boolean;
   isRenaming: boolean;
+  movable: boolean;
   sounds: readonly SoundView[];
   plugins: PluginsView;
   soundMenus: boolean;
   onShow(): void;
+  onStep(step: Step): void;
+  onGrab(event: React.MouseEvent): void;
   onStartRename(): void;
   onRenamed(): void;
   onRename: TrackListProps["onRename"];
@@ -182,10 +204,10 @@ interface TrackBlockProps {
 
 type TrackNameProps = Pick<
   TrackBlockProps,
-  "track" | "isShown" | "isRenaming" | "onShow" | "onStartRename" | "onRenamed" | "onRename"
+  "track" | "isShown" | "isRenaming" | "movable" | "onShow" | "onStep" | "onStartRename" | "onRenamed" | "onRename"
 >;
 
-function TrackName({ track, isShown, isRenaming, onShow, onStartRename, onRenamed, onRename }: TrackNameProps) {
+function TrackName({ track, isShown, isRenaming, movable, onShow, onStep, onStartRename, onRenamed, onRename }: TrackNameProps) {
   if (isRenaming) {
     return (
       <NameBox
@@ -200,12 +222,13 @@ function TrackName({ track, isShown, isRenaming, onShow, onStartRename, onRename
     <button
       type="button"
       className={isShown ? "track is-shown" : "track"}
+      data-track-id={track.id}
       aria-current={isShown ? "true" : undefined}
-      title={showTitle(track.name, isShown)}
+      title={showTitle(track.name, isShown, movable)}
       onClick={clickGivingKeysBack(onShow)}
       onDoubleClick={onStartRename}
-      aria-keyshortcuts={RENAME_KEY}
-      onKeyDown={renamesOnTheRenameKey(onStartRename)}
+      aria-keyshortcuts={nameKeysOf(movable)}
+      onKeyDown={nameKeys(onStartRename, onStep)}
     >
       {track.name}
     </button>
@@ -241,11 +264,11 @@ function FoldArrow({ track, onFold }: FoldArrowProps) {
   );
 }
 
-type TrackNameLineProps = TrackNameProps & Pick<TrackBlockProps, "isProposed"> & Pick<FoldArrowProps, "onFold">;
+type TrackNameLineProps = TrackNameProps & Pick<TrackBlockProps, "isProposed" | "onGrab"> & Pick<FoldArrowProps, "onFold">;
 
-function TrackNameLine({ isProposed, onFold, ...naming }: TrackNameLineProps) {
+function TrackNameLine({ isProposed, onFold, onGrab, ...naming }: TrackNameLineProps) {
   return (
-    <div className="track-head">
+    <div className="track-head" onMouseDown={naming.isRenaming ? undefined : onGrab}>
       <FoldArrow track={naming.track} onFold={onFold} />
       <TrackName {...naming} />
       {isProposed && <ProposedMark track={naming.track} />}
@@ -633,8 +656,10 @@ interface TrackRowProps
       TrackListProps,
       "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onGlide" | "onOpenPlugin" | "onOpenSound" | "effectActions" | "onTrackSetting" | "sliders" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip" | "clipsShown" | "soundMenus"
     >,
-    Pick<TrackBlockProps, "track" | "isShown" | "isProposed" | "isRenaming" | "onStartRename" | "onRenamed"> {
+    Pick<TrackBlockProps, "track" | "isShown" | "isProposed" | "isRenaming" | "onStep" | "onGrab" | "onStartRename" | "onRenamed"> {
   heard: LevelView | undefined;
+  isMoving: boolean;
+  dropLine: DropLine;
   several: boolean;
   allShown: boolean;
   onShow(trackId: number): void;
@@ -642,9 +667,16 @@ interface TrackRowProps
   onDelete(trackId: number): void;
 }
 
+const rowClass = (folded: boolean, isMoving: boolean, dropLine: DropLine) =>
+  ["track-row", folded && "is-folded", isMoving && "is-moving", dropLine && `drops-${dropLine}`].filter(Boolean).join(" ");
+
 function TrackRow({
   track,
   heard,
+  isMoving,
+  dropLine,
+  onStep,
+  onGrab,
   several,
   allShown,
   isRenaming,
@@ -669,13 +701,16 @@ function TrackRow({
 }: TrackRowProps) {
   const { folded } = track;
   return (
-    <li className={folded ? "track-row is-folded" : "track-row"}>
+    <li className={rowClass(folded, isMoving, dropLine)}>
       <TrackNameLine
         track={track}
         isShown={isShown}
         isProposed={isProposed}
         isRenaming={isRenaming}
+        movable={several}
         onShow={() => onShow(track.id)}
+        onStep={onStep}
+        onGrab={onGrab}
         onStartRename={onStartRename}
         onRenamed={onRenamed}
         onRename={onRename}
@@ -707,6 +742,45 @@ function TrackRow({
   );
 }
 
+const rowMiddles = (list: HTMLUListElement | null): number[] =>
+  [...(list?.children ?? [])].map((row) => {
+    const { top, height } = row.getBoundingClientRect();
+    return top + height / 2;
+  });
+
+const nameButtonOf = (list: HTMLUListElement | null, trackId: number) =>
+  list?.querySelector<HTMLButtonElement>(`button.track[data-track-id="${trackId}"]`) ?? null;
+
+function useTrackMoves(tracks: readonly TrackView[], onMove: TrackListProps["onMove"]) {
+  const rows = useRef<HTMLUListElement>(null);
+  const [moving, setMoving] = useState<TrackMove | null>(null);
+  const followPointer = usePointerDrag();
+
+  function grab(from: number, event: React.MouseEvent) {
+    if (event.button !== 0 || tracks.length < 2) return;
+    const middles = rowMiddles(rows.current);
+    const trackId = tracks[from].id;
+    followPointer(anyWayFrom(event.clientX, event.clientY), {
+      onDrag: (pointer) => setMoving({ from, gap: gapUnder(pointer.clientY, middles) }),
+      onDrop(pointer) {
+        const place = placeForGap(gapUnder(pointer.clientY, middles), from);
+        if (place !== null) void onMove(trackId, place);
+      },
+      onEnd: () => setMoving(null),
+    });
+  }
+
+  async function step(from: number, way: Step) {
+    const place = oneStepFrom(from, way, tracks.length);
+    if (place === null) return;
+    const trackId = tracks[from].id;
+    await onMove(trackId, place);
+    nameButtonOf(rows.current, trackId)?.focus();
+  }
+
+  return { rows, moving, grab, step };
+}
+
 export function TrackList({
   tracks,
   shown,
@@ -727,6 +801,7 @@ export function TrackList({
   onAdd,
   onRename,
   onDuplicate,
+  onMove,
   onSound,
   onGlide,
   onOpenPlugin,
@@ -743,6 +818,7 @@ export function TrackList({
 }: TrackListProps) {
   const [renaming, setRenaming] = useState<number | null>(null);
   const several = tracks.length > 1;
+  const { rows, moving, grab, step } = useTrackMoves(tracks, onMove);
   return (
     <nav className="track-list" aria-label="Tracks">
       <div className="track-list-switches">
@@ -757,11 +833,15 @@ export function TrackList({
         <Switch label="Show clips" on={clipsShown} title={clipsShownTitle(clipsShown)} onFlip={() => onClipsShown(!clipsShown)} />
         <Switch label="Sound menus" on={soundMenus} title={soundMenusTitle(soundMenus)} onFlip={() => onSoundMenus(!soundMenus)} />
       </div>
-      <ul className="track-rows">
-        {tracks.map((track) => (
+      <ul className="track-rows" ref={rows}>
+        {tracks.map((track, index) => (
           <TrackRow
             key={track.id}
             track={track}
+            isMoving={moving?.from === index}
+            dropLine={dropLineAt(index, moving, tracks.length)}
+            onStep={(way) => step(index, way)}
+            onGrab={(event) => grab(index, event)}
             heard={levels.find((level) => level.track === track.id)}
             isShown={track.id === shown}
             isProposed={proposed.includes(track.id)}

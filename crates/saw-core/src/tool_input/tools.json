@@ -23,7 +23,7 @@
   },
   "change_track": {
     "fields": ["operation", "track", "name", "sound", "amount", "setting", "points", "plugin", "sound_settings"],
-    "operations": ["add", "duplicate", "rename", "delete", "set_sound", "set_glide", "set_pan", "set_send", "set_curve", "set_plugin", "clear_plugin", "add_effect", "remove_effect", "set_sound_settings"],
+    "operations": ["add", "duplicate", "rename", "delete", "move", "set_sound", "set_glide", "set_pan", "set_send", "set_curve", "set_plugin", "clear_plugin", "add_effect", "remove_effect", "set_sound_settings"],
     "unused": {"track": "", "name": "", "sound": "none", "setting": "none", "plugin": "", "sound_settings": ""}
   },
   "change_clip": {

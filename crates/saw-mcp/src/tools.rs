@@ -121,7 +121,8 @@ fn change_track_says() -> String {
         "Change the project's tracks, one change per call. add: a new, empty track playing sound, called name (or named \
          for its sound); sound \"{AUDIO_WORD}\" makes an audio track, which holds no notes. duplicate: a copy of track \
          straight after it, with its notes and settings, called name (or \"<track> copy\"). rename: call track name. delete: \
-         take track away with its notes, only when the user asked for that track to be deleted. set_sound: have track play \
+         take track away with its notes, only when the user asked for that track to be deleted. move: put track in place \
+         amount among the tracks, 1 at the top, as the overview lists them; the others close up around it. set_sound: have track play \
          sound; a track with notes cannot change to or from the drum kit. set_glide: how long a track playing one note at a \
          time slides into an overlapping note, amount milliseconds from 0 to {MAX_GLIDE_MS}. set_pan: place track between the \
          left and right speakers, amount from -{HARD_SIDE} (hard left) through 0 (the centre) to {HARD_SIDE} (hard right). \
@@ -322,7 +323,7 @@ fn track_fields() -> Arc<JsonObject> {
             "track" => text("The track changed, named as the overview gives it. Not for add."),
             "name" => text("For rename: the new name. For add and duplicate: the new track's name, or left out for the usual one."),
             "sound" => json!({ "type": "string", "enum": sounds, "description": "For add and set_sound: what the track plays." }),
-            "amount" => json!({ "type": "integer", "minimum": -i64::from(HARD_SIDE), "description": format!("For set_glide: the glide time in milliseconds (0 is no slide). For set_pan: -{HARD_SIDE} (hard left) to {HARD_SIDE} (hard right), 0 at the centre. For set_send: how much of the track goes to the shared reverb, 0 (none) to {MOST_SENT}.") }),
+            "amount" => json!({ "type": "integer", "minimum": -i64::from(HARD_SIDE), "description": format!("For set_glide: the glide time in milliseconds (0 is no slide). For set_pan: -{HARD_SIDE} (hard left) to {HARD_SIDE} (hard right), 0 at the centre. For set_send: how much of the track goes to the shared reverb, 0 (none) to {MOST_SENT}. For move: the track's new place, 1 at the top.") }),
             "setting" => json!({ "type": "string", "enum": ["volume", "pan", "send", "master_volume"], "description": "For set_curve: the setting the curve changes over the song; master_volume belongs to no track, so give track as \"\" with it." }),
             "points" => json!({
                 "type": "array",

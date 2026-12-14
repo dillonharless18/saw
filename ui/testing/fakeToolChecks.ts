@@ -209,6 +209,11 @@ const TRACK_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Opera
   duplicate: trackOperation({ track: "needed", name: "optional" }, ({ track, name }) => ({ type: "duplicate", track, name })),
   rename: trackOperation({ track: "needed", name: "needed" }, ({ track, name }) => ({ type: "rename", track, name })),
   delete: trackOperation({ track: "needed" }, ({ track }) => ({ type: "delete", track })),
+  move: trackOperation(
+    { track: "needed", amount: "needed" },
+    ({ track, amount }) => ({ type: "move", track, place: amount - 1 }),
+    ({ amount }) => amount >= 1,
+  ),
   set_sound: trackOperation({ track: "needed", sound: "needed" }, ({ track, sound }) => ({ type: "setSound", track, sound })),
   set_glide: trackOperation(
     { track: "needed", amount: "needed" },
@@ -573,7 +578,8 @@ function changeTrack(fields: Fields, said: string): Checked<TrackChange> {
       said,
       "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or empty to have it named for its sound), " +
         "duplicate with track (and name, or empty to have it named after the original), " +
-        "rename with track and name, delete with track, set_sound with track and sound, " +
+        "rename with track and name, delete with track, " +
+        "move with track and amount (the place to move it to among the tracks, from 1 at the top), set_sound with track and sound, " +
         `set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to ${MOST_GLIDE_MS}), ` +
         `set_pan with track and amount (the pan: a whole number from -${HARD_SIDE}, hard left, to ${HARD_SIDE}, hard right, 0 at the centre), ` +
         `set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to ${MOST_SENT}), ` +

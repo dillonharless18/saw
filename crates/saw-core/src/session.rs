@@ -1287,6 +1287,7 @@ pub enum TrackChange<'a> {
     Duplicate { track: &'a str, name: Option<&'a str> },
     Rename { track: &'a str, name: &'a str },
     Delete { track: &'a str },
+    Move { track: &'a str, place: usize },
     SetSound { track: &'a str, sound: &'a str },
     SetGlide { track: &'a str, ms: u64 },
     SetPan { track: &'a str, pan: i8 },
@@ -1311,6 +1312,7 @@ pub enum TrackChangeError {
     Curve(CurveAskRefusal),
     Plugin(PluginNotPlayable),
     NoEffectThere { track: String, place: usize, effects: Vec<String> },
+    NoTrackPlace { place: usize, tracks: Vec<String> },
     SoundSettings(SoundSettingsRefusal),
     SoundSettingsUnderAPlugin { track: String, plugin: String },
     AlreadySo,
@@ -1354,6 +1356,13 @@ impl fmt::Display for TrackChangeError {
                 quoted_name(track),
                 place + 1,
                 effects.iter().enumerate().map(|(at, name)| effect_in_place(name, at)).collect::<Vec<_>>().join(", ")
+            ),
+            TrackChangeError::NoTrackPlace { place, tracks } => write!(
+                f,
+                "there is no place {} among the {} tracks. From the top they are: {}.",
+                place + 1,
+                tracks.len(),
+                quoted(tracks)
             ),
             TrackChangeError::SoundSettings(refusal) => refusal.fmt(f),
             TrackChangeError::SoundSettingsUnderAPlugin { track, plugin } => write!(
@@ -2132,6 +2141,7 @@ impl Session {
             TrackChange::Duplicate { track, name } => self.duplicating_track(track, name),
             TrackChange::Rename { track, name } => self.renaming_track(track, name),
             TrackChange::Delete { track } => self.deleting_track(track),
+            TrackChange::Move { track, place } => self.moving_track(track, place),
             TrackChange::SetSound { track, sound } => self.setting_sound(track, sound),
             TrackChange::SetGlide { track, ms } => self.setting_glide(track, ms),
             TrackChange::SetPan { track, pan } => self.setting_pan(track, pan),
@@ -2185,6 +2195,19 @@ impl Session {
         Ok(CardedStep {
             command: Command::RemoveTrack { track: doomed.id },
             lines: vec![deleted_card(name, all_notes_on(&self.project, doomed))],
+        })
+    }
+
+    fn moving_track(&self, name: &str, place: usize) -> Result<CardedStep, TrackChangeError> {
+        let moving = self.track_for_change(name)?.id;
+        let tracks = self.project.tracks();
+        if place >= tracks.len() {
+            return Err(TrackChangeError::NoTrackPlace { place, tracks: tracks.iter().map(|t| t.name.clone()).collect() });
+        }
+        let was = tracks.iter().position(|t| t.id == moving).unwrap_or(place);
+        Ok(CardedStep {
+            command: Command::MoveTrack { track: moving, place },
+            lines: vec![format!("Moved the track {} to place {} (it was in place {})", quoted_name(name), place + 1, was + 1)],
         })
     }
 

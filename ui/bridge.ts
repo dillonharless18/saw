@@ -250,6 +250,7 @@ export type TrackChange =
   | { type: "duplicate"; track: string; name: string | null }
   | { type: "rename"; track: string; name: string }
   | { type: "delete"; track: string }
+  | { type: "move"; track: string; place: number }
   | { type: "setSound"; track: string; sound: Sound }
   | { type: "setGlide"; track: string; ms: number }
   | { type: "setPan"; track: string; pan: number }
@@ -622,6 +623,7 @@ export type EditCommand =
   | { type: "setTrackSend"; trackId: TrackId; send: number }
   | { type: "setSoundSettings"; trackId: TrackId; settings: SoundSettings | null }
   | { type: "removeTrack"; trackId: TrackId }
+  | { type: "moveTrack"; trackId: TrackId; place: number }
   | { type: "setTempo"; bpm: number }
   | { type: "setMasterVolume"; percent: number }
   | { type: "setReverb"; part: ReverbPart; percent: number }

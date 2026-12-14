@@ -746,6 +746,10 @@ enum CommandDto {
     RemoveTrack {
         track_id: u32,
     },
+    MoveTrack {
+        track_id: u32,
+        place: usize,
+    },
     SetTrackSound {
         track_id: u32,
         sound: String,
@@ -996,6 +1000,7 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::RemoveTrack { track_id } => Command::RemoveTrack {
                 track: TrackId(track_id),
             },
+            CommandDto::MoveTrack { track_id, place } => Command::MoveTrack { track: TrackId(track_id), place },
             CommandDto::SetTrackSound { track_id, sound } => Command::SetTrackSound {
                 track: TrackId(track_id),
                 sound: sound_called(&sound)?,
@@ -1937,6 +1942,7 @@ mod tests {
             })
         );
         assert_eq!(edit(r#"{"type":"removeTrack","trackId":4}"#), Ok(Command::RemoveTrack { track: TrackId(4) }));
+        assert_eq!(edit(r#"{"type":"moveTrack","trackId":4,"place":0}"#), Ok(Command::MoveTrack { track: TrackId(4), place: 0 }));
         assert_eq!(edit(r#"{"type":"splitClip","clipId":3,"bar":9}"#), Ok(Command::SplitClip { clip: ClipId(3), bar: 9 }));
         assert_eq!(
             edit(r#"{"type":"renameClip","clipId":3,"name":"Fill"}"#),

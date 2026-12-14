@@ -134,6 +134,7 @@ import {
   type PluginStopped,
   type PluginsView,
   type ProjectView,
+  type Tick,
   type RecordInput,
   type TransportView,
   type LevelView,
@@ -311,6 +312,21 @@ function HearingStatus({ hearing, playing }: { hearing: Hearing; playing: boolea
       {playing ? "Hearing" : "Stopped on"} the <strong>{hearing}</strong>
       <span className="muted"> · A switches{playing ? "" : ` · ${TOOLBAR_KEYS.togglePlayback} plays`}</span>
     </p>
+  );
+}
+
+function GridPicker({ grid, onPick }: { grid: Tick; onPick: (ticks: Tick) => void }) {
+  return (
+    <label className="muted">
+      Grid{" "}
+      <select aria-label="Grid" value={grid} onChange={(e) => onPick(Number(e.target.value))}>
+        {GRID_OPTIONS.map((o) => (
+          <option key={o.ticks} value={o.ticks}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -1476,16 +1492,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               Fit
               <ToolbarKey command="fit" />
             </button>
-            <label className="muted">
-              Grid{" "}
-              <select aria-label="Grid" value={grid} onChange={(e) => setGrid(Number(e.target.value))}>
-                {GRID_OPTIONS.map((o) => (
-                  <option key={o.ticks} value={o.ticks}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <GridPicker grid={grid} onPick={setGrid} />
           </ToolbarZone>
           {project && (
             <ToolbarZone name="Project">

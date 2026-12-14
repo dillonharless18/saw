@@ -62,6 +62,7 @@ import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { afterSavingToLeave, SOMETHING_CHANGED_WHILE_SAVING } from "./leavingAfterSave";
 import { askedToLeave, leavingRequest, type LeavingRequest } from "./leavingRequest";
+import { onceDrawn } from "./onceDrawn";
 import { settingsCallsFor } from "./settingsCalls";
 import { DiscardProposalDialog } from "./DiscardProposalDialog";
 import { useAskingSwitch } from "./useAskingSwitch";
@@ -655,7 +656,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   useEffect(() => {
     leavingOnScreen.current = leaving;
     if (!leaving) return;
-    leaving.shown();
+    return onceDrawn(leaving.shown);
   }, [leaving]);
 
   const goAhead = useCallback(() => {

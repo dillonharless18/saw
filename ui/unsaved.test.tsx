@@ -1,6 +1,6 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 import type { ChatSaved, NamedProject, ProjectView, SavedChatEntry } from "./bridge";
@@ -154,12 +154,23 @@ describe("leaving a project with unsaved changes", () => {
     }
   });
 
-  it("tells the shell once its prompt for a quit is on screen, so the shell does not ask in its place", async () => {
+  it("tells the shell once its prompt for a quit has been drawn, so the shell does not ask in its place", async () => {
     const { bridge } = await renderApp();
     expect(bridge.quitPromptShownCalls).toBe(0);
     await act(async () => bridge.requestQuit());
     expect(prompt()).not.toBeNull();
-    expect(bridge.quitPromptShownCalls).toBe(1);
+    await waitFor(() => expect(bridge.quitPromptShownCalls).toBe(1));
+  });
+
+  it("tells the shell nothing while the page draws no frame, so the shell asks in its place", async () => {
+    const { bridge } = await renderApp();
+    const noFrames = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(0);
+    await act(async () => bridge.requestQuit());
+    expect(prompt()).not.toBeNull();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    const told = bridge.quitPromptShownCalls;
+    noFrames.mockRestore();
+    expect(told).toBe(0);
   });
 
   it("tells the shell nothing about a prompt for New or Open, which no quit waits on", async () => {
@@ -268,7 +279,7 @@ describe("leaving a project with unsaved changes", () => {
     const { bridge, user } = await renderApp(edited, (b) => (b.pickedInOpenPanel = waltz));
     await user.keyboard(OPEN);
     await act(async () => bridge.requestQuit());
-    expect(bridge.quitPromptShownCalls).toBe(1);
+    await waitFor(() => expect(bridge.quitPromptShownCalls).toBe(1));
     await answer(user, "Don't Save");
     expect([bridge.quitCalls, bridge.openCalls]).toEqual([1, 0]);
     cleanup();

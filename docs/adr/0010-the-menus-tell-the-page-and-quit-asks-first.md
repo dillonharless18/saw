@@ -33,7 +33,8 @@ opened from either side.
   with it the save panel, stalls until it returns (seen in ticket 08's
   spike).
 - The page tells the shell its prompt is on screen (`quit_prompt_shown`,
-  sent after the prompt has rendered). If it has not within five seconds
+  sent once the prompt has been drawn: two animation frames after React
+  puts it on the page, as one frame's callback runs before its paint). If it has not within five seconds
   (`PAGE_MUST_SHOW_THE_PROMPT_WITHIN`), the page is taken to be blank,
   crashed or hung, and the shell asks in its place with a native warning,
   "SAW's window is not responding", whose Quit Anyway and Don't Quit are
@@ -43,9 +44,10 @@ opened from either side.
   turn: the alert, which cannot be taken down, then does nothing, and an
   alert from an earlier quit never answers a later one. The page's
   prompt, if it shows after the alert was answered, is the user's choice
-  again: its Don't Save quits. The page tells the shell when React has
-  put the prompt on screen, not when it is drawn, so a page whose script
-  runs but which has stopped drawing is not caught (bugs 90). A recovery copy
+  again: its Don't Save quits. A page whose script runs but which has
+  stopped drawing runs no animation frames, so it never tells the shell
+  and the native warning shows (bugs 91). A page whose frames run but
+  whose drawing never reaches the screen is still not caught. A recovery copy
   saved by the shell was the other way considered; SAW has none, and
   choosing where it goes and how it is offered back is a feature of its
   own.

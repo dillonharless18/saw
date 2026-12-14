@@ -2,8 +2,12 @@ use crate::plugin::PluginRef;
 
 const SYNTRONIKS_KEY: &str = "InstrumentPath";
 const SYNTRONIKS_SOUND_FILE: &str = ".st3i";
-const ENDS_A_PATH_PART: [char; 6] = ['/', '\\', '"', '=', '<', '>'];
-const XML_ESCAPES: [(&str, &str); 5] = [("&apos;", "'"), ("&quot;", "\""), ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")];
+const ENDS_A_PATH: [char; 4] = ['"', '=', '<', '>'];
+const ENDS_A_PATH_PART: [char; 2] = ['/', '\\'];
+const FARTHEST_FROM_ITS_KEY: usize = 2048;
+const LETTERS_THAT_MAKE_A_WORD: usize = 3;
+const LONGEST_NAME: usize = 200;
+const XML_ESCAPES: [(&str, &str); 7] = [("&apos;", "'"), ("&#39;", "'"), ("&#x27;", "'"), ("&quot;", "\""), ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")];
 
 type SoundReader = fn(&[u8]) -> Option<String>;
 
@@ -19,7 +23,7 @@ impl PluginRef {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Encoding {
     Utf8,
     Utf16BigEndian,
@@ -37,46 +41,104 @@ impl Encoding {
         }
     }
 
-    fn part_ending_at(self, bytes: &[u8], end: usize) -> Option<String> {
+    const fn unit_size(self) -> usize {
         match self {
-            Encoding::Utf8 => utf8_part_ending_at(bytes, end),
-            Encoding::Utf16BigEndian => utf16_part_ending_at(bytes, end, u16::from_be_bytes),
-            Encoding::Utf16LittleEndian => utf16_part_ending_at(bytes, end, u16::from_le_bytes),
+            Encoding::Utf8 => 1,
+            Encoding::Utf16BigEndian | Encoding::Utf16LittleEndian => 2,
+        }
+    }
+
+    fn character_before(self, bytes: &[u8], end: usize) -> Option<char> {
+        let start = end.checked_sub(self.unit_size())?;
+        let unit = bytes.get(start..end)?;
+        let code = match self {
+            Encoding::Utf8 if unit[0].is_ascii() => u32::from(unit[0]),
+            Encoding::Utf8 => return Some(char::REPLACEMENT_CHARACTER),
+            Encoding::Utf16BigEndian => u32::from(u16::from_be_bytes([unit[0], unit[1]])),
+            Encoding::Utf16LittleEndian => u32::from(u16::from_le_bytes([unit[0], unit[1]])),
+        };
+        Some(char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER))
+    }
+
+    fn decoded(self, bytes: &[u8]) -> Option<String> {
+        match self {
+            Encoding::Utf8 => std::str::from_utf8(bytes).ok().map(ToString::to_string),
+            Encoding::Utf16BigEndian => String::from_utf16(&bytes.as_chunks::<2>().0.iter().map(|pair| u16::from_be_bytes(*pair)).collect::<Vec<u16>>()).ok(),
+            Encoding::Utf16LittleEndian => String::from_utf16(&bytes.as_chunks::<2>().0.iter().map(|pair| u16::from_le_bytes(*pair)).collect::<Vec<u16>>()).ok(),
+        }
+    }
+
+    fn files_beside(self) -> &'static [Encoding] {
+        match self {
+            Encoding::Utf8 => &[Encoding::Utf8, Encoding::Utf16BigEndian],
+            Encoding::Utf16BigEndian => &[Encoding::Utf16BigEndian],
+            Encoding::Utf16LittleEndian => &[Encoding::Utf16LittleEndian],
         }
     }
 }
 
-fn found_from(bytes: &[u8], from: usize, wanted: &[u8]) -> Option<usize> {
-    bytes.get(from..)?.windows(wanted.len()).position(|window| window == wanted).map(|at| from + at)
+struct Found {
+    at: usize,
+    end: usize,
+    encoding: Encoding,
 }
 
-fn first_of(bytes: &[u8], from: usize, text: &str) -> Option<(usize, Encoding)> {
-    ENCODINGS.into_iter().filter_map(|encoding| Some((found_from(bytes, from, &encoding.encoded(text))?, encoding))).min_by_key(|(at, _)| *at)
+fn key_at(bytes: &[u8], at: usize, keys: &[(Encoding, Vec<u8>)]) -> Option<Found> {
+    let from = bytes.get(at..)?;
+    keys.iter().find(|(_, key)| from.starts_with(key)).map(|(encoding, key)| Found { at, end: at + key.len(), encoding: *encoding })
 }
 
-fn ends_a_part(character: char) -> bool {
-    character.is_control() || ENDS_A_PATH_PART.contains(&character)
+fn first_key(bytes: &[u8]) -> Option<Found> {
+    let keys: Vec<(Encoding, Vec<u8>)> = ENCODINGS.into_iter().map(|encoding| (encoding, encoding.encoded(SYNTRONIKS_KEY))).collect();
+    let first_letter = SYNTRONIKS_KEY.as_bytes()[0];
+    bytes
+        .iter()
+        .enumerate()
+        .filter(|(_, byte)| **byte == first_letter)
+        .find_map(|(at, _)| key_at(bytes, at, &keys).or_else(|| key_at(bytes, at.checked_sub(1)?, &keys)))
 }
 
-fn utf8_part_ending_at(bytes: &[u8], end: usize) -> Option<String> {
-    let before = bytes.get(..end)?;
-    let start = before.iter().rposition(|byte| byte.is_ascii() && ends_a_part(char::from(*byte))).map_or(0, |at| at + 1);
-    std::str::from_utf8(&before[start..]).ok().map(ToString::to_string)
+fn file_after(bytes: &[u8], key: &Found) -> Option<Found> {
+    let near = bytes.get(key.end..bytes.len().min(key.end + FARTHEST_FROM_ITS_KEY))?;
+    key.encoding
+        .files_beside()
+        .iter()
+        .filter_map(|encoding| {
+            let file = encoding.encoded(SYNTRONIKS_SOUND_FILE);
+            let at = near.windows(file.len()).enumerate().find(|(at, window)| *window == file.as_slice() && keeps_step(key, *encoding, key.end + at))?.0;
+            Some(Found { at: key.end + at, end: key.end + at + file.len(), encoding: *encoding })
+        })
+        .min_by_key(|file| file.at)
 }
 
-fn utf16_part_ending_at(bytes: &[u8], end: usize, unit_of: fn([u8; 2]) -> u16) -> Option<String> {
-    let mut units = Vec::new();
+fn keeps_step(key: &Found, encoding: Encoding, at: usize) -> bool {
+    encoding != key.encoding || encoding == Encoding::Utf8 || (at - key.at) % 2 == 0
+}
+
+fn start_walking_back(bytes: &[u8], end: usize, encoding: Encoding, stops: impl Fn(char) -> bool) -> usize {
     let mut at = end;
-    while let Some(pair) = at.checked_sub(2).and_then(|start| bytes.get(start..at)) {
-        let unit = unit_of([pair[0], pair[1]]);
-        if char::from_u32(u32::from(unit)).is_some_and(ends_a_part) {
+    while let Some(character) = encoding.character_before(bytes, at).filter(|character| !stops(*character)) {
+        if character == char::REPLACEMENT_CHARACTER && encoding != Encoding::Utf8 {
             break;
         }
-        units.push(unit);
-        at -= 2;
+        at -= encoding.unit_size();
     }
-    units.reverse();
-    String::from_utf16(&units).ok()
+    at
+}
+
+fn ends_a_path(character: char) -> bool {
+    character.is_control() || ENDS_A_PATH.contains(&character)
+}
+
+fn holds_a_word(between: &[u8]) -> bool {
+    let mut letters = 0;
+    for byte in between.iter().filter(|byte| **byte != 0) {
+        letters = if byte.is_ascii_alphanumeric() { letters + 1 } else { 0 };
+        if letters >= LETTERS_THAT_MAKE_A_WORD {
+            return true;
+        }
+    }
+    false
 }
 
 fn unescaped(name: &str) -> String {
@@ -84,8 +146,14 @@ fn unescaped(name: &str) -> String {
 }
 
 fn syntroniks_sound(state: &[u8]) -> Option<String> {
-    let (key_at, _) = first_of(state, 0, SYNTRONIKS_KEY)?;
-    let (file_at, encoding) = first_of(state, key_at, SYNTRONIKS_SOUND_FILE)?;
-    let name = unescaped(&encoding.part_ending_at(state, file_at)?);
-    (!name.trim().is_empty()).then_some(name)
+    let key = first_key(state)?;
+    let file = file_after(state, &key)?;
+    let path_at = start_walking_back(state, file.at, file.encoding, ends_a_path);
+    let name_at = start_walking_back(state, file.at, file.encoding, |character| ends_a_path(character) || ENDS_A_PATH_PART.contains(&character));
+    let between = state.get(key.end..path_at)?;
+    if holds_a_word(between) {
+        return None;
+    }
+    let name = unescaped(&file.encoding.decoded(state.get(name_at..file.at)?)?);
+    (!name.trim().is_empty() && name.chars().count() <= LONGEST_NAME).then_some(name)
 }

@@ -113,9 +113,42 @@ fn a_name_kept_as_utf16_is_read() {
 }
 
 #[test]
+fn a_name_kept_as_little_endian_utf16_is_read_in_step() {
+    let mut state = vec![0x01];
+    state.extend("<Preset InstrumentPath=\"Instruments/Bank/Lead/Łódź Ωmega.st3i\"/>".encode_utf16().flat_map(u16::to_le_bytes));
+    assert_eq!(plugin_sound_name(&state).as_deref(), Some("Łódź Ωmega"));
+}
+
+#[test]
+fn a_name_with_letters_beyond_latin_kept_as_utf8_is_read() {
+    assert_eq!(plugin_sound_name(&class_info(iks_text_with("Instruments/Bank/Lead/Łódź Ωmega.st3i"))).as_deref(), Some("Łódź Ωmega"));
+}
+
+#[test]
+fn a_sound_file_under_another_key_after_an_instrument_path_is_not_taken_for_its_sound() {
+    assert_eq!(plugin_sound_name(&class_info(b"<Preset InstrumentPath=\"X.wav\" Recent=\"Instruments/Bank/Pad/Old One.st3i\"/>".to_vec())), None);
+    assert_eq!(plugin_sound_name(&class_info(b"<Preset InstrumentPath=\"\" Recent=\"Instruments/Bank/Pad/Old One.st3i\"/>".to_vec())), None);
+}
+
+#[test]
+fn a_sound_file_far_from_its_key_or_glued_to_it_gives_no_name() {
+    let mut far = b"InstrumentPath=\"".to_vec();
+    far.extend(std::iter::repeat_n(b' ', 4096));
+    far.extend(b"Instruments/Bank/Pad/Far.st3i\"");
+    assert_eq!(plugin_sound_name(&far), None);
+    assert_eq!(plugin_sound_name(b"InstrumentPathFoo.st3i"), None);
+}
+
+#[test]
+fn a_name_longer_than_any_sounds_gives_no_name() {
+    let long = format!("Instruments/Bank/Pad/{}.st3i", "a".repeat(500));
+    assert_eq!(plugin_sound_name(&class_info(iks_text_with(&long))), None);
+}
+
+#[test]
 fn xml_escapes_in_the_name_are_undone() {
-    let state = class_info(iks_text_with("Instruments/Bank/Keys/80&apos;s &amp; Rock &quot;Lead&quot;.st3i"));
-    assert_eq!(plugin_sound_name(&state).as_deref(), Some("80's & Rock \"Lead\""));
+    let state = class_info(iks_text_with("Instruments/Bank/Keys/80&apos;s &amp; Rock &quot;Lead&quot; &#39;n&#x27;.st3i"));
+    assert_eq!(plugin_sound_name(&state).as_deref(), Some("80's & Rock \"Lead\" 'n'"));
 }
 
 #[test]
@@ -218,3 +251,4 @@ fn the_name_comes_back_when_the_project_is_saved_and_reopened() {
     let instrument = reopened.tracks().iter().find(|t| t.id == track).unwrap().instrument.clone().unwrap();
     assert_eq!(instrument.sound_name().as_deref(), Some("80's Sci-Fi Movie"));
 }
+

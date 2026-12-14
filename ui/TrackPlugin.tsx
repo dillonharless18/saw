@@ -1,6 +1,6 @@
 import type { PluginsView, TrackId, TrackView } from "./bridge";
 import { clickGivingKeysBack } from "./givingKeysBack";
-import { pluginAndSound, pluginIsMissing, pluginName } from "./soundMenu";
+import { pluginAndSound, pluginAndSoundSpoken, pluginIsMissing, pluginName } from "./soundMenu";
 
 interface TrackPluginProps {
   track: TrackView;
@@ -69,9 +69,10 @@ function OpenPlugin({ track, onOpenPlugin }: Pick<TrackPluginProps, "track" | "o
 
 export function PluginByName({ track, plugins, onOpenPlugin }: TrackPluginProps) {
   const name = pluginAndSound(track, plugins);
+  const spoken = pluginAndSoundSpoken(track, plugins);
   if (pluginIsMissing(track, plugins)) {
     return (
-      <MissingPlugin track={track} label={`${track.name}: plugin ${name} missing`} shownInFull={name} className="track-plugin-missing track-plugin-name is-missing">
+      <MissingPlugin track={track} label={`${track.name}: plugin ${spoken} missing`} shownInFull={name} className="track-plugin-missing track-plugin-name is-missing">
         <PluginAndSoundText track={track} plugins={plugins} /> (missing)
       </MissingPlugin>
     );
@@ -80,7 +81,7 @@ export function PluginByName({ track, plugins, onOpenPlugin }: TrackPluginProps)
     <button
       type="button"
       className="track-plugin track-plugin-name"
-      aria-label={`${track.name}: open plugin ${name}`}
+      aria-label={`${track.name}: open plugin ${spoken}`}
       title={`${name}. Open the plugin ${track.name} plays through, in its own window. What you set there is saved with the project.`}
       onClick={clickGivingKeysBack(() => onOpenPlugin(track.id))}
     >

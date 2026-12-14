@@ -1085,6 +1085,10 @@ button.track-plugin-name {
   white-space: pre;
 }
 
+.is-missing .track-plugin-between {
+  white-space: normal;
+}
+
 .track-plugin-sound-text {
   flex: 0 1 auto;
   min-width: 0;

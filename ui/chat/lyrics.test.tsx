@@ -259,6 +259,11 @@ describe("what Claude is told about lyrics", () => {
     expect(SYSTEM_PROMPT).toMatch(/copy the lyric of every note you write back unchanged, or it is cleared/);
   });
 
+  it("knows the user's export carries the lyrics to Vocaloid, which the user, not Claude, runs", () => {
+    expect(SYSTEM_PROMPT).toContain("To hear the words sung, the user exports (File > Export to Logic…): its MIDI file carries each note's lyric at the note's start");
+    expect(SYSTEM_PROMPT).toContain("Vocaloid 6.2 or later imports the melody with the words already on the notes");
+  });
+
   it("offers propose_lyrics as a tool that changes nothing at once, with every field required", async () => {
     const { provider, user } = await renderApp([says("Two notes.")]);
     await askClaude(user, "what is here?", "Two notes.");

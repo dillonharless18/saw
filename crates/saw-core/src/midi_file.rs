@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use midly::num::{u4, u7, u15, u24, u28};
 use midly::{Format, Header, MetaMessage, MidiMessage, Smf, Timing, TrackEvent, TrackEventKind};
 
-use crate::{HeardNote, PPQ, Project, TimeSignature, TimelineNote, Track};
+use crate::{HeardNote, Lyric, PPQ, Project, TimeSignature, TimelineNote, Track};
 
 const MICROSECONDS_A_MINUTE: f64 = 60_000_000.0;
 const MIDI_CLOCKS_A_QUARTER: u8 = 24;
@@ -24,8 +24,9 @@ enum Edge {
 
 pub fn midi_file(project: &Project, name: &str) -> Vec<u8> {
     let instruments: Vec<&Track> = project.tracks().iter().filter(|track| track.takes_notes()).collect();
+    let played: Vec<Vec<Sounding>> = instruments.iter().map(|track| played_through(project.heard_notes_on(track), project.length_ticks())).collect();
     let tracks = std::iter::once(conductor(project, name))
-        .chain(instruments.iter().zip(channels_of(&instruments)).map(|(track, channel)| instrument(project, track, channel)))
+        .chain(instruments.iter().zip(&played).zip(channels_of(&instruments)).map(|((track, soundings), channel)| instrument(track, soundings, channel)))
         .map(in_deltas)
         .collect();
     let smf = Smf { header: Header::new(Format::Parallel, Timing::Metrical(u15::new(PPQ as u16))), tracks };
@@ -70,9 +71,8 @@ fn channels_of(instruments: &[&Track]) -> Vec<u8> {
         .collect()
 }
 
-fn instrument<'a>(project: &Project, track: &'a Track, channel: u8) -> Vec<Timed<'a>> {
-    let mut notes: Vec<EdgeEvent<'a>> =
-        played_through(project.heard_notes_on(track), project.length_ticks()).into_iter().flat_map(|sounding| events_of(sounding, channel)).collect();
+fn instrument<'a>(track: &'a Track, soundings: &'a [Sounding], channel: u8) -> Vec<Timed<'a>> {
+    let mut notes: Vec<EdgeEvent<'a>> = soundings.iter().flat_map(|sounding| events_of(sounding, channel)).collect();
     notes.sort_by_key(|(tick, edge, _)| (*tick, *edge));
     let end = notes.last().map_or(0, |(tick, ..)| *tick);
     std::iter::once((0, meta(MetaMessage::TrackName(track.name.as_bytes()))))
@@ -87,6 +87,7 @@ struct Sounding {
     on: u64,
     off: u64,
     velocity: u8,
+    lyric: Lyric,
 }
 
 impl Sounding {
@@ -96,6 +97,7 @@ impl Sounding {
             on: note.start_tick,
             off: (note.start_tick + note.duration_ticks).min(project_end),
             velocity: note.velocity.max(QUIETEST_NOTE_ON),
+            lyric: note.lyric,
         }
     }
 
@@ -116,6 +118,9 @@ fn played_through(heard: impl Iterator<Item = HeardNote>, project_end: u64) -> V
         let struck = soundings[place];
         if let Some(&holding) = held.get(&struck.pitch) {
             soundings[holding].off = soundings[holding].off.min(struck.on);
+            if !soundings[holding].sounds() && struck.lyric.is_none() {
+                soundings[place].lyric = soundings[holding].lyric;
+            }
         }
         held.insert(struck.pitch, place);
     }
@@ -123,8 +128,12 @@ fn played_through(heard: impl Iterator<Item = HeardNote>, project_end: u64) -> V
     soundings
 }
 
-fn events_of<'a>(sounding: Sounding, channel: u8) -> Vec<EdgeEvent<'a>> {
-    vec![strike(sounding, channel), release(sounding, channel)]
+fn events_of(sounding: &Sounding, channel: u8) -> Vec<EdgeEvent<'_>> {
+    lyric_of(sounding).into_iter().chain([strike(*sounding, channel), release(*sounding, channel)]).collect()
+}
+
+fn lyric_of(sounding: &Sounding) -> Option<EdgeEvent<'_>> {
+    (!sounding.lyric.is_none()).then(|| (sounding.on, Edge::Strike, meta(MetaMessage::Lyric(sounding.lyric.as_str().as_bytes()))))
 }
 
 fn strike<'a>(sounding: Sounding, channel: u8) -> EdgeEvent<'a> {

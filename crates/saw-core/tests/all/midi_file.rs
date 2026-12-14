@@ -2,7 +2,7 @@ use crate::common;
 
 use common::{BAR, C4, E4, G4, QUARTER, four_four_bars_long, quarter_note};
 use midly::{Format, MetaMessage, MidiMessage, Smf, Timing, TrackEvent, TrackEventKind};
-use saw_core::{Clip, ClipPlacement, Note, PADS, Project, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, midi_file};
+use saw_core::{Clip, ClipPlacement, Lyric, Note, PADS, Project, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, midi_file};
 
 const PROJECT_NAME: &str = "Night Drive";
 const BARS: u32 = 8;
@@ -100,6 +100,40 @@ fn sent_in(track: &[TrackEvent]) -> Vec<(u64, Sent)> {
             _ => None,
         })
         .collect()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Sung {
+    tick: u64,
+    lyric: String,
+    pitch: u8,
+}
+
+fn sung(tick: u64, lyric: &str, pitch: u8) -> Sung {
+    Sung { tick, lyric: lyric.to_string(), pitch }
+}
+
+fn sung_in(track: &[TrackEvent]) -> Vec<Sung> {
+    let events: Vec<(u64, TrackEventKind)> = timed(track).collect();
+    events
+        .iter()
+        .enumerate()
+        .filter_map(|(place, (tick, kind))| match kind {
+            TrackEventKind::Meta(MetaMessage::Lyric(text)) => {
+                let lyric = String::from_utf8(text.to_vec()).expect("a lyric is written as UTF-8");
+                let pitch = match events.get(place + 1) {
+                    Some((next_tick, TrackEventKind::Midi { message: MidiMessage::NoteOn { key, vel }, .. })) if next_tick == tick && vel.as_int() > 0 => key.as_int(),
+                    next => panic!("the lyric {lyric:?} at {tick} is followed by {next:?}, not its note-on"),
+                };
+                Some(Sung { tick: *tick, lyric, pitch })
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn sung_note(pitch: u8, start: u64, length: u64, lyric: &str) -> Note {
+    Note::new(pitch, start, length, 100).sung(Lyric::new(lyric).unwrap())
 }
 
 fn instrument_tracks<'a>(smf: &'a Smf<'a>) -> &'a [Vec<TrackEvent<'a>>] {
@@ -393,4 +427,122 @@ fn a_note_of_no_length_does_not_end_its_pitch_held_over_it() {
     let smf = read(&bytes);
 
     assert_eq!(notes_in(&instrument_tracks(&smf)[0]), [played(C4, 0, HALF, 100)]);
+}
+
+#[test]
+fn a_note_with_a_lyric_has_a_lyric_event_at_its_start_just_before_its_note_on() {
+    let mut p = four_four_bars_long(BARS);
+    let voice = p.add_track("Voice");
+    place(&mut p, voice, BAR, vec![sung_note(C4, 0, QUARTER, "twin"), sung_note(C4, QUARTER, QUARTER, "kle"), Note::new(G4, HALF, QUARTER, 100)], 0);
+
+    let bytes = written(&p);
+    let smf = read(&bytes);
+
+    assert_eq!(sung_in(&instrument_tracks(&smf)[0]), [sung(0, "twin", C4), sung(QUARTER, "kle", C4)]);
+}
+
+#[test]
+fn a_track_with_no_lyrics_has_no_lyric_events() {
+    let mut p = four_four_bars_long(BARS);
+    let keys = p.add_track("Keys");
+    place(&mut p, keys, BAR, vec![quarter_note(C4, 0), quarter_note(E4, QUARTER)], 0);
+
+    let bytes = written(&p);
+    let smf = read(&bytes);
+
+    assert_eq!(sung_in(&instrument_tracks(&smf)[0]), []);
+}
+
+#[test]
+fn a_looping_clips_lyrics_are_written_on_every_pass() {
+    let mut p = four_four_bars_long(BARS);
+    let voice = p.add_track("Voice");
+    let line = p.add_clip(Clip::midi(BAR, vec![sung_note(C4, 0, QUARTER, "la"), sung_note(E4, HALF, QUARTER, "di")]));
+    p.place(voice, ClipPlacement::at(line, 0).looping_over(3 * BAR));
+
+    let bytes = written(&p);
+    let smf = read(&bytes);
+
+    let passes: Vec<Sung> = (0..3).flat_map(|pass| [sung(pass * BAR, "la", C4), sung(pass * BAR + HALF, "di", E4)]).collect();
+    assert_eq!(sung_in(&instrument_tracks(&smf)[0]), passes);
+}
+
+#[test]
+fn in_a_chord_each_notes_lyric_comes_just_before_its_own_note_on() {
+    let mut p = four_four_bars_long(BARS);
+    let voices = p.add_track("Voices");
+    place(&mut p, voices, BAR, vec![sung_note(G4, 0, QUARTER, "ah"), sung_note(C4, 0, QUARTER, "oh"), Note::new(E4, 0, QUARTER, 100)], 0);
+
+    let bytes = written(&p);
+    let smf = read(&bytes);
+
+    let mut lyrics = sung_in(&instrument_tracks(&smf)[0]);
+    lyrics.sort_by_key(|sung| sung.pitch);
+    assert_eq!(lyrics, [sung(0, "oh", C4), sung(0, "ah", G4)]);
+}
+
+#[test]
+fn a_lyric_starting_where_another_note_ends_comes_after_that_note_off() {
+    let mut p = four_four_bars_long(BARS);
+    let voice = p.add_track("Voice");
+    place(&mut p, voice, BAR, vec![sung_note(C4, 0, QUARTER, "twin"), sung_note(E4, QUARTER, QUARTER, "kle")], 0);
+
+    let bytes = written(&p);
+    let smf = read(&bytes);
+
+    let at_the_join: Vec<String> = timed(&instrument_tracks(&smf)[0])
+        .filter(|(tick, _)| *tick == QUARTER)
+        .map(|(_, kind)| match kind {
+            TrackEventKind::Meta(MetaMessage::Lyric(text)) => format!("lyric {}", String::from_utf8_lossy(text)),
+            TrackEventKind::Midi { message: MidiMessage::NoteOn { key, .. }, .. } => format!("on {key}"),
+            TrackEventKind::Midi { message: MidiMessage::NoteOff { key, .. }, .. } => format!("off {key}"),
+            other => format!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(at_the_join, [format!("off {C4}"), "lyric kle".to_string(), format!("on {E4}")]);
+}
+
+#[test]
+fn two_notes_of_one_pitch_starting_together_keep_the_lyric_either_one_had() {
+    let mut p = four_four_bars_long(BARS);
+    let voice = p.add_track("Voice");
+    place(&mut p, voice, BAR, vec![Note::new(C4, 0, HALF, 90), sung_note(C4, 0, QUARTER, "star")], 0);
+    place(&mut p, voice, BAR, vec![sung_note(E4, 0, HALF, "how"), sung_note(E4, 0, QUARTER, "I")], BAR);
+
+    let bytes = written(&p);
+    let smf = read(&bytes);
+
+    assert_eq!(sung_in(&instrument_tracks(&smf)[0]), [sung(0, "star", C4), sung(BAR, "how", E4)]);
+}
+
+#[test]
+fn a_dropped_notes_lyric_is_dropped_with_it() {
+    let mut p = four_four_bars_long(BARS);
+    let voice = p.add_track("Voice");
+    place(&mut p, voice, BAR, vec![sung_note(C4, 0, 0, "gone"), sung_note(E4, 0, QUARTER, "kept")], 0);
+    place(&mut p, voice, BAR, vec![sung_note(G4, 0, QUARTER, "late")], PROJECT_END);
+
+    let bytes = written(&p);
+    let smf = read(&bytes);
+
+    assert_eq!(sung_in(&instrument_tracks(&smf)[0]), [sung(0, "kept", E4)]);
+}
+
+#[test]
+fn a_lyric_in_any_script_is_written_as_its_utf8_bytes() {
+    let mut p = four_four_bars_long(BARS);
+    let voice = p.add_track("Voice");
+    place(&mut p, voice, BAR, vec![sung_note(C4, 0, QUARTER, "きら")], 0);
+
+    let bytes = written(&p);
+    let smf = read(&bytes);
+
+    let lyric_bytes: Vec<&[u8]> = metas(&instrument_tracks(&smf)[0])
+        .into_iter()
+        .filter_map(|(_, meta)| match meta {
+            MetaMessage::Lyric(text) => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(lyric_bytes, ["きら".as_bytes()]);
 }

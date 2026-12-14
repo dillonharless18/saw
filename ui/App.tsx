@@ -33,7 +33,7 @@ import {
   windowTitle,
 } from "./appView";
 import { BarsField } from "./BarsField";
-import { messageOf } from "./errors";
+import { messageOf, withFailureWords } from "./errors";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { KeyPicker } from "./KeyPicker";
 import { KeyboardStatus } from "./KeyboardStatus";
@@ -1074,20 +1074,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       if (!now) throw new Error("nothing was changed: no project is open");
       const plan = planView(await viewToPlan(change, now, shownTrack, bridge), now, shownTrack, onScreen.selected, gridLabel);
       const told = plan.selectionToTell === null ? [] : [(await bridge.selectionInWords(plan.selectionToTell)).trim()];
-      for (const set of settingsCallsFor(plan, bridge)) {
-        try {
-          setWhole(await set());
-        } catch (error) {
-          throw new Error(`nothing more was changed: ${messageOf(error)}`);
-        }
-      }
-      for (const { notChanged, set } of appSettingsCallsFor(plan, bridge)) {
-        try {
-          await set();
-        } catch (error) {
-          throw new Error(`${notChanged}: ${messageOf(error)}`);
-        }
-      }
+      for (const set of settingsCallsFor(plan, bridge)) setWhole(await withFailureWords("nothing more was changed", set));
+      for (const { notChanged, set } of appSettingsCallsFor(plan, bridge)) await withFailureWords(notChanged, set);
       showPlannedView(plan);
       return { done: [...plan.done, ...told], selection: plan.selection };
     },

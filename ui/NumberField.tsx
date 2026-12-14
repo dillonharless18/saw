@@ -63,6 +63,10 @@ export function NumberField({
   const { draft, setDraft, refused, setRefused, backToTheCoresValue } = useDraftFollowingTheCore(value, revision);
   const leavingByEscape = useRef(false);
 
+  function send(next: number) {
+    onChange(next);
+  }
+
   function proposeWhatWasTyped() {
     if (isEmptyBoxLeftEmpty(value, draft)) {
       setRefused(false);
@@ -71,13 +75,13 @@ export function NumberField({
     const wanted = numberTyped(draft, pattern);
     const allowed = wanted >= min && wanted <= max;
     setRefused(!allowed);
-    if (allowed && wanted !== value) onChange(wanted);
+    if (allowed && wanted !== value) send(wanted);
     else setDraft(shown(value));
   }
 
   function stepBy(by: number) {
     const next = stepped(value, by, min, max);
-    if (next !== null && next !== value) onChange(next);
+    if (next !== null && next !== value) send(next);
   }
 
   function leaveByEscape(input: HTMLInputElement) {

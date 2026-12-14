@@ -24,7 +24,7 @@ pub const PROJECT_FILE: &str = "project.json";
 pub const FOLDER_EXTENSION: &str = "saw";
 
 const PROJECT_FORMAT: &str = "saw-project";
-const PROJECT_VERSION: u64 = 8;
+const PROJECT_VERSION: u64 = 9;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StorageError {
@@ -1443,11 +1443,11 @@ fn check_audio_source(clip: u32, source: &AudioSource) -> Result<(), StorageErro
             source.rate
         )));
     }
-    if source.trimmed_frames > source.frames {
-        return Err(damaged(format!("audio clip {clip} is trimmed past its last frame")));
-    }
     if source.start_frame.checked_add(source.frames).is_none_or(|end| end > most_frames_placed_at(source.rate)) {
         return Err(damaged(format!("audio clip {clip} ends past the last frame there can be")));
+    }
+    if source.start_frame.checked_add(source.trimmed_frames).is_none_or(|first| first > most_frames_placed_at(source.rate)) {
+        return Err(damaged(format!("audio clip {clip} is trimmed past the last frame there can be")));
     }
     Ok(())
 }

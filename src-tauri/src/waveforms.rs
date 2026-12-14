@@ -89,6 +89,7 @@ mod tests {
     const DEVICE_RATE: u32 = 48_000;
     const TAKE: &str = "audio/take.wav";
     const BEAT: u64 = 960;
+    const A_BEAT_OF_THE_TAKE_AT_120_BPM: u64 = 22_050;
 
     fn with_a_take(trimmed_frames: u64) -> Project {
         let mut project = Project::empty(TimeSignature::new(4, 4));
@@ -108,11 +109,11 @@ mod tests {
 
     #[test]
     fn an_audio_clip_tells_the_page_its_window_on_its_file_by_a_key_never_by_the_files_name() {
-        let clip = the_takes_view(&Session::new(with_a_take(22_050)));
+        let clip = the_takes_view(&Session::new(with_a_take(A_BEAT_OF_THE_TAKE_AT_120_BPM)));
 
         assert_eq!(
             clip["waveform"],
-            serde_json::json!({ "fileKey": file_key(TAKE), "rate": 44_100, "sourceStartFrame": 441, "firstFrame": 441 + 22_050, "endFrame": 441 + 88_200, "framesATick": 44_100.0 / (2.0 * BEAT as f64) })
+            serde_json::json!({ "fileKey": file_key(TAKE), "rate": 44_100, "sourceStartFrame": 441, "firstFrame": 441 + A_BEAT_OF_THE_TAKE_AT_120_BPM, "endFrame": 441 + 88_200, "framesATick": 44_100.0 / (2.0 * BEAT as f64) })
         );
         assert!(!clip.to_string().contains("take.wav"));
     }

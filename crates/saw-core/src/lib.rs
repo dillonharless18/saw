@@ -157,7 +157,7 @@ impl AudioSource {
     }
 
     fn trimmed_by(&self, frames: u64) -> AudioSource {
-        AudioSource { trimmed_frames: self.trimmed_frames.saturating_add(frames).min(self.frames), ..self.clone() }
+        AudioSource { trimmed_frames: self.trimmed_frames.saturating_add(frames), ..self.clone() }
     }
 
     fn given_back(&self, frames: u64) -> Option<AudioSource> {

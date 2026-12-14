@@ -213,3 +213,16 @@ fn an_audio_clip_started_two_bars_later_at_120_bpm_gives_back_all_its_trim_by_st
     assert_eq!(two_bars_back, "the audio clip \"Chorus take\" (bars 11 to 12) on \"Vocals\" cannot start before its audio does");
     assert_eq!(chorus_trimmed(&takes), (BAR_9 + BAR, 0));
 }
+
+#[test]
+fn an_audio_clip_started_later_into_the_silence_past_its_audio_keeps_all_of_that_trim_when_started_a_bar_back() {
+    let mut takes = a_synth_and_two_takes();
+    takes.session.edit(vec![Command::SetTempo { bpm: 30.0 }]).unwrap();
+    let two_bars_of_the_take_at_30_bpm = 16 * 44_100;
+
+    takes.session.edit(vec![chorus_from(takes.chorus, BAR_9 + 3 * BAR)]).unwrap();
+    takes.session.edit(vec![chorus_from(takes.chorus, BAR_9 + 2 * BAR)]).unwrap();
+
+    assert_eq!(chorus_trimmed(&takes), (BAR_9 + 2 * BAR, two_bars_of_the_take_at_30_bpm));
+    assert_eq!(source_of(takes.session.project(), takes.chorus).frames_heard(), 0);
+}

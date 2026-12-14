@@ -74,7 +74,7 @@ pub fn audio_window(project: &Project, source: &AudioSource) -> AudioWindow {
     AudioWindow {
         rate: source.rate,
         source_start_frame: source.start_frame,
-        first_frame: source.first_frame_heard(),
+        first_frame: source.first_frame_heard().min(source.start_frame.saturating_add(source.frames)),
         end_frame: source.start_frame.saturating_add(source.frames),
         frames_a_tick: clock.frames_per_tick(),
     }

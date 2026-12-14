@@ -17,7 +17,9 @@ against how other DAWs do it.
 
 - **The trim is part of the audio source.** `AudioSource` holds
   `trimmed_frames`, at the file's own rate: the clip plays from
-  `start_frame + trimmed_frames` to `start_frame + frames`.
+  `start_frame + trimmed_frames` to `start_frame + frames`. A start
+  moved into the silence past its audio keeps the whole trim, beyond
+  `frames`, so moving it back gives back exactly as much.
 - **An audio placement's `offset_ticks` stays 0.** Any change that would
   give one an offset (a start moved later, a split, a clip moved or
   resized over another's start or middle) has that offset turned into
@@ -31,12 +33,12 @@ against how other DAWs do it.
 - **The page still gets ticks.** A clip's `offsetTicks` for audio is its
   trim in whole ticks at today's tempo, rounded down, so dragging its
   start back stops where its audio starts.
-- **Saved as version 8.** An audio clip writes `trimmed_frames` when it
-  is not 0, and a file that says more than `frames` is damaged. A file
-  from before 8 opens with each audio placement's offset turned into
-  frames at that file's own tempo, so it sounds as it did, and no more
-  than the clip's frames. A build from before refuses a version 8 file
-  rather than play its trims from the wrong place.
+- **Saved as version 9.** An audio clip writes `trimmed_frames` when it
+  is not 0, and a file whose trim reaches past the last frame a clip can
+  be placed at is damaged. A file from before 9 opens with each audio
+  placement's offset turned into frames at that file's own tempo, so it
+  sounds as it did. A build from before refuses a version 9 file rather
+  than play its trims from the wrong place.
 
 ## Consequences
 

@@ -1493,6 +1493,7 @@ impl Project {
         }
         let previous_clips = self.replace_clips(clips);
         let previous_tracks = self.replace_placements(tracks);
+        debug_assert!(self.every_audio_placement_plays_from_its_clips_start(), "an audio clip's trim is held in frames of its file (ADR 52)");
         Ok((
             Vec::new(),
             Command::RestoreClips {
@@ -1756,6 +1757,10 @@ impl Project {
             .filter_map(|clip| self.place_of_clip(clip).map(|place| (place, clip, None)));
         let clips = in_the_order_to_apply(changed.into_iter().chain(gone).collect(), &parts_after);
         (placements, clips)
+    }
+
+    fn every_audio_placement_plays_from_its_clips_start(&self) -> bool {
+        self.tracks.iter().flat_map(|track| &track.placements).all(|placed| placed.offset_ticks == 0 || !self.is_audio_clip(placed.clip))
     }
 
     pub(crate) fn is_audio_clip(&self, clip: ClipId) -> bool {

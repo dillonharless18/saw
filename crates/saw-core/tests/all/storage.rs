@@ -11,7 +11,7 @@ use saw_core::storage::{self, StorageError};
 use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, MASTER_AT_REST, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Pan, Project, REVERB_AT_REST, ReverbPart, ReverbSend, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
 use serde_json::{Value, json};
 
-const NEWEST_PROJECT_VERSION: u64 = 8;
+const NEWEST_PROJECT_VERSION: u64 = 9;
 
 fn busy_project() -> Project {
     let mut p = Project::empty(TimeSignature::new(6, 8));
@@ -290,6 +290,13 @@ fn a_version_7_file_from_before_folding_opens_under_the_newest_version_unchanged
 
     assert_eq!(opened, project_with_every_field_set());
     assert!(opened.tracks().iter().all(|track| !track.folded));
+}
+
+#[test]
+fn a_version_8_file_from_before_audio_trims_in_frames_opens_under_the_newest_version_unchanged() {
+    let opened = opened_saving_again_changed_only_in_its_version(include_str!("../fixtures/project-version-8.json"), 8);
+
+    assert_eq!(opened, project_with_every_field_set());
 }
 
 fn opened_saving_again_changed_only_in_its_version(fixture: &str, version: u64) -> Project {

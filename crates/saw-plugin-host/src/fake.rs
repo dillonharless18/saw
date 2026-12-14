@@ -846,12 +846,6 @@ impl Plugin for Programs {
         self.picks((self.picked + 1) % PROGRAMS_LISTED.len());
         Ok(())
     }
-}
-
-impl Probed for Programs {
-    fn present_preset(&self) -> Option<Preset> {
-        Some(Preset { number: i32::try_from(self.picked).unwrap_or_default(), name: PROGRAMS_LISTED[self.picked].0.to_string() })
-    }
 
     fn parameters(&self) -> Vec<Parameter> {
         vec![Parameter {
@@ -864,6 +858,12 @@ impl Probed for Programs {
             writable: true,
             value_names: PROGRAMS_LISTED.iter().map(|(name, _)| (*name).to_string()).collect(),
         }]
+    }
+}
+
+impl Probed for Programs {
+    fn present_preset(&self) -> Option<Preset> {
+        Some(Preset { number: i32::try_from(self.picked).unwrap_or_default(), name: PROGRAMS_LISTED[self.picked].0.to_string() })
     }
 
     fn set_parameter(&mut self, id: u32, value: f32) -> Result<(), Refused> {
@@ -921,25 +921,25 @@ impl Plugin for Controls {
     fn edits(&mut self) -> Vec<Edit> {
         std::mem::take(&mut self.edits)
     }
-}
 
-impl Probed for Controls {
     fn parameters(&self) -> Vec<Parameter> {
         vec![control(LEVEL_CONTROL, "Level", self.tone.level, "gain"), control(UNNAMED_CONTROL, "Param 2", self.unnamed, "")]
     }
 
+    fn turn_parameter(&mut self, id: u32, value: f32) -> Result<(), Refused> {
+        self.set_parameter(id, value)?;
+        self.edits.push(Edit::Changed);
+        Ok(())
+    }
+}
+
+impl Probed for Controls {
     fn set_parameter(&mut self, id: u32, value: f32) -> Result<(), Refused> {
         match id {
             LEVEL_CONTROL => self.tone.level = value,
             UNNAMED_CONTROL => self.unnamed = value,
             _ => return Err(Refused(format!("the fake with controls has no parameter {id}"))),
         }
-        Ok(())
-    }
-
-    fn turn_parameter(&mut self, id: u32, value: f32) -> Result<(), Refused> {
-        self.set_parameter(id, value)?;
-        self.edits.push(Edit::Changed);
         Ok(())
     }
 }

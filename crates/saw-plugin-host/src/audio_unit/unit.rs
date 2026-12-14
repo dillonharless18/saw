@@ -328,6 +328,14 @@ impl Plugin for AudioUnitPlugin {
     fn alongside(&mut self) -> Option<Box<dyn Alongside>> {
         Some(Box::new(AudioUnitAlongside(Arc::clone(&self.instance))))
     }
+
+    fn parameters(&self) -> Vec<Parameter> {
+        parameters(self.unit)
+    }
+
+    fn turn_parameter(&mut self, id: u32, value: f32) -> Result<(), Refused> {
+        succeeded(turned(self.unit, id, value), "turn a parameter")
+    }
 }
 
 impl Probed for AudioUnitPlugin {
@@ -345,19 +353,11 @@ impl Probed for AudioUnitPlugin {
         present_preset(self.unit)
     }
 
-    fn parameters(&self) -> Vec<Parameter> {
-        parameters(self.unit)
-    }
-
     fn set_parameter(&mut self, id: u32, value: f32) -> Result<(), Refused> {
         succeeded(
             unsafe { AudioUnitSetParameter(self.unit, id, kAudioUnitScope_Global, FIRST_ELEMENT, value, IMMEDIATELY) },
             "set a parameter",
         )
-    }
-
-    fn turn_parameter(&mut self, id: u32, value: f32) -> Result<(), Refused> {
-        succeeded(turned(self.unit, id, value), "turn a parameter")
     }
 
     fn change_program(&mut self, program: u8) -> Result<(), Refused> {

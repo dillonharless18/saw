@@ -127,6 +127,14 @@ pub trait Plugin: Send {
     fn alongside(&mut self) -> Option<Box<dyn Alongside>> {
         None
     }
+
+    fn parameters(&self) -> Vec<Parameter> {
+        Vec::new()
+    }
+
+    fn turn_parameter(&mut self, _id: u32, _value: f32) -> Result<(), Refused> {
+        Err(Refused("this plugin cannot tell its window of a change".to_string()))
+    }
 }
 
 pub trait Probed: Plugin {
@@ -142,16 +150,8 @@ pub trait Probed: Plugin {
         None
     }
 
-    fn parameters(&self) -> Vec<Parameter> {
-        Vec::new()
-    }
-
     fn set_parameter(&mut self, _id: u32, _value: f32) -> Result<(), Refused> {
         Err(no_parameters())
-    }
-
-    fn turn_parameter(&mut self, _id: u32, _value: f32) -> Result<(), Refused> {
-        Err(Refused("this plugin cannot tell its window of a change".to_string()))
     }
 
     fn change_program(&mut self, _program: u8) -> Result<(), Refused> {

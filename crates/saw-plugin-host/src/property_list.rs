@@ -53,14 +53,25 @@ fn big_endian(value: usize, size: usize) -> impl Iterator<Item = u8> {
     (0..size).rev().map(move |byte| (value >> (8 * byte)) as u8)
 }
 
-pub(crate) fn data_object(data: &[u8]) -> Vec<u8> {
-    let length = data.len();
+fn sized(kind: u8, length: usize, payload: &[u8]) -> Vec<u8> {
     if length < LENGTH_FOLLOWS {
-        return [vec![(DATA << HIGH_NIBBLE_SHIFT) | length as u8], data.to_vec()].concat();
+        return [vec![(kind << HIGH_NIBBLE_SHIFT) | length as u8], payload.to_vec()].concat();
     }
     let size = size_holding(length);
-    let header = [DATA << HIGH_NIBBLE_SHIFT | LENGTH_FOLLOWS as u8, (INTEGER << HIGH_NIBBLE_SHIFT) | size.trailing_zeros() as u8];
-    header.into_iter().chain(big_endian(length, size)).chain(data.iter().copied()).collect()
+    let header = [kind << HIGH_NIBBLE_SHIFT | LENGTH_FOLLOWS as u8, (INTEGER << HIGH_NIBBLE_SHIFT) | size.trailing_zeros() as u8];
+    header.into_iter().chain(big_endian(length, size)).chain(payload.iter().copied()).collect()
+}
+
+pub(crate) fn data_object(data: &[u8]) -> Vec<u8> {
+    sized(DATA, data.len(), data)
+}
+
+pub(crate) fn string_object(text: &str) -> Vec<u8> {
+    if text.is_ascii() {
+        return sized(ASCII_STRING, text.len(), text.as_bytes());
+    }
+    let units: Vec<u16> = text.encode_utf16().collect();
+    sized(UTF16_STRING, units.len(), &units.iter().flat_map(|unit| unit.to_be_bytes()).collect::<Vec<u8>>())
 }
 
 pub(crate) fn with_object_replaced(bytes: &[u8], layout: &Layout, at: usize, ends: usize, object: &[u8]) -> Option<Vec<u8>> {

@@ -39,6 +39,7 @@ mod no_format_named;
 #[cfg(target_os = "macos")]
 mod quit_event;
 mod report;
+mod sound_files;
 mod sounds_report;
 mod state;
 mod steps;

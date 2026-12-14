@@ -15,6 +15,7 @@ mod keys;
 pub mod link;
 mod plugin;
 mod property_list;
+pub mod sound_files;
 pub mod sounds;
 pub mod which_sound;
 mod steps;

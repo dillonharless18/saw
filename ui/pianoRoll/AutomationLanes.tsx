@@ -135,6 +135,8 @@ const withCommand = (event: React.KeyboardEvent, letter: string) => event.metaKe
 
 const FIRST_PRESS_OF_A_SERIES = 1;
 
+const onTheLaneArea = (event: React.MouseEvent<HTMLElement>) => event.target === event.currentTarget.querySelector(".automation-lane-area");
+
 const heldAt = (setting: LaneSetting, { tick, which }: PointId): PointHeld => ({ setting, tick, which });
 
 const isHeld = (held: PointHeld | null, setting: LaneSetting, point: PointId) =>
@@ -225,7 +227,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   }
 
   function pressLane(setting: LaneSetting, event: React.MouseEvent<HTMLDivElement>) {
-    if (event.button !== 0 || event.target !== event.currentTarget.querySelector(".automation-lane-area")) return;
+    if (event.button !== 0 || !onTheLaneArea(event)) return;
     const secondPressAfterAPoint = event.detail > FIRST_PRESS_OF_A_SERIES && firstPress.current !== null;
     firstPress.current = null;
     if (secondPressAfterAPoint) return;
@@ -251,7 +253,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   }
 
   function doubleClickLane(setting: LaneSetting, event: React.MouseEvent<HTMLDivElement>) {
-    if (!event.altKey || event.target !== event.currentTarget.querySelector(".automation-lane-area")) return;
+    if (!event.altKey || !onTheLaneArea(event)) return;
     const ramp = rampUnder(event.currentTarget, setting, event);
     if (ramp) send(setting, rampStraightened(curveOf(setting).curve, ramp));
   }

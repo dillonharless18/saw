@@ -14,7 +14,7 @@ pub(crate) enum Theme {
     Dark,
 }
 
-pub(crate) fn window_look(theme: Theme) -> Option<tauri::Theme> {
+fn window_look(theme: Theme) -> Option<tauri::Theme> {
     match theme {
         Theme::System => None,
         Theme::Light => Some(tauri::Theme::Light),
@@ -23,7 +23,7 @@ pub(crate) fn window_look(theme: Theme) -> Option<tauri::Theme> {
 }
 
 fn kept_on_disk(app: &AppHandle) -> Theme {
-    settings_file(app).map_or(Theme::System, |file| settings_in(&file).theme)
+    settings_file(app).map_or_else(Theme::default, |file| settings_in(&file).theme)
 }
 
 pub(crate) fn start_as_kept(app: &AppHandle) {

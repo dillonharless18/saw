@@ -20,7 +20,8 @@ Proposal) and ADR 38 (the Connect an AI App page).
   focuses it and opens no second one.
 - Panes along a tab row: **General** (Ask Before Discarding a Proposal),
   **Sound** (the metronome's click: volume, pitch, length and Try, from
-  recording 28), **Claude** (Undo Claude's Mix Changes), **AI Apps** (the
+  recording 28), **Appearance** (the theme: System, Light or Dark, from
+  ui-ux 19, ADR 55), **Claude** (Undo Claude's Mix Changes), **AI Apps** (the
   former Connect page, whole). Arrow keys move between tabs; Tab goes from the tab row
   into the pane.
 - The Edit menu holds none of them, and no menu item carries a tick: each

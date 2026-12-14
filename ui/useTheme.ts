@@ -43,7 +43,11 @@ function useMacosIsLight(): boolean {
 }
 
 export function useTheme(bridge: ThemeBridge): void {
-  const theme = useKeptTheme(bridge).theme ?? THEME_AS_BUILT;
+  const { theme: kept, failed } = useKeptTheme(bridge);
+  const theme = kept ?? THEME_AS_BUILT;
+  useEffect(() => {
+    if (failed !== null) console.error(failed);
+  }, [failed]);
   const macosIsLight = useMacosIsLight();
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = shownTheme(theme, macosIsLight);

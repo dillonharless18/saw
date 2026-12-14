@@ -75,8 +75,12 @@ The window of a track's **Sound settings**, which SAW draws itself: a slider for
 _Avoid_: Patch editor, sound editor
 
 **Settings window**:
-The window for settings that belong to SAW as a whole, not to a project: SAW ▸ Settings… (⌘,), with panes General, Claude and AI Apps. Settings that belong to a project stay in the toolbar. It is drawn inside SAW's window, one at a time, and the song's keys wait while it is open (ADR 53). The settings are kept in `settings.json` in SAW's own folder. The code calls it `SettingsWindow` and each change a `SettingChange`.
+The window for settings that belong to SAW as a whole, not to a project: SAW ▸ Settings… (⌘,), with panes General, Sound, Appearance, Claude and AI Apps. Settings that belong to a project stay in the toolbar. It is drawn inside SAW's window, one at a time, and the song's keys wait while it is open (ADR 53). The settings are kept in `settings.json` in SAW's own folder. The code calls it `SettingsWindow` and each change a `SettingChange`.
 _Avoid_: Preferences, app settings dialog
+
+**Theme**:
+SAW's colours: **System** (follows macOS's light or dark appearance as it changes, as built), **Light** or **Dark**, picked in the Settings window's **Appearance** pane or by Claude with set_view's `theme`. It is kept for SAW as a whole in `settings.json`, not with the project, and is not an undo step. The page shows it by `data-theme` on `<html>` (ADR 55). The code calls it `Theme`.
+_Avoid_: skin, colour scheme, dark mode (for the setting itself)
 
 **Played through**:
 A track is played through an instrument when the engine sends its notes, as note-ons and note-offs, to something other than the built-in sounds, which writes the track's sound into its channel strip in blocks. A plugin does it, from its plugin helper; so does the engine's test instrument, a sine per note. The code's shape for it is `Instrument` in `saw-engine`. This is not the same thing as an instrument track, which is any track that plays notes rather than audio.

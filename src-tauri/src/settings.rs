@@ -54,7 +54,7 @@ impl Default for AppSettings {
             undo_claudes_mix_changes: MIX_UNDO_BY_DEFAULT,
             click: ClickSound::AS_BUILT,
             track_heads: TrackHeads::ALL_SHOWN,
-            theme: Theme::System,
+            theme: Theme::default(),
         }
     }
 }

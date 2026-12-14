@@ -30,6 +30,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `plugins` | The song with Keys playing an instrument plugin the scan found and Pad one that is missing. The "Sound menus" switch turns the name buttons into menus. |
 | `sound-settings` | The song with Vox Hook's sound settings window open, its Flute made breathier, with more vibrato and a longer release. |
 | `meters` | The mixed song as if playing: each track's level meter still at one moment, Drums clipping, muted Vox Hook silent. |
+| `folded` | The mixed song with Drums, Bass and Pad folded to their name, M, S and Vol; Keys showing and Vox Hook open. |
 
 Asking Claude anything after a scene's script gets one fixed reply saying the replies are scripted. No API key and no network are used.
 

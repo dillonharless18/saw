@@ -390,6 +390,7 @@ struct TrackView {
     volume_curve: Vec<CurvePointView>,
     shown_on_others: bool,
     shows_others: bool,
+    folded: bool,
     plugin: Option<String>,
     effects: Vec<String>,
     clips: Vec<ClipView>,
@@ -474,6 +475,7 @@ impl TrackView {
             volume_curve: CurvePointView::all_of(&track.automation.volume),
             shown_on_others: track.shown_on_others,
             shows_others: track.shows_others,
+            folded: track.folded,
             plugin: track.instrument.as_ref().map(|plugin| plugin.id.clone()),
             effects: track.effects.iter().map(|effect| effect.id.clone()).collect(),
             clips: project.clips_on(track).into_iter().map(|on| ClipView::of(project, on, missing)).collect(),
@@ -546,6 +548,7 @@ enum TrackSettingDto {
     Volume { volume: f32 },
     ShownOnOthers { on: bool },
     ShowsOthers { on: bool },
+    Folded { on: bool },
 }
 
 impl From<TrackSettingDto> for TrackSetting {
@@ -556,6 +559,7 @@ impl From<TrackSettingDto> for TrackSetting {
             TrackSettingDto::Volume { volume } => TrackSetting::Volume(volume),
             TrackSettingDto::ShownOnOthers { on } => TrackSetting::ShownOnOthers(on),
             TrackSettingDto::ShowsOthers { on } => TrackSetting::ShowsOthers(on),
+            TrackSettingDto::Folded { on } => TrackSetting::Folded(on),
         }
     }
 }
@@ -2119,6 +2123,7 @@ mod tests {
         assert_eq!(track_setting(r#"{"type":"soloed","on":false}"#), TrackSetting::Soloed(false));
         assert_eq!(track_setting(r#"{"type":"volume","volume":0.5}"#), TrackSetting::Volume(0.5));
         assert_eq!(track_setting(r#"{"type":"shownOnOthers","on":true}"#), TrackSetting::ShownOnOthers(true));
+        assert_eq!(track_setting(r#"{"type":"folded","on":true}"#), TrackSetting::Folded(true));
         assert_eq!(track_setting(r#"{"type":"showsOthers","on":false}"#), TrackSetting::ShowsOthers(false));
     }
 
@@ -2162,7 +2167,7 @@ mod tests {
         assert_eq!(
             keys_of(&project["tracks"][0]),
             [
-                "clips", "effects", "glideMs", "id", "muted", "name", "pan", "panCurve", "plugin", "reverbSend", "reverbSendCurve", "shownOnOthers", "showsOthers", "soloed", "sound",
+                "clips", "effects", "folded", "glideMs", "id", "muted", "name", "pan", "panCurve", "plugin", "reverbSend", "reverbSendCurve", "shownOnOthers", "showsOthers", "soloed", "sound",
                 "soundSettings", "volume", "volumeCurve",
             ]
         );

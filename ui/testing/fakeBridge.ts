@@ -192,6 +192,7 @@ export function track(id: number, name: string, settings: Partial<TrackView> = {
     volumeCurve: [],
     shownOnOthers: true,
     showsOthers: true,
+    folded: false,
     plugin: null,
     effects: [],
     clips: [clipOverBars(id, name, 1, FAKE_PROJECT_BARS, FAKE_TICKS_PER_BAR)],

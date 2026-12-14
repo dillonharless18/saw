@@ -511,3 +511,33 @@ fn a_track_not_in_the_project_alone_leaves_no_track_and_no_note() {
     assert!(alone.tracks().is_empty());
     assert!(alone.timeline_notes().is_empty());
 }
+
+#[test]
+fn a_track_starts_open_and_folds_on_its_own_without_an_undo_step() {
+    let (mut s, [_, bass, _]) = synth_bass_and_lead();
+    assert!(s.project().tracks().iter().all(|track| !track.folded));
+    let steps_before = s.done_step_ids().len();
+
+    assert!(set(&mut s, bass, TrackSetting::Folded(true)));
+    assert!(!set(&mut s, bass, TrackSetting::Folded(true)), "folding a folded track changes nothing");
+
+    let folded: Vec<bool> = s.project().tracks().iter().map(|track| track.folded).collect();
+    assert_eq!(folded, [false, true, false]);
+    assert!(s.has_unsaved_changes());
+    assert_eq!(s.done_step_ids().len(), steps_before);
+    assert!(set(&mut s, bass, TrackSetting::Folded(false)));
+    assert!(!s.project().tracks().iter().any(|track| track.folded));
+}
+
+#[test]
+fn a_folded_track_is_saved_folded_and_an_open_one_writes_nothing_of_it() {
+    let (mut s, [_, bass, _]) = synth_bass_and_lead();
+    assert!(saved_json(s.project())["tracks"][1].get("folded").is_none());
+
+    set(&mut s, bass, TrackSetting::Folded(true));
+
+    assert_eq!(saved_json(s.project())["tracks"][1]["folded"], json!(true));
+    let back = Project::from_file_text(&s.project().to_file_text()).unwrap();
+    assert_eq!(&back, s.project());
+    assert!(back.tracks()[1].folded);
+}

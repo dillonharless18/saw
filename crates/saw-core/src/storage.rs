@@ -24,7 +24,7 @@ pub const PROJECT_FILE: &str = "project.json";
 pub const FOLDER_EXTENSION: &str = "saw";
 
 const PROJECT_FORMAT: &str = "saw-project";
-const PROJECT_VERSION: u64 = 7;
+const PROJECT_VERSION: u64 = 8;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StorageError {
@@ -140,6 +140,8 @@ struct TrackFile {
     shown_on_others: bool,
     #[serde(default = "on_unless_turned_off")]
     shows_others: bool,
+    #[serde(default, skip_serializing_if = "is_off")]
+    folded: bool,
     #[serde(default = "glide_ms_at_rest", skip_serializing_if = "glide_ms_is_at_rest")]
     glide_ms: u64,
     #[serde(default, skip_serializing_if = "is_centred")]
@@ -483,6 +485,7 @@ impl From<&Track> for TrackFile {
             volume: track.volume,
             shown_on_others: track.shown_on_others,
             shows_others: track.shows_others,
+            folded: track.folded,
             glide_ms: track.glide_time.ms().into(),
             pan: track.pan.towards_the_right(),
             reverb_send: track.reverb_send.percent(),
@@ -1154,6 +1157,7 @@ impl TrackFile {
             volume: self.volume,
             shown_on_others: self.shown_on_others,
             shows_others: self.shows_others,
+            folded: self.folded,
             glide_time,
             pan,
             reverb_send,

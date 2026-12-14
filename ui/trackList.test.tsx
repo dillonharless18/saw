@@ -68,12 +68,12 @@ async function renameFromKeys(name: string) {
 }
 
 describe("one track's block", () => {
-  it("heads the track with its name alone on the first line", () => {
+  it("heads the track with its fold arrow and its name alone on the first line", () => {
     renderList({ proposed: [BASS], clipsShown: true });
 
     const head = rowOf("Bass").firstElementChild as HTMLElement;
     expect(head.className).toBe("track-head");
-    expect(within(head).getAllByRole("button").map((button) => button.textContent)).toEqual(["Bass"]);
+    expect(within(head).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["Bass: all controls", "Bass"]);
     expect(within(head).queryByRole("combobox")).toBeNull();
   });
 
@@ -718,5 +718,104 @@ describe("each track's level meter", () => {
     expect(meter.closest(".track-volume")).toBe(volume.closest(".track-volume"));
     expect(comesBefore(volume, meter)).toBe(true);
     expect(meter.closest(".track-mix")).not.toBeNull();
+  });
+});
+
+describe("folding a track", () => {
+  const arrowOf = (name: string) => screen.getByRole("button", { name: `${name}: all controls` });
+
+  it("puts an arrow before the name that says the track is open, and what a click does", () => {
+    renderList();
+
+    const arrow = arrowOf("Bass");
+    expect(comesBefore(arrow, screen.getByRole("button", { name: "Bass" }))).toBe(true);
+    expect(lineOf(arrow).className).toBe("track-head");
+    expect(arrow.getAttribute("aria-expanded")).toBe("true");
+    expect(arrow.title).toBe("Fold Bass down to its name, M, S and volume.");
+  });
+
+  it("says a folded track is folded, and what a click does", () => {
+    renderList({ tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { folded: true })] });
+
+    expect(arrowOf("Bass").getAttribute("aria-expanded")).toBe("false");
+    expect(arrowOf("Bass").title).toBe("Open Bass to show all its controls.");
+    expect(arrowOf("Synth").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("folds and opens on a click", async () => {
+    const { onTrackSetting } = renderList({ tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { folded: true })] });
+    const user = userEvent.setup();
+
+    await user.click(arrowOf("Synth"));
+    await user.click(arrowOf("Bass"));
+
+    expect(onTrackSetting.mock.calls).toEqual([
+      [SYNTH, { type: "folded", on: true }],
+      [BASS, { type: "folded", on: false }],
+    ]);
+  });
+
+  it("is reached with Tab and folds on Enter and on Space, without Space going on to the app", async () => {
+    const { onTrackSetting } = renderList();
+    const user = userEvent.setup();
+    const heard = vi.fn();
+
+    screen.getByRole("button", { name: "Sound menus" }).focus();
+    await user.tab();
+    expect(document.activeElement).toBe(arrowOf("Synth"));
+    await user.keyboard("{Enter}");
+    window.addEventListener("keydown", heard);
+    fireEvent.keyDown(arrowOf("Synth"), { key: " " });
+    window.removeEventListener("keydown", heard);
+
+    expect(onTrackSetting.mock.calls).toEqual([
+      [SYNTH, { type: "folded", on: true }],
+      [SYNTH, { type: "folded", on: true }],
+    ]);
+    expect(heard).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(arrowOf("Synth"));
+  });
+
+  it("shows nothing of a folded track but its arrow, its name, its volume, M and S", () => {
+    renderList({ tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { folded: true })], clipsShown: true, proposed: [BASS] });
+    const row = inRow("Bass");
+
+    expect(row.getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual([
+      "Bass: all controls",
+      "Bass",
+      "Bass: mute",
+      "Bass: solo",
+    ]);
+    expect(row.getAllByRole("slider").map((slider) => slider.getAttribute("aria-label"))).toEqual(["Bass: volume"]);
+    expect(row.queryByRole("combobox")).toBeNull();
+    expect(row.queryByRole("list", { name: "Bass: clips" })).toBeNull();
+    expect(row.getByRole("img", { name: "Bass: the open proposal changes this track" })).toBeTruthy();
+    expect(rowOf("Bass").className).toBe("track-row is-folded");
+    expect(rowOf("Synth").className).toBe("track-row");
+  });
+
+  it("still mutes, solos and sets the volume of a folded track", async () => {
+    const { onTrackSetting } = renderList({ tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { folded: true })] });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Bass: mute" }));
+    await user.click(screen.getByRole("button", { name: "Bass: solo" }));
+    fireEvent.keyDown(screen.getByRole("slider", { name: "Bass: volume" }), { key: "ArrowDown" });
+
+    expect(onTrackSetting.mock.calls).toEqual([
+      [BASS, { type: "muted", on: true }],
+      [BASS, { type: "soloed", on: true }],
+      [BASS, { type: "volume", volume: 0.99 }],
+    ]);
+  });
+
+  it("still shows and renames a folded track from its name", async () => {
+    const { onShow } = renderList({ tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { folded: true })] });
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Bass" }));
+    await renameFromKeys("Bass");
+
+    expect(onShow).toHaveBeenCalledWith(BASS);
+    expect(screen.getByRole("textbox", { name: "Track name" })).toBeTruthy();
   });
 });

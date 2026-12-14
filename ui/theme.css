@@ -737,6 +737,26 @@ select:disabled {
   text-overflow: ellipsis;
 }
 
+button.track-fold {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  color: var(--text);
+}
+
+button.track-fold svg {
+  width: 14px;
+  height: 14px;
+}
+
+button.track-fold[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
 .track-glide {
   white-space: nowrap;
 }
@@ -868,8 +888,17 @@ button.track-plugin {
   border-bottom: 2px solid var(--divider);
 }
 
+.track-row.is-folded {
+  gap: 4px;
+  padding: 6px 0;
+}
+
 .track-row:first-child {
   padding-top: 0;
+}
+
+.track-row.is-folded .track-mix {
+  grid-template-columns: 1fr auto auto;
 }
 
 .track-clips {

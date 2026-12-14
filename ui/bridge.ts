@@ -159,6 +159,7 @@ export interface TrackView {
   volumeCurve: CurvePoint[];
   shownOnOthers: boolean;
   showsOthers: boolean;
+  folded: boolean;
   plugin: string | null;
   effects: string[];
   clips: ClipView[];
@@ -202,7 +203,8 @@ export type TrackSetting =
   | { type: "soloed"; on: boolean }
   | { type: "volume"; volume: FaderLevel }
   | { type: "shownOnOthers"; on: boolean }
-  | { type: "showsOthers"; on: boolean };
+  | { type: "showsOthers"; on: boolean }
+  | { type: "folded"; on: boolean };
 
 export interface KeyChoice {
   root: PitchClass;

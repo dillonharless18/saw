@@ -228,6 +228,8 @@ const HOOK_BREATHIER: TrackView[] = SONG_TRACKS.map((shown) =>
     : shown,
 );
 
+const DRUMS_BASS_AND_PAD_FOLDED: TrackView[] = MIXED_TRACKS.map((shown) => ({ ...shown, folded: [DRUMS, BASS, PAD_TRACK].includes(shown.id) }));
+
 const TWO_APPS_ALLOWED: AiAppsView = {
   ...NO_AI_APPS,
   on: true,
@@ -276,6 +278,7 @@ const SCENES: Record<string, () => Scene> = {
     sceneOf("meters", song(BASS, { tracks: MIXED_TRACKS, masterVolume: 85, reverbSize: 70, reverbMix: 35 }), {
       opening: { type: "levels", levels: PLAYING_LEVELS },
     }),
+  folded: () => sceneOf("folded", song(KEYS, { tracks: DRUMS_BASS_AND_PAD_FOLDED })),
 };
 
 export const SCENE_NAMES: readonly string[] = Object.keys(SCENES);

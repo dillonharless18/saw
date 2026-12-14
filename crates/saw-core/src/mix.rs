@@ -15,6 +15,7 @@ pub enum TrackSetting {
     Volume(f32),
     ShownOnOthers(bool),
     ShowsOthers(bool),
+    Folded(bool),
 }
 
 impl Track {
@@ -29,6 +30,7 @@ impl Track {
             TrackSetting::Volume(_) => TrackSetting::Volume(self.volume),
             TrackSetting::ShownOnOthers(_) => TrackSetting::ShownOnOthers(self.shown_on_others),
             TrackSetting::ShowsOthers(_) => TrackSetting::ShowsOthers(self.shows_others),
+            TrackSetting::Folded(_) => TrackSetting::Folded(self.folded),
         }
     }
 
@@ -79,6 +81,7 @@ impl Project {
             }
             TrackSetting::ShownOnOthers(shown) => set_reporting_change(&mut track.shown_on_others, shown),
             TrackSetting::ShowsOthers(shows) => set_reporting_change(&mut track.shows_others, shows),
+            TrackSetting::Folded(folded) => set_reporting_change(&mut track.folded, folded),
         })
     }
 

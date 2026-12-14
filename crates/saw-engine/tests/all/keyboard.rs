@@ -3,6 +3,10 @@ use saw_engine::{FakeKeyboard, KeyEvent, Keyboards, KeysRouted, Port, create_eng
 
 const NOTE_ON: u8 = 0x90;
 const NOTE_OFF: u8 = 0x80;
+const CONTROLLER: u8 = 0xB0;
+const SUSTAIN_PEDAL: u8 = 64;
+const PEDAL_DOWN: [u8; 3] = [CONTROLLER, SUSTAIN_PEDAL, 127];
+const PEDAL_UP: [u8; 3] = [CONTROLLER, SUSTAIN_PEDAL, 0];
 
 const MIDDLE_C: u8 = 60;
 const E: u8 = 64;
@@ -46,6 +50,14 @@ impl Played {
         self.routed = self.routed.all_up();
         self
     }
+}
+
+fn key_down(pitch: u8, velocity: u8) -> [u8; 3] {
+    [NOTE_ON, pitch, velocity]
+}
+
+fn key_up(pitch: u8) -> [u8; 3] {
+    [NOTE_OFF, pitch, RELEASE]
 }
 
 fn watching(keyboard: &FakeKeyboard) -> Keyboards {
@@ -172,4 +184,108 @@ fn two_keyboards_of_the_same_name_both_open_and_one_pulled_out_leaves_the_other(
 
     keyboard.pull_out("Keystation 49");
     assert_eq!(keyboards.look_again(), Some(named(&["Keystation 49"])));
+}
+
+#[test]
+fn with_the_pedal_down_a_key_let_go_is_held_until_the_pedal_comes_up() {
+    let played = Played::new()
+        .heard(FIRST_PORT, &PEDAL_DOWN, Some(SYNTH))
+        .heard(FIRST_PORT, &key_down(MIDDLE_C, FIRM), Some(SYNTH))
+        .heard(FIRST_PORT, &key_up(MIDDLE_C), Some(SYNTH));
+    assert_eq!(played.sent, vec![(SYNTH, down(MIDDLE_C, FIRM))], "the key-up waits for the pedal");
+
+    let played = played.heard(FIRST_PORT, &PEDAL_UP, Some(SYNTH));
+    assert_eq!(played.sent, vec![(SYNTH, down(MIDDLE_C, FIRM)), (SYNTH, up(MIDDLE_C))]);
+}
+
+#[test]
+fn with_the_pedal_up_a_key_up_goes_at_once() {
+    let played = Played::new()
+        .heard(FIRST_PORT, &PEDAL_DOWN, Some(SYNTH))
+        .heard(FIRST_PORT, &PEDAL_UP, Some(SYNTH))
+        .heard(FIRST_PORT, &key_down(MIDDLE_C, FIRM), Some(SYNTH))
+        .heard(FIRST_PORT, &key_up(MIDDLE_C), Some(SYNTH));
+
+    assert_eq!(played.sent, vec![(SYNTH, down(MIDDLE_C, FIRM)), (SYNTH, up(MIDDLE_C))]);
+}
+
+#[test]
+fn a_key_still_down_when_the_pedal_comes_up_is_let_go_by_its_own_key_up() {
+    let played = Played::new()
+        .heard(FIRST_PORT, &PEDAL_DOWN, Some(SYNTH))
+        .heard(FIRST_PORT, &key_down(MIDDLE_C, FIRM), Some(SYNTH))
+        .heard(FIRST_PORT, &PEDAL_UP, Some(SYNTH));
+    assert_eq!(played.sent, vec![(SYNTH, down(MIDDLE_C, FIRM))], "still held by its key");
+
+    let played = played.heard(FIRST_PORT, &key_up(MIDDLE_C), Some(SYNTH));
+    assert_eq!(played.sent, vec![(SYNTH, down(MIDDLE_C, FIRM)), (SYNTH, up(MIDDLE_C))]);
+}
+
+#[test]
+fn a_key_struck_again_while_the_pedal_holds_it_is_let_go_and_goes_down_again_held_by_the_pedal_too() {
+    let played = Played::new()
+        .heard(FIRST_PORT, &PEDAL_DOWN, Some(SYNTH))
+        .heard(FIRST_PORT, &key_down(MIDDLE_C, FIRM), Some(SYNTH))
+        .heard(FIRST_PORT, &key_up(MIDDLE_C), Some(SYNTH))
+        .heard(FIRST_PORT, &key_down(MIDDLE_C, SOFT), Some(SYNTH))
+        .heard(FIRST_PORT, &key_up(MIDDLE_C), Some(SYNTH))
+        .heard(FIRST_PORT, &PEDAL_UP, Some(SYNTH));
+
+    assert_eq!(
+        played.sent,
+        vec![(SYNTH, down(MIDDLE_C, FIRM)), (SYNTH, up(MIDDLE_C)), (SYNTH, down(MIDDLE_C, SOFT)), (SYNTH, up(MIDDLE_C))]
+    );
+}
+
+#[test]
+fn a_key_the_pedal_holds_is_let_go_on_the_track_it_went_down_on() {
+    let played = Played::new()
+        .heard(FIRST_PORT, &PEDAL_DOWN, Some(SYNTH))
+        .heard(FIRST_PORT, &key_down(MIDDLE_C, FIRM), Some(SYNTH))
+        .heard(FIRST_PORT, &key_up(MIDDLE_C), Some(SYNTH))
+        .heard(FIRST_PORT, &key_down(E, FIRM), Some(BASS))
+        .heard(FIRST_PORT, &key_up(E), Some(BASS))
+        .heard(FIRST_PORT, &PEDAL_UP, Some(BASS));
+
+    assert_eq!(played.sent, vec![(SYNTH, down(MIDDLE_C, FIRM)), (BASS, down(E, FIRM)), (SYNTH, up(MIDDLE_C)), (BASS, up(E))]);
+}
+
+#[test]
+fn a_key_the_pedal_holds_struck_again_on_another_track_is_let_go_where_it_was_held() {
+    let played = Played::new()
+        .heard(FIRST_PORT, &PEDAL_DOWN, Some(SYNTH))
+        .heard(FIRST_PORT, &key_down(MIDDLE_C, FIRM), Some(SYNTH))
+        .heard(FIRST_PORT, &key_up(MIDDLE_C), Some(SYNTH))
+        .heard(FIRST_PORT, &key_down(MIDDLE_C, SOFT), Some(BASS))
+        .heard(FIRST_PORT, &key_up(MIDDLE_C), Some(BASS))
+        .heard(FIRST_PORT, &PEDAL_UP, Some(BASS));
+
+    assert_eq!(
+        played.sent,
+        vec![(SYNTH, down(MIDDLE_C, FIRM)), (SYNTH, up(MIDDLE_C)), (BASS, down(MIDDLE_C, SOFT)), (BASS, up(MIDDLE_C))]
+    );
+}
+
+#[test]
+fn the_pedal_on_one_keyboard_holds_the_keys_of_every_keyboard() {
+    let played = Played::new()
+        .heard(SECOND_PORT, &PEDAL_DOWN, Some(SYNTH))
+        .heard(FIRST_PORT, &key_down(MIDDLE_C, FIRM), Some(SYNTH))
+        .heard(FIRST_PORT, &key_up(MIDDLE_C), Some(SYNTH));
+
+    assert_eq!(played.sent, vec![(SYNTH, down(MIDDLE_C, FIRM))]);
+}
+
+#[test]
+fn after_all_keys_up_the_pedal_holds_nothing_and_is_up() {
+    let played = Played::new()
+        .heard(FIRST_PORT, &PEDAL_DOWN, Some(SYNTH))
+        .heard(FIRST_PORT, &key_down(MIDDLE_C, FIRM), Some(SYNTH))
+        .heard(FIRST_PORT, &key_up(MIDDLE_C), Some(SYNTH))
+        .all_up()
+        .heard(FIRST_PORT, &PEDAL_UP, Some(SYNTH))
+        .heard(FIRST_PORT, &key_down(E, FIRM), Some(SYNTH))
+        .heard(FIRST_PORT, &key_up(E), Some(SYNTH));
+
+    assert_eq!(played.sent, vec![(SYNTH, down(MIDDLE_C, FIRM)), (SYNTH, down(E, FIRM)), (SYNTH, up(E))]);
 }

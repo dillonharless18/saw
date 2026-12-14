@@ -243,25 +243,6 @@ impl KeysRouted {
         }
     }
 
-    fn pedal_pressed(&mut self) -> Vec<(TrackId, KeyEvent)> {
-        self.pedal_down = true;
-        Vec::new()
-    }
-
-    fn pedal_let_go(&mut self) -> Vec<(TrackId, KeyEvent)> {
-        self.pedal_down = false;
-        mem::take(&mut self.sustained).into_iter().map(|(pitch, track)| (track, KeyEvent::Up { pitch })).collect()
-    }
-
-    fn let_go(&mut self, pitch: u8) -> Vec<(TrackId, KeyEvent)> {
-        let Some(held_on) = self.held.remove(&pitch) else { return Vec::new() };
-        if self.pedal_down {
-            self.sustained.insert(pitch, held_on);
-            return Vec::new();
-        }
-        vec![(held_on, KeyEvent::Up { pitch })]
-    }
-
     fn key_routed(&mut self, event: KeyEvent, showing: Option<TrackId>) -> Vec<(TrackId, KeyEvent)> {
         match (event, showing) {
             (KeyEvent::Down { pitch, .. }, Some(track)) => self.pressed_on(track, pitch, event),
@@ -279,6 +260,25 @@ impl KeysRouted {
             .map(|held_on| (held_on, KeyEvent::Up { pitch }))
             .chain([(track, event)])
             .collect()
+    }
+
+    fn let_go(&mut self, pitch: u8) -> Vec<(TrackId, KeyEvent)> {
+        let Some(held_on) = self.held.remove(&pitch) else { return Vec::new() };
+        if self.pedal_down {
+            self.sustained.insert(pitch, held_on);
+            return Vec::new();
+        }
+        vec![(held_on, KeyEvent::Up { pitch })]
+    }
+
+    fn pedal_pressed(&mut self) -> Vec<(TrackId, KeyEvent)> {
+        self.pedal_down = true;
+        Vec::new()
+    }
+
+    fn pedal_let_go(&mut self) -> Vec<(TrackId, KeyEvent)> {
+        self.pedal_down = false;
+        mem::take(&mut self.sustained).into_iter().map(|(pitch, track)| (track, KeyEvent::Up { pitch })).collect()
     }
 }
 

@@ -68,6 +68,13 @@ impl WhereSaved {
             _ => WhereSaved::NotYetWithAConversationWaiting,
         }
     }
+
+    pub(crate) fn with_conversation_read(self) -> Self {
+        match self {
+            WhereSaved::NotYetWithAConversationWaiting => WhereSaved::NotYet,
+            other => other,
+        }
+    }
 }
 
 impl From<Option<PathBuf>> for WhereSaved {
@@ -151,6 +158,13 @@ mod tests {
         assert_eq!(Music::of(&session), Music::Saved);
         session.edit(vec![Command::SetTempo { bpm: 90.0 }]).unwrap();
         assert_eq!(Music::of(&session), Music::Unsaved);
+    }
+
+    #[test]
+    fn a_page_that_reads_the_conversation_holds_none_of_its_own_so_none_waits() {
+        assert_eq!(WhereSaved::NotYetWithAConversationWaiting.with_conversation_read(), WhereSaved::NotYet);
+        assert_eq!(WhereSaved::NotYet.with_conversation_read(), WhereSaved::NotYet);
+        assert_eq!(WhereSaved::In(song()).with_conversation_read(), WhereSaved::In(song()));
     }
 
     #[test]

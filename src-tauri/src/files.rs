@@ -269,11 +269,17 @@ pub(crate) fn load_lyrics(state: tauri::State<'_, AppState>) -> Result<Vec<Lyric
 }
 
 fn saved_chat(state: &AppState) -> Result<Option<SavedChat>, String> {
-    let Some(folder) = known_folder(state)? else {
+    let Some(folder) = folder_once_the_conversation_is_read(state)? else {
         return Ok(None);
     };
     let kit_tracks = lock(&state.session, "session")?.project().kit_tracks();
     storage::open_chat(&folder, &kit_tracks).map(Some).map_err(|e| chat_not_shown_words(&e))
+}
+
+fn folder_once_the_conversation_is_read(state: &AppState) -> Result<Option<PathBuf>, String> {
+    let mut where_saved = lock(&state.where_saved, "where saved")?;
+    *where_saved = std::mem::take(&mut *where_saved).with_conversation_read();
+    Ok(where_saved.folder().map(Path::to_path_buf))
 }
 
 #[derive(Serialize)]
@@ -466,7 +472,8 @@ fn all_but_the_foot_separator<T>(items: &[T]) -> &[T] {
 mod tests {
     use super::*;
     use std::collections::HashSet;
-    use crate::testing::{demo_session, keys_of, page_json, rewrite_bar_1};
+    use crate::quit::has_unsaved_work_in;
+    use crate::testing::{app_state_on_an_engine, demo_session, keys_of, page_json, rewrite_bar_1};
     use saw_core::storage::{PastProposal, Speaker};
     use saw_core::{Command, LiveSetting, MAX_SET_ASIDE_NOTES, NotesWrite, WhySetAside};
 
@@ -763,6 +770,34 @@ mod tests {
 
         assert_eq!(kept_one_too_big, [true]);
         assert_eq!(kept_in(&folder), []);
+    }
+
+    fn untitled_with_a_conversation_waiting(session: Session) -> AppState {
+        let (state, _processor) = app_state_on_an_engine(session, 44_100);
+        let said = [ChatEntry::said(Speaker::User, "what is here?")];
+        assert!(matches!(where_the_conversation_sent_goes(&state, ChatHolds::of(&said, &[])), Ok(Err(ConversationWaits::ForFirstSave))));
+        state
+    }
+
+    #[test]
+    fn after_a_reload_an_untitled_projects_lost_conversation_is_not_work_to_lose() {
+        let state = untitled_with_a_conversation_waiting(demo_session());
+        assert!(has_unsaved_work_in(&state.session, &state.where_saved));
+
+        assert!(saved_chat(&state).unwrap().is_none());
+
+        assert!(!has_unsaved_work_in(&state.session, &state.where_saved));
+    }
+
+    #[test]
+    fn after_a_reload_an_untitled_projects_unsaved_music_is_still_work_to_lose() {
+        let mut edited = demo_session();
+        edited.edit(vec![Command::SetTempo { bpm: 90.0 }]).unwrap();
+        let state = untitled_with_a_conversation_waiting(edited);
+
+        assert!(saved_chat(&state).unwrap().is_none());
+
+        assert!(has_unsaved_work_in(&state.session, &state.where_saved));
     }
 
     #[test]

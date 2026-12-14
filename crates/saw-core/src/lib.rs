@@ -570,6 +570,10 @@ impl TimelineNote {
         }
     }
 
+    pub(crate) fn as_played(&self) -> Note {
+        Note::new(self.pitch, self.start_tick, self.duration_ticks, self.velocity)
+    }
+
     pub(crate) fn timeline_order(&self) -> (u64, u8) {
         (self.start_tick, self.pitch)
     }

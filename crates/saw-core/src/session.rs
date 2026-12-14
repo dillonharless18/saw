@@ -14,7 +14,6 @@ use crate::recorded::{PassCommands, PassJoined, pass_commands, snapped};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::change::rows_in_words;
-use crate::transform::as_it_is;
 use crate::bring_back::{BringBackError, BroughtBack, first_seen, listed, rebuilt};
 use crate::outside_agent::AppChange;
 use crate::proposer::{Became, LastProposal, Proposer};
@@ -1095,7 +1094,7 @@ impl CopySpan {
 
     fn copies_of(&self, notes: &[TimelineNote]) -> Vec<Note> {
         self.copy_starts()
-            .flat_map(|shift| notes.iter().map(move |n| Note::new(n.pitch, n.start_tick - self.from.start + shift, n.duration_ticks, n.velocity)))
+            .flat_map(|shift| notes.iter().map(move |n| Note { start_tick: n.start_tick - self.from.start + shift, ..n.as_played() }))
             .collect()
     }
 }
@@ -1119,7 +1118,7 @@ impl CopiedPart {
 
 fn proposed_but_not_there_now(there_now: &[TimelineNote], as_proposed: &[TimelineNote]) -> (Vec<TimelineNote>, Vec<Note>) {
     let taken_away = there_now.iter().filter(|note| !as_proposed.contains(note)).copied().collect();
-    let added = as_proposed.iter().filter(|note| !there_now.contains(note)).map(as_it_is).collect();
+    let added = as_proposed.iter().filter(|note| !there_now.contains(note)).map(TimelineNote::as_played).collect();
     (taken_away, added)
 }
 
@@ -3018,7 +3017,7 @@ impl Session {
         let span = (part.start_tick, part.end_tick);
         let track = self.project.track_with(part.track).ok_or(TransformError::NoNotes)?;
         let after = self.parts_applied_onto(as_proposed, &transformed.parts)?;
-        let added = notes_starting_in(&after.timeline_notes(), part.track, span).iter().map(crate::transform::as_it_is).collect();
+        let added = notes_starting_in(&after.timeline_notes(), part.track, span).iter().map(TimelineNote::as_played).collect();
         let taken = notes_starting_in(&self.project.timeline_notes(), part.track, span);
         Ok(Variation::of(PLAIN.to_string(), Part::taking_bars(track, span, &taken, added)))
     }

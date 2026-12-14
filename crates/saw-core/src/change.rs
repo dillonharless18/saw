@@ -2,7 +2,6 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use crate::notation::quoted_name;
-use crate::transform::as_it_is;
 use crate::{Note, NoteRef, Part, TimelineNote};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,7 +127,7 @@ fn pairs_taken_and_added(paired: &[(NoteRef, Note)], taken: &[TimelineNote], add
 
 fn over_bars(before: &[TimelineNote], after: &[Note]) -> Vec<NoteBeforeAndAfter> {
     let staying = in_both(before, after);
-    let gone = unmatched(before, as_it_is, staying.clone()).map(|before| NoteBeforeAndAfter { before: Some(*before), after: None });
+    let gone = unmatched(before, TimelineNote::as_played, staying.clone()).map(|before| NoteBeforeAndAfter { before: Some(*before), after: None });
     let new = unmatched(after, |note| *note, staying).map(|after| NoteBeforeAndAfter { before: None, after: Some(*after) });
     gone.chain(new).collect()
 }
@@ -151,7 +150,7 @@ fn claimed(counts: &mut HashMap<Note, usize>, note: &Note) -> bool {
 }
 
 fn in_both(before: &[TimelineNote], after: &[Note]) -> HashMap<Note, usize> {
-    let mut unclaimed = counted(before.iter().map(as_it_is));
+    let mut unclaimed = counted(before.iter().map(TimelineNote::as_played));
     after.iter().fold(HashMap::new(), |mut both, note| {
         if claimed(&mut unclaimed, note) {
             *both.entry(*note).or_default() += 1;
@@ -210,7 +209,7 @@ mod tests {
     }
 
     fn played(note: &TimelineNote) -> Note {
-        Note::new(note.pitch, note.start_tick, note.duration_ticks, note.velocity)
+        note.as_played()
     }
 
     fn kinds(changed: &Changed) -> Vec<(&'static str, usize)> {

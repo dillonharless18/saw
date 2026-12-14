@@ -239,7 +239,7 @@ impl Project {
             return Err(TransformError::SeveralTracks);
         }
         let added: Vec<Note> = notes.iter().map(|note| self.transform_one(note, transform)).collect::<Result<_, _>>()?;
-        if added.iter().zip(&notes).all(|(after, before)| *after == as_it_is(before)) {
+        if added.iter().zip(&notes).all(|(after, before)| *after == before.as_played()) {
             return Err(TransformError::NothingToChange);
         }
         let starts_before_and_after = notes.iter().map(|n| n.start_tick).chain(added.iter().map(|n| n.start_tick));
@@ -325,7 +325,7 @@ impl Project {
         if let Some(refusal) = refused_for_its_sound(note.sound, transform) {
             return Err(refusal);
         }
-        let unchanged = as_it_is(note);
+        let unchanged = note.as_played();
         match transform {
             Transform::Transpose { semitones } => self.transposed(note, semitones),
             Transform::Quantise { step_ticks } => self.quantised(note, step_ticks),
@@ -366,7 +366,7 @@ impl Project {
             position: self.position_of(note),
             above: semitones > 0,
         })?;
-        Ok(Note { pitch, ..as_it_is(note) })
+        Ok(Note { pitch, ..note.as_played() })
     }
 
     fn pad_shifted(&self, note: &TimelineNote, pads: i32) -> Result<Note, TransformError> {
@@ -376,13 +376,13 @@ impl Project {
             position: self.position_of(note),
             above,
         })?;
-        Ok(Note { pitch, ..as_it_is(note) })
+        Ok(Note { pitch, ..note.as_played() })
     }
 
     fn quantised(&self, note: &TimelineNote, step_ticks: u64) -> Result<Note, TransformError> {
         let shift_of_every_hearing = self.quantise_shift(note.id, step_ticks).ok_or(TransformError::NotThere)?;
         let start_tick = note.start_tick.checked_add_signed(shift_of_every_hearing).ok_or(TransformError::NotThere)?;
-        Ok(Note { start_tick, ..as_it_is(note) })
+        Ok(Note { start_tick, ..note.as_played() })
     }
 
     fn moved(&self, note: &TimelineNote, ticks: i64) -> Result<Note, TransformError> {
@@ -403,7 +403,7 @@ impl Project {
                 edge,
             });
         }
-        Ok(Note { start_tick, ..as_it_is(note) })
+        Ok(Note { start_tick, ..note.as_played() })
     }
 
     fn clip_edge_crossed(&self, note: &TimelineNote, ticks: i64) -> Result<Option<ClipEdge>, TransformError> {
@@ -427,7 +427,7 @@ impl Project {
     fn lengthened(&self, note: &TimelineNote, ticks: i64) -> Result<Note, TransformError> {
         let duration_ticks = changed_length(note.duration_ticks, ticks)
             .ok_or_else(|| TransformError::TooShort { position: self.position_of(note) })?;
-        Ok(Note { duration_ticks, ..as_it_is(note) })
+        Ok(Note { duration_ticks, ..note.as_played() })
     }
 }
 
@@ -503,10 +503,6 @@ pub(crate) fn whole_bars_holding(starts: impl Iterator<Item = u64> + Clone, bar:
     let first = starts.clone().min()?;
     let last = starts.max()?;
     Some((first - first % bar, last - last % bar + bar))
-}
-
-pub(crate) fn as_it_is(note: &TimelineNote) -> Note {
-    Note::new(note.pitch, note.start_tick, note.duration_ticks, note.velocity)
 }
 
 #[cfg(test)]

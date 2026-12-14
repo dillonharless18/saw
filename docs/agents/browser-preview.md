@@ -31,6 +31,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `sound-settings` | The song with Vox Hook's sound settings window open, its Flute made breathier, with more vibrato and a longer release. |
 | `meters` | The mixed song as if playing: each track's level meter still at one moment, Drums clipping, muted Vox Hook silent. |
 | `folded` | The mixed song with Drums, Bass and Pad folded to their name, M, S and Vol; Keys showing and Vox Hook open. |
+| `bare-heads` | The mixed song with View ▸ Track Heads' Pan, Send and Notes Behind Switches all off: each open head is its name, M, S, its sound line, and Vol with Duplicate and Delete. |
 
 Asking Claude anything after a scene's script gets one fixed reply saying the replies are scripted. No API key and no network are used.
 

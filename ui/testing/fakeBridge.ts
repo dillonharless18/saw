@@ -86,6 +86,7 @@ import { pitchName, positionText, positionTyped, type Meter } from "../pianoRoll
 import { withTrackAt } from "../trackOrder";
 import { fakeCoreRequest } from "./fakeToolChecks";
 import { CLICK_AS_BUILT, type ClickSound } from "../settings/click";
+import { TRACK_HEADS_ALL_SHOWN, type TrackHeads } from "../trackHeads";
 
 export const REST_VOLUME = 1;
 export const MASTER_AT_REST = 100;
@@ -1227,6 +1228,27 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       return () => {
         fake.clickListeners.delete(callback);
       };
+    },
+    heads: TRACK_HEADS_ALL_SHOWN,
+    async trackHeads(): Promise<TrackHeads> {
+      return fake.heads;
+    },
+    settingTrackHeadsCalls: [] as TrackHeads[],
+    async setTrackHeads(heads: TrackHeads): Promise<void> {
+      fake.settingTrackHeadsCalls.push(heads);
+      fake.heads = heads;
+      fake.trackHeadsListeners.forEach((listener) => listener(heads));
+    },
+    trackHeadsListeners: new Set<(heads: TrackHeads) => void>(),
+    onTrackHeads(callback: (heads: TrackHeads) => void) {
+      fake.trackHeadsListeners.add(callback);
+      return () => {
+        fake.trackHeadsListeners.delete(callback);
+      };
+    },
+    chooseTrackHeadFromMenu(heads: TrackHeads) {
+      fake.heads = heads;
+      fake.trackHeadsListeners.forEach((listener) => listener(heads));
     },
     clicksTried: 0,
     async tryTheClick(): Promise<void> {

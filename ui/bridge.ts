@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { ClickSound } from "./settings/click";
+import type { TrackHeads } from "./trackHeads";
 
 export type PluginStopped = { track: TrackId; notice: string };
 
@@ -751,6 +752,9 @@ export interface Bridge {
   setClickSound(sound: ClickSound): Promise<void>;
   tryTheClick(): Promise<void>;
   onClickSound(callback: (sound: ClickSound) => void): Unsubscribe;
+  trackHeads(): Promise<TrackHeads>;
+  setTrackHeads(heads: TrackHeads): Promise<void>;
+  onTrackHeads(callback: (heads: TrackHeads) => void): Unsubscribe;
   onOpenSettings(callback: () => void): Unsubscribe;
   scales(): Promise<ScaleInfo[]>;
   setTrackSetting(trackId: TrackId, setting: TrackSetting): Promise<ProjectView>;
@@ -920,6 +924,9 @@ export const tauriBridge: Bridge = {
   setClickSound: (sound) => invoke<void>("set_click_sound", { sound }),
   tryTheClick: () => invoke<void>("try_the_click"),
   onClickSound: (callback) => subscribe<ClickSound>("click-sound", callback),
+  trackHeads: () => invoke<TrackHeads>("track_heads"),
+  setTrackHeads: (heads) => invoke<void>("set_track_heads", { heads }),
+  onTrackHeads: (callback) => subscribe<TrackHeads>("track-heads", callback),
   onOpenSettings: (callback) => subscribe("open-settings", () => callback()),
   scales: () => invoke<ScaleInfo[]>("scales"),
   setTrackSetting: (trackId, setting) => invoke<ProjectView>("set_track_setting", { trackId, setting }),

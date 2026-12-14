@@ -45,3 +45,8 @@ export function stepForKey(range: StepRange, at: number, press: KeyPress): numbe
   const wanted = to.get(press.key);
   return wanted === undefined ? null : nearestStep(range, wanted);
 }
+
+export const KNOB_TRAVEL_PX = 160;
+
+export const stepAfterDrag = (range: StepRange, from: number, pixelsUp: number) =>
+  nearestStep(range, from + (pixelsUp * (range.max - range.min)) / KNOB_TRAVEL_PX);

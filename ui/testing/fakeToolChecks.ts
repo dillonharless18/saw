@@ -710,7 +710,7 @@ function clickPitchAsked(pitch: unknown): number | null | typeof MALFORMED {
 }
 
 function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]> {
-  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_start_beat, select_end_beat, select_notes, select_pitches, select_how, record_input, key_snap, metronome, count_in, record_snap, clips_strip, sound_menus, click_volume, click_pitch, click_length } =
+  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_start_beat, select_end_beat, select_notes, select_pitches, select_how, record_input, key_snap, metronome, count_in, record_snap, clips_strip, sound_menus, click_volume, click_pitch, click_length, pan_knobs = null, send_knobs = null, notes_behind_switches = null } =
     withNamesTrimmed(fields);
   const clickPitch = clickPitchAsked(click_pitch);
   const gridTicks = gridAsked(grid);
@@ -740,7 +740,10 @@ function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]
     !isClickVolumeOrLeft(click_volume) ||
     clickPitch === MALFORMED ||
     !isClickLengthOrLeft(click_length) ||
-    noneAsked(track, gridTicks, bars, selection, record_input, key_snap, metronome, count_in, record_snap, clips_strip, sound_menus, click_volume, clickPitch, click_length)
+    !isSwitchOrLeft(pan_knobs) ||
+    !isSwitchOrLeft(send_knobs) ||
+    !isSwitchOrLeft(notes_behind_switches) ||
+    noneAsked(track, gridTicks, bars, selection, record_input, key_snap, metronome, count_in, record_snap, clips_strip, sound_menus, click_volume, clickPitch, click_length, pan_knobs, send_knobs, notes_behind_switches)
   ) {
     return refusedQuoting(
       said,
@@ -749,10 +752,11 @@ function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]
         `in order, or both 0), select ("${UNCHANGED}", "none", "bars" with select_start_bar and ` +
         `select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or "" for every pitch; "clip" with select_start_bar alone; or "notes" with select_notes naming them, one per line; select_how is "${REPLACE}" to make those notes the selection, or with "bars" or "notes" "add" to add them to it or "remove" to take them out of it, and "${REPLACE}" otherwise; select_pitches is "" unless select is "bars"; with "bars", select_start_beat and select_end_beat are the first beat of the first bar and the last beat of the last bar, whole numbers from 1, or 0 for the whole bar, and are 0 otherwise), record_input ("keys", "voice", or "${UNCHANGED}"), ` +
         `key_snap ("on", "off", or "${UNCHANGED}"), metronome ("on", "off", or "${UNCHANGED}"), count_in ("on", "off", or "${UNCHANGED}"), record_snap ("on", "off", or "${UNCHANGED}"), clips_strip ("on", "off", or "${UNCHANGED}"), sound_menus ("on", "off", or "${UNCHANGED}"), ` +
-        `click_volume (a whole number from 0 to 100, or -1), click_pitch (a whole number of semitones from -12 to 12, or "${UNCHANGED}") and click_length (a whole number of milliseconds from 10 to 100, or 0).`,
+        `click_volume (a whole number from 0 to 100, or -1), click_pitch (a whole number of semitones from -12 to 12, or "${UNCHANGED}"), click_length (a whole number of milliseconds from 10 to 100, or 0), ` +
+        `pan_knobs ("on", "off", or "${UNCHANGED}"), send_knobs ("on", "off", or "${UNCHANGED}") and notes_behind_switches ("on", "off", or "${UNCHANGED}").`,
     );
   }
-  return { request: { track, gridTicks, bars, select: selection, recordInput: record_input, keySnap: key_snap, metronome, countIn: count_in, recordSnap: record_snap, clipsShown: clips_strip, soundMenus: sound_menus, clickVolume: click_volume, clickPitch, clickLength: click_length } };
+  return { request: { track, gridTicks, bars, select: selection, recordInput: record_input, keySnap: key_snap, metronome, countIn: count_in, recordSnap: record_snap, clipsShown: clips_strip, soundMenus: sound_menus, clickVolume: click_volume, clickPitch, clickLength: click_length, panKnobs: pan_knobs, sendKnobs: send_knobs, behindSwitches: notes_behind_switches } };
 }
 
 function setNotesBehind(fields: Fields, said: string): Checked<ToolRequests["set_notes_behind"]> {

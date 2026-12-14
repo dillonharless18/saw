@@ -6,6 +6,7 @@ import { overviewBlock as blockIn, overviewOf } from "./testing/clipsOverview";
 import { clipOverBars, emptyProject, MASTER_AT_REST, REST_VOLUME, REVERB_AT_REST, SOUNDS, track } from "./testing/fakeBridge";
 import { AUDIO } from "./bridge";
 import { TrackList, type TrackListProps } from "./TrackList";
+import { TRACK_HEADS_ALL_SHOWN } from "./trackHeads";
 
 afterEach(cleanup);
 
@@ -39,6 +40,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     othersShown: true,
     clipsShown: false,
     soundMenus: false,
+    trackHeads: TRACK_HEADS_ALL_SHOWN,
     restVolume: REST_VOLUME,
     playheadTick: 0,
     levels: [],
@@ -69,12 +71,17 @@ async function renameFromKeys(name: string) {
 }
 
 describe("one track's block", () => {
-  it("heads the track with its fold arrow and its name alone on the first line", () => {
+  it("heads the track with its fold arrow, its name, M and S on the first line", () => {
     renderList({ proposed: [BASS], clipsShown: true });
 
     const head = rowOf("Bass").firstElementChild as HTMLElement;
     expect(head.className).toBe("track-head");
-    expect(within(head).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["Bass: all controls", "Bass"]);
+    expect(within(head).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual([
+      "Bass: all controls",
+      "Bass",
+      "Bass: mute",
+      "Bass: solo",
+    ]);
     expect(within(head).queryByRole("combobox")).toBeNull();
   });
 
@@ -95,16 +102,17 @@ describe("one track's block", () => {
     expect(lineOf(effects).textContent).toContain("Audio");
   });
 
-  it("puts M and S with the Vol, Pan and Send sliders, each after the slider it sits beside", () => {
+  it("gives Vol a line of its own, and puts the Pan and Send knobs, the two switches and the tools on the line under it", () => {
     renderList();
-    const mix = within(screen.getByRole("group", { name: "Bass: mix" }));
+    const mix = screen.getByRole("group", { name: "Bass: mix" });
+    const toolsLine = within(mix.nextElementSibling as HTMLElement);
 
-    const volume = mix.getByRole("slider", { name: "Bass: volume" });
-    const mute = mix.getByRole("button", { name: "Bass: mute" });
-    const pan = mix.getByRole("slider", { name: "Bass: pan" });
-    const solo = mix.getByRole("button", { name: "Bass: solo" });
-    const send = mix.getByRole("slider", { name: "Bass: reverb send" });
-    expect(comesBefore(volume, mute) && comesBefore(mute, pan) && comesBefore(pan, solo) && comesBefore(solo, send)).toBe(true);
+    expect(within(mix).getAllByRole("slider").map((slider) => slider.getAttribute("aria-label"))).toEqual(["Bass: volume"]);
+    const pan = toolsLine.getByRole("slider", { name: "Bass: pan" });
+    const send = toolsLine.getByRole("slider", { name: "Bass: reverb send" });
+    const onOthers = toolsLine.getByRole("button", { name: "Bass: on others" });
+    const duplicate = toolsLine.getByRole("button", { name: "Duplicate Bass" });
+    expect(comesBefore(pan, send) && comesBefore(send, onOthers) && comesBefore(onOthers, duplicate)).toBe(true);
   });
 
   it("has no Rename button", () => {
@@ -222,7 +230,7 @@ describe("a track's row", () => {
 
     rerender({ othersShown: false, tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { showsOthers: false })] });
     const overruled = screen.getByRole("button", { name: "Bass: others here" });
-    expect(overruled.className).toBe("quiet track-switch is-overruled");
+    expect(overruled.className).toBe("quiet track-switch track-icon-switch is-overruled");
     expect(overruled.title).toBe(
       "No other track’s notes are drawn behind Bass. Click to show them. (No effect while “Show other tracks” is off.)",
     );
@@ -555,13 +563,13 @@ describe("a track that plays a plugin, picked by its name", () => {
   const nameButton = () => screen.getByRole("button", { name: "Synth: open plugin DLSMusicDevice" });
   const change = () => screen.getByRole("combobox", { name: "Synth: change sound" }) as HTMLSelectElement;
 
-  it("shows the plugin's name as a button that opens it, beside Effects in the menu's place, with Change under it and no menu or Open plugin", async () => {
+  it("shows the plugin's name as a button that opens it, in the menu's place, then Change and Effects on its line, and no menu or Open plugin", async () => {
     const { onOpenPlugin } = renderList(withAPlugin);
 
     expect(nameButton().textContent).toBe("DLSMusicDevice");
-    expect(nameButton().nextElementSibling).toBe(screen.getByRole("combobox", { name: "Synth: add an effect" }));
-    expect(change().parentElement).toBe(nameButton().parentElement?.nextElementSibling);
-    expect(change().parentElement?.className).toBe("track-plugin-row");
+    expect(nameButton().nextElementSibling).toBe(change());
+    expect(change().nextElementSibling).toBe(screen.getByRole("combobox", { name: "Synth: add an effect" }));
+    expect(change().parentElement?.className).toBe("track-menus");
     expect(screen.queryByRole("combobox", { name: "Synth: sound" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Synth: open plugin" })).toBeNull();
     await userEvent.setup().click(nameButton());
@@ -603,13 +611,13 @@ describe("a track that plays a plugin, picked by its name", () => {
     expect(onSound).not.toHaveBeenCalled();
   });
 
-  it("shows a missing plugin by its name as missing, with no button to open it, and Change under it", () => {
+  it("shows a missing plugin by its name as missing, with no button to open it, and Change beside it", () => {
     renderList({ ...withAPlugin, plugins: { ...DLS_FOUND, missing: [SYNTH] } });
 
     const missing = screen.getByRole("status", { name: "Synth: plugin DLSMusicDevice missing" });
     expect(missing.textContent).toBe("DLSMusicDevice (missing)");
     expect(screen.queryByRole("button", { name: /^Synth: open plugin/ })).toBeNull();
-    expect(change().parentElement).toBe(missing.parentElement?.nextElementSibling);
+    expect(change().parentElement).toBe(missing.parentElement);
     expect(optionLines(change())).toContain("DLSMusicDevice (Apple) (missing)");
   });
 
@@ -619,13 +627,13 @@ describe("a track that plays a plugin, picked by its name", () => {
     expect(screen.getByRole("button", { name: "Synth: open plugin au:aumu:choi:none" }).textContent).toBe("au:aumu:choi:none");
   });
 
-  it("shows a built-in sound's name as a button that opens its settings, with Change under it, as a plugin's", async () => {
+  it("shows a built-in sound's name as a button that opens its settings, with Change beside it, as a plugin's", async () => {
     const { onOpenSound } = renderList(withAPlugin);
 
     const bass = screen.getByRole("button", { name: "Bass: edit sound Bass" });
     expect(bass.textContent).toBe("Bass");
-    expect(bass.nextElementSibling).toBe(screen.getByRole("combobox", { name: "Bass: add an effect" }));
-    expect(screen.getByRole("combobox", { name: "Bass: change sound" }).parentElement).toBe(bass.parentElement?.nextElementSibling);
+    expect(bass.nextElementSibling).toBe(screen.getByRole("combobox", { name: "Bass: change sound" }));
+    expect(bass.nextElementSibling?.nextElementSibling).toBe(screen.getByRole("combobox", { name: "Bass: add an effect" }));
     expect(screen.queryByRole("combobox", { name: "Bass: sound" })).toBeNull();
     await userEvent.setup().click(bass);
     expect(onOpenSound).toHaveBeenCalledWith(BASS);

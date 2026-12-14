@@ -148,7 +148,7 @@ export function useStepper(props: StepperProps, dragFrom: DragFrom) {
     onMouseDown,
     onKeyDown,
   };
-  return { setElsewhere, shownReadout, along, sliderProps };
+  return { setElsewhere, shownReadout, along, held, sliderProps };
 }
 
 const alongTheTravel: DragFrom = (event, range) => {

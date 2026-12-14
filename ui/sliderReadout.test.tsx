@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
-import { SLIDER_END_INSET } from "./Slider";
+import { KNOB_TRAVEL_PX } from "./sliderSteps";
 import type { CurvePoint, EditCommand, ProjectView } from "./bridge";
 import { createFakeBridge, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
@@ -11,8 +11,6 @@ import { declares } from "./testing/themeRules";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
-
-const SLIDER_WIDTH = 200;
 
 const mixed: ProjectView = {
   ...project,
@@ -38,23 +36,41 @@ const slider = (name: string) => screen.getByRole("slider", { name });
 const readoutOf = (name: string) => slider(name).closest(".labelled-slider")?.querySelector(".slider-readout") ?? null;
 const shownBeside = (name: string) => readoutOf(name)?.textContent ?? null;
 
-function laidOut(name: string) {
-  const element = slider(name);
-  element.getBoundingClientRect = () => ({ left: 0, width: SLIDER_WIDTH, top: 0, height: 16 }) as DOMRect;
-  return element;
-}
-const atPan = (pan: number) => ({ clientX: SLIDER_END_INSET + ((pan + 100) / 200) * (SLIDER_WIDTH - 2 * SLIDER_END_INSET) });
+const captionOf = (name: string) => slider(name).closest(".labelled-knob")?.querySelector(".knob-label") ?? null;
+const shownByKnob = (name: string) => captionOf(name)?.textContent ?? null;
+const STARTED_AT_Y = 400;
+const panDraggedBy = (pan: number) => ({ clientY: STARTED_AT_Y - (pan * KNOB_TRAVEL_PX) / 200 });
 
 describe("each mix slider shows its value beside it", () => {
-  it("shows every track's volume, pan and send", async () => {
+  it("shows every track's volume beside its fader, and tells each pan and send knob's value on its hover text and to screen readers", async () => {
     await renderApp();
 
     expect(shownBeside("Synth: volume")).toBe("100%");
-    expect(shownBeside("Synth: pan")).toBe("L30");
-    expect(shownBeside("Synth: reverb send")).toBe("45");
-    expect(shownBeside("Snare: pan")).toBe("R30");
-    expect(shownBeside("Bass: pan")).toBe("C");
-    expect(shownBeside("Bass: reverb send")).toBe("0");
+    expect(slider("Synth: pan").getAttribute("aria-valuetext")).toBe("L30");
+    expect(slider("Synth: pan").title).toMatch(/: L30\./);
+    expect(slider("Synth: reverb send").getAttribute("aria-valuetext")).toBe("45");
+    expect(slider("Snare: pan").getAttribute("aria-valuetext")).toBe("R30");
+    expect(slider("Bass: pan").getAttribute("aria-valuetext")).toBe("C");
+    expect(slider("Bass: reverb send").getAttribute("aria-valuetext")).toBe("0");
+    expect(shownByKnob("Synth: pan")).toBe("Pan");
+  });
+
+  it("shows a knob's value in place of its label while the pointer is on it or it has the keyboard", async () => {
+    await renderApp();
+
+    await act(async () => {
+      fireEvent.mouseEnter(slider("Synth: pan").closest(".labelled-knob") as HTMLElement);
+    });
+    expect(shownByKnob("Synth: pan")).toBe("L30");
+    await act(async () => {
+      fireEvent.mouseLeave(slider("Synth: pan").closest(".labelled-knob") as HTMLElement);
+    });
+    expect(shownByKnob("Synth: pan")).toBe("Pan");
+
+    await act(async () => slider("Synth: reverb send").focus());
+    expect(shownByKnob("Synth: reverb send")).toBe("45");
+    await act(async () => slider("Synth: reverb send").blur());
+    expect(shownByKnob("Synth: reverb send")).toBe("Send");
   });
 
   it("shows the Reverb row's size and mix and the Master row's volume", async () => {
@@ -69,29 +85,36 @@ describe("each mix slider shows its value beside it", () => {
     await renderApp();
 
     await act(async () => {
-      fireEvent.mouseDown(laidOut("Bass: pan"), { button: 0, ...atPan(-60) });
+      fireEvent.mouseDown(slider("Bass: pan"), { button: 0, clientY: STARTED_AT_Y });
     });
-    expect(shownBeside("Bass: pan")).toBe("L60");
+    expect(shownByKnob("Bass: pan")).toBe("C");
 
     await act(async () => {
-      fireEvent.mouseMove(window, { buttons: 1, ...atPan(40) });
+      fireEvent.mouseMove(window, { buttons: 1, ...panDraggedBy(-60) });
     });
-    expect(shownBeside("Bass: pan")).toBe("R40");
+    expect(shownByKnob("Bass: pan")).toBe("L60");
+
+    await act(async () => {
+      fireEvent.mouseMove(window, { buttons: 1, ...panDraggedBy(40) });
+    });
+    expect(shownByKnob("Bass: pan")).toBe("R40");
 
     await act(async () => {
       fireEvent.mouseUp(window, { button: 0 });
     });
-    expect(shownBeside("Bass: pan")).toBe("R40");
+    expect(slider("Bass: pan").getAttribute("aria-valuetext")).toBe("R40");
+    expect(shownByKnob("Bass: pan")).toBe("Pan");
   });
 
   it("follows a key press", async () => {
     await renderApp();
 
+    await act(async () => slider("Synth: reverb send").focus());
     await act(async () => {
       fireEvent.keyDown(slider("Synth: reverb send"), { key: "ArrowRight" });
     });
 
-    expect(shownBeside("Synth: reverb send")).toBe("46");
+    expect(shownByKnob("Synth: reverb send")).toBe("46");
   });
 
   it("follows a curve that sets the value, as the playhead moves", async () => {
@@ -107,23 +130,29 @@ describe("each mix slider shows its value beside it", () => {
     });
     await renderLoaded(<App bridge={bridge} />);
 
-    expect(shownBeside("Synth: pan")).toBe("L100");
-    expect(shownBeside("Synth: reverb send")).toBe("100");
+    const told = (name: string) => slider(name).getAttribute("aria-valuetext");
+    expect(told("Synth: pan")).toBe("L100");
+    expect(told("Synth: reverb send")).toBe("100");
     expect(shownBeside("Master: volume")).toBe("20%");
 
     await act(async () => bridge.emitPlayhead(BAR + BAR / 2));
 
-    expect(shownBeside("Synth: pan")).toBe("C");
-    expect(shownBeside("Synth: reverb send")).toBe("50");
+    expect(told("Synth: pan")).toBe("C");
+    expect(told("Synth: reverb send")).toBe("50");
     expect(shownBeside("Master: volume")).toBe("50%");
   });
 
   it("says the same as the slider tells a screen reader, and is itself left out of what a screen reader says", async () => {
     await renderApp();
 
-    for (const name of ["Synth: volume", "Synth: pan", "Synth: reverb send", "Reverb: size", "Master: volume"]) {
+    for (const name of ["Synth: volume", "Reverb: size", "Master: volume"]) {
       expect(shownBeside(name)).toBe(slider(name).getAttribute("aria-valuetext"));
       expect(readoutOf(name)?.getAttribute("aria-hidden")).toBe("true");
+    }
+    for (const name of ["Synth: pan", "Synth: reverb send"]) {
+      await act(async () => slider(name).focus());
+      expect(shownByKnob(name)).toBe(slider(name).getAttribute("aria-valuetext"));
+      expect(captionOf(name)?.getAttribute("aria-hidden")).toBe("true");
     }
   });
 });

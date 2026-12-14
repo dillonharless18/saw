@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
-import { SLIDER_END_INSET } from "./Slider";
+import { KNOB_TRAVEL_PX } from "./sliderSteps";
 import type { EditCommand, ProjectView } from "./bridge";
 import { askClaudeAndLeaveTheBox } from "./testing/askClaude";
 import { createFakeBridge, track } from "./testing/fakeBridge";
@@ -15,7 +15,6 @@ import { asks, createScriptedProvider, says } from "./testing/scriptedProvider";
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-const SLIDER_WIDTH = 200;
 const SYNTH = 1;
 const HATS = 2;
 
@@ -42,15 +41,11 @@ const hatsPan = () => within(trackList()).getByRole("slider", { name: "Hats: pan
 const position = () => Number(hatsPan().getAttribute("aria-valuenow"));
 const readout = () => hatsPan().getAttribute("aria-valuetext");
 
-function laidOut() {
-  const element = hatsPan();
-  element.getBoundingClientRect = () => ({ left: 0, width: SLIDER_WIDTH, top: 0, height: 16 }) as DOMRect;
-  return element;
-}
-const at = (pan: number) => ({ clientX: SLIDER_END_INSET + ((pan + 100) / 200) * (SLIDER_WIDTH - 2 * SLIDER_END_INSET) });
-const press = (pan: number, init: object = {}) =>
+const STARTED_AT_Y = 400;
+const at = (pan: number) => ({ clientY: STARTED_AT_Y - (pan * KNOB_TRAVEL_PX) / 200 });
+const press = (init: object = {}) =>
   act(async () => {
-    fireEvent.mouseDown(laidOut(), { button: 0, ...at(pan), ...init });
+    fireEvent.mouseDown(hatsPan(), { button: 0, clientY: STARTED_AT_Y, ...init });
   });
 const dragTo = (pan: number) =>
   act(async () => {
@@ -66,19 +61,19 @@ const key = (name: string, init: object = {}) =>
   });
 
 async function dragThePanThrough(...pans: number[]) {
-  const [first, ...rest] = pans;
-  await press(first);
-  for (const pan of rest) await dragTo(pan);
+  await press();
+  for (const pan of pans) await dragTo(pan);
   await letGo();
 }
 
 describe("a track row's pan slider", () => {
-  it("runs from L100 to R100, resting at the centre, and sits under the row's fader", async () => {
+  it("runs from L100 to R100, resting at the centre, as a knob on the line under the row's fader, before the send", async () => {
     await renderApp();
 
     const mix = within(trackList()).getByRole("group", { name: "Hats: mix" });
-    const sliders = within(mix).getAllByRole("slider");
-    expect(sliders.map((slider) => slider.getAttribute("aria-label"))).toEqual(["Hats: volume", "Hats: pan", "Hats: reverb send"]);
+    const names = (line: HTMLElement) => within(line).getAllByRole("slider").map((slider) => slider.getAttribute("aria-label"));
+    expect(names(mix)).toEqual(["Hats: volume"]);
+    expect(names(mix.nextElementSibling as HTMLElement)).toEqual(["Hats: pan", "Hats: reverb send"]);
     expect(hatsPan().getAttribute("aria-valuemin")).toBe("-100");
     expect(hatsPan().getAttribute("aria-valuemax")).toBe("100");
     expect(position()).toBe(0);
@@ -139,7 +134,7 @@ describe("a pan slider's keys and Option-click", () => {
     const { bridge } = await renderApp(withHats(40));
     bridge.respond = pannedFrom(40);
 
-    await press(-80, { altKey: true });
+    await press({ altKey: true });
 
     expect(bridge.commands).toEqual([{ type: "setTrackPan", trackId: HATS, pan: 0 }]);
     expect(bridge.dragCalls).toEqual([]);

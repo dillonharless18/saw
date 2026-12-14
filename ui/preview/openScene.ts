@@ -25,4 +25,5 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
     await screen.findByRole("dialog", { name: `${opening.track}: sound settings` });
   }
   if (opening.type === "levels") await getConfig().asyncWrapper(async () => bridge.emitLevels(opening.levels));
+  if (opening.type === "trackHeads") await getConfig().asyncWrapper(async () => bridge.chooseTrackHeadFromMenu(opening.heads));
 }

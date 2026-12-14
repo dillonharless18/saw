@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
-import { SLIDER_END_INSET } from "./Slider";
+import { KNOB_TRAVEL_PX } from "./sliderSteps";
 import type { EditCommand, ProjectView } from "./bridge";
 import { askClaudeAndLeaveTheBox } from "./testing/askClaude";
 import { createFakeBridge, track } from "./testing/fakeBridge";
@@ -15,7 +15,6 @@ import { asks, createScriptedProvider, says } from "./testing/scriptedProvider";
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-const SLIDER_WIDTH = 200;
 const SYNTH = 1;
 const SNARE = 2;
 
@@ -42,15 +41,11 @@ const snareSend = () => within(trackList()).getByRole("slider", { name: "Snare: 
 const position = () => Number(snareSend().getAttribute("aria-valuenow"));
 const readout = () => snareSend().getAttribute("aria-valuetext");
 
-function laidOut() {
-  const element = snareSend();
-  element.getBoundingClientRect = () => ({ left: 0, width: SLIDER_WIDTH, top: 0, height: 16 }) as DOMRect;
-  return element;
-}
-const at = (send: number) => ({ clientX: SLIDER_END_INSET + (send / 100) * (SLIDER_WIDTH - 2 * SLIDER_END_INSET) });
-const press = (send: number, init: object = {}) =>
+const STARTED_AT_Y = 400;
+const at = (send: number) => ({ clientY: STARTED_AT_Y - (send * KNOB_TRAVEL_PX) / 100 });
+const press = (init: object = {}) =>
   act(async () => {
-    fireEvent.mouseDown(laidOut(), { button: 0, ...at(send), ...init });
+    fireEvent.mouseDown(snareSend(), { button: 0, clientY: STARTED_AT_Y, ...init });
   });
 const dragTo = (send: number) =>
   act(async () => {
@@ -66,19 +61,19 @@ const key = (name: string, init: object = {}) =>
   });
 
 async function dragTheSendThrough(...sends: number[]) {
-  const [first, ...rest] = sends;
-  await press(first);
-  for (const send of rest) await dragTo(send);
+  await press();
+  for (const send of sends) await dragTo(send);
   await letGo();
 }
 
 describe("a track row's reverb send slider", () => {
-  it("runs from 0 to 100, resting at 0, and sits under the row's pan", async () => {
+  it("runs from 0 to 100, resting at 0, as a knob on the line under the row's fader, after the pan", async () => {
     await renderApp();
 
     const mix = within(trackList()).getByRole("group", { name: "Snare: mix" });
-    const sliders = within(mix).getAllByRole("slider");
-    expect(sliders.map((slider) => slider.getAttribute("aria-label"))).toEqual(["Snare: volume", "Snare: pan", "Snare: reverb send"]);
+    const names = (line: HTMLElement) => within(line).getAllByRole("slider").map((slider) => slider.getAttribute("aria-label"));
+    expect(names(mix)).toEqual(["Snare: volume"]);
+    expect(names(mix.nextElementSibling as HTMLElement)).toEqual(["Snare: pan", "Snare: reverb send"]);
     expect(snareSend().getAttribute("aria-valuemin")).toBe("0");
     expect(snareSend().getAttribute("aria-valuemax")).toBe("100");
     expect(position()).toBe(0);
@@ -136,7 +131,7 @@ describe("a reverb send slider's keys and Option-click", () => {
     const { bridge } = await renderApp(withSnare(40));
     bridge.respond = sentFrom(40);
 
-    await press(80, { altKey: true });
+    await press({ altKey: true });
 
     expect(bridge.commands).toEqual([{ type: "setTrackSend", trackId: SNARE, send: 0 }]);
     expect(bridge.dragCalls).toEqual([]);

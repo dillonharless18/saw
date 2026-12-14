@@ -806,6 +806,7 @@ select:disabled {
 .track-list .track {
   flex: 1;
   min-width: 0;
+  padding: 3px 10px;
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
@@ -932,7 +933,19 @@ button.track-plugin {
 
 .track-sound-change {
   flex: none;
-  width: 76px;
+  width: 64px;
+}
+
+.track-sound-change + .track-effects-menu {
+  flex: none;
+  width: 64px;
+}
+
+.track-menus .track-sound-change,
+.track-sound-change + .track-effects-menu {
+  padding-left: 6px;
+  padding-right: 16px;
+  font-size: 11px;
 }
 
 .track-plugin-missing {
@@ -960,7 +973,7 @@ button.track-plugin {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 14px 0;
+  padding: 12px 0;
   border-bottom: 2px solid var(--divider);
 }
 
@@ -1095,14 +1108,89 @@ button.track-plugin {
 
 .track-tools {
   display: flex;
-  gap: 4px;
+  gap: 3px;
   align-items: center;
-  justify-content: flex-end;
 }
 
 .track-tools .track-switches {
-  flex: 1;
-  min-width: 0;
+  gap: 2px;
+}
+
+.track-tools > button:first-of-type,
+.track-mix > button:first-of-type {
+  margin-left: auto;
+}
+
+.track-switches .track-icon-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  padding: 0;
+}
+
+.track-icon-switch svg {
+  width: 14px;
+  height: 14px;
+}
+
+.labelled-knob {
+  display: flex;
+  flex: none;
+  gap: 1px;
+  align-items: center;
+}
+
+.knob-label {
+  width: 4ch;
+  font-size: 10px;
+  color: var(--text-muted);
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.knob {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.knob svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke-linecap: round;
+}
+
+.knob-track {
+  stroke: var(--border);
+  stroke-width: 2.5;
+}
+
+.knob-value {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+
+.knob-pointer {
+  stroke: var(--text);
+  stroke-width: 1.75;
+}
+
+.knob.slider-set-elsewhere .knob-pointer {
+  stroke: var(--accent);
+}
+
+.knob:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .track-name-box {
@@ -1141,17 +1229,16 @@ button.track-tool-apart {
 .track-mix {
   --mix-label-width: 28px;
   --mix-readout-width: 4ch;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 8px;
+  display: flex;
+  gap: 4px;
   align-items: center;
 }
 
-.track-row.is-folded .track-mix {
-  grid-template-columns: 1fr auto auto;
+.track-mix .track-volume {
+  flex: 1;
 }
 
-.track-mix .track-switch {
+.track-head .track-switch {
   min-width: 24px;
   min-height: 24px;
   padding: 0 6px;
@@ -1209,9 +1296,6 @@ button.track-tool-apart {
   width: var(--mix-readout-width);
 }
 
-.track-pan .slider-fill {
-  visibility: hidden;
-}
 
 .bus-rows {
   display: flex;

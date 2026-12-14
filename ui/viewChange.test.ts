@@ -227,6 +227,9 @@ describe("planView, every part at once and at its edges", () => {
         clickVolume: 40,
         clickPitch: null,
         clickLength: 60,
+        panKnobs: false,
+        sendKnobs: null,
+        behindSwitches: true,
       }),
     ).toEqual({
       showTrack: BASS,
@@ -243,6 +246,7 @@ describe("planView, every part at once and at its edges", () => {
       clipsShown: true,
       soundMenus: true,
       click: { volume: 40, semitones: null, lengthMs: 60 },
+      trackHeads: { pan: false, send: null, notesBehind: true },
       settings: [
         { trackId: SYNTH, setting: { type: "shownOnOthers", on: true } },
         { trackId: SYNTH, setting: { type: "showsOthers", on: false } },
@@ -263,6 +267,7 @@ describe("planView, every part at once and at its edges", () => {
         "Each track in the track list shows a strip of where its clips are",
         "Each track picks its sound from a menu, with Open plugin under it",
         "The metronome's click is set to volume 40%, length 60 ms, kept for SAW as a whole and not an undo step",
+        "Each track head shows its notes-behind switches and hides its pan knob, kept for SAW as a whole and not an undo step",
       ],
     });
   });
@@ -292,6 +297,13 @@ describe("planView, every part at once and at its edges", () => {
     expect(plan({ soundMenus: false })).toMatchObject({
       soundMenus: false,
       done: ["Each plugin track shows a button with its plugin's name that opens it, and Change under it"],
+    });
+  });
+
+  it("says which parts of the track heads are hidden in words", () => {
+    expect(plan({ sendKnobs: false })).toMatchObject({
+      trackHeads: { pan: null, send: false, notesBehind: null },
+      done: ["Each track head hides its reverb send knob, kept for SAW as a whole and not an undo step"],
     });
   });
 
@@ -332,6 +344,7 @@ describe("planView, every part at once and at its edges", () => {
       clipsShown: null,
       soundMenus: null,
       click: null,
+      trackHeads: null,
       settings: [],
       done: ["The Grid is 480 ticks"],
     });

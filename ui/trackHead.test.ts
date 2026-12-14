@@ -47,13 +47,26 @@ describe("one track's block", () => {
     expect(declares(".track-row", "border-bottom", "2px solid var\\(--divider\\)")).toBe(true);
   });
 
-  it("puts M and S in a column on the right of the Vol, Pan and Send sliders", () => {
-    expect(declares(".track-mix", "grid-template-columns", "1fr auto")).toBe(true);
+  it("gives the Vol fader its line's width, beside Duplicate and Delete when they have no line of their own", () => {
+    expect(declares(".track-mix", "display", "flex")).toBe(true);
+    expect(declares(".track-mix .track-volume", "flex", "1")).toBe(true);
   });
 
-  it("makes M and S 24 by 24 px or more", () => {
-    expect(declares(".track-mix .track-switch", "min-width", "24px")).toBe(true);
-    expect(declares(".track-mix .track-switch", "min-height", "24px")).toBe(true);
+  it("makes M and S, on the name's line, 24 by 24 px or more", () => {
+    expect(declares(".track-head .track-switch", "min-width", "24px")).toBe(true);
+    expect(declares(".track-head .track-switch", "min-height", "24px")).toBe(true);
+  });
+
+  it("draws the pan and send knobs 22 px across and the icon switches 20 px across and 24 px high", () => {
+    expect(declares(".knob", "width", "22px")).toBe(true);
+    expect(declares(".knob", "height", "22px")).toBe(true);
+    expect(declares(".track-switches .track-icon-switch", "min-width", "20px")).toBe(true);
+    expect(declares(".track-switches .track-switch", "min-height", "24px")).toBe(true);
+    expect(declares(".track-icon-switch svg", "width", "14px")).toBe(true);
+  });
+
+  it("names a knob with a short label beside it, in the sliders' quiet colour", () => {
+    expect(declares(".knob-label", "color", "var\\(--text-muted\\)")).toBe(true);
   });
 
   it("draws the switches for other tracks' notes small, on one line each, sized to their words", () => {

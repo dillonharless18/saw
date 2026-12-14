@@ -5,6 +5,7 @@ import type { TickRange } from "./pianoRoll/geometry";
 import { barOf } from "./pianoRoll/noteText";
 import { quotedName } from "./quotedName";
 import { clickAskedInWords, type ClickAsked } from "./settings/click";
+import { trackHeadsAskedInWords, type TrackHeadsAsked } from "./trackHeads";
 
 export interface Bars {
   startBar: number;
@@ -63,6 +64,9 @@ export interface ViewChangeSelecting<Select> {
   clickVolume: number | LeftAsItIs;
   clickPitch: number | LeftAsItIs;
   clickLength: number | LeftAsItIs;
+  panKnobs: boolean | LeftAsItIs;
+  sendKnobs: boolean | LeftAsItIs;
+  behindSwitches: boolean | LeftAsItIs;
 }
 
 export type ViewChange = ViewChangeSelecting<PitchesInBars | ClipAtBar | NamedNotes>;
@@ -88,6 +92,9 @@ export const NO_VIEW_CHANGE: ViewChange = {
   clickVolume: null,
   clickPitch: null,
   clickLength: null,
+  panKnobs: null,
+  sendKnobs: null,
+  behindSwitches: null,
 };
 
 type NothingToDo = null;
@@ -109,6 +116,7 @@ export interface ViewPlan {
   clipsShown: boolean | NothingToDo;
   soundMenus: boolean | NothingToDo;
   click: ClickAsked | NothingToDo;
+  trackHeads: TrackHeadsAsked | NothingToDo;
   settings: { trackId: TrackId; setting: TrackSetting }[];
   done: LineForClaude[];
 }
@@ -158,6 +166,7 @@ const EMPTY_PLAN: ViewPlan = {
   clipsShown: null,
   soundMenus: null,
   click: null,
+  trackHeads: null,
   settings: [],
   done: [],
 };
@@ -415,6 +424,12 @@ function clickPart({ clickVolume, clickPitch, clickLength }: ViewToPlan): PlanPa
   return told === null ? NOTHING_TO_DO : { click, done: [told] };
 }
 
+function trackHeadsPart({ panKnobs, sendKnobs, behindSwitches }: ViewToPlan): PlanPart {
+  const trackHeads: TrackHeadsAsked = { pan: panKnobs, send: sendKnobs, notesBehind: behindSwitches };
+  const told = trackHeadsAskedInWords(trackHeads);
+  return told === null ? NOTHING_TO_DO : { trackHeads, done: [told] };
+}
+
 type BehindSwitch = "shownOnOthers" | "showsOthers";
 
 const SWITCH_WORDS: Record<BehindSwitch, (name: string, on: boolean) => string> = {
@@ -463,6 +478,7 @@ export function planView(
     projectSwitchPart("clipsShown", change.clipsShown),
     projectSwitchPart("soundMenus", change.soundMenus),
     clickPart(change),
+    trackHeadsPart(change),
   ]);
   if (plan.done.length === 0) throw new Error("nothing was changed: nothing was asked for.");
   return plan;

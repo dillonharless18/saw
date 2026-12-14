@@ -1,6 +1,7 @@
 import type { AiAppsView, FileMenuItem, LevelView, NoteView, PluginsView, ProjectView, ProposalPart, ProposedNote, TrackView } from "../bridge";
 import type { ToolCall } from "../model/provider";
 import type { SettingsPane } from "../settings/settingsPanes";
+import type { TrackHeads } from "../trackHeads";
 import { clipOverBars, emptyProject, NO_AI_APPS, track } from "../testing/fakeBridge";
 import { asks, says, stalls, type Script } from "../testing/scriptedProvider";
 
@@ -10,7 +11,8 @@ export type Opening =
   | { type: "fileMenu"; item: FileMenuItem }
   | { type: "settings"; pane: SettingsPane }
   | { type: "soundSettings"; track: string }
-  | { type: "levels"; levels: LevelView[] };
+  | { type: "levels"; levels: LevelView[] }
+  | { type: "trackHeads"; heads: TrackHeads };
 
 export interface Scene {
   name: string;
@@ -280,6 +282,10 @@ const SCENES: Record<string, () => Scene> = {
       opening: { type: "levels", levels: PLAYING_LEVELS },
     }),
   folded: () => sceneOf("folded", song(KEYS, { tracks: DRUMS_BASS_AND_PAD_FOLDED })),
+  "bare-heads": () =>
+    sceneOf("bare-heads", song(KEYS, { tracks: MIXED_TRACKS, masterVolume: 85, reverbSize: 70, reverbMix: 35 }), {
+      opening: { type: "trackHeads", heads: { pan: false, send: false, notesBehind: false } },
+    }),
 };
 
 export const SCENE_NAMES: readonly string[] = Object.keys(SCENES);

@@ -19,7 +19,8 @@ import { MasterRow, type MasterRowProps } from "./MasterRow";
 import { ReverbRow, type ReverbRowProps } from "./ReverbRow";
 import { HARD_SIDE, PAN_CENTRE, panInWords } from "./pan";
 import { MOST_SENT, NOTHING_SENT } from "./reverbSend";
-import { Slider } from "./Slider";
+import { Knob } from "./Knob";
+import type { TrackHeads } from "./trackHeads";
 import type { TrackSliders } from "./trackSliders";
 import { MOST_GLIDE_MS } from "./model/toolRequests";
 import { clickGivingKeysBack, choiceGivingKeysBack } from "./givingKeysBack";
@@ -39,6 +40,7 @@ export interface TrackListProps {
   othersShown: boolean;
   clipsShown: boolean;
   soundMenus: boolean;
+  trackHeads: TrackHeads;
   restVolume: number;
   playheadTick: Tick;
   levels: readonly LevelView[];
@@ -80,6 +82,7 @@ const isSpaceTap = (event: React.KeyboardEvent) => event.key === " " && !event.r
 
 interface SwitchProps {
   label: string;
+  glyph?: React.ReactNode;
   owner?: string;
   fullName?: string;
   on: boolean;
@@ -95,18 +98,21 @@ const flipsOnASpaceTap = (onFlip: () => void) => (event: React.KeyboardEvent) =>
   onFlip();
 };
 
-function Switch({ label, owner, fullName, on, title, overruled = false, onFlip }: SwitchProps) {
+const switchClass = (overruled: boolean, glyph: React.ReactNode) =>
+  ["quiet track-switch", glyph !== undefined && "track-icon-switch", overruled && "is-overruled"].filter(Boolean).join(" ");
+
+function Switch({ label, glyph, owner, fullName, on, title, overruled = false, onFlip }: SwitchProps) {
   return (
     <button
       type="button"
-      className={overruled ? "quiet track-switch is-overruled" : "quiet track-switch"}
+      className={switchClass(overruled, glyph)}
       aria-pressed={on}
       aria-label={fullName ?? (owner ? `${owner}: ${label.toLowerCase()}` : undefined)}
       title={overruled ? `${title} (No effect while \u201cShow other tracks\u201d is off.)` : title}
       onClick={clickGivingKeysBack(onFlip)}
       onKeyDown={flipsOnASpaceTap(onFlip)}
     >
-      {label}
+      {glyph ?? label}
     </button>
   );
 }
@@ -268,15 +274,39 @@ function FoldArrow({ track, onFold }: FoldArrowProps) {
   );
 }
 
-type TrackNameLineProps = TrackNameProps & Pick<TrackBlockProps, "isProposed" | "onGrab"> & Pick<FoldArrowProps, "onFold">;
+type TrackNameLineProps = TrackNameProps &
+  Pick<TrackBlockProps, "isProposed" | "onGrab"> &
+  Pick<FoldArrowProps, "onFold"> & { onTrackSetting: TrackListProps["onTrackSetting"] };
 
-function TrackNameLine({ isProposed, onFold, onGrab, ...naming }: TrackNameLineProps) {
+function TrackNameLine({ isProposed, onFold, onGrab, onTrackSetting, ...naming }: TrackNameLineProps) {
   return (
     <div className="track-head" onMouseDown={naming.isRenaming ? undefined : onGrab}>
       <FoldArrow track={naming.track} onFold={onFold} />
       <TrackName {...naming} />
       {isProposed && <ProposedMark track={naming.track} />}
+      <MuteAndSolo track={naming.track} onTrackSetting={onTrackSetting} />
     </div>
+  );
+}
+
+function MuteAndSolo({ track, onTrackSetting }: Pick<TrackMixProps, "track" | "onTrackSetting">) {
+  return (
+    <>
+      <Switch
+        label="M"
+        fullName={`${track.name}: mute`}
+        on={track.muted}
+        title={muteTitle(track)}
+        onFlip={() => onTrackSetting(track.id, { type: "muted", on: !track.muted })}
+      />
+      <Switch
+        label="S"
+        fullName={`${track.name}: solo`}
+        on={track.soloed}
+        title={soloTitle(track)}
+        onFlip={() => onTrackSetting(track.id, { type: "soloed", on: !track.soloed })}
+      />
+    </>
   );
 }
 
@@ -290,11 +320,11 @@ function TrackSoundLines({ track, sounds, plugins, soundMenus, onSound, onGlide,
     <>
       <div className="track-menus">
         <TrackSound track={track} sounds={sounds} plugins={plugins} soundMenus={soundMenus} onSound={onSound} onOpenPlugin={onOpenPlugin} onOpenSound={onOpenSound} />
+        {showsChange(soundLineOf(track, soundMenus)) && <ChangeSound track={track} sounds={sounds} plugins={plugins} onSound={onSound} />}
         <EffectsMenu track={track} plugins={plugins} onEffect={effectActions.onEffect} />
       </div>
       {soundMenus && <TrackPlugin track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} />}
       {soundMenus && editsSoundSettings(track) && <EditSound track={track} sounds={sounds} onOpenSound={onOpenSound} />}
-      <ChangeLine track={track} sounds={sounds} plugins={plugins} soundMenus={soundMenus} onSound={onSound} />
       <EffectsList track={track} plugins={plugins} effectActions={effectActions} />
       {playsOneNoteAtATime(track, sounds) && <GlideField track={track} onGlide={onGlide} />}
     </>
@@ -327,15 +357,6 @@ function TrackSound({ track, sounds, plugins, soundMenus, onSound, onOpenPlugin,
     case "soundName":
       return <SoundByName track={track} sounds={sounds} onOpenSound={onOpenSound} />;
   }
-}
-
-function ChangeLine({ track, sounds, plugins, soundMenus, onSound }: SoundPickerProps & Pick<TrackBlockProps, "soundMenus">) {
-  if (!showsChange(soundLineOf(track, soundMenus))) return null;
-  return (
-    <div className="track-plugin-row">
-      <ChangeSound track={track} sounds={sounds} plugins={plugins} onSound={onSound} />
-    </div>
-  );
 }
 
 const WHOLE_MS = /^\d+$/;
@@ -470,22 +491,27 @@ function ClipsOverview({ track, lengthTicks, ticksPerBar, selectedClip, onShowCl
 const setByCurve = ({ byCurve }: Followed, track: TrackView, setting: string) =>
   byCurve ? curveSetsIt(`${track.name}\u2019s ${setting}`) : undefined;
 
-type MixControlProps = Pick<TrackMixProps, "track" | "playheadTick" | "sliders">;
+interface MixControlProps {
+  track: TrackView;
+  playheadTick: Tick;
+  sliders: TrackSliders;
+}
 
 function PanControl({ track, playheadTick, sliders }: MixControlProps) {
   const pan = followed(track.pan, track.panCurve, playheadTick);
   return (
     <div className="track-pan">
-      <Slider
+      <Knob
         name={`${track.name}: pan`}
         label="Pan"
+        arc="fromCentre"
         min={-HARD_SIDE}
         max={HARD_SIDE}
         rest={PAN_CENTRE}
         value={pan.value}
         setBy={setByCurve(pan, track, "pan")}
         readout={panInWords}
-        title={(readout) => `${track.name}\u2019s pan: ${readout}. Option-click to centre it.`}
+        title={(readout) => `${track.name}\u2019s pan: ${readout}. Drag up or down, or Option-click to centre it.`}
         onChange={(pan) => sliders.onPan(track.id, pan)}
         onDragStart={sliders.onDragStart}
         onDragEnd={sliders.onDragEnd}
@@ -498,16 +524,17 @@ function SendControl({ track, playheadTick, sliders }: MixControlProps) {
   const send = followed(track.reverbSend, track.reverbSendCurve, playheadTick);
   return (
     <div className="track-send">
-      <Slider
+      <Knob
         name={`${track.name}: reverb send`}
         label="Send"
+        arc="fromStart"
         min={NOTHING_SENT}
         max={MOST_SENT}
         rest={NOTHING_SENT}
         value={send.value}
         setBy={setByCurve(send, track, "reverb send")}
         readout={String}
-        title={(readout) => `${track.name}\u2019s reverb send: ${readout}. Option-click to send nothing.`}
+        title={(readout) => `${track.name}\u2019s reverb send: ${readout}. Drag up or down, or Option-click to send nothing.`}
         onChange={(send) => sliders.onSend(track.id, send)}
         onDragStart={sliders.onDragStart}
         onDragEnd={sliders.onDragEnd}
@@ -522,11 +549,10 @@ interface TrackMixProps {
   restVolume: number;
   playheadTick: Tick;
   onTrackSetting: TrackListProps["onTrackSetting"];
-  sliders: TrackSliders;
+  tools: React.ReactNode;
 }
 
-function TrackMix({ track, heard, restVolume, playheadTick, onTrackSetting, sliders }: TrackMixProps) {
-  const { folded } = track;
+function TrackMix({ track, heard, restVolume, playheadTick, onTrackSetting, tools }: TrackMixProps) {
   const volume = followed(track.volume, track.volumeCurve, playheadTick);
   return (
     <div className="track-mix" role="group" aria-label={`${track.name}: mix`}>
@@ -542,22 +568,7 @@ function TrackMix({ track, heard, restVolume, playheadTick, onTrackSetting, slid
         />
         <LevelMeter name={track.name} heard={heard} />
       </div>
-      <Switch
-        label="M"
-        fullName={`${track.name}: mute`}
-        on={track.muted}
-        title={muteTitle(track)}
-        onFlip={() => onTrackSetting(track.id, { type: "muted", on: !track.muted })}
-      />
-      {!folded && <PanControl track={track} playheadTick={playheadTick} sliders={sliders} />}
-      <Switch
-        label="S"
-        fullName={`${track.name}: solo`}
-        on={track.soloed}
-        title={soloTitle(track)}
-        onFlip={() => onTrackSetting(track.id, { type: "soloed", on: !track.soloed })}
-      />
-      {!folded && <SendControl track={track} playheadTick={playheadTick} sliders={sliders} />}
+      {tools}
     </div>
   );
 }
@@ -573,6 +584,7 @@ function BehindSwitches({ track, allShown, onTrackSetting }: BehindSwitchesProps
     <div className="track-switches" role="group" aria-label={`${track.name}: other tracks\u2019 notes`}>
       <Switch
         label="On others"
+        glyph={<OnOthersGlyph />}
         owner={track.name}
         on={track.shownOnOthers}
         overruled={!allShown}
@@ -581,6 +593,7 @@ function BehindSwitches({ track, allShown, onTrackSetting }: BehindSwitchesProps
       />
       <Switch
         label="Others here"
+        glyph={<OthersHereGlyph />}
         owner={track.name}
         on={track.showsOthers}
         overruled={!allShown}
@@ -588,6 +601,24 @@ function BehindSwitches({ track, allShown, onTrackSetting }: BehindSwitchesProps
         onFlip={() => onTrackSetting(track.id, { type: "showsOthers", on: !track.showsOthers })}
       />
     </div>
+  );
+}
+
+function OnOthersGlyph() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2 4.5h5M2 8h3.5M2 11.5h5" />
+      <rect x="9.5" y="3" width="5" height="10" rx="1" strokeDasharray="2 1.5" />
+    </svg>
+  );
+}
+
+function OthersHereGlyph() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="1.5" y="3" width="5" height="10" rx="1" strokeDasharray="2 1.5" />
+      <path d="M9 4.5h5M10.5 8H14M9 11.5h5" />
+    </svg>
   );
 }
 
@@ -645,24 +676,21 @@ function RowTools({ name, several, onDuplicate, onDelete }: RowToolsProps) {
 }
 
 type TrackToolsLineProps = BehindSwitchesProps &
-  Pick<TrackBlockProps, "isRenaming"> & {
+  MixControlProps & {
     several: boolean;
-    onDuplicate(trackId: number): void;
-    onDelete(trackId: number): void;
+    trackHeads: TrackHeads;
+    tools: React.ReactNode;
   };
 
-function TrackToolsLine({ track, several, allShown, isRenaming, onTrackSetting, onDuplicate, onDelete }: TrackToolsLineProps) {
+const holdsMoreThanTools = ({ pan, send, notesBehind }: TrackHeads, several: boolean) => pan || send || (several && notesBehind);
+
+function TrackToolsLine({ track, playheadTick, sliders, several, trackHeads, allShown, onTrackSetting, tools }: TrackToolsLineProps) {
   return (
     <div className="track-tools">
-      {several && <BehindSwitches track={track} allShown={allShown} onTrackSetting={onTrackSetting} />}
-      {!isRenaming && (
-        <RowTools
-          name={track.name}
-          several={several}
-          onDuplicate={() => onDuplicate(track.id)}
-          onDelete={() => onDelete(track.id)}
-        />
-      )}
+      {trackHeads.pan && <PanControl track={track} playheadTick={playheadTick} sliders={sliders} />}
+      {trackHeads.send && <SendControl track={track} playheadTick={playheadTick} sliders={sliders} />}
+      {several && trackHeads.notesBehind && <BehindSwitches track={track} allShown={allShown} onTrackSetting={onTrackSetting} />}
+      {tools}
     </div>
   );
 }
@@ -670,7 +698,7 @@ function TrackToolsLine({ track, several, allShown, isRenaming, onTrackSetting, 
 interface TrackRowProps
   extends Pick<
       TrackListProps,
-      "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onGlide" | "onOpenPlugin" | "onOpenSound" | "effectActions" | "onTrackSetting" | "sliders" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip" | "clipsShown" | "soundMenus"
+      "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onGlide" | "onOpenPlugin" | "onOpenSound" | "effectActions" | "onTrackSetting" | "sliders" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip" | "clipsShown" | "soundMenus" | "trackHeads"
     >,
     Pick<TrackBlockProps, "track" | "isShown" | "isProposed" | "isRenaming" | "onStep" | "onGrab" | "onStartRename" | "onRenamed"> {
   heard: LevelView | undefined;
@@ -709,6 +737,7 @@ function TrackRow({
   selectedClip,
   onShowClip,
   clipsShown,
+  trackHeads,
   isShown,
   isProposed,
   onRenamed,
@@ -716,6 +745,10 @@ function TrackRow({
   ...sounding
 }: TrackRowProps) {
   const { folded } = track;
+  const toolsLineShown = !folded && holdsMoreThanTools(trackHeads, several);
+  const tools = !isRenaming && (
+    <RowTools name={track.name} several={several} onDuplicate={() => onDuplicate(track.id)} onDelete={() => onDelete(track.id)} />
+  );
   return (
     <li className={rowClass(folded, isMoving, dropLine)}>
       <TrackNameLine
@@ -731,6 +764,7 @@ function TrackRow({
         onRenamed={onRenamed}
         onRename={onRename}
         onFold={() => onTrackSetting(track.id, { type: "folded", on: !folded })}
+        onTrackSetting={onTrackSetting}
       />
       {!folded && <TrackSoundLines track={track} {...sounding} />}
       {clipsShown && !folded && (
@@ -742,16 +776,24 @@ function TrackRow({
           onShowClip={(clip) => onShowClip(track.id, clip)}
         />
       )}
-      <TrackMix track={track} heard={heard} restVolume={restVolume} playheadTick={playheadTick} onTrackSetting={onTrackSetting} sliders={sliders} />
-      {!folded && (
+      <TrackMix
+        track={track}
+        heard={heard}
+        restVolume={restVolume}
+        playheadTick={playheadTick}
+        onTrackSetting={onTrackSetting}
+        tools={!folded && !toolsLineShown && tools}
+      />
+      {toolsLineShown && (
         <TrackToolsLine
           track={track}
+          playheadTick={playheadTick}
+          sliders={sliders}
           several={several}
+          trackHeads={trackHeads}
           allShown={allShown}
-          isRenaming={isRenaming}
           onTrackSetting={onTrackSetting}
-          onDuplicate={onDuplicate}
-          onDelete={onDelete}
+          tools={tools}
         />
       )}
     </li>
@@ -803,6 +845,7 @@ export function TrackList({
   othersShown,
   clipsShown,
   soundMenus,
+  trackHeads,
   restVolume,
   playheadTick,
   levels,
@@ -866,6 +909,7 @@ export function TrackList({
             allShown={othersShown}
             clipsShown={clipsShown}
             soundMenus={soundMenus}
+            trackHeads={trackHeads}
             restVolume={restVolume}
             playheadTick={playheadTick}
             sounds={sounds}

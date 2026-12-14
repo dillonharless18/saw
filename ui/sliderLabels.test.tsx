@@ -21,25 +21,26 @@ const trackList = () => screen.getByRole("navigation", { name: "Tracks" });
 const slider = (name: string) => within(trackList()).getByRole("slider", { name });
 const labelShownBeside = (name: string) =>
   slider(name).closest(".labelled-slider")?.querySelector(".slider-label")?.textContent ?? null;
+const labelBesideKnob = (name: string) => slider(name).closest(".labelled-knob")?.querySelector(".knob-label")?.textContent ?? null;
 
 describe("each slider shows a short label beside it", () => {
-  it.each(["Synth", "Snare"])("%s's row shows Vol, Pan and Send, each beside its own slider", async (name) => {
+  it.each(["Synth", "Snare"])("%s's row shows Vol beside its slider, and Pan and Send beside their knobs", async (name) => {
     await renderApp();
 
     expect(labelShownBeside(`${name}: volume`)).toBe("Vol");
-    expect(labelShownBeside(`${name}: pan`)).toBe("Pan");
-    expect(labelShownBeside(`${name}: reverb send`)).toBe("Send");
+    expect(labelBesideKnob(`${name}: pan`)).toBe("Pan");
+    expect(labelBesideKnob(`${name}: reverb send`)).toBe("Send");
   });
 
-  it("keeps the track sliders' accessible names and hover text as they were", async () => {
+  it("keeps the track sliders' accessible names, and says on the knobs' hover text that they turn by dragging up or down", async () => {
     await renderApp();
 
     expect(slider("Synth: volume").getAttribute("title")).toBe(
       "Synth’s volume: all the way up is as written. Option-click to put it back there.",
     );
-    expect(slider("Synth: pan").getAttribute("title")).toBe("Synth’s pan: L30. Option-click to centre it.");
+    expect(slider("Synth: pan").getAttribute("title")).toBe("Synth’s pan: L30. Drag up or down, or Option-click to centre it.");
     expect(slider("Synth: reverb send").getAttribute("title")).toBe(
-      "Synth’s reverb send: 40. Option-click to send nothing.",
+      "Synth’s reverb send: 40. Drag up or down, or Option-click to send nothing.",
     );
   });
 

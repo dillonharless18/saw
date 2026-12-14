@@ -19,6 +19,7 @@ const NOTHING_ASKED: ViewPlan = {
   clipsShown: null,
   soundMenus: null,
   click: null,
+  trackHeads: null,
   settings: [],
   done: [],
 };

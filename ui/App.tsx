@@ -66,6 +66,8 @@ import { askedToLeave, leavingRequest, type LeavingRequest } from "./leavingRequ
 import { onceDrawn } from "./onceDrawn";
 import { settingsCallsFor } from "./settingsCalls";
 import { clickAfter } from "./settings/click";
+import { trackHeadsAfter } from "./trackHeads";
+import { useTrackHeads } from "./useTrackHeads";
 import { DiscardProposalDialog } from "./DiscardProposalDialog";
 import { useAskingSwitch } from "./useAskingSwitch";
 import { useDiscardQuestion } from "./useDiscardQuestion";
@@ -1055,6 +1057,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [showAtOnce, requestView, pickAtOnce],
   );
 
+  const trackHeads = useTrackHeads(bridge);
+
   const changeView = useCallback(
     async (change: ViewChange): Promise<ViewChanged> => {
       const { whole: now, shownTrack, onScreen } = latest.current;
@@ -1073,6 +1077,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           await bridge.setClickSound(clickAfter(await bridge.clickSound(), plan.click));
         } catch (error) {
           throw new Error(`the metronome's click was not changed: ${messageOf(error)}`);
+        }
+      }
+      if (plan.trackHeads !== null) {
+        try {
+          await bridge.setTrackHeads(trackHeadsAfter(await bridge.trackHeads(), plan.trackHeads));
+        } catch (error) {
+          throw new Error(`the track heads were not changed: ${messageOf(error)}`);
         }
       }
       showPlannedView(plan);
@@ -1479,6 +1490,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               othersShown={whole.othersShown}
               clipsShown={whole.clipsShown}
               soundMenus={whole.soundMenus}
+              trackHeads={trackHeads}
               restVolume={whole.restVolume}
               sounds={whole.sounds}
               plugins={plugins}

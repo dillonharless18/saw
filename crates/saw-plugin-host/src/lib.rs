@@ -1,5 +1,6 @@
 #[cfg(target_os = "macos")]
 pub mod app;
+pub mod assigning;
 #[cfg(target_os = "macos")]
 pub mod audio_unit;
 pub mod controls;

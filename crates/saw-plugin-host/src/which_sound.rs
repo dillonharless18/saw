@@ -282,7 +282,7 @@ fn shown(piece: &str) -> String {
     format!("\"{cut}{more}\"")
 }
 
-fn quoted_list(pieces: &[String]) -> String {
+pub(crate) fn quoted_list(pieces: &[String]) -> String {
     if pieces.is_empty() {
         return "none".to_string();
     }
@@ -291,7 +291,7 @@ fn quoted_list(pieces: &[String]) -> String {
     if more > 0 { format!("{} and {more} more", listed.join(", ")) } else { listed.join(", ") }
 }
 
-fn lines(text: &mut String, shown_lines: impl ExactSizeIterator<Item = String>) {
+pub(crate) fn lines(text: &mut String, shown_lines: impl ExactSizeIterator<Item = String>) {
     let count = shown_lines.len();
     for line in shown_lines.take(SHOWN_AT_MOST) {
         let _writing_to_a_string_cannot_fail = writeln!(text, "    {line}");

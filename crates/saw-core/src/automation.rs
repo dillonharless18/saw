@@ -61,6 +61,7 @@ pub enum CurveEdit {
     Delete { tick: u64, which: Which },
     MoveSeveral { points: Vec<(u64, Which)>, by_ticks: i64, by_value: f32 },
     DeleteSeveral { points: Vec<(u64, Which)> },
+    Bend { tick: u64, which: Which, bend: f32 },
     Clear,
     Write { points: Vec<AutomationPoint> },
     Restore { points: Vec<AutomationPoint> },
@@ -70,6 +71,19 @@ pub enum CurveEdit {
 pub struct AutomationPoint {
     pub tick: u64,
     pub value: f32,
+    pub bend: f32,
+}
+
+pub const STRAIGHT: f32 = 0.0;
+
+pub const BEND_RANGE: RangeInclusive<f32> = -1.0..=1.0;
+
+const STEEPEST_POWER_OF_TWO: f64 = 3.0;
+
+impl AutomationPoint {
+    pub const fn straight(tick: u64, value: f32) -> AutomationPoint {
+        AutomationPoint { tick, value, bend: STRAIGHT }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -85,6 +99,9 @@ pub enum CurveRefusal {
     BeforeTheStart,
     ThreeAtOnce { tick: u64 },
     NoPointAt { tick: u64, which: Which },
+    NoRampAfter { tick: u64 },
+    BendNotANumber,
+    BendOutOfRange { tick: u64 },
     OutOfOrder { tick: u64 },
     TooManyPoints,
 }
@@ -104,6 +121,11 @@ impl std::fmt::Display for CurveRefusal {
             CurveRefusal::ThreeAtOnce { tick } => write!(f, "tick {tick} already holds two points, the most one moment can hold"),
             CurveRefusal::NoPointAt { tick, which: Which::First } => write!(f, "there is no point at tick {tick}"),
             CurveRefusal::NoPointAt { tick, which: Which::Second } => write!(f, "there is no second point at tick {tick}"),
+            CurveRefusal::NoRampAfter { tick } => write!(f, "no ramp leaves the point at tick {tick}"),
+            CurveRefusal::BendNotANumber => f.write_str("a ramp's bend must be a number"),
+            CurveRefusal::BendOutOfRange { tick } => {
+                write!(f, "the ramp leaving tick {tick} bends past {} to {}", BEND_RANGE.start(), BEND_RANGE.end())
+            }
             CurveRefusal::OutOfOrder { tick } => write!(f, "the point at tick {tick} is before the one before it"),
             CurveRefusal::TooManyPoints => write!(f, "a curve holds at most {MAX_AUTOMATION_POINTS} points"),
         }
@@ -152,19 +174,22 @@ impl Curve {
 
     pub fn edited(&self, edit: CurveEdit, of: Automated) -> Result<Curve, CurveRefusal> {
         match edit {
-            CurveEdit::Add { tick, value } => self.with_point_added(AutomationPoint { tick, value }, Arriving::Last, of),
+            CurveEdit::Add { tick, value } => self.with_point_added(AutomationPoint::straight(tick, value), Arriving::Last, of),
             CurveEdit::Move { from_tick, from_which, tick, value } => {
                 let arriving = Arriving::when_moved(from_tick, from_which, tick);
-                self.without_point(from_tick, from_which)?.with_point_added(AutomationPoint { tick, value }, arriving, of)
+                let bend = self.point_at(from_tick, from_which)?.bend;
+                self.without_point(from_tick, from_which)?.with_point_added(AutomationPoint { tick, value, bend }, arriving, of)
             }
             CurveEdit::MoveOnto { from_tick, from_which, onto_tick, onto_which, value } => {
                 let arriving = Arriving::when_moved(from_tick, from_which, onto_tick);
+                let bend = self.point_at(from_tick, from_which)?.bend;
                 self.without_points(&[(from_tick, from_which), (onto_tick, onto_which)])?
-                    .with_point_added(AutomationPoint { tick: onto_tick, value }, arriving, of)
+                    .with_point_added(AutomationPoint { tick: onto_tick, value, bend }, arriving, of)
             }
             CurveEdit::Delete { tick, which } => self.without_point(tick, which),
             CurveEdit::MoveSeveral { points, by_ticks, by_value } => self.with_points_moved(&points, by_ticks, by_value, of),
             CurveEdit::DeleteSeveral { points } => self.without_points(&points),
+            CurveEdit::Bend { tick, which, bend } => self.with_bend(tick, which, bend),
             CurveEdit::Clear => Ok(Curve::EMPTY),
             CurveEdit::Write { points } => self.written_over(Curve::checked(points, of)?, of),
             CurveEdit::Restore { points } => Curve::checked(points, of),
@@ -194,6 +219,23 @@ impl Curve {
             .collect::<Result<Vec<_>, CurveRefusal>>()?;
         points.sort_by_key(|&(point, arrival)| (point.tick, arrival));
         Curve::checked(points.into_iter().map(|(point, _)| point).collect(), of)
+    }
+
+    fn with_bend(&self, tick: u64, which: Which, bend: f32) -> Result<Curve, CurveRefusal> {
+        if bend.is_nan() {
+            return Err(CurveRefusal::BendNotANumber);
+        }
+        let place = self.place_of(tick, which)?;
+        if !self.points.get(place + 1).is_some_and(|next| next.tick > tick) {
+            return Err(CurveRefusal::NoRampAfter { tick });
+        }
+        let mut points = self.points.clone();
+        points[place].bend = bend.clamp(*BEND_RANGE.start(), *BEND_RANGE.end());
+        Ok(Curve { points })
+    }
+
+    fn point_at(&self, tick: u64, which: Which) -> Result<AutomationPoint, CurveRefusal> {
+        Ok(self.points[self.place_of(tick, which)?])
     }
 
     fn with_point_added(&self, point: AutomationPoint, arriving: Arriving, of: Automated) -> Result<Curve, CurveRefusal> {
@@ -280,15 +322,25 @@ impl Arrival {
 
 fn moved_by(point: AutomationPoint, by_ticks: i64, by_value: f32, of: Automated) -> Result<AutomationPoint, CurveRefusal> {
     let tick = point.tick.checked_add_signed(by_ticks).ok_or(CurveRefusal::BeforeTheStart)?;
-    held_to(AutomationPoint { tick, value: point.value + by_value }, of)
+    held_to(AutomationPoint { tick, value: point.value + by_value, ..point }, of)
 }
 
 fn ramped(from: AutomationPoint, to: AutomationPoint, tick: u64) -> f32 {
-    ramp_value(from.value, to.value, (tick - from.tick) as f64 / (to.tick - from.tick) as f64)
+    ramp_value(from.value, to.value, from.bend, (tick - from.tick) as f64 / (to.tick - from.tick) as f64)
 }
 
-pub fn ramp_value(from: f32, to: f32, along: f64) -> f32 {
-    (f64::from(from) + (f64::from(to) - f64::from(from)) * along) as f32
+pub fn ramp_value(from: f32, to: f32, bend: f32, along: f64) -> f32 {
+    let (from, to) = (f64::from(from), f64::from(to));
+    (from + (to - from) * bent(along, bend, to > from)) as f32
+}
+
+fn bent(along: f64, bend: f32, rising: bool) -> f64 {
+    if bend == STRAIGHT {
+        return along;
+    }
+    let power = (STEEPEST_POWER_OF_TWO * f64::from(bend.abs())).exp2();
+    let fast_start = (bend > STRAIGHT) == rising;
+    if fast_start { 1.0 - (1.0 - along).powf(power) } else { along.powf(power) }
 }
 
 fn check_tick(tick: u64) -> Result<(), CurveRefusal> {
@@ -308,6 +360,12 @@ fn check_placeable(point: AutomationPoint) -> Result<(), CurveRefusal> {
 
 fn check_point(point: AutomationPoint, of: Automated) -> Result<(), CurveRefusal> {
     check_placeable(point)?;
+    if point.bend.is_nan() {
+        return Err(CurveRefusal::BendNotANumber);
+    }
+    if !BEND_RANGE.contains(&point.bend) {
+        return Err(CurveRefusal::BendOutOfRange { tick: point.tick });
+    }
     if !of.range().contains(&point.value) {
         return Err(CurveRefusal::OutOfRange { tick: point.tick, of });
     }

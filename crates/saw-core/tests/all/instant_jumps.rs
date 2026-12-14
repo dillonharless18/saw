@@ -8,7 +8,7 @@ const BAR_5: u64 = 4 * BAR;
 const MASTER: Automated = Automated::MasterVolume;
 
 fn checked(points: &[(u64, f32)]) -> Result<Curve, CurveRefusal> {
-    Curve::checked(points.iter().map(|&(tick, value)| AutomationPoint { tick, value }).collect(), MASTER)
+    Curve::checked(points.iter().map(|&(tick, value)| AutomationPoint::straight(tick, value)).collect(), MASTER)
 }
 
 fn a_jump_from_0_to_100_at_bar_5() -> Curve {

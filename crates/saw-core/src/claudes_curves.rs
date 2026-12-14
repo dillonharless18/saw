@@ -122,7 +122,7 @@ pub fn curve_edit_asked(setting: CurveSetting, points: &[BarPoint], ticks_per_ba
         if !range.contains(&point.value) {
             return Err(CurveAskRefusal::OutOfRange { setting, bar: point.bar, value: point.value });
         }
-        Ok(AutomationPoint { tick: u64::from(point.bar - 1) * ticks_per_bar, value: setting.value_of(point.value) })
+        Ok(AutomationPoint::straight(u64::from(point.bar - 1) * ticks_per_bar, setting.value_of(point.value)))
     });
     Ok(CurveEdit::Write { points: points.collect::<Result<_, _>>()? })
 }

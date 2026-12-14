@@ -7,7 +7,7 @@ const BAR: u64 = 3840;
 const ANY_VOLUME: Automated = Automated::Volume(TrackId(1));
 
 fn point(tick: u64, value: f32) -> AutomationPoint {
-    AutomationPoint { tick, value }
+    AutomationPoint::straight(tick, value)
 }
 
 fn curve(points: &[(u64, f32)]) -> Curve {

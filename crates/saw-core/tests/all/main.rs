@@ -10,6 +10,7 @@ mod audio_times_through;
 mod audio_tracks;
 mod automation;
 mod automation_saved;
+mod bent_ramps;
 mod bring_back;
 mod claude_around_repeats;
 mod claudes_curves;

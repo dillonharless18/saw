@@ -15,7 +15,7 @@ use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
 use crate::reverb_settings::ReverbSettings;
 use crate::{
-    Automated, AutomationPoint, Curve, CurveRefusal, TrackAutomation,
+    Automated, AutomationPoint, Curve, CurveRefusal, STRAIGHT, TrackAutomation,
     AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
     HARD_SIDE, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, REVERB_AT_REST, RecordInput, ReverbPart, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackId, TrackKind, Wave,
 };
@@ -255,14 +255,20 @@ impl From<WaveFile> for Wave {
 struct PointFile {
     tick: u64,
     value: f32,
+    #[serde(default, skip_serializing_if = "is_straight")]
+    bend: f32,
+}
+
+fn is_straight(bend: &f32) -> bool {
+    *bend == STRAIGHT
 }
 
 fn points_file(curve: &Curve) -> Vec<PointFile> {
-    curve.points().iter().map(|point| PointFile { tick: point.tick, value: point.value }).collect()
+    curve.points().iter().map(|point| PointFile { tick: point.tick, value: point.value, bend: point.bend }).collect()
 }
 
 fn curve_from(points: &[PointFile], of: Automated) -> Result<Curve, CurveRefusal> {
-    Curve::checked(points.iter().map(|point| AutomationPoint { tick: point.tick, value: point.value }).collect(), of)
+    Curve::checked(points.iter().map(|point| AutomationPoint { tick: point.tick, value: point.value, bend: point.bend }).collect(), of)
 }
 
 #[derive(Serialize, Deserialize)]

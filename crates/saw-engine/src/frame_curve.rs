@@ -4,6 +4,7 @@ use saw_core::{Curve, ramp_value};
 struct FramePoint {
     frame: u64,
     value: f32,
+    bend: f32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -15,7 +16,7 @@ impl FrameCurve {
     pub const NONE: FrameCurve = FrameCurve { points: Vec::new() };
 
     pub fn of(curve: &Curve, frame_at: impl Fn(u64) -> u64) -> FrameCurve {
-        let points = curve.points().iter().map(|point| FramePoint { frame: frame_at(point.tick), value: point.value }).collect();
+        let points = curve.points().iter().map(|point| FramePoint { frame: frame_at(point.tick), value: point.value, bend: point.bend }).collect();
         FrameCurve { points }
     }
 
@@ -36,7 +37,7 @@ impl FrameCurve {
 }
 
 fn ramped(from: FramePoint, to: FramePoint, frame: u64) -> f32 {
-    ramp_value(from.value, to.value, (frame - from.frame) as f64 / (to.frame - from.frame) as f64)
+    ramp_value(from.value, to.value, from.bend, (frame - from.frame) as f64 / (to.frame - from.frame) as f64)
 }
 
 #[cfg(test)]
@@ -48,7 +49,7 @@ mod tests {
     const FRAMES_A_TICK: u64 = 25;
 
     fn curve(points: &[(u64, f32)]) -> FrameCurve {
-        let points = points.iter().map(|&(tick, value)| AutomationPoint { tick, value }).collect();
+        let points = points.iter().map(|&(tick, value)| AutomationPoint::straight(tick, value)).collect();
         let curve = Curve::checked(points, Automated::Volume(TrackId(1))).unwrap();
         FrameCurve::of(&curve, |tick| tick * FRAMES_A_TICK)
     }
@@ -80,10 +81,21 @@ mod tests {
     }
 
     #[test]
+    fn a_bent_ramp_matches_the_projects_own_value_at_every_tick() {
+        let of = Automated::Volume(TrackId(1));
+        let mut as_written = Curve::checked(vec![AutomationPoint::straight(0, 0.1), AutomationPoint::straight(40, 0.9)], of).unwrap();
+        as_written = as_written.edited(saw_core::CurveEdit::Bend { tick: 0, which: saw_core::Which::First, bend: 0.7 }, of).unwrap();
+        let in_frames = FrameCurve::of(&as_written, |tick| tick * FRAMES_A_TICK);
+        for tick in 0..=40 {
+            assert_eq!(in_frames.value_at(tick * FRAMES_A_TICK), as_written.value_at(tick));
+        }
+    }
+
+    #[test]
     fn a_curve_matches_the_projects_own_value_at_every_tick() {
         let points = [(0, 0.1), (3, 0.9), (7, 0.4)];
         let in_frames = curve(&points);
-        let as_written = Curve::checked(points.iter().map(|&(tick, value)| AutomationPoint { tick, value }).collect(), Automated::Volume(TrackId(1))).unwrap();
+        let as_written = Curve::checked(points.iter().map(|&(tick, value)| AutomationPoint::straight(tick, value)).collect(), Automated::Volume(TrackId(1))).unwrap();
         for tick in 0..10 {
             assert_eq!(in_frames.value_at(tick * FRAMES_A_TICK), as_written.value_at(tick));
         }

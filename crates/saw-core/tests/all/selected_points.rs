@@ -14,7 +14,7 @@ struct Song {
 
 fn a_song_with(points: &[(u64, f32)]) -> Song {
     let mut song = Song { session: Session::new(Project::empty(TimeSignature::new(4, 4))) };
-    let points = points.iter().map(|&(tick, value)| AutomationPoint { tick, value }).collect();
+    let points = points.iter().map(|&(tick, value)| AutomationPoint::straight(tick, value)).collect();
     song.session.edit(vec![Command::EditCurve { of: MASTER, edit: CurveEdit::Restore { points } }]).unwrap();
     song
 }
@@ -105,7 +105,7 @@ fn the_named_points_are_deleted_together_as_one_undo_step() {
 #[test]
 fn a_written_range_replaces_the_points_under_it_as_one_undo_step() {
     let mut song = a_song_with(&[(0, 10.0), (BAR, 20.0), (2 * BAR, 30.0), (4 * BAR, 40.0)]);
-    let pasted = vec![AutomationPoint { tick: BAR, value: 80.0 }, AutomationPoint { tick: 3 * BAR, value: 60.0 }];
+    let pasted = vec![AutomationPoint::straight(BAR, 80.0), AutomationPoint::straight(3 * BAR, 60.0)];
 
     let after = song.one_undo_step(CurveEdit::Write { points: pasted });
 

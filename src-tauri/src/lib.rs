@@ -401,11 +401,17 @@ struct TrackView {
 struct CurvePointView {
     tick: u64,
     value: f32,
+    #[serde(skip_serializing_if = "is_straight")]
+    bend: f32,
+}
+
+fn is_straight(bend: &f32) -> bool {
+    *bend == saw_core::STRAIGHT
 }
 
 impl CurvePointView {
     fn all_of(curve: &Curve) -> Vec<Self> {
-        curve.points().iter().map(|point| CurvePointView { tick: point.tick, value: point.value }).collect()
+        curve.points().iter().map(|point| CurvePointView { tick: point.tick, value: point.value, bend: point.bend }).collect()
     }
 }
 
@@ -864,6 +870,7 @@ enum CurveEditDto {
     Delete { tick: u64, which: WhichDto },
     MoveSeveral { points: Vec<PointNamedDto>, by_ticks: i64, by_value: f32 },
     DeleteSeveral { points: Vec<PointNamedDto> },
+    Bend { tick: u64, which: WhichDto, bend: f32 },
     Write { points: Vec<CurvePointDto> },
     Clear,
 }
@@ -878,6 +885,8 @@ struct PointNamedDto {
 struct CurvePointDto {
     tick: u64,
     value: f32,
+    #[serde(default)]
+    bend: f32,
 }
 
 fn named(points: Vec<PointNamedDto>) -> Vec<(u64, Which)> {
@@ -911,7 +920,10 @@ impl From<CurveEditDto> for CurveEdit {
             CurveEditDto::Delete { tick, which } => CurveEdit::Delete { tick, which: which.into() },
             CurveEditDto::MoveSeveral { points, by_ticks, by_value } => CurveEdit::MoveSeveral { points: named(points), by_ticks, by_value },
             CurveEditDto::DeleteSeveral { points } => CurveEdit::DeleteSeveral { points: named(points) },
-            CurveEditDto::Write { points } => CurveEdit::Write { points: points.into_iter().map(|point| AutomationPoint { tick: point.tick, value: point.value }).collect() },
+            CurveEditDto::Bend { tick, which, bend } => CurveEdit::Bend { tick, which: which.into(), bend },
+            CurveEditDto::Write { points } => {
+                CurveEdit::Write { points: points.into_iter().map(|point| AutomationPoint { tick: point.tick, value: point.value, bend: point.bend }).collect() }
+            }
             CurveEditDto::Clear => CurveEdit::Clear,
         }
     }
@@ -2221,8 +2233,16 @@ mod tests {
             curve(volume, r#"{"type":"write","points":[{"tick":960,"value":0.5},{"tick":1920,"value":0.25}]}"#),
             Ok(Command::EditCurve {
                 of: Automated::Volume(TrackId(2)),
-                edit: CurveEdit::Write { points: vec![AutomationPoint { tick: 960, value: 0.5 }, AutomationPoint { tick: 1920, value: 0.25 }] }
+                edit: CurveEdit::Write { points: vec![AutomationPoint::straight(960, 0.5), AutomationPoint::straight(1920, 0.25)] }
             })
+        );
+        assert_eq!(
+            curve(volume, r#"{"type":"bend","tick":960,"which":"second","bend":-0.5}"#),
+            Ok(Command::EditCurve { of: Automated::Volume(TrackId(2)), edit: CurveEdit::Bend { tick: 960, which: Which::Second, bend: -0.5 } })
+        );
+        assert_eq!(
+            curve(volume, r#"{"type":"write","points":[{"tick":0,"value":0.5,"bend":0.25}]}"#),
+            Ok(Command::EditCurve { of: Automated::Volume(TrackId(2)), edit: CurveEdit::Write { points: vec![AutomationPoint { bend: 0.25, ..AutomationPoint::straight(0, 0.5) }] } })
         );
         assert_eq!(
             curve(r#"{"setting":"masterVolume"}"#, r#"{"type":"clear"}"#),
@@ -2269,6 +2289,22 @@ mod tests {
         assert_eq!(project["masterVolumeCurve"], serde_json::json!([{ "tick": 960, "value": 20.0 }]));
         assert_eq!(project["tracks"][0]["volumeCurve"], serde_json::json!([]));
         assert_eq!(project["tracks"][0]["reverbSendCurve"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn a_bent_ramp_reaches_the_page_with_its_bend_and_a_straight_one_without() {
+        let mut session = demo_session();
+        let of = Automated::MasterVolume;
+        let add = |tick, value| Command::EditCurve { of, edit: CurveEdit::Add { tick, value } };
+        session.edit(vec![add(0, 0.0), add(960, 50.0), add(1_920, 10.0)]).unwrap();
+        session.edit(vec![Command::EditCurve { of, edit: CurveEdit::Bend { tick: 960, which: Which::First, bend: 0.5 } }]).unwrap();
+
+        let project = page_json(ProjectView::of(&session));
+
+        assert_eq!(
+            project["masterVolumeCurve"],
+            serde_json::json!([{ "tick": 0, "value": 0.0 }, { "tick": 960, "value": 50.0, "bend": 0.5 }, { "tick": 1_920, "value": 10.0 }])
+        );
     }
 
     #[test]

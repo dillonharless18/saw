@@ -1,4 +1,4 @@
-use saw_core::{AudioSource, HARD_SIDE, MASTER_AT_REST, MOST_SENT, Automated, Clip, Command, CurveEdit, Note, Pad, Project, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, level_of_the_fader, level_of_the_master};
+use saw_core::{AudioSource, HARD_SIDE, MASTER_AT_REST, MOST_SENT, Automated, Clip, Command, CurveEdit, Note, Pad, Project, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, Which, level_of_the_fader, level_of_the_master};
 use saw_engine::{AudioRegion, Cycling, RENDER_SAMPLE_RATE, SampleBuffer, Sequence, Stereo, audio_regions, create_engine, render_offline, render_reverb_stem, render_stem, render_to_the_end};
 
 const RATE: u32 = RENDER_SAMPLE_RATE;
@@ -154,6 +154,50 @@ fn an_exported_track_ramped_from_silent_to_full_over_a_bar_rises_across_that_bar
     let curved = a_tone_for_four_bars().with_volume_curve(&a_ramp_over_bar_2());
 
     follows_a_ramp_over_bar_2(&curved.exported(), &as_set.exported());
+}
+
+impl Song {
+    fn bent_at_bar_2(mut self, bend: f32) -> Song {
+        let edit = CurveEdit::Bend { tick: BAR, which: Which::First, bend };
+        self.project.apply(Command::EditCurve { of: Automated::Volume(self.track), edit }).unwrap();
+        self
+    }
+}
+
+fn a_ramp_over_bar_2_bent(bend: f32) -> Song {
+    a_tone_for_four_bars().with_volume_curve(&a_ramp_over_bar_2()).bent_at_bar_2(bend)
+}
+
+fn the_curves_level_at_tenths(song: &Song) -> Vec<f32> {
+    let curve = song.project.curve(Automated::Volume(song.track)).unwrap();
+    (1..10).map(|tenth| level_of_the_fader(curve.value_at(BAR + tenth * BAR / 10).unwrap())).collect()
+}
+
+fn heard_as_the_curve_says(heard: &[f32], said: &[f32]) {
+    for (tenth, (heard, said)) in (1..10).zip(heard.iter().zip(said)) {
+        assert!((heard - said).abs() < NEAR_ENOUGH, "{tenth}/10 along heard at {heard}, the curve says {said}");
+    }
+}
+
+#[test]
+fn an_exported_ramp_bent_up_rises_early_and_one_bent_down_rises_late_as_the_curve_says() {
+    let as_set = a_tone_for_four_bars().exported();
+    for bend in [1.0, 0.4, -0.4, -1.0] {
+        let bent = a_ramp_over_bar_2_bent(bend);
+        let heard = tenths_along_bar_2(&bent.exported(), &as_set);
+        heard_as_the_curve_says(&heard, &the_curves_level_at_tenths(&bent));
+    }
+    let up = tenths_along_bar_2(&a_ramp_over_bar_2_bent(0.6).exported(), &as_set);
+    let down = tenths_along_bar_2(&a_ramp_over_bar_2_bent(-0.6).exported(), &as_set);
+    let straight = tenths_along_bar_2(&a_tone_for_four_bars().with_volume_curve(&a_ramp_over_bar_2()).exported(), &as_set);
+    assert!(up[4] > straight[4] + 0.1 && down[4] < straight[4] - 0.1, "half way: up {}, straight {}, down {}", up[4], straight[4], down[4]);
+}
+
+#[test]
+fn starting_mid_way_through_a_bent_ramp_plays_the_bent_value_from_the_first_frame() {
+    let bent = a_ramp_over_bar_2_bent(0.8);
+    let expected = level_of_the_fader(bent.project.curve(Automated::Volume(bent.track)).unwrap().value_at(BAR + BAR / 2).unwrap());
+    starts_half_way_through_bar_2_at(bent, expected);
 }
 
 #[test]

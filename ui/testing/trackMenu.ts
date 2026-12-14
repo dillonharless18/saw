@@ -1,6 +1,6 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 
-import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS } from "../TrackMenu";
+import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS } from "../notesBehindWords";
 
 export type TrackMenuItem = "Duplicate" | "Delete" | "On others" | "Others here";
 

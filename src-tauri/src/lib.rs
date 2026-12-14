@@ -1127,6 +1127,7 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
     let mut session = lock(&state.session, "session")?;
     let mut where_saved = lock(&state.where_saved, "where saved")?;
     let mut plugins = lock(&state.plugins, "plugins")?;
+    lock(&state.engine, "engine")?.stop();
     let started = ForTheEngine::gathered(|engine| plugins.follow(replacement.project(), engine));
     let mut engine = lock(&state.engine, "engine")?;
     let mut takes = lock(&state.takes, "takes")?;

@@ -433,7 +433,7 @@ mod tests {
     }
 
     #[test]
-    fn play_and_stop_answer_while_an_edit_starts_a_plugin() {
+    fn the_engine_that_play_and_stop_take_is_free_while_an_edit_starts_a_plugin() {
         let (project, track) = a_project_with_a_track();
         let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
         let stand_in = a_helper_that_never_loads("edit");
@@ -448,7 +448,7 @@ mod tests {
     }
 
     #[test]
-    fn play_and_stop_answer_while_an_opened_project_starts_its_plugins() {
+    fn the_engine_that_play_and_stop_take_is_free_while_an_opened_project_starts_its_plugins() {
         let (state, _processor) = app_state_on_an_engine(Session::new(Project::new(120.0, TimeSignature::new(4, 4))), RATE);
         let (opened, track) = a_project_playing_the_plugin();
         let stand_in = a_helper_that_never_loads("open");
@@ -463,7 +463,7 @@ mod tests {
     }
 
     #[test]
-    fn play_and_stop_answer_while_a_plugin_restarts() {
+    fn the_engine_that_play_and_stop_take_is_free_while_a_plugin_restarts() {
         let (project, track) = a_project_playing_the_plugin();
         let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
         let stand_in = a_helper_that_never_loads("restart");
@@ -476,7 +476,7 @@ mod tests {
     }
 
     #[test]
-    fn play_and_stop_answer_while_a_scan_starts_the_plugins_it_found() {
+    fn the_engine_that_play_and_stop_take_is_free_while_a_scan_starts_the_plugins_it_found() {
         let (project, track) = a_project_playing_the_plugin();
         let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
         let stand_in = a_helper_that_never_loads("scan");

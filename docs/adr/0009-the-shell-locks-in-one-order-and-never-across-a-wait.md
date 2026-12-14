@@ -20,8 +20,9 @@ wait on any of this.
   auditioned over it, and it takes effect from the next audio block.
 - The locks are taken in one order: the session, then where the project
   is saved, then the engine. `replace_session` (new, demo, open, reopen at launch) takes
-  all three before it changes anything, so a failed lock never leaves a
-  project half replaced.
+  all three before it changes the session, so a failed lock never leaves
+  a project half replaced; the one exception is the plugin helpers,
+  which it starts before it takes the engine (see below).
 - The audio pool's lock (`audio`, the session's `AudioPool`) is taken last.
   `replace_session` takes it after the voice's, with the others, before it
   changes anything, and puts in the pool the opened project's audio was
@@ -113,10 +114,11 @@ wait on any of this.
   and Play, Stop and the playhead take only the engine. The helpers
   gather what the engine should play into a `ForTheEngine`, and the
   engine is taken after, only to hand it over (and, for an edit or a
-  replace, to load the sequence). `replace_session` therefore starts
-  the new project's plugins after it takes the session, where it is
-  saved and the plugins, and takes the engine and the locks after it
-  then, before it changes the session. If one of those later locks is
+  replace, to load the sequence). `replace_session` therefore takes the
+  session, where it is saved and the plugins, takes the engine only to
+  stop it, starts the new project's plugins, then takes the engine and
+  the locks after it again, before it changes the session, and stops
+  the engine once more in case Play was pressed meanwhile. If one of those later locks is
   poisoned, the helpers have moved to the new project and the session
   has not; that follows only a panic, when every engine command fails
   anyway. The session is still held across a start, so a seek or an

@@ -32,7 +32,7 @@ export function chosenInWords(kept: SetAsideView): string {
   return `variation “${chosen.label}” of ${kept.variations.length}, `;
 }
 
-export function writtenInWords(
+function writtenInWords(
   kinds: readonly KindOfChangeView[],
   accepted: AcceptedCard,
 ): string {
@@ -81,5 +81,9 @@ export function decidedHeadline(
   return null;
 }
 
-export const openHeadline = (stillWriting: boolean, variations: number): string =>
-  stillWriting ? `Writing…${variations > 1 ? ` variation ${variations}` : ""}` : "Ready for you";
+const writingInWords = (variations: number) => `Writing…${variations > 1 ? ` ${variations} variations so far` : ""}`;
+
+export function openHeadline(stillWriting: boolean, variations: number, applied: boolean): string {
+  if (stillWriting) return writingInWords(variations);
+  return applied ? "Ready for you" : "Not applied: still open";
+}

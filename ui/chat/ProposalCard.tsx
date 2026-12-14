@@ -247,7 +247,7 @@ function OpenParts({ kinds, open, stillWriting, answers }: { kinds: readonly Kin
   return (
     <>
       <p id={statusId} className="proposal-headline" aria-live="polite">
-        {openHeadline(stillWriting, open.variations.length)}
+        {openHeadline(stillWriting, open.variations.length, open.notApplied === null)}
       </p>
       <PickedSummary open={open} kinds={kinds} onPick={answers.onPick} />
       {open.notApplied !== null && <NotApplied reason={open.notApplied} />}
@@ -264,7 +264,7 @@ function Fold({ headline, folded, detailsId, onToggle }: { headline: Headline; f
           {headline.mark}
         </span>
       )}
-      <span>{headline.words}</span>
+      <span className="proposal-headline-words">{headline.words}</span>
     </button>
   );
 }
@@ -273,31 +273,27 @@ interface DecidedDetailsProps {
   kinds: readonly KindOfChangeView[];
   kept: SetAsideView | undefined;
   seen: readonly TrackRow[] | undefined;
-  undoable: boolean;
 }
 
-function DecidedDetails({ kinds, kept, seen, undoable }: DecidedDetailsProps) {
+function DecidedDetails({ kinds, kept, seen }: DecidedDetailsProps) {
   if (kept) return <ChangeSummary tracks={keptTracks(kept)} kinds={kinds} lead={chosenInWords(kept)} />;
-  return (
-    <>
-      <ClosedSummary tracks={seen} kinds={kinds} />
-      {undoable && <p className="muted small">⌘Z undoes it</p>}
-    </>
-  );
+  return <ClosedSummary tracks={seen} kinds={kinds} />;
 }
 
 interface DecidedPartsProps extends DecidedDetailsProps {
   headline: Headline;
+  undoable: boolean;
   onBringBack(): void;
 }
 
-function DecidedParts({ headline, onBringBack, ...details }: DecidedPartsProps) {
+function DecidedParts({ headline, undoable, onBringBack, ...details }: DecidedPartsProps) {
   const [folded, setFolded] = useState(true);
   const detailsId = useId();
   return (
     <>
       <div className="proposal-headline">
         <Fold headline={headline} folded={folded} detailsId={detailsId} onToggle={() => setFolded(!folded)} />
+        {undoable && <span className="muted small">⌘Z undoes it</span>}
         {details.kept && <BringBack kept={details.kept} onBringBack={onBringBack} />}
       </div>
       <div id={detailsId} className="proposal-details" hidden={folded}>

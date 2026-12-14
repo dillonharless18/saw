@@ -52,9 +52,9 @@ function renderDecided(accepted: AcceptedCard | undefined, closed: ClosedCard = 
 }
 
 describe("an open card's headline", () => {
-  it("says Claude is still writing, with a moving edge, and which variation once there are several", () => {
+  it("says Claude is still writing, with a moving edge, and how many variations so far once there are several", () => {
     const { rerender } = render(<ProposalCard kinds={KINDS_OF_CHANGE} open={open(2)} accepted={undefined} stillWriting {...NO_ANSWERS} />);
-    expect(within(card()).getByText("Writing… variation 2")).toBeTruthy();
+    expect(within(card()).getByText("Writing… 2 variations so far")).toBeTruthy();
     expect(card().classList).toContain("is-writing");
 
     rerender(<ProposalCard kinds={KINDS_OF_CHANGE} open={open(2)} accepted={undefined} {...NO_ANSWERS} />);
@@ -114,6 +114,21 @@ describe("a decided card", () => {
 
     expect(within(card()).getByRole("button", { name: "Discarded", expanded: true })).toBeTruthy();
     expect(within(card()).getByRole("list", { name: "Tracks" })).toBeTruthy();
+  });
+
+  it("says how to undo a card accepted in this session on its folded line, and says nothing of it on a card from an earlier chat", () => {
+    renderDecided(acceptedBackground);
+    expect(within(card()).getByText("⌘Z undoes it")).toBeTruthy();
+    cleanup();
+    render(<ProposalCard past kinds={KINDS_OF_CHANGE} open={null} accepted={acceptedBackground} {...NO_ANSWERS} />);
+    expect(card().textContent).not.toContain("⌘Z");
+  });
+
+  it("says a card the core could not apply is still open, not ready", () => {
+    cleanup();
+    render(<ProposalCard kinds={KINDS_OF_CHANGE} open={{ ...open(), notApplied: "no note 4 in clip 2" }} accepted={undefined} {...NO_ANSWERS} />);
+    expect(within(card()).getByText("Not applied: still open")).toBeTruthy();
+    expect(within(card()).queryByText("Ready for you")).toBeNull();
   });
 
   it("keeps Bring back on a set-aside card's folded line", () => {

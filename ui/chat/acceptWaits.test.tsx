@@ -127,7 +127,7 @@ describe("Accept while Claude is still working", () => {
     const { bridge, user } = await renderApp(twoTakes, heldThen(rest.until, says("Done.")));
 
     await send(user, "write the synth two ways");
-    await acceptWaits("Writing… variation 2");
+    await acceptWaits("Writing… 2 variations so far");
     await user.click(screen.getByRole("tab", { name: "2 Calm" }));
     await waitFor(() => expect(bridge.pickCalls).toEqual([{ trackId: null, index: 1 }]));
 

@@ -13,8 +13,8 @@ export const summariesOn = (card: HTMLElement) =>
 const foldOn = (card: HTMLElement) => card.querySelector<HTMLButtonElement>(".proposal-fold");
 
 export const headlineOn = (card: HTMLElement) => {
-  const fold = foldOn(card);
-  return fold ? within(fold).getByText((_, element) => element?.parentElement === fold && element.getAttribute("aria-hidden") !== "true").textContent : null;
+  const words = foldOn(card)?.querySelector(".proposal-headline-words");
+  return words ? words.textContent : null;
 };
 
 export function unfold(card: HTMLElement): HTMLElement {

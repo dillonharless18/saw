@@ -99,13 +99,17 @@ describe("a decided card's headline", () => {
 });
 
 describe("an open card's headline", () => {
-  it("says Claude is still writing, and which variation once there are several", () => {
-    expect(openHeadline(true, 1)).toBe("Writing…");
-    expect(openHeadline(true, 2)).toBe("Writing… variation 2");
+  it("says Claude is still writing, and how many variations are written so far once there are several", () => {
+    expect(openHeadline(true, 1, true)).toBe("Writing…");
+    expect(openHeadline(true, 2, true)).toBe("Writing… 2 variations so far");
   });
 
   it("says it is ready for you once Claude has finished", () => {
-    expect(openHeadline(false, 1)).toBe("Ready for you");
-    expect(openHeadline(false, 3)).toBe("Ready for you");
+    expect(openHeadline(false, 1, true)).toBe("Ready for you");
+    expect(openHeadline(false, 3, true)).toBe("Ready for you");
+  });
+
+  it("says it is still open, not ready, when the core could not apply it", () => {
+    expect(openHeadline(false, 1, false)).toBe("Not applied: still open");
   });
 });

@@ -25,6 +25,14 @@ const LEGATO_GAP_MS: f64 = 40.0;
 const SHORT_NOTE_MS: f64 = 250.0;
 const MOST_NOTES_A_SYLLABLE_SPANS: usize = 4;
 const MOST_SYLLABLES_A_NOTE_SHARES: usize = 3;
+const JOIN_ACROSS_A_PHRASE: f64 = 6.0;
+const JOIN_LEGATO_SHORT: f64 = 0.2;
+const JOIN_LEGATO: f64 = 0.7;
+const JOIN_SHORT: f64 = 0.8;
+const JOIN_DETACHED: f64 = 1.6;
+const SHARE_WEIGHT: f64 = 1.2;
+const LEAST_SHARE: f64 = 0.2;
+const LONG_ENOUGH_TO_SHARE: f64 = 2.0;
 const NOTE_LEFT_UNSUNG: f64 = 2.0;
 const OFF_PHRASE: f64 = 2.0;
 const LINE_ENDING_INSIDE_A_SHARE: f64 = 4.0;
@@ -45,20 +53,20 @@ impl Costs<'_> {
     fn join(&self, a: usize) -> f64 {
         let gap = self.gap_after(a);
         if gap > PHRASE_GAP_MS {
-            return 6.0;
+            return JOIN_ACROSS_A_PHRASE;
         }
         let legato = gap < LEGATO_GAP_MS;
         let short = self.notes[a].length_ms.min(self.notes[a + 1].length_ms) < SHORT_NOTE_MS;
         match (legato, short) {
-            (true, true) => 0.2,
-            (true, false) => 0.7,
-            (false, true) => 0.8,
-            (false, false) => 1.6,
+            (true, true) => JOIN_LEGATO_SHORT,
+            (true, false) => JOIN_LEGATO,
+            (false, true) => JOIN_SHORT,
+            (false, false) => JOIN_DETACHED,
         }
     }
 
     fn share(&self, note: usize) -> f64 {
-        1.2 * (2.0 - self.notes[note].length_ms / self.typical_ms).max(0.2)
+        SHARE_WEIGHT * (LONG_ENOUGH_TO_SHARE - self.notes[note].length_ms / self.typical_ms).max(LEAST_SHARE)
     }
 
     fn phrase(&self, syllable: usize, last_note: usize) -> f64 {

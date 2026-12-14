@@ -114,8 +114,8 @@ fn no_notes_or_no_words_match_nothing() {
 }
 
 mod as_a_proposal {
-    use crate::common::{self, C4, E4, G4, QUARTER, project_with, refs_of};
-    use saw_core::{Lyric, Note, Project, Session, TransformError, TransformTarget, WordsError, WordsLeft};
+    use crate::common::{self, BAR, C4, E4, G4, QUARTER, project_with, refs_of};
+    use saw_core::{Command, Lyric, Note, Project, Session, TransformError, TransformTarget, WordsError, WordsLeft};
 
     const BARS_3_TO_3: TransformTarget<'static> = TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3, pitches: "" };
 
@@ -207,5 +207,37 @@ mod as_a_proposal {
         s.accept(id).unwrap();
 
         assert_eq!(s.put_words_on_notes(BARS_3_TO_3, "twinkle star", "").unwrap_err(), WordsError::Notes(TransformError::NothingToChange));
+    }
+
+    #[test]
+    fn a_looped_melody_takes_the_words_once_on_the_notes_its_repeats_play() {
+        let mut s = three_notes_in_bar_3();
+        let [c, _, _] = refs_of(s.project());
+        s.edit(vec![Command::SetLength { bars: 8 }, Command::LoopClip { clip: c.clip, end_tick: 8 * BAR }]).unwrap();
+        let every_bar = TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 8, pitches: "" };
+
+        let id = s.put_words_on_notes(every_bar, "twinkle star", "").unwrap().0.id;
+        s.accept(id).unwrap();
+
+        let first_pass: Vec<String> = s.project().timeline_notes().iter().take(3).map(|n| n.lyric.to_string()).collect();
+        assert_eq!(first_pass, ["twin", "kle", "star"]);
+    }
+
+    #[test]
+    fn notes_past_the_last_word_keep_the_lyric_they_had() {
+        let (project, _) = project_with(vec![
+            Note::new(C4, 0, QUARTER, 100),
+            Note::new(E4, 2 * QUARTER, QUARTER, 100),
+            Note::new(G4, 4 * QUARTER, QUARTER, 100).sung(Lyric::new("kept").unwrap()),
+        ]);
+        let mut s = Session::new(project);
+        let bars_3_and_4 = TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 4, pitches: "" };
+
+        let (proposal, left) = s.put_words_on_notes(bars_3_and_4, "la", "").unwrap();
+        let id = proposal.id;
+        assert_eq!(left, WordsLeft { syllables: 0, notes: 2 });
+        s.accept(id).unwrap();
+
+        assert_eq!(words(s.project()), ["la", "", "kept"]);
     }
 }

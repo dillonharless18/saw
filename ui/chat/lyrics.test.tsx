@@ -254,6 +254,7 @@ describe("what Claude is told about lyrics", () => {
     expect(SYSTEM_PROMPT).toContain('a note\'s lyric ends its note line in double quotes, as in `3.1.000 C4 1/4 v100 "twin"`');
     expect(SYSTEM_PROMPT).toMatch(/put words on a melody[^.]*use put_words_on_notes with the words, one line of the song per line/);
     expect(SYSTEM_PROMPT).toContain("as the lyrics card's Put on notes does");
+    expect(SYSTEM_PROMPT).toContain("for a melody you are proposing yourself (\"write a melody for these words\"), put each syllable in quotes on its notes in write_notes instead");
     expect(SYSTEM_PROMPT).toMatch(/to clear one, leave its quotes off/);
     expect(SYSTEM_PROMPT).toMatch(/copy the lyric of every note you write back unchanged, or it is cleared/);
   });

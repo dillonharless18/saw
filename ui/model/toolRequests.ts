@@ -1,5 +1,5 @@
 import TOOL_TABLES from "../../crates/saw-core/src/tool_input/tools.json";
-import type { BarsCopy, Bridge, Lyrics, LyricsSection, ClipChange, MixChange, NoteRef, NotesCopy, NotesTransform, NotesWrite, NoteTransform, WordsPut, ProjectSettings, RecordInput, TrackChange } from "../bridge";
+import type { BarsCopy, Bridge, Lyrics, LyricsSection, ClipChange, MixChange, NoteRef, NotesCopy, NotesTransform, NotesWrite, NoteTransform, NotesForWords, Selected, WordsPut, ProjectSettings, RecordInput, TrackChange } from "../bridge";
 import type { Bars, ViewChange } from "../viewChange";
 import { CURRENT_WORDS } from "./lyrics";
 
@@ -189,6 +189,14 @@ export function notesToTransform(asked: TransformAsked, selected: readonly NoteR
     );
   }
   return { request: { notes: [...selected], track: null, startBar: null, endBar: null, pitches: null, transform: asked.transform, summary: asked.summary } };
+}
+
+export const NO_NOTES_FOR_WORDS = "Select the notes to sing, or show a track with notes in the piano roll.";
+
+export function notesForWords(selected: Selected, shown: { name: string } | undefined, lengthBars: number): Checked<NotesForWords> {
+  if ("notes" in selected && selected.notes.length > 0) return { request: { notes: [...selected.notes], track: null, startBar: null, endBar: null } };
+  if (!shown || lengthBars < 1) return { refusal: NO_NOTES_FOR_WORDS };
+  return { request: { notes: null, track: shown.name, startBar: 1, endBar: lengthBars } };
 }
 
 export function wordsToPut(asked: WordsPutAsked, selected: readonly NoteRef[]): Checked<WordsPut> {

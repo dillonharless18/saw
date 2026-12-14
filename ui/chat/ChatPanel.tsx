@@ -10,6 +10,7 @@ import {
   type OutsideWork,
   type Lyrics,
   type LyricsCard,
+  type NotesForWords,
   type ProjectView,
   type ProposalView,
   type ScaleInfo,
@@ -22,7 +23,7 @@ import {
 import { gridLabel } from "../appView";
 import { notesIn } from "../selection";
 import { messageOf } from "../errors";
-import { wordsOf, wordsSummary, type WordsOnto } from "../model/lyrics";
+import { wordsOf, wordsSummary } from "../model/lyrics";
 import type { Checked } from "../model/toolRequests";
 import { ask, whenStopped, type ChatEvent } from "../model/chat";
 import type { ModelMessage, ModelProvider } from "../model/provider";
@@ -124,7 +125,7 @@ export interface ChatPanelProps {
   onPickAudio(): Promise<AudioPicked | null>;
   recording: boolean;
   proposalInRoll: boolean;
-  wordsGoOnto: Checked<WordsOnto>;
+  notesForWords: Checked<NotesForWords>;
 }
 
 interface CurrentEntryProps {
@@ -212,7 +213,7 @@ export function ChatPanel({
   onPickAudio,
   recording,
   proposalInRoll,
-  wordsGoOnto,
+  notesForWords,
 }: ChatPanelProps) {
   const { key, apiKey, keyDraft, keyError, setKeyDraft, saveKey, keepKey, changeKey, askForAnotherKey } = useApiKey(bridge);
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -325,16 +326,16 @@ export function ChatPanel({
 
   const putOnNotes = useCallback(
     async (words: Lyrics): Promise<string | null> => {
-      if ("refusal" in wordsGoOnto) return wordsGoOnto.refusal;
+      if ("refusal" in notesForWords) return notesForWords.refusal;
       try {
-        const { project } = await bridge.putWordsOnNotes({ ...wordsGoOnto.request, words: wordsOf(words), summary: wordsSummary(words) });
+        const { project } = await bridge.putWordsOnNotes({ ...notesForWords.request, words: wordsOf(words), summary: wordsSummary(words) });
         reportProject.current(project);
         return null;
       } catch (refused) {
         return messageOf(refused);
       }
     },
-    [bridge, wordsGoOnto],
+    [bridge, notesForWords],
   );
   const lyricsEditing = useMemo(
     (): LyricsEditing => ({ ...lyricsCards.editing, putOnNotes, putWaits: answering }),
@@ -517,7 +518,7 @@ export function ChatPanel({
             {storageError}
           </p>
         )}
-        <EarlierConversation earlier={earlier} kinds={kindsOfChange} kept={keptFromEarlier} lyrics={lyrics} editing={lyricsCards.editing} />
+        <EarlierConversation earlier={earlier} kinds={kindsOfChange} kept={keptFromEarlier} lyrics={lyrics} editing={lyricsEditing} />
         {earlierOnScreen && <EarlierDivider />}
         {showsEmptyHint(panel) && <EmptyHint />}
         {entries.map((entry) => (

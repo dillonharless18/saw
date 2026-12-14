@@ -309,8 +309,8 @@ fn left_over_in_words(left: WordsLeft) -> String {
     };
     let notes = match left.notes {
         0 => String::new(),
-        1 => " 1 note past the last word is left without one.".to_string(),
-        n => format!(" {n} notes past the last word are left without one."),
+        1 => " 1 note past the last word keeps the lyric it had.".to_string(),
+        n => format!(" {n} notes past the last word keep the lyrics they had."),
     };
     syllables + &notes
 }
@@ -1630,7 +1630,7 @@ mod tests {
         assert_eq!(refused, Err("nothing was changed: there is no track named \"Nope\". The tracks are: \"Synth\".".to_string()));
     }
 
-    fn notes_to_transform(json: &str) -> Result<NotesChosen, String> {
+    fn notes_chosen(json: &str) -> Result<NotesChosen, String> {
         let NotesTransformDto {
             notes,
             track,
@@ -1646,15 +1646,15 @@ mod tests {
 
     #[test]
     fn a_transform_acts_on_the_notes_given_or_on_a_tracks_bars() {
-        let given = notes_to_transform(&format!(r#"{{"notes":[{{"clipId":1,"noteId":2}}],"track":null,"startBar":null,"endBar":null,{QUANTISE}}}"#)).unwrap();
+        let given = notes_chosen(&format!(r#"{{"notes":[{{"clipId":1,"noteId":2}}],"track":null,"startBar":null,"endBar":null,{QUANTISE}}}"#)).unwrap();
         assert_eq!(given.target(), TransformTarget::Notes(&[note(1, 2)]));
-        let bars = notes_to_transform(&format!(r#"{{"notes":null,"track":"Bass","startBar":2,"endBar":3,{QUANTISE}}}"#)).unwrap();
+        let bars = notes_chosen(&format!(r#"{{"notes":null,"track":"Bass","startBar":2,"endBar":3,{QUANTISE}}}"#)).unwrap();
         assert_eq!(bars.target(), TransformTarget::Bars { track: "Bass", start_bar: 2, end_bar: 3, pitches: "" });
     }
 
     #[test]
     fn a_transform_over_bars_carries_the_pitches_named_to_the_core() {
-        let hats = notes_to_transform(&format!(r#"{{"notes":null,"track":"Drums","startBar":1,"endBar":2,"pitches":"closed-hat, open-hat",{QUANTISE}}}"#)).unwrap();
+        let hats = notes_chosen(&format!(r#"{{"notes":null,"track":"Drums","startBar":1,"endBar":2,"pitches":"closed-hat, open-hat",{QUANTISE}}}"#)).unwrap();
         assert_eq!(hats.target(), TransformTarget::Bars { track: "Drums", start_bar: 1, end_bar: 2, pitches: "closed-hat, open-hat" });
     }
 
@@ -1667,7 +1667,7 @@ mod tests {
             format!(r#"{{"notes":null,"track":"Bass","startBar":2,"endBar":null,{QUANTISE}}}"#),
             format!(r#"{{"notes":null,"track":null,"startBar":null,"endBar":null,{QUANTISE}}}"#),
         ] {
-            assert_eq!(notes_to_transform(&json).map(|_| ()), refusal.clone(), "{json}");
+            assert_eq!(notes_chosen(&json).map(|_| ()), refusal.clone(), "{json}");
         }
     }
 
@@ -1696,7 +1696,7 @@ mod tests {
         let bars = NotesChosen::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1, pitches: String::new() };
         let said = words_put(&mut session, &bars, "la", "").unwrap();
         assert!(said.starts_with("Proposed: the words on 4 note(s), a syllable on each"), "{said}");
-        assert!(said.contains("notes past the last word are left without one"), "{said}");
+        assert!(said.contains("notes past the last word keep the lyrics they had"), "{said}");
         assert_eq!(left_over_in_words(WordsLeft { syllables: 1, notes: 0 }), " 1 syllable of the words was left over, past the last note.");
     }
 

@@ -260,7 +260,7 @@ describe("a saved card's rows", () => {
   const earlier = (proposal: SavedChatEntry["proposal"]): SavedChatEntry[] => [{ from: "claude", text: "Done.", proposal }];
 
   const shownEarlier = (proposal: SavedChatEntry["proposal"], kept: KeptFromEarlier = NOTHING_KEPT) => {
-    render(<EarlierConversation earlier={earlier(proposal)} kinds={KINDS_OF_CHANGE} kept={kept} lyrics={[]} editing={{ onEdit: nothing, onKeep: nothing }} />);
+    render(<EarlierConversation earlier={earlier(proposal)} kinds={KINDS_OF_CHANGE} kept={kept} lyrics={[]} editing={{ onEdit: nothing, onKeep: nothing, putOnNotes: async () => null, putWaits: false }} />);
     return unfold(screen.getByRole("group", { name: "Proposed change" }));
   };
 

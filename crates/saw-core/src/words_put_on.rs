@@ -5,7 +5,7 @@ use crate::session::PLAIN;
 use crate::syllables::syllables_of;
 use crate::transform::{NOTHING_PROPOSED, TransformError, TransformTarget, whole_bars_holding};
 use crate::words_onto_notes::{Step, TimedNote, matched, sung_words};
-use crate::{PPQ, Part, Project, TimelineNote, Variation};
+use crate::{Note, PPQ, Part, Project, TimelineNote, Variation};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum WordsError {
@@ -46,6 +46,11 @@ pub(crate) fn lyric_cut_to_fit(text: &str) -> Lyric {
     Lyric::new(&text[..end]).unwrap_or(Lyric::NONE)
 }
 
+fn sung_with(note: &TimelineNote, words: &str) -> Note {
+    let played = note.as_played();
+    if words.is_empty() { played } else { played.sung(lyric_cut_to_fit(words)) }
+}
+
 fn sung_line(mut notes: Vec<TimelineNote>) -> Vec<TimelineNote> {
     notes.sort_by_key(|n| (n.start_tick, std::cmp::Reverse(n.pitch)));
     notes.dedup_by_key(|n| n.start_tick);
@@ -63,7 +68,10 @@ impl Project {
         if syllables.is_empty() {
             return Err(WordsError::NoWords);
         }
-        let targeted = self.targeted(target)?;
+        let targeted = match target {
+            TransformTarget::Bars { track, start_bar, end_bar, .. } => self.notes_first_heard_in_bars(track, (start_bar, end_bar))?,
+            TransformTarget::Notes(_) => self.targeted(target)?,
+        };
         let track = targeted[0].track;
         if targeted.iter().any(|n| n.track != track) {
             return Err(TransformError::SeveralTracks.into());
@@ -72,7 +80,7 @@ impl Project {
         let timed: Vec<TimedNote> = line.iter().map(|n| self.timed(n)).collect();
         let steps = matched(&timed, &syllables);
         let sung = sung_words(&steps, &syllables, line.len());
-        let added: Vec<_> = line.iter().zip(&sung).map(|(note, words)| note.as_played().sung(lyric_cut_to_fit(words))).collect();
+        let added: Vec<_> = line.iter().zip(&sung).map(|(note, words)| sung_with(note, words)).collect();
         if added.iter().zip(&line).all(|(after, before)| *after == before.as_played()) {
             return Err(TransformError::NothingToChange.into());
         }

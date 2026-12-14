@@ -328,12 +328,12 @@ export function putWordsOnNotesTool(
       name: "put_words_on_notes",
       strict: false,
       description:
-        "Put words on a melody that is already there: SAW splits the words into syllables and matches them onto the notes " +
+        "Put words on a melody that is already in the song (for a melody you are proposing yourself, put its lyrics in write_notes): SAW splits the words into syllables and matches them onto the notes " +
         "in order, one syllable to a note, a syllable held over a run of short notes (the later notes get \"-\"), or two or " +
         "three syllables on one long note, with each line of the words ending where the melody breaks. It changes only the " +
         "notes' lyrics, never what they play. Use it for \"put these words on the melody\" or \"sing the chorus on the " +
         "lead\"; to change or clear one word, use write_notes. Where notes start together, the top one takes the syllable. " +
-        "Words past the last note are left over and notes past the last word get no lyric; the result says how many. Like " +
+        "Words past the last note are left over and notes past the last word keep the lyric they had; the result says how many. Like " +
         "write_notes it changes nothing: it opens a proposal the user hears and accepts or rejects, setting aside one that " +
         "is still open, and it cannot be one of several variations.",
       inputSchema: {

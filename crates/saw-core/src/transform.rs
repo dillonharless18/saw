@@ -264,7 +264,21 @@ impl Project {
         Ok(notes)
     }
 
-    fn starting_in_bars(&self, track: &str, (start_bar, end_bar): (u32, u32)) -> Result<InBars<'_>, TransformError> {
+    fn starting_in_bars(&self, track: &str, bars: (u32, u32)) -> Result<InBars<'_>, TransformError> {
+        let in_bars = self.first_heard_in_bars(track, bars)?;
+        self.not_into_repeats(in_bars.track, in_bars.ticks.clone()).map_err(TransformError::InRepeats)?;
+        Ok(in_bars)
+    }
+
+    pub(crate) fn notes_first_heard_in_bars(&self, track: &str, bars: (u32, u32)) -> Result<Vec<TimelineNote>, TransformError> {
+        let notes = self.first_heard_in_bars(track, bars)?.notes;
+        if notes.is_empty() {
+            return Err(TransformError::NoNotes);
+        }
+        Ok(notes)
+    }
+
+    fn first_heard_in_bars(&self, track: &str, (start_bar, end_bar): (u32, u32)) -> Result<InBars<'_>, TransformError> {
         let track = self.track_named(track)?;
         let sound = track.sound_of_notes().map_err(TransformError::AudioTrack)?;
         let (start_tick, end_tick) = self.bar_range(start_bar, end_bar).map_err(TransformError::Region)?;
@@ -275,7 +289,6 @@ impl Project {
             });
         }
         let ticks = start_tick..end_tick;
-        self.not_into_repeats(track, ticks.clone()).map_err(TransformError::InRepeats)?;
         let mut notes: Vec<TimelineNote> =
             self.timeline_notes().into_iter().filter(|n| n.track == track.id && ticks.contains(&n.start_tick)).collect();
         keep_where_first_heard(&mut notes);

@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { Bridge, Lyrics, LyricsCard } from "../bridge";
 import { cardOf, lyricsAsText, nextCardId, withCard, withVersionKept, withVersionMadeCurrent, withYours } from "../model/lyrics";
-import type { LyricsEditing } from "./LyricsCardView";
+import type { CardEditing } from "./LyricsCardView";
 import type { LyricsListActions } from "./LyricsList";
 
 type ChangeLyrics = (change: (cards: LyricsCard[]) => LyricsCard[]) => void;
@@ -11,7 +11,7 @@ export interface LyricsCards {
   cards(): LyricsCard[];
   addCard(words: Lyrics): number;
   makeCurrent(id: number, words: Lyrics): void;
-  editing: LyricsEditing;
+  editing: CardEditing;
   listActions: LyricsListActions;
   listShown: boolean;
   toggleList(): void;
@@ -43,7 +43,7 @@ export function useLyricsCards(lyrics: LyricsCard[], changeLyrics: ChangeLyrics,
     [changeLyrics],
   );
   const editing = useMemo(
-    (): LyricsEditing => ({
+    (): CardEditing => ({
       onEdit: (id, yours) => changeLyrics((all) => withCard(all, id, (card) => withYours(card, yours))),
       onKeep: (id) => changeLyrics((all) => withCard(all, id, (card) => withVersionKept(card, Date.now()))),
     }),

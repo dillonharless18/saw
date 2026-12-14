@@ -1,5 +1,4 @@
-import type { Lyrics, LyricsCard, NotesForWords, Selected } from "../bridge";
-import type { Checked } from "./toolRequests";
+import type { Lyrics, LyricsCard } from "../bridge";
 import { jsonForContext } from "../quotedName";
 
 export const sameLyrics = (a: Lyrics, b: Lyrics): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -136,15 +135,5 @@ export function lyricsMadeCurrent(cards: readonly LyricsCard[], asked: LyricsRea
 }
 
 export const wordsOf = (lyrics: Lyrics): string => lyrics.sections.flatMap((section) => section.lines).join("\n");
-
-export type WordsOnto = NotesForWords;
-
-export const NO_NOTES_FOR_WORDS = "Select the notes to sing, or show a track with notes in the piano roll.";
-
-export function wordsOnto(selected: Selected, shown: { name: string } | undefined, lengthBars: number): Checked<WordsOnto> {
-  if ("notes" in selected && selected.notes.length > 0) return { request: { notes: [...selected.notes], track: null, startBar: null, endBar: null } };
-  if (!shown || lengthBars < 1) return { refusal: NO_NOTES_FOR_WORDS };
-  return { request: { notes: null, track: shown.name, startBar: 1, endBar: lengthBars } };
-}
 
 export const wordsSummary = (lyrics: Lyrics): string => `The words of "${lyrics.title}" on the melody.`;

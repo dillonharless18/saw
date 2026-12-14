@@ -50,17 +50,19 @@ function EditableSections({ lyrics, onEdit }: { lyrics: Lyrics; onEdit(yours: Ly
   ));
 }
 
-export interface LyricsEditing {
+export interface CardEditing {
   onEdit(card: number, yours: Lyrics): void;
   onKeep(card: number): void;
-  putOnNotes?(lyrics: Lyrics): Promise<string | null>;
-  putWaits?: boolean;
+}
+
+export interface LyricsEditing extends CardEditing {
+  putOnNotes(lyrics: Lyrics): Promise<string | null>;
+  putWaits: boolean;
 }
 
 function PutOnNotes({ lyrics, editing }: { lyrics: Lyrics; editing: LyricsEditing }) {
   const [refused, setRefused] = useState<string | null>(null);
   const put = editing.putOnNotes;
-  if (!put) return null;
   return (
     <>
       <button type="button" className="lyrics-put" disabled={editing.putWaits} onClick={async () => setRefused(await put(lyrics))}>

@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 
 import {
-  AUDIO,
   type LevelView,
   type PluginsView,
   type Sound,
@@ -28,6 +27,7 @@ import { EditSound, SoundByName } from "./TrackSoundButtons";
 import { RESCAN_PLUGINS, choiceOf, editsSoundSettings, isAnotherChoice, showsChange, soundLineOf, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
 import { anyWayFrom, usePointerDrag } from "./pianoRoll/pointerDrag";
 import { TrackMenu, type TrackMenuAt } from "./TrackMenu";
+import { AUDIO_TRACK } from "./trackMenuBar";
 import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, onOthersTitle, othersHereTitle, withOverruledNote } from "./notesBehindWords";
 import { dropLineAt, gapUnder, oneStepFrom, placeForGap, type DropLine, type Step, type TrackMove } from "./trackOrder";
 
@@ -771,7 +771,7 @@ export function TrackList({
             {sound.name}
           </option>
         ))}
-        <option value={AUDIO}>Audio</option>
+        <option value={AUDIO_TRACK.id}>{AUDIO_TRACK.name}</option>
       </select>
       <div className="bus-rows">
         <ReverbRow {...reverb} />

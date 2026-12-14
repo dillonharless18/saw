@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { ClickSound } from "./settings/click";
 import type { TrackHeadPart, TrackHeads } from "./trackHeads";
+import type { TrackMenuChoice, TrackMenuLook } from "./trackMenuBar";
 import type { Theme } from "./settings/theme";
 import type { ToolbarHidden } from "./toolbar/toolbarItems";
 
@@ -724,6 +725,8 @@ export interface Bridge {
   setTrackHeads(heads: TrackHeads): Promise<ProjectView>;
   tickTrackHeads(heads: TrackHeads): Promise<void>;
   onTrackHeadChosen(callback: (part: TrackHeadPart) => void): Unsubscribe;
+  showTrackMenu(look: TrackMenuLook): Promise<void>;
+  onTrackMenuChosen(callback: (choice: TrackMenuChoice) => void): Unsubscribe;
   applyLayout(name: string): Promise<ProjectView>;
   saveLayoutAs(name: string): Promise<void>;
   updateLayout(name: string): Promise<void>;
@@ -958,6 +961,8 @@ export const tauriBridge: Bridge = {
   setTrackHeads: (heads) => invoke<ProjectView>("set_track_heads", { heads }),
   tickTrackHeads: (heads) => invoke<void>("tick_track_heads", { heads }),
   onTrackHeadChosen: (callback) => subscribe<TrackHeadPart>("track-head-chosen", callback),
+  showTrackMenu: (look) => invoke<void>("show_track_menu", { look }),
+  onTrackMenuChosen: (callback) => subscribe<TrackMenuChoice>("track-menu-chosen", callback),
   applyLayout: (name) => invoke<ProjectView>("apply_layout", { name }),
   saveLayoutAs: (name) => invoke<void>("save_layout_as", { name }),
   updateLayout: (name) => invoke<void>("update_layout", { name }),

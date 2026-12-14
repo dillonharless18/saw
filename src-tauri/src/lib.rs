@@ -23,6 +23,7 @@ mod asking;
 mod click;
 mod theme;
 mod track_heads;
+mod track_menu;
 mod mix_undo;
 mod dictating;
 mod dictation;
@@ -1230,6 +1231,7 @@ enum MenuChoice<'a> {
     CustomizeToolbar,
     TrackHead(track_heads::Part),
     Layout(layouts::LayoutChoice<'a>),
+    Track(track_menu::TrackChoice<'a>),
     NotOurs,
 }
 
@@ -1244,6 +1246,8 @@ fn menu_choice(id: &str) -> MenuChoice<'_> {
         MenuChoice::TrackHead(part)
     } else if let Some(choice) = layouts::layout_chosen_by(id) {
         MenuChoice::Layout(choice)
+    } else if let Some(choice) = track_menu::track_choice_by(id) {
+        MenuChoice::Track(choice)
     } else {
         MenuChoice::NotOurs
     }
@@ -1256,6 +1260,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         MenuChoice::CustomizeToolbar => toolbar::customize_toolbar_chosen(app),
         MenuChoice::TrackHead(part) => track_heads::part_chosen(app, part),
         MenuChoice::Layout(choice) => layouts::layout_chosen(app, choice),
+        MenuChoice::Track(choice) => track_menu::track_chosen(app, choice),
         MenuChoice::NotOurs => {}
     }
 }
@@ -1267,6 +1272,7 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     track_heads::add_track_heads_menu(app, &menu)?;
     toolbar::add_customize_toolbar_item(app, &menu)?;
     layouts::add_layouts_menu(app, &menu)?;
+    track_menu::add_track_menu(app, &menu)?;
     Ok(menu)
 }
 
@@ -1807,6 +1813,7 @@ pub fn run() {
             click::try_the_click,
             track_heads::set_track_heads,
             track_heads::tick_track_heads,
+            track_menu::show_track_menu,
             layouts::save_layout_as,
             layouts::apply_layout,
             layouts::update_layout,
@@ -2902,6 +2909,8 @@ mod tests {
         assert_eq!(menu_choice("trackHeadPan"), MenuChoice::TrackHead(track_heads::Part::Pan));
         assert_eq!(menu_choice("layoutApply:Mix"), MenuChoice::Layout(layouts::LayoutChoice::Apply("Mix")));
         assert_eq!(menu_choice("layoutSaveAs"), MenuChoice::Layout(layouts::LayoutChoice::SaveAs));
+        assert_eq!(menu_choice("trackDuplicate"), MenuChoice::Track(track_menu::TrackChoice::Duplicate));
+        assert_eq!(menu_choice("trackNew:audio"), MenuChoice::Track(track_menu::TrackChoice::NewTrack { sound: "audio" }));
         assert_eq!(menu_choice("askBeforeDiscardingAProposal"), MenuChoice::NotOurs, "left the Edit menu for Settings");
         assert_eq!(menu_choice("undoClaudesMixChanges"), MenuChoice::NotOurs, "left the Edit menu for Settings");
         assert_eq!(menu_choice("connectAnAiApp"), MenuChoice::NotOurs, "left the Edit menu for Settings");

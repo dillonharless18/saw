@@ -80,6 +80,7 @@ import { MicReadout } from "./MicReadout";
 import { CustomizeToolbar } from "./toolbar/CustomizeToolbar";
 import { SaveLayoutSheet } from "./layouts/SaveLayoutSheet";
 import { flippedPart, TRACK_HEADS_ALL_SHOWN, type TrackHeads } from "./trackHeads";
+import { trackMenuAction, trackMenuLook, type TrackMenuAction, type TrackMenuLook } from "./trackMenuBar";
 import { ToolbarMenu } from "./toolbar/ToolbarMenu";
 import { NONE_HIDDEN, shows, zoneShown, type ToolbarHidden, type ToolbarItem } from "./toolbar/toolbarItems";
 import type { MenuAt } from "./useKeptOnScreen";
@@ -1135,6 +1136,27 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       if (plan.selection !== null) pickAtOnce(plan.selection);
     },
     [showAtOnce, requestView, pickAtOnce],
+  );
+
+  const trackMenu = JSON.stringify(trackMenuLook(whole, shownTrack));
+  useEffect(() => {
+    const look = JSON.parse(trackMenu) as TrackMenuLook;
+    bridge.showTrackMenu(look).catch((why: unknown) => console.error(`The Track menu could not be updated: ${messageOf(why)}`));
+  }, [bridge, trackMenu]);
+  const doTrackMenuAction = useRef((_: TrackMenuAction) => {});
+  doTrackMenuAction.current = (action) => {
+    if (action.type === "addTrack") addTrack(action.sound);
+    if (action.type === "duplicateTrack") duplicateTrack(action.trackId);
+    if (action.type === "deleteTrack") deleteTrack(action.trackId);
+    if (action.type === "trackSetting") void setTrackSetting(action.trackId, action.setting);
+  };
+  useEffect(
+    () =>
+      bridge.onTrackMenuChosen((choice) => {
+        const action = trackMenuAction(choice, latest.current.whole, latest.current.shownTrack);
+        if (action) doTrackMenuAction.current(action);
+      }),
+    [bridge],
   );
 
   const trackHeads = whole?.trackHeads ?? TRACK_HEADS_ALL_SHOWN;

@@ -1,0 +1,74 @@
+import { AUDIO, type ProjectView, type Sound, type TrackId, type TrackSetting, type TrackView } from "./bridge";
+import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, withOverruledNote } from "./notesBehindWords";
+
+export interface MenuSound {
+  id: Sound;
+  name: string;
+}
+
+export interface MenuCheck {
+  words: string;
+  ticked: boolean;
+  enabled: boolean;
+}
+
+export interface TrackMenuLook {
+  sounds: MenuSound[];
+  duplicate: boolean;
+  delete: boolean;
+  shownOnOthers: MenuCheck;
+  showsOthers: MenuCheck;
+}
+
+export type TrackMenuChoice =
+  | { type: "newTrack"; sound: Sound }
+  | { type: "duplicate" }
+  | { type: "delete" }
+  | { type: "shownOnOthers" }
+  | { type: "showsOthers" };
+
+export type TrackMenuAction =
+  | { type: "addTrack"; sound: Sound }
+  | { type: "duplicateTrack"; trackId: TrackId }
+  | { type: "deleteTrack"; trackId: TrackId }
+  | { type: "trackSetting"; trackId: TrackId; setting: TrackSetting };
+
+export const AUDIO_TRACK: MenuSound = { id: AUDIO, name: "Audio" };
+
+const soundsToAdd = (whole: ProjectView | null): MenuSound[] => [...(whole?.sounds ?? []).map(({ id, name }) => ({ id, name })), AUDIO_TRACK];
+
+const selectedOf = (whole: ProjectView | null, shownTrack: TrackId | null): TrackView | null =>
+  whole?.tracks.find((track) => track.id === shownTrack) ?? null;
+
+const hasSeveral = (whole: ProjectView | null) => (whole?.tracks.length ?? 0) > 1;
+
+type Switch = "shownOnOthers" | "showsOthers";
+
+const SWITCH_WORDS: Record<Switch, string> = { shownOnOthers: ON_OTHERS_WORDS, showsOthers: OTHERS_HERE_WORDS };
+
+const checkOf = (which: Switch, selected: TrackView | null, whole: ProjectView | null): MenuCheck => ({
+  words: withOverruledNote(SWITCH_WORDS[which], whole?.othersShown === false),
+  ticked: selected?.[which] ?? false,
+  enabled: selected !== null && hasSeveral(whole),
+});
+
+export function trackMenuLook(whole: ProjectView | null, shownTrack: TrackId | null): TrackMenuLook {
+  const selected = selectedOf(whole, shownTrack);
+  return {
+    sounds: soundsToAdd(whole),
+    duplicate: selected !== null,
+    delete: selected !== null && hasSeveral(whole),
+    shownOnOthers: checkOf("shownOnOthers", selected, whole),
+    showsOthers: checkOf("showsOthers", selected, whole),
+  };
+}
+
+export function trackMenuAction(choice: TrackMenuChoice, whole: ProjectView | null, shownTrack: TrackId | null): TrackMenuAction | null {
+  if (choice.type === "newTrack") return { type: "addTrack", sound: choice.sound };
+  const selected = selectedOf(whole, shownTrack);
+  const look = trackMenuLook(whole, shownTrack);
+  if (selected === null) return null;
+  if (choice.type === "duplicate") return { type: "duplicateTrack", trackId: selected.id };
+  if (choice.type === "delete") return look.delete ? { type: "deleteTrack", trackId: selected.id } : null;
+  return look[choice.type].enabled ? { type: "trackSetting", trackId: selected.id, setting: { type: choice.type, on: !selected[choice.type] } } : null;
+}

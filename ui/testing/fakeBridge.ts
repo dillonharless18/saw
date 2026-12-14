@@ -90,6 +90,7 @@ import { withTrackAt } from "../trackOrder";
 import { fakeCoreRequest } from "./fakeToolChecks";
 import { CLICK_AS_BUILT, type ClickSound } from "../settings/click";
 import { TRACK_HEADS_ALL_SHOWN, type TrackHeadPart, type TrackHeads } from "../trackHeads";
+import type { TrackMenuChoice, TrackMenuLook } from "../trackMenuBar";
 import { THEME_AS_BUILT, type Theme } from "../settings/theme";
 
 export const REST_VOLUME = 1;
@@ -1080,6 +1081,20 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
     chooseTrackHeadFromMenu(part: TrackHeadPart) {
       fake.trackHeadChosenListeners.forEach((listener) => listener(part));
+    },
+    trackMenuLooks: [] as TrackMenuLook[],
+    async showTrackMenu(look: TrackMenuLook): Promise<void> {
+      fake.trackMenuLooks.push(look);
+    },
+    trackMenuListeners: new Set<(choice: TrackMenuChoice) => void>(),
+    onTrackMenuChosen(callback: (choice: TrackMenuChoice) => void) {
+      fake.trackMenuListeners.add(callback);
+      return () => {
+        fake.trackMenuListeners.delete(callback);
+      };
+    },
+    chooseFromTheTrackMenu(choice: TrackMenuChoice) {
+      fake.trackMenuListeners.forEach((listener) => listener(choice));
     },
     savedLayouts: [] as { name: string; layout: FakeLayout }[],
     savingLayoutCalls: [] as string[],

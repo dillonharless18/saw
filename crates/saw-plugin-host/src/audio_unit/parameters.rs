@@ -69,11 +69,13 @@ fn value_of(unit: AudioUnit, id: AudioUnitParameterID) -> Option<f32> {
     (status == NO_ERROR).then_some(value)
 }
 
-fn parameter(unit: AudioUnit, id: AudioUnitParameterID) -> Option<Parameter> {
+fn info_of(unit: AudioUnit, id: AudioUnitParameterID) -> Option<AudioUnitParameterInfo> {
     let mut info: AudioUnitParameterInfo = unsafe { zeroed() };
-    if read_in(unit, kAudioUnitProperty_ParameterInfo, kAudioUnitScope_Global, id, &mut info) != NO_ERROR {
-        return None;
-    }
+    (read_in(unit, kAudioUnitProperty_ParameterInfo, kAudioUnitScope_Global, id, &mut info) == NO_ERROR).then_some(info)
+}
+
+fn parameter(unit: AudioUnit, id: AudioUnitParameterID) -> Option<Parameter> {
+    let info = info_of(unit, id)?;
     let indexed = info.unit == AudioUnitParameterUnit::Indexed;
     Some(Parameter {
         id,

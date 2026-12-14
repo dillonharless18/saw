@@ -20,7 +20,7 @@ import {
 } from "../bridge";
 import { gridLabel } from "../appView";
 import { notesIn } from "../selection";
-import { ask, type ChatEvent } from "../model/chat";
+import { ask, whenStopped, type ChatEvent } from "../model/chat";
 import type { ModelMessage, ModelProvider } from "../model/provider";
 import { claudeTools } from "../model/tools";
 import {
@@ -406,7 +406,7 @@ export function ChatPanel({
     replySoFar.current = NOTHING_YET;
     setPending(NOTHING_YET);
     try {
-      await whenLoaded();
+      await Promise.race([whenLoaded(), whenStopped(signal)]);
       const told = await bridge.chatContext(selectedAsked.current, showing);
       const context = questionContext({ told, grid: gridLabel(grid), inView, earlierOnScreen: earlierOnScreenNow.current, lyrics: lyricsCards.cards() });
       const setup = { provider, tools, system: SYSTEM_PROMPT };

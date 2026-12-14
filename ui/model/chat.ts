@@ -55,6 +55,9 @@ const NO_RESULT = "the model provider ended a turn without a result";
 
 const isStopped = (signal?: AbortSignal) => signal?.aborted === true;
 
+export const whenStopped = (signal: AbortSignal): Promise<void> =>
+  new Promise((stopped) => (isStopped(signal) ? stopped() : signal.addEventListener("abort", () => stopped(), { once: true })));
+
 const textAfter = (textSoFar: string, event: StreamedText) => (event.type === "text" ? textSoFar + event.delta : "");
 
 const streamedAfter = (streamed: StreamedTurn, event: ModelEvent): StreamedTurn =>

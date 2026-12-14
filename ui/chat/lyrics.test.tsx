@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -6,6 +6,7 @@ import App from "../App";
 import type { Lyrics, LyricsCard, SavedChatEntry } from "../bridge";
 import { cardOf } from "../model/lyrics";
 import type { ModelRequest, ToolCall } from "../model/provider";
+import { letTheAppRunItsEffects } from "../testing/appEffects";
 import { askClaude, claudeHasAnswered } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
@@ -40,6 +41,7 @@ const punchier: Lyrics = { ...nightLine, sections: [nightLine.sections[0], { nam
 
 const proposing = (lyrics: Lyrics, id = "l1"): ToolCall => ({ id, name: "propose_lyrics", input: lyrics });
 
+const chatPanel = () => screen.getByRole("complementary", { name: "Chat" });
 const lyricsCards = () => screen.queryAllByRole("group", { name: "Lyrics" });
 const box = (card: HTMLElement, section: string) => within(card).getByRole("textbox", { name: section }) as HTMLTextAreaElement;
 const theirs = (card: HTMLElement) => within(card).queryByRole("button", { name: "Claude's" });
@@ -177,21 +179,38 @@ describe("lyrics saved with the chat", () => {
   });
 
   it("numbers a card Claude shows before the saved chat has loaded after the saved cards, and saves them all", async () => {
-    let letTheChatLoad = () => {};
+    let release = () => {};
     const { bridge, provider, user } = await renderApp([asks(proposing(punchier)), says("Punchier now.")], (fake) => {
       reopened(fake);
-      fake.chatLoadGate = new Promise<void>((resolve) => (letTheChatLoad = resolve));
+      fake.chatLoadGate = new Promise<void>((resolve) => (release = resolve));
     });
     await user.click(await screen.findByLabelText("Ask Claude"));
     await user.keyboard("make the chorus punchier{Enter}");
+    await letTheAppRunItsEffects();
+    expect(provider.requests).toHaveLength(0);
 
-    letTheChatLoad();
+    await act(async () => release());
     await screen.findByText("Punchier now.");
     await claudeHasAnswered();
 
     await waitFor(() => expect(bridge.lyricsIn[SONG]?.map((card) => card.id)).toEqual([1, 2]));
-    expect(screen.queryByText(/two lyrics cards/i)).toBeNull();
+    expect(bridge.chats[SONG].at(-1)?.lyrics).toEqual([2]);
+    expect(within(chatPanel()).queryByRole("alert")).toBeNull();
     expect(lastQuestion(provider.requests[0])).toContain("Hold on tonight");
+  });
+
+  it("lets the user stop a question still waiting for the saved chat to load", async () => {
+    const { provider, user } = await renderApp([says("Never asked.")], (fake) => {
+      reopened(fake);
+      fake.chatLoadGate = new Promise<void>(() => {});
+    });
+    await user.click(await screen.findByLabelText("Ask Claude"));
+    await user.keyboard("make the chorus punchier{Enter}");
+
+    await user.click(within(chatPanel()).getByRole("button", { name: "Stop" }));
+
+    await claudeHasAnswered();
+    expect(provider.requests).toHaveLength(0);
   });
 
   it("gives Claude a reopened card as the user has it", async () => {

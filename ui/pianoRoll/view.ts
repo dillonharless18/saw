@@ -46,6 +46,14 @@ export function follow(view: View, playheadTick: number, limits: ViewLimits): Vi
   return placedNear(playheadTick, spanOf(view), limits);
 }
 
+export function bringIntoView(view: View, range: View, limits: ViewLimits): View {
+  if (range.startTick >= view.startTick && range.endTick <= view.endTick) return view;
+  const span = spanOf(view);
+  if (spanOf(range) > span) return showing(range, limits);
+  const startTick = range.startTick < view.startTick ? range.startTick : range.endTick - span;
+  return placedNear(startTick, span, limits);
+}
+
 export function ranOffView(view: View, before: number, now: number): boolean {
   return shows(view, before) && !shows(view, now);
 }

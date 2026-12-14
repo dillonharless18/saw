@@ -33,6 +33,15 @@ describe("the frame", () => {
     expect(frameAfter(zoomedIn, { kind: "show", show: { startTick: 0, endTick: 20 * BAR } }, limits)).toEqual({ view: whole, fitted: true });
   });
 
+  it("brings a range into view, keeping the zoom when it fits, and moves nothing when it is in view already", () => {
+    expect(frameAfter(zoomedIn, { kind: "bring", range: { startTick: 6 * BAR, endTick: 7 * BAR } }, limits)).toEqual({
+      view: { startTick: 5 * BAR, endTick: 7 * BAR },
+      fitted: false,
+    });
+    expect(frameAfter(zoomedIn, { kind: "bring", range: { startTick: 3 * BAR, endTick: 4 * BAR } }, limits)).toBe(zoomedIn);
+    expect(frameAfter(zoomedIn, { kind: "bring", range: { startTick: 0, endTick: 8 * BAR } }, limits)).toEqual({ view: whole, fitted: true });
+  });
+
   it("shows the start on request, keeping the zoom, and moves nothing when the start is already in view", () => {
     expect(frameAfter(zoomedIn, { kind: "show", show: "start" }, limits)).toEqual({ view: { startTick: 0, endTick: 2 * BAR }, fitted: false });
     const fromTheStart: FrameState = { view: { startTick: 0, endTick: 2 * BAR }, fitted: false };

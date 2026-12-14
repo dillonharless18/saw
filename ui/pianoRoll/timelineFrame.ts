@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { fittedFrame, frameAfter, type FrameChange, type Shown } from "./frameState";
+import type { ProposedFrame } from "./proposalFrame";
 import type { View, ViewLimits } from "./view";
 
 export interface ViewRequest {
@@ -20,6 +21,7 @@ export interface TimelineFrameOptions {
   playheadTick: number;
   playing: boolean;
   viewRequest: ViewRequest;
+  proposed: ProposedFrame | null;
   onViewChange?(view: View): void;
   gridAt(event: { clientX: number; clientY: number }): GridSpot | null;
 }
@@ -32,7 +34,7 @@ export interface TimelineFrame {
 
 const sameLimits = (a: ViewLimits, b: ViewLimits) => a.lengthTicks === b.lengthTicks && a.minSpanTicks === b.minSpanTicks;
 
-export function useTimelineFrame({ limits, playheadTick, playing, viewRequest, onViewChange, gridAt }: TimelineFrameOptions): TimelineFrame {
+export function useTimelineFrame({ limits, playheadTick, playing, viewRequest, proposed, onViewChange, gridAt }: TimelineFrameOptions): TimelineFrame {
   const [frame, setFrame] = useState(() => fittedFrame(limits));
   const [limitsSeen, setLimitsSeen] = useState(limits);
   if (!sameLimits(limitsSeen, limits)) {
@@ -78,6 +80,13 @@ export function useTimelineFrame({ limits, playheadTick, playing, viewRequest, o
   useEffect(() => {
     if (viewRequest.serial !== 0) changeFrame({ kind: "show", show: viewRequest.show });
   }, [viewRequest]);
+
+  const framedProposal = useRef<number | null>(null);
+  useEffect(() => {
+    if (!proposed || proposed.id === framedProposal.current) return;
+    framedProposal.current = proposed.id;
+    changeFrame({ kind: "bring", range: proposed.range });
+  }, [proposed?.id, proposed?.range.startTick, proposed?.range.endTick]);
 
   const lastPlayheadTick = useRef(playheadTick);
   useEffect(() => {

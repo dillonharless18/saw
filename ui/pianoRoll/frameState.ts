@@ -1,4 +1,4 @@
-import { fitted, follow, isFitted, keepInside, ranOffView, showing, START_TICK, wheelView, type View, type ViewLimits, type Wheel } from "./view";
+import { bringIntoView, fitted, follow, isFitted, keepInside, ranOffView, showing, START_TICK, wheelView, type View, type ViewLimits, type Wheel } from "./view";
 
 export interface FrameState {
   view: View;
@@ -10,6 +10,7 @@ export type Shown = "all" | "start" | View;
 export type FrameChange =
   | { kind: "wheel"; wheel: Wheel; width: number }
   | { kind: "show"; show: Shown }
+  | { kind: "bring"; range: View }
   | { kind: "playheadMoved"; fromTick: number; toTick: number }
   | { kind: "playing"; playheadTick: number }
   | { kind: "limits" };
@@ -36,8 +37,7 @@ function viewShown(view: View, show: Shown, limits: ViewLimits): View {
   return showing(show, limits);
 }
 
-function shownFrame(frame: FrameState, show: Shown, limits: ViewLimits): FrameState {
-  const view = viewShown(frame.view, show, limits);
+function reframed(frame: FrameState, view: View, limits: ViewLimits): FrameState {
   return view === frame.view ? frame : framed(view, limits);
 }
 
@@ -51,7 +51,9 @@ export function frameAfter(frame: FrameState, change: FrameChange, limits: ViewL
     case "wheel":
       return framed(wheelView(frame.view, change.wheel, change.width, limits), limits);
     case "show":
-      return shownFrame(frame, change.show, limits);
+      return reframed(frame, viewShown(frame.view, change.show, limits), limits);
+    case "bring":
+      return reframed(frame, bringIntoView(frame.view, change.range, limits), limits);
     case "playheadMoved":
       return pagedToPlayhead(frame, change.fromTick, change.toTick, limits);
     case "playing":

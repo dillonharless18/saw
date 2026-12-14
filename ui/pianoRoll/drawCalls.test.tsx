@@ -7,6 +7,7 @@ import { clipOverBars, PADS, track } from "../testing/fakeBridge";
 import { FIXED_ROLL_HEIGHT, FIXED_ROLL_WIDTH, GRID_STEP, GUTTER, high, low, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { NO_VIEW_REQUEST, PAD_GUTTER, PianoRoll, type PianoRollProps } from "./PianoRoll";
 import { velocityAlpha } from "./rollPicture";
+import type { View } from "./view";
 
 const THEME_TOKENS = [
   "--surface",
@@ -213,6 +214,25 @@ describe("the roll's drawing calls", () => {
   it("draws an open proposal while it is heard: removed notes as ghosts, added notes filled", () => {
     renderRoll({ project: { ...inC, proposal: proposalHearing("proposal") } });
     expect(frame).toMatchSnapshot();
+  });
+
+  it("widens its pitches to take in a proposal's notes above and below the ones it shows", () => {
+    const wideMelody = { ...proposalHearing("proposal"), parts: [{ ...proposalHearing("proposal").parts[0], added: [96, 36].map((pitch) => ({ pitch, startTick: 0, durationTicks: 480, velocity: 90 })) }] };
+    renderRoll({ project: { ...inC, proposal: wideMelody } });
+    const labels = frame.filter((call) => call.startsWith("fillText("));
+    expect(labels.some((label) => label.startsWith("fillText(C7,"))).toBe(true);
+    expect(labels.some((label) => label.startsWith("fillText(C2,"))).toBe(true);
+  });
+
+  it("scrolls to a proposal's bars when it opens off screen, keeping the zoom", () => {
+    const views: View[] = [];
+    const lateMelody = { ...proposalHearing("proposal"), parts: [{ ...proposalHearing("proposal").parts[0], added: [{ pitch: 64, startTick: BAR, durationTicks: BAR / 2, velocity: 90 }] }] };
+    renderRoll({
+      project: { ...inC, proposal: lateMelody },
+      viewRequest: { serial: 1, show: { startTick: 0, endTick: BAR / 2 } },
+      onViewChange: (view) => views.push(view),
+    });
+    expect(views.at(-1)).toEqual({ startTick: BAR, endTick: BAR + BAR / 2 });
   });
 
   it("draws an open proposal while the original is heard: removed notes ringed, added notes outlined", () => {

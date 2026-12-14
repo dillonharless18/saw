@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { ClipId, ClipView, DuplicateClip, EditCommand, LiveNoteView, LoopClip, MoveClip, NoteRef, NoteView, PadView, ProjectView, ResizeClip } from "../bridge";
 import type { LaneSetting } from "../automationLane";
@@ -30,6 +30,7 @@ import {
 } from "./geometry";
 import { paintRoll, rollColours } from "./paintRoll";
 import { useSteadyPianoRange } from "./pianoRange";
+import { proposalFrame, proposedNotesOf } from "./proposalFrame";
 import { proposedClips } from "./proposedClips";
 import { rollPicture } from "./rollPicture";
 import { Ruler } from "./Ruler";
@@ -149,14 +150,15 @@ export function PianoRoll({
   useEffect(() => setCycleDrag(null), [project]);
 
   const onPads = Boolean(pads);
-  const pianoRange = useSteadyPianoRange(onPads, project.notes, home);
+  const notesToShow = useMemo(() => [...project.notes, ...proposedNotesOf(project.proposal)], [project.notes, project.proposal]);
+  const pianoRange = useSteadyPianoRange(onPads, notesToShow, home);
   const rows = rowsFor(pads, pianoRange);
   const [hoveredPitch, setHoveredPitch] = useState<number | null>(null);
   const drawnRows = rollRows(pianoRange, project.key, pads, hoveredPitch);
   const gutter = onPads ? PAD_GUTTER : KEY_GUTTER;
 
   const limits: ViewLimits = { lengthTicks: project.lengthTicks, minSpanTicks: project.ticksPerBeat };
-  const { view, wheelArea, dragUnderway } = useTimelineFrame({ limits, playheadTick, playing, viewRequest, onViewChange, gridAt });
+  const { view, wheelArea, dragUnderway } = useTimelineFrame({ limits, playheadTick, playing, viewRequest, proposed: proposalFrame(project.proposal), onViewChange, gridAt });
 
   const vp = viewportOf(view, rows, size, gutter);
   const clipGestureContext = () => ({ axis: vp, ticksPerBar: project.ticksPerBar, lengthTicks: project.lengthTicks });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  bringIntoView,
   fitted,
   follow,
   isFitted,
@@ -195,5 +196,29 @@ describe("a wheel event", () => {
     expect(wheelView(bars3to4, { ...still, deltaX: 6, inLines: true }, WIDTH, limits)).toEqual(wheelView(bars3to4, { ...still, deltaX: 96 }, WIDTH, limits));
     const lineZoom = { ...still, zooming: true, deltaY: -1, inLines: true };
     expect(wheelView(whole, lineZoom, WIDTH, limits)).toEqual(wheelView(whole, { ...lineZoom, deltaY: -16, inLines: false }, WIDTH, limits));
+  });
+});
+
+describe("bringing a range into view", () => {
+  const bars3and4 = { startTick: 2 * BAR, endTick: 4 * BAR };
+
+  it("moves nothing when the range is already in view", () => {
+    expect(bringIntoView(bars3and4, { startTick: 2 * BAR + BEAT, endTick: 4 * BAR }, limits)).toBe(bars3and4);
+  });
+
+  it("scrolls back to a range that lies before the view, keeping the zoom", () => {
+    expect(bringIntoView(bars3and4, { startTick: 0, endTick: BAR }, limits)).toEqual({ startTick: 0, endTick: 2 * BAR });
+  });
+
+  it("scrolls on to a range that lies after the view, keeping the zoom and ending where the range ends", () => {
+    expect(bringIntoView(bars3and4, { startTick: 5 * BAR, endTick: 6 * BAR + BEAT }, limits)).toEqual({ startTick: 4 * BAR + BEAT, endTick: 6 * BAR + BEAT });
+  });
+
+  it("scrolls the least to take in a range that is partly in view", () => {
+    expect(bringIntoView(bars3and4, { startTick: 3 * BAR, endTick: 5 * BAR }, limits)).toEqual({ startTick: 3 * BAR, endTick: 5 * BAR });
+  });
+
+  it("zooms out to the range only when it is wider than the view", () => {
+    expect(bringIntoView(bars3and4, { startTick: BAR, endTick: 6 * BAR }, limits)).toEqual({ startTick: BAR, endTick: 6 * BAR });
   });
 });

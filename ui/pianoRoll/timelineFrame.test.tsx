@@ -12,7 +12,7 @@ const LIMITS = { lengthTicks: 8 * BAR, minSpanTicks: 960 };
 
 type StripProps = Omit<TimelineFrameOptions, "gridAt">;
 
-const defaults: StripProps = { limits: LIMITS, playheadTick: 0, playing: false, viewRequest: NO_VIEW_REQUEST };
+const defaults: StripProps = { limits: LIMITS, playheadTick: 0, playing: false, viewRequest: NO_VIEW_REQUEST, proposed: null };
 
 function renderStrip(props: Partial<StripProps> = {}) {
   const shown: { frame: TimelineFrame | null } = { frame: null };
@@ -92,6 +92,28 @@ describe("a timeline frame used by something that is not the piano roll", () => 
     expect(view()).toEqual({ startTick: BAR, endTick: 2 * BAR });
     await rerender({ viewRequest: request(2, "all") });
     expect(view()).toEqual({ startTick: 0, endTick: 8 * BAR });
+  });
+
+  it("brings a proposal's bars into view once, when it opens", async () => {
+    const bars1and2 = request(1, { startTick: 0, endTick: 2 * BAR });
+    const { rerender, view } = renderStrip({ viewRequest: bars1and2 });
+    const bars5and6 = { startTick: 4 * BAR, endTick: 6 * BAR };
+    await rerender({ proposed: { id: 7, range: bars5and6 } });
+    expect(view()).toEqual(bars5and6);
+
+    await rerender({ proposed: { id: 7, range: bars5and6 }, viewRequest: request(2, { startTick: 0, endTick: 2 * BAR }) });
+    await rerender({ proposed: { id: 7, range: { startTick: 6 * BAR, endTick: 7 * BAR } } });
+    expect(view()).toEqual({ startTick: 0, endTick: 2 * BAR });
+
+    await rerender({ proposed: { id: 8, range: { startTick: 6 * BAR, endTick: 7 * BAR } } });
+    expect(view()).toEqual({ startTick: 5 * BAR, endTick: 7 * BAR });
+  });
+
+  it("moves nothing for a proposal already in view", async () => {
+    const heard: View[] = [];
+    const { rerender } = renderStrip({ onViewChange: (view) => heard.push(view) });
+    await rerender({ proposed: { id: 1, range: { startTick: BAR, endTick: 2 * BAR } } });
+    expect(heard).toEqual([{ startTick: 0, endTick: 8 * BAR }]);
   });
 
   it("stays fitted when the project gets longer", async () => {

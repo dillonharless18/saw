@@ -446,7 +446,6 @@ impl ClipKindView {
 impl ClipView {
     fn of(project: &Project, on: ClipOnTimeline, missing: &MissingAudio) -> Self {
         ClipView {
-            waveform: waveforms::WaveformView::of(project, &on, missing),
             id: on.placement.clip.0,
             name: on.clip.name().to_string(),
             start_tick: on.placement.start_tick,
@@ -455,6 +454,7 @@ impl ClipView {
             loop_end_tick: if on.repeats_heard.is_empty() { on.heard.end } else { on.repeats_heard.end },
             offset_ticks: offset_ticks_of(project, &on),
             kind: ClipKindView::of(on.clip, missing),
+            waveform: waveforms::WaveformView::of(project, &on, missing),
         }
     }
 }

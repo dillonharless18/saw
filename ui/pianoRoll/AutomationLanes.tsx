@@ -215,12 +215,14 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     firstPress.current = null;
     if (secondPressAfterAPoint) return;
     event.preventDefault();
-    const row = event.currentTarget;
-    const pressed = pointerOf(event);
+    followLanePress(event.currentTarget, setting, pointerOf(event), event.shiftKey);
+  }
+
+  function followLanePress(row: HTMLElement, setting: LaneSetting, pressed: Pointer, adding: boolean) {
     if (draws(tool)) return followDrawing(row, setting, pressed, () => addUnlessOnARamp(row, setting, pressed));
-    const ramp = event.altKey ? rampUnder(event.currentTarget, setting, event) : null;
-    if (ramp) return followBend(setting, ramp, pointerOf(event));
-    followBox(event.currentTarget, setting, pointerOf(event), event.shiftKey);
+    const ramp = pressed.altKey ? rampUnder(row, setting, pressed) : null;
+    if (ramp) return followBend(setting, ramp, pressed);
+    followBox(row, setting, pressed, adding);
   }
 
   function addUnlessOnARamp(row: HTMLElement, setting: LaneSetting, pressed: Pointer) {
@@ -320,8 +322,10 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     choose(setting, point);
     if (event.detail <= FIRST_PRESS_OF_A_SERIES) firstPress.current = heldAt(setting, point);
     const row = event.currentTarget.closest("[data-lane]");
-    if (!row) return;
-    const pressed = pointerOf(event);
+    if (row) followPointPress(row, setting, point, pointerOf(event));
+  }
+
+  function followPointPress(row: Element, setting: LaneSetting, point: LanePoint, pressed: Pointer) {
     if (draws(tool)) return followDrawing(row, setting, pressed, () => {
         if (pressed.altKey) deletePoint(setting, point);
       });

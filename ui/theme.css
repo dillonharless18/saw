@@ -1209,6 +1209,10 @@ button.track-plugin {
   color: var(--text);
 }
 
+.proposal-bar button:focus-visible {
+  outline-color: var(--text);
+}
+
 .proposal-bar .proposal-actions {
   margin-left: auto;
 }

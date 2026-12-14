@@ -55,7 +55,7 @@ describe("an open card while the proposal is open in the piano roll", () => {
   });
 });
 
-describe("the proposal bar under the piano roll", () => {
+describe("the proposal bar heading the piano roll", () => {
   it("answers as the card does: hear either side, pick a variation, accept, reject", async () => {
     const answers = spyAnswers();
     render(<ProposalBar open={open(2)} stillWriting={false} {...answers} />);

@@ -20,7 +20,7 @@ pub enum SelectAsked {
     PitchesInBars { start_bar: u32, end_bar: u32, start_beat: Option<u32>, end_beat: Option<u32>, pitches: String, how: &'static str },
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ViewAsked {
     pub track: Option<String>,
@@ -173,14 +173,7 @@ fn view_asked(fields: Fields) -> Option<ViewAsked> {
 
 impl ViewAsked {
     fn asks_for_any(&self) -> bool {
-        self.track.is_some() || self.grid_ticks.is_some() || self.bars.is_some() || self.select.is_some() || self.record_input.is_some() || self.key_snap.is_some() || self.metronome.is_some() || self.count_in.is_some() || self.record_snap.is_some() || self.clips_shown.is_some() || self.sound_menus.is_some()
-            || self.click_volume.is_some()
-            || self.click_pitch.is_some()
-            || self.click_length.is_some()
-            || self.pan_knobs.is_some()
-            || self.send_knobs.is_some()
-            || self.behind_switches.is_some()
-            || self.theme.is_some()
+        *self != Self::default()
     }
 }
 

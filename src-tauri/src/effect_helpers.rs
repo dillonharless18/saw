@@ -1,4 +1,5 @@
 use std::io;
+use std::time::Instant;
 
 use saw_core::{Command, PluginRef, Project, Track, TrackId};
 use saw_engine::Effect;
@@ -164,8 +165,8 @@ impl EffectHelpers {
         self.chains.iter_mut().flat_map(|chain| &mut chain.effects).flat_map(KeptEffect::keys).collect()
     }
 
-    pub fn settle(&mut self) {
-        self.chains.iter_mut().flat_map(|chain| &mut chain.effects).for_each(KeptEffect::settle);
+    pub fn settle_by(&mut self, all_by: Instant) {
+        self.chains.iter_mut().flat_map(|chain| &mut chain.effects).for_each(|kept| kept.settle_by(all_by));
     }
 
     pub fn missing(&self) -> Vec<(TrackId, usize)> {

@@ -24,6 +24,8 @@ mod helper_plays;
 #[cfg(target_os = "macos")]
 mod helper_prints;
 #[cfg(target_os = "macos")]
+mod helper_settle_deadline;
+#[cfg(target_os = "macos")]
 mod helper_start_deadline;
 #[cfg(target_os = "macos")]
 mod heavy_plugin_windows;

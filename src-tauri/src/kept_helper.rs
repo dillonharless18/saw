@@ -103,9 +103,10 @@ impl<R: Reported> KeptHelper<R> {
         self.running().map(Helper::keys).unwrap_or_default()
     }
 
-    pub fn settle(&mut self) {
-        if let Some(helper) = self.running() {
-            let _a_helper_gone_or_busy_is_skipped = helper.answer_within(&Request::Settle, A_HELPER_SETTLES_WITHIN);
+    pub fn settle_by(&mut self, all_by: Instant) {
+        let left = all_by.saturating_duration_since(Instant::now());
+        if let Some(helper) = self.running().filter(|_| !left.is_zero()) {
+            let _a_helper_gone_or_busy_is_skipped = helper.answer_within(&Request::Settle, left.min(A_HELPER_SETTLES_WITHIN));
         }
     }
 

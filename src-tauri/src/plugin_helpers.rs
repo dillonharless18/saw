@@ -1,6 +1,6 @@
 use std::io;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use saw_core::{Command, PluginRef, Project, Session, Track, TrackId};
 use saw_engine::{Effect, Instrument, NoteEvent, PlayingThrough, Stereo};
@@ -10,6 +10,7 @@ use saw_plugin_host::{Deadline, Found, Pressed, Reply, Request};
 use crate::effect_helpers::{EffectHelpers, effects_of};
 use crate::for_the_engine::PlaysPlugins;
 pub use crate::kept_helper::A_HELPER_SETTLES_WITHIN;
+pub const ALL_HELPERS_SETTLE_WITHIN: Duration = Duration::from_secs(3);
 use crate::kept_helper::{Helping, KeptHelper, LatencyAndTail, News, Restating};
 pub use crate::plugin_helper::{PLUGINS_START_WITHIN, Starting, StartsWithin};
 use crate::plugin_helper::{EffectInAHelper, InAHelper, asked, asked_within, effect_started_with_state, started_with_state};
@@ -280,8 +281,9 @@ impl PluginHelpers {
     }
 
     pub fn settle(&mut self) -> Vec<Command> {
-        self.kept.iter_mut().for_each(|kept| kept.helper.settle());
-        self.effects.settle();
+        let all_by = Instant::now() + ALL_HELPERS_SETTLE_WITHIN;
+        self.kept.iter_mut().for_each(|kept| kept.helper.settle_by(all_by));
+        self.effects.settle_by(all_by);
         self.window_edits()
     }
 

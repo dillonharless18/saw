@@ -11,7 +11,7 @@ export interface Resizing extends Edges {
   clipId: ClipId;
 }
 
-type Placed = Pick<ClipView, "startTick" | "lengthTicks" | "endTick" | "offsetTicks" | "kind" | "audioReachTick"> & Partial<Pick<ClipView, "waveform">>;
+type Placed = Pick<ClipView, "startTick" | "lengthTicks" | "endTick" | "offsetTicks" | "kind" | "audioReachTick">;
 
 const fullEnd = (clip: Placed): Tick => clip.startTick + clip.lengthTicks;
 

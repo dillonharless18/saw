@@ -15,8 +15,9 @@ const pastTheEnd = { ...clipOverBars(4, "Outro", 15, 4, BAR), endTick: LENGTH };
 const offTheBarLine = { ...clipOverBars(3, "Pickup", 9, 1, BAR), startTick: 8 * BAR + BEAT, endTick: 9 * BAR + BEAT };
 
 const FRAMES_A_TICK = 25;
+const BAR_THE_TAKES_FILE_ENDS_IN = 11;
 const takeFile = { fileKey: 1, rate: 48_000, sourceStartFrame: 500, endFrame: 500 + 5.5 * BAR * FRAMES_A_TICK, framesATick: FRAMES_A_TICK };
-const take = { ...clipOverBars(5, "Take", 7, 2, BAR), kind: "audio" as const, offsetTicks: BAR, waveform: { ...takeFile, firstFrame: 500 + BAR * FRAMES_A_TICK }, audioReachTick: 11 * BAR };
+const take = { ...clipOverBars(5, "Take", 7, 2, BAR), kind: "audio" as const, offsetTicks: BAR, waveform: { ...takeFile, firstFrame: 500 + BAR * FRAMES_A_TICK }, audioReachTick: BAR_THE_TAKES_FILE_ENDS_IN * BAR };
 
 const shortTakeOffTheBarLine = { ...take, startTick: 8 * BAR + BEAT, lengthTicks: 3 * BEAT, endTick: 9 * BAR, offsetTicks: 0 };
 const takePastTheEnd = { ...take, startTick: LENGTH + BEAT, lengthTicks: BAR, endTick: LENGTH, offsetTicks: 0 };
@@ -50,7 +51,7 @@ describe("where a dragged clip end lands", () => {
   });
 
   it("stops an audio clip at the bar its file ends in", () => {
-    expect(endAfter(take, 10 * PX_PER_BAR)).toBe(11 * BAR);
+    expect(endAfter(take, 10 * PX_PER_BAR)).toBe(BAR_THE_TAKES_FILE_ENDS_IN * BAR);
   });
 
   it("stops an audio clip whose file is missing at the bar its file ended in, as the core does", () => {

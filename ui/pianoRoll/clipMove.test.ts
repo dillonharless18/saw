@@ -79,6 +79,12 @@ describe("the clips drawn while one moves", () => {
     ]);
   });
 
+  it("carry a moving audio clip's reach along with it", () => {
+    const take = { ...chorus, kind: "audio" as const, audioReachTick: 14 * BAR };
+    const [moved] = clipsWhileMoving([take], { clipId: take.id, startTick: 4 * BAR });
+    expect(moved.audioReachTick).toBe(10 * BAR);
+  });
+
   it("are the clips as they are when none moves", () => {
     expect(clipsWhileMoving(clips, null)).toBe(clips);
   });

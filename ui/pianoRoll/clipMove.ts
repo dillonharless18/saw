@@ -32,6 +32,7 @@ const movedTo = (clip: ClipView, startTick: Tick): ClipView => ({
   startTick,
   endTick: startTick + clip.lengthTicks,
   loopEndTick: clip.loopEndTick + startTick - clip.startTick,
+  audioReachTick: clip.audioReachTick === null ? null : clip.audioReachTick + startTick - clip.startTick,
 });
 
 const moveOf = (clip: Pick<ClipView, "id">, startTick: Tick): MoveClip => ({ type: "moveClip", clipId: clip.id, startTick });

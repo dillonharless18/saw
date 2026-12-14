@@ -2378,7 +2378,8 @@ mod tests {
         project.apply(saw_core::Command::SetLength { bars: 16 }).unwrap();
         let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
         let bar = project.time_signature().ticks_per_bar();
-        let two_and_a_half_bars = 5 * 96_000 / 2;
+        let frames_a_bar_at_120_bpm = 2 * 48_000;
+        let two_and_a_half_bars = 5 * frames_a_bar_at_120_bpm / 2;
         let source = saw_core::AudioSource { file: "audio/take.wav".to_string(), start_frame: 0, frames: two_and_a_half_bars, rate: 48_000, trimmed_frames: 0 };
         let take = project.add_clip(Clip::audio(bar, source).named("take 2"));
         project.place_clip(vocals, take, 4 * bar);

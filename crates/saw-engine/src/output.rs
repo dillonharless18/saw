@@ -29,16 +29,20 @@ pub fn start_default_output() -> Result<(EngineHandle, OutputInfo), String> {
                     return;
                 }
             };
-            let _stream_lives_as_long_as_the_app = stream;
-            loop {
-                thread::park();
-            }
+            keep(stream);
         })
         .map_err(|e| format!("failed to spawn audio thread: {e}"))?;
 
     ready_rx
         .recv()
         .map_err(|_| "audio thread exited before reporting".to_string())?
+}
+
+fn keep(stream: cpal::Stream) -> ! {
+    let _stream_lives_as_long_as_the_app = stream;
+    loop {
+        thread::park();
+    }
 }
 
 fn open_stream() -> Result<(cpal::Stream, EngineHandle, OutputInfo), String> {

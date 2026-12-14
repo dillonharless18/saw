@@ -77,7 +77,11 @@ pub fn helper_changes(kept: &[Pair<'_>], wanted: &[Pair<'_>]) -> HelperChanges {
 }
 
 pub fn edits_into(session: &mut Session, edits: Vec<Command>) -> bool {
-    edits.into_iter().fold(false, |any, edit| session.edit(vec![edit]).is_ok() || any)
+    let mut any_taken = false;
+    for edit in edits {
+        any_taken |= session.edit(vec![edit]).is_ok();
+    }
+    any_taken
 }
 
 pub fn the_windows_settled_into(session: &mut Session, helpers: &mut PluginHelpers) {
@@ -381,9 +385,9 @@ impl PluginHelpers {
 
 #[cfg(test)]
 mod tests {
-    use saw_core::{PluginRef, Project, Sound, TimeSignature, Track, TrackId};
+    use saw_core::{Command, PluginRef, Project, Session, Sound, TimeSignature, Track, TrackId};
 
-    use super::{HelperChanges, helper_changes, not_started_notice, stopped_notice};
+    use super::{HelperChanges, edits_into, helper_changes, not_started_notice, stopped_notice};
 
     fn strings(instrument: Option<PluginRef>) -> Track {
         let mut project = Project::new(120.0, TimeSignature::new(4, 4));
@@ -395,6 +399,14 @@ mod tests {
 
     fn tone() -> PluginRef {
         PluginRef { id: "fake:tone".to_string(), state: vec![1] }
+    }
+
+    #[test]
+    fn every_edit_is_tried_after_one_is_taken() {
+        let mut session = Session::new(Project::demo());
+        let taken = edits_into(&mut session, vec![Command::SetTempo { bpm: 90.0 }, Command::SetTempo { bpm: 100.0 }]);
+        assert!(taken);
+        assert_eq!(session.project().tempo_bpm(), 100.0);
     }
 
     #[test]

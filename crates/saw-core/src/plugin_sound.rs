@@ -112,7 +112,7 @@ fn file_after(bytes: &[u8], key: &Found) -> Option<Found> {
 }
 
 fn keeps_step(key: &Found, encoding: Encoding, at: usize) -> bool {
-    encoding != key.encoding || encoding == Encoding::Utf8 || (at - key.at) % 2 == 0
+    encoding != key.encoding || encoding == Encoding::Utf8 || (at - key.at).is_multiple_of(2)
 }
 
 fn start_walking_back(bytes: &[u8], end: usize, encoding: Encoding, stops: impl Fn(char) -> bool) -> usize {

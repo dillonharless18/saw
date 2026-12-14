@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { howAccepted, pastStanding } from "./entries";
-import { onTracks, plural, tabText } from "./ProposalCard";
+import { onTracks, plural, tabText } from "./cardWords";
 
 describe("a proposal card's words", () => {
   it("counts notes", () => {

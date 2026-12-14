@@ -5,7 +5,8 @@ import type { KindOfChangeView, PickRow, ProposalView, SavedChatEntry, SetAsideV
 import { KINDS_OF_CHANGE } from "../testing/fakeBridge";
 import { EarlierConversation, sameKinds, type KeptFromEarlier } from "./EarlierConversation";
 import { NO_ROWS_SEEN, notesChanged, rowsSeen, savedEntry, type AcceptedCard, type ClosedCard } from "./entries";
-import { kindsInWords, NO_ANSWERS, nothing, ProposalCard, wordingOf } from "./ProposalCard";
+import { kindsInWords, wordingOf } from "./cardWords";
+import { NO_ANSWERS, nothing, ProposalCard } from "./ProposalCard";
 
 afterEach(cleanup);
 

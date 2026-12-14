@@ -1,9 +1,8 @@
 import { useId, useState, type ReactNode } from "react";
 
-import type { Hearing, KindCount, KindOfChangeView, PickRow, ProposalView, SetAsideView, TrackId, TrackRow, VariationView } from "../bridge";
+import type { Hearing, KindOfChangeView, PickRow, ProposalView, SetAsideView, TrackId, TrackRow, VariationView } from "../bridge";
 import {
   keptTracks,
-  kindsChanged,
   NOT_KEPT,
   notesChanged,
   proposalCardState,
@@ -12,9 +11,8 @@ import {
   type ClosedCard,
   type ProposalCardState,
 } from "./entries";
+import { chosenInWords, kindsInWords, onTracks, plural, tabText, writtenInWords } from "./cardWords";
 import { UndoneNote } from "./UndoneNote";
-
-export const plural = (count: number) => `${count} ${count === 1 ? "note" : "notes"}`;
 
 export interface ProposalAnswers {
   onAccept(): void;
@@ -41,18 +39,6 @@ const SIDES: { side: Hearing; label: string }[] = [
   { side: "original", label: "Original" },
   { side: "proposal", label: "Proposal" },
 ];
-
-export function tabText(index: number, label: string): string {
-  const key = String(index + 1);
-  return label === key ? key : `${key} ${label}`;
-}
-
-export const onTracks = (parts: number) => (parts > 1 ? `, on ${parts} tracks` : "");
-
-export const wordingOf = (kinds: readonly KindOfChangeView[], kind: string) => kinds.find((each) => each.kind === kind)?.wording ?? kind;
-
-export const kindsInWords = (kinds: readonly KindOfChangeView[], counts: readonly KindCount[]) =>
-  counts.map((count) => `${count.notes} ${wordingOf(kinds, count.kind)}`).join(", ");
 
 const rowInWords = (kinds: readonly KindOfChangeView[], row: TrackRow) =>
   row.notes === 0 ? `${row.name}: unchanged` : `${row.name}: ${plural(row.notes)} · ${kindsInWords(kinds, row.kinds)}`;
@@ -229,13 +215,6 @@ function OpenAnswers({ open, stillWriting, onAccept, onReject, onHear, onPick }:
   );
 }
 
-function chosenInWords(kept: SetAsideView): string {
-  if (kept.variations.length < 2) return "";
-  const chosen = kept.pickedForAll === null ? undefined : kept.variations[kept.pickedForAll];
-  if (!chosen) return `variations picked by track from ${kept.variations.length}, `;
-  return `variation “${chosen.label}” of ${kept.variations.length}, `;
-}
-
 function KeptAnswers({ kept, onBringBack }: { kept: SetAsideView; onBringBack(): void }) {
   const reasonId = useId();
   const reason = kept.cantBringBack;
@@ -255,11 +234,6 @@ function KeptAnswers({ kept, onBringBack }: { kept: SetAsideView; onBringBack():
       )}
     </>
   );
-}
-
-function writtenInWords(kinds: readonly KindOfChangeView[], accepted: AcceptedCard): string {
-  const changed = kindsChanged(accepted.tracks ?? []);
-  return changed.length > 0 ? kindsInWords(kinds, changed) : `${plural(accepted.added)} written`;
 }
 
 function AcceptedNote({ kinds, accepted, past }: { kinds: readonly KindOfChangeView[]; accepted: AcceptedCard; past: boolean }) {

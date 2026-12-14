@@ -112,7 +112,7 @@ describe("where a dragged clip start lands", () => {
 
   it("lets a short clip of notes off a bar line reach back to the bar line before it", () => {
     const blip = { ...chorus, startTick: 8 * BAR + BEAT, lengthTicks: 3 * BEAT, endTick: 9 * BAR };
-    expect(startAfter(blip, 0)).toBe(8 * BAR);
+    expect(startAfter(blip, -0.4 * PX_PER_BAR)).toBe(8 * BAR);
   });
 
   it("lets a clip of notes trimmed at its start reach back past where it was trimmed", () => {

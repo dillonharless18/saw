@@ -231,6 +231,8 @@ export function pointMoved(curve: Curve, from: PointId, tick: Tick, value: numbe
   return { type: "move", fromTick: from.tick, fromWhich: from.which, tick, value };
 }
 
+export const written = (points: readonly CurvePoint[]): CurveEdit | null => (points.length === 0 ? null : { type: "write", points: [...points] });
+
 export const pointDeleted = ({ tick, which }: PointId): CurveEdit => ({ type: "delete", tick, which });
 
 export interface TypedPoint {

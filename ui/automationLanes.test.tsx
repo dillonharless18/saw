@@ -1071,8 +1071,8 @@ describe("drawing on a lane with Pencil or Line", () => {
   const writes = (bridge: ReturnType<typeof createFakeBridge>) =>
     curveEdits(bridge).map((command) => (command as Extract<EditCommand, { type: "editCurve" }>).edit as { type: string; points: CurvePoint[] });
 
-  it("picks the tool from the keyboard, Pointer to start with, and only one at a time", async () => {
-    const { user } = await renderApp(withSynth());
+  it("picks the tool from the keyboard, Pointer to start with, and only one at a time, as no edit", async () => {
+    const { bridge, user } = await renderApp(withSynth());
     await show("Volume");
     expect(tool("Pointer").getAttribute("aria-pressed")).toBe("true");
 
@@ -1081,6 +1081,8 @@ describe("drawing on a lane with Pencil or Line", () => {
     expect(tool("Pencil").getAttribute("aria-pressed")).toBe("true");
     expect(tool("Pointer").getAttribute("aria-pressed")).toBe("false");
     expect(tool("Line").getAttribute("aria-pressed")).toBe("false");
+    expect(bridge.commands).not.toContainEqual(expect.objectContaining({ type: "undo" }));
+    expect(curveEdits(bridge)).toEqual([]);
   });
 
   it("draws freehand with Pencil as one write that follows the drag with far fewer points than moves", async () => {
@@ -1197,6 +1199,51 @@ describe("drawing on a lane with Pencil or Line", () => {
           { tick: 1.5 * BAR, value: 1 },
         ],
       }),
+    ]);
+  });
+
+  it("draws off the grid with Option held, Line too", async () => {
+    const { bridge, user } = await renderApp(withSynth());
+    await show("Volume");
+    await pick("Line", user);
+
+    await drawThrough(laneArea("Volume"), [{ clientX: xOf(BAR) + 2, clientY: 0 }, { clientX: xOf(1.5 * BAR) + 2, clientY: LANE_HEIGHT }], { altKey: true });
+
+    expect(writes(bridge)[0].points.map((each) => each.tick)).toEqual([Math.round(BAR + 2 * TICKS_PER_PX), Math.round(1.5 * BAR + 2 * TICKS_PER_PX)]);
+  });
+
+  it("reads out the point under the pointer, also when Line is drawn leftwards", async () => {
+    const { user } = await renderApp(withSynth());
+    await show("Volume");
+    await pick("Line", user);
+
+    await drawThrough(laneArea("Volume"), [{ clientX: xOf(1.5 * BAR) + 2, clientY: 0 }, { clientX: xOf(BAR) + 2, clientY: LANE_HEIGHT }], {}, false);
+
+    expect(screen.getByRole("status", { name: "Drawn point" }).textContent).toBe("Volume point at 2.1.000: 0%");
+    await act(async () => {
+      fireEvent.mouseUp(window, { button: 0, clientX: xOf(BAR) + 2, clientY: LANE_HEIGHT });
+    });
+  });
+
+  it("still deletes a point with an Option-click, and straightens a ramp with an Option-double-click adding no point", async () => {
+    const bentUpByHalf: CurvePoint[] = [{ ...twoPoints[0], bend: 0.5 }, twoPoints[1]];
+    const onTheBentLine = { clientX: xOf(1.5 * BAR), clientY: LANE_HEIGHT * (1 - (0.5 + 0.5 * (1 - 0.5 ** 2 ** 1.5))) };
+    const { bridge, user } = await renderApp(withSynth({ volumeCurve: bentUpByHalf }));
+    await show("Volume");
+    await pick("Pencil", user);
+
+    await click(point(/^Volume point at 3\.1/), { clientX: xOf(2 * BAR), clientY: 0 }, { altKey: true });
+    await act(async () => {
+      for (const detail of [1, 2]) {
+        fireEvent.mouseDown(laneArea("Volume"), { button: 0, detail, altKey: true, ...onTheBentLine });
+        fireEvent.mouseUp(window, { button: 0, detail, altKey: true, ...onTheBentLine });
+      }
+      fireEvent.doubleClick(laneArea("Volume"), { altKey: true, ...onTheBentLine });
+    });
+
+    expect(curveEdits(bridge)).toEqual([
+      edit(synthVolume, { type: "delete", tick: 2 * BAR, which: "first" }),
+      edit(synthVolume, { type: "bend", tick: BAR, which: "first", bend: 0 }),
     ]);
   });
 

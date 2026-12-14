@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { curveValueAt } from "./automation";
-import { LANES, valueAtY, yOfValue } from "./automationLane";
+import { LANES, valueAtY, written, yOfValue } from "./automationLane";
 import type { CurvePoint } from "./bridge";
-import { THIN_PX, drawingSent, drawnOver, lineDrawn, strokeExtended, strokeStarted, thinned, type Stroke } from "./laneDrawing";
+import { THIN_PX, drawnOver, drawnTo, lineDrawn, strokeExtended, strokeStarted, thinned, type Stroke } from "./laneDrawing";
 
 const BAR = 3840;
 const HEIGHT = 48;
@@ -70,6 +70,23 @@ describe("a line", () => {
   });
 });
 
+describe("drawing with a tool", () => {
+  const start = sampleAt(100, 0);
+
+  it("with Line, keeps the stroke as it was and draws press to pointer", () => {
+    const stroke = strokeStarted(start);
+
+    expect(drawnTo("line", start, stroke, sampleAt(200, HEIGHT), scale)).toEqual({ stroke, points: [start, sampleAt(200, HEIGHT)] });
+  });
+
+  it("with Pencil, adds the pointer to the stroke and thins it", () => {
+    const { stroke, points } = drawnTo("pencil", start, strokeThrough([start, sampleAt(150, 0)]), sampleAt(200, 0), scale);
+
+    expect(stroke.points).toEqual([start, sampleAt(150, 0), sampleAt(200, 0)]);
+    expect(points).toEqual([start, sampleAt(200, 0)]);
+  });
+});
+
 describe("what a drawing replaces", () => {
   const curve: CurvePoint[] = [
     { tick: 0, value: 0.1, bend: 0.5 },
@@ -89,7 +106,7 @@ describe("what a drawing replaces", () => {
   });
 
   it("is sent as one write, or nothing when nothing was drawn", () => {
-    expect(drawingSent([{ tick: BAR, value: 1 }])).toEqual({ type: "write", points: [{ tick: BAR, value: 1 }] });
-    expect(drawingSent([])).toBeNull();
+    expect(written([{ tick: BAR, value: 1 }])).toEqual({ type: "write", points: [{ tick: BAR, value: 1 }] });
+    expect(written([])).toBeNull();
   });
 });

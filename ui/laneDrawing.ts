@@ -1,7 +1,6 @@
 import type { Curve } from "./automation";
-import { dotAt, type LaneKind } from "./automationLane";
-import type { CurveEdit, CurvePoint } from "./bridge";
-import type { TimeAxis } from "./pianoRoll/geometry";
+import { dotAt, type DragView } from "./automationLane";
+import type { CurvePoint } from "./bridge";
 
 export type LaneTool = "pointer" | "pencil" | "line";
 
@@ -38,11 +37,7 @@ export function strokeExtended({ points, last }: Stroke, at: CurvePoint): Stroke
   return { points: [...before, at, ...after], last: at };
 }
 
-export interface LaneScale {
-  axis: TimeAxis;
-  kind: LaneKind;
-  height: number;
-}
+export type LaneScale = Pick<DragView, "axis" | "kind" | "height">;
 
 export const THIN_PX = 1.5;
 
@@ -79,11 +74,20 @@ export function lineDrawn(press: CurvePoint, release: CurvePoint): CurvePoint[] 
   return press.tick < release.tick ? [press, release] : [release, press];
 }
 
+export interface Drawn {
+  stroke: Stroke;
+  points: CurvePoint[];
+}
+
+export function drawnTo(tool: LaneTool, start: CurvePoint, stroke: Stroke, at: CurvePoint, scale: LaneScale): Drawn {
+  if (tool === "line") return { stroke, points: lineDrawn(start, at) };
+  const extended = strokeExtended(stroke, at);
+  return { stroke: extended, points: thinned(extended.points, scale) };
+}
+
 export function drawnOver(curve: Curve, drawn: readonly CurvePoint[]): CurvePoint[] {
   if (drawn.length === 0) return [...curve];
   const first = drawn[0].tick;
   const last = drawn[drawn.length - 1].tick;
   return [...curve.filter((point) => point.tick < first), ...drawn, ...curve.filter((point) => point.tick > last)];
 }
-
-export const drawingSent = (points: readonly CurvePoint[]): CurveEdit | null => (points.length === 0 ? null : { type: "write", points: [...points] });

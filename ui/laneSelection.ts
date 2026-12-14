@@ -12,6 +12,7 @@ import {
   pointNamed,
   valueAtY,
   valueFixed,
+  written,
   type DragView,
   type LaneKind,
   type LanePoint,
@@ -201,5 +202,5 @@ export function pasted(copied: Copied, setting: LaneSetting, at: Tick, lengthTic
   const points = copied.points
     .map((point) => ({ tick: at + point.tick, value: carried(point.value, from, to), ...keptBend(point) }))
     .filter(({ tick }) => tick <= lengthTicks);
-  return points.length === 0 ? null : { type: "write", points };
+  return written(points);
 }

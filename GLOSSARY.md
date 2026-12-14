@@ -153,7 +153,7 @@ A track's plugin that is not installed or does not load in its helper. The track
 _Avoid_: broken plugin, dead plugin
 
 **Automation curve**:
-How one mix setting changes over the song: a track's volume, pan or send, or the master volume. Points, each a tick and a value in the setting's own range, at most two per tick (an instant jump), joined by ramps and flat before the first and after the last. A ramp is straight unless bent (see **Bend**). With no points the setting itself applies. Adding, moving or deleting a point, moving one onto another (which replaces it), bending or straightening a ramp, or clearing the curve, is one undo step.
+How one mix setting changes over the song: a track's volume, pan or send, or the master volume. Points, each a tick and a value in the setting's own range, at most two per tick (an instant jump), joined by ramps and flat before the first and after the last. A ramp is straight unless bent (see **Bend**). With no points the setting itself applies. Adding, moving or deleting a point, moving one onto another (which replaces it), bending or straightening a ramp, drawing over a stretch with Pencil or Line (which replaces the points under it), or clearing the curve, is one undo step.
 
 **Bend**:
 How far a ramp between two points of an automation curve bows away from the straight line, from -1 (fully below) to 1 (fully above), 0 straight. It belongs to the point the ramp leaves, so it moves with that point. On a lane, Option-drag a ramp up or down to bend it and Option-double-click it to straighten it.
@@ -164,7 +164,7 @@ Two points of an automation curve at one moment: the curve holds the first's val
 _Avoid_: step, discontinuity
 
 **Automation lane**:
-The strip under the note editor where one automation curve of the shown track (or the master volume) is drawn and edited, lined up with the bars above. Each setting has its own lane, shown or hidden on its own; which are shown is a view setting, not an undo step, and a hidden lane's curve still plays.
+The strip under the note editor where one automation curve of the shown track (or the master volume) is drawn and edited, lined up with the bars above. Each setting has its own lane, shown or hidden on its own; which are shown is a view setting, not an undo step, and a hidden lane's curve still plays. The lanes' tool, Pointer, Pencil (freehand, thinned to the few points that keep its shape) or Line (a straight ramp), is a view setting too.
 _Avoid_: track (a lane belongs to a track), envelope
 
 **Level meter**:

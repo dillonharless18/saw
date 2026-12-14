@@ -170,13 +170,11 @@ fn units_tally(parameters: &[Parameter]) -> String {
     tally.iter().map(|(unit, count)| format!("{count} {unit}")).collect::<Vec<_>>().join(", ")
 }
 
-fn offered_section(text: &mut String, findings: &Findings) {
-    let parameters = &findings.parameters;
-    let writable: Vec<Parameter> = parameters.iter().filter(|parameter| parameter.writable).cloned().collect();
+fn offered_section(text: &mut String, parameters: &[Parameter], writable: &[Parameter]) {
     let named = parameters.iter().filter(|parameter| says_what_it_does(&parameter.name)).count();
     let _writing_to_a_string_cannot_fail = writeln!(text, "1. Controls offered to the host\nControls: {}, of which SAW may set {}", parameters.len(), writable.len());
     let _writing_to_a_string_cannot_fail = writeln!(text, "Names that say what they do: {named} of {}", parameters.len());
-    let repeated = names_for_claude(&writable).iter().zip(&writable).filter(|(told, parameter)| **told != parameter.name).count();
+    let repeated = names_for_claude(writable).iter().zip(writable).filter(|(told, parameter)| **told != parameter.name).count();
     if repeated > 0 {
         let _writing_to_a_string_cannot_fail = writeln!(text, "Controls sharing a name with another, numbered for Claude: {repeated}");
     }
@@ -187,9 +185,12 @@ fn offered_section(text: &mut String, findings: &Findings) {
     if !parameters.is_empty() {
         let _writing_to_a_string_cannot_fail = writeln!(text, "Units: {}", units_tally(parameters));
     }
-    let listing = listing_for_claude(&writable);
+}
+
+fn settable_section(text: &mut String, writable: &[Parameter], all_listed: bool) {
+    let listing = listing_for_claude(writable);
     let lines: Vec<&str> = listing.lines().collect();
-    let shown = if findings.all_listed { lines.len() } else { lines.len().min(LISTED_AT_MOST) };
+    let shown = if all_listed { lines.len() } else { lines.len().min(LISTED_AT_MOST) };
     let _writing_to_a_string_cannot_fail = writeln!(text, "\n2. The settable controls as Claude would read them ({} characters in all)", listing.chars().count());
     for line in &lines[..shown] {
         let _writing_to_a_string_cannot_fail = writeln!(text, "  {line}");
@@ -232,7 +233,9 @@ fn probe_lines(text: &mut String, probe: &Probe) {
 pub fn report(findings: &Findings) -> String {
     let found = &findings.found;
     let mut text = format!("{} by {} ({}), {}\n\n", found.name, found.maker, found.id, kind_words(found.kind));
-    offered_section(&mut text, findings);
+    let writable: Vec<Parameter> = findings.parameters.iter().filter(|parameter| parameter.writable).cloned().collect();
+    offered_section(&mut text, &findings.parameters, &writable);
+    settable_section(&mut text, &writable, findings.all_listed);
     text.push_str("\n3. Set from SAW as a window sets them (announced), each from the state it loaded with\n");
     probe_lines(&mut text, &findings.announced);
     text.push_str("\n4. Set from SAW without announcing it, for comparison\n");

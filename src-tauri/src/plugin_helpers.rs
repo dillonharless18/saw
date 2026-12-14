@@ -3,11 +3,12 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use saw_core::{Command, PluginRef, Project, Session, Track, TrackId};
-use saw_engine::{Effect, EngineHandle, Instrument, NoteEvent, PlayingThrough, Stereo};
+use saw_engine::{Effect, Instrument, NoteEvent, PlayingThrough, Stereo};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Found, Pressed, Reply, Request};
 
 use crate::effect_helpers::{EffectHelpers, effects_of};
+use crate::for_the_engine::PlaysPlugins;
 pub use crate::kept_helper::A_HELPER_SETTLES_WITHIN;
 use crate::kept_helper::{Helping, KeptHelper, LatencyAndTail, News, Restating};
 pub use crate::plugin_helper::{PLUGINS_START_WITHIN, Starting, StartsWithin};
@@ -178,12 +179,12 @@ impl PluginHelpers {
         PluginHelpers { effects: EffectHelpers::new(start.clone()), start, kept: Vec::new() }
     }
 
-    pub fn play(&mut self, project: &Project, track: TrackId, engine: &mut EngineHandle) -> io::Result<()> {
+    pub fn play(&mut self, project: &Project, track: TrackId, engine: &mut impl PlaysPlugins) -> io::Result<()> {
         let starting = self.start.starting();
         self.play_starting(project, track, engine, starting)
     }
 
-    fn play_starting(&mut self, project: &Project, track: TrackId, engine: &mut EngineHandle, starting: Starting) -> io::Result<()> {
+    fn play_starting(&mut self, project: &Project, track: TrackId, engine: &mut impl PlaysPlugins, starting: Starting) -> io::Result<()> {
         let plugin = plugin_of(project, track).ok_or_else(|| no_plugin_on(track))?;
         let started = self.start.started_within(plugin, starting);
         self.kept.retain(|kept| kept.track != track);
@@ -202,7 +203,7 @@ impl PluginHelpers {
         outcome
     }
 
-    pub fn follow(&mut self, project: &Project, engine: &mut EngineHandle) {
+    pub fn follow(&mut self, project: &Project, engine: &mut impl PlaysPlugins) {
         let kept: Vec<(TrackId, &PluginRef)> = self.kept.iter().map(|kept| (kept.track, &kept.helper.plugin)).collect();
         let changes = helper_changes(&kept, &plugins_wanted(project));
         let starting = self.start.starting();
@@ -223,7 +224,7 @@ impl PluginHelpers {
         self.kept.iter_mut().find(|kept| kept.track == track).is_none_or(|kept| kept.helper.is_down())
     }
 
-    pub fn restart(&mut self, project: &Project, track: TrackId, engine: &mut EngineHandle) {
+    pub fn restart(&mut self, project: &Project, track: TrackId, engine: &mut impl PlaysPlugins) {
         let effects_down = self.effects.is_down(track);
         let starting = self.start.starting();
         if plugin_of(project, track).is_some() && (self.instrument_is_down(track) || !effects_down) {
@@ -234,7 +235,7 @@ impl PluginHelpers {
         }
     }
 
-    fn restate(&mut self, project: &Project, track: TrackId, engine: &mut EngineHandle, starting: Starting) {
+    fn restate(&mut self, project: &Project, track: TrackId, engine: &mut impl PlaysPlugins, starting: Starting) {
         let (Some(plugin), Some(kept)) = (plugin_of(project, track), self.kept.iter_mut().find(|kept| kept.track == track)) else { return };
         if kept.helper.restated(plugin, starting.a_plugin_by()) != Restating::Taken {
             let _told_of_through_newly_stopped = self.play_starting(project, track, engine, starting);
@@ -284,7 +285,7 @@ impl PluginHelpers {
         self.window_edits()
     }
 
-    pub fn stop(&mut self, track: TrackId, engine: &mut EngineHandle) {
+    pub fn stop(&mut self, track: TrackId, engine: &mut impl PlaysPlugins) {
         engine.play_built_in(track);
         self.kept.retain(|kept| kept.track != track);
     }
@@ -301,7 +302,7 @@ impl PluginHelpers {
         self.effects.missing()
     }
 
-    pub fn start_found(&mut self, project: &Project, found: &[Found], engine: &mut EngineHandle) {
+    pub fn start_found(&mut self, project: &Project, found: &[Found], engine: &mut impl PlaysPlugins) {
         let missing: Vec<(TrackId, &PluginRef)> = self.not_started().map(|kept| (kept.track, &kept.helper.plugin)).collect();
         let starting = self.start.starting();
         for track in now_found(&missing, found) {

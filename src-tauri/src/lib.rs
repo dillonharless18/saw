@@ -36,6 +36,7 @@ mod menus;
 mod meter_hold;
 mod outside_apps;
 pub mod effect_helpers;
+pub mod for_the_engine;
 #[cfg(target_os = "macos")]
 pub mod plugin_helper;
 pub mod plugin_helpers;
@@ -1137,7 +1138,7 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
     *takes = takes::Takes::default();
     voice.drop_the_take();
     engine.stop();
-    plugins.follow(session.project(), &mut engine);
+    plugins.follow(session.project(), &mut *engine);
     engine.load(sequence_of(&session, &audio, state.sample_rate));
     engine.metronome(session.project().metronome());
     engine.seek(0);
@@ -1210,7 +1211,7 @@ pub(crate) fn play_session(state: &AppState, session: &Session) -> Result<(), St
     let sequence = sequence_of(session, &audio, state.sample_rate);
     let mut plugins = lock(&state.plugins, "plugins")?;
     let mut engine = lock(&state.engine, "engine")?;
-    plugins.follow(session.project(), &mut engine);
+    plugins.follow(session.project(), &mut *engine);
     engine.load(sequence);
     Ok(())
 }

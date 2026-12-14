@@ -1,9 +1,10 @@
 use std::io;
 
 use saw_core::{Command, PluginRef, Project, Track, TrackId};
-use saw_engine::{Effect, EngineHandle};
+use saw_engine::Effect;
 use saw_plugin_host::{Found, Pressed, Reply, Request};
 
+use crate::for_the_engine::PlaysPlugins;
 use crate::kept_helper::{Helping, KeptHelper, Latency, News, Restating};
 use crate::plugin_helper::asked_within;
 use crate::plugin_helpers::{A_WINDOW_OPENS_WITHIN, HelperChanges, HelperStart, PluginNotice, Starting};
@@ -87,7 +88,7 @@ impl EffectHelpers {
         EffectHelpers { start, chains: Vec::new() }
     }
 
-    pub fn play(&mut self, project: &Project, track: TrackId, engine: &mut EngineHandle, starting: Starting) {
+    pub fn play(&mut self, project: &Project, track: TrackId, engine: &mut impl PlaysPlugins, starting: Starting) {
         let mut chain: Vec<Box<dyn Effect>> = Vec::new();
         let mut kept = Vec::new();
         for plugin in effects_of(project, track) {
@@ -108,7 +109,7 @@ impl EffectHelpers {
         }
     }
 
-    pub fn follow(&mut self, project: &Project, engine: &mut EngineHandle, starting: Starting) {
+    pub fn follow(&mut self, project: &Project, engine: &mut impl PlaysPlugins, starting: Starting) {
         let kept: Vec<(TrackId, Vec<PluginRef>)> = self.chains.iter().map(|chain| (chain.track, chain.effects.iter().map(|kept| kept.plugin.clone()).collect())).collect();
         let kept: Vec<Chain<'_>> = kept.iter().map(|(track, effects)| (*track, effects.as_slice())).collect();
         let changes = chain_changes(&kept, &effects_wanted(project));
@@ -125,7 +126,7 @@ impl EffectHelpers {
         }
     }
 
-    fn restate(&mut self, project: &Project, track: TrackId, engine: &mut EngineHandle, starting: Starting) {
+    fn restate(&mut self, project: &Project, track: TrackId, engine: &mut impl PlaysPlugins, starting: Starting) {
         let Some(chain) = self.chains.iter_mut().find(|chain| chain.track == track) else { return };
         let taken = chain.effects.iter_mut().zip(effects_of(project, track)).fold(true, |taken, (kept, wanted)| given_the_state(kept, wanted, starting) && taken);
         if !taken {
@@ -175,7 +176,7 @@ impl EffectHelpers {
         self.chains.iter().flat_map(not_started).collect()
     }
 
-    pub fn start_found(&mut self, project: &Project, found: &[Found], engine: &mut EngineHandle, starting: Starting) {
+    pub fn start_found(&mut self, project: &Project, found: &[Found], engine: &mut impl PlaysPlugins, starting: Starting) {
         let is_found = |plugin: &PluginRef| found.iter().any(|found| found.id == plugin.id);
         let now_found: Vec<TrackId> = self
             .chains

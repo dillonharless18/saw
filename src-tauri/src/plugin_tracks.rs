@@ -262,7 +262,7 @@ pub(crate) fn restart_plugin(state: tauri::State<'_, AppState>, track: u32) -> R
     let session = lock(&state.session, "session")?;
     let mut plugins = lock(&state.plugins, "plugins")?;
     let mut engine = lock(&state.engine, "engine")?;
-    plugins.restart(session.project(), TrackId(track), &mut engine);
+    plugins.restart(session.project(), TrackId(track), &mut *engine);
     Ok(())
 }
 

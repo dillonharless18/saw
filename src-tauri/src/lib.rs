@@ -2123,8 +2123,8 @@ mod tests {
         assert_eq!(track_setting(r#"{"type":"soloed","on":false}"#), TrackSetting::Soloed(false));
         assert_eq!(track_setting(r#"{"type":"volume","volume":0.5}"#), TrackSetting::Volume(0.5));
         assert_eq!(track_setting(r#"{"type":"shownOnOthers","on":true}"#), TrackSetting::ShownOnOthers(true));
-        assert_eq!(track_setting(r#"{"type":"folded","on":true}"#), TrackSetting::Folded(true));
         assert_eq!(track_setting(r#"{"type":"showsOthers","on":false}"#), TrackSetting::ShowsOthers(false));
+        assert_eq!(track_setting(r#"{"type":"folded","on":true}"#), TrackSetting::Folded(true));
     }
 
     #[test]

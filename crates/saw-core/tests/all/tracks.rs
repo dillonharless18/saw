@@ -552,6 +552,7 @@ fn pitches_in_order_on(s: &Session, track: saw_core::TrackId) -> Vec<u8> {
 #[test]
 fn a_duplicated_track_sits_straight_after_the_original_with_its_notes_sound_and_settings() {
     let (mut s, bass) = synth_bass_lead_with_the_bass_muted_at_half_volume_holding_c4_and_e4();
+    s.set_track_setting(bass, saw_core::TrackSetting::Folded(true)).unwrap();
 
     s.edit(vec![duplicate(bass, "Bass copy")]).unwrap();
 
@@ -561,9 +562,9 @@ fn a_duplicated_track_sits_straight_after_the_original_with_its_notes_sound_and_
     assert_eq!(pitches_in_order_on(&s, copy.id), [C4, E4]);
     assert_eq!((copy.sound(), copy.volume, copy.muted), (Some(Sound::Bass), 0.5, true));
     assert_eq!(
-        (copy.soloed, copy.shown_on_others, copy.shows_others),
-        (original.soloed, original.shown_on_others, original.shows_others),
-        "its solo and its view switches are the original's too"
+        (copy.soloed, copy.shown_on_others, copy.shows_others, copy.folded),
+        (original.soloed, original.shown_on_others, original.shows_others, true),
+        "its solo, its view switches and its folding are the original's too"
     );
     assert_eq!(pitches_in_order_on(&s, bass), [C4, E4], "the original is as it was");
 }

@@ -667,8 +667,9 @@ function TrackRow({
   onRename,
   ...sounding
 }: TrackRowProps) {
+  const { folded } = track;
   return (
-    <li className={track.folded ? "track-row is-folded" : "track-row"}>
+    <li className={folded ? "track-row is-folded" : "track-row"}>
       <TrackNameLine
         track={track}
         isShown={isShown}
@@ -678,10 +679,10 @@ function TrackRow({
         onStartRename={onStartRename}
         onRenamed={onRenamed}
         onRename={onRename}
-        onFold={() => onTrackSetting(track.id, { type: "folded", on: !track.folded })}
+        onFold={() => onTrackSetting(track.id, { type: "folded", on: !folded })}
       />
-      {!track.folded && <TrackSoundLines track={track} {...sounding} />}
-      {clipsShown && !track.folded && (
+      {!folded && <TrackSoundLines track={track} {...sounding} />}
+      {clipsShown && !folded && (
         <ClipsOverview
           track={track}
           lengthTicks={lengthTicks}
@@ -691,7 +692,7 @@ function TrackRow({
         />
       )}
       <TrackMix track={track} heard={heard} restVolume={restVolume} playheadTick={playheadTick} onTrackSetting={onTrackSetting} sliders={sliders} />
-      {!track.folded && (
+      {!folded && (
         <TrackToolsLine
           track={track}
           several={several}

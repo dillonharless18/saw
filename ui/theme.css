@@ -897,10 +897,6 @@ button.track-plugin {
   padding-top: 0;
 }
 
-.track-row.is-folded .track-mix {
-  grid-template-columns: 1fr auto auto;
-}
-
 .track-clips {
   position: relative;
   height: 10px;
@@ -1049,6 +1045,10 @@ button.track-tool-apart {
   grid-template-columns: 1fr auto;
   gap: 4px 8px;
   align-items: center;
+}
+
+.track-row.is-folded .track-mix {
+  grid-template-columns: 1fr auto auto;
 }
 
 .track-mix .track-switch {

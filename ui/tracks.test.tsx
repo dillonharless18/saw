@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
 import type { NoteView, ProjectView, TrackView } from "./bridge";
 import type { ToolCall } from "./model/provider";
-import { letTheAppRunItsEffects } from "./testing/appEffects";
 import { rowsOn } from "./testing/cardRows";
 import { createFakeBridge, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
@@ -307,7 +306,6 @@ describe("duplicating a track", () => {
 
     await user.click(row("Duplicate Bass"));
     await waitFor(() => expect(showing()).toBe("Bass copy"));
-    await letTheAppRunItsEffects();
     await user.keyboard("{Meta>}a{/Meta}{Delete}");
 
     const deleted = bridge.commands.at(-1) as { type: string; notes: { clipId: number; noteId: number }[] };

@@ -1,7 +1,6 @@
 import { act, fireEvent } from "@testing-library/react";
 
 import type { EditCommand, NoteRef, NoteView, ProjectView, ProposalView } from "../bridge";
-import { letTheAppRunItsEffects } from "./appEffects";
 import { emptyProject, type createFakeBridge } from "./fakeBridge";
 
 export const GUTTER = 44;
@@ -87,7 +86,6 @@ export async function tickANoteIsAddedAt(bridge: ReturnType<typeof createFakeBri
 }
 
 export async function pressKey(key: string, init: KeyboardEventInit = {}, target: Window | Element = window) {
-  await letTheAppRunItsEffects();
   let event!: KeyboardEvent;
   await act(async () => {
     event = new KeyboardEvent("keydown", { key, code: key, bubbles: true, cancelable: true, ...init });

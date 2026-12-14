@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import { toolParam } from "../model/claudeProvider";
 import type { ToolCall, ToolSpec } from "../model/provider";
-import { letTheAppRunItsEffects } from "../testing/appEffects";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge, emptyProject, settingsAsked } from "../testing/fakeBridge";
 import { comesBefore } from "../testing/comesBefore";
@@ -223,7 +222,6 @@ describe("a settings change Claude makes", () => {
 
     bridge.respondHistory = () => ({ project: { ...project, lengthBars: 8, doneSteps: [1] }, notes: [] });
     await user.click(screen.getByLabelText("Piano roll"));
-    await letTheAppRunItsEffects();
     await user.keyboard("{Meta>}{Shift>}z{/Shift}{/Meta}");
 
     expect(await within(await card()).findByRole("button", { name: "Undo" })).toBeTruthy();
@@ -250,7 +248,6 @@ describe("a settings change Claude makes", () => {
 
     bridge.respondHistory = () => ({ project: { ...project, redoStep: 1 }, notes: [] });
     await user.click(screen.getByLabelText("Piano roll"));
-    await letTheAppRunItsEffects();
     await user.keyboard("{Meta>}z{/Meta}");
     expect(await within(await card()).findByText(/Undone · ⇧⌘Z brings it back/)).toBeTruthy();
 

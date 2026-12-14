@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { ProjectView } from "../bridge";
 import type { ToolCall } from "../model/provider";
-import { letTheAppRunItsEffects } from "../testing/appEffects";
 import { answersOn, rowsOn } from "../testing/cardRows";
 import { createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
@@ -127,7 +126,6 @@ describe("a set-aside proposal's card", () => {
     const old = await proposedAndRejected(user);
     await user.click(within(old).getByRole("button", { name: "Bring back" }));
     await within(old).findByText("Brought back below");
-    await letTheAppRunItsEffects();
 
     fireEvent.keyDown(window, { key: "Enter" });
 

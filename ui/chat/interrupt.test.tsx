@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import { stoppedNote } from "../model/chat";
-import { letTheAppRunItsEffects } from "../testing/appEffects";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { low, project, ref, useFixedRollSize } from "../testing/rollFixture";
@@ -32,7 +31,6 @@ async function send(user: ReturnType<typeof userEvent.setup>, text: string) {
 
 const stopButton = () => screen.queryByRole("button", { name: "Stop" });
 async function newIsHeldBack(user: ReturnType<typeof userEvent.setup>) {
-  await letTheAppRunItsEffects();
   await user.keyboard("{Meta>}n{/Meta}");
   const offered = screen.queryByRole("dialog", { name: "New project" }) !== null || unsavedPrompt() !== null;
   if (offered) await user.keyboard("{Escape}");

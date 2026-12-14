@@ -37,7 +37,8 @@ import { messageOf } from "./errors";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { KeyPicker } from "./KeyPicker";
 import { KeyboardStatus } from "./KeyboardStatus";
-import { keyPressFromAPlugin, keyPressOf, textIsSelectedOnPage } from "./keyPress";
+import { textIsSelectedOnPage } from "./keyPress";
+import { useKeysOnWhatIsShown } from "./useKeysOnWhatIsShown";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
 import { pluginPicked, soundPicked, type SoundChoice } from "./soundMenu";
@@ -108,7 +109,6 @@ import {
   type AudioPicked,
   type EditCommand,
   type FileMenuItem,
-  type PluginKey,
   type ScaleInfo,
   type Sound,
   type TrackSetting,
@@ -1313,135 +1313,80 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge, proposal],
   );
 
-  const pressedInAPlugin = useRef<(key: PluginKey) => void>(() => {});
-  useEffect(() => bridge.onPluginKey((key) => pressedInAPlugin.current(key)), [bridge]);
-  useEffect(() => {
-    const handlers: KeyHandlers = {
-      stopClaude: () => chat.current?.stop(),
-      keepProposal: () => discardAnswer?.(false),
-      cancelLeaving,
-      closeNewDialog: () => setCreating(false),
-      closeSettings: () => setSettingsRaised(null),
-      newProject: () => openNewDialog(),
-      save: ({ saveAs }) => save(saveAs),
-      open: () => open(),
-      focusChat: () => chatInput.current?.focus(),
-      dictate: () => {
-        if (!chatInput.current) return;
-        chatInput.current.focus();
-        chat.current?.toggleDictation();
-      },
-      duplicate: () => duplicate(),
-      selectAll: () => {
-        window.getSelection()?.removeAllRanges();
-        selectNotes(noteRefsOf(project?.notes ?? []));
-      },
-      copy: () => void copy(),
-      cut: () => {
-        if (copy()) edit({ type: "deleteNotes", notes: selection });
-      },
-      paste: () => paste(),
-      copyClip: () => copyClip(),
-      pasteClip: () => pasteClip(),
-      acceptProposal: () => acceptProposal(),
-      rejectProposal: () => rejectProposal(),
-      moveNotes: ({ deltaTicks, deltaPitch }) => moveSelection(deltaTicks, deltaPitch),
-      setVelocities: ({ notes }) => setVelocities(notes),
-      selectVariation: ({ index }) => pickVariation(null, index),
-      quantise: ({ stepTicks }) => edit({ type: "quantiseNotes", notes: selection, stepTicks }),
-      fit: () => fit(),
-      hear: ({ side }) => hear(side),
-      deleteNotes: () => edit({ type: "deleteNotes", notes: selection }),
-      splitClip: () => splitClip(),
-      deleteClip: () => deleteClip(),
-      nudgeClip: ({ way }) => nudgeClip(way),
-      duplicateClip: () => duplicateClip(),
-      undo: () => show(handStep({ type: "undo" })),
-      redo: () => show(handStep({ type: "redo" })),
-      clearSelection: () => setPicked(NOTHING_SELECTED),
-      togglePencil,
-      pencilOff: () => setPencil(false),
-      togglePlayback: () => toggle(),
-      goToStart,
-      toggleCycle,
-      toggleMetronome,
-      record: () => record(),
-    };
-    function outcomeOf(press: KeyPress) {
-      const { preventDefault, action } = keyOutcome(press, {
-        askingToDiscard: discardAnswer !== null,
-        leaving: leaving !== null,
-        savingToLeave,
-        creating,
-        inSettings,
-        opening,
-        selected: selection.length,
-        chosenNotes,
-        clipboard: clipboard.current.holds,
-        proposal: proposal && { hearing: proposal.hearing, variations: proposal.variations.length, stillWriting: claudeBusy },
-        onDrumTrack,
-        grid,
-        textSelectedOnPage: textIsSelectedOnPage(),
-        pencil,
-        clipSelected: selectedClip !== null,
-        recording: takeUnderway,
-      });
-      if (action) runKeyAction(handlers, action);
-      return preventDefault;
-    }
-    function onKeyDown(event: KeyboardEvent) {
-      if (outcomeOf(keyPressOf(event))) event.preventDefault();
-    }
-    pressedInAPlugin.current = (key) => outcomeOf(keyPressFromAPlugin(key));
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [
-    handStep,
-    toggle,
+  const keyHandlers: KeyHandlers = {
+    stopClaude: () => chat.current?.stop(),
+    keepProposal: () => discardAnswer?.(false),
+    cancelLeaving,
+    closeNewDialog: () => setCreating(false),
+    closeSettings: () => setSettingsRaised(null),
+    newProject: () => openNewDialog(),
+    save: ({ saveAs }) => save(saveAs),
+    open: () => open(),
+    focusChat: () => chatInput.current?.focus(),
+    dictate: () => {
+      if (!chatInput.current) return;
+      chatInput.current.focus();
+      chat.current?.toggleDictation();
+    },
+    duplicate: () => duplicate(),
+    selectAll: () => {
+      window.getSelection()?.removeAllRanges();
+      selectNotes(noteRefsOf(project?.notes ?? []));
+    },
+    copy: () => void copy(),
+    cut: () => {
+      if (copy()) edit({ type: "deleteNotes", notes: selection });
+    },
+    paste: () => paste(),
+    copyClip: () => copyClip(),
+    pasteClip: () => pasteClip(),
+    acceptProposal: () => acceptProposal(),
+    rejectProposal: () => rejectProposal(),
+    moveNotes: ({ deltaTicks, deltaPitch }) => moveSelection(deltaTicks, deltaPitch),
+    setVelocities: ({ notes }) => setVelocities(notes),
+    selectVariation: ({ index }) => pickVariation(null, index),
+    quantise: ({ stepTicks }) => edit({ type: "quantiseNotes", notes: selection, stepTicks }),
+    fit: () => fit(),
+    hear: ({ side }) => hear(side),
+    deleteNotes: () => edit({ type: "deleteNotes", notes: selection }),
+    splitClip: () => splitClip(),
+    deleteClip: () => deleteClip(),
+    nudgeClip: ({ way }) => nudgeClip(way),
+    duplicateClip: () => duplicateClip(),
+    undo: () => show(handStep({ type: "undo" })),
+    redo: () => show(handStep({ type: "redo" })),
+    clearSelection: () => setPicked(NOTHING_SELECTED),
+    togglePencil,
+    pencilOff: () => setPencil(false),
+    togglePlayback: () => toggle(),
     goToStart,
     toggleCycle,
     toggleMetronome,
-    record,
-    takeUnderway,
-    edit,
-    show,
-    selection,
-    project,
-    grid,
-    duplicate,
-    copy,
-    paste,
-    copyClip,
-    pasteClip,
-    chosenNotes,
-    setVelocities,
-    proposal,
-    onDrumTrack,
-    acceptProposal,
-    rejectProposal,
-    hear,
-    pickVariation,
-    fit,
-    creating,
-    inSettings,
-    leaving,
-    cancelLeaving,
-    savingToLeave,
-    opening,
-    openNewDialog,
-    save,
-    open,
-    pencil,
-    togglePencil,
-    selectNotes,
-    selectedClip,
-    splitClip,
-    deleteClip,
-    nudgeClip,
-    duplicateClip,
-    moveSelection,
-    discardAnswer,
-  ]);
+    record: () => record(),
+  };
+  function keyTakenOnScreenNow(press: KeyPress) {
+    const { preventDefault, action } = keyOutcome(press, {
+      askingToDiscard: discardAnswer !== null,
+      leaving: leaving !== null,
+      savingToLeave,
+      creating,
+      inSettings,
+      opening,
+      selected: selection.length,
+      chosenNotes,
+      clipboard: clipboard.current.holds,
+      proposal: proposal && { hearing: proposal.hearing, variations: proposal.variations.length, stillWriting: claudeBusy },
+      onDrumTrack,
+      grid,
+      textSelectedOnPage: textIsSelectedOnPage(),
+      pencil,
+      clipSelected: selectedClip !== null,
+      recording: takeUnderway,
+    });
+    if (action) runKeyAction(keyHandlers, action);
+    return preventDefault;
+  }
+  useKeysOnWhatIsShown(keyTakenOnScreenNow, bridge);
 
   const selectedNotes = whereDraggedTo(chosenNotes, dragEffect?.landedNotes);
 

@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { ChatSaved, NamedProject, ProjectView, SavedChatEntry, SetAsideView } from "../bridge";
 import type { ToolCall } from "../model/provider";
-import { letTheAppRunItsEffects } from "../testing/appEffects";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { shownAsEdited, shownName, untilShownAsEdited } from "../testing/projectTitle";
@@ -82,12 +81,10 @@ type Running = { bridge: Fake; user: ReturnType<typeof userEvent.setup> };
 
 async function openedAnotherAndCameBack({ bridge, user }: Running, unsaved: "Don't Save" | "nothing to ask") {
   bridge.pickedInOpenPanel = waltz;
-  await letTheAppRunItsEffects();
   await user.keyboard(OPEN);
   if (unsaved === "Don't Save") await answerUnsavedPrompt(user, unsaved);
   await waitFor(() => expect(shownName()).toBe("Waltz"));
   bridge.pickedInOpenPanel = song;
-  await letTheAppRunItsEffects();
   await user.keyboard(OPEN);
   await waitFor(() => expect(shownName()).toBe(SONG));
 }
@@ -164,7 +161,6 @@ describe("after Don't Save, the chat rolls back to what was saved", () => {
 describe("the conversation waiting for the music to be saved", () => {
   it("is written with the music on Save, and reopens showing the card as Accepted", async () => {
     const { bridge, user } = await acceptedAProposal();
-    await letTheAppRunItsEffects();
     await user.keyboard(SAVE);
     await waitFor(() => expect(bridge.chats[SONG][1].proposal).toEqual({ outcome: "accepted", variation: null, added: 0, undone: false, tracks: [] }));
     expect(bridge.saveCalls).toEqual([false]);
@@ -178,7 +174,6 @@ describe("the conversation waiting for the music to be saved", () => {
   it("is written once, by Save itself", async () => {
     const { bridge, user } = await acceptedAProposal();
     const before = bridge.chatSaves.length;
-    await letTheAppRunItsEffects();
     await user.keyboard(SAVE);
     await waitFor(() => expect(bridge.chats[SONG][1].proposal?.outcome).toBe("accepted"));
     expect(bridge.chatSaves.length - before).toBe(1);

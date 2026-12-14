@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 
 import type { ViewChange, ViewChanged } from "../viewChange";
 import {
@@ -308,7 +308,7 @@ export function ChatPanel({
   const answering = pending !== null;
   const reportBusy = useRef(onBusy);
   reportBusy.current = onBusy;
-  useEffect(function tellTheAppWhileAnswering() {
+  useLayoutEffect(function tellTheAppWhileAnswering() {
     reportBusy.current?.(answering);
     return () => reportBusy.current?.(false);
   }, [answering]);

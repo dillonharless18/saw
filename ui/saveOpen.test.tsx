@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import type { NamedProject, ProjectView } from "./bridge";
-import { letTheAppRunItsEffects } from "./testing/appEffects";
 import { createFakeBridge } from "./testing/fakeBridge";
 import { shownName, untilShownAsEdited } from "./testing/projectTitle";
 import { renderLoaded } from "./testing/renderLoaded";
@@ -62,7 +61,6 @@ describe("saving the project", () => {
     await user.keyboard(SAVE);
     await waitFor(() => expect(name()).toBe("My Song"));
     bridge.nameInSavePanel = "Never Asked";
-    await letTheAppRunItsEffects();
     await user.keyboard(SAVE);
 
     expect(bridge.saveCalls).toEqual([false, false]);

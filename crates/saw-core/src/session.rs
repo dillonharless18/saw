@@ -9,6 +9,7 @@ use crate::bars_and_beats::{AT_THE_BAR_LINE, BarsAndBeats, BeatRefused, STRAIGHT
 use crate::cut::Cut;
 use crate::{AudioOnto, Clip, MissingAudio, PickedAudio, PluginNotPlayable, PluginRef, PluginsFound, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
 use crate::record_input::RecordInput;
+use crate::grid::Grid;
 use crate::recorded::{PassCommands, PassJoined, pass_commands, snapped};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
@@ -1775,6 +1776,10 @@ impl Session {
 
     pub fn set_sound_menus(&mut self, shown: bool) -> bool {
         self.set_outside_undo(|project| project.set_sound_menus(shown))
+    }
+
+    pub fn set_grid(&mut self, grid: Grid) -> bool {
+        self.set_outside_undo(|project| project.set_grid(grid))
     }
 
     fn set_outside_undo(&mut self, set: impl FnOnce(&mut Project) -> bool) -> bool {

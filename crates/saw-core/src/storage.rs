@@ -17,7 +17,7 @@ use crate::reverb_settings::ReverbSettings;
 use crate::{
     Automated, AutomationPoint, Curve, CurveRefusal, TrackAutomation, is_straight,
     AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
-    HARD_SIDE, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, REVERB_AT_REST, RecordInput, ReverbPart, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackId, TrackKind, Wave,
+    HARD_SIDE, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, REVERB_AT_REST, RecordInput, Grid, ReverbPart, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackId, TrackKind, Wave,
 };
 
 pub const PROJECT_FILE: &str = "project.json";
@@ -80,6 +80,8 @@ struct ProjectFile {
     clips_shown: bool,
     #[serde(default, skip_serializing_if = "is_off")]
     sound_menus: bool,
+    #[serde(default, skip_serializing_if = "is_a_sixteenth")]
+    grid: Grid,
     #[serde(default, skip_serializing_if = "records_keys")]
     record_input: RecordInput,
     #[serde(default, skip_serializing_if = "is_off")]
@@ -281,6 +283,10 @@ fn is_on(on: &bool) -> bool {
     *on
 }
 
+fn is_a_sixteenth(grid: &Grid) -> bool {
+    *grid == Grid::Sixteenth
+}
+
 fn records_keys(input: &RecordInput) -> bool {
     *input == RecordInput::Keys
 }
@@ -431,6 +437,7 @@ impl Project {
             others_shown: self.others_shown,
             clips_shown: self.clips_shown,
             sound_menus: self.sound_menus,
+            grid: self.grid,
             record_input: self.record_input,
             key_snap: self.key_snap,
             metronome_on: self.metronome.is_on(),
@@ -925,6 +932,7 @@ impl ProjectFile {
             others_shown: self.others_shown,
             clips_shown: self.clips_shown,
             sound_menus: self.sound_menus,
+            grid: self.grid,
             record_input: self.record_input,
             key_snap: self.key_snap,
             metronome: Metronome::on_if(self.metronome_on),

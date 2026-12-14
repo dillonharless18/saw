@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -14,6 +14,7 @@ import {
   onLow,
   openProposal,
   pressKey,
+  setTheGrid,
   project,
   ref,
   useFixedRollSize,
@@ -81,7 +82,7 @@ describe("moving the selection with the arrow keys", () => {
   it("nudges by the step the Grid is set to", async () => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
-    fireEvent.change(screen.getByLabelText("Grid"), { target: { value: "480" } });
+    await setTheGrid(480);
 
     await pressKey("ArrowRight");
 

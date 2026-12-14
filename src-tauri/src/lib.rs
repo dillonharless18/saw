@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use saw_core::{
-    Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, CountInSwitch, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
+    Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Grid, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, CountInSwitch, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, Which, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -57,6 +57,8 @@ mod takes;
 mod testing;
 #[cfg(test)]
 mod the_clips_shown_switch;
+#[cfg(test)]
+mod the_grid_choice;
 #[cfg(test)]
 mod the_sound_menus_switch;
 #[cfg(test)]
@@ -115,6 +117,7 @@ struct ProjectView {
     others_shown: bool,
     clips_shown: bool,
     sound_menus: bool,
+    grid_ticks: u64,
     record_input: RecordInput,
     key_snap: bool,
     metronome_on: bool,
@@ -662,6 +665,7 @@ impl ProjectView {
             others_shown: project.others_shown(),
             clips_shown: project.clips_shown(),
             sound_menus: project.sound_menus(),
+            grid_ticks: project.grid().ticks(),
             record_input: project.record_input(),
             key_snap: project.key_snap(),
             metronome_on: project.metronome().is_on(),
@@ -1468,6 +1472,18 @@ fn sound_menus_set(state: &AppState, shown: bool) -> Result<ProjectView, String>
 }
 
 #[tauri::command]
+fn set_grid(state: tauri::State<'_, AppState>, ticks: u64) -> Result<ProjectView, String> {
+    grid_set(&state, ticks)
+}
+
+fn grid_set(state: &AppState, ticks: u64) -> Result<ProjectView, String> {
+    let grid = Grid::of_ticks(ticks).ok_or_else(|| format!("{ticks} ticks is not a Grid step"))?;
+    let mut session = lock(&state.session, "session")?;
+    session.set_grid(grid);
+    Ok(ProjectView::of(&session))
+}
+
+#[tauri::command]
 fn set_grid_step(state: tauri::State<'_, AppState>, step: u64) {
     keep_grid_step(&state, step);
 }
@@ -1726,6 +1742,7 @@ pub fn run() {
             set_record_snap,
             set_clips_shown,
             set_sound_menus,
+            set_grid,
             set_grid_step,
             mic_name,
             add_track,
@@ -2205,7 +2222,7 @@ mod tests {
         assert_eq!(
             keys_of(&project),
             [
-                "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "proposal",
+                "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "gridTicks", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "proposal",
                 "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "reverbMix", "reverbSize", "setAside", "soundMenus", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
                 "tracks", "unsaved",
             ]

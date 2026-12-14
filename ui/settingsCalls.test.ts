@@ -40,6 +40,7 @@ function bridgeTellingWhatIsSet() {
     setRecordSnap: (on) => told(`recordSnap ${on}`),
     setClipsShown: (shown) => told(`clipsShown ${shown}`),
     setSoundMenus: (shown) => told(`soundMenus ${shown}`),
+    setGrid: (ticks) => told(`grid ${ticks}`),
     setTrackSetting: (trackId, setting) => told(`track ${trackId} ${JSON.stringify(setting)}`),
   };
   return { bridge, set };
@@ -66,6 +67,7 @@ describe("the settings a view plan asks for", () => {
       countIn: false,
       recordSnap: true,
       clipsShown: true,
+      gridTicks: 480,
       settings: [
         { trackId: 2, setting: { type: "muted", on: true } },
         { trackId: 1, setting: { type: "soloed", on: false } },
@@ -80,6 +82,7 @@ describe("the settings a view plan asks for", () => {
       "countIn false",
       "recordSnap true",
       "clipsShown true",
+      "grid 480",
       'track 2 {"type":"muted","on":true}',
       'track 1 {"type":"soloed","on":false}',
     ]);

@@ -52,9 +52,10 @@ describe("the Snap switch", () => {
     expect(bridge.gridSteps).toEqual([SIXTEENTH]);
 
     await user.selectOptions(grid(), String(EIGHTH));
+    await waitFor(() => expect(bridge.gridSteps).toEqual([SIXTEENTH, EIGHTH]));
     await user.selectOptions(grid(), String(QUARTER));
 
-    expect(bridge.gridSteps).toEqual([SIXTEENTH, EIGHTH, QUARTER]);
+    await waitFor(() => expect(bridge.gridSteps).toEqual([SIXTEENTH, EIGHTH, QUARTER]));
   });
 
   it("changing the Grid while it is off sends nothing", async () => {

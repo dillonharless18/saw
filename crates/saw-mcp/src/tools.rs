@@ -386,7 +386,7 @@ fn view_fields() -> Arc<JsonObject> {
     listed_fields(SET_VIEW, &[], |field| {
         Some(match field {
             "track" => text("The track to show, named as the overview gives it."),
-            "grid" => json!({ "type": "string", "enum": ["1/4", "1/8", "1/16", "1/32"], "description": "The Grid step, as a note value." }),
+            "grid" => json!({ "type": "string", "enum": ["1/4", "1/8", "1/16", "1/32"], "description": "The Grid step, as a note value. It is saved with the project and is not an undo step." }),
             "show_start_bar" => whole_from_one("The first bar to bring into view. Give both show bars or neither."),
             "show_end_bar" => whole_from_one("The last bar to bring into view, included."),
             "select" => json!({ "type": "string", "enum": ["none", "bars", "clip", "notes"], "description": "What to select, on the track showing (or the one named in track)." }),

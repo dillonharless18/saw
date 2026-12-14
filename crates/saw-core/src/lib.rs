@@ -619,6 +619,7 @@ pub struct Project {
     others_shown: bool,
     clips_shown: bool,
     sound_menus: bool,
+    grid: Grid,
     record_input: RecordInput,
     key_snap: bool,
     metronome: Metronome,
@@ -645,6 +646,7 @@ impl Project {
             others_shown: true,
             clips_shown: false,
             sound_menus: false,
+            grid: Grid::Sixteenth,
             record_input: RecordInput::Keys,
             key_snap: false,
             metronome: Metronome::Off,
@@ -1022,6 +1024,7 @@ mod demo;
 mod drag;
 pub mod export;
 mod glide;
+mod grid;
 mod history;
 mod hummed;
 mod midi_file;
@@ -1092,6 +1095,7 @@ pub use plugin::{AudioUnitId, FourCharCode, PluginFormat, PluginFound, PluginId,
 pub use pitches_named::{BadName, NoPitchesThere, NotesStartingInError};
 pub use notation::{BadLine, NOTE_NAMES, NotesError, RegionError, quoted_name};
 pub use record_input::RecordInput;
+pub use grid::Grid;
 pub use recorded::{LeftOut, PassJoined};
 pub use repeats::RepeatsHeard;
 pub use scale::{Key, NoSuchKey, SCALES, Scale};

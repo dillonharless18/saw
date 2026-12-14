@@ -891,7 +891,7 @@ export function setViewTool(
           grid: {
             type: "string",
             enum: [...Object.keys(STEP_TICKS), UNCHANGED],
-            description: `The Grid step, as a note value, or "${UNCHANGED}".`,
+            description: `The Grid step, as a note value, or "${UNCHANGED}". It is saved with the project and is not an undo step.`,
           },
           show_start_bar: { type: "integer", description: "First bar to bring into view, counted from 1, or 0." },
           show_end_bar: { type: "integer", description: "Last bar to bring into view, inclusive, or 0. Give both or neither." },

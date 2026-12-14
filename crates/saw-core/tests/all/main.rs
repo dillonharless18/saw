@@ -43,6 +43,7 @@ mod duplicate_clip_to_track;
 mod duplicate_rename_audio_clip;
 mod fill_gaps;
 mod glide_time;
+mod grid_saved;
 mod hidden;
 mod import_audio;
 mod history;

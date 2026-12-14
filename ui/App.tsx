@@ -174,6 +174,7 @@ const EFFECTS_NOT_CHANGED = "Could not change the effects";
 const NO_PLUGINS_YET: PluginsView = { scanning: true, found: [], effects: [], missing: [], missingEffects: [] };
 const GLIDE_NOT_CHANGED = "Could not change the glide time";
 const TRACK_NOT_CHANGED = "Could not change the track";
+const GRID_NOT_CHANGED = "Could not change the Grid";
 const METRONOME_NOT_SWITCHED = "Could not switch the metronome";
 const COUNT_IN_NOT_SWITCHED = "Could not switch the count-in";
 const SNAP_NOT_SWITCHED = "Could not switch Snap";
@@ -364,7 +365,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const selection = notesIn(onScreenSelection);
   const selectedClip = clipIn(onScreenSelection);
   const chosenNotes = useMemo(() => onlyNotesThere(project?.notes ?? [], selection), [project, selection]);
-  const [grid, setGrid] = useState(DEFAULT_GRID);
+  const grid = whole?.gridTicks ?? DEFAULT_GRID;
   const [pencil, setPencil] = useState(false);
   const [lanesShown, setLanesShown] = useState<readonly LaneSetting[]>([]);
   const togglePencil = useCallback(() => setPencil((on) => !on), []);
@@ -1034,6 +1035,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge, showSetting],
   );
 
+  const setGrid = useCallback((ticks: number) => showSetting(bridge.setGrid(ticks), GRID_NOT_CHANGED), [bridge, showSetting]);
+
   const proposedTracks = proposedTracksOf(whole);
   const proposalId = whole?.proposal?.id;
   useEffect(() => {
@@ -1057,7 +1060,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const showPlannedView = useCallback(
     (plan: ViewPlan) => {
       if (plan.showTrack !== null) showAtOnce(plan.showTrack);
-      if (plan.gridTicks !== null) setGrid(plan.gridTicks);
       const range = plan.range;
       if (range !== null) requestView(range);
       if (plan.selection !== null) pickAtOnce(plan.selection);

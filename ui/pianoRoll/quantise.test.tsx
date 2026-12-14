@@ -3,7 +3,7 @@
 // The bridge is faked at the IPC boundary; `respond` plays the Rust core,
 // which is where the snapping itself is done and tested.
 
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
@@ -19,6 +19,7 @@ import {
   onLow,
   openProposal,
   pressKey,
+  setTheGrid,
   project,
   ref,
   useFixedRollSize,
@@ -49,7 +50,7 @@ describe("quantising the selection", () => {
   it("uses the step the Grid is set to", async () => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
-    fireEvent.change(screen.getByLabelText("Grid"), { target: { value: "960" } });
+    await setTheGrid(960);
 
     await pressKey("Q");
 

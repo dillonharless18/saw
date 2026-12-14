@@ -87,6 +87,7 @@ export interface ProjectView {
   recordSnap: boolean;
   clipsShown: boolean;
   soundMenus: boolean;
+  gridTicks: Tick;
   masterVolume: number;
   masterVolumeCurve: CurvePoint[];
   reverbSize: number;
@@ -705,6 +706,7 @@ export interface Bridge {
   setRecordSnap(on: boolean): Promise<ProjectView>;
   setClipsShown(shown: boolean): Promise<ProjectView>;
   setSoundMenus(shown: boolean): Promise<ProjectView>;
+  setGrid(ticks: Tick): Promise<ProjectView>;
   setGridStep(step: number): Promise<void>;
   micName(): Promise<string | null>;
   startDictation(): Promise<DictationAnswer>;
@@ -880,6 +882,7 @@ export const tauriBridge: Bridge = {
   setRecordSnap: (on) => invoke<ProjectView>("set_record_snap", { on }),
   setClipsShown: (shown) => invoke<ProjectView>("set_clips_shown", { shown }),
   setSoundMenus: (shown) => invoke<ProjectView>("set_sound_menus", { shown }),
+  setGrid: (ticks) => invoke<ProjectView>("set_grid", { ticks }),
   setGridStep: (step) => invoke<void>("set_grid_step", { step }),
   micName: () => invoke<string | null>("mic_name"),
   startDictation: () => invoke<DictationAnswer>("start_dictation"),

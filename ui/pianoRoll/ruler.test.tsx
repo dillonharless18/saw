@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { click, drag, GUTTER, highEnd, onHigh, onLow, project, useFixedRollSize } from "../testing/rollFixture";
+import { click, drag, GUTTER, highEnd, onHigh, onLow, project, setTheGrid, useFixedRollSize } from "../testing/rollFixture";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -37,7 +37,7 @@ describe("the ruler", () => {
 
   it("uses the grid setting, going to the quarter nearest the click", async () => {
     const { bridge, ruler } = await renderApp();
-    fireEvent.change(screen.getByLabelText("Grid"), { target: { value: "960" } });
+    await setTheGrid(960);
 
     await click(ruler, atTick2500);
 

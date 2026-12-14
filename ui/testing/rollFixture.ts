@@ -1,4 +1,4 @@
-import { act, fireEvent } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 
 import type { EditCommand, NoteRef, NoteView, ProjectView, ProposalView } from "../bridge";
 import { emptyProject, type createFakeBridge } from "./fakeBridge";
@@ -83,6 +83,12 @@ export async function tickANoteIsAddedAt(bridge: ReturnType<typeof createFakeBri
   const added = sent.find((command) => command.type === "addNote");
   if (added?.type !== "addNote") throw new Error("the click did not add a note");
   return added.startTick;
+}
+
+export async function setTheGrid(ticks: number) {
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText("Grid"), { target: { value: String(ticks) } });
+  });
 }
 
 export async function pressKey(key: string, init: KeyboardEventInit = {}, target: Window | Element = window) {

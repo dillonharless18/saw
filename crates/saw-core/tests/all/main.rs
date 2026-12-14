@@ -13,6 +13,7 @@ mod automation_saved;
 mod bent_ramps;
 mod bring_back;
 mod claude_around_repeats;
+mod claudes_bends;
 mod claudes_curves;
 mod claudes_mix_undo;
 mod claudes_plugins;

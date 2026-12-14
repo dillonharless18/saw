@@ -448,9 +448,9 @@ export function changeTrackTool(
         "one note at a time takes to slide into a note that overlaps the one before; it is refused on any other track. set_pan places a " +
         "track between the left and right speakers, from -100 (hard left) through 0 (centre) to 100 (hard right). set_send sets how " +
         "much of a track goes into the one shared reverb, from 0 (none, where every track starts) to 100. set_curve gives a track's " +
-        "volume, pan or reverb send, or the master volume, a curve: points at any moment, joined by straight ramps, that the " +
+        "volume, pan or reverb send, or the master volume, a curve: points at any moment, joined by ramps that may bend, that the " +
         "setting follows as the song plays; it replaces the curve's points from the first moment given to the last and keeps the rest, " +
-        "so one point adds it, and no points clears the curve. change_point moves or deletes one point and keeps the rest. set_plugin has a track play an instrument plugin SAW has found in place of its built-in " +
+        "so one point adds it, and no points clears the curve. change_point moves, deletes or bends one point and keeps the rest. set_plugin has a track play an instrument plugin SAW has found in place of its built-in " +
         "sound, and clear_plugin gives the track its built-in sound back. add_effect puts an effect plugin SAW has found at the end " +
         "of a track's effects, and remove_effect takes off the effect in a place among them; each of the four keeps an open proposal open. " +
         "set_sound_settings changes the settings of the built-in sound a track plays, as the user can in its sound settings window: " +
@@ -509,15 +509,16 @@ export function changeTrackTool(
             type: "array",
             items: {
               type: "object",
-              properties: { at: { type: "string" }, value: { type: "integer" } },
-              required: ["at", "value"],
+              properties: { at: { type: "string" }, value: { type: "integer" }, bend: { type: "integer" } },
+              required: ["at", "value", "bend"],
               additionalProperties: false,
             },
             description:
               'For set_curve: the points, in the order they are heard. at is a moment, bar.beat.tick as <project_context> gives it ("3.2.000"; "3.2" and "3" are read too). ' +
               `value is the setting's own: volume and master_volume 0 to 100, pan -${HARD_SIDE} to ${HARD_SIDE}, send 0 to ${MOST_SENT}. ` +
+              "bend, -100 to 100, bows the ramp from the point to the next up (above 0) or down (below 0) from straight (0). " +
               "Two points at one moment are an instant jump. [] clears the curve. " +
-              "For change_point: the point as it is (its at and value), then what it becomes; given alone, it is deleted. Otherwise [].",
+              "For change_point: the point as it is (its at and value), then what it becomes, its bend included; given alone, it is deleted. Otherwise [].",
           },
           plugin: {
             type: "string",

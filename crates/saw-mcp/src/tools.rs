@@ -128,8 +128,9 @@ fn change_track_says() -> String {
          left and right speakers, amount from -{HARD_SIDE} (hard left) through 0 (the centre) to {HARD_SIDE} (hard right). \
          set_send: how much of track goes into the one shared reverb, amount from 0 (none, where every track starts) to \
          {MOST_SENT}. set_curve: change a track's volume, pan or send, or the master volume, over the song: points at moments \
-         (bar.beat.tick, as the overview gives them), joined by straight ramps (a fade-in over bars 1 to 4 is 0 at 1 and the \
-         fader's value at 5); two points at one moment are an instant jump; the points replace the curve's from the first moment \
+         (bar.beat.tick, as the overview gives them), joined by ramps (a fade-in over bars 1 to 4 is 0 at 1 and the \
+         fader's value at 5), straight unless a point's bend, -100 to 100, bows the ramp leaving it above (up) or below \
+         (down) the straight line; two points at one moment are an instant jump; the points replace the curve's from the first moment \
          to the last and keep the rest, so one point adds it; while a setting has a curve its slider follows it and its own value \
          is not heard, so change the curve to change it; an empty points clears the curve. change_point: move one point of a \
          curve, points giving it as it is and then what it becomes, or delete it, giving it alone. \
@@ -330,10 +331,10 @@ fn track_fields() -> Arc<JsonObject> {
             "setting" => json!({ "type": "string", "enum": ["volume", "pan", "send", "master_volume"], "description": "For set_curve and change_point: the setting the curve changes over the song; master_volume belongs to no track, so give track as \"\" with it." }),
             "points" => json!({
                 "type": "array",
-                "description": format!("For set_curve: the curve's points, in the order they are heard, joined by straight ramps; at is a moment, bar.beat.tick such as \"3.2.000\" (\"3.2\" and \"3\" are read too), and two points at one moment are a jump. Values as the setting's own: volume and master_volume 0 to 100, pan -{HARD_SIDE} to {HARD_SIDE}, send 0 to {MOST_SENT}. They replace the curve's points from the first moment given to the last, keeping the rest; an empty list clears the curve. For change_point: the point as it is, then what it becomes; alone, it is deleted."),
+                "description": format!("For set_curve: the curve's points, in the order they are heard, joined by ramps; at is a moment, bar.beat.tick such as \"3.2.000\" (\"3.2\" and \"3\" are read too), and two points at one moment are a jump. Values as the setting's own: volume and master_volume 0 to 100, pan -{HARD_SIDE} to {HARD_SIDE}, send 0 to {MOST_SENT}. They replace the curve's points from the first moment given to the last, keeping the rest; an empty list clears the curve. bend, -100 to 100 and 0 or left out for straight, bows the ramp from the point to the next above (up) or below (down) the straight line. For change_point: the point as it is, then what it becomes, its bend included; alone, it is deleted."),
                 "items": {
                     "type": "object",
-                    "properties": { "at": { "type": "string" }, "value": { "type": "integer" } },
+                    "properties": { "at": { "type": "string" }, "value": { "type": "integer" }, "bend": { "type": "integer", "minimum": -100, "maximum": 100 } },
                     "required": ["at", "value"],
                     "additionalProperties": false
                 }

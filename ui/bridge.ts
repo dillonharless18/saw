@@ -271,6 +271,7 @@ export type CurveSetting = (typeof CURVE_SETTINGS)[number];
 export interface PointAsked {
   at: string;
   value: number;
+  bend: number;
 }
 
 export type ClipChange =

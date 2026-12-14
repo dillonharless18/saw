@@ -78,6 +78,18 @@ fn an_app_writes_a_curve_at_a_beat_moves_a_point_and_clears_it_with_change_track
 }
 
 #[test]
+fn an_app_bends_a_ramp_as_it_writes_a_curve() {
+    let mut s = session();
+    let gentle_fade_in = json!([{ "at": "1", "value": 0, "bend": -50 }, { "at": "5", "value": 100 }]);
+
+    let told = called(&mut s, "change_track", json!({ "operation": "set_curve", "track": "Synth", "setting": "volume", "points": gentle_fade_in })).unwrap();
+
+    assert!(told.starts_with("Done: Volume curve on \"Synth\": 0% at 1.1.000 (ramp bent down 50%) → 100% at 5.1.000."), "{told}");
+    let synth = s.project().tracks()[0].id;
+    assert_eq!(s.project().curve(saw_core::Automated::Volume(synth)).unwrap().points()[0].bend, -0.5);
+}
+
+#[test]
 fn an_app_changes_a_tracks_sound_settings_and_the_overview_says_which_differ() {
     let mut s = session();
 

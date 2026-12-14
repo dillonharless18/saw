@@ -395,7 +395,7 @@ describe("what Claude can do to the project", () => {
     expect(provider.requests[0].tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
     expect(properties.operation.enum).toContain("set_curve");
     expect(properties.setting).toMatchObject({ type: "string", enum: ["volume", "pan", "send", "master_volume", "none"] });
-    expect(properties.points).toMatchObject({ type: "array", items: { required: ["at", "value"] } });
+    expect(properties.points).toMatchObject({ type: "array", items: { required: ["at", "value", "bend"] } });
     expect(required).toEqual(Object.keys(properties));
   });
 

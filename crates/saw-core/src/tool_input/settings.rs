@@ -281,7 +281,11 @@ fn points_asked(value: &serde_json::Value) -> Option<Vec<PointAsked>> {
 
 fn point_asked(value: &serde_json::Value) -> Option<PointAsked> {
     let point = Fields::of(value);
-    Some(PointAsked { at: point.needed("at", text)?.to_string(), value: point.needed("value", whole)? })
+    Some(PointAsked {
+        at: point.needed("at", text)?.to_string(),
+        value: point.needed("value", whole)?,
+        bend: point.optional("bend", whole)?.unwrap_or_default(),
+    })
 }
 
 fn change_track_needs() -> String {

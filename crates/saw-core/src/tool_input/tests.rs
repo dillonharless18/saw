@@ -308,16 +308,21 @@ fn change_track_reads_each_operation() {
 
 #[test]
 fn change_track_reads_set_curve_with_its_setting_and_points_and_no_track_for_the_master() {
-    let fade_in = json!([{ "at": "1.1.000", "value": 0 }, { "at": "5.3", "value": 80 }]);
+    let fade_in = json!([{ "at": "1.1.000", "value": 0, "bend": -50 }, { "at": "5.3", "value": 80, "bend": 0 }]);
     assert_eq!(
         asked("change_track", json!({ "operation": "set_curve", "track": "Strings", "setting": "volume", "points": fade_in })),
         json!({ "type": "setCurve", "track": "Strings", "setting": "volume", "points": fade_in })
     );
     assert_eq!(
+        asked("change_track", json!({ "operation": "set_curve", "track": "Strings", "setting": "volume", "points": [{ "at": "2", "value": 10 }] })),
+        json!({ "type": "setCurve", "track": "Strings", "setting": "volume", "points": [{ "at": "2", "value": 10, "bend": 0 }] }),
+        "a point given without a bend is straight"
+    );
+    assert_eq!(
         asked("change_track", json!({ "operation": "set_curve", "track": "", "setting": "master_volume", "points": [] })),
         json!({ "type": "setCurve", "track": "", "setting": "master_volume", "points": [] })
     );
-    for (setting, points) in [(json!("none"), json!([])), (json!("tempo"), json!([])), (json!("pan"), json!(null)), (json!("pan"), json!([{ "bar": 1, "value": 1 }])), (json!("pan"), json!([{ "at": 3, "value": 1 }]))] {
+    for (setting, points) in [(json!("none"), json!([])), (json!("tempo"), json!([])), (json!("pan"), json!(null)), (json!("pan"), json!([{ "bar": 1, "value": 1 }])), (json!("pan"), json!([{ "at": 3, "value": 1 }])), (json!("pan"), json!([{ "at": "3", "value": 1, "bend": 0.5 }]))] {
         let words = refusal("change_track", json!({ "operation": "set_curve", "track": "Hats", "setting": setting, "points": points }));
         assert!(words.contains("set_curve with setting (volume, pan, send or master_volume)"), "{words}");
     }
@@ -325,14 +330,14 @@ fn change_track_reads_set_curve_with_its_setting_and_points_and_no_track_for_the
 
 #[test]
 fn change_track_reads_change_point_with_the_point_as_it_is_and_what_it_becomes() {
-    let moved = json!([{ "at": "3.2.000", "value": 50 }, { "at": "4", "value": 80 }]);
+    let moved = json!([{ "at": "3.2.000", "value": 50, "bend": 0 }, { "at": "4", "value": 80, "bend": 30 }]);
     assert_eq!(
         asked("change_track", json!({ "operation": "change_point", "track": "Strings", "setting": "pan", "points": moved })),
         json!({ "type": "changePoint", "track": "Strings", "setting": "pan", "points": moved })
     );
     assert_eq!(
         asked("change_track", json!({ "operation": "change_point", "track": "", "setting": "master_volume", "points": [{ "at": "9", "value": 0 }] })),
-        json!({ "type": "changePoint", "track": "", "setting": "master_volume", "points": [{ "at": "9", "value": 0 }] })
+        json!({ "type": "changePoint", "track": "", "setting": "master_volume", "points": [{ "at": "9", "value": 0, "bend": 0 }] })
     );
     let words = refusal("change_track", json!({ "operation": "change_point", "track": "Hats", "setting": "none", "points": [] }));
     assert!(words.contains("change_point with setting, track and points"), "{words}");

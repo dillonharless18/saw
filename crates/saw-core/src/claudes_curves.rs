@@ -4,9 +4,10 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::notation::{capitalised, join_with_and, quoted_name};
-use crate::{Automated, AutomationPoint, Curve, CurveEdit, MASTER_RANGE, MAX_BARS, Pan, Position, Project, REST_VOLUME, ReverbSend, TrackId, Which};
+use crate::{Automated, AutomationPoint, BEND_RANGE, Curve, CurveEdit, MASTER_RANGE, MAX_BARS, Pan, Position, Project, REST_VOLUME, ReverbSend, STRAIGHT, TrackId, Which};
 
 const PERCENT: RangeInclusive<i64> = 0..=100;
+const BEND_PERCENT: RangeInclusive<i64> = -100..=100;
 pub const LAST_BAR_OF_A_CURVE: u32 = MAX_BARS + 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,12 +23,16 @@ pub enum CurveSetting {
 pub struct PointAsked {
     pub at: String,
     pub value: i64,
+    #[serde(default)]
+    pub bend: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CurveAskRefusal {
     NotAMoment { at: String, beats: u8, ticks_per_beat: u64 },
     OutOfRange { setting: CurveSetting, at: Position, value: i64 },
+    BendOutOfRange { at: Position, bend: i64 },
+    NoRampToBend { said: String },
     OutOfOrder { at: Position, after: Position },
     PastReach { at: Position },
     ThreeAtOnce { at: Position },
@@ -49,6 +54,16 @@ impl fmt::Display for CurveAskRefusal {
                 let range = setting.whole_range();
                 write!(f, "a {} curve's values are whole numbers from {} to {} (got {value} at {at})", setting.name(), range.start(), range.end())
             }
+            CurveAskRefusal::BendOutOfRange { at, bend } => write!(
+                f,
+                "a ramp's bend is a whole number from {} to {}, 0 straight (got {bend} at {at})",
+                BEND_PERCENT.start(),
+                BEND_PERCENT.end()
+            ),
+            CurveAskRefusal::NoRampToBend { said } => write!(
+                f,
+                "a bend shapes the ramp from a point to the next, and no ramp leaves {said} (it is the curve's last point, or the first of a jump)"
+            ),
             CurveAskRefusal::OutOfOrder { at, after } => write!(f, "a curve's points go in the order they are heard ({at} comes after {after})"),
             CurveAskRefusal::PastReach { at } => write!(f, "a curve's points are from 1.1.000 to {LAST_BAR_OF_A_CURVE}.1.000 (got {at})"),
             CurveAskRefusal::ThreeAtOnce { at } => write!(f, "at most two points share a moment, for a jump (got three at {at})"),
@@ -137,6 +152,7 @@ pub struct CardedCurveEdit {
 
 #[derive(Debug, Clone, Copy)]
 pub struct CurveAsked<'a> {
+    pub of: Automated,
     pub setting: CurveSetting,
     pub track: &'a str,
     pub curve: &'a Curve,
@@ -147,6 +163,25 @@ pub struct CurveAsked<'a> {
 struct Placed {
     tick: u64,
     value: i64,
+    bend: i64,
+}
+
+impl Placed {
+    fn point(self, setting: CurveSetting) -> AutomationPoint {
+        AutomationPoint { tick: self.tick, value: setting.value_of(self.value), bend: bend_of(self.bend) }
+    }
+}
+
+fn bend_of(percent: i64) -> f32 {
+    percent as f32 / 100.0 * BEND_RANGE.end()
+}
+
+fn percent_of(bend: f32) -> i64 {
+    (bend / BEND_RANGE.end() * 100.0).round() as i64
+}
+
+fn which_way_bent(percent: i64) -> String {
+    format!("{} {}%", if percent > 0 { "up" } else { "down" }, percent.abs())
 }
 
 impl CurveAsked<'_> {
@@ -156,10 +191,12 @@ impl CurveAsked<'_> {
         }
         let placed = points.iter().map(|point| self.placed(point)).collect::<Result<Vec<_>, _>>()?;
         self.check_order(&placed)?;
-        let written: Vec<AutomationPoint> = placed.iter().map(|point| AutomationPoint::straight(point.tick, self.setting.value_of(point.value))).collect();
-        let said: Vec<String> = placed.iter().map(|point| self.said(point.value, point.tick)).collect();
+        let written: Vec<AutomationPoint> = placed.iter().map(|point| point.point(self.setting)).collect();
+        let said: Vec<String> = placed.iter().map(|point| self.said_bent(*point)).collect();
         let replaced = self.replaced_in_words(placed[0].tick..=placed[placed.len() - 1].tick);
-        Ok(CardedCurveEdit { edit: CurveEdit::Write { points: written }, line: self.card(&format!("{}{replaced}", said.join(" → "))) })
+        let edit = CurveEdit::Write { points: written.clone() };
+        self.check_bends_kept(&edit, &written)?;
+        Ok(CardedCurveEdit { edit, line: self.card(&format!("{}{replaced}", said.join(" → "))) })
     }
 
     pub fn point_changed(&self, points: &[PointAsked]) -> Result<CardedCurveEdit, CurveAskRefusal> {
@@ -168,7 +205,7 @@ impl CurveAsked<'_> {
             [from, to] => (from, Some(to)),
             _ => return Err(CurveAskRefusal::PointsToChange { got: points.len() }),
         };
-        let from = Placed { tick: self.moment_of(&from.at)?, value: from.value };
+        let from = Placed { tick: self.moment_of(&from.at)?, value: from.value, bend: from.bend };
         let which = self.which_is(from)?;
         let was = self.said(from.value, from.tick);
         let Some(to) = to else {
@@ -178,10 +215,29 @@ impl CurveAsked<'_> {
         if to.tick != from.tick && self.curve.points().iter().filter(|point| point.tick == to.tick).count() >= 2 {
             return Err(CurveAskRefusal::ThreeAtOnce { at: self.project.position_at(to.tick) });
         }
-        Ok(CardedCurveEdit {
-            edit: CurveEdit::Move { from_tick: from.tick, from_which: which, tick: to.tick, value: self.setting.value_of(to.value) },
-            line: self.card(&format!("moved {was} to {}", self.said(to.value, to.tick))),
-        })
+        let with = to.point(self.setting);
+        let edit = CurveEdit::Replace { from_tick: from.tick, from_which: which, with };
+        self.check_bends_kept(&edit, &[with])?;
+        let what = if (to.tick, to.value) == (from.tick, from.value) {
+            match to.bend {
+                0 => format!("straightened the ramp from {was}"),
+                bend => format!("bent the ramp from {was} {}", which_way_bent(bend)),
+            }
+        } else {
+            format!("moved {was} to {}", self.said_bent(to))
+        };
+        Ok(CardedCurveEdit { edit, line: self.card(&what) })
+    }
+
+    fn check_bends_kept(&self, edit: &CurveEdit, asked: &[AutomationPoint]) -> Result<(), CurveAskRefusal> {
+        let Ok(made) = self.curve.edited(edit.clone(), self.of) else {
+            return Ok(());
+        };
+        let lost = asked.iter().filter(|point| point.bend != STRAIGHT).find(|point| !made.points().contains(point));
+        match lost {
+            Some(point) => Err(CurveAskRefusal::NoRampToBend { said: self.said(self.setting.whole_of(point.value), point.tick) }),
+            None => Ok(()),
+        }
     }
 
     fn placed(&self, point: &PointAsked) -> Result<Placed, CurveAskRefusal> {
@@ -193,7 +249,10 @@ impl CurveAsked<'_> {
         if !self.setting.whole_range().contains(&point.value) {
             return Err(CurveAskRefusal::OutOfRange { setting: self.setting, at, value: point.value });
         }
-        Ok(Placed { tick, value: point.value })
+        if !BEND_PERCENT.contains(&point.bend) {
+            return Err(CurveAskRefusal::BendOutOfRange { at, bend: point.bend });
+        }
+        Ok(Placed { tick, value: point.value, bend: point.bend })
     }
 
     fn moment_of(&self, at: &str) -> Result<u64, CurveAskRefusal> {
@@ -259,6 +318,10 @@ impl CurveAsked<'_> {
         format!("{} at {}", self.setting.in_words(whole), self.project.position_at(tick))
     }
 
+    fn said_bent(&self, point: Placed) -> String {
+        format!("{}{}", self.said(point.value, point.tick), ramp_words(point.bend))
+    }
+
     fn card(&self, what: &str) -> String {
         format!("{}: {what}", capitalised(&self.setting.curve_of(self.track)))
     }
@@ -267,7 +330,9 @@ impl CurveAsked<'_> {
 const MOST_POINTS_SAID: usize = 8;
 
 pub(crate) fn curve_in_words(setting: CurveSetting, curve: &Curve, position: impl Fn(u64) -> String) -> Option<String> {
-    let said = |point: &AutomationPoint| format!("{} at {}", setting.in_words(setting.whole_of(point.value)), position(point.tick));
+    let said = |point: &AutomationPoint| {
+        format!("{} at {}{}", setting.in_words(setting.whole_of(point.value)), position(point.tick), ramp_words(percent_of(point.bend)))
+    };
     let points = curve.points();
     let (first, last) = (points.first()?, points.last()?);
     let name = setting.name();
@@ -275,4 +340,11 @@ pub(crate) fn curve_in_words(setting: CurveSetting, curve: &Curve, position: imp
         return Some(format!("{name} curve of {} points, {} to {}", points.len(), said(first), said(last)));
     }
     Some(format!("{name} curve {}", points.iter().map(said).collect::<Vec<_>>().join(" → ")))
+}
+
+fn ramp_words(percent: i64) -> String {
+    match percent {
+        0 => String::new(),
+        bent => format!(" (ramp bent {})", which_way_bent(bent)),
+    }
 }

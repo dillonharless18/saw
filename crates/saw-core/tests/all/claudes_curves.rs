@@ -20,7 +20,7 @@ fn strings_at_80() -> Band {
 }
 
 fn at(position: &str, value: i64) -> PointAsked {
-    PointAsked { at: position.to_string(), value }
+    PointAsked { at: position.to_string(), value, bend: 0 }
 }
 
 fn set_curve<'a>(track: &'a str, setting: CurveSetting, points: &'a [PointAsked]) -> TrackChange<'a> {

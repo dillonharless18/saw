@@ -182,8 +182,16 @@ const isSend = (send: number) => send >= 0 && send <= MOST_SENT;
 
 const isCurveSetting = (value: unknown): value is CurveSetting => CURVE_SETTINGS.includes(value as CurveSetting);
 
+const isBendOrNone = (bend: unknown) => bend === undefined || bend === null || isWhole(bend);
+
 const isPointAsked = (value: unknown): value is PointAsked =>
-  typeof value === "object" && value !== null && isText((value as PointAsked).at) && isWhole((value as PointAsked).value);
+  typeof value === "object" &&
+  value !== null &&
+  isText((value as PointAsked).at) &&
+  isWhole((value as PointAsked).value) &&
+  isBendOrNone((value as PointAsked).bend);
+
+const pointsRead = (points: readonly PointAsked[]): PointAsked[] => points.map(({ at, value, bend }) => ({ at, value, bend: bend ?? 0 }));
 
 const arePointsAsked = (value: unknown): value is PointAsked[] => Array.isArray(value) && value.every(isPointAsked);
 
@@ -235,13 +243,13 @@ const TRACK_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Opera
     type: "setCurve",
     track: track ?? "",
     setting,
-    points: points.map(({ at, value }) => ({ at, value })),
+    points: pointsRead(points),
   })),
   change_point: trackOperation({ track: "optional", setting: "needed", points: "needed" }, ({ track, setting, points }) => ({
     type: "changePoint",
     track: track ?? "",
     setting,
-    points: points.map(({ at, value }) => ({ at, value })),
+    points: pointsRead(points),
   })),
   set_plugin: trackOperation({ track: "needed", plugin: "needed" }, ({ track, plugin }) => ({ type: "setPlugin", track, plugin })),
   clear_plugin: trackOperation({ track: "needed" }, ({ track }) => ({ type: "clearPlugin", track })),

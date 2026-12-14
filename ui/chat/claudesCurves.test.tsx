@@ -28,8 +28,8 @@ const pointCall = (id: string, points: PointAsked[]) => curveCall(id, "Synth", "
 
 const fadesTheSynthIn: Script[] = [
   asks(curveCall("c1", "Synth", "volume", [
-    { at: "1", value: 0 },
-    { at: "5", value: 80 },
+    { at: "1", value: 0, bend: 0 },
+    { at: "5", value: 80, bend: 0 },
   ])),
   says("The synth fades in over bars 1 to 4."),
 ];
@@ -51,7 +51,7 @@ describe("a curve Claude writes", () => {
     await askClaude(user, "fade the synth in over bars 1 to 4", "The synth fades in over bars 1 to 4.");
 
     expect(bridge.trackChanges).toEqual([
-      { type: "setCurve", track: "Synth", setting: "volume", points: [{ at: "1", value: 0 }, { at: "5", value: 80 }] },
+      { type: "setCurve", track: "Synth", setting: "volume", points: [{ at: "1", value: 0, bend: 0 }, { at: "5", value: 80, bend: 0 }] },
     ]);
     expect(volumeSlider().getAttribute("aria-readonly")).toBe("true");
     const shownAt = async (tick: number) => {
@@ -81,7 +81,7 @@ describe("a curve Claude writes", () => {
 
   it("is cleared with no points, with a card", async () => {
     const { user } = await renderApp([
-      asks(curveCall("c1", "Synth", "volume", [{ at: "1", value: 0 }, { at: "5", value: 80 }])),
+      asks(curveCall("c1", "Synth", "volume", [{ at: "1", value: 0, bend: 0 }, { at: "5", value: 80, bend: 0 }])),
       says("Faded in."),
       asks(curveCall("c2", "Synth", "volume", [])),
       says("The fade is gone."),
@@ -96,8 +96,8 @@ describe("a curve Claude writes", () => {
 
   it("is refused in words, with no card, for a value out of range or a track there is not", async () => {
     const { bridge, provider, user } = await renderApp([
-      asks(curveCall("c1", "Synth", "volume", [{ at: "1", value: 0 }, { at: "5", value: 120 }])),
-      asks(curveCall("c2", "Choir", "volume", [{ at: "1", value: 0 }])),
+      asks(curveCall("c1", "Synth", "volume", [{ at: "1", value: 0, bend: 0 }, { at: "5", value: 120, bend: 0 }])),
+      asks(curveCall("c2", "Choir", "volume", [{ at: "1", value: 0, bend: 0 }])),
       says("I couldn't do either."),
     ]);
 
@@ -124,9 +124,9 @@ describe("a point Claude places, moves or deletes", () => {
 
   it("is at a beat, and two at one moment are a jump from 0 to 100", async () => {
     const { bridge, user } = await renderApp([
-      asks(curveCall("c1", "Synth", "volume", [{ at: "3.2", value: 50 }])),
+      asks(curveCall("c1", "Synth", "volume", [{ at: "3.2", value: 50, bend: 0 }])),
       says("A point at bar 3 beat 2."),
-      asks(curveCall("c2", "Synth", "volume", [{ at: "5", value: 0 }, { at: "5", value: 100 }])),
+      asks(curveCall("c2", "Synth", "volume", [{ at: "5", value: 0, bend: 0 }, { at: "5", value: 100, bend: 0 }])),
       says("It jumps to full at bar 5."),
     ]);
 
@@ -134,8 +134,8 @@ describe("a point Claude places, moves or deletes", () => {
     await askClaude(user, "then from silence to full at bar 5", "It jumps to full at bar 5.");
 
     expect(bridge.trackChanges).toEqual([
-      { type: "setCurve", track: "Synth", setting: "volume", points: [{ at: "3.2", value: 50 }] },
-      { type: "setCurve", track: "Synth", setting: "volume", points: [{ at: "5", value: 0 }, { at: "5", value: 100 }] },
+      { type: "setCurve", track: "Synth", setting: "volume", points: [{ at: "3.2", value: 50, bend: 0 }] },
+      { type: "setCurve", track: "Synth", setting: "volume", points: [{ at: "5", value: 0, bend: 0 }, { at: "5", value: 100, bend: 0 }] },
     ]);
     expect(screen.getByText('Volume curve on "Synth": 50% at 3.2.000')).toBeTruthy();
     expect(screen.getByText('Volume curve on "Synth": 0% at 5.1.000 → 100% at 5.1.000')).toBeTruthy();
@@ -145,10 +145,10 @@ describe("a point Claude places, moves or deletes", () => {
 
   it("is moved or deleted with change_point, and the others stay", async () => {
     const { bridge, user } = await renderApp([
-      asks(curveCall("c1", "Synth", "volume", [{ at: "1", value: 0 }, { at: "3", value: 50 }, { at: "5", value: 80 }])),
+      asks(curveCall("c1", "Synth", "volume", [{ at: "1", value: 0, bend: 0 }, { at: "3", value: 50, bend: 0 }, { at: "5", value: 80, bend: 0 }])),
       says("Three points."),
-      asks(pointCall("c2", [{ at: "3.1.000", value: 50 }, { at: "3.3", value: 60 }])),
-      asks(pointCall("c3", [{ at: "5", value: 80 }])),
+      asks(pointCall("c2", [{ at: "3.1.000", value: 50, bend: 0 }, { at: "3.3", value: 60, bend: 0 }])),
+      asks(pointCall("c3", [{ at: "5", value: 80, bend: 0 }])),
       says("Moved one, deleted one."),
     ]);
 
@@ -156,8 +156,8 @@ describe("a point Claude places, moves or deletes", () => {
     await askClaude(user, "move the middle one and drop the last", "Moved one, deleted one.");
 
     expect(bridge.trackChanges.slice(1)).toEqual([
-      { type: "changePoint", track: "Synth", setting: "volume", points: [{ at: "3.1.000", value: 50 }, { at: "3.3", value: 60 }] },
-      { type: "changePoint", track: "Synth", setting: "volume", points: [{ at: "5", value: 80 }] },
+      { type: "changePoint", track: "Synth", setting: "volume", points: [{ at: "3.1.000", value: 50, bend: 0 }, { at: "3.3", value: 60, bend: 0 }] },
+      { type: "changePoint", track: "Synth", setting: "volume", points: [{ at: "5", value: 80, bend: 0 }] },
     ]);
     expect(screen.getByText('Volume curve on "Synth": moved 50% at 3.1.000 to 60% at 3.3.000')).toBeTruthy();
     expect(screen.getByText('Volume curve on "Synth": deleted 80% at 5.1.000')).toBeTruthy();
@@ -174,7 +174,7 @@ describe("a point Claude places, moves or deletes", () => {
     ];
     const withTheUsersCurve = { ...project, tracks: project.tracks.map((t) => ({ ...t, volumeCurve: usersPoints })) };
     const bridge = createFakeBridge(withTheUsersCurve);
-    const provider = createScriptedProvider(asks(curveCall("c1", "Synth", "volume", [{ at: "2", value: 0 }, { at: "5", value: 100 }])), says("A rise over bars 2 to 4."));
+    const provider = createScriptedProvider(asks(curveCall("c1", "Synth", "volume", [{ at: "2", value: 0, bend: 0 }, { at: "5", value: 100, bend: 0 }])), says("A rise over bars 2 to 4."));
     await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
     const user = userEvent.setup();
 
@@ -185,6 +185,58 @@ describe("a point Claude places, moves or deletes", () => {
     await user.click(within(shown).getByRole("button", { name: "Undo" }));
 
     expect(bridge.stepUndoCalls).toEqual([FIRST_STEP]);
+  });
+});
+
+describe("a ramp Claude bends", () => {
+  const fadesTheSynthInGently: Script[] = [
+    asks(curveCall("c1", "Synth", "volume", [
+      { at: "1", value: 0, bend: -50 },
+      { at: "5", value: 80, bend: 0 },
+    ])),
+    says("The synth fades in slowly, starting gently."),
+  ];
+
+  it("reaches the core with its bend, and the slider follows the bend as the song plays", async () => {
+    const { bridge, user } = await renderApp(fadesTheSynthInGently);
+
+    await askClaude(user, "a slow fade-in on the synth that starts gently", "The synth fades in slowly, starting gently.");
+
+    expect(bridge.trackChanges).toEqual([
+      { type: "setCurve", track: "Synth", setting: "volume", points: [{ at: "1", value: 0, bend: -50 }, { at: "5", value: 80, bend: 0 }] },
+    ]);
+    const shownAt = async (tick: number) => {
+      await act(async () => bridge.emitPlayhead(tick));
+      return Number(volumeSlider().getAttribute("aria-valuenow"));
+    };
+    expect([await shownAt(0), await shownAt(2 * BAR), await shownAt(4 * BAR)]).toEqual([0, 11, 80]);
+  });
+
+  it("has a card that says the ramp is bent, and the card's Undo takes it back", async () => {
+    const { bridge, user } = await renderApp(fadesTheSynthInGently);
+
+    await askClaude(user, "a slow fade-in on the synth that starts gently", "The synth fades in slowly, starting gently.");
+    const shown = await card();
+    expect(within(shown).getByText('Volume curve on "Synth": 0% at 1.1.000 (ramp bent down 50%) → 80% at 5.1.000')).toBeTruthy();
+
+    await user.click(within(shown).getByRole("button", { name: "Undo" }));
+
+    expect(bridge.stepUndoCalls).toEqual([FIRST_STEP]);
+    await waitFor(() => expect(volumeSlider().getAttribute("aria-readonly")).toBeNull());
+  });
+
+  it("is bent with change_point given the point as it is, then with its new bend", async () => {
+    const { bridge, user } = await renderApp([
+      ...fadesTheSynthIn,
+      asks(pointCall("c2", [{ at: "1", value: 0, bend: 0 }, { at: "1", value: 0, bend: 40 }])),
+      says("The fade now rises early."),
+    ]);
+    await askClaude(user, "fade the synth in over bars 1 to 4", "The synth fades in over bars 1 to 4.");
+
+    await askClaude(user, "make it rise early", "The fade now rises early.");
+
+    expect(bridge.trackChanges.at(-1)).toEqual({ type: "changePoint", track: "Synth", setting: "volume", points: [{ at: "1", value: 0, bend: 0 }, { at: "1", value: 0, bend: 40 }] });
+    expect(screen.getByText('Volume curve on "Synth": bent the ramp from 0% at 1.1.000 up 40%')).toBeTruthy();
   });
 });
 
@@ -205,6 +257,8 @@ describe("the system prompt", () => {
     expect(automation()).toContain("change_point moves or deletes one point.");
     expect(automation()).toContain("so one point adds it");
     expect(automation()).toContain("a cut from silence to full at bar 9 is 0 and 100, both at 9");
+    expect(automation()).toContain("A point's bend, -100 to 100, shapes the ramp from it to the next point");
+    expect(automation()).toContain("one that starts gently has bend -50 at 1");
     expect(automation().split(/\s+/).length).toBeLessThan(WORDS_IT_HAD_BEFORE_BEATS_AND_JUMPS);
   });
 });

@@ -678,6 +678,15 @@ const wholeOf = (setting: CurveSetting, value: number) => Math.round(setting ===
 
 const pointSaid = (setting: CurveSetting, whole: number, tick: number, meter: Meter) => `${curveValueInWords(setting, whole)} at ${positionText(tick, meter)}`;
 
+const whichWayBent = (bend: number) => `${bend > 0 ? "up" : "down"} ${Math.abs(bend)}%`;
+
+const rampSaid = (bend: number) => (bend === 0 ? "" : ` (ramp bent ${whichWayBent(bend)})`);
+
+const pointBentSaid = (setting: CurveSetting, point: PointAsked, tick: number, meter: Meter) => `${pointSaid(setting, point.value, tick, meter)}${rampSaid(point.bend)}`;
+
+const asCurvePoint = (setting: CurveSetting, point: PointAsked, tick: number): CurvePoint =>
+  point.bend === 0 ? { tick, value: curveValueOf(setting, point.value) } : { tick, value: curveValueOf(setting, point.value), bend: point.bend / 100 };
+
 function tickAsked(setting: CurveSetting, point: PointAsked, meter: Meter): number {
   const typed = positionTyped(point.at, meter, Number.MAX_SAFE_INTEGER);
   if ("refused" in typed) throw `nothing was changed: a point's at is a moment written bar.beat.tick (got "${point.at}")`;
@@ -692,10 +701,10 @@ const curveValueOf = (setting: CurveSetting, whole: number) => (setting === "vol
 
 function curveWritten(before: readonly CurvePoint[], setting: CurveSetting, track: string, points: readonly PointAsked[], meter: Meter): CurveEdited {
   if (points.length === 0) return { points: [], line: `Cleared the ${curveOf(setting, track)}` };
-  const written = points.map((point) => ({ tick: tickAsked(setting, point, meter), value: curveValueOf(setting, point.value) }));
+  const written = points.map((point) => asCurvePoint(setting, point, tickAsked(setting, point, meter)));
   const [first, last] = [written[0].tick, written[written.length - 1].tick];
   const replaced = before.filter((point) => point.tick >= first && point.tick <= last);
-  const said = points.map((point, at) => pointSaid(setting, point.value, written[at].tick, meter)).join(" → ");
+  const said = points.map((point, at) => pointBentSaid(setting, point, written[at].tick, meter)).join(" → ");
   const inPlaceOf = replaced.length === 0 ? "" : `, in place of ${replaced.map((point) => pointSaid(setting, wholeOf(setting, point.value), point.tick, meter)).join(" and ")}`;
   return {
     points: [...before.filter((point) => point.tick < first), ...written, ...before.filter((point) => point.tick > last)],
@@ -711,11 +720,14 @@ function pointChanged(before: readonly CurvePoint[], setting: CurveSetting, trac
   if (place < 0) throw `nothing was changed: the ${curveOf(setting, track)} has no point of ${was}`;
   const others = before.filter((_, at) => at !== place);
   if (to === undefined) return { points: others, line: curveCard(setting, track, `deleted ${was}`) };
-  const moved = { tick: tickAsked(setting, to, meter), value: curveValueOf(setting, to.value) };
-  return {
-    points: [...others, moved].sort((a, b) => a.tick - b.tick),
-    line: curveCard(setting, track, `moved ${was} to ${pointSaid(setting, to.value, moved.tick, meter)}`),
-  };
+  const moved = asCurvePoint(setting, to, tickAsked(setting, to, meter));
+  const bentOnly = moved.tick === fromTick && to.value === from.value;
+  const what = !bentOnly
+    ? `moved ${was} to ${pointBentSaid(setting, to, moved.tick, meter)}`
+    : to.bend === 0
+      ? `straightened the ramp from ${was}`
+      : `bent the ramp from ${was} ${whichWayBent(to.bend)}`;
+  return { points: [...others, moved].sort((a, b) => a.tick - b.tick), line: curveCard(setting, track, what) };
 }
 
 function changeTracks(before: TrackLists, change: TrackChange): TracksChanged {

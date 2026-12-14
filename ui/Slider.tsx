@@ -7,13 +7,12 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 
-import { nearestStep, percentAlong, stepForKey, stepUnderPointer } from "./sliderSteps";
+import { nearestStep, percentAlong, stepForKey, stepUnderPointer, type StepRange } from "./sliderSteps";
 
 export const SLIDER_END_INSET = 7;
 
-export interface SliderProps {
+export interface StepperProps {
   name: string;
-  label?: string;
   min: number;
   max: number;
   rest: number;
@@ -26,13 +25,29 @@ export interface SliderProps {
   onDragEnd?(): void;
 }
 
+export interface SliderProps extends StepperProps {
+  label?: string;
+}
+
+export interface Pointer {
+  clientX: number;
+  clientY: number;
+}
+
+export interface DragStart {
+  stepAt(pointer: Pointer): number;
+  first: number | null;
+}
+
+export type DragFrom = (event: ReactMouseEvent<HTMLDivElement>, range: StepRange, shown: number) => DragStart;
+
 const PRIMARY_BUTTON = 0;
 const PRIMARY_BUTTON_HELD = 1;
 
 const opensAMenu = (event: ReactMouseEvent) => event.button !== PRIMARY_BUTTON || event.ctrlKey;
 
-export function Slider(props: SliderProps) {
-  const { name, label, min, max, rest, value, readout, title, setBy } = props;
+export function useStepper(props: StepperProps, dragFrom: DragFrom) {
+  const { name, min, max, rest, value, readout, title, setBy } = props;
   const range = { min, max };
   const [pending, setPending] = useState<number | null>(null);
   const [held, setHeld] = useState(false);
@@ -57,12 +72,12 @@ export function Slider(props: SliderProps) {
     showProjectOnceCaughtUp();
   };
 
-  const followDrag = (stepAt: (clientX: number) => number, first: number) => {
-    let last = first;
+  const followDrag = ({ stepAt, first }: DragStart) => {
+    let last = first ?? shown;
     dragging.current = true;
     setHeld(true);
     latestProps.current.onDragStart?.();
-    put(first);
+    if (first !== null) put(first);
 
     const end = () => {
       window.removeEventListener("mousemove", onMove);
@@ -80,7 +95,7 @@ export function Slider(props: SliderProps) {
         end();
         return;
       }
-      const now = stepAt(move.clientX);
+      const now = stepAt(move);
       if (now === last) return;
       last = now;
       put(now);
@@ -102,10 +117,7 @@ export function Slider(props: SliderProps) {
       put(rest);
       return;
     }
-    const { left, width } = event.currentTarget.getBoundingClientRect();
-    const travel = { left, width, endInset: SLIDER_END_INSET };
-    const stepAt = (clientX: number) => stepUnderPointer(range, travel, clientX);
-    followDrag(stepAt, stepAt(event.clientX));
+    followDrag(dragFrom(event, range, shown));
   };
 
   useEffect(() => () => endUnfinishedDrag.current?.(), []);
@@ -122,24 +134,41 @@ export function Slider(props: SliderProps) {
   };
 
   const shownReadout = readout(shown);
-  const filled = `${percentAlong(range, shown)}%`;
+  const along = percentAlong(range, shown);
+  const sliderProps = {
+    role: "slider",
+    tabIndex: 0,
+    "aria-label": name,
+    "aria-valuemin": min,
+    "aria-valuemax": max,
+    "aria-valuenow": shown,
+    "aria-valuetext": shownReadout,
+    "aria-readonly": setElsewhere || undefined,
+    title: held ? undefined : (setBy ?? title)(shownReadout),
+    onMouseDown,
+    onKeyDown,
+  };
+  return { setElsewhere, shownReadout, along, sliderProps };
+}
+
+const alongTheTravel: DragFrom = (event, range) => {
+  const { left, width } = event.currentTarget.getBoundingClientRect();
+  const travel = { left, width, endInset: SLIDER_END_INSET };
+  const stepAt = ({ clientX }: Pointer) => stepUnderPointer(range, travel, clientX);
+  return { stepAt, first: stepAt(event) };
+};
+
+export function Slider(props: SliderProps) {
+  const { label } = props;
+  const { setElsewhere, shownReadout, along, sliderProps } = useStepper(props, alongTheTravel);
+  const filled = `${along}%`;
 
   const slider = (
     <div
       className={setElsewhere ? "slider slider-set-elsewhere" : "slider"}
-      role="slider"
-      tabIndex={0}
-      aria-label={name}
-      aria-valuemin={min}
-      aria-valuemax={max}
-      aria-valuenow={shown}
-      aria-valuetext={shownReadout}
+      {...sliderProps}
       aria-orientation="horizontal"
-      aria-readonly={setElsewhere || undefined}
-      title={held ? undefined : (setBy ?? title)(shownReadout)}
       style={{ "--slider-end-inset": `${SLIDER_END_INSET}px` } as CSSProperties}
-      onMouseDown={onMouseDown}
-      onKeyDown={onKeyDown}
     >
       <div className="slider-travel">
         <div className="slider-rail">

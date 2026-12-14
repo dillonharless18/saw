@@ -2,7 +2,7 @@ use std::io;
 use std::time::{Duration, Instant};
 
 use saw_core::PluginRef;
-use saw_plugin_host::link::Helper;
+use saw_plugin_host::link::{Asked, Helper};
 use saw_plugin_host::{Edited, Pressed, Reply, Request};
 
 use crate::plugin_helper::asked_by;
@@ -48,6 +48,22 @@ impl Reported for Latency {
 fn restated<R: Reported>(helper: &mut Helper, state: &[u8], by: Instant) -> io::Result<R> {
     asked_by(helper, &Request::SetState { state: state.to_vec() }, by, |reply| matches!(reply, Reply::StateSet).then_some(()))?;
     asked_by(helper, &Request::Report, by, R::of_reply)
+}
+
+pub fn settling_by(asked_at: Instant) -> Instant {
+    asked_at + A_HELPER_SETTLES_WITHIN.min(ALL_HELPERS_SETTLE_WITHIN)
+}
+
+fn asked_to_settle(helper: &mut Helper) -> Option<(&mut Helper, Asked)> {
+    let asked = helper.ask(&Request::Settle).ok()?;
+    Some((helper, asked))
+}
+
+pub fn settled_together<'a>(helpers: impl IntoIterator<Item = &'a mut Helper>, by: Instant) {
+    let asked: Vec<(&mut Helper, Asked)> = helpers.into_iter().filter_map(asked_to_settle).collect();
+    for (helper, asked) in asked {
+        let _a_helper_slow_to_answer_is_owed_its_reply = helper.answered_by(asked, by);
+    }
 }
 
 pub enum Helping<R> {
@@ -102,13 +118,6 @@ impl<R: Reported> KeptHelper<R> {
 
     pub fn keys(&mut self) -> Vec<Pressed> {
         self.running().map(Helper::keys).unwrap_or_default()
-    }
-
-    pub fn settle_by(&mut self, all_by: Instant) {
-        let left = all_by.saturating_duration_since(Instant::now());
-        if let Some(helper) = self.running().filter(|_| !left.is_zero()) {
-            let _a_helper_gone_or_busy_is_skipped = helper.answer_within(&Request::Settle, left.min(A_HELPER_SETTLES_WITHIN));
-        }
     }
 
     pub fn edits(&mut self) -> Edits {

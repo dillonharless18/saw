@@ -1,8 +1,8 @@
 use std::io;
-use std::time::Instant;
 
 use saw_core::{Command, PluginRef, Project, Track, TrackId};
 use saw_engine::Effect;
+use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Found, Pressed, Reply, Request};
 
 use crate::for_the_engine::PlaysPlugins;
@@ -165,8 +165,8 @@ impl EffectHelpers {
         self.chains.iter_mut().flat_map(|chain| &mut chain.effects).flat_map(KeptEffect::keys).collect()
     }
 
-    pub fn settle_by(&mut self, all_by: Instant) {
-        self.chains.iter_mut().flat_map(|chain| &mut chain.effects).for_each(|kept| kept.settle_by(all_by));
+    pub fn running(&mut self) -> impl Iterator<Item = &mut Helper> {
+        self.chains.iter_mut().flat_map(|chain| &mut chain.effects).filter_map(KeptEffect::running)
     }
 
     pub fn missing(&self) -> Vec<(TrackId, usize)> {

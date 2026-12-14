@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use saw_core::{Command, PluginRef, Project, Session, Sound, TimeSignature, TrackId};
 use saw_engine::create_engine;
 use saw_lib::plugin_helpers::{A_HELPER_SETTLES_WITHIN, ALL_HELPERS_SETTLE_WITHIN, HelperStart, PLUGINS_START_WITHIN, PluginHelpers, the_windows_settled_into};
-use saw_plugin_host::{Deadline, Reply, reply_line};
+use saw_plugin_host::{Deadline, Edited, Reply, edited_line, reply_line};
 
 use crate::common::{LONG_ENOUGH_FOR_A_BUSY_MACHINE, SAMPLE_RATE};
 
@@ -13,6 +13,7 @@ const THE_ID: &str = "stand-in:slow-to-settle";
 const SETTLES_AFTER: &str = "0.4";
 const SLACK_ON_A_BUSY_MACHINE: Duration = Duration::from_secs(2);
 const MORE_TRACKS_THAN_THE_TIME_ALLOWS: usize = 12;
+const SETTLED_STATE: [u8; 1] = [7];
 
 struct StandIn {
     folder: PathBuf,
@@ -32,9 +33,10 @@ fn a_helper_slow_to_settle(test: &str) -> StandIn {
     let program = folder.join("stand-in-helper");
     let refused = reply_line(&Reply::Refused { reason: "the stand-in answers only load, report and settle".to_string() });
     let script = format!(
-        "#!/bin/sh\necho ready\nwhile read request rest; do\n  case \"$request\" in\n    load) echo '{}' ;;\n    report) echo '{}' ;;\n    settle) sleep {SETTLES_AFTER} >/dev/null 2>&1; echo '{}' ;;\n    *) echo '{refused}' ;;\n  esac\ndone\n",
+        "#!/bin/sh\necho ready\nwhile read request rest; do\n  case \"$request\" in\n    load) echo '{}' ;;\n    report) echo '{}' ;;\n    settle) sleep {SETTLES_AFTER} >/dev/null 2>&1; echo '{}'; echo '{}' ;;\n    *) echo '{refused}' ;;\n  esac\ndone\n",
         reply_line(&Reply::Loaded),
         reply_line(&Reply::Report { latency_frames: 0, tail_frames: 0 }),
+        edited_line(&Edited { latency_frames: 0, tail_frames: 0, state: SETTLED_STATE.to_vec() }),
         reply_line(&Reply::Settled),
     );
     std::fs::write(&program, script).expect("the stand-in is written");
@@ -52,8 +54,14 @@ fn session_with_an_instrument_and_an_effect_on(count: usize) -> Session {
     session
 }
 
+fn the_states_of(session: &Session) -> Vec<Vec<u8>> {
+    let tracks = session.project().tracks();
+    let instruments = tracks.iter().filter_map(|track| track.instrument.as_ref());
+    instruments.chain(tracks.iter().flat_map(|track| &track.effects)).map(|plugin| plugin.state.clone()).collect()
+}
+
 #[test]
-fn many_helpers_slow_to_settle_are_settled_within_the_time_for_all_of_them_at_once() {
+fn many_helpers_slow_to_settle_are_asked_at_once_so_every_one_settles_in_the_time_of_one() {
     let settles_after = Duration::from_secs_f32(SETTLES_AFTER.parse().expect("seconds"));
     assert!(settles_after < A_HELPER_SETTLES_WITHIN, "each helper answers within its own time");
     assert!(settles_after * 2 * MORE_TRACKS_THAN_THE_TIME_ALLOWS as u32 > ALL_HELPERS_SETTLE_WITHIN + SLACK_ON_A_BUSY_MACHINE, "settling every helper in turn takes longer than the time allowed");
@@ -69,5 +77,6 @@ fn many_helpers_slow_to_settle_are_settled_within_the_time_for_all_of_them_at_on
     the_windows_settled_into(&mut session, &mut helpers);
     let took = began.elapsed();
 
-    assert!(took < ALL_HELPERS_SETTLE_WITHIN + SLACK_ON_A_BUSY_MACHINE, "settling took {took:?}");
+    assert_eq!(the_states_of(&session), vec![SETTLED_STATE.to_vec(); 2 * MORE_TRACKS_THAN_THE_TIME_ALLOWS], "every helper settled, the last as well as the first");
+    assert!(took < A_HELPER_SETTLES_WITHIN + SLACK_ON_A_BUSY_MACHINE, "settling took {took:?}");
 }

@@ -10,7 +10,7 @@ use saw_plugin_host::{Deadline, Found, Pressed, Reply, Request};
 use crate::effect_helpers::{EffectHelpers, effects_of};
 use crate::for_the_engine::PlaysPlugins;
 pub use crate::kept_helper::{A_HELPER_SETTLES_WITHIN, ALL_HELPERS_SETTLE_WITHIN};
-use crate::kept_helper::{Helping, KeptHelper, LatencyAndTail, News, Restating};
+use crate::kept_helper::{Helping, KeptHelper, LatencyAndTail, News, Restating, settled_together, settling_by};
 pub use crate::plugin_helper::{PLUGINS_START_WITHIN, Starting, StartsWithin};
 use crate::plugin_helper::{EffectInAHelper, InAHelper, asked, asked_within, effect_started_with_state, started_with_state};
 use crate::plugin_scan::{name_of, now_found};
@@ -280,9 +280,8 @@ impl PluginHelpers {
     }
 
     pub fn settle(&mut self) -> Vec<Command> {
-        let all_by = Instant::now() + ALL_HELPERS_SETTLE_WITHIN;
-        self.kept.iter_mut().for_each(|kept| kept.helper.settle_by(all_by));
-        self.effects.settle_by(all_by);
+        let instruments = self.kept.iter_mut().filter_map(|kept| kept.helper.running());
+        settled_together(instruments.chain(self.effects.running()), settling_by(Instant::now()));
         self.window_edits()
     }
 

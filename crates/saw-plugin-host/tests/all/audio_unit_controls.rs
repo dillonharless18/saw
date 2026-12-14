@@ -3,9 +3,9 @@ use std::time::{Duration, Instant};
 
 use saw_plugin_host::audio_unit::{self, AudioUnitPlugin};
 use saw_plugin_host::controls::{Outcome, Setter, listing_for_claude, probe};
-use saw_plugin_host::{Parameter, Plugin, Probed, Refused, Setup};
+use saw_plugin_host::{Edited, Host, Parameter, Plugin, Probed, QUIET_CLOSES_A_STEP, Refused, Reply, Request, Setup};
 
-use crate::common::{MOST_FRAMES_A_BLOCK, SAMPLE_RATE};
+use crate::common::{MOST_FRAMES_A_BLOCK, SAMPLE_RATE, loaded_with};
 
 const DELAY_CODES: &str = "aufx:dely:appl";
 const EQ_CODES: &str = "aufx:nbeq:appl";
@@ -71,4 +71,49 @@ fn apples_eq_repeats_each_bands_control_names_so_claude_is_told_them_numbered() 
     assert!(parameters.iter().filter(|parameter| parameter.name == "Frequency").count() > 1, "{parameters:?}");
     let listing = listing_for_claude(&parameters);
     assert!(listing.contains("\nFrequency 2: "), "{listing}");
+}
+
+fn delay_host() -> Host {
+    loaded_with(audio_unit::FORMAT, &format!("au:{DELAY_CODES}"))
+}
+
+fn host_controls(host: &mut Host) -> Vec<Parameter> {
+    match host.answer(Request::Controls) {
+        Reply::Controls { controls } => controls,
+        other => panic!("controls, not {other:?}"),
+    }
+}
+
+fn ticked_for_a_while(host: &mut Host) -> Vec<Edited> {
+    let until = Instant::now() + QUIET_CLOSES_A_STEP + SETTLED_FOR;
+    let mut edited = Vec::new();
+    while Instant::now() < until {
+        audio_unit::pump();
+        host.tick(Instant::now());
+        edited.extend(host.take_edited());
+        thread::sleep(Duration::from_millis(5));
+    }
+    edited
+}
+
+#[test]
+fn the_host_lists_apples_delays_four_controls_by_name() {
+    let listed = host_controls(&mut delay_host());
+    let names: Vec<&str> = listed.iter().map(|control| control.name.as_str()).collect();
+    assert_eq!(listed.len(), 4, "{names:?}");
+    assert!(names.contains(&"Delay Time") && names.contains(&"Dry/Wet Mix"), "{names:?}");
+}
+
+#[test]
+fn the_host_sets_apples_delay_time_announced_and_replies_with_its_new_state_making_no_second_step() {
+    let mut host = delay_host();
+    let Reply::State { state: before } = host.answer(Request::GetState) else { panic!("a state") };
+    let time = named(&host_controls(&mut host), "Delay Time");
+    let longer = (time.value + time.most) / 2.0;
+    let Reply::ControlsSet { edited } = host.answer(Request::SetControls { settings: vec![(time.id, longer)] }) else { panic!("set") };
+    assert_ne!(edited.state, before);
+    assert_eq!(named(&host_controls(&mut host), "Delay Time").value, longer);
+    let Reply::State { state: after } = host.answer(Request::GetState) else { panic!("a state") };
+    assert_eq!(after, edited.state);
+    assert_eq!(ticked_for_a_while(&mut host), Vec::new());
 }

@@ -2,7 +2,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use crate::keys::Pressed;
-use crate::plugin::{Alongside, BlockTooLong, Frame, NoteAt, Plugin, Refused, Setup};
+use crate::plugin::{Alongside, BlockTooLong, Frame, NoteAt, Parameter, Plugin, Refused, Setup};
+use crate::settings::{Setting, checked, settable_only};
 use crate::steps::{Edit, Steps};
 
 const FORMAT_SEPARATOR: char = ':';
@@ -21,7 +22,7 @@ pub fn no_pump() -> Vec<Pressed> {
     Vec::new()
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Request {
     Load { id: String },
     GetState,
@@ -30,9 +31,11 @@ pub enum Request {
     Report,
     OpenWindow { title: String },
     Settle,
+    Controls,
+    SetControls { settings: Vec<Setting> },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Reply {
     Loaded,
     State {
@@ -46,6 +49,12 @@ pub enum Reply {
     },
     WindowOpened,
     Settled,
+    Controls {
+        controls: Vec<Parameter>,
+    },
+    ControlsSet {
+        edited: Edited,
+    },
     Refused {
         reason: String,
     },
@@ -119,6 +128,14 @@ impl Alongside for UnderTheRenderLock {
     fn edits(&mut self) -> Vec<Edit> {
         self.0.with_plugin(|plugin| plugin.edits()).unwrap_or_default()
     }
+
+    fn controls(&self) -> Vec<Parameter> {
+        self.0.with_plugin(|plugin| plugin.parameters()).unwrap_or_default()
+    }
+
+    fn turn_control(&mut self, id: u32, value: f32) -> Result<(), Refused> {
+        self.0.with_plugin(|plugin| plugin.turn_parameter(id, value))?
+    }
 }
 
 impl Renderer {
@@ -170,15 +187,19 @@ impl Host {
     }
 
     pub fn tick(&mut self, now: Instant) {
-        let Ok(edits) = self.edits() else { return };
-        let mut closed = false;
-        for edit in edits {
-            closed |= self.steps.heard(edit, now);
-        }
+        let closed = self.heard_edits(now);
         let quiet = self.steps.quiet_by(now);
         if closed || quiet {
             self.step_closed();
         }
+    }
+
+    fn heard_edits(&mut self, now: Instant) -> bool {
+        let mut closed = false;
+        for edit in self.edits().unwrap_or_default() {
+            closed |= self.steps.heard(edit, now);
+        }
+        closed
     }
 
     pub fn take_edited(&mut self) -> Vec<Edited> {
@@ -197,14 +218,31 @@ impl Host {
         Ok(self.alongside()?.state().unwrap_or_default())
     }
 
+    fn latency_and_tail(&self) -> Result<(u32, u32), Refused> {
+        self.renderer.with_plugin(|plugin| (plugin.latency_frames(), plugin.tail_frames()))
+    }
+
     fn step_closed(&mut self) {
         let Ok(state) = self.state() else { return };
         if state == self.known {
             return;
         }
-        let Ok((latency_frames, tail_frames)) = self.renderer.with_plugin(|plugin| (plugin.latency_frames(), plugin.tail_frames())) else { return };
+        let Ok((latency_frames, tail_frames)) = self.latency_and_tail() else { return };
         self.known.clone_from(&state);
         self.edited.push(Edited { state, latency_frames, tail_frames });
+    }
+
+    fn controls_set(&mut self, settings: &[Setting]) -> Result<Edited, Refused> {
+        checked(&self.alongside()?.controls(), settings)?;
+        self.heard_edits(Instant::now());
+        self.steps.settled();
+        self.step_closed();
+        for &(id, value) in settings {
+            self.alongside()?.turn_control(id, value)?;
+        }
+        self.knowing_its_state();
+        let (latency_frames, tail_frames) = self.latency_and_tail()?;
+        Ok(Edited { state: self.known.clone(), latency_frames, tail_frames })
     }
 
     fn knowing_its_state(&mut self) {
@@ -246,7 +284,7 @@ impl Host {
                 Ok(Reply::Reset)
             }
             Request::Report => {
-                let (latency_frames, tail_frames) = self.renderer.with_plugin(|plugin| (plugin.latency_frames(), plugin.tail_frames()))?;
+                let (latency_frames, tail_frames) = self.latency_and_tail()?;
                 Ok(Reply::Report { latency_frames, tail_frames })
             }
             Request::OpenWindow { title } => {
@@ -259,6 +297,8 @@ impl Host {
                 self.step_closed();
                 Ok(Reply::Settled)
             }
+            Request::Controls => Ok(Reply::Controls { controls: settable_only(self.alongside()?.controls()) }),
+            Request::SetControls { settings } => Ok(Reply::ControlsSet { edited: self.controls_set(&settings)? }),
         }
     }
 }

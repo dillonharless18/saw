@@ -35,6 +35,7 @@ const HEAVY: &str = "heavy";
 const CONTROLS: &str = "controls";
 const LEVEL_CONTROL: u32 = 0;
 const UNNAMED_CONTROL: u32 = 1;
+const METER_CONTROL: u32 = 2;
 pub const HEAVY_WINDOW_TAKES: Duration = Duration::from_millis(300);
 pub const HEAVY_STATE_TAKES: Duration = Duration::from_millis(300);
 pub const HEAVY_STATE_BYTES: usize = 1 << 20;
@@ -923,7 +924,8 @@ impl Plugin for Controls {
     }
 
     fn parameters(&self) -> Vec<Parameter> {
-        vec![control(LEVEL_CONTROL, "Level", self.tone.level, "gain"), control(UNNAMED_CONTROL, "Param 2", self.unnamed, "")]
+        let meter = Parameter { writable: false, ..control(METER_CONTROL, "Meter", self.tone.level, "gain") };
+        vec![control(LEVEL_CONTROL, "Level", self.tone.level, "gain"), control(UNNAMED_CONTROL, "Param 2", self.unnamed, ""), meter]
     }
 
     fn turn_parameter(&mut self, id: u32, value: f32) -> Result<(), Refused> {

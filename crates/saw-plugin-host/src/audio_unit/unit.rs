@@ -382,4 +382,12 @@ impl Alongside for AudioUnitAlongside {
     fn edits(&mut self) -> Vec<Edit> {
         self.0.edits()
     }
+
+    fn controls(&self) -> Vec<Parameter> {
+        parameters(self.0.unit())
+    }
+
+    fn turn_control(&mut self, id: u32, value: f32) -> Result<(), Refused> {
+        succeeded(turned(self.0.unit(), id, value), "turn a parameter")
+    }
 }

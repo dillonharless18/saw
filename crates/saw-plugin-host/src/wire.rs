@@ -2,7 +2,8 @@ use std::fmt::Write;
 
 use crate::host::{Edited, Reply, Request};
 use crate::keys::Pressed;
-use crate::plugin::{NoteAt, NoteEvent, Refused};
+use crate::plugin::{NoteAt, NoteEvent, Parameter, Refused};
+use crate::settings::Setting;
 
 const OFF: u32 = 0;
 const ON: u32 = 1;
@@ -45,6 +46,13 @@ const LOADED: &str = "loaded";
 const STATE: &str = "state";
 const STATE_SET: &str = "state-set";
 const REFUSED: &str = "refused";
+const CONTROLS: &str = "controls";
+const SET_CONTROLS: &str = "set-controls";
+const CONTROLS_SET: &str = "controls-set";
+const FIELD: char = ',';
+const NAME_APART: char = '.';
+const SET_TO: char = '=';
+const CONTROL_FIELDS: usize = 8;
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut text, byte| {
@@ -78,6 +86,11 @@ pub fn request_line(request: &Request) -> String {
         Request::Report => REPORT.to_string(),
         Request::OpenWindow { title } => format!("{OPEN_WINDOW} {}", on_one_line(title)),
         Request::Settle => SETTLE.to_string(),
+        Request::Controls => CONTROLS.to_string(),
+        Request::SetControls { settings } => settings.iter().fold(SET_CONTROLS.to_string(), |mut line, (id, value)| {
+            let _writing_to_a_string_cannot_fail = write!(line, " {id}{SET_TO}{value}");
+            line
+        }),
     }
 }
 
@@ -91,6 +104,8 @@ pub fn request_from_line(line: &str) -> Result<Request, Refused> {
         (REPORT, "") => Ok(Request::Report),
         (OPEN_WINDOW, title) => Ok(Request::OpenWindow { title: title.to_string() }),
         (SETTLE, "") => Ok(Request::Settle),
+        (CONTROLS, "") => Ok(Request::Controls),
+        (SET_CONTROLS, settings) => Ok(Request::SetControls { settings: settings_of(settings)? }),
         _ => Err(Refused(format!("{line:?} is no request"))),
     }
 }
@@ -105,6 +120,12 @@ pub fn reply_line(reply: &Reply) -> String {
         Reply::Refused { reason } => format!("{REFUSED} {}", on_one_line(reason)),
         Reply::WindowOpened => WINDOW_OPENED.to_string(),
         Reply::Settled => SETTLED.to_string(),
+        Reply::Controls { controls } => controls.iter().fold(CONTROLS.to_string(), |mut line, control| {
+            line.push(' ');
+            line.push_str(&control_text(control));
+            line
+        }),
+        Reply::ControlsSet { edited } => format!("{CONTROLS_SET} {}", edited_text(edited)),
     }
 }
 
@@ -127,26 +148,93 @@ pub fn reply_from_line(line: &str) -> Result<Reply, Refused> {
         (REFUSED, reason) => Ok(Reply::Refused { reason: reason.to_string() }),
         (WINDOW_OPENED, "") => Ok(Reply::WindowOpened),
         (SETTLED, "") => Ok(Reply::Settled),
+        (CONTROLS, controls) => Ok(Reply::Controls { controls: words(controls).map(control_of).collect::<Result<_, _>>()? }),
+        (CONTROLS_SET, edited) => Ok(Reply::ControlsSet { edited: edited_of(edited).ok_or_else(|| Refused(format!("{edited:?} is no edited state")))? }),
         _ => Err(Refused(format!("{line:?} is no reply"))),
     }
 }
 
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(' ').filter(|word| !word.is_empty())
+}
+
+fn setting_of(word: &str) -> Result<Setting, Refused> {
+    let refused = || Refused(format!("{word:?} is not a control set to a value"));
+    let (id, value) = word.split_once(SET_TO).ok_or_else(refused)?;
+    Ok((id.parse().map_err(|_| refused())?, value.parse().map_err(|_| refused())?))
+}
+
+fn settings_of(text: &str) -> Result<Vec<Setting>, Refused> {
+    words(text).map(setting_of).collect()
+}
+
+fn names_text(names: &[String]) -> String {
+    names.iter().map(|name| format!("{NAME_APART}{}", hex(name.as_bytes()))).collect()
+}
+
+fn control_text(control: &Parameter) -> String {
+    let Parameter { id, name, value, least, most, unit, writable, value_names } = control;
+    let fields = [id.to_string(), value.to_string(), least.to_string(), most.to_string(), flag(*writable).to_string(), hex(name.as_bytes()), hex(unit.as_bytes()), names_text(value_names)];
+    fields.join(&FIELD.to_string())
+}
+
+fn text_of(field: &str) -> Result<String, Refused> {
+    String::from_utf8(bytes_of(field)?).map_err(|_| Refused(format!("{field:?} is not text")))
+}
+
+fn names_of(field: &str) -> Result<Vec<String>, Refused> {
+    match field.strip_prefix(NAME_APART) {
+        Some(names) => names.split(NAME_APART).map(text_of).collect(),
+        None if field.is_empty() => Ok(Vec::new()),
+        None => Err(Refused(format!("{field:?} is not value names"))),
+    }
+}
+
+fn number_of<T: std::str::FromStr>(field: &str) -> Result<T, Refused> {
+    field.parse().map_err(|_| Refused(format!("{field:?} is not a number")))
+}
+
+fn control_of(word: &str) -> Result<Parameter, Refused> {
+    let fields: Vec<&str> = word.split(FIELD).collect();
+    let [id, value, least, most, writable, name, unit, value_names] = fields[..] else {
+        return Err(Refused(format!("{word:?} is not a control's {CONTROL_FIELDS} fields")));
+    };
+    Ok(Parameter {
+        id: number_of(id)?,
+        value: number_of(value)?,
+        least: number_of(least)?,
+        most: number_of(most)?,
+        writable: flags_of(writable).map(|[on]| on).ok_or_else(|| Refused(format!("{writable:?} is not a flag")))?,
+        name: text_of(name)?,
+        unit: text_of(unit)?,
+        value_names: names_of(value_names)?,
+    })
+}
+
+fn edited_text(edited: &Edited) -> String {
+    format!("{} {} {}", edited.latency_frames, edited.tail_frames, hex(&edited.state))
+}
+
+fn edited_of(text: &str) -> Option<Edited> {
+    let mut parts = text.splitn(3, ' ');
+    let (latency, tail, state) = (parts.next()?, parts.next()?, parts.next().unwrap_or(""));
+    Some(Edited { state: bytes_of(state).ok()?, latency_frames: latency.parse().ok()?, tail_frames: tail.parse().ok()? })
+}
+
 pub fn edited_line(edited: &Edited) -> String {
-    format!("{EDITED} {} {} {}", edited.latency_frames, edited.tail_frames, hex(&edited.state))
+    format!("{EDITED} {}", edited_text(edited))
 }
 
 pub fn edited_from_line(line: &str) -> Option<Edited> {
     let (EDITED, rest) = word_and_rest(line) else { return None };
-    let mut parts = rest.splitn(3, ' ');
-    let (latency, tail, state) = (parts.next()?, parts.next()?, parts.next().unwrap_or(""));
-    Some(Edited { state: bytes_of(state).ok()?, latency_frames: latency.parse().ok()?, tail_frames: tail.parse().ok()? })
+    edited_of(rest)
 }
 
 fn flag(on: bool) -> char {
     if on { '1' } else { '0' }
 }
 
-fn flags_of(text: &str) -> Option<[bool; FLAGS]> {
+fn flags_of<const N: usize>(text: &str) -> Option<[bool; N]> {
     let flags: Vec<bool> = text.chars().map(|c| match c {
         '1' => Some(true),
         '0' => Some(false),
@@ -164,6 +252,6 @@ pub fn pressed_from_line(line: &str) -> Option<Pressed> {
     let (PRESSED, rest) = word_and_rest(line) else { return None };
     let (flags, rest) = rest.split_once(' ')?;
     let (code, key) = rest.split_once(' ')?;
-    let [meta, shift, alt, ctrl, repeat, typing] = flags_of(flags)?;
+    let [meta, shift, alt, ctrl, repeat, typing] = flags_of::<FLAGS>(flags)?;
     (!code.is_empty() && !key.is_empty()).then(|| Pressed { key: key.to_string(), code: code.to_string(), meta, shift, alt, ctrl, repeat, typing })
 }

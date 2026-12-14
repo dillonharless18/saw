@@ -5,13 +5,13 @@ use std::time::{Duration, Instant};
 use saw_core::{Command, PluginRef, Project, Session, Track, TrackId};
 use saw_engine::{Effect, Instrument, NoteEvent, PlayingThrough, Stereo};
 use saw_plugin_host::link::Helper;
-use saw_plugin_host::{Deadline, Found, Pressed, Reply, Request};
+use saw_plugin_host::{Deadline, Found, Parameter, Pressed, Reply, Request, Setting};
 
 use crate::effect_helpers::{EffectHelpers, effects_of};
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::{Begun, Started, Starts, Wanted, not_pending};
-pub use crate::kept_helper::{A_HELPER_SETTLES_WITHIN, ALL_HELPERS_SETTLE_WITHIN};
-use crate::kept_helper::{Helping, KeptHelper, LatencyAndTail, News, Restating, settled_together, settling_by};
+pub use crate::kept_helper::{A_HELPER_SETTLES_WITHIN, ALL_HELPERS_SETTLE_WITHIN, CONTROLS_ANSWERED_WITHIN};
+use crate::kept_helper::{ControlsSet, Helping, KeptHelper, LatencyAndTail, News, Restating, settled_together, settling_by};
 pub use crate::plugin_helper::{PLUGINS_START_WITHIN, Starting, StartsWithin};
 use crate::plugin_helper::{EffectInAHelper, InAHelper, asked, asked_within, effect_started_with_state, started_with_state};
 use crate::plugin_scan::{name_of, now_found};
@@ -159,6 +159,18 @@ struct Kept {
     track: TrackId,
     helper: KeptHelper<LatencyAndTail>,
     reported_changed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ControlsChanged {
+    pub window_edits: Vec<Command>,
+    pub set: Command,
+}
+
+impl ControlsChanged {
+    pub(crate) fn of(changed: ControlsSet, recorded: impl Fn(PluginRef) -> Command) -> ControlsChanged {
+        ControlsChanged { window_edits: changed.edits.plugins.into_iter().map(&recorded).collect(), set: recorded(changed.set) }
+    }
 }
 
 fn no_window_for(track: TrackId) -> io::Error {
@@ -309,6 +321,29 @@ impl PluginHelpers {
             Reply::State { state } => Some(state.clone()),
             _ => None,
         })
+    }
+
+    fn kept_on(&mut self, track: TrackId) -> io::Result<&mut Kept> {
+        self.kept.iter_mut().find(|kept| kept.track == track).ok_or_else(|| no_plugin_on(track))
+    }
+
+    pub fn controls_of(&mut self, track: TrackId) -> io::Result<Vec<Parameter>> {
+        self.kept_on(track)?.helper.controls()
+    }
+
+    pub fn set_controls(&mut self, track: TrackId, settings: &[Setting]) -> io::Result<ControlsChanged> {
+        let kept = self.kept_on(track)?;
+        let changed = kept.helper.controls_set(settings)?;
+        kept.reported_changed |= changed.edits.reported_changed;
+        Ok(ControlsChanged::of(changed, |plugin| Command::SetTrackInstrument { track, instrument: Some(plugin) }))
+    }
+
+    pub fn effect_controls_of(&mut self, track: TrackId, place: usize) -> io::Result<Vec<Parameter>> {
+        self.effects.controls_of(track, place)
+    }
+
+    pub fn set_effect_controls(&mut self, track: TrackId, place: usize, settings: &[Setting]) -> io::Result<ControlsChanged> {
+        self.effects.set_controls(track, place, settings)
     }
 
     pub fn open_effect_window(&mut self, track: TrackId, place: usize, title: &str) -> io::Result<()> {

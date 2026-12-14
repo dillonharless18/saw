@@ -106,6 +106,14 @@ pub trait Alongside: Send {
     fn set_state(&mut self, state: &[u8]) -> Result<(), Refused>;
     fn open_window(&mut self, title: &str) -> Result<(), Refused>;
     fn edits(&mut self) -> Vec<Edit>;
+
+    fn controls(&self) -> Vec<Parameter> {
+        Vec::new()
+    }
+
+    fn turn_control(&mut self, _id: u32, _value: f32) -> Result<(), Refused> {
+        Err(no_parameters())
+    }
 }
 
 pub trait Plugin: Send {

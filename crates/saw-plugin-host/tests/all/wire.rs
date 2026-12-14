@@ -1,4 +1,4 @@
-use saw_plugin_host::{Edited, NoteAt, NoteEvent, Pressed, Reply, Request, edited_from_line, edited_line, note_from_words, note_words, pressed_from_line, pressed_line, reply_from_line, reply_line, request_from_line, request_line};
+use saw_plugin_host::{Edited, Parameter, NoteAt, NoteEvent, Pressed, Reply, Request, edited_from_line, edited_line, note_from_words, note_words, pressed_from_line, pressed_line, reply_from_line, reply_line, request_from_line, request_line};
 
 #[test]
 fn a_note_packed_into_words_unpacks_to_itself() {
@@ -18,6 +18,15 @@ fn a_word_of_no_known_kind_is_no_note() {
     assert_eq!(note_from_words(0, 7 << 16), None);
 }
 
+fn cutoff() -> Parameter {
+    Parameter { id: 3, name: "Lowpass Cutoff, Frequency".to_string(), value: 1_200.5, least: 10.0, most: 24_000.0, unit: "Hz".to_string(), writable: true, value_names: Vec::new() }
+}
+
+fn shape() -> Parameter {
+    let value_names = vec!["Sine".to_string(), "Saw. Bright".to_string(), String::new(), "Square=1".to_string()];
+    Parameter { id: 9, name: "Shape".to_string(), value: 1.0, least: 0.0, most: 3.0, unit: String::new(), writable: false, value_names }
+}
+
 #[test]
 fn every_request_written_as_a_line_reads_back_the_same() {
     let requests = [
@@ -31,6 +40,9 @@ fn every_request_written_as_a_line_reads_back_the_same() {
         Request::OpenWindow { title: "Lead synth".to_string() },
         Request::OpenWindow { title: String::new() },
         Request::Settle,
+        Request::Controls,
+        Request::SetControls { settings: vec![(0, 0.5), (7, -96.0), (u32::MAX, 24_000.0)] },
+        Request::SetControls { settings: Vec::new() },
     ];
     for request in requests {
         let line = request_line(&request);
@@ -51,6 +63,11 @@ fn every_reply_written_as_a_line_reads_back_the_same() {
         Reply::Refused { reason: "no plugin is loaded".to_string() },
         Reply::WindowOpened,
         Reply::Settled,
+        Reply::Controls { controls: vec![cutoff(), shape()] },
+        Reply::Controls { controls: Vec::new() },
+        Reply::Controls { controls: vec![Parameter { value_names: vec![String::new()], ..shape() }] },
+        Reply::ControlsSet { edited: Edited { state: vec![0xca, 0xfe], latency_frames: 64, tail_frames: 96_000 } },
+        Reply::ControlsSet { edited: Edited { state: Vec::new(), latency_frames: 0, tail_frames: 0 } },
     ];
     for reply in replies {
         let line = reply_line(&reply);
@@ -120,4 +137,16 @@ fn a_reply_or_a_broken_line_is_no_press() {
     assert_eq!(pressed_from_line("pressed 10000 Space  "), None);
     assert_eq!(pressed_from_line("pressed 1000002 Space s"), None);
     assert_eq!(pressed_from_line("pressed 100000 Space"), None);
+}
+
+#[test]
+fn a_setting_with_no_value_or_no_id_is_no_request() {
+    for line in ["set-controls 3", "set-controls =0.5", "set-controls 3=loud", "controls 1"] {
+        assert!(request_from_line(line).is_err(), "{line:?}");
+    }
+}
+
+#[test]
+fn a_control_missing_a_field_is_no_reply() {
+    assert!(reply_from_line("controls 3,1,0,1,1,,").is_err());
 }

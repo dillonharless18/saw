@@ -111,8 +111,8 @@ fn the_report_counts_names_lists_for_claude_and_says_what_setting_did() {
     let announced = probed(&mut *controls);
     let found = Found { id: "fake:controls".to_string(), name: "Controls".to_string(), maker: "SAW".to_string(), kind: PluginKind::Instrument };
     let text = report(&Findings { found, parameters, announced: announced.clone(), unannounced: announced, all_listed: false });
-    assert!(text.contains("Controls: 2, of which SAW may set 2"), "{text}");
-    assert!(text.contains("Names that say what they do: 1 of 2"), "{text}");
+    assert!(text.contains("Controls: 3, of which SAW may set 2"), "{text}");
+    assert!(text.contains("Names that say what they do: 2 of 3"), "{text}");
     assert!(text.contains(r#"Names that don't, for example: "Param 2""#), "{text}");
     assert!(text.contains("  Level: 0 to 1 gain, now 1"), "{text}");
     assert!(text.contains("Level from 1 gain to 0 gain: reads back 0 gain, saved state changed: yes, sound changed in 2 s of a note: yes, heard by listeners (what a window listens for): yes"), "{text}");

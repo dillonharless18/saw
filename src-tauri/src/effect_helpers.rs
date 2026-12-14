@@ -3,13 +3,13 @@ use std::io;
 use saw_core::{Command, PluginRef, Project, Track, TrackId};
 use saw_engine::Effect;
 use saw_plugin_host::link::Helper;
-use saw_plugin_host::{Found, Pressed, Reply, Request};
+use saw_plugin_host::{Found, Parameter, Pressed, Reply, Request, Setting};
 
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::Wanted;
 use crate::kept_helper::{Helping, KeptHelper, Latency, News, Restating};
 use crate::plugin_helper::{EffectInAHelper, asked_within};
-use crate::plugin_helpers::{A_WINDOW_OPENS_WITHIN, HelperChanges, HelperStart, PluginNotice, Starting};
+use crate::plugin_helpers::{A_WINDOW_OPENS_WITHIN, ControlsChanged, HelperChanges, HelperStart, PluginNotice, Starting};
 use crate::plugin_scan::name_of;
 use crate::track_of;
 
@@ -90,6 +90,10 @@ fn no_effect_window(track: TrackId, place: usize) -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, format!("track {} has no running effect in place {} to show", track.0, place + 1))
 }
 
+fn no_effect_in(track: TrackId, place: usize) -> io::Error {
+    io::Error::new(io::ErrorKind::NotFound, format!("track {} has no effect in place {}", track.0, place + 1))
+}
+
 #[derive(Default)]
 pub struct EffectHelpers {
     chains: Vec<KeptChain>,
@@ -153,6 +157,17 @@ impl EffectHelpers {
         let Some(helper) = self.kept_effect(track, place).and_then(KeptEffect::running) else { return Err(no_effect_window(track, place)) };
         let opening = Request::OpenWindow { title: title.to_string() };
         asked_within(helper, &opening, A_WINDOW_OPENS_WITHIN, |reply| matches!(reply, Reply::WindowOpened).then_some(()))
+    }
+
+    pub fn controls_of(&mut self, track: TrackId, place: usize) -> io::Result<Vec<Parameter>> {
+        self.kept_effect(track, place).ok_or_else(|| no_effect_in(track, place))?.controls()
+    }
+
+    pub fn set_controls(&mut self, track: TrackId, place: usize, settings: &[Setting]) -> io::Result<ControlsChanged> {
+        let chain = self.chains.iter_mut().find(|chain| chain.track == track).ok_or_else(|| no_effect_in(track, place))?;
+        let changed = chain.effects.get_mut(place).ok_or_else(|| no_effect_in(track, place))?.controls_set(settings)?;
+        chain.latency_changed |= changed.edits.reported_changed;
+        Ok(ControlsChanged::of(changed, |effect| Command::SetTrackEffect { track, place, effect }))
     }
 
     pub fn window_edits(&mut self) -> Vec<Command> {

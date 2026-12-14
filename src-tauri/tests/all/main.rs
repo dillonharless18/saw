@@ -30,6 +30,8 @@ mod helper_start_deadline;
 #[cfg(target_os = "macos")]
 mod heavy_plugin_windows;
 #[cfg(target_os = "macos")]
+mod plugin_controls;
+#[cfg(target_os = "macos")]
 mod plugin_tracks;
 #[cfg(target_os = "macos")]
 mod the_shipped_helper;

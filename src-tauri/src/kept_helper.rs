@@ -3,12 +3,13 @@ use std::time::{Duration, Instant};
 
 use saw_core::PluginRef;
 use saw_plugin_host::link::{Asked, Helper};
-use saw_plugin_host::{Edited, Pressed, Reply, Request};
+use saw_plugin_host::{Edited, Parameter, Pressed, Reply, Request, Setting};
 
-use crate::plugin_helper::asked_by;
+use crate::plugin_helper::{asked_by, asked_within};
 
 pub const A_HELPER_SETTLES_WITHIN: Duration = Duration::from_millis(500);
 pub const ALL_HELPERS_SETTLE_WITHIN: Duration = Duration::from_secs(3);
+pub const CONTROLS_ANSWERED_WITHIN: Duration = Duration::from_secs(5);
 
 pub trait Reported: PartialEq + Sized {
     fn of_reply(reply: &Reply) -> Option<Self>;
@@ -90,6 +91,36 @@ pub struct Edits {
     pub reported_changed: bool,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub struct ControlsSet {
+    pub edits: Edits,
+    pub set: PluginRef,
+}
+
+fn not_running() -> io::Error {
+    io::Error::new(io::ErrorKind::NotFound, "the plugin is not running")
+}
+
+fn controls_of(reply: &Reply) -> Option<Vec<Parameter>> {
+    match reply {
+        Reply::Controls { controls } => Some(controls.clone()),
+        _ => None,
+    }
+}
+
+fn edited_of(reply: &Reply) -> Option<Edited> {
+    match reply {
+        Reply::ControlsSet { edited } => Some(edited.clone()),
+        _ => None,
+    }
+}
+
+fn taken<R: Reported>(plugin: &mut PluginRef, reported: &R, edited: Edited, edits: &mut Edits) {
+    edits.reported_changed |= R::of_edit(&edited) != *reported;
+    plugin.state = edited.state;
+    edits.plugins.push(plugin.clone());
+}
+
 pub struct KeptHelper<R> {
     pub plugin: PluginRef,
     helping: Helping<R>,
@@ -124,11 +155,27 @@ impl<R: Reported> KeptHelper<R> {
         let mut edits = Edits { plugins: Vec::new(), reported_changed: false };
         let Helping::Running { helper, reported } = &mut self.helping else { return edits };
         for edited in helper.edits() {
-            edits.reported_changed |= R::of_edit(&edited) != *reported;
-            self.plugin.state = edited.state;
-            edits.plugins.push(self.plugin.clone());
+            taken(&mut self.plugin, reported, edited, &mut edits);
         }
         edits
+    }
+
+    pub fn controls(&mut self) -> io::Result<Vec<Parameter>> {
+        let helper = self.running().ok_or_else(not_running)?;
+        asked_within(helper, &Request::Controls, CONTROLS_ANSWERED_WITHIN, controls_of)
+    }
+
+    pub fn controls_set(&mut self, settings: &[Setting]) -> io::Result<ControlsSet> {
+        let Helping::Running { helper, reported } = &mut self.helping else { return Err(not_running()) };
+        let setting = Request::SetControls { settings: settings.to_vec() };
+        let set = asked_within(helper, &setting, CONTROLS_ANSWERED_WITHIN, edited_of)?;
+        let mut edits = Edits { plugins: Vec::new(), reported_changed: false };
+        for edited in helper.edits() {
+            taken(&mut self.plugin, reported, edited, &mut edits);
+        }
+        edits.reported_changed |= R::of_edit(&set) != *reported;
+        self.plugin.state = set.state;
+        Ok(ControlsSet { edits, set: self.plugin.clone() })
     }
 
     pub fn restated(&mut self, wanted: &PluginRef, by: Instant) -> Restating {

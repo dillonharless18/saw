@@ -8,6 +8,7 @@ use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::base64;
+use crate::toolbar::known_items_only;
 use crate::clock::FrameClock;
 use crate::commands::{clip_lengths, looped_clip_shorter_than_a_beat};
 use crate::sound_settings::tweak_kept;
@@ -17,7 +18,7 @@ use crate::reverb_settings::ReverbSettings;
 use crate::{
     Automated, AutomationPoint, Curve, CurveRefusal, Lyric, TrackAutomation, is_straight,
     AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
-    HARD_SIDE, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, REVERB_AT_REST, RecordInput, Grid, ReverbPart, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackId, TrackKind, Wave,
+    HARD_SIDE, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, REVERB_AT_REST, RecordInput, Grid, ToolbarItem, ReverbPart, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackId, TrackKind, Wave,
 };
 
 pub const PROJECT_FILE: &str = "project.json";
@@ -82,6 +83,8 @@ struct ProjectFile {
     sound_menus: bool,
     #[serde(default, skip_serializing_if = "is_a_sixteenth")]
     grid: Grid,
+    #[serde(default, deserialize_with = "known_items_only", skip_serializing_if = "Vec::is_empty")]
+    toolbar_hidden: Vec<ToolbarItem>,
     #[serde(default, skip_serializing_if = "records_keys")]
     record_input: RecordInput,
     #[serde(default, skip_serializing_if = "is_off")]
@@ -440,6 +443,7 @@ impl Project {
             clips_shown: self.clips_shown,
             sound_menus: self.sound_menus,
             grid: self.grid,
+            toolbar_hidden: self.toolbar_hidden.clone(),
             record_input: self.record_input,
             key_snap: self.key_snap,
             metronome_on: self.metronome.is_on(),
@@ -936,6 +940,7 @@ impl ProjectFile {
             clips_shown: self.clips_shown,
             sound_menus: self.sound_menus,
             grid: self.grid,
+            toolbar_hidden: self.toolbar_hidden.clone(),
             record_input: self.record_input,
             key_snap: self.key_snap,
             metronome: Metronome::on_if(self.metronome_on),

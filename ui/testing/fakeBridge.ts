@@ -76,6 +76,7 @@ import type {
   WhySetAside,
   WriteResult,
 } from "../bridge";
+import type { ToolbarHidden } from "../toolbar/toolbarItems";
 import { HARD_SIDE, PAN_CENTRE, panInWords } from "../pan";
 import { MOST_SENT, NOTHING_SENT } from "../reverbSend";
 import { AUDIO, playsOneNoteAtATime } from "../bridge";
@@ -284,6 +285,7 @@ export const emptyProject: ProjectView = {
   clipsShown: false,
   soundMenus: false,
   gridTicks: 240,
+  toolbarHidden: [],
   masterVolume: MASTER_AT_REST,
   masterVolumeCurve: [],
   reverbSize: REVERB_AT_REST,
@@ -1042,6 +1044,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       afterMixing = { ...afterMixing, unsaved: true, gridTicks: ticks };
       return afterMixing;
     },
+    toolbarHiddenCalls: [] as ToolbarHidden[],
+    async setToolbarHidden(hidden: ToolbarHidden): Promise<ProjectView> {
+      fake.toolbarHiddenCalls.push(hidden);
+      afterMixing = { ...afterMixing, unsaved: true, toolbarHidden: hidden };
+      return afterMixing;
+    },
     gridSteps: [] as number[],
     async setGridStep(step: number): Promise<void> {
       fake.gridSteps.push(step);
@@ -1301,6 +1309,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     chooseSettingsFromMenu: () => {},
     onOpenSettings: listenedBy<void>((emit) => {
       fake.chooseSettingsFromMenu = emit;
+    }),
+    chooseCustomizeToolbarFromMenu: () => {},
+    onOpenCustomizeToolbar: listenedBy<void>((emit) => {
+      fake.chooseCustomizeToolbarFromMenu = emit;
     }),
     chooseFromFileMenu: (_item: FileMenuItem) => {},
     onFileMenu: listenedBy<FileMenuItem>((emit) => {

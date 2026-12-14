@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_core::ClickSound;
+use saw_core::{ClickSound, ToolbarItem, toolbar_items_known_in};
 use serde::{Deserialize, Deserializer, Serialize};
 use tauri::AppHandle;
 
@@ -31,6 +31,12 @@ pub(crate) struct AppSettings {
     pub(crate) track_heads: TrackHeads,
     #[serde(default, deserialize_with = "theme_or_system")]
     pub(crate) theme: Theme,
+    #[serde(default, deserialize_with = "toolbar_or_none_hidden")]
+    pub(crate) toolbar_hidden: Vec<ToolbarItem>,
+}
+
+fn toolbar_or_none_hidden<'de, D: Deserializer<'de>>(kept: D) -> Result<Vec<ToolbarItem>, D::Error> {
+    Ok(toolbar_items_known_in(&serde_json::Value::deserialize(kept)?))
 }
 
 fn theme_or_system<'de, D: Deserializer<'de>>(kept: D) -> Result<Theme, D::Error> {
@@ -55,6 +61,7 @@ impl Default for AppSettings {
             click: ClickSound::AS_BUILT,
             track_heads: TrackHeads::ALL_SHOWN,
             theme: Theme::default(),
+            toolbar_hidden: Vec::new(),
         }
     }
 }
@@ -95,6 +102,7 @@ pub(crate) enum SettingChange {
     Click(ClickSound),
     TrackHeads(TrackHeads),
     Theme(Theme),
+    ToolbarHidden(Vec<ToolbarItem>),
 }
 
 pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettings {
@@ -106,6 +114,7 @@ pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettin
         SettingChange::Click(click) => AppSettings { click, ..settings },
         SettingChange::TrackHeads(track_heads) => AppSettings { track_heads, ..settings },
         SettingChange::Theme(theme) => AppSettings { theme, ..settings },
+        SettingChange::ToolbarHidden(toolbar_hidden) => AppSettings { toolbar_hidden, ..settings },
     }
 }
 
@@ -150,7 +159,8 @@ mod tests {
                 undo_claudes_mix_changes: false,
                 click: ClickSound::AS_BUILT,
                 track_heads: TrackHeads::ALL_SHOWN,
-                theme: Theme::System
+                theme: Theme::System,
+                toolbar_hidden: Vec::new()
             }
         );
     }
@@ -180,7 +190,11 @@ mod tests {
         assert_eq!(changed(start.clone(), SettingChange::Click(quieter)), AppSettings { click: quieter, ..start.clone() });
         let no_pan = TrackHeads { pan: false, ..TrackHeads::ALL_SHOWN };
         assert_eq!(changed(start.clone(), SettingChange::TrackHeads(no_pan)), AppSettings { track_heads: no_pan, ..start.clone() });
-        assert_eq!(changed(start.clone(), SettingChange::Theme(Theme::Dark)), AppSettings { theme: Theme::Dark, ..start });
+        assert_eq!(changed(start.clone(), SettingChange::Theme(Theme::Dark)), AppSettings { theme: Theme::Dark, ..start.clone() });
+        assert_eq!(
+            changed(start.clone(), SettingChange::ToolbarHidden(vec![ToolbarItem::Tempo])),
+            AppSettings { toolbar_hidden: vec![ToolbarItem::Tempo], ..start }
+        );
     }
 
     #[test]
@@ -223,6 +237,20 @@ mod tests {
         let unreadable = settings_from(r#"{"undoClaudesMixChanges": true, "theme": "purple"}"#);
         assert_eq!(unreadable.theme, Theme::System);
         assert!(unreadable.undo_claudes_mix_changes, "the other settings are kept");
+    }
+
+    #[test]
+    fn the_toolbar_last_used_is_kept_and_a_file_from_before_or_one_unreadable_hides_nothing() {
+        let file = settings_file_in(&scratch("toolbar"));
+
+        change_settings_in(&file, SettingChange::ToolbarHidden(vec![ToolbarItem::Cycle, ToolbarItem::Tempo])).unwrap();
+
+        assert_eq!(settings_in(&file).toolbar_hidden, [ToolbarItem::Cycle, ToolbarItem::Tempo]);
+        assert!(settings_from(r#"{"undoClaudesMixChanges": true}"#).toolbar_hidden.is_empty());
+        let unreadable = settings_from(r#"{"undoClaudesMixChanges": true, "toolbarHidden": "tempo"}"#);
+        assert!(unreadable.toolbar_hidden.is_empty());
+        assert!(unreadable.undo_claudes_mix_changes, "the other settings are kept");
+        assert_eq!(settings_from(r#"{"toolbarHidden": ["tempo", "loudness_meter"]}"#).toolbar_hidden, [ToolbarItem::Tempo], "a control a newer SAW names is passed over");
     }
 
     #[test]

@@ -37,8 +37,8 @@
     "switches": ["muted", "soloed"]
   },
   "set_view": {
-    "fields": ["track", "grid", "show_start_bar", "show_end_bar", "select", "select_start_bar", "select_end_bar", "select_notes", "select_pitches", "select_start_beat", "select_end_beat", "select_how", "record_input", "key_snap", "metronome", "count_in", "record_snap", "clips_strip", "sound_menus", "click_volume", "click_pitch", "click_length", "pan_knobs", "send_knobs", "notes_behind_switches", "theme"],
-    "unused": {"track": "", "grid": "unchanged", "show_start_bar": 0, "show_end_bar": 0, "select": "unchanged", "select_start_bar": 0, "select_end_bar": 0, "select_notes": "", "select_pitches": "", "select_start_beat": 0, "select_end_beat": 0, "select_how": "replace", "record_input": "unchanged", "click_volume": -1, "click_pitch": "unchanged", "click_length": 0, "theme": "unchanged"},
+    "fields": ["track", "grid", "show_start_bar", "show_end_bar", "select", "select_start_bar", "select_end_bar", "select_notes", "select_pitches", "select_start_beat", "select_end_beat", "select_how", "record_input", "key_snap", "metronome", "count_in", "record_snap", "clips_strip", "sound_menus", "click_volume", "click_pitch", "click_length", "pan_knobs", "send_knobs", "notes_behind_switches", "theme", "toolbar_hidden"],
+    "unused": {"track": "", "grid": "unchanged", "show_start_bar": 0, "show_end_bar": 0, "select": "unchanged", "select_start_bar": 0, "select_end_bar": 0, "select_notes": "", "select_pitches": "", "select_start_beat": 0, "select_end_beat": 0, "select_how": "replace", "record_input": "unchanged", "click_volume": -1, "click_pitch": "unchanged", "click_length": 0, "theme": "unchanged", "toolbar_hidden": ["unchanged"]},
     "switches": ["key_snap", "metronome", "count_in", "record_snap", "clips_strip", "sound_menus", "pan_knobs", "send_knobs", "notes_behind_switches"]
   },
   "set_notes_behind": {

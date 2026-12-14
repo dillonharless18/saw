@@ -78,6 +78,10 @@ import { importPlace } from "./audioImport";
 import { useOpenedKeyboards } from "./useOpenedKeyboards";
 import { RECORDING_REFUSALS, recordingAsked, whyRecordingIsRefused } from "./recordRefusal";
 import { MicReadout } from "./MicReadout";
+import { CustomizeToolbar } from "./toolbar/CustomizeToolbar";
+import { ToolbarMenu } from "./toolbar/ToolbarMenu";
+import { NONE_HIDDEN, shows, zoneShown, type ToolbarHidden, type ToolbarItem } from "./toolbar/toolbarItems";
+import type { MenuAt } from "./useKeptOnScreen";
 import { KeySnapSwitch } from "./KeySnapSwitch";
 import { RecordInputSwitch } from "./RecordInputSwitch";
 import { aTakeIsUnderway, PlayControls } from "./PlayControls";
@@ -180,6 +184,7 @@ const NO_PLUGINS_YET: PluginsView = { scanning: true, found: [], effects: [], mi
 const GLIDE_NOT_CHANGED = "Could not change the glide time";
 const TRACK_NOT_CHANGED = "Could not change the track";
 const GRID_NOT_CHANGED = "Could not change the Grid";
+const TOOLBAR_NOT_CHANGED = "Could not change the toolbar";
 const METRONOME_NOT_SWITCHED = "Could not switch the metronome";
 const COUNT_IN_NOT_SWITCHED = "Could not switch the count-in";
 const SNAP_NOT_SWITCHED = "Could not switch Snap";
@@ -213,6 +218,7 @@ function RecordInputControls({
   onDrumTrack,
   onPickInput,
   onSetKeySnap,
+  shown,
 }: {
   bridge: Bridge;
   whole: ProjectView;
@@ -220,12 +226,13 @@ function RecordInputControls({
   onDrumTrack: boolean;
   onPickInput: (input: RecordInput) => void;
   onSetKeySnap: (on: boolean) => void;
+  shown: (item: ToolbarItem) => boolean;
 }) {
   if (!takesARecordInput(whole, shownTrack, onDrumTrack)) return null;
   return (
     <>
-      <RecordInputSwitch bridge={bridge} input={whole.recordInput} onPick={onPickInput} />
-      {whole.recordInput === "voice" && <KeySnapSwitch on={whole.keySnap} hasKey={whole.key !== null} onSet={onSetKeySnap} />}
+      {shown("record_input") && <RecordInputSwitch bridge={bridge} input={whole.recordInput} onPick={onPickInput} />}
+      {shown("key_snap") && whole.recordInput === "voice" && <KeySnapSwitch on={whole.keySnap} hasKey={whole.key !== null} onSet={onSetKeySnap} />}
     </>
   );
 }
@@ -335,20 +342,24 @@ function ProjectFields({
   scales,
   revision,
   onEdit,
+  shown,
 }: {
   project: ProjectView;
   scales: ScaleInfo[];
   revision: number;
   onEdit: (command: EditCommand) => void;
+  shown: (item: ToolbarItem) => boolean;
 }) {
   return (
     <>
-      <KeyPicker projectKey={project.key} scales={scales} onChange={(key) => onEdit({ type: "setKey", key })} />
-      <p className="muted" style={{ margin: 0 }} aria-label="Time signature" title="The meter is fixed for the project">
-        {project.timeSignature.numerator}/{project.timeSignature.denominator}
-      </p>
-      <BarsField bars={project.lengthBars} revision={revision} onChange={(bars) => onEdit({ type: "setLength", bars })} />
-      <TempoField bpm={project.tempoBpm} revision={revision} onChange={(bpm) => onEdit({ type: "setTempo", bpm })} />
+      {shown("key") && <KeyPicker projectKey={project.key} scales={scales} onChange={(key) => onEdit({ type: "setKey", key })} />}
+      {shown("meter") && (
+        <p className="muted" style={{ margin: 0 }} aria-label="Time signature" title="The meter is fixed for the project">
+          {project.timeSignature.numerator}/{project.timeSignature.denominator}
+        </p>
+      )}
+      {shown("bars") && <BarsField bars={project.lengthBars} revision={revision} onChange={(bars) => onEdit({ type: "setLength", bars })} />}
+      {shown("tempo") && <TempoField bpm={project.tempoBpm} revision={revision} onChange={(bpm) => onEdit({ type: "setTempo", bpm })} />}
     </>
   );
 }
@@ -401,6 +412,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [creating, setCreating] = useState(false);
   const [settingsRaised, setSettingsRaised] = useState<number | null>(null);
   const inSettings = settingsRaised !== null;
+  const [customizing, setCustomizing] = useState(false);
+  const [toolbarMenuAt, setToolbarMenuAt] = useState<MenuAt | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [projectsOpened, setProjectsOpened] = useState(0);
   const [claudeBusy, setClaudeBusy] = useState(false);
@@ -580,7 +593,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const chooseFromFileMenu = useRef((_item: FileMenuItem) => {});
   chooseFromFileMenu.current = (item) => {
-    if (leaving || creating || inSettings) return;
+    if (leaving || creating || inSettings || customizing) return;
     const choices: Record<FileMenuItem, () => void> = {
       new: openNewDialog,
       open,
@@ -594,6 +607,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   useEffect(() => bridge.onFileMenu((item) => chooseFromFileMenu.current(item)), [bridge]);
   const openSettings = useRef(() => {});
   useEffect(() => bridge.onOpenSettings(() => openSettings.current()), [bridge]);
+  const openCustomizeToolbar = useRef(() => {});
+  useEffect(() => bridge.onOpenCustomizeToolbar(() => openCustomizeToolbar.current()), [bridge]);
   useEffect(
     () =>
       bridge.onExportFinished((finished) => {
@@ -1063,6 +1078,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   );
 
   const setGrid = useCallback((ticks: number) => showSetting(bridge.setGrid(ticks), GRID_NOT_CHANGED), [bridge, showSetting]);
+  const toolbarHidden = whole?.toolbarHidden ?? NONE_HIDDEN;
+  const setToolbarHidden = useCallback((hidden: ToolbarHidden) => showSetting(bridge.setToolbarHidden(hidden), TOOLBAR_NOT_CHANGED), [bridge, showSetting]);
+  const onToolbar = (item: ToolbarItem) => shows(toolbarHidden, item);
 
   const proposedTracks = proposedTracksOf(whole);
   const proposalId = whole?.proposal?.id;
@@ -1382,7 +1400,10 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     keepProposal: () => discardAnswer?.(false),
     cancelLeaving,
     closeNewDialog: () => setCreating(false),
-    closeSettings: () => setSettingsRaised(null),
+    closeSettings: () => {
+      setSettingsRaised(null);
+      setCustomizing(false);
+    },
     newProject: () => openNewDialog(),
     save: ({ saveAs }) => save(saveAs),
     open: () => open(),
@@ -1435,7 +1456,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       leaving: leaving !== null,
       savingToLeave,
       creating,
-      inSettings,
+      inSettings: inSettings || customizing,
       opening,
       selected: selection.length,
       chosenNotes,
@@ -1455,29 +1476,52 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const selectedNotes = whereDraggedTo(chosenNotes, dragEffect?.landedNotes);
 
-  const dialogIsUp = creating || inSettings || leaving !== null || discardAnswer !== null || saveFirstAnswer !== null || includeSilentAnswer !== null;
+  const dialogIsUp = creating || inSettings || customizing || leaving !== null || discardAnswer !== null || saveFirstAnswer !== null || includeSilentAnswer !== null;
   openSettings.current = () => {
     if (inSettings || !dialogIsUp) setSettingsRaised((raised) => (raised ?? 0) + 1);
+  };
+  openCustomizeToolbar.current = () => {
+    if (!dialogIsUp && whole) setCustomizing(true);
   };
 
   return (
     <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <header className="toolbar" inert={dialogIsUp}>
+      <header
+        className="toolbar"
+        inert={dialogIsUp}
+        onContextMenu={(event) => {
+          if (!whole) return;
+          event.preventDefault();
+          setToolbarMenuAt({ x: event.clientX, y: event.clientY });
+        }}
+      >
         <div className="toolbar-row">
           <ToolbarZone name="Transport">
             <PlayControls transport={transport} countIn={countsIn(whole)} onToggle={toggle} onRecord={record} />
           </ToolbarZone>
           {whole && (
             <>
-              <ToolbarZone name="Recording">
-                <ToolbarSwitch words={CYCLE_WORDS} on={whole.cycleOn} onToggle={toggleCycle} />
-                <ToolbarSwitch words={METRONOME_WORDS} on={whole.metronomeOn} onToggle={toggleMetronome} />
-                <ToolbarSwitch words={COUNT_IN_WORDS} on={whole.countInOn} onToggle={toggleCountIn} />
-              </ToolbarZone>
-              <ToolbarZone name="Input">
-                <RecordInputControls bridge={bridge} whole={whole} shownTrack={shownTrack} onDrumTrack={onDrumTrack} onPickInput={pickRecordInput} onSetKeySnap={setKeySnap} />
-                <ToolbarSwitch words={SNAP_WORDS} on={whole.recordSnap} onToggle={toggleRecordSnap} />
-              </ToolbarZone>
+              {zoneShown(toolbarHidden, "Recording") && (
+                <ToolbarZone name="Recording">
+                  {onToolbar("cycle") && <ToolbarSwitch words={CYCLE_WORDS} on={whole.cycleOn} onToggle={toggleCycle} />}
+                  {onToolbar("metronome") && <ToolbarSwitch words={METRONOME_WORDS} on={whole.metronomeOn} onToggle={toggleMetronome} />}
+                  {onToolbar("count_in") && <ToolbarSwitch words={COUNT_IN_WORDS} on={whole.countInOn} onToggle={toggleCountIn} />}
+                </ToolbarZone>
+              )}
+              {zoneShown(toolbarHidden, "Input") && (
+                <ToolbarZone name="Input">
+                  <RecordInputControls
+                    bridge={bridge}
+                    whole={whole}
+                    shownTrack={shownTrack}
+                    onDrumTrack={onDrumTrack}
+                    onPickInput={pickRecordInput}
+                    onSetKeySnap={setKeySnap}
+                    shown={onToolbar}
+                  />
+                  {onToolbar("record_snap") && <ToolbarSwitch words={SNAP_WORDS} on={whole.recordSnap} onToggle={toggleRecordSnap} />}
+                </ToolbarZone>
+              )}
             </>
           )}
           <ToolbarSlot name="Status">
@@ -1486,25 +1530,31 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           </ToolbarSlot>
         </div>
         <div className="toolbar-row">
-          <ToolbarZone name="Editing">
-            <ToolbarSwitch words={PENCIL_WORDS} on={pencil} onToggle={togglePencil} />
-            <button type="button" className="tool" title={withKey("Show the whole project", "fit")} aria-keyshortcuts={TOOLBAR_KEYS.fit} onClick={fit}>
-              Fit
-              <ToolbarKey command="fit" />
-            </button>
-            <GridPicker grid={grid} onPick={setGrid} />
-          </ToolbarZone>
-          {project && (
-            <ToolbarZone name="Project">
-              <ProjectFields project={project} scales={scales} revision={coreAnswers} onEdit={edit} />
+          {zoneShown(toolbarHidden, "Editing") && (
+            <ToolbarZone name="Editing">
+              {onToolbar("pencil") && <ToolbarSwitch words={PENCIL_WORDS} on={pencil} onToggle={togglePencil} />}
+              {onToolbar("fit") && (
+                <button type="button" className="tool" title={withKey("Show the whole project", "fit")} aria-keyshortcuts={TOOLBAR_KEYS.fit} onClick={fit}>
+                  Fit
+                  <ToolbarKey command="fit" />
+                </button>
+              )}
+              {onToolbar("grid") && <GridPicker grid={grid} onPick={setGrid} />}
             </ToolbarZone>
           )}
-          <ToolbarSlot name="Selection">
-            <SelectedCount count={selection.length} />
-            {project && <SelectionReadout notes={selectedNotes} meter={project} pads={pads} />}
-            <SelectionVelocity notes={chosenNotes} revision={coreAnswers} onChange={setVelocities} />
-          </ToolbarSlot>
-          {keyboards && (
+          {project && zoneShown(toolbarHidden, "Project") && (
+            <ToolbarZone name="Project">
+              <ProjectFields project={project} scales={scales} revision={coreAnswers} onEdit={edit} shown={onToolbar} />
+            </ToolbarZone>
+          )}
+          {onToolbar("selection") && (
+            <ToolbarSlot name="Selection">
+              <SelectedCount count={selection.length} />
+              {project && <SelectionReadout notes={selectedNotes} meter={project} pads={pads} />}
+              <SelectionVelocity notes={chosenNotes} revision={coreAnswers} onChange={setVelocities} />
+            </ToolbarSlot>
+          )}
+          {keyboards && onToolbar("midi_keyboard") && (
             <ToolbarZone name="MIDI keyboard">
               <KeyboardStatus opened={keyboards} />
             </ToolbarZone>
@@ -1665,6 +1715,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         />
       )}
       {settingsRaised !== null && !leaving && <SettingsWindow bridge={bridge} raised={settingsRaised} onClose={() => setSettingsRaised(null)} />}
+      {customizing && !leaving && <CustomizeToolbar hidden={toolbarHidden} onChange={setToolbarHidden} onClose={() => setCustomizing(false)} />}
+      {toolbarMenuAt && !dialogIsUp && <ToolbarMenu at={toolbarMenuAt} onCustomize={() => openCustomizeToolbar.current()} onClose={() => setToolbarMenuAt(null)} />}
       {saveFirstAnswer && <SaveFirstDialog onSave={() => saveFirstAnswer(true)} onCancel={() => saveFirstAnswer(false)} />}
       {includeSilentAnswer && (
         <ExportSilentDialog count={silentCount} onLeaveOut={() => includeSilentAnswer(false)} onInclude={() => includeSilentAnswer(true)} />

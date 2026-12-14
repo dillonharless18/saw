@@ -7,6 +7,7 @@ import { quotedName } from "./quotedName";
 import { clickAskedInWords, type ClickAsked } from "./settings/click";
 import { trackHeadsAskedInWords, type TrackHeadsAsked } from "./trackHeads";
 import { themeAskedInWords, type Theme } from "./settings/theme";
+import { toolbarHiddenInWords, type ToolbarHidden } from "./toolbar/toolbarItems";
 
 export interface Bars {
   startBar: number;
@@ -69,6 +70,7 @@ export interface ViewChangeSelecting<Select> {
   sendKnobs: boolean | LeftAsItIs;
   behindSwitches: boolean | LeftAsItIs;
   theme: Theme | LeftAsItIs;
+  toolbarHidden: ToolbarHidden | LeftAsItIs;
 }
 
 export type ViewChange = ViewChangeSelecting<PitchesInBars | ClipAtBar | NamedNotes>;
@@ -98,6 +100,7 @@ export const NO_VIEW_CHANGE: ViewChange = {
   sendKnobs: null,
   behindSwitches: null,
   theme: null,
+  toolbarHidden: null,
 };
 
 type NothingToDo = null;
@@ -121,6 +124,7 @@ export interface ViewPlan {
   click: ClickAsked | NothingToDo;
   trackHeads: TrackHeadsAsked | NothingToDo;
   theme: Theme | NothingToDo;
+  toolbarHidden: ToolbarHidden | NothingToDo;
   settings: { trackId: TrackId; setting: TrackSetting }[];
   done: LineForClaude[];
 }
@@ -172,6 +176,7 @@ const EMPTY_PLAN: ViewPlan = {
   click: null,
   trackHeads: null,
   theme: null,
+  toolbarHidden: null,
   settings: [],
   done: [],
 };
@@ -439,6 +444,10 @@ function themePart({ theme }: ViewToPlan): PlanPart {
   return theme === null ? NOTHING_TO_DO : { theme, done: [themeAskedInWords(theme)] };
 }
 
+function toolbarPart({ toolbarHidden }: ViewToPlan): PlanPart {
+  return toolbarHidden === null ? NOTHING_TO_DO : { toolbarHidden, done: [toolbarHiddenInWords(toolbarHidden)] };
+}
+
 type BehindSwitch = "shownOnOthers" | "showsOthers";
 
 const SWITCH_WORDS: Record<BehindSwitch, (name: string, on: boolean) => string> = {
@@ -489,6 +498,7 @@ export function planView(
     clickPart(change),
     trackHeadsPart(change),
     themePart(change),
+    toolbarPart(change),
   ]);
   if (plan.done.length === 0) throw new Error("nothing was changed: nothing was asked for.");
   return plan;

@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { ClickSound } from "./settings/click";
 import type { TrackHeads } from "./trackHeads";
 import type { Theme } from "./settings/theme";
+import type { ToolbarHidden } from "./toolbar/toolbarItems";
 
 export type PluginStopped = { track: TrackId; notice: string };
 
@@ -88,6 +89,7 @@ export interface ProjectView {
   clipsShown: boolean;
   soundMenus: boolean;
   gridTicks: Tick;
+  toolbarHidden: ToolbarHidden;
   masterVolume: number;
   masterVolumeCurve: CurvePoint[];
   reverbSize: number;
@@ -709,6 +711,7 @@ export interface Bridge {
   setClipsShown(shown: boolean): Promise<ProjectView>;
   setSoundMenus(shown: boolean): Promise<ProjectView>;
   setGrid(ticks: Tick): Promise<ProjectView>;
+  setToolbarHidden(hidden: ToolbarHidden): Promise<ProjectView>;
   setGridStep(step: number): Promise<void>;
   micName(): Promise<string | null>;
   startDictation(): Promise<DictationAnswer>;
@@ -765,6 +768,7 @@ export interface Bridge {
   setTheme(theme: Theme): Promise<void>;
   onTheme(callback: (theme: Theme) => void): Unsubscribe;
   onOpenSettings(callback: () => void): Unsubscribe;
+  onOpenCustomizeToolbar(callback: () => void): Unsubscribe;
   scales(): Promise<ScaleInfo[]>;
   setTrackSetting(trackId: TrackId, setting: TrackSetting): Promise<ProjectView>;
   dragSetting(setting: LiveSetting): Promise<ProjectView>;
@@ -886,6 +890,7 @@ export const tauriBridge: Bridge = {
   setClipsShown: (shown) => invoke<ProjectView>("set_clips_shown", { shown }),
   setSoundMenus: (shown) => invoke<ProjectView>("set_sound_menus", { shown }),
   setGrid: (ticks) => invoke<ProjectView>("set_grid", { ticks }),
+  setToolbarHidden: (hidden) => invoke<ProjectView>("set_toolbar_hidden", { hidden }),
   setGridStep: (step) => invoke<void>("set_grid_step", { step }),
   micName: () => invoke<string | null>("mic_name"),
   startDictation: () => invoke<DictationAnswer>("start_dictation"),
@@ -942,6 +947,7 @@ export const tauriBridge: Bridge = {
   setTheme: (theme) => invoke<void>("set_theme", { theme }),
   onTheme: (callback) => subscribe<Theme>("theme", callback),
   onOpenSettings: (callback) => subscribe("open-settings", () => callback()),
+  onOpenCustomizeToolbar: (callback) => subscribe("open-customize-toolbar", () => callback()),
   scales: () => invoke<ScaleInfo[]>("scales"),
   setTrackSetting: (trackId, setting) => invoke<ProjectView>("set_track_setting", { trackId, setting }),
   dragSetting: (setting) => invoke<ProjectView>("drag_setting", { setting }),

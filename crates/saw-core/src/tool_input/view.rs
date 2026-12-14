@@ -3,7 +3,7 @@ use serde::Serialize;
 use super::fields::{Fields, bar_number, refused_quoting, step_names, step_ticks, text, whole_from_one, whole_in, yes_or_no};
 use super::notes::BarsAsked;
 use super::settings::UNCHANGED;
-use crate::{CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES};
+use crate::{CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, ToolbarItem};
 
 const RECORD_INPUTS: [&str; 2] = ["keys", "voice"];
 const THEMES: [&str; 3] = ["system", "light", "dark"];
@@ -41,6 +41,7 @@ pub struct ViewAsked {
     pub send_knobs: Option<bool>,
     pub behind_switches: Option<bool>,
     pub theme: Option<&'static str>,
+    pub toolbar_hidden: Option<Vec<ToolbarItem>>,
 }
 
 fn bars_of(fields: Fields, start: &str, end: &str) -> Option<Option<BarsAsked>> {
@@ -131,6 +132,14 @@ fn theme_of(fields: Fields) -> Option<Option<&'static str>> {
     })
 }
 
+fn toolbar_hidden_of(value: &serde_json::Value) -> Option<Vec<ToolbarItem>> {
+    value.as_array()?.iter().map(|name| text(name).and_then(ToolbarItem::named)).collect()
+}
+
+fn toolbar_item_names() -> String {
+    ToolbarItem::ALL.map(|item| format!("\"{}\"", item.name())).join(", ")
+}
+
 fn click_volume_of(value: &serde_json::Value) -> Option<u8> {
     whole_in(value, i64::from(*CLICK_VOLUMES.start()), i64::from(*CLICK_VOLUMES.end())).map(|volume| volume as u8)
 }
@@ -167,6 +176,7 @@ fn view_asked(fields: Fields) -> Option<ViewAsked> {
         send_knobs: fields.optional("send_knobs", yes_or_no)?,
         behind_switches: fields.optional("notes_behind_switches", yes_or_no)?,
         theme: theme_of(fields)?,
+        toolbar_hidden: fields.optional("toolbar_hidden", toolbar_hidden_of)?,
     };
     asked.asks_for_any().then_some(asked)
 }
@@ -179,6 +189,7 @@ impl ViewAsked {
 
 fn set_view_needs() -> String {
     let grids = step_names();
+    let toolbar_items = toolbar_item_names();
     format!(
         "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid \
          ({grids}, or \"{UNCHANGED}\"), show_start_bar with show_end_bar (whole numbers from 1 \
@@ -187,8 +198,9 @@ fn set_view_needs() -> String {
          are the first beat of the first bar and the last beat of the last bar, whole numbers from 1, or 0 for the whole bar, and are 0 otherwise), record_input (\"keys\", \"voice\", or \"{UNCHANGED}\"), \
          key_snap (\"on\", \"off\", or \"{UNCHANGED}\"), metronome (\"on\", \"off\", or \"{UNCHANGED}\"), count_in (\"on\", \"off\", or \"{UNCHANGED}\"), record_snap (\"on\", \"off\", or \"{UNCHANGED}\"), clips_strip (\"on\", \"off\", or \"{UNCHANGED}\"), sound_menus (\"on\", \"off\", or \"{UNCHANGED}\"), \
          click_volume (a whole number from 0 to 100, or -1), click_pitch (a whole number of semitones from -12 to 12, or \"{UNCHANGED}\"), click_length (a whole number of milliseconds from 10 to 100, or 0), \
-         pan_knobs (\"on\", \"off\", or \"{UNCHANGED}\"), send_knobs (\"on\", \"off\", or \"{UNCHANGED}\"), notes_behind_switches (\"on\", \"off\", or \"{UNCHANGED}\") \
-         and theme (\"system\", \"light\", \"dark\", or \"{UNCHANGED}\")."
+         pan_knobs (\"on\", \"off\", or \"{UNCHANGED}\"), send_knobs (\"on\", \"off\", or \"{UNCHANGED}\"), notes_behind_switches (\"on\", \"off\", or \"{UNCHANGED}\"), \
+         theme (\"system\", \"light\", \"dark\", or \"{UNCHANGED}\") \
+         and toolbar_hidden (every toolbar control to hide, from {toolbar_items}; [] to show them all, or [\"{UNCHANGED}\"])."
     )
 }
 

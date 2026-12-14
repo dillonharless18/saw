@@ -231,6 +231,7 @@ describe("planView, every part at once and at its edges", () => {
         sendKnobs: null,
         behindSwitches: true,
         theme: "dark",
+        toolbarHidden: ["tempo"],
       }),
     ).toEqual({
       showTrack: BASS,
@@ -249,6 +250,7 @@ describe("planView, every part at once and at its edges", () => {
       click: { volume: 40, semitones: null, lengthMs: 60 },
       trackHeads: { pan: false, send: null, notesBehind: true },
       theme: "dark",
+      toolbarHidden: ["tempo"],
       settings: [
         { trackId: SYNTH, setting: { type: "shownOnOthers", on: true } },
         { trackId: SYNTH, setting: { type: "showsOthers", on: false } },
@@ -271,6 +273,7 @@ describe("planView, every part at once and at its edges", () => {
         "The metronome's click is set to volume 40%, length 60 ms, kept for SAW as a whole and not an undo step",
         "Each track head shows its notes-behind switches and hides its pan knob, kept for SAW as a whole and not an undo step",
         "SAW's theme is set to Dark, kept for SAW as a whole and not an undo step",
+        "The toolbar leaves out: Tempo. Their keys still work",
       ],
     });
   });
@@ -356,6 +359,7 @@ describe("planView, every part at once and at its edges", () => {
       click: null,
       trackHeads: null,
       theme: null,
+      toolbarHidden: null,
       settings: [],
       done: ["The Grid is 480 ticks"],
     });

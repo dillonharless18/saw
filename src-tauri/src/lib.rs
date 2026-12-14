@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use saw_core::{
-    Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Grid, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, CountInSwitch, Lyric, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
+    Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Grid, HandStep, ToolbarItem, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, CountInSwitch, Lyric, Metronome, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, Which, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -54,12 +54,15 @@ mod settings;
 mod settings_window;
 mod sound_settings_page;
 mod takes;
+mod toolbar;
 #[cfg(test)]
 mod testing;
 #[cfg(test)]
 mod the_clips_shown_switch;
 #[cfg(test)]
 mod the_grid_choice;
+#[cfg(test)]
+mod the_toolbar_choice;
 #[cfg(test)]
 mod the_sound_menus_switch;
 #[cfg(test)]
@@ -121,6 +124,7 @@ struct ProjectView {
     clips_shown: bool,
     sound_menus: bool,
     grid_ticks: u64,
+    toolbar_hidden: Vec<ToolbarItem>,
     record_input: RecordInput,
     key_snap: bool,
     metronome_on: bool,
@@ -671,6 +675,7 @@ impl ProjectView {
             clips_shown: project.clips_shown(),
             sound_menus: project.sound_menus(),
             grid_ticks: project.grid().ticks(),
+            toolbar_hidden: project.toolbar_hidden().to_vec(),
             record_input: project.record_input(),
             key_snap: project.key_snap(),
             metronome_on: project.metronome().is_on(),
@@ -1190,7 +1195,12 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
 
 #[tauri::command]
 fn new_project(state: tauri::State<'_, AppState>, time_signature: TimeSignatureDto) -> Result<ProjectView, String> {
-    replace_session(&state, Session::new(Project::empty(time_signature.asked()?)), None, AudioPool::new(state.sample_rate))
+    made_new(&state, Project::empty(time_signature.asked()?))
+}
+
+fn made_new(state: &AppState, project: Project) -> Result<ProjectView, String> {
+    let project = toolbar::with_the_toolbar_of(&*lock(&state.session, "session")?, project);
+    replace_session(state, Session::new(project), None, AudioPool::new(state.sample_rate))
 }
 
 impl TimeSignatureDto {
@@ -1201,13 +1211,14 @@ impl TimeSignatureDto {
 
 #[tauri::command]
 fn new_from_demo(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
-    replace_session(&state, Session::new(Project::demo()), None, AudioPool::new(state.sample_rate))
+    made_new(&state, Project::demo())
 }
 
 #[derive(Debug, PartialEq)]
 enum MenuChoice<'a> {
     FileItem(&'a str),
     Settings,
+    CustomizeToolbar,
     TrackHead(track_heads::Part),
     NotOurs,
 }
@@ -1217,6 +1228,8 @@ fn menu_choice(id: &str) -> MenuChoice<'_> {
         MenuChoice::FileItem(id)
     } else if id == settings_window::MENU_ID {
         MenuChoice::Settings
+    } else if id == toolbar::MENU_ID {
+        MenuChoice::CustomizeToolbar
     } else if let Some(part) = track_heads::part_chosen_by(id) {
         MenuChoice::TrackHead(part)
     } else {
@@ -1228,6 +1241,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     match menu_choice(event.id().as_ref()) {
         MenuChoice::FileItem(id) => files::file_item_chosen(app, id),
         MenuChoice::Settings => settings_window::settings_chosen(app),
+        MenuChoice::CustomizeToolbar => toolbar::customize_toolbar_chosen(app),
         MenuChoice::TrackHead(part) => track_heads::part_chosen(app, part),
         MenuChoice::NotOurs => {}
     }
@@ -1238,6 +1252,7 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     files::add_file_items(app, &menu)?;
     settings_window::add_settings_item(app, &menu)?;
     track_heads::add_track_heads_menu(app, &menu)?;
+    toolbar::add_customize_toolbar_item(app, &menu)?;
     Ok(menu)
 }
 
@@ -1719,6 +1734,7 @@ pub fn run() {
         .on_menu_event(on_menu_event)
         .on_window_event(quit::on_window_event)
         .setup(move |app| {
+            toolbar::start_as_kept(app.handle(), launch_project());
             mix_undo::start_as_kept(app.handle());
             click::start_as_kept(app.handle());
             theme::start_as_kept(app.handle());
@@ -1792,6 +1808,7 @@ pub fn run() {
             set_clips_shown,
             set_sound_menus,
             set_grid,
+            toolbar::set_toolbar_hidden,
             set_grid_step,
             mic_name,
             add_track,
@@ -2294,7 +2311,7 @@ mod tests {
             keys_of(&project),
             [
                 "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "gridTicks", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "proposal",
-                "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "reverbMix", "reverbSize", "setAside", "soundMenus", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
+                "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "reverbMix", "reverbSize", "setAside", "soundMenus", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "toolbarHidden", "trackId",
                 "tracks", "unsaved",
             ]
         );
@@ -2837,6 +2854,7 @@ mod tests {
             assert_eq!(menu_choice(id), MenuChoice::FileItem(id));
         }
         assert_eq!(menu_choice("settings"), MenuChoice::Settings);
+        assert_eq!(menu_choice("customizeToolbar"), MenuChoice::CustomizeToolbar);
         assert_eq!(menu_choice("trackHeadPan"), MenuChoice::TrackHead(track_heads::Part::Pan));
         assert_eq!(menu_choice("askBeforeDiscardingAProposal"), MenuChoice::NotOurs, "left the Edit menu for Settings");
         assert_eq!(menu_choice("undoClaudesMixChanges"), MenuChoice::NotOurs, "left the Edit menu for Settings");

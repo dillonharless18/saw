@@ -10,6 +10,7 @@ use crate::cut::Cut;
 use crate::{AudioOnto, Clip, Lyric, MissingAudio, PickedAudio, PluginNotPlayable, PluginRef, PluginsFound, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
 use crate::record_input::RecordInput;
 use crate::grid::Grid;
+use crate::toolbar::ToolbarItem;
 use crate::recorded::{PassCommands, PassJoined, pass_commands, snapped};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
@@ -1785,6 +1786,10 @@ impl Session {
 
     pub fn set_grid(&mut self, grid: Grid) -> bool {
         self.set_outside_undo(|project| project.set_grid(grid))
+    }
+
+    pub fn set_toolbar_hidden(&mut self, hidden: Vec<ToolbarItem>) -> bool {
+        self.set_outside_undo(|project| project.set_toolbar_hidden(hidden))
     }
 
     fn set_outside_undo(&mut self, set: impl FnOnce(&mut Project) -> bool) -> bool {

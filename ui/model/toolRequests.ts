@@ -18,7 +18,9 @@ export const SWITCH = ["on", "off", UNCHANGED] as const;
 
 const fieldsOf = (input: unknown) => (input ?? {}) as Record<string, unknown>;
 
-function fieldsInUse(input: unknown, unusedValues: Readonly<Record<string, number | string>>, switchFields: readonly string[]): Record<string, unknown> {
+type Placeholder = number | string | readonly string[];
+
+function fieldsInUse(input: unknown, unusedValues: Readonly<Record<string, Placeholder>>, switchFields: readonly string[]): Record<string, unknown> {
   const fields = { ...fieldsOf(input) };
   for (const [name, unused] of Object.entries(unusedValues)) {
     if (saysNotInUse(fields[name], unused)) fields[name] = null;
@@ -30,7 +32,7 @@ function fieldsInUse(input: unknown, unusedValues: Readonly<Record<string, numbe
 interface ToolTable {
   readonly fields: readonly string[];
   readonly operations?: readonly string[];
-  readonly unused: Readonly<Record<string, number | string>>;
+  readonly unused: Readonly<Record<string, Placeholder>>;
   readonly switches?: readonly string[];
 }
 
@@ -73,8 +75,13 @@ const isText = (value: unknown): value is string => typeof value === "string";
 
 const isBlank = (value: unknown) => isText(value) && value.trim() === "";
 
-const saysNotInUse = (value: unknown, unused: number | string) =>
-  value === undefined || value === unused || (unused === "" && isBlank(value));
+const sameList = (value: unknown, unused: readonly string[]) =>
+  Array.isArray(value) && value.length === unused.length && value.every((each, at) => each === unused[at]);
+
+const isThePlaceholder = (value: unknown, unused: Placeholder) => (Array.isArray(unused) ? sameList(value, unused) : value === unused);
+
+const saysNotInUse = (value: unknown, unused: Placeholder) =>
+  value === undefined || isThePlaceholder(value, unused) || (unused === "" && isBlank(value));
 
 const SWITCH_SAYS: Readonly<Record<(typeof SWITCH)[number], boolean | null>> = { on: true, off: false, [UNCHANGED]: null };
 
@@ -135,7 +142,7 @@ export type TransformAsked = (
   | { readonly target: "bars"; readonly track: string; readonly startBar: number; readonly endBar: number; readonly pitches: string; readonly transform: NoteTransform }
 ) & { readonly summary: string };
 
-export type ViewAsked = Pick<ViewChange, "track" | "gridTicks" | "bars" | "select" | "recordInput" | "keySnap" | "metronome" | "countIn" | "recordSnap" | "clipsShown" | "soundMenus" | "clickVolume" | "clickPitch" | "clickLength" | "panKnobs" | "sendKnobs" | "behindSwitches" | "theme">;
+export type ViewAsked = Pick<ViewChange, "track" | "gridTicks" | "bars" | "select" | "recordInput" | "keySnap" | "metronome" | "countIn" | "recordSnap" | "clipsShown" | "soundMenus" | "clickVolume" | "clickPitch" | "clickLength" | "panKnobs" | "sendKnobs" | "behindSwitches" | "theme" | "toolbarHidden">;
 
 export type NotesBehindAsked = Pick<ViewChange, "behindAll" | "behindTrack" | "onOthers" | "othersHere">;
 

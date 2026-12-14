@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use saw_core::tool_input::{Fields, ViewChangeAsked, set_notes_behind, set_view};
-use saw_core::{Clip, Note, NoteRef, NotesWrite, OutsideWork, PPQ, Pan, Project, Proposer, ReverbPart, ReverbSend, Session, SteppedChange, TimeSignature};
+use saw_core::{Clip, Note, NoteRef, NotesWrite, OutsideWork, PPQ, Pan, Project, Proposer, ReverbPart, ReverbSend, Session, SteppedChange, TimeSignature, ToolbarItem};
 use saw_mcp::{
     Answer, CHANGE_HELD, Doorkeeper, Editor, Gate, INSTRUCTIONS, LinesDone, Listed, User, asking_in_words, not_let_in_words, NOTHING_SELECTED, NO_NOTES_SELECTED, OpenSession, Opened, SawMcp, Seen, Selected, another_project_opened, bars,
     overview, proposals, serve,
@@ -939,6 +939,28 @@ async fn an_app_sets_the_theme_through_the_editor() {
             })
             .collect::<Vec<_>>(),
         [Some("dark")]);
+}
+
+#[tokio::test]
+async fn an_app_hides_toolbar_controls_through_the_editor() {
+    let session = shared();
+    let editor = FakeEditor::seeing(Selected::Notes(vec![]));
+    let mut cursor = cursor_seeing(Version::Stateless, &session, &editor).await;
+
+    let (told, refused) = cursor.call("set_view", json!({ "toolbar_hidden": ["tempo"] })).await;
+
+    assert!(!refused, "{told}");
+    assert_eq!(editor
+            .shown
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|asked| match asked {
+                ViewChangeAsked::View(view) => view.toolbar_hidden.clone(),
+                ViewChangeAsked::NotesBehind(_) => None,
+            })
+            .collect::<Vec<_>>(),
+        [Some(vec![ToolbarItem::Tempo])]);
 }
 
 #[tokio::test]

@@ -5,7 +5,7 @@ import type { ViewPlan } from "./viewChange";
 
 type SettingsCall = () => Promise<ProjectView>;
 
-export type SettingsBridge = Pick<Bridge, "setOthersShown" | "setRecordInput" | "setKeySnap" | "setMetronome" | "setCountIn" | "setRecordSnap" | "setClipsShown" | "setSoundMenus" | "setGrid" | "setTrackSetting">;
+export type SettingsBridge = Pick<Bridge, "setOthersShown" | "setRecordInput" | "setKeySnap" | "setMetronome" | "setCountIn" | "setRecordSnap" | "setClipsShown" | "setSoundMenus" | "setGrid" | "setToolbarHidden" | "setTrackSetting">;
 
 const whenAsked = <T>(value: T | null, set: (value: T) => Promise<ProjectView>): SettingsCall[] => (value === null ? [] : [() => set(value)]);
 
@@ -20,6 +20,7 @@ export function settingsCallsFor(plan: ViewPlan, bridge: SettingsBridge): Settin
     ...whenAsked(plan.clipsShown, (shown) => bridge.setClipsShown(shown)),
     ...whenAsked(plan.soundMenus, (shown) => bridge.setSoundMenus(shown)),
     ...whenAsked(plan.gridTicks, (ticks) => bridge.setGrid(ticks)),
+    ...whenAsked(plan.toolbarHidden, (hidden) => bridge.setToolbarHidden(hidden)),
     ...plan.settings.map(({ trackId, setting }) => () => bridge.setTrackSetting(trackId, setting)),
   ];
 }

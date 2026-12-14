@@ -21,6 +21,7 @@ const NOTHING_ASKED: ViewPlan = {
   click: null,
   trackHeads: null,
   theme: null,
+  toolbarHidden: null,
   settings: [],
   done: [],
 };
@@ -41,6 +42,7 @@ function bridgeTellingWhatIsSet() {
     setClipsShown: (shown) => told(`clipsShown ${shown}`),
     setSoundMenus: (shown) => told(`soundMenus ${shown}`),
     setGrid: (ticks) => told(`grid ${ticks}`),
+    setToolbarHidden: (hidden) => told(`toolbarHidden ${hidden.join(",")}`),
     setTrackSetting: (trackId, setting) => told(`track ${trackId} ${JSON.stringify(setting)}`),
   };
   return { bridge, set };
@@ -68,6 +70,7 @@ describe("the settings a view plan asks for", () => {
       recordSnap: true,
       clipsShown: true,
       gridTicks: 480,
+      toolbarHidden: ["cycle", "tempo"],
       settings: [
         { trackId: 2, setting: { type: "muted", on: true } },
         { trackId: 1, setting: { type: "soloed", on: false } },
@@ -83,6 +86,7 @@ describe("the settings a view plan asks for", () => {
       "recordSnap true",
       "clipsShown true",
       "grid 480",
+      "toolbarHidden cycle,tempo",
       'track 2 {"type":"muted","on":true}',
       'track 1 {"type":"soloed","on":false}',
     ]);

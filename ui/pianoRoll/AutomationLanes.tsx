@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { Curve } from "../automation";
 import {
   LANES,
   addedAs,
   automatedOf,
   bendDragged,
-  bentPreview,
   curveLine,
   dotAt,
   dragDropped,
@@ -34,7 +32,6 @@ import {
   settingPointWords,
   typedPointOf,
   valueAtY,
-  type DragPreview,
   type Dragging,
   type LaneEdit,
   type LaneKind,
@@ -60,18 +57,17 @@ import {
   selectionAfter,
   selectionJoined,
   selectionToggled,
-  followedTo,
-  shifted,
   type Box,
   type Copied,
   type Selection,
   type Shift,
 } from "../laneSelection";
-import { LANE_TOOLS, SHAPES, SHAPE_WORDS, TOOL_WORDS, draws, drawingSent, drawnOver, drawnTo, strokeStarted, type LaneTool, type ShapeKind, type ChoiceWords } from "../laneDrawing";
+import { LANE_TOOLS, SHAPES, SHAPE_WORDS, TOOL_WORDS, draws, drawingSent, drawnTo, strokeStarted, type LaneTool, type ShapeKind, type ChoiceWords } from "../laneDrawing";
 import { gridPoint, type TimeAxis } from "./geometry";
 import type { Meter } from "./noteText";
 import { PointMenu, SetPointValue, type MenuAt } from "./PointMenu";
 import { anyWayFrom, usePointerDrag } from "./pointerDrag";
+import { lanePicture, type Drawing, type GroupDragged, type PointDragged, type PointHeld, type RampBent } from "./lanePicture";
 
 export const LANE_HEIGHT = 48;
 const POINT_SIZE = 9;
@@ -90,23 +86,6 @@ export interface AutomationLanesProps {
   onEdit(command: EditCommand): void;
 }
 
-interface PointHeld extends PointId {
-  setting: LaneSetting;
-}
-
-interface PointDragged extends PointHeld {
-  dragging: Dragging;
-}
-
-interface GroupDragged extends PointHeld {
-  points: Selection;
-  by: Shift;
-}
-
-interface RampBent extends PointHeld {
-  bend: number;
-}
-
 interface PointAsked extends PointHeld {
   at: MenuAt;
   asking: "menu" | "value";
@@ -115,12 +94,6 @@ interface PointAsked extends PointHeld {
 interface Chosen {
   setting: LaneSetting;
   points: Selection;
-}
-
-interface Drawing {
-  setting: LaneSetting;
-  points: CurvePoint[];
-  at: CurvePoint;
 }
 
 interface BoxDrawn {
@@ -515,15 +488,6 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     sendAndFollow(setting, pointAtPlayhead(curveOf(setting), playheadTick, project.lengthTicks, project));
   }
 
-  const previewOf = (setting: LaneSetting, curve: Curve): DragPreview | null =>
-    dragged?.setting === setting ? dragPreview(curve, dragged, dragged.dragging) : null;
-
-  const bentOf = (setting: LaneSetting, curve: Curve) => (bending?.setting === setting ? bentPreview(curve, bending, bending.bend) : null);
-
-  const drawingOf = (setting: LaneSetting, curve: Curve) => (drawing?.setting === setting ? drawnOver(curve, drawing.points) : null);
-
-  const groupPreviewOf = (setting: LaneSetting, curve: Curve) => (groupDrag?.setting === setting ? shifted(curve, groupDrag.points, groupDrag.by) : null);
-
   return (
     <div ref={lanesRef} role="region" aria-label="Automation lanes" className="automation-lanes">
       <div role="toolbar" aria-label="Show automation lanes" className="automation-lane-switches" style={{ paddingLeft: gutter }}>
@@ -552,16 +516,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
         .map((setting) => {
           const kind = LANES[setting];
           const { curve } = curveOf(setting);
-          const preview = previewOf(setting, curve);
-          const groupPreview = groupPreviewOf(setting, curve);
-          const bent = bentOf(setting, curve);
-          const drawnNow = drawingOf(setting, curve);
-          const drawn = drawnNow ?? groupPreview?.curve ?? preview?.curve ?? bent ?? curve;
-          const drawingAt = drawing?.setting === setting ? drawing.at : undefined;
-          const bentFrom = bending && bent ? pointNamed(bent, bending) : undefined;
-          const shownChosen = groupPreview?.moved ?? (preview ? [preview.dragged] : chosenIn(setting));
-          const grabbedTo = groupDrag && groupPreview ? followedTo(curve, groupDrag.points, groupDrag, groupDrag.by) : undefined;
-          const grabbed = grabbedTo && pointNamed(drawn, grabbedTo);
+          const picture = lanePicture(setting, curve, { dragged, groupDrag, bending, drawing }, chosenIn(setting));
           return (
             <div
               key={setting}
@@ -585,12 +540,12 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
                     <polyline
                       className="automation-lane-curve"
                       fill="none"
-                      points={curveLine(drawn, viewport, kind, LANE_HEIGHT)
+                      points={curveLine(picture.curve, viewport, kind, LANE_HEIGHT)
                         .map(({ x, y }) => `${x},${y}`)
                         .join(" ")}
                     />
                   </svg>
-                  {lanePoints(drawn).map((point) => {
+                  {lanePoints(picture.curve).map((point) => {
                     const dot = dotAt(point, viewport, kind, LANE_HEIGHT);
                     return (
                       <div
@@ -601,7 +556,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
                         data-setting={setting}
                         data-tick={point.tick}
                         data-which={point.which}
-                        data-selected={isSelected(shownChosen, point)}
+                        data-selected={isSelected(picture.chosen, point)}
                         className="automation-lane-point"
                         onMouseDown={(event) => pressPoint(setting, point, event)}
                         onKeyDown={(event) => keyOnPoint(setting, point, event)}
@@ -615,13 +570,13 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
                       />
                     );
                   })}
-                  {preview?.replaced && <ReplacedDot point={preview.replaced} at={dotAt(preview.replaced, viewport, kind, LANE_HEIGHT)} words={pointWords(preview.replaced, kind, project)} />}
-                  {preview && <DragReadout at={dotAt(preview.dragged, viewport, kind, LANE_HEIGHT)} words={pointWords(preview.dragged, kind, project)} />}
-                  {grabbed && <DragReadout at={dotAt(grabbed, viewport, kind, LANE_HEIGHT)} words={pointWords(grabbed, kind, project)} />}
-                  {bending && bentFrom && (
-                    <DragReadout label="Bent ramp" at={dotAt(bentFrom, viewport, kind, LANE_HEIGHT)} words={rampWords(bentFrom, bending.bend, kind, project)} />
+                  {picture.replaced && <ReplacedDot point={picture.replaced} at={dotAt(picture.replaced, viewport, kind, LANE_HEIGHT)} words={pointWords(picture.replaced, kind, project)} />}
+                  {picture.dragged && <DragReadout at={dotAt(picture.dragged, viewport, kind, LANE_HEIGHT)} words={pointWords(picture.dragged, kind, project)} />}
+                  {picture.grabbed && <DragReadout at={dotAt(picture.grabbed, viewport, kind, LANE_HEIGHT)} words={pointWords(picture.grabbed, kind, project)} />}
+                  {picture.bent && (
+                    <DragReadout label="Bent ramp" at={dotAt(picture.bent.ramp, viewport, kind, LANE_HEIGHT)} words={rampWords(picture.bent.ramp, picture.bent.bend, kind, project)} />
                   )}
-                  {drawnNow && drawingAt && <DragReadout label="Drawn point" at={dotAt(drawingAt, viewport, kind, LANE_HEIGHT)} words={pointWords(drawingAt, kind, project)} />}
+                  {picture.drawnAt && <DragReadout label="Drawn point" at={dotAt(picture.drawnAt, viewport, kind, LANE_HEIGHT)} words={pointWords(picture.drawnAt, kind, project)} />}
                   {boxDrawn?.setting === setting && <ChoosingBox box={boxDrawn.box} />}
                 </div>
               )}

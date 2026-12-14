@@ -187,10 +187,10 @@ fn offered_section(text: &mut String, parameters: &[Parameter], writable: &[Para
     }
 }
 
-fn settable_section(text: &mut String, writable: &[Parameter], all_listed: bool) {
+fn settable_section(text: &mut String, writable: &[Parameter], shown_at_most: usize) {
     let listing = listing_for_claude(writable);
     let lines: Vec<&str> = listing.lines().collect();
-    let shown = if all_listed { lines.len() } else { lines.len().min(LISTED_AT_MOST) };
+    let shown = lines.len().min(shown_at_most);
     let _writing_to_a_string_cannot_fail = writeln!(text, "\n2. The settable controls as Claude would read them ({} characters in all)", listing.chars().count());
     for line in &lines[..shown] {
         let _writing_to_a_string_cannot_fail = writeln!(text, "  {line}");
@@ -235,7 +235,7 @@ pub fn report(findings: &Findings) -> String {
     let mut text = format!("{} by {} ({}), {}\n\n", found.name, found.maker, found.id, kind_words(found.kind));
     let writable: Vec<Parameter> = findings.parameters.iter().filter(|parameter| parameter.writable).cloned().collect();
     offered_section(&mut text, &findings.parameters, &writable);
-    settable_section(&mut text, &writable, findings.all_listed);
+    settable_section(&mut text, &writable, if findings.all_listed { usize::MAX } else { LISTED_AT_MOST });
     text.push_str("\n3. Set from SAW as a window sets them (announced), each from the state it loaded with\n");
     probe_lines(&mut text, &findings.announced);
     text.push_str("\n4. Set from SAW without announcing it, for comparison\n");

@@ -1,9 +1,9 @@
 use std::fmt;
 
-use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::Project;
+use crate::lenient_read::read_or_default;
 use crate::mix::set_reporting_change;
 use crate::quoted_name;
 use crate::toolbar::{ToolbarItem, known_items_only};
@@ -31,10 +31,6 @@ impl Default for TrackHeads {
     fn default() -> Self {
         TrackHeads::ALL_SHOWN
     }
-}
-
-pub fn read_or_default<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(kept: D) -> Result<T, D::Error> {
-    Ok(T::deserialize(serde_json::Value::deserialize(kept)?).unwrap_or_default())
 }
 
 fn read_or_shown<'de, D: Deserializer<'de>>(kept: D) -> Result<bool, D::Error> {

@@ -410,6 +410,14 @@ mod tests {
     }
 
     #[test]
+    fn an_edit_refused_does_not_stop_the_edits_after_it() {
+        let mut session = Session::new(Project::demo());
+        let taken = edits_into(&mut session, vec![Command::SetTempo { bpm: 0.0 }, Command::SetTempo { bpm: 100.0 }]);
+        assert!(taken);
+        assert_eq!(session.project().tempo_bpm(), 100.0);
+    }
+
+    #[test]
     fn the_notice_names_the_plugin_that_stopped_and_its_track() {
         assert_eq!(
             stopped_notice("fake:tone", &strings(Some(tone()))),

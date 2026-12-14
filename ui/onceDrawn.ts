@@ -1,6 +1,6 @@
 export type Frames = (then: () => void) => () => void;
 
-export const browserFrames: Frames = (then) => {
+const browserFrames: Frames = (then) => {
   const frame = requestAnimationFrame(() => then());
   return () => cancelAnimationFrame(frame);
 };

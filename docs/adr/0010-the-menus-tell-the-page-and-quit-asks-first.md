@@ -34,7 +34,8 @@ opened from either side.
   spike).
 - The page tells the shell its prompt is on screen (`quit_prompt_shown`,
   sent once the prompt has been drawn: two animation frames after React
-  puts it on the page, as one frame's callback runs before its paint). If it has not within five seconds
+  puts it on the page, because a frame's callback runs before that frame
+  is painted). If it has not within five seconds
   (`PAGE_MUST_SHOW_THE_PROMPT_WITHIN`), the page is taken to be blank,
   crashed or hung, and the shell asks in its place with a native warning,
   "SAW's window is not responding", whose Quit Anyway and Don't Quit are
@@ -44,11 +45,16 @@ opened from either side.
   turn: the alert, which cannot be taken down, then does nothing, and an
   alert from an earlier quit never answers a later one. The page's
   prompt, if it shows after the alert was answered, is the user's choice
-  again: its Don't Save quits. A page whose script runs but which has
-  stopped drawing runs no animation frames, so it never tells the shell
-  and the native warning shows (bugs 91). A page whose frames run but
-  whose drawing never reaches the screen is still not caught. A recovery copy
-  saved by the shell was the other way considered; SAW has none, and
+  again: its Don't Save quits. WebKit runs animation frames from its
+  rendering updates, so a page whose script runs but which has stopped
+  drawing never tells the shell, and the native warning shows (bugs 91).
+  WebKit also pauses them while the window is hidden or fully covered:
+  the shell brings the window forward before asking, but if it still
+  does not reach the screen within the limit (another app's full-screen
+  Space, for one), a healthy page gets the native warning too, and its
+  own prompt shows once the window does. A page whose frames run but
+  whose drawing never reaches the screen (a compositor fault) is still
+  not caught (bugs 90, 91). A recovery copy saved by the shell was the other way considered; SAW has none, and
   choosing where it goes and how it is offered back is a feature of its
   own.
 - Before that check, a take still recording is ended and kept, as Stop

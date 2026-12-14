@@ -14,6 +14,9 @@ import { answerUnsavedPrompt as answer, unsavedPrompt as prompt } from "./testin
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const edited: ProjectView = { ...project, unsaved: true };
 
@@ -162,15 +165,18 @@ describe("leaving a project with unsaved changes", () => {
     await waitFor(() => expect(bridge.quitPromptShownCalls).toBe(1));
   });
 
-  it("tells the shell nothing while the page draws no frame, so the shell asks in its place", async () => {
+  it("tells the shell nothing while the page draws no frame, so the shell asks in its place, until it draws again", async () => {
     const { bridge } = await renderApp();
-    const noFrames = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(0);
+    const held: FrameRequestCallback[] = [];
+    const noFrames = vi.spyOn(window, "requestAnimationFrame").mockImplementation((frame) => held.push(frame));
     await act(async () => bridge.requestQuit());
     expect(prompt()).not.toBeNull();
     await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
-    const told = bridge.quitPromptShownCalls;
+    expect(bridge.quitPromptShownCalls).toBe(0);
+
     noFrames.mockRestore();
-    expect(told).toBe(0);
+    held.forEach((frame) => requestAnimationFrame(frame));
+    await waitFor(() => expect(bridge.quitPromptShownCalls).toBe(1));
   });
 
   it("tells the shell nothing about a prompt for New or Open, which no quit waits on", async () => {

@@ -139,6 +139,19 @@ fn byte_size_of(frames: usize) -> u32 {
     u32::try_from(frames).unwrap_or(u32::MAX).saturating_mul(BYTES_A_SAMPLE)
 }
 
+fn state_of(unit: AudioUnit) -> Result<Vec<u8>, Refused> {
+    let mut list: *const CFPropertyList = std::ptr::null();
+    succeeded(read(unit, kAudioUnitProperty_ClassInfo, &mut list), "give its state")?;
+    let list = NonNull::new(list.cast_mut())
+        .ok_or_else(|| Refused("the Audio Unit gave no state".to_string()))?;
+    let list = unsafe { CFRetained::from_raw(list) };
+    let data = unsafe {
+        CFPropertyListCreateData(None, Some(&list), CFPropertyListFormat::BinaryFormat_v1_0, NO_OPTIONS, null_mut())
+    };
+    data.map(|data| data.to_vec())
+        .ok_or_else(|| Refused("the Audio Unit's state is not data".to_string()))
+}
+
 impl AudioUnitPlugin {
     pub fn load(name: &str, setup: Setup) -> Result<AudioUnitPlugin, Refused> {
         let codes = codes_of(name)?;
@@ -285,16 +298,7 @@ impl Plugin for AudioUnitPlugin {
     }
 
     fn state(&self) -> Result<Vec<u8>, Refused> {
-        let mut list: *const CFPropertyList = std::ptr::null();
-        succeeded(self.get_property(kAudioUnitProperty_ClassInfo, &mut list), "give its state")?;
-        let list = NonNull::new(list.cast_mut())
-            .ok_or_else(|| Refused("the Audio Unit gave no state".to_string()))?;
-        let list = unsafe { CFRetained::from_raw(list) };
-        let data = unsafe {
-            CFPropertyListCreateData(None, Some(&list), CFPropertyListFormat::BinaryFormat_v1_0, NO_OPTIONS, null_mut())
-        };
-        data.map(|data| data.to_vec())
-            .ok_or_else(|| Refused("the Audio Unit's state is not data".to_string()))
+        state_of(self.unit)
     }
 
     fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {

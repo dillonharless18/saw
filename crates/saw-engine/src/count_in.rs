@@ -3,20 +3,15 @@ use saw_core::{FrameClock, TimeSignature, TrackId};
 use crate::metronome::{Count, count_on};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct CountIn {
-    track: TrackId,
+pub(crate) struct BarOfClicks {
     clock: FrameClock,
     meter: TimeSignature,
     frame: u64,
 }
 
-impl CountIn {
-    pub fn a_bar(track: TrackId, clock: FrameClock, meter: TimeSignature) -> CountIn {
-        CountIn { track, clock, meter, frame: 0 }
-    }
-
-    pub fn track(self) -> TrackId {
-        self.track
+impl BarOfClicks {
+    pub fn new(clock: FrameClock, meter: TimeSignature) -> BarOfClicks {
+        BarOfClicks { clock, meter, frame: 0 }
     }
 
     fn length(self) -> u64 {
@@ -27,17 +22,46 @@ impl CountIn {
         self.frame >= self.length()
     }
 
-    pub fn step(self) -> (CountIn, Option<Count>) {
+    pub fn step(self) -> (BarOfClicks, Option<Count>) {
         if self.is_over() {
             return (self, None);
         }
-        (CountIn { frame: self.frame + 1, ..self }, count_on(self.clock, self.meter, self.frame))
+        (BarOfClicks { frame: self.frame + 1, ..self }, count_on(self.clock, self.meter, self.frame))
     }
 
     pub fn beat(self) -> u32 {
         let last_frame = self.length().saturating_sub(1);
         let counted = self.clock.tick_at(self.frame.min(last_frame)) / self.meter.ticks_per_beat();
         counted as u32 + 1
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct CountIn {
+    track: TrackId,
+    bar: BarOfClicks,
+}
+
+impl CountIn {
+    pub fn a_bar(track: TrackId, clock: FrameClock, meter: TimeSignature) -> CountIn {
+        CountIn { track, bar: BarOfClicks::new(clock, meter) }
+    }
+
+    pub fn track(self) -> TrackId {
+        self.track
+    }
+
+    pub fn is_over(self) -> bool {
+        self.bar.is_over()
+    }
+
+    pub fn step(self) -> (CountIn, Option<Count>) {
+        let (bar, count) = self.bar.step();
+        (CountIn { bar, ..self }, count)
+    }
+
+    pub fn beat(self) -> u32 {
+        self.bar.beat()
     }
 }
 

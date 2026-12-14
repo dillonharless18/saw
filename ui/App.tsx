@@ -64,9 +64,7 @@ import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { afterSavingToLeave, SOMETHING_CHANGED_WHILE_SAVING } from "./leavingAfterSave";
 import { askedToLeave, leavingRequest, type LeavingRequest } from "./leavingRequest";
 import { onceDrawn } from "./onceDrawn";
-import { settingsCallsFor } from "./settingsCalls";
-import { clickAfter } from "./settings/click";
-import { trackHeadsAfter } from "./trackHeads";
+import { appSettingsCallsFor, settingsCallsFor } from "./settingsCalls";
 import { useTrackHeads } from "./useTrackHeads";
 import { useTheme } from "./useTheme";
 import { DiscardProposalDialog } from "./DiscardProposalDialog";
@@ -1083,25 +1081,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           throw new Error(`nothing more was changed: ${messageOf(error)}`);
         }
       }
-      if (plan.click !== null) {
+      for (const { notChanged, set } of appSettingsCallsFor(plan, bridge)) {
         try {
-          await bridge.setClickSound(clickAfter(await bridge.clickSound(), plan.click));
+          await set();
         } catch (error) {
-          throw new Error(`the metronome's click was not changed: ${messageOf(error)}`);
-        }
-      }
-      if (plan.trackHeads !== null) {
-        try {
-          await bridge.setTrackHeads(trackHeadsAfter(await bridge.trackHeads(), plan.trackHeads));
-        } catch (error) {
-          throw new Error(`the track heads were not changed: ${messageOf(error)}`);
-        }
-      }
-      if (plan.theme !== null) {
-        try {
-          await bridge.setTheme(plan.theme);
-        } catch (error) {
-          throw new Error(`the theme was not changed: ${messageOf(error)}`);
+          throw new Error(`${notChanged}: ${messageOf(error)}`);
         }
       }
       showPlannedView(plan);

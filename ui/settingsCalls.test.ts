@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { settingsCallsFor, type SettingsBridge } from "./settingsCalls";
+import { appSettingsCallsFor, settingsCallsFor, type AppSettingsBridge, type SettingsBridge } from "./settingsCalls";
 import { project } from "./testing/rollFixture";
 import type { ViewPlan } from "./viewChange";
 
@@ -96,6 +96,65 @@ describe("the settings a view plan asks for", () => {
     const { bridge, set } = bridgeTellingWhatIsSet();
 
     settingsCallsFor({ ...NOTHING_ASKED, metronome: true }, bridge);
+
+    expect(set).toEqual([]);
+  });
+});
+
+function appBridgeTellingWhatIsSet() {
+  const set: string[] = [];
+  const bridge: AppSettingsBridge = {
+    clickSound: async () => ({ volume: 80, semitones: 2, lengthMs: 40 }),
+    setClickSound: async (sound) => void set.push(`click ${JSON.stringify(sound)}`),
+    trackHeads: async () => ({ pan: true, send: false, notesBehind: true }),
+    setTrackHeads: async (heads) => void set.push(`trackHeads ${JSON.stringify(heads)}`),
+    setTheme: async (theme) => void set.push(`theme ${theme}`),
+  };
+  return { bridge, set };
+}
+
+describe("the app-wide settings a view plan asks for", () => {
+  it("are none when the plan asks for none", () => {
+    expect(appSettingsCallsFor(NOTHING_ASKED, appBridgeTellingWhatIsSet().bridge)).toEqual([]);
+  });
+
+  it("are the click, the track heads and the theme, in that order, each with the words its failure starts with", () => {
+    const plan: ViewPlan = {
+      ...NOTHING_ASKED,
+      click: { volume: 50, semitones: null, lengthMs: null },
+      trackHeads: { pan: false, send: null, notesBehind: null },
+      theme: "dark",
+    };
+
+    expect(appSettingsCallsFor(plan, appBridgeTellingWhatIsSet().bridge).map((call) => call.notChanged)).toEqual([
+      "the metronome's click was not changed",
+      "the track heads were not changed",
+      "the theme was not changed",
+    ]);
+  });
+
+  it("change only the parts asked for, keeping the rest as they are now", async () => {
+    const { bridge, set } = appBridgeTellingWhatIsSet();
+    const plan: ViewPlan = {
+      ...NOTHING_ASKED,
+      click: { volume: 50, semitones: null, lengthMs: null },
+      trackHeads: { pan: false, send: null, notesBehind: null },
+      theme: "dark",
+    };
+
+    for (const call of appSettingsCallsFor(plan, bridge)) await call.set();
+
+    expect(set).toEqual([
+      'click {"volume":50,"semitones":2,"lengthMs":40}',
+      'trackHeads {"pan":false,"send":false,"notesBehind":true}',
+      "theme dark",
+    ]);
+  });
+
+  it("are only made when called, not when listed", () => {
+    const { bridge, set } = appBridgeTellingWhatIsSet();
+
+    appSettingsCallsFor({ ...NOTHING_ASKED, theme: "light" }, bridge);
 
     expect(set).toEqual([]);
   });

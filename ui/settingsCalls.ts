@@ -1,4 +1,6 @@
 import type { Bridge, ProjectView } from "./bridge";
+import { clickAfter } from "./settings/click";
+import { trackHeadsAfter } from "./trackHeads";
 import type { ViewPlan } from "./viewChange";
 
 type SettingsCall = () => Promise<ProjectView>;
@@ -19,5 +21,23 @@ export function settingsCallsFor(plan: ViewPlan, bridge: SettingsBridge): Settin
     ...whenAsked(plan.soundMenus, (shown) => bridge.setSoundMenus(shown)),
     ...whenAsked(plan.gridTicks, (ticks) => bridge.setGrid(ticks)),
     ...plan.settings.map(({ trackId, setting }) => () => bridge.setTrackSetting(trackId, setting)),
+  ];
+}
+
+export interface AppSettingCall {
+  notChanged: string;
+  set: () => Promise<void>;
+}
+
+export type AppSettingsBridge = Pick<Bridge, "clickSound" | "setClickSound" | "trackHeads" | "setTrackHeads" | "setTheme">;
+
+const appSettingWhenAsked = <T>(value: T | null, notChanged: string, set: (value: T) => Promise<void>): AppSettingCall[] =>
+  value === null ? [] : [{ notChanged, set: () => set(value) }];
+
+export function appSettingsCallsFor(plan: ViewPlan, bridge: AppSettingsBridge): AppSettingCall[] {
+  return [
+    ...appSettingWhenAsked(plan.click, "the metronome's click was not changed", async (click) => bridge.setClickSound(clickAfter(await bridge.clickSound(), click))),
+    ...appSettingWhenAsked(plan.trackHeads, "the track heads were not changed", async (heads) => bridge.setTrackHeads(trackHeadsAfter(await bridge.trackHeads(), heads))),
+    ...appSettingWhenAsked(plan.theme, "the theme was not changed", (theme) => bridge.setTheme(theme)),
   ];
 }

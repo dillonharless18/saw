@@ -10,6 +10,7 @@ import { clipsWhileMoving } from "./clipMove";
 import { clipsWhileResizing } from "./clipResize";
 import { clipsWhileLooping, loopRoom, repeatNotice, repeatNoticeAt, repeatsOf } from "./clipLoop";
 import { cursorAt } from "./cursor";
+import { useThemeVersion } from "./useThemeVersion";
 import { showsFirstStep } from "./firstStep";
 import { FirstStepHint } from "./FirstStepHint";
 import { dragEffect, gestureOutcome, isEmptyGridGesture, pressOutcome, type Drag, type DragEffect, type PressOutcome } from "./editing";
@@ -143,7 +144,7 @@ export function PianoRoll({
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const [themeVersion, setThemeVersion] = useState(0);
+  const themeVersion = useThemeVersion();
   const [drag, setDrag] = useState<Drag | null>(null);
   const [cycleDrag, setCycleDrag] = useState<TickRange | null>(null);
   const cycle = cycleDrag ?? project.cycleRange;
@@ -191,14 +192,6 @@ export function PianoRoll({
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const query = window.matchMedia?.("(prefers-color-scheme: dark)");
-    if (!query) return;
-    const onChange = () => setThemeVersion((v) => v + 1);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
   }, []);
 
   useEffect(() => {

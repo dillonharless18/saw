@@ -135,6 +135,12 @@ impl EffectHelpers {
         chain.effects.iter_mut().zip(effects_of(project, track)).fold(true, |taken, (kept, wanted)| given_the_state(kept, wanted, starting) && taken)
     }
 
+    pub fn already_running(&mut self, track: TrackId, effects: &[PluginRef]) -> bool {
+        self.chains.iter_mut().find(|chain| chain.track == track).is_some_and(|chain| {
+            !chain.latency_changed && chain.effects.iter().map(|kept| &kept.plugin).eq(effects) && !chain.effects.iter_mut().any(KeptEffect::is_down)
+        })
+    }
+
     pub fn is_down(&mut self, track: TrackId) -> bool {
         self.chains.iter_mut().filter(|chain| chain.track == track).flat_map(|chain| &mut chain.effects).any(KeptEffect::is_down)
     }

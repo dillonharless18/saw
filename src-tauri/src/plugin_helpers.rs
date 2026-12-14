@@ -244,7 +244,7 @@ impl PluginHelpers {
             if let Some(place) = self.pending.iter().position(|pending| *pending == wanted) {
                 self.pending.remove(place);
             }
-            if !wanted.is_still_wanted_by(project) {
+            if !wanted.is_still_wanted_by(project) || self.already_running(&wanted) {
                 continue;
             }
             match begun {
@@ -253,6 +253,15 @@ impl PluginHelpers {
                 }
                 Begun::Effects(track, begun) => self.effects.kept_chain(track, begun, engine),
             }
+        }
+    }
+
+    fn already_running(&mut self, wanted: &Wanted) -> bool {
+        match wanted {
+            Wanted::Instrument(track, plugin) => {
+                self.kept.iter_mut().find(|kept| kept.track == *track).is_some_and(|kept| !kept.reported_changed && kept.helper.plugin == *plugin && !kept.helper.is_down())
+            }
+            Wanted::Effects(track, effects) => self.effects.already_running(*track, effects),
         }
     }
 
@@ -266,6 +275,7 @@ impl PluginHelpers {
     }
 
     pub fn planned_restart(&mut self, project: &Project, track: TrackId) -> Starts {
+        self.pending.retain(|pending| pending.track() != track);
         let effects_down = self.effects.is_down(track);
         let starting = self.start.starting();
         let instrument = plugin_of(project, track).is_some() && (self.instrument_is_down(track) || !effects_down);

@@ -14,6 +14,12 @@ pub enum Wanted {
 }
 
 impl Wanted {
+    pub fn track(&self) -> TrackId {
+        match self {
+            Wanted::Instrument(track, _) | Wanted::Effects(track, _) => *track,
+        }
+    }
+
     pub fn is_still_wanted_by(&self, project: &Project) -> bool {
         match self {
             Wanted::Instrument(track, plugin) => plugin_of(project, *track) == Some(plugin),
@@ -78,7 +84,7 @@ impl Starts {
 }
 
 #[must_use = "what started is handed over under the locks"]
-pub struct Started(pub Vec<Begun>);
+pub struct Started(pub(crate) Vec<Begun>);
 
 #[cfg(test)]
 mod tests {

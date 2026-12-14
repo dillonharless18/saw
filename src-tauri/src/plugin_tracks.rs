@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use saw_core::TrackId;
+use saw_core::{Project, TrackId};
 use saw_plugin_host::{Deadline, Found, Pressed};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -115,11 +115,14 @@ fn start_found(state: &AppState) -> Result<(), String> {
     started_then_handed_over(state, |plugins, project| plugins.planned_found(project, &found))
 }
 
-fn started_then_handed_over(state: &AppState, planned: impl FnOnce(&mut PluginHelpers, &saw_core::Project) -> Starts) -> Result<(), String> {
+fn started_then_handed_over(state: &AppState, planned: impl FnOnce(&mut PluginHelpers, &Project) -> Starts) -> Result<(), String> {
     let starts = {
         let session = lock(&state.session, "session")?;
         planned(&mut *lock(&state.plugins, "plugins")?, session.project())
     };
+    if starts.is_empty() {
+        return Ok(());
+    }
     handed_over(state, starts.started()).map(drop)
 }
 
@@ -428,7 +431,7 @@ mod tests {
         });
     }
 
-    fn the_engine_is_free_while_the_plugin_starts(state: &AppState, stand_in: &StandIn, starts: impl FnOnce(&AppState) -> Result<(), String> + Send) {
+    fn the_locks_are_free_while_the_plugin_starts(state: &AppState, stand_in: &StandIn, starts: impl FnOnce(&AppState) -> Result<(), String> + Send) {
         while_the_plugin_starts(state, stand_in, starts, |state| {
             assert!(state.engine.try_lock().is_ok(), "the engine is free while the plugin starts");
             assert!(state.session.try_lock().is_ok(), "the session is free while the plugin starts");
@@ -441,14 +444,14 @@ mod tests {
     }
 
     #[test]
-    fn the_engine_that_play_and_stop_take_is_free_while_an_edit_starts_a_plugin() {
+    fn the_locks_are_free_while_an_edit_starts_a_plugin() {
         let (project, track) = a_project_with_a_track();
         let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
         let stand_in = a_helper_that_never_loads("edit");
         hanging(&stand_in);
         helpers_starting(&state, &stand_in);
 
-        the_engine_is_free_while_the_plugin_starts(&state, &stand_in, |state| {
+        the_locks_are_free_while_the_plugin_starts(&state, &stand_in, |state| {
             crate::change(state, |session| session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(dls_plugin()) }])).map(|_| ())
         });
 
@@ -456,14 +459,14 @@ mod tests {
     }
 
     #[test]
-    fn the_engine_that_play_and_stop_take_is_free_while_an_opened_project_starts_its_plugins() {
+    fn the_locks_are_free_while_an_opened_project_starts_its_plugins() {
         let (state, _processor) = app_state_on_an_engine(Session::new(Project::new(120.0, TimeSignature::new(4, 4))), RATE);
         let (opened, track) = a_project_playing_the_plugin();
         let stand_in = a_helper_that_never_loads("open");
         hanging(&stand_in);
         helpers_starting(&state, &stand_in);
 
-        the_engine_is_free_while_the_plugin_starts(&state, &stand_in, |state| {
+        the_locks_are_free_while_the_plugin_starts(&state, &stand_in, |state| {
             crate::replace_session(state, Session::new(opened), None, saw_engine::AudioPool::new(RATE)).map(|_| ())
         });
 
@@ -471,20 +474,20 @@ mod tests {
     }
 
     #[test]
-    fn the_engine_that_play_and_stop_take_is_free_while_a_plugin_restarts() {
+    fn the_locks_are_free_while_a_plugin_restarts() {
         let (project, track) = a_project_playing_the_plugin();
         let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
         let stand_in = a_helper_that_never_loads("restart");
         hanging(&stand_in);
         helpers_starting(&state, &stand_in);
 
-        the_engine_is_free_while_the_plugin_starts(&state, &stand_in, |state| restarted(state, track));
+        the_locks_are_free_while_the_plugin_starts(&state, &stand_in, |state| restarted(state, track));
 
         the_track_is_missing_once_given_up_on(&state, track);
     }
 
     #[test]
-    fn the_engine_that_play_and_stop_take_is_free_while_a_scan_starts_the_plugins_it_found() {
+    fn the_locks_are_free_while_a_scan_starts_the_plugins_it_found() {
         let (project, track) = a_project_playing_the_plugin();
         let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
         let stand_in = a_helper_that_never_loads("scan");
@@ -494,7 +497,7 @@ mod tests {
         *state.scan.lock().unwrap() = crate::testing::scan_that_found(vec![dls()]);
         hanging(&stand_in);
 
-        the_engine_is_free_while_the_plugin_starts(&state, &stand_in, start_found);
+        the_locks_are_free_while_the_plugin_starts(&state, &stand_in, start_found);
 
         the_track_is_missing_once_given_up_on(&state, track);
     }
@@ -532,7 +535,9 @@ mod tests {
             &stand_in,
             |state| crate::change(state, |session| session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(dls_plugin()) }])).map(|_| ()),
             |state| {
+                let asked = std::time::Instant::now();
                 let edited = crate::change(state, |session| session.edit(vec![Command::SetTempo { bpm: 90.0 }])).expect("the edit answers");
+                assert!(asked.elapsed() < A_PLUGIN_STARTS_WITHIN / 2, "the edit did not wait on a start of its own");
                 assert_eq!(edited.project.tempo_bpm, 90.0);
             },
         );

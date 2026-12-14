@@ -19,14 +19,16 @@ wait on any of this.
   what the session should sound like, the project or the proposal being
   auditioned over it, and it takes effect from the next audio block.
 - The locks are taken in one order: the session, then where the project
-  is saved, then the engine. `replace_session` (new, demo, open, reopen at launch) takes
-  all three before it changes the session, so a failed lock never leaves
-  a project half replaced; the one exception is the plugin helpers,
-  which it starts before it takes the engine (see below).
+  is saved, then the plugin helpers, then the engine. `replace_session`
+  (new, demo, open, reopen at launch) takes all four before it changes
+  the session, so a failed lock never leaves a project half replaced; the
+  one exception is the plugin helpers' plan, made before it takes the
+  engine, and their start, made after it lets every lock go (see below).
 - The audio pool's lock (`audio`, the session's `AudioPool`) is taken last.
   `replace_session` takes it after the voice's, with the others, before it
   changes anything, and puts in the pool the opened project's audio was
-  decoded into, with no lock held, before it began. `play_session` takes it
+  decoded into, with no lock held, before it began. `play_session`, and
+  the hand-over after a plugin start, take it
   under the session only to clone the pool out, and lets it go before it
   takes the engine. `audio_peaks` (clips 53) holds the session alone to
   find the file it was asked for, lets it go, then holds the pool's lock
@@ -130,9 +132,13 @@ wait on any of this.
   one step; the start and the hand-over follow with none held. If one of
   those later locks is poisoned, the helpers have moved to the new
   project and the session has not; that follows only a panic, when every
-  engine command fails anyway. So does a start whose hand-over meets a
-  poisoned lock: it stays pending, and its track is not started again
-  until Restart. A plain command runs on the main thread, so an edit made
+  engine command fails anyway. So does a start whose plan or hand-over
+  meets a poisoned lock: it stays pending, and that plugin is not started
+  again on its track until Restart, which forgets the track's pending
+  starts. A start that hands over a plugin already running there, with
+  the same state, is dropped and the running one kept, so a slow start
+  never closes a newer helper's window. A path that finds its start
+  already pending returns before that helper is up. A plain command runs on the main thread, so an edit made
   in the window that starts a plugin still holds the main thread for its
   own start, though no lock.
 - The quit's two small states, whether macOS waits for a reply

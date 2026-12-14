@@ -672,6 +672,12 @@ enum Command {
     TakeEffectsOff(u32),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sent {
+    Taken,
+    Dropped,
+}
+
 fn still_plays_as_asked(asked_to_play: bool, last_play_sent: PlayNumber, ran_to_the_end: PlayNumber) -> bool {
     asked_to_play && ran_to_the_end != last_play_sent
 }
@@ -813,9 +819,9 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
 }
 
 impl EngineHandle {
-    pub fn play(&mut self) {
+    pub fn play(&mut self) -> Sent {
         let play = self.ask_to_play();
-        self.send(Command::Play(play));
+        self.send(Command::Play(play))
     }
 
     fn ask_to_play(&mut self) -> PlayNumber {
@@ -824,9 +830,9 @@ impl EngineHandle {
         self.last_play_sent
     }
 
-    pub fn stop(&mut self) {
+    pub fn stop(&mut self) -> Sent {
         self.asked_to_play = false;
-        self.send(Command::Stop);
+        self.send(Command::Stop)
     }
 
     pub fn record(&mut self, track: TrackId) -> PlayNumber {
@@ -845,12 +851,8 @@ impl EngineHandle {
         self.plays_as_asked() && self.last_play_sent == take
     }
 
-    pub fn toggle(&mut self) {
-        if self.plays_as_asked() {
-            self.stop();
-        } else {
-            self.play();
-        }
+    pub fn toggle(&mut self) -> Sent {
+        if self.plays_as_asked() { self.stop() } else { self.play() }
     }
 
     fn plays_as_asked(&self) -> bool {
@@ -932,9 +934,12 @@ impl EngineHandle {
         self.published.meters.take()
     }
 
-    fn send(&mut self, command: Command) {
+    fn send(&mut self, command: Command) -> Sent {
         self.free_what_the_audio_thread_handed_back();
-        let _dropped_if_the_audio_thread_has_stalled = self.commands.push(command);
+        match self.commands.push(command) {
+            Ok(()) => Sent::Taken,
+            Err(_dropped_while_the_audio_thread_stalls) => Sent::Dropped,
+        }
     }
 
     pub fn free_what_the_audio_thread_handed_back(&mut self) {

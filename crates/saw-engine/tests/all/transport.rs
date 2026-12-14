@@ -1,5 +1,5 @@
 use saw_core::{Clip, GlideTime, Note, Position, Project, Sound, TimeSignature, TrackSetting};
-use saw_engine::{AudioProcessor, Sequence, create_engine};
+use saw_engine::{AudioProcessor, Sent, Sequence, create_engine};
 
 const SAMPLE_RATE: u32 = 48_000;
 const CHANNELS: usize = 2;
@@ -1412,4 +1412,25 @@ fn an_edit_landing_on_the_start_of_a_bass_note_that_overlaps_an_earlier_one_stri
     assert!(peak(&touching) > CLEARLY_HEARD, "A2 is heard ({})", peak(&touching));
     let apart = furthest_apart(&heard, &touching);
     assert!(apart < THE_SAME, "A2 is struck at its own pitch from the first sample, with no glide ({apart} apart)");
+}
+
+const MORE_COMMANDS_THAN_THE_QUEUE_HOLDS: usize = 300;
+
+#[test]
+fn a_press_of_play_says_the_audio_thread_took_it() {
+    let (mut handle, mut processor) = engine_with(&sustained_a4());
+
+    assert_eq!(handle.toggle(), Sent::Taken);
+    render_interleaved(&mut processor, ONE_MS);
+    assert_eq!(handle.toggle(), Sent::Taken);
+}
+
+#[test]
+fn a_press_of_play_says_it_was_dropped_once_the_audio_thread_has_stopped_taking_commands() {
+    let (mut handle, _never_runs) = engine_with(&sustained_a4());
+    for _ in 0..MORE_COMMANDS_THAN_THE_QUEUE_HOLDS {
+        handle.seek(0);
+    }
+
+    assert_eq!(handle.toggle(), Sent::Dropped);
 }

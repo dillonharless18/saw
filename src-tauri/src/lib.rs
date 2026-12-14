@@ -7,7 +7,7 @@ use saw_core::{
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, Which, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
-use saw_engine::{AudioPool, DefaultMic, EngineHandle, Keyboards, KeysShowing, Sequence, audio_regions};
+use saw_engine::{AudioPool, DefaultMic, EngineHandle, Keyboards, KeysShowing, Sent, Sequence, audio_regions};
 use security_framework::passwords::{get_generic_password, set_generic_password};
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuEvent};
@@ -1085,8 +1085,18 @@ fn lock<'a, T>(mutex: &'a Mutex<T>, name: &str) -> Result<MutexGuard<'a, T>, Str
 
 #[tauri::command]
 fn toggle_playback(state: tauri::State<'_, AppState>) -> Result<(), String> {
-    lock(&state.engine, "engine")?.toggle();
-    Ok(())
+    let toggled = toggled(lock(&state.engine, "engine")?.toggle());
+    if let Err(words) = &toggled {
+        eprintln!("{words}");
+    }
+    toggled
+}
+
+fn toggled(sent: Sent) -> Result<(), String> {
+    match sent {
+        Sent::Taken => Ok(()),
+        Sent::Dropped => Err("play or stop was dropped: the sound output has taken no commands for a while, so it may have stopped".to_string()),
+    }
 }
 
 #[tauri::command]
@@ -2891,6 +2901,15 @@ mod tests {
             buffer_size: "512".to_string(),
         };
         assert_eq!(output_words(&info), "audio output: MacBook Pro Speakers @ 48000 Hz, 2 ch, buffer 512");
+    }
+
+    #[test]
+    fn a_press_of_play_the_sound_output_never_took_is_named_in_the_log() {
+        assert_eq!(toggled(Sent::Taken), Ok(()));
+        assert_eq!(
+            toggled(Sent::Dropped),
+            Err("play or stop was dropped: the sound output has taken no commands for a while, so it may have stopped".to_string())
+        );
     }
 
     #[test]

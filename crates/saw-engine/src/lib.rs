@@ -112,6 +112,7 @@ use effect_chain::{EffectChain, MOST_FRAMES_A_RUN, WorkedAhead};
 use frame_curve::FrameCurve;
 use gains::Gains;
 use heartbeat::Heartbeat;
+pub use heartbeat::STALLED_AFTER;
 use instrument::PlayedThrough;
 use master::MasterBus;
 use meters::{Meters, PeaksSoFar};
@@ -977,6 +978,10 @@ impl EngineHandle {
         let heartbeat = self.heartbeat_felt_at(now);
         let queued = self.commands.push(command).is_ok();
         sent_when(queued, heartbeat.has_stalled(now))
+    }
+
+    pub fn sound_stopped_at(&mut self, now: Instant) -> bool {
+        self.heartbeat_felt_at(now).has_stalled(now)
     }
 
     fn heartbeat_felt_at(&mut self, now: Instant) -> Heartbeat {

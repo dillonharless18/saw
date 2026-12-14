@@ -84,6 +84,7 @@ import { aTakeIsUnderway, PlayControls } from "./PlayControls";
 import { ToolbarKey } from "./ToolbarKey";
 import { ToolbarSlot, ToolbarZone } from "./ToolbarZone";
 import { ToolbarSwitch, type SwitchWords } from "./ToolbarSwitch";
+import { noticeWhenTheSound } from "./soundStopped";
 import { MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES, VOICE_NOTICES, forgetHeadphonesTold, headphonesTold, rememberHeadphonesTold } from "./voiceNotices";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
@@ -716,6 +717,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   useEffect(() => bridge.onTransport(setTransport), [bridge]);
 
   useEffect(() => bridge.onLevels(setLevels), [bridge]);
+
+  useEffect(() => bridge.onSoundStopped((stopped) => setNotice(noticeWhenTheSound(stopped))), [bridge]);
 
   useEffect(() => {
     bridge.trackShowing(shownTrack).catch((error) => console.error("could not tell the keyboard which track shows:", error));

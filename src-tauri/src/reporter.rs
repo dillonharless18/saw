@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use saw_engine::{EngineHandle, TrackLevel};
 use serde::Serialize;
@@ -14,12 +14,18 @@ struct Report {
     tick: u64,
     transport: TransportView,
     heard: Vec<TrackLevel>,
+    sound_stopped: bool,
 }
 
 fn report_once(engine: &Mutex<EngineHandle>) -> Option<Report> {
     let mut engine = engine.lock().ok()?;
     engine.free_what_the_audio_thread_handed_back();
-    Some(Report { tick: engine.playhead_tick(), transport: TransportView::of(&engine), heard: engine.take_levels() })
+    Some(Report {
+        tick: engine.playhead_tick(),
+        transport: TransportView::of(&engine),
+        heard: engine.take_levels(),
+        sound_stopped: engine.sound_stopped_at(Instant::now()),
+    })
 }
 
 pub(crate) fn spawn_engine_reporter(app: AppHandle, engine: Arc<Mutex<EngineHandle>>) {
@@ -28,6 +34,7 @@ pub(crate) fn spawn_engine_reporter(app: AppHandle, engine: Arc<Mutex<EngineHand
         let mut playhead = LastSent::default();
         let mut transport = LastSent::default();
         let mut levels_sent = LastSent::default();
+        let mut sound_stopped = LastSent::default();
         let mut levels = MeterHold::default();
         loop {
             thread::sleep(REPORT_INTERVAL);
@@ -38,6 +45,7 @@ pub(crate) fn spawn_engine_reporter(app: AppHandle, engine: Arc<Mutex<EngineHand
             emit_if_changed(&app, TRANSPORT_EVENT, &mut transport, report.transport);
             emit_if_changed(&app, PLAYHEAD_EVENT, &mut playhead, report.tick);
             emit_if_changed(&app, LEVELS_EVENT, &mut levels_sent, levels.view());
+            emit_if_changed(&app, SOUND_STOPPED_EVENT, &mut sound_stopped, report.sound_stopped);
         }
     });
 }
@@ -51,6 +59,7 @@ fn emit_if_changed<T: PartialEq + Clone + Serialize>(app: &AppHandle, event: &st
 const PLAYHEAD_EVENT: &str = "playhead";
 const TRANSPORT_EVENT: &str = "transport";
 const LEVELS_EVENT: &str = "levels";
+const SOUND_STOPPED_EVENT: &str = "sound-stopped";
 
 #[derive(Serialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -124,5 +133,16 @@ mod tests {
         assert_eq!(TRANSPORT_EVENT, "transport");
         assert_eq!(page_json(recording), serde_json::json!({ "playing": true, "recording": true, "countInBeat": null }));
         assert_eq!(page_json(counting_in(3)), serde_json::json!({ "playing": false, "recording": false, "countInBeat": 3 }));
+    }
+
+    #[test]
+    fn whether_the_sound_has_stopped_is_sent_to_the_page_once_at_first_and_then_only_when_it_changes() {
+        let mut sound_stopped = LastSent::default();
+        assert!(sound_stopped.changed_to(false), "the page hears that the sound plays");
+        assert!(!sound_stopped.changed_to(false));
+        assert!(sound_stopped.changed_to(true));
+        assert!(!sound_stopped.changed_to(true));
+        assert!(sound_stopped.changed_to(false), "the stream ran again");
+        assert_eq!(SOUND_STOPPED_EVENT, "sound-stopped");
     }
 }

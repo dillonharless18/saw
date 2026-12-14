@@ -1827,6 +1827,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     onLevels: listenedBy<readonly LevelView[]>((emit) => {
       fake.emitLevels = emit;
     }),
+    emitSoundStopped: (_stopped: boolean) => {},
+    onSoundStopped: listenedBy<boolean>((emit) => {
+      fake.emitSoundStopped = emit;
+    }),
     emitTransport: (_transport: TransportView) => {},
     onTransport: listenedBy<TransportView>((emit) => {
       fake.emitTransport = emit;

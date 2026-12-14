@@ -1,5 +1,7 @@
+use std::time::Instant;
+
 use saw_core::{Clip, GlideTime, Note, Position, Project, Sound, TimeSignature, TrackSetting};
-use saw_engine::{AudioProcessor, COMMAND_QUEUE_CAPACITY, Sent, Sequence, create_engine};
+use saw_engine::{AudioProcessor, COMMAND_QUEUE_CAPACITY, STALLED_AFTER, Sent, Sequence, create_engine};
 
 const SAMPLE_RATE: u32 = 48_000;
 const CHANNELS: usize = 2;
@@ -1431,4 +1433,24 @@ fn a_press_of_play_says_the_audio_thread_stalled_once_its_queue_is_full() {
     }
 
     assert_eq!(handle.toggle(), Sent::Stalled);
+}
+
+#[test]
+fn the_sound_has_not_stopped_while_the_audio_thread_runs() {
+    let (mut handle, mut processor) = engine_with(&sustained_a4());
+    let now = Instant::now();
+    assert!(!handle.sound_stopped_at(now));
+
+    render_interleaved(&mut processor, ONE_MS);
+
+    assert!(!handle.sound_stopped_at(now + STALLED_AFTER));
+}
+
+#[test]
+fn the_sound_has_stopped_once_the_audio_thread_has_not_run_for_the_stall_time() {
+    let (mut handle, _never_runs) = engine_with(&sustained_a4());
+    let now = Instant::now();
+
+    assert!(!handle.sound_stopped_at(now));
+    assert!(handle.sound_stopped_at(now + STALLED_AFTER));
 }

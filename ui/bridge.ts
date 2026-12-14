@@ -805,6 +805,7 @@ export interface Bridge {
   onPlayhead(callback: (tick: Tick) => void): Unsubscribe;
   onTransport(callback: (transport: TransportView) => void): Unsubscribe;
   onLevels(callback: (levels: readonly LevelView[]) => void): Unsubscribe;
+  onSoundStopped(callback: (stopped: boolean) => void): Unsubscribe;
   onRecorded(callback: (recorded: RecordedView) => void): Unsubscribe;
   onLiveNotes(callback: (live: LiveNotesView) => void): Unsubscribe;
   onMicRefused(callback: () => void): Unsubscribe;
@@ -981,6 +982,7 @@ export const tauriBridge: Bridge = {
   onPlayhead: (callback) => subscribe<Tick>("playhead", callback),
   onTransport: (callback) => subscribe<TransportView>("transport", callback),
   onLevels: (callback) => subscribe<readonly LevelView[]>("levels", callback),
+  onSoundStopped: (callback) => subscribe<boolean>("sound-stopped", callback),
   onRecorded: (callback) => subscribe<RecordedView>("recorded", callback),
   onLiveNotes: (callback) => subscribe<LiveNotesView>("live-notes", callback),
   onMicRefused: (callback) => subscribe("mic-refused", () => callback()),

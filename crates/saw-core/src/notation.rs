@@ -242,6 +242,10 @@ fn heard_through(effects: &[PluginRef]) -> Option<String> {
     }
 }
 
+fn plays_the_plugin(plugin: &PluginRef) -> String {
+    format!("plays the plugin {} in place of its built-in sound", quoted_name(&plugin.id))
+}
+
 fn sound_settings_said(track: &Track) -> Option<String> {
     let sound = track.sound()?;
     let tweaked = track.settings_tweaked?;
@@ -253,7 +257,7 @@ fn sound_settings_said(track: &Track) -> Option<String> {
 
 fn how_it_plays(track: &Track) -> [Option<String>; 4] {
     [
-        track.instrument.as_ref().map(|plugin| format!("plays the plugin {} in place of its built-in sound", quoted_name(&plugin.id))),
+        track.instrument.as_ref().map(plays_the_plugin),
         sound_settings_said(track),
         heard_through(&track.effects),
         track.sound().is_some_and(Sound::plays_one_note_at_a_time).then(|| format!("glide {} ms", track.glide_time.ms())),

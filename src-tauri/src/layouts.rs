@@ -4,12 +4,10 @@ use tauri::menu::{IsMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, 
 use tauri::{AppHandle, Emitter, Manager, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
-use crate::menus;
+use crate::menus::{self, VIEW_MENU_POSITION_AFTER_EDIT, VIEW_MENU_TITLE};
 use crate::settings::{SettingChange, keep_setting, settings_file, settings_in};
 use crate::{AppState, ProjectView, lock, with_the_switch_of};
 
-const VIEW_MENU_TITLE: &str = "View";
-const VIEW_MENU_POSITION_AFTER_EDIT: usize = 3;
 const SUBMENU_ID: &str = "layouts";
 const SUBMENU_TEXT: &str = "Layouts";
 const SAVE_AS_ID: &str = "layoutSaveAs";

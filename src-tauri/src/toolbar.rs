@@ -3,12 +3,11 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Wry};
 
 use crate::layouts::kept_as_last_used;
-use crate::{AppState, ProjectView, lock, menus};
+use crate::menus::{self, VIEW_MENU_POSITION_AFTER_EDIT, VIEW_MENU_TITLE};
+use crate::{AppState, ProjectView, lock};
 
 pub(crate) const MENU_ID: &str = "customizeToolbar";
 const MENU_TEXT: &str = "Customize Toolbar\u{2026}";
-const VIEW_MENU_TITLE: &str = "View";
-const VIEW_MENU_POSITION_AFTER_EDIT: usize = 3;
 const OPEN_CUSTOMIZE_TOOLBAR: &str = "open-customize-toolbar";
 
 pub(crate) fn add_customize_toolbar_item(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {

@@ -4,11 +4,10 @@ use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
 use crate::layouts::kept_as_last_used;
-use crate::{AppState, ProjectView, lock, menus};
+use crate::menus::{self, VIEW_MENU_POSITION_AFTER_EDIT, VIEW_MENU_TITLE};
+use crate::{AppState, ProjectView, lock};
 
 const TRACK_HEAD_CHOSEN: &str = "track-head-chosen";
-const VIEW_MENU_TITLE: &str = "View";
-const VIEW_MENU_POSITION_AFTER_EDIT: usize = 3;
 const SUBMENU_ID: &str = "trackHeads";
 const SUBMENU_TEXT: &str = "Track Heads";
 

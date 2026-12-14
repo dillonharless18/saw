@@ -1442,18 +1442,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   return (
     <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <header
-        inert={dialogIsUp}
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          gap: 12,
-          padding: "10px 16px",
-          background: "var(--surface)",
-          borderBottom: "1px solid var(--divider)",
-        }}
-      >
+      <header className="toolbar" inert={dialogIsUp}>
         <PlayControls transport={transport} countIn={countsIn(whole)} onToggle={toggle} onRecord={record} />
         {whole && (
           <>

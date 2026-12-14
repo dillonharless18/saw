@@ -134,6 +134,16 @@ button.primary {
   font-size: 12px;
 }
 
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--divider);
+}
+
 button.quiet {
   background: none;
   border-color: transparent;

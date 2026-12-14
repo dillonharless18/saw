@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use saw_core::{Command, FrameClock, PADS, Project, Sound, TimeSignature, TrackSetting};
+use saw_core::{ClickSound, Command, FrameClock, PADS, Project, Sound, TimeSignature, TrackSetting};
 
 use crate::each_track_on_its_own_strip::{ROUNDING, SAMPLE_RATE, apart, peak, sequence_of, two_tracks};
 use crate::metronome::{Click, Count, frames_of_a_click};
@@ -34,7 +34,7 @@ const TIMES_STRUCK: usize = 16;
 const STRUCK_EVERY: usize = BEAT / 8;
 
 fn click_frames() -> usize {
-    frames_of_a_click(SAMPLE_RATE) as usize
+    frames_of_a_click(ClickSound::AS_BUILT, SAMPLE_RATE) as usize
 }
 
 struct Heard {
@@ -98,7 +98,7 @@ fn counts_passed(heard: &[Heard], counts: &HashSet<u64>) -> Vec<u64> {
 }
 
 fn a_click(count: Count) -> Vec<Stereo> {
-    Click::struck(count, SAMPLE_RATE).rung_for(click_frames()).into_iter().map(Stereo::centred).collect()
+    Click::struck(count, ClickSound::AS_BUILT, SAMPLE_RATE).rung_for(click_frames()).into_iter().map(Stereo::centred).collect()
 }
 
 fn click_at(heard: &[Heard], at: usize) -> Vec<Stereo> {

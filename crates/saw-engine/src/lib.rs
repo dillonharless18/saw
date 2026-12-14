@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use rtrb::{Consumer, Producer, RingBuffer};
 pub use saw_core::{Cycling, Metronome};
-use saw_core::{Automated, FrameClock, GlideTime, Pad, Project, Sound, SoundSettings, TimeSignature, TimelineNote, TrackId};
+use saw_core::{Automated, ClickSound, FrameClock, GlideTime, Pad, Project, Sound, SoundSettings, TimeSignature, TimelineNote, TrackId};
 
 mod audio_clips;
 mod by_tick;
@@ -1102,7 +1102,7 @@ impl AudioProcessor {
 
     fn next_click(&mut self) -> f32 {
         let count = self.next_count();
-        let (click, sample) = self.click.struck_on(count, self.sample_rate).next();
+        let (click, sample) = self.click.struck_on(count, ClickSound::AS_BUILT, self.sample_rate).next();
         self.click = click;
         sample
     }

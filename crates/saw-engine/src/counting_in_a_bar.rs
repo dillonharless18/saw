@@ -1,4 +1,4 @@
-use saw_core::{Clip, FrameClock, Note, Project, Sound, TimeSignature, TrackId};
+use saw_core::{ClickSound, Clip, FrameClock, Note, Project, Sound, TimeSignature, TrackId};
 
 use crate::metronome::{Click, Count, frames_of_a_click};
 use crate::stereo::Stereo;
@@ -107,7 +107,7 @@ fn clicks_on(counts: usize, apart: usize, frames: usize) -> Vec<Stereo> {
     let mut heard = vec![Stereo::SILENCE; frames];
     for n in 0..counts {
         let count = if n == 0 { Count::Accented } else { Count::Plain };
-        let click = Click::struck(count, SAMPLE_RATE).rung_for(frames_of_a_click(SAMPLE_RATE) as usize);
+        let click = Click::struck(count, ClickSound::AS_BUILT, SAMPLE_RATE).rung_for(frames_of_a_click(ClickSound::AS_BUILT, SAMPLE_RATE) as usize);
         for (at, sample) in click.into_iter().enumerate() {
             heard[n * apart + at] = Stereo::centred(sample);
         }

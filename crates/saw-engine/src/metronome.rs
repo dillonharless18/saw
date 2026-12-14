@@ -1,6 +1,6 @@
 use std::f32::consts::TAU;
 
-use saw_core::{FrameClock, TimeSignature};
+use saw_core::{ClickSound, FrameClock, TimeSignature};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Count {
@@ -17,14 +17,13 @@ pub fn count_on(clock: FrameClock, meter: TimeSignature, frame: u64) -> Option<C
     Some(if count.is_multiple_of(u64::from(meter.beats_per_bar())) { Count::Accented } else { Count::Plain })
 }
 
-const CLICK_SECONDS: f32 = 0.03;
 const ACCENTED_HZ: f32 = 1_760.0;
 const PLAIN_HZ: f32 = 1_320.0;
 pub const ACCENTED_LEVEL: f32 = 0.5;
 pub const PLAIN_LEVEL: f32 = 0.35;
 
-pub fn frames_of_a_click(sample_rate: u32) -> u32 {
-    ((CLICK_SECONDS * sample_rate as f32).round() as u32).max(1)
+pub fn frames_of_a_click(sound: ClickSound, sample_rate: u32) -> u32 {
+    ((sound.seconds() * sample_rate as f32).round() as u32).max(1)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -39,17 +38,17 @@ pub struct Click {
 impl Click {
     pub const SILENT: Click = Click { phase: 0.0, step: 0.0, level: 0.0, frames_left: 0, length: 0 };
 
-    pub fn struck(count: Count, sample_rate: u32) -> Click {
+    pub fn struck(count: Count, sound: ClickSound, sample_rate: u32) -> Click {
         let (hz, level) = match count {
             Count::Accented => (ACCENTED_HZ, ACCENTED_LEVEL),
             Count::Plain => (PLAIN_HZ, PLAIN_LEVEL),
         };
-        let length = frames_of_a_click(sample_rate);
-        Click { phase: 0.0, step: TAU * hz / sample_rate as f32, level, frames_left: length, length }
+        let length = frames_of_a_click(sound, sample_rate);
+        Click { phase: 0.0, step: TAU * hz * sound.pitch_ratio() / sample_rate as f32, level: level * sound.level(), frames_left: length, length }
     }
 
-    pub fn struck_on(self, count: Option<Count>, sample_rate: u32) -> Click {
-        count.map_or(self, |count| Click::struck(count, sample_rate))
+    pub fn struck_on(self, count: Option<Count>, sound: ClickSound, sample_rate: u32) -> Click {
+        count.map_or(self, |count| Click::struck(count, sound, sample_rate))
     }
 
     pub fn next(self) -> (Click, f32) {
@@ -78,6 +77,7 @@ impl Click {
 mod tests {
     use super::*;
 
+    const AS_BUILT: ClickSound = ClickSound::AS_BUILT;
     const SAMPLE_RATE: u32 = 48_000;
     const AT_120_BPM: f64 = 120.0;
     const HALF_A_SECOND: u64 = SAMPLE_RATE as u64 / 2;
@@ -98,9 +98,9 @@ mod tests {
 
     #[test]
     fn a_click_lasts_30_ms_at_any_rate_and_never_less_than_a_frame() {
-        assert_eq!(frames_of_a_click(SAMPLE_RATE) as usize, CLICK_FRAMES);
-        assert_eq!(frames_of_a_click(CD_RATE), 1_323);
-        assert_eq!(frames_of_a_click(1), 1);
+        assert_eq!(frames_of_a_click(AS_BUILT, SAMPLE_RATE) as usize, CLICK_FRAMES);
+        assert_eq!(frames_of_a_click(AS_BUILT, CD_RATE), 1_323);
+        assert_eq!(frames_of_a_click(AS_BUILT, 1), 1);
     }
 
     #[test]
@@ -142,7 +142,7 @@ mod tests {
 
     #[test]
     fn a_click_sounds_from_its_first_frame_for_30_ms_and_is_then_silent() {
-        let samples = Click::struck(Count::Plain, SAMPLE_RATE).rung_for(2 * CLICK_FRAMES);
+        let samples = Click::struck(Count::Plain, AS_BUILT, SAMPLE_RATE).rung_for(2 * CLICK_FRAMES);
         assert_ne!(samples[0], 0.0);
         assert!(samples[..CLICK_FRAMES].iter().all(|s| *s != 0.0));
         assert!(samples[CLICK_FRAMES..].iter().all(|s| *s == 0.0));
@@ -151,23 +151,23 @@ mod tests {
 
     #[test]
     fn a_click_falls_away_to_nothing_with_no_step_at_its_end() {
-        let samples = Click::struck(Count::Accented, SAMPLE_RATE).rung_for(CLICK_FRAMES);
+        let samples = Click::struck(Count::Accented, AS_BUILT, SAMPLE_RATE).rung_for(CLICK_FRAMES);
         assert!(samples[CLICK_FRAMES - 1].abs() < BELOW_HEARING);
         assert!(peak(&samples) <= ACCENTED_LEVEL);
     }
 
     #[test]
     fn an_accented_click_is_louder_and_higher_than_a_plain_one() {
-        let accented = Click::struck(Count::Accented, SAMPLE_RATE).rung_for(CLICK_FRAMES);
-        let plain = Click::struck(Count::Plain, SAMPLE_RATE).rung_for(CLICK_FRAMES);
+        let accented = Click::struck(Count::Accented, AS_BUILT, SAMPLE_RATE).rung_for(CLICK_FRAMES);
+        let plain = Click::struck(Count::Plain, AS_BUILT, SAMPLE_RATE).rung_for(CLICK_FRAMES);
         assert!(peak(&accented) > peak(&plain));
         assert!(crossings(&accented) > crossings(&plain));
     }
 
     #[test]
     fn a_click_is_struck_afresh_on_a_count_and_rings_on_where_there_is_none() {
-        let ringing = Click::struck(Count::Plain, SAMPLE_RATE).next().0;
-        assert_eq!(ringing.struck_on(None, SAMPLE_RATE), ringing);
-        assert_eq!(ringing.struck_on(Some(Count::Accented), SAMPLE_RATE), Click::struck(Count::Accented, SAMPLE_RATE));
+        let ringing = Click::struck(Count::Plain, AS_BUILT, SAMPLE_RATE).next().0;
+        assert_eq!(ringing.struck_on(None, AS_BUILT, SAMPLE_RATE), ringing);
+        assert_eq!(ringing.struck_on(Some(Count::Accented), AS_BUILT, SAMPLE_RATE), Click::struck(Count::Accented, AS_BUILT, SAMPLE_RATE));
     }
 }

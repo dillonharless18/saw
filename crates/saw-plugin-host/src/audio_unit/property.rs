@@ -2,7 +2,7 @@ use std::ffi::c_void;
 use std::mem::size_of;
 use std::ptr::NonNull;
 
-use objc2_audio_toolbox::{AudioUnit, AudioUnitElement, AudioUnitGetProperty, AudioUnitPropertyID, AudioUnitScope, kAudioUnitScope_Global};
+use objc2_audio_toolbox::{AudioUnit, AudioUnitElement, AudioUnitGetProperty, AudioUnitPropertyID, AudioUnitScope, AudioUnitSetProperty, kAudioUnitScope_Global};
 
 pub type OsStatus = i32;
 
@@ -20,4 +20,8 @@ pub fn read_in<T>(unit: AudioUnit, id: AudioUnitPropertyID, scope: AudioUnitScop
 
 pub fn read<T>(unit: AudioUnit, id: AudioUnitPropertyID, value: &mut T) -> OsStatus {
     read_in(unit, id, kAudioUnitScope_Global, FIRST_ELEMENT, value)
+}
+
+pub fn write<T>(unit: AudioUnit, id: AudioUnitPropertyID, scope: AudioUnitScope, value: &T) -> OsStatus {
+    unsafe { AudioUnitSetProperty(unit, id, scope, FIRST_ELEMENT, (value as *const T).cast::<c_void>(), size_of_u32::<T>()) }
 }

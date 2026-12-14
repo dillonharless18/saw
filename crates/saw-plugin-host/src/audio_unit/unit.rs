@@ -31,7 +31,7 @@ use super::instance::Instance;
 use super::listening::turned;
 use super::parameters::parameters;
 use super::presets::{factory_presets, picked, present_preset};
-use super::property::read;
+use super::property::{read, write};
 use crate::found::PluginKind;
 use crate::plugin::{Alongside, Frame, NoteAt, Parameter, Plugin, Preset, Refused, Setup, preset_numbered};
 use crate::steps::Edit;
@@ -153,6 +153,15 @@ fn state_of(unit: AudioUnit) -> Result<Vec<u8>, Refused> {
         .ok_or_else(|| Refused("the Audio Unit's state is not data".to_string()))
 }
 
+fn set_state_of(unit: AudioUnit, state: &[u8]) -> Result<(), Refused> {
+    let data = CFData::from_bytes(state);
+    let list: CFRetained<CFPropertyList> =
+        unsafe { CFPropertyListCreateWithData(None, Some(&data), NO_OPTIONS, null_mut(), null_mut()) }
+            .ok_or_else(|| Refused("the Audio Unit's state is not a property list".to_string()))?;
+    let pointer: *const CFPropertyList = CFRetained::as_ptr(&list).as_ptr();
+    succeeded(write(unit, kAudioUnitProperty_ClassInfo, kAudioUnitScope_Global, &pointer), "take this state")
+}
+
 impl AudioUnitPlugin {
     pub fn load(name: &str, setup: Setup) -> Result<AudioUnitPlugin, Refused> {
         let codes = codes_of(name)?;
@@ -227,8 +236,7 @@ impl AudioUnitPlugin {
     }
 
     fn set_property<T>(&self, id: AudioUnitPropertyID, scope: AudioUnitScope, value: &T) -> OsStatus {
-        let size = u32::try_from(size_of::<T>()).unwrap_or(u32::MAX);
-        unsafe { AudioUnitSetProperty(self.unit, id, scope, FIRST_ELEMENT, (value as *const T).cast::<c_void>(), size) }
+        write(self.unit, id, scope, value)
     }
 
     fn get_property<T>(&self, id: AudioUnitPropertyID, value: &mut T) -> OsStatus {
@@ -302,15 +310,7 @@ impl Plugin for AudioUnitPlugin {
     }
 
     fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
-        let data = CFData::from_bytes(state);
-        let list: CFRetained<CFPropertyList> =
-            unsafe { CFPropertyListCreateWithData(None, Some(&data), NO_OPTIONS, null_mut(), null_mut()) }
-                .ok_or_else(|| Refused("the Audio Unit's state is not a property list".to_string()))?;
-        let pointer: *const CFPropertyList = CFRetained::as_ptr(&list).as_ptr();
-        succeeded(
-            self.set_property(kAudioUnitProperty_ClassInfo, kAudioUnitScope_Global, &pointer),
-            "take this state",
-        )
+        set_state_of(self.unit, state)
     }
 
     fn latency_frames(&self) -> u32 {

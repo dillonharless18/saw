@@ -101,6 +101,7 @@ fn said_ready(out: &mut impl Write) -> io::Result<()> {
 }
 
 fn replied(host: &Mutex<Host>, line: &str, out: &mut impl Write) -> io::Result<()> {
+    launched_as_an_app().map_err(not_launched)?;
     let reply = answer_line(host, line);
     write_edits(host, out)?;
     writeln!(out, "{}", reply_line(&reply))

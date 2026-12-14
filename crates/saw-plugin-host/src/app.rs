@@ -40,11 +40,22 @@ pub(crate) fn launched() -> Result<Retained<AnyObject>, Refused> {
         finished_launching(&app);
         LAUNCHED.set(true);
     }
+    kept_an_accessory(&app);
     Ok(app)
 }
 
+fn policy_put_back(policy: isize) -> Option<isize> {
+    (policy == PROHIBITED).then_some(ACCESSORY)
+}
+
+fn kept_an_accessory(app: &AnyObject) {
+    if let Some(policy) = policy_put_back(policy_of(app)) {
+        let _taken_or_tried_again_next_time: Bool = unsafe { msg_send![app, setActivationPolicy: policy] };
+    }
+}
+
 fn finished_launching(app: &AnyObject) {
-    let _the_policy_is_always_taken: Bool = unsafe { msg_send![app, setActivationPolicy: ACCESSORY] };
+    let _taken_or_put_back_later: Bool = unsafe { msg_send![app, setActivationPolicy: ACCESSORY] };
     let () = unsafe { msg_send![app, finishLaunching] };
     if let Err(refused) = quitting_left_to_saw() {
         eprintln!("{}", refused.0);

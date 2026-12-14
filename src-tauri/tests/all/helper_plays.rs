@@ -1,4 +1,4 @@
-use saw_core::Note;
+use saw_core::{Note, Project, TrackId};
 use saw_engine::{Instrument, NoteEvent, PlayingThrough, Stereo, render_to_the_end_through};
 use saw_lib::plugin_helper::started_in_a_helper;
 use saw_plugin_host::{Deadline, Reply, Request};
@@ -13,13 +13,17 @@ fn a_note_on_the_second_beat_and_one_just_after() -> Vec<Note> {
     vec![Note::new(A4, BEAT, BEAT / 2, LOUD), Note::new(C5, BEAT + A_FEW_TICKS, BEAT, LOUD)]
 }
 
+fn played_back_in_this_process(project: &Project, track: TrackId) -> Vec<Stereo> {
+    played_back(project, vec![(track, Box::new(the_fake_tone_in_this_process()))], TWO_BEATS_AND_A_BIT)
+}
+
 #[test]
 fn the_fake_plugin_run_in_the_helper_plays_its_notes_through_the_engine_at_the_frames_it_does_in_this_process() {
     let (project, track) = project_playing(a_note_on_the_second_beat_and_one_just_after());
     let (_helper, instrument) = in_a_helper(FAKE_TONE);
 
     let through_the_helper = played_back(&project, vec![(track, Box::new(instrument))], TWO_BEATS_AND_A_BIT);
-    let in_this_process = played_back(&project, vec![(track, Box::new(the_fake_tone_in_this_process()))], TWO_BEATS_AND_A_BIT);
+    let in_this_process = played_back_in_this_process(&project, track);
 
     assert_eq!(through_the_helper, in_this_process);
     let sounding = first_sounding(&through_the_helper).expect("the note is heard");
@@ -32,7 +36,7 @@ fn played_back_with_the_deadline_used_live_the_helper_keeps_time_as_this_process
     let (_helper, instrument) = in_a_helper_with(FAKE_TONE, Deadline::HalfTheRun);
 
     let through_the_helper = played_back(&project, vec![(track, Box::new(instrument))], TWO_BEATS_AND_A_BIT);
-    let in_this_process = played_back(&project, vec![(track, Box::new(the_fake_tone_in_this_process()))], TWO_BEATS_AND_A_BIT);
+    let in_this_process = played_back_in_this_process(&project, track);
 
     assert_eq!(through_the_helper, in_this_process);
 }

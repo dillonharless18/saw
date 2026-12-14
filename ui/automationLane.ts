@@ -1,4 +1,4 @@
-import { STRAIGHT, bendOf, curveValueAt, keptBend, rampValue, type Curve } from "./automation";
+import { MOST_BEND, STRAIGHT, bendOf, curveValueAt, keptBend, rampValue, type Curve } from "./automation";
 import type { Automated, CurvePoint, CurveEdit, NamedPoint, ProjectView, Tick, TrackId } from "./bridge";
 import { panInWords } from "./pan";
 import { clamp } from "./pianoRoll/extent";
@@ -133,18 +133,13 @@ const BENDS_ACROSS_THE_LANE = 2;
 const BEND_STEP = 0.01;
 
 export function bendDragged(from: number, pressedY: number, pointerY: number, height: number): number {
-  const bend = clamp(from + ((pressedY - pointerY) / height) * BENDS_ACROSS_THE_LANE, -1, 1);
+  const bend = clamp(from + ((pressedY - pointerY) / height) * BENDS_ACROSS_THE_LANE, -MOST_BEND, MOST_BEND);
   return Number((Math.round(bend / BEND_STEP) * BEND_STEP).toFixed(2));
 }
 
-const bendAt = (curve: Curve, ramp: PointId) => {
-  const place = placeOf(curve, ramp);
-  return place === -1 ? null : bendOf(curve[place]);
-};
-
 export function rampBent(curve: Curve, ramp: PointId, bend: number): CurveEdit | null {
-  const was = bendAt(curve, ramp);
-  return was === null || was === bend ? null : { type: "bend", tick: ramp.tick, which: ramp.which, bend };
+  const place = placeOf(curve, ramp);
+  return place === -1 || bendOf(curve[place]) === bend ? null : { type: "bend", tick: ramp.tick, which: ramp.which, bend };
 }
 
 export const rampStraightened = (curve: Curve, ramp: PointId): CurveEdit | null => rampBent(curve, ramp, STRAIGHT);
@@ -154,7 +149,10 @@ export function bentPreview(curve: Curve, ramp: PointId, bend: number): CurvePoi
   return curve.map((point, each) => (each === place ? { ...point, bend } : point));
 }
 
-export const rampBend = (curve: Curve, ramp: PointId): number => bendAt(curve, ramp) ?? STRAIGHT;
+export function rampBend(curve: Curve, ramp: PointId): number {
+  const place = placeOf(curve, ramp);
+  return place === -1 ? STRAIGHT : bendOf(curve[place]);
+}
 
 export function laneTick(x: number, axis: TimeAxis, grid: number, free: boolean, lengthTicks: Tick): Tick {
   const tick = xToTick(x, axis);

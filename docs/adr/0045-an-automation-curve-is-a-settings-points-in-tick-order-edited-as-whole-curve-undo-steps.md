@@ -34,8 +34,8 @@ the lanes (05) drag points, and Claude (06) writes and clears curves.
   dropped onto its neighbour's (automation-editing ticket 02).
 - **The value at a tick is a pure function of the curve,**
   `Curve::value_at`: none with no points, so the setting itself applies;
-  the first point's value before it, the last's after it, and a straight
-  line between neighbours. At a jump the curve holds the first point's
+  the first point's value before it, the last's after it, and a ramp
+  between neighbours, straight unless the earlier point bends it. At a jump the curve holds the first point's
   value up to the moment and **the second point's value is heard at the
   moment itself**. The engine reads its frame curve the same way, and its
   strips glide each level change over 10 ms, so a jump is heard as fast as
@@ -53,6 +53,16 @@ the lanes (05) drag points, and Claude (06) writes and clears curves.
   whole curve as it was, so undo of a move that re-orders points is exact
   without working out where each point went. Curves are small, so this
   costs the history little.
+- **A ramp can bend** (automation-editing ticket 05, 2026-12-13): a
+  point's `bend`, from -1 to 1 and 0 straight, shapes the ramp leaving it,
+  so a ramp needs no identity of its own, a moved point takes its bend
+  along, and an added point is straight. `CurveEdit::Bend` names the point;
+  a point with no ramp after it (the last, or the first of a jump) is
+  refused. The shape is a power curve, `t^p` or `1-(1-t)^p` with
+  `p = 2^(3|bend|)`, chosen so a positive bend bows above the straight
+  line whichever way the ramp runs; bend 0 is exactly the straight line.
+  One function, `ramp_value`, gives the value for the core and the engine;
+  the page computes the same formula to draw it.
 - **A value past its setting's range is held at the edge,** as a drag past
   a lane's top lands at the top. A value that is not a number, a tick past
   the furthest a project reaches, a third point at one moment, a point
@@ -64,7 +74,10 @@ the lanes (05) drag points, and Claude (06) writes and clears curves.
   while empty, under file version 6 (ADR 4). Opening refuses a curve whose
   points go back in time, hold three at one tick, lie out of range or out
   of reach. A jump is saved as two entries with the same tick, in order,
-  so the file version did not change for it.
+  so the file version did not change for it. A bend is saved as a `bend`
+  field, left out when straight, so files from before open with straight
+  ramps; a bend past -1 to 1 in a file is refused, while one sent in an
+  edit is held at the edge as a value is.
 
 ## Consequences
 
@@ -73,5 +86,5 @@ the lanes (05) drag points, and Claude (06) writes and clears curves.
   setting's own slider does.
 - A curve's identity is its setting, so a lane, a tool and the engine all
   name a curve the same way.
-- Clip-attached automation, curve shapes other than straight ramps, and
+- Clip-attached automation, ramp shapes other than the bend's power curve, and
   recorded automation are not in this model; each would add to it.

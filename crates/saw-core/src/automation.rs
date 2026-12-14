@@ -80,6 +80,10 @@ pub const BEND_RANGE: RangeInclusive<f32> = -1.0..=1.0;
 
 const STEEPEST_POWER_OF_TWO: f64 = 3.0;
 
+pub fn is_straight(bend: &f32) -> bool {
+    *bend == STRAIGHT
+}
+
 impl AutomationPoint {
     pub const fn straight(tick: u64, value: f32) -> AutomationPoint {
         AutomationPoint { tick, value, bend: STRAIGHT }
@@ -173,6 +177,21 @@ impl Curve {
     }
 
     pub fn edited(&self, edit: CurveEdit, of: Automated) -> Result<Curve, CurveRefusal> {
+        self.edited_as_asked(edit, of).map(Curve::straight_where_no_ramp_leaves)
+    }
+
+    fn straight_where_no_ramp_leaves(mut self) -> Curve {
+        let last = self.points.len().saturating_sub(1);
+        for place in 0..self.points.len() {
+            let ramp_leaves = place < last && self.points[place + 1].tick > self.points[place].tick;
+            if !ramp_leaves {
+                self.points[place].bend = STRAIGHT;
+            }
+        }
+        self
+    }
+
+    fn edited_as_asked(&self, edit: CurveEdit, of: Automated) -> Result<Curve, CurveRefusal> {
         match edit {
             CurveEdit::Add { tick, value } => self.with_point_added(AutomationPoint::straight(tick, value), Arriving::Last, of),
             CurveEdit::Move { from_tick, from_which, tick, value } => {

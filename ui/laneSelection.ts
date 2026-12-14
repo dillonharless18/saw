@@ -189,7 +189,8 @@ export function copiedFrom(curve: Curve, selection: Selection, setting: LaneSett
   if (points.length === 0) return null;
   const start = points[0].tick;
   const last = points.length - 1;
-  return { setting, points: points.map((point, place) => ({ tick: point.tick - start, value: point.value, ...(place < last ? keptBend(point) : {}) })) };
+  const rampOutKept = (point: CurvePoint, place: number) => (place < last ? keptBend(point) : {});
+  return { setting, points: points.map((point, place) => ({ tick: point.tick - start, value: point.value, ...rampOutKept(point, place) })) };
 }
 
 const carried = (value: number, from: LaneKind, to: LaneKind) => valueFixed(to.low + ((value - from.low) / (from.high - from.low)) * (to.high - to.low), to);

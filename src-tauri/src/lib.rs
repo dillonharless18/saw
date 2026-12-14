@@ -401,12 +401,8 @@ struct TrackView {
 struct CurvePointView {
     tick: u64,
     value: f32,
-    #[serde(skip_serializing_if = "is_straight")]
+    #[serde(skip_serializing_if = "saw_core::is_straight")]
     bend: f32,
-}
-
-fn is_straight(bend: &f32) -> bool {
-    *bend == saw_core::STRAIGHT
 }
 
 impl CurvePointView {

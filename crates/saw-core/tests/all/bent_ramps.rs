@@ -121,6 +121,32 @@ fn a_moved_point_keeps_its_bend_and_an_added_one_is_straight() {
     assert_eq!(bends(&session), [(10, 0.5), (BAR / 2, 0.0), (BAR, 0.0)]);
 }
 
+fn delete(tick: u64) -> Command {
+    Command::EditCurve { of: MASTER, edit: CurveEdit::Delete { tick, which: Which::First } }
+}
+
+#[test]
+fn a_bend_left_with_no_ramp_to_shape_is_straightened_so_a_later_ramp_starts_straight() {
+    let mut session = a_ramp_bent(0.0, 100.0, 0.5);
+
+    session.edit(vec![delete(BAR)]).unwrap();
+    assert_eq!(bends(&session), [(0, 0.0)]);
+    session.edit(vec![add(BAR, 100.0)]).unwrap();
+
+    assert_eq!(curve(&session).value_at(BAR / 2), Some(50.0));
+}
+
+#[test]
+fn a_bent_point_that_becomes_the_first_of_a_jump_is_straightened_and_undo_brings_its_bend_back() {
+    let mut session = a_session(vec![add(0, 0.0), add(BAR, 100.0), add(2 * BAR, 50.0), bend(BAR, Which::First, 0.5)]);
+
+    session.edit(vec![Command::EditCurve { of: MASTER, edit: CurveEdit::Add { tick: BAR, value: 10.0 } }]).unwrap();
+    assert_eq!(bends(&session), [(0, 0.0), (BAR, 0.0), (BAR, 0.0), (2 * BAR, 0.0)]);
+    session.undo().unwrap();
+
+    assert_eq!(bends(&session), [(0, 0.0), (BAR, 0.5), (2 * BAR, 0.0)]);
+}
+
 #[test]
 fn points_moved_together_keep_their_bends() {
     let mut session = a_ramp_bent(0.0, 100.0, -0.5);

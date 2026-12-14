@@ -42,7 +42,7 @@ fn ramped(from: FramePoint, to: FramePoint, frame: u64) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use saw_core::{Automated, AutomationPoint, TrackId};
+    use saw_core::{Automated, AutomationPoint, CurveEdit, TrackId, Which};
 
     use super::*;
 
@@ -84,7 +84,7 @@ mod tests {
     fn a_bent_ramp_matches_the_projects_own_value_at_every_tick() {
         let of = Automated::Volume(TrackId(1));
         let mut as_written = Curve::checked(vec![AutomationPoint::straight(0, 0.1), AutomationPoint::straight(40, 0.9)], of).unwrap();
-        as_written = as_written.edited(saw_core::CurveEdit::Bend { tick: 0, which: saw_core::Which::First, bend: 0.7 }, of).unwrap();
+        as_written = as_written.edited(CurveEdit::Bend { tick: 0, which: Which::First, bend: 0.7 }, of).unwrap();
         let in_frames = FrameCurve::of(&as_written, |tick| tick * FRAMES_A_TICK);
         for tick in 0..=40 {
             assert_eq!(in_frames.value_at(tick * FRAMES_A_TICK), as_written.value_at(tick));

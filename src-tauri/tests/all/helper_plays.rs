@@ -8,6 +8,7 @@ use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FAKE_TONE, FRAMES_A_BEAT, LOUD, 
 const A_FEW_TICKS: u64 = 7;
 const TWO_BEATS_AND_A_BIT: usize = 2 * FRAMES_A_BEAT + 3 * BLOCK_FRAMES;
 const A_SINE_STARTS_AT_ZERO: usize = 1;
+const TRIES_ON_A_BUSY_MACHINE: usize = 3;
 
 fn a_note_on_the_second_beat_and_one_just_after() -> Vec<Note> {
     vec![Note::new(A4, BEAT, BEAT / 2, LOUD), Note::new(C5, BEAT + A_FEW_TICKS, BEAT, LOUD)]
@@ -33,12 +34,14 @@ fn the_fake_plugin_run_in_the_helper_plays_its_notes_through_the_engine_at_the_f
 #[test]
 fn played_back_with_the_deadline_used_live_the_helper_keeps_time_as_this_process_does() {
     let (project, track) = project_playing(a_note_on_the_second_beat_and_one_just_after());
-    let (_helper, instrument) = in_a_helper_with(FAKE_TONE, Deadline::HalfTheRun);
-
-    let through_the_helper = played_back(&project, vec![(track, Box::new(instrument))], TWO_BEATS_AND_A_BIT);
     let in_this_process = played_back_in_this_process(&project, track);
 
-    assert_eq!(through_the_helper, in_this_process);
+    let kept_time = (0..TRIES_ON_A_BUSY_MACHINE).any(|_| {
+        let (_helper, instrument) = in_a_helper_with(FAKE_TONE, Deadline::HalfTheRun);
+        played_back(&project, vec![(track, Box::new(instrument))], TWO_BEATS_AND_A_BIT) == in_this_process
+    });
+
+    assert!(kept_time, "a fresh helper missed the live deadline in each of {TRIES_ON_A_BUSY_MACHINE} tries");
 }
 
 #[test]

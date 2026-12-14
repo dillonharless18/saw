@@ -2,7 +2,6 @@ import { screen, waitFor, within } from "@testing-library/react";
 import type userEvent from "@testing-library/user-event";
 import { expect } from "vitest";
 
-
 const stopButton = () => within(screen.getByRole("complementary", { name: "Chat" })).queryByRole("button", { name: "Stop" });
 
 export async function claudeHasAnswered() {

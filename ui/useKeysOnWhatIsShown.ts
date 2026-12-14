@@ -4,7 +4,7 @@ import type { Bridge } from "./bridge";
 import type { KeyPress } from "./appKeys";
 import { keyPressFromAPlugin, keyPressOf } from "./keyPress";
 
-export type KeyTaken = (press: KeyPress) => boolean;
+type KeyTaken = (press: KeyPress) => boolean;
 
 export function useKeysOnWhatIsShown(takenOnScreenNow: KeyTaken, bridge: Pick<Bridge, "onPluginKey">) {
   const takenNow = useRef(takenOnScreenNow);

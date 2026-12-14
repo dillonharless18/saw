@@ -19,7 +19,8 @@ pub fn start_default_output() -> Result<(EngineHandle, OutputInfo), String> {
     thread::Builder::new()
         .name("saw-audio-output".into())
         .spawn(move || {
-            let stream = match open_stream() {
+            let (errors_tx, errors) = mpsc::channel();
+            let stream = match open_stream(errors_tx) {
                 Ok((stream, handle, info)) => {
                     let _ = ready_tx.send(Ok((handle, info)));
                     stream
@@ -29,7 +30,7 @@ pub fn start_default_output() -> Result<(EngineHandle, OutputInfo), String> {
                     return;
                 }
             };
-            keep(stream);
+            keep(stream, errors);
         })
         .map_err(|e| format!("failed to spawn audio thread: {e}"))?;
 
@@ -38,14 +39,38 @@ pub fn start_default_output() -> Result<(EngineHandle, OutputInfo), String> {
         .map_err(|_| "audio thread exited before reporting".to_string())?
 }
 
-fn keep(stream: cpal::Stream) -> ! {
-    let _stream_lives_as_long_as_the_app = stream;
-    loop {
-        thread::park();
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AfterError {
+    Resume,
+    Wait,
+}
+
+fn after_stream_error(kind: cpal::ErrorKind) -> AfterError {
+    match kind {
+        cpal::ErrorKind::DeviceChanged => AfterError::Resume,
+        _ => AfterError::Wait,
     }
 }
 
-fn open_stream() -> Result<(cpal::Stream, EngineHandle, OutputInfo), String> {
+fn keep(stream: cpal::Stream, errors: mpsc::Receiver<cpal::Error>) -> ! {
+    loop {
+        match errors.recv() {
+            Ok(err) => {
+                eprintln!("audio stream error: {err}");
+                if after_stream_error(err.kind()) == AfterError::Resume
+                    && let Err(e) = stream.play()
+                {
+                    eprintln!("audio output could not play again: {e}");
+                }
+            }
+            Err(mpsc::RecvError) => loop {
+                thread::park();
+            },
+        }
+    }
+}
+
+fn open_stream(errors: mpsc::Sender<cpal::Error>) -> Result<(cpal::Stream, EngineHandle, OutputInfo), String> {
     let host = cpal::default_host();
     let device = host
         .default_output_device()
@@ -72,7 +97,9 @@ fn open_stream() -> Result<(cpal::Stream, EngineHandle, OutputInfo), String> {
             move |data: &mut [f32], info: &cpal::OutputCallbackInfo| {
                 processor.process_heard_at(data, channels as usize, info.timestamp().into());
             },
-            |err| eprintln!("audio stream error: {err}"),
+            move |err| {
+                let _ = errors.send(err);
+            },
             None,
         )
         .map_err(|e| format!("failed to build output stream: {e}"))?;
@@ -91,4 +118,21 @@ fn open_stream() -> Result<(cpal::Stream, EngineHandle, OutputInfo), String> {
 
 pub(crate) fn name_of(device: &cpal::Device) -> String {
     device.description().map(|d| d.name().to_string()).unwrap_or_else(|_| "unknown".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_default_output_plays_the_stream_again() {
+        assert_eq!(after_stream_error(cpal::ErrorKind::DeviceChanged), AfterError::Resume);
+    }
+
+    #[test]
+    fn any_other_stream_error_waits() {
+        for kind in [cpal::ErrorKind::DeviceNotAvailable, cpal::ErrorKind::Xrun, cpal::ErrorKind::StreamInvalidated, cpal::ErrorKind::BackendError] {
+            assert_eq!(after_stream_error(kind), AfterError::Wait, "{kind:?}");
+        }
+    }
 }

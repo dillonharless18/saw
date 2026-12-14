@@ -11,7 +11,7 @@ import { createScriptedProvider } from "./testing/scriptedProvider";
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-const STOPPED = "Sound has stopped: the Mac's sound output went away or stopped working. Quit SAW and open it again to bring the sound back.";
+const STOPPED = "Sound has stopped: the Mac's sound output went away or stopped working. SAW plays again when the Mac has a sound output; if it doesn't, quit SAW and open it again.";
 const EXPORTED = "Exported “Untitled.mid” and no stems to “Untitled Export”: drag them into Logic at bar 1.";
 
 async function renderApp() {

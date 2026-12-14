@@ -453,9 +453,16 @@ impl ClipView {
             length_ticks: on.clip.length_ticks,
             end_tick: on.heard.end,
             loop_end_tick: if on.repeats_heard.is_empty() { on.heard.end } else { on.repeats_heard.end },
-            offset_ticks: on.placement.offset_ticks,
+            offset_ticks: offset_ticks_of(project, &on),
             kind: ClipKindView::of(on.clip, missing),
         }
+    }
+}
+
+fn offset_ticks_of(project: &Project, on: &ClipOnTimeline) -> u64 {
+    match on.clip.audio_source() {
+        Some(source) => project.tick_at_frame(source.trimmed_frames, source.rate),
+        None => on.placement.offset_ticks,
     }
 }
 
@@ -2345,7 +2352,7 @@ mod tests {
         let mut project = Project::new(120.0, TimeSignature::new(4, 4));
         let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
         let bar = project.time_signature().ticks_per_bar();
-        let source = saw_core::AudioSource { file: "audio/take.wav".to_string(), start_frame: 0, frames: 96_000, rate: 48_000 };
+        let source = saw_core::AudioSource { file: "audio/take.wav".to_string(), start_frame: 0, frames: 96_000, rate: 48_000, trimmed_frames: 0 };
         let take = project.add_clip(Clip::audio(bar, source).named("take 2"));
         project.place_clip(vocals, take, 0);
 
@@ -2361,7 +2368,7 @@ mod tests {
         let mut project = Project::new(120.0, TimeSignature::new(4, 4));
         let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
         let bar = project.time_signature().ticks_per_bar();
-        let source = saw_core::AudioSource { file: "audio/take.wav".to_string(), start_frame: 0, frames: 4 * 96_000, rate: 48_000 };
+        let source = saw_core::AudioSource { file: "audio/take.wav".to_string(), start_frame: 0, frames: 4 * 96_000, rate: 48_000, trimmed_frames: 0 };
         let take = project.add_clip(Clip::audio(4 * bar, source).named("take 2"));
         project.place_clip(vocals, take, bar);
         let mut session = Session::new(project);
@@ -2370,6 +2377,23 @@ mod tests {
         let clips = page_json(ProjectView::of(&session))["tracks"][0]["clips"].clone();
 
         assert_eq!((clips[0]["startTick"].clone(), clips[0]["offsetTicks"].clone()), (serde_json::json!(3 * bar), serde_json::json!(2 * bar)));
+    }
+
+    #[test]
+    fn an_audio_clip_trimmed_by_two_bars_at_120_bpm_tells_the_page_its_audio_starts_one_bar_before_it_at_60() {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
+        let bar = project.time_signature().ticks_per_bar();
+        let source = saw_core::AudioSource { file: "audio/take.wav".to_string(), start_frame: 0, frames: 4 * 96_000, rate: 48_000, trimmed_frames: 0 };
+        let take = project.add_clip(Clip::audio(4 * bar, source).named("take 2"));
+        project.place_clip(vocals, take, bar);
+        let mut session = Session::new(project);
+        session.edit(vec![saw_core::Command::ResizeClip { clip: take, start_tick: 3 * bar, end_tick: 5 * bar }]).expect("the trim");
+        session.edit(vec![saw_core::Command::SetTempo { bpm: 60.0 }]).expect("the tempo");
+
+        let clips = page_json(ProjectView::of(&session))["tracks"][0]["clips"].clone();
+
+        assert_eq!((clips[0]["startTick"].clone(), clips[0]["offsetTicks"].clone()), (serde_json::json!(3 * bar), serde_json::json!(bar)));
     }
 
     #[test]

@@ -6,7 +6,7 @@ use saw_core::{AudioSource, Clip, ClipPlacement, Command, CommandError, MAX_AUDI
 const TRACKS_AT_THE_LIMIT: usize = (MAX_AUDIO_TIMES_THROUGH / TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_MAX_BARS_OF_32_16) as usize;
 
 fn a_take() -> AudioSource {
-    AudioSource { file: "audio/take.wav".to_string(), start_frame: 0, frames: 48_000, rate: 48_000 }
+    AudioSource { file: "audio/take.wav".to_string(), start_frame: 0, frames: 48_000, rate: 48_000, trimmed_frames: 0 }
 }
 
 fn one_beat_takes_looping_to_the_end_of(signature: TimeSignature, bars: u32, tracks: usize) -> Project {

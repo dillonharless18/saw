@@ -1,6 +1,6 @@
 use crate::common;
 
-use common::audio_takes::{a_synth_and_two_takes, claude, moved, open_proposal_id, proposal_open, source, source_of};
+use common::audio_takes::{Takes, a_synth_and_two_takes, claude, moved, open_proposal_id, proposal_open, source, source_of};
 use common::{BAR, BAR_9, FOUR_BARS, clips_on_track, placed, refused_changing_nothing};
 use saw_core::{ClipChange, ClipId, Command, HandStep};
 
@@ -166,17 +166,25 @@ fn an_audio_clip_started_before_its_audio_by_hand_or_by_claude_is_refused_and_no
     assert_eq!(takes.session.project(), &before);
 }
 
+const A_BAR_OF_THE_FILE_AT_120_BPM: u64 = 2 * 44_100;
+
+fn chorus_trimmed(takes: &Takes) -> (u64, u64) {
+    let on = &clips_on_track(takes.session.project(), takes.vocals)[1];
+    assert_eq!(on.placement.offset_ticks, 0, "an audio clip's trim is held in frames of its file");
+    (on.placement.start_tick, on.clip.audio_source().expect("an audio clip").trimmed_frames)
+}
+
 #[test]
 fn an_audio_clip_started_later_and_then_back_where_its_audio_starts_plays_its_audio_where_it_was() {
     let mut takes = a_synth_and_two_takes();
 
     takes.session.edit(vec![chorus_from(takes.chorus, BAR_9 + BAR)]).unwrap();
-    let started_later = clips_on_track(takes.session.project(), takes.vocals)[1].placement;
+    let started_later = chorus_trimmed(&takes);
     takes.session.edit(vec![chorus_from(takes.chorus, BAR_9)]).unwrap();
-    let back = clips_on_track(takes.session.project(), takes.vocals)[1].placement;
+    let back = chorus_trimmed(&takes);
 
-    assert_eq!((started_later.start_tick, started_later.offset_ticks), (BAR_9 + BAR, BAR));
-    assert_eq!((back.start_tick, back.offset_ticks), (BAR_9, 0));
+    assert_eq!(started_later, (BAR_9 + BAR, A_BAR_OF_THE_FILE_AT_120_BPM));
+    assert_eq!(back, (BAR_9, 0));
     assert_eq!(source_of(takes.session.project(), takes.chorus), source("audio/chorus.wav"));
 }
 
@@ -186,9 +194,22 @@ fn an_audio_clip_started_later_may_start_earlier_again_as_far_as_its_audio_but_n
     takes.session.edit(vec![chorus_from(takes.chorus, BAR_9 + 2 * BAR)]).unwrap();
 
     takes.session.edit(vec![chorus_from(takes.chorus, BAR_9 + BAR)]).unwrap();
-    let a_bar_back = clips_on_track(takes.session.project(), takes.vocals)[1].placement;
+    let a_bar_back = chorus_trimmed(&takes);
     let past_its_audio = refused_changing_nothing(&mut takes.session, vec![chorus_from(takes.chorus, BAR_7)]);
 
-    assert_eq!((a_bar_back.start_tick, a_bar_back.offset_ticks), (BAR_9 + BAR, BAR));
+    assert_eq!(a_bar_back, (BAR_9 + BAR, A_BAR_OF_THE_FILE_AT_120_BPM));
     assert_eq!(past_its_audio, "the audio clip \"Chorus take\" (bars 10 to 12) on \"Vocals\" cannot start before its audio does");
+}
+
+#[test]
+fn an_audio_clip_started_two_bars_later_at_120_bpm_gives_back_all_its_trim_by_starting_one_bar_earlier_at_60() {
+    let mut takes = a_synth_and_two_takes();
+    takes.session.edit(vec![chorus_from(takes.chorus, BAR_9 + 2 * BAR)]).unwrap();
+    takes.session.edit(vec![Command::SetTempo { bpm: 60.0 }]).unwrap();
+
+    let two_bars_back = refused_changing_nothing(&mut takes.session, vec![chorus_from(takes.chorus, BAR_9)]);
+    takes.session.edit(vec![chorus_from(takes.chorus, BAR_9 + BAR)]).unwrap();
+
+    assert_eq!(two_bars_back, "the audio clip \"Chorus take\" (bars 11 to 12) on \"Vocals\" cannot start before its audio does");
+    assert_eq!(chorus_trimmed(&takes), (BAR_9 + BAR, 0));
 }

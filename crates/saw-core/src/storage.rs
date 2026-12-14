@@ -386,6 +386,8 @@ struct ClipFile {
     frames: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     rate: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    trimmed_frames: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize, Default, PartialEq, Eq, Clone, Copy)]
@@ -532,6 +534,7 @@ impl From<&(ClipId, Clip)> for ClipFile {
             start_frame: None,
             frames: None,
             rate: None,
+            trimmed_frames: None,
         };
         match &clip.content {
             ClipContent::Midi { notes } => ClipFile {
@@ -545,6 +548,7 @@ impl From<&(ClipId, Clip)> for ClipFile {
                 start_frame: Some(source.start_frame),
                 frames: Some(source.frames),
                 rate: Some(source.rate),
+                trimmed_frames: Some(source.trimmed_frames).filter(|trimmed| *trimmed > 0),
                 ..common_to_every_kind
             },
         }
@@ -902,6 +906,7 @@ impl ProjectFile {
         let clips = into_clips(clips, &track_names_by_clip(&self.tracks))?;
         let tracks = into_tracks(self.tracks, &clips)?;
         check_placements(&tracks, &clips)?;
+        let (tracks, clips) = with_audio_trims_in_frames(self.tempo_bpm, tracks, clips);
         check_looping_clips_last_a_beat_at_least(&tracks, &clips, time_signature)?;
         let key = self.key.map(KeyFile::into_key).transpose()?;
         let master_volume_curve =
@@ -1056,6 +1061,19 @@ fn check_ids_given_out_once(ids: impl Iterator<Item = u32>, next_id: u32) -> Res
         }
     }
     Ok(())
+}
+
+fn with_audio_trims_in_frames(tempo_bpm: f64, mut tracks: Vec<Track>, mut clips: Vec<(ClipId, Clip)>) -> (Vec<Track>, Vec<(ClipId, Clip)>) {
+    let frames_at = |ticks: u64, rate: u32| FrameClock::new(tempo_bpm, rate).frame_at(ticks);
+    let index_of: HashMap<ClipId, usize> = clips.iter().enumerate().map(|(index, (id, _))| (*id, index)).collect();
+    for placed in tracks.iter_mut().flat_map(|track| track.placements.iter_mut()) {
+        let Some(clip) = index_of.get(&placed.clip).map(|index| &mut clips[*index].1) else { continue };
+        if let Some((untrimmed, trimmed)) = clip.with_its_audio_trimmed_from(*placed, frames_at) {
+            *placed = untrimmed;
+            *clip = trimmed;
+        }
+    }
+    (tracks, clips)
 }
 
 fn check_placements(tracks: &[Track], clips: &[(ClipId, Clip)]) -> Result<(), StorageError> {
@@ -1378,7 +1396,7 @@ impl ClipFile {
     }
 
     fn says_where_its_audio_is(&self) -> bool {
-        self.file.is_some() || self.start_frame.is_some() || self.frames.is_some() || self.rate.is_some()
+        self.file.is_some() || self.start_frame.is_some() || self.frames.is_some() || self.rate.is_some() || self.trimmed_frames.is_some()
     }
 
     fn into_notes(self) -> Result<(ClipContent, u32), StorageError> {
@@ -1405,6 +1423,7 @@ impl ClipFile {
             start_frame: self.start_frame.ok_or_else(|| missing("start_frame"))?,
             frames: self.frames.ok_or_else(|| missing("frames"))?,
             rate: self.rate.ok_or_else(|| missing("rate"))?,
+            trimmed_frames: self.trimmed_frames.unwrap_or(0),
         };
         check_audio_source(clip, &source)?;
         Ok(source)
@@ -1423,6 +1442,9 @@ fn check_audio_source(clip: u32, source: &AudioSource) -> Result<(), StorageErro
             "audio clip {clip} has a rate of {}, which is not from 1 to {MAX_AUDIO_RATE} a second",
             source.rate
         )));
+    }
+    if source.trimmed_frames > source.frames {
+        return Err(damaged(format!("audio clip {clip} is trimmed past its last frame")));
     }
     if source.start_frame.checked_add(source.frames).is_none_or(|end| end > most_frames_placed_at(source.rate)) {
         return Err(damaged(format!("audio clip {clip} ends past the last frame there can be")));
@@ -2262,7 +2284,7 @@ mod tests {
     }
 
     fn take_source() -> AudioSource {
-        AudioSource { file: "audio/take.wav".to_string(), start_frame: 0, frames: 88_200, rate: 44_100 }
+        AudioSource { file: "audio/take.wav".to_string(), start_frame: 0, frames: 88_200, rate: 44_100, trimmed_frames: 0 }
     }
 
     fn a_kit_a_bass_and_a_take_each_with_a_clip() -> Saved {

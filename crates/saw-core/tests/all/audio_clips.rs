@@ -1,7 +1,7 @@
 use crate::common;
 
-use common::{BAR, four_four_bars_long, quarter_note, saved_json, C4};
-use saw_core::{AudioSource, Clip, ClipId, Command, MissingAudio, Project, Session, Sound, TrackId, TrackKind, missing_audio_in_export_notice, missing_audio_notice};
+use common::{BAR, four_four_bars_long, quarter_note, saved_json, track_in, C4};
+use saw_core::{AudioSource, Clip, ClipId, Command, FrameClock, MissingAudio, Project, Session, Sound, TrackId, TrackKind, missing_audio_in_export_notice, missing_audio_notice};
 use serde_json::Value;
 
 const TAKE: &str = "take 2";
@@ -17,7 +17,7 @@ struct WithATake {
 }
 
 fn take_source() -> AudioSource {
-    AudioSource { file: TAKE_FILE.to_string(), start_frame: 4_410, frames: 705_600, rate: 44_100 }
+    AudioSource { file: TAKE_FILE.to_string(), start_frame: 4_410, frames: 705_600, rate: 44_100, trimmed_frames: 0 }
 }
 
 fn a_take_on_an_audio_track() -> WithATake {
@@ -185,6 +185,70 @@ fn an_audio_clip_holding_notes_or_a_clip_of_notes_holding_audio_is_damaged() {
     assert_eq!(audio_with_a_counter.unwrap_err(), format!("it is damaged: audio clip {take} holds notes"));
     assert_eq!(notes_with_a_file.unwrap_err(), format!("it is damaged: clip {} holds notes and also says where its audio is", notes.0));
     assert_eq!(notes_without_notes.unwrap_err(), format!("it is damaged: clip {} has no notes list", notes.0));
+}
+
+const TWO_BARS_OF_THE_TAKE_AT_120_BPM: u64 = 4 * 44_100;
+
+#[test]
+fn an_audio_clip_trimmed_by_hand_saves_its_trim_in_frames_of_its_file_and_reopens_with_it() {
+    let mut with = a_take_on_an_audio_track();
+    with.project.apply(Command::ResizeClip { clip: with.take, start_tick: BAR_17 + 2 * BAR, end_tick: BAR_17 + EIGHT_BARS }).unwrap();
+    let mut file = saved_json(&with.project);
+
+    let reopened = Project::from_file_text(&with.project.to_file_text()).unwrap();
+
+    assert_eq!(clip_record(&mut file, with.take)["trimmed_frames"], TWO_BARS_OF_THE_TAKE_AT_120_BPM);
+    assert_eq!(track_in(&mut file, with.vocals)["placements"][0].get("offset_ticks"), None);
+    assert_eq!(reopened, with.project);
+}
+
+#[test]
+fn an_audio_clip_trimmed_past_its_last_frame_or_a_clip_of_notes_with_a_trim_is_damaged() {
+    let with = a_take_on_an_audio_track();
+    let notes = with.project.clips_on(&with.project.tracks()[0])[0].placement.clip;
+
+    let past_its_frames = take_record_changed(&with, |take| {
+        take.insert("trimmed_frames".to_string(), (take_source().frames + 1).into());
+    });
+    let all_of_it = take_record_changed(&with, |take| {
+        take.insert("trimmed_frames".to_string(), take_source().frames.into());
+    });
+    let notes_trimmed = opened_after(&with.project, |file| clip_record(file, notes)["trimmed_frames"] = 1.into());
+
+    assert_eq!(past_its_frames.unwrap_err(), format!("it is damaged: audio clip {} is trimmed past its last frame", with.take.0));
+    assert!(all_of_it.is_ok());
+    assert_eq!(notes_trimmed.unwrap_err(), format!("it is damaged: clip {} holds notes and also says where its audio is", notes.0));
+}
+
+fn opened_as_version_7_with_the_take_played_from(with: &WithATake, offset_ticks: u64) -> Project {
+    let opened = opened_after(&with.project, |file| {
+        file["version"] = 7.into();
+        track_in(file, with.vocals)["placements"][0]["offset_ticks"] = offset_ticks.into();
+    });
+    opened.unwrap()
+}
+
+#[test]
+fn a_file_from_before_version_8_opens_with_an_audio_clips_trim_in_ticks_turned_into_frames_at_its_own_tempo() {
+    let mut with = a_take_on_an_audio_track();
+    with.project.apply(Command::SetTempo { bpm: 100.0 }).unwrap();
+
+    let opened = opened_as_version_7_with_the_take_played_from(&with, 2 * BAR);
+
+    let on = &opened.clips_on(opened.tracks().iter().find(|track| track.id == with.vocals).unwrap())[0];
+    assert_eq!(on.placement.offset_ticks, 0);
+    assert_eq!(on.clip.audio_source().unwrap().trimmed_frames, FrameClock::new(100.0, 44_100).frame_at(2 * BAR));
+    assert_eq!(on.clip.audio_source().unwrap().trimmed_frames, 211_680);
+}
+
+#[test]
+fn a_file_from_before_version_8_whose_audio_clip_was_trimmed_past_its_audio_opens_with_none_of_it_heard() {
+    let with = a_take_on_an_audio_track();
+
+    let opened = opened_as_version_7_with_the_take_played_from(&with, 1 << 40);
+
+    let source = opened.clip(with.take).unwrap().audio_source().unwrap().clone();
+    assert_eq!((source.trimmed_frames, source.frames_heard()), (take_source().frames, 0));
 }
 
 #[test]

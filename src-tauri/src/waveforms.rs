@@ -29,7 +29,7 @@ pub(crate) struct WaveformView {
 impl WaveformView {
     pub(crate) fn of(project: &Project, on: &ClipOnTimeline<'_>, missing: &MissingAudio) -> Option<Self> {
         let source = on.clip.audio_source().filter(|_| !missing.silences(on.clip))?;
-        let window = audio_window(project, on, source);
+        let window = audio_window(project, source);
         Some(WaveformView {
             file_key: file_key(&source.file),
             rate: window.rate,
@@ -79,7 +79,7 @@ pub(crate) fn peaks_for(state: &AppState, key: u64) -> Result<Option<PeaksView>,
 mod tests {
     use std::io::Cursor;
 
-    use saw_core::{AudioSource, Clip, ClipPlacement, Command, MissingAudio, Project, Session, TimeSignature, TrackKind};
+    use saw_core::{AudioSource, Clip, Command, MissingAudio, Project, Session, TimeSignature, TrackKind};
     use saw_engine::{AudioId, FRAMES_A_PEAK, Stereo, wav_file};
 
     use super::*;
@@ -90,13 +90,13 @@ mod tests {
     const TAKE: &str = "audio/take.wav";
     const BEAT: u64 = 960;
 
-    fn with_a_take(offset_ticks: u64) -> Project {
+    fn with_a_take(trimmed_frames: u64) -> Project {
         let mut project = Project::empty(TimeSignature::new(4, 4));
         project.apply(Command::SetLength { bars: 4 }).unwrap();
         let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
         let bar = project.time_signature().ticks_per_bar();
-        let take = project.add_clip(Clip::audio(bar, AudioSource { file: TAKE.to_string(), start_frame: 441, frames: 88_200, rate: 44_100 }));
-        project.place(vocals, ClipPlacement { offset_ticks, ..ClipPlacement::at(take, bar) });
+        let take = project.add_clip(Clip::audio(bar, AudioSource { file: TAKE.to_string(), start_frame: 441, frames: 88_200, rate: 44_100, trimmed_frames }));
+        project.place_clip(vocals, take, bar);
         project
     }
 
@@ -108,7 +108,7 @@ mod tests {
 
     #[test]
     fn an_audio_clip_tells_the_page_its_window_on_its_file_by_a_key_never_by_the_files_name() {
-        let clip = the_takes_view(&Session::new(with_a_take(BEAT)));
+        let clip = the_takes_view(&Session::new(with_a_take(22_050)));
 
         assert_eq!(
             clip["waveform"],

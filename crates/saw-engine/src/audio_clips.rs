@@ -4,7 +4,7 @@ use std::iter;
 use std::ops::Range;
 
 use saw_core::storage::{AudioFileFound, FileIdentity};
-use saw_core::{AudioSource, ClipOnTimeline, FrameClock, MissingAudio, Project, Track};
+use saw_core::{AudioSource, ClipOnTimeline, MissingAudio, Project, Track};
 
 use crate::pool::{AudioId, FileToRead};
 use crate::regions::AudioRegion;
@@ -40,14 +40,13 @@ pub fn grouped_by_file<'a>(found: impl IntoIterator<Item = (&'a str, io::Result<
 }
 
 pub fn audio_regions(project: &Project, device_rate: u32, buffer_of: impl Fn(&AudioId) -> Option<SampleBuffer>) -> Vec<AudioRegion> {
-    let clock = project.clock(device_rate);
     project
         .tracks()
         .iter()
         .flat_map(|track| audio_on(project, track).map(move |(on, source)| (track, on, source)))
         .filter_map(|(track, on, source)| {
             let buffer = buffer_of(&AudioId::new(source.file.as_str()))?;
-            let regions = times_through(&on).map(|(over, repeat)| AudioRegion { repeat, ..region_of(track, &on, over, source, buffer.clone(), &clock, device_rate) });
+            let regions = times_through(&on).map(|(over, repeat)| AudioRegion { repeat, ..region_of(track, over, source, buffer.clone(), device_rate) });
             Some(regions.collect::<Vec<_>>())
         })
         .flatten()
@@ -70,12 +69,12 @@ pub struct AudioWindow {
     pub frames_a_tick: f64,
 }
 
-pub fn audio_window(project: &Project, on: &ClipOnTimeline<'_>, source: &AudioSource) -> AudioWindow {
+pub fn audio_window(project: &Project, source: &AudioSource) -> AudioWindow {
     let clock = project.clock(source.rate);
     AudioWindow {
         rate: source.rate,
         source_start_frame: source.start_frame,
-        first_frame: source.start_frame.saturating_add(clock.frame_at(on.placement.offset_ticks)),
+        first_frame: source.first_frame_heard(),
         end_frame: source.start_frame.saturating_add(source.frames),
         frames_a_tick: clock.frames_per_tick(),
     }
@@ -89,15 +88,16 @@ fn audio_on<'a>(project: &'a Project, track: &'a Track) -> impl Iterator<Item = 
     project.clips_on(track).into_iter().filter_map(|on| Some((on.clone(), on.clip.audio_source()?)))
 }
 
-fn region_of(track: &Track, on: &ClipOnTimeline<'_>, over: Range<u64>, source: &AudioSource, buffer: SampleBuffer, clock: &FrameClock, device_rate: u32) -> AudioRegion {
-    let trimmed = clock.frame_at(on.placement.offset_ticks) as usize;
+fn region_of(track: &Track, over: Range<u64>, source: &AudioSource, buffer: SampleBuffer, device_rate: u32) -> AudioRegion {
+    let source_end = start_at_rate(source.start_frame, source.rate, device_rate).saturating_add(length_at_rate(source.frames, source.rate, device_rate));
+    let source_start = start_at_rate(source.first_frame_heard(), source.rate, device_rate);
     AudioRegion {
         track: track.id,
         start_tick: over.start,
         end_tick: over.end,
         buffer,
-        source_start: start_at_rate(source.start_frame, source.rate, device_rate).saturating_add(trimmed),
-        source_frames: (length_at_rate(source.frames, source.rate, device_rate)).saturating_sub(trimmed),
+        source_start,
+        source_frames: source_end.saturating_sub(source_start),
         repeat: false,
     }
 }
@@ -129,7 +129,11 @@ mod tests {
     const OTHER: &str = "audio/other.wav";
 
     fn source(file: &str, start_frame: u64, frames: u64, rate: u32) -> AudioSource {
-        AudioSource { file: file.to_string(), start_frame, frames, rate }
+        AudioSource { file: file.to_string(), start_frame, frames, rate, trimmed_frames: 0 }
+    }
+
+    fn trimmed_by_a_beat(source: AudioSource) -> AudioSource {
+        AudioSource { trimmed_frames: BEAT * FRAMES_A_TICK as u64, ..source }
     }
 
     fn bars_long(bars: u32) -> Project {
@@ -215,8 +219,8 @@ mod tests {
     fn a_clip_with_its_start_trimmed_reads_on_from_that_far_into_its_audio() {
         let mut project = bars_long(8);
         let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
-        let clip = project.add_clip(Clip::audio(BAR, source(TAKE, 0, 96_000, DEVICE)));
-        project.place(vocals, ClipPlacement { offset_ticks: BEAT, ..ClipPlacement::at(clip, BAR) });
+        let clip = project.add_clip(Clip::audio(BAR, trimmed_by_a_beat(source(TAKE, 0, 96_000, DEVICE))));
+        project.place(vocals, ClipPlacement::at(clip, BAR));
 
         let region = &audio_regions(&project, DEVICE, every_file_known(&buffer()))[0];
 
@@ -230,8 +234,8 @@ mod tests {
         const A_START_PAST_ANY_FRAME_A_BUFFER_HOLDS: u64 = 31_897_494_960_789_433;
         let mut project = bars_long(8);
         let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
-        let clip = project.add_clip(Clip::audio(BAR, source(TAKE, A_START_PAST_ANY_FRAME_A_BUFFER_HOLDS, 1, LOWEST_RATE)));
-        project.place(vocals, ClipPlacement { offset_ticks: BEAT, ..ClipPlacement::at(clip, BAR) });
+        let clip = project.add_clip(Clip::audio(BAR, trimmed_by_a_beat(source(TAKE, A_START_PAST_ANY_FRAME_A_BUFFER_HOLDS, 1, LOWEST_RATE))));
+        project.place(vocals, ClipPlacement::at(clip, BAR));
 
         let region = &audio_regions(&project, DEVICE, every_file_known(&buffer()))[0];
 
@@ -247,8 +251,8 @@ mod tests {
     fn a_looped_audio_clip_reads_the_same_part_of_its_file_each_time_through_and_the_last_is_cut_where_the_loop_ends() {
         let mut project = bars_long(8);
         let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
-        let clip = project.add_clip(Clip::audio(2 * BAR, source(TAKE, 0, 192_000, DEVICE)));
-        project.place(vocals, ClipPlacement { offset_ticks: BEAT, ..ClipPlacement::at(clip, BAR) }.looping_over(5 * BAR));
+        let clip = project.add_clip(Clip::audio(2 * BAR, trimmed_by_a_beat(source(TAKE, 0, 192_000, DEVICE))));
+        project.place(vocals, ClipPlacement::at(clip, BAR).looping_over(5 * BAR));
 
         let regions = audio_regions(&project, DEVICE, every_file_known(&buffer()));
 
@@ -314,7 +318,7 @@ mod tests {
 
     fn the_window_of(project: &Project, track: TrackId) -> AudioWindow {
         let on = &project.clips_on(project.tracks().iter().find(|each| each.id == track).unwrap())[0];
-        audio_window(project, on, on.clip.audio_source().unwrap())
+        audio_window(project, on.clip.audio_source().unwrap())
     }
 
     #[test]
@@ -329,8 +333,8 @@ mod tests {
     fn a_clip_with_its_start_trimmed_shows_its_file_from_that_far_in() {
         let mut project = bars_long(8);
         let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
-        let clip = project.add_clip(Clip::audio(BAR, source(TAKE, 100, 96_000, DEVICE)));
-        project.place(vocals, ClipPlacement { offset_ticks: BEAT, ..ClipPlacement::at(clip, BAR) });
+        let clip = project.add_clip(Clip::audio(BAR, trimmed_by_a_beat(source(TAKE, 100, 96_000, DEVICE))));
+        project.place(vocals, ClipPlacement::at(clip, BAR));
 
         let window = the_window_of(&project, vocals);
 
@@ -341,8 +345,8 @@ mod tests {
     fn a_window_too_far_into_its_file_to_count_stops_at_the_last_frame_that_can_be_counted() {
         let mut project = bars_long(8);
         let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
-        let clip = project.add_clip(Clip::audio(BAR, source(TAKE, u64::MAX - 1, 10, DEVICE)));
-        project.place(vocals, ClipPlacement { offset_ticks: BEAT, ..ClipPlacement::at(clip, BAR) });
+        let clip = project.add_clip(Clip::audio(BAR, trimmed_by_a_beat(source(TAKE, u64::MAX - 1, 10, DEVICE))));
+        project.place(vocals, ClipPlacement::at(clip, BAR));
 
         let window = the_window_of(&project, vocals);
 
@@ -377,23 +381,25 @@ mod tests {
         let windows: Vec<AudioWindow> = project
             .clips_on(project.tracks().iter().find(|each| each.id == vocals).unwrap())
             .iter()
-            .map(|on| audio_window(&project, on, on.clip.audio_source().unwrap()))
+            .map(|on| audio_window(&project, on.clip.audio_source().unwrap()))
             .collect();
 
         assert_eq!(windows.iter().map(|window| (window.first_frame, window.end_frame)).collect::<Vec<_>>(), vec![(4_410, 445_410), (4_410 + two_bars_in_the_file, 445_410)]);
     }
 
     #[test]
-    fn the_two_parts_of_a_split_still_meet_on_the_same_sample_after_the_tempo_changes() {
+    fn the_second_part_of_a_split_keeps_its_sample_after_a_slower_tempo_so_the_first_part_reads_on_past_it() {
         let (mut project, _) = split_at_bar_4();
+        let before = audio_regions(&project, DEVICE, every_file_known(&buffer()));
         project.apply(Command::SetTempo { bpm: 100.0 }).unwrap();
         let clock = project.clock(DEVICE);
 
         let regions = audio_regions(&project, DEVICE, every_file_known(&buffer()));
 
         let [first, second] = &regions[..] else { panic!("two parts: {regions:?}") };
-        let first_reads = clock.frame_at(first.end_tick) - clock.frame_at(first.start_tick);
-        assert_eq!(second.source_start, first.source_start + first_reads as usize);
+        let first_reads_up_to = first.source_start + (clock.frame_at(first.end_tick) - clock.frame_at(first.start_tick)) as usize;
+        assert_eq!(second.source_start, before[1].source_start);
+        assert!(first_reads_up_to > second.source_start, "the first part stops at {first_reads_up_to}, the second starts at {}", second.source_start);
     }
 
     #[test]

@@ -144,6 +144,25 @@ pub struct AudioSource {
     pub start_frame: u64,
     pub frames: u64,
     pub rate: u32,
+    pub trimmed_frames: u64,
+}
+
+impl AudioSource {
+    pub fn first_frame_heard(&self) -> u64 {
+        self.start_frame.saturating_add(self.trimmed_frames)
+    }
+
+    pub fn frames_heard(&self) -> u64 {
+        self.frames.saturating_sub(self.trimmed_frames)
+    }
+
+    fn trimmed_by(&self, frames: u64) -> AudioSource {
+        AudioSource { trimmed_frames: self.trimmed_frames.saturating_add(frames).min(self.frames), ..self.clone() }
+    }
+
+    fn given_back(&self, frames: u64) -> Option<AudioSource> {
+        Some(AudioSource { trimmed_frames: self.trimmed_frames.checked_sub(frames)?, ..self.clone() })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -240,10 +259,6 @@ impl Clip {
         }
     }
 
-    pub(crate) fn can_shift_what_it_plays(&self) -> bool {
-        matches!(self.content, ClipContent::Midi { .. })
-    }
-
     pub(crate) fn split_at(&self, played: Range<u64>, clip_tick: u64) -> SplitParts {
         match &self.content {
             ClipContent::Midi { .. } => self.split_notes_at(played, clip_tick),
@@ -271,15 +286,24 @@ impl Clip {
         }
     }
 
-    pub(crate) fn started_earlier_by(&self, ticks: u64) -> Option<Clip> {
-        if ticks > 0 && !self.can_shift_what_it_plays() {
-            return None;
+    pub(crate) fn started_earlier_by(&self, ticks: u64, frames_at: impl Fn(u64, u32) -> u64) -> Option<Clip> {
+        if let ClipContent::Audio(source) = &self.content {
+            let given_back = source.given_back(frames_at(ticks, source.rate))?;
+            return Some(Clip { content: ClipContent::Audio(given_back), ..self.clone() });
         }
         let mut later = self.clone();
         for (_, note) in later.notes_mut().into_iter().flatten() {
             note.start_tick += ticks;
         }
         Some(later)
+    }
+
+    pub(crate) fn with_its_audio_trimmed_from(&self, placement: ClipPlacement, frames_at: impl Fn(u64, u32) -> u64) -> Option<(ClipPlacement, Clip)> {
+        let ClipContent::Audio(source) = &self.content else { return None };
+        (placement.offset_ticks > 0).then(|| {
+            let trimmed = source.trimmed_by(frames_at(placement.offset_ticks, source.rate));
+            (ClipPlacement { offset_ticks: 0, ..placement }, Clip { content: ClipContent::Audio(trimmed), ..self.clone() })
+        })
     }
 
     pub(crate) fn notes_starting_within(&self, clip_ticks: Range<u64>) -> usize {
@@ -1244,7 +1268,7 @@ mod tests {
 
     #[test]
     fn an_audio_clip_takes_no_notes_and_keeps_its_note_counter() {
-        let source = super::AudioSource { file: "take.wav".to_string(), start_frame: 0, frames: 48_000, rate: 48_000 };
+        let source = super::AudioSource { file: "take.wav".to_string(), start_frame: 0, frames: 48_000, rate: 48_000, trimmed_frames: 0 };
         let mut clip = Clip::audio(BAR, source.clone());
 
         assert_eq!(clip.insert_note(note(C4, 0)), None);

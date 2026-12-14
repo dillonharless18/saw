@@ -44,7 +44,7 @@ fn a_take_on_bar_2_after(synth_notes: Vec<Note>) -> Project {
         project.place_clip(synth, notes, 0);
     }
     let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
-    let source = AudioSource { file: TAKE.to_string(), start_frame: 0, frames: u64::from(2 * FILE_RATE), rate: FILE_RATE };
+    let source = AudioSource { file: TAKE.to_string(), start_frame: 0, frames: u64::from(2 * FILE_RATE), rate: FILE_RATE, trimmed_frames: 0 };
     let take = project.add_clip(Clip::audio(BAR, source));
     project.place_clip(vocals, take, BAR);
     project

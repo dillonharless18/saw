@@ -296,6 +296,19 @@ fn tracks_restored_by(inverse: &Command) -> Vec<TrackId> {
     }
 }
 
+fn audio_trims_in_frames(tracks: Vec<TrackPlacements>, mut clips: Vec<MaybeClipAt>, frames_at: impl Fn(u64, u32) -> u64) -> (Vec<TrackPlacements>, Vec<MaybeClipAt>) {
+    let mut trim = |placed: ClipPlacement| {
+        let Some(clip) = clips.iter_mut().find(|(_, id, clip)| *id == placed.clip && clip.is_some()).and_then(|(_, _, clip)| clip.as_mut()) else {
+            return placed;
+        };
+        let Some((placed, trimmed)) = clip.with_its_audio_trimmed_from(placed, &frames_at) else { return placed };
+        *clip = trimmed;
+        placed
+    };
+    let tracks = tracks.into_iter().map(|(track, placements)| (track, placements.into_iter().map(&mut trim).collect())).collect();
+    (tracks, clips)
+}
+
 fn start_within_what_it_plays(from: ClipPlacement, start_tick: u64) -> (u64, u64) {
     match (from.offset_ticks + start_tick).checked_sub(from.start_tick) {
         Some(offset_ticks) => (offset_ticks, 0),
@@ -1470,6 +1483,7 @@ impl Project {
     }
 
     fn restore_clips(&mut self, tracks: Vec<TrackPlacements>, clips: Vec<MaybeClipAt>) -> Result<Applied, CommandError> {
+        let (tracks, clips) = audio_trims_in_frames(tracks, clips, |ticks, rate| self.frame_at_tick(ticks, rate));
         let ids = clip_ids_after(self.clips.iter().map(|(id, _)| *id).collect(), &clips)?;
         for (track, _) in &tracks {
             self.track_index(*track)?;
@@ -1625,7 +1639,7 @@ impl Project {
         let on = &self.tracks[self.track_index(track)?];
         let (offset_ticks, earlier_by) = start_within_what_it_plays(from, to.start);
         let (_, clip) = self.place_and_clip(from.clip);
-        let shifted = clip.started_earlier_by(earlier_by).ok_or_else(|| self.starts_before_its_audio_refused(on, from))?;
+        let shifted = clip.started_earlier_by(earlier_by, |ticks, rate| self.frame_at_tick(ticks, rate)).ok_or_else(|| self.starts_before_its_audio_refused(on, from))?;
         if let Some(reach) = self.end_its_audio_reaches(from).filter(|reach| to.end > played.end && to.end > *reach) {
             return Err(self.past_its_audio_refused(on, from, reach));
         }
@@ -1762,7 +1776,7 @@ impl Project {
 
     pub(crate) fn tick_its_audio_runs_out(&self, placement: ClipPlacement) -> Option<u64> {
         let source = self.clip(placement.clip)?.audio_source()?;
-        Some(placement.to_timeline(self.ticks_reaching_frame(source.frames, source.rate)))
+        Some(placement.to_timeline(self.ticks_reaching_frame(source.frames_heard(), source.rate)))
     }
 
     fn past_its_audio_refused(&self, on: &Track, placement: ClipPlacement, reach: u64) -> CommandError {

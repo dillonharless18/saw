@@ -1,4 +1,4 @@
-use saw_core::{AudioSource, Clip, ClipChange, ClipId, Command, Project, Session, Sound, TrackId, TrackKind};
+use saw_core::{AudioSource, Clip, ClipChange, ClipId, Command, FrameClock, Project, Session, Sound, TrackId, TrackKind};
 
 use super::{BAR, BAR_9, C4, FOUR_BARS, clips_on_track, four_four_bars_long, open_proposal_on, quarter_note};
 
@@ -11,7 +11,7 @@ pub struct Takes {
 }
 
 pub fn source(file: &str) -> AudioSource {
-    AudioSource { file: file.to_string(), start_frame: 4_410, frames: 705_600, rate: 44_100 }
+    AudioSource { file: file.to_string(), start_frame: 4_410, frames: 705_600, rate: 44_100, trimmed_frames: 0 }
 }
 
 fn verse_take() -> Clip {
@@ -65,8 +65,13 @@ pub struct Part {
     pub source: AudioSource,
 }
 
-pub fn part(start_tick: u64, offset_ticks: u64, length_ticks: u64, name: &str, file: &str) -> Part {
-    Part { start_tick, offset_ticks, length_ticks, name: name.to_string(), source: source(file) }
+pub fn trimmed_by(ticks: u64, file: &str) -> AudioSource {
+    let source = source(file);
+    AudioSource { trimmed_frames: FrameClock::new(120.0, source.rate).frame_at(ticks), ..source }
+}
+
+pub fn part(start_tick: u64, trimmed_ticks: u64, length_ticks: u64, name: &str, file: &str) -> Part {
+    Part { start_tick, offset_ticks: 0, length_ticks, name: name.to_string(), source: trimmed_by(trimmed_ticks, file) }
 }
 
 pub fn parts_on_vocals(p: &Project, takes: &Takes) -> Vec<Part> {

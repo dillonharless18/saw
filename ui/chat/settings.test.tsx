@@ -537,6 +537,11 @@ describe("what Claude can do to the project", () => {
     expect(SYSTEM_PROMPT).toContain("the card and the tool result say, a line for each, where its audio now runs out or how far it can now be lengthened");
   });
 
+  it("is told that a trimmed or split audio clip keeps its start in its audio across a tempo change, so a split's parts no longer meet", () => {
+    expect(SYSTEM_PROMPT).toContain("still starts at the same moment of its audio at any tempo");
+    expect(SYSTEM_PROMPT).toContain("a slower tempo repeats a little audio at the cut and a faster one skips a little");
+  });
+
   it("is offered set_send as one more change_track operation through amount, with no tool or field added, none optional, none of more than one type, within the API's limits", async () => {
     const { provider, user } = await renderApp();
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");

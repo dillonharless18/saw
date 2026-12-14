@@ -40,6 +40,7 @@ fn a_take_from_bar_3() -> Project {
         start_frame: file_frames(SOURCE_START_SECONDS) as u64,
         frames: (file_frames(FILE_SECONDS) - file_frames(SOURCE_START_SECONDS)) as u64,
         rate: FILE_RATE,
+        trimmed_frames: 0,
     };
     let take = project.add_clip(Clip::audio(2 * BAR, source));
     project.place_clip(vocals, take, 2 * BAR);
@@ -105,7 +106,7 @@ fn a_tone_over_bars_1_to_2(folder: &Path) -> (Project, AudioPool) {
     let mut project = Project::new(120.0, TimeSignature::new(4, 4));
     project.apply(Command::SetLength { bars: 4 }).unwrap();
     let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
-    let source = AudioSource { file: TONE.to_string(), start_frame: 0, frames: (TONE_SECONDS * RENDER_SAMPLE_RATE as usize) as u64, rate: RENDER_SAMPLE_RATE };
+    let source = AudioSource { file: TONE.to_string(), start_frame: 0, frames: (TONE_SECONDS * RENDER_SAMPLE_RATE as usize) as u64, rate: RENDER_SAMPLE_RATE, trimmed_frames: 0 };
     let tone = project.add_clip(Clip::audio(2 * BAR, source));
     project.place_clip(vocals, tone, 0);
     let pool = AudioPool::new(RENDER_SAMPLE_RATE);
@@ -192,7 +193,7 @@ fn one_bar_of_the_take_from_bar_1(frames: usize, loop_ticks: u64) -> Project {
     let mut project = Project::new(120.0, TimeSignature::new(4, 4));
     project.apply(Command::SetLength { bars: 8 }).unwrap();
     let loops = project.add_track_of_kind("Loops", TrackKind::Audio);
-    let source = AudioSource { file: LOOP_TAKE.to_string(), start_frame: 0, frames: frames as u64, rate: RENDER_SAMPLE_RATE };
+    let source = AudioSource { file: LOOP_TAKE.to_string(), start_frame: 0, frames: frames as u64, rate: RENDER_SAMPLE_RATE, trimmed_frames: 0 };
     let take = project.add_clip(Clip::audio(BAR, source));
     project.place(loops, ClipPlacement::at(take, 0).looping_over(loop_ticks));
     project
@@ -310,7 +311,7 @@ fn a_cd_take_trimmed_by_a_beat_and_looped_to_bar_8(frames: usize) -> (Project, T
     let mut project = Project::new(120.0, TimeSignature::new(4, 4));
     project.apply(Command::SetLength { bars: 8 }).unwrap();
     let loops = project.add_track_of_kind("Loops", TrackKind::Audio);
-    let source = AudioSource { file: CD_TAKE.to_string(), start_frame: 0, frames: frames as u64, rate: FILE_RATE };
+    let source = AudioSource { file: CD_TAKE.to_string(), start_frame: 0, frames: frames as u64, rate: FILE_RATE, trimmed_frames: 0 };
     let take = project.add_clip(Clip::audio(BAR, source));
     project.place_clip(loops, take, 0);
     project.apply(Command::ResizeClip { clip: take, start_tick: TRIMMED_BY, end_tick: BAR }).unwrap();
@@ -369,4 +370,57 @@ fn a_44_1_khz_take_trimmed_and_looped_to_bar_8_has_no_dip_at_any_seam_in_its_ste
     let dips: Vec<usize> = from_the_first_fade_in_to_the_last_fade_out.filter(|frame| (stem[*frame].left - steady).abs() > AT_THE_CD_TAKES_EDGES).collect();
     assert_eq!(dips, Vec::<usize>::new());
     assert!(stem[8 * BAR_FRAMES - 1].left < steady / 10.0, "the last pass fades out at bar 8");
+}
+
+const SLOWER_BPM: f64 = 90.0;
+
+fn the_tone_trimmed_to_start_at_bar_2(folder: &Path) -> (Project, AudioPool) {
+    let (mut project, pool) = a_tone_over_bars_1_to_2(folder);
+    let tone = project.tracks()[0].placements[0].clip;
+    project.apply(Command::ResizeClip { clip: tone, start_tick: BAR, end_tick: 2 * BAR }).unwrap();
+    (project, pool)
+}
+
+fn a_seek_part_way_into_bar_2(project: &Project) -> u64 {
+    project.frame_at_tick(BAR, RENDER_SAMPLE_RATE) + PART_WAY_INTO_BAR_2
+}
+
+#[test]
+fn a_clip_trimmed_to_start_at_bar_2_plays_from_the_same_place_in_its_file_at_a_slower_tempo() {
+    let folder = written_in_a_folder_of_its_own("trimmed-slower");
+    let (mut project, pool) = the_tone_trimmed_to_start_at_bar_2(&folder);
+    let at_120 = heard_after_a_seek(&project, &pool, a_seek_part_way_into_bar_2(&project));
+
+    project.apply(Command::SetTempo { bpm: SLOWER_BPM }).unwrap();
+    let at_90 = heard_after_a_seek(&project, &pool, a_seek_part_way_into_bar_2(&project));
+
+    assert!(at_120[0].left > 0.3, "the trimmed clip is heard after the seek");
+    assert!(at_90 == at_120, "at 90 bpm it first differs at frame {:?}", at_90.iter().zip(&at_120).position(|(slower, at_first)| slower != at_first));
+}
+
+#[test]
+fn a_clip_trimmed_to_start_at_bar_2_reads_on_with_no_jump_and_no_fade_through_a_load_at_a_slower_tempo() {
+    let folder = written_in_a_folder_of_its_own("trimmed-tempo-load");
+    let (mut project, pool) = the_tone_trimmed_to_start_at_bar_2(&folder);
+    let regions = audio_regions(&project, RENDER_SAMPLE_RATE, |id| pool.buffer(id));
+    let (mut handle, mut processor) = create_engine(RENDER_SAMPLE_RATE);
+    handle.load(Sequence::from_project_with_audio(&project, RENDER_SAMPLE_RATE, &regions));
+    handle.seek(a_seek_part_way_into_bar_2(&project));
+    let mut render = |frames: usize| {
+        let mut interleaved = vec![f32::NAN; frames * 2];
+        processor.process(&mut interleaved, 2);
+        interleaved.chunks(2).map(|frame| Stereo { left: frame[0], right: frame[1] }).collect::<Vec<_>>()
+    };
+    handle.play();
+    let before = render(PAST_THE_PLAY_FADE);
+
+    project.apply(Command::SetTempo { bpm: SLOWER_BPM }).unwrap();
+    let regions = audio_regions(&project, RENDER_SAMPLE_RATE, |id| pool.buffer(id));
+    handle.load(Sequence::from_project_with_audio(&project, RENDER_SAMPLE_RATE, &regions));
+    let after = render(A_TENTH_OF_A_SECOND);
+
+    let rise_a_frame = before[before.len() - 1].left - before[before.len() - 2].left;
+    let steps: Vec<f32> = std::iter::once(after[0].left - before[before.len() - 1].left).chain(after.windows(2).map(|w| w[1].left - w[0].left)).collect();
+    assert!(rise_a_frame > 0.0);
+    assert!(steps.iter().all(|step| (step - rise_a_frame).abs() < rise_a_frame), "a jump or a fade at the load: {:?}", steps.iter().find(|step| (*step - rise_a_frame).abs() >= rise_a_frame));
 }

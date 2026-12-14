@@ -1,5 +1,8 @@
 # 29. A placement plays its clip from an offset
 
+For audio clips, ADR 52 holds the trimmed start in frames of the file
+instead, and their placements keep an offset of 0.
+
 ## Context
 
 Clips ticket 29: a clip moved over the start of another trims that

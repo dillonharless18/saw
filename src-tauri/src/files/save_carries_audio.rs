@@ -17,7 +17,7 @@ fn a_take_on_bar_2() -> Project {
     let mut project = Project::new(120.0, TimeSignature::new(4, 4));
     project.apply(Command::SetLength { bars: 4 }).unwrap();
     let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
-    let source = AudioSource { file: TAKE.to_string(), start_frame: 0, frames: u64::from(RATE), rate: RATE };
+    let source = AudioSource { file: TAKE.to_string(), start_frame: 0, frames: u64::from(RATE), rate: RATE, trimmed_frames: 0 };
     let take = project.add_clip(Clip::audio(BAR, source));
     project.place_clip(vocals, take, BAR);
     project

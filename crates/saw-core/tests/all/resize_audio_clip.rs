@@ -13,9 +13,13 @@ fn chorus_over(chorus: ClipId, start_tick: u64, end_tick: u64) -> Vec<Command> {
     vec![Command::ResizeClip { clip: chorus, start_tick, end_tick }]
 }
 
+const TWO_BARS_OF_THE_FILE_AT_120_BPM: u64 = 4 * 44_100;
+const TWO_BARS_OF_THE_FILE_AT_40_BPM: u64 = 12 * 44_100;
+
 fn chorus_played(p: &Project, takes: &Takes) -> (u64, u64, u64) {
     let on = &clips_on_track(p, takes.vocals)[1];
-    (on.placement.start_tick, on.placement.offset_ticks, on.clip.length_ticks)
+    assert_eq!(on.placement.offset_ticks, 0, "an audio clip's trim is held in frames of its file");
+    (on.placement.start_tick, on.clip.audio_source().expect("an audio clip").trimmed_frames, on.clip.length_ticks)
 }
 
 fn takes_in_a_longer_project() -> Takes {
@@ -34,7 +38,7 @@ fn resized_with_exact_undo(takes: &mut Takes, start_tick: u64, end_tick: u64) ->
     assert_eq!(takes.session.project(), &before);
     takes.session.redo().unwrap();
     assert_eq!(takes.session.project(), &after);
-    assert_eq!(source_of(&after, takes.chorus), source("audio/chorus.wav"));
+    assert_eq!(AudioSource { trimmed_frames: 0, ..source_of(&after, takes.chorus) }, source("audio/chorus.wav"));
     played
 }
 
@@ -62,7 +66,7 @@ fn an_audio_clip_trimmed_by_hand_starts_later_into_its_file_and_undo_gives_it_ba
 
     let played = resized_with_exact_undo(&mut takes, BAR_11, BAR_13);
 
-    assert_eq!(played, (BAR_11, 2 * BAR, 2 * BAR));
+    assert_eq!(played, (BAR_11, TWO_BARS_OF_THE_FILE_AT_120_BPM, 2 * BAR));
 }
 
 fn refused_past_its_audio(plays: &str, last_bar: u32) -> String {
@@ -103,8 +107,9 @@ fn a_part_split_from_later_in_the_file_reaches_the_files_end_sooner() {
     takes.session.edit(vec![Command::ResizeClip { clip: second_part, start_tick: BAR_11, end_tick: BAR_17 }]).unwrap();
 
     assert_eq!(refused, refused_past_its_audio("bars 11 to 12", 16));
-    let reaching = clips_on_track(takes.session.project(), takes.vocals)[2].placement;
-    assert_eq!((reaching.start_tick, reaching.offset_ticks), (BAR_11, 2 * BAR));
+    let reaching = &clips_on_track(takes.session.project(), takes.vocals)[2];
+    assert_eq!((reaching.placement.start_tick, reaching.placement.offset_ticks), (BAR_11, 0));
+    assert_eq!(source_of(takes.session.project(), second_part).trimmed_frames, TWO_BARS_OF_THE_FILE_AT_120_BPM);
     assert_eq!(takes.session.project().clip(second_part).map(|clip| clip.length_ticks), Some(6 * BAR));
 }
 
@@ -127,7 +132,7 @@ fn a_clip_past_the_end_of_its_file_may_have_its_start_trimmed_with_its_end_where
 
     takes.session.edit(chorus_over(takes.chorus, BAR_11, BAR_13)).unwrap();
 
-    assert_eq!(chorus_played(takes.session.project(), &takes), (BAR_11, 2 * BAR, 2 * BAR));
+    assert_eq!(chorus_played(takes.session.project(), &takes), (BAR_11, TWO_BARS_OF_THE_FILE_AT_40_BPM, 2 * BAR));
 }
 
 #[test]
@@ -189,7 +194,7 @@ fn the_fixtures_file_lasts_eight_bars_at_120_bpm() {
 #[test]
 fn resizing_a_take_that_claims_more_frames_than_there_can_be_returns_and_leaves_the_session_usable() {
     let mut takes = a_synth_and_two_takes();
-    let claimed = AudioSource { file: "audio/long.wav".to_string(), start_frame: 0, frames: u64::MAX, rate: 1 };
+    let claimed = AudioSource { file: "audio/long.wav".to_string(), start_frame: 0, frames: u64::MAX, rate: 1, trimmed_frames: 0 };
     let long = Clip::audio(FOUR_BARS, claimed).named("Long take");
     let mut project = takes.session.project().clone();
     let clip = project.add_clip(long);

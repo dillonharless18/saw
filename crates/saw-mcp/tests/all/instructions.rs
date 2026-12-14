@@ -24,6 +24,13 @@ fn set_project_tells_outside_apps_audio_does_not_follow_the_tempo() {
 }
 
 #[test]
+fn set_project_tells_outside_apps_a_split_audio_clips_parts_no_longer_meet_after_a_tempo_change() {
+    let words = description_of(SET_PROJECT);
+    assert!(words.contains("still starts at the same moment of its audio"), "{words}");
+    assert!(words.contains("a slower tempo repeats a little audio at the cut, a faster one skips a little"), "{words}");
+}
+
+#[test]
 fn the_instructions_and_tool_descriptions_name_no_model_or_company() {
     let descriptions: Vec<String> = tools().into_iter().map(|tool| tool.description.unwrap_or_default().to_string()).collect();
     for said in descriptions.iter().map(String::as_str).chain([INSTRUCTIONS]) {

@@ -32,7 +32,7 @@ impl<'a> ClipChange<'a> {
 
 impl From<PickedAudio> for AudioSource {
     fn from(picked: PickedAudio) -> Self {
-        AudioSource { file: picked.file, start_frame: 0, frames: picked.frames, rate: picked.rate }
+        AudioSource { file: picked.file, start_frame: 0, frames: picked.frames, rate: picked.rate, trimmed_frames: 0 }
     }
 }
 

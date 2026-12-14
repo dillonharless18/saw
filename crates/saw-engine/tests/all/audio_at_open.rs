@@ -13,7 +13,7 @@ const BAR: u64 = 3_840;
 const TAKE: &str = "audio/takesong.wav";
 
 fn source(file: &str) -> AudioSource {
-    AudioSource { file: file.to_string(), start_frame: 0, frames: 100, rate: DEVICE_RATE }
+    AudioSource { file: file.to_string(), start_frame: 0, frames: 100, rate: DEVICE_RATE, trimmed_frames: 0 }
 }
 
 fn one_clip_a_bar_naming(files: &[&str]) -> Project {

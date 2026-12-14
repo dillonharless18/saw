@@ -26,7 +26,7 @@ fn a_tone_for_four_bars() -> Song {
     let mut project = Project::new(120.0, TimeSignature::new(4, 4));
     project.apply(Command::SetLength { bars: BARS as u32 }).unwrap();
     let track = project.add_track_of_kind("Tone", TrackKind::Audio);
-    let source = AudioSource { file: "audio/tone.wav".to_string(), start_frame: 0, frames: BARS * BAR * FRAMES_A_TICK, rate: RATE };
+    let source = AudioSource { file: "audio/tone.wav".to_string(), start_frame: 0, frames: BARS * BAR * FRAMES_A_TICK, rate: RATE, trimmed_frames: 0 };
     let clip = project.add_clip(Clip::audio(BARS * BAR, source));
     project.place_clip(track, clip, 0);
     Song { project, track }

@@ -69,6 +69,14 @@ async function dragPoint(target: HTMLElement, from: { clientX: number; clientY: 
   });
 }
 
+async function drawThrough(target: HTMLElement, path: readonly { clientX: number; clientY: number }[], init: object = {}, letGo = true) {
+  await act(async () => {
+    fireEvent.mouseDown(target, { button: 0, ...path[0], ...init });
+    for (const at of path.slice(1)) fireEvent.mouseMove(window, { ...at, ...init });
+    if (letGo) fireEvent.mouseUp(window, { button: 0, ...path[path.length - 1], ...init });
+  });
+}
+
 async function key(target: HTMLElement, name: string, init: object = {}) {
   await act(async () => {
     fireEvent.keyDown(target, { key: name, ...init });
@@ -1059,14 +1067,6 @@ describe("drawing on a lane with Pencil or Line", () => {
     await user.keyboard("{Enter}");
   }
 
-  async function drawThrough(target: HTMLElement, path: readonly { clientX: number; clientY: number }[], init: object = {}, letGo = true) {
-    await act(async () => {
-      fireEvent.mouseDown(target, { button: 0, ...path[0], ...init });
-      for (const at of path.slice(1)) fireEvent.mouseMove(window, { ...at, ...init });
-      if (letGo) fireEvent.mouseUp(window, { button: 0, ...path[path.length - 1], ...init });
-    });
-  }
-
   const wave = Array.from({ length: MOVES }, (_, step) => ({ clientX: xOf(BAR) + step * 0.5, clientY: waveY(step) }));
   const writes = (bridge: ReturnType<typeof createFakeBridge>) =>
     curveEdits(bridge).map((command) => (command as Extract<EditCommand, { type: "editCurve" }>).edit as { type: string; points: CurvePoint[] });
@@ -1271,6 +1271,7 @@ describe("drawing on a lane with Pencil or Line", () => {
 describe("drawing a repeating shape on a lane", () => {
   const tools = () => screen.getByRole("group", { name: "Automation tool" });
   const shapes = () => screen.queryByRole("group", { name: "Shape" });
+  const shapeGroup = () => screen.getByRole("group", { name: "Shape" });
   const pressed = (group: HTMLElement) => within(group).getAllByRole("button").filter((button) => button.getAttribute("aria-pressed") === "true").map((button) => button.textContent);
 
   async function pick(group: HTMLElement, name: string, user: ReturnType<typeof userEvent.setup>) {
@@ -1280,16 +1281,11 @@ describe("drawing a repeating shape on a lane", () => {
 
   async function pickShape(name: string, user: ReturnType<typeof userEvent.setup>) {
     await pick(tools(), "Shape", user);
-    await pick(shapes() as HTMLElement, name, user);
+    await pick(shapeGroup(), name, user);
   }
 
-  async function drag(from: { clientX: number; clientY: number }, to: { clientX: number; clientY: number }, init: object = {}, letGo = true) {
-    await act(async () => {
-      fireEvent.mouseDown(laneArea("Volume"), { button: 0, ...from, ...init });
-      fireEvent.mouseMove(window, { ...to, ...init });
-      if (letGo) fireEvent.mouseUp(window, { button: 0, ...to, ...init });
-    });
-  }
+  const drag = (from: { clientX: number; clientY: number }, to: { clientX: number; clientY: number }, init: object = {}, letGo = true) =>
+    drawThrough(laneArea("Volume"), [from, to], init, letGo);
 
   const pressMiddle = { clientX: xOf(BAR) + 2, clientY: HALF_WAY_UP };
   const twoStepsOnAndUp = { clientX: xOf(BAR + 2 * GRID_STEP) + 2, clientY: THREE_QUARTERS_UP };
@@ -1301,10 +1297,10 @@ describe("drawing a repeating shape on a lane", () => {
 
     await pick(tools(), "Shape", user);
     expect(pressed(tools())).toEqual(["Shape"]);
-    expect(pressed(shapes() as HTMLElement)).toEqual(["Square"]);
+    expect(pressed(shapeGroup())).toEqual(["Square"]);
 
-    await pick(shapes() as HTMLElement, "Sine", user);
-    expect(pressed(shapes() as HTMLElement)).toEqual(["Sine"]);
+    await pick(shapeGroup(), "Sine", user);
+    expect(pressed(shapeGroup())).toEqual(["Sine"]);
 
     await pick(tools(), "Pencil", user);
     expect(shapes()).toBeNull();
@@ -1351,23 +1347,36 @@ describe("drawing a repeating shape on a lane", () => {
     });
   });
 
-  it("draws a sine and a saw a cycle per grid step, the saw jumping back at each step", async () => {
+  const pointsSent = (bridge: ReturnType<typeof createFakeBridge>) =>
+    (curveEdits(bridge) as Extract<EditCommand, { type: "editCurve" }>[]).map((command) => (command.edit as { points: CurvePoint[] }).points);
+
+  it("draws a sine a cycle per grid step, peaking at the height dragged", async () => {
     const { bridge, user } = await renderApp(withSynth());
     await show("Volume");
     await pickShape("Sine", user);
-    await drag(pressMiddle, twoStepsOnAndUp);
-    await pick(shapes() as HTMLElement, "Saw", user);
+
     await drag(pressMiddle, twoStepsOnAndUp);
 
-    const [sine, saw] = (curveEdits(bridge) as Extract<EditCommand, { type: "editCurve" }>[]).map((command) => (command.edit as { points: CurvePoint[] }).points);
-    const peaks = sine.filter((each) => each.value === 0.75).map((each) => each.tick);
-    expect(peaks).toEqual([BAR + GRID_STEP / 4, BAR + (5 * GRID_STEP) / 4]);
+    const [sine] = pointsSent(bridge);
+    expect(sine.filter((each) => each.value === 0.75).map((each) => each.tick)).toEqual([BAR + GRID_STEP / 4, BAR + (5 * GRID_STEP) / 4]);
+    expect(sine.filter((each) => each.value === 0.25).map((each) => each.tick)).toEqual([BAR + (3 * GRID_STEP) / 4, BAR + (7 * GRID_STEP) / 4]);
     expect(sine[sine.length - 1]).toEqual({ tick: BAR + 2 * GRID_STEP, value: 0.5 });
-    expect(saw).toEqual([
-      { tick: BAR, value: 0.25 },
-      { tick: BAR + GRID_STEP, value: 0.75 },
-      { tick: BAR + GRID_STEP, value: 0.25 },
-      { tick: BAR + 2 * GRID_STEP, value: 0.75 },
+  });
+
+  it("draws a saw that rises to the height dragged across each grid step and jumps back down", async () => {
+    const { bridge, user } = await renderApp(withSynth());
+    await show("Volume");
+    await pickShape("Saw", user);
+
+    await drag(pressMiddle, twoStepsOnAndUp);
+
+    expect(pointsSent(bridge)).toEqual([
+      [
+        { tick: BAR, value: 0.25 },
+        { tick: BAR + GRID_STEP, value: 0.75 },
+        { tick: BAR + GRID_STEP, value: 0.25 },
+        { tick: BAR + 2 * GRID_STEP, value: 0.75 },
+      ],
     ]);
   });
 

@@ -68,7 +68,7 @@ import {
   type Selection,
   type Shift,
 } from "../laneSelection";
-import { LANE_TOOLS, SHAPES, SHAPE_WORDS, TOOL_WORDS, draws, drawnOver, drawnTo, strokeStarted, type LaneTool, type ShapeKind, type ToolWords } from "../laneDrawing";
+import { LANE_TOOLS, SHAPES, SHAPE_WORDS, TOOL_WORDS, draws, drawnOver, drawnTo, strokeStarted, type LaneTool, type ShapeKind, type ChoiceWords } from "../laneDrawing";
 import { gridPoint, type TimeAxis } from "./geometry";
 import type { Meter } from "./noteText";
 import { PointMenu, SetPointValue, type MenuAt } from "./PointMenu";
@@ -671,7 +671,7 @@ const laneTitle = (kind: LaneKind, tool: LaneTool) =>
 interface PressedChoiceProps<T extends string> {
   label: string;
   options: readonly T[];
-  words: Readonly<Record<T, ToolWords>>;
+  words: Readonly<Record<T, ChoiceWords>>;
   picked: T;
   onPick(picked: T): void;
 }

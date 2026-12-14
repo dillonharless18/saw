@@ -10,12 +10,12 @@ export type ShapeKind = "square" | "triangle" | "sine" | "saw";
 
 export const SHAPES: readonly ShapeKind[] = ["square", "triangle", "sine", "saw"];
 
-export interface ToolWords {
+export interface ChoiceWords {
   name: string;
   title: string;
 }
 
-export const TOOL_WORDS: Readonly<Record<LaneTool, ToolWords>> = {
+export const TOOL_WORDS: Readonly<Record<LaneTool, ChoiceWords>> = {
   pointer: { name: "Pointer", title: "Pointer: click to add a point, drag a point to move it, drag across empty lane to choose points" },
   pencil: { name: "Pencil", title: "Pencil: drag to draw freehand; the drawing replaces the points under it (hold Option not to snap)" },
   line: { name: "Line", title: "Line: drag to draw a straight ramp; it replaces the points under it (hold Option not to snap)" },
@@ -25,7 +25,7 @@ export const TOOL_WORDS: Readonly<Record<LaneTool, ToolWords>> = {
   },
 };
 
-export const SHAPE_WORDS: Readonly<Record<ShapeKind, ToolWords>> = {
+export const SHAPE_WORDS: Readonly<Record<ShapeKind, ChoiceWords>> = {
   square: { name: "Square", title: "Square: high for half of each grid step and low for the other half, with instant jumps between" },
   triangle: { name: "Triangle", title: "Triangle: straight ramps up and down, one peak and one dip each grid step" },
   sine: { name: "Sine", title: "Sine: a smooth wave, one peak and one dip each grid step" },
@@ -89,14 +89,14 @@ export function lineDrawn(press: CurvePoint, release: CurvePoint): CurvePoint[] 
   return press.tick < release.tick ? [press, release] : [release, press];
 }
 
-interface Corner {
+interface CyclePoint {
   phase: number;
   level: number;
 }
 
 const SINE_STEPS = 16;
 
-const CYCLES: Readonly<Record<ShapeKind, readonly Corner[]>> = {
+const CYCLES: Readonly<Record<ShapeKind, readonly CyclePoint[]>> = {
   square: [
     { phase: 0, level: 1 },
     { phase: 0.5, level: 1 },
@@ -117,25 +117,23 @@ const CYCLES: Readonly<Record<ShapeKind, readonly Corner[]>> = {
 };
 
 interface Timed {
-  at: number;
+  tick: number;
   level: number;
 }
 
-function cornersAcross(shape: ShapeKind, from: Tick, to: Tick, cycle: Tick): Timed[] {
+function cyclePointsAcross(shape: ShapeKind, from: Tick, to: Tick, cycle: Tick): Timed[] {
   const cycles = Math.ceil((to - from) / cycle);
-  const all = Array.from({ length: cycles }, (_, each) => CYCLES[shape].map(({ phase, level }) => ({ at: from + (each + phase) * cycle, level }))).flat();
-  const past = all.findIndex(({ at }) => at > to);
+  const all = Array.from({ length: cycles }, (_, each) => CYCLES[shape].map(({ phase, level }) => ({ tick: from + (each + phase) * cycle, level }))).flat();
+  const past = all.findIndex(({ tick }) => tick > to);
   if (past === -1) return all;
   const [before, after] = [all[past - 1], all[past]];
-  const level = before.level + ((after.level - before.level) * (to - before.at)) / (after.at - before.at);
-  return [...all.slice(0, past), { at: to, level }];
+  const level = before.level + ((after.level - before.level) * (to - before.tick)) / (after.tick - before.tick);
+  return [...all.slice(0, past), { tick: to, level }];
 }
 
 function byMoment(points: readonly CurvePoint[]): CurvePoint[][] {
-  return points.reduce<CurvePoint[][]>((runs, point) => {
-    const last = runs[runs.length - 1];
-    return last?.[0].tick === point.tick ? [...runs.slice(0, -1), [...last, point]] : [...runs, [point]];
-  }, []);
+  const starts = points.flatMap((point, place) => (place === 0 || points[place - 1].tick !== point.tick ? [place] : []));
+  return starts.map((start, each) => points.slice(start, starts[each + 1] ?? points.length));
 }
 
 const atMostTwoAMoment = (points: readonly CurvePoint[]): CurvePoint[] =>
@@ -151,7 +149,7 @@ export function shapeDrawn(shape: ShapeKind, press: CurvePoint, at: CurvePoint, 
   const middle = press.value;
   const height = at.value - press.value;
   if (height === 0) return [{ tick: from, value: middle }, { tick: to, value: middle }];
-  const points = cornersAcross(shape, from, to, cycle).map(({ at, level }) => ({ tick: Math.round(at), value: valueFixed(middle + height * level, kind) }));
+  const points = cyclePointsAcross(shape, from, to, cycle).map(({ tick, level }) => ({ tick: Math.round(tick), value: valueFixed(middle + height * level, kind) }));
   return atMostTwoAMoment(points);
 }
 

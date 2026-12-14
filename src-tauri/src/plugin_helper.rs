@@ -48,7 +48,7 @@ impl Starting {
     }
 }
 
-fn at_the_runs_start(event: NoteEvent) -> NoteAt {
+pub fn at_the_runs_start(event: NoteEvent) -> NoteAt {
     let event = match event {
         NoteEvent::On { pitch, velocity } => saw_plugin_host::NoteEvent::On { pitch, velocity },
         NoteEvent::Off { pitch } => saw_plugin_host::NoteEvent::Off { pitch },

@@ -114,9 +114,28 @@ describe("what the panel says Claude is doing while a tool runs", () => {
     expect(describeToolCall(call("toString", {}))).toBe("Using toString…");
   });
 
-  it("known bug 94: the Lyrics list's step reads the tool's raw name", () => {
-    expect(describeToolCall(call("lyrics_list", { operation: "list" }))).toBe("Using lyrics_list…");
-    expect(stepWorded(call("lyrics_list", { operation: "make_current" }), "done")).toBe("Used lyrics_list");
+  const lyricsList = (input: Record<string, unknown>) => call("lyrics_list", { operation: "list", card: -1, version: -1, ...input });
+
+  it("says Claude reads the Lyrics list", () => {
+    expect(describeToolCall(lyricsList({}))).toBe("Reading the Lyrics list…");
+    expect(stepWorded(lyricsList({}), "done")).toBe("Read the Lyrics list");
+  });
+
+  it("says whether Claude reads the current lyrics or an earlier version", () => {
+    expect(describeToolCall(lyricsList({ operation: "read", card: 2 }))).toBe("Reading the current lyrics…");
+    expect(describeToolCall(lyricsList({ operation: "read", card: 2, version: 0 }))).toBe("Reading an earlier version of the lyrics…");
+    expect(describeToolCall(lyricsList({ operation: "read", card: 2, version: 3 }))).toBe("Reading an earlier version of the lyrics…");
+  });
+
+  it("says Claude makes an earlier version of the lyrics current, and when it couldn't", () => {
+    const makeCurrent = lyricsList({ operation: "make_current", card: 2, version: 1 });
+    expect(describeToolCall(makeCurrent)).toBe("Making an earlier version of the lyrics current…");
+    expect(stepWorded(makeCurrent, "done")).toBe("Made an earlier version of the lyrics current");
+    expect(stepWorded(makeCurrent, "refused")).toBe("Couldn't make an earlier version of the lyrics current");
+  });
+
+  it("says Claude reads the Lyrics list for an operation it does not know", () => {
+    expect(describeToolCall(lyricsList({ operation: "sing" }))).toBe("Reading the Lyrics list…");
   });
 
   it("describes a call that came with no input", () => {

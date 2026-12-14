@@ -109,6 +109,14 @@ const byOperation =
 
 const THE_VIEW = step(CHANGING, "the view");
 
+const THE_LYRICS_LIST = step(READING, "the Lyrics list");
+
+const LYRICS_LIST_USES: Record<string, Describe> = {
+  list: () => THE_LYRICS_LIST,
+  read: (input) => step(READING, input.version === -1 ? "the current lyrics" : "an earlier version of the lyrics"),
+  make_current: () => step(MAKING, "an earlier version of the lyrics current"),
+};
+
 const ACTIVITY: Record<ChatToolName, Describe> = {
   read_region: (input) => step(READING, barRange(input)),
   write_notes: (input) => step(WRITING, `${input.track}, ${barRange(input)}`),
@@ -125,7 +133,7 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   set_aside_proposals: (input) =>
     input.operation === "bring_back" ? step(BRINGING_BACK, "a proposal set aside") : step(LOOKING, "at the proposals set aside"),
   propose_lyrics: () => step(SHOWING, "lyrics"),
-  lyrics_list: () => step(USING, "lyrics_list"),
+  lyrics_list: byOperation(LYRICS_LIST_USES, THE_LYRICS_LIST),
 };
 
 export const isChatToolName = (name: string): name is ChatToolName => Object.hasOwn(ACTIVITY, name);

@@ -373,6 +373,10 @@ impl Alongside for AudioUnitAlongside {
         state_of(self.0.unit())
     }
 
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
+        set_state_of(self.0.unit(), state)
+    }
+
     fn open_window(&mut self, title: &str) -> Result<(), Refused> {
         self.0.open_window(title)
     }

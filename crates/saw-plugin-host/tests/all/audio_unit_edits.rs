@@ -12,6 +12,7 @@ const DELAY_TIME: u32 = 0;
 const A_LONGER_DELAY: f32 = 0.5;
 const LONG_ENOUGH_TO_BE_TOLD: Duration = Duration::from_secs(2);
 const STATES_READ_WHILE_RENDERING: usize = 200;
+const STATES_TAKEN_WHILE_RENDERING: usize = 200;
 
 fn delay() -> AudioUnitPlugin {
     AudioUnitPlugin::load(DELAY_CODES, Setup { sample_rate: SAMPLE_RATE, most_frames_a_block: MOST_FRAMES_A_BLOCK }).expect("AUDelay loads")
@@ -82,5 +83,28 @@ fn an_audio_units_state_is_read_beside_it_while_it_renders_on_another_thread() {
         done.store(true, Ordering::Release);
         assert!(rendering.join().expect("the render thread ends") > 0);
         assert!(states.iter().all(|bytes| *bytes > 0), "{states:?}");
+    });
+}
+
+#[test]
+fn an_audio_unit_takes_a_state_beside_it_while_it_renders_on_another_thread() {
+    let mut delay = delay();
+    let state = delay.state().expect("its state");
+    let mut alongside = delay.alongside().expect("an Audio Unit is given its state beside its render");
+    let done = AtomicBool::new(false);
+    thread::scope(|scope| {
+        let rendering = scope.spawn(|| {
+            let mut out = vec![Frame::SILENCE; MOST_FRAMES_A_BLOCK];
+            let mut blocks = 0_usize;
+            while !done.load(Ordering::Acquire) {
+                delay.render(&[], &mut out);
+                blocks += 1;
+            }
+            blocks
+        });
+        let taken: Vec<_> = (0..STATES_TAKEN_WHILE_RENDERING).map(|_| alongside.set_state(&state)).collect();
+        done.store(true, Ordering::Release);
+        assert!(rendering.join().expect("the render thread ends") > 0);
+        assert!(taken.iter().all(Result::is_ok), "{taken:?}");
     });
 }

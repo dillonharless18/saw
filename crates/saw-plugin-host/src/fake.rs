@@ -386,6 +386,13 @@ fn heavy_state(level: f32) -> Vec<u8> {
     state
 }
 
+fn heavy_state_taken(level: &AtomicU32, state: &[u8]) -> Result<(), Refused> {
+    thread::sleep(HEAVY_STATE_TAKES);
+    let taken = level_from(state.get(..LEVEL_BYTES).unwrap_or(state))?;
+    level.store(taken.to_bits(), Ordering::Release);
+    Ok(())
+}
+
 impl Heavy {
     fn new(setup: Setup) -> Heavy {
         let level = Arc::new(AtomicU32::new(FULL_LEVEL.to_bits()));
@@ -405,9 +412,7 @@ impl Plugin for Heavy {
     }
 
     fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
-        let level = level_from(state.get(..LEVEL_BYTES).unwrap_or(state))?;
-        self.level.store(level.to_bits(), Ordering::Release);
-        Ok(())
+        heavy_state_taken(&self.level, state)
     }
 
     fn latency_frames(&self) -> u32 {
@@ -430,6 +435,10 @@ impl Plugin for Heavy {
 impl Alongside for HeavyAlongside {
     fn state(&self) -> Result<Vec<u8>, Refused> {
         Ok(heavy_state(level_in(&self.level)))
+    }
+
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
+        heavy_state_taken(&self.level, state)
     }
 
     fn open_window(&mut self, _title: &str) -> Result<(), Refused> {

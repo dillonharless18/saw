@@ -99,6 +99,7 @@ impl std::error::Error for Refused {}
 
 pub trait Alongside: Send {
     fn state(&self) -> Result<Vec<u8>, Refused>;
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused>;
     fn open_window(&mut self, title: &str) -> Result<(), Refused>;
     fn edits(&mut self) -> Vec<Edit>;
 }

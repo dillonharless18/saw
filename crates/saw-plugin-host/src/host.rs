@@ -108,6 +108,10 @@ impl Alongside for UnderTheRenderLock {
         self.0.with_plugin(|plugin| plugin.state())?
     }
 
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
+        self.0.with_plugin(|plugin| plugin.set_state(state))?
+    }
+
     fn open_window(&mut self, title: &str) -> Result<(), Refused> {
         self.0.with_plugin(|plugin| plugin.open_window(title))?
     }
@@ -233,7 +237,7 @@ impl Host {
             }
             Request::GetState => Ok(Reply::State { state: self.state()? }),
             Request::SetState { state } => {
-                self.renderer.with_plugin(|plugin| plugin.set_state(&state))??;
+                self.alongside()?.set_state(&state)?;
                 self.knowing_its_state();
                 Ok(Reply::StateSet)
             }

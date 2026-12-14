@@ -53,7 +53,8 @@ let go.
   19, the user's word 2026-12-14: no gap is acceptable). The helper's render
   thread locks only the plugin's sound. A plugin hands the host an
   `Alongside` at load, which reads its whole state, builds its window and
-  hears its edits while it renders on. Audio Units give one: their state is
+  hears its edits while it renders on, and since bugs 114 also gives it a
+  whole state. Audio Units give one: their state is
   read and their view built on the helper's main thread while
   `AudioUnitRender` runs on another. That this is safe for every Audio Unit
   is not checked against Apple's documentation here; a test reads AUDelay's
@@ -72,8 +73,11 @@ let go.
 - A plugin whose latency changes from its window is restarted, which
   closes its window.
 - A window is built beside the render, so opening one during playback
-  costs that track no slice. Setting a state (undo, redo) and a reset
-  still take the render lock, so a plugin slow to take a state can still
-  cost its track a slice then.
+  costs that track no slice. Setting a state (undo, redo) also runs
+  beside the render (bugs 114): an Audio Unit takes its `ClassInfo` on
+  the helper's main thread while it renders on, so a plugin slow to take
+  a state costs its track no slice either. A test gives AUDelay its state
+  while it renders on another thread. A reset still takes the render
+  lock, a brief hold.
 - An edit still on its way when undo gives a plugin its state back is
   dropped: undo wins, and the plugin and the project agree.

@@ -10,7 +10,7 @@ use objc2_audio_toolbox::{
 use objc2_core_foundation::{CFArray, CFRetained, CFString};
 
 use super::property::{FIRST_ELEMENT, NO_ERROR, read_in, size_of_u32};
-use crate::plugin::Parameter;
+use crate::plugin::{ON_OR_OFF, Parameter};
 
 fn parameter_ids(unit: AudioUnit) -> Vec<AudioUnitParameterID> {
     let mut size = 0_u32;
@@ -70,13 +70,18 @@ fn value_of(unit: AudioUnit, id: AudioUnitParameterID) -> Option<f32> {
 }
 
 fn custom_unit(info: &AudioUnitParameterInfo) -> String {
-    NonNull::new(info.unitName.cast_mut()).map_or_else(String::new, |name| unsafe { name.as_ref() }.to_string())
+    let Some(name) = NonNull::new(info.unitName.cast_mut()) else { return String::new() };
+    if info.flags.contains(AudioUnitParameterOptions::Flag_CFNameRelease) {
+        unsafe { CFRetained::from_raw(name) }.to_string()
+    } else {
+        unsafe { name.as_ref() }.to_string()
+    }
 }
 
 fn unit_words(info: &AudioUnitParameterInfo) -> String {
     let words = match info.unit {
-        AudioUnitParameterUnit::Boolean => "on or off",
-        AudioUnitParameterUnit::Percent => "%",
+        AudioUnitParameterUnit::Boolean => ON_OR_OFF,
+        AudioUnitParameterUnit::Percent | AudioUnitParameterUnit::EqualPowerCrossfade => "%",
         AudioUnitParameterUnit::Seconds => "s",
         AudioUnitParameterUnit::Milliseconds => "ms",
         AudioUnitParameterUnit::SampleFrames => "frames",
@@ -89,7 +94,6 @@ fn unit_words(info: &AudioUnitParameterInfo) -> String {
         AudioUnitParameterUnit::MIDIController => "MIDI controller value",
         AudioUnitParameterUnit::Decibels | AudioUnitParameterUnit::MixerFaderCurve1 => "dB",
         AudioUnitParameterUnit::LinearGain => "gain",
-        AudioUnitParameterUnit::EqualPowerCrossfade => "crossfade",
         AudioUnitParameterUnit::Pan => "pan",
         AudioUnitParameterUnit::Meters => "metres",
         AudioUnitParameterUnit::Octaves => "octaves",
@@ -109,14 +113,14 @@ fn info_of(unit: AudioUnit, id: AudioUnitParameterID) -> Option<AudioUnitParamet
 
 fn parameter(unit: AudioUnit, id: AudioUnitParameterID) -> Option<Parameter> {
     let info = info_of(unit, id)?;
+    let value = value_of(unit, id)?;
     let indexed = info.unit == AudioUnitParameterUnit::Indexed;
     Some(Parameter {
         id,
         name: name_of(&info),
-        value: value_of(unit, id)?,
+        value,
         least: info.minValue,
         most: info.maxValue,
-        default: info.defaultValue,
         unit: unit_words(&info),
         writable: info.flags.contains(AudioUnitParameterOptions::Flag_IsWritable),
         value_names: if indexed { value_names(unit, id) } else { Vec::new() },

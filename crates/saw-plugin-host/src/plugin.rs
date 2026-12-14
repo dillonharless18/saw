@@ -64,11 +64,12 @@ pub struct Parameter {
     pub value: f32,
     pub least: f32,
     pub most: f32,
-    pub default: f32,
     pub unit: String,
     pub writable: bool,
     pub value_names: Vec<String>,
 }
+
+pub const ON_OR_OFF: &str = "on or off";
 
 pub fn no_parameters() -> Refused {
     Refused("this plugin has no parameters".to_string())
@@ -147,8 +148,8 @@ pub trait Plugin: Send {
         Err(no_parameters())
     }
 
-    fn turn_parameter(&mut self, id: u32, value: f32) -> Result<(), Refused> {
-        self.set_parameter(id, value)
+    fn turn_parameter(&mut self, _id: u32, _value: f32) -> Result<(), Refused> {
+        Err(Refused("this plugin cannot tell its window of a change".to_string()))
     }
 
     fn change_program(&mut self, _program: u8) -> Result<(), Refused> {

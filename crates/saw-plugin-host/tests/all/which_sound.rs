@@ -3,7 +3,7 @@ use saw_plugin_host::{Found, Parameter, PluginKind, Preset};
 
 fn parameter(id: u32, name: &str, value: f32, value_names: &[&str]) -> Parameter {
     let most = if value_names.is_empty() { 1.0 } else { value_names.len() as f32 - 1.0 };
-    Parameter { id, name: name.to_string(), value, least: 0.0, most, default: 0.0, unit: String::new(), writable: true, value_names: value_names.iter().map(ToString::to_string).collect() }
+    Parameter { id, name: name.to_string(), value, least: 0.0, most, unit: String::new(), writable: true, value_names: value_names.iter().map(ToString::to_string).collect() }
 }
 
 fn texts(pieces: &[&str]) -> Vec<String> {

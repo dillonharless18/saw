@@ -7,7 +7,7 @@ mod on_a_mac {
     use std::time::{Duration, Instant};
 
     use saw_plugin_host::audio_unit::{self, AudioUnitPlugin};
-    use saw_plugin_host::controls::{Findings, probe, report, worth_trying};
+    use saw_plugin_host::controls::{Findings, named_for_claude, probe, report, worth_trying};
     use saw_plugin_host::sounds::chosen;
     use saw_plugin_host::which_sound::another_value;
     use saw_plugin_host::{Found, Parameter, Plugin, Refused, Setup, app};
@@ -46,7 +46,7 @@ mod on_a_mac {
     fn pumped_for(how_long: Duration) {
         let until = Instant::now() + how_long;
         while Instant::now() < until {
-            (audio_unit::FORMAT.pump)();
+            audio_unit::pump();
             thread::sleep(PUMPED_EVERY);
         }
     }
@@ -69,18 +69,18 @@ mod on_a_mac {
         let from = plugin.state().map_err(|refused| refused.to_string())?;
         let parameters = plugin.parameters();
         let tried = worth_trying(&parameters);
-        eprintln!("Trying {} controls, twice each; this takes about {} seconds.", tried.len(), (SETTLED_FOR * (4 * u32::try_from(tried.len()).unwrap_or(0) + 4)).as_secs());
+        let settles = 2 * tried.len() + 2 * tried.len().min(1) + 4;
+        eprintln!("Trying {} controls announced and {} unannounced; this takes about {} seconds or more.", tried.len(), tried.len().min(1), (SETTLED_FOR * u32::try_from(settles).unwrap_or(u32::MAX)).as_secs());
         let announced = probe(&mut plugin, &from, &tried, &mut announced, &mut settle);
         let unannounced = probe(&mut plugin, &from, &tried[..tried.len().min(1)], &mut unannounced, &mut settle);
         Ok(report(&Findings { found: found.clone(), parameters, announced, unannounced, all_listed }))
     }
 
     fn the_control(parameters: &[Parameter], name: &str) -> Result<Parameter, String> {
-        parameters
-            .iter()
-            .find(|parameter| parameter.name.eq_ignore_ascii_case(name))
+        let writable: Vec<Parameter> = parameters.iter().filter(|parameter| parameter.writable).cloned().collect();
+        named_for_claude(&writable, name)
             .cloned()
-            .ok_or_else(|| format!("it has no control named {name:?}; run it without --window to see its controls"))
+            .ok_or_else(|| format!("it has no settable control named {name:?}; run it without --window to see its controls, and give a name as it lists them"))
     }
 
     fn typed_while_the_window_is_open() -> String {
@@ -91,7 +91,7 @@ mod on_a_mac {
             let _the_waiting_side_may_have_gone = send.send(line);
         });
         loop {
-            (audio_unit::FORMAT.pump)();
+            audio_unit::pump();
             match typed.recv_timeout(PUMPED_EVERY) {
                 Ok(line) => return line.trim().to_string(),
                 Err(RecvTimeoutError::Timeout) => {}

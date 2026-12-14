@@ -847,7 +847,6 @@ impl Plugin for Programs {
             value: self.picked as f32,
             least: 0.0,
             most: (PROGRAMS_LISTED.len() - 1) as f32,
-            default: 0.0,
             unit: String::new(),
             writable: true,
             value_names: PROGRAMS_LISTED.iter().map(|(name, _)| (*name).to_string()).collect(),
@@ -878,7 +877,7 @@ struct Controls {
 }
 
 fn control(id: u32, name: &str, value: f32, unit: &str) -> Parameter {
-    Parameter { id, name: name.to_string(), value, least: 0.0, most: FULL_LEVEL, default: FULL_LEVEL, unit: unit.to_string(), writable: true, value_names: Vec::new() }
+    Parameter { id, name: name.to_string(), value, least: 0.0, most: FULL_LEVEL, unit: unit.to_string(), writable: true, value_names: Vec::new() }
 }
 
 impl Plugin for Controls {
@@ -920,6 +919,11 @@ impl Plugin for Controls {
             UNNAMED_CONTROL => self.unnamed = value,
             _ => return Err(Refused(format!("the fake with controls has no parameter {id}"))),
         }
+        Ok(())
+    }
+
+    fn turn_parameter(&mut self, id: u32, value: f32) -> Result<(), Refused> {
+        self.set_parameter(id, value)?;
         self.edits.push(Edit::Changed);
         Ok(())
     }

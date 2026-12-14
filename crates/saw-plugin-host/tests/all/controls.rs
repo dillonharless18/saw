@@ -1,4 +1,4 @@
-use saw_plugin_host::controls::{Findings, Probe, difference, line_for_claude, listing_for_claude, probe, report, says_what_it_does, sound_changed, worth_trying};
+use saw_plugin_host::controls::{Findings, Probe, Setter, difference, line_for_claude, listing_for_claude, named_for_claude, probe, report, says_what_it_does, sound_changed, worth_trying};
 use saw_plugin_host::{Found, Frame, Parameter, Plugin, PluginKind, Refused, Setup, fake};
 
 use crate::common::{MOST_FRAMES_A_BLOCK, SAMPLE_RATE};
@@ -9,18 +9,26 @@ fn fake(name: &str) -> Box<dyn Plugin> {
 
 fn settled(_plugin: &dyn Plugin) {}
 
-fn set(plugin: &mut dyn Plugin, id: u32, value: f32) -> Result<(), Refused> {
+fn announced(plugin: &mut dyn Plugin, id: u32, value: f32) -> Result<(), Refused> {
+    plugin.turn_parameter(id, value)
+}
+
+fn unannounced(plugin: &mut dyn Plugin, id: u32, value: f32) -> Result<(), Refused> {
     plugin.set_parameter(id, value)
 }
 
 fn control(name: &str, unit: &str, least: f32, most: f32, value: f32) -> Parameter {
-    Parameter { id: 0, name: name.to_string(), value, least, most, default: least, unit: unit.to_string(), writable: true, value_names: Vec::new() }
+    Parameter { id: 0, name: name.to_string(), value, least, most, unit: unit.to_string(), writable: true, value_names: Vec::new() }
+}
+
+fn probed_with(plugin: &mut dyn Plugin, set: Setter) -> Probe {
+    let from = plugin.state().expect("a state");
+    let chosen = worth_trying(&plugin.parameters());
+    probe(plugin, &from, &chosen, set, &mut settled)
 }
 
 fn probed(plugin: &mut dyn Plugin) -> Probe {
-    let from = plugin.state().expect("a state");
-    let chosen = worth_trying(&plugin.parameters());
-    probe(plugin, &from, &chosen, &mut set, &mut settled)
+    probed_with(plugin, &mut announced)
 }
 
 #[test]
@@ -107,5 +115,36 @@ fn the_report_counts_names_lists_for_claude_and_says_what_setting_did() {
     assert!(text.contains("Names that say what they do: 1 of 2"), "{text}");
     assert!(text.contains(r#"Names that don't, for example: "Param 2""#), "{text}");
     assert!(text.contains("  Level: 0 to 1 gain, now 1"), "{text}");
-    assert!(text.contains("Level from 1 gain to 0 gain: reads back 0 gain, saved state changed: yes, sound changed in 2 s of a note: yes, heard by listeners (a window follows): yes"), "{text}");
+    assert!(text.contains("Level from 1 gain to 0 gain: reads back 0 gain, saved state changed: yes, sound changed in 2 s of a note: yes, heard by listeners (what a window listens for): yes"), "{text}");
+}
+
+#[test]
+fn the_fakes_level_set_without_announcing_it_is_not_heard() {
+    let probe = probed_with(&mut *fake("controls"), &mut unannounced);
+    let outcome = probe.tried[0].outcome.as_ref().expect("the level is set");
+    assert!(outcome.state_changed && !outcome.heard, "{outcome:?}");
+}
+
+#[test]
+fn a_plugin_that_cannot_tell_its_window_refuses_an_announced_set() {
+    let mut tone = fake("tone");
+    assert!(tone.turn_parameter(0, 0.5).is_err());
+}
+
+#[test]
+fn a_plugin_that_will_not_take_its_state_back_has_its_refusal_reported() {
+    let mut controls = fake("controls");
+    let chosen = worth_trying(&controls.parameters());
+    let probe = probe(&mut *controls, b"not a state", &chosen, &mut announced, &mut settled);
+    assert!(probe.refused.is_some() && probe.tried.is_empty(), "{probe:?}");
+    let found = Found { id: "fake:controls".to_string(), name: "Controls".to_string(), maker: "SAW".to_string(), kind: PluginKind::Instrument };
+    let text = report(&Findings { found, parameters: controls.parameters(), announced: probe.clone(), unannounced: probe, all_listed: false });
+    assert!(text.contains("Nothing tried: the plugin would not take its own state back"), "{text}");
+}
+
+#[test]
+fn a_numbered_name_from_claudes_listing_finds_its_control() {
+    let bands = [control("Gain", "dB", -12.0, 12.0, 0.0), Parameter { id: 1, ..control("Gain", "dB", -12.0, 12.0, 3.0) }];
+    assert_eq!(named_for_claude(&bands, "gain 2").map(|parameter| parameter.id), Some(1));
+    assert_eq!(named_for_claude(&bands, "Gain"), None);
 }

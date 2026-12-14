@@ -3,7 +3,7 @@ use saw_engine::{Instrument, NoteEvent, PlayingThrough, Stereo, render_to_the_en
 use saw_lib::plugin_helper::started_in_a_helper;
 use saw_plugin_host::{Deadline, Reply, Request};
 
-use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FAKE_TONE, FRAMES_A_BEAT, LOUD, SAMPLE_RATE, first_sounding, in_a_helper, in_a_helper_with, played_back, project_playing, the_fake_tone_in_this_process, the_helper};
+use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FAKE_TONE, FRAMES_A_BEAT, LOUD, SAMPLE_RATE, first_sounding, in_a_helper, in_a_helper_with, played_back, project_playing, the_fake_tone_in_this_process, the_fake_helper};
 
 const A_FEW_TICKS: u64 = 7;
 const TWO_BEATS_AND_A_BIT: usize = 2 * FRAMES_A_BEAT + 3 * BLOCK_FRAMES;
@@ -99,6 +99,6 @@ fn the_helper_answers_for_the_plugin_its_latency_tail_and_state() {
 
 #[test]
 fn a_plugin_the_helper_cannot_load_is_refused_in_words() {
-    let refused = started_in_a_helper(the_helper(), "fake:choir", SAMPLE_RATE, Deadline::HalfTheRun).err().expect("refused");
+    let refused = started_in_a_helper(the_fake_helper(), "fake:choir", SAMPLE_RATE, Deadline::HalfTheRun).err().expect("refused");
     assert!(refused.to_string().contains("\"choir\""), "{refused}");
 }

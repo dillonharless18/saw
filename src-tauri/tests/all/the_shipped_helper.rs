@@ -6,9 +6,8 @@ use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Reply, Request};
 
-use crate::common::{FAKE_TONE, LONG_ENOUGH_FOR_A_BUSY_MACHINE, SAMPLE_RATE};
+use crate::common::{FAKE_HEAVY, FAKE_TONE, LONG_ENOUGH_FOR_A_BUSY_MACHINE, SAMPLE_RATE};
 
-const FAKE_HEAVY: &str = "fake:heavy";
 
 fn the_shipped_helper() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_saw-plugin-helper"))
@@ -39,4 +38,11 @@ fn a_project_naming_a_fake_plugin_leaves_that_track_not_started_in_the_shipped_h
     helpers.follow(session.project(), &mut engine);
 
     assert_eq!(helpers.missing(), vec![track]);
+}
+
+#[test]
+fn the_shipped_helper_carries_the_helpers_info_plist() {
+    let info = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("helper/Info.plist")).expect("the helper's Info.plist is read");
+    let program = std::fs::read(the_shipped_helper()).expect("the shipped helper is read");
+    assert!(program.windows(info.len()).any(|window| window == info.as_slice()));
 }

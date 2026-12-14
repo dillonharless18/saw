@@ -10,7 +10,7 @@ use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN};
 use saw_plugin_host::Deadline;
 use saw_plugin_host::link::MOST_FRAMES;
 
-use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FAKE_TONE, LONG_ENOUGH_FOR_A_BUSY_MACHINE, LOUD, SAMPLE_RATE, TWO_CHANNELS, a_ramp_apart_on_each_side, an_effect_in_a_helper, first_sounding, in_a_helper, project_playing, the_helper};
+use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FAKE_TONE, LONG_ENOUGH_FOR_A_BUSY_MACHINE, LOUD, SAMPLE_RATE, TWO_CHANNELS, a_ramp_apart_on_each_side, an_effect_in_a_helper, first_sounding, in_a_helper, project_playing, the_fake_helper};
 use crate::counting::allocations_and_frees_while;
 
 const BLOCKS: usize = 40;
@@ -51,7 +51,7 @@ fn the_audio_thread_neither_allocates_nor_frees_while_the_helper_plays_through_p
 #[test]
 fn the_audio_thread_neither_allocates_nor_frees_while_a_track_plays_through_an_effect_in_a_helper_through_play_load_seek_and_stop() {
     let (project, track) = project_playing(vec![Note::new(A4, 0, BEAT, LOUD), Note::new(C5, BEAT, BEAT, LOUD)]);
-    let start = HelperStart { program: the_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN };
+    let start = HelperStart { program: the_fake_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN };
     let (_helper, effect) = start.started_effect(&PluginRef { id: "fake:quieter".to_string(), state: Vec::new() }).expect("the effect starts");
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
     let mut buffer = vec![0.0; BLOCK_FRAMES * TWO_CHANNELS];

@@ -6,7 +6,7 @@ use saw_engine::{AudioProcessor, EngineHandle, Sequence, Stereo, create_engine};
 use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice};
 use saw_plugin_host::{Deadline, Found, PluginKind};
 
-use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FRAMES_A_BEAT, LOUD, SAMPLE_RATE, TWO_CHANNELS, played_back, the_helper};
+use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FRAMES_A_BEAT, LOUD, SAMPLE_RATE, TWO_CHANNELS, played_back, the_fake_helper};
 
 const E5: u8 = 76;
 const FRAGILE: &str = "fake:fragile";
@@ -44,7 +44,7 @@ fn a_held_tone_and_the_breaking_note() -> Vec<Note> {
 }
 
 fn helpers() -> PluginHelpers {
-    PluginHelpers::new(HelperStart { program: the_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN })
+    PluginHelpers::new(HelperStart { program: the_fake_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN })
 }
 
 struct Playing {

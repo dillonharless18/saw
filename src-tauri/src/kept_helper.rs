@@ -8,6 +8,7 @@ use saw_plugin_host::{Edited, Pressed, Reply, Request};
 use crate::plugin_helper::asked_by;
 
 pub const A_HELPER_SETTLES_WITHIN: Duration = Duration::from_millis(500);
+pub const ALL_HELPERS_SETTLE_WITHIN: Duration = Duration::from_secs(3);
 
 pub trait Reported: PartialEq + Sized {
     fn of_reply(reply: &Reply) -> Option<Self>;

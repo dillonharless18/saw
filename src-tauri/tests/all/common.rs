@@ -17,15 +17,16 @@ pub const A4: u8 = 69;
 pub const C5: u8 = 72;
 pub const LOUD: u8 = 110;
 pub const FAKE_TONE: &str = "fake:tone";
+pub const FAKE_HEAVY: &str = "fake:heavy";
 const FAKE_QUIETER: &str = "fake:quieter";
 pub const LONG_ENOUGH_FOR_A_BUSY_MACHINE: Duration = Duration::from_secs(5);
 
-pub fn the_helper() -> &'static Path {
+pub fn the_fake_helper() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_saw-fake-plugin-helper"))
 }
 
 pub fn in_a_helper_with(id: &str, deadline: Deadline) -> (Helper, InAHelper) {
-    started_in_a_helper(the_helper(), id, SAMPLE_RATE, deadline).expect("the helper starts and loads the plugin")
+    started_in_a_helper(the_fake_helper(), id, SAMPLE_RATE, deadline).expect("the helper starts and loads the plugin")
 }
 
 pub fn in_a_helper(id: &str) -> (Helper, InAHelper) {
@@ -37,7 +38,7 @@ pub fn an_effect_in_a_helper() -> (Helper, Asker) {
 }
 
 pub fn an_effect_in_a_helper_loaded_with(id: &str) -> (Helper, Asker) {
-    let (mut helper, asker) = Helper::start(the_helper(), SAMPLE_RATE).expect("the helper starts");
+    let (mut helper, asker) = Helper::start(the_fake_helper(), SAMPLE_RATE).expect("the helper starts");
     assert_eq!(helper.answer(&Request::Load { id: id.to_string() }).expect("the helper answers"), Reply::Loaded);
     (helper, asker)
 }

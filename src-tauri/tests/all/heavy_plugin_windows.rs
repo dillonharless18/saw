@@ -7,9 +7,8 @@ use saw_plugin_host::fake::HEAVY_STATE_BYTES;
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Reply, Request};
 
-use crate::common::{A4, BLOCK_FRAMES, LONG_ENOUGH_FOR_A_BUSY_MACHINE, LOUD, first_sounding, in_a_helper_with};
+use crate::common::{A4, BLOCK_FRAMES, FAKE_HEAVY, LONG_ENOUGH_FOR_A_BUSY_MACHINE, LOUD, first_sounding, in_a_helper_with};
 
-const FAKE_HEAVY: &str = "fake:heavy";
 const DEADLINE: Duration = Duration::from_millis(150);
 const BETWEEN_SLICES: Duration = Duration::from_millis(5);
 

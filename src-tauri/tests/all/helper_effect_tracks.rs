@@ -10,7 +10,7 @@ use saw_plugin_host::Deadline;
 use saw_plugin_host::fake::BRITTLE_BREAKS_ON_RUN;
 use serde_json::Value;
 
-use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, LONG_ENOUGH_FOR_A_BUSY_MACHINE, LOUD, SAMPLE_RATE, TWO_BARS, TWO_CHANNELS, project_playing, the_helper};
+use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, LONG_ENOUGH_FOR_A_BUSY_MACHINE, LOUD, SAMPLE_RATE, TWO_BARS, TWO_CHANNELS, project_playing, the_fake_helper};
 
 const QUIETER: &str = "fake:quieter";
 const BRITTLE: &str = "fake:brittle";
@@ -71,7 +71,7 @@ fn effects_of(project: &Project, track: TrackId) -> Vec<PluginRef> {
 }
 
 fn helpers_with(deadline: Deadline) -> PluginHelpers {
-    PluginHelpers::new(HelperStart { program: the_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline, starts_within: PLUGINS_START_WITHIN })
+    PluginHelpers::new(HelperStart { program: the_fake_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline, starts_within: PLUGINS_START_WITHIN })
 }
 
 struct Playing {
@@ -181,7 +181,7 @@ fn in_playback_a_track_through_apples_lowpass_keeps_a_low_note_and_loses_a_high_
 }
 
 fn rendered_stem(project: &Project, track: TrackId) -> Vec<Stereo> {
-    let start = HelperStart { program: the_helper().to_path_buf(), sample_rate: RENDER_SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN };
+    let start = HelperStart { program: the_fake_helper().to_path_buf(), sample_rate: RENDER_SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN };
     let held = playing_through(project, &[track], &start).expect("the plugins start");
     let mut frames = Vec::new();
     render_stem_playing_through_into(project, track, &[], held.through, |block| {
@@ -225,7 +225,7 @@ fn in_an_offline_render_apples_lowpass_loses_a_high_note() {
 fn an_offline_render_with_an_effect_that_cannot_start_fails_and_names_it() {
     let (plain, track) = a_tune();
     let effected = opened_with_effects("offline-missing", &plain, track, &[plugin(NOT_INSTALLED)]);
-    let start = HelperStart { program: the_helper().to_path_buf(), sample_rate: RENDER_SAMPLE_RATE, deadline: Deadline::HalfTheRun, starts_within: PLUGINS_START_WITHIN };
+    let start = HelperStart { program: the_fake_helper().to_path_buf(), sample_rate: RENDER_SAMPLE_RATE, deadline: Deadline::HalfTheRun, starts_within: PLUGINS_START_WITHIN };
     let Err(error) = playing_through(&effected, &[track], &start) else { panic!("the export starts with an effect missing") };
     assert!(error.to_string().contains(NOT_INSTALLED), "{error}");
 }

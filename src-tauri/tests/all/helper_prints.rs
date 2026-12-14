@@ -8,7 +8,7 @@ use saw_plugin_host::fake::{CHATTY_SAYS_AS_IT_LOADS, CHATTY_SAYS_AS_IT_RENDERS};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Reply, Request};
 
-use crate::common::{A4, BEAT, BLOCK_FRAMES, FRAMES_A_BEAT, LONG_ENOUGH_FOR_A_BUSY_MACHINE, LOUD, SAMPLE_RATE, in_a_helper, played_back, project_playing, the_fake_tone_in_this_process, the_helper};
+use crate::common::{A4, BEAT, BLOCK_FRAMES, FRAMES_A_BEAT, LONG_ENOUGH_FOR_A_BUSY_MACHINE, LOUD, SAMPLE_RATE, in_a_helper, played_back, project_playing, the_fake_tone_in_this_process, the_fake_helper};
 
 const FAKE_CHATTY: &str = "fake:chatty";
 const MANY_BLOCKS: usize = 40;
@@ -52,7 +52,7 @@ fn a_log_file() -> PathBuf {
 #[test]
 fn what_a_plugin_prints_to_stdout_as_it_loads_and_renders_lands_in_the_helpers_log() {
     let log = a_log_file();
-    let (mut helper, mut asker) = Helper::start_logging_to(the_helper(), SAMPLE_RATE, Stdio::from(File::create(&log).unwrap())).expect("the helper starts");
+    let (mut helper, mut asker) = Helper::start_logging_to(the_fake_helper(), SAMPLE_RATE, Stdio::from(File::create(&log).unwrap())).expect("the helper starts");
     assert_eq!(helper.answer(&Request::Load { id: FAKE_CHATTY.to_string() }).unwrap(), Reply::Loaded);
     let _the_sound_is_not_what_is_checked = asker.ask(BLOCK_FRAMES, LONG_ENOUGH_FOR_A_BUSY_MACHINE).expect("an answer in time").frames().count();
     drop((helper, asker));

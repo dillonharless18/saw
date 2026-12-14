@@ -3,13 +3,13 @@ use std::thread;
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Reply, Request};
 
-use crate::common::{SAMPLE_RATE, the_helper};
+use crate::common::{SAMPLE_RATE, the_fake_helper};
 
 const NEEDS_AN_APP: &str = "fake:needs-an-app";
 const HELPERS_STARTED_AT_ONCE: usize = 32;
 
 fn needs_an_app_loaded_in_a_new_helper() -> Reply {
-    let (mut helper, _asker) = Helper::start(the_helper(), SAMPLE_RATE).expect("the helper starts");
+    let (mut helper, _asker) = Helper::start(the_fake_helper(), SAMPLE_RATE).expect("the helper starts");
     helper.answer(&Request::Load { id: NEEDS_AN_APP.to_string() }).expect("the helper answers")
 }
 

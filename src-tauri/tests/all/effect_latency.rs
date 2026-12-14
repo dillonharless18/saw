@@ -4,14 +4,14 @@ use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, 
 use saw_plugin_host::Deadline;
 use saw_plugin_host::fake::LAGGING_AT_FIRST_FRAMES;
 
-use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FRAMES_A_BEAT, LONG_ENOUGH_FOR_A_BUSY_MACHINE, LOUD, SAMPLE_RATE, TWO_CHANNELS, project_playing, the_helper};
+use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FRAMES_A_BEAT, LONG_ENOUGH_FOR_A_BUSY_MACHINE, LOUD, SAMPLE_RATE, TWO_CHANNELS, project_playing, the_fake_helper};
 
 const LAGGING: &str = "fake:lagging";
 const TITLE: &str = "Track: Lagging";
 const HEARD: f32 = 1e-3;
 
 fn helper_start() -> HelperStart {
-    HelperStart { program: the_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN }
+    HelperStart { program: the_fake_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN }
 }
 
 fn notes_on_the_second_and_sixth_beats() -> Vec<Note> {

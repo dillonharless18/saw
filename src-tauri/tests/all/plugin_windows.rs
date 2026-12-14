@@ -8,7 +8,7 @@ use saw_plugin_host::link::Helper;
 use saw_plugin_host::fake::STUCK_WINDOW_TAKES;
 use saw_plugin_host::{Deadline, Pressed, Reply, Request, WINDOWS_OUT_OF_SIGHT};
 
-use crate::common::{SAMPLE_RATE, project_playing, the_helper};
+use crate::common::{SAMPLE_RATE, project_playing, the_fake_helper};
 
 const FAKE_KNOB: &str = "fake:knob";
 const FAKE_TYPIST: &str = "fake:typist";
@@ -26,7 +26,7 @@ fn duplicate(track: TrackId) -> Command {
 }
 
 fn helper_start() -> HelperStart {
-    HelperStart { program: the_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN }
+    HelperStart { program: the_fake_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN }
 }
 
 struct Open {
@@ -210,7 +210,7 @@ fn a_state_changed_in_the_window_is_saved_with_the_project_and_restored_on_reope
 
 fn audio_unit_out_of_sight(id: &str) -> Helper {
     unsafe { std::env::set_var(WINDOWS_OUT_OF_SIGHT, "1") };
-    let (mut helper, _asker) = Helper::start(the_helper(), SAMPLE_RATE).expect("the helper starts");
+    let (mut helper, _asker) = Helper::start(the_fake_helper(), SAMPLE_RATE).expect("the helper starts");
     assert_eq!(helper.answer(&Request::Load { id: id.to_string() }).expect("an answer"), Reply::Loaded);
     helper
 }

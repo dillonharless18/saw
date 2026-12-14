@@ -9,8 +9,7 @@ use saw_plugin_host::{Deadline, Found, Pressed, Reply, Request};
 
 use crate::effect_helpers::{EffectHelpers, effects_of};
 use crate::for_the_engine::PlaysPlugins;
-pub use crate::kept_helper::A_HELPER_SETTLES_WITHIN;
-pub const ALL_HELPERS_SETTLE_WITHIN: Duration = Duration::from_secs(3);
+pub use crate::kept_helper::{A_HELPER_SETTLES_WITHIN, ALL_HELPERS_SETTLE_WITHIN};
 use crate::kept_helper::{Helping, KeptHelper, LatencyAndTail, News, Restating};
 pub use crate::plugin_helper::{PLUGINS_START_WITHIN, Starting, StartsWithin};
 use crate::plugin_helper::{EffectInAHelper, InAHelper, asked, asked_within, effect_started_with_state, started_with_state};

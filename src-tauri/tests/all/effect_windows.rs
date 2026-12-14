@@ -5,7 +5,7 @@ use saw_engine::{EngineHandle, create_engine};
 use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, edits_into, the_windows_settled_into};
 use saw_plugin_host::{Deadline, Pressed};
 
-use crate::common::{SAMPLE_RATE, project_playing, the_helper};
+use crate::common::{SAMPLE_RATE, project_playing, the_fake_helper};
 
 const FAKE_KNOB: &str = "fake:knob";
 const FAKE_QUIETER: &str = "fake:quieter";
@@ -37,7 +37,7 @@ fn a_track_through(effects: &[PluginRef]) -> Open {
     let point = session.save_point();
     session.mark_saved(point);
     let (mut engine, _processor) = create_engine(SAMPLE_RATE);
-    let start = HelperStart { program: the_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN };
+    let start = HelperStart { program: the_fake_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN };
     let mut helpers = PluginHelpers::new(start);
     helpers.follow(session.project(), &mut engine);
     Open { session, track, helpers, engine }

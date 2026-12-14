@@ -6,7 +6,7 @@ use saw_engine::{AudioProcessor, EngineHandle, KeyEvent, LiveKeys, PlayingThroug
 use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers};
 use saw_plugin_host::Deadline;
 
-use crate::common::{A4, BEAT, BLOCK_FRAMES, FAKE_TONE, FRAMES_A_BEAT, LOUD, SAMPLE_RATE, TWO_CHANNELS, first_sounding, played_back, project_playing, the_helper};
+use crate::common::{A4, BEAT, BLOCK_FRAMES, FAKE_TONE, FRAMES_A_BEAT, LOUD, SAMPLE_RATE, TWO_CHANNELS, first_sounding, played_back, project_playing, the_fake_helper};
 
 const DLS_MUSIC_DEVICE: &str = "au:aumu:dls :appl";
 const FAKE_DELAYED: &str = "fake:delayed";
@@ -19,7 +19,7 @@ const CLEARLY_HEARD: f32 = 0.01;
 const LONG_ENOUGH_FOR_A_BUSY_MACHINE: Duration = Duration::from_secs(5);
 
 fn helper_start() -> HelperStart {
-    HelperStart { program: the_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN }
+    HelperStart { program: the_fake_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN }
 }
 
 fn plugin(id: &str) -> PluginRef {

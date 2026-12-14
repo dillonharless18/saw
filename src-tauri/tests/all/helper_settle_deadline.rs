@@ -42,21 +42,23 @@ fn a_helper_slow_to_settle(test: &str) -> StandIn {
     StandIn { folder, program }
 }
 
-fn session_with_an_instrument_and_an_effect_on(count: usize) -> (Session, Vec<TrackId>) {
+fn session_with_an_instrument_and_an_effect_on(count: usize) -> Session {
     let mut project = Project::new(120.0, TimeSignature::new(4, 4));
     let tracks: Vec<TrackId> = (0..count).map(|index| project.add_track_playing(&format!("Track {index}"), Sound::Synth)).collect();
     let plugin = PluginRef { id: THE_ID.to_string(), state: Vec::new() };
     let mut session = Session::new(project);
     let plugins = tracks.iter().flat_map(|&track| [Command::SetTrackInstrument { track, instrument: Some(plugin.clone()) }, Command::AddTrackEffect { track, effect: plugin.clone() }]);
     session.edit(plugins.collect()).expect("the plugins are set");
-    (session, tracks)
+    session
 }
 
 #[test]
 fn many_helpers_slow_to_settle_are_settled_within_the_time_for_all_of_them_at_once() {
-    assert!(Duration::from_secs_f32(SETTLES_AFTER.parse().expect("seconds")) < A_HELPER_SETTLES_WITHIN, "each helper answers within its own time");
+    let settles_after = Duration::from_secs_f32(SETTLES_AFTER.parse().expect("seconds"));
+    assert!(settles_after < A_HELPER_SETTLES_WITHIN, "each helper answers within its own time");
+    assert!(settles_after * 2 * MORE_TRACKS_THAN_THE_TIME_ALLOWS as u32 > ALL_HELPERS_SETTLE_WITHIN + SLACK_ON_A_BUSY_MACHINE, "settling every helper in turn takes longer than the time allowed");
     let stand_in = a_helper_slow_to_settle("many");
-    let (mut session, _tracks) = session_with_an_instrument_and_an_effect_on(MORE_TRACKS_THAN_THE_TIME_ALLOWS);
+    let mut session = session_with_an_instrument_and_an_effect_on(MORE_TRACKS_THAN_THE_TIME_ALLOWS);
     let start = HelperStart { program: stand_in.program.clone(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN };
     let (mut engine, _processor) = create_engine(SAMPLE_RATE);
     let mut helpers = PluginHelpers::new(start);

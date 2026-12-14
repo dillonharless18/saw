@@ -6,7 +6,7 @@ import App from "../App";
 import type { Lyrics, LyricsCard, SavedChatEntry } from "../bridge";
 import { cardOf } from "../model/lyrics";
 import type { ModelRequest, ToolCall } from "../model/provider";
-import { askClaude } from "../testing/askClaude";
+import { askClaude, claudeHasAnswered } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
@@ -174,6 +174,24 @@ describe("lyrics saved with the chat", () => {
     await user.type(box(card, "Verse"), "s");
     await waitFor(() => expect(bridge.lyricsIn[SONG][0].yours.sections[0].lines).toEqual(["Late train home", "Window lights"]));
     expect(bridge.lyricsIn[SONG][0].claudes).toEqual(nightLine);
+  });
+
+  it("numbers a card Claude shows before the saved chat has loaded after the saved cards, and saves them all", async () => {
+    let letTheChatLoad = () => {};
+    const { bridge, provider, user } = await renderApp([asks(proposing(punchier)), says("Punchier now.")], (fake) => {
+      reopened(fake);
+      fake.chatLoadGate = new Promise<void>((resolve) => (letTheChatLoad = resolve));
+    });
+    await user.click(await screen.findByLabelText("Ask Claude"));
+    await user.keyboard("make the chorus punchier{Enter}");
+
+    letTheChatLoad();
+    await screen.findByText("Punchier now.");
+    await claudeHasAnswered();
+
+    await waitFor(() => expect(bridge.lyricsIn[SONG]?.map((card) => card.id)).toEqual([1, 2]));
+    expect(screen.queryByText(/two lyrics cards/i)).toBeNull();
+    expect(lastQuestion(provider.requests[0])).toContain("Hold on tonight");
   });
 
   it("gives Claude a reopened card as the user has it", async () => {

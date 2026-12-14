@@ -218,7 +218,7 @@ export function ChatPanel({
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const { earlier, earlierOnScreen, storageError, conversationLength, save, forget, lyrics, changeLyrics } = useSavedConversation({
+  const { earlier, earlierOnScreen, storageError, conversationLength, whenLoaded, save, forget, lyrics, changeLyrics } = useSavedConversation({
     bridge,
     entries,
     accepted,
@@ -227,6 +227,8 @@ export function ChatPanel({
     musicUnsaved,
     onWaitingForFirstSave,
   });
+  const earlierOnScreenNow = useRef(earlierOnScreen);
+  earlierOnScreenNow.current = earlierOnScreen;
   const inFlight = useRef<Reply | null>(null);
   const replySoFar = useRef<Pending>(NOTHING_YET);
   const stop = () => inFlight.current?.stop();
@@ -404,8 +406,9 @@ export function ChatPanel({
     replySoFar.current = NOTHING_YET;
     setPending(NOTHING_YET);
     try {
+      await whenLoaded();
       const told = await bridge.chatContext(selectedAsked.current, showing);
-      const context = questionContext({ told, grid: gridLabel(grid), inView, earlierOnScreen, lyrics: lyricsCards.cards() });
+      const context = questionContext({ told, grid: gridLabel(grid), inView, earlierOnScreen: earlierOnScreenNow.current, lyrics: lyricsCards.cards() });
       const setup = { provider, tools, system: SYSTEM_PROMPT };
       const result = await ask(setup, modelHistory.current, withContext(context, question), onEvent, signal);
       modelHistory.current = result.history;

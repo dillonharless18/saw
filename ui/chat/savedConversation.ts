@@ -36,10 +36,22 @@ export interface SavedConversation {
   earlierOnScreen: boolean;
   storageError: string | null;
   conversationLength: number;
+  whenLoaded(): Promise<void>;
   save(): Promise<ConversationSaved>;
   forget(): void;
   lyrics: LyricsCard[];
   changeLyrics(change: (cards: LyricsCard[]) => LyricsCard[]): void;
+}
+
+interface LoadToWaitFor {
+  answered: Promise<void>;
+  answer(): void;
+}
+
+function aLoadToWaitFor(): LoadToWaitFor {
+  let answer = () => {};
+  const answered = new Promise<void>((done) => (answer = done));
+  return { answered, answer };
 }
 
 const sentTextOf = (conversation: readonly SavedChatEntry[], lyrics: readonly LyricsCard[]) => JSON.stringify([conversation, lyrics]);
@@ -94,6 +106,10 @@ export function useSavedConversation({
   const conversationText = useMemo(() => sentTextOf(conversation, lyrics), [conversation, lyrics]);
   const writeAskedBeforeLoaded = useRef(false);
   const loaded = earlier !== null;
+  const [load] = useState(aLoadToWaitFor);
+  useEffect(function letWaitingAnswersGoOnceLoaded() {
+    if (loaded) load.answer();
+  }, [loaded, load]);
   const earlierOnScreen = earlier !== null && earlier.length > 0;
   const writes = useRef(NO_WRITES_IN_FLIGHT);
   const [writesSettled, setWritesSettled] = useState(0);
@@ -154,5 +170,7 @@ export function useSavedConversation({
     setStorageError(null);
   }
 
-  return { earlier, earlierOnScreen, storageError, conversationLength: conversation.length, save, forget, lyrics, changeLyrics: setLyrics };
+  const whenLoaded = useCallback(() => load.answered, [load]);
+
+  return { earlier, earlierOnScreen, storageError, conversationLength: conversation.length, whenLoaded, save, forget, lyrics, changeLyrics: setLyrics };
 }

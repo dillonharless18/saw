@@ -197,6 +197,7 @@ export interface ClipView {
   offsetTicks: Tick;
   kind: ClipKind;
   waveform: WaveformSource | null;
+  audioReachTick: Tick | null;
 }
 
 export type TrackSetting =

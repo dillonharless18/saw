@@ -11,7 +11,7 @@ export interface Resizing extends Edges {
   clipId: ClipId;
 }
 
-type Placed = Pick<ClipView, "startTick" | "lengthTicks" | "endTick" | "offsetTicks" | "kind"> & Partial<Pick<ClipView, "waveform">>;
+type Placed = Pick<ClipView, "startTick" | "lengthTicks" | "endTick" | "offsetTicks" | "kind" | "audioReachTick"> & Partial<Pick<ClipView, "waveform">>;
 
 const fullEnd = (clip: Placed): Tick => clip.startTick + clip.lengthTicks;
 
@@ -19,26 +19,17 @@ const atAnEndItHas = (clip: Placed, endTick: Tick) => endTick === clip.endTick |
 
 const firstBarLineAfter = (tick: Tick, ticksPerBar: Tick): Tick => (Math.floor(tick / ticksPerBar) + 1) * ticksPerBar;
 
-const firstBarLineAtOrAfter = (tick: Tick, ticksPerBar: Tick): Tick => Math.ceil(tick / ticksPerBar) * ticksPerBar;
-
 const lastBarLineBefore = (tick: Tick, ticksPerBar: Tick): Tick => (Math.ceil(tick / ticksPerBar) - 1) * ticksPerBar;
 
 const ticksDragged = (travelPx: number, axis: TimeAxis): Tick => (travelPx * (axis.endTick - axis.startTick)) / axis.width;
 
 const nearestBarLine = (tick: Tick, ticksPerBar: Tick): Tick => Math.round(tick / ticksPerBar) * ticksPerBar;
 
-const ticksReachingFrame = (frames: number, { framesATick }: WaveformSource): Tick => Math.ceil((frames - 0.5) / framesATick);
-
 const startOfItsAudio = ({ startTick, offsetTicks, kind }: Placed): Tick => (kind === "midi" ? 0 : startTick - offsetTicks);
-
-const endItsAudioReaches = (clip: Placed, ticksPerBar: Tick): Tick =>
-  clip.waveform
-    ? firstBarLineAtOrAfter(startOfItsAudio(clip) + ticksReachingFrame(clip.waveform.endFrame - clip.waveform.sourceStartFrame, clip.waveform), ticksPerBar)
-    : Infinity;
 
 export function resizedEnd(clip: Placed, travelPx: number, axis: TimeAxis, ticksPerBar: Tick, lengthTicks: Tick): Tick {
   const shortest = firstBarLineAfter(clip.startTick, ticksPerBar);
-  const longest = Math.min(lengthTicks, Math.max(clip.endTick, endItsAudioReaches(clip, ticksPerBar)));
+  const longest = Math.min(lengthTicks, Math.max(clip.endTick, clip.audioReachTick ?? Infinity));
   return clamp(nearestBarLine(clip.endTick + ticksDragged(travelPx, axis), ticksPerBar), shortest, Math.max(shortest, longest));
 }
 

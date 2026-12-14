@@ -16,7 +16,7 @@ const offTheBarLine = { ...clipOverBars(3, "Pickup", 9, 1, BAR), startTick: 8 * 
 
 const FRAMES_A_TICK = 25;
 const takeFile = { fileKey: 1, rate: 48_000, sourceStartFrame: 500, endFrame: 500 + 5.5 * BAR * FRAMES_A_TICK, framesATick: FRAMES_A_TICK };
-const take = { ...clipOverBars(5, "Take", 7, 2, BAR), kind: "audio" as const, offsetTicks: BAR, waveform: { ...takeFile, firstFrame: 500 + BAR * FRAMES_A_TICK } };
+const take = { ...clipOverBars(5, "Take", 7, 2, BAR), kind: "audio" as const, offsetTicks: BAR, waveform: { ...takeFile, firstFrame: 500 + BAR * FRAMES_A_TICK }, audioReachTick: 11 * BAR };
 
 const shortTakeOffTheBarLine = { ...take, startTick: 8 * BAR + BEAT, lengthTicks: 3 * BEAT, endTick: 9 * BAR, offsetTicks: 0 };
 const takePastTheEnd = { ...take, startTick: LENGTH + BEAT, lengthTicks: BAR, endTick: LENGTH, offsetTicks: 0 };
@@ -53,9 +53,13 @@ describe("where a dragged clip end lands", () => {
     expect(endAfter(take, 10 * PX_PER_BAR)).toBe(11 * BAR);
   });
 
-  it("lets an audio clip end in the bar after a bar line its file ends just past, as the core does", () => {
-    const justPast = { ...take, waveform: { ...take.waveform, endFrame: 500 + 5 * BAR * FRAMES_A_TICK + 1 } };
-    expect(endAfter(justPast, 10 * PX_PER_BAR)).toBe(11 * BAR);
+  it("stops an audio clip whose file is missing at the bar its file ended in, as the core does", () => {
+    const lost = { ...clipOverBars(6, "Lost", 7, 2, BAR), kind: "missingAudio" as const, offsetTicks: BAR, audioReachTick: 11 * BAR };
+    expect(endAfter(lost, 10 * PX_PER_BAR)).toBe(11 * BAR);
+  });
+
+  it("lets a clip of notes, which has no audio to reach, end anywhere up to the project's end", () => {
+    expect(endAfter({ ...verse, audioReachTick: null }, 20 * PX_PER_BAR)).toBe(LENGTH);
   });
 
   it("lets an audio clip already past the end of its file be shortened, and taken back as far as it reached", () => {

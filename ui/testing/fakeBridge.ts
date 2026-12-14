@@ -217,6 +217,7 @@ export function clipOverBars(id: number, name: string, firstBar: number, bars: n
     loopEndTick: (firstBar - 1 + bars) * ticksPerBar,
     kind: "midi",
     waveform: null,
+    audioReachTick: null,
   };
 }
 

@@ -1791,7 +1791,7 @@ impl Project {
         tracks.iter().all(|(track, _)| on_an_audio_track(track)) && clips.iter().all(|(_, id, clip)| audio_or_none(self.clip(*id)) && audio_or_none(clip.as_ref()))
     }
 
-    pub(crate) fn end_its_audio_reaches(&self, placement: ClipPlacement) -> Option<u64> {
+    pub fn end_its_audio_reaches(&self, placement: ClipPlacement) -> Option<u64> {
         let ticks_per_bar = self.time_signature.ticks_per_bar();
         let runs_out = self.tick_its_audio_runs_out(placement)?;
         Some(runs_out.div_ceil(ticks_per_bar).saturating_mul(ticks_per_bar))

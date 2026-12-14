@@ -423,6 +423,7 @@ struct ClipView {
     offset_ticks: u64,
     kind: ClipKindView,
     waveform: Option<waveforms::WaveformView>,
+    audio_reach_tick: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -455,6 +456,7 @@ impl ClipView {
             offset_ticks: offset_ticks_of(project, &on),
             kind: ClipKindView::of(on.clip, missing),
             waveform: waveforms::WaveformView::of(project, &on, missing),
+            audio_reach_tick: project.end_its_audio_reaches(on.placement),
         }
     }
 }
@@ -2193,7 +2195,7 @@ mod tests {
             ]
         );
         assert!(project["tracks"][0]["plugin"].is_null());
-        assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["endTick", "id", "kind", "lengthTicks", "loopEndTick", "name", "offsetTicks", "startTick", "waveform"]);
+        assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["audioReachTick", "endTick", "id", "kind", "lengthTicks", "loopEndTick", "name", "offsetTicks", "startTick", "waveform"]);
         assert_eq!(keys_of(&project["sounds"][0]), ["defaults", "highPitch", "id", "kit", "lowPitch", "name", "oneNoteAtATime"]);
         assert_eq!(keys_of(&project["pads"][0]), ["name", "pitch"]);
         assert_eq!(
@@ -2344,7 +2346,8 @@ mod tests {
                     "loopEndTick": project.length_ticks(),
                     "offsetTicks": 0,
                     "kind": "midi",
-                    "waveform": null
+                    "waveform": null,
+                    "audioReachTick": null
                 }]),
                 "{}",
                 track.name
@@ -2367,6 +2370,24 @@ mod tests {
         assert_eq!(clips[0]["kind"], "audio");
         assert_eq!(clips[0]["waveform"]["fileKey"], waveforms::file_key("audio/take.wav"));
         assert!(!clips.to_string().contains("take.wav"));
+    }
+
+    #[test]
+    fn an_audio_clip_whose_file_is_missing_still_tells_the_page_the_bar_its_file_ends_in() {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        project.apply(saw_core::Command::SetLength { bars: 16 }).unwrap();
+        let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
+        let bar = project.time_signature().ticks_per_bar();
+        let two_and_a_half_bars = 5 * 96_000 / 2;
+        let source = saw_core::AudioSource { file: "audio/take.wav".to_string(), start_frame: 0, frames: two_and_a_half_bars, rate: 48_000, trimmed_frames: 0 };
+        let take = project.add_clip(Clip::audio(bar, source).named("take 2"));
+        project.place_clip(vocals, take, 4 * bar);
+        let session = Session::new(project).with_audio_missing(MissingAudio::of(["audio/take.wav".to_string()]));
+
+        let clip = page_json(ProjectView::of(&session))["tracks"][0]["clips"][0].clone();
+
+        assert_eq!((clip["kind"].clone(), clip["waveform"].clone()), (serde_json::json!("missingAudio"), serde_json::Value::Null));
+        assert_eq!(clip["audioReachTick"], serde_json::json!(7 * bar));
     }
 
     #[test]
@@ -2419,9 +2440,9 @@ mod tests {
         assert_eq!(
             clips,
             serde_json::json!([
-                { "id": first.0, "name": "Verse", "startTick": 0, "lengthTicks": 2 * bar, "endTick": 2 * bar, "loopEndTick": 2 * bar, "offsetTicks": 0, "kind": "midi", "waveform": null },
-                { "id": running_past_the_end.0, "name": "Verse", "startTick": 3 * bar, "lengthTicks": 2 * bar, "endTick": 4 * bar, "loopEndTick": 4 * bar, "offsetTicks": 0, "kind": "midi", "waveform": null },
-                { "id": past_the_end.0, "name": "Outro", "startTick": 5 * bar, "lengthTicks": bar, "endTick": 5 * bar, "loopEndTick": 5 * bar, "offsetTicks": 0, "kind": "midi", "waveform": null },
+                { "id": first.0, "name": "Verse", "startTick": 0, "lengthTicks": 2 * bar, "endTick": 2 * bar, "loopEndTick": 2 * bar, "offsetTicks": 0, "kind": "midi", "waveform": null, "audioReachTick": null },
+                { "id": running_past_the_end.0, "name": "Verse", "startTick": 3 * bar, "lengthTicks": 2 * bar, "endTick": 4 * bar, "loopEndTick": 4 * bar, "offsetTicks": 0, "kind": "midi", "waveform": null, "audioReachTick": null },
+                { "id": past_the_end.0, "name": "Outro", "startTick": 5 * bar, "lengthTicks": bar, "endTick": 5 * bar, "loopEndTick": 5 * bar, "offsetTicks": 0, "kind": "midi", "waveform": null, "audioReachTick": null },
             ])
         );
     }

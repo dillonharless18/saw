@@ -30,7 +30,7 @@ import { EffectsList, EffectsMenu, type EffectActions } from "./TrackEffects";
 import { PluginByName, TrackPlugin } from "./TrackPlugin";
 import { EditSound, SoundByName } from "./TrackSoundButtons";
 import { RESCAN_PLUGINS, choiceOf, editsSoundSettings, isAnotherChoice, showsChange, soundLineOf, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
-import { SILENT_UNTIL_ITS_FILE_IS_BACK, overviewBlocks, placedClipName, type ClipBlock } from "./pianoRoll/clipBlocks";
+import { ClipsOverview } from "./ClipsOverview";
 import { anyWayFrom, usePointerDrag } from "./pianoRoll/pointerDrag";
 import { dropLineAt, gapUnder, oneStepFrom, placeForGap, type DropLine, type Step, type TrackMove } from "./trackOrder";
 
@@ -445,46 +445,6 @@ function SoundOptions({ track, sounds, plugins }: Omit<SoundPickerProps, "onSoun
         <option value={RESCAN_PLUGINS}>Rescan plugins</option>
       </optgroup>
     </>
-  );
-}
-
-interface ClipsOverviewProps {
-  track: TrackView;
-  lengthTicks: Tick;
-  ticksPerBar: number;
-  selectedClip: ClipId | null;
-  onShowClip(clip: ClipId): void;
-}
-
-const percent = (share: number) => `${share}%`;
-
-const overviewBlockClass = (block: ClipBlock, selected: boolean) =>
-  ["track-clip-block", block.missing && "is-missing", selected && "is-selected"].filter(Boolean).join(" ");
-
-const overviewBlockTitle = (block: ClipBlock, trackName: string) => {
-  const show = `Show ${trackName} in the editor with this clip selected.`;
-  return block.missing ? `${SILENT_UNTIL_ITS_FILE_IS_BACK} ${show}` : show;
-};
-
-function ClipsOverview({ track, lengthTicks, ticksPerBar, selectedClip, onShowClip }: ClipsOverviewProps) {
-  return (
-    <ul className="track-clips" aria-label={`${track.name}: clips`}>
-      {overviewBlocks(track.clips, lengthTicks, ticksPerBar).map((block) => {
-        const selected = block.id === selectedClip;
-        return (
-          <li key={block.id} className="track-clip" style={{ left: percent(block.left), width: percent(block.width) }}>
-            <button
-              type="button"
-              className={overviewBlockClass(block, selected)}
-              aria-label={placedClipName(block)}
-              aria-current={selected || undefined}
-              title={overviewBlockTitle(block, track.name)}
-              onClick={clickGivingKeysBack(() => onShowClip(block.id))}
-            />
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 

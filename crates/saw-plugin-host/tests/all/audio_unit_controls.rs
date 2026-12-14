@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use saw_plugin_host::audio_unit::{self, AudioUnitPlugin};
 use saw_plugin_host::controls::{Outcome, Setter, listing_for_claude, probe};
-use saw_plugin_host::{Parameter, Plugin, Refused, Setup};
+use saw_plugin_host::{Parameter, Plugin, Probed, Refused, Setup};
 
 use crate::common::{MOST_FRAMES_A_BLOCK, SAMPLE_RATE};
 
@@ -27,11 +27,11 @@ fn named(parameters: &[Parameter], name: &str) -> Parameter {
     parameters.iter().find(|parameter| parameter.name == name).cloned().unwrap_or_else(|| panic!("no {name:?} in {parameters:?}"))
 }
 
-fn announced(plugin: &mut dyn Plugin, id: u32, value: f32) -> Result<(), Refused> {
+fn announced(plugin: &mut dyn Probed, id: u32, value: f32) -> Result<(), Refused> {
     plugin.turn_parameter(id, value)
 }
 
-fn unannounced(plugin: &mut dyn Plugin, id: u32, value: f32) -> Result<(), Refused> {
+fn unannounced(plugin: &mut dyn Probed, id: u32, value: f32) -> Result<(), Refused> {
     plugin.set_parameter(id, value)
 }
 

@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use saw_plugin_host::{Edit, Host, Plugin, Preset, Refused, Reply, Request, Setup, fake, no_sounds_of_its_own, preset_numbered};
+use saw_plugin_host::{Edit, Host, Probed, Preset, Refused, Reply, Request, Setup, fake, no_sounds_of_its_own, preset_numbered};
 
 use crate::common::{A4, MOST_FRAMES_A_BLOCK, SAMPLE_RATE, loaded, on, rendered};
 
@@ -12,8 +12,8 @@ const WHISPER: [u8; 4] = 0.125f32.to_le_bytes();
 const SOFT: i32 = 1;
 const UNLISTED: i32 = 7;
 
-fn fake(name: &str) -> Box<dyn Plugin> {
-    (fake::FORMAT.load)(name, Setup { sample_rate: SAMPLE_RATE, most_frames_a_block: MOST_FRAMES_A_BLOCK }).expect("a fake loads")
+fn fake(name: &str) -> Box<dyn Probed> {
+    fake::probed(name, Setup { sample_rate: SAMPLE_RATE, most_frames_a_block: MOST_FRAMES_A_BLOCK }).expect("a fake loads")
 }
 
 fn preset(number: i32, name: &str) -> Preset {
@@ -65,9 +65,9 @@ fn a_sound_the_plugin_does_not_list_is_refused_and_changes_nothing() {
 
 #[test]
 fn a_plugin_with_no_sounds_of_its_own_lists_none_and_refuses_a_pick() {
-    let mut tone = fake("tone");
-    assert_eq!(tone.presets(), Vec::<Preset>::new());
-    assert_eq!(tone.pick_preset(0), Err(Refused("this plugin has no sounds of its own".to_string())));
+    let mut controls = fake("controls");
+    assert_eq!(controls.presets(), Vec::<Preset>::new());
+    assert_eq!(controls.pick_preset(0), Err(Refused("this plugin has no sounds of its own".to_string())));
 }
 
 #[test]

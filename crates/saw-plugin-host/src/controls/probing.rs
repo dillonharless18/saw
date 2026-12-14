@@ -1,5 +1,5 @@
 use super::{Outcome, Probe, TEST_BLOCK_FRAMES, TEST_BLOCKS, Tried, difference, sound_changed, tone_into};
-use crate::plugin::{Frame, NoteAt, NoteEvent, Parameter, Plugin, Refused};
+use crate::plugin::{Frame, NoteAt, NoteEvent, Parameter, Plugin, Probed, Refused};
 use crate::which_sound::another_value;
 
 const TEST_PITCH: u8 = 60;
@@ -19,7 +19,7 @@ pub fn test_sound(plugin: &mut dyn Plugin) -> Vec<Frame> {
     heard
 }
 
-pub type Setter<'a> = &'a mut dyn FnMut(&mut dyn Plugin, u32, f32) -> Result<(), Refused>;
+pub type Setter<'a> = &'a mut dyn FnMut(&mut dyn Probed, u32, f32) -> Result<(), Refused>;
 pub type Settle<'a> = &'a mut dyn FnMut(&dyn Plugin);
 
 fn put_back(plugin: &mut dyn Plugin, from: &[u8], settle: Settle) -> Result<(), Refused> {
@@ -34,7 +34,7 @@ struct Baseline {
     varies_by_itself: f32,
 }
 
-fn set_and_observe(plugin: &mut dyn Plugin, from: &[u8], baseline: &Baseline, parameter: &Parameter, to: f32, set: Setter, settle: Settle) -> Result<Outcome, Refused> {
+fn set_and_observe(plugin: &mut dyn Probed, from: &[u8], baseline: &Baseline, parameter: &Parameter, to: f32, set: Setter, settle: Settle) -> Result<Outcome, Refused> {
     put_back(plugin, from, settle)?;
     set(plugin, parameter.id, to)?;
     settle(&*plugin);
@@ -45,7 +45,7 @@ fn set_and_observe(plugin: &mut dyn Plugin, from: &[u8], baseline: &Baseline, pa
     Ok(Outcome { state_changed, sound_changed, heard, reads_back })
 }
 
-pub fn probe(plugin: &mut dyn Plugin, from: &[u8], chosen: &[Parameter], set: Setter, settle: Settle) -> Probe {
+pub fn probe(plugin: &mut dyn Probed, from: &[u8], chosen: &[Parameter], set: Setter, settle: Settle) -> Probe {
     let baseline = put_back(plugin, from, settle).map(|()| (test_sound(plugin), test_sound(plugin)));
     let (before, again) = match baseline {
         Ok(heard) => heard,

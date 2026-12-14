@@ -11,7 +11,7 @@ mod on_a_mac {
     use saw_plugin_host::controls::sweep;
     use saw_plugin_host::sounds::chosen;
     use saw_plugin_host::which_sound::{Look, look};
-    use saw_plugin_host::{Found, Parameter, Plugin, Setup, app};
+    use saw_plugin_host::{Found, Parameter, Plugin, Probed, Setup, app};
 
     const SETUP: Setup = Setup { sample_rate: 48_000, most_frames_a_block: 512 };
     const PUMPED_EVERY: Duration = Duration::from_millis(10);
@@ -90,7 +90,7 @@ mod on_a_mac {
         Ok(picked_another(&left_as, other))
     }
 
-    fn swept(plugin: &mut dyn Plugin, control: &Parameter) -> Result<(), String> {
+    fn swept(plugin: &mut dyn Probed, control: &Parameter) -> Result<(), String> {
         for _ in 0..SWEEPS {
             for value in sweep(control, SWEEP_STEPS) {
                 plugin.turn_parameter(control.id, value).map_err(|refused| refused.to_string())?;

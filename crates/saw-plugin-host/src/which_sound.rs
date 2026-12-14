@@ -3,7 +3,7 @@ use std::fmt::{self, Write};
 use std::ops::RangeInclusive;
 
 use crate::found::Found;
-use crate::plugin::{Frame, Parameter, Plugin, Preset, Refused};
+use crate::plugin::{Frame, Parameter, Plugin, Preset, Probed, Refused};
 use crate::property_list::{ASCII_STRING, DATA, UTF16_STRING, layout, sized_object};
 use crate::sounds::{kind_words, named, yes_or_no};
 
@@ -190,7 +190,7 @@ pub struct Look {
     pub present: Option<Preset>,
 }
 
-pub fn look(plugin: &dyn Plugin) -> Result<Look, Refused> {
+pub fn look(plugin: &dyn Probed) -> Result<Look, Refused> {
     Ok(Look { state: plugin.state()?, parameters: plugin.parameters(), present: plugin.present_preset() })
 }
 
@@ -224,7 +224,7 @@ pub struct Attempt {
     pub outcome: Result<Outcome, String>,
 }
 
-fn observed(plugin: &dyn Plugin, from: &[u8]) -> Result<Outcome, Refused> {
+fn observed(plugin: &dyn Probed, from: &[u8]) -> Result<Outcome, Refused> {
     let state = plugin.state()?;
     let came = text_change(&readable_text(from), &readable_text(&state)).came;
     Ok(Outcome { state_changed: state != from, present: plugin.present_preset(), came })
@@ -236,14 +236,14 @@ fn put_back(plugin: &mut dyn Plugin, from: &[u8], settle: &mut dyn FnMut(&dyn Pl
     Ok(())
 }
 
-fn parameter_set(plugin: &mut dyn Plugin, from: &[u8], parameter: &Parameter, value: f32, settle: &mut dyn FnMut(&dyn Plugin)) -> Result<Outcome, Refused> {
+fn parameter_set(plugin: &mut dyn Probed, from: &[u8], parameter: &Parameter, value: f32, settle: &mut dyn FnMut(&dyn Plugin)) -> Result<Outcome, Refused> {
     put_back(plugin, from, settle)?;
     plugin.set_parameter(parameter.id, value)?;
     settle(&*plugin);
     observed(plugin, from)
 }
 
-fn program_changed(plugin: &mut dyn Plugin, from: &[u8], program: u8, settle: &mut dyn FnMut(&dyn Plugin)) -> Result<Outcome, Refused> {
+fn program_changed(plugin: &mut dyn Probed, from: &[u8], program: u8, settle: &mut dyn FnMut(&dyn Plugin)) -> Result<Outcome, Refused> {
     put_back(plugin, from, settle)?;
     plugin.change_program(program)?;
     plugin.render(&[], &mut [Frame::SILENCE; FRAMES_TO_TAKE_A_PROGRAM_CHANGE]);
@@ -251,7 +251,7 @@ fn program_changed(plugin: &mut dyn Plugin, from: &[u8], program: u8, settle: &m
     observed(plugin, from)
 }
 
-pub fn attempts(plugin: &mut dyn Plugin, from: &[u8], selectors: &[Parameter], settle: &mut dyn FnMut(&dyn Plugin)) -> Vec<Attempt> {
+pub fn attempts(plugin: &mut dyn Probed, from: &[u8], selectors: &[Parameter], settle: &mut dyn FnMut(&dyn Plugin)) -> Vec<Attempt> {
     let baseline = put_back(plugin, from, settle).and_then(|()| observed(plugin, from)).map_err(|refused| refused.0);
     let mut tried = vec![Attempt { tried: Tried::PutBack, outcome: baseline }];
     for parameter in selectors {

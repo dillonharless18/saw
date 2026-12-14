@@ -2,7 +2,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use saw_plugin_host::audio_unit::{self, AudioUnitPlugin};
-use saw_plugin_host::{Edit, Plugin, Preset, Refused, Setup, no_sounds_of_its_own};
+use saw_plugin_host::{Edit, Plugin, Probed, Preset, Refused, Setup, no_sounds_of_its_own};
 
 use crate::common::{MOST_FRAMES_A_BLOCK, SAMPLE_RATE};
 

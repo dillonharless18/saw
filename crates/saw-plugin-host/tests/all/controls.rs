@@ -1,19 +1,19 @@
 use saw_plugin_host::controls::{Findings, Probe, Setter, difference, line_for_claude, listing_for_claude, named_for_claude, probe, report, says_what_it_does, sound_changed, sweep, worth_trying};
-use saw_plugin_host::{Found, Frame, Parameter, Plugin, PluginKind, Refused, Setup, fake};
+use saw_plugin_host::{Found, Frame, Parameter, Plugin, Probed, PluginKind, Refused, Setup, fake};
 
 use crate::common::{MOST_FRAMES_A_BLOCK, SAMPLE_RATE};
 
-fn fake(name: &str) -> Box<dyn Plugin> {
-    (fake::FORMAT.load)(name, Setup { sample_rate: SAMPLE_RATE, most_frames_a_block: MOST_FRAMES_A_BLOCK }).expect("a fake loads")
+fn fake(name: &str) -> Box<dyn Probed> {
+    fake::probed(name, Setup { sample_rate: SAMPLE_RATE, most_frames_a_block: MOST_FRAMES_A_BLOCK }).expect("a fake loads")
 }
 
 fn settled(_plugin: &dyn Plugin) {}
 
-fn announced(plugin: &mut dyn Plugin, id: u32, value: f32) -> Result<(), Refused> {
+fn announced(plugin: &mut dyn Probed, id: u32, value: f32) -> Result<(), Refused> {
     plugin.turn_parameter(id, value)
 }
 
-fn unannounced(plugin: &mut dyn Plugin, id: u32, value: f32) -> Result<(), Refused> {
+fn unannounced(plugin: &mut dyn Probed, id: u32, value: f32) -> Result<(), Refused> {
     plugin.set_parameter(id, value)
 }
 
@@ -21,13 +21,13 @@ fn control(name: &str, unit: &str, least: f32, most: f32, value: f32) -> Paramet
     Parameter { id: 0, name: name.to_string(), value, least, most, unit: unit.to_string(), writable: true, value_names: Vec::new() }
 }
 
-fn probed_with(plugin: &mut dyn Plugin, set: Setter) -> Probe {
+fn probed_with(plugin: &mut dyn Probed, set: Setter) -> Probe {
     let from = plugin.state().expect("a state");
     let chosen = worth_trying(&plugin.parameters());
     probe(plugin, &from, &chosen, set, &mut settled)
 }
 
-fn probed(plugin: &mut dyn Plugin) -> Probe {
+fn probed(plugin: &mut dyn Probed) -> Probe {
     probed_with(plugin, &mut announced)
 }
 
@@ -101,7 +101,7 @@ fn the_probe_leaves_the_plugin_in_the_state_it_found_it() {
 
 #[test]
 fn a_plugin_with_no_controls_has_nothing_tried() {
-    assert_eq!(probed(&mut *fake("tone")).tried, Vec::new());
+    assert_eq!(probed(&mut *fake("sounds")).tried, Vec::new());
 }
 
 #[test]
@@ -127,8 +127,8 @@ fn the_fakes_level_set_without_announcing_it_is_not_heard() {
 
 #[test]
 fn a_plugin_that_cannot_tell_its_window_refuses_an_announced_set() {
-    let mut tone = fake("tone");
-    assert!(tone.turn_parameter(0, 0.5).is_err());
+    let mut sounds = fake("sounds");
+    assert!(sounds.turn_parameter(0, 0.5).is_err());
 }
 
 #[test]

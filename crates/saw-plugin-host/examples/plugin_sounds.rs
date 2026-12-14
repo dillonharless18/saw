@@ -9,7 +9,7 @@ mod on_a_mac {
     use saw_plugin_host::audio_unit::{self, AudioUnitPlugin};
     use saw_plugin_host::sounds::{Tried, chosen, report};
     use saw_plugin_host::which_sound::{Findings, PROGRAMS_TRIED, SELECTORS_TRIED, attempts, look, looks_like_a_sound_selector, report as which_sound_report};
-    use saw_plugin_host::{Edit, Found, Plugin, Preset, Setup, app};
+    use saw_plugin_host::{Edit, Found, Plugin, Probed, Preset, Setup, app};
 
     const SETUP: Setup = Setup { sample_rate: 48_000, most_frames_a_block: 512 };
     const LISTENED_FOR: Duration = Duration::from_millis(500);

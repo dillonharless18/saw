@@ -1,6 +1,6 @@
 use saw_plugin_host::assigning::{own_data, transplanted, with_own_data};
 use saw_plugin_host::audio_unit::AudioUnitPlugin;
-use saw_plugin_host::{Parameter, Plugin, Setup};
+use saw_plugin_host::{Parameter, Plugin, Probed, Setup};
 
 use crate::common::{MOST_FRAMES_A_BLOCK, SAMPLE_RATE};
 
@@ -10,7 +10,7 @@ fn loaded() -> AudioUnitPlugin {
     AudioUnitPlugin::load(DELAY_CODES, Setup { sample_rate: SAMPLE_RATE, most_frames_a_block: MOST_FRAMES_A_BLOCK }).expect("Apple's delay loads")
 }
 
-fn named(plugin: &dyn Plugin, name: &str) -> Parameter {
+fn named(plugin: &dyn Probed, name: &str) -> Parameter {
     plugin.parameters().into_iter().find(|parameter| parameter.name == name).unwrap_or_else(|| panic!("no {name:?}"))
 }
 

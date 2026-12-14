@@ -1,5 +1,5 @@
 use saw_plugin_host::which_sound::{Attempt, Look, attempts, look, readable_text};
-use saw_plugin_host::{Parameter, Plugin, Preset, Setup, fake};
+use saw_plugin_host::{Parameter, Plugin, Probed, Preset, Setup, fake};
 
 use crate::common::{MOST_FRAMES_A_BLOCK, SAMPLE_RATE};
 
@@ -7,13 +7,13 @@ const RHODES: &[u8] = br#"sound="Rhodes""#;
 const WURLI: &[u8] = br#"sound="Wurli""#;
 const CLAV: &[u8] = br#"sound="Clav""#;
 
-fn fake(name: &str) -> Box<dyn Plugin> {
-    (fake::FORMAT.load)(name, Setup { sample_rate: SAMPLE_RATE, most_frames_a_block: MOST_FRAMES_A_BLOCK }).expect("a fake loads")
+fn fake(name: &str) -> Box<dyn Probed> {
+    fake::probed(name, Setup { sample_rate: SAMPLE_RATE, most_frames_a_block: MOST_FRAMES_A_BLOCK }).expect("a fake loads")
 }
 
 fn settled(_plugin: &dyn Plugin) {}
 
-fn tried(plugin: &mut dyn Plugin) -> Vec<Attempt> {
+fn tried(plugin: &mut dyn Probed) -> Vec<Attempt> {
     let from = plugin.state().expect("a state");
     let selectors = plugin.parameters();
     attempts(plugin, &from, &selectors, &mut settled)
@@ -77,8 +77,8 @@ fn a_program_change_is_heard_as_the_fake_switches_its_sound() {
 
 #[test]
 fn the_probe_on_a_plugin_with_neither_parameters_nor_program_change_says_each_was_refused() {
-    let mut tone = fake("tone");
-    let tried = tried(&mut *tone);
+    let mut sounds = fake("sounds");
+    let tried = tried(&mut *sounds);
     assert_eq!(tried.len(), 7);
     assert!(tried[0].outcome.as_ref().is_ok_and(|outcome| !outcome.state_changed), "{tried:?}");
     assert!(tried[1..].iter().all(|attempt| attempt.outcome == Err("this plugin takes no program change".to_string())), "{tried:?}");
@@ -86,8 +86,8 @@ fn the_probe_on_a_plugin_with_neither_parameters_nor_program_change_says_each_wa
 
 #[test]
 fn a_plugin_without_parameters_lists_none_and_refuses_to_set_one() {
-    let mut tone = fake("tone");
-    assert_eq!(tone.parameters(), Vec::new());
-    assert!(tone.set_parameter(0, 1.0).is_err());
-    assert_eq!(tone.present_preset(), None);
+    let mut sounds = fake("sounds");
+    assert_eq!(sounds.parameters(), Vec::new());
+    assert!(sounds.set_parameter(0, 1.0).is_err());
+    assert_eq!(sounds.present_preset(), None);
 }

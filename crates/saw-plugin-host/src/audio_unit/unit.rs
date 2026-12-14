@@ -33,7 +33,7 @@ use super::parameters::parameters;
 use super::presets::{factory_presets, picked, present_preset};
 use super::property::{FIRST_ELEMENT, NO_ERROR, OsStatus, read, size_of_u32, write};
 use crate::found::PluginKind;
-use crate::plugin::{Alongside, Frame, NoteAt, Parameter, Plugin, Preset, Refused, Setup, preset_numbered};
+use crate::plugin::{Alongside, Frame, NoteAt, Parameter, Plugin, Preset, Probed, Refused, Setup, preset_numbered};
 use crate::steps::Edit;
 
 const OUTPUT_BUS: u32 = 0;
@@ -328,7 +328,9 @@ impl Plugin for AudioUnitPlugin {
     fn alongside(&mut self) -> Option<Box<dyn Alongside>> {
         Some(Box::new(AudioUnitAlongside(Arc::clone(&self.instance))))
     }
+}
 
+impl Probed for AudioUnitPlugin {
     fn presets(&self) -> Vec<Preset> {
         factory_presets(self.unit)
     }

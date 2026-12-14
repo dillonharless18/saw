@@ -2,7 +2,7 @@ use std::hint::black_box;
 use std::thread;
 
 use saw_plugin_host::audio_unit::{self, AudioUnitPlugin};
-use saw_plugin_host::{Frame, Host, Plugin, Reply, Request, Setup};
+use saw_plugin_host::{Frame, Host, Plugin, Probed, Reply, Request, Setup};
 
 use crate::common::mallocs::mallocs_and_frees_while;
 use crate::common::{A4, BLOCK, MOST_FRAMES_A_BLOCK, SAMPLE_RATE, first_sounding, host_with, loaded_with, off, on, rendered};

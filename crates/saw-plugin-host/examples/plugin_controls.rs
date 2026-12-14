@@ -10,7 +10,7 @@ mod on_a_mac {
     use saw_plugin_host::controls::{Findings, named_for_claude, probe, report, sweep, worth_trying};
     use saw_plugin_host::sounds::chosen;
     use saw_plugin_host::which_sound::another_value;
-    use saw_plugin_host::{Found, Parameter, Plugin, Refused, Setup, app};
+    use saw_plugin_host::{Found, Parameter, Plugin, Probed, Refused, Setup, app};
 
     const SETUP: Setup = Setup { sample_rate: 48_000, most_frames_a_block: 512 };
     const PUMPED_EVERY: Duration = Duration::from_millis(10);
@@ -55,11 +55,11 @@ mod on_a_mac {
         pumped_for(SETTLED_FOR);
     }
 
-    fn announced(plugin: &mut dyn Plugin, id: u32, value: f32) -> Result<(), Refused> {
+    fn announced(plugin: &mut dyn Probed, id: u32, value: f32) -> Result<(), Refused> {
         plugin.turn_parameter(id, value)
     }
 
-    fn unannounced(plugin: &mut dyn Plugin, id: u32, value: f32) -> Result<(), Refused> {
+    fn unannounced(plugin: &mut dyn Probed, id: u32, value: f32) -> Result<(), Refused> {
         plugin.set_parameter(id, value)
     }
 
@@ -100,7 +100,7 @@ mod on_a_mac {
         }
     }
 
-    fn swept(plugin: &mut dyn Plugin, control: &Parameter) -> Result<(), String> {
+    fn swept(plugin: &mut dyn Probed, control: &Parameter) -> Result<(), String> {
         for _ in 0..SWEEPS {
             for value in sweep(control, SWEEP_STEPS) {
                 plugin.turn_parameter(control.id, value).map_err(|refused| refused.to_string())?;

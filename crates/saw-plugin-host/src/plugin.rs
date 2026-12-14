@@ -127,7 +127,9 @@ pub trait Plugin: Send {
     fn alongside(&mut self) -> Option<Box<dyn Alongside>> {
         None
     }
+}
 
+pub trait Probed: Plugin {
     fn presets(&self) -> Vec<Preset> {
         Vec::new()
     }

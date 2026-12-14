@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use crate::host::Format;
 use crate::keys::{KeyDown, Pressed, SPACE_KEY_CODE, sent_to_saw};
-use crate::plugin::{Alongside, Frame, NoteAt, NoteEvent, Parameter, Plugin, Preset, Refused, Setup, preset_numbered};
+use crate::plugin::{Alongside, Frame, NoteAt, NoteEvent, Parameter, Plugin, Preset, Probed, Refused, Setup, preset_numbered};
 use crate::steps::Edit;
 
 pub const FORMAT: Format = Format {
@@ -75,14 +75,23 @@ fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
         BRITTLE => Ok(Box::new(Brittle { quieter: Quieter { level: QUIETER_AT_FIRST }, runs: 0 })),
         LAGGING => Ok(Box::new(Lagging::by(LAGGING_AT_FIRST_FRAMES as usize))),
         CHATTY => Ok(Box::new(Chatty::loaded(setup))),
-        SOUNDS => Ok(Box::new(Sounds { tone: Tone::new(setup), picked: 0, edits: Vec::new() })),
         TYPIST => Ok(Box::new(Typist { tone: Tone::new(setup) })),
-        PROGRAMS => Ok(Box::new(Programs { tone: Tone::new(setup), picked: 0 })),
+        SOUNDS | PROGRAMS | CONTROLS => probed(name, setup).map(|plugin| -> Box<dyn Plugin> { plugin }),
         HEAVY => Ok(Box::new(Heavy::new(setup))),
-        CONTROLS => Ok(Box::new(Controls { tone: Tone::new(setup), unnamed: 0.0, edits: Vec::new() })),
         _ => Err(Refused(format!("the fake format has only {}, not {name:?}", quoted_and_joined(&NAMES)))),
     }
 }
+
+pub fn probed(name: &str, setup: Setup) -> Result<Box<dyn Probed>, Refused> {
+    match name {
+        SOUNDS => Ok(Box::new(Sounds { tone: Tone::new(setup), picked: 0, edits: Vec::new() })),
+        PROGRAMS => Ok(Box::new(Programs { tone: Tone::new(setup), picked: 0 })),
+        CONTROLS => Ok(Box::new(Controls { tone: Tone::new(setup), unnamed: 0.0, edits: Vec::new() })),
+        _ => Err(Refused(format!("the fake format probes only {}, not {name:?}", quoted_and_joined(&PROBED)))),
+    }
+}
+
+const PROBED: [&str; 3] = [SOUNDS, PROGRAMS, CONTROLS];
 
 const NAMES: [&str; 16] = [TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY, SOUNDS, TYPIST, PROGRAMS, HEAVY, CONTROLS];
 
@@ -712,7 +721,9 @@ impl Plugin for Sounds {
     fn edits(&mut self) -> Vec<Edit> {
         std::mem::take(&mut self.edits)
     }
+}
 
+impl Probed for Sounds {
     fn presets(&self) -> Vec<Preset> {
         SOUNDS_LISTED
             .iter()
@@ -835,7 +846,9 @@ impl Plugin for Programs {
         self.picks((self.picked + 1) % PROGRAMS_LISTED.len());
         Ok(())
     }
+}
 
+impl Probed for Programs {
     fn present_preset(&self) -> Option<Preset> {
         Some(Preset { number: i32::try_from(self.picked).unwrap_or_default(), name: PROGRAMS_LISTED[self.picked].0.to_string() })
     }
@@ -908,7 +921,9 @@ impl Plugin for Controls {
     fn edits(&mut self) -> Vec<Edit> {
         std::mem::take(&mut self.edits)
     }
+}
 
+impl Probed for Controls {
     fn parameters(&self) -> Vec<Parameter> {
         vec![control(LEVEL_CONTROL, "Level", self.tone.level, "gain"), control(UNNAMED_CONTROL, "Param 2", self.unnamed, "")]
     }

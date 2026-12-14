@@ -23,11 +23,15 @@ pub(crate) fn launched() -> Result<Retained<AnyObject>, Refused> {
     let app: Option<Retained<AnyObject>> = unsafe { msg_send![class("NSApplication")?, sharedApplication] };
     let app = app.ok_or_else(|| Refused("macOS gave the helper no application".to_string()))?;
     if !LAUNCHED.get() {
-        let _the_policy_is_always_taken: Bool = unsafe { msg_send![&*app, setActivationPolicy: ACCESSORY] };
-        let () = unsafe { msg_send![&*app, finishLaunching] };
+        finished_launching(&app);
         LAUNCHED.set(true);
     }
     Ok(app)
+}
+
+fn finished_launching(app: &AnyObject) {
+    let _the_policy_is_always_taken: Bool = unsafe { msg_send![app, setActivationPolicy: ACCESSORY] };
+    let () = unsafe { msg_send![app, finishLaunching] };
 }
 
 pub fn launched_as_an_app() -> Result<(), Refused> {

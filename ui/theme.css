@@ -1180,16 +1180,33 @@ button.track-plugin {
   align-items: center;
   gap: 6px 14px;
   padding: 6px 12px;
-  border-top: 2px solid var(--note-proposed);
-  background: var(--surface-raised);
+  border-bottom: 3px solid var(--note-proposed);
+  border-left: 4px solid var(--note-proposed);
+  background: color-mix(in srgb, var(--note-proposed) 30%, var(--surface-raised));
 }
 
 .proposal-bar.is-writing {
-  border-top-style: dashed;
+  border-bottom-style: dashed;
 }
 
 .proposal-bar-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   font-weight: 600;
+  color: var(--text);
+}
+
+.proposal-bar-status::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--note-proposed);
+}
+
+.proposal-bar .muted {
+  color: var(--text);
 }
 
 .proposal-bar .proposal-actions {

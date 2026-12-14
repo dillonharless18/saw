@@ -1633,6 +1633,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           )}
           {soundWindow.shown && <SoundSettingsWindow key={soundWindow.shown.track.id} {...soundWindow.shown} sends={soundWindow.sends} onGlide={setGlideTime} onClose={soundWindow.close} />}
           <div className="roll-column">
+            {proposalInRoll && proposal && (
+              <ProposalBar open={proposal} stillWriting={claudeBusy} onAccept={acceptProposal} onReject={rejectProposal} onHear={hear} onPick={pickVariation} />
+            )}
             {shown && whole && whole.clipsShown && (
               <SongMap
                 tracks={whole.tracks}
@@ -1686,9 +1689,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
                 onOpenLyric={openLyric}
                 onLyricDone={lyricDone}
               />
-            )}
-            {proposalInRoll && proposal && (
-              <ProposalBar open={proposal} stillWriting={claudeBusy} onAccept={acceptProposal} onReject={rejectProposal} onHear={hear} onPick={pickVariation} />
             )}
           </div>
         </div>

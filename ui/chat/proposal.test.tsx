@@ -263,7 +263,7 @@ describe("accepting and rejecting from the keyboard", () => {
 describe("the proposal lens", () => {
   const lens = () => screen.queryByRole("region", { name: "Proposal" });
 
-  it("docks a bar under the piano roll while the proposal is open, and the card in the chat shrinks to one line", async () => {
+  it("heads the piano roll with a bar while the proposal is open, and the card in the chat shrinks to one line", async () => {
     const { user } = await renderApp();
     expect(lens()).toBeNull();
 
@@ -272,7 +272,8 @@ describe("the proposal lens", () => {
     const card = screen.getByRole("group", { name: "Proposed change" });
     expect(within(card).getByRole("button", { name: "Proposal open in the piano roll", expanded: false })).toBeTruthy();
     expect(answersOn(card)).toEqual([]);
-    expect(lens()?.previousElementSibling?.querySelector("canvas[aria-label='Piano roll']")).toBeTruthy();
+    expect(lens()?.parentElement?.firstElementChild).toBe(lens());
+    expect(lens()?.nextElementSibling?.querySelector("canvas[aria-label='Piano roll']")).toBeTruthy();
   });
 
   it("goes once the proposal is decided, and the card shows in full again", async () => {

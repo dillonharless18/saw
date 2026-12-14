@@ -174,6 +174,10 @@ pub fn saved_track(p: &Project, track: TrackId) -> Value {
     track_in(&mut saved_json(p), track).clone()
 }
 
+pub fn track_names(p: &Project) -> Vec<&str> {
+    p.tracks().iter().map(|track| track.name.as_str()).collect()
+}
+
 pub fn clip_names(p: &Project) -> Vec<Vec<String>> {
     p.tracks().iter().map(|track| p.clips_on(track).iter().map(|on| on.clip.name().to_string()).collect()).collect()
 }

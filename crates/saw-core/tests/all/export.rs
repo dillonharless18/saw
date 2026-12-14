@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
+use crate::common::track_names;
 use saw_core::export::{ReverbStemToWrite, SilentTracks, StemToWrite, export_midi, export_of, midi_file_name, stem_file_name};
 use saw_core::storage::StorageError;
 use saw_core::{Automated, Command, CurveEdit, Project, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, midi_file};
@@ -163,10 +164,6 @@ fn set(project: &mut Project, track: TrackId, setting: TrackSetting) {
 
 fn stem_names(project: &Project, silent: SilentTracks) -> Vec<String> {
     export_of(project, silent).stems.into_iter().map(|stem| stem.file_name).collect()
-}
-
-fn track_names(project: &Project) -> Vec<&str> {
-    project.tracks().iter().map(|track| track.name.as_str()).collect()
 }
 
 #[test]

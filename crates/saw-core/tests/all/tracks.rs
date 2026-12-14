@@ -1,6 +1,6 @@
 use crate::common;
 
-use common::{BAR, C4, E4, G4, SIXTEENTH, add_sixteenth, clip_ids_in_list_order, clip_names, glide_ms_of, saved_json, summary};
+use common::{BAR, C4, E4, G4, SIXTEENTH, add_sixteenth, clip_ids_in_list_order, clip_names, glide_ms_of, saved_json, summary, track_names};
 use saw_core::{
     BarsCopy, Clip, ClipChange, Command, CommandError, History, MixChange, NotesWrite, Project, Session, Sound, TimeSignature, TrackChange, TrackChangeError, TrackKind,
     Transform, TransformTarget,
@@ -14,18 +14,14 @@ fn add(name: &str) -> Command {
     Command::AddTrack { name: name.to_string(), kind: TrackKind::Instrument(Sound::Synth) }
 }
 
-fn names(p: &Project) -> Vec<&str> {
-    p.tracks().iter().map(|t| t.name.as_str()).collect()
-}
-
 fn sixteenth_at_the_start_on(track: saw_core::TrackId, pitch: u8) -> Command {
     Command::AddNote { track, pitch, start_tick: 0, duration_ticks: SIXTEENTH, velocity: 100 }
 }
 
 #[test]
 fn a_project_starts_with_one_track_called_synth() {
-    assert_eq!(names(&empty()), ["Synth"]);
-    assert_eq!(names(&Project::demo()), ["Synth"]);
+    assert_eq!(track_names(&empty()), ["Synth"]);
+    assert_eq!(track_names(&Project::demo()), ["Synth"]);
 }
 
 #[test]
@@ -34,7 +30,7 @@ fn adding_a_track_puts_it_last_with_room_to_write_anywhere_in_the_project() {
 
     p.apply(add("Bass")).unwrap();
 
-    assert_eq!(names(&p), ["Synth", "Bass"]);
+    assert_eq!(track_names(&p), ["Synth", "Bass"]);
     let bass = p.tracks()[1].id;
     assert_eq!(p.length_bars(), 4);
     let start_of_the_last_bar = 3 * BAR;
@@ -105,14 +101,14 @@ fn a_name_must_be_something_and_not_one_another_track_has() {
     assert_eq!(p.apply(add("")), Err(CommandError::BadTrackName { name: String::new() }));
     assert_eq!(p.apply(add("   ")), Err(CommandError::BadTrackName { name: "   ".to_string() }));
     assert_eq!(p.apply(add("Synth")), Err(CommandError::BadTrackName { name: "Synth".to_string() }));
-    assert_eq!(names(&p), ["Synth"]);
+    assert_eq!(track_names(&p), ["Synth"]);
 }
 
 #[test]
 fn a_name_is_kept_without_the_space_around_it() {
     let mut p = empty();
     p.apply(add("  Bass ")).unwrap();
-    assert_eq!(names(&p), ["Synth", "Bass"]);
+    assert_eq!(track_names(&p), ["Synth", "Bass"]);
 }
 
 #[test]
@@ -137,7 +133,7 @@ fn undoing_an_add_takes_the_track_away_and_redo_brings_the_same_one_back() {
 
     history.undo(&mut p).unwrap();
     history.undo(&mut p).unwrap();
-    assert_eq!(names(&p), ["Synth"]);
+    assert_eq!(track_names(&p), ["Synth"]);
     assert!(summary(&p).is_empty());
 
     history.redo(&mut p).unwrap();
@@ -158,7 +154,7 @@ fn removing_a_track_takes_its_notes_and_undoing_that_puts_everything_back_exactl
     let mut history = History::new();
 
     history.apply(&mut p, vec![Command::RemoveTrack { track: bass }]).unwrap();
-    assert_eq!(names(&p), ["Synth", "Lead"]);
+    assert_eq!(track_names(&p), ["Synth", "Lead"]);
     assert!(summary(&p).is_empty(), "its notes went with it");
 
     let back = history.undo(&mut p).unwrap().expect("there was a step to undo");
@@ -171,7 +167,7 @@ fn the_last_track_cannot_be_removed() {
     let mut p = empty();
     let only = p.tracks()[0].id;
     assert_eq!(p.apply(Command::RemoveTrack { track: only }), Err(CommandError::LastTrack));
-    assert_eq!(names(&p), ["Synth"]);
+    assert_eq!(track_names(&p), ["Synth"]);
 }
 
 #[test]
@@ -184,7 +180,7 @@ fn a_new_track_is_saved_with_the_project_and_comes_back() {
     let back = Project::from_file_text(&p.to_file_text()).unwrap();
 
     assert_eq!(back, p);
-    assert_eq!(names(&back), ["Synth", "Bass"]);
+    assert_eq!(track_names(&back), ["Synth", "Bass"]);
 }
 
 #[test]
@@ -236,7 +232,7 @@ fn renaming_a_track_changes_its_name_and_nothing_else() {
 
     p.apply(rename(synth, "  Lead ")).unwrap();
 
-    assert_eq!(names(&p), ["Lead"], "kept without the space around it");
+    assert_eq!(track_names(&p), ["Lead"], "kept without the space around it");
     assert_eq!(p.tracks()[0].id, synth);
     assert_eq!(p.timeline_notes(), notes);
 }
@@ -253,7 +249,7 @@ fn a_track_cannot_be_renamed_to_nothing_or_to_another_tracks_name() {
         p.apply(rename(saw_core::TrackId(99), "Lead")),
         Err(CommandError::UnknownTrack(saw_core::TrackId(99)))
     );
-    assert_eq!(names(&p), ["Synth", "Bass"]);
+    assert_eq!(track_names(&p), ["Synth", "Bass"]);
 }
 
 #[test]
@@ -268,10 +264,10 @@ fn renaming_is_undone_and_redone_and_a_name_it_already_has_is_not_a_step() {
     history.apply(&mut p, vec![rename(synth, the_same_with_space_around)]).unwrap();
 
     history.undo(&mut p).unwrap();
-    assert_eq!(names(&p), ["Synth"], "one undo is back to the first name");
+    assert_eq!(track_names(&p), ["Synth"], "one undo is back to the first name");
     assert_eq!(history.undo(&mut p), Ok(None));
     history.redo(&mut p).unwrap();
-    assert_eq!(names(&p), ["Lead"]);
+    assert_eq!(track_names(&p), ["Lead"]);
 }
 
 #[test]
@@ -282,7 +278,7 @@ fn a_new_name_is_saved_with_the_project() {
 
     let back = Project::from_file_text(&p.to_file_text()).unwrap();
 
-    assert_eq!(names(&back), ["Lead"]);
+    assert_eq!(track_names(&back), ["Lead"]);
 }
 
 #[test]
@@ -309,10 +305,10 @@ fn deleting_a_track_discards_an_open_proposal_and_undo_brings_the_track_back_wit
 
     s.edit(vec![Command::RemoveTrack { track: bass }]).unwrap();
     assert!(s.proposal().is_none());
-    assert_eq!(names(s.project()), ["Synth"]);
+    assert_eq!(track_names(s.project()), ["Synth"]);
 
     let back = s.undo().unwrap().expect("there was a step to undo");
-    assert_eq!(names(s.project()), ["Synth", "Bass"]);
+    assert_eq!(track_names(s.project()), ["Synth", "Bass"]);
     assert_eq!(back.len(), 1, "its note is handed back to be selected");
 }
 
@@ -334,7 +330,7 @@ fn the_model_adds_a_track_with_a_name_and_a_sound_as_one_undo_step() {
     assert_eq!(change.changes, ["Added the track \"Low end\" (Bass)"]);
     assert_eq!(s.done_step_ids(), [change.step]);
     s.undo().unwrap();
-    assert_eq!(names(s.project()), ["Synth"]);
+    assert_eq!(track_names(s.project()), ["Synth"]);
 }
 
 #[test]
@@ -344,7 +340,7 @@ fn a_track_added_without_a_name_is_named_for_its_sound() {
     s.change_track(TrackChange::Add { name: None, sound: "drums" }).unwrap();
     let again = s.change_track(TrackChange::Add { name: None, sound: "drums" }).unwrap();
 
-    assert_eq!(names(s.project()), ["Synth", "Drums", "Drums 2"]);
+    assert_eq!(track_names(s.project()), ["Synth", "Drums", "Drums 2"]);
     assert_eq!(again.changes, ["Added the track \"Drums 2\" (Drums)"]);
 }
 
@@ -354,10 +350,10 @@ fn the_model_renames_a_track() {
 
     let change = s.change_track(TrackChange::Rename { track: "Synth", name: " Lead " }).unwrap();
 
-    assert_eq!(names(s.project()), ["Lead"]);
+    assert_eq!(track_names(s.project()), ["Lead"]);
     assert_eq!(change.changes, ["Renamed the track \"Synth\" to \"Lead\""]);
     assert!(s.undo_step(change.step).unwrap());
-    assert_eq!(names(s.project()), ["Synth"]);
+    assert_eq!(track_names(s.project()), ["Synth"]);
 }
 
 #[test]
@@ -369,7 +365,7 @@ fn the_model_deletes_a_track_and_the_card_says_how_many_notes_went_with_it() {
 
     let change = s.change_track(TrackChange::Delete { track: "Bass" }).unwrap();
 
-    assert_eq!(names(s.project()), ["Synth"]);
+    assert_eq!(track_names(s.project()), ["Synth"]);
     assert_eq!(change.changes, ["Deleted the track \"Bass\" and its 1 note"]);
     s.undo().unwrap();
     assert_eq!(s.project().timeline_notes().len(), 1, "the undo brings back the track with its note");
@@ -418,7 +414,7 @@ fn a_sound_there_is_not_is_refused_with_the_sounds_there_are() {
         assert!(refused.starts_with("nothing was changed: there is no sound \"piano\". The sounds are: synth (Synth), bass (Bass),"), "{refused}");
         assert!(refused.ends_with("drums (Drums); or audio to add an audio track."), "{refused}");
     }
-    assert_eq!(names(s.project()), ["Synth"]);
+    assert_eq!(track_names(s.project()), ["Synth"]);
 }
 
 #[test]
@@ -556,7 +552,7 @@ fn a_duplicated_track_sits_straight_after_the_original_with_its_notes_sound_and_
 
     s.edit(vec![duplicate(bass, "Bass copy")]).unwrap();
 
-    assert_eq!(names(s.project()), ["Synth", "Bass", "Bass copy", "Lead"]);
+    assert_eq!(track_names(s.project()), ["Synth", "Bass", "Bass copy", "Lead"]);
     let (original, copy) = (&s.project().tracks()[1], &s.project().tracks()[2]);
     assert_ne!(copy.id, original.id);
     assert_eq!(pitches_in_order_on(&s, copy.id), [C4, E4]);
@@ -575,7 +571,7 @@ fn a_duplicated_tracks_clips_keep_their_originals_names_not_the_copys() {
 
     s.edit(vec![duplicate(bass, "Bass copy")]).unwrap();
 
-    assert_eq!(names(s.project()), ["Synth", "Bass", "Bass copy", "Lead"]);
+    assert_eq!(track_names(s.project()), ["Synth", "Bass", "Bass copy", "Lead"]);
     assert_eq!(clip_names(s.project()), [vec!["Synth"], vec!["Bass"], vec!["Bass"], vec!["Lead"]]);
 }
 
@@ -620,7 +616,7 @@ fn duplicating_is_one_undo_step_and_redo_brings_back_the_same_track() {
     assert_eq!(s.done_step_ids().len(), steps + 1);
 
     s.undo().unwrap();
-    assert_eq!(names(s.project()), ["Synth", "Bass", "Lead"]);
+    assert_eq!(track_names(s.project()), ["Synth", "Bass", "Lead"]);
     assert_eq!(s.project().timeline_notes().len(), 2, "the copy's notes went with it");
 
     s.redo().unwrap();
@@ -636,7 +632,7 @@ fn a_copy_needs_a_name_no_other_track_has_and_a_track_to_copy() {
     assert_eq!(s.edit(vec![duplicate(bass, "Lead")]), Err(CommandError::BadTrackName { name: "Lead".to_string() }));
     assert_eq!(s.edit(vec![duplicate(bass, "  ")]), Err(CommandError::BadTrackName { name: "  ".to_string() }));
     assert_eq!(s.edit(vec![duplicate(nowhere, "Copy")]), Err(CommandError::UnknownTrack(nowhere)));
-    assert_eq!(names(s.project()), ["Synth", "Bass", "Lead"]);
+    assert_eq!(track_names(s.project()), ["Synth", "Bass", "Lead"]);
 }
 
 #[test]
@@ -700,7 +696,7 @@ fn the_model_duplicates_a_track_naming_the_copy_or_leaving_it_to_be_named_after_
     let second = s.change_track(TrackChange::Duplicate { track: "Bass", name: None }).unwrap();
     let named = s.change_track(TrackChange::Duplicate { track: "Lead", name: Some("Lead, an octave up") }).unwrap();
 
-    assert_eq!(names(s.project()), ["Synth", "Bass", "Bass copy 2", "Bass copy", "Lead", "Lead, an octave up"]);
+    assert_eq!(track_names(s.project()), ["Synth", "Bass", "Bass copy 2", "Bass copy", "Lead", "Lead, an octave up"]);
     assert_eq!(first.changes, ["Duplicated the track \"Bass\" as \"Bass copy\" (with its 2 notes)"]);
     assert_eq!(second.changes, ["Duplicated the track \"Bass\" as \"Bass copy 2\" (with its 2 notes)"]);
     assert_eq!(named.changes, ["Duplicated the track \"Lead\" as \"Lead, an octave up\" (it has no notes)"]);
@@ -817,7 +813,7 @@ fn a_track_to_restore_that_fits_goes_back_with_its_clips_where_they_were_put() {
 
     p.apply(restore(1, other, vec![(1, saw_core::ClipId(998), room()), (2, saw_core::ClipId(997), room())])).unwrap();
 
-    assert_eq!(names(&p), ["Synth", "Other"]);
+    assert_eq!(track_names(&p), ["Synth", "Other"]);
     assert!(p.clip(saw_core::ClipId(998)).is_some() && p.clip(saw_core::ClipId(997)).is_some());
     let synths_clip = synth.placements[0].clip;
     assert_eq!(clip_ids_in_list_order(&p), [synths_clip, saw_core::ClipId(998), saw_core::ClipId(997)]);
@@ -864,7 +860,7 @@ fn removing_a_track_keeps_a_clip_another_track_plays_too() {
     let mut history = History::new();
 
     history.apply(&mut p, vec![Command::RemoveTrack { track: lead }]).unwrap();
-    assert_eq!(names(&p), ["Bass"]);
+    assert_eq!(track_names(&p), ["Bass"]);
     assert!(p.clip(shared).is_some(), "Bass still plays the clip");
     assert_eq!(summary(&p).len(), 1, "and its note");
 
@@ -1218,15 +1214,15 @@ fn a_track_name_longer_than_a_track_name_may_be_is_cut_to_fit_when_added_renamed
 
     p.apply(add(&long)).unwrap();
     let added = p.tracks()[1].id;
-    assert_eq!(names(&p)[1], cut);
+    assert_eq!(track_names(&p)[1], cut);
     p.apply(Command::RenameTrack { track: p.tracks()[0].id, name: format!("  {}x  ", "a".repeat(LONGEST_NAME)) }).unwrap();
-    assert_eq!(names(&p)[0], "a".repeat(LONGEST_NAME));
+    assert_eq!(track_names(&p)[0], "a".repeat(LONGEST_NAME));
     p.apply(Command::DuplicateTrack { track: added, name: p.next_copy_name(&cut) }).unwrap();
     p.apply(Command::DuplicateTrack { track: added, name: p.next_copy_name(&cut) }).unwrap();
 
-    assert!(names(&p).iter().all(|name| name.chars().count() <= LONGEST_NAME), "{:?}", names(&p));
+    assert!(track_names(&p).iter().all(|name| name.chars().count() <= LONGEST_NAME), "{:?}", track_names(&p));
     let copies = [format!("{} copy", "ü".repeat(LONGEST_NAME - 5)), format!("{} copy 2", "ü".repeat(LONGEST_NAME - 7))];
-    assert!(copies.iter().all(|copy| names(&p).contains(&copy.as_str())), "{:?}", names(&p));
+    assert!(copies.iter().all(|copy| track_names(&p).contains(&copy.as_str())), "{:?}", track_names(&p));
     assert_eq!(p.apply(add(&format!("{cut}more"))), Err(CommandError::BadTrackName { name: format!("{cut}more") }));
 }
 
@@ -1259,6 +1255,6 @@ fn a_long_name_cut_where_a_space_falls_keeps_no_space_at_its_end() {
 
     p.apply(Command::RenameTrack { track: synth, name: format!("{} b", "a".repeat(LONGEST_NAME - 1)) }).unwrap();
 
-    assert_eq!(names(&p)[0], "a".repeat(LONGEST_NAME - 1));
-    assert_eq!(p.next_copy_name(names(&p)[0]), format!("{} copy", "a".repeat(LONGEST_NAME - 5)));
+    assert_eq!(track_names(&p)[0], "a".repeat(LONGEST_NAME - 1));
+    assert_eq!(p.next_copy_name(track_names(&p)[0]), format!("{} copy", "a".repeat(LONGEST_NAME - 5)));
 }

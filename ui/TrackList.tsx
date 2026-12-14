@@ -565,6 +565,29 @@ function RowTools({ name, several, onDuplicate, onDelete }: RowToolsProps) {
   );
 }
 
+type TrackToolsLineProps = BehindSwitchesProps &
+  Pick<TrackBlockProps, "isRenaming"> & {
+    several: boolean;
+    onDuplicate(trackId: number): void;
+    onDelete(trackId: number): void;
+  };
+
+function TrackToolsLine({ track, several, allShown, isRenaming, onTrackSetting, onDuplicate, onDelete }: TrackToolsLineProps) {
+  return (
+    <div className="track-tools">
+      {several && <BehindSwitches track={track} allShown={allShown} onTrackSetting={onTrackSetting} />}
+      {!isRenaming && (
+        <RowTools
+          name={track.name}
+          several={several}
+          onDuplicate={() => onDuplicate(track.id)}
+          onDelete={() => onDelete(track.id)}
+        />
+      )}
+    </div>
+  );
+}
+
 interface TrackRowProps
   extends Pick<
       TrackListProps,
@@ -627,17 +650,15 @@ function TrackRow({
         />
       )}
       <TrackMix track={track} heard={heard} restVolume={restVolume} playheadTick={playheadTick} onTrackSetting={onTrackSetting} sliders={sliders} />
-      <div className="track-tools">
-        {several && <BehindSwitches track={track} allShown={allShown} onTrackSetting={onTrackSetting} />}
-        {!isRenaming && (
-          <RowTools
-            name={track.name}
-            several={several}
-            onDuplicate={() => onDuplicate(track.id)}
-            onDelete={() => onDelete(track.id)}
-          />
-        )}
-      </div>
+      <TrackToolsLine
+        track={track}
+        several={several}
+        allShown={allShown}
+        isRenaming={isRenaming}
+        onTrackSetting={onTrackSetting}
+        onDuplicate={onDuplicate}
+        onDelete={onDelete}
+      />
     </li>
   );
 }

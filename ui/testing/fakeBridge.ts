@@ -1219,6 +1219,14 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (fake.clickRefused !== null) throw new Error(fake.clickRefused);
       fake.settingClickCalls.push(sound);
       fake.click = sound;
+      fake.clickListeners.forEach((listener) => listener(sound));
+    },
+    clickListeners: new Set<(sound: ClickSound) => void>(),
+    onClickSound(callback: (sound: ClickSound) => void) {
+      fake.clickListeners.add(callback);
+      return () => {
+        fake.clickListeners.delete(callback);
+      };
     },
     clicksTried: 0,
     async tryTheClick(): Promise<void> {

@@ -750,6 +750,7 @@ export interface Bridge {
   clickSound(): Promise<ClickSound>;
   setClickSound(sound: ClickSound): Promise<void>;
   tryTheClick(): Promise<void>;
+  onClickSound(callback: (sound: ClickSound) => void): Unsubscribe;
   onOpenSettings(callback: () => void): Unsubscribe;
   scales(): Promise<ScaleInfo[]>;
   setTrackSetting(trackId: TrackId, setting: TrackSetting): Promise<ProjectView>;
@@ -918,6 +919,7 @@ export const tauriBridge: Bridge = {
   clickSound: () => invoke<ClickSound>("click_sound"),
   setClickSound: (sound) => invoke<void>("set_click_sound", { sound }),
   tryTheClick: () => invoke<void>("try_the_click"),
+  onClickSound: (callback) => subscribe<ClickSound>("click-sound", callback),
   onOpenSettings: (callback) => subscribe("open-settings", () => callback()),
   scales: () => invoke<ScaleInfo[]>("scales"),
   setTrackSetting: (trackId, setting) => invoke<ProjectView>("set_track_setting", { trackId, setting }),

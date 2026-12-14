@@ -1,4 +1,4 @@
-use saw_core::{Automated, Clip, Command, CurveEdit, Note, Pad, Project, Sound, SoundSettings, TimeSignature, TrackId};
+use saw_core::{Automated, ClickSound, Clip, Command, CurveEdit, Note, Pad, Project, Sound, SoundSettings, TimeSignature, TrackId};
 use saw_engine::{AudioProcessor, AudioRegion, Effect, HeardLater, KeyEvent, LiveKeys, Metronome, Moment, OutputTimestamp, SampleBuffer, ScaledAndRaised, Sequence, SinePerNote, Stereo, create_engine, voice_ring};
 
 use crate::counting;
@@ -522,6 +522,30 @@ fn the_metronome_neither_allocates_nor_frees_switched_on_and_off_through_play_se
 
 const A_BAR_OF_FRAMES: usize = TWO_BARS_OF_FRAMES / 2;
 const PROCESSED_THROUGH_A_BAR: usize = A_BAR_OF_FRAMES / (BLOCK_FRAMES * BLOCKS) + 1;
+
+#[test]
+fn the_clicks_sound_and_a_try_neither_allocate_nor_free_through_a_bar_and_ended_by_play_or_stop() {
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = a_block();
+    handle.load(sequence_of(&synth_bass_and_drums()));
+    processed(&mut processor, &mut buffer);
+
+    handle.sound_the_click(ClickSound::new(40, -5, 100).unwrap());
+    handle.try_the_click();
+    for pass in 0..PROCESSED_THROUGH_A_BAR {
+        assert_eq!(processed(&mut processor, &mut buffer), 0, "a try, {pass}");
+    }
+
+    handle.try_the_click();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a try again");
+    handle.play();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "play ends it");
+    handle.sound_the_click(ClickSound::AS_BUILT);
+    handle.try_the_click();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a sound and a try while playing");
+    handle.stop();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
+}
 
 #[test]
 fn a_count_in_neither_allocates_nor_frees_through_its_bar_keys_the_take_after_it_and_a_stop_during_one() {

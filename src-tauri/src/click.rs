@@ -1,10 +1,12 @@
 use std::path::Path;
 
 use saw_core::ClickSound;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::settings::{SettingChange, keep_setting, settings_file, settings_in};
 use crate::{AppState, lock};
+
+const CLICK_CHANGED: &str = "click-sound";
 
 fn kept_in(file: &Path) -> ClickSound {
     settings_in(file).click
@@ -33,7 +35,8 @@ pub(crate) fn click_sound(app: AppHandle) -> ClickSound {
 #[tauri::command]
 pub(crate) fn set_click_sound(app: AppHandle, sound: ClickSound) -> Result<(), String> {
     keep_setting(&app, SettingChange::Click(sound))?;
-    sounded(&app.state::<AppState>(), sound)
+    sounded(&app.state::<AppState>(), sound)?;
+    app.emit(CLICK_CHANGED, sound).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -68,6 +71,11 @@ mod tests {
 
     fn quieter() -> ClickSound {
         ClickSound::new(40, -3, 60).unwrap()
+    }
+
+    #[test]
+    fn the_page_hears_of_a_change_under_the_name_it_listens_for() {
+        assert_eq!(CLICK_CHANGED, "click-sound");
     }
 
     #[test]

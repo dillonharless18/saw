@@ -201,6 +201,17 @@ describe("Sound: the metronome's click", () => {
     expect(within(window).getByText("60%")).toBeTruthy();
   });
 
+  it("shows a change made elsewhere, such as Claude's, so the next slider move keeps it", async () => {
+    const { bridge, window } = await onSound();
+    await slider(window, "Volume");
+
+    await act(() => bridge.setClickSound({ volume: 40, semitones: -3, lengthMs: 30 }));
+    fireEvent.change(await slider(window, "Length"), { target: { value: "60" } });
+
+    expect(bridge.settingClickCalls.at(-1)).toEqual({ volume: 40, semitones: -3, lengthMs: 60 });
+    expect((await slider(window, "Volume")).value).toBe("40");
+  });
+
   it("plays a bar with Try", async () => {
     const { bridge, window, user } = await onSound();
 

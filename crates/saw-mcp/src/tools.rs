@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
 use saw_core::tool_input::{Fields, ViewChangeAsked, fields_of, fields_read_for, operations_of, set_notes_behind, set_view};
-use saw_core::{AUDIO_WORD, HARD_SIDE, MASTER_AT_REST, MAX_BARS, MAX_GLIDE_MS, MAX_TEMPO, MIN_TEMPO, MOST_REVERB, MOST_SENT, NOTE_NAMES, SCALES, SOUNDS, Session, sound_setting_ranges_in_words};
+use saw_core::{AUDIO_WORD, CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, HARD_SIDE, MASTER_AT_REST, MAX_BARS, MAX_GLIDE_MS, MAX_TEMPO, MIN_TEMPO, MOST_REVERB, MOST_SENT, NOTE_NAMES, SCALES, SOUNDS, Session, sound_setting_ranges_in_words};
 use serde_json::{Map, Value, json};
 
 use crate::answers::{Asked, bars, overview, proposals, seen_by};
@@ -404,9 +404,9 @@ fn view_fields() -> Arc<JsonObject> {
             "record_snap" => json!({ "type": "boolean", "description": "true to have each pass the user records land its notes' starts on the editor's Grid step, keeping their lengths; false to keep their timing as played. It is saved with the project and is not an undo step. Only when the user asks." }),
             "clips_strip" => json!({ "type": "boolean", "description": "true to show, under each track's menus in the track list, a strip of where its clips are; false to hide the strips. It is saved with the project and is not an undo step. Only when the user asks." }),
             "sound_menus" => json!({ "type": "boolean", "description": "true to show each track's sound as a menu, with an Open plugin button under it for a plugin; false to show a button with the plugin's name that opens it, and a Change list under it. It is saved with the project and is not an undo step. Only when the user asks." }),
-            "click_volume" => json!({ "type": "integer", "minimum": 0, "maximum": 100, "description": "How loud the metronome's click is, in percent: 100 is as built, 0 silent. Kept for SAW as a whole, not the project, and not an undo step; the count-in clicks with it too. Only when the user asks." }),
-            "click_pitch" => json!({ "type": "integer", "minimum": -12, "maximum": 12, "description": "How high the metronome's click sounds, in semitones from its own pitch (0), -12 to 12; the accented click stays a fourth above the plain one. Kept for SAW as a whole. Only when the user asks." }),
-            "click_length" => json!({ "type": "integer", "minimum": 10, "maximum": 100, "description": "How long the metronome's click rings, in milliseconds, 10 to 100 (30 as built). Kept for SAW as a whole. Only when the user asks." }),
+            "click_volume" => json!({ "type": "integer", "minimum": CLICK_VOLUMES.start(), "maximum": CLICK_VOLUMES.end(), "description": "How loud the metronome's click is, in percent: 100 is as built, 0 silent. Kept for SAW as a whole, not the project, and not an undo step; the count-in clicks with it too. Only when the user asks." }),
+            "click_pitch" => json!({ "type": "integer", "minimum": CLICK_SEMITONES.start(), "maximum": CLICK_SEMITONES.end(), "description": "How high the metronome's click sounds, in semitones from its own pitch (0), -12 to 12; the accented click stays a fourth above the plain one. Kept for SAW as a whole. Only when the user asks." }),
+            "click_length" => json!({ "type": "integer", "minimum": CLICK_LENGTHS_MS.start(), "maximum": CLICK_LENGTHS_MS.end(), "description": "How long the metronome's click rings, in milliseconds, 10 to 100 (30 as built). Kept for SAW as a whole. Only when the user asks." }),
             _ => return None,
         })
     })

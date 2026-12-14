@@ -4,7 +4,7 @@ import type { Bridge } from "../bridge";
 import { messageOf } from "../errors";
 import { CLICK_RANGES, semitonesInWords, type ClickSound } from "./click";
 
-export type SoundBridge = Pick<Bridge, "clickSound" | "setClickSound" | "tryTheClick">;
+export type SoundBridge = Pick<Bridge, "clickSound" | "setClickSound" | "tryTheClick" | "onClickSound">;
 
 interface ClickSlider {
   part: keyof ClickSound;
@@ -24,13 +24,22 @@ function useKeptClick(bridge: SoundBridge) {
   const kept = useRef<ClickSound | null>(null);
 
   useEffect(() => {
+    let heard = false;
+    const keep = (sound: ClickSound) => {
+      kept.current = sound;
+      setClick(sound);
+    };
+    const stop = bridge.onClickSound((sound) => {
+      heard = true;
+      keep(sound);
+    });
     bridge.clickSound().then(
       (read) => {
-        kept.current = read;
-        setClick(read);
+        if (!heard) keep(read);
       },
       (why: unknown) => setFailed(messageOf(why)),
     );
+    return stop;
   }, [bridge]);
 
   const set = useCallback(

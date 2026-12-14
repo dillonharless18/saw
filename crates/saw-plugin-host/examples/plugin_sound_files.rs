@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use saw_plugin_host::sound_files::{SoundFile, estimated_tokens, listed_under, listing, sound_file, summary};
+use saw_plugin_host::sound_files::{SoundFile, estimated_tokens, listing, sound_file, summary};
+use saw_plugin_host::sound_folders::listed_under;
 
 const DEFAULT_EXTENSION: &str = "st3i";
 const LISTING_LINES_SHOWN: usize = 20;
@@ -42,7 +43,8 @@ mod on_a_mac {
     use std::time::{Duration, Instant};
 
     use saw_plugin_host::audio_unit::{self, AudioUnitPlugin};
-    use saw_plugin_host::sound_files::{Findings, another_sound, extension_of, missing_beside, report, root_holding, sound_paths_in, switch_probe};
+    use saw_plugin_host::sound_files::{Findings, NO_SUCH_SOUND, another_sound, extension_of, missing_beside, report, sound_paths_in, switch_probe};
+    use saw_plugin_host::sound_folders::first_held;
     use saw_plugin_host::sounds::chosen;
     use saw_plugin_host::{Found, Plugin, Setup, app};
 
@@ -120,7 +122,11 @@ mod on_a_mac {
     }
 
     fn asked_in_the_window(name: &str) -> String {
-        eprintln!("SAW loaded a state naming \"{name}\". Does the window now show \"{name}\"? Look, then type yes, no, or what it shows, and press Enter.");
+        if name == NO_SUCH_SOUND {
+            eprintln!("SAW loaded a state naming a sound file that is not there. What does the window show now (an error, your sound, another sound)? If it offers to locate or rescan, cancel that. Type what you see and press Enter.");
+        } else {
+            eprintln!("SAW loaded a state naming \"{name}\". Does the window now show \"{name}\"? Look, then type yes, no, or what it shows, and press Enter.");
+        }
         typed_while_the_window_is_open()
     }
 
@@ -134,8 +140,9 @@ mod on_a_mac {
         let from = plugin.state().map_err(|refused| refused.to_string())?;
         let paths = sound_paths_in(&from);
         let candidates = candidate_roots(root_given);
-        let present = paths.first().cloned().unwrap_or_default();
-        let root = root_holding(&candidates, &present).ok_or_else(|| shown(&candidates));
+        let held = first_held(&candidates, &paths);
+        let present = held.as_ref().map(|(path, _)| path.clone()).or_else(|| paths.first().cloned()).unwrap_or_default();
+        let root = held.map(|(_, root)| root).ok_or_else(|| shown(&candidates));
         let sounds = match (&root, extension_of(&present)) {
             (Ok(root), Some(extension)) => super::sounds_under(root, extension)?,
             _ => Vec::new(),

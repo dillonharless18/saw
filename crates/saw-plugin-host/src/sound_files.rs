@@ -1,22 +1,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write};
-use std::fs;
-use std::io;
-use std::path::{Path, PathBuf};
 
-use crate::own_data::{own_data, with_own_data};
+use crate::own_data::{own_data, own_index, with_own_data};
 use crate::plugin::Plugin;
 use crate::property_list::{ASCII_STRING, Layout, UTF16_STRING, layout, sized_object, string_object, with_object_replaced};
 use crate::which_sound::{lines, quoted_list, readable_text};
 
-pub const DEEPEST_FOLDER: usize = 8;
 pub const NO_SUCH_SOUND: &str = "SAW probe - no such sound";
 const SHORTEST_EXTENSION: usize = 2;
 const LONGEST_EXTENSION: usize = 5;
 const FOLDER_BETWEEN: &str = " › ";
 const NUMBER_ENDS_WITH: &str = "__";
 const CHARACTERS_A_TOKEN: usize = 4;
-const LENGTH_SIZES: [usize; 3] = [4, 2, 1];
+const LENGTH_SIZES: [usize; 2] = [4, 2];
 const DELIMITERS: [(u8, u8); 3] = [(b'"', b'"'), (b'\'', b'\''), (b'>', b'<')];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -180,11 +176,20 @@ fn spliced(own: &[u8], from: usize, to: usize, with: &[u8]) -> Vec<u8> {
     [&own[..from], with, &own[to..]].concat()
 }
 
-fn between_delimiters(own: &[u8], at: usize, length: usize, new: &str, escaped: bool) -> Option<Vec<u8>> {
+fn looks_like_xml(own: &[u8]) -> bool {
+    own.trim_ascii_start().starts_with(b"<")
+}
+
+fn between_delimiters(own: &[u8], at: usize, length: usize, new: &str, escaped: bool) -> Option<Result<Vec<u8>, NotSwitched>> {
     let (before, after) = (*own.get(at.checked_sub(1)?)?, *own.get(at + length)?);
-    let (opening, _) = DELIMITERS.into_iter().find(|delimiters| *delimiters == (before, after))?;
-    let text = if escaped { xml_escaped(new) } else { escaped_between(new, opening) };
-    Some(spliced(own, at, at + length, text.as_bytes()))
+    let (opening, closing) = DELIMITERS.into_iter().find(|delimiters| *delimiters == (before, after))?;
+    let text = match (escaped, looks_like_xml(own)) {
+        (true, _) => xml_escaped(new),
+        (false, true) => escaped_between(new, opening),
+        (false, false) if new.bytes().any(|byte| byte == opening || byte == closing) => return Some(Err(NotSwitched::UnknownShape)),
+        (false, false) => new.to_string(),
+    };
+    Some(Ok(spliced(own, at, at + length, text.as_bytes())))
 }
 
 fn after_its_length(own: &[u8], at: usize, length: usize, new: &str) -> Option<Result<Vec<u8>, NotSwitched>> {
@@ -208,7 +213,6 @@ fn in_raw_data(own: &[u8], old: &str, new: &str) -> Result<Vec<u8>, NotSwitched>
         return Err(if found.is_empty() { NotSwitched::NotFound } else { NotSwitched::MoreThanOnce(found.len()) });
     };
     between_delimiters(own, *at, *length, new, *escaped)
-        .map(Ok)
         .or_else(|| (!escaped).then(|| after_its_length(own, *at, *length, new)).flatten())
         .unwrap_or(Err(NotSwitched::UnknownShape))
 }
@@ -219,6 +223,9 @@ pub fn with_sound_path(state: &[u8], old: &str, new: &str) -> Result<Vec<u8>, No
         Some(nested) => in_property_list(own, &nested, old, new)?,
         None => in_raw_data(own, old, new)?,
     };
+    if own_index(state).is_none() {
+        return Ok(switched);
+    }
     with_own_data(state, &switched).ok_or(NotSwitched::Unwritable)
 }
 
@@ -281,46 +288,6 @@ pub fn switch_probe(plugin: &mut dyn Plugin, from: &[u8], present: &str, another
     Probed { another: another.to_string(), missing: missing.to_string(), to_another, to_missing, put_back, window_after_put_back }
 }
 
-fn hidden(name: &std::ffi::OsStr) -> bool {
-    name.to_string_lossy().starts_with('.')
-}
-
-fn has_extension(path: &Path, extension: &str) -> bool {
-    path.extension().is_some_and(|its| its.to_string_lossy().eq_ignore_ascii_case(extension))
-}
-
-fn relative(path: &Path, root: &Path) -> Option<String> {
-    let parts: Vec<String> = path.strip_prefix(root).ok()?.components().map(|part| part.as_os_str().to_string_lossy().into_owned()).collect();
-    Some(parts.join("/"))
-}
-
-fn walked(folder: &Path, root: &Path, extension: &str, depth: usize, found: &mut Vec<String>) {
-    let Ok(entries) = fs::read_dir(folder) else { return };
-    for entry in entries.flatten() {
-        let (path, Ok(kind)) = (entry.path(), entry.file_type()) else { continue };
-        if hidden(&entry.file_name()) {
-            continue;
-        }
-        if kind.is_dir() && depth < DEEPEST_FOLDER {
-            walked(&path, root, extension, depth + 1, found);
-        } else if kind.is_file() && has_extension(&path, extension) {
-            found.extend(relative(&path, root));
-        }
-    }
-}
-
-pub fn listed_under(root: &Path, extension: &str) -> io::Result<Vec<String>> {
-    fs::read_dir(root)?;
-    let mut found = Vec::new();
-    walked(root, root, extension, 1, &mut found);
-    found.sort_unstable();
-    Ok(found)
-}
-
-pub fn root_holding(candidates: &[PathBuf], path: &str) -> Option<PathBuf> {
-    candidates.iter().find(|root| root.join(path).is_file()).cloned()
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Findings {
     pub plugin: String,
@@ -336,7 +303,7 @@ fn paths_words(paths: &[String]) -> String {
 
 fn load_words(load: &Load) -> String {
     match load {
-        Load::NotWritten(not_switched) => format!("not written, so not loaded: {not_switched}"),
+        Load::NotWritten(not_switched) => format!("not written, so not loaded (a limit of this probe, which says nothing of the plugin): {not_switched}"),
         Load::Refused(refused) => format!("the plugin refused: {refused}"),
         Load::Took { paths, window } => format!("the plugin took it; the saved state {}; the window showed it: {}", paths_words(paths), answer(window)),
     }

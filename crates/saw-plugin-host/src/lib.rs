@@ -7,15 +7,16 @@ pub mod controls;
 mod deadline;
 pub mod fake;
 mod found;
-mod own_data;
 mod host;
 pub mod host_time;
 mod keys;
 #[cfg(target_os = "macos")]
 pub mod link;
+mod own_data;
 mod plugin;
 mod property_list;
 pub mod sound_files;
+pub mod sound_folders;
 pub mod sounds;
 pub mod which_sound;
 mod steps;

@@ -40,8 +40,9 @@ pub(crate) fn layout(bytes: &[u8]) -> Option<Layout> {
     let offset_size = usize::from(trailer[OFFSET_SIZE_AT]).max(1);
     let objects = unsigned_at(trailer, OBJECT_COUNT_AT, TRAILER_NUMBER)?;
     let table_at = unsigned_at(trailer, OFFSET_TABLE_AT, TRAILER_NUMBER)?;
-    (objects <= bytes.len()).then_some(())?;
+    (objects <= bytes.len() && table_at < bytes.len()).then_some(())?;
     let offsets = (0..objects).map(|object| unsigned_at(bytes, table_at.checked_add(object.checked_mul(offset_size)?)?, offset_size)).collect::<Option<Vec<usize>>>()?;
+    offsets.iter().all(|offset| *offset < table_at).then_some(())?;
     Some(Layout { table_at, offsets })
 }
 
@@ -77,7 +78,7 @@ pub(crate) fn string_object(text: &str) -> Vec<u8> {
 pub(crate) fn with_object_replaced(bytes: &[u8], layout: &Layout, at: usize, ends: usize, object: &[u8]) -> Option<Vec<u8>> {
     let trailer = bytes.get(bytes.len().checked_sub(TRAILER)?..)?;
     let (removed, added) = (ends.checked_sub(at)?, object.len());
-    let moved = |offset: usize| if offset > at { (offset + added).checked_sub(removed) } else { Some(offset) };
+    let moved = |offset: usize| if offset > at { offset.checked_add(added)?.checked_sub(removed) } else { Some(offset) };
     let offsets = layout.offsets.iter().map(|offset| moved(*offset)).collect::<Option<Vec<usize>>>()?;
     let table_at = moved(layout.table_at)?;
     let offset_size = size_holding(offsets.iter().copied().max().unwrap_or(0));

@@ -3,7 +3,8 @@ use std::path::{Path, PathBuf};
 use std::process;
 
 use saw_plugin_host::assigning::own_data;
-use saw_plugin_host::sound_files::{Findings, Load, NotSwitched, Probed, PutBack, SoundFile, another_sound, estimated_tokens, listed_under, listing, missing_beside, report, root_holding, sound_file, sound_paths_in, summary, switch_probe, with_sound_path};
+use saw_plugin_host::sound_files::{Findings, Load, NotSwitched, Probed, PutBack, SoundFile, another_sound, estimated_tokens, listing, missing_beside, report, sound_file, sound_paths_in, summary, switch_probe, with_sound_path};
+use saw_plugin_host::sound_folders::{first_held, listed_under, root_holding};
 use saw_plugin_host::{Frame, NoteAt, Plugin, Refused};
 
 const GALAXY_PAD: &str = "Instruments/53__Syntronik Galaxy/Factory/Synth Pad/80's Sci-Fi Movie.st3i";
@@ -111,7 +112,7 @@ fn a_path_between_quotes_is_switched_and_the_rest_of_the_state_still_reads() {
 }
 
 #[test]
-fn a_path_written_xml_escaped_is_found_and_the_new_one_is_written_escaped() {
+fn a_path_written_xml_escaped_is_switched_and_the_new_one_is_written_escaped() {
     let escaped = |path: &str| path.replace('\'', "&apos;");
     let state = state_holding(&xml_naming(&escaped(GALAXY_PAD)));
     let written = with_sound_path(&state, GALAXY_PAD, "Instruments/53__Syntronik Galaxy/Factory/Bass/Bob's Sub.st3i").expect("switched");
@@ -170,7 +171,9 @@ fn a_folder_is_listed_by_file_name_with_the_sounds_extension_only_and_the_root_h
     assert_eq!(listed, vec!["Instruments/53__Syntronik Galaxy/Factory/Bass/Deep Sub.st3i", GALAXY_PAD, "Instruments/Loose.ST3I"]);
     let elsewhere = scratch_folder("elsewhere");
     assert_eq!(root_holding(&[elsewhere.clone(), root.clone()], GALAXY_PAD), Some(root.clone()));
-    assert_eq!(root_holding(&[elsewhere], GALAXY_PAD), None);
+    assert_eq!(root_holding(std::slice::from_ref(&elsewhere), GALAXY_PAD), None);
+    let paths = ["Effects/Reverb/Hall.ir".to_string(), GALAXY_PAD.to_string()];
+    assert_eq!(first_held(&[elsewhere, root.clone()], &paths), Some((GALAXY_PAD.to_string(), root.clone())));
     fs::remove_dir_all(root).expect("scratch folder removed");
 }
 
@@ -319,4 +322,30 @@ fn a_new_path_that_is_not_plain_ascii_is_written_into_a_nested_property_list_as_
     let café = "Instruments/53__Syntronik Galaxy/Factory/Keys/Café Piano.st3i";
     let written = with_sound_path(&state_holding(&nested), GALAXY_PAD, café).expect("switched");
     assert_eq!(sound_paths_in(&written), vec![café.to_string()]);
+}
+
+#[test]
+fn a_saved_property_list_holding_the_path_as_a_string_and_no_data_is_switched() {
+    let state = property_list(&[ascii_object("InstrumentPath"), ascii_object(GALAXY_PAD)]);
+    let written = with_sound_path(&state, GALAXY_PAD, GALAXY_BASS).expect("switched");
+    assert_eq!(sound_paths_in(&written), vec![GALAXY_BASS.to_string()]);
+}
+
+#[test]
+fn a_path_between_quotes_in_data_that_is_not_xml_is_written_as_it_is_and_refused_if_it_holds_the_quote() {
+    let json = |path: &str| format!("{{\"instrumentPath\": \"{path}\"}}").into_bytes();
+    let keys_and_pads = "Instruments/Keys & Pads/Soft <Warm>.st3i";
+    let written = with_sound_path(&state_holding(&json(GALAXY_PAD)), GALAXY_PAD, keys_and_pads).expect("switched");
+    assert_eq!(own_data(&written), json(keys_and_pads).as_slice());
+    assert_eq!(with_sound_path(&state_holding(&json(GALAXY_PAD)), GALAXY_PAD, "Instruments/Say \"Hi\".st3i"), Err(NotSwitched::UnknownShape));
+}
+
+#[test]
+fn a_path_that_is_absolute_or_climbs_out_of_its_folder_is_held_by_no_sound_folder() {
+    let root = scratch_folder("absolute");
+    made(&root, GALAXY_PAD);
+    let absolute = root.join(GALAXY_PAD).display().to_string();
+    assert_eq!(root_holding(std::slice::from_ref(&root), &absolute), None);
+    assert_eq!(root_holding(&[root.join("Instruments")], &format!("../{GALAXY_PAD}")), None);
+    fs::remove_dir_all(root).expect("scratch folder removed");
 }

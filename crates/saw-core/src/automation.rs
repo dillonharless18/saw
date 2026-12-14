@@ -195,9 +195,8 @@ impl Curve {
         match edit {
             CurveEdit::Add { tick, value } => self.with_point_added(AutomationPoint::straight(tick, value), Arriving::Last, of),
             CurveEdit::Move { from_tick, from_which, tick, value } => {
-                let arriving = Arriving::when_moved(from_tick, from_which, tick);
                 let bend = self.point_at(from_tick, from_which)?.bend;
-                self.without_point(from_tick, from_which)?.with_point_added(AutomationPoint { tick, value, bend }, arriving, of)
+                self.moved(from_tick, from_which, AutomationPoint { tick, value, bend }, of)
             }
             CurveEdit::MoveOnto { from_tick, from_which, onto_tick, onto_which, value } => {
                 let arriving = Arriving::when_moved(from_tick, from_which, onto_tick);
@@ -213,6 +212,11 @@ impl Curve {
             CurveEdit::Write { points } => self.written_over(Curve::checked(points, of)?, of),
             CurveEdit::Restore { points } => Curve::checked(points, of),
         }
+    }
+
+    fn moved(&self, from_tick: u64, from_which: Which, to: AutomationPoint, of: Automated) -> Result<Curve, CurveRefusal> {
+        let arriving = Arriving::when_moved(from_tick, from_which, to.tick);
+        self.without_point(from_tick, from_which)?.with_point_added(to, arriving, of)
     }
 
     fn written_over(&self, written: Curve, of: Automated) -> Result<Curve, CurveRefusal> {

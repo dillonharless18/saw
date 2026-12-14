@@ -67,7 +67,7 @@ import { gridPoint, type TimeAxis } from "./geometry";
 import type { Meter } from "./noteText";
 import { PointMenu, SetPointValue, type MenuAt } from "./PointMenu";
 import { anyWayFrom, usePointerDrag } from "./pointerDrag";
-import { lanePicture, type Drawing, type GroupDragged, type PointDragged, type PointHeld, type RampBent } from "./lanePicture";
+import { lanePicture, type Drawing, type LanePicture, type GroupDragged, type PointDragged, type PointHeld, type RampBent } from "./lanePicture";
 
 export const LANE_HEIGHT = 48;
 const POINT_SIZE = 9;
@@ -570,13 +570,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
                       />
                     );
                   })}
-                  {picture.replaced && <ReplacedDot point={picture.replaced} at={dotAt(picture.replaced, viewport, kind, LANE_HEIGHT)} words={pointWords(picture.replaced, kind, project)} />}
-                  {picture.dragged && <DragReadout at={dotAt(picture.dragged, viewport, kind, LANE_HEIGHT)} words={pointWords(picture.dragged, kind, project)} />}
-                  {picture.grabbed && <DragReadout at={dotAt(picture.grabbed, viewport, kind, LANE_HEIGHT)} words={pointWords(picture.grabbed, kind, project)} />}
-                  {picture.bent && (
-                    <DragReadout label="Bent ramp" at={dotAt(picture.bent.ramp, viewport, kind, LANE_HEIGHT)} words={rampWords(picture.bent.ramp, picture.bent.bend, kind, project)} />
-                  )}
-                  {picture.drawnAt && <DragReadout label="Drawn point" at={dotAt(picture.drawnAt, viewport, kind, LANE_HEIGHT)} words={pointWords(picture.drawnAt, kind, project)} />}
+                  <LaneReadouts picture={picture} viewport={viewport} kind={kind} meter={project} />
                   {boxDrawn?.setting === setting && <ChoosingBox box={boxDrawn.box} />}
                 </div>
               )}
@@ -665,6 +659,27 @@ function ReplacedDot({ point, at, words }: { point: LanePoint; at: LinePoint; wo
       className="automation-lane-point automation-lane-point-replaced"
       style={{ ...dotBox(at), pointerEvents: "none" }}
     />
+  );
+}
+
+interface LaneReadoutsProps {
+  picture: LanePicture;
+  viewport: TimeAxis;
+  kind: LaneKind;
+  meter: Meter;
+}
+
+function LaneReadouts({ picture: { replaced, dragged, grabbed, bent, drawnAt }, viewport, kind, meter }: LaneReadoutsProps) {
+  const at = (point: CurvePoint) => dotAt(point, viewport, kind, LANE_HEIGHT);
+  const words = (point: LanePoint | CurvePoint) => pointWords(point, kind, meter);
+  return (
+    <>
+      {replaced && <ReplacedDot point={replaced} at={at(replaced)} words={words(replaced)} />}
+      {dragged && <DragReadout at={at(dragged)} words={words(dragged)} />}
+      {grabbed && <DragReadout at={at(grabbed)} words={words(grabbed)} />}
+      {bent && <DragReadout label="Bent ramp" at={at(bent.ramp)} words={rampWords(bent.ramp, bent.bend, kind, meter)} />}
+      {drawnAt && <DragReadout label="Drawn point" at={at(drawnAt)} words={words(drawnAt)} />}
+    </>
   );
 }
 

@@ -1071,17 +1071,19 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.copied.push(text);
     },
     async loadLyrics(): Promise<LyricsCard[]> {
-      if (fake.refuseChat !== null) throw fake.refuseChat;
-      return fake.savedAs === null ? [] : (fake.lyricsIn[fake.savedAs] ?? []);
+      return fake.readFromTheChatFile(fake.lyricsIn);
     },
     keptIn: {} as Record<string, KeptInTheChatFile>,
     chatSaves: [] as SavedChatEntry[][],
     conversationWaiting: false,
     musicUnsaved: project.unsaved,
     refuseChat: null as string | null,
-    async loadChat(): Promise<SavedChatEntry[]> {
+    readFromTheChatFile<T>(keptByName: Record<string, T[]>): T[] {
       if (fake.refuseChat !== null) throw fake.refuseChat;
-      return fake.savedAs === null ? [] : (fake.chats[fake.savedAs] ?? []);
+      return fake.savedAs === null ? [] : (keptByName[fake.savedAs] ?? []);
+    },
+    async loadChat(): Promise<SavedChatEntry[]> {
+      return fake.readFromTheChatFile(fake.chats);
     },
     async saveChat(entries: SavedChatEntry[], lyrics: LyricsCard[]): Promise<ChatSaved> {
       fake.chatSaves.push(entries);

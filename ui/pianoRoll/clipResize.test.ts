@@ -18,6 +18,9 @@ const FRAMES_A_TICK = 25;
 const takeFile = { fileKey: 1, rate: 48_000, sourceStartFrame: 500, endFrame: 500 + 5.5 * BAR * FRAMES_A_TICK, framesATick: FRAMES_A_TICK };
 const take = { ...clipOverBars(5, "Take", 7, 2, BAR), kind: "audio" as const, offsetTicks: BAR, waveform: { ...takeFile, firstFrame: 500 + BAR * FRAMES_A_TICK } };
 
+const shortTakeOffTheBarLine = { ...take, startTick: 8 * BAR + BEAT, lengthTicks: 3 * BEAT, endTick: 9 * BAR, offsetTicks: 0 };
+const takePastTheEnd = { ...take, startTick: LENGTH + BEAT, lengthTicks: BAR, endTick: LENGTH, offsetTicks: 0 };
+
 const endAfter = (clip: typeof verse, travelPx: number) => resizedEnd(clip, travelPx, fittedView, BAR, LENGTH);
 const startAfter = (clip: typeof verse, travelPx: number) => resizedStart(clip, travelPx, fittedView, BAR);
 
@@ -96,18 +99,15 @@ describe("where a dragged clip start lands", () => {
     expect(startAfter(pickup, -4 * PX_PER_BAR)).toBe(5 * BAR + BEAT);
   });
 
-  it("leaves where it is the start of a short audio clip off a bar line, which has no bar line to go to", () => {
-    const blip = { ...take, startTick: 8 * BAR + BEAT, lengthTicks: 3 * BEAT, endTick: 9 * BAR, offsetTicks: 0 };
-    expect(startAfter(blip, 0)).toBe(blip.startTick);
-    expect(startAfter(blip, -2 * PX_PER_BAR)).toBe(blip.startTick);
-    expect(startAfter(blip, 2 * PX_PER_BAR)).toBe(blip.startTick);
-    expect(resizeDrop(blip, { startTick: startAfter(blip, 0), endTick: blip.endTick })).toBeNull();
+  it("keeps the start of a short audio clip off a bar line where it is, as it has no bar line to go to", () => {
+    expect(startAfter(shortTakeOffTheBarLine, 0)).toBe(shortTakeOffTheBarLine.startTick);
+    expect(startAfter(shortTakeOffTheBarLine, -2 * PX_PER_BAR)).toBe(shortTakeOffTheBarLine.startTick);
+    expect(startAfter(shortTakeOffTheBarLine, 2 * PX_PER_BAR)).toBe(shortTakeOffTheBarLine.startTick);
   });
 
-  it("leaves where it is the start of an audio clip past the project's end", () => {
-    const beyond = { ...take, startTick: LENGTH + BEAT, lengthTicks: BAR, endTick: LENGTH, offsetTicks: 0 };
-    expect(startAfter(beyond, 0)).toBe(beyond.startTick);
-    expect(startAfter(beyond, -PX_PER_BAR)).toBe(beyond.startTick);
+  it("keeps the start of an audio clip past the project's end where it is", () => {
+    expect(startAfter(takePastTheEnd, 0)).toBe(takePastTheEnd.startTick);
+    expect(startAfter(takePastTheEnd, -PX_PER_BAR)).toBe(takePastTheEnd.startTick);
   });
 
   it("lets a short clip of notes off a bar line reach back to the bar line before it", () => {
@@ -152,6 +152,12 @@ describe("what letting go of a clip start sends", () => {
 
   it("is nothing where the clip already starts", () => {
     expect(resizeDrop(chorus, { startTick: 8 * BAR, endTick: 12 * BAR })).toBeNull();
+  });
+
+  it("is nothing for a press on the start of an audio clip that has no bar line to go to", () => {
+    for (const clip of [shortTakeOffTheBarLine, takePastTheEnd]) {
+      expect(resizeDrop(clip, { startTick: startAfter(clip, 0), endTick: clip.endTick })).toBeNull();
+    }
   });
 
   it("keeps the full end of a clip that reaches past the project's end, so its notes there are not hidden", () => {

@@ -898,6 +898,28 @@ async fn an_app_sets_the_clicks_volume_pitch_and_length_through_the_editor() {
 }
 
 #[tokio::test]
+async fn an_app_hides_and_shows_the_parts_of_the_track_heads_through_the_editor() {
+    let session = shared();
+    let editor = FakeEditor::seeing(Selected::Notes(vec![]));
+    let mut cursor = cursor_seeing(Version::Stateless, &session, &editor).await;
+
+    let (told, refused) = cursor.call("set_view", json!({ "pan_knobs": false, "send_knobs": true, "notes_behind_switches": false })).await;
+
+    assert!(!refused, "{told}");
+    assert_eq!(editor
+            .shown
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|asked| match asked {
+                ViewChangeAsked::View(view) => (view.pan_knobs, view.send_knobs, view.behind_switches),
+                ViewChangeAsked::NotesBehind(_) => (None, None, None),
+            })
+            .collect::<Vec<_>>(),
+        [(Some(false), Some(true), Some(false))]);
+}
+
+#[tokio::test]
 async fn over_2025_11_25_an_app_changes_the_view_through_the_editor() {
     an_app_changes_the_view_through_the_editor(Version::WithHandshake).await;
 }

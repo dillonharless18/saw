@@ -36,6 +36,9 @@ pub struct ViewAsked {
     pub click_volume: Option<u8>,
     pub click_pitch: Option<i8>,
     pub click_length: Option<u8>,
+    pub pan_knobs: Option<bool>,
+    pub send_knobs: Option<bool>,
+    pub behind_switches: Option<bool>,
 }
 
 fn bars_of(fields: Fields, start: &str, end: &str) -> Option<Option<BarsAsked>> {
@@ -154,6 +157,9 @@ fn view_asked(fields: Fields) -> Option<ViewAsked> {
         click_volume: fields.optional("click_volume", click_volume_of)?,
         click_pitch: fields.optional("click_pitch", click_pitch_of)?,
         click_length: fields.optional("click_length", click_length_of)?,
+        pan_knobs: fields.optional("pan_knobs", yes_or_no)?,
+        send_knobs: fields.optional("send_knobs", yes_or_no)?,
+        behind_switches: fields.optional("notes_behind_switches", yes_or_no)?,
     };
     asked.asks_for_any().then_some(asked)
 }
@@ -164,6 +170,9 @@ impl ViewAsked {
             || self.click_volume.is_some()
             || self.click_pitch.is_some()
             || self.click_length.is_some()
+            || self.pan_knobs.is_some()
+            || self.send_knobs.is_some()
+            || self.behind_switches.is_some()
     }
 }
 
@@ -176,7 +185,8 @@ fn set_view_needs() -> String {
          select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or \"\" for every pitch; \"clip\" with select_start_bar alone; or \"notes\" with select_notes naming them, one per line; select_how is \"{REPLACE}\" to make those notes the selection, or with \"bars\" or \"notes\" \"add\" to add them to it or \"remove\" to take them out of it, and \"{REPLACE}\" otherwise; select_pitches is \"\" unless select is \"bars\"; with \"bars\", select_start_beat and select_end_beat \
          are the first beat of the first bar and the last beat of the last bar, whole numbers from 1, or 0 for the whole bar, and are 0 otherwise), record_input (\"keys\", \"voice\", or \"{UNCHANGED}\"), \
          key_snap (\"on\", \"off\", or \"{UNCHANGED}\"), metronome (\"on\", \"off\", or \"{UNCHANGED}\"), count_in (\"on\", \"off\", or \"{UNCHANGED}\"), record_snap (\"on\", \"off\", or \"{UNCHANGED}\"), clips_strip (\"on\", \"off\", or \"{UNCHANGED}\"), sound_menus (\"on\", \"off\", or \"{UNCHANGED}\"), \
-         click_volume (a whole number from 0 to 100, or -1), click_pitch (a whole number of semitones from -12 to 12, or \"{UNCHANGED}\") and click_length (a whole number of milliseconds from 10 to 100, or 0)."
+         click_volume (a whole number from 0 to 100, or -1), click_pitch (a whole number of semitones from -12 to 12, or \"{UNCHANGED}\"), click_length (a whole number of milliseconds from 10 to 100, or 0), \
+         pan_knobs (\"on\", \"off\", or \"{UNCHANGED}\"), send_knobs (\"on\", \"off\", or \"{UNCHANGED}\") and notes_behind_switches (\"on\", \"off\", or \"{UNCHANGED}\")."
     )
 }
 

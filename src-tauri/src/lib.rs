@@ -20,6 +20,7 @@ pub use editor_route::PageEditor;
 mod apple_speech;
 mod asking;
 mod click;
+mod track_heads;
 mod mix_undo;
 mod dictating;
 mod dictation;
@@ -1165,6 +1166,7 @@ fn new_from_demo(state: tauri::State<'_, AppState>) -> Result<ProjectView, Strin
 enum MenuChoice<'a> {
     FileItem(&'a str),
     Settings,
+    TrackHead(track_heads::Part),
     NotOurs,
 }
 
@@ -1173,6 +1175,8 @@ fn menu_choice(id: &str) -> MenuChoice<'_> {
         MenuChoice::FileItem(id)
     } else if id == settings_window::MENU_ID {
         MenuChoice::Settings
+    } else if let Some(part) = track_heads::part_chosen_by(id) {
+        MenuChoice::TrackHead(part)
     } else {
         MenuChoice::NotOurs
     }
@@ -1182,6 +1186,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     match menu_choice(event.id().as_ref()) {
         MenuChoice::FileItem(id) => files::file_item_chosen(app, id),
         MenuChoice::Settings => settings_window::settings_chosen(app),
+        MenuChoice::TrackHead(part) => track_heads::part_chosen(app, part),
         MenuChoice::NotOurs => {}
     }
 }
@@ -1190,6 +1195,7 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
     files::add_file_items(app, &menu)?;
     settings_window::add_settings_item(app, &menu)?;
+    track_heads::add_track_heads_menu(app, &menu)?;
     Ok(menu)
 }
 
@@ -1693,6 +1699,8 @@ pub fn run() {
             click::click_sound,
             click::set_click_sound,
             click::try_the_click,
+            track_heads::track_heads,
+            track_heads::set_track_heads,
             outside_apps::connect::ai_apps,
             outside_apps::connect::set_letting_ai_apps_connect,
             outside_apps::connect::take_back_ai_app,
@@ -2732,6 +2740,7 @@ mod tests {
             assert_eq!(menu_choice(id), MenuChoice::FileItem(id));
         }
         assert_eq!(menu_choice("settings"), MenuChoice::Settings);
+        assert_eq!(menu_choice("trackHeadPan"), MenuChoice::TrackHead(track_heads::Part::Pan));
         assert_eq!(menu_choice("askBeforeDiscardingAProposal"), MenuChoice::NotOurs, "left the Edit menu for Settings");
         assert_eq!(menu_choice("undoClaudesMixChanges"), MenuChoice::NotOurs, "left the Edit menu for Settings");
         assert_eq!(menu_choice("connectAnAiApp"), MenuChoice::NotOurs, "left the Edit menu for Settings");

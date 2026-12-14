@@ -6,6 +6,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use tauri::AppHandle;
 
 use crate::files;
+use crate::track_heads::TrackHeads;
 
 const SETTINGS_FILE: &str = "settings.json";
 const ASKING_BY_DEFAULT: bool = true;
@@ -25,6 +26,12 @@ pub(crate) struct AppSettings {
     pub(crate) undo_claudes_mix_changes: bool,
     #[serde(default, deserialize_with = "click_or_as_built")]
     pub(crate) click: ClickSound,
+    #[serde(default, deserialize_with = "heads_or_all_shown")]
+    pub(crate) track_heads: TrackHeads,
+}
+
+fn heads_or_all_shown<'de, D: Deserializer<'de>>(kept: D) -> Result<TrackHeads, D::Error> {
+    Ok(TrackHeads::deserialize(serde_json::Value::deserialize(kept)?).unwrap_or_default())
 }
 
 fn click_or_as_built<'de, D: Deserializer<'de>>(kept: D) -> Result<ClickSound, D::Error> {
@@ -39,6 +46,7 @@ impl Default for AppSettings {
             allowed_ai_apps: Vec::new(),
             undo_claudes_mix_changes: MIX_UNDO_BY_DEFAULT,
             click: ClickSound::AS_BUILT,
+            track_heads: TrackHeads::ALL_SHOWN,
         }
     }
 }
@@ -77,6 +85,7 @@ pub(crate) enum SettingChange {
     AllowedAiApps(Vec<String>),
     UndoClaudesMixChanges(bool),
     Click(ClickSound),
+    TrackHeads(TrackHeads),
 }
 
 pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettings {
@@ -86,6 +95,7 @@ pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettin
         SettingChange::AllowedAiApps(apps) => AppSettings { allowed_ai_apps: apps, ..settings },
         SettingChange::UndoClaudesMixChanges(on) => AppSettings { undo_claudes_mix_changes: on, ..settings },
         SettingChange::Click(click) => AppSettings { click, ..settings },
+        SettingChange::TrackHeads(track_heads) => AppSettings { track_heads, ..settings },
     }
 }
 
@@ -128,7 +138,8 @@ mod tests {
                 let_ai_apps_connect: true,
                 allowed_ai_apps: Vec::new(),
                 undo_claudes_mix_changes: false,
-                click: ClickSound::AS_BUILT
+                click: ClickSound::AS_BUILT,
+                track_heads: TrackHeads::ALL_SHOWN
             }
         );
     }
@@ -155,7 +166,9 @@ mod tests {
         assert_eq!(changed(start.clone(), SettingChange::AllowedAiApps(Vec::new())), AppSettings { allowed_ai_apps: Vec::new(), ..start.clone() });
         assert_eq!(changed(start.clone(), SettingChange::UndoClaudesMixChanges(true)), AppSettings { undo_claudes_mix_changes: true, ..start.clone() });
         let quieter = ClickSound::new(40, -3, 60).unwrap();
-        assert_eq!(changed(start.clone(), SettingChange::Click(quieter)), AppSettings { click: quieter, ..start });
+        assert_eq!(changed(start.clone(), SettingChange::Click(quieter)), AppSettings { click: quieter, ..start.clone() });
+        let no_pan = TrackHeads { pan: false, ..TrackHeads::ALL_SHOWN };
+        assert_eq!(changed(start.clone(), SettingChange::TrackHeads(no_pan)), AppSettings { track_heads: no_pan, ..start });
     }
 
     #[test]
@@ -170,6 +183,21 @@ mod tests {
         let out_of_range = settings_from(r#"{"undoClaudesMixChanges": true, "click": {"volume": 40, "semitones": 30, "lengthMs": 60}}"#);
         assert_eq!(out_of_range.click, ClickSound::AS_BUILT);
         assert!(out_of_range.undo_claudes_mix_changes, "the other settings are kept");
+    }
+
+    #[test]
+    fn the_track_heads_are_kept_and_a_file_from_before_or_one_unreadable_shows_every_part() {
+        let file = settings_file_in(&scratch("heads"));
+        let bare = TrackHeads { pan: false, send: false, notes_behind: false };
+
+        change_settings_in(&file, SettingChange::TrackHeads(bare)).unwrap();
+
+        assert_eq!(settings_in(&file).track_heads, bare);
+        assert_eq!(settings_from(r#"{"undoClaudesMixChanges": true}"#).track_heads, TrackHeads::ALL_SHOWN);
+        let unreadable = settings_from(r#"{"undoClaudesMixChanges": true, "trackHeads": {"pan": "hidden"}}"#);
+        assert_eq!(unreadable.track_heads, TrackHeads::ALL_SHOWN);
+        assert!(unreadable.undo_claudes_mix_changes, "the other settings are kept");
+        assert_eq!(settings_from(r#"{"trackHeads": {"send": false}}"#).track_heads, TrackHeads { send: false, ..TrackHeads::ALL_SHOWN }, "a part not named stays shown");
     }
 
     #[test]

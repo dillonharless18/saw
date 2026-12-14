@@ -45,9 +45,10 @@ fn played(processor: &mut AudioProcessor, frames: usize) -> Vec<Stereo> {
     (0..frames).map(|_| processor.next_frame()).collect()
 }
 
-fn told(engine: &mut Engine, tell: impl FnOnce(&mut EngineHandle)) {
-    tell(&mut engine.0);
+fn told<R>(engine: &mut Engine, tell: impl FnOnce(&mut EngineHandle) -> R) -> R {
+    let answered = tell(&mut engine.0);
     engine.1.apply_pending_commands();
+    answered
 }
 
 struct Twins {

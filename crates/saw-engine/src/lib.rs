@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::Instant;
 
 use rtrb::{Consumer, Producer, RingBuffer};
 pub use saw_core::{Cycling, Metronome};
@@ -16,6 +17,7 @@ mod effect;
 mod effect_chain;
 mod frame_curve;
 mod gains;
+mod heartbeat;
 mod hum;
 mod instrument;
 mod keyboard;
@@ -107,6 +109,7 @@ use effect::through;
 use effect_chain::{EffectChain, MOST_FRAMES_A_RUN, WorkedAhead};
 use frame_curve::FrameCurve;
 use gains::Gains;
+use heartbeat::Heartbeat;
 use instrument::PlayedThrough;
 use master::MasterBus;
 use meters::{Meters, PeaksSoFar};
@@ -122,7 +125,7 @@ use strips::{ChannelStrips, NOTHING_SENT, StripLevels};
 use synth::{NoteKey, Place, takes_over};
 use when_heard::HeardLatest;
 
-const COMMAND_QUEUE_CAPACITY: usize = 256;
+pub const COMMAND_QUEUE_CAPACITY: usize = 256;
 const HANDED_BACK_QUEUE_CAPACITY: usize = 16;
 
 const FADE_SECONDS: f32 = 0.02;
@@ -674,8 +677,12 @@ enum Command {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sent {
-    Taken,
-    Dropped,
+    Queued,
+    Stalled,
+}
+
+fn sent_when(queued: bool, stalled: bool) -> Sent {
+    if queued && !stalled { Sent::Queued } else { Sent::Stalled }
 }
 
 fn still_plays_as_asked(asked_to_play: bool, last_play_sent: PlayNumber, ran_to_the_end: PlayNumber) -> bool {
@@ -690,6 +697,10 @@ impl Published {
     fn publish_ran_to_the_end(&self, play: PlayNumber) {
         self.ran_to_the_end.store(play.0, Ordering::Relaxed);
     }
+
+    fn runs(&self) -> u64 {
+        self.runs.load(Ordering::Relaxed)
+    }
 }
 
 #[derive(Default)]
@@ -700,6 +711,7 @@ struct Published {
     recording: AtomicBool,
     count_in_beat: AtomicU64,
     ran_to_the_end: AtomicU64,
+    runs: AtomicU64,
     when_heard: HeardLatest,
     meters: Meters,
 }
@@ -713,6 +725,7 @@ pub struct EngineHandle {
     published: Arc<Published>,
     asked_to_play: bool,
     last_play_sent: PlayNumber,
+    heartbeat: Heartbeat,
     buffers_kept: Vec<SampleBuffer>,
     live_keys: Option<LiveKeys>,
     recorded: Option<RecordedNotes>,
@@ -774,6 +787,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             published: Arc::clone(&published),
             asked_to_play: false,
             last_play_sent: PlayNumber::default(),
+            heartbeat: Heartbeat::first(0, Instant::now()),
             buffers_kept: Vec::new(),
             live_keys: Some(live_keys),
             recorded: Some(recorded),
@@ -936,10 +950,10 @@ impl EngineHandle {
 
     fn send(&mut self, command: Command) -> Sent {
         self.free_what_the_audio_thread_handed_back();
-        match self.commands.push(command) {
-            Ok(()) => Sent::Taken,
-            Err(_dropped_while_the_audio_thread_stalls) => Sent::Dropped,
-        }
+        let now = Instant::now();
+        self.heartbeat = self.heartbeat.felt(self.published.runs(), now);
+        let queued = self.commands.push(command).is_ok();
+        sent_when(queued, self.heartbeat.has_stalled(now))
     }
 
     pub fn free_what_the_audio_thread_handed_back(&mut self) {
@@ -1119,6 +1133,7 @@ impl AudioProcessor {
         let beat = self.counting_in.map_or(NO_COUNT_IN_BEAT, |count_in| u64::from(count_in.beat()));
         published.count_in_beat.store(beat, Ordering::Relaxed);
         published.publish_ran_to_the_end(self.ran_to_the_end);
+        published.runs.fetch_add(1, Ordering::Relaxed);
     }
 
     fn apply_pending_commands(&mut self) {
@@ -1726,6 +1741,13 @@ mod tests {
 
     const SYNTH: SoundSettings = Sound::Synth.default_settings().unwrap();
     const BASS: SoundSettings = Sound::Bass.default_settings().unwrap();
+
+    #[test]
+    fn a_command_counts_as_queued_only_when_the_queue_took_it_and_the_audio_thread_has_not_stalled() {
+        assert_eq!(sent_when(true, false), Sent::Queued);
+        assert_eq!(sent_when(false, false), Sent::Stalled);
+        assert_eq!(sent_when(true, true), Sent::Stalled);
+    }
 
     #[test]
     fn the_engine_still_plays_as_asked_until_stopped_or_until_the_play_last_sent_runs_to_the_end() {

@@ -46,9 +46,10 @@ impl Live {
         self.processor.apply_pending_commands();
     }
 
-    fn sent(&mut self, then: impl FnOnce(&mut EngineHandle)) {
-        then(&mut self.handle);
+    fn sent<R>(&mut self, then: impl FnOnce(&mut EngineHandle) -> R) -> R {
+        let answered = then(&mut self.handle);
         self.processor.apply_pending_commands();
+        answered
     }
 
     fn frames(&mut self, count: usize) -> Vec<Frame> {

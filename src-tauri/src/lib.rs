@@ -1085,17 +1085,17 @@ fn lock<'a, T>(mutex: &'a Mutex<T>, name: &str) -> Result<MutexGuard<'a, T>, Str
 
 #[tauri::command]
 fn toggle_playback(state: tauri::State<'_, AppState>) -> Result<(), String> {
-    let toggled = toggled(lock(&state.engine, "engine")?.toggle());
-    if let Err(words) = &toggled {
-        eprintln!("{words}");
+    let answer = lock(&state.engine, "engine").and_then(|mut engine| what_the_toggle_answers(engine.toggle()));
+    if let Err(words) = &answer {
+        eprintln!("play or stop: {words}");
     }
-    toggled
+    answer
 }
 
-fn toggled(sent: Sent) -> Result<(), String> {
+fn what_the_toggle_answers(sent: Sent) -> Result<(), String> {
     match sent {
-        Sent::Taken => Ok(()),
-        Sent::Dropped => Err("play or stop was dropped: the sound output has taken no commands for a while, so it may have stopped".to_string()),
+        Sent::Queued => Ok(()),
+        Sent::Stalled => Err("the audio thread has not run for a second or more, so the sound output may have stopped".to_string()),
     }
 }
 
@@ -2904,11 +2904,11 @@ mod tests {
     }
 
     #[test]
-    fn a_press_of_play_the_sound_output_never_took_is_named_in_the_log() {
-        assert_eq!(toggled(Sent::Taken), Ok(()));
+    fn a_press_of_play_the_stalled_audio_thread_may_never_hear_is_answered_with_why() {
+        assert_eq!(what_the_toggle_answers(Sent::Queued), Ok(()));
         assert_eq!(
-            toggled(Sent::Dropped),
-            Err("play or stop was dropped: the sound output has taken no commands for a while, so it may have stopped".to_string())
+            what_the_toggle_answers(Sent::Stalled),
+            Err("the audio thread has not run for a second or more, so the sound output may have stopped".to_string())
         );
     }
 

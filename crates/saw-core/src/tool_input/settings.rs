@@ -242,8 +242,10 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
     if operation == "add" {
         return Some(TrackChangeAsked::Add { name: fields.named_if_given("name")?, sound: fields.named("sound")? });
     }
-    if operation == "set_curve" || operation == "change_point" {
-        return curve_asked(operation, fields);
+    match operation {
+        "set_curve" => return curve_asked(fields, |track, setting, points| TrackChangeAsked::SetCurve { track, setting, points }),
+        "change_point" => return curve_asked(fields, |track, setting, points| TrackChangeAsked::ChangePoint { track, setting, points }),
+        _ => {}
     }
     let track = fields.named("track")?;
     Some(match operation {
@@ -264,14 +266,9 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
     })
 }
 
-fn curve_asked(operation: &str, fields: Fields) -> Option<TrackChangeAsked> {
+fn curve_asked(fields: Fields, asked: impl FnOnce(String, CurveSetting, Vec<PointAsked>) -> TrackChangeAsked) -> Option<TrackChangeAsked> {
     let track = fields.optional("track", text)?.map(trimmed).unwrap_or_default();
-    let setting = fields.needed("setting", curve_setting)?;
-    let points = fields.needed("points", points_asked)?;
-    Some(match operation {
-        "set_curve" => TrackChangeAsked::SetCurve { track, setting, points },
-        _ => TrackChangeAsked::ChangePoint { track, setting, points },
-    })
+    Some(asked(track, fields.needed("setting", curve_setting)?, fields.needed("points", points_asked)?))
 }
 
 fn curve_setting(value: &serde_json::Value) -> Option<CurveSetting> {

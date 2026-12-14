@@ -326,3 +326,21 @@ fn the_master_volumes_point_is_changed_with_track_given_as_empty() {
     assert_eq!(moved.changes, vec!["Master volume curve: moved 0% at 9.1.000 to 0% at 9.3.000".to_string()]);
     assert_eq!(band.points(Automated::MasterVolume), vec![(0, 100.0), (8 * BAR + 2 * BEAT, 0.0)]);
 }
+
+#[test]
+fn in_6_8_a_point_is_at_one_of_six_eighth_note_beats() {
+    let mut project = Project::empty(TimeSignature::new(6, 8));
+    project.add_track_playing("Strings", Sound::Synth);
+    let mut session = Session::new(project);
+
+    session.change_track(set_curve("Strings", CurveSetting::Pan, &[at("2.6.479", 30)])).unwrap();
+    let words = session.change_track(set_curve("Strings", CurveSetting::Pan, &[at("2.7", 30)])).unwrap_err().to_string();
+
+    let strings = session.project().tracks()[1].id;
+    assert_eq!(session.project().curve(Automated::Pan(strings)).unwrap().points()[0].tick, 6 * 480 + 5 * 480 + 479);
+    assert_eq!(
+        words,
+        "nothing was changed: a point's at is a moment written bar.beat.tick, such as 3.2.000 (3.2 and 3 are read too), \
+         bars from 1, beats 1 to 6 and ticks 0 to 479 (got \"2.7\")"
+    );
+}

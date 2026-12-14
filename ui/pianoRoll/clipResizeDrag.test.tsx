@@ -288,3 +288,44 @@ describe("trimming a clip's start by hand with a proposal open", () => {
     expect(barsOfTheChorus()).toBe("Chorus, bar 6");
   });
 });
+
+describe("pressing the edge of a clip off a bar line", () => {
+  const PICKUP = 3;
+  const BEAT = BAR / 4;
+  const pickup = { ...clipOverBars(PICKUP, "Pickup", 3, 2, BAR), startTick: 2 * BAR + BEAT, endTick: 4 * BAR + BEAT };
+  const AT_THE_PICKUPS_START = GUTTER + 2.25 * PX_PER_BAR + 2;
+  const AT_THE_PICKUPS_END = GUTTER + 4.25 * PX_PER_BAR - 2;
+  const edges = [
+    { edge: "start", handle: () => startHandleOf("Pickup"), at: AT_THE_PICKUPS_START },
+    { edge: "end", handle: () => endHandleOf("Pickup"), at: AT_THE_PICKUPS_END },
+  ];
+
+  async function renderThePickup() {
+    const bridge = createFakeBridge({ ...verseOverBars1To2, tracks: [track(1, "Synth", { clips: [pickup] })] });
+    await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+    return { bridge, asDrawn: blockNamed("Pickup").getAttribute("aria-label") };
+  }
+
+  for (const { edge, handle, at } of edges) {
+    it(`sends nothing when its ${edge} is let go without moving`, async () => {
+      const { bridge } = await renderThePickup();
+
+      await dragInTheStrip(handle(), at, at);
+
+      expect(bridge.commands).toEqual([]);
+    });
+
+    it(`sends nothing when its ${edge} is dragged away and let go back where it was pressed, and draws it as it was`, async () => {
+      const { bridge, asDrawn } = await renderThePickup();
+      await pressInTheStrip(handle(), at);
+      await moveThePointerTo(at - 0.7 * PX_PER_BAR);
+
+      await moveThePointerTo(at);
+      const drawnBackThere = blockNamed("Pickup").getAttribute("aria-label");
+      await letGoAt(at);
+
+      expect(drawnBackThere).toBe(asDrawn);
+      expect(bridge.commands).toEqual([]);
+    });
+  }
+});

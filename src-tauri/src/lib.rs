@@ -69,6 +69,8 @@ mod the_count_in_switch;
 #[cfg(test)]
 mod the_helpers_ship;
 #[cfg(test)]
+mod the_plugin_starters_run_off_the_main_thread;
+#[cfg(test)]
 mod the_record_snap_switch;
 #[cfg(test)]
 mod the_metronome_switch;
@@ -1280,7 +1282,7 @@ impl EditResult {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn apply_command(state: tauri::State<'_, AppState>, command: CommandDto) -> Result<EditResult, String> {
     let command = Command::try_from(command)?;
     change(&state, |session| session.edit(vec![command]))
@@ -1294,7 +1296,7 @@ fn kind_called(word: &str) -> Result<TrackKind, String> {
     TrackKind::called(word).ok_or_else(|| format!("there is no sound called \"{word}\""))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn add_track(state: tauri::State<'_, AppState>, sound: String) -> Result<EditResult, String> {
     let kind = kind_called(&sound)?;
     change(&state, |session| {
@@ -1308,7 +1310,7 @@ fn track_added(project: &Project, kind: TrackKind) -> Command {
     Command::AddTrack { name, kind }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn duplicate_track(state: tauri::State<'_, AppState>, track_id: u32) -> Result<EditResult, String> {
     change_with_the_windows_settled(&state, |session| {
         let duplicated = track_duplicated(session.project(), TrackId(track_id));
@@ -1536,18 +1538,18 @@ fn scales() -> Vec<ScaleView> {
     SCALES.iter().map(|scale| ScaleView { id: scale.id, name: scale.name }).collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn apply_commands(state: tauri::State<'_, AppState>, commands: Vec<CommandDto>) -> Result<EditResult, String> {
     let commands = commands_read(commands)?;
     change(&state, |session| session.edit(commands))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn undo(state: tauri::State<'_, AppState>) -> Result<EditResult, String> {
     change(&state, |session| Ok(session.undo()?.unwrap_or_default()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn redo(state: tauri::State<'_, AppState>) -> Result<EditResult, String> {
     change(&state, |session| Ok(session.redo()?.unwrap_or_default()))
 }
@@ -1587,7 +1589,7 @@ fn would_set_aside(state: tauri::State<'_, AppState>, step: HandStepDto) -> Resu
     Ok(session.would_set_aside(&step))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn undo_step(state: tauri::State<'_, AppState>, step: u64) -> Result<StepUndoResult, String> {
     let mut undone = false;
     let edit = change(&state, |session| {

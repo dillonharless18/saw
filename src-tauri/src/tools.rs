@@ -318,7 +318,7 @@ fn settles_the_windows_first(change: &TrackChangeAsked) -> bool {
     matches!(change, TrackChangeAsked::Duplicate { .. })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn change_track(state: tauri::State<'_, AppState>, change: TrackChangeAsked) -> Result<SettingsResult, String> {
     track_change_asked(&state, change)
 }
@@ -699,7 +699,7 @@ fn refused_for_a_hand_check(session: &mut Session, id: u32, asked: bool, spent: 
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn accept_proposal(state: tauri::State<'_, AppState>, id: u32) -> Result<AcceptResult, String> {
     proposal_accepted(&state, id)
 }
@@ -729,7 +729,7 @@ fn proposal_accepted(state: &AppState, id: u32) -> Result<AcceptResult, String> 
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn reject_proposal(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
     session.reject();
@@ -737,12 +737,12 @@ pub(crate) fn reject_proposal(state: tauri::State<'_, AppState>) -> Result<Proje
     Ok(ProjectView::of(&session))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn bring_back(state: tauri::State<'_, AppState>, id: u32) -> Result<WriteResult, BringBackRefused> {
     brought_back(&state, id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn claude_brings_back(state: tauri::State<'_, AppState>, id: u32) -> Result<WriteResult, BringBackRefused> {
     claude_brought_back(&state, id)
 }
@@ -799,7 +799,7 @@ pub(crate) fn list_set_aside(state: tauri::State<'_, AppState>) -> Result<String
     Ok(session.set_aside_in_words(SystemTime::now()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn pick_variation(state: tauri::State<'_, AppState>, id: u32, track: Option<u32>, index: usize) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
     session.pick_variation(id, track.map(TrackId), index);
@@ -807,7 +807,7 @@ pub(crate) fn pick_variation(state: tauri::State<'_, AppState>, id: u32, track: 
     Ok(ProjectView::of(&session))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn pick_variation_named(state: tauri::State<'_, AppState>, track: String, variation: String) -> Result<WriteResult, String> {
     let mut session = lock(&state.session, "session")?;
     let picked = session.pick_variation_named(&track, &variation).map_err(|e| e.to_string())?;
@@ -820,7 +820,7 @@ fn picked_summary(picked: &Picked, open: Option<&Proposal>) -> String {
     picked.to_string() + &as_picked_on_the_card(open)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_hearing(state: tauri::State<'_, AppState>, hearing: HearingDto) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
     session.hear(hearing.into());

@@ -266,7 +266,7 @@ pub(crate) fn settled_view(state: &AppState) -> Result<ProjectView, String> {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn restart_plugin(state: tauri::State<'_, AppState>, track: u32) -> Result<(), String> {
     restarted(&state, TrackId(track))
 }

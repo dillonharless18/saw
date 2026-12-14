@@ -67,7 +67,8 @@ import { gridPoint, type TimeAxis } from "./geometry";
 import type { Meter } from "./noteText";
 import { PointMenu, SetPointValue, type MenuAt } from "./PointMenu";
 import { anyWayFrom, usePointerDrag } from "./pointerDrag";
-import { lanePicture, type Drawing, type LanePicture, type GroupDragged, type PointDragged, type PointHeld, type RampBent } from "./lanePicture";
+import type { Drawing, GroupDragged, PointDragged, PointHeld, RampBent } from "./laneGestures";
+import { lanePicture, type LanePicture } from "./lanePicture";
 
 export const LANE_HEIGHT = 48;
 const POINT_SIZE = 9;
@@ -675,7 +676,7 @@ interface LaneReadoutsProps {
 
 function LaneReadouts({ picture: { replaced, dragged, grabbed, bent, drawnAt }, viewport, kind, meter }: LaneReadoutsProps) {
   const at = (point: CurvePoint) => dotAt(point, viewport, kind, LANE_HEIGHT);
-  const words = (point: LanePoint | CurvePoint) => pointWords(point, kind, meter);
+  const words = (point: CurvePoint) => pointWords(point, kind, meter);
   return (
     <>
       {replaced && <ReplacedDot point={replaced} at={at(replaced)} words={words(replaced)} />}

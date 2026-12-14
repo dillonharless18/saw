@@ -41,7 +41,7 @@ the model should be told which, in words, rather than see a broken tool.
   core (`relay`) is pure; its shell does the I/O.
 - **The on-switch is SAW's listening.** "Let AI Apps Connect", a switch
   on the Connect an AI App page (Edit ▸ Connect an AI App…, mcp-native
-  11) kept in `settings.json`, starts off (plan
+  11; superseded by ADR 53: the page is now Settings' AI Apps pane) kept in `settings.json`, starts off (plan
   decision 13). On, SAW binds the socket and serves each connection with
   its own `SawMcp` over the open project. Off, SAW drops the listener,
   every live connection with it, and removes the socket file. A socket

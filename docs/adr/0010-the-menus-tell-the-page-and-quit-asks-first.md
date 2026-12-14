@@ -83,6 +83,8 @@ opened from either side.
   tick at start (`asking_before_discarding`) and turns it off from the
   prompt's Don't ask again (`set_asking_before_discarding`). Claude has no
   way to change it (the user, Q16), an exemption from Claude's version.
+  Superseded by ADR 53, which moves the switch out of the Edit menu into
+  the Settings window's General pane; the file and the event stay.
 - File panels are opened by the shell only. The web side is granted none
   of the dialog plugin's commands (`capabilities/default.json` has
   `core:default` alone), and the page asks for a save or an open through

@@ -21,10 +21,10 @@ export function SettingsWindow({ bridge, raised, onClose }: SettingsWindowProps)
   const titleId = useId();
   const ids = useId();
   const [pane, setPane] = useState<SettingsPane>(FIRST_PANE);
-  const window = useRef<HTMLElement>(null);
+  const dialog = useRef<HTMLElement>(null);
   const tabs = useRef(new Map<SettingsPane, HTMLButtonElement>());
 
-  useEffect(() => window.current?.focus(), [raised]);
+  useEffect(() => dialog.current?.focus(), [raised]);
 
   const tabId = (shown: SettingsPane) => `${ids}-tab-${SETTINGS_PANES.indexOf(shown)}`;
   const panelId = `${ids}-panel`;
@@ -39,7 +39,7 @@ export function SettingsWindow({ bridge, raised, onClose }: SettingsWindowProps)
 
   return (
     <div className="dialog-backdrop">
-      <section ref={window} role="dialog" aria-modal="true" aria-labelledby={titleId} className="dialog connect-dialog settings-window" tabIndex={-1}>
+      <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} className="dialog settings-window" tabIndex={-1}>
         <h2 id={titleId}>{SETTINGS_TITLE}</h2>
         <div role="tablist" aria-label="Panes" className="segmented settings-tabs" onKeyDown={onTabKey}>
           {SETTINGS_PANES.map((each) => (
@@ -113,7 +113,7 @@ function SwitchRow({ kept, label, children }: { kept: KeptSwitch; label: string;
           {label}
         </label>
       )}
-      <p id={hintId} className="connect-hint settings-hint">
+      <p id={hintId} className="settings-hint">
         {children}
       </p>
       {failed !== null && <p role="alert">{failed}</p>}

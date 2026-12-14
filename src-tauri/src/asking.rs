@@ -2,7 +2,7 @@ use std::path::Path;
 
 use tauri::{AppHandle, Emitter};
 
-use crate::settings::{AppSettings, SettingChange, change_settings_in, settings_file, settings_in};
+use crate::settings::{AppSettings, SettingChange, keep_setting, settings_file, settings_in};
 
 const ASKING_CHANGED: &str = "asking-before-discarding";
 
@@ -10,21 +10,8 @@ fn asking_in(file: &Path) -> bool {
     settings_in(file).ask_before_discarding_a_proposal
 }
 
-fn save_asking_to(file: &Path, asking: bool) -> std::io::Result<()> {
-    change_settings_in(file, SettingChange::AskBeforeDiscardingAProposal(asking))
-}
-
 fn asking_on_disk(app: &AppHandle) -> bool {
     settings_file(app).map_or(AppSettings::default().ask_before_discarding_a_proposal, |file| asking_in(&file))
-}
-
-fn save_asking_for_the_next_launch(app: &AppHandle, asking: bool) {
-    let Some(file) = settings_file(app) else {
-        return;
-    };
-    if let Err(error) = save_asking_to(&file, asking) {
-        eprintln!("warning: whether to ask before discarding a proposal was not kept for the next launch: {error}");
-    }
 }
 
 #[tauri::command]
@@ -34,7 +21,7 @@ pub(crate) fn asking_before_discarding(app: AppHandle) -> bool {
 
 #[tauri::command]
 pub(crate) fn set_asking_before_discarding(app: AppHandle, asking: bool) -> Result<(), String> {
-    save_asking_for_the_next_launch(&app, asking);
+    keep_setting(&app, SettingChange::AskBeforeDiscardingAProposal(asking))?;
     app.emit(ASKING_CHANGED, asking).map_err(|e| e.to_string())
 }
 
@@ -44,7 +31,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::settings::{settings_file_in, settings_from};
+    use crate::settings::{change_settings_in, settings_file_in, settings_from};
 
     fn asking_from(text: &str) -> bool {
         settings_from(text).ask_before_discarding_a_proposal
@@ -89,11 +76,11 @@ mod tests {
     fn asking_reads_back_what_was_written_making_the_folder_if_need_be() {
         let file = settings_file_in(&scratch("written").join("not yet made"));
 
-        save_asking_to(&file, false).unwrap();
+        change_settings_in(&file, SettingChange::AskBeforeDiscardingAProposal(false)).unwrap();
         assert!(!asking_in(&file));
         assert_eq!(fs::read_to_string(&file).unwrap(), r#"{"askBeforeDiscardingAProposal":false,"letAiAppsConnect":false,"allowedAiApps":[],"undoClaudesMixChanges":false}"#);
 
-        save_asking_to(&file, true).unwrap();
+        change_settings_in(&file, SettingChange::AskBeforeDiscardingAProposal(true)).unwrap();
         assert!(asking_in(&file));
     }
 

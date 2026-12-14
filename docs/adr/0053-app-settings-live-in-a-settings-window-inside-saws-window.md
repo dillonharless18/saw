@@ -1,9 +1,5 @@
 # 53. App settings live in a Settings window inside SAW's window
 
-Date: 2026-12-14. Status: accepted. Settings 03. Supersedes the Edit-menu
-parts of ADR 10 (Ask Before Discarding a Proposal) and ADR 38 (the
-Connect an AI App page).
-
 ## Context
 
 Three app-wide switches sat in the Edit menu: Ask Before Discarding a
@@ -11,7 +7,9 @@ Proposal, Undo Claude's Mix Changes, and Let AI Apps Connect behind
 Edit ▸ Connect an AI App…. The Edit menu is for editing, and more app
 settings are coming (the click, the theme, dictation). The user chose a
 Settings window for settings that belong to SAW as a whole, with project
-settings staying in the toolbar (settings 01, questions 1 and 3).
+settings staying in the toolbar (settings 01, questions 1 and 3). This
+supersedes the Edit-menu parts of ADR 10 (Ask Before Discarding a
+Proposal) and ADR 38 (the Connect an AI App page).
 
 ## Decision
 
@@ -30,6 +28,8 @@ settings staying in the toolbar (settings 01, questions 1 and 3).
   `ai_apps` and their setters). `set_asking_before_discarding` emits
   `asking-before-discarding`, so the discard prompt's Don't ask again and
   the General pane stay in step.
+- A setting that cannot be written to `settings.json` is refused: the
+  command returns why, the pane shows it, and the switch stays as it was.
 - The core of the settings file is pure: `changed(AppSettings,
   SettingChange) -> AppSettings`. `change_settings_in` reads, applies it
   and writes.

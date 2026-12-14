@@ -2,28 +2,15 @@ use std::path::Path;
 
 use tauri::{AppHandle, Manager};
 
-use crate::settings::{AppSettings, SettingChange, change_settings_in, settings_file, settings_in};
+use crate::settings::{AppSettings, SettingChange, keep_setting, settings_file, settings_in};
 use crate::{AppState, lock};
 
 fn undoable_in(file: &Path) -> bool {
     settings_in(file).undo_claudes_mix_changes
 }
 
-fn save_undoable_to(file: &Path, undoable: bool) -> std::io::Result<()> {
-    change_settings_in(file, SettingChange::UndoClaudesMixChanges(undoable))
-}
-
 fn undoable_on_disk(app: &AppHandle) -> bool {
     settings_file(app).map_or(AppSettings::default().undo_claudes_mix_changes, |file| undoable_in(&file))
-}
-
-fn save_for_the_next_launch(app: &AppHandle, undoable: bool) {
-    let Some(file) = settings_file(app) else {
-        return;
-    };
-    if let Err(error) = save_undoable_to(&file, undoable) {
-        eprintln!("warning: whether Claude's mix changes are undo steps was not kept for the next launch: {error}");
-    }
 }
 
 fn set_on_the_session(app: &AppHandle, undoable: bool) -> Result<(), String> {
@@ -46,7 +33,7 @@ pub(crate) fn undoing_claudes_mix_changes(app: AppHandle) -> bool {
 
 #[tauri::command]
 pub(crate) fn set_undoing_claudes_mix_changes(app: AppHandle, undoable: bool) -> Result<(), String> {
-    save_for_the_next_launch(&app, undoable);
+    keep_setting(&app, SettingChange::UndoClaudesMixChanges(undoable))?;
     set_on_the_session(&app, undoable)
 }
 
@@ -56,7 +43,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::settings::{settings_file_in, settings_from};
+    use crate::settings::{change_settings_in, settings_file_in, settings_from};
 
     fn scratch(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("saw-mix-undo-{}-{name}", std::process::id()));
@@ -76,11 +63,11 @@ mod tests {
         let file = settings_file_in(&scratch("kept").join("not yet made"));
         change_settings_in(&file, SettingChange::AskBeforeDiscardingAProposal(false)).unwrap();
 
-        save_undoable_to(&file, true).unwrap();
+        change_settings_in(&file, SettingChange::UndoClaudesMixChanges(true)).unwrap();
         assert!(undoable_in(&file));
         assert!(!settings_in(&file).ask_before_discarding_a_proposal);
 
-        save_undoable_to(&file, false).unwrap();
+        change_settings_in(&file, SettingChange::UndoClaudesMixChanges(false)).unwrap();
         assert!(!undoable_in(&file));
     }
 }

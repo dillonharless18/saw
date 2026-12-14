@@ -563,9 +563,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   };
   useEffect(() => bridge.onFileMenu((item) => chooseFromFileMenu.current(item)), [bridge]);
   const openSettings = useRef(() => {});
-  openSettings.current = () => {
-    if (!leaving && !creating) setSettingsRaised((raised) => (raised ?? 0) + 1);
-  };
   useEffect(() => bridge.onOpenSettings(() => openSettings.current()), [bridge]);
   useEffect(
     () =>
@@ -1441,6 +1438,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const selectedNotes = whereDraggedTo(chosenNotes, dragEffect?.landedNotes);
 
   const dialogIsUp = creating || inSettings || leaving !== null || discardAnswer !== null || saveFirstAnswer !== null || includeSilentAnswer !== null;
+  openSettings.current = () => {
+    if (inSettings || !dialogIsUp) setSettingsRaised((raised) => (raised ?? 0) + 1);
+  };
 
   return (
     <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>

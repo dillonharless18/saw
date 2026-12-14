@@ -47,6 +47,13 @@ pub(crate) fn settings_file(app: &AppHandle) -> Option<PathBuf> {
     files::config_folder(app).map(|config| settings_file_in(&config))
 }
 
+const NO_FOLDER: &str = "SAW cannot find its own folder, where it keeps its settings, so this was not kept. Check that SAW was opened from your own Mac account, then try again.";
+
+pub(crate) fn keep_setting(app: &AppHandle, change: SettingChange) -> Result<(), String> {
+    let file = settings_file(app).ok_or(NO_FOLDER)?;
+    change_settings_in(&file, change).map_err(|error| format!("SAW could not keep this setting for the next launch: {error}"))
+}
+
 pub(crate) fn settings_from(text: &str) -> AppSettings {
     serde_json::from_str(text).unwrap_or_default()
 }

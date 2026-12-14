@@ -84,7 +84,7 @@ function AppsAllowed({ apps, onTakeBack }: { apps: AiAppView[]; onTakeBack(name:
     <section aria-label="Apps allowed">
       <h3>Apps allowed</h3>
       {apps.length === 0 ? (
-        <p className="connect-hint">No apps yet. SAW asks you the first time an app wants in.</p>
+        <p className="settings-hint">No apps yet. SAW asks you the first time an app wants in.</p>
       ) : (
         <ul className="connect-apps">
           {apps.map(({ name, connected }) => (
@@ -113,7 +113,7 @@ function WaysToConnect({ helper, installing, onInstall, copy }: WaysProps) {
     <>
       <section aria-label="Claude Desktop">
         <h3>Claude Desktop</h3>
-        <p className="connect-hint">
+        <p className="settings-hint">
           Installs SAW as an extension that runs <code>{helper}</code>.
         </p>
         <div className="dialog-actions">
@@ -153,7 +153,7 @@ function Copyable({ title, text, hint, copy }: { title: string; text: string; hi
         >
           {copying === "copied" ? "Copied" : "Copy"}
         </button>
-        <span className="connect-hint">{copying === "failed" ? "SAW couldn't copy it. Select the text and copy it instead." : hint}</span>
+        <span className="settings-hint">{copying === "failed" ? "SAW couldn't copy it. Select the text and copy it instead." : hint}</span>
       </div>
     </section>
   );

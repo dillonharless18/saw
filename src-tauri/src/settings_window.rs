@@ -32,7 +32,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn settings_sit_in_the_app_menu_after_about_and_open_with_command_comma() {
+    fn the_settings_items_id_text_shortcut_and_place_after_about_are_as_named() {
         assert_eq!((MENU_ID, MENU_TEXT, ACCELERATOR, POSITION_AFTER_ABOUT_AND_ITS_SEPARATOR), ("settings", "Settings\u{2026}", "CmdOrCtrl+,", 2));
     }
 

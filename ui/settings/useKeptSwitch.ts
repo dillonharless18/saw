@@ -20,7 +20,9 @@ export function useKeptSwitch(kept: KeptSwitch) {
       setOn(now);
     });
     kept.read().then(
-      (read) => heard || setOn(read),
+      (read) => {
+        if (!heard) setOn(read);
+      },
       (why: unknown) => setFailed(messageOf(why)),
     );
     return stop;

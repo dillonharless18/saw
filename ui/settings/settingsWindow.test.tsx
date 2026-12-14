@@ -97,6 +97,19 @@ describe("Claude: Undo Claude's Mix Changes", () => {
     await waitFor(() => expect(box.checked).toBe(false));
   });
 
+  it("stays as it was and says why when the setting cannot be kept", async () => {
+    const { window, user } = await openSettings((fake) => {
+      fake.setUndoingClaudesMixChanges = () => Promise.reject("SAW could not keep this setting for the next launch: disk full");
+    });
+    await user.click(within(window).getByRole("tab", { name: "Claude" }));
+    const box = await checkbox(window, "Undo Claude's Mix Changes");
+
+    await user.click(box);
+
+    expect((await within(window).findByRole("alert")).textContent).toBe("SAW could not keep this setting for the next launch: disk full");
+    expect(box.checked).toBe(false);
+  });
+
   it("says what it does when the read fails", async () => {
     const { window, user } = await openSettings((fake) => {
       fake.undoingClaudesMixChanges = () => Promise.reject(new Error("the settings file could not be read"));
@@ -108,7 +121,7 @@ describe("Claude: Undo Claude's Mix Changes", () => {
 });
 
 describe("AI Apps: Let AI Apps Connect and the apps allowed", () => {
-  it("is the Connect page, with its switch set as kept", async () => {
+  it("holds the switch, set as kept, and the apps allowed", async () => {
     const { window, user } = await openSettings((fake) => {
       fake.aiAppsNow = { ...fake.aiAppsNow, on: true, apps: [{ name: "Cursor", connected: false }] };
     });

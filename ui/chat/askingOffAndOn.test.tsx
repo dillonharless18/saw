@@ -175,6 +175,19 @@ describe("Settings' Ask Before Discarding a Proposal", () => {
   });
 });
 
+describe("Settings and the discard prompt", () => {
+  it("do not open over each other: SAW ▸ Settings… waits until the prompt is answered", async () => {
+    const { bridge, canvas, user } = await renderApp({ asking: true });
+    await askClaude(user, "make this busier", WROTE);
+    await addNoteByHand(canvas, EMPTY_SPACE);
+    await findDiscardPrompt();
+
+    act(() => bridge.chooseSettingsFromMenu());
+
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+  });
+});
+
 describe("the page's first read of the switch", () => {
   it("gives way to a change heard before the read comes back", async () => {
     let answerTheRead: (on: boolean) => void = () => {};

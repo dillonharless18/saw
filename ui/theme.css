@@ -1550,7 +1550,16 @@ button.track-tool-apart {
 .automation-lane-switches {
   display: flex;
   gap: 4px;
+  flex-wrap: wrap;
   padding-block: 3px;
+}
+
+.automation-lane-tools {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+  padding-left: 12px;
+  border-left: 1px solid var(--divider);
 }
 
 .lane-switch[data-has-curve="true"]::after {

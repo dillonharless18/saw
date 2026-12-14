@@ -67,6 +67,7 @@ import {
   type Selection,
   type Shift,
 } from "../laneSelection";
+import { LANE_TOOLS, TOOL_WORDS, draws, drawingSent, drawnOver, lineDrawn, strokeExtended, strokeStarted, thinned, type LaneTool } from "../laneDrawing";
 import { gridPoint, type TimeAxis } from "./geometry";
 import type { Meter } from "./noteText";
 import { PointMenu, SetPointValue, type MenuAt } from "./PointMenu";
@@ -116,6 +117,11 @@ interface Chosen {
   points: Selection;
 }
 
+interface Drawing {
+  setting: LaneSetting;
+  points: CurvePoint[];
+}
+
 interface BoxDrawn {
   setting: LaneSetting;
   box: Box;
@@ -159,6 +165,8 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   const [groupDrag, setGroupDrag] = useState<GroupDragged | null>(null);
   const [boxDrawn, setBoxDrawn] = useState<BoxDrawn | null>(null);
   const [bending, setBending] = useState<RampBent | null>(null);
+  const [tool, setTool] = useState<LaneTool>("pointer");
+  const [drawing, setDrawing] = useState<Drawing | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [asked, setAsked] = useState<PointAsked | null>(null);
   const [valueRefusal, setValueRefusal] = useState<string | null>(null);
@@ -232,9 +240,43 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     firstPress.current = null;
     if (secondPressAfterAPoint) return;
     event.preventDefault();
+    if (draws(tool)) return drawFrom(event.currentTarget, setting, pointerOf(event));
     const ramp = event.altKey ? rampUnder(event.currentTarget, setting, event) : null;
     if (ramp) return followBend(setting, ramp, pointerOf(event));
     followBox(event.currentTarget, setting, pointerOf(event), event.shiftKey);
+  }
+
+  function drawFrom(row: HTMLElement, setting: LaneSetting, pressed: Pointer) {
+    followDrawing(row, setting, pressed, () => addPointAt(row, setting, pressed));
+  }
+
+  function followDrawing(row: Element, setting: LaneSetting, pressed: Pointer, onStill: () => void) {
+    const kind = LANES[setting];
+    const start = pressedAt(row, pressed, kind);
+    if (!start) return;
+    let stroke = strokeStarted(start);
+    const drawnTo = (pointer: MouseEvent): CurvePoint[] | null => {
+      const at = pressedAt(row, pointer, kind);
+      const { viewport } = latest.current;
+      if (!at || !viewport) return null;
+      if (tool === "line") return lineDrawn(start, at);
+      stroke = strokeExtended(stroke, at);
+      return thinned(stroke.points, { axis: viewport, kind, height: LANE_HEIGHT });
+    };
+    followPointer(anyWayFrom(pressed.clientX, pressed.clientY), {
+      onDrag(pointer) {
+        const points = drawnTo(pointer);
+        if (points) setDrawing({ setting, points });
+      },
+      onDrop(pointer) {
+        const points = drawnTo(pointer);
+        if (!points) return;
+        setChosen(null);
+        send(setting, drawingSent(points));
+      },
+      onStill,
+      onEnd: () => setDrawing(null),
+    });
   }
 
   function rampUnder(row: Element, setting: LaneSetting, pointer: Pointer): PointId | null {
@@ -303,6 +345,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     const row = event.currentTarget.closest("[data-lane]");
     if (!row) return;
     const pressed = pointerOf(event);
+    if (draws(tool)) return followDrawing(row, setting, pressed, () => {});
     const several = severalChosenWith(setting, point);
     if (several) followGroupDrag(row, setting, point, several, pressed);
     else followDrag(row, setting, point, pressed);
@@ -471,6 +514,8 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
 
   const bentOf = (setting: LaneSetting, curve: Curve) => (bending?.setting === setting ? bentPreview(curve, bending, bending.bend) : null);
 
+  const drawingOf = (setting: LaneSetting, curve: Curve) => (drawing?.setting === setting ? drawnOver(curve, drawing.points) : null);
+
   const groupPreviewOf = (setting: LaneSetting, curve: Curve) => (groupDrag?.setting === setting ? shifted(curve, groupDrag.points, groupDrag.by) : null);
 
   return (
@@ -493,6 +538,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
             </button>
           );
         })}
+        {shown.length > 0 && <ToolChoice tool={tool} onTool={setTool} />}
       </div>
       {settings
         .filter((setting) => shown.includes(setting))
@@ -502,7 +548,9 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
           const preview = previewOf(setting, curve);
           const groupPreview = groupPreviewOf(setting, curve);
           const bent = bentOf(setting, curve);
-          const drawn = groupPreview?.curve ?? preview?.curve ?? bent ?? curve;
+          const drawnNow = drawingOf(setting, curve);
+          const drawn = drawnNow ?? groupPreview?.curve ?? preview?.curve ?? bent ?? curve;
+          const lastDrawn = drawing?.setting === setting ? drawing.points[drawing.points.length - 1] : undefined;
           const bentFrom = bending && bent ? pointNamed(bent, bending) : undefined;
           const shownChosen = groupPreview?.moved ?? (preview ? [preview.dragged] : chosenIn(setting));
           const grabbedTo = groupDrag && groupPreview ? followedTo(curve, groupDrag.points, groupDrag, groupDrag.by) : undefined;
@@ -513,7 +561,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
               data-lane={setting}
               role="group"
               aria-label={`${kind.name} lane`}
-              title={`${kind.name} lane: click to add a point, drag one to move it up to its neighbours (hold Option not to snap; dropped onto a neighbour, it replaces it). Drag across empty lane to choose the points in a box, Shift-click to add or take away one; the chosen points move, nudge, delete and copy together, and Command-V pastes them at the playhead. Escape lets them go. Option-drag a ramp up or down to bend it; Option-double-click it to straighten it. To delete a point, double-click it, Option-click it, right-click it for Delete point (or Set value… to type it), or press Delete on the chosen one. Enter adds one at the playhead.`}
+              title={laneTitle(kind, tool)}
               tabIndex={0}
               className="automation-lane"
               onMouseDown={(event) => pressLane(setting, event)}
@@ -566,6 +614,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
                   {bending && bentFrom && (
                     <DragReadout label="Bent ramp" at={dotAt(bentFrom, viewport, kind, LANE_HEIGHT)} words={rampWords(bentFrom, bending.bend, kind, project)} />
                   )}
+                  {drawnNow && lastDrawn && <DragReadout label="Drawn point" at={dotAt(lastDrawn, viewport, kind, LANE_HEIGHT)} words={pointWords(lastDrawn, kind, project)} />}
                   {boxDrawn?.setting === setting && <ChoosingBox box={boxDrawn.box} />}
                 </div>
               )}
@@ -602,6 +651,23 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
           {refusal}
         </p>
       )}
+    </div>
+  );
+}
+
+const laneTitle = (kind: LaneKind, tool: LaneTool) =>
+  draws(tool)
+    ? `${kind.name} lane. ${TOOL_WORDS[tool].title}. A click on empty lane adds a point; double-click a point to delete it.`
+    : `${kind.name} lane: click to add a point, drag one to move it up to its neighbours (hold Option not to snap; dropped onto a neighbour, it replaces it). Drag across empty lane to choose the points in a box, Shift-click to add or take away one; the chosen points move, nudge, delete and copy together, and Command-V pastes them at the playhead. Escape lets them go. Option-drag a ramp up or down to bend it; Option-double-click it to straighten it. To delete a point, double-click it, Option-click it, right-click it for Delete point (or Set value… to type it), or press Delete on the chosen one. Enter adds one at the playhead.`;
+
+function ToolChoice({ tool, onTool }: { tool: LaneTool; onTool(tool: LaneTool): void }) {
+  return (
+    <div role="group" aria-label="Automation tool" className="automation-lane-tools">
+      {LANE_TOOLS.map((each) => (
+        <button key={each} type="button" aria-pressed={each === tool} className="track-switch lane-switch" title={TOOL_WORDS[each].title} onClick={() => onTool(each)}>
+          {TOOL_WORDS[each].name}
+        </button>
+      ))}
     </div>
   );
 }

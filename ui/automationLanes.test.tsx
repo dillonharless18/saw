@@ -1047,3 +1047,176 @@ describe("a curved ramp", () => {
     expect(lane("Volume").title).toContain("Option-drag a ramp up or down to bend it; Option-double-click it to straighten it.");
   });
 });
+
+describe("drawing on a lane with Pencil or Line", () => {
+  const tools = () => screen.getByRole("group", { name: "Automation tool" });
+  const tool = (name: string) => within(tools()).getByRole("button", { name });
+  const waveY = (step: number) => HALF_WAY_UP + 16 * Math.sin(step / 12);
+  const MOVES = 200;
+
+  async function pick(name: string, user: ReturnType<typeof userEvent.setup>) {
+    tool(name).focus();
+    await user.keyboard("{Enter}");
+  }
+
+  async function drawThrough(target: HTMLElement, path: readonly { clientX: number; clientY: number }[], init: object = {}, letGo = true) {
+    await act(async () => {
+      fireEvent.mouseDown(target, { button: 0, ...path[0], ...init });
+      for (const at of path.slice(1)) fireEvent.mouseMove(window, { ...at, ...init });
+      if (letGo) fireEvent.mouseUp(window, { button: 0, ...path[path.length - 1], ...init });
+    });
+  }
+
+  const wave = Array.from({ length: MOVES }, (_, step) => ({ clientX: xOf(BAR) + step * 0.5, clientY: waveY(step) }));
+  const writes = (bridge: ReturnType<typeof createFakeBridge>) =>
+    curveEdits(bridge).map((command) => (command as Extract<EditCommand, { type: "editCurve" }>).edit as { type: string; points: CurvePoint[] });
+
+  it("picks the tool from the keyboard, Pointer to start with, and only one at a time", async () => {
+    const { user } = await renderApp(withSynth());
+    await show("Volume");
+    expect(tool("Pointer").getAttribute("aria-pressed")).toBe("true");
+
+    await pick("Pencil", user);
+
+    expect(tool("Pencil").getAttribute("aria-pressed")).toBe("true");
+    expect(tool("Pointer").getAttribute("aria-pressed")).toBe("false");
+    expect(tool("Line").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("draws freehand with Pencil as one write that follows the drag with far fewer points than moves", async () => {
+    const { bridge, user } = await renderApp(withSynth());
+    await show("Volume");
+    await pick("Pencil", user);
+
+    await drawThrough(laneArea("Volume"), wave, { altKey: true });
+
+    const sent = writes(bridge);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].type).toBe("write");
+    const { points } = sent[0];
+    expect(points.length).toBeLessThan(MOVES / 5);
+    expect(points[0].tick).toBe(Math.round(BAR));
+    for (const [step, at] of wave.entries()) {
+      const tick = (at.clientX - GUTTER) * TICKS_PER_PX;
+      const after = points.findIndex((point) => point.tick > tick);
+      const from = points[Math.max(0, after - 1)];
+      const to = points[after === -1 ? points.length - 1 : after];
+      const value = to.tick === from.tick ? from.value : from.value + ((to.value - from.value) * (tick - from.tick)) / (to.tick - from.tick);
+      expect(Math.abs((1 - value) * LANE_HEIGHT - waveY(step))).toBeLessThan(2.5);
+    }
+  });
+
+  it("snaps a Pencil drawing to the grid unless Option is held", async () => {
+    const { bridge, user } = await renderApp(withSynth());
+    await show("Volume");
+    await pick("Pencil", user);
+
+    await drawThrough(laneArea("Volume"), wave);
+
+    expect(writes(bridge)[0].points.every((point) => point.tick % GRID_STEP === 0)).toBe(true);
+  });
+
+  it("replaces only the points under its stretch while drawing and when dropped", async () => {
+    const curve: CurvePoint[] = [
+      { tick: BAR / 2, value: 0.5 },
+      { tick: 1.25 * BAR, value: 0.5 },
+      { tick: 1.75 * BAR, value: 0.5 },
+    ];
+    const { bridge, user } = await renderApp(withSynth({ volumeCurve: curve }));
+    await show("Volume");
+    await pick("Pencil", user);
+
+    await drawThrough(laneArea("Volume"), wave, {}, false);
+
+    expect(screen.getByRole("button", { name: /^Volume point at 1\.3/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Volume point at 2\.2: 50%/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Volume point at 2\.4/ })).toBeTruthy();
+    expect(screen.getByRole("status", { name: "Drawn point" }).textContent).toMatch(/^Volume point at /);
+
+    await act(async () => {
+      fireEvent.mouseUp(window, { button: 0, ...wave[wave.length - 1] });
+    });
+    const { points } = writes(bridge)[0];
+    expect(points[0].tick).toBe(BAR);
+    expect(points[points.length - 1].tick).toBeLessThan(1.75 * BAR);
+  });
+
+  it("draws a straight ramp from press to release with Line, as one write", async () => {
+    const { bridge, user } = await renderApp(withSynth());
+    await show("Volume");
+    await pick("Line", user);
+
+    await drawThrough(laneArea("Volume"), [
+      { clientX: xOf(2 * BAR) + 2, clientY: 0 },
+      { clientX: xOf(1.5 * BAR), clientY: HALF_WAY_UP },
+      { clientX: xOf(BAR) + 2, clientY: LANE_HEIGHT },
+    ]);
+
+    expect(curveEdits(bridge)).toEqual([
+      edit(synthVolume, {
+        type: "write",
+        points: [
+          { tick: BAR, value: 0 },
+          { tick: 2 * BAR, value: 1 },
+        ],
+      }),
+    ]);
+  });
+
+  it("sends nothing when the drawing is let go with Escape", async () => {
+    const { bridge, user } = await renderApp(withSynth());
+    await show("Volume");
+    await pick("Pencil", user);
+
+    await drawThrough(laneArea("Volume"), wave, {}, false);
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "Escape" });
+      fireEvent.mouseUp(window, { button: 0, ...wave[wave.length - 1] });
+    });
+
+    expect(curveEdits(bridge)).toEqual([]);
+  });
+
+  it("still adds a point with a click on empty lane, and draws when the drag starts on a point", async () => {
+    const { bridge, user } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+    await pick("Line", user);
+
+    await click(laneArea("Volume"), { clientX: xOf(BAR / 2) + 2, clientY: THREE_QUARTERS_UP });
+    await drawThrough(point(/^Volume point at 2\.1/), [
+      { clientX: xOf(BAR), clientY: HALF_WAY_UP },
+      { clientX: xOf(1.5 * BAR), clientY: 0 },
+    ]);
+
+    expect(curveEdits(bridge)).toEqual([
+      edit(synthVolume, { type: "add", tick: BAR / 2, value: 0.75 }),
+      edit(synthVolume, {
+        type: "write",
+        points: [
+          { tick: BAR, value: 0.5 },
+          { tick: 1.5 * BAR, value: 1 },
+        ],
+      }),
+    ]);
+  });
+
+  it("names the picked tool's gesture in the lane's tooltip", async () => {
+    const { user } = await renderApp(withSynth());
+    await show("Volume");
+
+    await pick("Line", user);
+
+    expect(lane("Volume").title).toContain("Line: drag to draw a straight ramp; it replaces the points under it (hold Option not to snap).");
+  });
+
+  it("moves points as before once Pointer is picked again", async () => {
+    const { bridge, user } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+    await pick("Pencil", user);
+    await pick("Pointer", user);
+
+    await dragPoint(point(/^Volume point at 2\.1/), { clientX: xOf(BAR), clientY: HALF_WAY_UP }, { clientX: xOf(1.5 * BAR) + 2, clientY: 0 });
+
+    expect(curveEdits(bridge)).toEqual([edit(synthVolume, { type: "move", fromTick: BAR, fromWhich: "first", tick: 1.5 * BAR, value: 1 })]);
+  });
+});

@@ -1,17 +1,18 @@
 import type { ReactNode } from "react";
 
-export function ToolbarZone({ name, children }: { name: string; children: ReactNode }) {
-  return (
-    <div role="group" aria-label={name} className="toolbar-zone">
-      {children}
-    </div>
-  );
+interface Named {
+  name: string;
+  children: ReactNode;
 }
 
-export function ToolbarSlot({ name, children }: { name: string; children: ReactNode }) {
-  return (
-    <div role="group" aria-label={name} className="toolbar-slot">
+const toolbarGroup =
+  (className: string) =>
+  ({ name, children }: Named) => (
+    <div role="group" aria-label={name} className={className}>
       {children}
     </div>
   );
-}
+
+export const ToolbarZone = toolbarGroup("toolbar-zone");
+
+export const ToolbarSlot = toolbarGroup("toolbar-slot");

@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -7,15 +5,16 @@ import App from "./App";
 import type { KeyView, ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
-import { openProposal, project, useFixedRollSize } from "./testing/rollFixture";
-import { declares } from "./testing/themeRules";
+import { openProposal, pressKey, project, useFixedRollSize } from "./testing/rollFixture";
+import { declares, declaresWhen, token } from "./testing/themeRules";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
 const cMinor: KeyView = { root: 0, scale: "minor", pitchClasses: [0, 2, 3, 5, 7, 8, 10] };
 
-const theme = readFileSync(join(__dirname, "theme.css"), "utf8");
+const WIDE = "(min-width: 2400px)";
+const TRANSPORT_WORD = '.toolbar-zone[aria-label="Transport"] > p';
 
 const ZONES = ["Transport", "Recording", "Input", "Editing", "Project", "MIDI keyboard"] as const;
 
@@ -79,12 +78,15 @@ describe("the toolbar's reserved slots", () => {
     for (const name of ZONES) expect(zone(name).contains(pill)).toBe(false);
   });
 
-  it("hold the selected notes' readouts in the selection slot", async () => {
+  it("hold the selected notes' count, readout and velocity in the selection slot", async () => {
     await renderToolbar(project);
+    await pressKey("a", { metaKey: true });
     const slot = screen.getByRole("group", { name: "Selection" });
 
     expect(slot.classList.contains("toolbar-slot")).toBe(true);
-    expect(within(slot).queryByRole("status")).toBeNull();
+    expect(within(slot).getByText("2 notes selected")).toBeTruthy();
+    expect(within(slot).getByRole("status", { name: "Selected notes" })).toBeTruthy();
+    expect(within(slot).getByLabelText("Velocity")).toBeTruthy();
   });
 
   it("take the free space of their row, and their content never widens them", () => {
@@ -111,11 +113,17 @@ describe("the toolbar's rows", () => {
   });
 
   it("join into one row in a window wide enough for every zone and the pill", () => {
-    const wide = /@media \(min-width: 2400px\) \{\s*\.toolbar \{[^}]*flex-direction: row;[^}]*\}\s*\.toolbar-row \{[^}]*display: contents;/;
-    expect(wide.test(theme)).toBe(true);
+    expect(declaresWhen(WIDE, ".toolbar", "flex-direction", "row")).toBe(true);
+    expect(declaresWhen(WIDE, ".toolbar-row", "display", "contents")).toBe(true);
   });
 
   it("keep their height when a taller control appears", () => {
-    expect(declares(".toolbar-row", "min-height", "var\\(--toolbar-row-height\\)")).toBe(true);
+    expect(token(".toolbar-row", "min-height")).toBe("--toolbar-row-height");
+  });
+});
+
+describe("the transport word", () => {
+  it("keeps the width of its longest word, so Playing or Count-in moves no switch", () => {
+    expect(declares(TRANSPORT_WORD, "min-width", "10ch")).toBe(true);
   });
 });

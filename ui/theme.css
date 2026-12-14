@@ -161,6 +161,10 @@ button.primary {
   white-space: nowrap;
 }
 
+.toolbar-zone[aria-label="Transport"] > p {
+  min-width: 10ch;
+}
+
 .toolbar-slot {
   display: flex;
   flex: 1 1 0;

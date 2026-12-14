@@ -10,8 +10,23 @@ export const rule = (selector: string) => {
   return theme.slice(at, theme.indexOf("}", at));
 };
 
-export const declares = (selector: string, property: string, value: string) =>
-  new RegExp(`\\s${property}:\\s*${value};`).test(rule(selector));
+const declaresIn = (body: string, property: string, value: string) => new RegExp(`\\s${property}:\\s*${value};`).test(body);
+
+export const declares = (selector: string, property: string, value: string) => declaresIn(rule(selector), property, value);
+
+const mediaBlock = (query: string) => {
+  const at = theme.indexOf(`\n@media ${query} {`);
+  expect(at).toBeGreaterThan(-1);
+  const end = theme.indexOf("\n}", at);
+  return theme.slice(at, end);
+};
+
+export const declaresWhen = (query: string, selector: string, property: string, value: string) => {
+  const block = mediaBlock(query);
+  const at = block.indexOf(`\n  ${selector} {`);
+  expect(at).toBeGreaterThan(-1);
+  return declaresIn(block.slice(at, block.indexOf("}", at)), property, value);
+};
 
 export const token = (selector: string, property: string) => {
   const found = new RegExp(`\\s${property}:\\s*var\\((--[\\w-]+)\\);`).exec(rule(selector));

@@ -135,13 +135,52 @@ button.primary {
 }
 
 .toolbar {
+  --toolbar-row-height: 28px;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: 8px 20px;
   padding: 10px 16px;
   background: var(--surface);
   border-bottom: 1px solid var(--divider);
+}
+
+.toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  min-height: var(--toolbar-row-height);
+}
+
+.toolbar-zone {
+  display: flex;
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.toolbar-slot {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+@media (min-width: 2400px) {
+  .toolbar {
+    flex-direction: row;
+    align-items: center;
+    min-height: var(--toolbar-row-height);
+  }
+
+  .toolbar-row {
+    display: contents;
+  }
 }
 
 button.quiet {

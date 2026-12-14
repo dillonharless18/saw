@@ -79,6 +79,7 @@ import { KeySnapSwitch } from "./KeySnapSwitch";
 import { RecordInputSwitch } from "./RecordInputSwitch";
 import { aTakeIsUnderway, PlayControls } from "./PlayControls";
 import { ToolbarKey } from "./ToolbarKey";
+import { ToolbarSlot, ToolbarZone } from "./ToolbarZone";
 import { ToolbarSwitch, type SwitchWords } from "./ToolbarSwitch";
 import { MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES, VOICE_NOTICES, forgetHeadphonesTold, headphonesTold, rememberHeadphonesTold } from "./voiceNotices";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
@@ -1443,38 +1444,62 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   return (
     <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <header className="toolbar" inert={dialogIsUp}>
-        <PlayControls transport={transport} countIn={countsIn(whole)} onToggle={toggle} onRecord={record} />
-        {whole && (
-          <>
-            <ToolbarSwitch words={CYCLE_WORDS} on={whole.cycleOn} onToggle={toggleCycle} />
-            <ToolbarSwitch words={METRONOME_WORDS} on={whole.metronomeOn} onToggle={toggleMetronome} />
-            <ToolbarSwitch words={COUNT_IN_WORDS} on={whole.countInOn} onToggle={toggleCountIn} />
-            <ToolbarSwitch words={SNAP_WORDS} on={whole.recordSnap} onToggle={toggleRecordSnap} />
-            <RecordInputControls bridge={bridge} whole={whole} shownTrack={shownTrack} onDrumTrack={onDrumTrack} onPickInput={pickRecordInput} onSetKeySnap={setKeySnap} />
-          </>
-        )}
-        <MicReadout bridge={bridge} takeUnderway={takeUnderway} />
-        <SelectedCount count={selection.length} />
-        {project && <SelectionReadout notes={selectedNotes} meter={project} pads={pads} />}
-        <SelectionVelocity notes={chosenNotes} revision={coreAnswers} onChange={setVelocities} />
-        {proposal && <HearingStatus hearing={proposal.hearing} playing={playing} />}
-        <ToolbarSwitch words={PENCIL_WORDS} on={pencil} onToggle={togglePencil} pushedRight />
-        <button type="button" className="tool" title={withKey("Show the whole project", "fit")} aria-keyshortcuts={TOOLBAR_KEYS.fit} onClick={fit}>
-          Fit
-          <ToolbarKey command="fit" />
-        </button>
-        <label className="muted">
-          Grid{" "}
-          <select aria-label="Grid" value={grid} onChange={(e) => setGrid(Number(e.target.value))}>
-            {GRID_OPTIONS.map((o) => (
-              <option key={o.ticks} value={o.ticks}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {project && <ProjectFields project={project} scales={scales} revision={coreAnswers} onEdit={edit} />}
-        {keyboards && <KeyboardStatus opened={keyboards} />}
+        <div className="toolbar-row">
+          <ToolbarZone name="Transport">
+            <PlayControls transport={transport} countIn={countsIn(whole)} onToggle={toggle} onRecord={record} />
+          </ToolbarZone>
+          {whole && (
+            <>
+              <ToolbarZone name="Recording">
+                <ToolbarSwitch words={CYCLE_WORDS} on={whole.cycleOn} onToggle={toggleCycle} />
+                <ToolbarSwitch words={METRONOME_WORDS} on={whole.metronomeOn} onToggle={toggleMetronome} />
+                <ToolbarSwitch words={COUNT_IN_WORDS} on={whole.countInOn} onToggle={toggleCountIn} />
+              </ToolbarZone>
+              <ToolbarZone name="Input">
+                <RecordInputControls bridge={bridge} whole={whole} shownTrack={shownTrack} onDrumTrack={onDrumTrack} onPickInput={pickRecordInput} onSetKeySnap={setKeySnap} />
+                <ToolbarSwitch words={SNAP_WORDS} on={whole.recordSnap} onToggle={toggleRecordSnap} />
+              </ToolbarZone>
+            </>
+          )}
+          <ToolbarSlot name="Status">
+            {proposal && <HearingStatus hearing={proposal.hearing} playing={playing} />}
+            <MicReadout bridge={bridge} takeUnderway={takeUnderway} />
+          </ToolbarSlot>
+        </div>
+        <div className="toolbar-row">
+          <ToolbarZone name="Editing">
+            <ToolbarSwitch words={PENCIL_WORDS} on={pencil} onToggle={togglePencil} />
+            <button type="button" className="tool" title={withKey("Show the whole project", "fit")} aria-keyshortcuts={TOOLBAR_KEYS.fit} onClick={fit}>
+              Fit
+              <ToolbarKey command="fit" />
+            </button>
+            <label className="muted">
+              Grid{" "}
+              <select aria-label="Grid" value={grid} onChange={(e) => setGrid(Number(e.target.value))}>
+                {GRID_OPTIONS.map((o) => (
+                  <option key={o.ticks} value={o.ticks}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </ToolbarZone>
+          {project && (
+            <ToolbarZone name="Project">
+              <ProjectFields project={project} scales={scales} revision={coreAnswers} onEdit={edit} />
+            </ToolbarZone>
+          )}
+          <ToolbarSlot name="Selection">
+            <SelectedCount count={selection.length} />
+            {project && <SelectionReadout notes={selectedNotes} meter={project} pads={pads} />}
+            <SelectionVelocity notes={chosenNotes} revision={coreAnswers} onChange={setVelocities} />
+          </ToolbarSlot>
+          {keyboards && (
+            <ToolbarZone name="MIDI keyboard">
+              <KeyboardStatus opened={keyboards} />
+            </ToolbarZone>
+          )}
+        </div>
       </header>
       {notice && (
         <div className="app-notice" inert={dialogIsUp}>

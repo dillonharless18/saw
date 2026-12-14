@@ -239,6 +239,10 @@ _Avoid_: lyrics widget, lyrics panel
 Every lyrics card in the project, newest first, opened from the chat's header. Opening a card shows its history: **Claude's original**, then each saved **version** of the user's edits with its time. A version is saved when the user leaves the card, not on each keystroke. Making an old version **current** adds it as a new version, so nothing is lost.
 _Avoid_: lyrics history panel, revisions
 
+**Lyric**:
+The words a note is sung to: a syllable, a word or a few, at most 31 bytes, held on the note (ADR 57). Claude reads and writes it at the end of the note's line, in quotes; a proposal that changes only a note's lyric counts it as **with other words** (kind `words`).
+_Avoid_: sung note (a note heard in a hum), syllable event
+
 ### Proposals
 
 **Proposer**:

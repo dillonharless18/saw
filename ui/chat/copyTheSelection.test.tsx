@@ -38,7 +38,7 @@ describe("Claude copying the selection", () => {
       { notes: [ref(low)], gridTicks: SIXTEENTH, track: null, toTrack: null, toStartBar: 3, toBeat: 0, times: 1, variation: null, into: null, summary: "The low note again in bar 3." },
     ]);
     expect(bridge.openProposal?.parts.flatMap((part) => part.added)).toEqual([
-      { pitch: low.pitch, startTick: BAR_3, durationTicks: low.durationTicks, velocity: low.velocity },
+      { pitch: low.pitch, startTick: BAR_3, durationTicks: low.durationTicks, velocity: low.velocity, lyric: "" },
     ]);
     const card = await screen.findByRole("group", { name: "Proposed change" });
     expect(card.closest("[data-entry]")?.textContent).toContain("I copied it to bar 3.");

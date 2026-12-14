@@ -221,6 +221,18 @@ fn rejecting_claudes_lyrics_leaves_the_words_as_they_were() {
 }
 
 #[test]
+fn rejected_lyrics_come_back_and_accepting_them_then_sets_them() {
+    let (mut s, _) = twinkle_in_bar_3();
+    let id = s.write_notes(NotesWrite::new("Synth", 3, 3, STAR_ON_C4_NONE_ON_E4_LIGHT_ON_G4)).unwrap().id;
+    s.reject();
+
+    let back = s.bring_back(id).unwrap().id;
+    s.accept(back).unwrap();
+
+    assert_eq!(words(s.project()), ["star", "", "light"]);
+}
+
+#[test]
 fn notes_claude_writes_again_with_their_lyrics_are_no_change() {
     let (mut s, _) = twinkle_in_bar_3();
     let as_they_are_but_a_softer_e4 = "3.1.000 C4 1/4 v100 \"twin\"\n3.2.000 E4 1/4 v90 \"kle\"\n3.3.000 G4 1/4 v100";

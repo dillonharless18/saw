@@ -233,7 +233,7 @@ fn write_fields() -> Arc<JsonObject> {
             "track" => text("The track's name, as the overview gives it."),
             "start_bar" => whole_from_one("The first bar replaced, from 1."),
             "end_bar" => whole_from_one("The last bar replaced, included."),
-            "notes" => text("Note lines, one per line, each starting in those bars."),
+            "notes" => text("Note lines, one per line, each starting in those bars; a sung note's line ends with its lyric in quotes."),
             "variation" => text(VARIATION),
             "summary" => text(SUMMARY),
             _ => return None,

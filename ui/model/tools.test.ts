@@ -54,7 +54,8 @@ describe("the write_notes tool", () => {
   });
 
   it("says a sung note's line ends with its lyric in quotes, and that a line without one clears it", () => {
-    const notes = writeNotesTool(createFakeBridge(), () => {}).spec.inputSchema.properties.notes as { description: string };
+    const { properties } = writeNotesTool(createFakeBridge(), () => {}).spec.inputSchema as { properties: Record<string, { description: string }> };
+    const notes = properties.notes;
 
     expect(notes.description).toContain('`5.1.000 C3 1/8 v96 "star"`');
     expect(notes.description).toMatch(/without quotes has no lyric, so leaving them off clears/);

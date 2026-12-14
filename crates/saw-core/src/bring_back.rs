@@ -175,14 +175,18 @@ impl NotesNow {
     }
 }
 
-type Played = (u64, u8, u64, u8);
+type Played = (u64, u8, u64, u8, String);
+
+fn played(note: &Note) -> Played {
+    (note.start_tick, note.pitch, note.duration_ticks, note.velocity, note.lyric.to_string())
+}
 
 fn as_played(notes: &[TimelineNote]) -> Vec<Played> {
-    sorted(notes.iter().map(|n| (n.start_tick, n.pitch, n.duration_ticks, n.velocity)))
+    sorted(notes.iter().map(|n| played(&n.as_played())))
 }
 
 fn as_proposed(part: &Part) -> Vec<Played> {
-    sorted(part.added.iter().map(|n| (n.start_tick, n.pitch, n.duration_ticks, n.velocity)))
+    sorted(part.added.iter().map(played))
 }
 
 fn sorted(notes: impl Iterator<Item = Played>) -> Vec<Played> {

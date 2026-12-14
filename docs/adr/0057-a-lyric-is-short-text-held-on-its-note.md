@@ -41,7 +41,8 @@ added rather than notes changed in place.
 - A lyric longer than 31 bytes cannot be held. Raising the cap widens
   every note and every timeline note the engine holds.
 - Claude's note lines do not show lyrics yet; Claude reading and writing
-  them is lyrics ticket 07, and a note Claude rewrites through note lines
-  comes back with none.
+  them is lyrics ticket 07. When Claude rewrites bars through note lines,
+  a note written again exactly as it was keeps its lyric; a note it
+  changes comes back with none.
 - A lyric on a note too short to fit it is clipped in the roll; the box
   shows it whole.

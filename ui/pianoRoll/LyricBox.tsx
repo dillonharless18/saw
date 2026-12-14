@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 
 import type { NoteView } from "../bridge";
-import { isComposing } from "../NameBox";
+import { isComposing } from "../keyPress";
 import type { Rect } from "./geometry";
 import { withinLyricBytes, type LyricWay } from "./lyricEditing";
 import { pitchName } from "./noteText";

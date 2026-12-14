@@ -1,12 +1,10 @@
-import type { EditCommand, NoteView } from "../bridge";
+import { sameNote, type EditCommand, type NoteView } from "../bridge";
 
 export const MAX_LYRIC_BYTES = 31;
 
 export type LyricWay = "next" | "previous";
 
 const inSingingOrder = (a: NoteView, b: NoteView) => a.startTick - b.startTick || b.pitch - a.pitch;
-
-const sameNote = (a: NoteView, b: NoteView) => a.clipId === b.clipId && a.noteId === b.noteId;
 
 export function neighbourNote(notes: readonly NoteView[], from: NoteView, way: LyricWay): NoteView | null {
   const sung = [...notes].sort(inSingingOrder);

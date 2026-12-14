@@ -5,6 +5,7 @@ import {
   fitted,
   follow,
   isFitted,
+  viewBringing,
   viewFromBarLineBefore,
   keepInside,
   ranOffView,
@@ -233,5 +234,19 @@ describe("the view that starts on a clip's bar", () => {
 
   it("asks for nothing while the editor has not said what it shows", () => {
     expect(viewFromBarLineBefore(5 * BAR, null, BAR)).toBeNull();
+  });
+});
+
+describe("the view that brings a note into sight", () => {
+  const BAR = 1920;
+  const twoBars = { startTick: 0, endTick: 2 * BAR };
+
+  it("is none while the note is in view", () => {
+    expect(viewBringing(BAR + 480, twoBars, BAR)).toBeNull();
+  });
+
+  it("starts on the note's bar line, keeping the span, when the note is out of view", () => {
+    expect(viewBringing(5 * BAR + 480, twoBars, BAR)).toEqual({ startTick: 5 * BAR, endTick: 7 * BAR });
+    expect(viewBringing(2 * BAR, twoBars, BAR)).toEqual({ startTick: 2 * BAR, endTick: 4 * BAR });
   });
 });

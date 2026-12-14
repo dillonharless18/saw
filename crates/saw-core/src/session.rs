@@ -7,7 +7,7 @@ use std::time::SystemTime;
 use crate::commands::{BarSpan, FILE_STAYS, clip_at_bars_words, clip_words, clip_name_as_given, span_words, split_in_words};
 use crate::bars_and_beats::{AT_THE_BAR_LINE, BarsAndBeats, BeatRefused, STRAIGHT_AFTER_BAR, ticks_into_the_bar};
 use crate::cut::Cut;
-use crate::{AudioOnto, Clip, MissingAudio, PickedAudio, PluginNotPlayable, PluginRef, PluginsFound, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
+use crate::{AudioOnto, Clip, Lyric, MissingAudio, PickedAudio, PluginNotPlayable, PluginRef, PluginsFound, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
 use crate::record_input::RecordInput;
 use crate::grid::Grid;
 use crate::recorded::{PassCommands, PassJoined, pass_commands, snapped};
@@ -1108,6 +1108,18 @@ impl CopiedPart {
     fn filled(&self) -> Option<(String, usize)> {
         (self.copied > 0).then(|| (self.name.clone(), self.copied))
     }
+}
+
+fn sung_as_before(taken: &[TimelineNote], written: Vec<Note>) -> Vec<Note> {
+    let mut sung: Vec<&TimelineNote> = taken.iter().filter(|note| !note.lyric.is_none()).collect();
+    let unsung = |note: &TimelineNote| note.as_played().sung(Lyric::NONE);
+    written
+        .into_iter()
+        .map(|note| match sung.iter().position(|before| unsung(before) == note) {
+            Some(at) => note.sung(sung.swap_remove(at).lyric),
+            None => note,
+        })
+        .collect()
 }
 
 fn proposed_but_not_there_now(there_now: &[TimelineNote], as_proposed: &[TimelineNote]) -> (Vec<TimelineNote>, Vec<Note>) {
@@ -3041,7 +3053,7 @@ impl Session {
         if taken.is_empty() && added.is_empty() {
             return Err(WriteError::NothingToChange { bars: bars_in_words });
         }
-        let part = Part::taking_bars(track, ticks, &taken, added).summarised(write.summary);
+        let part = Part::taking_bars(track, ticks, &taken, sung_as_before(&taken, added)).summarised(write.summary);
         let variation = Variation::of(write.variation.unwrap_or(PLAIN).to_string(), part);
         Ok(self.tried(variation)?)
     }

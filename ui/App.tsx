@@ -97,6 +97,7 @@ import {
   copyOf,
   duplicateShift,
   pasteAt,
+  refOf,
   type PlacedNote,
 } from "./pianoRoll/editing";
 import { edgeCrossed, edgeCrossedWords, HELD_AT_AN_EDGE, heldAtEdgeWords, PAST_THE_PROJECT_END, type Span } from "./pianoRoll/clipRoom";
@@ -108,7 +109,7 @@ import type { LaneSetting } from "./automationLane";
 import { ProposalBar } from "./pianoRoll/ProposalBar";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
 import { SongMap } from "./SongMap";
-import { START_TICK, viewFromBarLineBefore, type View } from "./pianoRoll/view";
+import { START_TICK, viewBringing, viewFromBarLineBefore, type View } from "./pianoRoll/view";
 import type { Shown } from "./pianoRoll/frameState";
 import {
   type AddNote,
@@ -127,6 +128,7 @@ import {
   type ResizeClip,
   type NamedProject,
   type NoteRef,
+  sameNote,
   type NoteView,
   type PadView,
   type PluginStopped,
@@ -1156,15 +1158,18 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   );
 
   const [lyricOf, setLyricOf] = useState<NoteRef | null>(null);
+  const lyricNoteThere = lyricOf !== null && (project?.notes ?? []).some((note) => sameNote(note, lyricOf));
+  useEffect(() => {
+    if (lyricOf !== null && !lyricNoteThere) setLyricOf(null);
+  }, [lyricOf, lyricNoteThere]);
 
   const openLyric = useCallback(
     (note: NoteView) => {
-      selectNotes([{ clipId: note.clipId, noteId: note.noteId }]);
-      setLyricOf({ clipId: note.clipId, noteId: note.noteId });
+      selectNotes([refOf(note)]);
+      setLyricOf(refOf(note));
       const ticksPerBar = latest.current.whole?.ticksPerBar;
-      const outOfView = inView && (note.startTick < inView.startTick || note.startTick >= inView.endTick);
-      const atItsBar = outOfView && ticksPerBar !== undefined ? viewFromBarLineBefore(note.startTick, inView, ticksPerBar) : null;
-      if (atItsBar) requestView(atItsBar);
+      const bringing = ticksPerBar === undefined ? null : viewBringing(note.startTick, inView, ticksPerBar);
+      if (bringing) requestView(bringing);
     },
     [selectNotes, inView, requestView],
   );

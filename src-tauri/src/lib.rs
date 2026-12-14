@@ -329,7 +329,6 @@ struct ProposedNote {
     start_tick: u64,
     duration_ticks: u64,
     velocity: u8,
-    lyric: String,
 }
 
 impl ProposalView {
@@ -374,7 +373,6 @@ impl ProposedNote {
             start_tick: note.start_tick,
             duration_ticks: note.duration_ticks,
             velocity: note.velocity,
-            lyric: note.lyric.to_string(),
         }
     }
 }
@@ -2315,7 +2313,7 @@ mod tests {
         assert_eq!(keys_of(&project["pads"][0]), ["name", "pitch"]);
         assert_eq!(
             keys_of(&project["notes"][0]),
-            ["clipId", "durationTicks", "noteId", "pitch", "startTick", "trackId", "velocity"]
+            ["clipId", "durationTicks", "lyric", "noteId", "pitch", "startTick", "trackId", "velocity"]
         );
         assert!(project["key"].is_null() && project["proposal"].is_null() && project["redoStep"].is_null());
     }
@@ -2625,7 +2623,7 @@ mod tests {
         assert_eq!(project["kindsOfChange"], serde_json::Value::from(kinds));
         assert_eq!(
             project["notes"][0],
-            serde_json::json!({ "clipId": 1, "noteId": 1, "trackId": 2, "pitch": 45, "startTick": 0, "durationTicks": 3600, "velocity": 90 })
+            serde_json::json!({ "clipId": 1, "noteId": 1, "trackId": 2, "pitch": 45, "startTick": 0, "durationTicks": 3600, "velocity": 90, "lyric": "" })
         );
         assert_eq!(project["timeSignature"], serde_json::json!({ "numerator": 4, "denominator": 4 }));
         assert_eq!(project["cycleRange"], serde_json::json!({ "startTick": 0, "endTick": 7680 }));

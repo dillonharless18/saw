@@ -4,7 +4,7 @@ use std::fs;
 use std::time::{Duration, SystemTime};
 
 use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, a_note_not_in_the_clip_of, project_with, refs_of, saved_json};
-use saw_core::{BarsCopy, Command, CommandError, Lyric, Note, NoteRef, Project, Session, Transform, TransformTarget, TrackId};
+use saw_core::{BarsCopy, Command, CommandError, Lyric, Note, NoteRef, NotesWrite, Project, Session, Transform, TransformTarget, TrackId};
 
 const BAR_3: u64 = FIXTURE_CLIP_START;
 const BAR_4: u64 = BAR_3 + BAR;
@@ -170,6 +170,17 @@ fn notes_claude_transposes_keep_their_lyrics() {
     s.accept(id).unwrap();
 
     assert_eq!(lyrics(s.project()), [(C4 + 2, BAR_3, "twin".into()), (E4 + 2, BAR_3 + QUARTER, "kle".into()), (G4 + 2, BAR_3 + 2 * QUARTER, String::new())]);
+}
+
+#[test]
+fn notes_claude_writes_again_as_they_were_keep_their_lyrics_and_a_changed_one_loses_its() {
+    let (mut s, _) = twinkle_in_bar_3();
+    let same_c4_new_e4_same_g4 = "3.1.000 C4 1/4 v100\n3.2.000 E4 1/4 v90\n3.3.000 G4 1/4 v100";
+
+    let id = s.write_notes(NotesWrite::new("Synth", 3, 3, same_c4_new_e4_same_g4)).unwrap().id;
+    s.accept(id).unwrap();
+
+    assert_eq!(words(s.project()), ["twin", "", ""]);
 }
 
 #[test]

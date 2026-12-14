@@ -23,6 +23,11 @@ export function viewFromBarLineBefore(tick: number, inView: View | null, ticksPe
   return { startTick, endTick: startTick + spanOf(inView) };
 }
 
+export function viewBringing(tick: number, inView: View | null, ticksPerBar: number): View | null {
+  const shows = inView !== null && tick >= inView.startTick && tick < inView.endTick;
+  return shows ? null : viewFromBarLineBefore(tick, inView, ticksPerBar);
+}
+
 export function fitted(limits: ViewLimits): View {
   return { startTick: 0, endTick: limits.lengthTicks };
 }

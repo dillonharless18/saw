@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { noteKey, type ClipId, type ClipView, type DuplicateClip, type EditCommand, type LiveNoteView, type LoopClip, type MoveClip, type NoteRef, type NoteView, type PadView, type ProjectView, type ResizeClip } from "../bridge";
+import { noteKey, sameNote, type ClipId, type ClipView, type DuplicateClip, type EditCommand, type LiveNoteView, type LoopClip, type MoveClip, type NoteRef, type NoteView, type PadView, type ProjectView, type ResizeClip } from "../bridge";
 import type { LaneSetting } from "../automationLane";
 import { AudioLane } from "./AudioLane";
 import { AutomationLanes } from "./AutomationLanes";
@@ -55,8 +55,6 @@ const NO_PEAKS: PeaksOf = async () => null;
 const NO_LANES: readonly LaneSetting[] = [];
 const LEAVE_LANES = () => {};
 const NO_LYRIC_EDITING = () => {};
-
-const sameRef = (a: NoteRef) => (b: NoteRef) => a.clipId === b.clipId && a.noteId === b.noteId;
 
 export { WHEEL_ZOOM_RATE } from "./view";
 
@@ -335,7 +333,7 @@ export function PianoRoll({
     if (hit) onOpenLyric(hit.note);
   }
 
-  const lyricNote = lyricOf && !pads ? (project.notes.find(sameRef(lyricOf)) ?? null) : null;
+  const lyricNote = lyricOf && !pads ? (project.notes.find((note) => sameNote(note, lyricOf)) ?? null) : null;
 
   function lyricBox() {
     if (!lyricNote || !vp) return null;

@@ -81,6 +81,14 @@ mod on_a_mac {
         Ok(Some(typed_while_the_window_is_open()))
     }
 
+    fn picked_in_the_window(plugin: &AudioUnitPlugin, after: &Look) -> Result<Option<Look>, String> {
+        eprintln!("Now pick a different sound in the window (another instrument or preset), then press Enter here. To skip this, just press Enter.");
+        let _picked = typed_while_the_window_is_open();
+        settle(plugin);
+        let other = look(plugin).map_err(|refused| refused.to_string())?;
+        Ok((other.state != after.state).then_some(other))
+    }
+
     fn swept(plugin: &mut dyn Plugin, control: &Parameter) -> Result<(), String> {
         for _ in 0..SWEEPS {
             for value in sweep(control, SWEEP_STEPS) {
@@ -111,10 +119,16 @@ mod on_a_mac {
         }
     }
 
-    fn written(found: &Found, before: &Look, after: &Look) -> Result<Written, String> {
+    fn into_another_sound(scratch: &mut AudioUnitPlugin, other_sound: Option<&Look>) -> Result<String, String> {
+        let Some(other) = other_sound else { return Ok(another_sound(scratch)) };
+        scratch.set_state(&other.state).map_err(|refused| format!("it would not take the other sound's state: {refused}"))?;
+        Ok("the other sound you picked in the window".to_string())
+    }
+
+    fn written(found: &Found, before: &Look, after: &Look, other_sound: Option<&Look>) -> Result<Written, String> {
         let mut scratch = loaded(found)?;
         settle(&scratch);
-        let into = another_sound(&mut scratch);
+        let into = into_another_sound(&mut scratch, other_sound)?;
         settle(&scratch);
         let base = look(&scratch).map_err(|refused| refused.to_string())?;
         let placed = transplanted(&base.state, &before.state, &after.state).map_err(|unplaced| unplaced.to_string())?;
@@ -136,10 +150,11 @@ mod on_a_mac {
         settle(&plugin);
         let after = look(&plugin).map_err(|refused| refused.to_string())?;
         let swept = seen_swept(&mut plugin, &before, &after)?;
+        let other_sound = picked_in_the_window(&plugin, &after)?;
         eprintln!("Now trying the assigned state on two scratch copies, with no window. This takes about 20 seconds.");
         let reloaded = reloaded(found, &after.state);
-        let written = written(found, &before, &after);
-        Ok(report(&Findings { found: found.clone(), typed, before, after, reloaded, written, swept }))
+        let written = written(found, &before, &after, other_sound.as_ref());
+        Ok(report(&Findings { found: found.clone(), typed, before, after, reloaded, written, swept, other_sound }))
     }
 
     pub fn main() -> ExitCode {

@@ -146,6 +146,7 @@ pub struct Findings {
     pub reloaded: Result<Reloaded, String>,
     pub written: Result<Written, String>,
     pub swept: Option<String>,
+    pub other_sound: Option<Look>,
 }
 
 fn renamed_lines(text: &mut String, renamed: &[Renamed]) {
@@ -201,7 +202,7 @@ fn changed_section(text: &mut String, findings: &Findings) {
 }
 
 fn reloaded_section(text: &mut String, findings: &Findings) {
-    text.push_str("\n2. A fresh copy loaded with the assigned state\n");
+    text.push_str("\n4. A fresh copy loaded with the assigned state\n");
     match &findings.reloaded {
         Ok(reloaded) => {
             renamed_lines_as(text, "Already renamed as it loads, before it is given the state", &slots_renamed(&findings.before.parameters, &reloaded.as_loaded));
@@ -214,7 +215,7 @@ fn reloaded_section(text: &mut String, findings: &Findings) {
 }
 
 fn written_section(text: &mut String, findings: &Findings) {
-    text.push_str("\n3. SAW writes the assignment into another state\n");
+    text.push_str("\n5. SAW writes the assignment into another state\n");
     match &findings.written {
         Ok(written) => {
             let _writing_to_a_string_cannot_fail = writeln!(
@@ -231,7 +232,7 @@ fn written_section(text: &mut String, findings: &Findings) {
 }
 
 fn swept_section(text: &mut String, findings: &Findings) {
-    text.push_str("\n4. Setting the assigned control from SAW, announced\n");
+    text.push_str("\n2. Setting the assigned control from SAW, announced\n");
     let renamed = slots_renamed(&findings.before.parameters, &findings.after.parameters);
     let _writing_to_a_string_cannot_fail = match (&findings.swept, renamed.is_empty()) {
         (_, true) => writeln!(text, "  not tried: no control was renamed"),
@@ -240,12 +241,33 @@ fn swept_section(text: &mut String, findings: &Findings) {
     };
 }
 
+fn still_assigned(findings: &Findings, other: &Look) -> usize {
+    let assigned = slots_renamed(&findings.before.parameters, &findings.after.parameters);
+    let kept = slots_renamed(&findings.before.parameters, &other.parameters);
+    assigned.iter().filter(|renamed| kept.contains(renamed)).count()
+}
+
+fn other_sound_section(text: &mut String, findings: &Findings) {
+    text.push_str("\n3. After you picked another sound in the window\n");
+    let _writing_to_a_string_cannot_fail = match &findings.other_sound {
+        None => writeln!(text, "  not tried: no other sound was picked"),
+        Some(other) => writeln!(
+            text,
+            "  Saved state changed: {}\n  Still assigned: {} of {}",
+            yes_or_no(other.state != findings.after.state),
+            still_assigned(findings, other),
+            slots_renamed(&findings.before.parameters, &findings.after.parameters).len()
+        ),
+    };
+}
+
 pub fn report(findings: &Findings) -> String {
     let found = &findings.found;
     let mut text = format!("{} by {} ({}), {}\n\n", found.name, found.maker, found.id, kind_words(found.kind));
     changed_section(&mut text, findings);
+    swept_section(&mut text, findings);
+    other_sound_section(&mut text, findings);
     reloaded_section(&mut text, findings);
     written_section(&mut text, findings);
-    swept_section(&mut text, findings);
     text
 }

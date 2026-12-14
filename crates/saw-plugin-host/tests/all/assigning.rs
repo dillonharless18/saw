@@ -139,6 +139,7 @@ fn findings() -> Findings {
         reloaded: Ok(Reloaded { as_loaded: vec![slot(1, "Parameter 1"), slot(2, "Parameter 2")], with_state: vec![slot(1, "Parameter 1"), slot(2, "Part 1/Cutoff")] }),
         written: Ok(Written { into: "factory preset 3  Warm Pad".to_string(), context: 6, went: 0, came: 17, renamed: vec![renamed(2, "Parameter 2", "Part 1/Cutoff")] }),
         swept: Some("yes".to_string()),
+        other_sound: Some(look(b"<sound>Warm Pad</sound><slots><slot id=2/></slots>", vec![slot(1, "Parameter 1"), slot(2, "Parameter 2")])),
     }
 }
 
@@ -154,13 +155,15 @@ fn the_report_says_whether_the_assignment_is_kept_reloads_can_be_written_and_mov
         "Controls renamed: 1",
         "2: \"Parameter 2\" -> \"Part 1/Cutoff\" (says what it does: yes)",
         "The name you typed, \"Cutoff\", is in the saved state: yes; names a control: yes",
-        "2. A fresh copy loaded with the assigned state",
+        "3. After you picked another sound in the window",
+        "Still assigned: 0 of 1",
+        "4. A fresh copy loaded with the assigned state",
         "Already renamed as it loads, before it is given the state: 0",
         "Renamed once it is given the assigned state: 1",
-        "3. SAW writes the assignment into another state",
+        "5. SAW writes the assignment into another state",
         "Into: factory preset 3  Warm Pad",
         "Placed by 6 bytes of context each side: 0 bytes replaced by 17",
-        "4. Setting the assigned control from SAW, announced",
+        "2. Setting the assigned control from SAW, announced",
         "The window followed: yes",
     ] {
         assert!(text.contains(expected), "{expected:?} not in:\n{text}");
@@ -173,6 +176,7 @@ fn the_report_says_plainly_when_nothing_was_renamed_or_the_assignment_could_not_
         reloaded: Err("it would not take the state".to_string()),
         written: Err(Unplaced::NotFound.to_string()),
         swept: None,
+        other_sound: None,
         after: look(b"<slots><slot id=2/></slots>", vec![slot(1, "Parameter 1"), slot(2, "Parameter 2")]),
         ..findings()
     });
@@ -182,6 +186,7 @@ fn the_report_says_plainly_when_nothing_was_renamed_or_the_assignment_could_not_
         "refused: it would not take the state",
         "not placed: the bytes around the change are not in that state",
         "not tried: no control was renamed",
+        "not tried: no other sound was picked",
     ] {
         assert!(text.contains(expected), "{expected:?} not in:\n{text}");
     }

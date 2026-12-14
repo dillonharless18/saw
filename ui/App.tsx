@@ -1143,18 +1143,20 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     const look = JSON.parse(trackMenu) as TrackMenuLook;
     bridge.showTrackMenu(look).catch((why: unknown) => console.error(`The Track menu could not be updated: ${messageOf(why)}`));
   }, [bridge, trackMenu]);
-  const doTrackMenuAction = useRef((_: TrackMenuAction) => {});
-  doTrackMenuAction.current = (action) => {
-    if (action.type === "addTrack") addTrack(action.sound);
-    if (action.type === "duplicateTrack") duplicateTrack(action.trackId);
-    if (action.type === "deleteTrack") deleteTrack(action.trackId);
-    if (action.type === "trackSetting") void setTrackSetting(action.trackId, action.setting);
+  const doTrackMenuAction = useRef(async (_: TrackMenuAction | null) => {});
+  doTrackMenuAction.current = async (action) => {
+    if (action?.type === "addTrack") addTrack(action.sound);
+    if (action?.type === "duplicateTrack") duplicateTrack(action.trackId);
+    if (action?.type === "deleteTrack") deleteTrack(action.trackId);
+    if (action?.type === "trackSetting") await setTrackSetting(action.trackId, action.setting);
   };
   useEffect(
     () =>
       bridge.onTrackMenuChosen((choice) => {
-        const action = trackMenuAction(choice, latest.current.whole, latest.current.shownTrack);
-        if (action) doTrackMenuAction.current(action);
+        const tickedAsTheTrackHasIt = () => bridge.showTrackMenu(trackMenuLook(latest.current.whole, latest.current.shownTrack));
+        const done = doTrackMenuAction.current(trackMenuAction(choice, latest.current.whole, latest.current.shownTrack));
+        if (choice.type === "shownOnOthers" || choice.type === "showsOthers")
+          void done.then(tickedAsTheTrackHasIt).catch((why: unknown) => console.error(`The Track menu could not be ticked: ${messageOf(why)}`));
       }),
     [bridge],
   );

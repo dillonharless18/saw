@@ -33,9 +33,9 @@ export type TrackMenuAction =
   | { type: "deleteTrack"; trackId: TrackId }
   | { type: "trackSetting"; trackId: TrackId; setting: TrackSetting };
 
-export const AUDIO_TRACK: MenuSound = { id: AUDIO, name: "Audio" };
+const AUDIO_TRACK: MenuSound = { id: AUDIO, name: "Audio" };
 
-const soundsToAdd = (whole: ProjectView | null): MenuSound[] => [...(whole?.sounds ?? []).map(({ id, name }) => ({ id, name })), AUDIO_TRACK];
+export const soundsToAdd = (sounds: readonly MenuSound[]): MenuSound[] => [...sounds.map(({ id, name }) => ({ id, name })), AUDIO_TRACK];
 
 const selectedOf = (whole: ProjectView | null, shownTrack: TrackId | null): TrackView | null =>
   whole?.tracks.find((track) => track.id === shownTrack) ?? null;
@@ -55,7 +55,7 @@ const checkOf = (which: Switch, selected: TrackView | null, whole: ProjectView |
 export function trackMenuLook(whole: ProjectView | null, shownTrack: TrackId | null): TrackMenuLook {
   const selected = selectedOf(whole, shownTrack);
   return {
-    sounds: soundsToAdd(whole),
+    sounds: soundsToAdd(whole?.sounds ?? []),
     duplicate: selected !== null,
     delete: selected !== null && hasSeveral(whole),
     shownOnOthers: checkOf("shownOnOthers", selected, whole),
@@ -66,8 +66,8 @@ export function trackMenuLook(whole: ProjectView | null, shownTrack: TrackId | n
 export function trackMenuAction(choice: TrackMenuChoice, whole: ProjectView | null, shownTrack: TrackId | null): TrackMenuAction | null {
   if (choice.type === "newTrack") return { type: "addTrack", sound: choice.sound };
   const selected = selectedOf(whole, shownTrack);
-  const look = trackMenuLook(whole, shownTrack);
   if (selected === null) return null;
+  const look = trackMenuLook(whole, shownTrack);
   if (choice.type === "duplicate") return { type: "duplicateTrack", trackId: selected.id };
   if (choice.type === "delete") return look.delete ? { type: "deleteTrack", trackId: selected.id } : null;
   return look[choice.type].enabled ? { type: "trackSetting", trackId: selected.id, setting: { type: choice.type, on: !selected[choice.type] } } : null;

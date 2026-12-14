@@ -87,6 +87,18 @@ describe("the Track menu in the menu bar", () => {
     await waitFor(() => expect(bridge.trackMenuLooks.at(-1)).toMatchObject({ shownOnOthers: { ticked: true }, showsOthers: { ticked: false } }));
   });
 
+  it("sends the switch's tick back as the track has it when the change is refused, since the menu ticked it on the click", async () => {
+    const { bridge, user } = await renderApp();
+    await user.click(within(trackList()).getByRole("button", { name: "Bass" }));
+    bridge.refuseTrackSetting = "the track is busy";
+    const looksBefore = bridge.trackMenuLooks.length;
+
+    await choose(bridge, { type: "shownOnOthers" });
+
+    await waitFor(() => expect(bridge.trackMenuLooks.length).toBe(looksBefore + 1));
+    expect(bridge.trackMenuLooks.at(-1)).toMatchObject({ shownOnOthers: { ticked: false } });
+  });
+
   it("does nothing for the items greyed out with one track", async () => {
     const { bridge } = await renderApp(project);
     expect(bridge.trackMenuLooks.at(-1)).toMatchObject({ duplicate: true, delete: false, shownOnOthers: { enabled: false }, showsOthers: { enabled: false } });
@@ -96,5 +108,6 @@ describe("the Track menu in the menu bar", () => {
 
     expect(bridge.commands).toEqual([]);
     expect(bridge.trackSettingCalls).toEqual([]);
+    await waitFor(() => expect(bridge.trackMenuLooks.at(-1)).toMatchObject({ shownOnOthers: { ticked: true, enabled: false } }));
   });
 });

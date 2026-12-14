@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
+use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Wry};
 
 use crate::menus::{self, VIEW_MENU_POSITION_AFTER_EDIT, VIEW_MENU_TITLE};
@@ -113,19 +113,18 @@ fn items_of(app: &AppHandle, look: Option<&Look>) -> tauri::Result<MenuItems> {
     entries(look).iter().map(|entry| built(app, entry)).collect()
 }
 
-fn after_view(menu: &Menu<Wry>) -> tauri::Result<usize> {
-    let is_view = |item: &MenuItemKind<Wry>| matches!(item, MenuItemKind::Submenu(submenu) if submenu.text().is_ok_and(|text| text == VIEW_MENU_TITLE));
-    Ok(menu.items()?.iter().position(is_view).map_or(VIEW_MENU_POSITION_AFTER_EDIT, |view| view + 1))
-}
-
 pub(crate) fn add_track_menu(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
     let items = items_of(app, None)?;
     let track = Submenu::with_id_and_items(app, MENU_ID, MENU_TITLE, true, &as_refs(&items))?;
-    menu.insert(&track, after_view(menu)?)
+    menu.insert(&track, menus::position_after(menu, VIEW_MENU_TITLE, VIEW_MENU_POSITION_AFTER_EDIT + 1)?)
+}
+
+fn track_menu(app: &AppHandle) -> Result<Submenu<Wry>, String> {
+    menus::submenu_titled(&app.menu().ok_or("the app has no menu")?, MENU_TITLE).map_err(|error| error.to_string())?.ok_or_else(|| "the menu is not there".to_string())
 }
 
 fn shown_as(app: &AppHandle, look: &Look) -> Result<(), String> {
-    let track = menus::submenu_titled(&app.menu().ok_or("the app has no menu")?, MENU_TITLE).map_err(|error| error.to_string())?.ok_or("the menu is not there")?;
+    let track = track_menu(app)?;
     let fresh = items_of(app, Some(look)).map_err(|error| error.to_string())?;
     while track.remove_at(0).map_err(|error| error.to_string())?.is_some() {}
     track.append_items(&as_refs(&fresh)).map_err(|error| error.to_string())
@@ -136,9 +135,27 @@ pub(crate) fn show_track_menu(app: AppHandle, look: Look) -> Result<(), String> 
     shown_as(&app, &look)
 }
 
+fn switch_id(choice: &TrackChoice<'_>) -> Option<&'static str> {
+    match choice {
+        TrackChoice::ShownOnOthers => Some(SHOWN_ON_OTHERS_ID),
+        TrackChoice::ShowsOthers => Some(SHOWS_OTHERS_ID),
+        TrackChoice::NewTrack { .. } | TrackChoice::Duplicate | TrackChoice::Delete => None,
+    }
+}
+
+fn ticked_back(app: &AppHandle, id: &str) -> Result<(), String> {
+    let item = track_menu(app)?.get(id).and_then(|item| item.as_check_menuitem().cloned()).ok_or("the switch is not there")?;
+    let ticked = item.is_checked().map_err(|error| error.to_string())?;
+    item.set_checked(!ticked).map_err(|error| error.to_string())
+}
+
 pub(crate) fn track_chosen(app: &AppHandle, choice: TrackChoice<'_>) {
+    let switch = switch_id(&choice);
     if let Err(error) = app.emit(TRACK_MENU_CHOSEN, choice) {
         eprintln!("warning: the {MENU_TITLE} menu's choice did not reach the window: {error}");
+        if let Some(Err(error)) = switch.map(|id| ticked_back(app, id)) {
+            eprintln!("warning: the {MENU_TITLE} menu's switch could not be ticked back: {error}");
+        }
     }
 }
 
@@ -207,6 +224,13 @@ mod tests {
         assert_eq!(track_choice_by(SHOWS_OTHERS_ID), Some(TrackChoice::ShowsOthers));
         assert_eq!(track_choice_by(MENU_ID), None);
         assert_eq!(track_choice_by("layoutDelete:Mix"), None);
+    }
+
+    #[test]
+    fn only_the_switches_are_ticked_back_when_the_window_does_not_hear_them() {
+        assert_eq!(switch_id(&TrackChoice::ShownOnOthers), Some(SHOWN_ON_OTHERS_ID));
+        assert_eq!(switch_id(&TrackChoice::ShowsOthers), Some(SHOWS_OTHERS_ID));
+        assert_eq!([TrackChoice::NewTrack { sound: "bass" }, TrackChoice::Duplicate, TrackChoice::Delete].map(|choice| switch_id(&choice)), [None, None, None]);
     }
 
     #[test]

@@ -1,3 +1,4 @@
+mod controllers;
 mod probing;
 
 use std::collections::BTreeMap;
@@ -9,6 +10,7 @@ use crate::plugin::{Frame, ON_OR_OFF, Parameter};
 use crate::sounds::{kind_words, yes_or_no};
 use crate::which_sound::another_value;
 
+pub use controllers::{CONTROLLERS_PROBED, ControllerTried, controllers_report, probe_controllers};
 pub use probing::{Setter, Settle, probe, test_sound};
 
 pub const CONTROLS_TRIED: usize = 4;

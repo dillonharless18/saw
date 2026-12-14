@@ -7,7 +7,7 @@ mod on_a_mac {
     use std::time::{Duration, Instant};
 
     use saw_plugin_host::audio_unit::{self, AudioUnitPlugin};
-    use saw_plugin_host::controls::{Findings, named_for_claude, probe, report, sweep, worth_trying};
+    use saw_plugin_host::controls::{CONTROLLERS_PROBED, Findings, controllers_report, named_for_claude, probe, probe_controllers, report, sweep, worth_trying};
     use saw_plugin_host::sounds::chosen;
     use saw_plugin_host::which_sound::another_value;
     use saw_plugin_host::{Found, Parameter, Plugin, Probed, Refused, Setup, app};
@@ -20,23 +20,26 @@ mod on_a_mac {
     const SWEEPS: u32 = 3;
     const ALL: &str = "--all";
     const WINDOW: &str = "--window";
-    const USAGE: &str = "usage: cargo run -p saw-plugin-host --example plugin_controls -- [--all] [--window \"<control name>\"] \"<plugin name or id>\"";
+    const CC: &str = "--cc";
+    const USAGE: &str = "usage: cargo run -p saw-plugin-host --example plugin_controls -- [--all] [--cc] [--window \"<control name>\"] \"<plugin name or id>\"";
 
     struct Asked {
         plugin: String,
         all_listed: bool,
+        controllers: bool,
         watched: Option<String>,
     }
 
     fn asked_of(mut words: Vec<String>) -> Option<Asked> {
         let all_listed = words.iter().any(|word| word == ALL);
-        words.retain(|word| word != ALL);
+        let controllers = words.iter().any(|word| word == CC);
+        words.retain(|word| word != ALL && word != CC);
         let watched = words.iter().position(|word| word == WINDOW).map(|at| {
             words.remove(at);
             if at < words.len() { words.remove(at) } else { String::new() }
         });
         let plugin = words.join(" ");
-        (!plugin.trim().is_empty() && watched.as_ref().is_none_or(|name| !name.is_empty())).then_some(Asked { plugin, all_listed, watched })
+        (!plugin.trim().is_empty() && watched.as_ref().is_none_or(|name| !name.is_empty())).then_some(Asked { plugin, all_listed, controllers, watched })
     }
 
     fn name_in_its_format(id: &str) -> &str {
@@ -74,6 +77,24 @@ mod on_a_mac {
         let announced = probe(&mut plugin, &from, &tried, &mut announced, &mut settle);
         let unannounced = probe(&mut plugin, &from, &tried[..tried.len().min(1)], &mut unannounced, &mut settle);
         Ok(report(&Findings { found: found.clone(), parameters, announced, unannounced, all_listed }))
+    }
+
+    fn reported_controllers(found: &Found) -> Result<String, String> {
+        let mut plugin = AudioUnitPlugin::load(name_in_its_format(&found.id), SETUP).map_err(|refused| refused.to_string())?;
+        settle(&plugin);
+        let from = plugin.state().map_err(|refused| refused.to_string())?;
+        let settles = 2 * CONTROLLERS_PROBED.len() + 1;
+        eprintln!("Sending CC {} to {}, one at a time; this takes about {} seconds or more.", CONTROLLERS_PROBED.start(), CONTROLLERS_PROBED.end(), (SETTLED_FOR * u32::try_from(settles).unwrap_or(u32::MAX)).as_secs());
+        let tried = probe_controllers(&mut plugin, &from, CONTROLLERS_PROBED, &mut settle).map_err(|refused| format!("it would not take its own state back: {refused}"))?;
+        Ok(controllers_report(found, &tried))
+    }
+
+    fn asked_for(found: &Found, asked: &Asked) -> Result<String, String> {
+        match (&asked.watched, asked.controllers) {
+            (Some(name), _) => watched(found, name),
+            (None, true) => reported_controllers(found),
+            (None, false) => reported(found, asked.all_listed),
+        }
     }
 
     fn the_control(parameters: &[Parameter], name: &str) -> Result<Parameter, String> {
@@ -140,7 +161,7 @@ mod on_a_mac {
                 eprintln!("no installed instrument or effect is named {:?}", asked.plugin);
                 ExitCode::FAILURE
             }
-            [found] => match asked.watched.as_deref().map_or_else(|| reported(found, asked.all_listed), |name| watched(found, name)) {
+            [found] => match asked_for(found, &asked) {
                 Ok(text) => {
                     print!("{text}");
                     ExitCode::SUCCESS

@@ -9,7 +9,19 @@ pub enum KeyEvent {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MidiEvent {
     Key(KeyEvent),
-    SustainPedal(Pedal),
+    Control(Control),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Control {
+    pub controller: u8,
+    pub value: u8,
+}
+
+impl Control {
+    pub fn pedal(self) -> Option<Pedal> {
+        (self.controller == SUSTAIN_PEDAL).then(|| Pedal::at(self.value))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,7 +69,7 @@ const CHANNEL_BITS: u8 = 0x0F;
 const NOTE_OFF: u8 = 0x80;
 const NOTE_ON: u8 = 0x90;
 const CONTROLLER: u8 = 0xB0;
-const SUSTAIN_PEDAL: u8 = 64;
+pub(crate) const SUSTAIN_PEDAL: u8 = 64;
 const PEDAL_DOWN_FROM: u8 = 64;
 const FIRST_REAL_TIME: u8 = 0xF8;
 const SYSTEM_RESET: u8 = 0xFF;
@@ -87,13 +99,11 @@ impl Reading {
             Reading::Note { kind, pitch: None } => (Reading::Note { kind, pitch: Some(data) }, None),
             Reading::Note { kind, pitch: Some(pitch) } => (Reading::Note { kind, pitch: None }, Some(MidiEvent::Key(kind.event(pitch, data)))),
             Reading::Controller { number: None } => (Reading::Controller { number: Some(data) }, None),
-            Reading::Controller { number: Some(number) } => (Reading::Controller { number: None }, controller_event(number, data)),
+            Reading::Controller { number: Some(controller) } => {
+                (Reading::Controller { number: None }, Some(MidiEvent::Control(Control { controller, value: data })))
+            }
         }
     }
-}
-
-fn controller_event(number: u8, value: u8) -> Option<MidiEvent> {
-    (number == SUSTAIN_PEDAL).then(|| MidiEvent::SustainPedal(Pedal::at(value)))
 }
 
 impl NoteKind {

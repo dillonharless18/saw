@@ -13,15 +13,15 @@ use crate::pan::{Pan, PanLaw};
 use crate::stereo::Stereo;
 use crate::{AudioProcessor, EngineHandle, Instrument, LiveKeys, NoteEvent, SinePerNote, create_engine};
 
-const TWO_BARS: u64 = 8 * BEAT;
+pub(super) const TWO_BARS: u64 = 8 * BEAT;
 const FRAMES_A_BEAT: usize = SAMPLE_RATE as usize / 2;
 const A_SECOND: usize = SAMPLE_RATE as usize;
 const TOWARDS_THE_RIGHT: f32 = 0.5;
 const AFTER_THE_FADE_OUT: usize = SAMPLE_RATE as usize / 10;
 const BLOCK_FRAMES: usize = 512;
-const A_FEW_FRAMES: usize = 100;
+pub(super) const A_FEW_FRAMES: usize = 100;
 
-fn project_playing(notes: Vec<Note>, loop_end: u64) -> (Project, TrackId) {
+pub(super) fn project_playing(notes: Vec<Note>, loop_end: u64) -> (Project, TrackId) {
     let mut p = Project::new(120.0, TimeSignature::new(4, 4));
     p.set_loop(0, loop_end);
     let clip = p.add_clip(Clip::midi(TWO_BARS, notes));
@@ -31,13 +31,13 @@ fn project_playing(notes: Vec<Note>, loop_end: u64) -> (Project, TrackId) {
 }
 
 #[derive(Clone, Default)]
-struct WhatItHeard {
+pub(super) struct WhatItHeard {
     events: Arc<Mutex<Vec<NoteEvent>>>,
     sounding: Arc<AtomicUsize>,
 }
 
 impl WhatItHeard {
-    fn events(&self) -> Vec<NoteEvent> {
+    pub(super) fn events(&self) -> Vec<NoteEvent> {
         self.events.lock().unwrap().clone()
     }
 
@@ -106,7 +106,7 @@ fn sines_alone(events: &[NoteEvent], count: usize) -> Vec<Stereo> {
     out
 }
 
-fn strip(frames: &[Frame]) -> impl Iterator<Item = Stereo> + '_ {
+pub(super) fn strip(frames: &[Frame]) -> impl Iterator<Item = Stereo> + '_ {
     frames.iter().map(|frame| frame.strips[FIRST])
 }
 
@@ -341,7 +341,12 @@ impl<I: Instrument> Instrument for Reporting<I> {
     }
 }
 
-fn stopped_and_played_through_what_hears(p: &Project, track: TrackId) -> (EngineHandle, AudioProcessor, WhatItHeard, LiveKeys) {
+pub(super) fn overhearing() -> (Box<dyn Instrument>, WhatItHeard) {
+    let heard = WhatItHeard::default();
+    (Box::new(Overheard { sines: SinePerNote::new(SAMPLE_RATE), heard: heard.clone() }), heard)
+}
+
+pub(super) fn stopped_and_played_through_what_hears(p: &Project, track: TrackId) -> (EngineHandle, AudioProcessor, WhatItHeard, LiveKeys) {
     let heard = WhatItHeard::default();
     let overheard = Overheard { sines: SinePerNote::new(SAMPLE_RATE), heard: heard.clone() };
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);

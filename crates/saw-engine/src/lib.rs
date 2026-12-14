@@ -54,6 +54,8 @@ mod when_heard;
 #[path = "../tests/counting/mod.rs"]
 mod counting;
 #[cfg(test)]
+mod a_plugin_hears_the_controllers;
+#[cfg(test)]
 mod a_track_played_through_an_instrument;
 #[cfg(test)]
 mod counting_in_a_bar;
@@ -82,11 +84,11 @@ pub use effect::{Effect, HeardLater, ScaledAndRaised};
 pub use heartbeat::STALLED_AFTER;
 pub use hum::{Heard, SungNote, hear, hear_analysed_at, hear_latest};
 pub use instrument::{Instrument, MOST_FRAMES_A_BLOCK, NoteEvent, SinePerNote};
-pub use keyboard::{FakeKeyboard, InputId, KeptOpen, KeyboardInput, Keyboards, KeysHeard, KeysRouted, KeysShowing, Listed, MidiInputs, Port, play_keys};
+pub use keyboard::{FakeKeyboard, InputId, KeptOpen, KeyboardInput, Keyboards, KeysHeard, KeysRouted, KeysShowing, Listed, LiveEvent, MidiInputs, Port, play_keys};
 pub use live::LiveKeys;
 pub use meters::TrackLevel;
 pub use mic::DefaultMic;
-pub use midi::{KeyEvent, MidiEvent, MidiReader, Pedal};
+pub use midi::{Control, KeyEvent, MidiEvent, MidiReader, Pedal};
 pub use offline::{
     PlayingThrough, RENDER_SAMPLE_RATE, Render, most_frames_a_stem_runs, render_offline, render_reverb_stem, render_reverb_stem_into, render_reverb_stem_playing_through_into, render_stem,
     render_stem_into, render_stem_playing_through_into, render_stems, render_to_the_end, render_to_the_end_through,
@@ -1188,6 +1190,11 @@ impl AudioProcessor {
         match key {
             LiveKey::Key { track, event: KeyEvent::Down { pitch, velocity } } => self.live_key_down(track, pitch, velocity),
             LiveKey::Key { track, event: KeyEvent::Up { pitch } } => self.live_key_up(track, pitch),
+            LiveKey::Control { track, control } => {
+                if let Some(through) = self.played_through(track) {
+                    through.live_control(control);
+                }
+            }
             LiveKey::AllUp => {
                 self.live.all_up();
                 self.instruments.iter_mut().for_each(PlayedThrough::let_go_of_every_live_note);

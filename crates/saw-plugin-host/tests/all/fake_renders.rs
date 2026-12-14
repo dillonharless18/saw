@@ -1,11 +1,13 @@
 use std::time::Instant;
 
 use saw_plugin_host::fake::{DELAYED_BY_FRAMES, LATE_FIRST_RENDER_TAKES};
-use saw_plugin_host::{BlockTooLong, Frame, Reply, Request};
+use saw_plugin_host::{BlockTooLong, Frame, NoteAt, NoteEvent, Reply, Request};
 
 use crate::common::{A4, BLOCK, FAKE_TONE, MOST_FRAMES_A_BLOCK, SAMPLE_RATE, first_sounding, host_with_the_fake, loaded, off, on, rendered};
 
 const C5: u8 = 72;
+const CHANNEL_VOLUME: u8 = 7;
+const MOD_WHEEL: u8 = 1;
 
 #[test]
 fn a_note_sounds_from_the_frame_it_is_due_and_not_before() {
@@ -13,6 +15,28 @@ fn a_note_sounds_from_the_frame_it_is_due_and_not_before() {
     let block = rendered(&mut host, &[on(100, A4)]);
     assert!(block[..100].iter().all(|frame| *frame == Frame::SILENCE));
     assert_eq!(first_sounding(&block[100..]), Some(1), "a sine starts at zero phase, so it is heard a frame after its start");
+}
+
+fn channel_volume(frame: u32, value: u8) -> NoteAt {
+    NoteAt { frame, event: NoteEvent::Control { controller: CHANNEL_VOLUME, value } }
+}
+
+#[test]
+fn channel_volume_sets_the_tones_level_from_its_frame_and_is_kept_in_its_state() {
+    let mut host = loaded(FAKE_TONE);
+    let full = rendered(&mut loaded(FAKE_TONE), &[on(0, A4)]);
+    let block = rendered(&mut host, &[on(0, A4), channel_volume(200, 0)]);
+    assert_eq!(block[..200], full[..200]);
+    assert!(block[200..].iter().all(|frame| *frame == Frame::SILENCE));
+    assert_eq!(host.answer(Request::GetState), Reply::State { state: 0f32.to_le_bytes().to_vec() });
+}
+
+#[test]
+fn a_control_the_tone_does_not_use_changes_nothing() {
+    let mut host = loaded(FAKE_TONE);
+    let full = rendered(&mut loaded(FAKE_TONE), &[on(0, A4)]);
+    let block = rendered(&mut host, &[on(0, A4), NoteAt { frame: 0, event: NoteEvent::Control { controller: MOD_WHEEL, value: 0 } }]);
+    assert_eq!(block, full);
 }
 
 #[test]

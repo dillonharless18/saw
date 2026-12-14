@@ -2,17 +2,20 @@ use std::f32::consts::TAU;
 
 use crate::SequenceNote;
 use crate::cycle::Cycle;
+use crate::midi::{Control, Pedal, SUSTAIN_PEDAL};
 use crate::route::Route;
 use crate::stereo::Stereo;
 use crate::synth::NoteKey;
 
 pub const MOST_FRAMES_A_BLOCK: usize = 512;
+const PEDAL_LET_GO: Control = Control { controller: SUSTAIN_PEDAL, value: 0 };
 const PITCHES: usize = 128;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoteEvent {
     On { pitch: u8, velocity: u8 },
     Off { pitch: u8 },
+    Control { controller: u8, value: u8 },
 }
 
 pub trait Instrument: Send {
@@ -78,6 +81,7 @@ impl Instrument for SinePerNote {
                     *held = None;
                 }
             }
+            NoteEvent::Control { .. } => {}
         }
     }
 
@@ -117,6 +121,7 @@ pub struct PlayedThrough {
     next_note: usize,
     held: [Option<HeldNote>; PITCHES],
     live: [bool; PITCHES],
+    pedal_down: bool,
     rendered: [Stereo; MOST_FRAMES_A_BLOCK],
     run: usize,
     next: usize,
@@ -133,6 +138,7 @@ impl PlayedThrough {
             next_note: 0,
             held: [None; PITCHES],
             live: [false; PITCHES],
+            pedal_down: false,
             rendered: [Stereo::SILENCE; MOST_FRAMES_A_BLOCK],
             run: 0,
             next: 0,
@@ -186,11 +192,21 @@ impl PlayedThrough {
         }
     }
 
+    pub fn live_control(&mut self, control: Control) {
+        if let Some(pedal) = control.pedal() {
+            self.pedal_down = pedal == Pedal::Down;
+        }
+        self.instrument.hear(NoteEvent::Control { controller: control.controller, value: control.value });
+    }
+
     pub fn let_go_of_every_live_note(&mut self) {
         for (pitch, live) in (0u8..).zip(self.live.iter_mut()) {
             if std::mem::replace(live, false) {
                 self.instrument.hear(NoteEvent::Off { pitch });
             }
+        }
+        if self.pedal_down {
+            self.live_control(PEDAL_LET_GO);
         }
     }
 

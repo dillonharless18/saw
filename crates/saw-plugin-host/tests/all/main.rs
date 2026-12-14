@@ -2,6 +2,7 @@ mod common;
 
 mod allocation;
 mod assigning;
+mod controllers;
 mod controls;
 mod deadline;
 #[cfg(target_os = "macos")]

@@ -3,7 +3,7 @@ use saw_core::TrackId;
 
 use crate::drums::DrumKit;
 use crate::gains::Gains;
-use crate::midi::KeyEvent;
+use crate::midi::{Control, KeyEvent};
 use crate::route::Route;
 use crate::stereo::Stereo;
 use crate::synth::{CHORD_VOICES, NoteKey, Synth, Voicing};
@@ -16,6 +16,7 @@ const NO_PLAYHEAD: u64 = 0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LiveKey {
     Key { track: u32, event: KeyEvent },
+    Control { track: u32, control: Control },
     AllUp,
 }
 
@@ -24,6 +25,10 @@ pub struct LiveKeys(Producer<LiveKey>);
 impl LiveKeys {
     pub fn key(&mut self, track: TrackId, event: KeyEvent) {
         self.send(LiveKey::Key { track: track.0, event });
+    }
+
+    pub fn control(&mut self, track: TrackId, control: Control) {
+        self.send(LiveKey::Control { track: track.0, control });
     }
 
     pub fn all_keys_up(&mut self) {

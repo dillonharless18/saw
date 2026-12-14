@@ -3,6 +3,7 @@ use crate::plugin::{Frame, NoteEvent, Refused};
 const PART_SEPARATOR: char = ':';
 const NOTE_ON: u32 = 0x90;
 const NOTE_OFF: u32 = 0x80;
+const CONTROL_CHANGE: u32 = 0xb0;
 const PROGRAM_CHANGE: u32 = 0xc0;
 const NO_SECOND_DATA_BYTE: u32 = 0;
 const RELEASE_VELOCITY: u32 = 0;
@@ -52,6 +53,11 @@ pub fn midi_of(event: NoteEvent) -> (u32, u32, u32) {
             u32::from(velocity.min(HIGHEST_DATA_BYTE)),
         ),
         NoteEvent::Off { pitch } => (NOTE_OFF, u32::from(pitch.min(HIGHEST_DATA_BYTE)), RELEASE_VELOCITY),
+        NoteEvent::Control { controller, value } => (
+            CONTROL_CHANGE,
+            u32::from(controller.min(HIGHEST_DATA_BYTE)),
+            u32::from(value.min(HIGHEST_DATA_BYTE)),
+        ),
     }
 }
 

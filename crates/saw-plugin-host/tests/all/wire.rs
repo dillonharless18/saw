@@ -6,6 +6,8 @@ fn a_note_packed_into_words_unpacks_to_itself() {
         NoteAt { frame: 0, event: NoteEvent::On { pitch: 69, velocity: 127 } },
         NoteAt { frame: 511, event: NoteEvent::Off { pitch: 0 } },
         NoteAt { frame: u32::MAX, event: NoteEvent::On { pitch: 127, velocity: 0 } },
+        NoteAt { frame: 300, event: NoteEvent::Control { controller: 1, value: 127 } },
+        NoteAt { frame: 0, event: NoteEvent::Control { controller: 64, value: 0 } },
     ];
     for note in notes {
         let (frame, word) = note_words(note);

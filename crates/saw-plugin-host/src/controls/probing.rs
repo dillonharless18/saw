@@ -22,7 +22,7 @@ pub fn test_sound(plugin: &mut dyn Plugin) -> Vec<Frame> {
 pub type Setter<'a> = &'a mut dyn FnMut(&mut dyn Probed, u32, f32) -> Result<(), Refused>;
 pub type Settle<'a> = &'a mut dyn FnMut(&dyn Plugin);
 
-fn put_back(plugin: &mut dyn Plugin, from: &[u8], settle: Settle) -> Result<(), Refused> {
+pub(super) fn put_back(plugin: &mut dyn Plugin, from: &[u8], settle: Settle) -> Result<(), Refused> {
     plugin.set_state(from)?;
     settle(&*plugin);
     let _put_back_is_not_the_change_tried = plugin.edits();

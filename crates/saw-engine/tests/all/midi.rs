@@ -1,4 +1,4 @@
-use saw_engine::{KeyEvent, MidiEvent, MidiReader, Pedal};
+use saw_engine::{Control, KeyEvent, MidiEvent, MidiReader, Pedal};
 
 const NOTE_ON: u8 = 0x90;
 const NOTE_OFF: u8 = 0x80;
@@ -45,8 +45,8 @@ fn up(pitch: u8) -> MidiEvent {
     MidiEvent::Key(KeyEvent::Up { pitch })
 }
 
-fn sustain(pedal: Pedal) -> MidiEvent {
-    MidiEvent::SustainPedal(pedal)
+fn control(controller: u8, value: u8) -> MidiEvent {
+    MidiEvent::Control(Control { controller, value })
 }
 
 #[test]
@@ -138,7 +138,7 @@ fn a_system_reset_inside_a_note_drops_the_half_read_note() {
 }
 
 #[test]
-fn pitch_bend_aftertouch_and_every_controller_but_the_sustain_pedal_are_skipped_between_notes() {
+fn pitch_bend_aftertouch_and_program_changes_are_skipped_between_notes_and_a_controller_is_read() {
     assert_eq!(
         read(&[
             NOTE_ON, MIDDLE_C, FIRM,
@@ -149,36 +149,45 @@ fn pitch_bend_aftertouch_and_every_controller_but_the_sustain_pedal_are_skipped_
             CHANNEL_PRESSURE, SOFT,
             NOTE_OFF, MIDDLE_C, RELEASE,
         ]),
-        [down(MIDDLE_C, FIRM), up(MIDDLE_C)]
+        [down(MIDDLE_C, FIRM), control(MOD_WHEEL, FULL), up(MIDDLE_C)]
     );
 }
 
 #[test]
-fn running_status_on_a_controller_is_not_read_as_notes() {
+fn running_status_on_a_controller_reads_each_pair_as_another_controller_not_as_notes() {
     assert_eq!(
         read(&[CONTROLLER, MOD_WHEEL, FULL, BREATH, SILENT, NOTE_ON, D, FIRM]),
-        [down(D, FIRM)]
+        [control(MOD_WHEEL, FULL), control(BREATH, SILENT), down(D, FIRM)]
     );
 }
 
 #[test]
-fn the_sustain_pedal_is_down_from_64_and_up_below_on_any_channel() {
+fn controllers_on_every_channel_are_merged() {
     assert_eq!(
-        read(&[
-            CONTROLLER, SUSTAIN_PEDAL, PEDAL_DOWN,
-            CONTROLLER | CHANNEL_16, SUSTAIN_PEDAL, SILENT,
-            CONTROLLER | CHANNEL_10, SUSTAIN_PEDAL, PEDAL_JUST_DOWN,
-            CONTROLLER, SUSTAIN_PEDAL, PEDAL_JUST_UP,
-        ]),
-        [sustain(Pedal::Down), sustain(Pedal::Up), sustain(Pedal::Down), sustain(Pedal::Up)]
+        read(&[CONTROLLER, SUSTAIN_PEDAL, PEDAL_DOWN, CONTROLLER | CHANNEL_16, MOD_WHEEL, SILENT, CONTROLLER | CHANNEL_10, BREATH, FULL]),
+        [control(SUSTAIN_PEDAL, PEDAL_DOWN), control(MOD_WHEEL, SILENT), control(BREATH, FULL)]
     );
+}
+
+#[test]
+fn the_sustain_pedal_is_down_from_64_and_up_below() {
+    let pedal = |value| Control { controller: SUSTAIN_PEDAL, value }.pedal();
+    assert_eq!(
+        [pedal(PEDAL_DOWN), pedal(SILENT), pedal(PEDAL_JUST_DOWN), pedal(PEDAL_JUST_UP)],
+        [Some(Pedal::Down), Some(Pedal::Up), Some(Pedal::Down), Some(Pedal::Up)]
+    );
+}
+
+#[test]
+fn a_controller_other_than_the_sustain_pedal_is_no_pedal() {
+    assert_eq!(Control { controller: MOD_WHEEL, value: FULL }.pedal(), None);
 }
 
 #[test]
 fn running_status_on_the_sustain_pedal_reads_each_pair_as_another_pedal_message() {
     assert_eq!(
         read(&[CONTROLLER, SUSTAIN_PEDAL, PEDAL_DOWN, SUSTAIN_PEDAL, SILENT, NOTE_ON, D, FIRM]),
-        [sustain(Pedal::Down), sustain(Pedal::Up), down(D, FIRM)]
+        [control(SUSTAIN_PEDAL, PEDAL_DOWN), control(SUSTAIN_PEDAL, SILENT), down(D, FIRM)]
     );
 }
 
@@ -186,7 +195,7 @@ fn running_status_on_the_sustain_pedal_reads_each_pair_as_another_pedal_message(
 fn a_pedal_message_split_across_two_reads_comes_out_whole() {
     let (reader, first) = MidiReader::default().read(&[CONTROLLER, SUSTAIN_PEDAL]);
     let (_, second) = reader.read(&[PEDAL_DOWN]);
-    assert_eq!((first, second), (vec![], vec![sustain(Pedal::Down)]));
+    assert_eq!((first, second), (vec![], vec![control(SUSTAIN_PEDAL, PEDAL_DOWN)]));
 }
 
 #[test]

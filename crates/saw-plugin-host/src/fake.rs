@@ -62,6 +62,8 @@ const SEMITONES_AN_OCTAVE: f32 = 12.0;
 const LOUDEST_SINE: f32 = 0.25;
 const MOST_VELOCITY: f32 = 127.0;
 const FULL_LEVEL: f32 = 1.0;
+const CHANNEL_VOLUME: u8 = 7;
+const MOST_CONTROL_VALUE: f32 = 127.0;
 
 fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
     match name {
@@ -171,10 +173,15 @@ impl Tone {
     }
 
     fn hear(&mut self, event: NoteEvent) {
-        let (pitch, sine) = match event {
-            NoteEvent::On { pitch, velocity } => (pitch, Some(self.sine_of(pitch, velocity))),
-            NoteEvent::Off { pitch } => (pitch, None),
-        };
+        match event {
+            NoteEvent::On { pitch, velocity } => self.hold(pitch, Some(self.sine_of(pitch, velocity))),
+            NoteEvent::Off { pitch } => self.hold(pitch, None),
+            NoteEvent::Control { controller: CHANNEL_VOLUME, value } => self.level = f32::from(value) / MOST_CONTROL_VALUE,
+            NoteEvent::Control { .. } => {}
+        }
+    }
+
+    fn hold(&mut self, pitch: u8, sine: Option<Sine>) {
         if let Some(held) = self.sines.get_mut(usize::from(pitch)) {
             *held = sine;
         }

@@ -6,7 +6,7 @@ use midir::MidiInput;
 use saw_core::TrackId;
 
 use crate::live::LiveKeys;
-use crate::midi::{KeyEvent, MidiEvent, MidiReader, Pedal};
+use crate::midi::{Control, KeyEvent, MidiEvent, MidiReader, Pedal};
 
 const CLIENT_NAME: &str = "SAW";
 const INPUT_NAME: &str = "SAW keys";
@@ -212,16 +212,34 @@ fn owned(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| name.to_string()).collect()
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LiveEvent {
+    Key(KeyEvent),
+    Control(Control),
+}
+
+type Sent = Vec<(TrackId, LiveEvent)>;
+
 #[derive(Debug, Clone, Default)]
 pub struct KeysRouted {
     readers: Vec<MidiReader>,
     held: BTreeMap<u8, TrackId>,
     sustained: BTreeMap<u8, TrackId>,
     pedal_down: bool,
+    pedal_down_on: Vec<TrackId>,
+}
+
+fn joined(mut tracks: Vec<TrackId>, showing: Option<TrackId>) -> Vec<TrackId> {
+    tracks.extend(showing.filter(|track| !tracks.contains(track)));
+    tracks
+}
+
+fn keys_to(sent: impl IntoIterator<Item = (TrackId, KeyEvent)>) -> impl Iterator<Item = (TrackId, LiveEvent)> {
+    sent.into_iter().map(|(track, key)| (track, LiveEvent::Key(key)))
 }
 
 impl KeysRouted {
-    pub fn after(mut self, port: Port, bytes: &[u8], showing: Option<TrackId>) -> (KeysRouted, Vec<(TrackId, KeyEvent)>) {
+    pub fn after(mut self, port: Port, bytes: &[u8], showing: Option<TrackId>) -> (KeysRouted, Sent) {
         if self.readers.len() <= port {
             self.readers.resize(port + 1, MidiReader::default());
         }
@@ -235,12 +253,20 @@ impl KeysRouted {
         KeysRouted { readers: self.readers, ..KeysRouted::default() }
     }
 
-    fn routed(&mut self, event: MidiEvent, showing: Option<TrackId>) -> Vec<(TrackId, KeyEvent)> {
+    fn routed(&mut self, event: MidiEvent, showing: Option<TrackId>) -> Sent {
         match event {
-            MidiEvent::Key(key) => self.key_routed(key, showing),
-            MidiEvent::SustainPedal(Pedal::Down) => self.pedal_pressed(),
-            MidiEvent::SustainPedal(Pedal::Up) => self.pedal_let_go(),
+            MidiEvent::Key(key) => keys_to(self.key_routed(key, showing)).collect(),
+            MidiEvent::Control(control) => self.control_routed(control, showing),
         }
+    }
+
+    fn control_routed(&mut self, control: Control, showing: Option<TrackId>) -> Sent {
+        let (to, key_ups) = match control.pedal() {
+            Some(Pedal::Down) => (self.pedal_pressed(showing), Vec::new()),
+            Some(Pedal::Up) => self.pedal_let_go(showing),
+            None => (showing.into_iter().collect(), Vec::new()),
+        };
+        to.into_iter().map(|track| (track, LiveEvent::Control(control))).chain(keys_to(key_ups)).collect()
     }
 
     fn key_routed(&mut self, event: KeyEvent, showing: Option<TrackId>) -> Vec<(TrackId, KeyEvent)> {
@@ -271,14 +297,17 @@ impl KeysRouted {
         vec![(held_on, KeyEvent::Up { pitch })]
     }
 
-    fn pedal_pressed(&mut self) -> Vec<(TrackId, KeyEvent)> {
+    fn pedal_pressed(&mut self, showing: Option<TrackId>) -> Vec<TrackId> {
         self.pedal_down = true;
-        Vec::new()
+        self.pedal_down_on = joined(mem::take(&mut self.pedal_down_on), showing);
+        showing.into_iter().collect()
     }
 
-    fn pedal_let_go(&mut self) -> Vec<(TrackId, KeyEvent)> {
+    fn pedal_let_go(&mut self, showing: Option<TrackId>) -> (Vec<TrackId>, Vec<(TrackId, KeyEvent)>) {
         self.pedal_down = false;
-        mem::take(&mut self.sustained).into_iter().map(|(pitch, track)| (track, KeyEvent::Up { pitch })).collect()
+        let to = joined(mem::take(&mut self.pedal_down_on), showing);
+        let key_ups = mem::take(&mut self.sustained).into_iter().map(|(pitch, track)| (track, KeyEvent::Up { pitch })).collect();
+        (to, key_ups)
     }
 }
 
@@ -294,7 +323,10 @@ impl KeysToTracks {
         let (routed, sent) = mem::take(&mut self.routed).after(port, bytes, self.recording.or(self.showing));
         self.routed = routed;
         for (track, event) in sent {
-            self.live_keys.key(track, event);
+            match event {
+                LiveEvent::Key(key) => self.live_keys.key(track, key),
+                LiveEvent::Control(control) => self.live_keys.control(track, control),
+            }
         }
     }
 

@@ -26,6 +26,13 @@ fn notes_become_midi_channel_messages() {
 }
 
 #[test]
+fn a_control_becomes_a_control_change_on_the_channel_the_notes_go_on() {
+    assert_eq!(midi_of(NoteEvent::Control { controller: 1, value: 90 }), (0xb0, 1, 90));
+    assert_eq!(midi_of(NoteEvent::Control { controller: 64, value: 0 }), (0xb0, 64, 0));
+    assert_eq!(midi_of(NoteEvent::Control { controller: 200, value: 200 }), (0xb0, 127, 127));
+}
+
+#[test]
 fn a_note_past_the_block_is_sent_at_its_last_frame() {
     assert_eq!(offset_within(100, 512), 100);
     assert_eq!(offset_within(600, 512), 511);

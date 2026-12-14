@@ -7,6 +7,7 @@ use crate::settings::Setting;
 
 const OFF: u32 = 0;
 const ON: u32 = 1;
+const CONTROL: u32 = 2;
 const KIND_SHIFT: u32 = 16;
 const PITCH_SHIFT: u32 = 8;
 const BYTE: u32 = 0xff;
@@ -15,6 +16,7 @@ pub fn note_words(note: NoteAt) -> (u32, u32) {
     let (kind, pitch, velocity) = match note.event {
         NoteEvent::On { pitch, velocity } => (ON, pitch, velocity),
         NoteEvent::Off { pitch } => (OFF, pitch, 0),
+        NoteEvent::Control { controller, value } => (CONTROL, controller, value),
     };
     (note.frame, kind << KIND_SHIFT | u32::from(pitch) << PITCH_SHIFT | u32::from(velocity))
 }
@@ -25,6 +27,7 @@ pub fn note_from_words(frame: u32, word: u32) -> Option<NoteAt> {
     let event = match word >> KIND_SHIFT {
         ON => NoteEvent::On { pitch, velocity },
         OFF => NoteEvent::Off { pitch },
+        CONTROL => NoteEvent::Control { controller: pitch, value: velocity },
         _ => return None,
     };
     Some(NoteAt { frame, event })

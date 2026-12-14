@@ -102,3 +102,26 @@ fn a_plugin_the_helper_cannot_load_is_refused_in_words() {
     let refused = started_in_a_helper(the_fake_helper(), "fake:choir", SAMPLE_RATE, Deadline::HalfTheRun).err().expect("refused");
     assert!(refused.to_string().contains("\"choir\""), "{refused}");
 }
+
+#[test]
+fn a_controller_heard_through_the_helper_changes_the_sound_from_the_run_it_is_heard_in_as_it_does_in_this_process() {
+    let channel_volume_off = NoteEvent::Control { controller: 7, value: 0 };
+    let (_helper, mut instrument) = in_a_helper(FAKE_TONE);
+    let mut reference = the_fake_tone_in_this_process();
+    let mut through_the_helper = Vec::new();
+    let mut in_this_process = Vec::new();
+    for events in [vec![NoteEvent::On { pitch: A4, velocity: LOUD }], vec![channel_volume_off]] {
+        let mut block = [Stereo::SILENCE; BLOCK_FRAMES];
+        events.iter().for_each(|event| instrument.hear(*event));
+        instrument.process(&mut block);
+        through_the_helper.push(block);
+        let mut block = [Stereo::SILENCE; BLOCK_FRAMES];
+        events.iter().for_each(|event| reference.hear(*event));
+        reference.process(&mut block);
+        in_this_process.push(block);
+    }
+
+    assert_eq!(through_the_helper, in_this_process);
+    assert!(first_sounding(&through_the_helper[0]).is_some(), "the note is heard");
+    assert_eq!(first_sounding(&through_the_helper[1]), None, "silent from the run the controller is heard in");
+}

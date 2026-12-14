@@ -1,26 +1,19 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { AiAppView, AiAppsView, Bridge } from "../bridge";
 import { messageOf } from "../errors";
 import { claudeCodeLine, configSnippet } from "./connectLines";
 
-export const CONNECT_TITLE = "Connect an AI App";
 export const SWITCH_LABEL = "Let AI Apps Connect";
 
-type ConnectBridge = Pick<
+export type ConnectBridge = Pick<
   Bridge,
   "aiApps" | "setLettingAiAppsConnect" | "takeBackAiApp" | "installInClaudeDesktop" | "onAiAppsChanged" | "copyText"
 >;
 
-export interface ConnectAiAppDialogProps {
-  bridge: ConnectBridge;
-  onClose(): void;
-}
-
 type Installing = { type: "not yet" } | { type: "asked" } | { type: "failed"; why: string };
 
-export function ConnectAiAppDialog({ bridge, onClose }: ConnectAiAppDialogProps) {
-  const titleId = useId();
+export function AiAppsPane({ bridge }: { bridge: ConnectBridge }) {
   const [view, setView] = useState<AiAppsView | null>(null);
   const [installing, setInstalling] = useState<Installing>({ type: "not yet" });
   const [failed, setFailed] = useState<string | null>(null);
@@ -53,32 +46,24 @@ export function ConnectAiAppDialog({ bridge, onClose }: ConnectAiAppDialogProps)
     );
 
   return (
-    <div className="dialog-backdrop">
-      <section role="dialog" aria-modal="true" aria-labelledby={titleId} className="dialog connect-dialog">
-        <h2 id={titleId}>{CONNECT_TITLE}</h2>
-        <p>
-          Let an AI app you already use compose in the project open in SAW. Its note changes come to you here as proposals to
-          accept.
-        </p>
-        {failed !== null && <p role="alert">{failed}</p>}
-        {view && (
-          <>
-            <TheSwitch view={view} onSwitch={(on) => answered(bridge.setLettingAiAppsConnect(on))} />
-            <AppsAllowed apps={view.apps} onTakeBack={(name) => answered(bridge.takeBackAiApp(name))} />
-            {"missing" in view.helper ? (
-              <p role="alert">{view.helper.missing}</p>
-            ) : (
-              <WaysToConnect helper={view.helper.path} installing={installing} onInstall={install} copy={bridge.copyText} />
-            )}
-          </>
-        )}
-        <div className="dialog-actions">
-          <button type="button" className="primary" onClick={onClose} autoFocus>
-            Done
-          </button>
-        </div>
-      </section>
-    </div>
+    <>
+      <p>
+        Let an AI app you already use compose in the project open in SAW. Its note changes come to you here as proposals to
+        accept.
+      </p>
+      {failed !== null && <p role="alert">{failed}</p>}
+      {view && (
+        <>
+          <TheSwitch view={view} onSwitch={(on) => answered(bridge.setLettingAiAppsConnect(on))} />
+          <AppsAllowed apps={view.apps} onTakeBack={(name) => answered(bridge.takeBackAiApp(name))} />
+          {"missing" in view.helper ? (
+            <p role="alert">{view.helper.missing}</p>
+          ) : (
+            <WaysToConnect helper={view.helper.path} installing={installing} onInstall={install} copy={bridge.copyText} />
+          )}
+        </>
+      )}
+    </>
   );
 }
 

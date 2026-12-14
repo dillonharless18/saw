@@ -6,21 +6,15 @@ use saw_channel::{Listening, helper_beside, home_folder, link_in, listen, refres
 use saw_core::{Session, storage};
 use saw_engine::KeysShowing;
 use saw_mcp::{OpenSession, Opened, SawMcp, serve};
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
-use tauri::{AppHandle, Emitter, Manager, Wry};
+use tauri::{AppHandle, Manager};
 
 use crate::plugin_helpers::{PluginHelpers, the_windows_settled_into};
 use crate::settings::{AppSettings, SettingChange, change_settings_in, settings_file, settings_in};
 use crate::where_saved::WhereSaved;
-use crate::menus::{self, EDIT_MENU_TITLE};
 use crate::{AppState, PageEditor};
 
 mod allowed;
 pub(crate) mod connect;
-
-pub(crate) const MENU_ID: &str = "connectAnAiApp";
-const MENU_TEXT: &str = "Connect an AI App\u{2026}";
-const CONNECT_CHOSEN: &str = "connect-an-ai-app";
 
 pub(crate) struct OpenProject {
     session: Arc<Mutex<Session>>,
@@ -75,20 +69,6 @@ fn keep_switch_for_the_next_launch(app: &AppHandle, on: bool) {
     };
     if let Err(error) = change_settings_in(&file, SettingChange::LetAiAppsConnect(on)) {
         eprintln!("warning: whether AI apps may connect was not kept for the next launch: {error}");
-    }
-}
-
-pub(crate) fn add_connect_item(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
-    let item = MenuItem::with_id(app, MENU_ID, MENU_TEXT, true, None::<&str>)?;
-    if let Some(edit) = menus::submenu_titled(menu, EDIT_MENU_TITLE)? {
-        edit.append_items(&[&PredefinedMenuItem::separator(app)?, &item])?;
-    }
-    Ok(())
-}
-
-pub(crate) fn connect_chosen(app: &AppHandle) {
-    if let Err(error) = app.emit(CONNECT_CHOSEN, ()) {
-        eprintln!("warning: the Edit menu's {MENU_TEXT} did not reach the window: {error}");
     }
 }
 

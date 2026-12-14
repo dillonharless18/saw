@@ -117,8 +117,8 @@ fn claude_is_told_whether_its_mix_changes_are_undo_steps() {
     s.set_mix_changes_undoable(true);
     let on = s.chat_context(&[], None);
 
-    assert!(off.contains("\nYour mix_track changes are not undo steps: the Edit menu's Undo Claude's Mix Changes is off.\n"), "{off}");
-    assert!(on.contains("\nYour mix_track changes are undo steps: the Edit menu's Undo Claude's Mix Changes is on.\n"), "{on}");
+    assert!(off.contains("\nYour mix_track changes are not undo steps: Undo Claude's Mix Changes is off in SAW's Settings.\n"), "{off}");
+    assert!(on.contains("\nYour mix_track changes are undo steps: Undo Claude's Mix Changes is on in SAW's Settings.\n"), "{on}");
 }
 
 fn bass_mix(muted: Option<bool>, soloed: Option<bool>, volume_percent: Option<u8>) -> MixChange<'static> {

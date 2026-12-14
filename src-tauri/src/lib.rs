@@ -45,6 +45,7 @@ mod quit;
 mod recorder;
 mod reporter;
 mod settings;
+mod settings_window;
 mod sound_settings_page;
 mod takes;
 #[cfg(test)]
@@ -1162,21 +1163,15 @@ fn new_from_demo(state: tauri::State<'_, AppState>) -> Result<ProjectView, Strin
 #[derive(Debug, PartialEq)]
 enum MenuChoice<'a> {
     FileItem(&'a str),
-    AskingSwitch,
-    MixUndoSwitch,
-    ConnectAnAiApp,
+    Settings,
     NotOurs,
 }
 
 fn menu_choice(id: &str) -> MenuChoice<'_> {
     if files::is_a_file_item(id) {
         MenuChoice::FileItem(id)
-    } else if id == asking::MENU_ID {
-        MenuChoice::AskingSwitch
-    } else if id == mix_undo::MENU_ID {
-        MenuChoice::MixUndoSwitch
-    } else if id == outside_apps::MENU_ID {
-        MenuChoice::ConnectAnAiApp
+    } else if id == settings_window::MENU_ID {
+        MenuChoice::Settings
     } else {
         MenuChoice::NotOurs
     }
@@ -1185,9 +1180,7 @@ fn menu_choice(id: &str) -> MenuChoice<'_> {
 fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     match menu_choice(event.id().as_ref()) {
         MenuChoice::FileItem(id) => files::file_item_chosen(app, id),
-        MenuChoice::AskingSwitch => asking::asking_item_chosen(app),
-        MenuChoice::MixUndoSwitch => mix_undo::switch_chosen(app),
-        MenuChoice::ConnectAnAiApp => outside_apps::connect_chosen(app),
+        MenuChoice::Settings => settings_window::settings_chosen(app),
         MenuChoice::NotOurs => {}
     }
 }
@@ -1195,9 +1188,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
 fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
     files::add_file_items(app, &menu)?;
-    asking::add_asking_item(app, &menu)?;
-    mix_undo::add_switch(app, &menu)?;
-    outside_apps::add_connect_item(app, &menu)?;
+    settings_window::add_settings_item(app, &menu)?;
     Ok(menu)
 }
 
@@ -1695,6 +1686,8 @@ pub fn run() {
             quit::quit_prompt_shown,
             asking::asking_before_discarding,
             asking::set_asking_before_discarding,
+            mix_undo::undoing_claudes_mix_changes,
+            mix_undo::set_undoing_claudes_mix_changes,
             outside_apps::connect::ai_apps,
             outside_apps::connect::set_letting_ai_apps_connect,
             outside_apps::connect::take_back_ai_app,
@@ -2733,9 +2726,10 @@ mod tests {
         for id in files::file_item_ids() {
             assert_eq!(menu_choice(id), MenuChoice::FileItem(id));
         }
-        assert_eq!(menu_choice("askBeforeDiscardingAProposal"), MenuChoice::AskingSwitch);
-        assert_eq!(menu_choice("undoClaudesMixChanges"), MenuChoice::MixUndoSwitch);
-        assert_eq!(menu_choice("connectAnAiApp"), MenuChoice::ConnectAnAiApp);
+        assert_eq!(menu_choice("settings"), MenuChoice::Settings);
+        assert_eq!(menu_choice("askBeforeDiscardingAProposal"), MenuChoice::NotOurs, "left the Edit menu for Settings");
+        assert_eq!(menu_choice("undoClaudesMixChanges"), MenuChoice::NotOurs, "left the Edit menu for Settings");
+        assert_eq!(menu_choice("connectAnAiApp"), MenuChoice::NotOurs, "left the Edit menu for Settings");
         assert_eq!(menu_choice("letAiAppsConnect"), MenuChoice::NotOurs);
         assert_eq!(menu_choice("about"), MenuChoice::NotOurs);
         assert_eq!(menu_choice(""), MenuChoice::NotOurs);

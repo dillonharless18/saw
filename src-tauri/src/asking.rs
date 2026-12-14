@@ -1,14 +1,9 @@
 use std::path::Path;
 
-use tauri::menu::{CheckMenuItem, Menu, PredefinedMenuItem};
-use tauri::{AppHandle, Emitter, Wry};
+use tauri::{AppHandle, Emitter};
 
-use crate::menus::{self, EDIT_MENU_TITLE};
 use crate::settings::{AppSettings, SettingChange, change_settings_in, settings_file, settings_in};
 
-pub(crate) const MENU_ID: &str = "askBeforeDiscardingAProposal";
-const MENU_TEXT: &str = "Ask Before Discarding a Proposal";
-const EDIT_MENU_POSITION_AFTER_FILE: usize = 2;
 const ASKING_CHANGED: &str = "asking-before-discarding";
 
 fn asking_in(file: &Path) -> bool {
@@ -32,44 +27,15 @@ fn save_asking_for_the_next_launch(app: &AppHandle, asking: bool) {
     }
 }
 
-pub(crate) fn add_asking_item(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
-    let item = CheckMenuItem::with_id(app, MENU_ID, MENU_TEXT, true, asking_on_disk(app), None::<&str>)?;
-    match menus::submenu_titled(menu, EDIT_MENU_TITLE)? {
-        Some(edit) => edit.append_items(&[&PredefinedMenuItem::separator(app)?, &item]),
-        None => menus::insert_own_submenu(app, menu, EDIT_MENU_TITLE, EDIT_MENU_POSITION_AFTER_FILE, &[&item]),
-    }
-}
-
-fn asking_item(app: &AppHandle) -> Option<CheckMenuItem<Wry>> {
-    menus::edit_check_item(app, MENU_ID)
-}
-
-fn asking_now(app: &AppHandle) -> bool {
-    asking_item(app)
-        .and_then(|item| item.is_checked().ok())
-        .unwrap_or_else(|| asking_on_disk(app))
-}
-
-pub(crate) fn asking_item_chosen(app: &AppHandle) {
-    let asking = asking_now(app);
-    save_asking_for_the_next_launch(app, asking);
-    if let Err(error) = app.emit(ASKING_CHANGED, asking) {
-        eprintln!("warning: the Edit menu's {MENU_TEXT} did not reach the window: {error}");
-    }
-}
-
 #[tauri::command]
 pub(crate) fn asking_before_discarding(app: AppHandle) -> bool {
-    asking_now(&app)
+    asking_on_disk(&app)
 }
 
 #[tauri::command]
 pub(crate) fn set_asking_before_discarding(app: AppHandle, asking: bool) -> Result<(), String> {
     save_asking_for_the_next_launch(&app, asking);
-    match asking_item(&app) {
-        Some(item) => item.set_checked(asking).map_err(|e| e.to_string()),
-        None => Ok(()),
-    }
+    app.emit(ASKING_CHANGED, asking).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -132,9 +98,7 @@ mod tests {
     }
 
     #[test]
-    fn the_edit_menus_item_and_its_event_are_named_as_the_user_and_the_page_know_them() {
-        assert_eq!((MENU_ID, MENU_TEXT), ("askBeforeDiscardingAProposal", "Ask Before Discarding a Proposal"));
-        assert_eq!((EDIT_MENU_TITLE, EDIT_MENU_POSITION_AFTER_FILE), ("Edit", 2));
+    fn the_page_hears_of_a_change_under_the_name_it_listens_for() {
         assert_eq!(ASKING_CHANGED, "asking-before-discarding");
     }
 }

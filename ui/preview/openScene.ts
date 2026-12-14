@@ -15,9 +15,10 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
   const { opening } = scene;
   if (opening.type === "ask") await askClaude(opening.question, opening.shows);
   if (opening.type === "fileMenu") await getConfig().asyncWrapper(async () => bridge.chooseFromFileMenu(opening.item));
-  if (opening.type === "connectPage") {
-    await getConfig().asyncWrapper(async () => bridge.chooseConnectFromMenu());
-    await screen.findByRole("checkbox", { name: "Let AI Apps Connect" });
+  if (opening.type === "settings") {
+    await getConfig().asyncWrapper(async () => bridge.chooseSettingsFromMenu());
+    fireEvent.click(await screen.findByRole("tab", { name: opening.pane }));
+    await screen.findByRole("tabpanel", { name: opening.pane });
   }
   if (opening.type === "soundSettings") {
     fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${opening.track}: edit sound`) }));

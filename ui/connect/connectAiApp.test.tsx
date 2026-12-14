@@ -18,18 +18,20 @@ async function openThePage(apps: Partial<AiAppsView> = {}, setUp: (bridge: Fake)
   bridge.aiAppsNow = { ...NO_AI_APPS, ...apps };
   setUp(bridge);
   await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
-  act(() => bridge.chooseConnectFromMenu());
-  const page = await screen.findByRole("dialog", { name: "Connect an AI App" });
+  act(() => bridge.chooseSettingsFromMenu());
+  const page = await screen.findByRole("dialog", { name: "Settings" });
+  const user = userEvent.setup();
+  await user.click(within(page).getByRole("tab", { name: "AI Apps" }));
   await within(page).findByRole("checkbox", { name: "Let AI Apps Connect" });
-  return { bridge, page, user: userEvent.setup() };
+  return { bridge, page, user };
 }
 
 const part = (page: HTMLElement, name: string) => within(page).getByRole("region", { name });
 
 const codeIn = (region: HTMLElement) => region.querySelector("code")?.textContent;
 
-describe("the Connect an AI App page", () => {
-  it("opens from the Edit menu", async () => {
+describe("Settings' AI Apps pane", () => {
+  it("opens from SAW ▸ Settings…", async () => {
     const { page } = await openThePage();
 
     expect(page).toBeTruthy();
@@ -157,9 +159,9 @@ describe("the Connect an AI App page", () => {
 
     act(() => bridge.chooseFromFileMenu("new"));
     await screen.findByRole("dialog", { name: "New project" });
-    act(() => bridge.chooseConnectFromMenu());
+    act(() => bridge.chooseSettingsFromMenu());
 
-    expect(screen.queryByRole("dialog", { name: "Connect an AI App" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
   });
 
   it("keeps up with apps connecting and being allowed while it is open", async () => {
@@ -177,10 +179,10 @@ describe("the Connect an AI App page", () => {
     await user.keyboard("{Meta>}s{/Meta}");
     expect(bridge.saveCalls).toEqual([]);
     await user.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog", { name: "Connect an AI App" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
 
-    act(() => bridge.chooseConnectFromMenu());
+    act(() => bridge.chooseSettingsFromMenu());
     await user.click(await screen.findByRole("button", { name: "Done" }));
-    expect(screen.queryByRole("dialog", { name: "Connect an AI App" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
   });
 });

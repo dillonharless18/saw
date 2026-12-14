@@ -1186,18 +1186,32 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     settingAskingCalls: [] as boolean[],
     async setAskingBeforeDiscarding(asking: boolean): Promise<void> {
       fake.settingAskingCalls.push(asking);
+      fake.askingChangeHeard(asking);
+    },
+    askingListeners: new Set<(asking: boolean) => void>(),
+    askingChangeHeard(asking: boolean) {
       fake.asking = asking;
+      fake.askingListeners.forEach((listener) => listener(asking));
     },
-    chooseAskingFromMenu: (_asking: boolean) => {},
     onAskingBeforeDiscarding(callback: (asking: boolean) => void) {
-      fake.chooseAskingFromMenu = (asking) => {
-        fake.asking = asking;
-        callback(asking);
-      };
+      fake.askingListeners.add(callback);
       return () => {
-        fake.chooseAskingFromMenu = () => {};
+        fake.askingListeners.delete(callback);
       };
     },
+    mixUndo: false,
+    async undoingClaudesMixChanges(): Promise<boolean> {
+      return fake.mixUndo;
+    },
+    settingMixUndoCalls: [] as boolean[],
+    async setUndoingClaudesMixChanges(undoable: boolean): Promise<void> {
+      fake.settingMixUndoCalls.push(undoable);
+      fake.mixUndo = undoable;
+    },
+    chooseSettingsFromMenu: () => {},
+    onOpenSettings: listenedBy<void>((emit) => {
+      fake.chooseSettingsFromMenu = emit;
+    }),
     chooseFromFileMenu: (_item: FileMenuItem) => {},
     onFileMenu: listenedBy<FileMenuItem>((emit) => {
       fake.chooseFromFileMenu = emit;
@@ -1799,10 +1813,6 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (fake.refuseInstall !== null) throw fake.refuseInstall;
       fake.installs += 1;
     },
-    chooseConnectFromMenu: () => {},
-    onConnectAnAiApp: listenedBy<void>((emit) => {
-      fake.chooseConnectFromMenu = emit;
-    }),
     emitAiAppsChanged: (_apps: AiAppsView) => {},
     onAiAppsChanged: listenedBy<AiAppsView>((emit) => {
       fake.emitAiAppsChanged = emit;

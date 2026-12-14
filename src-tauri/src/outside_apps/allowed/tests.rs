@@ -6,5 +6,5 @@ fn the_question_names_the_app_as_it_announces_itself_and_says_where_to_take_it_b
 
     assert_eq!(title, "Allow \u{201c}Cursor\u{201d} to work in your project?");
     assert!(message.contains("The name is the one the app gives itself"), "{message}");
-    assert!(message.ends_with("You can take this back in Edit \u{25b8} Connect an AI App\u{2026}."), "{message}");
+    assert!(message.ends_with("You can take this back in SAW \u{25b8} Settings\u{2026} \u{25b8} AI Apps."), "{message}");
 }

@@ -5,7 +5,7 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use super::connect::show_changed;
-use super::{EDIT_MENU_TITLE, MENU_TEXT};
+use crate::settings_window::where_ai_apps_are_let_in;
 use crate::settings::{SettingChange, change_settings_in, settings_file, settings_in};
 
 const ALLOW: &str = "Allow";
@@ -28,7 +28,8 @@ fn question(app: &str) -> (String, String) {
         format!(
             "An AI app that calls itself \u{201c}{app}\u{201d} wants to read the project open in SAW and change it. Its note \
 changes come to you as proposals to accept. The name is the one the app gives itself. You can take this back in \
-{EDIT_MENU_TITLE} \u{25b8} {MENU_TEXT}."
+{}.",
+            where_ai_apps_are_let_in()
         ),
     )
 }

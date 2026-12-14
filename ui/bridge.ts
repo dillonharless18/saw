@@ -744,6 +744,9 @@ export interface Bridge {
   askingBeforeDiscarding(): Promise<boolean>;
   setAskingBeforeDiscarding(asking: boolean): Promise<void>;
   onAskingBeforeDiscarding(callback: (asking: boolean) => void): Unsubscribe;
+  undoingClaudesMixChanges(): Promise<boolean>;
+  setUndoingClaudesMixChanges(undoable: boolean): Promise<void>;
+  onOpenSettings(callback: () => void): Unsubscribe;
   scales(): Promise<ScaleInfo[]>;
   setTrackSetting(trackId: TrackId, setting: TrackSetting): Promise<ProjectView>;
   dragSetting(setting: LiveSetting): Promise<ProjectView>;
@@ -800,7 +803,6 @@ export interface Bridge {
   setLettingAiAppsConnect(on: boolean): Promise<AiAppsView>;
   takeBackAiApp(name: string): Promise<AiAppsView>;
   installInClaudeDesktop(): Promise<void>;
-  onConnectAnAiApp(callback: () => void): Unsubscribe;
   onAiAppsChanged(callback: (apps: AiAppsView) => void): Unsubscribe;
 }
 
@@ -907,6 +909,9 @@ export const tauriBridge: Bridge = {
   askingBeforeDiscarding: () => invoke<boolean>("asking_before_discarding"),
   setAskingBeforeDiscarding: (asking) => invoke<void>("set_asking_before_discarding", { asking }),
   onAskingBeforeDiscarding: (callback) => subscribe<boolean>("asking-before-discarding", callback),
+  undoingClaudesMixChanges: () => invoke<boolean>("undoing_claudes_mix_changes"),
+  setUndoingClaudesMixChanges: (undoable) => invoke<void>("set_undoing_claudes_mix_changes", { undoable }),
+  onOpenSettings: (callback) => subscribe("open-settings", () => callback()),
   scales: () => invoke<ScaleInfo[]>("scales"),
   setTrackSetting: (trackId, setting) => invoke<ProjectView>("set_track_setting", { trackId, setting }),
   dragSetting: (setting) => invoke<ProjectView>("drag_setting", { setting }),
@@ -963,6 +968,5 @@ export const tauriBridge: Bridge = {
   setLettingAiAppsConnect: (on) => invoke<AiAppsView>("set_letting_ai_apps_connect", { on }),
   takeBackAiApp: (name) => invoke<AiAppsView>("take_back_ai_app", { name }),
   installInClaudeDesktop: () => invoke<void>("install_in_claude_desktop"),
-  onConnectAnAiApp: (callback) => subscribe("connect-an-ai-app", () => callback()),
   onAiAppsChanged: (callback) => subscribe<AiAppsView>("ai-apps-changed", callback),
 };

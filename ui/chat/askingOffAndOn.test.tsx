@@ -128,12 +128,19 @@ describe("the dialog's Don't ask again box", () => {
   });
 });
 
-describe("the Edit menu's Ask Before Discarding a Proposal", () => {
+async function switchInSettings(bridge: Fake, user: User) {
+  act(() => bridge.chooseSettingsFromMenu());
+  const settings = await screen.findByRole("dialog", { name: "Settings" });
+  await user.click(await within(settings).findByRole("checkbox", { name: "Ask Before Discarding a Proposal" }));
+  await user.click(within(settings).getByRole("button", { name: "Done" }));
+}
+
+describe("Settings' Ask Before Discarding a Proposal", () => {
   it("turns asking back on", async () => {
     const { bridge, canvas, user } = await renderApp({ asking: false });
     const card = await askClaude(user, "make this busier", WROTE);
 
-    act(() => bridge.chooseAskingFromMenu(true));
+    await switchInSettings(bridge, user);
     await addNoteByHand(canvas, EMPTY_SPACE);
 
     expect(await findDiscardPrompt()).toBeTruthy();
@@ -146,17 +153,30 @@ describe("the Edit menu's Ask Before Discarding a Proposal", () => {
     const { bridge, canvas, user } = await renderApp({ asking: true });
     await askClaude(user, "make this busier", WROTE);
 
-    act(() => bridge.chooseAskingFromMenu(false));
+    await switchInSettings(bridge, user);
     await addNoteByHand(canvas, EMPTY_SPACE);
     await letTheAppTakeInTheAnswer();
 
     expect(discardPrompt()).toBeNull();
     expect(bridge.commands).toEqual([expect.objectContaining({ type: "addNote" })]);
   });
+
+  it("shows off after the discard prompt's Don't ask again", async () => {
+    const { bridge, canvas, user } = await renderApp({ asking: true });
+    await askClaude(user, "make this busier", WROTE);
+    await addNoteByHand(canvas, EMPTY_SPACE);
+    await tickDontAskAgain(user);
+    await answerDiscardPrompt(user, "Discard proposal");
+
+    act(() => bridge.chooseSettingsFromMenu());
+    const settings = await screen.findByRole("dialog", { name: "Settings" });
+
+    expect((await within(settings).findByRole<HTMLInputElement>("checkbox", { name: "Ask Before Discarding a Proposal" })).checked).toBe(false);
+  });
 });
 
 describe("the page's first read of the switch", () => {
-  it("gives way to the Edit menu when the menu is heard before the read comes back", async () => {
+  it("gives way to a change heard before the read comes back", async () => {
     let answerTheRead: (on: boolean) => void = () => {};
     const firstRead = new Promise<boolean>((answer) => {
       answerTheRead = answer;
@@ -164,7 +184,7 @@ describe("the page's first read of the switch", () => {
     const { bridge, canvas, user } = await renderApp({ asking: true, firstRead });
     await askClaude(user, "make this busier", WROTE);
 
-    act(() => bridge.chooseAskingFromMenu(false));
+    act(() => bridge.askingChangeHeard(false));
     await act(async () => answerTheRead(true));
     await addNoteByHand(canvas, EMPTY_SPACE);
     await letTheAppTakeInTheAnswer();

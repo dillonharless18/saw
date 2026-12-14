@@ -1,14 +1,9 @@
 use std::path::Path;
 
-use tauri::menu::{CheckMenuItem, Menu};
-use tauri::{AppHandle, Manager, Wry};
+use tauri::{AppHandle, Manager};
 
-use crate::menus::{self, EDIT_MENU_TITLE};
 use crate::settings::{AppSettings, SettingChange, change_settings_in, settings_file, settings_in};
 use crate::{AppState, lock};
-
-pub(crate) const MENU_ID: &str = "undoClaudesMixChanges";
-const MENU_TEXT: &str = "Undo Claude's Mix Changes";
 
 fn undoable_in(file: &Path) -> bool {
     settings_in(file).undo_claudes_mix_changes
@@ -31,32 +26,28 @@ fn save_for_the_next_launch(app: &AppHandle, undoable: bool) {
     }
 }
 
-pub(crate) fn add_switch(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
-    let item = CheckMenuItem::with_id(app, MENU_ID, MENU_TEXT, true, undoable_on_disk(app), None::<&str>)?;
-    if let Some(edit) = menus::submenu_titled(menu, EDIT_MENU_TITLE)? {
-        edit.append(&item)?;
-    }
+fn set_on_the_session(app: &AppHandle, undoable: bool) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let mut session = lock(&state.session, "session")?;
+    session.set_mix_changes_undoable(undoable);
     Ok(())
 }
 
-fn set_on_the_session(app: &AppHandle, undoable: bool) {
-    let state = app.state::<AppState>();
-    match lock(&state.session, "session") {
-        Ok(mut session) => session.set_mix_changes_undoable(undoable),
-        Err(error) => eprintln!("warning: the Edit menu's {MENU_TEXT} did not reach the project: {error}"),
+pub(crate) fn start_as_kept(app: &AppHandle) {
+    if let Err(error) = set_on_the_session(app, undoable_on_disk(app)) {
+        eprintln!("warning: whether Claude's mix changes are undo steps did not reach the project: {error}");
     }
 }
 
-pub(crate) fn start_as_kept(app: &AppHandle) {
-    set_on_the_session(app, undoable_on_disk(app));
+#[tauri::command]
+pub(crate) fn undoing_claudes_mix_changes(app: AppHandle) -> bool {
+    undoable_on_disk(&app)
 }
 
-pub(crate) fn switch_chosen(app: &AppHandle) {
-    let undoable = menus::edit_check_item(app, MENU_ID)
-        .and_then(|item| item.is_checked().ok())
-        .unwrap_or_else(|| undoable_on_disk(app));
-    save_for_the_next_launch(app, undoable);
-    set_on_the_session(app, undoable);
+#[tauri::command]
+pub(crate) fn set_undoing_claudes_mix_changes(app: AppHandle, undoable: bool) -> Result<(), String> {
+    save_for_the_next_launch(&app, undoable);
+    set_on_the_session(&app, undoable)
 }
 
 #[cfg(test)]
@@ -91,10 +82,5 @@ mod tests {
 
         save_undoable_to(&file, false).unwrap();
         assert!(!undoable_in(&file));
-    }
-
-    #[test]
-    fn the_edit_menus_item_is_named_as_the_user_knows_it() {
-        assert_eq!((MENU_ID, MENU_TEXT), ("undoClaudesMixChanges", "Undo Claude's Mix Changes"));
     }
 }

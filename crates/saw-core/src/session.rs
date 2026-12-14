@@ -1198,9 +1198,9 @@ fn mix_settings(change: &MixChange, was_percent: u8) -> Vec<(TrackSetting, Strin
 
 fn mix_undo_in_words(undoable: bool) -> &'static str {
     if undoable {
-        "Your mix_track changes are undo steps: the Edit menu's Undo Claude's Mix Changes is on.\n"
+        "Your mix_track changes are undo steps: Undo Claude's Mix Changes is on in SAW's Settings.\n"
     } else {
-        "Your mix_track changes are not undo steps: the Edit menu's Undo Claude's Mix Changes is off.\n"
+        "Your mix_track changes are not undo steps: Undo Claude's Mix Changes is off in SAW's Settings.\n"
     }
 }
 

@@ -66,6 +66,10 @@ _Avoid_: Patch, preset
 The window of a track's **Sound settings**, which SAW draws itself: a slider for each setting with Default beside it, a Wave menu, and Back to default for the whole sound. It opens from the track's sound name button, or from Edit sound under the sound menu in the Sound menus way, as a plugin track's name opens its **Plugin window**. It floats inside SAW's window, one at a time, and leaves the rest of SAW in reach (ADR 51). A slider drag is heard as it moves and is one undo step. The code calls it `SoundSettingsWindow`.
 _Avoid_: Patch editor, sound editor
 
+**Settings window**:
+The window for settings that belong to SAW as a whole, not to a project: SAW ▸ Settings… (⌘,), with panes General, Claude and AI Apps. Settings that belong to a project stay in the toolbar. It is drawn inside SAW's window, one at a time, and the song's keys wait while it is open (ADR 53). The settings are kept in `settings.json` in SAW's own folder. The code calls it `SettingsWindow` and each change a `SettingChange`.
+_Avoid_: Preferences, app settings dialog
+
 **Played through**:
 A track is played through an instrument when the engine sends its notes, as note-ons and note-offs, to something other than the built-in sounds, which writes the track's sound into its channel strip in blocks. A plugin does it, from its plugin helper; so does the engine's test instrument, a sine per note. The code's shape for it is `Instrument` in `saw-engine`. This is not the same thing as an instrument track, which is any track that plays notes rather than audio.
 _Avoid_: Calling the thing a track plays through "an instrument" where "instrument track" could be meant.

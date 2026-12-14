@@ -497,13 +497,13 @@ describe("a track whose volume Claude sets", () => {
 });
 
 describe("what Claude is told about the mix", () => {
-  it("is that whether Command-Z takes it back is the Edit menu's switch, told in the context, and not to be touched unasked", async () => {
+  it("is that whether Command-Z takes it back is the switch in Settings, told in the context, and not to be touched unasked", async () => {
     const { provider, user } = await renderApp();
 
     await askClaude(user, "I need a bass", "I added a bass track.");
 
     const told = provider.requests[0].system;
-    expect(told).toContain("Whether it is an undo step is the user's choice, the Edit menu's Undo Claude's Mix Changes, and <project_context> says which way it is set.");
+    expect(told).toContain("Whether it is an undo step is the user's choice, Undo Claude's Mix Changes in SAW's Settings, and <project_context> says which way it is set.");
     expect(told).toContain("While your mix_track changes are undo steps, Command-Z takes each call back, and you may tell the user they can undo it.");
     expect(told).toContain("While they are not, Command-Z will not take it back: never say the user can undo it");
     expect(told).toContain("Do not mute, solo or turn down a track the user did not ask about");
@@ -511,12 +511,12 @@ describe("what Claude is told about the mix", () => {
 
   it("comes with the context's line saying which way the switch is set, as the app gives it", async () => {
     const { bridge, provider, user } = await renderApp();
-    const switchOn = "Your mix_track changes are undo steps: the Edit menu's Undo Claude's Mix Changes is on.\n";
+    const switchOn = "Your mix_track changes are undo steps: Undo Claude's Mix Changes is on in SAW's Settings.\n";
     bridge.chatContext = async () => switchOn;
 
     await askClaude(user, "I need a bass", "I added a bass track.");
 
-    expect(JSON.stringify(provider.requests[0].messages[0])).toContain("Your mix_track changes are undo steps: the Edit menu's Undo Claude's Mix Changes is on.");
+    expect(JSON.stringify(provider.requests[0].messages[0])).toContain("Your mix_track changes are undo steps: Undo Claude's Mix Changes is on in SAW's Settings.");
   });
 
   it("is that a plain quieter or louder is a track's fader, or the master volume for the whole song, and counts as the user asking", async () => {

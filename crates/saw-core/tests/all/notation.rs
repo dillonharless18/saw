@@ -425,7 +425,7 @@ fn the_overview_is_the_assistants_context_without_a_selection_a_track_in_view_or
 
     let overview = p.overview();
 
-    let only_for_the_assistant = ["Nothing is selected.\n", "The user is looking at \"Synth\".\n", "Your mix_track changes are not undo steps: the Edit menu's Undo Claude's Mix Changes is off.\n"];
+    let only_for_the_assistant = ["Nothing is selected.\n", "The user is looking at \"Synth\".\n", "Your mix_track changes are not undo steps: Undo Claude's Mix Changes is off in SAW's Settings.\n"];
     assert_eq!(only_for_the_assistant.iter().fold(context, |left, line| left.replace(line, "")), overview);
     assert!(overview.contains("Tempo 120 bpm"), "{overview}");
     assert!(overview.contains("\"Synth\" ("), "{overview}");

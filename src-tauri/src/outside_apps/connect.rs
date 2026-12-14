@@ -121,6 +121,5 @@ mod tests {
     #[test]
     fn the_page_hears_of_changes_under_the_name_it_listens_for() {
         assert_eq!(AI_APPS_CHANGED, "ai-apps-changed");
-        assert_eq!(super::super::CONNECT_CHOSEN, "connect-an-ai-app");
     }
 }

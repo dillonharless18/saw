@@ -121,6 +121,19 @@ mod tests {
     }
 
     #[test]
+    fn each_change_sets_its_own_setting_and_leaves_the_rest() {
+        let start = AppSettings { allowed_ai_apps: vec!["Zed".to_string()], ..AppSettings::default() };
+
+        assert_eq!(
+            changed(start.clone(), SettingChange::AskBeforeDiscardingAProposal(false)),
+            AppSettings { ask_before_discarding_a_proposal: false, ..start.clone() }
+        );
+        assert_eq!(changed(start.clone(), SettingChange::LetAiAppsConnect(true)), AppSettings { let_ai_apps_connect: true, ..start.clone() });
+        assert_eq!(changed(start.clone(), SettingChange::AllowedAiApps(Vec::new())), AppSettings { allowed_ai_apps: Vec::new(), ..start.clone() });
+        assert_eq!(changed(start.clone(), SettingChange::UndoClaudesMixChanges(true)), AppSettings { undo_claudes_mix_changes: true, ..start });
+    }
+
+    #[test]
     fn the_settings_file_is_settings_json_in_the_app_config_folder() {
         assert_eq!(settings_file_in(Path::new("/config")), PathBuf::from("/config/settings.json"));
     }

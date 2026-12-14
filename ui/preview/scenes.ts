@@ -239,6 +239,7 @@ const MELODY: ProposedNote[] = [57, 60, 64, 62, 64, 67, 69, 67, 69, 72, 71, 74, 
   startTick: index * BEAT,
   durationTicks: index % 4 === 3 ? BEAT * 0.9 : BEAT / 2,
   velocity: 100 - (index % 4) * 8,
+  lyric: "",
 }));
 
 const sceneOf = (name: string, project: ProjectView, rest: Partial<Omit<Scene, "name" | "project">> = {}): Scene => ({
@@ -315,6 +316,7 @@ const ARPEGGIOS: ProposedNote[] = [57, 60, 64, 69, 53, 57, 60, 65, 55, 59, 62, 6
   startTick: LENS_BARS.startTick + index * BEAT,
   durationTicks: BEAT * 0.9,
   velocity: 96 - (index % 4) * 6,
+  lyric: "",
 }));
 const writeArpeggios: ToolCall = {
   id: "preview-lens",

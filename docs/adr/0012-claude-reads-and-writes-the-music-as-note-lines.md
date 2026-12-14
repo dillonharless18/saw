@@ -19,6 +19,12 @@ words for Claude and read back from them.
   beats count from 1, the tick is ticks into the beat, padded to three
   digits. A length is named as a note value from 1/1 to 1/64, dotted or
   triplet, when it is one, and otherwise as ticks (`420tk`).
+- **A sung note ends its line with its lyric in double quotes,** as in
+  `5.1.000 C3 1/8 v96 "star"`, a `"` or `\` inside escaped with `\` as
+  in JSON (ADR 57). A line with no quotes, or `""`, has no lyric, and
+  what Claude writes is what the note gets, so leaving the quotes off
+  clears a lyric. The lyric rides inside the notes text, so no tool
+  gains a field.
 - **On a drum kit's track the pad stands in place of the pitch,** as one
   word (`closed-hat`), read back in any case and with its words joined by
   `-`, `_` or a space. A hit on no pad, which the commands and the file

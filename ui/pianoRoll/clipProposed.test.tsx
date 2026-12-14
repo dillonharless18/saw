@@ -31,7 +31,7 @@ const verseInBar1Only: ProjectView = {
   notes: [],
 };
 
-const aNoteInBar3 = { pitch: 62, startTick: 2 * BAR + 480, durationTicks: 480, velocity: 100 };
+const aNoteInBar3 = { pitch: 62, startTick: 2 * BAR + 480, durationTicks: 480, velocity: 100, lyric: "" };
 
 async function proposeOverTheGap() {
   const bridge = createFakeBridge(verseInBar1Only);

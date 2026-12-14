@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use crate::notation::quoted_name;
-use crate::{Note, NoteRef, Part, TimelineNote};
+use crate::{Lyric, Note, NoteRef, Part, TimelineNote};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NoteBeforeAndAfter {
@@ -30,7 +30,7 @@ impl fmt::Debug for KindOfChange {
     }
 }
 
-pub const KINDS_OF_CHANGE: [KindOfChange; 8] = [
+pub const KINDS_OF_CHANGE: [KindOfChange; 9] = [
     KindOfChange { name: "new", wording: "new", test: is_new },
     KindOfChange { name: "removed", wording: "removed", test: is_removed },
     KindOfChange { name: "moved", wording: "moved", test: is_moved },
@@ -39,6 +39,7 @@ pub const KINDS_OF_CHANGE: [KindOfChange; 8] = [
     KindOfChange { name: "length", wording: "longer or shorter", test: is_longer_or_shorter },
     KindOfChange { name: "louder", wording: "harder", test: is_harder },
     KindOfChange { name: "quieter", wording: "softer", test: is_softer },
+    KindOfChange { name: "words", wording: "with other words", test: has_other_words },
 ];
 
 fn is_new(change: &NoteBeforeAndAfter) -> bool {
@@ -75,6 +76,10 @@ fn is_harder(change: &NoteBeforeAndAfter) -> bool {
 
 fn is_softer(change: &NoteBeforeAndAfter) -> bool {
     kept_but(change, |before, after| after.velocity < before.velocity)
+}
+
+fn has_other_words(change: &NoteBeforeAndAfter) -> bool {
+    kept_but(change, |before, after| before.lyric != after.lyric)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,9 +132,32 @@ fn pairs_taken_and_added(paired: &[(NoteRef, Note)], taken: &[TimelineNote], add
 
 fn over_bars(before: &[TimelineNote], after: &[Note]) -> Vec<NoteBeforeAndAfter> {
     let (gone, new) = not_in_both(before, after);
+    let (reworded, gone, new) = reworded(gone, new);
+    let reworded = reworded.into_iter().map(|(before, after)| NoteBeforeAndAfter { before: Some(before), after: Some(after) });
     let gone = gone.into_iter().map(|before| NoteBeforeAndAfter { before: Some(before), after: None });
     let new = new.into_iter().map(|after| NoteBeforeAndAfter { before: None, after: Some(after) });
-    gone.chain(new).collect()
+    reworded.chain(gone).chain(new).collect()
+}
+
+fn unsung(note: Note) -> Note {
+    note.sung(Lyric::NONE)
+}
+
+type Reworded = (Vec<(TimelineNote, Note)>, Vec<TimelineNote>, Vec<Note>);
+
+fn reworded(gone: Vec<TimelineNote>, new: Vec<Note>) -> Reworded {
+    let mut gone_by_note: HashMap<Note, Vec<TimelineNote>> = HashMap::new();
+    for note in gone {
+        gone_by_note.entry(unsung(note.as_played())).or_default().push(note);
+    }
+    let (mut pairs, mut still_new) = (Vec::new(), Vec::new());
+    for after in new {
+        match gone_by_note.get_mut(&unsung(after)).and_then(Vec::pop) {
+            Some(before) => pairs.push((before, after)),
+            None => still_new.push(after),
+        }
+    }
+    (pairs, gone_by_note.into_values().flatten().collect(), still_new)
 }
 
 fn not_in_both(before: &[TimelineNote], after: &[Note]) -> (Vec<TimelineNote>, Vec<Note>) {
@@ -236,7 +264,7 @@ mod tests {
         unique.sort_unstable();
         unique.dedup();
 
-        assert_eq!(names, ["new", "removed", "moved", "transposed", "pad", "length", "louder", "quieter"]);
+        assert_eq!(names, ["new", "removed", "moved", "transposed", "pad", "length", "louder", "quieter", "words"]);
         assert_eq!(unique.len(), names.len());
         assert!(KINDS_OF_CHANGE.iter().all(|kind| !kind.wording.is_empty()));
     }
@@ -377,5 +405,42 @@ mod tests {
 
         assert_eq!(over_bars(&before, &[played(&before[0])]), Changed::default());
         assert_eq!(paired(&before, &[played(&before[0])]), Changed::default());
+    }
+
+    fn sung(note: TimelineNote, words: &str) -> TimelineNote {
+        TimelineNote { lyric: Lyric::new(words).unwrap(), ..note }
+    }
+
+    fn singing(note: Note, words: &str) -> Note {
+        note.sung(Lyric::new(words).unwrap())
+    }
+
+    #[test]
+    fn a_note_set_cleared_or_given_another_lyric_has_other_words() {
+        let unsung = synth(1, C4, 0);
+
+        assert_eq!(kinds_of(Some(unsung), Some(singing(played(&unsung), "twin"))), ["words"]);
+        assert_eq!(kinds_of(Some(sung(unsung, "twin")), Some(played(&unsung))), ["words"]);
+        assert_eq!(kinds_of(Some(sung(unsung, "twin")), Some(singing(played(&unsung), "kle"))), ["words"]);
+        assert_eq!(kinds_of(Some(sung(unsung, "twin")), Some(singing(played(&unsung), "twin"))), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn over_bars_a_note_written_again_with_other_words_is_that_note_reworded_not_removed_and_new() {
+        let before = [sung(synth(1, C4, 0), "twin"), synth(2, C4, BEAT)];
+        let after = [singing(played(&before[0]), "star"), singing(played(&before[1]), "kle")];
+
+        let changed = over_bars(&before, &after);
+
+        assert_eq!(changed.notes, 2);
+        assert_eq!(kinds(&changed), [("words", 2)]);
+    }
+
+    #[test]
+    fn over_bars_a_note_moved_with_other_words_is_still_removed_and_new() {
+        let before = [sung(synth(1, C4, 0), "twin")];
+        let after = [singing(Note::new(C4, BEAT, BEAT, 100), "star")];
+
+        assert_eq!(kinds(&over_bars(&before, &after)), [("new", 1), ("removed", 1)]);
     }
 }

@@ -333,6 +333,7 @@ struct ProposedNote {
     start_tick: u64,
     duration_ticks: u64,
     velocity: u8,
+    lyric: String,
 }
 
 impl ProposalView {
@@ -377,6 +378,7 @@ impl ProposedNote {
             start_tick: note.start_tick,
             duration_ticks: note.duration_ticks,
             velocity: note.velocity,
+            lyric: note.lyric.to_string(),
         }
     }
 }
@@ -2667,10 +2669,20 @@ mod tests {
         assert_eq!(
             part["added"],
             serde_json::json!([
-                { "pitch": 60, "startTick": 0, "durationTicks": 960, "velocity": 100 },
-                { "pitch": 64, "startTick": 960, "durationTicks": 960, "velocity": 90 },
+                { "pitch": 60, "startTick": 0, "durationTicks": 960, "velocity": 100, "lyric": "" },
+                { "pitch": 64, "startTick": 960, "durationTicks": 960, "velocity": 90, "lyric": "" },
             ])
         );
+    }
+
+    #[test]
+    fn a_proposed_note_carries_the_lyric_claude_would_set_on_it() {
+        let mut session = demo_session();
+        session.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/4 v100 \"star\"\n1.2.000 E4 1/4 v90")).unwrap();
+
+        let added = page_json(ProjectView::of(&session))["proposal"]["parts"][0]["added"].clone();
+
+        assert_eq!((added[0]["lyric"].clone(), added[1]["lyric"].clone()), (serde_json::json!("star"), serde_json::json!("")));
     }
 
     #[cfg(debug_assertions)]
@@ -2705,7 +2717,7 @@ mod tests {
         assert_eq!(keys_of(&proposal["tracks"][0]), ["kinds", "name", "notes", "picked", "summary", "trackId"]);
         assert_eq!(keys_of(&proposal["tracks"][0]["kinds"][0]), ["kind", "notes"]);
         assert_eq!(keys_of(&proposal["parts"][0]), ["added", "range", "removed", "trackId"]);
-        assert_eq!(keys_of(&proposal["parts"][0]["added"][0]), ["durationTicks", "pitch", "startTick", "velocity"]);
+        assert_eq!(keys_of(&proposal["parts"][0]["added"][0]), ["durationTicks", "lyric", "pitch", "startTick", "velocity"]);
         assert_eq!(keys_of(&proposal["parts"][0]["removed"][0]), ["clipId", "noteId"]);
         assert_eq!(serde_json::from_str::<HearingDto>(r#""original""#).map(Hearing::from).ok(), Some(Hearing::Original));
     }

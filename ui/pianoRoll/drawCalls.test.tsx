@@ -72,7 +72,7 @@ function proposalHearing(hearing: ProposalView["hearing"]): ProposalView {
         trackId: 1,
         range: { startTick: 0, endTick: 7_680 },
         removed: [ref(middle)],
-        added: [{ pitch: 64, startTick: 2_400, durationTicks: 720, velocity: 90 }],
+        added: [{ pitch: 64, startTick: 2_400, durationTicks: 720, velocity: 90, lyric: "" }],
       },
     ],
     hearing,
@@ -222,7 +222,7 @@ describe("the roll's drawing calls", () => {
   });
 
   it("widens its pitches to take in a proposal's notes above and below the ones it shows", () => {
-    renderRoll({ project: { ...inC, proposal: proposalAdding([96, 36].map((pitch) => ({ pitch, startTick: 0, durationTicks: 480, velocity: 90 }))) } });
+    renderRoll({ project: { ...inC, proposal: proposalAdding([96, 36].map((pitch) => ({ pitch, startTick: 0, durationTicks: 480, velocity: 90, lyric: "" }))) } });
     const labels = frame.filter((call) => call.startsWith("fillText("));
     expect(labels.some((label) => label.startsWith("fillText(C7,"))).toBe(true);
     expect(labels.some((label) => label.startsWith("fillText(C2,"))).toBe(true);
@@ -231,7 +231,7 @@ describe("the roll's drawing calls", () => {
   it("scrolls to a proposal's bars when it opens off screen, keeping the zoom", () => {
     const views: View[] = [];
     renderRoll({
-      project: { ...inC, proposal: proposalAdding([{ pitch: 64, startTick: BAR, durationTicks: BAR / 2, velocity: 90 }]) },
+      project: { ...inC, proposal: proposalAdding([{ pitch: 64, startTick: BAR, durationTicks: BAR / 2, velocity: 90, lyric: "" }]) },
       viewRequest: { serial: 1, show: { startTick: 0, endTick: BAR / 2 } },
       onViewChange: (view) => views.push(view),
     });

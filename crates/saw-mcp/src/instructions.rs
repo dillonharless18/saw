@@ -10,7 +10,10 @@ ambiguous. Never guess at notes you have not read.
 The music is written as note lines, one note each: bar.beat.tick pitch length velocity, for example \"3.2.480 E4 1/8 v90\". \
 Bars and beats count from 1, and tick is ticks into the beat (960 per quarter note). C4 is MIDI note 60. Length is a note \
 value (1/8, dotted 1/8., triplet 1/8t) or exact ticks (420tk). On a drum kit's track the pad hit stands in place of the \
-pitch (kick, closed-hat), and the length changes nothing. The overview and every read of bars start with this legend.
+pitch (kick, closed-hat), and the length changes nothing. A note sung to words ends with its lyric in double quotes \
+(3.1.000 C4 1/4 v100 \"twin\"), a quote or backslash inside it escaped with a backslash; write_notes gives each \
+note the lyric its line has, so copy the lyrics of notes you write back unchanged, and leave the quotes off to clear one. \
+The overview and every read of bars start with this legend.
 
 A track's music is held in clips laid along the bars they cover. Bars where a track has no clip hold no notes. A clip's \
 name is only a label and often repeats: pick out a clip by its track and its bars. Every track or clip name in a result is \

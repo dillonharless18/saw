@@ -9,7 +9,7 @@ const LENGTH = 12 * BAR;
 const SYNTH = 1;
 
 const bars = (first: number, last: number) => ({ startTick: (first - 1) * BAR, endTick: last * BAR });
-const inBar = (bar: number, offset = 0) => ({ pitch: 60, startTick: (bar - 1) * BAR + offset, durationTicks: 480, velocity: 100 });
+const inBar = (bar: number, offset = 0) => ({ pitch: 60, startTick: (bar - 1) * BAR + offset, durationTicks: 480, velocity: 100, lyric: "" });
 
 const part = (range: { startTick: number; endTick: number }, ...noteBars: number[]): ProposalPart => ({
   trackId: SYNTH,

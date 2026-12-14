@@ -30,7 +30,7 @@ async function renderApp(scripts: Script[] = transposes, scripted?: ModelProvide
   bridge.nextProposal = {
     range: { startTick: 0, endTick: 3_840 },
     removed: [ref(low)],
-    added: [{ pitch: low.pitch + FIFTH, startTick: low.startTick, durationTicks: low.durationTicks, velocity: low.velocity }],
+    added: [{ pitch: low.pitch + FIFTH, startTick: low.startTick, durationTicks: low.durationTicks, velocity: low.velocity, lyric: "" }],
   };
   const provider = createScriptedProvider(...scripts);
   const canvas = await renderLoaded(<App bridge={bridge} createProvider={() => scripted ?? provider} />);
@@ -227,7 +227,7 @@ describe("what Claude is told about transforming", () => {
     const wordings = KINDS_OF_CHANGE.map((kind) => kind.wording).join(", ");
 
     expect(SYSTEM_PROMPT).toContain(`how they change (${wordings})`);
-    expect(wordings).toMatch(/harder, softer$/);
+    expect(wordings).toMatch(/harder, softer, with other words$/);
   });
 
   it("is told that quantise moves starts and snap_ends moves ends, and that both takes two proposals", () => {

@@ -114,7 +114,7 @@ function paintLyric(ctx: Ctx, colours: Colours, lyric: LyricPaint | null) {
   ctx.rect(lyric.within.x, lyric.within.y, lyric.within.width, lyric.within.height);
   ctx.clip();
   ctx.globalAlpha = 1;
-  ctx.fillStyle = colours.noteLyric;
+  ctx.fillStyle = colours[lyric.colour];
   ctx.font = lyric.font;
   ctx.textBaseline = "middle";
   ctx.fillText(lyric.text, lyric.x, lyric.y);
@@ -143,7 +143,7 @@ function paintNote(ctx: Ctx, colours: Colours, { ghost, body, removalRing, lyric
   paintLyric(ctx, colours, lyric);
 }
 
-function paintAdded(ctx: Ctx, colours: Colours, { fill: filled, outline }: AddedPaint) {
+function paintAdded(ctx: Ctx, colours: Colours, { fill: filled, outline, lyric }: AddedPaint) {
   if (filled) {
     ctx.fillStyle = colours.noteProposed;
     ctx.globalAlpha = filled.alpha;
@@ -153,6 +153,7 @@ function paintAdded(ctx: Ctx, colours: Colours, { fill: filled, outline }: Added
   ctx.strokeStyle = colours.noteProposed;
   ctx.lineWidth = 1;
   strokeRect(ctx, outline.rect);
+  paintLyric(ctx, colours, lyric);
 }
 
 function paintBox(ctx: Ctx, colours: Colours, box: BoxPaint | null) {

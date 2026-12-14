@@ -162,6 +162,8 @@ export function writeNotesTool(
               "The notes for those bars, one per line: bar.beat.tick pitch length velocity, for example " +
               "`5.1.000 C3 1/8 v96`. On a drum kit's track the pad that is hit goes in place of the pitch, for " +
               "example `5.1.000 kick 1/16 v100` (the pads are listed with the track; a pitch is refused there). " +
+              'A note sung to words ends with its lyric in double quotes, for example `5.1.000 C3 1/8 v96 "star"`, as ' +
+              "read_region lists it; a line without quotes has no lyric, so leaving them off clears the note's lyric. " +
               "Each must start inside the bar range. An empty string clears the bars.",
           },
           variation: {

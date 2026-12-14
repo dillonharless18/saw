@@ -48,7 +48,7 @@ async function renderApp(scripts: Script[] = [], setUp: (bridge: Fake) => void =
   bridge.nextProposal = {
     range: { startTick: 0, endTick: 3_840 },
     removed: [ref(low)],
-    added: [{ pitch: 50, startTick: 0, durationTicks: 480, velocity: 100 }],
+    added: [{ pitch: 50, startTick: 0, durationTicks: 480, velocity: 100, lyric: "" }],
   };
   setUp(bridge);
   const provider = createScriptedProvider(...scripts);

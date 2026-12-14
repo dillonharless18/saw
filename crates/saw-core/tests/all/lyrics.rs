@@ -173,14 +173,65 @@ fn notes_claude_transposes_keep_their_lyrics() {
 }
 
 #[test]
-fn notes_claude_writes_again_as_they_were_keep_their_lyrics_and_a_changed_one_loses_its() {
+fn claude_reads_each_notes_lyric_at_the_end_of_its_line() {
+    let (s, _) = twinkle_in_bar_3();
+
+    let read = s.project().read_region(3, 3).unwrap();
+
+    assert!(read.contains("3.1.000 C4 1/4 v100 \"twin\"\n3.2.000 E4 1/4 v100 \"kle\"\n3.3.000 G4 1/4 v100\n"), "{read}");
+}
+
+const STAR_ON_C4_NONE_ON_E4_LIGHT_ON_G4: &str = "3.1.000 C4 1/4 v100 \"star\"\n3.2.000 E4 1/4 v100\n3.3.000 G4 1/4 v100 \"light\"";
+
+#[test]
+fn claude_sets_changes_and_clears_lyrics_in_a_proposal_whose_card_counts_them_as_other_words() {
     let (mut s, _) = twinkle_in_bar_3();
-    let same_c4_new_e4_same_g4 = "3.1.000 C4 1/4 v100\n3.2.000 E4 1/4 v90\n3.3.000 G4 1/4 v100";
 
-    let id = s.write_notes(NotesWrite::new("Synth", 3, 3, same_c4_new_e4_same_g4)).unwrap().id;
+    let proposal = s.write_notes(NotesWrite::new("Synth", 3, 3, STAR_ON_C4_NONE_ON_E4_LIGHT_ON_G4)).unwrap();
+
+    let part = &proposal.picked()[0];
+    let proposed: Vec<String> = part.added.iter().map(|note| note.lyric.to_string()).collect();
+    assert_eq!(proposed, ["star", "", "light"]);
+    assert_eq!((part.changed.notes, common::kinds(part)), (3, vec![("words", 3)]));
+    assert_eq!(words(s.project()), ["twin", "kle", ""], "nothing changes before Accept");
+}
+
+#[test]
+fn accepting_claudes_lyrics_sets_them_and_one_undo_puts_the_old_ones_back() {
+    let (mut s, _) = twinkle_in_bar_3();
+    let id = s.write_notes(NotesWrite::new("Synth", 3, 3, STAR_ON_C4_NONE_ON_E4_LIGHT_ON_G4)).unwrap().id;
+
     s.accept(id).unwrap();
+    assert_eq!(words(s.project()), ["star", "", "light"]);
 
-    assert_eq!(words(s.project()), ["twin", "", ""]);
+    s.undo().unwrap();
+    assert_eq!(words(s.project()), ["twin", "kle", ""]);
+    s.redo().unwrap();
+    assert_eq!(words(s.project()), ["star", "", "light"]);
+}
+
+#[test]
+fn rejecting_claudes_lyrics_leaves_the_words_as_they_were() {
+    let (mut s, _) = twinkle_in_bar_3();
+    s.write_notes(NotesWrite::new("Synth", 3, 3, STAR_ON_C4_NONE_ON_E4_LIGHT_ON_G4)).unwrap();
+
+    assert!(s.reject());
+
+    assert_eq!(words(s.project()), ["twin", "kle", ""]);
+}
+
+#[test]
+fn notes_claude_writes_again_with_their_lyrics_are_no_change() {
+    let (mut s, _) = twinkle_in_bar_3();
+    let as_they_are_but_a_softer_e4 = "3.1.000 C4 1/4 v100 \"twin\"\n3.2.000 E4 1/4 v90 \"kle\"\n3.3.000 G4 1/4 v100";
+
+    let proposal = s.write_notes(NotesWrite::new("Synth", 3, 3, as_they_are_but_a_softer_e4)).unwrap();
+
+    let part = &proposal.picked()[0];
+    assert_eq!((part.changed.notes, common::kinds(part)), (2, vec![("new", 1), ("removed", 1)]));
+    let id = proposal.id;
+    s.accept(id).unwrap();
+    assert_eq!(words(s.project()), ["twin", "kle", ""]);
 }
 
 #[test]

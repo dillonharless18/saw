@@ -218,6 +218,65 @@ fn the_demo_project_survives_the_round_trip() {
     assert_eq!(parsed(&p, &listed), common::summary(&p));
 }
 
+fn sung(text: &str) -> saw_core::Lyric {
+    saw_core::Lyric::new(text).unwrap()
+}
+
+#[test]
+fn a_sung_note_ends_its_line_with_its_lyric_in_quotes_escaped_as_in_json() {
+    let (p, _) = project_with(vec![
+        Note::new(C4, 0, QUARTER, 100).sung(sung("twinkle little")),
+        Note::new(E4, QUARTER, QUARTER, 100).sung(sung(r#"say "hi" \ o"#)),
+        Note::new(G4, 2 * QUARTER, QUARTER, 100),
+    ]);
+
+    let text = p.read_region(3, 3).unwrap();
+
+    assert_eq!(note_lines(&text), ["3.1.000 C4 1/4 v100 \"twinkle little\"", r#"3.2.000 E4 1/4 v100 "say \"hi\" \\ o""#, "3.3.000 G4 1/4 v100"]);
+}
+
+#[test]
+fn what_the_formatter_writes_parses_back_to_the_same_lyrics() {
+    let notes = vec![
+        Note::new(C4, 0, QUARTER, 100).sung(sung("きら")),
+        Note::new(E4, QUARTER, QUARTER, 100).sung(sung(r#"a "quote" \ and"#)),
+        Note::new(G4, 2 * QUARTER, QUARTER, 100),
+    ];
+    let (p, _) = project_with(notes.clone());
+
+    let listed = note_lines(&p.read_region(3, 3).unwrap()).join("\n");
+
+    let lyrics: Vec<saw_core::Lyric> = p.parse_notes(&listed).unwrap().iter().map(|n| n.lyric).collect();
+    assert_eq!(lyrics, notes.iter().map(|n| n.lyric).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_line_with_empty_quotes_or_none_has_no_lyric_and_spacing_around_them_is_forgiven() {
+    let (p, _) = project_with(vec![]);
+
+    let lyrics: Vec<String> = p.parse_notes("3.1.000 C4 1/4 v100 \"\"\n3.2.000 C4 1/4 v100\n3.3.000 C4 1/4 v100   \"  star \"  ").unwrap().iter().map(|n| n.lyric.to_string()).collect();
+
+    assert_eq!(lyrics, ["", "", "star"]);
+}
+
+#[test]
+fn a_lyric_that_cannot_be_read_or_that_a_note_cannot_hold_is_a_bad_line() {
+    let (p, _) = project_with(vec![]);
+    let text = format!(
+        "3.1.000 C4 1/4 v100 \"star\n3.2.000 C4 1/4 v100 \"star\" light\n3.3.000 C4 1/4 v100 \"{}\"\n3.4.000 C4 1/4 \"star\"\n3.4.000 C4 1/4 v100 \"a\\x\"",
+        "a".repeat(32)
+    );
+
+    let found = problems(&p, &text);
+
+    assert_eq!(found.iter().map(|(line, _)| *line).collect::<Vec<_>>(), [1, 2, 3, 4, 5]);
+    assert!(found[0].1.contains("closing"), "{found:?}");
+    assert!(found[1].1.contains("after"), "{found:?}");
+    assert!(found[2].1.contains("31 bytes"), "{found:?}");
+    assert!(found[3].1.contains("4 parts"), "{found:?}");
+    assert!(found[4].1.contains("backslash"), "{found:?}");
+}
+
 #[test]
 fn positions_follow_the_time_signature_when_parsing() {
     let p = Project::new(120.0, TimeSignature::new(6, 8));

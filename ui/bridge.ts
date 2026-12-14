@@ -414,6 +414,7 @@ export interface ProposedNote {
   startTick: Tick;
   durationTicks: Tick;
   velocity: Velocity;
+  lyric: string;
 }
 
 export interface VariationView {

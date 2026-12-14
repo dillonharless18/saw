@@ -29,8 +29,8 @@ const busierInTheCoreLowGoesAndTwoEighthsComeIn = () => ({
   range: { startTick: 0, endTick: 3_840 },
   removed: [ref(low)],
   added: [
-    { pitch: 50, startTick: 0, durationTicks: 480, velocity: 100 },
-    { pitch: 53, startTick: 480, durationTicks: 480, velocity: 90 },
+    { pitch: 50, startTick: 0, durationTicks: 480, velocity: 100, lyric: "" },
+    { pitch: 53, startTick: 480, durationTicks: 480, velocity: 90, lyric: "" },
   ],
 });
 

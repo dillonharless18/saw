@@ -371,7 +371,7 @@ describe("a proposal that changes several tracks", () => {
 
   async function renderAsking(...calls: ToolCall[]) {
     const bridge = createFakeBridge(withDrums);
-    bridge.nextProposal = { ...bridge.nextProposal, added: [{ pitch: 36, startTick: 0, durationTicks: 240, velocity: 100 }] };
+    bridge.nextProposal = { ...bridge.nextProposal, added: [{ pitch: 36, startTick: 0, durationTicks: 240, velocity: 100, lyric: "" }] };
     const provider = createScriptedProvider(...calls.map((call) => asks(call)), says("A groove."));
     await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
     const user = userEvent.setup();
@@ -504,7 +504,7 @@ describe("a proposal that changes several tracks", () => {
       trackId,
       range: { startTick: 0, endTick: 3_840 },
       removed: [],
-      added: [{ pitch, startTick: 0, durationTicks: 960, velocity: 100 }],
+      added: [{ pitch, startTick: 0, durationTicks: 960, velocity: 100, lyric: "" }],
     });
     const overTwo = { ...withDrums, proposal: { ...openProposal, parts: [part(BASS, 40), part(DRUMS, 36)] } };
 

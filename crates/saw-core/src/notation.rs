@@ -12,7 +12,8 @@ use crate::{Clip, ClipId, Curve, CurveSetting, Cycling, Key, MASTER_AT_REST, Mis
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
 C4 is MIDI note 60. Length is a note value (1/8, dotted 1/8., triplet 1/8t) or exact ticks (420tk). \
-On a drum kit's track the pad that is hit stands in place of the pitch (kick, closed-hat), and the length changes nothing.";
+On a drum kit's track the pad that is hit stands in place of the pitch (kick, closed-hat), and the length changes nothing. \
+A note sung to words ends with its lyric in double quotes (\"twin-\"), a quote or backslash inside it escaped with a backslash; a note with none has no quotes.";
 
 pub const NOTE_NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const NOTE_VALUES: [u64; 7] = [1, 2, 4, 8, 16, 32, 64];
@@ -783,13 +784,47 @@ impl Project {
 
     fn note_line(&self, note: &TimelineNote) -> String {
         format!(
-            "{} {} {} v{}\n",
+            "{} {} {} v{}{}\n",
             self.position_at(note.start_tick),
             pad_hit_or_else_pitch(note),
             length_name(note.duration_ticks),
-            note.velocity
+            note.velocity,
+            lyric_unless_none(note.lyric)
         )
     }
+}
+
+fn lyric_unless_none(lyric: Lyric) -> String {
+    if lyric.is_none() {
+        return String::new();
+    }
+    let escaped: String = lyric.as_str().chars().map(|c| if matches!(c, '"' | '\\') { format!("\\{c}") } else { c.to_string() }).collect();
+    format!(" \"{escaped}\"")
+}
+
+fn split_off_the_lyric(line: &str) -> Result<(&str, Lyric), String> {
+    let Some((fields, quoted)) = line.split_once('"') else {
+        return Ok((line, Lyric::NONE));
+    };
+    let mut text = String::new();
+    let mut chars = quoted.chars();
+    loop {
+        match chars.next() {
+            None => return Err(format!("the lyric `\"{quoted}` has no closing quote")),
+            Some('"') => break,
+            Some('\\') => match chars.next() {
+                Some(c @ ('"' | '\\')) => text.push(c),
+                _ => return Err("in a lyric a backslash only goes before a quote (\\\") or another backslash (\\\\)".to_string()),
+            },
+            Some(c) => text.push(c),
+        }
+    }
+    let after = chars.as_str().trim();
+    if !after.is_empty() {
+        return Err(format!("nothing may come after the lyric's closing quote, and `{after}` does"));
+    }
+    let lyric = Lyric::new(&text).map_err(|refused| format!("lyric \"{text}\": {refused}"))?;
+    Ok((fields, lyric))
 }
 
 fn repeats_in_words(repeats: &[RepeatsHeard]) -> String {
@@ -822,7 +857,7 @@ impl fmt::Display for NotesError {
         writeln!(
             f,
             "Could not read {} of the note lines; nothing was written. Each line must be: bar.beat.tick pitch length velocity, \
-             for example `5.1.000 C3 1/8 v96`.",
+             for example `5.1.000 C3 1/8 v96`, then its lyric in double quotes if it is sung to one, as in `5.1.000 C3 1/8 v96 \"star\"`.",
             self.lines.len()
         )?;
         for bad in &self.lines {
@@ -961,14 +996,15 @@ impl Project {
     }
 
     fn parse_note(&self, line: &str, sound: Sound) -> Result<Note, String> {
-        let mut parts: Vec<&str> = line.split_whitespace().collect();
+        let (fields, lyric) = split_off_the_lyric(line)?;
+        let mut parts: Vec<&str> = fields.split_whitespace().collect();
         let pad_written_apart = two_words_meant_as_a_pad(&parts, sound);
         if let Some(pad) = &pad_written_apart {
             parts.splice(1..3, [pad.as_str()]);
         }
         let [position, pitch, length, velocity] = parts[..] else {
             return Err(format!(
-                "expected 4 parts (position pitch length velocity), found {}",
+                "expected 4 parts (position pitch length velocity) before any lyric in quotes, found {}",
                 parts.len()
             ));
         };
@@ -977,7 +1013,7 @@ impl Project {
             pitch: pitch_or_pad(pitch, sound)?,
             duration_ticks: parse_length(length)?,
             velocity: parse_velocity(velocity)?,
-            lyric: Lyric::NONE,
+            lyric,
         })
     }
 

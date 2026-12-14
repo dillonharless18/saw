@@ -40,9 +40,11 @@ added rather than notes changed in place.
 
 - A lyric longer than 31 bytes cannot be held. Raising the cap widens
   every note and every timeline note the engine holds.
-- Claude's note lines do not show lyrics yet; Claude reading and writing
-  them is lyrics ticket 07. When Claude rewrites bars through note lines,
-  a note written again exactly as it was keeps its lyric; a note it
-  changes comes back with none.
+- Claude reads and writes lyrics in its note lines (ADR 12, lyrics 07):
+  a note gets the lyric its line gives, so a line without one clears it.
+  A proposal's added notes carry their lyrics to the page, which paints
+  them on the proposed notes, and the card counts a note whose lyric
+  changes as "with other words" (kind `words`). Over bars, a note gone
+  and a note new that differ only in lyric are one note re-worded.
 - A lyric on a note too short to fit it is clipped in the roll; the box
   shows it whole.

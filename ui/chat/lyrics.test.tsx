@@ -250,6 +250,13 @@ describe("what Claude is told about lyrics", () => {
     expect(SYSTEM_PROMPT).toContain("call propose_lyrics again with the whole revised lyrics, starting from the user's version");
   });
 
+  it("is to put words on notes by writing the notes back with a syllable in quotes on each, copying the lyrics it keeps", () => {
+    expect(SYSTEM_PROMPT).toContain('a note\'s lyric ends its note line in double quotes, as in `3.1.000 C4 1/4 v100 "twin"`');
+    expect(SYSTEM_PROMPT).toMatch(/put words on a melody[^.]*read its bars, then write_notes them back exactly as they are with one syllable in quotes/);
+    expect(SYSTEM_PROMPT).toMatch(/to clear one, leave its quotes off/);
+    expect(SYSTEM_PROMPT).toMatch(/copy the lyric of every note you write back unchanged, or it is cleared/);
+  });
+
   it("offers propose_lyrics as a tool that changes nothing at once, with every field required", async () => {
     const { provider, user } = await renderApp([says("Two notes.")]);
     await askClaude(user, "what is here?", "Two notes.");

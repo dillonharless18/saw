@@ -39,7 +39,7 @@ const CHORDS_AND_BASSLINE: Script[] = [asks(writing("w1", "Keys", KEYS_SAID), wr
 
 async function renderApp(scripts: Script[], setUp: (bridge: Fake) => void = () => {}) {
   const bridge = createFakeBridge(keysAndBass);
-  bridge.nextProposal = { ...bridge.nextProposal, added: [{ pitch: 36, startTick: 0, durationTicks: 240, velocity: 100 }] };
+  bridge.nextProposal = { ...bridge.nextProposal, added: [{ pitch: 36, startTick: 0, durationTicks: 240, velocity: 100, lyric: "" }] };
   setUp(bridge);
   const provider = createScriptedProvider(...scripts);
   await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);

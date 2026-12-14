@@ -70,6 +70,7 @@ export interface ShadedRect {
 export interface LyricPaint {
   text: string;
   font: string;
+  colour: Colour;
   x: number;
   y: number;
   within: Rect;
@@ -85,6 +86,7 @@ export interface NotePaint {
 export interface AddedPaint {
   fill: ShadedRect | null;
   outline: ShadedRect;
+  lyric: LyricPaint | null;
 }
 
 export interface BoxPaint {
@@ -292,10 +294,10 @@ export const LARGEST_LYRIC_PX = 12;
 export const SMALLEST_LYRIC_PX = 9;
 const LYRIC_INSET = 3;
 
-export function lyricPaint(lyric: string, body: Rect): LyricPaint | null {
+export function lyricPaint(lyric: string, body: Rect, colour: Colour = "noteLyric"): LyricPaint | null {
   const px = Math.min(LARGEST_LYRIC_PX, Math.floor(body.height));
   if (lyric === "" || px < SMALLEST_LYRIC_PX || body.width <= 2 * LYRIC_INSET) return null;
-  return { text: lyric, font: `${px}px system-ui`, x: body.x + LYRIC_INSET, y: body.y + body.height / 2, within: body };
+  return { text: lyric, font: `${px}px system-ui`, colour, x: body.x + LYRIC_INSET, y: body.y + body.height / 2, within: body };
 }
 
 const bodyColour = (key: string, state: NoteState): Colour => (state.selected.has(key) ? "noteSelected" : "note");
@@ -315,11 +317,12 @@ export function notePaint(note: NoteView, state: NoteState, vp: Viewport): NoteP
   };
 }
 
-export function addedPaint(note: NoteLike & { velocity: number }, hearingProposal: boolean, vp: Viewport): AddedPaint {
+export function addedPaint(note: NoteLike & { velocity: number; lyric: string }, hearingProposal: boolean, vp: Viewport): AddedPaint {
   const r = noteRect(note, vp);
   return {
     fill: hearingProposal ? { alpha: proposedVelocityAlpha(note.velocity), rect: noteFill(r) } : null,
     outline: { alpha: hearingProposal ? 1 : ORIGINAL_HEARD_ADDED_ALPHA, rect: addedOutline(r) },
+    lyric: lyricPaint(note.lyric, noteFill(r), hearingProposal ? "noteLyric" : "noteProposed"),
   };
 }
 

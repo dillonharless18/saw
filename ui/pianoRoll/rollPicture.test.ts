@@ -259,6 +259,7 @@ describe("a note of the track being edited", () => {
     expect(notePaint({ ...note, lyric: "twin" }, plain, keys).lyric).toEqual({
       text: "twin",
       font: "12px system-ui",
+      colour: "noteLyric",
       x: 99.5,
       y: 230,
       within: { x: 96.5, y: 221, width: 47, height: 18 },
@@ -288,17 +289,30 @@ describe("a note's lyric", () => {
 });
 
 describe("a note a proposal would add", () => {
-  const added = { pitch: 60, startTick: 960, durationTicks: 480, velocity: 127 };
+  const added = { pitch: 60, startTick: 960, durationTicks: 480, velocity: 127, lyric: "" };
 
   it("is filled and outlined in full while the proposal is heard", () => {
     expect(addedPaint(added, true, keys)).toEqual({
       fill: { alpha: 0.8, rect: { x: 96.5, y: 221, width: 47, height: 18 } },
       outline: { alpha: 1, rect: { x: 97, y: 221.5, width: 46, height: 17 } },
+      lyric: null,
     });
   });
 
   it("is a faint outline only while the original is heard", () => {
     expect(addedPaint(added, false, keys)).toMatchObject({ fill: null, outline: { alpha: 0.7 } });
+  });
+
+  it("shows the lyric it would sing, dark on its fill while the proposal is heard", () => {
+    expect(addedPaint({ ...added, lyric: "star" }, true, keys).lyric).toMatchObject({
+      text: "star",
+      colour: "noteLyric",
+      within: { x: 96.5, y: 221, width: 47, height: 18 },
+    });
+  });
+
+  it("shows the lyric it would sing in the proposal's colour inside its outline while the original is heard", () => {
+    expect(addedPaint({ ...added, lyric: "star" }, false, keys).lyric).toMatchObject({ text: "star", colour: "noteProposed" });
   });
 });
 

@@ -110,6 +110,7 @@ export const KINDS_OF_CHANGE: KindOfChangeView[] = [
   { kind: "length", wording: "longer or shorter" },
   { kind: "louder", wording: "harder" },
   { kind: "quieter", wording: "softer" },
+  { kind: "words", wording: "with other words" },
 ];
 
 export const PADS: PadView[] = [
@@ -795,7 +796,7 @@ function copiesOfTheSelection(project: ProjectView, copy: NotesCopy): Omit<Propo
   const straightAfter = copy.toStartBar === 0 && copy.toBeat === 0;
   const aimedAt = straightAfter ? Math.min(...selected.map((note) => note.startTick)) + apart : (copy.toStartBar - 1) * project.ticksPerBar + Math.max(copy.toBeat - 1, 0) * project.ticksPerBeat;
   const once = pasteAt(copyOf(selected, copy.gridTicks), aimedAt, copy.gridTicks);
-  const added = Array.from({ length: copy.times }, (_, time) => once.map((note) => ({ ...note, startTick: note.startTick + time * apart }))).flat();
+  const added = Array.from({ length: copy.times }, (_, time) => once.map((note) => ({ ...note, startTick: note.startTick + time * apart, lyric: note.lyric ?? "" }))).flat();
   const range = { startTick: Math.min(...added.map((note) => note.startTick)), endTick: Math.max(...added.map((note) => note.startTick + note.durationTicks)) };
   const onto = copy.toTrack === null ? selected[0]?.trackId : idOfTrackNamed(project, copy.toTrack);
   return { trackId: onto ?? null, range, removed: [], added };

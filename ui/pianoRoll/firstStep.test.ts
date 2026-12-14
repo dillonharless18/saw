@@ -7,7 +7,7 @@ import { showsFirstStep, type FirstStepRoll } from "./firstStep";
 const emptyRoll: FirstStepRoll = { project: emptyProject, onPads: false, audio: false, gestureUnderWay: false };
 const proposing = (added: number) => ({
   ...openProposal,
-  parts: [{ ...openProposal.parts[0], added: Array.from({ length: added }, (_, i) => ({ pitch: 60, startTick: i * 480, durationTicks: 480, velocity: 100 })) }],
+  parts: [{ ...openProposal.parts[0], added: Array.from({ length: added }, (_, i) => ({ pitch: 60, startTick: i * 480, durationTicks: 480, velocity: 100, lyric: "" })) }],
 });
 
 describe("when the empty piano roll shows its first step", () => {

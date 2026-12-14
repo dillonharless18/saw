@@ -53,6 +53,13 @@ describe("the write_notes tool", () => {
     );
   });
 
+  it("says a sung note's line ends with its lyric in quotes, and that a line without one clears it", () => {
+    const notes = writeNotesTool(createFakeBridge(), () => {}).spec.inputSchema.properties.notes as { description: string };
+
+    expect(notes.description).toContain('`5.1.000 C3 1/8 v96 "star"`');
+    expect(notes.description).toMatch(/without quotes has no lyric, so leaving them off clears/);
+  });
+
   const INPUT = { track: "Synth", start_bar: 1, end_bar: 2, notes: "1.1.000 C4 1/4 v100", summary: "A test change." };
   const OPEN_FROM_BEFORE = 7;
 
@@ -2631,7 +2638,7 @@ describe("a field of a tool that is not in use", () => {
 describe("the pick_variation tool", () => {
   async function twoVariations() {
     const bridge = createFakeBridge();
-    bridge.nextProposal = { ...bridge.nextProposal, added: [{ pitch: 60, startTick: 0, durationTicks: 240, velocity: 100 }] };
+    bridge.nextProposal = { ...bridge.nextProposal, added: [{ pitch: 60, startTick: 0, durationTicks: 240, velocity: 100, lyric: "" }] };
     for (const variation of ["busy", "sparse"]) {
       await bridge.writeNotes({ track: "Synth", startBar: 1, endBar: 1, notes: "", variation, into: bridge.openProposal?.id ?? null, summary: "" });
     }

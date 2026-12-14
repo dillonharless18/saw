@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { EditResult, NoteView, NotesWrite, ProposalPart, ProposedNote, SavedChatEntry } from "../bridge";
 import { createFakeBridge, emptyProject, settingsAsked, track } from "./fakeBridge";
 
-const note = (pitch: number): ProposedNote => ({ pitch, startTick: 0, durationTicks: 240, velocity: 100 });
+const note = (pitch: number): ProposedNote => ({ pitch, startTick: 0, durationTicks: 240, velocity: 100, lyric: "" });
 const onTrack = (trackId: number, noteId: number, clipId = trackId): NoteView => ({
   clipId,
   noteId,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { clipOverBars } from "../testing/fakeBridge";
+import { DRAG_START_PX } from "./pointerDrag";
 import { clipsWhileResizing, resizeDrop, resizedEnd, resizedStart } from "./clipResize";
 
 const BAR = 3_840;
@@ -52,10 +53,12 @@ describe("where a dragged clip end lands", () => {
     expect(endAfter(offTheBarLine, 0.4 * PX_PER_BAR)).toBe(10 * BAR);
   });
 
-  it("leaves an off-bar end where it is until it is dragged", () => {
+  it("leaves an off-bar end where it is until it is dragged as far as a drag starts", () => {
     expect(endAfter(offTheBarLine, 0)).toBe(offTheBarLine.endTick);
     expect(endAfter({ ...shortTakeOffTheBarLine, endTick: 9 * BAR + BEAT, lengthTicks: 4 * BEAT }, 0)).toBe(9 * BAR + BEAT);
     expect(endAfter(withinTwoBeats, 0)).toBe(withinTwoBeats.endTick);
+    expect(endAfter(offTheBarLine, DRAG_START_PX - 1)).toBe(offTheBarLine.endTick);
+    expect(endAfter(offTheBarLine, DRAG_START_PX)).toBe(9 * BAR);
   });
 
   it("stops an audio clip at the bar its file ends in", () => {
@@ -98,10 +101,12 @@ describe("where a dragged clip start lands", () => {
     expect(startAfter(offTheBarLine, -0.4 * PX_PER_BAR)).toBe(8 * BAR);
   });
 
-  it("leaves an off-bar start where it is until it is dragged", () => {
+  it("leaves an off-bar start where it is until it is dragged as far as a drag starts", () => {
     expect(startAfter(offTheBarLine, 0)).toBe(offTheBarLine.startTick);
     expect(startAfter({ ...take, startTick: 6 * BAR + BEAT }, 0)).toBe(6 * BAR + BEAT);
     expect(startAfter(withinTwoBeats, 0)).toBe(withinTwoBeats.startTick);
+    expect(startAfter(offTheBarLine, 1 - DRAG_START_PX)).toBe(offTheBarLine.startTick);
+    expect(startAfter(offTheBarLine, -DRAG_START_PX)).toBe(8 * BAR);
   });
 
   it("stops an audio clip where its audio starts", () => {
@@ -140,6 +145,10 @@ describe("where a dragged clip start lands", () => {
 });
 
 describe("what letting go of a clip end sends", () => {
+  it("is nothing for an off-bar end that was not dragged", () => {
+    expect(resizeDrop(offTheBarLine, { startTick: offTheBarLine.startTick, endTick: endAfter(offTheBarLine, 0) })).toBeNull();
+  });
+
   it("is one resize to the new end", () => {
     expect(resizeDrop(verse, { startTick: 0, endTick: 6 * BAR })).toEqual({ type: "resizeClip", clipId: verse.id, startTick: 0, endTick: 6 * BAR });
   });
@@ -173,9 +182,8 @@ describe("what letting go of a clip start sends", () => {
     expect(resizeDrop(chorus, { startTick: 8 * BAR, endTick: 12 * BAR })).toBeNull();
   });
 
-  it("is nothing for an off-bar edge that was not dragged", () => {
+  it("is nothing for an off-bar start that was not dragged", () => {
     expect(resizeDrop(offTheBarLine, { startTick: startAfter(offTheBarLine, 0), endTick: offTheBarLine.endTick })).toBeNull();
-    expect(resizeDrop(offTheBarLine, { startTick: offTheBarLine.startTick, endTick: endAfter(offTheBarLine, 0) })).toBeNull();
   });
 
   it("is nothing for a press on the start of an audio clip that has no bar line to go to", () => {

@@ -11,6 +11,7 @@ import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/
 import { renderLoaded } from "../testing/renderLoaded";
 import { GUTTER, pressKey, sentOfType, useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider, type Script } from "../testing/scriptedProvider";
+import { DRAG_START_PX } from "./pointerDrag";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -293,8 +294,8 @@ describe("pressing the edge of a clip off a bar line", () => {
   const PICKUP = 3;
   const BEAT = BAR / 4;
   const pickup = { ...clipOverBars(PICKUP, "Pickup", 3, 2, BAR), startTick: 2 * BAR + BEAT, endTick: 4 * BAR + BEAT };
-  const AT_THE_PICKUPS_START = GUTTER + 2.25 * PX_PER_BAR + 2;
-  const AT_THE_PICKUPS_END = GUTTER + 4.25 * PX_PER_BAR - 2;
+  const AT_THE_PICKUPS_START = GUTTER + (pickup.startTick / BAR) * PX_PER_BAR + 2;
+  const AT_THE_PICKUPS_END = GUTTER + (pickup.endTick / BAR) * PX_PER_BAR - 2;
   const edges = [
     { edge: "start", handle: () => startHandleOf("Pickup"), at: AT_THE_PICKUPS_START },
     { edge: "end", handle: () => endHandleOf("Pickup"), at: AT_THE_PICKUPS_END },
@@ -315,14 +316,14 @@ describe("pressing the edge of a clip off a bar line", () => {
       expect(bridge.commands).toEqual([]);
     });
 
-    it(`sends nothing when its ${edge} is dragged away and let go back where it was pressed, and draws it as it was`, async () => {
+    it(`sends nothing when its ${edge} is dragged away and let go back nearer where it was pressed than a drag starts, and draws it as it was`, async () => {
       const { bridge, asDrawn } = await renderThePickup();
       await pressInTheStrip(handle(), at);
       await moveThePointerTo(at - 0.7 * PX_PER_BAR);
 
-      await moveThePointerTo(at);
+      await moveThePointerTo(at + DRAG_START_PX - 1);
       const drawnBackThere = blockNamed("Pickup").getAttribute("aria-label");
-      await letGoAt(at);
+      await letGoAt(at + DRAG_START_PX - 1);
 
       expect(drawnBackThere).toBe(asDrawn);
       expect(bridge.commands).toEqual([]);

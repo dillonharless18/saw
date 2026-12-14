@@ -1,6 +1,7 @@
 import type { ClipId, ClipView, ResizeClip, Tick, WaveformSource } from "../bridge";
 import { clamp } from "./extent";
 import type { TimeAxis } from "./geometry";
+import { DRAG_START_PX } from "./pointerDrag";
 
 export interface Edges {
   startTick: Tick;
@@ -21,6 +22,8 @@ const firstBarLineAfter = (tick: Tick, ticksPerBar: Tick): Tick => (Math.floor(t
 
 const lastBarLineBefore = (tick: Tick, ticksPerBar: Tick): Tick => (Math.ceil(tick / ticksPerBar) - 1) * ticksPerBar;
 
+const unmoved = (travelPx: number) => Math.abs(travelPx) < DRAG_START_PX;
+
 const ticksDragged = (travelPx: number, axis: TimeAxis): Tick => (travelPx * (axis.endTick - axis.startTick)) / axis.width;
 
 const nearestBarLine = (tick: Tick, ticksPerBar: Tick): Tick => Math.round(tick / ticksPerBar) * ticksPerBar;
@@ -31,7 +34,7 @@ const whereADraggedEdgeSnaps = (edge: Tick, travelPx: number, axis: TimeAxis, ti
 const startOfItsAudio = ({ startTick, offsetTicks, kind }: Placed): Tick => (kind === "midi" ? 0 : startTick - offsetTicks);
 
 export function resizedEnd(clip: Placed, travelPx: number, axis: TimeAxis, ticksPerBar: Tick, lengthTicks: Tick): Tick {
-  if (travelPx === 0) return clip.endTick;
+  if (unmoved(travelPx)) return clip.endTick;
   const shortest = firstBarLineAfter(clip.startTick, ticksPerBar);
   const longest = Math.min(lengthTicks, Math.max(clip.endTick, clip.audioReachTick ?? Infinity));
   return clamp(whereADraggedEdgeSnaps(clip.endTick, travelPx, axis, ticksPerBar), shortest, Math.max(shortest, longest));
@@ -42,10 +45,9 @@ const latestStart = (clip: Placed, ticksPerBar: Tick): Tick => Math.max(0, lastB
 const earliestStart = (clip: Placed): Tick => Math.max(0, Math.min(clip.startTick, startOfItsAudio(clip)));
 
 export function resizedStart(clip: Placed, travelPx: number, axis: TimeAxis, ticksPerBar: Tick): Tick {
-  if (travelPx === 0) return clip.startTick;
   const earliest = earliestStart(clip);
   const latest = latestStart(clip, ticksPerBar);
-  if (latest < earliest) return clip.startTick;
+  if (unmoved(travelPx) || latest < earliest) return clip.startTick;
   return clamp(whereADraggedEdgeSnaps(clip.startTick, travelPx, axis, ticksPerBar), earliest, latest);
 }
 

@@ -1,4 +1,4 @@
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -27,7 +27,7 @@ describe("the Settings window", () => {
     const { window } = await openSettings();
 
     const tabs = within(window).getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["General", "Claude", "AI Apps"]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["General", "Sound", "Claude", "AI Apps"]);
     expect(within(window).getByRole("tab", { selected: true }).textContent).toBe("General");
     expect(within(window).getByRole("tabpanel", { name: "General" })).toBeTruthy();
   });
@@ -138,7 +138,7 @@ describe("the keyboard and a screen reader", () => {
     await checkbox(window, "Ask Before Discarding a Proposal");
     within(window).getByRole("tab", { name: "General" }).focus();
 
-    await user.keyboard("{ArrowRight}");
+    await user.keyboard("{ArrowRight}{ArrowRight}");
     expect(document.activeElement).toBe(within(window).getByRole("tab", { name: "Claude" }));
     expect(within(window).getByRole("tabpanel", { name: "Claude" })).toBeTruthy();
     const box = await checkbox(window, "Undo Claude's Mix Changes");
@@ -160,5 +160,64 @@ describe("the keyboard and a screen reader", () => {
       await user.click(within(window).getByRole("tab", { name: pane }));
       expect(await checkbox(window, name)).toBeTruthy();
     }
+  });
+});
+
+describe("Sound: the metronome's click", () => {
+  const slider = (window: HTMLElement, name: string) => within(window).findByRole<HTMLInputElement>("slider", { name });
+
+  async function onSound(setUp: (bridge: Fake) => void = () => {}) {
+    const opened = await openSettings(setUp);
+    await opened.user.click(within(opened.window).getByRole("tab", { name: "Sound" }));
+    return opened;
+  }
+
+  it("shows the click as kept, each slider labelled with its range and value", async () => {
+    const { window } = await onSound((bridge) => {
+      bridge.click = { volume: 40, semitones: -3, lengthMs: 60 };
+    });
+
+    const volume = await slider(window, "Volume");
+    const pitch = await slider(window, "Pitch");
+    const length = await slider(window, "Length");
+    expect([volume.value, volume.min, volume.max, volume.getAttribute("aria-valuetext")]).toEqual(["40", "0", "100", "40%"]);
+    expect([pitch.value, pitch.min, pitch.max, pitch.getAttribute("aria-valuetext")]).toEqual(["-3", "-12", "12", "-3 semitones"]);
+    expect([length.value, length.min, length.max, length.getAttribute("aria-valuetext")]).toEqual(["60", "10", "100", "60 ms"]);
+  });
+
+  it("keeps each slider's change at once, leaving the other two as they were", async () => {
+    const { bridge, window } = await onSound();
+
+    fireEvent.change(await slider(window, "Pitch"), { target: { value: "1" } });
+    fireEvent.change(await slider(window, "Pitch"), { target: { value: "2" } });
+    fireEvent.change(await slider(window, "Volume"), { target: { value: "60" } });
+
+    expect(bridge.settingClickCalls).toEqual([
+      { volume: 100, semitones: 1, lengthMs: 30 },
+      { volume: 100, semitones: 2, lengthMs: 30 },
+      { volume: 60, semitones: 2, lengthMs: 30 },
+    ]);
+    expect(within(window).getByText("+2 semitones")).toBeTruthy();
+    expect(within(window).getByText("60%")).toBeTruthy();
+  });
+
+  it("plays a bar with Try", async () => {
+    const { bridge, window, user } = await onSound();
+
+    await user.click(within(window).getByRole("button", { name: "Try" }));
+
+    expect(bridge.clicksTried).toBe(1);
+  });
+
+  it("says why a change could not be kept and puts the slider back", async () => {
+    const { window } = await onSound((bridge) => {
+      bridge.clickRefused = "SAW could not keep this setting for the next launch: disk full";
+    });
+
+    const length = await slider(window, "Length");
+    fireEvent.change(length, { target: { value: "31" } });
+
+    expect((await within(window).findByRole("alert")).textContent).toBe("SAW could not keep this setting for the next launch: disk full");
+    expect(length.value).toBe("30");
   });
 });

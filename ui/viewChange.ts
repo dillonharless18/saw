@@ -4,6 +4,7 @@ import type { OnScreen } from "./editorAsked";
 import type { TickRange } from "./pianoRoll/geometry";
 import { barOf } from "./pianoRoll/noteText";
 import { quotedName } from "./quotedName";
+import { clickAskedInWords, type ClickAsked } from "./settings/click";
 
 export interface Bars {
   startBar: number;
@@ -59,6 +60,9 @@ export interface ViewChangeSelecting<Select> {
   recordSnap: boolean | LeftAsItIs;
   clipsShown: boolean | LeftAsItIs;
   soundMenus: boolean | LeftAsItIs;
+  clickVolume: number | LeftAsItIs;
+  clickPitch: number | LeftAsItIs;
+  clickLength: number | LeftAsItIs;
 }
 
 export type ViewChange = ViewChangeSelecting<PitchesInBars | ClipAtBar | NamedNotes>;
@@ -81,6 +85,9 @@ export const NO_VIEW_CHANGE: ViewChange = {
   recordSnap: null,
   clipsShown: null,
   soundMenus: null,
+  clickVolume: null,
+  clickPitch: null,
+  clickLength: null,
 };
 
 type NothingToDo = null;
@@ -101,6 +108,7 @@ export interface ViewPlan {
   recordSnap: boolean | NothingToDo;
   clipsShown: boolean | NothingToDo;
   soundMenus: boolean | NothingToDo;
+  click: ClickAsked | NothingToDo;
   settings: { trackId: TrackId; setting: TrackSetting }[];
   done: LineForClaude[];
 }
@@ -149,6 +157,7 @@ const EMPTY_PLAN: ViewPlan = {
   recordSnap: null,
   clipsShown: null,
   soundMenus: null,
+  click: null,
   settings: [],
   done: [],
 };
@@ -400,6 +409,12 @@ const PROJECT_SWITCH_WORDS: Record<ProjectSwitch, { whenOn: string; whenOff: str
 const projectSwitchPart = (name: ProjectSwitch, on: boolean | null): PlanPart =>
   on === null ? NOTHING_TO_DO : { [name]: on, done: [on ? PROJECT_SWITCH_WORDS[name].whenOn : PROJECT_SWITCH_WORDS[name].whenOff] };
 
+function clickPart({ clickVolume, clickPitch, clickLength }: ViewToPlan): PlanPart {
+  const click: ClickAsked = { volume: clickVolume, semitones: clickPitch, lengthMs: clickLength };
+  const told = clickAskedInWords(click);
+  return told === null ? NOTHING_TO_DO : { click, done: [told] };
+}
+
 type BehindSwitch = "shownOnOthers" | "showsOthers";
 
 const SWITCH_WORDS: Record<BehindSwitch, (name: string, on: boolean) => string> = {
@@ -447,6 +462,7 @@ export function planView(
     projectSwitchPart("recordSnap", change.recordSnap),
     projectSwitchPart("clipsShown", change.clipsShown),
     projectSwitchPart("soundMenus", change.soundMenus),
+    clickPart(change),
   ]);
   if (plan.done.length === 0) throw new Error("nothing was changed: nothing was asked for.");
   return plan;

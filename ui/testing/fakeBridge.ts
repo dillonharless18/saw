@@ -85,6 +85,7 @@ import { copyOf, duplicateShift, pasteAt } from "../pianoRoll/editing";
 import { pitchName, positionText, positionTyped, type Meter } from "../pianoRoll/noteText";
 import { withTrackAt } from "../trackOrder";
 import { fakeCoreRequest } from "./fakeToolChecks";
+import { CLICK_AS_BUILT, type ClickSound } from "../settings/click";
 
 export const REST_VOLUME = 1;
 export const MASTER_AT_REST = 100;
@@ -1207,6 +1208,21 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async setUndoingClaudesMixChanges(undoable: boolean): Promise<void> {
       fake.settingMixUndoCalls.push(undoable);
       fake.mixUndo = undoable;
+    },
+    click: CLICK_AS_BUILT,
+    clickRefused: null as string | null,
+    async clickSound(): Promise<ClickSound> {
+      return fake.click;
+    },
+    settingClickCalls: [] as ClickSound[],
+    async setClickSound(sound: ClickSound): Promise<void> {
+      if (fake.clickRefused !== null) throw new Error(fake.clickRefused);
+      fake.settingClickCalls.push(sound);
+      fake.click = sound;
+    },
+    clicksTried: 0,
+    async tryTheClick(): Promise<void> {
+      fake.clicksTried += 1;
     },
     chooseSettingsFromMenu: () => {},
     onOpenSettings: listenedBy<void>((emit) => {

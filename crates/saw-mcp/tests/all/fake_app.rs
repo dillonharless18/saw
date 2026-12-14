@@ -876,6 +876,28 @@ async fn an_app_shows_the_sound_menus_through_the_editor_as_true() {
 }
 
 #[tokio::test]
+async fn an_app_sets_the_clicks_volume_pitch_and_length_through_the_editor() {
+    let session = shared();
+    let editor = FakeEditor::seeing(Selected::Notes(vec![]));
+    let mut cursor = cursor_seeing(Version::Stateless, &session, &editor).await;
+
+    let (told, refused) = cursor.call("set_view", json!({ "click_volume": 40, "click_pitch": -3, "click_length": 60 })).await;
+
+    assert!(!refused, "{told}");
+    assert_eq!(editor
+            .shown
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|asked| match asked {
+                ViewChangeAsked::View(view) => (view.click_volume, view.click_pitch, view.click_length),
+                ViewChangeAsked::NotesBehind(_) => (None, None, None),
+            })
+            .collect::<Vec<_>>(),
+        [(Some(40), Some(-3), Some(60))]);
+}
+
+#[tokio::test]
 async fn over_2025_11_25_an_app_changes_the_view_through_the_editor() {
     an_app_changes_the_view_through_the_editor(Version::WithHandshake).await;
 }

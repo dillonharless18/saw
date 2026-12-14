@@ -1,8 +1,9 @@
 use serde::Serialize;
 
-use super::fields::{Fields, STEPS, bar_number, refused_quoting, text, whole_from_one, yes_or_no};
+use super::fields::{Fields, STEPS, bar_number, refused_quoting, text, whole_from_one, whole_in, yes_or_no};
 use super::notes::BarsAsked;
 use super::settings::UNCHANGED;
+use crate::{CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES};
 
 const RECORD_INPUTS: [&str; 2] = ["keys", "voice"];
 const NO_SELECTION: &str = "none";
@@ -32,6 +33,9 @@ pub struct ViewAsked {
     pub record_snap: Option<bool>,
     pub clips_shown: Option<bool>,
     pub sound_menus: Option<bool>,
+    pub click_volume: Option<u8>,
+    pub click_pitch: Option<i8>,
+    pub click_length: Option<u8>,
 }
 
 fn bars_of(fields: Fields, start: &str, end: &str) -> Option<Option<BarsAsked>> {
@@ -118,6 +122,22 @@ fn record_input_of(fields: Fields) -> Option<Option<&'static str>> {
     })
 }
 
+fn click_volume_of(value: &serde_json::Value) -> Option<u8> {
+    whole_in(value, i64::from(*CLICK_VOLUMES.start()), i64::from(*CLICK_VOLUMES.end())).map(|volume| volume as u8)
+}
+
+fn click_length_of(value: &serde_json::Value) -> Option<u8> {
+    whole_in(value, i64::from(*CLICK_LENGTHS_MS.start()), i64::from(*CLICK_LENGTHS_MS.end())).map(|ms| ms as u8)
+}
+
+fn click_pitch_of(value: &serde_json::Value) -> Option<i8> {
+    let semitones = match text(value) {
+        Some(written) => written.trim().parse::<i64>().ok()?,
+        None => whole_in(value, i64::MIN, i64::MAX)?,
+    };
+    i8::try_from(semitones).ok().filter(|semitones| CLICK_SEMITONES.contains(semitones))
+}
+
 fn view_asked(fields: Fields) -> Option<ViewAsked> {
     let asked = ViewAsked {
         track: fields.named_if_given("track")?,
@@ -131,6 +151,9 @@ fn view_asked(fields: Fields) -> Option<ViewAsked> {
         record_snap: fields.optional("record_snap", yes_or_no)?,
         clips_shown: fields.optional("clips_strip", yes_or_no)?,
         sound_menus: fields.optional("sound_menus", yes_or_no)?,
+        click_volume: fields.optional("click_volume", click_volume_of)?,
+        click_pitch: fields.optional("click_pitch", click_pitch_of)?,
+        click_length: fields.optional("click_length", click_length_of)?,
     };
     asked.asks_for_any().then_some(asked)
 }
@@ -138,6 +161,9 @@ fn view_asked(fields: Fields) -> Option<ViewAsked> {
 impl ViewAsked {
     fn asks_for_any(&self) -> bool {
         self.track.is_some() || self.grid_ticks.is_some() || self.bars.is_some() || self.select.is_some() || self.record_input.is_some() || self.key_snap.is_some() || self.metronome.is_some() || self.count_in.is_some() || self.record_snap.is_some() || self.clips_shown.is_some() || self.sound_menus.is_some()
+            || self.click_volume.is_some()
+            || self.click_pitch.is_some()
+            || self.click_length.is_some()
     }
 }
 
@@ -149,7 +175,8 @@ fn set_view_needs() -> String {
          in order, or both 0), select (\"{UNCHANGED}\", \"none\", \"bars\" with select_start_bar and \
          select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or \"\" for every pitch; \"clip\" with select_start_bar alone; or \"notes\" with select_notes naming them, one per line; select_how is \"{REPLACE}\" to make those notes the selection, or with \"bars\" or \"notes\" \"add\" to add them to it or \"remove\" to take them out of it, and \"{REPLACE}\" otherwise; select_pitches is \"\" unless select is \"bars\"; with \"bars\", select_start_beat and select_end_beat \
          are the first beat of the first bar and the last beat of the last bar, whole numbers from 1, or 0 for the whole bar, and are 0 otherwise), record_input (\"keys\", \"voice\", or \"{UNCHANGED}\"), \
-         key_snap (\"on\", \"off\", or \"{UNCHANGED}\"), metronome (\"on\", \"off\", or \"{UNCHANGED}\"), count_in (\"on\", \"off\", or \"{UNCHANGED}\"), record_snap (\"on\", \"off\", or \"{UNCHANGED}\"), clips_strip (\"on\", \"off\", or \"{UNCHANGED}\"), and sound_menus (\"on\", \"off\", or \"{UNCHANGED}\")."
+         key_snap (\"on\", \"off\", or \"{UNCHANGED}\"), metronome (\"on\", \"off\", or \"{UNCHANGED}\"), count_in (\"on\", \"off\", or \"{UNCHANGED}\"), record_snap (\"on\", \"off\", or \"{UNCHANGED}\"), clips_strip (\"on\", \"off\", or \"{UNCHANGED}\"), sound_menus (\"on\", \"off\", or \"{UNCHANGED}\"), \
+         click_volume (a whole number from 0 to 100, or -1), click_pitch (a whole number of semitones from -12 to 12, or \"{UNCHANGED}\") and click_length (a whole number of milliseconds from 10 to 100, or 0)."
     )
 }
 

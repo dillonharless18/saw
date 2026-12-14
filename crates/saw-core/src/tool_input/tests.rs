@@ -508,13 +508,21 @@ fn set_view_reads_what_to_show_and_select() {
         asked("set_view", json!({ "grid": "1/16", "select": "bars", "select_start_bar": 2, "select_end_bar": 3, "select_pitches": "C4, kick" })),
         json!({
             "track": null, "gridTicks": 240, "bars": null,
-            "select": { "startBar": 2, "endBar": 3, "startBeat": null, "endBeat": null, "pitches": "C4, kick", "how": "replace" }, "recordInput": null, "keySnap": null, "metronome": null, "countIn": null, "recordSnap": null, "clipsShown": null, "soundMenus": null
+            "select": { "startBar": 2, "endBar": 3, "startBeat": null, "endBeat": null, "pitches": "C4, kick", "how": "replace" }, "recordInput": null, "keySnap": null, "metronome": null, "countIn": null, "recordSnap": null, "clipsShown": null, "soundMenus": null,
+            "clickVolume": null, "clickPitch": null, "clickLength": null
         })
     );
     assert_eq!(asked("set_view", json!({ "clips_strip": true }))["clipsShown"], json!(true));
     assert_eq!(asked("set_view", json!({ "clips_strip": false }))["clipsShown"], json!(false));
     assert_eq!(asked("set_view", json!({ "sound_menus": true }))["soundMenus"], json!(true));
     assert_eq!(asked("set_view", json!({ "sound_menus": false }))["soundMenus"], json!(false));
+    assert_eq!(asked("set_view", json!({ "click_volume": 0 }))["clickVolume"], json!(0));
+    assert_eq!(asked("set_view", json!({ "click_volume": 100 }))["clickVolume"], json!(100));
+    assert_eq!(asked("set_view", json!({ "click_pitch": "-12" }))["clickPitch"], json!(-12));
+    assert_eq!(asked("set_view", json!({ "click_pitch": " 0 " }))["clickPitch"], json!(0));
+    assert_eq!(asked("set_view", json!({ "click_pitch": 12 }))["clickPitch"], json!(12));
+    assert_eq!(asked("set_view", json!({ "click_length": 10 }))["clickLength"], json!(10));
+    assert_eq!(asked("set_view", json!({ "click_length": 100 }))["clickLength"], json!(100));
     assert_eq!(asked("set_view", json!({ "select": "clip", "select_start_bar": 4 }))["select"], json!({ "clipAtBar": 4 }));
     assert_eq!(asked("set_view", json!({ "select": "notes", "select_notes": "1.1.000 C4" }))["select"], json!({ "namedNotes": "1.1.000 C4", "how": "replace" }));
     assert_eq!(asked("set_view", json!({ "select": "none" }))["select"], json!("none"));
@@ -555,7 +563,8 @@ show_start_bar with show_end_bar (whole numbers from 1 in order, or both 0), sel
 and select_pitches naming the pitches or pads to keep to, separated by commas, or \"\" for every pitch; \"clip\" with select_start_bar alone; or \"notes\" with \
 select_notes naming them, one per line; select_how is \"replace\" to make those notes the selection, or with \"bars\" or \"notes\" \"add\" to add them to it or \"remove\" to take them out of it, and \"replace\" otherwise; select_pitches is \"\" unless select is \"bars\"; with \"bars\", select_start_beat and select_end_beat \
 are the first beat of the first bar and the last beat of the last bar, whole numbers from 1, or 0 for the whole bar, and are 0 otherwise), record_input (\"keys\", \"voice\", or \"unchanged\"), key_snap \
-(\"on\", \"off\", or \"unchanged\"), metronome (\"on\", \"off\", or \"unchanged\"), count_in (\"on\", \"off\", or \"unchanged\"), record_snap (\"on\", \"off\", or \"unchanged\"), clips_strip (\"on\", \"off\", or \"unchanged\"), and sound_menus (\"on\", \"off\", or \"unchanged\"). Got ";
+(\"on\", \"off\", or \"unchanged\"), metronome (\"on\", \"off\", or \"unchanged\"), count_in (\"on\", \"off\", or \"unchanged\"), record_snap (\"on\", \"off\", or \"unchanged\"), clips_strip (\"on\", \"off\", or \"unchanged\"), sound_menus (\"on\", \"off\", or \"unchanged\"), \
+click_volume (a whole number from 0 to 100, or -1), click_pitch (a whole number of semitones from -12 to 12, or \"unchanged\") and click_length (a whole number of milliseconds from 10 to 100, or 0). Got ";
     for fields in [
         json!({}),
         json!({ "show_start_bar": 3, "show_end_bar": 2 }),
@@ -569,6 +578,13 @@ are the first beat of the first bar and the last beat of the last bar, whole num
         json!({ "select": "notes", "select_notes": "1.1.000 C4", "select_start_beat": 1 }),
         json!({ "select_end_beat": 2 }),
         json!({ "select": "bars", "select_start_bar": 1, "select_end_bar": 1, "select_start_beat": -1 }),
+        json!({ "click_volume": 101 }),
+        json!({ "click_pitch": "13" }),
+        json!({ "click_pitch": "-13" }),
+        json!({ "click_pitch": "a fourth" }),
+        json!({ "click_pitch": 2.5 }),
+        json!({ "click_length": 9 }),
+        json!({ "click_length": 101 }),
     ] {
         assert_eq!(refusal("set_view", fields.clone()), format!("{words}{fields}"));
     }

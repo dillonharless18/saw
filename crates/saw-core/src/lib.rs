@@ -1052,7 +1052,7 @@ pub use change::{Changed, KINDS_OF_CHANGE, KindCount, KindOfChange};
 pub use claudes_curves::{CardedCurveEdit, CurveAskRefusal, CurveAsked, CurveSetting, LAST_BAR_OF_A_CURVE, PointAsked};
 pub use clock::FrameClock;
 pub use cycling::Cycling;
-pub use metronome::{ClickSound, Metronome};
+pub use metronome::{CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, ClickSound, Metronome};
 pub use count_in::CountInSwitch;
 pub use commands::{BarSpan, Command, CommandError, NoNotesOnAudio};
 pub use drag::LiveSetting;

@@ -5,6 +5,7 @@ import { MOST_REVERB } from "../reverbSettings";
 import { MOST_SENT } from "../reverbSend";
 import { NO_VIEW_CHANGE, REPLACE, SELECT_HOWS, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
+import { CLICK_PITCHES, CLICK_RANGES } from "../settings/click";
 import SOUND_SETTING_WORDS from "../../crates/saw-core/src/sound_setting_words.json";
 import type { Tool } from "./chat";
 import { lyricsListed, lyricsMadeCurrent, lyricsVersionRead } from "./lyrics";
@@ -871,7 +872,7 @@ export function setViewTool(
         "Change what the user is looking at in the editor, as they do by hand: which track is showing, the Grid " +
         "step (where their clicks land and how far the arrow keys move a note), which bars are in view (to zoom " +
         "or scroll to a passage; every bar of the project to show it all), and what is selected: some notes, " +
-        `or one clip; what R records on an instrument track, the keyboard or the user's hummed voice; whether a hum snaps to the key; whether the metronome clicks; whether R from stopped counts in a bar first; and whether the user's recordings snap to the Grid step. Give the ones to change and "", 0 or "${UNCHANGED}" for the rest. It changes nothing in the ` +
+        `or one clip; what R records on an instrument track, the keyboard or the user's hummed voice; whether a hum snaps to the key; whether the metronome clicks; whether R from stopped counts in a bar first; whether the user's recordings snap to the Grid step; and how the metronome's click sounds (its volume, pitch and length, kept for SAW as a whole). Give the ones to change and "", 0, -1 or "${UNCHANGED}" for the rest. It changes nothing in the ` +
         "music and is not a proposal. Use it when the user asks (\"show me the bass\", \"zoom in on bars 5 to 8\", " +
         "\"select the last two bars\", \"select the last beat of bar 4\", \"select only the hats in bars 1 to 4\", \"select the verse clip\", \"select the high C in bar 3\"). Select a clip or notes only when the user asks, " +
         "and do not change the track showing unasked: the user is working there, showing another track lets go " +
@@ -996,6 +997,31 @@ export function setViewTool(
             description:
               `How each track in the track list shows its sound: "on" as a menu, with an Open plugin button under it for a plugin; "off" as a button with the plugin's name that opens it, and a Change list under it; "${UNCHANGED}" leaves it. ` +
               "It is saved with the project and is not an undo step. Set it only when the user asks.",
+          },
+          click_volume: {
+            type: "integer",
+            minimum: -1,
+            maximum: CLICK_RANGES.volume.max,
+            description:
+              `How loud the metronome's click is, in percent: ${CLICK_RANGES.volume.max} is as built, 0 silent; -1 leaves it. ` +
+              "The count-in clicks with it too, and the master volume still turns it down. It is kept for SAW as a whole, not with the project, and is not an undo step. " +
+              "Set it only when the user asks; for \"quieter\" or \"louder\", move it from the value in <project_context> (100 when it says nothing) by about 20 to 30, and say the number you chose.",
+          },
+          click_pitch: {
+            type: "string",
+            enum: [...CLICK_PITCHES, UNCHANGED],
+            description:
+              `How high the metronome's click sounds, in semitones from its own pitch: "0" is as built, "-12" an octave lower, "12" an octave higher; "${UNCHANGED}" leaves it. ` +
+              "The first click of each bar stays a fourth above the others. Kept for SAW as a whole, not an undo step. Set it only when the user asks; " +
+              "for \"lower\" or \"higher\", move it from the value in <project_context> (0 when it says nothing) by a few semitones.",
+          },
+          click_length: {
+            type: "integer",
+            minimum: 0,
+            maximum: CLICK_RANGES.lengthMs.max,
+            description:
+              `How long the metronome's click rings, in milliseconds, from ${CLICK_RANGES.lengthMs.min} to ${CLICK_RANGES.lengthMs.max} (30 as built); 0 leaves it. ` +
+              "Kept for SAW as a whole, not an undo step. Set it only when the user asks.",
           },
         }),
         required: [...listedFields("set_view")],

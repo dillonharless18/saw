@@ -19,8 +19,9 @@ Proposal) and ADR 38 (the Connect an AI App page).
   one bridge, and it cannot fall behind SAW. Choosing it while it is open
   focuses it and opens no second one.
 - Panes along a tab row: **General** (Ask Before Discarding a Proposal),
-  **Claude** (Undo Claude's Mix Changes), **AI Apps** (the former Connect
-  page, whole). Arrow keys move between tabs; Tab goes from the tab row
+  **Sound** (the metronome's click: volume, pitch, length and Try, from
+  recording 28), **Claude** (Undo Claude's Mix Changes), **AI Apps** (the
+  former Connect page, whole). Arrow keys move between tabs; Tab goes from the tab row
   into the pane.
 - The Edit menu holds none of them, and no menu item carries a tick: each
   setting lives only in `settings.json`. The page reads and sets each one

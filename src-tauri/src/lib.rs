@@ -19,6 +19,7 @@ pub use editor_route::PageEditor;
 #[cfg(target_os = "macos")]
 mod apple_speech;
 mod asking;
+mod click;
 mod mix_undo;
 mod dictating;
 mod dictation;
@@ -1642,6 +1643,7 @@ pub fn run() {
         .on_window_event(quit::on_window_event)
         .setup(move |app| {
             mix_undo::start_as_kept(app.handle());
+            click::start_as_kept(app.handle());
             quit::answer_macos_quit_requests(app.handle());
             files::reopen_last_project(app.handle(), &app.state::<AppState>());
             reporter::spawn_engine_reporter(app.handle().clone(), engine);
@@ -1688,6 +1690,9 @@ pub fn run() {
             asking::set_asking_before_discarding,
             mix_undo::undoing_claudes_mix_changes,
             mix_undo::set_undoing_claudes_mix_changes,
+            click::click_sound,
+            click::set_click_sound,
+            click::try_the_click,
             outside_apps::connect::ai_apps,
             outside_apps::connect::set_letting_ai_apps_connect,
             outside_apps::connect::take_back_ai_app,

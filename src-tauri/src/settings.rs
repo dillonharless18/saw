@@ -1,7 +1,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use saw_core::ClickSound;
+use serde::{Deserialize, Deserializer, Serialize};
 use tauri::AppHandle;
 
 use crate::files;
@@ -22,6 +23,12 @@ pub(crate) struct AppSettings {
     pub(crate) allowed_ai_apps: Vec<String>,
     #[serde(default)]
     pub(crate) undo_claudes_mix_changes: bool,
+    #[serde(default, deserialize_with = "click_or_as_built")]
+    pub(crate) click: ClickSound,
+}
+
+fn click_or_as_built<'de, D: Deserializer<'de>>(kept: D) -> Result<ClickSound, D::Error> {
+    Ok(ClickSound::deserialize(serde_json::Value::deserialize(kept)?).unwrap_or_default())
 }
 
 impl Default for AppSettings {
@@ -31,6 +38,7 @@ impl Default for AppSettings {
             let_ai_apps_connect: AI_APPS_CONNECT_BY_DEFAULT,
             allowed_ai_apps: Vec::new(),
             undo_claudes_mix_changes: MIX_UNDO_BY_DEFAULT,
+            click: ClickSound::AS_BUILT,
         }
     }
 }
@@ -68,6 +76,7 @@ pub(crate) enum SettingChange {
     LetAiAppsConnect(bool),
     AllowedAiApps(Vec<String>),
     UndoClaudesMixChanges(bool),
+    Click(ClickSound),
 }
 
 pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettings {
@@ -76,6 +85,7 @@ pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettin
         SettingChange::LetAiAppsConnect(on) => AppSettings { let_ai_apps_connect: on, ..settings },
         SettingChange::AllowedAiApps(apps) => AppSettings { allowed_ai_apps: apps, ..settings },
         SettingChange::UndoClaudesMixChanges(on) => AppSettings { undo_claudes_mix_changes: on, ..settings },
+        SettingChange::Click(click) => AppSettings { click, ..settings },
     }
 }
 
@@ -113,7 +123,13 @@ mod tests {
 
         assert_eq!(
             settings_in(&file),
-            AppSettings { ask_before_discarding_a_proposal: false, let_ai_apps_connect: true, allowed_ai_apps: Vec::new(), undo_claudes_mix_changes: false }
+            AppSettings {
+                ask_before_discarding_a_proposal: false,
+                let_ai_apps_connect: true,
+                allowed_ai_apps: Vec::new(),
+                undo_claudes_mix_changes: false,
+                click: ClickSound::AS_BUILT
+            }
         );
     }
 
@@ -137,7 +153,23 @@ mod tests {
         );
         assert_eq!(changed(start.clone(), SettingChange::LetAiAppsConnect(true)), AppSettings { let_ai_apps_connect: true, ..start.clone() });
         assert_eq!(changed(start.clone(), SettingChange::AllowedAiApps(Vec::new())), AppSettings { allowed_ai_apps: Vec::new(), ..start.clone() });
-        assert_eq!(changed(start.clone(), SettingChange::UndoClaudesMixChanges(true)), AppSettings { undo_claudes_mix_changes: true, ..start });
+        assert_eq!(changed(start.clone(), SettingChange::UndoClaudesMixChanges(true)), AppSettings { undo_claudes_mix_changes: true, ..start.clone() });
+        let quieter = ClickSound::new(40, -3, 60).unwrap();
+        assert_eq!(changed(start.clone(), SettingChange::Click(quieter)), AppSettings { click: quieter, ..start });
+    }
+
+    #[test]
+    fn the_click_is_kept_and_a_file_from_before_or_one_out_of_range_gives_the_click_as_built_alone() {
+        let file = settings_file_in(&scratch("click"));
+        let quieter = ClickSound::new(40, -3, 60).unwrap();
+
+        change_settings_in(&file, SettingChange::Click(quieter)).unwrap();
+
+        assert_eq!(settings_in(&file).click, quieter);
+        assert_eq!(settings_from(r#"{"undoClaudesMixChanges": true}"#).click, ClickSound::AS_BUILT);
+        let out_of_range = settings_from(r#"{"undoClaudesMixChanges": true, "click": {"volume": 40, "semitones": 30, "lengthMs": 60}}"#);
+        assert_eq!(out_of_range.click, ClickSound::AS_BUILT);
+        assert!(out_of_range.undo_claudes_mix_changes, "the other settings are kept");
     }
 
     #[test]

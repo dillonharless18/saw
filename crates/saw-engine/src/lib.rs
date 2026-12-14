@@ -72,6 +72,8 @@ mod the_master_volume;
 #[cfg(test)]
 mod the_metronome;
 #[cfg(test)]
+mod the_click_sound;
+#[cfg(test)]
 mod the_strips_meet_on_the_master_bus;
 
 pub use audio_clips::{AudioWindow, audio_files, audio_missing, audio_regions, audio_window, grouped_by_file};
@@ -102,7 +104,7 @@ pub use wav::{MOST_FRAMES_A_WAV_FILE_HOLDS, ReadError, WavFileWriter, WavShape, 
 pub use when_heard::{Moment, OutputTimestamp, WhenHeard};
 
 use by_tick::starting_on;
-use count_in::CountIn;
+use count_in::{BarOfClicks, CountIn};
 use cycle::{Cycle, Step};
 use drums::DrumKit;
 use effect::through;
@@ -669,6 +671,8 @@ enum Command {
     Record(TrackId, PlayNumber),
     RecordCountingIn(TrackId, PlayNumber),
     Metronome(Metronome),
+    ClickSound(ClickSound),
+    TryTheClick,
     PlayThrough(u32, Box<dyn Instrument>),
     PlayBuiltIn(u32),
     PutEffects(Box<EffectChain>),
@@ -729,6 +733,7 @@ pub struct EngineHandle {
     buffers_kept: Vec<SampleBuffer>,
     live_keys: Option<LiveKeys>,
     recorded: Option<RecordedNotes>,
+    click_sound: ClickSound,
 }
 
 pub struct AudioProcessor {
@@ -767,6 +772,8 @@ pub struct AudioProcessor {
     recorder: Recorder,
     metronome: Metronome,
     click: Click,
+    click_sound: ClickSound,
+    trying: Option<BarOfClicks>,
 }
 
 pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
@@ -791,6 +798,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             buffers_kept: Vec::new(),
             live_keys: Some(live_keys),
             recorded: Some(recorded),
+            click_sound: ClickSound::AS_BUILT,
         },
         AudioProcessor {
             commands: command_rx,
@@ -828,6 +836,8 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             recorder,
             metronome: Metronome::Off,
             click: Click::SILENT,
+            click_sound: ClickSound::AS_BUILT,
+            trying: None,
         },
     )
 }
@@ -905,6 +915,19 @@ impl EngineHandle {
 
     pub fn metronome(&mut self, metronome: Metronome) {
         self.send(Command::Metronome(metronome));
+    }
+
+    pub fn sound_the_click(&mut self, sound: ClickSound) {
+        self.click_sound = sound;
+        self.send(Command::ClickSound(sound));
+    }
+
+    pub fn click_sound(&self) -> ClickSound {
+        self.click_sound
+    }
+
+    pub fn try_the_click(&mut self) {
+        self.send(Command::TryTheClick);
     }
 
     pub fn audition(&mut self, pad: Pad, velocity: u8) {
@@ -1102,7 +1125,7 @@ impl AudioProcessor {
 
     fn next_click(&mut self) -> f32 {
         let count = self.next_count();
-        let (click, sample) = self.click.struck_on(count, ClickSound::AS_BUILT, self.sample_rate).next();
+        let (click, sample) = self.click.struck_on(count, self.click_sound, self.sample_rate).next();
         self.click = click;
         sample
     }
@@ -1111,6 +1134,11 @@ impl AudioProcessor {
         if let Some(count_in) = self.counting_in {
             let (counted_on, count) = count_in.step();
             self.counting_in = Some(counted_on);
+            return count;
+        }
+        if let Some(tried) = self.trying {
+            let (counted_on, count) = tried.step();
+            self.trying = (!counted_on.is_over()).then_some(counted_on);
             return count;
         }
         let counted = self.playing && self.metronome == Metronome::On;
@@ -1277,16 +1305,18 @@ impl AudioProcessor {
 
     fn apply(&mut self, command: Command) {
         match command {
-            Command::Play(play) => self.numbered(play).ending_any_count_in().play(),
-            Command::Stop => self.ending_any_count_in().stop(),
-            Command::Record(track, play) => self.numbered(play).without_a_count_in().record(track),
-            Command::RecordCountingIn(track, play) => self.numbered(play).record_counting_in(track),
+            Command::Play(play) => self.numbered(play).ending_any_try().ending_any_count_in().play(),
+            Command::Stop => self.ending_any_try().ending_any_count_in().stop(),
+            Command::Record(track, play) => self.numbered(play).ending_any_try().without_a_count_in().record(track),
+            Command::RecordCountingIn(track, play) => self.numbered(play).ending_any_try().record_counting_in(track),
             Command::Load(sequence) => self.load(sequence),
             Command::Audition(pad, velocity) => {
                 self.auditioned.strike(pad, AUDITION, AUDITION_SLOT, velocity, self.auditioned_strips.heard_at())
             }
             Command::Seek(frame) => self.seek(frame),
             Command::Metronome(metronome) => self.metronome = metronome,
+            Command::ClickSound(sound) => self.click_sound = sound,
+            Command::TryTheClick => self.try_the_click(),
             Command::PlayThrough(track, instrument) => self.play_through(track, instrument),
             Command::PlayBuiltIn(track) => self.play_built_in(track),
             Command::PutEffects(chain) => self.put_effects(chain),
@@ -1631,6 +1661,18 @@ impl AudioProcessor {
             Step::End(next) => self.run_on_past_the_end(next),
             Step::Stop(next) => self.stop_at_the_end(next),
         }
+    }
+
+    fn ending_any_try(&mut self) -> &mut Self {
+        self.trying = None;
+        self
+    }
+
+    fn try_the_click(&mut self) {
+        if self.playing || self.counting_in.is_some() {
+            return;
+        }
+        self.trying = self.sequence.clock.map(|clock| BarOfClicks::new(clock, self.sequence.meter));
     }
 
     fn without_a_count_in(&mut self) -> &mut Self {

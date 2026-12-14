@@ -224,6 +224,9 @@ describe("planView, every part at once and at its edges", () => {
         recordSnap: true,
         clipsShown: true,
         soundMenus: true,
+        clickVolume: 40,
+        clickPitch: null,
+        clickLength: 60,
       }),
     ).toEqual({
       showTrack: BASS,
@@ -239,6 +242,7 @@ describe("planView, every part at once and at its edges", () => {
       recordSnap: true,
       clipsShown: true,
       soundMenus: true,
+      click: { volume: 40, semitones: null, lengthMs: 60 },
       settings: [
         { trackId: SYNTH, setting: { type: "shownOnOthers", on: true } },
         { trackId: SYNTH, setting: { type: "showsOthers", on: false } },
@@ -258,6 +262,7 @@ describe("planView, every part at once and at its edges", () => {
         "Snap is on: each pass recorded lands its notes' starts on the Grid step, keeping their lengths",
         "Each track in the track list shows a strip of where its clips are",
         "Each track picks its sound from a menu, with Open plugin under it",
+        "The metronome's click is set to volume 40%, length 60 ms, kept for SAW as a whole and not an undo step",
       ],
     });
   });
@@ -326,6 +331,7 @@ describe("planView, every part at once and at its edges", () => {
       recordSnap: null,
       clipsShown: null,
       soundMenus: null,
+      click: null,
       settings: [],
       done: ["The Grid is 480 ticks"],
     });

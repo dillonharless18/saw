@@ -64,6 +64,7 @@ import { afterSavingToLeave, SOMETHING_CHANGED_WHILE_SAVING } from "./leavingAft
 import { askedToLeave, leavingRequest, type LeavingRequest } from "./leavingRequest";
 import { onceDrawn } from "./onceDrawn";
 import { settingsCallsFor } from "./settingsCalls";
+import { clickAfter } from "./settings/click";
 import { DiscardProposalDialog } from "./DiscardProposalDialog";
 import { useAskingSwitch } from "./useAskingSwitch";
 import { useDiscardQuestion } from "./useDiscardQuestion";
@@ -1067,6 +1068,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           setWhole(await set());
         } catch (error) {
           throw new Error(`nothing more was changed: ${messageOf(error)}`);
+        }
+      }
+      if (plan.click !== null) {
+        try {
+          await bridge.setClickSound(clickAfter(await bridge.clickSound(), plan.click));
+        } catch (error) {
+          throw new Error(`the metronome's click was not changed: ${messageOf(error)}`);
         }
       }
       showPlannedView(plan);

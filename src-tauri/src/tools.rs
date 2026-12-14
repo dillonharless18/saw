@@ -846,12 +846,13 @@ pub(crate) fn chat_context(state: tauri::State<'_, AppState>, selected: Selected
     context_asked(&state, selected, showing)
 }
 
-fn context_asked(state: &AppState, selected: SelectedDto, showing: Option<u32>) -> Result<String, String> {
+pub(crate) fn context_asked(state: &AppState, selected: SelectedDto, showing: Option<u32>) -> Result<String, String> {
+    let click = lock(&state.engine, "engine")?.click_sound().unless_as_built_in_words();
     let plugins = lock(&state.scan, "plugin scan")?.for_the_core().in_words();
     let session = lock(&state.session, "session")?;
     let recording = state.keys.recording();
     let humming = lock(&state.voice, "voice")?.is_humming();
-    Ok(format!("{}{}{plugins}", context_for(&session, selected, showing.map(TrackId)), recording_in_words(&session, recording, humming)))
+    Ok(format!("{}{}{click}{plugins}", context_for(&session, selected, showing.map(TrackId)), recording_in_words(&session, recording, humming)))
 }
 
 fn recording_in_words(session: &Session, recording: Option<TrackId>, humming: bool) -> String {

@@ -29,6 +29,7 @@ import { MOST_REVERB } from "../reverbSettings";
 import { MOST_SENT } from "../reverbSend";
 import { REPLACE, SELECT_HOWS, type Bars, type SelectHow, type ViewChange } from "../viewChange";
 import { SOUNDS } from "./fakeBridge";
+import { CLICK_RANGES } from "../settings/click";
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -691,9 +692,27 @@ const isRecordInput = (value: unknown): value is RecordInput => RECORD_INPUTS.so
 
 const isRecordInputOrLeft = orNull(isRecordInput);
 
+const isClickPart =
+  ({ min, max }: { min: number; max: number }) =>
+  (value: unknown): value is number =>
+    isWhole(value) && value >= min && value <= max;
+
+const isClickVolumeOrLeft = orNull(isClickPart(CLICK_RANGES.volume));
+
+const isClickLengthOrLeft = orNull(isClickPart(CLICK_RANGES.lengthMs));
+
+const isClickSemitones = isClickPart(CLICK_RANGES.semitones);
+
+function clickPitchAsked(pitch: unknown): number | null | typeof MALFORMED {
+  if (pitch === null) return null;
+  const semitones = isText(pitch) && /^\s*[-+]?\d+\s*$/.test(pitch) ? Number(pitch) : pitch;
+  return isClickSemitones(semitones) ? semitones : MALFORMED;
+}
+
 function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]> {
-  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_start_beat, select_end_beat, select_notes, select_pitches, select_how, record_input, key_snap, metronome, count_in, record_snap, clips_strip, sound_menus } =
+  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_start_beat, select_end_beat, select_notes, select_pitches, select_how, record_input, key_snap, metronome, count_in, record_snap, clips_strip, sound_menus, click_volume, click_pitch, click_length } =
     withNamesTrimmed(fields);
+  const clickPitch = clickPitchAsked(click_pitch);
   const gridTicks = gridAsked(grid);
   const bars = barsOf(show_start_bar, show_end_bar);
   const selection = selectionAsked({
@@ -718,7 +737,10 @@ function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]
     !isSwitchOrLeft(record_snap) ||
     !isSwitchOrLeft(clips_strip) ||
     !isSwitchOrLeft(sound_menus) ||
-    noneAsked(track, gridTicks, bars, selection, record_input, key_snap, metronome, count_in, record_snap, clips_strip, sound_menus)
+    !isClickVolumeOrLeft(click_volume) ||
+    clickPitch === MALFORMED ||
+    !isClickLengthOrLeft(click_length) ||
+    noneAsked(track, gridTicks, bars, selection, record_input, key_snap, metronome, count_in, record_snap, clips_strip, sound_menus, click_volume, clickPitch, click_length)
   ) {
     return refusedQuoting(
       said,
@@ -726,10 +748,11 @@ function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]
         `(${Object.keys(STEP_TICKS).join(", ")}, or "${UNCHANGED}"), show_start_bar with show_end_bar (whole numbers from 1 ` +
         `in order, or both 0), select ("${UNCHANGED}", "none", "bars" with select_start_bar and ` +
         `select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or "" for every pitch; "clip" with select_start_bar alone; or "notes" with select_notes naming them, one per line; select_how is "${REPLACE}" to make those notes the selection, or with "bars" or "notes" "add" to add them to it or "remove" to take them out of it, and "${REPLACE}" otherwise; select_pitches is "" unless select is "bars"; with "bars", select_start_beat and select_end_beat are the first beat of the first bar and the last beat of the last bar, whole numbers from 1, or 0 for the whole bar, and are 0 otherwise), record_input ("keys", "voice", or "${UNCHANGED}"), ` +
-        `key_snap ("on", "off", or "${UNCHANGED}"), metronome ("on", "off", or "${UNCHANGED}"), count_in ("on", "off", or "${UNCHANGED}"), record_snap ("on", "off", or "${UNCHANGED}"), clips_strip ("on", "off", or "${UNCHANGED}"), and sound_menus ("on", "off", or "${UNCHANGED}").`,
+        `key_snap ("on", "off", or "${UNCHANGED}"), metronome ("on", "off", or "${UNCHANGED}"), count_in ("on", "off", or "${UNCHANGED}"), record_snap ("on", "off", or "${UNCHANGED}"), clips_strip ("on", "off", or "${UNCHANGED}"), sound_menus ("on", "off", or "${UNCHANGED}"), ` +
+        `click_volume (a whole number from 0 to 100, or -1), click_pitch (a whole number of semitones from -12 to 12, or "${UNCHANGED}") and click_length (a whole number of milliseconds from 10 to 100, or 0).`,
     );
   }
-  return { request: { track, gridTicks, bars, select: selection, recordInput: record_input, keySnap: key_snap, metronome, countIn: count_in, recordSnap: record_snap, clipsShown: clips_strip, soundMenus: sound_menus } };
+  return { request: { track, gridTicks, bars, select: selection, recordInput: record_input, keySnap: key_snap, metronome, countIn: count_in, recordSnap: record_snap, clipsShown: clips_strip, soundMenus: sound_menus, clickVolume: click_volume, clickPitch, clickLength: click_length } };
 }
 
 function setNotesBehind(fields: Fields, said: string): Checked<ToolRequests["set_notes_behind"]> {

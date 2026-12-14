@@ -3,16 +3,17 @@ import { describe, expect, it } from "vitest";
 import { FIRST_PANE, paneAfterKey, SETTINGS_PANES } from "./settingsPanes";
 
 describe("the Settings window's panes", () => {
-  it("are General, Claude and AI Apps, opening on General", () => {
-    expect(SETTINGS_PANES).toEqual(["General", "Claude", "AI Apps"]);
+  it("are General, Sound, Claude and AI Apps, opening on General", () => {
+    expect(SETTINGS_PANES).toEqual(["General", "Sound", "Claude", "AI Apps"]);
     expect(FIRST_PANE).toBe("General");
   });
 
   it.each([
-    ["General", "ArrowRight", "Claude"],
+    ["General", "ArrowRight", "Sound"],
+    ["Sound", "ArrowRight", "Claude"],
     ["AI Apps", "ArrowRight", "General"],
     ["General", "ArrowLeft", "AI Apps"],
-    ["Claude", "ArrowLeft", "General"],
+    ["Claude", "ArrowLeft", "Sound"],
     ["AI Apps", "Home", "General"],
     ["General", "End", "AI Apps"],
   ] as const)("from %s, %s goes to %s", (pane, key, next) => {

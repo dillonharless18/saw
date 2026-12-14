@@ -33,15 +33,15 @@ async function renderApp(start: ProjectView = threeKinds, opened: KeyboardName[]
 
 const row = (name: string) => within(screen.getByRole("navigation", { name: "Tracks" })).getByRole("button", { name });
 const inputSwitch = () => screen.queryByRole("group", { name: "Record from" });
-const choice = (name: "Keys" | "Voice") => within(inputSwitch()!).getByRole("button", { name });
+const choice = (name: "Keyboard" | "Voice") => within(inputSwitch()!).getByRole("button", { name });
 const notice = () => screen.queryByRole("alert")?.textContent ?? null;
 const micStatus = () => screen.queryByRole("status", { name: "Microphone" })?.textContent ?? null;
 
-describe("the Keys/Voice switch", () => {
-  it("shows on an instrument track, Keys in a project that never picked, and hides on drum and audio tracks", async () => {
+describe("the Keyboard/Voice switch", () => {
+  it("shows on an instrument track, Keyboard in a project that never picked, and hides on drum and audio tracks", async () => {
     const { user } = await renderApp();
 
-    expect(choice("Keys").getAttribute("aria-pressed")).toBe("true");
+    expect(choice("Keyboard").getAttribute("aria-pressed")).toBe("true");
     expect(choice("Voice").getAttribute("aria-pressed")).toBe("false");
     await user.click(row("Drums"));
     expect(inputSwitch()).toBeNull();
@@ -49,7 +49,7 @@ describe("the Keys/Voice switch", () => {
     expect(inputSwitch()).toBeNull();
   });
 
-  it("sends Voice to the bridge and names the mic, and Keys back", async () => {
+  it("sends Voice to the bridge and names the mic, and Keyboard back", async () => {
     const { bridge, user } = await renderApp();
 
     await user.click(choice("Voice"));
@@ -58,7 +58,7 @@ describe("the Keys/Voice switch", () => {
     expect(await screen.findByRole("status", { name: "Microphone" })).toBeTruthy();
     expect(micStatus()).toBe("Built-in Microphone");
 
-    await user.click(choice("Keys"));
+    await user.click(choice("Keyboard"));
     expect(bridge.recordInputCalls).toEqual(["voice", "keys"]);
     await waitFor(() => expect(micStatus()).toBeNull());
   });

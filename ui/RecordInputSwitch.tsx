@@ -6,7 +6,7 @@ import type { Bridge, RecordInput } from "./bridge";
 const NO_MIC = "No microphone";
 
 const CHOICES: { input: RecordInput; label: string; title: string }[] = [
-  { input: "keys", label: "Keys", title: `${TOOLBAR_KEYS.record} records the MIDI keyboard onto the track showing` },
+  { input: "keys", label: "Keyboard", title: `${TOOLBAR_KEYS.record} records the MIDI keyboard onto the track showing` },
   { input: "voice", label: "Voice", title: `${TOOLBAR_KEYS.record} records a hum from the microphone onto the track showing, as notes` },
 ];
 

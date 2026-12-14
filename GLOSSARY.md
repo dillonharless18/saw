@@ -16,6 +16,14 @@ _Avoid_: Detected note, pitch event, hummed note
 
 ### Playing live
 
+**Key**:
+The project's musical key, a tonic and a scale, which the toolbar's Key and Scale show and key snap moves a hum to. In SAW's words "key" means only this; a key on a keyboard is a **live key**, and the Anthropic secret is the **API key**.
+_Avoid_: Key for the API key or for the Keyboard switch
+
+**Record input**:
+What R records on an instrument track, picked by the toolbar's joined **Keyboard** / **Voice** switch: Keyboard records the MIDI keyboard, Voice a hum from the mic. Saved with the project; the code and Claude's `set_view record_input` call the two `keys` and `voice`.
+_Avoid_: Keys (as the switch's name), input source
+
 **Live key**:
 A key pressed or let go on a keyboard, for one track, heard at once through that track's sound and strip whether the transport is stopped or playing. It sounds until its key-up and is not a note in the project.
 _Avoid_: Live note event, MIDI note, input note
@@ -202,6 +210,10 @@ The extra stem an export writes when any exported track's send reaches the rever
 _Avoid_: reverb bus bounce, wet stem, FX stem
 
 ### Chat
+
+**API key**:
+The Anthropic API key Claude's requests are sent with, kept in the macOS Keychain. The chat header's **API key…** opens the form to change it.
+_Avoid_: Key, Change key
 
 **Step list**:
 The list folded under Claude's reply of what it did while answering, one line per tool call in the words of what was done ("Wrote Drums, bars 1 to 16"), or, for a call the tool turned down, of what was not ("Couldn't write Drums, bars 1 to 16"). The code calls a call's result its `ToolOutcome`, `done` or `refused`. It is saved with the chat. The code calls it `steps` on an entry; it is not an undo step.

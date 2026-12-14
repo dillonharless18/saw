@@ -41,7 +41,7 @@ describe("the toolbar's zones", () => {
     expect(zonesNow()).toEqual({
       Transport: ["Play", "Record", "Stopped"],
       Recording: ["Cycle", "Metronome", "Count-in"],
-      Input: ["Keys", "Voice", "Snap"],
+      Input: ["Keyboard", "Voice", "Snap"],
       Editing: ["Pencil", "Fit", "Grid"],
       Project: ["Key", "Scale", "Time signature", "Bars", "Tempo"],
       "MIDI keyboard": ["MIDI keyboard"],

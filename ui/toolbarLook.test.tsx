@@ -34,7 +34,7 @@ describe("the toolbar's switches", () => {
     const buttons = within(await toolbar()).getAllByRole("button");
     const switches = buttons.filter((b) => b.hasAttribute("aria-pressed"));
 
-    expect(switches.map((b) => b.firstChild?.textContent)).toEqual(expect.arrayContaining(["Metronome", "Snap", "Keys", "Voice", "Pencil"]));
+    expect(switches.map((b) => b.firstChild?.textContent)).toEqual(expect.arrayContaining(["Metronome", "Snap", "Keyboard", "Voice", "Pencil"]));
     for (const each of switches) expect(each.classList.contains("toolbar-switch")).toBe(true);
     for (const each of buttons.filter((b) => !b.hasAttribute("aria-pressed"))) expect(each.classList.contains("toolbar-switch")).toBe(false);
   });
@@ -73,7 +73,7 @@ describe("the toolbar's actions", () => {
   });
 });
 
-describe("Keys and Voice", () => {
+describe("Keyboard and Voice", () => {
   it("are one joined control with one lit side", async () => {
     const group = within(await toolbar()).getByRole("group", { name: "Record from" });
 
@@ -81,7 +81,7 @@ describe("Keys and Voice", () => {
     const lit = within(group)
       .getAllByRole("button")
       .filter((b) => b.getAttribute("aria-pressed") === "true");
-    expect(lit.map((b) => b.textContent)).toEqual(["Keys"]);
+    expect(lit.map((b) => b.textContent)).toEqual(["Keyboard"]);
   });
 
   it("share their inner edge and square their inner corners", () => {

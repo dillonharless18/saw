@@ -30,8 +30,8 @@ export function ChatHeader({ canClear, keyReady, answering, showingLyrics, onCle
         Clear chat
       </button>
       {keyReady && (
-        <button type="button" className="quiet" disabled={answering} onClick={onChangeKey}>
-          Change key
+        <button type="button" className="quiet" title="Change the Anthropic API key Claude uses" disabled={answering} onClick={onChangeKey}>
+          API key…
         </button>
       )}
     </header>

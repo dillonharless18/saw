@@ -835,7 +835,7 @@ describe("the view Claude changes", () => {
     expect(told).toContain("Do not change the track showing or the selection unasked");
     expect(told).toContain("You cannot press play, record or stop, move the playhead, or undo and redo");
     expect(told).toContain("a take they record, a hummed one too, joins the track as ordinary notes, which you can read and change like any others");
-    expect(told).toContain("by humming into the microphone (set_view record_input picks which, and set_view key_snap whether a hum snaps to the project's key)");
+    expect(told).toContain("by humming into the microphone (set_view record_input picks which, keys being the toolbar's Keyboard switch and voice its Voice switch, and set_view key_snap whether a hum snaps to the project's key)");
   });
 
   it("is told to Claude with each question: the Grid step, beside the track showing and the selection", async () => {

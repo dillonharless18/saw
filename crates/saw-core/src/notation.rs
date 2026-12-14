@@ -243,7 +243,8 @@ fn heard_through(effects: &[PluginRef]) -> Option<String> {
 }
 
 fn plays_the_plugin(plugin: &PluginRef) -> String {
-    format!("plays the plugin {} in place of its built-in sound", quoted_name(&plugin.id))
+    let on_its_sound = plugin.sound_name().map(|sound| format!(" on its sound {}", quoted_name(&sound))).unwrap_or_default();
+    format!("plays the plugin {}{on_its_sound} in place of its built-in sound", quoted_name(&plugin.id))
 }
 
 fn sound_settings_said(track: &Track) -> Option<String> {

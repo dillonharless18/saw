@@ -458,6 +458,16 @@ describe("a track that plays a plugin, with the sound menus showing", () => {
 
     expect(onOpenPlugin).toHaveBeenCalledWith(SYNTH);
   });
+
+  it("shows the sound the plugin is on beside Open plugin, with the whole name on hover, and nothing where it has none", () => {
+    renderList({ ...withAPlugin, tracks: [track(SYNTH, "Synth", { plugin: "au:aumu:Syn2:IKML", pluginSound: "80's Sci-Fi Movie" }), track(BASS, "Bass", { plugin: "au:aumu:dls :appl" })] });
+
+    const sound = inRow("Synth").getByText("80's Sci-Fi Movie");
+    expect(sound.className).toBe("track-plugin-sound");
+    expect(sound.title).toBe("Synth's plugin is on the sound 80's Sci-Fi Movie");
+    expect(lineOf(sound)).toBe(lineOf(openPlugin("Synth")!));
+    expect(rowOf("Bass").querySelector(".track-plugin-sound")).toBeNull();
+  });
 });
 
 const DLS = { id: "au:aumu:dls :appl", name: "DLSMusicDevice", maker: "Apple" };
@@ -525,6 +535,24 @@ describe("a track that plays a plugin, picked by its name", () => {
     expect(screen.queryByRole("button", { name: /^Synth: open plugin/ })).toBeNull();
     expect(change().parentElement).toBe(missing.parentElement);
     expect(optionLines(change())).toContain("DLSMusicDevice (Apple) (missing)");
+  });
+
+  it("puts the sound the plugin is on after its name, with the whole text on hover and to screen readers", async () => {
+    const { onOpenPlugin } = renderList({ ...withAPlugin, tracks: [track(SYNTH, "Synth", { plugin: DLS.id, pluginSound: "80's Sci-Fi Movie" })] });
+
+    const named = screen.getByRole("button", { name: "Synth: open plugin DLSMusicDevice · 80's Sci-Fi Movie" });
+    expect(named.textContent).toBe("DLSMusicDevice · 80's Sci-Fi Movie");
+    expect(named.title.startsWith("DLSMusicDevice · 80's Sci-Fi Movie. ")).toBe(true);
+    await userEvent.setup().click(named);
+    expect(onOpenPlugin).toHaveBeenCalledWith(SYNTH);
+  });
+
+  it("names the sound of a missing plugin too, from what the track keeps", () => {
+    renderList({ ...withAPlugin, plugins: { ...DLS_FOUND, missing: [SYNTH] }, tracks: [track(SYNTH, "Synth", { plugin: DLS.id, pluginSound: "Warm Pad" })] });
+
+    const missing = screen.getByRole("status", { name: "Synth: plugin DLSMusicDevice · Warm Pad missing" });
+    expect(missing.textContent).toBe("DLSMusicDevice · Warm Pad (missing)");
+    expect(missing.title.startsWith("DLSMusicDevice · Warm Pad (missing). The plugin Synth plays through")).toBe(true);
   });
 
   it("names a plugin the scan didn't find by what the track keeps", () => {

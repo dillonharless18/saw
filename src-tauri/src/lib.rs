@@ -414,6 +414,7 @@ struct TrackView {
     shows_others: bool,
     folded: bool,
     plugin: Option<String>,
+    plugin_sound: Option<String>,
     effects: Vec<String>,
     clips: Vec<ClipView>,
 }
@@ -510,6 +511,7 @@ impl TrackView {
             shows_others: track.shows_others,
             folded: track.folded,
             plugin: track.instrument.as_ref().map(|plugin| plugin.id.clone()),
+            plugin_sound: track.instrument.as_ref().and_then(saw_core::PluginRef::sound_name),
             effects: track.effects.iter().map(|effect| effect.id.clone()).collect(),
             clips: project.clips_on(track).into_iter().map(|on| ClipView::of(project, on, missing)).collect(),
         }
@@ -2341,11 +2343,12 @@ mod tests {
         assert_eq!(
             keys_of(&project["tracks"][0]),
             [
-                "clips", "effects", "folded", "glideMs", "id", "muted", "name", "pan", "panCurve", "plugin", "reverbSend", "reverbSendCurve", "shownOnOthers", "showsOthers", "soloed", "sound",
-                "soundSettings", "volume", "volumeCurve",
+                "clips", "effects", "folded", "glideMs", "id", "muted", "name", "pan", "panCurve", "plugin", "pluginSound", "reverbSend", "reverbSendCurve", "shownOnOthers", "showsOthers", "soloed",
+                "sound", "soundSettings", "volume", "volumeCurve",
             ]
         );
         assert!(project["tracks"][0]["plugin"].is_null());
+        assert!(project["tracks"][0]["pluginSound"].is_null());
         assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["audioReachTick", "endTick", "id", "kind", "lengthTicks", "loopEndTick", "name", "offsetTicks", "startTick", "waveform"]);
         assert_eq!(keys_of(&project["sounds"][0]), ["defaults", "highPitch", "id", "kit", "lowPitch", "name", "oneNoteAtATime"]);
         assert_eq!(keys_of(&project["pads"][0]), ["name", "pitch"]);
@@ -2476,6 +2479,16 @@ mod tests {
         let plugin = saw_core::PluginRef { id: "au:aumu:dls :appl".to_string(), state: vec![1] };
         session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(plugin) }]).expect("the plugin is set");
         assert_eq!(page_json(ProjectView::of(&session))["tracks"][0]["plugin"], "au:aumu:dls :appl");
+    }
+
+    #[test]
+    fn a_track_playing_a_plugin_tells_the_page_the_sound_it_is_on() {
+        let mut session = demo_session();
+        let track = session.project().tracks()[0].id;
+        let state = b"<Preset InstrumentPath=\"Instruments/Bank/Pad/80's Sci-Fi Movie.st3i\"/>".to_vec();
+        let plugin = saw_core::PluginRef { id: "au:aumu:Syn2:IKML".to_string(), state };
+        session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(plugin) }]).expect("the plugin is set");
+        assert_eq!(page_json(ProjectView::of(&session))["tracks"][0]["pluginSound"], "80's Sci-Fi Movie");
     }
 
     #[test]

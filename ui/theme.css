@@ -1070,6 +1070,40 @@ button.track-plugin {
   text-overflow: ellipsis;
 }
 
+button.track-plugin-name {
+  display: flex;
+}
+
+.track-plugin-name .track-plugin-name-text {
+  flex: 0 1000 auto;
+  min-width: 2.5em;
+  white-space: nowrap;
+}
+
+.track-plugin-between {
+  flex: none;
+  white-space: pre;
+}
+
+.track-plugin-sound-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.track-plugin-sound {
+  flex: 1 1 auto;
+  min-width: 0;
+  align-self: center;
+  padding-left: 6px;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .track-plugin-name + .track-effects-menu {
   flex: none;
   width: 84px;

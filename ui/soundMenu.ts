@@ -23,6 +23,9 @@ export const pluginLabel = (plugin: FoundPlugin) => `${plugin.name} (${plugin.ma
 export const pluginName = (track: Pick<TrackView, "plugin">, plugins: PluginsView) =>
   plugins.found.find((plugin) => plugin.id === track.plugin)?.name ?? track.plugin ?? "";
 
+export const pluginAndSound = (track: Pick<TrackView, "plugin" | "pluginSound">, plugins: PluginsView) =>
+  track.pluginSound === null ? pluginName(track, plugins) : `${pluginName(track, plugins)} · ${track.pluginSound}`;
+
 export const showsPluginByName = (track: Pick<TrackView, "plugin">, soundMenus: boolean) => !soundMenus && track.plugin !== null;
 
 export const soundOf = (track: Pick<TrackView, "sound">, sounds: readonly SoundView[]) => sounds.find((sound) => sound.id === track.sound);

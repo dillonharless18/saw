@@ -30,7 +30,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `effects` | The song with Keys showing, through three effects: two the scan found, and one missing. |
 | `settings-card` | A new project after asking Claude for three changes in one turn: one "Project changed" card listing them. |
 | `connect-an-app` | Settings' AI Apps pane, opened from SAW ▸ Settings… over the song: the switch on, Claude Desktop connected and Cursor allowed. |
-| `plugins` | The song with Keys playing an instrument plugin the scan found and Pad one that is missing. The "Sound menus" switch turns the name buttons into menus. |
+| `plugins` | The song with Keys playing an instrument plugin the scan found, on a named sound, and Pad one that is missing. The "Sound menus" switch turns the name buttons into menus. |
 | `sound-settings` | The song with Vox Hook's sound settings window open, its Flute made breathier, with more vibrato and a longer release. |
 | `meters` | The mixed song as if playing: each track's level meter still at one moment, Drums clipping, muted Vox Hook silent. |
 | `folded` | The mixed song with Drums, Bass and Pad folded to their name, M, S and Vol; Keys showing and Vox Hook open. |

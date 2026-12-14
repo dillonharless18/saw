@@ -263,7 +263,7 @@ const INSTRUMENT = { id: "au:aumu:dls :appl", name: "DLSMusicDevice", maker: "Ap
 const INSTRUMENT_NOT_INSTALLED = "au:aumu:Smpl:Acme";
 const INSTRUMENTS_FOUND: PluginsView = { ...NO_PLUGINS, found: [INSTRUMENT], missing: [PAD_TRACK] };
 const PLAYING_PLUGINS: TrackView[] = SONG_TRACKS.map((shown) =>
-  shown.id === KEYS ? { ...shown, plugin: INSTRUMENT.id } : shown.id === PAD_TRACK ? { ...shown, plugin: INSTRUMENT_NOT_INSTALLED } : shown,
+  shown.id === KEYS ? { ...shown, plugin: INSTRUMENT.id, pluginSound: "80's Sci-Fi Movie" } : shown.id === PAD_TRACK ? { ...shown, plugin: INSTRUMENT_NOT_INSTALLED } : shown,
 );
 const KEYS_THROUGH_EFFECTS: TrackView[] = SONG_TRACKS.map((shown) => (shown.id === KEYS ? { ...shown, effects: [LOWPASS.id, DELAY.id, NOT_INSTALLED] } : shown));
 

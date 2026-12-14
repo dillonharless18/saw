@@ -171,6 +171,7 @@ export interface TrackView {
   showsOthers: boolean;
   folded: boolean;
   plugin: string | null;
+  pluginSound: string | null;
   effects: string[];
   clips: ClipView[];
 }

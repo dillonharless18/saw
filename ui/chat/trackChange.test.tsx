@@ -191,6 +191,10 @@ describe("a track Claude moves", () => {
     expect(offered.properties.operation.enum).toContain("move");
     expect(SYSTEM_PROMPT).toContain("move puts a track in place amount among the tracks, 1 at the top");
   });
+
+  it("is told that the track list names the sound a plugin is on, where SAW can read it", () => {
+    expect(SYSTEM_PROMPT).toContain("and the sound it is on (\"on its sound ...\") where SAW can read that from the plugin's saved settings");
+  });
 });
 
 describe("effects Claude adds to a track and removes", () => {

@@ -207,6 +207,7 @@ export function track(id: number, name: string, settings: Partial<TrackView> = {
     showsOthers: true,
     folded: false,
     plugin: null,
+    pluginSound: null,
     effects: [],
     clips: [clipOverBars(id, name, 1, FAKE_PROJECT_BARS, FAKE_TICKS_PER_BAR)],
     ...settings,
@@ -604,7 +605,7 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
     const playing = trackNamedOrRefused(tracks, change.track);
     if (playing.plugin === change.plugin) throw "nothing was changed: the track is already as asked";
     return {
-      tracks: tracks.map((t) => (t === playing ? { ...t, plugin: change.plugin } : t)),
+      tracks: tracks.map((t) => (t === playing ? { ...t, plugin: change.plugin, pluginSound: null } : t)),
       notes,
       line: `The track "${change.track}" plays the plugin "${change.plugin}"`,
     };
@@ -613,7 +614,7 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
     const playing = trackNamedOrRefused(tracks, change.track);
     if (playing.plugin === null) throw "nothing was changed: the track is already as asked";
     return {
-      tracks: tracks.map((t) => (t === playing ? { ...t, plugin: null } : t)),
+      tracks: tracks.map((t) => (t === playing ? { ...t, plugin: null, pluginSound: null } : t)),
       notes,
       line: `The track "${change.track}" plays its built-in sound, ${soundName(playing.sound)}`,
     };

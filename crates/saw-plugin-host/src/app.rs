@@ -1,5 +1,5 @@
 use std::cell::Cell;
-use std::ffi::CString;
+use std::ffi::{CString, c_void};
 
 use objc2::msg_send;
 use objc2::rc::Retained;
@@ -9,6 +9,20 @@ use crate::plugin::Refused;
 
 const ACCESSORY: isize = 1;
 const PROHIBITED: isize = 2;
+const CORE_EVENTS: u32 = u32::from_be_bytes(*b"aevt");
+const QUIT: u32 = u32::from_be_bytes(*b"quit");
+const NO_ERROR: OsErr = 0;
+const NO_REFERENCE: *mut c_void = std::ptr::null_mut();
+const THIS_APP_ONLY: u8 = 0;
+
+type OsErr = i16;
+type AppleEvent = c_void;
+type Handler = extern "C" fn(event: *const AppleEvent, reply: *mut AppleEvent, reference: *mut c_void) -> OsErr;
+
+#[link(name = "CoreServices", kind = "framework")]
+unsafe extern "C" {
+    fn AEInstallEventHandler(event_class: u32, event_id: u32, handler: Handler, reference: *mut c_void, system_wide: u8) -> OsErr;
+}
 
 thread_local! {
     static LAUNCHED: Cell<bool> = const { Cell::new(false) };
@@ -32,6 +46,15 @@ pub(crate) fn launched() -> Result<Retained<AnyObject>, Refused> {
 fn finished_launching(app: &AnyObject) {
     let _the_policy_is_always_taken: Bool = unsafe { msg_send![app, setActivationPolicy: ACCESSORY] };
     let () = unsafe { msg_send![app, finishLaunching] };
+    let _refused_leaves_appkit_to_quit_as_before = quitting_left_to_saw();
+}
+
+extern "C" fn quit_ignored(_event: *const AppleEvent, _reply: *mut AppleEvent, _reference: *mut c_void) -> OsErr {
+    NO_ERROR
+}
+
+fn quitting_left_to_saw() -> OsErr {
+    unsafe { AEInstallEventHandler(CORE_EVENTS, QUIT, quit_ignored, NO_REFERENCE, THIS_APP_ONLY) }
 }
 
 pub fn launched_as_an_app() -> Result<(), Refused> {

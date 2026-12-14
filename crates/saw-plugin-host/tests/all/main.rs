@@ -26,6 +26,8 @@ mod keys;
 mod load;
 mod macos_only;
 mod no_format_named;
+#[cfg(target_os = "macos")]
+mod quit_event;
 mod report;
 mod sounds_report;
 mod state;

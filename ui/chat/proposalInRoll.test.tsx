@@ -70,6 +70,13 @@ describe("the proposal bar under the piano roll", () => {
     expect(answers.onReject).toHaveBeenCalled();
   });
 
+  it("names the keys that answer it, for those who cannot see the chat card's keys line", () => {
+    render(<ProposalBar open={open(1)} stillWriting={false} {...NO_ANSWERS} />);
+    expect(within(bar()).getByRole("button", { name: "Accept" }).getAttribute("aria-keyshortcuts")).toBe("Enter");
+    expect(within(bar()).getByRole("button", { name: "Reject" }).getAttribute("aria-keyshortcuts")).toBe("Escape");
+    expect(within(bar()).getByRole("button", { name: "Original" }).getAttribute("aria-keyshortcuts")).toBe("A");
+  });
+
   it("shows no tabs for a single variation", () => {
     render(<ProposalBar open={open(1)} stillWriting={false} {...NO_ANSWERS} />);
     expect(within(bar()).queryByRole("tablist")).toBeNull();

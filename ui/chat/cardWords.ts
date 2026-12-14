@@ -1,4 +1,4 @@
-import type { KindCount, KindOfChangeView, SetAsideView, TrackRow } from "../bridge";
+import type { KindCount, KindOfChangeView, ProposalView, SetAsideView, TrackRow } from "../bridge";
 import { kindsChanged, undoneWords, whySetAsideInWords, type AcceptedCard, type ProposalCardState } from "./entries";
 
 export const plural = (count: number) =>
@@ -87,3 +87,6 @@ export function openHeadline(stillWriting: boolean, variations: number, applied:
   if (stillWriting) return writingInWords(variations);
   return applied ? "Ready for you" : "Not applied: still open";
 }
+
+export const openHeadlineOf = (open: ProposalView, stillWriting: boolean): string =>
+  openHeadline(stillWriting, open.variations.length, open.notApplied === null);

@@ -119,7 +119,7 @@ export interface ChatPanelProps {
   onPickVariation(trackId: TrackId | null, index: number): void;
   onPickAudio(): Promise<AudioPicked | null>;
   recording: boolean;
-  proposalInRoll?: boolean;
+  proposalInRoll: boolean;
 }
 
 interface CurrentEntryProps {
@@ -206,7 +206,7 @@ export function ChatPanel({
   onPickVariation,
   onPickAudio,
   recording,
-  proposalInRoll = false,
+  proposalInRoll,
 }: ChatPanelProps) {
   const { key, apiKey, keyDraft, keyError, setKeyDraft, saveKey, keepKey, changeKey, askForAnotherKey } = useApiKey(bridge);
   const [entries, setEntries] = useState<Entry[]>([]);

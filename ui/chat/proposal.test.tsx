@@ -322,7 +322,7 @@ describe("hearing the original or the proposal", () => {
     expect(within(proposalBar()).getByRole("button", { name: "Accept" })).toBeTruthy();
   });
 
-  it("flips from the card, and only when picking the side not already playing, so a double click cannot flip back", async () => {
+  it("flips from the bar, and only when picking the side not already playing, so a double click cannot flip back", async () => {
     const { bridge, user } = await renderApp();
     await askForEdit(user);
 

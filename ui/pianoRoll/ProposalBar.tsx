@@ -1,9 +1,8 @@
 import { useId } from "react";
 
 import type { ProposalView } from "../bridge";
-import { openHeadline } from "../chat/cardWords";
-import type { ProposalAnswers } from "../chat/ProposalCard";
-import { AcceptOrReject, HearingSwitch, NotApplied, VariationTabs } from "../chat/proposalAnswers";
+import { openHeadlineOf } from "../chat/cardWords";
+import { AcceptOrReject, HearingSwitch, NotApplied, VariationTabs, type ProposalAnswers } from "../chat/proposalAnswers";
 
 interface ProposalBarProps extends ProposalAnswers {
   open: ProposalView;
@@ -15,7 +14,7 @@ export function ProposalBar({ open, stillWriting, onAccept, onReject, onHear, on
   return (
     <section className={`proposal-bar${stillWriting ? " is-writing" : ""}`} aria-label="Proposal">
       <span id={statusId} className="proposal-bar-status" aria-live="polite">
-        {openHeadline(stillWriting, open.variations.length, open.notApplied === null)}
+        {openHeadlineOf(open, stillWriting)}
       </span>
       <HearingSwitch hearing={open.hearing} onHear={onHear} />
       {open.variations.length > 1 && <VariationTabs open={open} onPick={onPick} />}

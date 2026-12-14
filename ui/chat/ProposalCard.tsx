@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 
-import type { Hearing, KindOfChangeView, PickRow, ProposalView, SetAsideView, TrackId, TrackRow, VariationView } from "../bridge";
+import type { KindOfChangeView, PickRow, ProposalView, SetAsideView, TrackRow, VariationView } from "../bridge";
 import {
   keptTracks,
   NOT_KEPT,
@@ -9,19 +9,10 @@ import {
   type AcceptedCard,
   type ClosedCard,
 } from "./entries";
-import { chosenInWords, decidedHeadline, kindsInWords, onTracks, openHeadline, plural, tabText, type Headline } from "./cardWords";
-import { AcceptOrReject, HearingSwitch, NotApplied, shortcutsInWords, VariationTabs } from "./proposalAnswers";
+import { chosenInWords, decidedHeadline, kindsInWords, onTracks, openHeadlineOf, plural, tabText, type Headline } from "./cardWords";
+import { AcceptOrReject, HearingSwitch, nothing, NotApplied, shortcutsInWords, VariationTabs, type ProposalAnswers } from "./proposalAnswers";
 
-export interface ProposalAnswers {
-  onAccept(): void;
-  onReject(): void;
-  onHear(side: Hearing): void;
-  onPick(trackId: TrackId | null, index: number): void;
-}
-
-export const nothing = () => {};
-
-export const NO_ANSWERS: ProposalAnswers = { onAccept: nothing, onReject: nothing, onHear: nothing, onPick: nothing };
+export { NO_ANSWERS, nothing, type ProposalAnswers } from "./proposalAnswers";
 
 interface ProposalCardProps extends ProposalAnswers {
   kinds: readonly KindOfChangeView[];
@@ -177,7 +168,7 @@ function OpenParts({ kinds, open, stillWriting, answers }: { kinds: readonly Kin
   return (
     <>
       <p id={statusId} className="proposal-headline" aria-live="polite">
-        {openHeadline(stillWriting, open.variations.length, open.notApplied === null)}
+        {openHeadlineOf(open, stillWriting)}
       </p>
       <PickedSummary open={open} kinds={kinds} onPick={answers.onPick} />
       {open.notApplied !== null && <NotApplied reason={open.notApplied} />}
@@ -188,7 +179,7 @@ function OpenParts({ kinds, open, stillWriting, answers }: { kinds: readonly Kin
 
 export const OPEN_IN_ROLL = "Proposal open in the piano roll";
 
-function InRollParts({ kinds, open, stillWriting, onPick }: { kinds: readonly KindOfChangeView[]; open: ProposalView; stillWriting: boolean; onPick: ProposalAnswers["onPick"] }) {
+function InRollParts({ kinds, open, stillWriting, answers }: { kinds: readonly KindOfChangeView[]; open: ProposalView; stillWriting: boolean; answers: ProposalAnswers }) {
   const [folded, setFolded] = useState(true);
   const detailsId = useId();
   return (
@@ -199,7 +190,7 @@ function InRollParts({ kinds, open, stillWriting, onPick }: { kinds: readonly Ki
       <div id={detailsId} className="proposal-details" hidden={folded}>
         {!folded && (
           <>
-            <PickedSummary open={open} kinds={kinds} onPick={onPick} />
+            <PickedSummary open={open} kinds={kinds} onPick={answers.onPick} />
             <p className="muted small">{shortcutsInWords(open.variations.length, stillWriting)}</p>
           </>
         )}
@@ -217,7 +208,7 @@ interface OpenCardProps {
 }
 
 function OpenCard({ kinds, open, stillWriting, answers, inRoll }: OpenCardProps) {
-  if (inRoll) return <InRollParts kinds={kinds} open={open} stillWriting={stillWriting} onPick={answers.onPick} />;
+  if (inRoll) return <InRollParts kinds={kinds} open={open} stillWriting={stillWriting} answers={answers} />;
   return <OpenParts kinds={kinds} open={open} stillWriting={stillWriting} answers={answers} />;
 }
 

@@ -166,7 +166,7 @@ const newProject: ProjectView = {
 const MELODY_ASKED = "Write a melody for bars 1 to 4.";
 const MELODY_SAID = "I wrote a rising melody over bars 1 to 4, ending high on G5. Have a listen and accept it if it works.";
 const STILL_THINKING = "Let me read bars 5 to 8 of Vox Hook first…";
-const A_NOTE_THE_STAND_IN_REPLACES_WITH_THE_MELODY = "1.1.000 A3 1/4 v100";
+const A_NOTE_THE_STAND_IN_REPLACES = "1.1.000 A3 1/4 v100";
 
 const writeMelody: ToolCall = {
   id: "preview-write",
@@ -175,7 +175,7 @@ const writeMelody: ToolCall = {
     track: "Synth",
     start_bar: 1,
     end_bar: 4,
-    notes: A_NOTE_THE_STAND_IN_REPLACES_WITH_THE_MELODY,
+    notes: A_NOTE_THE_STAND_IN_REPLACES,
     variation: "",
     extend: false,
     summary: "A rising melody over bars 1 to 4 that outlines A minor and ends on G5.",
@@ -313,7 +313,7 @@ const writeArpeggios: ToolCall = {
     track: "Keys",
     start_bar: 5,
     end_bar: 8,
-    notes: A_NOTE_THE_STAND_IN_REPLACES_WITH_THE_MELODY,
+    notes: A_NOTE_THE_STAND_IN_REPLACES,
     variation: "",
     extend: false,
     summary: "The chords in bars 5 to 8 spread into rising arpeggios.",

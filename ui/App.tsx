@@ -347,6 +347,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [wantedTrack, setWantedTrack] = useState<number | null>(null);
   const shown = useMemo(() => (whole ? showTrack(whole, wantedTrack) : null), [whole, wantedTrack]);
   const { project, trackId: shownTrack, pads, onDrumTrack, proposal } = onScreenOf(shown);
+  const proposalInRoll = Boolean(shown && proposal);
   const keyboards = useOpenedKeyboards(bridge);
   const liveNotes = useLiveNotesOn(bridge, shownTrack);
   const latest = useRef({ whole, shownTrack, onDrumTrack, keyboards, onScreen: NOTHING_ON_SCREEN });
@@ -1560,7 +1561,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
                 onLanesShown={setLanesShown}
               />
             )}
-            {shown && proposal && (
+            {proposalInRoll && proposal && (
               <ProposalBar open={proposal} stillWriting={claudeBusy} onAccept={acceptProposal} onReject={rejectProposal} onHear={hear} onPick={pickVariation} />
             )}
           </div>
@@ -1595,7 +1596,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onHear={hear}
           onPickVariation={pickVariation}
           onPickAudio={pickAudioForClaude}
-          proposalInRoll={Boolean(shown && proposal)}
+          proposalInRoll={proposalInRoll}
         />
       </div>
       {creating && !leaving && (

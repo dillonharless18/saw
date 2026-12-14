@@ -128,7 +128,10 @@ export function groupDragged(curve: Curve, selection: Selection, grabbed: PointI
   return { byTicks, byValue: fixed(clamp(valueAtY(wanted.y, kind, height) - point.value, values.low, values.high)) };
 }
 
-const arrival = (moves: boolean, byTicks: number) => (!moves || byTicks === 0 ? 1 : byTicks > 0 ? 0 : 2);
+const ARRIVING = { fromTheLeft: 0, staying: 1, fromTheRight: 2 } as const;
+
+const arrival = (moves: boolean, byTicks: number) =>
+  !moves || byTicks === 0 ? ARRIVING.staying : byTicks > 0 ? ARRIVING.fromTheLeft : ARRIVING.fromTheRight;
 
 export function shifted(curve: Curve, selection: Selection, { byTicks, byValue }: Shift): { curve: CurvePoint[]; moved: Selection } {
   const order = marked(curve, selection)

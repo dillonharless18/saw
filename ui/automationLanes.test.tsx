@@ -880,6 +880,17 @@ describe("several points chosen together", () => {
     expect(chosenNow()).toEqual([]);
   });
 
+  it("keep the rest chosen when Shift-click takes one away, so Delete still deletes the rest", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: four }));
+    await show("Volume");
+    await drawBox({ clientX: xOf(HALF / 2), clientY: 0 }, { clientX: xOf(1.75 * BAR), clientY: LANE_HEIGHT });
+
+    await click(second(), { clientX: xOf(HALF), clientY: 0 }, { shiftKey: true });
+    const sent = await sentDuring(bridge, () => key(document.activeElement as HTMLElement, "Delete"));
+
+    expect(sent).toEqual([edit(synthVolume, { type: "deleteSeveral", points: named(BAR, 1.5 * BAR) })]);
+  });
+
   it("move together when one is dragged, held by the unchosen neighbours, as one edit", async () => {
     const { bridge } = await renderApp(withSynth({ volumeCurve: four }));
     await show("Volume");
@@ -895,10 +906,9 @@ describe("several points chosen together", () => {
     const { bridge } = await renderApp(withSynth({ volumeCurve: four }));
     await show("Volume");
     await boxTheMiddleTwo();
-    second().focus();
 
-    const nudged = await sentDuring(bridge, () => key(second(), "ArrowUp"));
-    const deleted = await sentDuring(bridge, () => key(second(), "Delete"));
+    const nudged = await sentDuring(bridge, () => key(document.activeElement as HTMLElement, "ArrowUp"));
+    const deleted = await sentDuring(bridge, () => key(document.activeElement as HTMLElement, "Delete"));
 
     expect(nudged).toEqual([edit(synthVolume, { type: "moveSeveral", points: named(HALF, BAR), byTicks: 0, byValue: 0.01 })]);
     expect(deleted).toEqual([edit(synthVolume, { type: "deleteSeveral", points: named(HALF, BAR) })]);

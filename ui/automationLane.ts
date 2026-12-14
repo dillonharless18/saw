@@ -1,5 +1,5 @@
 import { curveValueAt, type Curve } from "./automation";
-import type { Automated, CurvePoint, CurveEdit, ProjectView, Tick, TrackId, Which } from "./bridge";
+import type { Automated, CurvePoint, CurveEdit, NamedPoint, ProjectView, Tick, TrackId } from "./bridge";
 import { panInWords } from "./pan";
 import { clamp } from "./pianoRoll/extent";
 import { xToTick, tickToX, type TimeAxis } from "./pianoRoll/geometry";
@@ -112,10 +112,7 @@ export function laneTick(x: number, axis: TimeAxis, grid: number, free: boolean,
 
 export type JumpSide = "before" | "after";
 
-export interface PointId {
-  tick: Tick;
-  which: Which;
-}
+export type PointId = NamedPoint;
 
 export interface LanePoint extends CurvePoint, PointId {
   jump: JumpSide | null;

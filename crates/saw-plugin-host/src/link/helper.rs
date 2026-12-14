@@ -16,6 +16,9 @@ use crate::wire::{edited_from_line, pressed_from_line, reply_from_line, request_
 
 static STARTED: AtomicU32 = AtomicU32::new(0);
 
+#[must_use]
+pub struct Asked(());
+
 pub struct Helper {
     child: Child,
     to_it: ChildStdin,
@@ -155,9 +158,18 @@ impl Helper {
     }
 
     pub fn answer_within(&mut self, request: &Request, within: Duration) -> io::Result<Reply> {
+        let asked = self.ask(request)?;
+        self.answered_by(asked, Instant::now() + within)
+    }
+
+    pub fn ask(&mut self, request: &Request) -> io::Result<Asked> {
         self.caught_up()?;
         self.send(request)?;
-        match self.replies.recv_timeout(within) {
+        Ok(Asked(()))
+    }
+
+    pub fn answered_by(&mut self, _asked: Asked, by: Instant) -> io::Result<Reply> {
+        match self.replies.recv_timeout(by.saturating_duration_since(Instant::now())) {
             Ok(line) => reply_in(&line),
             Err(RecvTimeoutError::Timeout) => {
                 self.replies_owed += 1;

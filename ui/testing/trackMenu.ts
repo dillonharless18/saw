@@ -35,3 +35,13 @@ export const queryTrackMenuItem = (track: string, item: TrackMenuItem) =>
 export function chooseFromTrackMenu(track: string, item: TrackMenuItem) {
   fireEvent.click(trackMenuItem(track, item));
 }
+
+export type HeadSwitch = "On others" | "Others here";
+
+const rowOf = (track: string) => nameButton(track).closest("li") as HTMLElement;
+
+export const queryTrackHeadSwitch = (track: string, which: HeadSwitch) =>
+  within(rowOf(track)).queryByRole("button", { name: WORDS[which] }) as HTMLButtonElement | null;
+
+export const trackHeadSwitch = (track: string, which: HeadSwitch) =>
+  within(rowOf(track)).getByRole("button", { name: WORDS[which] }) as HTMLButtonElement;

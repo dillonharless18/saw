@@ -28,6 +28,7 @@ import { EditSound, SoundByName } from "./TrackSoundButtons";
 import { RESCAN_PLUGINS, choiceOf, editsSoundSettings, isAnotherChoice, showsChange, soundLineOf, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
 import { anyWayFrom, usePointerDrag } from "./pianoRoll/pointerDrag";
 import { TrackMenu, type TrackMenuAt } from "./TrackMenu";
+import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, onOthersTitle, othersHereTitle, withOverruledNote } from "./notesBehindWords";
 import { dropLineAt, gapUnder, oneStepFrom, placeForGap, type DropLine, type Step, type TrackMove } from "./trackOrder";
 
 export interface TrackListProps {
@@ -69,6 +70,7 @@ interface SwitchProps {
   fullName?: string;
   on: boolean;
   title: string;
+  overruled?: boolean;
   onFlip(): void;
 }
 
@@ -79,14 +81,14 @@ const flipsOnASpaceTap = (onFlip: () => void) => (event: React.KeyboardEvent) =>
   onFlip();
 };
 
-function Switch({ label, fullName, on, title, onFlip }: SwitchProps) {
+function Switch({ label, fullName, on, title, overruled = false, onFlip }: SwitchProps) {
   return (
     <button
       type="button"
-      className="quiet track-switch"
+      className={overruled ? "quiet track-switch is-overruled" : "quiet track-switch"}
       aria-pressed={on}
       aria-label={fullName}
-      title={title}
+      title={withOverruledNote(title, overruled)}
       onClick={clickGivingKeysBack(onFlip)}
       onKeyDown={flipsOnASpaceTap(onFlip)}
     >
@@ -480,6 +482,36 @@ function TrackToolsLine({ track, playheadTick, sliders, trackHeads }: TrackTools
   );
 }
 
+interface BehindSwitchesProps {
+  track: TrackView;
+  overruled: boolean;
+  onTrackSetting: TrackListProps["onTrackSetting"];
+}
+
+function BehindSwitches({ track, overruled, onTrackSetting }: BehindSwitchesProps) {
+  return (
+    <div className="track-behind" role="group" aria-label={`${track.name}: other tracks\u2019 notes`}>
+      <span className="track-behind-caption" aria-hidden="true">Notes</span>
+      <Switch
+        label="On others"
+        fullName={ON_OTHERS_WORDS}
+        on={track.shownOnOthers}
+        overruled={overruled}
+        title={onOthersTitle(track, "Click")}
+        onFlip={() => onTrackSetting(track.id, { type: "shownOnOthers", on: !track.shownOnOthers })}
+      />
+      <Switch
+        label="Others here"
+        fullName={OTHERS_HERE_WORDS}
+        on={track.showsOthers}
+        overruled={overruled}
+        title={othersHereTitle(track, "Click")}
+        onFlip={() => onTrackSetting(track.id, { type: "showsOthers", on: !track.showsOthers })}
+      />
+    </div>
+  );
+}
+
 const MENU_KEY = "ContextMenu";
 const MENU_KEYS = "Shift+F10 ContextMenu";
 
@@ -557,12 +589,12 @@ function TrackRow({
       {!folded && <TrackSoundLines track={track} {...sounding} />}
       <TrackMix track={track} heard={heard} restVolume={restVolume} playheadTick={playheadTick} onTrackSetting={onTrackSetting} />
       {!folded && showsToolsLine(trackHeads) && <TrackToolsLine track={track} playheadTick={playheadTick} sliders={sliders} trackHeads={trackHeads} />}
+      {!folded && several && trackHeads.notesBehind && <BehindSwitches track={track} overruled={!allShown} onTrackSetting={onTrackSetting} />}
       {menu.at && (
         <TrackMenu
           track={track}
           at={menu.at}
           several={several}
-          offersSwitches={several && trackHeads.notesBehind}
           overruled={!allShown}
           onDuplicate={() => onDuplicate(track.id)}
           onDelete={() => onDelete(track.id)}

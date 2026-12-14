@@ -272,6 +272,9 @@ const HOOK_BREATHIER: TrackView[] = SONG_TRACKS.map((shown) =>
     : shown,
 );
 
+const SOME_NOTES_KEPT_APART: TrackView[] = MIXED_TRACKS.map((shown) =>
+  shown.id === DRUMS ? { ...shown, shownOnOthers: false } : shown.id === HOOK_TRACK ? { ...shown, showsOthers: false } : shown,
+);
 const DRUMS_BASS_AND_PAD_FOLDED: TrackView[] = MIXED_TRACKS.map((shown) => ({ ...shown, folded: [DRUMS, BASS, PAD_TRACK].includes(shown.id) }));
 
 const ARRANGED_CLIPS: Record<number, TrackView["clips"]> = {
@@ -383,6 +386,8 @@ const SCENES: Record<string, () => Scene> = {
     sceneOf("bare-heads", song(KEYS, { tracks: MIXED_TRACKS, masterVolume: 85, reverbSize: 70, reverbMix: 35 }), {
       opening: { type: "trackHeads", heads: { pan: false, send: false, notesBehind: false } },
     }),
+  "notes-behind": () => sceneOf("notes-behind", song(KEYS, { tracks: SOME_NOTES_KEPT_APART })),
+  "notes-behind-off": () => sceneOf("notes-behind-off", song(KEYS, { tracks: SOME_NOTES_KEPT_APART, othersShown: false })),
   appearance: () => sceneOf("appearance", song(KEYS), { opening: { type: "settings", pane: "Appearance" } }),
   "song-map": () =>
     sceneOf("song-map", song(KEYS, { tracks: ARRANGED_TRACKS, notes: ARRANGED_NOTES, clipsShown: true, cycleOn: true, cycleRange: { startTick: 4 * BAR, endTick: SONG_BARS * BAR } })),

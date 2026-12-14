@@ -34,7 +34,9 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `sound-settings` | The song with Vox Hook's sound settings window open, its Flute made breathier, with more vibrato and a longer release. |
 | `meters` | The mixed song as if playing: each track's level meter still at one moment, Drums clipping, muted Vox Hook silent. |
 | `folded` | The mixed song with Drums, Bass and Pad folded to their name, M, S and Vol; Keys showing and Vox Hook open. |
-| `bare-heads` | The mixed song with View ▸ Track Heads' Pan, Send and Notes Behind Switches all off: each open head is its name, M, S, its sound line, and Vol; Duplicate and Delete are in its right-click menu. |
+| `bare-heads` | The mixed song with View ▸ Track Heads' Pan, Send and Notes Behind Switches all off: each open head is its name, M, S, its sound line, and Vol; Duplicate, Delete and the two notes-behind switches are in its right-click menu. |
+| `notes-behind` | The mixed song with Keys showing: Drums' notes kept off the other tracks and the others' notes kept off Vox Hook, so each head's Notes line shows both switches on and off. |
+| `notes-behind-off` | The same with Show other tracks off: each head's two switches marked as having no effect, an on one with a dashed edge. |
 | `appearance` | Settings' Appearance pane, opened from SAW ▸ Settings… over the song: the Theme choice, System picked, so the page follows the browser's colour scheme. |
 | `song-map` | The song with Keys showing and the song map above the piano roll: a row per track, the Keys row lit, the cycle on over bars 5 to 8. |
 | `lyrics` | The song with Vox Hook showing, a word sung on each of its notes. Double-click a note, or choose one and press L, to type its lyric; Tab moves to the next note. |

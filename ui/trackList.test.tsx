@@ -6,7 +6,7 @@ import { clipOverBars, emptyProject, MASTER_AT_REST, REST_VOLUME, REVERB_AT_REST
 import { AUDIO } from "./bridge";
 import { TrackList, type TrackListProps } from "./TrackList";
 import { TRACK_HEADS_ALL_SHOWN } from "./trackHeads";
-import { chooseFromTrackMenu, openTrackMenu, queryTrackMenuItem, trackMenuItem } from "./testing/trackMenu";
+import { chooseFromTrackMenu, openTrackMenu, queryTrackHeadSwitch, queryTrackMenuItem, trackHeadSwitch, trackMenuItem } from "./testing/trackMenu";
 
 afterEach(cleanup);
 
@@ -109,11 +109,49 @@ describe("one track's block", () => {
     expect(toolsLine.queryAllByRole("button")).toEqual([]);
   });
 
-  it("keeps Duplicate, Delete and the switches for other tracks' notes off the head, for its menu", () => {
+  it("keeps Duplicate and Delete off the head, for its menu", () => {
     renderList();
 
     const names = inRow("Bass").getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent ?? "");
-    expect(names.filter((name) => /Duplicate|Delete|others/i.test(name))).toEqual([]);  });
+    expect(names.filter((name) => /Duplicate|Delete/i.test(name))).toEqual([]);
+  });
+
+  it("puts the two switches for other tracks' notes on a line of their own under the knobs, after the word Notes", () => {
+    renderList();
+    const toolsLine = screen.getByRole("group", { name: "Bass: mix" }).nextElementSibling;
+
+    const behind = inRow("Bass").getByRole("group", { name: "Bass: other tracks’ notes" });
+    expect(behind.previousElementSibling).toBe(toolsLine);
+    expect(Array.from(behind.children, (part) => part.textContent)).toEqual(["Notes", "On others", "Others here"]);
+    expect(behind.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("shows a track's two switches on its head as on or off, and flips one with a click", () => {
+    const { onTrackSetting } = renderList({ tracks: [track(SYNTH, "Synth", { shownOnOthers: false }), track(BASS, "Bass")] });
+
+    const onOthers = trackHeadSwitch("Synth", "On others");
+    const othersHere = trackHeadSwitch("Synth", "Others here");
+    expect(onOthers.getAttribute("aria-pressed")).toBe("false");
+    expect(othersHere.getAttribute("aria-pressed")).toBe("true");
+    expect(onOthers.title).toBe("Synth’s notes are drawn nowhere but on this track. Click to show them behind the others.");
+    fireEvent.click(onOthers);
+    fireEvent.click(othersHere);
+
+    expect(onTrackSetting.mock.calls).toEqual([
+      [SYNTH, { type: "shownOnOthers", on: true }],
+      [SYNTH, { type: "showsOthers", on: false }],
+    ]);
+  });
+
+  it("marks a track's head switches overruled while other tracks are hidden, keeping each one's own state", () => {
+    renderList({ othersShown: false, tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { showsOthers: false })] });
+
+    const onOthers = trackHeadSwitch("Bass", "On others");
+    const othersHere = trackHeadSwitch("Bass", "Others here");
+    expect([onOthers.className, othersHere.className]).toEqual(["quiet track-switch is-overruled", "quiet track-switch is-overruled"]);
+    expect([onOthers.getAttribute("aria-pressed"), othersHere.getAttribute("aria-pressed")]).toEqual(["true", "false"]);
+    expect(othersHere.title).toBe("No other track’s notes are drawn behind Bass. Click to show them. (No effect while “Show other tracks” is off.)");
+  });
 
   it("has no Rename button", () => {
     renderList();
@@ -778,12 +816,13 @@ describe("a track's menu", () => {
     expect(remove.title).toBe("A project keeps at least one track, so this one cannot be deleted.");
   });
 
-  it("offers no switches when the track heads are set to leave them out", () => {
+  it("still offers the switches when the track heads are set to leave them off the head", () => {
     renderList({ trackHeads: { ...TRACK_HEADS_ALL_SHOWN, notesBehind: false } });
 
-    expect(queryTrackMenuItem("Bass", "On others")).toBeNull();
-    expect(queryTrackMenuItem("Bass", "Others here")).toBeNull();
-    expect(trackMenuItem("Bass", "Duplicate")).toBeTruthy();
+    expect(queryTrackHeadSwitch("Bass", "On others")).toBeNull();
+    expect(queryTrackHeadSwitch("Bass", "Others here")).toBeNull();
+    expect(trackMenuItem("Bass", "On others")).toBeTruthy();
+    expect(trackMenuItem("Bass", "Others here")).toBeTruthy();
   });
 
   it.each([

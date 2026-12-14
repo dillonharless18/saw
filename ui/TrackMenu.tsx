@@ -14,7 +14,6 @@ export interface TrackMenuProps {
   track: TrackView;
   at: TrackMenuAt;
   several: boolean;
-  offersSwitches: boolean;
   overruled: boolean;
   onDuplicate(): void;
   onDelete(): void;
@@ -76,7 +75,7 @@ const closesOnTab = (onClose: () => void) => (event: React.KeyboardEvent) => {
   onClose();
 };
 
-export function TrackMenu({ track, at, several, offersSwitches, overruled, onDuplicate, onDelete, onTrackSetting, onClose }: TrackMenuProps) {
+export function TrackMenu({ track, at, several, overruled, onDuplicate, onDelete, onTrackSetting, onClose }: TrackMenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   const place = useKeptOnScreen(menu, at);
   useClosedByEscapeOrAPressOutside(menu, onClose);
@@ -109,7 +108,7 @@ export function TrackMenu({ track, at, several, offersSwitches, overruled, onDup
       <button type="button" role="menuitem" title={deleteTitle(track.name, several)} disabled={!several} onClick={chosen(onDelete)}>
         Delete
       </button>
-      {offersSwitches && (
+      {several && (
         <>
           <div role="separator" className="track-menu-separator" />
           <CheckItem

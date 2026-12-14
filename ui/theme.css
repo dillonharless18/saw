@@ -1314,6 +1314,35 @@ button.track-plugin {
   background: transparent;
 }
 
+.track-behind {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.track-behind-caption {
+  flex: none;
+  margin-right: 2px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.track-behind .track-switch {
+  flex: 1 1 0;
+  min-height: 24px;
+  white-space: nowrap;
+}
+
+.track-switch.is-overruled {
+  color: var(--text-muted);
+}
+
+.track-switch.is-overruled[aria-pressed="true"] {
+  border-color: var(--text-muted);
+  border-style: dashed;
+  background: transparent;
+}
+
 .track-tools {
   display: flex;
   gap: 3px;

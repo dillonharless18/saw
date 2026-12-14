@@ -44,3 +44,15 @@ switches. The Pan and Send parts still show or hide their knobs on the
 head's tools line, which is drawn only when one of them is shown, so a
 new part a head may hide takes its place in `TrackToolsLine` or in
 `TrackMenu`.
+
+## Amended 2026-12-14 (ui-ux 35)
+
+The user wanted the two notes-behind switches one click away again:
+"I liked how easily accessible the buttons were, they just looked funny
+and weren't placed well." They are back on the head, on a line of their
+own after the knobs' line, captioned Notes and worded "On others" and
+"Others here". The `notesBehind` part, its View ▸ Track Heads item and
+Claude's `notes_behind_switches` once more show or hide them on the
+head. The track's menu offers them whenever there are other tracks,
+whatever the part says, so hiding them from the head never takes them
+away.

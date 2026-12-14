@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { SCENE_NAMES, sceneNamed } from "./scenes";
 
 describe("the preview's scenes", () => {
-  it("covers the screens critique 01 judged, apart from the macOS export panel, a track's effects, a turn of settings changes, tracks playing plugins, the Connect page, a sound's settings, the tracks' meters, folded tracks, track heads with their pan, send and notes-behind switches hidden, the theme in Settings, the song map, the proposal lens, a proposal Claude is still writing, and a proposal card in each state", () => {
+  it("covers the screens critique 01 judged, apart from the macOS export panel, a track's effects, a turn of settings changes, tracks playing plugins, the Connect page, a sound's settings, the tracks' meters, folded tracks, track heads with their pan, send and notes-behind switches hidden, each track's notes-behind switches with Show other tracks on and off, the theme in Settings, the song map, the proposal lens, a proposal Claude is still writing, and a proposal card in each state", () => {
     expect(SCENE_NAMES).toEqual([
       "empty",
       "tracks",
@@ -24,6 +24,8 @@ describe("the preview's scenes", () => {
       "meters",
       "folded",
       "bare-heads",
+      "notes-behind",
+      "notes-behind-off",
       "appearance",
       "song-map",
       "lyrics",
@@ -80,5 +82,15 @@ describe("the preview's scenes", () => {
         expect(track?.clips.some((clip) => clip.id === note.clipId && note.startTick >= clip.startTick && note.startTick < clip.endTick)).toBe(true);
       }
     }
+  });
+
+  it("keeps Drums' notes off the other tracks and the others' notes off Vox Hook, in notes-behind, and turns Show other tracks off in notes-behind-off", () => {
+    const [on, off] = ["notes-behind", "notes-behind-off"].map((name) => sceneNamed(name)!.project);
+    const named = (name: string) => on.tracks.find((t) => t.name === name)!;
+
+    expect(named("Drums").shownOnOthers).toBe(false);
+    expect(named("Vox Hook").showsOthers).toBe(false);
+    expect([on.othersShown, off.othersShown]).toEqual([true, false]);
+    expect(off.tracks).toEqual(on.tracks);
   });
 });

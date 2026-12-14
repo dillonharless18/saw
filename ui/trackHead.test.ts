@@ -51,6 +51,20 @@ describe("one track's block", () => {
     expect(declares(".track-row", "padding", "12px 8px 12px 0")).toBe(true);
   });
 
+  it("shares the Notes line between its two switches, each 24 px high or more and never wrapped", () => {
+    expect(declares(".track-behind", "display", "flex")).toBe(true);
+    expect(declares(".track-behind .track-switch", "flex", "1 1 0")).toBe(true);
+    expect(declares(".track-behind .track-switch", "min-height", "24px")).toBe(true);
+    expect(declares(".track-behind .track-switch", "white-space", "nowrap")).toBe(true);
+    expect(declares(".track-behind-caption", "flex", "none")).toBe(true);
+  });
+
+  it("dims a switch the all-tracks switch overrules, and gives an overruled one that is on a dashed edge, so on and off still differ", () => {
+    expect(declares(".track-switch.is-overruled", "color", "var\\(--text-muted\\)")).toBe(true);
+    expect(declares('.track-switch.is-overruled[aria-pressed="true"]', "border-style", "dashed")).toBe(true);
+    expect(rule(".track-switch.is-overruled")).not.toContain("border-style");
+  });
+
   it("gives the Vol fader its line's width", () => {
     expect(declares(".track-mix", "display", "flex")).toBe(true);
     expect(declares(".track-mix .track-volume", "flex", "1")).toBe(true);

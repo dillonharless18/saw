@@ -12,8 +12,10 @@ const PROCESS_SERIAL_NUMBER: u32 = u32::from_be_bytes(*b"psn ");
 const NULL_DESCRIPTOR: u32 = u32::from_be_bytes(*b"null");
 const A_NEW_RETURN_ID: i16 = -1;
 const ANY_TRANSACTION: i32 = 0;
-const NO_ERROR: i16 = 0;
-const THIS_APPS_HANDLERS: u8 = 0;
+const NO_ERROR: OsErr = 0;
+const THIS_APP_ONLY: u8 = 0;
+type OsErr = i16;
+
 static THIS_PROCESS: ProcessSerialNumber = ProcessSerialNumber { high: 0, low: 2 };
 
 #[repr(C, packed(2))]
@@ -57,10 +59,10 @@ struct ImageInfo {
 
 #[link(name = "CoreServices", kind = "framework")]
 unsafe extern "C" {
-    fn AECreateDesc(kind: u32, data: *const c_void, size: isize, made: *mut Descriptor) -> i16;
-    fn AECreateAppleEvent(class: u32, id: u32, target: *const Descriptor, return_id: i16, transaction: i32, made: *mut Descriptor) -> i16;
-    fn AEDisposeDesc(descriptor: *mut Descriptor) -> i16;
-    fn AEGetEventHandler(class: u32, id: u32, handler: *mut *const c_void, reference: *mut *mut c_void, system_wide: u8) -> i16;
+    fn AECreateDesc(kind: u32, data: *const c_void, size: isize, made: *mut Descriptor) -> OsErr;
+    fn AECreateAppleEvent(class: u32, id: u32, target: *const Descriptor, return_id: i16, transaction: i32, made: *mut Descriptor) -> OsErr;
+    fn AEDisposeDesc(descriptor: *mut Descriptor) -> OsErr;
+    fn AEGetEventHandler(class: u32, id: u32, handler: *mut *const c_void, reference: *mut *mut c_void, system_wide: u8) -> OsErr;
 }
 
 unsafe extern "C" {
@@ -69,7 +71,7 @@ unsafe extern "C" {
 
 fn quit_handler() -> *const c_void {
     let (mut handler, mut reference) = (std::ptr::null(), std::ptr::null_mut());
-    assert_eq!(unsafe { AEGetEventHandler(CORE_EVENTS, QUIT, &mut handler, &mut reference, THIS_APPS_HANDLERS) }, NO_ERROR, "a quit handler");
+    assert_eq!(unsafe { AEGetEventHandler(CORE_EVENTS, QUIT, &mut handler, &mut reference, THIS_APP_ONLY) }, NO_ERROR, "a quit handler");
     handler
 }
 
@@ -87,7 +89,7 @@ fn quit_for_this_process() -> Descriptor {
     event
 }
 
-fn answer_to(event: &Descriptor) -> i16 {
+fn answer_to(event: &Descriptor) -> OsErr {
     let mut reply = Descriptor::empty();
     let events = AnyClass::get(c"NSAppleEventManager").expect("Foundation's Apple event manager");
     let manager: Retained<AnyObject> = unsafe { msg_send![events, sharedAppleEventManager] };

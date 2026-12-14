@@ -46,15 +46,20 @@ pub(crate) fn launched() -> Result<Retained<AnyObject>, Refused> {
 fn finished_launching(app: &AnyObject) {
     let _the_policy_is_always_taken: Bool = unsafe { msg_send![app, setActivationPolicy: ACCESSORY] };
     let () = unsafe { msg_send![app, finishLaunching] };
-    let _refused_leaves_appkit_to_quit_as_before = quitting_left_to_saw();
+    if let Err(refused) = quitting_left_to_saw() {
+        eprintln!("{}", refused.0);
+    }
 }
 
 extern "C" fn quit_ignored(_event: *const AppleEvent, _reply: *mut AppleEvent, _reference: *mut c_void) -> OsErr {
     NO_ERROR
 }
 
-fn quitting_left_to_saw() -> OsErr {
-    unsafe { AEInstallEventHandler(CORE_EVENTS, QUIT, quit_ignored, NO_REFERENCE, THIS_APP_ONLY) }
+fn quitting_left_to_saw() -> Result<(), Refused> {
+    match unsafe { AEInstallEventHandler(CORE_EVENTS, QUIT, quit_ignored, NO_REFERENCE, THIS_APP_ONLY) } {
+        NO_ERROR => Ok(()),
+        error => Err(Refused(format!("macOS kept its own quit for the helper (error {error}), so a log-out may end it before SAW asks"))),
+    }
 }
 
 pub fn launched_as_an_app() -> Result<(), Refused> {

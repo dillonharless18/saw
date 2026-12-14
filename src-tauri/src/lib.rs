@@ -12,6 +12,7 @@ use security_framework::passwords::{get_generic_password, set_generic_password};
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuEvent};
 use tauri::{AppHandle, Manager};
+use for_the_engine::ForTheEngine;
 use where_saved::WhereSaved;
 
 pub use editor_route::PageEditor;
@@ -1126,6 +1127,7 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
     let mut session = lock(&state.session, "session")?;
     let mut where_saved = lock(&state.where_saved, "where saved")?;
     let mut plugins = lock(&state.plugins, "plugins")?;
+    let started = ForTheEngine::gathered(|engine| plugins.follow(replacement.project(), engine));
     let mut engine = lock(&state.engine, "engine")?;
     let mut takes = lock(&state.takes, "takes")?;
     let mut voice = lock(&state.voice, "voice")?;
@@ -1138,7 +1140,7 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
     *takes = takes::Takes::default();
     voice.drop_the_take();
     engine.stop();
-    plugins.follow(session.project(), &mut *engine);
+    started.handed_to(&mut *engine);
     engine.load(sequence_of(&session, &audio, state.sample_rate));
     engine.metronome(session.project().metronome());
     engine.seek(0);
@@ -1210,8 +1212,9 @@ pub(crate) fn play_session(state: &AppState, session: &Session) -> Result<(), St
     let audio = lock(&state.audio, "audio")?.clone();
     let sequence = sequence_of(session, &audio, state.sample_rate);
     let mut plugins = lock(&state.plugins, "plugins")?;
+    let started = ForTheEngine::gathered(|engine| plugins.follow(session.project(), engine));
     let mut engine = lock(&state.engine, "engine")?;
-    plugins.follow(session.project(), &mut *engine);
+    started.handed_to(&mut *engine);
     engine.load(sequence);
     Ok(())
 }

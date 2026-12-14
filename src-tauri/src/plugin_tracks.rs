@@ -8,6 +8,7 @@ use saw_plugin_host::{Deadline, Found, Pressed};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::for_the_engine::ForTheEngine;
 use crate::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice, edits_into};
 use crate::plugin_scan::{Find, PluginsView, name_of, rescan};
 use crate::{AppState, ProjectView, lock, play_session, track_of};
@@ -113,7 +114,8 @@ fn start_found(state: &AppState) -> Result<(), String> {
     let found = found_now(state)?;
     let session = lock(&state.session, "session")?;
     let mut plugins = lock(&state.plugins, "plugins")?;
-    plugins.start_found(session.project(), &found, &mut *lock(&state.engine, "engine")?);
+    let started = ForTheEngine::gathered(|engine| plugins.start_found(session.project(), &found, engine));
+    started.handed_to(&mut *lock(&state.engine, "engine")?);
     Ok(())
 }
 
@@ -259,10 +261,14 @@ pub(crate) fn settled_view(state: &AppState) -> Result<ProjectView, String> {
 
 #[tauri::command]
 pub(crate) fn restart_plugin(state: tauri::State<'_, AppState>, track: u32) -> Result<(), String> {
+    restarted(&state, TrackId(track))
+}
+
+fn restarted(state: &AppState, track: TrackId) -> Result<(), String> {
     let session = lock(&state.session, "session")?;
     let mut plugins = lock(&state.plugins, "plugins")?;
-    let mut engine = lock(&state.engine, "engine")?;
-    plugins.restart(session.project(), TrackId(track), &mut *engine);
+    let started = ForTheEngine::gathered(|engine| plugins.restart(session.project(), track, engine));
+    started.handed_to(&mut *lock(&state.engine, "engine")?);
     Ok(())
 }
 
@@ -341,5 +347,147 @@ mod tests {
     fn the_page_is_told_which_tracks_plugin_stopped_and_the_notice_to_show() {
         let notice = PluginNotice { track: TrackId(4), words: "The plugin stopped.".to_string() };
         assert_eq!(page_json(PluginStoppedView::from(notice)), serde_json::json!({ "track": 4, "notice": "The plugin stopped." }));
+    }
+
+    struct StandIn {
+        folder: PathBuf,
+        hangs: PathBuf,
+        asked_to_load: PathBuf,
+    }
+
+    impl Drop for StandIn {
+        fn drop(&mut self) {
+            let _a_folder_already_gone_needs_no_removing = std::fs::remove_dir_all(&self.folder);
+        }
+    }
+
+    const A_PLUGIN_STARTS_WITHIN: Duration = Duration::from_secs(5);
+    const ASKED_TO_LOAD_WITHIN: Duration = Duration::from_secs(10);
+
+    fn a_helper_that_never_loads(test: &str) -> StandIn {
+        let folder = std::env::temp_dir().join(format!("saw-starts-unlocked-{}-{test}", std::process::id()));
+        let _a_folder_left_by_an_earlier_run = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).expect("the scratch folder is made");
+        let stand_in = StandIn { hangs: folder.join("hangs"), asked_to_load: folder.join("asked-to-load"), folder };
+        let program = stand_in.folder.join("stand-in-helper");
+        let script = format!(
+            "#!/bin/sh\n[ -e '{}' ] || exit 1\necho ready\nread request rest\ntouch '{}'\nexec sleep 600\n",
+            stand_in.hangs.display(),
+            stand_in.asked_to_load.display()
+        );
+        std::fs::write(&program, script).expect("the stand-in is written");
+        std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).expect("the stand-in can run");
+        stand_in
+    }
+
+    fn helpers_starting(state: &AppState, stand_in: &StandIn) {
+        let starts_within = crate::plugin_helpers::StartsWithin { a_plugin: A_PLUGIN_STARTS_WITHIN, all_at_once: A_PLUGIN_STARTS_WITHIN };
+        let program = stand_in.folder.join("stand-in-helper");
+        *state.plugins.lock().unwrap() = PluginHelpers::new(HelperStart { program, sample_rate: RATE, deadline: Deadline::HalfTheRun, starts_within });
+    }
+
+    fn hanging(stand_in: &StandIn) {
+        std::fs::write(&stand_in.hangs, "").expect("the stand-in is told to hang");
+    }
+
+    fn asked_to_load_within(stand_in: &StandIn, within: Duration) -> bool {
+        let by = std::time::Instant::now() + within;
+        while !stand_in.asked_to_load.exists() {
+            if std::time::Instant::now() >= by {
+                return false;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        true
+    }
+
+    fn dls_plugin() -> PluginRef {
+        PluginRef { id: dls().id, state: Vec::new() }
+    }
+
+    fn a_project_with_a_track() -> (Project, TrackId) {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        let track = project.add_track_playing("Piano", Sound::Synth);
+        (project, track)
+    }
+
+    fn a_project_playing_the_plugin() -> (Project, TrackId) {
+        let (project, track) = a_project_with_a_track();
+        let mut session = Session::new(project);
+        session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(dls_plugin()) }]).expect("the plugin is set");
+        (session.project().clone(), track)
+    }
+
+    fn the_engine_is_free_while_the_plugin_starts(state: &AppState, stand_in: &StandIn, starts: impl FnOnce(&AppState) -> Result<(), String> + Send) {
+        thread::scope(|scope| {
+            let starting = scope.spawn(|| starts(state));
+            assert!(asked_to_load_within(stand_in, ASKED_TO_LOAD_WITHIN), "the stand-in was asked to load the plugin");
+            assert!(state.engine.try_lock().is_ok(), "the engine is free while the plugin starts");
+            assert!(!starting.is_finished(), "the plugin was still starting when the engine was taken");
+            starting.join().expect("the start does not panic").expect("the locks");
+        });
+    }
+
+    fn the_track_is_missing_once_given_up_on(state: &AppState, track: TrackId) {
+        assert_eq!(missing_now(state).expect("the locks").0, vec![track], "the plugin that never loaded was given up on and the engine told");
+    }
+
+    #[test]
+    fn play_and_stop_answer_while_an_edit_starts_a_plugin() {
+        let (project, track) = a_project_with_a_track();
+        let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
+        let stand_in = a_helper_that_never_loads("edit");
+        hanging(&stand_in);
+        helpers_starting(&state, &stand_in);
+
+        the_engine_is_free_while_the_plugin_starts(&state, &stand_in, |state| {
+            crate::change(state, |session| session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(dls_plugin()) }])).map(|_| ())
+        });
+
+        the_track_is_missing_once_given_up_on(&state, track);
+    }
+
+    #[test]
+    fn play_and_stop_answer_while_an_opened_project_starts_its_plugins() {
+        let (state, _processor) = app_state_on_an_engine(Session::new(Project::new(120.0, TimeSignature::new(4, 4))), RATE);
+        let (opened, track) = a_project_playing_the_plugin();
+        let stand_in = a_helper_that_never_loads("open");
+        hanging(&stand_in);
+        helpers_starting(&state, &stand_in);
+
+        the_engine_is_free_while_the_plugin_starts(&state, &stand_in, |state| {
+            crate::replace_session(state, Session::new(opened), None, saw_engine::AudioPool::new(RATE)).map(|_| ())
+        });
+
+        the_track_is_missing_once_given_up_on(&state, track);
+    }
+
+    #[test]
+    fn play_and_stop_answer_while_a_plugin_restarts() {
+        let (project, track) = a_project_playing_the_plugin();
+        let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
+        let stand_in = a_helper_that_never_loads("restart");
+        hanging(&stand_in);
+        helpers_starting(&state, &stand_in);
+
+        the_engine_is_free_while_the_plugin_starts(&state, &stand_in, |state| restarted(state, track));
+
+        the_track_is_missing_once_given_up_on(&state, track);
+    }
+
+    #[test]
+    fn play_and_stop_answer_while_a_scan_starts_the_plugins_it_found() {
+        let (project, track) = a_project_playing_the_plugin();
+        let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
+        let stand_in = a_helper_that_never_loads("scan");
+        helpers_starting(&state, &stand_in);
+        restarted(&state, track).expect("the locks");
+        assert_eq!(missing_now(&state).expect("the locks").0, vec![track], "the stand-in refuses to start until told to hang");
+        *state.scan.lock().unwrap() = crate::testing::scan_that_found(vec![dls()]);
+        hanging(&stand_in);
+
+        the_engine_is_free_while_the_plugin_starts(&state, &stand_in, start_found);
+
+        the_track_is_missing_once_given_up_on(&state, track);
     }
 }

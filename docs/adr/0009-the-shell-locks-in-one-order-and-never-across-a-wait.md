@@ -106,9 +106,21 @@ wait on any of this.
   found and whether a scan runs) is taken with no other lock, only to
   mark a scan begun or ended or to copy the list out. The scan itself
   runs on its own thread holding no lock. When it ends, that thread
-  copies the list, then takes the session, the plugin helpers and the
-  engine in that order, as an edit does, to start the plugins it now
-  finds.
+  copies the list, then takes the session and the plugin helpers, as an
+  edit does, to start the plugins it now finds, and the engine after.
+- Plugin helpers start with the plugin helpers' lock held and the
+  engine's not yet taken (bugs 112): a start can take up to a minute,
+  and Play, Stop and the playhead take only the engine. The helpers
+  gather what the engine should play into a `ForTheEngine`, and the
+  engine is taken after, only to hand it over (and, for an edit or a
+  replace, to load the sequence). `replace_session` therefore starts
+  the new project's plugins after it takes the session, where it is
+  saved and the plugins, and takes the engine and the locks after it
+  then, before it changes the session. If one of those later locks is
+  poisoned, the helpers have moved to the new project and the session
+  has not; that follows only a panic, when every engine command fails
+  anyway. The session is still held across a start, so a seek or an
+  edit still waits (bugs 115).
 - The quit's two small states, whether macOS waits for a reply
   (`MacosQuitState`) and which ask of the page is unseen or alerted
   (`QuitPromptState`, bugs 89), are each taken with no other lock, only

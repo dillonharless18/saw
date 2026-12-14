@@ -75,6 +75,7 @@ fn while_the_user_records_an_app_changes_no_track_clip_or_setting_that_moves_the
     refused_changing_nothing("set_project", json!({ "tempo_bpm": 100 }));
     refused_changing_nothing("set_project", json!({ "tempo_bpm": 100, "master_volume": 70 }));
     refused_changing_nothing("change_track", json!({ "operation": "rename", "track": "Synth", "name": "Lead" }));
+    refused_changing_nothing("change_track", json!({ "operation": "move", "track": "Synth", "amount": 1 }));
     refused_changing_nothing("change_track", json!({ "operation": "add", "sound": "warm-pad", "name": "" }));
     refused_changing_nothing("change_clip", json!({ "operation": "resize", "track": "Synth", "bar": 1, "end_bar": 1 }));
 }

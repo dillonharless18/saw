@@ -2204,7 +2204,9 @@ impl Session {
         if place >= tracks.len() {
             return Err(TrackChangeError::NoTrackPlace { place, tracks: tracks.iter().map(|t| t.name.clone()).collect() });
         }
-        let was = tracks.iter().position(|t| t.id == moving).unwrap_or(place);
+        let Some(was) = tracks.iter().position(|t| t.id == moving) else {
+            return Err(TrackChangeError::Refused(CommandError::UnknownTrack(moving)));
+        };
         Ok(CardedStep {
             command: Command::MoveTrack { track: moving, place },
             lines: vec![format!("Moved the track {} to place {} (it was in place {})", quoted_name(name), place + 1, was + 1)],

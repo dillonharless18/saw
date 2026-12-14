@@ -35,6 +35,18 @@ fn an_added_audio_track_is_said_to_stay_empty() {
 }
 
 #[test]
+fn an_app_moves_a_track_up_the_list_with_change_track() {
+    let mut s = session();
+    called(&mut s, "change_track", json!({ "operation": "add", "sound": "bass", "name": "Bass" })).unwrap();
+
+    let told = called(&mut s, "change_track", json!({ "operation": "move", "track": "Bass", "amount": 1 })).unwrap();
+
+    let names: Vec<&str> = s.project().tracks().iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["Bass", "Synth"]);
+    assert!(told.contains("Moved the track \"Bass\" to place 1 (it was in place 2)"), "{told}");
+}
+
+#[test]
 fn an_app_is_refused_a_plugin_or_an_effect_on_a_track_and_nothing_changes() {
     let mut s = session();
     let refused = "INVALID_INPUT: change_track's set_plugin, clear_plugin, add_effect and remove_effect are not offered to outside apps: the user picks a track's plugins in SAW.";

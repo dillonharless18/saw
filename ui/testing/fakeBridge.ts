@@ -518,7 +518,10 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
   move: ({ tracks, notes }, change) => {
     const moving = trackNamedOrRefused(tracks, change.track);
     const was = tracks.indexOf(moving);
-    if (change.place >= tracks.length) throw `nothing was changed: there is no place ${change.place + 1} among the ${tracks.length} tracks.`;
+    if (change.place >= tracks.length) {
+      const order = tracks.map((t) => `"${t.name}"`).join(", ");
+      throw `nothing was changed: there is no place ${change.place + 1} among the ${tracks.length} tracks. From the top they are: ${order}.`;
+    }
     if (change.place === was) throw "nothing was changed: the track is already as asked";
     return {
       tracks: withTrackAt(tracks, moving.id, change.place),

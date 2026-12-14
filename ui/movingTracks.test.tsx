@@ -124,6 +124,19 @@ describe("moving a track from the keyboard", () => {
     expect(document.activeElement).toBe(nameOf("Keys"));
   });
 
+  it("keeps Option and an arrow on the track's name, so the app's own Option-arrow (louder selected notes) never sees it", async () => {
+    await renderApp();
+    const reachedTheApp: string[] = [];
+    const listen = (event: KeyboardEvent) => reachedTheApp.push(event.key);
+    window.addEventListener("keydown", listen);
+
+    fireEvent.keyDown(nameOf("Keys"), { key: "ArrowUp", altKey: true });
+    fireEvent.keyDown(nameOf("Keys"), { key: "F2" });
+
+    window.removeEventListener("keydown", listen);
+    expect(reachedTheApp).toEqual(["F2"]);
+  });
+
   it("goes nowhere past the top or the bottom", async () => {
     const { bridge, user } = await renderApp();
 

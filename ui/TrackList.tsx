@@ -133,11 +133,15 @@ const stepOf = (event: React.KeyboardEvent): Step | null => (onlyOption(event) ?
 
 const nameKeys = (startRename: () => void, onStep: (step: Step) => void) => (event: React.KeyboardEvent) => {
   const step = stepOf(event);
-  if (event.key !== RENAME_KEY && step === null) return;
+  if (step !== null) {
+    event.preventDefault();
+    event.stopPropagation();
+    onStep(step);
+    return;
+  }
+  if (event.key !== RENAME_KEY) return;
   event.preventDefault();
-  event.stopPropagation();
-  if (step === null) startRename();
-  else onStep(step);
+  startRename();
 };
 
 const foldTitle = ({ name, folded }: TrackView) =>

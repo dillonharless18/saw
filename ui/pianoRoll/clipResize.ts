@@ -25,12 +25,15 @@ const ticksDragged = (travelPx: number, axis: TimeAxis): Tick => (travelPx * (ax
 
 const nearestBarLine = (tick: Tick, ticksPerBar: Tick): Tick => Math.round(tick / ticksPerBar) * ticksPerBar;
 
+const whereADraggedEdgeSnaps = (edge: Tick, travelPx: number, axis: TimeAxis, ticksPerBar: Tick): Tick =>
+  nearestBarLine(edge + ticksDragged(travelPx, axis), ticksPerBar);
+
 const startOfItsAudio = ({ startTick, offsetTicks, kind }: Placed): Tick => (kind === "midi" ? 0 : startTick - offsetTicks);
 
 export function resizedEnd(clip: Placed, travelPx: number, axis: TimeAxis, ticksPerBar: Tick, lengthTicks: Tick): Tick {
   const shortest = firstBarLineAfter(clip.startTick, ticksPerBar);
   const longest = Math.min(lengthTicks, Math.max(clip.endTick, clip.audioReachTick ?? Infinity));
-  return clamp(nearestBarLine(clip.endTick + ticksDragged(travelPx, axis), ticksPerBar), shortest, Math.max(shortest, longest));
+  return clamp(whereADraggedEdgeSnaps(clip.endTick, travelPx, axis, ticksPerBar), shortest, Math.max(shortest, longest));
 }
 
 const latestStart = (clip: Placed, ticksPerBar: Tick): Tick => Math.max(0, lastBarLineBefore(clip.endTick, ticksPerBar));
@@ -41,7 +44,7 @@ export function resizedStart(clip: Placed, travelPx: number, axis: TimeAxis, tic
   const earliest = earliestStart(clip);
   const latest = latestStart(clip, ticksPerBar);
   if (latest < earliest) return clip.startTick;
-  return clamp(nearestBarLine(clip.startTick + ticksDragged(travelPx, axis), ticksPerBar), earliest, latest);
+  return clamp(whereADraggedEdgeSnaps(clip.startTick, travelPx, axis, ticksPerBar), earliest, latest);
 }
 
 export function resizeDrop(clip: Pick<ClipView, "id"> & Placed, { startTick, endTick }: Edges): ResizeClip | null {

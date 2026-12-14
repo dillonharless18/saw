@@ -1,0 +1,34 @@
+# 54. What a track head shows is ticked in the View menu
+
+## Context
+
+Ticket ui-ux 06 lets the user hide a track head's pan knob, reverb send
+knob and notes-behind switches, so more tracks fit in the column. The
+user chose a View ▸ Track Heads submenu for this, kept for SAW as a
+whole (2026-12-14), and Claude can set the same parts through
+`set_view`. ADR 53 says no menu item carries a tick and that every app
+setting is a row in the Settings window. These are view choices, made
+while looking at the tracks, not settings visited once.
+
+## Decision
+
+- `settings.json` holds `trackHeads` (`pan`, `send`, `notesBehind`, each
+  shown unless set to false). A file from before, or one that cannot be
+  read, shows every part.
+- **View ▸ Track Heads** holds one ticked item per part. A choice there
+  flips that part, writes it, ticks the item and emits `track-heads`.
+  The page reads them with `track_heads` and sets them with
+  `set_track_heads`, which ticks the menu too, so Claude's changes and
+  the menu stay in step.
+- They have no row in the Settings window. ADR 53 still holds for every
+  other app setting: a view choice that lives in the View menu is the
+  one exception, and it may carry a tick.
+- Flipping and choosing are pure (`flipped`, `part_chosen_by`,
+  `changed`); the menu, the file and the event are the shell.
+
+## Consequences
+
+- A new part a track head may hide is a field of `TrackHeads`, a `Part`,
+  a row of `PARTS`, a `set_view` field and its place in `TrackToolsLine`.
+- The clips strip keeps its own project-level Show clips switch and is
+  not in this menu.

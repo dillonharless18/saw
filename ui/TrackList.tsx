@@ -549,10 +549,10 @@ interface TrackMixProps {
   restVolume: number;
   playheadTick: Tick;
   onTrackSetting: TrackListProps["onTrackSetting"];
-  tools: React.ReactNode;
+  rowTools: React.ReactNode;
 }
 
-function TrackMix({ track, heard, restVolume, playheadTick, onTrackSetting, tools }: TrackMixProps) {
+function TrackMix({ track, heard, restVolume, playheadTick, onTrackSetting, rowTools }: TrackMixProps) {
   const volume = followed(track.volume, track.volumeCurve, playheadTick);
   return (
     <div className="track-mix" role="group" aria-label={`${track.name}: mix`}>
@@ -568,7 +568,7 @@ function TrackMix({ track, heard, restVolume, playheadTick, onTrackSetting, tool
         />
         <LevelMeter name={track.name} heard={heard} />
       </div>
-      {tools}
+      {rowTools}
     </div>
   );
 }
@@ -679,18 +679,21 @@ type TrackToolsLineProps = BehindSwitchesProps &
   MixControlProps & {
     several: boolean;
     trackHeads: TrackHeads;
-    tools: React.ReactNode;
+    rowTools: React.ReactNode;
   };
 
-const holdsMoreThanTools = ({ pan, send, notesBehind }: TrackHeads, several: boolean) => pan || send || (several && notesBehind);
+const toolsLineParts = ({ pan, send, notesBehind }: TrackHeads, several: boolean) => ({ pan, send, behind: several && notesBehind });
 
-function TrackToolsLine({ track, playheadTick, sliders, several, trackHeads, allShown, onTrackSetting, tools }: TrackToolsLineProps) {
+const holdsMoreThanRowTools = (heads: TrackHeads, several: boolean) => Object.values(toolsLineParts(heads, several)).some(Boolean);
+
+function TrackToolsLine({ track, playheadTick, sliders, several, trackHeads, allShown, onTrackSetting, rowTools }: TrackToolsLineProps) {
+  const { pan, send, behind } = toolsLineParts(trackHeads, several);
   return (
     <div className="track-tools">
-      {trackHeads.pan && <PanControl track={track} playheadTick={playheadTick} sliders={sliders} />}
-      {trackHeads.send && <SendControl track={track} playheadTick={playheadTick} sliders={sliders} />}
-      {several && trackHeads.notesBehind && <BehindSwitches track={track} allShown={allShown} onTrackSetting={onTrackSetting} />}
-      {tools}
+      {pan && <PanControl track={track} playheadTick={playheadTick} sliders={sliders} />}
+      {send && <SendControl track={track} playheadTick={playheadTick} sliders={sliders} />}
+      {behind && <BehindSwitches track={track} allShown={allShown} onTrackSetting={onTrackSetting} />}
+      {rowTools}
     </div>
   );
 }
@@ -745,8 +748,8 @@ function TrackRow({
   ...sounding
 }: TrackRowProps) {
   const { folded } = track;
-  const toolsLineShown = !folded && holdsMoreThanTools(trackHeads, several);
-  const tools = !isRenaming && (
+  const toolsLineShown = !folded && holdsMoreThanRowTools(trackHeads, several);
+  const rowTools = !isRenaming && (
     <RowTools name={track.name} several={several} onDuplicate={() => onDuplicate(track.id)} onDelete={() => onDelete(track.id)} />
   );
   return (
@@ -782,7 +785,7 @@ function TrackRow({
         restVolume={restVolume}
         playheadTick={playheadTick}
         onTrackSetting={onTrackSetting}
-        tools={!folded && !toolsLineShown && tools}
+        rowTools={!folded && !toolsLineShown && rowTools}
       />
       {toolsLineShown && (
         <TrackToolsLine
@@ -793,7 +796,7 @@ function TrackRow({
           trackHeads={trackHeads}
           allShown={allShown}
           onTrackSetting={onTrackSetting}
-          tools={tools}
+          rowTools={rowTools}
         />
       )}
     </li>

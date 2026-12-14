@@ -21,7 +21,7 @@ const FAKE_QUIETER: &str = "fake:quieter";
 pub const LONG_ENOUGH_FOR_A_BUSY_MACHINE: Duration = Duration::from_secs(5);
 
 pub fn the_helper() -> &'static Path {
-    Path::new(env!("CARGO_BIN_EXE_saw-plugin-helper"))
+    Path::new(env!("CARGO_BIN_EXE_saw-fake-plugin-helper"))
 }
 
 pub fn in_a_helper_with(id: &str, deadline: Deadline) -> (Helper, InAHelper) {

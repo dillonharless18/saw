@@ -96,3 +96,13 @@ fn any_other_cargo_command_passes_through_the_runner_unchanged() {
         ["build --bins --release"]
     );
 }
+
+#[test]
+fn the_bundle_ships_only_the_helpers_the_app_looks_for() {
+    let conf = conf();
+    let mut shipped: Vec<&str> = conf["bundle"]["macOS"]["files"].as_object().unwrap().keys().map(String::as_str).collect();
+    let mut looked_for: Vec<String> = HELPERS.iter().map(|helper| format!("MacOS/{helper}")).collect();
+    shipped.sort_unstable();
+    looked_for.sort_unstable();
+    assert_eq!(shipped, looked_for);
+}

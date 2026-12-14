@@ -121,10 +121,12 @@ describe("what the panel says Claude is doing while a tool runs", () => {
     expect(stepWorded(lyricsList({}), "done")).toBe("Read the Lyrics list");
   });
 
-  it("says whether Claude reads the current lyrics or an earlier version", () => {
+  it("says whether Claude reads the current lyrics or a version of them by its number", () => {
     expect(describeToolCall(lyricsList({ operation: "read", card: 2 }))).toBe("Reading the current lyrics…");
-    expect(describeToolCall(lyricsList({ operation: "read", card: 2, version: 0 }))).toBe("Reading an earlier version of the lyrics…");
-    expect(describeToolCall(lyricsList({ operation: "read", card: 2, version: 3 }))).toBe("Reading an earlier version of the lyrics…");
+    expect(describeToolCall(lyricsList({ operation: "read", card: 2, version: 0 }))).toBe("Reading a version of the lyrics…");
+    expect(describeToolCall(lyricsList({ operation: "read", card: 2, version: 3 }))).toBe("Reading a version of the lyrics…");
+    expect(stepWorded(lyricsList({ operation: "read", card: 2 }), "done")).toBe("Read the current lyrics");
+    expect(stepWorded(lyricsList({ operation: "read", card: 2, version: 3 }), "refused")).toBe("Couldn't read a version of the lyrics");
   });
 
   it("says Claude makes an earlier version of the lyrics current, and when it couldn't", () => {

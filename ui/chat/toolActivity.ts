@@ -113,7 +113,7 @@ const THE_LYRICS_LIST = step(READING, "the Lyrics list");
 
 const LYRICS_LIST_USES: Record<string, Describe> = {
   list: () => THE_LYRICS_LIST,
-  read: (input) => step(READING, input.version === -1 ? "the current lyrics" : "an earlier version of the lyrics"),
+  read: (input) => step(READING, input.version === -1 ? "the current lyrics" : "a version of the lyrics"),
   make_current: () => step(MAKING, "an earlier version of the lyrics current"),
 };
 

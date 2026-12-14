@@ -96,6 +96,25 @@ describe("where a dragged clip start lands", () => {
     expect(startAfter(pickup, -4 * PX_PER_BAR)).toBe(5 * BAR + BEAT);
   });
 
+  it("leaves where it is the start of a short audio clip off a bar line, which has no bar line to go to", () => {
+    const blip = { ...take, startTick: 8 * BAR + BEAT, lengthTicks: 3 * BEAT, endTick: 9 * BAR, offsetTicks: 0 };
+    expect(startAfter(blip, 0)).toBe(blip.startTick);
+    expect(startAfter(blip, -2 * PX_PER_BAR)).toBe(blip.startTick);
+    expect(startAfter(blip, 2 * PX_PER_BAR)).toBe(blip.startTick);
+    expect(resizeDrop(blip, { startTick: startAfter(blip, 0), endTick: blip.endTick })).toBeNull();
+  });
+
+  it("leaves where it is the start of an audio clip past the project's end", () => {
+    const beyond = { ...take, startTick: LENGTH + BEAT, lengthTicks: BAR, endTick: LENGTH, offsetTicks: 0 };
+    expect(startAfter(beyond, 0)).toBe(beyond.startTick);
+    expect(startAfter(beyond, -PX_PER_BAR)).toBe(beyond.startTick);
+  });
+
+  it("lets a short clip of notes off a bar line reach back to the bar line before it", () => {
+    const blip = { ...chorus, startTick: 8 * BAR + BEAT, lengthTicks: 3 * BEAT, endTick: 9 * BAR };
+    expect(startAfter(blip, 0)).toBe(8 * BAR);
+  });
+
   it("lets a clip of notes trimmed at its start reach back past where it was trimmed", () => {
     expect(startAfter({ ...chorus, offsetTicks: BAR }, -20 * PX_PER_BAR)).toBe(0);
   });

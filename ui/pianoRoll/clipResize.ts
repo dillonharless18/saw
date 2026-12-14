@@ -47,7 +47,10 @@ const latestStart = (clip: Placed, ticksPerBar: Tick): Tick => Math.max(0, lastB
 const earliestStart = (clip: Placed): Tick => Math.max(0, Math.min(clip.startTick, startOfItsAudio(clip)));
 
 export function resizedStart(clip: Placed, travelPx: number, axis: TimeAxis, ticksPerBar: Tick): Tick {
-  return clamp(nearestBarLine(clip.startTick + ticksDragged(travelPx, axis), ticksPerBar), earliestStart(clip), latestStart(clip, ticksPerBar));
+  const earliest = earliestStart(clip);
+  const latest = latestStart(clip, ticksPerBar);
+  if (latest < earliest) return clip.startTick;
+  return clamp(nearestBarLine(clip.startTick + ticksDragged(travelPx, axis), ticksPerBar), earliest, latest);
 }
 
 export function resizeDrop(clip: Pick<ClipView, "id"> & Placed, { startTick, endTick }: Edges): ResizeClip | null {

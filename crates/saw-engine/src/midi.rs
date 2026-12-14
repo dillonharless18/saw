@@ -6,18 +6,23 @@ pub enum KeyEvent {
     Up { pitch: u8 },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MidiEvent {
+    Key(KeyEvent),
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct MidiReader(Reading);
 
 impl MidiReader {
-    pub fn read(self, bytes: &[u8]) -> (MidiReader, Vec<KeyEvent>) {
-        let mut keys = Vec::new();
+    pub fn read(self, bytes: &[u8]) -> (MidiReader, Vec<MidiEvent>) {
+        let mut events = Vec::new();
         let reading = bytes.iter().fold(self.0, |reading, &byte| {
-            let (next, key) = reading.after(byte);
-            keys.extend(key);
+            let (next, event) = reading.after(byte);
+            events.extend(event);
             next
         });
-        (MidiReader(reading), keys)
+        (MidiReader(reading), events)
     }
 }
 
@@ -41,7 +46,7 @@ const FIRST_REAL_TIME: u8 = 0xF8;
 const SYSTEM_RESET: u8 = 0xFF;
 
 impl Reading {
-    fn after(self, byte: u8) -> (Reading, Option<KeyEvent>) {
+    fn after(self, byte: u8) -> (Reading, Option<MidiEvent>) {
         match byte {
             SYSTEM_RESET => (Reading::Skipping, None),
             FIRST_REAL_TIME.. => (self, None),
@@ -58,11 +63,11 @@ impl Reading {
         }
     }
 
-    fn after_data(self, data: u8) -> (Reading, Option<KeyEvent>) {
+    fn after_data(self, data: u8) -> (Reading, Option<MidiEvent>) {
         match self {
             Reading::Skipping => (self, None),
             Reading::Note { kind, pitch: None } => (Reading::Note { kind, pitch: Some(data) }, None),
-            Reading::Note { kind, pitch: Some(pitch) } => (Reading::Note { kind, pitch: None }, Some(kind.event(pitch, data))),
+            Reading::Note { kind, pitch: Some(pitch) } => (Reading::Note { kind, pitch: None }, Some(MidiEvent::Key(kind.event(pitch, data)))),
         }
     }
 }

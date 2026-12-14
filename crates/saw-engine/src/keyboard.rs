@@ -6,7 +6,7 @@ use midir::MidiInput;
 use saw_core::TrackId;
 
 use crate::live::LiveKeys;
-use crate::midi::{KeyEvent, MidiReader};
+use crate::midi::{KeyEvent, MidiEvent, MidiReader};
 
 const CLIENT_NAME: &str = "SAW";
 const INPUT_NAME: &str = "SAW keys";
@@ -233,7 +233,13 @@ impl KeysRouted {
         KeysRouted { held: BTreeMap::new(), ..self }
     }
 
-    fn routed(&mut self, event: KeyEvent, showing: Option<TrackId>) -> Vec<(TrackId, KeyEvent)> {
+    fn routed(&mut self, event: MidiEvent, showing: Option<TrackId>) -> Vec<(TrackId, KeyEvent)> {
+        match event {
+            MidiEvent::Key(key) => self.key_routed(key, showing),
+        }
+    }
+
+    fn key_routed(&mut self, event: KeyEvent, showing: Option<TrackId>) -> Vec<(TrackId, KeyEvent)> {
         match (event, showing) {
             (KeyEvent::Down { pitch, .. }, Some(track)) => self.pressed_on(track, pitch, event),
             (KeyEvent::Down { .. }, None) => Vec::new(),

@@ -1,4 +1,4 @@
-use saw_engine::{KeyEvent, MidiReader};
+use saw_engine::{KeyEvent, MidiEvent, MidiReader};
 
 const NOTE_ON: u8 = 0x90;
 const NOTE_OFF: u8 = 0x80;
@@ -28,16 +28,16 @@ const SILENT: u8 = 0;
 const SUSTAIN_PEDAL: u8 = 64;
 const PEDAL_DOWN: u8 = 127;
 
-fn read(bytes: &[u8]) -> Vec<KeyEvent> {
+fn read(bytes: &[u8]) -> Vec<MidiEvent> {
     MidiReader::default().read(bytes).1
 }
 
-fn down(pitch: u8, velocity: u8) -> KeyEvent {
-    KeyEvent::Down { pitch, velocity }
+fn down(pitch: u8, velocity: u8) -> MidiEvent {
+    MidiEvent::Key(KeyEvent::Down { pitch, velocity })
 }
 
-fn up(pitch: u8) -> KeyEvent {
-    KeyEvent::Up { pitch }
+fn up(pitch: u8) -> MidiEvent {
+    MidiEvent::Key(KeyEvent::Up { pitch })
 }
 
 #[test]

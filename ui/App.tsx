@@ -105,6 +105,8 @@ import { clipNudge, type NudgeWay } from "./pianoRoll/clipMove";
 import { tracksToSendTo } from "./pianoRoll/clipToTrack";
 import type { LaneSetting } from "./automationLane";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
+import { SongMap } from "./SongMap";
+import { viewFromBar } from "./songMapPlaces";
 import { START_TICK, type View } from "./pianoRoll/view";
 import type { Shown } from "./pianoRoll/frameState";
 import {
@@ -135,6 +137,7 @@ import {
   NO_LEVELS,
   type Bridge,
   type ClipId,
+  type ClipView,
   isAudioTrack,
   isBringBackRefused,
   NOTHING_SELECTED,
@@ -807,11 +810,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, []);
 
   const showClip = useCallback(
-    (trackId: TrackId, clip: ClipId) => {
+    (trackId: TrackId, clip: ClipView) => {
       chooseTrack(trackId);
-      selectClip(clip);
+      selectClip(clip.id);
+      const atItsBar = whole && viewFromBar(clip.startTick, inView, whole.ticksPerBar);
+      if (atItsBar) requestView(atItsBar);
     },
-    [chooseTrack, selectClip],
+    [chooseTrack, selectClip, inView, whole, requestView],
   );
 
   const showOrSay = useCallback(
@@ -1503,11 +1508,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               sounds={whole.sounds}
               plugins={plugins}
               proposed={proposedTracks}
-              lengthTicks={whole.lengthTicks}
-              ticksPerBar={whole.ticksPerBar}
-              selectedClip={selectedClip}
               onShow={chooseTrack}
-              onShowClip={showClip}
               onAdd={addTrack}
               onRename={renameTrack}
               onDuplicate={duplicateTrack}
@@ -1528,6 +1529,20 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
             />
           )}
           {soundWindow.shown && <SoundSettingsWindow key={soundWindow.shown.track.id} {...soundWindow.shown} sends={soundWindow.sends} onClose={soundWindow.close} />}
+          <div className="roll-column">
+          {shown && whole && whole.clipsShown && (
+            <SongMap
+              tracks={whole.tracks}
+              showing={shown.trackId}
+              lengthTicks={whole.lengthTicks}
+              ticksPerBar={whole.ticksPerBar}
+              cycle={whole.cycleRange}
+              cycling={whole.cycleOn}
+              playheadTick={playheadTick}
+              selectedClip={selectedClip}
+              onShowClip={showClip}
+            />
+          )}
           {shown && (
             <PianoRoll
               key={projectsOpened}
@@ -1566,6 +1581,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onLanesShown={setLanesShown}
             />
           )}
+          </div>
         </div>
         <ChatPanel
           ref={chat}

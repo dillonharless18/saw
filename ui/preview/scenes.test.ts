@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { SCENE_NAMES, sceneNamed } from "./scenes";
 
 describe("the preview's scenes", () => {
-  it("covers the screens critique 01 judged, apart from the macOS export panel, a track's effects, a turn of settings changes, tracks playing plugins, the Connect page, a sound's settings, the tracks' meters, folded tracks, track heads with their pan, send and notes-behind switches hidden, and the theme in Settings", () => {
+  it("covers the screens critique 01 judged, apart from the macOS export panel, a track's effects, a turn of settings changes, tracks playing plugins, the Connect page, a sound's settings, the tracks' meters, folded tracks, track heads with their pan, send and notes-behind switches hidden, the theme in Settings, and the song map", () => {
     expect(SCENE_NAMES).toEqual([
       "empty",
       "tracks",
@@ -22,6 +22,7 @@ describe("the preview's scenes", () => {
       "folded",
       "bare-heads",
       "appearance",
+      "song-map",
     ]);
   });
 

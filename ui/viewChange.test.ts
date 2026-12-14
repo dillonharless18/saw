@@ -266,7 +266,7 @@ describe("planView, every part at once and at its edges", () => {
         "The metronome is on: it clicks while playing or recording",
         "The count-in is off: R from stopped records at once",
         "Snap is on: each pass recorded lands its notes' starts on the Grid step, keeping their lengths",
-        "Each track in the track list shows a strip of where its clips are",
+        "The song map shows above the piano roll: every track's clips across the whole song, the cycle and the playhead",
         "Each track picks its sound from a menu, with Open plugin under it",
         "The metronome's click is set to volume 40%, length 60 ms, kept for SAW as a whole and not an undo step",
         "Each track head shows its notes-behind switches and hides its pan knob, kept for SAW as a whole and not an undo step",
@@ -291,8 +291,8 @@ describe("planView, every part at once and at its edges", () => {
     expect(plan({ countIn: true })).toMatchObject({ countIn: true, done: ["The count-in is on: R from stopped counts in one bar first"] });
   });
 
-  it("says the clips strips hidden in words", () => {
-    expect(plan({ clipsShown: false })).toMatchObject({ clipsShown: false, done: ["The clips strips in the track list are hidden"] });
+  it("says the song map hidden in words", () => {
+    expect(plan({ clipsShown: false })).toMatchObject({ clipsShown: false, done: ["The song map is hidden"] });
   });
 
   it("says the sound menus on and off in words", () => {

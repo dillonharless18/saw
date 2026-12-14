@@ -97,7 +97,7 @@ describe("a track that is not to see the others", () => {
 });
 
 describe("a track in the list", () => {
-  it("is an item of a list, with its fold arrow, name, M and S first, its sound, Change and Effects under it, its clips strip when shown, and its two switches as a group of their own", async () => {
+  it("is an item of a list, with its fold arrow, name, M and S first, its sound, Change and Effects under it, then its mix, and its two switches as a group of their own", async () => {
     await renderApp({ ...twoSynthNotesAndOneBassNote, clipsShown: true });
 
     const items = trackRows();
@@ -110,13 +110,11 @@ describe("a track in the list", () => {
     const switches = within(bass).getByRole("group", { name: "Bass: other tracks\u2019 notes" });
     expect(within(switches).getAllByRole("button").map((each) => each.getAttribute("aria-label"))).toEqual(["Bass: on others", "Bass: others here"]);
     expect(nameLine?.contains(switches)).toBe(false);
-    const clipsOverview = within(bass).getByRole("list", { name: "Bass: clips" });
     const mix = within(bass).getByRole("group", { name: "Bass: mix" });
     const soundLine = within(bass).getByRole("combobox", { name: "Bass: add an effect" }).parentElement;
     expect(within(soundLine as HTMLElement).getByRole("combobox", { name: "Bass: change sound" })).toBeTruthy();
     expect(soundLine?.previousElementSibling).toBe(nameLine);
-    expect(clipsOverview.previousElementSibling).toBe(soundLine);
-    expect(mix.previousElementSibling).toBe(clipsOverview);
+    expect(mix.previousElementSibling).toBe(soundLine);
     expect(switches.parentElement?.previousElementSibling).toBe(mix);
     expect(within(switches.parentElement as HTMLElement).getByRole("button", { name: "Delete Bass" })).toBeTruthy();
   });

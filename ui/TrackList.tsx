@@ -3,7 +3,6 @@ import { useRef, useState } from "react";
 import {
   AUDIO,
   playsOneNoteAtATime,
-  type ClipId,
   type LevelView,
   type PluginsView,
   type Sound,
@@ -30,7 +29,6 @@ import { EffectsList, EffectsMenu, type EffectActions } from "./TrackEffects";
 import { PluginByName, TrackPlugin } from "./TrackPlugin";
 import { EditSound, SoundByName } from "./TrackSoundButtons";
 import { RESCAN_PLUGINS, choiceOf, editsSoundSettings, isAnotherChoice, showsChange, soundLineOf, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
-import { ClipsOverview } from "./ClipsOverview";
 import { anyWayFrom, usePointerDrag } from "./pianoRoll/pointerDrag";
 import { dropLineAt, gapUnder, oneStepFrom, placeForGap, type DropLine, type Step, type TrackMove } from "./trackOrder";
 
@@ -47,11 +45,7 @@ export interface TrackListProps {
   proposed: readonly number[];
   sounds: readonly SoundView[];
   plugins: PluginsView;
-  lengthTicks: Tick;
-  ticksPerBar: number;
-  selectedClip: ClipId | null;
   onShow(trackId: number): void;
-  onShowClip(trackId: number, clip: ClipId): void;
   onAdd(sound: Sound): void;
   onRename(trackId: number, name: string): Promise<boolean>;
   onDuplicate(trackId: number): void;
@@ -177,8 +171,8 @@ const deleteTitle = (name: string, several: boolean) =>
 
 const clipsShownTitle = (clipsShown: boolean) =>
   clipsShown
-    ? "Each track shows a strip of where its clips are; a click on a clip shows that track with the clip selected. Click to hide the strips."
-    : "Click to show a strip under each track\u2019s menus of where its clips are.";
+    ? "The song map above the piano roll shows every track\u2019s clips across the whole song; a click on a clip shows that track there. Click to hide it."
+    : "Click to show the song map above the piano roll: every track\u2019s clips across the whole song, the cycle and the playhead.";
 
 const soundMenusTitle = (soundMenus: boolean) =>
   soundMenus
@@ -661,7 +655,7 @@ function TrackToolsLine({ track, playheadTick, sliders, several, trackHeads, all
 interface TrackRowProps
   extends Pick<
       TrackListProps,
-      "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onGlide" | "onOpenPlugin" | "onOpenSound" | "effectActions" | "onTrackSetting" | "sliders" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip" | "clipsShown" | "soundMenus" | "trackHeads"
+      "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onGlide" | "onOpenPlugin" | "onOpenSound" | "effectActions" | "onTrackSetting" | "sliders" | "soundMenus" | "trackHeads"
     >,
     Pick<TrackBlockProps, "track" | "isShown" | "isProposed" | "isRenaming" | "onStep" | "onGrab" | "onStartRename" | "onRenamed"> {
   heard: LevelView | undefined;
@@ -695,11 +689,6 @@ function TrackRow({
   onStartRename,
   onTrackSetting,
   sliders,
-  lengthTicks,
-  ticksPerBar,
-  selectedClip,
-  onShowClip,
-  clipsShown,
   trackHeads,
   isShown,
   isProposed,
@@ -730,15 +719,6 @@ function TrackRow({
         onTrackSetting={onTrackSetting}
       />
       {!folded && <TrackSoundLines track={track} {...sounding} />}
-      {clipsShown && !folded && (
-        <ClipsOverview
-          track={track}
-          lengthTicks={lengthTicks}
-          ticksPerBar={ticksPerBar}
-          selectedClip={selectedClip}
-          onShowClip={(clip) => onShowClip(track.id, clip)}
-        />
-      )}
       <TrackMix
         track={track}
         heard={heard}
@@ -815,11 +795,7 @@ export function TrackList({
   proposed,
   sounds,
   plugins,
-  lengthTicks,
-  ticksPerBar,
-  selectedClip,
   onShow,
-  onShowClip,
   onAdd,
   onRename,
   onDuplicate,
@@ -852,7 +828,7 @@ export function TrackList({
             onFlip={() => onOthersShown(!othersShown)}
           />
         )}
-        <Switch label="Show clips" on={clipsShown} title={clipsShownTitle(clipsShown)} onFlip={() => onClipsShown(!clipsShown)} />
+        <Switch label="Song map" on={clipsShown} title={clipsShownTitle(clipsShown)} onFlip={() => onClipsShown(!clipsShown)} />
         <Switch label="Sound menus" on={soundMenus} title={soundMenusTitle(soundMenus)} onFlip={() => onSoundMenus(!soundMenus)} />
       </div>
       <ul className="track-rows" ref={rows}>
@@ -870,18 +846,13 @@ export function TrackList({
             isRenaming={renaming === track.id}
             several={several}
             allShown={othersShown}
-            clipsShown={clipsShown}
             soundMenus={soundMenus}
             trackHeads={trackHeads}
             restVolume={restVolume}
             playheadTick={playheadTick}
             sounds={sounds}
             plugins={plugins}
-            lengthTicks={lengthTicks}
-            ticksPerBar={ticksPerBar}
-            selectedClip={selectedClip}
             onShow={onShow}
-            onShowClip={onShowClip}
             onRename={onRename}
             onDuplicate={onDuplicate}
             onSound={onSound}

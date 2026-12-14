@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { overviewBlock as blockIn, overviewOf } from "./testing/clipsOverview";
 import { clipOverBars, emptyProject, MASTER_AT_REST, REST_VOLUME, REVERB_AT_REST, SOUNDS, track } from "./testing/fakeBridge";
 import { AUDIO } from "./bridge";
 import { TrackList, type TrackListProps } from "./TrackList";
@@ -13,7 +12,6 @@ afterEach(cleanup);
 const SYNTH = 1;
 const BASS = 2;
 const BAR = emptyProject.ticksPerBar;
-const BASSLINE = 21;
 
 function renderList(props: Partial<TrackListProps> = {}) {
   const calls = {
@@ -32,7 +30,6 @@ function renderList(props: Partial<TrackListProps> = {}) {
     onOthersShown: vi.fn(),
     onClipsShown: vi.fn(),
     onSoundMenus: vi.fn(),
-    onShowClip: vi.fn(),
   };
   const all: TrackListProps = {
     tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { sound: "bass" })],
@@ -47,9 +44,6 @@ function renderList(props: Partial<TrackListProps> = {}) {
     proposed: [],
     sounds: SOUNDS,
     plugins: { scanning: false, found: [], effects: [], missing: [], missingEffects: [] },
-    lengthTicks: emptyProject.lengthTicks,
-    ticksPerBar: BAR,
-    selectedClip: null,
     master: { volume: MASTER_AT_REST, onVolume: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
     reverb: { size: REVERB_AT_REST, mix: REVERB_AT_REST, onReverb: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
     sliders: { onPan: async () => {}, onSend: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
@@ -429,77 +423,32 @@ describe("a switch in the track list", () => {
   });
 });
 
-describe("a track's clips overview", () => {
-  const VERSE = 11;
-  const CHORUS = 12;
-  const eightBars = { lengthTicks: 8 * BAR };
-  const withClips = {
-    ...eightBars,
-    clipsShown: true,
-    tracks: [
-      track(SYNTH, "Synth", { clips: [clipOverBars(VERSE, "Verse", 1, 2, BAR), clipOverBars(CHORUS, "Chorus", 5, 4, BAR)] }),
-      track(BASS, "Bass", { sound: "bass", clips: [clipOverBars(BASSLINE, "Bassline", 3, 2, BAR)] }),
-    ],
-  };
-  const placeOf = (block: HTMLElement) => ({ left: block.parentElement?.style.left, width: block.parentElement?.style.width });
+describe("the Song map switch", () => {
+  const heldClips = () => screen.queryAllByRole("list", { name: /: clips$/ });
+  const songMap = () => screen.getByRole("button", { name: "Song map" });
+  const withClips = { tracks: [track(SYNTH, "Synth", { clips: [clipOverBars(11, "Verse", 1, 2, BAR)] }), track(BASS, "Bass", { sound: "bass" })] };
 
-  it("shows each row's clips at their share of the whole project", () => {
-    renderList(withClips);
-
-    expect(overviewOf("Synth").getAllByRole("button").map((block) => block.getAttribute("aria-label"))).toEqual([
-      "Verse, bars 1 to 2",
-      "Chorus, bars 5 to 8",
-    ]);
-    expect(placeOf(blockIn("Synth", "Verse"))).toEqual({ left: "0%", width: "25%" });
-    expect(placeOf(blockIn("Synth", "Chorus"))).toEqual({ left: "50%", width: "50%" });
-    expect(placeOf(blockIn("Bass", "Bassline"))).toEqual({ left: "25%", width: "25%" });
-  });
-
-  it("asks to show a clip's track with that clip selected when its block is clicked", async () => {
-    const { onShowClip } = renderList(withClips);
-
-    await userEvent.setup().click(blockIn("Bass", "Bassline"));
-
-    expect(onShowClip).toHaveBeenCalledWith(BASS, BASSLINE);
-    expect(blockIn("Bass", "Bassline").title).toBe("Show Bass in the editor with this clip selected.");
-  });
-
-  it("marks the clip selected in the editor", () => {
-    renderList({ ...withClips, selectedClip: CHORUS });
-
-    expect(blockIn("Synth", "Chorus").getAttribute("aria-current")).toBe("true");
-    expect(blockIn("Synth", "Verse").getAttribute("aria-current")).toBeNull();
-    expect(blockIn("Bass", "Bassline").getAttribute("aria-current")).toBeNull();
-  });
-});
-
-describe("the Show clips switch", () => {
-  const strips = () => screen.queryAllByRole("list", { name: /: clips$/ });
-
-  it("hides every track's clips strip while it is off", () => {
+  it("is off in a new list", () => {
     renderList();
 
-    expect(screen.getByRole("button", { name: "Show clips" }).getAttribute("aria-pressed")).toBe("false");
-    expect(strips()).toEqual([]);
+    expect(songMap().getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("shows a clips strip on every track while it is on, on its own line between the menus and the mix", () => {
-    renderList({ clipsShown: true });
+  it("leaves the clips out of every track head, on or off, as the song map shows them", () => {
+    const { rerender } = renderList(withClips);
+    expect(heldClips()).toEqual([]);
 
-    expect(screen.getByRole("button", { name: "Show clips" }).getAttribute("aria-pressed")).toBe("true");
-    expect(strips()).toHaveLength(2);
-    const strip = screen.getByRole("list", { name: "Bass: clips" });
-    expect(strip.parentElement).toBe(rowOf("Bass"));
-    expect(comesBefore(inRow("Bass").getByRole("combobox", { name: "Bass: add an effect" }), strip)).toBe(true);
-    expect(strip.nextElementSibling).toBe(screen.getByRole("group", { name: "Bass: mix" }));
+    rerender({ ...withClips, clipsShown: true });
+
+    expect(songMap().getAttribute("aria-pressed")).toBe("true");
+    expect(heldClips()).toEqual([]);
   });
 
   it("sits beside Show other tracks in the list's header, and asks to flip", async () => {
     const { onClipsShown } = renderList();
-    const clips = screen.getByRole("button", { name: "Show clips" });
 
-    expect(clips.parentElement).toBe(screen.getByRole("button", { name: "Show other tracks" }).parentElement);
-    await userEvent.setup().click(clips);
+    expect(songMap().parentElement).toBe(screen.getByRole("button", { name: "Show other tracks" }).parentElement);
+    await userEvent.setup().click(songMap());
 
     expect(onClipsShown.mock.calls).toEqual([[true]]);
   });
@@ -507,15 +456,15 @@ describe("the Show clips switch", () => {
   it("is there with one track, where Show other tracks is not", () => {
     renderList({ tracks: [track(SYNTH, "Synth")] });
 
-    expect(screen.getByRole("button", { name: "Show clips" })).toBeTruthy();
+    expect(songMap()).toBeTruthy();
   });
 
   it("says what it does now", () => {
     const { rerender } = renderList();
-    expect(screen.getByRole("button", { name: "Show clips" }).title).toBe("Click to show a strip under each track\u2019s menus of where its clips are.");
+    expect(songMap().title).toBe("Click to show the song map above the piano roll: every track\u2019s clips across the whole song, the cycle and the playhead.");
     rerender({ clipsShown: true });
-    expect(screen.getByRole("button", { name: "Show clips" }).title).toBe(
-      "Each track shows a strip of where its clips are; a click on a clip shows that track with the clip selected. Click to hide the strips.",
+    expect(songMap().title).toBe(
+      "The song map above the piano roll shows every track\u2019s clips across the whole song; a click on a clip shows that track there. Click to hide it.",
     );
   });
 });
@@ -661,11 +610,11 @@ describe("a track that plays a plugin, picked by its name", () => {
 describe("the Sound menus switch", () => {
   const soundMenus = () => screen.getByRole("button", { name: "Sound menus" });
 
-  it("is off in a new list, and sits in the header beside Show clips", () => {
+  it("is off in a new list, and sits in the header beside Song map", () => {
     renderList();
 
     expect(soundMenus().getAttribute("aria-pressed")).toBe("false");
-    expect(soundMenus().parentElement).toBe(screen.getByRole("button", { name: "Show clips" }).parentElement);
+    expect(soundMenus().parentElement).toBe(screen.getByRole("button", { name: "Song map" }).parentElement);
   });
 
   it("asks to flip, and is there with one track", async () => {

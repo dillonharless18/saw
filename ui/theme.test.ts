@@ -140,22 +140,25 @@ describe("the quieter switches for other tracks' notes", () => {
   });
 });
 
-describe("the clips strip", () => {
-  const blockEdges = [token(".track-clip-block", "border-color"), token(".track-clip-block.is-selected", "border-color"), "--recording"];
+describe("the song map", () => {
+  const ground = (block: string) => hexValue(block, token(".song-map", "background"));
+  const lane = (block: string) => hexValue(block, token(".song-map-lane", "background"));
+  const blockEdges = [token(".song-map-block", "border-color"), token(".song-map-block.is-selected", "border-color"), "--recording"];
   const blocks = themes.flatMap(([name, block]) => blockEdges.map((edge) => [edge, name, block] as const));
+  const marks = [token(".song-map-row.is-showing .song-map-lane", "outline-color"), token(".song-map-cycle.is-on", "border-color")];
+  const lit = themes.flatMap(([name, block]) => marks.map((mark) => [mark, name, block] as const));
 
-  it.each(themes)("edge the strip at 3:1 or more against the track list's --surface in the %s theme", (_, block) => {
-    expect(contrast(hexValue(block, token(".track-clips", "outline-color")), hexValue(block, "--surface"))).toBeGreaterThanOrEqual(3);
+  it.each(blocks)("edge a clip in %s at 3:1 or more against its lane and the map's ground in the %s theme", (edge, _, block) => {
+    expect(contrast(hexValue(block, edge), lane(block))).toBeGreaterThanOrEqual(3);
+    expect(contrast(hexValue(block, edge), ground(block))).toBeGreaterThanOrEqual(3);
   });
 
-  it("draw the strip's edge clear of it, so a clip at either end of the song never touches that edge", () => {
-    expect(declares(".track-clips", "outline-offset", "1px")).toBe(true);
-    expect(declares(".track-clips", "border", "[^;]+")).toBe(false);
+  it.each(lit)("draw %s at 3:1 or more against the map's ground in the %s theme", (mark, _, block) => {
+    expect(contrast(hexValue(block, mark), ground(block))).toBeGreaterThanOrEqual(3);
   });
 
-  it.each(blocks)("edge a clip in %s at 3:1 or more against the strip's own ground and the --surface between strip and edge in the %s theme", (edge, _, block) => {
-    expect(contrast(hexValue(block, edge), hexValue(block, token(".track-clips", "background")))).toBeGreaterThanOrEqual(3);
-    expect(contrast(hexValue(block, edge), hexValue(block, "--surface"))).toBeGreaterThanOrEqual(3);
+  it("draws the showing row's light clear of its lane, so a clip at either end of the song never touches it", () => {
+    expect(declares(".song-map-row.is-showing .song-map-lane", "outline-offset", "1px")).toBe(true);
   });
 });
 

@@ -31,4 +31,5 @@ while looking at the tracks, not settings visited once.
 - A new part a track head may hide is a field of `TrackHeads`, a `Part`,
   a row of `PARTS`, a `set_view` field and its place in `TrackToolsLine`.
 - The clips strip keeps its own project-level Show clips switch and is
-  not in this menu.
+  not in this menu. It has since left the track heads for the song map
+  (ADR 56), which that switch, now named Song map, shows.

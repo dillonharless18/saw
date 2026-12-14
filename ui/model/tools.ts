@@ -989,7 +989,7 @@ export function setViewTool(
             type: "string",
             enum: [...SWITCH],
             description:
-              `Whether each track in the track list shows, under its menus, a strip of where its clips are: "on" shows the strips, "off" hides them, "${UNCHANGED}" leaves them. ` +
+              `Whether the song map shows above the piano roll, one row per track with its clips across the whole song, the cycle and the playhead: "on" shows it, "off" hides it, "${UNCHANGED}" leaves it. ` +
               "It is saved with the project and is not an undo step. Set it only when the user asks.",
           },
           sound_menus: {

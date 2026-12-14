@@ -413,7 +413,7 @@ const PROJECT_SWITCH_WORDS: Record<ProjectSwitch, { whenOn: string; whenOff: str
     whenOn: "Snap is on: each pass recorded lands its notes' starts on the Grid step, keeping their lengths",
     whenOff: "Snap is off: a recording keeps its timing as played",
   },
-  clipsShown: { whenOn: "Each track in the track list shows a strip of where its clips are", whenOff: "The clips strips in the track list are hidden" },
+  clipsShown: { whenOn: "The song map shows above the piano roll: every track's clips across the whole song, the cycle and the playhead", whenOff: "The song map is hidden" },
   soundMenus: {
     whenOn: "Each track picks its sound from a menu, with Open plugin under it",
     whenOff: "Each plugin track shows a button with its plugin's name that opens it, and Change under it",

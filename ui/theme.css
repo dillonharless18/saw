@@ -1010,26 +1010,78 @@ button.track-plugin {
   padding-top: 0;
 }
 
-.track-clips {
+.roll-column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.song-map {
+  --song-map-names: 72px;
+  --song-map-gap: 8px;
   position: relative;
-  height: 10px;
+  flex: none;
+  max-height: 132px;
+  overflow-y: auto;
+  padding: 6px var(--song-map-gap) 10px;
+  border-bottom: 1px solid var(--divider);
+  background: var(--surface);
+}
+
+.song-map-rows {
+  display: grid;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
-  outline: 1px solid;
-  outline-color: var(--border);
-  outline-offset: 1px;
+}
+
+.song-map-row {
+  display: grid;
+  grid-template-columns: var(--song-map-names) 1fr;
+  column-gap: var(--song-map-gap);
+  align-items: center;
+}
+
+.song-map-name {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.song-map-row.is-showing .song-map-name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.song-map-lane {
+  position: relative;
+  height: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   border-radius: 2px;
   background: var(--bg);
 }
 
-.track-clip {
+.song-map-row.is-showing .song-map-lane {
+  outline: 1px solid;
+  outline-color: var(--accent);
+  outline-offset: 1px;
+}
+
+.song-map-clip {
   position: absolute;
   top: 0;
   bottom: 0;
 }
 
-.track-clip-block {
+.song-map-block {
   display: block;
   box-sizing: border-box;
   width: 100%;
@@ -1043,16 +1095,49 @@ button.track-plugin {
   cursor: pointer;
 }
 
-.track-clip-block.is-missing,
+.song-map-block.is-missing,
 .clip-block.is-missing {
   border-style: dashed;
   border-color: var(--recording);
   background: color-mix(in srgb, var(--recording) 10%, transparent);
 }
 
-.track-clip-block.is-selected {
+.song-map-block.is-selected {
   border-color: var(--note-selected);
   background: color-mix(in srgb, var(--note-selected) 32%, transparent);
+}
+
+.song-map-over {
+  position: absolute;
+  top: 4px;
+  right: var(--song-map-gap);
+  bottom: 3px;
+  left: calc(2 * var(--song-map-gap) + var(--song-map-names));
+  pointer-events: none;
+}
+
+.song-map-cycle {
+  position: absolute;
+  bottom: 0;
+  box-sizing: border-box;
+  height: 5px;
+  border: 2px solid;
+  border-top: 0;
+  border-color: var(--cycle-bar-off);
+  border-radius: 0 0 2px 2px;
+}
+
+.song-map-cycle.is-on {
+  border-color: var(--accent);
+}
+
+.song-map-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--playhead);
 }
 
 .track-switches {

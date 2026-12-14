@@ -1,21 +1,33 @@
 import type { Bridge, ProjectView } from "./bridge";
 import { clickAfter, type ClickAsked } from "./settings/click";
 import { trackHeadsAfter } from "./trackHeads";
-import type { ViewPlan } from "./viewChange";
+import type { LayoutAsked, ViewPlan } from "./viewChange";
 
 type SettingsCall = (now: ProjectView) => Promise<ProjectView>;
 
 export type SettingsBridge = Pick<
   Bridge,
-  "applyLayout" | "setOthersShown" | "setRecordInput" | "setKeySnap" | "setMetronome" | "setCountIn" | "setRecordSnap" | "setClipsShown" | "setSoundMenus" | "setGrid" | "setToolbarHidden" | "setTrackHeads" | "setTrackSetting"
+  "applyLayout" | "saveLayoutAs" | "updateLayout" | "deleteLayout" | "setOthersShown" | "setRecordInput" | "setKeySnap" | "setMetronome" | "setCountIn" | "setRecordSnap" | "setClipsShown" | "setSoundMenus" | "setGrid" | "setToolbarHidden" | "setTrackHeads" | "setTrackSetting"
 >;
 
 const whenAsked = <T>(value: T | null, set: (value: T, now: ProjectView) => Promise<ProjectView>): SettingsCall[] =>
   value === null ? [] : [(now) => set(value, now)];
 
+const keepingTheView = (done: Promise<void>, now: ProjectView) => done.then(() => now);
+
+const LAYOUT_CALLS: Record<Exclude<LayoutAsked["action"], "apply">, (bridge: SettingsBridge, name: string, now: ProjectView) => Promise<ProjectView>> = {
+  save: (bridge, name, now) => keepingTheView(bridge.saveLayoutAs(name), now),
+  update: (bridge, name, now) => keepingTheView(bridge.updateLayout(name), now),
+  delete: (bridge, name, now) => keepingTheView(bridge.deleteLayout(name), now),
+};
+
+const appliedFirst = (layout: LayoutAsked | null) => (layout?.action === "apply" ? layout.name : null);
+
+const keptLast = (layout: LayoutAsked | null) => (layout === null || layout.action === "apply" ? null : { ...layout, action: layout.action });
+
 export function settingsCallsFor(plan: ViewPlan, bridge: SettingsBridge): SettingsCall[] {
   return [
-    ...whenAsked(plan.layout, (name) => bridge.applyLayout(name)),
+    ...whenAsked(appliedFirst(plan.layout), (name) => bridge.applyLayout(name)),
     ...whenAsked(plan.othersShown, (shown) => bridge.setOthersShown(shown)),
     ...whenAsked(plan.recordInput, (input) => bridge.setRecordInput(input)),
     ...whenAsked(plan.keySnap, (on) => bridge.setKeySnap(on)),
@@ -28,6 +40,7 @@ export function settingsCallsFor(plan: ViewPlan, bridge: SettingsBridge): Settin
     ...whenAsked(plan.toolbarHidden, (hidden) => bridge.setToolbarHidden(hidden)),
     ...whenAsked(plan.trackHeads, (heads, now) => bridge.setTrackHeads(trackHeadsAfter(now.trackHeads, heads))),
     ...plan.settings.map(({ trackId, setting }) => () => bridge.setTrackSetting(trackId, setting)),
+    ...whenAsked(keptLast(plan.layout), ({ name, action }, now) => LAYOUT_CALLS[action](bridge, name, now)),
   ];
 }
 

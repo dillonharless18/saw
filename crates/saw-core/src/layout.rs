@@ -6,7 +6,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::Project;
 use crate::mix::set_reporting_change;
 use crate::quoted_name;
-use crate::toolbar::{ToolbarItem, in_toolbar_order, known_items_only};
+use crate::toolbar::{ToolbarItem, known_items_only};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -41,7 +41,7 @@ fn read_or_shown<'de, D: Deserializer<'de>>(kept: D) -> Result<bool, D::Error> {
     Ok(bool::deserialize(serde_json::Value::deserialize(kept)?).unwrap_or(true))
 }
 
-pub fn heads_or_all_shown<'de, D: Deserializer<'de>>(kept: D) -> Result<TrackHeads, D::Error> {
+pub(crate) fn heads_or_all_shown<'de, D: Deserializer<'de>>(kept: D) -> Result<TrackHeads, D::Error> {
     read_or_default(kept)
 }
 
@@ -92,11 +92,11 @@ impl Project {
     pub fn set_layout(&mut self, layout: Layout) -> bool {
         let Layout { toolbar_hidden, track_heads, others_shown, clips_shown, sound_menus } = layout;
         let changes = [
-            set_reporting_change(&mut self.toolbar_hidden, in_toolbar_order(toolbar_hidden)),
-            set_reporting_change(&mut self.track_heads, track_heads),
-            set_reporting_change(&mut self.others_shown, others_shown),
-            set_reporting_change(&mut self.clips_shown, clips_shown),
-            set_reporting_change(&mut self.sound_menus, sound_menus),
+            self.set_toolbar_hidden(toolbar_hidden),
+            self.set_track_heads(track_heads),
+            self.set_others_shown(others_shown),
+            self.set_clips_shown(clips_shown),
+            self.set_sound_menus(sound_menus),
         ];
         changes.contains(&true)
     }
@@ -111,7 +111,8 @@ pub struct SavedLayout {
 
 pub fn saved_layouts_readable<'de, D: Deserializer<'de>>(kept: D) -> Result<Vec<SavedLayout>, D::Error> {
     let entries = Vec::<serde_json::Value>::deserialize(serde_json::Value::deserialize(kept)?).unwrap_or_default();
-    Ok(entries.into_iter().filter_map(|entry| SavedLayout::deserialize(entry).ok()).collect())
+    let readable = entries.into_iter().filter_map(|entry| SavedLayout::deserialize(entry).ok());
+    Ok(readable.fold(Vec::new(), |list, entry| with_layout_saved_as(&list, &entry.name, entry.layout.clone()).unwrap_or(list)))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -151,11 +152,11 @@ fn no_such(saved: &[SavedLayout], asked: &str) -> LayoutRefused {
     LayoutRefused::NoSuchLayout { asked: asked.to_string(), saved: layout_names(saved) }
 }
 
-pub fn named<'a>(saved: &'a [SavedLayout], name: &str) -> Result<&'a SavedLayout, LayoutRefused> {
+pub fn layout_named<'a>(saved: &'a [SavedLayout], name: &str) -> Result<&'a SavedLayout, LayoutRefused> {
     saved.iter().find(|each| same_name(each, name)).ok_or_else(|| no_such(saved, name))
 }
 
-pub fn saved_as(saved: &[SavedLayout], name: &str, layout: Layout) -> Result<Vec<SavedLayout>, LayoutRefused> {
+pub fn with_layout_saved_as(saved: &[SavedLayout], name: &str, layout: Layout) -> Result<Vec<SavedLayout>, LayoutRefused> {
     let name = name.trim();
     if name.is_empty() {
         return Err(LayoutRefused::NoName);
@@ -166,12 +167,12 @@ pub fn saved_as(saved: &[SavedLayout], name: &str, layout: Layout) -> Result<Vec
     Ok(saved.iter().cloned().chain([SavedLayout { name: name.to_string(), layout }]).collect())
 }
 
-pub fn updated(saved: &[SavedLayout], name: &str, layout: Layout) -> Result<Vec<SavedLayout>, LayoutRefused> {
-    named(saved, name)?;
+pub fn with_layout_updated(saved: &[SavedLayout], name: &str, layout: Layout) -> Result<Vec<SavedLayout>, LayoutRefused> {
+    layout_named(saved, name)?;
     Ok(saved.iter().map(|each| if same_name(each, name) { SavedLayout { layout: layout.clone(), ..each.clone() } } else { each.clone() }).collect())
 }
 
-pub fn deleted(saved: &[SavedLayout], name: &str) -> Result<Vec<SavedLayout>, LayoutRefused> {
-    named(saved, name)?;
+pub fn without_layout(saved: &[SavedLayout], name: &str) -> Result<Vec<SavedLayout>, LayoutRefused> {
+    layout_named(saved, name)?;
     Ok(saved.iter().filter(|each| !same_name(each, name)).cloned().collect())
 }

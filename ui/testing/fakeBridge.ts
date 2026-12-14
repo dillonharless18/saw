@@ -965,9 +965,9 @@ export const FAKE_HELPER = "/Users/ada/Library/Application Support/com.saw.app/s
 
 export const NO_AI_APPS: AiAppsView = { on: false, notice: null, apps: [], helper: { path: FAKE_HELPER } };
 
-export type Layout = Pick<ProjectView, "toolbarHidden" | "trackHeads" | "othersShown" | "clipsShown" | "soundMenus">;
+export type FakeLayout = Pick<ProjectView, "toolbarHidden" | "trackHeads" | "othersShown" | "clipsShown" | "soundMenus">;
 
-export const layoutOf = ({ toolbarHidden, trackHeads, othersShown, clipsShown, soundMenus }: ProjectView): Layout => ({ toolbarHidden, trackHeads, othersShown, clipsShown, soundMenus });
+export const fakeLayoutOf = ({ toolbarHidden, trackHeads, othersShown, clipsShown, soundMenus }: ProjectView): FakeLayout => ({ toolbarHidden, trackHeads, othersShown, clipsShown, soundMenus });
 
 export function createFakeBridge(project: ProjectView = emptyProject) {
   let transport: TransportView = { playing: false, recording: false, countInBeat: null };
@@ -1059,8 +1059,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       return afterMixing;
     },
     settingTrackHeadsCalls: [] as TrackHeads[],
+    trackHeadsRefusal: null as string | null,
     async setTrackHeads(heads: TrackHeads): Promise<ProjectView> {
       fake.settingTrackHeadsCalls.push(heads);
+      if (fake.trackHeadsRefusal !== null) throw new Error(fake.trackHeadsRefusal);
       afterMixing = { ...afterMixing, unsaved: true, trackHeads: heads };
       return afterMixing;
     },
@@ -1078,7 +1080,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     chooseTrackHeadFromMenu(part: TrackHeadPart) {
       fake.trackHeadChosenListeners.forEach((listener) => listener(part));
     },
-    savedLayouts: [] as { name: string; layout: Layout }[],
+    savedLayouts: [] as { name: string; layout: FakeLayout }[],
     savingLayoutCalls: [] as string[],
     async saveLayoutAs(name: string): Promise<void> {
       fake.savingLayoutCalls.push(name);
@@ -1086,7 +1088,17 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (trimmed === "") throw new Error("nothing was changed: a layout needs a name.");
       const taken = fake.savedLayouts.find((saved) => saved.name.toLowerCase() === trimmed.toLowerCase());
       if (taken) throw new Error(`nothing was changed: a layout is already named "${taken.name}": choose another name, or use View ▸ Layouts ▸ Update Layout to change it.`);
-      fake.savedLayouts = [...fake.savedLayouts, { name: trimmed, layout: layoutOf(afterMixing) }];
+      fake.savedLayouts = [...fake.savedLayouts, { name: trimmed, layout: fakeLayoutOf(afterMixing) }];
+    },
+    async updateLayout(name: string): Promise<void> {
+      const saved = fake.savedLayouts.find((each) => each.name.toLowerCase() === name.trim().toLowerCase());
+      if (!saved) throw new Error(`nothing was changed: no layout is named "${name}".`);
+      fake.savedLayouts = fake.savedLayouts.map((each) => (each === saved ? { ...each, layout: fakeLayoutOf(afterMixing) } : each));
+    },
+    async deleteLayout(name: string): Promise<void> {
+      const kept = fake.savedLayouts.filter((each) => each.name.toLowerCase() !== name.trim().toLowerCase());
+      if (kept.length === fake.savedLayouts.length) throw new Error(`nothing was changed: no layout is named "${name}".`);
+      fake.savedLayouts = kept;
     },
     applyingLayoutCalls: [] as string[],
     async applyLayout(name: string): Promise<ProjectView> {

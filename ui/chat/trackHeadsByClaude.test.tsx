@@ -64,6 +64,35 @@ describe("the parts of the track heads", () => {
     expect(queryTrackHeadSwitch("Bass", "Others here")).not.toBeNull();
   });
 
+  it("build on each other when two are chosen before the project answers", async () => {
+    const { bridge } = await renderApp();
+
+    await act(async () => {
+      bridge.chooseTrackHeadFromMenu("pan");
+      bridge.chooseTrackHeadFromMenu("send");
+    });
+
+    expect(bridge.settingTrackHeadsCalls).toEqual([
+      { pan: false, send: true, notesBehind: true },
+      { pan: false, send: false, notesBehind: true },
+    ]);
+    await waitFor(() => expect(inList("Bass: reverb send", "slider")).toBeNull());
+    expect(inList("Bass: pan", "slider")).toBeNull();
+  });
+
+  it("tick the menu back as the project shows them when a choice is refused, and say so", async () => {
+    const { bridge } = await renderApp();
+    bridge.trackHeadsRefusal = "the disk is full";
+    const ticks = bridge.ticked.length;
+
+    await act(async () => bridge.chooseTrackHeadFromMenu("pan"));
+
+    await waitFor(() => expect(bridge.ticked.length).toBe(ticks + 1));
+    expect(bridge.ticked.at(-1)).toEqual({ pan: true, send: true, notesBehind: true });
+    expect(await screen.findByText("Could not change the track heads: the disk is full")).toBeTruthy();
+    expect(inList("Bass: pan", "slider")).not.toBeNull();
+  });
+
   it("leave out the knobs' line when neither knob is left for it, with Duplicate and Delete still in the track's menu", async () => {
     const { bridge } = await renderApp();
 

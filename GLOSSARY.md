@@ -79,7 +79,7 @@ View ▸ Customize Toolbar…, also on a right-click of the toolbar: a sheet ins
 _Avoid_: Layout (the whole set of view choices, below), control bar
 
 **Layout**:
-The set of view choices a project keeps together: the toolbar's hidden controls, the track-head parts shown (View ▸ Track Heads), the Song map, the Sound menus and whether other tracks' notes show behind. Each project keeps its own and reopens with it; changing any part marks it Edited without an undo step. A new project starts with the layout last used: the one in the window, or at launch the one `settings.json` keeps. A **saved layout** is a named copy kept for SAW as a whole, in View ▸ Layouts, which saves, updates and deletes them; applying one to a project sets every part at once. Claude applies one by name with set_view's `layout`.
+The set of view choices a project keeps together: the toolbar's hidden controls, the track-head parts shown (View ▸ Track Heads), the Song map, the Sound menus and whether other tracks' notes show behind. Each project keeps its own and reopens with it; changing any part marks it Edited without an undo step. A new project starts with the layout last used: the one in the window, or at launch the one `settings.json` keeps. A **saved layout** is a named copy kept for SAW as a whole, in View ▸ Layouts, which saves, updates and deletes them; applying one to a project sets every part at once. Claude applies one by name with set_view's `layout`, and saves, updates or deletes one with its `layout_action`.
 _Avoid_: Screenset, workspace (other DAWs' window arrangements)
 
 **Settings window**:

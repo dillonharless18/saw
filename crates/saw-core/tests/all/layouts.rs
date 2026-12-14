@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{new_session, saved_json};
-use saw_core::{Layout, LayoutRefused, Project, SavedLayout, ToolbarItem, TrackHeads, deleted, named, saved_as, updated};
+use saw_core::{Layout, LayoutRefused, Project, SavedLayout, ToolbarItem, TrackHeads, layout_named, with_layout_saved_as, with_layout_updated, without_layout};
 use serde_json::json;
 
 fn mixing() -> Layout {
@@ -58,7 +58,7 @@ fn a_project_saved_with_a_layout_opens_with_it() {
 
     let back = Project::from_file_text(&s.project().to_file_text()).unwrap();
 
-    assert_eq!(saved_json(s.project())["track_heads"], json!({ "pan": true, "send": true, "notesBehind": false }));
+    assert_eq!(saved_json(s.project())["track_heads"], json!({ "pan": true, "send": true, "notes_behind": false }));
     assert_eq!(back.layout(), mixing());
 }
 
@@ -112,7 +112,7 @@ fn a_layout_from_a_newer_saw_passes_over_the_parts_and_controls_it_does_not_know
 
 #[test]
 fn a_layout_is_saved_under_a_new_name_at_the_end_of_the_list() {
-    let list = saved_as(&[saved("Write", Layout::default())], "  Mix ", mixing()).unwrap();
+    let list = with_layout_saved_as(&[saved("Write", Layout::default())], "  Mix ", mixing()).unwrap();
 
     assert_eq!(list, [saved("Write", Layout::default()), saved("Mix", mixing())]);
 }
@@ -121,8 +121,8 @@ fn a_layout_is_saved_under_a_new_name_at_the_end_of_the_list() {
 fn a_layout_needs_a_name_not_already_used_whatever_its_case() {
     let list = [saved("Mix", mixing())];
 
-    assert_eq!(saved_as(&list, "   ", Layout::default()), Err(LayoutRefused::NoName));
-    assert_eq!(saved_as(&list, "mix", Layout::default()), Err(LayoutRefused::NameTaken { taken: "Mix".to_string() }));
+    assert_eq!(with_layout_saved_as(&list, "   ", Layout::default()), Err(LayoutRefused::NoName));
+    assert_eq!(with_layout_saved_as(&list, "mix", Layout::default()), Err(LayoutRefused::NameTaken { taken: "Mix".to_string() }));
     assert_eq!(
         LayoutRefused::NameTaken { taken: "Mix".to_string() }.to_string(),
         "a layout is already named \"Mix\": choose another name, or use View \u{25b8} Layouts \u{25b8} Update Layout to change it"
@@ -133,24 +133,24 @@ fn a_layout_needs_a_name_not_already_used_whatever_its_case() {
 fn updating_a_layout_keeps_its_name_and_place_and_takes_the_new_parts() {
     let list = [saved("Mix", Layout::default()), saved("Write", Layout::default())];
 
-    assert_eq!(updated(&list, "mix", mixing()).unwrap(), [saved("Mix", mixing()), saved("Write", Layout::default())]);
+    assert_eq!(with_layout_updated(&list, "mix", mixing()).unwrap(), [saved("Mix", mixing()), saved("Write", Layout::default())]);
 }
 
 #[test]
 fn deleting_a_layout_leaves_the_others_in_order() {
     let list = [saved("Mix", mixing()), saved("Write", Layout::default()), saved("Edit", Layout::default())];
 
-    assert_eq!(deleted(&list, "Write").unwrap(), [saved("Mix", mixing()), saved("Edit", Layout::default())]);
+    assert_eq!(without_layout(&list, "Write").unwrap(), [saved("Mix", mixing()), saved("Edit", Layout::default())]);
 }
 
 #[test]
 fn a_layout_is_found_by_its_name_whatever_its_case_and_an_unknown_name_lists_the_saved_ones() {
     let list = [saved("Mix", mixing()), saved("Write", Layout::default())];
 
-    assert_eq!(named(&list, "MIX").unwrap(), &saved("Mix", mixing()));
-    let refused = named(&list, "mixing").unwrap_err();
+    assert_eq!(layout_named(&list, "MIX").unwrap(), &saved("Mix", mixing()));
+    let refused = layout_named(&list, "mixing").unwrap_err();
     assert_eq!(refused.to_string(), "no layout is named \"mixing\". The saved layouts are: \"Mix\", \"Write\"");
-    assert_eq!(updated(&list, "mixing", mixing()), Err(refused.clone()));
-    assert_eq!(deleted(&list, "mixing"), Err(refused));
-    assert_eq!(named(&[], "Mix").unwrap_err().to_string(), "no layout is named \"Mix\": no layout has been saved yet");
+    assert_eq!(with_layout_updated(&list, "mixing", mixing()), Err(refused.clone()));
+    assert_eq!(without_layout(&list, "mixing"), Err(refused));
+    assert_eq!(layout_named(&[], "Mix").unwrap_err().to_string(), "no layout is named \"Mix\": no layout has been saved yet");
 }

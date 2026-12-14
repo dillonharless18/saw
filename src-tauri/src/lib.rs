@@ -1807,6 +1807,8 @@ pub fn run() {
             track_heads::tick_track_heads,
             layouts::save_layout_as,
             layouts::apply_layout,
+            layouts::update_layout,
+            layouts::delete_layout,
             theme::theme,
             theme::set_theme,
             outside_apps::connect::ai_apps,

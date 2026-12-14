@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
-import { createFakeBridge, layoutOf, track } from "../testing/fakeBridge";
+import { createFakeBridge, fakeLayoutOf, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project } from "../testing/rollFixture";
 import { asks, createScriptedProvider, offeredTool, says, type Script } from "../testing/scriptedProvider";
@@ -14,12 +14,12 @@ afterEach(cleanup);
 
 const twoTracks = { ...project, tracks: [track(1, "Synth"), track(2, "Bass", { sound: "bass" })] };
 
-const mixing = layoutOf({ ...twoTracks, toolbarHidden: ["pencil"], trackHeads: { pan: false, send: true, notesBehind: true } });
+const mixing = fakeLayoutOf({ ...twoTracks, toolbarHidden: ["pencil"], trackHeads: { pan: false, send: true, notesBehind: true } });
 
 const viewCall = (id: string, input: object): ToolCall => ({
   id,
   name: "set_view",
-  input: { track: "", grid: "unchanged", select: "unchanged", layout: "", ...input },
+  input: { track: "", grid: "unchanged", select: "unchanged", layout: "", layout_action: "apply", ...input },
 });
 
 async function renderApp(scripts: Script[]) {
@@ -52,6 +52,30 @@ describe("a saved layout, by Claude", () => {
     expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain('The saved layouts are: \\"Mix\\"');
     expect(bridge.applyingLayoutCalls).toEqual(["mixing"]);
     expect(panKnob()).not.toBeNull();
+  });
+
+  it("is saved, updated and deleted by Claude when the user asks, after the rest of the change", async () => {
+    const { bridge, provider, user } = await renderApp([
+      asks(viewCall("v1", { layout: "Bare", layout_action: "save", pan_knobs: "off" })),
+      asks(viewCall("v2", { layout: "Mix", layout_action: "update" })),
+      asks(viewCall("v3", { layout: "Bare", layout_action: "delete" })),
+      says("Done."),
+    ]);
+
+    await askClaude(user, "save a bare layout, update Mix to this, then delete Bare", "Done.");
+
+    expect(bridge.savedLayouts).toEqual([{ name: "Mix", layout: { ...mixing, toolbarHidden: [], trackHeads: { pan: false, send: true, notesBehind: true } } }]);
+    expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain('is saved as \\"Bare\\" in View ▸ Layouts');
+    expect(JSON.stringify(provider.requests[3].messages.at(-1))).toContain('The saved layout \\"Bare\\" is deleted');
+  });
+
+  it("is refused an action without a layout's name, and nothing changes", async () => {
+    const { bridge, provider, user } = await renderApp([asks(viewCall("v1", { layout_action: "delete" })), says("Which one?")]);
+
+    await askClaude(user, "delete a layout", "Which one?");
+
+    expect(bridge.savedLayouts.map((saved) => saved.name)).toEqual(["Mix"]);
+    expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("layout_action (");
   });
 
   it("is left alone when set_view's layout is empty", async () => {

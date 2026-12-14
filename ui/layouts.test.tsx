@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
-import { createFakeBridge, layoutOf, track } from "./testing/fakeBridge";
+import { createFakeBridge, fakeLayoutOf, track } from "./testing/fakeBridge";
 import { shownAsEdited, untilShownAsEdited } from "./testing/projectTitle";
 import { renderLoaded } from "./testing/renderLoaded";
 import { project, useFixedRollSize } from "./testing/rollFixture";
@@ -13,7 +13,7 @@ afterEach(cleanup);
 
 const twoTracks = { ...project, tracks: [track(1, "Synth"), track(2, "Bass", { sound: "bass" })] };
 
-const mixing = layoutOf({
+const mixing = fakeLayoutOf({
   ...twoTracks,
   toolbarHidden: ["pencil"],
   trackHeads: { pan: false, send: true, notesBehind: true },
@@ -57,6 +57,8 @@ describe("View ▸ Layouts", () => {
     await saveAsFromTheMenu(app, "mix");
 
     expect((await within(sheet()).findByRole("alert")).textContent).toContain('a layout is already named "Mix"');
+    await app.user.type(within(sheet()).getByRole("textbox", { name: "Name" }), "ing");
+    expect(within(sheet()).queryByRole("alert")).toBeNull();
     await app.user.click(within(sheet()).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog", { name: "Save Layout" })).toBeNull();
     expect(app.bridge.savedLayouts).toEqual([{ name: "Mix", layout: mixing }]);

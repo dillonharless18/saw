@@ -79,7 +79,7 @@ import { RECORDING_REFUSALS, recordingAsked, whyRecordingIsRefused } from "./rec
 import { MicReadout } from "./MicReadout";
 import { CustomizeToolbar } from "./toolbar/CustomizeToolbar";
 import { SaveLayoutSheet } from "./layouts/SaveLayoutSheet";
-import { flippedPart, TRACK_HEADS_ALL_SHOWN } from "./trackHeads";
+import { flippedPart, TRACK_HEADS_ALL_SHOWN, type TrackHeads } from "./trackHeads";
 import { ToolbarMenu } from "./toolbar/ToolbarMenu";
 import { NONE_HIDDEN, shows, zoneShown, type ToolbarHidden, type ToolbarItem } from "./toolbar/toolbarItems";
 import type { MenuAt } from "./useKeptOnScreen";
@@ -1141,13 +1141,27 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   useEffect(() => {
     bridge.tickTrackHeads(trackHeads).catch((why: unknown) => console.error(`View ▸ Track Heads could not be ticked: ${messageOf(why)}`));
   }, [bridge, trackHeads.pan, trackHeads.send, trackHeads.notesBehind]);
+  const headsAsked = useRef<TrackHeads | null>(null);
   useEffect(
     () =>
       bridge.onTrackHeadChosen((part) => {
-        const now = latest.current.whole;
-        if (now) void showSetting(bridge.setTrackHeads(flippedPart(now.trackHeads, part)), TRACK_HEADS_NOT_CHANGED);
+        const now = headsAsked.current ?? latest.current.whole?.trackHeads;
+        const tickAsShown = () => bridge.tickTrackHeads(latest.current.whole?.trackHeads ?? TRACK_HEADS_ALL_SHOWN);
+        if (!now) return void tickAsShown();
+        const asked = flippedPart(now, part);
+        headsAsked.current = asked;
+        void bridge
+          .setTrackHeads(asked)
+          .then((project) => setWhole(project))
+          .catch((error: unknown) => {
+            setNotice(`${TRACK_HEADS_NOT_CHANGED}: ${messageOf(error)}`);
+            return tickAsShown();
+          })
+          .finally(() => {
+            if (headsAsked.current === asked) headsAsked.current = null;
+          });
       }),
-    [bridge, showSetting],
+    [bridge],
   );
   useTheme(bridge);
 

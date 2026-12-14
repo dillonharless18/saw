@@ -725,6 +725,8 @@ export interface Bridge {
   onTrackHeadChosen(callback: (part: TrackHeadPart) => void): Unsubscribe;
   applyLayout(name: string): Promise<ProjectView>;
   saveLayoutAs(name: string): Promise<void>;
+  updateLayout(name: string): Promise<void>;
+  deleteLayout(name: string): Promise<void>;
   onLayoutChosen(callback: (chosen: LayoutChosen) => void): Unsubscribe;
   setGridStep(step: number): Promise<void>;
   micName(): Promise<string | null>;
@@ -957,6 +959,8 @@ export const tauriBridge: Bridge = {
   onTrackHeadChosen: (callback) => subscribe<TrackHeadPart>("track-head-chosen", callback),
   applyLayout: (name) => invoke<ProjectView>("apply_layout", { name }),
   saveLayoutAs: (name) => invoke<void>("save_layout_as", { name }),
+  updateLayout: (name) => invoke<void>("update_layout", { name }),
+  deleteLayout: (name) => invoke<void>("delete_layout", { name }),
   onLayoutChosen: (callback) => subscribe<LayoutChosen>("layout-chosen", callback),
   theme: () => invoke<Theme>("theme"),
   setTheme: (theme) => invoke<void>("set_theme", { theme }),

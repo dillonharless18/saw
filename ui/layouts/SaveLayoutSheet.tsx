@@ -44,7 +44,10 @@ export function SaveLayoutSheet({ onSave, onClose }: SaveLayoutSheetProps) {
         </p>
         <label>
           Name{" "}
-          <input aria-label="Name" autoFocus value={name} onChange={(event) => setName(event.target.value)} />
+          <input autoFocus value={name} onChange={(event) => {
+              setName(event.target.value);
+              setRefused(null);
+            }} />
         </label>
         {refused !== null && (
           <p role="alert" className="chat-entry from-notice">

@@ -84,8 +84,8 @@ struct ProjectFile {
     grid: Grid,
     #[serde(default, deserialize_with = "crate::toolbar::known_items_only", skip_serializing_if = "Vec::is_empty")]
     toolbar_hidden: Vec<ToolbarItem>,
-    #[serde(default, deserialize_with = "crate::layout::heads_or_all_shown", skip_serializing_if = "all_shown")]
-    track_heads: TrackHeads,
+    #[serde(default, deserialize_with = "heads_or_all_shown", skip_serializing_if = "all_shown")]
+    track_heads: TrackHeadsFile,
     #[serde(default, skip_serializing_if = "records_keys")]
     record_input: RecordInput,
     #[serde(default, skip_serializing_if = "is_off")]
@@ -279,8 +279,40 @@ struct PluginFile {
     state: String,
 }
 
-fn all_shown(heads: &TrackHeads) -> bool {
-    *heads == TrackHeads::ALL_SHOWN
+#[derive(Serialize, Deserialize, Clone, Copy)]
+struct TrackHeadsFile {
+    #[serde(default = "on_unless_turned_off")]
+    pan: bool,
+    #[serde(default = "on_unless_turned_off")]
+    send: bool,
+    #[serde(default = "on_unless_turned_off")]
+    notes_behind: bool,
+}
+
+impl From<TrackHeads> for TrackHeadsFile {
+    fn from(TrackHeads { pan, send, notes_behind }: TrackHeads) -> Self {
+        TrackHeadsFile { pan, send, notes_behind }
+    }
+}
+
+impl From<TrackHeadsFile> for TrackHeads {
+    fn from(TrackHeadsFile { pan, send, notes_behind }: TrackHeadsFile) -> Self {
+        TrackHeads { pan, send, notes_behind }
+    }
+}
+
+impl Default for TrackHeadsFile {
+    fn default() -> Self {
+        TrackHeads::ALL_SHOWN.into()
+    }
+}
+
+fn heads_or_all_shown<'de, D: Deserializer<'de>>(kept: D) -> Result<TrackHeadsFile, D::Error> {
+    Ok(TrackHeadsFile::deserialize(serde_json::Value::deserialize(kept)?).unwrap_or_default())
+}
+
+fn all_shown(heads: &TrackHeadsFile) -> bool {
+    TrackHeads::from(*heads) == TrackHeads::ALL_SHOWN
 }
 
 fn is_off(on: &bool) -> bool {
@@ -449,7 +481,7 @@ impl Project {
             sound_menus: self.sound_menus,
             grid: self.grid,
             toolbar_hidden: self.toolbar_hidden.clone(),
-            track_heads: self.track_heads,
+            track_heads: self.track_heads.into(),
             record_input: self.record_input,
             key_snap: self.key_snap,
             metronome_on: self.metronome.is_on(),
@@ -947,7 +979,7 @@ impl ProjectFile {
             sound_menus: self.sound_menus,
             grid: self.grid,
             toolbar_hidden: self.toolbar_hidden.clone(),
-            track_heads: self.track_heads,
+            track_heads: self.track_heads.into(),
             record_input: self.record_input,
             key_snap: self.key_snap,
             metronome: Metronome::on_if(self.metronome_on),

@@ -232,7 +232,7 @@ mod tests {
     }
 
     #[test]
-    fn the_saved_layouts_are_kept_and_one_that_cannot_be_read_is_passed_over() {
+    fn the_saved_layouts_are_kept_and_one_that_cannot_be_read_or_has_no_name_or_a_name_taken_is_passed_over() {
         let file = settings_file_in(&scratch("layouts"));
         let saved = vec![SavedLayout { name: "Mix".to_string(), layout: Layout { sound_menus: true, ..Layout::DEFAULT } }];
 
@@ -240,7 +240,7 @@ mod tests {
 
         assert_eq!(settings_in(&file).layouts, saved);
         assert!(settings_from(r#"{"undoClaudesMixChanges": true}"#).layouts.is_empty());
-        let mixed = settings_from(r#"{"undoClaudesMixChanges": true, "layouts": [{"layout": {}}, {"name": "Write", "layout": {"clipsShown": true, "zoom": 3}}, 7]}"#);
+        let mixed = settings_from(r#"{"undoClaudesMixChanges": true, "layouts": [{"layout": {}}, {"name": " ", "layout": {}}, {"name": "Write", "layout": {"clipsShown": true, "zoom": 3}}, {"name": "write"}, 7]}"#);
         assert_eq!(mixed.layouts, [SavedLayout { name: "Write".to_string(), layout: Layout { clips_shown: true, ..Layout::DEFAULT } }]);
         assert!(settings_from(r#"{"undoClaudesMixChanges": true, "layouts": "Mix"}"#).undo_claudes_mix_changes, "the other settings are kept");
     }

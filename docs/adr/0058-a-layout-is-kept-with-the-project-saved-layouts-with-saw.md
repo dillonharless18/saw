@@ -40,8 +40,14 @@ project, but the track-head parts were kept for SAW as a whole (ADR 54).
   the page, which flips the part in the project, and the page ticks the menu
   from whatever project it shows.
 - Claude applies a saved layout by name with set_view's `layout`, applied
-  before the other fields of the same call. It does not save, update or
-  delete layouts.
+  before the other fields of the same call. With `layout_action` it also
+  saves, updates or deletes one, as the user does in the menu (the working
+  agreement: anything by hand, Claude too); those run after the call's other
+  fields, so they keep the change just made. Claude's delete does not ask
+  again: the user asked Claude for it.
+- The project file keeps the track-head parts snake_case
+  (`{"pan", "send", "notes_behind"}`), as the rest of that file;
+  `settings.json` keeps them camelCase, as the rest of that file.
 
 ## Consequences
 
@@ -51,3 +57,8 @@ project, but the track-head parts were kept for SAW as a whole (ADR 54).
   the project, with a default, and it is saved, applied and kept as last used
   with no further code in the shell.
 - The arrangement view's choice joins the layout once it exists.
+- Upgrading loses the track-head parts hidden for SAW as a whole once: a
+  project saved before this has no `track_heads`, so it opens with every part
+  shown, and opening it keeps that as the layout last used. Accepted, as the
+  parts are one View ▸ Track Heads choice away, rather than reading an older
+  file's missing parts from `settings.json`.

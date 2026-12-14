@@ -9,6 +9,13 @@ import { trackHeadsAskedInWords, type TrackHeadsAsked } from "./trackHeads";
 import { themeAskedInWords, type Theme } from "./settings/theme";
 import { toolbarHiddenInWords, type ToolbarHidden } from "./toolbar/toolbarItems";
 
+export type LayoutAction = "save" | "update" | "delete";
+
+export interface LayoutAsked {
+  name: string;
+  action: LayoutAction | "apply";
+}
+
 export interface Bars {
   startBar: number;
   endBar: number;
@@ -72,6 +79,7 @@ export interface ViewChangeSelecting<Select> {
   theme: Theme | LeftAsItIs;
   toolbarHidden: ToolbarHidden | LeftAsItIs;
   layout: string | LeftAsItIs;
+  layoutAction: LayoutAction | LeftAsItIs;
 }
 
 export type ViewChange = ViewChangeSelecting<PitchesInBars | ClipAtBar | NamedNotes>;
@@ -103,6 +111,7 @@ export const NO_VIEW_CHANGE: ViewChange = {
   theme: null,
   toolbarHidden: null,
   layout: null,
+  layoutAction: null,
 };
 
 type NothingToDo = null;
@@ -127,7 +136,7 @@ export interface ViewPlan {
   trackHeads: TrackHeadsAsked | NothingToDo;
   theme: Theme | NothingToDo;
   toolbarHidden: ToolbarHidden | NothingToDo;
-  layout: string | NothingToDo;
+  layout: LayoutAsked | NothingToDo;
   settings: { trackId: TrackId; setting: TrackSetting }[];
   done: LineForClaude[];
 }
@@ -450,10 +459,17 @@ function themePart({ theme }: ViewToPlan): PlanPart {
 
 const LAYOUT_PARTS = "the toolbar, the track heads, the song map, the sound menus and the notes behind";
 
-function layoutPart({ layout }: ViewToPlan): PlanPart {
-  return layout === null
-    ? NOTHING_TO_DO
-    : { layout, done: [`The layout ${quotedName(layout)} is applied: ${LAYOUT_PARTS} are as it keeps them, saved with the project and not an undo step`] };
+const LAYOUT_ACTION_WORDS: Record<LayoutAsked["action"], (name: string) => string> = {
+  apply: (name) => `The layout ${name} is applied: ${LAYOUT_PARTS} are as it keeps them, saved with the project and not an undo step`,
+  save: (name) => `The layout in the window, after the rest of this change, is saved as ${name} in View ▸ Layouts, kept for SAW as a whole`,
+  update: (name) => `The saved layout ${name} now keeps the layout in the window, after the rest of this change, kept for SAW as a whole`,
+  delete: (name) => `The saved layout ${name} is deleted from View ▸ Layouts; projects keep the layout they have`,
+};
+
+function layoutPart({ layout, layoutAction }: ViewToPlan): PlanPart {
+  if (layout === null) return NOTHING_TO_DO;
+  const action = layoutAction ?? "apply";
+  return { layout: { name: layout, action }, done: [LAYOUT_ACTION_WORDS[action](quotedName(layout))] };
 }
 
 function toolbarPart({ toolbarHidden }: ViewToPlan): PlanPart {

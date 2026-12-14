@@ -233,6 +233,7 @@ describe("planView, every part at once and at its edges", () => {
         theme: "dark",
         toolbarHidden: ["tempo"],
         layout: "Mix",
+        layoutAction: null,
       }),
     ).toEqual({
       showTrack: BASS,
@@ -252,7 +253,7 @@ describe("planView, every part at once and at its edges", () => {
       trackHeads: { pan: false, send: null, notesBehind: true },
       theme: "dark",
       toolbarHidden: ["tempo"],
-      layout: "Mix",
+      layout: { name: "Mix", action: "apply" },
       settings: [
         { trackId: SYNTH, setting: { type: "shownOnOthers", on: true } },
         { trackId: SYNTH, setting: { type: "showsOthers", on: false } },

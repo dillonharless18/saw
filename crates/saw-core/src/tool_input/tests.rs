@@ -509,7 +509,7 @@ fn set_view_reads_what_to_show_and_select() {
         json!({
             "track": null, "gridTicks": 240, "bars": null,
             "select": { "startBar": 2, "endBar": 3, "startBeat": null, "endBeat": null, "pitches": "C4, kick", "how": "replace" }, "recordInput": null, "keySnap": null, "metronome": null, "countIn": null, "recordSnap": null, "clipsShown": null, "soundMenus": null,
-            "clickVolume": null, "clickPitch": null, "clickLength": null, "panKnobs": null, "sendKnobs": null, "behindSwitches": null, "theme": null, "toolbarHidden": null, "layout": null
+            "clickVolume": null, "clickPitch": null, "clickLength": null, "panKnobs": null, "sendKnobs": null, "behindSwitches": null, "theme": null, "toolbarHidden": null, "layout": null, "layoutAction": null
         })
     );
     assert_eq!(asked("set_view", json!({ "clips_strip": true }))["clipsShown"], json!(true));
@@ -532,6 +532,9 @@ fn set_view_reads_what_to_show_and_select() {
     assert_eq!(asked("set_view", json!({ "toolbar_hidden": ["tempo", "cycle"] }))["toolbarHidden"], json!(["tempo", "cycle"]));
     assert_eq!(asked("set_view", json!({ "toolbar_hidden": [] }))["toolbarHidden"], json!([]));
     assert_eq!(asked("set_view", json!({ "layout": " Mixing " }))["layout"], json!("Mixing"));
+    for action in ["save", "update", "delete"] {
+        assert_eq!(asked("set_view", json!({ "layout": "Mix", "layout_action": action }))["layoutAction"], json!(action));
+    }
     assert_eq!(asked("set_view", json!({ "select": "clip", "select_start_bar": 4 }))["select"], json!({ "clipAtBar": 4 }));
     assert_eq!(asked("set_view", json!({ "select": "notes", "select_notes": "1.1.000 C4" }))["select"], json!({ "namedNotes": "1.1.000 C4", "how": "replace" }));
     assert_eq!(asked("set_view", json!({ "select": "none" }))["select"], json!("none"));
@@ -576,7 +579,7 @@ are the first beat of the first bar and the last beat of the last bar, whole num
 click_volume (a whole number from 0 to 100, or -1), click_pitch (a whole number of semitones from -12 to 12, or \"unchanged\"), click_length (a whole number of milliseconds from 10 to 100, or 0), \
 pan_knobs (\"on\", \"off\", or \"unchanged\"), send_knobs (\"on\", \"off\", or \"unchanged\"), notes_behind_switches (\"on\", \"off\", or \"unchanged\"), \
 theme (\"system\", \"light\", \"dark\", or \"unchanged\"), toolbar_hidden (every toolbar control to hide, from \"cycle\", \"metronome\", \"count_in\", \"record_input\", \
-\"key_snap\", \"record_snap\", \"pencil\", \"fit\", \"grid\", \"key\", \"meter\", \"bars\", \"tempo\", \"selection\", \"midi_keyboard\"; [] to show them all, or [\"unchanged\"]) and layout (a saved layout's name, or empty to leave it). Got ";
+\"key_snap\", \"record_snap\", \"pencil\", \"fit\", \"grid\", \"key\", \"meter\", \"bars\", \"tempo\", \"selection\", \"midi_keyboard\"; [] to show them all, or [\"unchanged\"]) layout (a saved layout's name, or empty to leave it) and layout_action (\"apply\" to apply that layout, or with a name \"save\" to save the layout in the window under it, \"update\" to make that saved layout the one in the window, or \"delete\" to delete it). Got ";
     for fields in [
         json!({}),
         json!({ "show_start_bar": 3, "show_end_bar": 2 }),
@@ -603,6 +606,8 @@ theme (\"system\", \"light\", \"dark\", or \"unchanged\"), toolbar_hidden (every
         json!({ "toolbar_hidden": ["tempo", "unchanged"] }),
         json!({ "toolbar_hidden": "tempo" }),
         json!({ "layout": 3 }),
+        json!({ "layout_action": "delete" }),
+        json!({ "layout": "Mix", "layout_action": "rename" }),
     ] {
         assert_eq!(refusal("set_view", fields.clone()), format!("{words}{fields}"));
     }

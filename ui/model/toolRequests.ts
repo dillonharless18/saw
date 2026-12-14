@@ -147,7 +147,7 @@ export type WordsPutAsked = (
   | { readonly target: "bars"; readonly track: string; readonly startBar: number; readonly endBar: number; readonly words: string }
 ) & { readonly summary: string };
 
-export type ViewAsked = Pick<ViewChange, "track" | "gridTicks" | "bars" | "select" | "recordInput" | "keySnap" | "metronome" | "countIn" | "recordSnap" | "clipsShown" | "soundMenus" | "clickVolume" | "clickPitch" | "clickLength" | "panKnobs" | "sendKnobs" | "behindSwitches" | "theme" | "toolbarHidden" | "layout">;
+export type ViewAsked = Pick<ViewChange, "track" | "gridTicks" | "bars" | "select" | "recordInput" | "keySnap" | "metronome" | "countIn" | "recordSnap" | "clipsShown" | "soundMenus" | "clickVolume" | "clickPitch" | "clickLength" | "panKnobs" | "sendKnobs" | "behindSwitches" | "theme" | "toolbarHidden" | "layout" | "layoutAction">;
 
 export type NotesBehindAsked = Pick<ViewChange, "behindAll" | "behindTrack" | "onOthers" | "othersHere">;
 

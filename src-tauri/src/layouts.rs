@@ -1,4 +1,4 @@
-use saw_core::{Layout, LayoutRefused, Project, SavedLayout, Session, deleted, layout_names, named, saved_as, updated};
+use saw_core::{Layout, LayoutRefused, Project, SavedLayout, Session, layout_named, layout_names, with_layout_saved_as, with_layout_updated, without_layout};
 use serde::Serialize;
 use tauri::menu::{IsMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, Wry};
@@ -97,18 +97,18 @@ pub(crate) fn kept_as_last_used(app: &AppHandle, state: &AppState, view: Result<
 }
 
 pub(crate) fn layout_applied(state: &AppState, saved: &[SavedLayout], name: &str) -> Result<ProjectView, String> {
-    let layout = named(saved, name).map_err(|refused| nothing_changed(&refused))?.layout.clone();
+    let layout = layout_named(saved, name).map_err(|refused| nothing_changed(&refused))?.layout.clone();
     let mut session = lock(&state.session, "session")?;
     session.set_layout(layout);
     Ok(ProjectView::of(&session))
 }
 
 pub(crate) fn saved_from_the_window(state: &AppState, saved: &[SavedLayout], name: &str) -> Result<Vec<SavedLayout>, String> {
-    saved_as(saved, name, layout_in_the_window(state)?).map_err(|refused| nothing_changed(&refused))
+    with_layout_saved_as(saved, name, layout_in_the_window(state)?).map_err(|refused| nothing_changed(&refused))
 }
 
 pub(crate) fn updated_from_the_window(state: &AppState, saved: &[SavedLayout], name: &str) -> Result<Vec<SavedLayout>, String> {
-    updated(saved, name, layout_in_the_window(state)?).map_err(|refused| nothing_changed(&refused))
+    with_layout_updated(saved, name, layout_in_the_window(state)?).map_err(|refused| nothing_changed(&refused))
 }
 
 fn nothing_changed(refused: &LayoutRefused) -> String {
@@ -134,6 +134,17 @@ pub(crate) fn save_layout_as(app: AppHandle, state: tauri::State<'_, AppState>, 
 pub(crate) fn apply_layout(app: AppHandle, state: tauri::State<'_, AppState>, name: String) -> Result<ProjectView, String> {
     let view = layout_applied(&state, &saved_on_disk(&app), &name);
     kept_as_last_used(&app, &state, view)
+}
+
+#[tauri::command]
+pub(crate) fn update_layout(app: AppHandle, state: tauri::State<'_, AppState>, name: String) -> Result<(), String> {
+    let list = updated_from_the_window(&state, &saved_on_disk(&app), &name)?;
+    keep_the_list(&app, list)
+}
+
+#[tauri::command]
+pub(crate) fn delete_layout(app: AppHandle, name: String) -> Result<(), String> {
+    deleted_from_disk(&app, &name)
 }
 
 pub(crate) fn layout_chosen(app: &AppHandle, choice: LayoutChoice) {
@@ -168,13 +179,22 @@ fn ask_before_deleting(app: &AppHandle, name: &str) {
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom("Delete".to_string(), "Cancel".to_string()))
         .show(move |delete| {
-            if delete && let Err(error) = deleted(&saved_on_disk(&answering), &name).map_err(|refused| nothing_changed(&refused)).and_then(|list| keep_the_list(&answering, list)) {
+            if delete && let Err(error) = deleted_from_disk(&answering, &name) {
                 eprintln!("warning: the layout was not deleted: {error}");
             }
         });
 }
 
+fn deleted_from_disk(app: &AppHandle, name: &str) -> Result<(), String> {
+    let list = without_layout(&saved_on_disk(app), name).map_err(|refused| nothing_changed(&refused))?;
+    keep_the_list(app, list)
+}
+
 type MenuItems = Vec<Box<dyn IsMenuItem<Wry>>>;
+
+fn as_refs(items: &MenuItems) -> Vec<&dyn IsMenuItem<Wry>> {
+    items.iter().map(|item| item.as_ref()).collect()
+}
 
 fn named_items(app: &AppHandle, names: &[String], prefix: &str) -> tauri::Result<MenuItems> {
     names
@@ -184,8 +204,7 @@ fn named_items(app: &AppHandle, names: &[String], prefix: &str) -> tauri::Result
 }
 
 fn submenu_of(app: &AppHandle, text: &str, items: &MenuItems) -> tauri::Result<Submenu<Wry>> {
-    let as_items: Vec<&dyn IsMenuItem<Wry>> = items.iter().map(|item| item.as_ref()).collect();
-    Submenu::with_items(app, text, !items.is_empty(), &as_items)
+    Submenu::with_items(app, text, !items.is_empty(), &as_refs(items))
 }
 
 fn layout_items(app: &AppHandle, names: &[String]) -> tauri::Result<MenuItems> {
@@ -202,8 +221,7 @@ fn layout_items(app: &AppHandle, names: &[String]) -> tauri::Result<MenuItems> {
 
 pub(crate) fn add_layouts_menu(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
     let items = layout_items(app, &layout_names(&saved_on_disk(app)))?;
-    let as_items: Vec<&dyn IsMenuItem<Wry>> = items.iter().map(|item| item.as_ref()).collect();
-    let layouts = Submenu::with_id_and_items(app, SUBMENU_ID, SUBMENU_TEXT, true, &as_items)?;
+    let layouts = Submenu::with_id_and_items(app, SUBMENU_ID, SUBMENU_TEXT, true, &as_refs(&items))?;
     match menus::submenu_titled(menu, VIEW_MENU_TITLE)? {
         Some(view) => view.append_items(&[&PredefinedMenuItem::separator(app)?, &layouts]),
         None => menus::insert_own_submenu(app, menu, VIEW_MENU_TITLE, VIEW_MENU_POSITION_AFTER_EDIT, &[&layouts]),
@@ -228,8 +246,7 @@ fn listed_in_the_menu(app: &AppHandle, names: &[String]) -> Result<(), String> {
         };
         removed.map_err(|error| error.to_string())?;
     }
-    let as_items: Vec<&dyn IsMenuItem<Wry>> = fresh.iter().map(|item| item.as_ref()).collect();
-    layouts.append_items(&as_items).map_err(|error| error.to_string())
+    layouts.append_items(&as_refs(&fresh)).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

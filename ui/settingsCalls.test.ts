@@ -37,6 +37,9 @@ function bridgeTellingWhatIsSet() {
   };
   const bridge: SettingsBridge = {
     applyLayout: (name) => told(`layout ${name}`, { ...project, trackHeads: { pan: false, send: false, notesBehind: true } }),
+    saveLayoutAs: async (name) => void set.push(`save layout ${name}`),
+    updateLayout: async (name) => void set.push(`update layout ${name}`),
+    deleteLayout: async (name) => void set.push(`delete layout ${name}`),
     setOthersShown: (shown) => told(`othersShown ${shown}`),
     setRecordInput: (input) => told(`recordInput ${input}`),
     setKeySnap: (on) => told(`keySnap ${on}`),
@@ -99,9 +102,15 @@ describe("the settings a view plan asks for", () => {
   });
 
   it("apply the layout first, so the parts asked beside it change the layout applied, keeping its other parts", async () => {
-    const plan: ViewPlan = { ...NOTHING_ASKED, layout: "Mix", toolbarHidden: ["tempo"], trackHeads: { pan: true, send: null, notesBehind: null } };
+    const plan: ViewPlan = { ...NOTHING_ASKED, layout: { name: "Mix", action: "apply" }, toolbarHidden: ["tempo"], trackHeads: { pan: true, send: null, notesBehind: null } };
 
     expect(await setInTurn(plan)).toEqual(["layout Mix", "toolbarHidden tempo", 'trackHeads {"pan":true,"send":false,"notesBehind":true}']);
+  });
+
+  it("save, update or delete a layout last, so it keeps the rest of the change", async () => {
+    for (const action of ["save", "update", "delete"] as const) {
+      expect(await setInTurn({ ...NOTHING_ASKED, layout: { name: "Mix", action }, metronome: true })).toEqual(["metronome true", `${action} layout Mix`]);
+    }
   });
 
   it("leave out every switch the plan leaves as it is, even beside one it turns off", async () => {

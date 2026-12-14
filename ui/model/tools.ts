@@ -1122,6 +1122,13 @@ export function setViewTool(
               "The name of a layout the user saved in View ▸ Layouts, to apply to the project; \"\" leaves it. A layout sets at once which toolbar controls and track-head parts show, the song map, the sound menus and whether other tracks' notes show behind; it is applied before the other fields of this call, which then change it. " +
               "Saved with the project, not an undo step. A name not saved is refused with the names saved, so try the user's words first. Set it only when the user asks (\"switch to my mixing layout\").",
           },
+          layout_action: {
+            type: "string",
+            enum: ["apply", "save", "update", "delete"],
+            description:
+              "What to do with the layout named in layout: \"apply\" applies it, and is what to send when layout is \"\"; \"save\" saves the layout in the window, after this call's other fields, under that new name; \"update\" makes that saved layout the one in the window, after this call's other fields; \"delete\" deletes it from View ▸ Layouts, projects keeping the layout they have. " +
+              "Saved layouts are kept for SAW as a whole. Set it only when the user asks (\"save this as my mixing layout\", \"delete my old layout\").",
+          },
         }),
         required: [...listedFields("set_view")],
         additionalProperties: false,

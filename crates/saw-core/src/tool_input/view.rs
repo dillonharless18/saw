@@ -10,6 +10,8 @@ const THEMES: [&str; 3] = ["system", "light", "dark"];
 const NO_SELECTION: &str = "none";
 const REPLACE: &str = "replace";
 const SELECT_HOWS: [&str; 3] = [REPLACE, "add", "remove"];
+const APPLY: &str = "apply";
+const LAYOUT_ACTIONS: [&str; 3] = ["save", "update", "delete"];
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged, rename_all_fields = "camelCase")]
@@ -43,6 +45,7 @@ pub struct ViewAsked {
     pub theme: Option<&'static str>,
     pub toolbar_hidden: Option<Vec<ToolbarItem>>,
     pub layout: Option<String>,
+    pub layout_action: Option<&'static str>,
 }
 
 fn bars_of(fields: Fields, start: &str, end: &str) -> Option<Option<BarsAsked>> {
@@ -141,6 +144,14 @@ fn toolbar_item_names() -> String {
     ToolbarItem::ALL.map(|item| format!("\"{}\"", item.name())).join(", ")
 }
 
+fn layout_action_of(fields: Fields) -> Option<Option<&'static str>> {
+    let action = fields.optional("layout_action", |value| {
+        let action = text(value)?;
+        LAYOUT_ACTIONS.into_iter().find(|each| *each == action)
+    })?;
+    (action.is_none() || fields.is_given("layout")).then_some(action)
+}
+
 fn click_volume_of(value: &serde_json::Value) -> Option<u8> {
     whole_in(value, i64::from(*CLICK_VOLUMES.start()), i64::from(*CLICK_VOLUMES.end())).map(|volume| volume as u8)
 }
@@ -179,6 +190,7 @@ fn view_asked(fields: Fields) -> Option<ViewAsked> {
         theme: theme_of(fields)?,
         toolbar_hidden: fields.optional("toolbar_hidden", toolbar_hidden_of)?,
         layout: fields.named_if_given("layout")?,
+        layout_action: layout_action_of(fields)?,
     };
     asked.asks_for_any().then_some(asked)
 }
@@ -203,7 +215,8 @@ fn set_view_needs() -> String {
          pan_knobs (\"on\", \"off\", or \"{UNCHANGED}\"), send_knobs (\"on\", \"off\", or \"{UNCHANGED}\"), notes_behind_switches (\"on\", \"off\", or \"{UNCHANGED}\"), \
          theme (\"system\", \"light\", \"dark\", or \"{UNCHANGED}\"), \
          toolbar_hidden (every toolbar control to hide, from {toolbar_items}; [] to show them all, or [\"{UNCHANGED}\"]) \
-         and layout (a saved layout's name, or empty to leave it)."
+         layout (a saved layout's name, or empty to leave it) \
+         and layout_action (\"{APPLY}\" to apply that layout, or with a name \"save\" to save the layout in the window under it, \"update\" to make that saved layout the one in the window, or \"delete\" to delete it)."
     )
 }
 

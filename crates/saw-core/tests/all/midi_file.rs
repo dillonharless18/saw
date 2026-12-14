@@ -503,7 +503,7 @@ fn a_lyric_starting_where_another_note_ends_comes_after_that_note_off() {
 }
 
 #[test]
-fn two_notes_of_one_pitch_starting_together_keep_the_lyric_either_one_had() {
+fn two_notes_of_one_pitch_starting_together_are_written_with_the_kept_notes_lyric_or_else_the_dropped_ones() {
     let mut p = four_four_bars_long(BARS);
     let voice = p.add_track("Voice");
     place(&mut p, voice, BAR, vec![Note::new(C4, 0, HALF, 90), sung_note(C4, 0, QUARTER, "star")], 0);

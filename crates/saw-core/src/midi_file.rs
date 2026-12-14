@@ -133,7 +133,7 @@ fn events_of(sounding: &Sounding, channel: u8) -> Vec<EdgeEvent<'_>> {
 }
 
 fn lyric_of(sounding: &Sounding) -> Option<EdgeEvent<'_>> {
-    (!sounding.lyric.is_none()).then(|| (sounding.on, Edge::Strike, meta(MetaMessage::Lyric(sounding.lyric.as_str().as_bytes()))))
+    sounding.lyric.is_sung().then(|| (sounding.on, Edge::Strike, meta(MetaMessage::Lyric(sounding.lyric.as_str().as_bytes()))))
 }
 
 fn strike<'a>(sounding: Sounding, channel: u8) -> EdgeEvent<'a> {

@@ -51,6 +51,10 @@ impl Lyric {
     pub fn is_none(&self) -> bool {
         self.len == 0
     }
+
+    pub fn is_sung(&self) -> bool {
+        !self.is_none()
+    }
 }
 
 impl fmt::Debug for Lyric {

@@ -815,6 +815,34 @@ describe("a track's menu", () => {
     expect(heard).not.toHaveBeenCalled();
   });
 
+  it("closes on Tab, keeping the keys in the head rather than letting them wander off with the menu still open", () => {
+    renderList();
+    const menu = openTrackMenu("Bass");
+
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Tab" });
+
+    expect(menu.isConnected).toBe(false);
+  });
+
+  it("stays inside the window when opened near its edge", () => {
+    renderList();
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Bass" }), { clientX: window.innerWidth + 500, clientY: window.innerHeight + 500 });
+
+    const menu = menuOf("Bass") as HTMLElement;
+    expect(parseFloat(menu.style.left)).toBeLessThanOrEqual(window.innerWidth);
+    expect(parseFloat(menu.style.top)).toBeLessThanOrEqual(window.innerHeight);
+  });
+
+  it("gives the keys back to the app when it was opened by the pointer and is closed", async () => {
+    renderList();
+    openTrackMenu("Bass");
+
+    await userEvent.setup().keyboard("{Escape}");
+
+    expect(menuOf("Bass")).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("does not open while the track's name is being typed", async () => {
     renderList();
     await renameFromKeys("Bass");

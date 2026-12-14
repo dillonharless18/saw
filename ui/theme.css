@@ -1099,7 +1099,7 @@ button.track-plugin {
 
 .track-row.is-folded {
   row-gap: 4px;
-  padding: 6px 0;
+  padding: 6px 8px 6px 0;
 }
 
 .track-row.is-moving {
@@ -1739,7 +1739,7 @@ button.track-plugin {
   box-shadow: 0 4px 16px rgb(0 0 0 / 30%);
 }
 
-.clip-menu [role="menuitem"] {
+.clip-menu [role^="menuitem"] {
   padding: 4px 8px;
   border: none;
   border-radius: 4px;
@@ -1750,8 +1750,8 @@ button.track-plugin {
   text-align: left;
 }
 
-.clip-menu [role="menuitem"]:hover:not(:disabled),
-.clip-menu [role="menuitem"]:focus-visible {
+.clip-menu [role^="menuitem"]:hover:not(:disabled),
+.clip-menu [role^="menuitem"]:focus-visible {
   background: color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
@@ -1766,19 +1766,7 @@ button.track-plugin {
 .track-menu [role="menuitemcheckbox"] {
   display: flex;
   gap: 4px;
-  padding: 4px 8px 4px 4px;
-  border: none;
-  border-radius: 4px;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-}
-
-.track-menu [role="menuitemcheckbox"]:hover,
-.track-menu [role="menuitemcheckbox"]:focus-visible {
-  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  padding-left: 4px;
 }
 
 .track-menu [role="menuitem"] {

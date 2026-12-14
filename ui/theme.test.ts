@@ -108,6 +108,14 @@ describe("a plugin's open button", () => {
   });
 });
 
+describe("a track menu's note on an overruled switch", () => {
+  it.each(themes)("reads at 4.5:1 or more against the menu's ground in the %s theme", (_, block) => {
+    expect(token(".track-menu-note", "color")).toBe("--text-muted");
+    expect(token(".clip-menu", "background")).toBe("--surface-raised");
+    expect(contrast(hexValue(block, "--text-muted"), hexValue(block, "--surface-raised"))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe("the song map", () => {
   const ground = (block: string) => hexValue(block, token(".song-map", "background"));
   const lane = (block: string) => hexValue(block, token(".song-map-lane", "background"));

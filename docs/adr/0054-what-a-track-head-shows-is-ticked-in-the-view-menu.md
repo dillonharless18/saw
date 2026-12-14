@@ -33,3 +33,14 @@ while looking at the tracks, not settings visited once.
 - The clips strip keeps its own project-level Show clips switch and is
   not in this menu. It has since left the track heads for the song map
   (ADR 56), which that switch, now named Song map, shows.
+
+## Amended 2026-12-14 (ui-ux 33)
+
+The notes-behind switches have left the head for the track's own menu,
+opened by a right-click, Control-click or Shift-F10 on the head. The
+`notesBehind` part, its View ▸ Track Heads item and Claude's
+`notes_behind_switches` now decide whether that menu offers the two
+switches. The Pan and Send parts still show or hide their knobs on the
+head's tools line, which is drawn only when one of them is shown, so a
+new part a head may hide takes its place in `TrackToolsLine` or in
+`TrackMenu`.

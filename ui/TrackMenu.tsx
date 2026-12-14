@@ -1,12 +1,12 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import type { TrackSetting, TrackView } from "./bridge";
 import { movesBetweenItems, useClosedByEscapeOrAPressOutside, useFirstItemFocused } from "./menuFocus";
+import { placedWithin, type Place } from "./windowPlace";
 
 export interface TrackMenuAt {
   x: number;
   y: number;
-  byKeys: boolean;
 }
 
 export interface TrackMenuProps {
@@ -14,7 +14,7 @@ export interface TrackMenuProps {
   at: TrackMenuAt;
   several: boolean;
   offersSwitches: boolean;
-  allShown: boolean;
+  overruled: boolean;
   onDuplicate(): void;
   onDelete(): void;
   onTrackSetting(setting: TrackSetting): void;
@@ -76,8 +76,24 @@ function CheckItem({ words, checked, overruled, title, onChoose }: CheckItemProp
   );
 }
 
-export function TrackMenu({ track, at, several, offersSwitches, allShown, onDuplicate, onDelete, onTrackSetting, onClose }: TrackMenuProps) {
+function useKeptOnScreen(menu: React.RefObject<HTMLElement | null>, at: TrackMenuAt): Place {
+  const [place, setPlace] = useState<Place>({ left: at.x, top: at.y });
+  useLayoutEffect(() => {
+    const size = menu.current?.getBoundingClientRect() ?? { width: 0, height: 0 };
+    setPlace(placedWithin({ left: at.x, top: at.y }, size, { width: window.innerWidth, height: window.innerHeight }));
+  }, [menu, at]);
+  return place;
+}
+
+const closesOnTab = (onClose: () => void) => (event: React.KeyboardEvent) => {
+  if (event.key !== "Tab") return;
+  event.preventDefault();
+  onClose();
+};
+
+export function TrackMenu({ track, at, several, offersSwitches, overruled, onDuplicate, onDelete, onTrackSetting, onClose }: TrackMenuProps) {
   const menu = useRef<HTMLDivElement>(null);
+  const place = useKeptOnScreen(menu, at);
   useClosedByEscapeOrAPressOutside(menu, onClose);
   useFirstItemFocused(menu, at);
   const chosen = (action: () => void) => () => {
@@ -90,9 +106,10 @@ export function TrackMenu({ track, at, several, offersSwitches, allShown, onDupl
       role="menu"
       aria-label={track.name}
       className="clip-menu track-menu"
-      style={{ position: "fixed", left: at.x, top: at.y }}
+      style={{ position: "fixed", left: place.left, top: place.top }}
       onKeyDown={(event) => {
         movesBetweenItems(event);
+        closesOnTab(onClose)(event);
         event.stopPropagation();
       }}
       onMouseDown={(event) => event.stopPropagation()}
@@ -113,14 +130,14 @@ export function TrackMenu({ track, at, several, offersSwitches, allShown, onDupl
           <CheckItem
             words={ON_OTHERS_WORDS}
             checked={track.shownOnOthers}
-            overruled={!allShown}
+            overruled={overruled}
             title={onOthersTitle(track)}
             onChoose={chosen(() => onTrackSetting({ type: "shownOnOthers", on: !track.shownOnOthers }))}
           />
           <CheckItem
             words={OTHERS_HERE_WORDS}
             checked={track.showsOthers}
-            overruled={!allShown}
+            overruled={overruled}
             title={othersHereTitle(track)}
             onChoose={chosen(() => onTrackSetting({ type: "showsOthers", on: !track.showsOthers }))}
           />

@@ -488,7 +488,7 @@ const asksForMenu = (event: React.KeyboardEvent) =>
 
 const menuUnder = (element: Element | null): TrackMenuAt => {
   const { left, bottom } = element?.getBoundingClientRect() ?? { left: 0, bottom: 0 };
-  return { x: left, y: bottom, byKeys: true };
+  return { x: left, y: bottom };
 };
 
 interface TrackRowProps
@@ -563,7 +563,7 @@ function TrackRow({
           at={menu.at}
           several={several}
           offersSwitches={several && trackHeads.notesBehind}
-          allShown={allShown}
+          overruled={!allShown}
           onDuplicate={() => onDuplicate(track.id)}
           onDelete={() => onDelete(track.id)}
           onTrackSetting={(setting) => void onTrackSetting(track.id, setting)}
@@ -583,7 +583,7 @@ function useTrackMenu(isRenaming: boolean) {
       if (isRenaming) return;
       event.preventDefault();
       opener.current = null;
-      setAt({ x: event.clientX, y: event.clientY, byKeys: false });
+      setAt({ x: event.clientX, y: event.clientY });
     },
     openFromKeys(event: React.KeyboardEvent<HTMLLIElement>) {
       if (isRenaming || !asksForMenu(event)) return;

@@ -960,3 +960,90 @@ describe("several points chosen together", () => {
     expect(sent).toEqual([]);
   });
 });
+
+describe("a curved ramp", () => {
+  const atTheMiddleOfTheRamp = { clientX: xOf(1.5 * BAR), clientY: THREE_QUARTERS_UP };
+  const drawnPoints = () => ((lane("Volume").querySelector(".automation-lane-curve") as SVGPolylineElement).getAttribute("points") ?? "").split(" ");
+  const bentUpByHalf: CurvePoint[] = [{ ...twoPoints[0], bend: 0.5 }, twoPoints[1]];
+  const onTheBentLine = { clientX: xOf(1.5 * BAR), clientY: LANE_HEIGHT * (1 - (0.5 + 0.5 * (1 - 0.5 ** 2 ** 1.5))) };
+
+  it("bends when Option-dragged up, drawn bent while dragged, as one edit", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+    expect(drawnPoints()).toHaveLength(4);
+
+    await press(laneArea("Volume"), atTheMiddleOfTheRamp, { altKey: true });
+    await act(async () => {
+      fireEvent.mouseMove(window, { clientX: atTheMiddleOfTheRamp.clientX, clientY: 0, altKey: true });
+    });
+    expect(drawnPoints().length).toBeGreaterThan(4);
+    expect(screen.getByRole("status", { name: "Bent ramp" }).textContent).toBe("Ramp from Volume point at 2.1.000: 50%, bent up 50%");
+    await act(async () => {
+      fireEvent.mouseUp(window, { button: 0, clientX: atTheMiddleOfTheRamp.clientX, clientY: 0, altKey: true });
+    });
+
+    expect(curveEdits(bridge)).toEqual([edit(synthVolume, { type: "bend", tick: BAR, which: "first", bend: 0.5 })]);
+    expect(drawnPoints()).toHaveLength(4);
+    expect(screen.queryByRole("status", { name: "Bent ramp" })).toBeNull();
+  });
+
+  it("bends down when Option-dragged down", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+
+    await dragPoint(laneArea("Volume"), atTheMiddleOfTheRamp, { clientX: atTheMiddleOfTheRamp.clientX, clientY: THREE_QUARTERS_UP + LANE_HEIGHT / 4 }, { altKey: true });
+
+    expect(curveEdits(bridge)).toEqual([edit(synthVolume, { type: "bend", tick: BAR, which: "first", bend: -0.5 })]);
+  });
+
+  it("is drawn bent, and Option-dragged from where it is drawn", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: bentUpByHalf }));
+    await show("Volume");
+    expect(drawnPoints().length).toBeGreaterThan(4);
+
+    await dragPoint(laneArea("Volume"), onTheBentLine, { clientX: onTheBentLine.clientX, clientY: onTheBentLine.clientY + LANE_HEIGHT / 8 }, { altKey: true });
+
+    expect(curveEdits(bridge)).toEqual([edit(synthVolume, { type: "bend", tick: BAR, which: "first", bend: 0.25 })]);
+  });
+
+  it("straightens when Option-double-clicked, as one edit, adding no point", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: bentUpByHalf }));
+    await show("Volume");
+
+    await act(async () => {
+      for (const detail of [1, 2]) {
+        fireEvent.mouseDown(laneArea("Volume"), { button: 0, detail, altKey: true, ...onTheBentLine });
+        fireEvent.mouseUp(window, { button: 0, detail, altKey: true, ...onTheBentLine });
+      }
+      fireEvent.doubleClick(laneArea("Volume"), { altKey: true, ...onTheBentLine });
+    });
+
+    expect(curveEdits(bridge)).toEqual([edit(synthVolume, { type: "bend", tick: BAR, which: "first", bend: 0 })]);
+  });
+
+  it("is not bent by a plain drag, which still draws a box", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+
+    await dragPoint(laneArea("Volume"), atTheMiddleOfTheRamp, { clientX: atTheMiddleOfTheRamp.clientX, clientY: 0 });
+
+    expect(curveEdits(bridge)).toEqual([]);
+  });
+
+  it("still takes an unsnapped point from an Option-click away from any ramp", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+
+    await click(laneArea("Volume"), { clientX: xOf(1.5 * BAR), clientY: LANE_HEIGHT - 2 }, { altKey: true });
+
+    expect(curveEdits(bridge)).toHaveLength(1);
+    expect(curveEdits(bridge)[0]).toMatchObject({ edit: { type: "add" } });
+  });
+
+  it("names the gestures in the lane's tooltip", async () => {
+    await renderApp(withSynth());
+    await show("Volume");
+
+    expect(lane("Volume").title).toContain("Option-drag a ramp up or down to bend it; Option-double-click it to straighten it.");
+  });
+});

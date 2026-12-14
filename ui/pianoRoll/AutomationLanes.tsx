@@ -5,6 +5,8 @@ import {
   LANES,
   addedAs,
   automatedOf,
+  bendDragged,
+  bentPreview,
   curveLine,
   dotAt,
   dragDropped,
@@ -24,6 +26,11 @@ import {
   pointSet,
   playheadPointTick,
   pointWords,
+  rampAt,
+  rampBend,
+  rampBent,
+  rampStraightened,
+  rampWords,
   settingPointWords,
   typedPointOf,
   valueAtY,
@@ -95,6 +102,10 @@ interface GroupDragged extends PointHeld {
   by: Shift;
 }
 
+interface RampBent extends PointHeld {
+  bend: number;
+}
+
 interface PointAsked extends PointHeld {
   at: MenuAt;
   asking: "menu" | "value";
@@ -145,6 +156,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   const [dragged, setDragged] = useState<PointDragged | null>(null);
   const [groupDrag, setGroupDrag] = useState<GroupDragged | null>(null);
   const [boxDrawn, setBoxDrawn] = useState<BoxDrawn | null>(null);
+  const [bending, setBending] = useState<RampBent | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [asked, setAsked] = useState<PointAsked | null>(null);
   const [valueRefusal, setValueRefusal] = useState<string | null>(null);
@@ -218,7 +230,30 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     firstPress.current = null;
     if (secondPressAfterAPoint) return;
     event.preventDefault();
+    const ramp = event.altKey ? rampUnder(event.currentTarget, setting, event) : null;
+    if (ramp) return followBend(setting, ramp, pointerOf(event));
     followBox(event.currentTarget, setting, pointerOf(event), event.shiftKey);
+  }
+
+  function rampUnder(row: Element, setting: LaneSetting, pointer: Pointer): PointId | null {
+    const { viewport } = latest.current;
+    return viewport && rampAt(curveOf(setting).curve, gridPoint(pointer, row, gutter), viewport, LANES[setting], LANE_HEIGHT);
+  }
+
+  function followBend(setting: LaneSetting, ramp: PointId, pressed: Pointer) {
+    const from = rampBend(curveOf(setting).curve, ramp);
+    const bendTo = (pointer: MouseEvent) => bendDragged(from, pressed.clientY, pointer.clientY, LANE_HEIGHT);
+    followPointer(anyWayFrom(pressed.clientX, pressed.clientY), {
+      onDrag: (pointer) => setBending({ ...heldAt(setting, ramp), bend: bendTo(pointer) }),
+      onDrop: (pointer) => send(setting, rampBent(curveOf(setting).curve, ramp, bendTo(pointer))),
+      onEnd: () => setBending(null),
+    });
+  }
+
+  function doubleClickLane(setting: LaneSetting, event: React.MouseEvent<HTMLDivElement>) {
+    if (!event.altKey || event.target !== event.currentTarget.querySelector(".automation-lane-area")) return;
+    const ramp = rampUnder(event.currentTarget, setting, event);
+    if (ramp) send(setting, rampStraightened(curveOf(setting).curve, ramp));
   }
 
   function followBox(row: HTMLElement, setting: LaneSetting, pressed: Pointer, adding: boolean) {
@@ -432,6 +467,8 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   const previewOf = (setting: LaneSetting, curve: Curve): DragPreview | null =>
     dragged?.setting === setting ? dragPreview(curve, dragged, dragged.dragging) : null;
 
+  const bentOf = (setting: LaneSetting, curve: Curve) => (bending?.setting === setting ? bentPreview(curve, bending, bending.bend) : null);
+
   const groupPreviewOf = (setting: LaneSetting, curve: Curve) => (groupDrag?.setting === setting ? shifted(curve, groupDrag.points, groupDrag.by) : null);
 
   return (
@@ -462,7 +499,9 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
           const { curve } = curveOf(setting);
           const preview = previewOf(setting, curve);
           const groupPreview = groupPreviewOf(setting, curve);
-          const drawn = groupPreview?.curve ?? preview?.curve ?? curve;
+          const bent = bentOf(setting, curve);
+          const drawn = groupPreview?.curve ?? preview?.curve ?? bent ?? curve;
+          const bentFrom = bending && bent ? pointNamed(bent, bending) : undefined;
           const shownChosen = groupPreview?.moved ?? (preview ? [preview.dragged] : chosenIn(setting));
           const grabbedTo = groupDrag && groupPreview ? followedTo(curve, groupDrag.points, groupDrag, groupDrag.by) : undefined;
           const grabbed = grabbedTo && pointNamed(drawn, grabbedTo);
@@ -472,11 +511,12 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
               data-lane={setting}
               role="group"
               aria-label={`${kind.name} lane`}
-              title={`${kind.name} lane: click to add a point, drag one to move it up to its neighbours (hold Option not to snap; dropped onto a neighbour, it replaces it). Drag across empty lane to choose the points in a box, Shift-click to add or take away one; the chosen points move, nudge, delete and copy together, and Command-V pastes them at the playhead. Escape lets them go. To delete a point, double-click it, Option-click it, right-click it for Delete point (or Set value… to type it), or press Delete on the chosen one. Enter adds one at the playhead.`}
+              title={`${kind.name} lane: click to add a point, drag one to move it up to its neighbours (hold Option not to snap; dropped onto a neighbour, it replaces it). Drag across empty lane to choose the points in a box, Shift-click to add or take away one; the chosen points move, nudge, delete and copy together, and Command-V pastes them at the playhead. Escape lets them go. Option-drag a ramp up or down to bend it; Option-double-click it to straighten it. To delete a point, double-click it, Option-click it, right-click it for Delete point (or Set value… to type it), or press Delete on the chosen one. Enter adds one at the playhead.`}
               tabIndex={0}
               className="automation-lane"
               onMouseDown={(event) => pressLane(setting, event)}
               onKeyDown={(event) => keyInLane(setting, event)}
+              onDoubleClick={(event) => doubleClickLane(setting, event)}
               style={{ position: "relative", height: LANE_HEIGHT }}
             >
               <div className="automation-lane-name" style={{ position: "absolute", left: 0, top: 0, width: gutter }}>
@@ -521,6 +561,9 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
                   {preview?.replaced && <ReplacedDot point={preview.replaced} at={dotAt(preview.replaced, viewport, kind, LANE_HEIGHT)} words={pointWords(preview.replaced, kind, project)} />}
                   {preview && <DragReadout at={dotAt(preview.dragged, viewport, kind, LANE_HEIGHT)} words={pointWords(preview.dragged, kind, project)} />}
                   {grabbed && <DragReadout at={dotAt(grabbed, viewport, kind, LANE_HEIGHT)} words={pointWords(grabbed, kind, project)} />}
+                  {bending && bentFrom && (
+                    <DragReadout label="Bent ramp" at={dotAt(bentFrom, viewport, kind, LANE_HEIGHT)} words={rampWords(bentFrom, bending.bend, kind, project)} />
+                  )}
                   {boxDrawn?.setting === setting && <ChoosingBox box={boxDrawn.box} />}
                 </div>
               )}
@@ -587,11 +630,11 @@ function ReplacedDot({ point, at, words }: { point: LanePoint; at: LinePoint; wo
   );
 }
 
-function DragReadout({ at, words }: { at: LinePoint; words: string }) {
+function DragReadout({ at, words, label = "Dragged point" }: { at: LinePoint; words: string; label?: string }) {
   return (
     <div
       role="status"
-      aria-label="Dragged point"
+      aria-label={label}
       className="automation-lane-readout small"
       style={{ position: "absolute", left: at.x + POINT_SIZE, top: Math.max(0, at.y - POINT_SIZE), pointerEvents: "none", whiteSpace: "nowrap" }}
     >

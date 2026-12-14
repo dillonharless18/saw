@@ -1,4 +1,4 @@
-import { curveValueAt, type Curve } from "./automation";
+import { STRAIGHT, bendOf, curveValueAt, keptBend, rampValue, type Curve } from "./automation";
 import type { Automated, CurvePoint, CurveEdit, NamedPoint, ProjectView, Tick, TrackId } from "./bridge";
 import { panInWords } from "./pan";
 import { clamp } from "./pianoRoll/extent";
@@ -99,11 +99,62 @@ export function dotAt(point: CurvePoint, axis: TimeAxis, kind: LaneKind, height:
   return { x: tickToX(point.tick, axis), y: yOfValue(point.value, kind, height) };
 }
 
+const BENT_RAMP_STEPS = 32;
+
+const isRamp = (from: CurvePoint, to: CurvePoint | undefined): to is CurvePoint => to !== undefined && to.tick > from.tick;
+
+function alongTheBend(from: CurvePoint, to: CurvePoint | undefined, axis: TimeAxis, kind: LaneKind, height: number): LinePoint[] {
+  if (bendOf(from) === STRAIGHT || !isRamp(from, to)) return [];
+  return Array.from({ length: BENT_RAMP_STEPS - 1 }, (_, step) => {
+    const tick = from.tick + ((to.tick - from.tick) * (step + 1)) / BENT_RAMP_STEPS;
+    return { x: tickToX(tick, axis), y: yOfValue(rampValue(from, to, tick), kind, height) };
+  });
+}
+
 export function curveLine(curve: Curve, axis: TimeAxis, kind: LaneKind, height: number): LinePoint[] {
   if (curve.length === 0) return [];
-  const inner = curve.map((point) => dotAt(point, axis, kind, height));
+  const inner = curve.flatMap((point, place) => [dotAt(point, axis, kind, height), ...alongTheBend(point, curve[place + 1], axis, kind, height)]);
   return [{ x: 0, y: inner[0].y }, ...inner, { x: axis.width, y: inner[inner.length - 1].y }];
 }
+
+export const RAMP_REACH_PX = 6;
+
+export function rampAt(curve: Curve, at: LinePoint, axis: TimeAxis, kind: LaneKind, height: number): PointId | null {
+  const tick = xToTick(at.x, axis);
+  const place = curve.findIndex((from, place) => isRamp(from, curve[place + 1]) && from.tick < tick && tick < curve[place + 1].tick);
+  if (place === -1) return null;
+  const y = yOfValue(rampValue(curve[place], curve[place + 1], tick), kind, height);
+  if (Math.abs(y - at.y) > RAMP_REACH_PX) return null;
+  const { tick: from, which } = lanePoints(curve)[place];
+  return { tick: from, which };
+}
+
+const BENDS_ACROSS_THE_LANE = 2;
+const BEND_STEP = 0.01;
+
+export function bendDragged(from: number, pressedY: number, pointerY: number, height: number): number {
+  const bend = clamp(from + ((pressedY - pointerY) / height) * BENDS_ACROSS_THE_LANE, -1, 1);
+  return Number((Math.round(bend / BEND_STEP) * BEND_STEP).toFixed(2));
+}
+
+const bendAt = (curve: Curve, ramp: PointId) => {
+  const place = placeOf(curve, ramp);
+  return place === -1 ? null : bendOf(curve[place]);
+};
+
+export function rampBent(curve: Curve, ramp: PointId, bend: number): CurveEdit | null {
+  const was = bendAt(curve, ramp);
+  return was === null || was === bend ? null : { type: "bend", tick: ramp.tick, which: ramp.which, bend };
+}
+
+export const rampStraightened = (curve: Curve, ramp: PointId): CurveEdit | null => rampBent(curve, ramp, STRAIGHT);
+
+export function bentPreview(curve: Curve, ramp: PointId, bend: number): CurvePoint[] {
+  const place = placeOf(curve, ramp);
+  return curve.map((point, each) => (each === place ? { ...point, bend } : point));
+}
+
+export const rampBend = (curve: Curve, ramp: PointId): number => bendAt(curve, ramp) ?? STRAIGHT;
 
 export function laneTick(x: number, axis: TimeAxis, grid: number, free: boolean, lengthTicks: Tick): Tick {
   const tick = xToTick(x, axis);
@@ -260,6 +311,10 @@ export function pointWords(point: CurvePoint & { jump?: JumpSide | null }, kind:
   return `${kind.name} point at ${positionText(point.tick, meter)}${jump}: ${kind.reads(point.value)}`;
 }
 
+const bendWords = (bend: number) => (bend === STRAIGHT ? "straight" : `bent ${bend > STRAIGHT ? "up" : "down"} ${Math.round(Math.abs(bend) * 100)}%`);
+
+export const rampWords = (from: LanePoint, bend: number, kind: LaneKind, meter: Meter): string => `Ramp from ${pointWords(from, kind, meter)}, ${bendWords(bend)}`;
+
 export const settingPointWords = (point: LanePoint, kind: LaneKind, meter: Meter): string =>
   `Set the ${kind.name.toLowerCase()} ${pointWords(point, kind, meter).slice(kind.name.length + 1)}`;
 
@@ -355,7 +410,7 @@ export function dragPreview(curve: Curve, from: PointId, { to, onto }: Dragging)
   const others = curve.filter((_, place) => place !== draggedPlace && place !== replacedPlace);
   const second = arrivesSecond(others.some((point) => point.tick === to.tick), from, to.tick);
   const ahead = others.filter((point) => point.tick < to.tick || (point.tick === to.tick && second));
-  const shown = [...ahead, to, ...others.slice(ahead.length)];
+  const shown = [...ahead, { ...to, ...keptBend(curve[draggedPlace]) }, ...others.slice(ahead.length)];
   return { curve: shown, dragged: lanePoints(shown)[ahead.length], replaced: replacedPlace === null ? null : lanePoints(curve)[replacedPlace] };
 }
 

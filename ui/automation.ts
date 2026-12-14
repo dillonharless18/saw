@@ -7,15 +7,32 @@ export interface Followed {
   byCurve: boolean;
 }
 
-const along = (from: CurvePoint, to: CurvePoint, tick: Tick) =>
-  from.value + ((to.value - from.value) * (tick - from.tick)) / (to.tick - from.tick);
+export const STRAIGHT = 0;
+
+const STEEPEST_POWER_OF_TWO = 3;
+
+export const bendOf = (point: CurvePoint) => point.bend ?? STRAIGHT;
+
+export const keptBend = ({ bend }: CurvePoint): Pick<CurvePoint, "bend"> => (bend ? { bend } : {});
+
+function bent(along: number, bend: number, rising: boolean): number {
+  if (bend === STRAIGHT) return along;
+  const power = 2 ** (STEEPEST_POWER_OF_TWO * Math.abs(bend));
+  const fastStart = bend > STRAIGHT === rising;
+  return fastStart ? 1 - (1 - along) ** power : along ** power;
+}
+
+export function rampValue(from: CurvePoint, to: CurvePoint, tick: Tick): number {
+  const along = (tick - from.tick) / (to.tick - from.tick);
+  return from.value + (to.value - from.value) * bent(along, bendOf(from), to.value > from.value);
+}
 
 export function curveValueAt(curve: Curve, tick: Tick): number | null {
   if (curve.length === 0) return null;
   const after = curve.findIndex((point) => point.tick > tick);
   if (after === 0) return curve[0].value;
   if (after === -1) return curve[curve.length - 1].value;
-  return along(curve[after - 1], curve[after], tick);
+  return rampValue(curve[after - 1], curve[after], tick);
 }
 
 export const curveSetsIt = (setting: string) => (readout: string) =>

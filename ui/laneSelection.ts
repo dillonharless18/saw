@@ -1,4 +1,4 @@
-import type { Curve } from "./automation";
+import { keptBend, type Curve } from "./automation";
 import {
   DELETING_KEYS,
   GRID_STEPS_SIDEWAYS,
@@ -136,7 +136,7 @@ const arrival = (moves: boolean, byTicks: number) =>
 export function shifted(curve: Curve, selection: Selection, { byTicks, byValue }: Shift): { curve: CurvePoint[]; moved: Selection } {
   const order = marked(curve, selection)
     .map(({ point, chosen }) => ({
-      point: chosen ? { tick: point.tick + byTicks, value: fixed(point.value + byValue) } : { tick: point.tick, value: point.value },
+      point: { tick: point.tick + (chosen ? byTicks : 0), value: chosen ? fixed(point.value + byValue) : point.value, ...keptBend(point) },
       chosen,
       rank: arrival(chosen, byTicks),
     }))
@@ -188,7 +188,8 @@ export function copiedFrom(curve: Curve, selection: Selection, setting: LaneSett
   const points = chosenPoints(curve, selection);
   if (points.length === 0) return null;
   const start = points[0].tick;
-  return { setting, points: points.map(({ tick, value }) => ({ tick: tick - start, value })) };
+  const last = points.length - 1;
+  return { setting, points: points.map((point, place) => ({ tick: point.tick - start, value: point.value, ...(place < last ? keptBend(point) : {}) })) };
 }
 
 const carried = (value: number, from: LaneKind, to: LaneKind) => valueFixed(to.low + ((value - from.low) / (from.high - from.low)) * (to.high - to.low), to);
@@ -197,7 +198,7 @@ export function pasted(copied: Copied, setting: LaneSetting, at: Tick, lengthTic
   const from = LANES[copied.setting];
   const to = LANES[setting];
   const points = copied.points
-    .map(({ tick, value }) => ({ tick: at + tick, value: carried(value, from, to) }))
+    .map((point) => ({ tick: at + point.tick, value: carried(point.value, from, to), ...keptBend(point) }))
     .filter(({ tick }) => tick <= lengthTicks);
   return points.length === 0 ? null : { type: "write", points };
 }

@@ -20,6 +20,7 @@ export type Tick = number;
 export interface CurvePoint {
   tick: Tick;
   value: number;
+  bend?: number;
 }
 
 export type Pitch = number;
@@ -648,6 +649,7 @@ export type CurveEdit =
   | { type: "delete"; tick: Tick; which: Which }
   | { type: "moveSeveral"; points: NamedPoint[]; byTicks: number; byValue: number }
   | { type: "deleteSeveral"; points: NamedPoint[] }
+  | { type: "bend"; tick: Tick; which: Which; bend: number }
   | { type: "write"; points: CurvePoint[] }
   | { type: "clear" };
 

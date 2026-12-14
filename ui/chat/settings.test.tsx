@@ -12,6 +12,7 @@ import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, offeredTool, says, stalls, toolNamesOffered, TOOLS_OFFERED_IN_ORDER, type Script } from "../testing/scriptedProvider";
 import { SYSTEM_PROMPT } from "./systemPrompt";
+import { proposalBar } from "../testing/proposalBar";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -116,7 +117,7 @@ describe("a piece Claude writes from scratch in a key", () => {
     await askClaude(user, "write a song in D minor", "I set the key to D minor and proposed a song in it.");
 
     const proposal = await screen.findByRole("group", { name: "Proposed change" });
-    await user.click(within(proposal).getByRole("button", { name: "Reject" }));
+    await user.click(within(proposalBar()).getByRole("button", { name: "Reject" }));
 
     expect(await within(proposal).findByText("Set aside · Rejected")).toBeTruthy();
     expect([shownIn("Key"), shownIn("Scale")]).toEqual(["D", "Minor"]);

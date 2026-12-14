@@ -10,6 +10,7 @@ import { clipOverBars, createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { click, GUTTER, high, low, onHigh, onLow, pressKey, project, useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider, type Script } from "../testing/scriptedProvider";
+import { proposalBar } from "../testing/proposalBar";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -101,14 +102,14 @@ describe("duplicating notes into bars with no clip", () => {
 describe("pasting into bars with no clip with a proposal open", () => {
   it("asks first, and on Cancel sends neither the fill nor the notes and leaves the proposal open", async () => {
     const { bridge, canvas, user } = await renderApp(PROPOSES_BAR_1);
-    const card = await openBarOneProposal(user);
+    await openBarOneProposal(user);
 
     await copyLowAndPasteAt(bridge, canvas, BAR);
     await answerDiscardPrompt(user, "Cancel");
 
     expect(discardPrompt()).toBeNull();
     expect(bridge.batches).toEqual([]);
-    expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(proposalBar()).getByRole("button", { name: "Accept" })).toBeTruthy();
   });
 
   it("asks first, and on Discard proposal sends the fill and the notes as one edit, and the card offers Bring back", async () => {

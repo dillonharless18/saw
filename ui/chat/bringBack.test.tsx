@@ -10,6 +10,7 @@ import { createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { low, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
+import { proposalBar } from "../testing/proposalBar";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -76,7 +77,7 @@ const entryHolding = (card: HTMLElement) => card.closest("[data-entry]") as HTML
 async function proposedAndRejected(user: ReturnType<typeof userEvent.setup>) {
   await ask(user, "make this busier", "I doubled the rhythm in bar 1.");
   const [card] = cards();
-  await user.click(within(card).getByRole("button", { name: "Reject" }));
+  await user.click(within(proposalBar()).getByRole("button", { name: "Reject" }));
   await within(card).findByText("Set aside · Rejected");
   return card;
 }
@@ -103,7 +104,7 @@ describe("a set-aside proposal's card", () => {
     expect(answersOn(old)).toEqual([]);
     const live = cards().at(-1) as HTMLElement;
     expect(live).not.toBe(old);
-    expect(within(live).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(proposalBar()).getByRole("button", { name: "Accept" })).toBeTruthy();
     const notice = entryHolding(live);
     expect(notice.textContent).toContain("Brought back a proposal from earlier.");
     const messages = notice.parentElement as HTMLElement;
@@ -118,7 +119,7 @@ describe("a set-aside proposal's card", () => {
     await within(old).findByText("Brought back below");
 
     expect(rowsOn(unfold(old))).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
-    expect(rowsOn(cards().at(-1) as HTMLElement)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
+    expect(rowsOn(unfold(cards().at(-1) as HTMLElement))).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
   });
 
   it("brings back a proposal the keys then act on like any open one", async () => {
@@ -166,7 +167,7 @@ describe("a set-aside proposal's card", () => {
     const { bridge, user } = await renderApp(twoTracks, withBass);
     await ask(user, "make both busier", "I doubled both.");
     const [card] = cards();
-    await user.click(within(card).getByRole("button", { name: "Reject" }));
+    await user.click(within(proposalBar()).getByRole("button", { name: "Reject" }));
     await within(card).findByText("Set aside · Rejected");
     unfold(card);
 
@@ -197,15 +198,14 @@ describe("a set-aside proposal's card", () => {
     const { bridge, user } = await renderApp([asks(transform), says("Up a tone.")]);
     await ask(user, "up a tone", "Up a tone.");
     const [old] = cards();
-    await user.click(within(old).getByRole("button", { name: "Reject" }));
+    await user.click(within(proposalBar()).getByRole("button", { name: "Reject" }));
     await within(old).findByText("Set aside · Rejected");
 
     await user.click(within(old).getByRole("button", { name: "Bring back" }));
 
     expect(bridge.bringBackCalls).toEqual([1]);
     expect(await within(old).findByText("Brought back below")).toBeTruthy();
-    const live = cards().at(-1) as HTMLElement;
-    expect(within(live).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(proposalBar()).getByRole("button", { name: "Accept" })).toBeTruthy();
     expect(bridge.openProposal?.id).toBe(2);
   });
 });
@@ -221,7 +221,7 @@ describe("a set-aside proposal that can't come back as the music is now", () => 
     app.bridge.cantBringBackBecause = (now) => (now.lengthBars < 12 ? PAST_THE_END_BECAUSE : null);
     await ask(app.user, "make both busier", "I doubled both.");
     const [card] = cards();
-    await app.user.click(within(card).getByRole("button", { name: "Reject" }));
+    await app.user.click(within(proposalBar()).getByRole("button", { name: "Reject" }));
     await within(card).findByText("Set aside · Rejected");
     expect(within(card).getByRole<HTMLButtonElement>("button", { name: "Bring back" }).disabled).toBe(false);
 
@@ -285,7 +285,7 @@ describe("Claude bringing a proposal back", () => {
     expect(bridge.bringBackCalls).toEqual([1]);
     const live = cards().at(-1) as HTMLElement;
     expect(entryHolding(live).textContent).toContain("It's back.");
-    expect(within(live).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(proposalBar()).getByRole("button", { name: "Accept" })).toBeTruthy();
     expect(within(old).getByText("Brought back below")).toBeTruthy();
     expect(screen.queryByText("Brought back a proposal from earlier.")).toBeNull();
   });

@@ -22,6 +22,7 @@ const COLOUR_TOKENS: Record<Colour, string> = {
   cycleRegionOff: "--cycle-region-off",
   clipGap: "--clip-gap",
   clipEdgeHeld: "--clip-edge-held",
+  outsideProposal: "--outside-proposal",
   scaleMarker: "--scale-marker",
   scaleRootLine: "--scale-root-line",
 };
@@ -175,6 +176,7 @@ export function paintRoll(ctx: Ctx, colours: Colours, picture: RollPicture) {
   for (const note of picture.notes) paintNote(ctx, colours, note);
   ctx.globalAlpha = 1;
   paintLive(ctx, colours, picture.live);
+  for (const outside of picture.outside) fill(ctx, colours, outside);
   for (const note of picture.added) paintAdded(ctx, colours, note);
   ctx.globalAlpha = 1;
   paintBox(ctx, colours, picture.box);

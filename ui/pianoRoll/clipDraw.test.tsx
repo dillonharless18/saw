@@ -11,6 +11,7 @@ import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/
 import { renderLoaded } from "../testing/renderLoaded";
 import { GUTTER, pinchOver, pressKey, sentOfType, tickANoteIsAddedAt, useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider, type Script } from "../testing/scriptedProvider";
+import { proposalBar } from "../testing/proposalBar";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -196,14 +197,14 @@ describe("drawing an empty clip across the strip", () => {
 describe("drawing an empty clip with a proposal open", () => {
   it("asks on letting go, and on Cancel sends nothing and leaves the strip and the proposal as they were", async () => {
     const { bridge, user } = await renderApp(PROPOSES_BAR_1);
-    const card = await openBarOneProposal(user);
+    await openBarOneProposal(user);
 
     await drawFrom(inBar(9), inBar(12));
     await answerDiscardPrompt(user, "Cancel");
 
     expect(discardPrompt()).toBeNull();
     expect(sentOfType(bridge, "createClip")).toEqual([]);
-    expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(proposalBar()).getByRole("button", { name: "Accept" })).toBeTruthy();
     expect(blocksInTheStrip()).toHaveLength(2);
   });
 

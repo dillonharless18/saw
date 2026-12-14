@@ -12,6 +12,7 @@ import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
 import { NO_ANSWERS, ProposalCard } from "./ProposalCard";
+import { proposalBar } from "../testing/proposalBar";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -48,7 +49,7 @@ async function renderApp(scripts: Script[], setUp: (bridge: Fake) => void = () =
 async function proposedChordsAndBassline(setUp?: (bridge: Fake) => void) {
   const shown = await renderApp(CHORDS_AND_BASSLINE, setUp);
   await askClaude(shown.user, "chords and a bassline", WROTE);
-  return { ...shown, card: screen.getByRole("group", { name: "Proposed change" }) };
+  return { ...shown, card: unfold(screen.getByRole("group", { name: "Proposed change" })) };
 }
 
 const summaryOn = (card: HTMLElement, said: string) => within(card).getByRole("button", { name: said });
@@ -82,13 +83,13 @@ describe("each track's summary on a proposal card", () => {
 
     expect(bridge.acceptCalls).toEqual([]);
     expect(bridge.rejectCalls).toBe(0);
-    expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(proposalBar()).getByRole("button", { name: "Accept" })).toBeTruthy();
   });
 
   it("stays on the card once the proposal is accepted, and is saved with the chat", async () => {
     const { bridge, card, user } = await proposedChordsAndBassline((fake) => (fake.savedAs = SONG));
 
-    await user.click(within(card).getByRole("button", { name: "Accept" }));
+    await user.click(within(proposalBar()).getByRole("button", { name: "Accept" }));
 
     await within(card).findByText(/^Accepted: /);
     expect(summariesOn(unfold(card))).toEqual([KEYS_SAID, BASS_SAID]);
@@ -101,7 +102,7 @@ describe("each track's summary on a proposal card", () => {
   it("stays on a set-aside proposal's card", async () => {
     const { card, user } = await proposedChordsAndBassline();
 
-    await user.click(within(card).getByRole("button", { name: "Reject" }));
+    await user.click(within(proposalBar()).getByRole("button", { name: "Reject" }));
 
     expect(await within(card).findByRole("button", { name: "Bring back" })).toBeTruthy();
     expect(summariesOn(unfold(card))).toEqual([KEYS_SAID, BASS_SAID]);

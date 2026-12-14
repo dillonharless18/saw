@@ -11,6 +11,7 @@ import { renderLoaded } from "./testing/renderLoaded";
 import { addNoteByHand, click, GUTTER, high, low, onLow, openProposal, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
 import { asks, createScriptedProvider, says } from "./testing/scriptedProvider";
 import { changedTracks, showTrack } from "./tracks";
+import { proposalBar } from "./testing/proposalBar";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -391,7 +392,7 @@ describe("a proposal that changes several tracks", () => {
 
     await waitFor(() => expect(tracksMarkedAsChangedByTheProposal()).toEqual(["Bass", "Drums"]));
     expect(bridge.proposalsOpened).toBe(1);
-    expect(screen.getByRole("group", { name: "Proposed change" }).textContent).toContain("on 2 tracks");
+    expect(unfold(screen.getByRole("group", { name: "Proposed change" })).textContent).toContain("on 2 tracks");
   });
 
   it("brings one of its tracks into view when the one showing is not among them", async () => {
@@ -437,7 +438,7 @@ describe("a proposal that changes several tracks", () => {
   async function busyAndSparseOnDrumsAndBass() {
     const { bridge, user } = await renderAsking(writes("Drums", "a", "busy"), writes("Bass", "b", "busy"), writes("Drums", "c", "sparse"));
     await ask(user);
-    return { bridge, user, card: screen.getByRole("group", { name: "Proposed change" }) };
+    return { bridge, user, card: unfold(screen.getByRole("group", { name: "Proposed change" })) };
   }
   const rowPicks = (card: HTMLElement, name: string) => within(card).getByRole("group", { name: `Variation for ${name}` });
   const pressed = (group: HTMLElement) =>
@@ -457,7 +458,7 @@ describe("a proposal that changes several tracks", () => {
     expect(tracksMarkedAsChangedByTheProposal()).toEqual(["Drums"]);
     expect(bridge.openProposal?.parts.map((part) => part.trackId)).toEqual([DRUMS]);
     expect(bridge.openProposal?.hearing).toBe("proposal");
-    expect(within(card).getAllByRole("tab").filter((tab) => tab.getAttribute("aria-selected") === "true")).toEqual([]);
+    expect(within(proposalBar()).getAllByRole("tab").filter((tab) => tab.getAttribute("aria-selected") === "true")).toEqual([]);
     expect(within(card).getByText("Bass: unchanged")).toBeTruthy();
   });
 
@@ -466,7 +467,7 @@ describe("a proposal that changes several tracks", () => {
     await user.click(within(rowPicks(card, "Drums")).getByRole("button", { name: "2 sparse" }));
     await waitFor(() => expect(pressed(rowPicks(card, "Drums"))).toEqual(["2 sparse"]));
 
-    await user.click(within(card).getByRole("button", { name: "Accept" }));
+    await user.click(within(proposalBar()).getByRole("button", { name: "Accept" }));
 
     expect(await within(card).findByText("Accepted: 2 tracks, 2 new")).toBeTruthy();
     expect(bridge.acceptCalls).toEqual([1]);
@@ -478,7 +479,7 @@ describe("a proposal that changes several tracks", () => {
     await user.click(within(rowPicks(card, "Drums")).getByRole("button", { name: "2 sparse" }));
     await waitFor(() => expect(pressed(rowPicks(card, "Drums"))).toEqual(["2 sparse"]));
 
-    await user.click(within(card).getByRole("tab", { name: "1 busy" }));
+    await user.click(within(proposalBar()).getByRole("tab", { name: "1 busy" }));
 
     await waitFor(() => expect([pressed(rowPicks(card, "Drums")), pressed(rowPicks(card, "Bass"))]).toEqual([["1 busy"], ["1 busy"]]));
     expect(bridge.pickCalls).toEqual([
@@ -492,7 +493,7 @@ describe("a proposal that changes several tracks", () => {
     await ask(user);
     await waitFor(() => expect(tracksMarkedAsChangedByTheProposal()).toEqual(["Bass", "Drums"]));
 
-    await user.click(within(screen.getByRole("group", { name: "Proposed change" })).getByRole("button", { name: /Reject/ }));
+    await user.click(within(proposalBar()).getByRole("button", { name: /Reject/ }));
 
     await waitFor(() => expect(tracksMarkedAsChangedByTheProposal()).toEqual([]));
   });

@@ -3,7 +3,7 @@ import { gapsBetween } from "./clipBlocks";
 import { edgeTick, type ClipEdge } from "./clipRoom";
 import { dragPreview, heldAt, landed, MAX_VELOCITY, NEW_NOTE_VELOCITY, type Drag, type DragDeltas } from "./editing";
 import { noteRect, pitchToY, rowHeight, tickSpan, tickToX, type NoteLike, type Rect, type RollRow, type RowMark, type TickRange, type Viewport } from "./geometry";
-import { showingPart } from "./proposalFrame";
+import { outsideTheProposal, showingPart } from "./proposalFrame";
 import { snapDown, snapUp } from "./snap";
 
 export type Colour =
@@ -26,6 +26,7 @@ export type Colour =
   | "cycleRegionOff"
   | "clipGap"
   | "clipEdgeHeld"
+  | "outsideProposal"
   | "scaleMarker"
   | "scaleRootLine";
 
@@ -98,6 +99,7 @@ export interface RollPicture {
   box: BoxPaint | null;
   drawn: ShadedRect | null;
   heldEdge: Fill | null;
+  outside: Fill[];
   playheadX: number;
 }
 
@@ -344,6 +346,10 @@ function gapsOnTheShownTrack(project: ProjectView): TickRange[] {
   return clips ? gapsBetween(clips, project.lengthTicks) : [];
 }
 
+export function outsideFills(outside: readonly TickRange[], vp: Viewport): Fill[] {
+  return outside.map((range) => fullHeightFill("outsideProposal", range, vp));
+}
+
 export function heldEdgeFill(edge: ClipEdge | null, vp: Viewport): Fill | null {
   if (!edge) return null;
   const x = Math.round(tickToX(edgeTick(edge), vp)) - HELD_EDGE_WIDTH / 2;
@@ -380,6 +386,7 @@ export function rollPicture(scene: RollScene): RollPicture {
     box: boxPaint(drag),
     drawn: drawnPaint(state.preview, vp),
     heldEdge: heldEdgeFill(drag && heldAt(drag, project, vp, grid), vp),
+    outside: outsideFills(outsideTheProposal(proposal, project.lengthTicks), vp),
     playheadX: Math.round(tickToX(scene.playheadTick, vp)) + 0.5,
   };
 }

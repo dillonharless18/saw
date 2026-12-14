@@ -15,6 +15,7 @@ import {
   drawnPaint,
   gapFills,
   noteFill,
+  outsideFills,
   notePaint,
   removalRing,
   rowPaint,
@@ -324,6 +325,15 @@ describe("the bars no clip covers", () => {
     expect(gapFills([{ startTick: 0, endTick: 960 }, { startTick: 3_840, endTick: 7_680 }], keys)).toEqual([
       { colour: "clipGap", rect: { x: 0, y: 0, width: 96, height: 480 } },
       { colour: "clipGap", rect: { x: 384, y: 0, width: 384, height: 480 } },
+    ]);
+  });
+});
+
+describe("the bars outside an open proposal", () => {
+  it("are dimmed over the roll's whole height, each from where it starts to where it ends", () => {
+    expect(outsideFills([{ startTick: 0, endTick: 960 }, { startTick: 3_840, endTick: 7_680 }], keys)).toEqual([
+      { colour: "outsideProposal", rect: { x: 0, y: 0, width: 96, height: 480 } },
+      { colour: "outsideProposal", rect: { x: 384, y: 0, width: 384, height: 480 } },
     ]);
   });
 });

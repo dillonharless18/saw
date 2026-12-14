@@ -11,6 +11,7 @@ import { declares } from "../testing/themeRules";
 import { addNoteByHand, GUTTER, low, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says } from "../testing/scriptedProvider";
 import { FIRST_STEP_HINT } from "./firstStep";
+import { proposalBar } from "../testing/proposalBar";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -72,7 +73,7 @@ describe("the first step in an empty piano roll", () => {
     const card = screen.getByRole("group", { name: "Proposed change" });
     expect(hint()).toBeNull();
 
-    await user.click(within(card).getByRole("button", { name: "Accept" }));
+    await user.click(within(proposalBar()).getByRole("button", { name: "Accept" }));
     await within(card).findByText(/Accepted/);
     expect(hint()).toBeNull();
   });

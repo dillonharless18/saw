@@ -11,6 +11,7 @@ import { clipOverBars, createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { click, GUTTER, low, onLow, pressKey, project, sentOfType, useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider, type Script } from "../testing/scriptedProvider";
+import { proposalBar } from "../testing/proposalBar";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -112,7 +113,7 @@ describe("duplicating a clip with a proposal open", () => {
 
     expect(discardPrompt()).toBeNull();
     expect(sentOfType(bridge, "duplicateClip")).toEqual([]);
-    expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(proposalBar()).getByRole("button", { name: "Accept" })).toBeTruthy();
     expect(blocksInTheStrip()).toHaveLength(2);
   });
 

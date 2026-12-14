@@ -9,6 +9,7 @@ import { openScene } from "./openScene";
 import { previewProps } from "./previewProps";
 import { FURTHER_REPLY } from "./previewProvider";
 import { SCENE_NAMES, sceneNamed, type Scene } from "./scenes";
+import { proposalBar } from "../testing/proposalBar";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -31,8 +32,8 @@ describe("the browser preview", () => {
 
   it("opens the proposal scene with Claude's proposal showing", async () => {
     await showScene("proposal");
-    const card = await screen.findByRole("group", { name: "Proposed change" });
-    expect(within(card).getByRole("button", { name: /Accept/ })).toBeTruthy();
+    await screen.findByRole("group", { name: "Proposed change" });
+    expect(within(proposalBar()).getByRole("button", { name: /Accept/ })).toBeTruthy();
   });
 
   it("opens the thinking scene with Claude still replying", async () => {

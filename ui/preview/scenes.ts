@@ -296,6 +296,30 @@ const PLAYING_LEVELS: LevelView[] = [
   { track: PAD_TRACK, level: 0.03, clipped: false },
 ];
 
+const LENS_ASKED = "Open up the Keys chords in bars 5 to 8.";
+const LENS_SAID = "I spread the Keys chords in bars 5 to 8 into rising arpeggios. Have a listen.";
+const LENS_BARS = { startTick: 4 * BAR, endTick: SONG_BARS * BAR };
+const keysInLensBars = SONG_NOTES.filter((note) => note.trackId === KEYS && note.startTick >= LENS_BARS.startTick);
+const ARPEGGIOS: ProposedNote[] = [57, 60, 64, 69, 53, 57, 60, 65, 55, 59, 62, 67, 52, 56, 59, 64].map((pitch, index) => ({
+  pitch,
+  startTick: LENS_BARS.startTick + index * BEAT,
+  durationTicks: BEAT * 0.9,
+  velocity: 96 - (index % 4) * 6,
+}));
+const writeArpeggios: ToolCall = {
+  id: "preview-lens",
+  name: "write_notes",
+  input: {
+    track: "Keys",
+    start_bar: 5,
+    end_bar: 8,
+    notes: A_NOTE_THE_STAND_IN_REPLACES_WITH_THE_MELODY,
+    variation: "",
+    extend: false,
+    summary: "The chords in bars 5 to 8 spread into rising arpeggios.",
+  },
+};
+
 const SCENES: Record<string, () => Scene> = {
   empty: () => sceneOf("empty", newProject),
   tracks: () => sceneOf("tracks", song(KEYS)),
@@ -306,6 +330,12 @@ const SCENES: Record<string, () => Scene> = {
       scripts: [asks(writeMelody), says(MELODY_SAID)],
       proposal: { range: { startTick: 0, endTick: NEW_PROJECT_BARS * BAR }, removed: [], added: MELODY },
       opening: { type: "ask", question: MELODY_ASKED, shows: MELODY_SAID },
+    }),
+  lens: () =>
+    sceneOf("lens", song(KEYS), {
+      scripts: [asks(writeArpeggios), says(LENS_SAID)],
+      proposal: { range: LENS_BARS, removed: keysInLensBars.map(({ clipId, noteId }) => ({ clipId, noteId })), added: ARPEGGIOS },
+      opening: { type: "ask", question: LENS_ASKED, shows: LENS_SAID },
     }),
   writing: () =>
     sceneOf("writing", newProject, {

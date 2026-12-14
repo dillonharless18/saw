@@ -10,7 +10,7 @@ import {
   type ClosedCard,
 } from "./entries";
 import { chosenInWords, decidedHeadline, kindsInWords, onTracks, openHeadline, plural, tabText, type Headline } from "./cardWords";
-import { AcceptOrReject, HearingSwitch, shortcutsInWords, VariationTabs } from "./proposalAnswers";
+import { AcceptOrReject, HearingSwitch, NotApplied, shortcutsInWords, VariationTabs } from "./proposalAnswers";
 
 export interface ProposalAnswers {
   onAccept(): void;
@@ -31,6 +31,7 @@ interface ProposalCardProps extends ProposalAnswers {
   onBringBack?(): void;
   past?: boolean;
   stillWriting?: boolean;
+  inRoll?: boolean;
 }
 
 const rowInWords = (kinds: readonly KindOfChangeView[], row: TrackRow) =>
@@ -126,14 +127,6 @@ function PickedSummary({ open, kinds, onPick }: { open: ProposalView; kinds: rea
   );
 }
 
-function NotApplied({ reason }: { reason: string }) {
-  return (
-    <p role="alert" className="small">
-      Could not be applied: {reason}
-    </p>
-  );
-}
-
 interface OpenAnswersProps extends ProposalAnswers {
   open: ProposalView;
   stillWriting: boolean;
@@ -193,6 +186,41 @@ function OpenParts({ kinds, open, stillWriting, answers }: { kinds: readonly Kin
   );
 }
 
+export const OPEN_IN_ROLL = "Proposal open in the piano roll";
+
+function InRollParts({ kinds, open, stillWriting, onPick }: { kinds: readonly KindOfChangeView[]; open: ProposalView; stillWriting: boolean; onPick: ProposalAnswers["onPick"] }) {
+  const [folded, setFolded] = useState(true);
+  const detailsId = useId();
+  return (
+    <>
+      <div className="proposal-headline">
+        <Fold headline={{ mark: "", words: OPEN_IN_ROLL }} folded={folded} detailsId={detailsId} onToggle={() => setFolded(!folded)} />
+      </div>
+      <div id={detailsId} className="proposal-details" hidden={folded}>
+        {!folded && (
+          <>
+            <PickedSummary open={open} kinds={kinds} onPick={onPick} />
+            <p className="muted small">{shortcutsInWords(open.variations.length, stillWriting)}</p>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+interface OpenCardProps {
+  kinds: readonly KindOfChangeView[];
+  open: ProposalView;
+  stillWriting: boolean;
+  answers: ProposalAnswers;
+  inRoll: boolean;
+}
+
+function OpenCard({ kinds, open, stillWriting, answers, inRoll }: OpenCardProps) {
+  if (inRoll) return <InRollParts kinds={kinds} open={open} stillWriting={stillWriting} onPick={answers.onPick} />;
+  return <OpenParts kinds={kinds} open={open} stillWriting={stillWriting} answers={answers} />;
+}
+
 function Fold({ headline, folded, detailsId, onToggle }: { headline: Headline; folded: boolean; detailsId: string; onToggle(): void }) {
   return (
     <button type="button" className="proposal-fold" aria-expanded={!folded} aria-controls={detailsId} onClick={onToggle}>
@@ -248,6 +276,7 @@ export function ProposalCard({
   onBringBack = nothing,
   past = false,
   stillWriting = false,
+  inRoll = false,
   ...answers
 }: ProposalCardProps) {
   const state = proposalCardState(open, accepted, closed);
@@ -257,7 +286,7 @@ export function ProposalCard({
   return (
     <div role="group" aria-label="Proposed change" className={`proposal-card is-${state}${open && stillWriting ? " is-writing" : ""}`}>
       {open ? (
-        <OpenParts kinds={kinds} open={open} stillWriting={stillWriting} answers={answers} />
+        <OpenCard kinds={kinds} open={open} stillWriting={stillWriting} answers={answers} inRoll={inRoll} />
       ) : (
         <DecidedParts kinds={kinds} headline={headline} kept={kept} seen={seen} undoable={state === "accepted" && !past} onBringBack={onBringBack} />
       )}

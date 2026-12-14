@@ -37,6 +37,7 @@
   --cycle-region-off: rgb(154 158 168 / 0.1);
   --cycle-bar-off: rgb(154 158 168 / 0.45);
   --clip-gap: rgb(0 0 0 / 0.38);
+  --outside-proposal: rgb(0 0 0 / 0.35);
   --clip-edge-held: var(--accent);
   --scale-marker: #6ea8ff;
   --scale-root-line: rgb(110 168 255 / 0.55);
@@ -80,6 +81,7 @@
   --cycle-region-off: rgb(95 99 109 / 0.08);
   --cycle-bar-off: rgb(95 99 109 / 0.4);
   --clip-gap: rgb(20 22 28 / 0.14);
+  --outside-proposal: rgb(255 255 255 / 0.5);
   --scale-marker: #2463eb;
   --scale-root-line: rgb(36 99 235 / 0.5);
 }
@@ -1127,6 +1129,34 @@ button.track-plugin {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+
+.proposal-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 6px 12px;
+  border-top: 2px solid var(--note-proposed);
+  background: var(--surface-raised);
+}
+
+.proposal-bar.is-writing {
+  border-top-style: dashed;
+}
+
+.proposal-bar-status {
+  font-weight: 600;
+}
+
+.proposal-bar .proposal-actions {
+  margin-left: auto;
+}
+
+.proposal-bar [role="alert"] {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 .song-map {

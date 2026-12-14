@@ -11,6 +11,7 @@ import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/
 import { renderLoaded } from "../testing/renderLoaded";
 import { GUTTER, pinchOver, pressKey, sentOfType, tickANoteIsAddedAt, useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider, type Script } from "../testing/scriptedProvider";
+import { proposalBar } from "../testing/proposalBar";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -198,14 +199,14 @@ describe("moving a clip by dragging its block", () => {
 describe("moving a clip by hand with a proposal open", () => {
   it("asks at the drop, and on Cancel sends nothing and leaves the clip and the proposal as they were", async () => {
     const { bridge, user } = await renderApp(PROPOSES_BAR_1);
-    const card = await openBarOneProposal(user);
+    await openBarOneProposal(user);
 
     await dragTheChorusBy(NOT_QUITE_TWO_BARS_LEFT);
     await answerDiscardPrompt(user, "Cancel");
 
     expect(discardPrompt()).toBeNull();
     expect(sentOfType(bridge, "moveClip")).toEqual([]);
-    expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(proposalBar()).getByRole("button", { name: "Accept" })).toBeTruthy();
     expect(barsOfTheChorus()).toBe("Chorus, bars 5 to 6");
     expect(blocksInTheStrip()).toHaveLength(2);
   });

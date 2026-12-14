@@ -26,7 +26,7 @@ describe("the theme the page picks", () => {
 });
 
 describe("the faint colours of a cycle that is off", () => {
-  it.each(["--cycle-region-off", "--cycle-bar-off"])("%s is defined in the dark theme and the light theme", (token) => {
+  it.each(["--cycle-region-off", "--cycle-bar-off", "--outside-proposal"])("%s is defined in the dark theme and the light theme", (token) => {
     expect(lightAt).toBeGreaterThan(-1);
     expect(defines(dark, token)).toBe(true);
     expect(defines(light, token)).toBe(true);

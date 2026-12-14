@@ -11,6 +11,7 @@ import { clipOverBars, createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { click, GUTTER, onLow, pressKey, project, sentOfType, useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider, type Script } from "../testing/scriptedProvider";
+import { proposalBar } from "../testing/proposalBar";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -162,7 +163,7 @@ describe("copying and pasting a clip with ⌘C and ⌘V", () => {
 describe("pasting a clip with a proposal open", () => {
   it("asks first, and on Cancel sends nothing and leaves the proposal open", async () => {
     const { bridge, user } = await renderApp(PROPOSES_BAR_1);
-    const card = await openBarOneProposal(user);
+    await openBarOneProposal(user);
     await pressBlock("Fill");
     await pressCommand("c");
     await movePlayhead(bridge, startOfBar(5));
@@ -172,7 +173,7 @@ describe("pasting a clip with a proposal open", () => {
 
     expect(discardPrompt()).toBeNull();
     expect(sentOfType(bridge, "duplicateClip")).toEqual([]);
-    expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(proposalBar()).getByRole("button", { name: "Accept" })).toBeTruthy();
     expect(blockNamed("Fill")).toBeTruthy();
   });
 

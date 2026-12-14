@@ -119,6 +119,7 @@ export interface ChatPanelProps {
   onPickVariation(trackId: TrackId | null, index: number): void;
   onPickAudio(): Promise<AudioPicked | null>;
   recording: boolean;
+  proposalInRoll?: boolean;
 }
 
 interface CurrentEntryProps {
@@ -134,9 +135,10 @@ interface CurrentEntryProps {
   lyricsEditing: LyricsEditing;
   onCarryOn: (() => void) | null;
   stillWriting: boolean;
+  inRoll: boolean;
 }
 
-function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBack, answers, settingsCard, lyrics, lyricsEditing, onCarryOn, stillWriting }: CurrentEntryProps) {
+function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBack, answers, settingsCard, lyrics, lyricsEditing, onCarryOn, stillWriting, inRoll }: CurrentEntryProps) {
   const { proposal } = entry;
   return (
     <div data-entry className={`chat-entry from-${entry.from}`}>
@@ -149,6 +151,7 @@ function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBac
           closed={closedCard(proposal.id)}
           onBringBack={() => onBringBack(proposal.id)}
           stillWriting={stillWriting}
+          inRoll={inRoll}
           {...answers}
         />
       )}
@@ -164,11 +167,11 @@ function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBac
   );
 }
 
-function StillOpen({ kinds, proposal, answers }: { kinds: readonly KindOfChangeView[]; proposal: ProposalView; answers: ProposalAnswers }) {
+function StillOpen({ kinds, proposal, answers, inRoll }: { kinds: readonly KindOfChangeView[]; proposal: ProposalView; answers: ProposalAnswers; inRoll: boolean }) {
   return (
     <div data-entry className="chat-entry from-notice">
       This proposal is still open.
-      <ProposalCard kinds={kinds} open={proposal} accepted={undefined} {...answers} />
+      <ProposalCard kinds={kinds} open={proposal} accepted={undefined} inRoll={inRoll} {...answers} />
     </div>
   );
 }
@@ -203,6 +206,7 @@ export function ChatPanel({
   onPickVariation,
   onPickAudio,
   recording,
+  proposalInRoll = false,
 }: ChatPanelProps) {
   const { key, apiKey, keyDraft, keyError, setKeyDraft, saveKey, keepKey, changeKey, askForAnotherKey } = useApiKey(bridge);
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -507,13 +511,14 @@ export function ChatPanel({
             lyricsEditing={lyricsCards.editing}
             onCarryOn={!answering && entry === entries.at(-1) ? carryOn : null}
             stillWriting={answering}
+            inRoll={proposalInRoll}
           />
         ))}
-        {proposal && !pending && hasNoCard(proposal, entries) && <StillOpen kinds={kindsOfChange} proposal={proposal} answers={answers} />}
+        {proposal && !pending && hasNoCard(proposal, entries) && <StillOpen kinds={kindsOfChange} proposal={proposal} answers={answers} inRoll={proposalInRoll} />}
         {pending && (
           <LiveReply text={pending.text}>
             {proposal && writtenButNotCarded(proposal, writtenThisAnswer.current, carded.current) && (
-              <ProposalCard kinds={kindsOfChange} open={proposal} accepted={undefined} stillWriting {...answers} />
+              <ProposalCard kinds={kindsOfChange} open={proposal} accepted={undefined} stillWriting inRoll={proposalInRoll} {...answers} />
             )}
             {settingsCard(appliedThisAnswer.current)}
             <LyricsCards ids={lyricsThisAnswer.current} lyrics={lyrics} />

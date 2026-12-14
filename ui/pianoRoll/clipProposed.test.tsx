@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -13,6 +13,7 @@ import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/
 import { renderLoaded } from "../testing/renderLoaded";
 import { useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider } from "../testing/scriptedProvider";
+import { proposalBar } from "../testing/proposalBar";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -55,7 +56,7 @@ describe("a clip Claude's proposal would make", () => {
     const user = await proposeOverTheGap();
     expect(proposedBlocks()).toHaveLength(1);
 
-    await user.click(within(screen.getByRole("group", { name: "Proposed change" })).getByRole("button", { name: /Reject/ }));
+    await user.click(within(proposalBar()).getByRole("button", { name: /Reject/ }));
 
     await waitFor(() => expect(proposedBlocks()).toEqual([]));
     expect(blocksInTheStrip().map((block) => block.getAttribute("aria-label"))).toEqual(["Verse, bar 1"]);

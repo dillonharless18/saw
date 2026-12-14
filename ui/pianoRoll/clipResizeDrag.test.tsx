@@ -12,6 +12,7 @@ import { renderLoaded } from "../testing/renderLoaded";
 import { GUTTER, pressKey, sentOfType, useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider, type Script } from "../testing/scriptedProvider";
 import { DRAG_START_PX } from "./pointerDrag";
+import { proposalBar } from "../testing/proposalBar";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -238,14 +239,14 @@ describe("the clip end's resize arrow", () => {
 describe("resizing a clip by hand with a proposal open", () => {
   it("asks on letting go, and on Cancel sends nothing and leaves the clip and the proposal as they were", async () => {
     const { bridge, user } = await renderApp(PROPOSES_BAR_1);
-    const card = await openBarOneProposal(user);
+    await openBarOneProposal(user);
 
     await dragTheVersesEndBy(NOT_QUITE_TWO_BARS_LATER);
     await answerDiscardPrompt(user, "Cancel");
 
     expect(discardPrompt()).toBeNull();
     expect(sentOfType(bridge, "resizeClip")).toEqual([]);
-    expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(proposalBar()).getByRole("button", { name: "Accept" })).toBeTruthy();
     expect(barsOfTheVerse()).toBe("Verse, bars 1 to 2");
   });
 
@@ -265,14 +266,14 @@ describe("resizing a clip by hand with a proposal open", () => {
 describe("trimming a clip's start by hand with a proposal open", () => {
   it("asks on letting go, and on Cancel sends nothing and leaves the clip and the proposal as they were", async () => {
     const { bridge, user } = await renderApp(PROPOSES_BAR_1);
-    const card = await openBarOneProposal(user);
+    await openBarOneProposal(user);
 
     await dragTheChorusStartBy(0.7 * PX_PER_BAR);
     await answerDiscardPrompt(user, "Cancel");
 
     expect(discardPrompt()).toBeNull();
     expect(sentOfType(bridge, "resizeClip")).toEqual([]);
-    expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(proposalBar()).getByRole("button", { name: "Accept" })).toBeTruthy();
     expect(barsOfTheChorus()).toBe("Chorus, bars 5 to 6");
   });
 

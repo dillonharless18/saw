@@ -10,6 +10,8 @@ import { renderLoaded } from "../testing/renderLoaded";
 import { click, high, low, onHigh, onLow, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, offeredTool, says, toolNamesOffered, TOOLS_OFFERED_IN_ORDER, turn, type Script } from "../testing/scriptedProvider";
 import { SYSTEM_PROMPT } from "./systemPrompt";
+import { unfold } from "../testing/cardRows";
+import { proposalBar } from "../testing/proposalBar";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -103,7 +105,7 @@ describe("a transform Claude makes", () => {
       role: "toolResults",
       results: [{ callId: "t1", content: "Proposed a transform.", isError: false }],
     });
-    const card = await screen.findByRole("group", { name: "Proposed change" });
+    const card = unfold(await screen.findByRole("group", { name: "Proposed change" }));
     expect(within(card).getByText(/2 notes changed\./)).toBeTruthy();
     expect(card.closest("[data-entry]")?.textContent).toContain("I moved them up a fifth.");
   });
@@ -139,10 +141,10 @@ describe("a transform Claude makes", () => {
     const { bridge, canvas, user } = await renderApp();
     await click(canvas, onLow);
     await ask(user, "up a fifth");
-    const card = await screen.findByRole("group", { name: "Proposed change" });
+    await screen.findByRole("group", { name: "Proposed change" });
     await claudeHasAnswered();
 
-    await user.click(within(card).getByRole("button", { name: "Accept" }));
+    await user.click(within(proposalBar()).getByRole("button", { name: "Accept" }));
 
     expect(bridge.acceptCalls).toEqual([1]);
   });

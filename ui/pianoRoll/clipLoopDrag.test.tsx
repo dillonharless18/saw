@@ -11,6 +11,7 @@ import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/
 import { renderLoaded } from "../testing/renderLoaded";
 import { click, GUTTER, high, low, onLow, pressKey, project as rollProject, sentOfType, useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider, type Script } from "../testing/scriptedProvider";
+import { proposalBar } from "../testing/proposalBar";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -150,14 +151,14 @@ describe("pressing a loop's repeats in the clip strip", () => {
 describe("looping a clip by hand with a proposal open", () => {
   it("asks on letting go, and on Cancel sends nothing and leaves the clip and the proposal as they were", async () => {
     const { bridge, user } = await renderApp(verseUnlooped, PROPOSES_BAR_1);
-    const card = await openBarOneProposal(user);
+    await openBarOneProposal(user);
 
     await dragTheVersesCornerBy(NOT_QUITE_TWO_BARS_LATER);
     await answerDiscardPrompt(user, "Cancel");
 
     expect(discardPrompt()).toBeNull();
     expect(sentOfType(bridge, "loopClip")).toEqual([]);
-    expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(proposalBar()).getByRole("button", { name: "Accept" })).toBeTruthy();
     expect(repeatsOf("Verse")).toBeNull();
   });
 

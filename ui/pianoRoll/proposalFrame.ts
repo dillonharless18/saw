@@ -16,6 +16,23 @@ function spanOfNotes(notes: readonly ProposedNote[]): TickRange {
   };
 }
 
+function barsOfPart(part: ProposalPart): TickRange {
+  if (part.added.length === 0) return part.range;
+  const notes = spanOfNotes(part.added);
+  return { startTick: Math.min(part.range.startTick, notes.startTick), endTick: Math.max(part.range.endTick, notes.endTick) };
+}
+
+const isEmpty = (range: TickRange) => range.endTick <= range.startTick;
+
+export function outsideTheProposal(proposal: ProposalView | null, lengthTicks: number): TickRange[] {
+  const part = showingPart(proposal);
+  if (!part) return [];
+  const bars = barsOfPart(part);
+  const before = { startTick: 0, endTick: bars.startTick };
+  const after = { startTick: bars.endTick, endTick: Math.max(lengthTicks, bars.endTick) };
+  return [before, after].filter((range) => !isEmpty(range));
+}
+
 export function proposalFrame(proposal: ProposalView | null): FrameOnce | null {
   const part = showingPart(proposal);
   if (!proposal || !part) return null;

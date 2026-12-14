@@ -11,6 +11,7 @@ import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/
 import { renderLoaded } from "../testing/renderLoaded";
 import { sentOfType, useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider, type Script } from "../testing/scriptedProvider";
+import { proposalBar } from "../testing/proposalBar";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -132,7 +133,7 @@ describe("moving a clip to another track by hand with a proposal open", () => {
 
     expect(discardPrompt()).toBeNull();
     expect(sentOfType(bridge, "moveClip")).toEqual([]);
-    expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(proposalBar()).getByRole("button", { name: "Accept" })).toBeTruthy();
     expect(blockNamed("Fill")).toBeTruthy();
   });
 
@@ -210,7 +211,7 @@ describe("copying a clip to another track by hand with a proposal open", () => {
 
     expect(discardPrompt()).toBeNull();
     expect(sentOfType(bridge, "duplicateClip")).toEqual([]);
-    expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(proposalBar()).getByRole("button", { name: "Accept" })).toBeTruthy();
   });
 
   it("makes the copy on Discard proposal, and the proposal's card offers Bring back", async () => {

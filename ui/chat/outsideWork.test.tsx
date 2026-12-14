@@ -10,6 +10,7 @@ import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { low, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
+import { proposalBar } from "../testing/proposalBar";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -84,8 +85,8 @@ describe("an outside app's proposal", () => {
     const card = await cursorProposes(bridge);
 
     expect(entryHolding(card).textContent).toContain("From Cursor");
-    expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
-    await user.click(within(card).getByRole("button", { name: "Accept" }));
+    expect(within(proposalBar()).getByRole("button", { name: "Accept" })).toBeTruthy();
+    await user.click(within(proposalBar()).getByRole("button", { name: "Accept" }));
     expect(bridge.acceptCalls).toEqual([1]);
     expect(await within(card).findByText(/Accepted/)).toBeTruthy();
   });
@@ -103,7 +104,7 @@ describe("an outside app's proposal", () => {
   it("brought back by the app shows under From <app>, and the old card reads Brought back below", async () => {
     const { bridge, user } = await renderApp();
     const old = await cursorProposes(bridge);
-    await user.click(within(old).getByRole("button", { name: "Reject" }));
+    await user.click(within(proposalBar()).getByRole("button", { name: "Reject" }));
     await within(old).findByText("Set aside · Rejected");
 
     await act(() => bridge.outsideBringsBack(CURSOR, 1));
@@ -112,7 +113,7 @@ describe("an outside app's proposal", () => {
     const live = proposalCards().at(-1) as HTMLElement;
     expect(live).not.toBe(old);
     expect(entryHolding(live).textContent).toContain("From Cursor");
-    expect(within(live).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(proposalBar()).getByRole("button", { name: "Accept" })).toBeTruthy();
   });
 
   it("scrolls the chat to its card when the user has scrolled up", async () => {
@@ -145,13 +146,13 @@ describe("an outside app's proposal", () => {
     const outside = await cursorProposes(bridge);
 
     expect(entryHolding(outside).textContent).toContain("From Cursor");
-    expect(within(outside).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(proposalBar()).getByRole("button", { name: "Accept" })).toBeTruthy();
     await act(async () => reply.release());
     await screen.findByText("I doubled the rhythm.");
     const [assistants] = proposalCards().filter((card) => card !== outside);
     expect(entryHolding(assistants).textContent).toContain("I doubled the rhythm.");
     expect(within(assistants).getByText("Set aside · Replaced by a newer proposal")).toBeTruthy();
-    expect(within(outside).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(proposalBar()).getByRole("button", { name: "Accept" })).toBeTruthy();
   });
 });
 

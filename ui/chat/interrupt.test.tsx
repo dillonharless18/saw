@@ -171,7 +171,7 @@ describe("stopping a reply that had already done something", () => {
     expect(bridge.rejectCalls).toBe(0);
     const cards = screen.getAllByRole("group", { name: "Proposed change" });
     expect(cards).toHaveLength(1);
-    expect(within(cards[0]).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(cards[0]).getByText("Proposal open in the piano roll")).toBeTruthy();
     expect(cards[0].closest("[data-entry]")?.textContent).toContain("I doubled");
   });
 

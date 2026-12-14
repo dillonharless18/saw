@@ -65,3 +65,11 @@ export function AcceptOrReject({ stillWriting, statusId, onAccept, onReject }: A
     </div>
   );
 }
+
+export function NotApplied({ reason }: { reason: string }) {
+  return (
+    <p role="alert" className="small">
+      Could not be applied: {reason}
+    </p>
+  );
+}

@@ -13,6 +13,7 @@ import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
 import { answerUnsavedPrompt } from "../testing/unsavedPrompt";
+import { proposalBar } from "../testing/proposalBar";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -222,8 +223,8 @@ describe("reopening a project with a saved conversation", () => {
     await screen.findByText("Brought back a proposal from earlier.");
     expect(bridge.bringBackCalls).toEqual([1]);
     expect(card.textContent).toContain("Brought back below");
-    const live = screen.getAllByRole("group", { name: "Proposed change" }).at(-1)!;
-    expect(within(live).getByRole("button", { name: "Accept" })).toBeTruthy();
+    screen.getAllByRole("group", { name: "Proposed change" }).at(-1)!;
+    expect(within(proposalBar()).getByRole("button", { name: "Accept" })).toBeTruthy();
   });
 
   it("sends the first question to Claude without the earlier conversation, and saves it after it", async () => {
@@ -363,9 +364,9 @@ describe("clearing the chat", () => {
     await user.click(clearButton());
     await user.click(within(confirmation()!).getByRole("button", { name: "Clear" }));
 
-    const card = screen.getByRole("group", { name: "Proposed change" });
+    screen.getByRole("group", { name: "Proposed change" });
     await waitFor(() => expect(bridge.chats[SONG]).toEqual([]));
-    await user.click(within(card).getByRole("button", { name: "Accept" }));
+    await user.click(within(proposalBar()).getByRole("button", { name: "Accept" }));
     expect(bridge.acceptCalls).toEqual([1]);
   });
 

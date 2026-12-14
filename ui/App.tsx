@@ -102,6 +102,7 @@ import { repeatsUnderAStart, repeatWords } from "./pianoRoll/clipLoop";
 import { clipNudge, type NudgeWay } from "./pianoRoll/clipMove";
 import { tracksToSendTo } from "./pianoRoll/clipToTrack";
 import type { LaneSetting } from "./automationLane";
+import { ProposalBar } from "./pianoRoll/ProposalBar";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
 import { SongMap } from "./SongMap";
 import { START_TICK, viewFromBarLineBefore, type View } from "./pianoRoll/view";
@@ -1559,6 +1560,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
                 onLanesShown={setLanesShown}
               />
             )}
+            {shown && proposal && (
+              <ProposalBar open={proposal} stillWriting={claudeBusy} onAccept={acceptProposal} onReject={rejectProposal} onHear={hear} onPick={pickVariation} />
+            )}
           </div>
         </div>
         <ChatPanel
@@ -1591,6 +1595,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onHear={hear}
           onPickVariation={pickVariation}
           onPickAudio={pickAudioForClaude}
+          proposalInRoll={Boolean(shown && proposal)}
         />
       </div>
       {creating && !leaving && (

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import { MAX_TOOL_CALLS } from "../model/chat";
 import type { ModelEvent, ToolCall } from "../model/provider";
+import { unfold } from "../testing/cardRows";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
@@ -110,6 +111,7 @@ describe("Accept while Claude is still working", () => {
 
     await send(user, "write the synth");
     await acceptWaits();
+    unfold(screen.getByRole("group", { name: "Proposed change" }));
     expect(screen.queryByText(/Enter accepts/)).toBeNull();
     expect(screen.getByText(/Esc rejects/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Original" }));

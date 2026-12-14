@@ -11,6 +11,7 @@ import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/
 import { renderLoaded } from "../testing/renderLoaded";
 import { GUTTER, pressKey, sentOfType, useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider } from "../testing/scriptedProvider";
+import { proposalBar } from "../testing/proposalBar";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -71,11 +72,11 @@ async function withAProposalOpenShowingVocals() {
   return { bridge, card, user };
 }
 
-const stillOpen = (card: HTMLElement) => within(card).getByRole("button", { name: "Accept" });
+const stillOpen = () => within(proposalBar()).getByRole("button", { name: "Accept" });
 
 describe("an audio clip with a proposal open", () => {
   it("is deleted without asking, and the proposal stays open", async () => {
-    const { bridge, card } = await withAProposalOpenShowingVocals();
+    const { bridge } = await withAProposalOpenShowingVocals();
     await pressBlock("Chorus take");
 
     await pressKey("Delete");
@@ -84,11 +85,11 @@ describe("an audio clip with a proposal open", () => {
     expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: deleted }]);
     expect(discardPrompt()).toBeNull();
     expect(sentOfType(bridge, "deleteClip")).toEqual([deleted]);
-    expect(stillOpen(card)).toBeTruthy();
+    expect(stillOpen()).toBeTruthy();
   });
 
   it("is moved by dragging its block without asking, and the proposal stays open", async () => {
-    const { bridge, card } = await withAProposalOpenShowingVocals();
+    const { bridge } = await withAProposalOpenShowingVocals();
     const twoBarsLeft = IN_THE_CHORUS_TAKE - 2 * PX_PER_BAR;
 
     await pressInTheStrip(blockNamed("Chorus take"), IN_THE_CHORUS_TAKE);
@@ -99,11 +100,11 @@ describe("an audio clip with a proposal open", () => {
     expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: moved }]);
     expect(discardPrompt()).toBeNull();
     expect(sentOfType(bridge, "moveClip")).toEqual([moved]);
-    expect(stillOpen(card)).toBeTruthy();
+    expect(stillOpen()).toBeTruthy();
   });
 
   it("is duplicated with ⌘D without asking, and the proposal stays open", async () => {
-    const { bridge, card } = await withAProposalOpenShowingVocals();
+    const { bridge } = await withAProposalOpenShowingVocals();
     await pressBlock("Chorus take");
 
     await pressKey("d", { metaKey: true });
@@ -112,11 +113,11 @@ describe("an audio clip with a proposal open", () => {
     expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: duplicated }]);
     expect(discardPrompt()).toBeNull();
     expect(sentOfType(bridge, "duplicateClip")).toEqual([duplicated]);
-    expect(stillOpen(card)).toBeTruthy();
+    expect(stillOpen()).toBeTruthy();
   });
 
   it("is split with ⌘T at the playhead without asking, and the proposal stays open", async () => {
-    const { bridge, card } = await withAProposalOpenShowingVocals();
+    const { bridge } = await withAProposalOpenShowingVocals();
     await pressBlock("Chorus take");
     await act(async () => bridge.emitPlayhead(5 * BAR + BAR / 2));
 
@@ -126,11 +127,11 @@ describe("an audio clip with a proposal open", () => {
     expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: split }]);
     expect(discardPrompt()).toBeNull();
     expect(sentOfType(bridge, "splitClip")).toEqual([split]);
-    expect(stillOpen(card)).toBeTruthy();
+    expect(stillOpen()).toBeTruthy();
   });
 
   it("is shortened by dragging its end without asking, and the proposal stays open", async () => {
-    const { bridge, card } = await withAProposalOpenShowingVocals();
+    const { bridge } = await withAProposalOpenShowingVocals();
     const atItsEnd = GUTTER + 6 * PX_PER_BAR - 2;
     const endHandle = within(blockNamed("Chorus take")).getByTitle("Drag to change where it ends.");
 
@@ -140,11 +141,11 @@ describe("an audio clip with a proposal open", () => {
     expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: shortened }]);
     expect(discardPrompt()).toBeNull();
     expect(sentOfType(bridge, "resizeClip")).toEqual([shortened]);
-    expect(stillOpen(card)).toBeTruthy();
+    expect(stillOpen()).toBeTruthy();
   });
 
   it("is looped by dragging its loop corner without asking, and the proposal stays open", async () => {
-    const { bridge, card } = await withAProposalOpenShowingVocals();
+    const { bridge } = await withAProposalOpenShowingVocals();
     const atItsEnd = GUTTER + 6 * PX_PER_BAR - 2;
     const loopCorner = within(blockNamed("Chorus take")).getByTitle("Drag to loop it.");
 
@@ -154,11 +155,11 @@ describe("an audio clip with a proposal open", () => {
     expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: looped }]);
     expect(discardPrompt()).toBeNull();
     expect(sentOfType(bridge, "loopClip")).toEqual([looped]);
-    expect(stillOpen(card)).toBeTruthy();
+    expect(stillOpen()).toBeTruthy();
   });
 
   it("is renamed with a double-click without asking, and the proposal stays open", async () => {
-    const { bridge, card, user } = await withAProposalOpenShowingVocals();
+    const { bridge, user } = await withAProposalOpenShowingVocals();
     await user.dblClick(blockNamed("Chorus take"));
     const box = screen.getByRole("textbox", { name: "Clip name" });
 
@@ -169,7 +170,7 @@ describe("an audio clip with a proposal open", () => {
     await waitFor(() => expect(sentOfType(bridge, "renameClip")).toEqual([renamed]));
     expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: renamed }]);
     expect(discardPrompt()).toBeNull();
-    expect(stillOpen(card)).toBeTruthy();
+    expect(stillOpen()).toBeTruthy();
   });
 });
 
@@ -198,7 +199,7 @@ describe("an audio clip's menu", () => {
 
 describe("an audio clip moved or copied to another audio track with a proposal open", () => {
   it("is moved without asking, and the proposal stays open", async () => {
-    const { bridge, card, user } = await withAProposalOpenShowingVocals();
+    const { bridge, user } = await withAProposalOpenShowingVocals();
     await rightClickTheChorusTake();
 
     await user.click(menuItem("Clip", "Move to track…"));
@@ -208,11 +209,11 @@ describe("an audio clip moved or copied to another audio track with a proposal o
     expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: moved }]);
     expect(discardPrompt()).toBeNull();
     expect(sentOfType(bridge, "moveClip")).toEqual([moved]);
-    expect(stillOpen(card)).toBeTruthy();
+    expect(stillOpen()).toBeTruthy();
   });
 
   it("is copied without asking, and the proposal stays open", async () => {
-    const { bridge, card, user } = await withAProposalOpenShowingVocals();
+    const { bridge, user } = await withAProposalOpenShowingVocals();
     await rightClickTheChorusTake();
 
     await user.click(menuItem("Clip", "Copy to track…"));
@@ -222,6 +223,6 @@ describe("an audio clip moved or copied to another audio track with a proposal o
     expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: copied }]);
     expect(discardPrompt()).toBeNull();
     expect(sentOfType(bridge, "duplicateClip")).toEqual([copied]);
-    expect(stillOpen(card)).toBeTruthy();
+    expect(stillOpen()).toBeTruthy();
   });
 });

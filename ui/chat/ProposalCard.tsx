@@ -3,6 +3,7 @@ import { useId, useState, type ReactNode } from "react";
 import type { Hearing, KindCount, KindOfChangeView, PickRow, ProposalView, SetAsideView, TrackId, TrackRow, VariationView } from "../bridge";
 import {
   keptTracks,
+  kindsChanged,
   NOT_KEPT,
   notesChanged,
   proposalCardState,
@@ -256,12 +257,15 @@ function KeptAnswers({ kept, onBringBack }: { kept: SetAsideView; onBringBack():
   );
 }
 
-const writtenInWords = (accepted: AcceptedCard) => `${plural(accepted.added)} written`;
+function writtenInWords(kinds: readonly KindOfChangeView[], accepted: AcceptedCard): string {
+  const changed = kindsChanged(accepted.tracks ?? []);
+  return changed.length > 0 ? kindsInWords(kinds, changed) : `${plural(accepted.added)} written`;
+}
 
-function AcceptedNote({ accepted, past }: { accepted: AcceptedCard; past: boolean }) {
+function AcceptedNote({ kinds, accepted, past }: { kinds: readonly KindOfChangeView[]; accepted: AcceptedCard; past: boolean }) {
   return (
     <p className="muted small">
-      Accepted{accepted.variation !== null && ` variation “${accepted.variation}”`}: {writtenInWords(accepted)}
+      Accepted{accepted.variation !== null && ` variation “${accepted.variation}”`}: {writtenInWords(kinds, accepted)}
       {!past && " · ⌘Z undoes it"}
     </p>
   );
@@ -306,13 +310,14 @@ function WhatWasProposed({ kinds, open, kept, seen, stillWriting, onBringBack, a
 }
 
 interface WhatBecameOfItProps {
+  kinds: readonly KindOfChangeView[];
   state: ProposalCardState;
   accepted: AcceptedCard | undefined;
   past: boolean;
 }
 
-function WhatBecameOfIt({ state, accepted, past }: WhatBecameOfItProps) {
-  if (state === "accepted" && accepted) return <AcceptedNote accepted={accepted} past={past} />;
+function WhatBecameOfIt({ kinds, state, accepted, past }: WhatBecameOfItProps) {
+  if (state === "accepted" && accepted) return <AcceptedNote kinds={kinds} accepted={accepted} past={past} />;
   if (state === "undone" && accepted) return <UndoneNote standing={accepted.standing} />;
   if (state === "broughtBack") return <p className="muted small">Brought back below</p>;
   if (state === "discarded") return <p className="muted small">Discarded</p>;
@@ -335,7 +340,7 @@ export function ProposalCard({
   return (
     <div role="group" aria-label="Proposed change" className={`proposal-card is-${state}`}>
       <WhatWasProposed kinds={kinds} open={open} kept={kept} seen={seen} stillWriting={stillWriting} onBringBack={onBringBack} answers={answers} />
-      <WhatBecameOfIt state={state} accepted={accepted} past={past} />
+      <WhatBecameOfIt kinds={kinds} state={state} accepted={accepted} past={past} />
     </div>
   );
 }

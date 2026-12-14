@@ -161,6 +161,9 @@ describe("what the step list says Claude did", () => {
   it.each([
     [call("read_region", { start_bar: 1, end_bar: 4 }), "Read bars 1 to 4"],
     [call("write_notes", { track: "Drums", start_bar: 1, end_bar: 16, notes: "" }), "Wrote Drums, bars 1 to 16"],
+    [call("write_notes", { track: "Drums", start_bar: 1, end_bar: 16, notes: "", variation: "" }), "Wrote Drums, bars 1 to 16"],
+    [call("write_notes", { track: "Pluck", start_bar: 89, end_bar: 96, notes: "", variation: "background" }), "Wrote Pluck, bars 89 to 96 (background)"],
+    [call("copy_bars", { track: "Bass", every_track: false, from_start_bar: 1, from_end_bar: 4, to_start_bar: 5, times: 1, variation: "sparse" }), "Copied bars 1 to 4 of Bass to bar 5 (sparse)"],
     [call("transform_notes", { target: "selection" }), "Changed the selected notes"],
     [call("copy_bars", { track: "Bass", every_track: false, from_start_bar: 1, from_end_bar: 4, to_start_bar: 5, times: 1 }), "Copied bars 1 to 4 of Bass to bar 5"],
     [call("copy_bars", { track: "Bass", to_track: "Synth", every_track: false, from_start_bar: 1, from_end_bar: 4, to_start_bar: 1, times: 1 }), "Copied bars 1 to 4 of Bass to Synth at bar 1"],

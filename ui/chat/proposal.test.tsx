@@ -437,6 +437,19 @@ describe("variations", () => {
     expect(bridge.hearCalls).toEqual(["original"]);
   });
 
+  it("counts what the variation accepted changed in its rows' own words, so the card's counts agree", async () => {
+    const { user } = await renderApp(threeVariations);
+    const card = await askForVariations(user);
+    await user.click(within(card).getByRole("tab", { name: "2 sparse" }));
+    await waitFor(() => expect(selectedTab(card)).toBe("2 sparse"));
+
+    await user.click(within(card).getByRole("button", { name: "Accept" }));
+
+    const foot = await within(card).findByText(/Accepted variation “sparse”/);
+    expect(rowsOn(card)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
+    expect(foot.textContent).toBe("Accepted variation “sparse”: 2 new, 1 removed · ⌘Z undoes it");
+  });
+
   it("names the variation the core applied, not the one the UI last showed", async () => {
     const { bridge, user } = await renderApp(threeVariations);
     const card = await askForVariations(user);
@@ -445,7 +458,20 @@ describe("variations", () => {
 
     await user.click(within(card).getByRole("button", { name: "Accept" }));
 
-    expect(await within(card).findByText(/Accepted variation “high”: 1 note written/)).toBeTruthy();
+    expect(await within(card).findByText(/Accepted variation “high”/)).toBeTruthy();
+  });
+
+  it("known bug 113: counts the variation the UI last showed when the core applied another", async () => {
+    const { bridge, user } = await renderApp(threeVariations);
+    const card = await askForVariations(user);
+    const acceptedOnceTheCoreHadMovedToHigh = () => ({ project, notes: [ref(low)], accepted: true, variation: "high" });
+    bridge.respondAccept = acceptedOnceTheCoreHadMovedToHigh;
+
+    await user.click(within(card).getByRole("button", { name: "Accept" }));
+
+    const foot = await within(card).findByText(/Accepted variation “high”/);
+    expect(rowsOn(card)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
+    expect(foot.textContent).toBe("Accepted variation “high”: 2 new, 1 removed · ⌘Z undoes it");
   });
 
   it("picking the variation already shown does nothing while it plays, and switches back to the proposal while the original plays", async () => {

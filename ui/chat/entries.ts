@@ -1,4 +1,4 @@
-import type { OutsideWork, PastProposal, PastSettingsChange, PickRow, ProposalView, SavedChatEntry, SetAsideView, TrackId, TrackRow, WhySetAside } from "../bridge";
+import type { KindCount, OutsideWork, PastProposal, PastSettingsChange, PickRow, ProposalView, SavedChatEntry, SetAsideView, TrackId, TrackRow, WhySetAside } from "../bridge";
 
 export type Speaker = SavedChatEntry["from"];
 
@@ -208,6 +208,13 @@ export const isPickedAlready = (open: ProposalView, trackId: TrackId | null, ind
   trackId === null ? open.pickedForAll === index : open.tracks.some((row) => row.trackId === trackId && row.picked === index);
 
 export const notesChanged = (tracks: readonly TrackRow[]): number => tracks.reduce((sum, row) => sum + row.notes, 0);
+
+const withCount = (totals: readonly KindCount[], { kind, notes }: KindCount): KindCount[] =>
+  totals.some((total) => total.kind === kind)
+    ? totals.map((total) => (total.kind === kind ? { kind, notes: total.notes + notes } : total))
+    : [...totals, { kind, notes }];
+
+export const kindsChanged = (tracks: readonly TrackRow[]): KindCount[] => tracks.flatMap((row) => row.kinds).reduce(withCount, []);
 
 export type RowsSeen = ReadonlyMap<number, readonly TrackRow[]>;
 

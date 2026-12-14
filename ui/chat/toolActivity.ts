@@ -51,6 +51,8 @@ const barRange = (input: ToolInput) => bars(input.start_bar, input.end_bar);
 
 const timesOver = (input: ToolInput) => (input.times === 1 ? "" : `, ${input.times} times`);
 
+const inVariation = (input: ToolInput) => (typeof input.variation === "string" && input.variation !== "" ? ` (${input.variation})` : "");
+
 const withArticle = (word: string) => `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
 
 function copiedFrom(input: ToolInput): string {
@@ -128,10 +130,11 @@ const LYRICS_LIST_USES: Record<string, Describe> = {
 
 const ACTIVITY: Record<ChatToolName, Describe> = {
   read_region: (input) => step(READING, barRange(input)),
-  write_notes: (input) => step(WRITING, `${input.track}, ${barRange(input)}`),
+  write_notes: (input) => step(WRITING, `${input.track}, ${barRange(input)}${inVariation(input)}`),
   transform_notes: (input) =>
     input.target === "selection" ? step(CHANGING, "the selected notes") : step(CHANGING, `${input.track}, ${barRange(input)}`),
-  copy_bars: (input) => step(COPYING, input.source === "selection" ? selectionCopied(input) : `${copiedFrom(input)} bar ${input.to_start_bar}${timesOver(input)}`),
+  copy_bars: (input) =>
+    step(COPYING, `${input.source === "selection" ? selectionCopied(input) : `${copiedFrom(input)} bar ${input.to_start_bar}${timesOver(input)}`}${inVariation(input)}`),
   set_project: () => step(CHANGING, "the project"),
   change_track: byOperation(TRACK_CHANGES, THE_TRACKS),
   change_clip: byOperation(CLIP_CHANGES, THE_CLIPS),

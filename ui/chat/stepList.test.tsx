@@ -125,6 +125,30 @@ describe("the step list saved with the chat", () => {
     expect(stepsIn(list)).toEqual(["Read bars 1 to 4", "Wrote Synth, bars 1 to 4"]);
     expect(list.closest("[data-entry]")?.textContent).toContain("Two notes.");
   });
+
+  it("keeps an old step's words, saved before a write's step named its variation", async () => {
+    const before = "Wrote Pluck, bars 89 to 96";
+    await renderApp([], (b) => {
+      b.savedAs = SONG;
+      b.chats[SONG] = [
+        { from: "user", text: "two takes" },
+        { from: "claude", text: "Two takes.", steps: [before, before] },
+      ];
+    });
+
+    await screen.findByText("Two takes.");
+    expect(stepsIn(stepLists()[0])).toEqual([before, before]);
+  });
+});
+
+describe("the steps of a proposal with variations", () => {
+  it("name each write's variation", async () => {
+    const take = (id: string, variation: string): ToolCall => ({ ...writes(id, 1), input: { ...(writes(id, 1).input as object), variation } });
+    const { user } = await renderApp([asks(take("w1", "busy"), take("w2", "background")), says("Two takes.")]);
+    await askClaude(user, "two takes", "Two takes.");
+
+    expect(stepsIn(stepLists()[0])).toEqual(["Wrote Synth, bars 1 to 4 (busy)", "Wrote Synth, bars 1 to 4 (background)"]);
+  });
 });
 
 const copies: ToolCall = {

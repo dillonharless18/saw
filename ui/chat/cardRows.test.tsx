@@ -127,11 +127,23 @@ describe("a proposal card's rows", () => {
     expect(kindsInWords(KINDS_OF_CHANGE, [{ kind: "sideways", notes: 2 }, { kind: "new", notes: 1 }])).toBe("2 sideways, 1 new");
   });
 
+  it("counts the variation kept, totalled over its tracks, not the notes written", () => {
+    const sparse: TrackRow[] = [
+      { name: "Pluck", notes: 65, kinds: [{ kind: "new", notes: 40 }, { kind: "removed", notes: 25 }], summary: "" },
+      { name: "Bass", notes: 3, kinds: [{ kind: "removed", notes: 2 }, { kind: "moved", notes: 1 }], summary: "" },
+    ];
+    const card = shown({ accepted: { variation: "background", added: 40, standing: "latest", tracks: sparse } });
+
+    expect(header(card)).toBe("Proposed change: 68 notes changed, on 2 tracks.");
+    expect(rows(card)).toEqual(["Pluck: 65 notes · 40 new, 25 removed", "Bass: 3 notes · 2 removed, 1 moved"]);
+    expect(card.textContent).toContain("Accepted variation “background”: 40 new, 27 removed, 1 moved · ⌘Z undoes it");
+  });
+
   it("keeps its rows once accepted, and once that is undone", () => {
     const acceptedCard = shown({ accepted: accepted("latest", BUSY) });
     expect(header(acceptedCard)).toBe("Proposed change: 6 notes changed, on 2 tracks.");
     expect(rows(acceptedCard)).toEqual(BUSY_ROWS);
-    expect(acceptedCard.textContent).toContain("Accepted: 6 notes written");
+    expect(acceptedCard.textContent).toContain("Accepted: 3 moved, 2 harder, 2 on another pad");
     cleanup();
 
     const undoneCard = shown({ accepted: accepted("gone", BUSY) });

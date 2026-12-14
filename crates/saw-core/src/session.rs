@@ -2159,7 +2159,7 @@ impl Session {
 
     fn adding_track(&self, name: Option<&str>, word: &str) -> Result<CardedStep, TrackChangeError> {
         let kind = kind_called(word)?;
-        let name = name.map_or_else(|| self.project.next_track_name(kind.track_name()), |name| track_name(name.trim()));
+        let name = name.map_or_else(|| self.project.name_for_added_track(kind), |name| track_name(name.trim()));
         let card = format!("Added the track {} ({})", quoted_name(&name), kind_on_a_card(kind));
         Ok(CardedStep {
             command: Command::AddTrack { name, kind },

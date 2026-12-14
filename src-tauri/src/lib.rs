@@ -1275,7 +1275,7 @@ fn add_track(state: tauri::State<'_, AppState>, sound: String) -> Result<EditRes
 }
 
 fn track_added(project: &Project, kind: TrackKind) -> Command {
-    let name = project.next_track_name(kind.track_name());
+    let name = project.name_for_added_track(kind);
     Command::AddTrack { name, kind }
 }
 

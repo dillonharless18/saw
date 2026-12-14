@@ -777,6 +777,10 @@ impl Project {
         self.next_free_track_name(kind, "")
     }
 
+    pub fn name_for_added_track(&self, kind: TrackKind) -> String {
+        self.next_track_name(kind.track_name())
+    }
+
     pub fn next_copy_name(&self, of: &str) -> String {
         self.next_free_track_name(original_of_copy(of), COPY_SUFFIX)
     }

@@ -33,6 +33,8 @@ import {
   windowTitle,
 } from "./appView";
 import { BarsField } from "./BarsField";
+import { keepDroppedFilesFromOpening } from "./chat/fileDrops";
+import { BROWSER_DRAWING, readPicture, type PictureDrawing } from "./chat/readPicture";
 import { messageOf, withFailureWords } from "./errors";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { KeyPicker } from "./KeyPicker";
@@ -208,6 +210,7 @@ const ADD_REFUSALS = [NOT_DUPLICATED, NOT_PASTED];
 export interface AppProps {
   bridge: Bridge;
   createProvider?: (apiKey: string) => ModelProvider;
+  pictureDrawing?: PictureDrawing;
 }
 
 const claudeProvider = (apiKey: string) => createClaudeProvider({ apiKey });
@@ -382,7 +385,9 @@ function ProjectFields({
   );
 }
 
-export default function App({ bridge, createProvider = claudeProvider }: AppProps) {
+export default function App({ bridge, createProvider = claudeProvider, pictureDrawing = BROWSER_DRAWING }: AppProps) {
+  const readPictureHere = useCallback((file: File) => readPicture(file, pictureDrawing), [pictureDrawing]);
+  useEffect(() => keepDroppedFilesFromOpening(window), []);
   const chatInput = useRef<HTMLTextAreaElement | HTMLInputElement>(null);
   const chat = useRef<ChatHandle>(null);
   const [transport, setTransport] = useState<TransportView>(STOPPED);
@@ -1856,6 +1861,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           sounds={soundsOf(whole)}
           kindsOfChange={kindsOf(whole)}
           createProvider={createProvider}
+          readPicture={readPictureHere}
           scales={scales}
           inputRef={chatInput}
           proposal={proposal}

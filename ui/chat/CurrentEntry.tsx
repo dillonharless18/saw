@@ -7,6 +7,7 @@ import { LyricsCards, type LyricsEditing } from "./LyricsCardView";
 import { ProposalCard, type ProposalAnswers } from "./ProposalCard";
 import { QuestionCards } from "./QuestionCardView";
 import { SaidText, SentParts } from "./QuoteParts";
+import { SentPictures } from "./PictureParts";
 
 interface CurrentEntryProps {
   kinds: readonly KindOfChangeView[];
@@ -28,6 +29,7 @@ export function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onB
   const { proposal } = entry;
   return (
     <div data-entry className={`chat-entry from-${entry.from}`}>
+      <SentPictures pictures={entry.pictures} />
       {entry.parts ? <SentParts parts={entry.parts} /> : <SaidText from={entry.from} text={entry.text} />}
       {proposal && (
         <ProposalCard

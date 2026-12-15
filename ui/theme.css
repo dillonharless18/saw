@@ -2744,6 +2744,66 @@ button.sound-window-default {
   line-height: 1.4;
 }
 
+.chat-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.chat-picture {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+  background: none;
+}
+
+.chat-picture img {
+  display: block;
+  max-width: 96px;
+  max-height: 72px;
+  object-fit: contain;
+}
+
+button.chat-picture {
+  cursor: zoom-in;
+}
+
+.chat-picture .chat-picture-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  padding: 0 5px;
+  line-height: 1.3;
+}
+
+.chat-picture-large {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 70%);
+  cursor: zoom-out;
+}
+
+.chat-picture-large img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.chat-picture-large .chat-picture-remove {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
 .chat-reply-to {
   z-index: 20;
   padding: 2px 10px;

@@ -25,7 +25,7 @@ import { messageOf } from "../errors";
 import { wordsOf, wordsSummary } from "../model/lyrics";
 import type { Checked } from "../model/toolRequests";
 import { ask, whenStopped, type ChatEvent } from "../model/chat";
-import type { ModelMessage, ModelProvider } from "../model/provider";
+import type { ModelMessage, ModelProvider, Picture } from "../model/provider";
 import { claudeTools } from "../model/tools";
 import {
   acceptedCardOf,
@@ -71,6 +71,8 @@ import { useQuestionCards } from "./useQuestionCards";
 import { CurrentEntry, StillOpen } from "./CurrentEntry";
 import { forModel, hasSomethingToSend, NOTHING_QUOTED, partsShown, sentParts, shownText, withoutPart, withQuote, type MessagePart } from "./quotes";
 import { QuotedAboveTheBox, ReplyButton } from "./QuoteParts";
+import { PicturesAboveTheBox } from "./PictureParts";
+import type { ReadPicture } from "./readPicture";
 import { quoteInSelection, type Offered } from "./quoteSelection";
 import { useDictation } from "./useDictation";
 import { useLyricsCards } from "./useLyricsCards";
@@ -82,6 +84,7 @@ import { withSteps } from "./stepList";
 import { useSavedConversation, type ConversationSaved } from "./savedConversation";
 import { SYSTEM_PROMPT, withContext } from "./systemPrompt";
 import { useApiKey } from "./useApiKey";
+import { NO_PICTURES, withoutPicture } from "./pictures";
 
 export type { AcceptedProposal } from "./entries";
 
@@ -106,6 +109,7 @@ export interface ChatPanelProps {
   inView: string | null;
   onView(change: ViewChange): Promise<ViewChanged>;
   createProvider(apiKey: string): ModelProvider;
+  readPicture: ReadPicture;
   scales: readonly ScaleInfo[];
   sounds: readonly SoundView[];
   kindsOfChange: readonly KindOfChangeView[];
@@ -140,6 +144,7 @@ export function ChatPanel({
   inView,
   onView,
   createProvider,
+  readPicture,
   scales,
   sounds,
   kindsOfChange,
@@ -174,6 +179,8 @@ export function ChatPanel({
   const [pending, setPending] = useState<Pending | null>(null);
   const [draft, setDraft] = useState("");
   const [quoted, setQuoted] = useState<readonly MessagePart[]>(NOTHING_QUOTED);
+  const [pictures, setPictures] = useState<readonly Picture[]>(NO_PICTURES);
+  const [pictureNotice, setPictureNotice] = useState<string | null>(null);
   const [offered, setOffered] = useState<Offered | null>(null);
   const dictation = useDictation({ bridge, draft, setDraft, inputRef });
   const questionCards = useQuestionCards();
@@ -300,7 +307,7 @@ export function ChatPanel({
 
   const { newBelow, jumpToNewest } = useFollowNewest(listRef, [entries, pending, earlier]);
 
-  function add(from: Entry["from"], text: string, { offersCarryOn = false, steps, parts }: Pick<Said, "offersCarryOn" | "steps"> & Pick<Entry, "parts"> = {}) {
+  function add(from: Entry["from"], text: string, { offersCarryOn = false, steps, parts, pictures }: Pick<Said, "offersCarryOn" | "steps"> & Pick<Entry, "parts" | "pictures"> = {}) {
     const id = nextId.current++;
     const unclaimed = {
       written: writtenThisAnswer.current,
@@ -314,7 +321,7 @@ export function ChatPanel({
     lyricsThisAnswer.current = left.lyrics;
     questionCards.leave(left.questions);
     if (cards.proposal) carded.current.add(cards.proposal.id);
-    setEntries((all) => [...all, { id, from, text, ...cards, offersCarryOn, steps, parts }]);
+    setEntries((all) => [...all, { id, from, text, ...cards, offersCarryOn, steps, parts, pictures }]);
   }
 
   function addCarded(text: string, proposal: ProposalLink) {
@@ -355,15 +362,28 @@ export function ChatPanel({
 
   function send() {
     const question = sentParts(quoted, draft);
-    if (question.length === 0 || !provider) return;
+    const shown = pictures;
+    if ((question.length === 0 && shown.length === 0) || !provider) return;
     dictation.stop();
     setDraft("");
     setQuoted(NOTHING_QUOTED);
-    if (!questionCards.answerWithMessage(shownText(question))) startReply(question, provider, false);
+    setPictures(NO_PICTURES);
+    setPictureNotice(null);
+    if (shown.length === 0 && questionCards.answerWithMessage(shownText(question))) return;
+    startReply(question, shown, provider, false);
   }
 
   function carryOn() {
-    if (provider) startReply(sentParts(NOTHING_QUOTED, CARRY_ON), provider, true);
+    if (provider) startReply(sentParts(NOTHING_QUOTED, CARRY_ON), NO_PICTURES, provider, true);
+  }
+
+  async function addFiles(files: readonly File[]) {
+    setPictureNotice(null);
+    const reads = await Promise.all(files.map(readPicture));
+    const read = reads.flatMap((one) => ("picture" in one ? [one.picture] : []));
+    const refused = reads.flatMap((one) => ("refused" in one ? [one.refused] : []));
+    if (read.length > 0) setPictures((now) => [...now, ...read]);
+    if (refused.length > 0) setPictureNotice(refused.join(" "));
   }
 
   function offerReply() {
@@ -390,7 +410,7 @@ export function ChatPanel({
     inputRef.current?.focus();
   }
 
-  function startReply(question: readonly MessagePart[], provider: ModelProvider, carriesOn: boolean) {
+  function startReply(question: readonly MessagePart[], pictures: readonly Picture[], provider: ModelProvider, carriesOn: boolean) {
     setConfirmingClear(false);
     jumpToNewest();
     const before = inFlight.current;
@@ -401,7 +421,7 @@ export function ChatPanel({
     const reply: Reply = {
       stop: () => stopper.abort(),
       settled: afterStoppedReply.then(() =>
-        answer(question, provider, stopper.signal, () => inFlight.current === reply, carriesOn),
+        answer(question, pictures, provider, stopper.signal, () => inFlight.current === reply, carriesOn),
       ),
     };
     inFlight.current = reply;
@@ -409,6 +429,7 @@ export function ChatPanel({
 
   async function answer(
     question: readonly MessagePart[],
+    pictures: readonly Picture[],
     provider: ModelProvider,
     signal: AbortSignal,
     stillLatest: () => boolean,
@@ -419,7 +440,7 @@ export function ChatPanel({
     lyricsThisAnswer.current = [];
     questionCards.leave([]);
     selectedAsked.current = selected;
-    add("user", shownText(question), { parts: partsShown(question) });
+    add("user", shownText(question), { parts: partsShown(question), pictures: pictures.length > 0 ? pictures : undefined });
     replySoFar.current = NOTHING_YET;
     setPending(NOTHING_YET);
     try {
@@ -427,7 +448,7 @@ export function ChatPanel({
       const told = await bridge.chatContext(selectedAsked.current, showing);
       const context = questionContext({ told, grid: gridLabel(grid), inView, earlierOnScreen: earlierOnScreenNow.current, lyrics: lyricsCards.cards() });
       const setup = { provider, tools, system: SYSTEM_PROMPT };
-      const result = await ask(setup, modelHistory.current, withContext(context, forModel(question)), onEvent, signal);
+      const result = await ask(setup, modelHistory.current, { text: withContext(context, forModel(question)), pictures }, onEvent, signal);
       modelHistory.current = result.history;
       const { text, steps } = replySoFar.current;
       for (const said of withSteps(outcomeSaid(result.outcome, text), steps)) add(said.from, said.text, said);
@@ -565,6 +586,9 @@ export function ChatPanel({
           answering={answering}
           answersAQuestion={questionCards.waiting}
           quoted={<QuotedAboveTheBox parts={quoted} onRemove={(place) => setQuoted(withoutPart(quoted, place))} />}
+          pictures={<PicturesAboveTheBox pictures={pictures} onRemove={(place) => setPictures(withoutPicture(pictures, place))} />}
+          pictureNotice={pictureNotice}
+          onFiles={(files) => void addFiles(files)}
           onDraft={(typed) => {
             dictation.stop();
             setDraft(typed);
@@ -572,7 +596,7 @@ export function ChatPanel({
           onKeyDown={(event) => {
             const action = draftKey(
               { key: event.key, shiftKey: event.shiftKey, repeat: event.repeat, composing: event.nativeEvent.isComposing },
-              { typed: hasSomethingToSend(quoted, draft), proposalOpen: proposal !== null, answering, dictating: dictation.listening },
+              { typed: hasSomethingToSend(quoted, draft) || pictures.length > 0, proposalOpen: proposal !== null, answering, dictating: dictation.listening },
             );
             if (keepsEnterOutOfTheBox(action)) event.preventDefault();
             runDraftKey[action](event.currentTarget);

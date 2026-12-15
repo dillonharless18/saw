@@ -32,8 +32,23 @@ export interface ModelTurn {
   raw: ProviderRecordSentBackAsItIs;
 }
 
+export const PICTURE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
+
+export type PictureType = (typeof PICTURE_TYPES)[number];
+
+export interface Picture {
+  mediaType: PictureType;
+  data: string;
+}
+
+export interface UserMessage {
+  role: "user";
+  text: string;
+  pictures?: readonly Picture[];
+}
+
 export type ModelMessage =
-  | { role: "user"; text: string }
+  | UserMessage
   | { role: "assistant"; turn: ModelTurn }
   | { role: "toolResults"; results: ToolResult[] };
 

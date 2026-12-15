@@ -1970,7 +1970,7 @@ const CHAT_KIND: FileKind = FileKind {
     format: "saw-chat",
     newest_version: CHAT_VERSION,
     older_versions_pad_maps: &PADS_BEFORE_GENERAL_MIDI_UP_TO_VERSION_2,
-    largest_bytes: 16 * MIB,
+    largest_bytes: 64 * MIB,
     refusal_when_not_this_format: || damaged("the chat file is not a SAW chat file"),
 };
 
@@ -1996,12 +1996,21 @@ pub struct ChatEntry {
     pub app: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lyrics: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<ChatPicture>,
 }
 
 impl ChatEntry {
     pub fn said(from: Speaker, text: &str) -> Self {
-        Self { from, text: text.to_string(), proposal: None, settings: Vec::new(), steps: Vec::new(), app: None, lyrics: Vec::new() }
+        Self { from, text: text.to_string(), proposal: None, settings: Vec::new(), steps: Vec::new(), app: None, lyrics: Vec::new(), pictures: Vec::new() }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatPicture {
+    pub media_type: String,
+    pub data: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2090,6 +2099,8 @@ struct ChatEntryFile {
     app: Option<String>,
     #[serde(default)]
     lyrics: EntryLyricsFile,
+    #[serde(default)]
+    pictures: Vec<ChatPicture>,
 }
 
 fn lyrics_lifted_from_entries(entries: Vec<ChatEntryFile>, mut lyrics: Vec<LyricsCard>, made: u64) -> (Vec<ChatEntry>, Vec<LyricsCard>) {
@@ -2109,7 +2120,7 @@ fn lyrics_lifted_from_entries(entries: Vec<ChatEntryFile>, mut lyrics: Vec<Lyric
                     })
                     .collect(),
             };
-            ChatEntry { from: file.from, text: file.text, proposal: file.proposal, settings: file.settings, steps: file.steps, app: file.app, lyrics: ids }
+            ChatEntry { from: file.from, text: file.text, proposal: file.proposal, settings: file.settings, steps: file.steps, app: file.app, lyrics: ids, pictures: file.pictures }
         })
         .collect();
     (entries, lyrics)

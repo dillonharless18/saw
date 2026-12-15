@@ -59,6 +59,26 @@ async function run(events: AsyncIterable<ModelEvent>) {
 const QUESTION = [{ role: "user" as const, text: "what is in bar 1?" }];
 
 describe("what the Claude adapter sends", () => {
+  it("sends a message's pictures as base64 images before its words", async () => {
+    const { provider, sent } = replaying(TEXT_REPLY);
+    const pictures = [
+      { mediaType: "image/png" as const, data: "iVBORw0KGgo=" },
+      { mediaType: "image/jpeg" as const, data: "/9j/4AAQ" },
+    ];
+    await run(provider.streamTurn(request([{ role: "user", text: "what plugin is this?", pictures }])));
+
+    expect(sent[0].body.messages).toEqual([
+      {
+        role: "user",
+        content: [
+          { type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" } },
+          { type: "image", source: { type: "base64", media_type: "image/jpeg", data: "/9j/4AAQ" } },
+          { type: "text", text: "what plugin is this?" },
+        ],
+      },
+    ]);
+  });
+
   it("asks the current model with adaptive thinking, streaming, strict tools and refusal fallbacks", async () => {
     const { provider, sent } = replaying(TEXT_REPLY);
     await run(provider.streamTurn(request(QUESTION)));

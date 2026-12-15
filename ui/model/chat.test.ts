@@ -32,6 +32,16 @@ function collect() {
 }
 
 describe("asking the model a question", () => {
+  it("sends the pictures of a question with its words", async () => {
+    const provider = createScriptedProvider(says("A compressor."));
+    const pictures = [{ mediaType: "image/png" as const, data: "iVBORw0KGgo=" }];
+
+    const result = await ask({ provider, tools: [], system: SYSTEM }, [], { text: "what plugin is this?", pictures }, () => {});
+
+    expect(provider.requests[0].messages).toEqual([{ role: "user", text: "what plugin is this?", pictures }]);
+    expect(result.history[0]).toEqual({ role: "user", text: "what plugin is this?", pictures });
+  });
+
   it("streams the reply and returns it with the grown conversation", async () => {
     const provider = createScriptedProvider(says("Two ", "notes."));
     const { events, onEvent } = collect();

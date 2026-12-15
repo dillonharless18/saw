@@ -106,6 +106,9 @@ interface DraftBoxProps {
   answering: boolean;
   answersAQuestion: boolean;
   quoted: ReactNode;
+  pictures: ReactNode;
+  pictureNotice: string | null;
+  onFiles(files: readonly File[]): void;
   onDraft(value: string): void;
   onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void;
   onStop(): void;
@@ -137,10 +140,23 @@ function DictateButton({ listening, recording, onDictate }: DictateButtonProps) 
   );
 }
 
-export function DraftBox({ inputRef, placeholder, draft, answering, answersAQuestion, quoted, onDraft, onKeyDown, onStop, dictation }: DraftBoxProps) {
+const carriesFiles = (data: DataTransfer | null): data is DataTransfer => (data?.types ?? []).includes("Files");
+
+export function DraftBox({ inputRef, placeholder, draft, answering, answersAQuestion, quoted, pictures, pictureNotice, onFiles, onDraft, onKeyDown, onStop, dictation }: DraftBoxProps) {
   return (
-    <div className="chat-form">
+    <div
+      className="chat-form"
+      onDragOver={(event) => {
+        if (carriesFiles(event.dataTransfer)) event.preventDefault();
+      }}
+      onDrop={(event) => {
+        if (!carriesFiles(event.dataTransfer)) return;
+        event.preventDefault();
+        onFiles([...event.dataTransfer.files]);
+      }}
+    >
       {quoted}
+      {pictures}
       <textarea
         ref={inputRef}
         aria-label="Ask Claude"
@@ -149,7 +165,18 @@ export function DraftBox({ inputRef, placeholder, draft, answering, answersAQues
         value={draft}
         onChange={(event) => onDraft(event.target.value)}
         onKeyDown={onKeyDown}
+        onPaste={(event) => {
+          const files = [...event.clipboardData.files];
+          if (files.length === 0) return;
+          event.preventDefault();
+          onFiles(files);
+        }}
       />
+      {pictureNotice && (
+        <p role="alert" className="small">
+          {pictureNotice}
+        </p>
+      )}
       {dictation.notice && (
         <p role="alert" className="small">
           {dictation.notice}

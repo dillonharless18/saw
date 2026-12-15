@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { Picture } from "./model/provider";
 import type { ClickSound } from "./settings/click";
 import type { TrackHeadPart, TrackHeads } from "./trackHeads";
 import type { TrackMenuChoice, TrackMenuLook } from "./trackMenuBar";
@@ -348,6 +349,7 @@ export interface SavedChatEntry {
   steps?: string[];
   app?: string;
   lyrics?: number[];
+  pictures?: Picture[];
 }
 
 export interface LyricsSection {

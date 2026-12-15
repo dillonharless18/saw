@@ -778,7 +778,7 @@ mod chat {
     use std::time::{Duration, SystemTime};
 
     use common::QUARTER;
-    use saw_core::storage::{ChatEntry, Lyrics, LyricsCard, LyricsSection, LyricsVersion, PastKindOfChange, PastProposal, PastSettingsChange, PastTrackChange, Speaker};
+    use saw_core::storage::{ChatEntry, ChatPicture, Lyrics, LyricsCard, LyricsSection, LyricsVersion, PastKindOfChange, PastProposal, PastSettingsChange, PastTrackChange, Speaker};
     use saw_core::{SetAside, Transform, TransformTarget};
 
     fn kind(kind: &str, notes: u32) -> PastKindOfChange {
@@ -890,6 +890,36 @@ mod chat {
 
         assert!(fs::read_to_string(folder.join("chat.json")).unwrap().contains("\"Wrote Drums, bars 1 to 16\""));
         assert_eq!(common::open_chat_beside_no_drums(&folder).unwrap().entries, conversation);
+    }
+
+    fn a_question_with_pictures() -> ChatEntry {
+        let pictures = vec![
+            ChatPicture { media_type: "image/png".to_string(), data: "iVBORw0KGgo=".to_string() },
+            ChatPicture { media_type: "image/jpeg".to_string(), data: "/9j/4AAQ".to_string() },
+        ];
+        ChatEntry { pictures, ..says(Speaker::User, "what plugin is this?") }
+    }
+
+    #[test]
+    fn a_messages_pictures_are_saved_with_it_and_come_back() {
+        let folder = song_folder("chat-pictures");
+        let mut conversation = conversation_with_every_kind_of_entry_and_card();
+        conversation.push(a_question_with_pictures());
+
+        common::save_chat(&folder, &conversation, &[]).unwrap();
+
+        let text = fs::read_to_string(folder.join("chat.json")).unwrap();
+        assert!(text.contains("\"mediaType\": \"image/png\""), "{text}");
+        assert_eq!(common::open_chat_beside_no_drums(&folder).unwrap().entries, conversation);
+    }
+
+    #[test]
+    fn a_message_without_pictures_saves_no_pictures_field() {
+        let folder = song_folder("chat-no-pictures");
+
+        common::save_chat(&folder, &[says(Speaker::User, "hello")], &[]).unwrap();
+
+        assert!(!fs::read_to_string(folder.join("chat.json")).unwrap().contains("pictures"));
     }
 
     fn an_outside_apps_entry() -> ChatEntry {
@@ -1500,14 +1530,14 @@ fn a_project_or_chat_file_larger_than_saw_reads_is_refused_before_it_is_read() {
     storage::save(&folder, &busy_project()).unwrap();
     let sparse = |file: &str, bytes: u64| fs::File::create(folder.join(file)).unwrap().set_len(bytes).unwrap();
     sparse("project.json", (64 << 20) + 1);
-    sparse("chat.json", (16 << 20) + 1);
+    sparse("chat.json", (64 << 20) + 1);
     assert_eq!(
         storage::open(&folder).unwrap_err().to_string(),
         "it could not be read: the project file is larger than the 64 MiB SAW reads"
     );
     assert_eq!(
         common::open_chat_beside_no_drums(&folder).unwrap_err().to_string(),
-        "it could not be read: the chat file is larger than the 16 MiB SAW reads"
+        "it could not be read: the chat file is larger than the 64 MiB SAW reads"
     );
 }
 
@@ -1516,7 +1546,7 @@ fn a_chat_too_large_to_read_again_is_not_saved_and_the_saved_one_is_kept() {
     let folder = song_folder("chat-too-large-to-save");
     common::save_chat(&folder, &[], &[]).unwrap();
     let kept = fs::read(folder.join("chat.json")).unwrap();
-    let long = says(storage::Speaker::User, &"a".repeat(16 << 20));
+    let long = says(storage::Speaker::User, &"a".repeat(64 << 20));
 
     let error = common::save_chat(&folder, &[long], &[]).unwrap_err();
 
@@ -1680,16 +1710,16 @@ fn a_project_file_that_would_save_larger_than_saw_reads_is_refused_when_opened()
 #[test]
 fn a_chat_file_that_would_save_larger_than_saw_reads_is_refused_when_opened() {
     let folder = song_folder("chat-opens-so-saves");
-    let mut entries = vec![says(storage::Speaker::User, &"a".repeat(29 << 19))];
+    let mut entries = vec![says(storage::Speaker::User, &"a".repeat((64 << 20) - (3 << 19)))];
     entries.extend((0..40_000).map(|_| says(storage::Speaker::User, "")));
     let compact = serde_json::to_string(&json!({ "format": "saw-chat", "version": 1, "entries": entries })).unwrap();
-    assert!(compact.len() < 16 << 20);
+    assert!(compact.len() < 64 << 20);
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("chat.json"), &compact).unwrap();
 
     let refused = common::open_chat_beside_no_drums(&folder).err().map(|e| e.to_string());
 
-    assert_eq!(refused.as_deref(), Some("it could not be read: the chat file, saved again, would be larger than the 16 MiB SAW reads"));
+    assert_eq!(refused.as_deref(), Some("it could not be read: the chat file, saved again, would be larger than the 64 MiB SAW reads"));
 }
 
 fn with_a_bass_track() -> (Project, TrackId) {

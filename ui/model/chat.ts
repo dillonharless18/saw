@@ -1,5 +1,5 @@
 import { messageOf } from "../errors";
-import type { ModelEvent, ModelMessage, ModelProvider, ModelRequest, ModelTurn, ToolCall, ToolResult, ToolSpec } from "./provider";
+import type { ModelEvent, ModelMessage, ModelProvider, ModelRequest, ModelTurn, Picture, ToolCall, ToolResult, ToolSpec, UserMessage } from "./provider";
 import { cutOffNote, workDoneIn, type WorkDone } from "./workDone";
 
 export interface Tool {
@@ -28,6 +28,15 @@ export type Outcome =
   | { status: "refused" }
   | { status: "gaveUp"; work: WorkDone }
   | { status: "stopped"; text: string };
+
+export type Question = string | { text: string; pictures: readonly Picture[] };
+
+const NO_PICTURES: readonly Picture[] = [];
+
+export function userMessageOf(question: Question): UserMessage {
+  const { text, pictures } = typeof question === "string" ? { text: question, pictures: NO_PICTURES } : question;
+  return pictures.length > 0 ? { role: "user", text, pictures } : { role: "user", text };
+}
 
 export const MAX_TOOL_CALLS = 40;
 
@@ -180,11 +189,11 @@ async function streamOneTurn(
 export async function ask(
   setup: ChatSetup,
   history: readonly ModelMessage[],
-  question: string,
+  question: Question,
   onEvent: (event: ChatEvent) => void,
   signal?: AbortSignal,
 ): Promise<Exchange> {
-  const messages: ModelMessage[] = [...history, { role: "user", text: question }];
+  const messages: ModelMessage[] = [...history, userMessageOf(question)];
   let calls = 0;
   while (roomForAnotherRound(calls)) {
     if (isStopped(signal)) return stoppedExchange(messages, "");

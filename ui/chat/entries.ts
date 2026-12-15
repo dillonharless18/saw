@@ -1,4 +1,5 @@
 import type { KindCount, OutsideWork, PastProposal, PastSettingsChange, PickRow, ProposalView, SavedChatEntry, SetAsideView, TrackId, TrackRow, WhySetAside } from "../bridge";
+import type { Picture } from "../model/provider";
 import { answersSaved, type QuestionCard } from "../model/questions";
 import type { MessagePart } from "./quotes";
 
@@ -43,6 +44,7 @@ export interface Entry extends Cards {
   steps?: readonly string[];
   app?: string;
   parts?: readonly MessagePart[];
+  pictures?: readonly Picture[];
 }
 
 export interface UnclaimedCards {
@@ -83,6 +85,7 @@ export function savedEntry(entry: Entry, accepted: readonly AcceptedProposal[], 
   if (steps.length > 0) saved.steps = steps;
   if (entry.app !== undefined) saved.app = entry.app;
   if (entry.lyrics) saved.lyrics = [...entry.lyrics];
+  if (entry.pictures) saved.pictures = [...entry.pictures];
   return saved;
 }
 

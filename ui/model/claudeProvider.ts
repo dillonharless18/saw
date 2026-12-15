@@ -9,9 +9,11 @@ import {
   type ModelProvider,
   type ModelRequest,
   type ModelTurn,
+  type Picture,
   type StopReason,
   type ToolResult,
   type ToolSpec,
+  type UserMessage,
 } from "./provider";
 
 type BetaMessage = Anthropic.Beta.BetaMessage;
@@ -37,10 +39,18 @@ const toolResultBlock = (result: ToolResult): Anthropic.Beta.BetaToolResultBlock
   is_error: result.isError,
 });
 
+const imageBlock = (picture: Picture): Anthropic.Beta.BetaImageBlockParam => ({
+  type: "image",
+  source: { type: "base64", media_type: picture.mediaType, data: picture.data },
+});
+
+const userContent = ({ text, pictures = [] }: UserMessage): Anthropic.Beta.BetaMessageContentParam =>
+  pictures.length === 0 ? text : [...pictures.map(imageBlock), { type: "text", text }];
+
 function toParam(message: ModelMessage): BetaMessageParam {
   switch (message.role) {
     case "user":
-      return { role: "user", content: message.text };
+      return { role: "user", content: userContent(message) };
     case "assistant":
       return { role: "assistant", content: contentAsItArrived(message.turn) };
     case "toolResults":

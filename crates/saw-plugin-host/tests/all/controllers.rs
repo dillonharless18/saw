@@ -32,7 +32,7 @@ fn the_controller_the_fake_listens_to_is_found_with_the_value_that_changed_it_an
     assert_eq!(
         changed(&tried),
         [&ControllerTried { controller: CHANNEL_VOLUME, changed_at: Some(0), moved: vec!["Level".to_string()] }],
-        "127 is where the fake's level already is, so 0 is tried next"
+        "127 is where the fake's level already is, so 0 is tried next; its read-only meter moves too but is not a control SAW may set"
     );
 }
 
@@ -73,7 +73,7 @@ fn the_controller_report_lists_each_controller_that_changed_the_saved_state_and_
     assert!(text.contains("Sent CC 1 to 119 one at a time"), "{text}");
     assert!(text.contains("Controllers that changed its saved state: 2 of 4\n"), "{text}");
     assert!(text.contains("  CC 1 at 127: moved Mod Wheel, Vibrato\n"), "{text}");
-    assert!(text.contains("  CC 74 at 0: moved no listed control\n"), "{text}");
+    assert!(text.contains("  CC 74 at 0: moved no settable control\n"), "{text}");
     assert!(text.contains("Controllers that changed nothing: 2\n"), "{text}");
 }
 

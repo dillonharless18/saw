@@ -42,7 +42,7 @@ fn changes_by_itself(plugin: &mut dyn Probed, from: &[u8], settle: Settle) -> Re
 fn moved_by(before: &[Parameter], after: &[Parameter]) -> Vec<String> {
     after
         .iter()
-        .filter(|now| before.iter().any(|was| was.id == now.id && was.value != now.value))
+        .filter(|now| now.writable && before.iter().any(|was| was.id == now.id && was.value != now.value))
         .map(|now| now.name.clone())
         .collect()
 }
@@ -67,7 +67,7 @@ pub fn probe_controllers(plugin: &mut dyn Probed, from: &[u8], controllers: Rang
 }
 
 fn changed_line(tried: &ControllerTried, value: u8) -> String {
-    let moved = if tried.moved.is_empty() { "no listed control".to_string() } else { tried.moved.join(", ") };
+    let moved = if tried.moved.is_empty() { "no settable control".to_string() } else { tried.moved.join(", ") };
     format!("  CC {} at {value}: moved {moved}\n", tried.controller)
 }
 

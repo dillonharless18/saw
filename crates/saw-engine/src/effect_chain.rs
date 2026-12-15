@@ -1,5 +1,5 @@
 use crate::cycle::Cycle;
-use crate::effect::Effect;
+use crate::effect::{Effect, HeardLater};
 use crate::instrument::MOST_FRAMES_A_BLOCK;
 use crate::sources::Sources;
 use crate::stereo::Stereo;
@@ -19,40 +19,29 @@ const OFF: f32 = 0.0;
 
 struct Switched {
     effect: Box<dyn Effect>,
-    late: Vec<Stereo>,
-    next_late: usize,
+    as_late: HeardLater,
     on: bool,
-    heard: f32,
+    through_it: f32,
 }
 
 impl Switched {
     fn new(effect: Box<dyn Effect>, on: bool) -> Switched {
-        let late = vec![Stereo::SILENCE; effect.latency_frames() as usize];
-        Switched { effect, late, next_late: 0, on, heard: if on { ON } else { OFF } }
-    }
-
-    fn as_late_as_the_effect(&mut self, dry: &mut [Stereo]) {
-        if self.late.is_empty() {
-            return;
-        }
-        for frame in dry {
-            *frame = std::mem::replace(&mut self.late[self.next_late], *frame);
-            self.next_late = (self.next_late + 1) % self.late.len();
-        }
+        let as_late = HeardLater::by(effect.latency_frames() as usize);
+        Switched { effect, as_late, on, through_it: if on { ON } else { OFF } }
     }
 
     fn work(&mut self, run: &mut [Stereo], dry: &mut [Stereo], fade_step: f32) {
         dry.copy_from_slice(run);
-        self.as_late_as_the_effect(dry);
+        self.as_late.process(dry);
         let target = if self.on { ON } else { OFF };
-        match (self.heard, target) {
+        match (self.through_it, target) {
             (ON, ON) => self.effect.process(run),
             (OFF, OFF) => run.copy_from_slice(dry),
             _ => {
                 self.effect.process(run);
                 for (worked, dry) in run.iter_mut().zip(dry.iter()) {
-                    self.heard = faded_towards(self.heard, target, fade_step);
-                    *worked = *worked * self.heard + *dry * (ON - self.heard);
+                    self.through_it = faded_towards(self.through_it, target, fade_step);
+                    *worked = *worked * self.through_it + *dry * (ON - self.through_it);
                 }
             }
         }
@@ -142,7 +131,7 @@ fn latency_of(effects: &[Box<dyn Effect>]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::effect::{HeardLater, ScaledAndRaised};
+    use crate::effect::ScaledAndRaised;
     use crate::gains::Gains;
 
     const TRACK: u32 = 3;

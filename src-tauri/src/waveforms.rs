@@ -4,7 +4,7 @@ use saw_core::{ClipOnTimeline, MissingAudio, Project};
 use saw_engine::{AudioId, FilePeaks, Peak, audio_files, audio_window};
 use serde::Serialize;
 
-use crate::{AppState, lock};
+use crate::{AppState, lock, lock_session};
 
 const WHOLE_NUMBERS_A_PAGE_COUNTS_EXACTLY: u64 = (1 << 53) - 1;
 const FULL_SCALE_LEVEL: f32 = 127.0;
@@ -69,7 +69,7 @@ pub(crate) fn audio_peaks(state: tauri::State<'_, AppState>, file_key: u64) -> R
 }
 
 pub(crate) fn peaks_for(state: &AppState, key: u64) -> Result<Option<PeaksView>, String> {
-    let file = audio_files(lock(&state.session, "session")?.project()).into_iter().find(|file| file_key(file) == key).map(str::to_string);
+    let file = audio_files(lock_session(&state.session)?.project()).into_iter().find(|file| file_key(file) == key).map(str::to_string);
     let Some(file) = file else { return Ok(None) };
     let pool = lock(&state.audio, "audio")?.clone();
     Ok(pool.peaks(&AudioId::new(file)).map(PeaksView::of))

@@ -4,7 +4,7 @@ use saw_plugin_host::{Found, Parameter};
 
 use crate::plugin_helpers::{PlaceRead, PluginHelpers};
 use crate::plugin_scan::name_of;
-use crate::{AppState, lock};
+use crate::{AppState, lock, lock_session};
 
 pub fn control_for_the_core(control: &Parameter) -> PluginControl {
     PluginControl {
@@ -43,7 +43,7 @@ pub fn told_unless_known(session: &mut Session, controls: PluginControls) {
 
 pub(crate) fn controls_followed(state: &AppState, found: &[Found]) -> Result<(), String> {
     let read = lock(&state.plugins, "plugins")?.controls_known();
-    told_unless_known(&mut *lock(&state.session, "session")?, controls_for_the_core(read, found));
+    told_unless_known(&mut *lock_session(&state.session)?, controls_for_the_core(read, found));
     Ok(())
 }
 
@@ -57,7 +57,7 @@ pub fn controls_set_through(helpers: &mut PluginHelpers, to_set: &ControlsToSet)
 
 #[tauri::command]
 pub(crate) fn plugin_controls(state: tauri::State<'_, AppState>, track: String, place: u32, words: String) -> Result<String, String> {
-    let session = lock(&state.session, "session")?;
+    let session = lock_session(&state.session)?;
     session.plugin_controls(&PluginControlsAsked { track, place, words }).map_err(|refused| refused.to_string())
 }
 

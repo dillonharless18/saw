@@ -4,7 +4,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::dictation::{Dictated, DictationAnswer, hints_for};
 use crate::reporter::REPORT_INTERVAL;
-use crate::{AppState, lock};
+use crate::{AppState, lock, lock_session};
 
 const DICTATION_HEARD_EVENT: &str = "dictation-heard";
 const DICTATION_ENDED_EVENT: &str = "dictation-ended";
@@ -25,7 +25,7 @@ fn a_take_is_underway(state: &AppState) -> Result<bool, String> {
 }
 
 pub(crate) fn begin_dictation(state: &AppState) -> Result<DictationAnswer, String> {
-    let hints = hints_for(lock(&state.session, "session")?.project());
+    let hints = hints_for(lock_session(&state.session)?.project());
     let recording = a_take_is_underway(state)?;
     let answer = lock(&state.dictation, "dictation")?.start(recording, &hints)?;
     if answer == DictationAnswer::Listening && a_take_is_underway(state)? {

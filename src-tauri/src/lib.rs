@@ -138,6 +138,10 @@ fn lock<'a, T>(mutex: &'a Mutex<T>, name: &str) -> Result<MutexGuard<'a, T>, Str
     mutex.lock().map_err(|_| format!("{name} lock poisoned"))
 }
 
+fn lock_session(session: &Mutex<Session>) -> Result<MutexGuard<'_, Session>, String> {
+    lock(session, "session")
+}
+
 #[tauri::command]
 fn toggle_playback(state: tauri::State<'_, AppState>) -> Result<(), String> {
     let answer = lock(&state.engine, "engine").and_then(|mut engine| what_the_toggle_answers(engine.toggle()));
@@ -156,7 +160,7 @@ fn what_the_toggle_answers(sent: Sent) -> Result<(), String> {
 
 #[tauri::command]
 fn seek(state: tauri::State<'_, AppState>, tick: u64) -> Result<(), String> {
-    let frame = lock(&state.session, "session")?
+    let frame = lock_session(&state.session)?
         .project()
         .frame_at_tick(tick, state.sample_rate);
     lock(&state.engine, "engine")?.seek(frame);
@@ -165,7 +169,7 @@ fn seek(state: tauri::State<'_, AppState>, tick: u64) -> Result<(), String> {
 
 #[tauri::command]
 fn get_project(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
-    Ok(ProjectView::of(&*lock(&state.session, "session")?))
+    Ok(ProjectView::of(&*lock_session(&state.session)?))
 }
 
 fn with_the_switch_of(old: &Session, mut new: Session) -> Session {
@@ -176,7 +180,7 @@ fn with_the_switch_of(old: &Session, mut new: Session) -> Session {
 
 fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBuf>, audio: AudioPool) -> Result<ProjectView, String> {
     let (view, starts) = {
-        let mut session = lock(&state.session, "session")?;
+        let mut session = lock_session(&state.session)?;
         let mut where_saved = lock(&state.where_saved, "where saved")?;
         let mut plugins = lock(&state.plugins, "plugins")?;
         lock(&state.engine, "engine")?.stop();
@@ -214,7 +218,7 @@ fn new_project(state: tauri::State<'_, AppState>, time_signature: TimeSignatureD
 }
 
 fn made_new(state: &AppState, project: Project) -> Result<ProjectView, String> {
-    let project = layouts::with_the_layout_of(&*lock(&state.session, "session")?, project);
+    let project = layouts::with_the_layout_of(&*lock_session(&state.session)?, project);
     replace_session(state, Session::new(project), None, AudioPool::new(state.sample_rate))
 }
 
@@ -293,7 +297,7 @@ fn change(
     state: &AppState,
     change: impl FnOnce(&mut Session) -> Result<Vec<NoteRef>, CommandError>,
 ) -> Result<EditResult, String> {
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     let outcome = change(&mut session);
     let session = play_session(state, session)?;
     EditResult::after(&session, outcome)
@@ -303,7 +307,7 @@ fn change_with_the_windows_settled(
     state: &AppState,
     change: impl FnOnce(&mut Session) -> Result<Vec<NoteRef>, CommandError>,
 ) -> Result<EditResult, String> {
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     plugin_helpers::the_windows_settled_into(&mut session, &mut *lock(&state.plugins, "plugins")?);
     let outcome = change(&mut session);
     let session = play_session(state, session)?;
@@ -378,7 +382,7 @@ fn set_track_setting(
 }
 
 fn track_setting_set(state: &AppState, track: TrackId, setting: TrackSetting) -> Result<ProjectView, String> {
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     session.set_track_setting(track, setting).map_err(|e| e.to_string())?;
     let session = play_session(state, session)?;
     Ok(ProjectView::of(&session))
@@ -440,7 +444,7 @@ fn drag_ended(session: &mut Session) -> ProjectView {
 
 #[tauri::command]
 fn drag_setting(state: tauri::State<'_, AppState>, setting: LiveSettingDto) -> Result<ProjectView, String> {
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     let view = dragged(&mut session, setting);
     drop(play_session(&state, session)?);
     view
@@ -448,7 +452,7 @@ fn drag_setting(state: tauri::State<'_, AppState>, setting: LiveSettingDto) -> R
 
 #[tauri::command]
 fn end_drag(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     let view = drag_ended(&mut session);
     drop(play_session(&state, session)?);
     Ok(view)
@@ -460,21 +464,21 @@ fn set_others_shown(app: AppHandle, state: tauri::State<'_, AppState>, shown: bo
 }
 
 fn others_shown_set(state: &AppState, shown: bool) -> Result<ProjectView, String> {
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     session.set_others_shown(shown);
     Ok(ProjectView::of(&session))
 }
 
 #[tauri::command]
 fn set_record_input(state: tauri::State<'_, AppState>, input: RecordInput) -> Result<ProjectView, String> {
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     session.set_record_input(input);
     Ok(ProjectView::of(&session))
 }
 
 #[tauri::command]
 fn set_key_snap(state: tauri::State<'_, AppState>, on: bool) -> Result<ProjectView, String> {
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     session.set_key_snap(on);
     Ok(ProjectView::of(&session))
 }
@@ -485,7 +489,7 @@ fn set_metronome(state: tauri::State<'_, AppState>, on: bool) -> Result<ProjectV
 }
 
 fn metronome_set(state: &AppState, metronome: Metronome) -> Result<ProjectView, String> {
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     session.set_metronome(metronome);
     lock(&state.engine, "engine")?.metronome(metronome);
     Ok(ProjectView::of(&session))
@@ -502,7 +506,7 @@ fn set_record_snap(state: tauri::State<'_, AppState>, on: bool) -> Result<Projec
 }
 
 fn record_snap_set(state: &AppState, on: bool) -> Result<ProjectView, String> {
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     session.set_record_snap(on);
     Ok(ProjectView::of(&session))
 }
@@ -513,7 +517,7 @@ fn set_clips_shown(app: AppHandle, state: tauri::State<'_, AppState>, shown: boo
 }
 
 fn clips_shown_set(state: &AppState, shown: bool) -> Result<ProjectView, String> {
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     session.set_clips_shown(shown);
     Ok(ProjectView::of(&session))
 }
@@ -524,7 +528,7 @@ fn set_sound_menus(app: AppHandle, state: tauri::State<'_, AppState>, shown: boo
 }
 
 fn sound_menus_set(state: &AppState, shown: bool) -> Result<ProjectView, String> {
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     session.set_sound_menus(shown);
     Ok(ProjectView::of(&session))
 }
@@ -536,7 +540,7 @@ fn set_grid(state: tauri::State<'_, AppState>, ticks: u64) -> Result<ProjectView
 
 fn grid_set(state: &AppState, ticks: u64) -> Result<ProjectView, String> {
     let grid = Grid::of_ticks(ticks).ok_or_else(|| format!("{ticks} ticks is not a Grid step"))?;
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     session.set_grid(grid);
     Ok(ProjectView::of(&session))
 }
@@ -555,7 +559,7 @@ fn grid_step_sent(state: &AppState) -> Option<u64> {
 }
 
 fn count_in_set(state: &AppState, count_in: CountInSwitch) -> Result<ProjectView, String> {
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     session.set_count_in(count_in);
     Ok(ProjectView::of(&session))
 }
@@ -616,7 +620,7 @@ fn hand_step(project: &Project, picks: &importing::AudioPicks, step: HandStepDto
 
 #[tauri::command]
 fn would_set_aside(state: tauri::State<'_, AppState>, step: HandStepDto) -> Result<bool, String> {
-    let session = lock(&state.session, "session")?;
+    let session = lock_session(&state.session)?;
     let step = hand_step(session.project(), &*lock(&state.audio_picks, "audio picks")?, step)?;
     Ok(session.would_set_aside(&step))
 }

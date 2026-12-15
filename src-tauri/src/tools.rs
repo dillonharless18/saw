@@ -13,7 +13,7 @@ use crate::humming::{BeatboxLanded, HitsCounted, Listens};
 use crate::plugin_controls::controls_set_through;
 use crate::plugin_helpers::{PluginHelpers, the_windows_settled_into};
 use crate::while_recording::{claude_waits, claude_waits_unless};
-use crate::{AppState, EditResult, HearingDto, importing, NoteRefDto, PickRowView, ProjectView, change, lock, play_session, refs, rows_of, track_of};
+use crate::{AppState, EditResult, HearingDto, importing, NoteRefDto, PickRowView, ProjectView, change, lock, lock_session, play_session, refs, rows_of, track_of};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -102,7 +102,7 @@ pub(crate) fn set_project(state: tauri::State<'_, AppState>, settings: SettingsA
 fn project_set(state: &AppState, settings: SettingsAsked) -> Result<SettingsResult, String> {
     claude_waits_unless(settings.is_only_mix(), state)?;
     let settings = settings.as_settings()?;
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     let change = session.set_project(settings).map_err(|e| e.to_string())?;
     let session = play_session(state, session)?;
     let summary = settings_summary(&change, settings.key);
@@ -298,7 +298,7 @@ fn notes_transform_asked(state: &AppState, request: NotesTransformDto) -> Result
         summary,
     } = request;
     let chosen = NotesChosen::asked(notes, track, (start_bar, end_bar), pitches)?;
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     let summary = notes_transformed(&mut session, &chosen, Transform::from(transform), &summary)?;
     let session = play_session(state, session)?;
     Ok(WriteResult::of(summary, &session))
@@ -345,7 +345,7 @@ fn words_put_asked(state: &AppState, request: WordsPutDto) -> Result<WriteResult
     claude_waits(state)?;
     let WordsPutDto { notes, track, start_bar, end_bar, words, summary } = request;
     let chosen = NotesChosen::asked(notes, track, (start_bar, end_bar), None)?;
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     let summary = words_put(&mut session, &chosen, &words, &summary)?;
     let session = play_session(state, session)?;
     Ok(WriteResult::of(summary, &session))
@@ -392,7 +392,7 @@ pub(crate) fn change_track(state: tauri::State<'_, AppState>, change: TrackChang
 fn track_change_asked(state: &AppState, change: TrackChangeAsked) -> Result<SettingsResult, String> {
     claude_waits_unless(change.is_only_mix(), state)?;
     let found = lock(&state.scan, "plugin scan")?.for_the_core();
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     if settles_the_windows_first(&change) {
         the_windows_settled_into(&mut session, &mut *lock(&state.plugins, "plugins")?);
     }
@@ -425,7 +425,7 @@ pub(crate) fn change_clip(state: tauri::State<'_, AppState>, change: ClipChangeA
 fn clip_change_asked(state: &AppState, change: ClipChangeAsked) -> Result<SettingsResult, String> {
     claude_waits(state)?;
     let picked = audio_picked_for(state, &change)?;
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     let (summary, made) = clip_changed(&mut session, change.as_change().with_audio(picked.as_ref()))?;
     let session = play_session(state, session)?;
     Ok(SettingsResult::of(summary, made, &session))
@@ -559,7 +559,7 @@ pub(crate) fn copy_bars(state: tauri::State<'_, AppState>, copy: BarsCopyDto) ->
 
 fn copy_asked(state: &AppState, copy: BarsCopyDto) -> Result<WriteResult, String> {
     claude_waits(state)?;
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     let summary = bars_copied(&mut session, &copy)?;
     let session = play_session(state, session)?;
     Ok(WriteResult::of(summary, &session))
@@ -607,7 +607,7 @@ pub(crate) fn copy_notes(state: tauri::State<'_, AppState>, copy: NotesCopyDto) 
 
 fn notes_copy_asked(state: &AppState, copy: NotesCopyDto) -> Result<WriteResult, String> {
     claude_waits(state)?;
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     let summary = notes_copied(&mut session, copy)?;
     let session = play_session(state, session)?;
     Ok(WriteResult::of(summary, &session))
@@ -715,7 +715,7 @@ pub(crate) fn write_notes(state: tauri::State<'_, AppState>, write: NotesWriteDt
 
 fn write_asked(state: &AppState, write: NotesWriteDto) -> Result<WriteResult, String> {
     claude_waits(state)?;
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     let summary = notes_written(&mut session, &write)?;
     let session = play_session(state, session)?;
     Ok(WriteResult::of(summary, &session))
@@ -775,7 +775,7 @@ pub(crate) fn accept_proposal(state: tauri::State<'_, AppState>, id: u32) -> Res
 fn proposal_accepted(state: &AppState, id: u32) -> Result<AcceptResult, String> {
     #[cfg(debug_assertions)]
     refused_for_a_hand_check(
-        &mut *lock(&state.session, "session")?,
+        &mut *lock_session(&state.session)?,
         id,
         std::env::var_os(REFUSE_ONE_ACCEPT).is_some(),
         &ONE_ACCEPT_REFUSED,
@@ -799,7 +799,7 @@ fn proposal_accepted(state: &AppState, id: u32) -> Result<AcceptResult, String> 
 
 #[tauri::command]
 pub(crate) fn reject_proposal(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     session.reject();
     let session = play_session(&state, session)?;
     Ok(ProjectView::of(&session))
@@ -826,7 +826,7 @@ pub(crate) fn claude_may_change(state: tauri::State<'_, AppState>) -> Result<(),
 }
 
 fn brought_back(state: &AppState, id: u32) -> Result<WriteResult, BringBackRefused> {
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     let brought = session.bring_back(id).map_err(|refusal| BringBackRefused::of(&refusal))?;
     let summary = brought_back_summary(&brought, session.proposal());
     let session = play_session(state, session)?;
@@ -863,13 +863,13 @@ impl From<String> for BringBackRefused {
 
 #[tauri::command]
 pub(crate) fn list_set_aside(state: tauri::State<'_, AppState>) -> Result<String, String> {
-    let session = lock(&state.session, "session")?;
+    let session = lock_session(&state.session)?;
     Ok(session.set_aside_in_words(SystemTime::now()))
 }
 
 #[tauri::command]
 pub(crate) fn pick_variation(state: tauri::State<'_, AppState>, id: u32, track: Option<u32>, index: usize) -> Result<ProjectView, String> {
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     session.pick_variation(id, track.map(TrackId), index);
     let session = play_session(&state, session)?;
     Ok(ProjectView::of(&session))
@@ -877,7 +877,7 @@ pub(crate) fn pick_variation(state: tauri::State<'_, AppState>, id: u32, track: 
 
 #[tauri::command]
 pub(crate) fn pick_variation_named(state: tauri::State<'_, AppState>, track: String, variation: String) -> Result<WriteResult, String> {
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     let picked = session.pick_variation_named(&track, &variation).map_err(|e| e.to_string())?;
     let summary = picked_summary(&picked, session.proposal());
     let session = play_session(&state, session)?;
@@ -890,7 +890,7 @@ fn picked_summary(picked: &Picked, open: Option<&Proposal>) -> String {
 
 #[tauri::command]
 pub(crate) fn set_hearing(state: tauri::State<'_, AppState>, hearing: HearingDto) -> Result<ProjectView, String> {
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     session.hear(hearing.into());
     let session = play_session(&state, session)?;
     Ok(ProjectView::of(&session))
@@ -903,7 +903,7 @@ pub(crate) fn tool_request(tool: String, fields: serde_json::Value, said: String
 
 #[tauri::command]
 pub(crate) fn read_region(state: tauri::State<'_, AppState>, start_bar: u32, end_bar: u32) -> Result<String, String> {
-    let session = lock(&state.session, "session")?;
+    let session = lock_session(&state.session)?;
     session
         .project()
         .read_region_with(start_bar, end_bar, session.audio_missing())
@@ -932,7 +932,7 @@ pub(crate) fn chat_context(state: tauri::State<'_, AppState>, selected: Selected
 pub(crate) fn context_asked(state: &AppState, selected: SelectedDto, showing: Option<u32>) -> Result<String, String> {
     let click = lock(&state.engine, "engine")?.click_sound().unless_as_built_in_words();
     let plugins = lock(&state.scan, "plugin scan")?.for_the_core().in_words();
-    let session = lock(&state.session, "session")?;
+    let session = lock_session(&state.session)?;
     let recording = state.keys.recording();
     let voice = lock(&state.voice, "voice")?;
     let taking = recording_in_words(&session, recording, voice.listens());
@@ -973,7 +973,7 @@ fn clip_id_at(session: &Session, track: TrackId, tick: u64) -> Result<u32, Strin
 
 #[tauri::command]
 pub(crate) fn clip_at(state: tauri::State<'_, AppState>, track_id: u32, tick: u64) -> Result<u32, String> {
-    let session = lock(&state.session, "session")?;
+    let session = lock_session(&state.session)?;
     clip_id_at(&session, TrackId(track_id), tick)
 }
 
@@ -998,7 +998,7 @@ fn note_ids_starting_in(session: &Session, track: TrackId, span: BarsAndBeats, p
 
 #[tauri::command]
 pub(crate) fn notes_starting_in(state: tauri::State<'_, AppState>, track_id: u32, span: BarsAndBeatsDto, pitches: String) -> Result<Vec<NoteRefDto>, String> {
-    let session = lock(&state.session, "session")?;
+    let session = lock_session(&state.session)?;
     note_ids_starting_in(&session, TrackId(track_id), span.into(), &pitches)
 }
 
@@ -1012,7 +1012,7 @@ fn refs_for_the_page(found: Result<Vec<NoteRef>, impl ToString>) -> Result<Vec<N
 
 #[tauri::command]
 pub(crate) fn notes_named(state: tauri::State<'_, AppState>, track_id: u32, lines: String) -> Result<Vec<NoteRefDto>, String> {
-    let session = lock(&state.session, "session")?;
+    let session = lock_session(&state.session)?;
     note_ids_named(&session, TrackId(track_id), &lines)
 }
 
@@ -1022,7 +1022,7 @@ fn selection_words(session: &Session, notes: Vec<NoteRefDto>) -> String {
 
 #[tauri::command]
 pub(crate) fn selection_in_words(state: tauri::State<'_, AppState>, notes: Vec<NoteRefDto>) -> Result<String, String> {
-    let session = lock(&state.session, "session")?;
+    let session = lock_session(&state.session)?;
     Ok(selection_words(&session, notes))
 }
 
@@ -2421,13 +2421,13 @@ mod tests {
 
         fn recording_on(session: Session) -> AppState {
             let (state, _processor) = app_state_on_an_engine(session, RATE);
-            let first = lock(&state.session, "session").unwrap().project().tracks()[0].id;
+            let first = lock_session(&state.session).unwrap().project().tracks()[0].id;
             assert!(state.keys.record_onto(first));
             state
         }
 
         fn project_now(state: &AppState) -> serde_json::Value {
-            whatever_its_edition(&page_json(ProjectView::of(&lock(&state.session, "session").unwrap())))
+            whatever_its_edition(&page_json(ProjectView::of(&lock_session(&state.session).unwrap())))
         }
 
         fn asked<T: DeserializeOwned>(json: serde_json::Value) -> T {

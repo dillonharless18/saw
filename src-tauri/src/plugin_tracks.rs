@@ -12,7 +12,7 @@ use crate::helper_starts::Starts;
 use crate::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice, edits_into};
 use crate::plugin_controls::controls_followed;
 use crate::plugin_scan::{Find, PluginsView, name_of, rescan};
-use crate::{AppState, ProjectView, handed_over, lock, play_session, track_of};
+use crate::{AppState, ProjectView, handed_over, lock, lock_session, play_session, track_of};
 
 const PLUGIN_STOPPED: &str = "plugin-stopped";
 const PLUGIN_EDITED: &str = "plugin-edited";
@@ -97,7 +97,7 @@ fn plugins_view(state: &AppState) -> Result<PluginsView, String> {
 
 fn notices_now(state: &AppState) -> Result<Vec<PluginNotice>, String> {
     let found = found_now(state)?;
-    let session = lock(&state.session, "session")?;
+    let session = lock_session(&state.session)?;
     let notices = lock(&state.plugins, "plugins")?.newly_stopped(session.project(), &found);
     Ok(notices)
 }
@@ -109,7 +109,7 @@ fn start_found(state: &AppState) -> Result<(), String> {
 
 fn started_then_handed_over(state: &AppState, planned: impl FnOnce(&mut PluginHelpers, &Project) -> Starts) -> Result<(), String> {
     let starts = {
-        let session = lock(&state.session, "session")?;
+        let session = lock_session(&state.session)?;
         planned(&mut *lock(&state.plugins, "plugins")?, session.project())
     };
     if starts.is_empty() {
@@ -158,7 +158,7 @@ pub(crate) fn rescan_plugins(app: AppHandle, state: tauri::State<'_, AppState>) 
 type Taking = fn(&mut PluginHelpers) -> Vec<saw_core::Command>;
 
 fn window_edits_taken(state: &AppState, taking: Taking) -> Result<Option<ProjectView>, String> {
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     let edits = taking(&mut *lock(&state.plugins, "plugins")?);
     if !edits_into(&mut session, edits) {
         return Ok(None);
@@ -239,7 +239,7 @@ pub(crate) fn spawn_plugin_key_watcher(app: AppHandle) {
 #[tauri::command]
 pub(crate) fn open_plugin_window(state: tauri::State<'_, AppState>, track: u32) -> Result<(), String> {
     let track = TrackId(track);
-    let title = track_of(lock(&state.session, "session")?.project(), track).map(|t| t.name.clone()).ok_or_else(|| format!("there is no track {}", track.0))?;
+    let title = track_of(lock_session(&state.session)?.project(), track).map(|t| t.name.clone()).ok_or_else(|| format!("there is no track {}", track.0))?;
     lock(&state.plugins, "plugins")?.open_window(track, &title).map_err(|error| format!("The plugin's window could not open: {error}"))
 }
 
@@ -252,7 +252,7 @@ pub(crate) fn open_effect_window(state: tauri::State<'_, AppState>, track: u32, 
     let track = TrackId(track);
     let found = found_now(&state)?;
     let title = {
-        let session = lock(&state.session, "session")?;
+        let session = lock_session(&state.session)?;
         let on = track_of(session.project(), track).ok_or_else(|| format!("there is no track {}", track.0))?;
         let plugin = on.strip.effects.get(place).ok_or_else(|| format!("“{}” has no effect in place {}", on.name, place + 1))?;
         effect_window_title(&on.name, name_of(&found, &plugin.id))
@@ -264,7 +264,7 @@ pub(crate) fn settled_view(state: &AppState) -> Result<ProjectView, String> {
     let edited = windows_settled(state)?;
     match edited {
         Some(project) => Ok(project),
-        None => Ok(ProjectView::of(&*lock(&state.session, "session")?)),
+        None => Ok(ProjectView::of(&*lock_session(&state.session)?)),
     }
 }
 

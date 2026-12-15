@@ -4,7 +4,7 @@ use tauri::{AppHandle, Emitter, Wry};
 
 use crate::layouts::kept_as_last_used;
 use crate::menus::{self, VIEW_MENU_TITLE};
-use crate::{AppState, ProjectView, lock};
+use crate::{AppState, ProjectView, lock_session};
 
 pub(crate) const MENU_ID: &str = "customizeToolbar";
 const MENU_TEXT: &str = "Customize Toolbar\u{2026}";
@@ -22,7 +22,7 @@ pub(crate) fn customize_toolbar_chosen(app: &AppHandle) {
 }
 
 pub(crate) fn toolbar_hidden_set(state: &AppState, hidden: Vec<ToolbarItem>) -> Result<ProjectView, String> {
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     session.set_toolbar_hidden(hidden);
     Ok(ProjectView::of(&session))
 }

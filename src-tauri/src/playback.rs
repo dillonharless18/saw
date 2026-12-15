@@ -5,7 +5,7 @@ use saw_engine::{AudioPool, EngineHandle};
 
 use crate::for_the_engine::ForTheEngine;
 use crate::plugin_helpers::PluginHelpers;
-use crate::{AppState, helper_starts, lock, sequence_of};
+use crate::{AppState, helper_starts, lock, lock_session, sequence_of};
 
 pub(crate) struct Playback<'a> {
     pub(crate) session: &'a Mutex<Session>,
@@ -24,7 +24,7 @@ impl AppState {
 
 impl<'a> Playback<'a> {
     pub(crate) fn published<R, S, P>(&self, edit: impl FnOnce(&mut Session) -> R, seen: impl FnOnce(R, &Session) -> S, publish: impl FnOnce(S) -> P) -> Result<P, String> {
-        let mut session = lock(self.session, "session")?;
+        let mut session = lock_session(self.session)?;
         let edited = edit(&mut session);
         let session = self.played(session)?;
         let seen = seen(edited, &session);
@@ -45,7 +45,7 @@ impl<'a> Playback<'a> {
     }
 
     pub(crate) fn handed_over(&self, started: helper_starts::Started) -> Result<MutexGuard<'a, Session>, String> {
-        let session = lock(self.session, "session")?;
+        let session = lock_session(self.session)?;
         self.loaded(&session, |plugins, engine| plugins.handed_over(session.project(), started, engine))?;
         Ok(session)
     }

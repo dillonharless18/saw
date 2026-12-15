@@ -3,7 +3,7 @@ use std::path::Path;
 use tauri::{AppHandle, Manager};
 
 use crate::settings::{AppSettings, SettingChange, keep_setting, settings_file, settings_in};
-use crate::{AppState, lock};
+use crate::{AppState, lock_session};
 
 fn undoable_in(file: &Path) -> bool {
     settings_in(file).undo_claudes_mix_changes
@@ -15,7 +15,7 @@ fn undoable_on_disk(app: &AppHandle) -> bool {
 
 fn set_on_the_session(app: &AppHandle, undoable: bool) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     session.set_mix_changes_undoable(undoable);
     Ok(())
 }

@@ -12,7 +12,7 @@ use tauri::AppHandle;
 use tauri_plugin_dialog::DialogExt;
 
 use crate::files::known_folder;
-use crate::{AppState, EditResult, change, lock};
+use crate::{AppState, EditResult, change, lock, lock_session};
 
 const WAV_ENDINGS: [&str; 2] = ["wav", "wave"];
 const SAVE_FIRST: &str = "Save the project first: imported audio is copied into the project's folder.";
@@ -57,7 +57,7 @@ pub(crate) fn take_in(state: &AppState, folder: &Path, chosen: &Path) -> Result<
     let chosen_name = chosen.file_name().unwrap_or_default().to_string_lossy().to_string();
     let could_not = |why: String| format!("Could not import “{chosen_name}”: {why}");
     let shape = File::open(chosen).map_err(|e| ReadError::CannotOpen(e.to_string())).and_then(|file| wav_shape(BufReader::new(file))).map_err(|e| could_not(read_words(e)))?;
-    let named = files_named_by_clips(&*lock(&state.session, "session")?);
+    let named = files_named_by_clips(&*lock_session(&state.session)?);
     let file = storage::free_audio_file(&chosen_name, |file| named.contains(file) || disk::audio_file_in(folder, file).exists());
     disk::copy_audio_in(folder, chosen, &file).map_err(|e| could_not(e.to_string()))?;
     decoded_into_the_pool(state, folder, &file).map_err(could_not)?;

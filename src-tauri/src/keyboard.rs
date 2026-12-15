@@ -7,14 +7,14 @@ use saw_core::{Session, TrackId};
 use saw_engine::{Keyboards, KeysShowing, LiveKeys, MidiInputs, play_keys};
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::{AppState, lock};
+use crate::{AppState, lock, lock_session};
 
 const LOOK_AGAIN_EVERY: Duration = Duration::from_secs(1);
 const KEYBOARDS_EVENT: &str = "keyboards";
 
 #[tauri::command]
 pub(crate) fn track_showing(state: tauri::State<'_, AppState>, track_id: Option<u32>) -> Result<(), String> {
-    keys_follow(&*lock(&state.session, "session")?, &state.keys, track_id);
+    keys_follow(&*lock_session(&state.session)?, &state.keys, track_id);
     Ok(())
 }
 

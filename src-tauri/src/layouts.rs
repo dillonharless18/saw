@@ -6,7 +6,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::menus::{self, VIEW_MENU_TITLE};
 use crate::settings::{SettingChange, keep_setting, settings_file, settings_in};
-use crate::{AppState, ProjectView, lock, with_the_switch_of};
+use crate::{AppState, ProjectView, lock_session, with_the_switch_of};
 
 const SUBMENU_ID: &str = "layouts";
 const SUBMENU_TEXT: &str = "Layouts";
@@ -84,7 +84,7 @@ fn arrangement_on_disk(app: &AppHandle) -> Arrangement {
 
 pub(crate) fn start_as_kept(app: &AppHandle, launch: Project) {
     let state = app.state::<AppState>();
-    match lock(&state.session, "session") {
+    match lock_session(&state.session) {
         Ok(mut session) => {
             *session = with_the_switch_of(&session, Session::new(laid_out(launch, last_used_on_disk(app))));
             session.set_arrangement(arrangement_on_disk(app));
@@ -100,15 +100,15 @@ pub(crate) fn keep_as_last_used(app: &AppHandle, layout: Layout) {
 }
 
 fn layout_in_the_window(state: &AppState) -> Result<Layout, String> {
-    Ok(lock(&state.session, "session")?.project().layout())
+    Ok(lock_session(&state.session)?.project().layout())
 }
 
 fn arrangement_in_the_window(state: &AppState) -> Result<Arrangement, String> {
-    Ok(lock(&state.session, "session")?.arrangement())
+    Ok(lock_session(&state.session)?.arrangement())
 }
 
 pub(crate) fn arranged(state: &AppState, arrangement: Arrangement) -> Result<ProjectView, String> {
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     session.set_arrangement(arrangement);
     Ok(ProjectView::of(&session))
 }
@@ -146,7 +146,7 @@ pub(crate) fn layout_applied(state: &AppState, saved: &[SavedLayout], name: &str
         return arranged(state, arrangement);
     }
     let chosen = layout_named(saved, name).map_err(|refused| nothing_changed(&refused))?.clone();
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     session.set_layout(chosen.layout);
     session.set_arrangement(chosen.arrangement);
     Ok(ProjectView::of(&session))

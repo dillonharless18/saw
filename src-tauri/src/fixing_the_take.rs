@@ -5,7 +5,7 @@ use serde::Serialize;
 use crate::humming::TakeToFix;
 use crate::teaching::{heard_on_the_output, saw_folder, taught_now};
 use crate::teaching_rules::{TaughtView, pad_called, taught_view};
-use crate::{AppState, ProjectView, lock, play_session, track_of};
+use crate::{AppState, ProjectView, lock, lock_session, play_session, track_of};
 
 const NO_SUCH_HIT: &str = "That hit is no longer in the take: record it again";
 
@@ -56,7 +56,7 @@ fn track_name(project: &Project, take: &TakeToFix) -> String {
 pub(crate) fn take_shown(state: &AppState) -> Result<Option<TakeView>, String> {
     let Some(take) = lock(&state.voice, "voice")?.take_to_fix().cloned() else { return Ok(None) };
     let taught = taught_now(&saw_folder(state)?)?;
-    let track = track_name(lock(&state.session, "session")?.project(), &take);
+    let track = track_name(lock_session(&state.session)?.project(), &take);
     Ok(Some(take_view(&take, &track, &taught)))
 }
 
@@ -76,7 +76,7 @@ pub(crate) fn take_hit_taught(state: &AppState, hit: usize, pad: &str) -> Result
             None => taught,
         }
     };
-    let track = track_name(lock(&state.session, "session")?.project(), &take);
+    let track = track_name(lock_session(&state.session)?.project(), &take);
     Ok(Some(take_view(&take, &track, &taught)))
 }
 
@@ -94,7 +94,7 @@ pub(crate) fn take_relanded(state: &AppState) -> Result<Option<ProjectView>, Str
     };
     let unclear = take.passes.iter().map(|pass| pass.unclear(&taught)).sum();
     lock(&state.voice, "voice")?.relanded(take.track, unclear);
-    let mut session = lock(&state.session, "session")?;
+    let mut session = lock_session(&state.session)?;
     let changed = session.reland_beatbox(&take.passes, &taught).map_err(|refused| format!("SAW could not land the take again: {refused}"))?;
     if !changed {
         return Ok(None);

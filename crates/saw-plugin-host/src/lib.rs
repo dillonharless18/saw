@@ -16,7 +16,7 @@ mod own_data;
 mod plugin;
 mod property_list;
 #[cfg(target_os = "macos")]
-pub(crate) mod real_time;
+pub mod real_time;
 mod settings;
 pub mod sound_files;
 pub mod sound_folders;

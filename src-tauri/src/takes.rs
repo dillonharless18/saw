@@ -1,29 +1,29 @@
 use saw_core::TrackId;
 use saw_engine::PlayNumber;
 
-use crate::humming::Hum;
+use crate::humming::TakeByVoice;
 
-pub(crate) struct Takes<H = Hum> {
+pub(crate) struct Takes<V = TakeByVoice> {
     current: Option<PlayNumber>,
-    set_aside: Vec<SetAside<H>>,
+    set_aside: Vec<SetAside<V>>,
 }
 
-impl<H> Default for Takes<H> {
+impl<V> Default for Takes<V> {
     fn default() -> Self {
         Self { current: None, set_aside: Vec::new() }
     }
 }
 
-struct SetAside<H> {
+struct SetAside<V> {
     take: PlayNumber,
     track: TrackId,
-    hum: Option<Box<H>>,
+    by_voice: Option<Box<V>>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum TakeEnded<H = Hum> {
+pub(crate) enum TakeEnded<V = TakeByVoice> {
     Current,
-    SetAside { track: TrackId, hum: Option<Box<H>> },
+    SetAside { track: TrackId, by_voice: Option<Box<V>> },
     Unknown,
 }
 
@@ -34,7 +34,7 @@ pub(crate) enum PassJoins {
     Nowhere,
 }
 
-impl<H> Takes<H> {
+impl<V> Takes<V> {
     pub(crate) fn current(&self) -> Option<PlayNumber> {
         self.current
     }
@@ -47,13 +47,13 @@ impl<H> Takes<H> {
         self.current = Some(take);
     }
 
-    pub(crate) fn set_aside(&mut self, track: TrackId, hum: Option<H>) {
+    pub(crate) fn set_aside(&mut self, track: TrackId, by_voice: Option<V>) {
         if let Some(take) = self.current.take() {
-            self.set_aside.push(SetAside { take, track, hum: hum.map(Box::new) });
+            self.set_aside.push(SetAside { take, track, by_voice: by_voice.map(Box::new) });
         }
     }
 
-    pub(crate) fn ended(&mut self, take: PlayNumber) -> TakeEnded<H> {
+    pub(crate) fn ended(&mut self, take: PlayNumber) -> TakeEnded<V> {
         self.set_aside.retain(|older| older.take >= take);
         if self.current == Some(take) {
             self.current = None;
@@ -61,8 +61,8 @@ impl<H> Takes<H> {
         }
         match self.set_aside.iter().position(|aside| aside.take == take) {
             Some(index) => {
-                let SetAside { track, hum, .. } = self.set_aside.remove(index);
-                TakeEnded::SetAside { track, hum }
+                let SetAside { track, by_voice, .. } = self.set_aside.remove(index);
+                TakeEnded::SetAside { track, by_voice }
             }
             None => TakeEnded::Unknown,
         }
@@ -73,8 +73,8 @@ impl<H> Takes<H> {
             return PassJoins::Current;
         }
         match self.set_aside.iter().find(|aside| aside.take == take) {
-            Some(SetAside { track, hum: None, .. }) => PassJoins::Onto(*track),
-            Some(SetAside { hum: Some(_), .. }) | None => PassJoins::Nowhere,
+            Some(SetAside { track, by_voice: None, .. }) => PassJoins::Onto(*track),
+            Some(SetAside { by_voice: Some(_), .. }) | None => PassJoins::Nowhere,
         }
     }
 }
@@ -135,8 +135,8 @@ mod tests {
         assert_eq!(takes.pass_joins(first), PassJoins::Onto(KEYS));
         assert_eq!(takes.pass_joins(second), PassJoins::Nowhere, "a hum set aside joins whole at its end");
         assert_eq!(takes.pass_joins(third), PassJoins::Current);
-        assert_eq!(takes.ended(first), TakeEnded::SetAside { track: KEYS, hum: None });
-        assert_eq!(takes.ended(second), TakeEnded::SetAside { track: VOICE, hum: Some(Box::new(SUNG)) });
+        assert_eq!(takes.ended(first), TakeEnded::SetAside { track: KEYS, by_voice: None });
+        assert_eq!(takes.ended(second), TakeEnded::SetAside { track: VOICE, by_voice: Some(Box::new(SUNG)) });
         assert_eq!(takes.current(), Some(third));
     }
 
@@ -150,7 +150,7 @@ mod tests {
         takes.set_aside(KEYS, None);
         takes.began(third);
 
-        assert_eq!(takes.ended(second), TakeEnded::SetAside { track: KEYS, hum: None });
+        assert_eq!(takes.ended(second), TakeEnded::SetAside { track: KEYS, by_voice: None });
         assert_eq!(takes.ended(first), TakeEnded::Unknown);
         assert_eq!(takes.pass_joins(first), PassJoins::Nowhere);
     }

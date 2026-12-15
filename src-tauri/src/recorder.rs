@@ -6,7 +6,7 @@ use saw_engine::{EngineHandle, HeldNote, PlayNumber, Recorded, RecordedNote, Rec
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::humming::{BeatboxPassHeard, Heard, PassHeard, HitsCounted, Hum, HumEnded, MicHeard, NotStarted, PassesHeard, TakeMoment, heard_passes, listens_for, mic_heard, voice_take_onto};
+use crate::humming::{BeatboxPassHeard, Heard, PassHeard, HitsCounted, TakeByVoice, TakeByVoiceEnded, MicHeard, NotStarted, PassesHeard, TakeMoment, heard_passes, listens_for, mic_heard, voice_take_onto};
 use crate::keyboard::keys_go_to;
 use crate::leaving::Wait;
 use crate::reporter::REPORT_INTERVAL;
@@ -250,9 +250,9 @@ fn takes_handed_over_from(state: &AppState, gathering: &mut Gathering) -> Result
     let (still_gathering, ended) = passes_ended(std::mem::take(&mut gathering.gathered), gathering.recorded.by_ref());
     gathering.gathered = still_gathering;
     let joined: Vec<Vec<HandedOver>> = ended.iter().map(|ended| ended_joined(state, ended)).collect::<Result<_, _>>()?;
-    let hummed = hummed_passes_over(state)?;
+    let by_voice = voice_passes_over(state)?;
     let live_sent = gathering.live_to_send(live_notes_now(keys_take, &gathering.gathered));
-    Ok(heard.into_iter().chain(joined.into_iter().flatten()).chain(hummed).chain(live_sent.map(HandedOver::LiveNotes)).collect())
+    Ok(heard.into_iter().chain(joined.into_iter().flatten()).chain(by_voice).chain(live_sent.map(HandedOver::LiveNotes)).collect())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -266,7 +266,7 @@ fn keys_take_now(state: &AppState) -> Result<Option<KeysTake>, String> {
         let engine = lock(&state.engine, "engine")?;
         (engine.is_recording(), engine.playhead_tick())
     };
-    if !recording || lock(&state.voice, "voice")?.is_humming() {
+    if !recording || lock(&state.voice, "voice")?.is_taking() {
         return Ok(None);
     }
     Ok(state.keys.recording().map(|track| KeysTake { track, now_tick }))
@@ -332,7 +332,7 @@ fn track_the_pass_joins(state: &AppState, take: PlayNumber) -> Result<Option<Tra
     match takes.pass_joins(take) {
         PassJoins::Current => {
             let mut voice = lock(&state.voice, "voice")?;
-            if voice.is_humming() {
+            if voice.is_taking() {
                 voice.pass_ended();
                 return Ok(None);
             }
@@ -343,7 +343,7 @@ fn track_the_pass_joins(state: &AppState, take: PlayNumber) -> Result<Option<Tra
     }
 }
 
-fn hummed_passes_over(state: &AppState) -> Result<Vec<HandedOver>, String> {
+fn voice_passes_over(state: &AppState) -> Result<Vec<HandedOver>, String> {
     let Some(track) = state.keys.recording() else { return Ok(Vec::new()) };
     if !lock(&state.voice, "voice")?.waits_on_a_pass() {
         return Ok(Vec::new());
@@ -356,26 +356,26 @@ fn hummed_passes_over(state: &AppState) -> Result<Vec<HandedOver>, String> {
 }
 
 fn take_joined(state: &AppState, take: PlayNumber, last_pass: &[RecordedNote]) -> Result<Vec<HandedOver>, String> {
-    let Some((track, hum)) = what_the_take_leaves(state, take)? else { return Ok(Vec::new()) };
-    let Some(hum) = hum else { return passes_joined(state, track, &PassesHeard::played(played_on(track, last_pass))) };
+    let Some((track, by_voice)) = what_the_take_leaves(state, take)? else { return Ok(Vec::new()) };
+    let Some(by_voice) = by_voice else { return passes_joined(state, track, &PassesHeard::played(played_on(track, last_pass))) };
     let project = lock(&state.session, "session")?.project().clone();
-    match hum.ended(&project, track, state.sample_rate) {
-        HumEnded::Refused => Ok(vec![HandedOver::MicRefused]),
-        HumEnded::Sung(heard) => {
+    match by_voice.ended(&project, track, state.sample_rate) {
+        TakeByVoiceEnded::Refused => Ok(vec![HandedOver::MicRefused]),
+        TakeByVoiceEnded::Heard(heard) => {
             lock(&state.voice, "voice")?.landed(track, heard.hits);
             passes_joined(state, track, &heard)
         }
     }
 }
 
-fn what_the_take_leaves(state: &AppState, take: PlayNumber) -> Result<Option<(TrackId, Option<Hum>)>, String> {
+fn what_the_take_leaves(state: &AppState, take: PlayNumber) -> Result<Option<(TrackId, Option<TakeByVoice>)>, String> {
     let mut takes = lock(&state.takes, "takes")?;
     match takes.ended(take) {
         TakeEnded::Current => {
             let Some(track) = state.keys.take_ended() else { return Ok(None) };
             Ok(Some((track, lock(&state.voice, "voice")?.end())))
         }
-        TakeEnded::SetAside { track, hum } => Ok(Some((track, hum.map(|hum| *hum)))),
+        TakeEnded::SetAside { track, by_voice } => Ok(Some((track, by_voice.map(|by_voice| *by_voice)))),
         TakeEnded::Unknown => Ok(None),
     }
 }
@@ -580,8 +580,8 @@ mod tests {
             self.state.takes.lock().unwrap().current().expect("a take")
         }
 
-        fn is_humming(&self) -> bool {
-            self.state.voice.lock().unwrap().is_humming()
+        fn is_taking(&self) -> bool {
+            self.state.voice.lock().unwrap().is_taking()
         }
 
         fn undo(&self) -> Option<Vec<saw_core::NoteRef>> {
@@ -1093,7 +1093,7 @@ mod tests {
         recording.mic_will_hear(&sine(A4_HZ, 1.0));
         recording.record_the_track_showing(0);
 
-        assert!(recording.is_humming());
+        assert!(recording.is_taking());
         assert_eq!(begin_dictation(&recording.state), Ok(DictationAnswer::Recording));
     }
 
@@ -1263,7 +1263,7 @@ mod tests {
         for (start, sung_at) in starts.iter().zip([BEAT / 5, BEAT * 6 / 5, BEAT * 11 / 5]) {
             assert!(start.abs_diff(sung_at) <= A_SIXTEENTH, "{starts:?}");
         }
-        assert!(!recording.is_humming(), "the mic is closed");
+        assert!(!recording.is_taking(), "the mic is closed");
         assert!(recording.undo().is_some());
         assert_eq!(recording.notes_on(0), vec![], "one undo takes the whole hum away");
     }
@@ -1385,7 +1385,7 @@ mod tests {
         recording.record_the_track_showing(0);
         recording.run(BLOCK_FRAMES);
 
-        assert!(recording.is_humming() && recording.is_recording());
+        assert!(recording.is_taking() && recording.is_recording());
         assert_eq!(recording.count_in_beat(), None);
     }
 
@@ -1400,7 +1400,7 @@ mod tests {
         recording.count_in_and_record_the_track_showing(0);
         recording.rest(1);
         assert!(recording.drain().is_empty());
-        assert!(recording.is_humming() && recording.count_in_beat().is_some(), "the mic is open while counting in");
+        assert!(recording.is_taking() && recording.count_in_beat().is_some(), "the mic is open while counting in");
         recording.rest(3);
         assert!(recording.is_recording());
         recording.rest(1);
@@ -1445,7 +1445,7 @@ mod tests {
         assert!(when_heard.is_empty());
         assert!(matches!(after.as_slice(), [HandedOver::MicRefused]), "{}", after.len());
         assert_eq!(recording.count_in_beat(), None, "the count-in ended");
-        assert!(!recording.is_recording() && !recording.is_humming());
+        assert!(!recording.is_recording() && !recording.is_taking());
         assert_eq!(recording.notes_on(0), vec![]);
         assert_eq!(recording.undo(), None, "no step to undo");
     }
@@ -1487,7 +1487,7 @@ mod tests {
         let handed_over = recording.hand_over();
 
         assert!(handed_over.is_empty(), "{}", handed_over.len());
-        assert!(!recording.is_humming(), "the mic is closed");
+        assert!(!recording.is_taking(), "the mic is closed");
         assert_eq!(recording.notes_on(0), vec![]);
         assert_eq!(recording.undo(), None, "no step to undo");
     }
@@ -1549,7 +1549,7 @@ mod tests {
             self.state.voice.lock().unwrap().taught_sounds_kept_in(folder.0.clone());
             self.seek_to_tick(tick);
             self.record_the_track_showing(KIT);
-            assert!(self.is_humming(), "the mic is open");
+            assert!(self.is_taking(), "the mic is open");
             self.run(A_BEAT_OF_FRAMES);
             assert!(self.hand_over().is_empty(), "nothing joins before stop");
             self.run(take.len() * SAMPLE_RATE as usize / MIC_RATE as usize);
@@ -1673,7 +1673,7 @@ mod tests {
         }
         let kicks: Vec<u8> = recording.velocities_on(KIT, Pad::Kick.pitch());
         assert_eq!(kicks, [60, 110], "the quiet kick and the loud one span the take's velocities");
-        assert!(!recording.is_humming(), "the mic is closed");
+        assert!(!recording.is_taking(), "the mic is closed");
         assert!(recording.undo().is_some());
         assert_eq!(recording.notes_on(KIT), vec![], "one undo takes the whole beatbox away");
     }
@@ -1711,7 +1711,7 @@ mod tests {
 
         let loudest = recording.play_a_beat_of(Pad::Kick.pitch());
         assert!(loudest > HEARD, "the kick sounds");
-        assert!(recording.is_humming(), "the take still runs");
+        assert!(recording.is_taking(), "the take still runs");
         recording.stop();
         recording.hand_over();
 
@@ -1743,7 +1743,7 @@ mod tests {
         assert!(when_heard.is_empty());
         assert!(matches!(after.as_slice(), [HandedOver::MicRefused]));
         assert!(!recording.is_recording(), "the take ended");
-        assert!(!recording.is_humming());
+        assert!(!recording.is_taking());
         assert_eq!(recording.notes_on(0), vec![]);
         assert_eq!(recording.undo(), None, "no step to undo");
     }
@@ -1797,7 +1797,7 @@ mod tests {
         }
 
         assert!(matches!(at_the_end.as_slice(), [HandedOver::Recorded(_)]), "the take joins once, at the end");
-        assert!(!recording.is_humming(), "the mic is closed");
+        assert!(!recording.is_taking(), "the mic is closed");
         assert_eq!(pitches_on(&recording, 0), vec![C4, E4, G4]);
         let starts: Vec<u64> = recording.notes_on(0).iter().map(|(_, start, _)| *start).collect();
         for (start, sung_at) in starts.iter().zip([BEAT / 5, BEAT * 6 / 5, BEAT * 11 / 5]) {
@@ -2029,7 +2029,7 @@ mod tests {
 
         assert_eq!(pitches_on(&recording, 0), vec![C4, E4, G4]);
         assert_eq!(pitches_on(&recording, KIT), vec![Pad::Kick.pitch()]);
-        assert!(!recording.is_humming(), "the mic is closed");
+        assert!(!recording.is_taking(), "the mic is closed");
     }
 
     #[test]

@@ -1210,7 +1210,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
         headsAsked.current = asked;
         void bridge
           .setTrackHeads(asked)
-          .then((project) => setWhole(project))
+          .then(setWhole)
           .catch((error: unknown) => {
             setNotice(`${TRACK_HEADS_NOT_CHANGED}: ${messageOf(error)}`);
             return tickAsShown();

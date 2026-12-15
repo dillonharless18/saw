@@ -263,7 +263,7 @@ fn a_version_4_file_from_before_plugins_opens_with_no_instrument_and_no_effects_
     assert_eq!(opened, project_with_every_field_set());
     for track in opened.tracks() {
         assert_eq!(track.instrument, None, "{}", track.name);
-        assert!(track.effects.is_empty(), "{}", track.name);
+        assert!(track.strip.effects.is_empty(), "{}", track.name);
     }
 }
 
@@ -1861,7 +1861,7 @@ fn a_track_saved_without_a_pan_opens_centred_and_a_centred_pan_is_not_written() 
 
     let opened = Project::from_file_text(&file.to_string()).unwrap();
 
-    assert!(opened.tracks().iter().all(|t| t.pan == Pan::CENTRE));
+    assert!(opened.tracks().iter().all(|t| t.strip.pan == Pan::CENTRE));
 }
 
 #[test]
@@ -1914,7 +1914,7 @@ fn a_track_saved_without_a_reverb_send_opens_sending_nothing_and_a_send_of_0_is_
 
     let opened = Project::from_file_text(&file.to_string()).unwrap();
 
-    assert!(opened.tracks().iter().all(|t| t.reverb_send == ReverbSend::NONE));
+    assert!(opened.tracks().iter().all(|t| t.strip.reverb_send == ReverbSend::NONE));
 }
 
 #[test]

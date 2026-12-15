@@ -57,7 +57,7 @@ fn session_with_an_instrument_and_an_effect_on(count: usize) -> Session {
 fn the_states_of(session: &Session) -> Vec<Vec<u8>> {
     let tracks = session.project().tracks();
     let instruments = tracks.iter().filter_map(|track| track.instrument.as_ref());
-    instruments.chain(tracks.iter().flat_map(|track| &track.effects)).map(|plugin| plugin.state.clone()).collect()
+    instruments.chain(tracks.iter().flat_map(|track| &track.strip.effects)).map(|plugin| plugin.state.clone()).collect()
 }
 
 #[test]

@@ -588,10 +588,10 @@ fn a_duplicated_track_sits_straight_after_the_original_with_its_notes_sound_and_
     let (original, copy) = (&s.project().tracks()[1], &s.project().tracks()[2]);
     assert_ne!(copy.id, original.id);
     assert_eq!(pitches_in_order_on(&s, copy.id), [C4, E4]);
-    assert_eq!((copy.sound(), copy.volume, copy.muted), (Some(Sound::Bass), 0.5, true));
+    assert_eq!((copy.sound(), copy.strip.volume, copy.strip.muted), (Some(Sound::Bass), 0.5, true));
     assert_eq!(
-        (copy.soloed, copy.shown_on_others, copy.shows_others, copy.folded),
-        (original.soloed, original.shown_on_others, original.shows_others, true),
+        (copy.strip.soloed, copy.shown_on_others, copy.shows_others, copy.folded),
+        (original.strip.soloed, original.shown_on_others, original.shows_others, true),
         "its solo, its view switches and its folding are the original's too"
     );
     assert_eq!(pitches_in_order_on(&s, bass), [C4, E4], "the original is as it was");

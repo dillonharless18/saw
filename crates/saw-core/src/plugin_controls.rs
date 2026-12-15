@@ -46,7 +46,7 @@ impl PluginPlace {
     fn plugin_of(self, track: &Track) -> Option<&PluginRef> {
         match self {
             PluginPlace::Instrument => track.instrument.as_ref(),
-            PluginPlace::Effect(place) => track.effects.get(place),
+            PluginPlace::Effect(place) => track.strip.effects.get(place),
         }
     }
 }
@@ -218,7 +218,7 @@ fn track_asked<'a>(project: &'a Project, name: &str) -> Result<&'a Track, Plugin
 fn plugin_asked(track: &Track, place: PluginPlace) -> Result<&PluginRef, PluginControlsRefused> {
     place.plugin_of(track).ok_or_else(|| match place {
         PluginPlace::Instrument => PluginControlsRefused::NoInstrument { track: track.name.clone() },
-        PluginPlace::Effect(asked) => PluginControlsRefused::NoEffect { track: track.name.clone(), effects: track.effects.len(), asked: asked + 1 },
+        PluginPlace::Effect(asked) => PluginControlsRefused::NoEffect { track: track.name.clone(), effects: track.strip.effects.len(), asked: asked + 1 },
     })
 }
 
@@ -271,7 +271,7 @@ impl PluginControls {
 }
 
 fn places_of(track: &Track) -> impl Iterator<Item = PluginPlace> + '_ {
-    track.instrument.iter().map(|_| PluginPlace::Instrument).chain((0..track.effects.len()).map(PluginPlace::Effect))
+    track.instrument.iter().map(|_| PluginPlace::Instrument).chain((0..track.strip.effects.len()).map(PluginPlace::Effect))
 }
 
 fn counted_line(read: &ControlsOf, place: &str) -> String {

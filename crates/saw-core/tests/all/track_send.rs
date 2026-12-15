@@ -21,7 +21,7 @@ fn send(track: TrackId, percent: u8) -> Vec<Command> {
 }
 
 fn send_of(s: &Session, track: TrackId) -> u8 {
-    s.project().tracks().iter().find(|t| t.id == track).unwrap().reverb_send.percent()
+    s.project().tracks().iter().find(|t| t.id == track).unwrap().strip.reverb_send.percent()
 }
 
 #[test]
@@ -29,7 +29,7 @@ fn a_new_track_and_the_demos_tracks_send_nothing() {
     let band = a_synth_and_snare();
     assert_eq!(send_of(&band.session, band.synth), 0);
     assert_eq!(send_of(&band.session, band.snare), 0);
-    assert!(Project::demo().tracks().iter().all(|t| t.reverb_send == ReverbSend::NONE));
+    assert!(Project::demo().tracks().iter().all(|t| t.strip.reverb_send == ReverbSend::NONE));
 }
 
 #[test]
@@ -100,7 +100,7 @@ fn a_duplicate_takes_its_originals_send() {
     band.session.edit(vec![Command::DuplicateTrack { track: band.snare, name: "Snare copy".to_string() }]).unwrap();
 
     let copy = band.session.project().tracks().iter().find(|t| t.name == "Snare copy").unwrap();
-    assert_eq!(copy.reverb_send.percent(), 25);
+    assert_eq!(copy.strip.reverb_send.percent(), 25);
 }
 
 #[test]

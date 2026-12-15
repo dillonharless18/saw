@@ -1,6 +1,6 @@
 use std::ops::RangeInclusive;
 
-use crate::{CommandError, Curve, Project, Track, TrackId};
+use crate::{CommandError, Curve, Project, Strip, Track, TrackId};
 
 pub const REST_VOLUME: f32 = 1.0;
 pub const MASTER_AT_REST: u8 = 100;
@@ -20,14 +20,14 @@ pub enum TrackSetting {
 
 impl Track {
     pub(crate) fn volume_percent(&self) -> u8 {
-        (self.volume / REST_VOLUME * 100.0).round() as u8
+        (self.strip.volume / REST_VOLUME * 100.0).round() as u8
     }
 
     pub(crate) fn setting_like(&self, setting: TrackSetting) -> TrackSetting {
         match setting {
-            TrackSetting::Muted(_) => TrackSetting::Muted(self.muted),
-            TrackSetting::Soloed(_) => TrackSetting::Soloed(self.soloed),
-            TrackSetting::Volume(_) => TrackSetting::Volume(self.volume),
+            TrackSetting::Muted(_) => TrackSetting::Muted(self.strip.muted),
+            TrackSetting::Soloed(_) => TrackSetting::Soloed(self.strip.soloed),
+            TrackSetting::Volume(_) => TrackSetting::Volume(self.strip.volume),
             TrackSetting::ShownOnOthers(_) => TrackSetting::ShownOnOthers(self.shown_on_others),
             TrackSetting::ShowsOthers(_) => TrackSetting::ShowsOthers(self.shows_others),
             TrackSetting::Folded(_) => TrackSetting::Folded(self.folded),
@@ -35,7 +35,7 @@ impl Track {
     }
 
     fn heard_alone(&self) -> Track {
-        Track { muted: false, soloed: false, ..self.clone() }
+        Track { strip: Strip { muted: false, soloed: false, ..self.strip.clone() }, ..self.clone() }
     }
 }
 
@@ -71,13 +71,13 @@ impl Project {
             .find(|t| t.id == track)
             .ok_or(CommandError::UnknownTrack(track))?;
         Ok(match setting {
-            TrackSetting::Muted(muted) => set_reporting_change(&mut track.muted, muted),
-            TrackSetting::Soloed(soloed) => set_reporting_change(&mut track.soloed, soloed),
+            TrackSetting::Muted(muted) => set_reporting_change(&mut track.strip.muted, muted),
+            TrackSetting::Soloed(soloed) => set_reporting_change(&mut track.strip.soloed, soloed),
             TrackSetting::Volume(volume) => {
                 if !is_on_the_fader(volume) {
                     return Err(CommandError::BadVolume);
                 }
-                set_reporting_change(&mut track.volume, volume)
+                set_reporting_change(&mut track.strip.volume, volume)
             }
             TrackSetting::ShownOnOthers(shown) => set_reporting_change(&mut track.shown_on_others, shown),
             TrackSetting::ShowsOthers(shows) => set_reporting_change(&mut track.shows_others, shows),
@@ -101,7 +101,7 @@ impl Project {
     }
 
     pub fn any_soloed(&self) -> bool {
-        self.tracks.iter().any(|t| t.soloed)
+        self.tracks.iter().any(|t| t.strip.soloed)
     }
 
     pub fn silent_tracks(&self) -> Vec<TrackId> {
@@ -119,7 +119,7 @@ impl Project {
         self.tracks
             .iter()
             .map(|t| {
-                let level = if is_silent(t, any_soloed) { 0.0 } else { level_of_the_fader(t.volume) };
+                let level = if is_silent(t, any_soloed) { 0.0 } else { level_of_the_fader(t.strip.volume) };
                 (t.id, level)
             })
             .collect()
@@ -152,7 +152,7 @@ fn is_on_the_fader(volume: f32) -> bool {
 }
 
 fn is_silent(track: &Track, any_soloed: bool) -> bool {
-    track.muted || (any_soloed && !track.soloed)
+    track.strip.muted || (any_soloed && !track.strip.soloed)
 }
 
 pub fn level_of_the_fader(volume: f32) -> f32 {
@@ -166,7 +166,7 @@ pub fn level_of_the_master(percent: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::{MASTER_AT_REST, REST_VOLUME, is_on_the_fader, is_silent, level_of_the_fader, level_of_the_master, set_reporting_change};
-    use crate::{Sound, Track, TrackId, TrackKind};
+    use crate::{Sound, Strip, Track, TrackId, TrackKind};
 
     #[test]
     fn the_fader_runs_from_silent_to_rest_and_a_nan_is_nowhere_on_it() {
@@ -193,7 +193,7 @@ mod tests {
 
     #[test]
     fn the_model_is_told_the_faders_position_as_a_whole_percentage_with_rest_at_100() {
-        let at = |volume| Track { volume, ..Track::new(TrackId(1), "Synth", TrackKind::Instrument(Sound::Synth)) }.volume_percent();
+        let at = |volume| Track { strip: Strip { volume, ..Strip::AT_REST }, ..Track::new(TrackId(1), "Synth", TrackKind::Instrument(Sound::Synth)) }.volume_percent();
 
         assert_eq!(at(REST_VOLUME), 100);
         assert_eq!(at(0.5), 50);
@@ -212,7 +212,7 @@ mod tests {
 
     #[test]
     fn a_track_is_silent_when_muted_or_when_another_is_soloed_and_it_is_not() {
-        let track = |muted, soloed| Track { muted, soloed, ..Track::new(TrackId(1), "Synth", TrackKind::Instrument(Sound::Synth)) };
+        let track = |muted, soloed| Track { strip: Strip { muted, soloed, ..Strip::AT_REST }, ..Track::new(TrackId(1), "Synth", TrackKind::Instrument(Sound::Synth)) };
 
         assert!(!is_silent(&track(false, false), false));
         assert!(is_silent(&track(true, false), false));

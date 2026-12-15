@@ -461,7 +461,7 @@ async fn an_app_changes_the_tempo_tracks_a_clip_and_the_mix_at_once(version: Ver
     assert_eq!(s.project().tempo_bpm(), 100.0);
     assert_eq!(s.project().tracks().iter().map(|track| track.name.as_str()).collect::<Vec<_>>(), ["Synth", "Low end"]);
     assert_eq!(s.project().tracks()[0].placements.len(), 2);
-    assert!(s.project().tracks()[1].muted);
+    assert!(s.project().tracks()[1].strip.muted);
     assert!(s.app_changes().iter().all(|change| change.by == app("Cursor")));
     assert_eq!(s.app_changes().len(), 5);
 }
@@ -1517,7 +1517,7 @@ async fn an_app_pans_a_track_sends_it_to_the_reverb_and_sets_the_master_volume_a
     assert!(!mix_refused && mixed.starts_with("Done: "), "{mixed}");
     let s = session.lock().unwrap();
     let synth = &s.project().tracks()[0];
-    assert_eq!((synth.pan, synth.reverb_send), (Pan::of(-50).unwrap(), ReverbSend::of(30).unwrap()));
+    assert_eq!((synth.strip.pan, synth.strip.reverb_send), (Pan::of(-50).unwrap(), ReverbSend::of(30).unwrap()));
     assert_eq!(s.project().master_volume(), 80);
     assert_eq!((s.project().reverb(ReverbPart::Size), s.project().reverb(ReverbPart::Mix)), (70, 40));
 }

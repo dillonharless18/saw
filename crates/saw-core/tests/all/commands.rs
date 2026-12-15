@@ -716,9 +716,9 @@ fn a_track_setting_reverses_to_the_value_it_replaced_and_setting_the_same_value_
     let mut history = History::new();
 
     history.apply(&mut p, vec![Command::SetTrackSetting { track, setting: TrackSetting::Volume(0.5) }]).unwrap();
-    assert_eq!(p.tracks()[0].volume, 0.5);
+    assert_eq!(p.tracks()[0].strip.volume, 0.5);
     history.undo(&mut p).unwrap();
-    assert_eq!(p.tracks()[0].volume, REST_VOLUME);
+    assert_eq!(p.tracks()[0].strip.volume, REST_VOLUME);
 
     let steps = history.done_step_ids();
     history.apply(&mut p, vec![Command::SetTrackSetting { track, setting: TrackSetting::Muted(false) }]).unwrap();

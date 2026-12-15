@@ -99,8 +99,8 @@ fn while_the_user_records_an_app_may_still_mix_read_and_finish_its_proposal() {
     }
     let finished = while_recording(&mut s, "finish_proposal", json!({}));
 
-    assert_ne!(synth(&s).volume, before.volume);
-    assert_ne!(synth(&s).pan, before.pan);
+    assert_ne!(synth(&s).strip.volume, before.strip.volume);
+    assert_ne!(synth(&s).strip.pan, before.strip.pan);
     assert!(finished.as_ref().is_ok_and(|told| told.starts_with("Your proposal 3 is finished.")), "{finished:?}");
 }
 

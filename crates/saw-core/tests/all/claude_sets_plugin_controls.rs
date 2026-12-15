@@ -18,7 +18,7 @@ fn eq_state_on(keys: TrackId, state: u8) -> Command {
 }
 
 fn eq_state_now(session: &Session, keys: TrackId) -> Vec<u8> {
-    session.project().tracks().iter().find(|track| track.id == keys).expect("Keys is there").effects[0].state.clone()
+    session.project().tracks().iter().find(|track| track.id == keys).expect("Keys is there").strip.effects[0].state.clone()
 }
 
 fn with_controls_read() -> (Session, TrackId) {

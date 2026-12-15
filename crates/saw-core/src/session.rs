@@ -1755,8 +1755,8 @@ impl Session {
         let track = self.track_or(change.track, |name, known| MixError::UnknownTrack { name, known })?;
         let (id, was_percent) = (track.id, track.volume_percent());
         let as_it_is = MixError::AlreadySo {
-            muted: track.muted,
-            soloed: track.soloed,
+            muted: track.strip.muted,
+            soloed: track.strip.soloed,
             volume_percent: was_percent,
         };
         if change.asks_nothing() {
@@ -2384,13 +2384,13 @@ impl Session {
         let effect = found.effect_asked(id).map_err(TrackChangeError::Plugin)?;
         Ok(CardedStep {
             command: Command::AddTrackEffect { track: track.id, effect: PluginRef { id: effect.id.clone(), state: Vec::new() } },
-            lines: vec![format!("Added the effect {} to the track {}, in place {}", quoted_name(&effect.name), quoted_name(name), track.effects.len() + 1)],
+            lines: vec![format!("Added the effect {} to the track {}, in place {}", quoted_name(&effect.name), quoted_name(name), track.strip.effects.len() + 1)],
         })
     }
 
     fn effect_for_change<'t>(&self, track: &'t Track, name: &str, place: usize, found: &PluginsFound) -> Result<&'t PluginRef, TrackChangeError> {
-        track.effects.get(place).ok_or_else(|| {
-            let effects = track.effects.iter().map(|effect| found.name_of(&effect.id).to_string()).collect();
+        track.strip.effects.get(place).ok_or_else(|| {
+            let effects = track.strip.effects.iter().map(|effect| found.name_of(&effect.id).to_string()).collect();
             TrackChangeError::NoEffectThere { track: name.to_string(), place, effects }
         })
     }
@@ -2399,7 +2399,7 @@ impl Session {
         let track = self.track_for_change(name)?;
         let effect = self.effect_for_change(track, name, place, found)?;
         let onto = self.track_for_change(to)?;
-        let to_place = onto.effects.len() - usize::from(onto.id == track.id);
+        let to_place = onto.strip.effects.len() - usize::from(onto.id == track.id);
         if onto.id == track.id && to_place == place {
             return Err(TrackChangeError::AlreadySo);
         }
@@ -2419,7 +2419,7 @@ impl Session {
     fn switching_effect(&self, name: &str, place: usize, on: bool, found: &PluginsFound) -> Result<CardedStep, TrackChangeError> {
         let track = self.track_for_change(name)?;
         let effect = found.name_of(&self.effect_for_change(track, name, place, found)?.id).to_string();
-        if track.effects_on.get(place) == Some(&on) {
+        if track.strip.effects_on.get(place) == Some(&on) {
             return Err(TrackChangeError::EffectAlreadySwitched { track: name.to_string(), place, effect, on });
         }
         Ok(CardedStep {
@@ -2469,7 +2469,7 @@ impl Session {
         let now = Pan::of(pan).map_or_else(|| pan.to_string(), Pan::in_words);
         Ok(CardedStep {
             command: Command::SetTrackPan { track: track.id, pan },
-            lines: vec![format!("Panned {} {} → {now}", quoted_name(name), track.pan.in_words())],
+            lines: vec![format!("Panned {} {} → {now}", quoted_name(name), track.strip.pan.in_words())],
         })
     }
 
@@ -2477,7 +2477,7 @@ impl Session {
         let track = self.track_for_change(name)?;
         Ok(CardedStep {
             command: Command::SetTrackSend { track: track.id, send },
-            lines: vec![format!("Reverb send on {} {} → {send}", quoted_name(name), track.reverb_send.percent())],
+            lines: vec![format!("Reverb send on {} {} → {send}", quoted_name(name), track.strip.reverb_send.percent())],
         })
     }
 

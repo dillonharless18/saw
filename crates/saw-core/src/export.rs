@@ -72,7 +72,7 @@ fn reverb_stem(exported: &Project, tracks_listed: usize) -> Option<ReverbStemToW
 
 fn sends_at_some_point(track: &Track) -> bool {
     let curve = &track.automation.reverb_send;
-    if curve.is_empty() { track.reverb_send != ReverbSend::NONE } else { curve.points().iter().any(|point| point.value > 0.0) }
+    if curve.is_empty() { track.strip.reverb_send != ReverbSend::NONE } else { curve.points().iter().any(|point| point.value > 0.0) }
 }
 
 fn safe_for_a_file(name: &str) -> String {

@@ -45,7 +45,7 @@ fn a_track_through(effects: &[PluginRef]) -> Open {
 
 impl Open {
     fn effects(&self) -> Vec<PluginRef> {
-        self.session.project().tracks().iter().find(|t| t.id == self.track).expect("the track").effects.clone()
+        self.session.project().tracks().iter().find(|t| t.id == self.track).expect("the track").strip.effects.clone()
     }
 
     fn window_turned(&mut self, place: usize) {

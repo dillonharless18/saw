@@ -60,7 +60,7 @@ fn an_app_is_refused_a_plugin_or_an_effect_on_a_track_and_nothing_changes() {
     let switched = called(&mut s, "change_track", json!({ "operation": "effect_off", "track": "Synth", "amount": 1 }));
 
     assert!([set, cleared, added, removed, switched].iter().all(|answer| answer == &Err(refused.to_string())));
-    assert_eq!((&s.project().tracks()[0].instrument, s.project().tracks()[0].effects.len()), (&None, 0));
+    assert_eq!((&s.project().tracks()[0].instrument, s.project().tracks()[0].strip.effects.len()), (&None, 0));
 }
 
 #[test]
@@ -173,7 +173,7 @@ fn a_volume_of_0_still_silences_the_track() {
 
     called(&mut s, "mix_track", json!({ "track": "Synth", "volume": 0, "muted": "" })).unwrap();
 
-    assert_eq!(s.project().tracks()[0].volume, 0.0);
+    assert_eq!(s.project().tracks()[0].strip.volume, 0.0);
 }
 
 #[test]
@@ -239,7 +239,7 @@ fn an_app_sets_a_plugins_controls_through_saws_plugins_as_one_step() {
 
     assert!(told.starts_with("Done: Controls of \"AUDelay\", effect 1 on \"Synth\": Delay Time 0.5 s (was 1 s)."), "{told}");
     assert_eq!(asked_of_the_plugin.into_inner().unwrap(), Some(ControlsToSet { track, place: PluginPlace::Effect(0), settings: vec![(0, 0.5)] }));
-    assert_eq!(s.project().tracks()[0].effects[0].state, vec![2]);
+    assert_eq!(s.project().tracks()[0].strip.effects[0].state, vec![2]);
 }
 
 #[test]

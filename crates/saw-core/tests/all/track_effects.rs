@@ -49,7 +49,7 @@ fn track_of(s: &Session, track: TrackId) -> &Track {
 }
 
 fn effects_of(s: &Session, track: TrackId) -> Vec<PluginRef> {
-    track_of(s, track).effects.clone()
+    track_of(s, track).strip.effects.clone()
 }
 
 fn a_synth_through_the_lowpass_and_the_delay() -> Band {
@@ -181,7 +181,7 @@ fn a_project_with_effects_saves_and_reopens_with_them_in_order() {
 
     let reopened = Project::from_file_text(&band.session.project().to_file_text()).unwrap();
 
-    assert_eq!(reopened.tracks().iter().find(|t| t.id == band.synth).unwrap().effects, vec![lowpass(), delay()]);
+    assert_eq!(reopened.tracks().iter().find(|t| t.id == band.synth).unwrap().strip.effects, vec![lowpass(), delay()]);
 }
 
 #[test]
@@ -288,7 +288,7 @@ fn switched(track: TrackId, place: usize, on: bool) -> Vec<Command> {
 }
 
 fn switches_of(s: &Session, track: TrackId) -> Vec<bool> {
-    track_of(s, track).effects_on.clone()
+    track_of(s, track).strip.effects_on.clone()
 }
 
 #[test]
@@ -371,7 +371,7 @@ fn an_effect_switched_off_saves_and_reopens_off() {
     let reopened = Project::from_file_text(&band.session.project().to_file_text()).unwrap();
 
     let synth = reopened.tracks().iter().find(|t| t.id == band.synth).unwrap();
-    assert_eq!((synth.effects.clone(), synth.effects_on.clone()), (vec![lowpass(), delay()], vec![true, false]));
+    assert_eq!((synth.strip.effects.clone(), synth.strip.effects_on.clone()), (vec![lowpass(), delay()], vec![true, false]));
 }
 
 #[test]

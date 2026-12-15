@@ -601,9 +601,9 @@ fn mixes_of(project: &Project, regions: &[AudioRegion], frame_at: impl Fn(u64) -
 }
 
 fn strip_of(track: &saw_core::Track, law: PanLaw) -> StripMix {
-    StripMix::panned(saw_core::level_of_the_fader(track.volume), law, Pan::of_the_project(track.pan))
-        .sending(sent_from_the_project(track.reverb_send))
-        .switched(Switches { muted: track.muted, soloed: track.soloed })
+    StripMix::panned(saw_core::level_of_the_fader(track.strip.volume), law, Pan::of_the_project(track.strip.pan))
+        .sending(sent_from_the_project(track.strip.reverb_send))
+        .switched(Switches { muted: track.strip.muted, soloed: track.strip.soloed })
 }
 
 fn curve_in_frames(curve: Option<&saw_core::Curve>, frame_at: impl Fn(u64) -> u64) -> FrameCurve {

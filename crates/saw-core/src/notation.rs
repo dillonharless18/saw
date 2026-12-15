@@ -239,7 +239,7 @@ fn effect_said(effect: &PluginRef, on: bool) -> String {
 }
 
 fn heard_through(track: &Track) -> Option<String> {
-    let named: Vec<String> = track.effects_switched().map(|(effect, on)| effect_said(effect, on)).collect();
+    let named: Vec<String> = track.strip.effects_switched().map(|(effect, on)| effect_said(effect, on)).collect();
     match named.as_slice() {
         [] => None,
         [one] => Some(format!("heard through the effect {one}")),
@@ -271,15 +271,15 @@ fn how_it_plays(track: &Track) -> [Option<String>; 4] {
 }
 
 fn how_it_is_heard(track: &Track, any_soloed: bool) -> [Option<String>; 6] {
-    let silenced_by_a_solo = any_soloed && !track.soloed && !track.muted;
+    let silenced_by_a_solo = any_soloed && !track.strip.soloed && !track.strip.muted;
     let percent = track.volume_percent();
     [
-        track.muted.then(|| if track.soloed { "muted, so silent though soloed".to_string() } else { "muted".to_string() }),
-        (track.soloed && !track.muted).then(|| "soloed".to_string()),
+        track.strip.muted.then(|| if track.strip.soloed { "muted, so silent though soloed".to_string() } else { "muted".to_string() }),
+        (track.strip.soloed && !track.strip.muted).then(|| "soloed".to_string()),
         silenced_by_a_solo.then(|| "silent while another track is soloed".to_string()),
         (percent != VOLUME_AT_REST_PERCENT).then(|| format!("volume {percent}%")),
-        (track.pan != Pan::CENTRE).then(|| format!("pan {}", track.pan.in_words())),
-        (track.reverb_send != ReverbSend::NONE).then(|| format!("reverb send {}", track.reverb_send.percent())),
+        (track.strip.pan != Pan::CENTRE).then(|| format!("pan {}", track.strip.pan.in_words())),
+        (track.strip.reverb_send != ReverbSend::NONE).then(|| format!("reverb send {}", track.strip.reverb_send.percent())),
     ]
 }
 

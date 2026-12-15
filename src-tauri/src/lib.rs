@@ -999,7 +999,7 @@ mod tests {
         let ended = page_json(drag_ended(&mut session));
         assert_eq!(ended["doneSteps"].as_array().map(Vec::len), Some(1), "the drag is one step");
         session.undo().unwrap();
-        assert_eq!(session.project().tracks()[0].pan.towards_the_right(), 0);
+        assert_eq!(session.project().tracks()[0].strip.pan.towards_the_right(), 0);
     }
 
     #[test]
@@ -1026,7 +1026,7 @@ mod tests {
         let ended = page_json(drag_ended(&mut session));
         assert_eq!(ended["doneSteps"].as_array().map(Vec::len), Some(1), "the drag is one step");
         session.undo().unwrap();
-        assert_eq!(session.project().tracks()[0].reverb_send.percent(), 0);
+        assert_eq!(session.project().tracks()[0].strip.reverb_send.percent(), 0);
     }
 
     #[test]

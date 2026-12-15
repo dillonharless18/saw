@@ -1166,14 +1166,14 @@ mod tests {
 
         let (summary, _) = track_changed(&mut session, &asked(serde_json::json!({ "type": "addEffect", "track": track, "plugin": "au:aufx:lpas:appl" })), &found).unwrap();
         assert!(summary.contains(&format!("Added the effect \"AULowpass\" to the track \"{track}\", in place 1")), "{summary}");
-        assert_eq!(session.project().tracks()[0].effects.iter().map(|effect| effect.id.as_str()).collect::<Vec<_>>(), ["au:aufx:lpas:appl"]);
+        assert_eq!(session.project().tracks()[0].strip.effects.iter().map(|effect| effect.id.as_str()).collect::<Vec<_>>(), ["au:aufx:lpas:appl"]);
 
         let instrument = track_changed(&mut session, &asked(serde_json::json!({ "type": "addEffect", "track": track, "plugin": "au:aumu:dls :appl" })), &found);
         assert!(instrument.unwrap_err().contains("\"DLSMusicDevice\" is an instrument plugin, not an effect"));
 
         let (summary, _) = track_changed(&mut session, &asked(serde_json::json!({ "type": "removeEffect", "track": track, "place": 0 })), &found).unwrap();
         assert!(summary.contains(&format!("Removed the effect \"AULowpass\" from place 1 on the track \"{track}\"")), "{summary}");
-        assert!(session.project().tracks()[0].effects.is_empty());
+        assert!(session.project().tracks()[0].strip.effects.is_empty());
     }
 
     #[test]

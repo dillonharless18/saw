@@ -29,8 +29,8 @@ fn a_track_starts_unmuted_unsoloed_at_rest_and_showing_both_ways() {
     let (s, _) = synth_bass_and_lead();
 
     for track in s.project().tracks() {
-        assert!(!track.muted && !track.soloed);
-        assert_eq!(track.volume, REST_VOLUME);
+        assert!(!track.strip.muted && !track.strip.soloed);
+        assert_eq!(track.strip.volume, REST_VOLUME);
         assert!(track.shown_on_others && track.shows_others);
     }
     assert!(s.project().others_shown());
@@ -120,8 +120,8 @@ fn a_setting_is_not_an_undo_step_and_undo_does_not_touch_it() {
 
     s.undo().unwrap();
     assert!(s.project().timeline_notes().is_empty(), "undo takes the note back");
-    assert!(s.project().tracks()[1].muted, "undo does not take the mute back");
-    assert_eq!(s.project().tracks()[1].volume, 0.5);
+    assert!(s.project().tracks()[1].strip.muted, "undo does not take the mute back");
+    assert_eq!(s.project().tracks()[1].strip.volume, 0.5);
     assert!(!s.project().others_shown());
 }
 
@@ -216,7 +216,7 @@ fn a_deleted_track_comes_back_with_its_settings() {
     s.undo().unwrap();
 
     let back = &s.project().tracks()[1];
-    assert_eq!((back.muted, back.volume, back.shows_others), (true, 0.3, false));
+    assert_eq!((back.strip.muted, back.strip.volume, back.shows_others), (true, 0.3, false));
 }
 
 #[test]
@@ -292,8 +292,8 @@ fn the_model_mutes_solos_and_sets_the_volume_of_a_track_by_name_in_one_go() {
     let done = s.mix_track(MixChange { muted: Some(true), volume_percent: Some(60), ..asking_nothing_of("Bass") }).unwrap();
 
     let bass = &s.project().tracks()[1];
-    assert!(bass.muted && !bass.soloed);
-    assert_eq!(bass.volume, 0.6 * REST_VOLUME);
+    assert!(bass.strip.muted && !bass.strip.soloed);
+    assert_eq!(bass.strip.volume, 0.6 * REST_VOLUME);
     assert_eq!(done, ["Muted \"Bass\"", "Volume \"Bass\" 100% → 60%"]);
 
     let done = s.mix_track(MixChange { muted: Some(false), soloed: Some(true), ..asking_nothing_of("Bass") }).unwrap();
@@ -327,7 +327,7 @@ fn a_mix_change_that_cannot_be_made_changes_nothing_and_says_what_to_do() {
 
     let too_loud = s.mix_track(MixChange { muted: Some(true), volume_percent: Some(120), ..asking_nothing_of("Bass") }).unwrap_err();
     assert_eq!(too_loud, MixError::BadVolume { percent: 120 });
-    assert!(!s.project().tracks()[1].muted, "the mute asked beside a bad volume is not made either: all or nothing");
+    assert!(!s.project().tracks()[1].strip.muted, "the mute asked beside a bad volume is not made either: all or nothing");
     assert!(too_loud.to_string().contains("0 (silent) to 100"), "{too_loud}");
 
     let nothing = s.mix_track(asking_nothing_of("Bass")).unwrap_err();
@@ -499,7 +499,7 @@ fn a_track_alone_is_heard_when_another_track_is_soloed_and_when_it_is_soloed_its
 
     assert_eq!(p.track_alone(keys).track_levels(), vec![(keys, 1.0)]);
     assert_eq!(p.track_alone(bass).track_levels(), vec![(bass, 1.0)]);
-    assert!(p.track_alone(bass).tracks().iter().all(|track| !track.soloed && !track.muted));
+    assert!(p.track_alone(bass).tracks().iter().all(|track| !track.strip.soloed && !track.strip.muted));
 }
 
 #[test]

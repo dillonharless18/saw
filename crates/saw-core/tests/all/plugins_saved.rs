@@ -52,7 +52,7 @@ fn an_effect_saved_before_effects_could_be_switched_opens_on_and_only_an_off_eff
 
     let project = opened(&file);
 
-    assert_eq!(project.tracks()[VOCALS].effects_on, vec![true, false]);
+    assert_eq!(project.tracks()[VOCALS].strip.effects_on, vec![true, false]);
     let again: Value = serde_json::from_str(&project.to_file_text()).unwrap();
     assert_eq!(again["tracks"][VOCALS]["effects"], json!([{ "id": "aufx:dely:ACME", "state": "" }, { "id": "aufx:verb:ACME", "state": "", "on": false }]));
 }
@@ -67,7 +67,7 @@ fn a_track_with_two_effects_saves_and_reopens_with_both_in_order_with_their_stat
 
     let project = opened(&file);
 
-    assert_eq!(project.tracks()[VOCALS].effects, vec![plugin("aufx:dely:ACME", &[1, 2, 3]), plugin("aufx:verb:ACME", &[])]);
+    assert_eq!(project.tracks()[VOCALS].strip.effects, vec![plugin("aufx:dely:ACME", &[1, 2, 3]), plugin("aufx:verb:ACME", &[])]);
     assert_eq!(reopened(&project), project);
     let again: Value = serde_json::from_str(&project.to_file_text()).unwrap();
     assert_eq!(again["tracks"][VOCALS]["effects"], file["tracks"][VOCALS]["effects"]);
@@ -105,7 +105,7 @@ fn a_new_track_has_no_instrument_and_no_effects_and_writes_neither() {
 
     for track in project.tracks() {
         assert_eq!(track.instrument, None);
-        assert!(track.effects.is_empty());
+        assert!(track.strip.effects.is_empty());
     }
     for track in file["tracks"].as_array().unwrap() {
         assert!(track.get("instrument").is_none(), "{track}");

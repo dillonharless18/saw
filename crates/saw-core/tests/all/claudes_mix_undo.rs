@@ -17,7 +17,7 @@ fn bass_muted_at_60() -> MixChange<'static> {
 
 fn bass(s: &Session) -> (bool, f32) {
     let track = &s.project().tracks()[1];
-    (track.muted, track.volume)
+    (track.strip.muted, track.strip.volume)
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn bass_mix(muted: Option<bool>, soloed: Option<bool>, volume_percent: Option<u8
 
 fn bass_heard(s: &Session) -> (bool, bool, f32) {
     let track = &s.project().tracks()[1];
-    (track.muted, track.soloed, track.volume)
+    (track.strip.muted, track.strip.soloed, track.strip.volume)
 }
 
 #[test]

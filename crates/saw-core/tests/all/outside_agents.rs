@@ -470,7 +470,7 @@ fn each_change_an_app_makes_applies_at_once() {
     assert_eq!(s.project().tempo_bpm(), 90.0);
     assert_eq!(track_names(&s), ["Synth", "Low end"]);
     assert_eq!(clips_on_synth(&s), 2);
-    assert!(s.project().tracks()[1].muted);
+    assert!(s.project().tracks()[1].strip.muted);
     assert_eq!(mixed, ["Muted \"Low end\""]);
 }
 

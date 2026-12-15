@@ -491,18 +491,12 @@ pub struct Track {
     pub name: String,
     pub kind: TrackKind,
     pub placements: Vec<ClipPlacement>,
-    pub muted: bool,
-    pub soloed: bool,
-    pub volume: f32,
+    pub strip: Strip,
     pub shown_on_others: bool,
     pub shows_others: bool,
     pub folded: bool,
     pub glide_time: GlideTime,
-    pub pan: Pan,
-    pub reverb_send: ReverbSend,
     pub instrument: Option<PluginRef>,
-    pub effects: Vec<PluginRef>,
-    pub effects_on: Vec<bool>,
     pub automation: TrackAutomation,
     pub settings_tweaked: Option<SoundSettings>,
 }
@@ -514,18 +508,12 @@ impl Track {
             name: name.to_string(),
             kind,
             placements: Vec::new(),
-            muted: false,
-            soloed: false,
-            volume: REST_VOLUME,
+            strip: Strip::AT_REST,
             shown_on_others: true,
             shows_others: true,
             folded: false,
             glide_time: GlideTime::AT_REST,
-            pan: Pan::CENTRE,
-            reverb_send: ReverbSend::NONE,
             instrument: None,
-            effects: Vec::new(),
-            effects_on: Vec::new(),
             automation: TrackAutomation::default(),
             settings_tweaked: None,
         }
@@ -533,19 +521,6 @@ impl Track {
 
     pub fn sound(&self) -> Option<Sound> {
         self.kind.sound()
-    }
-
-    pub fn effects_switched(&self) -> impl Iterator<Item = (&PluginRef, bool)> {
-        self.effects.iter().zip(self.effects_on.iter().copied())
-    }
-
-    pub(crate) fn put_effect(&mut self, place: usize, effect: PluginRef, on: bool) {
-        self.effects.insert(place, effect);
-        self.effects_on.insert(place, on);
-    }
-
-    pub(crate) fn took_effect(&mut self, place: usize) -> (PluginRef, bool) {
-        (self.effects.remove(place), self.effects_on.remove(place))
     }
 
     pub fn sound_settings(&self) -> Option<SoundSettings> {
@@ -1100,6 +1075,7 @@ mod syllables;
 mod words_onto_notes;
 mod words_put_on;
 pub mod storage;
+mod strip;
 pub mod tool_input;
 mod toolbar;
 mod transform;
@@ -1121,6 +1097,7 @@ pub use commands::{BarSpan, Command, CommandError, NoNotesOnAudio};
 pub use drag::LiveSetting;
 pub use glide::{GlideTime, MAX_GLIDE_MS};
 pub use pan::{HARD_SIDE, Pan};
+pub use strip::Strip;
 pub use reverb_settings::{MOST_REVERB, REVERB_AT_REST, ReverbPart};
 use reverb_settings::ReverbSettings;
 pub use reverb_send::{MOST_SENT, ReverbSend};

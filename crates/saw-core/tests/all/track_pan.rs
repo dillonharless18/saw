@@ -24,7 +24,7 @@ fn pan(track: TrackId, towards_the_right: i8) -> Vec<Command> {
 }
 
 fn pan_of(s: &Session, track: TrackId) -> i8 {
-    s.project().tracks().iter().find(|t| t.id == track).unwrap().pan.towards_the_right()
+    s.project().tracks().iter().find(|t| t.id == track).unwrap().strip.pan.towards_the_right()
 }
 
 #[test]
@@ -32,7 +32,7 @@ fn a_new_track_and_the_demos_tracks_start_centred() {
     let band = a_synth_and_hats();
     assert_eq!(pan_of(&band.session, band.synth), 0);
     assert_eq!(pan_of(&band.session, band.hats), 0);
-    assert!(Project::demo().tracks().iter().all(|t| t.pan == Pan::CENTRE));
+    assert!(Project::demo().tracks().iter().all(|t| t.strip.pan == Pan::CENTRE));
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn auditioning_a_proposal_plays_it_with_the_current_pan() {
 
     let heard = band.session.audible();
     assert_eq!(band.session.hearing(), Hearing::Proposal);
-    assert_eq!(heard.tracks().iter().find(|t| t.id == band.synth).unwrap().pan.towards_the_right(), L30);
+    assert_eq!(heard.tracks().iter().find(|t| t.id == band.synth).unwrap().strip.pan.towards_the_right(), L30);
 }
 
 #[test]
@@ -119,7 +119,7 @@ fn a_duplicate_takes_its_originals_pan() {
     band.session.edit(vec![Command::DuplicateTrack { track: band.hats, name: "Hats copy".to_string() }]).unwrap();
 
     let copy = band.session.project().tracks().iter().find(|t| t.name == "Hats copy").unwrap();
-    assert_eq!(copy.pan.towards_the_right(), L30);
+    assert_eq!(copy.strip.pan.towards_the_right(), L30);
 }
 
 #[test]

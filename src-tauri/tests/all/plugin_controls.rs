@@ -217,7 +217,7 @@ fn claude_set(open: &mut Open, place: u32, said: &str) -> Result<SettingsChange,
 }
 
 fn effect_state(open: &Open, place: usize) -> Vec<u8> {
-    open.session.project().tracks()[0].effects[place].state.clone()
+    open.session.project().tracks()[0].strip.effects[place].state.clone()
 }
 
 #[test]

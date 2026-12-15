@@ -196,7 +196,7 @@ fn a_new_sound_on_a_track_that_plays_a_plugin_leaves_the_plugin_on_and_the_card_
 }
 
 fn effects_of(s: &Session, track: TrackId) -> Vec<String> {
-    s.project().tracks().iter().find(|t| t.id == track).unwrap().effects.iter().map(|effect| effect.id.clone()).collect()
+    s.project().tracks().iter().find(|t| t.id == track).unwrap().strip.effects.iter().map(|effect| effect.id.clone()).collect()
 }
 
 #[test]
@@ -246,7 +246,7 @@ fn claude_removes_an_effect_by_its_place_as_one_step_and_undo_puts_it_back_there
     assert_eq!((made.proposal_set_aside, band.session.proposal()), (None, Some(&open)));
     assert_eq!(effects_of(&band.session, band.synth), vec![DELAY]);
     band.session.undo().unwrap();
-    assert_eq!(band.session.project().tracks()[0].effects[0], echo_turned);
+    assert_eq!(band.session.project().tracks()[0].strip.effects[0], echo_turned);
     assert_eq!(effects_of(&band.session, band.synth), vec![ECHO, DELAY]);
 }
 
@@ -319,7 +319,7 @@ fn claude_moves_an_effect_onto_another_track_last_among_its_effects_as_one_step_
     assert_eq!(made.changes, vec!["Moved the effect \"Fake Echo\" from place 1 on the track \"Synth\" to place 2 on the track \"Vocals\"".to_string()]);
     assert_eq!((made.proposal_set_aside, band.session.proposal()), (None, Some(&open)));
     assert!(effects_of(&band.session, band.synth).is_empty());
-    assert_eq!(band.session.project().tracks()[2].effects, vec![PluginRef { id: DELAY.to_string(), state: vec![] }, echo_turned]);
+    assert_eq!(band.session.project().tracks()[2].strip.effects, vec![PluginRef { id: DELAY.to_string(), state: vec![] }, echo_turned]);
     band.session.undo().unwrap();
     assert_eq!(effects_of(&band.session, band.synth), vec![ECHO]);
 }
@@ -356,11 +356,11 @@ fn claude_switches_an_effect_off_and_on_as_one_step_each_with_a_card_keeping_a_p
 
     assert_eq!(off.changes, vec!["Switched off the effect \"Fake Delay\" in place 2 on the track \"Synth\"".to_string()]);
     assert_eq!((off.proposal_set_aside, band.session.proposal()), (None, Some(&open)));
-    assert_eq!(band.session.project().tracks()[0].effects_on, vec![true, false]);
+    assert_eq!(band.session.project().tracks()[0].strip.effects_on, vec![true, false]);
     let on = band.session.change_track(switched(1, true)).unwrap();
     assert_eq!(on.changes, vec!["Switched on the effect \"Fake Delay\" in place 2 on the track \"Synth\"".to_string()]);
     band.session.undo().unwrap();
-    assert_eq!(band.session.project().tracks()[0].effects_on, vec![true, false]);
+    assert_eq!(band.session.project().tracks()[0].strip.effects_on, vec![true, false]);
 }
 
 #[test]

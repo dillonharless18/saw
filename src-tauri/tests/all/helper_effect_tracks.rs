@@ -67,7 +67,7 @@ fn opened_with_effects(test: &str, project: &Project, track: TrackId, effects: &
 }
 
 fn effects_of(project: &Project, track: TrackId) -> Vec<PluginRef> {
-    project.tracks().iter().find(|t| t.id == track).map(|t| t.effects.clone()).unwrap_or_default()
+    project.tracks().iter().find(|t| t.id == track).map(|t| t.strip.effects.clone()).unwrap_or_default()
 }
 
 fn helpers_with(deadline: Deadline) -> PluginHelpers {

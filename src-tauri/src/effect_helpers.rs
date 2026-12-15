@@ -47,7 +47,7 @@ pub fn chain_changes(kept: &[Chain<'_>], wanted: &[Chain<'_>]) -> HelperChanges 
 }
 
 pub fn effects_wanted(project: &Project) -> Vec<Chain<'_>> {
-    project.tracks().iter().filter(|track| !track.effects.is_empty()).map(|track| (track.id, track.effects.as_slice())).collect()
+    project.tracks().iter().filter(|track| !track.strip.effects.is_empty()).map(|track| (track.id, track.strip.effects.as_slice())).collect()
 }
 
 fn chains_wanted(project: &Project, tracks: impl IntoIterator<Item = TrackId>) -> Vec<Wanted> {
@@ -55,15 +55,15 @@ fn chains_wanted(project: &Project, tracks: impl IntoIterator<Item = TrackId>) -
 }
 
 pub fn effects_of(project: &Project, track: TrackId) -> &[PluginRef] {
-    track_of(project, track).map_or(&[], |track| track.effects.as_slice())
+    track_of(project, track).map_or(&[], |track| track.strip.effects.as_slice())
 }
 
 pub fn switches_of(project: &Project, track: TrackId) -> &[bool] {
-    track_of(project, track).map_or(&[], |track| track.effects_on.as_slice())
+    track_of(project, track).map_or(&[], |track| track.strip.effects_on.as_slice())
 }
 
 pub fn effects_heard(project: &Project, track: TrackId) -> impl Iterator<Item = &PluginRef> {
-    track_of(project, track).into_iter().flat_map(Track::effects_switched).filter_map(|(effect, on)| on.then_some(effect))
+    track_of(project, track).into_iter().flat_map(|track| track.strip.effects_switched()).filter_map(|(effect, on)| on.then_some(effect))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

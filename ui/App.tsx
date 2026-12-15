@@ -67,7 +67,7 @@ import { viewToPlan } from "./viewLookup";
 import { answerTo, NOTHING_ON_SCREEN } from "./editorAsked";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
-import { leavingStep, NOT_LEAVING, tellsTheShellWhenShown, type Asking, type Leaving, type LeavingEvent, type LeavingFor } from "./leaving";
+import { leavingStep, NOT_LEAVING, tellsTheShellWhenShown, type Asking, type Leaving, type LeavingEvent, type LeavingFor, type LeavingTheProjectFor } from "./leaving";
 import { onceDrawn } from "./onceDrawn";
 import { appSettingsCallsFor, settingsCallsFor } from "./settingsCalls";
 import { useTheme } from "./useTheme";
@@ -569,7 +569,6 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     [bridge, startOn, withFile],
   );
 
-
   const { answer: saveFirstAnswer, ask: askToSaveFirst } = useQuestion();
   const pickAudio = useCallback(async (): Promise<AudioPicked | null> => {
     if (savedAsNow.current === null) {
@@ -637,7 +636,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     [bridge, openAnother, setWhole, showNewDialog, showSaved],
   );
   const leave = useCallback(
-    (leavingFor: "new" | "open") => {
+    (leavingFor: LeavingTheProjectFor) => {
       const ask = (unsaved: boolean) => stepLeaving({ kind: "asked", for: leavingFor, unsaved });
       if (!playsAPlugin(whole) && !takeUnderway && !takeAskedFor.current) return ask(unsaved);
       takeAskedFor.current = false;

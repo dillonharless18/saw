@@ -1048,6 +1048,7 @@ mod cut;
 mod demo;
 mod drag;
 mod effect_kind;
+mod effects_asked;
 pub mod export;
 mod glide;
 mod grid;

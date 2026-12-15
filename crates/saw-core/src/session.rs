@@ -7,6 +7,7 @@ use std::time::SystemTime;
 use crate::commands::{BarSpan, FILE_STAYS, clip_at_bars_words, clip_words, clip_name_as_given, span_words, split_in_words};
 use crate::bars_and_beats::{AT_THE_BAR_LINE, BarsAndBeats, BeatRefused, STRAIGHT_AFTER_BAR, ticks_into_the_bar};
 use crate::cut::Cut;
+use crate::effects_asked::EffectsAsked;
 use crate::words_put_on::{WordsError, WordsLeft};
 use crate::tool_input::PluginControlsAsked;
 use crate::{AudioOnto, Clip, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, PluginNotPlayable, PluginRef, PluginsFound, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
@@ -1349,13 +1350,13 @@ pub enum TrackChangeError {
     Refused(CommandError),
     Curve(CurveAskRefusal),
     Plugin(PluginNotPlayable),
-    NoEffectThere { track: String, place: usize, effects: Vec<String> },
+    NoEffectThere { on: String, place: usize, effects: Vec<String> },
     NoTrackPlace { place: usize, tracks: Vec<String> },
     SoundSettings(SoundSettingsRefusal),
     SoundSettingsUnderAPlugin { track: String, plugin: String },
     PluginControls(ControlsNotSet),
     ControlsNotTaken(String),
-    EffectAlreadySwitched { track: String, place: usize, effect: String, on: bool },
+    EffectAlreadySwitched { on_what: String, place: usize, effect: String, on: bool },
     AlreadySo,
     BusAlreadySo,
 }
@@ -1395,11 +1396,10 @@ impl fmt::Display for TrackChangeError {
             TrackChangeError::Refused(reason) => write!(f, "{reason}"),
             TrackChangeError::Curve(refusal) => write!(f, "{refusal}"),
             TrackChangeError::Plugin(refusal) => refusal.fmt(f),
-            TrackChangeError::NoEffectThere { track, effects, .. } if effects.is_empty() => write!(f, "the track {} has no effects.", quoted_name(track)),
-            TrackChangeError::NoEffectThere { track, place, effects } => write!(
+            TrackChangeError::NoEffectThere { on, effects, .. } if effects.is_empty() => write!(f, "{on} has no effects."),
+            TrackChangeError::NoEffectThere { on, place, effects } => write!(
                 f,
-                "the track {} has no effect in place {}. Its effects are: {}.",
-                quoted_name(track),
+                "{on} has no effect in place {}. Its effects are: {}.",
                 place + 1,
                 effects.iter().enumerate().map(|(at, name)| effect_in_place(name, at)).collect::<Vec<_>>().join(", ")
             ),
@@ -1420,8 +1420,8 @@ impl fmt::Display for TrackChangeError {
             ),
             TrackChangeError::PluginControls(refused) => refused.fmt(f),
             TrackChangeError::ControlsNotTaken(reason) => write!(f, "the plugin did not take the controls: {reason}"),
-            TrackChangeError::EffectAlreadySwitched { track, place, effect, on } => {
-                write!(f, "the effect {} on the track {} is already {}.", effect_in_place(effect, *place), quoted_name(track), switch_word(*on))
+            TrackChangeError::EffectAlreadySwitched { on_what, place, effect, on } => {
+                write!(f, "the effect {} on {on_what} is already {}.", effect_in_place(effect, *place), switch_word(*on))
             }
             TrackChangeError::AlreadySo => write!(f, "the track is already as asked"),
             TrackChangeError::BusAlreadySo => write!(f, "the bus is already as asked"),
@@ -2479,25 +2479,30 @@ impl Session {
         })
     }
 
-    fn adding_effect(&self, name: &str, id: &str, found: &PluginsFound) -> Result<CardedStep, TrackChangeError> {
+    fn effects_asked(&self, name: &str) -> Result<EffectsAsked<'_>, TrackChangeError> {
         let track = self.track_for_change(name)?;
+        Ok(EffectsAsked::on_the_track(track.id, name, &track.strip))
+    }
+
+    fn adding_effect(&self, name: &str, id: &str, found: &PluginsFound) -> Result<CardedStep, TrackChangeError> {
+        let asked = self.effects_asked(name)?;
         let effect = found.effect_asked(id).map_err(TrackChangeError::Plugin)?;
         Ok(CardedStep {
-            command: Command::AddTrackEffect { track: track.id, effect: PluginRef { id: effect.id.clone(), state: Vec::new() } },
-            lines: vec![format!("Added the effect {} to the track {}, in place {}", quoted_name(&effect.name), quoted_name(name), track.strip.effects.len() + 1)],
+            command: asked.owner.adding(PluginRef { id: effect.id.clone(), state: Vec::new() }),
+            lines: vec![format!("Added the effect {} to {}, in place {}", quoted_name(&effect.name), asked.words, asked.next_place() + 1)],
         })
     }
 
-    fn effect_for_change<'t>(&self, track: &'t Track, name: &str, place: usize, found: &PluginsFound) -> Result<&'t PluginRef, TrackChangeError> {
-        track.strip.effects.get(place).ok_or_else(|| {
-            let effects = track.strip.effects.iter().map(|effect| found.name_of(&effect.id).to_string()).collect();
-            TrackChangeError::NoEffectThere { track: name.to_string(), place, effects }
+    fn effect_for_change<'s>(&self, asked: &EffectsAsked<'s>, place: usize, found: &PluginsFound) -> Result<&'s PluginRef, TrackChangeError> {
+        asked.strip.effects.get(place).ok_or_else(|| {
+            let effects = asked.strip.effects.iter().map(|effect| found.name_of(&effect.id).to_string()).collect();
+            TrackChangeError::NoEffectThere { on: asked.words.clone(), place, effects }
         })
     }
 
     fn moving_effect(&self, name: &str, place: usize, to: &str, found: &PluginsFound) -> Result<CardedStep, TrackChangeError> {
         let track = self.track_for_change(name)?;
-        let effect = self.effect_for_change(track, name, place, found)?;
+        let effect = self.effect_for_change(&self.effects_asked(name)?, place, found)?;
         let onto = self.track_for_change(to)?;
         let to_place = onto.strip.effects.len() - usize::from(onto.id == track.id);
         if onto.id == track.id && to_place == place {
@@ -2517,23 +2522,23 @@ impl Session {
     }
 
     fn switching_effect(&self, name: &str, place: usize, on: bool, found: &PluginsFound) -> Result<CardedStep, TrackChangeError> {
-        let track = self.track_for_change(name)?;
-        let effect = found.name_of(&self.effect_for_change(track, name, place, found)?.id).to_string();
-        if track.strip.effects_on.get(place) == Some(&on) {
-            return Err(TrackChangeError::EffectAlreadySwitched { track: name.to_string(), place, effect, on });
+        let asked = self.effects_asked(name)?;
+        let effect = found.name_of(&self.effect_for_change(&asked, place, found)?.id).to_string();
+        if asked.strip.effects_on.get(place) == Some(&on) {
+            return Err(TrackChangeError::EffectAlreadySwitched { on_what: asked.words, place, effect, on });
         }
         Ok(CardedStep {
-            command: Command::SwitchTrackEffect { track: track.id, place, on },
-            lines: vec![format!("Switched {} the effect {} on the track {}", switch_word(on), effect_in_place(&effect, place), quoted_name(name))],
+            command: asked.owner.switching(place, on),
+            lines: vec![format!("Switched {} the effect {} on {}", switch_word(on), effect_in_place(&effect, place), asked.words)],
         })
     }
 
     fn removing_effect(&self, name: &str, place: usize, found: &PluginsFound) -> Result<CardedStep, TrackChangeError> {
-        let track = self.track_for_change(name)?;
-        let effect = self.effect_for_change(track, name, place, found)?;
+        let asked = self.effects_asked(name)?;
+        let effect = self.effect_for_change(&asked, place, found)?;
         Ok(CardedStep {
-            command: Command::RemoveTrackEffect { track: track.id, place },
-            lines: vec![format!("Removed the effect {} from place {} on the track {}", quoted_name(found.name_of(&effect.id)), place + 1, quoted_name(name))],
+            command: asked.owner.removing(place),
+            lines: vec![format!("Removed the effect {} from place {} on {}", quoted_name(found.name_of(&effect.id)), place + 1, asked.words)],
         })
     }
 

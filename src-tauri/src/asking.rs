@@ -78,7 +78,7 @@ mod tests {
 
         change_settings_in(&file, SettingChange::AskBeforeDiscardingAProposal(false)).unwrap();
         assert!(!asking_in(&file));
-        assert_eq!(fs::read_to_string(&file).unwrap(), r#"{"askBeforeDiscardingAProposal":false,"letAiAppsConnect":false,"allowedAiApps":[],"undoClaudesMixChanges":false,"click":{"volume":100,"semitones":0,"lengthMs":30},"theme":"system","toolbarHidden":[],"trackHeads":{"pan":true,"send":true,"notesBehind":true},"othersShown":true,"clipsShown":false,"soundMenus":false,"layouts":[]}"#);
+        assert_eq!(fs::read_to_string(&file).unwrap(), r#"{"askBeforeDiscardingAProposal":false,"letAiAppsConnect":false,"allowedAiApps":[],"undoClaudesMixChanges":false,"click":{"volume":100,"semitones":0,"lengthMs":30},"theme":"system","toolbarHidden":[],"trackHeads":{"pan":true,"send":true,"notesBehind":true},"othersShown":true,"clipsShown":false,"soundMenus":false,"layouts":[],"arrangement":"write"}"#);
 
         change_settings_in(&file, SettingChange::AskBeforeDiscardingAProposal(true)).unwrap();
         assert!(asking_in(&file));

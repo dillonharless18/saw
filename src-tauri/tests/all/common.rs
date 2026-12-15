@@ -1,8 +1,10 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use saw_core::{Clip, Note, Project, Sound, TimeSignature, TrackId};
 use saw_engine::{Instrument, NoteEvent, RENDER_SAMPLE_RATE, Sequence, Stereo, create_engine};
+use saw_lib::helper_bundle::bundled;
 use saw_lib::plugin_helper::{InAHelper, at_the_runs_start, started_in_a_helper};
 use saw_plugin_host::link::{Asker, Helper};
 use saw_plugin_host::{Deadline, Frame, Host, NoteAt, Reply, Request, Setup, fake};
@@ -22,7 +24,8 @@ const FAKE_QUIETER: &str = "fake:quieter";
 pub const LONG_ENOUGH_FOR_A_BUSY_MACHINE: Duration = Duration::from_secs(5);
 
 pub fn the_fake_helper() -> &'static Path {
-    Path::new(env!("CARGO_BIN_EXE_saw-fake-plugin-helper"))
+    static IN_ITS_BUNDLE: OnceLock<PathBuf> = OnceLock::new();
+    IN_ITS_BUNDLE.get_or_init(|| bundled(Path::new(env!("CARGO_BIN_EXE_saw-fake-plugin-helper"))).expect("the fake helper is bundled as an app"))
 }
 
 pub fn in_a_helper_with(id: &str, deadline: Deadline) -> (Helper, InAHelper) {

@@ -48,7 +48,7 @@ npm ci
 npm run tauri dev -- --no-watch
 ```
 
-The first run compiles the Rust workspace, which takes a few minutes. It also builds SAW's two helper programs beside it, `saw-plugin-helper` (each plugin plays in one) and `saw-mcp-helper` (for AI apps); `npm run tauri build` puts both inside `SAW.app`. After that, changes to the interface reload on their own. A change to the Rust code needs a full quit and restart.
+The first run compiles the Rust workspace, which takes a few minutes. It also builds SAW's two helper programs beside it, `saw-plugin-helper` (each plugin plays in one) and `saw-mcp-helper` (for AI apps); `npm run tauri build` puts both inside `SAW.app`, the plugin helper as its own app, `SAW Plugin Helper.app`, in `Contents/Helpers`. After that, changes to the interface reload on their own. A change to the Rust code needs a full quit and restart.
 
 **Permissions macOS will ask for:**
 - **Microphone**, for humming and dictation.

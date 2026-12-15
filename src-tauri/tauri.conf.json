@@ -7,6 +7,7 @@
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "npm run build",
+    "beforeBundleCommand": "./src-tauri/bundle-plugin-helper.sh",
     "runner": "./cargo-with-helpers.sh",
     "frontendDist": "../dist"
   },
@@ -36,7 +37,7 @@
       "infoPlist": "./Info.plist",
       "entitlements": "./Entitlements.plist",
       "files": {
-        "MacOS/saw-plugin-helper": "../target/release/saw-plugin-helper",
+        "Helpers/SAW Plugin Helper.app": "../target/release/SAW Plugin Helper.app",
         "MacOS/saw-mcp-helper": "../target/release/saw-mcp-helper"
       }
     }

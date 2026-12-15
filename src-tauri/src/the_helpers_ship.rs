@@ -4,10 +4,25 @@ use std::process::Command;
 
 use serde_json::{Value, json};
 
-use crate::helper_bundle::HELPER_PROGRAM;
+use crate::helper_bundle::{HELPER_BUNDLE, HELPER_INFO, HELPER_PROGRAM, HelperPlace, SHIPPED_HELPERS, program_in, where_the_helper_is};
 
-const HELPERS: [&str; 2] = [HELPER_PROGRAM, saw_channel::HELPER];
 const RUNNER: &str = "./cargo-with-helpers.sh";
+const BUNDLER: &str = "./bundle-plugin-helper.sh";
+const BUNDLER_FROM_THE_APP_FOLDER: &str = "./src-tauri/bundle-plugin-helper.sh";
+const A_SIGNING_IDENTITY: &str = "Developer ID Application: Someone (ABCDE12345)";
+
+struct Shipped {
+    helper: String,
+    at: String,
+    from: String,
+}
+
+fn shipped() -> [Shipped; 2] {
+    [
+        Shipped { helper: HELPER_PROGRAM.to_string(), at: format!("{SHIPPED_HELPERS}/{HELPER_BUNDLE}"), from: format!("../target/release/{HELPER_BUNDLE}") },
+        Shipped { helper: saw_channel::HELPER.to_string(), at: format!("MacOS/{}", saw_channel::HELPER), from: format!("../target/release/{}", saw_channel::HELPER) },
+    ]
+}
 
 fn package_folder() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -17,13 +32,14 @@ fn conf() -> Value {
     serde_json::from_str(&std::fs::read_to_string(package_folder().join("tauri.conf.json")).unwrap()).unwrap()
 }
 
-fn gaps(conf: &Value, helper: &str) -> Vec<String> {
+fn gaps(conf: &Value, shipped: &Shipped) -> Vec<String> {
+    let Shipped { helper, at, from } = shipped;
     let mut gaps = Vec::new();
     if conf["build"]["runner"] != json!(RUNNER) {
         gaps.push(format!("tauri dev runs cargo itself, so {helper} is not built beside the dev app"));
     }
-    if conf["bundle"]["macOS"]["files"][format!("MacOS/{helper}")] != json!(format!("../target/release/{helper}")) {
-        gaps.push(format!("the bundle does not put {helper} beside SAW in Contents/MacOS"));
+    if conf["bundle"]["macOS"]["files"][at] != json!(from) {
+        gaps.push(format!("the bundle does not put {helper} in Contents/{at}"));
     }
     gaps
 }
@@ -35,37 +51,44 @@ fn scratch(name: &str) -> PathBuf {
     folder
 }
 
-fn stand_in_cargo(folder: &Path) -> PathBuf {
-    let log = folder.join("cargo.log");
-    let cargo = folder.join("cargo");
-    std::fs::write(&cargo, format!("#!/bin/sh\necho \"$*\" >> '{}'\n", log.display())).unwrap();
-    std::fs::set_permissions(&cargo, std::fs::Permissions::from_mode(0o755)).unwrap();
+fn stand_in(folder: &Path, program: &str) -> PathBuf {
+    let log = folder.join(format!("{program}.log"));
+    let stand_in = folder.join(program);
+    std::fs::write(&stand_in, format!("#!/bin/sh\necho \"$*\" >> '{}'\n", log.display())).unwrap();
+    std::fs::set_permissions(&stand_in, std::fs::Permissions::from_mode(0o755)).unwrap();
     log
+}
+
+fn with_stand_ins_first(folder: &Path) -> String {
+    format!("{}:{}", folder.display(), std::env::var("PATH").unwrap_or_default())
+}
+
+fn lines_of(log: &Path) -> Vec<String> {
+    std::fs::read_to_string(log).unwrap_or_default().lines().map(str::to_owned).collect()
 }
 
 fn cargo_calls_when_the_runner_is_asked(args: &[&str], name: &str) -> Vec<String> {
     let folder = scratch(name);
-    let log = stand_in_cargo(&folder);
-    let path = format!("{}:{}", folder.display(), std::env::var("PATH").unwrap_or_default());
-    let status = Command::new(package_folder().join(RUNNER)).args(args).env("PATH", path).status().unwrap();
+    let log = stand_in(&folder, "cargo");
+    let status = Command::new(package_folder().join(RUNNER)).args(args).env("PATH", with_stand_ins_first(&folder)).status().unwrap();
     assert!(status.success());
-    std::fs::read_to_string(log).unwrap().lines().map(str::to_owned).collect()
+    lines_of(&log)
 }
 
 #[test]
-fn every_helper_the_app_looks_for_is_built_beside_it_in_dev_and_shipped_beside_it_in_the_bundle() {
+fn every_helper_the_app_looks_for_is_built_beside_it_in_dev_and_shipped_in_the_bundle() {
     let conf = conf();
-    let gaps: Vec<String> = HELPERS.iter().flat_map(|helper| gaps(&conf, helper)).collect();
+    let gaps: Vec<String> = shipped().iter().flat_map(|shipped| gaps(&conf, shipped)).collect();
     assert_eq!(gaps, Vec::<String>::new());
 }
 
 #[test]
 fn a_config_that_leaves_a_helper_out_is_caught() {
     assert_eq!(
-        gaps(&json!({ "build": {}, "bundle": {} }), "saw-plugin-helper"),
+        gaps(&json!({ "build": {}, "bundle": {} }), &shipped()[0]),
         [
             "tauri dev runs cargo itself, so saw-plugin-helper is not built beside the dev app",
-            "the bundle does not put saw-plugin-helper beside SAW in Contents/MacOS",
+            "the bundle does not put saw-plugin-helper in Contents/Helpers/SAW Plugin Helper.app",
         ]
     );
 }
@@ -73,7 +96,7 @@ fn a_config_that_leaves_a_helper_out_is_caught() {
 #[test]
 fn every_helper_is_a_program_of_this_package_so_building_its_programs_builds_the_helpers() {
     let bins = package_folder().join("src").join("bin");
-    for helper in HELPERS {
+    for Shipped { helper, .. } in shipped() {
         assert!(bins.join(format!("{helper}.rs")).is_file(), "{helper} is not a bin of the saw package");
     }
 }
@@ -100,9 +123,65 @@ fn any_other_cargo_command_passes_through_the_runner_unchanged() {
 #[test]
 fn the_bundle_ships_only_the_helpers_the_app_looks_for() {
     let conf = conf();
-    let mut shipped: Vec<&str> = conf["bundle"]["macOS"]["files"].as_object().unwrap().keys().map(String::as_str).collect();
-    let mut looked_for: Vec<String> = HELPERS.iter().map(|helper| format!("MacOS/{helper}")).collect();
-    shipped.sort_unstable();
+    let mut in_the_bundle: Vec<&str> = conf["bundle"]["macOS"]["files"].as_object().unwrap().keys().map(String::as_str).collect();
+    let mut looked_for: Vec<String> = shipped().into_iter().map(|shipped| shipped.at).collect();
+    in_the_bundle.sort_unstable();
     looked_for.sort_unstable();
-    assert_eq!(shipped, looked_for);
+    assert_eq!(in_the_bundle, looked_for);
+}
+
+#[test]
+fn the_shipped_app_looks_for_the_plugin_helper_inside_the_helper_app_the_bundle_ships() {
+    let contents = Path::new("/Applications/SAW.app/Contents");
+    assert_eq!(where_the_helper_is(&contents.join("MacOS/saw")), HelperPlace::Shipped(program_in(&contents.join(&shipped()[0].at))));
+}
+
+#[test]
+fn before_tauri_bundles_the_app_the_plugin_helper_is_made_into_its_own_app() {
+    assert_eq!(conf()["build"]["beforeBundleCommand"], json!(BUNDLER_FROM_THE_APP_FOLDER));
+    assert_eq!(package_folder().join(BUNDLER), package_folder().parent().unwrap().join(BUNDLER_FROM_THE_APP_FOLDER));
+}
+
+struct Bundled {
+    bundle: PathBuf,
+    cargo: Vec<String>,
+    codesign: Vec<String>,
+}
+
+fn bundled_for_release(name: &str, signing_identity: Option<&str>) -> Bundled {
+    let folder = scratch(name);
+    let release = folder.join("release");
+    std::fs::create_dir_all(release.join(HELPER_BUNDLE).join("left from the last build")).unwrap();
+    std::fs::write(release.join(HELPER_PROGRAM), "the release helper").unwrap();
+    let cargo = stand_in(&folder, "cargo");
+    let codesign = stand_in(&folder, "codesign");
+    let mut bundler = Command::new(package_folder().join(BUNDLER));
+    bundler.arg(&release).env("PATH", with_stand_ins_first(&folder)).env_remove("APPLE_SIGNING_IDENTITY");
+    if let Some(identity) = signing_identity {
+        bundler.env("APPLE_SIGNING_IDENTITY", identity);
+    }
+    assert!(bundler.status().unwrap().success());
+    Bundled { bundle: release.join(HELPER_BUNDLE), cargo: lines_of(&cargo), codesign: lines_of(&codesign) }
+}
+
+#[test]
+fn the_release_plugin_helper_is_built_then_copied_into_a_fresh_app_with_the_helpers_info_plist() {
+    let Bundled { bundle, cargo, .. } = bundled_for_release("release", None);
+
+    assert_eq!(cargo, [format!("build --release --manifest-path {}/Cargo.toml --bin {HELPER_PROGRAM}", package_folder().display())]);
+    assert_eq!(std::fs::read_to_string(program_in(&bundle)).unwrap(), "the release helper");
+    assert_eq!(std::fs::read_to_string(bundle.join("Contents/Info.plist")).unwrap(), HELPER_INFO);
+    assert!(!bundle.join("left from the last build").exists());
+}
+
+#[test]
+fn with_no_signing_identity_the_helper_app_is_signed_ad_hoc_so_no_keychain_is_needed() {
+    let Bundled { bundle, codesign, .. } = bundled_for_release("ad-hoc", None);
+    assert_eq!(codesign, [format!("--force --sign - {}", bundle.display())]);
+}
+
+#[test]
+fn with_the_signing_identity_tauri_signs_saw_with_the_helper_app_is_signed_by_it_too() {
+    let Bundled { bundle, codesign, .. } = bundled_for_release("identity", Some(A_SIGNING_IDENTITY));
+    assert_eq!(codesign, [format!("--force --sign {A_SIGNING_IDENTITY} {}", bundle.display())]);
 }

@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use crate::Grid;
-use super::{TransformAsked, notes, operations_of, tool_request};
+use super::{Fields, PLUGIN_OPERATIONS, TransformAsked, change_track, notes, operations_of, tool_request};
 use crate::Transform;
 
 fn asked(tool: &str, fields: Value) -> Value {
@@ -820,4 +820,16 @@ fn put_words_on_notes_refuses_a_track_with_the_selection() {
     let refused = refusal("put_words_on_notes", json!({ "target": "selection", "track": "Vocal", "words": "la", "summary": "La." }));
 
     assert!(refused.starts_with("INVALID_INPUT: put_words_on_notes needs target"), "{refused}");
+}
+
+#[test]
+fn a_change_track_operation_is_about_plugins_exactly_when_the_plugin_operations_list_it() {
+    for operation in operations_of("change_track") {
+        let fields = json!({
+            "operation": operation, "track": "Bass", "name": "Low", "sound": "bass", "amount": 1, "plugin": "au:aumu:Smpl:ACME",
+            "setting": "volume", "points": [{ "at": "1", "value": 0 }], "sound_settings": "Attack 10", "controls": "Cutoff 1200",
+        });
+        let change = change_track(Fields::of(&fields), &fields.to_string()).unwrap_or_else(|refused| panic!("{operation} was refused: {refused}"));
+        assert_eq!(change.is_about_plugins(), PLUGIN_OPERATIONS.contains(&operation.as_str()), "{operation}");
+    }
 }

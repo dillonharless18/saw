@@ -171,6 +171,8 @@ pub fn set_project(fields: Fields, said: &str) -> Result<SettingsAsked, String> 
     }
 }
 
+pub const PLUGIN_OPERATIONS: [&str; 7] = ["set_plugin", "clear_plugin", "add_effect", "remove_effect", "move_effect", "effect_off", "effect_on"];
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum TrackChangeAsked {
@@ -221,12 +223,27 @@ impl TrackChangeAsked {
     }
 
     pub fn is_about_plugins(&self) -> bool {
-        matches!(
-            self,
-            TrackChangeAsked::SetPlugin { .. } | TrackChangeAsked::ClearPlugin { .. } | TrackChangeAsked::AddEffect { .. } | TrackChangeAsked::RemoveEffect { .. }
-                | TrackChangeAsked::MoveEffect { .. }
-                | TrackChangeAsked::SwitchEffect { .. }
-        )
+        match self {
+            TrackChangeAsked::SetPlugin { .. }
+            | TrackChangeAsked::ClearPlugin { .. }
+            | TrackChangeAsked::AddEffect { .. }
+            | TrackChangeAsked::RemoveEffect { .. }
+            | TrackChangeAsked::MoveEffect { .. }
+            | TrackChangeAsked::SwitchEffect { .. } => true,
+            TrackChangeAsked::Add { .. }
+            | TrackChangeAsked::Duplicate { .. }
+            | TrackChangeAsked::Rename { .. }
+            | TrackChangeAsked::Delete { .. }
+            | TrackChangeAsked::Move { .. }
+            | TrackChangeAsked::SetSound { .. }
+            | TrackChangeAsked::SetGlide { .. }
+            | TrackChangeAsked::SetPan { .. }
+            | TrackChangeAsked::SetSend { .. }
+            | TrackChangeAsked::SetCurve { .. }
+            | TrackChangeAsked::ChangePoint { .. }
+            | TrackChangeAsked::SetSoundSettings { .. }
+            | TrackChangeAsked::SetPluginControls { .. } => false,
+        }
     }
 
     pub fn adds_an_audio_track(&self) -> bool {

@@ -14,7 +14,7 @@ pub use fields::Fields;
 pub use notes::{BarsAsked, CopyAsked, CopySource, NotesTransformAsked, SUMMARY_EXAMPLE, Summarised, TransformAsked, WordsPutAsked, WriteAsked, copy_bars, put_words_on_notes, read_region, transform_notes, write_notes};
 pub use placeholders::fields_read_for;
 pub use table::{fields_of, operations_of};
-pub use settings::{ClipChangeAsked, KeyAsked, MixAsked, SettingsAsked, TrackChangeAsked, change_clip, change_track, mix_track, set_project};
+pub use settings::{ClipChangeAsked, KeyAsked, MixAsked, PLUGIN_OPERATIONS, SettingsAsked, TrackChangeAsked, change_clip, change_track, mix_track, set_project};
 pub use while_recording::{WAIT_WHILE_RECORDING, refused_unless, refused_while};
 pub use view::{NotesBehindAsked, SelectAsked, SetAsideAsked, VariationPickAsked, ViewAsked, ViewChangeAsked, pick_variation, set_aside_proposals, set_notes_behind, set_view};
 pub use plugin_controls::{PluginControlsAsked, plugin_controls};

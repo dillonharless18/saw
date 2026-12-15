@@ -41,6 +41,7 @@ mod cycling;
 mod delete_clip;
 mod demo;
 mod drag;
+mod effect_kinds;
 mod export;
 mod duplicate_clip;
 mod duplicate_clip_to_track;

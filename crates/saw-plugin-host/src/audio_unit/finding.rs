@@ -7,7 +7,11 @@ use objc2_audio_toolbox::{
 use objc2_core_foundation::{CFRetained, CFString};
 
 use super::FORMAT;
+use std::env;
+use std::path::PathBuf;
+
 use super::codes::{ComponentCodes, code_text};
+use super::declared::{Declared, declared_in, tags_for};
 use super::property::NO_ERROR;
 use crate::found::{Found, PluginKind};
 
@@ -34,9 +38,9 @@ pub fn kind_of(codes: ComponentCodes) -> Option<PluginKind> {
         .find_map(|(kind, plugin_kind)| (kind == codes.kind).then_some(plugin_kind))
 }
 
-pub fn found_as(codes: ComponentCodes, full_name: &str) -> Option<Found> {
+pub fn found_as(codes: ComponentCodes, full_name: &str, declared: Vec<String>) -> Option<Found> {
     let (maker, name) = maker_and_name(full_name, codes);
-    Some(Found { id: id_of(codes)?, name, maker, kind: kind_of(codes)? })
+    Some(Found { id: id_of(codes)?, name, maker, kind: kind_of(codes)?, declared })
 }
 
 fn every_kind_of(kind: u32) -> AudioComponentDescription {
@@ -62,11 +66,25 @@ fn full_name_of(component: AudioComponent) -> String {
     }
 }
 
-pub fn installed() -> Vec<Found> {
-    LISTED.into_iter().flat_map(|(kind, _)| every_installed(kind)).collect()
+const APPLES_COMPONENTS: &str = "/System/Library/Components";
+const SHARED_COMPONENTS: &str = "/Library/Audio/Plug-Ins/Components";
+const OWN_COMPONENTS: &str = "Library/Audio/Plug-Ins/Components";
+
+fn component_folders() -> Vec<PathBuf> {
+    let own = env::home_dir().map(|home| home.join(OWN_COMPONENTS));
+    [PathBuf::from(APPLES_COMPONENTS), PathBuf::from(SHARED_COMPONENTS)].into_iter().chain(own).collect()
 }
 
-fn every_installed(kind: u32) -> Vec<Found> {
+pub fn installed() -> Vec<Found> {
+    installed_declared_in(&component_folders())
+}
+
+pub fn installed_declared_in(folders: &[PathBuf]) -> Vec<Found> {
+    let declared = declared_in(folders);
+    LISTED.into_iter().flat_map(|(kind, _)| every_installed(kind, &declared)).collect()
+}
+
+fn every_installed(kind: u32, declared: &[Declared]) -> Vec<Found> {
     let wanted = every_kind_of(kind);
     let mut found = Vec::new();
     let mut component: AudioComponent = null_mut();
@@ -75,6 +93,6 @@ fn every_installed(kind: u32) -> Vec<Found> {
         if component.is_null() {
             return found;
         }
-        found.extend(codes_of_component(component).and_then(|codes| found_as(codes, &full_name_of(component))));
+        found.extend(codes_of_component(component).and_then(|codes| found_as(codes, &full_name_of(component), tags_for(declared, codes))));
     }
 }

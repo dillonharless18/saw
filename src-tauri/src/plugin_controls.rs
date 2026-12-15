@@ -75,7 +75,7 @@ mod tests {
     fn controls_read_reach_the_core_named_as_the_scan_found_the_plugin() {
         let cutoff = Parameter { id: 7, name: "Cutoff".to_string(), value: 1200.0, least: 20.0, most: 20_000.0, unit: "Hz".to_string(), writable: true, value_names: Vec::new() };
         let read = vec![PlaceRead { track: TrackId(2), place: PluginPlace::Effect(0), plugin: "au:aufx:Filt:ACME".to_string(), controls: vec![cutoff] }];
-        let found = [Found { id: "au:aufx:Filt:ACME".to_string(), name: "Filter".to_string(), maker: "ACME".to_string(), kind: PluginKind::Effect }];
+        let found = [Found { id: "au:aufx:Filt:ACME".to_string(), name: "Filter".to_string(), maker: "ACME".to_string(), kind: PluginKind::Effect, declared: vec![] }];
 
         let core = controls_for_the_core(read, &found);
 

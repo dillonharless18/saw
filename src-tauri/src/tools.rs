@@ -1133,8 +1133,8 @@ mod tests {
             context.ends_with(
                 "Instrument plugins SAW has found, each by name and maker, with the id change_track's set_plugin takes: \
                  \"DLSMusicDevice\" by \"Apple\" (id \"au:aumu:dls :appl\").\n\
-                 Effect plugins SAW has found, each by name and maker, with the id change_track's add_effect takes: \
-                 \"AULowpass\" by \"Apple\" (id \"au:aufx:lpas:appl\").\n"
+                 Effect plugins SAW has found, each by name, maker and kind, with the id change_track's add_effect takes: \
+                 \"AULowpass\" by \"Apple\", kind Filter (id \"au:aufx:lpas:appl\").\n"
             ),
             "{context}"
         );

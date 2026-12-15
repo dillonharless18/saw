@@ -383,7 +383,7 @@ fn a_missing_effect_a_scan_now_finds_is_tried_again() {
     let opened = opened_with_effects("found", &plain, track, &[plugin(NOT_INSTALLED)]);
     let mut playing = following(&opened);
     assert_eq!(playing.helpers.newly_stopped(&opened, &[]).len(), 1);
-    let found = [saw_plugin_host::Found { id: NOT_INSTALLED.to_string(), name: "Nonesuch".to_string(), maker: "Fakes".to_string(), kind: saw_plugin_host::PluginKind::Effect }];
+    let found = [saw_plugin_host::Found { id: NOT_INSTALLED.to_string(), name: "Nonesuch".to_string(), maker: "Fakes".to_string(), kind: saw_plugin_host::PluginKind::Effect, declared: vec![] }];
 
     let Playing { handle, helpers, .. } = &mut playing;
     helpers.start_found(&opened, &found, handle);

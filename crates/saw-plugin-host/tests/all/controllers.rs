@@ -56,7 +56,7 @@ fn a_plugin_that_will_not_take_its_state_back_refuses_the_controller_probe() {
 }
 
 fn found() -> Found {
-    Found { id: "au:aumu:Syn2:IKml".to_string(), name: "Syntronik 2".to_string(), maker: "IK Multimedia".to_string(), kind: PluginKind::Instrument }
+    Found { id: "au:aumu:Syn2:IKml".to_string(), name: "Syntronik 2".to_string(), maker: "IK Multimedia".to_string(), kind: PluginKind::Instrument, declared: vec![] }
 }
 
 #[test]

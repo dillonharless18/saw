@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::open_proposal_on;
-use saw_core::{PluginFound, PluginRef, PluginsFound, Project, Session, Sound, TimeSignature, TrackChange, TrackId, TrackKind};
+use saw_core::{EffectKind, PluginFound, PluginRef, PluginsFound, Project, Session, Sound, TimeSignature, TrackChange, TrackId, TrackKind};
 
 const SAMPLER: &str = "au:aumu:Smpl:ACME";
 const ORGAN: &str = "au:aumu:Orgn:ACME";
@@ -24,14 +24,18 @@ fn a_synth_drums_and_vocals() -> Band {
 }
 
 fn found(id: &str, name: &str) -> PluginFound {
-    PluginFound { id: id.to_string(), name: name.to_string(), maker: "ACME".to_string() }
+    PluginFound { id: id.to_string(), name: name.to_string(), maker: "ACME".to_string(), kind: None }
+}
+
+fn effect(id: &str, name: &str, kind: EffectKind) -> PluginFound {
+    PluginFound { kind: Some(kind), ..found(id, name) }
 }
 
 fn the_scan() -> PluginsFound {
     PluginsFound {
         scanning: false,
         instruments: vec![found(SAMPLER, "Fake Sampler"), found(ORGAN, "Fake Organ")],
-        effects: vec![found(ECHO, "Fake Echo"), found(DELAY, "Fake Delay")],
+        effects: vec![effect(ECHO, "Fake Echo", EffectKind::Delay), effect(DELAY, "Fake Delay", EffectKind::Other)],
     }
 }
 
@@ -161,11 +165,11 @@ fn an_audio_track_an_unknown_track_the_plugin_already_on_and_clearing_no_plugin_
 
 const INSTRUMENTS_FOUND: &str = "Instrument plugins SAW has found, each by name and maker, with the id change_track's set_plugin takes: \
      \"Fake Sampler\" by \"ACME\" (id \"au:aumu:Smpl:ACME\"); \"Fake Organ\" by \"ACME\" (id \"au:aumu:Orgn:ACME\").";
-const EFFECTS_FOUND: &str = "Effect plugins SAW has found, each by name and maker, with the id change_track's add_effect takes: \
-     \"Fake Echo\" by \"ACME\" (id \"au:aufx:Echo:ACME\"); \"Fake Delay\" by \"ACME\" (id \"au:aufx:Dlay:ACME\").";
+const EFFECTS_FOUND: &str = "Effect plugins SAW has found, each by name, maker and kind, with the id change_track's add_effect takes: \
+     \"Fake Echo\" by \"ACME\", kind Delay (id \"au:aufx:Echo:ACME\"); \"Fake Delay\" by \"ACME\", kind Other (id \"au:aufx:Dlay:ACME\").";
 
 #[test]
-fn claude_is_told_each_found_instrument_and_effect_by_name_and_maker_with_its_id() {
+fn claude_is_told_each_found_instrument_by_name_and_maker_and_each_effect_with_its_kind_too_with_its_id() {
     assert_eq!(the_scan().in_words(), format!("{INSTRUMENTS_FOUND}\n{EFFECTS_FOUND}\n"));
     assert_eq!(
         still_scanning().in_words(),

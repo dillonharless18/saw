@@ -126,7 +126,7 @@ fn the_notice_names_the_plugin_by_the_name_a_scan_found_it_under() {
     let band = a_fragile_plugin_beside_a_built_in_sound(a_held_tone_and_the_breaking_note());
     let mut playing = playing(&band.project, band.fragile);
     playing.next(2 * FRAMES_A_BEAT);
-    let found = [Found { id: FRAGILE.to_string(), name: "Glass Harp".to_string(), maker: "Fakes".to_string(), kind: PluginKind::Instrument }];
+    let found = [Found { id: FRAGILE.to_string(), name: "Glass Harp".to_string(), maker: "Fakes".to_string(), kind: PluginKind::Instrument, declared: vec![] }];
 
     let notices = playing.notices_once_stopped_naming(&band.project, &found);
 

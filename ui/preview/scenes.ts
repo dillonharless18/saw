@@ -287,8 +287,8 @@ const sceneOf = (name: string, project: ProjectView, rest: Partial<Omit<Scene, "
   ...rest,
 });
 
-const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple" };
-const DELAY = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple" };
+const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", kind: "Filter" } as const;
+const DELAY = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple", kind: "Delay" } as const;
 const NOT_INSTALLED = "au:aufx:Vrb1:Acme";
 const EFFECTS_FOUND: PluginsView = { ...NO_PLUGINS, effects: [LOWPASS, DELAY], missingEffects: [{ track: KEYS, effect: 2 }] };
 const INSTRUMENT = { id: "au:aumu:dls :appl", name: "DLSMusicDevice", maker: "Apple" };

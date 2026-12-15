@@ -1,8 +1,43 @@
 use saw_plugin_host::{Found, PluginKind};
-use saw_plugin_host::audio_unit::{ComponentCodes, code_text, found_as, four_char_code, id_of, installed, kind_of, maker_and_name};
+use std::path::Path;
+
+use saw_plugin_host::audio_unit::{ComponentCodes, Declared, code_text, components_declared, found_as, four_char_code, id_of, installed_declared_in, kind_of, maker_and_name, tags_for};
 
 const DLS_MUSIC_DEVICE: &str = "au:aumu:dls :appl";
 const LOWPASS: &str = "au:aufx:lpas:appl";
+const APPLES_COMPONENTS: &str = "/System/Library/Components";
+
+const AN_INFO_PLIST: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>com.acme.plate</string>
+  <key>AudioComponents</key>
+  <array>
+    <dict>
+      <key>name</key><string>ACME: Plate</string>
+      <key>type</key><string>aufx</string>
+      <key>subtype</key><string>Plat</string>
+      <key>manufacturer</key><string>ACME</string>
+      <key>tags</key><array><string>Effects</string><string>Reverb</string></array>
+    </dict>
+    <dict>
+      <key>name</key><string>ACME: Plain</string>
+      <key>type</key><string>aufx</string>
+      <key>subtype</key><string>Plan</string>
+      <key>manufacturer</key><string>ACME</string>
+    </dict>
+    <dict>
+      <key>name</key><string>ACME: Broken</string>
+      <key>type</key><string>toolong</string>
+      <key>subtype</key><string>Brkn</string>
+      <key>manufacturer</key><string>ACME</string>
+      <key>tags</key><array><string>Delay</string></array>
+    </dict>
+  </array>
+</dict>
+</plist>"#;
 
 fn codes(kind: &str, subtype: &str, manufacturer: &str) -> ComponentCodes {
     let code = |text| four_char_code(text).expect("four printable characters");
@@ -33,9 +68,46 @@ fn an_audio_units_name_is_split_into_its_maker_and_its_own_name() {
 #[test]
 fn a_found_audio_unit_carries_its_id_name_and_maker() {
     assert_eq!(
-        found_as(codes("aumu", "dls ", "appl"), "Apple: DLSMusicDevice"),
-        Some(Found { id: DLS_MUSIC_DEVICE.to_string(), name: "DLSMusicDevice".to_string(), maker: "Apple".to_string(), kind: PluginKind::Instrument })
+        found_as(codes("aumu", "dls ", "appl"), "Apple: DLSMusicDevice", vec![]),
+        Some(Found { id: DLS_MUSIC_DEVICE.to_string(), name: "DLSMusicDevice".to_string(), maker: "Apple".to_string(), kind: PluginKind::Instrument, declared: vec![] })
     );
+}
+
+#[test]
+fn a_bundles_info_plist_gives_each_of_its_audio_units_codes_and_the_tags_it_declares() {
+    assert_eq!(
+        components_declared(AN_INFO_PLIST.as_bytes()),
+        vec![
+            Declared { codes: codes("aufx", "Plat", "ACME"), tags: vec!["Effects".to_string(), "Reverb".to_string()] },
+            Declared { codes: codes("aufx", "Plan", "ACME"), tags: vec![] },
+        ]
+    );
+}
+
+#[test]
+fn a_file_that_is_no_info_plist_declares_nothing() {
+    assert_eq!(components_declared(b"not a property list"), vec![]);
+    assert_eq!(components_declared(br#"<?xml version="1.0"?><plist version="1.0"><array/></plist>"#), vec![]);
+}
+
+#[test]
+fn an_audio_unit_is_given_the_tags_its_own_entry_declares_and_none_if_it_has_no_entry() {
+    let declared = components_declared(AN_INFO_PLIST.as_bytes());
+    assert_eq!(tags_for(&declared, codes("aufx", "Plat", "ACME")), vec!["Effects".to_string(), "Reverb".to_string()]);
+    assert_eq!(tags_for(&declared, codes("aufx", "Plan", "ACME")), Vec::<String>::new());
+    assert_eq!(tags_for(&declared, codes("aufx", "Plat", "OTHR")), Vec::<String>::new());
+}
+
+#[test]
+fn the_scan_reads_the_tags_apples_effects_declare() {
+    let found = installed();
+
+    let lowpass = found.iter().find(|plugin| plugin.id == LOWPASS).expect("AULowpass ships with macOS");
+    assert_eq!(lowpass.declared, ["Effects", "Filter", "Equalizer"]);
+}
+
+fn installed() -> Vec<Found> {
+    installed_declared_in(&[Path::new(APPLES_COMPONENTS).to_path_buf()])
 }
 
 #[test]
@@ -44,7 +116,7 @@ fn an_instrument_is_a_music_device_an_effect_is_an_effect_and_no_other_type_is_l
     assert_eq!(kind_of(codes("aufx", "lpas", "appl")), Some(PluginKind::Effect));
     assert_eq!(kind_of(codes("aumf", "arpg", "none")), None);
     assert_eq!(kind_of(codes("augn", "afpl", "appl")), None);
-    assert_eq!(found_as(codes("augn", "afpl", "appl"), "Apple: AUAudioFilePlayer"), None);
+    assert_eq!(found_as(codes("augn", "afpl", "appl"), "Apple: AUAudioFilePlayer", vec![]), None);
 }
 
 #[test]

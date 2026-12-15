@@ -11,12 +11,18 @@ export type PluginStopped = { track: TrackId; notice: string };
 
 export type FoundPlugin = { id: string; name: string; maker: string };
 
+export const EFFECT_KINDS = ["EQ", "Dynamics", "Delay", "Reverb", "Modulation", "Distortion", "Filter", "Pitch", "Other"] as const;
+
+export type EffectKind = (typeof EFFECT_KINDS)[number];
+
+export type FoundEffect = FoundPlugin & { kind: EffectKind };
+
 export type MissingEffect = { track: TrackId; effect: number };
 
 export interface PluginsView {
   scanning: boolean;
   found: FoundPlugin[];
-  effects: FoundPlugin[];
+  effects: FoundEffect[];
   missing: TrackId[];
   missingEffects: MissingEffect[];
 }

@@ -1,5 +1,5 @@
 import type { PluginsView, TrackId, TrackView } from "./bridge";
-import { NO_EFFECT_PICKED, effectChoiceOf, effectOptions, effectsLine, effectLinesOf, type EffectChoice, type EffectOnATrack } from "./effectsMenu";
+import { NO_EFFECT_PICKED, effectChoiceOf, effectGroups, effectsLine, effectLinesOf, type EffectChoice, type EffectOnATrack } from "./effectsMenu";
 import { choiceGivingKeysBack, clickGivingKeysBack } from "./givingKeysBack";
 import { RESCAN_PLUGINS } from "./soundMenu";
 
@@ -52,10 +52,14 @@ export function EffectsMenu({ track, plugins, onEffect }: Pick<EffectsListProps,
       <option value={NO_EFFECT_PICKED} disabled>
         Effects…
       </option>
-      {effectOptions(plugins).map((effect) => (
-        <option key={effect.id} value={effect.id}>
-          {effect.label}
-        </option>
+      {effectGroups(plugins).map((group) => (
+        <optgroup key={group.kind} label={group.kind}>
+          {group.effects.map((effect) => (
+            <option key={effect.id} value={effect.id}>
+              {effect.label}
+            </option>
+          ))}
+        </optgroup>
       ))}
       {line !== null && <option disabled>{line}</option>}
       <option value={RESCAN_PLUGINS}>Rescan plugins</option>

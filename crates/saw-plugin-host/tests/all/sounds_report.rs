@@ -2,7 +2,7 @@ use saw_plugin_host::sounds::{Tried, chosen, report};
 use saw_plugin_host::{Found, PluginKind, Preset};
 
 fn found(id: &str, name: &str) -> Found {
-    Found { id: id.to_string(), name: name.to_string(), maker: "Maker".to_string(), kind: PluginKind::Instrument }
+    Found { id: id.to_string(), name: name.to_string(), maker: "Maker".to_string(), kind: PluginKind::Instrument, declared: vec![] }
 }
 
 fn preset(number: i32, name: &str) -> Preset {

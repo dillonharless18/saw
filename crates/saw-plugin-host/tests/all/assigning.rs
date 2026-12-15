@@ -123,7 +123,7 @@ fn no_change_between_before_and_after_is_nothing_to_place() {
 }
 
 fn found() -> Found {
-    Found { id: "au:aumu:Syn2:IKMu".to_string(), name: "Syntronik 2".to_string(), maker: "IK Multimedia".to_string(), kind: PluginKind::Instrument }
+    Found { id: "au:aumu:Syn2:IKMu".to_string(), name: "Syntronik 2".to_string(), maker: "IK Multimedia".to_string(), kind: PluginKind::Instrument, declared: vec![] }
 }
 
 fn look(own: &[u8], parameters: Vec<Parameter>) -> Look {

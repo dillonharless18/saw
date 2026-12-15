@@ -1,5 +1,6 @@
 use std::fmt;
 
+use crate::EffectKind;
 use crate::notation::quoted_name;
 use crate::storage;
 
@@ -20,6 +21,7 @@ pub struct PluginFound {
     pub id: String,
     pub name: String,
     pub maker: String,
+    pub kind: Option<EffectKind>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -40,6 +42,13 @@ impl PluginRole {
         match self {
             PluginRole::Instrument => "instrument",
             PluginRole::Effect => "effect",
+        }
+    }
+
+    const fn described_by(self) -> &'static str {
+        match self {
+            PluginRole::Instrument => "name and maker",
+            PluginRole::Effect => "name, maker and kind",
         }
     }
 
@@ -86,8 +95,12 @@ impl fmt::Display for PluginNotPlayable {
 
 const STILL_LOOKING_FOR_MORE: &str = " SAW is still looking for more.";
 
+fn kind_in_words(kind: Option<EffectKind>) -> String {
+    kind.map(|kind| format!(", kind {}", kind.word())).unwrap_or_default()
+}
+
 fn found_in_words(plugin: &PluginFound) -> String {
-    format!("{} by {} (id {})", quoted_name(&plugin.name), quoted_name(&plugin.maker), quoted_name(&plugin.id))
+    format!("{} by {}{} (id {})", quoted_name(&plugin.name), quoted_name(&plugin.maker), kind_in_words(plugin.kind), quoted_name(&plugin.id))
 }
 
 impl PluginsFound {
@@ -146,7 +159,12 @@ impl PluginsFound {
         let listed: Vec<String> = found.iter().map(found_in_words).collect();
         let more = if self.scanning { STILL_LOOKING_FOR_MORE } else { "" };
         let heading = capitalised(word);
-        format!("{heading} plugins SAW has found, each by name and maker, with the id change_track's {} takes: {}.{more}\n", role.operation(), listed.join("; "))
+        format!(
+            "{heading} plugins SAW has found, each by {}, with the id change_track's {} takes: {}.{more}\n",
+            role.described_by(),
+            role.operation(),
+            listed.join("; ")
+        )
     }
 }
 

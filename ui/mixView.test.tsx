@@ -12,8 +12,8 @@ import { project, useFixedRollSize } from "./testing/rollFixture";
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple" };
-const DELAY = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple" };
+const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", kind: "Filter" } as const;
+const DELAY = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple", kind: "Delay" } as const;
 const found: PluginsView = { scanning: false, found: [], effects: [LOWPASS, DELAY], missing: [], missingEffects: [] };
 
 const twoTracks: ProjectView = {

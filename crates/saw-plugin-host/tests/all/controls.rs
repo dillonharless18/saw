@@ -109,7 +109,7 @@ fn the_report_counts_names_lists_for_claude_and_says_what_setting_did() {
     let mut controls = fake("controls");
     let parameters = controls.parameters();
     let announced = probed(&mut *controls);
-    let found = Found { id: "fake:controls".to_string(), name: "Controls".to_string(), maker: "SAW".to_string(), kind: PluginKind::Instrument };
+    let found = Found { id: "fake:controls".to_string(), name: "Controls".to_string(), maker: "SAW".to_string(), kind: PluginKind::Instrument, declared: vec![] };
     let text = report(&Findings { found, parameters, announced: announced.clone(), unannounced: announced, all_listed: false });
     assert!(text.contains("Controls: 3, of which SAW may set 2"), "{text}");
     assert!(text.contains("Names that say what they do: 2 of 3"), "{text}");
@@ -137,7 +137,7 @@ fn a_plugin_that_will_not_take_its_state_back_has_its_refusal_reported() {
     let chosen = worth_trying(&controls.parameters());
     let probe = probe(&mut *controls, b"not a state", &chosen, &mut announced, &mut settled);
     assert!(probe.refused.is_some() && probe.tried.is_empty(), "{probe:?}");
-    let found = Found { id: "fake:controls".to_string(), name: "Controls".to_string(), maker: "SAW".to_string(), kind: PluginKind::Instrument };
+    let found = Found { id: "fake:controls".to_string(), name: "Controls".to_string(), maker: "SAW".to_string(), kind: PluginKind::Instrument, declared: vec![] };
     let text = report(&Findings { found, parameters: controls.parameters(), announced: probe.clone(), unannounced: probe, all_listed: false });
     assert!(text.contains("Nothing tried: the plugin would not take its own state back"), "{text}");
 }

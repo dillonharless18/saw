@@ -1,4 +1,4 @@
-import type { HandStep, PluginsView, TrackView } from "./bridge";
+import { EFFECT_KINDS, type EffectKind, type FoundEffect, type HandStep, type PluginsView, type TrackView } from "./bridge";
 import { RESCAN_PLUGINS, pluginLabel } from "./soundMenu";
 
 export const NO_EFFECT_PICKED = "";
@@ -16,7 +16,20 @@ export interface EffectOption {
   label: string;
 }
 
-export const effectOptions = (plugins: PluginsView): EffectOption[] => plugins.effects.map((effect) => ({ id: effect.id, label: pluginLabel(effect) }));
+export interface EffectGroup {
+  kind: EffectKind;
+  effects: EffectOption[];
+}
+
+const UNKNOWN_KIND: EffectKind = "Other";
+
+const kindOf = (effect: FoundEffect): EffectKind => EFFECT_KINDS.find((kind) => kind === effect.kind) ?? UNKNOWN_KIND;
+
+export const effectGroups = (plugins: PluginsView): EffectGroup[] =>
+  EFFECT_KINDS.map((kind) => ({
+    kind,
+    effects: plugins.effects.filter((effect) => kindOf(effect) === kind).map((effect) => ({ id: effect.id, label: pluginLabel(effect) })),
+  })).filter((group) => group.effects.length > 0);
 
 export const effectsLine = (plugins: PluginsView): string | null => {
   if (plugins.scanning) return "Looking for plugins…";

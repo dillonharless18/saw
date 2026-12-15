@@ -10,4 +10,5 @@ pub struct Found {
     pub name: String,
     pub maker: String,
     pub kind: PluginKind,
+    pub declared: Vec<String>,
 }

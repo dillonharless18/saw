@@ -2,7 +2,7 @@ use std::io;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use saw_core::{PluginFound, PluginRef, PluginsFound, TrackId};
+use saw_core::{EffectKind, PluginFound, PluginRef, PluginsFound, TrackId};
 use saw_plugin_host::{Found, PluginKind};
 use serde::Serialize;
 
@@ -48,8 +48,12 @@ impl PluginScan {
     }
 }
 
+fn kind_of(found: &Found) -> Option<EffectKind> {
+    (found.kind == PluginKind::Effect).then(|| EffectKind::declared_by(&found.declared))
+}
+
 fn found_for_the_core(found: &Found) -> PluginFound {
-    PluginFound { id: found.id.clone(), name: found.name.clone(), maker: found.maker.clone() }
+    PluginFound { id: found.id.clone(), name: found.name.clone(), maker: found.maker.clone(), kind: kind_of(found) }
 }
 
 pub fn rescan(scan: &Arc<Mutex<PluginScan>>, find: &Find, ended: impl FnOnce() + Send + 'static) -> io::Result<bool> {
@@ -98,10 +102,24 @@ impl From<&Found> for FoundView {
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct EffectView {
+    #[serde(flatten)]
+    found: FoundView,
+    kind: &'static str,
+}
+
+impl From<&Found> for EffectView {
+    fn from(found: &Found) -> Self {
+        EffectView { found: FoundView::from(found), kind: EffectKind::declared_by(&found.declared).word() }
+    }
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct PluginsView {
     scanning: bool,
     found: Vec<FoundView>,
-    effects: Vec<FoundView>,
+    effects: Vec<EffectView>,
     missing: Vec<u32>,
     missing_effects: Vec<MissingEffectView>,
 }
@@ -115,11 +133,10 @@ pub struct MissingEffectView {
 
 impl PluginsView {
     pub fn of(scan: &PluginScan, missing: &[TrackId], missing_effects: &[(TrackId, usize)]) -> PluginsView {
-        let of_kind = |kind| scan.of_kind(kind).map(FoundView::from).collect();
         PluginsView {
             scanning: scan.is_scanning(),
-            found: of_kind(PluginKind::Instrument),
-            effects: of_kind(PluginKind::Effect),
+            found: scan.of_kind(PluginKind::Instrument).map(FoundView::from).collect(),
+            effects: scan.of_kind(PluginKind::Effect).map(EffectView::from).collect(),
             missing: missing.iter().map(|track| track.0).collect(),
             missing_effects: missing_effects.iter().map(|(track, effect)| MissingEffectView { track: track.0, effect: *effect }).collect(),
         }
@@ -159,14 +176,14 @@ mod tests {
     }
 
     #[test]
-    fn the_page_is_told_whether_a_scan_runs_what_it_found_and_which_tracks_miss_their_plugin_or_an_effect() {
+    fn the_page_is_told_whether_a_scan_runs_what_it_found_each_effects_kind_and_which_tracks_miss_their_plugin_or_an_effect() {
         let scan = PluginScan { scanning: true, found: vec![lowpass(), dls()] };
         assert_eq!(
             page_json(PluginsView::of(&scan, &[TrackId(3)], &[(TrackId(2), 1)])),
             serde_json::json!({
                 "scanning": true,
                 "found": [{ "id": "au:aumu:dls :appl", "name": "DLSMusicDevice", "maker": "Apple" }],
-                "effects": [{ "id": "au:aufx:lpas:appl", "name": "AULowpass", "maker": "Apple" }],
+                "effects": [{ "id": "au:aufx:lpas:appl", "name": "AULowpass", "maker": "Apple", "kind": "Filter" }],
                 "missing": [3],
                 "missingEffects": [{ "track": 2, "effect": 1 }],
             })
@@ -174,14 +191,19 @@ mod tests {
     }
 
     #[test]
-    fn the_core_is_handed_the_found_instruments_and_effects_apart_and_whether_a_scan_runs() {
+    fn the_core_is_handed_the_found_instruments_and_effects_apart_each_effect_with_its_kind_and_whether_a_scan_runs() {
         let scan = PluginScan { scanning: true, found: vec![lowpass(), dls()] };
         assert_eq!(
             scan.for_the_core(),
             PluginsFound {
                 scanning: true,
-                instruments: vec![PluginFound { id: "au:aumu:dls :appl".to_string(), name: "DLSMusicDevice".to_string(), maker: "Apple".to_string() }],
-                effects: vec![PluginFound { id: "au:aufx:lpas:appl".to_string(), name: "AULowpass".to_string(), maker: "Apple".to_string() }],
+                instruments: vec![PluginFound { id: "au:aumu:dls :appl".to_string(), name: "DLSMusicDevice".to_string(), maker: "Apple".to_string(), kind: None }],
+                effects: vec![PluginFound {
+                    id: "au:aufx:lpas:appl".to_string(),
+                    name: "AULowpass".to_string(),
+                    maker: "Apple".to_string(),
+                    kind: Some(EffectKind::Filter),
+                }],
             }
         );
     }

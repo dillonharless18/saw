@@ -107,7 +107,7 @@ fn the_parameters_a_pick_moved_are_those_whose_value_changed() {
 }
 
 fn found() -> Found {
-    Found { id: "au:aumu:syn2:mkr1".to_string(), name: "Synth 2".to_string(), maker: "Maker".to_string(), kind: PluginKind::Instrument }
+    Found { id: "au:aumu:syn2:mkr1".to_string(), name: "Synth 2".to_string(), maker: "Maker".to_string(), kind: PluginKind::Instrument, declared: vec![] }
 }
 
 fn look(state: &[u8], program: f32, present: &str) -> Look {

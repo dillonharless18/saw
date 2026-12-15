@@ -1055,6 +1055,7 @@ mod commands;
 mod cut;
 mod demo;
 mod drag;
+mod effect_kind;
 pub mod export;
 mod glide;
 mod grid;
@@ -1140,6 +1141,7 @@ pub use sound_settings_asked::{
     SoundSetting, SoundSettingAsked, SoundSettingDiffers, SoundSettingsRefusal, sound_setting_ranges_in_words, sound_settings_applied,
     sound_settings_asked, sound_settings_differing,
 };
+pub use effect_kind::EffectKind;
 pub use picks::Picks;
 pub use plugin_sound::plugin_sound_name;
 pub use plugin_controls::{ControlSet, ControlsChanged, ControlsNotSet, ControlsOf, ControlsSetRefused, ControlsToSet, controls_card, controls_set_asked, ON_OR_OFF, PluginControl, PluginControls, PluginControlsRefused, PluginPlace, says_what_it_does};

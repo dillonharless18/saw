@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
-import { AUDIO, type PluginsView, type ProjectView, type TrackView } from "./bridge";
+import { AUDIO, type FoundEffect, type PluginsView, type ProjectView, type TrackView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
 import { project, useFixedRollSize } from "./testing/rollFixture";
@@ -12,8 +12,11 @@ import { createScriptedProvider } from "./testing/scriptedProvider";
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple" };
-const DELAY = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple" };
+const LOWPASS: FoundEffect = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", kind: "Filter" };
+const DELAY: FoundEffect = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple", kind: "Delay" };
+const PLATE: FoundEffect = { id: "au:aufx:Plat:ACME", name: "Plate", maker: "ACME", kind: "Reverb" };
+const HALL: FoundEffect = { id: "au:aufx:Hall:ACME", name: "Hall", maker: "ACME", kind: "Reverb" };
+const TAPE: FoundEffect = { id: "au:aufx:Tape:ACME", name: "Tape", maker: "ACME", kind: "Other" };
 const NOT_INSTALLED = "au:aufx:vrb1:none";
 const NEW = "{Meta>}n{/Meta}";
 const UNDO = "{Meta>}z{/Meta}";
@@ -37,16 +40,33 @@ async function renderApp(open: ProjectView = project, plugins: PluginsView = fou
 
 const effectsMenu = () => screen.getByRole("combobox", { name: `${track.name}: add an effect` }) as HTMLSelectElement;
 const menuLines = () => [...effectsMenu().querySelectorAll("option")].map((option) => option.textContent);
+const menuGroups = () =>
+  [...effectsMenu().querySelectorAll("optgroup")].map((group) => [group.label, [...group.querySelectorAll("option")].map((option) => option.textContent)]);
 const effectsList = () => screen.getByRole("list", { name: `${track.name}: effects` });
 const effectLines = () => within(effectsList()).getAllByRole("listitem");
 const button = (name: string) => screen.getByRole("button", { name: `${track.name}: ${name}` });
 
 describe("the Effects menu on a track's row", () => {
-  it("lists the effects the scan found, then Rescan plugins, under a heading that adds nothing", async () => {
+  it("lists the effects the scan found grouped by kind, then Rescan plugins, under a heading that adds nothing", async () => {
     await renderApp();
 
-    expect(menuLines()).toEqual(["Effects…", "AULowpass (Apple)", "AUDelay (Apple)", "Rescan plugins"]);
+    expect(menuLines()).toEqual(["Effects…", "AUDelay (Apple)", "AULowpass (Apple)", "Rescan plugins"]);
+    expect(menuGroups()).toEqual([
+      ["Delay", ["AUDelay (Apple)"]],
+      ["Filter", ["AULowpass (Apple)"]],
+    ]);
     expect(effectsMenu().value).toBe("");
+  });
+
+  it("shows each kind that has effects as a group in the kinds' order, Other last, each effect by name and maker", async () => {
+    await renderApp(project, { ...found, effects: [TAPE, PLATE, LOWPASS, HALL, DELAY] });
+
+    expect(menuGroups()).toEqual([
+      ["Delay", ["AUDelay (Apple)"]],
+      ["Reverb", ["Plate (ACME)", "Hall (ACME)"]],
+      ["Filter", ["AULowpass (Apple)"]],
+      ["Other", ["Tape (ACME)"]],
+    ]);
   });
 
   it("adds the effect picked at the end of the track's chain as one edit that one undo takes back, and goes back to its heading", async () => {

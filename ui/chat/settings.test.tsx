@@ -496,8 +496,13 @@ describe("what Claude can do to the project", () => {
     expect(offered.ofMoreThanOneType).toBe(0);
   });
 
+  it("is told each found effect's kind, the menu's groups, and to look in the kind the user asks for", () => {
+    expect(SYSTEM_PROMPT).toContain("EQ, Dynamics, Delay, Reverb, Modulation, Distortion, Filter, Pitch, and Other for an effect that does not say what it is");
+    expect(SYSTEM_PROMPT).toContain("When the user asks for a kind of effect, such as \"a reverb\", look in that kind first");
+  });
+
   it("is told to add an effect only when asked, by the id <project_context> lists, and to remove one by its place", () => {
-    expect(SYSTEM_PROMPT).toContain("<project_context> also lists the effect plugins SAW has found, each by name and maker with its id");
+    expect(SYSTEM_PROMPT).toContain("<project_context> also lists the effect plugins SAW has found, each by name, maker and kind with its id");
     expect(SYSTEM_PROMPT).toContain("remove_effect takes one off by its place in that list, amount 1 for the first");
     expect(SYSTEM_PROMPT).toContain("Add or remove an effect only when the user asks for it");
     expect(SYSTEM_PROMPT).toContain("move_effect moves the effect in place amount on track onto the track in name, last among its effects");

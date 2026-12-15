@@ -16,7 +16,7 @@ mod own_data;
 mod plugin;
 mod property_list;
 #[cfg(target_os = "macos")]
-pub mod real_time;
+pub(crate) mod real_time;
 mod settings;
 pub mod sound_files;
 pub mod sound_folders;
@@ -26,6 +26,8 @@ mod steps;
 mod wire;
 
 pub use deadline::{Deadline, InACallback, SHARE_OF_A_CALLBACK};
+#[cfg(target_os = "macos")]
+pub use real_time::{TimeConstraint, this_thread_is_kept_to_time, this_thread_kept_to, time_constraint_of};
 pub use found::{Found, PluginKind};
 pub use keys::{KeyDown, Pressed, SPACE_KEY_CODE, sent_to_saw};
 pub use host::{Edited, Format, Host, Load, Pump, Renderer, Reply, Request, no_pump};

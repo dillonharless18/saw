@@ -1,11 +1,10 @@
-use std::thread;
+use std::{panic, thread};
 use std::time::{Duration, Instant};
 
 use saw_core::{Clip, Note, PluginRef, Project, Sound, TrackId};
 use saw_engine::{AudioProcessor, Effect, EngineHandle, Instrument, NoteEvent, ScaledAndRaised, Sequence, Stereo, create_engine};
 use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN};
-use saw_plugin_host::real_time::{this_thread_kept_to, time_constraint_of};
-use saw_plugin_host::{Deadline, SHARE_OF_A_CALLBACK, Setup};
+use saw_plugin_host::{Deadline, SHARE_OF_A_CALLBACK, Setup, TimeConstraint, this_thread_is_kept_to_time, this_thread_kept_to, time_constraint_of};
 use saw_plugin_host::fake::SLOW_RENDER_SHARE_OF_A_RUN;
 use saw_plugin_host::link::Helper;
 
@@ -22,15 +21,21 @@ fn a_run() -> Duration {
     Duration::from_secs_f64(BLOCK_FRAMES as f64 / f64::from(SAMPLE_RATE))
 }
 
-fn as_the_audio_thread<T: Send>(callbacks: impl FnOnce() -> T + Send) -> T {
+fn the_audio_threads_time() -> TimeConstraint {
+    time_constraint_of(Setup { sample_rate: SAMPLE_RATE, most_frames_a_block: BLOCK_FRAMES })
+}
+
+fn as_the_audio_thread<T: Send>(work: impl FnOnce() -> T + Send) -> T {
     thread::scope(|scope| {
         scope
             .spawn(|| {
-                this_thread_kept_to(time_constraint_of(Setup { sample_rate: SAMPLE_RATE, most_frames_a_block: BLOCK_FRAMES })).expect("macOS keeps the callbacks to real time, as it keeps CoreAudio's");
-                callbacks()
+                this_thread_kept_to(the_audio_threads_time()).expect("macOS refused to keep the test's audio thread to real time");
+                let done = work();
+                assert!(this_thread_is_kept_to_time(), "macOS stopped keeping the test's audio thread to real time");
+                done
             })
             .join()
-            .unwrap_or_else(|panicked| std::panic::resume_unwind(panicked))
+            .unwrap_or_else(|panicked| panic::resume_unwind(panicked))
     })
 }
 

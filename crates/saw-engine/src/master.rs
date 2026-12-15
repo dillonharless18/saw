@@ -21,9 +21,9 @@ impl MasterBus {
         Self { gain: level, ..self }
     }
 
-    pub fn carrying(self, strips: Stereo, beside_the_strips: Stereo, level: f32) -> (MasterBus, Carried) {
+    pub fn carrying(self, met: Stereo, level: f32) -> (MasterBus, Carried) {
         let gain = glided(self.gain, level, self.glide);
-        let into_the_limiter = (strips + beside_the_strips) * gain;
+        let into_the_limiter = met * gain;
         let mut limiter = self.limiter;
         let heard = through(&mut limiter, into_the_limiter).within_full_scale();
         (MasterBus { gain, limiter, ..self }, Carried { into_the_limiter, heard })
@@ -46,14 +46,13 @@ mod tests {
     const SETTLED_AFTER_THE_GLIDE: usize = 15 * A_GLIDE;
     const HALF: f32 = 0.5;
     const SIDES_APART: Stereo = Stereo { left: 0.25, right: -0.75 };
-    const PREVIEW: Stereo = Stereo { left: 0.125, right: 0.0625 };
 
     fn fresh() -> MasterBus {
         MasterBus::new(SAMPLE_RATE)
     }
 
     fn heard(bus: MasterBus, strips: Stereo, level: f32) -> Stereo {
-        bus.carrying(strips, Stereo::SILENCE, level).1.heard
+        bus.carrying(strips, level).1.heard
     }
 
     fn settled_at(level: f32) -> MasterBus {
@@ -63,7 +62,7 @@ mod tests {
     #[test]
     fn at_its_level_as_written_the_bus_carries_the_sum_of_the_strips_exactly_on_each_side() {
         for strips in [SIDES_APART, Stereo::centred(1.0), Stereo { left: -1.0, right: f32::MIN_POSITIVE }, Stereo::SILENCE] {
-            assert_eq!(fresh().carrying(strips, Stereo::SILENCE, MasterBus::LEVEL_AS_WRITTEN), (fresh(), Carried { into_the_limiter: strips, heard: strips }));
+            assert_eq!(fresh().carrying(strips, MasterBus::LEVEL_AS_WRITTEN), (fresh(), Carried { into_the_limiter: strips, heard: strips }));
         }
     }
 
@@ -73,7 +72,7 @@ mod tests {
         let mut strip = Gains::UNITY;
         for frame in 0..SETTLED_AFTER_THE_GLIDE {
             strip = strip.glided_to(Gains::both(HALF), level_glide(SAMPLE_RATE));
-            let (next, out) = bus.carrying(Stereo::centred(1.0), Stereo::SILENCE, HALF);
+            let (next, out) = bus.carrying(Stereo::centred(1.0), HALF);
             assert_eq!(out.heard, Stereo::centred(1.0) * strip, "frame {frame}");
             bus = next;
         }
@@ -81,20 +80,13 @@ mod tests {
 
     #[test]
     fn the_master_gain_gliding_to_silence_arrives_there() {
-        let bus = (0..SETTLED_AFTER_THE_GLIDE).fold(fresh(), |bus, _| bus.carrying(Stereo::SILENCE, Stereo::SILENCE, 0.0).0);
+        let bus = (0..SETTLED_AFTER_THE_GLIDE).fold(fresh(), |bus, _| bus.carrying(Stereo::SILENCE, 0.0).0);
         assert_eq!(heard(bus, SIDES_APART, 0.0), Stereo::SILENCE);
     }
 
     #[test]
     fn the_master_gain_scales_both_sides_of_the_strips_alike() {
         assert_eq!(heard(settled_at(HALF), SIDES_APART, HALF), SIDES_APART * HALF);
-    }
-
-    #[test]
-    fn the_pad_preview_joins_the_strips_before_the_master_gain_and_is_turned_down_with_them() {
-        assert_eq!(fresh().carrying(SIDES_APART, PREVIEW, MasterBus::LEVEL_AS_WRITTEN).1.heard, SIDES_APART + PREVIEW);
-        assert_eq!(settled_at(HALF).carrying(SIDES_APART, PREVIEW, HALF).1.heard, (SIDES_APART + PREVIEW) * HALF);
-        assert_eq!(settled_at(0.0).carrying(SIDES_APART, PREVIEW, 0.0).1.heard, Stereo::SILENCE);
     }
 
     #[test]
@@ -111,14 +103,14 @@ mod tests {
     }
 
     #[test]
-    fn a_sum_over_full_scale_with_the_preview_is_held_at_full_scale() {
-        let (_, out) = fresh().carrying(Stereo::centred(0.75), Stereo::centred(0.75), MasterBus::LEVEL_AS_WRITTEN);
+    fn what_meets_the_master_over_full_scale_is_held_at_full_scale() {
+        let (_, out) = fresh().carrying(Stereo::centred(1.5), MasterBus::LEVEL_AS_WRITTEN);
         assert_eq!(out.heard, Stereo::centred(1.0));
     }
 
     #[test]
     fn what_meets_the_limiter_is_the_mix_after_the_master_gain_past_full_scale_or_not() {
-        let (_, out) = settled_at(HALF).carrying(Stereo::centred(3.5), Stereo::centred(0.5), HALF);
+        let (_, out) = settled_at(HALF).carrying(Stereo::centred(4.0), HALF);
         assert_eq!(out.into_the_limiter, Stereo::centred(2.0));
         assert_eq!(out.heard, Stereo::centred(1.0));
     }

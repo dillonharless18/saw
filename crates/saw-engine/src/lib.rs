@@ -767,6 +767,7 @@ pub struct AudioProcessor {
     bus_strips: ChannelStrips,
     bus_inputs: Box<[[Stereo; BUS_SLOTS]; MOST_FRAMES_A_RUN]>,
     run: Box<[RunFrame; MOST_FRAMES_A_RUN]>,
+    met_on_the_master: Box<[Stereo; MOST_FRAMES_A_RUN]>,
     auditioned: DrumKit,
     auditioned_strips: ChannelStrips,
     live: LiveVoices,
@@ -844,6 +845,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             bus_strips: ChannelStrips::new(sample_rate),
             bus_inputs: Box::new([[Stereo::SILENCE; BUS_SLOTS]; MOST_FRAMES_A_RUN]),
             run: Box::new([RunFrame::SILENT; MOST_FRAMES_A_RUN]),
+            met_on_the_master: Box::new([Stereo::SILENCE; MOST_FRAMES_A_RUN]),
             auditioned: DrumKit::new(sample_rate),
             auditioned_strips: ChannelStrips::as_written(sample_rate),
             live: LiveVoices::new(sample_rate),
@@ -1133,8 +1135,11 @@ impl AudioProcessor {
             self.chains.iter_mut().filter(|chain| chain.track().is_some()).for_each(|chain| chain.work(run));
             self.through_the_buses(run);
             self.chains.iter_mut().filter(|chain| chain.bus().is_some()).for_each(|chain| chain.work(run));
+            for at in 0..run {
+                self.met_on_the_master[at] = self.met_on_the_master(at);
+            }
             for (at, frame) in frames.by_ref().take(run).enumerate() {
-                write(frame, self.met_on_the_master(at));
+                write(frame, self.past_the_master_fader(at));
             }
             frames_left -= run;
         }
@@ -1155,7 +1160,14 @@ impl AudioProcessor {
         self.measure_the_chains(at);
         let bus_chains = self.chains.iter().filter(|chain| chain.bus().is_some());
         let (mixed, sent) = bus_chains.fold((frame.mixed, frame.sent), |(mixed, sent), chain| (mixed + chain.heard(at), sent + chain.sent(at) + chain.passed_on(at)));
-        self.heard_on_the_master(mixed, sent, frame.beside_the_strips, frame.master_level)
+        mixed + self.next_reverb_return(sent) + frame.beside_the_strips
+    }
+
+    fn past_the_master_fader(&mut self, at: usize) -> Stereo {
+        let (master, carried) = self.master.carrying(self.met_on_the_master[at], self.run[at].master_level);
+        self.master = master;
+        self.master_peak = self.master_peak.reaching(carried.into_the_limiter);
+        carried.heard
     }
 
     fn play_at_full_level(&mut self, sequence: Sequence) {
@@ -1311,14 +1323,6 @@ impl AudioProcessor {
                 self.bus_peaks.reach(slot, chain.heard(at));
             }
         }
-    }
-
-    fn heard_on_the_master(&mut self, mixed: Stereo, sent: f32, beside_the_strips: Stereo, master_level: f32) -> Stereo {
-        let returned = self.next_reverb_return(sent);
-        let (master, carried) = self.master.carrying(mixed + returned, beside_the_strips, master_level);
-        self.master = master;
-        self.master_peak = self.master_peak.reaching(carried.into_the_limiter);
-        carried.heard
     }
 
     fn next_reverb_return(&mut self, sent: f32) -> Stereo {

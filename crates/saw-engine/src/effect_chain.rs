@@ -268,13 +268,21 @@ impl EffectChain {
 }
 
 pub fn work_side_by_side(chains: &mut [Box<EffectChain>], which: impl Fn(&EffectChain) -> bool, frames: usize) {
-    chains.iter_mut().filter(|chain| which(chain)).for_each(|chain| chain.starts_work(frames));
+    start_side_by_side(chains, |_, chain| which(chain), frames);
+    work_the_started_side_by_side(chains, |_, chain| which(chain), frames);
+}
+
+pub fn start_side_by_side(chains: &mut [Box<EffectChain>], which: impl Fn(usize, &EffectChain) -> bool, frames: usize) {
+    chains.iter_mut().enumerate().filter(|(place, chain)| which(*place, chain)).for_each(|(_, chain)| chain.starts_work(frames));
+}
+
+pub fn work_the_started_side_by_side(chains: &mut [Box<EffectChain>], which: impl Fn(usize, &EffectChain) -> bool, frames: usize) {
     while works_each_chains_next_effect(chains, &which, frames) {}
 }
 
-fn works_each_chains_next_effect(chains: &mut [Box<EffectChain>], which: &impl Fn(&EffectChain) -> bool, frames: usize) -> bool {
+fn works_each_chains_next_effect(chains: &mut [Box<EffectChain>], which: &impl Fn(usize, &EffectChain) -> bool, frames: usize) -> bool {
     let mut any_worked = false;
-    for chain in chains.iter_mut().filter(|chain| which(chain)) {
+    for (_, chain) in chains.iter_mut().enumerate().filter(|(place, chain)| which(*place, chain)) {
         any_worked |= chain.works_the_next_effect(frames);
     }
     any_worked

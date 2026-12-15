@@ -88,8 +88,12 @@ fn not_launched(refused: Refused) -> io::Error {
     io::Error::other(refused.0)
 }
 
-fn answering_in_the_background(mut answerer: Answerer, renderer: Renderer) {
-    thread::spawn(move || while answerer.answer_the_next(|question, audio| answered(&renderer, question, audio)).is_ok() {});
+fn answer_every_question(mut answerer: Answerer, renderer: &Renderer) {
+    while answerer.answer_the_next(|question, audio| answered(renderer, question, audio)).is_ok() {}
+}
+
+fn answering_in_the_background(answerer: Answerer, renderer: Renderer) {
+    thread::spawn(move || answer_every_question(answerer, &renderer));
 }
 
 fn said_ready(out: &mut impl Write) -> io::Result<()> {

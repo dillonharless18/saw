@@ -335,7 +335,7 @@ fn claude_moving_an_effect_last_on_its_own_track_reorders_it_and_one_last_alread
     band.session.change_track(moved(0, "Synth")).unwrap();
 
     assert_eq!(effects_of(&band.session, band.synth), vec![DELAY, ECHO]);
-    assert!(refusal(&mut band.session, moved(1, "Synth")).starts_with("nothing was changed"));
+    assert_eq!(refusal(&mut band.session, moved(1, "Synth")), "nothing was changed: the effect is already last on the track \"Synth\".");
     assert_eq!(
         refusal(&mut band.session, moved(2, "Vocals")),
         "nothing was changed: the track \"Synth\" has no effect in place 3. Its effects are: \"Fake Delay\" in place 1, \"Fake Echo\" in place 2."

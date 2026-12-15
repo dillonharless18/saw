@@ -77,7 +77,9 @@ const copied = (input: ToolInput) =>
 
 const THE_TRACKS = step(CHANGING, "the tracks");
 
-const effectsOwner = (named: unknown) => (typeof named === "string" && named.trim() !== "" ? named : "Master");
+const MASTER = "Master";
+
+const effectsOwner = (named: unknown) => (typeof named === "string" && named.trim() !== "" ? named : MASTER);
 
 const TRACK_CHANGES = everyListedOperation<Record<string, Describe>>("the chat's words for", "change_track", {
   add: (input) => step(ADDING, input.name ? `a track called ${input.name}` : `${withArticle(String(input.sound))} track`),
@@ -103,7 +105,7 @@ const TRACK_CHANGES = everyListedOperation<Record<string, Describe>>("the chat's
   add_bus: (input) => step(MAKING, input.name ? `a bus called ${input.name}` : "a bus"),
   rename_bus: (input) => step(RENAMING, `the bus ${input.track} to ${input.name}`),
   delete_bus: (input) => step(DELETING, `the bus ${input.track}`),
-  route: (input) => step(SENDING, `${input.track} to ${input.name ? `the bus ${input.name}` : "Master"}`),
+  route: (input) => step(SENDING, `${input.track} to ${input.name ? `the bus ${input.name}` : MASTER}`),
 });
 
 const theClip = (input: ToolInput) => `the ${input.track} clip in bar ${input.bar}`;

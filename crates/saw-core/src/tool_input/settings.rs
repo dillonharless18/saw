@@ -285,10 +285,8 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
     match operation {
         "set_curve" => return curve_asked(fields, |track, setting, points| TrackChangeAsked::SetCurve { track, setting, points }),
         "change_point" => return curve_asked(fields, |track, setting, points| TrackChangeAsked::ChangePoint { track, setting, points }),
+        "add_effect" | "remove_effect" | "move_effect" | "effect_off" | "effect_on" => return effect_change_asked(fields, operation),
         _ => {}
-    }
-    if let Some(effect_asked) = effect_change_asked(fields, operation) {
-        return effect_asked;
     }
     let track = fields.named("track")?;
     Some(match operation {
@@ -315,24 +313,24 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
     })
 }
 
-fn effect_change_asked(fields: Fields, operation: &str) -> Option<Option<TrackChangeAsked>> {
+fn effect_change_asked(fields: Fields, operation: &str) -> Option<TrackChangeAsked> {
+    let track = track_or_master(fields, "track")?;
     let place = || Some(fields.needed("amount", whole_from_one)? as usize - 1);
-    let strip = strip_named(fields, "track");
     Some(match operation {
-        "add_effect" => strip.zip(fields.needed("plugin", name)).map(|(track, plugin)| TrackChangeAsked::AddEffect { track, plugin: plugin.to_string() }),
-        "remove_effect" => strip.zip(place()).map(|(track, place)| TrackChangeAsked::RemoveEffect { track, place }),
-        "move_effect" => strip.zip(place()).zip(strip_named(fields, "name")).map(|((track, place), to)| TrackChangeAsked::MoveEffect { track, place, to }),
-        "effect_off" | "effect_on" => strip.zip(place()).map(|(track, place)| TrackChangeAsked::SwitchEffect { track, place, on: operation == "effect_on" }),
+        "add_effect" => TrackChangeAsked::AddEffect { track, plugin: fields.needed("plugin", name)?.to_string() },
+        "remove_effect" => TrackChangeAsked::RemoveEffect { track, place: place()? },
+        "move_effect" => TrackChangeAsked::MoveEffect { track, place: place()?, to: track_or_master(fields, "name")? },
+        "effect_off" | "effect_on" => TrackChangeAsked::SwitchEffect { track, place: place()?, on: operation == "effect_on" },
         _ => return None,
     })
 }
 
-fn strip_named(fields: Fields, field: &str) -> Option<String> {
+fn track_or_master(fields: Fields, field: &str) -> Option<String> {
     fields.optional(field, text).map(|given| given.map(trimmed).unwrap_or_default())
 }
 
 fn curve_asked(fields: Fields, asked: impl FnOnce(String, CurveSetting, Vec<PointAsked>) -> TrackChangeAsked) -> Option<TrackChangeAsked> {
-    Some(asked(strip_named(fields, "track")?, fields.needed("setting", curve_setting)?, fields.needed("points", points_asked)?))
+    Some(asked(track_or_master(fields, "track")?, fields.needed("setting", curve_setting)?, fields.needed("points", points_asked)?))
 }
 
 fn curve_setting(value: &serde_json::Value) -> Option<CurveSetting> {

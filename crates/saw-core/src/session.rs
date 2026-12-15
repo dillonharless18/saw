@@ -1350,14 +1350,14 @@ pub enum TrackChangeError {
     Refused(CommandError),
     Curve(CurveAskRefusal),
     Plugin(PluginNotPlayable),
-    NoEffectThere { on: String, place: usize, effects: Vec<String> },
+    NoEffectThere { owner_words: String, place: usize, effects: Vec<String> },
     NoTrackPlace { place: usize, tracks: Vec<String> },
     SoundSettings(SoundSettingsRefusal),
     SoundSettingsUnderAPlugin { track: String, plugin: String },
     PluginControls(ControlsNotSet),
     ControlsNotTaken(String),
-    EffectAlreadySwitched { on_what: String, place: usize, effect: String, on: bool },
-    EffectAlreadyLast { on: String },
+    EffectAlreadySwitched { owner_words: String, place: usize, effect: String, on: bool },
+    EffectAlreadyLast { owner_words: String },
     EffectBetweenTheMasterAndATrack,
     AlreadySo,
     BusAlreadySo,
@@ -1398,10 +1398,10 @@ impl fmt::Display for TrackChangeError {
             TrackChangeError::Refused(reason) => write!(f, "{reason}"),
             TrackChangeError::Curve(refusal) => write!(f, "{refusal}"),
             TrackChangeError::Plugin(refusal) => refusal.fmt(f),
-            TrackChangeError::NoEffectThere { on, effects, .. } if effects.is_empty() => write!(f, "{on} has no effects."),
-            TrackChangeError::NoEffectThere { on, place, effects } => write!(
+            TrackChangeError::NoEffectThere { owner_words, effects, .. } if effects.is_empty() => write!(f, "{owner_words} has no effects."),
+            TrackChangeError::NoEffectThere { owner_words, place, effects } => write!(
                 f,
-                "{on} has no effect in place {}. Its effects are: {}.",
+                "{owner_words} has no effect in place {}. Its effects are: {}.",
                 place + 1,
                 effects.iter().enumerate().map(|(at, name)| effect_in_place(name, at)).collect::<Vec<_>>().join(", ")
             ),
@@ -1422,10 +1422,10 @@ impl fmt::Display for TrackChangeError {
             ),
             TrackChangeError::PluginControls(refused) => refused.fmt(f),
             TrackChangeError::ControlsNotTaken(reason) => write!(f, "the plugin did not take the controls: {reason}"),
-            TrackChangeError::EffectAlreadySwitched { on_what, place, effect, on } => {
-                write!(f, "the effect {} on {on_what} is already {}.", effect_in_place(effect, *place), switch_word(*on))
+            TrackChangeError::EffectAlreadySwitched { owner_words, place, effect, on } => {
+                write!(f, "the effect {} on {owner_words} is already {}.", effect_in_place(effect, *place), switch_word(*on))
             }
-            TrackChangeError::EffectAlreadyLast { on } => write!(f, "the effect is already last on {on}."),
+            TrackChangeError::EffectAlreadyLast { owner_words } => write!(f, "the effect is already last on {owner_words}."),
             TrackChangeError::EffectBetweenTheMasterAndATrack => {
                 f.write_str("an effect moves only along the master's own effects, or between tracks: never between the master and a track.")
             }
@@ -2505,7 +2505,7 @@ impl Session {
     fn effect_for_change<'s>(&self, asked: &EffectsAsked<'s>, place: usize, found: &PluginsFound) -> Result<&'s PluginRef, TrackChangeError> {
         asked.strip.effects.get(place).ok_or_else(|| {
             let effects = asked.strip.effects.iter().map(|effect| found.name_of(&effect.id).to_string()).collect();
-            TrackChangeError::NoEffectThere { on: asked.words.clone(), place, effects }
+            TrackChangeError::NoEffectThere { owner_words: asked.words.clone(), place, effects }
         })
     }
 
@@ -2514,7 +2514,7 @@ impl Session {
         let effect = self.effect_for_change(&from, place, found)?;
         let onto = self.effects_asked(to)?;
         let (command, to_place) = from.owner.moving(place, onto.owner, onto.next_place()).map_err(|refused| match refused {
-            MoveRefused::AlreadyLast => TrackChangeError::EffectAlreadyLast { on: onto.words.clone() },
+            MoveRefused::AlreadyLast => TrackChangeError::EffectAlreadyLast { owner_words: onto.words.clone() },
             MoveRefused::BetweenTheMasterAndATrack => TrackChangeError::EffectBetweenTheMasterAndATrack,
         })?;
         Ok(CardedStep {
@@ -2534,7 +2534,7 @@ impl Session {
         let asked = self.effects_asked(name)?;
         let effect = found.name_of(&self.effect_for_change(&asked, place, found)?.id).to_string();
         if asked.strip.effects_on.get(place) == Some(&on) {
-            return Err(TrackChangeError::EffectAlreadySwitched { on_what: asked.words, place, effect, on });
+            return Err(TrackChangeError::EffectAlreadySwitched { owner_words: asked.words, place, effect, on });
         }
         Ok(CardedStep {
             command: asked.owner.switching(place, on),

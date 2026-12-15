@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use saw_core::{Pad, sounds_heard};
 use saw_engine::{Hit, HitSound, hits};
 
 use crate::recorded_takes::mono_16_bit;
@@ -98,6 +99,34 @@ fn the_recorded_beatboxs_hits_group_by_kind() {
         "the long hiss rings {} s, a hat {longest_hat} s",
         long_hiss[0].1.decay
     );
+}
+
+fn pad_of(kind: Kind) -> Pad {
+    match kind {
+        Kind::Kick => Pad::Kick,
+        Kind::Snare => Pad::Snare,
+        Kind::Hat => Pad::ClosedHat,
+        Kind::LongHiss => Pad::OpenHat,
+    }
+}
+
+#[test]
+fn the_recorded_beatbox_grouped_gives_the_patterns_sounds_on_the_right_pads() {
+    let Some(take) = HeardTake::of(THE_BEATBOX) else { return };
+    assert_eq!(take.hits.len(), ALL_HITS, "{:?}", take.onsets_ms());
+
+    let found: Vec<HitSound> = take.hits.iter().map(|hit| hit.sound).collect();
+    let sounds = sounds_heard(&found);
+
+    for kind in [Kind::Kick, Kind::Snare, Kind::Hat, Kind::LongHiss] {
+        let played: Vec<usize> = (0..ALL_HITS).filter(|&n| kind_played(n) == kind).collect();
+        let heard = sounds.iter().find(|sound| sound.hits.contains(&played[0]));
+        assert_eq!(
+            heard.map(|sound| (&sound.hits, sound.pad)),
+            Some((&played, pad_of(kind))),
+            "{kind:?} in {sounds:?}"
+        );
+    }
 }
 
 #[test]

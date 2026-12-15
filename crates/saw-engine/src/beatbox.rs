@@ -592,6 +592,47 @@ mod tests {
     }
 
     #[test]
+    fn the_synthetic_beatbox_kinds_group_into_their_sounds_on_kick_snare_closed_and_open_hat() {
+        use saw_core::{Pad, sounds_heard};
+        let pattern = [Kind::Thump, Kind::ShortHiss, Kind::Burst, Kind::ShortHiss];
+        for rate in RATES {
+            let mut parts: Vec<(Kind, u32)> =
+                (0..12).map(|n| (pattern[n % pattern.len()], n as u32 / pattern.len() as u32)).collect();
+            parts.push((Kind::LongHiss, 0));
+            let (samples, _) = played(&parts, 0.2, rate);
+            let found: Vec<HitSound> = hits(&samples, rate).iter().map(|hit| hit.sound).collect();
+
+            let grouped: Vec<(Vec<usize>, Pad)> =
+                sounds_heard(&found).into_iter().map(|sound| (sound.hits, sound.pad)).collect();
+
+            assert_eq!(
+                grouped,
+                [
+                    (vec![0, 4, 8], Pad::Kick),
+                    (vec![1, 3, 5, 7, 9, 11], Pad::ClosedHat),
+                    (vec![2, 6, 10], Pad::Snare),
+                    (vec![12], Pad::OpenHat),
+                ],
+                "at {rate}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_pencils_clicks_and_a_hands_slaps_group_into_two_sounds() {
+        for rate in RATES {
+            let parts: Vec<(Kind, u32)> =
+                (0..8).map(|n| (if n % 2 == 0 { Kind::Slap } else { Kind::Click }, n as u32 / 2)).collect();
+            let (samples, _) = played(&parts, 0.2, rate);
+            let found: Vec<HitSound> = hits(&samples, rate).iter().map(|hit| hit.sound).collect();
+
+            let grouped: Vec<Vec<usize>> = saw_core::sounds_heard(&found).into_iter().map(|sound| sound.hits).collect();
+
+            assert_eq!(grouped, [vec![0, 2, 4, 6], vec![1, 3, 5, 7]], "at {rate}");
+        }
+    }
+
+    #[test]
     #[ignore = "prints the synthetic kinds' descriptions and distances for the plan"]
     fn print_the_synthetic_kinds_descriptions() {
         for rate in RATES {

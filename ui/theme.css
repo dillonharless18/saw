@@ -1928,7 +1928,7 @@ button.track-plugin-name {
 
 .track-mix {
   --mix-label-width: 28px;
-  --mix-readout-width: 4ch;
+  --mix-readout-width: 8ch;
   display: flex;
   gap: 4px;
   align-items: center;
@@ -2008,7 +2008,7 @@ button.track-plugin-name {
 
 .bus-row {
   --mix-label-width: 28px;
-  --mix-readout-width: 4ch;
+  --mix-readout-width: 8ch;
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 4px 8px;
@@ -2021,6 +2021,10 @@ button.track-plugin-name {
 
 .bus-row .slider-label {
   width: 28px;
+}
+
+.bus-row .slider-readout {
+  width: var(--mix-readout-width);
 }
 
 .labelled-slider {

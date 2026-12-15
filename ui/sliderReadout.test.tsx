@@ -45,7 +45,7 @@ describe("each mix slider shows its value beside it", () => {
   it("shows every track's volume beside its fader, and tells each pan and send knob's value on its hover text and to screen readers", async () => {
     await renderApp();
 
-    expect(shownBeside("Synth: volume")).toBe("100%");
+    expect(shownBeside("Synth: volume")).toBe("0.0 dB");
     expect(slider("Synth: pan").getAttribute("aria-valuetext")).toBe("L30");
     expect(slider("Synth: pan").title).toMatch(/: L30\./);
     expect(slider("Synth: reverb send").getAttribute("aria-valuetext")).toBe("45");
@@ -78,7 +78,7 @@ describe("each mix slider shows its value beside it", () => {
 
     expect(shownBeside("Reverb: size")).toBe("50");
     expect(shownBeside("Reverb: mix")).toBe("50");
-    expect(shownBeside("Master: volume")).toBe("100%");
+    expect(shownBeside("Master: volume")).toBe("0.0 dB");
   });
 
   it("follows the pan while it is dragged, before the project catches up", async () => {
@@ -133,13 +133,13 @@ describe("each mix slider shows its value beside it", () => {
     const told = (name: string) => slider(name).getAttribute("aria-valuetext");
     expect(told("Synth: pan")).toBe("L100");
     expect(told("Synth: reverb send")).toBe("100");
-    expect(shownBeside("Master: volume")).toBe("20%");
+    expect(shownBeside("Master: volume")).toBe("−28.0 dB");
 
     await act(async () => bridge.emitPlayhead(BAR + BAR / 2));
 
     expect(told("Synth: pan")).toBe("C");
     expect(told("Synth: reverb send")).toBe("50");
-    expect(shownBeside("Master: volume")).toBe("50%");
+    expect(shownBeside("Master: volume")).toBe("−12.0 dB");
   });
 
   it("says the same as the slider tells a screen reader, and is itself left out of what a screen reader says", async () => {
@@ -158,13 +158,20 @@ describe("each mix slider shows its value beside it", () => {
 });
 
 describe("the readout's room", () => {
-  it("is fixed at four characters, the widest value (“100%”, “L100”), so the slider gives way and the track list never widens", () => {
+  it("is fixed at four characters by default, the widest pan (“L100”), so the slider gives way and the track list never widens", () => {
     expect(declares(".slider-readout", "width", "4ch")).toBe(true);
     expect(declares(".slider-readout", "flex", "none")).toBe(true);
     expect(declares(".slider", "min-width", "0")).toBe(true);
     expect(declares(".labelled-slider", "min-width", "0")).toBe(true);
     expect(declares(".track-list", "width", "280px")).toBe(true);
     expect(declares(".track-list", "flex", "none")).toBe(true);
+  });
+
+  it("is eight characters for a volume, the widest dB (“−12.0 dB”), in each track head and the Write view's Master and Reverb rows", () => {
+    expect(declares(".track-mix", "--mix-readout-width", "8ch")).toBe(true);
+    expect(declares(".track-mix .slider-readout", "width", "var\\(--mix-readout-width\\)")).toBe(true);
+    expect(declares(".bus-row", "--mix-readout-width", "8ch")).toBe(true);
+    expect(declares(".bus-row .slider-readout", "width", "var\\(--mix-readout-width\\)")).toBe(true);
   });
 
   it("draws digits all one width, so the slider does not shift as the value changes", () => {

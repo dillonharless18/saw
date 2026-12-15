@@ -1,6 +1,6 @@
 import type { MasterSideView } from "./bridge";
+import { stepsInDecibels } from "./faderDecibels";
 import { MasterMeter } from "./LevelMeter";
-import { inPercent } from "./readouts";
 import { Slider } from "./Slider";
 
 export const MASTER_AT_REST = 100;
@@ -29,7 +29,7 @@ export function MasterRow({ volume, setBy, heard, onVolume, onDragStart, onDragE
         max={MASTER_AT_REST}
         rest={MASTER_AT_REST}
         value={volume}
-        readout={inPercent}
+        readout={stepsInDecibels}
         title={masterTitle}
         setBy={setBy}
         onChange={onVolume}

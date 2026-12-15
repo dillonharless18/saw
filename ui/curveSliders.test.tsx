@@ -120,7 +120,7 @@ describe("a slider whose setting has a curve", () => {
     await renderApp(withSynth({ panCurve: ramp(-40, -40) }, { masterVolumeCurve: ramp(70, 70) }));
 
     expect(slider("Synth: pan").getAttribute("title")).toBe("Synth’s pan follows its curve: L40 here. Clear the curve to set it by hand.");
-    expect(slider("Master: volume").getAttribute("title")).toBe("The master volume follows its curve: 70% here. Clear the curve to set it by hand.");
+    expect(slider("Master: volume").getAttribute("title")).toBe("The master volume follows its curve: −6.2 dB here. Clear the curve to set it by hand.");
     expect(slider("Synth: pan").getAttribute("aria-readonly")).toBe("true");
     expect(slider("Synth: volume").getAttribute("aria-readonly")).toBeNull();
   });

@@ -1,5 +1,4 @@
-import { FADER_STEPS } from "./faderDecibels";
-import { inPercent } from "./readouts";
+import { FADER_STEPS, stepsInDecibels } from "./faderDecibels";
 import { Slider, SLIDER_END_INSET } from "./Slider";
 
 export const FADER_END_INSET = SLIDER_END_INSET;
@@ -23,7 +22,7 @@ export function Fader({ name, label, title, setBy, volume, restVolume, onVolume 
       max={FADER_STEPS}
       rest={FADER_STEPS}
       value={(volume / restVolume) * FADER_STEPS}
-      readout={inPercent}
+      readout={stepsInDecibels}
       title={title}
       setBy={setBy}
       onChange={(steps) => onVolume((steps / FADER_STEPS) * restVolume)}

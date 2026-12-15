@@ -574,6 +574,12 @@ describe("a track whose volume Claude sets", () => {
 });
 
 describe("what Claude is told about the mix", () => {
+  it("is that the user's faders read in dB, how its 0 to 100 reads there, and to say a volume to the user in dB", () => {
+    expect(SYSTEM_PROMPT).toContain("The user's faders, track and master, in Write and in Mix, read in dB");
+    expect(SYSTEM_PROMPT).toContain("100 is 0.0 dB, 70 is −6.2 dB, 50 is −12.0 dB, 25 is −24.1 dB, 10 is −40.0 dB and 0 is −∞ dB");
+    expect(SYSTEM_PROMPT).toContain("When you tell the user a volume, say it in dB, as their faders do, never in percent");
+  });
+
   it("is that whether Command-Z takes it back is the switch in Settings, told in the context, and not to be touched unasked", async () => {
     const { provider, user } = await renderApp();
 

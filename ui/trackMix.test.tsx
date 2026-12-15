@@ -120,6 +120,32 @@ describe("mute and solo", () => {
   });
 });
 
+describe("the volume fader's readout", () => {
+  const readout = (name: string) => within(screen.getByRole("group", { name: `${name}: mix` })).getByText(/dB$/);
+
+  it("reads in dB as Mix's fader does: 0.0 dB as written, −12.0 dB at half the travel and −∞ dB at the bottom", async () => {
+    await renderApp({ ...project, tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { volume: 0.5 }), track(3, "Pad", { volume: 0 })] });
+
+    expect([readout("Synth"), readout("Bass"), readout("Pad")].map((shown) => shown.textContent)).toEqual(["0.0 dB", "−12.0 dB", "−∞ dB"]);
+    expect(["Synth", "Bass", "Pad"].map((name) => fader(name).getAttribute("aria-valuetext"))).toEqual(["0.0 dB", "−12.0 dB", "−∞ dB"]);
+  });
+
+  it("follows the keys typed on it in dB", async () => {
+    await renderApp({ ...project, tracks: [track(SYNTH, "Synth", { volume: 0.5 })] });
+    await click(screen.getByLabelText("Piano roll"), onLow);
+    fader("Synth").focus();
+
+    await pressKey("ArrowDown", {}, fader("Synth"));
+    expect(readout("Synth").textContent).toBe("−12.4 dB");
+    await pressKey("ArrowRight", { shiftKey: true }, fader("Synth"));
+    expect(readout("Synth").textContent).toBe("−9.2 dB");
+    await pressKey("Home", {}, fader("Synth"));
+    expect(readout("Synth").textContent).toBe("−∞ dB");
+    await pressKey("End", {}, fader("Synth"));
+    expect(readout("Synth").textContent).toBe("0.0 dB");
+  });
+});
+
 describe("the volume fader", () => {
   it("goes where it is pressed, and asks the core for that position as a fraction", async () => {
     const { bridge } = await renderApp();

@@ -68,7 +68,8 @@ describe("the Master row", () => {
     expect(master().getAttribute("aria-valuemin")).toBe("0");
     expect(master().getAttribute("aria-valuemax")).toBe("100");
     expect(position()).toBe(70);
-    expect(master().getAttribute("aria-valuetext")).toBe("70%");
+    expect(master().getAttribute("aria-valuetext")).toBe("−6.2 dB");
+    expect(within(masterRow()).getByText("−6.2 dB")).toBeTruthy();
   });
 
   it("starts at 100, as written", async () => {

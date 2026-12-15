@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { FADER_SCALE, decibelsInWords, decibelsOfTheFader, meterFillOnTheFaderScale, placeOnTheFader } from "./faderDecibels";
+import { FADER_SCALE, decibelsInWords, decibelsOfTheFader, meterFillOnTheFaderScale, placeOnTheFader, stepsInDecibels } from "./faderDecibels";
 
 describe("a fader's level in decibels", () => {
   it("is 0 dB all the way up, where the track plays as written", () => {
@@ -19,6 +19,10 @@ describe("a fader's level in decibels", () => {
 });
 
 describe("a fader's level in words", () => {
+  it("is said from the fader's steps, 0 to 100, as both Write and Mix show it", () => {
+    expect([100, 50, 0].map(stepsInDecibels)).toEqual(["0.0 dB", "−12.0 dB", "−∞ dB"]);
+  });
+
   it("has one decimal and a true minus sign", () => {
     expect(decibelsInWords(-12.0412)).toBe("−12.0 dB");
     expect(decibelsInWords(0)).toBe("0.0 dB");

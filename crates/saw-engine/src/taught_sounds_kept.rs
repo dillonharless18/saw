@@ -5,11 +5,12 @@ use std::path::{Path, PathBuf};
 use saw_core::storage::{self, StorageError};
 use saw_core::{TaughtSoundId, TaughtSounds};
 
-use crate::wav::{MonoSound, mono_float_wav_file, mono_wav};
+use crate::wav::{MonoSound, is_a_rate_read, mono_float_wav_file, mono_wav};
 
 pub const TAUGHT_SOUNDS_FOLDER: &str = "taught-sounds";
 pub const CLIPS_FOLDER: &str = "clips";
 const CLIP_ENDING: &str = ".wav";
+const UNFINISHED_ENDING: &str = ".saving";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct KeptSounds {
@@ -30,7 +31,7 @@ fn not_read_words(why: &StorageError) -> String {
 }
 
 pub fn taught_sounds_in(saw_folder: &Path) -> KeptSounds {
-    match storage::taught_sounds_in(&store_in(saw_folder)) {
+    match storage::taught_sounds_file_in(&store_in(saw_folder)) {
         Ok(taught) => KeptSounds { taught, refused: None },
         Err(why) => KeptSounds { taught: TaughtSounds::default(), refused: Some(not_read_words(&why)) },
     }
@@ -38,19 +39,32 @@ pub fn taught_sounds_in(saw_folder: &Path) -> KeptSounds {
 
 pub fn keep_taught_sounds(saw_folder: &Path, taught: &TaughtSounds, added: &[(TaughtSoundId, MonoSound)]) -> Result<(), String> {
     let store = store_in(saw_folder);
-    storage::taught_sounds_in(&store).map_err(|why| {
+    let kept = storage::taught_sounds_file_in(&store).map_err(|why| {
         format!("SAW did not keep this change to your taught sounds, so as not to write over a file it could not read: {why}.")
     })?;
-    if let Some((id, _)) = added.iter().find(|(id, _)| !is_held(taught, *id)) {
-        return Err(format!("SAW cannot keep a clip for sound {}, which is not taught.", id.0));
+    if let Some(why) = refusal_of_clips(taught, added) {
+        return Err(why);
     }
-    storage::keep_taught_sounds(&store, taught).map_err(|why| format!("SAW could not keep your taught sounds: {why}."))?;
+    clear_clips_of_sounds_not_in(&store, &kept);
+    storage::write_taught_sounds_file(&store, taught).map_err(|why| format!("SAW could not keep your taught sounds: {why}."))?;
     added
         .iter()
         .try_for_each(|(id, clip)| add_clip(&clips_folder_of(&store, *id), clip))
         .map_err(|why| format!("SAW kept your taught sounds, but not every clip of them: {why}."))?;
-    clear_clips_of_sounds_gone(&store, taught);
+    clear_clips_of_sounds_not_in(&store, taught);
     Ok(())
+}
+
+fn refusal_of_clips(taught: &TaughtSounds, added: &[(TaughtSoundId, MonoSound)]) -> Option<String> {
+    added.iter().find_map(|(id, clip)| {
+        if !is_held(taught, *id) {
+            Some(format!("SAW cannot keep a clip for sound {}, which is not taught.", id.0))
+        } else if !is_a_rate_read(clip.rate) {
+            Some(format!("SAW cannot keep a clip recorded at {} a second, a rate it would not read back.", clip.rate))
+        } else {
+            None
+        }
+    })
 }
 
 pub fn clips_of(saw_folder: &Path, id: TaughtSoundId) -> Vec<MonoSound> {
@@ -71,12 +85,23 @@ fn is_held(taught: &TaughtSounds, id: TaughtSoundId) -> bool {
 fn add_clip(folder: &Path, clip: &MonoSound) -> std::io::Result<()> {
     fs::create_dir_all(folder)?;
     let name = clip_name(next_clip_number(&names_in(folder)));
-    let mut file = File::create_new(folder.join(name))?;
-    file.write_all(&mono_float_wav_file(clip))?;
-    file.sync_all()
+    let finished = folder.join(&name);
+    let unfinished = folder.join(format!("{name}{UNFINISHED_ENDING}"));
+    let written = write_then_move(&unfinished, &finished, &mono_float_wav_file(clip));
+    if written.is_err() {
+        let _ = fs::remove_file(&unfinished);
+    }
+    written
 }
 
-fn clear_clips_of_sounds_gone(store: &Path, taught: &TaughtSounds) {
+fn write_then_move(unfinished: &Path, finished: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut file = File::create(unfinished)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    fs::rename(unfinished, finished)
+}
+
+fn clear_clips_of_sounds_not_in(store: &Path, taught: &TaughtSounds) {
     let clips = store.join(CLIPS_FOLDER);
     let held: Vec<TaughtSoundId> = taught.sounds().iter().map(|sound| sound.id).collect();
     for name in clip_folders_to_clear(&held, &names_in(&clips)) {
@@ -95,7 +120,11 @@ fn clip_name(number: u64) -> String {
 }
 
 fn clip_number(name: &str) -> Option<u64> {
-    name.strip_suffix(CLIP_ENDING)?.parse().ok()
+    whole_number(name.strip_suffix(CLIP_ENDING)?)
+}
+
+fn whole_number(name: &str) -> Option<u64> {
+    name.parse().ok().filter(|number: &u64| number.to_string() == name)
 }
 
 fn next_clip_number(names: &[String]) -> u64 {
@@ -105,7 +134,7 @@ fn next_clip_number(names: &[String]) -> u64 {
 fn clip_folders_to_clear(held: &[TaughtSoundId], names: &[String]) -> Vec<String> {
     names
         .iter()
-        .filter(|name| name.parse::<u64>().is_ok_and(|id| !held.contains(&TaughtSoundId(id))))
+        .filter(|name| whole_number(name).is_some_and(|id| !held.contains(&TaughtSoundId(id))))
         .cloned()
         .collect()
 }
@@ -121,14 +150,14 @@ mod tests {
     #[test]
     fn a_clip_is_numbered_after_the_last_one_kept() {
         assert_eq!(next_clip_number(&[]), 0);
-        assert_eq!(next_clip_number(&names(&["0.wav", "4.wav", "2.wav", "notes.txt", ".DS_Store"])), 5);
+        assert_eq!(next_clip_number(&names(&["0.wav", "4.wav", "2.wav", "notes.txt", ".DS_Store", "9.wav.saving", "07.wav", "+8.wav"])), 5);
     }
 
     #[test]
     fn only_the_folders_of_sounds_no_longer_taught_are_cleared() {
         let held = [TaughtSoundId(1), TaughtSoundId(3)];
 
-        let cleared = clip_folders_to_clear(&held, &names(&["0", "1", "2", "3", ".DS_Store", "spare"]));
+        let cleared = clip_folders_to_clear(&held, &names(&["0", "1", "2", "3", ".DS_Store", "spare", "02", "+0"]));
 
         assert_eq!(cleared, names(&["0", "2"]));
     }

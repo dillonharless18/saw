@@ -7,6 +7,8 @@ use crate::{HitSound, PADS, Pad, TaughtSound, TaughtSoundId, TaughtSounds};
 
 pub const TAUGHT_SOUNDS_FILE: &str = "taught-sounds.json";
 
+const NOT_AS_KEPT: &str = "a sound has no examples or a number that is not a number, or an id repeats or was never given out";
+
 const TAUGHT_SOUNDS_KIND: FileKind = FileKind {
     called: "taught sounds file",
     format: "saw-taught-sounds",
@@ -18,7 +20,7 @@ const TAUGHT_SOUNDS_KIND: FileKind = FileKind {
 
 const KEEPING: Writing = Writing {
     a_folder: "a folder",
-    place_words: "SAW's own folder",
+    place_words: "SAW's taught-sounds folder",
     retry_words: "try again",
 };
 
@@ -91,20 +93,23 @@ pub fn taught_sounds_from_text(text: &str) -> Result<TaughtSounds, StorageError>
     let file: TaughtSoundsFile = parse_file(text, &TAUGHT_SOUNDS_KIND)?;
     let sounds = file.sounds.into_iter().map(sound_read).collect::<Result<Vec<_>, _>>()?;
     TaughtSounds::rebuilt(sounds, file.next_id)
-        .ok_or_else(|| damaged("the taught sounds file has a sound with no examples, or ids that repeat"))
+        .ok_or_else(|| damaged(NOT_AS_KEPT))
 }
 
-pub fn taught_sounds_in(folder: &Path) -> Result<TaughtSounds, StorageError> {
+pub fn taught_sounds_file_in(folder: &Path) -> Result<TaughtSounds, StorageError> {
     match read_if_there(folder, TAUGHT_SOUNDS_FILE, &TAUGHT_SOUNDS_KIND)? {
         None => Ok(TaughtSounds::default()),
         Some(bytes) => taught_sounds_from_text(&as_text(bytes, &TAUGHT_SOUNDS_KIND)?),
     }
 }
 
-pub fn keep_taught_sounds(folder: &Path, taught: &TaughtSounds) -> Result<(), StorageError> {
+pub fn write_taught_sounds_file(folder: &Path, taught: &TaughtSounds) -> Result<(), StorageError> {
     let text = taught_sounds_text(taught);
     if !TAUGHT_SOUNDS_KIND.holds(text.len() as u64) {
         return Err(StorageError::NotWritten(TAUGHT_SOUNDS_KIND.larger_than_read()));
+    }
+    if taught_sounds_from_text(&text).as_ref() != Ok(taught) {
+        return Err(StorageError::NotWritten(format!("the taught sounds would not read back as they are: {NOT_AS_KEPT}")));
     }
     write_into_folder(folder, TAUGHT_SOUNDS_FILE, &KEEPING, |unfinished| write_and_flush_to_disk(unfinished, text.as_bytes()))
 }

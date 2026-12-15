@@ -1,4 +1,6 @@
-use saw_core::storage::{StorageError, taught_sounds_from_text, taught_sounds_text};
+use std::path::PathBuf;
+
+use saw_core::storage::{StorageError, TAUGHT_SOUNDS_FILE, taught_sounds_file_in, taught_sounds_from_text, taught_sounds_text, write_taught_sounds_file};
 use saw_core::{HitSound, Pad, TaughtSound, TaughtSoundId, TaughtSounds};
 
 fn hit(brightness: f32, decay: f32) -> HitSound {
@@ -71,4 +73,19 @@ fn rebuilding_refuses_a_sound_with_no_examples_an_id_twice_or_an_id_not_yet_give
     assert_eq!(TaughtSounds::rebuilt(vec![sound(0, vec![])], 1), None);
     assert_eq!(TaughtSounds::rebuilt(vec![sound(1, vec![hit(60.0, 0.2)]), sound(1, vec![hit(61.0, 0.2)])], 2), None);
     assert_eq!(TaughtSounds::rebuilt(vec![sound(2, vec![hit(60.0, 0.2)])], 2), None);
+}
+
+#[test]
+fn a_sound_with_a_number_that_is_not_a_number_is_not_written_and_a_file_holding_one_is_refused() {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("taught-sounds-file-not-a-number");
+    let _ = std::fs::remove_dir_all(&folder);
+    let (taught, _) = TaughtSounds::default().taught(Pad::Kick, vec![hit(f32::NAN, 0.2)]).unwrap();
+
+    let refused = write_taught_sounds_file(&folder, &taught).unwrap_err();
+
+    assert!(matches!(refused, StorageError::NotWritten(_)), "{refused:?}");
+    assert!(!folder.join(TAUGHT_SOUNDS_FILE).exists());
+    assert_eq!(taught_sounds_file_in(&folder), Ok(TaughtSounds::default()));
+    let sound = TaughtSound { id: TaughtSoundId(0), pad: Pad::Kick, examples: vec![hit(f32::INFINITY, 0.2)] };
+    assert_eq!(TaughtSounds::rebuilt(vec![sound], 1), None);
 }

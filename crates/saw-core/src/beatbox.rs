@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use crate::Pad;
 
 const LOWEST_BRIGHTNESS_HZ: f32 = 20.0;
@@ -26,6 +28,10 @@ impl HitSound {
         let a = self.as_point();
         let b = other.as_point();
         a.iter().zip(b).map(|(a, b)| (a - b) * (a - b)).sum::<f32>().sqrt()
+    }
+
+    pub fn is_finite(&self) -> bool {
+        [self.brightness, self.low_share, self.high_share, self.noisiness, self.decay].iter().all(|n| n.is_finite())
     }
 
     pub fn middle_of(sounds: &[HitSound]) -> Option<HitSound> {
@@ -133,8 +139,8 @@ pub struct MatchedTake {
 
 impl TaughtSounds {
     pub fn rebuilt(sounds: Vec<TaughtSound>, next_id: u64) -> Option<TaughtSounds> {
-        let ids: std::collections::HashSet<TaughtSoundId> = sounds.iter().map(|sound| sound.id).collect();
-        let sound_fits = |sound: &TaughtSound| !sound.examples.is_empty() && sound.id.0 < next_id;
+        let ids: HashSet<TaughtSoundId> = sounds.iter().map(|sound| sound.id).collect();
+        let sound_fits = |sound: &TaughtSound| !sound.examples.is_empty() && sound.examples.iter().all(HitSound::is_finite) && sound.id.0 < next_id;
         (ids.len() == sounds.len() && sounds.iter().all(sound_fits)).then_some(TaughtSounds { sounds, next_id })
     }
 

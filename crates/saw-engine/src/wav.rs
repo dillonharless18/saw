@@ -49,15 +49,23 @@ pub fn wav_shape(reader: impl Read) -> Result<WavShape, ReadError> {
 }
 
 pub fn wav_frames(reader: impl Read) -> Result<Decoded, ReadError> {
-    let mut wav = WavReader::new(reader).map_err(cannot_decode)?;
-    let spec = wav.spec();
-    check_rate_read(spec.sample_rate)?;
-    let samples = full_scale_samples(&mut wav, spec)?;
+    let (samples, spec) = decoded_samples(reader)?;
     Ok(Decoded { frames: in_frames(&samples, spec.channels), rate: spec.sample_rate })
 }
 
+fn decoded_samples(reader: impl Read) -> Result<(Vec<f32>, WavSpec), ReadError> {
+    let mut wav = WavReader::new(reader).map_err(cannot_decode)?;
+    let spec = wav.spec();
+    check_rate_read(spec.sample_rate)?;
+    Ok((full_scale_samples(&mut wav, spec)?, spec))
+}
+
+pub(crate) fn is_a_rate_read(rate: u32) -> bool {
+    RATES_READ.contains(&rate)
+}
+
 fn check_rate_read(rate: u32) -> Result<(), ReadError> {
-    if !RATES_READ.contains(&rate) {
+    if !is_a_rate_read(rate) {
         return Err(ReadError::CannotDecode(format!(
             "its rate is {rate} a second, and SAW reads audio from {} to {} a second",
             RATES_READ.start(),
@@ -114,11 +122,8 @@ fn write_mono_float(bytes: &mut Cursor<Vec<u8>>, sound: &MonoSound) -> hound::Re
 }
 
 pub fn mono_wav(reader: impl Read) -> Result<MonoSound, ReadError> {
-    let mut wav = WavReader::new(reader).map_err(cannot_decode)?;
-    let spec = wav.spec();
-    check_rate_read(spec.sample_rate)?;
-    let samples = full_scale_samples(&mut wav, spec)?;
-    let first_channel = samples.chunks_exact(usize::from(spec.channels.max(1))).map(|frame| frame[0]).collect();
+    let (samples, spec) = decoded_samples(reader)?;
+    let first_channel = in_frames(&samples, spec.channels).iter().map(|frame| frame.left).collect();
     Ok(MonoSound { samples: first_channel, rate: spec.sample_rate })
 }
 

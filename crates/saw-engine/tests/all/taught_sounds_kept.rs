@@ -144,3 +144,28 @@ fn the_store_sits_in_saws_own_folder_and_no_project_file_changes_when_it_does() 
     assert!(store.join(TAUGHT_SOUNDS_FILE).is_file());
     assert_eq!(fs::read_dir(store.join(CLIPS_FOLDER)).unwrap().count(), 2);
 }
+
+#[test]
+fn a_clip_folder_left_without_its_file_is_not_taken_up_by_a_new_sound() {
+    let saw_folder = scratch("left-behind");
+    let (_, kick, _) = kick_and_snare_taught(&saw_folder);
+    fs::remove_file(the_file_in(&saw_folder)).unwrap();
+    let (taught, first) = TaughtSounds::default().taught(Pad::Clap, vec![hit(1_500.0, 0.05)]).unwrap();
+    assert_eq!(first, kick, "with the file gone, ids start again");
+
+    keep_taught_sounds(&saw_folder, &taught, &[(first, clip(0.6, 48_000))]).unwrap();
+
+    assert_eq!(clips_of(&saw_folder, first), vec![clip(0.6, 48_000)]);
+}
+
+#[test]
+fn a_clip_at_a_rate_saw_would_not_read_back_is_refused_and_nothing_is_kept() {
+    let saw_folder = scratch("odd-rate");
+    let (taught, kick, _) = kick_and_snare_taught(&saw_folder);
+    let before = every_file_in(&saw_folder);
+
+    let refused = keep_taught_sounds(&saw_folder, &taught, &[(kick, clip(0.1, 4_000))]).unwrap_err();
+
+    assert!(refused.contains("4000 a second"), "{refused}");
+    assert_eq!(every_file_in(&saw_folder), before);
+}

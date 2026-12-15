@@ -11,7 +11,7 @@ pub use taught_sounds::{
     TAUGHT_SOUNDS_FILE, TaughtSoundsRead, taught_sounds_from_text, taught_sounds_read_from_bytes, taught_sounds_read_from_text,
     taught_sounds_text, taught_sounds_text_to_keep,
 };
-pub(crate) use taught_sounds::TAUGHT_SOUNDS_KIND;
+pub use taught_sounds::TAUGHT_SOUNDS_FILE_LIMIT;
 
 use crate::base64;
 use crate::clock::FrameClock;
@@ -808,46 +808,59 @@ fn file_text(file: &impl Serialize, kind: &FileKind) -> String {
     text
 }
 
-pub(crate) struct FileKind {
-    pub(crate) called: &'static str,
+struct FileKind {
+    called: &'static str,
     format: &'static str,
     newest_version: u64,
     older_versions_pad_maps: &'static [PadMap],
-    pub(crate) largest_bytes: u64,
+    largest_bytes: u64,
     refusal_when_not_this_format: fn() -> StorageError,
 }
 
 const MIB: u64 = 1 << 20;
 
-impl FileKind {
-    pub(crate) fn holds(&self, bytes: u64) -> bool {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileLimit {
+    pub called: &'static str,
+    pub largest_bytes: u64,
+}
+
+impl FileLimit {
+    pub fn holds(&self, bytes: u64) -> bool {
         bytes <= self.largest_bytes
     }
 
-    pub(crate) fn larger_than_read(&self) -> String {
+    pub fn larger_than_read(&self) -> String {
         format!("the {} is {}", self.called, self.more_than_read())
     }
 
     fn more_than_read(&self) -> String {
         format!("larger than the {} MiB SAW reads", self.largest_bytes / MIB)
     }
+}
+
+impl FileKind {
+    const fn limit(&self) -> FileLimit {
+        FileLimit { called: self.called, largest_bytes: self.largest_bytes }
+    }
 
     fn check_fits_to_write(&self, text: &str) -> Result<(), StorageError> {
-        if !self.holds(text.len() as u64) {
-            return Err(StorageError::NotWritten(self.larger_than_read()));
+        if !self.limit().holds(text.len() as u64) {
+            return Err(StorageError::NotWritten(self.limit().larger_than_read()));
         }
         Ok(())
     }
 
     fn check_saves_again(&self, text: &str) -> Result<(), StorageError> {
-        if !self.holds(text.len() as u64) {
-            return Err(StorageError::NotRead(format!("the {}, saved again, would be {}", self.called, self.more_than_read())));
+        let limit = self.limit();
+        if !limit.holds(text.len() as u64) {
+            return Err(StorageError::NotRead(format!("the {}, saved again, would be {}", limit.called, limit.more_than_read())));
         }
         Ok(())
     }
 }
 
-pub(crate) const PROJECT_KIND: FileKind = FileKind {
+const PROJECT_KIND: FileKind = FileKind {
     called: "project file",
     format: PROJECT_FORMAT,
     newest_version: PROJECT_VERSION,
@@ -855,6 +868,8 @@ pub(crate) const PROJECT_KIND: FileKind = FileKind {
     largest_bytes: 64 * MIB,
     refusal_when_not_this_format: || StorageError::NotAProject,
 };
+
+pub const PROJECT_FILE_LIMIT: FileLimit = PROJECT_KIND.limit();
 
 fn parse_file<T: serde::de::DeserializeOwned>(text: &str, kind: &FileKind) -> Result<T, StorageError> {
     check_json(text, kind)?;
@@ -1848,7 +1863,7 @@ pub const CHAT_FILE: &str = "chat.json";
 
 const CHAT_VERSION: u64 = 5;
 
-pub(crate) const CHAT_KIND: FileKind = FileKind {
+const CHAT_KIND: FileKind = FileKind {
     called: "chat file",
     format: "saw-chat",
     newest_version: CHAT_VERSION,
@@ -1856,6 +1871,8 @@ pub(crate) const CHAT_KIND: FileKind = FileKind {
     largest_bytes: 64 * MIB,
     refusal_when_not_this_format: || damaged("the chat file is not a SAW chat file"),
 };
+
+pub const CHAT_FILE_LIMIT: FileLimit = CHAT_KIND.limit();
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

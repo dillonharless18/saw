@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{FileKind, MIB, StorageError, as_text, damaged, file_text, parse_file};
+use super::{FileKind, FileLimit, MIB, StorageError, as_text, damaged, file_text, parse_file};
 use crate::{Example, HeardAt, HitSound, PADS, Pad, TaughtSound, TaughtSoundId, TaughtSounds, colour_free};
 
 pub const TAUGHT_SOUNDS_FILE: &str = "taught-sounds.json";
@@ -9,7 +9,7 @@ const FIRST_VERSION_DESCRIBED_AS_NOW: u64 = 2;
 
 const NOT_AS_KEPT: &str = "a sound has no examples or a number that is not a number, or an id repeats or was never given out";
 
-pub(crate) const TAUGHT_SOUNDS_KIND: FileKind = FileKind {
+const TAUGHT_SOUNDS_KIND: FileKind = FileKind {
     called: "taught sounds file",
     format: "saw-taught-sounds",
     newest_version: 3,
@@ -17,6 +17,8 @@ pub(crate) const TAUGHT_SOUNDS_KIND: FileKind = FileKind {
     largest_bytes: 16 * MIB,
     refusal_when_not_this_format: || damaged("the taught sounds file is not one SAW wrote"),
 };
+
+pub const TAUGHT_SOUNDS_FILE_LIMIT: FileLimit = TAUGHT_SOUNDS_KIND.limit();
 
 #[derive(Serialize, Deserialize)]
 struct TaughtSoundsFile {

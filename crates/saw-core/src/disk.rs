@@ -6,8 +6,8 @@ use std::time::SystemTime;
 
 use crate::set_aside::SetAside;
 use crate::storage::{
-    CHAT_FILE, CHAT_KIND, ChatEntry, FileKind, LyricsCard, PROJECT_FILE, PROJECT_KIND, SavedChat, StorageError, audio_files_named,
-    TAUGHT_SOUNDS_FILE, TAUGHT_SOUNDS_KIND, TaughtSoundsRead, chat_from_saved_bytes, chat_text_to_save, project_from_saved_bytes,
+    CHAT_FILE, CHAT_FILE_LIMIT, ChatEntry, FileLimit, LyricsCard, PROJECT_FILE, PROJECT_FILE_LIMIT, SavedChat, StorageError, audio_files_named,
+    TAUGHT_SOUNDS_FILE, TAUGHT_SOUNDS_FILE_LIMIT, TaughtSoundsRead, chat_from_saved_bytes, chat_text_to_save, project_from_saved_bytes,
     project_text_to_save, taught_sounds_read_from_bytes, taught_sounds_text_to_keep,
 };
 use crate::{Project, TaughtSounds, TrackId};
@@ -187,7 +187,7 @@ fn not_written(e: std::io::Error) -> StorageError {
 }
 
 pub fn open(folder: &Path) -> Result<Project, StorageError> {
-    let bytes = read_whole(folder, PROJECT_FILE, &PROJECT_KIND).map_err(|e| {
+    let bytes = read_whole(folder, PROJECT_FILE, &PROJECT_FILE_LIMIT).map_err(|e| {
         if means_no_project_there(e.kind()) {
             StorageError::NotAProject
         } else {
@@ -197,7 +197,7 @@ pub fn open(folder: &Path) -> Result<Project, StorageError> {
     project_from_saved_bytes(bytes)
 }
 
-fn read_whole(folder: &Path, file_name: &str, kind: &FileKind) -> std::io::Result<Vec<u8>> {
+fn read_whole(folder: &Path, file_name: &str, kind: &FileLimit) -> std::io::Result<Vec<u8>> {
     let path = folder.join(file_name);
     let found = ordinary_file_at(&path, kind.called)?;
     let path = inside(folder, &path, kind.called)?;
@@ -223,7 +223,7 @@ fn inside(folder: &Path, path: &Path, called: &str) -> std::io::Result<PathBuf> 
     Ok(resolved)
 }
 
-fn check_held(bytes: u64, kind: &FileKind) -> std::io::Result<()> {
+fn check_held(bytes: u64, kind: &FileLimit) -> std::io::Result<()> {
     if !kind.holds(bytes) {
         return Err(std::io::Error::other(kind.larger_than_read()));
     }
@@ -314,13 +314,13 @@ pub fn save_chat(folder: &Path, entries: &[ChatEntry], lyrics: &[LyricsCard], se
 }
 
 pub fn open_chat(folder: &Path, kit_tracks: &HashSet<TrackId>) -> Result<SavedChat, StorageError> {
-    let Some(bytes) = read_if_there(folder, CHAT_FILE, &CHAT_KIND)? else {
+    let Some(bytes) = read_if_there(folder, CHAT_FILE, &CHAT_FILE_LIMIT)? else {
         return Ok(SavedChat::default());
     };
     chat_from_saved_bytes(bytes, last_written(&folder.join(CHAT_FILE)), kit_tracks)
 }
 
-fn read_if_there(folder: &Path, file_name: &str, kind: &FileKind) -> Result<Option<Vec<u8>>, StorageError> {
+fn read_if_there(folder: &Path, file_name: &str, kind: &FileLimit) -> Result<Option<Vec<u8>>, StorageError> {
     match read_whole(folder, file_name, kind) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
@@ -335,7 +335,7 @@ const KEEPING: Writing = Writing {
 };
 
 pub fn taught_sounds_read_in(folder: &Path) -> Result<TaughtSoundsRead, StorageError> {
-    taught_sounds_read_from_bytes(read_if_there(folder, TAUGHT_SOUNDS_FILE, &TAUGHT_SOUNDS_KIND)?)
+    taught_sounds_read_from_bytes(read_if_there(folder, TAUGHT_SOUNDS_FILE, &TAUGHT_SOUNDS_FILE_LIMIT)?)
 }
 
 pub fn taught_sounds_file_in(folder: &Path) -> Result<TaughtSounds, StorageError> {

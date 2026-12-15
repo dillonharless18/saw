@@ -717,27 +717,28 @@ fn the_mixdown_passes_the_master_effects_before_the_master_fader() {
 
     let mixdown = render_to_the_end_through(&with_the_master_at(project, HALF_WAY_ON_THE_MASTER), &[], through_the_master(ONLY_A_QUARTER));
 
-    let a_quarter_through_the_fader_half_way = ONLY_A_QUARTER.then_raised_by * saw_core::level_of_the_fader(f32::from(HALF_WAY_ON_THE_MASTER) / 100.0);
+    let a_quarter_through_the_fader_half_way = ONLY_A_QUARTER.then_raised_by * saw_core::level_of_the_master(f32::from(HALF_WAY_ON_THE_MASTER));
     let expected = Stereo { left: a_quarter_through_the_fader_half_way, right: a_quarter_through_the_fader_half_way };
     assert!(to_the_projects_end(&mixdown).iter().all(|frame| furthest_apart(&[*frame], &[expected]) < ROUNDING), "every frame is {expected:?}");
 }
 
 #[test]
-fn the_limiter_comes_after_the_master_effects_in_the_mixdown() {
+fn the_limiter_comes_after_the_master_effects_in_the_mixdown_and_its_ring_out() {
     let (project, _) = a_soft_synth();
 
     let mixdown = render_to_the_end_through(&project, &[], through_the_master(ONLY_EIGHT_TIMES_FULL_SCALE));
 
     assert!(peak(&mixdown.frames) <= FULL_SCALE, "the limiter holds the mix within full scale, at {}", peak(&mixdown.frames));
-    assert!(peak(&mixdown.frames) > FULL_SCALE / 2.0);
+    assert!(peak(&mixdown.frames) > FULL_SCALE / 2.0, "the limiter turns the mix down, not off, at {}", peak(&mixdown.frames));
 }
 
 #[test]
-fn a_latent_master_effect_leaves_the_mixdown_starting_in_time_at_bar_1() {
+fn a_latent_master_effect_leaves_the_mixdown_in_time_from_bar_1_to_the_last_of_its_ring_out() {
     let (project, _) = a_soft_synth();
     let dry = render_to_the_end(&project, &[]);
 
     let mixdown = render_to_the_end_through(&project, &[], through_the_master(HeardLater::by(A_LATENT_EFFECTS_FRAMES)));
 
-    assert!(furthest_apart(to_the_projects_end(&mixdown), to_the_projects_end(&dry)) < ROUNDING);
+    assert_eq!(mixdown.frames.len(), dry.frames.len());
+    assert!(furthest_apart(&mixdown.frames, &dry.frames) < ROUNDING);
 }

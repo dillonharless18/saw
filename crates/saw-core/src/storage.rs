@@ -819,6 +819,13 @@ impl FileKind {
         format!("larger than the {} MiB SAW reads", self.largest_bytes / MIB)
     }
 
+    fn check_fits_to_write(&self, text: &str) -> Result<(), StorageError> {
+        if !self.holds(text.len() as u64) {
+            return Err(StorageError::NotWritten(self.larger_than_read()));
+        }
+        Ok(())
+    }
+
     fn check_saves_again(&self, text: &str) -> Result<(), StorageError> {
         if !self.holds(text.len() as u64) {
             return Err(StorageError::NotRead(format!("the {}, saved again, would be {}", self.called, self.more_than_read())));
@@ -1757,7 +1764,13 @@ pub(crate) fn note_fault(pitch: u8, velocity: u8, duration_ticks: u64) -> Option
 }
 
 pub fn save(folder: &Path, project: &Project) -> Result<(), StorageError> {
-    write_whole(folder, PROJECT_FILE, &text_that_opens_again(project)?, &PROJECT_KIND)
+    write_whole(folder, PROJECT_FILE, &project_text_to_save(project)?)
+}
+
+pub fn project_text_to_save(project: &Project) -> Result<String, StorageError> {
+    let text = text_that_opens_again(project)?;
+    PROJECT_KIND.check_fits_to_write(&text)?;
+    Ok(text)
 }
 
 pub fn save_carrying_audio(from: Option<&Path>, to: &Path, project: &Project) -> Result<(), StorageError> {
@@ -1766,7 +1779,8 @@ pub fn save_carrying_audio(from: Option<&Path>, to: &Path, project: &Project) ->
         let mut carried = HashMap::new();
         audio_files_named(project).into_iter().try_for_each(|file| carry_audio(from, to, file, &mut carried))?;
     }
-    write_whole(to, PROJECT_FILE, &text, &PROJECT_KIND)
+    PROJECT_KIND.check_fits_to_write(&text)?;
+    write_whole(to, PROJECT_FILE, &text)
 }
 
 pub fn audio_files_named(project: &Project) -> Vec<&str> {
@@ -1864,10 +1878,7 @@ fn check_opens_again(text: &str) -> Result<(), StorageError> {
     }
 }
 
-fn write_whole(folder: &Path, file_name: &str, text: &str, kind: &FileKind) -> Result<(), StorageError> {
-    if !kind.holds(text.len() as u64) {
-        return Err(StorageError::NotWritten(kind.larger_than_read()));
-    }
+fn write_whole(folder: &Path, file_name: &str, text: &str) -> Result<(), StorageError> {
     write_into_folder(folder, file_name, &SAVING, |unfinished| write_and_flush_to_disk(unfinished, text.as_bytes()))
 }
 
@@ -1980,6 +1991,10 @@ pub fn open(folder: &Path) -> Result<Project, StorageError> {
             not_read(e)
         }
     })?;
+    project_from_saved_bytes(bytes)
+}
+
+pub fn project_from_saved_bytes(bytes: Vec<u8>) -> Result<Project, StorageError> {
     let project = Project::from_file_text(&as_text(bytes, &PROJECT_KIND)?)?;
     PROJECT_KIND.check_saves_again(&project.to_file_text())?;
     Ok(project)
@@ -2405,7 +2420,7 @@ struct ChatFileIn {
     set_aside: Vec<KeptFile>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct SavedChat {
     pub entries: Vec<ChatEntry>,
     pub lyrics: Vec<LyricsCard>,
@@ -2446,6 +2461,10 @@ fn within_what_the_conversation_leaves(held: usize, set_aside: &[SetAside]) -> &
 }
 
 pub fn save_chat(folder: &Path, entries: &[ChatEntry], lyrics: &[LyricsCard], set_aside: &[SetAside]) -> Result<(), StorageError> {
+    write_whole(folder, CHAT_FILE, &chat_text_to_save(entries, lyrics, set_aside)?)
+}
+
+pub fn chat_text_to_save(entries: &[ChatEntry], lyrics: &[LyricsCard], set_aside: &[SetAside]) -> Result<String, StorageError> {
     let held = items_in(entries) + items_in_lyrics(lyrics);
     if let Some(why) = holds_more_than_shown(held, "the conversation") {
         return Err(StorageError::NotWritten(why));
@@ -2454,7 +2473,9 @@ pub fn save_chat(folder: &Path, entries: &[ChatEntry], lyrics: &[LyricsCard], se
         return Err(StorageError::NotWritten(LYRICS_NUMBERED_TWICE.to_string()));
     }
     let set_aside = within_what_the_conversation_leaves(held, set_aside);
-    write_whole(folder, CHAT_FILE, &chat_file_text(entries, lyrics, set_aside), &CHAT_KIND)
+    let text = chat_file_text(entries, lyrics, set_aside);
+    CHAT_KIND.check_fits_to_write(&text)?;
+    Ok(text)
 }
 
 const LYRICS_NUMBERED_TWICE: &str = "two lyrics cards have the same number";
@@ -2472,10 +2493,14 @@ fn chat_file_text(entries: &[ChatEntry], lyrics: &[LyricsCard], set_aside: &[Set
 
 pub fn open_chat(folder: &Path, kit_tracks: &HashSet<TrackId>) -> Result<SavedChat, StorageError> {
     let Some(bytes) = read_if_there(folder, CHAT_FILE, &CHAT_KIND)? else {
-        return Ok(SavedChat { entries: Vec::new(), lyrics: Vec::new(), set_aside: Vec::new(), ids_named: Vec::new() });
+        return Ok(SavedChat::default());
     };
+    chat_from_saved_bytes(bytes, last_written(&folder.join(CHAT_FILE)), kit_tracks)
+}
+
+pub fn chat_from_saved_bytes(bytes: Vec<u8>, last_written: SystemTime, kit_tracks: &HashSet<TrackId>) -> Result<SavedChat, StorageError> {
     let file: ChatFileIn = parse_file(&as_text(bytes, &CHAT_KIND)?, &CHAT_KIND)?;
-    let (entries, lyrics) = lyrics_lifted_from_entries(file.entries, file.lyrics, millis_since_1970(last_written(&folder.join(CHAT_FILE))));
+    let (entries, lyrics) = lyrics_lifted_from_entries(file.entries, file.lyrics, millis_since_1970(last_written));
     if has_a_number_twice(&lyrics) {
         return Err(damaged(format!("the {}: {LYRICS_NUMBERED_TWICE}", CHAT_KIND.called)));
     }

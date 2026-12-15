@@ -2,14 +2,14 @@ import { useState } from "react";
 
 import { followed } from "./automation";
 import type { LevelView, MasterSideView, PluginsView, Tick, TrackSetting, TrackView } from "./bridge";
-import { ALONG_THE_MASTER, EffectSlots, ONTO_ANOTHER_TRACK } from "./EffectSlots";
+import { EffectSlots } from "./EffectSlots";
 import { LevelMeter, MasterMeter } from "./LevelMeter";
 import { MASTER_AT_REST, masterTitle, type MasterRowProps, type MasterShownProps } from "./MasterRow";
 import { ReverbSliders, type ReverbRowProps } from "./ReverbRow";
 import { StripLayout } from "./StripLayout";
 import { MENU_KEYS, TrackColourMenu, useMenuOpener } from "./TrackMenu";
 import { trackColourStyle, type TrackColour } from "./trackColours";
-import { chainActionsOf, type EffectActions, type MasterEffects } from "./TrackEffects";
+import { alongTheMasterTitle, chainActionsOf, ontoAnotherTrackTitle, type EffectActions, type MasterEffects } from "./TrackEffects";
 import { trackChainOf } from "./effectsMenu";
 import { UprightFader } from "./UprightFader";
 import { clickGivingKeysBack } from "./givingKeysBack";
@@ -108,7 +108,7 @@ function MasterStrip({ volume, setBy, heard, onVolume, onDragStart, onDragEnd, p
       <StripLayout
         heading="Effects"
         effects={
-          <EffectSlots chain={effects.chain} plugins={plugins} actions={effects.actions} dragTitle={ALONG_THE_MASTER} onCarry={(place) => carrying.onCarry({ from: { strip: "master" }, place })} />
+          <EffectSlots chain={effects.chain} plugins={plugins} actions={effects.actions} dragTitle={alongTheMasterTitle} onCarry={(place) => carrying.onCarry({ from: { strip: "master" }, place })} />
         }
         fader={
           <UprightFader
@@ -144,7 +144,7 @@ function ChannelStrip({ track, heard, restVolume, playheadTick, plugins, effectA
     >
       <StripLayout
         heading="Effects"
-        effects={<EffectSlots chain={trackChainOf(track, plugins)} plugins={plugins} actions={chainActionsOf(track, effectActions)} dragTitle={ONTO_ANOTHER_TRACK} onCarry={(place) => carrying.onCarry({ from: { strip: "track", track }, place })} />}
+        effects={<EffectSlots chain={trackChainOf(track, plugins)} plugins={plugins} actions={chainActionsOf(track, effectActions)} dragTitle={ontoAnotherTrackTitle} onCarry={(place) => carrying.onCarry({ from: { strip: "track", track }, place })} />}
         sends={<SendSlider track={track} playheadTick={playheadTick} sliders={sliders} />}
         pan={<PanControl track={track} playheadTick={playheadTick} sliders={sliders} />}
         fader={<TrackFader track={track} heard={heard} restVolume={restVolume} playheadTick={playheadTick} onTrackSetting={onTrackSetting} />}

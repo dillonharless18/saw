@@ -106,6 +106,10 @@ export const missingTitle = (name: string, effect: PlacedEffect) =>
 
 export const openTitle = (effect: PlacedEffect) => `Open ${effect.label} in its own window. What you set there is saved with the project.`;
 
+export const ontoAnotherTrackTitle = (label: string) => `Drag ${label} onto another track\u2019s strip to move it there, last among its effects, with its settings.`;
+
+export const alongTheMasterTitle = (label: string) => `Drag ${label} onto the Master strip to move it last among its effects.`;
+
 export const removeTitle = (name: string, effect: PlacedEffect) => `Take ${effect.label} off ${name}.`;
 
 function EffectLine({ name, effect, actions, onCarry }: EffectLineProps) {
@@ -114,7 +118,7 @@ function EffectLine({ name, effect, actions, onCarry }: EffectLineProps) {
     <li
       className={effect.on ? "track-effect" : "track-effect is-off"}
       draggable={onCarry !== undefined}
-      title={onCarry ? `Drag ${effect.label} onto another track’s strip to move it there, last among its effects, with its settings.` : undefined}
+      title={onCarry ? ontoAnotherTrackTitle(effect.label) : undefined}
       onDragStart={onCarry && carriedFrom(onCarry, effect.place)}
     >
       <button

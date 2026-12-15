@@ -10,7 +10,7 @@ import type { TrackMenuChoice, TrackMenuLook } from "./trackMenuBar";
 import type { Theme } from "./settings/theme";
 import type { ToolbarHidden } from "./toolbar/toolbarItems";
 
-export type PluginStopped = { track: TrackId | null; notice: string };
+export type PluginStopped = ({ strip: "track"; track: TrackId } | { strip: "master" }) & { notice: string };
 
 export type FoundPlugin = { id: string; name: string; maker: string };
 

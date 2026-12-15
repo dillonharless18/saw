@@ -11,10 +11,6 @@ interface EffectSlotsProps {
   onCarry(place: number): void;
 }
 
-export const ONTO_ANOTHER_TRACK = (label: string) => `Drag ${label} onto another track\u2019s strip to move it there, last among its effects, with its settings.`;
-
-export const ALONG_THE_MASTER = (label: string) => `Drag ${label} onto the Master strip to move it last among its effects.`;
-
 interface EffectSlotProps extends Omit<EffectSlotsProps, "plugins" | "chain"> {
   name: string;
   effect: PlacedEffect;

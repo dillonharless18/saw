@@ -88,7 +88,7 @@ export const effectRemoved = (track: Pick<TrackView, "id">, place: number): Hand
   command: { type: "removeTrackEffect", trackId: track.id, place },
 });
 
-export const MASTER = "Master";
+const MASTER = "Master";
 
 export const masterChainOf = (project: Pick<ProjectView, "masterEffects" | "masterEffectsOn">, plugins: PluginsView): EffectChain => ({
   name: MASTER,

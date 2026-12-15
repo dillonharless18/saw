@@ -27,7 +27,7 @@ describe("a plugin that stopped", () => {
   it("is told of in the notice, as other notices are, with a Restart", async () => {
     const { bridge } = await renderApp();
 
-    act(() => bridge.stopPlugin({ track: 2, notice: STOPPED }));
+    act(() => bridge.stopPlugin({ strip: "track", track: 2, notice: STOPPED }));
 
     expect(notice()).toBe(STOPPED);
     expect(restart()).not.toBeNull();
@@ -35,7 +35,7 @@ describe("a plugin that stopped", () => {
 
   it("restarts the plugin of its track when Restart is pressed, and the notice goes", async () => {
     const { bridge, user } = await renderApp();
-    act(() => bridge.stopPlugin({ track: 2, notice: STOPPED }));
+    act(() => bridge.stopPlugin({ strip: "track", track: 2, notice: STOPPED }));
 
     await user.click(restart()!);
 
@@ -45,7 +45,7 @@ describe("a plugin that stopped", () => {
 
   it("restarts the master's effects when the effect that stopped is on the master", async () => {
     const { bridge, user } = await renderApp();
-    act(() => bridge.stopPlugin({ track: null, notice: "The effect “AULowpass” on Master stopped, so nothing is heard. Restart it to hear it again." }));
+    act(() => bridge.stopPlugin({ strip: "master", notice: "The effect “AULowpass” on Master stopped, so nothing is heard. Restart it to hear it again." }));
 
     await user.click(restart()!);
 
@@ -56,7 +56,7 @@ describe("a plugin that stopped", () => {
 
   it("offers no Restart once another notice takes its place", async () => {
     const { bridge } = await renderApp();
-    act(() => bridge.stopPlugin({ track: 2, notice: STOPPED }));
+    act(() => bridge.stopPlugin({ strip: "track", track: 2, notice: STOPPED }));
 
     act(() => bridge.finishExport("Exported “Untitled.mid” and no stems to “Untitled Export”: drag them into Logic at bar 1."));
 

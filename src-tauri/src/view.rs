@@ -1,6 +1,7 @@
 use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, PaneWidths, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SOUNDS, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackSetting, Variation, Which, WhySetAside};
 use serde::{Deserialize, Serialize};
 
+use crate::effect_helpers::{effects_of, switches_of};
 use crate::{ReverbPartDto, editions, sound_called, sound_settings_page, waveforms};
 
 #[derive(Serialize)]
@@ -640,8 +641,8 @@ impl ProjectView {
             record_snap: project.record_snap(),
             master_volume: project.master_volume(),
             master_volume_curve: project.curve(Automated::MasterVolume).map(CurvePointView::all_of).unwrap_or_default(),
-            master_effects: project.strip(StripKey::Master).map(|master| master.effects.iter().map(|effect| effect.id.clone()).collect()).unwrap_or_default(),
-            master_effects_on: project.strip(StripKey::Master).map(|master| master.effects_on.clone()).unwrap_or_default(),
+            master_effects: effects_of(project, StripKey::Master).iter().map(|effect| effect.id.clone()).collect(),
+            master_effects_on: switches_of(project, StripKey::Master).to_vec(),
             reverb_size: project.reverb(ReverbPart::Size),
             reverb_mix: project.reverb(ReverbPart::Mix),
             rest_volume: REST_VOLUME,

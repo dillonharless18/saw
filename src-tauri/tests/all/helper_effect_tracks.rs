@@ -393,3 +393,49 @@ fn a_missing_effect_a_scan_now_finds_is_tried_again() {
     assert_eq!(notices.len(), 1, "tried again, and told again under the name the scan found");
     assert!(notices[0].words.starts_with("The effect “Nonesuch” on “Track”"), "{}", notices[0].words);
 }
+
+fn with_master_effects(project: &Project, effects: &[PluginRef], on: bool) -> Project {
+    let mut session = Session::new(project.clone());
+    let added = effects.iter().map(|effect| Command::AddMasterEffect { effect: effect.clone() });
+    let switched = (0..effects.len()).filter(|_| !on).map(|place| Command::SwitchMasterEffect { place, on: false });
+    session.edit(added.chain(switched).collect()).expect("the master's effects are added");
+    session.project().clone()
+}
+
+fn played_through_the_engines_own_master(project: &Project, effect: Box<dyn Effect>, frames: usize) -> Vec<Stereo> {
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    handle.put_switched_effects_on_master(vec![effect], &[true]);
+    handle.load(Sequence::from_project(project, SAMPLE_RATE));
+    handle.play();
+    next_from(&mut processor, frames)
+}
+
+#[test]
+fn in_playback_the_whole_mix_is_heard_through_a_master_effect_in_a_helper_as_through_the_same_effect_in_the_engine_and_dry_when_it_is_off() {
+    let (plain, _) = a_tune();
+
+    let heard = following(&with_master_effects(&plain, &[plugin(QUIETER)], true)).next(HALF_A_SECOND);
+    let off = following(&with_master_effects(&plain, &[plugin(QUIETER)], false)).next(HALF_A_SECOND);
+
+    assert!(sounds(&heard));
+    assert_eq!(heard, played_through_the_engines_own_master(&plain, scaled_by(THE_QUIETER_FAKES_FIRST_LEVEL), HALF_A_SECOND));
+    assert_eq!(off, played_through_the_engines_own(&plain, Vec::new(), HALF_A_SECOND));
+}
+
+#[test]
+fn a_crashed_master_effects_helper_silences_the_mix_names_the_master_and_a_restart_brings_it_back() {
+    let (plain, _) = a_held_note(A4);
+    let project = with_master_effects(&plain, &[plugin(BRITTLE)], true);
+    let mut playing = following_with(&project, Deadline::Fixed(A_SHORT_DEADLINE));
+
+    assert!(sounds(&playing.next(RUNS_BEFORE_IT_BREAKS * BLOCK_FRAMES)), "the mix sounds before it breaks");
+    playing.next((RUNS_PAST_THE_BREAK - RUNS_BEFORE_IT_BREAKS) * BLOCK_FRAMES);
+    let notices = playing.notices_once_stopped(&project);
+    assert_eq!(notices, vec![PluginNotice { strip: StripKey::Master, words: "The effect “fake:brittle” on Master stopped, so nothing is heard. Restart it to hear it again.".to_string() }]);
+    assert!(!sounds(&playing.next(BLOCK_FRAMES)), "nothing is heard while the master's effect is stopped");
+
+    let Playing { handle, helpers, .. } = &mut playing;
+    helpers.restart(&project, StripKey::Master, handle);
+    assert!(sounds(&playing.next(BLOCK_FRAMES)), "the mix sounds again once restarted");
+    assert_eq!(playing.helpers.newly_stopped(&project, &[]), Vec::new(), "the new helper runs");
+}

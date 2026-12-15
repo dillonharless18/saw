@@ -35,18 +35,26 @@ pub(crate) fn offline_helper_start(sample_rate: u32) -> HelperStart {
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 struct PluginStoppedView {
-    track: Option<u32>,
+    #[serde(flatten)]
+    on: StoppedOn,
     notice: String,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(tag = "strip", rename_all = "camelCase")]
+enum StoppedOn {
+    Track { track: u32 },
+    Master,
 }
 
 impl PluginStoppedView {
     fn of(notice: PluginNotice) -> Option<Self> {
-        let track = match notice.strip {
-            StripKey::Track(track) => Some(track.0),
-            StripKey::Master => None,
+        let on = match notice.strip {
+            StripKey::Track(track) => StoppedOn::Track { track: track.0 },
+            StripKey::Master => StoppedOn::Master,
             StripKey::Bus(_) => return None,
         };
-        Some(PluginStoppedView { track, notice: notice.words })
+        Some(PluginStoppedView { on, notice: notice.words })
     }
 }
 
@@ -371,13 +379,13 @@ mod tests {
     #[test]
     fn the_page_is_told_which_tracks_plugin_stopped_and_the_notice_to_show() {
         let notice = PluginNotice { strip: StripKey::Track(TrackId(4)), words: "The plugin stopped.".to_string() };
-        assert_eq!(page_json(PluginStoppedView::of(notice)), serde_json::json!({ "track": 4, "notice": "The plugin stopped." }));
+        assert_eq!(page_json(PluginStoppedView::of(notice)), serde_json::json!({ "strip": "track", "track": 4, "notice": "The plugin stopped." }));
     }
 
     #[test]
-    fn the_page_is_told_a_master_effect_stopped_with_no_track_and_is_not_told_of_a_bus() {
+    fn the_page_is_told_a_master_effect_stopped_on_the_master_and_is_not_told_of_a_bus() {
         let on_the_master = PluginNotice { strip: StripKey::Master, words: "The effect stopped.".to_string() };
-        assert_eq!(page_json(PluginStoppedView::of(on_the_master)), serde_json::json!({ "track": null, "notice": "The effect stopped." }));
+        assert_eq!(page_json(PluginStoppedView::of(on_the_master)), serde_json::json!({ "strip": "master", "notice": "The effect stopped." }));
         assert_eq!(PluginStoppedView::of(PluginNotice { strip: StripKey::Bus(saw_core::BusId(1)), words: String::new() }), None);
     }
 

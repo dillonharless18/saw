@@ -734,7 +734,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     (stopped: PluginStopped) => {
       setPluginStopped(null);
       setNotice(null);
-      const restarting = stopped.track === null ? bridge.restartMasterEffects() : bridge.restartPlugin(stopped.track);
+      const restarting = stopped.strip === "master" ? bridge.restartMasterEffects() : bridge.restartPlugin(stopped.track);
       restarting.catch((error) => setNotice(messageOf(error)));
     },
     [bridge],

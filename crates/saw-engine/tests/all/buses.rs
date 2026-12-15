@@ -295,6 +295,35 @@ fn a_latent_track_on_a_latent_bus_plays_in_line_beside_a_track_on_the_master() {
 }
 
 #[test]
+fn a_tracks_send_on_a_latent_bus_reaches_the_reverb_in_line_with_one_on_the_master() {
+    let band = a_bar_of_two();
+    let mut sending = alone(&band, band.first);
+    sending.apply(Command::SetTrackSend { track: band.first, send: 100 }).unwrap();
+    let only_the_reverb = [Bus { volume: 0.0, ..bus(DRUMS) }];
+
+    let through_a_latent_bus = played(sequence(&sending, &only_the_reverb, &[(band.first, DRUMS)]), vec![(DRUMS, latent())]);
+    let through_a_bus = played(sequence(&sending, &only_the_reverb, &[(band.first, DRUMS)]), Vec::new());
+
+    assert!(sounds(&through_a_bus));
+    assert_eq!(first_heard(&through_a_latent_bus), first_heard(&through_a_bus));
+    assert_close(&through_a_latent_bus, &through_a_bus);
+}
+
+#[test]
+fn a_track_moved_off_a_latent_bus_before_playing_plays_in_line_on_the_master() {
+    let band = a_bar_of_two();
+    let alone = alone(&band, band.first);
+    let (mut handle, processor) = create_engine(SAMPLE_RATE);
+    let mut processor = processor;
+    handle.put_switched_effects_on_bus(DRUMS, latent(), &[]);
+    handle.load(sequence(&alone, &[bus(DRUMS)], &[(band.first, DRUMS)]));
+    handle.load(sequence(&alone, &[bus(DRUMS)], &[]));
+    handle.play();
+
+    assert_close(&next(&mut processor, CALLS * A_CALL), &played_plain(&alone));
+}
+
+#[test]
 fn a_track_whose_effects_come_off_while_on_a_latent_bus_stays_in_line() {
     let band = a_bar_of_two();
     let alone = alone(&band, band.first);
@@ -342,11 +371,11 @@ fn switching_a_tracks_output_to_a_bus_while_it_sounds_crosses_over_without_a_cli
 #[test]
 fn switching_a_tracks_output_back_to_the_master_crosses_over_without_a_click() {
     let (project, track) = a_steady_note();
-    let routed = |outputs: &[(TrackId, BusId)]| sequence(&project, &[Bus { volume: 0.0, ..bus(DRUMS) }], outputs);
+    let routed = |outputs: &[(TrackId, BusId)]| sequence(&project, &[bus(DRUMS)], outputs);
+    let inverted: Vec<Box<dyn Effect>> = vec![Box::new(ScaledAndRaised { scaled_by: -1.0, then_raised_by: 0.0 })];
 
-    let (_, across, after) = the_step_on_switching(routed(&[(track, DRUMS)]), routed(&[]), Vec::new());
+    let (steady, across, after) = the_step_on_switching(routed(&[(track, DRUMS)]), routed(&[]), vec![(DRUMS, inverted)]);
 
-    let steady = largest_step(&played_plain(&project));
     assert!(across <= steady * 1.5, "{across} against a steady {steady}");
     assert!(sounds(&after[after.len() / 2..]));
 }

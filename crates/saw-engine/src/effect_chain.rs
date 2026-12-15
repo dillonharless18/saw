@@ -66,15 +66,18 @@ pub struct EffectChain {
     run: [Stereo; MOST_FRAMES_A_RUN],
     dry: [Stereo; MOST_FRAMES_A_RUN],
     levels: [StripLevels; MOST_FRAMES_A_RUN],
+    sends_passed_on: [Stereo; MOST_FRAMES_A_RUN],
+    sends_as_late: HeardLater,
 }
 
 impl EffectChain {
     pub fn new(track: u32, effects: Vec<Box<dyn Effect>>, on: &[bool], sample_rate: u32) -> Box<EffectChain> {
-        Self::on(Strip::Track(track), effects, on, sample_rate)
+        Self::for_strip(Strip::Track(track), effects, on, sample_rate)
     }
 
-    pub fn on(strip: Strip, effects: Vec<Box<dyn Effect>>, on: &[bool], sample_rate: u32) -> Box<EffectChain> {
+    pub fn for_strip(strip: Strip, effects: Vec<Box<dyn Effect>>, on: &[bool], sample_rate: u32) -> Box<EffectChain> {
         let latency = latency_of(&effects);
+        let sends_as_late = HeardLater::by(if matches!(strip, Strip::Bus(_)) { latency as usize } else { 0 });
         let ahead = matches!(strip, Strip::Track(_)).then(|| Sources::new(sample_rate));
         let effects = effects.into_iter().enumerate().map(|(place, effect)| Switched::new(effect, on.get(place).copied().unwrap_or(true))).collect();
         Box::new(EffectChain {
@@ -87,6 +90,8 @@ impl EffectChain {
             run: [Stereo::SILENCE; MOST_FRAMES_A_RUN],
             dry: [Stereo::SILENCE; MOST_FRAMES_A_RUN],
             levels: [StripLevels::SILENT; MOST_FRAMES_A_RUN],
+            sends_passed_on: [Stereo::SILENCE; MOST_FRAMES_A_RUN],
+            sends_as_late,
         })
     }
 
@@ -140,8 +145,8 @@ impl EffectChain {
         self.lead > 0 && self.ahead.is_some()
     }
 
-    pub fn sources_ahead(&mut self) -> Option<&mut Sources> {
-        self.ahead.as_mut()
+    pub fn sources_worked_ahead(&mut self) -> Option<&mut Sources> {
+        if self.works_ahead() { self.ahead.as_mut() } else { None }
     }
 
     pub fn worked_ahead_of(&mut self, frame: u64, cycle: Cycle) -> Option<WorkedAhead<'_>> {
@@ -163,6 +168,23 @@ impl EffectChain {
         for switched in &mut self.effects {
             switched.work(run, dry, self.fade_step);
         }
+        self.sends_as_late.process(&mut self.sends_passed_on[..frames]);
+    }
+
+    pub fn passes_on_nothing_yet(&mut self, at: usize) {
+        self.sends_passed_on[at] = Stereo::SILENCE;
+    }
+
+    pub fn passes_on(&mut self, at: usize, sent: f32) {
+        self.sends_passed_on[at] = self.sends_passed_on[at] + Stereo::centred(sent);
+    }
+
+    pub fn passed_on(&self, at: usize) -> f32 {
+        self.sends_passed_on[at].left
+    }
+
+    pub fn heads_to(&self, at: usize) -> Destination {
+        self.levels[at].heading.to()
     }
 
     pub fn heard(&self, at: usize) -> Stereo {
@@ -249,8 +271,23 @@ mod tests {
     }
 
     #[test]
+    fn a_bus_chain_passes_on_the_sends_of_its_tracks_as_late_as_its_effects_and_a_track_chain_on_time() {
+        let mut bus = EffectChain::for_strip(Strip::Bus(TRACK), vec![Box::new(HeardLater::by(2))], &[], SAMPLE_RATE);
+        let mut track = EffectChain::new(TRACK, vec![Box::new(HeardLater::by(2))], &[], SAMPLE_RATE);
+        for chain in [&mut bus, &mut track] {
+            for at in 0..4 {
+                chain.passes_on_nothing_yet(at);
+                chain.passes_on(at, at as f32 + 1.0);
+            }
+            chain.work(4);
+        }
+        assert_eq!((0..4).map(|at| bus.passed_on(at)).collect::<Vec<_>>(), [0.0, 0.0, 1.0, 2.0]);
+        assert_eq!((0..4).map(|at| track.passed_on(at)).collect::<Vec<_>>(), [1.0, 2.0, 3.0, 4.0]);
+    }
+
+    #[test]
     fn a_bus_chain_belongs_to_no_track_and_never_works_ahead() {
-        let mut chain = EffectChain::on(Strip::Bus(TRACK), vec![Box::new(HeardLater::by(10))], &[], SAMPLE_RATE);
+        let mut chain = EffectChain::for_strip(Strip::Bus(TRACK), vec![Box::new(HeardLater::by(10))], &[], SAMPLE_RATE);
         assert_eq!((chain.track(), chain.bus(), chain.latency()), (None, Some(TRACK), 10));
         assert!(!chain.works_ahead_of(TRACK));
         assert!(chain.worked_ahead_of(0, Cycle::OFF).is_none());

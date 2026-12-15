@@ -24,8 +24,16 @@ impl Heading {
         Heading { to, from: to, across: ARRIVED }
     }
 
+    pub fn to(self) -> Destination {
+        self.to
+    }
+
     pub fn turned_to(self, to: Destination) -> Heading {
-        if to == self.to { self } else { Heading { to, from: self.to, across: SET_OFF } }
+        match to {
+            _ if to == self.to => self,
+            _ if to == self.from => Heading { to, from: self.to, across: ARRIVED - self.across },
+            _ => Heading { to, from: self.to, across: SET_OFF },
+        }
     }
 
     pub fn glided(self, glide: f32) -> Heading {
@@ -74,6 +82,16 @@ mod tests {
         }
         assert_eq!(heading, Heading { to: Destination::Bus(1), from: Destination::Master, across: ARRIVED });
         assert_eq!(summed_at(heading.split(SIGNAL), Destination::Bus(1)), SIGNAL);
+    }
+
+    #[test]
+    fn turned_back_mid_crossing_it_crosses_back_from_where_it_had_reached_with_no_jump() {
+        let partway = (0..300).fold(Heading::TO_THE_MASTER.turned_to(Destination::Bus(1)), |heading, _| heading.glided(GLIDE / 100.0));
+        let back = partway.turned_to(Destination::Master);
+        for at in [Destination::Master, Destination::Bus(1)] {
+            assert_eq!(summed_at(back.split(SIGNAL), at), summed_at(partway.split(SIGNAL), at));
+        }
+        assert_eq!(back.to(), Destination::Master);
     }
 
     #[test]

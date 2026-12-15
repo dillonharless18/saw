@@ -375,8 +375,9 @@ fn the_same_actions_at_the_same_times_set_aside_the_same_records_and_they_come_b
 
     let opened = saved_and_opened("kept-replayed", &[], &first);
 
-    let when: Vec<_> = opened.set_aside.iter().map(|kept| kept.set_aside_at.duration_since(SystemTime::UNIX_EPOCH).unwrap() - AT).collect();
-    assert_eq!(when, [3, 2, 2, 1].map(Duration::from_secs));
+    let why_and_when: Vec<_> = opened.set_aside.iter().map(|kept| (kept.why, kept.set_aside_at.duration_since(SystemTime::UNIX_EPOCH).unwrap() - AT)).collect();
+    let seconds = Duration::from_secs;
+    assert_eq!(why_and_when, [(WhySetAside::CutOff, seconds(3)), (WhySetAside::Rejected, seconds(2)), (WhySetAside::Replaced, seconds(2)), (WhySetAside::Rejected, seconds(1))]);
     assert_eq!(opened.set_aside, first);
 }
 

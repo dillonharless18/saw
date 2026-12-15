@@ -2,10 +2,10 @@ use saw_core::PaneWidths;
 use tauri::AppHandle;
 
 use crate::layouts::kept_as_last_used;
-use crate::{AppState, ProjectView, lock_session};
+use crate::{AppState, ProjectView, session_taken_now};
 
 pub(crate) fn pane_widths_set(state: &AppState, widths: PaneWidths) -> Result<ProjectView, String> {
-    let mut session = lock_session(&state.session)?;
+    let mut session = session_taken_now(&state.session)?;
     session.set_pane_widths(widths);
     Ok(ProjectView::of(&session))
 }

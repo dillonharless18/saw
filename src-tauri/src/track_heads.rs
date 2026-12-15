@@ -5,7 +5,7 @@ use tauri::{AppHandle, Emitter, Manager, Wry};
 
 use crate::layouts::kept_as_last_used;
 use crate::menus::{self, VIEW_MENU_TITLE};
-use crate::{AppState, ProjectView, lock_session};
+use crate::{AppState, ProjectView, session_taken_now};
 
 const TRACK_HEAD_CHOSEN: &str = "track-head-chosen";
 const SUBMENU_ID: &str = "trackHeads";
@@ -38,7 +38,7 @@ pub(crate) fn shows(heads: TrackHeads, part: Part) -> bool {
 }
 
 fn shown_in_the_window(app: &AppHandle) -> TrackHeads {
-    lock_session(&app.state::<AppState>().session).map_or(TrackHeads::ALL_SHOWN, |session| session.project().track_heads())
+    session_taken_now(&app.state::<AppState>().session).map_or(TrackHeads::ALL_SHOWN, |session| session.project().track_heads())
 }
 
 pub(crate) fn add_track_heads_menu(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
@@ -75,7 +75,7 @@ pub(crate) fn part_chosen(app: &AppHandle, part: Part) {
 }
 
 pub(crate) fn track_heads_set(state: &AppState, heads: TrackHeads) -> Result<ProjectView, String> {
-    let mut session = lock_session(&state.session)?;
+    let mut session = session_taken_now(&state.session)?;
     session.set_track_heads(heads);
     Ok(ProjectView::of(&session))
 }

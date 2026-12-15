@@ -15,9 +15,10 @@ tool) reach that function.
 
 - **The session holds the time of the action in hand.** `Session::act_at`
   sets it, and every set-aside record takes it. A new session starts at
-  `UNIX_EPOCH`, so the core never reads the clock.
+  `UNIX_EPOCH`, so the session never reads the clock.
 - **The shell stamps it as the action comes in.** The desktop takes its
-  session only through `lock_session`, which stamps the wall clock. The MCP
+  session only through `session_taken_now`, which stamps the wall clock, for
+  reads too, so there is one way in and none that forgets. The MCP
   server stamps each changing request with the time it took when the request
   arrived (`Asked::at`), in `worked_on`, which every changing tool goes
   through.
@@ -30,5 +31,5 @@ tool) reach that function.
 - Tests set fixed times with `act_at` and check the exact time kept.
 - A shell that took the session another way, without stamping, would keep
   the previous action's time (or 1970 for a new session). New desktop code
-  takes the session through `lock_session`; a new MCP route goes through
+  takes the session through `session_taken_now`; a new MCP route goes through
   `worked_on`.

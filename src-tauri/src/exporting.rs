@@ -16,7 +16,7 @@ use tauri_plugin_dialog::DialogExt;
 use crate::files::{audio_read_for, known_folder, projects_folder};
 use crate::plugin_helpers::{HeldWhileRendering, HelperStart, playing_through};
 use crate::plugin_tracks::offline_helper_start;
-use crate::{AppState, lock_session};
+use crate::{AppState, session_taken_now};
 
 const EXPORT_FOLDER_SUFFIX: &str = " Export";
 const PANEL_TITLE: &str = "Export to Logic";
@@ -117,7 +117,7 @@ struct ExportJob {
 }
 
 fn export_now(state: &AppState, silent: SilentTracks) -> Result<Export, String> {
-    Ok(export_of(lock_session(&state.session)?.project(), silent))
+    Ok(export_of(session_taken_now(&state.session)?.project(), silent))
 }
 
 fn take_export(state: &AppState, folder: &Path, project_name: &str, silent: SilentTracks) -> Result<ExportJob, String> {

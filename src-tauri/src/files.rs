@@ -12,7 +12,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::menus;
 use crate::where_saved::{ChatHolds, ConversationWaits, Music, WhereSaved};
-use crate::{AppState, ProjectView, layouts, lock, lock_session, replace_session};
+use crate::{AppState, ProjectView, layouts, lock, session_taken_now, replace_session};
 
 #[cfg(test)]
 mod audio_on_open;
@@ -155,7 +155,7 @@ fn save_in(state: &AppState, folder: PathBuf) -> Result<NamedProject, String> {
     crate::plugin_tracks::settled_in(state)?;
     let name = storage::project_name(&folder);
     let saved_before = known_folder(state)?;
-    let (project, point) = end_drag_and_copy_to_save(&mut *lock_session(&state.session)?);
+    let (project, point) = end_drag_and_copy_to_save(&mut *session_taken_now(&state.session)?);
     disk::save_carrying_audio(saved_before.as_deref(), &folder, &project).map_err(|e| could_not_save_words(&name, &e))?;
     let project = mark_saved_in(state, point, folder)?;
     Ok(NamedProject { project, name })
@@ -179,7 +179,7 @@ pub(crate) fn known_folder(state: &AppState) -> Result<Option<PathBuf>, String> 
 }
 
 fn mark_saved_in(state: &AppState, point: SavePoint, folder: PathBuf) -> Result<ProjectView, String> {
-    let mut session = lock_session(&state.session)?;
+    let mut session = session_taken_now(&state.session)?;
     session.mark_saved(point);
     *lock(&state.where_saved, "where saved")? = WhereSaved::In(folder);
     Ok(ProjectView::of(&session))
@@ -274,7 +274,7 @@ fn saved_chat(state: &AppState) -> Result<Option<SavedChat>, String> {
     let Some(folder) = folder_once_the_conversation_is_read(state)? else {
         return Ok(None);
     };
-    let kit_tracks = lock_session(&state.session)?.project().kit_tracks();
+    let kit_tracks = session_taken_now(&state.session)?.project().kit_tracks();
     disk::open_chat(&folder, &kit_tracks).map(Some).map_err(|e| chat_not_shown_words(&e))
 }
 
@@ -331,7 +331,7 @@ fn where_the_conversation_sent_goes(
     state: &AppState,
     holds: ChatHolds,
 ) -> Result<Result<ChatToWrite, ConversationWaits>, String> {
-    let session = lock_session(&state.session)?;
+    let session = session_taken_now(&state.session)?;
     let mut where_saved = lock(&state.where_saved, "where saved")?;
     *where_saved = std::mem::take(&mut *where_saved).with_conversation_sent(holds);
     Ok(ChatToWrite::of(&session, &where_saved, SystemTime::now()))

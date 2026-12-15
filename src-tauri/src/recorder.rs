@@ -11,7 +11,7 @@ use crate::keyboard::keys_go_to;
 use crate::leaving::Wait;
 use crate::reporter::REPORT_INTERVAL;
 use crate::takes::{PassJoins, TakeEnded};
-use crate::{AppState, ProjectView, grid_step_sent, lock, lock_session, play_session};
+use crate::{AppState, ProjectView, grid_step_sent, lock, session_taken_now, play_session};
 
 const RECORDED_EVENT: &str = "recorded";
 const MIC_REFUSED_EVENT: &str = "mic-refused";
@@ -134,7 +134,7 @@ pub(crate) fn record(state: tauri::State<'_, AppState>, track_id: u32, count_in:
 
 fn begin_recording(state: &AppState, track_id: u32, count_in: bool) -> Result<RecordAnswer, String> {
     let (track, voice_take) = {
-        let session = lock_session(&state.session)?;
+        let session = session_taken_now(&state.session)?;
         let track = recordable(&session, track_id)?;
         (track, voice_take_onto(session.project(), track))
     };
@@ -300,7 +300,7 @@ fn mic_readout(state: &AppState) -> Result<Option<MicHeard>, String> {
         return Ok(None);
     }
     let Some(lately) = lock(&state.voice, "voice")?.heard_lately() else { return Ok(None) };
-    Ok(Some(mic_heard(lately, lock_session(&state.session)?.project())))
+    Ok(Some(mic_heard(lately, session_taken_now(&state.session)?.project())))
 }
 
 fn passes_ended(gathering: Gathered, drained: impl Iterator<Item = Recorded>) -> (Gathered, Vec<Ended>) {
@@ -348,7 +348,7 @@ fn voice_passes_over(state: &AppState) -> Result<Vec<HandedOver>, String> {
     if !lock(&state.voice, "voice")?.waits_on_a_pass() {
         return Ok(Vec::new());
     }
-    let project = lock_session(&state.session)?.project().clone();
+    let project = session_taken_now(&state.session)?.project().clone();
     let Some((to_join, listens)) = lock(&state.voice, "voice")?.passes_to_join(&project, state.sample_rate) else { return Ok(Vec::new()) };
     let heard = heard_passes(&to_join, &listens, &project, track, state.sample_rate);
     let hits = lock(&state.voice, "voice")?.counted(heard.hits);
@@ -358,7 +358,7 @@ fn voice_passes_over(state: &AppState) -> Result<Vec<HandedOver>, String> {
 fn take_joined(state: &AppState, take: PlayNumber, last_pass: &[RecordedNote]) -> Result<Vec<HandedOver>, String> {
     let Some((track, by_voice)) = what_the_take_leaves(state, take)? else { return Ok(Vec::new()) };
     let Some(by_voice) = by_voice else { return passes_joined(state, track, &PassesHeard::played(played_on(track, last_pass))) };
-    let project = lock_session(&state.session)?.project().clone();
+    let project = session_taken_now(&state.session)?.project().clone();
     match by_voice.ended(&project, track, state.sample_rate) {
         VoiceTakeEnded::Refused => Ok(vec![HandedOver::MicRefused]),
         VoiceTakeEnded::Passes(heard) => {
@@ -409,7 +409,7 @@ fn joined<Kept>(
     if played == 0 {
         return Ok((None, None));
     }
-    let mut session = lock_session(&state.session)?;
+    let mut session = session_taken_now(&state.session)?;
     let joined = land(&mut session, grid_step_sent(state));
     let session = play_session(state, session)?;
     match joined {

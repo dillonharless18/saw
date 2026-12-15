@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { TaughtSoundView } from "../../bridge";
+import { NOTHING_TAUGHT } from "./teaching";
 import { colourName, dropMoves, soundShownName, stacksOf, teachingViewKept, timeLine } from "./teachingViews";
 
 const sound = (id: number, pad: string, hits: [number | null, number | null][], colour = id): TaughtSoundView => ({
@@ -64,5 +65,9 @@ describe("the teaching screen's views", () => {
     expect(teachingViewKept(null)).toBe("Track");
     expect(teachingViewKept("Stacks")).toBe("Stacks");
     expect(teachingViewKept("Spreadsheet")).toBe("Track");
+  });
+
+  it("names both of SAW's starting kicks, the chest boom and the lip kick, when nothing is taught", () => {
+    expect(NOTHING_TAUGHT).toContain('a low chest "boom" or a short lip kick on the kick');
   });
 });

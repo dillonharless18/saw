@@ -1,5 +1,6 @@
 use saw_core::{Command, Cycling, Pad, Project, Sound, TimeSignature, TrackId};
 
+use crate::effect::HeardLater;
 use crate::recording::RECORDED_QUEUE_CAPACITY;
 use crate::{AudioProcessor, EngineHandle, HeldNote, KeyEvent, LiveKeys, Moment, OutputTimestamp, PlayNumber, Recorded, RecordedNote, RecordedNotes, Sequence, create_engine};
 
@@ -165,7 +166,10 @@ fn a_note_keeps_the_velocity_its_key_went_down_with() {
 }
 
 fn a_beat_held_from_beat_3(latency_nanos: u64) -> (TrackId, Vec<Recorded>) {
-    let (mut take, track) = recording_a_synth_track(2, latency_nanos);
+    a_beat_held_from_beat_3_in(recording_a_synth_track(2, latency_nanos))
+}
+
+fn a_beat_held_from_beat_3_in((mut take, track): (Take, TrackId)) -> (TrackId, Vec<Recorded>) {
     take.run(2 * A_BEAT_OF_FRAMES);
     take.down(track, C4);
     take.run(A_BEAT_OF_FRAMES);
@@ -180,6 +184,16 @@ fn with_an_output_latency_the_stamp_is_that_many_frames_earlier() {
 
     let (track, with_25_ms) = a_beat_held_from_beat_3(A_LATENCY_OF_25_MS);
     assert_eq!(with_25_ms, vec![note(track, C4, 2 * BEAT - LATENCY_TICKS, BEAT)]);
+}
+
+#[test]
+fn with_a_latent_master_effect_the_stamp_is_that_many_frames_earlier() {
+    let (mut take, track) = recording_a_synth_track(2, NO_LATENCY);
+    take.sent(|handle| handle.put_switched_effects_on_master(vec![Box::new(HeardLater::by(LATENCY_FRAMES))], &[]));
+
+    let (track, through_the_master) = a_beat_held_from_beat_3_in((take, track));
+
+    assert_eq!(through_the_master, vec![note(track, C4, 2 * BEAT - LATENCY_TICKS, BEAT)]);
 }
 
 #[test]

@@ -43,6 +43,10 @@ impl OutputTimestamp {
         let frames = nanos_as_frames(self.playback.nanos_since(self.callback), sample_rate);
         u64::try_from(frames).unwrap_or(0)
     }
+
+    pub fn heard_later_by(self, frames: u64, sample_rate: u32) -> Self {
+        Self { playback: self.playback.after_samples(frames, sample_rate), ..self }
+    }
 }
 
 impl From<cpal::OutputStreamTimestamp> for OutputTimestamp {
@@ -188,6 +192,13 @@ mod tests {
         assert_eq!(timestamp(A_SECOND, A_SECOND + 10 * A_MILLISECOND).latency_frames(44_100), 441);
         assert_eq!(timestamp(0, 5_208_333).latency_frames(48_000), 250);
         assert_eq!(timestamp(A_SECOND, A_SECOND).latency_frames(48_000), 0);
+    }
+
+    #[test]
+    fn a_timestamp_heard_later_by_frames_moves_only_its_playback() {
+        let heard_later = timestamp(A_SECOND, A_SECOND + 10 * A_MILLISECOND).heard_later_by(480, 48_000);
+
+        assert_eq!(heard_later, timestamp(A_SECOND, A_SECOND + 20 * A_MILLISECOND));
     }
 
     #[test]

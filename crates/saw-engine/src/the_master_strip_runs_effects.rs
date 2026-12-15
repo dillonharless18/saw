@@ -3,9 +3,9 @@ use saw_core::{Command, Pad, Project, Sound, TrackId};
 use crate::each_track_on_its_own_strip::{
     A_QUARTER_SECOND, C4, HALF_A_SECOND, HEARD, LOUD, ROUNDING, SAMPLE_RATE, apart, looping_two_bars, on_two_channels, peak, sequence_of, two_tracks,
 };
-use crate::effect::{Effect, ScaledAndRaised};
+use crate::effect::{Effect, HeardLater, ScaledAndRaised};
 use crate::stereo::Stereo;
-use crate::{AudioProcessor, CHAINS_AT_ONCE, EngineHandle, FADE_SECONDS, KeyEvent, Metronome, create_engine};
+use crate::{AudioProcessor, CHAINS_AT_ONCE, EngineHandle, FADE_SECONDS, KeyEvent, Metronome, Moment, OutputTimestamp, WhenHeard, create_engine};
 
 const HALVED: ScaledAndRaised = ScaledAndRaised { scaled_by: 0.5, then_raised_by: 0.0 };
 const ONLY_A_QUARTER: ScaledAndRaised = ScaledAndRaised { scaled_by: 0.0, then_raised_by: 0.25 };
@@ -178,4 +178,30 @@ fn taking_the_master_effects_off_leaves_the_mix_as_it_was() {
     });
 
     assert_eq!(heard(&mut processor, HALF_A_SECOND), dry);
+}
+
+const A_LOOKAHEAD: usize = 2_000;
+const A_CALL: usize = 512;
+
+fn the_playhead_published_through_the_master(effects: Vec<Box<dyn Effect>>) -> Option<WhenHeard> {
+    let (p, _) = two_tracks(Sound::Synth, Sound::Strings);
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    handle.put_switched_effects_on_master(effects, &[]);
+    handle.load(sequence_of(&p));
+    handle.play();
+    processor.apply_pending_commands();
+    let now = Moment::from_nanos(1_000_000_000);
+    processor.process_heard_at(&mut vec![0.0; 2 * A_CALL], 2, OutputTimestamp { callback: now, playback: now });
+    handle.when_heard()
+}
+
+#[test]
+fn a_latent_master_effect_publishes_the_playhead_heard_that_much_later() {
+    let now = Moment::from_nanos(1_000_000_000);
+
+    let dry = the_playhead_published_through_the_master(Vec::new());
+    let latent = the_playhead_published_through_the_master(vec![Box::new(HeardLater::by(A_LOOKAHEAD))]);
+
+    assert_eq!(dry, Some(WhenHeard { at: now, frame: 0, sample_rate: SAMPLE_RATE }));
+    assert_eq!(latent, Some(WhenHeard { at: now.after_samples(A_LOOKAHEAD as u64, SAMPLE_RATE), frame: 0, sample_rate: SAMPLE_RATE }));
 }

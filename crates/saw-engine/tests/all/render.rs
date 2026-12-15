@@ -667,3 +667,77 @@ fn a_track_on_a_bus_with_a_latent_effect_is_in_line_in_the_mixdown_with_a_track_
 
     assert!(furthest_apart(to_the_projects_end(&mixdown), to_the_projects_end(&straight)) < ROUNDING);
 }
+
+const ONLY_A_QUARTER: ScaledAndRaised = ScaledAndRaised { scaled_by: 0.0, then_raised_by: 0.25 };
+const ONLY_EIGHT_TIMES_FULL_SCALE: ScaledAndRaised = ScaledAndRaised { scaled_by: 0.0, then_raised_by: 8.0 };
+const HALF_WAY_ON_THE_MASTER: u8 = 50;
+
+fn a_soft_synth() -> (Project, TrackId) {
+    let project = with_notes(eight_bars_at_120_bpm_cycling(1, 3), Sound::Synth, vec![Note::new(A4, bar(1) + QUARTER, BAR, SOFT)]);
+    let track = project.tracks()[0].id;
+    (project, track)
+}
+
+fn through_the_master(effect: impl Effect + 'static) -> PlayingThrough {
+    PlayingThrough { master_effects: vec![Box::new(effect)], ..PlayingThrough::default() }
+}
+
+fn with_the_master_at(mut project: Project, percent: u8) -> Project {
+    project.apply(Command::SetMasterVolume { percent }).expect("the master fader runs 0 to 100");
+    project
+}
+
+#[test]
+fn a_master_effect_is_heard_in_the_mixdown_and_in_no_stem() {
+    let (project, track) = a_soft_synth();
+    let dry = render_to_the_end(&project, &[]);
+
+    let mixdown = render_to_the_end_through(&project, &[], through_the_master(HALVED));
+    let stem = the_stem_handed_over(&project, track, through_the_master(HALVED));
+
+    assert!(peak(to_the_projects_end(&dry)) > AUDIBLE);
+    assert!(furthest_apart(to_the_projects_end(&mixdown), &scaled_frames(to_the_projects_end(&dry), HALVED.scaled_by)) < ROUNDING);
+    assert_eq!(stem, render_stem(&project, track, &[]));
+}
+
+#[test]
+fn a_master_effect_is_in_no_reverb_stem() {
+    let ThreeTracks { mut project, synth, bass, drums } = synth_bass_and_drums_well_below_full_scale();
+    send(&mut project, synth, SENT_ALL);
+    let every_track = [synth, bass, drums];
+
+    let reverb = handed_over(|put| render_reverb_stem_playing_through_into(&project, &every_track, &[], through_the_master(HALVED), put));
+
+    assert_eq!(reverb, reverb_stem_of_every_track(&project));
+}
+
+#[test]
+fn the_mixdown_passes_the_master_effects_before_the_master_fader() {
+    let (project, _) = a_soft_synth();
+
+    let mixdown = render_to_the_end_through(&with_the_master_at(project, HALF_WAY_ON_THE_MASTER), &[], through_the_master(ONLY_A_QUARTER));
+
+    let a_quarter_through_the_fader_half_way = ONLY_A_QUARTER.then_raised_by * saw_core::level_of_the_fader(f32::from(HALF_WAY_ON_THE_MASTER) / 100.0);
+    let expected = Stereo { left: a_quarter_through_the_fader_half_way, right: a_quarter_through_the_fader_half_way };
+    assert!(to_the_projects_end(&mixdown).iter().all(|frame| furthest_apart(&[*frame], &[expected]) < ROUNDING), "every frame is {expected:?}");
+}
+
+#[test]
+fn the_limiter_comes_after_the_master_effects_in_the_mixdown() {
+    let (project, _) = a_soft_synth();
+
+    let mixdown = render_to_the_end_through(&project, &[], through_the_master(ONLY_EIGHT_TIMES_FULL_SCALE));
+
+    assert!(peak(&mixdown.frames) <= FULL_SCALE, "the limiter holds the mix within full scale, at {}", peak(&mixdown.frames));
+    assert!(peak(&mixdown.frames) > FULL_SCALE / 2.0);
+}
+
+#[test]
+fn a_latent_master_effect_leaves_the_mixdown_starting_in_time_at_bar_1() {
+    let (project, _) = a_soft_synth();
+    let dry = render_to_the_end(&project, &[]);
+
+    let mixdown = render_to_the_end_through(&project, &[], through_the_master(HeardLater::by(A_LATENT_EFFECTS_FRAMES)));
+
+    assert!(furthest_apart(to_the_projects_end(&mixdown), to_the_projects_end(&dry)) < ROUNDING);
+}

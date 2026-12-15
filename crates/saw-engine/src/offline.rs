@@ -17,11 +17,16 @@ pub struct PlayingThrough {
     pub instruments: Vec<(TrackId, Box<dyn Instrument>)>,
     pub effects: Vec<(TrackId, Vec<Box<dyn Effect>>)>,
     pub bus_effects: Vec<(BusId, Vec<Box<dyn Effect>>)>,
+    pub master_effects: Vec<Box<dyn Effect>>,
 }
 
 impl PlayingThrough {
     pub fn instruments(instruments: Vec<(TrackId, Box<dyn Instrument>)>) -> PlayingThrough {
         PlayingThrough { instruments, ..PlayingThrough::default() }
+    }
+
+    fn before_the_master(self) -> PlayingThrough {
+        PlayingThrough { master_effects: Vec::new(), ..self }
     }
 
     fn handed_to(self, handle: &mut EngineHandle) {
@@ -34,6 +39,7 @@ impl PlayingThrough {
         for (bus, effects) in self.bus_effects {
             handle.put_switched_effects_on_bus(bus, effects, &[]);
         }
+        handle.put_switched_effects_on_master(self.master_effects, &[]);
     }
 }
 
@@ -92,7 +98,7 @@ pub fn render_stem_playing_through_into<E>(
     through: PlayingThrough,
     put: impl FnMut(&[Stereo]) -> Result<(), E>,
 ) -> Result<u64, E> {
-    rendered_into(Sequence::for_a_stem(project, track, RENDER_SAMPLE_RATE, regions), through, put)
+    rendered_into(Sequence::for_a_stem(project, track, RENDER_SAMPLE_RATE, regions), through.before_the_master(), put)
 }
 
 pub fn render_reverb_stem(project: &Project, sending: &[TrackId], regions: &[AudioRegion]) -> Render {
@@ -110,11 +116,12 @@ pub fn render_reverb_stem_playing_through_into<E>(
     through: PlayingThrough,
     put: impl FnMut(&[Stereo]) -> Result<(), E>,
 ) -> Result<u64, E> {
-    rendered_into(Sequence::for_the_reverb(project, sending, RENDER_SAMPLE_RATE, regions), through, put)
+    rendered_into(Sequence::for_the_reverb(project, sending, RENDER_SAMPLE_RATE, regions), through.before_the_master(), put)
 }
 
 fn rendered_into<E>(sequence: Sequence, through: PlayingThrough, put: impl FnMut(&[Stereo]) -> Result<(), E>) -> Result<u64, E> {
     let (mut processor, end) = playing_to_the_end(sequence, through);
+    past_what_the_master_holds_back(&mut processor);
     rung_out_into(|block| processor.render(block), end, RING_OUT_CAP, put).map(|frames| frames as u64)
 }
 
@@ -140,6 +147,16 @@ fn collected<R>(render_into: impl FnOnce(&mut dyn FnMut(&[Stereo]) -> Result<(),
         Ok(())
     });
     frames
+}
+
+fn past_what_the_master_holds_back(processor: &mut AudioProcessor) {
+    let mut block = [Stereo::SILENCE; OFFLINE_BLOCK_FRAMES];
+    let mut held_back = processor.master_latency() as usize;
+    while held_back > 0 {
+        let frames = OFFLINE_BLOCK_FRAMES.min(held_back);
+        processor.render(&mut block[..frames]);
+        held_back -= frames;
+    }
 }
 
 fn rung_out_into<E>(mut render_block: impl FnMut(&mut [Stereo]), end: usize, cap: usize, mut put: impl FnMut(&[Stereo]) -> Result<(), E>) -> Result<usize, E> {

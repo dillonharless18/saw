@@ -1851,7 +1851,7 @@ impl AudioProcessor {
         timestamp.heard_later_by(self.master_latency(), self.sample_rate)
     }
 
-    fn master_latency(&self) -> u64 {
+    pub(crate) fn master_latency(&self) -> u64 {
         self.chain_on(Strip::Master).map_or(0, |chain| chain.latency())
     }
 

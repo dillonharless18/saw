@@ -42,7 +42,15 @@ impl TrackChangeAsked {
     pub fn is_only_mix(&self) -> bool {
         matches!(
             self,
-            TrackChangeAsked::SetPan { .. } | TrackChangeAsked::SetSend { .. } | TrackChangeAsked::SetGlide { .. } | TrackChangeAsked::SetCurve { .. } | TrackChangeAsked::ChangePoint { .. }
+            TrackChangeAsked::SetPan { .. }
+                | TrackChangeAsked::SetSend { .. }
+                | TrackChangeAsked::SetGlide { .. }
+                | TrackChangeAsked::SetCurve { .. }
+                | TrackChangeAsked::ChangePoint { .. }
+                | TrackChangeAsked::AddBus { .. }
+                | TrackChangeAsked::RenameBus { .. }
+                | TrackChangeAsked::DeleteBus { .. }
+                | TrackChangeAsked::Route { .. }
         )
     }
 }
@@ -95,13 +103,17 @@ mod tests {
     }
 
     #[test]
-    fn change_track_is_only_mix_for_pan_send_glide_and_curves() {
+    fn change_track_is_only_mix_for_pan_send_glide_curves_and_buses() {
         for mix in [
             serde_json::json!({ "type": "setPan", "track": "Synth", "pan": -20 }),
             serde_json::json!({ "type": "setSend", "track": "Synth", "send": 40 }),
             serde_json::json!({ "type": "setGlide", "track": "Synth", "ms": 50 }),
             serde_json::json!({ "type": "setCurve", "track": "Synth", "setting": "volume", "points": [{ "at": "1", "value": 0, "bend": 0 }] }),
             serde_json::json!({ "type": "changePoint", "track": "Synth", "setting": "volume", "points": [{ "at": "1", "value": 0, "bend": 0 }] }),
+            serde_json::json!({ "type": "addBus", "name": "Drums" }),
+            serde_json::json!({ "type": "renameBus", "bus": "Drums", "name": "Kit" }),
+            serde_json::json!({ "type": "deleteBus", "bus": "Drums" }),
+            serde_json::json!({ "type": "route", "track": "Synth", "to": "Drums" }),
         ] {
             assert!(track_change(mix.clone()).is_only_mix(), "{mix}");
         }

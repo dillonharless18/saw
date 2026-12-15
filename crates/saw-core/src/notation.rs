@@ -7,7 +7,7 @@ use crate::claudes_curves::curve_in_words;
 use crate::commands::span_words;
 use crate::repeats::reaches_into;
 
-use crate::{Clip, ClipId, Curve, CurveSetting, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PaneWidths, PluginRef, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, Strip, TimeSignature, TimelineNote, ToolbarItem, Track, TrackId, TrackKind, sound_settings_differing};
+use crate::{Clip, ClipId, Curve, CurveSetting, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PaneWidths, PluginRef, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, Strip, Bus, Output, TimeSignature, TimelineNote, ToolbarItem, Track, TrackId, TrackKind, sound_settings_differing};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -293,6 +293,15 @@ fn how_it_is_heard(track: &Track, solos: Solos) -> [Option<String>; 6] {
     [muted, soloed, silenced_by_a_solo.then(|| "silent while another track is soloed".to_string()), volume, pan, send]
 }
 
+fn bus_said(bus: &Bus, kept_heard: bool) -> String {
+    let [muted, soloed] = muted_or_soloed(&bus.strip);
+    let kept = kept_heard.then(|| "kept heard by a soloed track".to_string());
+    let said: Vec<String> = [muted, soloed, kept].into_iter().chain(levels_said(&bus.strip)).chain([heard_through(&bus.strip)]).flatten().collect();
+    if said.is_empty() { String::new() } else { format!(" ({})", said.join(", ")) }
+}
+
+const BUSES_HEADING: &str = "Buses, which each go to Master, with the tracks that go to them:\n";
+
 fn how_it_is_shown(track: &Track) -> [Option<String>; 2] {
     [
         (!track.shown_on_others).then(|| "its notes are not drawn behind other tracks".to_string()),
@@ -306,10 +315,11 @@ struct Solos {
     its_bus: bool,
 }
 
-fn said_of(track: &Track, solos: Solos, curves: Vec<String>) -> String {
+fn said_of(track: &Track, solos: Solos, out_to: Option<String>, curves: Vec<String>) -> String {
     let said: Vec<String> = how_it_plays(track)
         .into_iter()
         .chain(how_it_is_heard(track, solos))
+        .chain([out_to])
         .chain(curves.into_iter().map(Some))
         .chain(how_it_is_shown(track))
         .flatten()
@@ -746,6 +756,7 @@ impl Project {
         for track in &self.tracks {
             text.push_str(&self.track_line(track, &notes, any_soloed, missing));
         }
+        text.push_str(&self.buses_in_words());
         text.push_str(&self.what_holds_for_every_track(any_soloed, showing));
         text
     }
@@ -754,10 +765,29 @@ impl Project {
         let bar = self.time_signature.ticks_per_bar();
         let counts = bar_counts(notes.iter().filter(|n| n.track == track.id).map(|n| n.start_tick / bar + 1));
         let solos = Solos { any: any_soloed, its_bus: self.bus_soloed(track.output) };
-        let said_of_it = said_of(track, solos, self.curves_said(track));
+        let out_to = self.bus_name_of(track.output).map(|bus| format!("out to the bus {}", quoted_name(bus)));
+        let said_of_it = said_of(track, solos, out_to, self.curves_said(track));
         let clips = self.clips_of(track, self.whole_project(), missing);
         let kind = kind_in_words(track.kind, !track.placements.is_empty());
         format!("{} ({kind}{said_of_it}): {clips}; {counts}\n", quoted_name(&track.name))
+    }
+
+    fn bus_name_of(&self, output: Output) -> Option<&str> {
+        output.bus().and_then(|bus| self.bus_with(bus)).map(|bus| bus.name.as_str())
+    }
+
+    fn buses_in_words(&self) -> String {
+        if self.buses.is_empty() {
+            return String::new();
+        }
+        let kept_heard = self.buses_kept_heard_by_a_solo();
+        let lines: String = self.buses.iter().map(|bus| format!("{}{}: {}\n", quoted_name(&bus.name), bus_said(bus, kept_heard.contains(&bus.id)), self.tracks_going_to(bus))).collect();
+        format!("{BUSES_HEADING}{lines}")
+    }
+
+    fn tracks_going_to(&self, bus: &Bus) -> String {
+        let going: Vec<String> = self.tracks.iter().filter(|t| t.output == Output::Bus(bus.id)).map(|t| quoted_name(&t.name)).collect();
+        if going.is_empty() { "no track".to_string() } else { going.join(", ") }
     }
 
     fn curves_said(&self, track: &Track) -> Vec<String> {

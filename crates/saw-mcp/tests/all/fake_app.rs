@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use saw_core::tool_input::{Fields, ViewChangeAsked, set_notes_behind, set_view};
-use saw_core::{Clip, ControlsChanged, ControlsToSet, Note, NoteRef, NotesWrite, OutsideWork, PPQ, Pan, Project, Proposer, ReverbPart, ReverbSend, Session, SteppedChange, TimeSignature, ToolbarItem};
+use saw_core::{Clip, ControlsChanged, ControlsToSet, Note, NoteRef, NotesWrite, Output, OutsideWork, PPQ, Pan, Project, Proposer, ReverbPart, ReverbSend, Session, SteppedChange, TimeSignature, ToolbarItem};
 use saw_mcp::{
     Answer, CHANGE_HELD, Doorkeeper, Editor, Gate, INSTRUCTIONS, LinesDone, Listed, User, asking_in_words, not_let_in_words, NOTHING_SELECTED, NO_NOTES_SELECTED, OpenSession, Opened, SawMcp, Seen, Selected, another_project_opened, bars,
     overview, proposals, serve,
@@ -1535,6 +1535,27 @@ async fn over_2025_11_25_the_window_is_told_which_proposal_an_app_brought_back()
 #[tokio::test]
 async fn over_2026_07_28_the_window_is_told_which_proposal_an_app_brought_back() {
     the_window_is_told_which_proposal_an_app_brought_back(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn an_app_makes_a_bus_routes_a_track_to_it_and_deletes_it_and_the_track_goes_back_to_master() {
+    let session = shared();
+    let mut cursor = cursor_on(Version::Stateless, &session).await;
+
+    let (made, made_refused) = cursor.call("change_track", json!({ "operation": "add_bus", "name": "Keys" })).await;
+    let (routed, route_refused) = cursor.call("change_track", json!({ "operation": "route", "track": "Synth", "name": "Keys" })).await;
+    {
+        let s = session.lock().unwrap();
+        assert_eq!(s.project().tracks()[0].output, Output::Bus(s.project().buses()[0].id));
+    }
+    let (deleted, delete_refused) = cursor.call("change_track", json!({ "operation": "delete_bus", "track": "Keys" })).await;
+
+    assert!(!made_refused && made.starts_with("Done: Made the bus \"Keys\""), "{made}");
+    assert!(!route_refused && routed.starts_with("Done: \"Synth\" goes to the bus \"Keys\""), "{routed}");
+    assert!(!delete_refused && deleted.starts_with("Done: Deleted the bus \"Keys\"; \"Synth\" goes to Master now"), "{deleted}");
+    let s = session.lock().unwrap();
+    assert!(s.project().buses().is_empty());
+    assert_eq!(s.project().tracks()[0].output, Output::Master);
 }
 
 #[tokio::test]

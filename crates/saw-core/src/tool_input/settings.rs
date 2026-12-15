@@ -195,6 +195,10 @@ pub enum TrackChangeAsked {
     SwitchEffect { track: String, place: usize, on: bool },
     SetSoundSettings { track: String, settings: String },
     SetPluginControls { track: String, place: u32, controls: String },
+    AddBus { name: Option<String> },
+    RenameBus { bus: String, name: String },
+    DeleteBus { bus: String },
+    Route { track: String, to: String },
 }
 
 impl TrackChangeAsked {
@@ -219,6 +223,10 @@ impl TrackChangeAsked {
             TrackChangeAsked::SwitchEffect { track, place, on } => TrackChange::SwitchEffect { track, place: *place, on: *on, found },
             TrackChangeAsked::SetSoundSettings { track, settings } => TrackChange::SetSoundSettings { track, said: settings },
             TrackChangeAsked::SetPluginControls { track, place, controls } => TrackChange::SetPluginControls { track, place: *place, said: controls },
+            TrackChangeAsked::AddBus { name } => TrackChange::AddBus { name: name.as_deref() },
+            TrackChangeAsked::RenameBus { bus, name } => TrackChange::RenameBus { bus, name },
+            TrackChangeAsked::DeleteBus { bus } => TrackChange::DeleteBus { bus },
+            TrackChangeAsked::Route { track, to } => TrackChange::Route { track, to },
         }
     }
 
@@ -242,7 +250,11 @@ impl TrackChangeAsked {
             | TrackChangeAsked::SetCurve { .. }
             | TrackChangeAsked::ChangePoint { .. }
             | TrackChangeAsked::SetSoundSettings { .. }
-            | TrackChangeAsked::SetPluginControls { .. } => false,
+            | TrackChangeAsked::SetPluginControls { .. }
+            | TrackChangeAsked::AddBus { .. }
+            | TrackChangeAsked::RenameBus { .. }
+            | TrackChangeAsked::DeleteBus { .. }
+            | TrackChangeAsked::Route { .. } => false,
         }
     }
 
@@ -267,6 +279,9 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
     if operation == "add" {
         return Some(TrackChangeAsked::Add { name: fields.named_if_given("name")?, sound: fields.named("sound")? });
     }
+    if operation == "add_bus" {
+        return Some(TrackChangeAsked::AddBus { name: fields.named_if_given("name")? });
+    }
     match operation {
         "set_curve" => return curve_asked(fields, |track, setting, points| TrackChangeAsked::SetCurve { track, setting, points }),
         "change_point" => return curve_asked(fields, |track, setting, points| TrackChangeAsked::ChangePoint { track, setting, points }),
@@ -279,6 +294,9 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
         "delete" => TrackChangeAsked::Delete { track },
         "move" => TrackChangeAsked::Move { track, place: fields.needed("amount", whole_from_one)? as usize - 1 },
         "set_sound" => TrackChangeAsked::SetSound { track, sound: fields.named("sound")? },
+        "rename_bus" => TrackChangeAsked::RenameBus { bus: track, name: fields.named("name")? },
+        "delete_bus" => TrackChangeAsked::DeleteBus { bus: track },
+        "route" => TrackChangeAsked::Route { track, to: fields.named_if_given("name")?.unwrap_or_default() },
         "set_glide" => TrackChangeAsked::SetGlide { track, ms: amount_in(fields, 0, i64::from(MAX_GLIDE_MS))? as u64 },
         "set_pan" => TrackChangeAsked::SetPan { track, pan: amount_in(fields, -i64::from(HARD_SIDE), i64::from(HARD_SIDE))? as i8 },
         "set_send" => TrackChangeAsked::SetSend { track, send: amount_in(fields, 0, i64::from(MOST_SENT))? as u8 },
@@ -340,7 +358,9 @@ fn change_track_needs() -> String {
          move_effect with track, amount (the effect's place among the track's effects, from 1) and name (the track to move it onto, last among its effects), \
          effect_off or effect_on with track and amount (the effect's place among the track's effects, from 1), \
          set_sound_settings with track and sound_settings (settings and values, such as \"breath 0.3, vibrato 0.01\", or \"default\"), \
-         or set_plugin_controls with track, amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it with its value, such as \"Cutoff 1200, Shape Saw\")."
+         set_plugin_controls with track, amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it with its value, such as \"Cutoff 1200, Shape Saw\"), \
+         add_bus with name (or empty to have it numbered, \"Bus 1\"), rename_bus with track (the bus) and name, delete_bus with track (the bus), \
+         or route with track and name (the bus it goes to, or empty for Master)."
     )
 }
 

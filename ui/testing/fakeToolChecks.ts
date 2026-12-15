@@ -288,6 +288,10 @@ const TRACK_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Opera
     ({ track, amount, controls }) => ({ type: "setPluginControls", track, place: amount, controls }),
     ({ amount }) => amount >= 0,
   ),
+  add_bus: trackOperation({ name: "optional" }, ({ name }) => ({ type: "addBus", name })),
+  rename_bus: trackOperation({ track: "needed", name: "needed" }, ({ track, name }) => ({ type: "renameBus", bus: track, name })),
+  delete_bus: trackOperation({ track: "needed" }, ({ track }) => ({ type: "deleteBus", bus: track })),
+  route: trackOperation({ track: "needed", name: "optional" }, ({ track, name }) => ({ type: "route", track, to: name ?? "" })),
 });
 
 const clipOperation = operationsChecking({
@@ -649,8 +653,9 @@ function changeTrack(fields: Fields, said: string): Checked<TrackChange> {
         "move_effect with track, amount (the effect's place among the track's effects, from 1) and name (the track to move it onto, last among its effects), " +
         "effect_off or effect_on with track and amount (the effect's place among the track's effects, from 1), " +
         'set_sound_settings with track and sound_settings (settings and values, such as "breath 0.3, vibrato 0.01", or "default"), ' +
-        "or set_plugin_controls with track, amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it " +
-        'with its value, such as "Cutoff 1200, Shape Saw").',
+        "set_plugin_controls with track, amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it " +
+        'with its value, such as "Cutoff 1200, Shape Saw"), add_bus with name (or empty to have it numbered, "Bus 1"), ' +
+        "rename_bus with track (the bus) and name, delete_bus with track (the bus), or route with track and name (the bus it goes to, or empty for Master).",
     );
   }
   if ("sound" in change && !isKnown(change.sound, soundsTheCoreHas())) {

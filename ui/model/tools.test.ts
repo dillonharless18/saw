@@ -984,6 +984,10 @@ describe("the change_track tool", () => {
       "effect_on",
       "set_sound_settings",
       "set_plugin_controls",
+      "add_bus",
+      "rename_bus",
+      "delete_bus",
+      "route",
     ]);
     expect(required).toEqual(["operation", "track", "name", "sound", "amount", "setting", "points", "plugin", "sound_settings", "controls"]);
     expect(inputSchema).toMatchObject({ additionalProperties: false });

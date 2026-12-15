@@ -699,6 +699,14 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
     if (plugin === null || plugin === undefined) throw `nothing was changed: "${change.track}" has no plugin in place ${change.place}.`;
     return { tracks, notes, line: `Controls of "${plugin}" on "${change.track}": ${change.controls}` };
   },
+  addBus: ({ tracks, notes }, change) => ({ tracks, notes, line: `Made the bus "${change.name ?? "Bus 1"}"` }),
+  renameBus: ({ tracks, notes }, change) => ({ tracks, notes, line: `Renamed the bus "${change.bus}" to "${change.name}"` }),
+  deleteBus: ({ tracks, notes }, change) => ({ tracks, notes, line: `Deleted the bus "${change.bus}"` }),
+  route: ({ tracks, notes }, change) => {
+    trackNamedOrRefused(tracks, change.track);
+    const to = change.to === "" ? "Master" : `the bus "${change.to}"`;
+    return { tracks, notes, line: `"${change.track}" goes to ${to}` };
+  },
 };
 
 const CURVE_RANGES: Readonly<Record<CurveSetting, readonly [number, number]>> = {

@@ -16,7 +16,7 @@ use crate::layout::{Arrangement, Layout, PaneWidths, TrackHeads};
 use crate::mix::set_reporting_change;
 use crate::toolbar::ToolbarItem;
 use crate::beatboxed::relanding;
-use crate::{BeatboxedPass, BusId, LandedBeatbox, StripSetting, TaughtSounds};
+use crate::{BeatboxedPass, Bus, BusId, LandedBeatbox, Output, StripSetting, TaughtSounds};
 use crate::recorded::{PassCommands, PassJoined, pass_commands, placed_as_played, snapped};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
@@ -1291,6 +1291,21 @@ fn effect_in_place(name: &str, place: usize) -> String {
     format!("{} in place {}", quoted_name(name), place + 1)
 }
 
+const MASTER_WORD: &str = "Master";
+
+fn is_the_master(name: &str) -> bool {
+    name.trim().is_empty() || name.trim().eq_ignore_ascii_case(MASTER_WORD)
+}
+
+fn bus_deleted_card(name: &str, routed: &[String]) -> String {
+    let deleted = format!("Deleted the bus {}", quoted_name(name));
+    match routed {
+        [] => deleted,
+        [one] => format!("{deleted}; {one} goes to Master now"),
+        [rest @ .., last] => format!("{deleted}; {} and {last} go to Master now", rest.join(", ")),
+    }
+}
+
 fn plays_card(track: &str, now: &str, it_played: &str) -> String {
     format!("The track {} plays {now} (it played {it_played})", quoted_name(track))
 }
@@ -1316,11 +1331,16 @@ pub enum TrackChange<'a> {
     SwitchEffect { track: &'a str, place: usize, on: bool, found: &'a PluginsFound },
     SetSoundSettings { track: &'a str, said: &'a str },
     SetPluginControls { track: &'a str, place: u32, said: &'a str },
+    AddBus { name: Option<&'a str> },
+    RenameBus { bus: &'a str, name: &'a str },
+    DeleteBus { bus: &'a str },
+    Route { track: &'a str, to: &'a str },
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum TrackChangeError {
     UnknownTrack { name: String, known: Vec<String> },
+    UnknownBus { name: String, known: Vec<String> },
     UnknownSound { word: String },
     NameTaken { name: String, known: Vec<String> },
     LastTrack { name: String },
@@ -1345,6 +1365,10 @@ impl fmt::Display for TrackChangeError {
         match self {
             TrackChangeError::UnknownTrack { name, known } => {
                 write!(f, "there is no track named {}. The tracks are: {}.", quoted_name(name), quoted(known))
+            }
+            TrackChangeError::UnknownBus { name, known } if known.is_empty() => write!(f, "there is no bus named {}. There are no buses.", quoted_name(name)),
+            TrackChangeError::UnknownBus { name, known } => {
+                write!(f, "there is no bus named {}. The buses are: {}.", quoted_name(name), quoted(known))
             }
             TrackChangeError::UnknownSound { word } => {
                 write!(f, "there is no sound \"{word}\". The sounds are: {}.", sounds_in_words())
@@ -2290,7 +2314,61 @@ impl Session {
                 self.plugin_controls_to_set(track, place, said)?;
                 Err(TrackChangeError::ControlsNotTaken(NO_PLUGINS_RUNNING.to_string()))
             }
+            TrackChange::AddBus { name } => Ok(self.adding_bus(name)),
+            TrackChange::RenameBus { bus, name } => self.renaming_bus(bus, name),
+            TrackChange::DeleteBus { bus } => self.deleting_bus(bus),
+            TrackChange::Route { track, to } => self.routing(track, to),
         }
+    }
+
+    fn bus_for_change(&self, name: &str) -> Result<&Bus, TrackChangeError> {
+        self.project.bus_called(name).ok_or_else(|| TrackChangeError::UnknownBus {
+            name: name.to_string(),
+            known: self.project.buses().iter().map(|bus| bus.name.clone()).collect(),
+        })
+    }
+
+    fn output_for_change(&self, name: &str) -> Result<Output, TrackChangeError> {
+        match self.bus_for_change(name) {
+            Ok(bus) => Ok(Output::Bus(bus.id)),
+            Err(_) if is_the_master(name) => Ok(Output::Master),
+            Err(unknown) => Err(unknown),
+        }
+    }
+
+    fn output_in_words(&self, output: Output) -> String {
+        match output.bus().and_then(|bus| self.project.bus_with(bus)) {
+            Some(bus) => format!("the bus {}", quoted_name(&bus.name)),
+            None => MASTER_WORD.to_string(),
+        }
+    }
+
+    fn adding_bus(&self, name: Option<&str>) -> CardedStep {
+        let name = name.map_or_else(|| self.project.first_free_bus_name(), |name| track_name(name.trim()));
+        CardedStep { lines: vec![format!("Made the bus {}", quoted_name(&name))], command: Command::AddBus { name } }
+    }
+
+    fn renaming_bus(&self, old: &str, name: &str) -> Result<CardedStep, TrackChangeError> {
+        let bus = self.bus_for_change(old)?.id;
+        Ok(CardedStep {
+            command: Command::RenameBus { bus, name: name.to_string() },
+            lines: vec![format!("Renamed the bus {} to {}", quoted_name(old), quoted_name(&track_name(name.trim())))],
+        })
+    }
+
+    fn deleting_bus(&self, name: &str) -> Result<CardedStep, TrackChangeError> {
+        let bus = self.bus_for_change(name)?.id;
+        let routed: Vec<String> = self.project.tracks().iter().filter(|t| t.output == Output::Bus(bus)).map(|t| quoted_name(&t.name)).collect();
+        Ok(CardedStep { command: Command::RemoveBus { bus }, lines: vec![bus_deleted_card(name, &routed)] })
+    }
+
+    fn routing(&self, name: &str, to: &str) -> Result<CardedStep, TrackChangeError> {
+        let track = self.track_for_change(name)?;
+        let output = self.output_for_change(to)?;
+        Ok(CardedStep {
+            command: Command::RouteTrack { track: track.id, output },
+            lines: vec![format!("{} goes to {} (it went to {})", quoted_name(name), self.output_in_words(output), self.output_in_words(track.output))],
+        })
     }
 
     fn adding_track(&self, name: Option<&str>, word: &str) -> Result<CardedStep, TrackChangeError> {

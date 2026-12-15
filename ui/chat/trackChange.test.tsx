@@ -1155,3 +1155,40 @@ describe("the view Claude changes", () => {
     expect(bridge.trackSettingCalls).toEqual([{ trackId: BASS, setting: { type: "showsOthers", on: false } }]);
   });
 });
+
+describe("buses Claude makes and routes", () => {
+  it("are made, renamed, routed to and deleted through change_track, each a line on the reply's card", async () => {
+    const { bridge, user } = await renderApp([
+      asks(trackCall("b1", { operation: "add_bus", name: "Drums" })),
+      asks(trackCall("b2", { operation: "route", track: "Synth", name: "Drums" })),
+      asks(trackCall("b3", { operation: "rename_bus", track: "Drums", name: "Kit" })),
+      asks(trackCall("b4", { operation: "route", track: "Synth", name: "" })),
+      asks(trackCall("b5", { operation: "delete_bus", track: "Kit" })),
+      says("The synth is back on Master and the bus is gone."),
+    ]);
+
+    await askClaude(user, "try the synth through a drums bus, then undo all that", "The synth is back on Master and the bus is gone.");
+
+    expect(bridge.trackChanges).toEqual([
+      { type: "addBus", name: "Drums" },
+      { type: "route", track: "Synth", to: "Drums" },
+      { type: "renameBus", bus: "Drums", name: "Kit" },
+      { type: "route", track: "Synth", to: "" },
+      { type: "deleteBus", bus: "Kit" },
+    ]);
+    expect(within(await card()).getAllByRole("list").map((change) => change.textContent)).toEqual([
+      'Made the bus "Drums"',
+      '"Synth" goes to the bus "Drums"',
+      'Renamed the bus "Drums" to "Kit"',
+      '"Synth" goes to Master',
+      'Deleted the bus "Kit"',
+    ]);
+  });
+
+  it("is told what the bus operations do and that a track goes to Master unless the track list names its bus", () => {
+    expect(SYSTEM_PROMPT).toContain("add_bus makes a bus");
+    expect(SYSTEM_PROMPT).toContain('route sends a track to a bus by its name, or back to Master with name ""');
+    expect(SYSTEM_PROMPT).toContain("deleting a bus sends its tracks to Master in the same step");
+    expect(SYSTEM_PROMPT).toContain('The track list says "out to the bus');
+  });
+});

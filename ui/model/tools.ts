@@ -555,7 +555,9 @@ export function changeTrackTool(
         "set_sound_settings changes the settings of the built-in sound a track plays, as the user can in its sound settings window: " +
         "one or more at once, as one step, or puts them back to the sound's own; it keeps an open proposal open. " +
         "set_plugin_controls sets controls of a plugin on a track, as the user can turn them in the plugin's window: one or more at once, " +
-        "as one step; the window follows, and it keeps an open proposal open.",
+        "as one step; the window follows, and it keeps an open proposal open. " +
+        "add_bus, rename_bus and delete_bus make, rename and delete a bus, a strip that tracks go to and that goes to Master; route sends " +
+        "a track to one bus or to Master. Deleting a bus sends its tracks to Master in the same step. Each keeps an open proposal open.",
       inputSchema: {
         type: "object",
         properties: propertiesOf("change_track", {
@@ -571,18 +573,20 @@ export function changeTrackTool(
               "set_curve: write points on the curve of setting. change_point: move or delete one point of the curve of setting. set_plugin: have track play the instrument plugin plugin. " +
               "clear_plugin: have track play its built-in sound again. add_effect: put the effect plugin plugin last among track's " +
               "effects. remove_effect: take the effect in place amount off track. move_effect: move the effect in place amount on track onto the track name, last among its effects. effect_off: switch the effect in place amount on track off. effect_on: switch it back on. set_sound_settings: set track's sound settings as sound_settings says. " +
-              "set_plugin_controls: set the controls of the plugin in place amount on track as controls says.",
+              "set_plugin_controls: set the controls of the plugin in place amount on track as controls says. " +
+              'add_bus: a new bus called name (or "Bus" and a number if name is ""). rename_bus: call the bus track name. delete_bus: take the bus track away. ' +
+              'route: send track to the bus name, or to Master if name is "".',
           },
           track: {
             type: "string",
             description:
-              "For duplicate, rename, delete, move, set_sound, set_glide, set_pan, set_send, set_curve, change_point, set_plugin, clear_plugin, add_effect, remove_effect, move_effect, effect_off, effect_on, set_sound_settings and set_plugin_controls: the track's name exactly as the user's message lists it, or as this " +
-              'tool\'s result gave it if you have just added, duplicated or renamed it. For add, and set_curve or change_point of master_volume: "".',
+              "For duplicate, rename, delete, move, set_sound, set_glide, set_pan, set_send, set_curve, change_point, set_plugin, clear_plugin, add_effect, remove_effect, move_effect, effect_off, effect_on, set_sound_settings, set_plugin_controls and route: the track's name exactly as the user's message lists it, or as this " +
+              'tool\'s result gave it if you have just added, duplicated or renamed it. For rename_bus and delete_bus: the bus\'s name, as the bus list gives it. For add, add_bus, and set_curve or change_point of master_volume: "".',
           },
           name: {
             type: "string",
             description:
-              'For rename: the new name. For duplicate: the copy\'s name, or "" for "<track> copy". For move_effect: the track to move the effect onto. For add: the part\'s role ("Lead", "Bass", "Drums"), not the name of its sound, or "" when no role is known ' +
+              'For rename and rename_bus: the new name. For add_bus: the bus\'s name, or "" for "Bus" and a number. For route: the bus, or "" for Master. For duplicate: the copy\'s name, or "" for "<track> copy". For move_effect: the track to move the effect onto. For add: the part\'s role ("Lead", "Bass", "Drums"), not the name of its sound, or "" when no role is known ' +
               'to have it numbered by its place ("Track 2"). No two tracks have the same name. Otherwise "".',
           },
           sound: {

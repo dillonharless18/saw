@@ -98,6 +98,10 @@ const TRACK_CHANGES = everyListedOperation<Record<string, Describe>>("the chat's
   effect_on: (input) => step(SWITCHING_ON, `effect ${input.amount} on ${input.track}`),
   set_sound_settings: (input) => step(CHANGING, `the sound settings of ${input.track}`),
   set_plugin_controls: (input) => step(SETTING, `the controls of ${pluginPlace(input.amount)} on ${input.track}`),
+  add_bus: (input) => step(MAKING, input.name ? `a bus called ${input.name}` : "a bus"),
+  rename_bus: (input) => step(RENAMING, `the bus ${input.track} to ${input.name}`),
+  delete_bus: (input) => step(DELETING, `the bus ${input.track}`),
+  route: (input) => step(SENDING, `${input.track} to ${input.name ? `the bus ${input.name}` : "Master"}`),
 });
 
 const theClip = (input: ToolInput) => `the ${input.track} clip in bar ${input.bar}`;

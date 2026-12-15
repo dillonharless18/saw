@@ -304,7 +304,11 @@ export type TrackChange =
   | { type: "moveEffect"; track: string; place: number; to: string }
   | { type: "switchEffect"; track: string; place: number; on: boolean }
   | { type: "setSoundSettings"; track: string; settings: string }
-  | { type: "setPluginControls"; track: string; place: number; controls: string };
+  | { type: "setPluginControls"; track: string; place: number; controls: string }
+  | { type: "addBus"; name: string | null }
+  | { type: "renameBus"; bus: string; name: string }
+  | { type: "deleteBus"; bus: string }
+  | { type: "route"; track: string; to: string };
 
 export const CURVE_SETTINGS = ["volume", "pan", "send", "master_volume"] as const;
 

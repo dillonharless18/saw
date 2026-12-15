@@ -48,6 +48,10 @@ impl Project {
         self.buses.iter().find(|bus| bus.id == id)
     }
 
+    pub fn bus_called(&self, name: &str) -> Option<&Bus> {
+        self.buses.iter().find(|bus| bus.name == name.trim())
+    }
+
     pub fn first_free_bus_name(&self) -> String {
         let taken = |name: &str| self.buses.iter().any(|bus| bus.name == name);
         (1u32..).map(|n| format!("{BUS_WORD} {n}")).find(|name| !taken(name)).expect("there are more numbers than buses")

@@ -388,7 +388,9 @@ set_plugin with track and plugin (the id of an instrument plugin SAW has found),
 add_effect with track and plugin (the id of an effect plugin SAW has found), \
 remove_effect with track and amount (the effect's place among the track's effects, from 1), \
 move_effect with track, amount (the effect's place among the track's effects, from 1) and name (the track to move it onto, last among its effects), effect_off or effect_on with track and amount (the effect's place among the track's effects, from 1), \
-set_sound_settings with track and sound_settings (settings and values, such as \"breath 0.3, vibrato 0.01\", or \"default\"), or set_plugin_controls with track, amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it with its value, such as \"Cutoff 1200, Shape Saw\"). \
+set_sound_settings with track and sound_settings (settings and values, such as \"breath 0.3, vibrato 0.01\", or \"default\"), set_plugin_controls with track, amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it with its value, such as \"Cutoff 1200, Shape Saw\"), \
+add_bus with name (or empty to have it numbered, \"Bus 1\"), rename_bus with track (the bus) and name, delete_bus with track (the bus), \
+or route with track and name (the bus it goes to, or empty for Master). \
 Got {\"amount\":1001,\"operation\":\"set_glide\",\"track\":\"Bass\"}"
     );
     for past_a_side in [150, -101] {

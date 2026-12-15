@@ -48,3 +48,26 @@ ticket 122 measured 6,057 flips in 960 bare helpers and none in 960 bundled).
 - An identity reached only through `APPLE_CERTIFICATE`, which Tauri puts in a
   keychain of its own during bundling, is not there yet when the script runs.
 - `saw-mcp-helper` stays a bare program beside SAW; it hosts no plugins.
+
+## Amended 2026-12-15 (bugs 123)
+
+- With `APPLE_SIGNING_IDENTITY` set, `bundle-plugin-helper.sh` signs the
+  helper app with the hardened runtime (`--options runtime`), a secure
+  timestamp (`--timestamp`) and `src-tauri/helper/Entitlements.plist`, so
+  notarization can accept it. That file holds only
+  `com.apple.security.cs.disable-library-validation`: Audio Units load into
+  the helper's process signed by their makers, which library validation
+  would refuse. `allow-jit` and `allow-unsigned-executable-memory` are left
+  out until a plugin is found that needs one: such a plugin loads in an ad
+  hoc build and fails in a notarized one.
+- With no identity, the helper app is signed ad hoc with the same
+  entitlements and no hardened runtime, so they have no effect and nothing
+  changes for dev, tests or local builds.
+- Tauri copies `bundle.macOS.files` unsigned, so `MacOS/saw-mcp-helper` kept
+  only the linker's ad hoc signature, which notarization refuses. With an
+  identity set, the script signs it in `target/release` the same way, with
+  no entitlements; with none, it is left as the linker made it.
+- The script runs before Tauri signs SAW, and Tauri signs the app without
+  `--deep`, so SAW's signature seals both helpers as signed. Tauri passes no
+  `--timestamp` for SAW itself and relies on codesign's default for
+  Developer ID signatures.

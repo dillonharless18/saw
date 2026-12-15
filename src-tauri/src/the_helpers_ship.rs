@@ -10,6 +10,8 @@ const RUNNER: &str = "./cargo-with-helpers.sh";
 const BUNDLER: &str = "./bundle-plugin-helper.sh";
 const BUNDLER_FROM_THE_APP_FOLDER: &str = "./src-tauri/bundle-plugin-helper.sh";
 const A_SIGNING_IDENTITY: &str = "Developer ID Application: Someone (ABCDE12345)";
+const HELPER_ENTITLEMENTS: &str = "helper/Entitlements.plist";
+const LOADS_PLUGINS_OTHERS_SIGNED: &str = "com.apple.security.cs.disable-library-validation";
 
 struct Shipped {
     helper: String,
@@ -142,6 +144,7 @@ fn before_tauri_bundles_the_app_the_plugin_helper_is_made_into_its_own_app() {
 }
 
 struct Bundled {
+    release: PathBuf,
     bundle: PathBuf,
     codesign: Vec<String>,
 }
@@ -151,6 +154,7 @@ fn bundled_for_release(name: &str, signing_identity: Option<&str>) -> Bundled {
     let release = folder.join("release");
     std::fs::create_dir_all(release.join(HELPER_BUNDLE).join("left from the last build")).unwrap();
     std::fs::write(release.join(HELPER_PROGRAM), "the release helper").unwrap();
+    std::fs::write(release.join(saw_channel::HELPER), "the release mcp helper").unwrap();
     let codesign = stand_in(&folder, "codesign");
     let mut bundler = Command::new(package_folder().join(BUNDLER));
     bundler.arg(&release).env("PATH", with_stand_ins_first(&folder)).env_remove("APPLE_SIGNING_IDENTITY");
@@ -158,7 +162,7 @@ fn bundled_for_release(name: &str, signing_identity: Option<&str>) -> Bundled {
         bundler.env("APPLE_SIGNING_IDENTITY", identity);
     }
     assert!(bundler.status().unwrap().success());
-    Bundled { bundle: release.join(HELPER_BUNDLE), codesign: lines_of(&codesign) }
+    Bundled { bundle: release.join(HELPER_BUNDLE), release, codesign: lines_of(&codesign) }
 }
 
 #[test]
@@ -170,14 +174,33 @@ fn the_release_plugin_helper_tauri_built_is_copied_into_a_fresh_app_with_the_hel
     assert!(!bundle.join("left from the last build").exists());
 }
 
-#[test]
-fn with_no_signing_identity_the_helper_app_is_signed_ad_hoc_so_no_keychain_is_needed() {
-    let Bundled { bundle, codesign, .. } = bundled_for_release("ad-hoc", None);
-    assert_eq!(codesign, [format!("--force --sign - {}", bundle.display())]);
+fn helper_entitlements() -> PathBuf {
+    package_folder().join(HELPER_ENTITLEMENTS)
 }
 
 #[test]
-fn with_the_signing_identity_tauri_signs_saw_with_the_helper_app_is_signed_by_it_too() {
-    let Bundled { bundle, codesign, .. } = bundled_for_release("identity", Some(A_SIGNING_IDENTITY));
-    assert_eq!(codesign, [format!("--force --sign {A_SIGNING_IDENTITY} {}", bundle.display())]);
+fn with_no_signing_identity_the_helper_app_is_signed_ad_hoc_with_its_entitlements_and_nothing_else_is_signed() {
+    let Bundled { bundle, codesign, .. } = bundled_for_release("ad-hoc", None);
+    assert_eq!(codesign, [format!("--force --sign - --entitlements {} {}", helper_entitlements().display(), bundle.display())]);
+}
+
+#[test]
+fn with_a_signing_identity_both_helpers_are_signed_by_it_for_notarization_the_plugin_helper_with_its_entitlements() {
+    let Bundled { release, bundle, codesign } = bundled_for_release("identity", Some(A_SIGNING_IDENTITY));
+    let for_notarization = format!("--force --sign {A_SIGNING_IDENTITY} --options runtime --timestamp");
+    assert_eq!(
+        codesign,
+        [
+            format!("{for_notarization} --entitlements {} {}", helper_entitlements().display(), bundle.display()),
+            format!("{for_notarization} {}", release.join(saw_channel::HELPER).display()),
+        ]
+    );
+}
+
+#[test]
+fn the_plugin_helper_is_entitled_only_to_load_plugins_their_makers_signed() {
+    let entitlements = std::fs::read_to_string(helper_entitlements()).unwrap();
+    let keys: Vec<&str> = entitlements.split("<key>").skip(1).filter_map(|rest| rest.split_once("</key>")).map(|(key, _)| key).collect();
+    assert_eq!(keys, [LOADS_PLUGINS_OTHERS_SIGNED]);
+    assert!(entitlements.contains(&format!("<key>{LOADS_PLUGINS_OTHERS_SIGNED}</key>\n\t<true/>")));
 }

@@ -498,3 +498,23 @@ fn a_latent_bus_given_a_new_latency_as_its_tracks_note_dies_away_lets_it_die_awa
 
     assert!(sounds(&tail[2 * LATENCY * CHANNELS..]), "the note is cut");
 }
+
+#[test]
+#[should_panic(expected = "index out of bounds")]
+fn known_bug_130_a_load_while_playing_that_leads_a_track_anew_and_has_fewer_notes_panics() {
+    let mut many = Project::new(120.0, TimeSignature::new(4, 4));
+    let notes = (0..8u64).map(|n| Note::new(A3, n * BAR / 8, BAR / 16, SOFT)).collect();
+    let clip = many.add_clip(Clip::midi(BAR, notes));
+    let track = many.add_track_playing("Track", Sound::Synth);
+    many.place_clip(track, clip, 0);
+    let mut few = Project::new(120.0, TimeSignature::new(4, 4));
+    let clip = few.add_clip(Clip::midi(BAR, vec![Note::new(A3, 0, BAR / 16, SOFT)]));
+    let same = few.add_track_playing("Track", Sound::Synth);
+    few.place_clip(same, clip, 0);
+    assert_eq!(same, track);
+    let few_seq = Sequence::from_project(&few, SAMPLE_RATE);
+    let (mut handle, mut processor) = engine_playing(sequence(&many, &[bus(DRUMS)], &[]), vec![(DRUMS, latent())]);
+    next(&mut processor, 60 * A_CALL);
+    handle.load(few_seq.through_buses(&[bus(DRUMS)], &[(track, DRUMS)]));
+    next(&mut processor, 10 * A_CALL);
+}

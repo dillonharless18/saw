@@ -163,7 +163,7 @@ impl EffectChain {
     }
 
     pub fn stops_letting_go_once_silent(&mut self) {
-        self.letting_go &= self.ahead.as_ref().is_some_and(|sources| !sources.is_silent());
+        self.letting_go &= !self.works_ahead() && self.ahead.as_ref().is_some_and(|sources| !sources.is_silent());
     }
 
     pub fn is_letting_go(&self) -> bool {
@@ -175,7 +175,11 @@ impl EffectChain {
     }
 
     fn works_ahead(&self) -> bool {
-        self.lead > 0 && self.ahead.is_some()
+        self.leads() && self.ahead.is_some()
+    }
+
+    pub fn leads(&self) -> bool {
+        self.lead > NO_LEAD
     }
 
     pub fn sources_heard(&mut self) -> Option<&mut Sources> {
@@ -243,6 +247,7 @@ mod tests {
     use crate::effect::ScaledAndRaised;
     use crate::gains::Gains;
     use crate::heading::Heading;
+    use crate::synth::NoteKey;
 
     const TRACK: u32 = 3;
     const SAMPLE_RATE: u32 = 48_000;
@@ -320,15 +325,26 @@ mod tests {
     }
 
     #[test]
-    fn a_chain_whose_lead_changes_lets_go_of_what_it_played_until_it_is_silent() {
+    fn a_chain_whose_lead_changes_lets_go_of_what_it_played_and_is_heard_until_it_is_silent() {
         let mut chain = EffectChain::new(TRACK, vec![Box::new(HeardLater::by(10))], &[], SAMPLE_RATE);
         chain.leads_also_by(0);
+        let held = NoteKey { track: TRACK, pitch: 60, start_tick: 0 };
+        let settings = saw_core::Sound::Synth.default_settings().unwrap();
+        let sources = chain.sources_heard().unwrap();
+        sources.synth.note_on(held, settings, 0, 100, u64::MAX);
+        (0..RUN).for_each(|frame| sources.next_samples(frame as u64, 1.0).for_each(drop));
+
+        assert!(chain.leads_also_by(20));
+        assert!(chain.is_letting_go() && chain.sources_letting_go().is_none(), "while it leads, what it lets go is heard worked ahead");
         chain.lets_go();
 
-        assert!(chain.is_letting_go() && !chain.works_ahead_of(TRACK));
-        assert!(chain.sources_letting_go().is_some());
-        chain.stops_letting_go_once_silent();
-        assert!(!chain.is_letting_go() && chain.sources_letting_go().is_none());
+        let mut frames_until_silent = 0;
+        while let Some(sources) = chain.sources_letting_go() {
+            sources.next_samples(0, 1.0).for_each(drop);
+            chain.stops_letting_go_once_silent();
+            frames_until_silent += 1;
+        }
+        assert!(frames_until_silent > 1, "the released note dies away rather than stopping at once");
     }
 
     #[test]

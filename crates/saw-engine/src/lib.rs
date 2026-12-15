@@ -1631,7 +1631,7 @@ impl AudioProcessor {
     fn take_effects_off(&mut self, strip: Strip) {
         let Some(place) = self.chains.iter().position(|held| held.strip() == strip) else { return };
         let mut old = self.chains.remove(place);
-        let led = old.lead() > 0;
+        let led = old.leads();
         old.lets_go();
         self.let_it_leave(old);
         match strip {

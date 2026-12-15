@@ -296,7 +296,6 @@ fn a_live_key_on_the_effected_track_sounds_late_by_its_effects_latency() {
 }
 
 
-
 #[test]
 fn known_bug_96_a_drum_struck_again_fades_its_old_sound_out_beside_the_tracks_effects() {
     let mut project = Project::new(120.0, TimeSignature::new(4, 4));
@@ -386,7 +385,6 @@ fn changed_mid_note(first: Vec<Box<dyn Effect>>, then: Vec<Box<dyn Effect>>) -> 
 fn loudest(samples: &[f32]) -> f32 {
     samples.iter().fold(0.0, |loudest, sample| loudest.max(sample.abs()))
 }
-
 
 #[test]
 fn latent_effects_put_on_while_a_note_sounds_leave_it_heard_once() {

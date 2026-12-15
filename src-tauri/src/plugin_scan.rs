@@ -25,8 +25,12 @@ impl PluginScan {
         &self.found
     }
 
+    fn of_kind(&self, kind: PluginKind) -> impl Iterator<Item = &Found> {
+        self.found.iter().filter(move |found| found.kind == kind)
+    }
+
     pub fn for_the_core(&self) -> PluginsFound {
-        let of_kind = |kind| self.found.iter().filter(|found| found.kind == kind).map(found_for_the_core).collect();
+        let of_kind = |kind| self.of_kind(kind).map(found_for_the_core).collect();
         PluginsFound { scanning: self.scanning, instruments: of_kind(PluginKind::Instrument), effects: of_kind(PluginKind::Effect) }
     }
 
@@ -111,7 +115,7 @@ pub struct MissingEffectView {
 
 impl PluginsView {
     pub fn of(scan: &PluginScan, missing: &[TrackId], missing_effects: &[(TrackId, usize)]) -> PluginsView {
-        let of_kind = |kind| scan.found().iter().filter(|found| found.kind == kind).map(FoundView::from).collect();
+        let of_kind = |kind| scan.of_kind(kind).map(FoundView::from).collect();
         PluginsView {
             scanning: scan.is_scanning(),
             found: of_kind(PluginKind::Instrument),

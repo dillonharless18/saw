@@ -132,7 +132,7 @@ use cycle::{Cycle, Step};
 use drums::DrumKit;
 use effect::through;
 use effect_chain::{EffectChain, MOST_FRAMES_A_RUN, Strip, WorkedAhead, start_side_by_side, work_side_by_side, work_the_started_side_by_side};
-use owed::{Owed, OwedTo, settled_on_a_strip};
+use owed::{Owed, OwedTo, owed_to, settled_on_a_strip};
 use heading::{Destination, Heading};
 use frame_curve::FrameCurve;
 use gains::Gains;
@@ -764,6 +764,8 @@ pub struct AudioProcessor {
     sources: Sources,
     instruments: Vec<PlayedThrough>,
     owed: Vec<Owed>,
+    owed_by_each: [usize; INSTRUMENTS_AT_ONCE],
+    chain_of_slot: [Option<usize>; LEVEL_SLOTS],
     owed_this_frame: Vec<(usize, usize, Route)>,
     chains: Vec<Box<EffectChain>>,
     leaving: Vec<Box<EffectChain>>,
@@ -844,6 +846,8 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             sources: Sources::new(sample_rate),
             instruments: Vec::with_capacity(INSTRUMENTS_AT_ONCE),
             owed: Vec::with_capacity(MOST_FRAMES_A_RUN * INSTRUMENT_RUNS_OWED_AT_ONCE),
+            owed_by_each: [0; INSTRUMENTS_AT_ONCE],
+            chain_of_slot: [None; LEVEL_SLOTS],
             owed_this_frame: Vec::with_capacity(INSTRUMENTS_AT_ONCE),
             chains: Vec::with_capacity(CHAINS_HELD),
             leaving: Vec::with_capacity(CHAINS_AT_ONCE),
@@ -1190,14 +1194,19 @@ impl AudioProcessor {
 
     fn settle_what_is_owed(&mut self, by: Option<usize>, run_ends_at: Option<usize>) {
         let owed_by = |place: usize| by.is_none_or(|by| by == place);
+        let mut any_owed = false;
         for place in (0..self.instruments.len()).filter(|place| owed_by(*place)) {
             self.instruments[place].render_the_run_begun();
+            any_owed |= std::mem::take(&mut self.owed_by_each[place]) > 0;
+        }
+        if !any_owed {
+            return;
         }
         let mut owed = std::mem::take(&mut self.owed);
-        owed.retain(|owed| {
-            let settled = owed_by(owed.by);
+        owed.retain(|debt| {
+            let settled = owed_by(debt.by);
             if settled {
-                self.settle(*owed, run_ends_at);
+                self.settle(*debt, run_ends_at);
             }
             !settled
         });
@@ -1205,7 +1214,7 @@ impl AudioProcessor {
     }
 
     fn settle(&mut self, owed: Owed, run_ends_at: Option<usize>) {
-        let played = self.instruments[owed.by].rendered_at(owed.rendered_at);
+        let played = self.instruments[owed.by].rendered(owed.rendered_at);
         match owed.to {
             OwedTo::Chain(chain) => self.chains[chain].adds(owed.at, played),
             OwedTo::Strip { route, levels, besides } => {
@@ -1250,17 +1259,13 @@ impl AudioProcessor {
     fn place_what_is_owed(&mut self, at: usize) -> u64 {
         let mut owed_slots = 0_u64;
         for (place, rendered_at, route) in self.owed_this_frame.drain(..) {
-            let to = match route {
-                Route::Track(slot) => match self.chain_slots.iter().position(|chain_slot| *chain_slot == Some(slot)) {
-                    Some(chain) => OwedTo::Chain(chain),
-                    None => {
-                        owed_slots |= 1 << slot;
-                        OwedTo::Strip { route, levels: self.strips.levels_of(slot), besides: self.strips.signal(slot) }
-                    }
-                },
-                Route::Leftover(gains) => OwedTo::to_the_leftover(gains),
-            };
+            let strips = &self.strips;
+            let to = owed_to(route, &self.chain_of_slot, |slot| (strips.levels_of(slot), strips.signal(slot)));
+            if let (OwedTo::Strip { .. }, Route::Track(slot)) = (to, route) {
+                owed_slots |= 1 << slot;
+            }
             self.owed.push(Owed { by: place, at, rendered_at, to });
+            self.owed_by_each[place] += 1;
         }
         owed_slots
     }
@@ -1269,6 +1274,12 @@ impl AudioProcessor {
         let slots: [Option<usize>; CHAINS_HELD] =
             std::array::from_fn(|place| self.chains.get(place).and_then(|chain| chain.track()).and_then(|track| slot_among(&self.sequence.tracks, track)));
         self.chain_slots = slots;
+        self.chain_of_slot = [None; LEVEL_SLOTS];
+        for (place, slot) in slots.iter().enumerate() {
+            if let Some(slot) = slot.filter(|slot| *slot < LEVEL_SLOTS) {
+                self.chain_of_slot[slot] = Some(place);
+            }
+        }
         self.chain_bus_slots = std::array::from_fn(|place| self.chains.get(place).and_then(|chain| chain.bus()).and_then(|bus| self.bus_slots.slot_of(bus)));
         for at in 0..run {
             self.run[at] = self.gathered(at, frames_left - at, &slots);

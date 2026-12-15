@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use saw_core::{Clip, Note, Project, Sound, TimeSignature, TrackId, TrackSetting};
+use saw_core::{Clip, Command, Note, Output, Project, Sound, TimeSignature, TrackId, TrackSetting};
 
 use crate::each_track_on_its_own_strip::{
     BEAT, C4, E4, FIRST, Frame, HALF_A_SECOND, LOUD, PAST_THE_FADE_IN, ROUNDING, SAMPLE_RATE, SECOND, TURNED_DOWN, apart, frames,
@@ -636,4 +636,37 @@ fn more_instruments_than_the_runs_owed_at_once_sound_in_blocks_as_they_do_frame_
     for (at, (frame, block)) in by_frame.iter().zip(&by_block).enumerate() {
         assert!(apart(*frame, *block) <= ROUNDING, "frame {at}: {frame:?} not {block:?}");
     }
+}
+
+const SENDING_ALL: f32 = 1.0;
+
+fn through_a_bus_beside_an_effect_on_another_track(send: f32) -> (Vec<Stereo>, f32) {
+    let (mut p, instrument_track) = project_playing(a_long_c4(), TWO_BARS);
+    let other_track = p.add_track_playing("Other", Sound::Synth);
+    p.apply(Command::AddBus { name: "Bus".into() }).unwrap();
+    let bus = p.buses()[0].id;
+    p.apply(Command::RouteTrack { track: instrument_track, output: Output::Bus(bus) }).unwrap();
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    handle.play_through(instrument_track, Box::new(SinePerNote::new(SAMPLE_RATE)));
+    handle.put_effects_on(other_track, vec![passed_through()]);
+    handle.load(sequence_of(&p).sending(instrument_track, send));
+    handle.play();
+    let mut heard = Vec::new();
+    let mut bus_peak = 0.0_f32;
+    for callback in [700, 512, 33, 1500, 512] {
+        heard.extend(on_two_channels(&mut processor, callback));
+        bus_peak = handle.take_bus_levels().iter().filter(|level| level.bus.0 == bus.0).fold(bus_peak, |loudest, level| loudest.max(level.peak));
+    }
+    (heard, bus_peak)
+}
+
+#[test]
+fn an_instrument_routed_to_a_bus_and_sending_beside_an_effect_on_another_track_is_heard_through_the_bus_and_the_reverb() {
+    let (dry, bus_peak) = through_a_bus_beside_an_effect_on_another_track(0.0);
+    let (sent, _) = through_a_bus_beside_an_effect_on_another_track(SENDING_ALL);
+
+    assert!(peak(dry.iter().copied()) > 0.1, "the instrument is heard through the bus");
+    assert!(bus_peak > 0.1, "the bus meter reads the instrument: {bus_peak}");
+    let most_apart = dry.iter().zip(&sent).map(|(dry, sent)| apart(*dry, *sent)).fold(0.0, f32::max);
+    assert!(most_apart > ROUNDING, "the send reaches the reverb");
 }

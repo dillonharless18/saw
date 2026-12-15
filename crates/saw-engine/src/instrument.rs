@@ -301,11 +301,11 @@ impl PlayedThrough {
     pub fn next_sample(&mut self) -> (Route, Sampled) {
         let at = self.next;
         self.next = (self.next + 1).min(self.run);
-        let sampled = if self.unrendered { Sampled::Owed(at) } else { Sampled::Heard(self.rendered_at(at)) };
+        let sampled = if self.unrendered { Sampled::Owed(at) } else { Sampled::Heard(self.rendered(at)) };
         (self.route, sampled)
     }
 
-    pub fn rendered_at(&self, at: usize) -> Stereo {
+    pub fn rendered(&self, at: usize) -> Stereo {
         self.rendered.get(at).copied().unwrap_or(Stereo::SILENCE)
     }
 

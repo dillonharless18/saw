@@ -2,7 +2,7 @@ use std::time::Duration;
 
 const LEAST: Duration = Duration::from_millis(1);
 const SHARE_OF_A_RUN: f64 = 0.5;
-const SHARE_OF_A_CALLBACK: f64 = 0.75;
+pub const SHARE_OF_A_CALLBACK: f64 = 0.75;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Deadline {

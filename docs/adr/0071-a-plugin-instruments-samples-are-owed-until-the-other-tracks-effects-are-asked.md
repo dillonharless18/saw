@@ -41,8 +41,13 @@ in every callback (bug 134).
   instrument on another track, as far as the Mac has cores for both
   helpers.
 - An instrument that begins a second run inside a run (a note starting
-  or ending mid-callback) is waited for at that frame, before any
-  effect is asked; past eight plugin instruments, the same. Those runs
-  take turns as before ADR 71.
+  or ending mid-callback), or hears an event inside one (a cycle wrap,
+  a stop), is waited for at that frame, before any effect is asked;
+  past eight plugin instruments, the same. Those runs take turns as
+  before ADR 71 (bug 151).
+- Settling one instrument's owed frames mid-run walks the shared
+  buffer (at most eight runs' frames) once, and only when that
+  instrument owes something; at worst once per instrument run begun
+  inside the run.
 - An owed sample is added after the rest of its frame, so the mix can
   differ from before in the last bits of a float.

@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use saw_core::{Clip, Note, PluginRef, Project, Sound, TrackId};
 use saw_engine::{AudioProcessor, Effect, EngineHandle, Instrument, NoteEvent, ScaledAndRaised, Sequence, Stereo, create_engine};
 use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN};
-use saw_plugin_host::Deadline;
+use saw_plugin_host::{Deadline, SHARE_OF_A_CALLBACK};
 use saw_plugin_host::fake::SLOW_RENDER_SHARE_OF_A_RUN;
 use saw_plugin_host::link::Helper;
 
@@ -15,7 +15,6 @@ const SLOW_TRACKS: usize = 3;
 const CALLBACKS: usize = 40;
 const TRIES_ON_A_BUSY_MACHINE: usize = 3;
 const EVERY_TRACK_SOUNDING_WITHIN: f32 = 0.99;
-const HELPERS_SHARE_OF_A_CALLBACK: f64 = 0.75;
 
 fn a_run() -> Duration {
     Duration::from_secs_f64(BLOCK_FRAMES as f64 / f64::from(SAMPLE_RATE))
@@ -233,7 +232,7 @@ fn callbacks_with_the_slow_effects_track_silent_beside_a_slow_plugin_instrument(
 
 #[test]
 fn a_slow_effect_beside_a_slow_plugin_instrument_on_another_track_renders_with_it_so_both_tracks_sound_in_every_callback() {
-    const { assert!(SLOW_RENDER_SHARE_OF_A_RUN * 2.0 > HELPERS_SHARE_OF_A_CALLBACK, "the slow instrument and effect together take more than the callback's share") };
+    const { assert!(SLOW_RENDER_SHARE_OF_A_RUN * 2.0 > SHARE_OF_A_CALLBACK, "the slow instrument and effect together take more than the callback's share") };
 
     let silent = (0..TRIES_ON_A_BUSY_MACHINE).map(|_| callbacks_with_the_slow_effects_track_silent_beside_a_slow_plugin_instrument()).min().unwrap_or(CALLBACKS);
 

@@ -1730,6 +1730,7 @@ describe("every tool the model is offered", () => {
     onLyrics: () => {},
     lyricsKept: () => [],
     onMakeLyricsCurrent: () => {},
+    askTheUser: async () => "",
   });
 
   it("ends with the tool for proposals set aside", () => {

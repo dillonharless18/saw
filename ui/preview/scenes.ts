@@ -223,6 +223,33 @@ const KEPT_OCTAVE_UP: SetAsideView = {
   cantBringBack: null,
 };
 
+const CHORUS_ASKED = "Give the chorus more lift.";
+const CHORUS_QUESTIONS: ToolCall = {
+  id: "preview-questions",
+  name: "ask_user",
+  input: {
+    questions: [
+      {
+        question: "How should the chorus lift?",
+        choices: [
+          { label: "Push the tempo to 104", line: "A clear rise in drive; the verse stays at 96." },
+          { label: "Add a pad an octave up", line: "Same tempo, wider and brighter." },
+          { label: "Drop the drums for bar 5", line: "A breath before the chorus lands." },
+        ],
+        recommended: 1,
+      },
+      {
+        question: "Keep the bass line as it is?",
+        choices: [
+          { label: "Keep it", line: "" },
+          { label: "Let it follow the new part", line: "Rewritten to sit under the chorus." },
+        ],
+        recommended: -1,
+      },
+    ],
+  },
+};
+
 const SETTINGS_ASKED = "Make it eight bars, a bit slower, and call the synth Lead.";
 const SETTINGS_SAID = "Eight bars at 96 bpm, and the synth is Lead now.";
 const setProject = (id: string, input: object): ToolCall => ({
@@ -414,6 +441,11 @@ const SCENES: Record<string, () => Scene> = {
         { id: 3, pad: "snare", examples: 2 },
       ],
       phraseWillTeach: ["open hat"],
+    }),
+  "question-card": () =>
+    sceneOf("question-card", song(KEYS), {
+      scripts: [asks(CHORUS_QUESTIONS), says("Done.")],
+      opening: { type: "ask", question: CHORUS_ASKED, shows: "How should the chorus lift?" },
     }),
 };
 

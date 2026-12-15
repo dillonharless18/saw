@@ -41,6 +41,12 @@ describe("the browser preview", () => {
     expect(await screen.findByRole("button", { name: "Stop" })).toBeTruthy();
   });
 
+  it("opens question-card with Claude's question waiting on a card", async () => {
+    await showScene("question-card");
+    const card = await screen.findByRole("group", { name: "Claude asks" });
+    expect(within(card).getByRole("button", { name: /^Add a pad an octave upRecommended/ })).toBeTruthy();
+  });
+
   it("opens settings on the API key form", async () => {
     await showScene("settings");
     expect(await screen.findByRole("button", { name: "Save key" })).toBeTruthy();

@@ -25,6 +25,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `writing` | A new project with Claude's melody proposed and its reply still running: the card says "Writing…" with a moving edge, and Accept waits. |
 | `card-states` | A saved song whose earlier chat holds an accepted card, a discarded one and one set aside, each folded to its headline, above an open card ready for you. Reject it and press its Bring back to see a card that reads Brought back below. |
 | `thinking` | Claude part-way through a reply, with Stop showing. |
+| `question-card` | The song after asking Claude for more lift in the chorus: a card asking two questions, the first showing with three choices, the recommended one first, and an Other box. Answer to see the next. |
 | `settings` | No API key kept, so the chat shows the key form. |
 | `new-project` | The New project dialog, opened from the File menu, over the song. |
 | `effects` | The song with Keys showing, through three effects: two the scan found, and one missing. |

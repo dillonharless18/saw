@@ -66,6 +66,8 @@ import { EarlierConversation, type KeptFromEarlier } from "./EarlierConversation
 import { NOTHING_YET, pendingAfter, type Pending } from "./liveReply";
 import { nothing, ProposalCard, type ProposalAnswers } from "./ProposalCard";
 import { SettingsCard } from "./SettingsCard";
+import { QuestionCards } from "./QuestionCardView";
+import { useQuestionCards } from "./useQuestionCards";
 import { CurrentEntry, StillOpen } from "./CurrentEntry";
 import { forModel, hasSomethingToSend, NOTHING_QUOTED, partsShown, sentParts, shownText, withoutPart, withQuote, type MessagePart } from "./quotes";
 import { QuotedAboveTheBox, ReplyButton } from "./QuoteParts";
@@ -174,6 +176,7 @@ export function ChatPanel({
   const [quoted, setQuoted] = useState<readonly MessagePart[]>(NOTHING_QUOTED);
   const [offered, setOffered] = useState<Offered | null>(null);
   const dictation = useDictation({ bridge, draft, setDraft, inputRef });
+  const questionCards = useQuestionCards();
   const modelHistory = useRef<ModelMessage[]>([]);
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
@@ -204,6 +207,7 @@ export function ChatPanel({
     writtenThisAnswer.current = null;
     appliedThisAnswer.current = [];
     lyricsThisAnswer.current = [];
+    questionCards.leave([]);
     setConfirmingClear(false);
     setQuoted(NOTHING_QUOTED);
     setOffered(null);
@@ -264,8 +268,9 @@ export function ChatPanel({
       },
       lyricsKept: lyricsCards.cards,
       onMakeLyricsCurrent: lyricsCards.makeCurrent,
+      askTheUser: questionCards.ask,
     });
-  }, [bridge, scales, sounds, lyricsCards.addCard, lyricsCards.cards, lyricsCards.makeCurrent]);
+  }, [bridge, scales, sounds, lyricsCards.addCard, lyricsCards.cards, lyricsCards.makeCurrent, questionCards.ask]);
 
   const answering = pending !== null;
   const reportBusy = useRef(onBusy);
@@ -297,11 +302,17 @@ export function ChatPanel({
 
   function add(from: Entry["from"], text: string, { offersCarryOn = false, steps, parts }: Pick<Said, "offersCarryOn" | "steps"> & Pick<Entry, "parts"> = {}) {
     const id = nextId.current++;
-    const unclaimed = { written: writtenThisAnswer.current, applied: appliedThisAnswer.current, lyrics: lyricsThisAnswer.current };
+    const unclaimed = {
+      written: writtenThisAnswer.current,
+      applied: appliedThisAnswer.current,
+      lyrics: lyricsThisAnswer.current,
+      questions: questionCards.unclaimed(),
+    };
     const { cards, left } = claimCards(from, unclaimed, carded.current);
     writtenThisAnswer.current = left.written;
     appliedThisAnswer.current = left.applied;
     lyricsThisAnswer.current = left.lyrics;
+    questionCards.leave(left.questions);
     if (cards.proposal) carded.current.add(cards.proposal.id);
     setEntries((all) => [...all, { id, from, text, ...cards, offersCarryOn, steps, parts }]);
   }
@@ -348,7 +359,8 @@ export function ChatPanel({
     dictation.stop();
     setDraft("");
     setQuoted(NOTHING_QUOTED);
-    startReply(question, provider, false);
+    if (questionCards.waiting) questionCards.answerWithMessage(shownText(question));
+    else startReply(question, provider, false);
   }
 
   function carryOn() {
@@ -523,6 +535,7 @@ export function ChatPanel({
             )}
             {settingsCard(appliedThisAnswer.current)}
             <LyricsCards ids={lyricsThisAnswer.current} lyrics={lyrics} />
+            <QuestionCards cards={questionCards.asked} onAnswer={questionCards.answer} />
             <StepList steps={pending.steps} />
           </LiveReply>
         )}
@@ -550,6 +563,7 @@ export function ChatPanel({
           placeholder={draftPlaceholder(notesIn(selected).length)}
           draft={draft}
           answering={answering}
+          answersAQuestion={questionCards.waiting}
           quoted={<QuotedAboveTheBox parts={quoted} onRemove={(place) => setQuoted(withoutPart(quoted, place))} />}
           onDraft={(typed) => {
             dictation.stop();

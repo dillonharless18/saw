@@ -23,6 +23,12 @@ describe("what the panel says Claude is doing while a tool runs", () => {
     expect(stepWorded(call("change_track", { operation: "set_plugin_controls", track: "Keys", amount: 2, controls: "Mix 40" }), "done")).toBe("Set the controls of effect 2 on Keys");
   });
 
+  it("says Claude is asking the user, and how many questions", () => {
+    expect(describeToolCall(call("ask_user", { questions: [{}] }))).toBe("Asking you a question…");
+    expect(stepWorded(call("ask_user", { questions: [{}, {}] }), "done")).toBe("Asked you 2 questions");
+    expect(stepWorded(call("ask_user", { questions: "none" }), "refused")).toBe("Couldn't ask you a question");
+  });
+
   it("names one bar as one bar", () => {
     expect(describeToolCall(call("write_notes", { track: "Bass", start_bar: 3, end_bar: 3, notes: "" }))).toBe("Writing Bass, bar 3…");
     expect(describeToolCall(call("read_region", { start_bar: 2, end_bar: 2 }))).toBe("Reading bar 2…");

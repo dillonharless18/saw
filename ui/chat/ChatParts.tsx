@@ -104,6 +104,7 @@ interface DraftBoxProps {
   placeholder: string;
   draft: string;
   answering: boolean;
+  answersAQuestion: boolean;
   quoted: ReactNode;
   onDraft(value: string): void;
   onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void;
@@ -136,7 +137,7 @@ function DictateButton({ listening, recording, onDictate }: DictateButtonProps) 
   );
 }
 
-export function DraftBox({ inputRef, placeholder, draft, answering, quoted, onDraft, onKeyDown, onStop, dictation }: DraftBoxProps) {
+export function DraftBox({ inputRef, placeholder, draft, answering, answersAQuestion, quoted, onDraft, onKeyDown, onStop, dictation }: DraftBoxProps) {
   return (
     <div className="chat-form">
       {quoted}
@@ -156,20 +157,25 @@ export function DraftBox({ inputRef, placeholder, draft, answering, quoted, onDr
       )}
       <div className="chat-draft-tools">
         <DictateButton {...dictation} />
-        <DraftHint answering={answering} listening={dictation.listening} onStop={onStop} />
+        <DraftHint answering={answering} answersAQuestion={answersAQuestion} listening={dictation.listening} onStop={onStop} />
       </div>
     </div>
   );
 }
 
-function DraftHint({ answering, listening, onStop }: { answering: boolean; listening: boolean; onStop(): void }) {
+const ENTER_WHILE_ANSWERING = {
+  question: "Enter answers Claude's question with this",
+  reply: "Enter stops it and sends this instead",
+};
+
+function DraftHint({ answering, answersAQuestion, listening, onStop }: { answering: boolean; answersAQuestion: boolean; listening: boolean; onStop(): void }) {
   if (answering)
     return (
       <div className="chat-answering">
         <button type="button" onClick={onStop}>
           Stop
         </button>
-        <p className="muted small">Esc here or ⌘. anywhere stops Claude · Enter stops it and sends this instead</p>
+        <p className="muted small">Esc here or ⌘. anywhere stops Claude · {ENTER_WHILE_ANSWERING[answersAQuestion ? "question" : "reply"]}</p>
       </div>
     );
   if (listening) return <p className="muted small">Listening: your words go in the box · press Listening, {DICTATION_KEY_NAME} or Esc to stop · Enter sends</p>;

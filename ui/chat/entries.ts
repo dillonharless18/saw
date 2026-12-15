@@ -1,4 +1,5 @@
 import type { KindCount, OutsideWork, PastProposal, PastSettingsChange, PickRow, ProposalView, SavedChatEntry, SetAsideView, TrackId, TrackRow, WhySetAside } from "../bridge";
+import type { QuestionCard } from "../model/questions";
 import type { MessagePart } from "./quotes";
 
 export type Speaker = SavedChatEntry["from"];
@@ -31,6 +32,7 @@ export interface Cards {
   proposal?: ProposalLink;
   settings?: SettingsChange[];
   lyrics?: number[];
+  questions?: QuestionCard[];
 }
 
 export interface Entry extends Cards {
@@ -47,19 +49,20 @@ export interface UnclaimedCards {
   written: ProposalLink | null;
   applied: SettingsChange[];
   lyrics: number[];
+  questions: QuestionCard[];
 }
 
-export const NOTHING_UNCLAIMED: UnclaimedCards = { written: null, applied: [], lyrics: [] };
+export const NOTHING_UNCLAIMED: UnclaimedCards = { written: null, applied: [], lyrics: [], questions: [] };
 
 export function claimCards(
   from: Speaker,
   unclaimed: UnclaimedCards,
   carded: ReadonlySet<number>,
 ): { cards: Cards; left: UnclaimedCards } {
-  if (from === "user") return { cards: { proposal: undefined, settings: undefined, lyrics: undefined }, left: unclaimed };
-  const { written, applied, lyrics } = unclaimed;
+  if (from === "user") return { cards: { proposal: undefined, settings: undefined, lyrics: undefined, questions: undefined }, left: unclaimed };
+  const { written, applied, lyrics, questions } = unclaimed;
   return {
-    cards: { proposal: notYetCarded(written, carded), settings: unlessEmpty(applied), lyrics: unlessEmpty(lyrics) },
+    cards: { proposal: notYetCarded(written, carded), settings: unlessEmpty(applied), lyrics: unlessEmpty(lyrics), questions: unlessEmpty(questions) },
     left: NOTHING_UNCLAIMED,
   };
 }

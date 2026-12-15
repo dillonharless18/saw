@@ -43,6 +43,7 @@ const LOOKING = verb("Looking", "Looked", "look");
 const USING = verb("Using", "Used", "use");
 const SHOWING = verb("Showing", "Showed", "show");
 const REMOVING = verb("Removing", "Removed", "remove");
+const ASKING = verb("Asking", "Asked", "ask");
 
 const step = (verb: Verb, what: string): Step => ({ verb, what });
 
@@ -136,6 +137,8 @@ const LYRICS_LIST_USES: Record<string, Describe> = {
   make_current: () => step(MAKING, "an earlier version of the lyrics current"),
 };
 
+const questionCount = (questions: unknown) => (Array.isArray(questions) && questions.length > 1 ? `${questions.length} questions` : "a question");
+
 const ACTIVITY: Record<ChatToolName, Describe> = {
   read_region: (input) => step(READING, barRange(input)),
   plugin_controls: (input) => step(READING, `the controls of ${pluginPlace(input.place)} on ${input.track}`),
@@ -156,6 +159,7 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
     input.operation === "bring_back" ? step(BRINGING_BACK, "a proposal set aside") : step(LOOKING, "at the proposals set aside"),
   propose_lyrics: () => step(SHOWING, "lyrics"),
   lyrics_list: byOperation(LYRICS_LIST_USES, THE_LYRICS_LIST),
+  ask_user: (input) => step(ASKING, `you ${questionCount(input.questions)}`),
 };
 
 export const isChatToolName = (name: string): name is ChatToolName => Object.hasOwn(ACTIVITY, name);

@@ -5,6 +5,7 @@ import { StepList } from "./ChatParts";
 import type { AcceptedCard, ClosedCard, Entry, SettingsChange } from "./entries";
 import { LyricsCards, type LyricsEditing } from "./LyricsCardView";
 import { ProposalCard, type ProposalAnswers } from "./ProposalCard";
+import { QuestionCards } from "./QuestionCardView";
 import { SaidText, SentParts } from "./QuoteParts";
 
 interface CurrentEntryProps {
@@ -42,6 +43,7 @@ export function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onB
       )}
       {settingsCard(entry.settings ?? [])}
       <LyricsCards ids={entry.lyrics} lyrics={lyrics} editing={lyricsEditing} />
+      <QuestionCards cards={entry.questions} onAnswer={null} />
       <StepList steps={entry.steps} />
       {entry.offersCarryOn && onCarryOn && (
         <button type="button" className="primary" onClick={onCarryOn}>

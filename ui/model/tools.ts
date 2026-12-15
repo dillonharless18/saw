@@ -11,6 +11,7 @@ import { TOOLBAR_ITEMS } from "../toolbar/toolbarItems";
 import SOUND_SETTING_WORDS from "../../crates/saw-core/src/sound_setting_words.json";
 import type { Tool } from "./chat";
 import { lyricsListed, lyricsMadeCurrent, lyricsVersionRead } from "./lyrics";
+import { FEWEST_CHOICES, MOST_CHOICES, MOST_QUESTIONS, questionsAsked, type Question } from "./questions";
 import {
   askedOf,
   lyricsAsked,
@@ -1409,6 +1410,63 @@ export function lyricsListTool(
   };
 }
 
+export type AskTheUser = (questions: readonly Question[], signal?: AbortSignal) => Promise<string>;
+
+export function askUserTool(askTheUser: AskTheUser): Tool {
+  return {
+    spec: {
+      name: "ask_user",
+      strict: false,
+      description:
+        "Ask the user to decide something, as a card in the chat with a button for each choice and a box to type " +
+        "their own answer. Your reply waits until they answer, and the result gives each question with their answer: " +
+        "a choice, words of their own, or a message they wrote instead of choosing, which may change what they want. " +
+        "Use it only for a decision that is the user's (a matter of taste or of what they want), never for what you " +
+        `can settle yourself by reading the project or by your own judgement. Ask 1 to ${MOST_QUESTIONS} questions at ` +
+        "once; they are answered in turn. It changes nothing in the project.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          questions: {
+            type: "array",
+            description: `1 to ${MOST_QUESTIONS} questions, asked in this order.`,
+            items: {
+              type: "object",
+              properties: {
+                question: { type: "string", description: "The question, short and plain, ending with a question mark." },
+                choices: {
+                  type: "array",
+                  description: `${FEWEST_CHOICES} to ${MOST_CHOICES} choices, each a different answer.`,
+                  items: {
+                    type: "object",
+                    properties: {
+                      label: { type: "string", description: 'The button\'s words, a few at most, for example "Push to 112 BPM".' },
+                      line: { type: "string", description: "One short line under the button saying what the choice means or leads to, or \"\" for none." },
+                    },
+                    required: ["label", "line"],
+                    additionalProperties: false,
+                  },
+                },
+                recommended: {
+                  type: "integer",
+                  description: "The place in choices, counted from 0, of the choice you recommend, which the card shows first, marked Recommended; -1 for none.",
+                },
+              },
+              required: ["question", "choices", "recommended"],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ["questions"],
+        additionalProperties: false,
+      },
+    },
+    async run(input, signal) {
+      return askTheUser(requested(questionsAsked(input)), signal);
+    },
+  };
+}
+
 export interface ToolWiring {
   bridge: Pick<
     Bridge,
@@ -1445,9 +1503,10 @@ export interface ToolWiring {
   onLyrics: (lyrics: Lyrics) => void;
   lyricsKept: () => readonly LyricsCard[];
   onMakeLyricsCurrent: (card: number, lyrics: Lyrics) => void;
+  askTheUser: AskTheUser;
 }
 
-export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list";
+export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user";
 
 export function claudeTools({
   bridge,
@@ -1467,6 +1526,7 @@ export function claudeTools({
   onLyrics,
   lyricsKept,
   onMakeLyricsCurrent,
+  askTheUser,
 }: ToolWiring): Tool[] {
   return [
     readRegionTool(bridge),
@@ -1484,6 +1544,7 @@ export function claudeTools({
     pickVariationTool(bridge, onPicked),
     proposeLyricsTool(onLyrics),
     lyricsListTool(lyricsKept, onMakeLyricsCurrent),
+    askUserTool(askTheUser),
     setAsideProposalsTool(bridge, onBroughtBack),
   ];
 }

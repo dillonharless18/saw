@@ -3296,8 +3296,14 @@ button.chat-picture {
   gap: 2px;
 }
 
-.bus-row .master-meter {
+.bus-row .master-meter,
+.bus-row .track-effects-menu {
   grid-column: 2;
+}
+
+.bus-row .track-effects {
+  grid-column: 1 / -1;
+  min-width: 0;
 }
 
 .master-meter.is-upright {

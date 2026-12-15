@@ -43,6 +43,17 @@ describe("a plugin that stopped", () => {
     expect(notice()).toBeNull();
   });
 
+  it("restarts the master's effects when the effect that stopped is on the master", async () => {
+    const { bridge, user } = await renderApp();
+    act(() => bridge.stopPlugin({ track: null, notice: "The effect “AULowpass” on Master stopped, so nothing is heard. Restart it to hear it again." }));
+
+    await user.click(restart()!);
+
+    expect(bridge.restartMasterEffectsCalls).toBe(1);
+    expect(bridge.restartPluginCalls).toEqual([]);
+    expect(notice()).toBeNull();
+  });
+
   it("offers no Restart once another notice takes its place", async () => {
     const { bridge } = await renderApp();
     act(() => bridge.stopPlugin({ track: 2, notice: STOPPED }));

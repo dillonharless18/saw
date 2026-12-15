@@ -35,6 +35,8 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `plugins` | The song with Keys playing an instrument plugin the scan found, on a named sound, and Pad one that is missing. The "Sound menus" switch turns the name buttons into menus. |
 | `sound-settings` | The song with Vox Hook's sound settings window open, its Flute made breathier, with more vibrato and a longer release. |
 | `mix-view` | The mixed song in Mix (⌘2), as if playing: the song map above a channel strip for each track, Keys through three effects (the second switched off), then Reverb and Master at the right end. |
+| `master-effects` | The mixed song in Mix, as if playing, with the Master strip through three effects: two the scan found, the second switched off, and one missing. |
+| `master-effects-write` | The same master effects in Write: listed under the Master row's volume at the foot of the track list, with its Effects… menu. |
 | `meters` | The mixed song as if playing: each track's level meter still at one moment, Drums clipping, muted Vox Hook silent. |
 | `folded` | The mixed song with Drums, Bass and Pad folded to their name, M, S and Vol; Keys showing and Vox Hook open. |
 | `bare-heads` | The mixed song with View ▸ Track Heads' Pan, Send and Notes Behind Switches all off: each open head is its name, M, S, its sound line, and Vol; Duplicate, Delete and the two notes-behind switches are in its right-click menu. |

@@ -1,4 +1,4 @@
-import { EFFECT_KINDS, type EffectKind, type FoundEffect, type HandStep, type PluginsView, type TrackView } from "./bridge";
+import { EFFECT_KINDS, type EditCommand, type EffectKind, type FoundEffect, type HandStep, type PluginsView, type ProjectView, type TrackView } from "./bridge";
 import { RESCAN_PLUGINS, pluginLabel } from "./soundMenu";
 
 export const NO_EFFECT_PICKED = "";
@@ -87,3 +87,21 @@ export const effectRemoved = (track: Pick<TrackView, "id">, place: number): Hand
   type: "command",
   command: { type: "removeTrackEffect", trackId: track.id, place },
 });
+
+export const MASTER = "Master";
+
+export const masterChainOf = (project: Pick<ProjectView, "masterEffects" | "masterEffectsOn">, plugins: PluginsView): EffectChain => ({
+  name: MASTER,
+  effects: placedEffectsOf(project.masterEffects, project.masterEffectsOn, plugins, (place) => plugins.missingMasterEffects.includes(place)),
+});
+
+const masterCommand = (command: EditCommand): HandStep => ({ type: "command", command });
+
+export const masterEffectAdded = (id: string): HandStep => masterCommand({ type: "addMasterEffect", pluginId: id });
+
+export const masterEffectMovedLast = (place: number, chain: EffectChain): HandStep =>
+  masterCommand({ type: "moveMasterEffect", place, toPlace: chain.effects.length - 1 });
+
+export const masterEffectSwitched = (place: number, on: boolean): HandStep => masterCommand({ type: "switchMasterEffect", place, on });
+
+export const masterEffectRemoved = (place: number): HandStep => masterCommand({ type: "removeMasterEffect", place });

@@ -4,7 +4,7 @@ import type { FoundEffect, PluginsView } from "./bridge";
 import { effectGroups } from "./effectsMenu";
 
 const effect = (name: string, kind: string) => ({ id: `au:aufx:${name}:ACME`, name, maker: "ACME", kind }) as FoundEffect;
-const plugins = (...effects: FoundEffect[]): PluginsView => ({ scanning: false, found: [], effects, missing: [], missingEffects: [] });
+const plugins = (...effects: FoundEffect[]): PluginsView => ({ scanning: false, found: [], effects, missing: [], missingEffects: [], missingMasterEffects: [] });
 const shown = (view: PluginsView) => effectGroups(view).map((group) => [group.kind, group.effects.map((each) => each.label)]);
 
 describe("the effects menu's groups", () => {

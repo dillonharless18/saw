@@ -17,7 +17,7 @@ impl PlaysPlugins for EngineHandle {
         match strip {
             StripKey::Track(track) => EngineHandle::put_switched_effects_on(self, track, effects, &on),
             StripKey::Bus(bus) => EngineHandle::put_switched_effects_on_bus(self, BusId(bus.0), effects, &on),
-            StripKey::Master => {}
+            StripKey::Master => EngineHandle::put_switched_effects_on_master(self, effects, &on),
         }
     }
 
@@ -25,7 +25,7 @@ impl PlaysPlugins for EngineHandle {
         match strip {
             StripKey::Track(track) => EngineHandle::switch_effect(self, track, place, on),
             StripKey::Bus(bus) => EngineHandle::switch_bus_effect(self, BusId(bus.0), place, on),
-            StripKey::Master => {}
+            StripKey::Master => EngineHandle::switch_master_effect(self, place, on),
         }
     }
 

@@ -1,4 +1,4 @@
-use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, PaneWidths, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SOUNDS, Session, Sound, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackSetting, Variation, Which, WhySetAside};
+use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, PaneWidths, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SOUNDS, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackSetting, Variation, Which, WhySetAside};
 use serde::{Deserialize, Serialize};
 
 use crate::{ReverbPartDto, editions, sound_called, sound_settings_page, waveforms};
@@ -34,6 +34,8 @@ pub(crate) struct ProjectView {
     pub(crate) record_snap: bool,
     pub(crate) master_volume: u8,
     pub(crate) master_volume_curve: Vec<CurvePointView>,
+    pub(crate) master_effects: Vec<String>,
+    pub(crate) master_effects_on: Vec<bool>,
     pub(crate) reverb_size: u8,
     pub(crate) reverb_mix: u8,
     pub(crate) rest_volume: f32,
@@ -638,6 +640,8 @@ impl ProjectView {
             record_snap: project.record_snap(),
             master_volume: project.master_volume(),
             master_volume_curve: project.curve(Automated::MasterVolume).map(CurvePointView::all_of).unwrap_or_default(),
+            master_effects: project.strip(StripKey::Master).map(|master| master.effects.iter().map(|effect| effect.id.clone()).collect()).unwrap_or_default(),
+            master_effects_on: project.strip(StripKey::Master).map(|master| master.effects_on.clone()).unwrap_or_default(),
             reverb_size: project.reverb(ReverbPart::Size),
             reverb_mix: project.reverb(ReverbPart::Mix),
             rest_volume: REST_VOLUME,
@@ -760,6 +764,20 @@ pub(crate) enum CommandDto {
     },
     SwitchTrackEffect {
         track_id: u32,
+        place: usize,
+        on: bool,
+    },
+    AddMasterEffect {
+        plugin_id: String,
+    },
+    RemoveMasterEffect {
+        place: usize,
+    },
+    MoveMasterEffect {
+        place: usize,
+        to_place: usize,
+    },
+    SwitchMasterEffect {
         place: usize,
         on: bool,
     },
@@ -1032,6 +1050,10 @@ impl TryFrom<CommandDto> for Command {
                 Command::MoveTrackEffect { track: TrackId(track_id), place, to_track: TrackId(to_track_id), to_place }
             }
             CommandDto::SwitchTrackEffect { track_id, place, on } => Command::SwitchTrackEffect { track: TrackId(track_id), place, on },
+            CommandDto::AddMasterEffect { plugin_id } => Command::AddMasterEffect { effect: saw_core::PluginRef { id: plugin_id, state: Vec::new() } },
+            CommandDto::RemoveMasterEffect { place } => Command::RemoveMasterEffect { place },
+            CommandDto::MoveMasterEffect { place, to_place } => Command::MoveMasterEffect { place, to_place },
+            CommandDto::SwitchMasterEffect { place, on } => Command::SwitchMasterEffect { place, on },
             CommandDto::SetGlideTime { track_id, ms } => Command::SetGlideTime { track: TrackId(track_id), ms },
             CommandDto::SetTrackPan { track_id, pan } => Command::SetTrackPan { track: TrackId(track_id), pan },
             CommandDto::SetTrackSend { track_id, send } => Command::SetTrackSend { track: TrackId(track_id), send },

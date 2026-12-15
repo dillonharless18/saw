@@ -9,12 +9,14 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::helper_bundle::{the_plugin_helper_at_launch, the_plugin_helper_now};
 use crate::helper_starts::Starts;
+use crate::effect_helpers::effects_of;
 use crate::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice, edits_into};
 use crate::plugin_controls::controls_followed;
 use crate::plugin_scan::{Find, PluginsView, name_of, rescan};
 use crate::{AppState, ProjectView, handed_over, lock, session_taken_now, play_session, track_of};
 
 const PLUGIN_STOPPED: &str = "plugin-stopped";
+const MASTER: &str = "Master";
 const PLUGIN_EDITED: &str = "plugin-edited";
 const PLUGINS_CHANGED: &str = "plugins-changed";
 const PLUGIN_KEY: &str = "plugin-key";
@@ -33,13 +35,18 @@ pub(crate) fn offline_helper_start(sample_rate: u32) -> HelperStart {
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 struct PluginStoppedView {
-    track: u32,
+    track: Option<u32>,
     notice: String,
 }
 
 impl PluginStoppedView {
     fn of(notice: PluginNotice) -> Option<Self> {
-        Some(PluginStoppedView { track: notice.strip.track()?.0, notice: notice.words })
+        let track = match notice.strip {
+            StripKey::Track(track) => Some(track.0),
+            StripKey::Master => None,
+            StripKey::Bus(_) => return None,
+        };
+        Some(PluginStoppedView { track, notice: notice.words })
     }
 }
 
@@ -260,6 +267,17 @@ pub(crate) fn open_effect_window(state: tauri::State<'_, AppState>, track: u32, 
     lock(&state.plugins, "plugins")?.open_effect_window(StripKey::Track(track), place, &title).map_err(|error| format!("The effect's window could not open: {error}"))
 }
 
+#[tauri::command]
+pub(crate) fn open_master_effect_window(state: tauri::State<'_, AppState>, place: usize) -> Result<(), String> {
+    let found = found_now(&state)?;
+    let title = {
+        let session = session_taken_now(&state.session)?;
+        let plugin = effects_of(session.project(), StripKey::Master).get(place).ok_or_else(|| format!("Master has no effect in place {}", place + 1))?;
+        effect_window_title(MASTER, name_of(&found, &plugin.id))
+    };
+    lock(&state.plugins, "plugins")?.open_effect_window(StripKey::Master, place, &title).map_err(|error| format!("The effect's window could not open: {error}"))
+}
+
 pub(crate) fn settled_view(state: &AppState) -> Result<ProjectView, String> {
     let edited = windows_settled(state)?;
     match edited {
@@ -275,6 +293,11 @@ pub(crate) fn restart_plugin(state: tauri::State<'_, AppState>, track: u32) -> R
 
 fn restarted(state: &AppState, track: TrackId) -> Result<(), String> {
     started_then_handed_over(state, |plugins, project| plugins.planned_restart(project, StripKey::Track(track)))
+}
+
+#[tauri::command(async)]
+pub(crate) fn restart_master_effects(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    started_then_handed_over(&state, |plugins, project| plugins.planned_restart(project, StripKey::Master))
 }
 
 #[cfg(test)]
@@ -349,6 +372,29 @@ mod tests {
     fn the_page_is_told_which_tracks_plugin_stopped_and_the_notice_to_show() {
         let notice = PluginNotice { strip: StripKey::Track(TrackId(4)), words: "The plugin stopped.".to_string() };
         assert_eq!(page_json(PluginStoppedView::of(notice)), serde_json::json!({ "track": 4, "notice": "The plugin stopped." }));
+    }
+
+    #[test]
+    fn the_page_is_told_a_master_effect_stopped_with_no_track_and_is_not_told_of_a_bus() {
+        let on_the_master = PluginNotice { strip: StripKey::Master, words: "The effect stopped.".to_string() };
+        assert_eq!(page_json(PluginStoppedView::of(on_the_master)), serde_json::json!({ "track": null, "notice": "The effect stopped." }));
+        assert_eq!(PluginStoppedView::of(PluginNotice { strip: StripKey::Bus(saw_core::BusId(1)), words: String::new() }), None);
+    }
+
+    #[test]
+    fn an_effect_added_to_the_master_is_started_and_the_page_is_told_once_when_it_cannot_start_and_that_the_master_misses_it() {
+        let (state, _processor) = app_state_on_an_engine(Session::new(Project::new(120.0, TimeSignature::new(4, 4))), RATE);
+        with_no_helper_to_start(&state);
+
+        let effect = PluginRef { id: "fake:quieter".to_string(), state: Vec::new() };
+        crate::change(&state, |session| session.edit(vec![Command::AddMasterEffect { effect }])).expect("the effect is added");
+
+        let notices = notices_now(&state).expect("the locks");
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].strip, StripKey::Master);
+        assert!(notices[0].words.contains("on Master is missing or could not start"), "{}", notices[0].words);
+        assert_eq!(notices_now(&state).expect("the locks"), Vec::new());
+        assert_eq!(page_json(plugins_view(&state).expect("the locks"))["missingMasterEffects"], serde_json::json!([0]));
     }
 
     struct StandIn {

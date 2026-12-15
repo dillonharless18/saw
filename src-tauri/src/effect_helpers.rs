@@ -1,6 +1,6 @@
 use std::io;
 
-use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Project, StripKey, Track};
+use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Project, StripKey, Track, TrackId};
 use saw_engine::Effect;
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Found, Parameter, Pressed, Reply, Request, Setting};
@@ -22,6 +22,30 @@ pub fn effect_not_started_notice(effect: &str, track: &Track, why: &str) -> Stri
         "The effect “{effect}” on “{}” is missing or could not start ({why}), so the track plays without it. Its settings are kept for when it can start. Restart it to try again.",
         track.name
     )
+}
+
+pub fn master_effect_stopped_notice(effect: &str) -> String {
+    format!("The effect “{effect}” on Master stopped, so nothing is heard. Restart it to hear it again.")
+}
+
+pub fn master_effect_not_started_notice(effect: &str, why: &str) -> String {
+    format!(
+        "The effect “{effect}” on Master is missing or could not start ({why}), so everything plays without it. Its settings are kept for when it can start. Restart it to try again."
+    )
+}
+
+fn notice_of(project: &Project, strip: StripKey, effect: &str, news: &News) -> Option<String> {
+    match strip {
+        StripKey::Track(track) => track_of(project, track).map(|on| match news {
+            News::Stopped => effect_stopped_notice(effect, on),
+            News::NotStarted(why) => effect_not_started_notice(effect, on, why),
+        }),
+        StripKey::Master => Some(match news {
+            News::Stopped => master_effect_stopped_notice(effect),
+            News::NotStarted(why) => master_effect_not_started_notice(effect, why),
+        }),
+        StripKey::Bus(_) => None,
+    }
 }
 
 type Chain<'a> = (StripKey, &'a [PluginRef]);
@@ -47,7 +71,14 @@ pub fn chain_changes(kept: &[Chain<'_>], wanted: &[Chain<'_>]) -> HelperChanges<
 }
 
 pub fn effects_wanted(project: &Project) -> Vec<Chain<'_>> {
-    project.tracks().iter().filter(|track| !track.strip.effects.is_empty()).map(|track| (StripKey::Track(track.id), track.strip.effects.as_slice())).collect()
+    project
+        .tracks()
+        .iter()
+        .map(|track| StripKey::Track(track.id))
+        .chain([StripKey::Master])
+        .map(|strip| (strip, effects_of(project, strip)))
+        .filter(|(_, effects)| !effects.is_empty())
+        .collect()
 }
 
 fn chains_wanted(project: &Project, strips: impl IntoIterator<Item = StripKey>) -> Vec<Wanted> {
@@ -141,8 +172,31 @@ fn no_setting_kept_for(strip: StripKey) -> io::Error {
     io::Error::new(io::ErrorKind::Unsupported, format!("{strip} keeps no effect settings yet"))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum KeptSettings {
+    OnTheTrack(TrackId),
+    OnTheMaster,
+}
+
+impl KeptSettings {
+    fn of(strip: StripKey) -> Option<Self> {
+        match strip {
+            StripKey::Track(track) => Some(KeptSettings::OnTheTrack(track)),
+            StripKey::Master => Some(KeptSettings::OnTheMaster),
+            StripKey::Bus(_) => None,
+        }
+    }
+
+    fn setting(self, place: usize, effect: PluginRef) -> Command {
+        match self {
+            KeptSettings::OnTheTrack(track) => Command::SetTrackEffect { track, place, effect },
+            KeptSettings::OnTheMaster => Command::SetMasterEffect { place, effect },
+        }
+    }
+}
+
 fn setting_the_effect(strip: StripKey, place: usize, effect: PluginRef) -> Option<Command> {
-    strip.track().map(|track| Command::SetTrackEffect { track, place, effect })
+    KeptSettings::of(strip).map(|kept| kept.setting(place, effect))
 }
 
 #[derive(Default)]
@@ -224,11 +278,11 @@ impl EffectHelpers {
     }
 
     pub fn set_controls(&mut self, strip: StripKey, place: usize, settings: &[Setting]) -> io::Result<ControlsChanged> {
-        let track = strip.track().ok_or_else(|| no_setting_kept_for(strip))?;
+        let kept = KeptSettings::of(strip).ok_or_else(|| no_setting_kept_for(strip))?;
         let chain = self.chain_on(strip).ok_or_else(|| no_effect_in(strip, place))?;
         let changed = chain.effects.get_mut(place).ok_or_else(|| no_effect_in(strip, place))?.controls_set(settings)?;
         chain.latency_changed |= changed.edits.reported_changed;
-        Ok(controls_changed(changed, |effect| Command::SetTrackEffect { track, place, effect }))
+        Ok(controls_changed(changed, |effect| kept.setting(place, effect)))
     }
 
     pub fn window_edits(&mut self) -> Vec<Command> {
@@ -283,11 +337,7 @@ impl EffectHelpers {
             let strip = chain.strip;
             for (plugin, news) in chain.effects.iter_mut().filter_map(KeptEffect::untold) {
                 let effect = name_of(found, &plugin.id);
-                let words = strip.track().and_then(|track| track_of(project, track)).map(|on| match news {
-                    News::Stopped => effect_stopped_notice(effect, on),
-                    News::NotStarted(why) => effect_not_started_notice(effect, on, why),
-                });
-                notices.extend(words.map(|words| PluginNotice { strip, words }));
+                notices.extend(notice_of(project, strip, effect, &news).map(|words| PluginNotice { strip, words }));
             }
         }
         notices
@@ -298,7 +348,12 @@ impl EffectHelpers {
 mod tests {
     use saw_core::{BusId, PluginRef, Project, Sound, StripKey, TimeSignature, TrackId};
 
-    use super::{Switch, chain_changes, effect_not_started_notice, effect_stopped_notice, switched, switches_kept};
+    use saw_core::{Command, Session};
+
+    use super::{
+        Switch, chain_changes, effect_not_started_notice, effect_stopped_notice, effects_wanted, master_effect_not_started_notice, master_effect_stopped_notice, setting_the_effect,
+        switched, switches_kept,
+    };
     use crate::plugin_helpers::HelperChanges;
 
     const TRACK_1: StripKey = StripKey::Track(TrackId(1));
@@ -322,6 +377,35 @@ mod tests {
             effect_not_started_notice("AULowpass", track, "no such plugin"),
             "The effect “AULowpass” on “Strings” is missing or could not start (no such plugin), so the track plays without it. Its settings are kept for when it can start. Restart it to try again."
         );
+    }
+
+    #[test]
+    fn the_notice_for_a_master_effect_says_what_is_heard_without_it() {
+        assert_eq!(master_effect_stopped_notice("AULowpass"), "The effect “AULowpass” on Master stopped, so nothing is heard. Restart it to hear it again.");
+        assert_eq!(
+            master_effect_not_started_notice("AULowpass", "no such plugin"),
+            "The effect “AULowpass” on Master is missing or could not start (no such plugin), so everything plays without it. Its settings are kept for when it can start. Restart it to try again."
+        );
+    }
+
+    #[test]
+    fn the_masters_effects_are_wanted_after_the_tracks_and_not_while_it_has_none() {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        let track = project.add_track_playing("Strings", Sound::Synth);
+        let mut session = Session::new(project);
+        assert!(effects_wanted(session.project()).is_empty());
+
+        session.edit(vec![Command::AddTrackEffect { track, effect: quieter(1) }, Command::AddMasterEffect { effect: lowpass() }]).expect("the effects are added");
+
+        let wanted: Vec<StripKey> = effects_wanted(session.project()).into_iter().map(|(strip, _)| strip).collect();
+        assert_eq!(wanted, vec![StripKey::Track(track), StripKey::Master]);
+    }
+
+    #[test]
+    fn a_master_effect_set_in_its_window_is_kept_as_the_masters_and_a_bus_effect_is_not_kept_yet() {
+        assert_eq!(setting_the_effect(StripKey::Master, 1, lowpass()), Some(Command::SetMasterEffect { place: 1, effect: lowpass() }));
+        assert_eq!(setting_the_effect(TRACK_1, 1, lowpass()), Some(Command::SetTrackEffect { track: TrackId(1), place: 1, effect: lowpass() }));
+        assert_eq!(setting_the_effect(StripKey::Bus(BusId(1)), 1, lowpass()), None);
     }
 
     #[test]

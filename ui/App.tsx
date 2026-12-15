@@ -45,8 +45,8 @@ import { TempoField } from "./TempoField";
 import { MixView } from "./MixView";
 import { TrackList } from "./TrackList";
 import { pluginPicked, soundPicked, type SoundChoice } from "./soundMenu";
-import { effectAdded, effectMoved, effectRemoved, effectSwitched } from "./effectsMenu";
-import type { EffectActions } from "./TrackEffects";
+import { effectAdded, effectMoved, effectRemoved, effectSwitched, masterChainOf, masterEffectAdded, masterEffectMovedLast, masterEffectRemoved, masterEffectSwitched } from "./effectsMenu";
+import type { EffectActions, MasterEffects } from "./TrackEffects";
 import { masterSlider } from "./masterSlider";
 import { followed } from "./automation";
 import { reverbSliders } from "./reverbSliders";
@@ -196,7 +196,7 @@ const TRACK_NOT_DUPLICATED = "Could not duplicate the track";
 const TRACK_NOT_MOVED = "Could not move the track";
 const SOUND_NOT_CHANGED = "Could not change the sound";
 const EFFECTS_NOT_CHANGED = "Could not change the effects";
-const NO_PLUGINS_YET: PluginsView = { scanning: true, found: [], effects: [], missing: [], missingEffects: [] };
+const NO_PLUGINS_YET: PluginsView = { scanning: true, found: [], effects: [], missing: [], missingEffects: [], missingMasterEffects: [] };
 const GLIDE_NOT_CHANGED = "Could not change the glide time";
 const TRACK_NOT_CHANGED = "Could not change the track";
 const GRID_NOT_CHANGED = "Could not change the Grid";
@@ -734,7 +734,8 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     (stopped: PluginStopped) => {
       setPluginStopped(null);
       setNotice(null);
-      bridge.restartPlugin(stopped.track).catch((error) => setNotice(messageOf(error)));
+      const restarting = stopped.track === null ? bridge.restartMasterEffects() : bridge.restartPlugin(stopped.track);
+      restarting.catch((error) => setNotice(messageOf(error)));
     },
     [bridge],
   );
@@ -1009,6 +1010,27 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     }),
     [bridge, stepOrSay, rescanPlugins],
   );
+
+  const masterEffectsShown = whole?.masterEffects;
+  const masterEffectsOn = whole?.masterEffectsOn;
+  const masterEffects = useMemo<MasterEffects>(() => {
+    const chain = masterChainOf({ masterEffects: masterEffectsShown ?? [], masterEffectsOn: masterEffectsOn ?? [] }, plugins);
+    return {
+      chain,
+      actions: {
+        onEffect: (choice) => {
+          if (choice.kind === "rescan") return rescanPlugins();
+          if (choice.kind === "effect") stepOrSay(masterEffectAdded(choice.id), EFFECTS_NOT_CHANGED);
+        },
+        onOpen: (place) => {
+          bridge.openMasterEffectWindow(place).catch((error) => setNotice(messageOf(error)));
+        },
+        onRemove: (place) => stepOrSay(masterEffectRemoved(place), EFFECTS_NOT_CHANGED),
+        onSwitch: (place, on) => stepOrSay(masterEffectSwitched(place, on), EFFECTS_NOT_CHANGED),
+      },
+      onMoveLast: (place) => stepOrSay(masterEffectMovedLast(place, chain), EFFECTS_NOT_CHANGED),
+    };
+  }, [masterEffectsShown, masterEffectsOn, plugins, bridge, stepOrSay, rescanPlugins]);
 
   const setGlideTime = useCallback(
     (trackId: number, ms: number) => {
@@ -1768,6 +1790,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
                 effectActions={effectActions}
                 sliders={sliders}
                 master={master}
+                masterEffects={masterEffects}
                 reverb={reverb}
                 onTrackSetting={setTrackSetting}
                 onColour={setTrackColour}
@@ -1806,6 +1829,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
               onClipsShown={setClipsShown}
               onSoundMenus={setSoundMenus}
               master={master}
+              masterEffects={masterEffects}
               reverb={reverb}
               sliders={sliders}
             />

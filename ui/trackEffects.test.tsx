@@ -20,7 +20,7 @@ const TAPE: FoundEffect = { id: "au:aufx:Tape:ACME", name: "Tape", maker: "ACME"
 const NOT_INSTALLED = "au:aufx:vrb1:none";
 const NEW = "{Meta>}n{/Meta}";
 const UNDO = "{Meta>}z{/Meta}";
-const found: PluginsView = { scanning: false, found: [], effects: [LOWPASS, DELAY], missing: [], missingEffects: [] };
+const found: PluginsView = { scanning: false, found: [], effects: [LOWPASS, DELAY], missing: [], missingEffects: [], missingMasterEffects: [] };
 const track = project.tracks[0];
 
 const withTrack = (changed: Partial<TrackView>): ProjectView => ({

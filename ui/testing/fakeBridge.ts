@@ -317,6 +317,8 @@ export const emptyProject: ProjectView = {
   arrangement: "write",
   masterVolume: MASTER_AT_REST,
   masterVolumeCurve: [],
+  masterEffects: [],
+  masterEffectsOn: [],
   reverbSize: REVERB_AT_REST,
   reverbMix: REVERB_AT_REST,
   restVolume: REST_VOLUME,
@@ -937,6 +939,10 @@ const ALWAYS_LEAVES_THE_NOTES_ALONE: Record<EditCommand["type"], boolean> = {
   removeTrackEffect: true,
   moveTrackEffect: true,
   switchTrackEffect: true,
+  addMasterEffect: true,
+  removeMasterEffect: true,
+  moveMasterEffect: true,
+  switchMasterEffect: true,
   setGlideTime: true,
   setTrackPan: true,
   setTrackSend: true,
@@ -1696,6 +1702,14 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async openEffectWindow(trackId: number, place: number) {
       fake.openEffectWindowCalls.push([trackId, place]);
     },
+    openMasterEffectWindowCalls: [] as number[],
+    async openMasterEffectWindow(place: number) {
+      fake.openMasterEffectWindowCalls.push(place);
+    },
+    restartMasterEffectsCalls: 0,
+    async restartMasterEffects() {
+      fake.restartMasterEffectsCalls += 1;
+    },
     openPluginWindowCalls: [] as number[],
     async openPluginWindow(trackId: number) {
       fake.openPluginWindowCalls.push(trackId);
@@ -1714,7 +1728,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     onPluginKey: listenedBy<PluginKey>((emit) => {
       fake.pressInPlugin = emit;
     }),
-    pluginsView: { scanning: false, found: [], effects: [], missing: [], missingEffects: [] } as PluginsView,
+    pluginsView: { scanning: false, found: [], effects: [], missing: [], missingEffects: [], missingMasterEffects: [] } as PluginsView,
     async plugins(): Promise<PluginsView> {
       return fake.pluginsView;
     },

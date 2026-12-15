@@ -16,7 +16,7 @@ import type { TrackHeads } from "./trackHeads";
 import type { TrackSliders } from "./trackSliders";
 import { clickGivingKeysBack, choiceGivingKeysBack } from "./givingKeysBack";
 import { NameBox, renamedUnlessKept } from "./NameBox";
-import { EffectsList, EffectsMenu, chainActionsOf, type EffectActions } from "./TrackEffects";
+import { EffectsList, EffectsMenu, chainActionsOf, type EffectActions, type MasterEffects } from "./TrackEffects";
 import { trackChainOf } from "./effectsMenu";
 import { PluginByName, TrackPlugin } from "./TrackPlugin";
 import { EditSound, SoundByName } from "./TrackSoundButtons";
@@ -59,6 +59,7 @@ export interface TrackListProps {
   onClipsShown(clipsShown: boolean): void;
   onSoundMenus(soundMenus: boolean): void;
   master: MasterRowProps;
+  masterEffects: MasterEffects;
   reverb: ReverbRowProps;
   sliders: TrackSliders;
 }
@@ -524,6 +525,7 @@ export function TrackList({
   onClipsShown,
   onSoundMenus,
   master,
+  masterEffects,
   reverb,
   sliders,
 }: TrackListProps) {
@@ -599,7 +601,7 @@ export function TrackList({
       </select>
       <div className="bus-rows">
         <ReverbRow {...reverb} />
-        <MasterRow {...master} heard={masterLevel} />
+        <MasterRow {...master} heard={masterLevel} plugins={plugins} effects={masterEffects} />
       </div>
     </nav>
   );

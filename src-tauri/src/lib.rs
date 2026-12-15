@@ -773,6 +773,8 @@ pub fn run() {
             plugin_tracks::restart_plugin,
             plugin_tracks::open_plugin_window,
             plugin_tracks::open_effect_window,
+            plugin_tracks::open_master_effect_window,
+            plugin_tracks::restart_master_effects,
             leaving::settle_before_leaving,
             plugin_tracks::plugins,
             plugin_tracks::rescan_plugins,
@@ -1239,6 +1241,29 @@ mod tests {
     }
 
     #[test]
+    fn the_master_tells_the_page_its_effects_in_order_and_which_are_switched_on() {
+        let mut session = Session::new(Project::new(120.0, TimeSignature::new(4, 4)));
+        let plugin = |id: &str| saw_core::PluginRef { id: id.to_string(), state: vec![1] };
+        session
+            .edit(vec![Command::AddMasterEffect { effect: plugin("au:aufx:lpas:appl") }, Command::AddMasterEffect { effect: plugin("au:aufx:dely:appl") }, Command::SwitchMasterEffect { place: 1, on: false }])
+            .expect("the effects are added");
+        let view = page_json(ProjectView::of(&session));
+        assert_eq!(view["masterEffects"], serde_json::json!(["au:aufx:lpas:appl", "au:aufx:dely:appl"]));
+        assert_eq!(view["masterEffectsOn"], serde_json::json!([true, false]));
+    }
+
+    #[test]
+    fn the_master_is_given_moved_switched_or_loses_the_effect_the_page_names() {
+        assert_eq!(
+            edit(r#"{"type":"addMasterEffect","pluginId":"au:aufx:lpas:appl"}"#),
+            Ok(Command::AddMasterEffect { effect: saw_core::PluginRef { id: "au:aufx:lpas:appl".to_string(), state: Vec::new() } })
+        );
+        assert_eq!(edit(r#"{"type":"removeMasterEffect","place":2}"#), Ok(Command::RemoveMasterEffect { place: 2 }));
+        assert_eq!(edit(r#"{"type":"moveMasterEffect","place":0,"toPlace":2}"#), Ok(Command::MoveMasterEffect { place: 0, to_place: 2 }));
+        assert_eq!(edit(r#"{"type":"switchMasterEffect","place":1,"on":false}"#), Ok(Command::SwitchMasterEffect { place: 1, on: false }));
+    }
+
+    #[test]
     fn picking_a_built_in_sound_on_a_plugin_track_clears_the_plugin_in_the_same_undo_step() {
         let mut project = Project::new(120.0, TimeSignature::new(4, 4));
         let track = project.add_track_playing("Piano", Sound::Synth);
@@ -1354,7 +1379,7 @@ mod tests {
         assert_eq!(
             keys_of(&project),
             [
-                "arrangement", "buses", "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "edition", "gridTicks", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "paneWidths", "proposal",
+                "arrangement", "buses", "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "edition", "gridTicks", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterEffects", "masterEffectsOn", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "paneWidths", "proposal",
                 "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "reverbMix", "reverbSize", "setAside", "songMapHeight", "soundMenus", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "toolbarHidden", "trackHeads", "trackId",
                 "tracks", "unsaved",
             ]

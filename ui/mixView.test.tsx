@@ -14,7 +14,7 @@ afterEach(cleanup);
 
 const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", kind: "Filter" } as const;
 const DELAY = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple", kind: "Delay" } as const;
-const found: PluginsView = { scanning: false, found: [], effects: [LOWPASS, DELAY], missing: [], missingEffects: [] };
+const found: PluginsView = { scanning: false, found: [], effects: [LOWPASS, DELAY], missing: [], missingEffects: [], missingMasterEffects: [] };
 
 const twoTracks: ProjectView = {
   ...project,
@@ -295,5 +295,122 @@ describe("the Reverb and Master strips", () => {
     );
     expect([side("left"), side("right")].map((meter) => meter.getAttribute("aria-valuetext"))).toEqual(["clipping", "-6 dB"]);
     expect(side("left").classList.contains("is-clipped")).toBe(true);
+  });
+});
+
+describe("the Master strip's effect slots", () => {
+  const withMasterEffects: ProjectView = { ...twoTracks, masterEffects: [LOWPASS.id, DELAY.id], masterEffectsOn: [true, false] };
+  const master = () => within(strip("Master"));
+
+  it("reads top to bottom like a track's strip: its effect slots, the + slot, then the fader, and the name at the foot", async () => {
+    const app = await renderApp(withMasterEffects);
+    await inMix(app);
+
+    const topToBottom = [
+      master().getByRole("list", { name: "Master: effects" }),
+      master().getByRole("combobox", { name: "Master: add an effect" }),
+      master().getByRole("slider", { name: "Master: volume" }),
+      master().getByText("Master"),
+    ];
+
+    topToBottom.slice(1).forEach((below, at) => {
+      expect(topToBottom[at].compareDocumentPosition(below) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+    expect(within(master().getByRole("list", { name: "Master: effects" })).getAllByRole("listitem").map((slot) => slot.textContent)).toEqual([
+      expect.stringContaining("AULowpass (Apple)"),
+      expect.stringContaining("AUDelay (Apple)"),
+    ]);
+  });
+
+  it("shows each effect's switch as a track's slot does, on or off", async () => {
+    const app = await renderApp(withMasterEffects);
+    await inMix(app);
+
+    expect(master().getByRole("button", { name: "Master: switch effect 1, AULowpass (Apple)" }).getAttribute("aria-pressed")).toBe("true");
+    expect(master().getByRole("button", { name: "Master: switch effect 2, AUDelay (Apple)" }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("adds an effect to the master from its + slot, as one edit", async () => {
+    const app = await renderApp();
+    await inMix(app);
+
+    await app.user.selectOptions(master().getByRole("combobox", { name: "Master: add an effect" }), "AUDelay (Apple)");
+
+    expect(app.bridge.commands).toEqual([{ type: "addMasterEffect", pluginId: DELAY.id }]);
+  });
+
+  it("opens, switches and takes off the master's effects, each in its own place", async () => {
+    const app = await renderApp(withMasterEffects);
+    await inMix(app);
+
+    await app.user.click(master().getByRole("button", { name: "Master: open effect 1, AULowpass (Apple)" }));
+    await app.user.click(master().getByRole("button", { name: "Master: switch effect 2, AUDelay (Apple)" }));
+    await app.user.click(master().getByRole("button", { name: "Master: remove effect 1, AULowpass (Apple)" }));
+
+    expect(app.bridge.openMasterEffectWindowCalls).toEqual([0]);
+    expect(app.bridge.openEffectWindowCalls).toEqual([]);
+    await waitFor(() =>
+      expect(app.bridge.commands).toEqual([
+        { type: "switchMasterEffect", place: 1, on: true },
+        { type: "removeMasterEffect", place: 0 },
+      ]),
+    );
+  });
+
+  it("says when a master effect is missing, and can still take it off", async () => {
+    const app = await renderApp(withMasterEffects);
+    act(() => app.bridge.changePlugins({ ...found, missingMasterEffects: [1] }));
+    await inMix(app);
+
+    await waitFor(() => master().getByRole("status", { name: "Master: effect 2, AUDelay (Apple), missing" }));
+    expect(master().queryByRole("button", { name: "Master: open effect 2, AUDelay (Apple)" })).toBeNull();
+    master().getByRole("button", { name: "Master: remove effect 2, AUDelay (Apple)" });
+    master().getByRole("button", { name: "Master: open effect 1, AULowpass (Apple)" });
+  });
+
+  it("moves an effect dragged onto the Master strip last among its effects, as one edit", async () => {
+    const app = await renderApp(withMasterEffects);
+    await inMix(app);
+
+    fireEvent.dragStart(within(master().getByRole("list", { name: "Master: effects" })).getAllByRole("listitem")[0]);
+    fireEvent.dragOver(strip("Master"));
+    fireEvent.drop(strip("Master"));
+
+    await waitFor(() => expect(app.bridge.commands).toEqual([{ type: "moveMasterEffect", place: 0, toPlace: 1 }]));
+  });
+
+  it("keeps the master's effects on the master: none goes onto a track, and no track's effect onto the master", async () => {
+    const app = await renderApp(withMasterEffects);
+    await inMix(app);
+
+    fireEvent.dragStart(within(master().getByRole("list", { name: "Master: effects" })).getAllByRole("listitem")[0]);
+    fireEvent.drop(strip("Bass"));
+    fireEvent.dragStart(within(strip("Synth")).getAllByRole("listitem")[0]);
+    fireEvent.drop(strip("Master"));
+
+    await new Promise((settled) => setTimeout(settled, 0));
+    expect(app.bridge.commands).toEqual([]);
+  });
+});
+
+describe("the Master row in Write", () => {
+  const withMasterEffects: ProjectView = { ...twoTracks, masterEffects: [LOWPASS.id], masterEffectsOn: [false] };
+  const masterRow = () => within(screen.getByRole("group", { name: "Master" }));
+
+  it("lists the master's effects under its volume, each to open, switch or take off, and adds one from its menu", async () => {
+    const app = await renderApp(withMasterEffects);
+
+    expect(masterRow().getByRole("button", { name: "Master: switch effect 1, AULowpass (Apple)" }).getAttribute("aria-pressed")).toBe("false");
+    await app.user.click(masterRow().getByRole("button", { name: "Master: open effect 1, AULowpass (Apple)" }));
+    await app.user.click(masterRow().getByRole("button", { name: "Master: switch effect 1, AULowpass (Apple)" }));
+    await app.user.selectOptions(masterRow().getByRole("combobox", { name: "Master: add an effect" }), "AUDelay (Apple)");
+
+    expect(app.bridge.openMasterEffectWindowCalls).toEqual([0]);
+    await waitFor(() =>
+      expect(app.bridge.commands).toEqual([
+        { type: "switchMasterEffect", place: 0, on: true },
+        { type: "addMasterEffect", pluginId: DELAY.id },
+      ]),
+    );
   });
 });

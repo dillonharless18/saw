@@ -1,7 +1,8 @@
-import type { MasterSideView } from "./bridge";
+import type { MasterSideView, PluginsView } from "./bridge";
 import { FADER_STEPS, stepsInDecibels } from "./faderDecibels";
 import { MasterMeter } from "./LevelMeter";
 import { Slider } from "./Slider";
+import { EffectsList, EffectsMenu, type MasterEffects } from "./TrackEffects";
 
 export const MASTER_AT_REST = FADER_STEPS;
 
@@ -18,7 +19,9 @@ export type MasterShownProps = MasterRowProps & { heard: readonly MasterSideView
 export const masterTitle = () =>
   "The master volume turns everything you hear down: all the way up is as written. Option-click to put it back there.";
 
-export function MasterRow({ volume, setBy, heard, onVolume, onDragStart, onDragEnd }: MasterShownProps) {
+type MasterRowShownProps = MasterShownProps & { plugins: PluginsView; effects: MasterEffects };
+
+export function MasterRow({ volume, setBy, heard, onVolume, onDragStart, onDragEnd, plugins, effects }: MasterRowShownProps) {
   return (
     <div className="bus-row" role="group" aria-label="Master">
       <span className="bus-name">Master</span>
@@ -37,6 +40,8 @@ export function MasterRow({ volume, setBy, heard, onVolume, onDragStart, onDragE
         onDragEnd={onDragEnd}
       />
       <MasterMeter heard={heard} />
+      <EffectsMenu name={effects.chain.name} plugins={plugins} onEffect={effects.actions.onEffect} />
+      <EffectsList chain={effects.chain} actions={effects.actions} />
     </div>
   );
 }

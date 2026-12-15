@@ -7,21 +7,26 @@ interface EffectSlotsProps {
   chain: EffectChain;
   plugins: PluginsView;
   actions: ChainActions;
+  dragTitle(label: string): string;
   onCarry(place: number): void;
 }
+
+export const ONTO_ANOTHER_TRACK = (label: string) => `Drag ${label} onto another track\u2019s strip to move it there, last among its effects, with its settings.`;
+
+export const ALONG_THE_MASTER = (label: string) => `Drag ${label} onto the Master strip to move it last among its effects.`;
 
 interface EffectSlotProps extends Omit<EffectSlotsProps, "plugins" | "chain"> {
   name: string;
   effect: PlacedEffect;
 }
 
-function EffectSlot({ name, effect, actions, onCarry }: EffectSlotProps) {
+function EffectSlot({ name, effect, actions, dragTitle, onCarry }: EffectSlotProps) {
   const named = effectNamed(effect);
   return (
     <li
       className={effect.on ? "effect-slot" : "effect-slot is-off"}
       draggable
-      title={`Drag ${effect.label} onto another track’s strip to move it there, last among its effects, with its settings.`}
+      title={dragTitle(effect.label)}
       onDragStart={carriedFrom(onCarry, effect.place)}
     >
       <button
@@ -60,13 +65,13 @@ function EffectSlot({ name, effect, actions, onCarry }: EffectSlotProps) {
   );
 }
 
-export function EffectSlots({ chain, plugins, actions, onCarry }: EffectSlotsProps) {
+export function EffectSlots({ chain, plugins, actions, dragTitle, onCarry }: EffectSlotsProps) {
   return (
     <>
       {chain.effects.length > 0 && (
         <ul className="effect-slots" aria-label={`${chain.name}: effects`}>
           {chain.effects.map((effect) => (
-            <EffectSlot key={effect.place} name={chain.name} effect={effect} actions={actions} onCarry={onCarry} />
+            <EffectSlot key={effect.place} name={chain.name} effect={effect} actions={actions} dragTitle={dragTitle} onCarry={onCarry} />
           ))}
         </ul>
       )}

@@ -35,7 +35,7 @@ const BEATS_PER_BAR = BAR / BEAT;
 const SONG_BARS = 8;
 const PREVIEW_KEY = "preview-key";
 const NO_OPENING: Opening = { type: "none" };
-const NO_PLUGINS: PluginsView = { scanning: false, found: [], effects: [], missing: [], missingEffects: [] };
+const NO_PLUGINS: PluginsView = { scanning: false, found: [], effects: [], missing: [], missingEffects: [], missingMasterEffects: [] };
 
 type Played = [pitch: number, beat: number, beats: number, velocity?: number];
 
@@ -306,6 +306,8 @@ const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", ki
 const DELAY = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple", kind: "Delay" } as const;
 const NOT_INSTALLED = "au:aufx:Vrb1:Acme";
 const EFFECTS_FOUND: PluginsView = { ...NO_PLUGINS, effects: [LOWPASS, DELAY], missingEffects: [{ track: KEYS, effect: 2 }] };
+const MASTER_THROUGH_EFFECTS = { masterEffects: [LOWPASS.id, DELAY.id, NOT_INSTALLED], masterEffectsOn: [true, false, true] };
+const MASTER_EFFECTS_FOUND: PluginsView = { ...EFFECTS_FOUND, missingMasterEffects: [2] };
 const INSTRUMENT = { id: "au:aumu:dls :appl", name: "DLSMusicDevice", maker: "Apple" };
 const INSTRUMENT_NOT_INSTALLED = "au:aumu:Smpl:Acme";
 const INSTRUMENTS_FOUND: PluginsView = { ...NO_PLUGINS, found: [INSTRUMENT], missing: [PAD_TRACK] };
@@ -442,6 +444,13 @@ const SCENES: Record<string, () => Scene> = {
       plugins: EFFECTS_FOUND,
       opening: { type: "levels", levels: PLAYING_LEVELS, master: PLAYING_MASTER },
     }),
+  "master-effects": () =>
+    sceneOf("master-effects", song(BASS, { tracks: MIXED_THROUGH_EFFECTS, masterVolume: 85, ...MASTER_THROUGH_EFFECTS, arrangement: "mix" }), {
+      plugins: MASTER_EFFECTS_FOUND,
+      opening: { type: "levels", levels: PLAYING_LEVELS, master: PLAYING_MASTER },
+    }),
+  "master-effects-write": () =>
+    sceneOf("master-effects-write", song(KEYS, { tracks: MIXED_TRACKS, masterVolume: 85, ...MASTER_THROUGH_EFFECTS }), { plugins: MASTER_EFFECTS_FOUND }),
   meters: () =>
     sceneOf("meters", song(BASS, { tracks: MIXED_TRACKS, masterVolume: 85, reverbSize: 70, reverbMix: 35 }), {
       opening: { type: "levels", levels: PLAYING_LEVELS, master: PLAYING_MASTER },

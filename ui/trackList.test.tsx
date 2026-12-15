@@ -47,8 +47,9 @@ function renderList(props: Partial<TrackListProps> = {}) {
     masterLevel: [],
     proposed: [],
     sounds: SOUNDS,
-    plugins: { scanning: false, found: [], effects: [], missing: [], missingEffects: [] },
+    plugins: { scanning: false, found: [], effects: [], missing: [], missingEffects: [], missingMasterEffects: [] },
     master: { volume: MASTER_AT_REST, onVolume: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
+    masterEffects: { chain: { name: "Master", effects: [] }, actions: { onEffect: () => {}, onOpen: () => {}, onRemove: () => {}, onSwitch: () => {} }, onMoveLast: () => {} },
     reverb: { size: REVERB_AT_REST, mix: REVERB_AT_REST, onReverb: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
     sliders: { onPan: async () => {}, onSend: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
     ...calls,
@@ -474,7 +475,7 @@ describe("a track that plays a plugin, with the sound menus showing", () => {
 });
 
 const DLS = { id: "au:aumu:dls :appl", name: "DLSMusicDevice", maker: "Apple" };
-const DLS_FOUND = { scanning: false, found: [DLS], effects: [], missing: [], missingEffects: [] };
+const DLS_FOUND = { scanning: false, found: [DLS], effects: [], missing: [], missingEffects: [], missingMasterEffects: [] };
 const optionLines = (menu: HTMLElement) => [...menu.querySelectorAll("option")].filter((option) => !option.hidden).map((option) => option.textContent);
 
 describe("a track that plays a plugin, picked by its name", () => {

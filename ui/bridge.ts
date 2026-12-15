@@ -10,7 +10,7 @@ import type { TrackMenuChoice, TrackMenuLook } from "./trackMenuBar";
 import type { Theme } from "./settings/theme";
 import type { ToolbarHidden } from "./toolbar/toolbarItems";
 
-export type PluginStopped = { track: TrackId; notice: string };
+export type PluginStopped = { track: TrackId | null; notice: string };
 
 export type FoundPlugin = { id: string; name: string; maker: string };
 
@@ -28,6 +28,7 @@ export interface PluginsView {
   effects: FoundEffect[];
   missing: TrackId[];
   missingEffects: MissingEffect[];
+  missingMasterEffects: number[];
 }
 
 export type Tick = number;
@@ -123,6 +124,8 @@ export interface ProjectView {
   arrangement: Arrangement;
   masterVolume: number;
   masterVolumeCurve: CurvePoint[];
+  masterEffects: string[];
+  masterEffectsOn: boolean[];
   reverbSize: number;
   reverbMix: number;
   restVolume: FaderLevel;
@@ -681,6 +684,10 @@ export type EditCommand =
   | { type: "removeTrackEffect"; trackId: TrackId; place: number }
   | { type: "moveTrackEffect"; trackId: TrackId; place: number; toTrackId: TrackId; toPlace: number }
   | { type: "switchTrackEffect"; trackId: TrackId; place: number; on: boolean }
+  | { type: "addMasterEffect"; pluginId: string }
+  | { type: "removeMasterEffect"; place: number }
+  | { type: "moveMasterEffect"; place: number; toPlace: number }
+  | { type: "switchMasterEffect"; place: number; on: boolean }
   | { type: "setGlideTime"; trackId: TrackId; ms: number }
   | { type: "setTrackPan"; trackId: TrackId; pan: number }
   | { type: "setTrackSend"; trackId: TrackId; send: number }
@@ -797,6 +804,8 @@ export interface Bridge {
   restartPlugin(trackId: TrackId): Promise<void>;
   openPluginWindow(trackId: TrackId): Promise<void>;
   openEffectWindow(trackId: TrackId, place: number): Promise<void>;
+  openMasterEffectWindow(place: number): Promise<void>;
+  restartMasterEffects(): Promise<void>;
   settleBeforeLeaving(): Promise<ProjectView>;
   onPluginEdited(callback: (project: ProjectView) => void): Unsubscribe;
   onPluginKey(callback: (key: PluginKey) => void): Unsubscribe;
@@ -1054,6 +1063,8 @@ export const tauriBridge: Bridge = {
   restartPlugin: (trackId) => invoke<void>("restart_plugin", { track: trackId }),
   openPluginWindow: (trackId) => invoke<void>("open_plugin_window", { track: trackId }),
   openEffectWindow: (trackId, place) => invoke<void>("open_effect_window", { track: trackId, place }),
+  openMasterEffectWindow: (place) => invoke<void>("open_master_effect_window", { place }),
+  restartMasterEffects: () => invoke<void>("restart_master_effects"),
   settleBeforeLeaving: () => invoke<ProjectView>("settle_before_leaving"),
   onPluginEdited: (callback) => subscribe<ProjectView>("plugin-edited", callback),
   onPluginKey: (callback) => subscribe<PluginKey>("plugin-key", callback),

@@ -2,14 +2,14 @@ import { useState } from "react";
 
 import { followed } from "./automation";
 import type { LevelView, MasterSideView, PluginsView, Tick, TrackSetting, TrackView } from "./bridge";
-import { EffectSlots } from "./EffectSlots";
+import { ALONG_THE_MASTER, EffectSlots, ONTO_ANOTHER_TRACK } from "./EffectSlots";
 import { LevelMeter, MasterMeter } from "./LevelMeter";
 import { MASTER_AT_REST, masterTitle, type MasterRowProps, type MasterShownProps } from "./MasterRow";
 import { ReverbSliders, type ReverbRowProps } from "./ReverbRow";
 import { StripLayout } from "./StripLayout";
 import { MENU_KEYS, TrackColourMenu, useMenuOpener } from "./TrackMenu";
 import { trackColourStyle, type TrackColour } from "./trackColours";
-import { chainActionsOf, type EffectActions } from "./TrackEffects";
+import { chainActionsOf, type EffectActions, type MasterEffects } from "./TrackEffects";
 import { trackChainOf } from "./effectsMenu";
 import { UprightFader } from "./UprightFader";
 import { clickGivingKeysBack } from "./givingKeysBack";
@@ -26,31 +26,53 @@ export interface MixViewProps {
   effectActions: EffectActions;
   sliders: TrackSliders;
   master: MasterRowProps;
+  masterEffects: MasterEffects;
   reverb: ReverbRowProps;
   onTrackSetting(trackId: number, setting: TrackSetting): Promise<void>;
   onColour(trackId: number, colour: TrackColour): void;
   onWrite(trackId: number): void;
 }
 
+type CarriedFrom = { strip: "track"; track: TrackView } | { strip: "master" };
+
 interface Carried {
-  from: TrackView;
+  from: CarriedFrom;
   place: number;
 }
 
 interface Carrying {
   carried: Carried | null;
   onCarry(carried: Carried | null): void;
-  onDrop(onto: TrackView): void;
+  onDropOnTrack(onto: TrackView): void;
+  onDropOnMaster(): void;
 }
 
-type StripProps = Omit<MixViewProps, "tracks" | "levels" | "masterLevel" | "master" | "reverb"> & { track: TrackView; heard: LevelView | undefined; carrying: Carrying };
+type StripProps = Omit<MixViewProps, "tracks" | "levels" | "masterLevel" | "master" | "masterEffects" | "reverb"> & {
+  track: TrackView;
+  heard: LevelView | undefined;
+  carrying: Carrying;
+};
 
-const takesTheDrop = (carrying: Carrying, setOver: (over: boolean) => void) => (event: React.DragEvent) => {
-  if (carrying.carried === null) return;
+const takesTheDrop = (carrying: Carrying, from: CarriedFrom["strip"], setOver: (over: boolean) => void) => (event: React.DragEvent) => {
+  if (carrying.carried?.from.strip !== from) return;
   event.preventDefault();
   if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
   setOver(true);
 };
+
+function useDropTarget(carrying: Carrying, from: CarriedFrom["strip"], onDrop: () => void) {
+  const [over, setOver] = useState(false);
+  return {
+    over,
+    onDragOver: takesTheDrop(carrying, from, setOver),
+    onDragLeave: () => setOver(false),
+    onDrop: (event: React.DragEvent) => {
+      event.preventDefault();
+      setOver(false);
+      onDrop();
+    },
+  };
+}
 
 type TrackFaderProps = Pick<StripProps, "track" | "heard" | "restVolume" | "playheadTick" | "onTrackSetting">;
 
@@ -77,11 +99,17 @@ function ReverbStrip(reverb: ReverbRowProps) {
   );
 }
 
-function MasterStrip({ volume, setBy, heard, onVolume, onDragStart, onDragEnd }: MasterShownProps) {
+type MasterStripProps = MasterShownProps & { plugins: PluginsView; effects: MasterEffects; carrying: Carrying };
+
+function MasterStrip({ volume, setBy, heard, onVolume, onDragStart, onDragEnd, plugins, effects, carrying }: MasterStripProps) {
+  const { over, ...dropTarget } = useDropTarget(carrying, "master", carrying.onDropOnMaster);
   return (
-    <div className="mix-strip is-bus is-master" role="group" aria-label="Master strip">
+    <div className={over ? "mix-strip is-bus is-master is-drop-target" : "mix-strip is-bus is-master"} role="group" aria-label="Master strip" {...dropTarget}>
       <StripLayout
-        heading=""
+        heading="Effects"
+        effects={
+          <EffectSlots chain={effects.chain} plugins={plugins} actions={effects.actions} dragTitle={ALONG_THE_MASTER} onCarry={(place) => carrying.onCarry({ from: { strip: "master" }, place })} />
+        }
         fader={
           <UprightFader
             name="Master: volume"
@@ -102,7 +130,7 @@ function MasterStrip({ volume, setBy, heard, onVolume, onDragStart, onDragEnd }:
 }
 
 function ChannelStrip({ track, heard, restVolume, playheadTick, plugins, effectActions, sliders, onTrackSetting, onColour, onWrite, carrying }: StripProps) {
-  const [over, setOver] = useState(false);
+  const { over, ...dropTarget } = useDropTarget(carrying, "track", () => carrying.onDropOnTrack(track));
   const menu = useMenuOpener(false, ".mix-strip-name");
   return (
     <div
@@ -112,17 +140,11 @@ function ChannelStrip({ track, heard, restVolume, playheadTick, plugins, effectA
       style={trackColourStyle(track.colour)}
       onContextMenu={menu.openAtPointer}
       onKeyDown={menu.openFromKeys}
-      onDragOver={takesTheDrop(carrying, setOver)}
-      onDragLeave={() => setOver(false)}
-      onDrop={(event) => {
-        event.preventDefault();
-        setOver(false);
-        carrying.onDrop(track);
-      }}
+      {...dropTarget}
     >
       <StripLayout
         heading="Effects"
-        effects={<EffectSlots chain={trackChainOf(track, plugins)} plugins={plugins} actions={chainActionsOf(track, effectActions)} onCarry={(place) => carrying.onCarry({ from: track, place })} />}
+        effects={<EffectSlots chain={trackChainOf(track, plugins)} plugins={plugins} actions={chainActionsOf(track, effectActions)} dragTitle={ONTO_ANOTHER_TRACK} onCarry={(place) => carrying.onCarry({ from: { strip: "track", track }, place })} />}
         sends={<SendSlider track={track} playheadTick={playheadTick} sliders={sliders} />}
         pan={<PanControl track={track} playheadTick={playheadTick} sliders={sliders} />}
         fader={<TrackFader track={track} heard={heard} restVolume={restVolume} playheadTick={playheadTick} onTrackSetting={onTrackSetting} />}
@@ -144,27 +166,31 @@ function ChannelStrip({ track, heard, restVolume, playheadTick, plugins, effectA
   );
 }
 
-function useCarrying(onMoveEffect: EffectActions["onMoveEffect"]): Carrying {
+function useCarrying(onMoveEffect: EffectActions["onMoveEffect"], onMoveMasterEffect: MasterEffects["onMoveLast"]): Carrying {
   const [carried, setCarried] = useState<Carried | null>(null);
   return {
     carried,
     onCarry: setCarried,
-    onDrop(onto) {
-      if (carried !== null) onMoveEffect(carried.from, carried.place, onto);
+    onDropOnTrack(onto) {
+      if (carried?.from.strip === "track") onMoveEffect(carried.from.track, carried.place, onto);
+      setCarried(null);
+    },
+    onDropOnMaster() {
+      if (carried?.from.strip === "master") onMoveMasterEffect(carried.place);
       setCarried(null);
     },
   };
 }
 
-export function MixView({ tracks, levels, masterLevel, master, reverb, ...strip }: MixViewProps) {
-  const carrying = useCarrying(strip.effectActions.onMoveEffect);
+export function MixView({ tracks, levels, masterLevel, master, masterEffects, reverb, ...strip }: MixViewProps) {
+  const carrying = useCarrying(strip.effectActions.onMoveEffect, masterEffects.onMoveLast);
   return (
     <section className="mixer" aria-label="Mixer" onDragEnd={() => carrying.onCarry(null)}>
       {tracks.map((track) => (
         <ChannelStrip key={track.id} track={track} heard={levels.find((level) => level.track === track.id)} carrying={carrying} {...strip} />
       ))}
       <ReverbStrip {...reverb} />
-      <MasterStrip {...master} heard={masterLevel} />
+      <MasterStrip {...master} heard={masterLevel} plugins={strip.plugins} effects={masterEffects} carrying={carrying} />
     </section>
   );
 }

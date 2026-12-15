@@ -18,6 +18,12 @@ export interface ChainActions {
   onSwitch(place: number, on: boolean): void;
 }
 
+export interface MasterEffects {
+  chain: EffectChain;
+  actions: ChainActions;
+  onMoveLast(place: number): void;
+}
+
 export const chainActionsOf = (track: TrackView, effectActions: EffectActions): ChainActions => ({
   onEffect: (choice) => effectActions.onEffect(track, choice),
   onOpen: (place) => effectActions.onOpenEffect(track.id, place),

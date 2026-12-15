@@ -411,7 +411,7 @@ fn played_on(track: TrackId, take: &[RecordedNote]) -> Vec<Note> {
 mod tests {
     use saw_core::{Command, Cycling, Key, KeyChange, Pad, Project, ProjectSettings, RecordInput, Sound, TimeSignature, TrackKind, TrackSetting};
     use saw_engine::{
-        AudioProcessor, FakeKeyboard, FakeVoice, InputInfo, Moment, OutputTimestamp, PreparedBlock, Sequence, create_engine,
+        AudioProcessor, FakeKeyboard, Moment, OutputTimestamp, Sequence, create_engine,
     };
 
     use super::*;
@@ -420,6 +420,7 @@ mod tests {
     use crate::dictation::{Dictation, DictationAnswer};
     use crate::humming::Voice;
     use crate::testing::app_state_on;
+    use crate::testing::synthetic_hits::{A_HIT, MIC_RATE, SUNG, TemporaryFolder, burst, mic_hearing, silence, sine, thump, tick};
 
     const SAMPLE_RATE: u32 = 48_000;
     const STEREO: usize = 2;
@@ -440,10 +441,6 @@ mod tests {
     const SYNTH: TrackKind = TrackKind::Instrument(Sound::Synth);
     const DRUMS: TrackKind = TrackKind::Instrument(Sound::DrumKit);
     const KIT: usize = 2;
-    const MIC_RATE: u32 = 16_000;
-    const MIC_BLOCK: usize = 160;
-    const MIC: &str = "Test Mic";
-    const SUNG: f32 = 0.5;
     const C4_HZ: f32 = 261.63;
     const E4_HZ: f32 = 329.63;
     const G4_HZ: f32 = 392.0;
@@ -458,8 +455,6 @@ mod tests {
     const LEAD_IN: u64 = BEAT / 5;
     const BLOCK_TICKS: u64 = BLOCK_FRAMES as u64 / FRAMES_A_TICK;
     const CLOCK_STARTS: Moment = Moment::from_nanos(5_000_000_000);
-    const THUMP_HZ: f32 = 60.0;
-    const A_HIT: f32 = 0.2;
     const AN_EIGHTH_OF_SECONDS: f32 = 0.25;
     const BEFORE_THE_FIRST_HIT: f32 = 0.1;
 
@@ -484,24 +479,6 @@ mod tests {
             loudest = block.iter().fold(loudest, |loudest, sample| loudest.max(sample.abs()));
         }
         loudest
-    }
-
-    fn mic_hearing(samples: &[f32], from: Moment) -> FakeVoice {
-        let blocks = samples
-            .chunks(MIC_BLOCK)
-            .enumerate()
-            .map(|(index, chunk)| PreparedBlock { interleaved: chunk.to_vec(), at: from.after_samples((index * MIC_BLOCK) as u64, MIC_RATE) })
-            .collect();
-        FakeVoice { info: InputInfo { device_name: MIC.to_string(), sample_rate: MIC_RATE, channels: 1 }, capacity: samples.len().max(1), blocks }
-    }
-
-    fn sine(hz: f32, seconds: f32) -> Vec<f32> {
-        let count = (seconds * MIC_RATE as f32) as usize;
-        (0..count).map(|n| SUNG * (std::f32::consts::TAU * hz * n as f32 / MIC_RATE as f32).sin()).collect()
-    }
-
-    fn silence(seconds: f32) -> Vec<f32> {
-        vec![0.0; (seconds * MIC_RATE as f32) as usize]
     }
 
     fn c_e_g_a_beat_each() -> Vec<f32> {
@@ -1504,33 +1481,6 @@ mod tests {
         assert_eq!(pitches_on(&recording, 0), vec![C4, E4, G4]);
     }
 
-    fn noise(seconds: f32, seed: u32) -> Vec<f32> {
-        let count = (seconds * MIC_RATE as f32) as usize;
-        (0..count)
-            .scan(seed, |state, _| {
-                *state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                Some((*state >> 8) as f32 / (1u32 << 23) as f32 - 1.0)
-            })
-            .collect()
-    }
-
-    fn dying_away(samples: Vec<f32>, loudness: f32, seconds: f32) -> Vec<f32> {
-        samples.into_iter().enumerate().map(|(n, sample)| loudness * sample * (-(n as f32) / MIC_RATE as f32 / seconds).exp()).collect()
-    }
-
-    fn thump(loudness: f32) -> Vec<f32> {
-        dying_away(sine(THUMP_HZ, A_HIT), loudness, 0.06)
-    }
-
-    fn burst(loudness: f32) -> Vec<f32> {
-        dying_away(noise(A_HIT, 7), loudness, 0.04)
-    }
-
-    fn tick(loudness: f32) -> Vec<f32> {
-        let noise = noise(A_HIT + 1.0 / MIC_RATE as f32, 11);
-        dying_away(noise.windows(2).map(|pair| pair[1] - pair[0]).collect(), loudness, 0.015)
-    }
-
     fn on_eighths(hits: &[Vec<f32>]) -> Vec<f32> {
         let gap = silence(AN_EIGHTH_OF_SECONDS - A_HIT);
         let each: Vec<Vec<f32>> = hits.iter().flat_map(|hit| [hit.clone(), gap.clone()]).collect();
@@ -1542,14 +1492,6 @@ mod tests {
         let heard = saw_engine::hits(&alone, MIC_RATE);
         assert_eq!(heard.len(), 1, "{heard:?}");
         heard[0].sound
-    }
-
-    struct TemporaryFolder(std::path::PathBuf);
-
-    impl Drop for TemporaryFolder {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
     }
 
     fn saw_folder_taught(name: &str, taught: &[(Pad, Vec<f32>)]) -> TemporaryFolder {

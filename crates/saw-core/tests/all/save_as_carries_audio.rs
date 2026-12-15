@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use common::{BAR, four_four_bars_long};
 use saw_core::disk;
 use saw_core::storage;
-use saw_core::{AudioSource, Clip, ClipId, Project, TrackKind};
+use saw_core::{AudioSource, Clip, ClipId, Note, Project, TrackKind};
 
 const TAKE: &str = "audio/take 1.wav";
 const SECOND_TAKE: &str = "audio/more/take 2.wav";
@@ -92,6 +92,27 @@ fn a_copy_that_fails_leaves_no_project_file_in_the_new_folder() {
 
     assert!(refused.to_string().starts_with(&format!("it could not be written: the audio file {SECOND_TAKE} could not be copied: ")), "{refused}");
     assert!(!new.join(storage::PROJECT_FILE).exists());
+}
+
+fn too_large_to_save(mut project: Project) -> Project {
+    let synth = project.add_track("Synth");
+    let hidden_past_its_end = (0..600_000).map(|_| Note::new(60, BAR, 1, 100)).collect();
+    let clip = project.add_clip(Clip::midi(BAR, hidden_past_its_end));
+    project.place_clip(synth, clip, 0);
+    project
+}
+
+#[test]
+fn a_project_too_large_to_save_is_refused_before_any_audio_is_copied_into_the_new_folder() {
+    let scratch = scratch("too-large");
+    let (old, new) = (scratch.join("Song.saw"), scratch.join("Song copy.saw"));
+    let takes = two_takes_in_two_folders();
+    saved_with_its_audio(&old, &takes.project, &[TAKE, SECOND_TAKE]);
+
+    let refused = disk::save_carrying_audio(Some(&old), &new, &too_large_to_save(takes.project)).unwrap_err();
+
+    assert_eq!(refused.to_string(), "it could not be written: the project file is larger than the 64 MiB SAW reads");
+    assert!(!new.exists());
 }
 
 #[test]

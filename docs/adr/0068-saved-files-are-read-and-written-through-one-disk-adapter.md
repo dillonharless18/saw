@@ -21,8 +21,10 @@ format code to reach the disk (architecture review, 2026-12-07, finding 2).
   it, containment in the project folder, writing beside the file then
   renaming it into place with both flushed, removing what a failed write left,
   finding and carrying audio files, and the last-project marker. The shell and
-  the engine reach the disk only through it. Export still writes through the
-  same atomic-write code in `disk`.
+  the engine reach project, chat, audio and taught-sounds files only through
+  it. Export still writes through `disk`'s atomic-write code from `export.rs`,
+  and other files (the engine's taught-sound clips, preferences, recordings)
+  are still written where they are made.
 - **Errors and formats are unchanged.** One order changed: Save As now refuses
   a project too large to save before it copies any audio into the new folder,
   rather than after, with the same message.

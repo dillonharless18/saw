@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use saw_core::disk::{taught_sounds_file_in, write_taught_sounds_file};
-use saw_core::storage::{StorageError, TAUGHT_SOUNDS_FILE, TaughtSoundsRead, taught_sounds_from_text, taught_sounds_read_from_text, taught_sounds_text};
+use saw_core::storage::{StorageError, TAUGHT_SOUNDS_FILE, TaughtSoundsRead, taught_sounds_from_text, taught_sounds_read_from_text, taught_sounds_text, taught_sounds_text_to_keep};
 use saw_core::{Example, HeardAt, HitSound, Pad, TaughtSound, TaughtSoundId, TaughtSounds};
 
 fn hit(brightness: f32, decay: f32) -> HitSound {
@@ -122,6 +122,7 @@ fn a_sound_with_a_number_that_is_not_a_number_is_not_written_and_a_file_holding_
     let refused = write_taught_sounds_file(&folder, &taught).unwrap_err();
 
     assert!(matches!(refused, StorageError::NotWritten(_)), "{refused:?}");
+    assert_eq!(taught_sounds_text_to_keep(&taught), Err(refused));
     assert!(!folder.join(TAUGHT_SOUNDS_FILE).exists());
     assert_eq!(taught_sounds_file_in(&folder), Ok(TaughtSounds::default()));
     let sound = TaughtSound { id: TaughtSoundId(0), pad: Pad::Kick, colour: 0, name: None, examples: vec![hit(f32::INFINITY, 0.2).into()] };

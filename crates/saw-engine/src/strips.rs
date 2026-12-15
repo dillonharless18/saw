@@ -13,7 +13,6 @@ pub struct StripLevels {
 
 impl StripLevels {
     pub const SILENT: StripLevels = StripLevels { gains: Gains::SILENT, send: NOTHING_SENT, heading: Heading::TO_THE_MASTER };
-    #[cfg(test)]
     pub const UNITY: StripLevels = StripLevels { gains: Gains::UNITY, send: NOTHING_SENT, heading: Heading::TO_THE_MASTER };
 
     pub fn heard(self, signal: Stereo) -> Stereo {

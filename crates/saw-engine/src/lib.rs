@@ -88,6 +88,8 @@ mod the_click_sound;
 mod the_clip_heard;
 #[cfg(test)]
 mod the_strips_meet_on_the_master_bus;
+#[cfg(test)]
+mod the_master_strip_runs_effects;
 
 pub use audio_clips::{AudioWindow, audio_files, audio_missing, audio_regions, audio_window, grouped_by_file};
 pub use beatbox::{Hit, HitSound, hits};
@@ -988,6 +990,15 @@ impl EngineHandle {
         self.send(Command::SwitchEffect(Strip::Bus(bus.0), place, on));
     }
 
+    pub fn put_switched_effects_on_master(&mut self, effects: Vec<Box<dyn Effect>>, on: &[bool]) {
+        let chain = (!effects.is_empty()).then(|| EffectChain::for_strip(Strip::Master, effects, on, self.sample_rate));
+        self.send(chain.map_or(Command::TakeEffectsOff(Strip::Master), Command::PutEffects));
+    }
+
+    pub fn switch_master_effect(&mut self, place: usize, on: bool) {
+        self.send(Command::SwitchEffect(Strip::Master, place, on));
+    }
+
     pub fn play_built_in(&mut self, track: TrackId) {
         self.send(Command::PlayBuiltIn(track.0));
     }
@@ -1138,6 +1149,7 @@ impl AudioProcessor {
             for at in 0..run {
                 self.met_on_the_master[at] = self.met_on_the_master(at);
             }
+            self.through_the_master_effects(run);
             for (at, frame) in frames.by_ref().take(run).enumerate() {
                 write(frame, self.past_the_master_fader(at));
             }
@@ -1161,6 +1173,17 @@ impl AudioProcessor {
         let bus_chains = self.chains.iter().filter(|chain| chain.bus().is_some());
         let (mixed, sent) = bus_chains.fold((frame.mixed, frame.sent), |(mixed, sent), chain| (mixed + chain.heard(at), sent + chain.sent(at) + chain.passed_on(at)));
         mixed + self.next_reverb_return(sent) + frame.beside_the_strips
+    }
+
+    fn through_the_master_effects(&mut self, run: usize) {
+        let Some(chain) = self.chains.iter_mut().find(|chain| chain.strip() == Strip::Master) else { return };
+        for (at, met) in self.met_on_the_master[..run].iter().enumerate() {
+            chain.take(at, *met, StripLevels::UNITY);
+        }
+        chain.work(run);
+        for (at, met) in self.met_on_the_master[..run].iter_mut().enumerate() {
+            *met = chain.heard(at);
+        }
     }
 
     fn past_the_master_fader(&mut self, at: usize) -> Stereo {
@@ -1653,7 +1676,7 @@ impl AudioProcessor {
         self.let_it_leave(old);
         match strip {
             Strip::Track(track) if led => self.after_the_lead_changes_on(track),
-            Strip::Track(_) => {}
+            Strip::Track(_) | Strip::Master => {}
             Strip::Bus(_) => self.lead_each_track_through_its_bus(),
         }
     }
@@ -1675,6 +1698,7 @@ impl AudioProcessor {
                 }
             }
             Strip::Bus(_) => self.lead_each_track_through_its_bus(),
+            Strip::Master => {}
         }
     }
 

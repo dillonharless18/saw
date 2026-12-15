@@ -19,6 +19,7 @@ pub struct WorkedAhead<'a> {
 pub enum Strip {
     Track(u32),
     Bus(u32),
+    Master,
 }
 
 const NO_LEAD: u64 = 0;
@@ -111,14 +112,14 @@ impl EffectChain {
     pub fn track(&self) -> Option<u32> {
         match self.strip {
             Strip::Track(track) => Some(track),
-            Strip::Bus(_) => None,
+            Strip::Bus(_) | Strip::Master => None,
         }
     }
 
     pub fn bus(&self) -> Option<u32> {
         match self.strip {
             Strip::Bus(bus) => Some(bus),
-            Strip::Track(_) => None,
+            Strip::Track(_) | Strip::Master => None,
         }
     }
 
@@ -368,6 +369,15 @@ mod tests {
         assert_eq!((chain.track(), chain.bus(), chain.latency()), (None, Some(TRACK), 10));
         assert!(!chain.works_ahead_of(TRACK));
         assert!(chain.worked_ahead_of(0, Cycle::OFF).is_none());
+    }
+
+    #[test]
+    fn the_master_chain_belongs_to_no_track_or_bus_and_never_works_ahead() {
+        let mut chain = EffectChain::for_strip(Strip::Master, vec![Box::new(HeardLater::by(10))], &[], SAMPLE_RATE);
+        chain.leads_also_by(0);
+        assert_eq!((chain.track(), chain.bus(), chain.latency()), (None, None, 10));
+        assert!(!chain.works_ahead_of(TRACK));
+        assert!(chain.worked_ahead_of(0, Cycle::OFF).is_none() && chain.sources_heard().is_none());
     }
 
     #[test]

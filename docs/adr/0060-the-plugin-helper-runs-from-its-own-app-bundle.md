@@ -63,11 +63,10 @@ ticket 122 measured 6,057 flips in 960 bare helpers and none in 960 bundled).
 - With no identity, the helper app is signed ad hoc with the same
   entitlements and no hardened runtime, so they have no effect and nothing
   changes for dev, tests or local builds.
-- Tauri copies `bundle.macOS.files` unsigned, so `MacOS/saw-mcp-helper` kept
-  only the linker's ad hoc signature, which notarization refuses. With an
-  identity set, the script signs it in `target/release` the same way, with
-  no entitlements; with none, it is left as the linker made it.
+- Tauri copies every program of the `saw` package into `Contents/MacOS` and
+  signs each like SAW itself, with the hardened runtime and
+  `src-tauri/Entitlements.plist`, so `saw-mcp-helper` needs nothing from the
+  script. Tauri passes no `--timestamp` for those and relies on codesign's
+  default for Developer ID signatures.
 - The script runs before Tauri signs SAW, and Tauri signs the app without
-  `--deep`, so SAW's signature seals both helpers as signed. Tauri passes no
-  `--timestamp` for SAW itself and relies on codesign's default for
-  Developer ID signatures.
+  `--deep`, so the helper app keeps its own signature and SAW's seals it.

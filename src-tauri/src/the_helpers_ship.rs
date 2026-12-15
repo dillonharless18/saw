@@ -155,7 +155,6 @@ fn before_tauri_bundles_the_app_the_plugin_helper_is_made_into_its_own_app() {
 }
 
 struct Bundled {
-    release: PathBuf,
     bundle: PathBuf,
     codesign: Vec<String>,
 }
@@ -165,7 +164,6 @@ fn bundled_for_release(name: &str, signing_identity: Option<&str>) -> Bundled {
     let release = folder.join("release");
     std::fs::create_dir_all(release.join(HELPER_BUNDLE).join("left from the last build")).unwrap();
     std::fs::write(release.join(HELPER_PROGRAM), "the release helper").unwrap();
-    std::fs::write(release.join(saw_channel::HELPER), "the release mcp helper").unwrap();
     let codesign = stand_in_logging(&folder, "codesign", LOG_EACH_ARGUMENT_APART);
     let mut bundler = Command::new(package_folder().join(BUNDLER));
     bundler.arg(&release).env("PATH", with_stand_ins_first(&folder)).env_remove("APPLE_SIGNING_IDENTITY");
@@ -173,7 +171,7 @@ fn bundled_for_release(name: &str, signing_identity: Option<&str>) -> Bundled {
         bundler.env("APPLE_SIGNING_IDENTITY", identity);
     }
     assert!(bundler.status().unwrap().success());
-    Bundled { bundle: release.join(HELPER_BUNDLE), release, codesign: lines_of(&codesign) }
+    Bundled { bundle: release.join(HELPER_BUNDLE), codesign: lines_of(&codesign) }
 }
 
 #[test]
@@ -197,17 +195,12 @@ fn with_no_signing_identity_the_helper_app_is_signed_ad_hoc_with_its_entitlement
 }
 
 #[test]
-fn with_a_signing_identity_both_helpers_are_signed_for_notarization() {
-    let Bundled { release, bundle, codesign } = bundled_for_release("identity", Some(A_SIGNING_IDENTITY));
-    let (entitlements, bundle, mcp_helper) =
-        (helper_entitlements().display().to_string(), bundle.display().to_string(), release.join(saw_channel::HELPER).display().to_string());
-    let for_notarization = ["--force", "--sign", A_SIGNING_IDENTITY, "--options", "runtime", "--timestamp"];
+fn with_a_signing_identity_the_helper_app_is_signed_for_notarization_with_its_entitlements() {
+    let Bundled { bundle, codesign } = bundled_for_release("identity", Some(A_SIGNING_IDENTITY));
+    let (entitlements, bundle) = (helper_entitlements().display().to_string(), bundle.display().to_string());
     assert_eq!(
         codesign,
-        [
-            called_with(&[&for_notarization[..], &["--entitlements", &entitlements, &bundle]].concat()),
-            called_with(&[&for_notarization[..], &[mcp_helper.as_str()]].concat()),
-        ]
+        [called_with(&["--force", "--sign", A_SIGNING_IDENTITY, "--options", "runtime", "--timestamp", "--entitlements", &entitlements, &bundle])]
     );
 }
 

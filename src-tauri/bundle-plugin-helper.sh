@@ -18,6 +18,3 @@ mkdir -p "$bundle/Contents/MacOS"
 cp "$release/saw-plugin-helper" "$bundle/Contents/MacOS/saw-plugin-helper"
 cp "$here/helper/Info.plist" "$bundle/Contents/Info.plist"
 sign --entitlements "$here/helper/Entitlements.plist" "$bundle"
-if [ -n "$identity" ]; then
-  sign "$release/saw-mcp-helper"
-fi

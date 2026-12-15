@@ -132,15 +132,17 @@ function exchangeEndedBy(next: EndingTurn, history: readonly ModelMessage[], mes
 
 const outcomeOf = (result: ToolResult): ToolOutcome => (result.isError ? "refused" : "done");
 
-const notRun = (call: ToolCall): ToolResult => ({ callId: call.id, content: NOT_RUN, isError: true });
+const refused = (call: ToolCall, words: string): ToolResult => ({ callId: call.id, content: words, isError: true });
+
+const notRun = (call: ToolCall): ToolResult => refused(call, NOT_RUN);
 
 async function runTool(tools: Tool[], call: ToolCall, signal?: AbortSignal): Promise<ToolResult> {
   const tool = tools.find((t) => t.spec.name === call.name);
-  if (!tool) return { callId: call.id, content: `Unknown tool: ${call.name}`, isError: true };
+  if (!tool) return refused(call, `Unknown tool: ${call.name}`);
   try {
     return { callId: call.id, content: await tool.run(call.input, signal), isError: false };
   } catch (error) {
-    return { callId: call.id, content: messageOf(error), isError: true };
+    return refused(call, messageOf(error));
   }
 }
 

@@ -48,7 +48,7 @@ fn played(project: &Project, effects: Option<(TrackId, Vec<Box<dyn Effect>>)>) -
 }
 
 fn rendered_through(project: &Project, track: TrackId, effects: &[ScaledAndRaised]) -> Render {
-    render_to_the_end_through(project, &[], PlayingThrough { instruments: Vec::new(), effects: vec![(track, chain(effects))] })
+    render_to_the_end_through(project, &[], PlayingThrough { instruments: Vec::new(), effects: vec![(track, chain(effects))], bus_effects: Vec::new() })
 }
 
 fn halved(frames: &[Stereo]) -> Vec<Stereo> {

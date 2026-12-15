@@ -3,7 +3,7 @@ use std::convert::Infallible;
 use saw_core::{Project, TrackId};
 
 use crate::wav::rounds_to_zero_in_24_bits;
-use crate::{AudioProcessor, AudioRegion, Effect, EngineHandle, Instrument, Sequence, Stereo, create_engine, end_frame_of};
+use crate::{AudioProcessor, AudioRegion, BusId, Effect, EngineHandle, Instrument, Sequence, Stereo, create_engine, end_frame_of};
 
 const OFFLINE_BLOCK_FRAMES: usize = 256;
 const MONO: usize = 1;
@@ -16,11 +16,12 @@ const RING_OUT_CAP: usize = RING_OUT_CAP_SECONDS * RENDER_SAMPLE_RATE as usize;
 pub struct PlayingThrough {
     pub instruments: Vec<(TrackId, Box<dyn Instrument>)>,
     pub effects: Vec<(TrackId, Vec<Box<dyn Effect>>)>,
+    pub bus_effects: Vec<(BusId, Vec<Box<dyn Effect>>)>,
 }
 
 impl PlayingThrough {
     pub fn instruments(instruments: Vec<(TrackId, Box<dyn Instrument>)>) -> PlayingThrough {
-        PlayingThrough { instruments, effects: Vec::new() }
+        PlayingThrough { instruments, ..PlayingThrough::default() }
     }
 
     fn handed_to(self, handle: &mut EngineHandle) {
@@ -29,6 +30,9 @@ impl PlayingThrough {
         }
         for (track, effects) in self.effects {
             handle.put_effects_on(track, effects);
+        }
+        for (bus, effects) in self.bus_effects {
+            handle.put_switched_effects_on_bus(bus, effects, &[]);
         }
     }
 }
@@ -66,6 +70,7 @@ fn rendered(sequence: Sequence, through: PlayingThrough) -> Render {
 
 fn playing_to_the_end(sequence: Sequence, through: PlayingThrough) -> (AudioProcessor, usize) {
     let (mut handle, mut processor) = create_engine(RENDER_SAMPLE_RATE);
+    handle.routed_as(&sequence);
     through.handed_to(&mut handle);
     processor.apply_pending_commands();
     let end = sequence.cycle.end() as usize;

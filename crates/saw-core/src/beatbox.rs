@@ -1,6 +1,6 @@
 use crate::Pad;
 
-const LOWEST_HZ: f32 = 20.0;
+const LOWEST_BRIGHTNESS_HZ: f32 = 20.0;
 const SHORTEST_DECAY_SECONDS: f32 = 0.002;
 const SHARE_WEIGHT: f32 = 4.0;
 const SAME_SOUND_WITHIN: f32 = 1.6;
@@ -36,7 +36,7 @@ impl HitSound {
 
     fn as_point(&self) -> [f32; 5] {
         [
-            self.brightness.max(LOWEST_HZ).log2(),
+            self.brightness.max(LOWEST_BRIGHTNESS_HZ).log2(),
             SHARE_WEIGHT * self.low_share,
             SHARE_WEIGHT * self.high_share,
             SHARE_WEIGHT * self.noisiness,
@@ -116,6 +116,7 @@ pub struct TaughtSound {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TaughtSounds {
     sounds: Vec<TaughtSound>,
+    next_id: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -135,23 +136,28 @@ impl TaughtSounds {
         &self.sounds
     }
 
-    pub fn taught(&self, pad: Pad, examples: Vec<HitSound>) -> (TaughtSounds, TaughtSoundId) {
-        let id = TaughtSoundId(self.sounds.iter().map(|sound| sound.id.0 + 1).max().unwrap_or(0));
-        let mut sounds = self.sounds.clone();
-        sounds.push(TaughtSound { id, pad, examples });
-        (TaughtSounds { sounds }, id)
+    pub fn taught(&self, pad: Pad, examples: Vec<HitSound>) -> Option<(TaughtSounds, TaughtSoundId)> {
+        if examples.is_empty() {
+            return None;
+        }
+        let id = TaughtSoundId(self.next_id);
+        let sounds = [self.sounds.clone(), vec![TaughtSound { id, pad, examples }]].concat();
+        Some((TaughtSounds { sounds, next_id: self.next_id + 1 }, id))
     }
 
-    pub fn sharpened(&self, id: TaughtSoundId, more: Vec<HitSound>) -> TaughtSounds {
+    pub fn sharpened(&self, id: TaughtSoundId, more: Vec<HitSound>) -> Option<TaughtSounds> {
         self.changed(id, |sound| TaughtSound { examples: [sound.examples.clone(), more.clone()].concat(), ..sound })
     }
 
-    pub fn put_on(&self, id: TaughtSoundId, pad: Pad) -> TaughtSounds {
+    pub fn put_on(&self, id: TaughtSoundId, pad: Pad) -> Option<TaughtSounds> {
         self.changed(id, |sound| TaughtSound { pad, ..sound })
     }
 
-    pub fn without(&self, id: TaughtSoundId) -> TaughtSounds {
-        TaughtSounds { sounds: self.sounds.iter().filter(|sound| sound.id != id).cloned().collect() }
+    pub fn without(&self, id: TaughtSoundId) -> Option<TaughtSounds> {
+        self.holds(id).then(|| TaughtSounds {
+            sounds: self.sounds.iter().filter(|sound| sound.id != id).cloned().collect(),
+            next_id: self.next_id,
+        })
     }
 
     pub fn matched(&self, hit: &HitSound) -> Matched {
@@ -161,10 +167,20 @@ impl TaughtSounds {
         Matched { pad, clear: apart <= SAME_SOUND_WITHIN }
     }
 
-    fn changed(&self, id: TaughtSoundId, change: impl Fn(TaughtSound) -> TaughtSound) -> TaughtSounds {
-        let sounds =
-            self.sounds.iter().cloned().map(|sound| if sound.id == id { change(sound) } else { sound }).collect();
-        TaughtSounds { sounds }
+    fn holds(&self, id: TaughtSoundId) -> bool {
+        self.sounds.iter().any(|sound| sound.id == id)
+    }
+
+    fn changed(&self, id: TaughtSoundId, change: impl Fn(TaughtSound) -> TaughtSound) -> Option<TaughtSounds> {
+        self.holds(id).then(|| TaughtSounds {
+            sounds: self
+                .sounds
+                .iter()
+                .cloned()
+                .map(|sound| if sound.id == id { change(sound) } else { sound })
+                .collect(),
+            next_id: self.next_id,
+        })
     }
 }
 

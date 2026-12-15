@@ -14,6 +14,14 @@ _Avoid_: Vocal, voice recording, singing take
 One note heard in a hum, with a pitch that need not be a whole semitone and a loudness. It is not yet a note in the project.
 _Avoid_: Detected note, pitch event, hummed note
 
+**Hit**:
+One percussive sound heard in a beatbox, from a voice, hands or a pencil: where it starts, how long and loud it is, and its **hit sound**, five numbers saying what it sounds like (brightness, low share, high share, noisiness, decay). It is not yet a note in the project. The code calls the five numbers `HitSound`.
+_Avoid_: Onset, transient, drum event
+
+**Taught sound**:
+A sound you beatboxed into the teaching screen and put on a drum pad, kept as the hit sounds of its examples; more examples sharpen it, and two may share a pad. A take's hits each go to the pad of the nearest taught sound, and one far from all of them is counted as not clearly matched. Before any is taught, SAW's **starting guesses** (a low boom, a "k", a "ts", a long "tsss") stand in. A **heard sound** is one of the distinct sounds SAW groups a teaching phrase's hits into, before you place it. The code calls them `TaughtSound`, `HeardSound` and `starting_guess`.
+_Avoid_: Mapping (for one sound), drum sample
+
 ### Playing live
 
 **Key**:

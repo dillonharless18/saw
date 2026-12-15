@@ -84,9 +84,9 @@ fn with_nothing_taught_the_starting_guesses_map_the_kinds_to_kick_snare_closed_a
 #[test]
 fn two_taught_sounds_on_one_pad_both_match_to_that_pad() {
     use Kind::*;
-    let (taught, _) = TaughtSounds::default().taught(Pad::Kick, phrase(&[Boom, Boom]));
-    let (taught, _) = taught.taught(Pad::Snare, phrase(&[Burst, Burst]));
-    let (taught, _) = taught.taught(Pad::Snare, phrase(&[Click, Click]));
+    let (taught, _) = TaughtSounds::default().taught(Pad::Kick, phrase(&[Boom, Boom])).unwrap();
+    let (taught, _) = taught.taught(Pad::Snare, phrase(&[Burst, Burst])).unwrap();
+    let (taught, _) = taught.taught(Pad::Snare, phrase(&[Click, Click])).unwrap();
 
     let take = matched_take(&phrase(&[Boom, Burst, Click, Burst, Click]), &taught);
 
@@ -95,14 +95,14 @@ fn two_taught_sounds_on_one_pad_both_match_to_that_pad() {
 }
 
 #[test]
-fn a_deleted_sound_matches_nothing() {
+fn a_deleted_sound_no_longer_matches_and_its_hits_go_unclear_to_the_nearest_sound() {
     use Kind::*;
-    let (taught, _) = TaughtSounds::default().taught(Pad::Kick, phrase(&[Boom]));
-    let (taught, hat) = taught.taught(Pad::OpenHat, phrase(&[Ts, Ts]));
+    let (taught, _) = TaughtSounds::default().taught(Pad::Kick, phrase(&[Boom])).unwrap();
+    let (taught, hat) = taught.taught(Pad::OpenHat, phrase(&[Ts, Ts])).unwrap();
     let ts = heard(Ts, 1);
     assert_eq!(taught.matched(&ts).pad, Pad::OpenHat);
 
-    let taught = taught.without(hat);
+    let taught = taught.without(hat).unwrap();
 
     assert_eq!(taught.sounds().len(), 1);
     let matched = taught.matched(&ts);
@@ -112,9 +112,9 @@ fn a_deleted_sound_matches_nothing() {
 #[test]
 fn with_every_taught_sound_deleted_the_starting_guesses_map_again() {
     use Kind::*;
-    let (taught, only) = TaughtSounds::default().taught(Pad::Clap, phrase(&[Ts]));
+    let (taught, only) = TaughtSounds::default().taught(Pad::Clap, phrase(&[Ts])).unwrap();
 
-    let taught = taught.without(only);
+    let taught = taught.without(only).unwrap();
 
     assert_eq!(taught.matched(&heard(Ts, 2)).pad, Pad::ClosedHat);
 }
@@ -122,8 +122,8 @@ fn with_every_taught_sound_deleted_the_starting_guesses_map_again() {
 #[test]
 fn a_hit_far_from_every_taught_sound_lands_on_the_nearest_ones_pad_and_is_counted_unclear() {
     use Kind::*;
-    let (taught, _) = TaughtSounds::default().taught(Pad::Kick, phrase(&[Boom, Boom]));
-    let (taught, _) = taught.taught(Pad::ClosedHat, phrase(&[Ts, Ts]));
+    let (taught, _) = TaughtSounds::default().taught(Pad::Kick, phrase(&[Boom, Boom])).unwrap();
+    let (taught, _) = taught.taught(Pad::ClosedHat, phrase(&[Ts, Ts])).unwrap();
 
     let take = matched_take(&phrase(&[Boom, Ts, Slap, Ts]), &taught);
 
@@ -137,11 +137,11 @@ fn a_hit_far_from_every_taught_sound_lands_on_the_nearest_ones_pad_and_is_counte
 fn more_examples_of_a_taught_sound_sharpen_it() {
     use Kind::*;
     let odd_burst = HitSound { brightness: 1_500.0, noisiness: 0.1, decay: 0.25, ..heard(Burst, 0) };
-    let (taught, snare) = TaughtSounds::default().taught(Pad::Snare, vec![odd_burst]);
+    let (taught, snare) = TaughtSounds::default().taught(Pad::Snare, vec![odd_burst]).unwrap();
     let burst = heard(Burst, 1);
     assert_eq!((taught.matched(&burst).pad, taught.matched(&burst).clear), (Pad::Snare, false));
 
-    let taught = taught.sharpened(snare, phrase(&[Burst, Burst, Burst, Burst]));
+    let taught = taught.sharpened(snare, phrase(&[Burst, Burst, Burst, Burst])).unwrap();
 
     assert_eq!(taught.sounds()[0].examples.len(), 5);
     assert_eq!((taught.matched(&burst).pad, taught.matched(&burst).clear), (Pad::Snare, true));
@@ -150,9 +150,9 @@ fn more_examples_of_a_taught_sound_sharpen_it() {
 #[test]
 fn a_taught_sound_moved_to_another_pad_matches_to_it() {
     use Kind::*;
-    let (taught, ts) = TaughtSounds::default().taught(Pad::ClosedHat, phrase(&[Ts]));
+    let (taught, ts) = TaughtSounds::default().taught(Pad::ClosedHat, phrase(&[Ts])).unwrap();
 
-    let taught = taught.put_on(ts, Pad::Clap);
+    let taught = taught.put_on(ts, Pad::Clap).unwrap();
 
     assert_eq!(taught.matched(&heard(Ts, 3)).pad, Pad::Clap);
 }
@@ -163,7 +163,7 @@ fn a_heard_sound_taught_as_it_was_guessed_matches_its_own_hits() {
     let hits = phrase(&[Boom, Ts, Burst, Ts, Boom, Ts, Burst, Ts]);
     let taught = sounds_heard(&hits).into_iter().fold(TaughtSounds::default(), |taught, sound| {
         let examples = sound.hits.iter().map(|&n| hits[n]).collect();
-        taught.taught(sound.pad, examples).0
+        taught.taught(sound.pad, examples).unwrap().0
     });
 
     let take = matched_take(&hits, &taught);
@@ -173,4 +173,29 @@ fn a_heard_sound_taught_as_it_was_guessed_matches_its_own_hits() {
         [Pad::Kick, Pad::ClosedHat, Pad::Snare, Pad::ClosedHat, Pad::Kick, Pad::ClosedHat, Pad::Snare, Pad::ClosedHat]
     );
     assert_eq!(take.unclear, 0);
+}
+
+#[test]
+fn a_deleted_sounds_id_is_never_given_out_again() {
+    use Kind::*;
+    let (taught, _) = TaughtSounds::default().taught(Pad::Kick, phrase(&[Boom])).unwrap();
+    let (taught, deleted) = taught.taught(Pad::Snare, phrase(&[Burst])).unwrap();
+    let taught = taught.without(deleted).unwrap();
+
+    let (taught, next) = taught.taught(Pad::Clap, phrase(&[Click])).unwrap();
+
+    assert_ne!(next, deleted);
+    assert!(taught.without(deleted).is_none());
+}
+
+#[test]
+fn a_sound_unknown_or_with_nothing_heard_is_refused() {
+    use Kind::*;
+    let (taught, ts) = TaughtSounds::default().taught(Pad::ClosedHat, phrase(&[Ts])).unwrap();
+    let gone = taught.without(ts).unwrap();
+
+    assert!(taught.taught(Pad::Kick, Vec::new()).is_none());
+    assert!(gone.sharpened(ts, phrase(&[Ts])).is_none());
+    assert!(gone.put_on(ts, Pad::Clap).is_none());
+    assert!(gone.without(ts).is_none());
 }

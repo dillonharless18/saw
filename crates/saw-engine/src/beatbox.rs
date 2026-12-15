@@ -298,6 +298,8 @@ fn fft(re: &mut [f32], im: &mut [f32]) {
 
 #[cfg(test)]
 mod tests {
+    use saw_core::{Pad, sounds_heard};
+
     use super::*;
 
     const RATES: [u32; 3] = [16_000, 44_100, 48_000];
@@ -593,7 +595,6 @@ mod tests {
 
     #[test]
     fn the_synthetic_beatbox_kinds_group_into_their_sounds_on_kick_snare_closed_and_open_hat() {
-        use saw_core::{Pad, sounds_heard};
         let pattern = [Kind::Thump, Kind::ShortHiss, Kind::Burst, Kind::ShortHiss];
         for rate in RATES {
             let mut parts: Vec<(Kind, u32)> =
@@ -626,7 +627,7 @@ mod tests {
             let (samples, _) = played(&parts, 0.2, rate);
             let found: Vec<HitSound> = hits(&samples, rate).iter().map(|hit| hit.sound).collect();
 
-            let grouped: Vec<Vec<usize>> = saw_core::sounds_heard(&found).into_iter().map(|sound| sound.hits).collect();
+            let grouped: Vec<Vec<usize>> = sounds_heard(&found).into_iter().map(|sound| sound.hits).collect();
 
             assert_eq!(grouped, [vec![0, 2, 4, 6], vec![1, 3, 5, 7]], "at {rate}");
         }

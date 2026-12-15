@@ -30,16 +30,26 @@ impl MasterLevel {
     pub fn reaching(self, frame: Stereo) -> MasterLevel {
         MasterLevel { left: self.left.max(frame.left.abs()), right: self.right.max(frame.right.abs()) }
     }
+
+    pub fn handed_to(&mut self, meter: &MasterMeter) {
+        meter.publish(*self);
+        *self = MasterLevel::SILENT;
+    }
 }
 
-#[derive(Default)]
 pub struct MasterMeter {
     left: AtomicU32,
     right: AtomicU32,
 }
 
+impl Default for MasterMeter {
+    fn default() -> Self {
+        Self { left: AtomicU32::new(SILENT.to_bits()), right: AtomicU32::new(SILENT.to_bits()) }
+    }
+}
+
 impl MasterMeter {
-    pub fn publish(&self, heard: MasterLevel) {
+    fn publish(&self, heard: MasterLevel) {
         raise(&self.left, heard.left);
         raise(&self.right, heard.right);
     }
@@ -234,8 +244,12 @@ mod tests {
     #[test]
     fn the_master_meter_hands_over_the_loudest_published_since_the_last_take_and_then_silence() {
         let meter = MasterMeter::default();
-        meter.publish(MasterLevel { left: 0.5, right: 0.25 });
-        meter.publish(MasterLevel { left: 0.25, right: 1.5 });
+        let mut first = MasterLevel { left: 0.5, right: 0.25 };
+        first.handed_to(&meter);
+        let mut second = MasterLevel { left: 0.25, right: 1.5 };
+        second.handed_to(&meter);
+
+        assert_eq!((first, second), (MasterLevel::SILENT, MasterLevel::SILENT), "each starts again from silence");
 
         assert_eq!(meter.take(), MasterLevel { left: 0.5, right: 1.5 });
         assert_eq!(meter.take(), MasterLevel::SILENT);

@@ -990,7 +990,7 @@ export interface MasterSideView extends MeterHeard {
   side: MasterSide;
 }
 
-export const MASTER_SILENT: readonly MasterSideView[] = [];
+export const NO_MASTER_SIDES: readonly MasterSideView[] = [];
 
 export type HandStep =
   | { type: "command"; command: EditCommand }

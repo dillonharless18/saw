@@ -23,16 +23,16 @@ impl MasterBus {
 
     pub fn carrying(self, strips: Stereo, beside_the_strips: Stereo, level: f32) -> (MasterBus, Carried) {
         let gain = glided(self.gain, level, self.glide);
-        let met = (strips + beside_the_strips) * gain;
+        let into_the_limiter = (strips + beside_the_strips) * gain;
         let mut limiter = self.limiter;
-        let heard = through(&mut limiter, met).within_full_scale();
-        (MasterBus { gain, limiter, ..self }, Carried { met, heard })
+        let heard = through(&mut limiter, into_the_limiter).within_full_scale();
+        (MasterBus { gain, limiter, ..self }, Carried { into_the_limiter, heard })
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Carried {
-    pub met: Stereo,
+    pub into_the_limiter: Stereo,
     pub heard: Stereo,
 }
 
@@ -63,7 +63,7 @@ mod tests {
     #[test]
     fn at_its_level_as_written_the_bus_carries_the_sum_of_the_strips_exactly_on_each_side() {
         for strips in [SIDES_APART, Stereo::centred(1.0), Stereo { left: -1.0, right: f32::MIN_POSITIVE }, Stereo::SILENCE] {
-            assert_eq!(fresh().carrying(strips, Stereo::SILENCE, MasterBus::LEVEL_AS_WRITTEN), (fresh(), Carried { met: strips, heard: strips }));
+            assert_eq!(fresh().carrying(strips, Stereo::SILENCE, MasterBus::LEVEL_AS_WRITTEN), (fresh(), Carried { into_the_limiter: strips, heard: strips }));
         }
     }
 
@@ -119,7 +119,7 @@ mod tests {
     #[test]
     fn what_meets_the_limiter_is_the_mix_after_the_master_gain_past_full_scale_or_not() {
         let (_, out) = settled_at(HALF).carrying(Stereo::centred(3.5), Stereo::centred(0.5), HALF);
-        assert_eq!(out.met, Stereo::centred(2.0));
+        assert_eq!(out.into_the_limiter, Stereo::centred(2.0));
         assert_eq!(out.heard, Stereo::centred(1.0));
     }
 

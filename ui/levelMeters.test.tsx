@@ -39,5 +39,9 @@ describe("the levels the engine reports", () => {
     await act(async () => bridge.emitMasterLevel([{ side: "right", level: 0.5, clipped: false }]));
     expect([reading("Master left"), reading("Master right")]).toEqual(["silent", "-6 dB"]);
     expect(screen.getByRole("meter", { name: "Master right: level" }).closest("[aria-label='Master']")).not.toBeNull();
+
+    await act(async () => bridge.emitMasterLevel([{ side: "left", level: 1, clipped: true }]));
+    expect([reading("Master left"), reading("Master right")]).toEqual(["clipping", "silent"]);
+    expect(screen.getByRole("meter", { name: "Master left: level" }).classList.contains("is-clipped")).toBe(true);
   });
 });

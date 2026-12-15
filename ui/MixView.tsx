@@ -4,7 +4,7 @@ import { followed } from "./automation";
 import type { LevelView, MasterSideView, PluginsView, Tick, TrackSetting, TrackView } from "./bridge";
 import { EffectSlots } from "./EffectSlots";
 import { LevelMeter, MasterMeter } from "./LevelMeter";
-import { MASTER_AT_REST, masterTitle, type MasterRowProps } from "./MasterRow";
+import { MASTER_AT_REST, masterTitle, type MasterRowProps, type MasterShownProps } from "./MasterRow";
 import { ReverbSliders, type ReverbRowProps } from "./ReverbRow";
 import { StripLayout } from "./StripLayout";
 import type { EffectActions } from "./TrackEffects";
@@ -73,7 +73,7 @@ function ReverbStrip(reverb: ReverbRowProps) {
   );
 }
 
-function MasterStrip({ volume, setBy, heard, onVolume, onDragStart, onDragEnd }: MasterRowProps & { heard: readonly MasterSideView[] }) {
+function MasterStrip({ volume, setBy, heard, onVolume, onDragStart, onDragEnd }: MasterShownProps) {
   return (
     <div className="mix-strip is-bus is-master" role="group" aria-label="Master strip">
       <StripLayout

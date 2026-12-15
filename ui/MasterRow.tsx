@@ -13,10 +13,12 @@ export interface MasterRowProps {
   onDragEnd(): void;
 }
 
+export type MasterShownProps = MasterRowProps & { heard: readonly MasterSideView[] };
+
 export const masterTitle = () =>
   "The master volume turns everything you hear down: all the way up is as written. Option-click to put it back there.";
 
-export function MasterRow({ volume, setBy, heard, onVolume, onDragStart, onDragEnd }: MasterRowProps & { heard: readonly MasterSideView[] }) {
+export function MasterRow({ volume, setBy, heard, onVolume, onDragStart, onDragEnd }: MasterShownProps) {
   return (
     <div className="bus-row" role="group" aria-label="Master">
       <span className="bus-name">Master</span>

@@ -154,7 +154,7 @@ import {
   type LevelView,
   NO_LEVELS,
   type MasterSideView,
-  MASTER_SILENT,
+  NO_MASTER_SIDES,
   type Bridge,
   type ClipId,
   isAudioTrack,
@@ -394,7 +394,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
   const chat = useRef<ChatHandle>(null);
   const [transport, setTransport] = useState<TransportView>(STOPPED);
   const [levels, setLevels] = useState<readonly LevelView[]>(NO_LEVELS);
-  const [masterLevel, setMasterLevel] = useState<readonly MasterSideView[]>(MASTER_SILENT);
+  const [masterLevel, setMasterLevel] = useState<readonly MasterSideView[]>(NO_MASTER_SIDES);
   const { playing } = transport;
   const takeUnderway = aTakeIsUnderway(transport);
   const takeAskedFor = useRef(false);

@@ -252,6 +252,15 @@ mod tests {
     }
 
     #[test]
+    fn a_master_gone_silent_falls_below_the_floor_and_reads_nothing() {
+        let heard = MeterHold::default().after_the_master(master(HALF, HALF), ballistics());
+
+        let silenced = (0..200).fold(heard, |hold, _| hold.after_the_master(MasterLevel::SILENT, ballistics()));
+
+        assert_eq!(silenced.sides_view(), vec![]);
+    }
+
+    #[test]
     fn a_silent_master_reads_nothing_on_either_side() {
         assert_eq!(MeterHold::default().after_the_master(MasterLevel::SILENT, ballistics()).sides_view(), vec![]);
         assert_eq!(page_json(MeterHold::default().after_the_master(master(0.0, HALF), ballistics()).sides_view()), serde_json::json!([{ "side": "right", "level": HALF, "clipped": false }]));

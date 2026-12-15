@@ -1302,7 +1302,7 @@ impl AudioProcessor {
         let returned = self.next_reverb_return(sent);
         let (master, carried) = self.master.carrying(mixed + returned, beside_the_strips, master_level);
         self.master = master;
-        self.master_peak = self.master_peak.reaching(carried.met);
+        self.master_peak = self.master_peak.reaching(carried.into_the_limiter);
         carried.heard
     }
 
@@ -1354,7 +1354,7 @@ impl AudioProcessor {
     fn publish(&mut self) {
         self.peaks.handed_to(&self.published.meters, self.sequence.tracks.iter().map(|mix| mix.track));
         self.bus_peaks.handed_to(&self.published.bus_meters, self.bus_slots.each_held().map(|held| held.unwrap_or(NO_TRACK)));
-        self.published.master_meter.publish(std::mem::replace(&mut self.master_peak, MasterLevel::SILENT));
+        self.master_peak.handed_to(&self.published.master_meter);
         let published = &self.published;
         published.playhead_frame.store(self.position, Ordering::Relaxed);
         published.playhead_tick.store(self.sequence.tick_at(self.position), Ordering::Relaxed);

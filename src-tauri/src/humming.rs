@@ -1,9 +1,9 @@
 use std::ops::Range;
 use std::path::PathBuf;
 
-use saw_core::{Note, Project, RecordInput, TaughtSounds, Track, TrackId, beatboxed_pass, heard_note, hummed_pass};
+use saw_core::{BeatboxedPass, HitSound, LandedBeatbox, Note, Project, RecordInput, TaughtSounds, Track, TrackId, beatboxed_pass, heard_note, hummed_pass};
 use saw_engine::{
-    CapturedBlock, after_the_count_in, Heard as HeardLately, Listening, MicState, SungPass, VoiceInput, WhenHeard, heard_lately, passes_sung, taught_sounds_in,
+    CapturedBlock, after_the_count_in, Heard as HeardLately, Listening, MicState, MonoSound, SungPass, VoiceInput, WhenHeard, heard_lately, passes_sung, taught_sounds_in,
 };
 use serde::Serialize;
 
@@ -20,6 +20,7 @@ pub(crate) struct Voice {
     phrase: Option<Phrase>,
     saw_folder: Option<PathBuf>,
     beatbox_landed: Option<BeatboxLanded>,
+    take_to_fix: Option<TakeToFix>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +52,27 @@ pub(crate) struct BeatboxLanded {
 pub(crate) struct PassesHeard {
     pub(crate) notes: Vec<Vec<Note>>,
     pub(crate) hits: Option<HitsCounted>,
+    pub(crate) beatboxed: Vec<BeatboxPassHeard>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct BeatboxPassHeard {
+    pub(crate) pass: BeatboxedPass,
+    pub(crate) hits: Vec<TakeHit>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct TakeHit {
+    pub(crate) sound: HitSound,
+    pub(crate) clip: MonoSound,
+    pub(crate) seconds: f32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct TakeToFix {
+    pub(crate) track: TrackId,
+    pub(crate) passes: Vec<LandedBeatbox>,
+    pub(crate) hits: Vec<TakeHit>,
 }
 
 pub(crate) struct Hum {
@@ -120,13 +142,25 @@ pub(crate) fn heard_passes(passes: &[SungPass], listens: &Listens, project: &Pro
         Listens::Hum => PassesHeard {
             notes: passes.iter().map(|pass| hummed_pass(&pass.heard(), sample_rate, project, track, project.key_snap())).collect(),
             hits: None,
+            beatboxed: Vec::new(),
         },
         Listens::Beatbox(taught) => {
-            let beatboxed: Vec<_> = passes.iter().map(|pass| beatboxed_pass(&pass.hits_heard(), sample_rate, project, taught)).collect();
-            let hits = beatboxed.iter().fold(HitsCounted::default(), |counted, pass| counted.and(pass.notes.len(), pass.unclear));
-            PassesHeard { notes: beatboxed.into_iter().map(|pass| pass.notes).collect(), hits: Some(hits) }
+            let beatboxed: Vec<BeatboxPassHeard> = passes.iter().map(|pass| beatbox_pass_heard(pass, sample_rate, project, taught)).collect();
+            let hits = beatboxed.iter().fold(HitsCounted::default(), |counted, heard| counted.and(heard.pass.notes.len(), heard.pass.unclear));
+            PassesHeard { notes: beatboxed.iter().map(|heard| heard.pass.notes.clone()).collect(), hits: Some(hits), beatboxed }
         }
     }
+}
+
+fn beatbox_pass_heard(pass: &SungPass, sample_rate: u32, project: &Project, taught: &TaughtSounds) -> BeatboxPassHeard {
+    let mut heard = pass.hits_heard_with_clips();
+    heard.sort_by_key(|(placed, _)| placed.start_frame);
+    let placed: Vec<_> = heard.iter().map(|(placed, _)| *placed).collect();
+    let hits = heard
+        .into_iter()
+        .map(|(placed, clip)| TakeHit { sound: placed.sound, clip, seconds: placed.start_frame as f32 / sample_rate as f32 })
+        .collect();
+    BeatboxPassHeard { pass: beatboxed_pass(&placed, sample_rate, project, taught), hits }
 }
 
 pub(crate) fn listens_for(take: VoiceTake, saw_folder: Option<PathBuf>) -> Listens {
@@ -157,7 +191,7 @@ impl HitsCounted {
 
 impl Voice {
     pub(crate) fn from(input: Box<dyn VoiceInput + Send>) -> Self {
-        Self { input, take: None, phrase: None, saw_folder: None, beatbox_landed: None }
+        Self { input, take: None, phrase: None, saw_folder: None, beatbox_landed: None, take_to_fix: None }
     }
 
     pub(crate) fn taught_sounds_kept_in(&mut self, saw_folder: PathBuf) {
@@ -170,6 +204,26 @@ impl Voice {
 
     pub(crate) fn beatbox_landed(&self) -> Option<BeatboxLanded> {
         self.beatbox_landed
+    }
+
+    pub(crate) fn beatbox_pass_landed(&mut self, track: TrackId, landed: LandedBeatbox, hits: Vec<TakeHit>) {
+        let take = self.take_to_fix.take().filter(|take| take.track == track);
+        let TakeToFix { passes, hits: hits_before, .. } = take.unwrap_or(TakeToFix { track, passes: Vec::new(), hits: Vec::new() });
+        self.take_to_fix = Some(TakeToFix { track, passes: [passes, vec![landed]].concat(), hits: [hits_before, hits].concat() });
+    }
+
+    pub(crate) fn take_to_fix(&self) -> Option<&TakeToFix> {
+        self.take_to_fix.as_ref()
+    }
+
+    pub(crate) fn take_fixed(&mut self) -> Option<TakeToFix> {
+        self.take_to_fix.take()
+    }
+
+    pub(crate) fn relanded(&mut self, track: TrackId, unclear: usize) {
+        if let Some(landed) = self.beatbox_landed.as_mut().filter(|landed| landed.track == track) {
+            landed.hits.unclear = unclear;
+        }
     }
 
     pub(crate) fn landed(&mut self, track: TrackId, hits: Option<HitsCounted>) {
@@ -208,6 +262,7 @@ impl Voice {
         let listening = self.input.open().map_err(NotStarted::Failed)?;
         self.take = Some(Hum::listening_to(listening, listens));
         self.beatbox_landed = None;
+        self.take_to_fix = None;
         Ok(())
     }
 
@@ -230,6 +285,7 @@ impl Voice {
     pub(crate) fn drop_the_take(&mut self) {
         self.take = None;
         self.beatbox_landed = None;
+        self.take_to_fix = None;
     }
 
     pub(crate) fn hear(&mut self, moment: TakeMoment) -> Heard {

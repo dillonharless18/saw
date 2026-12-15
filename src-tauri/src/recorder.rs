@@ -1,12 +1,12 @@
 use std::convert::Infallible;
 use std::thread;
 
-use saw_core::{Note, PassJoined, Session, TrackId};
+use saw_core::{CommandError, Note, PassJoined, Session, TrackId};
 use saw_engine::{EngineHandle, HeldNote, PlayNumber, Recorded, RecordedNote, RecordedNotes};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::humming::{Heard, HitsCounted, Hum, HumEnded, MicHeard, NotStarted, PassesHeard, TakeMoment, heard_passes, listens_for, mic_heard, voice_take_onto};
+use crate::humming::{BeatboxPassHeard, Heard, HitsCounted, Hum, HumEnded, MicHeard, NotStarted, PassesHeard, TakeMoment, heard_passes, listens_for, mic_heard, voice_take_onto};
 use crate::keyboard::keys_go_to;
 use crate::leaving::Wait;
 use crate::reporter::REPORT_INTERVAL;
@@ -324,7 +324,7 @@ fn ended_joined(state: &AppState, ended: &Ended) -> Result<Vec<HandedOver>, Stri
 
 fn pass_joined(state: &AppState, take: PlayNumber, pass: &[RecordedNote]) -> Result<Vec<HandedOver>, String> {
     let Some(track) = track_the_pass_joins(state, take)? else { return Ok(Vec::new()) };
-    passes_joined(state, track, &PassesHeard { notes: vec![played_on(track, pass)], hits: None })
+    passes_joined(state, track, &PassesHeard { notes: vec![played_on(track, pass)], ..PassesHeard::default() })
 }
 
 fn track_the_pass_joins(state: &AppState, take: PlayNumber) -> Result<Option<TrackId>, String> {
@@ -357,7 +357,7 @@ fn hummed_passes_over(state: &AppState) -> Result<Vec<HandedOver>, String> {
 
 fn take_joined(state: &AppState, take: PlayNumber, last_pass: &[RecordedNote]) -> Result<Vec<HandedOver>, String> {
     let Some((track, hum)) = what_the_take_leaves(state, take)? else { return Ok(Vec::new()) };
-    let Some(hum) = hum else { return passes_joined(state, track, &PassesHeard { notes: vec![played_on(track, last_pass)], hits: None }) };
+    let Some(hum) = hum else { return passes_joined(state, track, &PassesHeard { notes: vec![played_on(track, last_pass)], ..PassesHeard::default() }) };
     let project = lock(&state.session, "session")?.project().clone();
     match hum.ended(&project, track, state.sample_rate) {
         HumEnded::Refused => Ok(vec![HandedOver::MicRefused]),
@@ -381,21 +381,47 @@ fn what_the_take_leaves(state: &AppState, take: PlayNumber) -> Result<Option<(Tr
 }
 
 fn passes_joined(state: &AppState, track: TrackId, heard: &PassesHeard) -> Result<Vec<HandedOver>, String> {
-    let joined: Vec<Option<RecordedView>> = heard.notes.iter().map(|played| joined(state, track, played, heard.hits)).collect::<Result<_, _>>()?;
+    let joined: Vec<Option<RecordedView>> = heard
+        .notes
+        .iter()
+        .enumerate()
+        .map(|(pass, played)| match heard.beatboxed.get(pass) {
+            Some(beatboxed) => beatbox_joined(state, track, beatboxed, heard.hits),
+            None => joined(state, played.len(), heard.hits, |session, step| session.record_pass(track, played, step)),
+        })
+        .collect::<Result<_, _>>()?;
     Ok(joined.into_iter().flatten().map(|view| HandedOver::Recorded(Box::new(view))).collect())
 }
 
-fn joined(state: &AppState, track: TrackId, played: &[Note], beatbox: Option<HitsCounted>) -> Result<Option<RecordedView>, String> {
-    if played.is_empty() {
+fn beatbox_joined(state: &AppState, track: TrackId, beatboxed: &BeatboxPassHeard, hits: Option<HitsCounted>) -> Result<Option<RecordedView>, String> {
+    let mut landed = None;
+    let view = joined(state, beatboxed.pass.notes.len(), hits, |session, step| {
+        let (joined, kept) = session.record_beatbox_pass(track, &beatboxed.pass, step)?;
+        landed = Some(kept);
+        Ok(joined)
+    })?;
+    if let Some(landed) = landed {
+        lock(&state.voice, "voice")?.beatbox_pass_landed(track, landed, beatboxed.hits.clone());
+    }
+    Ok(view)
+}
+
+fn joined(
+    state: &AppState,
+    played: usize,
+    beatbox: Option<HitsCounted>,
+    land: impl FnOnce(&mut Session, Option<u64>) -> Result<PassJoined, CommandError>,
+) -> Result<Option<RecordedView>, String> {
+    if played == 0 {
         return Ok(None);
     }
     let mut session = lock(&state.session, "session")?;
-    let joined = session.record_pass(track, played, grid_step_sent(state));
+    let joined = land(&mut session, grid_step_sent(state));
     let session = play_session(state, session)?;
     match joined {
         Ok(PassJoined { left_out, .. }) => Ok(Some(RecordedView { project: ProjectView::of(&session), left_out: left_out.in_words(), beatbox })),
         Err(refused) => {
-            eprintln!("a pass of {} notes was not kept: {refused}", played.len());
+            eprintln!("a pass of {played} notes was not kept: {refused}");
             Ok(None)
         }
     }
@@ -1508,22 +1534,115 @@ mod tests {
     }
 
     fn beatbox_onto_the_kit(snap: bool, name: &str) -> (Recording, Vec<HandedOver>) {
+        let (recording, _, sent) = beatbox_taught_onto_the_kit(snap, name, &[(Pad::Kick, thump(0.5)), (Pad::Clap, burst(0.5)), (Pad::ClosedHat, tick(0.5))]);
+        (recording, sent)
+    }
+
+    fn beatbox_taught_onto_the_kit(snap: bool, name: &str, taught: &[(Pad, Vec<f32>)]) -> (Recording, TemporaryFolder, Vec<HandedOver>) {
         let mut recording = Recording::of_two_synths_with_the_second_muted();
         recording.records_voice();
         recording.state.session.lock().unwrap().set_record_snap(snap);
         crate::keep_grid_step(&recording.state, BEAT / 2);
-        let take = a_beatbox();
-        recording.mic_will_hear(&take);
-        let folder = saw_folder_taught(name, &[(Pad::Kick, thump(0.5)), (Pad::Clap, burst(0.5)), (Pad::ClosedHat, tick(0.5))]);
-        recording.state.voice.lock().unwrap().taught_sounds_kept_in(folder.0.clone());
-        recording.record_the_track_showing(KIT);
-        assert!(recording.is_humming(), "the mic is open");
-        recording.run(A_BEAT_OF_FRAMES);
-        assert!(recording.hand_over().is_empty(), "nothing joins before stop");
-        recording.run(take.len() * SAMPLE_RATE as usize / MIC_RATE as usize);
-        recording.stop();
-        let sent = recording.hand_over();
-        (recording, sent)
+        let folder = saw_folder_taught(name, taught);
+        let sent = recording.beatbox_onto_the_kit_from(0, &folder);
+        (recording, folder, sent)
+    }
+
+    impl Recording {
+        fn beatbox_onto_the_kit_from(&mut self, tick: u64, folder: &TemporaryFolder) -> Vec<HandedOver> {
+            let take = a_beatbox();
+            self.mic_will_hear(&take);
+            self.state.voice.lock().unwrap().taught_sounds_kept_in(folder.0.clone());
+            self.seek_to_tick(tick);
+            self.record_the_track_showing(KIT);
+            assert!(self.is_humming(), "the mic is open");
+            self.run(A_BEAT_OF_FRAMES);
+            assert!(self.hand_over().is_empty(), "nothing joins before stop");
+            self.run(take.len() * SAMPLE_RATE as usize / MIC_RATE as usize);
+            self.stop();
+            self.hand_over()
+        }
+    }
+
+    fn pitches_in_order(recording: &Recording, index: usize) -> Vec<u8> {
+        let mut notes = recording.notes_on(index);
+        notes.sort_by_key(|(_, start, _)| *start);
+        notes.into_iter().map(|(pitch, _, _)| pitch).collect()
+    }
+
+    fn kick_and_hat_taught() -> Vec<(Pad, Vec<f32>)> {
+        vec![(Pad::Kick, thump(0.5)), (Pad::ClosedHat, tick(0.5))]
+    }
+
+    fn the_unclear_hit(take: &crate::fixing_the_take::TakeView) -> usize {
+        let unclear: Vec<usize> = (0..take.hits.len()).filter(|&hit| take.hits[hit].unclear).collect();
+        assert_eq!(unclear.len(), 1, "{take:?}");
+        unclear[0]
+    }
+
+    #[test]
+    fn a_take_with_an_unclear_hit_taught_on_the_screen_lands_again_with_the_taught_pad_as_one_undo_step_that_undo_restores() {
+        use crate::fixing_the_take::{take_hit_taught, take_relanded, take_shown};
+        let (recording, folder, sent) = beatbox_taught_onto_the_kit(false, "fixed", &kick_and_hat_taught());
+        let [HandedOver::Recorded(view)] = sent.as_slice() else { panic!("the page is sent the project once") };
+        assert_eq!(view.beatbox, Some(HitsCounted { hits: 5, unclear: 1 }));
+        let as_landed = pitches_in_order(&recording, KIT);
+        let take = take_shown(&recording.state).unwrap().expect("the take is kept for the screen");
+        assert_eq!(take.track, "Kit");
+        assert_eq!(take.hits.len(), 5);
+        let burst = the_unclear_hit(&take);
+        assert_eq!(burst, 2, "{take:?}");
+
+        let taught = take_hit_taught(&recording.state, burst, "snare").unwrap().expect("the take is still kept");
+        assert_eq!((taught.hits[burst].pad, taught.hits[burst].unclear), ("snare", false));
+        let sound = taught.hits[burst].sound.expect("the hit is heard as the sound it taught");
+        assert_eq!(saw_engine::clips_of(&folder.0, saw_core::TaughtSoundId(sound)).len(), 1, "the hit's clip is kept with the sound");
+        assert_eq!(pitches_in_order(&recording, KIT), as_landed, "teaching alone changes no drums");
+        let relanded = take_relanded(&recording.state).unwrap();
+
+        assert!(relanded.is_some(), "the page is sent the project");
+        assert_eq!(pitches_in_order(&recording, KIT), [Pad::Kick, Pad::ClosedHat, Pad::Snare, Pad::ClosedHat, Pad::Kick].map(Pad::pitch));
+        assert_eq!(recording.state.voice.lock().unwrap().beatbox_landed().map(|landed| landed.hits.unclear), Some(0), "Claude's word on the take is brought up to date");
+        assert!(recording.undo().is_some());
+        assert_eq!(pitches_in_order(&recording, KIT), as_landed, "one undo restores the take as it landed");
+        assert!(recording.undo().is_some());
+        assert_eq!(recording.notes_on(KIT), vec![], "and the next takes the take away");
+    }
+
+    #[test]
+    fn fixing_a_take_changes_neither_an_older_take_nor_another_track() {
+        use crate::fixing_the_take::{take_hit_taught, take_relanded, take_shown};
+        let (mut recording, folder, _) = beatbox_taught_onto_the_kit(false, "older", &kick_and_hat_taught());
+        recording.state.session.lock().unwrap().record_pass(recording.tracks[0], &[Note::new(C4, 0, BEAT, FIRM), Note::new(E4, BEAT, BEAT, FIRM)], None).unwrap();
+        let older = pitches_in_order(&recording, KIT);
+        let keys = recording.notes_on(0);
+        recording.beatbox_onto_the_kit_from(2 * BAR, &folder);
+        let take = take_shown(&recording.state).unwrap().expect("the later take is kept");
+
+        take_hit_taught(&recording.state, the_unclear_hit(&take), "snare").unwrap();
+        take_relanded(&recording.state).unwrap();
+
+        let mut notes = recording.notes_on(KIT);
+        notes.sort_by_key(|(_, start, _)| *start);
+        let (before, after): (Vec<_>, Vec<_>) = notes.into_iter().partition(|(_, start, _)| *start < 2 * BAR);
+        assert_eq!(before.into_iter().map(|(pitch, _, _)| pitch).collect::<Vec<_>>(), older, "the older take is as it landed, its burst still unclear");
+        assert_eq!(after.into_iter().map(|(pitch, _, _)| pitch).collect::<Vec<_>>(), [Pad::Kick, Pad::ClosedHat, Pad::Snare, Pad::ClosedHat, Pad::Kick].map(Pad::pitch));
+        assert_eq!(recording.notes_on(0), keys);
+        assert_eq!(keys.len(), 2);
+    }
+
+    #[test]
+    fn the_takes_hits_are_dropped_when_the_screen_closes_and_by_the_next_take() {
+        use crate::fixing_the_take::{take_relanded, take_shown};
+        let (mut recording, folder, _) = beatbox_taught_onto_the_kit(false, "dropped", &kick_and_hat_taught());
+        assert!(take_shown(&recording.state).unwrap().is_some());
+
+        assert!(take_relanded(&recording.state).unwrap().is_none(), "nothing taught, so nothing lands again");
+        assert_eq!(take_shown(&recording.state).unwrap(), None);
+        recording.beatbox_onto_the_kit_from(2 * BAR, &folder);
+        assert!(take_shown(&recording.state).unwrap().is_some());
+        assert_eq!(recording.state.voice.lock().unwrap().start(crate::humming::Listens::Hum), Ok(()));
+        assert_eq!(take_shown(&recording.state).unwrap(), None, "a new take drops the last one's hits");
     }
 
     fn eighths_in(beats_counted: &[u64]) -> Vec<u64> {

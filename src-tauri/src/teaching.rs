@@ -182,7 +182,7 @@ pub(crate) fn pad_named(name: &str) -> Option<Pad> {
     PADS.into_iter().find(|pad| pad.name() == name)
 }
 
-fn pad_called(name: &str) -> Result<Pad, String> {
+pub(crate) fn pad_called(name: &str) -> Result<Pad, String> {
     pad_named(name).ok_or_else(|| format!("a drum kit has no pad called {name:?}"))
 }
 
@@ -190,11 +190,11 @@ pub(crate) fn aim_of(on_pad: Option<&str>) -> Result<Aim, String> {
     on_pad.map_or(Ok(Aim::NewSounds), |name| pad_called(name).map(Aim::OnPad))
 }
 
-fn saw_folder(state: &AppState) -> Result<PathBuf, String> {
+pub(crate) fn saw_folder(state: &AppState) -> Result<PathBuf, String> {
     lock(&state.voice, "voice")?.saw_folder().ok_or_else(|| "SAW's own folder is not known, so taught sounds cannot be kept".to_string())
 }
 
-fn taught_now(folder: &Path) -> Result<TaughtSounds, String> {
+pub(crate) fn taught_now(folder: &Path) -> Result<TaughtSounds, String> {
     let kept = taught_sounds_in(folder);
     kept.refused.map_or(Ok(kept.taught), Err)
 }
@@ -273,7 +273,7 @@ pub(crate) fn taught_hit_split(state: &AppState, id: u64, hit: usize) -> Result<
     Ok(taught_view(&split, None))
 }
 
-fn heard_on_the_output(state: &AppState, clip: &MonoSound) -> Result<(), String> {
+pub(crate) fn heard_on_the_output(state: &AppState, clip: &MonoSound) -> Result<(), String> {
     let buffer = clip_at_rate(clip, state.sample_rate)?;
     lock(&state.engine, "engine")?.hear_the_clip(buffer);
     Ok(())

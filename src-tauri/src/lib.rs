@@ -28,6 +28,7 @@ mod dictation;
 mod editor_route;
 mod exporting;
 mod files;
+mod fixing_the_take;
 mod humming;
 mod importing;
 mod keyboard;
@@ -762,6 +763,10 @@ pub fn run() {
             teaching::play_taught_sound,
             teaching::play_taught_hit,
             teaching::play_taught_pad,
+            fixing_the_take::take_to_fix,
+            fixing_the_take::teach_take_hit,
+            fixing_the_take::play_take_hit,
+            fixing_the_take::take_fixed,
             plugin_tracks::restart_plugin,
             plugin_tracks::open_plugin_window,
             plugin_tracks::open_effect_window,

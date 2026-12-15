@@ -1,7 +1,6 @@
+import { FADER_STEPS } from "./faderDecibels";
 import { inPercent } from "./readouts";
 import { Slider, SLIDER_END_INSET } from "./Slider";
-
-const FADER_STEPS = 100;
 
 export const FADER_END_INSET = SLIDER_END_INSET;
 

@@ -1,10 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
 
-import { FADER_SCALE, decibelsInWords, decibelsOfTheFader } from "./faderDecibels";
+import { FADER_SCALE, FADER_STEPS, stepsInDecibels } from "./faderDecibels";
 import { SLIDER_END_INSET, useStepper, type DragFrom, type Pointer } from "./Slider";
 import { stepUnderPointerUp } from "./sliderSteps";
-
-const FADER_STEPS = 100;
 
 const alongTheUprightTravel: DragFrom = (event, range) => {
   const { top, height } = event.currentTarget.getBoundingClientRect();
@@ -12,8 +10,6 @@ const alongTheUprightTravel: DragFrom = (event, range) => {
   const stepAt = ({ clientY }: Pointer) => stepUnderPointerUp(range, travel, clientY);
   return { stepAt, first: stepAt(event) };
 };
-
-const stepsInDecibels = (steps: number) => decibelsInWords(decibelsOfTheFader(steps, FADER_STEPS));
 
 interface UprightFaderProps {
   name: string;

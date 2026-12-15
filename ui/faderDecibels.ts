@@ -13,6 +13,10 @@ export function decibelsInWords(decibels: number) {
   return `${signed(decibels, Math.abs(decibels).toFixed(1))} dB`;
 }
 
+export const FADER_STEPS = 100;
+
+export const stepsInDecibels = (steps: number) => decibelsInWords(decibelsOfTheFader(steps, FADER_STEPS));
+
 export const placeOnTheFader = (decibels: number) => 100 * 10 ** (decibels / DECIBELS_A_TENFOLD_FADER);
 
 export interface ScaleMark {

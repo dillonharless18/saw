@@ -15,6 +15,7 @@ mod beatbox_sounds;
 mod bent_ramps;
 mod bring_back;
 mod buses;
+mod strip_keys;
 mod claude_around_repeats;
 mod claudes_bends;
 mod claudes_curves;

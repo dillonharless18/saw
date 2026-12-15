@@ -1109,7 +1109,7 @@ pub use commands::{BarSpan, Command, CommandError, NoNotesOnAudio};
 pub use drag::LiveSetting;
 pub use glide::{GlideTime, MAX_GLIDE_MS};
 pub use pan::{HARD_SIDE, Pan};
-pub use strip::{Strip, StripSetting};
+pub use strip::{Strip, StripKey, StripSetting};
 pub use buses::{Bus, BusId, MAX_BUSES, Output};
 pub use reverb_settings::{MOST_REVERB, REVERB_AT_REST, ReverbPart};
 use reverb_settings::ReverbSettings;

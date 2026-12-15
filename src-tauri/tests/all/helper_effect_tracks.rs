@@ -3,7 +3,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use saw_core::storage::{self, PROJECT_FILE};
-use saw_core::{Clip, Command, Note, PluginRef, Project, Session, Sound, TimeSignature, TrackId};
+use saw_core::{Clip, Command, Note, PluginRef, Project, Session, Sound, TimeSignature, StripKey, TrackId};
 use saw_engine::{AudioProcessor, Effect, EngineHandle, RENDER_SAMPLE_RATE, ScaledAndRaised, Sequence, Stereo, create_engine, render_stem_playing_through_into};
 use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice, playing_through};
 use saw_plugin_host::Deadline;
@@ -316,11 +316,11 @@ fn a_missing_effect_is_bypassed_shown_missing_and_leaves_its_saved_state_in_the_
 
     let heard = playing.next(HALF_A_SECOND);
     assert_eq!(heard, played_through_the_engines_own(&plain, vec![(track, scaled_by(THE_QUIETER_FAKES_FIRST_LEVEL))], HALF_A_SECOND), "played through the other effect alone");
-    assert_eq!(playing.helpers.missing_effects(), vec![(track, 0)]);
+    assert_eq!(playing.helpers.missing_effects(), vec![(StripKey::Track(track), 0)]);
     assert_eq!(playing.helpers.missing(), Vec::new(), "its instrument is not missing");
     let notices = playing.helpers.newly_stopped(&opened, &[]);
     assert_eq!(notices.len(), 1);
-    assert_eq!(notices[0].track, track);
+    assert_eq!(notices[0].strip, StripKey::Track(track));
     assert!(notices[0].words.starts_with(&format!("The effect “{NOT_INSTALLED}” on “Track” is missing or could not start")), "{}", notices[0].words);
     assert!(notices[0].words.contains("so the track plays without it"), "{}", notices[0].words);
     assert_eq!(playing.helpers.newly_stopped(&opened, &[]), Vec::new(), "told of once");
@@ -366,12 +366,12 @@ fn a_crashed_effects_helper_silences_only_its_track_shows_the_notice_and_a_resta
 
     playing.next((RUNS_PAST_THE_BREAK - RUNS_BEFORE_IT_BREAKS) * BLOCK_FRAMES);
     let notices = playing.notices_once_stopped(&band.project);
-    assert_eq!(notices, vec![PluginNotice { track: band.effected, words: "The effect “fake:brittle” on “Strings” stopped, so that track is silent. Restart it to hear it again.".to_string() }]);
+    assert_eq!(notices, vec![PluginNotice { strip: StripKey::Track(band.effected), words: "The effect “fake:brittle” on “Strings” stopped, so that track is silent. Restart it to hear it again.".to_string() }]);
     let after = playing.next(BLOCK_FRAMES);
     assert_eq!(after, built_in_alone[RUNS_PAST_THE_BREAK * BLOCK_FRAMES..(RUNS_PAST_THE_BREAK + 1) * BLOCK_FRAMES], "the built-in track plays on alone");
 
     let Playing { handle, helpers, .. } = &mut playing;
-    helpers.restart(&band.project, band.effected, handle);
+    helpers.restart(&band.project, StripKey::Track(band.effected), handle);
     let restarted = playing.next(BLOCK_FRAMES);
     assert_ne!(restarted, built_in_alone[(RUNS_PAST_THE_BREAK + 1) * BLOCK_FRAMES..], "the effected track sounds again once restarted");
     assert_eq!(playing.helpers.newly_stopped(&band.project, &[]), Vec::new(), "the new helper runs");

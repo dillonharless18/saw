@@ -4,7 +4,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use saw_core::{Command, PluginRef, Project, Session, Sound, TimeSignature, TrackId};
+use saw_core::{Command, PluginRef, Project, Session, Sound, TimeSignature, StripKey, TrackId};
 use saw_engine::{EngineHandle, create_engine};
 use saw_lib::plugin_helpers::{HelperStart, PluginHelpers, StartsWithin};
 use saw_plugin_host::{Deadline, Reply, reply_line};
@@ -125,7 +125,7 @@ fn an_effect_that_never_takes_its_saved_state_is_given_up_on_within_its_time_and
     let opened = followed(helpers_starting(&stand_in), project);
 
     assert!(opened.took < A_PLUGIN + SLACK_ON_A_BUSY_MACHINE, "given up on after {:?}", opened.took);
-    assert_eq!(opened.helpers.missing_effects(), vec![(tracks[0], 0)]);
+    assert_eq!(opened.helpers.missing_effects(), vec![(StripKey::Track(tracks[0]), 0)]);
 }
 
 #[test]
@@ -139,7 +139,7 @@ fn many_plugins_that_never_take_their_states_are_given_up_on_within_the_time_for
 
     assert!(opened.took < ALL_AT_ONCE + SLACK_ON_A_BUSY_MACHINE, "given up on after {:?}", opened.took);
     assert_eq!(opened.helpers.missing(), tracks);
-    assert_eq!(opened.helpers.missing_effects(), tracks.iter().map(|&track| (track, 0)).collect::<Vec<_>>());
+    assert_eq!(opened.helpers.missing_effects(), tracks.iter().map(|&track| (StripKey::Track(track), 0)).collect::<Vec<_>>());
 }
 
 #[test]
@@ -163,13 +163,13 @@ fn a_running_effect_that_never_takes_a_new_state_is_given_up_on_in_time_and_coun
     let running = edited(project, vec![Command::AddTrackEffect { track: tracks[0], effect: without_state() }]);
     let stand_in = a_helper_that_never_takes_a_state("effect-restate");
     let started = followed(helpers_starting(&stand_in), running.clone());
-    assert_eq!(started.helpers.missing_effects(), Vec::<(TrackId, usize)>::new(), "the stand-in starts with no state to take");
+    assert_eq!(started.helpers.missing_effects(), Vec::<(StripKey, usize)>::new(), "the stand-in starts with no state to take");
 
     let restated = edited(running, vec![Command::SetTrackEffect { track: tracks[0], place: 0, effect: with_state() }]);
     let followed = followed_on_its_own_thread(started.helpers, started.engine, restated);
 
     assert!(followed.took < ALL_AT_ONCE + SLACK_ON_A_BUSY_MACHINE, "given up on after {:?}", followed.took);
-    assert_eq!(followed.helpers.missing_effects(), vec![(tracks[0], 0)]);
+    assert_eq!(followed.helpers.missing_effects(), vec![(StripKey::Track(tracks[0]), 0)]);
 }
 
 #[test]

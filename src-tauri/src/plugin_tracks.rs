@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use saw_core::{Project, TrackId};
+use saw_core::{Project, StripKey, TrackId};
 use saw_plugin_host::{Deadline, Found, Pressed};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -37,9 +37,9 @@ struct PluginStoppedView {
     notice: String,
 }
 
-impl From<PluginNotice> for PluginStoppedView {
-    fn from(notice: PluginNotice) -> Self {
-        PluginStoppedView { track: notice.track.0, notice: notice.words }
+impl PluginStoppedView {
+    fn of(notice: PluginNotice) -> Option<Self> {
+        Some(PluginStoppedView { track: notice.strip.track()?.0, notice: notice.words })
     }
 }
 
@@ -83,7 +83,7 @@ fn found_now(state: &AppState) -> Result<Vec<Found>, String> {
     Ok(lock(&state.scan, "plugin scan")?.found().to_vec())
 }
 
-type Missing = (Vec<TrackId>, Vec<(TrackId, usize)>);
+type Missing = (Vec<TrackId>, Vec<(StripKey, usize)>);
 
 fn missing_now(state: &AppState) -> Result<Missing, String> {
     let plugins = lock(&state.plugins, "plugins")?;
@@ -193,8 +193,8 @@ fn watched_once(app: &AppHandle, shown_missing: &mut Missing) -> Result<(), Stri
         return Err("a lock was poisoned".to_string());
     };
     controls_followed(&state, &found_now(&state)?)?;
-    for notice in notices {
-        if let Err(error) = app.emit(PLUGIN_STOPPED, PluginStoppedView::from(notice)) {
+    for notice in notices.into_iter().filter_map(PluginStoppedView::of) {
+        if let Err(error) = app.emit(PLUGIN_STOPPED, notice) {
             eprintln!("a plugin's notice was not shown: {error}");
         }
     }
@@ -257,7 +257,7 @@ pub(crate) fn open_effect_window(state: tauri::State<'_, AppState>, track: u32, 
         let plugin = on.strip.effects.get(place).ok_or_else(|| format!("“{}” has no effect in place {}", on.name, place + 1))?;
         effect_window_title(&on.name, name_of(&found, &plugin.id))
     };
-    lock(&state.plugins, "plugins")?.open_effect_window(track, place, &title).map_err(|error| format!("The effect's window could not open: {error}"))
+    lock(&state.plugins, "plugins")?.open_effect_window(StripKey::Track(track), place, &title).map_err(|error| format!("The effect's window could not open: {error}"))
 }
 
 pub(crate) fn settled_view(state: &AppState) -> Result<ProjectView, String> {
@@ -274,7 +274,7 @@ pub(crate) fn restart_plugin(state: tauri::State<'_, AppState>, track: u32) -> R
 }
 
 fn restarted(state: &AppState, track: TrackId) -> Result<(), String> {
-    started_then_handed_over(state, |plugins, project| plugins.planned_restart(project, track))
+    started_then_handed_over(state, |plugins, project| plugins.planned_restart(project, StripKey::Track(track)))
 }
 
 #[cfg(test)]
@@ -315,7 +315,7 @@ mod tests {
 
         let notices = notices_now(&state).expect("the locks");
         assert_eq!(notices.len(), 1);
-        assert_eq!(notices[0].track, track);
+        assert_eq!(notices[0].strip, StripKey::Track(track));
         assert!(notices[0].words.contains("“Piano” is missing or could not start"), "{}", notices[0].words);
         assert_eq!(notices_now(&state).expect("the locks"), Vec::new());
         assert_eq!(page_json(plugins_view(&state).expect("the locks"))["missing"], serde_json::json!([track.0]));
@@ -347,8 +347,8 @@ mod tests {
 
     #[test]
     fn the_page_is_told_which_tracks_plugin_stopped_and_the_notice_to_show() {
-        let notice = PluginNotice { track: TrackId(4), words: "The plugin stopped.".to_string() };
-        assert_eq!(page_json(PluginStoppedView::from(notice)), serde_json::json!({ "track": 4, "notice": "The plugin stopped." }));
+        let notice = PluginNotice { strip: StripKey::Track(TrackId(4)), words: "The plugin stopped.".to_string() };
+        assert_eq!(page_json(PluginStoppedView::of(notice)), serde_json::json!({ "track": 4, "notice": "The plugin stopped." }));
     }
 
     struct StandIn {

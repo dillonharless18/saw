@@ -1,6 +1,6 @@
 use std::io;
 
-use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Project, Track, TrackId};
+use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Project, StripKey, Track};
 use saw_engine::Effect;
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Found, Parameter, Pressed, Reply, Request, Setting};
@@ -24,46 +24,46 @@ pub fn effect_not_started_notice(effect: &str, track: &Track, why: &str) -> Stri
     )
 }
 
-type Chain<'a> = (TrackId, &'a [PluginRef]);
+type Chain<'a> = (StripKey, &'a [PluginRef]);
 
 fn same_effects(one: &[PluginRef], other: &[PluginRef]) -> bool {
     one.len() == other.len() && one.iter().zip(other).all(|(one, other)| one.id == other.id)
 }
 
-fn chain_on<'a>(chains: &[Chain<'a>], track: TrackId) -> Option<&'a [PluginRef]> {
-    chains.iter().find(|(there, _)| *there == track).map(|(_, effects)| *effects)
+fn chain_on<'a>(chains: &[Chain<'a>], strip: StripKey) -> Option<&'a [PluginRef]> {
+    chains.iter().find(|(there, _)| *there == strip).map(|(_, effects)| *effects)
 }
 
-pub fn chain_changes(kept: &[Chain<'_>], wanted: &[Chain<'_>]) -> HelperChanges {
+pub fn chain_changes(kept: &[Chain<'_>], wanted: &[Chain<'_>]) -> HelperChanges<StripKey> {
     HelperChanges {
-        stop: kept.iter().filter(|(track, _)| chain_on(wanted, *track).is_none()).map(|(track, _)| *track).collect(),
-        start: wanted.iter().filter(|(track, effects)| !chain_on(kept, *track).is_some_and(|kept| same_effects(kept, effects))).map(|(track, _)| *track).collect(),
+        stop: kept.iter().filter(|(strip, _)| chain_on(wanted, *strip).is_none()).map(|(strip, _)| *strip).collect(),
+        start: wanted.iter().filter(|(strip, effects)| !chain_on(kept, *strip).is_some_and(|kept| same_effects(kept, effects))).map(|(strip, _)| *strip).collect(),
         restate: kept
             .iter()
-            .filter(|(track, effects)| chain_on(wanted, *track).is_some_and(|wanted| same_effects(effects, wanted) && *effects != wanted))
-            .map(|(track, _)| *track)
+            .filter(|(strip, effects)| chain_on(wanted, *strip).is_some_and(|wanted| same_effects(effects, wanted) && *effects != wanted))
+            .map(|(strip, _)| *strip)
             .collect(),
     }
 }
 
 pub fn effects_wanted(project: &Project) -> Vec<Chain<'_>> {
-    project.tracks().iter().filter(|track| !track.strip.effects.is_empty()).map(|track| (track.id, track.strip.effects.as_slice())).collect()
+    project.tracks().iter().filter(|track| !track.strip.effects.is_empty()).map(|track| (StripKey::Track(track.id), track.strip.effects.as_slice())).collect()
 }
 
-fn chains_wanted(project: &Project, tracks: impl IntoIterator<Item = TrackId>) -> Vec<Wanted> {
-    tracks.into_iter().map(|track| Wanted::Effects(track, effects_of(project, track).to_vec())).collect()
+fn chains_wanted(project: &Project, strips: impl IntoIterator<Item = StripKey>) -> Vec<Wanted> {
+    strips.into_iter().map(|strip| Wanted::Effects(strip, effects_of(project, strip).to_vec())).collect()
 }
 
-pub fn effects_of(project: &Project, track: TrackId) -> &[PluginRef] {
-    track_of(project, track).map_or(&[], |track| track.strip.effects.as_slice())
+pub fn effects_of(project: &Project, strip: StripKey) -> &[PluginRef] {
+    project.strip(strip).map_or(&[], |strip| strip.effects.as_slice())
 }
 
-pub fn switches_of(project: &Project, track: TrackId) -> &[bool] {
-    track_of(project, track).map_or(&[], |track| track.strip.effects_on.as_slice())
+pub fn switches_of(project: &Project, strip: StripKey) -> &[bool] {
+    project.strip(strip).map_or(&[], |strip| strip.effects_on.as_slice())
 }
 
-pub fn effects_heard(project: &Project, track: TrackId) -> impl Iterator<Item = &PluginRef> {
-    track_of(project, track).into_iter().flat_map(|track| track.strip.effects_switched()).filter_map(|(effect, on)| on.then_some(effect))
+pub fn effects_heard(project: &Project, strip: StripKey) -> impl Iterator<Item = &PluginRef> {
+    project.strip(strip).into_iter().flat_map(|strip| strip.effects_switched()).filter_map(|(effect, on)| on.then_some(effect))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,7 +98,7 @@ pub fn chain_started(start: &HelperStart, effects: &[PluginRef], starting: Start
 }
 
 struct KeptChain {
-    track: TrackId,
+    strip: StripKey,
     effects: Vec<KeptEffect>,
     switches: Vec<Switch>,
     latency_changed: bool,
@@ -106,9 +106,9 @@ struct KeptChain {
 
 impl KeptChain {
     fn follow_the_switches(&mut self, project: &Project, engine: &mut impl PlaysPlugins) {
-        for (place, switch) in switched(&self.switches, switches_of(project, self.track)) {
+        for (place, switch) in switched(&self.switches, switches_of(project, self.strip)) {
             if let Some(in_the_engine) = switch.in_the_engine {
-                engine.switch_effect(self.track, in_the_engine, switch.on);
+                engine.switch_effect(self.strip, in_the_engine, switch.on);
             }
             self.switches[place] = switch;
         }
@@ -129,12 +129,16 @@ fn given_the_state(kept: &mut KeptEffect, wanted: &PluginRef, starting: Starting
     }
 }
 
-fn no_effect_window(track: TrackId, place: usize) -> io::Error {
-    io::Error::new(io::ErrorKind::NotFound, format!("track {} has no running effect in place {} to show", track.0, place + 1))
+fn no_effect_window(strip: StripKey, place: usize) -> io::Error {
+    io::Error::new(io::ErrorKind::NotFound, format!("{strip} has no running effect in place {} to show", place + 1))
 }
 
-fn no_effect_in(track: TrackId, place: usize) -> io::Error {
-    io::Error::new(io::ErrorKind::NotFound, format!("track {} has no effect in place {}", track.0, place + 1))
+fn no_effect_in(strip: StripKey, place: usize) -> io::Error {
+    io::Error::new(io::ErrorKind::NotFound, format!("{strip} has no effect in place {}", place + 1))
+}
+
+fn effect_set(strip: StripKey, place: usize, effect: PluginRef) -> Option<Command> {
+    strip.track().map(|track| Command::SetTrackEffect { track, place, effect })
 }
 
 #[derive(Default)]
@@ -143,11 +147,11 @@ pub struct EffectHelpers {
 }
 
 impl EffectHelpers {
-    fn chain_on(&mut self, track: TrackId) -> Option<&mut KeptChain> {
-        self.chains.iter_mut().find(|chain| chain.track == track)
+    fn chain_on(&mut self, strip: StripKey) -> Option<&mut KeptChain> {
+        self.chains.iter_mut().find(|chain| chain.strip == strip)
     }
 
-    pub fn kept_chain(&mut self, track: TrackId, begun: Vec<EffectBegun>, on: &[bool], engine: &mut impl PlaysPlugins) {
+    pub fn kept_chain(&mut self, strip: StripKey, begun: Vec<EffectBegun>, on: &[bool], engine: &mut impl PlaysPlugins) {
         let switches = switches_kept(begun.iter().map(|(_, started)| started.is_ok()), on);
         let mut chain: Vec<Box<dyn Effect>> = Vec::new();
         let mut kept = Vec::new();
@@ -163,61 +167,62 @@ impl EffectHelpers {
             kept.push(KeptEffect::new(plugin, helping));
         }
         let on_in_the_engine = switches.iter().filter(|switch| switch.in_the_engine.is_some()).map(|switch| switch.on).collect();
-        engine.put_switched_effects_on(track, chain, on_in_the_engine);
-        self.chains.retain(|chain| chain.track != track);
+        engine.put_switched_effects_on(strip, chain, on_in_the_engine);
+        self.chains.retain(|chain| chain.strip != strip);
         if !kept.is_empty() {
-            self.chains.push(KeptChain { track, effects: kept, switches, latency_changed: false });
+            self.chains.push(KeptChain { strip, effects: kept, switches, latency_changed: false });
         }
     }
 
     pub fn planned(&mut self, project: &Project, engine: &mut impl PlaysPlugins, starting: Starting) -> Vec<Wanted> {
-        let kept: Vec<(TrackId, Vec<PluginRef>)> = self.chains.iter().map(|chain| (chain.track, chain.effects.iter().map(|kept| kept.plugin.clone()).collect())).collect();
-        let kept: Vec<Chain<'_>> = kept.iter().map(|(track, effects)| (*track, effects.as_slice())).collect();
+        let kept: Vec<(StripKey, Vec<PluginRef>)> = self.chains.iter().map(|chain| (chain.strip, chain.effects.iter().map(|kept| kept.plugin.clone()).collect())).collect();
+        let kept: Vec<Chain<'_>> = kept.iter().map(|(strip, effects)| (*strip, effects.as_slice())).collect();
         let changes = chain_changes(&kept, &effects_wanted(project));
-        for track in changes.stop {
-            engine.put_switched_effects_on(track, Vec::new(), Vec::new());
-            self.chains.retain(|chain| chain.track != track);
+        for strip in changes.stop {
+            engine.put_switched_effects_on(strip, Vec::new(), Vec::new());
+            self.chains.retain(|chain| chain.strip != strip);
         }
-        for chain in self.chains.iter_mut().filter(|chain| !changes.start.contains(&chain.track)) {
+        for chain in self.chains.iter_mut().filter(|chain| !changes.start.contains(&chain.strip)) {
             chain.follow_the_switches(project, engine);
         }
-        let refused: Vec<TrackId> = changes.restate.into_iter().filter(|&track| !self.restated(project, track, starting)).collect();
-        let latency_changed: Vec<TrackId> = self.chains.iter().filter(|chain| chain.latency_changed && !changes.start.contains(&chain.track)).map(|chain| chain.track).collect();
+        let refused: Vec<StripKey> = changes.restate.into_iter().filter(|&strip| !self.restated(project, strip, starting)).collect();
+        let latency_changed: Vec<StripKey> = self.chains.iter().filter(|chain| chain.latency_changed && !changes.start.contains(&chain.strip)).map(|chain| chain.strip).collect();
         chains_wanted(project, changes.start.into_iter().chain(refused).chain(latency_changed))
     }
 
-    fn restated(&mut self, project: &Project, track: TrackId, starting: Starting) -> bool {
-        let Some(chain) = self.chain_on(track) else { return true };
-        chain.effects.iter_mut().zip(effects_of(project, track)).fold(true, |taken, (kept, wanted)| given_the_state(kept, wanted, starting) && taken)
+    fn restated(&mut self, project: &Project, strip: StripKey, starting: Starting) -> bool {
+        let Some(chain) = self.chain_on(strip) else { return true };
+        chain.effects.iter_mut().zip(effects_of(project, strip)).fold(true, |taken, (kept, wanted)| given_the_state(kept, wanted, starting) && taken)
     }
 
-    pub fn already_running(&mut self, track: TrackId, effects: &[PluginRef]) -> bool {
-        self.chain_on(track).is_some_and(|chain| {
+    pub fn already_running(&mut self, strip: StripKey, effects: &[PluginRef]) -> bool {
+        self.chain_on(strip).is_some_and(|chain| {
             !chain.latency_changed && chain.effects.iter().map(|kept| &kept.plugin).eq(effects) && !chain.effects.iter_mut().any(KeptEffect::is_down)
         })
     }
 
-    pub fn is_down(&mut self, track: TrackId) -> bool {
-        self.chain_on(track).is_some_and(|chain| chain.effects.iter_mut().any(KeptEffect::is_down))
+    pub fn is_down(&mut self, strip: StripKey) -> bool {
+        self.chain_on(strip).is_some_and(|chain| chain.effects.iter_mut().any(KeptEffect::is_down))
     }
 
-    fn kept_effect(&mut self, track: TrackId, place: usize) -> Option<&mut KeptEffect> {
-        self.chain_on(track)?.effects.get_mut(place)
+    fn kept_effect(&mut self, strip: StripKey, place: usize) -> Option<&mut KeptEffect> {
+        self.chain_on(strip)?.effects.get_mut(place)
     }
 
-    pub fn open_window(&mut self, track: TrackId, place: usize, title: &str) -> io::Result<()> {
-        let Some(helper) = self.kept_effect(track, place).and_then(KeptEffect::running) else { return Err(no_effect_window(track, place)) };
+    pub fn open_window(&mut self, strip: StripKey, place: usize, title: &str) -> io::Result<()> {
+        let Some(helper) = self.kept_effect(strip, place).and_then(KeptEffect::running) else { return Err(no_effect_window(strip, place)) };
         let opening = Request::OpenWindow { title: title.to_string() };
         asked_within(helper, &opening, A_WINDOW_OPENS_WITHIN, |reply| matches!(reply, Reply::WindowOpened).then_some(()))
     }
 
-    pub fn controls_of(&mut self, track: TrackId, place: usize) -> io::Result<Vec<Parameter>> {
-        self.kept_effect(track, place).ok_or_else(|| no_effect_in(track, place))?.controls()
+    pub fn controls_of(&mut self, strip: StripKey, place: usize) -> io::Result<Vec<Parameter>> {
+        self.kept_effect(strip, place).ok_or_else(|| no_effect_in(strip, place))?.controls()
     }
 
-    pub fn set_controls(&mut self, track: TrackId, place: usize, settings: &[Setting]) -> io::Result<ControlsChanged> {
-        let chain = self.chain_on(track).ok_or_else(|| no_effect_in(track, place))?;
-        let changed = chain.effects.get_mut(place).ok_or_else(|| no_effect_in(track, place))?.controls_set(settings)?;
+    pub fn set_controls(&mut self, strip: StripKey, place: usize, settings: &[Setting]) -> io::Result<ControlsChanged> {
+        let track = strip.track().ok_or_else(|| no_effect_in(strip, place))?;
+        let chain = self.chain_on(strip).ok_or_else(|| no_effect_in(strip, place))?;
+        let changed = chain.effects.get_mut(place).ok_or_else(|| no_effect_in(strip, place))?.controls_set(settings)?;
         chain.latency_changed |= changed.edits.reported_changed;
         Ok(controls_changed(changed, |effect| Command::SetTrackEffect { track, place, effect }))
     }
@@ -228,7 +233,7 @@ impl EffectHelpers {
             for (place, kept) in chain.effects.iter_mut().enumerate() {
                 let made = kept.edits();
                 chain.latency_changed |= made.reported_changed;
-                edits.extend(made.plugins.into_iter().map(|effect| Command::SetTrackEffect { track: chain.track, place, effect }));
+                edits.extend(made.plugins.into_iter().filter_map(|effect| effect_set(chain.strip, place, effect)));
             }
         }
         edits
@@ -239,7 +244,7 @@ impl EffectHelpers {
         for chain in &mut self.chains {
             for (place, kept) in chain.effects.iter_mut().enumerate() {
                 if let Some(controls) = kept.controls_known() {
-                    known.push(PlaceRead { track: chain.track, place: PluginPlace::Effect(place), plugin: kept.plugin.id.clone(), controls });
+                    known.push(PlaceRead { strip: chain.strip, place: PluginPlace::Effect(place), plugin: kept.plugin.id.clone(), controls });
                 }
             }
         }
@@ -254,31 +259,31 @@ impl EffectHelpers {
         self.chains.iter_mut().flat_map(|chain| &mut chain.effects).filter_map(KeptEffect::running)
     }
 
-    pub fn missing(&self) -> Vec<(TrackId, usize)> {
+    pub fn missing(&self) -> Vec<(StripKey, usize)> {
         let not_started = |chain: &KeptChain| {
-            let track = chain.track;
-            chain.effects.iter().enumerate().filter(|(_, kept)| kept.is_not_started()).map(move |(place, _)| (track, place)).collect::<Vec<_>>()
+            let strip = chain.strip;
+            chain.effects.iter().enumerate().filter(|(_, kept)| kept.is_not_started()).map(move |(place, _)| (strip, place)).collect::<Vec<_>>()
         };
         self.chains.iter().flat_map(not_started).collect()
     }
 
     pub fn found(&self, project: &Project, found: &[Found]) -> Vec<Wanted> {
         let is_found = |plugin: &PluginRef| found.iter().any(|found| found.id == plugin.id);
-        let now_found = self.chains.iter().filter(|chain| chain.effects.iter().any(|kept| kept.is_not_started() && is_found(&kept.plugin))).map(|chain| chain.track);
+        let now_found = self.chains.iter().filter(|chain| chain.effects.iter().any(|kept| kept.is_not_started() && is_found(&kept.plugin))).map(|chain| chain.strip);
         chains_wanted(project, now_found)
     }
 
     pub fn newly_stopped(&mut self, project: &Project, found: &[Found]) -> Vec<PluginNotice> {
         let mut notices = Vec::new();
         for chain in &mut self.chains {
-            let track = chain.track;
+            let strip = chain.strip;
             for (plugin, news) in chain.effects.iter_mut().filter_map(KeptEffect::untold) {
                 let effect = name_of(found, &plugin.id);
-                let words = track_of(project, track).map(|on| match news {
+                let words = strip.track().and_then(|track| track_of(project, track)).map(|on| match news {
                     News::Stopped => effect_stopped_notice(effect, on),
                     News::NotStarted(why) => effect_not_started_notice(effect, on, why),
                 });
-                notices.extend(words.map(|words| PluginNotice { track, words }));
+                notices.extend(words.map(|words| PluginNotice { strip, words }));
             }
         }
         notices
@@ -287,10 +292,13 @@ impl EffectHelpers {
 
 #[cfg(test)]
 mod tests {
-    use saw_core::{PluginRef, Project, Sound, TimeSignature, TrackId};
+    use saw_core::{BusId, PluginRef, Project, Sound, StripKey, TimeSignature, TrackId};
 
     use super::{Switch, chain_changes, effect_not_started_notice, effect_stopped_notice, switched, switches_kept};
     use crate::plugin_helpers::HelperChanges;
+
+    const TRACK_1: StripKey = StripKey::Track(TrackId(1));
+    const TRACK_2: StripKey = StripKey::Track(TrackId(2));
 
     fn quieter(state: u8) -> PluginRef {
         PluginRef { id: "fake:quieter".to_string(), state: vec![state] }
@@ -315,33 +323,45 @@ mod tests {
     #[test]
     fn a_chain_kept_and_wanted_alike_changes_nothing() {
         let chain = [quieter(1), lowpass()];
-        assert_eq!(chain_changes(&[(TrackId(1), &chain)], &[(TrackId(1), &chain)]), HelperChanges::default());
+        assert_eq!(chain_changes(&[(TRACK_1, &chain)], &[(TRACK_1, &chain)]), HelperChanges::default());
     }
 
     #[test]
     fn a_chain_newly_wanted_is_started_and_one_no_longer_wanted_is_taken_off() {
         let chain = [quieter(1)];
         assert_eq!(
-            chain_changes(&[(TrackId(1), &chain)], &[(TrackId(2), &chain)]),
-            HelperChanges { stop: vec![TrackId(1)], start: vec![TrackId(2)], restate: Vec::new() }
+            chain_changes(&[(TRACK_1, &chain)], &[(TRACK_2, &chain)]),
+            HelperChanges { stop: vec![TRACK_1], start: vec![TRACK_2], restate: Vec::new() }
+        );
+    }
+
+    #[test]
+    fn a_track_and_a_bus_of_the_same_number_keep_their_own_chains() {
+        let (on_the_track, on_the_bus) = ([quieter(1)], [lowpass()]);
+        let bus_1 = StripKey::Bus(BusId(1));
+
+        assert_eq!(chain_changes(&[(TRACK_1, &on_the_track), (bus_1, &on_the_bus)], &[(TRACK_1, &on_the_track), (bus_1, &on_the_bus)]), HelperChanges::default());
+        assert_eq!(
+            chain_changes(&[(TRACK_1, &on_the_track)], &[(TRACK_1, &on_the_track), (bus_1, &on_the_bus)]),
+            HelperChanges { stop: Vec::new(), start: vec![bus_1], restate: Vec::new() }
         );
     }
 
     #[test]
     fn a_chain_with_an_effect_added_removed_or_moved_is_started_again_whole() {
         let (one, two, moved) = ([quieter(1)], [quieter(1), lowpass()], [lowpass(), quieter(1)]);
-        let started_again = HelperChanges { stop: Vec::new(), start: vec![TrackId(1)], restate: Vec::new() };
-        assert_eq!(chain_changes(&[(TrackId(1), &one)], &[(TrackId(1), &two)]), started_again);
-        assert_eq!(chain_changes(&[(TrackId(1), &two)], &[(TrackId(1), &one)]), started_again);
-        assert_eq!(chain_changes(&[(TrackId(1), &two)], &[(TrackId(1), &moved)]), started_again);
+        let started_again = HelperChanges { stop: Vec::new(), start: vec![TRACK_1], restate: Vec::new() };
+        assert_eq!(chain_changes(&[(TRACK_1, &one)], &[(TRACK_1, &two)]), started_again);
+        assert_eq!(chain_changes(&[(TRACK_1, &two)], &[(TRACK_1, &one)]), started_again);
+        assert_eq!(chain_changes(&[(TRACK_1, &two)], &[(TRACK_1, &moved)]), started_again);
     }
 
     #[test]
     fn a_chain_whose_effects_keep_but_whose_states_change_is_given_the_states() {
         let (kept, wanted) = ([lowpass(), quieter(1)], [lowpass(), quieter(2)]);
         assert_eq!(
-            chain_changes(&[(TrackId(1), &kept)], &[(TrackId(1), &wanted)]),
-            HelperChanges { stop: Vec::new(), start: Vec::new(), restate: vec![TrackId(1)] }
+            chain_changes(&[(TRACK_1, &kept)], &[(TRACK_1, &wanted)]),
+            HelperChanges { stop: Vec::new(), start: Vec::new(), restate: vec![TRACK_1] }
         );
     }
 

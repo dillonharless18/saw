@@ -2,7 +2,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use saw_core::tool_input::PluginControlsAsked;
-use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Session, SettingsChange, TrackChange, TrackChangeError, TrackId};
+use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Session, SettingsChange, TrackChange, TrackChangeError, StripKey, TrackId};
 use saw_engine::{EngineHandle, create_engine};
 use saw_lib::plugin_controls::{controls_for_the_core, controls_set_through, told_unless_known};
 use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, edits_into};
@@ -99,8 +99,8 @@ fn a_track_with_no_plugin_has_no_controls_to_list_or_set() {
     let mut open = opened_with(|_| Vec::new());
     assert!(open.helpers.controls_of(open.track).is_err());
     assert!(open.helpers.set_controls(open.track, &[(LEVEL, 0.5)]).is_err());
-    assert!(open.helpers.effect_controls_of(open.track, 0).is_err());
-    assert!(open.helpers.set_effect_controls(open.track, 0, &[(LEVEL, 0.5)]).is_err());
+    assert!(open.helpers.effect_controls_of(StripKey::Track(open.track), 0).is_err());
+    assert!(open.helpers.set_effect_controls(StripKey::Track(open.track), 0, &[(LEVEL, 0.5)]).is_err());
 }
 
 #[test]
@@ -116,9 +116,9 @@ fn a_window_edit_made_before_a_set_comes_back_first_as_its_own_command() {
 #[test]
 fn the_shell_lists_and_sets_an_effects_controls_by_its_place() {
     let mut open = through(FAKE_CONTROLS);
-    let listed = open.helpers.effect_controls_of(open.track, 1).expect("the helper answers");
+    let listed = open.helpers.effect_controls_of(StripKey::Track(open.track), 1).expect("the helper answers");
     assert_eq!(listed.iter().map(|control| control.name.as_str()).collect::<Vec<_>>(), vec!["Level", "Param 2"]);
-    let changed = open.helpers.set_effect_controls(open.track, 1, &[(LEVEL, 0.5)]).expect("the controls are set");
+    let changed = open.helpers.set_effect_controls(StripKey::Track(open.track), 1, &[(LEVEL, 0.5)]).expect("the controls are set");
     let effect = PluginRef { id: FAKE_CONTROLS.to_string(), state: HALF.to_vec() };
     assert_eq!(changed, ControlsChanged { window_edits: Vec::new(), set: Command::SetTrackEffect { track: open.track, place: 1, effect } });
     open.recorded(changed);

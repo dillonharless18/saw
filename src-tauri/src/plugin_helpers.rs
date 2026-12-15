@@ -2,7 +2,7 @@ use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Project, Session, Track, TrackId};
+use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Project, Session, StripKey, Track, TrackId};
 use saw_engine::{Effect, Instrument, NoteEvent, PlayingThrough, Stereo};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Found, Parameter, Pressed, Reply, Request, Setting};
@@ -47,15 +47,21 @@ impl Instrument for Silent {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PluginNotice {
-    pub track: TrackId,
+    pub strip: StripKey,
     pub words: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct HelperChanges {
-    pub stop: Vec<TrackId>,
-    pub start: Vec<TrackId>,
-    pub restate: Vec<TrackId>,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HelperChanges<Key> {
+    pub stop: Vec<Key>,
+    pub start: Vec<Key>,
+    pub restate: Vec<Key>,
+}
+
+impl<Key> Default for HelperChanges<Key> {
+    fn default() -> Self {
+        HelperChanges { stop: Vec::new(), start: Vec::new(), restate: Vec::new() }
+    }
 }
 
 type Pair<'a> = (TrackId, &'a PluginRef);
@@ -68,7 +74,7 @@ fn tracks_where(list: &[Pair<'_>], other: &[Pair<'_>], keep: impl Fn(Option<&Plu
     list.iter().filter(|pair| keep(same_plugin_in(other, pair), pair.1)).map(|(track, _)| *track).collect()
 }
 
-pub fn helper_changes(kept: &[Pair<'_>], wanted: &[Pair<'_>]) -> HelperChanges {
+pub fn helper_changes(kept: &[Pair<'_>], wanted: &[Pair<'_>]) -> HelperChanges<TrackId> {
     HelperChanges {
         stop: tracks_where(kept, wanted, |other, _| other.is_none()),
         start: tracks_where(wanted, kept, |other, _| other.is_none()),
@@ -137,7 +143,7 @@ pub fn playing_through(project: &Project, tracks: &[TrackId], start: &HelperStar
             held.through.instruments.push((track, Box::new(instrument)));
         }
         let mut chain: Vec<Box<dyn Effect>> = Vec::new();
-        for plugin in effects_heard(project, track) {
+        for plugin in effects_heard(project, StripKey::Track(track)) {
             let (helper, effect) = start.started_effect_within(plugin, starting).map_err(could_not_start(plugin))?;
             held.helpers.push(helper);
             chain.push(Box::new(effect));
@@ -159,7 +165,7 @@ struct Kept {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlaceRead {
-    pub track: TrackId,
+    pub strip: StripKey,
     pub place: PluginPlace,
     pub plugin: String,
     pub controls: Vec<Parameter>,
@@ -263,7 +269,7 @@ impl PluginHelpers {
                 Begun::Instrument(track, plugin, started) => {
                     let _told_of_through_newly_stopped = self.kept_started(track, plugin, started, engine);
                 }
-                Begun::Effects(track, begun) => self.effects.kept_chain(track, begun, switches_of(project, track), engine),
+                Begun::Effects(strip, begun) => self.effects.kept_chain(strip, begun, switches_of(project, strip), engine),
             }
         }
     }
@@ -273,7 +279,7 @@ impl PluginHelpers {
             Wanted::Instrument(track, plugin) => {
                 self.kept.iter_mut().find(|kept| kept.track == *track).is_some_and(|kept| !kept.reported_changed && kept.helper.plugin == *plugin && !kept.helper.is_down())
             }
-            Wanted::Effects(track, effects) => self.effects.already_running(*track, effects),
+            Wanted::Effects(strip, effects) => self.effects.already_running(*strip, effects),
         }
     }
 
@@ -281,19 +287,19 @@ impl PluginHelpers {
         self.kept.iter_mut().find(|kept| kept.track == track).is_none_or(|kept| kept.helper.is_down())
     }
 
-    pub fn restart(&mut self, project: &Project, track: TrackId, engine: &mut impl PlaysPlugins) {
-        let starts = self.planned_restart(project, track);
+    pub fn restart(&mut self, project: &Project, strip: StripKey, engine: &mut impl PlaysPlugins) {
+        let starts = self.planned_restart(project, strip);
         self.handed_over(project, starts.started(), engine);
     }
 
-    pub fn planned_restart(&mut self, project: &Project, track: TrackId) -> Starts {
-        self.pending.retain(|pending| pending.track() != track);
-        let effects_down = self.effects.is_down(track);
+    pub fn planned_restart(&mut self, project: &Project, strip: StripKey) -> Starts {
+        self.pending.retain(|pending| pending.strip() != strip);
+        let effects_down = self.effects.is_down(strip);
         let starting = self.start.starting();
-        let instrument = plugin_of(project, track).is_some() && (self.instrument_is_down(track) || !effects_down);
-        let mut wanted = instruments_wanted(project, instrument.then_some(track));
+        let instrument = strip.track().filter(|&track| plugin_of(project, track).is_some() && (self.instrument_is_down(track) || !effects_down));
+        let mut wanted = instruments_wanted(project, instrument);
         if effects_down {
-            wanted.push(Wanted::Effects(track, effects_of(project, track).to_vec()));
+            wanted.push(Wanted::Effects(strip, effects_of(project, strip).to_vec()));
         }
         self.starts_of(wanted, starting)
     }
@@ -334,26 +340,26 @@ impl PluginHelpers {
         Ok(controls_changed(changed, |plugin| Command::SetTrackInstrument { track, instrument: Some(plugin) }))
     }
 
-    pub fn effect_controls_of(&mut self, track: TrackId, place: usize) -> io::Result<Vec<Parameter>> {
-        self.effects.controls_of(track, place)
+    pub fn effect_controls_of(&mut self, strip: StripKey, place: usize) -> io::Result<Vec<Parameter>> {
+        self.effects.controls_of(strip, place)
     }
 
-    pub fn set_effect_controls(&mut self, track: TrackId, place: usize, settings: &[Setting]) -> io::Result<ControlsChanged> {
-        self.effects.set_controls(track, place, settings)
+    pub fn set_effect_controls(&mut self, strip: StripKey, place: usize, settings: &[Setting]) -> io::Result<ControlsChanged> {
+        self.effects.set_controls(strip, place, settings)
     }
 
     pub fn controls_known(&mut self) -> Vec<PlaceRead> {
         let mut known: Vec<PlaceRead> = self
             .kept
             .iter_mut()
-            .filter_map(|kept| Some(PlaceRead { track: kept.track, place: PluginPlace::Instrument, plugin: kept.helper.plugin.id.clone(), controls: kept.helper.controls_known()? }))
+            .filter_map(|kept| Some(PlaceRead { strip: StripKey::Track(kept.track), place: PluginPlace::Instrument, plugin: kept.helper.plugin.id.clone(), controls: kept.helper.controls_known()? }))
             .collect();
         known.extend(self.effects.controls_known());
         known
     }
 
-    pub fn open_effect_window(&mut self, track: TrackId, place: usize, title: &str) -> io::Result<()> {
-        self.effects.open_window(track, place, title)
+    pub fn open_effect_window(&mut self, strip: StripKey, place: usize, title: &str) -> io::Result<()> {
+        self.effects.open_window(strip, place, title)
     }
 
     pub fn window_edits(&mut self) -> Vec<Command> {
@@ -392,7 +398,7 @@ impl PluginHelpers {
         self.not_started().map(|kept| kept.track).collect()
     }
 
-    pub fn missing_effects(&self) -> Vec<(TrackId, usize)> {
+    pub fn missing_effects(&self) -> Vec<(StripKey, usize)> {
         self.effects.missing()
     }
 
@@ -417,7 +423,7 @@ impl PluginHelpers {
                 News::Stopped => stopped_notice(plugin, track),
                 News::NotStarted(why) => not_started_notice(plugin, track, why),
             });
-            notices.extend(words.map(|words| PluginNotice { track: kept.track, words }));
+            notices.extend(words.map(|words| PluginNotice { strip: StripKey::Track(kept.track), words }));
         }
         notices.extend(self.effects.newly_stopped(project, found));
         notices

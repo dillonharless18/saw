@@ -1,7 +1,7 @@
 use std::thread;
 use std::time::{Duration, Instant};
 
-use saw_core::{Clip, Command, Note, PluginRef, Project, Session, Sound, TimeSignature, TrackId};
+use saw_core::{Clip, Command, Note, PluginRef, Project, Session, Sound, TimeSignature, StripKey, TrackId};
 use saw_engine::{AudioProcessor, EngineHandle, Sequence, Stereo, create_engine};
 use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice};
 use saw_plugin_host::{Deadline, Found, PluginKind};
@@ -117,7 +117,7 @@ fn the_notice_names_the_plugin_and_its_track_and_comes_once() {
 
     assert_eq!(notices.len(), 1);
     assert!(notices[0].words.contains("“fake:fragile”") && notices[0].words.contains("“Strings”"), "{}", notices[0].words);
-    assert_eq!(notices[0].track, band.fragile);
+    assert_eq!(notices[0].strip, StripKey::Track(band.fragile));
     assert_eq!(playing.helpers.newly_stopped(&band.project, &[]), Vec::<PluginNotice>::new(), "a stopped helper is told of once");
 }
 

@@ -1,6 +1,6 @@
 use std::io;
 
-use saw_core::{PluginRef, Project, TrackId};
+use saw_core::{PluginRef, Project, StripKey, TrackId};
 use saw_plugin_host::link::Helper;
 
 use crate::effect_helpers::{EffectBegun, chain_started, effects_of};
@@ -10,20 +10,21 @@ use crate::plugin_helpers::{HelperStart, Starting, plugin_of};
 #[derive(Debug, Clone, PartialEq)]
 pub enum Wanted {
     Instrument(TrackId, PluginRef),
-    Effects(TrackId, Vec<PluginRef>),
+    Effects(StripKey, Vec<PluginRef>),
 }
 
 impl Wanted {
-    pub fn track(&self) -> TrackId {
+    pub fn strip(&self) -> StripKey {
         match self {
-            Wanted::Instrument(track, _) | Wanted::Effects(track, _) => *track,
+            Wanted::Instrument(track, _) => StripKey::Track(*track),
+            Wanted::Effects(strip, _) => *strip,
         }
     }
 
     pub fn is_still_wanted_by(&self, project: &Project) -> bool {
         match self {
             Wanted::Instrument(track, plugin) => plugin_of(project, *track) == Some(plugin),
-            Wanted::Effects(track, effects) => effects_of(project, *track) == effects.as_slice(),
+            Wanted::Effects(strip, effects) => effects_of(project, *strip) == effects.as_slice(),
         }
     }
 
@@ -33,7 +34,7 @@ impl Wanted {
                 let started = start.started_within(&plugin, starting);
                 Begun::Instrument(track, plugin, started)
             }
-            Wanted::Effects(track, effects) => Begun::Effects(track, chain_started(start, &effects, starting)),
+            Wanted::Effects(strip, effects) => Begun::Effects(strip, chain_started(start, &effects, starting)),
         }
     }
 }
@@ -49,14 +50,14 @@ pub fn not_pending(wanted: Vec<Wanted>, pending: &[Wanted]) -> Vec<Wanted> {
 
 pub enum Begun {
     Instrument(TrackId, PluginRef, io::Result<(Helper, InAHelper)>),
-    Effects(TrackId, Vec<EffectBegun>),
+    Effects(StripKey, Vec<EffectBegun>),
 }
 
 impl Begun {
     pub fn wanted(&self) -> Wanted {
         match self {
             Begun::Instrument(track, plugin, _) => Wanted::Instrument(*track, plugin.clone()),
-            Begun::Effects(track, begun) => Wanted::Effects(*track, begun.iter().map(|(plugin, _)| plugin.clone()).collect()),
+            Begun::Effects(strip, begun) => Wanted::Effects(*strip, begun.iter().map(|(plugin, _)| plugin.clone()).collect()),
         }
     }
 }
@@ -88,7 +89,7 @@ pub struct Started(pub(crate) Vec<Begun>);
 
 #[cfg(test)]
 mod tests {
-    use saw_core::{Command, PluginRef, Project, Session, Sound, TimeSignature, TrackId};
+    use saw_core::{Command, PluginRef, Project, Session, Sound, StripKey, TimeSignature, TrackId};
 
     use super::{Wanted, not_pending};
 
@@ -123,7 +124,7 @@ mod tests {
         assert!(Wanted::Instrument(track, tone(1)).is_still_wanted_by(&project));
         assert!(!Wanted::Instrument(track, tone(2)).is_still_wanted_by(&project));
         assert!(!Wanted::Instrument(TrackId(track.0 + 1), tone(1)).is_still_wanted_by(&project));
-        assert!(Wanted::Effects(track, Vec::new()).is_still_wanted_by(&project));
-        assert!(!Wanted::Effects(track, vec![tone(1)]).is_still_wanted_by(&project));
+        assert!(Wanted::Effects(StripKey::Track(track), Vec::new()).is_still_wanted_by(&project));
+        assert!(!Wanted::Effects(StripKey::Track(track), vec![tone(1)]).is_still_wanted_by(&project));
     }
 }

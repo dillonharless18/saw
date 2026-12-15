@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use saw_core::{Command, PluginRef, Session, TrackId};
+use saw_core::{Command, PluginRef, Session, StripKey, TrackId};
 use saw_engine::{EngineHandle, create_engine};
 use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, edits_into, the_windows_settled_into};
 use saw_plugin_host::{Deadline, Pressed};
@@ -49,7 +49,7 @@ impl Open {
     }
 
     fn window_turned(&mut self, place: usize) {
-        self.helpers.open_effect_window(self.track, place, TITLE).expect("the window opens");
+        self.helpers.open_effect_window(StripKey::Track(self.track), place, TITLE).expect("the window opens");
     }
 
     fn settled(&mut self) -> bool {
@@ -125,7 +125,7 @@ fn settling_with_no_change_in_an_effects_window_leaves_the_project_saved() {
 #[test]
 fn an_effect_window_in_a_place_with_no_effect_does_not_open() {
     let mut open = a_track_through(&[effect(FAKE_KNOB, &FULL)]);
-    let error = open.helpers.open_effect_window(open.track, 1, TITLE).expect_err("no effect in place 2");
+    let error = open.helpers.open_effect_window(StripKey::Track(open.track), 1, TITLE).expect_err("no effect in place 2");
     assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
 }
 

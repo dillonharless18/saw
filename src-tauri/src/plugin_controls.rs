@@ -1,5 +1,5 @@
 use saw_core::tool_input::PluginControlsAsked;
-use saw_core::{ControlsChanged, ControlsOf, ControlsToSet, PluginControl, PluginControls, PluginPlace, Session};
+use saw_core::{ControlsChanged, ControlsOf, ControlsToSet, PluginControl, PluginControls, PluginPlace, Session, StripKey};
 use saw_plugin_host::{Found, Parameter};
 
 use crate::plugin_helpers::{PlaceRead, PluginHelpers};
@@ -22,12 +22,14 @@ pub fn controls_for_the_core(read: Vec<PlaceRead>, found: &[Found]) -> PluginCon
     PluginControls {
         read: read
             .into_iter()
-            .map(|place| ControlsOf {
-                track: place.track,
-                place: place.place,
-                name: name_of(found, &place.plugin).to_string(),
-                controls: place.controls.iter().map(control_for_the_core).collect(),
-                plugin: place.plugin,
+            .filter_map(|place| {
+                Some(ControlsOf {
+                    track: place.strip.track()?,
+                    place: place.place,
+                    name: name_of(found, &place.plugin).to_string(),
+                    controls: place.controls.iter().map(control_for_the_core).collect(),
+                    plugin: place.plugin,
+                })
             })
             .collect(),
     }
@@ -48,7 +50,7 @@ pub(crate) fn controls_followed(state: &AppState, found: &[Found]) -> Result<(),
 pub fn controls_set_through(helpers: &mut PluginHelpers, to_set: &ControlsToSet) -> Result<ControlsChanged, String> {
     let set = match to_set.place {
         PluginPlace::Instrument => helpers.set_controls(to_set.track, &to_set.settings),
-        PluginPlace::Effect(place) => helpers.set_effect_controls(to_set.track, place, &to_set.settings),
+        PluginPlace::Effect(place) => helpers.set_effect_controls(StripKey::Track(to_set.track), place, &to_set.settings),
     };
     set.map_err(|error| error.to_string())
 }
@@ -61,7 +63,7 @@ pub(crate) fn plugin_controls(state: tauri::State<'_, AppState>, track: String, 
 
 #[cfg(test)]
 mod tests {
-    use saw_core::{ON_OR_OFF, PluginPlace, TrackId};
+    use saw_core::{ON_OR_OFF, PluginPlace, StripKey, TrackId};
     use saw_plugin_host::{Found, Parameter, PluginKind};
 
     use super::{PlaceRead, controls_for_the_core};
@@ -74,7 +76,7 @@ mod tests {
     #[test]
     fn controls_read_reach_the_core_named_as_the_scan_found_the_plugin() {
         let cutoff = Parameter { id: 7, name: "Cutoff".to_string(), value: 1200.0, least: 20.0, most: 20_000.0, unit: "Hz".to_string(), writable: true, value_names: Vec::new() };
-        let read = vec![PlaceRead { track: TrackId(2), place: PluginPlace::Effect(0), plugin: "au:aufx:Filt:ACME".to_string(), controls: vec![cutoff] }];
+        let read = vec![PlaceRead { strip: StripKey::Track(TrackId(2)), place: PluginPlace::Effect(0), plugin: "au:aufx:Filt:ACME".to_string(), controls: vec![cutoff] }];
         let found = [Found { id: "au:aufx:Filt:ACME".to_string(), name: "Filter".to_string(), maker: "ACME".to_string(), kind: PluginKind::Effect, declared: vec![] }];
 
         let core = controls_for_the_core(read, &found);

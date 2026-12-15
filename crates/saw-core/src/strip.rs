@@ -1,5 +1,43 @@
+use std::fmt;
+
 use crate::mix::{is_on_the_fader, set_reporting_change};
-use crate::{CommandError, Pan, PluginRef, REST_VOLUME, ReverbSend};
+use crate::{BusId, CommandError, Pan, PluginRef, Project, REST_VOLUME, ReverbSend, TrackId};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum StripKey {
+    Track(TrackId),
+    Bus(BusId),
+    Master,
+}
+
+impl StripKey {
+    pub fn track(self) -> Option<TrackId> {
+        match self {
+            StripKey::Track(track) => Some(track),
+            StripKey::Bus(_) | StripKey::Master => None,
+        }
+    }
+}
+
+impl fmt::Display for StripKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            StripKey::Track(track) => write!(f, "track {}", track.0),
+            StripKey::Bus(bus) => write!(f, "bus {}", bus.0),
+            StripKey::Master => write!(f, "the master"),
+        }
+    }
+}
+
+impl Project {
+    pub fn strip(&self, key: StripKey) -> Option<&Strip> {
+        match key {
+            StripKey::Track(track) => self.tracks().iter().find(|there| there.id == track).map(|track| &track.strip),
+            StripKey::Bus(bus) => self.bus_with(bus).map(|bus| &bus.strip),
+            StripKey::Master => None,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum StripSetting {

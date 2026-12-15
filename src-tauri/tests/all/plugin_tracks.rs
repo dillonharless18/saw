@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use saw_core::{Command, Note, PluginRef, Project, Session, TrackId, storage};
+use saw_core::{Command, Note, PluginRef, Project, Session, StripKey, TrackId, storage};
 use saw_engine::{AudioProcessor, EngineHandle, KeyEvent, LiveKeys, PlayingThrough, Sequence, Stereo, create_engine, render_to_the_end_through};
 use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers};
 use saw_plugin_host::Deadline;
@@ -191,7 +191,7 @@ fn a_project_naming_a_plugin_that_is_not_installed_opens_with_its_track_missing_
     let mut playing = following(&opened);
     assert_eq!(playing.helpers.missing(), vec![track]);
     let notices = playing.helpers.newly_stopped(&opened, &[]);
-    assert!(notices.iter().any(|notice| notice.track == track && notice.words.contains(NOT_INSTALLED)), "{notices:?}");
+    assert!(notices.iter().any(|notice| notice.strip == StripKey::Track(track) && notice.words.contains(NOT_INSTALLED)), "{notices:?}");
     assert_eq!(first_sounding(&playing.played(TWO_BEATS_AND_A_BIT)), None, "its track is silent");
 
     storage::save(&second, &opened).expect("the project is saved again");

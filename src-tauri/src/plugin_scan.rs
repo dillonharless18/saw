@@ -2,7 +2,7 @@ use std::io;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use saw_core::{EffectKind, PluginFound, PluginRef, PluginsFound, TrackId};
+use saw_core::{EffectKind, PluginFound, PluginRef, PluginsFound, StripKey, TrackId};
 use saw_plugin_host::{Found, PluginKind};
 use serde::Serialize;
 
@@ -136,13 +136,13 @@ pub struct MissingEffectView {
 }
 
 impl PluginsView {
-    pub fn of(scan: &PluginScan, missing: &[TrackId], missing_effects: &[(TrackId, usize)]) -> PluginsView {
+    pub fn of(scan: &PluginScan, missing: &[TrackId], missing_effects: &[(StripKey, usize)]) -> PluginsView {
         PluginsView {
             scanning: scan.is_scanning(),
             found: scan.of_kind(PluginKind::Instrument).map(FoundView::from).collect(),
             effects: scan.of_kind(PluginKind::Effect).map(EffectView::from).collect(),
             missing: missing.iter().map(|track| track.0).collect(),
-            missing_effects: missing_effects.iter().map(|(track, effect)| MissingEffectView { track: track.0, effect: *effect }).collect(),
+            missing_effects: missing_effects.iter().filter_map(|(strip, effect)| Some(MissingEffectView { track: strip.track()?.0, effect: *effect })).collect(),
         }
     }
 }
@@ -183,7 +183,7 @@ mod tests {
     fn the_page_is_told_whether_a_scan_runs_what_it_found_each_effects_kind_and_which_tracks_miss_their_plugin_or_an_effect() {
         let scan = PluginScan { scanning: true, found: vec![lowpass(), dls()] };
         assert_eq!(
-            page_json(PluginsView::of(&scan, &[TrackId(3)], &[(TrackId(2), 1)])),
+            page_json(PluginsView::of(&scan, &[TrackId(3)], &[(StripKey::Track(TrackId(2)), 1)])),
             serde_json::json!({
                 "scanning": true,
                 "found": [{ "id": "au:aumu:dls :appl", "name": "DLSMusicDevice", "maker": "Apple" }],

@@ -1,4 +1,4 @@
-use saw_core::{Command, Note, PluginRef, Session, TrackId};
+use saw_core::{Command, Note, PluginRef, Session, StripKey, TrackId};
 use saw_engine::{AudioProcessor, EngineHandle, Sequence, Stereo, create_engine, render_to_the_end, render_to_the_end_through};
 use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, edits_into, playing_through};
 use saw_plugin_host::Deadline;
@@ -56,7 +56,7 @@ impl Playing {
     }
 
     fn its_window_turned_and_settled(&mut self) {
-        self.helpers.open_effect_window(self.track, 0, TITLE).expect("the window opens");
+        self.helpers.open_effect_window(StripKey::Track(self.track), 0, TITLE).expect("the window opens");
         let edits = self.helpers.settle();
         assert!(edits_into(&mut self.session, edits), "the window's change is taken");
         self.helpers.follow(self.session.project(), &mut self.handle);

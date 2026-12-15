@@ -238,3 +238,11 @@ fn saved_layouts_saw_cannot_read_are_left_out_and_a_list_that_is_not_one_reads_a
 
     assert_eq!((names, saved_layouts_readable(json!({ "name": "Mixing" })).unwrap()), (vec!["Mixing".to_string(), "Tracking".to_string()], Vec::new()));
 }
+
+#[test]
+fn a_saved_layout_naming_a_part_twice_reads_the_last_it_names() {
+    let mut kept = serde_json::Deserializer::from_str(r#"[{ "name": "A", "name": "B", "layout": { "othersShown": true, "othersShown": false } }]"#);
+    let read = saved_layouts_readable(&mut kept).unwrap();
+
+    assert_eq!(read.iter().map(|saved| (saved.name.as_str(), saved.layout.others_shown)).collect::<Vec<_>>(), [("B", false)]);
+}

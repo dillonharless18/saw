@@ -24,14 +24,14 @@ use crate::reverb_settings::ReverbSettings;
 use crate::{
     Automated, AutomationPoint, Curve, CurveRefusal, Lyric, TrackAutomation, is_straight,
     AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
-    HARD_SIDE, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, Strip, REVERB_AT_REST, RecordInput, Grid, ToolbarItem, TrackHeads, ReverbPart, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackId, TrackKind, Wave,
+    HARD_SIDE, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, Strip, Bus, BusId, MAX_BUSES, Output, REVERB_AT_REST, RecordInput, Grid, ToolbarItem, TrackHeads, ReverbPart, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackId, TrackKind, Wave,
 };
 
 pub const PROJECT_FILE: &str = "project.json";
 pub const FOLDER_EXTENSION: &str = "saw";
 
 const PROJECT_FORMAT: &str = "saw-project";
-const PROJECT_VERSION: u64 = 10;
+const PROJECT_VERSION: u64 = 11;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StorageError {
@@ -111,6 +111,8 @@ struct ProjectFile {
     reverb_mix: u8,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     master_volume_curve: Vec<PointFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    buses: Vec<BusFile>,
     tracks: Vec<TrackFile>,
     clips: Vec<ClipFile>,
     next_id: u32,
@@ -165,6 +167,8 @@ struct TrackFile {
     instrument: Option<PluginFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     effects: Vec<EffectFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    output_bus: Option<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     volume_curve: Vec<PointFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -174,6 +178,24 @@ struct TrackFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sound_settings: Option<SoundSettingsFile>,
     placements: Vec<PlacementFile>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct BusFile {
+    id: u32,
+    name: String,
+    #[serde(default)]
+    muted: bool,
+    #[serde(default)]
+    soloed: bool,
+    #[serde(default = "rest_volume")]
+    volume: f32,
+    #[serde(default, skip_serializing_if = "is_centred")]
+    pan: i8,
+    #[serde(default, skip_serializing_if = "sends_nothing")]
+    reverb_send: u8,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    effects: Vec<EffectFile>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]
@@ -502,6 +524,7 @@ impl Project {
             reverb_size: self.reverb(ReverbPart::Size),
             reverb_mix: self.reverb(ReverbPart::Mix),
             master_volume_curve: points_file(&self.master_volume_curve),
+            buses: self.buses.iter().map(BusFile::from).collect(),
             tracks: self.tracks.iter().map(TrackFile::from).collect(),
             clips: self.clips.iter().map(ClipFile::from).collect(),
             next_id: self.next_id,
@@ -556,7 +579,8 @@ impl From<&Track> for TrackFile {
             pan: track.strip.pan.towards_the_right(),
             reverb_send: track.strip.reverb_send.percent(),
             instrument: track.instrument.as_ref().map(PluginFile::from),
-            effects: track.strip.effects_switched().map(|(effect, on)| EffectFile { plugin: PluginFile::from(effect), on }).collect(),
+            effects: effect_files(&track.strip),
+            output_bus: track.output.bus().map(|bus| bus.0),
             volume_curve: points_file(&track.automation.volume),
             pan_curve: points_file(&track.automation.pan),
             reverb_send_curve: points_file(&track.automation.reverb_send),
@@ -564,6 +588,91 @@ impl From<&Track> for TrackFile {
             placements: track.placements.iter().map(PlacementFile::from).collect(),
         }
     }
+}
+
+fn effect_files(strip: &Strip) -> Vec<EffectFile> {
+    strip.effects_switched().map(|(effect, on)| EffectFile { plugin: PluginFile::from(effect), on }).collect()
+}
+
+impl From<&Bus> for BusFile {
+    fn from(bus: &Bus) -> Self {
+        BusFile {
+            id: bus.id.0,
+            name: bus.name.clone(),
+            muted: bus.strip.muted,
+            soloed: bus.strip.soloed,
+            volume: bus.strip.volume,
+            pan: bus.strip.pan.towards_the_right(),
+            reverb_send: bus.strip.reverb_send.percent(),
+            effects: effect_files(&bus.strip),
+        }
+    }
+}
+
+impl BusFile {
+    fn what(&self) -> String {
+        format!("bus \"{}\"", self.name)
+    }
+
+    fn into_bus(self) -> Result<Bus, StorageError> {
+        let what = self.what();
+        if is_blank(&self.name) {
+            return Err(damaged(format!("bus {} has no name", self.id)));
+        }
+        let strip = Strip {
+            muted: self.muted,
+            soloed: self.soloed,
+            volume: strip_volume(&what, self.volume)?,
+            pan: strip_pan(&what, self.pan)?,
+            reverb_send: strip_send(&what, self.reverb_send)?,
+            effects: strip_effects(&what, &self.effects)?,
+            effects_on: self.effects.iter().map(|effect| effect.on).collect(),
+        };
+        Ok(Bus { id: BusId(self.id), name: self.name, strip })
+    }
+}
+
+fn into_buses(buses: Vec<BusFile>) -> Result<Vec<Bus>, StorageError> {
+    if buses.len() > MAX_BUSES {
+        return Err(damaged(format!("it has {} buses, and a project holds at most {MAX_BUSES}", buses.len())));
+    }
+    let mut names = HashSet::with_capacity(buses.len());
+    buses
+        .into_iter()
+        .map(|bus| {
+            if !names.insert(bus.name.clone()) {
+                return Err(damaged(format!("two buses are called \"{}\"", bus.name)));
+            }
+            bus.into_bus()
+        })
+        .collect()
+}
+
+fn strip_volume(what: &str, volume: f32) -> Result<f32, StorageError> {
+    if !volume_in_range(volume) {
+        return Err(damaged(format!("{what} has a volume of {volume}, which is not from 0 to 1")));
+    }
+    Ok(volume)
+}
+
+fn strip_pan(what: &str, pan: i8) -> Result<Pan, StorageError> {
+    Pan::of(pan).ok_or_else(|| damaged(format!("{what} has a pan of {pan}, which is not from -{HARD_SIDE} to {HARD_SIDE}")))
+}
+
+fn strip_send(what: &str, send: u8) -> Result<ReverbSend, StorageError> {
+    ReverbSend::of(send).ok_or_else(|| damaged(format!("{what} has a reverb send of {send}, which is not from 0 to {MOST_SENT}")))
+}
+
+fn strip_effects(what: &str, effects: &[EffectFile]) -> Result<Vec<PluginRef>, StorageError> {
+    (1..).zip(effects).map(|(n, effect)| effect.plugin.to_plugin(what, PluginPlace::Effect(n))).collect()
+}
+
+fn output_of(track: &TrackFile, buses: &[Bus]) -> Result<Output, StorageError> {
+    let Some(bus) = track.output_bus else { return Ok(Output::Master) };
+    if !buses.iter().any(|held| held.id.0 == bus) {
+        return Err(damaged(format!("track \"{}\" goes to bus {bus}, which is not in the file", track.name)));
+    }
+    Ok(Output::Bus(BusId(bus)))
 }
 
 impl From<&PluginRef> for PluginFile {
@@ -964,10 +1073,11 @@ impl ProjectFile {
         check_id_counter(self.next_id)?;
         check_track_count(self.tracks.len())?;
         check_ticks_within_reach(&self.tracks, &self.clips)?;
-        check_ids_given_out_once(ids_drawn_from_the_shared_counter(&self.tracks, &self.clips), self.next_id)?;
+        check_ids_given_out_once(ids_drawn_from_the_shared_counter(&self.tracks, &self.buses, &self.clips), self.next_id)?;
         let clips = hits_read_through(pad_at, self.clips, &clips_on_kit_tracks(&self.tracks));
         let clips = into_clips(clips, &track_names_by_clip(&self.tracks))?;
-        let tracks = into_tracks(self.tracks, &clips)?;
+        let buses = into_buses(self.buses)?;
+        let tracks = into_tracks(self.tracks, &clips, &buses)?;
         check_placements(&tracks, &clips)?;
         let (tracks, clips) = with_audio_trims_in_frames(self.tempo_bpm, tracks, clips);
         check_looping_clips_last_a_beat_at_least(&tracks, &clips, time_signature)?;
@@ -981,6 +1091,7 @@ impl ProjectFile {
             clip_places: crate::places_of(&clips),
             clips,
             tracks,
+            buses,
             length_bars: self.length_bars,
             loop_range,
             cycling: Cycling::on_if(self.cycle_on),
@@ -1111,16 +1222,17 @@ fn check_ticks_within_reach(tracks: &[TrackFile], clips: &[ClipFile]) -> Result<
 
 fn ids_drawn_from_the_shared_counter<'a>(
     tracks: &'a [TrackFile],
+    buses: &'a [BusFile],
     clips: &'a [ClipFile],
 ) -> impl Iterator<Item = u32> + 'a {
-    tracks.iter().map(|t| t.id).chain(clips.iter().map(|c| c.id))
+    tracks.iter().map(|t| t.id).chain(buses.iter().map(|b| b.id)).chain(clips.iter().map(|c| c.id))
 }
 
 fn check_ids_given_out_once(ids: impl Iterator<Item = u32>, next_id: u32) -> Result<(), StorageError> {
     let mut seen = HashSet::new();
     for id in ids {
         if !seen.insert(id) {
-            return Err(damaged(format!("two tracks or clips share the id {id}")));
+            return Err(damaged(format!("two tracks, buses or clips share the id {id}")));
         }
         if id >= next_id {
             return Err(damaged("its id counter would give out an id already in use"));
@@ -1206,7 +1318,7 @@ fn kept_apart_once_cut(name: &str, earlier: &HashSet<String>) -> String {
     crate::first_free_track_name(name, "", |name| earlier.contains(name))
 }
 
-fn into_tracks(tracks: Vec<TrackFile>, clips: &[(ClipId, Clip)]) -> Result<Vec<Track>, StorageError> {
+fn into_tracks(tracks: Vec<TrackFile>, clips: &[(ClipId, Clip)], buses: &[Bus]) -> Result<Vec<Track>, StorageError> {
     let clips: HashMap<u32, &Clip> = clips.iter().map(|(id, clip)| (id.0, clip)).collect();
     let mut names = HashSet::with_capacity(tracks.len());
     let mut done: Vec<Track> = Vec::with_capacity(tracks.len());
@@ -1214,7 +1326,8 @@ fn into_tracks(tracks: Vec<TrackFile>, clips: &[(ClipId, Clip)]) -> Result<Vec<T
         let name = kept_apart_once_cut(&track.name, &names);
         let track = TrackFile { name, ..track };
         track.check_name_tells_it_apart(&names)?;
-        let track = track.into_track(&clips)?;
+        let output = output_of(&track, buses)?;
+        let track = Track { output, ..track.into_track(&clips)? };
         names.insert(track.name.clone());
         done.push(track);
     }
@@ -1240,6 +1353,7 @@ impl TrackFile {
             name: self.name,
             kind,
             strip: Strip { muted: self.muted, soloed: self.soloed, volume: self.volume, pan, reverb_send, effects, effects_on },
+            output: Output::Master,
             shown_on_others: self.shown_on_others,
             shows_others: self.shows_others,
             folded: self.folded,
@@ -1277,12 +1391,12 @@ impl TrackFile {
                 "track \"{}\" is an audio track, so it has no instrument, but the file gives it \"{}\"",
                 self.name, plugin.id
             ))),
-            (Some(plugin), TrackKind::Instrument(_)) => plugin.to_plugin(&self.name, PluginPlace::Instrument).map(Some),
+            (Some(plugin), TrackKind::Instrument(_)) => plugin.to_plugin(&self.what(), PluginPlace::Instrument).map(Some),
         }
     }
 
     fn effects(&self) -> Result<Vec<PluginRef>, StorageError> {
-        (1..).zip(&self.effects).map(|(n, effect)| effect.plugin.to_plugin(&self.name, PluginPlace::Effect(n))).collect()
+        strip_effects(&self.what(), &self.effects)
     }
 
     fn is_unnamed(&self) -> bool {
@@ -1314,13 +1428,7 @@ impl TrackFile {
     }
 
     fn check_volume(&self) -> Result<(), StorageError> {
-        if !volume_in_range(self.volume) {
-            return Err(damaged(format!(
-                "track \"{}\" has a volume of {}, which is not from 0 to 1",
-                self.name, self.volume
-            )));
-        }
-        Ok(())
+        strip_volume(&self.what(), self.volume).map(|_| ())
     }
 
     fn glide_time(&self) -> Result<GlideTime, StorageError> {
@@ -1332,22 +1440,16 @@ impl TrackFile {
         })
     }
 
+    fn what(&self) -> String {
+        format!("track \"{}\"", self.name)
+    }
+
     fn reverb_send(&self) -> Result<ReverbSend, StorageError> {
-        ReverbSend::of(self.reverb_send).ok_or_else(|| {
-            damaged(format!(
-                "track \"{}\" has a reverb send of {}, which is not from 0 to {MOST_SENT}",
-                self.name, self.reverb_send
-            ))
-        })
+        strip_send(&self.what(), self.reverb_send)
     }
 
     fn pan(&self) -> Result<Pan, StorageError> {
-        Pan::of(self.pan).ok_or_else(|| {
-            damaged(format!(
-                "track \"{}\" has a pan of {}, which is not from -{HARD_SIDE} to {HARD_SIDE}",
-                self.name, self.pan
-            ))
-        })
+        strip_pan(&self.what(), self.pan)
     }
 
     fn kind(&self) -> Result<TrackKind, StorageError> {
@@ -1413,12 +1515,12 @@ impl std::fmt::Display for PluginPlace {
 }
 
 impl PluginFile {
-    fn to_plugin(&self, its_track: &str, which: PluginPlace) -> Result<PluginRef, StorageError> {
+    fn to_plugin(&self, what: &str, which: PluginPlace) -> Result<PluginRef, StorageError> {
         if is_blank(&self.id) {
-            return Err(damaged(format!("track \"{its_track}\" has {which} with no plugin id")));
+            return Err(damaged(format!("{what} has {which} with no plugin id")));
         }
         let state = base64::decoded(&self.state)
-            .map_err(|_| damaged(format!("track \"{its_track}\" has {which} whose saved state is not base64")))?;
+            .map_err(|_| damaged(format!("{what} has {which} whose saved state is not base64")))?;
         Ok(PluginRef { id: self.id.clone(), state })
     }
 }

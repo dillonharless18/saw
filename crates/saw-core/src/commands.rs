@@ -3,9 +3,10 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::{
-    AudioOnto, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, Lyric, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, PluginRef, Project, Sound, TimeSignature, Track, TrackId, TrackKind,
+    AudioOnto, Bus, BusId, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, Lyric, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Output, PluginRef, Project, Sound, TimeSignature, Track, TrackId, TrackKind,
     SplitParts, SoundSettings, clip_name, clip_spans, in_order, track_name,
 };
+use crate::buses::bad_bus_name_words;
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
 use crate::pan::{HARD_SIDE, Pan};
 use crate::reverb_send::{MOST_SENT, ReverbSend};
@@ -230,6 +231,33 @@ pub enum Command {
         of: Automated,
         edit: CurveEdit,
     },
+    AddBus {
+        name: String,
+    },
+    RenameBus {
+        bus: BusId,
+        name: String,
+    },
+    RemoveBus {
+        bus: BusId,
+    },
+    RestoreBus {
+        index: usize,
+        bus: Bus,
+        routed: Vec<TrackId>,
+    },
+    RouteTrack {
+        track: TrackId,
+        output: Output,
+    },
+    SetBusPan {
+        bus: BusId,
+        pan: i8,
+    },
+    SetBusSend {
+        bus: BusId,
+        send: u8,
+    },
 }
 
 impl Command {
@@ -266,7 +294,14 @@ impl Command {
             | Command::SetTrackSetting { .. }
             | Command::EditCurve { .. }
             | Command::MoveTrack { .. }
-            | Command::DuplicateTrack { .. } => true,
+            | Command::DuplicateTrack { .. }
+            | Command::AddBus { .. }
+            | Command::RenameBus { .. }
+            | Command::RemoveBus { .. }
+            | Command::RestoreBus { .. }
+            | Command::RouteTrack { .. }
+            | Command::SetBusPan { .. }
+            | Command::SetBusSend { .. } => true,
             Command::DeleteClip { clip }
             | Command::MoveClip { clip, .. }
             | Command::DuplicateClip { clip, .. }
@@ -406,6 +441,10 @@ pub enum CommandError {
     BadTrackName { name: String },
     NoClipName,
     UnknownTrack(TrackId),
+    UnknownBus(BusId),
+    BusExists(BusId),
+    BadBusName { name: String },
+    TooManyBuses { max: usize },
     NoTrackPlace { place: usize, tracks: usize },
     TrackExists(TrackId),
     ClipsDoNotFit,
@@ -501,6 +540,10 @@ impl fmt::Display for CommandError {
             CommandError::BadTrackName { name } => f.write_str(&bad_track_name_words(name)),
             CommandError::NoClipName => f.write_str("a clip needs a name"),
             CommandError::UnknownTrack(track) => write!(f, "there is no track {}", track.0),
+            CommandError::UnknownBus(bus) => write!(f, "there is no bus {}", bus.0),
+            CommandError::BusExists(bus) => write!(f, "bus {} is already in the project", bus.0),
+            CommandError::BadBusName { name } => f.write_str(&bad_bus_name_words(name)),
+            CommandError::TooManyBuses { max } => write!(f, "a project holds at most {max} buses; delete one before adding another"),
             CommandError::NoTrackPlace { place, tracks } => write!(f, "there is no place {} among the {tracks} tracks", place + 1),
             CommandError::TrackExists(track) => write!(f, "track {} is already there", track.0),
             CommandError::LastTrack => f.write_str("a project keeps at least one track"),
@@ -1225,6 +1268,13 @@ impl Project {
             Command::FillGaps { track, start_tick, end_tick } => self.fill_gaps(track, start_tick..end_tick),
             Command::PlaceAudio { onto, start_tick, clip } => self.place_audio(onto, start_tick, clip),
             Command::EditCurve { of, edit } => self.edit_curve(of, edit),
+            Command::AddBus { name } => self.add_bus(name),
+            Command::RenameBus { bus, name } => self.rename_bus(bus, name),
+            Command::RemoveBus { bus } => self.remove_bus(bus),
+            Command::RestoreBus { index, bus, routed } => self.restore_bus(index, bus, routed),
+            Command::RouteTrack { track, output } => self.route_track(track, output),
+            Command::SetBusPan { bus, pan } => self.set_bus_pan(bus, pan),
+            Command::SetBusSend { bus, send } => self.set_bus_send(bus, send),
         }
     }
 
@@ -1310,7 +1360,7 @@ impl Project {
         Ok(())
     }
 
-    fn check_ids_left(&self, needed: usize) -> Result<(), CommandError> {
+    pub(crate) fn check_ids_left(&self, needed: usize) -> Result<(), CommandError> {
         if (self.ids_left() as usize) < needed {
             return Err(CommandError::NoIdsLeft);
         }
@@ -2454,7 +2504,7 @@ impl Project {
                 .iter()
                 .all(|(r, velocity)| self.note(*r).is_some_and(|n| n.velocity == *velocity)),
             Command::SetLyrics { notes } => notes.iter().all(|(r, lyric)| self.note(*r).is_some_and(|n| n.lyric == *lyric)),
-            _ => false,
+            _ => self.bus_command_changes_nothing(command),
         }
     }
 

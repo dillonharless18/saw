@@ -16,6 +16,7 @@ pub(crate) struct ProjectView {
     pub(crate) cycle_on: bool,
     pub(crate) key: Option<KeyView>,
     pub(crate) tracks: Vec<TrackView>,
+    pub(crate) buses: Vec<BusView>,
     pub(crate) others_shown: bool,
     pub(crate) clips_shown: bool,
     pub(crate) sound_menus: bool,
@@ -312,6 +313,7 @@ pub(crate) struct TrackView {
     pub(crate) effects: Vec<String>,
     pub(crate) effects_on: Vec<bool>,
     pub(crate) clips: Vec<ClipView>,
+    pub(crate) output_bus: Option<u32>,
 }
 
 #[derive(Serialize)]
@@ -409,8 +411,46 @@ impl TrackView {
             plugin_sound: track.instrument.as_ref().and_then(saw_core::PluginRef::sound_name),
             effects: track.strip.effects.iter().map(|effect| effect.id.clone()).collect(),
             effects_on: track.strip.effects_on.clone(),
+            output_bus: track.output.bus().map(|bus| bus.0),
             clips: project.clips_on(track).into_iter().map(|on| ClipView::of(project, on, missing)).collect(),
         }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BusView {
+    pub(crate) id: u32,
+    pub(crate) name: String,
+    pub(crate) volume: f32,
+    pub(crate) pan: i8,
+    pub(crate) reverb_send: u8,
+    pub(crate) muted: bool,
+    pub(crate) soloed: bool,
+    pub(crate) kept_heard_by_solo: bool,
+    pub(crate) effects: Vec<String>,
+    pub(crate) effects_on: Vec<bool>,
+}
+
+impl BusView {
+    fn all_of(project: &Project) -> Vec<BusView> {
+        let kept_heard = project.buses_kept_heard_by_a_solo();
+        project
+            .buses()
+            .iter()
+            .map(|bus| BusView {
+                id: bus.id.0,
+                name: bus.name.clone(),
+                volume: bus.strip.volume,
+                pan: bus.strip.pan.towards_the_right(),
+                reverb_send: bus.strip.reverb_send.percent(),
+                muted: bus.strip.muted,
+                soloed: bus.strip.soloed,
+                kept_heard_by_solo: kept_heard.contains(&bus.id),
+                effects: bus.strip.effects.iter().map(|effect| effect.id.clone()).collect(),
+                effects_on: bus.strip.effects_on.clone(),
+            })
+            .collect()
     }
 }
 
@@ -575,6 +615,7 @@ impl ProjectView {
             cycle_on: project.cycling().is_on(),
             key: project.key().map(Into::into),
             tracks: project.tracks().iter().map(|track| TrackView::of(project, track, session.audio_missing())).collect(),
+            buses: BusView::all_of(project),
             others_shown: project.others_shown(),
             clips_shown: project.clips_shown(),
             sound_menus: project.sound_menus(),

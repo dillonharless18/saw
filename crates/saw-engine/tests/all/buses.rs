@@ -1,4 +1,4 @@
-use saw_core::{Clip, Command, Note, Project, Sound, TimeSignature, TrackId, TrackSetting};
+use saw_core::{Clip, Command, Note, Output, Project, Sound, StripSetting, TimeSignature, TrackId, TrackSetting};
 use saw_engine::{AudioProcessor, Bus, BusId, Effect, EngineHandle, HeardLater, ScaledAndRaised, Sequence, create_engine};
 
 const SAMPLE_RATE: u32 = 48_000;
@@ -415,4 +415,40 @@ fn known_bug_128_a_track_switched_onto_a_latent_bus_while_its_note_sounds_is_hea
 
     let settled = 10 * A_CALL * CHANNELS;
     assert!(loudest(&switched[settled..]) > 1.5 * loudest(&reloaded[settled..]), "the held note plays on where it was and again worked ahead");
+}
+
+fn with_a_bus_in_the_project(band: &mut Band, setting: StripSetting) -> saw_core::BusId {
+    band.project.apply(Command::AddBus { name: "Drums".into() }).unwrap();
+    let made = band.project.buses()[0].id;
+    band.project.apply(Command::RouteTrack { track: band.first, output: Output::Bus(made) }).unwrap();
+    band.project.set_bus_setting(made, setting).unwrap();
+    made
+}
+
+#[test]
+fn a_track_routed_to_a_bus_in_the_project_is_heard_through_that_bus() {
+    let mut band = a_bar_of_two();
+    let made = with_a_bus_in_the_project(&mut band, StripSetting::Volume(HALF_ON_THE_FADER));
+    let by_hand = sequence(&band.project, &[Bus { volume: HALF_ON_THE_FADER, ..bus(BusId(made.0)) }], &[(band.first, BusId(made.0))]);
+
+    let from_the_project = Sequence::from_project(&band.project, SAMPLE_RATE);
+
+    assert_eq!(from_the_project, by_hand);
+    assert_close(&played(from_the_project, Vec::new()), &summed(&scaled(&played_plain(&alone(&band, band.first)), A_QUARTER), &played_plain(&alone(&band, band.second))));
+}
+
+#[test]
+fn a_bus_muted_in_the_project_silences_its_tracks() {
+    let mut band = a_bar_of_two();
+    with_a_bus_in_the_project(&mut band, StripSetting::Muted(true));
+
+    assert_close(&played_plain(&band.project), &played_plain(&alone(&band, band.second)));
+}
+
+#[test]
+fn a_stem_is_the_track_alone_whatever_bus_it_goes_to() {
+    let mut band = a_bar_of_two();
+    with_a_bus_in_the_project(&mut band, StripSetting::Muted(true));
+
+    assert!(sounds(&played_plain(&alone(&band, band.first))));
 }

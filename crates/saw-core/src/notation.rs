@@ -270,8 +270,8 @@ fn how_it_plays(track: &Track) -> [Option<String>; 4] {
     ]
 }
 
-fn how_it_is_heard(track: &Track, any_soloed: bool) -> [Option<String>; 6] {
-    let silenced_by_a_solo = any_soloed && !track.strip.soloed && !track.strip.muted;
+fn how_it_is_heard(track: &Track, solos: Solos) -> [Option<String>; 6] {
+    let silenced_by_a_solo = solos.any && !track.strip.soloed && !solos.its_bus && !track.strip.muted;
     let percent = track.volume_percent();
     [
         track.strip.muted.then(|| if track.strip.soloed { "muted, so silent though soloed".to_string() } else { "muted".to_string() }),
@@ -290,10 +290,16 @@ fn how_it_is_shown(track: &Track) -> [Option<String>; 2] {
     ]
 }
 
-fn said_of(track: &Track, any_soloed: bool, curves: Vec<String>) -> String {
+#[derive(Clone, Copy)]
+struct Solos {
+    any: bool,
+    its_bus: bool,
+}
+
+fn said_of(track: &Track, solos: Solos, curves: Vec<String>) -> String {
     let said: Vec<String> = how_it_plays(track)
         .into_iter()
-        .chain(how_it_is_heard(track, any_soloed))
+        .chain(how_it_is_heard(track, solos))
         .chain(curves.into_iter().map(Some))
         .chain(how_it_is_shown(track))
         .flatten()
@@ -729,7 +735,8 @@ impl Project {
     fn track_line(&self, track: &Track, notes: &[TimelineNote], any_soloed: bool, missing: &MissingAudio) -> String {
         let bar = self.time_signature.ticks_per_bar();
         let counts = bar_counts(notes.iter().filter(|n| n.track == track.id).map(|n| n.start_tick / bar + 1));
-        let said_of_it = said_of(track, any_soloed, self.curves_said(track));
+        let solos = Solos { any: any_soloed, its_bus: self.bus_soloed(track.output) };
+        let said_of_it = said_of(track, solos, self.curves_said(track));
         let clips = self.clips_of(track, self.whole_project(), missing);
         let kind = kind_in_words(track.kind, !track.placements.is_empty());
         format!("{} ({kind}{said_of_it}): {clips}; {counts}\n", quoted_name(&track.name))
@@ -780,7 +787,9 @@ impl Project {
 
     fn what_holds_for_every_track(&self, any_soloed: bool, showing: Option<TrackId>) -> String {
         let mut text = String::new();
-        if any_soloed {
+        if self.buses.iter().any(|bus| bus.strip.soloed) {
+            text.push_str("While a track or bus is soloed, only soloed tracks and the tracks on a soloed bus are heard.\n");
+        } else if any_soloed {
             text.push_str("While a track is soloed, only soloed tracks are heard.\n");
         }
         if !self.others_shown() {

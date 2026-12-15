@@ -409,7 +409,7 @@ impl Sequence {
             clock: Some(clock).filter(FrameClock::has_frames),
             meter: project.time_signature(),
         }
-        .heard_through_the_solos()
+        .through_buses(&buses::buses_of(project), &buses::outputs_of(project))
     }
 
     pub fn through_buses(self, buses: &[Bus], outputs: &[(TrackId, BusId)]) -> Self {

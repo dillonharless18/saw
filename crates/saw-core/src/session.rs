@@ -16,7 +16,7 @@ use crate::layout::{Arrangement, Layout, TrackHeads};
 use crate::mix::set_reporting_change;
 use crate::toolbar::ToolbarItem;
 use crate::beatboxed::relanding;
-use crate::{BeatboxedPass, LandedBeatbox, TaughtSounds};
+use crate::{BeatboxedPass, BusId, LandedBeatbox, StripSetting, TaughtSounds};
 use crate::recorded::{PassCommands, PassJoined, pass_commands, placed_as_played, snapped};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
@@ -1728,6 +1728,12 @@ impl Session {
     pub fn set_track_setting(&mut self, track: TrackId, setting: TrackSetting) -> Result<bool, CommandError> {
         self.end_drag();
         let changed = self.project.set_track_setting(track, setting)?;
+        Ok(self.counted_outside_undo(changed))
+    }
+
+    pub fn set_bus_setting(&mut self, bus: BusId, setting: StripSetting) -> Result<bool, CommandError> {
+        self.end_drag();
+        let changed = self.project.set_bus_setting(bus, setting)?;
         Ok(self.counted_outside_undo(changed))
     }
 

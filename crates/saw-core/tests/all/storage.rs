@@ -11,7 +11,7 @@ use saw_core::storage::{self, StorageError};
 use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, Lyric, MASTER_AT_REST, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Pan, Project, REVERB_AT_REST, ReverbPart, ReverbSend, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
 use serde_json::{Value, json};
 
-const NEWEST_PROJECT_VERSION: u64 = 10;
+const NEWEST_PROJECT_VERSION: u64 = 11;
 
 fn busy_project() -> Project {
     let mut p = Project::empty_with_track_named("Synth", TimeSignature::new(6, 8));
@@ -307,6 +307,13 @@ fn a_version_9_file_from_before_lyrics_opens_under_the_newest_version_unchanged_
     assert!(opened.timeline_notes().iter().all(|note| note.lyric.is_none()));
 }
 
+#[test]
+fn a_version_10_file_from_before_buses_opens_under_the_newest_version_unchanged() {
+    let opened = opened_saving_again_changed_only_in_its_version(include_str!("../fixtures/project-version-10.json"), 10);
+
+    assert_eq!(opened, project_with_every_field_set());
+}
+
 fn opened_saving_again_changed_only_in_its_version(fixture: &str, version: u64) -> Project {
     let version_line = format!("\"version\": {version},");
     assert!(fixture.contains(&version_line), "{fixture}");
@@ -557,7 +564,7 @@ fn a_damaged_file_is_refused_saying_what_is_wrong() {
         ("loop", |f| f["loop"]["end_tick"] = json!(1_000_000), "the cycle does not lie inside the project"),
         ("empty loop", |f| f["loop"]["end_tick"] = json!(0), "the cycle does not lie inside the project"),
         ("short loop", |f| f["loop"]["end_tick"] = json!(3_359), "the cycle is 479 ticks long; it must be at least one beat (480 ticks)"),
-        ("same id", |f| f["tracks"][1]["id"] = f["tracks"][0]["id"].clone(), "two tracks or clips share the id"),
+        ("same id", |f| f["tracks"][1]["id"] = f["tracks"][0]["id"].clone(), "two tracks, buses or clips share the id"),
         ("next id", |f| f["next_id"] = json!(1), "its id counter would give out an id already in use"),
         ("lost clip", |f| f["tracks"][0]["placements"][0]["clip"] = json!(99), "track \"Synth\" places clip 99, which is not in the file"),
         ("pitch", |f| f["clips"][0]["notes"][0]["pitch"] = json!(128), "a note in clip 1 has pitch 128"),
@@ -591,7 +598,7 @@ fn a_file_with_several_faults_is_refused_for_the_first_rule_checked() {
         ("loop, id counter", |f| { f["loop"]["end_tick"] = json!(0); f["next_id"] = json!(u32::MAX); }, "the cycle does not lie inside the project"),
         ("id counter, reach", |f| { f["next_id"] = json!(u32::MAX); f["clips"][0]["length_ticks"] = json!(u64::MAX); }, "its id counter is too large"),
         ("reach, shared id", |f| { f["clips"][0]["length_ticks"] = json!(u64::MAX); f["tracks"][1]["id"] = f["tracks"][0]["id"].clone(); }, "a clip is placed too late or is too long"),
-        ("shared id, clip", |f| { f["tracks"][1]["id"] = f["tracks"][0]["id"].clone(); f["clips"][0]["notes"][0]["pitch"] = json!(128); }, "two tracks or clips share the id 2"),
+        ("shared id, clip", |f| { f["tracks"][1]["id"] = f["tracks"][0]["id"].clone(); f["clips"][0]["notes"][0]["pitch"] = json!(128); }, "two tracks, buses or clips share the id 2"),
         ("ids in file order", |f| { f["next_id"] = json!(3); f["clips"][1]["id"] = f["tracks"][0]["id"].clone(); }, "its id counter would give out an id already in use"),
         ("clip, track", |f| { f["clips"][0]["notes"][0]["pitch"] = json!(128); f["tracks"][0]["name"] = json!(""); }, "a note in clip 1 has pitch 128"),
         ("note order, pitch", |f| { f["clips"][0]["notes"][1]["id"] = json!(1); f["clips"][0]["notes"][1]["pitch"] = json!(128); }, "the notes of clip 1 are not in order of their ids"),
@@ -619,7 +626,7 @@ fn a_file_with_several_faults_is_refused_for_the_first_rule_checked() {
 fn a_track_and_a_clip_may_not_share_an_id() {
     let mut file = saved();
     file["clips"][0]["id"] = file["tracks"][0]["id"].clone();
-    assert_eq!(refusal(&file), "it is damaged: two tracks or clips share the id 2");
+    assert_eq!(refusal(&file), "it is damaged: two tracks, buses or clips share the id 2");
 }
 
 #[test]

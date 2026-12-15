@@ -76,6 +76,8 @@ mod the_sound_menus_switch;
 #[cfg(test)]
 mod the_sound_settings_window;
 #[cfg(test)]
+mod the_buses_seen;
+#[cfg(test)]
 mod the_count_in_switch;
 #[cfg(test)]
 mod the_helpers_ship;
@@ -1352,7 +1354,7 @@ mod tests {
         assert_eq!(
             keys_of(&project),
             [
-                "arrangement", "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "gridTicks", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "proposal",
+                "arrangement", "buses", "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "gridTicks", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "proposal",
                 "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "reverbMix", "reverbSize", "setAside", "soundMenus", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "toolbarHidden", "trackHeads", "trackId",
                 "tracks", "unsaved",
             ]
@@ -1362,7 +1364,7 @@ mod tests {
         assert_eq!(
             keys_of(&project["tracks"][0]),
             [
-                "clips", "effects", "effectsOn", "folded", "glideMs", "id", "muted", "name", "pan", "panCurve", "plugin", "pluginSound", "reverbSend", "reverbSendCurve", "shownOnOthers", "showsOthers", "soloed",
+                "clips", "effects", "effectsOn", "folded", "glideMs", "id", "muted", "name", "outputBus", "pan", "panCurve", "plugin", "pluginSound", "reverbSend", "reverbSendCurve", "shownOnOthers", "showsOthers", "soloed",
                 "sound", "soundSettings", "volume", "volumeCurve",
             ]
         );

@@ -492,6 +492,7 @@ pub struct Track {
     pub kind: TrackKind,
     pub placements: Vec<ClipPlacement>,
     pub strip: Strip,
+    pub output: Output,
     pub shown_on_others: bool,
     pub shows_others: bool,
     pub folded: bool,
@@ -509,6 +510,7 @@ impl Track {
             kind,
             placements: Vec::new(),
             strip: Strip::AT_REST,
+            output: Output::Master,
             shown_on_others: true,
             shows_others: true,
             folded: false,
@@ -614,6 +616,7 @@ pub struct Project {
     clips: Vec<(ClipId, Clip)>,
     clip_places: HashMap<ClipId, usize>,
     tracks: Vec<Track>,
+    buses: Vec<Bus>,
     length_bars: u32,
     loop_range: (u64, u64),
     cycling: Cycling,
@@ -643,6 +646,7 @@ impl Project {
             clips: Vec::new(),
             clip_places: HashMap::new(),
             tracks: Vec::new(),
+            buses: Vec::new(),
             length_bars: DEFAULT_BARS as u32,
             loop_range: (0, 0),
             cycling: Cycling::On,
@@ -1022,6 +1026,7 @@ mod bars_and_beats;
 mod base64;
 mod beatbox;
 mod beatboxed;
+mod buses;
 mod bring_back;
 mod change;
 mod claudes_curves;
@@ -1098,6 +1103,7 @@ pub use drag::LiveSetting;
 pub use glide::{GlideTime, MAX_GLIDE_MS};
 pub use pan::{HARD_SIDE, Pan};
 pub use strip::Strip;
+pub use buses::{Bus, BusId, MAX_BUSES, Output, StripSetting};
 pub use reverb_settings::{MOST_REVERB, REVERB_AT_REST, ReverbPart};
 use reverb_settings::ReverbSettings;
 pub use reverb_send::{MOST_SENT, ReverbSend};

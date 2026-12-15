@@ -21,6 +21,19 @@ impl Bus {
     pub fn new(id: BusId) -> Bus {
         Bus { id, volume: saw_core::REST_VOLUME, pan: saw_core::Pan::CENTRE, reverb_send: saw_core::ReverbSend::NONE, muted: false, soloed: false }
     }
+
+    pub fn of_the_project(bus: &saw_core::Bus) -> Bus {
+        let strip = &bus.strip;
+        Bus { id: BusId(bus.id.0), volume: strip.volume, pan: strip.pan, reverb_send: strip.reverb_send, muted: strip.muted, soloed: strip.soloed }
+    }
+}
+
+pub(crate) fn buses_of(project: &saw_core::Project) -> Vec<Bus> {
+    project.buses().iter().map(Bus::of_the_project).collect()
+}
+
+pub(crate) fn outputs_of(project: &saw_core::Project) -> Vec<(saw_core::TrackId, BusId)> {
+    project.tracks().iter().filter_map(|track| track.output.bus().map(|bus| (track.id, BusId(bus.0)))).collect()
 }
 
 #[derive(Debug, Clone, PartialEq)]

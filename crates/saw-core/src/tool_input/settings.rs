@@ -190,6 +190,7 @@ pub enum TrackChangeAsked {
     AddEffect { track: String, plugin: String },
     RemoveEffect { track: String, place: usize },
     SetSoundSettings { track: String, settings: String },
+    SetPluginControls { track: String, place: u32, controls: String },
 }
 
 impl TrackChangeAsked {
@@ -211,6 +212,7 @@ impl TrackChangeAsked {
             TrackChangeAsked::AddEffect { track, plugin } => TrackChange::AddEffect { track, effect: plugin, found },
             TrackChangeAsked::RemoveEffect { track, place } => TrackChange::RemoveEffect { track, place: *place, found },
             TrackChangeAsked::SetSoundSettings { track, settings } => TrackChange::SetSoundSettings { track, said: settings },
+            TrackChangeAsked::SetPluginControls { track, place, controls } => TrackChange::SetPluginControls { track, place: *place, said: controls },
         }
     }
 
@@ -262,6 +264,11 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
         "add_effect" => TrackChangeAsked::AddEffect { track, plugin: fields.needed("plugin", name)?.to_string() },
         "remove_effect" => TrackChangeAsked::RemoveEffect { track, place: fields.needed("amount", whole_from_one)? as usize - 1 },
         "set_sound_settings" => TrackChangeAsked::SetSoundSettings { track, settings: fields.needed("sound_settings", name)?.to_string() },
+        "set_plugin_controls" => TrackChangeAsked::SetPluginControls {
+            track,
+            place: amount_in(fields, 0, i64::from(u32::MAX))? as u32,
+            controls: fields.needed("controls", name)?.to_string(),
+        },
         _ => return None,
     })
 }
@@ -303,7 +310,8 @@ fn change_track_needs() -> String {
          set_plugin with track and plugin (the id of an instrument plugin SAW has found), clear_plugin with track, \
          add_effect with track and plugin (the id of an effect plugin SAW has found), \
          remove_effect with track and amount (the effect's place among the track's effects, from 1), \
-         or set_sound_settings with track and sound_settings (settings and values, such as \"breath 0.3, vibrato 0.01\", or \"default\")."
+         set_sound_settings with track and sound_settings (settings and values, such as \"breath 0.3, vibrato 0.01\", or \"default\"), \
+         or set_plugin_controls with track, amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it with its value, such as \"Cutoff 1200, Shape Saw\")."
     )
 }
 

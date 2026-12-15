@@ -143,7 +143,9 @@ fn change_track_says() -> String {
          is not heard, so change the curve to change it; an empty points clears the curve. change_point: move one point of a \
          curve, points giving it as it is and then what it becomes, or delete it, giving it alone. \
          set_sound_settings: change the settings of the built-in sound a track plays, as sound_settings says, as one step; the \
-         overview gives the settings that differ from the sound's own. Adding or deleting a track sets an open proposal aside (the user can bring it back), and so does \
+         overview gives the settings that differ from the sound's own. set_plugin_controls: set controls of the plugin in place \
+         amount on track (0 its instrument plugin, n its effect n), as controls says, as one step the user can undo; \
+         plugin_controls lists them with where each is now. Adding or deleting a track sets an open proposal aside (the user can bring it back), and so does \
          changing a track it writes to into or out of the drum kit. {AT_ONCE}"
     )
 }
@@ -346,7 +348,7 @@ fn track_fields() -> Arc<JsonObject> {
             "track" => text("The track changed, named as the overview gives it. Not for add."),
             "name" => text("For rename: the new name. For add and duplicate: the new track's name, or left out for the usual one."),
             "sound" => json!({ "type": "string", "enum": sounds, "description": "For add and set_sound: what the track plays." }),
-            "amount" => json!({ "type": "integer", "minimum": -i64::from(HARD_SIDE), "description": format!("For set_glide: the glide time in milliseconds (0 is no slide). For set_pan: -{HARD_SIDE} (hard left) to {HARD_SIDE} (hard right), 0 at the centre. For set_send: how much of the track goes to the shared reverb, 0 (none) to {MOST_SENT}. For move: the track's new place, 1 at the top.") }),
+            "amount" => json!({ "type": "integer", "minimum": -i64::from(HARD_SIDE), "description": format!("For set_glide: the glide time in milliseconds (0 is no slide). For set_pan: -{HARD_SIDE} (hard left) to {HARD_SIDE} (hard right), 0 at the centre. For set_send: how much of the track goes to the shared reverb, 0 (none) to {MOST_SENT}. For move: the track's new place, 1 at the top. For set_plugin_controls: the plugin's place, 0 the track's instrument plugin, n its effect n.") }),
             "setting" => json!({ "type": "string", "enum": ["volume", "pan", "send", "master_volume"], "description": "For set_curve and change_point: the setting the curve changes over the song; master_volume belongs to no track, so give track as \"\" with it." }),
             "points" => json!({
                 "type": "array",
@@ -359,10 +361,15 @@ fn track_fields() -> Arc<JsonObject> {
                 }
             }),
             "sound_settings" => text(&sound_settings_say()),
+            "controls" => text(CONTROLS_SAY),
             _ => return None,
         })
     })
 }
+
+const CONTROLS_SAY: &str = "For set_plugin_controls: each control's name exactly as plugin_controls lists it, then its value, \
+separated by commas, such as \"Cutoff 1200, Shape Saw\": a number in the control's own unit and range, one of its named values, \
+or on or off. A name plugin_controls does not list is refused.";
 
 fn sound_settings_say() -> String {
     format!(

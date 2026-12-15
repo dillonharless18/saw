@@ -10,10 +10,10 @@ use rmcp::model::{
 use rmcp::service::{RequestContext, RunningService, ServerInitializeError};
 use rmcp::transport::IntoTransport;
 use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt};
-use saw_core::{OutsideWork, Proposer, Session};
+use saw_core::{ControlsChanged, ControlsToSet, OutsideWork, Proposer, Session};
 use serde_json::Value;
 
-use crate::answers::{Asked, answering, asking_app};
+use crate::answers::{Asked, answering, asking_app, no_plugins_running};
 use crate::doorkeeper::{Gate, NoGate};
 use crate::editor::{Editor, NoEditor, shown_in_words};
 use crate::instructions::INSTRUCTIONS;
@@ -29,6 +29,7 @@ pub trait OpenSession: Send + Sync + 'static {
     fn change<R>(&self, at: impl FnOnce(&mut Session) -> R) -> Result<R, String>;
     fn opened(&self) -> Opened;
     fn recording(&self) -> bool;
+    fn set_plugin_controls(&self, to_set: &ControlsToSet) -> Result<ControlsChanged, String>;
 }
 
 const BROKEN: &str = "SAW hit an internal error earlier and takes no changes until it is restarted. Nothing was changed or proposed. \
@@ -52,6 +53,10 @@ impl OpenSession for Mutex<Session> {
     fn recording(&self) -> bool {
         false
     }
+
+    fn set_plugin_controls(&self, to_set: &ControlsToSet) -> Result<ControlsChanged, String> {
+        no_plugins_running(to_set)
+    }
 }
 
 impl<T: OpenSession> OpenSession for Arc<T> {
@@ -69,6 +74,10 @@ impl<T: OpenSession> OpenSession for Arc<T> {
 
     fn recording(&self) -> bool {
         self.as_ref().recording()
+    }
+
+    fn set_plugin_controls(&self, to_set: &ControlsToSet) -> Result<ControlsChanged, String> {
+        self.as_ref().set_plugin_controls(to_set)
     }
 }
 
@@ -121,7 +130,8 @@ impl<S: OpenSession, E: Editor, G: Gate> SawMcp<S, E, G> {
         let saw_tool = answering(tool)?;
         let seen = if (saw_tool.sees)(fields) { Some(self.editor.seen().await?) } else { None };
         let heading = heading(self.another_project_opened(), asks(saw_tool.answers))?;
-        let asked = Asked { tool, fields, by, at: SystemTime::now(), seen: seen.as_ref(), recording: self.open.recording() };
+        let sets_controls = |to_set: &ControlsToSet| self.open.set_plugin_controls(to_set);
+        let asked = Asked { tool, fields, by, at: SystemTime::now(), seen: seen.as_ref(), recording: self.open.recording(), sets_controls: &sets_controls };
         headed(&heading, self.answered_now(saw_tool.answers, &asked).await)
     }
 

@@ -4,7 +4,7 @@ use saw_core::tool_input::WAIT_WHILE_RECORDING;
 use saw_core::{Clip, Command, Note, NotesWrite, PPQ, Project, Proposer, Session, TimeSignature};
 use serde_json::{Value, json};
 
-use crate::answers::{Asked, answer, proposals};
+use crate::answers::{Asked, answer, no_plugins_running, proposals};
 
 const BAR: u64 = 4 * PPQ;
 const C4: u8 = 60;
@@ -30,7 +30,7 @@ fn with_one_set_aside() -> Session {
 }
 
 fn answered(s: &mut Session, recording: bool, tool: &str, fields: Value) -> Result<String, String> {
-    answer(s, &Asked { tool, fields: &fields, by: &cursor(), at: SystemTime::now(), seen: None, recording })
+    answer(s, &Asked { tool, fields: &fields, by: &cursor(), at: SystemTime::now(), seen: None, recording, sets_controls: &no_plugins_running })
 }
 
 fn while_recording(s: &mut Session, tool: &str, fields: Value) -> Result<String, String> {

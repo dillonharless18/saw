@@ -1,7 +1,7 @@
 use std::time::SystemTime;
 
 use saw_core::tool_input::{BarsAsked, Fields, fields_read_for, read_region};
-use saw_core::{MissingAudio, Project, Proposer, Session};
+use saw_core::{ControlsChanged, ControlsToSet, MissingAudio, Project, Proposer, Session};
 use serde_json::Value;
 
 use crate::editor::{NO_EDITOR, NO_EDITOR_TO_SHOW, Seen};
@@ -13,6 +13,14 @@ pub const MOST_CHARS_A_RESULT: usize = 40_000;
 const ROOM_FOR_WHERE_TO_READ_ON: usize = 200;
 const MOST_CHARS_OF_BARS: usize = MOST_CHARS_A_RESULT - ROOM_FOR_WHERE_TO_READ_ON;
 
+pub type SetsControls<'a> = dyn Fn(&ControlsToSet) -> Result<ControlsChanged, String> + Sync + 'a;
+
+pub const NO_PLUGINS_RUNNING: &str = "SAW's plugins are not running here, so no control was set";
+
+pub fn no_plugins_running(_: &ControlsToSet) -> Result<ControlsChanged, String> {
+    Err(NO_PLUGINS_RUNNING.to_string())
+}
+
 pub struct Asked<'a> {
     pub tool: &'a str,
     pub fields: &'a Value,
@@ -20,6 +28,7 @@ pub struct Asked<'a> {
     pub at: SystemTime,
     pub seen: Option<&'a Seen>,
     pub recording: bool,
+    pub sets_controls: &'a SetsControls<'a>,
 }
 
 pub fn seen_by<'a>(asked: &Asked<'a>) -> Result<&'a Seen, String> {

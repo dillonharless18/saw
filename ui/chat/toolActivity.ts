@@ -46,6 +46,8 @@ const REMOVING = verb("Removing", "Removed", "remove");
 
 const step = (verb: Verb, what: string): Step => ({ verb, what });
 
+const pluginPlace = (place: unknown) => (place === 0 ? "the instrument" : `effect ${place}`);
+
 const bars = (start: unknown, end: unknown) => (start === end ? `bar ${start}` : `bars ${start} to ${end}`);
 
 const barRange = (input: ToolInput) => bars(input.start_bar, input.end_bar);
@@ -88,6 +90,7 @@ const TRACK_CHANGES = everyListedOperation<Record<string, Describe>>("the chat's
   add_effect: (input) => step(ADDING, `an effect to ${input.track}`),
   remove_effect: (input) => step(REMOVING, `effect ${input.amount} from ${input.track}`),
   set_sound_settings: (input) => step(CHANGING, `the sound settings of ${input.track}`),
+  set_plugin_controls: (input) => step(SETTING, `the controls of ${pluginPlace(input.amount)} on ${input.track}`),
 });
 
 const theClip = (input: ToolInput) => `the ${input.track} clip in bar ${input.bar}`;
@@ -134,7 +137,7 @@ const LYRICS_LIST_USES: Record<string, Describe> = {
 
 const ACTIVITY: Record<ChatToolName, Describe> = {
   read_region: (input) => step(READING, barRange(input)),
-  plugin_controls: (input) => step(READING, `the controls of ${input.place === 0 ? "the instrument" : `effect ${input.place}`} on ${input.track}`),
+  plugin_controls: (input) => step(READING, `the controls of ${pluginPlace(input.place)} on ${input.track}`),
   write_notes: (input) => step(WRITING, `${input.track}, ${barRange(input)}${inVariation(input)}`),
   transform_notes: (input) =>
     input.target === "selection" ? step(CHANGING, "the selected notes") : step(CHANGING, `${input.track}, ${barRange(input)}`),

@@ -207,6 +207,7 @@ const trackOperation = operationsChecking({
   points: arePointsAsked,
   plugin: isName,
   sound_settings: isName,
+  controls: isName,
 });
 
 const trimmed = (name: string | null) => (name === null ? null : name.trim());
@@ -267,6 +268,11 @@ const TRACK_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Opera
     track,
     settings: sound_settings,
   })),
+  set_plugin_controls: trackOperation(
+    { track: "needed", amount: "needed", controls: "needed" },
+    ({ track, amount, controls }) => ({ type: "setPluginControls", track, place: amount, controls }),
+    ({ amount }) => amount >= 0,
+  ),
 });
 
 const clipOperation = operationsChecking({
@@ -625,7 +631,9 @@ function changeTrack(fields: Fields, said: string): Checked<TrackChange> {
         "set_plugin with track and plugin (the id of an instrument plugin SAW has found), clear_plugin with track, " +
         "add_effect with track and plugin (the id of an effect plugin SAW has found), " +
         "remove_effect with track and amount (the effect's place among the track's effects, from 1), " +
-        'or set_sound_settings with track and sound_settings (settings and values, such as "breath 0.3, vibrato 0.01", or "default").',
+        'set_sound_settings with track and sound_settings (settings and values, such as "breath 0.3, vibrato 0.01", or "default"), ' +
+        "or set_plugin_controls with track, amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it " +
+        'with its value, such as "Cutoff 1200, Shape Saw").',
     );
   }
   if ("sound" in change && !isKnown(change.sound, soundsTheCoreHas())) {

@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use saw_core::tool_input::{Fields, ViewChangeAsked, set_notes_behind, set_view};
-use saw_core::{Clip, Note, NoteRef, NotesWrite, OutsideWork, PPQ, Pan, Project, Proposer, ReverbPart, ReverbSend, Session, SteppedChange, TimeSignature, ToolbarItem};
+use saw_core::{Clip, ControlsChanged, ControlsToSet, Note, NoteRef, NotesWrite, OutsideWork, PPQ, Pan, Project, Proposer, ReverbPart, ReverbSend, Session, SteppedChange, TimeSignature, ToolbarItem};
 use saw_mcp::{
     Answer, CHANGE_HELD, Doorkeeper, Editor, Gate, INSTRUCTIONS, LinesDone, Listed, User, asking_in_words, not_let_in_words, NOTHING_SELECTED, NO_NOTES_SELECTED, OpenSession, Opened, SawMcp, Seen, Selected, another_project_opened, bars,
     overview, proposals, serve,
@@ -349,6 +349,10 @@ impl OpenSession for OpenInSaw {
 
     fn recording(&self) -> bool {
         false
+    }
+
+    fn set_plugin_controls(&self, to_set: &ControlsToSet) -> Result<ControlsChanged, String> {
+        self.session.set_plugin_controls(to_set)
     }
 }
 

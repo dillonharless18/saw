@@ -980,8 +980,9 @@ describe("the change_track tool", () => {
       "add_effect",
       "remove_effect",
       "set_sound_settings",
+      "set_plugin_controls",
     ]);
-    expect(required).toEqual(["operation", "track", "name", "sound", "amount", "setting", "points", "plugin", "sound_settings"]);
+    expect(required).toEqual(["operation", "track", "name", "sound", "amount", "setting", "points", "plugin", "sound_settings", "controls"]);
     expect(inputSchema).toMatchObject({ additionalProperties: false });
   });
 

@@ -247,6 +247,36 @@ describe("sound settings Claude changes", () => {
   });
 });
 
+describe("a plugin's controls Claude sets", () => {
+  const DELAY = "au:aufx:Dlay:ACME";
+
+  it("are one step with a line on the reply's card and one Undo", async () => {
+    const { bridge, user } = await renderApp([
+      asks(trackCall("p1", { operation: "add_effect", track: "Synth", plugin: DELAY })),
+      asks(trackCall("p2", { operation: "set_plugin_controls", track: "Synth", amount: 1, controls: "Delay Time 0.5, Feedback 30" })),
+      says("The synth's delay is shorter now."),
+    ]);
+
+    await askClaude(user, "put a shorter delay on the synth", "The synth's delay is shorter now.");
+
+    expect(bridge.trackChanges).toEqual([
+      { type: "addEffect", track: "Synth", plugin: DELAY },
+      { type: "setPluginControls", track: "Synth", place: 1, controls: "Delay Time 0.5, Feedback 30" },
+    ]);
+    expect(within(await card()).getAllByRole("list").map((change) => change.textContent)).toEqual([
+      `Added the effect "${DELAY}" to the track "Synth", in place 1`,
+      `Controls of "${DELAY}" on "Synth": Delay Time 0.5, Feedback 30`,
+    ]);
+    expect(within(await card()).getAllByRole("button", { name: "Undo" })).toHaveLength(1);
+  });
+
+  it("are what Claude is told to set by the names plugin_controls lists, after reading them", () => {
+    expect(SYSTEM_PROMPT).toContain("change_track's set_plugin_controls sets them");
+    expect(SYSTEM_PROMPT).toContain("each control's name exactly as plugin_controls lists it");
+    expect(SYSTEM_PROMPT).toContain("Read the controls first");
+  });
+});
+
 describe("a glide time Claude sets", () => {
   const withABass = createFakeBridge({ ...project, tracks: [...project.tracks, track(2, "Bass", { sound: "bass", clips: [] })] });
   const slides: Script[] = [asks(trackCall("g1", { operation: "set_glide", track: "Bass", amount: 200 })), says("The bass slides for longer now.")];

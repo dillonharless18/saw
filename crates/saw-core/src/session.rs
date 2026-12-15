@@ -9,7 +9,7 @@ use crate::bars_and_beats::{AT_THE_BAR_LINE, BarsAndBeats, BeatRefused, STRAIGHT
 use crate::cut::Cut;
 use crate::words_put_on::{WordsError, WordsLeft};
 use crate::tool_input::PluginControlsAsked;
-use crate::{AudioOnto, Clip, MissingAudio, PickedAudio, PluginControls, PluginControlsRefused, PluginNotPlayable, PluginRef, PluginsFound, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
+use crate::{AudioOnto, Clip, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, PluginNotPlayable, PluginRef, PluginsFound, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
 use crate::record_input::RecordInput;
 use crate::grid::Grid;
 use crate::layout::{Layout, TrackHeads};
@@ -452,6 +452,7 @@ pub enum Hearing {
 }
 
 const NOTHING_CHANGED: &str = "nothing was changed: ";
+const NO_PLUGINS_RUNNING: &str = "no plugins are running here to set";
 
 const STILL_OPEN: &str = "A change you proposed is still open: it has not been accepted or rejected, and the music is unchanged.";
 
@@ -1297,6 +1298,7 @@ pub enum TrackChange<'a> {
     AddEffect { track: &'a str, effect: &'a str, found: &'a PluginsFound },
     RemoveEffect { track: &'a str, place: usize, found: &'a PluginsFound },
     SetSoundSettings { track: &'a str, said: &'a str },
+    SetPluginControls { track: &'a str, place: u32, said: &'a str },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1314,6 +1316,8 @@ pub enum TrackChangeError {
     NoTrackPlace { place: usize, tracks: Vec<String> },
     SoundSettings(SoundSettingsRefusal),
     SoundSettingsUnderAPlugin { track: String, plugin: String },
+    PluginControls(ControlsNotSet),
+    ControlsNotTaken(String),
     AlreadySo,
 }
 
@@ -1371,6 +1375,8 @@ impl fmt::Display for TrackChangeError {
                 quoted_name(track),
                 quoted_name(plugin)
             ),
+            TrackChangeError::PluginControls(refused) => refused.fmt(f),
+            TrackChangeError::ControlsNotTaken(reason) => write!(f, "the plugin did not take the controls: {reason}"),
             TrackChangeError::AlreadySo => write!(f, "the track is already as asked"),
         }
     }
@@ -2162,6 +2168,30 @@ impl Session {
             .collect()
     }
 
+    pub fn change_track_with(
+        &mut self,
+        change: TrackChange,
+        set: impl FnOnce(&ControlsToSet) -> Result<ControlsChanged, String>,
+    ) -> Result<SettingsChange, TrackChangeError> {
+        let TrackChange::SetPluginControls { track, place, said } = change else {
+            return self.change_track(change);
+        };
+        self.end_drag();
+        let (to_set, card) = self.plugin_controls_to_set(track, place, said)?;
+        let changed = set(&to_set).map_err(TrackChangeError::ControlsNotTaken)?;
+        for edit in changed.window_edits {
+            let _an_edit_with_no_change_leaves_the_session_as_it_was = self.edit(vec![edit]);
+        }
+        let step = CardedStep { command: changed.set, lines: vec![card] };
+        self.check_on_a_copy(&step.command)?;
+        self.make_track_step(step)
+    }
+
+    fn plugin_controls_to_set(&self, name: &str, place: u32, said: &str) -> Result<(ControlsToSet, String), TrackChangeError> {
+        let track = self.track_for_change(name)?;
+        self.plugin_controls.to_set(track, PluginPlace::asked(place), said).map_err(TrackChangeError::PluginControls)?.ok_or(TrackChangeError::AlreadySo)
+    }
+
     pub fn change_track(&mut self, change: TrackChange) -> Result<SettingsChange, TrackChangeError> {
         self.end_drag();
         let step = self.track_step(change)?;
@@ -2187,6 +2217,10 @@ impl Session {
             TrackChange::AddEffect { track, effect, found } => self.adding_effect(track, effect, found),
             TrackChange::RemoveEffect { track, place, found } => self.removing_effect(track, place, found),
             TrackChange::SetSoundSettings { track, said } => self.setting_sound_settings(track, said),
+            TrackChange::SetPluginControls { track, place, said } => {
+                self.plugin_controls_to_set(track, place, said)?;
+                Err(TrackChangeError::ControlsNotTaken(NO_PLUGINS_RUNNING.to_string()))
+            }
         }
     }
 

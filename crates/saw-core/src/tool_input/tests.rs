@@ -387,7 +387,7 @@ change_point with setting, track and points (the point as it is, then what it be
 set_plugin with track and plugin (the id of an instrument plugin SAW has found), clear_plugin with track, \
 add_effect with track and plugin (the id of an effect plugin SAW has found), \
 remove_effect with track and amount (the effect's place among the track's effects, from 1), \
-or set_sound_settings with track and sound_settings (settings and values, such as \"breath 0.3, vibrato 0.01\", or \"default\"). \
+set_sound_settings with track and sound_settings (settings and values, such as \"breath 0.3, vibrato 0.01\", or \"default\"), or set_plugin_controls with track, amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it with its value, such as \"Cutoff 1200, Shape Saw\"). \
 Got {\"amount\":1001,\"operation\":\"set_glide\",\"track\":\"Bass\"}"
     );
     for past_a_side in [150, -101] {

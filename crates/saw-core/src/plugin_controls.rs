@@ -126,9 +126,13 @@ fn number(value: f32) -> String {
     format!("{}", (value * SHOWN_DECIMALS).round() / SHOWN_DECIMALS)
 }
 
-fn value_named(control: &PluginControl) -> &str {
-    let index = (control.value - control.least).round();
+fn value_named(control: &PluginControl, value: f32) -> &str {
+    let index = (value - control.least).round();
     (index >= 0.0).then(|| control.value_names.get(index as usize)).flatten().map_or("unknown", String::as_str)
+}
+
+fn on_or_off(value: f32) -> &'static str {
+    if value > 0.0 { "on" } else { "off" }
 }
 
 fn with_unit(value: f32, unit: &str) -> String {
@@ -137,10 +141,10 @@ fn with_unit(value: f32, unit: &str) -> String {
 
 fn control_line(control: &PluginControl, name: &str) -> String {
     if !control.value_names.is_empty() {
-        return format!("{name}: one of {}, now {}\n", control.value_names.join(", "), value_named(control));
+        return format!("{name}: one of {}, now {}\n", control.value_names.join(", "), value_named(control, control.value));
     }
     if control.unit == ON_OR_OFF {
-        return format!("{name}: on or off, now {}\n", if control.value > 0.0 { "on" } else { "off" });
+        return format!("{name}: on or off, now {}\n", on_or_off(control.value));
     }
     format!("{name}: {} to {}, now {}\n", number(control.least), with_unit(control.most, &control.unit), number(control.value))
 }
@@ -212,13 +216,26 @@ impl PluginControls {
         self.read.iter().find(|read| read.track == track.id && read.place == place && read.plugin == plugin.id)
     }
 
+    pub(crate) fn read_at(&self, track: &Track, place: PluginPlace) -> Result<&ControlsOf, PluginControlsRefused> {
+        plugin_asked(track, place)?;
+        self.of(track, place).ok_or_else(|| PluginControlsRefused::NotRead { place: place.on(track) })
+    }
+
     pub fn listed(&self, project: &Project, asked: &PluginControlsAsked) -> Result<String, PluginControlsRefused> {
         let track = track_asked(project, &asked.track)?;
         let place = PluginPlace::asked(asked.place);
-        plugin_asked(track, place)?;
-        let said = place.on(track);
-        let read = self.of(track, place).ok_or_else(|| PluginControlsRefused::NotRead { place: said.clone() })?;
-        Ok(listing(read, &said, &asked.words))
+        let read = self.read_at(track, place)?;
+        Ok(listing(read, &place.on(track), &asked.words))
+    }
+
+    pub(crate) fn to_set(&self, track: &Track, place: PluginPlace, said: &str) -> Result<Option<(ControlsToSet, String)>, ControlsNotSet> {
+        let read = self.read_at(track, place).map_err(ControlsNotSet::Place)?;
+        let asked = controls_set_asked(&read.controls, said).map_err(|refused| ControlsNotSet::Values { plugin: read.name.clone(), refused })?;
+        if asked.is_empty() {
+            return Ok(None);
+        }
+        let card = format!("Controls of {}, {}: {}", quoted_name(&read.name), place.on(track), asked.iter().map(|set| set.change.as_str()).collect::<Vec<_>>().join(", "));
+        Ok(Some((ControlsToSet { track: track.id, place, settings: asked.iter().map(|set| (set.id, set.value)).collect() }, card)))
     }
 
     pub fn in_words(&self, project: &Project) -> String {
@@ -240,4 +257,143 @@ fn counted_line(read: &ControlsOf, place: &str) -> String {
     let told = told(&read.controls);
     let unnamed = if told.unnamed.is_empty() { String::new() } else { format!(", and {}", counted(told.unnamed.len(), "unnamed slot", "unnamed slots")) };
     format!("{}, {place}: {}{unnamed}\n", quoted_name(&read.name), counted(told.named.len(), "control", "controls"))
+}
+
+const NOTHING_GIVEN_TO_SET: &str =
+    "no controls were given: give each control's name as plugin_controls lists it, then its value, such as \"Cutoff 1200, Shape Saw\".";
+const BETWEEN_NAME_AND_VALUE: [char; 3] = [' ', ':', '='];
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ControlSet {
+    pub id: u32,
+    pub value: f32,
+    pub change: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ControlsToSet {
+    pub track: TrackId,
+    pub place: PluginPlace,
+    pub settings: Vec<(u32, f32)>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ControlsSetRefused {
+    NothingGiven,
+    NotListed { said: String, listed: Vec<String> },
+    NotANumber { control: String, range: String, said: String },
+    OutOfRange { control: String, range: String, asked: f32 },
+    NotANamedValue { control: String, names: Vec<String>, said: String },
+    NotOnOrOff { control: String, said: String },
+}
+
+impl fmt::Display for ControlsSetRefused {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ControlsSetRefused::NothingGiven => f.write_str(NOTHING_GIVEN_TO_SET),
+            ControlsSetRefused::NotListed { said, listed } if listed.is_empty() => {
+                write!(f, "{} names no control plugin_controls lists: it lists none, as no control's name says what it does.", quoted_name(said))
+            }
+            ControlsSetRefused::NotListed { said, listed } => {
+                write!(f, "{} names no control plugin_controls lists. Its controls are: {}.", quoted_name(said), listed.join(", "))
+            }
+            ControlsSetRefused::NotANumber { control, range, said } => write!(f, "{control} takes a number {range}, not {}.", quoted_name(said)),
+            ControlsSetRefused::OutOfRange { control, range, asked } => write!(f, "{control} goes {range}, so it cannot be {}.", number(*asked)),
+            ControlsSetRefused::NotANamedValue { control, names, said } => write!(f, "{control} is one of {}, not {}.", names.join(", "), quoted_name(said)),
+            ControlsSetRefused::NotOnOrOff { control, said } => write!(f, "{control} is {ON_OR_OFF}, not {}.", quoted_name(said)),
+        }
+    }
+}
+
+impl std::error::Error for ControlsSetRefused {}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ControlsNotSet {
+    Place(PluginControlsRefused),
+    Values { plugin: String, refused: ControlsSetRefused },
+}
+
+impl fmt::Display for ControlsNotSet {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ControlsNotSet::Place(refused) => refused.fmt(f),
+            ControlsNotSet::Values { plugin, refused } => write!(f, "on {}, {refused}", quoted_name(plugin)),
+        }
+    }
+}
+
+fn value_after<'p>(piece: &'p str, name: &str) -> Option<&'p str> {
+    let head = piece.get(..name.len())?;
+    let rest = &piece[name.len()..];
+    let follows_the_name = rest.is_empty() || rest.starts_with(BETWEEN_NAME_AND_VALUE);
+    (follows_the_name && head.to_lowercase() == name.to_lowercase()).then(|| rest.trim_start_matches(BETWEEN_NAME_AND_VALUE).trim())
+}
+
+fn control_named<'c, 'p>(named: &'c [(&'c PluginControl, String)], piece: &'p str) -> Option<(&'c PluginControl, &'c str, &'p str)> {
+    named
+        .iter()
+        .filter_map(|(control, name)| Some((*control, name.as_str(), value_after(piece, name)?)))
+        .max_by_key(|(_, name, _)| name.len())
+}
+
+fn range_of(control: &PluginControl) -> String {
+    format!("from {} to {}", number(control.least), with_unit(control.most, &control.unit))
+}
+
+fn number_in(said: &str, unit: &str) -> Option<f32> {
+    let lower = said.to_lowercase();
+    let unit = unit.to_lowercase();
+    let without_unit = if unit.is_empty() { lower.as_str() } else { lower.strip_suffix(unit.as_str()).map_or(lower.as_str(), str::trim_end) };
+    without_unit.parse::<f32>().ok().filter(|number| number.is_finite())
+}
+
+fn value_asked(control: &PluginControl, name: &str, said: &str) -> Result<f32, ControlsSetRefused> {
+    if !control.value_names.is_empty() {
+        let index = control.value_names.iter().position(|value| value.to_lowercase() == said.to_lowercase());
+        return index.map(|index| control.least + index as f32).ok_or_else(|| ControlsSetRefused::NotANamedValue {
+            control: name.to_string(),
+            names: control.value_names.clone(),
+            said: said.to_string(),
+        });
+    }
+    if control.unit == ON_OR_OFF {
+        return match said.to_lowercase().as_str() {
+            "on" => Ok(control.most),
+            "off" => Ok(control.least),
+            _ => Err(ControlsSetRefused::NotOnOrOff { control: name.to_string(), said: said.to_string() }),
+        };
+    }
+    let asked = number_in(said, &control.unit).ok_or_else(|| ControlsSetRefused::NotANumber { control: name.to_string(), range: range_of(control), said: said.to_string() })?;
+    if asked < control.least || asked > control.most {
+        return Err(ControlsSetRefused::OutOfRange { control: name.to_string(), range: range_of(control), asked });
+    }
+    Ok(asked)
+}
+
+fn shown(control: &PluginControl, value: f32) -> String {
+    if !control.value_names.is_empty() {
+        return value_named(control, value).to_string();
+    }
+    if control.unit == ON_OR_OFF {
+        return on_or_off(value).to_string();
+    }
+    with_unit(value, &control.unit)
+}
+
+fn one_set_asked(named: &[(&PluginControl, String)], piece: &str) -> Result<Option<ControlSet>, ControlsSetRefused> {
+    let listed = || named.iter().map(|(_, name)| name.clone()).collect();
+    let (control, name, said) = control_named(named, piece).ok_or_else(|| ControlsSetRefused::NotListed { said: piece.to_string(), listed: listed() })?;
+    let value = value_asked(control, name, said)?;
+    let (now, was) = (shown(control, value), shown(control, control.value));
+    Ok((now != was).then(|| ControlSet { id: control.id, value, change: format!("{name} {now} (was {was})") }))
+}
+
+pub fn controls_set_asked(controls: &[PluginControl], said: &str) -> Result<Vec<ControlSet>, ControlsSetRefused> {
+    let told = told(controls);
+    let pieces: Vec<&str> = said.split([',', ';', '\n']).map(str::trim).filter(|piece| !piece.is_empty()).collect();
+    if pieces.is_empty() {
+        return Err(ControlsSetRefused::NothingGiven);
+    }
+    let asked: Vec<Option<ControlSet>> = pieces.into_iter().map(|piece| one_set_asked(&told.named, piece)).collect::<Result<_, _>>()?;
+    Ok(asked.into_iter().flatten().collect())
 }

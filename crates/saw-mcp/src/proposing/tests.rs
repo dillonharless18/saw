@@ -3,7 +3,7 @@ use std::time::SystemTime;
 use saw_core::{Clip, Command, Note, NotesWrite, PPQ, Project, Proposer, Session, TimeSignature};
 use serde_json::{Value, json};
 
-use crate::answers::{Asked, answer};
+use crate::answers::{Asked, answer, no_plugins_running};
 
 const BAR: u64 = 4 * PPQ;
 const C4: u8 = 60;
@@ -23,7 +23,7 @@ fn session() -> Session {
 }
 
 fn called(s: &mut Session, tool: &str, fields: Value) -> Result<String, String> {
-    answer(s, &Asked { tool, fields: &fields, by: &cursor(), at: SystemTime::now(), seen: None, recording: false })
+    answer(s, &Asked { tool, fields: &fields, by: &cursor(), at: SystemTime::now(), seen: None, recording: false, sets_controls: &no_plugins_running })
 }
 
 fn write_bar(bar: u32) -> Value {

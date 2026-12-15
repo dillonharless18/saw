@@ -1,14 +1,16 @@
 use std::num::NonZeroU64;
+use std::sync::Mutex;
 use std::time::SystemTime;
 
 use saw_core::tool_input::{ClipChangeAsked, MixAsked, SettingsAsked, TrackChangeAsked};
 use saw_core::{
-    BarsAndBeats, BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesCopy, NotesWrite, Picked, PickedAudio, PluginsFound, Proposal, Session, SettingsChange, Track, TrackId, Transform,
+    BarsAndBeats, BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesCopy, NotesWrite, Picked, PickedAudio, PluginsFound, Proposal, Session, SettingsChange, Track, TrackChangeError, TrackId, Transform,
     TransformTarget, Variation, WordsLeft, open_proposal_set_aside_in_words, quoted_name,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::plugin_helpers::the_windows_settled_into;
+use crate::plugin_controls::controls_set_through;
+use crate::plugin_helpers::{PluginHelpers, the_windows_settled_into};
 use crate::while_recording::{claude_waits, claude_waits_unless};
 use crate::{AppState, EditResult, HearingDto, importing, NoteRefDto, PickRowView, ProjectView, change, lock, play_session, refs, rows_of, track_of};
 
@@ -367,9 +369,14 @@ fn track_change_summary(made: &SettingsChange, said_of_the_track_added: Option<&
     summary + &open_proposal_set_aside_in_words(made.proposal_set_aside)
 }
 
-fn track_changed(session: &mut Session, change: &TrackChangeAsked, found: &PluginsFound) -> Result<(String, SettingsChange), String> {
-    let made = session.change_track(change.as_change(found)).map_err(|e| e.to_string())?;
+fn track_change_said(made: Result<SettingsChange, TrackChangeError>, change: &TrackChangeAsked) -> Result<(String, SettingsChange), String> {
+    let made = made.map_err(|e| e.to_string())?;
     Ok((track_change_summary(&made, said_of_the_track_added(change)), made))
+}
+
+fn track_changed_through(session: &mut Session, change: &TrackChangeAsked, found: &PluginsFound, plugins: &Mutex<PluginHelpers>) -> Result<(String, SettingsChange), String> {
+    let made = session.change_track_with(change.as_change(found), |to_set| controls_set_through(&mut *lock(plugins, "plugins")?, to_set));
+    track_change_said(made, change)
 }
 
 fn settles_the_windows_first(change: &TrackChangeAsked) -> bool {
@@ -388,7 +395,7 @@ fn track_change_asked(state: &AppState, change: TrackChangeAsked) -> Result<Sett
     if settles_the_windows_first(&change) {
         the_windows_settled_into(&mut session, &mut *lock(&state.plugins, "plugins")?);
     }
-    let (summary, made) = track_changed(&mut session, &change, &found)?;
+    let (summary, made) = track_changed_through(&mut session, &change, &found, &state.plugins)?;
     let session = play_session(state, session)?;
     Ok(SettingsResult::of(summary, made, &session))
 }
@@ -1000,6 +1007,11 @@ mod tests {
     use super::*;
     use saw_core::{PointAsked, ClipChange, CurveSetting, Command, CycleAsked, Key, MixChange, ProjectSettings, Sound, TrackChange, TrackKind};
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json, rewrite_bar_1};
+
+    fn track_changed(session: &mut Session, change: &TrackChangeAsked, found: &PluginsFound) -> Result<(String, SettingsChange), String> {
+        track_change_said(session.change_track(change.as_change(found)), change)
+    }
+
 
     #[test]
     fn a_tool_request_is_checked_by_the_core_and_given_to_the_page_in_its_own_shape() {

@@ -273,7 +273,8 @@ export type TrackChange =
   | { type: "clearPlugin"; track: string }
   | { type: "addEffect"; track: string; plugin: string }
   | { type: "removeEffect"; track: string; place: number }
-  | { type: "setSoundSettings"; track: string; settings: string };
+  | { type: "setSoundSettings"; track: string; settings: string }
+  | { type: "setPluginControls"; track: string; place: number; controls: string };
 
 export const CURVE_SETTINGS = ["volume", "pan", "send", "master_volume"] as const;
 

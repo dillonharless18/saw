@@ -1,8 +1,8 @@
 use saw_core::tool_input::PluginControlsAsked;
-use saw_core::{ControlsOf, PluginControl, PluginControls, Session};
+use saw_core::{ControlsChanged, ControlsOf, ControlsToSet, PluginControl, PluginControls, PluginPlace, Session};
 use saw_plugin_host::{Found, Parameter};
 
-use crate::plugin_helpers::PlaceRead;
+use crate::plugin_helpers::{PlaceRead, PluginHelpers};
 use crate::plugin_scan::name_of;
 use crate::{AppState, lock};
 
@@ -43,6 +43,14 @@ pub(crate) fn controls_followed(state: &AppState, found: &[Found]) -> Result<(),
     let read = lock(&state.plugins, "plugins")?.controls_known();
     told_unless_known(&mut *lock(&state.session, "session")?, controls_for_the_core(read, found));
     Ok(())
+}
+
+pub fn controls_set_through(helpers: &mut PluginHelpers, to_set: &ControlsToSet) -> Result<ControlsChanged, String> {
+    let set = match to_set.place {
+        PluginPlace::Instrument => helpers.set_controls(to_set.track, &to_set.settings),
+        PluginPlace::Effect(place) => helpers.set_effect_controls(to_set.track, place, &to_set.settings),
+    };
+    set.map_err(|error| error.to_string())
 }
 
 #[tauri::command]

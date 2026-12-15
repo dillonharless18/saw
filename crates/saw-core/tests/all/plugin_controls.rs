@@ -1,15 +1,15 @@
 use saw_core::tool_input::PluginControlsAsked;
 use saw_core::{ControlsOf, ON_OR_OFF, PluginControl, PluginControls, PluginPlace, PluginRef, Project, Session, TimeSignature, TrackId};
 
-const SAMPLER: &str = "au:aumu:Smpl:ACME";
-const EQ: &str = "au:aufx:NBEQ:ACME";
-const DELAY: &str = "au:aufx:Dlay:ACME";
+pub(crate) const SAMPLER: &str = "au:aumu:Smpl:ACME";
+pub(crate) const EQ: &str = "au:aufx:NBEQ:ACME";
+pub(crate) const DELAY: &str = "au:aufx:Dlay:ACME";
 
-fn plugin(id: &str) -> PluginRef {
+pub(crate) fn plugin(id: &str) -> PluginRef {
     PluginRef { id: id.to_string(), state: vec![1] }
 }
 
-fn keys_with_a_sampler_an_eq_and_a_delay() -> (Session, TrackId) {
+pub(crate) fn keys_with_a_sampler_an_eq_and_a_delay() -> (Session, TrackId) {
     let mut project = Project::empty_with_track_named("Keys", TimeSignature::new(4, 4));
     let keys = project.tracks()[0].id;
     project.add_track_playing("Drums", saw_core::Sound::DrumKit);
@@ -24,15 +24,15 @@ fn keys_with_a_sampler_an_eq_and_a_delay() -> (Session, TrackId) {
     (session, keys)
 }
 
-fn ranged(id: u32, name: &str, least: f32, most: f32, value: f32, unit: &str) -> PluginControl {
+pub(crate) fn ranged(id: u32, name: &str, least: f32, most: f32, value: f32, unit: &str) -> PluginControl {
     PluginControl { id, name: name.to_string(), unit: unit.to_string(), least, most, value, value_names: Vec::new() }
 }
 
-fn picked(id: u32, name: &str, value: f32, names: &[&str]) -> PluginControl {
+pub(crate) fn picked(id: u32, name: &str, value: f32, names: &[&str]) -> PluginControl {
     PluginControl { value_names: names.iter().map(|name| (*name).to_string()).collect(), ..ranged(id, name, 0.0, (names.len() - 1) as f32, value, "") }
 }
 
-fn eq_controls() -> Vec<PluginControl> {
+pub(crate) fn eq_controls() -> Vec<PluginControl> {
     vec![
         ranged(0, "Frequency", 20.0, 20_000.0, 1000.0, "Hz"),
         ranged(1, "Gain", -96.0, 24.0, 0.0, "dB"),
@@ -42,15 +42,15 @@ fn eq_controls() -> Vec<PluginControl> {
     ]
 }
 
-fn sampler_controls() -> Vec<PluginControl> {
+pub(crate) fn sampler_controls() -> Vec<PluginControl> {
     vec![ranged(0, "Cutoff", 20.0, 20_000.0, 1200.0, "Hz"), ranged(1, "Parameter 1", 0.0, 1.0, 0.5, ""), ranged(2, "Parameter 2", 0.0, 1.0, 0.25, "")]
 }
 
-fn read(track: TrackId, place: PluginPlace, plugin: &str, name: &str, controls: Vec<PluginControl>) -> ControlsOf {
+pub(crate) fn read(track: TrackId, place: PluginPlace, plugin: &str, name: &str, controls: Vec<PluginControl>) -> ControlsOf {
     ControlsOf { track, place, plugin: plugin.to_string(), name: name.to_string(), controls }
 }
 
-fn all_read(keys: TrackId) -> PluginControls {
+pub(crate) fn all_read(keys: TrackId) -> PluginControls {
     PluginControls {
         read: vec![
             read(keys, PluginPlace::Instrument, SAMPLER, "Fake Sampler", sampler_controls()),

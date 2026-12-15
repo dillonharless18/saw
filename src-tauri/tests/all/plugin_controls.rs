@@ -2,9 +2,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use saw_core::tool_input::PluginControlsAsked;
-use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Session, TrackId};
+use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Session, SettingsChange, TrackChange, TrackChangeError, TrackId};
 use saw_engine::{EngineHandle, create_engine};
-use saw_lib::plugin_controls::{controls_for_the_core, told_unless_known};
+use saw_lib::plugin_controls::{controls_for_the_core, controls_set_through, told_unless_known};
 use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, edits_into};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, QUIET_CLOSES_A_STEP, Request};
@@ -207,4 +207,40 @@ fn a_plugin_that_stopped_has_no_controls_known() {
     assert_eq!(open.helpers.controls_known().len(), 1);
     open.helpers.stop(open.track, &mut open.engine);
     assert_eq!(open.helpers.controls_known(), Vec::new());
+}
+
+fn claude_set(open: &mut Open, place: u32, said: &str) -> Result<SettingsChange, TrackChangeError> {
+    told(open);
+    let Open { session, helpers, .. } = open;
+    session.change_track_with(TrackChange::SetPluginControls { track: "Track", place, said }, |to_set| controls_set_through(helpers, to_set))
+}
+
+fn effect_state(open: &Open, place: usize) -> Vec<u8> {
+    open.session.project().tracks()[0].effects[place].state.clone()
+}
+
+#[test]
+fn claude_sets_an_instruments_controls_through_its_helper_as_one_undo_step_that_undo_gives_back() {
+    let mut open = playing(FAKE_CONTROLS);
+
+    let made = claude_set(&mut open, 0, "Level 0.5").expect("the controls are set");
+
+    assert!(made.changes[0].contains("Level 0.5 gain (was 1 gain)"), "{:?}", made.changes);
+    assert_eq!(open.helpers.state_of(open.track).expect("the helper answers"), HALF.to_vec());
+    assert_eq!(open.settled_after_quiet(), Vec::new(), "the set makes no second step");
+    open.session.undo().expect("the step undoes");
+    open.helpers.follow(open.session.project(), &mut open.engine);
+    assert_eq!(open.helpers.state_of(open.track).expect("the helper answers"), FULL.to_vec());
+}
+
+#[test]
+fn claude_sets_an_effects_controls_through_its_helper_by_its_place() {
+    let mut open = through(FAKE_CONTROLS);
+
+    claude_set(&mut open, 2, "Level 0.5").expect("the controls are set");
+
+    assert_eq!(effect_state(&open, 1), HALF.to_vec());
+    assert_eq!(open.settled_after_quiet(), Vec::new(), "the set makes no second step");
+    open.session.undo().expect("the step undoes");
+    assert_eq!(effect_state(&open, 1), FULL.to_vec());
 }

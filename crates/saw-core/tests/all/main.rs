@@ -17,6 +17,7 @@ mod claudes_bends;
 mod claudes_curves;
 mod claudes_mix_undo;
 mod claudes_plugins;
+mod claude_sets_plugin_controls;
 mod claudes_sound_settings;
 mod plugin_sound;
 mod clips_cut;

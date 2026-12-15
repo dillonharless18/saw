@@ -1,12 +1,14 @@
+use std::sync::Mutex;
 use std::time::SystemTime;
 
-use saw_core::{Clip, Command, Note, PPQ, Project, Proposer, Session, TimeSignature};
+use saw_core::{Clip, Command, ControlsChanged, ControlsOf, ControlsToSet, Note, PPQ, PluginControl, PluginControls, PluginPlace, PluginRef, Project, Proposer, Session, TimeSignature};
 use serde_json::{Value, json};
 
-use crate::answers::{Asked, answer};
+use crate::answers::{Asked, NO_PLUGINS_RUNNING, answer, no_plugins_running};
 
 const BAR: u64 = 4 * PPQ;
 const C4: u8 = 60;
+const DELAY: &str = "au:aufx:dely:appl";
 
 fn session() -> Session {
     let mut p = Project::new(120.0, TimeSignature::new(4, 4));
@@ -18,7 +20,7 @@ fn session() -> Session {
 }
 
 fn called_by(s: &mut Session, by: &Proposer, tool: &str, fields: Value) -> Result<String, String> {
-    answer(s, &Asked { tool, fields: &fields, by, at: SystemTime::now(), seen: None, recording: false })
+    answer(s, &Asked { tool, fields: &fields, by, at: SystemTime::now(), seen: None, recording: false, sets_controls: &no_plugins_running })
 }
 
 fn called(s: &mut Session, tool: &str, fields: Value) -> Result<String, String> {
@@ -211,4 +213,39 @@ fn a_mix_change_is_said_to_be_an_undo_step_only_while_the_user_has_made_it_one()
     assert!(off.ends_with("It is not an undo step: to take it back, set it back."), "{off}");
     assert!(on.ends_with("Done: Volume \"Synth\" 50% → 40%. It took effect at once and the user sees it in SAW's track list. It is one undo step: the user can undo it in SAW."), "{on}");
     assert_eq!(s.done_step_ids().len(), 1);
+}
+
+fn with_a_delay_read() -> (Session, saw_core::TrackId) {
+    let mut s = session();
+    let track = s.project().tracks()[0].id;
+    s.edit(vec![Command::AddTrackEffect { track, effect: PluginRef { id: DELAY.to_string(), state: vec![1] } }]).unwrap();
+    let delay_time = PluginControl { id: 0, name: "Delay Time".to_string(), unit: "s".to_string(), least: 0.0, most: 2.0, value: 1.0, value_names: Vec::new() };
+    s.know_plugin_controls(PluginControls { read: vec![ControlsOf { track, place: PluginPlace::Effect(0), plugin: DELAY.to_string(), name: "AUDelay".to_string(), controls: vec![delay_time] }] });
+    (s, track)
+}
+
+#[test]
+fn an_app_sets_a_plugins_controls_through_saws_plugins_as_one_step() {
+    let (mut s, track) = with_a_delay_read();
+    let asked_of_the_plugin = Mutex::new(None);
+    let sets = |to_set: &ControlsToSet| {
+        *asked_of_the_plugin.lock().unwrap() = Some(to_set.clone());
+        Ok(ControlsChanged { window_edits: Vec::new(), set: Command::SetTrackEffect { track, place: 0, effect: PluginRef { id: DELAY.to_string(), state: vec![2] } } })
+    };
+    let fields = json!({ "operation": "set_plugin_controls", "track": "Synth", "amount": 1, "controls": "Delay Time 0.5" });
+
+    let told = answer(&mut s, &Asked { tool: "change_track", fields: &fields, by: &Proposer::App("Cursor".to_string()), at: SystemTime::now(), seen: None, recording: false, sets_controls: &sets }).unwrap();
+
+    assert!(told.starts_with("Done: Controls of \"AUDelay\", effect 1 on \"Synth\": Delay Time 0.5 s (was 1 s)."), "{told}");
+    assert_eq!(asked_of_the_plugin.into_inner().unwrap(), Some(ControlsToSet { track, place: PluginPlace::Effect(0), settings: vec![(0, 0.5)] }));
+    assert_eq!(s.project().tracks()[0].effects[0].state, vec![2]);
+}
+
+#[test]
+fn where_saws_plugins_are_not_running_an_app_is_told_no_control_was_set() {
+    let (mut s, _) = with_a_delay_read();
+
+    let refused = called(&mut s, "change_track", json!({ "operation": "set_plugin_controls", "track": "Synth", "amount": 1, "controls": "Delay Time 0.5" })).unwrap_err();
+
+    assert_eq!(refused, format!("nothing was changed: the plugin did not take the controls: {NO_PLUGINS_RUNNING}"));
 }

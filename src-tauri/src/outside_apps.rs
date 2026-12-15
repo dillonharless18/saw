@@ -3,11 +3,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use saw_channel::{Listening, helper_beside, home_folder, link_in, listen, refresh_link, socket_in};
-use saw_core::{Session, storage};
+use saw_core::{ControlsChanged, ControlsToSet, Session, storage};
 use saw_engine::KeysShowing;
 use saw_mcp::{OpenSession, Opened, SawMcp, serve};
 use tauri::{AppHandle, Manager};
 
+use crate::plugin_controls::controls_set_through;
 use crate::plugin_helpers::{PluginHelpers, the_windows_settled_into};
 use crate::settings::{AppSettings, SettingChange, change_settings_in, settings_file, settings_in};
 use crate::where_saved::WhereSaved;
@@ -54,6 +55,10 @@ impl OpenSession for OpenProject {
 
     fn recording(&self) -> bool {
         self.keys.recording().is_some()
+    }
+
+    fn set_plugin_controls(&self, to_set: &ControlsToSet) -> Result<ControlsChanged, String> {
+        controls_set_through(&mut self.plugins.lock().unwrap_or_else(PoisonError::into_inner), to_set)
     }
 }
 

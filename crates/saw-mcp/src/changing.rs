@@ -82,7 +82,7 @@ pub fn track(session: &mut Session, asked: &Asked) -> Answered {
     }
     waits_unless(change.is_only_mix(), asked)?;
     changed(session, asked, |mut agent| {
-        let made = agent.change_track(change.as_change(&PluginsFound::default())).map_err(|refused| refused.to_string())?;
+        let made = agent.change_track_with(change.as_change(&PluginsFound::default()), asked.sets_controls).map_err(|refused| refused.to_string())?;
         Ok(stepped_in_words(&made, said_of_the_track_added(&change)))
     })
 }

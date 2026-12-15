@@ -62,6 +62,16 @@ describe("Write and Mix", () => {
     expect(shownAsEdited()).toBe(false);
   });
 
+  it("leaves the notes alone when a note key is pressed in Mix, where the piano roll is not shown", async () => {
+    const app = await renderApp();
+    await app.user.keyboard("{Meta>}a{/Meta}");
+    await inMix(app);
+
+    await app.user.keyboard("{Backspace}{ArrowUp}{Meta>}x{/Meta}{Meta>}d{/Meta}");
+
+    expect(app.bridge.commands).toEqual([]);
+  });
+
   it("goes back to Write when ⌘1 is chosen", async () => {
     const app = await renderApp();
     await inMix(app);

@@ -1165,8 +1165,8 @@ export function setViewTool(
           layout: {
             type: "string",
             description:
-              "\"Write\" or \"Mix\", SAW's own layouts, or the name of a layout the user saved in View ▸ Layouts, to apply; \"\" leaves it. \"Write\" shows the track list and piano roll, \"Mix\" the song map above the tracks as side-by-side channel strips with Reverb and Master at the right end; the two change nothing else, are kept for SAW as a whole and leave the project unedited (the user's ⌘1 and ⌘2). A saved layout also sets at once which toolbar controls and track-head parts show, the song map, the sound menus and whether other tracks' notes show behind; it is applied before the other fields of this call, which then change it. " +
-              "Saved with the project, not an undo step. A name not saved is refused with the names saved, so try the user's words first. Set it only when the user asks (\"switch to my mixing layout\").",
+              "\"Write\" or \"Mix\", SAW's own layouts, or the name of a layout the user saved in View ▸ Layouts, to apply; \"\" leaves it. \"Write\" shows the track list and piano roll, \"Mix\" the song map above the tracks as side-by-side channel strips with Reverb and Master at the right end; the two change nothing else, are kept for SAW as a whole and leave the project unedited (the user's ⌘1 and ⌘2). A saved layout also sets at once which toolbar controls and track-head parts show, the song map, the sound menus and whether other tracks' notes show behind, and Write or Mix as it was saved; it is applied before the other fields of this call, which then change it. " +
+              "A saved layout's parts are saved with the project, not an undo step. A name that is neither SAW's own nor saved is refused with every name, so try the user's words first. Set it only when the user asks (\"switch to my mixing layout\").",
           },
           layout_action: {
             type: "string",

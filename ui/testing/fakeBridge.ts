@@ -645,9 +645,10 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
   },
   moveEffect: ({ tracks, notes }, change) => {
     const from = trackNamedOrRefused(tracks, change.track);
-    const onto = trackNamedOrRefused(tracks, change.to);
     const moved = from.effects[change.place];
     if (moved === undefined) throw `nothing was changed: the track "${change.track}" has no effect in place ${change.place + 1}.`;
+    const onto = trackNamedOrRefused(tracks, change.to);
+    if (onto === from && change.place === from.effects.length - 1) throw "nothing was changed: the track is already as asked";
     const left = tracks.map((t) => (t === from ? { ...t, effects: t.effects.filter((_, at) => at !== change.place) } : t));
     const toPlace = left.find((t) => t.id === onto.id)!.effects.length;
     return {

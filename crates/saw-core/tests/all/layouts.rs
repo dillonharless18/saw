@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{new_session, saved_json};
-use saw_core::{Arrangement, Layout, LayoutRefused, Project, SavedLayout, ToolbarItem, TrackHeads, layout_named, ready_made, with_layout_saved_as, with_layout_updated, without_layout};
+use saw_core::{Arrangement, Layout, LayoutRefused, Project, SavedLayout, ToolbarItem, TrackHeads, layout_named, ready_made, saved_layouts_readable, with_layout_saved_as, with_layout_updated, without_layout};
 use serde_json::json;
 
 fn mixing() -> Layout {
@@ -172,6 +172,21 @@ fn a_layout_cannot_be_saved_under_the_name_of_one_of_saws_own() {
 
     assert_eq!(refused, LayoutRefused::ReadyMade { asked: "Mix".to_string() });
     assert_eq!(refused.to_string(), "\"Mix\" is one of SAW\u{2019}s own layouts, \"Write\" and \"Mix\": choose another name");
+}
+
+#[test]
+fn a_layout_saved_under_saws_own_names_before_they_were_taken_is_read_back_renamed_so_it_can_still_be_applied() {
+    let kept = json!([
+        { "name": "Mix", "layout": {}, "arrangement": "mix" },
+        { "name": "Mix (saved)", "layout": {} },
+        { "name": "write", "layout": {} },
+    ]);
+
+    let read = saved_layouts_readable(kept).unwrap();
+
+    let names: Vec<&str> = read.iter().map(|each| each.name.as_str()).collect();
+    assert_eq!(names, ["Mix (saved 2)", "Mix (saved)", "write (saved)"]);
+    assert_eq!(read[0].arrangement, Arrangement::Mix);
 }
 
 #[test]

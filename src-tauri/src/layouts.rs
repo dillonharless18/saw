@@ -19,11 +19,11 @@ const APPLY_PREFIX: &str = "layoutApply:";
 const UPDATE_PREFIX: &str = "layoutUpdate:";
 const DELETE_PREFIX: &str = "layoutDelete:";
 const LAYOUT_CHOSEN: &str = "layout-chosen";
-const ARRANGE_PREFIX: &str = "arrangement:";
+const ARRANGEMENT_PREFIX: &str = "arrangement:";
 const ARRANGEMENT_CHOSEN: &str = "arrangement-chosen";
 
 fn arrangement_id(arrangement: Arrangement) -> String {
-    format!("{ARRANGE_PREFIX}{}", arrangement.name())
+    format!("{ARRANGEMENT_PREFIX}{}", arrangement.name())
 }
 
 fn arrangement_key(arrangement: Arrangement) -> &'static str {
@@ -46,7 +46,7 @@ pub(crate) fn layout_chosen_by(id: &str) -> Option<LayoutChoice<'_>> {
     if id == SAVE_AS_ID {
         return Some(LayoutChoice::SaveAs);
     }
-    id.strip_prefix(ARRANGE_PREFIX)
+    id.strip_prefix(ARRANGEMENT_PREFIX)
         .and_then(ready_made)
         .map(LayoutChoice::Arrange)
         .or_else(|| id.strip_prefix(APPLY_PREFIX).map(LayoutChoice::Apply))

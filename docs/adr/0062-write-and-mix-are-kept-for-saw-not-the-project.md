@@ -28,5 +28,6 @@ not per project, and that Write and Mix are two ready-made entries in settings
 
 - One set_view field serves both the ready-made and the saved layouts, so
   Claude needs no new field.
-- A layout saved under "Write" or "Mix" before this stays in the menu but is
-  out of Claude's reach by that name.
+- A layout saved under "Write" or "Mix" before this is read back as
+  "Write (saved)" or "Mix (saved)", so the user and Claude can still apply it
+  and the menu never shows two items of one name.

@@ -133,7 +133,21 @@ pub struct SavedLayout {
 pub fn saved_layouts_readable<'de, D: Deserializer<'de>>(kept: D) -> Result<Vec<SavedLayout>, D::Error> {
     let entries = Vec::<serde_json::Value>::deserialize(serde_json::Value::deserialize(kept)?).unwrap_or_default();
     let readable = entries.into_iter().filter_map(|entry| SavedLayout::deserialize(entry).ok());
-    Ok(readable.fold(Vec::new(), |list, entry| with_entry_added(&list, entry.clone()).unwrap_or(list)))
+    let entries: Vec<SavedLayout> = readable.collect();
+    let names: Vec<String> = entries.iter().map(|entry| entry.name.clone()).collect();
+    Ok(entries.into_iter().fold(Vec::new(), |list, entry| {
+        let name = name_clear_of_saws_own(&entry.name, &list, &names);
+        with_entry_added(&list, SavedLayout { name, ..entry }).unwrap_or(list)
+    }))
+}
+
+fn name_clear_of_saws_own(name: &str, list: &[SavedLayout], read: &[String]) -> String {
+    if ready_made(name).is_none() {
+        return name.to_string();
+    }
+    let taken = |candidate: &str| list.iter().any(|each| same_name(each, candidate)) || read.iter().any(|each| each.trim().to_lowercase() == candidate.to_lowercase());
+    let trimmed = name.trim();
+    std::iter::once(format!("{trimmed} (saved)")).chain((2..).map(|n| format!("{trimmed} (saved {n})"))).find(|candidate| !taken(candidate)).unwrap_or_default()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

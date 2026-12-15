@@ -1553,9 +1553,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       creating,
       inSettings: inSettings || customizing || savingLayout,
       opening,
-      selected: selection.length,
-      chosenNotes,
-      clipboard: clipboard.current.holds,
+      selected: mixing ? 0 : selection.length,
+      chosenNotes: mixing ? [] : chosenNotes,
+      clipboard: mixing && clipboard.current.holds === "notes" ? "nothing" : clipboard.current.holds,
       proposal: proposal && { hearing: proposal.hearing, variations: proposal.variations.length, stillWriting: claudeBusy },
       onDrumTrack,
       grid,
@@ -1594,12 +1594,31 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     void showSetting(bridge.setArrangement("write"), ARRANGEMENT_NOT_SHOWN);
   };
   const mixing = whole?.arrangement === "mix";
+  useEffect(() => {
+    if (mixing) setPicked((current) => ("notes" in current ? NOTHING_SELECTED : current));
+  }, [mixing]);
   chooseLayout.current = (chosen) => {
     if (dialogIsUp || !whole) return;
     if (chosen.type === "saveAs") setSavingLayout(true);
     else void showSetting(bridge.applyLayout(chosen.name), LAYOUT_NOT_APPLIED);
   };
 
+  const proposalBar = proposalInRoll && proposal && (
+    <ProposalBar open={proposal} stillWriting={claudeBusy} onAccept={acceptProposal} onReject={rejectProposal} onHear={hear} onPick={pickVariation} />
+  );
+  const songMap = whole && (
+    <SongMap
+      tracks={whole.tracks}
+      showing={shown?.trackId ?? null}
+      lengthTicks={whole.lengthTicks}
+      ticksPerBar={whole.ticksPerBar}
+      cycle={whole.cycleRange}
+      cycling={whole.cycleOn}
+      playheadTick={playheadTick}
+      selectedClip={selectedClip}
+      onShowClip={showClip}
+    />
+  );
   return (
     <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <header
@@ -1701,20 +1720,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         <div style={{ display: "flex", flex: 1, minWidth: 0 }}>
           {mixing && whole && (
             <div className="mix-column">
-              {proposalInRoll && proposal && (
-                <ProposalBar open={proposal} stillWriting={claudeBusy} onAccept={acceptProposal} onReject={rejectProposal} onHear={hear} onPick={pickVariation} />
-              )}
-              <SongMap
-                tracks={whole.tracks}
-                showing={shown?.trackId ?? null}
-                lengthTicks={whole.lengthTicks}
-                ticksPerBar={whole.ticksPerBar}
-                cycle={whole.cycleRange}
-                cycling={whole.cycleOn}
-                playheadTick={playheadTick}
-                selectedClip={selectedClip}
-                onShowClip={showClip}
-              />
+              {proposalBar}
+              {songMap}
               <MixView
                 tracks={whole.tracks}
                 levels={levels}
@@ -1765,65 +1772,51 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           )}
           {soundWindow.shown && <SoundSettingsWindow key={soundWindow.shown.track.id} {...soundWindow.shown} sends={soundWindow.sends} onGlide={setGlideTime} onClose={soundWindow.close} />}
           {!mixing && (
-          <div className="roll-column">
-            {proposalInRoll && proposal && (
-              <ProposalBar open={proposal} stillWriting={claudeBusy} onAccept={acceptProposal} onReject={rejectProposal} onHear={hear} onPick={pickVariation} />
-            )}
-            {shown && whole && whole.clipsShown && (
-              <SongMap
-                tracks={whole.tracks}
-                showing={shown.trackId}
-                lengthTicks={whole.lengthTicks}
-                ticksPerBar={whole.ticksPerBar}
-                cycle={whole.cycleRange}
-                cycling={whole.cycleOn}
-                playheadTick={playheadTick}
-                selectedClip={selectedClip}
-                onShowClip={showClip}
-              />
-            )}
-            {shown && (
-              <PianoRoll
-                key={projectsOpened}
-                project={shown.onRoll}
-                behind={shown.behind}
-                live={liveNotes}
-                clips={shown.clips}
-                pads={shown.pads}
-                home={shown.home}
-                audio={shown.audio}
-                peaksOf={bridge.audioPeaks}
-                playheadTick={playheadTick}
-                selection={selection}
-                selectedClip={selectedClip}
-                grid={grid}
-                pencil={pencil}
-                onEdit={editOnRoll}
-                onAudition={auditionPad}
-                onSelect={selectNotes}
-                onSelectClip={selectClip}
-                onRenameClip={renameClip}
-                onDropClip={dropClip}
-                tracksToSendTo={clipSendTargets}
-                onMoveClipToTrack={dropClip}
-                onCopyClipToTrack={copyClipToTrack}
-                onResizeClip={resizeClip}
-                onLoopClip={loopClip}
-                onRepeatsPressed={setNotice}
-                onDrawClip={drawClip}
-                onSeek={seek}
-                playing={playing}
-                viewRequest={viewRequest}
-                onViewChange={setInView}
-                onPreview={showDragEffect}
-                lanesShown={lanesShown}
-                onLanesShown={setLanesShown}
-                lyricOf={lyricOf}
-                onOpenLyric={openLyric}
-                onLyricDone={lyricDone}
-              />
-            )}
-          </div>
+            <div className="roll-column">
+              {proposalBar}
+              {shown && whole?.clipsShown && songMap}
+              {shown && (
+                <PianoRoll
+                  key={projectsOpened}
+                  project={shown.onRoll}
+                  behind={shown.behind}
+                  live={liveNotes}
+                  clips={shown.clips}
+                  pads={shown.pads}
+                  home={shown.home}
+                  audio={shown.audio}
+                  peaksOf={bridge.audioPeaks}
+                  playheadTick={playheadTick}
+                  selection={selection}
+                  selectedClip={selectedClip}
+                  grid={grid}
+                  pencil={pencil}
+                  onEdit={editOnRoll}
+                  onAudition={auditionPad}
+                  onSelect={selectNotes}
+                  onSelectClip={selectClip}
+                  onRenameClip={renameClip}
+                  onDropClip={dropClip}
+                  tracksToSendTo={clipSendTargets}
+                  onMoveClipToTrack={dropClip}
+                  onCopyClipToTrack={copyClipToTrack}
+                  onResizeClip={resizeClip}
+                  onLoopClip={loopClip}
+                  onRepeatsPressed={setNotice}
+                  onDrawClip={drawClip}
+                  onSeek={seek}
+                  playing={playing}
+                  viewRequest={viewRequest}
+                  onViewChange={setInView}
+                  onPreview={showDragEffect}
+                  lanesShown={lanesShown}
+                  onLanesShown={setLanesShown}
+                  lyricOf={lyricOf}
+                  onOpenLyric={openLyric}
+                  onLyricDone={lyricDone}
+                />
+              )}
+            </div>
           )}
         </div>
         <ChatPanel

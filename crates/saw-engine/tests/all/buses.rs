@@ -500,8 +500,7 @@ fn a_latent_bus_given_a_new_latency_as_its_tracks_note_dies_away_lets_it_die_awa
 }
 
 #[test]
-#[should_panic(expected = "index out of bounds")]
-fn known_bug_131_a_load_while_playing_that_leads_a_track_anew_and_has_fewer_notes_panics() {
+fn a_load_while_playing_that_leads_a_track_anew_and_has_fewer_notes_keeps_playing() {
     let mut many = Project::new(120.0, TimeSignature::new(4, 4));
     let notes = (0..8u64).map(|n| Note::new(A3, n * BAR / 8, BAR / 16, SOFT)).collect();
     let clip = many.add_clip(Clip::midi(BAR, notes));
@@ -517,4 +516,7 @@ fn known_bug_131_a_load_while_playing_that_leads_a_track_anew_and_has_fewer_note
     next(&mut processor, 60 * A_CALL);
     handle.load(few_seq.through_buses(&[bus(DRUMS)], &[(track, DRUMS)]));
     next(&mut processor, 10 * A_CALL);
+    handle.seek(0);
+
+    assert!(sounds(&next(&mut processor, 60 * A_CALL)), "the track went silent");
 }

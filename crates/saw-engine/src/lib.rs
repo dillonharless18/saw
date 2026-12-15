@@ -1558,8 +1558,8 @@ impl AudioProcessor {
         self.live.reroute(rerouted_after_a_load(&self.sequence, &self.strips));
         self.carry_the_recording_over_from(&old);
         self.hand_back_to_be_freed(old);
-        self.lead_each_track_through_its_bus();
         self.place_at(self.position);
+        self.lead_each_track_through_its_bus();
         if !self.music_is_silent() {
             self.keep_the_worked_ahead_where_they_reached();
         }

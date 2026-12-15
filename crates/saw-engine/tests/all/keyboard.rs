@@ -223,6 +223,18 @@ fn with_the_pedal_down_a_key_let_go_is_held_until_the_pedal_comes_up() {
 }
 
 #[test]
+fn the_pedal_pressed_with_no_track_showing_still_holds_a_key_let_go() {
+    let played = Played::new()
+        .heard(FIRST_PORT, &key_down(MIDDLE_C, FIRM), Some(SYNTH))
+        .heard(FIRST_PORT, &PEDAL_DOWN, None)
+        .heard(FIRST_PORT, &key_up(MIDDLE_C), None);
+    assert_eq!(played.keys(), vec![(SYNTH, down(MIDDLE_C, FIRM))], "the key-up waits for the pedal");
+
+    let played = played.heard(FIRST_PORT, &PEDAL_UP, None);
+    assert_eq!(played.keys(), vec![(SYNTH, down(MIDDLE_C, FIRM)), (SYNTH, up(MIDDLE_C))]);
+}
+
+#[test]
 fn with_the_pedal_up_a_key_up_goes_at_once() {
     let played = Played::new()
         .heard(FIRST_PORT, &PEDAL_DOWN, Some(SYNTH))

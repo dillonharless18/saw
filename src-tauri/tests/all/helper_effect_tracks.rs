@@ -132,6 +132,49 @@ fn played_through_the_engines_own(project: &Project, effects: Vec<(TrackId, Box<
     next_from(&mut processor, frames)
 }
 
+fn switched_off(project: &Project, track: TrackId) -> Project {
+    let mut session = Session::new(project.clone());
+    session.edit(vec![Command::SwitchTrackEffect { track, place: 0, on: false }]).expect("the effect is switched off");
+    session.project().clone()
+}
+
+const PAST_THE_SWITCHS_FADE: usize = SAMPLE_RATE as usize / 25;
+
+#[test]
+fn an_effect_switched_off_is_followed_without_starting_it_again_and_after_the_fade_the_track_is_heard_dry() {
+    let (plain, track) = a_tune();
+    let effected = opened_with_effects("switched", &plain, track, &[quieter_at(A_QUARTER)]);
+    let off = switched_off(&effected, track);
+    let mut playing = following(&effected);
+    playing.next(BLOCK_FRAMES);
+
+    let Playing { handle, helpers, .. } = &mut playing;
+    let starts = helpers.planned(&off, handle);
+
+    assert!(starts.is_empty(), "nothing is started again");
+    let heard = playing.next(PAST_THE_SWITCHS_FADE + BLOCK_FRAMES);
+    let dry = played_through_the_engines_own(&plain, Vec::new(), 2 * BLOCK_FRAMES + PAST_THE_SWITCHS_FADE);
+    assert_eq!(heard[PAST_THE_SWITCHS_FADE..], dry[BLOCK_FRAMES + PAST_THE_SWITCHS_FADE..]);
+
+    let Playing { handle, helpers, .. } = &mut playing;
+    assert!(helpers.planned(&effected, handle).is_empty(), "nothing is started again when it is switched back on");
+    let heard = playing.next(PAST_THE_SWITCHS_FADE + BLOCK_FRAMES);
+    let through_it = played_through_the_engines_own(&plain, vec![(track, scaled_by(A_QUARTER))], 3 * BLOCK_FRAMES + 2 * PAST_THE_SWITCHS_FADE);
+    assert_eq!(heard[PAST_THE_SWITCHS_FADE..], through_it[2 * BLOCK_FRAMES + PAST_THE_SWITCHS_FADE + PAST_THE_SWITCHS_FADE..]);
+}
+
+#[test]
+fn a_project_opened_with_an_effect_off_is_heard_dry_from_the_first_frame_and_exported_without_it() {
+    let (plain, track) = a_tune();
+    let off = switched_off(&opened_with_effects("opened-off", &plain, track, &[plugin(QUIETER)]), track);
+
+    let heard = following(&off).next(HALF_A_SECOND);
+
+    assert!(sounds(&heard));
+    assert_eq!(heard, played_through_the_engines_own(&plain, Vec::new(), HALF_A_SECOND));
+    assert_eq!(rendered_stem(&off, track), rendered_stem(&plain, track));
+}
+
 fn scaled_by(level: f32) -> Box<dyn Effect> {
     Box::new(ScaledAndRaised { scaled_by: level, then_raised_by: 0.0 })
 }

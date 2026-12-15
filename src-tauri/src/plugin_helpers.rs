@@ -7,7 +7,7 @@ use saw_engine::{Effect, Instrument, NoteEvent, PlayingThrough, Stereo};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Found, Parameter, Pressed, Reply, Request, Setting};
 
-use crate::effect_helpers::{EffectHelpers, effects_of};
+use crate::effect_helpers::{EffectHelpers, effects_heard, effects_of, switches_of};
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::{Begun, Started, Starts, Wanted, not_pending};
 pub use crate::kept_helper::{A_HELPER_SETTLES_WITHIN, ALL_HELPERS_SETTLE_WITHIN, CONTROLS_ANSWERED_WITHIN};
@@ -137,7 +137,7 @@ pub fn playing_through(project: &Project, tracks: &[TrackId], start: &HelperStar
             held.through.instruments.push((track, Box::new(instrument)));
         }
         let mut chain: Vec<Box<dyn Effect>> = Vec::new();
-        for plugin in effects_of(project, track) {
+        for plugin in effects_heard(project, track) {
             let (helper, effect) = start.started_effect_within(plugin, starting).map_err(could_not_start(plugin))?;
             held.helpers.push(helper);
             chain.push(Box::new(effect));
@@ -263,7 +263,7 @@ impl PluginHelpers {
                 Begun::Instrument(track, plugin, started) => {
                     let _told_of_through_newly_stopped = self.kept_started(track, plugin, started, engine);
                 }
-                Begun::Effects(track, begun) => self.effects.kept_chain(track, begun, engine),
+                Begun::Effects(track, begun) => self.effects.kept_chain(track, begun, switches_of(project, track), engine),
             }
         }
     }

@@ -58,6 +58,37 @@ pub fn effects_of(project: &Project, track: TrackId) -> &[PluginRef] {
     track_of(project, track).map_or(&[], |track| track.effects.as_slice())
 }
 
+pub fn switches_of(project: &Project, track: TrackId) -> &[bool] {
+    track_of(project, track).map_or(&[], |track| track.effects_on.as_slice())
+}
+
+pub fn effects_heard(project: &Project, track: TrackId) -> impl Iterator<Item = &PluginRef> {
+    track_of(project, track).into_iter().flat_map(Track::effects_switched).filter_map(|(effect, on)| on.then_some(effect))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Switch {
+    on: bool,
+    in_the_engine: Option<usize>,
+}
+
+fn switches_kept(running: impl IntoIterator<Item = bool>, on: &[bool]) -> Vec<Switch> {
+    let mut in_the_engine = 0;
+    running
+        .into_iter()
+        .enumerate()
+        .map(|(place, runs)| {
+            let switch = Switch { on: on.get(place).copied().unwrap_or(true), in_the_engine: runs.then_some(in_the_engine) };
+            in_the_engine += usize::from(runs);
+            switch
+        })
+        .collect()
+}
+
+fn switched(kept: &[Switch], wanted: &[bool]) -> Vec<(usize, Switch)> {
+    kept.iter().zip(wanted).enumerate().filter(|(_, (kept, wanted))| kept.on != **wanted).map(|(place, (kept, &on))| (place, Switch { on, ..*kept })).collect()
+}
+
 type KeptEffect = KeptHelper<Latency>;
 
 pub type EffectBegun = (PluginRef, io::Result<(Helper, EffectInAHelper)>);
@@ -69,7 +100,19 @@ pub fn chain_started(start: &HelperStart, effects: &[PluginRef], starting: Start
 struct KeptChain {
     track: TrackId,
     effects: Vec<KeptEffect>,
+    switches: Vec<Switch>,
     latency_changed: bool,
+}
+
+impl KeptChain {
+    fn follow_the_switches(&mut self, project: &Project, engine: &mut impl PlaysPlugins) {
+        for (place, switch) in switched(&self.switches, switches_of(project, self.track)) {
+            if let Some(in_the_engine) = switch.in_the_engine {
+                engine.switch_effect(self.track, in_the_engine, switch.on);
+            }
+            self.switches[place] = switch;
+        }
+    }
 }
 
 fn given_the_state(kept: &mut KeptEffect, wanted: &PluginRef, starting: Starting) -> bool {
@@ -100,7 +143,8 @@ pub struct EffectHelpers {
 }
 
 impl EffectHelpers {
-    pub fn kept_chain(&mut self, track: TrackId, begun: Vec<EffectBegun>, engine: &mut impl PlaysPlugins) {
+    pub fn kept_chain(&mut self, track: TrackId, begun: Vec<EffectBegun>, on: &[bool], engine: &mut impl PlaysPlugins) {
+        let switches = switches_kept(begun.iter().map(|(_, started)| started.is_ok()), on);
         let mut chain: Vec<Box<dyn Effect>> = Vec::new();
         let mut kept = Vec::new();
         for (plugin, started) in begun {
@@ -114,10 +158,11 @@ impl EffectHelpers {
             };
             kept.push(KeptEffect::new(plugin, helping));
         }
-        engine.put_effects_on(track, chain);
+        let on_in_the_engine = switches.iter().filter(|switch| switch.in_the_engine.is_some()).map(|switch| switch.on).collect();
+        engine.put_switched_effects_on(track, chain, on_in_the_engine);
         self.chains.retain(|chain| chain.track != track);
         if !kept.is_empty() {
-            self.chains.push(KeptChain { track, effects: kept, latency_changed: false });
+            self.chains.push(KeptChain { track, effects: kept, switches, latency_changed: false });
         }
     }
 
@@ -126,8 +171,11 @@ impl EffectHelpers {
         let kept: Vec<Chain<'_>> = kept.iter().map(|(track, effects)| (*track, effects.as_slice())).collect();
         let changes = chain_changes(&kept, &effects_wanted(project));
         for track in changes.stop {
-            engine.put_effects_on(track, Vec::new());
+            engine.put_switched_effects_on(track, Vec::new(), Vec::new());
             self.chains.retain(|chain| chain.track != track);
+        }
+        for chain in self.chains.iter_mut().filter(|chain| !changes.start.contains(&chain.track)) {
+            chain.follow_the_switches(project, engine);
         }
         let refused: Vec<TrackId> = changes.restate.into_iter().filter(|&track| !self.restated(project, track, starting)).collect();
         let latency_changed: Vec<TrackId> = self.chains.iter().filter(|chain| chain.latency_changed && !changes.start.contains(&chain.track)).map(|chain| chain.track).collect();
@@ -237,7 +285,7 @@ impl EffectHelpers {
 mod tests {
     use saw_core::{PluginRef, Project, Sound, TimeSignature, TrackId};
 
-    use super::{chain_changes, effect_not_started_notice, effect_stopped_notice};
+    use super::{Switch, chain_changes, effect_not_started_notice, effect_stopped_notice, switched, switches_kept};
     use crate::plugin_helpers::HelperChanges;
 
     fn quieter(state: u8) -> PluginRef {
@@ -290,6 +338,36 @@ mod tests {
         assert_eq!(
             chain_changes(&[(TrackId(1), &kept)], &[(TrackId(1), &wanted)]),
             HelperChanges { stop: Vec::new(), start: Vec::new(), restate: vec![TrackId(1)] }
+        );
+    }
+
+    #[test]
+    fn an_effect_that_did_not_start_has_no_place_in_the_engine_and_those_after_it_move_up() {
+        let kept = switches_kept([true, false, true], &[false, true, true]);
+
+        assert_eq!(
+            kept,
+            vec![
+                Switch { on: false, in_the_engine: Some(0) },
+                Switch { on: true, in_the_engine: None },
+                Switch { on: true, in_the_engine: Some(1) }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_chain_started_with_no_switches_given_has_every_effect_on() {
+        assert!(switches_kept([true, true], &[]).iter().all(|switch| switch.on));
+    }
+
+    #[test]
+    fn only_the_effects_whose_switch_changed_are_switched_each_in_its_place_in_the_engine() {
+        let kept = switches_kept([true, false, true], &[true, true, true]);
+
+        assert_eq!(switched(&kept, &[true, true, true]), Vec::new());
+        assert_eq!(
+            switched(&kept, &[true, false, false]),
+            vec![(1, Switch { on: false, in_the_engine: None }), (2, Switch { on: false, in_the_engine: Some(1) })]
         );
     }
 }

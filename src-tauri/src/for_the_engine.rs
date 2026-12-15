@@ -3,7 +3,8 @@ use saw_engine::{Effect, EngineHandle, Instrument};
 
 pub trait PlaysPlugins {
     fn play_through(&mut self, track: TrackId, instrument: Box<dyn Instrument>);
-    fn put_effects_on(&mut self, track: TrackId, effects: Vec<Box<dyn Effect>>);
+    fn put_switched_effects_on(&mut self, track: TrackId, effects: Vec<Box<dyn Effect>>, on: Vec<bool>);
+    fn switch_effect(&mut self, track: TrackId, place: usize, on: bool);
     fn play_built_in(&mut self, track: TrackId);
 }
 
@@ -12,8 +13,12 @@ impl PlaysPlugins for EngineHandle {
         EngineHandle::play_through(self, track, instrument);
     }
 
-    fn put_effects_on(&mut self, track: TrackId, effects: Vec<Box<dyn Effect>>) {
-        EngineHandle::put_effects_on(self, track, effects);
+    fn put_switched_effects_on(&mut self, track: TrackId, effects: Vec<Box<dyn Effect>>, on: Vec<bool>) {
+        EngineHandle::put_switched_effects_on(self, track, effects, &on);
+    }
+
+    fn switch_effect(&mut self, track: TrackId, place: usize, on: bool) {
+        EngineHandle::switch_effect(self, track, place, on);
     }
 
     fn play_built_in(&mut self, track: TrackId) {
@@ -23,7 +28,8 @@ impl PlaysPlugins for EngineHandle {
 
 enum Handing {
     PlayThrough(TrackId, Box<dyn Instrument>),
-    PutEffectsOn(TrackId, Vec<Box<dyn Effect>>),
+    PutEffectsOn(TrackId, Vec<Box<dyn Effect>>, Vec<bool>),
+    SwitchEffect(TrackId, usize, bool),
     PlayBuiltIn(TrackId),
 }
 
@@ -35,7 +41,8 @@ impl ForTheEngine {
         for handing in self.0 {
             match handing {
                 Handing::PlayThrough(track, instrument) => engine.play_through(track, instrument),
-                Handing::PutEffectsOn(track, effects) => engine.put_effects_on(track, effects),
+                Handing::PutEffectsOn(track, effects, on) => engine.put_switched_effects_on(track, effects, on),
+                Handing::SwitchEffect(track, place, on) => engine.switch_effect(track, place, on),
                 Handing::PlayBuiltIn(track) => engine.play_built_in(track),
             }
         }
@@ -47,8 +54,12 @@ impl PlaysPlugins for ForTheEngine {
         self.0.push(Handing::PlayThrough(track, instrument));
     }
 
-    fn put_effects_on(&mut self, track: TrackId, effects: Vec<Box<dyn Effect>>) {
-        self.0.push(Handing::PutEffectsOn(track, effects));
+    fn put_switched_effects_on(&mut self, track: TrackId, effects: Vec<Box<dyn Effect>>, on: Vec<bool>) {
+        self.0.push(Handing::PutEffectsOn(track, effects, on));
+    }
+
+    fn switch_effect(&mut self, track: TrackId, place: usize, on: bool) {
+        self.0.push(Handing::SwitchEffect(track, place, on));
     }
 
     fn play_built_in(&mut self, track: TrackId) {

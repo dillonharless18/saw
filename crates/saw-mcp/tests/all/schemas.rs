@@ -1,13 +1,15 @@
 use saw_core::tool_input::{fields_of, operations_of};
 use serde_json::Value;
 
-const NOT_OFFERED_TO_OUTSIDE_APPS: [(&str, &str); 11] = [
+const NOT_OFFERED_TO_OUTSIDE_APPS: [(&str, &str); 13] = [
     ("change_clip", "import"),
     ("change_track", "set_plugin"),
     ("change_track", "clear_plugin"),
     ("change_track", "add_effect"),
     ("change_track", "remove_effect"),
     ("change_track", "move_effect"),
+    ("change_track", "effect_off"),
+    ("change_track", "effect_on"),
     ("change_track", "plugin"),
     ("write_notes", "extend"),
     ("copy_bars", "extend"),

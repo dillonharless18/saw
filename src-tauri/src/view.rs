@@ -310,6 +310,7 @@ pub(crate) struct TrackView {
     pub(crate) plugin: Option<String>,
     pub(crate) plugin_sound: Option<String>,
     pub(crate) effects: Vec<String>,
+    pub(crate) effects_on: Vec<bool>,
     pub(crate) clips: Vec<ClipView>,
 }
 
@@ -407,6 +408,7 @@ impl TrackView {
             plugin: track.instrument.as_ref().map(|plugin| plugin.id.clone()),
             plugin_sound: track.instrument.as_ref().and_then(saw_core::PluginRef::sound_name),
             effects: track.effects.iter().map(|effect| effect.id.clone()).collect(),
+            effects_on: track.effects_on.clone(),
             clips: project.clips_on(track).into_iter().map(|on| ClipView::of(project, on, missing)).collect(),
         }
     }
@@ -703,6 +705,11 @@ pub(crate) enum CommandDto {
         to_track_id: u32,
         to_place: usize,
     },
+    SwitchTrackEffect {
+        track_id: u32,
+        place: usize,
+        on: bool,
+    },
     SetTrackPan {
         track_id: u32,
         pan: i8,
@@ -970,6 +977,7 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::MoveTrackEffect { track_id, place, to_track_id, to_place } => {
                 Command::MoveTrackEffect { track: TrackId(track_id), place, to_track: TrackId(to_track_id), to_place }
             }
+            CommandDto::SwitchTrackEffect { track_id, place, on } => Command::SwitchTrackEffect { track: TrackId(track_id), place, on },
             CommandDto::SetGlideTime { track_id, ms } => Command::SetGlideTime { track: TrackId(track_id), ms },
             CommandDto::SetTrackPan { track_id, pan } => Command::SetTrackPan { track: TrackId(track_id), pan },
             CommandDto::SetTrackSend { track_id, send } => Command::SetTrackSend { track: TrackId(track_id), send },

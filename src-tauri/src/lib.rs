@@ -1207,6 +1207,10 @@ mod tests {
             edit(r#"{"type":"moveTrackEffect","trackId":1,"place":2,"toTrackId":3,"toPlace":0}"#),
             Ok(Command::MoveTrackEffect { track: TrackId(1), place: 2, to_track: TrackId(3), to_place: 0 })
         );
+        assert_eq!(
+            edit(r#"{"type":"switchTrackEffect","trackId":1,"place":2,"on":false}"#),
+            Ok(Command::SwitchTrackEffect { track: TrackId(1), place: 2, on: false })
+        );
     }
 
     #[test]
@@ -1348,7 +1352,7 @@ mod tests {
         assert_eq!(
             keys_of(&project["tracks"][0]),
             [
-                "clips", "effects", "folded", "glideMs", "id", "muted", "name", "pan", "panCurve", "plugin", "pluginSound", "reverbSend", "reverbSendCurve", "shownOnOthers", "showsOthers", "soloed",
+                "clips", "effects", "effectsOn", "folded", "glideMs", "id", "muted", "name", "pan", "panCurve", "plugin", "pluginSound", "reverbSend", "reverbSendCurve", "shownOnOthers", "showsOthers", "soloed",
                 "sound", "soundSettings", "volume", "volumeCurve",
             ]
         );

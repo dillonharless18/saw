@@ -152,7 +152,7 @@ fn claudes_bus_changes_are_refused_in_words_naming_the_buses() {
     );
     assert_eq!(refusal(&mut band.session, TrackChange::AddBus { name: Some("Keys") }), "nothing was changed: there is already a bus called \"Keys\"");
     assert_eq!(refusal(&mut band.session, TrackChange::RenameBus { bus: "Drums", name: "Keys" }), "nothing was changed: there is already a bus called \"Keys\"");
-    assert_eq!(refusal(&mut band.session, TrackChange::RenameBus { bus: "Drums", name: "Drums" }), "nothing was changed: the track is already as asked");
+    assert_eq!(refusal(&mut band.session, TrackChange::RenameBus { bus: "Drums", name: "Drums" }), "nothing was changed: the bus is already as asked");
     assert_eq!(refusal(&mut band.session, TrackChange::Route { track: "Snare", to: "" }), "nothing was changed: the track is already as asked");
     assert_eq!(bus_names(&band.session), ["Drums", "Keys"]);
 }

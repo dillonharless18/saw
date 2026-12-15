@@ -1357,6 +1357,7 @@ pub enum TrackChangeError {
     ControlsNotTaken(String),
     EffectAlreadySwitched { track: String, place: usize, effect: String, on: bool },
     AlreadySo,
+    BusAlreadySo,
 }
 
 impl fmt::Display for TrackChangeError {
@@ -1423,6 +1424,7 @@ impl fmt::Display for TrackChangeError {
                 write!(f, "the effect {} on the track {} is already {}.", effect_in_place(effect, *place), quoted_name(track), switch_word(*on))
             }
             TrackChangeError::AlreadySo => write!(f, "the track is already as asked"),
+            TrackChangeError::BusAlreadySo => write!(f, "the bus is already as asked"),
         }
     }
 }
@@ -2323,21 +2325,21 @@ impl Session {
 
     fn bus_for_change(&self, name: &str) -> Result<&Bus, TrackChangeError> {
         self.project.bus_called(name).ok_or_else(|| TrackChangeError::UnknownBus {
-            name: name.to_string(),
+            name: name.trim().to_string(),
             known: self.project.buses().iter().map(|bus| bus.name.clone()).collect(),
         })
     }
 
     fn output_for_change(&self, name: &str) -> Result<Output, TrackChangeError> {
-        match self.bus_for_change(name) {
-            Ok(bus) => Ok(Output::Bus(bus.id)),
-            Err(_) if is_the_master(name) => Ok(Output::Master),
-            Err(unknown) => Err(unknown),
+        match self.project.bus_called(name) {
+            Some(bus) => Ok(Output::Bus(bus.id)),
+            None if is_the_master(name) => Ok(Output::Master),
+            None => self.bus_for_change(name).map(|bus| Output::Bus(bus.id)),
         }
     }
 
     fn output_in_words(&self, output: Output) -> String {
-        match output.bus().and_then(|bus| self.project.bus_with(bus)) {
+        match self.project.bus_of(output) {
             Some(bus) => format!("the bus {}", quoted_name(&bus.name)),
             None => MASTER_WORD.to_string(),
         }
@@ -2349,17 +2351,17 @@ impl Session {
     }
 
     fn renaming_bus(&self, old: &str, name: &str) -> Result<CardedStep, TrackChangeError> {
-        let bus = self.bus_for_change(old)?.id;
+        let bus = self.bus_for_change(old)?;
         Ok(CardedStep {
-            command: Command::RenameBus { bus, name: name.to_string() },
-            lines: vec![format!("Renamed the bus {} to {}", quoted_name(old), quoted_name(&track_name(name.trim())))],
+            command: Command::RenameBus { bus: bus.id, name: name.to_string() },
+            lines: vec![format!("Renamed the bus {} to {}", quoted_name(&bus.name), quoted_name(&track_name(name.trim())))],
         })
     }
 
     fn deleting_bus(&self, name: &str) -> Result<CardedStep, TrackChangeError> {
-        let bus = self.bus_for_change(name)?.id;
-        let routed: Vec<String> = self.project.tracks().iter().filter(|t| t.output == Output::Bus(bus)).map(|t| quoted_name(&t.name)).collect();
-        Ok(CardedStep { command: Command::RemoveBus { bus }, lines: vec![bus_deleted_card(name, &routed)] })
+        let bus = self.bus_for_change(name)?;
+        let routed: Vec<String> = self.project.tracks_going_to(bus.id).map(|t| quoted_name(&t.name)).collect();
+        Ok(CardedStep { command: Command::RemoveBus { bus: bus.id }, lines: vec![bus_deleted_card(&bus.name, &routed)] })
     }
 
     fn routing(&self, name: &str, to: &str) -> Result<CardedStep, TrackChangeError> {
@@ -2618,7 +2620,7 @@ impl Session {
     fn check_on_a_copy(&self, command: &Command) -> Result<(), TrackChangeError> {
         self.refused_on_a_copy(command).map_err(|reason| self.track_change_refusal(reason))?;
         if self.project.changes_nothing(command) {
-            return Err(TrackChangeError::AlreadySo);
+            return Err(if matches!(command, Command::RenameBus { .. }) { TrackChangeError::BusAlreadySo } else { TrackChangeError::AlreadySo });
         }
         Ok(())
     }

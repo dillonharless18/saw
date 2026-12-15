@@ -1,6 +1,6 @@
 use crate::commands::Applied;
 use crate::notation::quoted_name;
-use crate::{Command, CommandError, Pan, Project, ReverbSend, Strip, StripSetting, TrackId, track_name};
+use crate::{Command, CommandError, Pan, Project, ReverbSend, Strip, StripSetting, Track, TrackId, track_name};
 
 pub const MAX_BUSES: usize = 64;
 
@@ -60,7 +60,7 @@ impl Project {
     pub fn buses_kept_heard_by_a_solo(&self) -> Vec<BusId> {
         self.buses
             .iter()
-            .filter(|bus| !bus.strip.soloed && self.tracks.iter().any(|t| t.strip.soloed && t.output == Output::Bus(bus.id)))
+            .filter(|bus| !bus.strip.soloed && self.tracks_going_to(bus.id).any(|t| t.strip.soloed))
             .map(|bus| bus.id)
             .collect()
     }
@@ -70,8 +70,16 @@ impl Project {
         self.buses[index].strip.set(setting)
     }
 
+    pub fn bus_of(&self, output: Output) -> Option<&Bus> {
+        output.bus().and_then(|bus| self.bus_with(bus))
+    }
+
+    pub fn tracks_going_to(&self, bus: BusId) -> impl Iterator<Item = &Track> {
+        self.tracks.iter().filter(move |t| t.output == Output::Bus(bus))
+    }
+
     pub(crate) fn bus_soloed(&self, output: Output) -> bool {
-        output.bus().and_then(|bus| self.bus_with(bus)).is_some_and(|bus| bus.strip.soloed)
+        self.bus_of(output).is_some_and(|bus| bus.strip.soloed)
     }
 
     pub(crate) fn output_still_there(&self, output: Output) -> Output {

@@ -1156,8 +1156,8 @@ describe("the view Claude changes", () => {
   });
 });
 
-describe("buses Claude makes and routes", () => {
-  it("are made, renamed, routed to and deleted through change_track, each a line on the reply's card", async () => {
+describe("Claude and buses", () => {
+  it("makes, renames, routes to and deletes them through change_track, each a line on the reply's card", async () => {
     const { bridge, user } = await renderApp([
       asks(trackCall("b1", { operation: "add_bus", name: "Drums" })),
       asks(trackCall("b2", { operation: "route", track: "Synth", name: "Drums" })),

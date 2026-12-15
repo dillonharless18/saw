@@ -139,7 +139,9 @@ fn lock<'a, T>(mutex: &'a Mutex<T>, name: &str) -> Result<MutexGuard<'a, T>, Str
 }
 
 fn lock_session(session: &Mutex<Session>) -> Result<MutexGuard<'_, Session>, String> {
-    lock(session, "session")
+    let mut locked = lock(session, "session")?;
+    locked.act_at(std::time::SystemTime::now());
+    Ok(locked)
 }
 
 #[tauri::command]
@@ -2137,6 +2139,20 @@ mod tests {
         .join();
         assert_eq!(lock(&folder, "folder").map(|_| ()), Err("folder lock poisoned".to_string()));
         assert!(lock(&Mutex::new(1), "engine").is_ok());
+    }
+
+    #[test]
+    fn what_is_set_aside_once_the_session_is_taken_is_kept_at_the_time_it_was_taken() {
+        let session = Mutex::new(demo_session());
+        rewrite_bar_1(&mut session.lock().unwrap());
+
+        let before = std::time::SystemTime::now();
+        let rejected = lock_session(&session).unwrap().reject();
+        let after = std::time::SystemTime::now();
+
+        assert!(rejected);
+        let at = session.lock().unwrap().set_aside()[0].set_aside_at;
+        assert!(before <= at && at <= after, "it was kept at the time the session was taken");
     }
 
     #[test]

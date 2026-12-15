@@ -1652,6 +1652,7 @@ pub struct Session {
     mix_changes_undoable: bool,
     arrangement: Arrangement,
     plugin_controls: PluginControls,
+    acting_at: SystemTime,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1687,7 +1688,12 @@ impl Session {
             mix_changes_undoable: false,
             arrangement: Arrangement::Write,
             plugin_controls: PluginControls::default(),
+            acting_at: SystemTime::UNIX_EPOCH,
         }
+    }
+
+    pub fn act_at(&mut self, at: SystemTime) {
+        self.acting_at = at;
     }
 
     pub fn know_plugin_controls(&mut self, controls: PluginControls) {
@@ -2050,7 +2056,7 @@ impl Session {
         let closed = self.take_open_proposal()?;
         let id = closed.id;
         self.record_last(&closed.by, id, Became::SetAside { why, replaced_by });
-        self.keep_newest_set_aside(SetAside::new(closed, why, SystemTime::now()));
+        self.keep_newest_set_aside(SetAside::new(closed, why, self.acting_at));
         Some(id)
     }
 

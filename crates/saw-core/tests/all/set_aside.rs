@@ -1,6 +1,6 @@
 use crate::common;
 
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, add_sixteenth, four_four, ids_set_aside, project_with};
 use saw_core::{
@@ -12,6 +12,10 @@ const BAR_3: u64 = FIXTURE_CLIP_START;
 const BAR_4: u64 = BAR_3 + BAR;
 const BAR_3_REWRITE: &str = "3.1.000 C4 1/8 v100\n3.2.000 E4 1/4 v100";
 const BAR_4_REWRITE: &str = "4.1.000 G4 1/2 v90";
+
+fn at(seconds: u64) -> SystemTime {
+    SystemTime::UNIX_EPOCH + Duration::from_secs(1_765_000_000 + seconds)
+}
 
 fn synth_with_c4_e4_in_bar_3_and_g4_in_bar_4() -> (Session, TrackId) {
     let (p, track) = project_with(vec![
@@ -57,19 +61,32 @@ fn newest_set_aside(s: &Session) -> (&Proposal, WhySetAside) {
 }
 
 #[test]
-fn rejecting_sets_the_proposal_aside_with_the_time_it_was_set_aside() {
+fn rejecting_sets_the_proposal_aside_at_the_time_the_shell_supplied() {
     let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
     let open = write_bar_3(&mut s);
 
-    let before = SystemTime::now();
+    s.act_at(at(7));
     s.reject();
-    let after = SystemTime::now();
 
     assert_eq!(newest_set_aside(&s), (&open, WhySetAside::Rejected));
-    let at = s.set_aside()[0].set_aside_at;
-    assert!(before <= at && at <= after, "it was set aside at the reject");
+    assert_eq!(s.set_aside()[0].set_aside_at, at(7));
     assert_eq!(s.proposal(), None);
     assert_eq!(s.hearing(), Hearing::Original);
+}
+
+#[test]
+fn a_hand_edit_and_a_replacement_set_aside_at_the_times_the_shell_supplied_newest_first() {
+    let (mut s, synth) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let by_hand = write_bar_3(&mut s);
+    s.act_at(at(1));
+    s.edit(vec![add_sixteenth(synth, C4, BAR_4 + QUARTER)]).unwrap();
+    let replaced = write_bar_4(&mut s);
+
+    s.act_at(at(2));
+    transpose_bar_3(&mut s);
+
+    let kept: Vec<_> = s.set_aside().iter().map(|kept| (kept.proposal.id, kept.why, kept.set_aside_at)).collect();
+    assert_eq!(kept, [(replaced.id, WhySetAside::Replaced, at(2)), (by_hand.id, WhySetAside::HandEdit, at(1))]);
 }
 
 #[test]

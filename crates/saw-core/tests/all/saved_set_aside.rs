@@ -352,6 +352,34 @@ fn the_reason_a_proposal_was_set_aside_and_when_come_back() {
     assert_eq!((opened.set_aside[0].why, opened.set_aside[0].set_aside_at), (WhySetAside::Saved, SystemTime::UNIX_EPOCH + AT));
 }
 
+fn replayed_at_fixed_times() -> Session {
+    let mut fixture = synth_and_bass();
+    let s = &mut fixture.session;
+    let at = |seconds| SystemTime::UNIX_EPOCH + AT + Duration::from_secs(seconds);
+    s.act_at(at(1));
+    written_and_rejected(s, "Synth", "3.1.000 C4 1/8 v100");
+    s.write_notes(NotesWrite::new("Synth", 4, 4, "4.1.000 G4 1/2 v90")).unwrap();
+    s.act_at(at(2));
+    copied_and_rejected(s);
+    s.write_notes(NotesWrite::new("Synth", 4, 4, "4.1.000 G4 1/2 v90")).unwrap();
+    s.act_at(at(3));
+    s.edit(vec![Command::SetLength { bars: 3 }]).unwrap();
+    fixture.session
+}
+
+#[test]
+fn the_same_actions_at_the_same_times_set_aside_the_same_records_and_they_come_back_from_their_file() {
+    let first = replayed_at_fixed_times().set_aside().to_vec();
+    let again = replayed_at_fixed_times().set_aside().to_vec();
+    assert_eq!(first, again);
+
+    let opened = saved_and_opened("kept-replayed", &[], &first);
+
+    let when: Vec<_> = opened.set_aside.iter().map(|kept| kept.set_aside_at.duration_since(SystemTime::UNIX_EPOCH).unwrap() - AT).collect();
+    assert_eq!(when, [3, 2, 2, 1].map(Duration::from_secs));
+    assert_eq!(opened.set_aside, first);
+}
+
 #[test]
 fn every_reason_a_proposal_was_set_aside_comes_back_from_its_file_as_it_went_in() {
     let reasons = [

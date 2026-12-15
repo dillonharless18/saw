@@ -168,6 +168,7 @@ impl<S: OpenSession, E: Editor, G: Gate> SawMcp<S, E, G> {
 }
 
 fn worked_on(session: &mut Session, asked: &Asked, answer: fn(&mut Session, &Asked) -> Answered) -> (Answered, Option<OutsideWork>) {
+    session.act_at(asked.at);
     let mark = session.work_mark();
     let answered = answer(session, asked);
     let work = asked.by.app_name().map(|app| OutsideWork { brought_back_from: brought_back_from(asked, &answered), ..session.outside_work_since(&mark, app) });
@@ -224,3 +225,6 @@ where
 {
     saw.serve(connection).await.map_err(Box::new)
 }
+
+#[cfg(test)]
+mod tests;

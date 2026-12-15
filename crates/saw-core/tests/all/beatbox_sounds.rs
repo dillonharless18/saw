@@ -8,6 +8,7 @@ enum Kind {
     Tsss,
     Click,
     Slap,
+    LipKick,
 }
 
 fn heard(kind: Kind, variant: u32) -> HitSound {
@@ -18,6 +19,7 @@ fn heard(kind: Kind, variant: u32) -> HitSound {
         Kind::Tsss => (9_891.0, 0.0, 0.87, 0.40, 0.51),
         Kind::Click => (4_882.0, 0.01, 0.28, 0.46, 0.03),
         Kind::Slap => (427.0, 0.44, 0.0, 0.0, 0.06),
+        Kind::LipKick => (337.0, 0.21, 0.0, 0.0, 0.018),
     };
     let vary = 1.0 + 0.08 * variant as f32;
     let nudge = 0.02 * (variant % 3) as f32 - 0.02;
@@ -83,12 +85,14 @@ fn with_nothing_taught_the_starting_guesses_map_the_kinds_to_kick_snare_closed_a
 
 #[test]
 fn with_nothing_taught_a_voiced_lip_kick_brighter_and_shorter_than_a_boom_is_a_clear_kick() {
-    let lip_kick = HitSound { brightness: 337.0, low_share: 0.21, high_share: 0.0003, noisiness: 0.0004, decay: 0.018 };
+    use Kind::*;
+    let lip_kicks = phrase(&[LipKick, LipKick, LipKick, LipKick]);
 
-    let matched = TaughtSounds::default().matched(&lip_kick);
+    let take = matched_take(&lip_kicks, &TaughtSounds::default());
 
-    assert_eq!((matched.pad, matched.clear), (Pad::Kick, true));
-    assert_eq!(starting_guess(&lip_kick), Pad::Kick);
+    assert_eq!(pads(&take), [Pad::Kick; 4]);
+    assert_eq!(take.unclear, 0);
+    assert!(lip_kicks.iter().all(|hit| starting_guess(hit) == Pad::Kick));
 }
 
 #[test]

@@ -141,6 +141,7 @@ const EMPTY_ONE_AS_KEPT: HitSound = HitSound {
 const SECONDS_BETWEEN: f32 = 0.1;
 const ROOM_DBFS: f32 = -55.0;
 const MIC_RATE: u32 = 48_000;
+const ROUNDS: usize = 3;
 
 fn the_users_kept_clips() -> Vec<(TaughtSound, MonoSound)> {
     let folder = Path::new(THE_USERS_SAW_FOLDER);
@@ -259,7 +260,7 @@ fn the_kept_clips_played_three_times_group_with_no_sound_holding_two_of_the_user
 
 #[test]
 fn before_any_teaching_the_users_kept_kick_grouped_in_a_phrase_is_the_only_sound_on_kick() {
-    let phrase = Phrase::of_the_users_clips_in_a_room(3);
+    let phrase = Phrase::of_the_users_clips_in_a_room(ROUNDS);
     let found = hits(&phrase.samples, MIC_RATE);
     let sounds: Vec<HitSound> = found.iter().map(|hit| hit.sound).collect();
 
@@ -276,7 +277,7 @@ fn before_any_teaching_the_users_kept_kick_grouped_in_a_phrase_is_the_only_sound
 
 #[test]
 fn before_any_teaching_each_hit_of_the_users_kept_kick_lands_clearly_on_kick() {
-    let phrase = Phrase::of_the_users_clips_in_a_room(3);
+    let phrase = Phrase::of_the_users_clips_in_a_room(ROUNDS);
     let found = hits(&phrase.samples, MIC_RATE);
     let sounds: Vec<HitSound> = found.iter().map(|hit| hit.sound).collect();
 
@@ -286,7 +287,7 @@ fn before_any_teaching_each_hit_of_the_users_kept_kick_lands_clearly_on_kick() {
         .filter(|&n| phrase.sound_played_at(&found[n]).is_some_and(|sound| sound.pad == Pad::Kick))
         .map(|n| take.hits[n])
         .collect();
-    assert_eq!(kicks, vec![Matched { pad: Pad::Kick, clear: true }; 3]);
+    assert_eq!(kicks, vec![Matched { pad: Pad::Kick, clear: true }; ROUNDS]);
 }
 
 #[test]

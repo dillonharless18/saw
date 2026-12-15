@@ -137,7 +137,11 @@ fn no_effect_in(strip: StripKey, place: usize) -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, format!("{strip} has no effect in place {}", place + 1))
 }
 
-fn effect_set(strip: StripKey, place: usize, effect: PluginRef) -> Option<Command> {
+fn no_setting_kept_for(strip: StripKey) -> io::Error {
+    io::Error::new(io::ErrorKind::Unsupported, format!("{strip} keeps no effect settings yet"))
+}
+
+fn setting_the_effect(strip: StripKey, place: usize, effect: PluginRef) -> Option<Command> {
     strip.track().map(|track| Command::SetTrackEffect { track, place, effect })
 }
 
@@ -220,7 +224,7 @@ impl EffectHelpers {
     }
 
     pub fn set_controls(&mut self, strip: StripKey, place: usize, settings: &[Setting]) -> io::Result<ControlsChanged> {
-        let track = strip.track().ok_or_else(|| no_effect_in(strip, place))?;
+        let track = strip.track().ok_or_else(|| no_setting_kept_for(strip))?;
         let chain = self.chain_on(strip).ok_or_else(|| no_effect_in(strip, place))?;
         let changed = chain.effects.get_mut(place).ok_or_else(|| no_effect_in(strip, place))?.controls_set(settings)?;
         chain.latency_changed |= changed.edits.reported_changed;
@@ -233,7 +237,7 @@ impl EffectHelpers {
             for (place, kept) in chain.effects.iter_mut().enumerate() {
                 let made = kept.edits();
                 chain.latency_changed |= made.reported_changed;
-                edits.extend(made.plugins.into_iter().filter_map(|effect| effect_set(chain.strip, place, effect)));
+                edits.extend(made.plugins.into_iter().filter_map(|effect| setting_the_effect(chain.strip, place, effect)));
             }
         }
         edits

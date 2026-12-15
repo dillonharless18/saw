@@ -56,7 +56,7 @@ export function stoppedNote(seenOfStoppedTurn: string): string {
 
 type Exchange = { outcome: Outcome; history: ModelMessage[] };
 
-export type Settled = Exchange & { unread: UserMessage[] };
+type Settled = Exchange & { unread: UserMessage[] };
 
 export interface Inbox {
   put(message: UserMessage): void;
@@ -79,8 +79,11 @@ const MID_TASK_NOTE = "(Sent while you were working. Take it into account as you
 
 export const sentMidTask = (message: UserMessage): UserMessage => ({ ...message, text: `${MID_TASK_NOTE}\n\n${message.text}` });
 
-export function settledWith({ outcome, history }: Exchange, unread: readonly UserMessage[]): Settled {
+const forgetsTheExchange = ({ status }: Outcome) => status === "refused" || status === "truncated";
+
+export function settledWith({ outcome, history }: Exchange, delivered: readonly UserMessage[], unread: readonly UserMessage[]): Settled {
   if (outcome.status === "stopped") return { outcome, history: [...history, ...unread.map(sentMidTask)], unread: [] };
+  if (forgetsTheExchange(outcome)) return { outcome, history, unread: [...delivered, ...unread] };
   return { outcome, history, unread: [...unread] };
 }
 
@@ -232,8 +235,14 @@ export async function ask(
   signal?: AbortSignal,
   inbox: Inbox = createInbox(),
 ): Promise<Settled> {
-  const exchange = await exchangeTakingMail(setup, history, question, onEvent, inbox, signal);
-  return settledWith(exchange, inbox.takeAll());
+  const delivered: UserMessage[] = [];
+  const taking = (): UserMessage[] => {
+    const taken = inbox.takeAll();
+    delivered.push(...taken);
+    return taken;
+  };
+  const exchange = await exchangeTakingMail(setup, history, question, onEvent, taking, signal);
+  return settledWith(exchange, delivered, inbox.takeAll());
 }
 
 async function exchangeTakingMail(
@@ -241,14 +250,14 @@ async function exchangeTakingMail(
   history: readonly ModelMessage[],
   question: Question,
   onEvent: (event: ChatEvent) => void,
-  inbox: Inbox,
+  takeMail: () => UserMessage[],
   signal?: AbortSignal,
 ): Promise<Exchange> {
   const messages: ModelMessage[] = [...history, userMessageOf(question)];
   let calls = 0;
   while (roomForAnotherRound(calls)) {
     if (isStopped(signal)) return stoppedExchange(messages, "");
-    messages.push(...inbox.takeAll().map(sentMidTask));
+    messages.push(...takeMail().map(sentMidTask));
     if (calls > 0) onEvent({ type: "thinking" });
     const next = nextAfter(await streamOneTurn(setup, messages, onEvent, signal), isStopped(signal));
     if (next.kind !== "runTools") return exchangeEndedBy(next, history, messages);

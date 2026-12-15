@@ -20,7 +20,11 @@ button. The user asked for "a proper seam there".
   stopped exchange keeps it in Claude's memory, after the stopped note. Any
   other ending hands it back as `unread`, and the panel starts a new reply
   with it at once: that is a message sent while Claude had only text left to
-  write.
+  write. An exchange Claude's memory forgets (a refused or cut-off turn) hands
+  back the messages it had taken in too.
+- A message sent after Stop, while the stopped reply is still ending, does
+  not go into its inbox: the panel holds it and asks it as a new message once
+  that reply ends.
 - A message the panel cannot put in the running turn's words, one with
   pictures while a question card waits, leaves the card not answered so the
   turn can go on to take it.

@@ -562,6 +562,17 @@ describe("a message sent while Claude works", () => {
     expect(inbox.takeAll()).toEqual([]);
   });
 
+  it("hands back a message that had reached the model in a turn it then refused, since that exchange is forgotten", async () => {
+    const inbox = createInbox();
+    const provider = createScriptedProvider(asks(call("c1", {}, "slow")), [{ type: "turn", turn: turn("", "refused") }]);
+
+    const result = await ask({ provider, tools: [heldTool(putting(inbox, "and make it minor"))], system: SYSTEM }, [], "go", () => {}, undefined, inbox);
+
+    expect(result.outcome).toEqual({ status: "refused" });
+    expect(result.history).toEqual([]);
+    expect(result.unread).toEqual([{ role: "user", text: "and make it minor" }]);
+  });
+
   it("still stops when stopped, keeping a message that had not reached the model in the history", async () => {
     const inbox = createInbox();
     const stopper = new AbortController();

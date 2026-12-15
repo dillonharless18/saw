@@ -24,7 +24,7 @@ import { notesIn } from "../selection";
 import { messageOf } from "../errors";
 import { wordsOf, wordsSummary } from "../model/lyrics";
 import type { Checked } from "../model/toolRequests";
-import { ask, createInbox, whenStopped, type ChatEvent, type Inbox } from "../model/chat";
+import { ask, createInbox, userMessageOf, whenStopped, type ChatEvent, type Inbox } from "../model/chat";
 import type { ModelMessage, ModelProvider, Picture, UserMessage } from "../model/provider";
 import { claudeTools } from "../model/tools";
 import {
@@ -91,7 +91,9 @@ export type { AcceptedProposal } from "./entries";
 
 interface Reply {
   stop(): void;
+  stopped: AbortSignal;
   inbox: Inbox;
+  afterStop: Asked[];
 }
 
 interface Asked {
@@ -105,6 +107,17 @@ const askedAgain = (unread: readonly UserMessage[]): Asked => ({
   pictures: unread.flatMap((message) => message.pictures ?? NO_PICTURES),
   alreadyShown: true,
 });
+
+const askedTogether = (asked: readonly Asked[]): Asked => ({
+  question: asked.flatMap((one) => one.question),
+  pictures: asked.flatMap((one) => one.pictures),
+  alreadyShown: false,
+});
+
+function askedNext(unread: readonly UserMessage[], afterStop: readonly Asked[]): Asked | null {
+  if (unread.length > 0) return askedAgain(unread);
+  return afterStop.length > 0 ? askedTogether(afterStop) : null;
+}
 
 export interface ChatHandle {
   save(): Promise<ConversationSaved>;
@@ -240,6 +253,8 @@ export function ChatPanel({
   }
 
   const provider = useMemo(() => (apiKey ? createProvider(apiKey) : null), [apiKey, createProvider]);
+  const providerNow = useRef(provider);
+  providerNow.current = provider;
   const writtenThisAnswer = useRef<ProposalLink | null>(null);
   const reportProject = useRef(onProject);
   reportProject.current = onProject;
@@ -399,9 +414,11 @@ export function ChatPanel({
     if (sentPictures.length === 0 && questionCards.answerWithMessage(shownText(question))) return;
     picturesSent.current = [...picturesSent.current, ...sentPictures];
     const running = inFlight.current;
-    if (!running) return startReply({ question, pictures: sentPictures, alreadyShown: false }, provider, false);
+    const asked: Asked = { question, pictures: sentPictures, alreadyShown: false };
+    if (!running) return startReply(asked, provider, false);
+    if (running.stopped.aborted) return void running.afterStop.push(asked);
     questionCards.passOver();
-    running.inbox.put({ role: "user", text: forModel(question), ...(sentPictures.length > 0 ? { pictures: sentPictures } : {}) });
+    running.inbox.put(userMessageOf({ text: forModel(question), pictures: sentPictures }));
     showAsked(question, sentPictures);
     jumpToNewest();
   }
@@ -449,9 +466,9 @@ export function ChatPanel({
     jumpToNewest();
     setPending(NOTHING_YET);
     const stopper = new AbortController();
-    const reply: Reply = { stop: () => stopper.abort(), inbox: createInbox() };
+    const reply: Reply = { stop: () => stopper.abort(), stopped: stopper.signal, inbox: createInbox(), afterStop: [] };
     inFlight.current = reply;
-    void answer(asked, provider, stopper.signal, reply.inbox, carriesOn);
+    void answer(asked, provider, reply, carriesOn);
   }
   const startLatestReply = useRef(startReply);
   startLatestReply.current = startReply;
@@ -463,8 +480,7 @@ export function ChatPanel({
   async function answer(
     { question, pictures, alreadyShown }: Asked,
     provider: ModelProvider,
-    signal: AbortSignal,
-    inbox: Inbox,
+    { stopped: signal, inbox, afterStop }: Reply,
     carriesOn: boolean,
   ) {
     let unread: readonly UserMessage[] = [];
@@ -494,7 +510,8 @@ export function ChatPanel({
     } finally {
       inFlight.current = null;
       setPending(null);
-      if (unread.length > 0) startLatestReply.current(askedAgain(unread), provider, false);
+      const next = askedNext(unread, afterStop);
+      if (next) startLatestReply.current(next, providerNow.current ?? provider, false);
     }
   }
 

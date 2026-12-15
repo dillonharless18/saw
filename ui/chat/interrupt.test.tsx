@@ -254,6 +254,22 @@ describe("sending while Claude is answering", () => {
     await waitFor(() => expect(stopButton()).toBeNull());
   });
 
+  it("answers a message sent after Stop while the stopped reply is still ending, after the stop notice", async () => {
+    const held = heldUntilReleased("Work", turn("Work"));
+    const { user, provider } = await renderApp(held.script, says("In C."));
+    await send(user, "write a tune");
+    await screen.findByText("Work");
+    await user.click(stopButton() as HTMLElement);
+
+    await send(user, "what key?");
+    act(held.release);
+
+    await screen.findByText("In C.");
+    expect(said()).toEqual(["write a tune", "Work", STOPPED, "what key?", "In C."]);
+    expect(provider.requests[1].messages.at(-1)).toHaveProperty("text", expect.stringContaining("what key?"));
+    expect(provider.requests[1].messages.at(-1)).toHaveProperty("text", expect.not.stringContaining("while you were working"));
+  });
+
   it("still stops with Stop, and Claude has the message when the next one is sent", async () => {
     const { user, provider } = await renderApp(stalls("Work"), says("In C."));
     await send(user, "write a tune");

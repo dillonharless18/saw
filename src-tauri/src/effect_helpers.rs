@@ -143,6 +143,10 @@ pub struct EffectHelpers {
 }
 
 impl EffectHelpers {
+    fn chain_on(&mut self, track: TrackId) -> Option<&mut KeptChain> {
+        self.chains.iter_mut().find(|chain| chain.track == track)
+    }
+
     pub fn kept_chain(&mut self, track: TrackId, begun: Vec<EffectBegun>, on: &[bool], engine: &mut impl PlaysPlugins) {
         let switches = switches_kept(begun.iter().map(|(_, started)| started.is_ok()), on);
         let mut chain: Vec<Box<dyn Effect>> = Vec::new();
@@ -183,22 +187,22 @@ impl EffectHelpers {
     }
 
     fn restated(&mut self, project: &Project, track: TrackId, starting: Starting) -> bool {
-        let Some(chain) = self.chains.iter_mut().find(|chain| chain.track == track) else { return true };
+        let Some(chain) = self.chain_on(track) else { return true };
         chain.effects.iter_mut().zip(effects_of(project, track)).fold(true, |taken, (kept, wanted)| given_the_state(kept, wanted, starting) && taken)
     }
 
     pub fn already_running(&mut self, track: TrackId, effects: &[PluginRef]) -> bool {
-        self.chains.iter_mut().find(|chain| chain.track == track).is_some_and(|chain| {
+        self.chain_on(track).is_some_and(|chain| {
             !chain.latency_changed && chain.effects.iter().map(|kept| &kept.plugin).eq(effects) && !chain.effects.iter_mut().any(KeptEffect::is_down)
         })
     }
 
     pub fn is_down(&mut self, track: TrackId) -> bool {
-        self.chains.iter_mut().filter(|chain| chain.track == track).flat_map(|chain| &mut chain.effects).any(KeptEffect::is_down)
+        self.chain_on(track).is_some_and(|chain| chain.effects.iter_mut().any(KeptEffect::is_down))
     }
 
     fn kept_effect(&mut self, track: TrackId, place: usize) -> Option<&mut KeptEffect> {
-        self.chains.iter_mut().find(|chain| chain.track == track)?.effects.get_mut(place)
+        self.chain_on(track)?.effects.get_mut(place)
     }
 
     pub fn open_window(&mut self, track: TrackId, place: usize, title: &str) -> io::Result<()> {
@@ -212,7 +216,7 @@ impl EffectHelpers {
     }
 
     pub fn set_controls(&mut self, track: TrackId, place: usize, settings: &[Setting]) -> io::Result<ControlsChanged> {
-        let chain = self.chains.iter_mut().find(|chain| chain.track == track).ok_or_else(|| no_effect_in(track, place))?;
+        let chain = self.chain_on(track).ok_or_else(|| no_effect_in(track, place))?;
         let changed = chain.effects.get_mut(place).ok_or_else(|| no_effect_in(track, place))?.controls_set(settings)?;
         chain.latency_changed |= changed.edits.reported_changed;
         Ok(controls_changed(changed, |effect| Command::SetTrackEffect { track, place, effect }))

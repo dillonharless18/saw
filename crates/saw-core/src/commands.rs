@@ -1574,10 +1574,7 @@ impl Project {
     }
 
     fn move_master_effect(&mut self, place: usize, to_place: usize) -> Result<Applied, CommandError> {
-        let place = self.master.effect_place(MASTER_NAME, place)?;
-        let to_place = self.master.effect_place(MASTER_NAME, to_place)?;
-        let (effect, on) = self.master.took_effect(place);
-        self.master.put_effect(to_place, effect, on);
+        self.master.move_effect(MASTER_NAME, place, to_place)?;
         Ok((Vec::new(), Command::MoveMasterEffect { place: to_place, to_place: place }))
     }
 

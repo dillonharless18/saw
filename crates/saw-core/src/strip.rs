@@ -130,6 +130,14 @@ impl Strip {
         Ok(std::mem::replace(&mut self.effects[place], effect))
     }
 
+    pub(crate) fn move_effect(&mut self, owner: &str, place: usize, to_place: usize) -> Result<(), CommandError> {
+        let place = self.effect_place(owner, place)?;
+        let to_place = self.effect_place(owner, to_place)?;
+        let (effect, on) = self.took_effect(place);
+        self.put_effect(to_place, effect, on);
+        Ok(())
+    }
+
     pub(crate) fn switch_effect(&mut self, owner: &str, place: usize, on: bool) -> Result<bool, CommandError> {
         let place = self.effect_place(owner, place)?;
         Ok(std::mem::replace(&mut self.effects_on[place], on))

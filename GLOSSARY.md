@@ -158,11 +158,11 @@ A stage the stereo sound passes through and is changed by, such as the master li
 _Avoid_: FX, processor, plugin (a plugin is someone else's program, which may be an effect or an instrument)
 
 **Effect chain**:
-A track's effects, in the order added, which its sound passes through before its fader, pan and send. The engine holds it as `EffectChain` and swaps a track's whole chain at once.
+A strip's effects (a track's, a bus's or the master's), in the order added, which its sound passes through before its fader, pan and send; the master's chain comes after the buses and before the master fader. The engine holds it as `EffectChain` and swaps a track's whole chain at once.
 _Avoid_: Insert chain, rack
 
 **Switched off (an effect)**:
-An effect on a track that its sound skips, from the effect's On switch or Claude's `effect_off`. It is still on the track with its settings, saved with the project, and its latency is kept, so the track stays in time; switching fades over the engine's fade. The plugin is not told: it is not reloaded and is sent no state. The code keeps it as `Track.effects_on`.
+An effect on a track that its sound skips, from the effect's On switch or Claude's `effect_off`. It is still on the track with its settings, saved with the project, and its latency is kept, so the track stays in time; switching fades over the engine's fade. The plugin is not told: it is not reloaded and is sent no state. The code keeps it as `Strip.effects_on`.
 _Avoid_: bypass (a plugin's own control, which the plugin may offer among its settings), mute (a whole track's)
 
 **Effect kind**:

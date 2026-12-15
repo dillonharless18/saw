@@ -107,6 +107,8 @@ fn setting_a_master_effects_state_is_one_undo_step_and_the_state_it_holds_makes_
     assert_eq!(session.done_step_ids().len(), 3);
     session.undo().unwrap();
     assert_eq!(effects_of(session.project()), vec![lowpass(), delay()]);
+    session.redo().unwrap();
+    assert_eq!(effects_of(session.project()), vec![lowpass(), effect(DELAY, &[3, 4])]);
 }
 
 #[test]
@@ -123,6 +125,9 @@ fn moving_a_master_effect_along_the_chain_is_one_undo_step_and_to_where_it_is_ma
     session.undo().unwrap();
     assert_eq!(effects_of(session.project()), vec![lowpass(), delay()]);
     assert_eq!(switches_of(session.project()), vec![true, false]);
+    session.redo().unwrap();
+    assert_eq!(effects_of(session.project()), vec![delay(), lowpass()]);
+    assert_eq!(switches_of(session.project()), vec![false, true]);
 }
 
 #[test]
@@ -201,7 +206,18 @@ fn a_file_with_a_blank_master_effect_id_is_refused_as_damaged() {
 
     let refusal = Project::from_file_text(&file.to_string()).unwrap_err().to_string();
 
-    assert!(refusal.contains("the master"), "{refusal}");
+    assert!(refusal.contains("the master") && refusal.contains("effect 2"), "{refusal}");
+}
+
+#[test]
+fn a_saved_master_effect_with_no_switch_opens_switched_on() {
+    let mut file = saved_json(master_through_the_lowpass_and_the_delay().project());
+    file["master_effects"] = json!([{"id": DELAY, "state": ""}]);
+
+    let opened = Project::from_file_text(&file.to_string()).unwrap();
+
+    assert_eq!(effects_of(&opened), vec![delay()]);
+    assert_eq!(switches_of(&opened), vec![true]);
 }
 
 #[test]

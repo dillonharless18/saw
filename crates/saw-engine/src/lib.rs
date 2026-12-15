@@ -1210,12 +1210,11 @@ impl AudioProcessor {
     fn bus_targets(&self) -> [StripLevels; BUS_SLOTS] {
         let (seq, position, strips) = (&self.sequence, self.position, &self.bus_strips);
         std::array::from_fn(|slot| {
-            let mix = self.bus_slots.held_in(slot).and_then(|bus| seq.bus_mix(bus));
             let held_open = StripLevels { gains: strips.gains()[slot], send: strips.sends()[slot], heading: Heading::TO_THE_MASTER };
-            match mix {
-                Some(mix) => StripLevels { gains: mix.strip.gains_at(position), send: mix.strip.sent_at(position), heading: Heading::TO_THE_MASTER },
-                None if self.a_track_goes_through(slot) => held_open,
-                None => StripLevels::SILENT,
+            match self.bus_slots.held_in(slot).map(|bus| seq.bus_mix(bus)) {
+                Some(Some(mix)) => StripLevels { gains: mix.strip.gains_at(position), send: mix.strip.sent_at(position), heading: Heading::TO_THE_MASTER },
+                Some(None) if self.a_track_goes_through(slot) => held_open,
+                Some(None) | None => StripLevels::SILENT,
             }
         })
     }

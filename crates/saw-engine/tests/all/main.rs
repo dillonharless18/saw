@@ -6,6 +6,7 @@ mod audio_at_open;
 mod audio_clips_in_sync;
 mod audio_pool;
 mod automation;
+mod beatbox;
 mod cycle_off;
 mod drums;
 mod effect_latency;

@@ -8,6 +8,7 @@ pub use saw_core::{Cycling, Metronome};
 use saw_core::{Automated, ClickSound, FrameClock, GlideTime, Pad, Project, Sound, SoundSettings, TimeSignature, TimelineNote, TrackId};
 
 mod audio_clips;
+mod beatbox;
 mod by_tick;
 mod capture;
 mod count_in;
@@ -79,6 +80,7 @@ mod the_click_sound;
 mod the_strips_meet_on_the_master_bus;
 
 pub use audio_clips::{AudioWindow, audio_files, audio_missing, audio_regions, audio_window, grouped_by_file};
+pub use beatbox::{Hit, HitSound, hits};
 pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
 pub use effect::{Effect, HeardLater, ScaledAndRaised};
 pub use heartbeat::STALLED_AFTER;

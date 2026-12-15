@@ -552,6 +552,8 @@ export function changeTrackTool(
         "of a track's effects, remove_effect takes off the effect in a place among them, and move_effect moves the effect in a place onto another track, last among its effects, " +
         "with its settings, as the user drags it between strips in Mix (onto its own track, it goes last there), and effect_off and effect_on switch the effect in a place off and on, " +
         "as the user can with its On switch: off, the track is heard without it, its settings kept; each of these keeps an open proposal open. " +
+        'With track "", each of these acts on the master\'s effects instead, which the whole mix goes through after every track and bus, before the master ' +
+        'fader, as the user adds them on the Master strip; a master effect moves only along the master\'s effects (track and name both ""), never onto a track. ' +
         "set_sound_settings changes the settings of the built-in sound a track plays, as the user can in its sound settings window: " +
         "one or more at once, as one step, or puts them back to the sound's own; it keeps an open proposal open. " +
         "set_plugin_controls sets controls of a plugin on a track, as the user can turn them in the plugin's window: one or more at once, " +
@@ -581,12 +583,13 @@ export function changeTrackTool(
             type: "string",
             description:
               "For duplicate, rename, delete, move, set_sound, set_glide, set_pan, set_send, set_curve, change_point, set_plugin, clear_plugin, add_effect, remove_effect, move_effect, effect_off, effect_on, set_sound_settings, set_plugin_controls and route: the track's name exactly as the user's message lists it, or as this " +
-              'tool\'s result gave it if you have just added, duplicated or renamed it. For rename_bus and delete_bus: the bus\'s name, as the bus list gives it. For add, add_bus, and set_curve or change_point of master_volume: "".',
+              'tool\'s result gave it if you have just added, duplicated or renamed it. For rename_bus and delete_bus: the bus\'s name, as the bus list gives it. ' +
+              'For add, add_bus, set_curve or change_point of master_volume, and add_effect, remove_effect, move_effect, effect_off or effect_on on the master: "".',
           },
           name: {
             type: "string",
             description:
-              'For rename and rename_bus: the new name. For add_bus: the bus\'s name, or "" for "Bus" and a number. For route: the bus, or "" for Master. For duplicate: the copy\'s name, or "" for "<track> copy". For move_effect: the track to move the effect onto. For add: the part\'s role ("Lead", "Bass", "Drums"), not the name of its sound, or "" when no role is known ' +
+              'For rename and rename_bus: the new name. For add_bus: the bus\'s name, or "" for "Bus" and a number. For route: the bus, or "" for Master. For duplicate: the copy\'s name, or "" for "<track> copy". For move_effect: the track to move the effect onto, or "" to move a master effect last among the master\'s. For add: the part\'s role ("Lead", "Bass", "Drums"), not the name of its sound, or "" when no role is known ' +
               'to have it numbered by its place ("Track 2"). No two tracks have the same name. Otherwise "".',
           },
           sound: {
@@ -602,7 +605,7 @@ export function changeTrackTool(
               `For set_glide: the glide time in milliseconds, 0 to ${MOST_GLIDE_MS} (0 is no slide). ` +
               `For set_pan: the pan, -${HARD_SIDE} (hard left) to ${HARD_SIDE} (hard right), 0 at the centre. ` +
               `For set_send: the reverb send, 0 (nothing sent) to ${MOST_SENT}. ` +
-              "For remove_effect, move_effect, effect_off and effect_on: the effect's place among the track's effects, as the track list gives them, 1 for the first. " +
+              "For remove_effect, move_effect, effect_off and effect_on: the effect's place among the track's effects (or the master's, with track \"\"), as <project_context> gives them, 1 for the first. " +
               "For move: the track's new place among the tracks, as the track list gives them, 1 at the top. " +
               "For set_plugin_controls: the plugin's place, 0 for the track's instrument plugin, n for its effect n, as plugin_controls takes it. Otherwise 0.",
           },

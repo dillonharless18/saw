@@ -385,9 +385,10 @@ set_curve with setting (volume, pan, send or master_volume), track (\"\" for mas
 {at, value, bend}, at a moment such as \"3.2.000\", value a whole number and bend one from -100 to 100, 0 straight; an empty list clears the curve), \
 change_point with setting, track and points (the point as it is, then what it becomes, or alone to delete it), \
 set_plugin with track and plugin (the id of an instrument plugin SAW has found), clear_plugin with track, \
-add_effect with track and plugin (the id of an effect plugin SAW has found), \
-remove_effect with track and amount (the effect's place among the track's effects, from 1), \
-move_effect with track, amount (the effect's place among the track's effects, from 1) and name (the track to move it onto, last among its effects), effect_off or effect_on with track and amount (the effect's place among the track's effects, from 1), \
+add_effect with track (\"\" for the master) and plugin (the id of an effect plugin SAW has found), \
+remove_effect with track (\"\" for the master) and amount (the effect's place among its effects, from 1), \
+move_effect with track (\"\" for the master), amount (the effect's place among its effects, from 1) and name (the track to move it onto, last among its effects, or \"\" for the master), \
+effect_off or effect_on with track (\"\" for the master) and amount (the effect's place among its effects, from 1), \
 set_sound_settings with track and sound_settings (settings and values, such as \"breath 0.3, vibrato 0.01\", or \"default\"), set_plugin_controls with track, amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it with its value, such as \"Cutoff 1200, Shape Saw\"), \
 add_bus with name (or empty to have it numbered, \"Bus 1\"), rename_bus with track (the bus) and name, delete_bus with track (the bus), \
 or route with track and name (the bus it goes to, or empty for Master). \
@@ -790,10 +791,10 @@ fn change_track_reads_add_effect_with_the_id_as_given_and_remove_effect_with_its
     );
     for not_a_place in [json!(0), json!(-1), json!(1.5), json!(null)] {
         let words = refusal("change_track", json!({ "operation": "remove_effect", "track": "Keys", "amount": not_a_place }));
-        assert!(words.contains("remove_effect with track and amount (the effect's place among the track's effects, from 1)"), "{words}");
+        assert!(words.contains("remove_effect with track (\"\" for the master) and amount (the effect's place among its effects, from 1)"), "{words}");
     }
     let words = refusal("change_track", json!({ "operation": "add_effect", "track": "Keys" }));
-    assert!(words.contains("add_effect with track and plugin (the id of an effect plugin SAW has found)"), "{words}");
+    assert!(words.contains("add_effect with track (\"\" for the master) and plugin (the id of an effect plugin SAW has found)"), "{words}");
 }
 
 #[test]
@@ -802,8 +803,38 @@ fn change_track_reads_move_effect_with_its_place_counted_from_one_and_the_track_
         asked("change_track", json!({ "operation": "move_effect", "track": "Keys", "amount": 2, "name": "Bass" })),
         json!({ "type": "moveEffect", "track": "Keys", "place": 1, "to": "Bass" })
     );
-    let words = refusal("change_track", json!({ "operation": "move_effect", "track": "Keys", "amount": 1, "name": "" }));
-    assert!(words.contains("move_effect with track, amount (the effect's place among the track's effects, from 1) and name (the track to move it onto, last among its effects)"), "{words}");
+    let words = refusal("change_track", json!({ "operation": "move_effect", "track": "Keys", "amount": 0, "name": "Bass" }));
+    assert!(words.contains(MOVE_EFFECT_NEEDS), "{words}");
+}
+
+const MOVE_EFFECT_NEEDS: &str = "move_effect with track (\"\" for the master), amount (the effect's place among its effects, from 1) and name (the track to move it onto, last among its effects, or \"\" for the master)";
+
+#[test]
+fn change_track_reads_an_empty_or_left_out_track_as_the_master_for_the_effect_operations() {
+    for master in [json!({ "track": "" }), json!({ "track": "  " }), json!({})] {
+        let with = |operation: serde_json::Value| {
+            let mut fields = master.clone();
+            fields.as_object_mut().unwrap().extend(operation.as_object().unwrap().clone());
+            asked("change_track", fields)
+        };
+        assert_eq!(with(json!({ "operation": "add_effect", "plugin": "au:aufx:Echo:ACME" })), json!({ "type": "addEffect", "track": "", "plugin": "au:aufx:Echo:ACME" }));
+        assert_eq!(with(json!({ "operation": "remove_effect", "amount": 2 })), json!({ "type": "removeEffect", "track": "", "place": 1 }));
+        assert_eq!(with(json!({ "operation": "effect_off", "amount": 1 })), json!({ "type": "switchEffect", "track": "", "place": 0, "on": false }));
+        assert_eq!(with(json!({ "operation": "effect_on", "amount": 1 })), json!({ "type": "switchEffect", "track": "", "place": 0, "on": true }));
+        assert_eq!(with(json!({ "operation": "move_effect", "amount": 1, "name": "" })), json!({ "type": "moveEffect", "track": "", "place": 0, "to": "" }));
+    }
+    assert_eq!(
+        asked("change_track", json!({ "operation": "move_effect", "track": "Keys", "amount": 1 })),
+        json!({ "type": "moveEffect", "track": "Keys", "place": 0, "to": "" })
+    );
+}
+
+#[test]
+fn change_track_still_needs_a_track_for_the_operations_that_are_not_about_effects() {
+    for operation in ["set_plugin", "clear_plugin", "set_pan", "rename", "set_plugin_controls"] {
+        let fields = json!({ "operation": operation, "track": "", "name": "Low", "amount": 1, "plugin": "au:aumu:Smpl:ACME", "controls": "Cutoff 1200" });
+        assert!(refusal("change_track", fields).starts_with("INVALID_INPUT: change_track needs operation"), "{operation}");
+    }
 }
 
 #[test]
@@ -817,7 +848,7 @@ fn change_track_reads_effect_off_and_effect_on_with_the_place_counted_from_one()
         json!({ "type": "switchEffect", "track": "Keys", "place": 0, "on": true })
     );
     let words = refusal("change_track", json!({ "operation": "effect_off", "track": "Keys", "amount": 0 }));
-    assert!(words.contains("effect_off or effect_on with track and amount (the effect's place among the track's effects, from 1)"), "{words}");
+    assert!(words.contains("effect_off or effect_on with track (\"\" for the master) and amount (the effect's place among its effects, from 1)"), "{words}");
 }
 
 #[test]

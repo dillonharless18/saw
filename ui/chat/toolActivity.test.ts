@@ -23,6 +23,14 @@ describe("what the panel says Claude is doing while a tool runs", () => {
     expect(stepWorded(call("change_track", { operation: "set_plugin_controls", track: "Keys", amount: 2, controls: "Mix 40" }), "done")).toBe("Set the controls of effect 2 on Keys");
   });
 
+  it("names Master for an effect operation on the master's effects, and the track otherwise", () => {
+    expect(describeToolCall(call("change_track", { operation: "add_effect", track: "", plugin: "au:aufx:Echo:ACME" }))).toBe("Adding an effect to Master…");
+    expect(stepWorded(call("change_track", { operation: "effect_off", track: "", amount: 2 }), "done")).toBe("Switched off effect 2 on Master");
+    expect(stepWorded(call("change_track", { operation: "remove_effect", track: "", amount: 1 }), "done")).toBe("Removed effect 1 from Master");
+    expect(describeToolCall(call("change_track", { operation: "move_effect", track: "", amount: 1, name: "" }))).toBe("Moving effect 1 from Master to Master…");
+    expect(describeToolCall(call("change_track", { operation: "effect_on", track: "Keys", amount: 1 }))).toBe("Switching on effect 1 on Keys…");
+  });
+
   it("says Claude is asking the user, and how many questions", () => {
     expect(describeToolCall(call("ask_user", { questions: [{}] }))).toBe("Asking you a question…");
     expect(stepWorded(call("ask_user", { questions: [{}, {}] }), "done")).toBe("Asked you 2 questions");

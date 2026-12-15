@@ -7,7 +7,7 @@ use std::time::SystemTime;
 use crate::commands::{BarSpan, FILE_STAYS, clip_at_bars_words, clip_words, clip_name_as_given, span_words, split_in_words};
 use crate::bars_and_beats::{AT_THE_BAR_LINE, BarsAndBeats, BeatRefused, STRAIGHT_AFTER_BAR, ticks_into_the_bar};
 use crate::cut::Cut;
-use crate::effects_asked::EffectsAsked;
+use crate::effects_asked::{EffectsAsked, MoveRefused};
 use crate::words_put_on::{WordsError, WordsLeft};
 use crate::tool_input::PluginControlsAsked;
 use crate::{AudioOnto, Clip, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, PluginNotPlayable, PluginRef, PluginsFound, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
@@ -1357,6 +1357,8 @@ pub enum TrackChangeError {
     PluginControls(ControlsNotSet),
     ControlsNotTaken(String),
     EffectAlreadySwitched { on_what: String, place: usize, effect: String, on: bool },
+    EffectAlreadyLast { on: String },
+    EffectBetweenTheMasterAndATrack,
     AlreadySo,
     BusAlreadySo,
 }
@@ -1422,6 +1424,10 @@ impl fmt::Display for TrackChangeError {
             TrackChangeError::ControlsNotTaken(reason) => write!(f, "the plugin did not take the controls: {reason}"),
             TrackChangeError::EffectAlreadySwitched { on_what, place, effect, on } => {
                 write!(f, "the effect {} on {on_what} is already {}.", effect_in_place(effect, *place), switch_word(*on))
+            }
+            TrackChangeError::EffectAlreadyLast { on } => write!(f, "the effect is already last on {on}."),
+            TrackChangeError::EffectBetweenTheMasterAndATrack => {
+                f.write_str("an effect moves only along the master's own effects, or between tracks: never between the master and a track.")
             }
             TrackChangeError::AlreadySo => write!(f, "the track is already as asked"),
             TrackChangeError::BusAlreadySo => write!(f, "the bus is already as asked"),
@@ -2480,6 +2486,9 @@ impl Session {
     }
 
     fn effects_asked(&self, name: &str) -> Result<EffectsAsked<'_>, TrackChangeError> {
+        if name.trim().is_empty() {
+            return Ok(EffectsAsked::on_the_master(&self.project.master));
+        }
         let track = self.track_for_change(name)?;
         Ok(EffectsAsked::on_the_track(track.id, name, &track.strip))
     }
@@ -2501,22 +2510,22 @@ impl Session {
     }
 
     fn moving_effect(&self, name: &str, place: usize, to: &str, found: &PluginsFound) -> Result<CardedStep, TrackChangeError> {
-        let track = self.track_for_change(name)?;
-        let effect = self.effect_for_change(&self.effects_asked(name)?, place, found)?;
-        let onto = self.track_for_change(to)?;
-        let to_place = onto.strip.effects.len() - usize::from(onto.id == track.id);
-        if onto.id == track.id && to_place == place {
-            return Err(TrackChangeError::AlreadySo);
-        }
+        let from = self.effects_asked(name)?;
+        let effect = self.effect_for_change(&from, place, found)?;
+        let onto = self.effects_asked(to)?;
+        let (command, to_place) = from.owner.moving(place, onto.owner, onto.next_place()).map_err(|refused| match refused {
+            MoveRefused::AlreadyLast => TrackChangeError::EffectAlreadyLast { on: onto.words.clone() },
+            MoveRefused::BetweenTheMasterAndATrack => TrackChangeError::EffectBetweenTheMasterAndATrack,
+        })?;
         Ok(CardedStep {
-            command: Command::MoveTrackEffect { track: track.id, place, to_track: onto.id, to_place },
+            command,
             lines: vec![format!(
-                "Moved the effect {} from place {} on the track {} to place {} on the track {}",
+                "Moved the effect {} from place {} on {} to place {} on {}",
                 quoted_name(found.name_of(&effect.id)),
                 place + 1,
-                quoted_name(name),
+                from.words,
                 to_place + 1,
-                quoted_name(to)
+                onto.words
             )],
         })
     }

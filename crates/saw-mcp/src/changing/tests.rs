@@ -51,7 +51,7 @@ fn an_app_moves_a_track_up_the_list_with_change_track() {
 #[test]
 fn an_app_is_refused_a_plugin_or_an_effect_on_a_track_and_nothing_changes() {
     let mut s = session();
-    let refused = "INVALID_INPUT: change_track's set_plugin, clear_plugin, add_effect, remove_effect, move_effect, effect_off and effect_on are not offered to outside apps: the user picks a track's plugins in SAW.";
+    let refused = "INVALID_INPUT: change_track's set_plugin, clear_plugin, add_effect, remove_effect, move_effect, effect_off and effect_on are not offered to outside apps: the user picks a track's or the master's plugins in SAW.";
 
     let set = called(&mut s, "change_track", json!({ "operation": "set_plugin", "track": "Synth", "plugin": "au:aumu:Smpl:ACME" }));
     let cleared = called(&mut s, "change_track", json!({ "operation": "clear_plugin", "track": "Synth" }));
@@ -61,6 +61,20 @@ fn an_app_is_refused_a_plugin_or_an_effect_on_a_track_and_nothing_changes() {
 
     assert!([set, cleared, added, removed, switched].iter().all(|answer| answer == &Err(refused.to_string())));
     assert_eq!((&s.project().tracks()[0].instrument, s.project().tracks()[0].strip.effects.len()), (&None, 0));
+}
+
+#[test]
+fn an_app_is_refused_an_effect_on_the_master_as_on_a_track_and_nothing_changes() {
+    let mut s = session();
+    let refused = Err("INVALID_INPUT: change_track's set_plugin, clear_plugin, add_effect, remove_effect, move_effect, effect_off and effect_on are not offered to outside apps: the user picks a track's or the master's plugins in SAW.".to_string());
+
+    let added = called(&mut s, "change_track", json!({ "operation": "add_effect", "track": "", "plugin": "au:aufx:Echo:ACME" }));
+    let added_with_no_track = called(&mut s, "change_track", json!({ "operation": "add_effect", "plugin": "au:aufx:Echo:ACME" }));
+    let switched = called(&mut s, "change_track", json!({ "operation": "effect_on", "track": "", "amount": 1 }));
+    let moved = called(&mut s, "change_track", json!({ "operation": "move_effect", "track": "", "amount": 1, "name": "" }));
+
+    assert_eq!([added, added_with_no_track, switched, moved], [refused.clone(), refused.clone(), refused.clone(), refused]);
+    assert!(s.project().strip(saw_core::StripKey::Master).unwrap().effects.is_empty());
 }
 
 #[test]

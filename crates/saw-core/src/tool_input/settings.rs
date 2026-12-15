@@ -287,6 +287,9 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
         "change_point" => return curve_asked(fields, |track, setting, points| TrackChangeAsked::ChangePoint { track, setting, points }),
         _ => {}
     }
+    if let Some(effect_asked) = effect_change_asked(fields, operation) {
+        return effect_asked;
+    }
     let track = fields.named("track")?;
     Some(match operation {
         "duplicate" => TrackChangeAsked::Duplicate { track, name: fields.named_if_given("name")? },
@@ -302,12 +305,6 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
         "set_send" => TrackChangeAsked::SetSend { track, send: amount_in(fields, 0, i64::from(MOST_SENT))? as u8 },
         "set_plugin" => TrackChangeAsked::SetPlugin { track, plugin: fields.needed("plugin", name)?.to_string() },
         "clear_plugin" => TrackChangeAsked::ClearPlugin { track },
-        "add_effect" => TrackChangeAsked::AddEffect { track, plugin: fields.needed("plugin", name)?.to_string() },
-        "remove_effect" => TrackChangeAsked::RemoveEffect { track, place: fields.needed("amount", whole_from_one)? as usize - 1 },
-        "move_effect" => TrackChangeAsked::MoveEffect { track, place: fields.needed("amount", whole_from_one)? as usize - 1, to: fields.named("name")? },
-        "effect_off" | "effect_on" => {
-            TrackChangeAsked::SwitchEffect { track, place: fields.needed("amount", whole_from_one)? as usize - 1, on: operation == "effect_on" }
-        }
         "set_sound_settings" => TrackChangeAsked::SetSoundSettings { track, settings: fields.needed("sound_settings", name)?.to_string() },
         "set_plugin_controls" => TrackChangeAsked::SetPluginControls {
             track,
@@ -318,9 +315,24 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
     })
 }
 
+fn effect_change_asked(fields: Fields, operation: &str) -> Option<Option<TrackChangeAsked>> {
+    let place = || Some(fields.needed("amount", whole_from_one)? as usize - 1);
+    let strip = strip_named(fields, "track");
+    Some(match operation {
+        "add_effect" => strip.zip(fields.needed("plugin", name)).map(|(track, plugin)| TrackChangeAsked::AddEffect { track, plugin: plugin.to_string() }),
+        "remove_effect" => strip.zip(place()).map(|(track, place)| TrackChangeAsked::RemoveEffect { track, place }),
+        "move_effect" => strip.zip(place()).zip(strip_named(fields, "name")).map(|((track, place), to)| TrackChangeAsked::MoveEffect { track, place, to }),
+        "effect_off" | "effect_on" => strip.zip(place()).map(|(track, place)| TrackChangeAsked::SwitchEffect { track, place, on: operation == "effect_on" }),
+        _ => return None,
+    })
+}
+
+fn strip_named(fields: Fields, field: &str) -> Option<String> {
+    fields.optional(field, text).map(|given| given.map(trimmed).unwrap_or_default())
+}
+
 fn curve_asked(fields: Fields, asked: impl FnOnce(String, CurveSetting, Vec<PointAsked>) -> TrackChangeAsked) -> Option<TrackChangeAsked> {
-    let track = fields.optional("track", text)?.map(trimmed).unwrap_or_default();
-    Some(asked(track, fields.needed("setting", curve_setting)?, fields.needed("points", points_asked)?))
+    Some(asked(strip_named(fields, "track")?, fields.needed("setting", curve_setting)?, fields.needed("points", points_asked)?))
 }
 
 fn curve_setting(value: &serde_json::Value) -> Option<CurveSetting> {
@@ -353,10 +365,10 @@ fn change_track_needs() -> String {
          {{at, value, bend}}, at a moment such as \"3.2.000\", value a whole number and bend one from -100 to 100, 0 straight; an empty list clears the curve), \
          change_point with setting, track and points (the point as it is, then what it becomes, or alone to delete it), \
          set_plugin with track and plugin (the id of an instrument plugin SAW has found), clear_plugin with track, \
-         add_effect with track and plugin (the id of an effect plugin SAW has found), \
-         remove_effect with track and amount (the effect's place among the track's effects, from 1), \
-         move_effect with track, amount (the effect's place among the track's effects, from 1) and name (the track to move it onto, last among its effects), \
-         effect_off or effect_on with track and amount (the effect's place among the track's effects, from 1), \
+         add_effect with track (\"\" for the master) and plugin (the id of an effect plugin SAW has found), \
+         remove_effect with track (\"\" for the master) and amount (the effect's place among its effects, from 1), \
+         move_effect with track (\"\" for the master), amount (the effect's place among its effects, from 1) and name (the track to move it onto, last among its effects, or \"\" for the master), \
+         effect_off or effect_on with track (\"\" for the master) and amount (the effect's place among its effects, from 1), \
          set_sound_settings with track and sound_settings (settings and values, such as \"breath 0.3, vibrato 0.01\", or \"default\"), \
          set_plugin_controls with track, amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it with its value, such as \"Cutoff 1200, Shape Saw\"), \
          add_bus with name (or empty to have it numbered, \"Bus 1\"), rename_bus with track (the bus) and name, delete_bus with track (the bus), \

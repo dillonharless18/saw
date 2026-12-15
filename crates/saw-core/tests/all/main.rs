@@ -21,6 +21,7 @@ mod claudes_bends;
 mod claudes_buses;
 mod claudes_curves;
 mod claudes_mix_undo;
+mod claudes_master_effects;
 mod claudes_plugins;
 mod claude_sets_plugin_controls;
 mod claudes_sound_settings;

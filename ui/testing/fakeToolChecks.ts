@@ -213,8 +213,8 @@ const trackOperation = operationsChecking({
 
 const effectSwitched = (on: boolean) =>
   trackOperation(
-    { track: "needed", amount: "needed" },
-    ({ track, amount }) => ({ type: "switchEffect" as const, track, place: amount - 1, on }),
+    { track: "optional", amount: "needed" },
+    ({ track, amount }) => ({ type: "switchEffect" as const, track: track ?? "", place: amount - 1, on }),
     ({ amount }) => amount >= 1,
   );
 
@@ -265,15 +265,15 @@ const TRACK_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Opera
   })),
   set_plugin: trackOperation({ track: "needed", plugin: "needed" }, ({ track, plugin }) => ({ type: "setPlugin", track, plugin })),
   clear_plugin: trackOperation({ track: "needed" }, ({ track }) => ({ type: "clearPlugin", track })),
-  add_effect: trackOperation({ track: "needed", plugin: "needed" }, ({ track, plugin }) => ({ type: "addEffect", track, plugin })),
+  add_effect: trackOperation({ track: "optional", plugin: "needed" }, ({ track, plugin }) => ({ type: "addEffect", track: track ?? "", plugin })),
   remove_effect: trackOperation(
-    { track: "needed", amount: "needed" },
-    ({ track, amount }) => ({ type: "removeEffect", track, place: amount - 1 }),
+    { track: "optional", amount: "needed" },
+    ({ track, amount }) => ({ type: "removeEffect", track: track ?? "", place: amount - 1 }),
     ({ amount }) => amount >= 1,
   ),
   move_effect: trackOperation(
-    { track: "needed", amount: "needed", name: "needed" },
-    ({ track, amount, name }) => ({ type: "moveEffect", track, place: amount - 1, to: name }),
+    { track: "optional", amount: "needed", name: "optional" },
+    ({ track, amount, name }) => ({ type: "moveEffect", track: track ?? "", place: amount - 1, to: name ?? "" }),
     ({ amount }) => amount >= 1,
   ),
   effect_off: effectSwitched(false),
@@ -648,10 +648,10 @@ function changeTrack(fields: Fields, said: string): Checked<TrackChange> {
         '{at, value, bend}, at a moment such as "3.2.000", value a whole number and bend one from -100 to 100, 0 straight; an empty list clears the curve), ' +
         "change_point with setting, track and points (the point as it is, then what it becomes, or alone to delete it), " +
         "set_plugin with track and plugin (the id of an instrument plugin SAW has found), clear_plugin with track, " +
-        "add_effect with track and plugin (the id of an effect plugin SAW has found), " +
-        "remove_effect with track and amount (the effect's place among the track's effects, from 1), " +
-        "move_effect with track, amount (the effect's place among the track's effects, from 1) and name (the track to move it onto, last among its effects), " +
-        "effect_off or effect_on with track and amount (the effect's place among the track's effects, from 1), " +
+        'add_effect with track ("" for the master) and plugin (the id of an effect plugin SAW has found), ' +
+        'remove_effect with track ("" for the master) and amount (the effect\'s place among its effects, from 1), ' +
+        'move_effect with track ("" for the master), amount (the effect\'s place among its effects, from 1) and name (the track to move it onto, last among its effects, or "" for the master), ' +
+        'effect_off or effect_on with track ("" for the master) and amount (the effect\'s place among its effects, from 1), ' +
         'set_sound_settings with track and sound_settings (settings and values, such as "breath 0.3, vibrato 0.01", or "default"), ' +
         "set_plugin_controls with track, amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it " +
         'with its value, such as "Cutoff 1200, Shape Saw"), add_bus with name (or empty to have it numbered, "Bus 1"), ' +

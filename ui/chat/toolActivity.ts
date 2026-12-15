@@ -77,6 +77,8 @@ const copied = (input: ToolInput) =>
 
 const THE_TRACKS = step(CHANGING, "the tracks");
 
+const effectsOwner = (named: unknown) => (typeof named === "string" && named.trim() !== "" ? named : "Master");
+
 const TRACK_CHANGES = everyListedOperation<Record<string, Describe>>("the chat's words for", "change_track", {
   add: (input) => step(ADDING, input.name ? `a track called ${input.name}` : `${withArticle(String(input.sound))} track`),
   duplicate: (input) => step(DUPLICATING, `${input.track}`),
@@ -91,11 +93,11 @@ const TRACK_CHANGES = everyListedOperation<Record<string, Describe>>("the chat's
   change_point: () => THE_TRACKS,
   set_plugin: (input) => step(CHANGING, `the sound of ${input.track} to a plugin`),
   clear_plugin: (input) => step(CHANGING, `the sound of ${input.track} back to its built-in sound`),
-  add_effect: (input) => step(ADDING, `an effect to ${input.track}`),
-  remove_effect: (input) => step(REMOVING, `effect ${input.amount} from ${input.track}`),
-  move_effect: (input) => step(MOVING, `effect ${input.amount} from ${input.track} to ${input.name}`),
-  effect_off: (input) => step(SWITCHING_OFF, `effect ${input.amount} on ${input.track}`),
-  effect_on: (input) => step(SWITCHING_ON, `effect ${input.amount} on ${input.track}`),
+  add_effect: (input) => step(ADDING, `an effect to ${effectsOwner(input.track)}`),
+  remove_effect: (input) => step(REMOVING, `effect ${input.amount} from ${effectsOwner(input.track)}`),
+  move_effect: (input) => step(MOVING, `effect ${input.amount} from ${effectsOwner(input.track)} to ${effectsOwner(input.name)}`),
+  effect_off: (input) => step(SWITCHING_OFF, `effect ${input.amount} on ${effectsOwner(input.track)}`),
+  effect_on: (input) => step(SWITCHING_ON, `effect ${input.amount} on ${effectsOwner(input.track)}`),
   set_sound_settings: (input) => step(CHANGING, `the sound settings of ${input.track}`),
   set_plugin_controls: (input) => step(SETTING, `the controls of ${pluginPlace(input.amount)} on ${input.track}`),
   add_bus: (input) => step(MAKING, input.name ? `a bus called ${input.name}` : "a bus"),

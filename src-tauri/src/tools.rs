@@ -1179,6 +1179,19 @@ mod tests {
     }
 
     #[test]
+    fn claudes_add_effect_with_an_empty_track_lands_on_the_master_and_the_shell_wants_the_masters_chain_started() {
+        let mut session = demo_session();
+        let found = crate::testing::scan_that_found(vec![crate::testing::lowpass_found()]).for_the_core();
+        let asked = |json: serde_json::Value| serde_json::from_value::<TrackChangeAsked>(json).expect("the page's words for a change to the tracks");
+
+        let (summary, _) = track_changed(&mut session, &asked(serde_json::json!({ "type": "addEffect", "track": "", "plugin": "au:aufx:lpas:appl" })), &found).unwrap();
+
+        assert!(summary.contains("Added the effect \"AULowpass\" to Master, in place 1"), "{summary}");
+        let wanted = crate::effect_helpers::effects_wanted(session.project());
+        assert!(wanted.iter().any(|(strip, effects)| *strip == saw_core::StripKey::Master && effects.len() == 1), "{wanted:?}");
+    }
+
+    #[test]
     fn the_page_is_given_the_clip_at_a_tick_or_clip_ats_own_refusal() {
         let session = demo_session();
         let track = &session.project().tracks()[0];

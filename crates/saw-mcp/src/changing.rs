@@ -74,7 +74,7 @@ pub fn settings(session: &mut Session, asked: &Asked) -> Answered {
 
 fn plugins_are_picked_in_saw() -> String {
     let [others @ .., last] = PLUGIN_OPERATIONS;
-    format!("INVALID_INPUT: change_track's {} and {last} are not offered to outside apps: the user picks a track's plugins in SAW.", others.join(", "))
+    format!("INVALID_INPUT: change_track's {} and {last} are not offered to outside apps: the user picks a track's or the master's plugins in SAW.", others.join(", "))
 }
 
 pub fn track(session: &mut Session, asked: &Asked) -> Answered {

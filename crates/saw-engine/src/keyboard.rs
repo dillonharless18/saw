@@ -225,8 +225,7 @@ pub struct KeysRouted {
     readers: Vec<MidiReader>,
     held: BTreeMap<u8, TrackId>,
     sustained: BTreeMap<u8, TrackId>,
-    pedal_down: bool,
-    pedal_down_on: Vec<TrackId>,
+    pedal_down_on: Option<Vec<TrackId>>,
 }
 
 fn joined(mut tracks: Vec<TrackId>, showing: Option<TrackId>) -> Vec<TrackId> {
@@ -290,7 +289,7 @@ impl KeysRouted {
 
     fn let_go(&mut self, pitch: u8) -> Vec<(TrackId, KeyEvent)> {
         let Some(held_on) = self.held.remove(&pitch) else { return Vec::new() };
-        if self.pedal_down {
+        if self.pedal_down_on.is_some() {
             self.sustained.insert(pitch, held_on);
             return Vec::new();
         }
@@ -298,14 +297,12 @@ impl KeysRouted {
     }
 
     fn pedal_pressed(&mut self, showing: Option<TrackId>) -> Vec<TrackId> {
-        self.pedal_down = true;
-        self.pedal_down_on = joined(mem::take(&mut self.pedal_down_on), showing);
+        self.pedal_down_on = Some(joined(self.pedal_down_on.take().unwrap_or_default(), showing));
         showing.into_iter().collect()
     }
 
     fn pedal_let_go(&mut self, showing: Option<TrackId>) -> (Vec<TrackId>, Vec<(TrackId, KeyEvent)>) {
-        self.pedal_down = false;
-        let to = joined(mem::take(&mut self.pedal_down_on), showing);
+        let to = joined(self.pedal_down_on.take().unwrap_or_default(), showing);
         let key_ups = mem::take(&mut self.sustained).into_iter().map(|(pitch, track)| (track, KeyEvent::Up { pitch })).collect();
         (to, key_ups)
     }

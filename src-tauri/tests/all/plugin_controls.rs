@@ -186,3 +186,25 @@ fn a_plugin_that_says_its_controls_changed_is_heard_by_the_shell_and_a_plain_set
     assert!(controls_changed_within(&mut helper, LONG_ENOUGH_FOR_A_BUSY_MACHINE));
     assert!(!helper.controls_changed(), "it is heard once");
 }
+
+#[test]
+fn a_controls_value_is_read_again_once_undo_gives_the_plugin_its_state_back() {
+    let mut open = playing(FAKE_CONTROLS);
+    let changed = open.helpers.set_controls(open.track, &[(LEVEL, 0.5)]).expect("the controls are set");
+    open.recorded(changed);
+    told(&mut open);
+
+    open.session.undo().expect("the set is undone");
+    open.helpers.follow(open.session.project(), &mut open.engine);
+    told(&mut open);
+
+    assert!(open.session.plugin_controls(&asked(0)).expect("the controls are known").contains("Level: 0 to 1 gain, now 1"));
+}
+
+#[test]
+fn a_plugin_that_stopped_has_no_controls_known() {
+    let mut open = playing(FAKE_CONTROLS);
+    assert_eq!(open.helpers.controls_known().len(), 1);
+    open.helpers.stop(open.track, &mut open.engine);
+    assert_eq!(open.helpers.controls_known(), Vec::new());
+}

@@ -198,7 +198,9 @@ pub(crate) fn settled(app: &AppHandle) -> Result<(), String> {
 
 fn watched_once(app: &AppHandle, shown_missing: &mut Missing) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let (notices, edited, missing) = (notices_now(&state)?, window_edits_taken(&state, PluginHelpers::window_edits)?, missing_now(&state)?);
+    let (Ok(notices), Ok(edited), Ok(missing)) = (notices_now(&state), window_edits_taken(&state, PluginHelpers::window_edits), missing_now(&state)) else {
+        return Err("a lock was poisoned".to_string());
+    };
     controls_followed(&state, &found_now(&state)?)?;
     for notice in notices {
         if let Err(error) = app.emit(PLUGIN_STOPPED, PluginStoppedView::from(notice)) {

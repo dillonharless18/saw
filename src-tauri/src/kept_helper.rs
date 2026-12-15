@@ -169,15 +169,14 @@ impl<R: Reported> KeptHelper<R> {
     }
 
     pub fn controls_known(&mut self) -> Option<Vec<Parameter>> {
-        let Some(helper) = self.running() else {
+        if self.is_down() {
             self.controls = None;
             return None;
-        };
+        }
+        let Some(helper) = self.running() else { return None };
         if helper.controls_changed() || self.controls_stale {
-            if let Ok(read) = self.controls() {
-                self.controls = Some(read);
-                self.controls_stale = false;
-            }
+            self.controls_stale = false;
+            self.controls = self.controls().ok();
         }
         self.controls.clone()
     }

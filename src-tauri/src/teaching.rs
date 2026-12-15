@@ -247,7 +247,7 @@ mod tests {
     use saw_engine::{AudioProcessor, Moment, VoiceInput, clips_of};
 
     use super::*;
-    use crate::humming::{Listens, NotStarted, Voice, VoiceTake, listens_for};
+    use crate::humming::{Listens, NotStarted, Voice, VoiceTakeKind, listens_for};
     use crate::testing::app_state_on_an_engine;
     use crate::testing::synthetic_hits::{MIC_RATE, TemporaryFolder, boom_ts_psh, mic_hearing, noise, phrase_of, silence, sounds_of, thump};
     use crate::testing::NoMic;
@@ -326,7 +326,7 @@ mod tests {
 
         assert_eq!(shown.sounds[0].pad, "low tom");
         assert_eq!(teaching.kept().sounds()[0].pad, Pad::LowTom);
-        let Listens::Beatbox(next_take) = listens_for(VoiceTake::Beatbox, Some(teaching.folder.0.clone())) else { panic!("a beatbox") };
+        let Listens::Beatbox(next_take) = listens_for(VoiceTakeKind::Beatbox, Some(teaching.folder.0.clone())) else { panic!("a beatbox") };
         assert_eq!(next_take, teaching.kept());
         assert_eq!(next_take.matched(&next_take.sounds()[0].examples[0].sound).pad, Pad::LowTom);
     }

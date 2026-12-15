@@ -1,9 +1,9 @@
 use saw_core::TrackId;
 use saw_engine::PlayNumber;
 
-use crate::humming::TakeByVoice;
+use crate::humming::VoiceTake;
 
-pub(crate) struct Takes<V = TakeByVoice> {
+pub(crate) struct Takes<V = VoiceTake> {
     current: Option<PlayNumber>,
     set_aside: Vec<SetAside<V>>,
 }
@@ -21,7 +21,7 @@ struct SetAside<V> {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum TakeEnded<V = TakeByVoice> {
+pub(crate) enum TakeEnded<V = VoiceTake> {
     Current,
     SetAside { track: TrackId, by_voice: Option<Box<V>> },
     Unknown,

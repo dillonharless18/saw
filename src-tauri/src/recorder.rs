@@ -6,7 +6,7 @@ use saw_engine::{EngineHandle, HeldNote, PlayNumber, Recorded, RecordedNote, Rec
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::humming::{BeatboxPassHeard, Heard, PassHeard, HitsCounted, TakeByVoice, TakeByVoiceEnded, MicHeard, NotStarted, PassesHeard, TakeMoment, heard_passes, listens_for, mic_heard, voice_take_onto};
+use crate::humming::{BeatboxPassHeard, Heard, PassHeard, HitsCounted, VoiceTake, VoiceTakeEnded, MicHeard, NotStarted, PassesHeard, TakeMoment, heard_passes, listens_for, mic_heard, voice_take_onto};
 use crate::keyboard::keys_go_to;
 use crate::leaving::Wait;
 use crate::reporter::REPORT_INTERVAL;
@@ -360,15 +360,15 @@ fn take_joined(state: &AppState, take: PlayNumber, last_pass: &[RecordedNote]) -
     let Some(by_voice) = by_voice else { return passes_joined(state, track, &PassesHeard::played(played_on(track, last_pass))) };
     let project = lock(&state.session, "session")?.project().clone();
     match by_voice.ended(&project, track, state.sample_rate) {
-        TakeByVoiceEnded::Refused => Ok(vec![HandedOver::MicRefused]),
-        TakeByVoiceEnded::Heard(heard) => {
+        VoiceTakeEnded::Refused => Ok(vec![HandedOver::MicRefused]),
+        VoiceTakeEnded::Passes(heard) => {
             lock(&state.voice, "voice")?.landed(track, heard.hits);
             passes_joined(state, track, &heard)
         }
     }
 }
 
-fn what_the_take_leaves(state: &AppState, take: PlayNumber) -> Result<Option<(TrackId, Option<TakeByVoice>)>, String> {
+fn what_the_take_leaves(state: &AppState, take: PlayNumber) -> Result<Option<(TrackId, Option<VoiceTake>)>, String> {
     let mut takes = lock(&state.takes, "takes")?;
     match takes.ended(take) {
         TakeEnded::Current => {

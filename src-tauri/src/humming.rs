@@ -17,7 +17,7 @@ const NEVER_WRAPS: Range<u64> = 0..u64::MAX;
 
 pub(crate) struct Voice {
     input: Box<dyn VoiceInput + Send>,
-    take: Option<TakeByVoice>,
+    take: Option<VoiceTake>,
     phrase: Option<Phrase>,
     saw_folder: Option<PathBuf>,
     beatbox_landed: Option<BeatboxLanded>,
@@ -25,7 +25,7 @@ pub(crate) struct Voice {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum VoiceTake {
+pub(crate) enum VoiceTakeKind {
     Hum,
     Beatbox,
 }
@@ -81,7 +81,7 @@ pub(crate) struct TakeToFix {
     pub(crate) hits: Vec<TakeHit>,
 }
 
-pub(crate) struct TakeByVoice {
+pub(crate) struct VoiceTake {
     listens: Listens,
     hits: HitsCounted,
     listening: Listening,
@@ -107,8 +107,8 @@ pub(crate) enum Heard {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum TakeByVoiceEnded {
-    Heard(PassesHeard),
+pub(crate) enum VoiceTakeEnded {
+    Passes(PassesHeard),
     Refused,
 }
 
@@ -134,12 +134,12 @@ pub(crate) fn taught_sounds_kept_for(app: &AppHandle, state: &AppState) {
     }
 }
 
-pub(crate) fn voice_take_onto(project: &Project, track: TrackId) -> Option<VoiceTake> {
+pub(crate) fn voice_take_onto(project: &Project, track: TrackId) -> Option<VoiceTakeKind> {
     if project.record_input() != RecordInput::Voice {
         return None;
     }
     let sound = track_of(project, track).and_then(Track::sound)?;
-    Some(if sound.is_kit() { VoiceTake::Beatbox } else { VoiceTake::Hum })
+    Some(if sound.is_kit() { VoiceTakeKind::Beatbox } else { VoiceTakeKind::Hum })
 }
 
 pub(crate) fn heard_passes(passes: &[SungPass], listens: &Listens, project: &Project, track: TrackId, sample_rate: u32) -> PassesHeard {
@@ -168,10 +168,10 @@ fn beatbox_pass_heard(pass: &SungPass, sample_rate: u32, project: &Project, taug
     BeatboxPassHeard { pass: beatboxed_pass(&placed, sample_rate, project, taught), hits }
 }
 
-pub(crate) fn listens_for(take: VoiceTake, saw_folder: Option<PathBuf>) -> Listens {
+pub(crate) fn listens_for(take: VoiceTakeKind, saw_folder: Option<PathBuf>) -> Listens {
     match take {
-        VoiceTake::Hum => Listens::Hum,
-        VoiceTake::Beatbox => Listens::Beatbox(taught_sounds(saw_folder)),
+        VoiceTakeKind::Hum => Listens::Hum,
+        VoiceTakeKind::Beatbox => Listens::Beatbox(taught_sounds(saw_folder)),
     }
 }
 
@@ -272,7 +272,7 @@ impl Voice {
             return Err(NotStarted::Teaching);
         }
         let listening = self.input.open().map_err(NotStarted::Failed)?;
-        self.take = Some(TakeByVoice::listening_to(listening, listens));
+        self.take = Some(VoiceTake::listening_to(listening, listens));
         self.beatbox_landed = None;
         self.take_to_fix = None;
         Ok(())
@@ -323,7 +323,7 @@ impl Voice {
         })
     }
 
-    pub(crate) fn end(&mut self) -> Option<TakeByVoice> {
+    pub(crate) fn end(&mut self) -> Option<VoiceTake> {
         self.take.take()
     }
 
@@ -334,7 +334,7 @@ impl Voice {
     }
 
     pub(crate) fn waits_on_a_pass(&self) -> bool {
-        self.take.as_ref().is_some_and(TakeByVoice::waits_on_a_pass)
+        self.take.as_ref().is_some_and(VoiceTake::waits_on_a_pass)
     }
 
     pub(crate) fn passes_to_join(&mut self, project: &Project, sample_rate: u32) -> Option<(Vec<SungPass>, Listens)> {
@@ -342,23 +342,23 @@ impl Voice {
     }
 }
 
-impl TakeByVoice {
+impl VoiceTake {
     fn listening_to(listening: Listening, listens: Listens) -> Self {
         Self { listens, hits: HitsCounted::default(), listening, blocks: Vec::new(), anchors: Vec::new(), held_at: None, refused: false, passes_ended: 0, passes_joined: 0 }
     }
 
-    pub(crate) fn ended(mut self, project: &Project, track: TrackId, sample_rate: u32) -> TakeByVoiceEnded {
+    pub(crate) fn ended(mut self, project: &Project, track: TrackId, sample_rate: u32) -> VoiceTakeEnded {
         self.blocks.extend(self.listening.read());
         if self.refused {
             self.listening.close();
-            return TakeByVoiceEnded::Refused;
+            return VoiceTakeEnded::Refused;
         }
         let placed = self.placed(project, sample_rate);
         self.listening.close();
         let every_pass = placed.len();
         let (to_join, _) = not_yet_joined(placed, self.passes_joined, every_pass);
         let heard = heard_passes(&to_join, &self.listens, project, track, sample_rate);
-        TakeByVoiceEnded::Heard(PassesHeard { hits: heard.hits.map(|hits| self.hits.with(hits)), ..heard })
+        VoiceTakeEnded::Passes(PassesHeard { hits: heard.hits.map(|hits| self.hits.with(hits)), ..heard })
     }
 
     fn anchored(&mut self, moment: TakeMoment) {

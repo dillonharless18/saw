@@ -11,6 +11,7 @@ mod audio_clips;
 mod beatbox;
 mod by_tick;
 mod capture;
+mod clip_heard;
 mod count_in;
 mod cycle;
 mod drums;
@@ -37,7 +38,6 @@ mod pool;
 mod recording;
 mod refused;
 mod regions;
-mod clip_heard;
 mod resample;
 mod reverb;
 mod route;
@@ -85,6 +85,7 @@ mod the_strips_meet_on_the_master_bus;
 
 pub use audio_clips::{AudioWindow, audio_files, audio_missing, audio_regions, audio_window, grouped_by_file};
 pub use beatbox::{Hit, HitSound, hits};
+pub use clip_heard::clip_at_rate;
 pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
 pub use effect::{Effect, HeardLater, ScaledAndRaised};
 pub use heartbeat::STALLED_AFTER;
@@ -114,7 +115,7 @@ pub use wav::{MOST_FRAMES_A_WAV_FILE_HOLDS, MonoSound, ReadError, WavFileWriter,
 pub use when_heard::{Moment, OutputTimestamp, WhenHeard};
 
 use by_tick::starting_on;
-use clip_heard::{ClipPlaying, clip_at_rate};
+use clip_heard::ClipPlaying;
 use count_in::{BarOfClicks, CountIn};
 use cycle::{Cycle, Step};
 use drums::DrumKit;
@@ -946,12 +947,10 @@ impl EngineHandle {
         self.send(Command::TryTheClick);
     }
 
-    pub fn hear_the_clip(&mut self, clip: &MonoSound) -> Result<(), String> {
-        let buffer = clip_at_rate(clip, self.sample_rate)?;
+    pub fn hear_the_clip(&mut self, buffer: SampleBuffer) {
         self.clips_kept.retain(|kept| !kept.held_only_here());
         self.clips_kept.push(buffer.clone());
         self.send(Command::HearTheClip(buffer));
-        Ok(())
     }
 
     pub fn audition(&mut self, pad: Pad, velocity: u8) {

@@ -66,6 +66,9 @@ import type {
   Sound,
   SoundSettings,
   SoundView,
+  Taught,
+  TaughtView,
+  TeachingAnswer,
   TrackChange,
   TrackRow,
   TrackSetting,
@@ -77,9 +80,6 @@ import type {
   VariationView,
   WhySetAside,
   WriteResult,
-  Taught,
-  TaughtView,
-  TeachingAnswer,
 } from "../bridge";
 import type { ToolbarHidden } from "../toolbar/toolbarItems";
 import { HARD_SIDE, PAN_CENTRE, panInWords } from "../pan";
@@ -1384,8 +1384,8 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     nextTaughtId: 0,
     phraseWillTeach: [] as string[],
     teachingAnswer: "listening" as TeachingAnswer,
-    teachingFor: null as number | null,
-    teachingCalls: [] as number[],
+    teachingFor: undefined as number | null | undefined,
+    teachingCalls: [] as (number | null)[],
     teachingCancelled: 0,
     taughtSoundsPlayed: [] as number[],
     taughtView(): TaughtView {
@@ -1399,18 +1399,18 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async taughtSounds(): Promise<TaughtView> {
       return fake.taughtView();
     },
-    async startTeaching(moreOf: number): Promise<TeachingAnswer> {
+    async startTeaching(moreOf: number | null): Promise<TeachingAnswer> {
       fake.teachingCalls.push(moreOf);
       if (fake.teachingAnswer === "listening") fake.teachingFor = moreOf;
       return fake.teachingAnswer;
     },
     async stopTeaching(): Promise<Taught> {
       const aim = fake.teachingFor;
-      fake.teachingFor = null;
-      if (aim === null) return { ended: "notListening", taught: fake.taughtView() };
+      fake.teachingFor = undefined;
+      if (aim === undefined) return { ended: "notListening", taught: fake.taughtView() };
       if (fake.phraseWillTeach.length === 0) return { ended: "noHits", taught: fake.taughtView() };
       const sharpened = fake.taughtSoundsKept.find((sound) => sound.id === aim);
-      if (aim >= 0 && sharpened === undefined) return { ended: "soundGone", taught: fake.taughtView() };
+      if (aim !== null && sharpened === undefined) return { ended: "soundGone", taught: fake.taughtView() };
       const taught = fake.keptTaughtSounds(() => {
         if (sharpened) {
           sharpened.examples += fake.phraseWillTeach.length;
@@ -1421,7 +1421,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       return { ended: "taught", taught };
     },
     async cancelTeaching(): Promise<void> {
-      fake.teachingFor = null;
+      fake.teachingFor = undefined;
       fake.teachingCancelled += 1;
     },
     async moveTaughtSound(id: number, pad: string): Promise<TaughtView> {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-import { NEW_SOUNDS, type Bridge, type TaughtView } from "../bridge";
+import type { Bridge, TaughtView } from "../bridge";
 import { messageOf } from "../errors";
 import { examplesShown, NOTHING_TAUGHT, padShown, phraseEndedWords, soundName, teachingAnswerWords } from "./teaching";
 
@@ -9,13 +9,14 @@ export type BeatboxBridge = Pick<
   "taughtSounds" | "startTeaching" | "stopTeaching" | "cancelTeaching" | "moveTaughtSound" | "deleteTaughtSound" | "playTaughtSound"
 >;
 
-type Listening = { for: number } | null;
+type Listening = { for: number | null } | null;
 
 function useTaughtSounds(bridge: BeatboxBridge) {
   const [taught, setTaught] = useState<TaughtView | null>(null);
   const [told, setTold] = useState<string | null>(null);
   const [listening, setListening] = useState<Listening>(null);
   const listeningNow = useRef<Listening>(null);
+  const shownNow = useRef(true);
 
   const heard = useCallback((now: Listening) => {
     listeningNow.current = now;
@@ -23,8 +24,10 @@ function useTaughtSounds(bridge: BeatboxBridge) {
   }, []);
 
   useEffect(() => {
+    shownNow.current = true;
     bridge.taughtSounds().then(setTaught, (why: unknown) => setTold(messageOf(why)));
     return () => {
+      shownNow.current = false;
       if (listeningNow.current !== null) void bridge.cancelTeaching();
     };
   }, [bridge]);
@@ -40,10 +43,14 @@ function useTaughtSounds(bridge: BeatboxBridge) {
   }, []);
 
   const start = useCallback(
-    (moreOf: number) => {
+    (moreOf: number | null) => {
       setTold(null);
       bridge.startTeaching(moreOf).then(
         (answer) => {
+          if (answer === "listening" && !shownNow.current) {
+            void bridge.cancelTeaching();
+            return;
+          }
           if (answer === "listening") heard({ for: moreOf });
           setTold(teachingAnswerWords(answer));
         },
@@ -80,7 +87,8 @@ export function BeatboxPane({ bridge }: { bridge: BeatboxBridge }) {
   const hintId = useId();
   const { taught, told, listening, start, stop, move, remove, play } = useTaughtSounds(bridge);
   const busy = listening !== null;
-  const listeningForNew = listening?.for === NEW_SOUNDS;
+  const listeningForNew = listening !== null && listening.for === null;
+  const unreadable = Boolean(taught?.refused);
 
   return (
     <>
@@ -89,7 +97,7 @@ export function BeatboxPane({ bridge }: { bridge: BeatboxBridge }) {
         track uses these in every project; drums already recorded don't change.
       </p>
       <div className="teaching-record">
-        <button type="button" aria-describedby={hintId} disabled={busy && !listeningForNew} onClick={() => (listeningForNew ? stop() : start(NEW_SOUNDS))}>
+        <button type="button" aria-describedby={hintId} disabled={(busy && !listeningForNew) || (unreadable && !listeningForNew)} onClick={() => (listeningForNew ? stop() : start(null))}>
           {listeningForNew ? "Stop" : "Record a Phrase"}
         </button>
         {busy && <span role="status">Listening… beatbox, then Stop</span>}
@@ -107,7 +115,7 @@ export function BeatboxPane({ bridge }: { bridge: BeatboxBridge }) {
                 <span className="taught-sound-name">
                   {name} <span className="settings-hint">{examplesShown(sound.examples)}</span>
                 </span>
-                <button type="button" aria-label={`Play ${name}`} onClick={() => void play(sound.id)}>
+                <button type="button" aria-label={`Play ${name}`} disabled={busy} onClick={() => void play(sound.id)}>
                   Play
                 </button>
                 <label>
@@ -123,7 +131,7 @@ export function BeatboxPane({ bridge }: { bridge: BeatboxBridge }) {
                 <button
                   type="button"
                   aria-label={listeningForThis ? `Stop recording more of ${name}` : `Record more of ${name}`}
-                  disabled={busy && !listeningForThis}
+                  disabled={(busy || unreadable) && !listeningForThis}
                   onClick={() => (listeningForThis ? stop() : start(sound.id))}
                 >
                   {listeningForThis ? "Stop" : "Record More"}

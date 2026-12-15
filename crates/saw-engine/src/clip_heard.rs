@@ -20,7 +20,7 @@ impl ClipPlaying {
     }
 }
 
-pub(crate) fn clip_at_rate(clip: &MonoSound, output_rate: u32) -> Result<SampleBuffer, String> {
+pub fn clip_at_rate(clip: &MonoSound, output_rate: u32) -> Result<SampleBuffer, String> {
     let centred = clip.samples.iter().copied().map(Stereo::centred).collect();
     Ok(SampleBuffer::new(at_rate(centred, clip.rate, output_rate)?))
 }

@@ -1,10 +1,12 @@
 use std::path::{Path, PathBuf};
 
 use saw_core::{HitSound, PADS, Pad, TaughtSoundId, TaughtSounds, sounds_heard};
-use saw_engine::{CapturedBlock, Hit, Listening, MicState, MonoSound, clips_of, hits, keep_taught_sounds, taught_sounds_in};
+use saw_engine::{CapturedBlock, Hit, Listening, MicState, MonoSound, clip_at_rate, clips_of, hits, keep_taught_sounds, taught_sounds_in};
 use serde::Serialize;
 
 use crate::{AppState, lock};
+
+const NO_CLIP: &str = "SAW has no clip of that sound to play: record more of it to hear it";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Aim {
@@ -120,8 +122,8 @@ pub(crate) fn pad_named(name: &str) -> Option<Pad> {
     PADS.into_iter().find(|pad| pad.name() == name)
 }
 
-pub(crate) fn aim_of(more_of: i64) -> Aim {
-    u64::try_from(more_of).map_or(Aim::NewSounds, |id| Aim::MoreOf(TaughtSoundId(id)))
+pub(crate) fn aim_of(more_of: Option<u64>) -> Aim {
+    more_of.map_or(Aim::NewSounds, |id| Aim::MoreOf(TaughtSoundId(id)))
 }
 
 fn saw_folder(state: &AppState) -> Result<PathBuf, String> {
@@ -148,6 +150,7 @@ pub(crate) fn taught_sounds_shown(state: &AppState) -> Result<TaughtView, String
 }
 
 pub(crate) fn teaching_started(state: &AppState, aim: Aim) -> Result<TeachingAnswer, String> {
+    taught_now(&saw_folder(state)?)?;
     lock(&state.voice, "voice")?.start_teaching(aim)
 }
 
@@ -193,8 +196,10 @@ pub(crate) fn taught_sound_deleted(state: &AppState, id: u64) -> Result<TaughtVi
 
 pub(crate) fn taught_sound_played(state: &AppState, id: u64) -> Result<(), String> {
     let folder = saw_folder(state)?;
-    let Some(clip) = clips_of(&folder, TaughtSoundId(id)).into_iter().next() else { return Ok(()) };
-    lock(&state.engine, "engine")?.hear_the_clip(&clip)
+    let Some(clip) = clips_of(&folder, TaughtSoundId(id)).into_iter().next() else { return Err(NO_CLIP.to_string()) };
+    let buffer = clip_at_rate(&clip, state.sample_rate)?;
+    lock(&state.engine, "engine")?.hear_the_clip(buffer);
+    Ok(())
 }
 
 #[tauri::command]
@@ -203,7 +208,7 @@ pub(crate) fn taught_sounds(state: tauri::State<'_, AppState>) -> Result<TaughtV
 }
 
 #[tauri::command]
-pub(crate) fn start_teaching(state: tauri::State<'_, AppState>, more_of: i64) -> Result<TeachingAnswer, String> {
+pub(crate) fn start_teaching(state: tauri::State<'_, AppState>, more_of: Option<u64>) -> Result<TeachingAnswer, String> {
     teaching_started(&state, aim_of(more_of))
 }
 
@@ -341,7 +346,8 @@ mod tests {
     #[test]
     fn each_hits_clip_is_cut_from_the_phrase_at_the_mics_rate() {
         let samples: Vec<f32> = (0..10).map(|n| n as f32).collect();
-        let heard = [Hit { start: 2, length: 3, loudness: 1.0, sound: sounds_of(&phrase_of(&[thump(0.5)]))[0] }, Hit { start: 8, length: 5, loudness: 1.0, sound: sounds_of(&phrase_of(&[thump(0.5)]))[0] }];
+        let a_thump = sounds_of(&phrase_of(&[thump(0.5)]))[0];
+        let heard = [Hit { start: 2, length: 3, loudness: 1.0, sound: a_thump }, Hit { start: 8, length: 5, loudness: 1.0, sound: a_thump }];
 
         let clips = clips_cut(&samples, MIC_RATE, &heard, &[(TaughtSoundId(4), 1), (TaughtSoundId(3), 0)]);
 
@@ -349,9 +355,13 @@ mod tests {
     }
 
     #[test]
-    fn the_page_asks_for_new_sounds_with_minus_one_and_for_more_of_one_by_its_id() {
-        assert_eq!(aim_of(-1), Aim::NewSounds);
-        assert_eq!(aim_of(3), Aim::MoreOf(TaughtSoundId(3)));
+    fn the_page_asks_for_new_sounds_with_no_id_and_for_more_of_one_by_its_id() {
+        assert_eq!(aim_of(None), Aim::NewSounds);
+        assert_eq!(aim_of(Some(3)), Aim::MoreOf(TaughtSoundId(3)));
+    }
+
+    #[test]
+    fn a_pad_is_named_as_the_kit_names_it() {
         assert_eq!(pad_named("closed hat"), Some(Pad::ClosedHat));
         assert_eq!(pad_named("cowbell"), None);
     }
@@ -367,7 +377,7 @@ mod tests {
         assert_eq!(taught.taught.sounds.len(), 3);
         assert_eq!(taught.taught.pads, ["kick", "snare", "clap", "low tom", "mid tom", "high tom", "closed hat", "open hat"]);
         assert_eq!(taught.taught.sounds.iter().map(|sound| sound.examples).sum::<usize>(), 6);
-        for sound in &teaching.kept().sounds()[..] {
+        for sound in teaching.kept().sounds() {
             assert_eq!(clips_of(&teaching.folder.0, sound.id).len(), sound.examples.len());
         }
         assert_eq!(taught_sounds_shown(&teaching.state), Ok(taught.taught));
@@ -481,7 +491,7 @@ mod tests {
 
         let take = teaching.state.voice.lock().unwrap().start(Listens::Hum);
 
-        assert!(matches!(take, Err(NotStarted::Failed(_))), "{take:?}");
+        assert_eq!(take, Err(NotStarted::Teaching));
         teaching_cancelled(&teaching.state).unwrap();
         teaching.state.voice.lock().unwrap().start(Listens::Hum).unwrap();
         assert_eq!(teaching_started(&teaching.state, Aim::NewSounds), Ok(TeachingAnswer::Recording));
@@ -508,14 +518,23 @@ mod tests {
 
         let shown = taught_sounds_shown(&teaching.state).unwrap();
         let moved = taught_sound_moved(&teaching.state, 0, "kick");
-        assert_eq!(teaching_started(&teaching.state, Aim::NewSounds), Ok(TeachingAnswer::Listening));
-        let taught = teaching_stopped(&teaching.state);
+        let started = teaching_started(&teaching.state, Aim::NewSounds);
 
         assert!(shown.refused.is_some());
         assert!(shown.sounds.is_empty());
         assert!(moved.is_err());
-        assert!(taught.is_err(), "{taught:?}");
+        assert_eq!(started, Err(shown.refused.unwrap()), "the mic is not opened");
+        assert_eq!(teaching_stopped(&teaching.state).map(|taught| taught.ended), Ok(PhraseEnded::NotListening));
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "not a taught sounds file");
+    }
+
+    #[test]
+    fn a_sound_with_no_clip_kept_says_so_when_played() {
+        let teaching = Teaching::beatboxing("no-clip", &phrase_of(&[thump(0.5)]));
+        let (taught, id) = TaughtSounds::default().taught(Pad::Kick, sounds_of(&phrase_of(&[thump(0.5)]))).unwrap();
+        keep_taught_sounds(&teaching.folder.0, &taught, &[]).unwrap();
+
+        assert_eq!(taught_sound_played(&teaching.state, id.0), Err(NO_CLIP.to_string()));
     }
 
     #[test]

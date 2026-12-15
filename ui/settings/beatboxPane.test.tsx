@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import { NEW_SOUNDS, type ProjectView } from "../bridge";
+import type { ProjectView } from "../bridge";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
@@ -54,7 +54,7 @@ describe("the Beatbox pane", () => {
     const { bridge, window, user } = await openBeatbox(taughtBoomTsPsh);
 
     await user.click(within(window).getByRole("button", { name: "Record a Phrase" }));
-    expect(bridge.teachingCalls).toEqual([NEW_SOUNDS]);
+    expect(bridge.teachingCalls).toEqual([null]);
     expect((await within(window).findByRole("status")).textContent).toMatch(/listening/i);
     await user.click(within(window).getByRole("button", { name: "Stop" }));
 
@@ -109,7 +109,7 @@ describe("the Beatbox pane", () => {
     const snare = bridge.taughtSoundsKept[2];
 
     await user.click(await within(window).findByRole("button", { name: "Record more of Sound 3" }));
-    expect(bridge.teachingCalls).toEqual([NEW_SOUNDS, snare.id]);
+    expect(bridge.teachingCalls).toEqual([null, snare.id]);
     await waitFor(() => expect(within(window).getByRole<HTMLButtonElement>("button", { name: "Record a Phrase" }).disabled).toBe(true));
     expect(within(window).getByRole<HTMLButtonElement>("button", { name: "Delete Sound 1" }).disabled).toBe(true);
     await user.click(within(window).getByRole("button", { name: "Stop recording more of Sound 3" }));
@@ -156,8 +156,57 @@ describe("the Beatbox pane", () => {
     });
 
     expect(await within(window).findByText("The taught sounds file is from a newer SAW")).toBeTruthy();
+    expect(within(window).getByRole<HTMLButtonElement>("button", { name: "Record a Phrase" }).disabled).toBe(true);
+    expect(within(window).getByRole<HTMLButtonElement>("button", { name: "Record more of Sound 1" }).disabled).toBe(true);
     await user.click(within(window).getByRole("button", { name: "Delete Sound 1" }));
     await waitFor(() => expect(within(window).getAllByRole("alert")).toHaveLength(2));
+  });
+
+  it("lets go of the mic when Settings closes before listening has started", async () => {
+    const { bridge, window, user } = await openBeatbox();
+    let answer: (answered: "listening") => void = () => {};
+    bridge.startTeaching = (moreOf) => {
+      bridge.teachingCalls.push(moreOf);
+      return new Promise((resolve) => {
+        answer = resolve;
+      });
+    };
+    await user.click(within(window).getByRole("button", { name: "Record a Phrase" }));
+    await user.click(within(window).getByRole("button", { name: "Done" }));
+
+    await act(async () => answer("listening"));
+
+    expect(bridge.teachingCancelled).toBe(1);
+  });
+
+  it("says to stop recording first when a voice take has the mic", async () => {
+    const { window, user } = await openBeatbox((fake) => {
+      fake.teachingAnswer = "recording";
+    });
+
+    await user.click(within(window).getByRole("button", { name: "Record a Phrase" }));
+
+    expect((await within(window).findByRole("alert")).textContent).toBe("Stop recording first: the mic is taking a take");
+  });
+
+  it("says so when more was recorded of a sound deleted meanwhile", async () => {
+    const { bridge, window, user } = await openBeatbox(taughtBoomTsPsh);
+    await teachAPhrase(window, user);
+    await user.click(await within(window).findByRole("button", { name: "Record more of Sound 1" }));
+    bridge.taughtSoundsKept = bridge.taughtSoundsKept.slice(1);
+
+    await user.click(await within(window).findByRole("button", { name: "Stop recording more of Sound 1" }));
+
+    expect((await within(window).findByRole("alert")).textContent).toBe("That sound was deleted, so nothing was added");
+  });
+
+  it("plays nothing while it listens, so the speakers stay out of the phrase", async () => {
+    const { window, user } = await openBeatbox(taughtBoomTsPsh);
+    await teachAPhrase(window, user);
+
+    await user.click(await within(window).findByRole("button", { name: "Record more of Sound 1" }));
+
+    await waitFor(() => expect(within(window).getByRole<HTMLButtonElement>("button", { name: "Play Sound 2" }).disabled).toBe(true));
   });
 
   it("lets go of the mic when Settings closes mid-phrase", async () => {

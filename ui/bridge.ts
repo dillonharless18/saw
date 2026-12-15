@@ -783,7 +783,7 @@ export interface Bridge {
   tryTheClick(): Promise<void>;
   onClickSound(callback: (sound: ClickSound) => void): Unsubscribe;
   taughtSounds(): Promise<TaughtView>;
-  startTeaching(moreOf: number): Promise<TeachingAnswer>;
+  startTeaching(moreOf: number | null): Promise<TeachingAnswer>;
   stopTeaching(): Promise<Taught>;
   cancelTeaching(): Promise<void>;
   moveTaughtSound(id: number, pad: string): Promise<TaughtView>;
@@ -876,8 +876,6 @@ export interface Taught {
   ended: PhraseEnded;
   taught: TaughtView;
 }
-
-export const NEW_SOUNDS = -1;
 
 export interface HitsCounted {
   hits: number;

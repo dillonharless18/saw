@@ -12,7 +12,6 @@ use tauri::AppHandle;
 use crate::teaching::{Aim, Phrase, TeachingAnswer};
 use crate::{AppState, files, track_of};
 
-const TEACHING: &str = "SAW is listening for sounds to teach in Settings: stop that first";
 const NEVER_WRAPS: Range<u64> = 0..u64::MAX;
 
 pub(crate) struct Voice {
@@ -95,6 +94,7 @@ pub(crate) struct MicHeard {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum NotStarted {
     NoMicrophone,
+    Teaching,
     Failed(String),
 }
 
@@ -203,7 +203,7 @@ impl Voice {
             return Err(NotStarted::NoMicrophone);
         }
         if self.phrase.is_some() {
-            return Err(NotStarted::Failed(TEACHING.to_string()));
+            return Err(NotStarted::Teaching);
         }
         let listening = self.input.open().map_err(NotStarted::Failed)?;
         self.take = Some(Hum::listening_to(listening, listens));

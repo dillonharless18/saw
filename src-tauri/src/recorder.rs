@@ -179,6 +179,7 @@ fn how_the_take_starts(count_in: bool) -> TakeStart {
 fn answer_when_the_mic_did_not_open(not_started: NotStarted) -> Result<RecordAnswer, String> {
     match not_started {
         NotStarted::NoMicrophone => Ok(RecordAnswer::NoMicrophone),
+        NotStarted::Teaching => Err("SAW is listening for sounds to teach in Settings ▸ Beatbox: stop that first".to_string()),
         NotStarted::Failed(why) => Err(format!("the microphone did not open: {why}")),
     }
 }

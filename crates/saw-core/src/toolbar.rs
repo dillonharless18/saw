@@ -85,11 +85,6 @@ pub(crate) fn in_toolbar_order(hidden: Vec<ToolbarItem>) -> Vec<ToolbarItem> {
     ToolbarItem::ALL.into_iter().filter(|item| hidden.contains(item)).collect()
 }
 
-pub fn toolbar_items_known_in(kept: &serde_json::Value) -> Vec<ToolbarItem> {
-    let names = kept.as_array().map(Vec::as_slice).unwrap_or_default();
-    in_toolbar_order(names.iter().filter_map(|name| name.as_str().and_then(ToolbarItem::named)).collect())
-}
-
 pub fn known_items_only<'de, D: Deserializer<'de>>(kept: D) -> Result<Vec<ToolbarItem>, D::Error> {
     let names = ReadOrNot::<Vec<ReadOrNot<String>>>::deserialize(kept)?.read().unwrap_or_default();
     Ok(in_toolbar_order(names.into_iter().filter_map(ReadOrNot::read).filter_map(|name| ToolbarItem::named(&name)).collect()))

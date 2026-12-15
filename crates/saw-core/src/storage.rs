@@ -91,7 +91,7 @@ struct ProjectFile {
     grid: Grid,
     #[serde(default, deserialize_with = "crate::toolbar::known_items_only", skip_serializing_if = "Vec::is_empty")]
     toolbar_hidden: Vec<ToolbarItem>,
-    #[serde(default, deserialize_with = "heads_or_all_shown", skip_serializing_if = "all_shown")]
+    #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "all_shown")]
     track_heads: TrackHeadsFile,
     #[serde(default, skip_serializing_if = "records_keys")]
     record_input: RecordInput,
@@ -320,10 +320,6 @@ impl Default for TrackHeadsFile {
     fn default() -> Self {
         TrackHeads::ALL_SHOWN.into()
     }
-}
-
-fn heads_or_all_shown<'de, D: Deserializer<'de>>(kept: D) -> Result<TrackHeadsFile, D::Error> {
-    crate::lenient_read::read_or_default(kept)
 }
 
 fn all_shown(heads: &TrackHeadsFile) -> bool {

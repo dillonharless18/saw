@@ -1152,7 +1152,7 @@ pub use record_input::RecordInput;
 pub use grid::Grid;
 pub use layout::{Arrangement, Layout, LayoutRefused, SavedLayout, TrackHeads, layout_named, layout_names, ready_made, saved_layouts_readable, with_layout_saved_as, with_layout_updated, without_layout};
 pub use lenient_read::read_or_default;
-pub use toolbar::{ToolbarItem, known_items_only, toolbar_items_known_in};
+pub use toolbar::{ToolbarItem, known_items_only};
 pub use recorded::{LeftOut, PassJoined};
 pub use repeats::RepeatsHeard;
 pub use scale::{Key, NoSuchKey, SCALES, Scale};

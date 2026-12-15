@@ -34,7 +34,7 @@ fn bus_names(p: &Project) -> Vec<&str> {
     p.buses().iter().map(|bus| bus.name.as_str()).collect()
 }
 
-fn bus<'a>(s: &'a Session, id: BusId) -> &'a Bus {
+fn bus(s: &Session, id: BusId) -> &Bus {
     s.project().bus_with(id).expect("the bus is there")
 }
 

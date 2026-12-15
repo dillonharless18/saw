@@ -94,6 +94,11 @@ interface Reply {
   settled: Promise<void>;
 }
 
+interface Asked {
+  question: readonly MessagePart[];
+  pictures: readonly Picture[];
+}
+
 export interface ChatHandle {
   save(): Promise<ConversationSaved>;
   stop(): void;
@@ -386,11 +391,11 @@ export function ChatPanel({
     setPictureNotice(null);
     if (sentPictures.length === 0 && questionCards.answerWithMessage(shownText(question))) return;
     picturesSent.current = [...picturesSent.current, ...sentPictures];
-    startReply(question, sentPictures, provider, false);
+    startReply({ question, pictures: sentPictures }, provider, false);
   }
 
   function carryOn() {
-    if (provider) startReply(sentParts(NOTHING_QUOTED, CARRY_ON), NO_PICTURES, provider, true);
+    if (provider) startReply({ question: sentParts(NOTHING_QUOTED, CARRY_ON), pictures: NO_PICTURES }, provider, true);
   }
 
   async function addFiles(files: readonly File[]) {
@@ -427,7 +432,7 @@ export function ChatPanel({
     inputRef.current?.focus();
   }
 
-  function startReply(question: readonly MessagePart[], pictures: readonly Picture[], provider: ModelProvider, carriesOn: boolean) {
+  function startReply(asked: Asked, provider: ModelProvider, carriesOn: boolean) {
     setConfirmingClear(false);
     jumpToNewest();
     const before = inFlight.current;
@@ -438,15 +443,14 @@ export function ChatPanel({
     const reply: Reply = {
       stop: () => stopper.abort(),
       settled: afterStoppedReply.then(() =>
-        answer(question, pictures, provider, stopper.signal, () => inFlight.current === reply, carriesOn),
+        answer(asked, provider, stopper.signal, () => inFlight.current === reply, carriesOn),
       ),
     };
     inFlight.current = reply;
   }
 
   async function answer(
-    question: readonly MessagePart[],
-    pictures: readonly Picture[],
+    { question, pictures }: Asked,
     provider: ModelProvider,
     signal: AbortSignal,
     stillLatest: () => boolean,

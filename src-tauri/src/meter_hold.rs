@@ -10,8 +10,8 @@ const FLOOR_DBFS: f32 = -60.0;
 const FULL_SCALE: f32 = 1.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Shown {
-    track: u32,
+struct Shown<K> {
+    key: K,
     level: f32,
     held_for: u32,
     lit_for: u32,
@@ -36,9 +36,15 @@ fn gain_of(dbfs: f32) -> f32 {
     10f32.powf(dbfs / 20.0)
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
-pub(crate) struct MeterHold {
-    shown: Vec<Shown>,
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct MeterHold<K = u32> {
+    shown: Vec<Shown<K>>,
+}
+
+impl<K> Default for MeterHold<K> {
+    fn default() -> Self {
+        Self { shown: Vec::new() }
+    }
 }
 
 #[derive(Debug, Serialize, Clone, Copy, PartialEq)]
@@ -51,32 +57,39 @@ pub(crate) struct LevelView {
 
 impl MeterHold {
     pub(crate) fn after(&self, heard: &[TrackLevel], ballistics: Ballistics) -> MeterHold {
-        let mut tracks: Vec<u32> = self.shown.iter().map(|shown| shown.track).chain(heard.iter().map(|level| level.track.0)).collect();
-        tracks.sort_unstable();
-        tracks.dedup();
-        let shown = tracks
+        let heard: Vec<(u32, f32)> = heard.iter().map(|level| (level.track.0, level.peak)).collect();
+        self.after_hearing(&heard, ballistics)
+    }
+
+    pub(crate) fn view(&self) -> Vec<LevelView> {
+        self.shown.iter().map(|shown| LevelView { track: shown.key, level: shown.level, clipped: shown.lit_for > 0 }).collect()
+    }
+}
+
+impl<K: Ord + Copy> MeterHold<K> {
+    fn after_hearing(&self, heard: &[(K, f32)], ballistics: Ballistics) -> MeterHold<K> {
+        let mut keys: Vec<K> = self.shown.iter().map(|shown| shown.key).chain(heard.iter().map(|(key, _)| *key)).collect();
+        keys.sort_unstable();
+        keys.dedup();
+        let shown = keys
             .into_iter()
-            .map(|track| next_shown(self.shown_for(track), track, peak_heard(heard, track), ballistics))
+            .map(|key| next_shown(self.shown_for(key), key, peak_heard(heard, key), ballistics))
             .filter(|shown| shown.level >= ballistics.floor || shown.lit_for > 0)
             .collect();
         MeterHold { shown }
     }
 
-    fn shown_for(&self, track: u32) -> Option<Shown> {
-        self.shown.iter().find(|shown| shown.track == track).copied()
-    }
-
-    pub(crate) fn view(&self) -> Vec<LevelView> {
-        self.shown.iter().map(|shown| LevelView { track: shown.track, level: shown.level, clipped: shown.lit_for > 0 }).collect()
+    fn shown_for(&self, key: K) -> Option<Shown<K>> {
+        self.shown.iter().find(|shown| shown.key == key).copied()
     }
 }
 
-fn peak_heard(heard: &[TrackLevel], track: u32) -> f32 {
-    heard.iter().filter(|level| level.track.0 == track).map(|level| level.peak).fold(0.0, f32::max)
+fn peak_heard<K: PartialEq>(heard: &[(K, f32)], key: K) -> f32 {
+    heard.iter().filter(|(heard_on, _)| *heard_on == key).map(|(_, peak)| *peak).fold(0.0, f32::max)
 }
 
-fn next_shown(was: Option<Shown>, track: u32, peak: f32, ballistics: Ballistics) -> Shown {
-    let was = was.unwrap_or(Shown { track, level: 0.0, held_for: 0, lit_for: 0 });
+fn next_shown<K>(was: Option<Shown<K>>, key: K, peak: f32, ballistics: Ballistics) -> Shown<K> {
+    let was = was.unwrap_or(Shown { key, level: 0.0, held_for: 0, lit_for: 0 });
     let lit_for = if peak >= FULL_SCALE { ballistics.lit_for } else { was.lit_for.saturating_sub(1) };
     let (level, held_for) = if peak >= was.level {
         (peak, ballistics.held_for)
@@ -85,7 +98,7 @@ fn next_shown(was: Option<Shown>, track: u32, peak: f32, ballistics: Ballistics)
     } else {
         (peak.max(was.level * ballistics.fall), 0)
     };
-    Shown { track, level, held_for, lit_for }
+    Shown { key: was.key, level, held_for, lit_for }
 }
 
 #[cfg(test)]

@@ -7,6 +7,7 @@ import { SaidText } from "./QuoteParts";
 import { SentPictures } from "./PictureParts";
 import { NO_ANSWERS, nothing, ProposalCard } from "./ProposalCard";
 import { StepList } from "./ChatParts";
+import { ChecklistView } from "./ChecklistView";
 import { SettingsCard } from "./SettingsCard";
 
 export interface KeptFromEarlier extends KeptCards {
@@ -33,6 +34,7 @@ function EarlierEntry({ entry, kinds, kept, lyrics, editing }: EarlierEntryProps
     <div data-entry className={`chat-entry from-${entry.from} is-earlier`}>
       <SentPictures pictures={entry.pictures} />
       <SaidText from={entry.from} text={entry.text} />
+      <ChecklistView checklist={entry.checklist} />
       {proposal && (
         <ProposalCard
           past

@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { Checklist } from "./model/checklist";
 import type { Picture } from "./model/provider";
 import type { ClickSound } from "./settings/click";
 import type { TrackHeadPart, TrackHeads } from "./trackHeads";
@@ -367,6 +368,7 @@ export interface SavedChatEntry {
   app?: string;
   lyrics?: number[];
   pictures?: Picture[];
+  checklist?: Checklist;
 }
 
 export interface LyricsSection {

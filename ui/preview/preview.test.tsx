@@ -47,6 +47,14 @@ describe("the browser preview", () => {
     expect(within(card).getByRole("button", { name: /^Add a pad an octave upRecommended/ })).toBeTruthy();
   });
 
+  it("opens checklist with Claude's plan part-way through: Drums done, Bass working on now, Chords not started", async () => {
+    await showScene("checklist");
+    const plan = await screen.findByRole("group", { name: "Claude's plan" });
+    await within(plan).findByRole("img", { name: "Working on now" });
+    expect(within(plan).getAllByRole("img").map((mark) => mark.getAttribute("aria-label"))).toEqual(["Done", "Working on now", "Not started"]);
+    expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
+  });
+
   it("opens settings on the API key form", async () => {
     await showScene("settings");
     expect(await screen.findByRole("button", { name: "Save key" })).toBeTruthy();

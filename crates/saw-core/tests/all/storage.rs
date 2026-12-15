@@ -778,7 +778,7 @@ mod chat {
     use std::time::{Duration, SystemTime};
 
     use common::QUARTER;
-    use saw_core::storage::{ChatEntry, ChatPicture, Lyrics, LyricsCard, LyricsSection, LyricsVersion, PastKindOfChange, PastProposal, PastSettingsChange, PastTrackChange, Speaker};
+    use saw_core::storage::{ChatEntry, ChatPicture, Lyrics, PastChecklist, PastChecklistStep, StepState, LyricsCard, LyricsSection, LyricsVersion, PastKindOfChange, PastProposal, PastSettingsChange, PastTrackChange, Speaker};
     use saw_core::{SetAside, Transform, TransformTarget};
 
     fn kind(kind: &str, notes: u32) -> PastKindOfChange {
@@ -920,6 +920,40 @@ mod chat {
         common::save_chat(&folder, &[says(Speaker::User, "hello")], &[]).unwrap();
 
         assert!(!fs::read_to_string(folder.join("chat.json")).unwrap().contains("pictures"));
+    }
+
+    fn step(step: &str, state: StepState) -> PastChecklistStep {
+        PastChecklistStep { step: step.to_string(), state }
+    }
+
+    fn a_reply_with_its_checklist() -> ChatEntry {
+        let checklist = PastChecklist {
+            title: "Building the verse".to_string(),
+            steps: vec![step("Drums", StepState::Done), step("Bass", StepState::NotStarted), step("Chords", StepState::NotStarted)],
+        };
+        ChatEntry { checklist: Some(checklist), ..says(Speaker::Claude, "Drums are in; I stopped before the bass.") }
+    }
+
+    #[test]
+    fn a_replys_checklist_is_saved_with_it_and_comes_back_as_it_last_stood() {
+        let folder = song_folder("chat-checklist");
+        let mut conversation = conversation_with_every_kind_of_entry_and_card();
+        conversation.push(a_reply_with_its_checklist());
+
+        common::save_chat(&folder, &conversation, &[]).unwrap();
+
+        let text = fs::read_to_string(folder.join("chat.json")).unwrap();
+        assert!(text.contains("\"state\": \"not_started\""), "{text}");
+        assert_eq!(common::open_chat_beside_no_drums(&folder).unwrap().entries, conversation);
+    }
+
+    #[test]
+    fn a_reply_without_a_checklist_saves_no_checklist_field() {
+        let folder = song_folder("chat-no-checklist");
+
+        common::save_chat(&folder, &[says(Speaker::Claude, "Done.")], &[]).unwrap();
+
+        assert!(!fs::read_to_string(folder.join("chat.json")).unwrap().contains("checklist"));
     }
 
     fn an_outside_apps_entry() -> ChatEntry {
@@ -1078,6 +1112,21 @@ mod chat {
 
         assert!(!opened.entries.is_empty());
         assert!(opened.entries.iter().all(|entry| entry.steps.is_empty()));
+    }
+
+    #[test]
+    fn a_checklist_and_each_of_its_steps_count_toward_what_a_chat_file_may_hold() {
+        let folder = song_folder("chat-too-long-a-checklist");
+        let the_entry_and_its_checklist = 2;
+        let steps_of = |count: usize| {
+            let checklist = PastChecklist { title: "Long".to_string(), steps: vec![step("", StepState::NotStarted); count] };
+            vec![ChatEntry { checklist: Some(checklist), ..says(Speaker::Claude, "") }]
+        };
+        written_by_hand(&folder, &steps_of(storage::MAX_CHAT_ITEMS - the_entry_and_its_checklist));
+        assert_eq!(common::open_chat_beside_no_drums(&folder).unwrap().entries, steps_of(storage::MAX_CHAT_ITEMS - the_entry_and_its_checklist));
+
+        written_by_hand(&folder, &steps_of(storage::MAX_CHAT_ITEMS - the_entry_and_its_checklist + 1));
+        assert_eq!(common::open_chat_beside_no_drums(&folder).unwrap_err().to_string(), HELD);
     }
 
     #[test]

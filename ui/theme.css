@@ -3274,3 +3274,50 @@ button.chat-picture {
   flex: 1;
   min-width: 0;
 }
+
+.checklist {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  background: var(--surface-raised);
+}
+
+.checklist-title {
+  margin: 0 0 4px;
+}
+
+.checklist ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checklist-step {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.checklist-mark {
+  width: 1em;
+  flex: none;
+  text-align: center;
+}
+
+.checklist-step.is-not_started {
+  color: var(--text-muted);
+}
+
+.checklist-step.is-working {
+  font-weight: 600;
+}
+
+.checklist-step.is-working .checklist-mark {
+  color: var(--accent);
+}
+
+.checklist-step.is-done .checklist-words {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}

@@ -46,6 +46,7 @@ const REMOVING = verb("Removing", "Removed", "remove");
 const SWITCHING_OFF = verb("Switching off", "Switched off", "switch off");
 const SWITCHING_ON = verb("Switching on", "Switched on", "switch on");
 const ASKING = verb("Asking", "Asked", "ask");
+const UPDATING = verb("Updating", "Updated", "update");
 
 const step = (verb: Verb, what: string): Step => ({ verb, what });
 
@@ -164,9 +165,14 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   propose_lyrics: () => step(SHOWING, "lyrics"),
   lyrics_list: byOperation(LYRICS_LIST_USES, THE_LYRICS_LIST),
   ask_user: (input) => step(ASKING, `you ${questionCount(input.questions)}`),
+  update_checklist: () => step(UPDATING, "the checklist"),
   look_at_window: () => step(LOOKING, "at the window"),
   remember: () => step(SHOWING, "a preference to remember"),
 };
+
+const SHOWN_IN_THE_CHAT_ITSELF: ReadonlySet<string> = new Set<ChatToolName>(["update_checklist"]);
+
+export const isListedAsAStep = (call: ToolCall) => !SHOWN_IN_THE_CHAT_ITSELF.has(call.name);
 
 export const isChatToolName = (name: string): name is ChatToolName => Object.hasOwn(ACTIVITY, name);
 

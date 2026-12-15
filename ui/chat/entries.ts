@@ -1,4 +1,5 @@
 import type { KindCount, OutsideWork, PastProposal, PastSettingsChange, PickRow, ProposalView, SavedChatEntry, SetAsideView, TrackId, TrackRow, WhySetAside } from "../bridge";
+import { asLeftWhenTheReplyEnded, type Checklist } from "../model/checklist";
 import type { Picture } from "../model/provider";
 import { answersSaved, type QuestionCard } from "../model/questions";
 import type { MessagePart } from "./quotes";
@@ -36,6 +37,7 @@ export interface Cards {
   questions?: QuestionCard[];
   lookedAt?: Picture[];
   remembered?: number[];
+  checklist?: Checklist;
 }
 
 export interface Entry extends Cards {
@@ -56,9 +58,10 @@ export interface UnclaimedCards {
   questions: QuestionCard[];
   lookedAt: Picture[];
   remembered: number[];
+  checklist: Checklist | null;
 }
 
-export const NOTHING_UNCLAIMED: UnclaimedCards = { written: null, applied: [], lyrics: [], questions: [], lookedAt: [], remembered: [] };
+export const NOTHING_UNCLAIMED: UnclaimedCards = { written: null, applied: [], lyrics: [], questions: [], lookedAt: [], remembered: [], checklist: null };
 
 export function claimCards(
   from: Speaker,
@@ -66,7 +69,7 @@ export function claimCards(
   carded: ReadonlySet<number>,
 ): { cards: Cards; left: UnclaimedCards } {
   if (from === "user") return { cards: {}, left: unclaimed };
-  const { written, applied, lyrics, questions, lookedAt, remembered } = unclaimed;
+  const { written, applied, lyrics, questions, lookedAt, remembered, checklist } = unclaimed;
   return {
     cards: {
       proposal: notYetCarded(written, carded),
@@ -75,6 +78,7 @@ export function claimCards(
       questions: unlessEmpty(questions),
       lookedAt: unlessEmpty(lookedAt),
       remembered: unlessEmpty(remembered),
+      checklist: checklist === null ? undefined : asLeftWhenTheReplyEnded(checklist),
     },
     left: NOTHING_UNCLAIMED,
   };
@@ -97,6 +101,7 @@ export function savedEntry(entry: Entry, accepted: readonly AcceptedProposal[], 
   if (entry.app !== undefined) saved.app = entry.app;
   if (entry.lyrics) saved.lyrics = [...entry.lyrics];
   if (entry.pictures) saved.pictures = [...entry.pictures];
+  if (entry.checklist) saved.checklist = entry.checklist;
   return saved;
 }
 

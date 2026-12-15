@@ -1,6 +1,6 @@
 import type { ChatEvent, ToolOutcome } from "../model/chat";
 import type { ToolCall } from "../model/provider";
-import { describeToolCall, stepWorded } from "./toolActivity";
+import { describeToolCall, isListedAsAStep, stepWorded } from "./toolActivity";
 
 export interface Pending {
   text: string;
@@ -26,7 +26,7 @@ export function pendingAfter(now: Pending, event: ChatEvent): Pending {
     case "thinking":
       return { ...now, status: THINKING };
     case "tool":
-      return { ...now, status: describeToolCall(event.call), steps: [...now.steps, stepWorded(event.call, "done")] };
+      return { ...now, status: describeToolCall(event.call), steps: isListedAsAStep(event.call) ? [...now.steps, stepWorded(event.call, "done")] : now.steps };
     case "toolEnded":
       return { ...now, steps: rewordedStep(now.steps, event.call, event.outcome) };
   }

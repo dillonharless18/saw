@@ -251,6 +251,21 @@ const CHORUS_QUESTIONS: ToolCall = {
   },
 };
 
+const VERSE_ASKED = "Build the verse: drums, bass and chords.";
+const VERSE_SO_FAR = "Drums are in. Writing the bass now…";
+const verseChecklist = (id: string, drums: string, bass: string): ToolCall => ({
+  id,
+  name: "update_checklist",
+  input: {
+    title: "Building the verse",
+    steps: [
+      { step: "Drums", state: drums },
+      { step: "Bass", state: bass },
+      { step: "Chords", state: "not_started" },
+    ],
+  },
+});
+
 const SETTINGS_ASKED = "Make it eight bars, a bit slower, and call the synth Lead.";
 const SETTINGS_SAID = "Eight bars at 96 bpm, and the synth is Lead now.";
 const setProject = (id: string, input: object): ToolCall => ({
@@ -447,6 +462,11 @@ const SCENES: Record<string, () => Scene> = {
     sceneOf("question-card", song(KEYS), {
       scripts: [asks(CHORUS_QUESTIONS), says("Done.")],
       opening: { type: "ask", question: CHORUS_ASKED, shows: "How should the chorus lift?" },
+    }),
+  checklist: () =>
+    sceneOf("checklist", song(KEYS), {
+      scripts: [asks(verseChecklist("preview-plan", "working", "not_started")), asks(verseChecklist("preview-plan-2", "done", "working")), stalls(VERSE_SO_FAR)],
+      opening: { type: "ask", question: VERSE_ASKED, shows: VERSE_SO_FAR },
     }),
 };
 

@@ -6,6 +6,7 @@ import type { AcceptedCard, ClosedCard, Entry, SettingsChange } from "./entries"
 import { LyricsCards, type LyricsEditing } from "./LyricsCardView";
 import { ProposalCard, type ProposalAnswers } from "./ProposalCard";
 import { QuestionCards } from "./QuestionCardView";
+import { ChecklistView } from "./ChecklistView";
 import { SaidText, SentParts } from "./QuoteParts";
 import { LookedAtWindow, SentPictures } from "./PictureParts";
 
@@ -32,6 +33,7 @@ export function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onB
     <div data-entry className={`chat-entry from-${entry.from}`}>
       <SentPictures pictures={entry.pictures} />
       {entry.parts ? <SentParts parts={entry.parts} /> : <SaidText from={entry.from} text={entry.text} />}
+      <ChecklistView checklist={entry.checklist} />
       {proposal && (
         <ProposalCard
           kinds={kinds}

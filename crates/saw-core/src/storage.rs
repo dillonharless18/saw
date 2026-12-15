@@ -1994,11 +1994,13 @@ pub struct ChatEntry {
     pub lyrics: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<ChatPicture>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checklist: Option<PastChecklist>,
 }
 
 impl ChatEntry {
     pub fn said(from: Speaker, text: &str) -> Self {
-        Self { from, text: text.to_string(), proposal: None, settings: Vec::new(), steps: Vec::new(), app: None, lyrics: Vec::new(), pictures: Vec::new() }
+        Self { from, text: text.to_string(), proposal: None, settings: Vec::new(), steps: Vec::new(), app: None, lyrics: Vec::new(), pictures: Vec::new(), checklist: None }
     }
 }
 
@@ -2007,6 +2009,26 @@ impl ChatEntry {
 pub struct ChatPicture {
     pub media_type: String,
     pub data: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PastChecklist {
+    pub title: String,
+    pub steps: Vec<PastChecklistStep>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PastChecklistStep {
+    pub step: String,
+    pub state: StepState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StepState {
+    NotStarted,
+    Working,
+    Done,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2097,6 +2119,8 @@ struct ChatEntryFile {
     lyrics: EntryLyricsFile,
     #[serde(default)]
     pictures: Vec<ChatPicture>,
+    #[serde(default)]
+    checklist: Option<PastChecklist>,
 }
 
 fn lyrics_lifted_from_entries(entries: Vec<ChatEntryFile>, mut lyrics: Vec<LyricsCard>, made: u64) -> (Vec<ChatEntry>, Vec<LyricsCard>) {
@@ -2116,7 +2140,7 @@ fn lyrics_lifted_from_entries(entries: Vec<ChatEntryFile>, mut lyrics: Vec<Lyric
                     })
                     .collect(),
             };
-            ChatEntry { from: file.from, text: file.text, proposal: file.proposal, settings: file.settings, steps: file.steps, app: file.app, lyrics: ids, pictures: file.pictures }
+            ChatEntry { from: file.from, text: file.text, proposal: file.proposal, settings: file.settings, steps: file.steps, app: file.app, lyrics: ids, pictures: file.pictures, checklist: file.checklist }
         })
         .collect();
     (entries, lyrics)
@@ -2247,7 +2271,8 @@ fn items_in(entries: &[ChatEntry]) -> usize {
     let cards_and_changes: usize = entries.iter().flat_map(|e| &e.settings).map(|card| 1 + card.changes.len()).sum();
     let rows_and_kinds: usize = entries.iter().flat_map(|e| &e.proposal).map(rows_and_kinds_in).sum();
     let steps: usize = entries.iter().map(|e| e.steps.len()).sum();
-    entries.len() + cards_and_changes + rows_and_kinds + steps
+    let checklists_and_their_steps: usize = entries.iter().flat_map(|e| &e.checklist).map(|checklist| 1 + checklist.steps.len()).sum();
+    entries.len() + cards_and_changes + rows_and_kinds + steps + checklists_and_their_steps
 }
 
 fn rows_and_kinds_in(proposal: &PastProposal) -> usize {

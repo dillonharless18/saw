@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ToolCall } from "../model/provider";
-import { describeToolCall, stepWorded } from "./toolActivity";
+import { describeToolCall, isListedAsAStep, stepWorded } from "./toolActivity";
 
 const call = (name: string, input: unknown): ToolCall => ({ id: "t1", name, input });
 
@@ -27,6 +27,12 @@ describe("what the panel says Claude is doing while a tool runs", () => {
     expect(describeToolCall(call("ask_user", { questions: [{}] }))).toBe("Asking you a question…");
     expect(stepWorded(call("ask_user", { questions: [{}, {}] }), "done")).toBe("Asked you 2 questions");
     expect(stepWorded(call("ask_user", { questions: "none" }), "refused")).toBe("Couldn't ask you a question");
+  });
+
+  it("says Claude is updating its checklist, and keeps that out of the step list, since the checklist shows it", () => {
+    expect(describeToolCall(call("update_checklist", { title: "Verse", steps: [] }))).toBe("Updating the checklist…");
+    expect(isListedAsAStep(call("update_checklist", {}))).toBe(false);
+    expect(isListedAsAStep(call("ask_user", {}))).toBe(true);
   });
 
   it("names one bar as one bar", () => {

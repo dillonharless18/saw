@@ -10,6 +10,7 @@ import { THEMES } from "../settings/theme";
 import { TOOLBAR_ITEMS } from "../toolbar/toolbarItems";
 import SOUND_SETTING_WORDS from "../../crates/saw-core/src/sound_setting_words.json";
 import type { Tool } from "./chat";
+import { checklistAsked, checklistTold, MOST_CHECKLIST_STEPS, STEP_STATES, type Checklist } from "./checklist";
 import type { Picture } from "./provider";
 import { lyricsListed, lyricsMadeCurrent, lyricsVersionRead } from "./lyrics";
 import { preferenceAsked, MOST_PREFERENCE_CHARACTERS } from "./preferences";
@@ -1470,6 +1471,50 @@ export function askUserTool(askTheUser: AskTheUser): Tool {
   };
 }
 
+export function updateChecklistTool(onChecklist: (checklist: Checklist) => void): Tool {
+  return {
+    spec: {
+      name: "update_checklist",
+      strict: false,
+      description:
+        "Show the user your plan for a request with three or more steps, as a checklist in the chat: a short title and " +
+        "its steps, each not started, working on now, or done. Each call replaces the checklist whole, so call it first " +
+        "with every step, then again as each step starts and ends, and it ticks off in place; you may add, reword or " +
+        "drop steps. Never for a quick, single change or a question. It changes nothing in the project.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          title: { type: "string", description: 'A few words for the whole request, for example "Building the verse".' },
+          steps: {
+            type: "array",
+            description: `1 to ${MOST_CHECKLIST_STEPS} steps, in the order you'll do them.`,
+            items: {
+              type: "object",
+              properties: {
+                step: { type: "string", description: 'A few words for the step, for example "Drums".' },
+                state: {
+                  type: "string",
+                  enum: [...STEP_STATES],
+                  description: "not_started, working (the one step you are on now; at most one) or done.",
+                },
+              },
+              required: ["step", "state"],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ["title", "steps"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      const checklist = requested(checklistAsked(input));
+      onChecklist(checklist);
+      return checklistTold(checklist);
+    },
+  };
+}
+
 export const WINDOW_SEEN =
   "SAW's main window as the user sees it now, scaled to fit what you read. Other apps, the desktop and plugins' own windows are not in it.";
 
@@ -1561,10 +1606,11 @@ export interface ToolWiring {
   lyricsKept: () => readonly LyricsCard[];
   onMakeLyricsCurrent: (card: number, lyrics: Lyrics) => void;
   askTheUser: AskTheUser;
+  onChecklist: (checklist: Checklist) => void;
   lookAtWindow: () => Promise<Picture>;
 }
 
-export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "look_at_window" | "remember";
+export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember";
 
 export function claudeTools({
   bridge,
@@ -1585,6 +1631,7 @@ export function claudeTools({
   lyricsKept,
   onMakeLyricsCurrent,
   askTheUser,
+  onChecklist,
   lookAtWindow,
 }: ToolWiring): Tool[] {
   return [
@@ -1604,6 +1651,7 @@ export function claudeTools({
     proposeLyricsTool(onLyrics),
     lyricsListTool(lyricsKept, onMakeLyricsCurrent),
     askUserTool(askTheUser),
+    updateChecklistTool(onChecklist),
     lookAtWindowTool(lookAtWindow),
     setAsideProposalsTool(bridge, onBroughtBack),
   ];

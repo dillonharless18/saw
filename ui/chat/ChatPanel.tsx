@@ -26,6 +26,7 @@ import { wordsOf, wordsSummary } from "../model/lyrics";
 import type { Checked } from "../model/toolRequests";
 import { ask, createInbox, userMessageOf, whenStopped, type ChatEvent, type Inbox } from "../model/chat";
 import type { ModelMessage, ModelProvider, Picture, UserMessage } from "../model/provider";
+import type { Checklist } from "../model/checklist";
 import { claudeTools, rememberTool } from "../model/tools";
 import {
   acceptedCardOf,
@@ -67,6 +68,7 @@ import { NOTHING_YET, pendingAfter, type Pending } from "./liveReply";
 import { nothing, ProposalCard, type ProposalAnswers } from "./ProposalCard";
 import { SettingsCard } from "./SettingsCard";
 import { QuestionCards } from "./QuestionCardView";
+import { ChecklistView } from "./ChecklistView";
 import { useQuestionCards } from "./useQuestionCards";
 import { CurrentEntry, StillOpen } from "./CurrentEntry";
 import { forModel, hasSomethingToSend, NOTHING_QUOTED, partsShown, sentParts, shownText, withoutPart, withQuote, type MessagePart } from "./quotes";
@@ -249,6 +251,7 @@ export function ChatPanel({
     lyricsThisAnswer.current = [];
     lookedThisAnswer.current = [];
     rememberedThisAnswer.current = [];
+    checklistThisAnswer.current = null;
     questionCards.leave([]);
     setConfirmingClear(false);
     setQuoted(NOTHING_QUOTED);
@@ -272,6 +275,7 @@ export function ChatPanel({
   const lyricsThisAnswer = useRef<number[]>([]);
   const lookedThisAnswer = useRef<Picture[]>([]);
   const rememberedThisAnswer = useRef<number[]>([]);
+  const checklistThisAnswer = useRef<Checklist | null>(null);
   const lyricsCards = useLyricsCards(lyrics, changeLyrics, bridge);
   const carded = useRef(new Set<number>());
   const selectedAsked = useRef<Selected>(NOTHING_SELECTED);
@@ -315,6 +319,7 @@ export function ChatPanel({
       lyricsKept: lyricsCards.cards,
       onMakeLyricsCurrent: lyricsCards.makeCurrent,
       askTheUser: questionCards.ask,
+      onChecklist: (checklist) => (checklistThisAnswer.current = checklist),
       lookAtWindow: async () => {
         const picture = await windowLooked(await bridge.lookAtWindow(), readPicture, [...picturesSent.current, ...picturesNow.current]);
         picturesSent.current = [...picturesSent.current, picture];
@@ -373,6 +378,7 @@ export function ChatPanel({
       questions: questionCards.unclaimed(),
       lookedAt: lookedThisAnswer.current,
       remembered: rememberedThisAnswer.current,
+      checklist: checklistThisAnswer.current,
     };
     const { cards, left } = claimCards(from, unclaimed, carded.current);
     writtenThisAnswer.current = left.written;
@@ -380,6 +386,7 @@ export function ChatPanel({
     lyricsThisAnswer.current = left.lyrics;
     lookedThisAnswer.current = left.lookedAt;
     rememberedThisAnswer.current = left.remembered;
+    checklistThisAnswer.current = left.checklist;
     questionCards.leave(left.questions);
     if (cards.proposal) carded.current.add(cards.proposal.id);
     setEntries((all) => [...all, { id, from, text, ...cards, offersCarryOn, steps, parts, pictures }]);
@@ -508,6 +515,7 @@ export function ChatPanel({
     lyricsThisAnswer.current = [];
     lookedThisAnswer.current = [];
     rememberedThisAnswer.current = [];
+    checklistThisAnswer.current = null;
     questionCards.leave([]);
     selectedAsked.current = selected;
     if (!alreadyShown) showAsked(question, pictures);
@@ -627,6 +635,7 @@ export function ChatPanel({
         {proposal && !pending && hasNoCard(proposal, entries) && <StillOpen kinds={kindsOfChange} proposal={proposal} answers={answers} inRoll={proposalInRoll} />}
         {pending && (
           <LiveReply text={pending.text}>
+            <ChecklistView checklist={checklistThisAnswer.current} />
             {proposal && writtenButNotCarded(proposal, writtenThisAnswer.current, carded.current) && (
               <ProposalCard kinds={kindsOfChange} open={proposal} accepted={undefined} stillWriting inRoll={proposalInRoll} {...answers} />
             )}

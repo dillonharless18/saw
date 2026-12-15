@@ -496,6 +496,7 @@ pub struct Track {
     pub shown_on_others: bool,
     pub shows_others: bool,
     pub folded: bool,
+    pub colour: TrackColour,
     pub glide_time: GlideTime,
     pub instrument: Option<PluginRef>,
     pub automation: TrackAutomation,
@@ -503,7 +504,7 @@ pub struct Track {
 }
 
 impl Track {
-    pub(crate) fn new(id: TrackId, name: &str, kind: TrackKind) -> Track {
+    pub(crate) fn new(id: TrackId, name: &str, kind: TrackKind, colour: TrackColour) -> Track {
         Track {
             id,
             name: name.to_string(),
@@ -514,6 +515,7 @@ impl Track {
             shown_on_others: true,
             shows_others: true,
             folded: false,
+            colour,
             glide_time: GlideTime::AT_REST,
             instrument: None,
             automation: TrackAutomation::default(),
@@ -740,8 +742,12 @@ impl Project {
 
     pub fn add_track_of_kind(&mut self, name: &str, kind: TrackKind) -> TrackId {
         let id = TrackId(self.fresh_id());
-        self.tracks.push(Track::new(id, name, kind));
+        self.tracks.push(Track::new(id, name, kind, self.next_track_colour()));
         id
+    }
+
+    fn next_track_colour(&self) -> TrackColour {
+        self.tracks.last().map_or(TrackColour::FIRST, |last| last.colour.after())
     }
 
     pub(crate) fn track_with(&self, id: TrackId) -> Option<&Track> {
@@ -1051,6 +1057,7 @@ mod reverb_settings;
 mod sound;
 mod sound_settings;
 mod sound_settings_asked;
+mod track_colour;
 mod notation;
 mod outside_agent;
 mod outside_work;
@@ -1116,6 +1123,7 @@ pub use beatboxed::{BeatboxedPass, LandedBeatbox, PlacedHit, beatboxed_pass};
 pub use hummed::{PlacedSungNote, heard_note, hummed_pass};
 pub use midi_file::midi_file;
 pub use missing_audio::{MissingAudio, missing_audio_in_export_notice, missing_audio_notice};
+pub use track_colour::TrackColour;
 pub use mix::{level_of_the_fader, level_of_the_master, VOLUME_RANGE, MASTER_AT_REST, MASTER_RANGE, REST_VOLUME, TrackSetting};
 pub use named_notes::{MAX_NAMED_NOTE_LINES, NamedNotesError};
 pub use sound::{AUDIO_WORD, PADS, Pad, SOUNDS, Sound, TrackKind};

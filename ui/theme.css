@@ -52,6 +52,14 @@
   --sound-7: #b8e04a;
   --sound-8: #ff7eb6;
   --sound-9: #d2aa7d;
+  --track-blue: #5b9dff;
+  --track-orange: #ff9f43;
+  --track-green: #5fd38a;
+  --track-yellow: #ffd23f;
+  --track-purple: #b38cff;
+  --track-teal: #3fd0c9;
+  --track-red: #ff6b6b;
+  --track-pink: #ff7eb6;
   --kit-skin: #d9dbe2;
   --kit-shell: #3a3e48;
   --kit-brass: #b99446;
@@ -113,6 +121,14 @@
   --sound-7: #5d8500;
   --sound-8: #c8317d;
   --sound-9: #8f6235;
+  --track-blue: #2563eb;
+  --track-orange: #c45f00;
+  --track-green: #1d8a4a;
+  --track-yellow: #9a7400;
+  --track-purple: #7346e8;
+  --track-teal: #0b8a84;
+  --track-red: #d12f2f;
+  --track-pink: #c8317d;
   --kit-skin: #ffffff;
   --kit-shell: #9da1ab;
   --kit-brass: #c9a24f;
@@ -1574,6 +1590,7 @@ button.track-plugin-name {
   align-items: center;
   padding: 12px 8px 12px 0;
   border-bottom: 2px solid var(--divider);
+  box-shadow: inset 3px 0 0 var(--track-colour);
 }
 
 .track-row > * {
@@ -1708,6 +1725,8 @@ button.track-plugin-name {
 
 .song-map-name {
   overflow: hidden;
+  padding-left: 4px;
+  border-left: 3px solid var(--track-colour);
   color: var(--text-muted);
   font-size: 10px;
   line-height: 1;
@@ -1750,9 +1769,9 @@ button.track-plugin-name {
   min-width: 2px;
   padding: 0;
   border: 1px solid;
-  border-color: var(--note);
+  border-color: var(--track-colour);
   border-radius: 2px;
-  background: color-mix(in srgb, var(--note) 28%, transparent);
+  background: color-mix(in srgb, var(--track-colour) 28%, transparent);
   cursor: pointer;
 }
 
@@ -2183,9 +2202,9 @@ button.track-plugin-name {
   top: 3px;
   bottom: 3px;
   box-sizing: border-box;
-  border: 1px solid var(--note);
+  border: 1px solid var(--track-colour);
   border-radius: 4px;
-  background: color-mix(in srgb, var(--note) 28%, transparent);
+  background: color-mix(in srgb, var(--track-colour) 28%, transparent);
   padding: 0 4px;
   overflow: hidden;
   color: var(--text);
@@ -2342,6 +2361,31 @@ button.track-plugin-name {
 
 .track-menu-check.is-overruled {
   color: var(--text-muted);
+}
+
+.track-menu [role="menuitemradio"] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 4px;
+}
+
+.track-menu-colour::before {
+  content: "";
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--track-colour);
+}
+
+.track-menu-colour[aria-checked="true"] {
+  font-weight: 600;
+}
+
+.track-menu-colour[aria-checked="true"]::before {
+  outline: 1px solid var(--text);
+  outline-offset: 1px;
 }
 
 .track-menu-separator {
@@ -2939,7 +2983,7 @@ button.chat-picture {
 .mix-strip-colour {
   flex: none;
   height: 3px;
-  background: var(--border);
+  background: var(--track-colour, var(--border));
 }
 
 .mix-strip.is-bus .mix-strip-colour {

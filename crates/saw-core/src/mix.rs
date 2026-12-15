@@ -192,7 +192,7 @@ mod tests {
 
     #[test]
     fn the_model_is_told_the_faders_position_as_a_whole_percentage_with_rest_at_100() {
-        let at = |volume| Track { strip: Strip { volume, ..Strip::AT_REST }, ..Track::new(TrackId(1), "Synth", TrackKind::Instrument(Sound::Synth)) }.volume_percent();
+        let at = |volume| Track { strip: Strip { volume, ..Strip::AT_REST }, ..Track::new(TrackId(1), "Synth", TrackKind::Instrument(Sound::Synth), crate::TrackColour::FIRST) }.volume_percent();
 
         assert_eq!(at(REST_VOLUME), 100);
         assert_eq!(at(0.5), 50);
@@ -211,7 +211,7 @@ mod tests {
 
     #[test]
     fn a_track_is_silent_when_muted_or_when_another_is_soloed_and_neither_it_nor_its_bus_is() {
-        let track = |muted, soloed| Track { strip: Strip { muted, soloed, ..Strip::AT_REST }, ..Track::new(TrackId(1), "Synth", TrackKind::Instrument(Sound::Synth)) };
+        let track = |muted, soloed| Track { strip: Strip { muted, soloed, ..Strip::AT_REST }, ..Track::new(TrackId(1), "Synth", TrackKind::Instrument(Sound::Synth), crate::TrackColour::FIRST) };
 
         assert!(!is_silent(&track(false, false), false, false));
         assert!(is_silent(&track(true, false), false, false));

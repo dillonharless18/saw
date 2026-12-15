@@ -1,4 +1,4 @@
-use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SOUNDS, Session, Sound, TimeSignature, TimelineNote, ToolbarItem, Track, TrackHeads, TrackId, TrackSetting, Variation, Which, WhySetAside};
+use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SOUNDS, Session, Sound, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackSetting, Variation, Which, WhySetAside};
 use serde::{Deserialize, Serialize};
 
 use crate::{ReverbPartDto, sound_called, sound_settings_page, waveforms};
@@ -308,6 +308,7 @@ pub(crate) struct TrackView {
     pub(crate) shown_on_others: bool,
     pub(crate) shows_others: bool,
     pub(crate) folded: bool,
+    pub(crate) colour: TrackColour,
     pub(crate) plugin: Option<String>,
     pub(crate) plugin_sound: Option<String>,
     pub(crate) effects: Vec<String>,
@@ -407,6 +408,7 @@ impl TrackView {
             shown_on_others: track.shown_on_others,
             shows_others: track.shows_others,
             folded: track.folded,
+            colour: track.colour,
             plugin: track.instrument.as_ref().map(|plugin| plugin.id.clone()),
             plugin_sound: track.instrument.as_ref().and_then(saw_core::PluginRef::sound_name),
             effects: track.strip.effects.iter().map(|effect| effect.id.clone()).collect(),
@@ -717,6 +719,10 @@ pub(crate) enum CommandDto {
         track_id: u32,
         name: String,
     },
+    SetTrackColour {
+        track_id: u32,
+        colour: TrackColour,
+    },
     RemoveTrack {
         track_id: u32,
     },
@@ -998,6 +1004,7 @@ impl TryFrom<CommandDto> for Command {
                 track: TrackId(track_id),
                 name,
             },
+            CommandDto::SetTrackColour { track_id, colour } => Command::SetTrackColour { track: TrackId(track_id), colour },
             CommandDto::RemoveTrack { track_id } => Command::RemoveTrack {
                 track: TrackId(track_id),
             },

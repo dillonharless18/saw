@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::ops::Range;
 
-use crate::{
+use crate::{TrackColour, 
     AudioOnto, Bus, BusId, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, Lyric, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Output, PluginRef, Project, Sound, TimeSignature, Track, TrackId, TrackKind,
     SplitParts, SoundSettings, clip_name, clip_spans, in_order, track_name,
 };
@@ -79,6 +79,10 @@ pub enum Command {
     RenameTrack {
         track: TrackId,
         name: String,
+    },
+    SetTrackColour {
+        track: TrackId,
+        colour: TrackColour,
     },
     SetTrackSound {
         track: TrackId,
@@ -276,6 +280,7 @@ impl Command {
             | Command::RestoreExtent { .. }
             | Command::SetKey { .. }
             | Command::RenameTrack { .. }
+            | Command::SetTrackColour { .. }
             | Command::RenameClip { .. }
             | Command::RestoreClipName { .. }
             | Command::SetTrackSound { .. }
@@ -1230,6 +1235,7 @@ impl Project {
             Command::AddTrack { name, kind } => self.add_track_of(name, kind),
             Command::DuplicateTrack { track, name } => self.duplicate_track(track, name),
             Command::RenameTrack { track, name } => self.rename_track(track, name),
+            Command::SetTrackColour { track, colour } => self.replace_track_colour(track, colour),
             Command::SetTrackSound { track, sound } => self.set_track_sound(track, sound),
             Command::RestoreTrackSound { track, sound, settings_tweaked } => self.restore_track_sound(track, sound, settings_tweaked),
             Command::SetSoundSettings { track, settings } => self.set_sound_settings(track, settings),
@@ -1394,6 +1400,12 @@ impl Project {
         let wanted = self.usable_track_name(&name, Some(track))?;
         let was = std::mem::replace(&mut self.tracks[index].name, wanted);
         Ok((Vec::new(), Command::RenameTrack { track, name: was }))
+    }
+
+    fn replace_track_colour(&mut self, track: TrackId, colour: TrackColour) -> Result<Applied, CommandError> {
+        let index = self.track_index(track)?;
+        let was = std::mem::replace(&mut self.tracks[index].colour, colour);
+        Ok((Vec::new(), Command::SetTrackColour { track, colour: was }))
     }
 
     fn usable_track_name(&self, name: &str, renaming: Option<TrackId>) -> Result<String, CommandError> {
@@ -2462,6 +2474,7 @@ impl Project {
             Command::RenameTrack { track, name } => {
                 self.track_with(*track).is_some_and(|t| t.name == track_name(name.trim()))
             }
+            Command::SetTrackColour { track, colour } => self.track_with(*track).is_some_and(|t| t.colour == *colour),
             Command::SetTrackSound { track, sound } => self.track_with(*track).is_some_and(|t| t.sound() == Some(*sound)),
             Command::MoveTrack { track, place } => self.track_index(*track) == Ok(*place),
             Command::RestoreTrackSound { track, sound, settings_tweaked } => {

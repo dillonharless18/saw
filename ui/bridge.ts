@@ -4,6 +4,7 @@ import type { Checklist } from "./model/checklist";
 import type { Picture } from "./model/provider";
 import type { ClickSound } from "./settings/click";
 import type { TrackHeadPart, TrackHeads } from "./trackHeads";
+import type { TrackColour } from "./trackColours";
 import type { TrackMenuChoice, TrackMenuLook } from "./trackMenuBar";
 import type { Theme } from "./settings/theme";
 import type { ToolbarHidden } from "./toolbar/toolbarItems";
@@ -193,6 +194,7 @@ export interface TrackView {
   shownOnOthers: boolean;
   showsOthers: boolean;
   folded: boolean;
+  colour: TrackColour;
   plugin: string | null;
   pluginSound: string | null;
   effects: string[];
@@ -664,6 +666,7 @@ export type EditCommand =
   | { type: "setCycling"; on: boolean }
   | { type: "setKey"; key: KeyChoice | null }
   | { type: "renameTrack"; trackId: TrackId; name: string }
+  | { type: "setTrackColour"; trackId: TrackId; colour: TrackColour }
   | { type: "setTrackSound"; trackId: TrackId; sound: Sound }
   | { type: "setTrackPlugin"; trackId: TrackId; pluginId: string | null }
   | { type: "addTrackEffect"; trackId: TrackId; pluginId: string }

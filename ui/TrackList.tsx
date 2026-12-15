@@ -22,6 +22,7 @@ import { EditSound, SoundByName } from "./TrackSoundButtons";
 import { RESCAN_PLUGINS, choiceOf, editsSoundSettings, isAnotherChoice, showsChange, soundLineOf, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
 import { anyWayFrom, usePointerDrag } from "./pianoRoll/pointerDrag";
 import { MENU_KEYS, TrackMenu, useMenuOpener } from "./TrackMenu";
+import { trackColourStyle, type TrackColour } from "./trackColours";
 import { soundsToAdd } from "./trackMenuBar";
 import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, onOthersTitle, othersHereTitle } from "./notesBehindWords";
 import { MuteAndSolo, PanControl, SendControl, Switch, TrackMix, flipsOnASpaceTap, type MixControlProps } from "./trackMixControls";
@@ -45,6 +46,7 @@ export interface TrackListProps {
   onAdd(sound: Sound): void;
   onRename(trackId: number, name: string): Promise<boolean>;
   onDuplicate(trackId: number): void;
+  onColour(trackId: number, colour: TrackColour): void;
   onMove(trackId: number, place: number): Promise<unknown>;
   onSound(track: TrackView, choice: SoundChoice): void;
   onOpenPlugin(trackId: number): void;
@@ -379,6 +381,7 @@ interface TrackRowProps
   allShown: boolean;
   onShow(trackId: number): void;
   onDuplicate(trackId: number): void;
+  onColour(trackId: number, colour: TrackColour): void;
   onDelete(trackId: number): void;
 }
 
@@ -399,6 +402,7 @@ function TrackRow({
   playheadTick,
   onShow,
   onDuplicate,
+  onColour,
   onDelete,
   onStartRename,
   onTrackSetting,
@@ -413,7 +417,7 @@ function TrackRow({
   const { folded } = track;
   const menu = useMenuOpener(isRenaming, "button.track");
   return (
-    <li className={rowClass(folded, isMoving, dropLine)} onContextMenu={menu.openAtPointer} onKeyDown={menu.openFromKeys}>
+    <li className={rowClass(folded, isMoving, dropLine)} style={trackColourStyle(track.colour)} onContextMenu={menu.openAtPointer} onKeyDown={menu.openFromKeys}>
       <FoldArrow track={track} onFold={() => onTrackSetting(track.id, { type: "folded", on: !folded })} />
       <TrackNameLine
         track={track}
@@ -442,6 +446,7 @@ function TrackRow({
           onDuplicate={() => onDuplicate(track.id)}
           onDelete={() => onDelete(track.id)}
           onTrackSetting={(setting) => void onTrackSetting(track.id, setting)}
+          onColour={(colour) => onColour(track.id, colour)}
           onClose={menu.close}
         />
       )}
@@ -506,6 +511,7 @@ export function TrackList({
   onAdd,
   onRename,
   onDuplicate,
+  onColour,
   onMove,
   onSound,
   onOpenPlugin,
@@ -561,6 +567,7 @@ export function TrackList({
             onShow={onShow}
             onRename={onRename}
             onDuplicate={onDuplicate}
+            onColour={onColour}
             onSound={onSound}
             onOpenPlugin={onOpenPlugin}
             onOpenSound={onOpenSound}

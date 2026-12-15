@@ -114,6 +114,7 @@ mod track_pan;
 mod track_effects;
 mod track_plugin;
 mod track_send;
+mod track_colours;
 mod tracks;
 mod transform;
 mod transform_pitches;

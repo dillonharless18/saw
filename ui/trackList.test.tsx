@@ -6,6 +6,7 @@ import { clipOverBars, emptyProject, MASTER_AT_REST, REST_VOLUME, REVERB_AT_REST
 import { AUDIO } from "./bridge";
 import { TrackList, type TrackListProps } from "./TrackList";
 import { TRACK_HEADS_ALL_SHOWN } from "./trackHeads";
+import { TRACK_COLOURS, colourWords } from "./trackColours";
 import { chooseFromTrackMenu, openTrackMenu, queryTrackHeadSwitch, queryTrackMenuItem, trackHeadSwitch, trackMenuItem } from "./testing/trackMenu";
 
 afterEach(cleanup);
@@ -20,6 +21,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     onAdd: vi.fn(),
     onRename: vi.fn(async () => true),
     onDuplicate: vi.fn(),
+    onColour: vi.fn(),
     onMove: vi.fn(async () => {}),
     onSound: vi.fn(),
     onGlide: vi.fn(),
@@ -792,6 +794,7 @@ describe("a track's menu", () => {
       "Delete",
       "Show this track’s notes on other tracks",
       "Show other tracks’ notes here",
+      ...TRACK_COLOURS.map(colourWords),
     ]);
     expect(document.activeElement).toBe(within(menu).getByRole("menuitem", { name: "Duplicate" }));
   });
@@ -880,7 +883,7 @@ describe("a track's menu", () => {
 
     expect(document.activeElement).toBe(within(menu).getByRole("menuitem", { name: "Duplicate" }));
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowDown" });
-    expect(document.activeElement).toBe(within(menu).getByRole("menuitem", { name: "Duplicate" }));
+    expect(document.activeElement).toBe(within(menu).getByRole("menuitemradio", { name: "Blue" }));
     window.removeEventListener("keydown", heard);
     expect(heard).not.toHaveBeenCalled();
   });

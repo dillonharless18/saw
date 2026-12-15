@@ -4,6 +4,7 @@ import { SILENT_UNTIL_ITS_FILE_IS_BACK, overviewBlocks, placedClipName, type Cli
 import type { TickRange } from "./pianoRoll/geometry";
 import { barOf, barsText } from "./pianoRoll/noteText";
 import { songShare, songSpan, type SongSpan } from "./songMapPlaces";
+import { trackColourStyle } from "./trackColours";
 
 export interface SongMapProps {
   tracks: readonly TrackView[];
@@ -43,7 +44,7 @@ interface LaneProps {
 
 function Lane({ track, isShowing, lengthTicks, ticksPerBar, selectedClip, onShowClip }: LaneProps) {
   return (
-    <li className={isShowing ? "song-map-row is-showing" : "song-map-row"} aria-current={isShowing || undefined}>
+    <li className={isShowing ? "song-map-row is-showing" : "song-map-row"} aria-current={isShowing || undefined} style={trackColourStyle(track.colour)}>
       <span className="song-map-name" title={track.name}>
         {track.name}
       </span>

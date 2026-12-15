@@ -3,6 +3,7 @@ import { useRef, useState, type ReactNode } from "react";
 import type { TrackSetting, TrackView } from "./bridge";
 import { movesBetweenItems, useClosedByEscapeOrAPressOutside, useFirstItemFocused } from "./menuFocus";
 import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, OVERRULED_NOTE, onOthersTitle, othersHereTitle, withOverruledNote } from "./notesBehindWords";
+import { TRACK_COLOURS, colourWords, trackColourStyle, type TrackColour } from "./trackColours";
 import { useKeptOnScreen, type MenuAt } from "./useKeptOnScreen";
 
 export interface TrackMenuProps {
@@ -13,6 +14,7 @@ export interface TrackMenuProps {
   onDuplicate(): void;
   onDelete(): void;
   onTrackSetting(setting: TrackSetting): void;
+  onColour(colour: TrackColour): void;
   onClose(): void;
 }
 
@@ -83,6 +85,37 @@ function BehindItems({ track, overruled, onTrackSetting }: BehindItemsProps) {
   );
 }
 
+const colourTitle = (name: string, colour: TrackColour) => `Draw ${name} in ${colour}: its head, strip, song map row and clips. ⌘Z takes it back.`;
+
+interface ColourItemsProps {
+  track: TrackView;
+  onColour(colour: TrackColour): void;
+}
+
+function ColourItems({ track, onColour }: ColourItemsProps) {
+  return (
+    <>
+      <div role="separator" className="track-menu-separator" />
+      <div role="group" aria-label="Colour" className="track-menu-colours">
+        {TRACK_COLOURS.map((colour) => (
+          <button
+            key={colour}
+            type="button"
+            role="menuitemradio"
+            aria-checked={track.colour === colour}
+            className="track-menu-colour"
+            title={colourTitle(track.name, colour)}
+            style={trackColourStyle(colour)}
+            onClick={() => onColour(colour)}
+          >
+            {colourWords(colour)}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
 const closesOnTab = (onClose: () => void) => (event: React.KeyboardEvent) => {
   if (event.key !== "Tab") return;
   event.preventDefault();
@@ -125,7 +158,7 @@ export function MenuPanel({ label, at, className, onClose, children }: MenuPanel
   );
 }
 
-export function TrackMenu({ track, at, several, overruled, onDuplicate, onDelete, onTrackSetting, onClose }: TrackMenuProps) {
+export function TrackMenu({ track, at, several, overruled, onDuplicate, onDelete, onTrackSetting, onColour, onClose }: TrackMenuProps) {
   const choose = (action: () => void) => {
     onClose();
     action();
@@ -140,6 +173,23 @@ export function TrackMenu({ track, at, several, overruled, onDuplicate, onDelete
         Delete
       </button>
       {several && <BehindItems track={track} overruled={overruled} onTrackSetting={(setting) => choose(() => onTrackSetting(setting))} />}
+      <ColourItems track={track} onColour={(colour) => choose(() => onColour(colour))} />
+    </MenuPanel>
+  );
+}
+
+export type TrackColourMenuProps = Pick<TrackMenuProps, "track" | "at" | "onColour" | "onClose">;
+
+export function TrackColourMenu({ track, at, onColour, onClose }: TrackColourMenuProps) {
+  return (
+    <MenuPanel label={track.name} at={at} className="clip-menu track-menu" onClose={onClose}>
+      <ColourItems
+        track={track}
+        onColour={(colour) => {
+          onClose();
+          onColour(colour);
+        }}
+      />
     </MenuPanel>
   );
 }

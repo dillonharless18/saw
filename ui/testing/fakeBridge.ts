@@ -101,6 +101,7 @@ import { fakeCoreRequest } from "./fakeToolChecks";
 import { CLICK_AS_BUILT, type ClickSound } from "../settings/click";
 import { TRACK_HEADS_ALL_SHOWN, type TrackHeadPart, type TrackHeads } from "../trackHeads";
 import type { TrackMenuChoice, TrackMenuLook } from "../trackMenuBar";
+import { TRACK_COLOURS } from "../trackColours";
 import { THEME_AS_BUILT, type Theme } from "../settings/theme";
 
 export const REST_VOLUME = 1;
@@ -194,6 +195,11 @@ function withSoundSettingsSet(project: ProjectView, command: EditCommand): Proje
   return { ...project, ...liveSettingOn(project, { type: "soundSettings", trackId: command.trackId, settings: command.settings }) };
 }
 
+function withTrackColourSet(project: ProjectView, command: EditCommand): ProjectView {
+  if (command.type !== "setTrackColour") return project;
+  return { ...project, tracks: project.tracks.map((shown) => (shown.id === command.trackId ? { ...shown, colour: command.colour } : shown)) };
+}
+
 function withTrackMoved(project: ProjectView, command: EditCommand): ProjectView {
   if (command.type !== "moveTrack") return project;
   return { ...project, tracks: withTrackAt(project.tracks, command.trackId, command.place) };
@@ -217,6 +223,7 @@ export function track(id: number, name: string, settings: Partial<TrackView> = {
     shownOnOthers: true,
     showsOthers: true,
     folded: false,
+    colour: TRACK_COLOURS[(id - 1) % TRACK_COLOURS.length],
     plugin: null,
     pluginSound: null,
     effects: [],
@@ -911,6 +918,7 @@ const ALWAYS_LEAVES_THE_NOTES_ALONE: Record<EditCommand["type"], boolean> = {
   setCycling: true,
   setKey: true,
   renameTrack: true,
+  setTrackColour: true,
   setTrackSound: true,
   setTrackPlugin: true,
   addTrackEffect: true,
@@ -1046,7 +1054,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     toggleCalls: 0,
     commands: [] as EditCommand[],
     respond: (command: EditCommand): EditResult => {
-      afterMixing = withTrackMoved(withSoundSettingsSet(afterMixing, command), command);
+      afterMixing = withTrackColourSet(withTrackMoved(withSoundSettingsSet(afterMixing, command), command), command);
       return { project: afterMixing, notes: [] };
     },
     projectCalls: 0,

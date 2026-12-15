@@ -7,6 +7,8 @@ import { LevelMeter, MasterMeter } from "./LevelMeter";
 import { MASTER_AT_REST, masterTitle, type MasterRowProps, type MasterShownProps } from "./MasterRow";
 import { ReverbSliders, type ReverbRowProps } from "./ReverbRow";
 import { StripLayout } from "./StripLayout";
+import { MENU_KEYS, TrackColourMenu, useMenuOpener } from "./TrackMenu";
+import { trackColourStyle, type TrackColour } from "./trackColours";
 import type { EffectActions } from "./TrackEffects";
 import { UprightFader } from "./UprightFader";
 import { clickGivingKeysBack } from "./givingKeysBack";
@@ -25,6 +27,7 @@ export interface MixViewProps {
   master: MasterRowProps;
   reverb: ReverbRowProps;
   onTrackSetting(trackId: number, setting: TrackSetting): Promise<void>;
+  onColour(trackId: number, colour: TrackColour): void;
   onWrite(trackId: number): void;
 }
 
@@ -97,13 +100,17 @@ function MasterStrip({ volume, setBy, heard, onVolume, onDragStart, onDragEnd }:
   );
 }
 
-function ChannelStrip({ track, heard, restVolume, playheadTick, plugins, effectActions, sliders, onTrackSetting, onWrite, carrying }: StripProps) {
+function ChannelStrip({ track, heard, restVolume, playheadTick, plugins, effectActions, sliders, onTrackSetting, onColour, onWrite, carrying }: StripProps) {
   const [over, setOver] = useState(false);
+  const menu = useMenuOpener(false, ".mix-strip-name");
   return (
     <div
       className={over ? "mix-strip is-drop-target" : "mix-strip"}
       role="group"
       aria-label={`${track.name} strip`}
+      style={trackColourStyle(track.colour)}
+      onContextMenu={menu.openAtPointer}
+      onKeyDown={menu.openFromKeys}
       onDragOver={takesTheDrop(carrying, setOver)}
       onDragLeave={() => setOver(false)}
       onDrop={(event) => {
@@ -124,12 +131,14 @@ function ChannelStrip({ track, heard, restVolume, playheadTick, plugins, effectA
             type="button"
             className="quiet mix-strip-name"
             title={`Show ${track.name} in the piano roll, in Write (⌘1).`}
+            aria-keyshortcuts={MENU_KEYS}
             onClick={clickGivingKeysBack(() => onWrite(track.id))}
           >
             {track.name}
           </button>
         }
       />
+      {menu.at && <TrackColourMenu track={track} at={menu.at} onColour={(colour) => onColour(track.id, colour)} onClose={menu.close} />}
     </div>
   );
 }

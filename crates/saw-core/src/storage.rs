@@ -24,14 +24,14 @@ use crate::reverb_settings::ReverbSettings;
 use crate::{
     Automated, AutomationPoint, Curve, CurveRefusal, Lyric, TrackAutomation, is_straight,
     AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
-    HARD_SIDE, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, Strip, Bus, BusId, MAX_BUSES, Output, REVERB_AT_REST, RecordInput, Grid, ToolbarItem, TrackHeads, ReverbPart, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackId, TrackKind, Wave,
+    HARD_SIDE, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, Strip, Bus, BusId, MAX_BUSES, Output, REVERB_AT_REST, RecordInput, Grid, ToolbarItem, TrackHeads, ReverbPart, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackColour, TrackId, TrackKind, Wave,
 };
 
 pub const PROJECT_FILE: &str = "project.json";
 pub const FOLDER_EXTENSION: &str = "saw";
 
 const PROJECT_FORMAT: &str = "saw-project";
-const PROJECT_VERSION: u64 = 11;
+const PROJECT_VERSION: u64 = 12;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StorageError {
@@ -157,6 +157,8 @@ struct TrackFile {
     shows_others: bool,
     #[serde(default, skip_serializing_if = "is_off")]
     folded: bool,
+    #[serde(default)]
+    colour: Option<TrackColour>,
     #[serde(default = "glide_ms_at_rest", skip_serializing_if = "glide_ms_is_at_rest")]
     glide_ms: u64,
     #[serde(default, skip_serializing_if = "is_centred")]
@@ -575,6 +577,7 @@ impl From<&Track> for TrackFile {
             shown_on_others: track.shown_on_others,
             shows_others: track.shows_others,
             folded: track.folded,
+            colour: Some(track.colour),
             glide_ms: track.glide_time.ms().into(),
             pan: track.strip.pan.towards_the_right(),
             reverb_send: track.strip.reverb_send.percent(),
@@ -1322,12 +1325,13 @@ fn into_tracks(tracks: Vec<TrackFile>, clips: &[(ClipId, Clip)], buses: &[Bus]) 
     let clips: HashMap<u32, &Clip> = clips.iter().map(|(id, clip)| (id.0, clip)).collect();
     let mut names = HashSet::with_capacity(tracks.len());
     let mut done: Vec<Track> = Vec::with_capacity(tracks.len());
-    for track in tracks {
+    for (place, track) in tracks.into_iter().enumerate() {
         let name = kept_apart_once_cut(&track.name, &names);
         let track = TrackFile { name, ..track };
         track.check_name_tells_it_apart(&names)?;
         let output = output_of(&track, buses)?;
-        let track = Track { output, ..track.into_track(&clips)? };
+        let colour = track.colour.unwrap_or(TrackColour::in_turn(place));
+        let track = Track { output, colour, ..track.into_track(&clips)? };
         names.insert(track.name.clone());
         done.push(track);
     }
@@ -1357,6 +1361,7 @@ impl TrackFile {
             shown_on_others: self.shown_on_others,
             shows_others: self.shows_others,
             folded: self.folded,
+            colour: TrackColour::FIRST,
             glide_time,
             instrument,
             automation,

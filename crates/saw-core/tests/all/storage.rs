@@ -8,10 +8,10 @@ use common::{
     saved_track, summary, track_in,
 };
 use saw_core::storage::{self, StorageError};
-use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, Lyric, MASTER_AT_REST, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Pan, Project, REVERB_AT_REST, ReverbPart, ReverbSend, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
+use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, Lyric, MASTER_AT_REST, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Pan, Project, REVERB_AT_REST, ReverbPart, ReverbSend, Session, Sound, TimeSignature, TrackColour, TrackId, TrackKind, TrackSetting};
 use serde_json::{Value, json};
 
-const NEWEST_PROJECT_VERSION: u64 = 11;
+const NEWEST_PROJECT_VERSION: u64 = 12;
 
 fn busy_project() -> Project {
     let mut p = Project::empty_with_track_named("Synth", TimeSignature::new(6, 8));
@@ -251,14 +251,14 @@ fn project_from_before_the_mixer() -> Project {
 
 #[test]
 fn a_version_3_file_from_before_the_mixer_opens_under_the_newest_version_unchanged() {
-    let opened = opened_saving_again_changed_only_in_its_version(include_str!("../fixtures/project-version-3.json"), 3);
+    let opened = opened_saving_again_changed_only_in_its_version_and_colours(include_str!("../fixtures/project-version-3.json"), 3);
 
     assert_eq!(opened, project_from_before_the_mixer());
 }
 
 #[test]
 fn a_version_4_file_from_before_plugins_opens_with_no_instrument_and_no_effects_on_any_track() {
-    let opened = opened_saving_again_changed_only_in_its_version(include_str!("../fixtures/project-version-4.json"), 4);
+    let opened = opened_saving_again_changed_only_in_its_version_and_colours(include_str!("../fixtures/project-version-4.json"), 4);
 
     assert_eq!(opened, project_with_every_field_set());
     for track in opened.tracks() {
@@ -269,14 +269,14 @@ fn a_version_4_file_from_before_plugins_opens_with_no_instrument_and_no_effects_
 
 #[test]
 fn a_version_5_file_from_before_automation_opens_under_the_newest_version_unchanged() {
-    let opened = opened_saving_again_changed_only_in_its_version(include_str!("../fixtures/project-version-5.json"), 5);
+    let opened = opened_saving_again_changed_only_in_its_version_and_colours(include_str!("../fixtures/project-version-5.json"), 5);
 
     assert_eq!(opened, project_with_every_field_set());
 }
 
 #[test]
 fn a_version_6_file_from_before_sound_settings_opens_under_the_newest_version_unchanged_with_every_track_at_its_sounds_defaults() {
-    let opened = opened_saving_again_changed_only_in_its_version(include_str!("../fixtures/project-version-6.json"), 6);
+    let opened = opened_saving_again_changed_only_in_its_version_and_colours(include_str!("../fixtures/project-version-6.json"), 6);
 
     assert_eq!(opened, project_with_every_field_set());
     for track in opened.tracks() {
@@ -286,7 +286,7 @@ fn a_version_6_file_from_before_sound_settings_opens_under_the_newest_version_un
 
 #[test]
 fn a_version_7_file_from_before_folding_opens_under_the_newest_version_unchanged_with_every_track_open() {
-    let opened = opened_saving_again_changed_only_in_its_version(include_str!("../fixtures/project-version-7.json"), 7);
+    let opened = opened_saving_again_changed_only_in_its_version_and_colours(include_str!("../fixtures/project-version-7.json"), 7);
 
     assert_eq!(opened, project_with_every_field_set());
     assert!(opened.tracks().iter().all(|track| !track.folded));
@@ -294,14 +294,14 @@ fn a_version_7_file_from_before_folding_opens_under_the_newest_version_unchanged
 
 #[test]
 fn a_version_8_file_from_before_audio_trims_in_frames_opens_under_the_newest_version_unchanged() {
-    let opened = opened_saving_again_changed_only_in_its_version(include_str!("../fixtures/project-version-8.json"), 8);
+    let opened = opened_saving_again_changed_only_in_its_version_and_colours(include_str!("../fixtures/project-version-8.json"), 8);
 
     assert_eq!(opened, project_with_every_field_set());
 }
 
 #[test]
 fn a_version_9_file_from_before_lyrics_opens_under_the_newest_version_unchanged_with_no_note_sung() {
-    let opened = opened_saving_again_changed_only_in_its_version(include_str!("../fixtures/project-version-9.json"), 9);
+    let opened = opened_saving_again_changed_only_in_its_version_and_colours(include_str!("../fixtures/project-version-9.json"), 9);
 
     assert_eq!(opened, project_with_every_field_set());
     assert!(opened.timeline_notes().iter().all(|note| note.lyric.is_none()));
@@ -309,16 +309,30 @@ fn a_version_9_file_from_before_lyrics_opens_under_the_newest_version_unchanged_
 
 #[test]
 fn a_version_10_file_from_before_buses_opens_under_the_newest_version_unchanged() {
-    let opened = opened_saving_again_changed_only_in_its_version(include_str!("../fixtures/project-version-10.json"), 10);
+    let opened = opened_saving_again_changed_only_in_its_version_and_colours(include_str!("../fixtures/project-version-10.json"), 10);
 
     assert_eq!(opened, project_with_every_field_set());
 }
 
-fn opened_saving_again_changed_only_in_its_version(fixture: &str, version: u64) -> Project {
+#[test]
+fn a_version_11_file_from_before_colours_opens_under_the_newest_version_with_colours_in_turn() {
+    let opened = opened_saving_again_changed_only_in_its_version_and_colours(include_str!("../fixtures/project-version-11.json"), 11);
+
+    assert_eq!(opened, project_with_every_field_set());
+}
+
+fn opened_saving_again_changed_only_in_its_version_and_colours(fixture: &str, version: u64) -> Project {
     let version_line = format!("\"version\": {version},");
     assert!(fixture.contains(&version_line), "{fixture}");
     let opened = Project::from_file_text(fixture).unwrap();
-    assert_eq!(opened.to_file_text(), fixture.replacen(&version_line, &format!("\"version\": {NEWEST_PROJECT_VERSION},"), 1));
+    let mut saved: Value = serde_json::from_str(&opened.to_file_text()).unwrap();
+    for (place, track) in saved["tracks"].as_array_mut().unwrap().iter_mut().enumerate() {
+        let colour = track.as_object_mut().unwrap().remove("colour");
+        assert_eq!(colour, Some(json!(TrackColour::in_turn(place).word())), "a file from before colours gives its tracks colours in turn");
+    }
+    let mut fixture: Value = serde_json::from_str(fixture).unwrap();
+    fixture["version"] = json!(NEWEST_PROJECT_VERSION);
+    assert_eq!(saved, fixture);
     opened
 }
 

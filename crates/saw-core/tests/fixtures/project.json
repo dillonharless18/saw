@@ -1,6 +1,6 @@
 {
   "format": "saw-project",
-  "version": 11,
+  "version": 12,
   "ppq": 960,
   "tempo_bpm": 97.3,
   "time_signature": {
@@ -27,6 +27,7 @@
       "volume": 1.0,
       "shown_on_others": true,
       "shows_others": true,
+      "colour": "blue",
       "placements": [
         {
           "clip": 1,
@@ -43,6 +44,7 @@
       "volume": 0.35,
       "shown_on_others": true,
       "shows_others": true,
+      "colour": "orange",
       "placements": [
         {
           "clip": 4,
@@ -59,6 +61,7 @@
       "volume": 1.0,
       "shown_on_others": false,
       "shows_others": false,
+      "colour": "green",
       "placements": []
     }
   ],

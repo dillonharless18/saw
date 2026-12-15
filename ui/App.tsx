@@ -84,6 +84,7 @@ import { MicReadout } from "./MicReadout";
 import { CustomizeToolbar } from "./toolbar/CustomizeToolbar";
 import { SaveLayoutSheet } from "./layouts/SaveLayoutSheet";
 import { flippedPart, TRACK_HEADS_ALL_SHOWN, type TrackHeads } from "./trackHeads";
+import { trackColourStyle, type TrackColour } from "./trackColours";
 import { trackMenuAction, trackMenuLook, type TrackMenuAction, type TrackMenuLook } from "./trackMenuBar";
 import { ToolbarMenu } from "./toolbar/ToolbarMenu";
 import { NONE_HIDDEN, shows, zoneShown, type ToolbarHidden, type ToolbarItem } from "./toolbar/toolbarItems";
@@ -187,6 +188,12 @@ const NONE_SET_ASIDE: SetAsideView[] = [];
 const TRACK_NOT_ADDED = "Could not add a track";
 const AUDIO_NOT_IMPORTED = "Could not import the audio";
 const TRACK_NOT_RENAMED = "Could not rename the track";
+const colourOfTheShownTrack = (tracks: readonly TrackView[] | undefined, shown: number | null | undefined) => {
+  const colour = tracks?.find((each) => each.id === shown)?.colour;
+  return colour && trackColourStyle(colour);
+};
+
+const TRACK_NOT_COLOURED = "Could not change the track's colour";
 const TRACK_NOT_DELETED = "Could not delete the track";
 const TRACK_NOT_DUPLICATED = "Could not duplicate the track";
 const TRACK_NOT_MOVED = "Could not move the track";
@@ -965,6 +972,11 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
   const editOrSay = useCallback(
     (command: EditCommand, refused: string) => stepOrSay(commandStep(command), refused),
     [stepOrSay],
+  );
+
+  const setTrackColour = useCallback(
+    (trackId: number, colour: TrackColour) => editOrSay({ type: "setTrackColour", trackId, colour }, TRACK_NOT_COLOURED),
+    [editOrSay],
   );
 
   const renameTrack = useCallback(
@@ -1764,6 +1776,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
                 master={master}
                 reverb={reverb}
                 onTrackSetting={setTrackSetting}
+                onColour={setTrackColour}
                 onWrite={writeWith}
               />
             </div>
@@ -1787,6 +1800,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
               onAdd={addTrack}
               onRename={renameTrack}
               onDuplicate={duplicateTrack}
+              onColour={setTrackColour}
               onMove={moveTrack}
               onSound={setTrackSound}
               onOpenPlugin={openPlugin}
@@ -1804,7 +1818,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
           )}
           {soundWindow.shown && <SoundSettingsWindow key={soundWindow.shown.track.id} {...soundWindow.shown} sends={soundWindow.sends} onGlide={setGlideTime} onClose={soundWindow.close} />}
           {!mixing && (
-            <div className="roll-column">
+            <div className="roll-column" style={colourOfTheShownTrack(whole?.tracks, shown?.trackId)}>
               {proposalBar}
               {shown && whole?.clipsShown && songMap}
               {shown && (

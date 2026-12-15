@@ -878,7 +878,7 @@ mod tests {
     use super::*;
     use crate::view::{KeyView, WhySetAsideDto};
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json, rewrite_bar_1};
-    use saw_core::{Automated, AutomationPoint, Clip, ClipId, ClipPlacement, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, Lyric, MissingAudio, Note, NotesWrite, PADS, SOUNDS, TrackChange, Transform, TransformTarget, Which, WhySetAside};
+    use saw_core::{Automated, AutomationPoint, Clip, ClipId, ClipPlacement, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, Lyric, MissingAudio, Note, NotesWrite, PADS, SOUNDS, TrackChange, TrackColour, Transform, TransformTarget, Which, WhySetAside};
 
     fn edit(json: &str) -> Result<Command, String> {
         Command::try_from(serde_json::from_str::<CommandDto>(json).expect("the page's words for an edit"))
@@ -1072,6 +1072,7 @@ mod tests {
                 name: "Lead".to_string(),
             })
         );
+        assert_eq!(edit(r#"{"type":"setTrackColour","trackId":4,"colour":"teal"}"#), Ok(Command::SetTrackColour { track: TrackId(4), colour: TrackColour::Teal }));
         assert_eq!(edit(r#"{"type":"removeTrack","trackId":4}"#), Ok(Command::RemoveTrack { track: TrackId(4) }));
         assert_eq!(edit(r#"{"type":"moveTrack","trackId":4,"place":0}"#), Ok(Command::MoveTrack { track: TrackId(4), place: 0 }));
         assert_eq!(edit(r#"{"type":"splitClip","clipId":3,"bar":9}"#), Ok(Command::SplitClip { clip: ClipId(3), bar: 9 }));
@@ -1348,7 +1349,7 @@ mod tests {
         assert_eq!(
             keys_of(&project["tracks"][0]),
             [
-                "clips", "effects", "effectsOn", "folded", "glideMs", "id", "muted", "name", "outputBus", "pan", "panCurve", "plugin", "pluginSound", "reverbSend", "reverbSendCurve", "shownOnOthers", "showsOthers", "soloed",
+                "clips", "colour", "effects", "effectsOn", "folded", "glideMs", "id", "muted", "name", "outputBus", "pan", "panCurve", "plugin", "pluginSound", "reverbSend", "reverbSendCurve", "shownOnOthers", "showsOthers", "soloed",
                 "sound", "soundSettings", "volume", "volumeCurve",
             ]
         );

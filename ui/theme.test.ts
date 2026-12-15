@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { allRules, declares, declaresWhen, rule, token } from "./testing/themeRules";
+import { TRACK_COLOURS, colourToken } from "./trackColours";
 
 const theme = readFileSync(join(__dirname, "theme.css"), "utf8");
 const lightAt = theme.indexOf(':root[data-theme="light"] {');
@@ -116,10 +117,31 @@ describe("a track menu's note on an overruled switch", () => {
   });
 });
 
+const trackColours = TRACK_COLOURS.map(colourToken);
+
+describe("the track colours", () => {
+  const drawnIn = [
+    [".song-map-block", "border-color"],
+    [".clip-block", "border"],
+    [".song-map-name", "border-left"],
+  ] as const;
+  const onSurface = themes.flatMap(([name, block]) => trackColours.map((colour) => [colour, name, block] as const));
+
+  it.each(onSurface)("%s stands out at 3:1 or more from the surface it is drawn on in the %s theme", (colour, _, block) => {
+    expect(contrast(hexValue(block, colour), hexValue(block, "--surface"))).toBeGreaterThanOrEqual(3);
+  });
+
+  it("are what a clip's edge, a song map row and a track head draw, and a Mix strip's bar unless it is not a track's", () => {
+    for (const [selector, property] of drawnIn) expect(rule(selector)).toMatch(new RegExp(`\\s${property}:[^;]*var\\(--track-colour\\)`));
+    expect(rule(".track-row")).toMatch(/\sbox-shadow:[^;]*var\(--track-colour\)/);
+    expect(rule(".mix-strip-colour")).toMatch(/\sbackground: var\(--track-colour, var\(--border\)\);/);
+  });
+});
+
 describe("the song map", () => {
   const ground = (block: string) => hexValue(block, token(".song-map", "background"));
   const lane = (block: string) => hexValue(block, token(".song-map-lane", "background"));
-  const blockEdges = [token(".song-map-block", "border-color"), token(".song-map-block.is-selected", "border-color"), "--recording"];
+  const blockEdges = [...trackColours, token(".song-map-block.is-selected", "border-color"), "--recording"];
   const blocks = themes.flatMap(([name, block]) => blockEdges.map((edge) => [edge, name, block] as const));
   const marks = [token(".song-map-row.is-showing .song-map-lane", "outline-color"), token(".song-map-cycle.is-on", "border-color")];
   const lit = themes.flatMap(([name, block]) => marks.map((mark) => [mark, name, block] as const));

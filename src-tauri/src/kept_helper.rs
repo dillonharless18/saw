@@ -173,7 +173,7 @@ impl<R: Reported> KeptHelper<R> {
             self.controls = None;
             return None;
         }
-        let Some(helper) = self.running() else { return None };
+        let helper = self.running()?;
         if helper.controls_changed() || self.controls_stale {
             self.controls_stale = false;
             self.controls = self.controls().ok();

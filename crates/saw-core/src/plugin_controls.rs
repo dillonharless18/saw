@@ -215,7 +215,7 @@ fn track_asked<'a>(project: &'a Project, name: &str) -> Result<&'a Track, Plugin
     })
 }
 
-fn plugin_asked<'a>(track: &'a Track, place: PluginPlace) -> Result<&'a PluginRef, PluginControlsRefused> {
+fn plugin_asked(track: &Track, place: PluginPlace) -> Result<&PluginRef, PluginControlsRefused> {
     place.plugin_of(track).ok_or_else(|| match place {
         PluginPlace::Instrument => PluginControlsRefused::NoInstrument { track: track.name.clone() },
         PluginPlace::Effect(asked) => PluginControlsRefused::NoEffect { track: track.name.clone(), effects: track.effects.len(), asked: asked + 1 },

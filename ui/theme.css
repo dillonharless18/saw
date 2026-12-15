@@ -55,6 +55,10 @@
   --kit-skin: #d9dbe2;
   --kit-shell: #3a3e48;
   --kit-brass: #b99446;
+  --kit-brass-edge: #6e5726;
+  --kit-brass-groove: #d2b77a;
+  --kit-ink: #2a2c33;
+  --kit-brass-ink: #2a2208;
 }
 
 :root[data-theme="light"] {
@@ -112,6 +116,10 @@
   --kit-skin: #ffffff;
   --kit-shell: #9da1ab;
   --kit-brass: #c9a24f;
+  --kit-brass-edge: #85692f;
+  --kit-brass-groove: #dcc187;
+  --kit-ink: #2a2c33;
+  --kit-brass-ink: #2a2208;
 }
 
 *,
@@ -1091,7 +1099,7 @@ select:disabled {
 .is-drum .kit-piece-face {
   border: 4px solid var(--kit-shell);
   background: radial-gradient(circle, var(--kit-skin) 55%, color-mix(in srgb, var(--kit-skin) 80%, var(--kit-shell)));
-  color: #2a2c33;
+  color: var(--kit-ink);
 }
 
 .is-kick .kit-piece-face {
@@ -1104,9 +1112,9 @@ select:disabled {
 }
 
 .is-cymbal .kit-piece-face {
-  border: 1px solid color-mix(in srgb, var(--kit-brass) 60%, #000);
-  background: repeating-radial-gradient(circle, var(--kit-brass) 0 3px, color-mix(in srgb, var(--kit-brass) 82%, #fff) 3px 5px);
-  color: #2a2208;
+  border: 1px solid var(--kit-brass-edge);
+  background: repeating-radial-gradient(circle, var(--kit-brass) 0 3px, var(--kit-brass-groove) 3px 5px);
+  color: var(--kit-brass-ink);
 }
 
 .is-pad .kit-piece-face {
@@ -1172,6 +1180,11 @@ select:disabled {
 }
 
 .taught-sound-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
   cursor: text;
 }
 

@@ -157,7 +157,7 @@ pub struct TaughtSounds {
 
 pub fn colour_free(taken: impl IntoIterator<Item = usize>) -> usize {
     let taken: HashSet<usize> = taken.into_iter().collect();
-    (0..).find(|colour| !taken.contains(colour)).unwrap_or_default()
+    (0..=taken.len()).find(|colour| !taken.contains(colour)).unwrap_or(taken.len())
 }
 
 fn examples_of<E: Into<Example>>(examples: impl IntoIterator<Item = E>) -> Vec<Example> {

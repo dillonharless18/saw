@@ -1,8 +1,9 @@
 import type { CSSProperties } from "react";
 
 import { padShown } from "./teaching";
-import { colourShown, hitsShown, soundShownName, soundsOn } from "./teachingViews";
-import { lit, type TeachingViewProps } from "./viewProps";
+import { colourShown, hitsShown, soundShownName, soundsOn, soundsShown } from "./teachingViews";
+import { classNames } from "./classNames";
+import { menuOpeners, type TeachingViewProps } from "./viewProps";
 
 type Shape = "drum" | "cymbal" | "kick" | "pad";
 
@@ -31,7 +32,7 @@ function dotPlace(place: number, count: number): CSSProperties {
   return { left: `${50 + 50 * Math.cos(turn)}%`, top: `${50 + 50 * Math.sin(turn)}%` };
 }
 
-export function KitView({ taught, picked, busy, drag, onPick, onPlaySound, onPlayPad }: TeachingViewProps) {
+export function KitView({ taught, picked, busy, drag, onPick, onPlaySound, onPlayPad, onMenu }: TeachingViewProps) {
   return (
     <div className="teach-kit">
       {taught.pads.map((pad) => {
@@ -43,7 +44,7 @@ export function KitView({ taught, picked, busy, drag, onPick, onPlaySound, onPla
             key={pad}
             role="group"
             aria-label={padShown(pad)}
-            className={lit("kit-piece", `is-${piece.shape}`, drag.over === pad && "is-over", picked === pad && "is-picked")}
+            className={classNames("kit-piece", `is-${piece.shape}`, drag.over === pad && "is-over", picked === pad && "is-picked")}
             style={style}
             {...drag.target(pad)}
           >
@@ -51,7 +52,7 @@ export function KitView({ taught, picked, busy, drag, onPick, onPlaySound, onPla
               type="button"
               className="kit-piece-face"
               aria-pressed={picked === pad}
-              aria-label={`${padShown(pad)}, ${sounds.length === 1 ? "1 sound" : `${sounds.length} sounds`}`}
+              aria-label={`${padShown(pad)}, ${soundsShown(sounds.length)}`}
               disabled={busy}
               onClick={() => {
                 onPick(pad);
@@ -64,13 +65,14 @@ export function KitView({ taught, picked, busy, drag, onPick, onPlaySound, onPla
               <button
                 key={sound.id}
                 type="button"
-                className={lit("kit-dot", drag.held?.id === sound.id && "is-held")}
+                className={classNames("kit-dot", drag.held?.id === sound.id && "is-held")}
                 style={{ ...dotPlace(place, sounds.length), "--sound": colourShown(sound.colour) } as CSSProperties}
                 aria-label={`${soundShownName(sound)}, ${hitsShown(sound.hits.length)}`}
                 title={soundShownName(sound)}
                 disabled={busy}
                 onPointerDown={drag.grab(sound)}
                 onClick={() => onPlaySound(sound.id)}
+                {...menuOpeners(sound, null, onMenu)}
               />
             ))}
           </div>

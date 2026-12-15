@@ -28,3 +28,7 @@ export function phraseEndedWords(ended: PhraseEnded): string | null {
 export function padShown(pad: string): string {
   return pad.charAt(0).toUpperCase() + pad.slice(1);
 }
+
+export function padTitled(pad: string): string {
+  return pad.split(" ").map(padShown).join(" ");
+}

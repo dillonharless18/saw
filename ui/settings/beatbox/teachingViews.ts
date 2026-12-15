@@ -39,6 +39,10 @@ export function hitsShown(count: number): string {
   return count === 1 ? "1 hit" : `${count} hits`;
 }
 
+export function soundsShown(count: number): string {
+  return count === 1 ? "1 sound" : `${count} sounds`;
+}
+
 export interface PlacedHit {
   sound: TaughtSoundView;
   hit: number;

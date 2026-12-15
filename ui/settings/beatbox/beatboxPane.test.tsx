@@ -166,6 +166,16 @@ describe("the Track view", () => {
     expect(bridge.taughtSoundsKept.map((sound) => sound.hits.length)).toEqual([2, 1, 1, 1]);
   });
 
+  it("opens a note's menu from the keyboard with Shift-F10", async () => {
+    const { bridge, window, user } = await taughtIn("Track");
+    within(shownIn(window, "Track")).getByRole("button", { name: "Kick · blue, hit 2" }).focus();
+
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    await user.click(screen.getByRole("menuitem", { name: "This hit is a different sound" }));
+
+    await waitFor(() => expect(bridge.taughtSoundsKept.map((sound) => sound.hits.length)).toEqual([1, 2, 1, 1]));
+  });
+
   it("moves a sound from the menu too, and offers no split for a sound's only hit", async () => {
     const { bridge, window, user } = await taughtIn("Track");
 
@@ -187,6 +197,25 @@ describe("the Kit view", () => {
     expect(within(placeFor(window, "Kit", "Kick")).getByRole("button", { name: "Kick · blue, 2 hits" })).toBeTruthy();
     expect(within(placeFor(window, "Kit", "Clap")).getByRole("button", { name: "Clap, 0 sounds" })).toBeTruthy();
     expect(within(shownIn(window, "Kit")).getAllByRole("group")).toHaveLength(8);
+  });
+
+  it("moves a sound from its dot's menu, which has no hit to split", async () => {
+    const { bridge, window, user } = await taughtIn("Kit");
+
+    fireEvent.contextMenu(within(placeFor(window, "Kit", "Kick")).getByRole("button", { name: "Kick · blue, 2 hits" }));
+    expect(screen.queryByRole("menuitem", { name: "This hit is a different sound" })).toBeNull();
+    await user.click(screen.getByRole("menuitem", { name: "Move this sound to Mid tom" }));
+
+    await waitFor(() => expect(padsKept(bridge)).toEqual(["mid tom", "closed hat", "snare"]));
+  });
+
+  it("names a renamed sound on its dot too", async () => {
+    const { window, user } = await taughtIn("Kit");
+
+    await user.dblClick(within(window).getByRole("button", { name: "Rename Kick · blue" }));
+    await user.keyboard("{Control>}a{/Control}boom{Enter}");
+
+    expect(await within(placeFor(window, "Kit", "Kick")).findByRole("button", { name: "boom, 2 hits" })).toBeTruthy();
   });
 
   it("plays a drum's sounds when it is clicked, and a sound when its dot is", async () => {
@@ -299,19 +328,23 @@ describe("the taught sounds", () => {
     await user.click(within(window).getByRole("tab", { name: "Kit" }));
 
     await user.click(within(placeFor(window, "Kit", "Open hat")).getByRole("button", { name: "Open hat, 0 sounds" }));
-    expect(within(window).getByRole("button", { name: "Record Open hat Only" })).toBeTruthy();
+    expect(within(window).getByRole("button", { name: "Record Open Hat Only" })).toBeTruthy();
     await user.click(within(window).getByRole("button", { name: "Record Any Drum" }));
 
     expect(within(window).getByRole("button", { name: "Record a Phrase" })).toBeTruthy();
   });
 
   it("changes and plays nothing while it listens, so the speakers stay out of the phrase", async () => {
-    const { window, user } = await taughtIn("Track");
+    const { bridge, window, user } = await taughtIn("Track");
 
     await user.click(within(window).getByRole("button", { name: "Record a Phrase" }));
 
     await waitFor(() => expect(within(window).getByRole<HTMLButtonElement>("button", { name: "Kick · blue, hit 1" }).disabled).toBe(true));
     expect(within(window).getByRole<HTMLButtonElement>("button", { name: "Delete Kick · blue" }).disabled).toBe(true);
+    dragged(within(window).getByRole("button", { name: "Kick · blue, hit 1" }), placeFor(window, "Track", "Clap"));
+    fireEvent.contextMenu(within(window).getByRole("button", { name: "Kick · blue, hit 1" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(padsKept(bridge)).toEqual(["kick", "closed hat", "snare"]);
   });
 });
 

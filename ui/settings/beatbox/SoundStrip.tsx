@@ -49,17 +49,21 @@ export function SoundStrip({ sounds, busy, onRename, onDelete }: SoundStripProps
             {renaming === sound.id ? (
               <NameBox sound={sound} onDone={done(sound)} />
             ) : (
-              <span
+              <button
+                type="button"
                 className="taught-sound-name"
-                tabIndex={0}
+                aria-label={`Rename ${name}`}
                 title="Double-click to rename"
-                onDoubleClick={() => !busy && setRenaming(sound.id)}
+                disabled={busy}
+                onDoubleClick={() => {
+                  if (!busy) setRenaming(sound.id);
+                }}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && !busy) setRenaming(sound.id);
                 }}
               >
                 {name}
-              </span>
+              </button>
             )}
             <span className="taught-sound-hits">{hitsShown(sound.hits.length)}</span>
             <button type="button" className="taught-sound-delete" aria-label={`Delete ${name}`} disabled={busy} onClick={() => onDelete(sound.id)}>

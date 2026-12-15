@@ -2,7 +2,8 @@ import type { CSSProperties } from "react";
 
 import { padShown } from "./teaching";
 import { colourShown, soundShownName, timeLine } from "./teachingViews";
-import { lit, menuOpenedOn, type TeachingViewProps } from "./viewProps";
+import { classNames } from "./classNames";
+import { menuOpeners, type TeachingViewProps } from "./viewProps";
 
 const PIXELS_PER_SECOND = 160;
 const LEAST_WIDTH = 480;
@@ -18,7 +19,7 @@ export function TrackView({ taught, picked, busy, drag, onPick, onPlayHit, onMen
           <button
             key={pad}
             type="button"
-            className={lit("teach-track-pad", picked === pad && "is-picked")}
+            className={classNames("teach-track-pad", picked === pad && "is-picked")}
             aria-pressed={picked === pad}
             disabled={busy}
             onClick={() => onPick(pad)}
@@ -37,7 +38,7 @@ export function TrackView({ taught, picked, busy, drag, onPick, onPlayHit, onMen
               key={pad}
               role="group"
               aria-label={padShown(pad)}
-              className={lit("teach-track-row", drag.over === pad && "is-over", picked === pad && "is-picked")}
+              className={classNames("teach-track-row", drag.over === pad && "is-over", picked === pad && "is-picked")}
               {...drag.target(pad)}
             >
               {line.hits
@@ -46,13 +47,13 @@ export function TrackView({ taught, picked, busy, drag, onPick, onPlayHit, onMen
                   <button
                     key={`${sound.id}-${hit}`}
                     type="button"
-                    className={lit("teach-note", drag.held?.id === sound.id && "is-held")}
+                    className={classNames("teach-note", drag.held?.id === sound.id && "is-held")}
                     style={{ left: seconds * PIXELS_PER_SECOND, "--sound": colourShown(sound.colour) } as CSSProperties}
                     aria-label={`${soundShownName(sound)}, hit ${hit + 1}`}
                     disabled={busy}
                     onPointerDown={drag.grab(sound)}
                     onClick={() => onPlayHit(sound.id, hit)}
-                    onContextMenu={menuOpenedOn(sound, hit, onMenu)}
+                    {...menuOpeners(sound, hit, onMenu)}
                   />
                 ))}
             </div>

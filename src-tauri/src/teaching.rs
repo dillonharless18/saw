@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use saw_core::{Example, HeardAt, HitSound, PADS, Pad, TaughtSoundId, TaughtSounds, sounds_heard};
 use saw_engine::{
-    CapturedBlock, Hit, Listening, MicState, MonoSound, clip_at_rate, clip_of, clips_of, hits, keep_split, keep_taught_sounds, taught_sounds_in,
+    CapturedBlock, Hit, Listening, MicState, MonoSound, clip_at_rate, clip_of, clips_in_step, hits, keep_split, keep_taught_sounds, taught_sounds_in,
 };
 use serde::Serialize;
 
@@ -10,6 +10,7 @@ use crate::{AppState, lock};
 
 const NO_CLIP: &str = "SAW has no clip of that sound to play: teach it again to hear it";
 const NOTHING_ON_THE_PAD: &str = "No sound you taught is on that drum yet";
+const NOTHING_TAUGHT: &str = "SAW could not teach that phrase: try it again";
 const GAP_BETWEEN_SOUNDS_SECONDS: f32 = 0.25;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -230,12 +231,13 @@ pub(crate) fn teaching_stopped(state: &AppState) -> Result<Taught, String> {
         return told(PhraseEnded::MicRefused, &folder);
     }
     let found = hits(&heard.samples, heard.rate);
+    if found.is_empty() {
+        return told(PhraseEnded::NoHits, &folder);
+    }
     let _one_change_at_a_time = lock(&state.keeping_taught_sounds, "taught sounds")?;
     let taught = taught_now(&folder)?;
     let examples = phrase_heard_as(&found, heard.rate, taught.next_phrase());
-    let Some((new, whose)) = phrase_taught(&taught, &examples, heard.aim).filter(|_| !found.is_empty()) else {
-        return Ok(Taught { ended: PhraseEnded::NoHits, taught: taught_view(&taught, None) });
-    };
+    let (new, whose) = phrase_taught(&taught, &examples, heard.aim).ok_or_else(|| NOTHING_TAUGHT.to_string())?;
     keep_taught_sounds(&folder, &new, &clips_cut(&heard.samples, heard.rate, &found, &whose))?;
     Ok(Taught { ended: PhraseEnded::Taught, taught: taught_view(&new, None) })
 }
@@ -263,7 +265,11 @@ pub(crate) fn taught_hit_split(state: &AppState, id: u64, hit: usize) -> Result<
     let _one_change_at_a_time = lock(&state.keeping_taught_sounds, "taught sounds")?;
     let taught = taught_now(&folder)?;
     let Some((split, alone)) = taught.split_off(TaughtSoundId(id), hit) else { return Ok(taught_view(&taught, None)) };
-    keep_split(&folder, &split, TaughtSoundId(id), hit, alone)?;
+    if in_step(&folder, &taught, TaughtSoundId(id)) {
+        keep_split(&folder, &split, TaughtSoundId(id), hit, alone)?;
+    } else {
+        keep_taught_sounds(&folder, &split, &[])?;
+    }
     Ok(taught_view(&split, None))
 }
 
@@ -278,8 +284,15 @@ pub(crate) fn taught_sound_played(state: &AppState, id: u64) -> Result<(), Strin
 }
 
 pub(crate) fn taught_hit_played(state: &AppState, id: u64, hit: usize) -> Result<(), String> {
-    let clip = clip_of(&saw_folder(state)?, TaughtSoundId(id), hit).ok_or_else(|| NO_CLIP.to_string())?;
+    let folder = saw_folder(state)?;
+    let id = TaughtSoundId(id);
+    let place = if in_step(&folder, &taught_now(&folder)?, id) { hit } else { 0 };
+    let clip = clip_of(&folder, id, place).ok_or_else(|| NO_CLIP.to_string())?;
     heard_on_the_output(state, &clip)
+}
+
+fn in_step(folder: &Path, taught: &TaughtSounds, id: TaughtSoundId) -> bool {
+    taught.sounds().iter().find(|sound| sound.id == id).is_some_and(|sound| clips_in_step(folder, id, sound.examples.len()))
 }
 
 pub(crate) fn taught_pad_played(state: &AppState, pad: &str) -> Result<(), String> {
@@ -289,7 +302,7 @@ pub(crate) fn taught_pad_played(state: &AppState, pad: &str) -> Result<(), Strin
         .sounds()
         .iter()
         .filter(|sound| sound.pad == pad)
-        .filter_map(|sound| clips_of(&folder, sound.id).into_iter().next())
+        .filter_map(|sound| clip_of(&folder, sound.id, 0))
         .collect();
     let clip = one_after_another(&on_the_pad, GAP_BETWEEN_SOUNDS_SECONDS).ok_or_else(|| NOTHING_ON_THE_PAD.to_string())?;
     heard_on_the_output(state, &clip)
@@ -353,7 +366,7 @@ pub(crate) fn play_taught_pad(state: tauri::State<'_, AppState>, pad: String) ->
 #[cfg(test)]
 mod tests {
     use saw_core::{Project, Session};
-    use saw_engine::{AudioProcessor, Moment, VoiceInput};
+    use saw_engine::{AudioProcessor, Moment, VoiceInput, clips_of};
 
     use super::*;
     use crate::humming::{Listens, NotStarted, Voice, VoiceTake, listens_for};
@@ -628,6 +641,22 @@ mod tests {
         assert_eq!(clips_of(&teaching.folder.0, TaughtSoundId(shown.sounds[1].id)), vec![second_clip]);
         assert_eq!(clips_of(&teaching.folder.0, TaughtSoundId(kick.id)).len(), 2);
         assert_eq!(taught_view(&teaching.kept(), None), shown);
+    }
+
+    #[test]
+    fn a_hit_split_off_a_sound_whose_clips_are_out_of_step_leaves_the_clips_where_they_are() {
+        let teaching = Teaching::beatboxing("split-out-of-step", &phrase_of(&[thump(0.5)]));
+        let kicks = sounds_of(&phrase_of(&[thump(0.5), thump(0.7)]));
+        let (taught, kick) = TaughtSounds::default().taught(Pad::Kick, kicks).unwrap();
+        let clip = |seed: f32| MonoSound { samples: (0..480).map(|n| (n as f32 * seed).sin() * 0.5).collect(), rate: MIC_RATE };
+        keep_taught_sounds(&teaching.folder.0, &taught, &[(kick, clip(0.01)), (kick, clip(0.02)), (kick, clip(0.03))]).unwrap();
+
+        let shown = taught_hit_split(&teaching.state, kick.0, 1).unwrap();
+
+        assert_eq!(shown.sounds.len(), 2);
+        assert_eq!(clips_of(&teaching.folder.0, kick).len(), 3);
+        assert!(clips_of(&teaching.folder.0, TaughtSoundId(shown.sounds[1].id)).is_empty());
+        assert_eq!(taught_hit_played(&teaching.state, kick.0, 0), Ok(()));
     }
 
     #[test]

@@ -9,7 +9,7 @@ export interface HitMenuAt {
   x: number;
   y: number;
   sound: TaughtSoundView;
-  hit: number;
+  hit: number | null;
 }
 
 interface HitMenuProps {
@@ -30,17 +30,27 @@ export function HitMenu({ at, pads, onSplit, onMove, onClose }: HitMenuProps) {
     act();
   };
   return (
-    <div ref={menu} role="menu" aria-label={`${soundShownName(sound)}, hit ${hit + 1}`} className="clip-menu" style={{ position: "fixed", left: at.x, top: at.y }}>
-      <button
-        type="button"
-        role="menuitem"
-        disabled={sound.hits.length < 2}
-        title={sound.hits.length < 2 ? "This is the sound's only hit" : undefined}
-        onClick={chosen(() => onSplit(sound.id, hit))}
-      >
-        This hit is a different sound
-      </button>
-      <hr className="hit-menu-divider" />
+    <div
+      ref={menu}
+      role="menu"
+      aria-label={hit === null ? soundShownName(sound) : `${soundShownName(sound)}, hit ${hit + 1}`}
+      className="clip-menu"
+      style={{ position: "fixed", left: at.x, top: at.y }}
+    >
+      {hit !== null && (
+        <>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={sound.hits.length < 2}
+            title={sound.hits.length < 2 ? "This is the sound's only hit" : undefined}
+            onClick={chosen(() => onSplit(sound.id, hit))}
+          >
+            This hit is a different sound
+          </button>
+          <hr className="hit-menu-divider" />
+        </>
+      )}
       {pads
         .filter((pad) => pad !== sound.pad)
         .map((pad) => (

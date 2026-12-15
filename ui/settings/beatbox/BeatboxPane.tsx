@@ -1,10 +1,10 @@
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type ComponentType, type KeyboardEvent } from "react";
 
 import { HitMenu, type HitMenuAt } from "./HitMenu";
 import { KitView } from "./KitView";
 import { SoundStrip } from "./SoundStrip";
 import { StacksView } from "./StacksView";
-import { NOTHING_TAUGHT, padShown } from "./teaching";
+import { NOTHING_TAUGHT, padTitled } from "./teaching";
 import { TEACHING_VIEW_KEPT, TEACHING_VIEWS, teachingViewKept, type TeachingView } from "./teachingViews";
 import { TrackView } from "./TrackView";
 import { useSoundDrag } from "./useSoundDrag";
@@ -13,11 +13,7 @@ import type { TeachingViewProps } from "./viewProps";
 
 export type { BeatboxBridge };
 
-const VIEWS: Record<TeachingView, (props: TeachingViewProps) => ReactNode> = {
-  Track: (props) => <TrackView {...props} />,
-  Kit: (props) => <KitView {...props} />,
-  Stacks: (props) => <StacksView {...props} />,
-};
+const VIEWS: Record<TeachingView, ComponentType<TeachingViewProps>> = { Track: TrackView, Kit: KitView, Stacks: StacksView };
 
 function keptView(): TeachingView {
   return teachingViewKept(localStorage.getItem(TEACHING_VIEW_KEPT));
@@ -36,7 +32,7 @@ function useTeachingView() {
 
 function recordWords(listening: Listening, picked: string | null): string {
   if (listening !== null) return "Stop";
-  return picked === null ? "Record a Phrase" : `Record ${padShown(picked)} Only`;
+  return picked === null ? "Record a Phrase" : `Record ${padTitled(picked)} Only`;
 }
 
 function listeningWords(listening: NonNullable<Listening>): string {
@@ -86,9 +82,10 @@ export function BeatboxPane({ bridge }: { bridge: BeatboxBridge }) {
   const [view, setView] = useTeachingView();
   const [picked, setPicked] = useState<string | null>(null);
   const [menu, setMenu] = useState<HitMenuAt | null>(null);
-  const drag = useSoundDrag(sounds.move);
   const busy = listening !== null;
+  const drag = useSoundDrag(sounds.move, busy);
   const unreadable = Boolean(taught?.refused);
+  const View = VIEWS[view];
   const viewProps: TeachingViewProps | null =
     taught === null
       ? null
@@ -101,7 +98,9 @@ export function BeatboxPane({ bridge }: { bridge: BeatboxBridge }) {
           onPlaySound: sounds.playSound,
           onPlayHit: sounds.playHit,
           onPlayPad: sounds.playPad,
-          onMenu: setMenu,
+          onMenu: (at) => {
+            if (!busy) setMenu(at);
+          },
         };
 
   return (
@@ -137,7 +136,7 @@ export function BeatboxPane({ bridge }: { bridge: BeatboxBridge }) {
       {told !== null && <p role="alert">{told}</p>}
       {viewProps !== null && !unreadable && (
         <div id={panelId} role="tabpanel" aria-label={view} className="teach-view">
-          {VIEWS[view](viewProps)}
+          <View {...viewProps} />
         </div>
       )}
       {taught !== null && taught.sounds.length === 0 && !unreadable && <p className="settings-hint">{NOTHING_TAUGHT}</p>}

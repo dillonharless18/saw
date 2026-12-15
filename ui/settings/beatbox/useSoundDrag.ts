@@ -14,7 +14,7 @@ export interface SoundDrag {
   };
 }
 
-export function useSoundDrag(onMove: (id: number, pad: string) => void): SoundDrag {
+export function useSoundDrag(onMove: (id: number, pad: string) => void, busy: boolean): SoundDrag {
   const [held, setHeld] = useState<TaughtSoundView | null>(null);
   const [over, setOver] = useState<string | null>(null);
 
@@ -36,7 +36,7 @@ export function useSoundDrag(onMove: (id: number, pad: string) => void): SoundDr
     held,
     over,
     grab: (sound) => (event) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || busy) return;
       setHeld(sound);
     },
     target: (pad) => ({

@@ -85,30 +85,34 @@ fn refusal_of_clips(taught: &TaughtSounds, added: &[(TaughtSoundId, MonoSound)])
 }
 
 pub fn clips_of(saw_folder: &Path, id: TaughtSoundId) -> Vec<MonoSound> {
-    clips_kept_of(saw_folder, id).into_iter().map(|(_, clip)| clip).collect()
+    clip_files_of(saw_folder, id).iter().filter_map(|path| clip_read(path)).collect()
 }
 
 pub fn clip_of(saw_folder: &Path, id: TaughtSoundId, example: usize) -> Option<MonoSound> {
-    clips_kept_of(saw_folder, id).into_iter().nth(example).map(|(_, clip)| clip)
+    clip_read(clip_files_of(saw_folder, id).get(example)?)
 }
 
 pub fn keep_split(saw_folder: &Path, taught: &TaughtSounds, from: TaughtSoundId, example: usize, to: TaughtSoundId) -> Result<(), String> {
-    let moved = clips_kept_of(saw_folder, from).into_iter().nth(example);
-    let added: Vec<(TaughtSoundId, MonoSound)> = moved.iter().map(|(_, clip)| (to, clip.clone())).collect();
+    let left_behind = clip_files_of(saw_folder, from).into_iter().nth(example);
+    let added: Vec<(TaughtSoundId, MonoSound)> = left_behind.iter().filter_map(|path| Some((to, clip_read(path)?))).collect();
     keep_taught_sounds(saw_folder, taught, &added)?;
-    let Some((left_behind, _)) = moved else { return Ok(()) };
+    let Some(left_behind) = left_behind else { return Ok(()) };
     fs::remove_file(left_behind).map_err(|why| format!("SAW split the hit off, but its clip is still kept with the sound it came from too: {why}."))
 }
 
-fn clips_kept_of(saw_folder: &Path, id: TaughtSoundId) -> Vec<(PathBuf, MonoSound)> {
+pub fn clips_in_step(saw_folder: &Path, id: TaughtSoundId, examples: usize) -> bool {
+    clip_files_of(saw_folder, id).len() == examples
+}
+
+fn clip_files_of(saw_folder: &Path, id: TaughtSoundId) -> Vec<PathBuf> {
     let folder = clips_folder_of(&store_in(saw_folder), id);
     let mut numbered: Vec<u64> = names_in(&folder).iter().filter_map(|name| clip_number(name)).collect();
     numbered.sort_unstable();
-    numbered
-        .into_iter()
-        .map(|number| folder.join(clip_name(number)))
-        .filter_map(|path| Some((path.clone(), mono_wav(File::open(&path).ok()?).ok()?)))
-        .collect()
+    numbered.into_iter().map(|number| folder.join(clip_name(number))).collect()
+}
+
+fn clip_read(path: &Path) -> Option<MonoSound> {
+    mono_wav(File::open(path).ok()?).ok()
 }
 
 fn is_held(taught: &TaughtSounds, id: TaughtSoundId) -> bool {

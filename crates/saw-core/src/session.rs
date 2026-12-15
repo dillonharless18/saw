@@ -15,7 +15,9 @@ use crate::grid::Grid;
 use crate::layout::{Arrangement, Layout, TrackHeads};
 use crate::mix::set_reporting_change;
 use crate::toolbar::ToolbarItem;
-use crate::recorded::{PassCommands, PassJoined, pass_commands, snapped};
+use crate::beatboxed::relanding;
+use crate::{BeatboxedPass, LandedBeatbox, TaughtSounds};
+use crate::recorded::{PassCommands, PassJoined, pass_commands, placed_as_played, snapped};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::change::rows_in_words;
@@ -2102,9 +2104,23 @@ impl Session {
 
     pub fn record_pass(&mut self, track: TrackId, played: &[Note], step_sent: Option<u64>) -> Result<PassJoined, CommandError> {
         let played = snapped(played, self.project.snap_step(step_sent), self.project.length_ticks());
-        let PassCommands { commands, left_out } = pass_commands(&self.project, track, &played)?;
+        let PassCommands { commands, left_out, landed_from } = pass_commands(&self.project, track, &played)?;
         let added = if commands.is_empty() { Vec::new() } else { self.edit(commands)? };
-        Ok(PassJoined { added, left_out })
+        Ok(PassJoined { placed: placed_as_played(played.len(), &landed_from, &added), added, left_out })
+    }
+
+    pub fn record_beatbox_pass(&mut self, track: TrackId, pass: &BeatboxedPass, step_sent: Option<u64>) -> Result<(PassJoined, LandedBeatbox), CommandError> {
+        let joined = self.record_pass(track, &pass.notes, step_sent)?;
+        let landed = LandedBeatbox::of(&self.project, pass, &joined.placed);
+        Ok((joined, landed))
+    }
+
+    pub fn reland_beatbox(&mut self, take: &[LandedBeatbox], taught: &TaughtSounds) -> Result<bool, CommandError> {
+        let commands = relanding(&self.project, take, taught);
+        if commands.is_empty() {
+            return Ok(false);
+        }
+        self.edit(commands).map(|_| true)
     }
 
     pub fn undo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {

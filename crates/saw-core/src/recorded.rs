@@ -55,26 +55,39 @@ enum WhyLeftOut {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PassJoined {
     pub added: Vec<NoteRef>,
+    pub placed: Vec<Option<NoteRef>>,
     pub left_out: LeftOut,
 }
 
 pub(crate) struct PassCommands {
     pub(crate) commands: Vec<Command>,
     pub(crate) left_out: LeftOut,
+    pub(crate) landed_from: Vec<usize>,
+}
+
+pub(crate) fn placed_as_played(played: usize, landed_from: &[usize], added: &[NoteRef]) -> Vec<Option<NoteRef>> {
+    let mut placed = vec![None; played];
+    if landed_from.len() == added.len() {
+        for (&from, &note) in landed_from.iter().zip(added) {
+            placed[from] = Some(note);
+        }
+    }
+    placed
 }
 
 pub(crate) fn pass_commands(project: &Project, track: TrackId, played: &[Note]) -> Result<PassCommands, CommandError> {
     let (_, sound) = project.track_taking_notes(track)?;
     let mut left_out = LeftOut::default();
     let landed = sorted_out(project, track, sound, played, &mut left_out)?;
-    let fills: Vec<Command> = span_of(&landed, project.length_ticks()).map(|(start_tick, end_tick)| Command::FillGaps { track, start_tick, end_tick }).into_iter().collect();
+    let fills: Vec<Command> = span_of(&landed.iter().map(|(_, note)| *note).collect::<Vec<Note>>(), project.length_ticks()).map(|(start_tick, end_tick)| Command::FillGaps { track, start_tick, end_tick }).into_iter().collect();
     let filled = with_fills_applied(project, &fills)?;
     let kept = kept_inside_clips(&filled, track, landed, &mut left_out)?;
     if kept.is_empty() {
-        return Ok(PassCommands { commands: Vec::new(), left_out });
+        return Ok(PassCommands { commands: Vec::new(), left_out, landed_from: Vec::new() });
     }
-    let adds = kept.into_iter().map(|note| Command::add_note(track, note));
-    Ok(PassCommands { commands: fills.into_iter().chain(adds).collect(), left_out })
+    let landed_from = kept.iter().map(|(from, _)| *from).collect();
+    let adds = kept.into_iter().map(|(_, note)| Command::add_note(track, note));
+    Ok(PassCommands { commands: fills.into_iter().chain(adds).collect(), left_out, landed_from })
 }
 
 pub(crate) fn snapped(played: &[Note], step: Option<u64>, project_end: u64) -> Vec<Note> {
@@ -82,22 +95,22 @@ pub(crate) fn snapped(played: &[Note], step: Option<u64>, project_end: u64) -> V
     played.iter().map(|note| Note { start_tick: nearest_step_within(note.start_tick, step, 0..project_end), ..*note }).collect()
 }
 
-fn sorted_out(project: &Project, track: TrackId, sound: Sound, played: &[Note], left_out: &mut LeftOut) -> Result<Vec<Note>, CommandError> {
+fn sorted_out(project: &Project, track: TrackId, sound: Sound, played: &[Note], left_out: &mut LeftOut) -> Result<Vec<(usize, Note)>, CommandError> {
     let mut landed = Vec::with_capacity(played.len());
-    for note in played.iter().map(|note| held_to_the_note_rules(*note)) {
+    for (from, note) in played.iter().map(|note| held_to_the_note_rules(*note)).enumerate() {
         match why_left_out(project, track, sound, note)? {
             Some(why) => left_out.count(why),
-            None => landed.push(note),
+            None => landed.push((from, note)),
         }
     }
     Ok(landed)
 }
 
-fn kept_inside_clips(filled: &Project, track: TrackId, landed: Vec<Note>, left_out: &mut LeftOut) -> Result<Vec<Note>, CommandError> {
+fn kept_inside_clips(filled: &Project, track: TrackId, landed: Vec<(usize, Note)>, left_out: &mut LeftOut) -> Result<Vec<(usize, Note)>, CommandError> {
     let mut kept = Vec::with_capacity(landed.len());
-    for note in landed {
+    for (from, note) in landed {
         match filled.clip_at(track, note.start_tick) {
-            Ok(_) => kept.push(note),
+            Ok(_) => kept.push((from, note)),
             Err(CommandError::NoClipAt { .. }) => left_out.count(WhyLeftOut::OutsideAnyClip),
             Err(other) => return Err(other),
         }
@@ -105,7 +118,7 @@ fn kept_inside_clips(filled: &Project, track: TrackId, landed: Vec<Note>, left_o
     Ok(kept)
 }
 
-fn held_to_the_note_rules(note: Note) -> Note {
+pub(crate) fn held_to_the_note_rules(note: Note) -> Note {
     Note {
         duration_ticks: note.duration_ticks.clamp(1, MAX_TICKS),
         velocity: note.velocity.min(MIDI_MAX),

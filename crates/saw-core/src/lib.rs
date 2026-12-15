@@ -1113,7 +1113,7 @@ pub use lyric::{Lyric, LyricRefused, MAX_LYRIC_BYTES};
 pub use syllables::{Syllable, syllables_of};
 pub use words_onto_notes::{HELD_ON, Step, TimedNote, matched, sung_words};
 pub use words_put_on::{WordsError, WordsLeft};
-pub use beatboxed::{BeatboxedPass, PlacedHit, beatboxed_pass};
+pub use beatboxed::{BeatboxedPass, LandedBeatbox, PlacedHit, beatboxed_pass};
 pub use hummed::{PlacedSungNote, heard_note, hummed_pass};
 pub use midi_file::midi_file;
 pub use missing_audio::{MissingAudio, missing_audio_in_export_notice, missing_audio_notice};

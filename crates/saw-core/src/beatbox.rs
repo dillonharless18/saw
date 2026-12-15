@@ -256,6 +256,10 @@ impl TaughtSounds {
         self.nearest_within(hit, |sound| sound.pad == pad)
     }
 
+    pub fn nearest(&self, hit: &HitSound) -> Option<TaughtSoundId> {
+        nearest(self.sounds.iter().filter_map(|sound| Some((sound.id, sound.middle()?))), hit).map(|(id, _)| id)
+    }
+
     pub fn matched(&self, hit: &HitSound) -> Matched {
         let taught: Vec<(Pad, HitSound)> = self.sounds.iter().filter_map(|sound| Some((sound.pad, sound.middle()?))).collect();
         let (pad, apart) = nearest(taught.into_iter(), hit).unwrap_or_else(|| nearest_starting_sound(hit));

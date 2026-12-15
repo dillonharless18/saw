@@ -217,3 +217,16 @@ fn a_note_in_part_of_a_bar_no_clip_covers_is_left_out_and_counted() {
     assert_eq!(joined.left_out, LeftOut { outside_any_clip: 1, ..LeftOut::default() });
     assert_eq!(placed(s.project(), track), [(bar_and_a_half, 0, BAR + 2 * QUARTER)]);
 }
+
+#[test]
+fn a_pass_says_where_each_played_note_landed_and_which_were_left_out() {
+    let mut keys = keys_with_a_verse_and_a_hook_on_bar_11();
+    let into_a_new_clip_past_the_end_and_the_verse = [played(G4, BAR_6), played(C4, PROJECT_END), played(E4, QUARTER)];
+
+    let joined = keys.session.record_pass(keys.track, &into_a_new_clip_past_the_end_and_the_verse, None).unwrap();
+
+    assert_eq!(joined.placed.len(), 3);
+    assert_eq!(joined.placed[1], None, "past the end, so left out");
+    let landed: Vec<(u8, u64, u64, u8)> = added_notes(&keys.session, &[joined.placed[0].unwrap(), joined.placed[2].unwrap()]);
+    assert_eq!(landed, [(G4, BAR_6, QUARTER, 90), (E4, QUARTER, QUARTER, 90)]);
+}

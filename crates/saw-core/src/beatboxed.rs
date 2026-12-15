@@ -1,5 +1,6 @@
 use crate::hummed::velocities_from;
-use crate::{HitSound, Note, PPQ, Project, TaughtSounds};
+use crate::recorded::held_to_the_note_rules;
+use crate::{Command, HitSound, Note, NoteRef, PPQ, Project, TaughtSounds};
 
 const DRUM_HIT_TICKS: u64 = PPQ / 4;
 const SHORTEST_TICKS: u64 = 1;
@@ -11,10 +12,18 @@ pub struct PlacedHit {
     pub sound: HitSound,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct BeatboxedPass {
     pub notes: Vec<Note>,
+    pub sounds: Vec<HitSound>,
     pub unclear: usize,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LandedBeatbox {
+    played: Vec<Note>,
+    sounds: Vec<HitSound>,
+    placed: Vec<Option<(NoteRef, Note)>>,
 }
 
 pub fn beatboxed_pass(hits: &[PlacedHit], sample_rate: u32, project: &Project, taught: &TaughtSounds) -> BeatboxedPass {
@@ -24,7 +33,55 @@ pub fn beatboxed_pass(hits: &[PlacedHit], sample_rate: u32, project: &Project, t
     let starts: Vec<u64> = in_order.iter().map(|hit| project.tick_at_frame(hit.start_frame, sample_rate)).collect();
     let pitches: Vec<u8> = matched.iter().map(|matched| matched.pad.pitch()).collect();
     let velocities = velocities_from(&in_order.iter().map(|hit| f64::from(hit.loudness)).collect::<Vec<f64>>());
-    BeatboxedPass { notes: drum_notes(&starts, &velocities, &pitches), unclear: matched.iter().filter(|matched| !matched.clear).count() }
+    BeatboxedPass {
+        notes: drum_notes(&starts, &velocities, &pitches),
+        sounds: in_order.iter().map(|hit| hit.sound).collect(),
+        unclear: matched.iter().filter(|matched| !matched.clear).count(),
+    }
+}
+
+impl LandedBeatbox {
+    pub(crate) fn of(project: &Project, pass: &BeatboxedPass, placed: &[Option<NoteRef>]) -> LandedBeatbox {
+        let stored = |placed: &Option<NoteRef>| placed.and_then(|note| Some((note, project.note(note)?)));
+        LandedBeatbox { played: pass.notes.clone(), sounds: pass.sounds.clone(), placed: placed.iter().map(stored).collect() }
+    }
+
+    pub fn hits(&self) -> &[HitSound] {
+        &self.sounds
+    }
+
+    pub fn unclear(&self, taught: &TaughtSounds) -> usize {
+        self.sounds.iter().filter(|sound| !taught.matched(sound).clear).count()
+    }
+
+    fn rematched(&self, taught: &TaughtSounds) -> Vec<Note> {
+        let starts: Vec<u64> = self.played.iter().map(|note| note.start_tick).collect();
+        let velocities: Vec<u8> = self.played.iter().map(|note| note.velocity).collect();
+        let pitches: Vec<u8> = self.sounds.iter().map(|sound| taught.matched(sound).pad.pitch()).collect();
+        drum_notes(&starts, &velocities, &pitches)
+    }
+
+    fn replacements(&self, project: &Project, taught: &TaughtSounds) -> Vec<(NoteRef, Note)> {
+        self.rematched(taught)
+            .into_iter()
+            .zip(&self.played)
+            .zip(&self.placed)
+            .filter(|((now, played), _)| now.pitch != played.pitch || now.duration_ticks != played.duration_ticks)
+            .filter_map(|((now, _), placed)| {
+                let (note, stored) = (*placed)?;
+                let as_landed = project.note(note) == Some(stored);
+                as_landed.then(|| (note, Note { pitch: now.pitch, duration_ticks: held_to_the_note_rules(now).duration_ticks, ..stored }))
+            })
+            .collect()
+    }
+}
+
+pub(crate) fn relanding(project: &Project, take: &[LandedBeatbox], taught: &TaughtSounds) -> Vec<Command> {
+    let replaced: Vec<(NoteRef, Note)> = take.iter().flat_map(|pass| pass.replacements(project, taught)).collect();
+    if replaced.is_empty() {
+        return Vec::new();
+    }
+    vec![Command::DeleteNotes { notes: replaced.iter().map(|(note, _)| *note).collect() }, Command::RestoreNotes { notes: replaced }]
 }
 
 fn drum_notes(starts: &[u64], velocities: &[u8], pitches: &[u8]) -> Vec<Note> {

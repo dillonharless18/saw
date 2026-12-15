@@ -10,6 +10,7 @@ mod audio_times_through;
 mod audio_tracks;
 mod automation;
 mod automation_saved;
+mod beatbox_relanded;
 mod beatbox_sounds;
 mod bent_ramps;
 mod bring_back;

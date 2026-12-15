@@ -55,6 +55,34 @@ function CheckItem({ words, checked, overruled, title, onChoose }: CheckItemProp
   );
 }
 
+interface BehindItemsProps {
+  track: TrackView;
+  overruled: boolean;
+  onTrackSetting(setting: TrackSetting): void;
+}
+
+function BehindItems({ track, overruled, onTrackSetting }: BehindItemsProps) {
+  return (
+    <>
+      <div role="separator" className="track-menu-separator" />
+      <CheckItem
+        words={ON_OTHERS_WORDS}
+        checked={track.shownOnOthers}
+        overruled={overruled}
+        title={onOthersTitle(track, "Choose")}
+        onChoose={() => onTrackSetting({ type: "shownOnOthers", on: !track.shownOnOthers })}
+      />
+      <CheckItem
+        words={OTHERS_HERE_WORDS}
+        checked={track.showsOthers}
+        overruled={overruled}
+        title={othersHereTitle(track, "Choose")}
+        onChoose={() => onTrackSetting({ type: "showsOthers", on: !track.showsOthers })}
+      />
+    </>
+  );
+}
+
 const closesOnTab = (onClose: () => void) => (event: React.KeyboardEvent) => {
   if (event.key !== "Tab") return;
   event.preventDefault();
@@ -66,10 +94,11 @@ export function TrackMenu({ track, at, several, overruled, onDuplicate, onDelete
   const place = useKeptOnScreen(menu, at);
   useClosedByEscapeOrAPressOutside(menu, onClose);
   useFirstItemFocused(menu, at);
-  const chosen = (action: () => void) => () => {
+  const choose = (action: () => void) => {
     onClose();
     action();
   };
+  const chosen = (action: () => void) => () => choose(action);
   return (
     <div
       ref={menu}
@@ -94,25 +123,7 @@ export function TrackMenu({ track, at, several, overruled, onDuplicate, onDelete
       <button type="button" role="menuitem" title={deleteTitle(track.name, several)} disabled={!several} onClick={chosen(onDelete)}>
         Delete
       </button>
-      {several && (
-        <>
-          <div role="separator" className="track-menu-separator" />
-          <CheckItem
-            words={ON_OTHERS_WORDS}
-            checked={track.shownOnOthers}
-            overruled={overruled}
-            title={onOthersTitle(track, "Choose")}
-            onChoose={chosen(() => onTrackSetting({ type: "shownOnOthers", on: !track.shownOnOthers }))}
-          />
-          <CheckItem
-            words={OTHERS_HERE_WORDS}
-            checked={track.showsOthers}
-            overruled={overruled}
-            title={othersHereTitle(track, "Choose")}
-            onChoose={chosen(() => onTrackSetting({ type: "showsOthers", on: !track.showsOthers }))}
-          />
-        </>
-      )}
+      {several && <BehindItems track={track} overruled={overruled} onTrackSetting={(setting) => choose(() => onTrackSetting(setting))} />}
     </div>
   );
 }

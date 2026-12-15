@@ -8,6 +8,9 @@ const RECENT_UNTIL_SECONDS: f32 = 0.006;
 const SHORTEST_GAP_SECONDS: f32 = 0.03;
 const QUIETEST_DBFS: f32 = -60.0;
 const QUIET_DB_BELOW_LOUDEST: f32 = 40.0;
+const QUIET_DB_ABOVE_THE_FLOOR: f32 = 10.0;
+const FLOOR_PERCENTILE: usize = 10;
+const ONSET_BAND_ABOVE_HZ: f32 = 1_000.0;
 const RISE_DB: f32 = 5.0;
 const END_DB_BELOW_PEAK: f32 = 30.0;
 const DECAY_DB: f32 = 20.0;
@@ -31,8 +34,8 @@ pub struct Hit {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HitSound {
     pub brightness: f32,
-    pub low: f32,
-    pub high: f32,
+    pub low_share: f32,
+    pub high_share: f32,
     pub noisiness: f32,
     pub decay: f32,
 }
@@ -47,8 +50,8 @@ impl HitSound {
     fn as_point(&self) -> [f32; 5] {
         [
             self.brightness.max(LOWEST_HZ).log2(),
-            SHARE_WEIGHT * self.low,
-            SHARE_WEIGHT * self.high,
+            SHARE_WEIGHT * self.low_share,
+            SHARE_WEIGHT * self.high_share,
             SHARE_WEIGHT * self.noisiness,
             self.decay.max(HOP_SECONDS).log2(),
         ]
@@ -72,36 +75,44 @@ struct Envelope {
     rate: u32,
     hop: usize,
     levels: Vec<f32>,
-    onset_levels: Vec<f32>,
+    onset_bands: [Vec<f32>; 2],
 }
 
 impl Envelope {
     fn of(samples: &[f32], rate: u32) -> Self {
         let hop = samples_in(HOP_SECONDS, rate).max(1);
         let energy = running_energy(samples);
-        let levels_over = |seconds: f32| levels(&energy, hop, samples_in(seconds, rate).max(hop));
-        Self { rate, hop, levels: levels_over(WINDOW_SECONDS), onset_levels: levels_over(ONSET_WINDOW_SECONDS) }
+        let high_energy = running_energy(&high_passed(samples, ONSET_BAND_ABOVE_HZ, rate));
+        let window = samples_in(WINDOW_SECONDS, rate).max(hop);
+        let onset_window = samples_in(ONSET_WINDOW_SECONDS, rate).max(hop);
+        Self {
+            rate,
+            hop,
+            levels: levels(&energy, hop, window),
+            onset_bands: [levels(&energy, hop, onset_window), levels(&high_energy, hop, onset_window)],
+        }
     }
 
     fn frames_in(&self, seconds: f32) -> usize {
-        (seconds / HOP_SECONDS).round() as usize
+        (samples_in(seconds, self.rate) as f32 / self.hop as f32).round() as usize
     }
 
     fn quiet_level(&self) -> f32 {
         let loudest = self.levels.iter().copied().fold(f32::MIN, f32::max);
-        (loudest - QUIET_DB_BELOW_LOUDEST).max(QUIETEST_DBFS)
+        let floor = percentile(&self.levels, FLOOR_PERCENTILE);
+        (loudest - QUIET_DB_BELOW_LOUDEST).max(floor + QUIET_DB_ABOVE_THE_FLOOR).max(QUIETEST_DBFS)
     }
 
-    fn rise_at(&self, frame: usize) -> f32 {
+    fn rises_in(&self, band: &[f32], frame: usize, quiet: f32) -> bool {
         let recent = frame.saturating_sub(self.frames_in(RECENT_FROM_SECONDS))
             ..frame.saturating_sub(self.frames_in(RECENT_UNTIL_SECONDS));
-        let loudest_recently = self.onset_levels[recent].iter().copied().fold(decibels(0.0), f32::max);
-        self.onset_levels[frame] - loudest_recently
+        let loudest_recently = band[recent].iter().copied().fold(decibels(0.0), f32::max);
+        band[frame] >= quiet && band[frame] - loudest_recently >= RISE_DB
     }
 
     fn onsets(&self, quiet: f32) -> Vec<usize> {
         let rising: Vec<bool> =
-            (0..self.onset_levels.len()).map(|n| self.onset_levels[n] >= quiet && self.rise_at(n) >= RISE_DB).collect();
+            (0..self.levels.len()).map(|n| self.onset_bands.iter().any(|band| self.rises_in(band, n, quiet))).collect();
         let shortest_gap = self.frames_in(SHORTEST_GAP_SECONDS);
         (0..rising.len()).filter(|&n| rising[n] && (n == 0 || !rising[n - 1])).fold(Vec::new(), |mut onsets, n| {
             if onsets.last().is_none_or(|&last| n >= last + shortest_gap) {
@@ -132,15 +143,15 @@ impl Envelope {
         let end = self.sample_at(frames.end).clamp(start, samples.len());
         let peak = self.loudest_frame(frames.clone());
         let decay = self.decay(frames.clone(), peak);
-        let spectrum = Spectrum::of(&samples[start..end], self.rate);
+        let spectrum = Spectrum::of(&samples[start.saturating_sub(self.hop)..end], self.rate);
         Hit {
             start,
             length: end - start,
             loudness: amplitude(self.levels[peak]),
             sound: HitSound {
                 brightness: spectrum.centroid(),
-                low: spectrum.share(LOWEST_HZ..LOW_BELOW_HZ),
-                high: spectrum.share(HIGH_ABOVE_HZ..HIGHEST_HZ),
+                low_share: spectrum.share(LOWEST_HZ..LOW_BELOW_HZ),
+                high_share: spectrum.share(HIGH_ABOVE_HZ..HIGHEST_HZ),
                 noisiness: spectrum.flatness(),
                 decay,
             },
@@ -172,6 +183,23 @@ fn levels(energy: &[f64], hop: usize, window: usize) -> Vec<f32> {
     (0..length.div_ceil(hop))
         .map(|n| ((n + 1) * hop).min(length))
         .map(|end| decibels(rms_between(energy, end.saturating_sub(window)..end, window)))
+        .collect()
+}
+
+fn percentile(levels: &[f32], percent: usize) -> f32 {
+    let mut sorted = levels.to_vec();
+    sorted.sort_by(f32::total_cmp);
+    sorted.get(sorted.len() * percent / 100).copied().unwrap_or(decibels(0.0))
+}
+
+fn high_passed(samples: &[f32], above_hz: f32, rate: u32) -> Vec<f32> {
+    let kept = (-std::f32::consts::TAU * above_hz / rate as f32).exp();
+    samples
+        .iter()
+        .scan(0.0, |low, &s| {
+            *low = kept * *low + (1.0 - kept) * s;
+            Some(s - *low)
+        })
         .collect()
 }
 
@@ -308,9 +336,10 @@ mod tests {
         ShortHiss,
         LongHiss,
         Click,
+        Slap,
     }
 
-    const KINDS: [Kind; 5] = [Kind::Thump, Kind::Burst, Kind::ShortHiss, Kind::LongHiss, Kind::Click];
+    const KINDS: [Kind; 6] = [Kind::Thump, Kind::Burst, Kind::ShortHiss, Kind::LongHiss, Kind::Click, Kind::Slap];
 
     struct Noise(u32);
 
@@ -355,9 +384,13 @@ mod tests {
         (0..samples_in(seconds, rate)).map(|_| noise.next()).collect()
     }
 
-    fn hit_of(kind: Kind, take: u32, rate: u32) -> Vec<f32> {
-        let vary = 1.0 + 0.08 * take as f32;
-        let seed = 0x1234_5678 + 7_919 * take;
+    fn variant_seed(variant: u32) -> u32 {
+        0x1234_5678 + 7_919 * variant
+    }
+
+    fn hit_of(kind: Kind, variant: u32, rate: u32) -> Vec<f32> {
+        let vary = 1.0 + 0.08 * variant as f32;
+        let seed = variant_seed(variant);
         match kind {
             Kind::Thump => {
                 let mut phase = 0.0;
@@ -388,17 +421,29 @@ mod tests {
                     .collect()
             }
             Kind::Click => {
-                decaying(0.03, 0.0015 * vary, rate, |_, t| 0.8 * (std::f32::consts::TAU * 2_800.0 * vary * t).sin())
+                let mut knock = decaying(0.03, 0.0015 * vary, rate, |_, t| {
+                    0.5 * (std::f32::consts::TAU * 2_800.0 * vary * t).sin()
+                });
+                knock[0] = 0.9;
+                knock
+            }
+            Kind::Slap => {
+                let body = low_passed(
+                    low_passed(noise(0.15, variant_seed(variant), rate), 700.0 * vary, rate),
+                    700.0 * vary,
+                    rate,
+                );
+                decaying(0.15, 0.015 * vary, rate, |n, _| 6.0 * body[n])
             }
         }
     }
 
-    fn take_of(parts: &[(Kind, u32)], gap: f32, rate: u32) -> (Vec<f32>, Vec<usize>) {
+    fn played(parts: &[(Kind, u32)], gap: f32, rate: u32) -> (Vec<f32>, Vec<usize>) {
         let mut samples = vec![0.0; samples_in(gap, rate)];
         let mut starts = Vec::new();
-        for &(kind, take) in parts {
+        for &(kind, variant) in parts {
             starts.push(samples.len());
-            samples.extend(hit_of(kind, take, rate));
+            samples.extend(hit_of(kind, variant, rate));
             samples.extend(std::iter::repeat_n(0.0, samples_in(gap, rate)));
         }
         (samples, starts)
@@ -421,7 +466,7 @@ mod tests {
     fn each_synthetic_kind_of_hit_is_found_once_within_10_ms_of_its_start() {
         for rate in RATES {
             let parts: Vec<(Kind, u32)> = KINDS.iter().map(|&kind| (kind, 0)).collect();
-            let (samples, starts) = take_of(&parts, 0.3, rate);
+            let (samples, starts) = played(&parts, 0.3, rate);
 
             assert_found_once_each(&hits(&samples, rate), &starts, rate);
         }
@@ -430,7 +475,7 @@ mod tests {
     #[test]
     fn a_hit_is_found_whatever_its_loudness_beside_others() {
         let rate = 44_100;
-        let (mut samples, starts) = take_of(&[(Kind::Burst, 0), (Kind::Burst, 1), (Kind::Burst, 2)], 0.3, rate);
+        let (mut samples, starts) = played(&[(Kind::Burst, 0), (Kind::Burst, 1), (Kind::Burst, 2)], 0.3, rate);
         let quieter = starts[1]..starts[2];
         samples[quieter].iter_mut().for_each(|s| *s *= 0.05);
 
@@ -447,8 +492,8 @@ mod tests {
                 let lead = samples_in(0.2, rate);
                 let apart = samples_in(0.06, rate);
                 let mut samples = vec![0.0; lead + apart + samples_in(0.4, rate)];
-                for (start, take) in [(lead, 0), (lead + apart, 1)] {
-                    let hit = hit_of(kind, take, rate);
+                for (start, variant) in [(lead, 0), (lead + apart, 1)] {
+                    let hit = hit_of(kind, variant, rate);
                     let reach = hit.len().min(apart);
                     samples[start..start + reach].copy_from_slice(&hit[..reach]);
                 }
@@ -461,13 +506,51 @@ mod tests {
     #[test]
     fn a_long_hiss_is_one_hit_as_long_as_the_hiss() {
         for rate in RATES {
-            let (samples, starts) = take_of(&[(Kind::LongHiss, 0)], 0.2, rate);
+            let (samples, starts) = played(&[(Kind::LongHiss, 0)], 0.2, rate);
 
             let found = hits(&samples, rate);
 
             assert_found_once_each(&found, &starts, rate);
             let length = seconds(found[0].length, rate);
             assert!((length - 0.5).abs() <= 0.03, "at {rate}: {length} s");
+        }
+    }
+
+    fn mixed(first: Kind, second: Kind, apart_seconds: f32, rate: u32) -> (Vec<f32>, Vec<usize>) {
+        let lead = samples_in(0.2, rate);
+        let second_at = lead + samples_in(apart_seconds, rate);
+        let mut samples = vec![0.0; second_at + samples_in(0.6, rate)];
+        for (start, kind) in [(lead, first), (second_at, second)] {
+            samples[start..].iter_mut().zip(hit_of(kind, 0, rate)).for_each(|(sample, hit)| *sample += hit);
+        }
+        (samples, vec![lead, second_at])
+    }
+
+    #[test]
+    fn a_hat_or_click_on_a_kicks_tail_is_its_own_hit() {
+        for rate in RATES {
+            for second in [Kind::ShortHiss, Kind::Click, Kind::Burst] {
+                for apart in [0.06, 0.08, 0.11, 0.165] {
+                    let (samples, starts) = mixed(Kind::Thump, second, apart, rate);
+
+                    assert_found_once_each(&hits(&samples, rate), &starts, rate);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_noise_floor_under_the_hits_adds_no_hits() {
+        for rate in RATES {
+            for floor_dbfs in [-50.0, -45.0, -40.0, -35.0] {
+                let parts: Vec<(Kind, u32)> = KINDS.iter().map(|&kind| (kind, 0)).collect();
+                let (mut samples, starts) = played(&parts, 0.3, rate);
+                let mut noise = Noise(0x2545_f491);
+                let level = amplitude(floor_dbfs) * 3f32.sqrt();
+                samples.iter_mut().for_each(|s| *s += level * noise.next());
+
+                assert_found_once_each(&hits(&samples, rate), &starts, rate);
+            }
         }
     }
 
@@ -495,8 +578,8 @@ mod tests {
     #[test]
     fn a_hits_loudness_is_its_loudest_moment() {
         let rate = 44_100;
-        let (samples, _) = take_of(&[(Kind::LongHiss, 0)], 0.2, rate);
-        let (louder, _) = take_of(&[(Kind::LongHiss, 0)], 0.2, rate);
+        let (samples, _) = played(&[(Kind::LongHiss, 0)], 0.2, rate);
+        let (louder, _) = played(&[(Kind::LongHiss, 0)], 0.2, rate);
         let louder: Vec<f32> = louder.iter().map(|s| 2.0 * s).collect();
 
         let (quiet, loud) = (hits(&samples, rate)[0].loudness, hits(&louder, rate)[0].loudness);
@@ -505,8 +588,9 @@ mod tests {
     }
 
     fn sounds_by_kind(rate: u32) -> Vec<(Kind, HitSound)> {
-        let parts: Vec<(Kind, u32)> = KINDS.iter().flat_map(|&kind| (0..3).map(move |take| (kind, take))).collect();
-        let (samples, _) = take_of(&parts, 0.3, rate);
+        let parts: Vec<(Kind, u32)> =
+            KINDS.iter().flat_map(|&kind| (0..3).map(move |variant| (kind, variant))).collect();
+        let (samples, _) = played(&parts, 0.3, rate);
         let found = hits(&samples, rate);
         assert_eq!(found.len(), parts.len(), "at {rate}: {found:?}");
         parts.iter().zip(found).map(|(&(kind, _), hit)| (kind, hit.sound)).collect()

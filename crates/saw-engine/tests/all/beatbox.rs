@@ -88,6 +88,16 @@ fn the_recorded_beatboxs_hits_group_by_kind() {
         let (within, outside) = farthest_within_and_nearest_outside(&sounds, kind);
         assert!(within < outside, "{kind:?}: within {within}, nearest other {outside}");
     }
+    let (long_hiss, hats): (Vec<_>, Vec<_>) = sounds
+        .iter()
+        .filter(|(kind, _)| matches!(kind, Kind::LongHiss | Kind::Hat))
+        .partition(|(kind, _)| *kind == Kind::LongHiss);
+    let longest_hat = hats.iter().map(|(_, sound)| sound.decay).fold(0.0, f32::max);
+    assert!(
+        long_hiss[0].1.decay > longest_hat,
+        "the long hiss rings {} s, a hat {longest_hat} s",
+        long_hiss[0].1.decay
+    );
 }
 
 #[test]

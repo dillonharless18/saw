@@ -1,4 +1,4 @@
-# 69. Every chain's next plugin effect is asked before any is waited for
+# 70. Every chain's next plugin effect is asked before any is waited for
 
 ## Context
 

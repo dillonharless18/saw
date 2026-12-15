@@ -26,7 +26,7 @@ pub const VERSIONS: [ProtocolVersion; 2] = [ProtocolVersion::V_2025_11_25, Proto
 
 pub trait OpenSession: Send + Sync + 'static {
     fn look<R>(&self, at: impl FnOnce(&Session) -> R) -> Result<R, String>;
-    fn change<R>(&self, at: impl FnOnce(&mut Session) -> R) -> Result<R, String>;
+    fn change<R, S, P>(&self, edit: impl FnOnce(&mut Session) -> R, seen: impl FnOnce(R, &Session) -> S, publish: impl FnOnce(S) -> P) -> Result<P, String>;
     fn opened(&self) -> Opened;
     fn recording(&self) -> bool;
     fn set_plugin_controls(&self, to_set: &ControlsToSet) -> Result<ControlsChanged, String>;
@@ -41,9 +41,12 @@ impl OpenSession for Mutex<Session> {
         Ok(at(&session))
     }
 
-    fn change<R>(&self, at: impl FnOnce(&mut Session) -> R) -> Result<R, String> {
+    fn change<R, S, P>(&self, edit: impl FnOnce(&mut Session) -> R, seen: impl FnOnce(R, &Session) -> S, publish: impl FnOnce(S) -> P) -> Result<P, String> {
         let mut session = self.lock().map_err(|_| BROKEN.to_string())?;
-        Ok(at(&mut session))
+        let edited = edit(&mut session);
+        let seen = seen(edited, &session);
+        drop(session);
+        Ok(publish(seen))
     }
 
     fn opened(&self) -> Opened {
@@ -64,8 +67,8 @@ impl<T: OpenSession> OpenSession for Arc<T> {
         self.as_ref().look(at)
     }
 
-    fn change<R>(&self, at: impl FnOnce(&mut Session) -> R) -> Result<R, String> {
-        self.as_ref().change(at)
+    fn change<R, S, P>(&self, edit: impl FnOnce(&mut Session) -> R, seen: impl FnOnce(R, &Session) -> S, publish: impl FnOnce(S) -> P) -> Result<P, String> {
+        self.as_ref().change(edit, seen, publish)
     }
 
     fn opened(&self) -> Opened {
@@ -124,7 +127,7 @@ impl<S: OpenSession, E: Editor, G: Gate> SawMcp<S, E, G> {
         SawMcp { open: self.open, editor: self.editor, visit, last_opened: self.last_opened }
     }
 
-    async fn answered(&self, tool: &str, fields: &Value, app: String) -> Answered {
+    pub async fn answered(&self, tool: &str, fields: &Value, app: String) -> Answered {
         self.visit.knock(&app)?;
         let by = &Proposer::App(app);
         let saw_tool = answering(tool)?;
@@ -138,22 +141,21 @@ impl<S: OpenSession, E: Editor, G: Gate> SawMcp<S, E, G> {
     async fn answered_now(&self, answers: Answers, asked: &Asked<'_>) -> Answered {
         match answers {
             Answers::Reads(answer) => self.open.look(|session| answer(session, asked))?,
-            Answers::Changes(answer) => self.open.change(|session| self.worked_on(session, asked, answer))?,
+            Answers::Changes(answer) => self.open.change(
+                |session| worked_on(session, asked, answer),
+                |(answered, work), session| (answered, work.map(|work| (work, self.editor.shown(session)))),
+                |(answered, worked)| {
+                    if let Some((work, shown)) = worked {
+                        self.editor.worked(work, shown);
+                    }
+                    answered
+                },
+            )?,
             Answers::Shows(change) => {
                 let change = change(asked)?;
                 Ok(shown_in_words(&change, &self.editor.show(change.clone()).await?))
             }
         }
-    }
-
-    fn worked_on(&self, session: &mut Session, asked: &Asked, answer: fn(&mut Session, &Asked) -> Answered) -> Answered {
-        let mark = session.work_mark();
-        let answered = answer(session, asked);
-        if let Some(app) = asked.by.app_name() {
-            let work = OutsideWork { brought_back_from: brought_back_from(asked, &answered), ..session.outside_work_since(&mark, app) };
-            self.editor.worked(work, session);
-        }
-        answered
     }
 
     fn another_project_opened(&self) -> Option<String> {
@@ -163,6 +165,13 @@ impl<S: OpenSession, E: Editor, G: Gate> SawMcp<S, E, G> {
         *last = Some(opened.number);
         notice
     }
+}
+
+fn worked_on(session: &mut Session, asked: &Asked, answer: fn(&mut Session, &Asked) -> Answered) -> (Answered, Option<OutsideWork>) {
+    let mark = session.work_mark();
+    let answered = answer(session, asked);
+    let work = asked.by.app_name().map(|app| OutsideWork { brought_back_from: brought_back_from(asked, &answered), ..session.outside_work_since(&mark, app) });
+    (answered, work)
 }
 
 pub fn saw_info() -> ServerConfig {

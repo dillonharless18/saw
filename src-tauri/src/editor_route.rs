@@ -137,9 +137,9 @@ pub(crate) struct OutsideWorkView {
 }
 
 impl OutsideWorkView {
-    pub(crate) fn of(OutsideWork { app, proposal, brought_back_from, settings, mixed }: OutsideWork, session: &Session) -> Self {
+    pub(crate) fn of(OutsideWork { app, proposal, brought_back_from, settings, mixed }: OutsideWork, project: ProjectView) -> Self {
         let settings = settings.into_iter().map(SteppedView::from).collect();
-        OutsideWorkView { app, proposal, brought_back_from, settings, mixed, project: ProjectView::of(session) }
+        OutsideWorkView { app, proposal, brought_back_from, settings, mixed, project }
     }
 }
 
@@ -148,13 +148,13 @@ pub(crate) fn answer_editor(state: tauri::State<'_, AppState>, id: u64, answer: 
     state.editor.answer(id, answer);
 }
 
-pub struct PageEditor {
+pub(crate) struct PageEditor {
     route: Arc<EditorRoute>,
     app: AppHandle,
 }
 
 impl PageEditor {
-    pub fn of(app: &AppHandle) -> PageEditor {
+    pub(crate) fn of(app: &AppHandle) -> PageEditor {
         PageEditor { route: Arc::clone(&app.state::<AppState>().editor), app: app.clone() }
     }
 
@@ -177,8 +177,14 @@ impl Editor for PageEditor {
         async move { shown_of(asking.await?) }
     }
 
-    fn worked(&self, work: OutsideWork, session: &Session) {
-        if let Err(error) = self.app.emit(OUTSIDE_WORK, &OutsideWorkView::of(work, session)) {
+    type Shown = ProjectView;
+
+    fn shown(&self, session: &Session) -> ProjectView {
+        ProjectView::of(session)
+    }
+
+    fn worked(&self, work: OutsideWork, shown: ProjectView) {
+        if let Err(error) = self.app.emit(OUTSIDE_WORK, &OutsideWorkView::of(work, shown)) {
             eprintln!("warning: SAW's window was not shown an outside app's work: {error}");
         }
     }

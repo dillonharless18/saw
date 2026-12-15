@@ -124,7 +124,7 @@ fn an_outside_apps_work_reaches_the_page_with_the_project_as_it_is_now() {
     };
     session.set_project(saw_core::ProjectSettings { tempo_bpm: Some(90.0), ..saw_core::ProjectSettings::default() }).unwrap();
 
-    let page = serde_json::to_value(OutsideWorkView::of(work, &session)).unwrap();
+    let page = serde_json::to_value(OutsideWorkView::of(work, ProjectView::of(&session))).unwrap();
 
     assert_eq!(page["app"], json!("Cursor"));
     assert_eq!(page["proposal"], json!(2));

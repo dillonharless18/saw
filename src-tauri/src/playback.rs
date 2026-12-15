@@ -12,16 +12,29 @@ pub(crate) struct Playback<'a> {
     pub(crate) audio: &'a Mutex<AudioPool>,
     pub(crate) plugins: &'a Mutex<PluginHelpers>,
     pub(crate) engine: &'a Mutex<EngineHandle>,
+    pub(crate) in_edit_order: &'a Mutex<()>,
     pub(crate) sample_rate: u32,
 }
 
 impl AppState {
     pub(crate) fn playback(&self) -> Playback<'_> {
-        Playback { session: &self.session, audio: &self.audio, plugins: &self.plugins, engine: &self.engine, sample_rate: self.sample_rate }
+        Playback { session: &self.session, audio: &self.audio, plugins: &self.plugins, engine: &self.engine, in_edit_order: &self.in_edit_order, sample_rate: self.sample_rate }
     }
 }
 
 impl<'a> Playback<'a> {
+    pub(crate) fn published<R, S, P>(&self, edit: impl FnOnce(&mut Session) -> R, seen: impl FnOnce(R, &Session) -> S, publish: impl FnOnce(S) -> P) -> Result<P, String> {
+        let mut session = lock(self.session, "session")?;
+        let edited = edit(&mut session);
+        let session = self.played(session)?;
+        let seen = seen(edited, &session);
+        let in_edit_order = lock(self.in_edit_order, "edit order")?;
+        drop(session);
+        let published = publish(seen);
+        drop(in_edit_order);
+        Ok(published)
+    }
+
     pub(crate) fn played(&self, session: MutexGuard<'a, Session>) -> Result<MutexGuard<'a, Session>, String> {
         let starts = self.loaded(&session, |plugins, engine| plugins.planned(session.project(), engine))?;
         if starts.is_empty() {

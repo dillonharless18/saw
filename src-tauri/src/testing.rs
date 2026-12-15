@@ -82,6 +82,7 @@ pub(crate) fn app_state_on(mut handle: EngineHandle, keyboard: FakeKeyboard, ses
         dictation: Mutex::new(Dictation::from(Box::new(FakeRecognizer::granted()), Box::new(NoMic))),
         editor: Arc::default(),
         audio: Arc::new(Mutex::new(AudioPool::new(sample_rate))),
+        in_edit_order: Arc::default(),
         audio_picks: Mutex::default(),
         exporting: Arc::default(),
         grid_step_sent: AtomicU64::default(),

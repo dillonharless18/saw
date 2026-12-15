@@ -339,8 +339,8 @@ impl OpenSession for OpenInSaw {
         self.session.look(at)
     }
 
-    fn change<R>(&self, at: impl FnOnce(&mut Session) -> R) -> Result<R, String> {
-        self.session.change(at)
+    fn change<R, S, P>(&self, edit: impl FnOnce(&mut Session) -> R, seen: impl FnOnce(R, &Session) -> S, publish: impl FnOnce(S) -> P) -> Result<P, String> {
+        self.session.change(edit, seen, publish)
     }
 
     fn opened(&self) -> Opened {
@@ -418,7 +418,11 @@ impl Editor for OpensAnotherWhileAnswering {
         ready(Ok(Vec::new()))
     }
 
-    fn worked(&self, _: OutsideWork, _: &Session) {}
+    type Shown = ();
+
+    fn shown(&self, _: &Session) {}
+
+    fn worked(&self, _: OutsideWork, (): ()) {}
 }
 
 async fn another_project_opened_while_the_window_answers_holds_the_change(version: Version) {
@@ -566,7 +570,11 @@ impl Editor for FakeEditor {
         ready(Ok(SHOWN.map(str::to_string).to_vec()))
     }
 
-    fn worked(&self, work: OutsideWork, _: &Session) {
+    type Shown = ();
+
+    fn shown(&self, _: &Session) {}
+
+    fn worked(&self, work: OutsideWork, (): ()) {
         self.worked.lock().unwrap().push(work);
     }
 }
@@ -683,7 +691,11 @@ impl Editor for RefusesEveryChange {
         ready(Err(NO_KEYS_TRACK.to_string()))
     }
 
-    fn worked(&self, _: OutsideWork, _: &Session) {}
+    type Shown = ();
+
+    fn shown(&self, _: &Session) {}
+
+    fn worked(&self, _: OutsideWork, (): ()) {}
 }
 
 async fn the_windows_refusal_of_an_unknown_track_reaches_the_app_in_its_words(version: Version) {

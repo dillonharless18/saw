@@ -445,11 +445,13 @@ pub(crate) fn mix_track(state: tauri::State<'_, AppState>, change: MixAsked) -> 
     mix_asked(&state, change)
 }
 
-fn mix_asked(state: &AppState, change: MixAsked) -> Result<MixResult, String> {
-    let mut session = lock(&state.session, "session")?;
-    let done = session.mix_track_stepped(change.as_change()).map_err(|e| e.to_string())?;
-    let session = play_session(state, session)?;
-    Ok(MixResult::of(done, &session))
+pub(crate) fn mix_asked(state: &AppState, change: MixAsked) -> Result<MixResult, String> {
+    let mixed = state.playback().published(
+        |session| session.mix_track_stepped(change.as_change()),
+        |done, session| done.map(|done| MixResult::of(done, session)),
+        |mixed| mixed.map_err(|e| e.to_string()),
+    );
+    mixed?
 }
 
 #[derive(Deserialize)]

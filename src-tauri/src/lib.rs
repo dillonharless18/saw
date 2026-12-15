@@ -13,7 +13,7 @@ use for_the_engine::ForTheEngine;
 use where_saved::WhereSaved;
 pub(crate) use view::{ProjectView, ScaleView, HearingDto, PickRowView, rows_of, TrackSettingDto, TimeSignatureDto, NoteRefDto, CommandDto, refs, commands_read, EditResult};
 
-pub use editor_route::PageEditor;
+pub(crate) use editor_route::PageEditor;
 
 #[cfg(target_os = "macos")]
 mod apple_speech;
@@ -113,6 +113,7 @@ struct AppState {
     dictation: Mutex<dictation::Dictation>,
     editor: Arc<editor_route::EditorRoute>,
     audio: Arc<Mutex<AudioPool>>,
+    in_edit_order: Arc<Mutex<()>>,
     audio_picks: Mutex<importing::AudioPicks>,
     exporting: Arc<AtomicBool>,
     grid_step_sent: AtomicU64,
@@ -702,6 +703,7 @@ pub fn run() {
         dictation: Mutex::new(dictation::Dictation::from(Box::new(apple_speech::AppleSpeech), Box::new(DefaultMic::default()))),
         editor: Arc::default(),
         audio: Arc::new(Mutex::new(AudioPool::new(info.sample_rate))),
+        in_edit_order: Arc::default(),
         audio_picks: Mutex::default(),
         exporting: Arc::default(),
         grid_step_sent: AtomicU64::default(),

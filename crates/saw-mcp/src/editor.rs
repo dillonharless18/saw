@@ -22,7 +22,9 @@ pub type LinesDone = Vec<String>;
 pub trait Editor: Send + Sync + 'static {
     fn seen(&self) -> impl Future<Output = Result<Seen, String>> + Send;
     fn show(&self, change: ViewChangeAsked) -> impl Future<Output = Result<LinesDone, String>> + Send;
-    fn worked(&self, work: OutsideWork, session: &Session);
+    type Shown: Send;
+    fn shown(&self, session: &Session) -> Self::Shown;
+    fn worked(&self, work: OutsideWork, shown: Self::Shown);
 }
 
 pub const NO_EDITOR: &str = "SAW has no editor window to ask, so what the user has selected and sees cannot be read or \
@@ -42,7 +44,9 @@ impl Editor for NoEditor {
         ready(Err(NO_EDITOR_TO_SHOW.to_string()))
     }
 
-    fn worked(&self, _: OutsideWork, _: &Session) {}
+    type Shown = ();
+    fn shown(&self, _: &Session) {}
+    fn worked(&self, _: OutsideWork, (): ()) {}
 }
 
 pub const NOTHING_SELECTED: &str = "Nothing is selected in SAW's editor: the user has no notes or clip selected. When the \

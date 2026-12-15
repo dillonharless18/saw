@@ -182,7 +182,7 @@ fn a_whole_number_past_any_bound_is_refused_and_the_session_still_takes_changes(
     let open = std::sync::Mutex::new(session());
     let fields = json!({ "target": "bars", "track": "Synth", "start_bar": 1, "end_bar": 1, "operation": "move", "step": "1/16", "count": i64::MIN, "summary": "x" });
 
-    let answered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| open.change(|s| called(s, "transform_notes", fields))));
+    let answered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| open.change(|s| called(s, "transform_notes", fields), |answered, _| answered, |answered| answered)));
 
     assert!(matches!(&answered, Ok(Ok(Err(refused))) if refused.starts_with("INVALID_INPUT")), "{answered:?}");
     assert!(!open.is_poisoned());

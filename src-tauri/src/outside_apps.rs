@@ -4,11 +4,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use saw_channel::{Listening, helper_beside, home_folder, link_in, listen, refresh_link, socket_in};
 use saw_core::{ControlsChanged, ControlsToSet, Session, storage};
-use saw_engine::KeysShowing;
+use saw_engine::{AudioPool, EngineHandle, KeysShowing};
 use saw_mcp::{OpenSession, Opened, SawMcp, serve};
 use tauri::{AppHandle, Manager};
 
 use crate::plugin_controls::controls_set_through;
+use crate::playback::Playback;
 use crate::plugin_helpers::{PluginHelpers, the_windows_settled_into};
 use crate::settings::{AppSettings, SettingChange, change_settings_in, settings_file, settings_in};
 use crate::where_saved::WhereSaved;
@@ -23,11 +24,29 @@ pub(crate) struct OpenProject {
     opened: Arc<AtomicU64>,
     plugins: Arc<Mutex<PluginHelpers>>,
     keys: KeysShowing,
+    audio: Arc<Mutex<AudioPool>>,
+    engine: Arc<Mutex<EngineHandle>>,
+    in_edit_order: Arc<Mutex<()>>,
+    sample_rate: u32,
 }
 
 impl OpenProject {
     fn of(state: &AppState) -> OpenProject {
-        OpenProject { session: Arc::clone(&state.session), where_saved: Arc::clone(&state.where_saved), opened: Arc::clone(&state.opened), plugins: Arc::clone(&state.plugins), keys: state.keys.clone() }
+        OpenProject {
+            session: Arc::clone(&state.session),
+            where_saved: Arc::clone(&state.where_saved),
+            opened: Arc::clone(&state.opened),
+            plugins: Arc::clone(&state.plugins),
+            keys: state.keys.clone(),
+            audio: Arc::clone(&state.audio),
+            engine: Arc::clone(&state.engine),
+            in_edit_order: Arc::clone(&state.in_edit_order),
+            sample_rate: state.sample_rate,
+        }
+    }
+
+    fn playback(&self) -> Playback<'_> {
+        Playback { session: &self.session, audio: &self.audio, plugins: &self.plugins, engine: &self.engine, in_edit_order: &self.in_edit_order, sample_rate: self.sample_rate }
     }
 }
 
@@ -40,11 +59,12 @@ impl OpenSession for OpenProject {
         self.session.look(at)
     }
 
-    fn change<R>(&self, at: impl FnOnce(&mut Session) -> R) -> Result<R, String> {
-        self.session.change(|session| {
+    fn change<R, S, P>(&self, edit: impl FnOnce(&mut Session) -> R, seen: impl FnOnce(R, &Session) -> S, publish: impl FnOnce(S) -> P) -> Result<P, String> {
+        let settled_then_edited = |session: &mut Session| {
             the_windows_settled_into(session, &mut self.plugins.lock().unwrap_or_else(PoisonError::into_inner));
-            at(session)
-        })
+            edit(session)
+        };
+        self.playback().published(settled_then_edited, seen, publish)
     }
 
     fn opened(&self) -> Opened {

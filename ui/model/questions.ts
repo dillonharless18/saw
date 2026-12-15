@@ -99,6 +99,8 @@ const withTheRestAs = (card: QuestionCard, rest: Answer): QuestionCard => ({
 export const withMessageInstead = (card: QuestionCard, text: string): QuestionCard =>
   withTheRestAs(withAnswer(card, { how: "wroteInstead", said: text }), NOT_ANSWERED);
 
+export const withNoAnswer = (card: QuestionCard): QuestionCard => withTheRestAs(card, NOT_ANSWERED);
+
 export const withStop = (card: QuestionCard): QuestionCard => withTheRestAs(card, STOPPED);
 
 export const isUnanswered = ({ how }: Answer) => how === "notAnswered" || how === "stopped";

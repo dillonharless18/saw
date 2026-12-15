@@ -150,7 +150,7 @@ describe("pictures in the question box", () => {
     await waitFor(() => expect(thumbnailsAboveTheBox()).toHaveLength(1));
   });
 
-  it("sends a message with pictures as a new message while a question card waits, since a card takes words only", async () => {
+  it("sends a message with pictures to Claude as it works while a question card waits, leaving the card not answered, since a card takes words only", async () => {
     const asking = { id: "q1", name: "ask_user", input: { questions: [{ question: "How fast?", choices: [{ label: "Keep 100 BPM", line: "" }, { label: "Push to 112 BPM", line: "" }], recommended: -1 }] } };
     const { provider, user } = await renderApp([asks(asking), "A compressor."]);
     await user.click(box());
@@ -160,7 +160,7 @@ describe("pictures in the question box", () => {
 
     paste(screenshot());
     await waitFor(() => expect(thumbnailsAboveTheBox()).toHaveLength(1));
-    expect(screen.getByText(/Enter stops it and sends this instead/)).toBeTruthy();
+    expect(screen.getByText(/Enter sends this to Claude as it works/)).toBeTruthy();
     await user.click(box());
     await user.keyboard("like this plugin{Enter}");
     await screen.findByText("A compressor.");

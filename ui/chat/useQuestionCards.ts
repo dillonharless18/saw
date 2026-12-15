@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 
 import { whenStopped } from "../model/chat";
-import { answersForModel, askedCard, isFinished, withAnswer, withMessageInstead, withStop, type Answer, type Question, type QuestionCard } from "../model/questions";
+import { answersForModel, askedCard, isFinished, withAnswer, withMessageInstead, withNoAnswer, withStop, type Answer, type Question, type QuestionCard } from "../model/questions";
 
 interface Waiting {
   place: number;
@@ -14,6 +14,7 @@ export interface QuestionCards {
   ask(questions: readonly Question[], signal?: AbortSignal): Promise<string>;
   answer(answer: Answer): void;
   answerWithMessage(text: string): boolean;
+  passOver(): void;
   unclaimed(): QuestionCard[];
   leave(cards: readonly QuestionCard[]): void;
 }
@@ -66,6 +67,7 @@ export function useQuestionCards(): QuestionCards {
     ask,
     answer: (answer) => void settleWaiting((card) => withAnswer(card, answer)),
     answerWithMessage: (text) => settleWaiting((card) => withMessageInstead(card, text)),
+    passOver: () => void settleWaiting(withNoAnswer),
     unclaimed,
     leave: show,
   };

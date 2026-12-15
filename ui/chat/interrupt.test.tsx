@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import { stoppedNote } from "../model/chat";
+import { sentMidTask, stoppedNote } from "../model/chat";
+import type { ModelTurn } from "../model/provider";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { low, project, ref, useFixedRollSize } from "../testing/rollFixture";
@@ -199,49 +200,75 @@ describe("stopping a reply that had already done something", () => {
   });
 });
 
+function heldUntilReleased(before: string, ended: ModelTurn) {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const script: Script = async function* () {
+    yield { type: "text", delta: before };
+    await released;
+    yield { type: "turn", turn: ended };
+  };
+  return { script, release };
+}
+
+const slowDown = { id: "t1", name: "set_project", input: { length_bars: null, cycle_start_bar: null, cycle_end_bar: null, tempo_bpm: 90 } };
+
 describe("sending while Claude is answering", () => {
-  it("stops the reply and sends the new message at once", async () => {
-    const { user, provider } = await renderApp(stalls("Two notes, a fif"), says("In C."));
-    await send(user, "what is here?");
-    await screen.findByText("Two notes, a fif");
+  it("shows the message at once and lets the reply carry on, Claude getting it on its next step marked as sent mid-task", async () => {
+    const held = heldUntilReleased("Slowing it. ", turn("Slowing it. ", "tools", [slowDown]));
+    const { user, provider } = await renderApp(held.script, says("Slower, and in minor."));
+    await send(user, "slow it down");
+    await screen.findByText("Slowing it.");
 
-    await send(user, "never mind, what key?");
+    await send(user, "and make it minor");
 
-    await screen.findByText("In C.");
-    expect(said()).toEqual(["what is here?", "Two notes, a fif", STOPPED, "never mind, what key?", "In C."]);
+    expect(said().slice(0, 2)).toEqual(["slow it down", "and make it minor"]);
+    expect(stopButton()).toBeTruthy();
+    expect(await newIsHeldBack(user)).toBe(true);
+    act(held.release);
+    await screen.findByText("Slower, and in minor.");
+    expect(said().slice(0, 2)).toEqual(["slow it down", "and make it minor"]);
+    expect(said()[2]).toMatch(/^Slower, and in minor\.Project changed/);
+    expect(said()).toHaveLength(3);
     expect(provider.requests).toHaveLength(2);
-    expect(provider.requests[1].messages.at(-2)).toEqual({ role: "user", text: stoppedNote("Two notes, a fif") });
+    expect(provider.requests[1].messages.map((m) => m.role)).toEqual(["user", "assistant", "toolResults", "user"]);
+    expect(provider.requests[1].messages.at(-1)).toEqual(sentMidTask({ role: "user", text: "and make it minor" }));
     expect(stopButton()).toBeNull();
   });
 
-  it("keeps the app waiting on Claude from one reply to the next", async () => {
-    const { user } = await renderApp(stalls("One"), stalls("Two"));
-    await send(user, "first");
-    await screen.findByText("One");
+  it("starts a new turn as soon as the reply ends when Claude had only text left to write", async () => {
+    const held = heldUntilReleased("Here it is.", turn("Here it is."));
+    const { user, provider } = await renderApp(held.script, says("Now in minor."));
+    await send(user, "write a tune");
+    await screen.findByText("Here it is.");
 
-    await send(user, "second");
-    await screen.findByText("Two");
+    await send(user, "and make it minor");
+    act(held.release);
 
-    expect(await newIsHeldBack(user)).toBe(true);
-    expect(stopButton()).toBeTruthy();
-    await user.click(stopButton() as HTMLElement);
+    await screen.findByText("Now in minor.");
+    expect(said()).toEqual(["write a tune", "and make it minor", "Here it is.", "Now in minor."]);
+    const sent = provider.requests[1].messages;
+    expect(sent.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+    expect(sent[2]).toHaveProperty("text", expect.stringContaining("and make it minor"));
+    expect(sent[2]).toHaveProperty("text", expect.not.stringContaining("while you were working"));
     await waitFor(() => expect(stopButton()).toBeNull());
-    expect(await newIsHeldBack(user)).toBe(false);
-    expect(said()).toEqual(["first", "One", STOPPED, "second", "Two", STOPPED]);
   });
 
-  it("goes on taking messages, each stopping the one before", async () => {
-    const { user, provider } = await renderApp(stalls("One"), stalls("Two"), says("Third answered."));
-    await send(user, "first");
-    await screen.findByText("One");
-    await send(user, "second");
-    await screen.findByText("Two");
+  it("still stops with Stop, and Claude has the message when the next one is sent", async () => {
+    const { user, provider } = await renderApp(stalls("Work"), says("In C."));
+    await send(user, "write a tune");
+    await screen.findByText("Work");
+    await send(user, "and make it minor");
 
-    await send(user, "third");
+    await user.click(stopButton() as HTMLElement);
 
-    await screen.findByText("Third answered.");
-    expect(said()).toEqual(["first", "One", STOPPED, "second", "Two", STOPPED, "third", "Third answered."]);
-    expect(provider.requests).toHaveLength(3);
-    expect(await newIsHeldBack(user)).toBe(false);
+    await screen.findByText(STOPPED);
+    expect(said()).toEqual(["write a tune", "and make it minor", "Work", STOPPED]);
+    await send(user, "what key?");
+    await screen.findByText("In C.");
+    expect(provider.requests[1].messages.slice(1, 3)).toEqual([
+      { role: "user", text: stoppedNote("Work") },
+      sentMidTask({ role: "user", text: "and make it minor" }),
+    ]);
   });
 });

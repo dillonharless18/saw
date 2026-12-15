@@ -191,7 +191,7 @@ export function DraftBox({ inputRef, placeholder, draft, answering, answersAQues
 
 const ENTER_WHILE_ANSWERING = {
   question: "Enter answers Claude's question with this",
-  reply: "Enter stops it and sends this instead",
+  reply: "Enter sends this to Claude as it works",
 };
 
 function DraftHint({ answering, answersAQuestion, listening, onStop }: { answering: boolean; answersAQuestion: boolean; listening: boolean; onStop(): void }) {

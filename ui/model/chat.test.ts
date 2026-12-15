@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { asks, createScriptedProvider, says, stalls, turn } from "../testing/scriptedProvider";
-import { ask, MAX_TOOL_CALLS, nextAfter, NOT_RUN, stoppedNote, type ChatEvent, type Tool } from "./chat";
+import { ask, createInbox, MAX_TOOL_CALLS, nextAfter, NOT_RUN, sentMidTask, stoppedNote, type ChatEvent, type Inbox, type Tool } from "./chat";
 import type { ModelMessage, ToolCall } from "./provider";
 import { cutOffNote } from "./workDone";
 
@@ -493,5 +493,94 @@ describe("what follows a streamed turn", () => {
   it("answers a turn that stopped for tools but names none", () => {
     const namingNone = turn("Nothing to run.", "tools", []);
     expect(nextAfter({ turn: namingNone, textSoFar: "Nothing to run." }, NOT_STOPPED)).toEqual({ kind: "answered", turn: namingNone });
+  });
+});
+
+function heldTool(whileRunning: () => void): Tool {
+  return {
+    spec: { name: "slow", description: "Slow", inputSchema: { type: "object" }, strict: false },
+    async run() {
+      whileRunning();
+      return "done slowly";
+    },
+  };
+}
+
+function putting(inbox: Inbox, ...texts: string[]) {
+  return () => texts.forEach((text) => inbox.put({ role: "user", text }));
+}
+
+describe("a message sent while Claude works", () => {
+  it("marks a message as sent mid-task, keeping its pictures", () => {
+    const pictures = [{ mediaType: "image/png" as const, data: "iVBORw0KGgo=" }];
+
+    const marked = sentMidTask({ role: "user", text: "and make it minor", pictures });
+
+    expect(marked.text).toMatch(/while you were working/);
+    expect(marked.text).toMatch(/and make it minor$/);
+    expect(marked.pictures).toBe(pictures);
+  });
+
+  it("reaches the model on its next step, after the tool call running when it was sent", async () => {
+    const inbox = createInbox();
+    const provider = createScriptedProvider(asks(call("c1", {}, "slow")), says("Done both."));
+
+    const result = await ask({ provider, tools: [heldTool(putting(inbox, "and make it minor"))], system: SYSTEM }, [], "make it longer", () => {}, undefined, inbox);
+
+    expect(provider.requests[1].messages.map((m) => m.role)).toEqual(["user", "assistant", "toolResults", "user"]);
+    expect(provider.requests[1].messages[3]).toEqual(sentMidTask({ role: "user", text: "and make it minor" }));
+    expect(result.outcome).toEqual({ status: "answered", text: "Done both." });
+    expect(result.history.map((m) => m.role)).toEqual(["user", "assistant", "toolResults", "user", "assistant"]);
+    expect(result.unread).toEqual([]);
+  });
+
+  it("loses nothing when two are sent, and keeps them in the order sent", async () => {
+    const inbox = createInbox();
+    const provider = createScriptedProvider(asks(call("c1", {}, "slow")), says("Done all."));
+
+    await ask({ provider, tools: [heldTool(putting(inbox, "first", "second"))], system: SYSTEM }, [], "go", () => {}, undefined, inbox);
+
+    expect(provider.requests[1].messages.slice(3)).toEqual([
+      sentMidTask({ role: "user", text: "first" }),
+      sentMidTask({ role: "user", text: "second" }),
+    ]);
+  });
+
+  it("hands back a message sent while Claude had only text left to write, to start a new turn", async () => {
+    const inbox = createInbox();
+    const provider = createScriptedProvider(async function* () {
+      yield { type: "text", delta: "Here it is." };
+      inbox.put({ role: "user", text: "and make it minor" });
+      yield { type: "turn", turn: turn("Here it is.") };
+    });
+
+    const result = await ask({ provider, tools: [], system: SYSTEM }, [], "make it longer", () => {}, undefined, inbox);
+
+    expect(result.outcome).toEqual({ status: "answered", text: "Here it is." });
+    expect(result.unread).toEqual([{ role: "user", text: "and make it minor" }]);
+    expect(result.history.map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(inbox.takeAll()).toEqual([]);
+  });
+
+  it("still stops when stopped, keeping a message that had not reached the model in the history", async () => {
+    const inbox = createInbox();
+    const stopper = new AbortController();
+    const provider = createScriptedProvider(async function* (signal) {
+      inbox.put({ role: "user", text: "and make it minor" });
+      stopper.abort();
+      yield { type: "text", delta: "Work" };
+      await new Promise((_, reject) => signal?.aborted && reject(new Error("the request was aborted")));
+    });
+
+    const result = await ask({ provider, tools: [], system: SYSTEM }, [], "make it longer", () => {}, stopper.signal, inbox);
+
+    expect(result.outcome).toEqual({ status: "stopped", text: "Work" });
+    expect(provider.requests).toHaveLength(1);
+    expect(result.history).toEqual([
+      { role: "user", text: "make it longer" },
+      { role: "user", text: stoppedNote("Work") },
+      sentMidTask({ role: "user", text: "and make it minor" }),
+    ]);
+    expect(result.unread).toEqual([]);
   });
 });

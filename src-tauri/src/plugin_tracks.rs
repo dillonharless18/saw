@@ -195,22 +195,29 @@ pub(crate) fn settled(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+fn watched_once(app: &AppHandle, shown_missing: &mut Missing) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let (notices, edited, missing) = (notices_now(&state)?, window_edits_taken(&state, PluginHelpers::window_edits)?, missing_now(&state)?);
+    for notice in notices {
+        if let Err(error) = app.emit(PLUGIN_STOPPED, PluginStoppedView::from(notice)) {
+            eprintln!("a plugin's notice was not shown: {error}");
+        }
+    }
+    tell_the_page(app, edited);
+    if missing != *shown_missing {
+        *shown_missing = missing;
+        tell_of_plugins(app, &state);
+    }
+    Ok(())
+}
+
 pub(crate) fn spawn_plugin_watcher(app: AppHandle) {
     thread::spawn(move || {
         let mut shown_missing: Missing = (Vec::new(), Vec::new());
         loop {
             thread::sleep(WATCHED_EVERY);
-            let state = app.state::<AppState>();
-            let (Ok(notices), Ok(edited), Ok(missing)) = (notices_now(&state), window_edits_taken(&state, PluginHelpers::window_edits), missing_now(&state)) else { return };
-            for notice in notices {
-                if let Err(error) = app.emit(PLUGIN_STOPPED, PluginStoppedView::from(notice)) {
-                    eprintln!("a plugin's notice was not shown: {error}");
-                }
-            }
-            tell_the_page(&app, edited);
-            if missing != shown_missing {
-                shown_missing = missing;
-                tell_of_plugins(&app, &state);
+            if watched_once(&app, &mut shown_missing).is_err() {
+                return;
             }
         }
     });

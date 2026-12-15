@@ -919,11 +919,11 @@ impl EngineHandle {
 
     pub fn load(&mut self, sequence: Sequence) {
         self.keep_the_buffers_of(&sequence);
-        self.routed_as(&sequence);
+        self.note_the_routing_of(&sequence);
         self.send(Command::Load(Box::new(sequence)));
     }
 
-    pub(crate) fn routed_as(&mut self, sequence: &Sequence) {
+    pub(crate) fn note_the_routing_of(&mut self, sequence: &Sequence) {
         self.on_buses = sequence.tracks.iter().filter_map(|mix| Some((mix.track, mix.bus?))).collect();
         self.keep_a_stand_in_chain_on_each_track_on_a_latent_bus();
     }

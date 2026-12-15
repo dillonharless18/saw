@@ -578,7 +578,6 @@ fn a_track_playing_through_its_instrument_sends_what_the_instrument_plays_into_t
 
 const SOFT: u8 = 60;
 const HALF_ON_THE_FADER: f32 = 0.5;
-const A_QUARTER: f32 = 0.25;
 const HALVED: ScaledAndRaised = ScaledAndRaised { scaled_by: 0.5, then_raised_by: 0.0 };
 const A_LATENT_EFFECTS_FRAMES: usize = 300;
 
@@ -586,7 +585,20 @@ struct OnABus {
     project: Project,
     straight_to_the_master: Project,
     track: TrackId,
-    bus: BusId,
+    bus: saw_core::BusId,
+}
+
+impl OnABus {
+    fn in_the_engine(&self) -> BusId {
+        BusId(self.bus.0)
+    }
+
+    fn with_strings_on_the_master(mut self) -> OnABus {
+        let strings = vec![Note::new(C5, bar(1) + QUARTER, BAR, SOFT)];
+        add_track_with_notes(&mut self.project, Sound::Strings, strings.clone());
+        add_track_with_notes(&mut self.straight_to_the_master, Sound::Strings, strings);
+        self
+    }
 }
 
 fn a_synth_on_a_bus() -> OnABus {
@@ -596,7 +608,7 @@ fn a_synth_on_a_bus() -> OnABus {
     project.apply(Command::AddBus { name: "Keys".into() }).expect("a first bus is room enough");
     let made = project.buses()[0].id;
     project.apply(Command::RouteTrack { track, output: Output::Bus(made) }).expect("the bus is in the project");
-    OnABus { project, straight_to_the_master, track, bus: BusId(made.0) }
+    OnABus { project, straight_to_the_master, track, bus: made }
 }
 
 fn through_the_bus(bus: BusId, effects: Vec<Box<dyn Effect>>) -> PlayingThrough {
@@ -622,21 +634,21 @@ fn the_stem_handed_over(project: &Project, track: TrackId, through: PlayingThrou
 #[test]
 fn a_buses_effect_and_fader_are_heard_in_the_mixdown_and_in_no_stem() {
     let mut on_a_bus = a_synth_on_a_bus();
-    on_a_bus.project.set_bus_setting(saw_core::BusId(on_a_bus.bus.0), StripSetting::Volume(HALF_ON_THE_FADER)).expect("half way is on the fader");
+    on_a_bus.project.set_bus_setting(on_a_bus.bus, StripSetting::Volume(HALF_ON_THE_FADER)).expect("half way is on the fader");
     let straight = render_to_the_end(&on_a_bus.straight_to_the_master, &[]);
 
-    let mixdown = render_to_the_end_through(&on_a_bus.project, &[], halved_on(on_a_bus.bus));
-    let stem = the_stem_handed_over(&on_a_bus.project, on_a_bus.track, halved_on(on_a_bus.bus));
+    let mixdown = render_to_the_end_through(&on_a_bus.project, &[], halved_on(on_a_bus.in_the_engine()));
+    let stem = the_stem_handed_over(&on_a_bus.project, on_a_bus.track, halved_on(on_a_bus.in_the_engine()));
 
     assert!(peak(to_the_projects_end(&straight)) > AUDIBLE);
-    assert!(furthest_apart(to_the_projects_end(&mixdown), &scaled_frames(to_the_projects_end(&straight), HALVED.scaled_by * A_QUARTER)) < ROUNDING);
+    assert!(furthest_apart(to_the_projects_end(&mixdown), &scaled_frames(to_the_projects_end(&straight), HALVED.scaled_by * saw_core::level_of_the_fader(HALF_ON_THE_FADER))) < ROUNDING);
     assert_eq!(stem, render_stem(&on_a_bus.straight_to_the_master, on_a_bus.track, &[]));
 }
 
 #[test]
 fn a_bus_panned_hard_left_leaves_the_mixdowns_right_side_silent_and_its_tracks_stem_centred() {
     let mut on_a_bus = a_synth_on_a_bus();
-    on_a_bus.project.apply(Command::SetBusPan { bus: saw_core::BusId(on_a_bus.bus.0), pan: -100 }).expect("hard left is on the slider");
+    on_a_bus.project.apply(Command::SetBusPan { bus: on_a_bus.bus, pan: -100 }).expect("hard left is on the slider");
 
     let mixdown = render_to_the_end(&on_a_bus.project, &[]);
     let stem = render_stem(&on_a_bus.project, on_a_bus.track, &[]);
@@ -647,21 +659,11 @@ fn a_bus_panned_hard_left_leaves_the_mixdowns_right_side_silent_and_its_tracks_s
 }
 
 #[test]
-fn a_track_on_a_bus_with_a_latent_effect_is_in_line_in_the_mixdown() {
-    let on_a_bus = a_synth_on_a_bus();
+fn a_track_on_a_bus_with_a_latent_effect_is_in_line_in_the_mixdown_with_a_track_on_the_master() {
+    let on_a_bus = a_synth_on_a_bus().with_strings_on_the_master();
     let straight = render_to_the_end(&on_a_bus.straight_to_the_master, &[]);
 
-    let mixdown = render_to_the_end_through(&on_a_bus.project, &[], through_the_bus(on_a_bus.bus, vec![Box::new(HeardLater::by(A_LATENT_EFFECTS_FRAMES))]));
+    let mixdown = render_to_the_end_through(&on_a_bus.project, &[], through_the_bus(on_a_bus.in_the_engine(), vec![Box::new(HeardLater::by(A_LATENT_EFFECTS_FRAMES))]));
 
     assert!(furthest_apart(to_the_projects_end(&mixdown), to_the_projects_end(&straight)) < ROUNDING);
 }
-
-#[test]
-fn a_stem_handed_a_buses_effects_is_the_track_alone() {
-    let on_a_bus = a_synth_on_a_bus();
-
-    let stem = the_stem_handed_over(&on_a_bus.project, on_a_bus.track, halved_on(on_a_bus.bus));
-
-    assert_eq!(stem, render_stem(&on_a_bus.straight_to_the_master, on_a_bus.track, &[]));
-}
-

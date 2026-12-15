@@ -70,7 +70,7 @@ fn rendered(sequence: Sequence, through: PlayingThrough) -> Render {
 
 fn playing_to_the_end(sequence: Sequence, through: PlayingThrough) -> (AudioProcessor, usize) {
     let (mut handle, mut processor) = create_engine(RENDER_SAMPLE_RATE);
-    handle.routed_as(&sequence);
+    handle.note_the_routing_of(&sequence);
     through.handed_to(&mut handle);
     processor.apply_pending_commands();
     let end = sequence.cycle.end() as usize;

@@ -15,6 +15,10 @@ const HALF_WAY_LEVEL: f32 = 0.25;
 const FULL_SCALE: f32 = 1.0;
 const A_FADE: usize = (FADE_SECONDS * SAMPLE_RATE as f32) as usize;
 const NONE: &[ScaledAndRaised] = &[];
+const A_LOOKAHEAD: usize = 2_000;
+const A_CALL: usize = 512;
+const CHANNELS: usize = 2;
+const NOW: Moment = Moment::from_nanos(1_000_000_000);
 
 fn chain(effects: &[ScaledAndRaised]) -> Vec<Box<dyn Effect>> {
     effects.iter().map(|&effect| Box::new(effect) as Box<dyn Effect>).collect()
@@ -26,8 +30,12 @@ fn with_the_master_at(mut p: Project, percent: u8) -> Project {
 }
 
 fn engine_through_the_master(p: &Project, effects: &[ScaledAndRaised], then: impl FnOnce(&mut EngineHandle)) -> (EngineHandle, AudioProcessor) {
+    engine_through_the_master_chain(p, chain(effects), then)
+}
+
+fn engine_through_the_master_chain(p: &Project, effects: Vec<Box<dyn Effect>>, then: impl FnOnce(&mut EngineHandle)) -> (EngineHandle, AudioProcessor) {
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
-    handle.put_switched_effects_on_master(chain(effects), &[]);
+    handle.put_switched_effects_on_master(effects, &[]);
     handle.load(sequence_of(p));
     then(&mut handle);
     processor.apply_pending_commands();
@@ -180,28 +188,20 @@ fn taking_the_master_effects_off_leaves_the_mix_as_it_was() {
     assert_eq!(heard(&mut processor, HALF_A_SECOND), dry);
 }
 
-const A_LOOKAHEAD: usize = 2_000;
-const A_CALL: usize = 512;
-
 fn the_playhead_published_through_the_master(effects: Vec<Box<dyn Effect>>) -> Option<WhenHeard> {
     let (p, _) = two_tracks(Sound::Synth, Sound::Strings);
-    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
-    handle.put_switched_effects_on_master(effects, &[]);
-    handle.load(sequence_of(&p));
-    handle.play();
-    processor.apply_pending_commands();
-    let now = Moment::from_nanos(1_000_000_000);
-    processor.process_heard_at(&mut vec![0.0; 2 * A_CALL], 2, OutputTimestamp { callback: now, playback: now });
+    let (handle, mut processor) = engine_through_the_master_chain(&p, effects, |handle| {
+        handle.play();
+    });
+    processor.process_heard_at(&mut vec![0.0; A_CALL * CHANNELS], CHANNELS, OutputTimestamp { callback: NOW, playback: NOW });
     handle.when_heard()
 }
 
 #[test]
 fn a_latent_master_effect_publishes_the_playhead_heard_that_much_later() {
-    let now = Moment::from_nanos(1_000_000_000);
-
     let dry = the_playhead_published_through_the_master(Vec::new());
     let latent = the_playhead_published_through_the_master(vec![Box::new(HeardLater::by(A_LOOKAHEAD))]);
 
-    assert_eq!(dry, Some(WhenHeard { at: now, frame: 0, sample_rate: SAMPLE_RATE }));
-    assert_eq!(latent, Some(WhenHeard { at: now.after_samples(A_LOOKAHEAD as u64, SAMPLE_RATE), frame: 0, sample_rate: SAMPLE_RATE }));
+    assert_eq!(dry, Some(WhenHeard { at: NOW, frame: 0, sample_rate: SAMPLE_RATE }));
+    assert_eq!(latent, Some(WhenHeard { at: NOW.after_samples(A_LOOKAHEAD as u64, SAMPLE_RATE), frame: 0, sample_rate: SAMPLE_RATE }));
 }

@@ -166,10 +166,11 @@ fn a_note_keeps_the_velocity_its_key_went_down_with() {
 }
 
 fn a_beat_held_from_beat_3(latency_nanos: u64) -> (TrackId, Vec<Recorded>) {
-    a_beat_held_from_beat_3_in(recording_a_synth_track(2, latency_nanos))
+    let (take, track) = recording_a_synth_track(2, latency_nanos);
+    a_beat_held_from_beat_3_in(take, track)
 }
 
-fn a_beat_held_from_beat_3_in((mut take, track): (Take, TrackId)) -> (TrackId, Vec<Recorded>) {
+fn a_beat_held_from_beat_3_in(mut take: Take, track: TrackId) -> (TrackId, Vec<Recorded>) {
     take.run(2 * A_BEAT_OF_FRAMES);
     take.down(track, C4);
     take.run(A_BEAT_OF_FRAMES);
@@ -191,7 +192,7 @@ fn with_a_latent_master_effect_the_stamp_is_that_many_frames_earlier() {
     let (mut take, track) = recording_a_synth_track(2, NO_LATENCY);
     take.sent(|handle| handle.put_switched_effects_on_master(vec![Box::new(HeardLater::by(LATENCY_FRAMES))], &[]));
 
-    let (track, through_the_master) = a_beat_held_from_beat_3_in((take, track));
+    let (_, through_the_master) = a_beat_held_from_beat_3_in(take, track);
 
     assert_eq!(through_the_master, vec![note(track, C4, 2 * BEAT - LATENCY_TICKS, BEAT)]);
 }

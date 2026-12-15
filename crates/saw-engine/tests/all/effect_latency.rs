@@ -218,6 +218,51 @@ fn when_a_tracks_effects_report_a_new_latency_it_is_worked_ahead_by_the_new_one(
     assert_eq!(at_ten_then_twenty[once_the_new_latency_has_passed..], at_ten_then_none[once_the_new_latency_has_passed..]);
 }
 
+fn latent_then_halved_switched(on: [bool; 2]) -> (Vec<Box<dyn Effect>>, [bool; 2]) {
+    (vec![Box::new(HeardLater::by(TEN_MS)), Box::new(ScaledAndRaised { scaled_by: 0.5, then_raised_by: 0.0 })], on)
+}
+
+#[test]
+fn a_track_through_a_latent_effect_switched_off_keeps_its_latency_and_plays_in_line_with_one_reporting_none() {
+    let band = a_band();
+    let frames = 7 * FRAMES_A_BEAT;
+    let (effects, on) = latent_then_halved_switched([false, true]);
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    handle.put_switched_effects_on(band.effected, effects, &on);
+    handle.load(Sequence::from_project(&band.project, SAMPLE_RATE));
+    handle.play();
+
+    let with_the_latent_one_off = next(&mut processor, frames);
+
+    assert!(sounds(&with_the_latent_one_off));
+    assert_eq!(with_the_latent_one_off, played(&band.project, vec![(band.effected, halved())], frames));
+}
+
+#[test]
+fn an_effect_switched_off_while_playing_fades_out_and_the_track_stays_in_line() {
+    let band = a_band();
+    let switched_after_the_first_note = |switched: bool| {
+        let (mut handle, mut processor) = engine_for(&band.project, vec![(band.effected, latent_then_halved(TEN_MS))]);
+        next(&mut processor, FRAMES_A_BEAT * 3 / 2 + A_CALL);
+        if switched {
+            handle.switch_effect(band.effected, 0, false);
+        }
+        next(&mut processor, 5 * FRAMES_A_BEAT)
+    };
+    let through_the_latent_effect_alone = {
+        let (_handle, mut processor) = engine_for(&band.project, vec![(band.effected, latent(TEN_MS))]);
+        next(&mut processor, FRAMES_A_BEAT * 3 / 2 + A_CALL);
+        next(&mut processor, 5 * FRAMES_A_BEAT)
+    };
+
+    let halving_switched_off = switched_after_the_first_note(true);
+
+    let once_faded = (TWENTY_MS + A_CALL) * CHANNELS;
+    assert!(sounds(&halving_switched_off[once_faded..]));
+    assert_ne!(halving_switched_off[once_faded..], switched_after_the_first_note(false)[once_faded..]);
+    assert_eq!(halving_switched_off[once_faded..], through_the_latent_effect_alone[once_faded..]);
+}
+
 fn a_live_key_first_heard(latency: Option<usize>, on: impl Fn(&Band) -> TrackId) -> Option<usize> {
     let mut project = Project::new(120.0, TimeSignature::new(4, 4));
     let effected = track_of(&mut project, Sound::Synth, Vec::new());

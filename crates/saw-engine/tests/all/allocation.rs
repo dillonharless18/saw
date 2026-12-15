@@ -110,7 +110,7 @@ fn two_effects() -> Vec<Box<dyn Effect>> {
 }
 
 #[test]
-fn the_audio_thread_neither_allocates_nor_frees_while_effects_run_through_play_load_seek_a_new_chain_taking_one_off_and_stop() {
+fn the_audio_thread_neither_allocates_nor_frees_while_effects_run_through_play_load_seek_a_switch_a_new_chain_taking_one_off_and_stop() {
     let p = synth_bass_and_drums();
     let tracks: Vec<TrackId> = p.tracks().iter().map(|track| track.id).collect();
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
@@ -130,6 +130,11 @@ fn the_audio_thread_neither_allocates_nor_frees_while_effects_run_through_play_l
 
     handle.seek(A_SECOND_IN);
     assert_eq!(processed(&mut processor, &mut buffer), 0, "seek");
+
+    handle.switch_effect(tracks[0], 1, false);
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "an effect switched off");
+    handle.switch_effect(tracks[0], 1, true);
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "an effect switched on");
 
     handle.put_effects_on(tracks[0], two_effects());
     assert_eq!(processed(&mut processor, &mut buffer), 0, "a new chain for a sounding track");

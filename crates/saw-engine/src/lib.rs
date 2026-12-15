@@ -142,7 +142,7 @@ use when_heard::HeardLatest;
 pub const COMMAND_QUEUE_CAPACITY: usize = 256;
 const HANDED_BACK_QUEUE_CAPACITY: usize = 16;
 
-const FADE_SECONDS: f32 = 0.02;
+pub(crate) const FADE_SECONDS: f32 = 0.02;
 const LEVEL_SLOTS: usize = 64;
 const LAST_SLOT: usize = LEVEL_SLOTS - 1;
 const INSTRUMENTS_AT_ONCE: usize = LEVEL_SLOTS;
@@ -690,6 +690,7 @@ enum Command {
     PlayBuiltIn(u32),
     PutEffects(Box<EffectChain>),
     TakeEffectsOff(u32),
+    SwitchEffect(u32, usize, bool),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -922,8 +923,16 @@ impl EngineHandle {
     }
 
     pub fn put_effects_on(&mut self, track: TrackId, effects: Vec<Box<dyn Effect>>) {
-        let command = if effects.is_empty() { Command::TakeEffectsOff(track.0) } else { Command::PutEffects(EffectChain::new(track.0, effects, self.sample_rate)) };
+        self.put_switched_effects_on(track, effects, &[]);
+    }
+
+    pub fn put_switched_effects_on(&mut self, track: TrackId, effects: Vec<Box<dyn Effect>>, on: &[bool]) {
+        let command = if effects.is_empty() { Command::TakeEffectsOff(track.0) } else { Command::PutEffects(EffectChain::new(track.0, effects, on, self.sample_rate)) };
         self.send(command);
+    }
+
+    pub fn switch_effect(&mut self, track: TrackId, place: usize, on: bool) {
+        self.send(Command::SwitchEffect(track.0, place, on));
     }
 
     pub fn play_built_in(&mut self, track: TrackId) {
@@ -1367,6 +1376,7 @@ impl AudioProcessor {
             Command::PlayBuiltIn(track) => self.play_built_in(track),
             Command::PutEffects(chain) => self.put_effects(chain),
             Command::TakeEffectsOff(track) => self.take_effects_off(track),
+            Command::SwitchEffect(track, place, on) => self.switch_effect(track, place, on),
         }
     }
 
@@ -1452,6 +1462,12 @@ impl AudioProcessor {
             None => return self.hand_back_the_chain(chain),
         }
         self.after_the_effects_change_on(track);
+    }
+
+    fn switch_effect(&mut self, track: u32, place: usize, on: bool) {
+        if let Some(chain) = self.chains.iter_mut().find(|chain| chain.track() == track) {
+            chain.switch(place, on);
+        }
     }
 
     fn take_effects_off(&mut self, track: u32) {
@@ -1793,7 +1809,7 @@ fn worked_ahead_at(chains: &mut [Box<EffectChain>], frame: u64, cycle: Cycle) ->
     chains.iter_mut().filter_map(move |chain| chain.worked_ahead_of(frame, cycle))
 }
 
-fn faded_towards(gain: f32, target: f32, step: f32) -> f32 {
+pub(crate) fn faded_towards(gain: f32, target: f32, step: f32) -> f32 {
     if gain < target {
         (gain + step).min(target)
     } else if gain > target {

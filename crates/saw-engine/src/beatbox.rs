@@ -1,5 +1,7 @@
 use std::ops::Range;
 
+pub use saw_core::HitSound;
+
 const HOP_SECONDS: f32 = 0.002;
 const WINDOW_SECONDS: f32 = 0.024;
 const ONSET_WINDOW_SECONDS: f32 = 0.005;
@@ -20,7 +22,6 @@ const LOWEST_HZ: f32 = 20.0;
 const HIGHEST_HZ: f32 = 16_000.0;
 const LOW_BELOW_HZ: f32 = 250.0;
 const HIGH_ABOVE_HZ: f32 = 5_000.0;
-const SHARE_WEIGHT: f32 = 4.0;
 const SILENT_POWER: f32 = 1e-20;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -29,33 +30,6 @@ pub struct Hit {
     pub length: usize,
     pub loudness: f32,
     pub sound: HitSound,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct HitSound {
-    pub brightness: f32,
-    pub low_share: f32,
-    pub high_share: f32,
-    pub noisiness: f32,
-    pub decay: f32,
-}
-
-impl HitSound {
-    pub fn distance(&self, other: &HitSound) -> f32 {
-        let a = self.as_point();
-        let b = other.as_point();
-        a.iter().zip(b).map(|(a, b)| (a - b) * (a - b)).sum::<f32>().sqrt()
-    }
-
-    fn as_point(&self) -> [f32; 5] {
-        [
-            self.brightness.max(LOWEST_HZ).log2(),
-            SHARE_WEIGHT * self.low_share,
-            SHARE_WEIGHT * self.high_share,
-            SHARE_WEIGHT * self.noisiness,
-            self.decay.max(HOP_SECONDS).log2(),
-        ]
-    }
 }
 
 pub fn hits(samples: &[f32], sample_rate: u32) -> Vec<Hit> {

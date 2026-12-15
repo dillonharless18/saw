@@ -246,3 +246,11 @@ describe("a proposal card's state", () => {
     expect(token(".proposal-fold", "color")).toBe("--text");
   });
 });
+
+describe("the colours of taught sounds", () => {
+  const sounds = Array.from({ length: 10 }, (_, place) => `--sound-${place}`);
+
+  it.each(themes)("stand out from the teaching screen's ground in the %s theme", (_, block) => {
+    for (const sound of sounds) expect(contrast(hexValue(block, sound), hexValue(block, "--surface")), sound).toBeGreaterThanOrEqual(3);
+  });
+});

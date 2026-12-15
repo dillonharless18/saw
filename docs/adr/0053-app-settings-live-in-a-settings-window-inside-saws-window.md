@@ -21,10 +21,12 @@ Proposal) and ADR 38 (the Connect an AI App page).
 - Panes along a tab row: **General** (Ask Before Discarding a Proposal),
   **Sound** (the metronome's click: volume, pitch, length and Try, from
   recording 28), **Appearance** (the theme: System, Light or Dark, from
-  ui-ux 19, ADR 55), **Beatbox** (the taught sounds, beatbox 05, kept as
-  ADR 61 says, through `taught_sounds`, `start_teaching`, `stop_teaching`,
-  `cancel_teaching`, `move_taught_sound`, `delete_taught_sound` and
-  `play_taught_sound`), **Claude** (Undo Claude's Mix Changes), **AI Apps** (the
+  ui-ux 19, ADR 55), **Beatbox** (the taught sounds, beatbox 05, shown as a drum track, a kit and
+  stacks since beatbox 07, kept as ADR 61 says, through `taught_sounds`,
+  `start_teaching`, `stop_teaching`, `cancel_teaching`, `move_taught_sound`,
+  `rename_taught_sound`, `delete_taught_sound`, `split_taught_hit`,
+  `play_taught_sound`, `play_taught_hit` and `play_taught_pad`; the window
+  widens while it shows), **Claude** (Undo Claude's Mix Changes), **AI Apps** (the
   former Connect page, whole). Arrow keys move between tabs; Tab goes from the tab row
   into the pane. SAW ▸ Settings… opens on General; the line after a beatbox
   take with unclear hits opens it on Beatbox.

@@ -6,10 +6,20 @@ import { phraseEndedWords, teachingAnswerWords } from "./teaching";
 
 export type BeatboxBridge = Pick<
   Bridge,
-  "taughtSounds" | "startTeaching" | "stopTeaching" | "cancelTeaching" | "moveTaughtSound" | "deleteTaughtSound" | "playTaughtSound"
+  | "taughtSounds"
+  | "startTeaching"
+  | "stopTeaching"
+  | "cancelTeaching"
+  | "moveTaughtSound"
+  | "renameTaughtSound"
+  | "deleteTaughtSound"
+  | "splitTaughtHit"
+  | "playTaughtSound"
+  | "playTaughtHit"
+  | "playTaughtPad"
 >;
 
-type Listening = { for: number | null } | null;
+export type Listening = { onPad: string | null } | null;
 
 export function useTaughtSounds(bridge: BeatboxBridge) {
   const [taught, setTaught] = useState<TaughtView | null>(null);
@@ -42,16 +52,20 @@ export function useTaughtSounds(bridge: BeatboxBridge) {
     );
   }, []);
 
+  const toldIfRefused = useCallback((played: Promise<void>) => {
+    played.catch((why: unknown) => setTold(messageOf(why)));
+  }, []);
+
   const start = useCallback(
-    (moreOf: number | null) => {
+    (onPad: string | null) => {
       setTold(null);
-      bridge.startTeaching(moreOf).then(
+      bridge.startTeaching(onPad).then(
         (answer) => {
           if (answer === "listening" && !shownNow.current) {
             void bridge.cancelTeaching();
             return;
           }
-          if (answer === "listening") heard({ for: moreOf });
+          if (answer === "listening") heard({ onPad });
           setTold(teachingAnswerWords(answer));
         },
         (why: unknown) => setTold(messageOf(why)),
@@ -78,7 +92,11 @@ export function useTaughtSounds(bridge: BeatboxBridge) {
     start,
     stop,
     move: (id: number, pad: string) => shown(bridge.moveTaughtSound(id, pad)),
+    rename: (id: number, name: string) => shown(bridge.renameTaughtSound(id, name)),
     remove: (id: number) => shown(bridge.deleteTaughtSound(id)),
-    play: (id: number) => bridge.playTaughtSound(id).catch((why: unknown) => setTold(messageOf(why))),
+    split: (id: number, hit: number) => shown(bridge.splitTaughtHit(id, hit)),
+    playSound: (id: number) => toldIfRefused(bridge.playTaughtSound(id)),
+    playHit: (id: number, hit: number) => toldIfRefused(bridge.playTaughtHit(id, hit)),
+    playPad: (pad: string) => toldIfRefused(bridge.playTaughtPad(pad)),
   };
 }

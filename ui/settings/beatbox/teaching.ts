@@ -14,7 +14,6 @@ const ENDED: Record<PhraseEnded, string | null> = {
   taught: null,
   noHits: "SAW heard no hits: beatbox a little louder or nearer the mic, then try again",
   micRefused: MIC_REFUSED,
-  soundGone: "That sound was deleted, so nothing was added",
   notListening: null,
 };
 
@@ -26,14 +25,6 @@ export function phraseEndedWords(ended: PhraseEnded): string | null {
   return ENDED[ended];
 }
 
-export function soundName(place: number): string {
-  return `Sound ${place + 1}`;
-}
-
 export function padShown(pad: string): string {
   return pad.charAt(0).toUpperCase() + pad.slice(1);
-}
-
-export function examplesShown(examples: number): string {
-  return examples === 1 ? "1 example" : `${examples} examples`;
 }

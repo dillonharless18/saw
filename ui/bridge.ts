@@ -790,12 +790,16 @@ export interface Bridge {
   tryTheClick(): Promise<void>;
   onClickSound(callback: (sound: ClickSound) => void): Unsubscribe;
   taughtSounds(): Promise<TaughtView>;
-  startTeaching(moreOf: number | null): Promise<TeachingAnswer>;
+  startTeaching(onPad: string | null): Promise<TeachingAnswer>;
   stopTeaching(): Promise<Taught>;
   cancelTeaching(): Promise<void>;
   moveTaughtSound(id: number, pad: string): Promise<TaughtView>;
+  renameTaughtSound(id: number, name: string): Promise<TaughtView>;
   deleteTaughtSound(id: number): Promise<TaughtView>;
+  splitTaughtHit(id: number, hit: number): Promise<TaughtView>;
   playTaughtSound(id: number): Promise<void>;
+  playTaughtHit(id: number, hit: number): Promise<void>;
+  playTaughtPad(pad: string): Promise<void>;
   theme(): Promise<Theme>;
   setTheme(theme: Theme): Promise<void>;
   onTheme(callback: (theme: Theme) => void): Unsubscribe;
@@ -863,10 +867,17 @@ export interface Bridge {
   onAiAppsChanged(callback: (apps: AiAppsView) => void): Unsubscribe;
 }
 
+export interface TaughtHitView {
+  phrase: number | null;
+  seconds: number | null;
+}
+
 export interface TaughtSoundView {
   id: number;
   pad: string;
-  examples: number;
+  colour: number;
+  name: string | null;
+  hits: TaughtHitView[];
 }
 
 export interface TaughtView {
@@ -877,7 +888,7 @@ export interface TaughtView {
 
 export type TeachingAnswer = "listening" | "noMicrophone" | "recording";
 
-export type PhraseEnded = "taught" | "noHits" | "micRefused" | "soundGone" | "notListening";
+export type PhraseEnded = "taught" | "noHits" | "micRefused" | "notListening";
 
 export interface Taught {
   ended: PhraseEnded;
@@ -1002,12 +1013,16 @@ export const tauriBridge: Bridge = {
   tryTheClick: () => invoke<void>("try_the_click"),
   onClickSound: (callback) => subscribe<ClickSound>("click-sound", callback),
   taughtSounds: () => invoke<TaughtView>("taught_sounds"),
-  startTeaching: (moreOf) => invoke<TeachingAnswer>("start_teaching", { moreOf }),
+  startTeaching: (onPad) => invoke<TeachingAnswer>("start_teaching", { onPad }),
   stopTeaching: () => invoke<Taught>("stop_teaching"),
   cancelTeaching: () => invoke<void>("cancel_teaching"),
   moveTaughtSound: (id, pad) => invoke<TaughtView>("move_taught_sound", { id, pad }),
+  renameTaughtSound: (id, name) => invoke<TaughtView>("rename_taught_sound", { id, name }),
   deleteTaughtSound: (id) => invoke<TaughtView>("delete_taught_sound", { id }),
+  splitTaughtHit: (id, hit) => invoke<TaughtView>("split_taught_hit", { id, hit }),
   playTaughtSound: (id) => invoke<void>("play_taught_sound", { id }),
+  playTaughtHit: (id, hit) => invoke<void>("play_taught_hit", { id, hit }),
+  playTaughtPad: (pad) => invoke<void>("play_taught_pad", { pad }),
   setTrackHeads: (heads) => invoke<ProjectView>("set_track_heads", { heads }),
   tickTrackHeads: (heads) => invoke<void>("tick_track_heads", { heads }),
   onTrackHeadChosen: (callback) => subscribe<TrackHeadPart>("track-head-chosen", callback),

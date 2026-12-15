@@ -3,7 +3,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::{FileKind, MIB, StorageError, Writing, as_text, damaged, file_text, parse_file, read_if_there, write_and_flush_to_disk, write_into_folder};
-use crate::{HitSound, PADS, Pad, TaughtSound, TaughtSoundId, TaughtSounds};
+use crate::{Example, HeardAt, HitSound, PADS, Pad, TaughtSound, TaughtSoundId, TaughtSounds, colour_free};
 
 pub const TAUGHT_SOUNDS_FILE: &str = "taught-sounds.json";
 
@@ -14,7 +14,7 @@ const NOT_AS_KEPT: &str = "a sound has no examples or a number that is not a num
 const TAUGHT_SOUNDS_KIND: FileKind = FileKind {
     called: "taught sounds file",
     format: "saw-taught-sounds",
-    newest_version: 2,
+    newest_version: 3,
     older_versions_pad_maps: &[],
     largest_bytes: 16 * MIB,
     refusal_when_not_this_format: || damaged("the taught sounds file is not one SAW wrote"),
@@ -38,6 +38,10 @@ struct TaughtSoundsFile {
 struct TaughtSoundFile {
     id: u64,
     pad: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    colour: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
     examples: Vec<HitSoundFile>,
 }
 
@@ -48,19 +52,25 @@ struct HitSoundFile {
     high_share: f32,
     noisiness: f32,
     decay: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    phrase: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    seconds: Option<f32>,
 }
 
-impl From<&HitSound> for HitSoundFile {
-    fn from(sound: &HitSound) -> Self {
-        let HitSound { brightness, low_share, high_share, noisiness, decay } = *sound;
-        HitSoundFile { brightness, low_share, high_share, noisiness, decay }
+impl From<&Example> for HitSoundFile {
+    fn from(example: &Example) -> Self {
+        let HitSound { brightness, low_share, high_share, noisiness, decay } = example.sound;
+        let (phrase, seconds) = example.heard.map_or((None, None), |at| (Some(at.phrase), Some(at.seconds)));
+        HitSoundFile { brightness, low_share, high_share, noisiness, decay, phrase, seconds }
     }
 }
 
-impl From<HitSoundFile> for HitSound {
+impl From<HitSoundFile> for Example {
     fn from(file: HitSoundFile) -> Self {
-        let HitSoundFile { brightness, low_share, high_share, noisiness, decay } = file;
-        HitSound { brightness, low_share, high_share, noisiness, decay }
+        let HitSoundFile { brightness, low_share, high_share, noisiness, decay, phrase, seconds } = file;
+        let heard = phrase.zip(seconds).map(|(phrase, seconds)| HeardAt { phrase, seconds });
+        Example { sound: HitSound { brightness, low_share, high_share, noisiness, decay }, heard }
     }
 }
 
@@ -68,9 +78,17 @@ fn pad_named(name: &str) -> Option<Pad> {
     PADS.into_iter().find(|pad| pad.name() == name)
 }
 
-fn sound_read(file: TaughtSoundFile) -> Result<TaughtSound, StorageError> {
+fn sound_read(file: TaughtSoundFile, taken: &mut Vec<usize>) -> Result<TaughtSound, StorageError> {
     let pad = pad_named(&file.pad).ok_or_else(|| damaged(format!("the taught sounds file names a pad SAW has not got, {:?}", file.pad)))?;
-    Ok(TaughtSound { id: TaughtSoundId(file.id), pad, examples: file.examples.into_iter().map(HitSound::from).collect() })
+    let colour = file.colour.unwrap_or_else(|| colour_free(taken.iter().copied()));
+    taken.push(colour);
+    let examples = file.examples.into_iter().map(Example::from).collect();
+    Ok(TaughtSound { id: TaughtSoundId(file.id), pad, colour, name: file.name, examples })
+}
+
+fn sounds_read(files: Vec<TaughtSoundFile>) -> Result<Vec<TaughtSound>, StorageError> {
+    let mut taken: Vec<usize> = files.iter().filter_map(|file| file.colour).collect();
+    files.into_iter().map(|file| sound_read(file, &mut taken)).collect()
 }
 
 pub fn taught_sounds_text(taught: &TaughtSounds) -> String {
@@ -84,6 +102,8 @@ pub fn taught_sounds_text(taught: &TaughtSounds) -> String {
             .map(|sound| TaughtSoundFile {
                 id: sound.id.0,
                 pad: sound.pad.name().to_string(),
+                colour: Some(sound.colour),
+                name: sound.name.clone(),
                 examples: sound.examples.iter().map(HitSoundFile::from).collect(),
             })
             .collect(),
@@ -100,7 +120,7 @@ pub struct TaughtSoundsRead {
 pub fn taught_sounds_read_from_text(text: &str) -> Result<TaughtSoundsRead, StorageError> {
     let file: TaughtSoundsFile = parse_file(text, &TAUGHT_SOUNDS_KIND)?;
     let described_the_old_way = file.version < FIRST_VERSION_DESCRIBED_AS_NOW;
-    let sounds = file.sounds.into_iter().map(sound_read).collect::<Result<Vec<_>, _>>()?;
+    let sounds = sounds_read(file.sounds)?;
     let taught = TaughtSounds::rebuilt(sounds, file.next_id).ok_or_else(|| damaged(NOT_AS_KEPT))?;
     Ok(TaughtSoundsRead { taught, described_the_old_way })
 }

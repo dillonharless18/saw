@@ -882,7 +882,7 @@ describe("the view Claude changes", () => {
     expect(told).toContain("You cannot press play, record or stop, move the playhead, or undo and redo");
     expect(told).toContain("a take they record, a hummed one too, joins the track as ordinary notes, which you can read and change like any others");
     expect(told).toContain("On a drum track, voice records a beatbox: each hit lands as a drum note on the pad of the sound the user taught SAW");
-    expect(told).toContain("they teach and move them in Settings ▸ Beatbox");
+    expect(told).toContain("they teach, move, split and rename them in Settings ▸ Beatbox");
     expect(told).toContain("how many hits their last beatbox take made");
     expect(told).toContain("by humming into the microphone (set_view record_input picks which, keys being the toolbar's Keyboard switch and voice its Voice switch, and set_view key_snap whether a hum snaps to the project's key)");
   });

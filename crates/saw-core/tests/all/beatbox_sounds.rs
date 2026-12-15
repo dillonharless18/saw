@@ -1,4 +1,4 @@
-use saw_core::{HitSound, MatchedTake, Pad, TaughtSounds, matched_take, sounds_heard, starting_guess};
+use saw_core::{Example, HeardAt, HitSound, MatchedTake, Pad, TaughtSounds, matched_take, sounds_heard, starting_guess};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -176,7 +176,7 @@ fn a_heard_sound_taught_as_it_was_guessed_matches_its_own_hits() {
     use Kind::*;
     let hits = phrase(&[Boom, Ts, Burst, Ts, Boom, Ts, Burst, Ts]);
     let taught = sounds_heard(&hits).into_iter().fold(TaughtSounds::default(), |taught, sound| {
-        let examples = sound.hits.iter().map(|&n| hits[n]).collect();
+        let examples: Vec<HitSound> = sound.hits.iter().map(|&n| hits[n]).collect();
         taught.taught(sound.pad, examples).unwrap().0
     });
 
@@ -208,12 +208,12 @@ fn a_sound_unknown_or_with_nothing_heard_is_refused() {
     let (taught, ts) = TaughtSounds::default().taught(Pad::ClosedHat, phrase(&[Ts])).unwrap();
     let gone = taught.without(ts).unwrap();
 
-    assert!(taught.taught(Pad::Kick, Vec::new()).is_none());
+    assert!(taught.taught(Pad::Kick, Vec::<HitSound>::new()).is_none());
     assert!(gone.sharpened(ts, phrase(&[Ts])).is_none());
     assert!(gone.put_on(ts, Pad::Clap).is_none());
     assert!(gone.without(ts).is_none());
     assert!(gone.described_again(ts, phrase(&[Ts])).is_none());
-    assert!(taught.described_again(ts, Vec::new()).is_none());
+    assert!(taught.described_again(ts, Vec::<HitSound>::new()).is_none());
 }
 
 #[test]
@@ -225,7 +225,86 @@ fn a_sound_described_again_keeps_its_id_and_pad_with_only_its_new_examples() {
     let described = taught.described_again(ts, phrase(&[Tsss])).unwrap();
 
     let sound = described.sounds().iter().find(|sound| sound.id == ts).unwrap();
-    assert_eq!((sound.pad, sound.examples.clone()), (Pad::ClosedHat, phrase(&[Tsss])));
+    assert_eq!((sound.pad, sound.examples.clone()), (Pad::ClosedHat, phrase(&[Tsss]).into_iter().map(Example::from).collect()));
     assert_eq!(described.sounds().iter().find(|sound| sound.id == boom), taught.sounds().iter().find(|sound| sound.id == boom));
     assert_eq!(described.next_id(), taught.next_id());
+}
+
+#[test]
+fn a_hit_is_like_the_taught_sound_it_is_near_and_like_none_when_far_from_all() {
+    use Kind::*;
+    let (taught, boom) = TaughtSounds::default().taught(Pad::Kick, phrase(&[Boom, Boom])).unwrap();
+    let (taught, ts) = taught.taught(Pad::ClosedHat, phrase(&[Ts, Ts])).unwrap();
+
+    assert_eq!(taught.like(&heard(Boom, 3)), Some(boom));
+    assert_eq!(taught.like(&heard(Ts, 2)), Some(ts));
+    assert_eq!(taught.like(&heard(Slap, 0)), None);
+}
+
+#[test]
+fn like_on_a_pad_looks_only_at_that_pads_sounds() {
+    use Kind::*;
+    let (taught, _) = TaughtSounds::default().taught(Pad::Kick, phrase(&[Boom])).unwrap();
+    let (taught, ts) = taught.taught(Pad::Snare, phrase(&[Ts])).unwrap();
+
+    assert_eq!(taught.like_on(Pad::Snare, &heard(Ts, 1)), Some(ts));
+    assert_eq!(taught.like_on(Pad::Snare, &heard(Boom, 1)), None);
+    assert_eq!(taught.like_on(Pad::Clap, &heard(Ts, 1)), None);
+}
+
+#[test]
+fn each_new_sound_takes_the_first_colour_no_other_sound_has() {
+    use Kind::*;
+    let (taught, _) = TaughtSounds::default().taught(Pad::Kick, phrase(&[Boom])).unwrap();
+    let (taught, second) = taught.taught(Pad::Snare, phrase(&[Burst])).unwrap();
+    let (taught, _) = taught.taught(Pad::ClosedHat, phrase(&[Ts])).unwrap();
+    let taught = taught.without(second).unwrap();
+
+    let (taught, fourth) = taught.taught(Pad::Clap, phrase(&[Click])).unwrap();
+    let (taught, fifth) = taught.taught(Pad::OpenHat, phrase(&[Tsss])).unwrap();
+
+    let colour_of = |id| taught.sounds().iter().find(|sound| sound.id == id).unwrap().colour;
+    assert_eq!((colour_of(fourth), colour_of(fifth)), (1, 3));
+}
+
+#[test]
+fn a_hit_split_off_becomes_a_sound_of_its_own_on_the_same_pad_in_a_new_colour() {
+    use Kind::*;
+    let at = |seconds| Some(HeardAt { phrase: 0, seconds });
+    let examples = phrase(&[Burst, Click, Burst]).into_iter().zip([0.0, 0.5, 1.0]).map(|(sound, seconds)| Example { sound, heard: at(seconds) });
+    let (taught, snare) = TaughtSounds::default().taught(Pad::Snare, examples).unwrap();
+
+    let (split, alone) = taught.split_off(snare, 1).unwrap();
+
+    let sound = |id| split.sounds().iter().find(|sound| sound.id == id).unwrap().clone();
+    assert_eq!(sound(snare).examples.iter().map(|example| example.heard).collect::<Vec<_>>(), [at(0.0), at(1.0)]);
+    assert_eq!((sound(alone).pad, sound(alone).colour, sound(alone).examples[0].heard), (Pad::Snare, 1, at(0.5)));
+    assert!(taught.split_off(snare, 3).is_none());
+    assert!(split.split_off(alone, 0).is_none(), "a sound's only hit is already a sound of its own");
+}
+
+#[test]
+fn a_renamed_sound_keeps_its_name_and_an_empty_name_gives_it_back_its_own() {
+    use Kind::*;
+    let (taught, boom) = TaughtSounds::default().taught(Pad::Kick, phrase(&[Boom])).unwrap();
+
+    let named = taught.renamed(boom, Some("  pencil tap ".to_string())).unwrap();
+    let unnamed = named.renamed(boom, Some("   ".to_string())).unwrap();
+
+    assert_eq!(named.sounds()[0].name.as_deref(), Some("pencil tap"));
+    assert_eq!(unnamed.sounds()[0].name, None);
+    assert!(taught.without(boom).unwrap().renamed(boom, None).is_none());
+}
+
+#[test]
+fn the_next_phrase_follows_the_last_one_heard() {
+    use Kind::*;
+    let in_phrase = |phrase| Example { sound: heard(Boom, 0), heard: Some(HeardAt { phrase, seconds: 0.0 }) };
+    assert_eq!(TaughtSounds::default().next_phrase(), 0);
+    let (taught, _) = TaughtSounds::default().taught(Pad::Kick, phrase(&[Boom])).unwrap();
+    assert_eq!(taught.next_phrase(), 0);
+
+    let (taught, _) = taught.taught(Pad::Kick, [in_phrase(0), in_phrase(4)]).unwrap();
+
+    assert_eq!(taught.next_phrase(), 5);
 }

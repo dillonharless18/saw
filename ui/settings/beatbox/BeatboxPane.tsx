@@ -1,71 +1,150 @@
-import { useId } from "react";
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-import { examplesShown, NOTHING_TAUGHT, padShown, soundName } from "./teaching";
-import { type BeatboxBridge, useTaughtSounds } from "./useTaughtSounds";
+import { HitMenu, type HitMenuAt } from "./HitMenu";
+import { KitView } from "./KitView";
+import { SoundStrip } from "./SoundStrip";
+import { StacksView } from "./StacksView";
+import { NOTHING_TAUGHT, padShown } from "./teaching";
+import { TEACHING_VIEW_KEPT, TEACHING_VIEWS, teachingViewKept, type TeachingView } from "./teachingViews";
+import { TrackView } from "./TrackView";
+import { useSoundDrag } from "./useSoundDrag";
+import { type BeatboxBridge, type Listening, useTaughtSounds } from "./useTaughtSounds";
+import type { TeachingViewProps } from "./viewProps";
 
 export type { BeatboxBridge };
 
+const VIEWS: Record<TeachingView, (props: TeachingViewProps) => ReactNode> = {
+  Track: (props) => <TrackView {...props} />,
+  Kit: (props) => <KitView {...props} />,
+  Stacks: (props) => <StacksView {...props} />,
+};
+
+function keptView(): TeachingView {
+  return teachingViewKept(localStorage.getItem(TEACHING_VIEW_KEPT));
+}
+
+function useTeachingView() {
+  const [view, setView] = useState<TeachingView>(keptView);
+  return [
+    view,
+    (next: TeachingView) => {
+      localStorage.setItem(TEACHING_VIEW_KEPT, next);
+      setView(next);
+    },
+  ] as const;
+}
+
+function recordWords(listening: Listening, picked: string | null): string {
+  if (listening !== null) return "Stop";
+  return picked === null ? "Record a Phrase" : `Record ${padShown(picked)} Only`;
+}
+
+function listeningWords(listening: NonNullable<Listening>): string {
+  return listening.onPad === null
+    ? "Listening… beatbox a short phrase, then Stop"
+    : `Listening… beatbox only your ${listening.onPad}, then Stop`;
+}
+
+function ViewTabs({ view, onView, panelId }: { view: TeachingView; onView(view: TeachingView): void; panelId: string }) {
+  const tabs = useRef(new Map<TeachingView, HTMLButtonElement>());
+  const onKey = (event: KeyboardEvent) => {
+    const at = TEACHING_VIEWS.indexOf(view);
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const next = TEACHING_VIEWS[(at + step + TEACHING_VIEWS.length) % TEACHING_VIEWS.length];
+    onView(next);
+    tabs.current.get(next)?.focus();
+  };
+  return (
+    <div role="tablist" aria-label="Views" className="segmented teach-views" onKeyDown={onKey}>
+      {TEACHING_VIEWS.map((each) => (
+        <button
+          key={each}
+          ref={(tab) => {
+            if (tab) tabs.current.set(each, tab);
+          }}
+          type="button"
+          role="tab"
+          aria-selected={each === view}
+          aria-controls={panelId}
+          tabIndex={each === view ? 0 : -1}
+          onClick={() => onView(each)}
+        >
+          {each}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function BeatboxPane({ bridge }: { bridge: BeatboxBridge }) {
   const hintId = useId();
-  const { taught, told, listening, start, stop, move, remove, play } = useTaughtSounds(bridge);
+  const panelId = useId();
+  const sounds = useTaughtSounds(bridge);
+  const { taught, told, listening, start, stop } = sounds;
+  const [view, setView] = useTeachingView();
+  const [picked, setPicked] = useState<string | null>(null);
+  const [menu, setMenu] = useState<HitMenuAt | null>(null);
+  const drag = useSoundDrag(sounds.move);
   const busy = listening !== null;
-  const listeningForNew = listening !== null && listening.for === null;
   const unreadable = Boolean(taught?.refused);
+  const viewProps: TeachingViewProps | null =
+    taught === null
+      ? null
+      : {
+          taught,
+          picked,
+          busy,
+          drag,
+          onPick: (pad) => setPicked((was) => (was === pad ? null : pad)),
+          onPlaySound: sounds.playSound,
+          onPlayHit: sounds.playHit,
+          onPlayPad: sounds.playPad,
+          onMenu: setMenu,
+        };
 
   return (
-    <>
-      <p id={hintId} className="settings-hint">
-        Beatbox a short phrase, a few of each sound, and SAW finds the sounds in it. Put each on the pad it should play: two sounds may share a pad. R with Voice on a drum
-        track uses these in every project; drums already recorded don't change.
-      </p>
-      <div className="teaching-record">
-        <button type="button" aria-describedby={hintId} disabled={(busy && !listeningForNew) || (unreadable && !listeningForNew)} onClick={() => (listeningForNew ? stop() : start(null))}>
-          {listeningForNew ? "Stop" : "Record a Phrase"}
+    <div className="teach">
+      <div className="teach-bar">
+        <button
+          type="button"
+          className="teach-record"
+          aria-describedby={hintId}
+          disabled={unreadable && !busy}
+          onClick={() => (busy ? stop() : start(picked))}
+        >
+          {recordWords(listening, picked)}
         </button>
-        {busy && <span role="status">Listening… beatbox, then Stop</span>}
+        {busy && <span role="status">{listeningWords(listening)}</span>}
+        {!busy && picked !== null && (
+          <span className="teach-picked">
+            Every hit you record is taught as your {picked}.{" "}
+            <button type="button" className="teach-unpick" onClick={() => setPicked(null)}>
+              Record Any Drum
+            </button>
+          </span>
+        )}
+        <span className="teach-bar-end">
+          <ViewTabs view={view} onView={setView} panelId={panelId} />
+        </span>
       </div>
+      <p id={hintId} className="settings-hint">
+        Beatbox a short phrase and SAW finds the sounds in it, each in its own colour. Drag a sound to the drum it should play. To teach one drum, pick it first.
+        R with Voice on a drum track uses these in every project; drums already recorded don't change.
+      </p>
       {taught?.refused && <p role="alert">{taught.refused}</p>}
       {told !== null && <p role="alert">{told}</p>}
-      {taught !== null && taught.sounds.length === 0 && taught.refused === null && <p className="settings-hint">{NOTHING_TAUGHT}</p>}
-      {taught !== null && taught.sounds.length > 0 && (
-        <ul aria-label="Taught sounds" className="taught-sounds">
-          {taught.sounds.map((sound, place) => {
-            const name = soundName(place);
-            const listeningForThis = listening?.for === sound.id;
-            return (
-              <li key={sound.id} aria-label={name} className="taught-sound">
-                <span className="taught-sound-name">
-                  {name} <span className="settings-hint">{examplesShown(sound.examples)}</span>
-                </span>
-                <button type="button" aria-label={`Play ${name}`} disabled={busy} onClick={() => void play(sound.id)}>
-                  Play
-                </button>
-                <label>
-                  Pad{" "}
-                  <select aria-label={`Pad for ${name}`} value={sound.pad} disabled={busy} onChange={(event) => move(sound.id, event.target.value)}>
-                    {taught.pads.map((pad) => (
-                      <option key={pad} value={pad}>
-                        {padShown(pad)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  aria-label={listeningForThis ? `Stop recording more of ${name}` : `Record more of ${name}`}
-                  disabled={(busy || unreadable) && !listeningForThis}
-                  onClick={() => (listeningForThis ? stop() : start(sound.id))}
-                >
-                  {listeningForThis ? "Stop" : "Record More"}
-                </button>
-                <button type="button" aria-label={`Delete ${name}`} disabled={busy} onClick={() => remove(sound.id)}>
-                  Delete
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+      {viewProps !== null && !unreadable && (
+        <div id={panelId} role="tabpanel" aria-label={view} className="teach-view">
+          {VIEWS[view](viewProps)}
+        </div>
       )}
-    </>
+      {taught !== null && taught.sounds.length === 0 && !unreadable && <p className="settings-hint">{NOTHING_TAUGHT}</p>}
+      {taught !== null && taught.sounds.length > 0 && <SoundStrip sounds={taught.sounds} busy={busy} onRename={sounds.rename} onDelete={sounds.remove} />}
+      {menu !== null && taught !== null && (
+        <HitMenu at={menu} pads={taught.pads} onSplit={sounds.split} onMove={sounds.move} onClose={() => setMenu(null)} />
+      )}
+    </div>
   );
 }

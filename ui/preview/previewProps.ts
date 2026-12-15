@@ -18,8 +18,8 @@ export function previewProps(scene: Scene): AppProps & { bridge: PreviewBridge }
   bridge.apiKey = scene.apiKey;
   bridge.pluginsView = scene.plugins;
   bridge.aiAppsNow = scene.aiApps;
-  bridge.taughtSoundsKept = scene.taughtSounds.map((sound) => ({ ...sound }));
-  bridge.nextTaughtId = scene.taughtSounds.length;
+  bridge.taughtSoundsKept = scene.taughtSounds.map((sound) => ({ ...sound, hits: sound.hits.map((hit) => ({ ...hit })) }));
+  bridge.nextTaughtId = Math.max(-1, ...scene.taughtSounds.map((sound) => sound.id)) + 1;
   bridge.phraseWillTeach = scene.phraseWillTeach;
   if (scene.proposal) bridge.nextProposal = scene.proposal;
   if (scene.earlier) withEarlierChat(bridge, scene.earlier);

@@ -217,7 +217,7 @@ fn the_users_sounds_kept_the_old_way_are_described_again_from_their_clips_and_th
         let kept_as_it_was = vec![EMPTY_ONE_AS_KEPT];
 
         let expected = if sound.id == THE_EMPTY_ONE { &kept_as_it_was } else { &heard };
-        assert_eq!(&sound.examples, expected, "sound {}", sound.id.0);
+        assert_eq!(&sound.examples.iter().map(|example| example.sound).collect::<Vec<_>>(), expected, "sound {}", sound.id.0);
     }
 }
 

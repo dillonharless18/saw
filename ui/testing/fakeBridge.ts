@@ -68,6 +68,8 @@ import type {
   SoundSettings,
   SoundView,
   Taught,
+  TaughtHitView,
+  TaughtSoundView,
   TaughtView,
   TeachingAnswer,
   TrackChange,
@@ -1010,6 +1012,12 @@ export const fakeLayoutOf = ({ toolbarHidden, trackHeads, othersShown, clipsShow
 
 const TAUGHT_PADS = ["kick", "snare", "clap", "low tom", "mid tom", "high tom", "closed hat", "open hat"] as const;
 
+export interface FakeHit {
+  pad: string;
+  seconds: number;
+  like?: number;
+}
+
 export function createFakeBridge(project: ProjectView = emptyProject) {
   let transport: TransportView = { playing: false, recording: false, countInBeat: null };
   let afterSteps = project;
@@ -1429,41 +1437,62 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     taughtSoundsKept: [] as TaughtView["sounds"],
     taughtSoundsRefused: null as string | null,
     nextTaughtId: 0,
-    phraseWillTeach: [] as string[],
+    phraseWillTeach: [] as FakeHit[],
     teachingAnswer: "listening" as TeachingAnswer,
-    teachingFor: undefined as number | null | undefined,
-    teachingCalls: [] as (number | null)[],
+    teachingFor: undefined as string | null | undefined,
+    teachingCalls: [] as (string | null)[],
     teachingCancelled: 0,
     taughtSoundsPlayed: [] as number[],
+    taughtHitsPlayed: [] as [number, number][],
+    taughtPadsPlayed: [] as string[],
     taughtView(): TaughtView {
-      return { sounds: fake.taughtSoundsKept.map((sound) => ({ ...sound })), pads: [...TAUGHT_PADS], refused: fake.taughtSoundsRefused };
+      return {
+        sounds: fake.taughtSoundsKept.map((sound) => ({ ...sound, hits: sound.hits.map((hit) => ({ ...hit })) })),
+        pads: [...TAUGHT_PADS],
+        refused: fake.taughtSoundsRefused,
+      };
     },
     keptTaughtSounds(change: () => void): TaughtView {
       if (fake.taughtSoundsRefused !== null) throw new Error(fake.taughtSoundsRefused);
       change();
       return fake.taughtView();
     },
+    soundTaught(pad: string, hits: TaughtHitView[]): TaughtSoundView {
+      const taken = new Set(fake.taughtSoundsKept.map((sound) => sound.colour));
+      let colour = 0;
+      while (taken.has(colour)) colour += 1;
+      const sound = { id: fake.nextTaughtId++, pad, colour, name: null, hits };
+      fake.taughtSoundsKept.push(sound);
+      return sound;
+    },
     async taughtSounds(): Promise<TaughtView> {
       return fake.taughtView();
     },
-    async startTeaching(moreOf: number | null): Promise<TeachingAnswer> {
-      fake.teachingCalls.push(moreOf);
-      if (fake.teachingAnswer === "listening") fake.teachingFor = moreOf;
+    async startTeaching(onPad: string | null): Promise<TeachingAnswer> {
+      fake.teachingCalls.push(onPad);
+      if (fake.teachingAnswer === "listening") fake.teachingFor = onPad;
       return fake.teachingAnswer;
     },
     async stopTeaching(): Promise<Taught> {
-      const aim = fake.teachingFor;
+      const onPad = fake.teachingFor;
       fake.teachingFor = undefined;
-      if (aim === undefined) return { ended: "notListening", taught: fake.taughtView() };
+      if (onPad === undefined) return { ended: "notListening", taught: fake.taughtView() };
       if (fake.phraseWillTeach.length === 0) return { ended: "noHits", taught: fake.taughtView() };
-      const sharpened = fake.taughtSoundsKept.find((sound) => sound.id === aim);
-      if (aim !== null && sharpened === undefined) return { ended: "soundGone", taught: fake.taughtView() };
+      const phrase = Math.max(-1, ...fake.taughtSoundsKept.flatMap((sound) => sound.hits.map((hit) => hit.phrase ?? -1))) + 1;
+      const heard = fake.phraseWillTeach.map((hit) => ({ ...hit, pad: onPad ?? hit.pad }));
       const taught = fake.keptTaughtSounds(() => {
-        if (sharpened) {
-          sharpened.examples += fake.phraseWillTeach.length;
-          return;
+        const groups = new Map<string, { pad: string; like: TaughtSoundView | undefined; hits: TaughtHitView[] }>();
+        for (const hit of heard) {
+          const like = fake.taughtSoundsKept.find((sound) => sound.id === hit.like && (onPad === null || sound.pad === onPad));
+          const key = onPad ?? (like ? `like ${like.id}` : hit.pad);
+          const group = groups.get(key) ?? { pad: hit.pad, like, hits: [] };
+          group.hits.push({ phrase, seconds: hit.seconds });
+          groups.set(key, group);
         }
-        for (const pad of fake.phraseWillTeach) fake.taughtSoundsKept.push({ id: fake.nextTaughtId++, pad, examples: 1 });
+        for (const group of groups.values()) {
+          if (group.like) group.like.hits.push(...group.hits);
+          else fake.soundTaught(group.pad, group.hits);
+        }
       });
       return { ended: "taught", taught };
     },
@@ -1476,13 +1505,33 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         fake.taughtSoundsKept = fake.taughtSoundsKept.map((sound) => (sound.id === id ? { ...sound, pad } : sound));
       });
     },
+    async renameTaughtSound(id: number, name: string): Promise<TaughtView> {
+      return fake.keptTaughtSounds(() => {
+        const named = name.trim() === "" ? null : name.trim();
+        fake.taughtSoundsKept = fake.taughtSoundsKept.map((sound) => (sound.id === id ? { ...sound, name: named } : sound));
+      });
+    },
     async deleteTaughtSound(id: number): Promise<TaughtView> {
       return fake.keptTaughtSounds(() => {
         fake.taughtSoundsKept = fake.taughtSoundsKept.filter((sound) => sound.id !== id);
       });
     },
+    async splitTaughtHit(id: number, hit: number): Promise<TaughtView> {
+      return fake.keptTaughtSounds(() => {
+        const sound = fake.taughtSoundsKept.find((each) => each.id === id);
+        if (!sound || sound.hits.length < 2 || hit >= sound.hits.length) return;
+        const [alone] = sound.hits.splice(hit, 1);
+        fake.soundTaught(sound.pad, [alone]);
+      });
+    },
     async playTaughtSound(id: number): Promise<void> {
       fake.taughtSoundsPlayed.push(id);
+    },
+    async playTaughtHit(id: number, hit: number): Promise<void> {
+      fake.taughtHitsPlayed.push([id, hit]);
+    },
+    async playTaughtPad(pad: string): Promise<void> {
+      fake.taughtPadsPlayed.push(pad);
     },
     clicksTried: 0,
     async tryTheClick(): Promise<void> {

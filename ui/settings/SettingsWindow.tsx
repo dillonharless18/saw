@@ -4,7 +4,7 @@ import type { Bridge } from "../bridge";
 import { AiAppsPane, type ConnectBridge } from "../connect/AiAppsPane";
 import { AppearancePane, type AppearanceBridge } from "./AppearancePane";
 import { BeatboxPane, type BeatboxBridge } from "./beatbox/BeatboxPane";
-import { FIRST_PANE, paneAfterKey, SETTINGS_PANES, SETTINGS_TITLE, type SettingsPane } from "./settingsPanes";
+import { FIRST_PANE, paneAfterKey, SETTINGS_PANES, SETTINGS_TITLE, TEACHING_PANE, type SettingsPane } from "./settingsPanes";
 import { SoundPane, type SoundBridge } from "./SoundPane";
 import { useKeptSwitch, type KeptSwitch } from "./useKeptSwitch";
 
@@ -46,7 +46,7 @@ export function SettingsWindow({ bridge, raised, startOn = FIRST_PANE, onClose }
 
   return (
     <div className="dialog-backdrop">
-      <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} className="dialog settings-window" tabIndex={-1}>
+      <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} className={pane === TEACHING_PANE ? "dialog settings-window is-wide" : "dialog settings-window"} tabIndex={-1}>
         <h2 id={titleId}>{SETTINGS_TITLE}</h2>
         <div role="tablist" aria-label="Panes" className="segmented settings-tabs" onKeyDown={onTabKey}>
           {SETTINGS_PANES.map((each) => (

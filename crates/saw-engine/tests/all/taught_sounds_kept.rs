@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use saw_core::storage::{self, TAUGHT_SOUNDS_FILE};
 use saw_core::{HitSound, Pad, Project, TaughtSoundId, TaughtSounds};
-use saw_engine::{CLIPS_FOLDER, MonoSound, TAUGHT_SOUNDS_FOLDER, clips_of, keep_taught_sounds, taught_sounds_in};
+use saw_engine::{CLIPS_FOLDER, MonoSound, TAUGHT_SOUNDS_FOLDER, clip_of, clips_of, keep_split, keep_taught_sounds, taught_sounds_in};
 
 fn scratch(test: &str) -> PathBuf {
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("taught-sounds-{test}"));
@@ -107,7 +107,7 @@ fn an_unreadable_or_newer_file_is_refused_in_words_and_left_untouched() {
     let (taught, _, _) = kick_and_snare_taught(&saw_folder);
     let file = the_file_in(&saw_folder);
     let whole = fs::read_to_string(&file).unwrap();
-    let newer = whole.replace("\"version\": 2", "\"version\": 7");
+    let newer = whole.replace("\"version\": 3", "\"version\": 7");
     let cut_short = whole[..whole.len() / 3].to_string();
 
     for (unreadable, said) in [(newer, "newer version of SAW"), (cut_short, "damaged"), ("\u{0}\u{1}".to_string(), "")] {
@@ -168,4 +168,27 @@ fn a_clip_at_a_rate_saw_would_not_read_back_is_refused_and_nothing_is_kept() {
 
     assert!(refused.contains("4000 a second"), "{refused}");
     assert_eq!(every_file_in(&saw_folder), before);
+}
+
+#[test]
+fn a_hit_split_off_takes_its_clip_to_its_new_sound() {
+    let saw_folder = scratch("split");
+    let (taught, kick, _) = kick_and_snare_taught(&saw_folder);
+    let (split, alone) = taught.split_off(kick, 0).unwrap();
+
+    keep_split(&saw_folder, &split, kick, 0, alone).unwrap();
+
+    assert_eq!(taught_sounds_in(&saw_folder).taught, split);
+    assert_eq!(clips_of(&saw_folder, kick), vec![clip(0.02, 48_000)]);
+    assert_eq!(clips_of(&saw_folder, alone), vec![clip(0.01, 48_000)]);
+}
+
+#[test]
+fn one_hits_clip_is_the_one_kept_in_its_place() {
+    let saw_folder = scratch("one-clip");
+    let (_, kick, snare) = kick_and_snare_taught(&saw_folder);
+
+    assert_eq!(clip_of(&saw_folder, kick, 1), Some(clip(0.02, 48_000)));
+    assert_eq!(clip_of(&saw_folder, snare, 0), Some(clip(0.3, 44_100)));
+    assert_eq!(clip_of(&saw_folder, snare, 1), None);
 }

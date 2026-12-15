@@ -2,7 +2,7 @@ import type { AiAppsView, FileMenuItem, LevelView, NoteView, PluginsView, Projec
 import type { ToolCall } from "../model/provider";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
-import { clipOverBars, emptyProject, NO_AI_APPS, track } from "../testing/fakeBridge";
+import { clipOverBars, emptyProject, type FakeHit, NO_AI_APPS, track } from "../testing/fakeBridge";
 import { asks, says, stalls, type Script } from "../testing/scriptedProvider";
 
 export type Opening =
@@ -24,7 +24,7 @@ export interface Scene {
   plugins: PluginsView;
   aiApps: AiAppsView;
   taughtSounds: TaughtSoundView[];
-  phraseWillTeach: string[];
+  phraseWillTeach: FakeHit[];
   earlier: SavedChatEntry[] | null;
 }
 
@@ -434,13 +434,8 @@ const SCENES: Record<string, () => Scene> = {
   "teach-sounds": () =>
     sceneOf("teach-sounds", song(KEYS), {
       opening: { type: "settings", pane: "Beatbox" },
-      taughtSounds: [
-        { id: 0, pad: "kick", examples: 4 },
-        { id: 1, pad: "closed hat", examples: 7 },
-        { id: 2, pad: "snare", examples: 3 },
-        { id: 3, pad: "snare", examples: 2 },
-      ],
-      phraseWillTeach: ["open hat"],
+      taughtSounds: TAUGHT_PHRASE,
+      phraseWillTeach: NEXT_PHRASE,
     }),
   "question-card": () =>
     sceneOf("question-card", song(KEYS), {
@@ -448,6 +443,23 @@ const SCENES: Record<string, () => Scene> = {
       opening: { type: "ask", question: CHORUS_ASKED, shows: "How should the chorus lift?" },
     }),
 };
+
+const SIXTEENTH_SECONDS = 0.15;
+
+const hitsAt = (phrase: number, steps: number[]) => steps.map((step) => ({ phrase, seconds: 0.4 + step * SIXTEENTH_SECONDS }));
+
+const TAUGHT_PHRASE: TaughtSoundView[] = [
+  { id: 0, pad: "kick", colour: 0, name: null, hits: hitsAt(0, [0, 3, 6, 8, 11]) },
+  { id: 1, pad: "closed hat", colour: 1, name: null, hits: hitsAt(0, [2, 5, 7, 10, 13, 15]) },
+  { id: 2, pad: "snare", colour: 2, name: null, hits: hitsAt(0, [4, 12]) },
+  { id: 3, pad: "snare", colour: 3, name: "pencil tap", hits: hitsAt(0, [14]) },
+];
+
+const NEXT_PHRASE: FakeHit[] = [
+  ...[0, 6, 8].map((step) => ({ pad: "kick", seconds: 0.3 + step * SIXTEENTH_SECONDS, like: 0 })),
+  ...[2, 10].map((step) => ({ pad: "closed hat", seconds: 0.3 + step * SIXTEENTH_SECONDS, like: 1 })),
+  ...[4, 12].map((step) => ({ pad: "open hat", seconds: 0.3 + step * SIXTEENTH_SECONDS })),
+];
 
 export const SCENE_NAMES: readonly string[] = Object.keys(SCENES);
 

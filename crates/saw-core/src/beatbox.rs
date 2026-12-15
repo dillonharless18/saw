@@ -116,17 +116,52 @@ fn nearest_groups_within(groups: &[Vec<usize>], phrase: &[HitSound], within: f32
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TaughtSoundId(pub u64);
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HeardAt {
+    pub phrase: u64,
+    pub seconds: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Example {
+    pub sound: HitSound,
+    pub heard: Option<HeardAt>,
+}
+
+impl From<HitSound> for Example {
+    fn from(sound: HitSound) -> Self {
+        Example { sound, heard: None }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct TaughtSound {
     pub id: TaughtSoundId,
     pub pad: Pad,
-    pub examples: Vec<HitSound>,
+    pub colour: usize,
+    pub name: Option<String>,
+    pub examples: Vec<Example>,
+}
+
+impl TaughtSound {
+    pub fn middle(&self) -> Option<HitSound> {
+        HitSound::middle_of(&self.examples.iter().map(|example| example.sound).collect::<Vec<_>>())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TaughtSounds {
     sounds: Vec<TaughtSound>,
     next_id: u64,
+}
+
+pub fn colour_free(taken: impl IntoIterator<Item = usize>) -> usize {
+    let taken: HashSet<usize> = taken.into_iter().collect();
+    (0..).find(|colour| !taken.contains(colour)).unwrap_or_default()
+}
+
+fn examples_of<E: Into<Example>>(examples: impl IntoIterator<Item = E>) -> Vec<Example> {
+    examples.into_iter().map(Into::into).collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -144,7 +179,9 @@ pub struct MatchedTake {
 impl TaughtSounds {
     pub fn rebuilt(sounds: Vec<TaughtSound>, next_id: u64) -> Option<TaughtSounds> {
         let ids: HashSet<TaughtSoundId> = sounds.iter().map(|sound| sound.id).collect();
-        let sound_fits = |sound: &TaughtSound| !sound.examples.is_empty() && sound.examples.iter().all(HitSound::is_finite) && sound.id.0 < next_id;
+        let heard_fits = |heard: &Option<HeardAt>| heard.is_none_or(|at| at.seconds.is_finite() && at.seconds >= 0.0);
+        let example_fits = |example: &Example| example.sound.is_finite() && heard_fits(&example.heard);
+        let sound_fits = |sound: &TaughtSound| !sound.examples.is_empty() && sound.examples.iter().all(example_fits) && sound.id.0 < next_id;
         (ids.len() == sounds.len() && sounds.iter().all(sound_fits)).then_some(TaughtSounds { sounds, next_id })
     }
 
@@ -156,20 +193,28 @@ impl TaughtSounds {
         self.next_id
     }
 
-    pub fn taught(&self, pad: Pad, examples: Vec<HitSound>) -> Option<(TaughtSounds, TaughtSoundId)> {
+    pub fn next_phrase(&self) -> u64 {
+        self.sounds.iter().flat_map(|sound| &sound.examples).filter_map(|example| example.heard).map(|at| at.phrase + 1).max().unwrap_or_default()
+    }
+
+    pub fn taught<E: Into<Example>>(&self, pad: Pad, examples: impl IntoIterator<Item = E>) -> Option<(TaughtSounds, TaughtSoundId)> {
+        let examples = examples_of(examples);
         if examples.is_empty() {
             return None;
         }
         let id = TaughtSoundId(self.next_id);
-        let sounds = [self.sounds.clone(), vec![TaughtSound { id, pad, examples }]].concat();
+        let colour = colour_free(self.sounds.iter().map(|sound| sound.colour));
+        let sounds = [self.sounds.clone(), vec![TaughtSound { id, pad, colour, name: None, examples }]].concat();
         Some((TaughtSounds { sounds, next_id: self.next_id + 1 }, id))
     }
 
-    pub fn sharpened(&self, id: TaughtSoundId, more: Vec<HitSound>) -> Option<TaughtSounds> {
+    pub fn sharpened<E: Into<Example>>(&self, id: TaughtSoundId, more: impl IntoIterator<Item = E>) -> Option<TaughtSounds> {
+        let more = examples_of(more);
         self.changed(id, |sound| TaughtSound { examples: [sound.examples.clone(), more.clone()].concat(), ..sound })
     }
 
-    pub fn described_again(&self, id: TaughtSoundId, examples: Vec<HitSound>) -> Option<TaughtSounds> {
+    pub fn described_again<E: Into<Example>>(&self, id: TaughtSoundId, examples: impl IntoIterator<Item = E>) -> Option<TaughtSounds> {
+        let examples = examples_of(examples);
         if examples.is_empty() {
             return None;
         }
@@ -180,6 +225,22 @@ impl TaughtSounds {
         self.changed(id, |sound| TaughtSound { pad, ..sound })
     }
 
+    pub fn renamed(&self, id: TaughtSoundId, name: Option<String>) -> Option<TaughtSounds> {
+        let name = name.map(|name| name.trim().to_string()).filter(|name| !name.is_empty());
+        self.changed(id, |sound| TaughtSound { name: name.clone(), ..sound })
+    }
+
+    pub fn split_off(&self, id: TaughtSoundId, example: usize) -> Option<(TaughtSounds, TaughtSoundId)> {
+        let sound = self.sounds.iter().find(|sound| sound.id == id)?;
+        if sound.examples.len() < 2 {
+            return None;
+        }
+        let alone = *sound.examples.get(example)?;
+        let rest: Vec<Example> = sound.examples.iter().enumerate().filter(|&(at, _)| at != example).map(|(_, kept)| *kept).collect();
+        let pad = sound.pad;
+        self.described_again(id, rest)?.taught(pad, [alone])
+    }
+
     pub fn without(&self, id: TaughtSoundId) -> Option<TaughtSounds> {
         self.holds(id).then(|| TaughtSounds {
             sounds: self.sounds.iter().filter(|sound| sound.id != id).cloned().collect(),
@@ -187,11 +248,24 @@ impl TaughtSounds {
         })
     }
 
+    pub fn like(&self, hit: &HitSound) -> Option<TaughtSoundId> {
+        self.nearest_within(hit, |_| true)
+    }
+
+    pub fn like_on(&self, pad: Pad, hit: &HitSound) -> Option<TaughtSoundId> {
+        self.nearest_within(hit, |sound| sound.pad == pad)
+    }
+
     pub fn matched(&self, hit: &HitSound) -> Matched {
-        let taught: Vec<(Pad, HitSound)> =
-            self.sounds.iter().filter_map(|sound| Some((sound.pad, HitSound::middle_of(&sound.examples)?))).collect();
+        let taught: Vec<(Pad, HitSound)> = self.sounds.iter().filter_map(|sound| Some((sound.pad, sound.middle()?))).collect();
         let (pad, apart) = nearest(taught.into_iter(), hit).unwrap_or_else(|| nearest_starting_sound(hit));
         Matched { pad, clear: apart <= SAME_SOUND_WITHIN }
+    }
+
+    fn nearest_within(&self, hit: &HitSound, among: impl Fn(&TaughtSound) -> bool) -> Option<TaughtSoundId> {
+        let middles = self.sounds.iter().filter(|sound| among(sound)).filter_map(|sound| Some((sound.id, sound.middle()?)));
+        let (id, apart) = nearest(middles, hit)?;
+        (apart <= SAME_SOUND_WITHIN).then_some(id)
     }
 
     fn holds(&self, id: TaughtSoundId) -> bool {
@@ -217,6 +291,6 @@ pub fn matched_take(take: &[HitSound], taught: &TaughtSounds) -> MatchedTake {
     MatchedTake { hits, unclear }
 }
 
-fn nearest(middles: impl Iterator<Item = (Pad, HitSound)>, hit: &HitSound) -> Option<(Pad, f32)> {
-    middles.map(|(pad, middle)| (pad, middle.distance(hit))).min_by(|(_, a), (_, b)| a.total_cmp(b))
+fn nearest<T>(middles: impl Iterator<Item = (T, HitSound)>, hit: &HitSound) -> Option<(T, f32)> {
+    middles.map(|(what, middle)| (what, middle.distance(hit))).min_by(|(_, a), (_, b)| a.total_cmp(b))
 }

@@ -28,12 +28,12 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `question-card` | The song after asking Claude for more lift in the chorus: a card asking two questions, the first showing with three choices, the recommended one first, and an Other box. Answer to see the next. |
 | `settings` | No API key kept, so the chat shows the key form. |
 | `new-project` | The New project dialog, opened from the File menu, over the song. |
-| `effects` | The song with Keys showing, through three effects: two the scan found, and one missing. |
+| `effects` | The song with Keys showing, through three effects: two the scan found, the second switched off, and one missing. |
 | `settings-card` | A new project after asking Claude for three changes in one turn: one "Project changed" card listing them. |
 | `connect-an-app` | Settings' AI Apps pane, opened from SAW ▸ Settings… over the song: the switch on, Claude Desktop connected and Cursor allowed. |
 | `plugins` | The song with Keys playing an instrument plugin the scan found, on a named sound, and Pad one that is missing. The "Sound menus" switch turns the name buttons into menus. |
 | `sound-settings` | The song with Vox Hook's sound settings window open, its Flute made breathier, with more vibrato and a longer release. |
-| `mix-view` | The mixed song in Mix (⌘2), as if playing: the song map above a channel strip for each track, Keys through three effects, then Reverb and Master at the right end. |
+| `mix-view` | The mixed song in Mix (⌘2), as if playing: the song map above a channel strip for each track, Keys through three effects (the second switched off), then Reverb and Master at the right end. |
 | `meters` | The mixed song as if playing: each track's level meter still at one moment, Drums clipping, muted Vox Hook silent. |
 | `folded` | The mixed song with Drums, Bass and Pad folded to their name, M, S and Vol; Keys showing and Vox Hook open. |
 | `bare-heads` | The mixed song with View ▸ Track Heads' Pan, Send and Notes Behind Switches all off: each open head is its name, M, S, its sound line, and Vol; Duplicate, Delete and the two notes-behind switches are in its right-click menu. |

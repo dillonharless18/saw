@@ -2842,6 +2842,20 @@ button.sound-window-default {
   cursor: grab;
 }
 
+.mix-strip .track-effect {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.mix-strip .track-effect-name {
+  order: -1;
+  flex-basis: 100%;
+}
+
+.mix-strip .track-effect .track-plugin {
+  padding-inline: 6px;
+}
+
 .question-card {
   margin-top: 8px;
   padding: 8px 10px;

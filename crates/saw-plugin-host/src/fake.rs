@@ -576,6 +576,33 @@ fn busy_for_a_slow_share_of(frames: usize, sample_rate: u32) {
     busy_for(Duration::from_secs_f64(frames as f64 / f64::from(sample_rate) * SLOW_RENDER_SHARE_OF_A_RUN));
 }
 
+impl Plugin for Slow {
+    fn render(&mut self, notes: &[NoteAt], out: &mut [Frame]) {
+        busy_for_a_slow_share_of(out.len(), self.sample_rate);
+        self.tone.render(notes, out);
+    }
+
+    fn state(&self) -> Result<Vec<u8>, Refused> {
+        self.tone.state()
+    }
+
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
+        self.tone.set_state(state)
+    }
+
+    fn latency_frames(&self) -> u32 {
+        self.tone.latency_frames()
+    }
+
+    fn tail_frames(&self) -> u32 {
+        self.tone.tail_frames()
+    }
+
+    fn reset(&mut self) {
+        self.tone.reset();
+    }
+}
+
 struct SlowThrough {
     sample_rate: u32,
 }
@@ -602,33 +629,6 @@ impl Plugin for SlowThrough {
     }
 
     fn reset(&mut self) {}
-}
-
-impl Plugin for Slow {
-    fn render(&mut self, notes: &[NoteAt], out: &mut [Frame]) {
-        busy_for_a_slow_share_of(out.len(), self.sample_rate);
-        self.tone.render(notes, out);
-    }
-
-    fn state(&self) -> Result<Vec<u8>, Refused> {
-        self.tone.state()
-    }
-
-    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
-        self.tone.set_state(state)
-    }
-
-    fn latency_frames(&self) -> u32 {
-        self.tone.latency_frames()
-    }
-
-    fn tail_frames(&self) -> u32 {
-        self.tone.tail_frames()
-    }
-
-    fn reset(&mut self) {
-        self.tone.reset();
-    }
 }
 
 struct Quieter {

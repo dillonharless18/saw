@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use saw_core::{Clip, Note, PluginRef, Project, Sound, TrackId};
-use saw_engine::{AudioProcessor, Effect, EngineHandle, Instrument, NoteEvent, Sequence, Stereo, create_engine};
+use saw_engine::{AudioProcessor, Effect, EngineHandle, Instrument, NoteEvent, ScaledAndRaised, Sequence, Stereo, create_engine};
 use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN};
 use saw_plugin_host::Deadline;
 use saw_plugin_host::fake::SLOW_RENDER_SHARE_OF_A_RUN;
@@ -117,38 +117,78 @@ fn a_slow_effect() -> (Helper, Box<dyn Effect>) {
     (helper, Box::new(effect))
 }
 
-fn callbacks_in_which_the_track_was_silent(handle: &mut EngineHandle, processor: &mut AudioProcessor, track: TrackId) -> usize {
+fn callbacks_in_which_a_track_was_silent(handle: &mut EngineHandle, processor: &mut AudioProcessor, tracks: &[TrackId]) -> usize {
     let mut block = [0.0; BLOCK_FRAMES * TWO_CHANNELS];
     (0..CALLBACKS)
         .filter(|_| {
             processor.process(&mut block, TWO_CHANNELS);
-            let peak = handle.take_levels().iter().filter(|level| level.track == track).fold(0.0_f32, |loudest, level| loudest.max(level.peak));
-            peak == 0.0
+            let levels = handle.take_levels();
+            let peak_of = |track: TrackId| levels.iter().filter(|level| level.track == track).fold(0.0_f32, |loudest, level| loudest.max(level.peak));
+            tracks.iter().any(|&track| peak_of(track) == 0.0)
         })
         .count()
 }
 
-fn the_last_track_silent_with_a_slow_effect_on_every_track() -> usize {
-    let (project, tracks) = three_tracks_playing_a4();
+fn every_track_at_its_loudest_through_the_engines_own_pass_through(project: &Project, tracks: &[TrackId]) -> f32 {
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    for &track in tracks {
+        handle.put_effects_on(track, vec![Box::new(ScaledAndRaised { scaled_by: 1.0, then_raised_by: 0.0 })]);
+    }
+    handle.load(Sequence::from_project(project, SAMPLE_RATE));
+    handle.play();
+    loudest_of_the_callbacks(&mut processor)
+}
+
+fn loudest_of_the_callbacks(processor: &mut AudioProcessor) -> f32 {
+    let mut block = [0.0; BLOCK_FRAMES * TWO_CHANNELS];
+    (0..CALLBACKS).fold(0.0_f32, |loudest, _| {
+        processor.process(&mut block, TWO_CHANNELS);
+        block.iter().fold(loudest, |loudest, sample| loudest.max(sample.abs()))
+    })
+}
+
+fn with_a_slow_effect_on_every_track(project: &Project, tracks: &[TrackId]) -> (EngineHandle, AudioProcessor, Vec<Helper>) {
+    let (mut handle, processor) = create_engine(SAMPLE_RATE);
     let mut helpers = Vec::new();
-    for &track in &tracks {
+    for &track in tracks {
         let (helper, effect) = a_slow_effect();
         handle.put_effects_on(track, vec![effect]);
         helpers.push(helper);
     }
-    handle.load(Sequence::from_project(&project, SAMPLE_RATE));
+    handle.load(Sequence::from_project(project, SAMPLE_RATE));
     handle.play();
-    callbacks_in_which_the_track_was_silent(&mut handle, &mut processor, tracks[SLOW_TRACKS - 1])
+    (handle, processor, helpers)
+}
+
+fn callbacks_with_a_track_silent_behind_a_slow_effect_on_every_track() -> usize {
+    let (project, tracks) = three_tracks_playing_a4();
+    let (mut handle, mut processor, _helpers) = with_a_slow_effect_on_every_track(&project, &tracks);
+    callbacks_in_which_a_track_was_silent(&mut handle, &mut processor, &tracks)
 }
 
 #[test]
-fn slow_plugin_effects_on_several_tracks_render_side_by_side_so_the_last_track_sounds_in_every_callback() {
+fn slow_plugin_effects_on_several_tracks_render_side_by_side_so_every_track_sounds_in_every_callback() {
     assert!(SLOW_RENDER_SHARE_OF_A_RUN * SLOW_TRACKS as f64 > 1.0, "the slow effects together take longer than a run");
 
-    let silent = (0..TRIES_ON_A_BUSY_MACHINE).map(|_| the_last_track_silent_with_a_slow_effect_on_every_track()).min().unwrap_or(CALLBACKS);
+    let silent = (0..TRIES_ON_A_BUSY_MACHINE).map(|_| callbacks_with_a_track_silent_behind_a_slow_effect_on_every_track()).min().unwrap_or(CALLBACKS);
 
-    assert_eq!(silent, 0, "the last track was silent in {silent} of {CALLBACKS} callbacks");
+    assert_eq!(silent, 0, "a track was silent in {silent} of {CALLBACKS} callbacks");
+}
+
+fn the_mix_through_a_slow_effect_on_every_track_at_its_loudest() -> f32 {
+    let (project, tracks) = three_tracks_playing_a4();
+    let (_handle, mut processor, _helpers) = with_a_slow_effect_on_every_track(&project, &tracks);
+    loudest_of_the_callbacks(&mut processor)
+}
+
+#[test]
+fn slow_plugin_effects_on_several_tracks_pass_the_mix_through_as_the_engines_own_pass_through_does() {
+    let (project, tracks) = three_tracks_playing_a4();
+    let through_the_engine = every_track_at_its_loudest_through_the_engines_own_pass_through(&project, &tracks);
+
+    let loudest = (0..TRIES_ON_A_BUSY_MACHINE).map(|_| the_mix_through_a_slow_effect_on_every_track_at_its_loudest()).fold(0.0_f32, f32::max);
+
+    assert!((loudest - through_the_engine).abs() <= through_the_engine * (1.0 - EVERY_TRACK_SOUNDING_WITHIN), "the mix peaked at {loudest}, not {through_the_engine}");
 }
 
 fn slow_effects_told_their_run_ahead() -> Duration {
@@ -189,7 +229,7 @@ fn known_bug_134_a_slow_effect_after_a_slow_plugin_instrument_on_another_track_i
     handle.load(Sequence::from_project(&project, SAMPLE_RATE));
     handle.play();
 
-    let silent = callbacks_in_which_the_track_was_silent(&mut handle, &mut processor, effect_track);
+    let silent = callbacks_in_which_a_track_was_silent(&mut handle, &mut processor, &[effect_track]);
 
     assert!(silent > CALLBACKS / 2, "the track behind the slow effect was silent in only {silent} of {CALLBACKS} callbacks");
 }

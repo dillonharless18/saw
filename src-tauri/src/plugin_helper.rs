@@ -144,15 +144,8 @@ impl Instrument for InAHelper {
     }
 
     fn process(&mut self, out: &mut [Stereo]) {
-        if self.asked_ahead.take() == Some(out.len()) {
-            let left = time_left(self.deadline, out.len(), self.sample_rate).unwrap_or(Duration::ZERO);
-            heard_into(out, self.asker.answer_asked_ahead(out.len(), left));
-            return;
-        }
-        for piece in out.chunks_mut(MOST_FRAMES) {
-            let left = time_left(self.deadline, piece.len(), self.sample_rate);
-            heard_into(piece, left.and_then(|deadline| self.asker.ask(piece.len(), deadline)));
-        }
+        let asked_ahead = self.asked_ahead.take();
+        heard_as_asked_ahead_or_in_turn(&mut self.asker, asked_ahead, out, (self.deadline, self.sample_rate), asked_for_notes);
     }
 
     fn reset(&mut self) {
@@ -169,22 +162,38 @@ fn as_frames(audio: &[Stereo]) -> impl Iterator<Item = Frame> + '_ {
     audio.iter().map(|frame| Frame { left: frame.left, right: frame.right })
 }
 
+type AskedInTurn = for<'a> fn(&'a mut Asker, &[Stereo], Duration) -> Option<Answer<'a>>;
+
+fn asked_for_notes<'a>(asker: &'a mut Asker, piece: &[Stereo], deadline: Duration) -> Option<Answer<'a>> {
+    asker.ask(piece.len(), deadline)
+}
+
+fn asked_through<'a>(asker: &'a mut Asker, piece: &[Stereo], deadline: Duration) -> Option<Answer<'a>> {
+    asker.ask_through(as_frames(piece), deadline)
+}
+
+fn heard_as_asked_ahead_or_in_turn(asker: &mut Asker, asked_ahead: Option<usize>, out: &mut [Stereo], (deadline, sample_rate): (Deadline, u32), in_turn: AskedInTurn) {
+    if asked_ahead == Some(out.len()) {
+        let left = time_left(deadline, out.len(), sample_rate).unwrap_or(Duration::ZERO);
+        heard_into(out, asker.answer_asked_ahead(out.len(), left));
+        return;
+    }
+    for piece in out.chunks_mut(MOST_FRAMES) {
+        let left = time_left(deadline, piece.len(), sample_rate);
+        let answer = left.and_then(|deadline| in_turn(asker, piece, deadline));
+        heard_into(piece, answer);
+    }
+}
+
 impl Effect for EffectInAHelper {
     fn will_process(&mut self, audio: &[Stereo]) {
-        self.asked_ahead = if audio.len() <= MOST_FRAMES { self.asker.ask_through_ahead(as_frames(audio)) } else { None };
+        let fits = audio.len() <= MOST_FRAMES && time_left(self.deadline, audio.len(), self.sample_rate).is_some();
+        self.asked_ahead = if fits { self.asker.ask_through_ahead(as_frames(audio)) } else { None };
     }
 
     fn process(&mut self, audio: &mut [Stereo]) {
-        if self.asked_ahead.take() == Some(audio.len()) {
-            let left = time_left(self.deadline, audio.len(), self.sample_rate).unwrap_or(Duration::ZERO);
-            heard_into(audio, self.asker.answer_asked_ahead(audio.len(), left));
-            return;
-        }
-        for piece in audio.chunks_mut(MOST_FRAMES) {
-            let left = time_left(self.deadline, piece.len(), self.sample_rate);
-            let answer = left.and_then(|deadline| self.asker.ask_through(as_frames(piece), deadline));
-            heard_into(piece, answer);
-        }
+        let asked_ahead = self.asked_ahead.take();
+        heard_as_asked_ahead_or_in_turn(&mut self.asker, asked_ahead, audio, (self.deadline, self.sample_rate), asked_through);
     }
 
     fn reset(&mut self) {

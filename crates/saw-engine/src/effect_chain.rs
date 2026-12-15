@@ -39,12 +39,12 @@ impl Switched {
         Switched { effect, as_late, on, through_it: if on { ON } else { OFF } }
     }
 
-    fn works(&self) -> bool {
+    fn processes(&self) -> bool {
         self.on || self.through_it != OFF
     }
 
     fn will_work(&mut self, run: &[Stereo]) {
-        if self.works() {
+        if self.processes() {
             self.effect.will_process(run);
         }
     }
@@ -544,11 +544,27 @@ mod tests {
     #[test]
     fn a_chain_worked_alone_tells_each_effect_its_run_just_before_working_it() {
         let heard = Heard::default();
-        let mut chain = recorded(["a1", "a2"], &heard, &[]);
+        let mut chains = vec![recorded(["a1", "a2"], &heard, &[])];
 
-        chain.work(RUN);
+        work_side_by_side(&mut chains, |_| true, RUN);
 
         assert_eq!(*heard.lock().unwrap(), [("a1", "told"), ("a1", "worked"), ("a2", "told"), ("a2", "worked")]);
+    }
+
+    #[test]
+    fn an_effect_fading_out_is_told_and_worked_until_it_has_faded() {
+        let heard = Heard::default();
+        let mut chains = vec![recorded(["a1", "a2"], &heard, &[])];
+        chains[0].switch(0, false);
+
+        work_side_by_side(&mut chains, |_| true, RUN);
+        let fading = heard.lock().unwrap().drain(..).collect::<Vec<_>>();
+        (0..FADE_FRAMES / RUN + 1).for_each(|_| work_side_by_side(&mut chains, |_| true, RUN));
+        heard.lock().unwrap().clear();
+        work_side_by_side(&mut chains, |_| true, RUN);
+
+        assert_eq!(fading, [("a1", "told"), ("a1", "worked"), ("a2", "told"), ("a2", "worked")]);
+        assert_eq!(*heard.lock().unwrap(), [("a2", "told"), ("a2", "worked")]);
     }
 
     #[test]

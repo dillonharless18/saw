@@ -27,6 +27,7 @@ mod mix_undo;
 mod preferences;
 mod dictating;
 mod dictation;
+mod editions;
 mod editor_route;
 mod exporting;
 mod files;

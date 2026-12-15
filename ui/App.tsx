@@ -126,7 +126,7 @@ import { SongMap } from "./SongMap";
 import { notesForWords as notesForWordsOf } from "./model/toolRequests";
 import { START_TICK, viewBringing, viewFromBarLineBefore, type View } from "./pianoRoll/view";
 import type { Shown } from "./pianoRoll/frameState";
-import { newerOf } from "./newestProject";
+import { isOlderThanShown, newerProjectOf } from "./newerProject";
 import {
   type AddNote,
   type AudioPicked,
@@ -406,8 +406,8 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
   useEffect(() => {
     if (takeUnderway) takeAskedFor.current = false;
   }, [takeUnderway]);
-  const [whole, setWholeAsSent] = useState<ProjectView | null>(null);
-  const setWhole = useCallback((sent: ProjectView) => setWholeAsSent((shown) => newerOf(shown, sent)), []);
+  const [whole, setWholeShown] = useState<ProjectView | null>(null);
+  const setWhole = useCallback((sent: ProjectView) => setWholeShown((shown) => newerProjectOf(shown, sent)), []);
   const [wantedTrack, setWantedTrack] = useState<number | null>(null);
   const shown = useMemo(() => (whole ? showTrack(whole, wantedTrack) : null), [whole, wantedTrack]);
   const { project, trackId: shownTrack, pads, onDrumTrack, proposal } = onScreenOf(shown);
@@ -842,8 +842,11 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     [bridge],
   );
 
+  const isStale = useCallback((project: ProjectView) => isOlderThanShown(latest.current.whole, project), []);
+
   const followChange = useCallback((project: ProjectView, pickTrack: TrackToShow) => {
     const { whole: was, shownTrack } = latest.current;
+    if (isOlderThanShown(was, project)) return;
     setWhole(project);
     const next = was ? pickTrack(was, project, shownTrack) : null;
     if (next !== null) setWantedTrack(next);
@@ -859,7 +862,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
         followChange(project, (was, now, shownTrack) => trackToShowAfter(was, now, shownTrack, undone));
         setNotice(clearedIfStartsWith(TRACK_DELETED));
         const selectedBeforeUndone = undone ? selectionBeforeStep.current.get(step) : undefined;
-        setPicked((current) => afterChange(current, { made: notes, selectedBeforeUndone, notesNow: project.notes }));
+        if (!isStale(project)) setPicked((current) => afterChange(current, { made: notes, selectedBeforeUndone, notesNow: project.notes }));
         after?.(made);
       })
       .catch((error) => {
@@ -867,14 +870,15 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
         console.error("edit rejected:", error);
         bridge.getProject().then(setWhole);
       });
-  }, [bridge, followChange]);
+  }, [bridge, followChange, isStale]);
 
   const showChangeMadeElsewhere = useCallback(
     (project: ProjectView) => {
+      if (isStale(project)) return;
       followChange(project, neighbourAfter);
       setPicked((current) => afterChange(current, { made: [], selectedBeforeUndone: undefined, notesNow: project.notes }));
     },
-    [followChange],
+    [followChange, isStale],
   );
 
   useEffect(

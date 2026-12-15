@@ -1,9 +1,7 @@
 use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, PaneWidths, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SOUNDS, Session, Sound, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackSetting, Variation, Which, WhySetAside};
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use serde::{Deserialize, Serialize};
 
-use crate::{ReverbPartDto, sound_called, sound_settings_page, waveforms};
+use crate::{ReverbPartDto, editions, sound_called, sound_settings_page, waveforms};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -599,19 +597,13 @@ pub(crate) struct TimeSignatureDto {
     pub(crate) denominator: u8,
 }
 
-static EDITIONS: AtomicU64 = AtomicU64::new(1);
-
-fn next_edition() -> u64 {
-    EDITIONS.fetch_add(1, Ordering::Relaxed)
-}
-
 impl ProjectView {
     pub(crate) fn of(session: &Session) -> Self {
         let project = session.project();
         let ts = project.time_signature();
         let (start_tick, end_tick) = project.loop_range();
         Self {
-            edition: next_edition(),
+            edition: editions::next(),
             tempo_bpm: project.tempo_bpm(),
             time_signature: TimeSignatureDto {
                 numerator: ts.numerator,

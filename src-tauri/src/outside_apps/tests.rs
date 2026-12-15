@@ -157,7 +157,7 @@ mod a_mix_from_an_outside_app {
 
         assert_eq!(heard_before, (true, true));
         assert_eq!((by_the_assistant.heard(), by_an_app.heard()), (false, false));
-        assert_eq!(whatever_its_edition(by_an_app.last_shown_by_the_app().1), whatever_its_edition(shown_by_the_assistant.clone()));
+        assert_eq!(whatever_its_edition(&by_an_app.last_shown_by_the_app().1), whatever_its_edition(&shown_by_the_assistant));
         assert!(muted(&shown_by_the_assistant));
     }
 
@@ -196,7 +196,7 @@ mod a_mix_from_an_outside_app {
     }
 
     #[test]
-    fn after_the_assistants_reaches_the_window_as_a_later_edition_than_the_assistants_reply() {
+    fn after_the_assistants_is_a_later_edition_than_the_assistants_reply() {
         let playing = Playing::the_demo();
 
         let shown_by_the_assistant = playing.mixed_by_the_assistant(true);

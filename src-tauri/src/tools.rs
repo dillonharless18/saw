@@ -2427,7 +2427,7 @@ mod tests {
         }
 
         fn project_now(state: &AppState) -> serde_json::Value {
-            whatever_its_edition(page_json(ProjectView::of(&lock(&state.session, "session").unwrap())))
+            whatever_its_edition(&page_json(ProjectView::of(&lock(&state.session, "session").unwrap())))
         }
 
         fn asked<T: DeserializeOwned>(json: serde_json::Value) -> T {

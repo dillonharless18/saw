@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use saw_core::PluginRef;
 use saw_engine::{Effect, Instrument, NoteEvent, Stereo};
-use saw_plugin_host::link::{Asker, Helper, MOST_FRAMES};
+use saw_plugin_host::link::{Answer, Asker, Helper, MOST_FRAMES};
 use saw_plugin_host::{Deadline, Frame, NoteAt, Reply, Request};
 
 pub struct EffectInAHelper {
@@ -114,6 +114,13 @@ fn loaded_with_state(program: &Path, plugin: &PluginRef, sample_rate: u32, by: I
     Ok((helper, asker, (latency_frames, tail_frames)))
 }
 
+fn heard_into(piece: &mut [Stereo], answer: Option<Answer<'_>>) {
+    match answer {
+        Some(answer) => piece.iter_mut().zip(answer.frames()).for_each(|(to, frame)| *to = Stereo { left: frame.left, right: frame.right }),
+        None => piece.fill(Stereo::SILENCE),
+    }
+}
+
 impl InAHelper {
     pub fn tail_frames(&self) -> u32 {
         self.tail_frames
@@ -128,10 +135,7 @@ impl Instrument for InAHelper {
     fn process(&mut self, out: &mut [Stereo]) {
         for piece in out.chunks_mut(MOST_FRAMES) {
             let deadline = self.deadline.for_run(piece.len(), self.sample_rate);
-            match self.asker.ask(piece.len(), deadline) {
-                Some(answer) => piece.iter_mut().zip(answer.frames()).for_each(|(to, frame)| *to = Stereo { left: frame.left, right: frame.right }),
-                None => piece.fill(Stereo::SILENCE),
-            }
+            heard_into(piece, self.asker.ask(piece.len(), deadline));
         }
     }
 
@@ -149,10 +153,7 @@ impl Effect for EffectInAHelper {
         for piece in audio.chunks_mut(MOST_FRAMES) {
             let deadline = self.deadline.for_run(piece.len(), self.sample_rate);
             let audio_in = piece.iter().map(|frame| Frame { left: frame.left, right: frame.right });
-            match self.asker.ask_through(audio_in, deadline) {
-                Some(answer) => piece.iter_mut().zip(answer.frames()).for_each(|(to, frame)| *to = Stereo { left: frame.left, right: frame.right }),
-                None => piece.fill(Stereo::SILENCE),
-            }
+            heard_into(piece, self.asker.ask_through(audio_in, deadline));
         }
     }
 

@@ -1,5 +1,5 @@
 use saw_core::{Automated, ClickSound, Clip, Command, CurveEdit, Note, Pad, Project, Sound, SoundSettings, TimeSignature, TrackId};
-use saw_engine::{AudioProcessor, AudioRegion, Effect, HeardLater, KeyEvent, LiveKeys, Metronome, Moment, OutputTimestamp, SampleBuffer, ScaledAndRaised, Sequence, SinePerNote, Stereo, create_engine, voice_ring};
+use saw_engine::{AudioProcessor, AudioRegion, Bus, BusId, Effect, HeardLater, KeyEvent, LiveKeys, Metronome, Moment, OutputTimestamp, SampleBuffer, ScaledAndRaised, Sequence, SinePerNote, Stereo, create_engine, voice_ring};
 
 use crate::counting;
 
@@ -198,6 +198,38 @@ fn the_audio_thread_neither_allocates_nor_frees_measuring_levels_through_effects
         assert_eq!(counted, 0, "block {block}");
         assert!(!handle.take_levels().is_empty(), "block {block} is measured");
     }
+}
+
+#[test]
+fn the_audio_thread_neither_allocates_nor_frees_routing_tracks_through_buses_with_effects_through_play_a_reroute_a_solo_a_latent_bus_a_removal_and_stop() {
+    let p = synth_bass_and_drums();
+    let tracks: Vec<TrackId> = p.tracks().iter().map(|track| track.id).collect();
+    let (drums, keys) = (BusId(1), BusId(2));
+    let routed = |buses: &[Bus], outputs: &[(TrackId, BusId)]| sequence_of(&p).through_buses(buses, outputs);
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = a_block();
+    handle.put_switched_effects_on_bus(drums, two_effects(), &[]);
+    handle.load(routed(&[Bus::new(drums), Bus::new(keys)], &[(tracks[2], drums), (tracks[0], keys)]));
+    handle.play();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "play through buses");
+
+    handle.load(routed(&[Bus::new(drums), Bus::new(keys)], &[(tracks[2], keys), (tracks[1], drums)]));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a reroute");
+
+    handle.load(routed(&[Bus { soloed: true, ..Bus::new(drums) }, Bus::new(keys)], &[(tracks[1], drums)]));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a bus soloed");
+
+    handle.switch_bus_effect(drums, 0, false);
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a bus effect switched off");
+
+    handle.put_switched_effects_on_bus(keys, latent_effects(), &[]);
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a latent bus");
+
+    handle.load(routed(&[Bus::new(keys)], &[(tracks[1], keys)]));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a bus removed");
+
+    handle.stop();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
 }
 
 fn latent_effects() -> Vec<Box<dyn Effect>> {

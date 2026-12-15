@@ -1,5 +1,6 @@
 use crate::LEVEL_SLOTS;
 use crate::gains::{Gains, glided, level_glide};
+use crate::heading::{Destination, Heading};
 use crate::route::Route;
 use crate::stereo::Stereo;
 
@@ -7,12 +8,13 @@ use crate::stereo::Stereo;
 pub struct StripLevels {
     pub gains: Gains,
     pub send: f32,
+    pub heading: Heading,
 }
 
 impl StripLevels {
-    pub const SILENT: StripLevels = StripLevels { gains: Gains::SILENT, send: NOTHING_SENT };
+    pub const SILENT: StripLevels = StripLevels { gains: Gains::SILENT, send: NOTHING_SENT, heading: Heading::TO_THE_MASTER };
     #[cfg(test)]
-    pub const UNITY: StripLevels = StripLevels { gains: Gains::UNITY, send: NOTHING_SENT };
+    pub const UNITY: StripLevels = StripLevels { gains: Gains::UNITY, send: NOTHING_SENT, heading: Heading::TO_THE_MASTER };
 
     pub fn heard(self, signal: Stereo) -> Stereo {
         signal * self.gains
@@ -21,12 +23,17 @@ impl StripLevels {
     pub fn sent(self, signal: Stereo) -> f32 {
         signal.mixed_down() * self.send
     }
+
+    pub fn headed(self, signal: Stereo) -> [(Destination, Stereo); 2] {
+        self.heading.split(self.heard(signal))
+    }
 }
 
 pub struct ChannelStrips {
     gains: [Gains; LEVEL_SLOTS],
     gains_before: [Gains; LEVEL_SLOTS],
     sends: [f32; LEVEL_SLOTS],
+    headings: [Heading; LEVEL_SLOTS],
     signals: [Stereo; LEVEL_SLOTS],
     leftover: Stereo,
     glide: f32,
@@ -38,6 +45,7 @@ impl ChannelStrips {
             gains: [Gains::SILENT; LEVEL_SLOTS],
             gains_before: [Gains::SILENT; LEVEL_SLOTS],
             sends: [NOTHING_SENT; LEVEL_SLOTS],
+            headings: [Heading::TO_THE_MASTER; LEVEL_SLOTS],
             signals: [Stereo::SILENCE; LEVEL_SLOTS],
             leftover: Stereo::SILENCE,
             glide: level_glide(sample_rate),
@@ -78,6 +86,19 @@ impl ChannelStrips {
         self.sends = sends;
     }
 
+    pub fn headings(&self) -> &[Heading; LEVEL_SLOTS] {
+        &self.headings
+    }
+
+    pub fn head_to(&mut self, headings: [Heading; LEVEL_SLOTS]) {
+        self.headings = headings;
+    }
+
+    pub fn glide_headings(&mut self, slots: usize) {
+        let glide = self.glide;
+        glide_each(&mut self.headings, slots, |_, heading: Heading| heading.glided(glide));
+    }
+
     pub fn settle_at(&mut self, target_of: impl Fn(usize) -> Gains) {
         settle_each(&mut self.gains, target_of);
     }
@@ -115,7 +136,7 @@ impl ChannelStrips {
     }
 
     fn levels_of(&self, slot: usize) -> StripLevels {
-        StripLevels { gains: self.gains[slot], send: self.sends[slot] }
+        StripLevels { gains: self.gains[slot], send: self.sends[slot], heading: self.headings[slot] }
     }
 
     pub fn taken_out(&mut self, slot: usize) -> (Stereo, StripLevels) {
@@ -128,6 +149,11 @@ impl ChannelStrips {
 
     pub fn leftover(&self) -> Stereo {
         self.leftover
+    }
+
+    pub fn each_headed(&self) -> impl Iterator<Item = (Destination, Stereo)> + '_ {
+        let leftover = std::iter::once((Destination::Master, self.leftover));
+        (0..LEVEL_SLOTS).flat_map(|slot| self.levels_of(slot).headed(self.signals[slot])).chain(leftover)
     }
 
     pub fn mixed(&self) -> Stereo {
@@ -283,7 +309,7 @@ mod tests {
         strips.take(Route::Track(1), SIDES_APART);
         strips.take(Route::Track(0), SIDES_APART);
 
-        assert_eq!(strips.taken_out(1), (SIDES_APART, StripLevels { gains: PANNED_LEFT, send: 0.25 }));
+        assert_eq!(strips.taken_out(1), (SIDES_APART, StripLevels { gains: PANNED_LEFT, send: 0.25, heading: Heading::TO_THE_MASTER }));
         assert_eq!(strips.mixed(), SIDES_APART);
         assert_eq!(strips.sent(), SIDES_APART.mixed_down() * 0.5);
         assert_eq!(strips.taken_out(1).0, Stereo::SILENCE);
@@ -293,6 +319,35 @@ mod tests {
     fn new_strips_send_nothing() {
         assert!(ChannelStrips::new(SAMPLE_RATE).sends().iter().all(|send| *send == NOTHING_SENT));
         assert!(ChannelStrips::as_written(SAMPLE_RATE).sends().iter().all(|send| *send == NOTHING_SENT));
+    }
+
+    fn summed_at(strips: &ChannelStrips, at: Destination) -> Stereo {
+        strips.each_headed().filter(|(to, _)| *to == at).map(|(_, heard)| heard).sum()
+    }
+
+    #[test]
+    fn each_strip_is_heard_where_it_heads_and_the_leftover_path_on_the_master() {
+        let mut strips = at_gains(Gains::UNITY, PANNED_LEFT);
+        let mut headings = [Heading::TO_THE_MASTER; LEVEL_SLOTS];
+        headings[1] = Heading::settled_at(Destination::Bus(4));
+        strips.head_to(headings);
+        strips.take(Route::Track(0), SIDES_APART);
+        strips.take(Route::Track(1), SIDES_APART);
+        strips.take(Route::Leftover(Gains::both(0.5)), SIDES_APART);
+
+        assert_eq!(summed_at(&strips, Destination::Master), SIDES_APART + SIDES_APART * 0.5);
+        assert_eq!(summed_at(&strips, Destination::Bus(4)), strips.heard(1));
+        assert_eq!(strips.taken_out(1).1.heading, headings[1]);
+    }
+
+    #[test]
+    fn headings_glide_across_only_in_the_slots_in_use() {
+        let mut strips = at_levels(1.0, 1.0);
+        let turned = Heading::TO_THE_MASTER.turned_to(Destination::Bus(0));
+        strips.head_to([turned; LEVEL_SLOTS]);
+        strips.glide_headings(1);
+        assert_eq!(strips.headings()[0], turned.glided(level_glide(SAMPLE_RATE)));
+        assert_eq!(strips.headings()[1], turned);
     }
 
     #[test]

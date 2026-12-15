@@ -8,8 +8,6 @@ const AS_RECORDED: f32 = 1.0;
 pub struct Pan(f32);
 
 impl Pan {
-    pub const CENTRE: Pan = Pan(0.0);
-
     pub fn of_the_project(pan: saw_core::Pan) -> Pan {
         Pan::of_the_value(f32::from(pan.towards_the_right()))
     }
@@ -21,6 +19,7 @@ impl Pan {
 
 #[cfg(test)]
 impl Pan {
+    pub const CENTRE: Pan = Pan(0.0);
     pub const HARD_LEFT: Pan = Pan(-1.0);
     pub const HARD_RIGHT: Pan = Pan(1.0);
 

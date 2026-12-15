@@ -1,5 +1,6 @@
 use crate::cycle::Cycle;
 use crate::effect::{Effect, HeardLater};
+use crate::heading::Destination;
 use crate::instrument::MOST_FRAMES_A_BLOCK;
 use crate::sources::Sources;
 use crate::stereo::Stereo;
@@ -12,6 +13,12 @@ pub struct WorkedAhead<'a> {
     pub track: u32,
     pub sources: &'a mut Sources,
     pub at: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Strip {
+    Track(u32),
+    Bus(u32),
 }
 
 const ON: f32 = 1.0;
@@ -50,9 +57,10 @@ impl Switched {
 }
 
 pub struct EffectChain {
-    track: u32,
+    strip: Strip,
     effects: Vec<Switched>,
     latency: u64,
+    lead: u64,
     ahead: Option<Sources>,
     fade_step: f32,
     run: [Stereo; MOST_FRAMES_A_RUN],
@@ -62,13 +70,18 @@ pub struct EffectChain {
 
 impl EffectChain {
     pub fn new(track: u32, effects: Vec<Box<dyn Effect>>, on: &[bool], sample_rate: u32) -> Box<EffectChain> {
+        Self::on(Strip::Track(track), effects, on, sample_rate)
+    }
+
+    pub fn on(strip: Strip, effects: Vec<Box<dyn Effect>>, on: &[bool], sample_rate: u32) -> Box<EffectChain> {
         let latency = latency_of(&effects);
-        let ahead = (latency > 0).then(|| Sources::new(sample_rate));
+        let ahead = matches!(strip, Strip::Track(_)).then(|| Sources::new(sample_rate));
         let effects = effects.into_iter().enumerate().map(|(place, effect)| Switched::new(effect, on.get(place).copied().unwrap_or(true))).collect();
         Box::new(EffectChain {
-            track,
+            strip,
             effects,
             latency,
+            lead: latency,
             ahead,
             fade_step: ON / (FADE_SECONDS * sample_rate as f32),
             run: [Stereo::SILENCE; MOST_FRAMES_A_RUN],
@@ -83,16 +96,48 @@ impl EffectChain {
         }
     }
 
-    pub fn track(&self) -> u32 {
-        self.track
+    pub fn strip(&self) -> Strip {
+        self.strip
+    }
+
+    pub fn track(&self) -> Option<u32> {
+        match self.strip {
+            Strip::Track(track) => Some(track),
+            Strip::Bus(_) => None,
+        }
+    }
+
+    pub fn bus(&self) -> Option<u32> {
+        match self.strip {
+            Strip::Bus(bus) => Some(bus),
+            Strip::Track(_) => None,
+        }
     }
 
     pub fn latency(&self) -> u64 {
         self.latency
     }
 
+    pub fn lead(&self) -> u64 {
+        self.lead
+    }
+
+    pub fn leads_also_by(&mut self, latency_after_it: u64) -> bool {
+        let lead = self.latency + latency_after_it;
+        let changed = lead != self.lead;
+        self.lead = lead;
+        if changed && let Some(sources) = self.ahead.as_mut() {
+            sources.reset();
+        }
+        changed
+    }
+
     pub fn works_ahead_of(&self, track: u32) -> bool {
-        self.track == track && self.ahead.is_some()
+        self.strip == Strip::Track(track) && self.works_ahead()
+    }
+
+    fn works_ahead(&self) -> bool {
+        self.lead > 0 && self.ahead.is_some()
     }
 
     pub fn sources_ahead(&mut self) -> Option<&mut Sources> {
@@ -100,8 +145,12 @@ impl EffectChain {
     }
 
     pub fn worked_ahead_of(&mut self, frame: u64, cycle: Cycle) -> Option<WorkedAhead<'_>> {
-        let at = cycle.heard_ahead(frame, self.latency);
-        self.ahead.as_mut().map(|sources| WorkedAhead { track: self.track, sources, at })
+        let track = self.track()?;
+        if !self.works_ahead() {
+            return None;
+        }
+        let at = cycle.heard_ahead(frame, self.lead);
+        self.ahead.as_mut().map(|sources| WorkedAhead { track, sources, at })
     }
 
     pub fn take(&mut self, at: usize, dry: Stereo, levels: StripLevels) {
@@ -123,6 +172,10 @@ impl EffectChain {
     pub fn sent(&self, at: usize) -> f32 {
         self.levels[at].sent(self.run[at])
     }
+
+    pub fn headed(&self, at: usize) -> [(Destination, Stereo); 2] {
+        self.levels[at].headed(self.run[at])
+    }
 }
 
 fn latency_of(effects: &[Box<dyn Effect>]) -> u64 {
@@ -134,11 +187,12 @@ mod tests {
     use super::*;
     use crate::effect::ScaledAndRaised;
     use crate::gains::Gains;
+    use crate::heading::Heading;
 
     const TRACK: u32 = 3;
     const SAMPLE_RATE: u32 = 48_000;
     const SIDES_APART: Stereo = Stereo { left: 0.5, right: -0.25 };
-    const PANNED_LEFT: StripLevels = StripLevels { gains: Gains { left: 1.0, right: 0.5 }, send: 0.25 };
+    const PANNED_LEFT: StripLevels = StripLevels { gains: Gains { left: 1.0, right: 0.5 }, send: 0.25, heading: Heading::TO_THE_MASTER };
 
     fn halved_then_raised() -> Vec<Box<dyn Effect>> {
         vec![Box::new(ScaledAndRaised { scaled_by: 0.5, then_raised_by: 0.0 }), Box::new(ScaledAndRaised { scaled_by: 1.0, then_raised_by: 0.25 })]
@@ -165,7 +219,7 @@ mod tests {
         chain.work(1);
 
         assert_eq!(chain.heard(1), SIDES_APART);
-        assert_eq!(chain.track(), TRACK);
+        assert_eq!(chain.track(), Some(TRACK));
     }
 
     #[test]
@@ -177,6 +231,38 @@ mod tests {
         assert_eq!((latent.latency(), not_latent.latency()), (15, 0));
         assert!(latent.works_ahead_of(TRACK) && !latent.works_ahead_of(TRACK + 1));
         assert!(!not_latent.works_ahead_of(TRACK));
+    }
+
+    #[test]
+    fn a_track_chain_leads_by_its_latency_and_the_latency_after_it_and_works_ahead_while_it_leads_at_all() {
+        let mut chain = EffectChain::new(TRACK, vec![Box::new(HeardLater::by(10))], &[], SAMPLE_RATE);
+        assert!(chain.leads_also_by(30));
+        assert_eq!((chain.latency(), chain.lead()), (10, 40));
+        assert!(!chain.leads_also_by(30));
+        assert_eq!(chain.worked_ahead_of(1_000, Cycle::OFF).map(|ahead| ahead.at), Some(1_040));
+
+        let mut empty = EffectChain::new(TRACK, Vec::new(), &[], SAMPLE_RATE);
+        assert!(!empty.works_ahead_of(TRACK));
+        empty.leads_also_by(25);
+        assert!(empty.works_ahead_of(TRACK));
+        assert_eq!(empty.worked_ahead_of(0, Cycle::OFF).map(|ahead| ahead.at), Some(25));
+    }
+
+    #[test]
+    fn a_bus_chain_belongs_to_no_track_and_never_works_ahead() {
+        let mut chain = EffectChain::on(Strip::Bus(TRACK), vec![Box::new(HeardLater::by(10))], &[], SAMPLE_RATE);
+        assert_eq!((chain.track(), chain.bus(), chain.latency()), (None, Some(TRACK), 10));
+        assert!(!chain.works_ahead_of(TRACK));
+        assert!(chain.worked_ahead_of(0, Cycle::OFF).is_none());
+    }
+
+    #[test]
+    fn a_chain_hears_each_frame_where_its_strip_heads() {
+        let mut chain = EffectChain::new(TRACK, Vec::new(), &[], SAMPLE_RATE);
+        let to_a_bus = StripLevels { heading: Heading::settled_at(Destination::Bus(2)), ..PANNED_LEFT };
+        chain.take(0, SIDES_APART, to_a_bus);
+        chain.work(1);
+        assert_eq!(chain.headed(0), to_a_bus.headed(SIDES_APART));
     }
 
     #[test]

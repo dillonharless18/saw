@@ -3,11 +3,18 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use saw_core::TrackId;
 
 use crate::LEVEL_SLOTS;
+use crate::buses::BusId;
 use crate::stereo::Stereo;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TrackLevel {
     pub track: TrackId,
+    pub peak: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BusLevel {
+    pub bus: BusId,
     pub peak: f32,
 }
 
@@ -41,7 +48,7 @@ pub struct Meters {
 }
 
 const SILENT: f32 = 0.0;
-const NO_TRACK: u32 = u32::MAX;
+pub(crate) const NO_TRACK: u32 = u32::MAX;
 const UNHEARD: u64 = held(NO_TRACK, SILENT);
 
 const fn held(track: u32, peak: f32) -> u64 {
@@ -84,13 +91,21 @@ impl Meters {
     }
 
     pub fn take(&self) -> Vec<TrackLevel> {
-        self.slots.iter().filter_map(|slot| heard_in(slot.update(Ordering::Relaxed, Ordering::Relaxed, taken))).collect()
+        self.taken().map(|(track, peak)| TrackLevel { track: TrackId(track), peak }).collect()
+    }
+
+    pub fn take_buses(&self) -> Vec<BusLevel> {
+        self.taken().map(|(bus, peak)| BusLevel { bus: BusId(bus), peak }).collect()
+    }
+
+    fn taken(&self) -> impl Iterator<Item = (u32, f32)> + '_ {
+        self.slots.iter().filter_map(|slot| heard_in(slot.update(Ordering::Relaxed, Ordering::Relaxed, taken)))
     }
 }
 
-fn heard_in(word: u64) -> Option<TrackLevel> {
-    let (track, peak) = (track_of(word), peak_of(word));
-    (track != NO_TRACK && peak > SILENT).then_some(TrackLevel { track: TrackId(track), peak })
+fn heard_in(word: u64) -> Option<(u32, f32)> {
+    let (strip, peak) = (track_of(word), peak_of(word));
+    (strip != NO_TRACK && peak > SILENT).then_some((strip, peak))
 }
 
 #[cfg(test)]

@@ -7,6 +7,7 @@ mod audio_clips_in_sync;
 mod audio_pool;
 mod automation;
 mod beatbox;
+mod buses;
 mod cycle_off;
 mod drums;
 mod effect_latency;

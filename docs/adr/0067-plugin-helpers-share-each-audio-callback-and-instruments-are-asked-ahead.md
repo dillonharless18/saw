@@ -84,8 +84,8 @@ still sounded.
   up, later tracks' effects are skipped (silent) for that callback, and
   can be again each callback while the earlier ones stay heavy. Plugin
   instruments are collected before any effect works, so heavy
-  instruments use the share first. Asking every chain's next effect
-  before waiting on any is left open (bug 133).
+  instruments use the share first. Every chain's next effect is now
+  asked before any is waited for (ADR 69, bug 133).
 - The helpers asked first in a callback get its time first; tracks come
   in the engine's order.
 - Instruments render in parallel only as far as the Mac has cores for

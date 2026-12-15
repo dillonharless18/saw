@@ -1,6 +1,7 @@
 use crate::stereo::Stereo;
 
 pub trait Effect: Send {
+    fn will_process(&mut self, _audio: &[Stereo]) {}
     fn process(&mut self, audio: &mut [Stereo]);
     fn reset(&mut self);
     fn latency_frames(&self) -> u32;

@@ -130,7 +130,7 @@ use count_in::{BarOfClicks, CountIn};
 use cycle::{Cycle, Step};
 use drums::DrumKit;
 use effect::through;
-use effect_chain::{EffectChain, MOST_FRAMES_A_RUN, Strip, WorkedAhead};
+use effect_chain::{EffectChain, MOST_FRAMES_A_RUN, Strip, WorkedAhead, work_side_by_side};
 use heading::{Destination, Heading};
 use frame_curve::FrameCurve;
 use gains::Gains;
@@ -1149,9 +1149,9 @@ impl AudioProcessor {
         while frames_left > 0 {
             let run = frames_left.min(MOST_FRAMES_A_RUN);
             self.gather_a_run(run, frames_left);
-            self.chains.iter_mut().filter(|chain| chain.track().is_some()).for_each(|chain| chain.work(run));
+            work_side_by_side(&mut self.chains, |chain| chain.track().is_some(), run);
             self.through_the_buses(run);
-            self.chains.iter_mut().filter(|chain| chain.bus().is_some()).for_each(|chain| chain.work(run));
+            work_side_by_side(&mut self.chains, |chain| chain.bus().is_some(), run);
             for at in 0..run {
                 self.met_on_the_master[at] = self.what_meets_the_master(at);
             }

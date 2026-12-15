@@ -39,6 +39,16 @@ impl Switched {
         Switched { effect, as_late, on, through_it: if on { ON } else { OFF } }
     }
 
+    fn works(&self) -> bool {
+        self.on || self.through_it != OFF
+    }
+
+    fn will_work(&mut self, run: &[Stereo]) {
+        if self.works() {
+            self.effect.will_process(run);
+        }
+    }
+
     fn work(&mut self, run: &mut [Stereo], dry: &mut [Stereo], fade_step: f32) {
         dry.copy_from_slice(run);
         self.as_late.process(dry);
@@ -61,6 +71,7 @@ impl Switched {
 pub struct EffectChain {
     strip: Strip,
     effects: Vec<Switched>,
+    next_effect: usize,
     latency: u64,
     lead: u64,
     ahead: Option<Sources>,
@@ -86,6 +97,7 @@ impl EffectChain {
         Box::new(EffectChain {
             strip,
             effects,
+            next_effect: 0,
             latency,
             lead: NO_LEAD,
             ahead,
@@ -202,11 +214,28 @@ impl EffectChain {
     }
 
     pub fn work(&mut self, frames: usize) {
-        let (run, dry) = (&mut self.run[..frames], &mut self.dry[..frames]);
-        for switched in &mut self.effects {
-            switched.work(run, dry, self.fade_step);
-        }
+        self.starts_work(frames);
+        while self.works_the_next_effect(frames) {}
+    }
+
+    fn starts_work(&mut self, frames: usize) {
         self.sends_as_late.process(&mut self.sends_passed_on[..frames]);
+        self.next_effect = 0;
+        self.tells_the_next_effect(frames);
+    }
+
+    fn works_the_next_effect(&mut self, frames: usize) -> bool {
+        let Some(switched) = self.effects.get_mut(self.next_effect) else { return false };
+        switched.work(&mut self.run[..frames], &mut self.dry[..frames], self.fade_step);
+        self.next_effect += 1;
+        self.tells_the_next_effect(frames);
+        true
+    }
+
+    fn tells_the_next_effect(&mut self, frames: usize) {
+        if let Some(switched) = self.effects.get_mut(self.next_effect) {
+            switched.will_work(&self.run[..frames]);
+        }
     }
 
     pub fn passes_on_nothing_yet(&mut self, at: usize) {
@@ -236,6 +265,19 @@ impl EffectChain {
     pub fn headed(&self, at: usize) -> [(Destination, Stereo); 2] {
         self.levels[at].headed(self.run[at])
     }
+}
+
+pub fn work_side_by_side(chains: &mut [Box<EffectChain>], which: impl Fn(&EffectChain) -> bool, frames: usize) {
+    chains.iter_mut().filter(|chain| which(chain)).for_each(|chain| chain.starts_work(frames));
+    while works_each_chains_next_effect(chains, &which, frames) {}
+}
+
+fn works_each_chains_next_effect(chains: &mut [Box<EffectChain>], which: &impl Fn(&EffectChain) -> bool, frames: usize) -> bool {
+    let mut any_worked = false;
+    for chain in chains.iter_mut().filter(|chain| which(chain)) {
+        any_worked |= chain.works_the_next_effect(frames);
+    }
+    any_worked
 }
 
 fn latency_of(effects: &[Box<dyn Effect>]) -> u64 {
@@ -447,6 +489,78 @@ mod tests {
         chain.switch(0, true);
         let back = runs_of(&mut chain, 1.0, FADE_FRAMES / RUN + 2);
         assert!(back[FADE_FRAMES + 2..].iter().all(|&heard| heard == 0.75), "{back:?}");
+    }
+
+    type Heard = std::sync::Arc<std::sync::Mutex<Vec<(&'static str, &'static str)>>>;
+
+    struct Recorded {
+        name: &'static str,
+        heard: Heard,
+        scaled_by: f32,
+    }
+
+    impl Effect for Recorded {
+        fn will_process(&mut self, _audio: &[Stereo]) {
+            self.heard.lock().unwrap().push((self.name, "told"));
+        }
+
+        fn process(&mut self, audio: &mut [Stereo]) {
+            self.heard.lock().unwrap().push((self.name, "worked"));
+            audio.iter_mut().for_each(|frame| *frame = *frame * self.scaled_by);
+        }
+
+        fn reset(&mut self) {}
+
+        fn latency_frames(&self) -> u32 {
+            0
+        }
+    }
+
+    fn recorded(names: [&'static str; 2], heard: &Heard, on: &[bool]) -> Box<EffectChain> {
+        let effects: Vec<Box<dyn Effect>> =
+            names.iter().zip([0.5, 0.25]).map(|(&name, scaled_by)| Box::new(Recorded { name, heard: heard.clone(), scaled_by }) as Box<dyn Effect>).collect();
+        EffectChain::new(TRACK, effects, on, SAMPLE_RATE)
+    }
+
+    fn taken(chains: &mut [Box<EffectChain>], sample: f32) {
+        for chain in chains.iter_mut() {
+            (0..RUN).for_each(|at| chain.take(at, Stereo::centred(sample), StripLevels::UNITY));
+        }
+    }
+
+    #[test]
+    fn chains_worked_side_by_side_tell_every_first_effect_its_run_before_any_is_worked_and_each_next_as_the_one_before_is_in() {
+        let heard = Heard::default();
+        let mut chains = vec![recorded(["a1", "a2"], &heard, &[]), recorded(["b1", "b2"], &heard, &[])];
+        taken(&mut chains, 1.0);
+
+        work_side_by_side(&mut chains, |_| true, RUN);
+
+        let told_and_worked = [("a1", "told"), ("b1", "told"), ("a1", "worked"), ("a2", "told"), ("b1", "worked"), ("b2", "told"), ("a2", "worked"), ("b2", "worked")];
+        assert_eq!(*heard.lock().unwrap(), told_and_worked);
+        assert!(chains.iter().all(|chain| (0..RUN).all(|at| chain.heard(at) == Stereo::centred(0.125))));
+    }
+
+    #[test]
+    fn a_chain_worked_alone_tells_each_effect_its_run_just_before_working_it() {
+        let heard = Heard::default();
+        let mut chain = recorded(["a1", "a2"], &heard, &[]);
+
+        chain.work(RUN);
+
+        assert_eq!(*heard.lock().unwrap(), [("a1", "told"), ("a1", "worked"), ("a2", "told"), ("a2", "worked")]);
+    }
+
+    #[test]
+    fn an_effect_switched_off_and_settled_is_neither_told_nor_worked() {
+        let heard = Heard::default();
+        let mut chains = vec![recorded(["a1", "a2"], &heard, &[false, true])];
+        taken(&mut chains, 1.0);
+
+        work_side_by_side(&mut chains, |_| true, RUN);
+
+        assert_eq!(*heard.lock().unwrap(), [("a2", "told"), ("a2", "worked")]);
+        assert_eq!(chains[0].heard(0), Stereo::centred(0.25));
     }
 
     #[test]

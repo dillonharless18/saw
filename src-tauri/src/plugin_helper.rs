@@ -9,6 +9,7 @@ use saw_plugin_host::{Deadline, Frame, InACallback, NoteAt, Reply, Request};
 
 pub struct EffectInAHelper {
     asker: Asker,
+    asked_ahead: Option<usize>,
     deadline: Deadline,
     sample_rate: u32,
     latency_frames: u32,
@@ -92,7 +93,7 @@ pub(crate) fn started_with_state(program: &Path, plugin: &PluginRef, sample_rate
 
 pub(crate) fn effect_started_with_state(program: &Path, plugin: &PluginRef, sample_rate: u32, deadline: Deadline, by: Instant) -> io::Result<(Helper, EffectInAHelper)> {
     let (helper, asker, (latency_frames, _tail_frames)) = loaded_with_state(program, plugin, sample_rate, by)?;
-    Ok((helper, EffectInAHelper { asker, deadline, sample_rate, latency_frames }))
+    Ok((helper, EffectInAHelper { asker, asked_ahead: None, deadline, sample_rate, latency_frames }))
 }
 
 fn no_time_left_to_start() -> io::Error {
@@ -164,17 +165,30 @@ impl Instrument for InAHelper {
     }
 }
 
+fn as_frames(audio: &[Stereo]) -> impl Iterator<Item = Frame> + '_ {
+    audio.iter().map(|frame| Frame { left: frame.left, right: frame.right })
+}
+
 impl Effect for EffectInAHelper {
+    fn will_process(&mut self, audio: &[Stereo]) {
+        self.asked_ahead = if audio.len() <= MOST_FRAMES { self.asker.ask_through_ahead(as_frames(audio)) } else { None };
+    }
+
     fn process(&mut self, audio: &mut [Stereo]) {
+        if self.asked_ahead.take() == Some(audio.len()) {
+            let left = time_left(self.deadline, audio.len(), self.sample_rate).unwrap_or(Duration::ZERO);
+            heard_into(audio, self.asker.answer_asked_ahead(audio.len(), left));
+            return;
+        }
         for piece in audio.chunks_mut(MOST_FRAMES) {
             let left = time_left(self.deadline, piece.len(), self.sample_rate);
-            let audio_in = piece.iter().map(|frame| Frame { left: frame.left, right: frame.right });
-            let answer = left.and_then(|deadline| self.asker.ask_through(audio_in, deadline));
+            let answer = left.and_then(|deadline| self.asker.ask_through(as_frames(piece), deadline));
             heard_into(piece, answer);
         }
     }
 
     fn reset(&mut self) {
+        self.asked_ahead = None;
         self.asker.reset();
     }
 

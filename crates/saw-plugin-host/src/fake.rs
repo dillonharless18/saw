@@ -35,6 +35,7 @@ const HEAVY: &str = "heavy";
 const CONTROLS: &str = "controls";
 const KEEPS_TIME: &str = "keeps-time";
 const SLOW: &str = "slow";
+const SLOW_THROUGH: &str = "slow-through";
 pub const SLOW_RENDER_SHARE_OF_A_RUN: f64 = 0.4;
 const LEVEL_CONTROL: u32 = 0;
 const UNNAMED_CONTROL: u32 = 1;
@@ -86,6 +87,7 @@ fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
         HEAVY => Ok(Box::new(Heavy::new(setup))),
         KEEPS_TIME => Ok(Box::new(KeepsTime { tone: Tone::new(setup) })),
         SLOW => Ok(Box::new(Slow { tone: Tone::new(setup), sample_rate: setup.sample_rate })),
+        SLOW_THROUGH => Ok(Box::new(SlowThrough { sample_rate: setup.sample_rate })),
         _ => Err(Refused(format!("the fake format has only {}, not {name:?}", quoted_and_joined(&NAMES)))),
     }
 }
@@ -101,7 +103,7 @@ pub fn probed(name: &str, setup: Setup) -> Result<Box<dyn Probed>, Refused> {
 
 const PROBED: [&str; 3] = [SOUNDS, PROGRAMS, CONTROLS];
 
-const NAMES: [&str; 18] = [TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY, SOUNDS, TYPIST, PROGRAMS, HEAVY, CONTROLS, KEEPS_TIME, SLOW];
+const NAMES: [&str; 19] = [TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY, SOUNDS, TYPIST, PROGRAMS, HEAVY, CONTROLS, KEEPS_TIME, SLOW, SLOW_THROUGH];
 
 fn quoted_and_joined(names: &[&str]) -> String {
     let quoted: Vec<String> = names.iter().map(|name| format!("{name:?}")).collect();
@@ -570,9 +572,41 @@ fn busy_for(how_long: Duration) {
     }
 }
 
+fn busy_for_a_slow_share_of(frames: usize, sample_rate: u32) {
+    busy_for(Duration::from_secs_f64(frames as f64 / f64::from(sample_rate) * SLOW_RENDER_SHARE_OF_A_RUN));
+}
+
+struct SlowThrough {
+    sample_rate: u32,
+}
+
+impl Plugin for SlowThrough {
+    fn render(&mut self, _an_effect_takes_no_notes: &[NoteAt], audio: &mut [Frame]) {
+        busy_for_a_slow_share_of(audio.len(), self.sample_rate);
+    }
+
+    fn state(&self) -> Result<Vec<u8>, Refused> {
+        Ok(Vec::new())
+    }
+
+    fn set_state(&mut self, _state: &[u8]) -> Result<(), Refused> {
+        Ok(())
+    }
+
+    fn latency_frames(&self) -> u32 {
+        0
+    }
+
+    fn tail_frames(&self) -> u32 {
+        0
+    }
+
+    fn reset(&mut self) {}
+}
+
 impl Plugin for Slow {
     fn render(&mut self, notes: &[NoteAt], out: &mut [Frame]) {
-        busy_for(Duration::from_secs_f64(out.len() as f64 / f64::from(self.sample_rate) * SLOW_RENDER_SHARE_OF_A_RUN));
+        busy_for_a_slow_share_of(out.len(), self.sample_rate);
         self.tone.render(notes, out);
     }
 

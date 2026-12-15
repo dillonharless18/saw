@@ -1634,9 +1634,8 @@ impl AudioProcessor {
     fn after_the_effects_change_on(&mut self, strip: Strip) {
         match strip {
             Strip::Track(track) => {
-                let after_it = self.latency_after(track);
-                if let Some(chain) = self.chains.iter_mut().find(|chain| chain.strip() == strip) {
-                    chain.leads_also_by(after_it);
+                if let Some(place) = self.chains.iter().position(|chain| chain.strip() == strip) {
+                    self.lead_the_chain_at(place);
                 }
                 self.after_the_lead_changes_on(track);
             }
@@ -1647,11 +1646,16 @@ impl AudioProcessor {
     fn lead_each_track_through_its_bus(&mut self) {
         for place in 0..self.chains.len() {
             let Some(track) = self.chains[place].track() else { continue };
-            let after_it = self.latency_after(track);
-            if self.chains[place].leads_also_by(after_it) {
+            if self.lead_the_chain_at(place) {
                 self.after_the_lead_changes_on(track);
             }
         }
+    }
+
+    fn lead_the_chain_at(&mut self, place: usize) -> bool {
+        let Some(track) = self.chains[place].track() else { return false };
+        let after_it = self.latency_after(track);
+        self.chains[place].leads_also_by(after_it)
     }
 
     fn latency_after(&self, track: u32) -> u64 {

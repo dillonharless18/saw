@@ -2,12 +2,12 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import App from "../App";
-import type { ProjectView } from "../bridge";
-import { createFakeBridge } from "../testing/fakeBridge";
-import { renderLoaded } from "../testing/renderLoaded";
-import { project, useFixedRollSize } from "../testing/rollFixture";
-import { MIC_REFUSED, NO_MICROPHONE } from "../voiceNotices";
+import App from "../../App";
+import type { ProjectView } from "../../bridge";
+import { createFakeBridge } from "../../testing/fakeBridge";
+import { renderLoaded } from "../../testing/renderLoaded";
+import { project, useFixedRollSize } from "../../testing/rollFixture";
+import { MIC_REFUSED, NO_MICROPHONE } from "../../voiceNotices";
 import { NOTHING_TAUGHT } from "./teaching";
 
 beforeEach(useFixedRollSize);

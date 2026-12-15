@@ -1,5 +1,5 @@
-import type { PhraseEnded, TeachingAnswer } from "../bridge";
-import { MIC_REFUSED, NO_MICROPHONE } from "../voiceNotices";
+import type { PhraseEnded, TeachingAnswer } from "../../bridge";
+import { MIC_REFUSED, NO_MICROPHONE } from "../../voiceNotices";
 
 export const NOTHING_TAUGHT =
   'Nothing taught yet: SAW uses its starting guesses, a low "boom" on the kick, a "k" or "psh" on the snare, a "ts" on the closed hat and a long "tsss" on the open hat.';

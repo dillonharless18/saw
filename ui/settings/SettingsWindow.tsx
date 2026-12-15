@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type R
 import type { Bridge } from "../bridge";
 import { AiAppsPane, type ConnectBridge } from "../connect/AiAppsPane";
 import { AppearancePane, type AppearanceBridge } from "./AppearancePane";
-import { BeatboxPane, type BeatboxBridge } from "./BeatboxPane";
+import { BeatboxPane, type BeatboxBridge } from "./beatbox/BeatboxPane";
 import { FIRST_PANE, paneAfterKey, SETTINGS_PANES, SETTINGS_TITLE, type SettingsPane } from "./settingsPanes";
 import { SoundPane, type SoundBridge } from "./SoundPane";
 import { useKeptSwitch, type KeptSwitch } from "./useKeptSwitch";

@@ -1296,6 +1296,18 @@ select:disabled {
   gap: 8px;
 }
 
+.workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.workspace-middle {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
 .app-notice {
   display: flex;
   align-items: center;

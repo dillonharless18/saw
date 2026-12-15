@@ -1753,8 +1753,8 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
           )}
         </div>
       )}
-      <div inert={dialogIsUp} style={{ display: "flex", flex: 1, minHeight: 0 }}>
-        <div style={{ display: "flex", flex: 1, minWidth: 0 }}>
+      <div inert={dialogIsUp} className="workspace">
+        <div className="workspace-middle">
           {mixing && whole && (
             <div className="mix-column">
               {proposalBar}

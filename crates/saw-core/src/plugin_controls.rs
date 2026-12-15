@@ -168,12 +168,20 @@ fn named_with(name: &str, words: &[String]) -> bool {
     words.iter().any(|word| name.contains(word.as_str()))
 }
 
+const ASSIGNED_FIRST: &str = "A slot says what it does only once the user assigns a control to it in the plugin's window \
+(in IK Multimedia's plugins: right-click the control, then Automate)";
+
+fn slots_saying_nothing(slots: usize) -> String {
+    let (one, many) = ("slot whose name says nothing of what it does", "slots whose names say nothing of what they do");
+    counted(slots, one, many)
+}
+
 fn unnamed_said(unnamed: &[&PluginControl]) -> String {
     match unnamed.first() {
         None => String::new(),
         Some(first) => format!(
-            "It also has {} whose names say nothing of what they do (such as {}), left out.\n",
-            counted(unnamed.len(), "slot", "slots"),
+            "It also has {} (such as {}), left out. {ASSIGNED_FIRST}; read the controls again once the user has.\n",
+            slots_saying_nothing(unnamed.len()),
             quoted_name(&first.name)
         ),
     }
@@ -299,7 +307,7 @@ pub fn controls_card(plugin: &str, place: &str, set: &[ControlSet]) -> String {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ControlsSetRefused {
     NothingGiven,
-    NotListed { said: String, listed: Vec<String> },
+    NotListed { said: String, listed: Vec<String>, slots: usize },
     NotANumber { control: String, range: String, said: String },
     OutOfRange { control: String, range: String, asked: f32 },
     NotANamedValue { control: String, names: Vec<String>, said: String },
@@ -310,11 +318,13 @@ impl fmt::Display for ControlsSetRefused {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ControlsSetRefused::NothingGiven => f.write_str(NOTHING_GIVEN_TO_SET),
-            ControlsSetRefused::NotListed { said, listed } if listed.is_empty() => {
-                write!(f, "{} names no control plugin_controls lists: it lists none, as no control's name says what it does.", quoted_name(said))
+            ControlsSetRefused::NotListed { said, listed, slots } if listed.is_empty() => {
+                write!(f, "{} names no control plugin_controls lists: it lists none, as no control's name says what it does.", quoted_name(said))?;
+                f.write_str(&assigned_first(*slots))
             }
-            ControlsSetRefused::NotListed { said, listed } => {
-                write!(f, "{} names no control plugin_controls lists. Its controls are: {}.", quoted_name(said), listed.join(", "))
+            ControlsSetRefused::NotListed { said, listed, slots } => {
+                write!(f, "{} names no control plugin_controls lists. Its controls are: {}.", quoted_name(said), listed.join(", "))?;
+                f.write_str(&assigned_first(*slots))
             }
             ControlsSetRefused::NotANumber { control, range, said } => write!(f, "{control} takes a number {range}, not {}.", quoted_name(said)),
             ControlsSetRefused::OutOfRange { control, range, asked } => write!(f, "{control} goes {range}, so it cannot be {}.", number(*asked)),
@@ -322,6 +332,10 @@ impl fmt::Display for ControlsSetRefused {
             ControlsSetRefused::NotOnOrOff { control, said } => write!(f, "{control} is {ON_OR_OFF}, not {}.", quoted_name(said)),
         }
     }
+}
+
+fn assigned_first(slots: usize) -> String {
+    if slots == 0 { String::new() } else { format!(" It also has {}. {ASSIGNED_FIRST}.", slots_saying_nothing(slots)) }
 }
 
 impl std::error::Error for ControlsSetRefused {}
@@ -403,7 +417,7 @@ fn shown(control: &PluginControl, value: f32) -> String {
 
 fn one_set_asked(told: &Told, piece: &str) -> Result<Option<ControlSet>, ControlsSetRefused> {
     let listed = || told.named.iter().map(|(_, name)| name.clone()).collect();
-    let (control, name, said) = control_named(&told.named, piece).ok_or_else(|| ControlsSetRefused::NotListed { said: piece.to_string(), listed: listed() })?;
+    let (control, name, said) = control_named(&told.named, piece).ok_or_else(|| ControlsSetRefused::NotListed { said: piece.to_string(), listed: listed(), slots: told.unnamed.len() })?;
     let value = value_asked(control, name, said)?;
     let (now, was) = (shown(control, value), shown(control, control.value));
     Ok((now != was).then(|| ControlSet { id: control.id, value, change: format!("{name} {now} (was {was})") }))

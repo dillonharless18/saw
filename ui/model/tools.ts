@@ -122,7 +122,8 @@ export function pluginControlsTool(bridge: Pick<Bridge, "pluginControls" | "tool
         "Read the controls of one plugin on a track that you could set, as the plugin names them, one per line, each " +
         'with its range and unit, its named values or on or off, and where it is now: for example "Cutoff: 20 to ' +
         '20000 Hz, now 1200". Controls that share a name are numbered ("Frequency 2"). Slots whose names say nothing ' +
-        "of what they do are counted, not listed. <project_context> says which plugins have controls and how many. " +
+        "of what they do are counted, not listed: they say what they do only once the user assigns a control to them in " +
+        "the plugin's window. <project_context> says which plugins have controls and how many. " +
         "Use it when the user asks about a plugin's controls or settings.",
       inputSchema: {
         type: "object",

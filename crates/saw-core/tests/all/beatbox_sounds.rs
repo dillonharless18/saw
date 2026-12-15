@@ -1,4 +1,4 @@
-use saw_core::{HitSound, MatchedTake, Pad, TaughtSounds, matched_take, sounds_heard};
+use saw_core::{HitSound, MatchedTake, Pad, TaughtSounds, matched_take, sounds_heard, starting_guess};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -79,6 +79,16 @@ fn with_nothing_taught_the_starting_guesses_map_the_kinds_to_kick_snare_closed_a
         [Pad::Kick, Pad::Snare, Pad::ClosedHat, Pad::OpenHat, Pad::Kick, Pad::Snare, Pad::ClosedHat, Pad::OpenHat]
     );
     assert_eq!(take.unclear, 0);
+}
+
+#[test]
+fn with_nothing_taught_a_voiced_lip_kick_brighter_and_shorter_than_a_boom_is_a_clear_kick() {
+    let lip_kick = HitSound { brightness: 337.0, low_share: 0.21, high_share: 0.0003, noisiness: 0.0004, decay: 0.018 };
+
+    let matched = TaughtSounds::default().matched(&lip_kick);
+
+    assert_eq!((matched.pad, matched.clear), (Pad::Kick, true));
+    assert_eq!(starting_guess(&lip_kick), Pad::Kick);
 }
 
 #[test]

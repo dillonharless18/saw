@@ -2,7 +2,7 @@ use std::fs::File;
 use std::ops::Range;
 use std::path::Path;
 
-use saw_core::{Pad, TaughtSound, TaughtSoundId, sounds_heard};
+use saw_core::{Matched, Pad, TaughtSound, TaughtSoundId, TaughtSounds, matched_take, sounds_heard};
 use saw_engine::{Hit, HitSound, MonoSound, clips_of, hits, mono_wav, taught_sounds_in};
 
 const THE_BEATBOX: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/test-beatbox.wav");
@@ -255,6 +255,38 @@ fn the_kept_clips_played_three_times_group_with_no_sound_holding_two_of_the_user
         pads.dedup();
         assert_eq!(pads.len(), 1, "one heard sound holds {pads:?}");
     }
+}
+
+#[test]
+fn before_any_teaching_the_users_kept_kick_grouped_in_a_phrase_is_the_only_sound_on_kick() {
+    let phrase = Phrase::of_the_users_clips_in_a_room(3);
+    let found = hits(&phrase.samples, MIC_RATE);
+    let sounds: Vec<HitSound> = found.iter().map(|hit| hit.sound).collect();
+
+    for heard in sounds_heard(&sounds) {
+        let kicks_played = heard
+            .hits
+            .iter()
+            .filter_map(|&n| phrase.sound_played_at(&found[n]))
+            .filter(|sound| sound.pad == Pad::Kick)
+            .count();
+        assert_eq!(heard.pad == Pad::Kick, kicks_played > 0, "{heard:?}");
+    }
+}
+
+#[test]
+fn before_any_teaching_each_hit_of_the_users_kept_kick_lands_clearly_on_kick() {
+    let phrase = Phrase::of_the_users_clips_in_a_room(3);
+    let found = hits(&phrase.samples, MIC_RATE);
+    let sounds: Vec<HitSound> = found.iter().map(|hit| hit.sound).collect();
+
+    let take = matched_take(&sounds, &TaughtSounds::default());
+
+    let kicks: Vec<Matched> = (0..found.len())
+        .filter(|&n| phrase.sound_played_at(&found[n]).is_some_and(|sound| sound.pad == Pad::Kick))
+        .map(|n| take.hits[n])
+        .collect();
+    assert_eq!(kicks, vec![Matched { pad: Pad::Kick, clear: true }; 3]);
 }
 
 #[test]

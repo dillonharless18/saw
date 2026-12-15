@@ -7,7 +7,7 @@ use crate::claudes_curves::curve_in_words;
 use crate::commands::span_words;
 use crate::repeats::reaches_into;
 
-use crate::{Clip, ClipId, Curve, CurveSetting, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PaneWidths, PluginRef, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, ToolbarItem, Track, TrackId, TrackKind, sound_settings_differing};
+use crate::{Clip, ClipId, Curve, CurveSetting, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PaneWidths, PluginRef, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, Strip, TimeSignature, TimelineNote, ToolbarItem, Track, TrackId, TrackKind, sound_settings_differing};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -238,8 +238,8 @@ fn effect_said(effect: &PluginRef, on: bool) -> String {
     if on { named } else { format!("{named} (switched off)") }
 }
 
-fn heard_through(track: &Track) -> Option<String> {
-    let named: Vec<String> = track.strip.effects_switched().map(|(effect, on)| effect_said(effect, on)).collect();
+fn heard_through(strip: &Strip) -> Option<String> {
+    let named: Vec<String> = strip.effects_switched().map(|(effect, on)| effect_said(effect, on)).collect();
     match named.as_slice() {
         [] => None,
         [one] => Some(format!("heard through the effect {one}")),
@@ -265,22 +265,32 @@ fn how_it_plays(track: &Track) -> [Option<String>; 4] {
     [
         track.instrument.as_ref().map(plays_the_plugin),
         sound_settings_said(track),
-        heard_through(track),
+        heard_through(&track.strip),
         track.sound().is_some_and(Sound::plays_one_note_at_a_time).then(|| format!("glide {} ms", track.glide_time.ms())),
+    ]
+}
+
+fn muted_or_soloed(strip: &Strip) -> [Option<String>; 2] {
+    [
+        strip.muted.then(|| if strip.soloed { "muted, so silent though soloed".to_string() } else { "muted".to_string() }),
+        (strip.soloed && !strip.muted).then(|| "soloed".to_string()),
+    ]
+}
+
+fn levels_said(strip: &Strip) -> [Option<String>; 3] {
+    let percent = strip.volume_percent();
+    [
+        (percent != VOLUME_AT_REST_PERCENT).then(|| format!("volume {percent}%")),
+        (strip.pan != Pan::CENTRE).then(|| format!("pan {}", strip.pan.in_words())),
+        (strip.reverb_send != ReverbSend::NONE).then(|| format!("reverb send {}", strip.reverb_send.percent())),
     ]
 }
 
 fn how_it_is_heard(track: &Track, solos: Solos) -> [Option<String>; 6] {
     let silenced_by_a_solo = solos.any && !track.strip.soloed && !solos.its_bus && !track.strip.muted;
-    let percent = track.volume_percent();
-    [
-        track.strip.muted.then(|| if track.strip.soloed { "muted, so silent though soloed".to_string() } else { "muted".to_string() }),
-        (track.strip.soloed && !track.strip.muted).then(|| "soloed".to_string()),
-        silenced_by_a_solo.then(|| "silent while another track is soloed".to_string()),
-        (percent != VOLUME_AT_REST_PERCENT).then(|| format!("volume {percent}%")),
-        (track.strip.pan != Pan::CENTRE).then(|| format!("pan {}", track.strip.pan.in_words())),
-        (track.strip.reverb_send != ReverbSend::NONE).then(|| format!("reverb send {}", track.strip.reverb_send.percent())),
-    ]
+    let [muted, soloed] = muted_or_soloed(&track.strip);
+    let [volume, pan, send] = levels_said(&track.strip);
+    [muted, soloed, silenced_by_a_solo.then(|| "silent while another track is soloed".to_string()), volume, pan, send]
 }
 
 fn how_it_is_shown(track: &Track) -> [Option<String>; 2] {

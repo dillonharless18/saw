@@ -20,7 +20,7 @@ pub enum TrackSetting {
 
 impl Track {
     pub(crate) fn volume_percent(&self) -> u8 {
-        (self.strip.volume / REST_VOLUME * 100.0).round() as u8
+        self.strip.volume_percent()
     }
 
     pub(crate) fn setting_like(&self, setting: TrackSetting) -> TrackSetting {

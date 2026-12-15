@@ -47,6 +47,10 @@ pub enum StripSetting {
 }
 
 impl Strip {
+    pub(crate) fn volume_percent(&self) -> u8 {
+        (self.volume / REST_VOLUME * 100.0).round() as u8
+    }
+
     pub(crate) fn set(&mut self, setting: StripSetting) -> Result<bool, CommandError> {
         Ok(match setting {
             StripSetting::Muted(muted) => set_reporting_change(&mut self.muted, muted),

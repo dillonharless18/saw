@@ -10,6 +10,7 @@ import {
   type ModelRequest,
   type ModelTurn,
   type StopReason,
+  type ToolResult,
   type ToolSpec,
 } from "./provider";
 
@@ -29,6 +30,13 @@ export interface ClaudeProviderOptions {
 const contentAsItArrived = (turn: ModelTurn) =>
   (turn.raw as BetaMessage).content as Anthropic.Beta.BetaContentBlockParam[];
 
+const toolResultBlock = (result: ToolResult): Anthropic.Beta.BetaToolResultBlockParam => ({
+  type: "tool_result",
+  tool_use_id: result.callId,
+  content: result.content,
+  is_error: result.isError,
+});
+
 function toParam(message: ModelMessage): BetaMessageParam {
   switch (message.role) {
     case "user":
@@ -36,15 +44,7 @@ function toParam(message: ModelMessage): BetaMessageParam {
     case "assistant":
       return { role: "assistant", content: contentAsItArrived(message.turn) };
     case "toolResults":
-      return {
-        role: "user",
-        content: message.results.map((r) => ({
-          type: "tool_result" as const,
-          tool_use_id: r.callId,
-          content: r.content,
-          is_error: r.isError,
-        })),
-      };
+      return { role: "user", content: message.results.map(toolResultBlock) };
   }
 }
 

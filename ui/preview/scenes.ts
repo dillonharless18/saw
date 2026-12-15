@@ -1,4 +1,4 @@
-import type { AiAppsView, FileMenuItem, LevelView, NoteView, PluginsView, ProjectView, ProposalPart, ProposedNote, SavedChatEntry, SetAsideView, TrackView } from "../bridge";
+import type { AiAppsView, FileMenuItem, LevelView, NoteView, PluginsView, ProjectView, ProposalPart, ProposedNote, SavedChatEntry, SetAsideView, TaughtSoundView, TrackView } from "../bridge";
 import type { ToolCall } from "../model/provider";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
@@ -23,6 +23,8 @@ export interface Scene {
   opening: Opening;
   plugins: PluginsView;
   aiApps: AiAppsView;
+  taughtSounds: TaughtSoundView[];
+  phraseWillTeach: string[];
   earlier: SavedChatEntry[] | null;
 }
 
@@ -251,6 +253,8 @@ const sceneOf = (name: string, project: ProjectView, rest: Partial<Omit<Scene, "
   opening: NO_OPENING,
   plugins: NO_PLUGINS,
   aiApps: NO_AI_APPS,
+  taughtSounds: [],
+  phraseWillTeach: [],
   earlier: null,
   ...rest,
 });
@@ -394,6 +398,17 @@ const SCENES: Record<string, () => Scene> = {
   "song-map": () =>
     sceneOf("song-map", song(KEYS, { tracks: ARRANGED_TRACKS, notes: ARRANGED_NOTES, clipsShown: true, cycleOn: true, cycleRange: { startTick: 4 * BAR, endTick: SONG_BARS * BAR } })),
   lyrics: () => sceneOf("lyrics", song(HOOK_TRACK, { notes: SUNG_HOOK })),
+  "teach-sounds": () =>
+    sceneOf("teach-sounds", song(KEYS), {
+      opening: { type: "settings", pane: "Beatbox" },
+      taughtSounds: [
+        { id: 0, pad: "kick", examples: 4 },
+        { id: 1, pad: "closed hat", examples: 7 },
+        { id: 2, pad: "snare", examples: 3 },
+        { id: 3, pad: "snare", examples: 2 },
+      ],
+      phraseWillTeach: ["open hat"],
+    }),
 };
 
 export const SCENE_NAMES: readonly string[] = Object.keys(SCENES);

@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type R
 import type { Bridge } from "../bridge";
 import { AiAppsPane, type ConnectBridge } from "../connect/AiAppsPane";
 import { AppearancePane, type AppearanceBridge } from "./AppearancePane";
+import { BeatboxPane, type BeatboxBridge } from "./BeatboxPane";
 import { FIRST_PANE, paneAfterKey, SETTINGS_PANES, SETTINGS_TITLE, type SettingsPane } from "./settingsPanes";
 import { SoundPane, type SoundBridge } from "./SoundPane";
 import { useKeptSwitch, type KeptSwitch } from "./useKeptSwitch";
@@ -10,6 +11,7 @@ import { useKeptSwitch, type KeptSwitch } from "./useKeptSwitch";
 export type SettingsBridge = ConnectBridge &
   SoundBridge &
   AppearanceBridge &
+  BeatboxBridge &
   Pick<
     Bridge,
     "askingBeforeDiscarding" | "setAskingBeforeDiscarding" | "onAskingBeforeDiscarding" | "undoingClaudesMixChanges" | "setUndoingClaudesMixChanges"
@@ -18,13 +20,14 @@ export type SettingsBridge = ConnectBridge &
 export interface SettingsWindowProps {
   bridge: SettingsBridge;
   raised: number;
+  startOn?: SettingsPane;
   onClose(): void;
 }
 
-export function SettingsWindow({ bridge, raised, onClose }: SettingsWindowProps) {
+export function SettingsWindow({ bridge, raised, startOn = FIRST_PANE, onClose }: SettingsWindowProps) {
   const titleId = useId();
   const ids = useId();
-  const [pane, setPane] = useState<SettingsPane>(FIRST_PANE);
+  const [pane, setPane] = useState<SettingsPane>(startOn);
   const dialog = useRef<HTMLElement>(null);
   const tabs = useRef(new Map<SettingsPane, HTMLButtonElement>());
 
@@ -98,6 +101,7 @@ function Pane({ pane, bridge }: { pane: SettingsPane; bridge: SettingsBridge }) 
     ),
     Sound: () => <SoundPane bridge={bridge} />,
     Appearance: () => <AppearancePane bridge={bridge} />,
+    Beatbox: () => <BeatboxPane bridge={bridge} />,
     Claude: () => (
       <SwitchRow kept={mixUndo} label="Undo Claude's Mix Changes">
         Command-Z takes back each mute, solo and volume change Claude makes. Off, Claude says what it set instead.

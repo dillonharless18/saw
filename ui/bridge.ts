@@ -782,6 +782,13 @@ export interface Bridge {
   setClickSound(sound: ClickSound): Promise<void>;
   tryTheClick(): Promise<void>;
   onClickSound(callback: (sound: ClickSound) => void): Unsubscribe;
+  taughtSounds(): Promise<TaughtView>;
+  startTeaching(moreOf: number): Promise<TeachingAnswer>;
+  stopTeaching(): Promise<Taught>;
+  cancelTeaching(): Promise<void>;
+  moveTaughtSound(id: number, pad: string): Promise<TaughtView>;
+  deleteTaughtSound(id: number): Promise<TaughtView>;
+  playTaughtSound(id: number): Promise<void>;
   theme(): Promise<Theme>;
   setTheme(theme: Theme): Promise<void>;
   onTheme(callback: (theme: Theme) => void): Unsubscribe;
@@ -848,6 +855,29 @@ export interface Bridge {
   installInClaudeDesktop(): Promise<void>;
   onAiAppsChanged(callback: (apps: AiAppsView) => void): Unsubscribe;
 }
+
+export interface TaughtSoundView {
+  id: number;
+  pad: string;
+  examples: number;
+}
+
+export interface TaughtView {
+  sounds: TaughtSoundView[];
+  pads: string[];
+  refused: string | null;
+}
+
+export type TeachingAnswer = "listening" | "noMicrophone" | "recording";
+
+export type PhraseEnded = "taught" | "noHits" | "micRefused" | "soundGone" | "notListening";
+
+export interface Taught {
+  ended: PhraseEnded;
+  taught: TaughtView;
+}
+
+export const NEW_SOUNDS = -1;
 
 export interface HitsCounted {
   hits: number;
@@ -966,6 +996,13 @@ export const tauriBridge: Bridge = {
   setClickSound: (sound) => invoke<void>("set_click_sound", { sound }),
   tryTheClick: () => invoke<void>("try_the_click"),
   onClickSound: (callback) => subscribe<ClickSound>("click-sound", callback),
+  taughtSounds: () => invoke<TaughtView>("taught_sounds"),
+  startTeaching: (moreOf) => invoke<TeachingAnswer>("start_teaching", { moreOf }),
+  stopTeaching: () => invoke<Taught>("stop_teaching"),
+  cancelTeaching: () => invoke<void>("cancel_teaching"),
+  moveTaughtSound: (id, pad) => invoke<TaughtView>("move_taught_sound", { id, pad }),
+  deleteTaughtSound: (id) => invoke<TaughtView>("delete_taught_sound", { id }),
+  playTaughtSound: (id) => invoke<void>("play_taught_sound", { id }),
   setTrackHeads: (heads) => invoke<ProjectView>("set_track_heads", { heads }),
   tickTrackHeads: (heads) => invoke<void>("tick_track_heads", { heads }),
   onTrackHeadChosen: (callback) => subscribe<TrackHeadPart>("track-head-chosen", callback),

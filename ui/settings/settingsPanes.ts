@@ -1,10 +1,12 @@
 export const SETTINGS_TITLE = "Settings";
 
-export const SETTINGS_PANES = ["General", "Sound", "Appearance", "Claude", "AI Apps"] as const;
+export const SETTINGS_PANES = ["General", "Sound", "Appearance", "Beatbox", "Claude", "AI Apps"] as const;
 
 export type SettingsPane = (typeof SETTINGS_PANES)[number];
 
 export const FIRST_PANE: SettingsPane = SETTINGS_PANES[0];
+
+export const TEACHING_PANE: SettingsPane = "Beatbox";
 
 const STEPS: Record<string, (at: number, count: number) => number> = {
   ArrowRight: (at, count) => (at + 1) % count,

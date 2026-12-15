@@ -134,3 +134,7 @@ edits.
 - ADR 41 allows one bounded wait: a track played through a plugin in a
   helper process waits for the helper's answer up to a deadline, spinning
   on an atomic, with no lock and no allocation.
+- A taught sound's clip played back (beatbox 05) is resampled and made a
+  buffer on the handle's thread and sent as a command; the handle keeps a
+  copy of each clip it sent and lets one go only when its count shows the
+  audio thread holds it no more, so the audio thread never frees one.

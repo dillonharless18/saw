@@ -76,6 +76,7 @@ pub(crate) fn app_state_on(mut handle: EngineHandle, keyboard: FakeKeyboard, ses
         outside_apps: Mutex::new(None),
         launch_notice: Mutex::new(None),
         voice: Mutex::new(Voice::from(Box::new(NoMic))),
+        keeping_taught_sounds: Mutex::default(),
         takes: Mutex::default(),
         recorder: Mutex::new(crate::recorder::Gathering::from(recorded)),
         dictation: Mutex::new(Dictation::from(Box::new(FakeRecognizer::granted()), Box::new(NoMic))),

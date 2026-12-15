@@ -18,6 +18,9 @@ export function previewProps(scene: Scene): AppProps & { bridge: PreviewBridge }
   bridge.apiKey = scene.apiKey;
   bridge.pluginsView = scene.plugins;
   bridge.aiAppsNow = scene.aiApps;
+  bridge.taughtSoundsKept = scene.taughtSounds.map((sound) => ({ ...sound }));
+  bridge.nextTaughtId = scene.taughtSounds.length;
+  bridge.phraseWillTeach = scene.phraseWillTeach;
   if (scene.proposal) bridge.nextProposal = scene.proposal;
   if (scene.earlier) withEarlierChat(bridge, scene.earlier);
   const provider = createPreviewProvider(scene.scripts);

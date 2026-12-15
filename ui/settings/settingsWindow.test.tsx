@@ -27,7 +27,7 @@ describe("the Settings window", () => {
     const { window } = await openSettings();
 
     const tabs = within(window).getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["General", "Sound", "Appearance", "Claude", "AI Apps"]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["General", "Sound", "Appearance", "Beatbox", "Claude", "AI Apps"]);
     expect(within(window).getByRole("tab", { selected: true }).textContent).toBe("General");
     expect(within(window).getByRole("tabpanel", { name: "General" })).toBeTruthy();
   });
@@ -138,7 +138,7 @@ describe("the keyboard and a screen reader", () => {
     await checkbox(window, "Ask Before Discarding a Proposal");
     within(window).getByRole("tab", { name: "General" }).focus();
 
-    await user.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}");
+    await user.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}");
     expect(document.activeElement).toBe(within(window).getByRole("tab", { name: "Claude" }));
     expect(within(window).getByRole("tabpanel", { name: "Claude" })).toBeTruthy();
     const box = await checkbox(window, "Undo Claude's Mix Changes");

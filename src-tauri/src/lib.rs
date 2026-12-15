@@ -56,6 +56,7 @@ mod settings;
 mod settings_window;
 mod sound_settings_page;
 mod takes;
+mod teaching;
 mod toolbar;
 #[cfg(test)]
 mod testing;
@@ -98,6 +99,7 @@ struct AppState {
     outside_apps: Mutex<Option<saw_channel::Listening>>,
     launch_notice: Mutex<Option<String>>,
     voice: Mutex<humming::Voice>,
+    keeping_taught_sounds: Mutex<()>,
     takes: Mutex<takes::Takes>,
     recorder: Mutex<recorder::Gathering>,
     dictation: Mutex<dictation::Dictation>,
@@ -704,6 +706,7 @@ pub fn run() {
         outside_apps: Mutex::new(None),
         launch_notice: Mutex::new(None),
         voice: Mutex::new(humming::Voice::from(Box::new(DefaultMic::default()))),
+        keeping_taught_sounds: Mutex::default(),
         takes: Mutex::default(),
         recorder: Mutex::new(recorder::Gathering::from(recorded)),
         dictation: Mutex::new(dictation::Dictation::from(Box::new(apple_speech::AppleSpeech), Box::new(DefaultMic::default()))),
@@ -747,6 +750,13 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             toggle_playback,
+            teaching::taught_sounds,
+            teaching::start_teaching,
+            teaching::stop_teaching,
+            teaching::cancel_teaching,
+            teaching::move_taught_sound,
+            teaching::delete_taught_sound,
+            teaching::play_taught_sound,
             plugin_tracks::restart_plugin,
             plugin_tracks::open_plugin_window,
             plugin_tracks::open_effect_window,

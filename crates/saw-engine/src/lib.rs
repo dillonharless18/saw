@@ -37,6 +37,7 @@ mod pool;
 mod recording;
 mod refused;
 mod regions;
+mod clip_heard;
 mod resample;
 mod reverb;
 mod route;
@@ -78,6 +79,8 @@ mod the_metronome;
 #[cfg(test)]
 mod the_click_sound;
 #[cfg(test)]
+mod the_clip_heard;
+#[cfg(test)]
 mod the_strips_meet_on_the_master_bus;
 
 pub use audio_clips::{AudioWindow, audio_files, audio_missing, audio_regions, audio_window, grouped_by_file};
@@ -111,6 +114,7 @@ pub use wav::{MOST_FRAMES_A_WAV_FILE_HOLDS, MonoSound, ReadError, WavFileWriter,
 pub use when_heard::{Moment, OutputTimestamp, WhenHeard};
 
 use by_tick::starting_on;
+use clip_heard::{ClipPlaying, clip_at_rate};
 use count_in::{BarOfClicks, CountIn};
 use cycle::{Cycle, Step};
 use drums::DrumKit;
@@ -680,6 +684,7 @@ enum Command {
     Metronome(Metronome),
     ClickSound(ClickSound),
     TryTheClick,
+    HearTheClip(SampleBuffer),
     PlayThrough(u32, Box<dyn Instrument>),
     PlayBuiltIn(u32),
     PutEffects(Box<EffectChain>),
@@ -738,6 +743,7 @@ pub struct EngineHandle {
     last_play_sent: PlayNumber,
     heartbeat: Heartbeat,
     buffers_kept: Vec<SampleBuffer>,
+    clips_kept: Vec<SampleBuffer>,
     live_keys: Option<LiveKeys>,
     recorded: Option<RecordedNotes>,
     click_sound: ClickSound,
@@ -781,6 +787,7 @@ pub struct AudioProcessor {
     click: Click,
     click_sound: ClickSound,
     trying: Option<BarOfClicks>,
+    clip_heard: Option<ClipPlaying>,
 }
 
 pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
@@ -803,6 +810,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             last_play_sent: PlayNumber::default(),
             heartbeat: Heartbeat::first(0, Instant::now()),
             buffers_kept: Vec::new(),
+            clips_kept: Vec::new(),
             live_keys: Some(live_keys),
             recorded: Some(recorded),
             click_sound: ClickSound::AS_BUILT,
@@ -845,6 +853,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             click: Click::SILENT,
             click_sound: ClickSound::AS_BUILT,
             trying: None,
+            clip_heard: None,
         },
     )
 }
@@ -935,6 +944,14 @@ impl EngineHandle {
 
     pub fn try_the_click(&mut self) {
         self.send(Command::TryTheClick);
+    }
+
+    pub fn hear_the_clip(&mut self, clip: &MonoSound) -> Result<(), String> {
+        let buffer = clip_at_rate(clip, self.sample_rate)?;
+        self.clips_kept.retain(|kept| !kept.held_only_here());
+        self.clips_kept.push(buffer.clone());
+        self.send(Command::HearTheClip(buffer));
+        Ok(())
     }
 
     pub fn audition(&mut self, pad: Pad, velocity: u8) {
@@ -1136,7 +1153,15 @@ impl AudioProcessor {
     }
 
     fn next_beside_the_strips(&mut self, click: f32) -> Stereo {
-        self.next_auditioned_sample() + Stereo::centred(click)
+        self.next_auditioned_sample() + self.next_clip_sample() + Stereo::centred(click)
+    }
+
+    fn next_clip_sample(&mut self) -> Stereo {
+        let Some(clip) = self.clip_heard.as_mut() else { return Stereo::SILENCE };
+        clip.next().unwrap_or_else(|| {
+            self.clip_heard = None;
+            Stereo::SILENCE
+        })
     }
 
     fn next_click(&mut self) -> f32 {
@@ -1338,6 +1363,7 @@ impl AudioProcessor {
             Command::Metronome(metronome) => self.metronome = metronome,
             Command::ClickSound(sound) => self.click_sound = sound,
             Command::TryTheClick => self.try_the_click(),
+            Command::HearTheClip(buffer) => self.clip_heard = Some(ClipPlaying::from_the_start(buffer)),
             Command::PlayThrough(track, instrument) => self.play_through(track, instrument),
             Command::PlayBuiltIn(track) => self.play_built_in(track),
             Command::PutEffects(chain) => self.put_effects(chain),

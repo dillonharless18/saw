@@ -77,6 +77,9 @@ import type {
   VariationView,
   WhySetAside,
   WriteResult,
+  Taught,
+  TaughtView,
+  TeachingAnswer,
 } from "../bridge";
 import type { ToolbarHidden } from "../toolbar/toolbarItems";
 import { HARD_SIDE, PAN_CENTRE, panInWords } from "../pan";
@@ -977,6 +980,8 @@ export type FakeLayout = Pick<ProjectView, "toolbarHidden" | "trackHeads" | "oth
 
 export const fakeLayoutOf = ({ toolbarHidden, trackHeads, othersShown, clipsShown, soundMenus }: ProjectView): FakeLayout => ({ toolbarHidden, trackHeads, othersShown, clipsShown, soundMenus });
 
+const TAUGHT_PADS = ["kick", "snare", "clap", "low tom", "mid tom", "high tom", "closed hat", "open hat"] as const;
+
 export function createFakeBridge(project: ProjectView = emptyProject) {
   let transport: TransportView = { playing: false, recording: false, countInBeat: null };
   let afterSteps = project;
@@ -1373,6 +1378,64 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       return () => {
         fake.themeListeners.delete(callback);
       };
+    },
+    taughtSoundsKept: [] as TaughtView["sounds"],
+    taughtSoundsRefused: null as string | null,
+    nextTaughtId: 0,
+    phraseWillTeach: [] as string[],
+    teachingAnswer: "listening" as TeachingAnswer,
+    teachingFor: null as number | null,
+    teachingCalls: [] as number[],
+    teachingCancelled: 0,
+    taughtSoundsPlayed: [] as number[],
+    taughtView(): TaughtView {
+      return { sounds: fake.taughtSoundsKept.map((sound) => ({ ...sound })), pads: [...TAUGHT_PADS], refused: fake.taughtSoundsRefused };
+    },
+    keptTaughtSounds(change: () => void): TaughtView {
+      if (fake.taughtSoundsRefused !== null) throw new Error(fake.taughtSoundsRefused);
+      change();
+      return fake.taughtView();
+    },
+    async taughtSounds(): Promise<TaughtView> {
+      return fake.taughtView();
+    },
+    async startTeaching(moreOf: number): Promise<TeachingAnswer> {
+      fake.teachingCalls.push(moreOf);
+      if (fake.teachingAnswer === "listening") fake.teachingFor = moreOf;
+      return fake.teachingAnswer;
+    },
+    async stopTeaching(): Promise<Taught> {
+      const aim = fake.teachingFor;
+      fake.teachingFor = null;
+      if (aim === null) return { ended: "notListening", taught: fake.taughtView() };
+      if (fake.phraseWillTeach.length === 0) return { ended: "noHits", taught: fake.taughtView() };
+      const sharpened = fake.taughtSoundsKept.find((sound) => sound.id === aim);
+      if (aim >= 0 && sharpened === undefined) return { ended: "soundGone", taught: fake.taughtView() };
+      const taught = fake.keptTaughtSounds(() => {
+        if (sharpened) {
+          sharpened.examples += fake.phraseWillTeach.length;
+          return;
+        }
+        for (const pad of fake.phraseWillTeach) fake.taughtSoundsKept.push({ id: fake.nextTaughtId++, pad, examples: 1 });
+      });
+      return { ended: "taught", taught };
+    },
+    async cancelTeaching(): Promise<void> {
+      fake.teachingFor = null;
+      fake.teachingCancelled += 1;
+    },
+    async moveTaughtSound(id: number, pad: string): Promise<TaughtView> {
+      return fake.keptTaughtSounds(() => {
+        fake.taughtSoundsKept = fake.taughtSoundsKept.map((sound) => (sound.id === id ? { ...sound, pad } : sound));
+      });
+    },
+    async deleteTaughtSound(id: number): Promise<TaughtView> {
+      return fake.keptTaughtSounds(() => {
+        fake.taughtSoundsKept = fake.taughtSoundsKept.filter((sound) => sound.id !== id);
+      });
+    },
+    async playTaughtSound(id: number): Promise<void> {
+      fake.taughtSoundsPlayed.push(id);
     },
     clicksTried: 0,
     async tryTheClick(): Promise<void> {

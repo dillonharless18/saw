@@ -9,13 +9,16 @@ use serde::Serialize;
 
 use tauri::AppHandle;
 
+use crate::teaching::{Aim, Phrase, TeachingAnswer};
 use crate::{AppState, files, track_of};
 
+const TEACHING: &str = "SAW is listening for sounds to teach in Settings: stop that first";
 const NEVER_WRAPS: Range<u64> = 0..u64::MAX;
 
 pub(crate) struct Voice {
     input: Box<dyn VoiceInput + Send>,
     take: Option<Hum>,
+    phrase: Option<Phrase>,
     saw_folder: Option<PathBuf>,
     beatbox_landed: Option<BeatboxLanded>,
 }
@@ -154,7 +157,7 @@ impl HitsCounted {
 
 impl Voice {
     pub(crate) fn from(input: Box<dyn VoiceInput + Send>) -> Self {
-        Self { input, take: None, saw_folder: None, beatbox_landed: None }
+        Self { input, take: None, phrase: None, saw_folder: None, beatbox_landed: None }
     }
 
     pub(crate) fn taught_sounds_kept_in(&mut self, saw_folder: PathBuf) {
@@ -199,10 +202,29 @@ impl Voice {
         if self.input.name().is_none() {
             return Err(NotStarted::NoMicrophone);
         }
+        if self.phrase.is_some() {
+            return Err(NotStarted::Failed(TEACHING.to_string()));
+        }
         let listening = self.input.open().map_err(NotStarted::Failed)?;
         self.take = Some(Hum::listening_to(listening, listens));
         self.beatbox_landed = None;
         Ok(())
+    }
+
+    pub(crate) fn start_teaching(&mut self, aim: Aim) -> Result<TeachingAnswer, String> {
+        if self.take.is_some() {
+            return Ok(TeachingAnswer::Recording);
+        }
+        if self.input.name().is_none() {
+            return Ok(TeachingAnswer::NoMicrophone);
+        }
+        let listening = self.input.open()?;
+        self.phrase = Some(Phrase::listening_to(listening, aim));
+        Ok(TeachingAnswer::Listening)
+    }
+
+    pub(crate) fn end_teaching(&mut self) -> Option<Phrase> {
+        self.phrase.take()
     }
 
     pub(crate) fn drop_the_take(&mut self) {
@@ -211,6 +233,9 @@ impl Voice {
     }
 
     pub(crate) fn hear(&mut self, moment: TakeMoment) -> Heard {
+        if let Some(phrase) = self.phrase.as_mut() {
+            phrase.hear();
+        }
         let Some(hum) = self.take.as_mut() else { return Heard::Listening };
         hum.blocks.extend(hum.listening.read());
         hum.anchored(moment);

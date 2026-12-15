@@ -17,6 +17,10 @@ impl SampleBuffer {
         (*self.0).as_ref()
     }
 
+    pub(crate) fn held_only_here(&self) -> bool {
+        Arc::strong_count(&self.0) == 1
+    }
+
     pub fn is(&self, other: &SampleBuffer) -> bool {
         std::ptr::addr_eq(Arc::as_ptr(&self.0), Arc::as_ptr(&other.0))
     }

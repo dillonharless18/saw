@@ -88,6 +88,13 @@ wait on any of this.
   counts are kept under the voice's lock alone. At setup the voice's lock
   is taken alone to hand it SAW's folder. Claude's context reads the take
   and the last beatbox take under the session, as the hum line did.
+  Teaching (beatbox 05) holds its phrase under the voice's lock, so a
+  phrase and a take never share the mic; it starts, ends or drops the
+  phrase under the voice's lock alone and hears it holding none. Each
+  change to the taught sounds is read and kept under the taught sounds'
+  own lock alone, taken after the voice's lock is let go, so two
+  changes never write at once; a clip played back takes the engine
+  alone.
 - The editor route's table of open asks (mcp-native 07) is taken with
   no other lock, only to put an ask in or take it out. An outside app's
   call that needs the page asks it before taking the session, and waits

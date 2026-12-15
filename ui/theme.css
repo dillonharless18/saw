@@ -828,6 +828,40 @@ select:disabled {
   align-self: center;
 }
 
+.teaching-record {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.taught-sounds {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taught-sound {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+}
+
+.taught-sound-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.taught-sound-name .settings-hint {
+  align-self: flex-start;
+}
+
 .settings-window .dialog-actions .settings-hint {
   flex: 1;
 }

@@ -48,6 +48,7 @@ import { masterSlider } from "./masterSlider";
 import { followed } from "./automation";
 import { reverbSliders } from "./reverbSliders";
 import { useLiveSlider } from "./useLiveSlider";
+import { FIRST_PANE, TEACHING_PANE, type SettingsPane } from "./settings/settingsPanes";
 import { SettingsWindow } from "./settings/SettingsWindow";
 import { SoundSettingsWindow } from "./SoundSettingsWindow";
 import { trackSliders } from "./trackSliders";
@@ -425,6 +426,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [acceptedProposals, setAcceptedProposals] = useState<AcceptedProposal[]>([]);
   const [creating, setCreating] = useState(false);
   const [settingsRaised, setSettingsRaised] = useState<number | null>(null);
+  const [settingsStartOn, setSettingsStartOn] = useState<SettingsPane>(FIRST_PANE);
   const inSettings = settingsRaised !== null;
   const [customizing, setCustomizing] = useState(false);
   const [savingLayout, setSavingLayout] = useState(false);
@@ -463,6 +465,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   savedAsNow.current = savedAs;
   const projectName = savedAs ?? UNTITLED;
   const [notice, setNotice] = useState<string | null>(null);
+  const [teachingNudge, setTeachingNudge] = useState<string | null>(null);
   const [pluginStopped, setPluginStopped] = useState<PluginStopped | null>(null);
   const [plugins, setPlugins] = useState<PluginsView>(NO_PLUGINS_YET);
   const unsaved = hasUnsavedWork(project, conversationWaitingForFirstSave);
@@ -859,6 +862,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         showChangeMadeElsewhere(project);
         const told = afterTheTake(leftOut, beatbox);
         if (told) setNotice(told);
+        setTeachingNudge(beatbox && beatbox.unclear > 0 ? told : null);
       }),
     [bridge, showChangeMadeElsewhere],
   );
@@ -1562,9 +1566,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const selectedNotes = whereDraggedTo(chosenNotes, dragEffect?.landedNotes);
 
   const dialogIsUp = creating || inSettings || customizing || savingLayout || leaving !== null || discardAnswer !== null || saveFirstAnswer !== null || includeSilentAnswer !== null;
-  openSettings.current = () => {
-    if (inSettings || !dialogIsUp) setSettingsRaised((raised) => (raised ?? 0) + 1);
+  const raiseSettings = (startOn: SettingsPane) => {
+    if (inSettings || !dialogIsUp) {
+      if (!inSettings) setSettingsStartOn(startOn);
+      setSettingsRaised((raised) => (raised ?? 0) + 1);
+    }
   };
+  openSettings.current = () => raiseSettings(FIRST_PANE);
   useEffect(() => {
     if (dialogIsUp) setToolbarMenuAt(null);
   }, [dialogIsUp]);
@@ -1657,6 +1665,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       {shownNotice && (
         <div className="app-notice" inert={dialogIsUp}>
           <p role="alert">{shownNotice}</p>
+          {teachingNudge !== null && teachingNudge === notice && (
+            <button type="button" onClick={() => raiseSettings(TEACHING_PANE)}>
+              Teach Your Sounds…
+            </button>
+          )}
           {pluginStopped?.notice === notice && (
             <button type="button" onClick={() => restartPlugin(pluginStopped)}>
               Restart
@@ -1808,7 +1821,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onCancel={() => opening || setCreating(false)}
         />
       )}
-      {settingsRaised !== null && !leaving && <SettingsWindow bridge={bridge} raised={settingsRaised} onClose={() => setSettingsRaised(null)} />}
+      {settingsRaised !== null && !leaving && <SettingsWindow bridge={bridge} raised={settingsRaised} startOn={settingsStartOn} onClose={() => setSettingsRaised(null)} />}
       {customizing && !leaving && <CustomizeToolbar hidden={toolbarHidden} onChange={setToolbarHidden} onClose={() => setCustomizing(false)} />}
       {savingLayout && !leaving && <SaveLayoutSheet onSave={(name) => bridge.saveLayoutAs(name)} onClose={() => setSavingLayout(false)} />}
       {toolbarMenuAt && !dialogIsUp && <ToolbarMenu at={toolbarMenuAt} onCustomize={() => openCustomizeToolbar.current()} onClose={() => setToolbarMenuAt(null)} />}

@@ -9,14 +9,8 @@ import {
   type TrackSetting,
   type TrackView,
 } from "./bridge";
-import { curveSetsIt, followed, type Followed } from "./automation";
-import { Fader } from "./Fader";
-import { LevelMeter } from "./LevelMeter";
 import { MasterRow, type MasterRowProps } from "./MasterRow";
 import { ReverbRow, type ReverbRowProps } from "./ReverbRow";
-import { HARD_SIDE, PAN_CENTRE, panInWords } from "./pan";
-import { MOST_SENT, NOTHING_SENT } from "./reverbSend";
-import { Knob } from "./Knob";
 import type { TrackHeads } from "./trackHeads";
 import type { TrackSliders } from "./trackSliders";
 import { clickGivingKeysBack, choiceGivingKeysBack } from "./givingKeysBack";
@@ -29,7 +23,8 @@ import { anyWayFrom, usePointerDrag } from "./pianoRoll/pointerDrag";
 import { TrackMenu } from "./TrackMenu";
 import type { MenuAt } from "./useKeptOnScreen";
 import { soundsToAdd } from "./trackMenuBar";
-import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, onOthersTitle, othersHereTitle, withOverruledNote } from "./notesBehindWords";
+import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, onOthersTitle, othersHereTitle } from "./notesBehindWords";
+import { MuteAndSolo, PanControl, SendControl, Switch, TrackMix, flipsOnASpaceTap, type MixControlProps } from "./trackMixControls";
 import { dropLineAt, gapUnder, oneStepFrom, placeForGap, type DropLine, type Step, type TrackMove } from "./trackOrder";
 
 export interface TrackListProps {
@@ -62,40 +57,6 @@ export interface TrackListProps {
   master: MasterRowProps;
   reverb: ReverbRowProps;
   sliders: TrackSliders;
-}
-
-const isSpaceTap = (event: React.KeyboardEvent) => event.key === " " && !event.repeat;
-
-interface SwitchProps {
-  label: string;
-  fullName?: string;
-  on: boolean;
-  title: string;
-  overruled?: boolean;
-  onFlip(): void;
-}
-
-const flipsOnASpaceTap = (onFlip: () => void) => (event: React.KeyboardEvent) => {
-  if (!isSpaceTap(event)) return;
-  event.preventDefault();
-  event.stopPropagation();
-  onFlip();
-};
-
-function Switch({ label, fullName, on, title, overruled = false, onFlip }: SwitchProps) {
-  return (
-    <button
-      type="button"
-      className={overruled ? "quiet track-switch is-overruled" : "quiet track-switch"}
-      aria-pressed={on}
-      aria-label={fullName}
-      title={withOverruledNote(title, overruled)}
-      onClick={clickGivingKeysBack(onFlip)}
-      onKeyDown={flipsOnASpaceTap(onFlip)}
-    >
-      {label}
-    </button>
-  );
 }
 
 const NOTHING_CHOSEN = "";
@@ -135,13 +96,6 @@ const nameKeys = (startRename: () => void, onStep: (step: Step) => void) => (eve
 
 const foldTitle = ({ name, folded }: TrackView) =>
   folded ? `Open ${name} to show all its controls.` : `Fold ${name} down to its name, M, S and volume.`;
-
-const muteTitle = ({ name, muted }: TrackView) => (muted ? `${name} is muted. Click to hear it again.` : `Mute ${name}.`);
-
-const soloTitle = ({ name, soloed }: TrackView) =>
-  soloed
-    ? `${name} is soloed: tracks that are not soloed are silent. Click to end it.`
-    : `Solo ${name}: hear it without the tracks that are not soloed.`;
 
 const clipsShownTitle = (clipsShown: boolean) =>
   clipsShown
@@ -250,27 +204,6 @@ function TrackNameLine({ isProposed, onGrab, onTrackSetting, ...naming }: TrackN
       {isProposed && <ProposedMark track={naming.track} />}
       <MuteAndSolo track={naming.track} onTrackSetting={onTrackSetting} />
     </div>
-  );
-}
-
-function MuteAndSolo({ track, onTrackSetting }: Pick<TrackMixProps, "track" | "onTrackSetting">) {
-  return (
-    <>
-      <Switch
-        label="M"
-        fullName={`${track.name}: mute`}
-        on={track.muted}
-        title={muteTitle(track)}
-        onFlip={() => onTrackSetting(track.id, { type: "muted", on: !track.muted })}
-      />
-      <Switch
-        label="S"
-        fullName={`${track.name}: solo`}
-        on={track.soloed}
-        title={soloTitle(track)}
-        onFlip={() => onTrackSetting(track.id, { type: "soloed", on: !track.soloed })}
-      />
-    </>
   );
 }
 
@@ -384,89 +317,6 @@ function SoundOptions({ track, sounds, plugins }: Omit<SoundPickerProps, "onSoun
         <option value={RESCAN_PLUGINS}>Rescan plugins</option>
       </optgroup>
     </>
-  );
-}
-
-const setByCurve = ({ byCurve }: Followed, track: TrackView, setting: string) =>
-  byCurve ? curveSetsIt(`${track.name}\u2019s ${setting}`) : undefined;
-
-interface MixControlProps {
-  track: TrackView;
-  playheadTick: Tick;
-  sliders: TrackSliders;
-}
-
-function PanControl({ track, playheadTick, sliders }: MixControlProps) {
-  const pan = followed(track.pan, track.panCurve, playheadTick);
-  return (
-    <div className="track-pan">
-      <Knob
-        name={`${track.name}: pan`}
-        label="Pan"
-        arc="fromCentre"
-        min={-HARD_SIDE}
-        max={HARD_SIDE}
-        rest={PAN_CENTRE}
-        value={pan.value}
-        setBy={setByCurve(pan, track, "pan")}
-        readout={panInWords}
-        title={(readout) => `${track.name}\u2019s pan: ${readout}. Drag up or down, or Option-click to centre it.`}
-        onChange={(pan) => sliders.onPan(track.id, pan)}
-        onDragStart={sliders.onDragStart}
-        onDragEnd={sliders.onDragEnd}
-      />
-    </div>
-  );
-}
-
-function SendControl({ track, playheadTick, sliders }: MixControlProps) {
-  const send = followed(track.reverbSend, track.reverbSendCurve, playheadTick);
-  return (
-    <div className="track-send">
-      <Knob
-        name={`${track.name}: reverb send`}
-        label="Send"
-        arc="fromStart"
-        min={NOTHING_SENT}
-        max={MOST_SENT}
-        rest={NOTHING_SENT}
-        value={send.value}
-        setBy={setByCurve(send, track, "reverb send")}
-        readout={String}
-        title={(readout) => `${track.name}\u2019s reverb send: ${readout}. Drag up or down, or Option-click to send nothing.`}
-        onChange={(send) => sliders.onSend(track.id, send)}
-        onDragStart={sliders.onDragStart}
-        onDragEnd={sliders.onDragEnd}
-      />
-    </div>
-  );
-}
-
-interface TrackMixProps {
-  track: TrackView;
-  heard: LevelView | undefined;
-  restVolume: number;
-  playheadTick: Tick;
-  onTrackSetting: TrackListProps["onTrackSetting"];
-}
-
-function TrackMix({ track, heard, restVolume, playheadTick, onTrackSetting }: TrackMixProps) {
-  const volume = followed(track.volume, track.volumeCurve, playheadTick);
-  return (
-    <div className="track-mix" role="group" aria-label={`${track.name}: mix`}>
-      <div className="track-volume">
-        <Fader
-          name={`${track.name}: volume`}
-          label="Vol"
-          title={() => `${track.name}\u2019s volume: all the way up is as written. Option-click to put it back there.`}
-          setBy={setByCurve(volume, track, "volume")}
-          volume={volume.value}
-          restVolume={restVolume}
-          onVolume={(volume) => onTrackSetting(track.id, { type: "volume", volume })}
-        />
-        <LevelMeter name={track.name} heard={heard} />
-      </div>
-    </div>
   );
 }
 

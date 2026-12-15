@@ -20,6 +20,10 @@ a held key's start.
   (`OutputTimestamp`). Their gap, in frames, is the latency, taken again
   each block. The processor counts every frame it renders; the frame
   heard now is the one rendered that many frames ago.
+- **A latent master effect is more output latency** (bug 140, 2026-12-15).
+  The master chain delays the whole mix alike, so its latency is added to
+  the block's heard moment before the latency and the published
+  `WhenHeard` are worked out.
 - **Where the heard frame is comes from stretches.** A pure
   `HeardPlayhead` (`crates/saw-engine/src/recording.rs`) keeps the
   stretch being heard and those rendered but not yet heard, each the

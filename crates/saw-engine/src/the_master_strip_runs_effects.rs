@@ -205,3 +205,14 @@ fn a_latent_master_effect_publishes_the_playhead_heard_that_much_later() {
     assert_eq!(dry, Some(WhenHeard { at: NOW, frame: 0, sample_rate: SAMPLE_RATE }));
     assert_eq!(latent, Some(WhenHeard { at: NOW.after_samples(A_LOOKAHEAD as u64, SAMPLE_RATE), frame: 0, sample_rate: SAMPLE_RATE }));
 }
+
+#[test]
+fn a_latent_master_effect_put_on_in_the_callback_that_plays_through_it_publishes_the_playhead_heard_that_much_later() {
+    let (p, _) = two_tracks(Sound::Synth, Sound::Strings);
+    let (mut handle, mut processor) = played_through_the_master(&p, NONE);
+    handle.put_switched_effects_on_master(vec![Box::new(HeardLater::by(A_LOOKAHEAD))], &[]);
+
+    processor.process_heard_at(&mut vec![0.0; A_CALL * CHANNELS], CHANNELS, OutputTimestamp { callback: NOW, playback: NOW });
+
+    assert_eq!(handle.when_heard().map(|heard| heard.at), Some(NOW.after_samples(A_LOOKAHEAD as u64, SAMPLE_RATE)));
+}

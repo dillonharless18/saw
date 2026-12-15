@@ -1136,10 +1136,10 @@ impl AudioProcessor {
     }
 
     pub fn process_heard_at(&mut self, out: &mut [f32], channels: usize, timestamp: OutputTimestamp) {
-        let timestamp = timestamp.heard_later_by(self.master_latency(), self.sample_rate);
-        self.latency_frames = timestamp.latency_frames(self.sample_rate);
+        self.latency_frames = self.heard_past_the_master(timestamp).latency_frames(self.sample_rate);
         self.apply_pending_commands();
-        self.published.when_heard.write(WhenHeard { at: timestamp.playback, frame: self.position, sample_rate: self.sample_rate });
+        let heard = self.heard_past_the_master(timestamp);
+        self.published.when_heard.write(WhenHeard { at: heard.playback, frame: self.position, sample_rate: self.sample_rate });
         self.fill(out, channels);
     }
 
@@ -1845,6 +1845,10 @@ impl AudioProcessor {
     fn latency_after(&self, track: u32) -> u64 {
         let bus = slot_among(&self.sequence.tracks, track).and_then(|slot| self.sequence.bus_of(slot));
         bus.and_then(|bus| self.chain_on(Strip::Bus(bus))).map_or(0, |chain| chain.latency())
+    }
+
+    fn heard_past_the_master(&self, timestamp: OutputTimestamp) -> OutputTimestamp {
+        timestamp.heard_later_by(self.master_latency(), self.sample_rate)
     }
 
     fn master_latency(&self) -> u64 {

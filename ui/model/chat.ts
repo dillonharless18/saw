@@ -4,7 +4,7 @@ import { cutOffNote, workDoneIn, type WorkDone } from "./workDone";
 
 export interface Tool {
   spec: ToolSpec;
-  run(input: unknown): Promise<string>;
+  run(input: unknown, signal?: AbortSignal): Promise<string>;
 }
 
 export interface ChatSetup {
@@ -127,11 +127,11 @@ const outcomeOf = (result: ToolResult): ToolOutcome => (result.isError ? "refuse
 
 const notRun = (call: ToolCall): ToolResult => ({ callId: call.id, content: NOT_RUN, isError: true });
 
-async function runTool(tools: Tool[], call: ToolCall): Promise<ToolResult> {
+async function runTool(tools: Tool[], call: ToolCall, signal?: AbortSignal): Promise<ToolResult> {
   const tool = tools.find((t) => t.spec.name === call.name);
   if (!tool) return { callId: call.id, content: `Unknown tool: ${call.name}`, isError: true };
   try {
-    return { callId: call.id, content: await tool.run(call.input), isError: false };
+    return { callId: call.id, content: await tool.run(call.input, signal), isError: false };
   } catch (error) {
     return { callId: call.id, content: messageOf(error), isError: true };
   }
@@ -150,7 +150,7 @@ async function runCalls(
       continue;
     }
     onEvent({ type: "tool", call });
-    const result = await runTool(tools, call);
+    const result = await runTool(tools, call, signal);
     onEvent({ type: "toolEnded", call, outcome: outcomeOf(result) });
     results.push(result);
   }

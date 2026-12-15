@@ -75,12 +75,17 @@ impl Asker {
     }
 
     pub fn ask_through(&mut self, audio_in: impl IntoIterator<Item = Frame>, deadline: Duration) -> Option<Answer<'_>> {
+        let frames = self.ask_through_ahead(audio_in)?;
+        self.answered_by(frames, deadline)
+    }
+
+    pub fn ask_through_ahead(&mut self, audio_in: impl IntoIterator<Item = Frame>) -> Option<usize> {
         if self.is_answering() {
             return None;
         }
         let frames = self.put_the_audio_in(audio_in);
         self.put_the_question(frames, frames);
-        self.answered_by(frames, deadline)
+        Some(frames)
     }
 
     fn put_the_audio_in(&self, audio_in: impl IntoIterator<Item = Frame>) -> usize {

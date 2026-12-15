@@ -142,9 +142,12 @@ describe("the keyboard and a screen reader", () => {
     expect(document.activeElement).toBe(within(window).getByRole("tab", { name: "Claude" }));
     expect(within(window).getByRole("tabpanel", { name: "Claude" })).toBeTruthy();
     const box = await checkbox(window, "Undo Claude's Mix Changes");
+    const remembering = await checkbox(window, "Remember My Preferences");
 
     await user.tab();
     expect(document.activeElement).toBe(box);
+    await user.tab();
+    expect(document.activeElement).toBe(remembering);
     await user.tab();
     expect(document.activeElement).toBe(within(window).getByRole("button", { name: "Done" }));
   });
@@ -155,6 +158,7 @@ describe("the keyboard and a screen reader", () => {
     for (const [pane, name] of [
       ["General", "Ask Before Discarding a Proposal"],
       ["Claude", "Undo Claude's Mix Changes"],
+      ["Claude", "Remember My Preferences"],
       ["AI Apps", "Let AI Apps Connect"],
     ]) {
       await user.click(within(window).getByRole("tab", { name: pane }));

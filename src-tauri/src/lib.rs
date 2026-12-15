@@ -23,6 +23,7 @@ mod theme;
 mod track_heads;
 mod track_menu;
 mod mix_undo;
+mod preferences;
 mod dictating;
 mod dictation;
 mod editor_route;
@@ -802,6 +803,10 @@ pub fn run() {
             asking::set_asking_before_discarding,
             mix_undo::undoing_claudes_mix_changes,
             mix_undo::set_undoing_claudes_mix_changes,
+            preferences::remembering_preferences,
+            preferences::set_remembering_preferences,
+            preferences::preferences,
+            preferences::change_preferences,
             click::click_sound,
             click::set_click_sound,
             click::try_the_click,

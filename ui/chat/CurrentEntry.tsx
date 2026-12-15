@@ -18,6 +18,7 @@ interface CurrentEntryProps {
   onBringBack(id: number): void;
   answers: ProposalAnswers;
   settingsCard(changes: readonly SettingsChange[]): ReactNode;
+  memoryCards(ids: readonly number[] | undefined): ReactNode;
   lyrics: readonly LyricsCard[];
   lyricsEditing: LyricsEditing;
   onCarryOn: (() => void) | null;
@@ -25,7 +26,7 @@ interface CurrentEntryProps {
   inRoll: boolean;
 }
 
-export function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBack, answers, settingsCard, lyrics, lyricsEditing, onCarryOn, stillWriting, inRoll }: CurrentEntryProps) {
+export function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBack, answers, settingsCard, memoryCards, lyrics, lyricsEditing, onCarryOn, stillWriting, inRoll }: CurrentEntryProps) {
   const { proposal } = entry;
   return (
     <div data-entry className={`chat-entry from-${entry.from}`}>
@@ -46,6 +47,7 @@ export function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onB
       {settingsCard(entry.settings ?? [])}
       <LyricsCards ids={entry.lyrics} lyrics={lyrics} editing={lyricsEditing} />
       <QuestionCards cards={entry.questions} onAnswer={null} />
+      {memoryCards(entry.remembered)}
       <LookedAtWindow pictures={entry.lookedAt} />
       <StepList steps={entry.steps} />
       {entry.offersCarryOn && onCarryOn && (

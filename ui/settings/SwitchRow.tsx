@@ -2,9 +2,19 @@ import { useId, type ReactNode } from "react";
 
 import { useKeptSwitch, type KeptSwitch } from "./useKeptSwitch";
 
-export function SwitchRow({ kept, label, children }: { kept: KeptSwitch; label: string; children: ReactNode }) {
+export type SwitchShown = ReturnType<typeof useKeptSwitch>;
+
+interface SwitchRowProps {
+  label: string;
+  children: ReactNode;
+}
+
+export function SwitchRow({ kept, ...row }: SwitchRowProps & { kept: KeptSwitch }) {
+  return <SwitchRowView shown={useKeptSwitch(kept)} {...row} />;
+}
+
+export function SwitchRowView({ shown: { on, failed, set }, label, children }: SwitchRowProps & { shown: SwitchShown }) {
   const hintId = useId();
-  const { on, failed, set } = useKeptSwitch(kept);
   return (
     <>
       {on !== null && (

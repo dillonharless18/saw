@@ -12,6 +12,7 @@ const SETTINGS_FILE: &str = "settings.json";
 const ASKING_BY_DEFAULT: bool = true;
 const AI_APPS_CONNECT_BY_DEFAULT: bool = false;
 const MIX_UNDO_BY_DEFAULT: bool = false;
+const REMEMBERING_BY_DEFAULT: bool = false;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +25,8 @@ pub(crate) struct AppSettings {
     pub(crate) allowed_ai_apps: Vec<String>,
     #[serde(default)]
     pub(crate) undo_claudes_mix_changes: bool,
+    #[serde(default)]
+    pub(crate) remember_my_preferences: bool,
     #[serde(default, deserialize_with = "saw_core::read_or_default")]
     pub(crate) click: ClickSound,
     #[serde(default, deserialize_with = "saw_core::read_or_default")]
@@ -43,6 +46,7 @@ impl Default for AppSettings {
             let_ai_apps_connect: AI_APPS_CONNECT_BY_DEFAULT,
             allowed_ai_apps: Vec::new(),
             undo_claudes_mix_changes: MIX_UNDO_BY_DEFAULT,
+            remember_my_preferences: REMEMBERING_BY_DEFAULT,
             click: ClickSound::AS_BUILT,
             theme: Theme::default(),
             last_layout: Layout::DEFAULT,
@@ -85,6 +89,7 @@ pub(crate) enum SettingChange {
     LetAiAppsConnect(bool),
     AllowedAiApps(Vec<String>),
     UndoClaudesMixChanges(bool),
+    RememberMyPreferences(bool),
     Click(ClickSound),
     Theme(Theme),
     LastLayout(Layout),
@@ -98,6 +103,7 @@ pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettin
         SettingChange::LetAiAppsConnect(on) => AppSettings { let_ai_apps_connect: on, ..settings },
         SettingChange::AllowedAiApps(apps) => AppSettings { allowed_ai_apps: apps, ..settings },
         SettingChange::UndoClaudesMixChanges(on) => AppSettings { undo_claudes_mix_changes: on, ..settings },
+        SettingChange::RememberMyPreferences(on) => AppSettings { remember_my_preferences: on, ..settings },
         SettingChange::Click(click) => AppSettings { click, ..settings },
         SettingChange::Theme(theme) => AppSettings { theme, ..settings },
         SettingChange::LastLayout(last_layout) => AppSettings { last_layout, ..settings },
@@ -146,6 +152,7 @@ mod tests {
                 let_ai_apps_connect: true,
                 allowed_ai_apps: Vec::new(),
                 undo_claudes_mix_changes: false,
+                remember_my_preferences: false,
                 click: ClickSound::AS_BUILT,
                 theme: Theme::System,
                 last_layout: Layout::DEFAULT,
@@ -176,6 +183,7 @@ mod tests {
         assert_eq!(changed(start.clone(), SettingChange::LetAiAppsConnect(true)), AppSettings { let_ai_apps_connect: true, ..start.clone() });
         assert_eq!(changed(start.clone(), SettingChange::AllowedAiApps(Vec::new())), AppSettings { allowed_ai_apps: Vec::new(), ..start.clone() });
         assert_eq!(changed(start.clone(), SettingChange::UndoClaudesMixChanges(true)), AppSettings { undo_claudes_mix_changes: true, ..start.clone() });
+        assert_eq!(changed(start.clone(), SettingChange::RememberMyPreferences(true)), AppSettings { remember_my_preferences: true, ..start.clone() });
         let quieter = ClickSound::new(40, -3, 60).unwrap();
         assert_eq!(changed(start.clone(), SettingChange::Click(quieter)), AppSettings { click: quieter, ..start.clone() });
         assert_eq!(changed(start.clone(), SettingChange::Theme(Theme::Dark)), AppSettings { theme: Theme::Dark, ..start.clone() });
@@ -255,6 +263,17 @@ mod tests {
         let unreadable = settings_from(r#"{"undoClaudesMixChanges": true, "arrangement": "sideways"}"#);
         assert_eq!(unreadable.arrangement, Arrangement::Write);
         assert!(unreadable.undo_claudes_mix_changes, "the other settings are kept");
+    }
+
+    #[test]
+    fn remembering_preferences_is_off_until_the_user_turns_it_on_and_is_kept() {
+        let file = settings_file_in(&scratch("remembering"));
+        assert!(!AppSettings::default().remember_my_preferences);
+        assert!(!settings_from(r#"{"undoClaudesMixChanges": true}"#).remember_my_preferences, "a file from before the switch");
+
+        change_settings_in(&file, SettingChange::RememberMyPreferences(true)).unwrap();
+
+        assert!(settings_in(&file).remember_my_preferences);
     }
 
     #[test]

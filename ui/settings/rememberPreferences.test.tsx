@@ -1,0 +1,151 @@
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it } from "vitest";
+
+import App from "../App";
+import { createFakeBridge } from "../testing/fakeBridge";
+import { renderLoaded } from "../testing/renderLoaded";
+import { createScriptedProvider } from "../testing/scriptedProvider";
+
+afterEach(cleanup);
+
+type Fake = ReturnType<typeof createFakeBridge>;
+
+const SWUNG = { text: "Likes swung drums", added: "2026-12-14" };
+const D_MINOR = { text: "Writes in D minor", added: "2026-12-15" };
+
+async function openClaudePane(setUp: (bridge: Fake) => void = () => {}) {
+  const bridge = createFakeBridge();
+  setUp(bridge);
+  await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+  act(() => bridge.chooseSettingsFromMenu());
+  const window = await screen.findByRole("dialog", { name: "Settings" });
+  const user = userEvent.setup();
+  await user.click(within(window).getByRole("tab", { name: "Claude" }));
+  const list = await within(window).findByRole("region", { name: "What Claude remembers" });
+  return { bridge, window, list, user };
+}
+
+const shownFacts = (list: HTMLElement) => within(list).queryAllByRole("listitem").map((item) => item.textContent);
+
+describe("Claude: Remember My Preferences", () => {
+  it("is off until the user turns it on, and turning it on is kept", async () => {
+    const { bridge, window, user } = await openClaudePane();
+    const box = await within(window).findByRole<HTMLInputElement>("checkbox", { name: "Remember My Preferences" });
+    expect(box.checked).toBe(false);
+
+    await user.click(box);
+
+    expect(bridge.remembering).toBe(true);
+    await waitFor(() => expect(box.checked).toBe(true));
+  });
+
+  it("lists every fact with the date it was added", async () => {
+    const { list } = await openClaudePane((fake) => {
+      fake.remembering = true;
+      fake.preferencesKept = [SWUNG, D_MINOR];
+    });
+
+    await waitFor(() => expect(shownFacts(list)).toEqual(["Likes swung drums Added 2026-12-14EditDelete", "Writes in D minor Added 2026-12-15EditDelete"]));
+    expect(within(list).queryByText(/Remembering is off/)).toBeNull();
+  });
+
+  it("with the switch off keeps the facts and says so, with Delete All", async () => {
+    const { list } = await openClaudePane((fake) => {
+      fake.preferencesKept = [SWUNG];
+    });
+
+    expect(await within(list).findByText("Remembering is off: Claude is sent none of these. They are kept until you delete them.")).toBeTruthy();
+    expect(within(list).getByRole("button", { name: "Delete All" })).toBeTruthy();
+  });
+
+  it("turning the switch off leaves the facts as they are", async () => {
+    const { bridge, window, list, user } = await openClaudePane((fake) => {
+      fake.remembering = true;
+      fake.preferencesKept = [SWUNG];
+    });
+
+    await user.click(await within(window).findByRole("checkbox", { name: "Remember My Preferences" }));
+
+    expect(await within(list).findByText(/Remembering is off/)).toBeTruthy();
+    expect(bridge.preferencesKept).toEqual([SWUNG]);
+    expect(bridge.preferenceChanges).toEqual([]);
+  });
+
+  it("edits a fact in place", async () => {
+    const { bridge, list, user } = await openClaudePane((fake) => {
+      fake.remembering = true;
+      fake.preferencesKept = [SWUNG, D_MINOR];
+    });
+
+    await user.click(await within(list).findByRole("button", { name: "Edit Likes swung drums" }));
+    const box = within(list).getByRole("textbox", { name: "Preference" });
+    await user.clear(box);
+    await user.type(box, "Likes straight drums{Enter}");
+
+    expect(bridge.preferenceChanges).toEqual([{ action: "edit", at: 0, text: "Likes straight drums" }]);
+    await waitFor(() => expect(shownFacts(list)[0]).toBe("Likes straight drums Added 2026-12-14EditDelete"));
+  });
+
+  it("leaves a fact as it was when its edit is cancelled", async () => {
+    const { bridge, list, user } = await openClaudePane((fake) => {
+      fake.preferencesKept = [SWUNG];
+    });
+
+    await user.click(await within(list).findByRole("button", { name: "Edit Likes swung drums" }));
+    await user.type(within(list).getByRole("textbox", { name: "Preference" }), " a lot");
+    await user.click(within(list).getByRole("button", { name: "Cancel" }));
+
+    expect(bridge.preferenceChanges).toEqual([]);
+    expect(shownFacts(list)).toEqual(["Likes swung drums Added 2026-12-14EditDelete"]);
+  });
+
+  it("deletes one fact", async () => {
+    const { bridge, list, user } = await openClaudePane((fake) => {
+      fake.preferencesKept = [SWUNG, D_MINOR];
+    });
+
+    await user.click(await within(list).findByRole("button", { name: "Delete Likes swung drums" }));
+
+    expect(bridge.preferenceChanges).toEqual([{ action: "delete", at: 0 }]);
+    await waitFor(() => expect(shownFacts(list)).toEqual(["Writes in D minor Added 2026-12-15EditDelete"]));
+  });
+
+  it("deletes them all once the user says yes, and not before", async () => {
+    const { bridge, list, user } = await openClaudePane((fake) => {
+      fake.preferencesKept = [SWUNG, D_MINOR];
+    });
+
+    await user.click(await within(list).findByRole("button", { name: "Delete All" }));
+    const asking = within(list).getByRole("group", { name: "Delete all preferences" });
+    expect(asking.textContent).toContain("Delete all 2 preferences Claude remembers? This cannot be undone.");
+    await user.click(within(asking).getByRole("button", { name: "Cancel" }));
+    expect(bridge.preferenceChanges).toEqual([]);
+
+    await user.click(within(list).getByRole("button", { name: "Delete All" }));
+    await user.click(within(within(list).getByRole("group", { name: "Delete all preferences" })).getByRole("button", { name: "Delete All" }));
+
+    expect(bridge.preferenceChanges).toEqual([{ action: "deleteAll" }]);
+    expect(await within(list).findByText("Nothing yet.")).toBeTruthy();
+    expect(within(list).queryByRole("button", { name: "Delete All" })).toBeNull();
+  });
+
+  it("says in words when the file cannot be read, and offers no changes", async () => {
+    const why = "SAW cannot read the preferences Claude remembers, in /config/preferences.json: it is not a preferences file SAW can read. The file is left as it is.";
+    const { list } = await openClaudePane((fake) => {
+      fake.preferencesRefused = why;
+    });
+
+    expect((await within(list).findByRole("alert")).textContent).toBe(why);
+    expect(within(list).queryByRole("button", { name: "Delete All" })).toBeNull();
+  });
+
+  it("says how many of the oldest are not sent when the list is longer than Claude is given", async () => {
+    const { list } = await openClaudePane((fake) => {
+      fake.remembering = true;
+      fake.preferencesKept = Array.from({ length: 12 }, (_, at) => ({ text: `${at} ${"x".repeat(190)}`, added: "2026-12-15" }));
+    });
+
+    expect(await within(list).findByText("The 2 oldest are not sent: Claude is sent the newest that fit.")).toBeTruthy();
+  });
+});

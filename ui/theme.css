@@ -2981,3 +2981,29 @@ button.chat-picture {
   flex: 1;
   min-width: 0;
 }
+
+.preferences h3 {
+  margin: 12px 0 4px;
+  font-size: 1em;
+}
+
+.preferences-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+.preferences-list li,
+.preferences-edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+  padding: 4px 0;
+}
+
+.preferences-list li > span:first-child,
+.preferences-edit input {
+  flex: 1;
+  min-width: 0;
+}

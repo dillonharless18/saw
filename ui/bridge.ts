@@ -66,6 +66,17 @@ export type LeftAsItIs = null;
 
 export type Unsubscribe = () => void;
 
+export interface Preference {
+  text: string;
+  added: string;
+}
+
+export type PreferenceChange =
+  | { action: "add"; text: string; added: string }
+  | { action: "edit"; at: number; text: string }
+  | { action: "delete"; at: number }
+  | { action: "deleteAll" };
+
 export type RecordInput = "keys" | "voice";
 
 export type RecordAnswer = "recording" | "noMicrophone";
@@ -796,6 +807,10 @@ export interface Bridge {
   onAskingBeforeDiscarding(callback: (asking: boolean) => void): Unsubscribe;
   undoingClaudesMixChanges(): Promise<boolean>;
   setUndoingClaudesMixChanges(undoable: boolean): Promise<void>;
+  rememberingPreferences(): Promise<boolean>;
+  setRememberingPreferences(on: boolean): Promise<void>;
+  preferences(): Promise<Preference[]>;
+  changePreferences(change: PreferenceChange): Promise<Preference[]>;
   clickSound(): Promise<ClickSound>;
   setClickSound(sound: ClickSound): Promise<void>;
   tryTheClick(): Promise<void>;
@@ -1038,6 +1053,10 @@ export const tauriBridge: Bridge = {
   onAskingBeforeDiscarding: (callback) => subscribe<boolean>("asking-before-discarding", callback),
   undoingClaudesMixChanges: () => invoke<boolean>("undoing_claudes_mix_changes"),
   setUndoingClaudesMixChanges: (undoable) => invoke<void>("set_undoing_claudes_mix_changes", { undoable }),
+  rememberingPreferences: () => invoke<boolean>("remembering_preferences"),
+  setRememberingPreferences: (on) => invoke<void>("set_remembering_preferences", { on }),
+  preferences: () => invoke<Preference[]>("preferences"),
+  changePreferences: (change) => invoke<Preference[]>("change_preferences", { change }),
   clickSound: () => invoke<ClickSound>("click_sound"),
   setClickSound: (sound) => invoke<void>("set_click_sound", { sound }),
   tryTheClick: () => invoke<void>("try_the_click"),

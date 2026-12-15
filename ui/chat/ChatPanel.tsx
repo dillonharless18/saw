@@ -26,7 +26,8 @@ import { wordsOf, wordsSummary } from "../model/lyrics";
 import type { Checked } from "../model/toolRequests";
 import { ask, createInbox, userMessageOf, whenStopped, type ChatEvent, type Inbox } from "../model/chat";
 import type { ModelMessage, ModelProvider, Picture, UserMessage } from "../model/provider";
-import { claudeTools } from "../model/tools";
+import { factsSent } from "../model/preferences";
+import { claudeTools, rememberTool } from "../model/tools";
 import {
   acceptedCardOf,
   BROUGHT_BACK,
@@ -83,7 +84,9 @@ import { questionContext } from "./questionContext";
 import { CARRY_ON, failureSaid, outcomeSaid, type Said } from "./replyOutcome";
 import { withSteps } from "./stepList";
 import { useSavedConversation, type ConversationSaved } from "./savedConversation";
-import { SYSTEM_PROMPT, withContext } from "./systemPrompt";
+import { SYSTEM_PROMPT, withContext, withPreferences } from "./systemPrompt";
+import { MemoryCardsView, type MemoryAnswers } from "./MemoryCardView";
+import { useMemoryCards } from "./useMemoryCards";
 import { useApiKey } from "./useApiKey";
 import { NO_PICTURES, roomFor, withoutPicture } from "./pictures";
 
@@ -213,6 +216,7 @@ export function ChatPanel({
   const [offered, setOffered] = useState<Offered | null>(null);
   const dictation = useDictation({ bridge, draft, setDraft, inputRef });
   const questionCards = useQuestionCards();
+  const memoryCards = useMemoryCards(bridge);
   const modelHistory = useRef<ModelMessage[]>([]);
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
@@ -245,6 +249,7 @@ export function ChatPanel({
     appliedThisAnswer.current = [];
     lyricsThisAnswer.current = [];
     lookedThisAnswer.current = [];
+    rememberedThisAnswer.current = [];
     questionCards.leave([]);
     setConfirmingClear(false);
     setQuoted(NOTHING_QUOTED);
@@ -267,6 +272,7 @@ export function ChatPanel({
   const appliedThisAnswer = useRef<SettingsChange[]>([]);
   const lyricsThisAnswer = useRef<number[]>([]);
   const lookedThisAnswer = useRef<Picture[]>([]);
+  const rememberedThisAnswer = useRef<number[]>([]);
   const lyricsCards = useLyricsCards(lyrics, changeLyrics, bridge);
   const carded = useRef(new Set<number>());
   const selectedAsked = useRef<Selected>(NOTHING_SELECTED);
@@ -318,6 +324,17 @@ export function ChatPanel({
       },
     });
   }, [bridge, scales, sounds, lyricsCards.addCard, lyricsCards.cards, lyricsCards.makeCurrent, questionCards.ask, readPicture]);
+  const remember = useMemo(
+    () => rememberTool((fact) => (rememberedThisAnswer.current = [...rememberedThisAnswer.current, memoryCards.propose(fact)])),
+    [memoryCards.propose],
+  );
+
+  async function setupFor(provider: ModelProvider) {
+    const remembering = await bridge.rememberingPreferences().catch(() => false);
+    if (!remembering) return { provider, tools, system: SYSTEM_PROMPT };
+    const kept = await bridge.preferences().catch(() => []);
+    return { provider, tools: [...tools, remember], system: withPreferences(SYSTEM_PROMPT, factsSent(kept)) };
+  }
 
   const answering = pending !== null;
   const reportBusy = useRef(onBusy);
@@ -355,12 +372,14 @@ export function ChatPanel({
       lyrics: lyricsThisAnswer.current,
       questions: questionCards.unclaimed(),
       lookedAt: lookedThisAnswer.current,
+      remembered: rememberedThisAnswer.current,
     };
     const { cards, left } = claimCards(from, unclaimed, carded.current);
     writtenThisAnswer.current = left.written;
     appliedThisAnswer.current = left.applied;
     lyricsThisAnswer.current = left.lyrics;
     lookedThisAnswer.current = left.lookedAt;
+    rememberedThisAnswer.current = left.remembered;
     questionCards.leave(left.questions);
     if (cards.proposal) carded.current.add(cards.proposal.id);
     setEntries((all) => [...all, { id, from, text, ...cards, offersCarryOn, steps, parts, pictures }]);
@@ -488,6 +507,7 @@ export function ChatPanel({
     appliedThisAnswer.current = [];
     lyricsThisAnswer.current = [];
     lookedThisAnswer.current = [];
+    rememberedThisAnswer.current = [];
     questionCards.leave([]);
     selectedAsked.current = selected;
     if (!alreadyShown) showAsked(question, pictures);
@@ -497,7 +517,7 @@ export function ChatPanel({
       await Promise.race([whenLoaded(), whenStopped(signal)]);
       const told = await bridge.chatContext(selectedAsked.current, showing);
       const context = questionContext({ told, grid: gridLabel(grid), inView, earlierOnScreen: earlierOnScreenNow.current, lyrics: lyricsCards.cards() });
-      const setup = { provider, tools, system: SYSTEM_PROMPT };
+      const setup = await setupFor(provider);
       const result = await ask(setup, modelHistory.current, { text: withContext(context, forModel(question)), pictures }, onEvent, signal, inbox);
       modelHistory.current = result.history;
       unread = result.unread;
@@ -546,6 +566,9 @@ export function ChatPanel({
   const acceptedCard = (id: number) => acceptedCardOf(id, accepted, doneSteps, redoStep);
   const closedCard = (id: number) => closedCardOf(id, keptFromEarlier);
 
+  const memoryAnswers: MemoryAnswers = { onAccept: memoryCards.accept, onReject: memoryCards.reject };
+  const memoryCardsOf = (ids: readonly number[] | undefined) => <MemoryCardsView ids={ids} cards={memoryCards.cards} answers={memoryAnswers} />;
+
   const settingsCard = (changes: readonly SettingsChange[]) => (
     <SettingsCard
       steps={changes.map(({ step, changes: lines }) => ({
@@ -592,6 +615,7 @@ export function ChatPanel({
             onBringBack={bringBack}
             answers={answers}
             settingsCard={settingsCard}
+            memoryCards={memoryCardsOf}
             lyrics={lyrics}
             lyricsEditing={lyricsEditing}
             onCarryOn={!answering && entry === entries.at(-1) ? carryOn : null}
@@ -608,6 +632,7 @@ export function ChatPanel({
             {settingsCard(appliedThisAnswer.current)}
             <LyricsCards ids={lyricsThisAnswer.current} lyrics={lyrics} />
             <QuestionCards cards={questionCards.asked} onAnswer={questionCards.answer} />
+            {memoryCardsOf(rememberedThisAnswer.current)}
             <StepList steps={pending.steps} />
           </LiveReply>
         )}

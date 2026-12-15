@@ -4,6 +4,7 @@ import type { Bridge } from "../bridge";
 import { AiAppsPane, type ConnectBridge } from "../connect/AiAppsPane";
 import { AppearancePane, type AppearanceBridge } from "./AppearancePane";
 import { BeatboxPane, type BeatboxBridge } from "./beatbox/BeatboxPane";
+import { ClaudePane, type ClaudeBridge } from "./ClaudePane";
 import { FIRST_PANE, paneAfterKey, SETTINGS_PANES, SETTINGS_TITLE, TEACHING_PANE, type SettingsPane } from "./settingsPanes";
 import { SoundPane, type SoundBridge } from "./SoundPane";
 import { SwitchRow } from "./SwitchRow";
@@ -13,10 +14,8 @@ export type SettingsBridge = ConnectBridge &
   SoundBridge &
   AppearanceBridge &
   BeatboxBridge &
-  Pick<
-    Bridge,
-    "askingBeforeDiscarding" | "setAskingBeforeDiscarding" | "onAskingBeforeDiscarding" | "undoingClaudesMixChanges" | "setUndoingClaudesMixChanges"
-  >;
+  ClaudeBridge &
+  Pick<Bridge, "askingBeforeDiscarding" | "setAskingBeforeDiscarding" | "onAskingBeforeDiscarding">;
 
 export interface SettingsWindowProps {
   bridge: SettingsBridge;
@@ -91,10 +90,6 @@ function Pane({ pane, bridge, onTake }: { pane: SettingsPane; bridge: SettingsBr
     }),
     [bridge],
   );
-  const mixUndo = useMemo<KeptSwitch>(
-    () => ({ read: () => bridge.undoingClaudesMixChanges(), write: (on) => bridge.setUndoingClaudesMixChanges(on) }),
-    [bridge],
-  );
   const panes: Record<SettingsPane, () => ReactNode> = {
     General: () => (
       <SwitchRow kept={asking} label="Ask Before Discarding a Proposal">
@@ -104,11 +99,7 @@ function Pane({ pane, bridge, onTake }: { pane: SettingsPane; bridge: SettingsBr
     Sound: () => <SoundPane bridge={bridge} />,
     Appearance: () => <AppearancePane bridge={bridge} />,
     Beatbox: () => <BeatboxPane bridge={bridge} onTake={onTake} />,
-    Claude: () => (
-      <SwitchRow kept={mixUndo} label="Undo Claude's Mix Changes">
-        Command-Z takes back each mute, solo and volume change Claude makes. Off, Claude says what it set instead.
-      </SwitchRow>
-    ),
+    Claude: () => <ClaudePane bridge={bridge} />,
     "AI Apps": () => <AiAppsPane bridge={bridge} />,
   };
   return panes[pane]();

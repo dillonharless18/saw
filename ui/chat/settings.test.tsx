@@ -370,6 +370,22 @@ describe("what Claude can do to the project", () => {
     expect(offered.grammarCharacters).toBeLessThanOrEqual(MOST_STRICT_GRAMMAR_CHARACTERS);
   });
 
+  it("is offered remember, while the user lets Claude remember, with the tools still within what Anthropic's API will compile", async () => {
+    const bridge = createFakeBridge(project);
+    bridge.remembering = true;
+    const { provider, user } = await renderApp(longerAndFaster, bridge);
+    await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
+
+    const offered = whatTheApiCounts(provider.requests[0].tools);
+
+    expect(provider.requests[0].tools.map((tool) => tool.name)).toEqual([...TOOLS_OFFERED_IN_ORDER, "remember"]);
+    expect(offered.strictTools.length).toBeLessThanOrEqual(20);
+    expect(offered.strictTools).not.toContain("remember");
+    expect(offered.optional).toEqual([]);
+    expect(offered.ofMoreThanOneType).toBeLessThanOrEqual(16);
+    expect(offered.grammarCharacters).toBeLessThanOrEqual(3_000);
+  });
+
   it("is offered change_track with one more field for the glide time, amount, of one type and in use by set_glide alone", async () => {
     const { provider, user } = await renderApp();
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");

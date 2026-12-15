@@ -12,6 +12,7 @@ import SOUND_SETTING_WORDS from "../../crates/saw-core/src/sound_setting_words.j
 import type { Tool } from "./chat";
 import type { Picture } from "./provider";
 import { lyricsListed, lyricsMadeCurrent, lyricsVersionRead } from "./lyrics";
+import { factAsked, MOST_FACT_CHARACTERS } from "./preferences";
 import { FEWEST_CHOICES, MOST_CHOICES, MOST_QUESTIONS, questionsAsked, type Question } from "./questions";
 import {
   askedOf,
@@ -1490,6 +1491,39 @@ export function lookAtWindowTool(lookAtWindow: () => Promise<Picture>): Tool {
   };
 }
 
+export const REMEMBER_SHOWN =
+  "Shown to the user as a card to accept or reject. It is kept only if they accept it; what is kept comes in the " +
+  "<preferences> block from their next message on. Don't repeat the fact in your reply.";
+
+export function rememberTool(onRemember: (fact: string) => void): Tool {
+  return {
+    spec: {
+      name: "remember",
+      strict: false,
+      description:
+        "Propose one fact about the user's preferences for SAW to remember across projects, as a card in the chat " +
+        "they accept or reject: nothing is kept without their yes. Use it when they ask you to remember something, or " +
+        "when you notice a lasting preference of theirs (a sound, a style, a way of working), never for a one-off " +
+        "request or something about this project alone. It changes nothing in the project.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          fact: {
+            type: "string",
+            description: `The preference as one short fact in the user's terms, ${MOST_FACT_CHARACTERS} characters at most, for example "Likes swung drums".`,
+          },
+        },
+        required: ["fact"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      onRemember(requested(factAsked(input)));
+      return REMEMBER_SHOWN;
+    },
+  };
+}
+
 export interface ToolWiring {
   bridge: Pick<
     Bridge,
@@ -1530,7 +1564,7 @@ export interface ToolWiring {
   lookAtWindow: () => Promise<Picture>;
 }
 
-export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "look_at_window";
+export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "look_at_window" | "remember";
 
 export function claudeTools({
   bridge,

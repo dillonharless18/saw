@@ -1,4 +1,6 @@
 import type {
+  Preference,
+  PreferenceChange,
   AiAppsView,
   PointAsked,
   CurvePoint,
@@ -1412,6 +1414,26 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.settingMixUndoCalls.push(undoable);
       fake.mixUndo = undoable;
     },
+    remembering: false,
+    async rememberingPreferences(): Promise<boolean> {
+      return fake.remembering;
+    },
+    async setRememberingPreferences(on: boolean): Promise<void> {
+      fake.remembering = on;
+    },
+    preferencesKept: [] as Preference[],
+    preferencesRefused: null as string | null,
+    async preferences(): Promise<Preference[]> {
+      if (fake.preferencesRefused !== null) throw fake.preferencesRefused;
+      return [...fake.preferencesKept];
+    },
+    preferenceChanges: [] as PreferenceChange[],
+    async changePreferences(change: PreferenceChange): Promise<Preference[]> {
+      if (fake.preferencesRefused !== null) throw fake.preferencesRefused;
+      fake.preferenceChanges.push(change);
+      fake.preferencesKept = preferencesChanged(fake.preferencesKept, change);
+      return [...fake.preferencesKept];
+    },
     click: CLICK_AS_BUILT,
     clickRefused: null as string | null,
     async clickSound(): Promise<ClickSound> {
@@ -2312,4 +2334,11 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     reportTransport({ playing: false, recording: false, countInBeat: null });
   }
   return fake;
+}
+
+function preferencesChanged(kept: readonly Preference[], change: PreferenceChange): Preference[] {
+  if (change.action === "add") return [...kept, { text: change.text.trim(), added: change.added }];
+  if (change.action === "edit") return kept.map((each, at) => (at === change.at ? { ...each, text: change.text.trim() } : each));
+  if (change.action === "delete") return kept.filter((_, at) => at !== change.at);
+  return [];
 }

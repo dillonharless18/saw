@@ -1,6 +1,6 @@
 import type { Bridge, ProjectView } from "./bridge";
 import { clickAfter, type ClickAsked } from "./settings/click";
-import { paneWidthsAfter } from "./paneWidths";
+import { paneWidthsAfter } from "./paneSizes";
 import { trackHeadsAfter } from "./trackHeads";
 import type { LayoutAsked, ViewPlan } from "./viewChange";
 

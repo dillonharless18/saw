@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent } from "react";
 
-import { DEFAULT_PANE_SIZES, PANE_LIMITS, PANE_NAMES, axisOf, edgeOf, sizeAfterDrag, sizeAfterKey, type Axis, type Pane } from "./paneWidths";
+import { DEFAULT_PANE_SIZES, PANE_LIMITS, PANE_NAMES, axisOf, edgeOf, sizeAfterDrag, sizeAfterKey, type Axis, type Pane } from "./paneSizes";
 
 export interface PaneDividerProps {
   pane: Pane;
@@ -17,24 +17,27 @@ interface Drag {
 
 const MAIN_BUTTON = 0;
 
-const paneBeside = (pane: Pane, divider: Element) => (edgeOf(pane) === "left" ? divider.nextElementSibling : divider.previousElementSibling);
+const paneBeside = (pane: Pane, divider: Element) => (edgeOf(pane).paneComesFirst ? divider.previousElementSibling : divider.nextElementSibling);
 
 interface Along {
   dimension: "width" | "height";
   pointer: "clientX" | "clientY";
   orientation: "vertical" | "horizontal";
   resizing: string;
+  startsFrom: "drawn" | "kept";
 }
 
 const ALONG: Record<Axis, Along> = {
-  across: { dimension: "width", pointer: "clientX", orientation: "vertical", resizing: "resizing-a-pane" },
-  down: { dimension: "height", pointer: "clientY", orientation: "horizontal", resizing: "resizing-a-pane-down" },
+  across: { dimension: "width", pointer: "clientX", orientation: "vertical", resizing: "resizing-a-pane", startsFrom: "drawn" },
+  down: { dimension: "height", pointer: "clientY", orientation: "horizontal", resizing: "resizing-a-pane-down", startsFrom: "kept" },
 };
 
 const pointerAlong = (pane: Pane, event: { clientX: number; clientY: number }) => event[ALONG[axisOf(pane)].pointer];
 
-function sizeAsDrawn(pane: Pane, divider: Element, kept: number): number {
-  const drawn = paneBeside(pane, divider)?.getBoundingClientRect()[ALONG[axisOf(pane)].dimension] ?? 0;
+function sizeToStartFrom(pane: Pane, divider: Element, kept: number): number {
+  const along = ALONG[axisOf(pane)];
+  if (along.startsFrom === "kept") return kept;
+  const drawn = paneBeside(pane, divider)?.getBoundingClientRect()[along.dimension] ?? 0;
   return drawn > 0 ? Math.min(kept, Math.round(drawn)) : kept;
 }
 
@@ -58,7 +61,7 @@ export function PaneDivider({ pane, size, onDragging, onResize }: PaneDividerPro
   const startDrag = (event: MouseEvent) => {
     if (event.button !== MAIN_BUTTON) return;
     event.preventDefault();
-    const startSize = sizeAsDrawn(pane, event.currentTarget, size);
+    const startSize = sizeToStartFrom(pane, event.currentTarget, size);
     drag.current = { startAt: pointerAlong(pane, event), startSize, size: startSize };
     const move = (moved: globalThis.MouseEvent) => {
       if (drag.current === null) return;

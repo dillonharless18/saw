@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { Checklist } from "./model/checklist";
 import type { Picture } from "./model/provider";
 import type { ClickSound } from "./settings/click";
-import type { PaneWidths } from "./paneWidths";
+import type { PaneWidths } from "./paneSizes";
 import type { TrackHeadPart, TrackHeads } from "./trackHeads";
 import type { TrackColour } from "./trackColours";
 import type { TrackMenuChoice, TrackMenuLook } from "./trackMenuBar";

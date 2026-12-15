@@ -95,7 +95,7 @@ impl PaneWidths {
 pub const SONG_MAP_HEIGHTS: RangeInclusive<u16> = 56..=360;
 pub const SONG_MAP_HEIGHT_AS_BUILT: u16 = 132;
 
-const fn song_map_height_as_built() -> u16 {
+pub(crate) const fn song_map_height_as_built() -> u16 {
     SONG_MAP_HEIGHT_AS_BUILT
 }
 

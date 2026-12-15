@@ -358,7 +358,7 @@ export function PianoRoll({
   }
 
   return (
-    <div ref={wheelArea} style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" }}>
+    <div ref={wheelArea} style={{ flex: 1, minWidth: 0, minHeight: "var(--editor-least, 0)", display: "flex", flexDirection: "column" }}>
       <Ruler
         viewport={vp}
         gutter={gutter}

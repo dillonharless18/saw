@@ -32,7 +32,7 @@ import { SOUNDS } from "./fakeBridge";
 import { CLICK_RANGES } from "../settings/click";
 import { isTheme } from "../settings/theme";
 import { isToolbarItem, TOOLBAR_ITEMS, type ToolbarHidden } from "../toolbar/toolbarItems";
-import { PANE_LIMITS, type Pane } from "../paneWidths";
+import { PANE_LIMITS, type Pane } from "../paneSizes";
 
 type Fields = Readonly<Record<string, unknown>>;
 

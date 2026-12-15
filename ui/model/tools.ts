@@ -6,7 +6,7 @@ import { MOST_SENT } from "../reverbSend";
 import { NO_VIEW_CHANGE, REPLACE, SELECT_HOWS, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import { CLICK_PITCHES, CLICK_RANGES } from "../settings/click";
-import { DEFAULT_PANE_WIDTHS, PANE_LIMITS, SONG_MAP_HEIGHT_AS_BUILT } from "../paneWidths";
+import { DEFAULT_PANE_WIDTHS, PANE_LIMITS, SONG_MAP_HEIGHT_AS_BUILT } from "../paneSizes";
 import { THEMES } from "../settings/theme";
 import { TOOLBAR_ITEMS } from "../toolbar/toolbarItems";
 import SOUND_SETTING_WORDS from "../../crates/saw-core/src/sound_setting_words.json";

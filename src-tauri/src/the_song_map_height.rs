@@ -12,7 +12,7 @@ fn a_new_project() -> Session {
 }
 
 #[test]
-fn a_new_project_shows_the_song_map_at_its_height_as_built() {
+fn setting_the_height_as_built_on_a_new_project_leaves_it_unedited() {
     let (state, _processor) = app_state_on_an_engine(a_new_project(), SAMPLE_RATE);
 
     let view = page_json(song_map_height_set(&state, 132).unwrap());

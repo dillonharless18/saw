@@ -5,9 +5,7 @@ export interface PaneWidths {
 
 export type SidePane = keyof PaneWidths;
 
-export interface PaneSizes extends PaneWidths {
-  songMap: number;
-}
+export type PaneSizes = PaneWidths & { songMap: number };
 
 export type Pane = keyof PaneSizes;
 
@@ -30,26 +28,36 @@ export const DEFAULT_PANE_SIZES: PaneSizes = { ...DEFAULT_PANE_WIDTHS, songMap: 
 
 export const MIDDLE_LEAST_WIDTH = 360;
 
+export const EDITOR_LEAST_HEIGHT = 240;
+
 export const KEY_STEP_PX = 16;
 
 export const PANE_NAMES: Record<Pane, string> = { trackList: "track list", chat: "chat", songMap: "song map" };
 
-type Edge = "right" | "left" | "bottom";
+export type Axis = "across" | "down";
 
-const EDGE_OF: Record<Pane, Edge> = { trackList: "right", chat: "left", songMap: "bottom" };
+interface Edge {
+  axis: Axis;
+  grows: 1 | -1;
+  paneComesFirst: boolean;
+}
+
+const EDGE_OF: Record<Pane, Edge> = {
+  trackList: { axis: "across", grows: 1, paneComesFirst: true },
+  chat: { axis: "across", grows: -1, paneComesFirst: false },
+  songMap: { axis: "down", grows: 1, paneComesFirst: true },
+};
 
 export const edgeOf = (pane: Pane): Edge => EDGE_OF[pane];
 
-export type Axis = "across" | "down";
-
-export const axisOf = (pane: Pane): Axis => (edgeOf(pane) === "bottom" ? "down" : "across");
+export const axisOf = (pane: Pane): Axis => edgeOf(pane).axis;
 
 export const withinLimits = (pane: Pane, size: number): number => {
   const { least, most } = PANE_LIMITS[pane];
   return Math.min(most, Math.max(least, Math.round(size)));
 };
 
-const growing = (pane: Pane, moved: number) => (edgeOf(pane) === "left" ? -moved : moved);
+const growing = (pane: Pane, moved: number) => edgeOf(pane).grows * moved;
 
 export const sizeAfterDrag = (pane: Pane, startSize: number, moved: number): number => withinLimits(pane, startSize + growing(pane, moved));
 

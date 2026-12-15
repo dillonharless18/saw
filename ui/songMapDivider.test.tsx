@@ -72,6 +72,25 @@ describe("dragging the song map's bottom edge", () => {
     expect(heightShown()).toBe(192);
   });
 
+  it("drags from the height it keeps, not the shorter one a song with few rows draws, so a drag down never lowers it", async () => {
+    const app = await renderApp();
+    theSongMap().getBoundingClientRect = () => ({ ...new DOMRect(0, 0, 600, 60), toJSON: () => ({}) });
+
+    await drag(200, 220);
+
+    expect(app.bridge.songMapHeightCalls).toEqual([152]);
+  });
+
+  it("gives way before the editor's least height in a short window, the piano roll and Mix's strips each keeping it", async () => {
+    await renderApp();
+
+    expect((divider().closest(".workspace") as HTMLElement).style.getPropertyValue("--editor-least")).toBe("240px");
+    expect(declares(".song-map", "flex", "0 1 auto")).toBe(true);
+    expect(declares(".song-map", "min-height", "0")).toBe(true);
+    expect(declares(".mixer", "min-height", "var\\(--editor-least, 0\\)")).toBe(true);
+    expect(theSongMap().nextElementSibling?.nextElementSibling?.getAttribute("style")).toContain("min-height: var(--editor-least, 0)");
+  });
+
   it("stops at its least and most height however far the drag goes", async () => {
     const app = await renderApp();
 

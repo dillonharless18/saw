@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_PANE_WIDTHS, KEY_STEP_PX, axisOf, paneWidthsAfter, paneWidthsAskedInWords, sizeAfterDrag, sizeAfterKey, songMapHeightInWords, withPaneWidth } from "./paneWidths";
+import { DEFAULT_PANE_WIDTHS, KEY_STEP_PX, axisOf, paneWidthsAfter, paneWidthsAskedInWords, sizeAfterDrag, sizeAfterKey, songMapHeightInWords, withPaneWidth } from "./paneSizes";
 
 describe("a pane's width", () => {
   it("follows the drag: the track list widens to the right, the chat to the left", () => {

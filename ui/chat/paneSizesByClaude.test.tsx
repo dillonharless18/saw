@@ -27,7 +27,7 @@ async function renderApp(scripts: Script[]) {
   return { bridge, provider, user: userEvent.setup() };
 }
 
-const widthShown = (name: string) => Number(screen.getByRole("separator", { name }).getAttribute("aria-valuenow"));
+const sizeShown = (name: string) => Number(screen.getByRole("separator", { name }).getAttribute("aria-valuenow"));
 
 describe("the side panes' widths, by Claude", () => {
   it("widens the track list through set_view, leaving the chat as it is, and Claude is told what it set", async () => {
@@ -36,7 +36,7 @@ describe("the side panes' widths, by Claude", () => {
     await askClaude(user, "Make the track list wider.", "The track list is wider.");
 
     expect(bridge.paneWidthsCalls).toEqual([{ trackList: 380, chat: 340 }]);
-    await waitFor(() => expect(widthShown("Resize track list")).toBe(380));
+    await waitFor(() => expect(sizeShown("Resize track list")).toBe(380));
     expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("The track list is 380 pixels wide, kept with the project's layout and not an undo step");
   });
 
@@ -47,7 +47,7 @@ describe("the side panes' widths, by Claude", () => {
 
     expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("chat_width (the chat's width, a whole number of pixels from 280 to 600, or 0)");
     expect(bridge.paneWidthsCalls).toEqual([]);
-    expect(widthShown("Resize chat")).toBe(340);
+    expect(sizeShown("Resize chat")).toBe(340);
   });
 });
 
@@ -59,7 +59,7 @@ describe("the song map's height, by Claude", () => {
 
     expect(bridge.songMapHeightCalls).toEqual([240]);
     expect(bridge.paneWidthsCalls).toEqual([]);
-    await waitFor(() => expect(widthShown("Resize song map")).toBe(240));
+    await waitFor(() => expect(sizeShown("Resize song map")).toBe(240));
     expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("The song map is at most 240 pixels tall, kept with the project's layout and not an undo step");
   });
 
@@ -70,6 +70,6 @@ describe("the song map's height, by Claude", () => {
 
     expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("song_map_height (the song map's most height, a whole number of pixels from 56 to 360, or 0)");
     expect(bridge.songMapHeightCalls).toEqual([]);
-    expect(widthShown("Resize song map")).toBe(132);
+    expect(sizeShown("Resize song map")).toBe(132);
   });
 });

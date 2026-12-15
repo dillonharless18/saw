@@ -103,7 +103,7 @@ import { TRACK_HEADS_ALL_SHOWN, type TrackHeadPart, type TrackHeads } from "../t
 import type { TrackMenuChoice, TrackMenuLook } from "../trackMenuBar";
 import { TRACK_COLOURS } from "../trackColours";
 import { THEME_AS_BUILT, type Theme } from "../settings/theme";
-import { DEFAULT_PANE_WIDTHS, SONG_MAP_HEIGHT_AS_BUILT, withinLimits, type PaneWidths } from "../paneWidths";
+import { DEFAULT_PANE_WIDTHS, SONG_MAP_HEIGHT_AS_BUILT, withinLimits, type PaneWidths } from "../paneSizes";
 
 export const REST_VOLUME = 1;
 export const MASTER_AT_REST = 100;

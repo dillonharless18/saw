@@ -94,7 +94,7 @@ struct ProjectFile {
     track_heads: TrackHeadsFile,
     #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "at_their_defaults")]
     pane_widths: PaneWidthsFile,
-    #[serde(default = "song_map_height_as_built", deserialize_with = "crate::layout::song_map_height_or_as_built", skip_serializing_if = "is_as_built")]
+    #[serde(default = "crate::layout::song_map_height_as_built", deserialize_with = "crate::layout::song_map_height_or_as_built", skip_serializing_if = "is_as_built")]
     song_map_height: u16,
     #[serde(default, skip_serializing_if = "records_keys")]
     record_input: RecordInput,
@@ -394,10 +394,6 @@ impl Default for PaneWidthsFile {
 
 fn at_their_defaults(widths: &PaneWidthsFile) -> bool {
     PaneWidths::from(*widths) == PaneWidths::DEFAULT
-}
-
-const fn song_map_height_as_built() -> u16 {
-    SONG_MAP_HEIGHT_AS_BUILT
 }
 
 fn is_as_built(height: &u16) -> bool {

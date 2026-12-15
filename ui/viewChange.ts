@@ -8,7 +8,7 @@ import { clickAskedInWords, type ClickAsked } from "./settings/click";
 import { trackHeadsAskedInWords, type TrackHeadsAsked } from "./trackHeads";
 import { themeAskedInWords, type Theme } from "./settings/theme";
 import { toolbarHiddenInWords, type ToolbarHidden } from "./toolbar/toolbarItems";
-import { paneWidthsAskedInWords, songMapHeightInWords, type PaneWidthsAsked } from "./paneWidths";
+import { paneWidthsAskedInWords, songMapHeightInWords, type PaneWidthsAsked } from "./paneSizes";
 
 export type LayoutAction = "save" | "update" | "delete";
 

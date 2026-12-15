@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref, type RefObject } from "react";
 
 import type { ViewChange, ViewChanged } from "../viewChange";
 import {
@@ -9,7 +9,6 @@ import {
   type KindOfChangeView,
   type OutsideWork,
   type Lyrics,
-  type LyricsCard,
   type NotesForWords,
   type ProjectView,
   type ProposalView,
@@ -40,9 +39,7 @@ import {
   rowsSeen,
   standingOf,
   writtenButNotCarded,
-  type AcceptedCard,
   type AcceptedProposal,
-  type ClosedCard,
   type Entry,
   type ProposalLink,
   type RowsSeen,
@@ -69,6 +66,7 @@ import { EarlierConversation, type KeptFromEarlier } from "./EarlierConversation
 import { NOTHING_YET, pendingAfter, type Pending } from "./liveReply";
 import { nothing, ProposalCard, type ProposalAnswers } from "./ProposalCard";
 import { SettingsCard } from "./SettingsCard";
+import { CurrentEntry, StillOpen } from "./CurrentEntry";
 import { useDictation } from "./useDictation";
 import { useLyricsCards } from "./useLyricsCards";
 import { draftKey, draftPlaceholder, keepsEnterOutOfTheBox, type DraftKeyAction } from "./draftKeys";
@@ -126,60 +124,6 @@ export interface ChatPanelProps {
   recording: boolean;
   proposalInRoll: boolean;
   notesForWords: Checked<NotesForWords>;
-}
-
-interface CurrentEntryProps {
-  kinds: readonly KindOfChangeView[];
-  entry: Entry;
-  open: ProposalView | null;
-  acceptedCard(id: number): AcceptedCard | undefined;
-  closedCard(id: number): ClosedCard;
-  onBringBack(id: number): void;
-  answers: ProposalAnswers;
-  settingsCard(changes: readonly SettingsChange[]): ReactNode;
-  lyrics: readonly LyricsCard[];
-  lyricsEditing: LyricsEditing;
-  onCarryOn: (() => void) | null;
-  stillWriting: boolean;
-  inRoll: boolean;
-}
-
-function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBack, answers, settingsCard, lyrics, lyricsEditing, onCarryOn, stillWriting, inRoll }: CurrentEntryProps) {
-  const { proposal } = entry;
-  return (
-    <div data-entry className={`chat-entry from-${entry.from}`}>
-      {entry.text}
-      {proposal && (
-        <ProposalCard
-          kinds={kinds}
-          open={open?.id === proposal.id ? open : null}
-          accepted={acceptedCard(proposal.id)}
-          closed={closedCard(proposal.id)}
-          onBringBack={() => onBringBack(proposal.id)}
-          stillWriting={stillWriting}
-          inRoll={inRoll}
-          {...answers}
-        />
-      )}
-      {settingsCard(entry.settings ?? [])}
-      <LyricsCards ids={entry.lyrics} lyrics={lyrics} editing={lyricsEditing} />
-      <StepList steps={entry.steps} />
-      {entry.offersCarryOn && onCarryOn && (
-        <button type="button" className="primary" onClick={onCarryOn}>
-          Carry on
-        </button>
-      )}
-    </div>
-  );
-}
-
-function StillOpen({ kinds, proposal, answers, inRoll }: { kinds: readonly KindOfChangeView[]; proposal: ProposalView; answers: ProposalAnswers; inRoll: boolean }) {
-  return (
-    <div data-entry className="chat-entry from-notice">
-      This proposal is still open.
-      <ProposalCard kinds={kinds} open={proposal} accepted={undefined} inRoll={inRoll} {...answers} />
-    </div>
-  );
 }
 
 export function ChatPanel({

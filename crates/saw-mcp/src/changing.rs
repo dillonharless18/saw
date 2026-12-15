@@ -73,7 +73,7 @@ pub fn settings(session: &mut Session, asked: &Asked) -> Answered {
 }
 
 fn plugins_are_picked_in_saw() -> String {
-    let (last, others) = PLUGIN_OPERATIONS.split_last().expect("there are plugin operations");
+    let [others @ .., last] = PLUGIN_OPERATIONS;
     format!("INVALID_INPUT: change_track's {} and {last} are not offered to outside apps: the user picks a track's plugins in SAW.", others.join(", "))
 }
 

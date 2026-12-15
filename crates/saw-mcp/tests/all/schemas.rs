@@ -1,7 +1,7 @@
 use saw_core::tool_input::{PLUGIN_OPERATIONS, fields_of, operations_of};
 use serde_json::Value;
 
-const NOT_OFFERED_BUT_THE_PLUGIN_OPERATIONS: [(&str, &str); 6] = [
+const NOT_OFFERED_BESIDES_THE_PLUGIN_OPERATIONS: [(&str, &str); 6] = [
     ("change_clip", "import"),
     ("change_track", "plugin"),
     ("write_notes", "extend"),
@@ -30,7 +30,7 @@ fn schema_of(tool: &str) -> Value {
 }
 
 fn not_offered_to_outside_apps(core_tool: &str, name: &str) -> bool {
-    NOT_OFFERED_BUT_THE_PLUGIN_OPERATIONS.contains(&(core_tool, name)) || (core_tool == "change_track" && PLUGIN_OPERATIONS.contains(&name))
+    NOT_OFFERED_BESIDES_THE_PLUGIN_OPERATIONS.contains(&(core_tool, name)) || (core_tool == "change_track" && PLUGIN_OPERATIONS.contains(&name))
 }
 
 fn offered(core_tool: &str, listed: &[String]) -> Vec<String> {

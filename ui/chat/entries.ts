@@ -34,6 +34,7 @@ export interface Cards {
   settings?: SettingsChange[];
   lyrics?: number[];
   questions?: QuestionCard[];
+  lookedAt?: Picture[];
 }
 
 export interface Entry extends Cards {
@@ -52,19 +53,26 @@ export interface UnclaimedCards {
   applied: SettingsChange[];
   lyrics: number[];
   questions: QuestionCard[];
+  lookedAt: Picture[];
 }
 
-export const NOTHING_UNCLAIMED: UnclaimedCards = { written: null, applied: [], lyrics: [], questions: [] };
+export const NOTHING_UNCLAIMED: UnclaimedCards = { written: null, applied: [], lyrics: [], questions: [], lookedAt: [] };
 
 export function claimCards(
   from: Speaker,
   unclaimed: UnclaimedCards,
   carded: ReadonlySet<number>,
 ): { cards: Cards; left: UnclaimedCards } {
-  if (from === "user") return { cards: { proposal: undefined, settings: undefined, lyrics: undefined, questions: undefined }, left: unclaimed };
-  const { written, applied, lyrics, questions } = unclaimed;
+  if (from === "user") return { cards: { proposal: undefined, settings: undefined, lyrics: undefined, questions: undefined, lookedAt: undefined }, left: unclaimed };
+  const { written, applied, lyrics, questions, lookedAt } = unclaimed;
   return {
-    cards: { proposal: notYetCarded(written, carded), settings: unlessEmpty(applied), lyrics: unlessEmpty(lyrics), questions: unlessEmpty(questions) },
+    cards: {
+      proposal: notYetCarded(written, carded),
+      settings: unlessEmpty(applied),
+      lyrics: unlessEmpty(lyrics),
+      questions: unlessEmpty(questions),
+      lookedAt: unlessEmpty(lookedAt),
+    },
     left: NOTHING_UNCLAIMED,
   };
 }

@@ -7,7 +7,7 @@ import { LyricsCards, type LyricsEditing } from "./LyricsCardView";
 import { ProposalCard, type ProposalAnswers } from "./ProposalCard";
 import { QuestionCards } from "./QuestionCardView";
 import { SaidText, SentParts } from "./QuoteParts";
-import { SentPictures } from "./PictureParts";
+import { LookedAtWindow, SentPictures } from "./PictureParts";
 
 interface CurrentEntryProps {
   kinds: readonly KindOfChangeView[];
@@ -46,6 +46,7 @@ export function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onB
       {settingsCard(entry.settings ?? [])}
       <LyricsCards ids={entry.lyrics} lyrics={lyrics} editing={lyricsEditing} />
       <QuestionCards cards={entry.questions} onAnswer={null} />
+      <LookedAtWindow pictures={entry.lookedAt} />
       <StepList steps={entry.steps} />
       {entry.offersCarryOn && onCarryOn && (
         <button type="button" className="primary" onClick={onCarryOn}>

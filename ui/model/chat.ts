@@ -2,9 +2,14 @@ import { messageOf } from "../errors";
 import { NO_PICTURES, type ModelEvent, type ModelMessage, type ModelProvider, type ModelRequest, type ModelTurn, type Picture, type ToolCall, type ToolResult, type ToolSpec, type UserMessage } from "./provider";
 import { cutOffNote, workDoneIn, type WorkDone } from "./workDone";
 
+export interface ToolReply {
+  text: string;
+  pictures: readonly Picture[];
+}
+
 export interface Tool {
   spec: ToolSpec;
-  run(input: unknown, signal?: AbortSignal): Promise<string>;
+  run(input: unknown, signal?: AbortSignal): Promise<string | ToolReply>;
 }
 
 export interface ChatSetup {
@@ -136,11 +141,16 @@ const refused = (call: ToolCall, words: string): ToolResult => ({ callId: call.i
 
 const notRun = (call: ToolCall): ToolResult => refused(call, NOT_RUN);
 
+function doneResult(call: ToolCall, reply: string | ToolReply): ToolResult {
+  if (typeof reply === "string") return { callId: call.id, content: reply, isError: false };
+  return { callId: call.id, content: reply.text, isError: false, pictures: reply.pictures };
+}
+
 async function runTool(tools: Tool[], call: ToolCall, signal?: AbortSignal): Promise<ToolResult> {
   const tool = tools.find((t) => t.spec.name === call.name);
   if (!tool) return refused(call, `Unknown tool: ${call.name}`);
   try {
-    return { callId: call.id, content: await tool.run(call.input, signal), isError: false };
+    return doneResult(call, await tool.run(call.input, signal));
   } catch (error) {
     return refused(call, messageOf(error));
   }

@@ -51,6 +51,22 @@ function EnlargedPicture({ picture, onClose }: { picture: Picture; onClose(): vo
   );
 }
 
+export function LookedAtWindow({ pictures }: { pictures: readonly Picture[] | undefined }) {
+  const [enlarged, setEnlarged] = useState<number | null>(null);
+  if (!pictures || pictures.length === 0) return null;
+  const shown = enlarged === null ? undefined : pictures[enlarged];
+  return (
+    <div className="chat-looked">
+      {pictures.map((picture, place) => (
+        <button key={pictureKey(picture, place)} type="button" className="chat-looked-line" onClick={() => setEnlarged(place)}>
+          Claude looked at the window
+        </button>
+      ))}
+      {shown && <EnlargedPicture picture={shown} onClose={() => setEnlarged(null)} />}
+    </div>
+  );
+}
+
 export function SentPictures({ pictures }: { pictures: readonly Picture[] | undefined }) {
   const [enlarged, setEnlarged] = useState<number | null>(null);
   if (!pictures || pictures.length === 0) return null;

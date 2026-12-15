@@ -79,6 +79,29 @@ describe("what the Claude adapter sends", () => {
     ]);
   });
 
+  it("sends a tool result's pictures as base64 images before its words", async () => {
+    const { provider, sent } = replaying(TEXT_REPLY);
+    const pictures = [{ mediaType: "image/jpeg" as const, data: "/9j/4AAQ" }];
+    await run(provider.streamTurn(request([{ role: "toolResults", results: [{ callId: "t1", content: "SAW's window.", isError: false, pictures }] }])));
+
+    expect(sent[0].body.messages).toEqual([
+      {
+        role: "user",
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: "t1",
+            is_error: false,
+            content: [
+              { type: "image", source: { type: "base64", media_type: "image/jpeg", data: "/9j/4AAQ" } },
+              { type: "text", text: "SAW's window." },
+            ],
+          },
+        ],
+      },
+    ]);
+  });
+
   it("asks the current model with adaptive thinking, streaming, strict tools and refusal fallbacks", async () => {
     const { provider, sent } = replaying(TEXT_REPLY);
     await run(provider.streamTurn(request(QUESTION)));

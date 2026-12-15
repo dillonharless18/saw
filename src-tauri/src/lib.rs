@@ -88,6 +88,7 @@ mod tools;
 mod view;
 mod waveforms;
 mod where_saved;
+mod window_picture;
 mod while_recording;
 
 
@@ -847,6 +848,7 @@ pub fn run() {
             tools::set_project,
             tools::read_region,
             plugin_controls::plugin_controls,
+            window_picture::look_at_window,
             tools::tool_request,
             tools::chat_context,
             editor_route::answer_editor,

@@ -363,7 +363,7 @@ describe("what Claude can do to the project", () => {
     const offered = whatTheApiCounts(provider.requests[0].tools);
 
     expect(provider.requests[0].tools.map((tool) => tool.name)).toContain("set_aside_proposals");
-    expect(provider.requests[0].tools).toHaveLength(17);
+    expect(provider.requests[0].tools).toHaveLength(18);
     expect(offered.strictTools.length).toBeLessThanOrEqual(MOST_STRICT_TOOLS);
     expect(offered.optional).toEqual([]);
     expect(offered.ofMoreThanOneType).toBeLessThanOrEqual(MOST_FIELDS_OF_MORE_THAN_ONE_TYPE);

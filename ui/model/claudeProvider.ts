@@ -32,16 +32,19 @@ export interface ClaudeProviderOptions {
 const contentAsItArrived = (turn: ModelTurn) =>
   (turn.raw as BetaMessage).content as Anthropic.Beta.BetaContentBlockParam[];
 
-const toolResultBlock = (result: ToolResult): Anthropic.Beta.BetaToolResultBlockParam => ({
-  type: "tool_result",
-  tool_use_id: result.callId,
-  content: result.content,
-  is_error: result.isError,
-});
-
 const imageBlock = (picture: Picture): Anthropic.Beta.BetaImageBlockParam => ({
   type: "image",
   source: { type: "base64", media_type: picture.mediaType, data: picture.data },
+});
+
+const toolResultContent = ({ content, pictures = [] }: ToolResult): Anthropic.Beta.BetaToolResultBlockParam["content"] =>
+  pictures.length === 0 ? content : [...pictures.map(imageBlock), { type: "text", text: content }];
+
+const toolResultBlock = (result: ToolResult): Anthropic.Beta.BetaToolResultBlockParam => ({
+  type: "tool_result",
+  tool_use_id: result.callId,
+  content: toolResultContent(result),
+  is_error: result.isError,
 });
 
 const userContent = ({ text, pictures = [] }: UserMessage): Anthropic.Beta.BetaMessageContentParam =>

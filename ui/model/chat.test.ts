@@ -42,6 +42,19 @@ describe("asking the model a question", () => {
     expect(result.history[0]).toEqual({ role: "user", text: "what plugin is this?", pictures });
   });
 
+  it("hands Claude the pictures a tool gives back, with the tool's words", async () => {
+    const provider = createScriptedProvider(asks(call("c1", {}, "look")), says("Balanced."));
+    const pictures = [{ mediaType: "image/png" as const, data: "iVBORw0KGgo=" }];
+    const look: Tool = {
+      spec: { name: "look", description: "Look", inputSchema: { type: "object" }, strict: false },
+      run: async () => ({ text: "The window.", pictures }),
+    };
+
+    await ask({ provider, tools: [look], system: SYSTEM }, [], "does it look balanced?", () => {});
+
+    expect(provider.requests[1].messages[2]).toEqual({ role: "toolResults", results: [{ callId: "c1", content: "The window.", isError: false, pictures }] });
+  });
+
   it("streams the reply and returns it with the grown conversation", async () => {
     const provider = createScriptedProvider(says("Two ", "notes."));
     const { events, onEvent } = collect();

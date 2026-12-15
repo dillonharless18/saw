@@ -19,6 +19,7 @@ export interface ToolResult {
   callId: string;
   content: string;
   isError: boolean;
+  pictures?: readonly Picture[];
 }
 
 export type StopReason = "end" | "tools" | "truncated" | "refused" | "other";

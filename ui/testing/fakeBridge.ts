@@ -2080,6 +2080,11 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.toolRequestCalls.push({ tool, fields, said });
       return fakeCoreRequest(tool as ToolName, fields, said);
     },
+    lookAtWindowCalls: 0,
+    async lookAtWindow(): Promise<Blob> {
+      fake.lookAtWindowCalls += 1;
+      return new Blob(["png"], { type: "image/png" });
+    },
     pluginControlsCalls: [] as { track: string; place: number; words: string }[],
     pluginControlsListed: "\"Fake EQ\", effect 1 on \"Bass\", has 1 control:\nGain: -24 to 24 dB, now 0\n" as string,
     async pluginControls(track: string, place: number, words: string): Promise<string> {

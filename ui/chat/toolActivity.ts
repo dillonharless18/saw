@@ -164,6 +164,7 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   propose_lyrics: () => step(SHOWING, "lyrics"),
   lyrics_list: byOperation(LYRICS_LIST_USES, THE_LYRICS_LIST),
   ask_user: (input) => step(ASKING, `you ${questionCount(input.questions)}`),
+  look_at_window: () => step(LOOKING, "at the window"),
 };
 
 export const isChatToolName = (name: string): name is ChatToolName => Object.hasOwn(ACTIVITY, name);

@@ -1733,6 +1733,7 @@ describe("every tool the model is offered", () => {
     lyricsKept: () => [],
     onMakeLyricsCurrent: () => {},
     askTheUser: async () => "",
+    lookAtWindow: async () => ({ mediaType: "image/png", data: "V0lORE9X" }),
   });
 
   it("ends with the tool for proposals set aside", () => {

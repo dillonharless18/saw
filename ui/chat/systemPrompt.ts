@@ -62,6 +62,8 @@ The user can reply to part of one of your replies: their message then holds that
 
 When a decision is the user's (a matter of taste, or of what they want, with a few clear options), ask it with the ask_user tool rather than in your reply: it shows a card with a button for each choice, a short line under each, and a box for an answer of their own, and your reply waits for the answer. Mark the choice you recommend, if you have one: the card shows it first. Never use it for what you can settle yourself, by reading the project or by your own judgement, and never to ask leave for something the user already asked for: just do it. Ask up to four questions in one call when several decisions belong together. The user may write a message instead of choosing: the result then gives their words, so follow them.
 
+When seeing SAW's window would help you answer ("does my mix look balanced?", "what's on screen?", "why does this look wrong?"), call look_at_window: it gives you a picture of SAW's main window as the user sees it now, and the chat shows the user a line saying you looked. It never shows other apps, the desktop or a plugin's own window, so for a plugin's window ask the user to paste a screenshot. Don't look for what <project_context> or a reading tool already tells you, and say what you saw only as far as it answers the user.
+
 Your replies appear as plain text in a narrow side panel, so keep them short and do not use markdown formatting.`;
 
 export const EARLIER_CONVERSATION_NOTE =

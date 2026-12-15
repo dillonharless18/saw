@@ -10,6 +10,7 @@ import { THEMES } from "../settings/theme";
 import { TOOLBAR_ITEMS } from "../toolbar/toolbarItems";
 import SOUND_SETTING_WORDS from "../../crates/saw-core/src/sound_setting_words.json";
 import type { Tool } from "./chat";
+import type { Picture } from "./provider";
 import { lyricsListed, lyricsMadeCurrent, lyricsVersionRead } from "./lyrics";
 import { FEWEST_CHOICES, MOST_CHOICES, MOST_QUESTIONS, questionsAsked, type Question } from "./questions";
 import {
@@ -1468,6 +1469,27 @@ export function askUserTool(askTheUser: AskTheUser): Tool {
   };
 }
 
+export const WINDOW_SEEN =
+  "SAW's main window as the user sees it now, scaled to fit what you read. Other apps, the desktop and plugins' own windows are not in it.";
+
+export function lookAtWindowTool(lookAtWindow: () => Promise<Picture>): Tool {
+  return {
+    spec: {
+      name: "look_at_window",
+      strict: false,
+      description:
+        "Take a picture of SAW's main window as the user sees it now, and see it: the tracks, the piano roll or Mix, " +
+        "the chat and whatever else is open in it. Never other apps, the desktop, or a plugin's own window. Use it when " +
+        'seeing helps ("does my mix look balanced?", "what\'s on screen?"), not for what project_context or a reading ' +
+        "tool already tells you. The user sees a line saying you looked. It changes nothing.",
+      inputSchema: { type: "object", properties: {}, required: [], additionalProperties: false },
+    },
+    async run() {
+      return { text: WINDOW_SEEN, pictures: [await lookAtWindow()] };
+    },
+  };
+}
+
 export interface ToolWiring {
   bridge: Pick<
     Bridge,
@@ -1505,9 +1527,10 @@ export interface ToolWiring {
   lyricsKept: () => readonly LyricsCard[];
   onMakeLyricsCurrent: (card: number, lyrics: Lyrics) => void;
   askTheUser: AskTheUser;
+  lookAtWindow: () => Promise<Picture>;
 }
 
-export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user";
+export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "look_at_window";
 
 export function claudeTools({
   bridge,
@@ -1528,6 +1551,7 @@ export function claudeTools({
   lyricsKept,
   onMakeLyricsCurrent,
   askTheUser,
+  lookAtWindow,
 }: ToolWiring): Tool[] {
   return [
     readRegionTool(bridge),
@@ -1546,6 +1570,7 @@ export function claudeTools({
     proposeLyricsTool(onLyrics),
     lyricsListTool(lyricsKept, onMakeLyricsCurrent),
     askUserTool(askTheUser),
+    lookAtWindowTool(lookAtWindow),
     setAsideProposalsTool(bridge, onBroughtBack),
   ];
 }

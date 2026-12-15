@@ -1,0 +1,90 @@
+import { cleanup, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import App from "../App";
+import type { ToolResult } from "../model/provider";
+import { WINDOW_SEEN } from "../model/tools";
+import { createFakeBridge } from "../testing/fakeBridge";
+import { renderLoaded } from "../testing/renderLoaded";
+import { project, useFixedRollSize } from "../testing/rollFixture";
+import { asks, createScriptedProvider, says } from "../testing/scriptedProvider";
+import type { PictureDrawing } from "./readPicture";
+import type { Size } from "./pictures";
+
+beforeEach(useFixedRollSize);
+afterEach(cleanup);
+
+const WINDOW_AS_IT_IS = "V0lORE9X";
+
+function drawingOf(window: Size): PictureDrawing {
+  return {
+    measure: async () => window,
+    redraw: async () => "REDRAWN",
+    base64Of: async () => WINDOW_AS_IT_IS,
+  };
+}
+
+const LOOK = { id: "look1", name: "look_at_window", input: {} };
+
+async function renderApp(window: Size = { width: 1200, height: 800 }) {
+  const provider = createScriptedProvider(asks(LOOK), says("The mix looks balanced."));
+  const bridge = createFakeBridge(project);
+  await renderLoaded(<App bridge={bridge} createProvider={() => provider} pictureDrawing={drawingOf(window)} />);
+  const user = userEvent.setup();
+  await user.click(screen.getByLabelText("Ask Claude"));
+  await user.keyboard("does my mix look balanced?{Enter}");
+  await screen.findByText("The mix looks balanced.");
+  return { provider, bridge, user };
+}
+
+function resultsSentBack(provider: ReturnType<typeof createScriptedProvider>): ToolResult[] {
+  const sent = provider.requests[1].messages.at(-1);
+  return sent?.role === "toolResults" ? sent.results : [];
+}
+
+describe("Claude looks at SAW's window", () => {
+  it("gives Claude a picture of SAW's window, and only that, in the tool's result", async () => {
+    const { provider, bridge } = await renderApp();
+
+    expect(bridge.lookAtWindowCalls).toBe(1);
+    const [result] = resultsSentBack(provider);
+    expect(result.isError).toBe(false);
+    expect(result.pictures).toEqual([{ mediaType: "image/png", data: WINDOW_AS_IT_IS }]);
+    expect(result.content).toBe(WINDOW_SEEN);
+  });
+
+  it("scales a large window to what Claude reads, as a pasted picture is", async () => {
+    const { provider } = await renderApp({ width: 3200, height: 2000 });
+
+    expect(resultsSentBack(provider)[0].pictures).toEqual([{ mediaType: "image/jpeg", data: "REDRAWN" }]);
+  });
+
+  it("shows a line saying Claude looked at the window, with the picture behind a click", async () => {
+    const { user } = await renderApp();
+
+    expect(screen.queryByRole("dialog", { name: "Picture" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Claude looked at the window" }));
+
+    const shown = await screen.findByRole("dialog", { name: "Picture" });
+    expect(shown.querySelector("img")?.getAttribute("src")).toBe(`data:image/png;base64,${WINDOW_AS_IT_IS}`);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Picture" })).toBeNull());
+  });
+
+  it("tells Claude when SAW could not take the picture, and shows no line", async () => {
+    const provider = createScriptedProvider(asks(LOOK), says("I couldn't see it."));
+    const bridge = createFakeBridge(project);
+    bridge.lookAtWindow = async () => {
+      throw "SAW's window could not be pictured.";
+    };
+    await renderLoaded(<App bridge={bridge} createProvider={() => provider} pictureDrawing={drawingOf({ width: 1200, height: 800 })} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText("Ask Claude"));
+    await user.keyboard("what's on screen?{Enter}");
+    await screen.findByText("I couldn't see it.");
+
+    expect(resultsSentBack(provider)[0]).toMatchObject({ isError: true, content: "SAW's window could not be pictured." });
+    expect(screen.queryByRole("button", { name: "Claude looked at the window" })).toBeNull();
+  });
+});

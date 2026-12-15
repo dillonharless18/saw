@@ -73,6 +73,7 @@ import { forModel, hasSomethingToSend, NOTHING_QUOTED, partsShown, sentParts, sh
 import { QuotedAboveTheBox, ReplyButton } from "./QuoteParts";
 import { PicturesAboveTheBox } from "./PictureParts";
 import type { ReadPicture } from "./readPicture";
+import { windowLooked } from "./windowLook";
 import { quoteInSelection, type Offered } from "./quoteSelection";
 import { useDictation } from "./useDictation";
 import { useLyricsCards } from "./useLyricsCards";
@@ -218,6 +219,7 @@ export function ChatPanel({
     writtenThisAnswer.current = null;
     appliedThisAnswer.current = [];
     lyricsThisAnswer.current = [];
+    lookedThisAnswer.current = [];
     questionCards.leave([]);
     setConfirmingClear(false);
     setQuoted(NOTHING_QUOTED);
@@ -237,6 +239,7 @@ export function ChatPanel({
   openProposal.current = proposal;
   const appliedThisAnswer = useRef<SettingsChange[]>([]);
   const lyricsThisAnswer = useRef<number[]>([]);
+  const lookedThisAnswer = useRef<Picture[]>([]);
   const lyricsCards = useLyricsCards(lyrics, changeLyrics, bridge);
   const carded = useRef(new Set<number>());
   const selectedAsked = useRef<Selected>(NOTHING_SELECTED);
@@ -280,8 +283,14 @@ export function ChatPanel({
       lyricsKept: lyricsCards.cards,
       onMakeLyricsCurrent: lyricsCards.makeCurrent,
       askTheUser: questionCards.ask,
+      lookAtWindow: async () => {
+        const picture = await windowLooked(await bridge.lookAtWindow(), readPicture, picturesSent.current);
+        picturesSent.current = [...picturesSent.current, picture];
+        lookedThisAnswer.current = [...lookedThisAnswer.current, picture];
+        return picture;
+      },
     });
-  }, [bridge, scales, sounds, lyricsCards.addCard, lyricsCards.cards, lyricsCards.makeCurrent, questionCards.ask]);
+  }, [bridge, scales, sounds, lyricsCards.addCard, lyricsCards.cards, lyricsCards.makeCurrent, questionCards.ask, readPicture]);
 
   const answering = pending !== null;
   const reportBusy = useRef(onBusy);
@@ -318,11 +327,13 @@ export function ChatPanel({
       applied: appliedThisAnswer.current,
       lyrics: lyricsThisAnswer.current,
       questions: questionCards.unclaimed(),
+      lookedAt: lookedThisAnswer.current,
     };
     const { cards, left } = claimCards(from, unclaimed, carded.current);
     writtenThisAnswer.current = left.written;
     appliedThisAnswer.current = left.applied;
     lyricsThisAnswer.current = left.lyrics;
+    lookedThisAnswer.current = left.lookedAt;
     questionCards.leave(left.questions);
     if (cards.proposal) carded.current.add(cards.proposal.id);
     setEntries((all) => [...all, { id, from, text, ...cards, offersCarryOn, steps, parts, pictures }]);
@@ -444,6 +455,7 @@ export function ChatPanel({
     writtenThisAnswer.current = proposalCarriedOn(carriesOn, openProposal.current);
     appliedThisAnswer.current = [];
     lyricsThisAnswer.current = [];
+    lookedThisAnswer.current = [];
     questionCards.leave([]);
     selectedAsked.current = selected;
     add("user", shownText(question), { parts: partsShown(question), pictures: pictures.length > 0 ? pictures : undefined });

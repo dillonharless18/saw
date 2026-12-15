@@ -181,6 +181,10 @@ _Avoid_: Block (except in the code that names a helper's run), buffer
 A stretch of up to 512 frames that the engine works at once, so a track's effects (and a plugin's helper) are asked once a run, not once a frame (ADR 46). A callback is made of one or more runs.
 _Avoid_: Block (except in the code that names a helper's run), buffer, pass (a pass is one time through while recording)
 
+**Owed**:
+A plugin instrument's frame of a run that it has been asked for but not yet rendered. The engine notes where the sample goes and settles it once the instrument is collected, after the effects on tracks with no plugin instrument are asked (ADR 71).
+_Avoid_: pending, deferred
+
 **Plugin**:
 A program from another maker that SAW loads to play a track's notes (its instrument) or to change its sound (one of its effects). The project keeps each one as its id and its saved state, `PluginRef` in `saw-core`, and never looks inside the state. A track's plugin instrument is not the same thing as an instrument track.
 _Avoid_: AU, VST (formats a plugin comes in), extension

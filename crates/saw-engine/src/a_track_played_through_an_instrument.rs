@@ -5,9 +5,10 @@ use std::sync::{Arc, Mutex};
 use saw_core::{Clip, Note, Project, Sound, TimeSignature, TrackId, TrackSetting};
 
 use crate::each_track_on_its_own_strip::{
-    BEAT, C4, E4, FIRST, Frame, HALF_A_SECOND, LOUD, PAST_THE_FADE_IN, ROUNDING, SAMPLE_RATE, SECOND, TURNED_DOWN, frames,
+    BEAT, C4, E4, FIRST, Frame, HALF_A_SECOND, LOUD, PAST_THE_FADE_IN, ROUNDING, SAMPLE_RATE, SECOND, TURNED_DOWN, apart, frames,
     on_two_channels, peak, sequence_of,
 };
+use crate::effect::{Effect, ScaledAndRaised};
 use crate::midi::KeyEvent;
 use crate::pan::{Pan, PanLaw};
 use crate::stereo::Stereo;
@@ -487,5 +488,152 @@ fn every_instrument_is_told_its_run_before_any_is_asked_to_process_it() {
         let told = first_runs_told(playing);
         assert!(matches!(told[..2], [Told::WillProcess(0, _), Told::WillProcess(1, _)]), "playing {playing}: {told:?}");
         assert_eq!(told[2..], told[..2].iter().copied().map(as_processed).collect::<Vec<_>>()[..], "playing {playing}: each processes the run it was told of");
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Asked {
+    InstrumentProcessed,
+    EffectTold,
+}
+
+type AskedLog = Arc<Mutex<Vec<Asked>>>;
+
+struct InstrumentAsked {
+    asked: AskedLog,
+}
+
+impl Instrument for InstrumentAsked {
+    fn hear(&mut self, _event: NoteEvent) {}
+
+    fn process(&mut self, _out: &mut [Stereo]) {
+        self.asked.lock().unwrap().push(Asked::InstrumentProcessed);
+    }
+
+    fn reset(&mut self) {}
+
+    fn latency_frames(&self) -> u32 {
+        0
+    }
+}
+
+struct EffectAsked {
+    asked: AskedLog,
+}
+
+impl Effect for EffectAsked {
+    fn will_process(&mut self, _audio: &[Stereo]) {
+        self.asked.lock().unwrap().push(Asked::EffectTold);
+    }
+
+    fn process(&mut self, _audio: &mut [Stereo]) {}
+
+    fn reset(&mut self) {}
+
+    fn latency_frames(&self) -> u32 {
+        0
+    }
+}
+
+fn asked_in_the_first_callback(effect_on_the_instruments_track: bool) -> Vec<Asked> {
+    let (mut p, instrument_track) = project_playing(a_long_c4(), TWO_BARS);
+    let other_track = p.add_track_playing("Other", Sound::Synth);
+    let asked = AskedLog::default();
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    handle.play_through(instrument_track, Box::new(InstrumentAsked { asked: Arc::clone(&asked) }));
+    let effect_track = if effect_on_the_instruments_track { instrument_track } else { other_track };
+    handle.put_effects_on(effect_track, vec![Box::new(EffectAsked { asked: Arc::clone(&asked) })]);
+    handle.load(sequence_of(&p));
+    handle.play();
+    on_two_channels(&mut processor, BLOCK_FRAMES);
+    let asked = asked.lock().unwrap();
+    asked.iter().copied().take(2).collect()
+}
+
+#[test]
+fn an_effect_on_a_track_with_no_instrument_is_told_its_run_before_an_instrument_on_another_track_is_asked_to_process() {
+    assert_eq!(asked_in_the_first_callback(false), [Asked::EffectTold, Asked::InstrumentProcessed]);
+}
+
+#[test]
+fn an_effect_on_an_instruments_own_track_is_told_its_run_only_once_the_instrument_has_processed_it() {
+    assert_eq!(asked_in_the_first_callback(true), [Asked::InstrumentProcessed, Asked::EffectTold]);
+}
+
+fn passed_through() -> Box<dyn Effect> {
+    Box::new(ScaledAndRaised { scaled_by: 1.0, then_raised_by: 0.0 })
+}
+
+fn played_beside_another_track(effects_on: &[usize]) -> (Vec<Stereo>, Vec<f32>) {
+    let (mut p, instrument_track) = project_playing(three_notes_starting_and_ending_inside_blocks(), BEAT * 3 + 11);
+    let clip = p.add_clip(Clip::midi(TWO_BARS, vec![Note::new(E4, 0, TWO_BARS, LOUD)]));
+    let other_track = p.add_track_playing("Other", Sound::Synth);
+    p.place_clip(other_track, clip, 0);
+    let tracks = [instrument_track, other_track];
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    handle.play_through(instrument_track, Box::new(SinePerNote::new(SAMPLE_RATE)));
+    for &which in effects_on {
+        handle.put_effects_on(tracks[which], vec![passed_through()]);
+    }
+    handle.load(sequence_of(&p));
+    handle.play();
+    let mut heard = Vec::new();
+    let mut peaks = Vec::new();
+    for callback in [700, 512, 33, 1500, 512, 1024, 512] {
+        heard.extend(on_two_channels(&mut processor, callback));
+        let levels = handle.take_levels();
+        peaks.extend(tracks.iter().map(|&track| levels.iter().filter(|level| level.track == track).fold(0.0_f32, |loudest, level| loudest.max(level.peak))));
+    }
+    (heard, peaks)
+}
+
+#[test]
+fn an_instrument_beside_effects_on_either_track_is_heard_and_metered_as_with_no_effects() {
+    let (alone, alone_peaks) = played_beside_another_track(&[]);
+    assert!(peak(alone.iter().copied()) > 0.1);
+    assert!(alone_peaks.iter().all(|&peak| peak > 0.0), "{alone_peaks:?}");
+
+    for effects_on in [&[0][..], &[1], &[0, 1]] {
+        let (heard, peaks) = played_beside_another_track(effects_on);
+        for (at, (frame, alone)) in heard.iter().zip(&alone).enumerate() {
+            assert!(apart(*frame, *alone) <= ROUNDING, "effects on {effects_on:?}, frame {at}: {frame:?} not {alone:?}");
+        }
+        for (peak, alone) in peaks.iter().zip(&alone_peaks) {
+            assert!((peak - alone).abs() <= ROUNDING, "effects on {effects_on:?}: peaks {peaks:?} not {alone_peaks:?}");
+        }
+    }
+}
+
+fn more_instruments_than_runs_owed_at_once() -> (Project, Vec<TrackId>) {
+    let (mut p, first) = project_playing(three_notes_starting_and_ending_inside_blocks(), BEAT * 3 + 11);
+    let clip = p.add_clip(Clip::midi(TWO_BARS, three_notes_starting_and_ending_inside_blocks()));
+    let others: Vec<_> = (0..crate::INSTRUMENT_RUNS_OWED_AT_ONCE + 2).map(|_| p.add_track_playing("Another", Sound::Synth)).collect();
+    for &track in &others {
+        p.place_clip(track, clip, 0);
+    }
+    (p, std::iter::once(first).chain(others).collect())
+}
+
+fn all_played_through_sines(p: &Project, tracks: &[TrackId]) -> AudioProcessor {
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    for &track in tracks {
+        handle.play_through(track, Box::new(SinePerNote::new(SAMPLE_RATE)));
+    }
+    handle.load(sequence_of(p));
+    handle.play();
+    processor.apply_pending_commands();
+    processor
+}
+
+#[test]
+fn more_instruments_than_the_runs_owed_at_once_sound_in_blocks_as_they_do_frame_by_frame() {
+    let (p, tracks) = more_instruments_than_runs_owed_at_once();
+    let by_frame: Vec<Stereo> = frames(&mut all_played_through_sines(&p, &tracks), A_SECOND).into_iter().map(|frame| frame.out).collect();
+    let mut in_blocks = all_played_through_sines(&p, &tracks);
+    let by_block: Vec<Stereo> = (0..A_SECOND / BLOCK_FRAMES).flat_map(|_| on_two_channels(&mut in_blocks, BLOCK_FRAMES)).collect();
+
+    assert!(peak(by_block.iter().copied()) > 0.1);
+    for (at, (frame, block)) in by_frame.iter().zip(&by_block).enumerate() {
+        assert!(apart(*frame, *block) <= ROUNDING, "frame {at}: {frame:?} not {block:?}");
     }
 }

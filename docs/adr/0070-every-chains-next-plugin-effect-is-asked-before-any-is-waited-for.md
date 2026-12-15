@@ -42,7 +42,9 @@ tracks, 40 callbacks back to back: the third track was silent in 40 of
   take turns: the effect's audio is its track's run, which the engine
   gathers frame by frame together with every other track after the
   instruments are collected. A heavy instrument can still leave too
-  little for an effect after it (bug 134).
+  little for an effect after it (bug 134). Since ADR 71 the instruments'
+  samples are owed to the run, so an effect on a track with no
+  instrument is asked before the instruments are waited for.
 - Still unverified, as in ADR 67: whether macOS demotes a helper's
   real-time thread when a heavy plugin renders past the computation it
   asked for, and Apple's audio workgroups were not looked into.

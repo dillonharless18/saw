@@ -15,6 +15,7 @@ const SLOW_TRACKS: usize = 3;
 const CALLBACKS: usize = 40;
 const TRIES_ON_A_BUSY_MACHINE: usize = 3;
 const EVERY_TRACK_SOUNDING_WITHIN: f32 = 0.99;
+const HELPERS_SHARE_OF_A_CALLBACK: f64 = 0.75;
 
 fn a_run() -> Duration {
     Duration::from_secs_f64(BLOCK_FRAMES as f64 / f64::from(SAMPLE_RATE))
@@ -215,8 +216,7 @@ fn slow_effects_told_their_run_ahead_render_it_side_by_side_and_all_pass_it_thro
     assert!(took < a_run(), "the slow effects took {took:?} of a {:?} run, or one did not answer in time", a_run());
 }
 
-#[test]
-fn known_bug_134_a_slow_effect_after_a_slow_plugin_instrument_on_another_track_is_skipped_in_every_callback() {
+fn callbacks_with_the_slow_effects_track_silent_beside_a_slow_plugin_instrument() -> usize {
     let (mut project, instrument_track) = project_playing(vec![Note::new(A4, 0, BEAT, LOUD)]);
     let clip = project.add_clip(Clip::midi(TWO_BARS, vec![Note::new(A4, 0, BEAT, LOUD)]));
     let effect_track = project.add_track_playing("Slow effect", Sound::Synth);
@@ -228,8 +228,14 @@ fn known_bug_134_a_slow_effect_after_a_slow_plugin_instrument_on_another_track_i
     handle.put_effects_on(effect_track, vec![effect]);
     handle.load(Sequence::from_project(&project, SAMPLE_RATE));
     handle.play();
+    callbacks_in_which_a_track_was_silent(&mut handle, &mut processor, &[instrument_track, effect_track])
+}
 
-    let silent = callbacks_in_which_a_track_was_silent(&mut handle, &mut processor, &[effect_track]);
+#[test]
+fn a_slow_effect_beside_a_slow_plugin_instrument_on_another_track_renders_with_it_so_both_tracks_sound_in_every_callback() {
+    const { assert!(SLOW_RENDER_SHARE_OF_A_RUN * 2.0 > HELPERS_SHARE_OF_A_CALLBACK, "the slow instrument and effect together take more than the callback's share") };
 
-    assert!(silent > CALLBACKS / 2, "the track behind the slow effect was silent in only {silent} of {CALLBACKS} callbacks");
+    let silent = (0..TRIES_ON_A_BUSY_MACHINE).map(|_| callbacks_with_the_slow_effects_track_silent_beside_a_slow_plugin_instrument()).min().unwrap_or(CALLBACKS);
+
+    assert_eq!(silent, 0, "a track was silent in {silent} of {CALLBACKS} callbacks");
 }

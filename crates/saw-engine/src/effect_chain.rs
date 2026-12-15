@@ -213,6 +213,10 @@ impl EffectChain {
         self.levels[at] = levels;
     }
 
+    pub fn adds(&mut self, at: usize, dry: Stereo) {
+        self.run[at] = self.run[at] + dry;
+    }
+
     pub fn work(&mut self, frames: usize) {
         self.starts_work(frames);
         while self.works_the_next_effect(frames) {}

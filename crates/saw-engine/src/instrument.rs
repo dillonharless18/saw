@@ -119,6 +119,12 @@ struct HeldNote {
     heard_until: u64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Sampled {
+    Heard(Stereo),
+    Owed(usize),
+}
+
 pub struct PlayedThrough {
     track: u32,
     route: Route,
@@ -189,15 +195,15 @@ impl PlayedThrough {
         let Some(live) = self.live.get_mut(usize::from(pitch)) else { return };
         self.route = route;
         if std::mem::replace(live, true) {
-            self.instrument.hear(NoteEvent::Off { pitch });
+            self.hears(NoteEvent::Off { pitch });
         }
-        self.instrument.hear(NoteEvent::On { pitch, velocity });
+        self.hears(NoteEvent::On { pitch, velocity });
     }
 
     pub fn live_off(&mut self, pitch: u8) {
         let Some(live) = self.live.get_mut(usize::from(pitch)) else { return };
         if std::mem::replace(live, false) {
-            self.instrument.hear(NoteEvent::Off { pitch });
+            self.hears(NoteEvent::Off { pitch });
         }
     }
 
@@ -205,10 +211,11 @@ impl PlayedThrough {
         if let Some(pedal) = control.pedal() {
             self.pedal_down = pedal == Pedal::Down;
         }
-        self.instrument.hear(NoteEvent::from(control));
+        self.hears(NoteEvent::from(control));
     }
 
     pub fn let_go_of_every_live_note(&mut self) {
+        self.render_the_run_begun();
         for (pitch, live) in (0u8..).zip(self.live.iter_mut()) {
             if std::mem::replace(live, false) {
                 self.instrument.hear(NoteEvent::Off { pitch });
@@ -225,10 +232,10 @@ impl PlayedThrough {
             return;
         }
         if held.replace(HeldNote { key, heard_until }).is_some() {
-            self.instrument.hear(NoteEvent::Off { pitch: key.pitch });
+            self.hears(NoteEvent::Off { pitch: key.pitch });
         }
         self.route = route;
-        self.instrument.hear(NoteEvent::On { pitch: key.pitch, velocity });
+        self.hears(NoteEvent::On { pitch: key.pitch, velocity });
     }
 
     pub fn ends_held(&self) -> impl Iterator<Item = u64> + '_ {
@@ -240,6 +247,7 @@ impl PlayedThrough {
     }
 
     pub fn keep(&mut self, heard_until_of: impl Fn(NoteKey) -> Option<u64>, rerouted: impl Fn(Route, u32) -> Route) {
+        self.render_the_run_begun();
         self.route = rerouted(self.route, self.track);
         for held in self.held.iter_mut() {
             let Some(note) = *held else { continue };
@@ -290,13 +298,24 @@ impl PlayedThrough {
         }
     }
 
-    pub fn next_sample(&mut self) -> (Route, Stereo) {
-        let sample = self.rendered.get(self.next).copied().unwrap_or(Stereo::SILENCE);
+    pub fn next_sample(&mut self) -> (Route, Sampled) {
+        let at = self.next;
         self.next = (self.next + 1).min(self.run);
-        (self.route, sample)
+        let sampled = if self.unrendered { Sampled::Owed(at) } else { Sampled::Heard(self.rendered_at(at)) };
+        (self.route, sampled)
+    }
+
+    pub fn rendered_at(&self, at: usize) -> Stereo {
+        self.rendered.get(at).copied().unwrap_or(Stereo::SILENCE)
+    }
+
+    fn hears(&mut self, event: NoteEvent) {
+        self.render_the_run_begun();
+        self.instrument.hear(event);
     }
 
     fn let_go_where(&mut self, ended: impl Fn(&HeldNote) -> bool) {
+        self.render_the_run_begun();
         for held in self.held.iter_mut() {
             if let Some(note) = held.filter(|note| ended(note)) {
                 self.instrument.hear(NoteEvent::Off { pitch: note.key.pitch });

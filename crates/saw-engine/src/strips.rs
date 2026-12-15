@@ -134,7 +134,11 @@ impl ChannelStrips {
         }
     }
 
-    fn levels_of(&self, slot: usize) -> StripLevels {
+    pub fn signal(&self, slot: usize) -> Stereo {
+        self.signals[slot]
+    }
+
+    pub fn levels_of(&self, slot: usize) -> StripLevels {
         StripLevels { gains: self.gains[slot], send: self.sends[slot], heading: self.headings[slot] }
     }
 

@@ -35,6 +35,7 @@ mod metronome;
 mod mic;
 mod midi;
 mod offline;
+mod owed;
 pub mod output;
 mod pan;
 mod peaks;
@@ -130,12 +131,13 @@ use count_in::{BarOfClicks, CountIn};
 use cycle::{Cycle, Step};
 use drums::DrumKit;
 use effect::through;
-use effect_chain::{EffectChain, MOST_FRAMES_A_RUN, Strip, WorkedAhead, work_side_by_side};
+use effect_chain::{EffectChain, MOST_FRAMES_A_RUN, Strip, WorkedAhead, start_side_by_side, work_side_by_side, work_the_started_side_by_side};
+use owed::{Owed, OwedTo, settled_on_a_strip};
 use heading::{Destination, Heading};
 use frame_curve::FrameCurve;
 use gains::Gains;
 use heartbeat::Heartbeat;
-use instrument::PlayedThrough;
+use instrument::{PlayedThrough, Sampled};
 use master::MasterBus;
 use meters::{MasterMeter, Meters, NO_TRACK, PeaksSoFar};
 use metronome::{Click, Count, count_on};
@@ -160,6 +162,7 @@ pub(crate) const FADE_SECONDS: f32 = 0.02;
 const LEVEL_SLOTS: usize = 64;
 const LAST_SLOT: usize = LEVEL_SLOTS - 1;
 const INSTRUMENTS_AT_ONCE: usize = LEVEL_SLOTS;
+const INSTRUMENT_RUNS_OWED_AT_ONCE: usize = 8;
 const INSTRUMENTS_HANDED_BACK_AT_ONCE: usize = COMMAND_QUEUE_CAPACITY;
 const CHAINS_AT_ONCE: usize = LEVEL_SLOTS;
 const THE_MASTER_CHAIN: usize = 1;
@@ -760,6 +763,8 @@ pub struct AudioProcessor {
     cue: Option<u64>,
     sources: Sources,
     instruments: Vec<PlayedThrough>,
+    owed: Vec<Owed>,
+    owed_this_frame: Vec<(usize, usize, Route)>,
     chains: Vec<Box<EffectChain>>,
     leaving: Vec<Box<EffectChain>>,
     chain_slots: [Option<usize>; CHAINS_HELD],
@@ -838,6 +843,8 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             cue: None,
             sources: Sources::new(sample_rate),
             instruments: Vec::with_capacity(INSTRUMENTS_AT_ONCE),
+            owed: Vec::with_capacity(MOST_FRAMES_A_RUN * INSTRUMENT_RUNS_OWED_AT_ONCE),
+            owed_this_frame: Vec::with_capacity(INSTRUMENTS_AT_ONCE),
             chains: Vec::with_capacity(CHAINS_HELD),
             leaving: Vec::with_capacity(CHAINS_AT_ONCE),
             chain_slots: [None; CHAINS_HELD],
@@ -1149,7 +1156,7 @@ impl AudioProcessor {
         while frames_left > 0 {
             let run = frames_left.min(MOST_FRAMES_A_RUN);
             self.gather_a_run(run, frames_left);
-            work_side_by_side(&mut self.chains, |chain| chain.track().is_some(), run);
+            self.work_the_track_chains_beside_the_instruments(run);
             self.through_the_buses(run);
             work_side_by_side(&mut self.chains, |chain| chain.bus().is_some(), run);
             for at in 0..run {
@@ -1161,6 +1168,101 @@ impl AudioProcessor {
             }
             frames_left -= run;
         }
+    }
+
+    fn work_the_track_chains_beside_the_instruments(&mut self, run: usize) {
+        let waiting = self.chains_owed_by_an_instrument();
+        start_side_by_side(&mut self.chains, |place, chain| chain.track().is_some() && !waiting[place], run);
+        self.settle_what_is_owed(None, Some(run));
+        start_side_by_side(&mut self.chains, |place, chain| chain.track().is_some() && waiting[place], run);
+        work_the_started_side_by_side(&mut self.chains, |_, chain| chain.track().is_some(), run);
+    }
+
+    fn chains_owed_by_an_instrument(&self) -> [bool; CHAINS_HELD] {
+        let mut owed = [false; CHAINS_HELD];
+        for to in self.owed.iter().map(|owed| owed.to) {
+            if let OwedTo::Chain(place) = to {
+                owed[place] = true;
+            }
+        }
+        owed
+    }
+
+    fn settle_what_is_owed(&mut self, by: Option<usize>, run_ends_at: Option<usize>) {
+        let owed_by = |place: usize| by.is_none_or(|by| by == place);
+        for place in (0..self.instruments.len()).filter(|place| owed_by(*place)) {
+            self.instruments[place].render_the_run_begun();
+        }
+        let mut owed = std::mem::take(&mut self.owed);
+        owed.retain(|owed| {
+            let settled = owed_by(owed.by);
+            if settled {
+                self.settle(*owed, run_ends_at);
+            }
+            !settled
+        });
+        self.owed = owed;
+    }
+
+    fn settle(&mut self, owed: Owed, run_ends_at: Option<usize>) {
+        let played = self.instruments[owed.by].rendered_at(owed.rendered_at);
+        match owed.to {
+            OwedTo::Chain(chain) => self.chains[chain].adds(owed.at, played),
+            OwedTo::Strip { route, levels, besides } => {
+                let settled = settled_on_a_strip(route, levels, besides, played);
+                let frame = &mut self.run[owed.at];
+                frame.mixed = settled.headed.into_iter().fold(frame.mixed, |mixed, (to, heard)| headed_to(to, heard, mixed, &mut self.bus_inputs[owed.at]));
+                frame.sent += settled.sent;
+                if let Some((slot, heard)) = settled.metered.filter(|(slot, _)| *slot < self.sequence.tracks.len().min(LEVEL_SLOTS)) {
+                    self.peaks.reach(slot, heard);
+                }
+                if run_ends_at == Some(owed.at + 1) {
+                    self.strips.take(route, played);
+                }
+            }
+        }
+    }
+
+    fn take_the_instruments(&mut self, playing: bool, frames_left: usize) {
+        for place in 0..self.instruments.len() {
+            if !self.instruments[place].needs_a_run() {
+                continue;
+            }
+            self.settle_what_is_owed(Some(place), None);
+            let through = &mut self.instruments[place];
+            if playing {
+                through.play_a_run_of(&self.sequence.notes, self.position, self.sequence.cycle, frames_left);
+            } else {
+                through.begin_a_run(frames_left);
+            }
+        }
+        if self.owed.len() + self.instruments.len() > self.owed.capacity() {
+            self.settle_what_is_owed(None, None);
+        }
+        for place in 0..self.instruments.len() {
+            match self.instruments[place].next_sample() {
+                (route, Sampled::Heard(sample)) => self.strips.take(route, sample),
+                (route, Sampled::Owed(rendered_at)) => self.owed_this_frame.push((place, rendered_at, route)),
+            }
+        }
+    }
+
+    fn place_what_is_owed(&mut self, at: usize) -> u64 {
+        let mut owed_slots = 0_u64;
+        for (place, rendered_at, route) in self.owed_this_frame.drain(..) {
+            let to = match route {
+                Route::Track(slot) => match self.chain_slots.iter().position(|chain_slot| *chain_slot == Some(slot)) {
+                    Some(chain) => OwedTo::Chain(chain),
+                    None => {
+                        owed_slots |= 1 << slot;
+                        OwedTo::Strip { route, levels: self.strips.levels_of(slot), besides: self.strips.signal(slot) }
+                    }
+                },
+                Route::Leftover(gains) => OwedTo::to_the_leftover(gains),
+            };
+            self.owed.push(Owed { by: place, at, rendered_at, to });
+        }
+        owed_slots
     }
 
     fn gather_a_run(&mut self, run: usize, frames_left: usize) {
@@ -1221,7 +1323,7 @@ impl AudioProcessor {
         self.advance_fade();
         let click = self.next_click();
         if self.music_is_silent() {
-            self.strips.take_all(Self::next_samples_played_through(&mut self.instruments, None, frames_left));
+            self.take_the_instruments(false, frames_left);
             self.rewind_when_silent();
             self.glide_the_mix();
         } else {
@@ -1230,7 +1332,8 @@ impl AudioProcessor {
         self.strips.take_all(self.live.next_samples());
         let beside_the_strips = self.next_beside_the_strips(click);
         self.hand_the_chains_their_strips(at, slots);
-        self.measure_the_strips();
+        let owed_slots = self.place_what_is_owed(at);
+        self.measure_the_strips(owed_slots);
         self.record_once_counted_in();
         self.bus_inputs[at] = [Stereo::SILENCE; BUS_SLOTS];
         let mixed = self.strips.each_headed().fold(Stereo::SILENCE, |mixed, (to, heard)| headed_to(to, heard, mixed, &mut self.bus_inputs[at]));
@@ -1337,8 +1440,8 @@ impl AudioProcessor {
         }
     }
 
-    fn measure_the_strips(&mut self) {
-        for slot in 0..self.sequence.tracks.len().min(LEVEL_SLOTS) {
+    fn measure_the_strips(&mut self, owed_slots: u64) {
+        for slot in (0..self.sequence.tracks.len().min(LEVEL_SLOTS)).filter(|slot| owed_slots & (1 << slot) == 0) {
             self.peaks.reach(slot, self.strips.heard(slot));
         }
     }
@@ -1924,24 +2027,8 @@ impl AudioProcessor {
         let position = self.position;
         self.strips.take_all(self.sources.next_samples(position, self.fade_gain));
         self.fill_the_strips_worked_ahead_of(position);
-        let playing_at = self.playing.then_some((&*self.sequence, position));
-        self.strips.take_all(Self::next_samples_played_through(&mut self.instruments, playing_at, frames_left));
+        self.take_the_instruments(self.playing, frames_left);
         self.step_on_round_the_cycle();
-    }
-
-    fn next_samples_played_through<'a>(
-        instruments: &'a mut [PlayedThrough],
-        playing_at: Option<(&Sequence, u64)>,
-        frames_left: usize,
-    ) -> impl Iterator<Item = (Route, Stereo)> + 'a {
-        for through in instruments.iter_mut().filter(|through| through.needs_a_run()) {
-            match playing_at {
-                Some((sequence, position)) => through.play_a_run_of(&sequence.notes, position, sequence.cycle, frames_left),
-                None => through.begin_a_run(frames_left),
-            }
-        }
-        instruments.iter_mut().for_each(PlayedThrough::render_the_run_begun);
-        instruments.iter_mut().map(PlayedThrough::next_sample)
     }
 
     fn start_due_notes(&mut self) {

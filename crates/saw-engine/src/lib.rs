@@ -1200,44 +1200,51 @@ impl AudioProcessor {
         let in_use = self.bus_slots.in_use();
         for at in 0..run {
             let frame = self.run[at];
-            let mut sent = frame.sent;
-            let mut mixed = frame.mixed;
-            self.chains.iter_mut().filter(|chain| chain.bus().is_some()).for_each(|chain| chain.passes_on_nothing_yet(at));
-            for place in 0..self.chains.len() {
-                let chain = &self.chains[place];
-                if chain.track().is_none() {
-                    continue;
-                }
-                let (send, parts) = (chain.sent(at), chain.headed(at));
-                let its_bus_chain = match chain.heads_to(at) {
-                    Destination::Bus(slot) => self.chain_bus_slots.iter().position(|bus_slot| *bus_slot == Some(slot)),
-                    Destination::Master => None,
-                };
-                mixed = parts.into_iter().fold(mixed, |mixed, (to, heard)| headed_to(to, heard, mixed, &mut self.bus_inputs[at]));
-                match its_bus_chain {
-                    Some(bus_chain) => self.chains[bus_chain].passes_on(at, send),
-                    None => sent += send,
-                }
-            }
-            if in_use == 0 {
-                self.run[at] = RunFrame { mixed, sent, ..frame };
-                continue;
-            }
-            self.glide_the_buses(in_use);
-            self.bus_strips.clear();
-            for slot in 0..in_use {
-                self.bus_strips.take(Route::Track(slot), self.bus_inputs[at][slot]);
-            }
-            for (chain, slot) in self.chains.iter_mut().zip(&self.chain_bus_slots).filter(|(chain, _)| chain.bus().is_some()) {
-                let (dry, levels) = slot.map_or((Stereo::SILENCE, StripLevels::SILENT), |slot| self.bus_strips.taken_out(slot));
-                chain.take(at, dry, levels);
-            }
-            for slot in 0..in_use {
-                self.bus_peaks.reach(slot, self.bus_strips.heard(slot));
-            }
-            self.run[at] = RunFrame { mixed: mixed + self.bus_strips.mixed(), sent: sent + self.bus_strips.sent(), ..frame };
+            let (mixed, sent) = self.through_the_track_chains(at, frame.mixed, frame.sent);
+            let (mixed, sent) = if in_use == 0 { (mixed, sent) } else { self.with_the_buses_heard(at, in_use, mixed, sent) };
+            self.run[at] = RunFrame { mixed, sent, ..frame };
         }
         self.free_the_buses_gone_quiet();
+    }
+
+    fn through_the_track_chains(&mut self, at: usize, mut mixed: Stereo, mut sent: f32) -> (Stereo, f32) {
+        self.chains.iter_mut().filter(|chain| chain.bus().is_some()).for_each(|chain| chain.passes_on_nothing_yet(at));
+        for place in 0..self.chains.len() {
+            let chain = &self.chains[place];
+            if chain.track().is_none() {
+                continue;
+            }
+            let (send, parts, its_bus_chain) = (chain.sent(at), chain.headed(at), self.bus_chain_at(chain.heads_to(at)));
+            mixed = parts.into_iter().fold(mixed, |mixed, (to, heard)| headed_to(to, heard, mixed, &mut self.bus_inputs[at]));
+            match its_bus_chain {
+                Some(bus_chain) => self.chains[bus_chain].passes_on(at, send),
+                None => sent += send,
+            }
+        }
+        (mixed, sent)
+    }
+
+    fn bus_chain_at(&self, to: Destination) -> Option<usize> {
+        match to {
+            Destination::Bus(slot) => self.chain_bus_slots.iter().position(|bus_slot| *bus_slot == Some(slot)),
+            Destination::Master => None,
+        }
+    }
+
+    fn with_the_buses_heard(&mut self, at: usize, in_use: usize, mixed: Stereo, sent: f32) -> (Stereo, f32) {
+        self.glide_the_buses(in_use);
+        self.bus_strips.clear();
+        for slot in 0..in_use {
+            self.bus_strips.take(Route::Track(slot), self.bus_inputs[at][slot]);
+        }
+        for (chain, slot) in self.chains.iter_mut().zip(&self.chain_bus_slots).filter(|(chain, _)| chain.bus().is_some()) {
+            let (dry, levels) = slot.map_or((Stereo::SILENCE, StripLevels::SILENT), |slot| self.bus_strips.taken_out(slot));
+            chain.take(at, dry, levels);
+        }
+        for slot in 0..in_use {
+            self.bus_peaks.reach(slot, self.bus_strips.heard(slot));
+        }
+        (mixed + self.bus_strips.mixed(), sent + self.bus_strips.sent())
     }
 
     fn glide_the_buses(&mut self, in_use: usize) {

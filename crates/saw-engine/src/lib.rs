@@ -46,6 +46,7 @@ mod sample_buffer;
 mod samples;
 mod sources;
 mod stereo;
+mod strip_mix;
 mod strips;
 mod synth;
 mod taught_sounds_kept;
@@ -136,6 +137,7 @@ use regions::{SequenceRegion, regions_in_frames};
 use reverb::{Reverb, ReverbSetting};
 use route::Route;
 use sources::Sources;
+use strip_mix::{StripCurves, StripMix, TrackMix};
 use strips::{ChannelStrips, NOTHING_SENT, StripLevels};
 use synth::{NoteKey, Place, takes_over};
 use when_heard::HeardLatest;
@@ -285,84 +287,6 @@ impl Played {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
-struct TrackMix {
-    track: u32,
-    level: f32,
-    volume: FrameCurve,
-    law: PanLaw,
-    panning: Gains,
-    pan: FrameCurve,
-    send: f32,
-    reverb_send: FrameCurve,
-}
-
-impl TrackMix {
-    #[cfg(test)]
-    fn centred(track: u32, level: f32, law: PanLaw) -> TrackMix {
-        TrackMix::panned(track, level, law, Pan::CENTRE)
-    }
-
-    fn panned(track: u32, level: f32, law: PanLaw, pan: Pan) -> TrackMix {
-        TrackMix {
-            track,
-            level,
-            volume: FrameCurve::NONE,
-            law,
-            panning: law.gains(pan),
-            pan: FrameCurve::NONE,
-            send: NOTHING_SENT,
-            reverb_send: FrameCurve::NONE,
-        }
-    }
-
-    fn following(self, curves: TrackCurves) -> TrackMix {
-        TrackMix { volume: curves.volume, pan: curves.pan, reverb_send: curves.reverb_send, ..self }
-    }
-
-    fn sending(self, send: f32) -> TrackMix {
-        TrackMix { send, ..self }
-    }
-
-    fn dry(self) -> TrackMix {
-        TrackMix { send: NOTHING_SENT, reverb_send: FrameCurve::NONE, ..self }
-    }
-
-    fn only_sending(self) -> TrackMix {
-        TrackMix { panning: Gains::SILENT, pan: FrameCurve::NONE, ..self }
-    }
-
-    fn level_at(&self, frame: u64) -> f32 {
-        self.volume.value_at(frame).map_or(self.level, saw_core::level_of_the_fader)
-    }
-
-    fn panning_at(&self, frame: u64) -> Gains {
-        self.pan.value_at(frame).map_or(self.panning, |value| self.law.gains(Pan::of_the_value(value)))
-    }
-
-    fn send_at(&self, frame: u64) -> f32 {
-        self.reverb_send.value_at(frame).map_or(self.send, sent_of_the_value)
-    }
-
-    fn is_silent_throughout(&self) -> bool {
-        self.volume.is_none() && self.level == SILENT
-    }
-
-    fn gains_at(&self, frame: u64) -> Gains {
-        self.panning_at(frame) * self.level_at(frame)
-    }
-
-    fn sent_at(&self, frame: u64) -> f32 {
-        self.level_at(frame) * self.send_at(frame)
-    }
-}
-
-struct TrackCurves {
-    volume: FrameCurve,
-    pan: FrameCurve,
-    reverb_send: FrameCurve,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct TrackSound {
     track: u32,
@@ -438,12 +362,12 @@ impl Sequence {
     }
 
     fn wet(self) -> Self {
-        let tracks = self.tracks.into_iter().map(TrackMix::only_sending).collect();
+        let tracks = self.tracks.into_iter().map(|mix| mix.with_strip(StripMix::only_sending)).collect();
         Self { tracks, ..self }
     }
 
     fn dry(self) -> Self {
-        let tracks = self.tracks.into_iter().map(TrackMix::dry).collect();
+        let tracks = self.tracks.into_iter().map(|mix| mix.with_strip(StripMix::dry)).collect();
         Self { tracks, ..self }
     }
 
@@ -526,15 +450,15 @@ impl Sequence {
 
     #[cfg(test)]
     fn level_for(&self, slot: usize, frame: u64) -> f32 {
-        self.tracks.get(slot).map_or(SILENT, |mix| mix.level_at(frame))
+        self.tracks.get(slot).map_or(SILENT, |mix| mix.strip.level_at(frame))
     }
 
     fn gains_for(&self, slot: usize, frame: u64) -> Gains {
-        self.tracks.get(slot).map_or(Gains::SILENT, |mix| mix.gains_at(frame))
+        self.tracks.get(slot).map_or(Gains::SILENT, |mix| mix.strip.gains_at(frame))
     }
 
     fn send_for(&self, slot: usize, frame: u64) -> f32 {
-        self.tracks.get(slot).map_or(NOTHING_SENT, |mix| mix.sent_at(frame))
+        self.tracks.get(slot).map_or(NOTHING_SENT, |mix| mix.strip.sent_at(frame))
     }
 
     fn master_level_at(&self, frame: u64) -> f32 {
@@ -544,7 +468,7 @@ impl Sequence {
     #[cfg(test)]
     fn panned(mut self, track: saw_core::TrackId, pan: Pan) -> Self {
         for mix in self.tracks.iter_mut().filter(|mix| mix.track == track.0) {
-            mix.panning = mix.law.gains(pan);
+            mix.strip.panning = mix.strip.law.gains(pan);
         }
         self
     }
@@ -552,7 +476,7 @@ impl Sequence {
     #[cfg(test)]
     fn sending(mut self, track: saw_core::TrackId, send: f32) -> Self {
         for mix in self.tracks.iter_mut().filter(|mix| mix.track == track.0) {
-            mix.send = send;
+            mix.strip.send = send;
         }
         self
     }
@@ -563,7 +487,7 @@ impl Sequence {
     }
 
     fn is_silent_throughout(&self, slot: usize) -> bool {
-        self.tracks.get(slot).is_none_or(TrackMix::is_silent_throughout)
+        self.tracks.get(slot).is_none_or(|mix| mix.strip.is_silent_throughout())
     }
 
     fn carried_from(&self, old: &Sequence, frame: u64) -> u64 {
@@ -611,7 +535,7 @@ fn mixes_of(project: &Project, regions: &[AudioRegion], frame_at: impl Fn(u64) -
     let tracks: HashMap<u32, &saw_core::Track> = project.tracks().iter().map(|track| (track.id.0, track)).collect();
     let pan_of = |track: u32| tracks.get(&track).map_or(Pan::CENTRE, |track| Pan::of_the_project(track.pan));
     let send_of = |track: u32| tracks.get(&track).map_or(NOTHING_SENT, |track| sent_from_the_project(track.reverb_send));
-    let curves_of = |track: saw_core::TrackId| TrackCurves {
+    let curves_of = |track: saw_core::TrackId| StripCurves {
         volume: curve_in_frames(project.volume_curve_heard(track), frame_at),
         pan: curve_in_frames(project.curve(Automated::Pan(track)), frame_at),
         reverb_send: curve_in_frames(project.curve(Automated::ReverbSend(track)), frame_at),
@@ -619,7 +543,7 @@ fn mixes_of(project: &Project, regions: &[AudioRegion], frame_at: impl Fn(u64) -
     project
         .track_levels()
         .iter()
-        .map(|(id, level)| TrackMix::panned(id.0, *level, pan_law_of(id.0, regions), pan_of(id.0)).sending(send_of(id.0)).following(curves_of(*id)))
+        .map(|(id, level)| TrackMix { track: id.0, strip: StripMix::panned(*level, pan_law_of(id.0, regions), pan_of(id.0)).sending(send_of(id.0)).following(curves_of(*id)) })
         .collect()
 }
 
@@ -631,7 +555,7 @@ fn sent_from_the_project(send: saw_core::ReverbSend) -> f32 {
     sent_of_the_value(f32::from(send.percent()))
 }
 
-fn sent_of_the_value(percent: f32) -> f32 {
+pub(crate) fn sent_of_the_value(percent: f32) -> f32 {
     percent / f32::from(saw_core::MOST_SENT)
 }
 
@@ -655,7 +579,7 @@ fn slots_of(tracks: &[TrackMix]) -> HashMap<u32, usize> {
     slots
 }
 
-const SILENT: f32 = 0.0;
+pub(crate) const SILENT: f32 = 0.0;
 const NO_COUNT_IN_BEAT: u64 = 0;
 const METER_OF_AN_EMPTY_SEQUENCE: TimeSignature = TimeSignature { numerator: 4, denominator: 4 };
 
@@ -2041,7 +1965,7 @@ mod tests {
     fn a_track_keeps_the_send_it_was_at_in_its_new_slot_while_sounding_and_takes_its_level_times_its_send_when_silent() {
         let old = with_levels(&[(7, 1.0), (8, 0.5)]);
         let mut new = with_levels(&[(8, 0.5), (9, 0.25)]);
-        new.tracks[1].send = 0.5;
+        new.tracks[1].strip.send = 0.5;
         let mut was = [NOTHING_SENT; LEVEL_SLOTS];
         was[..2].copy_from_slice(&[0.9, 0.3]);
 
@@ -2070,8 +1994,8 @@ mod tests {
             .panned(instrument, Pan::HARD_RIGHT);
 
         assert!(sequence.regions.is_empty());
-        assert_eq!(sequence.tracks[0].panning, PanLaw::Balance.gains(Pan::HARD_RIGHT));
-        assert_eq!(sequence.tracks[1].panning, PanLaw::ConstantPower.gains(Pan::HARD_RIGHT));
+        assert_eq!(sequence.tracks[0].strip.panning, PanLaw::Balance.gains(Pan::HARD_RIGHT));
+        assert_eq!(sequence.tracks[1].strip.panning, PanLaw::ConstantPower.gains(Pan::HARD_RIGHT));
     }
 
     #[test]
@@ -2088,8 +2012,8 @@ mod tests {
         let as_played = Sequence::to_the_end_of(&p.track_alone(track), SAMPLE_RATE, &[]);
         let stem = Sequence::for_a_stem(&p, track, SAMPLE_RATE, &[]);
 
-        assert_eq!(stem.tracks, vec![TrackMix { send: NOTHING_SENT, ..as_played.tracks[0].clone() }]);
-        assert!(as_played.tracks[0].send > NOTHING_SENT);
+        assert_eq!(stem.tracks, vec![as_played.tracks[0].clone().with_strip(|strip| StripMix { send: NOTHING_SENT, ..strip })]);
+        assert!(as_played.tracks[0].strip.send > NOTHING_SENT);
         assert_eq!(stem.master_level, MasterBus::LEVEL_AS_WRITTEN);
         assert!(as_played.master_level < MasterBus::LEVEL_AS_WRITTEN);
         assert_eq!(Sequence { tracks: as_played.tracks.clone(), master_level: as_played.master_level, ..stem }, as_played);

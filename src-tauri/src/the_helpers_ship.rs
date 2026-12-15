@@ -228,11 +228,9 @@ fn strings(value: &Value) -> Vec<String> {
     value.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect()
 }
 
-fn this_package() -> Package {
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
-    let metadata = Command::new(cargo).args(["metadata", "--no-deps", "--offline", "--format-version", "1", "--manifest-path"]).arg(package_folder().join("Cargo.toml")).output().unwrap();
-    assert!(metadata.status.success());
-    let metadata: Value = serde_json::from_slice(&metadata.stdout).unwrap();
+const FEATURES_TAURI_BUILD_PUTS_ON_ITS_COMMAND_LINE: [&str; 1] = ["tauri/custom-protocol"];
+
+fn package_from(metadata: &Value) -> Package {
     let package = metadata["packages"].as_array().unwrap().iter().find(|package| package["name"] == "saw").unwrap();
     let programs = package["targets"]
         .as_array()
@@ -244,14 +242,37 @@ fn this_package() -> Package {
     Package { programs, default_features: strings(&package["features"]["default"]) }
 }
 
-fn bundled_by_tauri(programs: &[Program], features_tauri_is_given: &[String]) -> Vec<String> {
-    let mut bundled: Vec<String> = programs
+fn this_package() -> Package {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let metadata = Command::new(cargo).args(["metadata", "--no-deps", "--offline", "--format-version", "1", "--manifest-path"]).arg(package_folder().join("Cargo.toml")).output().unwrap();
+    assert!(metadata.status.success());
+    package_from(&serde_json::from_slice(&metadata.stdout).unwrap())
+}
+
+fn with_every_required_feature(programs: &[Program], features: &[String]) -> Vec<String> {
+    let mut names: Vec<String> = programs
         .iter()
-        .filter(|program| program.required_features.iter().all(|feature| features_tauri_is_given.contains(feature)))
+        .filter(|program| program.required_features.iter().all(|feature| features.contains(feature)))
         .map(|program| program.name.clone())
         .collect();
-    bundled.sort_unstable();
-    bundled
+    names.sort_unstable();
+    names
+}
+
+fn bundled_by_tauri_cli_2_12_4(programs: &[Program], features_on_tauris_command_line: &[String]) -> Vec<String> {
+    with_every_required_feature(programs, features_on_tauris_command_line)
+}
+
+fn built_by_cargo(programs: &[Program], features_on: &[String]) -> Vec<String> {
+    with_every_required_feature(programs, features_on)
+}
+
+fn tauri_cli_version_in(lock: &Value) -> String {
+    lock["packages"]["node_modules/@tauri-apps/cli"]["version"].as_str().unwrap().to_owned()
+}
+
+fn locked_tauri_cli_version() -> String {
+    tauri_cli_version_in(&serde_json::from_str(&std::fs::read_to_string(package_folder().join("../package-lock.json")).unwrap()).unwrap())
 }
 
 #[test]
@@ -260,17 +281,24 @@ fn tauri_bundles_a_program_only_when_it_is_given_every_feature_the_program_requi
         Program { name: "always".to_owned(), required_features: vec![] },
         Program { name: "needs-a".to_owned(), required_features: vec!["a".to_owned()] },
     ];
-    assert_eq!(bundled_by_tauri(&programs, &[]), ["always"]);
-    assert_eq!(bundled_by_tauri(&programs, &["a".to_owned()]), ["always", "needs-a"]);
+    assert_eq!(bundled_by_tauri_cli_2_12_4(&programs, &[]), ["always"]);
+    assert_eq!(bundled_by_tauri_cli_2_12_4(&programs, &["a".to_owned()]), ["always", "needs-a"]);
 }
 
 #[test]
-fn a_release_puts_only_saw_and_the_mcp_helper_in_contents_macos() {
-    assert_eq!(bundled_by_tauri(&this_package().programs, &strings(&conf()["build"]["features"])), SHIPPED_BARE_IN_CONTENTS_MACOS);
+fn by_tauri_cli_2_12_4s_rule_a_release_puts_only_saw_and_the_mcp_helper_in_contents_macos() {
+    assert_eq!(bundled_by_tauri_cli_2_12_4(&this_package().programs, &FEATURES_TAURI_BUILD_PUTS_ON_ITS_COMMAND_LINE.map(str::to_owned)), SHIPPED_BARE_IN_CONTENTS_MACOS);
 }
 
 #[test]
 fn a_default_build_builds_every_program_so_the_tests_and_the_release_script_find_both_plugin_helpers() {
     let Package { programs, default_features } = this_package();
-    assert_eq!(bundled_by_tauri(&programs, &default_features).len(), programs.len());
+    let mut every_program: Vec<String> = programs.iter().map(|program| program.name.clone()).collect();
+    every_program.sort_unstable();
+    assert_eq!(built_by_cargo(&programs, &default_features), every_program);
+}
+
+#[test]
+fn the_tauri_cli_whose_bundling_rule_the_tests_mirror_is_the_one_locked() {
+    assert_eq!(locked_tauri_cli_version(), "2.12.4", "read get_binaries in the new tauri-cli, then update bundled_by_tauri_cli_2_12_4 and this version");
 }

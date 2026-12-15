@@ -71,7 +71,7 @@ ticket 122 measured 6,057 flips in 960 bare helpers and none in 960 bundled).
 - The script runs before Tauri signs SAW, and Tauri signs the app without
   `--deep`, so the helper app keeps its own signature and SAW's seals it.
 
-## Amended 2026-12-15 (bugs 124)
+## Amended 2026-12-14 (bugs 124)
 
 - `Contents/MacOS` holds only `saw` and `saw-mcp-helper`. Tauri copies a
   program of the package there only when the features it is given on its
@@ -85,3 +85,6 @@ ticket 122 measured 6,057 flips in 960 bare helpers and none in 960 bundled).
 - A build with `--no-default-features` and without `--features
   unbundled-bins` builds neither helper; `tauri dev` passes the defaults back
   explicitly, so it is unaffected.
+- The tests check the package against a copy of tauri-cli 2.12.4's rule, not
+  a real build, and a test fails when `package-lock.json` moves to another
+  tauri-cli: re-read `get_binaries` there before updating it.

@@ -1012,7 +1012,6 @@ mod tests {
         track_change_said(session.change_track(change.as_change(found)), change)
     }
 
-
     #[test]
     fn a_tool_request_is_checked_by_the_core_and_given_to_the_page_in_its_own_shape() {
         let split = serde_json::json!({ "operation": "split", "track": "Synth", "bar": 3 });

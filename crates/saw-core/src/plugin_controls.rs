@@ -228,14 +228,23 @@ impl PluginControls {
         Ok(listing(read, &place.on(track), &asked.words))
     }
 
-    pub(crate) fn to_set(&self, track: &Track, place: PluginPlace, said: &str) -> Result<Option<(ControlsToSet, String)>, ControlsNotSet> {
+    pub(crate) fn to_set(&self, track: &Track, place: PluginPlace, said: &str) -> Result<ControlsSetCarded, ControlsNotSet> {
         let read = self.read_at(track, place).map_err(ControlsNotSet::Place)?;
         let asked = controls_set_asked(&read.controls, said).map_err(|refused| ControlsNotSet::Values { plugin: read.name.clone(), refused })?;
         if asked.is_empty() {
-            return Ok(None);
+            return Err(ControlsNotSet::AlreadySo);
         }
-        let card = format!("Controls of {}, {}: {}", quoted_name(&read.name), place.on(track), asked.iter().map(|set| set.change.as_str()).collect::<Vec<_>>().join(", "));
-        Ok(Some((ControlsToSet { track: track.id, place, settings: asked.iter().map(|set| (set.id, set.value)).collect() }, card)))
+        let to_set = ControlsToSet { track: track.id, place, settings: asked.iter().map(|set| (set.id, set.value)).collect() };
+        Ok(ControlsSetCarded { to_set, card: controls_card(&read.name, &place.on(track), &asked) })
+    }
+
+    pub(crate) fn know_set(&mut self, set: &ControlsToSet) {
+        let read = self.read.iter_mut().filter(|read| read.track == set.track && read.place == set.place);
+        for control in read.flat_map(|read| read.controls.iter_mut()) {
+            if let Some((_, value)) = set.settings.iter().rev().find(|(id, _)| *id == control.id) {
+                control.value = *value;
+            }
+        }
     }
 
     pub fn in_words(&self, project: &Project) -> String {
@@ -277,6 +286,16 @@ pub struct ControlsToSet {
     pub settings: Vec<(u32, f32)>,
 }
 
+pub(crate) struct ControlsSetCarded {
+    pub(crate) to_set: ControlsToSet,
+    pub(crate) card: String,
+}
+
+pub fn controls_card(plugin: &str, place: &str, set: &[ControlSet]) -> String {
+    let changes: Vec<&str> = set.iter().map(|one| one.change.as_str()).collect();
+    format!("Controls of {}, {place}: {}", quoted_name(plugin), changes.join(", "))
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum ControlsSetRefused {
     NothingGiven,
@@ -311,6 +330,7 @@ impl std::error::Error for ControlsSetRefused {}
 pub enum ControlsNotSet {
     Place(PluginControlsRefused),
     Values { plugin: String, refused: ControlsSetRefused },
+    AlreadySo,
 }
 
 impl fmt::Display for ControlsNotSet {
@@ -318,13 +338,14 @@ impl fmt::Display for ControlsNotSet {
         match self {
             ControlsNotSet::Place(refused) => refused.fmt(f),
             ControlsNotSet::Values { plugin, refused } => write!(f, "on {}, {refused}", quoted_name(plugin)),
+            ControlsNotSet::AlreadySo => f.write_str("those controls are already as asked"),
         }
     }
 }
 
 fn value_after<'p>(piece: &'p str, name: &str) -> Option<&'p str> {
-    let head = piece.get(..name.len())?;
-    let rest = &piece[name.len()..];
+    let name_ends = piece.char_indices().map(|(at, _)| at).chain([piece.len()]).nth(name.chars().count())?;
+    let (head, rest) = piece.split_at(name_ends);
     let follows_the_name = rest.is_empty() || rest.starts_with(BETWEEN_NAME_AND_VALUE);
     (follows_the_name && head.to_lowercase() == name.to_lowercase()).then(|| rest.trim_start_matches(BETWEEN_NAME_AND_VALUE).trim())
 }
@@ -395,5 +416,6 @@ pub fn controls_set_asked(controls: &[PluginControl], said: &str) -> Result<Vec<
         return Err(ControlsSetRefused::NothingGiven);
     }
     let asked: Vec<Option<ControlSet>> = pieces.into_iter().map(|piece| one_set_asked(&told.named, piece)).collect::<Result<_, _>>()?;
-    Ok(asked.into_iter().flatten().collect())
+    let asked: Vec<ControlSet> = asked.into_iter().flatten().collect();
+    Ok(asked.iter().enumerate().filter(|(at, set)| !asked[at + 1..].iter().any(|later| later.id == set.id)).map(|(_, set)| set.clone()).collect())
 }

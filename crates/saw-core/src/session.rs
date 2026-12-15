@@ -452,7 +452,8 @@ pub enum Hearing {
 }
 
 const NOTHING_CHANGED: &str = "nothing was changed: ";
-const NO_PLUGINS_RUNNING: &str = "no plugins are running here to set";
+pub const NO_PLUGINS_RUNNING: &str = "SAW's plugins are not running here, so no control was set";
+const STATE_UNCHANGED: &str = "its saved state is the same as before, so nothing was recorded; read its controls again to see where they are";
 
 const STILL_OPEN: &str = "A change you proposed is still open: it has not been accepted or rejected, and the music is unchanged.";
 
@@ -2179,17 +2180,28 @@ impl Session {
         self.end_drag();
         let (to_set, card) = self.plugin_controls_to_set(track, place, said)?;
         let changed = set(&to_set).map_err(TrackChangeError::ControlsNotTaken)?;
-        for edit in changed.window_edits {
-            let _an_edit_with_no_change_leaves_the_session_as_it_was = self.edit(vec![edit]);
+        let _a_window_with_no_change_leaves_the_session_as_it_was = self.edits_taken_one_by_one(changed.window_edits);
+        if self.project.changes_nothing(&changed.set) {
+            return Err(TrackChangeError::ControlsNotTaken(STATE_UNCHANGED.to_string()));
         }
-        let step = CardedStep { command: changed.set, lines: vec![card] };
-        self.check_on_a_copy(&step.command)?;
-        self.make_track_step(step)
+        self.check_on_a_copy(&changed.set)?;
+        let made = self.make_track_step(CardedStep { command: changed.set, lines: vec![card] })?;
+        self.plugin_controls.know_set(&to_set);
+        Ok(made)
+    }
+
+    pub fn edits_taken_one_by_one(&mut self, edits: Vec<Command>) -> bool {
+        let mut any_taken = false;
+        for edit in edits {
+            any_taken |= self.edit(vec![edit]).is_ok();
+        }
+        any_taken
     }
 
     fn plugin_controls_to_set(&self, name: &str, place: u32, said: &str) -> Result<(ControlsToSet, String), TrackChangeError> {
         let track = self.track_for_change(name)?;
-        self.plugin_controls.to_set(track, PluginPlace::asked(place), said).map_err(TrackChangeError::PluginControls)?.ok_or(TrackChangeError::AlreadySo)
+        let carded = self.plugin_controls.to_set(track, PluginPlace::asked(place), said).map_err(TrackChangeError::PluginControls)?;
+        Ok((carded.to_set, carded.card))
     }
 
     pub fn change_track(&mut self, change: TrackChange) -> Result<SettingsChange, TrackChangeError> {

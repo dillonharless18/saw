@@ -1,10 +1,10 @@
 use std::sync::Mutex;
 use std::time::SystemTime;
 
-use saw_core::{Clip, Command, ControlsChanged, ControlsOf, ControlsToSet, Note, PPQ, PluginControl, PluginControls, PluginPlace, PluginRef, Project, Proposer, Session, TimeSignature};
+use saw_core::{Clip, Command, ControlsChanged, ControlsOf, ControlsToSet, Note, PPQ, PluginControl, PluginControls, NO_PLUGINS_RUNNING, PluginPlace, PluginRef, Project, Proposer, Session, TimeSignature};
 use serde_json::{Value, json};
 
-use crate::answers::{Asked, NO_PLUGINS_RUNNING, answer, no_plugins_running};
+use crate::answers::{Asked, answer, no_plugins_running};
 
 const BAR: u64 = 4 * PPQ;
 const C4: u8 = 60;

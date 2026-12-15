@@ -633,8 +633,8 @@ export function changeTrackTool(
             type: "string",
             description:
               "For set_plugin_controls: each control's name exactly as plugin_controls lists it, then its value, separated by commas, " +
-              'such as "Cutoff 1200, Shape Saw": a number in the control\'s own unit and range, one of its named values, or on or off. ' +
-              'Otherwise "".',
+              'such as "Cutoff 1200, Shape Saw": a number in the control\'s own unit and range, written without commas, ' +
+              'one of its named values, or on or off. Otherwise "".',
           },
         }),
         required: [...listedFields("change_track")],

@@ -1121,7 +1121,7 @@ pub use sound_settings_asked::{
 };
 pub use picks::Picks;
 pub use plugin_sound::plugin_sound_name;
-pub use plugin_controls::{ControlSet, ControlsChanged, ControlsNotSet, ControlsOf, ControlsSetRefused, ControlsToSet, controls_set_asked, ON_OR_OFF, PluginControl, PluginControls, PluginControlsRefused, PluginPlace, says_what_it_does};
+pub use plugin_controls::{ControlSet, ControlsChanged, ControlsNotSet, ControlsOf, ControlsSetRefused, ControlsToSet, controls_card, controls_set_asked, ON_OR_OFF, PluginControl, PluginControls, PluginControlsRefused, PluginPlace, says_what_it_does};
 pub use plugin::{AudioUnitId, FourCharCode, PluginFormat, PluginFound, PluginId, PluginIdRefused, PluginNotPlayable, PluginRef, PluginRole, PluginsFound};
 pub use pitches_named::{BadName, NoPitchesThere, NotesStartingInError};
 pub use notation::{BadLine, NOTE_NAMES, NotesError, RegionError, quoted_name};
@@ -1135,7 +1135,7 @@ pub use repeats::RepeatsHeard;
 pub use scale::{Key, NoSuchKey, SCALES, Scale};
 pub use transform::{ClipEdge, Transform, TransformError, TransformTarget};
 pub use session::{
-    BarsCopied, BarsCopy, ClipChange, ClipChangeError, CopyError, CycleAsked, NotesCopy, HandStep, Hearing, KeyChange, MAX_NOTES_GAINED, MAX_VARIATIONS, MixChange, MixDone, MixError, NotesWrite, PickError, Picked, PickedRow, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
+    BarsCopied, BarsCopy, ClipChange, ClipChangeError, CopyError, CycleAsked, NotesCopy, HandStep, Hearing, KeyChange, MAX_NOTES_GAINED, MAX_VARIATIONS, MixChange, NO_PLUGINS_RUNNING, MixDone, MixError, NotesWrite, PickError, Picked, PickedRow, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
     Part, Takes, TrackChange, TrackChangeError, TrackPlaying, Variation, WriteError,
 };
 pub use outside_agent::{AppChange, OutsideAgent};

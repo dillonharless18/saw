@@ -1,8 +1,9 @@
 use std::cell::RefCell;
 
-use saw_core::{Command, ControlSet, ControlsChanged, ControlsToSet, PluginPlace, PluginRef, Session, TrackChange, TrackId, controls_set_asked};
+use saw_core::{NO_PLUGINS_RUNNING, ON_OR_OFF, Command, ControlSet, ControlsChanged, ControlsToSet, PluginPlace, PluginRef, Session, TrackChange, TrackId, controls_set_asked};
 
-use crate::plugin_controls::{EQ, SAMPLER, all_read, eq_controls, keys_with_a_sampler_an_eq_and_a_delay, sampler_controls};
+use crate::common;
+use crate::plugin_controls::{EQ, SAMPLER, all_read, ranged, eq_controls, keys_with_a_sampler_an_eq_and_a_delay, sampler_controls};
 
 fn set(id: u32, value: f32, change: &str) -> ControlSet {
     ControlSet { id, value, change: change.to_string() }
@@ -143,7 +144,7 @@ fn nothing_is_asked_of_the_plugin_when_the_track_place_names_or_values_are_refus
         "nothing was changed: SAW has not read the controls of effect 2 on \"Keys\" yet: the plugin may still be starting, or be missing. Try again in a moment; if it is still not read, tell the user."
     );
     assert_eq!(refused_before_asking(&mut session, 1, "Gain 30"), "nothing was changed: on \"Fake EQ\", Gain goes from -96 to 24 dB, so it cannot be 30.");
-    assert_eq!(refused_before_asking(&mut session, 1, "Gain 0"), "nothing was changed: the track is already as asked");
+    assert_eq!(refused_before_asking(&mut session, 1, "Gain 0"), "nothing was changed: those controls are already as asked");
     let unknown = session.change_track_with(TrackChange::SetPluginControls { track: "Bass", place: 0, said: "Gain 1" }, not_asked).expect_err("no such track");
     assert!(unknown.to_string().starts_with("nothing was changed: there is no track named \"Bass\""), "{unknown}");
     assert_eq!(session.project(), &before);
@@ -167,5 +168,55 @@ fn with_no_plugins_running_a_set_is_refused_in_words() {
 
     let refused = session.change_track(TrackChange::SetPluginControls { track: "Keys", place: 1, said: "Gain -6" }).expect_err("no plugins run here");
 
-    assert_eq!(refused.to_string(), "nothing was changed: the plugin did not take the controls: no plugins are running here to set");
+    assert_eq!(refused.to_string(), format!("nothing was changed: the plugin did not take the controls: {NO_PLUGINS_RUNNING}"));
+}
+
+#[test]
+fn a_name_that_starts_another_name_is_read_as_the_longer_one_when_it_is_given() {
+    let delay = vec![ranged(0, "Delay", 0.0, 1.0, 0.0, ON_OR_OFF), ranged(1, "Delay Time", 0.0, 2.0, 1.0, "s")];
+
+    assert_eq!(
+        controls_set_asked(&delay, "delay time 0.5, Delay on"),
+        Ok(vec![set(1, 0.5, "Delay Time 0.5 s (was 1 s)"), set(0, 1.0, "Delay on (was off)")])
+    );
+}
+
+#[test]
+fn a_control_named_twice_takes_its_later_value() {
+    assert_eq!(controls_set_asked(&eq_controls(), "Gain -6, Gain -3"), Ok(vec![set(1, -3.0, "Gain -3 dB (was 0 dB)")]));
+}
+
+#[test]
+fn an_open_proposal_stays_open_when_claude_sets_controls() {
+    let (mut session, keys) = with_controls_read();
+    let open = common::open_proposal_on(&mut session, "Keys", 1).id;
+
+    let made = session
+        .change_track_with(TrackChange::SetPluginControls { track: "Keys", place: 1, said: "Gain -6" }, |_| Ok(ControlsChanged { window_edits: Vec::new(), set: eq_state_on(keys, 9) }))
+        .expect("the controls are set");
+
+    assert_eq!(made.proposal_set_aside, None);
+    assert_eq!(session.proposal().map(|proposal| proposal.id), Some(open));
+}
+
+#[test]
+fn after_a_set_the_values_set_are_known_so_setting_them_back_asks_the_plugin_again() {
+    let (mut session, keys) = with_controls_read();
+    let set_to = |state| move |_: &ControlsToSet| Ok(ControlsChanged { window_edits: Vec::new(), set: eq_state_on(keys, state) });
+    session.change_track_with(TrackChange::SetPluginControls { track: "Keys", place: 1, said: "Gain -6" }, set_to(9)).expect("the controls are set");
+
+    let back = session.change_track_with(TrackChange::SetPluginControls { track: "Keys", place: 1, said: "Gain 0" }, set_to(1)).expect("set back");
+
+    assert_eq!(back.changes, vec!["Controls of \"Fake EQ\", effect 1 on \"Keys\": Gain 0 dB (was -6 dB)".to_string()]);
+}
+
+#[test]
+fn a_set_that_leaves_the_plugins_state_as_it_was_records_nothing_and_says_so() {
+    let (mut session, keys) = with_controls_read();
+
+    let refused = session
+        .change_track_with(TrackChange::SetPluginControls { track: "Keys", place: 1, said: "Gain -6" }, |_| Ok(ControlsChanged { window_edits: Vec::new(), set: eq_state_on(keys, 1) }))
+        .expect_err("nothing to record");
+
+    assert!(refused.to_string().contains("its saved state is the same as before"), "{refused}");
 }

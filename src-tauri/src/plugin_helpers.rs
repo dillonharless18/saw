@@ -77,11 +77,7 @@ pub fn helper_changes(kept: &[Pair<'_>], wanted: &[Pair<'_>]) -> HelperChanges {
 }
 
 pub fn edits_into(session: &mut Session, edits: Vec<Command>) -> bool {
-    let mut any_taken = false;
-    for edit in edits {
-        any_taken |= session.edit(vec![edit]).is_ok();
-    }
-    any_taken
+    session.edits_taken_one_by_one(edits)
 }
 
 pub fn the_windows_settled_into(session: &mut Session, helpers: &mut PluginHelpers) {

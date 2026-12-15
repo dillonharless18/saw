@@ -369,7 +369,7 @@ fn track_fields() -> Arc<JsonObject> {
 
 const CONTROLS_SAY: &str = "For set_plugin_controls: each control's name exactly as plugin_controls lists it, then its value, \
 separated by commas, such as \"Cutoff 1200, Shape Saw\": a number in the control's own unit and range, one of its named values, \
-or on or off. A name plugin_controls does not list is refused.";
+or on or off. Write numbers without commas (1200, not 1,200). A name plugin_controls does not list is refused.";
 
 fn sound_settings_say() -> String {
     format!(

@@ -211,3 +211,66 @@ fn the_plugin_helper_is_entitled_only_to_load_plugins_their_makers_signed() {
     let entitlements: Value = serde_json::from_slice(&as_json.stdout).unwrap();
     assert_eq!(entitlements, json!({ LOADS_PLUGINS_OTHERS_SIGNED: true }));
 }
+
+const SHIPPED_BARE_IN_CONTENTS_MACOS: [&str; 2] = ["saw", saw_channel::HELPER];
+
+struct Program {
+    name: String,
+    required_features: Vec<String>,
+}
+
+struct Package {
+    programs: Vec<Program>,
+    default_features: Vec<String>,
+}
+
+fn strings(value: &Value) -> Vec<String> {
+    value.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect()
+}
+
+fn this_package() -> Package {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let metadata = Command::new(cargo).args(["metadata", "--no-deps", "--offline", "--format-version", "1", "--manifest-path"]).arg(package_folder().join("Cargo.toml")).output().unwrap();
+    assert!(metadata.status.success());
+    let metadata: Value = serde_json::from_slice(&metadata.stdout).unwrap();
+    let package = metadata["packages"].as_array().unwrap().iter().find(|package| package["name"] == "saw").unwrap();
+    let programs = package["targets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|target| strings(&target["kind"]) == ["bin"])
+        .map(|target| Program { name: target["name"].as_str().unwrap().to_owned(), required_features: strings(&target["required-features"]) })
+        .collect();
+    Package { programs, default_features: strings(&package["features"]["default"]) }
+}
+
+fn bundled_by_tauri(programs: &[Program], features_tauri_is_given: &[String]) -> Vec<String> {
+    let mut bundled: Vec<String> = programs
+        .iter()
+        .filter(|program| program.required_features.iter().all(|feature| features_tauri_is_given.contains(feature)))
+        .map(|program| program.name.clone())
+        .collect();
+    bundled.sort_unstable();
+    bundled
+}
+
+#[test]
+fn tauri_bundles_a_program_only_when_it_is_given_every_feature_the_program_requires() {
+    let programs = [
+        Program { name: "always".to_owned(), required_features: vec![] },
+        Program { name: "needs-a".to_owned(), required_features: vec!["a".to_owned()] },
+    ];
+    assert_eq!(bundled_by_tauri(&programs, &[]), ["always"]);
+    assert_eq!(bundled_by_tauri(&programs, &["a".to_owned()]), ["always", "needs-a"]);
+}
+
+#[test]
+fn a_release_puts_only_saw_and_the_mcp_helper_in_contents_macos() {
+    assert_eq!(bundled_by_tauri(&this_package().programs, &strings(&conf()["build"]["features"])), SHIPPED_BARE_IN_CONTENTS_MACOS);
+}
+
+#[test]
+fn a_default_build_builds_every_program_so_the_tests_and_the_release_script_find_both_plugin_helpers() {
+    let Package { programs, default_features } = this_package();
+    assert_eq!(bundled_by_tauri(&programs, &default_features).len(), programs.len());
+}

@@ -70,3 +70,18 @@ ticket 122 measured 6,057 flips in 960 bare helpers and none in 960 bundled).
   default for Developer ID signatures.
 - The script runs before Tauri signs SAW, and Tauri signs the app without
   `--deep`, so the helper app keeps its own signature and SAW's seals it.
+
+## Amended 2026-12-15 (bugs 124)
+
+- `Contents/MacOS` holds only `saw` and `saw-mcp-helper`. Tauri copies a
+  program of the package there only when the features it is given on its
+  command line include every feature the program requires; it does not count
+  the package's default features, while its `cargo build` keeps them on
+  (tauri-cli 2.12.4, `get_binaries` and `cargo_command`). So
+  `saw-plugin-helper` and the test-only `saw-fake-plugin-helper` require
+  `unbundled-bins`, a default feature: every default build, the tests' and
+  `tauri dev`'s included, builds both, and the release script still finds
+  `target/release/saw-plugin-helper`, but Tauri leaves both out.
+- A build with `--no-default-features` and without `--features
+  unbundled-bins` builds neither helper; `tauri dev` passes the defaults back
+  explicitly, so it is unaffected.

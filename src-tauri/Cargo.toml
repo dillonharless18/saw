@@ -10,6 +10,18 @@ default-run = "saw"
 name = "saw_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[[bin]]
+name = "saw-plugin-helper"
+required-features = ["unbundled-bins"]
+
+[[bin]]
+name = "saw-fake-plugin-helper"
+required-features = ["unbundled-bins"]
+
+[features]
+default = ["unbundled-bins"]
+unbundled-bins = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

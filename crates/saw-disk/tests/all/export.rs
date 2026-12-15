@@ -1,0 +1,86 @@
+use std::fs;
+use std::path::PathBuf;
+
+use saw_core::storage::StorageError;
+use saw_core::{Project, midi_file};
+use saw_disk::export::export_midi;
+
+fn scratch(test: &str) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("saw-export-{}-{test}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+    folder.join("Song Export")
+}
+
+fn names_in(folder: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn an_export_writes_the_projects_midi_file_named_after_it_into_a_folder_it_makes() {
+    let folder = scratch("written");
+    let project = Project::demo();
+
+    let written = export_midi(&folder, &project, "Song").unwrap();
+
+    assert_eq!(written, folder.join("Song.mid"));
+    assert_eq!(fs::read(&written).unwrap(), midi_file(&project, "Song"));
+    assert_eq!(names_in(&folder), ["Song.mid"]);
+}
+
+#[test]
+fn an_export_again_replaces_its_file_and_leaves_everything_else_in_the_folder_alone() {
+    let folder = scratch("again");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("Song.mid"), b"an older export").unwrap();
+    fs::write(folder.join("notes.txt"), b"mine").unwrap();
+    let project = Project::demo();
+
+    export_midi(&folder, &project, "Song").unwrap();
+
+    assert_eq!(fs::read(folder.join("Song.mid")).unwrap(), midi_file(&project, "Song"));
+    assert_eq!(fs::read(folder.join("notes.txt")).unwrap(), b"mine");
+    assert_eq!(names_in(&folder), ["Song.mid", "notes.txt"]);
+}
+
+#[test]
+fn a_project_whose_name_a_file_cannot_hold_is_exported_under_the_safe_name_with_its_own_name_inside() {
+    let folder = scratch("safe-name");
+    let project = Project::demo();
+
+    let written = export_midi(&folder, &project, "Side A: Intro").unwrap();
+
+    assert_eq!(written, folder.join("Side A- Intro.mid"));
+    assert_eq!(fs::read(&written).unwrap(), midi_file(&project, "Side A: Intro"));
+}
+
+#[test]
+fn an_export_into_a_place_taken_by_a_file_says_why_and_writes_nothing() {
+    let folder = scratch("taken");
+    fs::create_dir_all(folder.parent().unwrap()).unwrap();
+    fs::write(&folder, b"a file").unwrap();
+
+    let refused = export_midi(&folder, &Project::demo(), "Song");
+
+    assert_eq!(
+        refused,
+        Err(StorageError::NotWritten("there is a file of that name, which is not a folder".to_string()))
+    );
+    assert_eq!(fs::read(&folder).unwrap(), b"a file");
+}
+
+#[test]
+fn a_folder_in_the_way_of_the_midi_file_is_named_in_the_exports_own_words() {
+    let folder = scratch("folder-in-the-way");
+    fs::create_dir_all(folder.join("Song.mid")).unwrap();
+
+    let refused = export_midi(&folder, &Project::demo(), "Song");
+
+    assert_eq!(
+        refused,
+        Err(StorageError::NotWritten(
+            "a folder named Song.mid is in the way in the export folder; move it and export again".to_string()
+        ))
+    );
+}

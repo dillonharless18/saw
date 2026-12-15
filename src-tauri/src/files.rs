@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use saw_core::disk;
+use saw_disk as disk;
 use saw_core::storage::{self, ChatEntry, LyricsCard, SavedChat, StorageError, UNTITLED};
 use saw_core::{Project, SavePoint, Session, SetAside, missing_audio_notice};
 use saw_engine::{AudioPool, audio_files, audio_missing, grouped_by_file};

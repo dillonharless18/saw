@@ -1,6 +1,5 @@
 use crate::common;
 
-use std::fs;
 use std::time::{Duration, SystemTime};
 
 use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, a_note_not_in_the_clip_of, project_with, refs_of, saved_json};
@@ -280,12 +279,9 @@ fn a_proposal_set_aside_keeps_its_lyrics_in_the_saved_chat() {
     s.transform_notes(bar_3, Transform::Transpose { semitones: 2 }).unwrap();
     s.reject();
     let kept = s.set_aside_to_save(SystemTime::UNIX_EPOCH + AT);
-    let folder = std::env::temp_dir().join(format!("saw-lyrics-{}", std::process::id())).join("Song.saw");
-    let _ = fs::remove_dir_all(&folder);
-    fs::create_dir_all(&folder).unwrap();
 
-    common::save_chat(&folder, &[], &kept).unwrap();
-    let opened = common::open_chat_beside_no_drums(&folder).unwrap();
+    let text = common::save_chat(&[], &kept).unwrap();
+    let opened = common::open_chat_beside_no_drums(&text).unwrap();
 
     assert_eq!(opened.set_aside, kept);
     let added = &opened.set_aside[0].proposal.variations[0].parts[0].added;

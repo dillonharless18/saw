@@ -2,7 +2,7 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use saw_core::disk;
+use saw_disk as disk;
 use saw_core::storage::StorageError;
 use saw_core::{HitSound, TaughtSoundId, TaughtSounds};
 

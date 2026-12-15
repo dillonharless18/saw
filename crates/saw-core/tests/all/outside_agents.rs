@@ -1,6 +1,5 @@
 use crate::common;
 
-use std::fs;
 use std::time::SystemTime;
 
 use common::{BAR, C4, E4, QUARTER, add_a_quarter_by_hand, ids_set_aside, newest_set_aside, project_with};
@@ -329,16 +328,14 @@ fn an_apps_set_aside_proposal_is_saved_and_opened_with_its_name_and_the_assistan
     written_by_the_assistant(&mut s, 3);
     written_by(&mut s, CURSOR, 4);
     let kept = s.set_aside_to_save(SystemTime::UNIX_EPOCH);
-    let folder = std::env::temp_dir().join(format!("saw-outside-{}", std::process::id())).join("Song.saw");
-    let _ = fs::remove_dir_all(folder.parent().unwrap());
 
-    common::save_chat(&folder, &[], &kept).unwrap();
-    let opened = common::open_chat_beside_no_drums(&folder).unwrap();
+    let text = common::save_chat(&[], &kept).unwrap();
+    let opened = common::open_chat_beside_no_drums(&text).unwrap();
 
     assert_eq!(opened.set_aside, kept);
     let by: Vec<&Proposer> = opened.set_aside.iter().map(|kept| &kept.proposal.by).collect();
     assert_eq!(by, [&app(CURSOR), &Proposer::Assistant]);
-    let file = fs::read_to_string(folder.join("chat.json")).unwrap();
+    let file = text;
     assert_eq!(file.matches("\"by\"").count(), 1);
 }
 

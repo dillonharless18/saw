@@ -31,6 +31,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 saw-engine = { path = "../crates/saw-engine" }
 saw-core = { version = "0.1.0", path = "../crates/saw-core" }
+saw-disk = { path = "../crates/saw-disk" }
 saw-mcp = { path = "../crates/saw-mcp" }
 saw-channel = { path = "../crates/saw-channel" }
 saw-plugin-host = { path = "../crates/saw-plugin-host" }

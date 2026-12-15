@@ -1,6 +1,5 @@
 use crate::common;
 
-use std::fs;
 use std::time::{Duration, SystemTime};
 
 use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, project_with};
@@ -123,11 +122,9 @@ fn a_set_aside_proposal_is_saved_and_opened_with_its_summaries() {
     a_write_on_each_track(&mut s);
     s.reject();
     let kept = s.set_aside_to_save(SystemTime::UNIX_EPOCH + Duration::from_secs(1_764_590_400));
-    let folder = std::env::temp_dir().join(format!("saw-summaries-{}", std::process::id())).join("Song.saw");
-    let _ = fs::remove_dir_all(&folder);
 
-    common::save_chat(&folder, &[], &kept).unwrap();
-    let opened = common::open_chat_beside_no_drums(&folder).unwrap();
+    let text = common::save_chat(&[], &kept).unwrap();
+    let opened = common::open_chat_beside_no_drums(&text).unwrap();
 
     assert_eq!(summaries(&opened.set_aside[0].proposal), pairs(&[("Synth", BUSY_SYNTH), ("Bass", ROOTS)]));
 }

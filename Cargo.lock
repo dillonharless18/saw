@@ -3188,6 +3188,7 @@ dependencies = [
  "objc2-speech",
  "saw-channel",
  "saw-core",
+ "saw-disk",
  "saw-engine",
  "saw-mcp",
  "saw-plugin-host",
@@ -3220,6 +3221,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "saw-disk"
+version = "0.1.0"
+dependencies = [
+ "saw-core",
+ "serde_json",
+]
+
+[[package]]
 name = "saw-engine"
 version = "0.1.0"
 dependencies = [
@@ -3229,6 +3238,7 @@ dependencies = [
  "rtrb",
  "rubato",
  "saw-core",
+ "saw-disk",
 ]
 
 [[package]]

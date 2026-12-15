@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_core::disk;
+use saw_disk as disk;
 use saw_core::storage::TAUGHT_SOUNDS_FILE;
 use saw_core::{HitSound, Pad, Project, TaughtSoundId, TaughtSounds};
 use saw_engine::{CLIPS_FOLDER, MonoSound, TAUGHT_SOUNDS_FOLDER, clip_of, clips_of, keep_split, keep_taught_sounds, taught_sounds_in};

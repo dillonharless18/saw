@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use common::{BAR, four_four_bars_long};
-use saw_core::disk;
+use saw_disk as disk;
 use saw_core::storage;
 use saw_core::{AudioSource, Clip, ClipId, Note, Project, TrackKind};
 
@@ -170,16 +170,6 @@ fn a_first_save_has_nowhere_to_carry_audio_from_and_writes_the_project() {
 }
 
 #[test]
-fn every_audio_file_named_is_listed_once() {
-    let mut takes = two_takes_in_two_folders();
-    let vocals = takes.project.tracks().iter().find(|track| track.kind == TrackKind::Audio).unwrap().id;
-    let again = takes.project.add_clip(Clip::audio(BAR, source(TAKE)).named("Take 1 again"));
-    takes.project.place_clip(vocals, again, 2 * BAR);
-
-    assert_eq!(storage::audio_files_named(&takes.project), vec![TAKE, SECOND_TAKE]);
-}
-
-#[test]
 fn a_project_whose_audio_file_is_gone_still_opens_and_saved_in_place_keeps_naming_it() {
     let folder = scratch("gone").join("Song.saw");
     let takes = two_takes_in_two_folders();
@@ -257,4 +247,21 @@ fn names_of_one_audio_file_in_other_letter_cases_are_carried_as_the_one_file() {
 
     assert_eq!(names_in(&new.join("audio")), vec!["take.wav"]);
     assert_eq!(read_back(&new, "audio/Take.wav"), bytes_of("audio/take.wav"));
+}
+
+#[test]
+fn a_file_two_clips_play_is_carried_once() {
+    let scratch = scratch("two-clips-one-file");
+    let (old, new) = (scratch.join("Song.saw"), scratch.join("Song copy.saw"));
+    let mut takes = two_takes_in_two_folders();
+    let vocals = takes.project.tracks().iter().find(|track| track.kind == TrackKind::Audio).unwrap().id;
+    let again = takes.project.add_clip(Clip::audio(BAR, source(TAKE)).named("Take 1 again"));
+    takes.project.place_clip(vocals, again, 2 * BAR);
+    saved_with_its_audio(&old, &takes.project, &[TAKE, SECOND_TAKE]);
+
+    disk::save_carrying_audio(Some(&old), &new, &takes.project).unwrap();
+
+    assert_eq!(names_in(&new.join("audio")), ["more", "take 1.wav"]);
+    assert_eq!(disk::open(&new).unwrap().clip(again).unwrap().audio_source(), Some(&source(TAKE)));
+    assert_eq!(read_back(&new, TAKE), bytes_of(TAKE));
 }

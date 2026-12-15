@@ -4,13 +4,14 @@ use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use crate::set_aside::SetAside;
-use crate::storage::{
+use saw_core::storage::{
     CHAT_FILE, CHAT_FILE_LIMIT, ChatEntry, FileLimit, LyricsCard, PROJECT_FILE, PROJECT_FILE_LIMIT, SavedChat, StorageError, audio_files_named,
     TAUGHT_SOUNDS_FILE, TAUGHT_SOUNDS_FILE_LIMIT, TaughtSoundsRead, chat_from_saved_bytes, chat_text_to_save, project_from_saved_bytes,
     project_text_to_save, taught_sounds_read_from_bytes, taught_sounds_text_to_keep,
 };
-use crate::{Project, TaughtSounds, TrackId};
+use saw_core::{Project, SetAside, TaughtSounds, TrackId};
+
+pub mod export;
 
 pub fn save(folder: &Path, project: &Project) -> Result<(), StorageError> {
     write_whole(folder, PROJECT_FILE, &project_text_to_save(project)?)

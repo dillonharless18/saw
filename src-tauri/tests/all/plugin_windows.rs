@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use saw_core::disk;
+use saw_disk as disk;
 use saw_core::{Command, PluginRef, Project, Session, TrackId};
 use saw_engine::{EngineHandle, create_engine};
 use saw_lib::plugin_helpers::{A_HELPER_SETTLES_WITHIN, A_WINDOW_OPENS_WITHIN, HelperStart, PLUGINS_START_WITHIN, PluginHelpers, edits_into, the_windows_settled_into};

@@ -3,7 +3,7 @@ use std::fs::File;
 use std::io::BufReader;
 use std::path::Path;
 
-use saw_core::disk;
+use saw_disk as disk;
 use saw_core::storage;
 use saw_core::{PickedAudio, Session, TrackId};
 use saw_engine::{AudioId, ReadError, wav_shape};

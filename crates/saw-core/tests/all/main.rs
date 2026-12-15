@@ -6,6 +6,7 @@ use common::counting::CountingAllocator;
 static COUNTING: CountingAllocator = CountingAllocator;
 
 mod audio_clips;
+mod audio_files_named;
 mod audio_times_through;
 mod audio_tracks;
 mod automation;
@@ -96,7 +97,6 @@ mod rename;
 mod resize_audio_clip;
 mod resize_clip;
 mod reverb_settings;
-mod save_as_carries_audio;
 mod saved_set_aside;
 mod set_aside;
 mod settings;

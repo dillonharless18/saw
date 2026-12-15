@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use saw_core::disk;
+use saw_disk as disk;
 use saw_core::storage::PROJECT_FILE;
 use saw_core::{Clip, Command, Note, PluginRef, Project, Session, Sound, TimeSignature, StripKey, TrackId};
 use saw_engine::{AudioProcessor, Effect, EngineHandle, RENDER_SAMPLE_RATE, ScaledAndRaised, Sequence, Stereo, create_engine, render_stem_playing_through_into};

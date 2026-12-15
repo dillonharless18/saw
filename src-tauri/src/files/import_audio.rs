@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use saw_core::disk;
+use saw_disk as disk;
 use saw_core::tool_input::ClipChangeAsked;
 use saw_core::{Command, Project, Session, TimeSignature, TrackId, TrackKind};
 use saw_engine::{AudioId, AudioProcessor, Stereo, wav_file};

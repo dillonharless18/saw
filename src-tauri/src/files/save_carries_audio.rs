@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use saw_core::disk;
+use saw_disk as disk;
 use saw_core::storage;
 use saw_core::{AudioSource, Clip, Command, Project, Session, TimeSignature, TrackKind};
 

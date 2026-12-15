@@ -3,7 +3,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use saw_core::export::{Export, SilentTracks, export_file, export_midi, export_of, midi_file_name};
+use saw_core::export::{Export, SilentTracks, export_of, midi_file_name};
+use saw_disk::export::{export_file, export_midi};
 use saw_core::storage::{self, StorageError, UNTITLED};
 use saw_core::{MissingAudio, Project, missing_audio_in_export_notice};
 use saw_engine::{
@@ -270,7 +271,7 @@ fn ask_where_to_export(app: &AppHandle, window: &tauri::WebviewWindow, panel: &E
 #[cfg(test)]
 mod tests {
     use super::*;
-    use saw_core::disk;
+    use saw_disk as disk;
     use saw_core::{AudioSource, Clip, Command, Hearing, Note, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, midi_file};
     use saw_engine::{AudioId, AudioPool, EDGE_FADE_SECONDS, Render, Stereo, audio_regions, render_reverb_stem, render_stems, wav_file, wav_shape};
 

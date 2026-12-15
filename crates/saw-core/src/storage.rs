@@ -164,7 +164,7 @@ struct TrackFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     instrument: Option<PluginFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    effects: Vec<PluginFile>,
+    effects: Vec<EffectFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     volume_curve: Vec<PointFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -284,6 +284,12 @@ fn curve_from(points: &[PointFile], of: Automated) -> Result<Curve, CurveRefusal
 struct PluginFile {
     id: String,
     state: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct EffectFile {
+    #[serde(flatten)]
+    plugin: PluginFile,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]
@@ -552,7 +558,7 @@ impl From<&Track> for TrackFile {
             pan: track.pan.towards_the_right(),
             reverb_send: track.reverb_send.percent(),
             instrument: track.instrument.as_ref().map(PluginFile::from),
-            effects: track.effects.iter().map(PluginFile::from).collect(),
+            effects: track.effects.iter().map(|effect| EffectFile { plugin: PluginFile::from(effect) }).collect(),
             volume_curve: points_file(&track.automation.volume),
             pan_curve: points_file(&track.automation.pan),
             reverb_send_curve: points_file(&track.automation.reverb_send),
@@ -1282,7 +1288,7 @@ impl TrackFile {
     }
 
     fn effects(&self) -> Result<Vec<PluginRef>, StorageError> {
-        (1..).zip(&self.effects).map(|(n, effect)| effect.to_plugin(&self.name, PluginPlace::Effect(n))).collect()
+        (1..).zip(&self.effects).map(|(n, effect)| effect.plugin.to_plugin(&self.name, PluginPlace::Effect(n))).collect()
     }
 
     fn is_unnamed(&self) -> bool {

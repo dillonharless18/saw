@@ -239,8 +239,8 @@ mod tests {
 
         assert_eq!(settings_in(&file).layouts, saved);
         assert!(settings_from(r#"{"undoClaudesMixChanges": true}"#).layouts.is_empty());
-        let mixed = settings_from(r#"{"undoClaudesMixChanges": true, "layouts": [{"layout": {}}, {"name": " ", "layout": {}}, {"name": "Write", "layout": {"clipsShown": true, "zoom": 3}}, {"name": "write"}, 7]}"#);
-        assert_eq!(mixed.layouts, [SavedLayout { name: "Write".to_string(), layout: Layout { clips_shown: true, ..Layout::DEFAULT }, arrangement: Arrangement::Write }]);
+        let mixed = settings_from(r#"{"undoClaudesMixChanges": true, "layouts": [{"layout": {}}, {"name": " ", "layout": {}}, {"name": "Writing", "layout": {"clipsShown": true, "zoom": 3}}, {"name": "writing", "layout": {}}, 7]}"#);
+        assert_eq!(mixed.layouts, [SavedLayout { name: "Writing".to_string(), layout: Layout { clips_shown: true, ..Layout::DEFAULT }, arrangement: Arrangement::Write }]);
         assert!(settings_from(r#"{"undoClaudesMixChanges": true, "layouts": "Mix"}"#).undo_claudes_mix_changes, "the other settings are kept");
     }
 

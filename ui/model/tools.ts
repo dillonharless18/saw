@@ -546,7 +546,8 @@ export function changeTrackTool(
         "so one point adds it, and no points clears the curve. change_point moves, deletes or bends one point and keeps the rest. set_plugin has a track play an instrument plugin SAW has found in place of its built-in " +
         "sound, and clear_plugin gives the track its built-in sound back. add_effect puts an effect plugin SAW has found at the end " +
         "of a track's effects, remove_effect takes off the effect in a place among them, and move_effect moves the effect in a place onto another track, last among its effects, " +
-        "with its settings, as the user drags it between strips in Mix (onto its own track, it goes last there); each of these keeps an open proposal open. " +
+        "with its settings, as the user drags it between strips in Mix (onto its own track, it goes last there), and effect_off and effect_on switch the effect in a place off and on, " +
+        "as the user can with its On switch: off, the track is heard without it, its settings kept; each of these keeps an open proposal open. " +
         "set_sound_settings changes the settings of the built-in sound a track plays, as the user can in its sound settings window: " +
         "one or more at once, as one step, or puts them back to the sound's own; it keeps an open proposal open. " +
         "set_plugin_controls sets controls of a plugin on a track, as the user can turn them in the plugin's window: one or more at once, " +
@@ -565,13 +566,13 @@ export function changeTrackTool(
               "track the glide time amount. set_pan: pan track to amount. set_send: send amount of track to the reverb. " +
               "set_curve: write points on the curve of setting. change_point: move or delete one point of the curve of setting. set_plugin: have track play the instrument plugin plugin. " +
               "clear_plugin: have track play its built-in sound again. add_effect: put the effect plugin plugin last among track's " +
-              "effects. remove_effect: take the effect in place amount off track. move_effect: move the effect in place amount on track onto the track name, last among its effects. set_sound_settings: set track's sound settings as sound_settings says. " +
+              "effects. remove_effect: take the effect in place amount off track. move_effect: move the effect in place amount on track onto the track name, last among its effects. effect_off: switch the effect in place amount on track off. effect_on: switch it back on. set_sound_settings: set track's sound settings as sound_settings says. " +
               "set_plugin_controls: set the controls of the plugin in place amount on track as controls says.",
           },
           track: {
             type: "string",
             description:
-              "For duplicate, rename, delete, move, set_sound, set_glide, set_pan, set_send, set_curve, change_point, set_plugin, clear_plugin, add_effect, remove_effect, move_effect, set_sound_settings and set_plugin_controls: the track's name exactly as the user's message lists it, or as this " +
+              "For duplicate, rename, delete, move, set_sound, set_glide, set_pan, set_send, set_curve, change_point, set_plugin, clear_plugin, add_effect, remove_effect, move_effect, effect_off, effect_on, set_sound_settings and set_plugin_controls: the track's name exactly as the user's message lists it, or as this " +
               'tool\'s result gave it if you have just added, duplicated or renamed it. For add, and set_curve or change_point of master_volume: "".',
           },
           name: {
@@ -593,7 +594,7 @@ export function changeTrackTool(
               `For set_glide: the glide time in milliseconds, 0 to ${MOST_GLIDE_MS} (0 is no slide). ` +
               `For set_pan: the pan, -${HARD_SIDE} (hard left) to ${HARD_SIDE} (hard right), 0 at the centre. ` +
               `For set_send: the reverb send, 0 (nothing sent) to ${MOST_SENT}. ` +
-              "For remove_effect and move_effect: the effect's place among the track's effects, as the track list gives them, 1 for the first. " +
+              "For remove_effect, move_effect, effect_off and effect_on: the effect's place among the track's effects, as the track list gives them, 1 for the first. " +
               "For move: the track's new place among the tracks, as the track list gives them, 1 at the top. " +
               "For set_plugin_controls: the plugin's place, 0 for the track's instrument plugin, n for its effect n, as plugin_controls takes it. Otherwise 0.",
           },

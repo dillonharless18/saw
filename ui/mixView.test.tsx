@@ -142,6 +142,17 @@ describe("a track's strip", () => {
   });
 });
 
+describe("an effect's On switch in its strip", () => {
+  it("switches it off as one edit", async () => {
+    const app = await renderApp();
+    await inMix(app);
+
+    await app.user.click(within(strip("Synth")).getByRole("button", { name: "Synth: switch effect 1, AULowpass (Apple)" }));
+
+    await waitFor(() => expect(app.bridge.commands).toEqual([{ type: "switchTrackEffect", trackId: 1, place: 0, on: false }]));
+  });
+});
+
 describe("an effect dragged between strips", () => {
   it("moves onto the strip it is dropped on, last among its effects, as one edit", async () => {
     const app = await renderApp();

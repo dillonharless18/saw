@@ -217,6 +217,7 @@ export function track(id: number, name: string, settings: Partial<TrackView> = {
     plugin: null,
     pluginSound: null,
     effects: [],
+    effectsOn: [],
     clips: [clipOverBars(id, name, 1, FAKE_PROJECT_BARS, FAKE_TICKS_PER_BAR)],
     ...settings,
   };
@@ -660,6 +661,19 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
       line: `Moved the effect "${moved}" from place ${change.place + 1} on the track "${change.track}" to place ${toPlace + 1} on the track "${change.to}"`,
     };
   },
+  switchEffect: ({ tracks, notes }, change) => {
+    const effected = trackNamedOrRefused(tracks, change.track);
+    const switched = effected.effects[change.place];
+    if (switched === undefined) throw `nothing was changed: the track "${change.track}" has no effect in place ${change.place + 1}.`;
+    const switches = effected.effects.map((_, at) => effected.effectsOn[at] ?? true);
+    const word = change.on ? "on" : "off";
+    if (switches[change.place] === change.on) throw `nothing was changed: the effect "${switched}" in place ${change.place + 1} on the track "${change.track}" is already ${word}.`;
+    return {
+      tracks: tracks.map((t) => (t === effected ? { ...t, effectsOn: switches.map((on, at) => (at === change.place ? change.on : on)) } : t)),
+      notes,
+      line: `Switched ${word} the effect "${switched}" in place ${change.place + 1} on the track "${change.track}"`,
+    };
+  },
   setSoundSettings: ({ tracks, notes }, change) => {
     const tweaked = trackNamedOrRefused(tracks, change.track);
     if (tweaked.plugin !== null) throw `nothing was changed: the track "${change.track}" plays the plugin "${tweaked.plugin}" in place of its built-in sound`;
@@ -899,6 +913,7 @@ const ALWAYS_LEAVES_THE_NOTES_ALONE: Record<EditCommand["type"], boolean> = {
   addTrackEffect: true,
   removeTrackEffect: true,
   moveTrackEffect: true,
+  switchTrackEffect: true,
   setGlideTime: true,
   setTrackPan: true,
   setTrackSend: true,

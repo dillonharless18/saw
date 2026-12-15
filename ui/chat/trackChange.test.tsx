@@ -237,6 +237,37 @@ describe("effects Claude adds to a track and removes", () => {
   });
 });
 
+describe("effects Claude switches off and on", () => {
+  const ECHO = "au:aufx:Echo:ACME";
+
+  it("switch by their place, each with a line on the reply's card, and the track's switch follows", async () => {
+    const echoed = createFakeBridge({ ...project, tracks: [track(1, "Synth", { effects: [ECHO, ECHO] })] });
+    const { bridge, user } = await renderApp(
+      [
+        asks(trackCall("o1", { operation: "effect_off", track: "Synth", amount: 2 })),
+        asks(trackCall("o2", { operation: "effect_on", track: "Synth", amount: 2 })),
+        asks(trackCall("o3", { operation: "effect_off", track: "Synth", amount: 1 })),
+        says("The first echo is off."),
+      ],
+      echoed,
+    );
+
+    await askClaude(user, "try the synth without the second echo, then put it back and drop the first", "The first echo is off.");
+
+    expect(bridge.trackChanges).toEqual([
+      { type: "switchEffect", track: "Synth", place: 1, on: false },
+      { type: "switchEffect", track: "Synth", place: 1, on: true },
+      { type: "switchEffect", track: "Synth", place: 0, on: false },
+    ]);
+    expect(within(await card()).getAllByRole("list").map((change) => change.textContent)).toEqual([
+      `Switched off the effect "${ECHO}" in place 2 on the track "Synth"`,
+      `Switched on the effect "${ECHO}" in place 2 on the track "Synth"`,
+      `Switched off the effect "${ECHO}" in place 1 on the track "Synth"`,
+    ]);
+    expect(screen.getByRole("button", { name: `Synth: switch effect 1, ${ECHO}` }).getAttribute("aria-pressed")).toBe("false");
+  });
+});
+
 describe("sound settings Claude changes", () => {
   it("are one step with a line on the reply's card and one Undo", async () => {
     const { bridge, user } = await renderApp([

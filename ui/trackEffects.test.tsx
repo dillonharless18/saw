@@ -25,7 +25,7 @@ const withTrack = (changed: Partial<TrackView>): ProjectView => ({
   tracks: project.tracks.map((each, index) => (index === 0 ? { ...each, ...changed } : each)),
 });
 
-const through = (...effects: string[]) => withTrack({ effects });
+const through = (...effects: string[]) => withTrack({ effects, effectsOn: effects.map(() => true) });
 
 async function renderApp(open: ProjectView = project, plugins: PluginsView = found) {
   const bridge = createFakeBridge(open);
@@ -121,6 +121,31 @@ describe("the effects on a track", () => {
     await user.click(button("remove effect 2, AUDelay (Apple)"));
 
     expect(bridge.commands).toEqual([{ type: "removeTrackEffect", trackId: track.id, place: 1 }]);
+    expect(bridge.batches).toEqual([]);
+    await user.keyboard(UNDO);
+    expect(bridge.undoCalls).toBe(1);
+  });
+
+  it("each have a lit On switch, and one switched off is dimmed with its switch unlit", async () => {
+    await renderApp(withTrack({ effects: [LOWPASS.id, DELAY.id], effectsOn: [true, false] }));
+
+    expect(button("switch effect 1, AULowpass (Apple)").getAttribute("aria-pressed")).toBe("true");
+    expect(button("switch effect 2, AUDelay (Apple)").getAttribute("aria-pressed")).toBe("false");
+    expect(effectLines().map((line) => line.classList.contains("is-off"))).toEqual([false, true]);
+    expect(button("switch effect 2, AUDelay (Apple)").title).toBe("AUDelay (Apple) is off: Synth is heard without it, and as late as with it. Click to switch it on.");
+  });
+
+  it("switch off and on by place, each as one edit that one undo takes back", async () => {
+    const off = withTrack({ effects: [LOWPASS.id, DELAY.id], effectsOn: [true, false] });
+    const { bridge, user } = await renderApp(off);
+
+    await user.click(button("switch effect 1, AULowpass (Apple)"));
+    await user.click(button("switch effect 2, AUDelay (Apple)"));
+
+    expect(bridge.commands).toEqual([
+      { type: "switchTrackEffect", trackId: track.id, place: 0, on: false },
+      { type: "switchTrackEffect", trackId: track.id, place: 1, on: true },
+    ]);
     expect(bridge.batches).toEqual([]);
     await user.keyboard(UNDO);
     expect(bridge.undoCalls).toBe(1);

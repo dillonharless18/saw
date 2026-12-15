@@ -27,6 +27,7 @@ export interface EffectOnATrack {
   place: number;
   label: string;
   missing: boolean;
+  on: boolean;
 }
 
 const labelOf = (id: string, plugins: PluginsView) => {
@@ -34,11 +35,12 @@ const labelOf = (id: string, plugins: PluginsView) => {
   return found === undefined ? id : pluginLabel(found);
 };
 
-export const effectsOn = (track: Pick<TrackView, "id" | "effects">, plugins: PluginsView): EffectOnATrack[] =>
+export const effectsOn = (track: Pick<TrackView, "id" | "effects" | "effectsOn">, plugins: PluginsView): EffectOnATrack[] =>
   track.effects.map((id, place) => ({
     place,
     label: labelOf(id, plugins),
     missing: plugins.missingEffects.some((missing) => missing.track === track.id && missing.effect === place),
+    on: track.effectsOn[place] ?? true,
   }));
 
 export const effectAdded = (track: Pick<TrackView, "id">, id: string): HandStep => ({
@@ -49,6 +51,11 @@ export const effectAdded = (track: Pick<TrackView, "id">, id: string): HandStep 
 export const effectMoved = (from: Pick<TrackView, "id">, place: number, onto: Pick<TrackView, "id" | "effects">): HandStep => ({
   type: "command",
   command: { type: "moveTrackEffect", trackId: from.id, place, toTrackId: onto.id, toPlace: onto.effects.length - (onto.id === from.id ? 1 : 0) },
+});
+
+export const effectSwitched = (track: Pick<TrackView, "id">, place: number, on: boolean): HandStep => ({
+  type: "command",
+  command: { type: "switchTrackEffect", trackId: track.id, place, on },
 });
 
 export const effectRemoved = (track: Pick<TrackView, "id">, place: number): HandStep => ({

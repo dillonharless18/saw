@@ -43,6 +43,8 @@ const LOOKING = verb("Looking", "Looked", "look");
 const USING = verb("Using", "Used", "use");
 const SHOWING = verb("Showing", "Showed", "show");
 const REMOVING = verb("Removing", "Removed", "remove");
+const SWITCHING_OFF = verb("Switching off", "Switched off", "switch off");
+const SWITCHING_ON = verb("Switching on", "Switched on", "switch on");
 const ASKING = verb("Asking", "Asked", "ask");
 
 const step = (verb: Verb, what: string): Step => ({ verb, what });
@@ -91,6 +93,8 @@ const TRACK_CHANGES = everyListedOperation<Record<string, Describe>>("the chat's
   add_effect: (input) => step(ADDING, `an effect to ${input.track}`),
   remove_effect: (input) => step(REMOVING, `effect ${input.amount} from ${input.track}`),
   move_effect: (input) => step(MOVING, `effect ${input.amount} from ${input.track} to ${input.name}`),
+  effect_off: (input) => step(SWITCHING_OFF, `effect ${input.amount} on ${input.track}`),
+  effect_on: (input) => step(SWITCHING_ON, `effect ${input.amount} on ${input.track}`),
   set_sound_settings: (input) => step(CHANGING, `the sound settings of ${input.track}`),
   set_plugin_controls: (input) => step(SETTING, `the controls of ${pluginPlace(input.amount)} on ${input.track}`),
 });

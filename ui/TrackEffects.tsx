@@ -8,6 +8,7 @@ export interface EffectActions {
   onOpenEffect(trackId: TrackId, place: number): void;
   onRemoveEffect(track: TrackView, place: number): void;
   onMoveEffect(from: TrackView, place: number, onto: TrackView): void;
+  onSwitchEffect(track: TrackView, place: number, on: boolean): void;
 }
 
 interface EffectsListProps {
@@ -18,13 +19,21 @@ interface EffectsListProps {
 }
 
 export function EffectsList({ track, plugins, effectActions, onCarry }: EffectsListProps) {
-  const { onOpenEffect, onRemoveEffect } = effectActions;
+  const { onOpenEffect, onRemoveEffect, onSwitchEffect } = effectActions;
   const effects = effectsOn(track, plugins);
   if (effects.length === 0) return null;
   return (
     <ul className="track-effects" aria-label={`${track.name}: effects`}>
       {effects.map((effect) => (
-        <EffectLine key={effect.place} track={track} effect={effect} onOpenEffect={onOpenEffect} onRemoveEffect={onRemoveEffect} onCarry={onCarry} />
+        <EffectLine
+          key={effect.place}
+          track={track}
+          effect={effect}
+          onOpenEffect={onOpenEffect}
+          onRemoveEffect={onRemoveEffect}
+          onSwitchEffect={onSwitchEffect}
+          onCarry={onCarry}
+        />
       ))}
     </ul>
   );
@@ -54,7 +63,7 @@ export function EffectsMenu({ track, plugins, onEffect }: Pick<EffectsListProps,
   );
 }
 
-interface EffectLineProps extends Pick<EffectActions, "onOpenEffect" | "onRemoveEffect">, Pick<EffectsListProps, "onCarry"> {
+interface EffectLineProps extends Pick<EffectActions, "onOpenEffect" | "onRemoveEffect" | "onSwitchEffect">, Pick<EffectsListProps, "onCarry"> {
   track: TrackView;
   effect: EffectOnATrack;
 }
@@ -65,15 +74,30 @@ const carriedFrom = (onCarry: (place: number) => void, place: number) => (event:
   onCarry(place);
 };
 
-function EffectLine({ track, effect, onOpenEffect, onRemoveEffect, onCarry }: EffectLineProps) {
+const switchTitle = (track: TrackView, effect: EffectOnATrack) =>
+  effect.on
+    ? `${effect.label} is on. Click to switch it off: ${track.name} is then heard without it, and as late as with it.`
+    : `${effect.label} is off: ${track.name} is heard without it, and as late as with it. Click to switch it on.`;
+
+function EffectLine({ track, effect, onOpenEffect, onRemoveEffect, onSwitchEffect, onCarry }: EffectLineProps) {
   const named = `effect ${effect.place + 1}, ${effect.label}`;
   return (
     <li
-      className="track-effect"
+      className={effect.on ? "track-effect" : "track-effect is-off"}
       draggable={onCarry !== undefined}
       title={onCarry ? `Drag ${effect.label} onto another track’s strip to move it there, last among its effects, with its settings.` : undefined}
       onDragStart={onCarry && carriedFrom(onCarry, effect.place)}
     >
+      <button
+        type="button"
+        className="track-switch"
+        aria-pressed={effect.on}
+        aria-label={`${track.name}: switch ${named}`}
+        title={switchTitle(track, effect)}
+        onClick={clickGivingKeysBack(() => onSwitchEffect(track, effect.place, !effect.on))}
+      >
+        On
+      </button>
       <span className="track-effect-name" title={effect.label}>
         {effect.label}
       </span>

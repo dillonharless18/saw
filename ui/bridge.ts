@@ -177,6 +177,7 @@ export interface TrackView {
   plugin: string | null;
   pluginSound: string | null;
   effects: string[];
+  effectsOn: boolean[];
   clips: ClipView[];
 }
 
@@ -277,6 +278,7 @@ export type TrackChange =
   | { type: "addEffect"; track: string; plugin: string }
   | { type: "removeEffect"; track: string; place: number }
   | { type: "moveEffect"; track: string; place: number; to: string }
+  | { type: "switchEffect"; track: string; place: number; on: boolean }
   | { type: "setSoundSettings"; track: string; settings: string }
   | { type: "setPluginControls"; track: string; place: number; controls: string };
 
@@ -646,6 +648,7 @@ export type EditCommand =
   | { type: "addTrackEffect"; trackId: TrackId; pluginId: string }
   | { type: "removeTrackEffect"; trackId: TrackId; place: number }
   | { type: "moveTrackEffect"; trackId: TrackId; place: number; toTrackId: TrackId; toPlace: number }
+  | { type: "switchTrackEffect"; trackId: TrackId; place: number; on: boolean }
   | { type: "setGlideTime"; trackId: TrackId; ms: number }
   | { type: "setTrackPan"; trackId: TrackId; pan: number }
   | { type: "setTrackSend"; trackId: TrackId; send: number }

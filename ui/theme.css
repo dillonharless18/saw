@@ -2833,6 +2833,11 @@ button.sound-window-default {
   background: var(--lit-fill);
 }
 
+.track-effect.is-off .track-effect-name {
+  color: var(--text-muted);
+  opacity: 0.6;
+}
+
 .mix-strip .track-effect[draggable="true"] {
   cursor: grab;
 }

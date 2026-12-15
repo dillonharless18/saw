@@ -489,7 +489,7 @@ describe("what Claude can do to the project", () => {
     const changeTrack = tools.find((tool) => tool.name === "change_track");
     const { properties } = changeTrack?.inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }> };
     expect(tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
-    expect(properties.operation.enum).toEqual(expect.arrayContaining(["add_effect", "remove_effect", "move_effect"]));
+    expect(properties.operation.enum).toEqual(expect.arrayContaining(["add_effect", "remove_effect", "move_effect", "effect_off", "effect_on"]));
     expect(Object.keys(properties)).toHaveLength(10);
     const offered = whatTheApiCounts(tools);
     expect(offered.optional).toEqual([]);
@@ -501,6 +501,12 @@ describe("what Claude can do to the project", () => {
     expect(SYSTEM_PROMPT).toContain("remove_effect takes one off by its place in that list, amount 1 for the first");
     expect(SYSTEM_PROMPT).toContain("Add or remove an effect only when the user asks for it");
     expect(SYSTEM_PROMPT).toContain("move_effect moves the effect in place amount on track onto the track in name, last among its effects");
+  });
+
+  it("is told to switch an effect off and on by its place only when asked, and how the track list marks one that is off", () => {
+    expect(SYSTEM_PROMPT).toContain("effect_off switches the effect in place amount on track off, as the user can with its On switch, and effect_on switches it back on");
+    expect(SYSTEM_PROMPT).toContain('The track list marks an effect that is off "(switched off)"');
+    expect(SYSTEM_PROMPT).toContain("switch one only when the user asks");
   });
 
   it("is told to put a plugin on a track only when asked, by the id <project_context> lists, one call a track, and to say so when none matches", () => {

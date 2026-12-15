@@ -980,6 +980,8 @@ describe("the change_track tool", () => {
       "add_effect",
       "remove_effect",
       "move_effect",
+      "effect_off",
+      "effect_on",
       "set_sound_settings",
       "set_plugin_controls",
     ]);

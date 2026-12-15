@@ -268,6 +268,16 @@ const TRACK_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Opera
     ({ track, amount, name }) => ({ type: "moveEffect", track, place: amount - 1, to: name }),
     ({ amount }) => amount >= 1,
   ),
+  effect_off: trackOperation(
+    { track: "needed", amount: "needed" },
+    ({ track, amount }) => ({ type: "switchEffect", track, place: amount - 1, on: false }),
+    ({ amount }) => amount >= 1,
+  ),
+  effect_on: trackOperation(
+    { track: "needed", amount: "needed" },
+    ({ track, amount }) => ({ type: "switchEffect", track, place: amount - 1, on: true }),
+    ({ amount }) => amount >= 1,
+  ),
   set_sound_settings: trackOperation({ track: "needed", sound_settings: "needed" }, ({ track, sound_settings }) => ({
     type: "setSoundSettings",
     track,
@@ -637,6 +647,7 @@ function changeTrack(fields: Fields, said: string): Checked<TrackChange> {
         "add_effect with track and plugin (the id of an effect plugin SAW has found), " +
         "remove_effect with track and amount (the effect's place among the track's effects, from 1), " +
         "move_effect with track, amount (the effect's place among the track's effects, from 1) and name (the track to move it onto, last among its effects), " +
+        "effect_off or effect_on with track and amount (the effect's place among the track's effects, from 1), " +
         'set_sound_settings with track and sound_settings (settings and values, such as "breath 0.3, vibrato 0.01", or "default"), ' +
         "or set_plugin_controls with track, amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it " +
         'with its value, such as "Cutoff 1200, Shape Saw").',

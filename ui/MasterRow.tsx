@@ -1,9 +1,9 @@
 import type { MasterSideView } from "./bridge";
-import { stepsInDecibels } from "./faderDecibels";
+import { FADER_STEPS, stepsInDecibels } from "./faderDecibels";
 import { MasterMeter } from "./LevelMeter";
 import { Slider } from "./Slider";
 
-export const MASTER_AT_REST = 100;
+export const MASTER_AT_REST = FADER_STEPS;
 
 export interface MasterRowProps {
   volume: number;

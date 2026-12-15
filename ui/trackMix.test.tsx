@@ -121,7 +121,7 @@ describe("mute and solo", () => {
 });
 
 describe("the volume fader's readout", () => {
-  const readout = (name: string) => within(screen.getByRole("group", { name: `${name}: mix` })).getByText(/dB$/);
+  const readout = (name: string) => fader(name).closest(".labelled-slider")!.querySelector(".slider-readout")!;
 
   it("reads in dB as Mix's fader does: 0.0 dB as written, −12.0 dB at half the travel and −∞ dB at the bottom", async () => {
     await renderApp({ ...project, tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { volume: 0.5 }), track(3, "Pad", { volume: 0 })] });

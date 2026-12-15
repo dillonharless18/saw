@@ -61,7 +61,11 @@ export interface UnclaimedCards {
   checklist: Checklist | null;
 }
 
-export const NOTHING_UNCLAIMED: UnclaimedCards = { written: null, applied: [], lyrics: [], questions: [], lookedAt: [], remembered: [], checklist: null };
+export type HeldCards = Omit<UnclaimedCards, "questions">;
+
+export const NOTHING_HELD: HeldCards = { written: null, applied: [], lyrics: [], lookedAt: [], remembered: [], checklist: null };
+
+export const NOTHING_UNCLAIMED: UnclaimedCards = { ...NOTHING_HELD, questions: [] };
 
 export function claimCards(
   from: Speaker,

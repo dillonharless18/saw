@@ -26,7 +26,6 @@ import { wordsOf, wordsSummary } from "../model/lyrics";
 import type { Checked } from "../model/toolRequests";
 import { ask, createInbox, userMessageOf, whenStopped, type ChatEvent, type Inbox } from "../model/chat";
 import type { ModelMessage, ModelProvider, Picture, UserMessage } from "../model/provider";
-import type { Checklist } from "../model/checklist";
 import { claudeTools, rememberTool } from "../model/tools";
 import {
   acceptedCardOf,
@@ -34,7 +33,9 @@ import {
   claimCards,
   closedCardOf,
   hasNoCard,
+  type HeldCards,
   NO_ROWS_SEEN,
+  NOTHING_HELD,
   outsideCardsOf,
   proposalCarriedOn,
   rowsSeen,
@@ -246,12 +247,7 @@ export function ChatPanel({
     setEntries([]);
     modelHistory.current = [];
     picturesSent.current = NO_PICTURES;
-    writtenThisAnswer.current = null;
-    appliedThisAnswer.current = [];
-    lyricsThisAnswer.current = [];
-    lookedThisAnswer.current = [];
-    rememberedThisAnswer.current = [];
-    checklistThisAnswer.current = null;
+    heldThisAnswer.current = NOTHING_HELD;
     questionCards.leave([]);
     setConfirmingClear(false);
     setQuoted(NOTHING_QUOTED);
@@ -262,7 +258,7 @@ export function ChatPanel({
   const provider = useMemo(() => (apiKey ? createProvider(apiKey) : null), [apiKey, createProvider]);
   const providerNow = useRef(provider);
   providerNow.current = provider;
-  const writtenThisAnswer = useRef<ProposalLink | null>(null);
+  const heldThisAnswer = useRef<HeldCards>(NOTHING_HELD);
   const reportProject = useRef(onProject);
   reportProject.current = onProject;
   const changeView = useRef(onView);
@@ -271,11 +267,6 @@ export function ChatPanel({
   pickAudio.current = onPickAudio;
   const openProposal = useRef(proposal);
   openProposal.current = proposal;
-  const appliedThisAnswer = useRef<SettingsChange[]>([]);
-  const lyricsThisAnswer = useRef<number[]>([]);
-  const lookedThisAnswer = useRef<Picture[]>([]);
-  const rememberedThisAnswer = useRef<number[]>([]);
-  const checklistThisAnswer = useRef<Checklist | null>(null);
   const lyricsCards = useLyricsCards(lyrics, changeLyrics, bridge);
   const carded = useRef(new Set<number>());
   const selectedAsked = useRef<Selected>(NOTHING_SELECTED);
@@ -284,15 +275,15 @@ export function ChatPanel({
   const tools = useMemo(() => {
     const onProposed = (project: ProjectView) => {
       const opened = project.proposal;
-      if (opened) writtenThisAnswer.current = { id: opened.id };
+      if (opened) heldThisAnswer.current = { ...heldThisAnswer.current, written: { id: opened.id } };
       reportProject.current(project);
     };
     const onApplied = ({ step, changes, project }: SettingsResult) => {
-      appliedThisAnswer.current = [...appliedThisAnswer.current, { step, changes }];
+      heldThisAnswer.current = { ...heldThisAnswer.current, applied: [...heldThisAnswer.current.applied, { step, changes }] };
       reportProject.current(project);
     };
     const joinable = {
-      answering: () => writtenThisAnswer.current?.id ?? null,
+      answering: () => heldThisAnswer.current.written?.id ?? null,
       open: () => openProposal.current?.id ?? null,
     };
     return claudeTools({
@@ -314,22 +305,25 @@ export function ChatPanel({
       },
       onPicked: (project) => reportProject.current(project),
       onLyrics: (words) => {
-        lyricsThisAnswer.current = [...lyricsThisAnswer.current, lyricsCards.addCard(words)];
+        heldThisAnswer.current = { ...heldThisAnswer.current, lyrics: [...heldThisAnswer.current.lyrics, lyricsCards.addCard(words)] };
       },
       lyricsKept: lyricsCards.cards,
       onMakeLyricsCurrent: lyricsCards.makeCurrent,
       askTheUser: questionCards.ask,
-      onChecklist: (checklist) => (checklistThisAnswer.current = checklist),
+      onChecklist: (checklist) => (heldThisAnswer.current = { ...heldThisAnswer.current, checklist }),
       lookAtWindow: async () => {
         const picture = await windowLooked(await bridge.lookAtWindow(), readPicture, [...picturesSent.current, ...picturesNow.current]);
         picturesSent.current = [...picturesSent.current, picture];
-        lookedThisAnswer.current = [...lookedThisAnswer.current, picture];
+        heldThisAnswer.current = { ...heldThisAnswer.current, lookedAt: [...heldThisAnswer.current.lookedAt, picture] };
         return picture;
       },
     });
   }, [bridge, scales, sounds, lyricsCards.addCard, lyricsCards.cards, lyricsCards.makeCurrent, questionCards.ask, readPicture]);
   const remember = useMemo(
-    () => rememberTool((fact) => (rememberedThisAnswer.current = [...rememberedThisAnswer.current, rememberCards.propose(fact)])),
+    () =>
+      rememberTool(
+        (fact) => (heldThisAnswer.current = { ...heldThisAnswer.current, remembered: [...heldThisAnswer.current.remembered, rememberCards.propose(fact)] }),
+      ),
     [rememberCards.propose],
   );
 
@@ -371,23 +365,11 @@ export function ChatPanel({
 
   function add(from: Entry["from"], text: string, { offersCarryOn = false, steps, parts, pictures }: Pick<Said, "offersCarryOn" | "steps"> & Pick<Entry, "parts" | "pictures"> = {}) {
     const id = nextId.current++;
-    const unclaimed = {
-      written: writtenThisAnswer.current,
-      applied: appliedThisAnswer.current,
-      lyrics: lyricsThisAnswer.current,
-      questions: questionCards.unclaimed(),
-      lookedAt: lookedThisAnswer.current,
-      remembered: rememberedThisAnswer.current,
-      checklist: checklistThisAnswer.current,
-    };
+    const unclaimed = { ...heldThisAnswer.current, questions: questionCards.unclaimed() };
     const { cards, left } = claimCards(from, unclaimed, carded.current);
-    writtenThisAnswer.current = left.written;
-    appliedThisAnswer.current = left.applied;
-    lyricsThisAnswer.current = left.lyrics;
-    lookedThisAnswer.current = left.lookedAt;
-    rememberedThisAnswer.current = left.remembered;
-    checklistThisAnswer.current = left.checklist;
-    questionCards.leave(left.questions);
+    const { questions, ...stillHeld } = left;
+    heldThisAnswer.current = stillHeld;
+    questionCards.leave(questions);
     if (cards.proposal) carded.current.add(cards.proposal.id);
     setEntries((all) => [...all, { id, from, text, ...cards, offersCarryOn, steps, parts, pictures }]);
   }
@@ -510,12 +492,7 @@ export function ChatPanel({
     carriesOn: boolean,
   ) {
     let unread: readonly UserMessage[] = [];
-    writtenThisAnswer.current = proposalCarriedOn(carriesOn, openProposal.current);
-    appliedThisAnswer.current = [];
-    lyricsThisAnswer.current = [];
-    lookedThisAnswer.current = [];
-    rememberedThisAnswer.current = [];
-    checklistThisAnswer.current = null;
+    heldThisAnswer.current = { ...NOTHING_HELD, written: proposalCarriedOn(carriesOn, openProposal.current) };
     questionCards.leave([]);
     selectedAsked.current = selected;
     if (!alreadyShown) showAsked(question, pictures);
@@ -635,14 +612,14 @@ export function ChatPanel({
         {proposal && !pending && hasNoCard(proposal, entries) && <StillOpen kinds={kindsOfChange} proposal={proposal} answers={answers} inRoll={proposalInRoll} />}
         {pending && (
           <LiveReply text={pending.text}>
-            <ChecklistView checklist={checklistThisAnswer.current} />
-            {proposal && writtenButNotCarded(proposal, writtenThisAnswer.current, carded.current) && (
+            <ChecklistView checklist={heldThisAnswer.current.checklist} />
+            {proposal && writtenButNotCarded(proposal, heldThisAnswer.current.written, carded.current) && (
               <ProposalCard kinds={kindsOfChange} open={proposal} accepted={undefined} stillWriting inRoll={proposalInRoll} {...answers} />
             )}
-            {settingsCard(appliedThisAnswer.current)}
-            <LyricsCards ids={lyricsThisAnswer.current} lyrics={lyrics} />
+            {settingsCard(heldThisAnswer.current.applied)}
+            <LyricsCards ids={heldThisAnswer.current.lyrics} lyrics={lyrics} />
             <QuestionCards cards={questionCards.asked} onAnswer={questionCards.answer} />
-            {rememberCardsOf(rememberedThisAnswer.current)}
+            {rememberCardsOf(heldThisAnswer.current.remembered)}
             <StepList steps={pending.steps} />
           </LiveReply>
         )}

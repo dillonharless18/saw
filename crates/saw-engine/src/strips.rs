@@ -116,6 +116,12 @@ impl ChannelStrips {
         glide_each(&mut self.sends, slots, |slot, send| glided(send, target_of(slot), glide));
     }
 
+    pub fn glide_one_to(&mut self, slot: usize, target: StripLevels) -> StripLevels {
+        self.gains[slot] = self.gains[slot].glided_to(target.gains, self.glide);
+        self.sends[slot] = glided(self.sends[slot], target.send, self.glide);
+        self.levels_of(slot)
+    }
+
     pub fn clear(&mut self) {
         self.signals = [Stereo::SILENCE; LEVEL_SLOTS];
         self.leftover = Stereo::SILENCE;
@@ -304,6 +310,18 @@ mod tests {
         assert!(strips.sends().iter().all(|send| *send == 0.25));
         strips.carry_sends_over_to([0.5; LEVEL_SLOTS]);
         assert!(strips.sends().iter().all(|send| *send == 0.5));
+    }
+
+    #[test]
+    fn one_strip_glides_its_gains_and_send_as_every_strip_does_and_the_others_stay() {
+        let target = StripLevels { gains: PANNED_LEFT, send: 0.0, heading: Heading::TO_THE_MASTER };
+        let (mut one, mut every) = (sending(1.0, 1.0), sending(1.0, 1.0));
+        let levels = one.glide_one_to(1, target);
+        every.glide_to(|_| PANNED_LEFT, 2);
+        every.glide_sends_to(|_| 0.0, 2);
+        assert_eq!(levels, every.levels_of(1));
+        assert_eq!((one.gains()[1], one.sends()[1]), (every.gains()[1], every.sends()[1]));
+        assert_eq!((one.gains()[0], one.sends()[0]), (Gains::UNITY, 1.0));
     }
 
     #[test]

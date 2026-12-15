@@ -84,7 +84,7 @@ import { MicReadout } from "./MicReadout";
 import { CustomizeToolbar } from "./toolbar/CustomizeToolbar";
 import { SaveLayoutSheet } from "./layouts/SaveLayoutSheet";
 import { flippedPart, TRACK_HEADS_ALL_SHOWN, type TrackHeads } from "./trackHeads";
-import { trackColourStyle, type TrackColour } from "./trackColours";
+import { colourOfTheShownTrack, type TrackColour } from "./trackColours";
 import { trackMenuAction, trackMenuLook, type TrackMenuAction, type TrackMenuLook } from "./trackMenuBar";
 import { ToolbarMenu } from "./toolbar/ToolbarMenu";
 import { NONE_HIDDEN, shows, zoneShown, type ToolbarHidden, type ToolbarItem } from "./toolbar/toolbarItems";
@@ -188,11 +188,6 @@ const NONE_SET_ASIDE: SetAsideView[] = [];
 const TRACK_NOT_ADDED = "Could not add a track";
 const AUDIO_NOT_IMPORTED = "Could not import the audio";
 const TRACK_NOT_RENAMED = "Could not rename the track";
-const colourOfTheShownTrack = (tracks: readonly TrackView[] | undefined, shown: number | null | undefined) => {
-  const colour = tracks?.find((each) => each.id === shown)?.colour;
-  return colour && trackColourStyle(colour);
-};
-
 const TRACK_NOT_COLOURED = "Could not change the track's colour";
 const TRACK_NOT_DELETED = "Could not delete the track";
 const TRACK_NOT_DUPLICATED = "Could not duplicate the track";

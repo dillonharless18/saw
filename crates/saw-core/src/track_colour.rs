@@ -32,11 +32,7 @@ impl TrackColour {
     }
 
     pub fn after(self) -> TrackColour {
-        TrackColour::in_turn(self.place() + 1)
-    }
-
-    fn place(self) -> usize {
-        TrackColour::ALL.iter().position(|&colour| colour == self).unwrap_or_default()
+        TrackColour::in_turn(self as usize + 1)
     }
 
     pub fn word(self) -> &'static str {
@@ -61,6 +57,13 @@ mod tests {
     fn each_colours_word_is_the_one_the_file_writes() {
         for colour in TrackColour::ALL {
             assert_eq!(serde_json::to_value(colour).unwrap(), serde_json::json!(colour.word()));
+        }
+    }
+
+    #[test]
+    fn each_colour_sits_in_the_palette_at_its_own_place() {
+        for (place, colour) in TrackColour::ALL.into_iter().enumerate() {
+            assert_eq!(colour as usize, place);
         }
     }
 

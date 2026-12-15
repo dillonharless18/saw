@@ -1331,7 +1331,7 @@ fn into_tracks(tracks: Vec<TrackFile>, clips: &[(ClipId, Clip)], buses: &[Bus]) 
         track.check_name_tells_it_apart(&names)?;
         let output = output_of(&track, buses)?;
         let colour = track.colour.unwrap_or(TrackColour::in_turn(place));
-        let track = Track { output, colour, ..track.into_track(&clips)? };
+        let track = Track { output, ..track.into_track(&clips, colour)? };
         names.insert(track.name.clone());
         done.push(track);
     }
@@ -1339,7 +1339,7 @@ fn into_tracks(tracks: Vec<TrackFile>, clips: &[(ClipId, Clip)], buses: &[Bus]) 
 }
 
 impl TrackFile {
-    fn into_track(self, clips: &HashMap<u32, &Clip>) -> Result<Track, StorageError> {
+    fn into_track(self, clips: &HashMap<u32, &Clip>, colour: TrackColour) -> Result<Track, StorageError> {
         let placed = self.placed_clips(clips)?;
         self.check_volume()?;
         let glide_time = self.glide_time()?;
@@ -1361,7 +1361,7 @@ impl TrackFile {
             shown_on_others: self.shown_on_others,
             shows_others: self.shows_others,
             folded: self.folded,
-            colour: TrackColour::FIRST,
+            colour,
             glide_time,
             instrument,
             automation,

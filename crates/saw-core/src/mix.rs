@@ -165,7 +165,7 @@ pub fn level_of_the_master(percent: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::{MASTER_AT_REST, REST_VOLUME, is_on_the_fader, is_silent, level_of_the_fader, level_of_the_master, set_reporting_change};
-    use crate::{Sound, Strip, Track, TrackId, TrackKind};
+    use crate::{Sound, Strip, Track, TrackColour, TrackId, TrackKind};
 
     #[test]
     fn the_fader_runs_from_silent_to_rest_and_a_nan_is_nowhere_on_it() {
@@ -192,7 +192,7 @@ mod tests {
 
     #[test]
     fn the_model_is_told_the_faders_position_as_a_whole_percentage_with_rest_at_100() {
-        let at = |volume| Track { strip: Strip { volume, ..Strip::AT_REST }, ..Track::new(TrackId(1), "Synth", TrackKind::Instrument(Sound::Synth), crate::TrackColour::FIRST) }.volume_percent();
+        let at = |volume| Track { strip: Strip { volume, ..Strip::AT_REST }, ..Track::new(TrackId(1), "Synth", TrackKind::Instrument(Sound::Synth), TrackColour::FIRST) }.volume_percent();
 
         assert_eq!(at(REST_VOLUME), 100);
         assert_eq!(at(0.5), 50);
@@ -211,7 +211,7 @@ mod tests {
 
     #[test]
     fn a_track_is_silent_when_muted_or_when_another_is_soloed_and_neither_it_nor_its_bus_is() {
-        let track = |muted, soloed| Track { strip: Strip { muted, soloed, ..Strip::AT_REST }, ..Track::new(TrackId(1), "Synth", TrackKind::Instrument(Sound::Synth), crate::TrackColour::FIRST) };
+        let track = |muted, soloed| Track { strip: Strip { muted, soloed, ..Strip::AT_REST }, ..Track::new(TrackId(1), "Synth", TrackKind::Instrument(Sound::Synth), TrackColour::FIRST) };
 
         assert!(!is_silent(&track(false, false), false, false));
         assert!(is_silent(&track(true, false), false, false));

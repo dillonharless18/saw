@@ -2148,7 +2148,7 @@ button.track-plugin-name {
   height: 100%;
   pointer-events: none;
   fill: none;
-  stroke: var(--note);
+  stroke: var(--track-colour);
   stroke-width: 1;
   stroke-linecap: square;
 }
@@ -2233,13 +2233,13 @@ button.track-plugin-name {
 .clip-block.is-drawing {
   z-index: 1;
   border-style: dashed;
-  background: color-mix(in srgb, var(--note) 14%, transparent);
+  background: color-mix(in srgb, var(--track-colour) 14%, transparent);
   cursor: crosshair;
 }
 
 .clip-block.is-proposed {
   border-style: dashed;
-  background: color-mix(in srgb, var(--note) 10%, transparent);
+  background: color-mix(in srgb, var(--track-colour) 10%, transparent);
   pointer-events: none;
 }
 
@@ -2249,8 +2249,8 @@ button.track-plugin-name {
 }
 
 .clip-loop-handle {
-  border-top: 2px solid var(--note);
-  border-right: 2px solid var(--note);
+  border-top: 2px solid var(--track-colour);
+  border-right: 2px solid var(--track-colour);
   border-top-right-radius: 4px;
   box-sizing: border-box;
 }
@@ -2260,10 +2260,10 @@ button.track-plugin-name {
   top: 3px;
   bottom: 3px;
   box-sizing: border-box;
-  border: 1px dotted color-mix(in srgb, var(--note) 60%, transparent);
+  border: 1px dotted color-mix(in srgb, var(--track-colour) 60%, transparent);
   border-left: none;
   border-radius: 0 4px 4px 0;
-  background: color-mix(in srgb, var(--note) 10%, transparent);
+  background: color-mix(in srgb, var(--track-colour) 10%, transparent);
   cursor: not-allowed;
 }
 
@@ -2363,7 +2363,7 @@ button.track-plugin-name {
   color: var(--text-muted);
 }
 
-.track-menu [role="menuitemradio"] {
+.track-menu-colour {
   display: flex;
   align-items: center;
   gap: 6px;

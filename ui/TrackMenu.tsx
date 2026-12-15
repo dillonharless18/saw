@@ -94,9 +94,7 @@ interface ColourItemsProps {
 
 function ColourItems({ track, onColour }: ColourItemsProps) {
   return (
-    <>
-      <div role="separator" className="track-menu-separator" />
-      <div role="group" aria-label="Colour" className="track-menu-colours">
+    <div role="group" aria-label="Colour" className="track-menu-colours">
         {TRACK_COLOURS.map((colour) => (
           <button
             key={colour}
@@ -111,10 +109,14 @@ function ColourItems({ track, onColour }: ColourItemsProps) {
             {colourWords(colour)}
           </button>
         ))}
-      </div>
-    </>
+    </div>
   );
 }
+
+const closingFirst = (onClose: () => void) => (action: () => void) => {
+  onClose();
+  action();
+};
 
 const closesOnTab = (onClose: () => void) => (event: React.KeyboardEvent) => {
   if (event.key !== "Tab") return;
@@ -159,10 +161,7 @@ export function MenuPanel({ label, at, className, onClose, children }: MenuPanel
 }
 
 export function TrackMenu({ track, at, several, overruled, onDuplicate, onDelete, onTrackSetting, onColour, onClose }: TrackMenuProps) {
-  const choose = (action: () => void) => {
-    onClose();
-    action();
-  };
+  const choose = closingFirst(onClose);
   const chosen = (action: () => void) => () => choose(action);
   return (
     <MenuPanel label={track.name} at={at} className="clip-menu track-menu" onClose={onClose}>
@@ -173,6 +172,7 @@ export function TrackMenu({ track, at, several, overruled, onDuplicate, onDelete
         Delete
       </button>
       {several && <BehindItems track={track} overruled={overruled} onTrackSetting={(setting) => choose(() => onTrackSetting(setting))} />}
+      <div role="separator" className="track-menu-separator" />
       <ColourItems track={track} onColour={(colour) => choose(() => onColour(colour))} />
     </MenuPanel>
   );
@@ -183,13 +183,7 @@ export type TrackColourMenuProps = Pick<TrackMenuProps, "track" | "at" | "onColo
 export function TrackColourMenu({ track, at, onColour, onClose }: TrackColourMenuProps) {
   return (
     <MenuPanel label={track.name} at={at} className="clip-menu track-menu" onClose={onClose}>
-      <ColourItems
-        track={track}
-        onColour={(colour) => {
-          onClose();
-          onColour(colour);
-        }}
-      />
+      <ColourItems track={track} onColour={(colour) => closingFirst(onClose)(() => onColour(colour))} />
     </MenuPanel>
   );
 }

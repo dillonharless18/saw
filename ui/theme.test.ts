@@ -127,13 +127,14 @@ describe("the track colours", () => {
   ] as const;
   const onSurface = themes.flatMap(([name, block]) => trackColours.map((colour) => [colour, name, block] as const));
 
-  it.each(onSurface)("%s stands out at 3:1 or more from the surface it is drawn on in the %s theme", (colour, _, block) => {
-    expect(contrast(hexValue(block, colour), hexValue(block, "--surface"))).toBeGreaterThanOrEqual(3);
+  it.each(onSurface)("%s stands out at 3:1 or more from the grounds it is drawn on in the %s theme", (colour, _, block) => {
+    for (const ground of ["--surface", "--surface-raised"]) expect(contrast(hexValue(block, colour), hexValue(block, ground)), ground).toBeGreaterThanOrEqual(3);
   });
 
   it("are what a clip's edge, a song map row and a track head draw, and a Mix strip's bar unless it is not a track's", () => {
     for (const [selector, property] of drawnIn) expect(rule(selector)).toMatch(new RegExp(`\\s${property}:[^;]*var\\(--track-colour\\)`));
     expect(rule(".track-row")).toMatch(/\sbox-shadow:[^;]*var\(--track-colour\)/);
+    for (const selector of [".clip-loop-handle", ".clip-repeats", ".clip-block.is-drawing", ".clip-block.is-proposed", ".clip-waveform"]) expect(rule(selector), selector).not.toMatch(/var\(--note\)/);
     expect(rule(".mix-strip-colour")).toMatch(/\sbackground: var\(--track-colour, var\(--border\)\);/);
   });
 });

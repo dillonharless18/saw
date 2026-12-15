@@ -5,7 +5,7 @@ use serde::Serialize;
 use super::fields::{Fields, bar_number, refused_quoting, step_names, step_ticks, text, whole_from_one, whole_in, yes_or_no};
 use super::notes::BarsAsked;
 use super::settings::UNCHANGED;
-use crate::{CHAT_WIDTHS, CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, TRACK_LIST_WIDTHS, ToolbarItem};
+use crate::{CHAT_WIDTHS, CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, SONG_MAP_HEIGHTS, TRACK_LIST_WIDTHS, ToolbarItem};
 
 const RECORD_INPUTS: [&str; 2] = ["keys", "voice"];
 const THEMES: [&str; 3] = ["system", "light", "dark"];
@@ -48,6 +48,7 @@ pub struct ViewAsked {
     pub toolbar_hidden: Option<Vec<ToolbarItem>>,
     pub track_list_width: Option<u16>,
     pub chat_width: Option<u16>,
+    pub song_map_height: Option<u16>,
     pub layout: Option<String>,
     pub layout_action: Option<&'static str>,
 }
@@ -172,7 +173,7 @@ fn click_pitch_of(value: &serde_json::Value) -> Option<i8> {
     i8::try_from(semitones).ok().filter(|semitones| CLICK_SEMITONES.contains(semitones))
 }
 
-fn width_within(limits: RangeInclusive<u16>) -> impl Fn(&serde_json::Value) -> Option<u16> {
+fn pixels_within(limits: RangeInclusive<u16>) -> impl Fn(&serde_json::Value) -> Option<u16> {
     move |value| whole_in(value, i64::from(*limits.start()), i64::from(*limits.end())).map(|width| width as u16)
 }
 
@@ -197,8 +198,9 @@ fn view_asked(fields: Fields) -> Option<ViewAsked> {
         behind_switches: fields.optional("notes_behind_switches", yes_or_no)?,
         theme: theme_of(fields)?,
         toolbar_hidden: fields.optional("toolbar_hidden", toolbar_hidden_of)?,
-        track_list_width: fields.optional("track_list_width", width_within(TRACK_LIST_WIDTHS))?,
-        chat_width: fields.optional("chat_width", width_within(CHAT_WIDTHS))?,
+        track_list_width: fields.optional("track_list_width", pixels_within(TRACK_LIST_WIDTHS))?,
+        chat_width: fields.optional("chat_width", pixels_within(CHAT_WIDTHS))?,
+        song_map_height: fields.optional("song_map_height", pixels_within(SONG_MAP_HEIGHTS))?,
         layout: fields.named_if_given("layout")?,
         layout_action: layout_action_of(fields)?,
     };
@@ -216,6 +218,7 @@ fn set_view_needs() -> String {
     let toolbar_items = toolbar_item_names();
     let (track_list_least, track_list_most) = (TRACK_LIST_WIDTHS.start(), TRACK_LIST_WIDTHS.end());
     let (chat_least, chat_most) = (CHAT_WIDTHS.start(), CHAT_WIDTHS.end());
+    let (song_map_least, song_map_most) = (SONG_MAP_HEIGHTS.start(), SONG_MAP_HEIGHTS.end());
     format!(
         "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid \
          ({grids}, or \"{UNCHANGED}\"), show_start_bar with show_end_bar (whole numbers from 1 \
@@ -228,6 +231,7 @@ fn set_view_needs() -> String {
          theme (\"system\", \"light\", \"dark\", or \"{UNCHANGED}\"), \
          toolbar_hidden (every toolbar control to hide, from {toolbar_items}; [] to show them all, or [\"{UNCHANGED}\"]), \
          track_list_width (the track list's width, a whole number of pixels from {track_list_least} to {track_list_most}, or 0), chat_width (the chat's width, a whole number of pixels from {chat_least} to {chat_most}, or 0), \
+         song_map_height (the song map's most height, a whole number of pixels from {song_map_least} to {song_map_most}, or 0), \
          layout (\"Write\" or \"Mix\", SAW's own, or a saved layout's name, or empty to leave it) \
          and layout_action (\"{APPLY}\" to apply that layout, or with a name \"save\" to save the layout in the window under it, \"update\" to make that saved layout the one in the window, or \"delete\" to delete it)."
     )

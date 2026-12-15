@@ -512,7 +512,7 @@ fn set_view_reads_what_to_show_and_select() {
         json!({
             "track": null, "gridTicks": 240, "bars": null,
             "select": { "startBar": 2, "endBar": 3, "startBeat": null, "endBeat": null, "pitches": "C4, kick", "how": "replace" }, "recordInput": null, "keySnap": null, "metronome": null, "countIn": null, "recordSnap": null, "clipsShown": null, "soundMenus": null,
-            "clickVolume": null, "clickPitch": null, "clickLength": null, "panKnobs": null, "sendKnobs": null, "behindSwitches": null, "theme": null, "toolbarHidden": null, "trackListWidth": null, "chatWidth": null, "layout": null, "layoutAction": null
+            "clickVolume": null, "clickPitch": null, "clickLength": null, "panKnobs": null, "sendKnobs": null, "behindSwitches": null, "theme": null, "toolbarHidden": null, "trackListWidth": null, "chatWidth": null, "songMapHeight": null, "layout": null, "layoutAction": null
         })
     );
     assert_eq!(asked("set_view", json!({ "clips_strip": true }))["clipsShown"], json!(true));
@@ -537,6 +537,8 @@ fn set_view_reads_what_to_show_and_select() {
     assert_eq!(asked("set_view", json!({ "track_list_width": 200 }))["trackListWidth"], json!(200));
     assert_eq!(asked("set_view", json!({ "track_list_width": 480, "chat_width": 600 }))["chatWidth"], json!(600));
     assert_eq!(asked("set_view", json!({ "chat_width": 280 }))["chatWidth"], json!(280));
+    assert_eq!(asked("set_view", json!({ "song_map_height": 56 }))["songMapHeight"], json!(56));
+    assert_eq!(asked("set_view", json!({ "song_map_height": 360 }))["songMapHeight"], json!(360));
     assert_eq!(asked("set_view", json!({ "layout": " Mixing " }))["layout"], json!("Mixing"));
     for action in ["save", "update", "delete"] {
         assert_eq!(asked("set_view", json!({ "layout": "Mix", "layout_action": action }))["layoutAction"], json!(action));
@@ -587,6 +589,7 @@ pan_knobs (\"on\", \"off\", or \"unchanged\"), send_knobs (\"on\", \"off\", or \
 theme (\"system\", \"light\", \"dark\", or \"unchanged\"), toolbar_hidden (every toolbar control to hide, from \"cycle\", \"metronome\", \"count_in\", \"record_input\", \
 \"key_snap\", \"record_snap\", \"pencil\", \"fit\", \"grid\", \"key\", \"meter\", \"bars\", \"tempo\", \"selection\", \"midi_keyboard\"; [] to show them all, or [\"unchanged\"]), \
 track_list_width (the track list's width, a whole number of pixels from 200 to 480, or 0), chat_width (the chat's width, a whole number of pixels from 280 to 600, or 0), \
+song_map_height (the song map's most height, a whole number of pixels from 56 to 360, or 0), \
 layout (\"Write\" or \"Mix\", SAW's own, or a saved layout's name, or empty to leave it) and layout_action (\"apply\" to apply that layout, or with a name \"save\" to save the layout in the window under it, \"update\" to make that saved layout the one in the window, or \"delete\" to delete it). Got ";
     for fields in [
         json!({}),
@@ -618,6 +621,8 @@ layout (\"Write\" or \"Mix\", SAW's own, or a saved layout's name, or empty to l
         json!({ "chat_width": 279 }),
         json!({ "chat_width": 601 }),
         json!({ "chat_width": "wide" }),
+        json!({ "song_map_height": 55 }),
+        json!({ "song_map_height": 361 }),
         json!({ "layout": 3 }),
         json!({ "layout_action": "delete" }),
         json!({ "layout": "Mix", "layout_action": "rename" }),

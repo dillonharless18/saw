@@ -234,6 +234,7 @@ describe("planView, every part at once and at its edges", () => {
         toolbarHidden: ["tempo"],
         trackListWidth: 360,
         chatWidth: null,
+        songMapHeight: 240,
         layout: "Mix",
         layoutAction: null,
       }),
@@ -256,13 +257,14 @@ describe("planView, every part at once and at its edges", () => {
       theme: "dark",
       toolbarHidden: ["tempo"],
       paneWidths: { trackList: 360, chat: null },
+      songMapHeight: 240,
       layout: { name: "Mix", action: "apply" },
       settings: [
         { trackId: SYNTH, setting: { type: "shownOnOthers", on: true } },
         { trackId: SYNTH, setting: { type: "showsOthers", on: false } },
       ],
       done: [
-        'The layout "Mix" is applied: the toolbar, the track heads, the song map, the sound menus, the notes behind and the widths of the track list and the chat are as it keeps them, saved with the project and not an undo step',
+        'The layout "Mix" is applied: the toolbar, the track heads, the song map and its height, the sound menus, the notes behind and the widths of the track list and the chat are as it keeps them, saved with the project and not an undo step',
         'The editor shows the track "Bass"',
         "The Grid is 240 ticks",
         "Bars 1 to 2 in view",
@@ -282,6 +284,7 @@ describe("planView, every part at once and at its edges", () => {
         "SAW's theme is set to Dark, kept for SAW as a whole and not an undo step",
         "The toolbar leaves out: Tempo. Their keys still work",
         "The track list is 360 pixels wide, kept with the project's layout and not an undo step",
+        "The song map is at most 240 pixels tall, kept with the project's layout and not an undo step",
       ],
     });
   });
@@ -369,6 +372,7 @@ describe("planView, every part at once and at its edges", () => {
       theme: null,
       toolbarHidden: null,
       paneWidths: null,
+      songMapHeight: null,
       layout: null,
       settings: [],
       done: ["The Grid is 480 ticks"],

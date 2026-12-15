@@ -6,7 +6,7 @@ import { MOST_SENT } from "../reverbSend";
 import { NO_VIEW_CHANGE, REPLACE, SELECT_HOWS, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import { CLICK_PITCHES, CLICK_RANGES } from "../settings/click";
-import { DEFAULT_PANE_WIDTHS, PANE_LIMITS } from "../paneWidths";
+import { DEFAULT_PANE_WIDTHS, PANE_LIMITS, SONG_MAP_HEIGHT_AS_BUILT } from "../paneWidths";
 import { THEMES } from "../settings/theme";
 import { TOOLBAR_ITEMS } from "../toolbar/toolbarItems";
 import SOUND_SETTING_WORDS from "../../crates/saw-core/src/sound_setting_words.json";
@@ -1188,10 +1188,18 @@ export function setViewTool(
               `How wide the chat at the window's right is, in pixels, from ${PANE_LIMITS.chat.least} to ${PANE_LIMITS.chat.most} (${DEFAULT_PANE_WIDTHS.chat} as built); 0 leaves it. ` +
               "The user's too by dragging its left edge. Part of the project's layout: kept with the project and in a layout saved, not an undo step. Set it only when the user asks, moving it by about 60 to 100 for \"wider\" or \"narrower\" from the width <project_context> gives (as built when it gives none).",
           },
+          song_map_height: {
+            type: "integer",
+            minimum: 0,
+            maximum: PANE_LIMITS.songMap.most,
+            description:
+              `How tall the song map may grow, in pixels, from ${PANE_LIMITS.songMap.least} to ${PANE_LIMITS.songMap.most} (${SONG_MAP_HEIGHT_AS_BUILT} as built); 0 leaves it. A song with fewer tracks keeps the map as short as its rows. ` +
+              "The user's too by dragging its bottom edge. Part of the project's layout: kept with the project and in a layout saved, not an undo step. Set it only when the user asks (\"make the song map taller\"), moving it by about 60 to 100 for \"taller\" or \"shorter\" from the height <project_context> gives (as built when it gives none).",
+          },
           layout: {
             type: "string",
             description:
-              "\"Write\" or \"Mix\", SAW's own layouts, or the name of a layout the user saved in View ▸ Layouts, to apply; \"\" leaves it. \"Write\" shows the track list and piano roll, \"Mix\" the song map above the tracks as side-by-side channel strips with Reverb and Master at the right end; the two change nothing else, are kept for SAW as a whole and leave the project unedited (the user's ⌘1 and ⌘2). A saved layout also sets at once which toolbar controls and track-head parts show, the song map, the sound menus, whether other tracks' notes show behind and the widths of the track list and the chat, and Write or Mix as it was saved; it is applied before the other fields of this call, which then change it. " +
+              "\"Write\" or \"Mix\", SAW's own layouts, or the name of a layout the user saved in View ▸ Layouts, to apply; \"\" leaves it. \"Write\" shows the track list and piano roll, \"Mix\" the song map above the tracks as side-by-side channel strips with Reverb and Master at the right end; the two change nothing else, are kept for SAW as a whole and leave the project unedited (the user's ⌘1 and ⌘2). A saved layout also sets at once which toolbar controls and track-head parts show, the song map, the sound menus, whether other tracks' notes show behind, the widths of the track list and the chat and the song map's height, and Write or Mix as it was saved; it is applied before the other fields of this call, which then change it. " +
               "A saved layout's parts are saved with the project, not an undo step. A name that is neither SAW's own nor saved is refused with every name, so try the user's words first. Set it only when the user asks (\"switch to my mixing layout\").",
           },
           layout_action: {

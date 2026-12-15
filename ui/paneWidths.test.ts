@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_PANE_WIDTHS, KEY_STEP_PX, paneWidthsAfter, paneWidthsAskedInWords, sizeAfterDrag, sizeAfterKey, withPaneWidth } from "./paneWidths";
+import { DEFAULT_PANE_WIDTHS, KEY_STEP_PX, axisOf, paneWidthsAfter, paneWidthsAskedInWords, sizeAfterDrag, sizeAfterKey, songMapHeightInWords, withPaneWidth } from "./paneWidths";
 
 describe("a pane's width", () => {
   it("follows the drag: the track list widens to the right, the chat to the left", () => {
@@ -27,6 +27,32 @@ describe("a pane's width", () => {
     expect(sizeAfterKey("trackList", 280, "End")).toBe(480);
     expect(sizeAfterKey("trackList", 480, "ArrowRight")).toBe(480);
     expect(sizeAfterKey("trackList", 280, "ArrowUp")).toBeNull();
+  });
+});
+
+describe("the song map's height", () => {
+  it("is set along the window's height, growing as its bottom edge is dragged down", () => {
+    expect(axisOf("songMap")).toBe("down");
+    expect([axisOf("trackList"), axisOf("chat")]).toEqual(["across", "across"]);
+    expect(sizeAfterDrag("songMap", 132, 60)).toBe(192);
+    expect(sizeAfterDrag("songMap", 132, -40)).toBe(92);
+  });
+
+  it("stops at a few rows and at a most that leaves the editor room", () => {
+    expect(sizeAfterDrag("songMap", 132, -500)).toBe(56);
+    expect(sizeAfterDrag("songMap", 132, 500)).toBe(360);
+  });
+
+  it("moves a step with the up and down arrows, and to its least and most with Home and End", () => {
+    expect(sizeAfterKey("songMap", 132, "ArrowDown")).toBe(132 + KEY_STEP_PX);
+    expect(sizeAfterKey("songMap", 132, "ArrowUp")).toBe(132 - KEY_STEP_PX);
+    expect(sizeAfterKey("songMap", 132, "Home")).toBe(56);
+    expect(sizeAfterKey("songMap", 132, "End")).toBe(360);
+    expect(sizeAfterKey("songMap", 132, "ArrowRight")).toBeNull();
+  });
+
+  it("is told in words when Claude sets it", () => {
+    expect(songMapHeightInWords(240)).toBe("The song map is at most 240 pixels tall, kept with the project's layout and not an undo step");
   });
 });
 

@@ -1322,12 +1322,33 @@ select:disabled {
   background: linear-gradient(to right, transparent 2px, var(--accent) 2px, var(--accent) 4px, transparent 4px);
 }
 
+.pane-divider[aria-orientation="horizontal"] {
+  width: auto;
+  height: 0;
+}
+
+.pane-divider[aria-orientation="horizontal"]::before {
+  inset: -3px 0;
+  cursor: row-resize;
+}
+
+.pane-divider[aria-orientation="horizontal"]:hover::before,
+.pane-divider[aria-orientation="horizontal"]:focus-visible::before,
+.resizing-a-pane-down .pane-divider[aria-orientation="horizontal"]::before {
+  background: linear-gradient(to bottom, transparent 2px, var(--accent) 2px, var(--accent) 4px, transparent 4px);
+}
+
 .pane-divider:focus-visible {
   outline: none;
 }
 
 .resizing-a-pane {
   cursor: col-resize;
+  user-select: none;
+}
+
+.resizing-a-pane-down {
+  cursor: row-resize;
   user-select: none;
 }
 
@@ -1731,7 +1752,7 @@ button.track-plugin-name {
   --song-map-names: 72px;
   --song-map-gap: 8px;
   flex: none;
-  max-height: 132px;
+  max-height: var(--song-map-height, 132px);
   overflow-y: auto;
   padding: 6px var(--song-map-gap) 4px;
   border-bottom: 1px solid var(--divider);

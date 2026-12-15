@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent } from "react";
 
-import { DEFAULT_PANE_WIDTHS, PANE_LIMITS, PANE_NAMES, edgeOf, sizeAfterDrag, sizeAfterKey, type Pane } from "./paneWidths";
+import { DEFAULT_PANE_SIZES, PANE_LIMITS, PANE_NAMES, axisOf, edgeOf, sizeAfterDrag, sizeAfterKey, type Axis, type Pane } from "./paneWidths";
 
 export interface PaneDividerProps {
   pane: Pane;
@@ -17,16 +17,29 @@ interface Drag {
 
 const MAIN_BUTTON = 0;
 
-const paneBeside = (pane: Pane, divider: Element) => (edgeOf(pane) === "right" ? divider.previousElementSibling : divider.nextElementSibling);
+const paneBeside = (pane: Pane, divider: Element) => (edgeOf(pane) === "left" ? divider.nextElementSibling : divider.previousElementSibling);
 
-const pointerAlong = (event: { clientX: number }) => event.clientX;
+interface Along {
+  dimension: "width" | "height";
+  pointer: "clientX" | "clientY";
+  orientation: "vertical" | "horizontal";
+  resizing: string;
+}
+
+const ALONG: Record<Axis, Along> = {
+  across: { dimension: "width", pointer: "clientX", orientation: "vertical", resizing: "resizing-a-pane" },
+  down: { dimension: "height", pointer: "clientY", orientation: "horizontal", resizing: "resizing-a-pane-down" },
+};
+
+const pointerAlong = (pane: Pane, event: { clientX: number; clientY: number }) => event[ALONG[axisOf(pane)].pointer];
 
 function sizeAsDrawn(pane: Pane, divider: Element, kept: number): number {
-  const drawn = paneBeside(pane, divider)?.getBoundingClientRect().width ?? 0;
+  const drawn = paneBeside(pane, divider)?.getBoundingClientRect()[ALONG[axisOf(pane)].dimension] ?? 0;
   return drawn > 0 ? Math.min(kept, Math.round(drawn)) : kept;
 }
 
 export function PaneDivider({ pane, size, onDragging, onResize }: PaneDividerProps) {
+  const along = ALONG[axisOf(pane)];
   const drag = useRef<Drag | null>(null);
   const stopDrag = useRef<() => void>(() => undefined);
   const latest = useRef({ onDragging, onResize });
@@ -46,10 +59,10 @@ export function PaneDivider({ pane, size, onDragging, onResize }: PaneDividerPro
     if (event.button !== MAIN_BUTTON) return;
     event.preventDefault();
     const startSize = sizeAsDrawn(pane, event.currentTarget, size);
-    drag.current = { startAt: pointerAlong(event), startSize, size: startSize };
+    drag.current = { startAt: pointerAlong(pane, event), startSize, size: startSize };
     const move = (moved: globalThis.MouseEvent) => {
       if (drag.current === null) return;
-      const next = sizeAfterDrag(pane, drag.current.startSize, pointerAlong(moved) - drag.current.startAt);
+      const next = sizeAfterDrag(pane, drag.current.startSize, pointerAlong(pane, moved) - drag.current.startAt);
       if (next === drag.current.size) return;
       drag.current = { ...drag.current, size: next };
       latest.current.onDragging(next);
@@ -63,11 +76,11 @@ export function PaneDivider({ pane, size, onDragging, onResize }: PaneDividerPro
     stopDrag.current = () => {
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", end);
-      document.body.classList.remove("resizing-a-pane");
+      document.body.classList.remove(along.resizing);
     };
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", end);
-    document.body.classList.add("resizing-a-pane");
+    document.body.classList.add(along.resizing);
   };
 
   const moveByKey = (event: KeyboardEvent) => {
@@ -77,19 +90,19 @@ export function PaneDivider({ pane, size, onDragging, onResize }: PaneDividerPro
     onResize(next);
   };
 
-  const reset = () => onResize(DEFAULT_PANE_WIDTHS[pane]);
+  const reset = () => onResize(DEFAULT_PANE_SIZES[pane]);
 
   const { least, most } = PANE_LIMITS[pane];
   return (
     <div
       role="separator"
-      aria-orientation="vertical"
+      aria-orientation={along.orientation}
       aria-label={`Resize ${PANE_NAMES[pane]}`}
       aria-valuenow={size}
       aria-valuemin={least}
       aria-valuemax={most}
       tabIndex={0}
-      title={`Drag to resize the ${PANE_NAMES[pane]}; double-click for its default width`}
+      title={`Drag to resize the ${PANE_NAMES[pane]}; double-click for its default ${along.dimension}`}
       className="pane-divider"
       onMouseDown={startDrag}
       onDoubleClick={reset}

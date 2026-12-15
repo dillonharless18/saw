@@ -1862,6 +1862,10 @@ impl Session {
         self.set_outside_undo(|project| project.set_pane_widths(widths))
     }
 
+    pub fn set_song_map_height(&mut self, height: u16) -> bool {
+        self.set_outside_undo(|project| project.set_song_map_height(height))
+    }
+
     pub fn set_sound_menus(&mut self, shown: bool) -> bool {
         self.set_outside_undo(|project| project.set_sound_menus(shown))
     }

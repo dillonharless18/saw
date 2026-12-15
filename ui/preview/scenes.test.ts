@@ -29,6 +29,7 @@ describe("the preview's scenes", () => {
       "notes-behind-off",
       "appearance",
       "song-map",
+      "tall-song-map",
       "wide-panes",
       "lyrics",
       "teach-sounds",

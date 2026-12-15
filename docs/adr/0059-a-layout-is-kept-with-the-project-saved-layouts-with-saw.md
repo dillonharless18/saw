@@ -61,6 +61,10 @@ project, but the track-head parts were kept for SAW as a whole (ADR 54).
   and the chat's widths in pixels, each brought within its pane's least and
   most width as it is read or set, and left out of the project file at the
   widths as built.
+- The song map's height joined it so (ui-ux 44): `song_map_height`, the most
+  the map grows to in pixels, a field of its own beside `pane_widths` rather
+  than in it, since it is a height; brought within its least and most as it is
+  read or set, and left out of the project file at 132 px as built.
 - Upgrading loses the track-head parts hidden for SAW as a whole once: a
   project saved before this has no `track_heads`, so it opens with every part
   shown, and opening it keeps that as the layout last used. Accepted, as the

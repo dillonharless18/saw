@@ -22,6 +22,7 @@ mod click;
 mod theme;
 mod track_heads;
 mod pane_widths;
+mod song_map_height;
 mod track_menu;
 mod mix_undo;
 mod preferences;
@@ -74,6 +75,8 @@ mod the_grid_choice;
 mod the_layouts;
 #[cfg(test)]
 mod the_pane_widths;
+#[cfg(test)]
+mod the_song_map_height;
 #[cfg(test)]
 mod the_toolbar_choice;
 #[cfg(test)]
@@ -802,6 +805,7 @@ pub fn run() {
             click::try_the_click,
             track_heads::set_track_heads,
             pane_widths::set_pane_widths,
+            song_map_height::set_song_map_height,
             track_heads::tick_track_heads,
             track_menu::show_track_menu,
             layouts::save_layout_as,
@@ -1345,7 +1349,7 @@ mod tests {
             keys_of(&project),
             [
                 "arrangement", "buses", "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "edition", "gridTicks", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "paneWidths", "proposal",
-                "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "reverbMix", "reverbSize", "setAside", "soundMenus", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "toolbarHidden", "trackHeads", "trackId",
+                "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "reverbMix", "reverbSize", "setAside", "songMapHeight", "soundMenus", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "toolbarHidden", "trackHeads", "trackId",
                 "tracks", "unsaved",
             ]
         );

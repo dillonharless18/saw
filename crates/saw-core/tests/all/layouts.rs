@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{new_session, saved_json};
-use saw_core::{Arrangement, CHAT_WIDTHS, Layout, LayoutRefused, PaneWidths, Project, SavedLayout, TRACK_LIST_WIDTHS, ToolbarItem, TrackHeads, layout_named, ready_made, saved_layouts_readable, with_layout_saved_as, with_layout_updated, without_layout};
+use saw_core::{Arrangement, CHAT_WIDTHS, Layout, LayoutRefused, PaneWidths, Project, SONG_MAP_HEIGHT_AS_BUILT, SONG_MAP_HEIGHTS, SavedLayout, TRACK_LIST_WIDTHS, ToolbarItem, TrackHeads, layout_named, ready_made, saved_layouts_readable, with_layout_saved_as, with_layout_updated, without_layout};
 use serde_json::json;
 
 fn mixing() -> Layout {
@@ -12,6 +12,7 @@ fn mixing() -> Layout {
         clips_shown: true,
         sound_menus: true,
         pane_widths: PaneWidths { track_list: 360, chat: 420 },
+        song_map_height: 240,
     }
 }
 
@@ -24,7 +25,7 @@ fn a_new_project_has_the_default_layout() {
     assert_eq!(new_session().project().layout(), Layout::default());
     assert_eq!(
         Layout::default(),
-        Layout { toolbar_hidden: vec![], track_heads: TrackHeads::ALL_SHOWN, others_shown: true, clips_shown: false, sound_menus: false, pane_widths: PaneWidths { track_list: 280, chat: 340 } }
+        Layout { toolbar_hidden: vec![], track_heads: TrackHeads::ALL_SHOWN, others_shown: true, clips_shown: false, sound_menus: false, pane_widths: PaneWidths { track_list: 280, chat: 340 }, song_map_height: 132 }
     );
 }
 
@@ -89,7 +90,7 @@ fn a_layout_kept_as_text_reads_back_the_same() {
 
     assert_eq!(
         text,
-        json!({ "toolbarHidden": ["pencil", "grid"], "trackHeads": { "pan": true, "send": true, "notesBehind": false }, "othersShown": false, "clipsShown": true, "soundMenus": true, "paneWidths": { "trackList": 360, "chat": 420 } })
+        json!({ "toolbarHidden": ["pencil", "grid"], "trackHeads": { "pan": true, "send": true, "notesBehind": false }, "othersShown": false, "clipsShown": true, "soundMenus": true, "paneWidths": { "trackList": 360, "chat": 420 }, "songMapHeight": 240 })
     );
     assert_eq!(serde_json::from_value::<Layout>(text).unwrap(), mixing());
 }
@@ -321,4 +322,77 @@ fn the_project_facts_give_the_pane_widths_once_moved_from_as_built() {
     s.set_pane_widths(PaneWidths { track_list: 360, chat: 300 });
 
     assert!(s.project().overview().contains(" The track list is 360 pixels wide and the chat 300.\n"), "{}", s.project().overview());
+}
+
+#[test]
+fn the_song_map_keeps_within_its_least_and_most_height() {
+    assert_eq!((*SONG_MAP_HEIGHTS.start(), *SONG_MAP_HEIGHTS.end(), SONG_MAP_HEIGHT_AS_BUILT), (56, 360, 132));
+    let mut s = new_session();
+    assert_eq!(s.project().song_map_height(), 132);
+
+    s.set_song_map_height(10);
+    assert_eq!(s.project().song_map_height(), 56);
+    s.set_song_map_height(9000);
+    assert_eq!(s.project().song_map_height(), 360);
+}
+
+#[test]
+fn setting_the_song_map_height_marks_the_project_unsaved_with_no_step_to_undo() {
+    let mut s = new_session();
+    let saved = s.save_point();
+    s.mark_saved(saved);
+
+    assert!(s.set_song_map_height(200));
+
+    assert_eq!(s.project().song_map_height(), 200);
+    assert!(s.has_unsaved_changes());
+    assert_eq!(s.undo().unwrap(), None, "no step to undo");
+    assert!(!s.set_song_map_height(200), "set already: no change");
+}
+
+#[test]
+fn the_song_map_height_is_saved_with_the_project_and_left_out_as_built() {
+    let mut s = new_session();
+    assert_eq!(saved_json(s.project()).get("song_map_height"), None);
+
+    s.set_song_map_height(240);
+
+    assert_eq!(saved_json(s.project())["song_map_height"], json!(240));
+    assert_eq!(Project::from_file_text(&s.project().to_file_text()).unwrap().song_map_height(), 240);
+}
+
+#[test]
+fn a_song_map_height_a_file_cannot_read_is_as_built_and_one_past_a_limit_is_brought_within_it() {
+    let mut file = saved_json(&Project::demo());
+    file["song_map_height"] = json!("tall");
+    assert_eq!(Project::from_file_text(&file.to_string()).unwrap().song_map_height(), 132);
+
+    file["song_map_height"] = json!(5000);
+    assert_eq!(Project::from_file_text(&file.to_string()).unwrap().song_map_height(), 360);
+}
+
+#[test]
+fn a_saved_layout_brings_its_song_map_height_back_and_one_kept_past_a_limit_reads_within_it() {
+    let mut s = new_session();
+    s.set_song_map_height(300);
+    let list = with_layout_saved_as(&[], "Tall map", s.project().layout(), Arrangement::Write).unwrap();
+    s.set_song_map_height(SONG_MAP_HEIGHT_AS_BUILT);
+
+    s.set_layout(layout_named(&list, "Tall map").unwrap().layout.clone());
+
+    assert_eq!(s.project().song_map_height(), 300);
+    let read: Layout = serde_json::from_value(json!({ "songMapHeight": 2 })).unwrap();
+    assert_eq!(read.song_map_height, 56);
+    let unreadable: Layout = serde_json::from_value(json!({ "songMapHeight": "tall" })).unwrap();
+    assert_eq!(unreadable.song_map_height, 132);
+}
+
+#[test]
+fn the_project_facts_give_the_song_map_height_once_moved_from_as_built() {
+    let mut s = new_session();
+    assert!(!s.project().overview().contains("song map"), "nothing said at the height as built");
+
+    s.set_song_map_height(240);
+
+    assert!(s.project().overview().contains(" The song map is at most 240 pixels tall.\n"), "{}", s.project().overview());
 }

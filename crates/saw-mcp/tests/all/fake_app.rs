@@ -937,6 +937,28 @@ async fn an_app_widens_the_track_list_and_the_chat_through_the_editor() {
 }
 
 #[tokio::test]
+async fn an_app_makes_the_song_map_taller_through_the_editor() {
+    let session = shared();
+    let editor = FakeEditor::seeing(Selected::Notes(vec![]));
+    let mut cursor = cursor_seeing(Version::Stateless, &session, &editor).await;
+
+    let (told, refused) = cursor.call("set_view", json!({ "song_map_height": 240 })).await;
+
+    assert!(!refused, "{told}");
+    assert_eq!(editor
+            .shown
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|asked| match asked {
+                ViewChangeAsked::View(view) => view.song_map_height,
+                ViewChangeAsked::NotesBehind(_) => None,
+            })
+            .collect::<Vec<_>>(),
+        [Some(240)]);
+}
+
+#[tokio::test]
 async fn an_app_hides_and_shows_the_parts_of_the_track_heads_through_the_editor() {
     let session = shared();
     let editor = FakeEditor::seeing(Selected::Notes(vec![]));

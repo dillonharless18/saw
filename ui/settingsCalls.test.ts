@@ -23,6 +23,7 @@ const NOTHING_ASKED: ViewPlan = {
   theme: null,
   toolbarHidden: null,
   paneWidths: null,
+  songMapHeight: null,
   layout: null,
   settings: [],
   done: [],
@@ -53,6 +54,7 @@ function bridgeTellingWhatIsSet() {
     setToolbarHidden: (hidden) => told(`toolbarHidden ${hidden.join(",")}`, now),
     setTrackHeads: (heads) => told(`trackHeads ${JSON.stringify(heads)}`, now),
     setPaneWidths: (widths) => told(`paneWidths ${JSON.stringify(widths)}`, now),
+    setSongMapHeight: (height) => told(`songMapHeight ${height}`, now),
     setTrackSetting: (trackId, setting) => told(`track ${trackId} ${JSON.stringify(setting)}`),
   };
   return { bridge, set };
@@ -113,6 +115,10 @@ describe("the settings a view plan asks for", () => {
     const plan: ViewPlan = { ...NOTHING_ASKED, paneWidths: { trackList: null, chat: 420 } };
 
     expect(await setInTurn(plan)).toEqual(['paneWidths {"trackList":280,"chat":420}']);
+  });
+
+  it("set the song map's height asked for, on its own", async () => {
+    expect(await setInTurn({ ...NOTHING_ASKED, songMapHeight: 240 })).toEqual(["songMapHeight 240"]);
   });
 
   it("save, update or delete a layout last, so it keeps the rest of the change", async () => {

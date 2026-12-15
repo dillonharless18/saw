@@ -7,7 +7,7 @@ use crate::claudes_curves::curve_in_words;
 use crate::commands::span_words;
 use crate::repeats::reaches_into;
 
-use crate::{Bus, Clip, ClipId, Curve, CurveSetting, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PaneWidths, PluginRef, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, Strip, TimeSignature, TimelineNote, ToolbarItem, Track, TrackId, TrackKind, sound_settings_differing};
+use crate::{Bus, Clip, ClipId, Curve, CurveSetting, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PaneWidths, PluginRef, Position, SONG_MAP_HEIGHT_AS_BUILT, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, Strip, TimeSignature, TimelineNote, ToolbarItem, Track, TrackId, TrackKind, sound_settings_differing};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -377,6 +377,13 @@ fn pane_widths_unless_as_built(widths: PaneWidths) -> String {
     format!(" The track list is {} pixels wide and the chat {}.", widths.track_list, widths.chat)
 }
 
+fn song_map_height_unless_as_built(height: u16) -> String {
+    if height == SONG_MAP_HEIGHT_AS_BUILT {
+        return String::new();
+    }
+    format!(" The song map is at most {height} pixels tall.")
+}
+
 fn beat_unless_a_quarter(ts: TimeSignature) -> String {
     match ts.denominator {
         4 => String::new(),
@@ -691,7 +698,7 @@ impl Project {
     fn facts(&self) -> String {
         let ts = self.time_signature;
         format!(
-            "{LEGEND}\nTempo {} bpm, time signature {}/{}{}. Cycle: {} up to {}{}. {} The project is {} long. {}{}{}{}{}{}{}\n",
+            "{LEGEND}\nTempo {} bpm, time signature {}/{}{}. Cycle: {} up to {}{}. {} The project is {} long. {}{}{}{}{}{}{}{}\n",
             self.tempo_bpm,
             ts.numerator,
             ts.denominator,
@@ -708,6 +715,7 @@ impl Project {
             when_snap_is_on(self.record_snap),
             toolbar_hidden_unless_none(self.toolbar_hidden()),
             pane_widths_unless_as_built(self.pane_widths()),
+            song_map_height_unless_as_built(self.song_map_height()),
         )
     }
 

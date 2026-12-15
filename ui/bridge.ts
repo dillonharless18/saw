@@ -119,6 +119,7 @@ export interface ProjectView {
   toolbarHidden: ToolbarHidden;
   trackHeads: TrackHeads;
   paneWidths: PaneWidths;
+  songMapHeight: number;
   arrangement: Arrangement;
   masterVolume: number;
   masterVolumeCurve: CurvePoint[];
@@ -764,6 +765,7 @@ export interface Bridge {
   setToolbarHidden(hidden: ToolbarHidden): Promise<ProjectView>;
   setTrackHeads(heads: TrackHeads): Promise<ProjectView>;
   setPaneWidths(widths: PaneWidths): Promise<ProjectView>;
+  setSongMapHeight(height: number): Promise<ProjectView>;
   tickTrackHeads(heads: TrackHeads): Promise<void>;
   onTrackHeadChosen(callback: (part: TrackHeadPart) => void): Unsubscribe;
   showTrackMenu(look: TrackMenuLook): Promise<void>;
@@ -1102,6 +1104,7 @@ export const tauriBridge: Bridge = {
   takeFixed: () => invoke<ProjectView | null>("take_fixed"),
   setTrackHeads: (heads) => invoke<ProjectView>("set_track_heads", { heads }),
   setPaneWidths: (widths) => invoke<ProjectView>("set_pane_widths", { widths }),
+  setSongMapHeight: (height) => invoke<ProjectView>("set_song_map_height", { height }),
   tickTrackHeads: (heads) => invoke<void>("tick_track_heads", { heads }),
   onTrackHeadChosen: (callback) => subscribe<TrackHeadPart>("track-head-chosen", callback),
   showTrackMenu: (look) => invoke<void>("show_track_menu", { look }),

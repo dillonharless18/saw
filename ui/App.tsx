@@ -52,7 +52,7 @@ import { followed } from "./automation";
 import { reverbSliders } from "./reverbSliders";
 import { useLiveSlider } from "./useLiveSlider";
 import { PaneDivider } from "./PaneDivider";
-import { usePaneWidths } from "./usePaneWidths";
+import { usePaneSizes } from "./usePaneSizes";
 import { FIRST_PANE, TEACHING_PANE, type SettingsPane } from "./settings/settingsPanes";
 import { SettingsWindow } from "./settings/SettingsWindow";
 import { SoundSettingsWindow } from "./SoundSettingsWindow";
@@ -1056,7 +1056,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
   }, []);
 
   const slider = useLiveSlider({ bridge, showSetting, editOrSay });
-  const paneWidths = usePaneWidths(whole, bridge, showSetting);
+  const paneSizes = usePaneSizes(whole, bridge, showSetting);
   const soundWindow = useSoundWindow(whole, slider, editOrSay);
   const { masterVolume, reverbSize, reverbMix } = mixOf(whole);
   const masterNow = followed(masterVolume, whole?.masterVolumeCurve ?? [], playheadTick);
@@ -1653,17 +1653,20 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     <ProposalBar open={proposal} stillWriting={claudeBusy} onAccept={acceptProposal} onReject={rejectProposal} onHear={hear} onPick={pickVariation} />
   );
   const songMap = whole && (
-    <SongMap
-      tracks={whole.tracks}
-      showing={shown?.trackId ?? null}
-      lengthTicks={whole.lengthTicks}
-      ticksPerBar={whole.ticksPerBar}
-      cycle={whole.cycleRange}
-      cycling={whole.cycleOn}
-      playheadTick={playheadTick}
-      selectedClip={selectedClip}
-      onShowClip={showClip}
-    />
+    <>
+      <SongMap
+        tracks={whole.tracks}
+        showing={shown?.trackId ?? null}
+        lengthTicks={whole.lengthTicks}
+        ticksPerBar={whole.ticksPerBar}
+        cycle={whole.cycleRange}
+        cycling={whole.cycleOn}
+        playheadTick={playheadTick}
+        selectedClip={selectedClip}
+        onShowClip={showClip}
+      />
+      <PaneDivider {...paneSizes.divider("songMap")} />
+    </>
   );
   return (
     <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>
@@ -1762,7 +1765,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
           )}
         </div>
       )}
-      <div inert={dialogIsUp} className="workspace" style={paneWidths.style}>
+      <div inert={dialogIsUp} className="workspace" style={paneSizes.style}>
           {mixing && whole && (
             <div className="mix-column">
               {proposalBar}
@@ -1819,7 +1822,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
               sliders={sliders}
             />
           )}
-          {!mixing && shown && whole && <PaneDivider {...paneWidths.divider("trackList")} />}
+          {!mixing && shown && whole && <PaneDivider {...paneSizes.divider("trackList")} />}
           {soundWindow.shown && <SoundSettingsWindow key={soundWindow.shown.track.id} {...soundWindow.shown} sends={soundWindow.sends} onGlide={setGlideTime} onClose={soundWindow.close} />}
           {!mixing && (
             <div className="roll-column" style={colourOfTheShownTrack(whole?.tracks, shown?.trackId)}>
@@ -1868,7 +1871,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
               )}
             </div>
           )}
-        <PaneDivider {...paneWidths.divider("chat")} />
+        <PaneDivider {...paneSizes.divider("chat")} />
         <ChatPanel
           ref={chat}
           recording={takeUnderway}

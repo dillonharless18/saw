@@ -92,6 +92,21 @@ impl PaneWidths {
     }
 }
 
+pub const SONG_MAP_HEIGHTS: RangeInclusive<u16> = 56..=360;
+pub const SONG_MAP_HEIGHT_AS_BUILT: u16 = 132;
+
+const fn song_map_height_as_built() -> u16 {
+    SONG_MAP_HEIGHT_AS_BUILT
+}
+
+pub fn song_map_height_within_limits(height: u16) -> u16 {
+    within(height, &SONG_MAP_HEIGHTS)
+}
+
+pub(crate) fn song_map_height_or_as_built<'de, D: Deserializer<'de>>(kept: D) -> Result<u16, D::Error> {
+    Ok(song_map_height_within_limits(ReadOrNot::<u16>::deserialize(kept)?.read().unwrap_or(SONG_MAP_HEIGHT_AS_BUILT)))
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Layout {
@@ -107,10 +122,12 @@ pub struct Layout {
     pub sound_menus: bool,
     #[serde(default, deserialize_with = "read_or_default")]
     pub pane_widths: PaneWidths,
+    #[serde(default = "song_map_height_as_built", deserialize_with = "song_map_height_or_as_built")]
+    pub song_map_height: u16,
 }
 
 impl Layout {
-    pub const DEFAULT: Layout = Layout { toolbar_hidden: Vec::new(), track_heads: TrackHeads::ALL_SHOWN, others_shown: true, clips_shown: false, sound_menus: false, pane_widths: PaneWidths::DEFAULT };
+    pub const DEFAULT: Layout = Layout { toolbar_hidden: Vec::new(), track_heads: TrackHeads::ALL_SHOWN, others_shown: true, clips_shown: false, sound_menus: false, pane_widths: PaneWidths::DEFAULT, song_map_height: SONG_MAP_HEIGHT_AS_BUILT };
 }
 
 impl Default for Layout {
@@ -136,6 +153,14 @@ impl Project {
         set_reporting_change(&mut self.pane_widths, widths.within_limits())
     }
 
+    pub fn song_map_height(&self) -> u16 {
+        self.song_map_height
+    }
+
+    pub fn set_song_map_height(&mut self, height: u16) -> bool {
+        set_reporting_change(&mut self.song_map_height, song_map_height_within_limits(height))
+    }
+
     pub fn layout(&self) -> Layout {
         Layout {
             toolbar_hidden: self.toolbar_hidden.clone(),
@@ -144,11 +169,12 @@ impl Project {
             clips_shown: self.clips_shown,
             sound_menus: self.sound_menus,
             pane_widths: self.pane_widths,
+            song_map_height: self.song_map_height,
         }
     }
 
     pub fn set_layout(&mut self, layout: Layout) -> bool {
-        let Layout { toolbar_hidden, track_heads, others_shown, clips_shown, sound_menus, pane_widths } = layout;
+        let Layout { toolbar_hidden, track_heads, others_shown, clips_shown, sound_menus, pane_widths, song_map_height } = layout;
         let changes = [
             self.set_toolbar_hidden(toolbar_hidden),
             self.set_track_heads(track_heads),
@@ -156,6 +182,7 @@ impl Project {
             self.set_clips_shown(clips_shown),
             self.set_sound_menus(sound_menus),
             self.set_pane_widths(pane_widths),
+            self.set_song_map_height(song_map_height),
         ];
         changes.contains(&true)
     }

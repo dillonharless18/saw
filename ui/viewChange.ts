@@ -8,7 +8,7 @@ import { clickAskedInWords, type ClickAsked } from "./settings/click";
 import { trackHeadsAskedInWords, type TrackHeadsAsked } from "./trackHeads";
 import { themeAskedInWords, type Theme } from "./settings/theme";
 import { toolbarHiddenInWords, type ToolbarHidden } from "./toolbar/toolbarItems";
-import { paneWidthsAskedInWords, type PaneWidthsAsked } from "./paneWidths";
+import { paneWidthsAskedInWords, songMapHeightInWords, type PaneWidthsAsked } from "./paneWidths";
 
 export type LayoutAction = "save" | "update" | "delete";
 
@@ -81,6 +81,7 @@ export interface ViewChangeSelecting<Select> {
   toolbarHidden: ToolbarHidden | LeftAsItIs;
   trackListWidth: number | LeftAsItIs;
   chatWidth: number | LeftAsItIs;
+  songMapHeight: number | LeftAsItIs;
   layout: string | LeftAsItIs;
   layoutAction: LayoutAction | LeftAsItIs;
 }
@@ -115,6 +116,7 @@ export const NO_VIEW_CHANGE: ViewChange = {
   toolbarHidden: null,
   trackListWidth: null,
   chatWidth: null,
+  songMapHeight: null,
   layout: null,
   layoutAction: null,
 };
@@ -142,6 +144,7 @@ export interface ViewPlan {
   theme: Theme | NothingToDo;
   toolbarHidden: ToolbarHidden | NothingToDo;
   paneWidths: PaneWidthsAsked | NothingToDo;
+  songMapHeight: number | NothingToDo;
   layout: LayoutAsked | NothingToDo;
   settings: { trackId: TrackId; setting: TrackSetting }[];
   done: LineForClaude[];
@@ -196,6 +199,7 @@ const EMPTY_PLAN: ViewPlan = {
   theme: null,
   toolbarHidden: null,
   paneWidths: null,
+  songMapHeight: null,
   layout: null,
   settings: [],
   done: [],
@@ -464,7 +468,7 @@ function themePart({ theme }: ViewToPlan): PlanPart {
   return theme === null ? NOTHING_TO_DO : { theme, done: [themeAskedInWords(theme)] };
 }
 
-const LAYOUT_PARTS = "the toolbar, the track heads, the song map, the sound menus, the notes behind and the widths of the track list and the chat";
+const LAYOUT_PARTS = "the toolbar, the track heads, the song map and its height, the sound menus, the notes behind and the widths of the track list and the chat";
 
 const LAYOUT_ACTION_WORDS: Record<LayoutAsked["action"], (name: string) => string> = {
   apply: (name) => `The layout ${name} is applied: ${LAYOUT_PARTS} are as it keeps them, saved with the project and not an undo step`,
@@ -487,6 +491,10 @@ function paneWidthsPart({ trackListWidth, chatWidth }: ViewToPlan): PlanPart {
   const paneWidths: PaneWidthsAsked = { trackList: trackListWidth, chat: chatWidth };
   const told = paneWidthsAskedInWords(paneWidths);
   return told === null ? NOTHING_TO_DO : { paneWidths, done: [told] };
+}
+
+function songMapHeightPart({ songMapHeight }: ViewToPlan): PlanPart {
+  return songMapHeight === null ? NOTHING_TO_DO : { songMapHeight, done: [songMapHeightInWords(songMapHeight)] };
 }
 
 type BehindSwitch = "shownOnOthers" | "showsOthers";
@@ -542,6 +550,7 @@ export function planView(
     themePart(change),
     toolbarPart(change),
     paneWidthsPart(change),
+    songMapHeightPart(change),
   ]);
   if (plan.done.length === 0) throw new Error("nothing was changed: nothing was asked for.");
   return plan;

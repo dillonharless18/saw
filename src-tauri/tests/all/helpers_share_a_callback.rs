@@ -1,9 +1,11 @@
+use std::thread;
 use std::time::{Duration, Instant};
 
 use saw_core::{Clip, Note, PluginRef, Project, Sound, TrackId};
 use saw_engine::{AudioProcessor, Effect, EngineHandle, Instrument, NoteEvent, ScaledAndRaised, Sequence, Stereo, create_engine};
 use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN};
-use saw_plugin_host::{Deadline, SHARE_OF_A_CALLBACK};
+use saw_plugin_host::real_time::{this_thread_kept_to, time_constraint_of};
+use saw_plugin_host::{Deadline, SHARE_OF_A_CALLBACK, Setup};
 use saw_plugin_host::fake::SLOW_RENDER_SHARE_OF_A_RUN;
 use saw_plugin_host::link::Helper;
 
@@ -18,6 +20,18 @@ const EVERY_TRACK_SOUNDING_WITHIN: f32 = 0.99;
 
 fn a_run() -> Duration {
     Duration::from_secs_f64(BLOCK_FRAMES as f64 / f64::from(SAMPLE_RATE))
+}
+
+fn as_the_audio_thread<T: Send>(callbacks: impl FnOnce() -> T + Send) -> T {
+    thread::scope(|scope| {
+        scope
+            .spawn(|| {
+                this_thread_kept_to(time_constraint_of(Setup { sample_rate: SAMPLE_RATE, most_frames_a_block: BLOCK_FRAMES })).expect("macOS keeps the callbacks to real time, as it keeps CoreAudio's");
+                callbacks()
+            })
+            .join()
+            .unwrap_or_else(|panicked| std::panic::resume_unwind(panicked))
+    })
 }
 
 fn median(mut times: Vec<Duration>) -> Duration {
@@ -63,17 +77,20 @@ fn a_callback_with_slow_plugins_on_several_tracks(every_track_sounding: f32) -> 
     handle.load(Sequence::from_project(&project, SAMPLE_RATE));
     handle.play();
 
-    let mut block = [0.0; BLOCK_FRAMES * TWO_CHANNELS];
-    let mut heard = 0.0_f32;
-    let times = (0..CALLBACKS)
-        .map(|_| {
-            let started = Instant::now();
-            processor.process(&mut block, TWO_CHANNELS);
-            let took = started.elapsed();
-            heard = block.iter().fold(heard, |loudest, sample| loudest.max(sample.abs()));
-            took
-        })
-        .collect();
+    let (times, heard) = as_the_audio_thread(|| {
+        let mut block = [0.0; BLOCK_FRAMES * TWO_CHANNELS];
+        let mut heard = 0.0_f32;
+        let times = (0..CALLBACKS)
+            .map(|_| {
+                let started = Instant::now();
+                processor.process(&mut block, TWO_CHANNELS);
+                let took = started.elapsed();
+                heard = block.iter().fold(heard, |loudest, sample| loudest.max(sample.abs()));
+                took
+            })
+            .collect();
+        (times, heard)
+    });
     if heard < every_track_sounding * EVERY_TRACK_SOUNDING_WITHIN { Duration::MAX } else { median(times) }
 }
 
@@ -91,15 +108,17 @@ fn slow_plugins_told_their_run_ahead() -> Duration {
     let mut slow: Vec<_> = (0..SLOW_TRACKS).map(|_| in_a_helper_with(SLOW_PLUGIN, Deadline::SharedInEachCallback)).collect();
     let mut blocks = vec![[Stereo::SILENCE; BLOCK_FRAMES]; SLOW_TRACKS];
 
-    let started = Instant::now();
-    for (_helper, instrument) in &mut slow {
-        instrument.hear(NoteEvent::On { pitch: A4, velocity: LOUD });
-        instrument.will_process(BLOCK_FRAMES);
-    }
-    for ((_helper, instrument), block) in slow.iter_mut().zip(&mut blocks) {
-        instrument.process(block);
-    }
-    let took = started.elapsed();
+    let took = as_the_audio_thread(|| {
+        let started = Instant::now();
+        for (_helper, instrument) in &mut slow {
+            instrument.hear(NoteEvent::On { pitch: A4, velocity: LOUD });
+            instrument.will_process(BLOCK_FRAMES);
+        }
+        for ((_helper, instrument), block) in slow.iter_mut().zip(&mut blocks) {
+            instrument.process(block);
+        }
+        started.elapsed()
+    });
 
     if blocks.iter().all(|block| first_sounding(block).is_some()) { took } else { Duration::MAX }
 }
@@ -118,15 +137,17 @@ fn a_slow_effect() -> (Helper, Box<dyn Effect>) {
 }
 
 fn callbacks_in_which_a_track_was_silent(handle: &mut EngineHandle, processor: &mut AudioProcessor, tracks: &[TrackId]) -> usize {
-    let mut block = [0.0; BLOCK_FRAMES * TWO_CHANNELS];
-    (0..CALLBACKS)
-        .filter(|_| {
-            processor.process(&mut block, TWO_CHANNELS);
-            let levels = handle.take_levels();
-            let peak_of = |track: TrackId| levels.iter().filter(|level| level.track == track).fold(0.0_f32, |loudest, level| loudest.max(level.peak));
-            tracks.iter().any(|&track| peak_of(track) == 0.0)
-        })
-        .count()
+    as_the_audio_thread(move || {
+        let mut block = [0.0; BLOCK_FRAMES * TWO_CHANNELS];
+        (0..CALLBACKS)
+            .filter(|_| {
+                processor.process(&mut block, TWO_CHANNELS);
+                let levels = handle.take_levels();
+                let peak_of = |track: TrackId| levels.iter().filter(|level| level.track == track).fold(0.0_f32, |loudest, level| loudest.max(level.peak));
+                tracks.iter().any(|&track| peak_of(track) == 0.0)
+            })
+            .count()
+    })
 }
 
 fn every_track_at_its_loudest_through_the_engines_own_pass_through(project: &Project, tracks: &[TrackId]) -> f32 {
@@ -140,10 +161,12 @@ fn every_track_at_its_loudest_through_the_engines_own_pass_through(project: &Pro
 }
 
 fn loudest_of_the_callbacks(processor: &mut AudioProcessor) -> f32 {
-    let mut block = [0.0; BLOCK_FRAMES * TWO_CHANNELS];
-    (0..CALLBACKS).fold(0.0_f32, |loudest, _| {
-        processor.process(&mut block, TWO_CHANNELS);
-        block.iter().fold(loudest, |loudest, sample| loudest.max(sample.abs()))
+    as_the_audio_thread(|| {
+        let mut block = [0.0; BLOCK_FRAMES * TWO_CHANNELS];
+        (0..CALLBACKS).fold(0.0_f32, |loudest, _| {
+            processor.process(&mut block, TWO_CHANNELS);
+            block.iter().fold(loudest, |loudest, sample| loudest.max(sample.abs()))
+        })
     })
 }
 
@@ -196,14 +219,16 @@ fn slow_effects_told_their_run_ahead() -> Duration {
     let sounding = [Stereo { left: 0.5, right: -0.25 }; BLOCK_FRAMES];
     let mut blocks = vec![sounding; SLOW_TRACKS];
 
-    let started = Instant::now();
-    for ((_helper, effect), block) in slow.iter_mut().zip(&blocks) {
-        effect.will_process(block);
-    }
-    for ((_helper, effect), block) in slow.iter_mut().zip(&mut blocks) {
-        effect.process(block);
-    }
-    let took = started.elapsed();
+    let took = as_the_audio_thread(|| {
+        let started = Instant::now();
+        for ((_helper, effect), block) in slow.iter_mut().zip(&blocks) {
+            effect.will_process(block);
+        }
+        for ((_helper, effect), block) in slow.iter_mut().zip(&mut blocks) {
+            effect.process(block);
+        }
+        started.elapsed()
+    });
 
     if blocks.iter().all(|block| *block == sounding) { took } else { Duration::MAX }
 }

@@ -3,7 +3,7 @@ use std::fmt;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::Project;
-use crate::lenient_read::read_or_default;
+use crate::lenient_read::{ReadOrNot, read_or_default};
 use crate::mix::set_reporting_change;
 use crate::quoted_name;
 use crate::toolbar::{ToolbarItem, known_items_only};
@@ -34,7 +34,7 @@ impl Default for TrackHeads {
 }
 
 fn read_or_shown<'de, D: Deserializer<'de>>(kept: D) -> Result<bool, D::Error> {
-    Ok(bool::deserialize(serde_json::Value::deserialize(kept)?).unwrap_or(true))
+    Ok(ReadOrNot::<bool>::deserialize(kept)?.read().unwrap_or(true))
 }
 
 pub(crate) fn heads_or_all_shown<'de, D: Deserializer<'de>>(kept: D) -> Result<TrackHeads, D::Error> {
@@ -131,9 +131,7 @@ pub struct SavedLayout {
 }
 
 pub fn saved_layouts_readable<'de, D: Deserializer<'de>>(kept: D) -> Result<Vec<SavedLayout>, D::Error> {
-    let entries = Vec::<serde_json::Value>::deserialize(serde_json::Value::deserialize(kept)?).unwrap_or_default();
-    let readable = entries.into_iter().filter_map(|entry| SavedLayout::deserialize(entry).ok());
-    let entries: Vec<SavedLayout> = readable.collect();
+    let entries: Vec<SavedLayout> = read_or_default::<_, Vec<ReadOrNot<SavedLayout>>>(kept)?.into_iter().filter_map(ReadOrNot::read).collect();
     let names: Vec<String> = entries.iter().map(|entry| entry.name.clone()).collect();
     Ok(entries.into_iter().fold(Vec::new(), |list, entry| {
         let name = name_clear_of_saws_own(&entry.name, &list, &names);

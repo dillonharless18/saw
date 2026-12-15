@@ -1,6 +1,6 @@
 use std::io;
 
-use saw_core::{Command, PluginPlace, PluginRef, Project, Track, TrackId};
+use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Project, Track, TrackId};
 use saw_engine::Effect;
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Found, Parameter, Pressed, Reply, Request, Setting};
@@ -9,7 +9,7 @@ use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::Wanted;
 use crate::kept_helper::{Helping, KeptHelper, Latency, News, Restating};
 use crate::plugin_helper::{EffectInAHelper, asked_within};
-use crate::plugin_helpers::{A_WINDOW_OPENS_WITHIN, ControlsChanged, HelperChanges, HelperStart, PlaceRead, PluginNotice, Starting};
+use crate::plugin_helpers::{A_WINDOW_OPENS_WITHIN, HelperChanges, HelperStart, PlaceRead, PluginNotice, Starting, controls_changed};
 use crate::plugin_scan::name_of;
 use crate::track_of;
 
@@ -167,7 +167,7 @@ impl EffectHelpers {
         let chain = self.chains.iter_mut().find(|chain| chain.track == track).ok_or_else(|| no_effect_in(track, place))?;
         let changed = chain.effects.get_mut(place).ok_or_else(|| no_effect_in(track, place))?.controls_set(settings)?;
         chain.latency_changed |= changed.edits.reported_changed;
-        Ok(ControlsChanged::of(changed, |effect| Command::SetTrackEffect { track, place, effect }))
+        Ok(controls_changed(changed, |effect| Command::SetTrackEffect { track, place, effect }))
     }
 
     pub fn window_edits(&mut self) -> Vec<Command> {

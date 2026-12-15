@@ -2,10 +2,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use saw_core::tool_input::PluginControlsAsked;
-use saw_core::{Command, PluginPlace, PluginRef, Session, TrackId};
+use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Session, TrackId};
 use saw_engine::{EngineHandle, create_engine};
 use saw_lib::plugin_controls::{controls_for_the_core, told_unless_known};
-use saw_lib::plugin_helpers::{ControlsChanged, HelperStart, PLUGINS_START_WITHIN, PluginHelpers, edits_into};
+use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, edits_into};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, QUIET_CLOSES_A_STEP, Request};
 

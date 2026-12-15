@@ -3,7 +3,7 @@ use std::fmt;
 
 use crate::notation::{quoted, quoted_name};
 use crate::tool_input::PluginControlsAsked;
-use crate::{PluginRef, Project, Track, TrackId};
+use crate::{Command, PluginRef, Project, Track, TrackId};
 
 pub const ON_OR_OFF: &str = "on or off";
 const WORDS_THAT_NAME_NOTHING: [&str; 13] =
@@ -58,6 +58,12 @@ pub struct ControlsOf {
     pub plugin: String,
     pub name: String,
     pub controls: Vec<PluginControl>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ControlsChanged {
+    pub window_edits: Vec<Command>,
+    pub set: Command,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]

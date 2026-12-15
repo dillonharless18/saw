@@ -2,7 +2,7 @@ use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use saw_core::{Command, PluginPlace, PluginRef, Project, Session, Track, TrackId};
+use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Project, Session, Track, TrackId};
 use saw_engine::{Effect, Instrument, NoteEvent, PlayingThrough, Stereo};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Found, Parameter, Pressed, Reply, Request, Setting};
@@ -169,16 +169,8 @@ pub struct PlaceRead {
     pub controls: Vec<Parameter>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct ControlsChanged {
-    pub window_edits: Vec<Command>,
-    pub set: Command,
-}
-
-impl ControlsChanged {
-    pub(crate) fn of(changed: ControlsSet, recorded: impl Fn(PluginRef) -> Command) -> ControlsChanged {
-        ControlsChanged { window_edits: changed.edits.plugins.into_iter().map(&recorded).collect(), set: recorded(changed.set) }
-    }
+pub(crate) fn controls_changed(changed: ControlsSet, recorded: impl Fn(PluginRef) -> Command) -> ControlsChanged {
+    ControlsChanged { window_edits: changed.edits.plugins.into_iter().map(&recorded).collect(), set: recorded(changed.set) }
 }
 
 fn no_window_for(track: TrackId) -> io::Error {
@@ -343,7 +335,7 @@ impl PluginHelpers {
         let kept = self.kept_on(track)?;
         let changed = kept.helper.controls_set(settings)?;
         kept.reported_changed |= changed.edits.reported_changed;
-        Ok(ControlsChanged::of(changed, |plugin| Command::SetTrackInstrument { track, instrument: Some(plugin) }))
+        Ok(controls_changed(changed, |plugin| Command::SetTrackInstrument { track, instrument: Some(plugin) }))
     }
 
     pub fn effect_controls_of(&mut self, track: TrackId, place: usize) -> io::Result<Vec<Parameter>> {

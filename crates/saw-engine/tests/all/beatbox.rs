@@ -1,9 +1,9 @@
+use std::fs::File;
+use std::ops::Range;
 use std::path::Path;
 
-use saw_core::{Pad, sounds_heard};
-use saw_engine::{Hit, HitSound, hits};
-
-use crate::recorded_takes::mono_16_bit;
+use saw_core::{Pad, TaughtSound, TaughtSoundId, sounds_heard};
+use saw_engine::{Hit, HitSound, MonoSound, clips_of, hits, mono_wav, taught_sounds_in};
 
 const THE_BEATBOX: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/test-beatbox.wav");
 const THE_PENCIL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/test-pencil.wav");
@@ -33,7 +33,7 @@ impl HeardTake {
             eprintln!("skipped: {path} is not recorded yet");
             return None;
         }
-        let (samples, rate) = mono_16_bit(path);
+        let MonoSound { samples, rate } = mono_wav(File::open(path).unwrap()).unwrap();
         Some(Self { hits: hits(&samples, rate), rate })
     }
 
@@ -126,6 +126,103 @@ fn the_recorded_beatbox_grouped_gives_the_patterns_sounds_on_the_right_pads() {
             Some((&played, pad_of(kind))),
             "{kind:?} in {sounds:?}"
         );
+    }
+}
+
+const THE_USERS_SAW_FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/users-taught-sounds-2026-12-15");
+const THE_EMPTY_ONE: TaughtSoundId = TaughtSoundId(19);
+const SECONDS_BETWEEN: f32 = 0.1;
+const ROOM_DBFS: f32 = -55.0;
+const MIC_RATE: u32 = 48_000;
+
+fn the_users_kept_clips() -> Vec<(TaughtSound, MonoSound)> {
+    let folder = Path::new(THE_USERS_SAW_FOLDER);
+    let kept = taught_sounds_in(folder);
+    assert_eq!(kept.refused, None);
+    kept.taught
+        .sounds()
+        .iter()
+        .map(|sound| {
+            let clips = clips_of(folder, sound.id);
+            assert_eq!(clips.len(), 1, "sound {}", sound.id.0);
+            assert_eq!(clips[0].rate, MIC_RATE);
+            (sound.clone(), clips[0].clone())
+        })
+        .collect()
+}
+
+struct Phrase {
+    samples: Vec<f32>,
+    played: Vec<(Range<usize>, TaughtSound)>,
+}
+
+impl Phrase {
+    fn of_the_users_clips_in_a_room(rounds: usize) -> Self {
+        let between = vec![0.0; (SECONDS_BETWEEN * MIC_RATE as f32) as usize];
+        let kept = the_users_kept_clips();
+        let mut samples = between.clone();
+        let mut played = Vec::new();
+        for (sound, clip) in (0..rounds).flat_map(|_| kept.iter()) {
+            played.push((samples.len()..samples.len() + clip.samples.len(), sound.clone()));
+            samples.extend(&clip.samples);
+            samples.extend(&between);
+        }
+        Self { samples: in_a_room(samples), played }
+    }
+
+    fn sound_played_at(&self, hit: &Hit) -> Option<&TaughtSound> {
+        self.played.iter().find(|(clip, _)| clip.contains(&hit.start)).map(|(_, sound)| sound)
+    }
+}
+
+fn in_a_room(samples: Vec<f32>) -> Vec<f32> {
+    let level = 10f32.powf(ROOM_DBFS / 20.0) * 3f32.sqrt();
+    let mut state = 0x2545_f491_u32;
+    samples
+        .into_iter()
+        .map(|s| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            s + level * ((state >> 8) as f32 / (1 << 23) as f32 - 1.0)
+        })
+        .collect()
+}
+
+#[test]
+fn the_empty_kept_clip_is_a_4_ms_tick_and_no_hit() {
+    let (_, empty) = the_users_kept_clips().into_iter().find(|(sound, _)| sound.id == THE_EMPTY_ONE).unwrap();
+    assert_eq!(empty.samples.len(), 192);
+    let silence = vec![0.0; MIC_RATE as usize / 5];
+
+    let found = hits(&[silence.clone(), empty.samples, silence].concat(), MIC_RATE);
+
+    assert_eq!(found, Vec::new());
+}
+
+#[test]
+fn each_kept_clip_in_a_phrase_is_one_hit_and_the_empty_one_none() {
+    let phrase = Phrase::of_the_users_clips_in_a_room(1);
+
+    let found = hits(&phrase.samples, MIC_RATE);
+
+    for (clip, sound) in &phrase.played {
+        let heard = found.iter().filter(|hit| clip.contains(&hit.start)).count();
+        assert_eq!(heard, usize::from(sound.id != THE_EMPTY_ONE), "sound {} in {found:?}", sound.id.0);
+    }
+    assert_eq!(found.len(), phrase.played.len() - 1, "{found:?}");
+}
+
+#[test]
+fn the_kept_clips_played_three_times_group_with_no_sound_holding_two_of_the_users_kinds() {
+    let phrase = Phrase::of_the_users_clips_in_a_room(3);
+    let found = hits(&phrase.samples, MIC_RATE);
+    let sounds: Vec<HitSound> = found.iter().map(|hit| hit.sound).collect();
+
+    for heard in sounds_heard(&sounds) {
+        let mut pads: Vec<Pad> =
+            heard.hits.iter().filter_map(|&n| phrase.sound_played_at(&found[n])).map(|sound| sound.pad).collect();
+        pads.sort_by_key(|pad| pad.pitch());
+        pads.dedup();
+        assert_eq!(pads.len(), 1, "one heard sound holds {pads:?}");
     }
 }
 

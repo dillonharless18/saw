@@ -9,13 +9,18 @@ const RECENT_FROM_SECONDS: f32 = 0.026;
 const RECENT_UNTIL_SECONDS: f32 = 0.006;
 const SHORTEST_GAP_SECONDS: f32 = 0.03;
 const QUIETEST_DBFS: f32 = -60.0;
-const QUIET_DB_BELOW_LOUDEST: f32 = 40.0;
+const SHORT_HIT_ALLOWANCE_DB: f32 = 3.0;
+const QUIET_DB_BELOW_LOUDEST: f32 = 30.0;
 const QUIET_DB_ABOVE_THE_FLOOR: f32 = 10.0;
 const FLOOR_PERCENTILE: usize = 10;
 const ONSET_BAND_ABOVE_HZ: f32 = 1_000.0;
+const HISS_BAND_ABOVE_HZ: f32 = 5_000.0;
+const BOOM_BAND_BELOW_HZ: f32 = 250.0;
+const BOOM_ONSET_WINDOW_SECONDS: f32 = 0.012;
 const RISE_DB: f32 = 5.0;
 const END_DB_BELOW_PEAK: f32 = 30.0;
 const DECAY_DB: f32 = 20.0;
+const LONGEST_DECAY_SECONDS: f32 = 0.5;
 const LISTENED_SECONDS: f32 = 0.04;
 const FADE_IN_SECONDS: f32 = 0.001;
 const LOWEST_HZ: f32 = 20.0;
@@ -40,6 +45,7 @@ pub fn hits(samples: &[f32], sample_rate: u32) -> Vec<Hit> {
         .iter()
         .enumerate()
         .map(|(n, &onset)| envelope.frames_of_hit(onset, onsets.get(n + 1).copied(), quiet))
+        .filter(|frames| envelope.reaches(frames.clone(), quiet))
         .map(|frames| envelope.hit(samples, frames))
         .collect()
 }
@@ -49,7 +55,11 @@ struct Envelope {
     rate: u32,
     hop: usize,
     levels: Vec<f32>,
-    onset_bands: [Vec<f32>; 2],
+    quick: Vec<f32>,
+    high: Vec<f32>,
+    hiss: Vec<f32>,
+    boom: Vec<f32>,
+    ringing: Vec<f32>,
 }
 
 impl Envelope {
@@ -57,14 +67,27 @@ impl Envelope {
         let hop = samples_in(HOP_SECONDS, rate).max(1);
         let energy = running_energy(samples);
         let high_energy = running_energy(&high_passed(samples, ONSET_BAND_ABOVE_HZ, rate));
+        let hiss_energy = running_energy(&high_passed(samples, HISS_BAND_ABOVE_HZ, rate));
+        let boom_energy = running_energy(&low_passed(&low_passed(samples, BOOM_BAND_BELOW_HZ, rate), BOOM_BAND_BELOW_HZ, rate));
         let window = samples_in(WINDOW_SECONDS, rate).max(hop);
         let onset_window = samples_in(ONSET_WINDOW_SECONDS, rate).max(hop);
+        let boom_window = samples_in(BOOM_ONSET_WINDOW_SECONDS, rate).max(hop);
+        let quick = levels(&energy, hop, onset_window);
+        let boom = levels(&boom_energy, hop, boom_window);
         Self {
             rate,
             hop,
             levels: levels(&energy, hop, window),
-            onset_bands: [levels(&energy, hop, onset_window), levels(&high_energy, hop, onset_window)],
+            high: levels(&high_energy, hop, onset_window),
+            hiss: levels(&hiss_energy, hop, onset_window),
+            ringing: quick.iter().zip(&boom).map(|(quick, boom)| quick.max(*boom)).collect(),
+            quick,
+            boom,
         }
+    }
+
+    fn onset_bands(&self) -> [&[f32]; 4] {
+        [&self.quick, &self.high, &self.hiss, &self.boom]
     }
 
     fn frames_in(&self, seconds: f32) -> usize {
@@ -86,7 +109,7 @@ impl Envelope {
 
     fn onsets(&self, quiet: f32) -> Vec<usize> {
         let rising: Vec<bool> =
-            (0..self.levels.len()).map(|n| self.onset_bands.iter().any(|band| self.rises_in(band, n, quiet))).collect();
+            (0..self.levels.len()).map(|n| self.onset_bands().iter().any(|band| self.rises_in(band, n, quiet))).collect();
         let shortest_gap = self.frames_in(SHORTEST_GAP_SECONDS);
         (0..rising.len()).filter(|&n| rising[n] && (n == 0 || !rising[n - 1])).fold(Vec::new(), |mut onsets, n| {
             if onsets.last().is_none_or(|&last| n >= last + shortest_gap) {
@@ -104,6 +127,10 @@ impl Envelope {
         onset..end
     }
 
+    fn reaches(&self, frames: Range<usize>, quiet: f32) -> bool {
+        frames.clone().any(|n| self.levels[n] >= quiet - SHORT_HIT_ALLOWANCE_DB)
+    }
+
     fn loudest_frame(&self, frames: Range<usize>) -> usize {
         frames.max_by(|&a, &b| self.levels[a].total_cmp(&self.levels[b])).unwrap_or(0)
     }
@@ -116,7 +143,7 @@ impl Envelope {
         let start = self.sample_at(frames.start).min(samples.len());
         let end = self.sample_at(frames.end).clamp(start, samples.len());
         let peak = self.loudest_frame(frames.clone());
-        let decay = self.decay(frames.clone(), peak);
+        let decay = self.decay(frames.clone());
         let spectrum = Spectrum::of(&samples[start.saturating_sub(self.hop)..end], self.rate);
         Hit {
             start,
@@ -132,10 +159,21 @@ impl Envelope {
         }
     }
 
-    fn decay(&self, frames: Range<usize>, peak: usize) -> f32 {
-        let floor = self.levels[peak] - DECAY_DB;
-        let decayed = (peak..frames.end).find(|&n| self.levels[n] <= floor).unwrap_or(frames.end);
-        (decayed - frames.start) as f32 * self.hop as f32 / self.rate as f32
+    fn decay(&self, frames: Range<usize>) -> f32 {
+        let levels = &self.ringing;
+        let peak = frames.clone().max_by(|&a, &b| levels[a].total_cmp(&levels[b])).unwrap_or(frames.start);
+        let floor = levels[peak] - DECAY_DB;
+        let decayed = (peak..frames.end)
+            .find(|&n| levels[n] <= floor)
+            .map_or_else(|| self.decayed_past(levels, frames.end, peak), |n| n as f32);
+        ((decayed - frames.start as f32) * self.hop as f32 / self.rate as f32).min(LONGEST_DECAY_SECONDS)
+    }
+
+    fn decayed_past(&self, levels: &[f32], end: usize, peak: usize) -> f32 {
+        let last = (peak..end).min_by(|&a, &b| levels[a].total_cmp(&levels[b])).unwrap_or(peak);
+        let fallen = levels[peak] - levels[last];
+        let longest = peak as f32 + self.frames_in(LONGEST_DECAY_SECONDS) as f32;
+        if fallen <= 0.0 { longest } else { (peak as f32 + (last - peak) as f32 * DECAY_DB / fallen).min(longest) }
     }
 }
 
@@ -649,6 +687,218 @@ mod tests {
                 let (within, outside) = farthest_within_and_nearest_outside(&sounds, kind);
                 println!("{rate} {kind:?}: farthest within {within:.2}, nearest other {outside:.2}");
             }
+        }
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Said {
+        Boom,
+        Ts,
+        K,
+        Psh,
+        Tsss,
+    }
+
+    impl Said {
+        fn starting_pad(self) -> Pad {
+            match self {
+                Said::Boom => Pad::Kick,
+                Said::Ts => Pad::ClosedHat,
+                Said::K | Said::Psh => Pad::Snare,
+                Said::Tsss => Pad::OpenHat,
+            }
+        }
+    }
+
+    const LINE: [Said; 30] = [
+        Said::Boom, Said::Ts, Said::K, Said::Ts, Said::Psh, Said::Ts, Said::Boom, Said::Boom, Said::Ts, Said::K,
+        Said::Psh, Said::Tsss, Said::Boom, Said::Ts, Said::K, Said::Ts, Said::Psh, Said::Ts, Said::Boom, Said::K,
+        Said::Ts, Said::Psh, Said::Tsss, Said::Boom, Said::Ts, Said::K, Said::Psh, Said::Ts, Said::Boom, Said::Tsss,
+    ];
+    const SIXTEENTH_SECONDS: f32 = 0.15;
+    const OFF_THE_GRID_SECONDS: f32 = 0.015;
+    const ROOM_DBFS: f32 = -50.0;
+    const NATURAL_RATES: [u32; 2] = [44_100, 48_000];
+    const LINES_TRIED: u32 = 20;
+
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    struct Voiced {
+        loudness: f32,
+        length: f32,
+        pitch: f32,
+    }
+
+    const PLAIN: Voiced = Voiced { loudness: 1.0, length: 1.0, pitch: 1.0 };
+
+    fn said(word: Said, voiced: Voiced, seed: u32, rate: u32) -> Vec<f32> {
+        let Voiced { loudness, length, pitch } = voiced;
+        let shaped = match word {
+            Said::Boom => {
+                let mut phase = 0.0;
+                decaying(0.35 * length, 0.08 * length, rate, |_, t| {
+                    phase += std::f32::consts::TAU * (45.0 + 25.0 * (-t / 0.03).exp()) * pitch / rate as f32;
+                    0.7 * phase.sin()
+                })
+            }
+            Said::Psh => {
+                let body = low_passed(noise(0.25, seed, rate), 2_500.0 * pitch, rate);
+                decaying(0.25, 0.04 * length, rate, |n, _| 2.5 * body[n])
+            }
+            Said::Ts => {
+                let hiss = high_passed(noise(0.15, seed, rate), 6_000.0 * pitch, rate);
+                decaying(0.15, 0.025 * length, rate, |n, _| 0.6 * hiss[n])
+            }
+            Said::Tsss => {
+                let hiss = high_passed(noise(0.5 * length, seed, rate), 6_000.0 * pitch, rate);
+                let (rise, fall) = (samples_in(0.003, rate) as f32, samples_in(0.04, rate) as f32);
+                let count = hiss.len() as f32;
+                (0..).zip(hiss).map(|(n, s)| 0.4 * s * (n as f32 / rise).min(1.0) * ((count - n as f32) / fall).min(1.0)).collect()
+            }
+            Said::K => {
+                let body = high_passed(low_passed(noise(0.06, seed, rate), 3_000.0 * pitch, rate), 1_000.0 * pitch, rate);
+                decaying(0.06, 0.008 * length, rate, |n, _| 3.0 * body[n])
+            }
+        };
+        shaped.into_iter().map(|s| s * loudness).collect()
+    }
+
+    fn in_turn(sounds: &[(Vec<f32>, f32)], rate: u32) -> (Vec<f32>, Vec<usize>) {
+        let lead = samples_in(0.3, rate);
+        let fade = samples_in(0.005, rate) as f32;
+        let mut samples = vec![0.0; lead];
+        let mut starts = Vec::new();
+        for (sound, held) in sounds {
+            starts.push(samples.len());
+            let cut = sound.len().min(samples_in(*held, rate));
+            samples.extend((0..cut).map(|n| sound[n] * ((cut - n) as f32 / fade).min(1.0)));
+            samples.resize(starts[starts.len() - 1] + samples_in(*held, rate), 0.0);
+        }
+        samples.extend(std::iter::repeat_n(0.0, lead));
+        (samples, starts)
+    }
+
+    fn in_a_room(samples: Vec<f32>, seed: u32) -> Vec<f32> {
+        let mut room = Noise(seed ^ 0x5bd1_e995);
+        let level = amplitude(ROOM_DBFS) * 3f32.sqrt();
+        samples.into_iter().map(|s| s + level * room.next()).collect()
+    }
+
+    fn sixteenths_held(n: usize, word: Said) -> f32 {
+        if word == Said::Tsss || n % 3 == 2 { 2.0 } else { 1.0 }
+    }
+
+    fn natural_line(seed: u32, rate: u32) -> (Vec<f32>, Vec<usize>) {
+        let mut chance = Noise(seed);
+        let mut between = |least: f32, most: f32| least + (most - least) * 0.5 * (chance.next() + 1.0);
+        let sounds: Vec<(Vec<f32>, f32)> = (0..)
+            .zip(LINE)
+            .map(|(n, word)| {
+                let voiced = Voiced { loudness: between(0.5, 1.5), length: between(0.7, 1.4), pitch: between(0.88, 1.12) };
+                let held = sixteenths_held(n as usize, word) * SIXTEENTH_SECONDS
+                    + between(-OFF_THE_GRID_SECONDS, OFF_THE_GRID_SECONDS);
+                (said(word, voiced, seed.wrapping_add(n * 7_919), rate), held)
+            })
+            .collect();
+        let (samples, starts) = in_turn(&sounds, rate);
+        (in_a_room(samples, seed), starts)
+    }
+
+    fn places_of_each_word() -> Vec<(Vec<usize>, Pad)> {
+        let firsts = LINE.iter().fold(Vec::new(), |mut firsts, &word| {
+            if !firsts.contains(&word) {
+                firsts.push(word);
+            }
+            firsts
+        });
+        firsts
+            .into_iter()
+            .map(|word| ((0..LINE.len()).filter(|&n| LINE[n] == word).collect(), word.starting_pad()))
+            .collect()
+    }
+
+    #[test]
+    fn a_natural_line_of_five_sounds_groups_into_the_five_each_on_its_starting_pad() {
+        for rate in NATURAL_RATES {
+            for seed in 1..=LINES_TRIED {
+                let (samples, starts) = natural_line(seed, rate);
+                let found = hits(&samples, rate);
+                assert_found_once_each(&found, &starts, rate);
+
+                let sounds: Vec<HitSound> = found.iter().map(|hit| hit.sound).collect();
+                let grouped: Vec<(Vec<usize>, Pad)> =
+                    sounds_heard(&sounds).into_iter().map(|sound| (sound.hits, sound.pad)).collect();
+
+                assert_eq!(grouped, places_of_each_word(), "at {rate}, line {seed}");
+            }
+        }
+    }
+
+    fn two_said(first: (Said, Voiced), second: (Said, Voiced), rate: u32) -> (Vec<f32>, Vec<usize>) {
+        let (samples, starts) = in_turn(
+            &[(said(first.0, first.1, 1, rate), SIXTEENTH_SECONDS), (said(second.0, second.1, 2, rate), SIXTEENTH_SECONDS * 2.0)],
+            rate,
+        );
+        (in_a_room(samples, 3), starts)
+    }
+
+    fn at(loudness: f32, length: f32) -> Voiced {
+        Voiced { loudness, length, ..PLAIN }
+    }
+
+    #[test]
+    fn a_quiet_boom_right_after_a_loud_hiss_is_its_own_hit() {
+        for rate in RATES {
+            let (samples, starts) = two_said((Said::Tsss, at(1.5, 1.0)), (Said::Boom, at(0.5, 1.0)), rate);
+
+            assert_found_once_each(&hits(&samples, rate), &starts, rate);
+        }
+    }
+
+    #[test]
+    fn a_quiet_hiss_right_after_a_loud_psh_is_its_own_hit() {
+        for rate in NATURAL_RATES {
+            let (samples, starts) = two_said((Said::Psh, at(1.5, 1.3)), (Said::Tsss, at(0.5, 1.0)), rate);
+
+            assert_found_once_each(&hits(&samples, rate), &starts, rate);
+        }
+    }
+
+    #[test]
+    fn a_boom_cut_short_by_the_next_hit_decays_about_as_long_as_one_left_to_ring() {
+        for rate in RATES {
+            let rung = in_turn(&[(said(Said::Boom, PLAIN, 1, rate), 0.5)], rate).0;
+            let cut = in_turn(&[(said(Said::Boom, PLAIN, 1, rate), SIXTEENTH_SECONDS), (said(Said::Ts, PLAIN, 2, rate), 0.3)], rate).0;
+
+            let (rung, cut) = (hits(&rung, rate)[0].sound.decay, hits(&cut, rate)[0].sound.decay);
+
+            assert!((cut / rung - 1.0).abs() <= 0.15, "at {rate}: cut short {cut} s, left to ring {rung} s");
+        }
+    }
+
+    #[test]
+    fn a_sound_more_than_30_db_under_the_loudest_hit_is_no_hit() {
+        for rate in RATES {
+            let (mut samples, starts) = played(&[(Kind::Burst, 0), (Kind::Burst, 1)], 0.3, rate);
+            samples[starts[1]..].iter_mut().for_each(|s| *s *= amplitude(-34.0));
+
+            assert_found_once_each(&hits(&samples, rate), &starts[..1], rate);
+        }
+    }
+
+    #[test]
+    fn a_tick_the_quick_level_hears_but_too_short_to_reach_the_quiet_level_is_no_hit() {
+        for rate in RATES {
+            let (mut samples, starts) = played(&[(Kind::Burst, 0)], 0.5, rate);
+            let quiet = Envelope::of(&samples, rate).quiet_level();
+            let tick_at = starts[0] + samples_in(0.6, rate);
+            let tick = samples_in(0.002, rate);
+            let height = amplitude(quiet + 2.0) * (ONSET_WINDOW_SECONDS / 0.002).sqrt();
+            (0..tick).for_each(|n| samples[tick_at + n] = if n % 2 == 0 { height } else { -height });
+
+            let envelope = Envelope::of(&samples, rate);
+            let heard_at = envelope.onsets(envelope.quiet_level()).iter().map(|&frame| envelope.sample_at(frame)).collect::<Vec<_>>();
+            assert!(heard_at.iter().any(|&at| at.abs_diff(tick_at) <= samples_in(0.01, rate)), "at {rate}: onsets {heard_at:?}");
+            assert_found_once_each(&hits(&samples, rate), &starts, rate);
         }
     }
 

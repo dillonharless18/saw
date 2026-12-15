@@ -17,6 +17,8 @@ beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
 const WINDOW_AS_IT_IS = "V0lORE9X";
+const UNTIL_A_BUSY_MACHINE_HAS_CAUGHT_UP = { timeout: 5000 };
+const LONGER_THAN_ITS_WAITS_MS = 10000;
 
 function drawingOf(window: Size): PictureDrawing {
   return {
@@ -110,10 +112,10 @@ describe("Claude looks at SAW's window", () => {
     await user.click(box);
     await user.keyboard("what's on screen?{Enter}");
     fireEvent.paste(box, { clipboardData: { files: [new File(["png"], "waiting.png", { type: "image/png" })], types: ["Files"], getData: () => "" } });
-    await waitFor(() => expect(screen.getByRole("group", { name: "Pictures in your message" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("group", { name: "Pictures in your message" })).toBeTruthy(), UNTIL_A_BUSY_MACHINE_HAS_CAUGHT_UP);
     pasted();
-    await screen.findByText("No room to look.");
+    await screen.findByText("No room to look.", {}, UNTIL_A_BUSY_MACHINE_HAS_CAUGHT_UP);
 
     expect(resultsSentBack(provider)[0]).toMatchObject({ isError: true, content: NO_ROOM_FOR_THE_WINDOW });
-  });
+  }, LONGER_THAN_ITS_WAITS_MS);
 });

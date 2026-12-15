@@ -88,8 +88,38 @@ impl BusSlots {
         slots
     }
 
+    pub fn in_the_order(&self, buses: impl Iterator<Item = u32>) -> BusOrder {
+        let mut order = BusOrder::NONE;
+        buses.filter_map(|bus| self.slot_of(bus)).for_each(|slot| order.add(slot));
+        (0..BUS_SLOTS).filter(|slot| self.held[*slot].is_some()).for_each(|slot| order.add(slot));
+        order
+    }
+
     pub fn freeing(self, done_with: impl Fn(usize, u32) -> bool) -> BusSlots {
         BusSlots { held: std::array::from_fn(|slot| self.held[slot].filter(|&bus| !done_with(slot, bus))) }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct BusOrder {
+    slots: [usize; BUS_SLOTS],
+    placed: [bool; BUS_SLOTS],
+    len: usize,
+}
+
+impl BusOrder {
+    const NONE: BusOrder = BusOrder { slots: [0; BUS_SLOTS], placed: [false; BUS_SLOTS], len: 0 };
+
+    pub fn each(&self) -> impl Iterator<Item = usize> + '_ {
+        self.slots[..self.len].iter().copied()
+    }
+
+    fn add(&mut self, slot: usize) {
+        if !self.placed[slot] {
+            self.placed[slot] = true;
+            self.slots[self.len] = slot;
+            self.len += 1;
+        }
     }
 }
 
@@ -117,6 +147,20 @@ mod tests {
         let slots = BusSlots::NONE_HELD.holding(0..(BUS_SLOTS as u32 + 2));
         assert_eq!(slots.in_use(), BUS_SLOTS);
         assert_eq!(slots.slot_of(BUS_SLOTS as u32), None);
+    }
+
+    #[test]
+    fn the_buses_are_worked_in_the_sequences_order_then_those_gone_from_it_in_slot_order() {
+        let slots = BusSlots::NONE_HELD.holding([7, 3, 5, 8].into_iter()).freeing(|_, bus| bus == 3);
+        let order: Vec<usize> = slots.in_the_order([8, 7].into_iter()).each().collect();
+        assert_eq!(order, vec![3, 0, 2]);
+    }
+
+    #[test]
+    fn a_bus_the_sequence_names_without_a_slot_is_not_worked() {
+        let slots = BusSlots::NONE_HELD.holding([4].into_iter());
+        assert_eq!(slots.in_the_order([9, 4].into_iter()).each().collect::<Vec<_>>(), vec![0]);
+        assert_eq!(BusSlots::NONE_HELD.in_the_order([9].into_iter()).each().count(), 0);
     }
 
     #[test]

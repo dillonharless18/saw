@@ -3,12 +3,13 @@ use std::f32::consts::TAU;
 use saw_core::{Note, PlacedSungNote, Project, Sound, TimeSignature, hummed_pass};
 use saw_engine::{SungNote, hear, hear_analysed_at};
 
+use crate::recorded_takes::mono_16_bit;
+
 const THE_HUM: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/test-hum.wav");
 const THE_SUNG_TAKE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/test-sung.wav");
 const A2: f32 = 45.0;
 const ONSET_TOLERANCE_MS: f32 = 50.0;
 const RIGHT_PITCH_WITHIN: f32 = 0.5;
-const FULL_SCALE: f32 = 32_768.0;
 const AT_8_KHZ: u32 = 8_000;
 const TEMPO: f64 = 120.0;
 const NO_KEY_SNAP: bool = false;
@@ -37,36 +38,6 @@ const HUMMED_ONSETS_MS: [f32; 28] = [
     11427.0, 12087.0, 12797.0, 13487.0, 14177.0, 14847.0, 15497.0, 17057.0, 17727.0, 18407.0, 19087.0, 19757.0,
     20457.0, 21127.0,
 ];
-
-fn chunk(bytes: &[u8], id: &[u8; 4]) -> Option<(usize, usize)> {
-    let mut at = 12;
-    while at + 8 <= bytes.len() {
-        let size = u32::from_le_bytes(bytes[at + 4..at + 8].try_into().unwrap()) as usize;
-        if &bytes[at..at + 4] == id {
-            return Some((at + 8, size));
-        }
-        at += 8 + size + size % 2;
-    }
-    None
-}
-
-fn mono_16_bit(path: &str) -> (Vec<f32>, u32) {
-    let bytes = std::fs::read(path).unwrap();
-    assert_eq!((&bytes[0..4], &bytes[8..12]), (&b"RIFF"[..], &b"WAVE"[..]));
-    let (format, _) = chunk(&bytes, b"fmt ").unwrap();
-    let field = |offset: usize, width: usize| {
-        bytes[format + offset..format + offset + width].iter().rev().fold(0, |n, b| n << 8 | u32::from(*b))
-    };
-    assert_eq!((field(2, 2), field(14, 2)), (1, 16), "one channel of 16-bit samples");
-    let (data, size) = chunk(&bytes, b"data").unwrap();
-    let samples = bytes[data..data + size]
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|pair| f32::from(i16::from_le_bytes(*pair)) / FULL_SCALE)
-        .collect();
-    (samples, field(4, 4))
-}
 
 struct HeardTake {
     notes: Vec<SungNote>,

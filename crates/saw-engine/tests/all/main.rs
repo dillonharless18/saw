@@ -17,6 +17,7 @@ mod keyboard;
 mod levels;
 mod master_volume;
 mod midi;
+mod recorded_takes;
 mod render;
 mod sample_buffers;
 mod samples;

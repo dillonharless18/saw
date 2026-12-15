@@ -4,7 +4,7 @@ use std::process::Command;
 
 use serde_json::{Value, json};
 
-use crate::plugin_tracks::HELPER_PROGRAM;
+use crate::helper_bundle::HELPER_PROGRAM;
 
 const HELPERS: [&str; 2] = [HELPER_PROGRAM, saw_channel::HELPER];
 const RUNNER: &str = "./cargo-with-helpers.sh";

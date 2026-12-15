@@ -1,4 +1,3 @@
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
@@ -8,6 +7,7 @@ use saw_plugin_host::{Deadline, Found, Pressed};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::helper_bundle::the_plugin_helper;
 use crate::helper_starts::Starts;
 use crate::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice, edits_into};
 use crate::plugin_controls::controls_followed;
@@ -20,16 +20,7 @@ const PLUGINS_CHANGED: &str = "plugins-changed";
 const PLUGIN_KEY: &str = "plugin-key";
 const WATCHED_EVERY: Duration = Duration::from_millis(250);
 const KEYS_WATCHED_EVERY: Duration = Duration::from_millis(10);
-pub(crate) const HELPER_PROGRAM: &str = "saw-plugin-helper";
 const LONG_ENOUGH_FOR_A_PLUGIN_RENDERING_OFFLINE: Duration = Duration::from_secs(2);
-
-fn plugin_helper_beside(app_program: &Path) -> PathBuf {
-    app_program.with_file_name(HELPER_PROGRAM)
-}
-
-fn the_plugin_helper() -> PathBuf {
-    std::env::current_exe().map(|exe| plugin_helper_beside(&exe)).unwrap_or_else(|_| PathBuf::from(HELPER_PROGRAM))
-}
 
 pub(crate) fn live_helper_start(sample_rate: u32) -> HelperStart {
     HelperStart { program: the_plugin_helper(), sample_rate, deadline: Deadline::HalfTheRun, starts_within: PLUGINS_START_WITHIN }
@@ -288,6 +279,8 @@ fn restarted(state: &AppState, track: TrackId) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use saw_core::{Command, PluginRef, Project, Session, Sound, TimeSignature};
 
     use super::*;
@@ -350,11 +343,6 @@ mod tests {
         let view = page_json(plugins_view(&state).expect("the locks"));
         assert_eq!(view["scanning"], false);
         assert_eq!(view["found"][0]["name"], "DLSMusicDevice");
-    }
-
-    #[test]
-    fn the_plugin_helper_is_found_beside_the_app() {
-        assert_eq!(plugin_helper_beside(Path::new("/Applications/SAW.app/Contents/MacOS/saw")), Path::new("/Applications/SAW.app/Contents/MacOS/saw-plugin-helper"));
     }
 
     #[test]

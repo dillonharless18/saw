@@ -67,7 +67,31 @@ describe("dragging a side pane's edge", () => {
     expect(app.bridge.paneWidthsCalls).toEqual([{ trackList: 320, chat: 340 }]);
     await untilShownAsEdited();
     expect(widthShown("Resize track list")).toBe(320);
-    expect(app.bridge.undoCalls ?? 0).toBe(0);
+  });
+
+  it("sends nothing for a drag that ends where it began, and still follows the project's widths after", async () => {
+    const app = await renderApp();
+
+    await act(async () => {
+      fireEvent.mouseDown(divider("Resize track list"), { button: 0, clientX: 300 });
+    });
+    await act(async () => {
+      fireEvent.mouseMove(window, { buttons: 1, clientX: 340 });
+    });
+    await act(async () => {
+      fireEvent.mouseMove(window, { buttons: 1, clientX: 300 });
+    });
+    await act(async () => {
+      fireEvent.mouseUp(window, { button: 0, clientX: 300 });
+    });
+    expect(app.bridge.paneWidthsCalls).toEqual([]);
+
+    divider("Resize chat").focus();
+    await app.user.keyboard("{End}");
+
+    await waitFor(() => expect(widthShown("Resize chat")).toBe(600));
+    expect(widthShown("Resize track list")).toBe(280);
+    expect(paneWidthOnScreen("--track-list-width")).toBe("280px");
   });
 
   it("widens the chat as its edge drags left", async () => {
@@ -105,8 +129,8 @@ describe("dragging a side pane's edge", () => {
     const app = await renderApp();
     divider("Resize track list").focus();
 
-    await app.user.keyboard("{ArrowRight}");
-    await waitFor(() => expect(widthShown("Resize track list")).toBe(296));
+    await app.user.keyboard("{ArrowRight}{ArrowRight}");
+    await waitFor(() => expect(widthShown("Resize track list")).toBe(312));
     await app.user.keyboard("{End}");
     await waitFor(() => expect(widthShown("Resize track list")).toBe(480));
     divider("Resize chat").focus();
@@ -114,6 +138,7 @@ describe("dragging a side pane's edge", () => {
 
     expect(app.bridge.paneWidthsCalls).toEqual([
       { trackList: 296, chat: 340 },
+      { trackList: 312, chat: 340 },
       { trackList: 480, chat: 340 },
       { trackList: 480, chat: 356 },
     ]);

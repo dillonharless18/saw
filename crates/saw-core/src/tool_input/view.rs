@@ -1,10 +1,10 @@
+use std::ops::RangeInclusive;
+
 use serde::Serialize;
 
 use super::fields::{Fields, bar_number, refused_quoting, step_names, step_ticks, text, whole_from_one, whole_in, yes_or_no};
 use super::notes::BarsAsked;
 use super::settings::UNCHANGED;
-use std::ops::RangeInclusive;
-
 use crate::{CHAT_WIDTHS, CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, TRACK_LIST_WIDTHS, ToolbarItem};
 
 const RECORD_INPUTS: [&str; 2] = ["keys", "voice"];

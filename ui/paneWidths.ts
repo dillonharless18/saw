@@ -27,7 +27,7 @@ type Edge = "right" | "left";
 
 const EDGE_OF: Record<Pane, Edge> = { trackList: "right", chat: "left" };
 
-const edgeOf = (pane: Pane): Edge => EDGE_OF[pane];
+export const edgeOf = (pane: Pane): Edge => EDGE_OF[pane];
 
 export const withinLimits = (pane: Pane, width: number): number => {
   const { least, most } = PANE_LIMITS[pane];

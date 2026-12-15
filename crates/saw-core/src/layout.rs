@@ -73,7 +73,7 @@ fn within(width: u16, limits: &RangeInclusive<u16>) -> u16 {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct PaneWidthsKept {
-    #[serde(default, alias = "track_list", deserialize_with = "read_or_default")]
+    #[serde(default, deserialize_with = "read_or_default")]
     track_list: Option<u16>,
     #[serde(default, deserialize_with = "read_or_default")]
     chat: Option<u16>,
@@ -81,6 +81,12 @@ struct PaneWidthsKept {
 
 impl From<PaneWidthsKept> for PaneWidths {
     fn from(PaneWidthsKept { track_list, chat }: PaneWidthsKept) -> Self {
+        PaneWidths::read_as(track_list, chat)
+    }
+}
+
+impl PaneWidths {
+    pub(crate) fn read_as(track_list: Option<u16>, chat: Option<u16>) -> PaneWidths {
         let PaneWidths { track_list: track_list_by_default, chat: chat_by_default } = PaneWidths::DEFAULT;
         PaneWidths { track_list: track_list.unwrap_or(track_list_by_default), chat: chat.unwrap_or(chat_by_default) }.within_limits()
     }

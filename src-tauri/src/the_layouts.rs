@@ -100,6 +100,7 @@ fn new_and_new_from_demo_keep_the_layout_in_the_window_and_are_not_edited() {
 
     assert_eq!(view["trackHeads"]["pan"], false);
     assert_eq!(view["clipsShown"], true);
+    assert_eq!(view["paneWidths"], serde_json::json!({ "trackList": 320, "chat": 300 }));
     assert_eq!(view["unsaved"], false);
 }
 

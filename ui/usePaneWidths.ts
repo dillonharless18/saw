@@ -1,15 +1,16 @@
-import { useCallback, useState, type CSSProperties } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 
 import type { Bridge, ProjectView } from "./bridge";
 import type { PaneDividerProps } from "./PaneDivider";
-import { DEFAULT_PANE_WIDTHS, MIDDLE_LEAST_WIDTH, PANE_LIMITS, withPaneWidth, type Pane, type PaneWidths } from "./paneWidths";
+import { DEFAULT_PANE_WIDTHS, MIDDLE_LEAST_WIDTH, PANE_LIMITS, withPaneWidth, withinLimits, type Pane, type PaneWidths } from "./paneWidths";
 
 const NOT_RESIZED = "the pane was not resized";
 
-interface Dragged {
-  pane: Pane;
-  width: number;
-}
+type Pending = Partial<PaneWidths>;
+
+const withoutPane = (pending: Pending, pane: Pane): Pending => Object.fromEntries(Object.entries(pending).filter(([each]) => each !== pane));
+
+const settledAt = (pane: Pane, width: number) => (pending: Pending) => (pending[pane] === width ? withoutPane(pending, pane) : pending);
 
 export const paneWidthsStyle = ({ trackList, chat }: PaneWidths): CSSProperties =>
   ({
@@ -21,21 +22,33 @@ export const paneWidthsStyle = ({ trackList, chat }: PaneWidths): CSSProperties 
   }) as CSSProperties;
 
 export function usePaneWidths(whole: ProjectView | null, bridge: Pick<Bridge, "setPaneWidths">, showSetting: (result: Promise<ProjectView>, refused: string) => Promise<void>) {
-  const [dragged, setDragged] = useState<Dragged | null>(null);
+  const [pending, setPending] = useState<Pending>({});
   const kept = whole?.paneWidths ?? DEFAULT_PANE_WIDTHS;
-  const widths = dragged === null ? kept : withPaneWidth(kept, dragged.pane, dragged.width);
+  const widths: PaneWidths = { ...kept, ...pending };
+  const now = useRef({ kept, widths });
+  useLayoutEffect(() => {
+    now.current = { kept, widths };
+  });
 
   const resize = useCallback(
     (pane: Pane, width: number) => {
-      void showSetting(bridge.setPaneWidths(withPaneWidth(kept, pane, width)), NOT_RESIZED).finally(() => setDragged(null));
+      const asked = withinLimits(pane, width);
+      if (asked === now.current.kept[pane] && now.current.widths[pane] === asked) {
+        setPending((each) => withoutPane(each, pane));
+        return;
+      }
+      const sent = withPaneWidth(now.current.widths, pane, asked);
+      now.current = { ...now.current, widths: sent };
+      setPending((each) => ({ ...each, [pane]: asked }));
+      void showSetting(bridge.setPaneWidths(sent), NOT_RESIZED).finally(() => setPending(settledAt(pane, asked)));
     },
-    [bridge, kept, showSetting],
+    [bridge, showSetting],
   );
 
   const divider = (pane: Pane): PaneDividerProps => ({
     pane,
     width: widths[pane],
-    onDragging: (width) => setDragged({ pane, width }),
+    onDragging: (width) => setPending((each) => (width === null ? withoutPane(each, pane) : { ...each, [pane]: width })),
     onResize: (width) => resize(pane, width),
   });
 

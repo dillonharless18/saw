@@ -353,10 +353,24 @@ fn all_shown(heads: &TrackHeadsFile) -> bool {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy)]
-#[serde(from = "PaneWidths")]
+#[serde(from = "PaneWidthsKeptInTheFile")]
 struct PaneWidthsFile {
     track_list: u16,
     chat: u16,
+}
+
+#[derive(Deserialize)]
+struct PaneWidthsKeptInTheFile {
+    #[serde(default, deserialize_with = "crate::lenient_read::read_or_default")]
+    track_list: Option<u16>,
+    #[serde(default, deserialize_with = "crate::lenient_read::read_or_default")]
+    chat: Option<u16>,
+}
+
+impl From<PaneWidthsKeptInTheFile> for PaneWidthsFile {
+    fn from(PaneWidthsKeptInTheFile { track_list, chat }: PaneWidthsKeptInTheFile) -> Self {
+        PaneWidths::read_as(track_list, chat).into()
+    }
 }
 
 impl From<PaneWidths> for PaneWidthsFile {

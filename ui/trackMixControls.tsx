@@ -2,6 +2,7 @@ import type { LevelView, Tick, TrackSetting, TrackView } from "./bridge";
 import { curveSetsIt, followed, type Followed } from "./automation";
 import { Fader } from "./Fader";
 import { Knob } from "./Knob";
+import { Slider } from "./Slider";
 import { LevelMeter } from "./LevelMeter";
 import { HARD_SIDE, PAN_CENTRE, panInWords } from "./pan";
 import { MOST_SENT, NOTHING_SENT } from "./reverbSend";
@@ -71,7 +72,7 @@ export function MuteAndSolo({ track, onTrackSetting }: Pick<TrackMixProps, "trac
   );
 }
 
-const setByCurve = ({ byCurve }: Followed, track: TrackView, setting: string) =>
+export const setByCurve = ({ byCurve }: Followed, track: TrackView, setting: string) =>
   byCurve ? curveSetsIt(`${track.name}\u2019s ${setting}`) : undefined;
 
 export interface MixControlProps {
@@ -103,6 +104,29 @@ export function PanControl({ track, playheadTick, sliders }: MixControlProps) {
   );
 }
 
+const sendTitle = (track: TrackView) => (readout: string) =>
+  `${track.name}\u2019s reverb send: ${readout}. Drag up or down, or Option-click to send nothing.`;
+
+export function SendSlider({ track, playheadTick, sliders }: MixControlProps) {
+  const send = followed(track.reverbSend, track.reverbSendCurve, playheadTick);
+  return (
+    <Slider
+      name={`${track.name}: reverb send`}
+      label="Reverb"
+      min={NOTHING_SENT}
+      max={MOST_SENT}
+      rest={NOTHING_SENT}
+      value={send.value}
+      setBy={setByCurve(send, track, "reverb send")}
+      readout={String}
+      title={(readout) => `${track.name}\u2019s reverb send: ${readout}. Drag left or right, or Option-click to send nothing.`}
+      onChange={(send) => sliders.onSend(track.id, send)}
+      onDragStart={sliders.onDragStart}
+      onDragEnd={sliders.onDragEnd}
+    />
+  );
+}
+
 export function SendControl({ track, playheadTick, sliders }: MixControlProps) {
   const send = followed(track.reverbSend, track.reverbSendCurve, playheadTick);
   return (
@@ -117,7 +141,7 @@ export function SendControl({ track, playheadTick, sliders }: MixControlProps) {
         value={send.value}
         setBy={setByCurve(send, track, "reverb send")}
         readout={String}
-        title={(readout) => `${track.name}\u2019s reverb send: ${readout}. Drag up or down, or Option-click to send nothing.`}
+        title={sendTitle(track)}
         onChange={(send) => sliders.onSend(track.id, send)}
         onDragStart={sliders.onDragStart}
         onDragEnd={sliders.onDragEnd}

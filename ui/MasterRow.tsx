@@ -11,6 +11,9 @@ export interface MasterRowProps {
   onDragEnd(): void;
 }
 
+export const masterTitle = () =>
+  "The master volume turns everything you hear down: all the way up is as written. Option-click to put it back there.";
+
 export function MasterRow({ volume, setBy, onVolume, onDragStart, onDragEnd }: MasterRowProps) {
   return (
     <div className="bus-row" role="group" aria-label="Master">
@@ -23,7 +26,7 @@ export function MasterRow({ volume, setBy, onVolume, onDragStart, onDragEnd }: M
         rest={MASTER_AT_REST}
         value={volume}
         readout={inPercent}
-        title={() => "The master volume turns everything you hear down: all the way up is as written. Option-click to put it back there."}
+        title={masterTitle}
         setBy={setBy}
         onChange={onVolume}
         onDragStart={onDragStart}

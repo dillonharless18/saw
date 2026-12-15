@@ -17,11 +17,10 @@ const TITLE: Record<ReverbPart, (readout: string) => string> = {
   mix: (readout) => `The reverb's mix: ${readout}, how loud the reverb is heard, from none at 0 to 100. Option-click to put it back at 50.`,
 };
 
-export function ReverbRow({ size, mix, onReverb, onDragStart, onDragEnd }: ReverbRowProps) {
+export function ReverbSliders({ size, mix, onReverb, onDragStart, onDragEnd }: ReverbRowProps) {
   const value: Record<ReverbPart, number> = { size, mix };
   return (
-    <div className="bus-row" role="group" aria-label="Reverb">
-      <span className="bus-name">Reverb</span>
+    <>
       {REVERB_PARTS.map((part) => (
         <Slider
           key={part}
@@ -38,6 +37,15 @@ export function ReverbRow({ size, mix, onReverb, onDragStart, onDragEnd }: Rever
           onDragEnd={onDragEnd}
         />
       ))}
+    </>
+  );
+}
+
+export function ReverbRow(props: ReverbRowProps) {
+  return (
+    <div className="bus-row" role="group" aria-label="Reverb">
+      <span className="bus-name">Reverb</span>
+      <ReverbSliders {...props} />
     </div>
   );
 }

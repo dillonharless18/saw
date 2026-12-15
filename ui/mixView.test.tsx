@@ -92,6 +92,36 @@ describe("Write and Mix", () => {
 });
 
 describe("a track's strip", () => {
+  it("reads top to bottom like a mixer: effect slots, the reverb send, pan, the fader with its meter, its level, mute and solo, and the name at the foot", async () => {
+    const app = await renderApp();
+    await inMix(app);
+    const synth = within(strip("Synth"));
+
+    const topToBottom = [
+      synth.getByRole("list", { name: "Synth: effects" }),
+      synth.getByRole("combobox", { name: "Synth: add an effect" }),
+      synth.getByRole("slider", { name: "Synth: reverb send" }),
+      synth.getByRole("slider", { name: "Synth: pan" }),
+      synth.getByRole("slider", { name: "Synth: volume" }),
+      synth.getByRole("meter", { name: "Synth: level" }),
+      synth.getByText("0.0 dB"),
+      synth.getByRole("button", { name: "Synth: mute" }),
+      synth.getByRole("button", { name: "Synth: solo" }),
+      synth.getByRole("button", { name: "Synth" }),
+    ];
+
+    topToBottom.slice(1).forEach((below, at) => {
+      expect(topToBottom[at].compareDocumentPosition(below) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+  });
+
+  it("offers more effects from a + slot below its effects", async () => {
+    const app = await renderApp();
+    await inMix(app);
+
+    expect(within(strip("Bass")).getByRole("option", { name: "+", selected: true })).not.toBeNull();
+  });
+
   it("has its effects at the top, then pan, the reverb send, its fader with its meter, and solo and mute", async () => {
     const app = await renderApp();
     await inMix(app);
@@ -123,11 +153,24 @@ describe("a track's strip", () => {
     expect(app.bridge.commands).toEqual([{ type: "addTrackEffect", trackId: 2, pluginId: DELAY.id }]);
   });
 
-  it("shows the track's volume on its fader", async () => {
+  it("has an upright fader that reads in dB, under it and to a screen reader", async () => {
+    const app = await renderApp();
+    await inMix(app);
+    const fader = within(strip("Bass")).getByRole("slider", { name: "Bass: volume" });
+
+    expect(fader.getAttribute("aria-orientation")).toBe("vertical");
+    expect(fader.getAttribute("aria-valuetext")).toBe("\u221215.9 dB");
+    within(strip("Bass")).getByText("\u221215.9 dB");
+  });
+
+  it("moves its fader with the arrow keys, as before", async () => {
     const app = await renderApp();
     await inMix(app);
 
-    expect(within(strip("Bass")).getByRole("slider", { name: "Bass: volume" }).getAttribute("aria-valuetext")).toMatch(/%/);
+    within(strip("Bass")).getByRole("slider", { name: "Bass: volume" }).focus();
+    await app.user.keyboard("{ArrowUp}");
+
+    await waitFor(() => expect(app.bridge.trackSettingCalls).toEqual([{ trackId: 2, setting: { type: "volume", volume: 0.41 } }]));
   });
 
   it("names the track, and a click on the name goes back to Write with that track in the piano roll", async () => {
@@ -139,6 +182,37 @@ describe("a track's strip", () => {
     await waitFor(() => expect(mixer()).toBeNull());
     expect(app.bridge.arrangementCalls).toEqual(["mix", "write"]);
     expect(await screen.findByRole("button", { name: "Bass", current: true })).not.toBeNull();
+  });
+});
+
+describe("an effect's slot in its strip", () => {
+  it("opens the effect from its name", async () => {
+    const app = await renderApp();
+    await inMix(app);
+
+    await app.user.click(within(strip("Synth")).getByRole("button", { name: "Synth: open effect 1, AULowpass (Apple)" }));
+
+    expect(app.bridge.openEffectWindowCalls).toEqual([[1, 0]]);
+  });
+
+  it("takes the effect off with its remove button", async () => {
+    const app = await renderApp();
+    await inMix(app);
+
+    await app.user.click(within(strip("Synth")).getByRole("button", { name: "Synth: remove effect 1, AULowpass (Apple)" }));
+
+    await waitFor(() => expect(app.bridge.commands).toEqual([{ type: "removeTrackEffect", trackId: 1, place: 0 }]));
+  });
+
+  it("says when the effect is missing, and can still take it off", async () => {
+    const app = await renderApp();
+    act(() => app.bridge.changePlugins({ ...found, missingEffects: [{ track: 1, effect: 0 }] }));
+    await inMix(app);
+    const synth = within(strip("Synth"));
+
+    await waitFor(() => synth.getByRole("status", { name: "Synth: effect 1, AULowpass (Apple), missing" }));
+    expect(synth.queryByRole("button", { name: "Synth: open effect 1, AULowpass (Apple)" })).toBeNull();
+    synth.getByRole("button", { name: "Synth: remove effect 1, AULowpass (Apple)" });
   });
 });
 
@@ -192,5 +266,14 @@ describe("the Reverb and Master strips", () => {
     within(strip("Reverb")).getByRole("slider", { name: "Reverb: size" });
     within(strip("Reverb")).getByRole("slider", { name: "Reverb: mix" });
     within(strip("Master")).getByRole("slider", { name: "Master: volume" });
+  });
+
+  it("give the master an upright fader in dB, like a track's", async () => {
+    const app = await renderApp();
+    await inMix(app);
+    const master = within(strip("Master")).getByRole("slider", { name: "Master: volume" });
+
+    expect(master.getAttribute("aria-orientation")).toBe("vertical");
+    expect(master.getAttribute("aria-valuetext")).toBe("0.0 dB");
   });
 });

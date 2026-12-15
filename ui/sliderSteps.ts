@@ -23,6 +23,18 @@ export function stepUnderPointer(range: StepRange, { left, width, endInset }: Tr
   return nearestStep(range, range.min + along * (range.max - range.min));
 }
 
+export interface UprightTravel {
+  top: number;
+  height: number;
+  endInset: number;
+}
+
+export function stepUnderPointerUp(range: StepRange, { top, height, endInset }: UprightTravel, clientY: number) {
+  const span = height - 2 * endInset;
+  const along = span > 0 ? (top + height - endInset - clientY) / span : 0;
+  return nearestStep(range, range.min + along * (range.max - range.min));
+}
+
 export interface KeyPress {
   key: string;
   shiftKey: boolean;

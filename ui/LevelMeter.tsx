@@ -4,13 +4,16 @@ import { METER_FLOOR_DBFS, meterReading } from "./meterReading";
 interface LevelMeterProps {
   name: string;
   heard: LevelView | undefined;
+  upright?: boolean;
 }
 
-export function LevelMeter({ name, heard }: LevelMeterProps) {
+const meterClass = (clipped: boolean, upright: boolean) => ["level-meter", clipped && "is-clipped", upright && "is-upright"].filter(Boolean).join(" ");
+
+export function LevelMeter({ name, heard, upright = false }: LevelMeterProps) {
   const { dbfs, fill, clipped, words } = meterReading(heard);
   return (
     <div
-      className={clipped ? "level-meter is-clipped" : "level-meter"}
+      className={meterClass(clipped, upright)}
       role="meter"
       aria-label={`${name}: level`}
       aria-valuemin={METER_FLOOR_DBFS}
@@ -19,7 +22,7 @@ export function LevelMeter({ name, heard }: LevelMeterProps) {
       aria-valuetext={words}
       title={`${name}’s level: ${words}`}
     >
-      {fill > 0 && <div className="level-meter-fill" style={{ width: `${fill * 100}%` }} />}
+      {fill > 0 && <div className="level-meter-fill" style={upright ? { height: `${fill * 100}%` } : { width: `${fill * 100}%` }} />}
     </div>
   );
 }

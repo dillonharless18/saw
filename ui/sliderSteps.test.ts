@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { KNOB_TRAVEL_PX, percentAlong, stepAfterDrag } from "./sliderSteps";
+import { KNOB_TRAVEL_PX, percentAlong, stepAfterDrag, stepUnderPointerUp } from "./sliderSteps";
 
 describe("how far along its range a slider stands", () => {
   it("is each step itself, exactly, on a slider from 0 to 100", () => {
@@ -30,5 +30,21 @@ describe("where a knob dragged up or down stands", () => {
   it("starts from where the knob stood and stops at the ends", () => {
     expect(stepAfterDrag(PAN, 50, KNOB_TRAVEL_PX)).toBe(100);
     expect(stepAfterDrag({ min: 0, max: 100 }, 20, -KNOB_TRAVEL_PX)).toBe(0);
+  });
+});
+
+describe("the step under the pointer on an upright fader", () => {
+  const FADER = { min: 0, max: 100 };
+  const travel = { top: 100, height: 214, endInset: 7 };
+
+  it("is the top of the range at the top of the travel and the bottom at its foot", () => {
+    expect(stepUnderPointerUp(FADER, travel, 107)).toBe(100);
+    expect(stepUnderPointerUp(FADER, travel, 307)).toBe(0);
+    expect(stepUnderPointerUp(FADER, travel, 207)).toBe(50);
+  });
+
+  it("stops at the ends when the pointer goes past them", () => {
+    expect(stepUnderPointerUp(FADER, travel, 0)).toBe(100);
+    expect(stepUnderPointerUp(FADER, travel, 900)).toBe(0);
   });
 });

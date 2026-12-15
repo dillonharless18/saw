@@ -1272,6 +1272,13 @@ impl AudioProcessor {
     }
 
     fn gather_a_run(&mut self, run: usize, frames_left: usize) {
+        let slots = self.place_the_chains_on_their_slots();
+        for at in 0..run {
+            self.run[at] = self.gathered(at, frames_left - at, &slots);
+        }
+    }
+
+    fn place_the_chains_on_their_slots(&mut self) -> [Option<usize>; CHAINS_HELD] {
         let slots: [Option<usize>; CHAINS_HELD] =
             std::array::from_fn(|place| self.chains.get(place).and_then(|chain| chain.track()).and_then(|track| slot_among(&self.sequence.tracks, track)));
         self.chain_slots = slots;
@@ -1282,9 +1289,7 @@ impl AudioProcessor {
             }
         }
         self.chain_bus_slots = std::array::from_fn(|place| self.chains.get(place).and_then(|chain| chain.bus()).and_then(|bus| self.bus_slots.slot_of(bus)));
-        for at in 0..run {
-            self.run[at] = self.gathered(at, frames_left - at, &slots);
-        }
+        slots
     }
 
     fn what_meets_the_master(&mut self, at: usize) -> Stereo {

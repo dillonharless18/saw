@@ -1,5 +1,5 @@
 import type { PluginsView, TrackId, TrackView } from "./bridge";
-import { NO_EFFECT_PICKED, effectChoiceOf, effectGroups, effectsLine, effectLinesOf, type EffectChoice, type EffectOnATrack } from "./effectsMenu";
+import { NO_EFFECT_PICKED, effectChoiceOf, effectGroups, effectsLine, type EffectChain, type EffectChoice, type PlacedEffect } from "./effectsMenu";
 import { choiceGivingKeysBack, clickGivingKeysBack } from "./givingKeysBack";
 import { RESCAN_PLUGINS } from "./soundMenu";
 
@@ -11,47 +11,53 @@ export interface EffectActions {
   onSwitchEffect(track: TrackView, place: number, on: boolean): void;
 }
 
+export interface ChainActions {
+  onEffect(choice: EffectChoice): void;
+  onOpen(place: number): void;
+  onRemove(place: number): void;
+  onSwitch(place: number, on: boolean): void;
+}
+
+export const chainActionsOf = (track: TrackView, effectActions: EffectActions): ChainActions => ({
+  onEffect: (choice) => effectActions.onEffect(track, choice),
+  onOpen: (place) => effectActions.onOpenEffect(track.id, place),
+  onRemove: (place) => effectActions.onRemoveEffect(track, place),
+  onSwitch: (place, on) => effectActions.onSwitchEffect(track, place, on),
+});
+
 interface EffectsListProps {
-  track: TrackView;
-  plugins: PluginsView;
-  effectActions: EffectActions;
+  chain: EffectChain;
+  actions: ChainActions;
   onCarry?(place: number): void;
 }
 
-export function EffectsList({ track, plugins, effectActions, onCarry }: EffectsListProps) {
-  const { onOpenEffect, onRemoveEffect, onSwitchEffect } = effectActions;
-  const effects = effectLinesOf(track, plugins);
-  if (effects.length === 0) return null;
+export function EffectsList({ chain, actions, onCarry }: EffectsListProps) {
+  if (chain.effects.length === 0) return null;
   return (
-    <ul className="track-effects" aria-label={`${track.name}: effects`}>
-      {effects.map((effect) => (
-        <EffectLine
-          key={effect.place}
-          track={track}
-          effect={effect}
-          onOpenEffect={onOpenEffect}
-          onRemoveEffect={onRemoveEffect}
-          onSwitchEffect={onSwitchEffect}
-          onCarry={onCarry}
-        />
+    <ul className="track-effects" aria-label={`${chain.name}: effects`}>
+      {chain.effects.map((effect) => (
+        <EffectLine key={effect.place} name={chain.name} effect={effect} actions={actions} onCarry={onCarry} />
       ))}
     </ul>
   );
 }
 
-interface EffectsMenuProps extends Pick<EffectsListProps, "track" | "plugins">, Pick<EffectActions, "onEffect"> {
+interface EffectsMenuProps {
+  name: string;
+  plugins: PluginsView;
+  onEffect: ChainActions["onEffect"];
   prompt?: string;
 }
 
-export function EffectsMenu({ track, plugins, onEffect, prompt = "Effects…" }: EffectsMenuProps) {
+export function EffectsMenu({ name, plugins, onEffect, prompt = "Effects…" }: EffectsMenuProps) {
   const line = effectsLine(plugins);
   return (
     <select
       className="track-effects-menu"
-      aria-label={`${track.name}: add an effect`}
-      title={`Add an effect to the end of ${track.name}'s effects. Its sound goes through them in order, before its fader.`}
+      aria-label={`${name}: add an effect`}
+      title={`Add an effect to the end of ${name}'s effects. Its sound goes through them in order, before its fader.`}
       value={NO_EFFECT_PICKED}
-      onChange={choiceGivingKeysBack((value) => onEffect(track, effectChoiceOf(value)))}
+      onChange={choiceGivingKeysBack((value) => onEffect(effectChoiceOf(value)))}
     >
       <option value={NO_EFFECT_PICKED} disabled>
         {prompt}
@@ -71,9 +77,9 @@ export function EffectsMenu({ track, plugins, onEffect, prompt = "Effects…" }:
   );
 }
 
-interface EffectLineProps extends Pick<EffectActions, "onOpenEffect" | "onRemoveEffect" | "onSwitchEffect">, Pick<EffectsListProps, "onCarry"> {
-  track: TrackView;
-  effect: EffectOnATrack;
+interface EffectLineProps extends Pick<EffectsListProps, "actions" | "onCarry"> {
+  name: string;
+  effect: PlacedEffect;
 }
 
 export const carriedFrom = (onCarry: (place: number) => void, place: number) => (event: React.DragEvent) => {
@@ -82,21 +88,21 @@ export const carriedFrom = (onCarry: (place: number) => void, place: number) => 
   onCarry(place);
 };
 
-export const effectNamed = (effect: EffectOnATrack) => `effect ${effect.place + 1}, ${effect.label}`;
+export const effectNamed = (effect: PlacedEffect) => `effect ${effect.place + 1}, ${effect.label}`;
 
-export const switchTitle = (track: TrackView, effect: EffectOnATrack) =>
+export const switchTitle = (name: string, effect: PlacedEffect) =>
   effect.on
-    ? `${effect.label} is on. Click to switch it off: ${track.name} is then heard without it, and as late as with it.`
-    : `${effect.label} is off: ${track.name} is heard without it, and as late as with it. Click to switch it on.`;
+    ? `${effect.label} is on. Click to switch it off: ${name} is then heard without it, and as late as with it.`
+    : `${effect.label} is off: ${name} is heard without it, and as late as with it. Click to switch it on.`;
 
-export const missingTitle = (track: TrackView, effect: EffectOnATrack) =>
-  `${effect.label} is not installed or could not load, so ${track.name} plays without it. Its settings are kept and come back once it loads.`;
+export const missingTitle = (name: string, effect: PlacedEffect) =>
+  `${effect.label} is not installed or could not load, so ${name} plays without it. Its settings are kept and come back once it loads.`;
 
-export const openTitle = (effect: EffectOnATrack) => `Open ${effect.label} in its own window. What you set there is saved with the project.`;
+export const openTitle = (effect: PlacedEffect) => `Open ${effect.label} in its own window. What you set there is saved with the project.`;
 
-export const removeTitle = (track: TrackView, effect: EffectOnATrack) => `Take ${effect.label} off ${track.name}.`;
+export const removeTitle = (name: string, effect: PlacedEffect) => `Take ${effect.label} off ${name}.`;
 
-function EffectLine({ track, effect, onOpenEffect, onRemoveEffect, onSwitchEffect, onCarry }: EffectLineProps) {
+function EffectLine({ name, effect, actions, onCarry }: EffectLineProps) {
   const named = effectNamed(effect);
   return (
     <li
@@ -109,9 +115,9 @@ function EffectLine({ track, effect, onOpenEffect, onRemoveEffect, onSwitchEffec
         type="button"
         className="track-switch"
         aria-pressed={effect.on}
-        aria-label={`${track.name}: switch ${named}`}
-        title={switchTitle(track, effect)}
-        onClick={clickGivingKeysBack(() => onSwitchEffect(track, effect.place, !effect.on))}
+        aria-label={`${name}: switch ${named}`}
+        title={switchTitle(name, effect)}
+        onClick={clickGivingKeysBack(() => actions.onSwitch(effect.place, !effect.on))}
       >
         On
       </button>
@@ -119,21 +125,16 @@ function EffectLine({ track, effect, onOpenEffect, onRemoveEffect, onSwitchEffec
         {effect.label}
       </span>
       {effect.missing ? (
-        <span
-          className="track-plugin-missing"
-          role="status"
-          aria-label={`${track.name}: ${named}, missing`}
-          title={missingTitle(track, effect)}
-        >
+        <span className="track-plugin-missing" role="status" aria-label={`${name}: ${named}, missing`} title={missingTitle(name, effect)}>
           Missing
         </span>
       ) : (
         <button
           type="button"
           className="quiet track-plugin"
-          aria-label={`${track.name}: open ${named}`}
+          aria-label={`${name}: open ${named}`}
           title={openTitle(effect)}
-          onClick={clickGivingKeysBack(() => onOpenEffect(track.id, effect.place))}
+          onClick={clickGivingKeysBack(() => actions.onOpen(effect.place))}
         >
           Open
         </button>
@@ -141,9 +142,9 @@ function EffectLine({ track, effect, onOpenEffect, onRemoveEffect, onSwitchEffec
       <button
         type="button"
         className="quiet track-plugin"
-        aria-label={`${track.name}: remove ${named}`}
-        title={removeTitle(track, effect)}
-        onClick={clickGivingKeysBack(() => onRemoveEffect(track, effect.place))}
+        aria-label={`${name}: remove ${named}`}
+        title={removeTitle(name, effect)}
+        onClick={clickGivingKeysBack(() => actions.onRemove(effect.place))}
       >
         Remove
       </button>

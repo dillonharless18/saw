@@ -16,7 +16,8 @@ import type { TrackHeads } from "./trackHeads";
 import type { TrackSliders } from "./trackSliders";
 import { clickGivingKeysBack, choiceGivingKeysBack } from "./givingKeysBack";
 import { NameBox, renamedUnlessKept } from "./NameBox";
-import { EffectsList, EffectsMenu, type EffectActions } from "./TrackEffects";
+import { EffectsList, EffectsMenu, chainActionsOf, type EffectActions } from "./TrackEffects";
+import { trackChainOf } from "./effectsMenu";
 import { PluginByName, TrackPlugin } from "./TrackPlugin";
 import { EditSound, SoundByName } from "./TrackSoundButtons";
 import { RESCAN_PLUGINS, choiceOf, editsSoundSettings, isAnotherChoice, showsChange, soundLineOf, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
@@ -221,11 +222,11 @@ function TrackSoundLines({ track, sounds, plugins, soundMenus, onSound, onOpenPl
       <div className="track-menus">
         <TrackSound track={track} sounds={sounds} plugins={plugins} soundMenus={soundMenus} onSound={onSound} onOpenPlugin={onOpenPlugin} onOpenSound={onOpenSound} />
         {showsChange(soundLineOf(track, soundMenus)) && <ChangeSound track={track} sounds={sounds} plugins={plugins} onSound={onSound} />}
-        <EffectsMenu track={track} plugins={plugins} onEffect={effectActions.onEffect} />
+        <EffectsMenu name={track.name} plugins={plugins} onEffect={(choice) => effectActions.onEffect(track, choice)} />
       </div>
       {soundMenus && <TrackPlugin track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} />}
       {soundMenus && editsSoundSettings(track) && <EditSound track={track} sounds={sounds} onOpenSound={onOpenSound} />}
-      <EffectsList track={track} plugins={plugins} effectActions={effectActions} />
+      <EffectsList chain={trackChainOf(track, plugins)} actions={chainActionsOf(track, effectActions)} />
     </>
   );
 }

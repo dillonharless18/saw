@@ -36,11 +36,16 @@ export const effectsLine = (plugins: PluginsView): string | null => {
   return plugins.effects.length === 0 ? "No effects found" : null;
 };
 
-export interface EffectOnATrack {
+export interface PlacedEffect {
   place: number;
   label: string;
   missing: boolean;
   on: boolean;
+}
+
+export interface EffectChain {
+  name: string;
+  effects: PlacedEffect[];
 }
 
 const labelOf = (id: string, plugins: PluginsView) => {
@@ -48,13 +53,20 @@ const labelOf = (id: string, plugins: PluginsView) => {
   return found === undefined ? id : pluginLabel(found);
 };
 
-export const effectLinesOf = (track: Pick<TrackView, "id" | "effects" | "effectsOn">, plugins: PluginsView): EffectOnATrack[] =>
-  track.effects.map((id, place) => ({
+const placedEffectsOf = (effects: readonly string[], effectsOn: readonly boolean[], plugins: PluginsView, isMissing: (place: number) => boolean): PlacedEffect[] =>
+  effects.map((id, place) => ({
     place,
     label: labelOf(id, plugins),
-    missing: plugins.missingEffects.some((missing) => missing.track === track.id && missing.effect === place),
-    on: track.effectsOn[place] ?? true,
+    missing: isMissing(place),
+    on: effectsOn[place] ?? true,
   }));
+
+export const trackChainOf = (track: Pick<TrackView, "id" | "name" | "effects" | "effectsOn">, plugins: PluginsView): EffectChain => ({
+  name: track.name,
+  effects: placedEffectsOf(track.effects, track.effectsOn, plugins, (place) =>
+    plugins.missingEffects.some((missing) => missing.track === track.id && missing.effect === place),
+  ),
+});
 
 export const effectAdded = (track: Pick<TrackView, "id">, id: string): HandStep => ({
   type: "command",

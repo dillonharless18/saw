@@ -9,7 +9,8 @@ import { ReverbSliders, type ReverbRowProps } from "./ReverbRow";
 import { StripLayout } from "./StripLayout";
 import { MENU_KEYS, TrackColourMenu, useMenuOpener } from "./TrackMenu";
 import { trackColourStyle, type TrackColour } from "./trackColours";
-import type { EffectActions } from "./TrackEffects";
+import { chainActionsOf, type EffectActions } from "./TrackEffects";
+import { trackChainOf } from "./effectsMenu";
 import { UprightFader } from "./UprightFader";
 import { clickGivingKeysBack } from "./givingKeysBack";
 import { MuteAndSolo, PanControl, SendSlider, setByCurve } from "./trackMixControls";
@@ -121,7 +122,7 @@ function ChannelStrip({ track, heard, restVolume, playheadTick, plugins, effectA
     >
       <StripLayout
         heading="Effects"
-        effects={<EffectSlots track={track} plugins={plugins} effectActions={effectActions} onCarry={(place) => carrying.onCarry({ from: track, place })} />}
+        effects={<EffectSlots chain={trackChainOf(track, plugins)} plugins={plugins} actions={chainActionsOf(track, effectActions)} onCarry={(place) => carrying.onCarry({ from: track, place })} />}
         sends={<SendSlider track={track} playheadTick={playheadTick} sliders={sliders} />}
         pan={<PanControl track={track} playheadTick={playheadTick} sliders={sliders} />}
         fader={<TrackFader track={track} heard={heard} restVolume={restVolume} playheadTick={playheadTick} onTrackSetting={onTrackSetting} />}

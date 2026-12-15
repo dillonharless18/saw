@@ -66,6 +66,7 @@ pub(crate) struct PassCommands {
 }
 
 pub(crate) fn placed_as_played(played: usize, landed_from: &[usize], added: &[NoteRef]) -> Vec<Option<NoteRef>> {
+    debug_assert_eq!(landed_from.len(), added.len(), "each note kept is one note added");
     let mut placed = vec![None; played];
     if landed_from.len() == added.len() {
         for (&from, &note) in landed_from.iter().zip(added) {

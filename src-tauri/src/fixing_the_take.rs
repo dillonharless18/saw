@@ -86,18 +86,20 @@ pub(crate) fn take_hit_played(state: &AppState, hit: usize) -> Result<(), String
 
 pub(crate) fn take_relanded(state: &AppState) -> Result<Option<ProjectView>, String> {
     let Some(take) = lock(&state.voice, "voice")?.take_fixed() else { return Ok(None) };
-    let taught = taught_now(&saw_folder(state)?)?;
+    let folder = saw_folder(state)?;
+    let taught = {
+        let _after_any_teaching = lock(&state.keeping_taught_sounds, "taught sounds")?;
+        taught_now(&folder)?
+    };
+    let unclear = take.passes.iter().map(|pass| pass.unclear(&taught)).sum();
+    lock(&state.voice, "voice")?.relanded(take.track, unclear);
     let mut session = lock(&state.session, "session")?;
     let changed = session.reland_beatbox(&take.passes, &taught).map_err(|refused| format!("SAW could not land the take again: {refused}"))?;
     if !changed {
         return Ok(None);
     }
     let session = play_session(state, session)?;
-    let project = ProjectView::of(&session);
-    drop(session);
-    let unclear = take.passes.iter().map(|pass| pass.unclear(&taught)).sum();
-    lock(&state.voice, "voice")?.relanded(take.track, unclear);
-    Ok(Some(project))
+    Ok(Some(ProjectView::of(&session)))
 }
 
 #[tauri::command]

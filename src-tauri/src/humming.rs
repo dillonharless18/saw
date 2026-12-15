@@ -50,9 +50,14 @@ pub(crate) struct BeatboxLanded {
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct PassesHeard {
-    pub(crate) notes: Vec<Vec<Note>>,
+    pub(crate) passes: Vec<PassHeard>,
     pub(crate) hits: Option<HitsCounted>,
-    pub(crate) beatboxed: Vec<BeatboxPassHeard>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum PassHeard {
+    Played(Vec<Note>),
+    Beatboxed(BeatboxPassHeard),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -140,14 +145,13 @@ pub(crate) fn heard_passes(passes: &[SungPass], listens: &Listens, project: &Pro
     let Some(track) = track_of(project, track) else { return PassesHeard::default() };
     match listens {
         Listens::Hum => PassesHeard {
-            notes: passes.iter().map(|pass| hummed_pass(&pass.heard(), sample_rate, project, track, project.key_snap())).collect(),
+            passes: passes.iter().map(|pass| PassHeard::Played(hummed_pass(&pass.heard(), sample_rate, project, track, project.key_snap()))).collect(),
             hits: None,
-            beatboxed: Vec::new(),
         },
         Listens::Beatbox(taught) => {
             let beatboxed: Vec<BeatboxPassHeard> = passes.iter().map(|pass| beatbox_pass_heard(pass, sample_rate, project, taught)).collect();
             let hits = beatboxed.iter().fold(HitsCounted::default(), |counted, heard| counted.and(heard.pass.notes.len(), heard.pass.unclear));
-            PassesHeard { notes: beatboxed.iter().map(|heard| heard.pass.notes.clone()).collect(), hits: Some(hits), beatboxed }
+            PassesHeard { passes: beatboxed.into_iter().map(PassHeard::Beatboxed).collect(), hits: Some(hits) }
         }
     }
 }
@@ -177,6 +181,12 @@ fn taught_sounds(saw_folder: Option<PathBuf>) -> TaughtSounds {
         eprintln!("a beatbox take uses the starting guesses: {why}");
     }
     kept.taught
+}
+
+impl PassesHeard {
+    pub(crate) fn played(notes: Vec<Note>) -> PassesHeard {
+        PassesHeard { passes: vec![PassHeard::Played(notes)], hits: None }
+    }
 }
 
 impl HitsCounted {
@@ -209,6 +219,7 @@ impl Voice {
     pub(crate) fn beatbox_pass_landed(&mut self, track: TrackId, landed: LandedBeatbox, hits: Vec<TakeHit>) {
         let take = self.take_to_fix.take().filter(|take| take.track == track);
         let TakeToFix { passes, hits: hits_before, .. } = take.unwrap_or(TakeToFix { track, passes: Vec::new(), hits: Vec::new() });
+        let hits = after(&hits_before, hits);
         self.take_to_fix = Some(TakeToFix { track, passes: [passes, vec![landed]].concat(), hits: [hits_before, hits].concat() });
     }
 
@@ -391,6 +402,15 @@ fn not_yet_joined(mut placed: Vec<SungPass>, joined: usize, up_to: usize) -> (Ve
     (to_join, joined.max(up_to))
 }
 
+const BETWEEN_PASSES_SECONDS: f32 = 0.5;
+
+fn after(before: &[TakeHit], pass: Vec<TakeHit>) -> Vec<TakeHit> {
+    let Some(last) = before.iter().map(|hit| hit.seconds).reduce(f32::max) else { return pass };
+    let first = pass.iter().map(|hit| hit.seconds).fold(f32::INFINITY, f32::min);
+    let shift = last + BETWEEN_PASSES_SECONDS - first;
+    pass.into_iter().map(|hit| TakeHit { seconds: hit.seconds + shift, ..hit }).collect()
+}
+
 pub(crate) fn mic_heard(lately: HeardLately, project: &Project) -> MicHeard {
     MicHeard { level: lately.level, pitch: lately.pitch.map(|pitch| heard_note(pitch, project, project.key_snap())) }
 }
@@ -402,4 +422,26 @@ fn cycle_frames(project: &Project, sample_rate: u32) -> Range<u64> {
     let clock = project.clock(sample_rate);
     let (start, end) = project.loop_range();
     clock.frame_at(start)..clock.frame_at(end)
+}
+
+#[cfg(test)]
+mod tests {
+    use saw_core::HitSound;
+    use saw_engine::MonoSound;
+
+    use super::{TakeHit, after};
+
+    fn hit(seconds: f32) -> TakeHit {
+        TakeHit { sound: HitSound { brightness: 60.0, low_share: 1.0, high_share: 0.0, noisiness: 0.0, decay: 0.2 }, clip: MonoSound { samples: vec![], rate: 48_000 }, seconds }
+    }
+
+    fn seconds(hits: &[TakeHit]) -> Vec<f32> {
+        hits.iter().map(|hit| hit.seconds).collect()
+    }
+
+    #[test]
+    fn a_takes_next_pass_is_shown_after_the_one_before_not_over_it() {
+        assert_eq!(seconds(&after(&[], vec![hit(2.0), hit(2.5)])), [2.0, 2.5]);
+        assert_eq!(seconds(&after(&[hit(2.0), hit(3.0)], vec![hit(2.0), hit(2.25)])), [3.5, 3.75]);
+    }
 }

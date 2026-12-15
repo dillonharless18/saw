@@ -6,7 +6,7 @@ use saw_engine::{EngineHandle, HeldNote, PlayNumber, Recorded, RecordedNote, Rec
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::humming::{BeatboxPassHeard, Heard, HitsCounted, Hum, HumEnded, MicHeard, NotStarted, PassesHeard, TakeMoment, heard_passes, listens_for, mic_heard, voice_take_onto};
+use crate::humming::{BeatboxPassHeard, Heard, PassHeard, HitsCounted, Hum, HumEnded, MicHeard, NotStarted, PassesHeard, TakeMoment, heard_passes, listens_for, mic_heard, voice_take_onto};
 use crate::keyboard::keys_go_to;
 use crate::leaving::Wait;
 use crate::reporter::REPORT_INTERVAL;
@@ -324,7 +324,7 @@ fn ended_joined(state: &AppState, ended: &Ended) -> Result<Vec<HandedOver>, Stri
 
 fn pass_joined(state: &AppState, take: PlayNumber, pass: &[RecordedNote]) -> Result<Vec<HandedOver>, String> {
     let Some(track) = track_the_pass_joins(state, take)? else { return Ok(Vec::new()) };
-    passes_joined(state, track, &PassesHeard { notes: vec![played_on(track, pass)], ..PassesHeard::default() })
+    passes_joined(state, track, &PassesHeard::played(played_on(track, pass)))
 }
 
 fn track_the_pass_joins(state: &AppState, take: PlayNumber) -> Result<Option<TrackId>, String> {
@@ -357,7 +357,7 @@ fn hummed_passes_over(state: &AppState) -> Result<Vec<HandedOver>, String> {
 
 fn take_joined(state: &AppState, take: PlayNumber, last_pass: &[RecordedNote]) -> Result<Vec<HandedOver>, String> {
     let Some((track, hum)) = what_the_take_leaves(state, take)? else { return Ok(Vec::new()) };
-    let Some(hum) = hum else { return passes_joined(state, track, &PassesHeard { notes: vec![played_on(track, last_pass)], ..PassesHeard::default() }) };
+    let Some(hum) = hum else { return passes_joined(state, track, &PassesHeard::played(played_on(track, last_pass))) };
     let project = lock(&state.session, "session")?.project().clone();
     match hum.ended(&project, track, state.sample_rate) {
         HumEnded::Refused => Ok(vec![HandedOver::MicRefused]),
@@ -382,47 +382,41 @@ fn what_the_take_leaves(state: &AppState, take: PlayNumber) -> Result<Option<(Tr
 
 fn passes_joined(state: &AppState, track: TrackId, heard: &PassesHeard) -> Result<Vec<HandedOver>, String> {
     let joined: Vec<Option<RecordedView>> = heard
-        .notes
+        .passes
         .iter()
-        .enumerate()
-        .map(|(pass, played)| match heard.beatboxed.get(pass) {
-            Some(beatboxed) => beatbox_joined(state, track, beatboxed, heard.hits),
-            None => joined(state, played.len(), heard.hits, |session, step| session.record_pass(track, played, step)),
+        .map(|pass| match pass {
+            PassHeard::Played(played) => joined(state, played.len(), heard.hits, |session, step| Ok((session.record_pass(track, played, step)?, ()))).map(|(view, _)| view),
+            PassHeard::Beatboxed(beatboxed) => beatbox_joined(state, track, beatboxed, heard.hits),
         })
         .collect::<Result<_, _>>()?;
     Ok(joined.into_iter().flatten().map(|view| HandedOver::Recorded(Box::new(view))).collect())
 }
 
 fn beatbox_joined(state: &AppState, track: TrackId, beatboxed: &BeatboxPassHeard, hits: Option<HitsCounted>) -> Result<Option<RecordedView>, String> {
-    let mut landed = None;
-    let view = joined(state, beatboxed.pass.notes.len(), hits, |session, step| {
-        let (joined, kept) = session.record_beatbox_pass(track, &beatboxed.pass, step)?;
-        landed = Some(kept);
-        Ok(joined)
-    })?;
+    let (view, landed) = joined(state, beatboxed.pass.notes.len(), hits, |session, step| session.record_beatbox_pass(track, &beatboxed.pass, step))?;
     if let Some(landed) = landed {
         lock(&state.voice, "voice")?.beatbox_pass_landed(track, landed, beatboxed.hits.clone());
     }
     Ok(view)
 }
 
-fn joined(
+fn joined<Kept>(
     state: &AppState,
     played: usize,
     beatbox: Option<HitsCounted>,
-    land: impl FnOnce(&mut Session, Option<u64>) -> Result<PassJoined, CommandError>,
-) -> Result<Option<RecordedView>, String> {
+    land: impl FnOnce(&mut Session, Option<u64>) -> Result<(PassJoined, Kept), CommandError>,
+) -> Result<(Option<RecordedView>, Option<Kept>), String> {
     if played == 0 {
-        return Ok(None);
+        return Ok((None, None));
     }
     let mut session = lock(&state.session, "session")?;
     let joined = land(&mut session, grid_step_sent(state));
     let session = play_session(state, session)?;
     match joined {
-        Ok(PassJoined { left_out, .. }) => Ok(Some(RecordedView { project: ProjectView::of(&session), left_out: left_out.in_words(), beatbox })),
+        Ok((PassJoined { left_out, .. }, kept)) => Ok((Some(RecordedView { project: ProjectView::of(&session), left_out: left_out.in_words(), beatbox }), Some(kept))),
         Err(refused) => {
             eprintln!("a pass of {played} notes was not kept: {refused}");
-            Ok(None)
+            Ok((None, None))
         }
     }
 }
@@ -1629,6 +1623,21 @@ mod tests {
         assert_eq!(after.into_iter().map(|(pitch, _, _)| pitch).collect::<Vec<_>>(), [Pad::Kick, Pad::ClosedHat, Pad::Snare, Pad::ClosedHat, Pad::Kick].map(Pad::pitch));
         assert_eq!(recording.notes_on(0), keys);
         assert_eq!(keys.len(), 2);
+    }
+
+    #[test]
+    fn a_hit_taught_on_the_drum_it_landed_on_changes_no_note_but_claude_hears_it_is_clear_now() {
+        use crate::fixing_the_take::{take_hit_taught, take_relanded, take_shown};
+        let (recording, _folder, _) = beatbox_taught_onto_the_kit(false, "clear-now", &kick_and_hat_taught());
+        let take = take_shown(&recording.state).unwrap().expect("kept");
+        let burst = the_unclear_hit(&take);
+        let as_landed = pitches_in_order(&recording, KIT);
+
+        take_hit_taught(&recording.state, burst, take.hits[burst].pad).unwrap();
+
+        assert!(take_relanded(&recording.state).unwrap().is_none(), "no note changes");
+        assert_eq!(pitches_in_order(&recording, KIT), as_landed);
+        assert_eq!(recording.state.voice.lock().unwrap().beatbox_landed().map(|landed| landed.hits.unclear), Some(0));
     }
 
     #[test]

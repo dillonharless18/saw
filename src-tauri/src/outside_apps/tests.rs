@@ -37,13 +37,13 @@ fn outside_apps_are_told_the_user_is_recording_from_the_same_flag_as_saws_assist
 }
 
 mod a_mix_from_an_outside_app {
-    use saw_core::tool_input::MixAsked;
+    use std::future::{Future, ready};
+
+    use saw_core::tool_input::{MixAsked, ViewChangeAsked};
     use saw_core::{OutsideWork, SYNTH_TRACK_NAME};
     use saw_engine::AudioProcessor;
     use saw_mcp::{Editor, LinesDone, MIX_TRACK, NO_EDITOR, NO_EDITOR_TO_SHOW, Seen};
-    use saw_core::tool_input::ViewChangeAsked;
     use serde_json::{Value, json};
-    use std::future::{Future, ready};
     use tauri::async_runtime::block_on;
 
     use crate::testing::page_json;
@@ -55,7 +55,7 @@ mod a_mix_from_an_outside_app {
     const RATE: u32 = 48_000;
     const APP: &str = "Cursor";
 
-    struct Shown {
+    struct ShownToTheWindow {
         app: String,
         project: Value,
         session_was_free: bool,
@@ -63,7 +63,7 @@ mod a_mix_from_an_outside_app {
 
     #[derive(Clone)]
     struct Window {
-        shown: Arc<Mutex<Vec<Shown>>>,
+        shown: Arc<Mutex<Vec<ShownToTheWindow>>>,
         session: Arc<Mutex<Session>>,
     }
 
@@ -72,7 +72,7 @@ mod a_mix_from_an_outside_app {
             Window { shown: Arc::default(), session: Arc::clone(&state.session) }
         }
 
-        fn shown(&self) -> std::sync::MutexGuard<'_, Vec<Shown>> {
+        fn shown(&self) -> std::sync::MutexGuard<'_, Vec<ShownToTheWindow>> {
             self.shown.lock().unwrap()
         }
     }
@@ -94,7 +94,7 @@ mod a_mix_from_an_outside_app {
 
         fn worked(&self, work: OutsideWork, project: Value) {
             let session_was_free = self.session.try_lock().is_ok();
-            self.shown.lock().unwrap().push(Shown { app: work.app, project, session_was_free });
+            self.shown.lock().unwrap().push(ShownToTheWindow { app: work.app, project, session_was_free });
         }
     }
 
@@ -180,7 +180,7 @@ mod a_mix_from_an_outside_app {
     }
 
     #[test]
-    fn before_the_assistants_is_followed_by_the_assistants_mix_and_keeps_the_apps_name() {
+    fn followed_by_the_assistants_leaves_the_assistants_mix_heard_and_the_apps_card_under_its_name() {
         let mut playing = Playing::the_demo();
 
         playing.mixed_by_an_app(true);

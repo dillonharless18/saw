@@ -372,3 +372,18 @@ fn removing_a_bus_while_its_track_sounds_through_it_crosses_the_track_to_the_mas
     let most_apart = after[settled..].iter().zip(&reloaded_on_the_master[settled..]).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
     assert!(most_apart <= ROUNDED_ON_ANOTHER_PATH, "{most_apart}");
 }
+
+fn loudest(samples: &[f32]) -> f32 {
+    samples.iter().fold(0.0, |loudest, sample| loudest.max(sample.abs()))
+}
+
+#[test]
+fn known_bug_127_a_track_switched_onto_a_latent_bus_while_its_note_sounds_is_heard_twice() {
+    let (project, track) = a_steady_note();
+    let latent_bus = |outputs: &[(TrackId, BusId)]| sequence(&project, &[bus(DRUMS)], outputs);
+    let (_, _, switched) = the_step_on_switching(latent_bus(&[]), latent_bus(&[(track, DRUMS)]), vec![(DRUMS, latent())]);
+    let (_, _, reloaded) = the_step_on_switching(sequence(&project, &[], &[]), sequence(&project, &[], &[]), Vec::new());
+
+    let settled = 10 * A_CALL * CHANNELS;
+    assert!(loudest(&switched[settled..]) > 1.5 * loudest(&reloaded[settled..]), "the held note plays on where it was and again worked ahead");
+}

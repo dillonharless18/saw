@@ -6,7 +6,7 @@ use saw_engine::{EngineHandle, HeldNote, PlayNumber, Recorded, RecordedNote, Rec
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::humming::{Heard, HitsCounted, Hum, HumEnded, MicHeard, NotStarted, PassesHeard, TakeMoment, heard_passes, mic_heard, voice_take_onto};
+use crate::humming::{Heard, HitsCounted, Hum, HumEnded, MicHeard, NotStarted, PassesHeard, TakeMoment, heard_passes, listens_for, mic_heard, voice_take_onto};
 use crate::keyboard::keys_go_to;
 use crate::leaving::Wait;
 use crate::reporter::REPORT_INTERVAL;
@@ -138,6 +138,8 @@ fn begin_recording(state: &AppState, track_id: u32, count_in: bool) -> Result<Re
         let track = recordable(&session, track_id)?;
         (track, voice_take_onto(session.project(), track))
     };
+    let saw_folder = lock(&state.voice, "voice")?.saw_folder();
+    let listens = voice_take.map(|take| listens_for(take, saw_folder));
     let mut engine = lock(&state.engine, "engine")?;
     let mut takes = lock(&state.takes, "takes")?;
     if takes.current().is_some_and(|take| engine.is_still_taking(take)) {
@@ -147,8 +149,8 @@ fn begin_recording(state: &AppState, track_id: u32, count_in: bool) -> Result<Re
     if let Some(stopped_on) = state.keys.take_ended() {
         takes.set_aside(stopped_on, voice.end());
     }
-    if let Some(voice_take) = voice_take
-        && let Err(not_started) = voice.start(voice_take)
+    if let Some(listens) = listens
+        && let Err(not_started) = voice.start(listens)
     {
         return answer_when_the_mic_did_not_open(not_started);
     }
@@ -1542,11 +1544,19 @@ mod tests {
         heard[0].sound
     }
 
-    fn saw_folder_taught(name: &str, taught: &[(Pad, Vec<f32>)]) -> std::path::PathBuf {
-        let folder = std::env::temp_dir().join(format!("saw-beatbox-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+    struct TemporaryFolder(std::path::PathBuf);
+
+    impl Drop for TemporaryFolder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn saw_folder_taught(name: &str, taught: &[(Pad, Vec<f32>)]) -> TemporaryFolder {
+        let folder = TemporaryFolder(std::env::temp_dir().join(format!("saw-beatbox-{}-{name}", std::process::id())));
+        let _ = std::fs::remove_dir_all(&folder.0);
         let sounds = taught.iter().fold(saw_core::TaughtSounds::default(), |sounds, (pad, hit)| sounds.taught(*pad, vec![taught_alone(hit)]).expect("taught").0);
-        saw_engine::keep_taught_sounds(&folder, &sounds, &[]).expect("kept");
+        saw_engine::keep_taught_sounds(&folder.0, &sounds, &[]).expect("kept");
         folder
     }
 
@@ -1562,7 +1572,7 @@ mod tests {
         let take = a_beatbox();
         recording.mic_will_hear(&take);
         let folder = saw_folder_taught(name, &[(Pad::Kick, thump(0.5)), (Pad::Clap, burst(0.5)), (Pad::ClosedHat, tick(0.5))]);
-        recording.state.voice.lock().unwrap().taught_sounds_kept_in(folder.clone());
+        recording.state.voice.lock().unwrap().taught_sounds_kept_in(folder.0.clone());
         recording.record_the_track_showing(KIT);
         assert!(recording.is_humming(), "the mic is open");
         recording.run(A_BEAT_OF_FRAMES);
@@ -1570,7 +1580,6 @@ mod tests {
         recording.run(take.len() * SAMPLE_RATE as usize / MIC_RATE as usize);
         recording.stop();
         let sent = recording.hand_over();
-        let _ = std::fs::remove_dir_all(folder);
         (recording, sent)
     }
 
@@ -1602,8 +1611,41 @@ mod tests {
     fn with_snap_on_a_beatbox_lands_its_hits_on_the_grid_step() {
         let (recording, _) = beatbox_onto_the_kit(true, "snapped");
 
-        let starts: Vec<u64> = recording.notes_on(KIT).iter().map(|(_, start, _)| *start).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+        let mut starts: Vec<u64> = recording.notes_on(KIT).iter().map(|(_, start, _)| *start).collect();
+        starts.sort();
         assert_eq!(starts, eighths_in(&[0, 1, 2, 3, 4]));
+    }
+
+    #[test]
+    fn while_beatboxing_each_readout_has_a_level_and_no_note() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.records_voice();
+        recording.mic_will_hear(&sine(A4_HZ, 1.0));
+        recording.record_the_track_showing(KIT);
+
+        let heard = recording.readouts();
+
+        assert_eq!(heard.len(), 1, "{heard:?}");
+        assert_eq!(heard[0].pitch, None);
+        assert!(heard[0].level > 0.0);
+    }
+
+    #[test]
+    fn keys_played_during_a_beatbox_take_sound_but_are_not_recorded() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.records_voice();
+        let quiet: Vec<f32> = sine(A4_HZ, 2.0).iter().map(|sample| sample * BELOW_THE_QUIET_LEVEL / SUNG).collect();
+        recording.mic_will_hear(&quiet);
+        recording.record_the_track_showing(KIT);
+
+        let loudest = recording.play_a_beat_of(Pad::Kick.pitch());
+        assert!(loudest > HEARD, "the kick sounds");
+        assert!(recording.is_humming(), "the take still runs");
+        recording.stop();
+        recording.hand_over();
+
+        assert_eq!(recording.notes_on(KIT), vec![]);
+        assert_eq!(recording.state.voice.lock().unwrap().beatbox_landed(), None, "a take that heard no hits leaves no word for Claude");
     }
 
     #[test]

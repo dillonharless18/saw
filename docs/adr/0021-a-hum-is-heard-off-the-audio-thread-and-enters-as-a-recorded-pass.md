@@ -138,6 +138,24 @@ is decided here and not yet built.
   where recording began. So the count-in's click, if the mic picks it
   up from the speakers, is dropped with the rest of that bar.
 
+## As built (beatbox 04, 2026-12-15)
+
+- **A beatbox is a voice take on a drum track.** R with Voice on a drum
+  track opens the same take as a hum (`Voice`, `Hum`), with what it
+  listens for decided at R: `Listens::Hum` or `Listens::Beatbox`, which
+  holds the taught sounds read from SAW's folder (ADR 61) before any
+  lock is taken. Placing, passes, the count-in and the refusal are the
+  hum's. Only the last step differs: a pass's hits
+  (`SungPass::hits_heard`) become drum notes on the matched pads in the
+  core (`beatboxed_pass`), then join through `record_pass` like any pass,
+  so Snap applies.
+- **Counts travel with the notes.** The take adds up its hits and those
+  not clearly matched as passes join (`HitsCounted`); each `recorded`
+  event carries the take's counts so far, and Claude's context keeps the
+  last beatbox take's counts until the next voice take or another project.
+- The shell's `Hum` and `SungPass` names now cover a beatbox too; a
+  neutral name is left to a tidy.
+
 ## Consequences
 
 - A hum needs nothing new from the undo history, the cycle or the

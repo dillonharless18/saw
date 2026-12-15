@@ -283,7 +283,7 @@ describe("planView, every part at once and at its edges", () => {
   });
 
   it("says what R records in words, keys or voice", () => {
-    expect(plan({ recordInput: "keys" })).toMatchObject({ recordInput: "keys", done: ["R records the MIDI keyboard on an instrument track"] });
+    expect(plan({ recordInput: "keys" })).toMatchObject({ recordInput: "keys", done: ["R records the MIDI keyboard on an instrument or drum track"] });
   });
 
   it("says key snap off in words", () => {

@@ -126,6 +126,22 @@ pub(crate) fn heard_passes(passes: &[SungPass], listens: &Listens, project: &Pro
     }
 }
 
+pub(crate) fn listens_for(take: VoiceTake, saw_folder: Option<PathBuf>) -> Listens {
+    match take {
+        VoiceTake::Hum => Listens::Hum,
+        VoiceTake::Beatbox => Listens::Beatbox(taught_sounds(saw_folder)),
+    }
+}
+
+fn taught_sounds(saw_folder: Option<PathBuf>) -> TaughtSounds {
+    let Some(folder) = saw_folder else { return TaughtSounds::default() };
+    let kept = taught_sounds_in(&folder);
+    if let Some(why) = &kept.refused {
+        eprintln!("a beatbox take uses the starting guesses: {why}");
+    }
+    kept.taught
+}
+
 impl HitsCounted {
     fn and(self, hits: usize, unclear: usize) -> HitsCounted {
         HitsCounted { hits: self.hits + hits, unclear: self.unclear + unclear }
@@ -155,7 +171,7 @@ impl Voice {
 
     pub(crate) fn landed(&mut self, track: TrackId, hits: Option<HitsCounted>) {
         if let Some(hits) = hits {
-            self.beatbox_landed = Some(BeatboxLanded { track, hits });
+            self.beatbox_landed = (hits.hits > 0).then_some(BeatboxLanded { track, hits });
         }
     }
 
@@ -175,31 +191,18 @@ impl Voice {
         self.take.is_some()
     }
 
-    pub(crate) fn start(&mut self, take: VoiceTake) -> Result<(), NotStarted> {
+    pub(crate) fn saw_folder(&self) -> Option<PathBuf> {
+        self.saw_folder.clone()
+    }
+
+    pub(crate) fn start(&mut self, listens: Listens) -> Result<(), NotStarted> {
         if self.input.name().is_none() {
             return Err(NotStarted::NoMicrophone);
         }
-        let listens = self.listens_for(take);
         let listening = self.input.open().map_err(NotStarted::Failed)?;
         self.take = Some(Hum::listening_to(listening, listens));
         self.beatbox_landed = None;
         Ok(())
-    }
-
-    fn listens_for(&self, take: VoiceTake) -> Listens {
-        match take {
-            VoiceTake::Hum => Listens::Hum,
-            VoiceTake::Beatbox => Listens::Beatbox(self.taught_sounds()),
-        }
-    }
-
-    fn taught_sounds(&self) -> TaughtSounds {
-        let Some(folder) = &self.saw_folder else { return TaughtSounds::default() };
-        let kept = taught_sounds_in(folder);
-        if let Some(why) = &kept.refused {
-            eprintln!("a beatbox take uses the starting guesses: {why}");
-        }
-        kept.taught
     }
 
     pub(crate) fn drop_the_take(&mut self) {

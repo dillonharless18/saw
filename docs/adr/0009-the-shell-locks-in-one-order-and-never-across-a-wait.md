@@ -80,6 +80,14 @@ wait on any of this.
   alone, and names the note under the session's alone. `record` and
   `mic_name` hold it while the device is opened or named, which is
   short; whether macOS's first mic prompt blocks the open is a hand check.
+  For a beatbox take (beatbox 04), `record` takes the voice's lock alone
+  first to learn SAW's folder, lets it go, and reads the taught sounds
+  holding no lock. Passes that join during a take are taken out under
+  the voice's lock alone and heard holding none; the voice's lock is then
+  taken alone again to add the take's counts. When a take ends, its
+  counts are kept under the voice's lock alone. At setup the voice's lock
+  is taken alone to hand it SAW's folder. Claude's context reads the take
+  and the last beatbox take under the session, as the hum line did.
 - The editor route's table of open asks (mcp-native 07) is taken with
   no other lock, only to put an ask in or take it out. An outside app's
   call that needs the page asks it before taking the session, and waits

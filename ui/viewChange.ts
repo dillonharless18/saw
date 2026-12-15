@@ -411,7 +411,7 @@ const behindAllPart = (behindAll: boolean | null): PlanPart =>
       };
 
 const RECORD_INPUT_WORDS: Record<RecordInput, string> = {
-  keys: `${TOOLBAR_KEYS.record} records the MIDI keyboard on an instrument track`,
+  keys: `${TOOLBAR_KEYS.record} records the MIDI keyboard on an instrument or drum track`,
   voice: `${TOOLBAR_KEYS.record} records the microphone: a hum on an instrument track, a beatbox on a drum track`,
 };
 

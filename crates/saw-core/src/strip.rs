@@ -99,4 +99,43 @@ impl Strip {
     pub(crate) fn took_effect(&mut self, place: usize) -> (PluginRef, bool) {
         (self.effects.remove(place), self.effects_on.remove(place))
     }
+
+    pub(crate) fn effect_place(&self, owner: &str, place: usize) -> Result<usize, CommandError> {
+        (place < self.effects.len()).then_some(place).ok_or_else(|| no_effect_there(owner, place))
+    }
+
+    pub(crate) fn put_effect_back(&mut self, owner: &str, place: usize, effect: PluginRef, on: bool) -> Result<(), CommandError> {
+        if effect.has_no_id() {
+            return Err(CommandError::NoPluginId);
+        }
+        if place > self.effects.len() {
+            return Err(no_effect_there(owner, place));
+        }
+        self.put_effect(place, effect, on);
+        Ok(())
+    }
+
+    pub(crate) fn take_effect(&mut self, owner: &str, place: usize) -> Result<(usize, PluginRef, bool), CommandError> {
+        let place = self.effect_place(owner, place)?;
+        let (effect, on) = self.took_effect(place);
+        Ok((place, effect, on))
+    }
+
+    pub(crate) fn set_effect(&mut self, owner: &str, place: usize, effect: PluginRef) -> Result<PluginRef, CommandError> {
+        let place = self.effect_place(owner, place)?;
+        let there = &self.effects[place];
+        if there.id != effect.id {
+            return Err(CommandError::AnotherEffectThere { name: owner.to_string(), place, there: there.id.clone(), given: effect.id });
+        }
+        Ok(std::mem::replace(&mut self.effects[place], effect))
+    }
+
+    pub(crate) fn switch_effect(&mut self, owner: &str, place: usize, on: bool) -> Result<bool, CommandError> {
+        let place = self.effect_place(owner, place)?;
+        Ok(std::mem::replace(&mut self.effects_on[place], on))
+    }
+}
+
+pub(crate) fn no_effect_there(owner: &str, place: usize) -> CommandError {
+    CommandError::NoEffectThere { name: owner.to_string(), place }
 }

@@ -7,6 +7,7 @@ use crate::{
     SplitParts, SoundSettings, clip_name, clip_spans, in_order, track_name,
 };
 use crate::buses::bad_bus_name_words;
+use crate::strip::no_effect_there;
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
 use crate::pan::{HARD_SIDE, Pan};
 use crate::reverb_send::{MOST_SENT, ReverbSend};
@@ -1476,11 +1477,6 @@ impl Project {
         Ok((Vec::new(), Command::SetTrackInstrument { track, instrument: was }))
     }
 
-    fn effect_place(&self, index: usize, place: usize) -> Result<usize, CommandError> {
-        let track = &self.tracks[index];
-        (place < track.strip.effects.len()).then_some(place).ok_or_else(|| CommandError::NoEffectThere { name: track.name.clone(), place })
-    }
-
     fn add_track_effect(&mut self, track: TrackId, effect: PluginRef) -> Result<Applied, CommandError> {
         let place = self.tracks[self.track_index(track)?].strip.effects.len();
         self.restore_track_effect(track, place, effect, true)
@@ -1488,41 +1484,32 @@ impl Project {
 
     fn restore_track_effect(&mut self, track: TrackId, place: usize, effect: PluginRef, on: bool) -> Result<Applied, CommandError> {
         let index = self.track_index(track)?;
-        if effect.has_no_id() {
-            return Err(CommandError::NoPluginId);
-        }
-        if place > self.tracks[index].strip.effects.len() {
-            return Err(CommandError::NoEffectThere { name: self.tracks[index].name.clone(), place });
-        }
-        self.tracks[index].strip.put_effect(place, effect, on);
+        let Track { name, strip, .. } = &mut self.tracks[index];
+        strip.put_effect_back(name, place, effect, on)?;
         Ok((Vec::new(), Command::RemoveTrackEffect { track, place }))
     }
 
     fn remove_track_effect(&mut self, track: TrackId, place: usize) -> Result<Applied, CommandError> {
         let index = self.track_index(track)?;
-        let place = self.effect_place(index, place)?;
-        let (effect, on) = self.tracks[index].strip.took_effect(place);
+        let Track { name, strip, .. } = &mut self.tracks[index];
+        let (place, effect, on) = strip.take_effect(name, place)?;
         Ok((Vec::new(), Command::RestoreTrackEffect { track, place, effect, on }))
     }
 
     fn set_track_effect(&mut self, track: TrackId, place: usize, effect: PluginRef) -> Result<Applied, CommandError> {
         let index = self.track_index(track)?;
-        let place = self.effect_place(index, place)?;
-        let there = &self.tracks[index].strip.effects[place];
-        if there.id != effect.id {
-            return Err(CommandError::AnotherEffectThere { name: self.tracks[index].name.clone(), place, there: there.id.clone(), given: effect.id });
-        }
-        let was = std::mem::replace(&mut self.tracks[index].strip.effects[place], effect);
+        let Track { name, strip, .. } = &mut self.tracks[index];
+        let was = strip.set_effect(name, place, effect)?;
         Ok((Vec::new(), Command::SetTrackEffect { track, place, effect: was }))
     }
 
     fn move_track_effect(&mut self, track: TrackId, place: usize, to_track: TrackId, to_place: usize) -> Result<Applied, CommandError> {
         let from = self.track_index(track)?;
-        let place = self.effect_place(from, place)?;
+        let place = self.tracks[from].strip.effect_place(&self.tracks[from].name, place)?;
         let to = self.track_index(to_track)?;
         let room = self.tracks[to].strip.effects.len() - usize::from(from == to);
         if to_place > room {
-            return Err(CommandError::NoEffectThere { name: self.tracks[to].name.clone(), place: to_place });
+            return Err(no_effect_there(&self.tracks[to].name, to_place));
         }
         let (effect, on) = self.tracks[from].strip.took_effect(place);
         self.tracks[to].strip.put_effect(to_place, effect, on);
@@ -1531,8 +1518,8 @@ impl Project {
 
     fn switch_track_effect(&mut self, track: TrackId, place: usize, on: bool) -> Result<Applied, CommandError> {
         let index = self.track_index(track)?;
-        let place = self.effect_place(index, place)?;
-        let was = std::mem::replace(&mut self.tracks[index].strip.effects_on[place], on);
+        let Track { name, strip, .. } = &mut self.tracks[index];
+        let was = strip.switch_effect(name, place, on)?;
         Ok((Vec::new(), Command::SwitchTrackEffect { track, place, on: was }))
     }
 

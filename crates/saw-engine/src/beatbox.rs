@@ -233,7 +233,6 @@ fn rms_between(energy: &[f64], samples: Range<usize>, window: usize) -> f32 {
     ((energy[samples.end] - energy[samples.start]).max(0.0) / window as f64).sqrt() as f32
 }
 
-
 #[derive(Debug, Clone, PartialEq)]
 struct Spectrum {
     hz_per_bin: f32,

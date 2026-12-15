@@ -64,8 +64,7 @@ pub fn render_to_the_end_through(project: &Project, regions: &[AudioRegion], thr
 }
 
 fn rendered(sequence: Sequence, through: PlayingThrough) -> Render {
-    let (mut processor, end) = playing_to_the_end(sequence, through);
-    Render { sample_rate: RENDER_SAMPLE_RATE, frames: rung_out(|block| processor.render(block), end, RING_OUT_CAP) }
+    Render { sample_rate: RENDER_SAMPLE_RATE, frames: collected(|put| rendered_into(sequence, through, put)) }
 }
 
 fn playing_to_the_end(sequence: Sequence, through: PlayingThrough) -> (AudioProcessor, usize) {
@@ -134,11 +133,11 @@ fn padded_with_silence(mut render: Render, frames: usize) -> Render {
     render
 }
 
-fn rung_out(render_block: impl FnMut(&mut [Stereo]), end: usize, cap: usize) -> Vec<Stereo> {
-    let mut frames = Vec::with_capacity(end);
-    let Ok(_) = rung_out_into(render_block, end, cap, |block| {
+fn collected<R>(render_into: impl FnOnce(&mut dyn FnMut(&[Stereo]) -> Result<(), Infallible>) -> Result<R, Infallible>) -> Vec<Stereo> {
+    let mut frames = Vec::new();
+    let Ok(_) = render_into(&mut |block| {
         frames.extend_from_slice(block);
-        Ok::<(), Infallible>(())
+        Ok(())
     });
     frames
 }
@@ -176,6 +175,10 @@ fn is_silent(block: &[Stereo]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn rung_out(render_block: impl FnMut(&mut [Stereo]), end: usize, cap: usize) -> Vec<Stereo> {
+        collected(|put| rung_out_into(render_block, end, cap, put))
+    }
 
     const ONE_24_BIT_STEP: f32 = 1.0 / 8_388_608.0;
 

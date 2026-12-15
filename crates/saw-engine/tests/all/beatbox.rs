@@ -194,23 +194,25 @@ fn in_a_room(samples: Vec<f32>) -> Vec<f32> {
         .collect()
 }
 
+fn alone_in_silence(clip: &[f32]) -> Vec<f32> {
+    let silence = vec![0.0; MIC_RATE as usize / 5];
+    [&silence, clip, &silence].concat()
+}
+
 #[test]
 fn the_empty_kept_clip_is_a_4_ms_tick_and_no_hit() {
     let (_, empty) = the_users_kept_clips().into_iter().find(|(sound, _)| sound.id == THE_EMPTY_ONE).unwrap();
     assert_eq!(empty.samples.len(), 192);
-    let silence = vec![0.0; MIC_RATE as usize / 5];
 
-    let found = hits(&[silence.clone(), empty.samples, silence].concat(), MIC_RATE);
+    let found = hits(&alone_in_silence(&empty.samples), MIC_RATE);
 
     assert_eq!(found, Vec::new());
 }
 
 #[test]
 fn the_users_sounds_kept_the_old_way_are_described_again_from_their_clips_and_the_empty_one_as_kept() {
-    let silence = vec![0.0; MIC_RATE as usize / 5];
     for (sound, clip) in the_users_kept_clips() {
-        let heard: Vec<HitSound> =
-            hits(&[silence.clone(), clip.samples, silence.clone()].concat(), MIC_RATE).iter().map(|hit| hit.sound).collect();
+        let heard: Vec<HitSound> = hits(&alone_in_silence(&clip.samples), MIC_RATE).iter().map(|hit| hit.sound).collect();
         let kept_as_it_was = vec![EMPTY_ONE_AS_KEPT];
 
         let expected = if sound.id == THE_EMPTY_ONE { &kept_as_it_was } else { &heard };
@@ -220,9 +222,8 @@ fn the_users_sounds_kept_the_old_way_are_described_again_from_their_clips_and_th
 
 #[test]
 fn each_kept_clip_alone_in_silence_is_one_hit_and_the_empty_one_none() {
-    let silence = vec![0.0; MIC_RATE as usize / 5];
     for (sound, clip) in the_users_kept_clips() {
-        let found = hits(&[silence.clone(), clip.samples, silence.clone()].concat(), MIC_RATE);
+        let found = hits(&alone_in_silence(&clip.samples), MIC_RATE);
 
         assert_eq!(found.len(), usize::from(sound.id != THE_EMPTY_ONE), "sound {}: {found:?}", sound.id.0);
     }

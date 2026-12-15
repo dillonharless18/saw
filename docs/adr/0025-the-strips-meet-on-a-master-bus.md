@@ -45,6 +45,11 @@ click to plug in. Nothing heard may change: the golden render pins it.
   carries, the pad preview and the metronome's click together, so the
   master turns the click down with the music and the limiter holds it
   within full scale; neither reaches a strip or the reverb.*
+  *Since mixer 33 the master strip runs effects: everything that meets
+  the master (the strips and buses, the reverb return, the pad
+  preview, the clip heard and the click) goes through the master's
+  effects, then the master gain, then the master meter, then the
+  limiter, which stays last.*
 
 ## Consequences
 

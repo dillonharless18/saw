@@ -23,7 +23,11 @@ the send, the reverb return and the master all worked frame by frame.
      its effects, in order, in place.
   3. *Meeting:* each frame's kept mix and send, plus each chain's frame
      at its own gains and send, go to the reverb return and the master
-     as before.
+     as before. *Since mixer 33 what meets the master is kept for the
+     whole run, the master's own chain (`Strip::Master`) works the run,
+     and then the master gain, meter and limiter go frame by frame. The
+     master chain has a place of its own beyond the 64 shared by the
+     tracks' and buses' chains.*
 - **With no effects, nothing changes.** No chain adds nothing, and the
   sums are made in the same order, so the golden render and every
   fixture hold bit for bit.

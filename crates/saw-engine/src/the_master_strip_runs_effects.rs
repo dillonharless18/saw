@@ -1,15 +1,15 @@
-use saw_core::{Command, Pad, Project, Sound};
+use saw_core::{Command, Pad, Project, Sound, TrackId};
 
 use crate::each_track_on_its_own_strip::{
     A_QUARTER_SECOND, C4, HALF_A_SECOND, HEARD, LOUD, ROUNDING, SAMPLE_RATE, apart, looping_two_bars, on_two_channels, peak, sequence_of, two_tracks,
 };
 use crate::effect::{Effect, ScaledAndRaised};
 use crate::stereo::Stereo;
-use crate::{AudioProcessor, EngineHandle, FADE_SECONDS, KeyEvent, Metronome, create_engine};
+use crate::{AudioProcessor, CHAINS_AT_ONCE, EngineHandle, FADE_SECONDS, KeyEvent, Metronome, create_engine};
 
 const HALVED: ScaledAndRaised = ScaledAndRaised { scaled_by: 0.5, then_raised_by: 0.0 };
 const ONLY_A_QUARTER: ScaledAndRaised = ScaledAndRaised { scaled_by: 0.0, then_raised_by: 0.25 };
-const ONLY_EIGHT: ScaledAndRaised = ScaledAndRaised { scaled_by: 0.0, then_raised_by: 8.0 };
+const ONLY_EIGHT_TIMES_FULL_SCALE: ScaledAndRaised = ScaledAndRaised { scaled_by: 0.0, then_raised_by: 8.0 };
 const HALF_WAY: u8 = 50;
 const HALF_WAY_LEVEL: f32 = 0.25;
 const FULL_SCALE: f32 = 1.0;
@@ -77,9 +77,9 @@ fn the_master_effects_come_before_the_master_fader() {
 }
 
 #[test]
-fn the_master_meter_reads_after_the_effects_and_the_fader_and_the_limiter_comes_last() {
+fn the_master_meter_reads_after_the_effects_and_the_fader_and_what_is_heard_is_then_held_within_full_scale() {
     let (p, _) = two_tracks(Sound::Synth, Sound::Strings);
-    let (handle, mut processor) = played_through_the_master(&with_the_master_at(p, HALF_WAY), &[ONLY_EIGHT]);
+    let (handle, mut processor) = played_through_the_master(&with_the_master_at(p, HALF_WAY), &[ONLY_EIGHT_TIMES_FULL_SCALE]);
     heard(&mut processor, A_QUARTER_SECOND);
     handle.take_master_level();
 
@@ -148,6 +148,23 @@ fn a_master_effect_switched_off_fades_out_with_no_jump_and_leaves_the_master_dry
 
     assert!(largest_step(&after) <= 0.25 / A_FADE as f32 + ROUNDING, "{}", largest_step(&after));
     assert!(after[A_FADE + 1..].iter().all(|&out| out == Stereo::SILENCE), "dry once faded");
+}
+
+#[test]
+fn the_master_effects_are_heard_with_every_place_for_a_tracks_effects_taken() {
+    let (p, _) = two_tracks(Sound::Synth, Sound::Strings);
+    let dry = heard(&mut played_through_the_master(&p, NONE).1, HALF_A_SECOND);
+
+    let (mut handle, mut processor) = engine_through_the_master(&p, NONE, |handle| {
+        handle.play();
+    });
+    for track in 0..=CHAINS_AT_ONCE as u32 {
+        handle.put_effects_on(TrackId(u32::MAX - track), chain(&[HALVED]));
+    }
+    handle.put_switched_effects_on_master(chain(&[HALVED]), &[]);
+    processor.apply_pending_commands();
+
+    assert_halved(&heard(&mut processor, HALF_A_SECOND), &dry);
 }
 
 #[test]

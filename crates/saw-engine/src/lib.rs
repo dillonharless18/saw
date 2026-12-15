@@ -162,6 +162,8 @@ const LAST_SLOT: usize = LEVEL_SLOTS - 1;
 const INSTRUMENTS_AT_ONCE: usize = LEVEL_SLOTS;
 const INSTRUMENTS_HANDED_BACK_AT_ONCE: usize = COMMAND_QUEUE_CAPACITY;
 const CHAINS_AT_ONCE: usize = LEVEL_SLOTS;
+const THE_MASTER_CHAIN: usize = 1;
+const CHAINS_HELD: usize = CHAINS_AT_ONCE + THE_MASTER_CHAIN;
 const CHAINS_HANDED_BACK_AT_ONCE: usize = COMMAND_QUEUE_CAPACITY;
 const FULL_LEVEL: f32 = 1.0;
 
@@ -760,8 +762,8 @@ pub struct AudioProcessor {
     instruments: Vec<PlayedThrough>,
     chains: Vec<Box<EffectChain>>,
     leaving: Vec<Box<EffectChain>>,
-    chain_slots: [Option<usize>; CHAINS_AT_ONCE],
-    chain_bus_slots: [Option<usize>; CHAINS_AT_ONCE],
+    chain_slots: [Option<usize>; CHAINS_HELD],
+    chain_bus_slots: [Option<usize>; CHAINS_HELD],
     peaks: PeaksSoFar,
     bus_peaks: PeaksSoFar,
     master_peak: MasterLevel,
@@ -836,10 +838,10 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             cue: None,
             sources: Sources::new(sample_rate),
             instruments: Vec::with_capacity(INSTRUMENTS_AT_ONCE),
-            chains: Vec::with_capacity(CHAINS_AT_ONCE),
+            chains: Vec::with_capacity(CHAINS_HELD),
             leaving: Vec::with_capacity(CHAINS_AT_ONCE),
-            chain_slots: [None; CHAINS_AT_ONCE],
-            chain_bus_slots: [None; CHAINS_AT_ONCE],
+            chain_slots: [None; CHAINS_HELD],
+            chain_bus_slots: [None; CHAINS_HELD],
             peaks: PeaksSoFar::default(),
             bus_peaks: PeaksSoFar::default(),
             master_peak: MasterLevel::SILENT,
@@ -1147,7 +1149,7 @@ impl AudioProcessor {
             self.through_the_buses(run);
             self.chains.iter_mut().filter(|chain| chain.bus().is_some()).for_each(|chain| chain.work(run));
             for at in 0..run {
-                self.met_on_the_master[at] = self.met_on_the_master(at);
+                self.met_on_the_master[at] = self.what_meets_the_master(at);
             }
             self.through_the_master_effects(run);
             for (at, frame) in frames.by_ref().take(run).enumerate() {
@@ -1158,7 +1160,7 @@ impl AudioProcessor {
     }
 
     fn gather_a_run(&mut self, run: usize, frames_left: usize) {
-        let slots: [Option<usize>; CHAINS_AT_ONCE] =
+        let slots: [Option<usize>; CHAINS_HELD] =
             std::array::from_fn(|place| self.chains.get(place).and_then(|chain| chain.track()).and_then(|track| slot_among(&self.sequence.tracks, track)));
         self.chain_slots = slots;
         self.chain_bus_slots = std::array::from_fn(|place| self.chains.get(place).and_then(|chain| chain.bus()).and_then(|bus| self.bus_slots.slot_of(bus)));
@@ -1167,7 +1169,7 @@ impl AudioProcessor {
         }
     }
 
-    fn met_on_the_master(&mut self, at: usize) -> Stereo {
+    fn what_meets_the_master(&mut self, at: usize) -> Stereo {
         let frame = self.run[at];
         self.measure_the_chains(at);
         let bus_chains = self.chains.iter().filter(|chain| chain.bus().is_some());
@@ -1208,7 +1210,7 @@ impl AudioProcessor {
         one[0]
     }
 
-    fn gathered(&mut self, at: usize, frames_left: usize, slots: &[Option<usize>; CHAINS_AT_ONCE]) -> RunFrame {
+    fn gathered(&mut self, at: usize, frames_left: usize, slots: &[Option<usize>; CHAINS_HELD]) -> RunFrame {
         self.frames_rendered += 1;
         let master_level = self.sequence.master_level_at(self.position);
         self.strips.clear();
@@ -1324,7 +1326,7 @@ impl AudioProcessor {
         self.sequence.bus_of(slot).and_then(|bus| self.bus_slots.slot_of(bus)).map_or(Destination::Master, Destination::Bus)
     }
 
-    fn hand_the_chains_their_strips(&mut self, at: usize, slots: &[Option<usize>; CHAINS_AT_ONCE]) {
+    fn hand_the_chains_their_strips(&mut self, at: usize, slots: &[Option<usize>; CHAINS_HELD]) {
         for (chain, slot) in self.chains.iter_mut().zip(slots).filter(|(chain, _)| chain.track().is_some()) {
             let (dry, levels) = slot.map_or((Stereo::SILENCE, StripLevels::SILENT), |slot| self.strips.taken_out(slot));
             chain.take(at, dry, levels);
@@ -1656,10 +1658,14 @@ impl AudioProcessor {
                 let old = std::mem::replace(&mut self.chains[place], chain);
                 self.hand_back_the_chain(old);
             }
-            None if self.chains.len() < CHAINS_AT_ONCE => self.chains.push(chain),
+            None if self.room_for(strip) => self.chains.push(chain),
             None => return self.hand_back_the_chain(chain),
         }
         self.after_the_effects_change_on(strip);
+    }
+
+    fn room_for(&self, strip: Strip) -> bool {
+        strip == Strip::Master || self.chains.iter().filter(|held| held.strip() != Strip::Master).count() < CHAINS_AT_ONCE
     }
 
     fn switch_effect(&mut self, strip: Strip, place: usize, on: bool) {

@@ -104,8 +104,10 @@ export function PanControl({ track, playheadTick, sliders }: MixControlProps) {
   );
 }
 
-const sendTitle = (track: TrackView) => (readout: string) =>
-  `${track.name}\u2019s reverb send: ${readout}. Drag up or down, or Option-click to send nothing.`;
+type DragWay = "up or down" | "left or right";
+
+const sendTitle = (track: TrackView, way: DragWay) => (readout: string) =>
+  `${track.name}\u2019s reverb send: ${readout}. Drag ${way}, or Option-click to send nothing.`;
 
 export function SendSlider({ track, playheadTick, sliders }: MixControlProps) {
   const send = followed(track.reverbSend, track.reverbSendCurve, playheadTick);
@@ -119,7 +121,7 @@ export function SendSlider({ track, playheadTick, sliders }: MixControlProps) {
       value={send.value}
       setBy={setByCurve(send, track, "reverb send")}
       readout={String}
-      title={(readout) => `${track.name}\u2019s reverb send: ${readout}. Drag left or right, or Option-click to send nothing.`}
+      title={sendTitle(track, "left or right")}
       onChange={(send) => sliders.onSend(track.id, send)}
       onDragStart={sliders.onDragStart}
       onDragEnd={sliders.onDragEnd}
@@ -141,7 +143,7 @@ export function SendControl({ track, playheadTick, sliders }: MixControlProps) {
         value={send.value}
         setBy={setByCurve(send, track, "reverb send")}
         readout={String}
-        title={sendTitle(track)}
+        title={sendTitle(track, "up or down")}
         onChange={(send) => sliders.onSend(track.id, send)}
         onDragStart={sliders.onDragStart}
         onDragEnd={sliders.onDragEnd}

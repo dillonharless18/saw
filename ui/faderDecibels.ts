@@ -26,3 +26,5 @@ export const FADER_SCALE: readonly ScaleMark[] = [0, -10, -20, -40, -Infinity].m
   words: markWords(decibels),
   place: placeOnTheFader(decibels),
 }));
+
+export const meterFillOnTheFaderScale = ({ dbfs, fill }: { dbfs: number; fill: number }) => (fill > 0 ? placeOnTheFader(dbfs) / 100 : 0);

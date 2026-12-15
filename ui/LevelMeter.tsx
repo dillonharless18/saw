@@ -1,4 +1,5 @@
 import type { LevelView } from "./bridge";
+import { meterFillOnTheFaderScale } from "./faderDecibels";
 import { METER_FLOOR_DBFS, meterReading } from "./meterReading";
 
 interface LevelMeterProps {
@@ -10,7 +11,9 @@ interface LevelMeterProps {
 const meterClass = (clipped: boolean, upright: boolean) => ["level-meter", clipped && "is-clipped", upright && "is-upright"].filter(Boolean).join(" ");
 
 export function LevelMeter({ name, heard, upright = false }: LevelMeterProps) {
-  const { dbfs, fill, clipped, words } = meterReading(heard);
+  const reading = meterReading(heard);
+  const { dbfs, clipped, words } = reading;
+  const fill = upright ? meterFillOnTheFaderScale(reading) : reading.fill;
   return (
     <div
       className={meterClass(clipped, upright)}

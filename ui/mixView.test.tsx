@@ -122,7 +122,7 @@ describe("a track's strip", () => {
     expect(within(strip("Bass")).getByRole("option", { name: "+", selected: true })).not.toBeNull();
   });
 
-  it("has its effects at the top, then pan, the reverb send, its fader with its meter, and solo and mute", async () => {
+  it("has all its controls: its effects and their menu, pan, the reverb send, its fader and meter, mute and solo", async () => {
     const app = await renderApp();
     await inMix(app);
     const synth = strip("Synth");
@@ -210,7 +210,8 @@ describe("an effect's slot in its strip", () => {
     await inMix(app);
     const synth = within(strip("Synth"));
 
-    await waitFor(() => synth.getByRole("status", { name: "Synth: effect 1, AULowpass (Apple), missing" }));
+    const missing = await waitFor(() => synth.getByRole("status", { name: "Synth: effect 1, AULowpass (Apple), missing" }));
+    expect(missing.textContent).toContain("Missing");
     expect(synth.queryByRole("button", { name: "Synth: open effect 1, AULowpass (Apple)" })).toBeNull();
     synth.getByRole("button", { name: "Synth: remove effect 1, AULowpass (Apple)" });
   });

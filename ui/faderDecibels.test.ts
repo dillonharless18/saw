@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { FADER_SCALE, decibelsInWords, decibelsOfTheFader, placeOnTheFader } from "./faderDecibels";
+import { FADER_SCALE, decibelsInWords, decibelsOfTheFader, meterFillOnTheFaderScale, placeOnTheFader } from "./faderDecibels";
 
 describe("a fader's level in decibels", () => {
   it("is 0 dB all the way up, where the track plays as written", () => {
@@ -43,5 +43,16 @@ describe("the fader's scale", () => {
     expect(placeOnTheFader(-40)).toBeCloseTo(10);
     expect(placeOnTheFader(-20)).toBeCloseTo(31.62);
     expect(placeOnTheFader(-Infinity)).toBe(0);
+  });
+});
+
+describe("an upright meter beside the fader", () => {
+  it("fills to the fader's mark for the level it hears, so one scale reads both", () => {
+    expect(meterFillOnTheFaderScale({ dbfs: -10, fill: 0.83 })).toBeCloseTo(placeOnTheFader(-10) / 100);
+    expect(meterFillOnTheFaderScale({ dbfs: 0, fill: 1 })).toBe(1);
+  });
+
+  it("stays empty when it hears nothing", () => {
+    expect(meterFillOnTheFaderScale({ dbfs: -60, fill: 0 })).toBe(0);
   });
 });

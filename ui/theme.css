@@ -3018,8 +3018,9 @@ button.chat-picture {
   color: var(--text-muted);
 }
 
-.effect-slot .effect-slot-name.is-missing {
-  text-decoration: line-through;
+.effect-slot-missing {
+  color: var(--meter-clipped);
+  font-weight: 600;
 }
 
 .effect-slot .effect-slot-remove {

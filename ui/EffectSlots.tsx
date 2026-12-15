@@ -20,7 +20,7 @@ function EffectSlot({ track, effect, effectActions, onCarry }: EffectSlotProps) 
     <li
       className={effect.on ? "effect-slot" : "effect-slot is-off"}
       draggable
-      title={`Drag ${effect.label} onto another track’s strip to move it there, last among its effects, with its settings.`}
+      title={`Drag ${effect.label} onto another track\u2019s strip to move it there, last among its effects, with its settings.`}
       onDragStart={carriedFrom(onCarry, effect.place)}
     >
       <button
@@ -33,7 +33,7 @@ function EffectSlot({ track, effect, effectActions, onCarry }: EffectSlotProps) 
       />
       {effect.missing ? (
         <span className="effect-slot-name is-missing" role="status" aria-label={`${track.name}: ${named}, missing`} title={missingTitle(track, effect)}>
-          {effect.label}
+          <span className="effect-slot-missing">Missing</span> {effect.label}
         </span>
       ) : (
         <button

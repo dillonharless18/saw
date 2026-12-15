@@ -89,6 +89,7 @@ const TRACK_CHANGES = everyListedOperation<Record<string, Describe>>("the chat's
   clear_plugin: (input) => step(CHANGING, `the sound of ${input.track} back to its built-in sound`),
   add_effect: (input) => step(ADDING, `an effect to ${input.track}`),
   remove_effect: (input) => step(REMOVING, `effect ${input.amount} from ${input.track}`),
+  move_effect: (input) => step(MOVING, `effect ${input.amount} from ${input.track} to ${input.name}`),
   set_sound_settings: (input) => step(CHANGING, `the sound settings of ${input.track}`),
   set_plugin_controls: (input) => step(SETTING, `the controls of ${pluginPlace(input.amount)} on ${input.track}`),
 });

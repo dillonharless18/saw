@@ -697,6 +697,12 @@ pub(crate) enum CommandDto {
         track_id: u32,
         place: usize,
     },
+    MoveTrackEffect {
+        track_id: u32,
+        place: usize,
+        to_track_id: u32,
+        to_place: usize,
+    },
     SetTrackPan {
         track_id: u32,
         pan: i8,
@@ -961,6 +967,9 @@ impl TryFrom<CommandDto> for Command {
                 effect: saw_core::PluginRef { id: plugin_id, state: Vec::new() },
             },
             CommandDto::RemoveTrackEffect { track_id, place } => Command::RemoveTrackEffect { track: TrackId(track_id), place },
+            CommandDto::MoveTrackEffect { track_id, place, to_track_id, to_place } => {
+                Command::MoveTrackEffect { track: TrackId(track_id), place, to_track: TrackId(to_track_id), to_place }
+            }
             CommandDto::SetGlideTime { track_id, ms } => Command::SetGlideTime { track: TrackId(track_id), ms },
             CommandDto::SetTrackPan { track_id, pan } => Command::SetTrackPan { track: TrackId(track_id), pan },
             CommandDto::SetTrackSend { track_id, send } => Command::SetTrackSend { track: TrackId(track_id), send },

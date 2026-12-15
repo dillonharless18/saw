@@ -300,3 +300,41 @@ fn a_place_past_a_tracks_effects_is_refused_naming_the_effects_it_has() {
     );
     assert_eq!(effects_of(&band.session, band.synth), vec![ECHO, DELAY]);
 }
+
+#[test]
+fn claude_moves_an_effect_onto_another_track_last_among_its_effects_as_one_step_with_its_state() {
+    let mut band = a_synth_drums_and_vocals();
+    let scan = the_scan();
+    let echo_turned = PluginRef { id: ECHO.to_string(), state: vec![3, 1] };
+    band.session.edit(vec![saw_core::Command::AddTrackEffect { track: band.synth, effect: echo_turned.clone() }]).unwrap();
+    band.session.change_track(TrackChange::AddEffect { track: "Vocals", effect: DELAY, found: &scan }).unwrap();
+    let open = open_proposal_on(&mut band.session, "Synth", 1);
+
+    let made = band.session.change_track(TrackChange::MoveEffect { track: "Synth", place: 0, to: "Vocals", found: &scan }).unwrap();
+
+    assert_eq!(made.changes, vec!["Moved the effect \"Fake Echo\" from place 1 on the track \"Synth\" to place 2 on the track \"Vocals\"".to_string()]);
+    assert_eq!((made.proposal_set_aside, band.session.proposal()), (None, Some(&open)));
+    assert!(effects_of(&band.session, band.synth).is_empty());
+    assert_eq!(band.session.project().tracks()[2].effects, vec![PluginRef { id: DELAY.to_string(), state: vec![] }, echo_turned]);
+    band.session.undo().unwrap();
+    assert_eq!(effects_of(&band.session, band.synth), vec![ECHO]);
+}
+
+#[test]
+fn claude_moving_an_effect_last_on_its_own_track_reorders_it_and_one_last_already_or_in_no_such_place_is_refused() {
+    let mut band = a_synth_drums_and_vocals();
+    let scan = the_scan();
+    band.session.change_track(TrackChange::AddEffect { track: "Synth", effect: ECHO, found: &scan }).unwrap();
+    band.session.change_track(TrackChange::AddEffect { track: "Synth", effect: DELAY, found: &scan }).unwrap();
+    let moved = |place, to| TrackChange::MoveEffect { track: "Synth", place, to, found: &scan };
+
+    band.session.change_track(moved(0, "Synth")).unwrap();
+
+    assert_eq!(effects_of(&band.session, band.synth), vec![DELAY, ECHO]);
+    assert!(refusal(&mut band.session, moved(1, "Synth")).starts_with("nothing was changed"));
+    assert_eq!(
+        refusal(&mut band.session, moved(2, "Vocals")),
+        "nothing was changed: the track \"Synth\" has no effect in place 3. Its effects are: \"Fake Delay\" in place 1, \"Fake Echo\" in place 2."
+    );
+    assert_eq!(refusal(&mut band.session, moved(0, "Keys")), "nothing was changed: there is no track named \"Keys\". The tracks are: \"Synth\", \"Drums\", \"Vocals\".");
+}

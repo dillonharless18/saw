@@ -2460,3 +2460,11 @@ button.sound-window-default {
   flex-direction: column;
   align-items: stretch;
 }
+
+.mix-strip.is-drop-target {
+  background: var(--lit-fill);
+}
+
+.mix-strip .track-effect[draggable="true"] {
+  cursor: grab;
+}

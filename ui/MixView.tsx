@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import type { LevelView, PluginsView, Tick, TrackSetting, TrackView } from "./bridge";
 import { MasterRow, type MasterRowProps } from "./MasterRow";
 import { ReverbRow, type ReverbRowProps } from "./ReverbRow";
@@ -20,11 +22,41 @@ export interface MixViewProps {
   onWrite(trackId: number): void;
 }
 
-type StripProps = Omit<MixViewProps, "tracks" | "levels" | "master" | "reverb"> & { track: TrackView; heard: LevelView | undefined };
+interface Carried {
+  from: TrackView;
+  place: number;
+}
 
-function ChannelStrip({ track, heard, restVolume, playheadTick, plugins, effectActions, sliders, onTrackSetting, onWrite }: StripProps) {
+interface Carrying {
+  carried: Carried | null;
+  onCarry(carried: Carried | null): void;
+  onDrop(onto: TrackView): void;
+}
+
+type StripProps = Omit<MixViewProps, "tracks" | "levels" | "master" | "reverb"> & { track: TrackView; heard: LevelView | undefined; carrying: Carrying };
+
+const takesTheDrop = (carrying: Carrying, setOver: (over: boolean) => void) => (event: React.DragEvent) => {
+  if (carrying.carried === null) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  setOver(true);
+};
+
+function ChannelStrip({ track, heard, restVolume, playheadTick, plugins, effectActions, sliders, onTrackSetting, onWrite, carrying }: StripProps) {
+  const [over, setOver] = useState(false);
   return (
-    <div className="mix-strip" role="group" aria-label={`${track.name} strip`}>
+    <div
+      className={over ? "mix-strip is-drop-target" : "mix-strip"}
+      role="group"
+      aria-label={`${track.name} strip`}
+      onDragOver={takesTheDrop(carrying, setOver)}
+      onDragLeave={() => setOver(false)}
+      onDrop={(event) => {
+        event.preventDefault();
+        setOver(false);
+        carrying.onDrop(track);
+      }}
+    >
       <button
         type="button"
         className="quiet mix-strip-name"
@@ -34,7 +66,7 @@ function ChannelStrip({ track, heard, restVolume, playheadTick, plugins, effectA
         {track.name}
       </button>
       <div className="mix-strip-effects">
-        <EffectsList track={track} plugins={plugins} effectActions={effectActions} />
+        <EffectsList track={track} plugins={plugins} effectActions={effectActions} onCarry={(place) => carrying.onCarry({ from: track, place })} />
         <EffectsMenu track={track} plugins={plugins} onEffect={effectActions.onEffect} />
       </div>
       <div className="mix-strip-knobs">
@@ -49,11 +81,24 @@ function ChannelStrip({ track, heard, restVolume, playheadTick, plugins, effectA
   );
 }
 
+function useCarrying(onMoveEffect: EffectActions["onMoveEffect"]): Carrying {
+  const [carried, setCarried] = useState<Carried | null>(null);
+  return {
+    carried,
+    onCarry: setCarried,
+    onDrop(onto) {
+      if (carried !== null) onMoveEffect(carried.from, carried.place, onto);
+      setCarried(null);
+    },
+  };
+}
+
 export function MixView({ tracks, levels, master, reverb, ...strip }: MixViewProps) {
+  const carrying = useCarrying(strip.effectActions.onMoveEffect);
   return (
-    <section className="mixer" aria-label="Mixer">
+    <section className="mixer" aria-label="Mixer" onDragEnd={() => carrying.onCarry(null)}>
       {tracks.map((track) => (
-        <ChannelStrip key={track.id} track={track} heard={levels.find((level) => level.track === track.id)} {...strip} />
+        <ChannelStrip key={track.id} track={track} heard={levels.find((level) => level.track === track.id)} carrying={carrying} {...strip} />
       ))}
       <div className="mix-strip is-bus" role="group" aria-label="Reverb strip">
         <ReverbRow {...reverb} />

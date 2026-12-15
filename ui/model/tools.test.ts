@@ -979,6 +979,7 @@ describe("the change_track tool", () => {
       "clear_plugin",
       "add_effect",
       "remove_effect",
+      "move_effect",
       "set_sound_settings",
       "set_plugin_controls",
     ]);

@@ -7,22 +7,24 @@ export interface EffectActions {
   onEffect(track: TrackView, choice: EffectChoice): void;
   onOpenEffect(trackId: TrackId, place: number): void;
   onRemoveEffect(track: TrackView, place: number): void;
+  onMoveEffect(from: TrackView, place: number, onto: TrackView): void;
 }
 
 interface EffectsListProps {
   track: TrackView;
   plugins: PluginsView;
   effectActions: EffectActions;
+  onCarry?(place: number): void;
 }
 
-export function EffectsList({ track, plugins, effectActions }: EffectsListProps) {
+export function EffectsList({ track, plugins, effectActions, onCarry }: EffectsListProps) {
   const { onOpenEffect, onRemoveEffect } = effectActions;
   const effects = effectsOn(track, plugins);
   if (effects.length === 0) return null;
   return (
     <ul className="track-effects" aria-label={`${track.name}: effects`}>
       {effects.map((effect) => (
-        <EffectLine key={effect.place} track={track} effect={effect} onOpenEffect={onOpenEffect} onRemoveEffect={onRemoveEffect} />
+        <EffectLine key={effect.place} track={track} effect={effect} onOpenEffect={onOpenEffect} onRemoveEffect={onRemoveEffect} onCarry={onCarry} />
       ))}
     </ul>
   );
@@ -52,15 +54,26 @@ export function EffectsMenu({ track, plugins, onEffect }: Pick<EffectsListProps,
   );
 }
 
-interface EffectLineProps extends Pick<EffectActions, "onOpenEffect" | "onRemoveEffect"> {
+interface EffectLineProps extends Pick<EffectActions, "onOpenEffect" | "onRemoveEffect">, Pick<EffectsListProps, "onCarry"> {
   track: TrackView;
   effect: EffectOnATrack;
 }
 
-function EffectLine({ track, effect, onOpenEffect, onRemoveEffect }: EffectLineProps) {
+const carriedFrom = (onCarry: (place: number) => void, place: number) => (event: React.DragEvent) => {
+  event.dataTransfer?.setData("text/plain", String(place));
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+  onCarry(place);
+};
+
+function EffectLine({ track, effect, onOpenEffect, onRemoveEffect, onCarry }: EffectLineProps) {
   const named = `effect ${effect.place + 1}, ${effect.label}`;
   return (
-    <li className="track-effect">
+    <li
+      className="track-effect"
+      draggable={onCarry !== undefined}
+      title={onCarry ? `Drag ${effect.label} onto another track’s strip to move it there, last among its effects, with its settings.` : undefined}
+      onDragStart={onCarry && carriedFrom(onCarry, effect.place)}
+    >
       <span className="track-effect-name" title={effect.label}>
         {effect.label}
       </span>

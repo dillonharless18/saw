@@ -1194,6 +1194,10 @@ mod tests {
             Ok(Command::AddTrackEffect { track: TrackId(1), effect: saw_core::PluginRef { id: "au:aufx:lpas:appl".to_string(), state: Vec::new() } })
         );
         assert_eq!(edit(r#"{"type":"removeTrackEffect","trackId":1,"place":2}"#), Ok(Command::RemoveTrackEffect { track: TrackId(1), place: 2 }));
+        assert_eq!(
+            edit(r#"{"type":"moveTrackEffect","trackId":1,"place":2,"toTrackId":3,"toPlace":0}"#),
+            Ok(Command::MoveTrackEffect { track: TrackId(1), place: 2, to_track: TrackId(3), to_place: 0 })
+        );
     }
 
     #[test]

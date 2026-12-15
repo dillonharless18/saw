@@ -1,4 +1,4 @@
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -129,6 +129,37 @@ describe("a track's strip", () => {
     await waitFor(() => expect(mixer()).toBeNull());
     expect(app.bridge.arrangementCalls).toEqual(["mix", "write"]);
     expect(await screen.findByRole("button", { name: "Bass", current: true })).not.toBeNull();
+  });
+});
+
+describe("an effect dragged between strips", () => {
+  it("moves onto the strip it is dropped on, last among its effects, as one edit", async () => {
+    const app = await renderApp();
+    await inMix(app);
+    const lowpass = within(strip("Synth")).getAllByRole("listitem")[0];
+
+    fireEvent.dragStart(lowpass);
+    fireEvent.dragOver(strip("Bass"));
+    fireEvent.drop(strip("Bass"));
+
+    await waitFor(() => expect(app.bridge.commands).toEqual([{ type: "moveTrackEffect", trackId: 1, place: 0, toTrackId: 2, toPlace: 0 }]));
+  });
+
+  it("goes last on its own strip when dropped there, and a drop with nothing carried does nothing", async () => {
+    const app = await renderApp({ ...twoTracks, tracks: [track(1, "Synth", { effects: [LOWPASS.id, DELAY.id] }), twoTracks.tracks[1]] });
+    await inMix(app);
+
+    fireEvent.drop(strip("Bass"));
+    fireEvent.dragStart(within(strip("Synth")).getAllByRole("listitem")[0]);
+    fireEvent.drop(strip("Synth"));
+
+    await waitFor(() => expect(app.bridge.commands).toEqual([{ type: "moveTrackEffect", trackId: 1, place: 0, toTrackId: 1, toPlace: 1 }]));
+  });
+
+  it("can be dragged only in Mix: a track head's effects are not draggable", async () => {
+    await renderApp();
+
+    expect(within(screen.getByRole("list", { name: "Synth: effects" })).getAllByRole("listitem")[0].getAttribute("draggable")).toBe("false");
   });
 });
 

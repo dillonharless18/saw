@@ -224,6 +224,17 @@ describe("effects Claude adds to a track and removes", () => {
     expect(within(await card()).getAllByRole("button", { name: "Undo" })).toHaveLength(1);
   });
 
+  it("moves onto another track, last among its effects, with a line on the reply's card", async () => {
+    const withBass = createFakeBridge({ ...project, tracks: [track(1, "Synth", { effects: [ECHO] }), track(2, "Bass", { sound: "bass", effects: [DELAY] })] });
+    const { bridge, user } = await renderApp([asks(trackCall("m1", { operation: "move_effect", track: "Synth", amount: 1, name: "Bass" })), says("The echo is on the bass now.")], withBass);
+
+    await askClaude(user, "move the echo from the synth to the bass", "The echo is on the bass now.");
+
+    expect(bridge.trackChanges).toEqual([{ type: "moveEffect", track: "Synth", place: 0, to: "Bass" }]);
+    expect(within(await card()).getAllByRole("list").map((change) => change.textContent)).toEqual([
+      `Moved the effect "${ECHO}" from place 1 on the track "Synth" to place 2 on the track "Bass"`,
+    ]);
+  });
 });
 
 describe("sound settings Claude changes", () => {

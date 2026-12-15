@@ -643,6 +643,19 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
       line: `Removed the effect "${removed}" from place ${change.place + 1} on the track "${change.track}"`,
     };
   },
+  moveEffect: ({ tracks, notes }, change) => {
+    const from = trackNamedOrRefused(tracks, change.track);
+    const onto = trackNamedOrRefused(tracks, change.to);
+    const moved = from.effects[change.place];
+    if (moved === undefined) throw `nothing was changed: the track "${change.track}" has no effect in place ${change.place + 1}.`;
+    const left = tracks.map((t) => (t === from ? { ...t, effects: t.effects.filter((_, at) => at !== change.place) } : t));
+    const toPlace = left.find((t) => t.id === onto.id)!.effects.length;
+    return {
+      tracks: left.map((t) => (t.id === onto.id ? { ...t, effects: [...t.effects, moved] } : t)),
+      notes,
+      line: `Moved the effect "${moved}" from place ${change.place + 1} on the track "${change.track}" to place ${toPlace + 1} on the track "${change.to}"`,
+    };
+  },
   setSoundSettings: ({ tracks, notes }, change) => {
     const tweaked = trackNamedOrRefused(tracks, change.track);
     if (tweaked.plugin !== null) throw `nothing was changed: the track "${change.track}" plays the plugin "${tweaked.plugin}" in place of its built-in sound`;
@@ -881,6 +894,7 @@ const ALWAYS_LEAVES_THE_NOTES_ALONE: Record<EditCommand["type"], boolean> = {
   setTrackPlugin: true,
   addTrackEffect: true,
   removeTrackEffect: true,
+  moveTrackEffect: true,
   setGlideTime: true,
   setTrackPan: true,
   setTrackSend: true,

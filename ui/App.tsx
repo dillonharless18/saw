@@ -43,7 +43,7 @@ import { TempoField } from "./TempoField";
 import { MixView } from "./MixView";
 import { TrackList } from "./TrackList";
 import { pluginPicked, soundPicked, type SoundChoice } from "./soundMenu";
-import { effectAdded, effectRemoved } from "./effectsMenu";
+import { effectAdded, effectMoved, effectRemoved } from "./effectsMenu";
 import type { EffectActions } from "./TrackEffects";
 import { masterSlider } from "./masterSlider";
 import { followed } from "./automation";
@@ -991,6 +991,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         bridge.openEffectWindow(trackId, place).catch((error) => setNotice(messageOf(error)));
       },
       onRemoveEffect: (track, place) => stepOrSay(effectRemoved(track, place), EFFECTS_NOT_CHANGED),
+      onMoveEffect: (from, place, onto) => stepOrSay(effectMoved(from, place, onto), EFFECTS_NOT_CHANGED),
     }),
     [bridge, stepOrSay, rescanPlugins],
   );

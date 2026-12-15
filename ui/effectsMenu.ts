@@ -46,6 +46,11 @@ export const effectAdded = (track: Pick<TrackView, "id">, id: string): HandStep 
   command: { type: "addTrackEffect", trackId: track.id, pluginId: id },
 });
 
+export const effectMoved = (from: Pick<TrackView, "id">, place: number, onto: Pick<TrackView, "id" | "effects">): HandStep => ({
+  type: "command",
+  command: { type: "moveTrackEffect", trackId: from.id, place, toTrackId: onto.id, toPlace: onto.effects.length - (onto.id === from.id ? 1 : 0) },
+});
+
 export const effectRemoved = (track: Pick<TrackView, "id">, place: number): HandStep => ({
   type: "command",
   command: { type: "removeTrackEffect", trackId: track.id, place },

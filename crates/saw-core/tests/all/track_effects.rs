@@ -221,3 +221,64 @@ fn a_sound_set_on_a_track_with_effects_keeps_them() {
 
     assert_eq!(effects_of(&band.session, band.synth), vec![lowpass(), delay()]);
 }
+
+fn moved(track: TrackId, place: usize, to_track: TrackId, to_place: usize) -> Vec<Command> {
+    vec![Command::MoveTrackEffect { track, place, to_track, to_place }]
+}
+
+#[test]
+fn moving_an_effect_to_another_track_takes_it_with_its_state_in_one_undo_step() {
+    let mut band = a_synth_through_the_lowpass_and_the_delay();
+    let (synth, vocals) = (band.synth, band.vocals);
+    band.session.edit(set(synth, 0, effect(LOWPASS, &[7]))).unwrap();
+
+    let touched = band.session.edit(moved(synth, 0, vocals, 0)).unwrap();
+
+    assert_eq!(touched, vec![], "an effect touches no note");
+    assert_eq!(effects_of(&band.session, synth), vec![delay()]);
+    assert_eq!(effects_of(&band.session, vocals), vec![effect(LOWPASS, &[7])]);
+    band.session.undo().unwrap();
+    assert_eq!(effects_of(&band.session, synth), vec![effect(LOWPASS, &[7]), delay()]);
+    assert!(effects_of(&band.session, vocals).is_empty());
+    band.session.redo().unwrap();
+    assert_eq!(effects_of(&band.session, vocals), vec![effect(LOWPASS, &[7])]);
+}
+
+#[test]
+fn moving_an_effect_along_its_own_track_reorders_it() {
+    let mut band = a_synth_through_the_lowpass_and_the_delay();
+    let synth = band.synth;
+
+    band.session.edit(moved(synth, 0, synth, 1)).unwrap();
+
+    assert_eq!(effects_of(&band.session, synth), vec![delay(), lowpass()]);
+    band.session.undo().unwrap();
+    assert_eq!(effects_of(&band.session, synth), vec![lowpass(), delay()]);
+}
+
+#[test]
+fn moving_an_effect_to_where_it_is_makes_no_step_and_a_move_from_or_to_no_such_place_is_refused() {
+    let mut band = a_synth_through_the_lowpass_and_the_delay();
+    let (synth, vocals) = (band.synth, band.vocals);
+
+    band.session.edit(moved(synth, 1, synth, 1)).unwrap();
+
+    assert_eq!(band.session.done_step_ids().len(), 2);
+    assert_eq!(refused_changing_nothing(&mut band.session, moved(synth, 2, vocals, 0)), "\"Synth\" has no effect in place 3");
+    assert_eq!(refused_changing_nothing(&mut band.session, moved(synth, 0, vocals, 1)), "\"Vocals\" has no effect in place 2");
+    assert_eq!(refused_changing_nothing(&mut band.session, moved(synth, 0, NO_TRACK, 0)), "there is no track 999");
+    assert_eq!(effects_of(&band.session, synth), vec![lowpass(), delay()]);
+}
+
+#[test]
+fn an_open_proposal_stays_open_when_an_effect_is_moved() {
+    let mut band = a_synth_through_the_lowpass_and_the_delay();
+    let (synth, vocals) = (band.synth, band.vocals);
+    let open = open_proposal_on(&mut band.session, "Synth", 1);
+    let step = moved(synth, 0, vocals, 0);
+
+    assert!(!band.session.would_set_aside(&HandStep::Edit(step.clone())));
+    band.session.edit(step).unwrap();
+
+    assert_eq!(band.session.proposal(), Some(&open));
+}

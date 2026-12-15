@@ -276,6 +276,7 @@ export type TrackChange =
   | { type: "clearPlugin"; track: string }
   | { type: "addEffect"; track: string; plugin: string }
   | { type: "removeEffect"; track: string; place: number }
+  | { type: "moveEffect"; track: string; place: number; to: string }
   | { type: "setSoundSettings"; track: string; settings: string }
   | { type: "setPluginControls"; track: string; place: number; controls: string };
 
@@ -644,6 +645,7 @@ export type EditCommand =
   | { type: "setTrackPlugin"; trackId: TrackId; pluginId: string | null }
   | { type: "addTrackEffect"; trackId: TrackId; pluginId: string }
   | { type: "removeTrackEffect"; trackId: TrackId; place: number }
+  | { type: "moveTrackEffect"; trackId: TrackId; place: number; toTrackId: TrackId; toPlace: number }
   | { type: "setGlideTime"; trackId: TrackId; ms: number }
   | { type: "setTrackPan"; trackId: TrackId; pan: number }
   | { type: "setTrackSend"; trackId: TrackId; send: number }

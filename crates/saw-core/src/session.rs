@@ -1306,6 +1306,7 @@ pub enum TrackChange<'a> {
     ClearPlugin { track: &'a str, found: &'a PluginsFound },
     AddEffect { track: &'a str, effect: &'a str, found: &'a PluginsFound },
     RemoveEffect { track: &'a str, place: usize, found: &'a PluginsFound },
+    MoveEffect { track: &'a str, place: usize, to: &'a str, found: &'a PluginsFound },
     SetSoundSettings { track: &'a str, said: &'a str },
     SetPluginControls { track: &'a str, place: u32, said: &'a str },
 }
@@ -2247,6 +2248,7 @@ impl Session {
             TrackChange::ClearPlugin { track, found } => self.clearing_plugin(track, found),
             TrackChange::AddEffect { track, effect, found } => self.adding_effect(track, effect, found),
             TrackChange::RemoveEffect { track, place, found } => self.removing_effect(track, place, found),
+            TrackChange::MoveEffect { track, place, to, found } => self.moving_effect(track, place, to, found),
             TrackChange::SetSoundSettings { track, said } => self.setting_sound_settings(track, said),
             TrackChange::SetPluginControls { track, place, said } => {
                 self.plugin_controls_to_set(track, place, said)?;
@@ -2360,12 +2362,37 @@ impl Session {
         })
     }
 
+    fn effect_for_change<'t>(&self, track: &'t Track, name: &str, place: usize, found: &PluginsFound) -> Result<&'t PluginRef, TrackChangeError> {
+        track.effects.get(place).ok_or_else(|| {
+            let effects = track.effects.iter().map(|effect| found.name_of(&effect.id).to_string()).collect();
+            TrackChangeError::NoEffectThere { track: name.to_string(), place, effects }
+        })
+    }
+
+    fn moving_effect(&self, name: &str, place: usize, to: &str, found: &PluginsFound) -> Result<CardedStep, TrackChangeError> {
+        let track = self.track_for_change(name)?;
+        let effect = self.effect_for_change(track, name, place, found)?;
+        let onto = self.track_for_change(to)?;
+        let to_place = onto.effects.len() - usize::from(onto.id == track.id);
+        if onto.id == track.id && to_place == place {
+            return Err(TrackChangeError::AlreadySo);
+        }
+        Ok(CardedStep {
+            command: Command::MoveTrackEffect { track: track.id, place, to_track: onto.id, to_place },
+            lines: vec![format!(
+                "Moved the effect {} from place {} on the track {} to place {} on the track {}",
+                quoted_name(found.name_of(&effect.id)),
+                place + 1,
+                quoted_name(name),
+                to_place + 1,
+                quoted_name(to)
+            )],
+        })
+    }
+
     fn removing_effect(&self, name: &str, place: usize, found: &PluginsFound) -> Result<CardedStep, TrackChangeError> {
         let track = self.track_for_change(name)?;
-        let Some(effect) = track.effects.get(place) else {
-            let effects = track.effects.iter().map(|effect| found.name_of(&effect.id).to_string()).collect();
-            return Err(TrackChangeError::NoEffectThere { track: name.to_string(), place, effects });
-        };
+        let effect = self.effect_for_change(track, name, place, found)?;
         Ok(CardedStep {
             command: Command::RemoveTrackEffect { track: track.id, place },
             lines: vec![format!("Removed the effect {} from place {} on the track {}", quoted_name(found.name_of(&effect.id)), place + 1, quoted_name(name))],

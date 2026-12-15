@@ -25,7 +25,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     onGlide: vi.fn(),
     onOpenPlugin: vi.fn(),
     onOpenSound: vi.fn(),
-    effectActions: { onEffect: vi.fn(), onOpenEffect: vi.fn(), onRemoveEffect: vi.fn() },
+    effectActions: { onEffect: vi.fn(), onOpenEffect: vi.fn(), onRemoveEffect: vi.fn(), onMoveEffect: vi.fn() },
     onDelete: vi.fn(),
     onTrackSetting: vi.fn(async () => {}),
     onOthersShown: vi.fn(),

@@ -489,7 +489,7 @@ describe("what Claude can do to the project", () => {
     const changeTrack = tools.find((tool) => tool.name === "change_track");
     const { properties } = changeTrack?.inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }> };
     expect(tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
-    expect(properties.operation.enum).toEqual(expect.arrayContaining(["add_effect", "remove_effect"]));
+    expect(properties.operation.enum).toEqual(expect.arrayContaining(["add_effect", "remove_effect", "move_effect"]));
     expect(Object.keys(properties)).toHaveLength(10);
     const offered = whatTheApiCounts(tools);
     expect(offered.optional).toEqual([]);
@@ -500,6 +500,7 @@ describe("what Claude can do to the project", () => {
     expect(SYSTEM_PROMPT).toContain("<project_context> also lists the effect plugins SAW has found, each by name and maker with its id");
     expect(SYSTEM_PROMPT).toContain("remove_effect takes one off by its place in that list, amount 1 for the first");
     expect(SYSTEM_PROMPT).toContain("Add or remove an effect only when the user asks for it");
+    expect(SYSTEM_PROMPT).toContain("move_effect moves the effect in place amount on track onto the track in name, last among its effects");
   });
 
   it("is told to put a plugin on a track only when asked, by the id <project_context> lists, one call a track, and to say so when none matches", () => {

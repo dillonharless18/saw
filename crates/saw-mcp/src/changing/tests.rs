@@ -51,7 +51,7 @@ fn an_app_moves_a_track_up_the_list_with_change_track() {
 #[test]
 fn an_app_is_refused_a_plugin_or_an_effect_on_a_track_and_nothing_changes() {
     let mut s = session();
-    let refused = "INVALID_INPUT: change_track's set_plugin, clear_plugin, add_effect and remove_effect are not offered to outside apps: the user picks a track's plugins in SAW.";
+    let refused = "INVALID_INPUT: change_track's set_plugin, clear_plugin, add_effect, remove_effect and move_effect are not offered to outside apps: the user picks a track's plugins in SAW.";
 
     let set = called(&mut s, "change_track", json!({ "operation": "set_plugin", "track": "Synth", "plugin": "au:aumu:Smpl:ACME" }));
     let cleared = called(&mut s, "change_track", json!({ "operation": "clear_plugin", "track": "Synth" }));

@@ -8,7 +8,7 @@ const ONSET_WINDOW_SECONDS: f32 = 0.005;
 const RECENT_FROM_SECONDS: f32 = 0.026;
 const RECENT_UNTIL_SECONDS: f32 = 0.006;
 const SHORTEST_GAP_SECONDS: f32 = 0.03;
-const QUIETEST_DBFS: f32 = -60.0;
+const QUIETEST_DBFS: f32 = -50.0;
 const SHORT_HIT_ALLOWANCE_DB: f32 = 3.0;
 const QUIET_DB_BELOW_LOUDEST: f32 = 30.0;
 const QUIET_DB_ABOVE_THE_FLOOR: f32 = 10.0;
@@ -68,7 +68,7 @@ impl Envelope {
         let energy = running_energy(samples);
         let high_energy = running_energy(&high_passed(samples, ONSET_BAND_ABOVE_HZ, rate));
         let hiss_energy = running_energy(&high_passed(samples, HISS_BAND_ABOVE_HZ, rate));
-        let boom_energy = running_energy(&low_passed(&low_passed(samples, BOOM_BAND_BELOW_HZ, rate), BOOM_BAND_BELOW_HZ, rate));
+        let boom_energy = running_energy(&steeply_low_passed(samples, BOOM_BAND_BELOW_HZ, rate));
         let window = samples_in(WINDOW_SECONDS, rate).max(hop);
         let onset_window = samples_in(ONSET_WINDOW_SECONDS, rate).max(hop);
         let boom_window = samples_in(BOOM_ONSET_WINDOW_SECONDS, rate).max(hop);
@@ -128,11 +128,11 @@ impl Envelope {
     }
 
     fn reaches(&self, frames: Range<usize>, quiet: f32) -> bool {
-        frames.clone().any(|n| self.levels[n] >= quiet - SHORT_HIT_ALLOWANCE_DB)
+        frames.into_iter().any(|n| self.levels[n] >= quiet - SHORT_HIT_ALLOWANCE_DB)
     }
 
     fn loudest_frame(&self, frames: Range<usize>) -> usize {
-        frames.max_by(|&a, &b| self.levels[a].total_cmp(&self.levels[b])).unwrap_or(0)
+        loudest_in(&self.levels, frames)
     }
 
     fn sample_at(&self, frame: usize) -> usize {
@@ -160,18 +160,17 @@ impl Envelope {
     }
 
     fn decay(&self, frames: Range<usize>) -> f32 {
-        let levels = &self.ringing;
-        let peak = frames.clone().max_by(|&a, &b| levels[a].total_cmp(&levels[b])).unwrap_or(frames.start);
-        let floor = levels[peak] - DECAY_DB;
+        let peak = loudest_in(&self.ringing, frames.clone());
+        let floor = self.ringing[peak] - DECAY_DB;
         let decayed = (peak..frames.end)
-            .find(|&n| levels[n] <= floor)
-            .map_or_else(|| self.decayed_past(levels, frames.end, peak), |n| n as f32);
+            .find(|&n| self.ringing[n] <= floor)
+            .map_or_else(|| self.decayed_past(frames.end, peak), |n| n as f32);
         ((decayed - frames.start as f32) * self.hop as f32 / self.rate as f32).min(LONGEST_DECAY_SECONDS)
     }
 
-    fn decayed_past(&self, levels: &[f32], end: usize, peak: usize) -> f32 {
-        let last = (peak..end).min_by(|&a, &b| levels[a].total_cmp(&levels[b])).unwrap_or(peak);
-        let fallen = levels[peak] - levels[last];
+    fn decayed_past(&self, end: usize, peak: usize) -> f32 {
+        let last = (peak..end).min_by(|&a, &b| self.ringing[a].total_cmp(&self.ringing[b])).unwrap_or(peak);
+        let fallen = self.ringing[peak] - self.ringing[last];
         let longest = peak as f32 + self.frames_in(LONGEST_DECAY_SECONDS) as f32;
         if fallen <= 0.0 { longest } else { (peak as f32 + (last - peak) as f32 * DECAY_DB / fallen).min(longest) }
     }
@@ -213,6 +212,15 @@ fn low_passed(samples: &[f32], below_hz: f32, rate: u32) -> Vec<f32> {
             Some(*low)
         })
         .collect()
+}
+
+fn loudest_in(levels: &[f32], frames: Range<usize>) -> usize {
+    let first = frames.start;
+    frames.max_by(|&a, &b| levels[a].total_cmp(&levels[b])).unwrap_or(first)
+}
+
+fn steeply_low_passed(samples: &[f32], below_hz: f32, rate: u32) -> Vec<f32> {
+    low_passed(&low_passed(samples, below_hz, rate), below_hz, rate)
 }
 
 fn high_passed(samples: &[f32], above_hz: f32, rate: u32) -> Vec<f32> {
@@ -752,7 +760,10 @@ mod tests {
                 let hiss = high_passed(noise(0.5 * length, seed, rate), 6_000.0 * pitch, rate);
                 let (rise, fall) = (samples_in(0.003, rate) as f32, samples_in(0.04, rate) as f32);
                 let count = hiss.len() as f32;
-                (0..).zip(hiss).map(|(n, s)| 0.4 * s * (n as f32 / rise).min(1.0) * ((count - n as f32) / fall).min(1.0)).collect()
+                (0..)
+                    .zip(hiss)
+                    .map(|(n, s)| 0.4 * s * (n as f32 / rise).min(1.0) * ((count - n as f32) / fall).min(1.0))
+                    .collect()
             }
             Said::K => {
                 let body = high_passed(low_passed(noise(0.06, seed, rate), 3_000.0 * pitch, rate), 1_000.0 * pitch, rate);
@@ -793,7 +804,8 @@ mod tests {
         let sounds: Vec<(Vec<f32>, f32)> = (0..)
             .zip(LINE)
             .map(|(n, word)| {
-                let voiced = Voiced { loudness: between(0.5, 1.5), length: between(0.7, 1.4), pitch: between(0.88, 1.12) };
+                let voiced =
+                    Voiced { loudness: between(0.5, 1.5), length: between(0.7, 1.4), pitch: between(0.88, 1.12) };
                 let held = sixteenths_held(n as usize, word) * SIXTEENTH_SECONDS
                     + between(-OFF_THE_GRID_SECONDS, OFF_THE_GRID_SECONDS);
                 (said(word, voiced, seed.wrapping_add(n * 7_919), rate), held)
@@ -835,7 +847,10 @@ mod tests {
 
     fn two_said(first: (Said, Voiced), second: (Said, Voiced), rate: u32) -> (Vec<f32>, Vec<usize>) {
         let (samples, starts) = in_turn(
-            &[(said(first.0, first.1, 1, rate), SIXTEENTH_SECONDS), (said(second.0, second.1, 2, rate), SIXTEENTH_SECONDS * 2.0)],
+            &[
+                (said(first.0, first.1, 1, rate), SIXTEENTH_SECONDS),
+                (said(second.0, second.1, 2, rate), SIXTEENTH_SECONDS * 2.0),
+            ],
             rate,
         );
         (in_a_room(samples, 3), starts)
@@ -867,7 +882,8 @@ mod tests {
     fn a_boom_cut_short_by_the_next_hit_decays_about_as_long_as_one_left_to_ring() {
         for rate in RATES {
             let rung = in_turn(&[(said(Said::Boom, PLAIN, 1, rate), 0.5)], rate).0;
-            let cut = in_turn(&[(said(Said::Boom, PLAIN, 1, rate), SIXTEENTH_SECONDS), (said(Said::Ts, PLAIN, 2, rate), 0.3)], rate).0;
+            let boom_then_ts = [(said(Said::Boom, PLAIN, 1, rate), SIXTEENTH_SECONDS), (said(Said::Ts, PLAIN, 2, rate), 0.3)];
+            let cut = in_turn(&boom_then_ts, rate).0;
 
             let (rung, cut) = (hits(&rung, rate)[0].sound.decay, hits(&cut, rate)[0].sound.decay);
 
@@ -896,8 +912,10 @@ mod tests {
             (0..tick).for_each(|n| samples[tick_at + n] = if n % 2 == 0 { height } else { -height });
 
             let envelope = Envelope::of(&samples, rate);
-            let heard_at = envelope.onsets(envelope.quiet_level()).iter().map(|&frame| envelope.sample_at(frame)).collect::<Vec<_>>();
-            assert!(heard_at.iter().any(|&at| at.abs_diff(tick_at) <= samples_in(0.01, rate)), "at {rate}: onsets {heard_at:?}");
+            let heard_at: Vec<usize> =
+                envelope.onsets(envelope.quiet_level()).iter().map(|&frame| envelope.sample_at(frame)).collect();
+            let near_the_tick = |at: &usize| at.abs_diff(tick_at) <= samples_in(0.01, rate);
+            assert!(heard_at.iter().any(near_the_tick), "at {rate}: onsets {heard_at:?}");
             assert_found_once_each(&hits(&samples, rate), &starts, rate);
         }
     }

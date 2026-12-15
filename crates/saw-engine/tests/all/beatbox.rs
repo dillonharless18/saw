@@ -131,6 +131,13 @@ fn the_recorded_beatbox_grouped_gives_the_patterns_sounds_on_the_right_pads() {
 
 const THE_USERS_SAW_FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/users-taught-sounds-2026-12-15");
 const THE_EMPTY_ONE: TaughtSoundId = TaughtSoundId(19);
+const EMPTY_ONE_AS_KEPT: HitSound = HitSound {
+    brightness: 218.85683,
+    low_share: 0.7982241,
+    high_share: 0.00010220258,
+    noisiness: 0.0005564465,
+    decay: 0.004,
+};
 const SECONDS_BETWEEN: f32 = 0.1;
 const ROOM_DBFS: f32 = -55.0;
 const MIC_RATE: u32 = 48_000;
@@ -196,6 +203,29 @@ fn the_empty_kept_clip_is_a_4_ms_tick_and_no_hit() {
     let found = hits(&[silence.clone(), empty.samples, silence].concat(), MIC_RATE);
 
     assert_eq!(found, Vec::new());
+}
+
+#[test]
+fn the_users_sounds_kept_the_old_way_are_described_again_from_their_clips_and_the_empty_one_as_kept() {
+    let silence = vec![0.0; MIC_RATE as usize / 5];
+    for (sound, clip) in the_users_kept_clips() {
+        let heard: Vec<HitSound> =
+            hits(&[silence.clone(), clip.samples, silence.clone()].concat(), MIC_RATE).iter().map(|hit| hit.sound).collect();
+        let kept_as_it_was = vec![EMPTY_ONE_AS_KEPT];
+
+        let expected = if sound.id == THE_EMPTY_ONE { &kept_as_it_was } else { &heard };
+        assert_eq!(&sound.examples, expected, "sound {}", sound.id.0);
+    }
+}
+
+#[test]
+fn each_kept_clip_alone_in_silence_is_one_hit_and_the_empty_one_none() {
+    let silence = vec![0.0; MIC_RATE as usize / 5];
+    for (sound, clip) in the_users_kept_clips() {
+        let found = hits(&[silence.clone(), clip.samples, silence.clone()].concat(), MIC_RATE);
+
+        assert_eq!(found.len(), usize::from(sound.id != THE_EMPTY_ONE), "sound {}: {found:?}", sound.id.0);
+    }
 }
 
 #[test]

@@ -107,7 +107,7 @@ fn an_unreadable_or_newer_file_is_refused_in_words_and_left_untouched() {
     let (taught, _, _) = kick_and_snare_taught(&saw_folder);
     let file = the_file_in(&saw_folder);
     let whole = fs::read_to_string(&file).unwrap();
-    let newer = whole.replace("\"version\": 1", "\"version\": 7");
+    let newer = whole.replace("\"version\": 2", "\"version\": 7");
     let cut_short = whole[..whole.len() / 3].to_string();
 
     for (unreadable, said) in [(newer, "newer version of SAW"), (cut_short, "damaged"), ("\u{0}\u{1}".to_string(), "")] {

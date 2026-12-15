@@ -3,14 +3,16 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use saw_core::storage::{self, StorageError};
-use saw_core::{TaughtSoundId, TaughtSounds};
+use saw_core::{HitSound, TaughtSoundId, TaughtSounds};
 
+use crate::beatbox::hits;
 use crate::wav::{MonoSound, is_a_rate_read, mono_float_wav_file, mono_wav};
 
 pub const TAUGHT_SOUNDS_FOLDER: &str = "taught-sounds";
 pub const CLIPS_FOLDER: &str = "clips";
 const CLIP_ENDING: &str = ".wav";
 const UNFINISHED_ENDING: &str = ".saving";
+const SILENCE_AROUND_A_CLIP_SECONDS: f32 = 0.2;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct KeptSounds {
@@ -31,10 +33,25 @@ fn not_read_words(why: &StorageError) -> String {
 }
 
 pub fn taught_sounds_in(saw_folder: &Path) -> KeptSounds {
-    match storage::taught_sounds_file_in(&store_in(saw_folder)) {
-        Ok(taught) => KeptSounds { taught, refused: None },
+    match storage::taught_sounds_read_in(&store_in(saw_folder)) {
+        Ok(read) if read.described_the_old_way => {
+            KeptSounds { taught: described_from_clips(&read.taught, |id| clips_of(saw_folder, id)), refused: None }
+        }
+        Ok(read) => KeptSounds { taught: read.taught, refused: None },
         Err(why) => KeptSounds { taught: TaughtSounds::default(), refused: Some(not_read_words(&why)) },
     }
+}
+
+fn described_from_clips(taught: &TaughtSounds, clips_of: impl Fn(TaughtSoundId) -> Vec<MonoSound>) -> TaughtSounds {
+    taught.sounds().iter().fold(taught.clone(), |described, sound| {
+        let examples: Vec<HitSound> = clips_of(sound.id).iter().filter_map(described_alone).collect();
+        described.described_again(sound.id, examples).unwrap_or(described)
+    })
+}
+
+fn described_alone(clip: &MonoSound) -> Option<HitSound> {
+    let silence = vec![0.0; (SILENCE_AROUND_A_CLIP_SECONDS * clip.rate as f32) as usize];
+    hits(&[silence.as_slice(), &clip.samples, &silence].concat(), clip.rate).first().map(|hit| hit.sound)
 }
 
 pub fn keep_taught_sounds(saw_folder: &Path, taught: &TaughtSounds, added: &[(TaughtSoundId, MonoSound)]) -> Result<(), String> {

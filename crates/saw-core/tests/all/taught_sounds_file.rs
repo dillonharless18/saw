@@ -1,6 +1,9 @@
 use std::path::PathBuf;
 
-use saw_core::storage::{StorageError, TAUGHT_SOUNDS_FILE, taught_sounds_file_in, taught_sounds_from_text, taught_sounds_text, write_taught_sounds_file};
+use saw_core::storage::{
+    StorageError, TAUGHT_SOUNDS_FILE, TaughtSoundsRead, taught_sounds_file_in, taught_sounds_from_text, taught_sounds_read_from_text, taught_sounds_text,
+    write_taught_sounds_file,
+};
 use saw_core::{HitSound, Pad, TaughtSound, TaughtSoundId, TaughtSounds};
 
 fn hit(brightness: f32, decay: f32) -> HitSound {
@@ -26,6 +29,15 @@ fn taught_sounds_written_as_text_read_back_the_same() {
 }
 
 #[test]
+fn a_version_1_file_was_described_the_old_way_and_one_written_now_was_not() {
+    let now = taught_sounds_text(&a_few_taught());
+    let first = now.replace("\"version\": 2", "\"version\": 1");
+
+    assert_eq!(taught_sounds_read_from_text(&now), Ok(TaughtSoundsRead { taught: a_few_taught(), described_the_old_way: false }));
+    assert_eq!(taught_sounds_read_from_text(&first), Ok(TaughtSoundsRead { taught: a_few_taught(), described_the_old_way: true }));
+}
+
+#[test]
 fn nothing_taught_reads_back_as_nothing_taught() {
     assert_eq!(taught_sounds_from_text(&taught_sounds_text(&TaughtSounds::default())).unwrap(), TaughtSounds::default());
 }
@@ -37,11 +49,11 @@ fn the_text_names_each_pad_in_words() {
 
 #[test]
 fn a_file_from_a_newer_saw_is_refused_in_words() {
-    let newer = taught_sounds_text(&a_few_taught()).replace("\"version\": 1", "\"version\": 2");
+    let newer = taught_sounds_text(&a_few_taught()).replace("\"version\": 2", "\"version\": 3");
 
     let refused = taught_sounds_from_text(&newer).unwrap_err();
 
-    assert_eq!(refused, StorageError::NewerVersion { found: 2, supported: 1 });
+    assert_eq!(refused, StorageError::NewerVersion { found: 3, supported: 2 });
     assert!(refused.to_string().contains("newer version of SAW"));
 }
 

@@ -165,6 +165,13 @@ impl TaughtSounds {
         self.changed(id, |sound| TaughtSound { examples: [sound.examples.clone(), more.clone()].concat(), ..sound })
     }
 
+    pub fn described_again(&self, id: TaughtSoundId, examples: Vec<HitSound>) -> Option<TaughtSounds> {
+        if examples.is_empty() {
+            return None;
+        }
+        self.changed(id, |sound| TaughtSound { examples: examples.clone(), ..sound })
+    }
+
     pub fn put_on(&self, id: TaughtSoundId, pad: Pad) -> Option<TaughtSounds> {
         self.changed(id, |sound| TaughtSound { pad, ..sound })
     }

@@ -198,4 +198,20 @@ fn a_sound_unknown_or_with_nothing_heard_is_refused() {
     assert!(gone.sharpened(ts, phrase(&[Ts])).is_none());
     assert!(gone.put_on(ts, Pad::Clap).is_none());
     assert!(gone.without(ts).is_none());
+    assert!(gone.described_again(ts, phrase(&[Ts])).is_none());
+    assert!(taught.described_again(ts, Vec::new()).is_none());
+}
+
+#[test]
+fn a_sound_described_again_keeps_its_id_and_pad_with_only_its_new_examples() {
+    use Kind::*;
+    let (taught, ts) = TaughtSounds::default().taught(Pad::ClosedHat, phrase(&[Ts, Ts])).unwrap();
+    let (taught, boom) = taught.taught(Pad::Kick, phrase(&[Boom])).unwrap();
+
+    let described = taught.described_again(ts, phrase(&[Tsss])).unwrap();
+
+    let sound = described.sounds().iter().find(|sound| sound.id == ts).unwrap();
+    assert_eq!((sound.pad, sound.examples.clone()), (Pad::ClosedHat, phrase(&[Tsss])));
+    assert_eq!(described.sounds().iter().find(|sound| sound.id == boom), taught.sounds().iter().find(|sound| sound.id == boom));
+    assert_eq!(described.next_id(), taught.next_id());
 }

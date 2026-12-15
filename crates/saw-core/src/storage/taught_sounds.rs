@@ -7,12 +7,14 @@ use crate::{HitSound, PADS, Pad, TaughtSound, TaughtSoundId, TaughtSounds};
 
 pub const TAUGHT_SOUNDS_FILE: &str = "taught-sounds.json";
 
+const FIRST_VERSION_DESCRIBED_AS_NOW: u64 = 2;
+
 const NOT_AS_KEPT: &str = "a sound has no examples or a number that is not a number, or an id repeats or was never given out";
 
 const TAUGHT_SOUNDS_KIND: FileKind = FileKind {
     called: "taught sounds file",
     format: "saw-taught-sounds",
-    newest_version: 1,
+    newest_version: 2,
     older_versions_pad_maps: &[],
     largest_bytes: 16 * MIB,
     refusal_when_not_this_format: || damaged("the taught sounds file is not one SAW wrote"),
@@ -89,18 +91,33 @@ pub fn taught_sounds_text(taught: &TaughtSounds) -> String {
     file_text(&file, &TAUGHT_SOUNDS_KIND)
 }
 
-pub fn taught_sounds_from_text(text: &str) -> Result<TaughtSounds, StorageError> {
+#[derive(Debug, Clone, PartialEq)]
+pub struct TaughtSoundsRead {
+    pub taught: TaughtSounds,
+    pub described_the_old_way: bool,
+}
+
+pub fn taught_sounds_read_from_text(text: &str) -> Result<TaughtSoundsRead, StorageError> {
     let file: TaughtSoundsFile = parse_file(text, &TAUGHT_SOUNDS_KIND)?;
+    let described_the_old_way = file.version < FIRST_VERSION_DESCRIBED_AS_NOW;
     let sounds = file.sounds.into_iter().map(sound_read).collect::<Result<Vec<_>, _>>()?;
-    TaughtSounds::rebuilt(sounds, file.next_id)
-        .ok_or_else(|| damaged(NOT_AS_KEPT))
+    let taught = TaughtSounds::rebuilt(sounds, file.next_id).ok_or_else(|| damaged(NOT_AS_KEPT))?;
+    Ok(TaughtSoundsRead { taught, described_the_old_way })
+}
+
+pub fn taught_sounds_from_text(text: &str) -> Result<TaughtSounds, StorageError> {
+    taught_sounds_read_from_text(text).map(|read| read.taught)
+}
+
+pub fn taught_sounds_read_in(folder: &Path) -> Result<TaughtSoundsRead, StorageError> {
+    match read_if_there(folder, TAUGHT_SOUNDS_FILE, &TAUGHT_SOUNDS_KIND)? {
+        None => Ok(TaughtSoundsRead { taught: TaughtSounds::default(), described_the_old_way: false }),
+        Some(bytes) => taught_sounds_read_from_text(&as_text(bytes, &TAUGHT_SOUNDS_KIND)?),
+    }
 }
 
 pub fn taught_sounds_file_in(folder: &Path) -> Result<TaughtSounds, StorageError> {
-    match read_if_there(folder, TAUGHT_SOUNDS_FILE, &TAUGHT_SOUNDS_KIND)? {
-        None => Ok(TaughtSounds::default()),
-        Some(bytes) => taught_sounds_from_text(&as_text(bytes, &TAUGHT_SOUNDS_KIND)?),
-    }
+    taught_sounds_read_in(folder).map(|read| read.taught)
 }
 
 pub fn write_taught_sounds_file(folder: &Path, taught: &TaughtSounds) -> Result<(), StorageError> {

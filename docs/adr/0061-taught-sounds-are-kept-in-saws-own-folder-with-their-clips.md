@@ -13,7 +13,7 @@ ids never repeat (beatbox 02).
 - Taught sounds live in SAW's own folder, the app config folder that holds
   `settings.json` (`files::config_folder`; on macOS the same folder as the app
   data folder), under `taught-sounds/`. Nothing about them is in a project.
-- `taught-sounds/taught-sounds.json`, format `saw-taught-sounds`, version 1,
+- `taught-sounds/taught-sounds.json`, format `saw-taught-sounds`, version 1 (2 since ADR 62),
   holds the next id and each sound's id, pad (by its name, `"closed hat"`)
   and examples. It is one of `storage`'s file kinds, so it is read with the
   same header, version and size checks, written beside its place and moved

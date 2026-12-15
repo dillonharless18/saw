@@ -29,7 +29,7 @@ pub fn hummed_pass(sung: &[PlacedSungNote], sample_rate: u32, project: &Project,
     let key = project.key().filter(|_| key_snap);
     let rounded = timed.iter().map(|note| nearest_note(note.pitch - tuning, key)).collect();
     let pitches = moved_into(rounded, sound.home_range());
-    let velocities = velocities(&timed);
+    let velocities = velocities_from(&timed.iter().map(|note| note.loudness).collect::<Vec<f64>>());
     timed
         .iter()
         .zip(pitches)
@@ -118,8 +118,8 @@ fn octave_moves_within_midi(pitches: &[u8]) -> RangeInclusive<i32> {
     -(lowest / octave)..=(MIDI_MAX as i32 - highest) / octave
 }
 
-fn velocities(notes: &[Timed]) -> Vec<u8> {
-    let levels: Vec<f64> = notes.iter().map(|note| decibels(note.loudness)).collect();
+pub(crate) fn velocities_from(loudness: &[f64]) -> Vec<u8> {
+    let levels: Vec<f64> = loudness.iter().map(|&loudness| decibels(loudness)).collect();
     let quietest = levels.iter().copied().fold(f64::INFINITY, f64::min);
     let loudest = levels.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let spread = (LOUDEST_VELOCITY - SOFTEST_VELOCITY) as f64;

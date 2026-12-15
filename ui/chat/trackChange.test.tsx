@@ -523,6 +523,22 @@ describe("a track Claude mutes", () => {
     expect(screen.queryByRole("group", { name: "Project changed" })).toBeNull();
   });
 
+  it("stays as an app's later unmute left it, when Claude's earlier mute is answered after the app's work shows", async () => {
+    const bridge = createFakeBridge(project);
+    const mixedByClaude = bridge.mixTrack;
+    bridge.mixTrack = async (change) => {
+      const made = await mixedByClaude(change);
+      const unmuted = made.project.tracks.map((track) => ({ ...track, muted: false }));
+      bridge.emitOutsideWork({ app: "Cursor", proposal: null, broughtBackFrom: null, settings: [], mixed: [], project: { ...made.project, tracks: unmuted, edition: 2 } });
+      return { ...made, project: { ...made.project, edition: 1 } };
+    };
+    const { user } = await renderApp(mutes, bridge);
+
+    await askClaude(user, "mute the synth", "I muted the synth.");
+
+    expect(mute().getAttribute("aria-pressed")).toBe("false");
+  });
+
   it("has a card with Undo while its mix changes are undo steps, and the card's Undo unmutes it", async () => {
     const bridge = createFakeBridge(project);
     bridge.mixChangesUndoable = true;

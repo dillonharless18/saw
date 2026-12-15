@@ -28,6 +28,11 @@ pub(crate) fn page_json(value: impl Serialize) -> serde_json::Value {
     serde_json::to_value(value).expect("the page's words")
 }
 
+pub(crate) fn whatever_its_edition(mut project: serde_json::Value) -> serde_json::Value {
+    project.as_object_mut().expect("a project's words").remove("edition");
+    project
+}
+
 pub(crate) fn demo_session() -> Session {
     Session::new(Project::demo())
 }

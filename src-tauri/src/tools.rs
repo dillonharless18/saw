@@ -2410,7 +2410,7 @@ mod tests {
         use serde_json::json;
 
         use super::*;
-        use crate::testing::{app_state_on_an_engine, settings_asked as settings};
+        use crate::testing::{app_state_on_an_engine, settings_asked as settings, whatever_its_edition};
         use saw_core::tool_input::WAIT_WHILE_RECORDING;
 
         const RATE: u32 = 48_000;
@@ -2427,7 +2427,7 @@ mod tests {
         }
 
         fn project_now(state: &AppState) -> serde_json::Value {
-            page_json(ProjectView::of(&lock(&state.session, "session").unwrap()))
+            whatever_its_edition(page_json(ProjectView::of(&lock(&state.session, "session").unwrap())))
         }
 
         fn asked<T: DeserializeOwned>(json: serde_json::Value) -> T {

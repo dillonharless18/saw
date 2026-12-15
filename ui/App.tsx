@@ -126,6 +126,7 @@ import { SongMap } from "./SongMap";
 import { notesForWords as notesForWordsOf } from "./model/toolRequests";
 import { START_TICK, viewBringing, viewFromBarLineBefore, type View } from "./pianoRoll/view";
 import type { Shown } from "./pianoRoll/frameState";
+import { newerOf } from "./newestProject";
 import {
   type AddNote,
   type AudioPicked,
@@ -405,7 +406,8 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
   useEffect(() => {
     if (takeUnderway) takeAskedFor.current = false;
   }, [takeUnderway]);
-  const [whole, setWhole] = useState<ProjectView | null>(null);
+  const [whole, setWholeAsSent] = useState<ProjectView | null>(null);
+  const setWhole = useCallback((sent: ProjectView) => setWholeAsSent((shown) => newerOf(shown, sent)), []);
   const [wantedTrack, setWantedTrack] = useState<number | null>(null);
   const shown = useMemo(() => (whole ? showTrack(whole, wantedTrack) : null), [whole, wantedTrack]);
   const { project, trackId: shownTrack, pads, onDrumTrack, proposal } = onScreenOf(shown);

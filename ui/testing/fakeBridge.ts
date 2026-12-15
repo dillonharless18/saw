@@ -290,6 +290,7 @@ export function fakeNotesNamedByPitch(whole: ProjectView, trackId: number, lines
 }
 
 export const emptyProject: ProjectView = {
+  edition: 0,
   tempoBpm: 120,
   timeSignature: { numerator: 4, denominator: 4 },
   ticksPerBeat: 960,

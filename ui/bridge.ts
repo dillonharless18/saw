@@ -96,6 +96,7 @@ export type LayoutChosen = { type: "apply"; name: string } | { type: "saveAs" };
 export type Arrangement = "write" | "mix";
 
 export interface ProjectView {
+  edition: number;
   tempoBpm: number;
   timeSignature: TimeSignature;
   ticksPerBeat: number;

@@ -46,7 +46,7 @@ mod a_mix_from_an_outside_app {
     use serde_json::{Value, json};
     use tauri::async_runtime::block_on;
 
-    use crate::testing::page_json;
+    use crate::testing::{page_json, whatever_its_edition};
     use crate::tools::mix_asked;
     use crate::{ProjectView, play_session};
 
@@ -143,6 +143,10 @@ mod a_mix_from_an_outside_app {
         project["tracks"][0]["muted"].as_bool().unwrap()
     }
 
+    fn edition(project: &Value) -> u64 {
+        project["edition"].as_u64().unwrap()
+    }
+
     #[test]
     fn is_heard_and_shown_as_the_same_mute_from_saws_assistant_is() {
         let (mut by_the_assistant, mut by_an_app) = (Playing::the_demo(), Playing::the_demo());
@@ -153,7 +157,7 @@ mod a_mix_from_an_outside_app {
 
         assert_eq!(heard_before, (true, true));
         assert_eq!((by_the_assistant.heard(), by_an_app.heard()), (false, false));
-        assert_eq!(by_an_app.last_shown_by_the_app().1, shown_by_the_assistant);
+        assert_eq!(whatever_its_edition(by_an_app.last_shown_by_the_app().1), whatever_its_edition(shown_by_the_assistant.clone()));
         assert!(muted(&shown_by_the_assistant));
     }
 
@@ -189,5 +193,27 @@ mod a_mix_from_an_outside_app {
         let (app, _) = playing.last_shown_by_the_app();
         assert!(playing.heard());
         assert_eq!((app.as_str(), muted(&shown_by_the_assistant)), (APP, false));
+    }
+
+    #[test]
+    fn after_the_assistants_reaches_the_window_as_a_later_edition_than_the_assistants_reply() {
+        let playing = Playing::the_demo();
+
+        let shown_by_the_assistant = playing.mixed_by_the_assistant(true);
+        playing.mixed_by_an_app(false);
+
+        let (_, shown_by_the_app) = playing.last_shown_by_the_app();
+        assert!(edition(&shown_by_the_app) > edition(&shown_by_the_assistant));
+    }
+
+    #[test]
+    fn followed_by_the_assistants_leaves_the_assistants_reply_a_later_edition_than_the_apps() {
+        let playing = Playing::the_demo();
+
+        playing.mixed_by_an_app(true);
+        let shown_by_the_assistant = playing.mixed_by_the_assistant(false);
+
+        let (_, shown_by_the_app) = playing.last_shown_by_the_app();
+        assert!(edition(&shown_by_the_assistant) > edition(&shown_by_the_app));
     }
 }

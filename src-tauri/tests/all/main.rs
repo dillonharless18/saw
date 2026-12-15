@@ -20,6 +20,8 @@ mod helper_effects;
 #[cfg(target_os = "macos")]
 mod helper_is_a_mac_app;
 #[cfg(target_os = "macos")]
+mod helper_keeps_time;
+#[cfg(target_os = "macos")]
 mod helper_plays;
 #[cfg(target_os = "macos")]
 mod helper_prints;

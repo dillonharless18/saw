@@ -11,6 +11,7 @@ use super::region::{MOST_FRAMES, Region};
 use crate::app::launched_as_an_app;
 use crate::host::{Format, Host, Renderer, Reply};
 use crate::plugin::{Frame, Refused, Setup};
+use crate::real_time::{this_thread_kept_to, time_constraint_of};
 use crate::keys::Pressed;
 use crate::wire::{edited_line, pressed_line, relisted_line, reply_line, request_from_line};
 
@@ -92,8 +93,17 @@ fn answer_every_question(mut answerer: Answerer, renderer: &Renderer) {
     while answerer.answer_the_next(|question, audio| answered(renderer, question, audio)).is_ok() {}
 }
 
-fn answering_in_the_background(answerer: Answerer, renderer: Renderer) {
-    thread::spawn(move || answer_every_question(answerer, &renderer));
+fn kept_to_real_time(setup: Setup) {
+    if let Err(refused) = this_thread_kept_to(time_constraint_of(setup)) {
+        eprintln!("the plugin renders at normal priority, so a busy Mac may play it late: {refused}");
+    }
+}
+
+fn answering_in_the_background(answerer: Answerer, renderer: Renderer, setup: Setup) {
+    thread::spawn(move || {
+        kept_to_real_time(setup);
+        answer_every_question(answerer, &renderer);
+    });
 }
 
 fn said_ready(out: &mut impl Write) -> io::Result<()> {
@@ -127,7 +137,7 @@ pub fn serve(formats: impl IntoIterator<Item = Format>, args: &[String]) -> io::
     let formats: Vec<Format> = formats.into_iter().collect();
     let answerer = Answerer::new(Region::open(name)?);
     let mut host = Host::new(formats.iter().copied(), setup);
-    answering_in_the_background(answerer, host.renderer());
+    answering_in_the_background(answerer, host.renderer(), setup);
     said_ready(&mut replies)?;
     let lines = lines_read_aside();
     loop {

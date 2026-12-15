@@ -33,6 +33,7 @@ const TYPIST: &str = "typist";
 const PROGRAMS: &str = "programs";
 const HEAVY: &str = "heavy";
 const CONTROLS: &str = "controls";
+const KEEPS_TIME: &str = "keeps-time";
 const LEVEL_CONTROL: u32 = 0;
 const UNNAMED_CONTROL: u32 = 1;
 const METER_CONTROL: u32 = 2;
@@ -81,6 +82,7 @@ fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
         TYPIST => Ok(Box::new(Typist { tone: Tone::new(setup) })),
         SOUNDS | PROGRAMS | CONTROLS => probed(name, setup).map(|plugin| -> Box<dyn Plugin> { plugin }),
         HEAVY => Ok(Box::new(Heavy::new(setup))),
+        KEEPS_TIME => Ok(Box::new(KeepsTime { tone: Tone::new(setup) })),
         _ => Err(Refused(format!("the fake format has only {}, not {name:?}", quoted_and_joined(&NAMES)))),
     }
 }
@@ -96,7 +98,7 @@ pub fn probed(name: &str, setup: Setup) -> Result<Box<dyn Probed>, Refused> {
 
 const PROBED: [&str; 3] = [SOUNDS, PROGRAMS, CONTROLS];
 
-const NAMES: [&str; 16] = [TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY, SOUNDS, TYPIST, PROGRAMS, HEAVY, CONTROLS];
+const NAMES: [&str; 17] = [TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY, SOUNDS, TYPIST, PROGRAMS, HEAVY, CONTROLS, KEEPS_TIME];
 
 fn quoted_and_joined(names: &[&str]) -> String {
     let quoted: Vec<String> = names.iter().map(|name| format!("{name:?}")).collect();
@@ -507,6 +509,49 @@ impl Plugin for Stuck {
     fn open_window(&mut self, _title: &str) -> Result<(), Refused> {
         thread::sleep(STUCK_WINDOW_TAKES);
         Ok(())
+    }
+}
+
+struct KeepsTime {
+    tone: Tone,
+}
+
+#[cfg(target_os = "macos")]
+fn rendering_in_real_time() -> bool {
+    crate::real_time::this_thread_is_kept_to_time()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn rendering_in_real_time() -> bool {
+    false
+}
+
+impl Plugin for KeepsTime {
+    fn render(&mut self, notes: &[NoteAt], out: &mut [Frame]) {
+        self.tone.render(notes, out);
+        if !rendering_in_real_time() {
+            out.fill(Frame::SILENCE);
+        }
+    }
+
+    fn state(&self) -> Result<Vec<u8>, Refused> {
+        self.tone.state()
+    }
+
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
+        self.tone.set_state(state)
+    }
+
+    fn latency_frames(&self) -> u32 {
+        self.tone.latency_frames()
+    }
+
+    fn tail_frames(&self) -> u32 {
+        self.tone.tail_frames()
+    }
+
+    fn reset(&mut self) {
+        self.tone.reset();
     }
 }
 

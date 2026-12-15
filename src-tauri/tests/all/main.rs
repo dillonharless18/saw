@@ -36,3 +36,4 @@ mod plugin_tracks;
 #[cfg(target_os = "macos")]
 mod the_shipped_helper;
 mod plugin_windows;
+mod sent_project_files;

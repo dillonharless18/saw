@@ -323,7 +323,7 @@ impl Default for TrackHeadsFile {
 }
 
 fn heads_or_all_shown<'de, D: Deserializer<'de>>(kept: D) -> Result<TrackHeadsFile, D::Error> {
-    Ok(TrackHeadsFile::deserialize(serde_json::Value::deserialize(kept)?).unwrap_or_default())
+    crate::lenient_read::read_or_default(kept)
 }
 
 fn all_shown(heads: &TrackHeadsFile) -> bool {

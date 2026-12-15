@@ -2,6 +2,7 @@ use serde::de::Error;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::Project;
+use crate::lenient_read::ReadOrNot;
 use crate::mix::set_reporting_change;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,7 +91,8 @@ pub fn toolbar_items_known_in(kept: &serde_json::Value) -> Vec<ToolbarItem> {
 }
 
 pub fn known_items_only<'de, D: Deserializer<'de>>(kept: D) -> Result<Vec<ToolbarItem>, D::Error> {
-    Ok(toolbar_items_known_in(&serde_json::Value::deserialize(kept)?))
+    let names = ReadOrNot::<Vec<ReadOrNot<String>>>::deserialize(kept)?.read().unwrap_or_default();
+    Ok(in_toolbar_order(names.into_iter().filter_map(ReadOrNot::read).filter_map(|name| ToolbarItem::named(&name)).collect()))
 }
 
 impl Project {

@@ -104,6 +104,7 @@ interface DraftBoxProps {
   placeholder: string;
   draft: string;
   answering: boolean;
+  quoted: ReactNode;
   onDraft(value: string): void;
   onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void;
   onStop(): void;
@@ -135,9 +136,10 @@ function DictateButton({ listening, recording, onDictate }: DictateButtonProps) 
   );
 }
 
-export function DraftBox({ inputRef, placeholder, draft, answering, onDraft, onKeyDown, onStop, dictation }: DraftBoxProps) {
+export function DraftBox({ inputRef, placeholder, draft, answering, quoted, onDraft, onKeyDown, onStop, dictation }: DraftBoxProps) {
   return (
     <div className="chat-form">
+      {quoted}
       <textarea
         ref={inputRef}
         aria-label="Ask Claude"

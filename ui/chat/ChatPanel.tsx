@@ -67,6 +67,9 @@ import { NOTHING_YET, pendingAfter, type Pending } from "./liveReply";
 import { nothing, ProposalCard, type ProposalAnswers } from "./ProposalCard";
 import { SettingsCard } from "./SettingsCard";
 import { CurrentEntry, StillOpen } from "./CurrentEntry";
+import { forModel, hasQuotes, NOTHING_QUOTED, sentParts, shownText, withoutPart, withQuote, type MessagePart } from "./quotes";
+import { QuotedAboveTheBox, ReplyButton } from "./QuoteParts";
+import { quoteInSelection, type Offered } from "./quoteSelection";
 import { useDictation } from "./useDictation";
 import { useLyricsCards } from "./useLyricsCards";
 import { draftKey, draftPlaceholder, keepsEnterOutOfTheBox, type DraftKeyAction } from "./draftKeys";
@@ -168,6 +171,8 @@ export function ChatPanel({
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [draft, setDraft] = useState("");
+  const [quoted, setQuoted] = useState<readonly MessagePart[]>(NOTHING_QUOTED);
+  const [offered, setOffered] = useState<Offered | null>(null);
   const dictation = useDictation({ bridge, draft, setDraft, inputRef });
   const modelHistory = useRef<ModelMessage[]>([]);
   const nextId = useRef(1);
@@ -200,6 +205,7 @@ export function ChatPanel({
     appliedThisAnswer.current = [];
     lyricsThisAnswer.current = [];
     setConfirmingClear(false);
+    setQuoted(NOTHING_QUOTED);
     jumpToNewest();
   }
 
@@ -288,7 +294,7 @@ export function ChatPanel({
 
   const { newBelow, jumpToNewest } = useFollowNewest(listRef, [entries, pending, earlier]);
 
-  function add(from: Entry["from"], text: string, { offersCarryOn = false, steps }: Pick<Said, "offersCarryOn" | "steps"> = {}) {
+  function add(from: Entry["from"], text: string, { offersCarryOn = false, steps, parts }: Pick<Said, "offersCarryOn" | "steps"> & Pick<Entry, "parts"> = {}) {
     const id = nextId.current++;
     const unclaimed = { written: writtenThisAnswer.current, applied: appliedThisAnswer.current, lyrics: lyricsThisAnswer.current };
     const { cards, left } = claimCards(from, unclaimed, carded.current);
@@ -296,7 +302,7 @@ export function ChatPanel({
     appliedThisAnswer.current = left.applied;
     lyricsThisAnswer.current = left.lyrics;
     if (cards.proposal) carded.current.add(cards.proposal.id);
-    setEntries((all) => [...all, { id, from, text, ...cards, offersCarryOn, steps }]);
+    setEntries((all) => [...all, { id, from, text, ...cards, offersCarryOn, steps, parts }]);
   }
 
   function addCarded(text: string, proposal: ProposalLink) {
@@ -336,18 +342,32 @@ export function ChatPanel({
   }
 
   function send() {
-    const question = draft.trim();
-    if (!question || !provider) return;
+    const question = sentParts(quoted, draft);
+    if (question.length === 0 || !provider) return;
     dictation.stop();
     setDraft("");
+    setQuoted(NOTHING_QUOTED);
     startReply(question, provider, false);
   }
 
   function carryOn() {
-    if (provider) startReply(CARRY_ON, provider, true);
+    if (provider) startReply(sentParts(NOTHING_QUOTED, CARRY_ON), provider, true);
   }
 
-  function startReply(question: string, provider: ModelProvider, carriesOn: boolean) {
+  function offerReply() {
+    setOffered(quoteInSelection(document.getSelection(), listRef.current));
+  }
+
+  function replyToOffered() {
+    if (!offered) return;
+    setQuoted(withQuote(quoted, draft, offered.quote));
+    setDraft("");
+    setOffered(null);
+    document.getSelection()?.removeAllRanges();
+    inputRef.current?.focus();
+  }
+
+  function startReply(question: readonly MessagePart[], provider: ModelProvider, carriesOn: boolean) {
     setConfirmingClear(false);
     jumpToNewest();
     const before = inFlight.current;
@@ -365,7 +385,7 @@ export function ChatPanel({
   }
 
   async function answer(
-    question: string,
+    question: readonly MessagePart[],
     provider: ModelProvider,
     signal: AbortSignal,
     stillLatest: () => boolean,
@@ -375,7 +395,7 @@ export function ChatPanel({
     appliedThisAnswer.current = [];
     lyricsThisAnswer.current = [];
     selectedAsked.current = selected;
-    add("user", question);
+    add("user", shownText(question), { parts: hasQuotes(question) ? question : undefined });
     replySoFar.current = NOTHING_YET;
     setPending(NOTHING_YET);
     try {
@@ -383,7 +403,7 @@ export function ChatPanel({
       const told = await bridge.chatContext(selectedAsked.current, showing);
       const context = questionContext({ told, grid: gridLabel(grid), inView, earlierOnScreen: earlierOnScreenNow.current, lyrics: lyricsCards.cards() });
       const setup = { provider, tools, system: SYSTEM_PROMPT };
-      const result = await ask(setup, modelHistory.current, withContext(context, question), onEvent, signal);
+      const result = await ask(setup, modelHistory.current, withContext(context, forModel(question)), onEvent, signal);
       modelHistory.current = result.history;
       const { text, steps } = replySoFar.current;
       for (const said of withSteps(outcomeSaid(result.outcome, text), steps)) add(said.from, said.text, said);
@@ -456,7 +476,7 @@ export function ChatPanel({
       {confirmingClear && <ClearConfirm answering={answering} onClear={clear} onCancel={() => setConfirmingClear(false)} />}
 
       {lyricsCards.listShown && <LyricsList lyrics={lyrics} actions={lyricsCards.listActions} />}
-      <div className="chat-messages" ref={listRef} hidden={lyricsCards.listShown}>
+      <div className="chat-messages" ref={listRef} hidden={lyricsCards.listShown} onMouseUp={offerReply} onKeyUp={offerReply} onScroll={() => setOffered(null)}>
         {storageError && (
           <p role="alert" className="chat-entry from-notice">
             {storageError}
@@ -498,6 +518,8 @@ export function ChatPanel({
         {newBelow && <NewMessageButton onClick={jumpToNewest} />}
       </div>
 
+      {key.status === "ready" && <ReplyButton offered={offered} onReply={replyToOffered} />}
+
       {key.status === "entering" && (
         <KeyForm
           inputRef={inputRef as RefObject<HTMLInputElement | null>}
@@ -516,6 +538,7 @@ export function ChatPanel({
           placeholder={draftPlaceholder(notesIn(selected).length)}
           draft={draft}
           answering={answering}
+          quoted={<QuotedAboveTheBox parts={quoted} onRemove={(place) => setQuoted(withoutPart(quoted, place))} />}
           onDraft={(typed) => {
             dictation.stop();
             setDraft(typed);
@@ -523,7 +546,7 @@ export function ChatPanel({
           onKeyDown={(event) => {
             const action = draftKey(
               { key: event.key, shiftKey: event.shiftKey, repeat: event.repeat, composing: event.nativeEvent.isComposing },
-              { typed: draft.trim() !== "", proposalOpen: proposal !== null, answering, dictating: dictation.listening },
+              { typed: draft.trim() !== "" || quoted.length > 0, proposalOpen: proposal !== null, answering, dictating: dictation.listening },
             );
             if (keepsEnterOutOfTheBox(action)) event.preventDefault();
             runDraftKey[action](event.currentTarget);

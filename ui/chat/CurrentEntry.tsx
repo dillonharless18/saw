@@ -5,6 +5,8 @@ import { StepList } from "./ChatParts";
 import type { AcceptedCard, ClosedCard, Entry, SettingsChange } from "./entries";
 import { LyricsCards, type LyricsEditing } from "./LyricsCardView";
 import { ProposalCard, type ProposalAnswers } from "./ProposalCard";
+import { quotableText } from "./quotes";
+import { SentParts } from "./QuoteParts";
 
 interface CurrentEntryProps {
   kinds: readonly KindOfChangeView[];
@@ -25,8 +27,8 @@ interface CurrentEntryProps {
 export function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBack, answers, settingsCard, lyrics, lyricsEditing, onCarryOn, stillWriting, inRoll }: CurrentEntryProps) {
   const { proposal } = entry;
   return (
-    <div data-entry className={`chat-entry from-${entry.from}`}>
-      {entry.text}
+    <div data-entry className={`chat-entry from-${entry.from}`} data-quotable={quotableText(entry.from, entry.text)}>
+      {entry.parts ? <SentParts parts={entry.parts} /> : entry.text}
       {proposal && (
         <ProposalCard
           kinds={kinds}

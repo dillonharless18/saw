@@ -3,6 +3,7 @@ import { memo } from "react";
 import type { KindOfChangeView, LyricsCard, PastProposal, SavedChatEntry, SetAsideView } from "../bridge";
 import { closedCardOf, howAccepted, NOT_KEPT, pastStanding, type ClosedCard, type KeptCards } from "./entries";
 import { LyricsCards, type LyricsEditing } from "./LyricsCardView";
+import { quotableText } from "./quotes";
 import { NO_ANSWERS, nothing, ProposalCard } from "./ProposalCard";
 import { StepList } from "./ChatParts";
 import { SettingsCard } from "./SettingsCard";
@@ -28,7 +29,7 @@ interface EarlierEntryProps {
 function EarlierEntry({ entry, kinds, kept, lyrics, editing }: EarlierEntryProps) {
   const { proposal } = entry;
   return (
-    <div data-entry className={`chat-entry from-${entry.from} is-earlier`}>
+    <div data-entry className={`chat-entry from-${entry.from} is-earlier`} data-quotable={quotableText(entry.from, entry.text)}>
       {entry.text}
       {proposal && (
         <ProposalCard

@@ -1,4 +1,5 @@
 import type { KindCount, OutsideWork, PastProposal, PastSettingsChange, PickRow, ProposalView, SavedChatEntry, SetAsideView, TrackId, TrackRow, WhySetAside } from "../bridge";
+import type { MessagePart } from "./quotes";
 
 export type Speaker = SavedChatEntry["from"];
 
@@ -39,6 +40,7 @@ export interface Entry extends Cards {
   offersCarryOn?: boolean;
   steps?: readonly string[];
   app?: string;
+  parts?: readonly MessagePart[];
 }
 
 export interface UnclaimedCards {

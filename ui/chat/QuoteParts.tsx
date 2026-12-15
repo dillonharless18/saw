@@ -1,0 +1,38 @@
+import type { MessagePart } from "./quotes";
+import type { Offered } from "./quoteSelection";
+
+const partKey = (part: MessagePart, place: number) => `${place}:${"quote" in part ? "quote" : "written"}`;
+
+function Part({ part }: { part: MessagePart }) {
+  return "quote" in part ? <blockquote className="chat-quote">{part.quote.text}</blockquote> : <p data-written>{part.written}</p>;
+}
+
+export function SentParts({ parts }: { parts: readonly MessagePart[] }) {
+  return parts.map((part, place) => <Part key={partKey(part, place)} part={part} />);
+}
+
+export function QuotedAboveTheBox({ parts, onRemove }: { parts: readonly MessagePart[]; onRemove(place: number): void }) {
+  if (parts.length === 0) return null;
+  return (
+    <div role="group" aria-label="Quoted in your message" className="chat-quoted">
+      {parts.map((part, place) => (
+        <div key={partKey(part, place)} className="chat-quoted-part">
+          <Part part={part} />
+          <button type="button" className="chat-quoted-remove" aria-label={"quote" in part ? "Remove quote" : "Remove these words"} onClick={() => onRemove(place)}>
+            ×
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function ReplyButton({ offered, onReply }: { offered: Offered | null; onReply(): void }) {
+  if (!offered) return null;
+  const place = offered.at ? { position: "fixed" as const, top: offered.at.top, left: offered.at.left } : undefined;
+  return (
+    <button type="button" className="chat-reply-to" style={place} onMouseDown={(event) => event.preventDefault()} onClick={onReply}>
+      Reply
+    </button>
+  );
+}

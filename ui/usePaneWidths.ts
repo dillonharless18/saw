@@ -47,9 +47,9 @@ export function usePaneWidths(whole: ProjectView | null, bridge: Pick<Bridge, "s
 
   const divider = (pane: Pane): PaneDividerProps => ({
     pane,
-    width: widths[pane],
-    onDragging: (width) => setPending((each) => (width === null ? withoutPane(each, pane) : { ...each, [pane]: width })),
-    onResize: (width) => resize(pane, width),
+    size: widths[pane],
+    onDragging: (size) => setPending((each) => (size === null ? withoutPane(each, pane) : { ...each, [pane]: size })),
+    onResize: (size) => resize(pane, size),
   });
 
   return { style: paneWidthsStyle(widths), divider };

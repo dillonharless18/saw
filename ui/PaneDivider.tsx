@@ -1,30 +1,32 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent } from "react";
 
-import { DEFAULT_PANE_WIDTHS, PANE_LIMITS, PANE_NAMES, edgeOf, widthAfterDrag, widthAfterKey, type Pane } from "./paneWidths";
+import { DEFAULT_PANE_WIDTHS, PANE_LIMITS, PANE_NAMES, edgeOf, sizeAfterDrag, sizeAfterKey, type Pane } from "./paneWidths";
 
 export interface PaneDividerProps {
   pane: Pane;
-  width: number;
-  onDragging: (width: number | null) => void;
-  onResize: (width: number) => void;
+  size: number;
+  onDragging: (size: number | null) => void;
+  onResize: (size: number) => void;
 }
 
 interface Drag {
-  startX: number;
-  startWidth: number;
-  width: number;
+  startAt: number;
+  startSize: number;
+  size: number;
 }
 
 const MAIN_BUTTON = 0;
 
 const paneBeside = (pane: Pane, divider: Element) => (edgeOf(pane) === "right" ? divider.previousElementSibling : divider.nextElementSibling);
 
-function widthAsDrawn(pane: Pane, divider: Element, kept: number): number {
+const pointerAlong = (event: { clientX: number }) => event.clientX;
+
+function sizeAsDrawn(pane: Pane, divider: Element, kept: number): number {
   const drawn = paneBeside(pane, divider)?.getBoundingClientRect().width ?? 0;
   return drawn > 0 ? Math.min(kept, Math.round(drawn)) : kept;
 }
 
-export function PaneDivider({ pane, width, onDragging, onResize }: PaneDividerProps) {
+export function PaneDivider({ pane, size, onDragging, onResize }: PaneDividerProps) {
   const drag = useRef<Drag | null>(null);
   const stopDrag = useRef<() => void>(() => undefined);
   const latest = useRef({ onDragging, onResize });
@@ -43,20 +45,20 @@ export function PaneDivider({ pane, width, onDragging, onResize }: PaneDividerPr
   const startDrag = (event: MouseEvent) => {
     if (event.button !== MAIN_BUTTON) return;
     event.preventDefault();
-    const startWidth = widthAsDrawn(pane, event.currentTarget, width);
-    drag.current = { startX: event.clientX, startWidth, width: startWidth };
+    const startSize = sizeAsDrawn(pane, event.currentTarget, size);
+    drag.current = { startAt: pointerAlong(event), startSize, size: startSize };
     const move = (moved: globalThis.MouseEvent) => {
       if (drag.current === null) return;
-      const next = widthAfterDrag(pane, drag.current.startWidth, moved.clientX - drag.current.startX);
-      if (next === drag.current.width) return;
-      drag.current = { ...drag.current, width: next };
+      const next = sizeAfterDrag(pane, drag.current.startSize, pointerAlong(moved) - drag.current.startAt);
+      if (next === drag.current.size) return;
+      drag.current = { ...drag.current, size: next };
       latest.current.onDragging(next);
     };
     const end = () => {
       stopDrag.current();
       const ended = drag.current;
       drag.current = null;
-      if (ended !== null) latest.current.onResize(ended.width);
+      if (ended !== null) latest.current.onResize(ended.size);
     };
     stopDrag.current = () => {
       window.removeEventListener("mousemove", move);
@@ -69,7 +71,7 @@ export function PaneDivider({ pane, width, onDragging, onResize }: PaneDividerPr
   };
 
   const moveByKey = (event: KeyboardEvent) => {
-    const next = widthAfterKey(pane, width, event.key);
+    const next = sizeAfterKey(pane, size, event.key);
     if (next === null) return;
     event.preventDefault();
     onResize(next);
@@ -83,7 +85,7 @@ export function PaneDivider({ pane, width, onDragging, onResize }: PaneDividerPr
       role="separator"
       aria-orientation="vertical"
       aria-label={`Resize ${PANE_NAMES[pane]}`}
-      aria-valuenow={width}
+      aria-valuenow={size}
       aria-valuemin={least}
       aria-valuemax={most}
       tabIndex={0}

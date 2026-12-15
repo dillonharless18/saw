@@ -430,6 +430,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [creating, setCreating] = useState(false);
   const [settingsRaised, setSettingsRaised] = useState<number | null>(null);
   const [settingsStartOn, setSettingsStartOn] = useState<SettingsPane>(FIRST_PANE);
+  const [settingsOnTake, setSettingsOnTake] = useState(false);
   const inSettings = settingsRaised !== null;
   const [customizing, setCustomizing] = useState(false);
   const [savingLayout, setSavingLayout] = useState(false);
@@ -1489,13 +1490,27 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge, proposal],
   );
 
+  const settingsClosed = () => {
+    setSettingsRaised(null);
+    if (!settingsOnTake) return;
+    setSettingsOnTake(false);
+    setTeachingNudge(null);
+    setNotice((now) => (now === teachingNudge ? null : now));
+    bridge.takeFixed().then(
+      (project) => {
+        if (project !== null) showChangeMadeElsewhere(project);
+      },
+      (why: unknown) => setNotice(messageOf(why)),
+    );
+  };
+
   const keyHandlers: KeyHandlers = {
     stopClaude: () => chat.current?.stop(),
     keepProposal: () => discardAnswer?.(false),
     cancelLeaving,
     closeNewDialog: () => setCreating(false),
     closeSettings: () => {
-      setSettingsRaised(null);
+      if (inSettings) settingsClosed();
       setCustomizing(false);
       setSavingLayout(false);
     },
@@ -1579,6 +1594,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     }
   };
   openSettings.current = () => raiseSettings(FIRST_PANE);
+  const teachOnTheTake = () => {
+    if (dialogIsUp) return;
+    setSettingsOnTake(true);
+    raiseSettings(TEACHING_PANE);
+  };
   useEffect(() => {
     if (dialogIsUp) setToolbarMenuAt(null);
   }, [dialogIsUp]);
@@ -1700,7 +1720,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         <div className="app-notice" inert={dialogIsUp}>
           <p role="alert">{shownNotice}</p>
           {teachingNudge !== null && teachingNudge === notice && (
-            <button type="button" onClick={() => raiseSettings(TEACHING_PANE)}>
+            <button type="button" onClick={teachOnTheTake}>
               Teach Your Sounds…
             </button>
           )}
@@ -1862,7 +1882,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onCancel={() => opening || setCreating(false)}
         />
       )}
-      {settingsRaised !== null && !leaving && <SettingsWindow bridge={bridge} raised={settingsRaised} startOn={settingsStartOn} onClose={() => setSettingsRaised(null)} />}
+      {settingsRaised !== null && !leaving && <SettingsWindow bridge={bridge} raised={settingsRaised} startOn={settingsStartOn} onTake={settingsOnTake} onClose={settingsClosed} />}
       {customizing && !leaving && <CustomizeToolbar hidden={toolbarHidden} onChange={setToolbarHidden} onClose={() => setCustomizing(false)} />}
       {savingLayout && !leaving && <SaveLayoutSheet onSave={(name) => bridge.saveLayoutAs(name)} onClose={() => setSavingLayout(false)} />}
       {toolbarMenuAt && !dialogIsUp && <ToolbarMenu at={toolbarMenuAt} onCustomize={() => openCustomizeToolbar.current()} onClose={() => setToolbarMenuAt(null)} />}

@@ -43,6 +43,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `song-map` | The song with Keys showing and the song map above the piano roll: a row per track, the Keys row lit, the cycle on over bars 5 to 8. |
 | `lyrics` | The song with Vox Hook showing, a word sung on each of its notes. Double-click a note, or choose one and press L, to type its lyric; Tab moves to the next note. |
 | `teach-sounds` | Settings' Beatbox pane, opened from SAW ▸ Settings… over the song: a phrase taught as four sounds (one renamed "pencil tap", two sharing the snare), shown as Track, Kit or Stacks. Record a Phrase, then Stop, teaches a second phrase whose kicks and hats join the sounds taught and adds one new sound, on the open hat. |
+| `teach-take` | The song after a beatbox take on Drums with two unclear hits: its nudge's Teach Your Sounds… opens Settings' Beatbox pane on the take, its ten hits on their drums, the unclear two with a dashed edge, above the sounds taught. Drag a hit to another drum, or right-click it, to teach it there. |
 
 Asking Claude anything after a scene's script gets one fixed reply saying the replies are scripted. No API key and no network are used.
 

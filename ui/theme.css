@@ -999,6 +999,26 @@ select:disabled {
   cursor: grabbing;
 }
 
+.teach-note.is-unclear {
+  background: color-mix(in srgb, var(--sound) 45%, transparent);
+  outline: 2px dashed var(--text);
+  outline-offset: 2px;
+}
+
+.teach-take {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.teach-take-title {
+  margin: 0;
+  font-size: 1em;
+}
+
 .teach-stacks {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));

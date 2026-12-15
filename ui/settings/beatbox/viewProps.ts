@@ -20,17 +20,21 @@ const asksForMenu = (event: KeyboardEvent) =>
   event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey);
 
 export function menuOpeners(sound: TaughtSoundView, hit: number | null, onMenu: (at: HitMenuAt) => void) {
+  return menuOpenersAt((x, y) => onMenu({ x, y, sound, hit }));
+}
+
+export function menuOpenersAt(onMenuAt: (x: number, y: number) => void) {
   return {
     "aria-keyshortcuts": "Shift+F10 ContextMenu",
     onContextMenu: (event: MouseEvent) => {
       event.preventDefault();
-      onMenu({ x: event.clientX, y: event.clientY, sound, hit });
+      onMenuAt(event.clientX, event.clientY);
     },
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
       if (!asksForMenu(event)) return;
       event.preventDefault();
       const { left, bottom } = event.currentTarget.getBoundingClientRect();
-      onMenu({ x: left, y: bottom, sound, hit });
+      onMenuAt(left, bottom);
     },
   };
 }

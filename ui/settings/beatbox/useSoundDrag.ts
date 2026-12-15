@@ -3,10 +3,10 @@ import { useEffect, useState, type PointerEvent } from "react";
 import type { TaughtSoundView } from "../../bridge";
 import { dropMoves } from "./teachingViews";
 
-export interface SoundDrag {
-  held: TaughtSoundView | null;
+export interface PadDrag<Held> {
+  held: Held | null;
   over: string | null;
-  grab(sound: TaughtSoundView): (event: PointerEvent) => void;
+  grab(held: Held): (event: PointerEvent) => void;
   target(pad: string): {
     onPointerEnter(): void;
     onPointerLeave(): void;
@@ -14,8 +14,14 @@ export interface SoundDrag {
   };
 }
 
+export type SoundDrag = PadDrag<TaughtSoundView>;
+
 export function useSoundDrag(onMove: (id: number, pad: string) => void, busy: boolean): SoundDrag {
-  const [held, setHeld] = useState<TaughtSoundView | null>(null);
+  return usePadDrag<TaughtSoundView>((sound, pad) => onMove(sound.id, pad), busy);
+}
+
+export function usePadDrag<Held extends { pad: string }>(onDrop: (held: Held, pad: string) => void, busy: boolean): PadDrag<Held> {
+  const [held, setHeld] = useState<Held | null>(null);
   const [over, setOver] = useState<string | null>(null);
 
   useEffect(() => {
@@ -35,9 +41,9 @@ export function useSoundDrag(onMove: (id: number, pad: string) => void, busy: bo
   return {
     held,
     over,
-    grab: (sound) => (event) => {
+    grab: (grabbed) => (event) => {
       if (event.button !== 0 || busy) return;
-      setHeld(sound);
+      setHeld(grabbed);
     },
     target: (pad) => ({
       onPointerEnter: () => {
@@ -45,7 +51,7 @@ export function useSoundDrag(onMove: (id: number, pad: string) => void, busy: bo
       },
       onPointerLeave: () => setOver((was) => (was === pad ? null : was)),
       onPointerUp: () => {
-        if (held !== null && dropMoves(held, pad)) onMove(held.id, pad);
+        if (held !== null && dropMoves(held, pad)) onDrop(held, pad);
         setHeld(null);
         setOver(null);
       },

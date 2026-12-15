@@ -17,6 +17,9 @@ export type BeatboxBridge = Pick<
   | "playTaughtSound"
   | "playTaughtHit"
   | "playTaughtPad"
+  | "takeToFix"
+  | "teachTakeHit"
+  | "playTakeHit"
 >;
 
 export type Listening = { onPad: string | null } | null;
@@ -88,6 +91,8 @@ export function useTaughtSounds(bridge: BeatboxBridge) {
   return {
     taught,
     told,
+    showTaught: setTaught,
+    tell: setTold,
     listening,
     start,
     stop,

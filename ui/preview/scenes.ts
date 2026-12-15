@@ -1,4 +1,4 @@
-import type { AiAppsView, FileMenuItem, LevelView, NoteView, PluginsView, ProjectView, ProposalPart, ProposedNote, SavedChatEntry, SetAsideView, TaughtSoundView, TrackView } from "../bridge";
+import type { AiAppsView, FileMenuItem, LevelView, NoteView, PluginsView, ProjectView, ProposalPart, ProposedNote, SavedChatEntry, SetAsideView, TakeHitView, TakeView, TaughtSoundView, TrackView } from "../bridge";
 import type { ToolCall } from "../model/provider";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
@@ -12,7 +12,8 @@ export type Opening =
   | { type: "settings"; pane: SettingsPane }
   | { type: "soundSettings"; track: string }
   | { type: "levels"; levels: LevelView[] }
-  | { type: "trackHeads"; hidden: TrackHeadPart[] };
+  | { type: "trackHeads"; hidden: TrackHeadPart[] }
+  | { type: "takeNudge"; take: Omit<TakeView, "taught"> };
 
 export interface Scene {
   name: string;
@@ -437,6 +438,11 @@ const SCENES: Record<string, () => Scene> = {
       taughtSounds: TAUGHT_PHRASE,
       phraseWillTeach: NEXT_PHRASE,
     }),
+  "teach-take": () =>
+    sceneOf("teach-take", song(KEYS), {
+      opening: { type: "takeNudge", take: A_TAKE },
+      taughtSounds: TAUGHT_PHRASE,
+    }),
   "question-card": () =>
     sceneOf("question-card", song(KEYS), {
       scripts: [asks(CHORUS_QUESTIONS), says("Done.")],
@@ -454,6 +460,30 @@ const TAUGHT_PHRASE: TaughtSoundView[] = [
   { id: 2, pad: "snare", colour: 2, name: null, hits: hitsAt(0, [4, 12]) },
   { id: 3, pad: "snare", colour: 3, name: "pencil tap", hits: hitsAt(0, [14]) },
 ];
+
+const takeHit = (step: number, pad: string, colour: number | null, unclear = false): TakeHitView => ({
+  seconds: step * SIXTEENTH_SECONDS,
+  pad,
+  sound: colour,
+  colour,
+  unclear,
+});
+
+const A_TAKE: Omit<TakeView, "taught"> = {
+  track: "Drums",
+  hits: [
+    takeHit(0, "kick", 0),
+    takeHit(2, "closed hat", 1),
+    takeHit(4, "snare", 2),
+    takeHit(5, "kick", 0, true),
+    takeHit(6, "closed hat", 1),
+    takeHit(8, "kick", 0),
+    takeHit(10, "closed hat", 1),
+    takeHit(12, "snare", 2),
+    takeHit(13, "snare", 3, true),
+    takeHit(14, "closed hat", 1),
+  ],
+};
 
 const NEXT_PHRASE: FakeHit[] = [
   ...[0, 6, 8].map((step) => ({ pad: "kick", seconds: 0.3 + step * SIXTEENTH_SECONDS, like: 0 })),

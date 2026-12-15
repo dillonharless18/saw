@@ -21,10 +21,11 @@ export interface SettingsWindowProps {
   bridge: SettingsBridge;
   raised: number;
   startOn?: SettingsPane;
+  onTake?: boolean;
   onClose(): void;
 }
 
-export function SettingsWindow({ bridge, raised, startOn = FIRST_PANE, onClose }: SettingsWindowProps) {
+export function SettingsWindow({ bridge, raised, startOn = FIRST_PANE, onTake = false, onClose }: SettingsWindowProps) {
   const titleId = useId();
   const ids = useId();
   const [pane, setPane] = useState<SettingsPane>(startOn);
@@ -68,7 +69,7 @@ export function SettingsWindow({ bridge, raised, startOn = FIRST_PANE, onClose }
           ))}
         </div>
         <div role="tabpanel" id={panelId} aria-labelledby={tabId(pane)} className="settings-pane">
-          <Pane key={pane} pane={pane} bridge={bridge} />
+          <Pane key={pane} pane={pane} bridge={bridge} onTake={onTake} />
         </div>
         <div className="dialog-actions">
           <button type="button" className="primary" onClick={onClose}>
@@ -80,7 +81,7 @@ export function SettingsWindow({ bridge, raised, startOn = FIRST_PANE, onClose }
   );
 }
 
-function Pane({ pane, bridge }: { pane: SettingsPane; bridge: SettingsBridge }) {
+function Pane({ pane, bridge, onTake }: { pane: SettingsPane; bridge: SettingsBridge; onTake: boolean }) {
   const asking = useMemo<KeptSwitch>(
     () => ({
       read: () => bridge.askingBeforeDiscarding(),
@@ -101,7 +102,7 @@ function Pane({ pane, bridge }: { pane: SettingsPane; bridge: SettingsBridge }) 
     ),
     Sound: () => <SoundPane bridge={bridge} />,
     Appearance: () => <AppearancePane bridge={bridge} />,
-    Beatbox: () => <BeatboxPane bridge={bridge} />,
+    Beatbox: () => <BeatboxPane bridge={bridge} onTake={onTake} />,
     Claude: () => (
       <SwitchRow kept={mixUndo} label="Undo Claude's Mix Changes">
         Command-Z takes back each mute, solo and volume change Claude makes. Off, Claude says what it set instead.

@@ -800,6 +800,10 @@ export interface Bridge {
   playTaughtSound(id: number): Promise<void>;
   playTaughtHit(id: number, hit: number): Promise<void>;
   playTaughtPad(pad: string): Promise<void>;
+  takeToFix(): Promise<TakeView | null>;
+  teachTakeHit(hit: number, pad: string): Promise<TakeView | null>;
+  playTakeHit(hit: number): Promise<void>;
+  takeFixed(): Promise<ProjectView | null>;
   theme(): Promise<Theme>;
   setTheme(theme: Theme): Promise<void>;
   onTheme(callback: (theme: Theme) => void): Unsubscribe;
@@ -884,6 +888,20 @@ export interface TaughtView {
   sounds: TaughtSoundView[];
   pads: string[];
   refused: string | null;
+}
+
+export interface TakeHitView {
+  seconds: number;
+  pad: string;
+  sound: number | null;
+  colour: number | null;
+  unclear: boolean;
+}
+
+export interface TakeView {
+  track: string;
+  hits: TakeHitView[];
+  taught: TaughtView;
 }
 
 export type TeachingAnswer = "listening" | "noMicrophone" | "recording";
@@ -1023,6 +1041,10 @@ export const tauriBridge: Bridge = {
   playTaughtSound: (id) => invoke<void>("play_taught_sound", { id }),
   playTaughtHit: (id, hit) => invoke<void>("play_taught_hit", { id, hit }),
   playTaughtPad: (pad) => invoke<void>("play_taught_pad", { pad }),
+  takeToFix: () => invoke<TakeView | null>("take_to_fix"),
+  teachTakeHit: (hit, pad) => invoke<TakeView | null>("teach_take_hit", { hit, pad }),
+  playTakeHit: (hit) => invoke<void>("play_take_hit", { hit }),
+  takeFixed: () => invoke<ProjectView | null>("take_fixed"),
   setTrackHeads: (heads) => invoke<ProjectView>("set_track_heads", { heads }),
   tickTrackHeads: (heads) => invoke<void>("tick_track_heads", { heads }),
   onTrackHeadChosen: (callback) => subscribe<TrackHeadPart>("track-head-chosen", callback),

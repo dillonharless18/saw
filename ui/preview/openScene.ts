@@ -20,6 +20,12 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
     fireEvent.click(await screen.findByRole("tab", { name: opening.pane }));
     await screen.findByRole("tabpanel", { name: opening.pane });
   }
+  if (opening.type === "takeNudge") {
+    const unclear = opening.take.hits.filter((hit) => hit.unclear).length;
+    await getConfig().asyncWrapper(async () => bridge.emitRecorded({ project: scene.project, leftOut: "", beatbox: { hits: opening.take.hits.length, unclear } }));
+    fireEvent.click(await screen.findByRole("button", { name: "Teach Your Sounds…" }));
+    await screen.findByRole("region", { name: `Your take on ${opening.take.track}` });
+  }
   if (opening.type === "soundSettings") {
     fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${opening.track}: edit sound`) }));
     await screen.findByRole("dialog", { name: `${opening.track}: sound settings` });

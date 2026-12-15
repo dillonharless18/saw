@@ -6,7 +6,9 @@ import { SoundStrip } from "./SoundStrip";
 import { StacksView } from "./StacksView";
 import { NOTHING_TAUGHT, padTitled } from "./teaching";
 import { TEACHING_VIEW_KEPT, TEACHING_VIEWS, teachingViewKept, type TeachingView } from "./teachingViews";
+import { TakeTrackView } from "./TakeTrackView";
 import { TrackView } from "./TrackView";
+import { useTakeToFix } from "./useTakeToFix";
 import { useSoundDrag } from "./useSoundDrag";
 import { type BeatboxBridge, type Listening, useTaughtSounds } from "./useTaughtSounds";
 import type { TeachingViewProps } from "./viewProps";
@@ -74,11 +76,12 @@ function ViewTabs({ view, onView, panelId }: { view: TeachingView; onView(view: 
   );
 }
 
-export function BeatboxPane({ bridge }: { bridge: BeatboxBridge }) {
+export function BeatboxPane({ bridge, onTake = false }: { bridge: BeatboxBridge; onTake?: boolean }) {
   const hintId = useId();
   const panelId = useId();
   const sounds = useTaughtSounds(bridge);
   const { taught, told, listening, start, stop } = sounds;
+  const fixing = useTakeToFix(bridge, onTake, sounds.showTaught, sounds.tell);
   const [view, setView] = useTeachingView();
   const [picked, setPicked] = useState<string | null>(null);
   const [menu, setMenu] = useState<HitMenuAt | null>(null);
@@ -105,6 +108,7 @@ export function BeatboxPane({ bridge }: { bridge: BeatboxBridge }) {
 
   return (
     <div className="teach">
+      {fixing.take !== null && !unreadable && <TakeTrackView take={fixing.take} busy={busy} onTeach={fixing.teach} onPlay={fixing.play} />}
       <div className="teach-bar">
         <button
           type="button"

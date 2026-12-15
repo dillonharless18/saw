@@ -460,6 +460,101 @@ describe("the nudge after a beatbox take", () => {
     expect(screen.queryByRole("button", { name: "Teach Your Sounds…" })).toBeNull();
   });
 
+  const aTake = (fake: Fake) => {
+    fake.takeKept = {
+      track: "Drums",
+      hits: [
+        { seconds: 0, pad: "kick", sound: null, colour: null, unclear: false },
+        { seconds: 0.25, pad: "closed hat", sound: null, colour: null, unclear: false },
+        { seconds: 0.5, pad: "kick", sound: null, colour: null, unclear: true },
+        { seconds: 0.75, pad: "closed hat", sound: null, colour: null, unclear: false },
+      ],
+    };
+  };
+
+  async function nudgedOntoTheTake(setUp: (bridge: Fake) => void = aTake) {
+    const bridge = createFakeBridge(drums);
+    setUp(bridge);
+    await renderLoaded(<App bridge={bridge} />);
+    const user = userEvent.setup();
+    await act(async () => bridge.emitRecorded({ project: drums, leftOut: "", beatbox: { hits: 4, unclear: 1 } }));
+    await user.click(screen.getByRole("button", { name: "Teach Your Sounds…" }));
+    const window = await screen.findByRole("dialog", { name: "Settings" });
+    const take = await within(window).findByRole("region", { name: "Your take on Drums" });
+    return { bridge, window, take, user };
+  }
+
+  const takeHitsOn = (take: HTMLElement, pad: string) => within(within(take).getByRole("group", { name: pad })).queryAllByRole("button").map((hit) => hit.getAttribute("aria-label"));
+
+  it("opens on the take just made: its hits on their drums, the unclear one marked", async () => {
+    const { take } = await nudgedOntoTheTake();
+
+    expect(takeHitsOn(take, "Kick")).toEqual(["Hit 1, Kick", "Hit 3, Kick, unclear"]);
+    expect(takeHitsOn(take, "Closed hat")).toEqual(["Hit 2, Closed hat", "Hit 4, Closed hat"]);
+    expect(within(take).getByRole("button", { name: "Hit 3, Kick, unclear" }).classList.contains("is-unclear")).toBe(true);
+    expect(within(take).getByText(/1 hit didn't clearly match a sound/)).toBeTruthy();
+  });
+
+  it("plays a hit of the take when it is clicked", async () => {
+    const { bridge, take, user } = await nudgedOntoTheTake();
+
+    await user.click(within(take).getByRole("button", { name: "Hit 3, Kick, unclear" }));
+
+    expect(bridge.takeHitsPlayed).toEqual([2]);
+  });
+
+  it("teaches a hit dragged onto a drum, which then shows it there as clear, among the sounds taught", async () => {
+    const { bridge, window, take } = await nudgedOntoTheTake();
+
+    dragged(within(take).getByRole("button", { name: "Hit 3, Kick, unclear" }), within(take).getByRole("group", { name: "Snare" }));
+
+    await waitFor(() => expect(takeHitsOn(take, "Snare")).toEqual(["Hit 3, Snare"]));
+    expect(bridge.takeHitsTaught).toEqual([[2, "snare"]]);
+    expect(soundNames(window)).toHaveLength(1);
+  });
+
+  it("teaches a hit from its menu, from the keyboard", async () => {
+    const { bridge, take, user } = await nudgedOntoTheTake();
+    within(take).getByRole("button", { name: "Hit 3, Kick, unclear" }).focus();
+
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    await user.click(screen.getByRole("menuitem", { name: "This hit is a Snare" }));
+
+    expect(bridge.takeHitsTaught).toEqual([[2, "snare"]]);
+  });
+
+  it("lands the take again at Done, shows the project that gives, and takes the nudge away", async () => {
+    const { bridge, user } = await nudgedOntoTheTake((fake) => {
+      aTake(fake);
+      fake.takeFixedGives = { ...drums, tempoBpm: 97 };
+    });
+
+    await user.click(screen.getByRole("button", { name: "Done" }));
+
+    await waitFor(() => expect(bridge.takesFixed).toBe(1));
+    await waitFor(() => expect((screen.getByLabelText("Tempo") as HTMLInputElement).value).toBe("97"));
+    expect(screen.queryByRole("button", { name: "Teach Your Sounds…" })).toBeNull();
+    expect(screen.queryByText(/didn't clearly match/)).toBeNull();
+  });
+
+  it("lands the take again when Settings is closed with Escape", async () => {
+    const { bridge, user } = await nudgedOntoTheTake();
+
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(bridge.takesFixed).toBe(1));
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+  });
+
+  it("shows no take and lands none when Settings is opened from the menu", async () => {
+    const { bridge, window, user } = await openBeatbox(aTake);
+
+    expect(within(window).queryByRole("region", { name: "Your take on Drums" })).toBeNull();
+    await user.click(within(window).getByRole("button", { name: "Done" }));
+
+    expect(bridge.takesFixed).toBe(0);
+  });
+
   it("leaves Settings from the menu opening on General", async () => {
     const bridge = createFakeBridge(drums);
     await renderLoaded(<App bridge={bridge} />);

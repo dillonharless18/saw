@@ -71,6 +71,7 @@ import type {
   TaughtHitView,
   TaughtSoundView,
   TaughtView,
+  TakeView,
   TeachingAnswer,
   TrackChange,
   TrackRow,
@@ -1445,6 +1446,14 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     taughtSoundsPlayed: [] as number[],
     taughtHitsPlayed: [] as [number, number][],
     taughtPadsPlayed: [] as string[],
+    takeKept: null as Omit<TakeView, "taught"> | null,
+    takeHitsTaught: [] as [number, string][],
+    takeHitsPlayed: [] as number[],
+    takesFixed: 0,
+    takeFixedGives: null as ProjectView | null,
+    takeView(): TakeView | null {
+      return fake.takeKept && { ...fake.takeKept, hits: fake.takeKept.hits.map((hit) => ({ ...hit })), taught: fake.taughtView() };
+    },
     taughtView(): TaughtView {
       return {
         sounds: fake.taughtSoundsKept.map((sound) => ({ ...sound, hits: sound.hits.map((hit) => ({ ...hit })) })),
@@ -1532,6 +1541,27 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
     async playTaughtPad(pad: string): Promise<void> {
       fake.taughtPadsPlayed.push(pad);
+    },
+    async takeToFix(): Promise<TakeView | null> {
+      return fake.takeView();
+    },
+    async teachTakeHit(hit: number, pad: string): Promise<TakeView | null> {
+      fake.takeHitsTaught.push([hit, pad]);
+      const kept = fake.takeKept;
+      if (kept === null || hit >= kept.hits.length) return fake.takeView();
+      fake.keptTaughtSounds(() => {
+        const sound = fake.soundTaught(pad, [{ phrase: null, seconds: null }]);
+        kept.hits[hit] = { ...kept.hits[hit], pad, sound: sound.id, colour: sound.colour, unclear: false };
+      });
+      return fake.takeView();
+    },
+    async playTakeHit(hit: number): Promise<void> {
+      fake.takeHitsPlayed.push(hit);
+    },
+    async takeFixed(): Promise<ProjectView | null> {
+      fake.takesFixed += 1;
+      fake.takeKept = null;
+      return fake.takeFixedGives;
     },
     clicksTried: 0,
     async tryTheClick(): Promise<void> {

@@ -7,7 +7,7 @@ use saw_plugin_host::{Deadline, Found, Pressed};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::helper_bundle::the_plugin_helper;
+use crate::helper_bundle::{the_plugin_helper_at_launch, the_plugin_helper_now};
 use crate::helper_starts::Starts;
 use crate::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice, edits_into};
 use crate::plugin_controls::controls_followed;
@@ -23,11 +23,11 @@ const KEYS_WATCHED_EVERY: Duration = Duration::from_millis(10);
 const LONG_ENOUGH_FOR_A_PLUGIN_RENDERING_OFFLINE: Duration = Duration::from_secs(2);
 
 pub(crate) fn live_helper_start(sample_rate: u32) -> HelperStart {
-    HelperStart { program: the_plugin_helper(), sample_rate, deadline: Deadline::HalfTheRun, starts_within: PLUGINS_START_WITHIN }
+    HelperStart { program: the_plugin_helper_at_launch(), sample_rate, deadline: Deadline::HalfTheRun, starts_within: PLUGINS_START_WITHIN }
 }
 
 pub(crate) fn offline_helper_start(sample_rate: u32) -> HelperStart {
-    HelperStart { program: the_plugin_helper(), sample_rate, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_PLUGIN_RENDERING_OFFLINE), starts_within: PLUGINS_START_WITHIN }
+    HelperStart { program: the_plugin_helper_now(), sample_rate, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_PLUGIN_RENDERING_OFFLINE), starts_within: PLUGINS_START_WITHIN }
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]

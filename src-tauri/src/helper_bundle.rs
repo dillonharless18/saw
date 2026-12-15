@@ -2,21 +2,23 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const HELPER_PROGRAM: &str = "saw-plugin-helper";
-pub const HELPER_BUNDLE: &str = "SAW Plugin Helper.app";
-pub const HELPER_INFO: &str = include_str!("../helper/Info.plist");
-pub const SHIPPED_HELPERS: &str = "Helpers";
+pub(crate) const HELPER_PROGRAM: &str = "saw-plugin-helper";
+pub(crate) const HELPER_BUNDLE: &str = "SAW Plugin Helper.app";
+pub(crate) const HELPER_INFO: &str = include_str!("../helper/Info.plist");
+pub(crate) const SHIPPED_HELPERS: &str = "Helpers";
 const BUNDLES: &str = "helper-bundles";
+static BUILDS_IN_THIS_PROCESS: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, PartialEq)]
-pub enum HelperPlace {
+pub(crate) enum HelperPlace {
     Shipped(PathBuf),
     ToBundle(PathBuf),
 }
 
-pub fn program_in(bundle: &Path) -> PathBuf {
+pub(crate) fn program_in(bundle: &Path) -> PathBuf {
     bundle.join("Contents").join("MacOS").join(HELPER_PROGRAM)
 }
 
@@ -27,7 +29,7 @@ fn contents_of_the_app_around(program: &Path) -> Option<&Path> {
     (macos.file_name()? == "MacOS" && contents.file_name()? == "Contents" && app.extension()? == "app").then_some(contents)
 }
 
-pub fn where_the_helper_is(app_program: &Path) -> HelperPlace {
+pub(crate) fn where_the_helper_is(app_program: &Path) -> HelperPlace {
     match contents_of_the_app_around(app_program) {
         Some(contents) => HelperPlace::Shipped(program_in(&contents.join(SHIPPED_HELPERS).join(HELPER_BUNDLE))),
         None => HelperPlace::ToBundle(app_program.with_file_name(HELPER_PROGRAM)),
@@ -42,7 +44,7 @@ fn key_of(length: u64, modified: SystemTime, info: &str) -> String {
     format!("{:016x}", hasher.finish())
 }
 
-fn stem_of(bare: &Path) -> String {
+fn file_name_of(bare: &Path) -> String {
     bare.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
@@ -73,35 +75,62 @@ fn remove_stale(bundles: &Path, stem: &str, kept: &str) {
     }
 }
 
-pub fn bundled(bare: &Path) -> io::Result<PathBuf> {
+struct Bundle {
+    bundles: PathBuf,
+    name: String,
+    keyed: String,
+}
+
+fn bundle_of(bare: &Path) -> io::Result<Bundle> {
     let found = std::fs::metadata(bare)?;
-    let stem = stem_of(bare);
-    let kept = keyed_name(&stem, &key_of(found.len(), found.modified()?, HELPER_INFO));
-    let bundles = bare.with_file_name(BUNDLES);
-    let keyed = bundles.join(&kept);
+    let name = file_name_of(bare);
+    let keyed = keyed_name(&name, &key_of(found.len(), found.modified()?, HELPER_INFO));
+    Ok(Bundle { bundles: bare.with_file_name(BUNDLES), name, keyed })
+}
+
+fn built(bare: &Path, bundle: &Bundle) -> io::Result<PathBuf> {
+    let keyed = bundle.bundles.join(&bundle.keyed);
     let program = program_in(&keyed.join(HELPER_BUNDLE));
     if program.is_file() {
         return Ok(program);
     }
-    let building = bundles.join(format!(".{kept}-{}-{}", std::process::id(), SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos()));
-    let built = build_bundle(bare, &building.join(HELPER_BUNDLE)).and_then(|()| std::fs::rename(&building, &keyed));
-    if built.is_err() {
+    let build = BUILDS_IN_THIS_PROCESS.fetch_add(1, Ordering::Relaxed);
+    let building = bundle.bundles.join(format!(".{}-{}-{build}", bundle.keyed, std::process::id()));
+    let made = build_bundle(bare, &building.join(HELPER_BUNDLE)).and_then(|()| std::fs::rename(&building, &keyed));
+    if made.is_err() {
         let _ = std::fs::remove_dir_all(&building);
     }
-    match built {
-        Ok(()) => remove_stale(&bundles, &stem, &kept),
-        Err(_) if program.is_file() => {}
-        Err(error) => return Err(error),
+    match made {
+        Err(error) if !program.is_file() => Err(error),
+        _ => Ok(program),
     }
+}
+
+pub fn bundled(bare: &Path) -> io::Result<PathBuf> {
+    built(bare, &bundle_of(bare)?)
+}
+
+pub fn bundled_in_place_of_older_bundles(bare: &Path) -> io::Result<PathBuf> {
+    let bundle = bundle_of(bare)?;
+    let program = built(bare, &bundle)?;
+    remove_stale(&bundle.bundles, &bundle.name, &bundle.keyed);
     Ok(program)
 }
 
-pub(crate) fn the_plugin_helper() -> PathBuf {
+fn the_plugin_helper(bundling: fn(&Path) -> io::Result<PathBuf>) -> PathBuf {
     let Ok(exe) = std::env::current_exe() else { return PathBuf::from(HELPER_PROGRAM) };
     match where_the_helper_is(&exe) {
         HelperPlace::Shipped(program) => program,
-        HelperPlace::ToBundle(bare) => bundled(&bare).unwrap_or(bare),
+        HelperPlace::ToBundle(bare) => bundling(&bare).unwrap_or(bare),
     }
+}
+
+pub(crate) fn the_plugin_helper_at_launch() -> PathBuf {
+    the_plugin_helper(bundled_in_place_of_older_bundles)
+}
+
+pub(crate) fn the_plugin_helper_now() -> PathBuf {
+    the_plugin_helper(bundled)
 }
 
 #[cfg(test)]
@@ -168,7 +197,7 @@ mod tests {
     }
 
     #[test]
-    fn the_same_helper_is_bundled_once_and_a_rebuilt_one_replaces_its_old_bundle() {
+    fn the_same_helper_is_bundled_once_and_a_rebuilt_one_gets_a_bundle_of_its_own() {
         let folder = scratch("rebuilt");
         let bare = folder.join("saw-plugin-helper");
         std::fs::write(&bare, "first").unwrap();
@@ -180,11 +209,29 @@ mod tests {
 
         assert_ne!(second, first);
         assert_eq!(std::fs::read_to_string(&second).unwrap(), "second build");
-        assert!(!first.exists());
+        assert!(first.is_file());
     }
 
     #[test]
-    fn many_processes_bundling_the_same_helper_at_once_all_get_the_one_bundle() {
+    fn bundling_at_launch_removes_the_older_bundles_of_the_same_helper_only() {
+        let folder = scratch("at-launch");
+        let bare = folder.join("saw-plugin-helper");
+        let other = folder.join("saw-fake-plugin-helper");
+        std::fs::write(&bare, "first").unwrap();
+        std::fs::write(&other, "another helper").unwrap();
+        let first = bundled(&bare).unwrap();
+        let others = bundled(&other).unwrap();
+
+        std::fs::write(&bare, "second build").unwrap();
+        let second = bundled_in_place_of_older_bundles(&bare).unwrap();
+
+        assert!(second.is_file());
+        assert!(!first.exists());
+        assert!(others.is_file());
+    }
+
+    #[test]
+    fn many_threads_bundling_the_same_helper_at_once_all_get_the_one_bundle() {
         let folder = scratch("at-once");
         let bare = folder.join("saw-plugin-helper");
         std::fs::write(&bare, "the program").unwrap();

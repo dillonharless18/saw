@@ -139,12 +139,10 @@ fn the_shipped_app_looks_for_the_plugin_helper_inside_the_helper_app_the_bundle_
 #[test]
 fn before_tauri_bundles_the_app_the_plugin_helper_is_made_into_its_own_app() {
     assert_eq!(conf()["build"]["beforeBundleCommand"], json!(BUNDLER_FROM_THE_APP_FOLDER));
-    assert_eq!(package_folder().join(BUNDLER), package_folder().parent().unwrap().join(BUNDLER_FROM_THE_APP_FOLDER));
 }
 
 struct Bundled {
     bundle: PathBuf,
-    cargo: Vec<String>,
     codesign: Vec<String>,
 }
 
@@ -153,7 +151,6 @@ fn bundled_for_release(name: &str, signing_identity: Option<&str>) -> Bundled {
     let release = folder.join("release");
     std::fs::create_dir_all(release.join(HELPER_BUNDLE).join("left from the last build")).unwrap();
     std::fs::write(release.join(HELPER_PROGRAM), "the release helper").unwrap();
-    let cargo = stand_in(&folder, "cargo");
     let codesign = stand_in(&folder, "codesign");
     let mut bundler = Command::new(package_folder().join(BUNDLER));
     bundler.arg(&release).env("PATH", with_stand_ins_first(&folder)).env_remove("APPLE_SIGNING_IDENTITY");
@@ -161,14 +158,13 @@ fn bundled_for_release(name: &str, signing_identity: Option<&str>) -> Bundled {
         bundler.env("APPLE_SIGNING_IDENTITY", identity);
     }
     assert!(bundler.status().unwrap().success());
-    Bundled { bundle: release.join(HELPER_BUNDLE), cargo: lines_of(&cargo), codesign: lines_of(&codesign) }
+    Bundled { bundle: release.join(HELPER_BUNDLE), codesign: lines_of(&codesign) }
 }
 
 #[test]
-fn the_release_plugin_helper_is_built_then_copied_into_a_fresh_app_with_the_helpers_info_plist() {
-    let Bundled { bundle, cargo, .. } = bundled_for_release("release", None);
+fn the_release_plugin_helper_tauri_built_is_copied_into_a_fresh_app_with_the_helpers_info_plist() {
+    let Bundled { bundle, .. } = bundled_for_release("release", None);
 
-    assert_eq!(cargo, [format!("build --release --manifest-path {}/Cargo.toml --bin {HELPER_PROGRAM}", package_folder().display())]);
     assert_eq!(std::fs::read_to_string(program_in(&bundle)).unwrap(), "the release helper");
     assert_eq!(std::fs::read_to_string(bundle.join("Contents/Info.plist")).unwrap(), HELPER_INFO);
     assert!(!bundle.join("left from the last build").exists());

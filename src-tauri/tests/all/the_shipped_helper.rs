@@ -1,16 +1,18 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use saw_core::{Command, PluginRef, Project, Session, Sound, TimeSignature};
 use saw_engine::create_engine;
+use saw_lib::helper_bundle::bundled_in_place_of_older_bundles;
 use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Reply, Request};
 
 use crate::common::{FAKE_HEAVY, FAKE_TONE, LONG_ENOUGH_FOR_A_BUSY_MACHINE, SAMPLE_RATE};
 
-
 fn the_shipped_helper() -> &'static Path {
-    Path::new(env!("CARGO_BIN_EXE_saw-plugin-helper"))
+    static IN_ITS_BUNDLE: OnceLock<PathBuf> = OnceLock::new();
+    IN_ITS_BUNDLE.get_or_init(|| bundled_in_place_of_older_bundles(Path::new(env!("CARGO_BIN_EXE_saw-plugin-helper"))).expect("the shipped helper is bundled as an app"))
 }
 
 fn loaded_in_the_shipped_helper(id: &str) -> Reply {

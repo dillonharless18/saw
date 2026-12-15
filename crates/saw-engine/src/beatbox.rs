@@ -166,15 +166,19 @@ fn percentile(levels: &[f32], percent: usize) -> f32 {
     sorted.get(sorted.len() * percent / 100).copied().unwrap_or(decibels(0.0))
 }
 
-fn high_passed(samples: &[f32], above_hz: f32, rate: u32) -> Vec<f32> {
-    let kept = (-std::f32::consts::TAU * above_hz / rate as f32).exp();
+fn low_passed(samples: &[f32], below_hz: f32, rate: u32) -> Vec<f32> {
+    let kept = (-std::f32::consts::TAU * below_hz / rate as f32).exp();
     samples
         .iter()
         .scan(0.0, |low, &s| {
             *low = kept * *low + (1.0 - kept) * s;
-            Some(s - *low)
+            Some(*low)
         })
         .collect()
+}
+
+fn high_passed(samples: &[f32], above_hz: f32, rate: u32) -> Vec<f32> {
+    samples.iter().zip(low_passed(samples, above_hz, rate)).map(|(s, low)| s - low).collect()
 }
 
 fn rms_between(energy: &[f64], samples: Range<usize>, window: usize) -> f32 {

@@ -34,7 +34,7 @@ impl Project {
         match key {
             StripKey::Track(track) => self.tracks().iter().find(|there| there.id == track).map(|track| &track.strip),
             StripKey::Bus(bus) => self.bus_with(bus).map(|bus| &bus.strip),
-            StripKey::Master => None,
+            StripKey::Master => Some(&self.master),
         }
     }
 }
@@ -135,6 +135,8 @@ impl Strip {
         Ok(std::mem::replace(&mut self.effects_on[place], on))
     }
 }
+
+pub(crate) const MASTER_NAME: &str = "Master";
 
 pub(crate) fn no_effect_there(owner: &str, place: usize) -> CommandError {
     CommandError::NoEffectThere { name: owner.to_string(), place }

@@ -7,7 +7,7 @@ use crate::{
     SplitParts, SoundSettings, clip_name, clip_spans, in_order, track_name,
 };
 use crate::buses::bad_bus_name_words;
-use crate::strip::no_effect_there;
+use crate::strip::{MASTER_NAME, no_effect_there};
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
 use crate::pan::{HARD_SIDE, Pan};
 use crate::reverb_send::{MOST_SENT, ReverbSend};
@@ -139,6 +139,29 @@ pub enum Command {
     SetTrackSend {
         track: TrackId,
         send: u8,
+    },
+    AddMasterEffect {
+        effect: PluginRef,
+    },
+    RemoveMasterEffect {
+        place: usize,
+    },
+    RestoreMasterEffect {
+        place: usize,
+        effect: PluginRef,
+        on: bool,
+    },
+    SetMasterEffect {
+        place: usize,
+        effect: PluginRef,
+    },
+    MoveMasterEffect {
+        place: usize,
+        to_place: usize,
+    },
+    SwitchMasterEffect {
+        place: usize,
+        on: bool,
     },
     SetTrackSetting {
         track: TrackId,
@@ -296,6 +319,12 @@ impl Command {
             | Command::SetTrackEffect { .. }
             | Command::MoveTrackEffect { .. }
             | Command::SwitchTrackEffect { .. }
+            | Command::AddMasterEffect { .. }
+            | Command::RemoveMasterEffect { .. }
+            | Command::RestoreMasterEffect { .. }
+            | Command::SetMasterEffect { .. }
+            | Command::MoveMasterEffect { .. }
+            | Command::SwitchMasterEffect { .. }
             | Command::SetTrackSend { .. }
             | Command::SetTrackSetting { .. }
             | Command::EditCurve { .. }
@@ -1249,6 +1278,12 @@ impl Project {
             Command::SetTrackEffect { track, place, effect } => self.set_track_effect(track, place, effect),
             Command::MoveTrackEffect { track, place, to_track, to_place } => self.move_track_effect(track, place, to_track, to_place),
             Command::SwitchTrackEffect { track, place, on } => self.switch_track_effect(track, place, on),
+            Command::AddMasterEffect { effect } => self.restore_master_effect(self.master.effects.len(), effect, true),
+            Command::RemoveMasterEffect { place } => self.remove_master_effect(place),
+            Command::RestoreMasterEffect { place, effect, on } => self.restore_master_effect(place, effect, on),
+            Command::SetMasterEffect { place, effect } => self.set_master_effect(place, effect),
+            Command::MoveMasterEffect { place, to_place } => self.move_master_effect(place, to_place),
+            Command::SwitchMasterEffect { place, on } => self.switch_master_effect(place, on),
             Command::SetTrackSend { track, send } => self.set_track_send(track, send),
             Command::SetTrackSetting { track, setting } => self.replace_track_setting(track, setting),
             Command::RemoveTrack { track } => self.remove_track(track),
@@ -1521,6 +1556,34 @@ impl Project {
         let Track { name, strip, .. } = &mut self.tracks[index];
         let was = strip.switch_effect(name, place, on)?;
         Ok((Vec::new(), Command::SwitchTrackEffect { track, place, on: was }))
+    }
+
+    fn restore_master_effect(&mut self, place: usize, effect: PluginRef, on: bool) -> Result<Applied, CommandError> {
+        self.master.put_effect_back(MASTER_NAME, place, effect, on)?;
+        Ok((Vec::new(), Command::RemoveMasterEffect { place }))
+    }
+
+    fn remove_master_effect(&mut self, place: usize) -> Result<Applied, CommandError> {
+        let (place, effect, on) = self.master.take_effect(MASTER_NAME, place)?;
+        Ok((Vec::new(), Command::RestoreMasterEffect { place, effect, on }))
+    }
+
+    fn set_master_effect(&mut self, place: usize, effect: PluginRef) -> Result<Applied, CommandError> {
+        let was = self.master.set_effect(MASTER_NAME, place, effect)?;
+        Ok((Vec::new(), Command::SetMasterEffect { place, effect: was }))
+    }
+
+    fn move_master_effect(&mut self, place: usize, to_place: usize) -> Result<Applied, CommandError> {
+        let place = self.master.effect_place(MASTER_NAME, place)?;
+        let to_place = self.master.effect_place(MASTER_NAME, to_place)?;
+        let (effect, on) = self.master.took_effect(place);
+        self.master.put_effect(to_place, effect, on);
+        Ok((Vec::new(), Command::MoveMasterEffect { place: to_place, to_place: place }))
+    }
+
+    fn switch_master_effect(&mut self, place: usize, on: bool) -> Result<Applied, CommandError> {
+        let was = self.master.switch_effect(MASTER_NAME, place, on)?;
+        Ok((Vec::new(), Command::SwitchMasterEffect { place, on: was }))
     }
 
     fn replace_track_setting(&mut self, track: TrackId, setting: TrackSetting) -> Result<Applied, CommandError> {
@@ -2478,6 +2541,9 @@ impl Project {
                 track == to_track && place == to_place && self.track_with(*track).is_some_and(|t| *place < t.strip.effects.len())
             }
             Command::SwitchTrackEffect { track, place, on } => self.track_with(*track).is_some_and(|t| t.strip.effects_on.get(*place) == Some(on)),
+            Command::SetMasterEffect { place, effect } => self.master.effects.get(*place) == Some(effect),
+            Command::MoveMasterEffect { place, to_place } => place == to_place && *place < self.master.effects.len(),
+            Command::SwitchMasterEffect { place, on } => self.master.effects_on.get(*place) == Some(on),
             Command::SetTrackSend { track, send } => self.track_with(*track).is_some_and(|t| t.strip.reverb_send.percent() == *send),
             Command::EditCurve { of, edit } => self.curve_edit_changes_nothing(*of, edit),
             Command::SetTrackSetting { track, setting } => self.track_with(*track).is_some_and(|t| t.setting_like(*setting) == *setting),

@@ -30,7 +30,7 @@ pub const PROJECT_FILE: &str = "project.json";
 pub const FOLDER_EXTENSION: &str = "saw";
 
 const PROJECT_FORMAT: &str = "saw-project";
-const PROJECT_VERSION: u64 = 12;
+const PROJECT_VERSION: u64 = 13;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StorageError {
@@ -114,6 +114,8 @@ struct ProjectFile {
     reverb_mix: u8,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     master_volume_curve: Vec<PointFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    master_effects: Vec<EffectFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     buses: Vec<BusFile>,
     tracks: Vec<TrackFile>,
@@ -578,6 +580,7 @@ impl Project {
             reverb_size: self.reverb(ReverbPart::Size),
             reverb_mix: self.reverb(ReverbPart::Mix),
             master_volume_curve: points_file(&self.master_volume_curve),
+            master_effects: effect_files(&self.master),
             buses: self.buses.iter().map(BusFile::from).collect(),
             tracks: self.tracks.iter().map(TrackFile::from).collect(),
             clips: self.clips.iter().map(ClipFile::from).collect(),
@@ -716,6 +719,10 @@ fn strip_pan(what: &str, pan: i8) -> Result<Pan, StorageError> {
 
 fn strip_send(what: &str, send: u8) -> Result<ReverbSend, StorageError> {
     ReverbSend::of(send).ok_or_else(|| damaged(format!("{what} has a reverb send of {send}, which is not from 0 to {MOST_SENT}")))
+}
+
+fn master_strip(effects: &[EffectFile]) -> Result<Strip, StorageError> {
+    Ok(Strip { effects: strip_effects("the master", effects)?, effects_on: effects.iter().map(|effect| effect.on).collect(), ..Strip::AT_REST })
 }
 
 fn strip_effects(what: &str, effects: &[EffectFile]) -> Result<Vec<PluginRef>, StorageError> {
@@ -1146,6 +1153,7 @@ impl ProjectFile {
         let key = self.key.map(KeyFile::into_key).transpose()?;
         let master_volume_curve =
             curve_from(&self.master_volume_curve, Automated::MasterVolume).map_err(|refusal| damaged(format!("the master volume curve: {refusal}")))?;
+        let master = master_strip(&self.master_effects)?;
 
         let project = Project {
             tempo_bpm: self.tempo_bpm,
@@ -1173,6 +1181,7 @@ impl ProjectFile {
             record_snap: self.record_snap,
             master_volume: self.master_volume,
             master_volume_curve,
+            master,
             reverb_settings,
             next_id: self.next_id,
         };

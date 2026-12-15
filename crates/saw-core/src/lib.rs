@@ -638,6 +638,7 @@ pub struct Project {
     record_snap: bool,
     master_volume: u8,
     master_volume_curve: Curve,
+    master: Strip,
     reverb_settings: ReverbSettings,
     next_id: u32,
 }
@@ -670,6 +671,7 @@ impl Project {
             record_snap: false,
             master_volume: MASTER_AT_REST,
             master_volume_curve: Curve::EMPTY,
+            master: Strip::AT_REST,
             reverb_settings: ReverbSettings::AT_REST,
             next_id: 1,
         };

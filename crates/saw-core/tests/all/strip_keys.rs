@@ -18,10 +18,16 @@ fn a_track_key_and_a_bus_key_find_their_own_strips() {
 }
 
 #[test]
-fn the_master_and_an_unknown_strip_have_no_strip_to_host_effects_on() {
+fn the_master_key_finds_the_masters_strip_with_no_effects_in_a_new_project() {
+    let (project, _, _) = a_track_and_a_bus();
+
+    assert_eq!(project.strip(StripKey::Master).map(|master| master.effects.len()), Some(0));
+}
+
+#[test]
+fn an_unknown_strip_has_no_strip_to_host_effects_on() {
     let (project, track, bus) = a_track_and_a_bus();
 
-    assert_eq!(project.strip(StripKey::Master), None);
     assert_eq!(project.strip(StripKey::Track(TrackId(track.0 + 1))), None);
     assert_eq!(project.strip(StripKey::Bus(BusId(bus.0 + 1))), None);
 }

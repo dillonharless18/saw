@@ -720,7 +720,7 @@ impl Project {
     }
 
     fn the_mix_unless_at_rest(&self) -> String {
-        self.master_volume_unless_at_rest() + &self.reverb_unless_at_rest(ReverbPart::Size) + &self.reverb_unless_at_rest(ReverbPart::Mix)
+        self.master_volume_unless_at_rest() + &self.master_effects_unless_none() + &self.reverb_unless_at_rest(ReverbPart::Size) + &self.reverb_unless_at_rest(ReverbPart::Mix)
     }
 
     fn reverb_unless_at_rest(&self, part: ReverbPart) -> String {
@@ -735,6 +735,10 @@ impl Project {
             MASTER_AT_REST => String::new(),
             turned_down => format!(" Master volume {turned_down}%."),
         }
+    }
+
+    fn master_effects_unless_none(&self) -> String {
+        heard_through(&self.master).map_or_else(String::new, |said| format!(" Master {said}."))
     }
 
     fn where_notes_sound(&self) -> String {

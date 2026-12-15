@@ -67,6 +67,7 @@ mod looping;
 mod lyrics;
 mod loops_last_a_beat;
 mod loops_meet_other_clips;
+mod master_effects;
 mod master_volume;
 mod meter;
 mod metronome;

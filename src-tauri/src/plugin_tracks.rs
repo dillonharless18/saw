@@ -10,6 +10,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::helper_starts::Starts;
 use crate::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice, edits_into};
+use crate::plugin_controls::controls_followed;
 use crate::plugin_scan::{Find, PluginsView, name_of, rescan};
 use crate::{AppState, ProjectView, handed_over, lock, play_session, track_of};
 
@@ -198,6 +199,7 @@ pub(crate) fn settled(app: &AppHandle) -> Result<(), String> {
 fn watched_once(app: &AppHandle, shown_missing: &mut Missing) -> Result<(), String> {
     let state = app.state::<AppState>();
     let (notices, edited, missing) = (notices_now(&state)?, window_edits_taken(&state, PluginHelpers::window_edits)?, missing_now(&state)?);
+    controls_followed(&state, &found_now(&state)?)?;
     for notice in notices {
         if let Err(error) = app.emit(PLUGIN_STOPPED, PluginStoppedView::from(notice)) {
             eprintln!("a plugin's notice was not shown: {error}");

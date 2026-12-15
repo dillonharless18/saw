@@ -133,11 +133,13 @@ pub struct KeptHelper<R> {
     pub plugin: PluginRef,
     helping: Helping<R>,
     told: bool,
+    controls: Option<Vec<Parameter>>,
+    controls_stale: bool,
 }
 
 impl<R: Reported> KeptHelper<R> {
     pub fn new(plugin: PluginRef, helping: Helping<R>) -> KeptHelper<R> {
-        KeptHelper { plugin, helping, told: false }
+        KeptHelper { plugin, helping, told: false, controls: None, controls_stale: true }
     }
 
     pub fn running(&mut self) -> Option<&mut Helper> {
@@ -161,7 +163,23 @@ impl<R: Reported> KeptHelper<R> {
 
     pub fn edits(&mut self) -> Edits {
         let Helping::Running { helper, reported } = &mut self.helping else { return Edits { plugins: Vec::new(), reported_changed: false } };
-        drained(helper, &mut self.plugin, reported)
+        let edits = drained(helper, &mut self.plugin, reported);
+        self.controls_stale |= !edits.plugins.is_empty();
+        edits
+    }
+
+    pub fn controls_known(&mut self) -> Option<Vec<Parameter>> {
+        let Some(helper) = self.running() else {
+            self.controls = None;
+            return None;
+        };
+        if helper.controls_changed() || self.controls_stale {
+            if let Ok(read) = self.controls() {
+                self.controls = Some(read);
+                self.controls_stale = false;
+            }
+        }
+        self.controls.clone()
     }
 
     pub fn controls(&mut self) -> io::Result<Vec<Parameter>> {
@@ -176,6 +194,7 @@ impl<R: Reported> KeptHelper<R> {
         let mut edits = drained(helper, &mut self.plugin, reported);
         edits.reported_changed |= R::of_edit(&set) != *reported;
         self.plugin.state = set.state;
+        self.controls_stale = true;
         Ok(ControlsSet { edits, set: self.plugin.clone() })
     }
 
@@ -186,6 +205,7 @@ impl<R: Reported> KeptHelper<R> {
             return Restating::Refused;
         }
         self.plugin = wanted.clone();
+        self.controls_stale = true;
         Restating::Taken
     }
 
@@ -232,6 +252,11 @@ mod tests {
         let mut kept = missing();
         assert_eq!(kept.untold().map(|(plugin, news)| (plugin.id.clone(), news)), Some(("fake:quieter".to_string(), News::NotStarted("no such plugin"))));
         assert!(kept.untold().is_none());
+    }
+
+    #[test]
+    fn a_helper_that_did_not_start_has_no_controls_known() {
+        assert_eq!(missing().controls_known(), None);
     }
 
     #[test]

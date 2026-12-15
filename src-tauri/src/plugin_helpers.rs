@@ -2,7 +2,7 @@ use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use saw_core::{Command, PluginRef, Project, Session, Track, TrackId};
+use saw_core::{Command, PluginPlace, PluginRef, Project, Session, Track, TrackId};
 use saw_engine::{Effect, Instrument, NoteEvent, PlayingThrough, Stereo};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Found, Parameter, Pressed, Reply, Request, Setting};
@@ -159,6 +159,14 @@ struct Kept {
     track: TrackId,
     helper: KeptHelper<LatencyAndTail>,
     reported_changed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlaceRead {
+    pub track: TrackId,
+    pub place: PluginPlace,
+    pub plugin: String,
+    pub controls: Vec<Parameter>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -344,6 +352,16 @@ impl PluginHelpers {
 
     pub fn set_effect_controls(&mut self, track: TrackId, place: usize, settings: &[Setting]) -> io::Result<ControlsChanged> {
         self.effects.set_controls(track, place, settings)
+    }
+
+    pub fn controls_known(&mut self) -> Vec<PlaceRead> {
+        let mut known: Vec<PlaceRead> = self
+            .kept
+            .iter_mut()
+            .filter_map(|kept| Some(PlaceRead { track: kept.track, place: PluginPlace::Instrument, plugin: kept.helper.plugin.id.clone(), controls: kept.helper.controls_known()? }))
+            .collect();
+        known.extend(self.effects.controls_known());
+        known
     }
 
     pub fn open_effect_window(&mut self, track: TrackId, place: usize, title: &str) -> io::Result<()> {

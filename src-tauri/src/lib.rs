@@ -42,6 +42,7 @@ pub mod for_the_engine;
 pub mod helper_starts;
 #[cfg(target_os = "macos")]
 pub mod plugin_helper;
+pub mod plugin_controls;
 pub mod plugin_helpers;
 pub mod plugin_scan;
 mod plugin_tracks;
@@ -821,6 +822,7 @@ pub fn run() {
             would_set_aside,
             tools::set_project,
             tools::read_region,
+            plugin_controls::plugin_controls,
             tools::tool_request,
             tools::chat_context,
             editor_route::answer_editor,

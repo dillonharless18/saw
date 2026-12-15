@@ -1,12 +1,15 @@
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use saw_core::{Command, PluginRef, Session, TrackId};
+use saw_core::tool_input::PluginControlsAsked;
+use saw_core::{Command, PluginPlace, PluginRef, Session, TrackId};
 use saw_engine::{EngineHandle, create_engine};
+use saw_lib::plugin_controls::{controls_for_the_core, told_unless_known};
 use saw_lib::plugin_helpers::{ControlsChanged, HelperStart, PLUGINS_START_WITHIN, PluginHelpers, edits_into};
-use saw_plugin_host::{Deadline, QUIET_CLOSES_A_STEP};
+use saw_plugin_host::link::Helper;
+use saw_plugin_host::{Deadline, QUIET_CLOSES_A_STEP, Request};
 
-use crate::common::{SAMPLE_RATE, project_playing, the_fake_helper};
+use crate::common::{SAMPLE_RATE, in_a_helper_with, project_playing, the_fake_helper};
 
 const FAKE_CONTROLS: &str = "fake:controls";
 const FAKE_KNOB: &str = "fake:knob";
@@ -120,4 +123,66 @@ fn the_shell_lists_and_sets_an_effects_controls_by_its_place() {
     assert_eq!(changed, ControlsChanged { window_edits: Vec::new(), set: Command::SetTrackEffect { track: open.track, place: 1, effect } });
     open.recorded(changed);
     assert_eq!(open.settled_after_quiet(), Vec::new(), "the set makes no second step");
+}
+
+fn names_known(open: &mut Open) -> Vec<(PluginPlace, Vec<String>)> {
+    open.helpers.controls_known().into_iter().map(|read| (read.place, read.controls.into_iter().map(|control| control.name).collect())).collect()
+}
+
+fn told(open: &mut Open) {
+    let read = open.helpers.controls_known();
+    told_unless_known(&mut open.session, controls_for_the_core(read, &[]));
+}
+
+fn asked(place: u32) -> PluginControlsAsked {
+    PluginControlsAsked { track: "Track".to_string(), place, words: String::new() }
+}
+
+#[test]
+fn the_controls_of_every_running_plugin_are_read_once_started_and_reach_claude_through_the_session() {
+    let mut open = opened_with(|track| vec![Command::SetTrackInstrument { track, instrument: Some(plugin(FAKE_CONTROLS)) }, Command::AddTrackEffect { track, effect: plugin(FAKE_QUIETER) }]);
+    let names = |names: &[&str]| names.iter().map(|name| (*name).to_string()).collect::<Vec<_>>();
+
+    assert_eq!(names_known(&mut open), vec![(PluginPlace::Instrument, names(&["Level", "Param 2"])), (PluginPlace::Effect(0), names(&[]))]);
+
+    told(&mut open);
+    assert_eq!(
+        open.session.plugin_controls(&asked(0)).expect("the instrument's controls are known"),
+        "\"fake:controls\", the instrument on \"Track\", has 1 control:\nLevel: 0 to 1 gain, now 1\nIt also has 1 slot whose names say nothing of what they do (such as \"Param 2\"), left out.\n"
+    );
+}
+
+#[test]
+fn a_controls_value_is_read_again_once_a_set_changes_the_plugin() {
+    let mut open = playing(FAKE_CONTROLS);
+    told(&mut open);
+    let changed = open.helpers.set_controls(open.track, &[(LEVEL, 0.5)]).expect("the controls are set");
+    open.recorded(changed);
+
+    told(&mut open);
+
+    assert!(open.session.plugin_controls(&asked(0)).expect("the controls are known").contains("Level: 0 to 1 gain, now 0.5"));
+}
+
+fn controls_changed_within(helper: &mut Helper, within: Duration) -> bool {
+    let by = Instant::now() + within;
+    while Instant::now() < by {
+        if helper.controls_changed() {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    false
+}
+
+#[test]
+fn a_plugin_that_says_its_controls_changed_is_heard_by_the_shell_and_a_plain_set_is_not() {
+    let (mut helper, _instrument) = in_a_helper_with(FAKE_CONTROLS, Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE));
+    helper.answer(&Request::SetControls { settings: vec![(LEVEL, 0.5)] }).expect("the level is set");
+    assert!(!controls_changed_within(&mut helper, QUIET_CLOSES_A_STEP));
+
+    helper.answer(&Request::SetControls { settings: vec![(UNNAMED, 0.25)] }).expect("the blank slot is set, and the fake relists");
+
+    assert!(controls_changed_within(&mut helper, LONG_ENOUGH_FOR_A_BUSY_MACHINE));
+    assert!(!helper.controls_changed(), "it is heard once");
 }

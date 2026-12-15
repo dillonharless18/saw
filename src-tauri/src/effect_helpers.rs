@@ -1,6 +1,6 @@
 use std::io;
 
-use saw_core::{Command, PluginRef, Project, Track, TrackId};
+use saw_core::{Command, PluginPlace, PluginRef, Project, Track, TrackId};
 use saw_engine::Effect;
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Found, Parameter, Pressed, Reply, Request, Setting};
@@ -9,7 +9,7 @@ use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::Wanted;
 use crate::kept_helper::{Helping, KeptHelper, Latency, News, Restating};
 use crate::plugin_helper::{EffectInAHelper, asked_within};
-use crate::plugin_helpers::{A_WINDOW_OPENS_WITHIN, ControlsChanged, HelperChanges, HelperStart, PluginNotice, Starting};
+use crate::plugin_helpers::{A_WINDOW_OPENS_WITHIN, ControlsChanged, HelperChanges, HelperStart, PlaceRead, PluginNotice, Starting};
 use crate::plugin_scan::name_of;
 use crate::track_of;
 
@@ -180,6 +180,18 @@ impl EffectHelpers {
             }
         }
         edits
+    }
+
+    pub fn controls_known(&mut self) -> Vec<PlaceRead> {
+        let mut known = Vec::new();
+        for chain in &mut self.chains {
+            for (place, kept) in chain.effects.iter_mut().enumerate() {
+                if let Some(controls) = kept.controls_known() {
+                    known.push(PlaceRead { track: chain.track, place: PluginPlace::Effect(place), plugin: kept.plugin.id.clone(), controls });
+                }
+            }
+        }
+        known
     }
 
     pub fn window_keys(&mut self) -> Vec<Pressed> {

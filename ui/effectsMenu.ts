@@ -35,7 +35,7 @@ const labelOf = (id: string, plugins: PluginsView) => {
   return found === undefined ? id : pluginLabel(found);
 };
 
-export const effectsOn = (track: Pick<TrackView, "id" | "effects" | "effectsOn">, plugins: PluginsView): EffectOnATrack[] =>
+export const effectLinesOf = (track: Pick<TrackView, "id" | "effects" | "effectsOn">, plugins: PluginsView): EffectOnATrack[] =>
   track.effects.map((id, place) => ({
     place,
     label: labelOf(id, plugins),

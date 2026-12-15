@@ -34,10 +34,11 @@ impl Switched {
         dry.copy_from_slice(run);
         self.as_late.process(dry);
         let target = if self.on { ON } else { OFF };
-        match (self.through_it, target) {
-            (ON, ON) => self.effect.process(run),
-            (OFF, OFF) => run.copy_from_slice(dry),
-            _ => {
+        let settled = self.through_it == target;
+        match (settled, self.on) {
+            (true, true) => self.effect.process(run),
+            (true, false) => run.copy_from_slice(dry),
+            (false, _) => {
                 self.effect.process(run);
                 for (worked, dry) in run.iter_mut().zip(dry.iter()) {
                     self.through_it = faded_towards(self.through_it, target, fade_step);

@@ -1,5 +1,5 @@
 import type { PluginsView, TrackId, TrackView } from "./bridge";
-import { NO_EFFECT_PICKED, effectChoiceOf, effectOptions, effectsLine, effectsOn, type EffectChoice, type EffectOnATrack } from "./effectsMenu";
+import { NO_EFFECT_PICKED, effectChoiceOf, effectOptions, effectsLine, effectLinesOf, type EffectChoice, type EffectOnATrack } from "./effectsMenu";
 import { choiceGivingKeysBack, clickGivingKeysBack } from "./givingKeysBack";
 import { RESCAN_PLUGINS } from "./soundMenu";
 
@@ -20,7 +20,7 @@ interface EffectsListProps {
 
 export function EffectsList({ track, plugins, effectActions, onCarry }: EffectsListProps) {
   const { onOpenEffect, onRemoveEffect, onSwitchEffect } = effectActions;
-  const effects = effectsOn(track, plugins);
+  const effects = effectLinesOf(track, plugins);
   if (effects.length === 0) return null;
   return (
     <ul className="track-effects" aria-label={`${track.name}: effects`}>

@@ -161,6 +161,10 @@ _Avoid_: FX, processor, plugin (a plugin is someone else's program, which may be
 A track's effects, in the order added, which its sound passes through before its fader, pan and send. The engine holds it as `EffectChain` and swaps a track's whole chain at once.
 _Avoid_: Insert chain, rack
 
+**Switched off (an effect)**:
+An effect on a track that its sound skips, from the effect's On switch or Claude's `effect_off`. It is still on the track with its settings, saved with the project, and its latency is kept, so the track stays in time; switching fades over the engine's fade. The plugin is not told: it is not reloaded and is sent no state. The code keeps it as `Track.effects_on`.
+_Avoid_: bypass (a plugin's own control, which the plugin may offer among its settings), mute (a whole track's)
+
 **Worked ahead**:
 Made before the playhead reaches it, by a latency, so that what comes out late lines up with the rest. A plugin instrument is sent its notes early by its latency (ADR 42), and a track whose effects report a latency has its own sound made ahead by it (ADR 49). Live keys cannot be worked ahead.
 _Avoid_: Delay compensation, PDC (those delay everything else to match)

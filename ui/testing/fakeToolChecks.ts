@@ -210,6 +210,13 @@ const trackOperation = operationsChecking({
   controls: isName,
 });
 
+const effectSwitched = (on: boolean) =>
+  trackOperation(
+    { track: "needed", amount: "needed" },
+    ({ track, amount }) => ({ type: "switchEffect" as const, track, place: amount - 1, on }),
+    ({ amount }) => amount >= 1,
+  );
+
 const trimmed = (name: string | null) => (name === null ? null : name.trim());
 
 const NAMED_FIELDS = new Set(["track", "sound", "name", "to_track", "layout"]);
@@ -268,16 +275,8 @@ const TRACK_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Opera
     ({ track, amount, name }) => ({ type: "moveEffect", track, place: amount - 1, to: name }),
     ({ amount }) => amount >= 1,
   ),
-  effect_off: trackOperation(
-    { track: "needed", amount: "needed" },
-    ({ track, amount }) => ({ type: "switchEffect", track, place: amount - 1, on: false }),
-    ({ amount }) => amount >= 1,
-  ),
-  effect_on: trackOperation(
-    { track: "needed", amount: "needed" },
-    ({ track, amount }) => ({ type: "switchEffect", track, place: amount - 1, on: true }),
-    ({ amount }) => amount >= 1,
-  ),
+  effect_off: effectSwitched(false),
+  effect_on: effectSwitched(true),
   set_sound_settings: trackOperation({ track: "needed", sound_settings: "needed" }, ({ track, sound_settings }) => ({
     type: "setSoundSettings",
     track,

@@ -65,7 +65,7 @@ export function claimCards(
   unclaimed: UnclaimedCards,
   carded: ReadonlySet<number>,
 ): { cards: Cards; left: UnclaimedCards } {
-  if (from === "user") return { cards: { proposal: undefined, settings: undefined, lyrics: undefined, questions: undefined, lookedAt: undefined, remembered: undefined }, left: unclaimed };
+  if (from === "user") return { cards: {}, left: unclaimed };
   const { written, applied, lyrics, questions, lookedAt, remembered } = unclaimed;
   return {
     cards: {

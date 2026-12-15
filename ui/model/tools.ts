@@ -12,7 +12,7 @@ import SOUND_SETTING_WORDS from "../../crates/saw-core/src/sound_setting_words.j
 import type { Tool } from "./chat";
 import type { Picture } from "./provider";
 import { lyricsListed, lyricsMadeCurrent, lyricsVersionRead } from "./lyrics";
-import { factAsked, MOST_FACT_CHARACTERS } from "./preferences";
+import { preferenceAsked, MOST_PREFERENCE_CHARACTERS } from "./preferences";
 import { FEWEST_CHOICES, MOST_CHOICES, MOST_QUESTIONS, questionsAsked, type Question } from "./questions";
 import {
   askedOf,
@@ -1510,7 +1510,7 @@ export function rememberTool(onRemember: (fact: string) => void): Tool {
         properties: {
           fact: {
             type: "string",
-            description: `The preference as one short fact in the user's terms, ${MOST_FACT_CHARACTERS} characters at most, for example "Likes swung drums".`,
+            description: `The preference as one short fact in the user's terms, ${MOST_PREFERENCE_CHARACTERS} characters at most, for example "Likes swung drums".`,
           },
         },
         required: ["fact"],
@@ -1518,7 +1518,7 @@ export function rememberTool(onRemember: (fact: string) => void): Tool {
       },
     },
     async run(input) {
-      onRemember(requested(factAsked(input)));
+      onRemember(requested(preferenceAsked(input)));
       return REMEMBER_SHOWN;
     },
   };

@@ -1,5 +1,5 @@
-use std::fs;
-use std::io::ErrorKind;
+use std::fs::{self, File};
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -11,11 +11,19 @@ use crate::settings::{SettingChange, keep_setting, settings_file, settings_in};
 const PREFERENCES_FILE: &str = "preferences.json";
 const FORMAT: &str = "saw-preferences";
 const VERSION: u32 = 1;
+const MOST_BYTES: u64 = 256 * 1024;
+const MOST_CHARACTERS: usize = 200;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Preference {
     pub(crate) text: String,
     pub(crate) added: String,
+}
+
+#[derive(Deserialize)]
+struct Header {
+    format: String,
+    version: u32,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -43,14 +51,15 @@ fn unreadable(file: &Path, why: &str) -> String {
 }
 
 pub(crate) fn preferences_from(text: &str) -> Result<Vec<Preference>, String> {
-    let read: PreferencesFile = serde_json::from_str(text).map_err(|_| "it is not a preferences file SAW can read".to_string())?;
-    if read.format != FORMAT {
-        return Err("it is not a preferences file SAW can read".to_string());
+    const NOT_OURS: &str = "it is not a preferences file SAW can read";
+    let header: Header = serde_json::from_str(text).map_err(|_| NOT_OURS.to_string())?;
+    if header.format != FORMAT {
+        return Err(NOT_OURS.to_string());
     }
-    if read.version > VERSION {
+    if header.version > VERSION {
         return Err("a newer SAW wrote it".to_string());
     }
-    Ok(read.preferences)
+    serde_json::from_str::<PreferencesFile>(text).map(|read| read.preferences).map_err(|_| NOT_OURS.to_string())
 }
 
 pub(crate) fn preferences_text(preferences: &[Preference]) -> String {
@@ -60,7 +69,13 @@ pub(crate) fn preferences_text(preferences: &[Preference]) -> String {
 
 fn kept_words(text: &str) -> Result<String, String> {
     let trimmed = text.trim();
-    if trimmed.is_empty() { Err("A preference needs some words.".to_string()) } else { Ok(trimmed.to_string()) }
+    if trimmed.is_empty() {
+        Err("A preference needs some words.".to_string())
+    } else if trimmed.chars().count() > MOST_CHARACTERS {
+        Err(format!("A preference is {MOST_CHARACTERS} characters at most."))
+    } else {
+        Ok(trimmed.to_string())
+    }
 }
 
 fn place_in(preferences: &[Preference], at: usize) -> Result<usize, String> {
@@ -86,8 +101,15 @@ pub(crate) fn changed(preferences: Vec<Preference>, change: PreferenceChange) ->
     }
 }
 
+fn text_in(file: &Path) -> std::io::Result<String> {
+    if fs::metadata(file)?.len() > MOST_BYTES {
+        return Err(std::io::Error::new(ErrorKind::InvalidData, "it is larger than a preferences file can be"));
+    }
+    fs::read_to_string(file)
+}
+
 pub(crate) fn preferences_in(file: &Path) -> Result<Vec<Preference>, String> {
-    match fs::read_to_string(file) {
+    match text_in(file) {
         Ok(text) => preferences_from(&text).map_err(|why| unreadable(file, &why)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(Vec::new()),
         Err(error) => Err(unreadable(file, &error.to_string())),
@@ -99,7 +121,15 @@ fn written(file: &Path, preferences: &[Preference]) -> std::io::Result<()> {
         fs::create_dir_all(folder)?;
     }
     let beside = file.with_extension("json.new");
-    fs::write(&beside, preferences_text(preferences))?;
+    let text = preferences_text(preferences);
+    let _ = fs::remove_file(&beside);
+    let mut written = File::create_new(&beside)?;
+    written.write_all(text.as_bytes())?;
+    written.sync_all()?;
+    if fs::read_to_string(&beside)? != text {
+        let _ = fs::remove_file(&beside);
+        return Err(std::io::Error::other("it did not read back as written"));
+    }
     fs::rename(&beside, file)
 }
 
@@ -193,8 +223,27 @@ mod tests {
     }
 
     #[test]
-    fn a_newer_saws_file_says_so() {
+    fn a_newer_saws_file_says_so_whatever_its_shape() {
         assert!(preferences_from(r#"{"format":"saw-preferences","version":2,"preferences":[]}"#).unwrap_err().contains("newer SAW"));
+        assert!(preferences_from(r#"{"format":"saw-preferences","version":2,"facts":{}}"#).unwrap_err().contains("newer SAW"));
+    }
+
+    #[test]
+    fn a_file_larger_than_a_preferences_file_can_be_is_refused_and_left_untouched() {
+        let file = preferences_file_in(&scratch("large"));
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let text = " ".repeat(MOST_BYTES as usize + 1);
+        fs::write(&file, &text).unwrap();
+
+        assert!(preferences_in(&file).unwrap_err().contains("larger than a preferences file can be"));
+        assert!(change_preferences_in(&file, PreferenceChange::DeleteAll).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), text);
+    }
+
+    #[test]
+    fn a_fact_longer_than_a_preference_can_be_is_refused() {
+        assert!(changed(Vec::new(), add(&"x".repeat(MOST_CHARACTERS + 1), "2026-12-15")).is_err());
+        assert_eq!(changed(Vec::new(), add(&"x".repeat(MOST_CHARACTERS), "2026-12-15")).map(|list| list.len()), Ok(1));
     }
 
     #[test]

@@ -1,4 +1,5 @@
-import { preferencesBlock, type FactsSent } from "../model/preferences";
+import type { Preference } from "../bridge";
+import { preferencesBlock, preferencesSent } from "../model/preferences";
 import { SUMMARY_EXAMPLE } from "../model/toolRequests";
 
 export const SYSTEM_PROMPT = `You are the assistant inside SAW, a music composing app. The user is working on a piece made of tracks, one of which shows in their editor at a time, and asks you about it.
@@ -75,9 +76,21 @@ export const PREFERENCES_GUIDANCE =
   "lasting preference of theirs, propose it with the remember tool as one short fact: the user sees a card and it is " +
   "kept only if they accept. Never propose one already in the list, and at most one or two in a reply.";
 
-export function withPreferences(system: string, facts: FactsSent): string {
-  return `${system}\n\n${PREFERENCES_GUIDANCE}\n\n${preferencesBlock(facts)}`;
+export const PREFERENCES_UNREADABLE =
+  "The user lets you remember their preferences across projects, but SAW could not read them for this message, so " +
+  "you are given none and cannot propose any. If the user refers to one, say SAW could not read them and that " +
+  "Settings, Claude says why.";
+
+export type Remembering = { now: "off" } | { now: "on"; kept: readonly Preference[] } | { now: "unreadable" };
+
+export const NOT_REMEMBERING: Remembering = { now: "off" };
+
+export function systemFor(remembering: Remembering): string {
+  if (remembering.now === "on") return `${SYSTEM_PROMPT}\n\n${PREFERENCES_GUIDANCE}\n\n${preferencesBlock(preferencesSent(remembering.kept))}`;
+  return remembering.now === "unreadable" ? `${SYSTEM_PROMPT}\n\n${PREFERENCES_UNREADABLE}` : SYSTEM_PROMPT;
 }
+
+export const offersRemember = (remembering: Remembering) => remembering.now === "on";
 
 export const EARLIER_CONVERSATION_NOTE =
   "The user can see an earlier conversation with you about this project, from a previous session. You were not given it. If they refer to something from it that you cannot work out from the notes, say that you no longer have that conversation and ask what they mean.";

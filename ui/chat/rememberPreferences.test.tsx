@@ -10,7 +10,7 @@ import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, toolNamesOffered, type Script } from "../testing/scriptedProvider";
-import { PREFERENCES_GUIDANCE, SYSTEM_PROMPT } from "./systemPrompt";
+import { PREFERENCES_GUIDANCE, PREFERENCES_UNREADABLE, SYSTEM_PROMPT } from "./systemPrompt";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -72,11 +72,10 @@ describe("Claude and the preferences it remembers", () => {
     await ask(user, "write me some drums", "Sure.");
 
     const { system } = provider.requests[0];
-    expect(system).not.toContain("fact 00");
-    expect(system).not.toContain("fact 01");
-    expect(system).toContain("fact 02");
+    expect(system).not.toContain("fact 02");
+    expect(system).toContain("fact 03");
     expect(system).toContain("fact 11");
-    expect(system).toContain("(2 older preferences are kept but not sent: the list is longer than you are given.)");
+    expect(system).toContain("(3 older preferences are kept but not sent: the list is longer than you are given.)");
   });
 
   it("with the switch off, is sent no facts and not offered remember, though facts are kept", async () => {
@@ -90,6 +89,21 @@ describe("Claude and the preferences it remembers", () => {
     await ask(user, "write me some drums", "Sure.");
 
     expect(provider.requests[0].system).toBe(SYSTEM_PROMPT);
+    expect(toolNamesOffered(provider.requests[0])).not.toContain("remember");
+  });
+
+  it("with the switch on and the file unreadable, is told so, sent no list and not offered remember", async () => {
+    const { provider, user } = await renderApp(
+      (fake) => {
+        fake.remembering = true;
+        fake.preferencesRefused = "SAW cannot read the preferences Claude remembers. The file is left as it is.";
+      },
+      says("Sure."),
+    );
+
+    await ask(user, "write me some drums", "Sure.");
+
+    expect(provider.requests[0].system).toBe(`${SYSTEM_PROMPT}\n\n${PREFERENCES_UNREADABLE}`);
     expect(toolNamesOffered(provider.requests[0])).not.toContain("remember");
   });
 
@@ -166,6 +180,22 @@ describe("Claude and the preferences it remembers", () => {
     expect((await within(card).findByRole("alert")).textContent).toBe("SAW cannot read the preferences Claude remembers. The file is left as it is.");
     bridge.preferencesRefused = null;
     await user.click(within(card).getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(bridge.preferencesKept).toEqual([{ text: "Likes swung drums", added: dateOf(new Date()) }]));
+  });
+
+  it("keeps a fact accepted after the switch was turned off, since the user said yes to it", async () => {
+    const { bridge, user } = await renderApp(
+      (fake) => {
+        fake.remembering = true;
+      },
+      asks(REMEMBER_SWUNG),
+      says("Noted."),
+    );
+    await ask(user, "I like swung drums", "Noted.");
+    bridge.remembering = false;
+
+    await user.click(within(screen.getByRole("group", { name: "Remember this?" })).getByRole("button", { name: "Accept" }));
+
     await waitFor(() => expect(bridge.preferencesKept).toEqual([{ text: "Likes swung drums", added: dateOf(new Date()) }]));
   });
 

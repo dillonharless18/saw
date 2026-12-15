@@ -1,7 +1,6 @@
-import type { MemoryCard, MemoryCards } from "./memoryCards";
-import { isAnswerable } from "./memoryCards";
+import { isAnswerable, type RememberCard, type RememberCards } from "./rememberCards";
 
-export interface MemoryAnswers {
+export interface RememberAnswers {
   onAccept(id: number): void;
   onReject(id: number): void;
 }
@@ -12,14 +11,14 @@ const SETTLED: Record<"keeping" | "kept" | "rejected", string> = {
   rejected: "Not remembered.",
 };
 
-export function MemoryCardsView({ ids, cards, answers }: { ids: readonly number[] | undefined; cards: MemoryCards; answers: MemoryAnswers }) {
+export function RememberCardsView({ ids, cards, answers }: { ids: readonly number[] | undefined; cards: RememberCards; answers: RememberAnswers }) {
   return ids?.map((id) => {
     const card = cards.get(id);
-    return card && <MemoryCardView key={id} card={card} onAccept={() => answers.onAccept(id)} onReject={() => answers.onReject(id)} />;
+    return card && <RememberCardView key={id} card={card} onAccept={() => answers.onAccept(id)} onReject={() => answers.onReject(id)} />;
   });
 }
 
-function MemoryCardView({ card, onAccept, onReject }: { card: MemoryCard; onAccept(): void; onReject(): void }) {
+function RememberCardView({ card, onAccept, onReject }: { card: RememberCard; onAccept(): void; onReject(): void }) {
   const { state } = card;
   return (
     <div role="group" aria-label="Remember this?" className="question-card">

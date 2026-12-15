@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import type { Bridge, Preference, PreferenceChange } from "../bridge";
 import { messageOf } from "../errors";
-import { factsSent, MOST_FACT_CHARACTERS } from "../model/preferences";
+import { preferencesSent, MOST_PREFERENCE_CHARACTERS } from "../model/preferences";
 
 export type PreferencesBridge = Pick<Bridge, "preferences" | "changePreferences">;
 
@@ -39,7 +39,7 @@ export function PreferencesList({ bridge, remembering }: { bridge: PreferencesBr
     if (editing && editing.draft.trim()) void change({ action: "edit", at: editing.at, text: editing.draft });
   };
 
-  const leftOut = kept ? factsSent(kept).leftOut : 0;
+  const leftOut = kept ? preferencesSent(kept).leftOut : 0;
 
   return (
     <section aria-label="What Claude remembers" className="preferences">
@@ -60,7 +60,7 @@ export function PreferencesList({ bridge, remembering }: { bridge: PreferencesBr
                   <input
                     aria-label="Preference"
                     value={editing.draft}
-                    maxLength={MOST_FACT_CHARACTERS}
+                    maxLength={MOST_PREFERENCE_CHARACTERS}
                     onChange={(event) => setEditing({ at, draft: event.target.value })}
                     autoFocus
                   />

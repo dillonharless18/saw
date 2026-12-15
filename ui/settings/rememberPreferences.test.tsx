@@ -146,6 +146,6 @@ describe("Claude: Remember My Preferences", () => {
       fake.preferencesKept = Array.from({ length: 12 }, (_, at) => ({ text: `${at} ${"x".repeat(190)}`, added: "2026-12-15" }));
     });
 
-    expect(await within(list).findByText("The 2 oldest are not sent: Claude is sent the newest that fit.")).toBeTruthy();
+    expect(await within(list).findByText("The 3 oldest are not sent: Claude is sent the newest that fit.")).toBeTruthy();
   });
 });

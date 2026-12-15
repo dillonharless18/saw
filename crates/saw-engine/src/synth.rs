@@ -453,6 +453,12 @@ impl<const VOICES: usize> Synth<VOICES> {
         }
     }
 
+    pub fn release_the_track(&mut self, track: u32) {
+        for v in self.sounding_mut().filter(|v| v.key.track == track) {
+            v.stage = Stage::Release;
+        }
+    }
+
     pub fn reroute(&mut self, rerouted: impl Fn(Route, u32) -> Route) {
         for v in self.sounding_mut() {
             v.route = rerouted(v.route, v.key.track);

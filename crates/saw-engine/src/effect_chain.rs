@@ -21,6 +21,7 @@ pub enum Strip {
     Bus(u32),
 }
 
+const NO_LEAD: u64 = 0;
 const ON: f32 = 1.0;
 const OFF: f32 = 0.0;
 
@@ -62,6 +63,7 @@ pub struct EffectChain {
     latency: u64,
     lead: u64,
     ahead: Option<Sources>,
+    letting_go: bool,
     fade_step: f32,
     run: [Stereo; MOST_FRAMES_A_RUN],
     dry: [Stereo; MOST_FRAMES_A_RUN],
@@ -84,8 +86,9 @@ impl EffectChain {
             strip,
             effects,
             latency,
-            lead: latency,
+            lead: NO_LEAD,
             ahead,
+            letting_go: false,
             fade_step: ON / (FADE_SECONDS * sample_rate as f32),
             run: [Stereo::SILENCE; MOST_FRAMES_A_RUN],
             dry: [Stereo::SILENCE; MOST_FRAMES_A_RUN],
@@ -130,11 +133,41 @@ impl EffectChain {
     pub fn leads_also_by(&mut self, latency_after_it: u64) -> bool {
         let lead = self.latency + latency_after_it;
         let changed = lead != self.lead;
-        self.lead = lead;
-        if changed && let Some(sources) = self.ahead.as_mut() {
-            sources.reset();
+        if changed {
+            self.lets_go_of_what_it_played();
         }
+        self.lead = lead;
         changed
+    }
+
+    pub fn lets_go(&mut self) {
+        self.lets_go_of_what_it_played();
+        self.lead = NO_LEAD;
+    }
+
+    fn lets_go_of_what_it_played(&mut self) {
+        if let Some(sources) = self.ahead.as_mut() {
+            sources.release_every_held_voice();
+            self.letting_go = true;
+        }
+    }
+
+    pub fn carries_on_from(&mut self, old: &mut EffectChain) {
+        std::mem::swap(&mut self.ahead, &mut old.ahead);
+        self.lead = old.lead;
+        self.letting_go = old.letting_go;
+    }
+
+    pub fn sources_letting_go(&mut self) -> Option<&mut Sources> {
+        if self.letting_go && !self.works_ahead() { self.ahead.as_mut() } else { None }
+    }
+
+    pub fn stops_letting_go_once_silent(&mut self) {
+        self.letting_go &= self.ahead.as_ref().is_some_and(|sources| !sources.is_silent());
+    }
+
+    pub fn is_letting_go(&self) -> bool {
+        self.letting_go
     }
 
     pub fn works_ahead_of(&self, track: u32) -> bool {
@@ -145,8 +178,8 @@ impl EffectChain {
         self.lead > 0 && self.ahead.is_some()
     }
 
-    pub fn sources_worked_ahead(&mut self) -> Option<&mut Sources> {
-        if self.works_ahead() { self.ahead.as_mut() } else { None }
+    pub fn sources_heard(&mut self) -> Option<&mut Sources> {
+        if self.works_ahead() || self.letting_go { self.ahead.as_mut() } else { None }
     }
 
     pub fn worked_ahead_of(&mut self, frame: u64, cycle: Cycle) -> Option<WorkedAhead<'_>> {
@@ -247,8 +280,11 @@ mod tests {
     #[test]
     fn a_chains_latency_is_its_effects_together_and_only_a_latent_chain_works_its_track_ahead() {
         let latent: Vec<Box<dyn Effect>> = vec![Box::new(HeardLater::by(10)), Box::new(ScaledAndRaised { scaled_by: 1.0, then_raised_by: 0.0 }), Box::new(HeardLater::by(5))];
-        let latent = EffectChain::new(TRACK, latent, &[], SAMPLE_RATE);
-        let not_latent = EffectChain::new(TRACK, halved_then_raised(), &[], SAMPLE_RATE);
+        let mut latent = EffectChain::new(TRACK, latent, &[], SAMPLE_RATE);
+        let mut not_latent = EffectChain::new(TRACK, halved_then_raised(), &[], SAMPLE_RATE);
+        assert!(!latent.works_ahead_of(TRACK), "a chain leads by nothing until it is told what comes after it");
+        latent.leads_also_by(0);
+        not_latent.leads_also_by(0);
 
         assert_eq!((latent.latency(), not_latent.latency()), (15, 0));
         assert!(latent.works_ahead_of(TRACK) && !latent.works_ahead_of(TRACK + 1));
@@ -268,6 +304,31 @@ mod tests {
         empty.leads_also_by(25);
         assert!(empty.works_ahead_of(TRACK));
         assert_eq!(empty.worked_ahead_of(0, Cycle::OFF).map(|ahead| ahead.at), Some(25));
+    }
+
+    #[test]
+    fn a_chain_put_in_place_of_another_carries_on_its_lead_so_an_unchanged_lead_is_no_change() {
+        let mut old = EffectChain::new(TRACK, vec![Box::new(HeardLater::by(10))], &[], SAMPLE_RATE);
+        old.leads_also_by(30);
+        let mut new = EffectChain::new(TRACK, vec![Box::new(HeardLater::by(10))], &[], SAMPLE_RATE);
+
+        new.carries_on_from(&mut old);
+
+        assert_eq!(new.lead(), 40);
+        assert!(!new.leads_also_by(30));
+        assert!(new.leads_also_by(0));
+    }
+
+    #[test]
+    fn a_chain_whose_lead_changes_lets_go_of_what_it_played_until_it_is_silent() {
+        let mut chain = EffectChain::new(TRACK, vec![Box::new(HeardLater::by(10))], &[], SAMPLE_RATE);
+        chain.leads_also_by(0);
+        chain.lets_go();
+
+        assert!(chain.is_letting_go() && !chain.works_ahead_of(TRACK));
+        assert!(chain.sources_letting_go().is_some());
+        chain.stops_letting_go_once_silent();
+        assert!(!chain.is_letting_go() && chain.sources_letting_go().is_none());
     }
 
     #[test]
@@ -306,6 +367,7 @@ mod tests {
     fn a_latent_chain_works_ahead_by_its_latency_but_never_past_a_cycles_last_frame() {
         let latent: Vec<Box<dyn Effect>> = vec![Box::new(HeardLater::by(100))];
         let mut chain = EffectChain::new(TRACK, latent, &[], SAMPLE_RATE);
+        chain.leads_also_by(0);
 
         let ahead_at = |chain: &mut EffectChain, frame, cycle| chain.worked_ahead_of(frame, cycle).map(|ahead| (ahead.track, ahead.at));
         assert_eq!(ahead_at(&mut chain, 1_000, Cycle::OFF), Some((TRACK, 1_100)));

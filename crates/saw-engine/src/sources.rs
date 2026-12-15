@@ -38,6 +38,16 @@ impl Sources {
         self.samples.release_all();
     }
 
+    pub fn release_the_voices_of(&mut self, track: u32) {
+        self.synth.release_the_track(track);
+        self.one_note.release_the_track(track);
+        self.samples.release_the_track(track);
+    }
+
+    pub fn is_silent(&self) -> bool {
+        self.synth.is_silent() && self.one_note.is_silent() && self.drums.is_silent() && self.samples.is_silent()
+    }
+
     pub fn reset(&mut self) {
         self.synth.reset();
         self.one_note.reset();

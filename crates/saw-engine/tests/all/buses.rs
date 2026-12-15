@@ -407,14 +407,28 @@ fn loudest(samples: &[f32]) -> f32 {
 }
 
 #[test]
-fn known_bug_128_a_track_switched_onto_a_latent_bus_while_its_note_sounds_is_heard_twice() {
+fn a_track_switched_onto_a_latent_bus_while_its_note_sounds_is_heard_once() {
     let (project, track) = a_steady_note();
     let latent_bus = |outputs: &[(TrackId, BusId)]| sequence(&project, &[bus(DRUMS)], outputs);
     let (_, _, switched) = the_step_on_switching(latent_bus(&[]), latent_bus(&[(track, DRUMS)]), vec![(DRUMS, latent())]);
     let (_, _, reloaded) = the_step_on_switching(sequence(&project, &[], &[]), sequence(&project, &[], &[]), Vec::new());
 
     let settled = 10 * A_CALL * CHANNELS;
-    assert!(loudest(&switched[settled..]) > 1.5 * loudest(&reloaded[settled..]), "the held note plays on where it was and again worked ahead");
+    assert!(loudest(&switched[settled..]) < 1.1 * loudest(&reloaded[settled..]), "the held note plays only worked ahead");
+    assert!(sounds(&switched[settled..]));
+}
+
+#[test]
+fn a_track_switched_off_a_latent_bus_while_its_note_sounds_lets_it_go_without_a_click_and_is_heard_once() {
+    let (project, track) = a_steady_note();
+    let latent_bus = |outputs: &[(TrackId, BusId)]| sequence(&project, &[bus(DRUMS)], outputs);
+    let (steady, across, switched) = the_step_on_switching(latent_bus(&[(track, DRUMS)]), latent_bus(&[]), vec![(DRUMS, latent())]);
+    let (_, _, reloaded) = the_step_on_switching(sequence(&project, &[], &[]), sequence(&project, &[], &[]), Vec::new());
+
+    let settled = 10 * A_CALL * CHANNELS;
+    assert!(across <= steady * 1.5, "{across} against a steady {steady}");
+    assert!(loudest(&switched[settled..]) < 1.1 * loudest(&reloaded[settled..]));
+    assert!(sounds(&switched[settled..]));
 }
 
 fn with_a_bus_in_the_project(band: &mut Band, setting: StripSetting) -> saw_core::BusId {
@@ -451,4 +465,36 @@ fn a_stem_is_the_track_alone_whatever_bus_it_goes_to() {
     with_a_bus_in_the_project(&mut band, StripSetting::Muted(true));
 
     assert!(sounds(&played_plain(&alone(&band, band.first))));
+}
+
+fn a_note_dying_away_on_a_latent_bus_then(change: impl FnOnce(&mut EngineHandle, &Project)) -> Vec<f32> {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let clip = project.add_clip(Clip::midi(BAR, vec![Note::new(A3, 0, BAR / 4, SOFT)]));
+    let track = project.add_track_playing("Track", Sound::Synth);
+    project.place_clip(track, clip, 0);
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    handle.put_effects_on(track, halved());
+    handle.put_switched_effects_on_bus(DRUMS, latent(), &[]);
+    handle.load(sequence(&project, &[bus(DRUMS)], &[(track, DRUMS)]));
+    handle.play();
+    next(&mut processor, JUST_AFTER_THE_NOTE_ENDS);
+    change(&mut handle, &project);
+    next(&mut processor, A_TAIL)
+}
+
+const JUST_AFTER_THE_NOTE_ENDS: usize = 35 * A_CALL;
+const A_TAIL: usize = 6 * LATENCY;
+
+#[test]
+fn a_track_moved_off_a_latent_bus_as_its_note_dies_away_lets_it_die_away() {
+    let tail = a_note_dying_away_on_a_latent_bus_then(|handle, project| handle.load(sequence(project, &[bus(DRUMS)], &[])));
+
+    assert!(sounds(&tail[2 * LATENCY * CHANNELS..]), "the note is cut");
+}
+
+#[test]
+fn a_latent_bus_given_a_new_latency_as_its_tracks_note_dies_away_lets_it_die_away() {
+    let tail = a_note_dying_away_on_a_latent_bus_then(|handle, _| handle.put_switched_effects_on_bus(DRUMS, vec![Box::new(HeardLater::by(2 * LATENCY))], &[]));
+
+    assert!(sounds(&tail[2 * LATENCY * CHANNELS..]), "the note is cut");
 }

@@ -244,6 +244,16 @@ impl SamplePlayer {
         }
     }
 
+    pub fn release_the_track(&mut self, track: u32) {
+        for reading in self.readings_mut().filter(|reading| reading.key.track == track) {
+            reading.held = false;
+        }
+    }
+
+    pub fn is_silent(&self) -> bool {
+        !self.voices.iter().any(Voice::sounds)
+    }
+
     pub fn reset(&mut self) {
         self.voices = [Voice::IDLE; SAMPLE_VOICES];
     }

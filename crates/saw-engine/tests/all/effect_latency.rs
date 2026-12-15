@@ -213,9 +213,9 @@ fn when_a_tracks_effects_report_a_new_latency_it_is_worked_ahead_by_the_new_one(
     let at_ten_then_twenty = changed_after_the_first_note(latent(TEN_MS), latent(TWENTY_MS));
     let at_ten_then_none = changed_after_the_first_note(latent(TEN_MS), as_it_was());
 
-    let once_the_new_latency_has_passed = TWENTY_MS * CHANNELS;
-    assert!(sounds(&at_ten_then_none[once_the_new_latency_has_passed..]));
-    assert_eq!(at_ten_then_twenty[once_the_new_latency_has_passed..], at_ten_then_none[once_the_new_latency_has_passed..]);
+    let once_the_first_note_has_died_away = FRAMES_A_BEAT / 4 * CHANNELS;
+    assert!(sounds(&at_ten_then_none[once_the_first_note_has_died_away..]));
+    assert_eq!(at_ten_then_twenty[once_the_first_note_has_died_away..], at_ten_then_none[once_the_first_note_has_died_away..]);
 }
 
 fn latent_then_halved_switched(on: [bool; 2]) -> (Vec<Box<dyn Effect>>, [bool; 2]) {
@@ -364,4 +364,76 @@ fn a_load_while_playing_strikes_no_drum_hit_twice_through_a_latent_effect() {
     loaded_once_struck.extend(next(&mut processor, FRAMES_A_BEAT));
 
     assert_eq!(loaded_once_struck, played(&project, effects(), just_before_the_kick + FRAMES_A_BEAT));
+}
+
+fn a_long_note() -> (Project, TrackId) {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let track = track_of(&mut project, Sound::Synth, vec![Note::new(C4, 0, 2 * BAR, LOUD)]);
+    (project, track)
+}
+
+const MID_NOTE: usize = 20 * A_CALL;
+const SETTLED: usize = 10 * A_CALL * CHANNELS;
+
+fn changed_mid_note(first: Vec<Box<dyn Effect>>, then: Vec<Box<dyn Effect>>) -> (Vec<f32>, Vec<f32>) {
+    let (project, track) = a_long_note();
+    let (mut handle, mut processor) = engine_for(&project, vec![(track, first)]);
+    let before = next(&mut processor, MID_NOTE);
+    handle.put_effects_on(track, then);
+    (before, next(&mut processor, MID_NOTE))
+}
+
+fn loudest(samples: &[f32]) -> f32 {
+    samples.iter().fold(0.0, |loudest, sample| loudest.max(sample.abs()))
+}
+
+
+#[test]
+fn latent_effects_put_on_while_a_note_sounds_leave_it_heard_once() {
+    let (_, untouched) = changed_mid_note(Vec::new(), Vec::new());
+    let (_, made_latent) = changed_mid_note(Vec::new(), latent(TEN_MS));
+
+    assert!(sounds(&made_latent[SETTLED..]));
+    assert!(loudest(&made_latent[SETTLED..]) < 1.1 * loudest(&untouched[SETTLED..]), "the held note plays only worked ahead");
+}
+
+#[test]
+fn a_new_latency_while_a_note_sounds_leaves_it_heard_once() {
+    let (_, untouched) = changed_mid_note(latent(TEN_MS), latent(TEN_MS));
+    let (_, after) = changed_mid_note(latent(TEN_MS), latent(TWENTY_MS));
+
+    assert!(sounds(&after[SETTLED..]));
+    assert!(loudest(&after[SETTLED..]) < 1.1 * loudest(&untouched[SETTLED..]));
+}
+
+#[test]
+fn the_same_latency_put_on_again_while_a_note_sounds_carries_the_note_on_once_its_latency_has_passed() {
+    let (project, track) = a_long_note();
+    let (_, again) = changed_mid_note(latent(TEN_MS), latent(TEN_MS));
+    let left_alone = played(&project, vec![(track, latent(TEN_MS))], 2 * MID_NOTE);
+
+    assert_eq!(again[TEN_MS * CHANNELS..], left_alone[(MID_NOTE + TEN_MS) * CHANNELS..]);
+}
+
+fn a_note_dying_away_then(first: Vec<Box<dyn Effect>>, then: Vec<Box<dyn Effect>>) -> Vec<f32> {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let track = track_of(&mut project, Sound::Synth, vec![Note::new(C4, 0, BEAT, LOUD)]);
+    let (mut handle, mut processor) = engine_for(&project, vec![(track, first)]);
+    next(&mut processor, JUST_AFTER_THE_NOTE_ENDS);
+    handle.put_effects_on(track, then);
+    next(&mut processor, 2 * TWENTY_MS)
+}
+
+const JUST_AFTER_THE_NOTE_ENDS: usize = FRAMES_A_BEAT + A_CALL / 2;
+
+#[test]
+fn latent_effects_taken_off_as_a_note_dies_away_let_it_die_away() {
+    assert!(sounds(&a_note_dying_away_then(latent(TEN_MS), Vec::new())), "the note is cut");
+}
+
+#[test]
+fn a_new_latency_as_a_note_dies_away_lets_it_die_away_once_the_new_latency_has_passed() {
+    let tail = a_note_dying_away_then(latent(TEN_MS), latent(TWENTY_MS));
+
+    assert!(sounds(&tail[TWENTY_MS * CHANNELS..]), "the note is cut");
 }

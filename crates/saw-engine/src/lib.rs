@@ -755,6 +755,7 @@ pub struct AudioProcessor {
     sources: Sources,
     instruments: Vec<PlayedThrough>,
     chains: Vec<Box<EffectChain>>,
+    leaving: Vec<Box<EffectChain>>,
     chain_slots: [Option<usize>; CHAINS_AT_ONCE],
     chain_bus_slots: [Option<usize>; CHAINS_AT_ONCE],
     peaks: PeaksSoFar,
@@ -831,6 +832,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             sources: Sources::new(sample_rate),
             instruments: Vec::with_capacity(INSTRUMENTS_AT_ONCE),
             chains: Vec::with_capacity(CHAINS_AT_ONCE),
+            leaving: Vec::with_capacity(CHAINS_AT_ONCE),
             chain_slots: [None; CHAINS_AT_ONCE],
             chain_bus_slots: [None; CHAINS_AT_ONCE],
             peaks: PeaksSoFar::default(),
@@ -1609,6 +1611,8 @@ impl AudioProcessor {
         let strip = chain.strip();
         match self.chains.iter().position(|held| held.strip() == strip) {
             Some(place) => {
+                let mut chain = chain;
+                chain.carries_on_from(&mut self.chains[place]);
                 let old = std::mem::replace(&mut self.chains[place], chain);
                 self.hand_back_the_chain(old);
             }
@@ -1626,18 +1630,32 @@ impl AudioProcessor {
 
     fn take_effects_off(&mut self, strip: Strip) {
         let Some(place) = self.chains.iter().position(|held| held.strip() == strip) else { return };
-        let old = self.chains.remove(place);
-        self.hand_back_the_chain(old);
-        self.after_the_effects_change_on(strip);
+        let mut old = self.chains.remove(place);
+        let led = old.lead() > 0;
+        old.lets_go();
+        self.let_it_leave(old);
+        match strip {
+            Strip::Track(track) if led => self.after_the_lead_changes_on(track),
+            Strip::Track(_) => {}
+            Strip::Bus(_) => self.lead_each_track_through_its_bus(),
+        }
+    }
+
+    fn let_it_leave(&mut self, chain: Box<EffectChain>) {
+        if chain.is_letting_go() && self.leaving.len() < CHAINS_AT_ONCE {
+            self.leaving.push(chain);
+        } else {
+            self.hand_back_the_chain(chain);
+        }
     }
 
     fn after_the_effects_change_on(&mut self, strip: Strip) {
         match strip {
             Strip::Track(track) => {
-                if let Some(place) = self.chains.iter().position(|chain| chain.strip() == strip) {
-                    self.lead_the_chain_at(place);
+                let place = self.chains.iter().position(|chain| chain.strip() == strip);
+                if place.is_some_and(|place| self.lead_the_chain_at(place)) {
+                    self.after_the_lead_changes_on(track);
                 }
-                self.after_the_lead_changes_on(track);
             }
             Strip::Bus(_) => self.lead_each_track_through_its_bus(),
         }
@@ -1665,6 +1683,9 @@ impl AudioProcessor {
 
     fn after_the_lead_changes_on(&mut self, track: u32) {
         self.work_the_instrument_ahead_for_its_effects(track);
+        if worked_ahead(&self.chains, track) {
+            self.sources.release_the_voices_of(track);
+        }
         let (sequence, position) = (&self.sequence, self.position);
         for ahead in worked_ahead_at(&mut self.chains, position, sequence.cycle).filter(|ahead| ahead.track == track) {
             ahead.sources.placed_at(sequence, position);
@@ -1727,6 +1748,9 @@ impl AudioProcessor {
         self.sources.keep_what_is_still_there(seq, position, rerouted);
         for ahead in worked_ahead_at(&mut self.chains, position, seq.cycle) {
             ahead.sources.keep_what_is_still_there(seq, ahead.at, rerouted);
+        }
+        for sources in letting_go(&mut self.chains, &mut self.leaving) {
+            sources.keep_what_is_still_there(seq, position, rerouted);
         }
         for through in &mut self.instruments {
             through.keep(|key| seq.heard_until_of(key, position), rerouted);
@@ -1819,7 +1843,8 @@ impl AudioProcessor {
     }
 
     fn every_set_of_sources(&mut self) -> impl Iterator<Item = &mut Sources> {
-        std::iter::once(&mut self.sources).chain(self.chains.iter_mut().filter_map(|chain| chain.sources_worked_ahead()))
+        let chains = self.chains.iter_mut().chain(self.leaving.iter_mut());
+        std::iter::once(&mut self.sources).chain(chains.filter_map(|chain| chain.sources_heard()))
     }
 
     fn release_every_held_voice(&mut self) {
@@ -1886,6 +1911,24 @@ impl AudioProcessor {
         for ahead in worked_ahead_at(&mut self.chains, position, seq.cycle) {
             ahead.sources.catch_up_to(seq, ahead.at, played_ahead_on(instruments, ahead.track), self.strips.heard_at());
             self.strips.take_all(ahead.sources.next_samples(ahead.at, fade));
+        }
+        for sources in letting_go(&mut self.chains, &mut self.leaving) {
+            self.strips.take_all(sources.next_samples(position, fade));
+        }
+        self.free_the_chains_gone_quiet();
+    }
+
+    fn free_the_chains_gone_quiet(&mut self) {
+        self.chains.iter_mut().filter(|chain| chain.is_letting_go()).for_each(|chain| chain.stops_letting_go_once_silent());
+        let mut place = 0;
+        while place < self.leaving.len() {
+            self.leaving[place].stops_letting_go_once_silent();
+            if self.leaving[place].is_letting_go() {
+                place += 1;
+            } else {
+                let gone_quiet = self.leaving.swap_remove(place);
+                self.hand_back_the_chain(gone_quiet);
+            }
         }
     }
 
@@ -2000,6 +2043,10 @@ fn played_ahead_on<'a>(instruments: &'a [PlayedThrough], track: u32) -> impl Fn(
 
 fn played_through_an_instrument(instruments: &[PlayedThrough], track: u32) -> bool {
     instruments.iter().any(|through| through.plays(track))
+}
+
+fn letting_go<'a>(chains: &'a mut [Box<EffectChain>], leaving: &'a mut [Box<EffectChain>]) -> impl Iterator<Item = &'a mut Sources> {
+    chains.iter_mut().chain(leaving.iter_mut()).filter_map(|chain| chain.sources_letting_go())
 }
 
 fn worked_ahead_at(chains: &mut [Box<EffectChain>], frame: u64, cycle: Cycle) -> impl Iterator<Item = WorkedAhead<'_>> {

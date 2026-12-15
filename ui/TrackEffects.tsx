@@ -39,7 +39,11 @@ export function EffectsList({ track, plugins, effectActions, onCarry }: EffectsL
   );
 }
 
-export function EffectsMenu({ track, plugins, onEffect }: Pick<EffectsListProps, "track" | "plugins"> & Pick<EffectActions, "onEffect">) {
+interface EffectsMenuProps extends Pick<EffectsListProps, "track" | "plugins">, Pick<EffectActions, "onEffect"> {
+  prompt?: string;
+}
+
+export function EffectsMenu({ track, plugins, onEffect, prompt = "Effects…" }: EffectsMenuProps) {
   const line = effectsLine(plugins);
   return (
     <select
@@ -50,7 +54,7 @@ export function EffectsMenu({ track, plugins, onEffect }: Pick<EffectsListProps,
       onChange={choiceGivingKeysBack((value) => onEffect(track, effectChoiceOf(value)))}
     >
       <option value={NO_EFFECT_PICKED} disabled>
-        Effects…
+        {prompt}
       </option>
       {effectGroups(plugins).map((group) => (
         <optgroup key={group.kind} label={group.kind}>
@@ -72,19 +76,28 @@ interface EffectLineProps extends Pick<EffectActions, "onOpenEffect" | "onRemove
   effect: EffectOnATrack;
 }
 
-const carriedFrom = (onCarry: (place: number) => void, place: number) => (event: React.DragEvent) => {
+export const carriedFrom = (onCarry: (place: number) => void, place: number) => (event: React.DragEvent) => {
   event.dataTransfer?.setData("text/plain", String(place));
   if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
   onCarry(place);
 };
 
-const switchTitle = (track: TrackView, effect: EffectOnATrack) =>
+export const effectNamed = (effect: EffectOnATrack) => `effect ${effect.place + 1}, ${effect.label}`;
+
+export const switchTitle = (track: TrackView, effect: EffectOnATrack) =>
   effect.on
     ? `${effect.label} is on. Click to switch it off: ${track.name} is then heard without it, and as late as with it.`
     : `${effect.label} is off: ${track.name} is heard without it, and as late as with it. Click to switch it on.`;
 
+export const missingTitle = (track: TrackView, effect: EffectOnATrack) =>
+  `${effect.label} is not installed or could not load, so ${track.name} plays without it. Its settings are kept and come back once it loads.`;
+
+export const openTitle = (effect: EffectOnATrack) => `Open ${effect.label} in its own window. What you set there is saved with the project.`;
+
+export const removeTitle = (track: TrackView, effect: EffectOnATrack) => `Take ${effect.label} off ${track.name}.`;
+
 function EffectLine({ track, effect, onOpenEffect, onRemoveEffect, onSwitchEffect, onCarry }: EffectLineProps) {
-  const named = `effect ${effect.place + 1}, ${effect.label}`;
+  const named = effectNamed(effect);
   return (
     <li
       className={effect.on ? "track-effect" : "track-effect is-off"}
@@ -110,7 +123,7 @@ function EffectLine({ track, effect, onOpenEffect, onRemoveEffect, onSwitchEffec
           className="track-plugin-missing"
           role="status"
           aria-label={`${track.name}: ${named}, missing`}
-          title={`${effect.label} is not installed or could not load, so ${track.name} plays without it. Its settings are kept and come back once it loads.`}
+          title={missingTitle(track, effect)}
         >
           Missing
         </span>
@@ -119,7 +132,7 @@ function EffectLine({ track, effect, onOpenEffect, onRemoveEffect, onSwitchEffec
           type="button"
           className="quiet track-plugin"
           aria-label={`${track.name}: open ${named}`}
-          title={`Open ${effect.label} in its own window. What you set there is saved with the project.`}
+          title={openTitle(effect)}
           onClick={clickGivingKeysBack(() => onOpenEffect(track.id, effect.place))}
         >
           Open
@@ -129,7 +142,7 @@ function EffectLine({ track, effect, onOpenEffect, onRemoveEffect, onSwitchEffec
         type="button"
         className="quiet track-plugin"
         aria-label={`${track.name}: remove ${named}`}
-        title={`Take ${effect.label} off ${track.name}.`}
+        title={removeTitle(track, effect)}
         onClick={clickGivingKeysBack(() => onRemoveEffect(track, effect.place))}
       >
         Remove

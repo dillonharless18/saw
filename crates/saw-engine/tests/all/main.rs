@@ -25,6 +25,7 @@ mod samples;
 mod sound_settings;
 mod stereo;
 mod sustain_pedal;
+mod taught_sounds_kept;
 mod transport;
 mod voice;
 mod voices;

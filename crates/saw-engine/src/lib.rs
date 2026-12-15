@@ -46,6 +46,7 @@ mod sources;
 mod stereo;
 mod strips;
 mod synth;
+mod taught_sounds_kept;
 mod voice;
 mod voice_take;
 mod wav;
@@ -105,7 +106,8 @@ pub use samples::EDGE_FADE_SECONDS;
 pub use stereo::Stereo;
 pub use voice::{FakeVoice, InputInfo, Listening, PreparedBlock, VoiceInput};
 pub use voice_take::{SungPass, after_the_count_in, heard_lately, passes_sung, sung_in_frames};
-pub use wav::{MOST_FRAMES_A_WAV_FILE_HOLDS, ReadError, WavFileWriter, WavShape, wav_file, wav_shape};
+pub use wav::{MOST_FRAMES_A_WAV_FILE_HOLDS, MonoSound, ReadError, WavFileWriter, WavShape, mono_float_wav_file, mono_wav, wav_file, wav_shape};
+pub use taught_sounds_kept::{CLIPS_FOLDER, KeptSounds, TAUGHT_SOUNDS_FOLDER, clips_of, keep_taught_sounds, taught_sounds_in};
 pub use when_heard::{Moment, OutputTimestamp, WhenHeard};
 
 use by_tick::starting_on;

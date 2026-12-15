@@ -132,8 +132,18 @@ pub struct MatchedTake {
 }
 
 impl TaughtSounds {
+    pub fn rebuilt(sounds: Vec<TaughtSound>, next_id: u64) -> Option<TaughtSounds> {
+        let ids: std::collections::HashSet<TaughtSoundId> = sounds.iter().map(|sound| sound.id).collect();
+        let sound_fits = |sound: &TaughtSound| !sound.examples.is_empty() && sound.id.0 < next_id;
+        (ids.len() == sounds.len() && sounds.iter().all(sound_fits)).then_some(TaughtSounds { sounds, next_id })
+    }
+
     pub fn sounds(&self) -> &[TaughtSound] {
         &self.sounds
+    }
+
+    pub fn next_id(&self) -> u64 {
+        self.next_id
     }
 
     pub fn taught(&self, pad: Pad, examples: Vec<HitSound>) -> Option<(TaughtSounds, TaughtSoundId)> {

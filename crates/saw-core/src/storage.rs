@@ -7,6 +7,10 @@ use std::time::SystemTime;
 use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
+mod taught_sounds;
+
+pub use taught_sounds::{TAUGHT_SOUNDS_FILE, keep_taught_sounds, taught_sounds_from_text, taught_sounds_in, taught_sounds_text};
+
 use crate::base64;
 use crate::clock::FrameClock;
 use crate::commands::{clip_lengths, looped_clip_shorter_than_a_beat};

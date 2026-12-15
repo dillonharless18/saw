@@ -91,6 +91,37 @@ fn as_stereo(frame: &[f32]) -> Stereo {
     }
 }
 
+const MONO: u16 = 1;
+const FLOAT_BITS: u16 = 32;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MonoSound {
+    pub samples: Vec<f32>,
+    pub rate: u32,
+}
+
+pub fn mono_float_wav_file(sound: &MonoSound) -> Vec<u8> {
+    let mut bytes = Cursor::new(Vec::new());
+    write_mono_float(&mut bytes, sound).expect("writing to memory cannot fail");
+    bytes.into_inner()
+}
+
+fn write_mono_float(bytes: &mut Cursor<Vec<u8>>, sound: &MonoSound) -> hound::Result<()> {
+    let spec = WavSpec { channels: MONO, sample_rate: sound.rate, bits_per_sample: FLOAT_BITS, sample_format: SampleFormat::Float };
+    let mut writer = WavWriter::new(bytes, spec)?;
+    sound.samples.iter().try_for_each(|&sample| writer.write_sample(sample))?;
+    writer.finalize()
+}
+
+pub fn mono_wav(reader: impl Read) -> Result<MonoSound, ReadError> {
+    let mut wav = WavReader::new(reader).map_err(cannot_decode)?;
+    let spec = wav.spec();
+    check_rate_read(spec.sample_rate)?;
+    let samples = full_scale_samples(&mut wav, spec)?;
+    let first_channel = samples.chunks_exact(usize::from(spec.channels.max(1))).map(|frame| frame[0]).collect();
+    Ok(MonoSound { samples: first_channel, rate: spec.sample_rate })
+}
+
 pub fn wav_file(frames: &[Stereo], sample_rate: u32) -> Vec<u8> {
     let mut bytes = Cursor::new(Vec::new());
     write_24_bit_stereo(&mut bytes, frames, sample_rate).expect("writing to memory cannot fail");

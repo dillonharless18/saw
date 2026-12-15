@@ -11,6 +11,7 @@ mod audio_tracks;
 mod automation;
 mod automation_saved;
 mod beatbox_sounds;
+mod taught_sounds_file;
 mod bent_ramps;
 mod bring_back;
 mod claude_around_repeats;

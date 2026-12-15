@@ -1,0 +1,110 @@
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use super::{FileKind, MIB, StorageError, Writing, as_text, damaged, file_text, parse_file, read_if_there, write_and_flush_to_disk, write_into_folder};
+use crate::{HitSound, PADS, Pad, TaughtSound, TaughtSoundId, TaughtSounds};
+
+pub const TAUGHT_SOUNDS_FILE: &str = "taught-sounds.json";
+
+const TAUGHT_SOUNDS_KIND: FileKind = FileKind {
+    called: "taught sounds file",
+    format: "saw-taught-sounds",
+    newest_version: 1,
+    older_versions_pad_maps: &[],
+    largest_bytes: 16 * MIB,
+    refusal_when_not_this_format: || damaged("the taught sounds file is not one SAW wrote"),
+};
+
+const KEEPING: Writing = Writing {
+    a_folder: "a folder",
+    place_words: "SAW's own folder",
+    retry_words: "try again",
+};
+
+#[derive(Serialize, Deserialize)]
+struct TaughtSoundsFile {
+    format: String,
+    version: u64,
+    next_id: u64,
+    sounds: Vec<TaughtSoundFile>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct TaughtSoundFile {
+    id: u64,
+    pad: String,
+    examples: Vec<HitSoundFile>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct HitSoundFile {
+    brightness: f32,
+    low_share: f32,
+    high_share: f32,
+    noisiness: f32,
+    decay: f32,
+}
+
+impl From<&HitSound> for HitSoundFile {
+    fn from(sound: &HitSound) -> Self {
+        let HitSound { brightness, low_share, high_share, noisiness, decay } = *sound;
+        HitSoundFile { brightness, low_share, high_share, noisiness, decay }
+    }
+}
+
+impl From<HitSoundFile> for HitSound {
+    fn from(file: HitSoundFile) -> Self {
+        let HitSoundFile { brightness, low_share, high_share, noisiness, decay } = file;
+        HitSound { brightness, low_share, high_share, noisiness, decay }
+    }
+}
+
+fn pad_named(name: &str) -> Option<Pad> {
+    PADS.into_iter().find(|pad| pad.name() == name)
+}
+
+fn sound_read(file: TaughtSoundFile) -> Result<TaughtSound, StorageError> {
+    let pad = pad_named(&file.pad).ok_or_else(|| damaged(format!("the taught sounds file names a pad SAW has not got, {:?}", file.pad)))?;
+    Ok(TaughtSound { id: TaughtSoundId(file.id), pad, examples: file.examples.into_iter().map(HitSound::from).collect() })
+}
+
+pub fn taught_sounds_text(taught: &TaughtSounds) -> String {
+    let file = TaughtSoundsFile {
+        format: TAUGHT_SOUNDS_KIND.format.to_string(),
+        version: TAUGHT_SOUNDS_KIND.newest_version,
+        next_id: taught.next_id(),
+        sounds: taught
+            .sounds()
+            .iter()
+            .map(|sound| TaughtSoundFile {
+                id: sound.id.0,
+                pad: sound.pad.name().to_string(),
+                examples: sound.examples.iter().map(HitSoundFile::from).collect(),
+            })
+            .collect(),
+    };
+    file_text(&file, &TAUGHT_SOUNDS_KIND)
+}
+
+pub fn taught_sounds_from_text(text: &str) -> Result<TaughtSounds, StorageError> {
+    let file: TaughtSoundsFile = parse_file(text, &TAUGHT_SOUNDS_KIND)?;
+    let sounds = file.sounds.into_iter().map(sound_read).collect::<Result<Vec<_>, _>>()?;
+    TaughtSounds::rebuilt(sounds, file.next_id)
+        .ok_or_else(|| damaged("the taught sounds file has a sound with no examples, or ids that repeat"))
+}
+
+pub fn taught_sounds_in(folder: &Path) -> Result<TaughtSounds, StorageError> {
+    match read_if_there(folder, TAUGHT_SOUNDS_FILE, &TAUGHT_SOUNDS_KIND)? {
+        None => Ok(TaughtSounds::default()),
+        Some(bytes) => taught_sounds_from_text(&as_text(bytes, &TAUGHT_SOUNDS_KIND)?),
+    }
+}
+
+pub fn keep_taught_sounds(folder: &Path, taught: &TaughtSounds) -> Result<(), StorageError> {
+    let text = taught_sounds_text(taught);
+    if !TAUGHT_SOUNDS_KIND.holds(text.len() as u64) {
+        return Err(StorageError::NotWritten(TAUGHT_SOUNDS_KIND.larger_than_read()));
+    }
+    write_into_folder(folder, TAUGHT_SOUNDS_FILE, &KEEPING, |unfinished| write_and_flush_to_disk(unfinished, text.as_bytes()))
+}

@@ -19,7 +19,7 @@ One percussive sound heard in a beatbox, from a voice, hands or a pencil: where 
 _Avoid_: Onset, transient, drum event
 
 **Taught sound**:
-A sound you beatboxed into the teaching screen and put on a drum pad, kept as the hit sounds of its examples; more examples sharpen it, and two may share a pad. A take's hits each go to the pad of the nearest taught sound, and one far from all of them is counted as not clearly matched. Before any is taught, SAW's **starting guesses** (a low boom, a "k", a "ts", a long "tsss") stand in. A **heard sound** is one of the distinct sounds SAW groups a teaching phrase's hits into, before you place it. The code calls them `TaughtSound`, `HeardSound` and `starting_guess`.
+A sound you beatboxed into the teaching screen and put on a drum pad, kept as the hit sounds of its examples; more examples sharpen it, and two may share a pad. A take's hits each go to the pad of the nearest taught sound, and one far from all of them is counted as not clearly matched. Before any is taught, SAW's **starting guesses** (a low boom, a "k", a "ts", a long "tsss") stand in. A **heard sound** is one of the distinct sounds SAW groups a teaching phrase's hits into, before you place it. Taught sounds are SAW's, for every project, never a project's: they are kept in SAW's own folder under `taught-sounds/`, each with its **teaching clips**, the short recordings of its hits, kept so it can be played back. The code calls them `TaughtSound`, `HeardSound` and `starting_guess`, and the store `taught_sounds_kept`.
 _Avoid_: Mapping (for one sound), drum sample
 
 ### Playing live

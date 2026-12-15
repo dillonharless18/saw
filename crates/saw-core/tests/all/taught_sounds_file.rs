@@ -1,0 +1,74 @@
+use saw_core::storage::{StorageError, taught_sounds_from_text, taught_sounds_text};
+use saw_core::{HitSound, Pad, TaughtSound, TaughtSoundId, TaughtSounds};
+
+fn hit(brightness: f32, decay: f32) -> HitSound {
+    HitSound { brightness, low_share: 0.125, high_share: 0.3, noisiness: 0.41, decay }
+}
+
+fn a_few_taught() -> TaughtSounds {
+    let (taught, kick) = TaughtSounds::default().taught(Pad::Kick, vec![hit(61.5, 0.21), hit(70.25, 0.19)]).unwrap();
+    let (taught, snare) = taught.taught(Pad::Snare, vec![hit(3_322.7, 0.12)]).unwrap();
+    let (taught, _psh) = taught.taught(Pad::Snare, vec![hit(4_100.1, 0.1)]).unwrap();
+    let taught = taught.without(kick).unwrap();
+    taught.put_on(snare, Pad::ClosedHat).unwrap()
+}
+
+#[test]
+fn taught_sounds_written_as_text_read_back_the_same() {
+    let taught = a_few_taught();
+
+    let read = taught_sounds_from_text(&taught_sounds_text(&taught)).unwrap();
+
+    assert_eq!(read, taught);
+    assert_eq!(read.next_id(), 3, "a deleted sound's id is still never given out again");
+}
+
+#[test]
+fn nothing_taught_reads_back_as_nothing_taught() {
+    assert_eq!(taught_sounds_from_text(&taught_sounds_text(&TaughtSounds::default())).unwrap(), TaughtSounds::default());
+}
+
+#[test]
+fn the_text_names_each_pad_in_words() {
+    assert!(taught_sounds_text(&a_few_taught()).contains("\"closed hat\""));
+}
+
+#[test]
+fn a_file_from_a_newer_saw_is_refused_in_words() {
+    let newer = taught_sounds_text(&a_few_taught()).replace("\"version\": 1", "\"version\": 2");
+
+    let refused = taught_sounds_from_text(&newer).unwrap_err();
+
+    assert_eq!(refused, StorageError::NewerVersion { found: 2, supported: 1 });
+    assert!(refused.to_string().contains("newer version of SAW"));
+}
+
+#[test]
+fn damaged_text_is_refused_in_words() {
+    let text = taught_sounds_text(&a_few_taught());
+    for damaged in [String::new(), text[..text.len() / 2].to_string(), text.replace("closed hat", "cowbell"), "{\"format\": \"saw-project\", \"version\": 1}".to_string()] {
+        let refused = taught_sounds_from_text(&damaged).unwrap_err();
+        assert!(matches!(refused, StorageError::Damaged(_)), "{damaged:?} gave {refused:?}");
+    }
+}
+
+#[test]
+fn a_file_whose_ids_repeat_or_run_past_the_next_id_is_refused() {
+    let text = taught_sounds_text(&a_few_taught());
+    let ids_repeat = text.replace("\"id\": 2", "\"id\": 1");
+    let id_past_next = text.replace("\"next_id\": 3", "\"next_id\": 2");
+
+    for damaged in [ids_repeat, id_past_next] {
+        assert!(matches!(taught_sounds_from_text(&damaged), Err(StorageError::Damaged(_))), "{damaged}");
+    }
+}
+
+#[test]
+fn rebuilding_refuses_a_sound_with_no_examples_an_id_twice_or_an_id_not_yet_given() {
+    let sound = |id, examples: Vec<HitSound>| TaughtSound { id: TaughtSoundId(id), pad: Pad::Kick, examples };
+
+    assert!(TaughtSounds::rebuilt(vec![sound(0, vec![hit(60.0, 0.2)]), sound(4, vec![hit(60.0, 0.2)])], 5).is_some());
+    assert_eq!(TaughtSounds::rebuilt(vec![sound(0, vec![])], 1), None);
+    assert_eq!(TaughtSounds::rebuilt(vec![sound(1, vec![hit(60.0, 0.2)]), sound(1, vec![hit(61.0, 0.2)])], 2), None);
+    assert_eq!(TaughtSounds::rebuilt(vec![sound(2, vec![hit(60.0, 0.2)])], 2), None);
+}

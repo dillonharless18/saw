@@ -110,6 +110,13 @@ fn format_and_name<'id>(formats: &[Format], id: &'id str) -> Result<(Format, &'i
     Ok((*format, name))
 }
 
+fn some_already_turned(Refused(reason): Refused, turned: usize) -> Refused {
+    match turned {
+        0 => Refused(reason),
+        _ => Refused(format!("{reason}, after {turned} of the controls before it were set")),
+    }
+}
+
 struct UnderTheRenderLock(Renderer);
 
 impl Alongside for UnderTheRenderLock {
@@ -237,8 +244,8 @@ impl Host {
         self.heard_edits(Instant::now());
         self.steps.settled();
         self.step_closed();
-        for &(id, value) in settings {
-            self.alongside()?.turn_control(id, value)?;
+        for (turned, &(id, value)) in settings.iter().enumerate() {
+            self.alongside()?.turn_control(id, value).map_err(|refused| some_already_turned(refused, turned))?;
         }
         self.knowing_its_state();
         let (latency_frames, tail_frames) = self.latency_and_tail()?;

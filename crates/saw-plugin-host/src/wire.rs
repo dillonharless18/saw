@@ -52,7 +52,6 @@ const CONTROLS_SET: &str = "controls-set";
 const FIELD: char = ',';
 const NAME_APART: char = '.';
 const SET_TO: char = '=';
-const CONTROL_FIELDS: usize = 8;
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut text, byte| {
@@ -197,7 +196,7 @@ fn number_of<T: std::str::FromStr>(field: &str) -> Result<T, Refused> {
 fn control_of(word: &str) -> Result<Parameter, Refused> {
     let fields: Vec<&str> = word.split(FIELD).collect();
     let [id, value, least, most, writable, name, unit, value_names] = fields[..] else {
-        return Err(Refused(format!("{word:?} is not a control's {CONTROL_FIELDS} fields")));
+        return Err(Refused(format!("{word:?} is not a control's fields")));
     };
     Ok(Parameter {
         id: number_of(id)?,

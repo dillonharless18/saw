@@ -108,7 +108,7 @@ fn controls_of(reply: &Reply) -> Option<Vec<Parameter>> {
     }
 }
 
-fn edited_of(reply: &Reply) -> Option<Edited> {
+fn controls_set_of(reply: &Reply) -> Option<Edited> {
     match reply {
         Reply::ControlsSet { edited } => Some(edited.clone()),
         _ => None,
@@ -119,6 +119,14 @@ fn taken<R: Reported>(plugin: &mut PluginRef, reported: &R, edited: Edited, edit
     edits.reported_changed |= R::of_edit(&edited) != *reported;
     plugin.state = edited.state;
     edits.plugins.push(plugin.clone());
+}
+
+fn drained<R: Reported>(helper: &mut Helper, plugin: &mut PluginRef, reported: &R) -> Edits {
+    let mut edits = Edits { plugins: Vec::new(), reported_changed: false };
+    for edited in helper.edits() {
+        taken(plugin, reported, edited, &mut edits);
+    }
+    edits
 }
 
 pub struct KeptHelper<R> {
@@ -152,12 +160,8 @@ impl<R: Reported> KeptHelper<R> {
     }
 
     pub fn edits(&mut self) -> Edits {
-        let mut edits = Edits { plugins: Vec::new(), reported_changed: false };
-        let Helping::Running { helper, reported } = &mut self.helping else { return edits };
-        for edited in helper.edits() {
-            taken(&mut self.plugin, reported, edited, &mut edits);
-        }
-        edits
+        let Helping::Running { helper, reported } = &mut self.helping else { return Edits { plugins: Vec::new(), reported_changed: false } };
+        drained(helper, &mut self.plugin, reported)
     }
 
     pub fn controls(&mut self) -> io::Result<Vec<Parameter>> {
@@ -168,11 +172,8 @@ impl<R: Reported> KeptHelper<R> {
     pub fn controls_set(&mut self, settings: &[Setting]) -> io::Result<ControlsSet> {
         let Helping::Running { helper, reported } = &mut self.helping else { return Err(not_running()) };
         let setting = Request::SetControls { settings: settings.to_vec() };
-        let set = asked_within(helper, &setting, CONTROLS_ANSWERED_WITHIN, edited_of)?;
-        let mut edits = Edits { plugins: Vec::new(), reported_changed: false };
-        for edited in helper.edits() {
-            taken(&mut self.plugin, reported, edited, &mut edits);
-        }
+        let set = asked_within(helper, &setting, CONTROLS_ANSWERED_WITHIN, controls_set_of)?;
+        let mut edits = drained(helper, &mut self.plugin, reported);
         edits.reported_changed |= R::of_edit(&set) != *reported;
         self.plugin.state = set.state;
         Ok(ControlsSet { edits, set: self.plugin.clone() })

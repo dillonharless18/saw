@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use saw_plugin_host::audio_unit::{self, AudioUnitPlugin};
 use saw_plugin_host::controls::{Outcome, Setter, listing_for_claude, probe};
-use saw_plugin_host::{Edited, Host, Parameter, Plugin, Probed, QUIET_CLOSES_A_STEP, Refused, Reply, Request, Setup};
+use saw_plugin_host::{Edit, Edited, Host, Parameter, Plugin, Probed, QUIET_CLOSES_A_STEP, Refused, Reply, Request, Setup};
 
 use crate::common::{MOST_FRAMES_A_BLOCK, SAMPLE_RATE, loaded_with};
 
@@ -116,4 +116,19 @@ fn the_host_sets_apples_delay_time_announced_and_replies_with_its_new_state_maki
     let Reply::State { state: after } = host.answer(Request::GetState) else { panic!("a state") };
     assert_eq!(after, edited.state);
     assert_eq!(ticked_for_a_while(&mut host), Vec::new());
+}
+
+#[test]
+fn a_control_turned_beside_an_audio_unit_is_announced_so_its_window_hears_it() {
+    let mut delay = loaded(DELAY_CODES);
+    let time = named(&delay.parameters(), "Delay Time");
+    let mut alongside = delay.alongside().expect("an Audio Unit is turned beside its render");
+    alongside.turn_control(time.id, (time.value + time.most) / 2.0).expect("the delay time turns");
+    let until = Instant::now() + SETTLED_FOR * 20;
+    let mut heard = Vec::new();
+    while heard.is_empty() && Instant::now() < until {
+        audio_unit::pump();
+        heard = delay.edits();
+    }
+    assert!(heard.contains(&Edit::Changed), "{heard:?}");
 }

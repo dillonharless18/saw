@@ -125,3 +125,5 @@ fn a_set_of_the_ends_of_a_range_is_taken() {
     assert!(matches!(set(&mut host, &[(LEVEL, 0.0), (UNNAMED, 1.0)]), Reply::ControlsSet { .. }));
     assert_eq!(state(&mut host), 0.0f32.to_le_bytes().to_vec());
 }
+
+

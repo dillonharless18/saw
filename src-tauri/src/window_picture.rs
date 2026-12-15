@@ -33,6 +33,9 @@ unsafe fn png_of(image: *mut AnyObject) -> Shot {
     }
     let length: usize = unsafe { msg_send![png, length] };
     let bytes: *const c_void = unsafe { msg_send![png, bytes] };
+    if length == 0 || bytes.is_null() {
+        return None;
+    }
     Some(unsafe { std::slice::from_raw_parts(bytes.cast::<u8>(), length) }.to_vec())
 }
 

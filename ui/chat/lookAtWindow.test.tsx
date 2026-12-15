@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -10,7 +10,8 @@ import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says } from "../testing/scriptedProvider";
 import type { PictureDrawing } from "./readPicture";
-import type { Size } from "./pictures";
+import { MOST_PICTURE_DATA_IN_A_CONVERSATION, type Size } from "./pictures";
+import { NO_ROOM_FOR_THE_WINDOW } from "./windowLook";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -86,5 +87,33 @@ describe("Claude looks at SAW's window", () => {
 
     expect(resultsSentBack(provider)[0]).toMatchObject({ isError: true, content: "SAW's window could not be pictured." });
     expect(screen.queryByRole("button", { name: "Claude looked at the window" })).toBeNull();
+  });
+
+  it("counts the pictures waiting in the box, so a look and a later send never carry more than a conversation can", async () => {
+    let pasted = () => {};
+    const afterThePaste = new Promise<void>((done) => (pasted = done));
+    async function* looksOnceAPictureWaits() {
+      await afterThePaste;
+      yield* asks(LOOK);
+    }
+    const provider = createScriptedProvider(looksOnceAPictureWaits, says("No room to look."));
+    const bridge = createFakeBridge(project);
+    const nearlyFull = "A".repeat(MOST_PICTURE_DATA_IN_A_CONVERSATION - 4);
+    const drawing: PictureDrawing = {
+      measure: async () => ({ width: 800, height: 600 }),
+      redraw: async () => "REDRAWN",
+      base64Of: async (file) => ((file as File).name === "waiting.png" ? nearlyFull : WINDOW_AS_IT_IS),
+    };
+    await renderLoaded(<App bridge={bridge} createProvider={() => provider} pictureDrawing={drawing} />);
+    const user = userEvent.setup();
+    const box = screen.getByLabelText("Ask Claude");
+    await user.click(box);
+    await user.keyboard("what's on screen?{Enter}");
+    fireEvent.paste(box, { clipboardData: { files: [new File(["png"], "waiting.png", { type: "image/png" })], types: ["Files"], getData: () => "" } });
+    await waitFor(() => expect(screen.getByRole("group", { name: "Pictures in your message" })).toBeTruthy());
+    pasted();
+    await screen.findByText("No room to look.");
+
+    expect(resultsSentBack(provider)[0]).toMatchObject({ isError: true, content: NO_ROOM_FOR_THE_WINDOW });
   });
 });

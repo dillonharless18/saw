@@ -284,7 +284,7 @@ export function ChatPanel({
       onMakeLyricsCurrent: lyricsCards.makeCurrent,
       askTheUser: questionCards.ask,
       lookAtWindow: async () => {
-        const picture = await windowLooked(await bridge.lookAtWindow(), readPicture, picturesSent.current);
+        const picture = await windowLooked(await bridge.lookAtWindow(), readPicture, [...picturesSent.current, ...picturesNow.current]);
         picturesSent.current = [...picturesSent.current, picture];
         lookedThisAnswer.current = [...lookedThisAnswer.current, picture];
         return picture;

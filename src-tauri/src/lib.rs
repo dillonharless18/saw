@@ -88,8 +88,9 @@ mod tools;
 mod view;
 mod waveforms;
 mod where_saved;
-mod window_picture;
 mod while_recording;
+#[cfg(target_os = "macos")]
+mod window_picture;
 
 
 struct AppState {
@@ -848,6 +849,7 @@ pub fn run() {
             tools::set_project,
             tools::read_region,
             plugin_controls::plugin_controls,
+            #[cfg(target_os = "macos")]
             window_picture::look_at_window,
             tools::tool_request,
             tools::chat_context,

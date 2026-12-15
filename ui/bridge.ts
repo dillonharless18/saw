@@ -803,6 +803,7 @@ export interface Bridge {
   changeTrack(change: TrackChange): Promise<SettingsResult>;
   changeClip(change: ClipChange): Promise<SettingsResult>;
   readRegion(startBar: number, endBar: number): Promise<string>;
+  pluginControls(track: string, place: number, words: string): Promise<string>;
   toolRequest(tool: string, fields: Readonly<Record<string, unknown>>, said: string): Promise<unknown>;
   chatContext(selected: Selected, showing: TrackId | null): Promise<string>;
   clipAt(trackId: TrackId, tick: Tick): Promise<ClipId>;
@@ -990,6 +991,7 @@ export const tauriBridge: Bridge = {
   changeTrack: (change) => invoke<SettingsResult>("change_track", { change }),
   changeClip: (change) => invoke<SettingsResult>("change_clip", { change }),
   readRegion: (startBar, endBar) => invoke<string>("read_region", { startBar, endBar }),
+  pluginControls: (track, place, words) => invoke<string>("plugin_controls", { track, place, words }),
   toolRequest: (tool, fields, said) => invoke<unknown>("tool_request", { tool, fields, said }),
   chatContext: (selected, showing) => invoke<string>("chat_context", { selected, showing }),
   clipAt: (trackId, tick) => invoke<ClipId>("clip_at", { trackId, tick }),

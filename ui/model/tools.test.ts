@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { AudioPicked, NoteRef, Selected } from "../bridge";
 import { CLAUDE_WAITS, createFakeBridge, emptyProject, settingsAsked, SOUNDS, track } from "../testing/fakeBridge";
 import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
-import { changeClipTool, changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, pickVariationTool, readRegionTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
+import { changeClipTool, changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, pickVariationTool, pluginControlsTool, readRegionTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
 import { TRANSFORM_OPERATION_TABLE } from "../testing/fakeToolChecks";
 import { SYSTEM_PROMPT } from "../chat/systemPrompt";
 import { isChatToolName } from "../chat/toolActivity";
@@ -41,6 +41,40 @@ describe("the read_region tool", () => {
   it("has a schema strict tool use accepts", () => {
     const { inputSchema } = readRegionTool(createFakeBridge()).spec;
     expect(inputSchema).toMatchObject({ required: ["start_bar", "end_bar"], additionalProperties: false });
+  });
+});
+
+describe("the plugin_controls tool", () => {
+  it("reads one plugin's controls, the instrument at place 0, narrowed by the words given", async () => {
+    const bridge = createFakeBridge();
+    const text = await pluginControlsTool(bridge).run({ track: " Bass ", place: 1, words: " gain " });
+    expect(bridge.pluginControlsCalls).toEqual([{ track: "Bass", place: 1, words: "gain" }]);
+    expect(text).toBe(bridge.pluginControlsListed);
+    await pluginControlsTool(bridge).run({ track: "Bass", place: 0, words: "" });
+    expect(bridge.pluginControlsCalls[1]).toEqual({ track: "Bass", place: 0, words: "" });
+  });
+
+  it("refuses a track or place it cannot read, without asking the core for controls", async () => {
+    const bridge = createFakeBridge();
+    const tool = pluginControlsTool(bridge);
+    await expect(tool.run({ track: "", place: 0, words: "" })).rejects.toThrow("INVALID_INPUT: plugin_controls needs track");
+    await expect(tool.run({ track: "Bass", place: -1, words: "" })).rejects.toThrow("INVALID_INPUT");
+    await expect(tool.run({ track: "Bass", place: 1.5, words: "" })).rejects.toThrow("INVALID_INPUT");
+    expect(bridge.pluginControlsCalls).toEqual([]);
+  });
+
+  it("passes on the core's refusal in words", async () => {
+    const bridge = createFakeBridge();
+    bridge.pluginControls = async () => {
+      throw '"Bass" plays no instrument plugin, so it has no place 0.';
+    };
+    await expect(pluginControlsTool(bridge).run({ track: "Bass", place: 0, words: "" })).rejects.toThrow('"Bass" plays no instrument plugin, so it has no place 0.');
+  });
+
+  it("is a read, not a strict tool, so it costs nothing of the strict budget, and every field is required", () => {
+    const { strict, inputSchema } = pluginControlsTool(createFakeBridge()).spec;
+    expect(strict).toBe(false);
+    expect(inputSchema).toMatchObject({ required: ["track", "place", "words"], additionalProperties: false });
   });
 });
 

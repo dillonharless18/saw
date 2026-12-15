@@ -853,6 +853,24 @@ function pickVariation(fields: Fields, said: string): Checked<ToolRequests["pick
   return { request: { track: track ?? "", variation: variation.trim() } };
 }
 
+const MOST_EFFECTS_ASKED = 65_535;
+
+const isPlace = (value: unknown): value is number => isWhole(value) && value >= 0 && value <= MOST_EFFECTS_ASKED;
+
+const isWordsOrNone = orNull(isText);
+
+function pluginControls(fields: Fields, said: string): Checked<ToolRequests["plugin_controls"]> {
+  const { track, place, words } = fields;
+  if (!isName(track) || !isPlace(place) || !isWordsOrNone(words)) {
+    return refusedQuoting(
+      said,
+      "INVALID_INPUT: plugin_controls needs track (a track's name), place (0 for the track's instrument plugin, " +
+        `n for its effect n) and words (words to narrow the list, or "" for every control).`,
+    );
+  }
+  return { request: { track: track.trim(), place, words: (words ?? "").trim() } };
+}
+
 export const FAKE_TOOL_CHECKS: { readonly [Tool in ToolName]: (fields: Fields, said: string) => Checked<ToolRequests[Tool]> } = {
   read_region: readRegion,
   write_notes: writeNotes,
@@ -867,6 +885,7 @@ export const FAKE_TOOL_CHECKS: { readonly [Tool in ToolName]: (fields: Fields, s
   set_notes_behind: setNotesBehind,
   set_aside_proposals: setAsideProposals,
   pick_variation: pickVariation,
+  plugin_controls: pluginControls,
 };
 
 export function fakeCoreRequest<Tool extends ToolName>(tool: Tool, fields: Fields, said: string): ToolRequests[Tool] {

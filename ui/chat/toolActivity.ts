@@ -134,6 +134,7 @@ const LYRICS_LIST_USES: Record<string, Describe> = {
 
 const ACTIVITY: Record<ChatToolName, Describe> = {
   read_region: (input) => step(READING, barRange(input)),
+  plugin_controls: (input) => step(READING, `the controls of ${input.place === 0 ? "the instrument" : `effect ${input.place}`} on ${input.track}`),
   write_notes: (input) => step(WRITING, `${input.track}, ${barRange(input)}${inVariation(input)}`),
   transform_notes: (input) =>
     input.target === "selection" ? step(CHANGING, "the selected notes") : step(CHANGING, `${input.track}, ${barRange(input)}`),

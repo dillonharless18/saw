@@ -1870,6 +1870,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.toolRequestCalls.push({ tool, fields, said });
       return fakeCoreRequest(tool as ToolName, fields, said);
     },
+    pluginControlsCalls: [] as { track: string; place: number; words: string }[],
+    pluginControlsListed: "\"Fake EQ\", effect 1 on \"Bass\", has 1 control:\nGain: -24 to 24 dB, now 0\n" as string,
+    async pluginControls(track: string, place: number, words: string): Promise<string> {
+      fake.pluginControlsCalls.push({ track, place, words });
+      return fake.pluginControlsListed;
+    },
     async readRegion(startBar: number, endBar: number): Promise<string> {
       fake.regionCalls.push({ startBar, endBar });
       return fake.region(startBar, endBar);

@@ -137,6 +137,12 @@ export interface VariationPick {
   readonly variation: string;
 }
 
+export interface PluginControlsAsked {
+  readonly track: string;
+  readonly place: number;
+  readonly words: string;
+}
+
 export type TransformAsked = (
   | { readonly target: "selection"; readonly transform: NoteTransform }
   | { readonly target: "bars"; readonly track: string; readonly startBar: number; readonly endBar: number; readonly pitches: string; readonly transform: NoteTransform }
@@ -171,6 +177,7 @@ export interface ToolRequests {
   set_notes_behind: NotesBehindAsked;
   set_aside_proposals: SetAsideRequest;
   pick_variation: VariationPick;
+  plugin_controls: PluginControlsAsked;
 }
 
 export async function askedOf<Tool extends ToolName>(bridge: Pick<Bridge, "toolRequest">, tool: Tool, input: unknown): Promise<ToolRequests[Tool]> {

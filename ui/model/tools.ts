@@ -113,6 +113,38 @@ export function readRegionTool(bridge: Pick<Bridge, "readRegion" | "toolRequest"
   };
 }
 
+export function pluginControlsTool(bridge: Pick<Bridge, "pluginControls" | "toolRequest">): Tool {
+  return {
+    spec: {
+      name: "plugin_controls",
+      strict: false,
+      description:
+        "Read the controls of one plugin on a track that you could set, as the plugin names them, one per line, each " +
+        'with its range and unit, its named values or on or off, and where it is now: for example "Cutoff: 20 to ' +
+        '20000 Hz, now 1200". Controls that share a name are numbered ("Frequency 2"). Slots whose names say nothing ' +
+        "of what they do are counted, not listed. <project_context> says which plugins have controls and how many. " +
+        "Use it when the user asks about a plugin's controls or settings.",
+      inputSchema: {
+        type: "object",
+        properties: propertiesOf("plugin_controls", {
+          track: { type: "string", description: "The plugin's track, named exactly as <project_context> lists it." },
+          place: { type: "integer", description: "0 for the track's instrument plugin, n for its effect n, in the order <project_context> gives them." },
+          words: {
+            type: "string",
+            description: 'Words to narrow the list to controls named with any of them, for example "filter, cutoff", or "" for every control.',
+          },
+        }),
+        required: [...listedFields("plugin_controls")],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      const { track, place, words } = await fromCore(askedOf(bridge, "plugin_controls", input));
+      return fromCore(bridge.pluginControls(track, place, words));
+    },
+  };
+}
+
 export interface Proposals {
   answering(): number | null;
   open(): number | null;
@@ -1367,6 +1399,7 @@ export interface ToolWiring {
   bridge: Pick<
     Bridge,
     | "readRegion"
+    | "pluginControls"
     | "writeNotes"
     | "copyBars"
     | "copyNotes"
@@ -1423,6 +1456,7 @@ export function claudeTools({
 }: ToolWiring): Tool[] {
   return [
     readRegionTool(bridge),
+    pluginControlsTool(bridge),
     writeNotesTool(bridge, onProposed, proposals),
     copyBarsTool(bridge, onProposed, proposals, { selected: asked, gridTicks }),
     transformNotesTool(bridge, onProposed, asked),

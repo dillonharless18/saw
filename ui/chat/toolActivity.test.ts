@@ -16,6 +16,11 @@ describe("what the panel says Claude is doing while a tool runs", () => {
     );
   });
 
+  it("names the plugin whose controls Claude reads by its place and track", () => {
+    expect(describeToolCall(call("plugin_controls", { track: "Keys", place: 0, words: "" }))).toBe("Reading the controls of the instrument on Keys…");
+    expect(stepWorded(call("plugin_controls", { track: "Keys", place: 2, words: "filter" }), "done")).toBe("Read the controls of effect 2 on Keys");
+  });
+
   it("names one bar as one bar", () => {
     expect(describeToolCall(call("write_notes", { track: "Bass", start_bar: 3, end_bar: 3, notes: "" }))).toBe("Writing Bass, bar 3…");
     expect(describeToolCall(call("read_region", { start_bar: 2, end_bar: 2 }))).toBe("Reading bar 2…");

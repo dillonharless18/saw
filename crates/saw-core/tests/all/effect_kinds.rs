@@ -30,9 +30,10 @@ fn vst3_effects_are_grouped_by_their_sub_categories() {
 }
 
 #[test]
-fn a_plugin_declaring_several_kinds_goes_under_the_first_it_declares() {
-    assert_eq!(kind_of(&["Effects", "Filter", "Equalizer"]), EffectKind::Filter);
-    assert_eq!(kind_of(&["Fx|EQ|Filter"]), EffectKind::Eq);
+fn a_plugin_declaring_several_kinds_goes_under_the_one_first_in_the_kinds_order_whatever_order_it_declares_them() {
+    assert_eq!(kind_of(&["Effects", "Filter", "Equalizer"]), EffectKind::Eq);
+    assert_eq!(kind_of(&["Fx|Filter|EQ"]), EffectKind::Eq);
+    assert_eq!(kind_of(&["Fx|Distortion", "Fx|Dynamics"]), EffectKind::Dynamics);
 }
 
 #[test]

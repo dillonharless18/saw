@@ -48,12 +48,16 @@ impl PluginScan {
     }
 }
 
-fn kind_of(found: &Found) -> Option<EffectKind> {
-    (found.kind == PluginKind::Effect).then(|| EffectKind::declared_by(&found.declared))
+fn effect_kind_declared(found: &Found) -> EffectKind {
+    EffectKind::declared_by(&found.declared)
+}
+
+fn effect_kind_of(found: &Found) -> Option<EffectKind> {
+    (found.kind == PluginKind::Effect).then(|| effect_kind_declared(found))
 }
 
 fn found_for_the_core(found: &Found) -> PluginFound {
-    PluginFound { id: found.id.clone(), name: found.name.clone(), maker: found.maker.clone(), kind: kind_of(found) }
+    PluginFound { id: found.id.clone(), name: found.name.clone(), maker: found.maker.clone(), kind: effect_kind_of(found) }
 }
 
 pub fn rescan(scan: &Arc<Mutex<PluginScan>>, find: &Find, ended: impl FnOnce() + Send + 'static) -> io::Result<bool> {
@@ -110,7 +114,7 @@ pub struct EffectView {
 
 impl From<&Found> for EffectView {
     fn from(found: &Found) -> Self {
-        EffectView { found: FoundView::from(found), kind: EffectKind::declared_by(&found.declared).word() }
+        EffectView { found: FoundView::from(found), kind: effect_kind_declared(found).word() }
     }
 }
 
@@ -183,7 +187,7 @@ mod tests {
             serde_json::json!({
                 "scanning": true,
                 "found": [{ "id": "au:aumu:dls :appl", "name": "DLSMusicDevice", "maker": "Apple" }],
-                "effects": [{ "id": "au:aufx:lpas:appl", "name": "AULowpass", "maker": "Apple", "kind": "Filter" }],
+                "effects": [{ "id": "au:aufx:lpas:appl", "name": "AULowpass", "maker": "Apple", "kind": "EQ" }],
                 "missing": [3],
                 "missingEffects": [{ "track": 2, "effect": 1 }],
             })
@@ -202,7 +206,7 @@ mod tests {
                     id: "au:aufx:lpas:appl".to_string(),
                     name: "AULowpass".to_string(),
                     maker: "Apple".to_string(),
-                    kind: Some(EffectKind::Filter),
+                    kind: Some(EffectKind::Eq),
                 }],
             }
         );

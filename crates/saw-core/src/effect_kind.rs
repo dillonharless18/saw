@@ -46,7 +46,8 @@ impl EffectKind {
     ];
 
     pub fn declared_by(declared: &[String]) -> EffectKind {
-        declared.iter().flat_map(|text| text.split(VST3_SUB_CATEGORY_SEPARATOR)).find_map(kind_named).unwrap_or(EffectKind::Other)
+        let named: Vec<EffectKind> = declared.iter().flat_map(|text| text.split(VST3_SUB_CATEGORY_SEPARATOR)).filter_map(kind_named).collect();
+        EffectKind::ALL.into_iter().find(|kind| named.contains(kind)).unwrap_or(EffectKind::Other)
     }
 
     pub const fn word(self) -> &'static str {

@@ -165,6 +165,10 @@ _Avoid_: Insert chain, rack
 An effect on a track that its sound skips, from the effect's On switch or Claude's `effect_off`. It is still on the track with its settings, saved with the project, and its latency is kept, so the track stays in time; switching fades over the engine's fade. The plugin is not told: it is not reloaded and is sent no state. The code keeps it as `Track.effects_on`.
 _Avoid_: bypass (a plugin's own control, which the plugin may offer among its settings), mute (a whole track's)
 
+**Effect kind**:
+Which of nine groups an effect plugin is listed under in the Effects menu and in Claude's list: EQ, Dynamics, Delay, Reverb, Modulation, Distortion, Filter, Pitch or Other. It comes only from what the plugin declares about itself (an Audio Unit's tags in its bundle's Info.plist, a VST3's sub-categories), never from its name; a plugin declaring several goes under the one first in that order, and one declaring none under Other. The code's shape is `EffectKind` in `saw-core`. Not to be confused with a plugin's type, instrument or effect.
+_Avoid_: category, effect type
+
 **Worked ahead**:
 Made before the playhead reaches it, by a latency, so that what comes out late lines up with the rest. A plugin instrument is sent its notes early by its latency (ADR 42), and a track whose effects report a latency has its own sound made ahead by it (ADR 49). Live keys cannot be worked ahead.
 _Avoid_: Delay compensation, PDC (those delay everything else to match)
@@ -193,7 +197,7 @@ The plugin's own window, opened from its track's row with Open plugin and shown 
 _Avoid_: plugin editor, plugin UI
 
 **Plugin scan**:
-SAW's look for the plugins installed, instruments and effects, on its own thread at launch and from Rescan plugins in a track's sound menu or its Effects menu, never on the audio thread. For Audio Units it reads the list macOS keeps of the standard plugin folders and app extensions, without loading any plugin: a music device (`aumu`) is an instrument and an effect (`aufx`) an effect; other types are not listed. Each one found has its id, its name, its maker and its kind. The instruments are listed under Plugins in the sound menu; the effects are kept apart from them, for a track's effects. A plugin's notices call it by its name.
+SAW's look for the plugins installed, instruments and effects, on its own thread at launch and from Rescan plugins in a track's sound menu or its Effects menu, never on the audio thread. For Audio Units it reads the list macOS keeps of the standard plugin folders and app extensions, without loading any plugin: a music device (`aumu`) is an instrument and an effect (`aufx`) an effect; other types are not listed. Each one found has its id, its name, its maker, whether it is an instrument or an effect, and the tags it declares, from which an effect gets its effect kind. The instruments are listed under Plugins in the sound menu; the effects are kept apart from them, for a track's effects. A plugin's notices call it by its name.
 _Avoid_: plugin discovery, plugin index
 
 **Missing plugin**:

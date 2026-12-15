@@ -407,7 +407,7 @@ fn loudest(samples: &[f32]) -> f32 {
 }
 
 #[test]
-fn known_bug_127_a_track_switched_onto_a_latent_bus_while_its_note_sounds_is_heard_twice() {
+fn known_bug_128_a_track_switched_onto_a_latent_bus_while_its_note_sounds_is_heard_twice() {
     let (project, track) = a_steady_note();
     let latent_bus = |outputs: &[(TrackId, BusId)]| sequence(&project, &[bus(DRUMS)], outputs);
     let (_, _, switched) = the_step_on_switching(latent_bus(&[]), latent_bus(&[(track, DRUMS)]), vec![(DRUMS, latent())]);

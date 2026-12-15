@@ -95,7 +95,7 @@ The set of view choices a project keeps together: the toolbar's hidden controls,
 _Avoid_: Screenset, workspace (other DAWs' window arrangements)
 
 **Write and Mix**:
-SAW's own two layouts, the window's two arrangements of the same parts, on ⌘1 and ⌘2 and at the top of View ▸ Layouts. **Write** shows the track list and the piano roll. **Mix** shows the song map above a **channel strip** for each track, side by side (its effects, pan, reverb send, fader with its meter, solo and mute), with the Reverb and Master strips at the right end. The choice is kept for SAW as a whole, not with the project, and switching marks nothing Edited (ADR 62). A saved layout records which of the two it was in. The code calls the choice an `Arrangement`.
+SAW's own two layouts, the window's two arrangements of the same parts, on ⌘1 and ⌘2 and at the top of View ▸ Layouts. **Write** shows the track list and the piano roll. **Mix** shows the song map above a **channel strip** for each track, side by side (its effects, pan, reverb send, fader with its meter, solo and mute), with the Reverb and Master strips at the right end. The choice is kept for SAW as a whole, not with the project, and switching marks nothing Edited (ADR 63). A saved layout records which of the two it was in. The code calls the choice an `Arrangement`.
 _Avoid_: Mixer window, console (Mix is the same window, rearranged)
 
 **Settings window**:

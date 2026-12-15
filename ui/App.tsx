@@ -581,9 +581,8 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     [askToIncludeSilent, bridge, withFile],
   );
 
-  const open = useCallback(() => {
-    if (claudeBusy) return sayClaudeIsAnswering();
-    leave(() =>
+  const openAnother = useCallback(
+    () =>
       withFile(async () => {
         const opened = await bridge.openProject();
         if (opened === null) return;
@@ -591,8 +590,13 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
         setSavedAs(opened.name);
         setNotice(opened.notice);
       }),
-    );
-  }, [bridge, claudeBusy, leave, startOn, withFile]);
+    [bridge, startOn, withFile],
+  );
+
+  const open = useCallback(() => {
+    if (claudeBusy) return sayClaudeIsAnswering();
+    leave(openAnother);
+  }, [claudeBusy, leave, openAnother]);
 
   const { answer: saveFirstAnswer, ask: askToSaveFirst } = useQuestion();
   const pickAudio = useCallback(async (): Promise<AudioPicked | null> => {
@@ -614,14 +618,16 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     }
   }, [pickAudio]);
 
+  const showNewDialog = useCallback(() => {
+    setCreateError(null);
+    setCreating(true);
+  }, []);
+
   const openNewDialog = useCallback(() => {
     if (projectWorkUnderWay.current) return;
     if (claudeBusy) return sayClaudeIsAnswering();
-    leave(() => {
-      setCreateError(null);
-      setCreating(true);
-    });
-  }, [claudeBusy, leave]);
+    leave(showNewDialog);
+  }, [claudeBusy, leave, showNewDialog]);
 
   useEffect(() => {
     if (!claudeBusy) setNotice(clearedIf(CLAUDE_IS_ANSWERING));

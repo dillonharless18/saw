@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   answersForModel,
+  answersSaved,
   askedCard,
   currentQuestion,
   isFinished,
@@ -83,6 +84,10 @@ describe("the questions Claude asks", () => {
     expect(refusalOf({ questions: [{ ...tempo, choices: [{ label: "", line: "x" }, tempo.choices[1]] }] })).toMatch(/label/);
   });
 
+  it("refuses two choices with the same label", () => {
+    expect(refusalOf({ questions: [{ ...tempo, choices: [tempo.choices[0], { ...tempo.choices[1], label: "Keep 100 BPM" }] }] })).toMatch(/label of its own/);
+  });
+
   it("takes a line left empty", () => {
     const [question] = asked({ questions: [{ ...tempo, choices: [{ label: "A", line: "" }, { label: "B", line: "" }], recommended: -1 }] });
 
@@ -129,6 +134,17 @@ describe("a question card", () => {
     const stopped = withStop(withAnswer(card(), { how: "chose", said: "Keep 100 BPM" }));
 
     expect(isFinished(stopped)).toBe(true);
-    expect(answersForModel(stopped)).toBe('How fast should the chorus be? The user chose "Keep 100 BPM".\nWhich drums? Not answered.');
+    expect(answersForModel(stopped)).toBe(
+      'How fast should the chorus be? The user chose "Keep 100 BPM".\nWhich drums? Not answered: the user stopped the reply.',
+    );
+  });
+
+  it("keeps each question and its answer as lines for the saved conversation", () => {
+    const instead = withMessageInstead(withAnswer(card(), { how: "chose", said: "Keep 100 BPM" }), "no drums at all");
+
+    expect(answersSaved(instead)).toEqual([
+      'Asked you "How fast should the chorus be?": you chose Keep 100 BPM',
+      'Asked you "Which drums?": you wrote instead: no drums at all',
+    ]);
   });
 });

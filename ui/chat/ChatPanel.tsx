@@ -359,8 +359,7 @@ export function ChatPanel({
     dictation.stop();
     setDraft("");
     setQuoted(NOTHING_QUOTED);
-    if (questionCards.waiting) questionCards.answerWithMessage(shownText(question));
-    else startReply(question, provider, false);
+    if (!questionCards.answerWithMessage(shownText(question))) startReply(question, provider, false);
   }
 
   function carryOn() {
@@ -418,6 +417,7 @@ export function ChatPanel({
     writtenThisAnswer.current = proposalCarriedOn(carriesOn, openProposal.current);
     appliedThisAnswer.current = [];
     lyricsThisAnswer.current = [];
+    questionCards.leave([]);
     selectedAsked.current = selected;
     add("user", shownText(question), { parts: partsShown(question) });
     replySoFar.current = NOTHING_YET;

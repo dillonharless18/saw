@@ -71,8 +71,12 @@ describe("a question Claude asks with a card", () => {
   it("is answered by a click, and Claude carries on in the same reply with the answer", async () => {
     const { provider, user } = await renderApp([asks(asking(tempo)), says("112 it is.")]);
     await ask(user, "make the chorus lift");
+    const waiting = await theCard();
+    await new Promise((later) => setTimeout(later, 50));
 
-    await user.click(choice(await theCard(), "Push to 112 BPM"));
+    expect(provider.requests).toHaveLength(1);
+    expect(within(waiting).getByRole("button", { name: /^Keep 100 BPM/ })).toBeTruthy();
+    await user.click(choice(waiting, "Push to 112 BPM"));
     await screen.findByText("112 it is.");
     await claudeHasAnswered();
 
@@ -145,5 +149,6 @@ describe("a question Claude asks with a card", () => {
     expect(offeredTool(provider.requests[0], "ask_user").strict).toBe(false);
     expect(SYSTEM_PROMPT).toMatch(/ask_user/);
     expect(SYSTEM_PROMPT).toMatch(/a decision is the user's/);
+    expect(SYSTEM_PROMPT).toMatch(/Never use it for what you can settle yourself/);
   });
 });

@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from "react";
 
-import { currentQuestion, type Answer, type Question, type QuestionCard } from "../model/questions";
+import { currentQuestion, isUnanswered, type Answer, type Question, type QuestionCard } from "../model/questions";
 
 const NOT_ANSWERED = "Not answered";
 
-const answerShown = ({ how, said }: Answer) => (how === "notAnswered" ? NOT_ANSWERED : said);
+const answerShown = (answer: Answer) => (isUnanswered(answer) ? NOT_ANSWERED : answer.said);
 
 export function QuestionCards({ cards, onAnswer }: { cards: readonly QuestionCard[] | undefined; onAnswer: ((answer: Answer) => void) | null }) {
   return cards?.map((card, place) => <QuestionCardView key={place} card={card} onAnswer={onAnswer} />);
@@ -17,7 +17,7 @@ function QuestionCardView({ card, onAnswer }: { card: QuestionCard; onAnswer: ((
       {card.answers.map((answer, place) => (
         <div key={place} className="question-answered">
           <p className="muted small">{card.questions[place].question}</p>
-          <p className={answer.how === "notAnswered" ? "muted" : undefined}>{answerShown(answer)}</p>
+          <p className={isUnanswered(answer) ? "muted" : undefined}>{answerShown(answer)}</p>
         </div>
       ))}
       {asking && onAnswer && <Asking key={card.answers.length} question={asking} onAnswer={onAnswer} />}
@@ -37,8 +37,8 @@ function Asking({ question, onAnswer }: { question: Question; onAnswer(answer: A
         <strong>{question.question}</strong>
       </p>
       <div className="question-choices">
-        {question.choices.map((choice) => (
-          <button key={choice.label} type="button" className="question-choice" onClick={() => onAnswer({ how: "chose", said: choice.label })}>
+        {question.choices.map((choice, place) => (
+          <button key={place} type="button" className="question-choice" onClick={() => onAnswer({ how: "chose", said: choice.label })}>
             <span className="question-label">
               {choice.label}
               {choice.recommended && <span className="question-recommended">Recommended</span>}

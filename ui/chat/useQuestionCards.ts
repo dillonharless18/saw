@@ -13,7 +13,7 @@ export interface QuestionCards {
   waiting: boolean;
   ask(questions: readonly Question[], signal?: AbortSignal): Promise<string>;
   answer(answer: Answer): void;
-  answerWithMessage(text: string): void;
+  answerWithMessage(text: string): boolean;
   unclaimed(): QuestionCard[];
   leave(cards: readonly QuestionCard[]): void;
 }
@@ -31,24 +31,29 @@ export function useQuestionCards(): QuestionCards {
   }, []);
 
   const settle = useCallback(
-    (change: (card: QuestionCard) => QuestionCard) => {
-      const now = waiting.current;
-      if (!now) return;
-      const card = change(askedNow.current[now.place]);
-      show(replaced(askedNow.current, now.place, card));
-      if (!isFinished(card)) return;
-      waiting.current = null;
-      now.answered(answersForModel(card));
+    (mine: Waiting, change: (card: QuestionCard) => QuestionCard): boolean => {
+      if (waiting.current !== mine) return false;
+      const shown = askedNow.current[mine.place];
+      const card = shown ? change(shown) : withStop(askedCard([]));
+      if (shown) show(replaced(askedNow.current, mine.place, card));
+      if (isFinished(card)) {
+        waiting.current = null;
+        mine.answered(answersForModel(card));
+      }
+      return true;
     },
     [show],
   );
 
+  const settleWaiting = (change: (card: QuestionCard) => QuestionCard) => (waiting.current ? settle(waiting.current, change) : false);
+
   const ask = useCallback(
     (questions: readonly Question[], signal?: AbortSignal) =>
       new Promise<string>((answered) => {
-        waiting.current = { place: askedNow.current.length, answered };
+        const mine: Waiting = { place: askedNow.current.length, answered };
+        waiting.current = mine;
         show([...askedNow.current, askedCard(questions)]);
-        if (signal) void whenStopped(signal).then(() => settle(withStop));
+        if (signal) void whenStopped(signal).then(() => settle(mine, withStop));
       }),
     [settle, show],
   );
@@ -59,8 +64,8 @@ export function useQuestionCards(): QuestionCards {
     asked,
     waiting: asked.some((card) => !isFinished(card)),
     ask,
-    answer: (answer) => settle((card) => withAnswer(card, answer)),
-    answerWithMessage: (text) => settle((card) => withMessageInstead(card, text)),
+    answer: (answer) => void settleWaiting((card) => withAnswer(card, answer)),
+    answerWithMessage: (text) => settleWaiting((card) => withMessageInstead(card, text)),
     unclaimed,
     leave: show,
   };

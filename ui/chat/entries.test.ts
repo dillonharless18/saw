@@ -101,6 +101,14 @@ describe("a message as it is saved with the project", () => {
     expect(savedEntry(entry({}), [], [])).toEqual({ from: "claude", text: "Done." });
   });
 
+  it("keeps the questions Claude asked, with their answers, after its steps", () => {
+    const asked = { questions: [{ question: "Faster?", choices: [] }], answers: [{ how: "wroteInstead" as const, said: "half time" }] };
+    expect(savedEntry(entry({ steps: ["Asked you a question"], questions: [asked] }), [], []).steps).toEqual([
+      "Asked you a question",
+      'Asked you "Faster?": you wrote instead: half time',
+    ]);
+  });
+
   it("says how its proposal was accepted", () => {
     expect(savedEntry(entry({ proposal: { id: 7 } }), [{ id: 7, variation: "Busy", added: 12, step: 2, tracks: [] }], [2])).toEqual({
       from: "claude",

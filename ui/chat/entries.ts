@@ -1,5 +1,5 @@
 import type { KindCount, OutsideWork, PastProposal, PastSettingsChange, PickRow, ProposalView, SavedChatEntry, SetAsideView, TrackId, TrackRow, WhySetAside } from "../bridge";
-import type { QuestionCard } from "../model/questions";
+import { answersSaved, type QuestionCard } from "../model/questions";
 import type { MessagePart } from "./quotes";
 
 export type Speaker = SavedChatEntry["from"];
@@ -79,7 +79,8 @@ export function savedEntry(entry: Entry, accepted: readonly AcceptedProposal[], 
   if (entry.settings) {
     saved.settings = entry.settings.map(({ step, changes }) => ({ changes, undone: isUndone(step, doneSteps) }));
   }
-  if (entry.steps) saved.steps = [...entry.steps];
+  const steps = [...(entry.steps ?? []), ...(entry.questions ?? []).flatMap(answersSaved)];
+  if (steps.length > 0) saved.steps = steps;
   if (entry.app !== undefined) saved.app = entry.app;
   if (entry.lyrics) saved.lyrics = [...entry.lyrics];
   return saved;

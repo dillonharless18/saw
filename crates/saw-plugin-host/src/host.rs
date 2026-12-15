@@ -89,6 +89,7 @@ pub struct Host {
     steps: Steps,
     known: Vec<u8>,
     edited: Vec<Edited>,
+    relisted: bool,
 }
 
 fn held(plugin: &Held) -> MutexGuard<'_, Option<Box<dyn Plugin>>> {
@@ -186,6 +187,7 @@ impl Host {
             steps: Steps::default(),
             known: Vec::new(),
             edited: Vec::new(),
+            relisted: false,
         }
     }
 
@@ -204,6 +206,7 @@ impl Host {
     fn heard_edits(&mut self, now: Instant) -> bool {
         let mut closed = false;
         for edit in self.edits().unwrap_or_default() {
+            self.relisted |= edit == Edit::Relisted;
             closed |= self.steps.heard(edit, now);
         }
         closed
@@ -211,6 +214,10 @@ impl Host {
 
     pub fn take_edited(&mut self) -> Vec<Edited> {
         std::mem::take(&mut self.edited)
+    }
+
+    pub fn take_relisted(&mut self) -> bool {
+        std::mem::take(&mut self.relisted)
     }
 
     fn alongside(&mut self) -> Result<&mut Box<dyn Alongside>, Refused> {

@@ -8,6 +8,7 @@ pub enum Edit {
     Changed,
     Ended,
     Replaced,
+    Relisted,
 }
 
 #[derive(Debug, Default)]
@@ -27,6 +28,7 @@ impl Steps {
                 self.last_change = None;
                 true
             }
+            Edit::Relisted => false,
         }
     }
 

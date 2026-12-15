@@ -127,3 +127,16 @@ fn a_set_of_the_ends_of_a_range_is_taken() {
 }
 
 
+
+#[test]
+fn a_plugin_that_says_its_controls_changed_is_told_of_once_and_a_turn_of_a_named_control_is_not() {
+    let mut host = loaded(FAKE_CONTROLS);
+    let _ = set(&mut host, &[(LEVEL, 0.5)]);
+    host.tick(Instant::now());
+    assert!(!host.take_relisted());
+
+    let _ = set(&mut host, &[(UNNAMED, 0.25)]);
+    host.tick(Instant::now());
+    assert!(host.take_relisted());
+    assert!(!host.take_relisted());
+}

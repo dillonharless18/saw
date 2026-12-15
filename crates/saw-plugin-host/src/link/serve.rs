@@ -12,7 +12,7 @@ use crate::app::launched_as_an_app;
 use crate::host::{Format, Host, Renderer, Reply};
 use crate::plugin::{Frame, Refused, Setup};
 use crate::keys::Pressed;
-use crate::wire::{edited_line, pressed_line, reply_line, request_from_line};
+use crate::wire::{edited_line, pressed_line, relisted_line, reply_line, request_from_line};
 
 pub(super) const READY: &str = "ready";
 const PUMPED_EVERY: Duration = Duration::from_millis(10);
@@ -73,6 +73,9 @@ fn lines_read_aside() -> Receiver<io::Result<String>> {
 fn write_edits(host: &mut Host, out: &mut impl Write) -> io::Result<()> {
     for edited in host.take_edited() {
         writeln!(out, "{}", edited_line(&edited))?;
+    }
+    if host.take_relisted() {
+        writeln!(out, "{}", relisted_line())?;
     }
     Ok(())
 }

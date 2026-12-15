@@ -43,6 +43,7 @@ const SETTLE: &str = "settle";
 const WINDOW_OPENED: &str = "window-opened";
 const SETTLED: &str = "settled";
 const EDITED: &str = "edited";
+const RELISTED: &str = "controls-changed";
 const PRESSED: &str = "pressed";
 const FLAGS: usize = 6;
 const LOADED: &str = "loaded";
@@ -225,6 +226,14 @@ fn edited_of(text: &str) -> Option<Edited> {
 
 pub fn edited_line(edited: &Edited) -> String {
     format!("{EDITED} {}", edited_text(edited))
+}
+
+pub fn relisted_line() -> String {
+    RELISTED.to_string()
+}
+
+pub fn is_relisted_line(line: &str) -> bool {
+    line == RELISTED
 }
 
 pub fn edited_from_line(line: &str) -> Option<Edited> {

@@ -938,6 +938,9 @@ impl Plugin for Controls {
     fn turn_parameter(&mut self, id: u32, value: f32) -> Result<(), Refused> {
         self.set_parameter(id, value)?;
         self.edits.push(Edit::Changed);
+        if id == UNNAMED_CONTROL {
+            self.edits.push(Edit::Relisted);
+        }
         Ok(())
     }
 }

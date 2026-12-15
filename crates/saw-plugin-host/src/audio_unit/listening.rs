@@ -68,10 +68,11 @@ pub(super) fn run_loop_sources_handled() {
     let _what_ran_needs_no_answer = unsafe { CFRunLoopRunInMode(default_mode(), 0.0, 0) };
 }
 
-fn edit_of(kind: u32) -> Edit {
-    match kind {
+fn edit_of(event: &UnitEvent) -> Edit {
+    match event.kind {
         GESTURE_BEGAN => Edit::Began,
         GESTURE_ENDED => Edit::Ended,
+        PROPERTY_CHANGED if event.about.id == kAudioUnitProperty_ParameterList => Edit::Relisted,
         PROPERTY_CHANGED => Edit::Replaced,
         _ => Edit::Changed,
     }
@@ -81,7 +82,7 @@ unsafe extern "C" fn on_heard(heard: *mut c_void, _object: *mut c_void, event: *
     let (Some(heard), Some(event)) = (unsafe { heard.cast::<Mutex<Vec<Edit>>>().as_ref() }, unsafe { event.as_ref() }) else {
         return;
     };
-    heard.lock().unwrap_or_else(PoisonError::into_inner).push(edit_of(event.kind));
+    heard.lock().unwrap_or_else(PoisonError::into_inner).push(edit_of(event));
 }
 
 pub(super) fn property_size(unit: AudioUnit, id: AudioUnitPropertyID) -> Option<usize> {
@@ -112,7 +113,7 @@ fn listened_for(unit: AudioUnit) -> Vec<UnitEvent> {
     let of_parameters = parameters
         .into_iter()
         .flat_map(|id| [VALUE_CHANGED, GESTURE_BEGAN, GESTURE_ENDED].map(|kind| UnitEvent { kind, about: about(unit, id) }));
-    let of_the_whole = [kAudioUnitProperty_ClassInfo, kAudioUnitProperty_PresentPreset]
+    let of_the_whole = [kAudioUnitProperty_ClassInfo, kAudioUnitProperty_PresentPreset, kAudioUnitProperty_ParameterList]
         .map(|id| UnitEvent { kind: PROPERTY_CHANGED, about: about(unit, id) });
     of_parameters.chain(of_the_whole).collect()
 }

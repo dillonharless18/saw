@@ -49,7 +49,7 @@ ticket 122 measured 6,057 flips in 960 bare helpers and none in 960 bundled).
   keychain of its own during bundling, is not there yet when the script runs.
 - `saw-mcp-helper` stays a bare program beside SAW; it hosts no plugins.
 
-## Amended 2026-12-15 (bugs 123)
+## Amended 2026-12-14 (bugs 123)
 
 - With `APPLE_SIGNING_IDENTITY` set, `bundle-plugin-helper.sh` signs the
   helper app with the hardened runtime (`--options runtime`), a secure

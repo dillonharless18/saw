@@ -53,12 +53,23 @@ fn scratch(name: &str) -> PathBuf {
     folder
 }
 
+const LOG_ARGUMENTS_JOINED: &str = "echo \"$*\"";
+const LOG_EACH_ARGUMENT_APART: &str = "printf '[%s]' \"$@\"; echo";
+
 fn stand_in(folder: &Path, program: &str) -> PathBuf {
+    stand_in_logging(folder, program, LOG_ARGUMENTS_JOINED)
+}
+
+fn stand_in_logging(folder: &Path, program: &str, how: &str) -> PathBuf {
     let log = folder.join(format!("{program}.log"));
     let stand_in = folder.join(program);
-    std::fs::write(&stand_in, format!("#!/bin/sh\necho \"$*\" >> '{}'\n", log.display())).unwrap();
+    std::fs::write(&stand_in, format!("#!/bin/sh\n{{ {how}; }} >> '{}'\n", log.display())).unwrap();
     std::fs::set_permissions(&stand_in, std::fs::Permissions::from_mode(0o755)).unwrap();
     log
+}
+
+fn called_with(arguments: &[&str]) -> String {
+    arguments.iter().map(|argument| format!("[{argument}]")).collect()
 }
 
 fn with_stand_ins_first(folder: &Path) -> String {
@@ -155,7 +166,7 @@ fn bundled_for_release(name: &str, signing_identity: Option<&str>) -> Bundled {
     std::fs::create_dir_all(release.join(HELPER_BUNDLE).join("left from the last build")).unwrap();
     std::fs::write(release.join(HELPER_PROGRAM), "the release helper").unwrap();
     std::fs::write(release.join(saw_channel::HELPER), "the release mcp helper").unwrap();
-    let codesign = stand_in(&folder, "codesign");
+    let codesign = stand_in_logging(&folder, "codesign", LOG_EACH_ARGUMENT_APART);
     let mut bundler = Command::new(package_folder().join(BUNDLER));
     bundler.arg(&release).env("PATH", with_stand_ins_first(&folder)).env_remove("APPLE_SIGNING_IDENTITY");
     if let Some(identity) = signing_identity {
@@ -181,26 +192,29 @@ fn helper_entitlements() -> PathBuf {
 #[test]
 fn with_no_signing_identity_the_helper_app_is_signed_ad_hoc_with_its_entitlements_and_nothing_else_is_signed() {
     let Bundled { bundle, codesign, .. } = bundled_for_release("ad-hoc", None);
-    assert_eq!(codesign, [format!("--force --sign - --entitlements {} {}", helper_entitlements().display(), bundle.display())]);
+    let (entitlements, bundle) = (helper_entitlements().display().to_string(), bundle.display().to_string());
+    assert_eq!(codesign, [called_with(&["--force", "--sign", "-", "--entitlements", &entitlements, &bundle])]);
 }
 
 #[test]
-fn with_a_signing_identity_both_helpers_are_signed_by_it_for_notarization_the_plugin_helper_with_its_entitlements() {
+fn with_a_signing_identity_both_helpers_are_signed_for_notarization() {
     let Bundled { release, bundle, codesign } = bundled_for_release("identity", Some(A_SIGNING_IDENTITY));
-    let for_notarization = format!("--force --sign {A_SIGNING_IDENTITY} --options runtime --timestamp");
+    let (entitlements, bundle, mcp_helper) =
+        (helper_entitlements().display().to_string(), bundle.display().to_string(), release.join(saw_channel::HELPER).display().to_string());
+    let for_notarization = ["--force", "--sign", A_SIGNING_IDENTITY, "--options", "runtime", "--timestamp"];
     assert_eq!(
         codesign,
         [
-            format!("{for_notarization} --entitlements {} {}", helper_entitlements().display(), bundle.display()),
-            format!("{for_notarization} {}", release.join(saw_channel::HELPER).display()),
+            called_with(&[&for_notarization[..], &["--entitlements", &entitlements, &bundle]].concat()),
+            called_with(&[&for_notarization[..], &[mcp_helper.as_str()]].concat()),
         ]
     );
 }
 
 #[test]
 fn the_plugin_helper_is_entitled_only_to_load_plugins_their_makers_signed() {
-    let entitlements = std::fs::read_to_string(helper_entitlements()).unwrap();
-    let keys: Vec<&str> = entitlements.split("<key>").skip(1).filter_map(|rest| rest.split_once("</key>")).map(|(key, _)| key).collect();
-    assert_eq!(keys, [LOADS_PLUGINS_OTHERS_SIGNED]);
-    assert!(entitlements.contains(&format!("<key>{LOADS_PLUGINS_OTHERS_SIGNED}</key>\n\t<true/>")));
+    let as_json = Command::new("plutil").args(["-convert", "json", "-o", "-"]).arg(helper_entitlements()).output().unwrap();
+    assert!(as_json.status.success());
+    let entitlements: Value = serde_json::from_slice(&as_json.stdout).unwrap();
+    assert_eq!(entitlements, json!({ LOADS_PLUGINS_OTHERS_SIGNED: true }));
 }

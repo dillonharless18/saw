@@ -1,4 +1,4 @@
-use saw_mcp::{CHANGE_CLIP, CHANGE_TRACK, INSTRUCTIONS, LAST_PROPOSAL, LIST_PROPOSALS, PROJECT_OVERVIEW, READ_BARS, SELECTION_AND_VIEW, SET_PROJECT, TRANSFORM_NOTES, tools};
+use saw_mcp::{CHANGE_CLIP, CHANGE_TRACK, INSTRUCTIONS, LAST_PROPOSAL, LIST_PROPOSALS, PLUGIN_CONTROLS, PROJECT_OVERVIEW, READ_BARS, SELECTION_AND_VIEW, SET_PROJECT, TRANSFORM_NOTES, tools};
 
 const MOST_CHARS_AN_APP_KEEPS: usize = 4_096;
 const NAMES_OF_MODELS_AND_COMPANIES: [&str; 8] = ["Claude", "Anthropic", "GPT", "OpenAI", "Gemini", "Google", "Cursor", "Llama"];
@@ -44,7 +44,7 @@ fn the_instructions_and_tool_descriptions_name_no_model_or_company() {
 fn the_reading_tools_only_read_and_only_the_track_and_clip_changes_can_delete() {
     for tool in tools() {
         let said = tool.annotations.unwrap();
-        let reads = [PROJECT_OVERVIEW, READ_BARS, LIST_PROPOSALS, LAST_PROPOSAL, SELECTION_AND_VIEW].contains(&tool.name.as_ref());
+        let reads = [PROJECT_OVERVIEW, READ_BARS, LIST_PROPOSALS, LAST_PROPOSAL, SELECTION_AND_VIEW, PLUGIN_CONTROLS].contains(&tool.name.as_ref());
         let can_delete = [CHANGE_TRACK, CHANGE_CLIP].contains(&tool.name.as_ref());
         assert_eq!(said.read_only_hint, Some(reads), "{}", tool.name);
         assert_eq!(said.destructive_hint, Some(can_delete), "{}", tool.name);

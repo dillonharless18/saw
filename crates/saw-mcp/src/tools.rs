@@ -5,7 +5,7 @@ use saw_core::tool_input::{Fields, ViewChangeAsked, fields_of, fields_read_for, 
 use saw_core::{AUDIO_WORD, CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, HARD_SIDE, MASTER_AT_REST, MAX_BARS, MAX_GLIDE_MS, MAX_TEMPO, MIN_TEMPO, MOST_REVERB, MOST_SENT, NOTE_NAMES, SCALES, SOUNDS, Session, ToolbarItem, sound_setting_ranges_in_words};
 use serde_json::{Map, Value, json};
 
-use crate::answers::{Asked, bars, overview, proposals, seen_by};
+use crate::answers::{Asked, bars, overview, plugin_controls, proposals, seen_by};
 use crate::editor::seen_in_words;
 use crate::proposing::said;
 use crate::{changing, proposing};
@@ -26,6 +26,14 @@ pub const MIX_TRACK: &str = "mix_track";
 pub const SELECTION_AND_VIEW: &str = "selection_and_view";
 pub const SET_VIEW: &str = "set_view";
 pub const SET_NOTES_BEHIND: &str = "set_notes_behind";
+pub const PLUGIN_CONTROLS: &str = "plugin_controls";
+
+const PLUGIN_CONTROLS_SAYS: &str = "The controls of one plugin on a track that SAW may set, as the plugin names them, each \
+with its range and unit, its named values or on or off, and where it is now, one per line: for example \"Cutoff: 20 to \
+20000 Hz, now 1200\". Controls that share a name are numbered (\"Frequency 2\"). Slots whose names say nothing of what \
+they do are counted, not listed. The overview says which plugins have controls and how many. place is 0 for the \
+track's instrument plugin and n for its effect n, in the order the overview gives them; words narrows the list to \
+controls named with any of them (\"filter, cutoff\"), or \"\" lists them all.";
 
 const OVERVIEW_SAYS: &str = "What is in the project open in SAW: its tempo, time signature, cycle, length and key, where \
 notes sound, each track in order with what it plays, its clips and how many notes start in each of its bars, and any \
@@ -213,6 +221,17 @@ fn bar_range() -> Arc<JsonObject> {
         "start_bar" => Some(whole_from_one("The first bar to read, from 1.")),
         "end_bar" => Some(whole_from_one("The last bar to read, included.")),
         _ => None,
+    })
+}
+
+fn plugin_place_fields() -> Arc<JsonObject> {
+    listed_fields(PLUGIN_CONTROLS, &["track", "place"], |field| {
+        Some(match field {
+            "track" => text("The plugin's track, named as the overview gives it."),
+            "place" => json!({ "type": "integer", "minimum": 0, "description": "0 for the track's instrument plugin, n for its effect n." }),
+            "words" => text("Words to narrow the list to controls named with any of them, or \"\" (or left out) for every control."),
+            _ => return None,
+        })
     })
 }
 
@@ -511,6 +530,7 @@ pub fn saw_tools() -> Vec<SawTool> {
         reads(Tool::new(PROJECT_OVERVIEW, OVERVIEW_SAYS, no_fields()), |session, asked| Ok(overview(session, asked.by))),
         reads(Tool::new(READ_BARS, READ_BARS_SAYS, bar_range()), |session, asked| bars(session.project(), session.audio_missing(), asked.fields)),
         reads(Tool::new(LIST_PROPOSALS, LIST_PROPOSALS_SAYS, no_fields()), |session, asked| Ok(proposals(session, asked.by, asked.at))),
+        reads(Tool::new(PLUGIN_CONTROLS, PLUGIN_CONTROLS_SAYS, plugin_place_fields()), |session, asked| plugin_controls(session, asked.fields)),
         changes(Tool::new(WRITE_NOTES, WRITE_NOTES_SAYS, write_fields()), proposing::write),
         changes(Tool::new(COPY_BARS, COPY_BARS_SAYS, copy_fields()), proposing::copy),
         SawTool { sees: when_the_selection_is_the_target, ..changes(Tool::new(TRANSFORM_NOTES, TRANSFORM_NOTES_SAYS, transform_fields()), proposing::transform) },

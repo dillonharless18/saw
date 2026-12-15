@@ -1060,6 +1060,7 @@ mod picks;
 mod proposer;
 mod pitches_named;
 mod plugin;
+mod plugin_controls;
 mod plugin_sound;
 mod key_snap;
 mod layout;
@@ -1120,6 +1121,7 @@ pub use sound_settings_asked::{
 };
 pub use picks::Picks;
 pub use plugin_sound::plugin_sound_name;
+pub use plugin_controls::{ControlsOf, ON_OR_OFF, PluginControl, PluginControls, PluginControlsRefused, PluginPlace, says_what_it_does};
 pub use plugin::{AudioUnitId, FourCharCode, PluginFormat, PluginFound, PluginId, PluginIdRefused, PluginNotPlayable, PluginRef, PluginRole, PluginsFound};
 pub use pitches_named::{BadName, NoPitchesThere, NotesStartingInError};
 pub use notation::{BadLine, NOTE_NAMES, NotesError, RegionError, quoted_name};

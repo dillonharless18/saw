@@ -159,6 +159,7 @@ async fn an_app_lists_the_tools_and_reads_the_overview_bars_and_proposals(versio
         "project_overview",
         "read_bars",
         "list_proposals",
+        "plugin_controls",
         "write_notes",
         "copy_bars",
         "transform_notes",

@@ -1,12 +1,12 @@
 use std::time::SystemTime;
 
-use saw_core::tool_input::{BarsAsked, Fields, read_region};
+use saw_core::tool_input::{BarsAsked, Fields, fields_read_for, read_region};
 use saw_core::{MissingAudio, Project, Proposer, Session};
 use serde_json::Value;
 
 use crate::editor::{NO_EDITOR, NO_EDITOR_TO_SHOW, Seen};
 use crate::proposing::no_longer_open_told;
-use crate::tools::{Answers, READ_BARS, SawTool, saw_tools, tools};
+use crate::tools::{Answers, PLUGIN_CONTROLS, READ_BARS, SawTool, saw_tools, tools};
 
 const AN_UNNAMED_APP: &str = "an unnamed app";
 pub const MOST_CHARS_A_RESULT: usize = 40_000;
@@ -52,7 +52,14 @@ fn no_such_tool(tool: &str) -> String {
 }
 
 pub fn overview(session: &Session, by: &Proposer) -> String {
-    session.project().overview_with(session.audio_missing()) + &session.open_proposal_told_to(by).unwrap_or_default()
+    session.project().overview_with(session.audio_missing()) + &session.plugin_controls_in_words() + &session.open_proposal_told_to(by).unwrap_or_default()
+}
+
+pub fn plugin_controls(session: &Session, fields: &Value) -> Result<String, String> {
+    let read = fields_read_for(PLUGIN_CONTROLS, fields);
+    let said = serde_json::to_string(fields).unwrap_or_default();
+    let asked = saw_core::tool_input::plugin_controls(Fields::of(&read), &said)?;
+    session.plugin_controls(&asked).map_err(|refused| format!("INVALID_INPUT: {refused}"))
 }
 
 pub fn proposals(session: &Session, by: &Proposer, at: SystemTime) -> String {

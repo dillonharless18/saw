@@ -52,6 +52,7 @@
   {"tool":"pick_variation","sent":{"track":"Synth","variation":" sparse "},"fields":{"track":"Synth","variation":" sparse "}},
   {"tool":"pick_variation","sent":{"track":"Synth","variation":" "},"fields":{"track":"Synth","variation":" "}},
   {"tool":"pick_variation","sent":{"track":3,"variation":"busy"},"fields":{"track":3,"variation":"busy"}},
+  {"tool":"plugin_controls","sent":{"track":"Keys","place":1,"words":""},"fields":{"track":"Keys","place":1,"words":null}},
   {"tool":"read_region","sent":{"start_bar":1,"end_bar":2},"fields":{"start_bar":1,"end_bar":2}},
   {"tool":"read_region","sent":{"start_bar":"1","end_bar":2},"fields":{"start_bar":"1","end_bar":2}},
   {"tool":"read_region","sent":{"start_bar":-1,"end_bar":2},"fields":{"start_bar":-1,"end_bar":2}},

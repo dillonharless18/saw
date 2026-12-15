@@ -86,7 +86,7 @@ fn a_tool_there_is_not_has_its_fields_read_as_given() {
     assert_eq!(fields_read_for("play", &fields), fields);
 }
 
-const TOOLS_THE_CORE_READS: [&str; 12] = [
+const TOOLS_THE_CORE_READS: [&str; 13] = [
     "read_region",
     "write_notes",
     "copy_bars",
@@ -99,6 +99,7 @@ const TOOLS_THE_CORE_READS: [&str; 12] = [
     "set_notes_behind",
     "set_aside_proposals",
     "pick_variation",
+    "plugin_controls",
 ];
 
 fn every_field_an_operation_could_take(tool: &str, operation: &str) -> Value {

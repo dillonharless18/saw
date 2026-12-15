@@ -78,6 +78,7 @@ mod outside_work;
 mod parse_memory;
 mod picks;
 mod pitches_named;
+mod plugin_controls;
 mod plugin_id;
 mod plugins_saved;
 mod proposal;

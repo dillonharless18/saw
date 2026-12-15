@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use saw_core::{Clip, Command, MissingAudio, Note, NotesWrite, PPQ, Project, Proposer, Session, TimeSignature};
+use saw_core::{Clip, Command, ControlsOf, MissingAudio, Note, NotesWrite, PPQ, PluginControl, PluginControls, PluginPlace, PluginRef, Project, Proposer, Session, TimeSignature};
 use serde_json::{Value, json};
 
 use super::{Asked, MOST_CHARS_A_RESULT, answer, asking_app, bars, last_that_fits, overview, proposals};
@@ -141,7 +141,7 @@ fn an_unknown_tool_is_refused_naming_the_tools() {
 
     assert_eq!(
         answer(&mut s, &asked),
-        Err("INVALID_INPUT: there is no tool \"play\". The tools are project_overview, read_bars, list_proposals, write_notes, copy_bars, transform_notes, finish_proposal, bring_back, last_proposal, set_project, change_track, change_clip, mix_track, selection_and_view, set_view, set_notes_behind.".to_string())
+        Err("INVALID_INPUT: there is no tool \"play\". The tools are project_overview, read_bars, list_proposals, plugin_controls, write_notes, copy_bars, transform_notes, finish_proposal, bring_back, last_proposal, set_project, change_track, change_clip, mix_track, selection_and_view, set_view, set_notes_behind.".to_string())
     );
 }
 
@@ -164,4 +164,46 @@ fn an_apps_name_is_shown_on_one_line_trimmed_and_at_most_sixty_characters() {
     assert_eq!(asking_app(Some("  Cursor\n".to_string())), "Cursor");
     assert_eq!(asking_app(Some("Claude\nDesktop".to_string())), "Claude Desktop");
     assert_eq!(asking_app(Some("x".repeat(200))), "x".repeat(60));
+}
+
+fn with_a_delay_read() -> Session {
+    let mut s = Session::new(project(2, 1));
+    let synth = s.project().tracks()[0].id;
+    let delay = PluginRef { id: "au:aufx:Dlay:ACME".to_string(), state: vec![1] };
+    s.edit(vec![Command::AddTrackEffect { track: synth, effect: delay }]).unwrap();
+    let time = PluginControl { id: 0, name: "Delay Time".to_string(), unit: "s".to_string(), least: 0.0, most: 2.0, value: 1.0, value_names: Vec::new() };
+    s.know_plugin_controls(PluginControls {
+        read: vec![ControlsOf { track: synth, place: PluginPlace::Effect(0), plugin: "au:aufx:Dlay:ACME".to_string(), name: "Fake Delay".to_string(), controls: vec![time] }],
+    });
+    s
+}
+
+fn asked_of<'a>(tool: &'a str, fields: &'a Value, by: &'a Proposer) -> Asked<'a> {
+    Asked { tool, fields, by, at: SystemTime::now(), seen: None, recording: false }
+}
+
+#[test]
+fn an_app_reads_a_plugins_controls_as_saws_assistant_does() {
+    let mut s = with_a_delay_read();
+    let fields = json!({ "track": "Synth", "place": 1, "words": "" });
+
+    let told = answer(&mut s, &asked_of("plugin_controls", &fields, &cursor())).unwrap();
+
+    assert_eq!(told, "\"Fake Delay\", effect 1 on \"Synth\", has 1 control:\nDelay Time: 0 to 2 s, now 1\n");
+}
+
+#[test]
+fn an_app_asking_for_a_place_with_no_plugin_is_refused_in_words() {
+    let mut s = with_a_delay_read();
+    let fields = json!({ "track": "Synth", "place": 0 });
+
+    let refused = answer(&mut s, &asked_of("plugin_controls", &fields, &cursor())).unwrap_err();
+
+    assert_eq!(refused, "INVALID_INPUT: \"Synth\" plays no instrument plugin, so it has no place 0.");
+}
+
+#[test]
+fn the_overview_counts_each_plugins_controls() {
+    let s = with_a_delay_read();
+    assert!(overview(&s, &cursor()).contains("\"Fake Delay\", effect 1 on \"Synth\": 1 control\n"));
 }

@@ -14,7 +14,7 @@ const NOT_OFFERED_TO_OUTSIDE_APPS: [(&str, &str); 10] = [
     ("copy_bars", "to_track"),
 ];
 
-const READ_BY_THE_CORE_AS: [(&str, &str); 10] = [
+const READ_BY_THE_CORE_AS: [(&str, &str); 11] = [
     ("read_bars", "read_region"),
     ("write_notes", "write_notes"),
     ("copy_bars", "copy_bars"),
@@ -25,6 +25,7 @@ const READ_BY_THE_CORE_AS: [(&str, &str); 10] = [
     ("mix_track", "mix_track"),
     ("set_view", "set_view"),
     ("set_notes_behind", "set_notes_behind"),
+    ("plugin_controls", "plugin_controls"),
 ];
 
 fn schema_of(tool: &str) -> Value {

@@ -55,6 +55,10 @@
     "operations": ["list", "bring_back"],
     "unused": {"proposal": 0}
   },
+  "plugin_controls": {
+    "fields": ["track", "place", "words"],
+    "unused": {"words": ""}
+  },
   "pick_variation": {
     "fields": ["track", "variation"],
     "unused": {"track": ""}

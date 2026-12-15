@@ -8,7 +8,8 @@ use crate::commands::{BarSpan, FILE_STAYS, clip_at_bars_words, clip_words, clip_
 use crate::bars_and_beats::{AT_THE_BAR_LINE, BarsAndBeats, BeatRefused, STRAIGHT_AFTER_BAR, ticks_into_the_bar};
 use crate::cut::Cut;
 use crate::words_put_on::{WordsError, WordsLeft};
-use crate::{AudioOnto, Clip, MissingAudio, PickedAudio, PluginNotPlayable, PluginRef, PluginsFound, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
+use crate::tool_input::PluginControlsAsked;
+use crate::{AudioOnto, Clip, MissingAudio, PickedAudio, PluginControls, PluginControlsRefused, PluginNotPlayable, PluginRef, PluginsFound, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
 use crate::record_input::RecordInput;
 use crate::grid::Grid;
 use crate::layout::{Layout, TrackHeads};
@@ -1596,6 +1597,7 @@ pub struct Session {
     drag: Option<Drag>,
     audio_missing: MissingAudio,
     mix_changes_undoable: bool,
+    plugin_controls: PluginControls,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1629,7 +1631,24 @@ impl Session {
             drag: None,
             audio_missing: MissingAudio::none(),
             mix_changes_undoable: false,
+            plugin_controls: PluginControls::default(),
         }
+    }
+
+    pub fn know_plugin_controls(&mut self, controls: PluginControls) {
+        self.plugin_controls = controls;
+    }
+
+    pub fn plugin_controls_known(&self) -> &PluginControls {
+        &self.plugin_controls
+    }
+
+    pub fn plugin_controls(&self, asked: &PluginControlsAsked) -> Result<String, PluginControlsRefused> {
+        self.plugin_controls.listed(&self.project, asked)
+    }
+
+    pub fn plugin_controls_in_words(&self) -> String {
+        self.plugin_controls.in_words(&self.project)
     }
 
     pub fn with_audio_missing(self, audio_missing: MissingAudio) -> Self {
@@ -1891,8 +1910,9 @@ impl Session {
     fn context_after(&self, selection_words: String, track_in_editor: Option<TrackId>) -> String {
         let tracks = self.project.tracks_in_words(track_in_editor, &self.audio_missing);
         let open = self.open_proposal_told_to(ASSISTANT).unwrap_or_default();
+        let controls = self.plugin_controls_in_words();
         let mix_undo = mix_undo_in_words(self.mix_changes_undoable);
-        format!("{selection_words}{tracks}{mix_undo}{open}")
+        format!("{selection_words}{tracks}{controls}{mix_undo}{open}")
     }
 
     pub fn open_proposal_told_to(&self, asking: &Proposer) -> Option<String> {

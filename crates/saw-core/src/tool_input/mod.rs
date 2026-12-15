@@ -1,6 +1,7 @@
 mod fields;
 mod notes;
 mod placeholders;
+mod plugin_controls;
 mod settings;
 mod table;
 mod view;
@@ -16,6 +17,7 @@ pub use table::{fields_of, operations_of};
 pub use settings::{ClipChangeAsked, KeyAsked, MixAsked, SettingsAsked, TrackChangeAsked, change_clip, change_track, mix_track, set_project};
 pub use while_recording::{WAIT_WHILE_RECORDING, refused_unless, refused_while};
 pub use view::{NotesBehindAsked, SelectAsked, SetAsideAsked, VariationPickAsked, ViewAsked, ViewChangeAsked, pick_variation, set_aside_proposals, set_notes_behind, set_view};
+pub use plugin_controls::{PluginControlsAsked, plugin_controls};
 
 fn as_value(asked: Result<impl Serialize, String>) -> Result<Value, String> {
     asked.map(|asked| serde_json::to_value(asked).expect("a request the core reads is plain data"))
@@ -37,6 +39,7 @@ pub fn tool_request(tool: &str, fields: &Value, said: &str) -> Result<Value, Str
         "set_notes_behind" => as_value(set_notes_behind(fields, said)),
         "set_aside_proposals" => as_value(set_aside_proposals(fields, said)),
         "pick_variation" => as_value(pick_variation(fields, said)),
+        "plugin_controls" => as_value(plugin_controls(fields, said)),
         _ => Err(format!("INVALID_INPUT: there is no tool \"{tool}\".")),
     }
 }

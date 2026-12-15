@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
-use saw_core::tool_input::{Fields, ViewChangeAsked, fields_of, fields_read_for, operations_of, set_notes_behind, set_view};
+use saw_core::tool_input::{Fields, PLUGIN_OPERATIONS, ViewChangeAsked, fields_of, fields_read_for, operations_of, set_notes_behind, set_view};
 use saw_core::{AUDIO_WORD, CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, HARD_SIDE, MASTER_AT_REST, MAX_BARS, MAX_GLIDE_MS, MAX_TEMPO, MIN_TEMPO, MOST_REVERB, MOST_SENT, NOTE_NAMES, SCALES, SOUNDS, Session, ToolbarItem, sound_setting_ranges_in_words};
 use serde_json::{Map, Value, json};
 
@@ -188,16 +188,9 @@ fn no_fields() -> Arc<JsonObject> {
 
 const READ_REGION: &str = "read_region";
 
-const OPERATIONS_NOT_OFFERED: [(&str, &str); 8] = [
-    (CHANGE_CLIP, "import"),
-    (CHANGE_TRACK, "set_plugin"),
-    (CHANGE_TRACK, "clear_plugin"),
-    (CHANGE_TRACK, "add_effect"),
-    (CHANGE_TRACK, "remove_effect"),
-    (CHANGE_TRACK, "move_effect"),
-    (CHANGE_TRACK, "effect_off"),
-    (CHANGE_TRACK, "effect_on"),
-];
+fn operations_not_offered() -> Vec<(&'static str, &'static str)> {
+    std::iter::once((CHANGE_CLIP, "import")).chain(PLUGIN_OPERATIONS.map(|operation| (CHANGE_TRACK, operation))).collect()
+}
 
 const FIELDS_NOT_OFFERED: [(&str, &str); 5] =
     [(WRITE_NOTES, "extend"), (COPY_BARS, "extend"), (COPY_BARS, "source"), (COPY_BARS, "to_track"), (CHANGE_TRACK, "plugin")];
@@ -207,7 +200,7 @@ fn offered(tool: &str, listed: &'static [String], not_offered: &[(&str, &str)]) 
 }
 
 fn operations(tool: &str) -> Value {
-    json!({ "type": "string", "enum": offered(tool, operations_of(tool), &OPERATIONS_NOT_OFFERED) })
+    json!({ "type": "string", "enum": offered(tool, operations_of(tool), &operations_not_offered()) })
 }
 
 fn listed_fields(tool: &str, required: &[&str], form: impl Fn(&str) -> Option<Value>) -> Arc<JsonObject> {

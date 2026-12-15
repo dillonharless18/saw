@@ -1,4 +1,4 @@
-use saw_core::tool_input::{Fields, TrackChangeAsked, change_clip, change_track, mix_track, set_project};
+use saw_core::tool_input::{Fields, PLUGIN_OPERATIONS, TrackChangeAsked, change_clip, change_track, mix_track, set_project};
 use saw_core::{OutsideAgent, PluginsFound, Session, SettingsChange, open_proposal_set_aside_in_words};
 use serde_json::Value;
 
@@ -72,13 +72,15 @@ pub fn settings(session: &mut Session, asked: &Asked) -> Answered {
     })
 }
 
-const PLUGINS_ARE_PICKED_IN_SAW: &str =
-    "INVALID_INPUT: change_track's set_plugin, clear_plugin, add_effect, remove_effect, move_effect, effect_off and effect_on are not offered to outside apps: the user picks a track's plugins in SAW.";
+fn plugins_are_picked_in_saw() -> String {
+    let (last, others) = PLUGIN_OPERATIONS.split_last().expect("there are plugin operations");
+    format!("INVALID_INPUT: change_track's {} and {last} are not offered to outside apps: the user picks a track's plugins in SAW.", others.join(", "))
+}
 
 pub fn track(session: &mut Session, asked: &Asked) -> Answered {
     let change = change_track(Fields::of(&placeholders_left_out(asked.fields)), &said(asked.fields))?;
     if change.is_about_plugins() {
-        return Err(PLUGINS_ARE_PICKED_IN_SAW.to_string());
+        return Err(plugins_are_picked_in_saw());
     }
     waits_unless(change.is_only_mix(), asked)?;
     changed(session, asked, |mut agent| {

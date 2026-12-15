@@ -67,7 +67,7 @@ import { NOTHING_YET, pendingAfter, type Pending } from "./liveReply";
 import { nothing, ProposalCard, type ProposalAnswers } from "./ProposalCard";
 import { SettingsCard } from "./SettingsCard";
 import { CurrentEntry, StillOpen } from "./CurrentEntry";
-import { forModel, hasQuotes, NOTHING_QUOTED, sentParts, shownText, withoutPart, withQuote, type MessagePart } from "./quotes";
+import { forModel, hasSomethingToSend, NOTHING_QUOTED, partsShown, sentParts, shownText, withoutPart, withQuote, type MessagePart } from "./quotes";
 import { QuotedAboveTheBox, ReplyButton } from "./QuoteParts";
 import { quoteInSelection, type Offered } from "./quoteSelection";
 import { useDictation } from "./useDictation";
@@ -206,6 +206,7 @@ export function ChatPanel({
     lyricsThisAnswer.current = [];
     setConfirmingClear(false);
     setQuoted(NOTHING_QUOTED);
+    setOffered(null);
     jumpToNewest();
   }
 
@@ -358,6 +359,17 @@ export function ChatPanel({
     setOffered(quoteInSelection(document.getSelection(), listRef.current));
   }
 
+  useEffect(function takeReplyAwayWhenTheSelectionGoes() {
+    const stillSelected = () => setOffered((now) => (now && quoteInSelection(document.getSelection(), listRef.current) ? now : null));
+    const gone = () => setOffered(null);
+    document.addEventListener("selectionchange", stillSelected);
+    window.addEventListener("resize", gone);
+    return () => {
+      document.removeEventListener("selectionchange", stillSelected);
+      window.removeEventListener("resize", gone);
+    };
+  }, []);
+
   function replyToOffered() {
     if (!offered) return;
     setQuoted(withQuote(quoted, draft, offered.quote));
@@ -395,7 +407,7 @@ export function ChatPanel({
     appliedThisAnswer.current = [];
     lyricsThisAnswer.current = [];
     selectedAsked.current = selected;
-    add("user", shownText(question), { parts: hasQuotes(question) ? question : undefined });
+    add("user", shownText(question), { parts: partsShown(question) });
     replySoFar.current = NOTHING_YET;
     setPending(NOTHING_YET);
     try {
@@ -518,7 +530,7 @@ export function ChatPanel({
         {newBelow && <NewMessageButton onClick={jumpToNewest} />}
       </div>
 
-      {key.status === "ready" && <ReplyButton offered={offered} onReply={replyToOffered} />}
+      {key.status === "ready" && !lyricsCards.listShown && <ReplyButton offered={offered} onReply={replyToOffered} />}
 
       {key.status === "entering" && (
         <KeyForm
@@ -546,7 +558,7 @@ export function ChatPanel({
           onKeyDown={(event) => {
             const action = draftKey(
               { key: event.key, shiftKey: event.shiftKey, repeat: event.repeat, composing: event.nativeEvent.isComposing },
-              { typed: draft.trim() !== "" || quoted.length > 0, proposalOpen: proposal !== null, answering, dictating: dictation.listening },
+              { typed: hasSomethingToSend(quoted, draft), proposalOpen: proposal !== null, answering, dictating: dictation.listening },
             );
             if (keepsEnterOutOfTheBox(action)) event.preventDefault();
             runDraftKey[action](event.currentTarget);

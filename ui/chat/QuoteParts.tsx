@@ -1,3 +1,4 @@
+import type { Speaker } from "./entries";
 import type { MessagePart } from "./quotes";
 import type { Offered } from "./quoteSelection";
 
@@ -5,6 +6,10 @@ const partKey = (part: MessagePart, place: number) => `${place}:${"quote" in par
 
 function Part({ part }: { part: MessagePart }) {
   return "quote" in part ? <blockquote className="chat-quote">{part.quote.text}</blockquote> : <p data-written>{part.written}</p>;
+}
+
+export function SaidText({ from, text }: { from: Speaker; text: string }) {
+  return from === "claude" ? <span data-quotable={text}>{text}</span> : text;
 }
 
 export function SentParts({ parts }: { parts: readonly MessagePart[] }) {
@@ -29,9 +34,8 @@ export function QuotedAboveTheBox({ parts, onRemove }: { parts: readonly Message
 
 export function ReplyButton({ offered, onReply }: { offered: Offered | null; onReply(): void }) {
   if (!offered) return null;
-  const place = offered.at ? { position: "fixed" as const, top: offered.at.top, left: offered.at.left } : undefined;
   return (
-    <button type="button" className="chat-reply-to" style={place} onMouseDown={(event) => event.preventDefault()} onClick={onReply}>
+    <button type="button" className="chat-reply-to" style={{ position: "fixed", top: offered.at.top, left: offered.at.left }} onMouseDown={(event) => event.preventDefault()} onClick={onReply}>
       Reply
     </button>
   );

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -6,10 +6,20 @@ import App from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
-import { createScriptedProvider, says } from "../testing/scriptedProvider";
+import type { ToolCall } from "../model/provider";
+import { asks, createScriptedProvider, says } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
+beforeEach(() => {
+  Range.prototype.getBoundingClientRect = () => new DOMRect();
+});
 afterEach(cleanup);
+
+const writeCall: ToolCall = {
+  id: "w1",
+  name: "write_notes",
+  input: { track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 D3 1/8 v100", summary: "A test change." },
+};
 
 const ANSWER = "Two notes, a fifth apart. The chord is open, so a third would colour it.";
 
@@ -44,6 +54,57 @@ describe("replying to part of Claude's message", () => {
 
     select("a fifth apart", ANSWER);
     expect(replyButton()).not.toBeNull();
+  });
+
+  it("takes Reply away once the selection is gone", async () => {
+    await afterOneAnswer();
+
+    select("a fifth apart", ANSWER);
+    act(() => {
+      document.getSelection()!.removeAllRanges();
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+
+    expect(replyButton()).toBeNull();
+  });
+
+  it("quotes only Claude's words, not the steps or cards below them", async () => {
+    const provider = createScriptedProvider(asks(writeCall), says(ANSWER));
+    await renderLoaded(<App bridge={createFakeBridge(project)} createProvider={() => provider} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByLabelText("Ask Claude"));
+    await user.keyboard("make this busier{Enter}");
+    await screen.findByText(ANSWER);
+
+    select("1 step", screen.getByText(/1 step/).textContent!);
+    expect(replyButton()).toBeNull();
+  });
+
+  it("sends on Enter with only a quote above the box while a proposal is open, accepting nothing", async () => {
+    const provider = createScriptedProvider(asks(writeCall), says(ANSWER), says("Here is why."));
+    const bridge = createFakeBridge(project);
+    await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByLabelText("Ask Claude"));
+    await user.keyboard("make this busier{Enter}");
+    await screen.findByText(ANSWER);
+
+    select("a fifth apart", ANSWER);
+    await user.click(replyButton()!);
+    await user.click(box());
+    await user.keyboard("{Enter}");
+
+    await screen.findByText("Here is why.");
+    expect(bridge.acceptCalls).toEqual([]);
+  });
+
+  it("takes Reply away when the chat scrolls", async () => {
+    await afterOneAnswer();
+
+    select("a fifth apart", ANSWER);
+    fireEvent.scroll(document.querySelector(".chat-messages")!);
+
+    expect(replyButton()).toBeNull();
   });
 
   it("puts the selected text above the box as a quote, and × takes it away", async () => {

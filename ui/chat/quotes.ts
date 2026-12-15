@@ -20,7 +20,7 @@ export const withoutPart = (parts: readonly MessagePart[], place: number): Messa
 
 export const sentParts = (parts: readonly MessagePart[], box: string): MessagePart[] => [...parts, ...writtenPart(box)];
 
-export const hasQuotes = (parts: readonly MessagePart[]) => parts.some((part) => "quote" in part);
+const hasQuotes = (parts: readonly MessagePart[]) => parts.some((part) => "quote" in part);
 
 export function openingOf(reply: string): string {
   const words = reply.trim().split(/\s+/);
@@ -28,7 +28,7 @@ export function openingOf(reply: string): string {
   return words.length > OPENING_WORDS ? `${opening}…` : opening;
 }
 
-const quoteForModel = ({ text, reply }: Quote) => `<quote from="your earlier reply that begins: ${openingOf(reply).replaceAll('"', "'")}">${text}</quote>`;
+const quoteForModel = ({ text, reply }: Quote) => `<quote from="your earlier reply that begins: ${openingOf(reply).replaceAll('"', "'")}">${text.replaceAll("</quote>", "<\\/quote>")}</quote>`;
 
 const quotedLines = (text: string) =>
   text
@@ -42,4 +42,6 @@ export const forModel = (parts: readonly MessagePart[]) => parts.map((part) => p
 
 export const shownText = (parts: readonly MessagePart[]) => parts.map((part) => partText(part, (quote) => quotedLines(quote.text))).join("\n\n");
 
-export const quotableText = (from: string, text: string): string | undefined => (from === "claude" ? text : undefined);
+export const hasSomethingToSend = (parts: readonly MessagePart[], box: string) => sentParts(parts, box).length > 0;
+
+export const partsShown = (parts: readonly MessagePart[]): readonly MessagePart[] | undefined => (hasQuotes(parts) ? parts : undefined);

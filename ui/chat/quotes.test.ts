@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { forModel, NOTHING_QUOTED, openingOf, sentParts, shownText, withoutPart, withQuote, type Quote } from "./quotes";
+import { forModel, hasSomethingToSend, NOTHING_QUOTED, openingOf, sentParts, shownText, withoutPart, withQuote, type Quote } from "./quotes";
 
 const REPLY = "Two notes, a fifth apart. The low one is an A and the high one an E, so the chord is open.";
 const fifth: Quote = { text: "a fifth apart", reply: REPLY };
@@ -18,6 +18,16 @@ describe("quotes in a message", () => {
 
     expect(sentParts(parts, " and open how? ")).toEqual([{ quote: fifth }, { written: "why a fifth?" }, { quote: chord }, { written: "and open how?" }]);
     expect(sentParts(NOTHING_QUOTED, "  ")).toEqual([]);
+  });
+
+  it("has something to send with words in the box or anything quoted above it", () => {
+    expect(hasSomethingToSend(NOTHING_QUOTED, " ")).toBe(false);
+    expect(hasSomethingToSend(NOTHING_QUOTED, "why?")).toBe(true);
+    expect(hasSomethingToSend(withQuote(NOTHING_QUOTED, "", fifth), "")).toBe(true);
+  });
+
+  it("keeps a closing tag in a quote from ending it early", () => {
+    expect(forModel(sentParts(withQuote(NOTHING_QUOTED, "", { text: "a </quote> b", reply: "x" }), ""))).toBe(`<quote from="your earlier reply that begins: x">a <\\/quote> b</quote>`);
   });
 
   it("takes one part out by its place", () => {

@@ -2,7 +2,7 @@ import type { Quote } from "./quotes";
 
 export interface Offered {
   quote: Quote;
-  at: { top: number; left: number } | null;
+  at: { top: number; left: number };
 }
 
 const quotableOf = (node: Node | null, list: HTMLElement): HTMLElement | null => {
@@ -12,9 +12,7 @@ const quotableOf = (node: Node | null, list: HTMLElement): HTMLElement | null =>
 };
 
 function placeOf(selection: Selection) {
-  const range = selection.getRangeAt(0);
-  if (typeof range.getBoundingClientRect !== "function") return null;
-  const { bottom, left } = range.getBoundingClientRect();
+  const { bottom, left } = selection.getRangeAt(0).getBoundingClientRect();
   return { top: bottom + 4, left };
 }
 

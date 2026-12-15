@@ -778,7 +778,7 @@ mod chat {
     use std::time::{Duration, SystemTime};
 
     use common::QUARTER;
-    use saw_core::storage::{ChatEntry, ChatPicture, Lyrics, PastChecklist, PastChecklistStep, StepState, LyricsCard, LyricsSection, LyricsVersion, PastKindOfChange, PastProposal, PastSettingsChange, PastTrackChange, Speaker};
+    use saw_core::storage::{ChatEntry, ChatPicture, ChecklistStepState, Lyrics, LyricsCard, LyricsSection, LyricsVersion, PastChecklist, PastChecklistStep, PastKindOfChange, PastProposal, PastSettingsChange, PastTrackChange, Speaker};
     use saw_core::{SetAside, Transform, TransformTarget};
 
     fn kind(kind: &str, notes: u32) -> PastKindOfChange {
@@ -922,14 +922,14 @@ mod chat {
         assert!(!fs::read_to_string(folder.join("chat.json")).unwrap().contains("pictures"));
     }
 
-    fn step(step: &str, state: StepState) -> PastChecklistStep {
+    fn step(step: &str, state: ChecklistStepState) -> PastChecklistStep {
         PastChecklistStep { step: step.to_string(), state }
     }
 
     fn a_reply_with_its_checklist() -> ChatEntry {
         let checklist = PastChecklist {
             title: "Building the verse".to_string(),
-            steps: vec![step("Drums", StepState::Done), step("Bass", StepState::NotStarted), step("Chords", StepState::NotStarted)],
+            steps: vec![step("Drums", ChecklistStepState::Done), step("Bass", ChecklistStepState::NotStarted), step("Chords", ChecklistStepState::NotStarted)],
         };
         ChatEntry { checklist: Some(checklist), ..says(Speaker::Claude, "Drums are in; I stopped before the bass.") }
     }
@@ -1119,7 +1119,7 @@ mod chat {
         let folder = song_folder("chat-too-long-a-checklist");
         let the_entry_and_its_checklist = 2;
         let steps_of = |count: usize| {
-            let checklist = PastChecklist { title: "Long".to_string(), steps: vec![step("", StepState::NotStarted); count] };
+            let checklist = PastChecklist { title: "Long".to_string(), steps: vec![step("", ChecklistStepState::NotStarted); count] };
             vec![ChatEntry { checklist: Some(checklist), ..says(Speaker::Claude, "") }]
         };
         written_by_hand(&folder, &steps_of(storage::MAX_CHAT_ITEMS - the_entry_and_its_checklist));

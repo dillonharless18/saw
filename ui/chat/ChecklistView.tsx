@@ -1,12 +1,12 @@
-import type { Checklist, StepState } from "../model/checklist";
+import type { Checklist, ChecklistStepState } from "../model/checklist";
 
-const STATE_WORDS: Record<StepState, string> = {
+const STATE_WORDS: Record<ChecklistStepState, string> = {
   not_started: "Not started",
   working: "Working on now",
   done: "Done",
 };
 
-const MARKS: Record<StepState, string> = {
+const MARKS: Record<ChecklistStepState, string> = {
   not_started: "○",
   working: "◐",
   done: "✓",

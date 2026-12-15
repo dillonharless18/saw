@@ -92,6 +92,35 @@ describe("the checklist Claude keeps for a request with several steps", () => {
     expect(screen.queryByText(/checklist/i)).toBeNull();
   });
 
+  it("is re-planned in place after a message sent mid-reply, and stays one checklist on Claude's reply below that message", async () => {
+    let release = () => {};
+    const held = new Promise<void>((go) => (release = go));
+    const afterTheHold: Script = async function* () {
+      await held;
+      yield* asks(checklist("done", "working", "not_started"));
+    };
+    const replanned: ToolCall = {
+      id: "replanned",
+      name: "update_checklist",
+      input: { title: "Building the verse", steps: [{ step: "Drums", state: "done" }, { step: "Bass", state: "done" }, { step: "Pad, not chords", state: "done" }] },
+    };
+    const { provider, user } = await renderApp([asks(checklist("working", "not_started", "not_started")), afterTheHold, asks(replanned), says("A pad instead of chords.")]);
+    await ask(user, "build the verse");
+    await thePlan();
+
+    await user.keyboard("use a pad, not chords{Enter}");
+    release();
+    await screen.findByText("A pad instead of chords.");
+    await claudeHasAnswered();
+
+    expect(JSON.stringify(provider.requests[2].messages)).toContain("use a pad, not chords");
+    expect(plans()).toHaveLength(1);
+    expect(stepsShown(plans()[0])).toEqual(["Done: Drums", "Done: Bass", "Done: Pad, not chords"]);
+    const sentMidReply = screen.getByText("use a pad, not chords").closest("[data-entry]") as HTMLElement;
+    expect(sentMidReply.compareDocumentPosition(plans()[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(plans()[0].closest(".from-claude")).not.toBeNull();
+  });
+
   it("shows the step Claude was working on as not started when the reply is stopped", async () => {
     const { user } = await renderApp([asks(checklist("done", "working", "not_started")), stalls("Writing the bass…")]);
     await ask(user, "build the verse");
@@ -102,6 +131,7 @@ describe("the checklist Claude keeps for a request with several steps", () => {
 
     expect(plans()).toHaveLength(1);
     expect(stepsShown(plans()[0])).toEqual(["Done: Drums", "Not started: Bass", "Not started: Chords"]);
+    expect(plans()[0].closest(".from-claude")?.textContent).toContain("Writing the bass…");
   });
 
   it("shows the step Claude was working on as not started when the reply fails", async () => {

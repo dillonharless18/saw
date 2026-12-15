@@ -78,7 +78,7 @@ export function claimCards(
       questions: unlessEmpty(questions),
       lookedAt: unlessEmpty(lookedAt),
       remembered: unlessEmpty(remembered),
-      checklist: checklist === null ? undefined : asLeftWhenTheReplyEnded(checklist),
+      checklist: leftWhenTheReplyEnded(checklist),
     },
     left: NOTHING_UNCLAIMED,
   };
@@ -292,6 +292,9 @@ const carriesNothing = ({ proposal, settings, steps }: OutsideCards) => !proposa
 
 const joinsTheLast = (last: Entry | undefined, cards: OutsideCards): last is Entry =>
   last !== undefined && last.app === cards.app && !(last.proposal && cards.proposal);
+
+const leftWhenTheReplyEnded = (checklist: Checklist | null): Checklist | undefined =>
+  checklist === null ? undefined : asLeftWhenTheReplyEnded(checklist);
 
 const unlessEmpty = <T,>(all: readonly T[]): T[] | undefined => (all.length === 0 ? undefined : [...all]);
 

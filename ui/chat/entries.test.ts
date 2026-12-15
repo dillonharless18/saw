@@ -30,7 +30,7 @@ const open = { id: 7, notApplied: null } as ProposalView;
 describe("which cards a message carries", () => {
   it("leaves the cards for Claude's reply when the user speaks", () => {
     const unclaimed = { written: { id: 7 }, applied: [longer], lyrics: [], questions: [], lookedAt: [], remembered: [], checklist: null };
-    expect(claimCards("user", unclaimed, new Set())).toEqual({ cards: { proposal: undefined, settings: undefined }, left: unclaimed });
+    expect(claimCards("user", unclaimed, new Set())).toStrictEqual({ cards: {}, left: unclaimed });
   });
 
   it("gives the first message after Claude wrote notes or changed settings the cards for them", () => {

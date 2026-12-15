@@ -2020,12 +2020,12 @@ pub struct PastChecklist {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PastChecklistStep {
     pub step: String,
-    pub state: StepState,
+    pub state: ChecklistStepState,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum StepState {
+pub enum ChecklistStepState {
     NotStarted,
     Working,
     Done,

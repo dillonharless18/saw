@@ -2,11 +2,11 @@ import type { Checked } from "./toolRequests";
 
 export const STEP_STATES = ["not_started", "working", "done"] as const;
 
-export type StepState = (typeof STEP_STATES)[number];
+export type ChecklistStepState = (typeof STEP_STATES)[number];
 
 export interface ChecklistStep {
   step: string;
-  state: StepState;
+  state: ChecklistStepState;
 }
 
 export interface Checklist {
@@ -22,16 +22,18 @@ const fieldsOf = (input: unknown) => (input ?? {}) as Record<string, unknown>;
 
 const isWords = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
-const isStepState = (value: unknown): value is StepState => STEP_STATES.some((state) => state === value);
+const isChecklistStepState = (value: unknown): value is ChecklistStepState => STEP_STATES.some((state) => state === value);
 
 function stepAsked(value: unknown): Checked<ChecklistStep> {
   const { step, state } = fieldsOf(value);
   if (!isWords(step)) return refused("each step needs its words.");
-  if (!isStepState(state)) return refused(`a step's state is ${STEP_STATES.slice(0, -1).join(", ")} or ${STEP_STATES.at(-1)}.`);
+  if (!isChecklistStepState(state)) return refused(`a step's state is ${STEP_STATES.slice(0, -1).join(", ")} or ${STEP_STATES.at(-1)}.`);
   return { request: { step: step.trim(), state } };
 }
 
 const isAStep = (checked: Checked<ChecklistStep>): checked is { request: ChecklistStep } => "request" in checked;
+
+const isARefusal = (checked: Checked<ChecklistStep>): checked is { refusal: string } => "refusal" in checked;
 
 const workingAtOnce = (steps: readonly ChecklistStep[]) => steps.filter((step) => step.state === "working").length;
 
@@ -42,8 +44,8 @@ export function checklistAsked(input: unknown): Checked<Checklist> {
     return refused(`the checklist has 1 to ${MOST_CHECKLIST_STEPS} steps.`);
   }
   const checked = steps.map(stepAsked);
-  const refusal = checked.find((one) => "refusal" in one);
-  if (refusal && "refusal" in refusal) return refused(refusal.refusal);
+  const refusal = checked.find(isARefusal);
+  if (refusal) return refusal;
   const asked = checked.filter(isAStep).map((one) => one.request);
   if (workingAtOnce(asked) > 1) return refused("keep one step working at a time.");
   return { request: { title: title.trim(), steps: asked } };

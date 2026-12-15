@@ -2020,7 +2020,7 @@ button.track-plugin-name {
 }
 
 .bus-row .slider-label {
-  width: var(--mix-label-width);
+  width: 28px;
 }
 
 .labelled-slider {

@@ -23,7 +23,7 @@ const KEYS_WATCHED_EVERY: Duration = Duration::from_millis(10);
 const LONG_ENOUGH_FOR_A_PLUGIN_RENDERING_OFFLINE: Duration = Duration::from_secs(2);
 
 pub(crate) fn live_helper_start(sample_rate: u32) -> HelperStart {
-    HelperStart { program: the_plugin_helper_at_launch(), sample_rate, deadline: Deadline::HalfTheCallback, starts_within: PLUGINS_START_WITHIN }
+    HelperStart { program: the_plugin_helper_at_launch(), sample_rate, deadline: Deadline::SharedInEachCallback, starts_within: PLUGINS_START_WITHIN }
 }
 
 pub(crate) fn offline_helper_start(sample_rate: u32) -> HelperStart {
@@ -290,7 +290,7 @@ mod tests {
     const RATE: u32 = 48_000;
 
     fn with_no_helper_to_start(state: &AppState) {
-        let start = HelperStart { program: PathBuf::from("/no/such/saw-plugin-helper"), sample_rate: RATE, deadline: Deadline::HalfTheCallback, starts_within: PLUGINS_START_WITHIN };
+        let start = HelperStart { program: PathBuf::from("/no/such/saw-plugin-helper"), sample_rate: RATE, deadline: Deadline::SharedInEachCallback, starts_within: PLUGINS_START_WITHIN };
         *state.plugins.lock().unwrap() = PluginHelpers::new(start);
     }
 
@@ -385,7 +385,7 @@ mod tests {
     fn helpers_starting(state: &AppState, stand_in: &StandIn) {
         let starts_within = crate::plugin_helpers::StartsWithin { a_plugin: A_PLUGIN_STARTS_WITHIN, all_at_once: A_PLUGIN_STARTS_WITHIN };
         let program = stand_in.folder.join("stand-in-helper");
-        *state.plugins.lock().unwrap() = PluginHelpers::new(HelperStart { program, sample_rate: RATE, deadline: Deadline::HalfTheCallback, starts_within });
+        *state.plugins.lock().unwrap() = PluginHelpers::new(HelperStart { program, sample_rate: RATE, deadline: Deadline::SharedInEachCallback, starts_within });
     }
 
     fn hanging(stand_in: &StandIn) {

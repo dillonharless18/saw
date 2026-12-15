@@ -173,8 +173,12 @@ _Avoid_: category, effect type
 Made before the playhead reaches it, by a latency, so that what comes out late lines up with the rest. A plugin instrument is sent its notes early by its latency (ADR 42), and a track whose effects report a latency has its own sound made ahead by it (ADR 49). Live keys cannot be worked ahead.
 _Avoid_: Delay compensation, PDC (those delay everything else to match)
 
+**Callback**:
+One call from the audio device for the next frames to play, made of one or more runs. The plugin helpers waited on in a callback share three quarters of its time (ADR 67).
+_Avoid_: Block (except in the code that names a helper's run), buffer
+
 **Run**:
-A stretch of up to 512 frames that the engine works at once, so a track's effects (and a plugin's helper) are asked once a run, not once a frame (ADR 46).
+A stretch of up to 512 frames that the engine works at once, so a track's effects (and a plugin's helper) are asked once a run, not once a frame (ADR 46). A callback is made of one or more runs.
 _Avoid_: Block (except in the code that names a helper's run), buffer, pass (a pass is one time through while recording)
 
 **Plugin**:

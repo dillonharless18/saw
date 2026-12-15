@@ -475,7 +475,7 @@ fn first_runs_told(playing: bool) -> Vec<Told> {
     told.iter().copied().take(4).collect()
 }
 
-fn processed_once_told(told: Told) -> Told {
+fn as_processed(told: Told) -> Told {
     match told {
         Told::WillProcess(which, frames) | Told::Processed(which, frames) => Told::Processed(which, frames),
     }
@@ -486,6 +486,6 @@ fn every_instrument_is_told_its_run_before_any_is_asked_to_process_it() {
     for playing in [true, false] {
         let told = first_runs_told(playing);
         assert!(matches!(told[..2], [Told::WillProcess(0, _), Told::WillProcess(1, _)]), "playing {playing}: {told:?}");
-        assert_eq!(told[2..], told[..2].iter().copied().map(processed_once_told).collect::<Vec<_>>()[..], "playing {playing}: each processes the run it was told of");
+        assert_eq!(told[2..], told[..2].iter().copied().map(as_processed).collect::<Vec<_>>()[..], "playing {playing}: each processes the run it was told of");
     }
 }

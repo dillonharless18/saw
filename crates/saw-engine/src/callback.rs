@@ -21,11 +21,17 @@ pub fn this_callback_so_far() -> Option<CallbackSoFar> {
     THIS_CALLBACK.get().map(|begun| CallbackSoFar { frames: begun.frames, elapsed: begun.at.elapsed() })
 }
 
+struct PutBackOnLeaving(Option<Begun>);
+
+impl Drop for PutBackOnLeaving {
+    fn drop(&mut self) {
+        THIS_CALLBACK.set(self.0);
+    }
+}
+
 pub(crate) fn during_a_callback<T>(frames: usize, work: impl FnOnce() -> T) -> T {
-    let outside = THIS_CALLBACK.replace(Some(Begun { at: Instant::now(), frames }));
-    let done = work();
-    THIS_CALLBACK.set(outside);
-    done
+    let _outside = PutBackOnLeaving(THIS_CALLBACK.replace(Some(Begun { at: Instant::now(), frames })));
+    work()
 }
 
 #[cfg(test)]

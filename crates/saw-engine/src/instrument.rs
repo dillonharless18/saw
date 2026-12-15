@@ -26,6 +26,7 @@ impl From<Control> for NoteEvent {
 
 pub trait Instrument: Send {
     fn hear(&mut self, event: NoteEvent);
+    fn will_process(&mut self, _frames: usize) {}
     fn process(&mut self, out: &mut [Stereo]);
     fn reset(&mut self);
     fn latency_frames(&self) -> u32;
@@ -131,6 +132,7 @@ pub struct PlayedThrough {
     rendered: [Stereo; MOST_FRAMES_A_BLOCK],
     run: usize,
     next: usize,
+    unrendered: bool,
 }
 
 impl PlayedThrough {
@@ -148,6 +150,7 @@ impl PlayedThrough {
             rendered: [Stereo::SILENCE; MOST_FRAMES_A_BLOCK],
             run: 0,
             next: 0,
+            unrendered: false,
         }
     }
 
@@ -271,13 +274,20 @@ impl PlayedThrough {
         let next_start = notes.get(self.next_note).map(|note| note.start_frame);
         let changes = next_start.into_iter().chain(self.ends_held()).map(|frame| frame.saturating_sub(self.lead())).chain(cycle.next_change_after(position));
         let frames = frames_of_the_next_run(position, frames_left, changes);
-        self.render_a_run(frames);
+        self.begin_a_run(frames);
     }
 
-    pub fn render_a_run(&mut self, frames: usize) {
+    pub fn begin_a_run(&mut self, frames: usize) {
         self.run = frames.min(MOST_FRAMES_A_BLOCK);
         self.next = 0;
-        self.instrument.process(&mut self.rendered[..self.run]);
+        self.unrendered = true;
+        self.instrument.will_process(self.run);
+    }
+
+    pub fn render_the_run_begun(&mut self) {
+        if std::mem::take(&mut self.unrendered) {
+            self.instrument.process(&mut self.rendered[..self.run]);
+        }
     }
 
     pub fn next_sample(&mut self) -> (Route, Stereo) {

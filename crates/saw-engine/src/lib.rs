@@ -11,6 +11,7 @@ mod audio_clips;
 mod beatbox;
 mod buses;
 mod by_tick;
+mod callback;
 mod capture;
 mod clip_heard;
 mod count_in;
@@ -91,6 +92,7 @@ mod the_strips_meet_on_the_master_bus;
 pub use audio_clips::{AudioWindow, audio_files, audio_missing, audio_regions, audio_window, grouped_by_file};
 pub use beatbox::{Hit, HitSound, hits};
 pub use buses::{Bus, BusId};
+pub use callback::{CallbackSoFar, this_callback_so_far};
 pub use clip_heard::clip_at_rate;
 pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
 pub use effect::{Effect, HeardLater, ScaledAndRaised};
@@ -1119,7 +1121,11 @@ impl AudioProcessor {
         self.each_frame_of_a_call(out.iter_mut(), |frame, heard| *frame = heard);
     }
 
-    fn each_frame_of_a_call<F>(&mut self, mut frames: impl ExactSizeIterator<Item = F>, mut write: impl FnMut(F, Stereo)) {
+    fn each_frame_of_a_call<F>(&mut self, frames: impl ExactSizeIterator<Item = F>, write: impl FnMut(F, Stereo)) {
+        callback::during_a_callback(frames.len(), || self.each_run_of_a_call(frames, write));
+    }
+
+    fn each_run_of_a_call<F>(&mut self, mut frames: impl ExactSizeIterator<Item = F>, mut write: impl FnMut(F, Stereo)) {
         let mut frames_left = frames.len();
         while frames_left > 0 {
             let run = frames_left.min(MOST_FRAMES_A_RUN);
@@ -1886,9 +1892,10 @@ impl AudioProcessor {
         for through in instruments.iter_mut().filter(|through| through.needs_a_run()) {
             match playing_at {
                 Some((sequence, position)) => through.play_a_run_of(&sequence.notes, position, sequence.cycle, frames_left),
-                None => through.render_a_run(frames_left),
+                None => through.begin_a_run(frames_left),
             }
         }
+        instruments.iter_mut().for_each(PlayedThrough::render_the_run_begun);
         instruments.iter_mut().map(PlayedThrough::next_sample)
     }
 

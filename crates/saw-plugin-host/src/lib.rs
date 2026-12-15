@@ -25,7 +25,7 @@ pub mod which_sound;
 mod steps;
 mod wire;
 
-pub use deadline::Deadline;
+pub use deadline::{Deadline, InACallback};
 pub use found::{Found, PluginKind};
 pub use keys::{KeyDown, Pressed, SPACE_KEY_CODE, sent_to_saw};
 pub use host::{Edited, Format, Host, Load, Pump, Renderer, Reply, Request, no_pump};

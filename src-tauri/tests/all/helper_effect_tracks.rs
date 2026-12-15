@@ -268,7 +268,7 @@ fn in_an_offline_render_apples_lowpass_loses_a_high_note() {
 fn an_offline_render_with_an_effect_that_cannot_start_fails_and_names_it() {
     let (plain, track) = a_tune();
     let effected = opened_with_effects("offline-missing", &plain, track, &[plugin(NOT_INSTALLED)]);
-    let start = HelperStart { program: the_fake_helper().to_path_buf(), sample_rate: RENDER_SAMPLE_RATE, deadline: Deadline::HalfTheRun, starts_within: PLUGINS_START_WITHIN };
+    let start = HelperStart { program: the_fake_helper().to_path_buf(), sample_rate: RENDER_SAMPLE_RATE, deadline: Deadline::HalfTheCallback, starts_within: PLUGINS_START_WITHIN };
     let Err(error) = playing_through(&effected, &[track], &start) else { panic!("the export starts with an effect missing") };
     assert!(error.to_string().contains(NOT_INSTALLED), "{error}");
 }

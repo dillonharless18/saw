@@ -77,9 +77,9 @@ decision 32; not checked again here).
   a run under 96 frames still gets a millisecond, and several plugin
   tracks each late at once add their waits together, which can make the
   whole callback late. A stuck helper costs only one wait, so this needs
-  two or more stuck at once. A budget for each callback, shared by every
-  plugin track, or asking every helper before collecting any answer, is
-  left for ticket 13e, which plays tracks through helpers in earnest.
+  two or more stuck at once. ADR 67 settles it: the helpers share half
+  of each callback, and plugin instruments are all asked before any is
+  waited for.
 - Each plugin track costs the audio thread its plugin's render time
   spent waiting, as it would in-process, plus the trip across.
 - The helper's control and render threads share its host behind a

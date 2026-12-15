@@ -38,7 +38,7 @@ fn played_back_with_the_deadline_used_live_the_helper_keeps_time_as_this_process
 
     let mut through_the_helper = Vec::new();
     for _ in 0..TRIES_ON_A_BUSY_MACHINE {
-        let (_helper, instrument) = in_a_helper_with(FAKE_TONE, Deadline::HalfTheRun);
+        let (_helper, instrument) = in_a_helper_with(FAKE_TONE, Deadline::HalfTheCallback);
         through_the_helper = played_back(&project, vec![(track, Box::new(instrument))], TWO_BEATS_AND_A_BIT);
         if through_the_helper == in_this_process {
             break;
@@ -99,7 +99,7 @@ fn the_helper_answers_for_the_plugin_its_latency_tail_and_state() {
 
 #[test]
 fn a_plugin_the_helper_cannot_load_is_refused_in_words() {
-    let refused = started_in_a_helper(the_fake_helper(), "fake:choir", SAMPLE_RATE, Deadline::HalfTheRun).err().expect("refused");
+    let refused = started_in_a_helper(the_fake_helper(), "fake:choir", SAMPLE_RATE, Deadline::HalfTheCallback).err().expect("refused");
     assert!(refused.to_string().contains("\"choir\""), "{refused}");
 }
 

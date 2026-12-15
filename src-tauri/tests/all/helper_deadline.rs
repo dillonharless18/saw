@@ -65,7 +65,7 @@ fn the_other_tracks_play_on_while_a_plugin_is_late() {
     let clip = project.add_clip(Clip::midi(TWO_BARS, vec![Note::new(C5, 0, BEAT, LOUD)]));
     let built_in = project.add_track_playing("Built in", Sound::Synth);
     project.place_clip(built_in, clip, 0);
-    let (_helper, instrument) = in_a_helper_with(A_LATE_PLUGIN, Deadline::HalfTheRun);
+    let (_helper, instrument) = in_a_helper_with(A_LATE_PLUGIN, Deadline::HalfTheCallback);
 
     let played = played_back(&project, vec![(late_track, Box::new(instrument))], BLOCK_FRAMES);
     let built_in_alone = played_back(&project.track_alone(built_in), Vec::new(), BLOCK_FRAMES);

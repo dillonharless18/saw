@@ -428,3 +428,64 @@ fn a_track_let_go_of_its_instrument_plays_its_built_in_sound_again_and_hands_the
     frames(&mut processor, A_FEW_FRAMES);
     assert!(!processor.sources.synth.is_silent(), "the built-in sound takes up the note under the playhead");
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Told {
+    WillProcess(usize, usize),
+    Processed(usize, usize),
+}
+
+struct TellsWhatItIsTold {
+    which: usize,
+    told: Arc<Mutex<Vec<Told>>>,
+}
+
+impl Instrument for TellsWhatItIsTold {
+    fn hear(&mut self, _event: NoteEvent) {}
+
+    fn will_process(&mut self, frames: usize) {
+        self.told.lock().unwrap().push(Told::WillProcess(self.which, frames));
+    }
+
+    fn process(&mut self, out: &mut [Stereo]) {
+        self.told.lock().unwrap().push(Told::Processed(self.which, out.len()));
+    }
+
+    fn reset(&mut self) {}
+
+    fn latency_frames(&self) -> u32 {
+        0
+    }
+}
+
+fn first_runs_told(playing: bool) -> Vec<Told> {
+    let (mut p, first) = project_playing(a_long_c4(), TWO_BARS);
+    let second = p.add_track_playing("Second", Sound::Synth);
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    for (which, track) in [first, second].into_iter().enumerate() {
+        handle.play_through(track, Box::new(TellsWhatItIsTold { which, told: Arc::clone(&told) }));
+    }
+    handle.load(sequence_of(&p));
+    if playing {
+        handle.play();
+    }
+    on_two_channels(&mut processor, BLOCK_FRAMES);
+    let told = told.lock().unwrap();
+    told.iter().copied().take(4).collect()
+}
+
+fn processed_once_told(told: Told) -> Told {
+    match told {
+        Told::WillProcess(which, frames) | Told::Processed(which, frames) => Told::Processed(which, frames),
+    }
+}
+
+#[test]
+fn every_instrument_is_told_its_run_before_any_is_asked_to_process_it() {
+    for playing in [true, false] {
+        let told = first_runs_told(playing);
+        assert!(matches!(told[..2], [Told::WillProcess(0, _), Told::WillProcess(1, _)]), "playing {playing}: {told:?}");
+        assert_eq!(told[2..], told[..2].iter().copied().map(processed_once_told).collect::<Vec<_>>()[..], "playing {playing}: each processes the run it was told of");
+    }
+}

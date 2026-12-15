@@ -3,9 +3,9 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use saw_core::PluginRef;
-use saw_engine::{Effect, Instrument, NoteEvent, Stereo};
+use saw_engine::{Effect, Instrument, NoteEvent, Stereo, this_callback_so_far};
 use saw_plugin_host::link::{Answer, Asker, Helper, MOST_FRAMES};
-use saw_plugin_host::{Deadline, Frame, NoteAt, Reply, Request};
+use saw_plugin_host::{Deadline, Frame, InACallback, NoteAt, Reply, Request};
 
 pub struct EffectInAHelper {
     asker: Asker,
@@ -16,6 +16,7 @@ pub struct EffectInAHelper {
 
 pub struct InAHelper {
     asker: Asker,
+    asked_ahead: Option<usize>,
     deadline: Deadline,
     sample_rate: u32,
     latency_frames: u32,
@@ -86,7 +87,7 @@ pub fn started_in_a_helper(program: &Path, id: &str, sample_rate: u32, deadline:
 
 pub(crate) fn started_with_state(program: &Path, plugin: &PluginRef, sample_rate: u32, deadline: Deadline, by: Instant) -> io::Result<(Helper, InAHelper)> {
     let (helper, asker, (latency_frames, tail_frames)) = loaded_with_state(program, plugin, sample_rate, by)?;
-    Ok((helper, InAHelper { asker, deadline, sample_rate, latency_frames, tail_frames }))
+    Ok((helper, InAHelper { asker, asked_ahead: None, deadline, sample_rate, latency_frames, tail_frames }))
 }
 
 pub(crate) fn effect_started_with_state(program: &Path, plugin: &PluginRef, sample_rate: u32, deadline: Deadline, by: Instant) -> io::Result<(Helper, EffectInAHelper)> {
@@ -114,6 +115,11 @@ fn loaded_with_state(program: &Path, plugin: &PluginRef, sample_rate: u32, by: I
     Ok((helper, asker, (latency_frames, tail_frames)))
 }
 
+fn time_left(deadline: Deadline, frames: usize, sample_rate: u32) -> Option<Duration> {
+    let callback = this_callback_so_far().map(|so_far| InACallback { frames: so_far.frames, elapsed: so_far.elapsed });
+    deadline.left_for_a_run(frames, sample_rate, callback)
+}
+
 fn heard_into(piece: &mut [Stereo], answer: Option<Answer<'_>>) {
     match answer {
         Some(answer) => piece.iter_mut().zip(answer.frames()).for_each(|(to, frame)| *to = Stereo { left: frame.left, right: frame.right }),
@@ -132,14 +138,24 @@ impl Instrument for InAHelper {
         self.asker.hear(at_the_runs_start(event));
     }
 
+    fn will_process(&mut self, frames: usize) {
+        self.asked_ahead = if frames <= MOST_FRAMES { self.asker.ask_ahead(frames) } else { None };
+    }
+
     fn process(&mut self, out: &mut [Stereo]) {
+        if self.asked_ahead.take() == Some(out.len()) {
+            let left = time_left(self.deadline, out.len(), self.sample_rate).unwrap_or(Duration::ZERO);
+            heard_into(out, self.asker.answer_asked_ahead(out.len(), left));
+            return;
+        }
         for piece in out.chunks_mut(MOST_FRAMES) {
-            let deadline = self.deadline.for_run(piece.len(), self.sample_rate);
-            heard_into(piece, self.asker.ask(piece.len(), deadline));
+            let left = time_left(self.deadline, piece.len(), self.sample_rate);
+            heard_into(piece, left.and_then(|deadline| self.asker.ask(piece.len(), deadline)));
         }
     }
 
     fn reset(&mut self) {
+        self.asked_ahead = None;
         self.asker.reset();
     }
 
@@ -151,9 +167,10 @@ impl Instrument for InAHelper {
 impl Effect for EffectInAHelper {
     fn process(&mut self, audio: &mut [Stereo]) {
         for piece in audio.chunks_mut(MOST_FRAMES) {
-            let deadline = self.deadline.for_run(piece.len(), self.sample_rate);
+            let left = time_left(self.deadline, piece.len(), self.sample_rate);
             let audio_in = piece.iter().map(|frame| Frame { left: frame.left, right: frame.right });
-            heard_into(piece, self.asker.ask_through(audio_in, deadline));
+            let answer = left.and_then(|deadline| self.asker.ask_through(audio_in, deadline));
+            heard_into(piece, answer);
         }
     }
 

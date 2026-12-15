@@ -57,11 +57,20 @@ impl Asker {
     }
 
     pub fn ask(&mut self, frames: usize, deadline: Duration) -> Option<Answer<'_>> {
+        let frames = self.ask_ahead(frames)?;
+        self.answered_by(frames, deadline)
+    }
+
+    pub fn ask_ahead(&mut self, frames: usize) -> Option<usize> {
         if self.is_answering() {
             return None;
         }
         let frames = frames.min(MOST_FRAMES);
         self.put_the_question(frames, NO_AUDIO_IN);
+        Some(frames)
+    }
+
+    pub fn answer_asked_ahead(&self, frames: usize, deadline: Duration) -> Option<Answer<'_>> {
         self.answered_by(frames, deadline)
     }
 

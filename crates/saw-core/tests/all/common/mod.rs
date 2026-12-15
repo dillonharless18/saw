@@ -262,10 +262,10 @@ pub fn one_beat_clip_of_32_16_looping_to_the_end_of(bars: u32, notes: usize) -> 
     (project, track)
 }
 
-pub fn open_chat_beside_no_drums(text: &str) -> Result<saw_core::storage::SavedChat, saw_core::storage::StorageError> {
+pub fn chat_opened_from(text: &str) -> Result<saw_core::storage::SavedChat, saw_core::storage::StorageError> {
     saw_core::storage::chat_from_saved_bytes(text.as_bytes().to_vec(), std::time::SystemTime::UNIX_EPOCH, &std::collections::HashSet::new())
 }
 
-pub fn save_chat(entries: &[saw_core::storage::ChatEntry], set_aside: &[saw_core::SetAside]) -> Result<String, saw_core::storage::StorageError> {
+pub fn chat_text(entries: &[saw_core::storage::ChatEntry], set_aside: &[saw_core::SetAside]) -> Result<String, saw_core::storage::StorageError> {
     saw_core::storage::chat_text_to_save(entries, &[], set_aside)
 }

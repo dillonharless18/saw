@@ -845,8 +845,9 @@ impl FileKind {
     }
 
     fn check_fits_to_write(&self, text: &str) -> Result<(), StorageError> {
-        if !self.limit().holds(text.len() as u64) {
-            return Err(StorageError::NotWritten(self.limit().larger_than_read()));
+        let limit = self.limit();
+        if !limit.holds(text.len() as u64) {
+            return Err(StorageError::NotWritten(limit.larger_than_read()));
         }
         Ok(())
     }

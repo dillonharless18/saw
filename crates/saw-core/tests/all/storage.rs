@@ -746,7 +746,7 @@ mod chat {
 
     #[test]
     fn the_chat_file_is_readable_text_that_names_its_format_and_version() {
-        let text = common::save_chat(&conversation_with_every_kind_of_entry_and_card(), &[]).unwrap();
+        let text = common::chat_text(&conversation_with_every_kind_of_entry_and_card(), &[]).unwrap();
         assert!(text.starts_with("{\n  \"format\": \"saw-chat\",\n  \"version\": 5,\n"), "{text}");
         assert!(text.contains("\"from\": \"user\""), "{text}");
         assert!(text.contains("\"outcome\": \"accepted\""), "{text}");
@@ -780,10 +780,10 @@ mod chat {
         tracks[0].summary = "Eighth-note roots, low under the chords.".to_string();
         let conversation = with_the_busy_take_broken_down_as(tracks);
 
-        let text = common::save_chat(&conversation, &[]).unwrap();
+        let text = common::chat_text(&conversation, &[]).unwrap();
 
         assert!(text.contains("\"summary\": \"Eighth-note roots, low under the chords.\""));
-        assert_eq!(common::open_chat_beside_no_drums(&text).unwrap().entries, conversation);
+        assert_eq!(common::chat_opened_from(&text).unwrap().entries, conversation);
     }
 
     fn a_reply_that_took_steps() -> ChatEntry {
@@ -796,10 +796,10 @@ mod chat {
         let mut conversation = conversation_with_every_kind_of_entry_and_card();
         conversation.push(a_reply_that_took_steps());
 
-        let text = common::save_chat(&conversation, &[]).unwrap();
+        let text = common::chat_text(&conversation, &[]).unwrap();
 
         assert!(text.contains("\"Wrote Drums, bars 1 to 16\""));
-        assert_eq!(common::open_chat_beside_no_drums(&text).unwrap().entries, conversation);
+        assert_eq!(common::chat_opened_from(&text).unwrap().entries, conversation);
     }
 
     fn a_question_with_pictures() -> ChatEntry {
@@ -815,15 +815,15 @@ mod chat {
         let mut conversation = conversation_with_every_kind_of_entry_and_card();
         conversation.push(a_question_with_pictures());
 
-        let text = common::save_chat(&conversation, &[]).unwrap();
+        let text = common::chat_text(&conversation, &[]).unwrap();
         assert!(text.contains("\"mediaType\": \"image/png\""), "{text}");
-        assert_eq!(common::open_chat_beside_no_drums(&text).unwrap().entries, conversation);
+        assert_eq!(common::chat_opened_from(&text).unwrap().entries, conversation);
     }
 
     #[test]
     fn a_message_without_pictures_saves_no_pictures_field() {
 
-        let text = common::save_chat(&[says(Speaker::User, "hello")], &[]).unwrap();
+        let text = common::chat_text(&[says(Speaker::User, "hello")], &[]).unwrap();
 
         assert!(!text.contains("pictures"));
     }
@@ -845,15 +845,15 @@ mod chat {
         let mut conversation = conversation_with_every_kind_of_entry_and_card();
         conversation.push(a_reply_with_its_checklist());
 
-        let text = common::save_chat(&conversation, &[]).unwrap();
+        let text = common::chat_text(&conversation, &[]).unwrap();
         assert!(text.contains("\"state\": \"not_started\""), "{text}");
-        assert_eq!(common::open_chat_beside_no_drums(&text).unwrap().entries, conversation);
+        assert_eq!(common::chat_opened_from(&text).unwrap().entries, conversation);
     }
 
     #[test]
     fn a_reply_without_a_checklist_saves_no_checklist_field() {
 
-        let text = common::save_chat(&[says(Speaker::Claude, "Done.")], &[]).unwrap();
+        let text = common::chat_text(&[says(Speaker::Claude, "Done.")], &[]).unwrap();
 
         assert!(!text.contains("checklist"));
     }
@@ -868,17 +868,17 @@ mod chat {
         let mut conversation = conversation_with_every_kind_of_entry_and_card();
         conversation.push(an_outside_apps_entry());
 
-        let text = common::save_chat(&conversation, &[]).unwrap();
+        let text = common::chat_text(&conversation, &[]).unwrap();
 
         assert!(text.contains("\"app\": \"Cursor\""));
-        assert_eq!(common::open_chat_beside_no_drums(&text).unwrap().entries, conversation);
+        assert_eq!(common::chat_opened_from(&text).unwrap().entries, conversation);
     }
 
     #[test]
     fn a_chat_saved_before_outside_apps_opens_with_no_apps_named() {
         let text = include_str!("../fixtures/chat-v3.json");
 
-        let opened = common::open_chat_beside_no_drums(text).unwrap();
+        let opened = common::chat_opened_from(text).unwrap();
 
         assert!(!opened.entries.is_empty());
         assert!(opened.entries.iter().all(|entry| entry.app.is_none()));
@@ -913,7 +913,7 @@ mod chat {
         let text = storage::chat_text_to_save(&conversation, &lyrics, &[]).unwrap();
 
         assert!(text.contains("\"Hold on, “hold” on\""));
-        let opened = common::open_chat_beside_no_drums(&text).unwrap();
+        let opened = common::chat_opened_from(&text).unwrap();
         assert_eq!((opened.entries, opened.lyrics), (conversation, lyrics.to_vec()));
     }
 
@@ -921,7 +921,7 @@ mod chat {
     fn the_lyrics_stay_when_the_conversation_is_cleared() {
         let text = storage::chat_text_to_save(&[], &[lyrics_edited_twice()], &[]).unwrap();
 
-        let opened = common::open_chat_beside_no_drums(&text).unwrap();
+        let opened = common::chat_opened_from(&text).unwrap();
         assert_eq!((opened.entries, opened.lyrics), (Vec::new(), vec![lyrics_edited_twice()]));
     }
 
@@ -934,7 +934,7 @@ mod chat {
 
         let file = json!({ "format": "saw-chat", "version": 4, "entries": [], "lyrics": twice });
         let text = serde_json::to_string(&file).unwrap();
-        let error = common::open_chat_beside_no_drums(&text).unwrap_err();
+        let error = common::chat_opened_from(&text).unwrap_err();
         assert!(error.to_string().contains("two lyrics cards have the same number"), "{error}");
     }
 
@@ -942,7 +942,7 @@ mod chat {
     fn a_chat_saved_before_lyrics_opens_with_none() {
         let text = include_str!("../fixtures/chat-v3.json");
 
-        let opened = common::open_chat_beside_no_drums(text).unwrap();
+        let opened = common::chat_opened_from(text).unwrap();
 
         assert!(!opened.entries.is_empty());
         assert!(opened.entries.iter().all(|entry| entry.lyrics.is_empty()));
@@ -959,20 +959,20 @@ mod chat {
         };
         let most = (storage::MAX_CHAT_ITEMS - the_card_and_two_sections_three_times) / 3;
         let text = storage::chat_text_to_save(&[], &lines_of(most), &[]).unwrap();
-        assert!(common::open_chat_beside_no_drums(&text).is_ok());
+        assert!(common::chat_opened_from(&text).is_ok());
 
         let error = storage::chat_text_to_save(&[], &lines_of(most + 1), &[]).unwrap_err();
         assert!(error.to_string().contains("holds more than the 50000"), "{error}");
         let file = json!({ "format": "saw-chat", "version": 4, "entries": [], "lyrics": lines_of(most + 1) });
         let text = serde_json::to_string(&file).unwrap();
-        assert_eq!(common::open_chat_beside_no_drums(&text).unwrap_err().to_string(), HELD);
+        assert_eq!(common::chat_opened_from(&text).unwrap_err().to_string(), HELD);
     }
 
     #[test]
     fn a_chat_saved_before_step_lists_opens_with_none() {
         let text = include_str!("../fixtures/chat-v2.json");
 
-        let opened = common::open_chat_beside_no_drums(text).unwrap();
+        let opened = common::chat_opened_from(text).unwrap();
 
         assert!(!opened.entries.is_empty());
         assert!(opened.entries.iter().all(|entry| entry.steps.is_empty()));
@@ -986,10 +986,10 @@ mod chat {
             vec![ChatEntry { checklist: Some(checklist), ..says(Speaker::Claude, "") }]
         };
         let text = written_by_hand(&steps_of(storage::MAX_CHAT_ITEMS - the_entry_and_its_checklist));
-        assert_eq!(common::open_chat_beside_no_drums(&text).unwrap().entries, steps_of(storage::MAX_CHAT_ITEMS - the_entry_and_its_checklist));
+        assert_eq!(common::chat_opened_from(&text).unwrap().entries, steps_of(storage::MAX_CHAT_ITEMS - the_entry_and_its_checklist));
 
         let text = written_by_hand(&steps_of(storage::MAX_CHAT_ITEMS - the_entry_and_its_checklist + 1));
-        assert_eq!(common::open_chat_beside_no_drums(&text).unwrap_err().to_string(), HELD);
+        assert_eq!(common::chat_opened_from(&text).unwrap_err().to_string(), HELD);
     }
 
     #[test]
@@ -997,17 +997,17 @@ mod chat {
         let the_entry = 1;
         let steps_of = |count: usize| vec![ChatEntry { steps: vec![String::new(); count], ..says(Speaker::Claude, "") }];
         let text = written_by_hand(&steps_of(storage::MAX_CHAT_ITEMS - the_entry));
-        assert_eq!(common::open_chat_beside_no_drums(&text).unwrap().entries, steps_of(storage::MAX_CHAT_ITEMS - the_entry));
+        assert_eq!(common::chat_opened_from(&text).unwrap().entries, steps_of(storage::MAX_CHAT_ITEMS - the_entry));
 
         let text = written_by_hand(&steps_of(storage::MAX_CHAT_ITEMS - the_entry + 1));
-        assert_eq!(common::open_chat_beside_no_drums(&text).unwrap_err().to_string(), HELD);
+        assert_eq!(common::chat_opened_from(&text).unwrap_err().to_string(), HELD);
     }
 
     #[test]
     fn a_chat_saved_before_summaries_opens_with_none_on_its_cards_and_its_set_aside_proposals() {
         let text = include_str!("../fixtures/chat-v2.json");
 
-        let opened = common::open_chat_beside_no_drums(text).unwrap();
+        let opened = common::chat_opened_from(text).unwrap();
 
         let card_summaries = opened.entries.iter().filter_map(|entry| match &entry.proposal {
             Some(PastProposal::Accepted { tracks, .. }) => Some(tracks.iter().map(|row| row.summary.clone())),
@@ -1120,13 +1120,13 @@ mod chat {
         let the_entry_and_its_card = 2;
         let as_much = one_card_of(storage::MAX_CHAT_ITEMS - the_entry_and_its_card);
         let text = written_by_hand(&as_much);
-        assert_eq!(common::open_chat_beside_no_drums(&text).unwrap().entries, as_much);
+        assert_eq!(common::chat_opened_from(&text).unwrap().entries, as_much);
 
         let text = written_by_hand(&one_card_of(storage::MAX_CHAT_ITEMS - the_entry_and_its_card + 1));
-        assert_eq!(common::open_chat_beside_no_drums(&text).unwrap_err().to_string(), HELD);
+        assert_eq!(common::chat_opened_from(&text).unwrap_err().to_string(), HELD);
 
         let text = written_by_hand(&vec![says(Speaker::User, ""); storage::MAX_CHAT_ITEMS + 1]);
-        assert_eq!(common::open_chat_beside_no_drums(&text).unwrap_err().to_string(), HELD);
+        assert_eq!(common::chat_opened_from(&text).unwrap_err().to_string(), HELD);
     }
 
     fn one_accepted_card_of(rows: usize, kinds_in_the_first: usize) -> Vec<ChatEntry> {
@@ -1142,19 +1142,19 @@ mod chat {
         let the_entry = 1;
         let as_much_in_rows = one_accepted_card_of(storage::MAX_CHAT_ITEMS - the_entry, 0);
         let text = written_by_hand(&as_much_in_rows);
-        assert_eq!(common::open_chat_beside_no_drums(&text).unwrap().entries, as_much_in_rows);
+        assert_eq!(common::chat_opened_from(&text).unwrap().entries, as_much_in_rows);
 
         let text = written_by_hand(&one_accepted_card_of(storage::MAX_CHAT_ITEMS - the_entry + 1, 0));
-        assert_eq!(common::open_chat_beside_no_drums(&text).unwrap_err().to_string(), HELD);
+        assert_eq!(common::chat_opened_from(&text).unwrap_err().to_string(), HELD);
 
         let the_entry_and_its_row = 2;
         let text = written_by_hand(&one_accepted_card_of(1, storage::MAX_CHAT_ITEMS - the_entry_and_its_row + 1));
-        assert_eq!(common::open_chat_beside_no_drums(&text).unwrap_err().to_string(), HELD);
+        assert_eq!(common::chat_opened_from(&text).unwrap_err().to_string(), HELD);
     }
 
     #[test]
     fn a_chat_file_that_cannot_be_understood_is_refused_saying_why() {
-        let with_file = |contents: &str| common::open_chat_beside_no_drums(contents).unwrap_err();
+        let with_file = |contents: &str| common::chat_opened_from(contents).unwrap_err();
 
         let cut_short = with_file("{\n  \"format\": \"saw-chat\",\n  \"vers");
         assert!(cut_short.to_string().starts_with("it is damaged: the chat file stops making sense at line "), "{cut_short}");
@@ -1176,7 +1176,7 @@ mod chat {
             {"from": "claude", "text": "Here.", "proposal": {"outcome": "accepted", "variation": null, "added": 2}}
         ]}"#;
         assert_eq!(
-            common::open_chat_beside_no_drums(before_undone).unwrap().entries,
+            common::chat_opened_from(before_undone).unwrap().entries,
             vec![ChatEntry {
                 proposal: Some(PastProposal::Accepted { variation: None, added: 2, undone: false, tracks: Vec::new() }),
                 ..says(Speaker::Claude, "Here.")

@@ -280,8 +280,8 @@ fn a_proposal_set_aside_keeps_its_lyrics_in_the_saved_chat() {
     s.reject();
     let kept = s.set_aside_to_save(SystemTime::UNIX_EPOCH + AT);
 
-    let text = common::save_chat(&[], &kept).unwrap();
-    let opened = common::open_chat_beside_no_drums(&text).unwrap();
+    let text = common::chat_text(&[], &kept).unwrap();
+    let opened = common::chat_opened_from(&text).unwrap();
 
     assert_eq!(opened.set_aside, kept);
     let added = &opened.set_aside[0].proposal.variations[0].parts[0].added;

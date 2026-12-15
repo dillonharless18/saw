@@ -123,8 +123,8 @@ fn a_set_aside_proposal_is_saved_and_opened_with_its_summaries() {
     s.reject();
     let kept = s.set_aside_to_save(SystemTime::UNIX_EPOCH + Duration::from_secs(1_764_590_400));
 
-    let text = common::save_chat(&[], &kept).unwrap();
-    let opened = common::open_chat_beside_no_drums(&text).unwrap();
+    let text = common::chat_text(&[], &kept).unwrap();
+    let opened = common::chat_opened_from(&text).unwrap();
 
     assert_eq!(summaries(&opened.set_aside[0].proposal), pairs(&[("Synth", BUSY_SYNTH), ("Bass", ROOTS)]));
 }

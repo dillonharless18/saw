@@ -11,16 +11,12 @@ const EXPORTING: Writing = Writing { a_folder: "a folder", place_words: "the exp
 
 pub fn export_midi(folder: &Path, project: &Project, name: &str) -> Result<PathBuf, StorageError> {
     let bytes = midi_file(project, name);
-    export_file(folder, &midi_file_name(name), |unfinished| write_bytes(unfinished, &bytes))
+    export_file(folder, &midi_file_name(name), |unfinished| write_and_flush_to_disk(unfinished, &bytes))
 }
 
 pub fn export_file(folder: &Path, file_name: &str, put: impl FnOnce(&Path) -> io::Result<()>) -> Result<PathBuf, StorageError> {
     write_into_folder(folder, file_name, &EXPORTING, put)?;
     Ok(folder.join(file_name))
-}
-
-pub fn write_bytes(unfinished: &Path, bytes: &[u8]) -> io::Result<()> {
-    write_and_flush_to_disk(unfinished, bytes)
 }
 
 #[cfg(test)]

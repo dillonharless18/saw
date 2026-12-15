@@ -198,13 +198,13 @@ pub fn open(folder: &Path) -> Result<Project, StorageError> {
     project_from_saved_bytes(bytes)
 }
 
-fn read_whole(folder: &Path, file_name: &str, kind: &FileLimit) -> std::io::Result<Vec<u8>> {
+fn read_whole(folder: &Path, file_name: &str, limit: &FileLimit) -> std::io::Result<Vec<u8>> {
     let path = folder.join(file_name);
-    let found = ordinary_file_at(&path, kind.called)?;
-    let path = inside(folder, &path, kind.called)?;
-    check_held(found.len(), kind)?;
-    let bytes = read_enough_to_tell_it_is_too_large(&path, kind.largest_bytes)?;
-    check_held(bytes.len() as u64, kind)?;
+    let found = ordinary_file_at(&path, limit.called)?;
+    let path = inside(folder, &path, limit.called)?;
+    check_held(found.len(), limit)?;
+    let bytes = read_enough_to_tell_it_is_too_large(&path, limit.largest_bytes)?;
+    check_held(bytes.len() as u64, limit)?;
     Ok(bytes)
 }
 
@@ -224,9 +224,9 @@ fn inside(folder: &Path, path: &Path, called: &str) -> std::io::Result<PathBuf> 
     Ok(resolved)
 }
 
-fn check_held(bytes: u64, kind: &FileLimit) -> std::io::Result<()> {
-    if !kind.holds(bytes) {
-        return Err(std::io::Error::other(kind.larger_than_read()));
+fn check_held(bytes: u64, limit: &FileLimit) -> std::io::Result<()> {
+    if !limit.holds(bytes) {
+        return Err(std::io::Error::other(limit.larger_than_read()));
     }
     Ok(())
 }
@@ -321,8 +321,8 @@ pub fn open_chat(folder: &Path, kit_tracks: &HashSet<TrackId>) -> Result<SavedCh
     chat_from_saved_bytes(bytes, last_written(&folder.join(CHAT_FILE)), kit_tracks)
 }
 
-fn read_if_there(folder: &Path, file_name: &str, kind: &FileLimit) -> Result<Option<Vec<u8>>, StorageError> {
-    match read_whole(folder, file_name, kind) {
+fn read_if_there(folder: &Path, file_name: &str, limit: &FileLimit) -> Result<Option<Vec<u8>>, StorageError> {
+    match read_whole(folder, file_name, limit) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
         Err(e) => Err(not_read(e)),

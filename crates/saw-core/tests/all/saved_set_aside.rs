@@ -71,8 +71,8 @@ fn every_kind_set_aside() -> Vec<SetAside> {
 }
 
 fn saved_and_opened(entries: &[ChatEntry], kept: &[SetAside]) -> storage::SavedChat {
-    let text = common::save_chat(entries, kept).unwrap();
-    common::open_chat_beside_no_drums(&text).unwrap()
+    let text = common::chat_text(entries, kept).unwrap();
+    common::chat_opened_from(&text).unwrap()
 }
 
 #[test]
@@ -134,9 +134,9 @@ fn a_set_aside_card_saves_its_number_and_reads_as_discarded_once_its_proposal_is
     let kept_id = kept[1].proposal.id;
     let entries = [carding(PastProposal::SetAside { id: kept_id }), carding(PastProposal::SetAside { id: 99 })];
 
-    let text = common::save_chat(&entries, &kept).unwrap();
+    let text = common::chat_text(&entries, &kept).unwrap();
     assert!(text.contains(&format!("\"proposal\": {{\n        \"outcome\": \"setaside\",\n        \"id\": {kept_id}\n      }}")), "{text}");
-    let opened = common::open_chat_beside_no_drums(&text).unwrap();
+    let opened = common::chat_opened_from(&text).unwrap();
     assert_eq!(opened.entries, [carding(PastProposal::SetAside { id: kept_id }), carding(PastProposal::Discarded)]);
     assert_eq!(opened.ids_named, [kept_id, 99]);
 }
@@ -146,7 +146,7 @@ fn a_set_aside_card_without_its_number_or_with_one_larger_than_saw_gives_is_dama
     for card in [r#"{"outcome": "setaside"}"#, &format!(r#"{{"outcome": "setaside", "id": {}}}"#, u32::MAX)] {
         let file = format!(r#"{{"format": "saw-chat", "version": 2, "entries": [{{"from": "claude", "text": "Here.", "proposal": {card}}}]}}"#);
 
-        let error = common::open_chat_beside_no_drums(&file).unwrap_err().to_string();
+        let error = common::chat_opened_from(&file).unwrap_err().to_string();
 
         assert!(error.starts_with("it is damaged: the chat file is not laid out as expected ("), "{card}: {error}");
     }
@@ -197,13 +197,13 @@ fn with_no_room_left_the_conversation_is_saved_with_nothing_kept() {
 #[test]
 fn a_file_whose_kept_notes_take_it_over_what_saw_shows_is_refused_on_open() {
     let kept = three_kept_of_ten_notes_each();
-    let text = common::save_chat(&conversation_of(storage::MAX_CHAT_ITEMS - 10), &kept[..1]).unwrap();
-    assert!(common::open_chat_beside_no_drums(&text).is_ok());
+    let text = common::chat_text(&conversation_of(storage::MAX_CHAT_ITEMS - 10), &kept[..1]).unwrap();
+    assert!(common::chat_opened_from(&text).is_ok());
 
     let text = text.replacen("\"entries\": [", "\"entries\": [{\"from\": \"user\", \"text\": \"\"},", 1);
 
     assert_eq!(
-        common::open_chat_beside_no_drums(&text).unwrap_err().to_string(),
+        common::chat_opened_from(&text).unwrap_err().to_string(),
         "it could not be read: the chat file holds more than the 50000 messages, cards, changes and notes SAW shows"
     );
 }
@@ -212,18 +212,18 @@ fn a_file_whose_kept_notes_take_it_over_what_saw_shows_is_refused_on_open() {
 fn a_version_1_chat_file_opens_with_nothing_kept() {
     let text = include_str!("../fixtures/chat.json");
 
-    let opened = common::open_chat_beside_no_drums(text).unwrap();
+    let opened = common::chat_opened_from(text).unwrap();
 
     assert_eq!((opened.set_aside, opened.ids_named), (Vec::new(), Vec::new()));
     assert!(!opened.entries.is_empty());
 }
 
 fn opened_with_kept_edited(edit: impl FnOnce(&mut serde_json::Value)) -> Result<storage::SavedChat, storage::StorageError> {
-    let text = common::save_chat(&[], &every_kind_set_aside()).unwrap();
+    let text = common::chat_text(&[], &every_kind_set_aside()).unwrap();
     let mut file: serde_json::Value = serde_json::from_str(&text).unwrap();
     edit(&mut file["set_aside"]);
     let text = file.to_string();
-    common::open_chat_beside_no_drums(&text)
+    common::chat_opened_from(&text)
 }
 
 #[test]
@@ -284,14 +284,14 @@ fn after_a_chat_keeping_the_largest_proposal_number_no_proposal_is_numbered_past
 
     let written = s.write_notes(NotesWrite::new("Synth", 3, 3, "3.1.000 C4 1/8 v100")).map(|proposal| proposal.id);
     s.reject();
-    let text = common::save_chat(&[], &s.set_aside_to_save(SystemTime::UNIX_EPOCH + AT)).unwrap();
+    let text = common::chat_text(&[], &s.set_aside_to_save(SystemTime::UNIX_EPOCH + AT)).unwrap();
 
     assert_eq!(written, Err(WriteError::Refused { position: String::new(), reason: CommandError::NoProposalNumbersLeft }));
     assert_eq!(
         written.unwrap_err().to_string(),
         "nothing was written: every number SAW gives a proposal has been given out in this song's chat, so SAW proposes nothing more in it; tell the user, who can still edit the song by hand."
     );
-    assert!(common::open_chat_beside_no_drums(&text).is_ok());
+    assert!(common::chat_opened_from(&text).is_ok());
 }
 
 type EditOfTheKeptList = fn(&mut serde_json::Value);
@@ -376,9 +376,9 @@ fn every_reason_a_proposal_was_set_aside_comes_back_from_its_file_as_it_went_in(
 
     for (why, word) in reasons {
         let kept = SetAside { why, ..one.clone() };
-        let text = common::save_chat(&[], std::slice::from_ref(&kept)).unwrap();
+        let text = common::chat_text(&[], std::slice::from_ref(&kept)).unwrap();
         let file: serde_json::Value = serde_json::from_str(&text).unwrap();
-        let opened = common::open_chat_beside_no_drums(&text).unwrap();
+        let opened = common::chat_opened_from(&text).unwrap();
 
         assert_eq!(file["set_aside"][0]["why"], word, "{why:?}");
         assert_eq!(opened.set_aside, [kept], "{why:?}");

@@ -33,11 +33,11 @@ fn a_file_padded_with_values_saw_does_not_read_opens_without_holding_them_all_in
         proposal: Some(PastProposal::Accepted { variation: None, added: 1, undone: false, tracks: Vec::new() }),
         ..ChatEntry::said(Speaker::Claude, "Here.")
     }];
-    let text = common::save_chat(&said, &[]).unwrap();
+    let text = common::chat_text(&said, &[]).unwrap();
     let mut chat: Value = serde_json::from_str(&text).unwrap();
     chat["entries"][0]["proposal"]["padding"] = tiny_objects(300_000);
     let padded_chat = with(chat, "padding", tiny_objects(300_000));
-    let (opened, grew) = growth_while(|| common::open_chat_beside_no_drums(&padded_chat));
+    let (opened, grew) = growth_while(|| common::chat_opened_from(&padded_chat));
     assert_eq!(opened.unwrap().entries, said);
     assert!(grew < 4 * padded_chat.len(), "a chat file of {} bytes took {grew} bytes to open", padded_chat.len());
 }

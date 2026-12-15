@@ -329,14 +329,13 @@ fn an_apps_set_aside_proposal_is_saved_and_opened_with_its_name_and_the_assistan
     written_by(&mut s, CURSOR, 4);
     let kept = s.set_aside_to_save(SystemTime::UNIX_EPOCH);
 
-    let text = common::save_chat(&[], &kept).unwrap();
-    let opened = common::open_chat_beside_no_drums(&text).unwrap();
+    let text = common::chat_text(&[], &kept).unwrap();
+    let opened = common::chat_opened_from(&text).unwrap();
 
     assert_eq!(opened.set_aside, kept);
     let by: Vec<&Proposer> = opened.set_aside.iter().map(|kept| &kept.proposal.by).collect();
     assert_eq!(by, [&app(CURSOR), &Proposer::Assistant]);
-    let file = text;
-    assert_eq!(file.matches("\"by\"").count(), 1);
+    assert_eq!(text.matches("\"by\"").count(), 1);
 }
 
 #[test]

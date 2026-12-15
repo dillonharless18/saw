@@ -44,7 +44,7 @@ fn an_audio_clip_duplicated_by_hand_is_a_clip_of_its_own_playing_the_same_file_a
 }
 
 #[test]
-fn the_file_an_audio_clip_and_its_duplicate_share_is_named_once_and_both_play_it_once_saved() {
+fn the_file_an_audio_clip_and_its_duplicate_share_is_named_once_and_both_still_play_it_after_a_save() {
     let mut takes = a_synth_and_two_takes();
     takes.session.edit(duplicated_after(takes.chorus)).unwrap();
     let copy = the_copy(&takes);

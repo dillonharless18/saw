@@ -4,7 +4,7 @@ import type { Bridge, TaughtView } from "../../bridge";
 import { messageOf } from "../../errors";
 import { phraseEndedWords, teachingAnswerWords } from "./teaching";
 
-export type BeatboxBridge = Pick<
+export type TaughtSoundsBridge = Pick<
   Bridge,
   | "taughtSounds"
   | "startTeaching"
@@ -17,14 +17,11 @@ export type BeatboxBridge = Pick<
   | "playTaughtSound"
   | "playTaughtHit"
   | "playTaughtPad"
-  | "takeToFix"
-  | "teachTakeHit"
-  | "playTakeHit"
 >;
 
 export type Listening = { onPad: string | null } | null;
 
-export function useTaughtSounds(bridge: BeatboxBridge) {
+export function useTaughtSounds(bridge: TaughtSoundsBridge) {
   const [taught, setTaught] = useState<TaughtView | null>(null);
   const [told, setTold] = useState<string | null>(null);
   const [listening, setListening] = useState<Listening>(null);

@@ -8,12 +8,12 @@ import { NOTHING_TAUGHT, padTitled } from "./teaching";
 import { TEACHING_VIEW_KEPT, TEACHING_VIEWS, teachingViewKept, type TeachingView } from "./teachingViews";
 import { TakeTrackView } from "./TakeTrackView";
 import { TrackView } from "./TrackView";
-import { useTakeToFix } from "./useTakeToFix";
+import { type TakeToFixBridge, useTakeToFix } from "./useTakeToFix";
 import { useSoundDrag } from "./useSoundDrag";
-import { type BeatboxBridge, type Listening, useTaughtSounds } from "./useTaughtSounds";
+import { type Listening, type TaughtSoundsBridge, useTaughtSounds } from "./useTaughtSounds";
 import type { TeachingViewProps } from "./viewProps";
 
-export type { BeatboxBridge };
+export type BeatboxBridge = TaughtSoundsBridge & TakeToFixBridge;
 
 const VIEWS: Record<TeachingView, ComponentType<TeachingViewProps>> = { Track: TrackView, Kit: KitView, Stacks: StacksView };
 

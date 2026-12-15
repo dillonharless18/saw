@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 
-import type { TakeView, TaughtView } from "../../bridge";
+import type { Bridge, TakeView, TaughtView } from "../../bridge";
 import { messageOf } from "../../errors";
-import type { BeatboxBridge } from "./useTaughtSounds";
 
-export function useTakeToFix(bridge: BeatboxBridge, onTake: boolean, showTaught: (taught: TaughtView) => void, tell: (told: string | null) => void) {
+export type TakeToFixBridge = Pick<Bridge, "takeToFix" | "teachTakeHit" | "playTakeHit">;
+
+export function useTakeToFix(bridge: TakeToFixBridge, onTake: boolean, showTaught: (taught: TaughtView) => void, tell: (told: string | null) => void) {
   const [take, setTake] = useState<TakeView | null>(null);
 
   useEffect(() => {

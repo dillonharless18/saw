@@ -2,6 +2,8 @@ use std::ops::Range;
 
 pub use saw_core::HitSound;
 
+use crate::decibels::{amplitude, decibels};
+
 const HOP_SECONDS: f32 = 0.002;
 const WINDOW_SECONDS: f32 = 0.024;
 const ONSET_WINDOW_SECONDS: f32 = 0.005;
@@ -231,13 +233,6 @@ fn rms_between(energy: &[f64], samples: Range<usize>, window: usize) -> f32 {
     ((energy[samples.end] - energy[samples.start]).max(0.0) / window as f64).sqrt() as f32
 }
 
-fn decibels(level: f32) -> f32 {
-    20.0 * level.max(1e-9).log10()
-}
-
-fn amplitude(decibels: f32) -> f32 {
-    10f32.powf(decibels / 20.0)
-}
 
 #[derive(Debug, Clone, PartialEq)]
 struct Spectrum {

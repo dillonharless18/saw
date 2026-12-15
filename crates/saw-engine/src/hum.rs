@@ -1,5 +1,7 @@
 use std::ops::Range;
 
+use crate::decibels::decibels;
+
 const LOWEST_HZ: f32 = 60.0;
 const HIGHEST_HZ: f32 = 1000.0;
 const ANALYSIS_RATE: u32 = 16_000;
@@ -144,10 +146,6 @@ fn rms(samples: &[f32]) -> f32 {
         return 0.0;
     }
     (samples.iter().map(|s| s * s).sum::<f32>() / samples.len() as f32).sqrt()
-}
-
-fn decibels(level: f32) -> f32 {
-    20.0 * level.max(1e-9).log10()
 }
 
 fn midi_of(hz: f32) -> f32 {
@@ -463,6 +461,7 @@ fn held_in(pitches: &[Option<f32>], segment: Segment) -> Option<Held> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::decibels::amplitude;
 
     const RATE: u32 = 16_000;
     const VIBRATO_HZ: f32 = 5.5;
@@ -685,7 +684,7 @@ mod tests {
 
     #[test]
     fn noise_below_the_quiet_level_gives_no_notes() {
-        let quietest = 10f32.powf(QUIETEST_DBFS / 20.0);
+        let quietest = amplitude(QUIETEST_DBFS);
         let noise = quiet_noise(2.0, quietest);
 
         assert!(rms(&noise) < quietest);

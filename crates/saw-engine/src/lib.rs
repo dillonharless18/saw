@@ -14,6 +14,7 @@ mod capture;
 mod clip_heard;
 mod count_in;
 mod cycle;
+mod decibels;
 mod drums;
 mod effect;
 mod effect_chain;

@@ -259,6 +259,9 @@ export function ChatPanel({
   const providerNow = useRef(provider);
   providerNow.current = provider;
   const heldThisAnswer = useRef<HeldCards>(NOTHING_HELD);
+  const hold = (more: (now: HeldCards) => Partial<HeldCards>) => {
+    heldThisAnswer.current = { ...heldThisAnswer.current, ...more(heldThisAnswer.current) };
+  };
   const reportProject = useRef(onProject);
   reportProject.current = onProject;
   const changeView = useRef(onView);
@@ -275,11 +278,11 @@ export function ChatPanel({
   const tools = useMemo(() => {
     const onProposed = (project: ProjectView) => {
       const opened = project.proposal;
-      if (opened) heldThisAnswer.current = { ...heldThisAnswer.current, written: { id: opened.id } };
+      if (opened) hold(() => ({ written: { id: opened.id } }));
       reportProject.current(project);
     };
     const onApplied = ({ step, changes, project }: SettingsResult) => {
-      heldThisAnswer.current = { ...heldThisAnswer.current, applied: [...heldThisAnswer.current.applied, { step, changes }] };
+      hold((now) => ({ applied: [...now.applied, { step, changes }] }));
       reportProject.current(project);
     };
     const joinable = {
@@ -305,25 +308,22 @@ export function ChatPanel({
       },
       onPicked: (project) => reportProject.current(project),
       onLyrics: (words) => {
-        heldThisAnswer.current = { ...heldThisAnswer.current, lyrics: [...heldThisAnswer.current.lyrics, lyricsCards.addCard(words)] };
+        hold((now) => ({ lyrics: [...now.lyrics, lyricsCards.addCard(words)] }));
       },
       lyricsKept: lyricsCards.cards,
       onMakeLyricsCurrent: lyricsCards.makeCurrent,
       askTheUser: questionCards.ask,
-      onChecklist: (checklist) => (heldThisAnswer.current = { ...heldThisAnswer.current, checklist }),
+      onChecklist: (checklist) => hold(() => ({ checklist })),
       lookAtWindow: async () => {
         const picture = await windowLooked(await bridge.lookAtWindow(), readPicture, [...picturesSent.current, ...picturesNow.current]);
         picturesSent.current = [...picturesSent.current, picture];
-        heldThisAnswer.current = { ...heldThisAnswer.current, lookedAt: [...heldThisAnswer.current.lookedAt, picture] };
+        hold((now) => ({ lookedAt: [...now.lookedAt, picture] }));
         return picture;
       },
     });
   }, [bridge, scales, sounds, lyricsCards.addCard, lyricsCards.cards, lyricsCards.makeCurrent, questionCards.ask, readPicture]);
   const remember = useMemo(
-    () =>
-      rememberTool(
-        (fact) => (heldThisAnswer.current = { ...heldThisAnswer.current, remembered: [...heldThisAnswer.current.remembered, rememberCards.propose(fact)] }),
-      ),
+    () => rememberTool((fact) => hold((now) => ({ remembered: [...now.remembered, rememberCards.propose(fact)] }))),
     [rememberCards.propose],
   );
 

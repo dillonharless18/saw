@@ -10,7 +10,7 @@ async function askClaude(question: string, shows: string) {
   await screen.findByText(shows);
 }
 
-const inTheScreen = (act: () => unknown): Promise<unknown> => getConfig().asyncWrapper(async () => act());
+const withinAct = (act: () => unknown): Promise<unknown> => getConfig().asyncWrapper(async () => act());
 
 export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<void> {
   await (scene.project.arrangement === "mix" ? screen.findByRole("region", { name: "Mixer" }) : screen.findByLabelText("Piano roll"));
@@ -19,18 +19,19 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
     case "none":
       return;
     case "ask":
-      return askClaude(opening.question, opening.shows);
+      await askClaude(opening.question, opening.shows);
+      return;
     case "fileMenu":
-      await inTheScreen(() => bridge.chooseFromFileMenu(opening.item));
+      await withinAct(() => bridge.chooseFromFileMenu(opening.item));
       return;
     case "settings":
-      await inTheScreen(() => bridge.chooseSettingsFromMenu());
+      await withinAct(() => bridge.chooseSettingsFromMenu());
       fireEvent.click(await screen.findByRole("tab", { name: opening.pane }));
       await screen.findByRole("tabpanel", { name: opening.pane });
       return;
     case "takeNudge": {
       const unclear = opening.take.hits.filter((hit) => hit.unclear).length;
-      await inTheScreen(() => bridge.emitRecorded({ project: scene.project, leftOut: "", beatbox: { hits: opening.take.hits.length, unclear } }));
+      await withinAct(() => bridge.emitRecorded({ project: scene.project, leftOut: "", beatbox: { hits: opening.take.hits.length, unclear } }));
       fireEvent.click(await screen.findByRole("button", { name: "Teach Your Sounds…" }));
       await screen.findByRole("region", { name: `Your take on ${opening.take.track}` });
       return;
@@ -40,13 +41,13 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
       await screen.findByRole("dialog", { name: `${opening.track}: sound settings` });
       return;
     case "levels":
-      await inTheScreen(() => {
+      await withinAct(() => {
         bridge.emitLevels(opening.levels);
         bridge.emitMasterLevel(opening.master);
       });
       return;
     case "trackHeads":
-      await inTheScreen(() => opening.hidden.forEach((part) => bridge.chooseTrackHeadFromMenu(part)));
+      await withinAct(() => opening.hidden.forEach((part) => bridge.chooseTrackHeadFromMenu(part)));
       return;
   }
 }

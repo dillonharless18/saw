@@ -1214,7 +1214,7 @@ impl AudioProcessor {
             if chain.track().is_none() {
                 continue;
             }
-            let (send, parts, its_bus_chain) = (chain.sent(at), chain.headed(at), self.bus_chain_at(chain.heads_to(at)));
+            let (send, parts, its_bus_chain) = (chain.sent(at), chain.headed(at), self.bus_chain_fed_by(chain.heads_to(at)));
             mixed = parts.into_iter().fold(mixed, |mixed, (to, heard)| headed_to(to, heard, mixed, &mut self.bus_inputs[at]));
             match its_bus_chain {
                 Some(bus_chain) => self.chains[bus_chain].passes_on(at, send),
@@ -1224,7 +1224,7 @@ impl AudioProcessor {
         (mixed, sent)
     }
 
-    fn bus_chain_at(&self, to: Destination) -> Option<usize> {
+    fn bus_chain_fed_by(&self, to: Destination) -> Option<usize> {
         match to {
             Destination::Bus(slot) => self.chain_bus_slots.iter().position(|bus_slot| *bus_slot == Some(slot)),
             Destination::Master => None,

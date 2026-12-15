@@ -13,6 +13,42 @@ interface Editing {
 
 const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
+export function preferencesHint(kept: readonly Preference[], remembering: boolean): string | null {
+  if (kept.length === 0) return "Nothing yet.";
+  if (!remembering) return "Remembering is off: Claude is sent none of these. They are kept until you delete them.";
+  const { leftOut } = preferencesSent(kept);
+  return leftOut > 0 ? `The ${counted(leftOut, "oldest is", "oldest are")} not sent: Claude is sent the newest that fit.` : null;
+}
+
+function PreferenceEdit({ draft, onDraft, onSave, onCancel }: { draft: string; onDraft: (draft: string) => void; onSave: (event: FormEvent) => void; onCancel: () => void }) {
+  return (
+    <form onSubmit={onSave} className="preferences-edit">
+      <input aria-label="Preference" value={draft} maxLength={MOST_PREFERENCE_CHARACTERS} onChange={(event) => onDraft(event.target.value)} autoFocus />
+      <button type="submit" className="primary" disabled={!draft.trim()}>
+        Save
+      </button>
+      <button type="button" onClick={onCancel}>
+        Cancel
+      </button>
+    </form>
+  );
+}
+
+function PreferenceShown({ preference, onEdit, onDelete }: { preference: Preference; onEdit: () => void; onDelete: () => void }) {
+  return (
+    <>
+      <span>{preference.text}</span>
+      <span className="muted small"> Added {preference.added}</span>
+      <button type="button" aria-label={`Edit ${preference.text}`} onClick={onEdit}>
+        Edit
+      </button>
+      <button type="button" aria-label={`Delete ${preference.text}`} onClick={onDelete}>
+        Delete
+      </button>
+    </>
+  );
+}
+
 export function PreferencesList({ bridge, remembering }: { bridge: PreferencesBridge; remembering: boolean }) {
   const [kept, setKept] = useState<readonly Preference[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -39,55 +75,31 @@ export function PreferencesList({ bridge, remembering }: { bridge: PreferencesBr
     if (editing && editing.draft.trim()) void change({ action: "edit", at: editing.at, text: editing.draft });
   };
 
-  const leftOut = kept ? preferencesSent(kept).leftOut : 0;
+  const hint = kept && preferencesHint(kept, remembering);
+  const someKept = kept !== null && kept.length > 0;
 
   return (
     <section aria-label="What Claude remembers" className="preferences">
       <h3>What Claude Remembers</h3>
-      {kept !== null && kept.length === 0 && <p className="settings-hint">Nothing yet.</p>}
-      {kept !== null && kept.length > 0 && !remembering && (
-        <p className="settings-hint">Remembering is off: Claude is sent none of these. They are kept until you delete them.</p>
-      )}
-      {remembering && leftOut > 0 && (
-        <p className="settings-hint">The {counted(leftOut, "oldest is", "oldest are")} not sent: Claude is sent the newest that fit.</p>
-      )}
-      {kept !== null && kept.length > 0 && (
+      {hint && <p className="settings-hint">{hint}</p>}
+      {someKept && (
         <ul className="preferences-list">
           {kept.map((preference, at) => (
             <li key={`${at}-${preference.text}`}>
               {editing?.at === at ? (
-                <form onSubmit={save} className="preferences-edit">
-                  <input
-                    aria-label="Preference"
-                    value={editing.draft}
-                    maxLength={MOST_PREFERENCE_CHARACTERS}
-                    onChange={(event) => setEditing({ at, draft: event.target.value })}
-                    autoFocus
-                  />
-                  <button type="submit" className="primary" disabled={!editing.draft.trim()}>
-                    Save
-                  </button>
-                  <button type="button" onClick={() => setEditing(null)}>
-                    Cancel
-                  </button>
-                </form>
+                <PreferenceEdit draft={editing.draft} onDraft={(draft) => setEditing({ at, draft })} onSave={save} onCancel={() => setEditing(null)} />
               ) : (
-                <>
-                  <span>{preference.text}</span>
-                  <span className="muted small"> Added {preference.added}</span>
-                  <button type="button" aria-label={`Edit ${preference.text}`} onClick={() => setEditing({ at, draft: preference.text })}>
-                    Edit
-                  </button>
-                  <button type="button" aria-label={`Delete ${preference.text}`} onClick={() => void change({ action: "delete", at })}>
-                    Delete
-                  </button>
-                </>
+                <PreferenceShown
+                  preference={preference}
+                  onEdit={() => setEditing({ at, draft: preference.text })}
+                  onDelete={() => void change({ action: "delete", at })}
+                />
               )}
             </li>
           ))}
         </ul>
       )}
-      {kept !== null && kept.length > 0 && !deletingAll && (
+      {someKept && !deletingAll && (
         <button type="button" onClick={() => setDeletingAll(true)}>
           Delete All
         </button>

@@ -5,9 +5,15 @@ import type { Bridge, RecordInput } from "./bridge";
 
 const NO_MIC = "No microphone";
 
-const CHOICES: { input: RecordInput; label: string; title: string }[] = [
+const choices = (onDrumTrack: boolean): { input: RecordInput; label: string; title: string }[] => [
   { input: "keys", label: "Keyboard", title: `${TOOLBAR_KEYS.record} records the MIDI keyboard onto the track showing` },
-  { input: "voice", label: "Voice", title: `${TOOLBAR_KEYS.record} records a hum from the microphone onto the track showing, as notes` },
+  {
+    input: "voice",
+    label: "Voice",
+    title: onDrumTrack
+      ? `${TOOLBAR_KEYS.record} records a beatbox from the microphone onto the drum track showing, as drum notes`
+      : `${TOOLBAR_KEYS.record} records a hum from the microphone onto the track showing, as notes`,
+  },
 ];
 
 function MicName({ bridge }: { bridge: Pick<Bridge, "micName"> }) {
@@ -35,16 +41,18 @@ function MicName({ bridge }: { bridge: Pick<Bridge, "micName"> }) {
 export function RecordInputSwitch({
   bridge,
   input,
+  onDrumTrack,
   onPick,
 }: {
   bridge: Pick<Bridge, "micName">;
   input: RecordInput;
+  onDrumTrack: boolean;
   onPick: (input: RecordInput) => void;
 }) {
   return (
     <>
       <div role="group" aria-label="Record from" className="segmented">
-        {CHOICES.map((choice) => (
+        {choices(onDrumTrack).map((choice) => (
           <button
             key={choice.input}
             type="button"

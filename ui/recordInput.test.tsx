@@ -38,13 +38,13 @@ const notice = () => screen.queryByRole("alert")?.textContent ?? null;
 const micStatus = () => screen.queryByRole("status", { name: "Microphone" })?.textContent ?? null;
 
 describe("the Keyboard/Voice switch", () => {
-  it("shows on an instrument track, Keyboard in a project that never picked, and hides on drum and audio tracks", async () => {
+  it("shows on instrument and drum tracks, Keyboard in a project that never picked, and hides on audio tracks", async () => {
     const { user } = await renderApp();
 
     expect(choice("Keyboard").getAttribute("aria-pressed")).toBe("true");
     expect(choice("Voice").getAttribute("aria-pressed")).toBe("false");
     await user.click(row("Drums"));
-    expect(inputSwitch()).toBeNull();
+    expect(choice("Voice").title).toContain("beatbox");
     await user.click(row("Vocals"));
     expect(inputSwitch()).toBeNull();
   });
@@ -82,14 +82,42 @@ describe("R with Voice", () => {
     expect(notice()).not.toBe(NO_KEYBOARD);
   });
 
-  it("on a drum track records keys, so no keyboard refuses it", async () => {
+  it("on a drum track records a beatbox, so no keyboard does not refuse it", async () => {
     const { bridge, user } = await renderApp(onVoice, []);
+    await user.click(row("Drums"));
+
+    await user.keyboard("r");
+
+    expect(bridge.recordCalls).toEqual([DRUMS]);
+    expect(notice()).not.toBe(NO_KEYBOARD);
+  });
+
+  it("on a drum track with Keyboard picked records keys, so no keyboard refuses it", async () => {
+    const { bridge, user } = await renderApp(threeKinds, []);
     await user.click(row("Drums"));
 
     await user.keyboard("r");
 
     expect(bridge.recordCalls).toEqual([]);
     expect(notice()).toBe(NO_KEYBOARD);
+  });
+
+  it("shows no Snap to key switch on a drum track", async () => {
+    const { user } = await renderApp(onVoice);
+    expect(screen.queryByRole("button", { name: /snap to key/i })).not.toBeNull();
+
+    await user.click(row("Drums"));
+
+    expect(inputSwitch()).not.toBeNull();
+    expect(screen.queryByRole("button", { name: /snap to key/i })).toBeNull();
+  });
+
+  it("after a beatbox take says how many hits didn't clearly match", async () => {
+    const { bridge } = await renderApp(onVoice);
+
+    await act(async () => bridge.emitRecorded({ project: onVoice, leftOut: "", beatbox: { hits: 8, unclear: 3 } }));
+
+    expect(notice()).toBe("3 hits didn't clearly match a sound: they went on the nearest pad");
   });
 
   it("says when no microphone is found", async () => {

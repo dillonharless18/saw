@@ -6,7 +6,7 @@ use saw_engine::{EngineHandle, HeldNote, PlayNumber, Recorded, RecordedNote, Rec
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::humming::{Heard, Hum, HumEnded, MicHeard, NotStarted, TakeMoment, hummed, hums_onto, mic_heard};
+use crate::humming::{Heard, HitsCounted, Hum, HumEnded, MicHeard, NotStarted, PassesHeard, TakeMoment, heard_passes, mic_heard, voice_take_onto};
 use crate::keyboard::keys_go_to;
 use crate::leaving::Wait;
 use crate::reporter::REPORT_INTERVAL;
@@ -23,6 +23,7 @@ const LIVE_NOTES_EVENT: &str = "live-notes";
 pub(crate) struct RecordedView {
     project: ProjectView,
     left_out: String,
+    beatbox: Option<HitsCounted>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -132,10 +133,10 @@ pub(crate) fn record(state: tauri::State<'_, AppState>, track_id: u32, count_in:
 }
 
 fn begin_recording(state: &AppState, track_id: u32, count_in: bool) -> Result<RecordAnswer, String> {
-    let (track, hums) = {
+    let (track, voice_take) = {
         let session = lock(&state.session, "session")?;
         let track = recordable(&session, track_id)?;
-        (track, hums_onto(session.project(), track))
+        (track, voice_take_onto(session.project(), track))
     };
     let mut engine = lock(&state.engine, "engine")?;
     let mut takes = lock(&state.takes, "takes")?;
@@ -146,7 +147,9 @@ fn begin_recording(state: &AppState, track_id: u32, count_in: bool) -> Result<Re
     if let Some(stopped_on) = state.keys.take_ended() {
         takes.set_aside(stopped_on, voice.end());
     }
-    if hums && let Err(not_started) = voice.start() {
+    if let Some(voice_take) = voice_take
+        && let Err(not_started) = voice.start(voice_take)
+    {
         return answer_when_the_mic_did_not_open(not_started);
     }
     takes.began(start_the_take(&mut engine, track, how_the_take_starts(count_in)));
@@ -318,7 +321,7 @@ fn ended_joined(state: &AppState, ended: &Ended) -> Result<Vec<HandedOver>, Stri
 
 fn pass_joined(state: &AppState, take: PlayNumber, pass: &[RecordedNote]) -> Result<Vec<HandedOver>, String> {
     let Some(track) = track_the_pass_joins(state, take)? else { return Ok(Vec::new()) };
-    passes_joined(state, track, &[played_on(track, pass)])
+    passes_joined(state, track, &PassesHeard { notes: vec![played_on(track, pass)], hits: None })
 }
 
 fn track_the_pass_joins(state: &AppState, take: PlayNumber) -> Result<Option<TrackId>, String> {
@@ -343,17 +346,22 @@ fn hummed_passes_over(state: &AppState) -> Result<Vec<HandedOver>, String> {
         return Ok(Vec::new());
     }
     let project = lock(&state.session, "session")?.project().clone();
-    let to_join = lock(&state.voice, "voice")?.passes_to_join(&project, state.sample_rate);
-    passes_joined(state, track, &hummed(&to_join, &project, track, state.sample_rate))
+    let Some((to_join, listens)) = lock(&state.voice, "voice")?.passes_to_join(&project, state.sample_rate) else { return Ok(Vec::new()) };
+    let heard = heard_passes(&to_join, &listens, &project, track, state.sample_rate);
+    let hits = lock(&state.voice, "voice")?.counted(heard.hits);
+    passes_joined(state, track, &PassesHeard { hits, ..heard })
 }
 
 fn take_joined(state: &AppState, take: PlayNumber, last_pass: &[RecordedNote]) -> Result<Vec<HandedOver>, String> {
     let Some((track, hum)) = what_the_take_leaves(state, take)? else { return Ok(Vec::new()) };
-    let Some(hum) = hum else { return passes_joined(state, track, &[played_on(track, last_pass)]) };
+    let Some(hum) = hum else { return passes_joined(state, track, &PassesHeard { notes: vec![played_on(track, last_pass)], hits: None }) };
     let project = lock(&state.session, "session")?.project().clone();
     match hum.ended(&project, track, state.sample_rate) {
         HumEnded::Refused => Ok(vec![HandedOver::MicRefused]),
-        HumEnded::Sung(passes) => passes_joined(state, track, &passes),
+        HumEnded::Sung(heard) => {
+            lock(&state.voice, "voice")?.landed(track, heard.hits);
+            passes_joined(state, track, &heard)
+        }
     }
 }
 
@@ -369,12 +377,12 @@ fn what_the_take_leaves(state: &AppState, take: PlayNumber) -> Result<Option<(Tr
     }
 }
 
-fn passes_joined(state: &AppState, track: TrackId, passes: &[Vec<Note>]) -> Result<Vec<HandedOver>, String> {
-    let joined: Vec<Option<RecordedView>> = passes.iter().map(|played| joined(state, track, played)).collect::<Result<_, _>>()?;
+fn passes_joined(state: &AppState, track: TrackId, heard: &PassesHeard) -> Result<Vec<HandedOver>, String> {
+    let joined: Vec<Option<RecordedView>> = heard.notes.iter().map(|played| joined(state, track, played, heard.hits)).collect::<Result<_, _>>()?;
     Ok(joined.into_iter().flatten().map(|view| HandedOver::Recorded(Box::new(view))).collect())
 }
 
-fn joined(state: &AppState, track: TrackId, played: &[Note]) -> Result<Option<RecordedView>, String> {
+fn joined(state: &AppState, track: TrackId, played: &[Note], beatbox: Option<HitsCounted>) -> Result<Option<RecordedView>, String> {
     if played.is_empty() {
         return Ok(None);
     }
@@ -382,7 +390,7 @@ fn joined(state: &AppState, track: TrackId, played: &[Note]) -> Result<Option<Re
     let joined = session.record_pass(track, played, grid_step_sent(state));
     let session = play_session(state, session)?;
     match joined {
-        Ok(PassJoined { left_out, .. }) => Ok(Some(RecordedView { project: ProjectView::of(&session), left_out: left_out.in_words() })),
+        Ok(PassJoined { left_out, .. }) => Ok(Some(RecordedView { project: ProjectView::of(&session), left_out: left_out.in_words(), beatbox })),
         Err(refused) => {
             eprintln!("a pass of {} notes was not kept: {refused}", played.len());
             Ok(None)
@@ -448,6 +456,10 @@ mod tests {
     const LEAD_IN: u64 = BEAT / 5;
     const BLOCK_TICKS: u64 = BLOCK_FRAMES as u64 / FRAMES_A_TICK;
     const CLOCK_STARTS: Moment = Moment::from_nanos(5_000_000_000);
+    const THUMP_HZ: f32 = 60.0;
+    const A_HIT: f32 = 0.2;
+    const AN_EIGHTH_OF_SECONDS: f32 = 0.25;
+    const BEFORE_THE_FIRST_HIT: f32 = 0.1;
 
     struct Recording {
         state: AppState,
@@ -694,6 +706,19 @@ mod tests {
 
         fn undone_one_at_a_time(&self, index: usize) -> Vec<Vec<u8>> {
             std::iter::from_fn(|| self.undo().map(|_| self.notes_on(index).into_iter().map(|(pitch, _, _)| pitch).collect())).collect()
+        }
+
+        fn velocities_on(&self, index: usize, pitch: u8) -> Vec<u8> {
+            let session = self.state.session.lock().unwrap();
+            let mut notes: Vec<(u64, u8)> = session
+                .project()
+                .timeline_notes()
+                .into_iter()
+                .filter(|note| note.track == self.tracks[index] && note.pitch == pitch)
+                .map(|note| (note.start_tick, note.velocity))
+                .collect();
+            notes.sort();
+            notes.into_iter().map(|(_, velocity)| velocity).collect()
         }
 
         fn notes_on(&self, index: usize) -> Vec<(u8, u64, u64)> {
@@ -1477,19 +1502,118 @@ mod tests {
         assert_eq!(pitches_on(&recording, 0), vec![C4, E4, G4]);
     }
 
-    #[test]
-    fn with_voice_saved_r_on_a_drum_track_records_the_keys() {
+    fn noise(seconds: f32, seed: u32) -> Vec<f32> {
+        let count = (seconds * MIC_RATE as f32) as usize;
+        (0..count)
+            .scan(seed, |state, _| {
+                *state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                Some((*state >> 8) as f32 / (1u32 << 23) as f32 - 1.0)
+            })
+            .collect()
+    }
+
+    fn dying_away(samples: Vec<f32>, loudness: f32, seconds: f32) -> Vec<f32> {
+        samples.into_iter().enumerate().map(|(n, sample)| loudness * sample * (-(n as f32) / MIC_RATE as f32 / seconds).exp()).collect()
+    }
+
+    fn thump(loudness: f32) -> Vec<f32> {
+        dying_away(sine(THUMP_HZ, A_HIT), loudness, 0.06)
+    }
+
+    fn burst(loudness: f32) -> Vec<f32> {
+        dying_away(noise(A_HIT, 7), loudness, 0.04)
+    }
+
+    fn tick(loudness: f32) -> Vec<f32> {
+        let noise = noise(A_HIT + 1.0 / MIC_RATE as f32, 11);
+        dying_away(noise.windows(2).map(|pair| pair[1] - pair[0]).collect(), loudness, 0.015)
+    }
+
+    fn on_eighths(hits: &[Vec<f32>]) -> Vec<f32> {
+        let gap = silence(AN_EIGHTH_OF_SECONDS - A_HIT);
+        let each: Vec<Vec<f32>> = hits.iter().flat_map(|hit| [hit.clone(), gap.clone()]).collect();
+        [vec![silence(BEFORE_THE_FIRST_HIT)], each, vec![silence(0.5)]].concat().concat()
+    }
+
+    fn taught_alone(hit: &[f32]) -> saw_core::HitSound {
+        let alone = [silence(0.1), hit.to_vec(), silence(0.3)].concat();
+        let heard = saw_engine::hits(&alone, MIC_RATE);
+        assert_eq!(heard.len(), 1, "{heard:?}");
+        heard[0].sound
+    }
+
+    fn saw_folder_taught(name: &str, taught: &[(Pad, Vec<f32>)]) -> std::path::PathBuf {
+        let folder = std::env::temp_dir().join(format!("saw-beatbox-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let sounds = taught.iter().fold(saw_core::TaughtSounds::default(), |sounds, (pad, hit)| sounds.taught(*pad, vec![taught_alone(hit)]).expect("taught").0);
+        saw_engine::keep_taught_sounds(&folder, &sounds, &[]).expect("kept");
+        folder
+    }
+
+    fn a_beatbox() -> Vec<f32> {
+        on_eighths(&[thump(0.2), tick(0.4), burst(0.5), tick(0.4), thump(0.9)])
+    }
+
+    fn beatbox_onto_the_kit(snap: bool, name: &str) -> (Recording, Vec<HandedOver>) {
         let mut recording = Recording::of_two_synths_with_the_second_muted();
         recording.records_voice();
-        recording.mic_will_hear(&c_e_g_a_beat_each());
+        recording.state.session.lock().unwrap().set_record_snap(snap);
+        crate::keep_grid_step(&recording.state, BEAT / 2);
+        let take = a_beatbox();
+        recording.mic_will_hear(&take);
+        let folder = saw_folder_taught(name, &[(Pad::Kick, thump(0.5)), (Pad::Clap, burst(0.5)), (Pad::ClosedHat, tick(0.5))]);
+        recording.state.voice.lock().unwrap().taught_sounds_kept_in(folder.clone());
         recording.record_the_track_showing(KIT);
-        assert!(!recording.is_humming(), "the mic stays shut");
-
-        recording.play_a_beat_of(Pad::Kick.pitch());
+        assert!(recording.is_humming(), "the mic is open");
+        recording.run(A_BEAT_OF_FRAMES);
+        assert!(recording.hand_over().is_empty(), "nothing joins before stop");
+        recording.run(take.len() * SAMPLE_RATE as usize / MIC_RATE as usize);
         recording.stop();
-        recording.hand_over();
+        let sent = recording.hand_over();
+        let _ = std::fs::remove_dir_all(folder);
+        (recording, sent)
+    }
 
-        assert_eq!(recording.notes_on(KIT), vec![(Pad::Kick.pitch(), 0, BEAT)]);
+    fn eighths_in(beats_counted: &[u64]) -> Vec<u64> {
+        beats_counted.iter().map(|eighth| eighth * BEAT / 2).collect()
+    }
+
+    #[test]
+    fn with_voice_a_beatbox_on_a_drum_track_lands_as_drum_notes_on_the_taught_pads_loud_hits_louder_as_one_undo_step() {
+        let (recording, sent) = beatbox_onto_the_kit(false, "lands");
+
+        let [HandedOver::Recorded(view)] = sent.as_slice() else { panic!("the page is sent the project once") };
+        assert_eq!(view.beatbox, Some(HitsCounted { hits: 5, unclear: 0 }));
+        let mut notes = recording.notes_on(KIT);
+        notes.sort_by_key(|(_, start, _)| *start);
+        assert_eq!(notes.iter().map(|(pitch, _, _)| *pitch).collect::<Vec<_>>(), [Pad::Kick, Pad::ClosedHat, Pad::Clap, Pad::ClosedHat, Pad::Kick].map(Pad::pitch));
+        for ((_, start, length), played_at) in notes.iter().zip(eighths_in(&[0, 1, 2, 3, 4])) {
+            assert!(start.abs_diff(played_at + BEAT / 5) <= A_SIXTEENTH / 2, "{notes:?}");
+            assert!(*length <= A_SIXTEENTH, "{notes:?}");
+        }
+        let kicks: Vec<u8> = recording.velocities_on(KIT, Pad::Kick.pitch());
+        assert_eq!(kicks, [60, 110], "the quiet kick and the loud one span the take's velocities");
+        assert!(!recording.is_humming(), "the mic is closed");
+        assert!(recording.undo().is_some());
+        assert_eq!(recording.notes_on(KIT), vec![], "one undo takes the whole beatbox away");
+    }
+
+    #[test]
+    fn with_snap_on_a_beatbox_lands_its_hits_on_the_grid_step() {
+        let (recording, _) = beatbox_onto_the_kit(true, "snapped");
+
+        let starts: Vec<u64> = recording.notes_on(KIT).iter().map(|(_, start, _)| *start).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+        assert_eq!(starts, eighths_in(&[0, 1, 2, 3, 4]));
+    }
+
+    #[test]
+    fn after_a_beatbox_take_claudes_context_names_it_and_its_hits() {
+        let (recording, _) = beatbox_onto_the_kit(false, "context");
+        let nothing_selected = serde_json::from_str::<crate::tools::SelectedDto>(r#"{"notes":[]}"#).unwrap();
+
+        let context = crate::tools::context_asked(&recording.state, nothing_selected, None).unwrap();
+
+        assert!(context.contains("The user's last beatbox take put 5 hits on \"Kit\" as drum notes.\n"), "{context}");
     }
 
     #[test]
@@ -1783,6 +1907,7 @@ mod tests {
         recording.hand_over();
         recording.run(sung.len() * SAMPLE_RATE as usize / MIC_RATE as usize);
         recording.stop();
+        recording.state.session.lock().unwrap().set_record_input(RecordInput::Keys);
 
         recording.record_the_track_showing(KIT);
         recording.play_a_beat_of(Pad::Kick.pitch());

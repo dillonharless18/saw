@@ -18,6 +18,10 @@ _Avoid_: Detected note, pitch event, hummed note
 One percussive sound heard in a beatbox, from a voice, hands or a pencil: where it starts, how long and loud it is, and its **hit sound**, five numbers saying what it sounds like (brightness, low share, high share, noisiness, decay). It is not yet a note in the project. The code calls the five numbers `HitSound`.
 _Avoid_: Onset, transient, drum event
 
+**Beatbox take**:
+A take recorded with Voice on a drum track: each hit lands as a short drum note (a 1/16, cut short by the next hit on its pad) on the pad of its taught sound, timed by the Snap switch, louder hits higher in velocity. Only the notes are kept, not the sound, and the hits that did not clearly match are counted and said after the take. The code calls the step `beatboxed_pass`, and a take's counts `HitsCounted`.
+_Avoid_: Drum take (for a voice take), beatbox recording
+
 **Taught sound**:
 A sound you beatboxed into the teaching screen and put on a drum pad, kept as the hit sounds of its examples; more examples sharpen it, and two may share a pad. A take's hits each go to the pad of the nearest taught sound, and one far from all of them is counted as not clearly matched. Before any is taught, SAW's **starting guesses** (a low boom, a "k", a "ts", a long "tsss") stand in. A **heard sound** is one of the distinct sounds SAW groups a teaching phrase's hits into, before you place it. Taught sounds are SAW's, for every project, never a project's: they are kept in SAW's own folder under `taught-sounds/`, each with its **teaching clips**, the short recordings of its hits, kept so it can be played back. The code calls them `TaughtSound`, `HeardSound` and `starting_guess`, and the store's reading and keeping `taught_sounds_in`, `keep_taught_sounds` and `clips_of`.
 _Avoid_: Mapping (for one sound), drum sample
@@ -29,7 +33,7 @@ The project's musical key, a tonic and a scale, which the toolbar's Key and Scal
 _Avoid_: Key for the API key or for the Keyboard switch
 
 **Record input**:
-What R records on an instrument track, picked by the toolbar's joined **Keyboard** / **Voice** switch: Keyboard records the MIDI keyboard, Voice a hum from the mic. Saved with the project; the code and Claude's `set_view record_input` call the two `keys` and `voice`.
+What R records on an instrument or drum track, picked by the toolbar's joined **Keyboard** / **Voice** switch: Keyboard records the MIDI keyboard, Voice a hum from the mic on an instrument track or a **beatbox take** on a drum track. Saved with the project; the code and Claude's `set_view record_input` call the two `keys` and `voice`.
 _Avoid_: Keys (as the switch's name), input source
 
 **Live key**:

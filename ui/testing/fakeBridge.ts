@@ -1007,7 +1007,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.recordCalls.push(trackId);
       fake.recordCountIns.push(countIn);
       const showing = afterMixing.tracks.find((track) => track.id === trackId);
-      const hums = afterMixing.recordInput === "voice" && showing?.sound !== "drums";
+      const hums = afterMixing.recordInput === "voice" && showing !== undefined && showing.sound !== "audio";
       if (hums && fake.micNamed === null) return "noMicrophone";
       reportTransport({ playing: true, recording: true, countInBeat: null });
       return "recording";

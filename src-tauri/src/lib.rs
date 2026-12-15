@@ -733,6 +733,7 @@ pub fn run() {
             click::start_as_kept(app.handle());
             theme::start_as_kept(app.handle());
             quit::answer_macos_quit_requests(app.handle());
+            humming::taught_sounds_kept_for(app.handle(), &app.state::<AppState>());
             files::reopen_last_project(app.handle(), &app.state::<AppState>());
             reporter::spawn_engine_reporter(app.handle().clone(), engine);
             recorder::spawn_recorder(app.handle().clone());

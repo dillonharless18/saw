@@ -167,7 +167,7 @@ describe("recording a take onto the track showing", () => {
     const { bridge, user } = await renderApp();
     await user.click(row("Bass"));
 
-    await act(async () => bridge.emitRecorded({ project: withTheTake, leftOut: "" }));
+    await act(async () => bridge.emitRecorded({ project: withTheTake, leftOut: "", beatbox: null }));
     await user.keyboard("{Meta>}a{/Meta}");
 
     expect(screen.getByText("3 notes selected")).toBeTruthy();
@@ -179,7 +179,7 @@ describe("recording a take onto the track showing", () => {
     await user.click(row("Bass"));
     await user.keyboard("r");
 
-    await act(async () => bridge.emitRecorded({ project: withTheTake, leftOut: "" }));
+    await act(async () => bridge.emitRecorded({ project: withTheTake, leftOut: "", beatbox: null }));
     await user.keyboard("{Meta>}a{/Meta}");
 
     expect(screen.getByText("3 notes selected")).toBeTruthy();
@@ -236,7 +236,7 @@ describe("recording refused where it cannot work", () => {
   it("a take that left notes out says how many and why", async () => {
     const { bridge } = await renderApp();
 
-    await act(async () => bridge.emitRecorded({ project: withTheTake, leftOut: "2 notes were left out: 2 on a looped clip's repeats." }));
+    await act(async () => bridge.emitRecorded({ project: withTheTake, leftOut: "2 notes were left out: 2 on a looped clip's repeats.", beatbox: null }));
 
     expect(notice()).toBe("2 notes were left out: 2 on a looped clip's repeats.");
   });
@@ -244,7 +244,7 @@ describe("recording refused where it cannot work", () => {
   it("a take that left nothing out says nothing", async () => {
     const { bridge } = await renderApp();
 
-    await act(async () => bridge.emitRecorded({ project: withTheTake, leftOut: "" }));
+    await act(async () => bridge.emitRecorded({ project: withTheTake, leftOut: "", beatbox: null }));
 
     expect(notice()).toBeNull();
   });

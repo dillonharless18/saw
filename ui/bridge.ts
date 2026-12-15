@@ -849,9 +849,15 @@ export interface Bridge {
   onAiAppsChanged(callback: (apps: AiAppsView) => void): Unsubscribe;
 }
 
+export interface HitsCounted {
+  hits: number;
+  unclear: number;
+}
+
 export interface RecordedView {
   project: ProjectView;
   leftOut: string;
+  beatbox: HitsCounted | null;
 }
 
 export interface LiveNoteView {

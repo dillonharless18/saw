@@ -86,6 +86,7 @@ import { NONE_HIDDEN, shows, zoneShown, type ToolbarHidden, type ToolbarItem } f
 import type { MenuAt } from "./useKeptOnScreen";
 import { KeySnapSwitch } from "./KeySnapSwitch";
 import { RecordInputSwitch } from "./RecordInputSwitch";
+import { afterTheTake } from "./beatboxNotices";
 import { aTakeIsUnderway, PlayControls } from "./PlayControls";
 import { ToolbarKey } from "./ToolbarKey";
 import { ToolbarSlot, ToolbarZone } from "./ToolbarZone";
@@ -209,13 +210,14 @@ const claudeProvider = (apiKey: string) => createClaudeProvider({ apiKey });
 
 const STOPPED: TransportView = { playing: false, recording: false, countInBeat: null };
 
-const takesARecordInput = (whole: ProjectView, shownTrack: TrackId | null, onDrumTrack: boolean) => {
+const takesARecordInput = (whole: ProjectView, shownTrack: TrackId | null) => {
   const showing = trackOf(whole, shownTrack);
-  return showing !== undefined && !isAudioTrack(showing) && !onDrumTrack;
+  return showing !== undefined && !isAudioTrack(showing);
 };
 
-const recordsVoice = (whole: ProjectView, shownTrack: TrackId | null, onDrumTrack: boolean) =>
-  whole.recordInput === "voice" && takesARecordInput(whole, shownTrack, onDrumTrack);
+const recordsVoice = (whole: ProjectView, shownTrack: TrackId | null) => whole.recordInput === "voice" && takesARecordInput(whole, shownTrack);
+
+const snapsAHumToTheKey = (whole: ProjectView, onDrumTrack: boolean) => whole.recordInput === "voice" && !onDrumTrack;
 
 function RecordInputControls({
   bridge,
@@ -234,18 +236,18 @@ function RecordInputControls({
   onSetKeySnap: (on: boolean) => void;
   shown: (item: ToolbarItem) => boolean;
 }) {
-  if (!takesARecordInput(whole, shownTrack, onDrumTrack)) return null;
+  if (!takesARecordInput(whole, shownTrack)) return null;
   return (
     <>
-      {shown("record_input") && <RecordInputSwitch bridge={bridge} input={whole.recordInput} onPick={onPickInput} />}
-      {shown("key_snap") && whole.recordInput === "voice" && <KeySnapSwitch on={whole.keySnap} hasKey={whole.key !== null} onSet={onSetKeySnap} />}
+      {shown("record_input") && <RecordInputSwitch bridge={bridge} input={whole.recordInput} onDrumTrack={onDrumTrack} onPick={onPickInput} />}
+      {shown("key_snap") && snapsAHumToTheKey(whole, onDrumTrack) && <KeySnapSwitch on={whole.keySnap} hasKey={whole.key !== null} onSet={onSetKeySnap} />}
     </>
   );
 }
 
 const inputZoneHasControls = (whole: ProjectView, shownTrack: TrackId | null, onDrumTrack: boolean, onToolbar: (item: ToolbarItem) => boolean) =>
   onToolbar("record_snap") ||
-  (takesARecordInput(whole, shownTrack, onDrumTrack) && (onToolbar("record_input") || (onToolbar("key_snap") && whole.recordInput === "voice")));
+  (takesARecordInput(whole, shownTrack) && (onToolbar("record_input") || (onToolbar("key_snap") && snapsAHumToTheKey(whole, onDrumTrack))));
 
 const isTextEntry = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
 
@@ -788,7 +790,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     const refusal = whyRecordingIsRefused(recordingAsked(whole, shownTrack, onDrumTrack, keyboards));
     if (refusal) return setNotice(refusal);
     setNotice(clearedIfStartsWith(...RECORDING_REFUSALS, ...VOICE_NOTICES));
-    const hums = whole !== null && recordsVoice(whole, shownTrack, onDrumTrack);
+    const hums = whole !== null && recordsVoice(whole, shownTrack);
     takeAskedFor.current = true;
     bridge
       .record(shownTrack, countsIn(whole))
@@ -853,9 +855,10 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   useEffect(
     () =>
-      bridge.onRecorded(({ project, leftOut }) => {
+      bridge.onRecorded(({ project, leftOut, beatbox }) => {
         showChangeMadeElsewhere(project);
-        if (leftOut) setNotice(leftOut);
+        const told = afterTheTake(leftOut, beatbox);
+        if (told) setNotice(told);
       }),
     [bridge, showChangeMadeElsewhere],
   );

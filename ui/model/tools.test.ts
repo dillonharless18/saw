@@ -2306,7 +2306,8 @@ describe("the set_view tool", () => {
     const field = (spec.inputSchema as { properties: { record_input: { enum: string[]; description: string } } }).properties.record_input;
 
     expect(field.enum).toEqual(["keys", "voice", "unchanged"]);
-    expect(field.description).toContain("What R records on an instrument track");
+    expect(field.description).toContain("What R records on an instrument or drum track");
+    expect(field.description).toContain("a beatbox on a drum track, whose hits land as drum notes");
     expect(field.description).toContain("saved with the project and is not an undo step");
     expect(field.description).toContain("you still cannot record");
     expect(spec.inputSchema.required).toContain("record_input");

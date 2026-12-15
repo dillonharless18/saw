@@ -66,7 +66,7 @@ describe("notes played while recording", () => {
       { ...heldE, clipId: 1, noteId: 4, trackId: SYNTH, lyric: "" },
     ];
 
-    await act(async () => bridge.emitRecorded({ project: { ...twoTracks, notes: [...twoTracks.notes, ...take] }, leftOut: "" }));
+    await act(async () => bridge.emitRecorded({ project: { ...twoTracks, notes: [...twoTracks.notes, ...take] }, leftOut: "", beatbox: null }));
     await shellSends(bridge, NO_LIVE_NOTES);
 
     expect(liveDrawn()).toBe(0);

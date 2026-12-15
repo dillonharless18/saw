@@ -9,6 +9,7 @@ use saw_core::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::humming::{BeatboxLanded, HitsCounted, Listens};
 use crate::plugin_controls::controls_set_through;
 use crate::plugin_helpers::{PluginHelpers, the_windows_settled_into};
 use crate::while_recording::{claude_waits, claude_waits_unless};
@@ -931,16 +932,37 @@ pub(crate) fn context_asked(state: &AppState, selected: SelectedDto, showing: Op
     let plugins = lock(&state.scan, "plugin scan")?.for_the_core().in_words();
     let session = lock(&state.session, "session")?;
     let recording = state.keys.recording();
-    let humming = lock(&state.voice, "voice")?.is_humming();
-    Ok(format!("{}{}{click}{plugins}", context_for(&session, selected, showing.map(TrackId)), recording_in_words(&session, recording, humming)))
+    let voice = lock(&state.voice, "voice")?;
+    let taking = recording_in_words(&session, recording, voice.listens());
+    let landed = beatbox_landed_in_words(&session, voice.beatbox_landed());
+    Ok(format!("{}{taking}{landed}{click}{plugins}", context_for(&session, selected, showing.map(TrackId))))
 }
 
-fn recording_in_words(session: &Session, recording: Option<TrackId>, humming: bool) -> String {
-    let doing = if humming { "humming" } else { "recording" };
+fn recording_in_words(session: &Session, recording: Option<TrackId>, listens: Option<&Listens>) -> String {
+    let doing = match listens {
+        None => "recording",
+        Some(Listens::Hum) => "humming",
+        Some(Listens::Beatbox(_)) => "beatboxing",
+    };
     recording
         .and_then(|track| track_of(session.project(), track))
         .map(|track| format!("The user is {doing} onto {}.\n", quoted_name(&track.name)))
         .unwrap_or_default()
+}
+
+fn beatbox_landed_in_words(session: &Session, landed: Option<BeatboxLanded>) -> String {
+    let Some(BeatboxLanded { track, hits: HitsCounted { hits, unclear } }) = landed else { return String::new() };
+    let Some(track) = track_of(session.project(), track) else { return String::new() };
+    let made = match hits {
+        1 => "1 hit".to_string(),
+        hits => format!("{hits} hits"),
+    };
+    let unclear = match unclear {
+        0 => String::new(),
+        1 => " 1 of them did not clearly match a sound the user taught and went on the nearest pad.".to_string(),
+        unclear => format!(" {unclear} of them did not clearly match a sound the user taught and went on the nearest pad."),
+    };
+    format!("The user's last beatbox take put {made} on {} as drum notes.{unclear}\n", quoted_name(&track.name))
 }
 
 fn clip_id_at(session: &Session, track: TrackId, tick: u64) -> Result<u32, String> {
@@ -1059,8 +1081,8 @@ mod tests {
         let session = demo_session();
         let track = &session.project().tracks()[0];
 
-        assert_eq!(recording_in_words(&session, Some(track.id), false), format!("The user is recording onto \"{}\".\n", track.name));
-        assert_eq!(recording_in_words(&session, None, false), "");
+        assert_eq!(recording_in_words(&session, Some(track.id), None), format!("The user is recording onto \"{}\".\n", track.name));
+        assert_eq!(recording_in_words(&session, None, None), "");
     }
 
     #[test]
@@ -1068,7 +1090,34 @@ mod tests {
         let session = demo_session();
         let track = &session.project().tracks()[0];
 
-        assert_eq!(recording_in_words(&session, Some(track.id), true), format!("The user is humming onto \"{}\".\n", track.name));
+        assert_eq!(recording_in_words(&session, Some(track.id), Some(&Listens::Hum)), format!("The user is humming onto \"{}\".\n", track.name));
+    }
+
+    #[test]
+    fn while_a_beatbox_take_runs_the_context_says_the_user_is_beatboxing_onto_the_track() {
+        let session = demo_session();
+        let track = &session.project().tracks()[0];
+        let beatboxing = Listens::Beatbox(saw_core::TaughtSounds::default());
+
+        assert_eq!(recording_in_words(&session, Some(track.id), Some(&beatboxing)), format!("The user is beatboxing onto \"{}\".\n", track.name));
+    }
+
+    #[test]
+    fn after_a_beatbox_take_the_context_names_it_and_its_hit_count() {
+        let session = demo_session();
+        let track = &session.project().tracks()[0];
+        let landed = |hits, unclear| Some(BeatboxLanded { track: track.id, hits: HitsCounted { hits, unclear } });
+
+        assert_eq!(beatbox_landed_in_words(&session, landed(16, 0)), format!("The user's last beatbox take put 16 hits on \"{}\" as drum notes.\n", track.name));
+        assert_eq!(
+            beatbox_landed_in_words(&session, landed(1, 1)),
+            format!(
+                "The user's last beatbox take put 1 hit on \"{}\" as drum notes. 1 of them did not clearly match a sound the user taught and went on the nearest pad.\n",
+                track.name
+            )
+        );
+        assert!(beatbox_landed_in_words(&session, landed(5, 2)).contains(" 2 of them did not clearly match"));
+        assert_eq!(beatbox_landed_in_words(&session, None), "");
     }
 
     #[test]

@@ -14,7 +14,7 @@ export const RECORDING_AUDIO = "Audio recording isn't built yet: show an instrum
 export const NO_KEYBOARD = "No MIDI keyboard is connected";
 export const RECORDING_REFUSALS = [PROPOSAL_OPEN, RECORDING_AUDIO, NO_KEYBOARD];
 
-const recordsKeys = ({ drums, input }: RecordingAsked) => drums || input === "keys";
+const recordsKeys = ({ input }: RecordingAsked) => input === "keys";
 
 const noKeyboard = ({ keyboards }: RecordingAsked) => keyboards !== null && keyboards.length === 0;
 

@@ -1,7 +1,8 @@
 use std::ops::Range;
 
-use saw_core::PlacedSungNote;
+use saw_core::{PlacedHit, PlacedSungNote};
 
+use crate::beatbox::{Hit, hits};
 use crate::capture::CapturedBlock;
 use crate::hum::{Heard, SungNote, hear, hear_latest};
 use crate::when_heard::{Moment, WhenHeard};
@@ -68,6 +69,13 @@ impl SungPass {
             .collect()
     }
 
+    pub fn hits_heard(&self) -> Vec<PlacedHit> {
+        hits(&self.samples, self.rates.mic)
+            .into_iter()
+            .map(|Hit { start, loudness, sound, .. }| PlacedHit { start_frame: self.start_frame + self.rates.as_output_frames(start), loudness, sound })
+            .collect()
+    }
+
     fn end(&self) -> u64 {
         self.start_frame + self.rates.as_output_frames(self.samples.len())
     }
@@ -111,6 +119,8 @@ mod tests {
     const START: Moment = Moment::from_nanos(1_000_000_000);
     const NO_CYCLE: Range<u64> = 0..u64::MAX;
     const NEAR: u64 = OUTPUT_RATE as u64 / 25;
+    const THUMP_HZ: f32 = 60.0;
+    const THUMP_DIES_AWAY_IN: f32 = 0.06;
 
     fn sine(hz: f32, seconds: f32) -> Vec<f32> {
         let count = (seconds * MIC_RATE as f32) as usize;
@@ -153,6 +163,30 @@ mod tests {
         assert_eq!(sung.len(), 1, "{sung:?}");
         assert_near(&sung[0], output_frames(1.25), A3);
         assert!(sung[0].end_frame.abs_diff(output_frames(1.75)) <= NEAR, "ends at {}", sung[0].end_frame);
+    }
+
+    fn thump(seconds: f32) -> Vec<f32> {
+        let count = (seconds * MIC_RATE as f32) as usize;
+        (0..count)
+            .map(|n| {
+                let at = n as f32 / MIC_RATE as f32;
+                LOUD * (std::f32::consts::TAU * THUMP_HZ * at).sin() * (-at / THUMP_DIES_AWAY_IN).exp()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_beatbox_hit_lands_at_the_frame_heard_when_it_was_made() {
+        let take = [silence(0.25), thump(0.3), silence(0.45), thump(0.3), silence(0.2)].concat();
+        let anchors = [anchor(0.0, output_frames(1.0))];
+
+        let passes = passes_sung(&in_blocks(&take), MIC_RATE, &anchors, NO_CYCLE);
+        let hit = passes.iter().flat_map(SungPass::hits_heard).collect::<Vec<_>>();
+
+        assert_eq!(hit.len(), 2, "{hit:?}");
+        assert!(hit[0].start_frame.abs_diff(output_frames(1.25)) <= NEAR, "starts at {}", hit[0].start_frame);
+        assert!(hit[1].start_frame.abs_diff(output_frames(2.0)) <= NEAR, "starts at {}", hit[1].start_frame);
+        assert!(hit.iter().all(|hit| hit.loudness > 0.0 && hit.sound.low_share > 0.9), "{hit:?}");
     }
 
     #[test]

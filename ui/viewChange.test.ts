@@ -267,7 +267,7 @@ describe("planView, every part at once and at its edges", () => {
         "Other tracks' notes are drawn behind the track showing",
         '"Synth": its notes are drawn behind the other tracks',
         '"Synth": the other tracks\' notes are not drawn behind it',
-        "R records a hum from the microphone on an instrument track",
+        "R records the microphone: a hum on an instrument track, a beatbox on a drum track",
         "A hum's notes snap to the nearest note in the project's key",
         "The metronome is on: it clicks while playing or recording",
         "The count-in is off: R from stopped records at once",

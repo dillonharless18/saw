@@ -870,6 +870,8 @@ describe("the view Claude changes", () => {
     expect(told).toContain("Do not change the track showing or the selection unasked");
     expect(told).toContain("You cannot press play, record or stop, move the playhead, or undo and redo");
     expect(told).toContain("a take they record, a hummed one too, joins the track as ordinary notes, which you can read and change like any others");
+    expect(told).toContain("On a drum track, voice records a beatbox: each hit lands as a drum note on the pad of the sound the user taught SAW");
+    expect(told).toContain("how many hits their last beatbox take made");
     expect(told).toContain("by humming into the microphone (set_view record_input picks which, keys being the toolbar's Keyboard switch and voice its Voice switch, and set_view key_snap whether a hum snaps to the project's key)");
   });
 
@@ -893,7 +895,7 @@ describe("the view Claude changes", () => {
     expect(bridge.recordInputCalls).toEqual(["voice"]);
     const voice = within(screen.getByRole("group", { name: "Record from" })).getByRole("button", { name: "Voice" });
     expect(voice.getAttribute("aria-pressed")).toBe("true");
-    expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("R records a hum from the microphone on an instrument track");
+    expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("R records the microphone: a hum on an instrument track, a beatbox on a drum track");
   });
 
   it("includes key snap, which the core is asked to save, and the Snap to key switch follows", async () => {

@@ -14,7 +14,7 @@ describe("why R does not record", () => {
     ["an audio track refuses it", { audio: true }, RECORDING_AUDIO],
     ["no keyboard refuses keys on an instrument track", { keyboards: [] }, NO_KEYBOARD],
     ["no keyboard refuses a drum track", { drums: true, keyboards: [] }, NO_KEYBOARD],
-    ["no keyboard refuses a drum track even with Voice picked", { drums: true, input: "voice", keyboards: [] }, NO_KEYBOARD],
+    ["no keyboard does not refuse a beatbox on a drum track", { drums: true, input: "voice", keyboards: [] }, null],
     ["with Voice picked, no keyboard is not a refusal", { input: "voice", keyboards: [] }, null],
     ["a keyboard list not yet heard is not a refusal", { keyboards: null }, null],
     ["the proposal is said before the audio track", { proposalOpen: true, audio: true, keyboards: [] }, PROPOSAL_OPEN],

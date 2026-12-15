@@ -168,19 +168,23 @@ fn named_with(name: &str, words: &[String]) -> bool {
     words.iter().any(|word| name.contains(word.as_str()))
 }
 
-const ASSIGNED_FIRST: &str = "A slot says what it does only once the user assigns a control to it in the plugin's window \
-(in IK Multimedia's plugins: right-click the control, then Automate)";
+const ASSIGNED_FIRST: &str = "A plugin may offer a control by name only once the user assigns it to a slot in the plugin's \
+window (in IK Multimedia's plugins: right-click the control, then Automate); read the controls again once the user has. \
+Some plugins still give an assigned slot no name, and then it cannot be set";
 
 fn slots_saying_nothing(slots: usize) -> String {
-    let (one, many) = ("slot whose name says nothing of what it does", "slots whose names say nothing of what they do");
-    counted(slots, one, many)
+    counted(slots, "slot whose name says nothing of what it does", "slots whose names say nothing of what they do")
+}
+
+fn assigned_first(slots: usize) -> String {
+    if slots == 0 { String::new() } else { format!(" It also has {}. {ASSIGNED_FIRST}.", slots_saying_nothing(slots)) }
 }
 
 fn unnamed_said(unnamed: &[&PluginControl]) -> String {
     match unnamed.first() {
         None => String::new(),
         Some(first) => format!(
-            "It also has {} (such as {}), left out. {ASSIGNED_FIRST}; read the controls again once the user has.\n",
+            "It also has {} (such as {}), left out. {ASSIGNED_FIRST}.\n",
             slots_saying_nothing(unnamed.len()),
             quoted_name(&first.name)
         ),
@@ -332,10 +336,6 @@ impl fmt::Display for ControlsSetRefused {
             ControlsSetRefused::NotOnOrOff { control, said } => write!(f, "{control} is {ON_OR_OFF}, not {}.", quoted_name(said)),
         }
     }
-}
-
-fn assigned_first(slots: usize) -> String {
-    if slots == 0 { String::new() } else { format!(" It also has {}. {ASSIGNED_FIRST}.", slots_saying_nothing(slots)) }
 }
 
 impl std::error::Error for ControlsSetRefused {}

@@ -149,7 +149,7 @@ fn the_controls_of_every_running_plugin_are_read_once_started_and_reach_claude_t
     assert_eq!(
         open.session.plugin_controls(&asked(0)).expect("the instrument's controls are known"),
         "\"fake:controls\", the instrument on \"Track\", has 1 control:\nLevel: 0 to 1 gain, now 1\nIt also has 1 slot whose name says nothing of what it does (such as \"Param 2\"), left out. \
-         A slot says what it does only once the user assigns a control to it in the plugin's window (in IK Multimedia's plugins: right-click the control, then Automate); read the controls again once the user has.\n"
+         A plugin may offer a control by name only once the user assigns it to a slot in the plugin's window (in IK Multimedia's plugins: right-click the control, then Automate); read the controls again once the user has. Some plugins still give an assigned slot no name, and then it cannot be set.\n"
     );
 }
 

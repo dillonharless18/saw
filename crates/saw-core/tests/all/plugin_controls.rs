@@ -97,7 +97,7 @@ fn slots_whose_names_say_nothing_are_left_out_and_counted() {
         "\"Fake Sampler\", the instrument on \"Keys\", has 1 control:\n\
          Cutoff: 20 to 20000 Hz, now 1200\n\
          It also has 2 slots whose names say nothing of what they do (such as \"Parameter 1\"), left out. \
-         A slot says what it does only once the user assigns a control to it in the plugin's window (in IK Multimedia's plugins: right-click the control, then Automate); read the controls again once the user has.\n"
+         A plugin may offer a control by name only once the user assigns it to a slot in the plugin's window (in IK Multimedia's plugins: right-click the control, then Automate); read the controls again once the user has. Some plugins still give an assigned slot no name, and then it cannot be set.\n"
     );
 }
 

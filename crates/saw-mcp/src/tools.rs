@@ -31,8 +31,8 @@ pub const PLUGIN_CONTROLS: &str = "plugin_controls";
 const PLUGIN_CONTROLS_SAYS: &str = "The controls of one plugin on a track that SAW may set, as the plugin names them, each \
 with its range and unit, its named values or on or off, and where it is now, one per line: for example \"Cutoff: 20 to \
 20000 Hz, now 1200\". Controls that share a name are numbered (\"Frequency 2\"). Slots whose names say nothing of what \
-they do are counted, not listed: they say what they do only once the user assigns a control to them in the plugin's \
-window. The overview says which plugins have controls and how many. place is 0 for the \
+they do are counted, not listed: a plugin may name a control only once the user assigns it to a slot in its window. \
+The overview says which plugins have controls and how many. place is 0 for the \
 track's instrument plugin and n for its effect n, in the order the overview gives them; words narrows the list to \
 controls named with any of them (\"filter, cutoff\"), or \"\" lists them all.";
 

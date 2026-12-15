@@ -63,7 +63,7 @@ fn a_name_not_listed_is_refused_with_the_names_that_are() {
     assert_eq!(
         controls_set_asked(&sampler_controls(), "Parameter 1 0.3").expect_err("an unnamed slot is not listed").to_string(),
         "\"Parameter 1 0.3\" names no control plugin_controls lists. Its controls are: Cutoff. It also has 2 slots whose names \
-         say nothing of what they do. A slot says what it does only once the user assigns a control to it in the plugin's window (in IK Multimedia's plugins: right-click the control, then Automate)."
+         say nothing of what they do. A plugin may offer a control by name only once the user assigns it to a slot in the plugin's window (in IK Multimedia's plugins: right-click the control, then Automate); read the controls again once the user has. Some plugins still give an assigned slot no name, and then it cannot be set."
     );
 }
 
@@ -73,7 +73,7 @@ fn a_set_on_a_plugin_of_only_slots_says_a_control_must_be_assigned_to_one_first(
     assert_eq!(
         controls_set_asked(&slots, "Cutoff 0.3").expect_err("no control is listed").to_string(),
         "\"Cutoff 0.3\" names no control plugin_controls lists: it lists none, as no control's name says what it does. It also \
-         has 1 slot whose name says nothing of what it does. A slot says what it does only once the user assigns a control to it in the plugin's window (in IK Multimedia's plugins: right-click the control, then Automate)."
+         has 1 slot whose name says nothing of what it does. A plugin may offer a control by name only once the user assigns it to a slot in the plugin's window (in IK Multimedia's plugins: right-click the control, then Automate); read the controls again once the user has. Some plugins still give an assigned slot no name, and then it cannot be set."
     );
     assert_eq!(
         controls_set_asked(&[], "Cutoff 0.3").expect_err("no control is listed").to_string(),

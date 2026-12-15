@@ -223,3 +223,18 @@ fn claude_is_told_when_the_window_is_in_mix() {
 
     assert!(s.chat_context(&[], None).contains("The window is in the Mix layout"));
 }
+
+#[test]
+fn others_shown_that_is_not_a_switch_reads_as_shown() {
+    let kept: Layout = serde_json::from_value(json!({ "othersShown": "no" })).unwrap();
+
+    assert!(kept.others_shown);
+}
+
+#[test]
+fn saved_layouts_saw_cannot_read_are_left_out_and_a_list_that_is_not_one_reads_as_none() {
+    let mixed = json!([{ "name": "Mixing", "layout": { "othersShown": false } }, { "name": 7 }, "Tracking", { "name": "Tracking" }]);
+    let names: Vec<String> = saved_layouts_readable(mixed).unwrap().into_iter().map(|saved| saved.name).collect();
+
+    assert_eq!((names, saved_layouts_readable(json!({ "name": "Mixing" })).unwrap()), (vec!["Mixing".to_string(), "Tracking".to_string()], Vec::new()));
+}

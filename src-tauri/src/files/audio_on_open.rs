@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use saw_core::storage;
+use saw_core::disk;
 use saw_core::{AudioSource, Clip, Command, MissingAudio, Note, Project, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
 use saw_engine::{AudioId, AudioProcessor, Stereo, wav_file};
 
@@ -57,19 +57,19 @@ fn saved_with_its_take(test: &str) -> PathBuf {
 fn saved_as(test: &str, project: &Project) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("saw-audio-{}-{test}", std::process::id())).join("Song.saw");
     let _ = std::fs::remove_dir_all(&folder);
-    storage::save(&folder, project).unwrap();
+    disk::save(&folder, project).unwrap();
     put_the_take_back(&folder);
     folder
 }
 
 fn put_the_take_back(folder: &Path) {
-    let take = storage::audio_file_in(folder, TAKE);
+    let take = disk::audio_file_in(folder, TAKE);
     std::fs::create_dir_all(take.parent().unwrap()).unwrap();
     std::fs::write(take, wav_file(&a_steady_take(2), FILE_RATE)).unwrap();
 }
 
 fn take_removed(folder: PathBuf) -> PathBuf {
-    std::fs::remove_file(storage::audio_file_in(&folder, TAKE)).unwrap();
+    std::fs::remove_file(disk::audio_file_in(&folder, TAKE)).unwrap();
     folder
 }
 
@@ -84,13 +84,13 @@ impl Opened {
 
     fn told_from(folder: &Path) -> (Opened, Option<String>) {
         let (state, processor) = app_state_on_an_engine(Session::new(Project::empty_with_track_named("Synth", TimeSignature::new(4, 4))), DEVICE_RATE);
-        let notice = replace_with_opened(&state, storage::open(folder).unwrap(), folder).unwrap().notice;
+        let notice = replace_with_opened(&state, disk::open(folder).unwrap(), folder).unwrap().notice;
         let (synth, vocals) = (track_named(&state, "Synth"), track_named(&state, "Vocals"));
         (Opened { state, processor, synth, vocals }, notice)
     }
 
     fn reopened(self, folder: &Path) -> Opened {
-        replace_with_opened(&self.state, storage::open(folder).unwrap(), folder).unwrap();
+        replace_with_opened(&self.state, disk::open(folder).unwrap(), folder).unwrap();
         self
     }
 
@@ -174,7 +174,7 @@ fn an_audio_clip_follows_its_tracks_volume_on_the_faders_square_law_as_every_tra
 fn a_projects_audio_is_decoded_by_a_step_that_needs_no_lock_of_the_apps_so_it_runs_before_the_session_is_locked() {
     let folder = saved_with_its_take("off-the-lock");
     let (state, _processor) = app_state_on_an_engine(Session::new(Project::empty_with_track_named("Synth", TimeSignature::new(4, 4))), DEVICE_RATE);
-    let project = storage::open(&folder).unwrap();
+    let project = disk::open(&folder).unwrap();
 
     let _held = state.session.lock().unwrap();
     let pool = audio_read_for(&project, &folder, DEVICE_RATE);
@@ -185,7 +185,7 @@ fn a_projects_audio_is_decoded_by_a_step_that_needs_no_lock_of_the_apps_so_it_ru
 #[test]
 fn a_project_whose_audio_cannot_be_read_still_opens_and_plays_nothing_for_it() {
     let folder = saved_with_its_take("missing");
-    std::fs::remove_file(storage::audio_file_in(&folder, TAKE)).unwrap();
+    std::fs::remove_file(disk::audio_file_in(&folder, TAKE)).unwrap();
     let mut opened = Opened::from(&folder);
 
     let heard = opened.loudness_on_bar_2();
@@ -198,7 +198,7 @@ fn read_without_waiting(folder: &Path) -> Option<saw_engine::AudioPool> {
     let (send, read) = std::sync::mpsc::channel();
     let reading = folder.to_path_buf();
     std::thread::spawn(move || {
-        let project = storage::open(&reading).unwrap();
+        let project = disk::open(&reading).unwrap();
         let _ = send.send(audio_read_for(&project, &reading, DEVICE_RATE));
     });
     read.recv_timeout(std::time::Duration::from_secs(5)).ok()
@@ -208,7 +208,7 @@ fn read_without_waiting(folder: &Path) -> Option<saw_engine::AudioPool> {
 #[test]
 fn a_take_that_is_a_pipe_is_not_read_and_the_project_opens_without_waiting() {
     let folder = saved_with_its_take("pipe");
-    let take = storage::audio_file_in(&folder, TAKE);
+    let take = disk::audio_file_in(&folder, TAKE);
     std::fs::remove_file(&take).unwrap();
     assert!(std::process::Command::new("mkfifo").arg(&take).status().unwrap().success());
 
@@ -224,7 +224,7 @@ fn a_take_that_is_a_pipe_is_not_read_and_the_project_opens_without_waiting() {
 #[test]
 fn a_take_that_links_outside_the_project_folder_is_not_read() {
     let folder = saved_with_its_take("links-outside");
-    let take = storage::audio_file_in(&folder, TAKE);
+    let take = disk::audio_file_in(&folder, TAKE);
     let outside = folder.parent().unwrap().join("outside.wav");
     std::fs::rename(&take, &outside).unwrap();
     std::os::unix::fs::symlink(&outside, &take).unwrap();
@@ -254,7 +254,7 @@ fn a_project_whose_audio_file_is_gone_opens_with_its_clip_marked_missing_and_tol
 #[test]
 fn a_project_whose_audio_file_cannot_be_decoded_opens_with_its_clip_marked_missing() {
     let folder = saved_with_its_take("undecodable");
-    std::fs::write(storage::audio_file_in(&folder, TAKE), b"not a wav file").unwrap();
+    std::fs::write(disk::audio_file_in(&folder, TAKE), b"not a wav file").unwrap();
 
     let (opened, notice) = Opened::told_from(&folder);
 

@@ -7,6 +7,7 @@ use common::{
     BAR, C4, E4, EIGHT_BARS, EIGHTH, FOUR_BARS, TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_MAX_BARS_OF_32_16, clip_names, four_four, four_four_bars_long, glide_ms_of, gliding_for, new_session, one_beat_clip_of_32_16_looping_to_the_end_of, quarter_note, reopened_with_glide_ms, saved_json,
     saved_track, summary, track_in,
 };
+use saw_core::disk;
 use saw_core::storage::{self, StorageError};
 use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, Lyric, MASTER_AT_REST, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Pan, Project, REVERB_AT_REST, ReverbPart, ReverbSend, Session, Sound, TimeSignature, TrackColour, TrackId, TrackKind, TrackSetting};
 use serde_json::{Value, json};
@@ -101,6 +102,40 @@ fn the_demo_saved_is_exactly_what_comes_back() {
 #[test]
 fn the_project_file_text_is_unchanged_byte_for_byte() {
     assert_eq!(project_with_every_field_set().to_file_text(), include_str!("../fixtures/project.json"));
+}
+
+#[test]
+fn the_text_to_save_is_the_project_file_text_and_its_bytes_open_back_in_memory() {
+    let p = project_with_every_field_set();
+
+    let text = storage::project_text_to_save(&p).unwrap();
+
+    assert_eq!(text, include_str!("../fixtures/project.json"));
+    assert_eq!(storage::project_from_saved_bytes(text.into_bytes()).unwrap(), p);
+}
+
+#[test]
+fn every_project_fixture_opens_from_its_bytes_in_memory_as_from_its_text() {
+    let fixtures = [
+        include_str!("../fixtures/project-version-1.json"),
+        include_str!("../fixtures/project-version-2.json"),
+        include_str!("../fixtures/project-version-3.json"),
+        include_str!("../fixtures/project-version-4.json"),
+        include_str!("../fixtures/project-version-5.json"),
+        include_str!("../fixtures/project-version-6.json"),
+        include_str!("../fixtures/project-version-7.json"),
+        include_str!("../fixtures/project-version-8.json"),
+        include_str!("../fixtures/project-version-9.json"),
+        include_str!("../fixtures/project-version-10.json"),
+        include_str!("../fixtures/project-version-11.json"),
+        include_str!("../fixtures/project.json"),
+    ];
+    for text in fixtures {
+        let opened = storage::project_from_saved_bytes(text.as_bytes().to_vec());
+
+        assert!(opened.is_ok(), "{opened:?}");
+        assert_eq!(opened, Project::from_file_text(text));
+    }
 }
 
 #[test]
@@ -657,7 +692,7 @@ fn a_save_that_fails_midway_leaves_the_last_one_whole_and_nothing_behind() {
     fs::create_dir_all(&in_the_way).unwrap();
     fs::write(in_the_way.join("kept.txt"), "kept").unwrap();
 
-    let error = storage::save(&folder, &busy_project()).unwrap_err();
+    let error = disk::save(&folder, &busy_project()).unwrap_err();
 
     assert!(matches!(error, StorageError::NotWritten(_)), "{error:?}");
     assert!(error.to_string().starts_with("it could not be written: "), "{error}");
@@ -669,30 +704,30 @@ fn a_save_that_fails_midway_leaves_the_last_one_whole_and_nothing_behind() {
 fn a_project_is_saved_as_a_folder_and_opened_from_it() {
     let folder = scratch("round-trip").join("My Song.saw");
     let p = busy_project();
-    storage::save(&folder, &p).unwrap();
+    disk::save(&folder, &p).unwrap();
 
     assert_eq!(fs::read_to_string(folder.join("project.json")).unwrap(), p.to_file_text());
-    assert_eq!(storage::open(&folder).unwrap(), p);
+    assert_eq!(disk::open(&folder).unwrap(), p);
     assert_eq!(storage::project_name(&folder), "My Song");
 }
 
 #[test]
 fn saving_again_replaces_the_file_and_leaves_nothing_else_behind() {
     let folder = song_folder("in-place");
-    storage::save(&folder, &busy_project()).unwrap();
+    disk::save(&folder, &busy_project()).unwrap();
     let kept_beside_the_project = folder.join("chat.json");
     fs::write(kept_beside_the_project, "kept").unwrap();
     let demo = Project::demo();
-    storage::save(&folder, &demo).unwrap();
+    disk::save(&folder, &demo).unwrap();
 
-    assert_eq!(storage::open(&folder).unwrap(), demo);
+    assert_eq!(disk::open(&folder).unwrap(), demo);
     assert_eq!(file_names_in(&folder), ["chat.json", "project.json"]);
 }
 
 #[test]
 fn a_missing_folder_cannot_be_opened() {
     let root = scratch("not-projects-missing");
-    assert_eq!(storage::open(&root.join("Nowhere.saw")).unwrap_err(), StorageError::NotAProject);
+    assert_eq!(disk::open(&root.join("Nowhere.saw")).unwrap_err(), StorageError::NotAProject);
 }
 
 #[test]
@@ -700,7 +735,7 @@ fn an_empty_folder_cannot_be_opened() {
     let root = scratch("not-projects-empty");
     let empty = root.join("Empty.saw");
     fs::create_dir_all(&empty).unwrap();
-    assert_eq!(storage::open(&empty).unwrap_err(), StorageError::NotAProject);
+    assert_eq!(disk::open(&empty).unwrap_err(), StorageError::NotAProject);
 }
 
 #[test]
@@ -709,20 +744,17 @@ fn a_plain_file_named_like_a_project_cannot_be_opened() {
     fs::create_dir_all(&root).unwrap();
     let file = root.join("File.saw");
     fs::write(&file, "text").unwrap();
-    assert_eq!(storage::open(&file).unwrap_err(), StorageError::NotAProject);
+    assert_eq!(disk::open(&file).unwrap_err(), StorageError::NotAProject);
 }
 
-fn refusal_to_open_a_project_file_holding(test: &str, contents: &[u8]) -> StorageError {
-    let folder = song_folder(test);
-    fs::create_dir_all(&folder).unwrap();
-    fs::write(folder.join("project.json"), contents).unwrap();
-    storage::open(&folder).unwrap_err()
+fn refusal_to_open_a_project_file_holding(contents: &[u8]) -> StorageError {
+    storage::project_from_saved_bytes(contents.to_vec()).unwrap_err()
 }
 
 #[test]
 fn a_project_file_that_is_not_text_is_damaged() {
     assert_eq!(
-        refusal_to_open_a_project_file_holding("bad-files-garbled", &[0xff, 0xfe, 0x00]).to_string(),
+        refusal_to_open_a_project_file_holding(&[0xff, 0xfe, 0x00]).to_string(),
         "it is damaged: the project file is not text"
     );
 }
@@ -731,7 +763,7 @@ fn a_project_file_that_is_not_text_is_damaged() {
 fn a_project_file_from_a_newer_version_is_refused_as_newer() {
     let mut newer = saved();
     newer["version"] = json!(NEWEST_PROJECT_VERSION + 1);
-    assert_eq!(refusal_to_open_a_project_file_holding("bad-files-newer", newer.to_string().as_bytes()), StorageError::NewerVersion { found: NEWEST_PROJECT_VERSION + 1, supported: NEWEST_PROJECT_VERSION });
+    assert_eq!(refusal_to_open_a_project_file_holding(newer.to_string().as_bytes()), StorageError::NewerVersion { found: NEWEST_PROJECT_VERSION + 1, supported: NEWEST_PROJECT_VERSION });
 }
 
 #[test]
@@ -739,7 +771,7 @@ fn a_project_file_that_is_a_folder_could_not_be_read() {
     let root = scratch("bad-files-odd");
     let odd = root.join("Odd.saw");
     fs::create_dir_all(odd.join("project.json")).unwrap();
-    let error = storage::open(&odd).unwrap_err();
+    let error = disk::open(&odd).unwrap_err();
     assert!(matches!(error, StorageError::NotRead(_)), "{error:?}");
     assert!(error.to_string().starts_with("it could not be read: "), "{error}");
 }
@@ -750,7 +782,7 @@ fn a_save_that_cannot_be_written_says_so() {
     fs::create_dir_all(&root).unwrap();
     let plain_file_where_the_folder_should_go = root.join("Taken.saw");
     fs::write(&plain_file_where_the_folder_should_go, "a file, not a folder").unwrap();
-    let error = storage::save(&plain_file_where_the_folder_should_go, &busy_project()).unwrap_err();
+    let error = disk::save(&plain_file_where_the_folder_should_go, &busy_project()).unwrap_err();
     assert!(matches!(error, StorageError::NotWritten(_)), "{error:?}");
     assert_eq!(
         error.to_string(),
@@ -762,28 +794,28 @@ fn a_save_that_cannot_be_written_says_so() {
 #[test]
 fn the_last_project_is_remembered_until_forgotten_though_the_markers_folder_is_not_made_yet() {
     let marker = scratch("last-project").join("config").join("last-project.txt");
-    assert_eq!(storage::last_project(&marker), None);
+    assert_eq!(disk::last_project(&marker), None);
 
     let folder = PathBuf::from("/Users/someone/Music/SAW/My Song.saw");
-    storage::remember_last(&marker, &folder);
-    assert_eq!(storage::last_project(&marker), Some(folder));
+    disk::remember_last(&marker, &folder);
+    assert_eq!(disk::last_project(&marker), Some(folder));
 
     let another = PathBuf::from("/Volumes/Work/Other.saw");
-    storage::remember_last(&marker, &another);
-    assert_eq!(storage::last_project(&marker), Some(another));
+    disk::remember_last(&marker, &another);
+    assert_eq!(disk::last_project(&marker), Some(another));
 
-    storage::forget_last(&marker);
-    assert_eq!(storage::last_project(&marker), None);
+    disk::forget_last(&marker);
+    assert_eq!(disk::last_project(&marker), None);
 }
 
 #[test]
 fn forgetting_the_last_project_twice_is_harmless() {
     let marker = scratch("last-project-forgotten-twice").join("config").join("last-project.txt");
-    storage::remember_last(&marker, &PathBuf::from("/Volumes/Work/Other.saw"));
-    storage::forget_last(&marker);
+    disk::remember_last(&marker, &PathBuf::from("/Volumes/Work/Other.saw"));
+    disk::forget_last(&marker);
 
-    storage::forget_last(&marker);
-    assert_eq!(storage::last_project(&marker), None);
+    disk::forget_last(&marker);
+    assert_eq!(disk::last_project(&marker), None);
 }
 
 #[test]
@@ -791,7 +823,7 @@ fn an_empty_marker_names_no_project() {
     let marker = scratch("empty-marker").join("last-project.txt");
     fs::create_dir_all(marker.parent().unwrap()).unwrap();
     fs::write(&marker, "  \n").unwrap();
-    assert_eq!(storage::last_project(&marker), None);
+    assert_eq!(disk::last_project(&marker), None);
 }
 
 mod chat {
@@ -844,11 +876,11 @@ mod chat {
     #[test]
     fn a_conversation_is_saved_beside_the_project_and_comes_back_exactly_leaving_the_project_alone() {
         let folder = song_folder("chat-round-trip");
-        storage::save(&folder, &busy_project()).unwrap();
+        disk::save(&folder, &busy_project()).unwrap();
         common::save_chat(&folder, &conversation_with_every_kind_of_entry_and_card(), &[]).unwrap();
 
         assert_eq!(common::open_chat_beside_no_drums(&folder).unwrap().entries, conversation_with_every_kind_of_entry_and_card());
-        assert_eq!(storage::open(&folder).unwrap(), busy_project());
+        assert_eq!(disk::open(&folder).unwrap(), busy_project());
     }
 
     #[test]
@@ -1032,7 +1064,7 @@ mod chat {
         conversation.push(a_reply_showing_lyrics(7));
         let lyrics = [lyrics_edited_twice(), kept(8, 1_765_401_000_000, lyrics("Day Line", &["Let go"]), &[])];
 
-        storage::save_chat(&folder, &conversation, &lyrics, &[]).unwrap();
+        disk::save_chat(&folder, &conversation, &lyrics, &[]).unwrap();
 
         assert!(fs::read_to_string(folder.join("chat.json")).unwrap().contains("\"Hold on, “hold” on\""));
         let opened = common::open_chat_beside_no_drums(&folder).unwrap();
@@ -1042,9 +1074,9 @@ mod chat {
     #[test]
     fn the_lyrics_stay_when_the_conversation_is_cleared() {
         let folder = song_folder("chat-lyrics-cleared");
-        storage::save_chat(&folder, &[a_reply_showing_lyrics(7)], &[lyrics_edited_twice()], &[]).unwrap();
+        disk::save_chat(&folder, &[a_reply_showing_lyrics(7)], &[lyrics_edited_twice()], &[]).unwrap();
 
-        storage::save_chat(&folder, &[], &[lyrics_edited_twice()], &[]).unwrap();
+        disk::save_chat(&folder, &[], &[lyrics_edited_twice()], &[]).unwrap();
 
         let opened = common::open_chat_beside_no_drums(&folder).unwrap();
         assert_eq!((opened.entries, opened.lyrics), (Vec::new(), vec![lyrics_edited_twice()]));
@@ -1055,7 +1087,7 @@ mod chat {
         let folder = song_folder("chat-lyrics-twice");
         let twice = [lyrics_edited_twice(), lyrics_edited_twice()];
 
-        let error = storage::save_chat(&folder, &[], &twice, &[]).unwrap_err();
+        let error = disk::save_chat(&folder, &[], &twice, &[]).unwrap_err();
         assert!(error.to_string().contains("two lyrics cards have the same number"), "{error}");
 
         let file = json!({ "format": "saw-chat", "version": 4, "entries": [], "lyrics": twice });
@@ -1113,10 +1145,10 @@ mod chat {
             [kept(1, 0, words.clone(), &[(0, words)])]
         };
         let most = (storage::MAX_CHAT_ITEMS - the_card_and_two_sections_three_times) / 3;
-        storage::save_chat(&folder, &[], &lines_of(most), &[]).unwrap();
+        disk::save_chat(&folder, &[], &lines_of(most), &[]).unwrap();
         assert!(common::open_chat_beside_no_drums(&folder).is_ok());
 
-        let error = storage::save_chat(&folder, &[], &lines_of(most + 1), &[]).unwrap_err();
+        let error = disk::save_chat(&folder, &[], &lines_of(most + 1), &[]).unwrap_err();
         assert!(error.to_string().contains("holds more than the 50000"), "{error}");
         let file = json!({ "format": "saw-chat", "version": 4, "entries": [], "lyrics": lines_of(most + 1) });
         chat_file_written_as(&folder, &serde_json::to_string(&file).unwrap());
@@ -1181,26 +1213,20 @@ mod chat {
 
     #[test]
     fn the_chat_file_text_is_unchanged_byte_for_byte() {
-        let folder = song_folder("chat-bytes");
         let kept = kept_for_the_fixture();
-        common::save_chat(&folder, &conversation_with_a_card_whose_proposal_is_kept(&kept), &kept).unwrap();
-        assert_eq!(fs::read_to_string(folder.join("chat.json")).unwrap(), include_str!("../fixtures/chat-v5.json"));
+        let text = storage::chat_text_to_save(&conversation_with_a_card_whose_proposal_is_kept(&kept), &[], &kept).unwrap();
+        assert_eq!(text, include_str!("../fixtures/chat-v5.json"));
     }
 
     #[test]
     fn version_2_3_and_4_chat_files_open_as_version_5_holds_them() {
         let [v2, v3, v4, v5] = [
-            ("chat-v2-same", include_str!("../fixtures/chat-v2.json")),
-            ("chat-v3-same", include_str!("../fixtures/chat-v3.json")),
-            ("chat-v4-same", include_str!("../fixtures/chat-v4.json")),
-            ("chat-v5-same", include_str!("../fixtures/chat-v5.json")),
+            include_str!("../fixtures/chat-v2.json"),
+            include_str!("../fixtures/chat-v3.json"),
+            include_str!("../fixtures/chat-v4.json"),
+            include_str!("../fixtures/chat-v5.json"),
         ]
-        .map(|(test, text)| {
-            let folder = song_folder(test);
-            fs::create_dir_all(&folder).unwrap();
-            fs::write(folder.join("chat.json"), text).unwrap();
-            common::open_chat_beside_no_drums(&folder).unwrap()
-        });
+        .map(|text| chat_opened_in_memory(text).unwrap());
         assert_eq!(v2, v5);
         assert_eq!(v3, v5);
         assert_eq!(v4, v5);
@@ -1211,20 +1237,24 @@ mod chat {
         fs::write(folder.join("chat.json"), text).unwrap();
     }
 
-    fn opened_from(name: &str, text: &str) -> Result<Vec<ChatEntry>, StorageError> {
-        let folder = song_folder(name);
-        chat_file_written_as(&folder, text);
-        common::open_chat_beside_no_drums(&folder).map(|saved| saved.entries)
+    const WRITTEN_AT: std::time::SystemTime = std::time::SystemTime::UNIX_EPOCH;
+
+    fn chat_opened_in_memory(text: &str) -> Result<storage::SavedChat, StorageError> {
+        storage::chat_from_saved_bytes(text.as_bytes().to_vec(), WRITTEN_AT, &std::collections::HashSet::new())
+    }
+
+    fn opened_from(text: &str) -> Result<Vec<ChatEntry>, StorageError> {
+        chat_opened_in_memory(text).map(|saved| saved.entries)
     }
 
     #[test]
     fn a_version_1_chat_file_opens_to_the_same_entries() {
-        assert_eq!(opened_from("chat-version-1", include_str!("../fixtures/chat.json")).unwrap(), as_version_1_saved_it());
+        assert_eq!(opened_from(include_str!("../fixtures/chat.json")).unwrap(), as_version_1_saved_it());
     }
 
     #[test]
     fn a_version_1_card_reads_without_rows_as_its_total_only() {
-        let opened = opened_from("chat-version-1-card", include_str!("../fixtures/chat.json")).unwrap();
+        let opened = opened_from(include_str!("../fixtures/chat.json")).unwrap();
         let Some(PastProposal::Accepted { added, tracks, .. }) = &opened[1].proposal else {
             panic!("{opened:?}")
         };
@@ -1233,7 +1263,7 @@ mod chat {
 
     #[test]
     fn a_version_2_card_keeps_each_tracks_name_as_proposed_and_its_kinds_of_change() {
-        let opened = opened_from("chat-version-2-card", include_str!("../fixtures/chat-v2.json")).unwrap();
+        let opened = opened_from(include_str!("../fixtures/chat-v2.json")).unwrap();
         let Some(PastProposal::Accepted { tracks, .. }) = &opened[1].proposal else {
             panic!("{opened:?}")
         };
@@ -1250,21 +1280,21 @@ mod chat {
             )
         };
         let whole = r#"{"name": "Bass", "notes": 2, "kinds": [{"kind": "new", "notes": 2}]}"#;
-        assert!(opened_from("chat-whole-row", &card(whole)).is_ok());
+        assert!(opened_from(&card(whole)).is_ok());
         for half in [
             r#"{"notes": 2, "kinds": []}"#,
             r#"{"name": "Bass", "kinds": []}"#,
             r#"{"name": "Bass", "notes": 2}"#,
             r#"{"name": "Bass", "notes": 2, "kinds": [{"kind": "new"}]}"#,
         ] {
-            let error = opened_from("chat-half-row", &card(half)).unwrap_err();
+            let error = opened_from(&card(half)).unwrap_err();
             assert!(error.to_string().starts_with("it is damaged: the chat file is not laid out as expected ("), "{half}: {error}");
         }
     }
 
     #[test]
     fn a_chat_file_from_a_newer_saw_is_refused_with_the_newer_version_words() {
-        let error = opened_from("chat-version-6", r#"{"format": "saw-chat", "version": 6, "entries": []}"#).unwrap_err();
+        let error = opened_from(r#"{"format": "saw-chat", "version": 6, "entries": []}"#).unwrap_err();
         assert_eq!(
             error.to_string(),
             "it was made by a newer version of SAW (file format 6; this version reads up to 5)"
@@ -1274,7 +1304,7 @@ mod chat {
     #[test]
     fn a_project_with_no_chat_file_has_an_empty_conversation() {
         let folder = song_folder("chat-none");
-        storage::save(&folder, &busy_project()).unwrap();
+        disk::save(&folder, &busy_project()).unwrap();
         assert_eq!(common::open_chat_beside_no_drums(&folder).unwrap().entries, Vec::new());
     }
 
@@ -1415,7 +1445,7 @@ mod chat {
         fs::write(&file, "text").unwrap();
         let error = common::open_chat_beside_no_drums(&file).unwrap_err();
         assert!(matches!(error, StorageError::NotRead(_)), "{error:?}");
-        assert_eq!(storage::open(&file).unwrap_err(), StorageError::NotAProject);
+        assert_eq!(disk::open(&file).unwrap_err(), StorageError::NotAProject);
     }
 }
 
@@ -1425,7 +1455,7 @@ const BOTH_FILES: [&str; 2] = ["project.json", "chat.json"];
 #[cfg(unix)]
 fn saved_with_an_empty_chat(test: &str) -> PathBuf {
     let folder = song_folder(test);
-    storage::save(&folder, &busy_project()).unwrap();
+    disk::save(&folder, &busy_project()).unwrap();
     common::save_chat(&folder, &[], &[]).unwrap();
     folder
 }
@@ -1445,7 +1475,7 @@ fn a_save_writes_inside_the_folder_whatever_is_left_at_its_unfinished_name() {
     fs::write(&kept, "left alone\n").unwrap();
     let never_made = link_beside_the_folder(&folder, "chat.json.saving", "never-made.txt");
 
-    storage::save(&folder, &busy_project()).unwrap();
+    disk::save(&folder, &busy_project()).unwrap();
     common::save_chat(&folder, &[], &[]).unwrap();
 
     assert_eq!(fs::read_to_string(&kept).unwrap(), "left alone\n");
@@ -1453,7 +1483,7 @@ fn a_save_writes_inside_the_folder_whatever_is_left_at_its_unfinished_name() {
     for file in BOTH_FILES {
         assert!(fs::symlink_metadata(folder.join(file)).unwrap().file_type().is_file(), "{file}");
     }
-    assert_eq!(storage::open(&folder).unwrap(), busy_project());
+    assert_eq!(disk::open(&folder).unwrap(), busy_project());
     assert_eq!(file_names_in(&folder), ["chat.json", "project.json"]);
 }
 
@@ -1477,7 +1507,7 @@ fn make_pipe(at: &Path) {
 #[test]
 fn a_project_or_chat_file_that_is_a_pipe_is_refused_without_waiting() {
     let folder = song_folder("file-is-a-pipe");
-    storage::save(&folder, &busy_project()).unwrap();
+    disk::save(&folder, &busy_project()).unwrap();
     let chat = folder.join("chat.json");
     make_pipe(&chat);
     let reading = folder.clone();
@@ -1487,7 +1517,7 @@ fn a_project_or_chat_file_that_is_a_pipe_is_refused_without_waiting() {
     let project = folder.join("project.json");
     make_pipe(&project);
     let reading = folder.clone();
-    let error = answered_without_waiting(&project, move || storage::open(&reading)).unwrap_err();
+    let error = answered_without_waiting(&project, move || disk::open(&reading)).unwrap_err();
     assert_eq!(error.to_string(), "it could not be read: the project file is not an ordinary file");
 }
 
@@ -1499,7 +1529,7 @@ fn a_project_or_chat_file_that_links_to_a_device_is_refused() {
     for file in BOTH_FILES {
         std::os::unix::fs::symlink("/dev/null", folder.join(file)).unwrap();
     }
-    assert!(matches!(storage::open(&folder), Err(StorageError::NotRead(_))));
+    assert!(matches!(disk::open(&folder), Err(StorageError::NotRead(_))));
     assert!(matches!(common::open_chat_beside_no_drums(&folder), Err(StorageError::NotRead(_))));
 }
 
@@ -1512,7 +1542,7 @@ fn a_project_or_chat_file_that_links_to_an_ordinary_file_in_its_folder_opens_as_
         fs::rename(folder.join(file), folder.join("kept").join(file)).unwrap();
         std::os::unix::fs::symlink(Path::new("kept").join(file), folder.join(file)).unwrap();
     }
-    assert_eq!(storage::open(&folder).unwrap(), busy_project());
+    assert_eq!(disk::open(&folder).unwrap(), busy_project());
     assert_eq!(common::open_chat_beside_no_drums(&folder).unwrap().entries, []);
 }
 
@@ -1522,7 +1552,7 @@ fn a_project_folder_reached_through_a_link_opens_as_before() {
     let folder = saved_with_an_empty_chat("folder-through-a-link");
     let linked = folder.parent().unwrap().join("Linked.saw");
     std::os::unix::fs::symlink("Song.saw", &linked).unwrap();
-    assert_eq!(storage::open(&linked).unwrap(), busy_project());
+    assert_eq!(disk::open(&linked).unwrap(), busy_project());
     assert_eq!(common::open_chat_beside_no_drums(&linked).unwrap().entries, []);
 }
 
@@ -1546,12 +1576,12 @@ fn done_in_a_folder_that_can_be_written_but_not_opened<T>(folder: &Path, work: i
 #[test]
 fn a_save_that_cannot_sync_its_folder_after_moving_the_file_into_place_is_reported_as_not_written() {
     let folder = song_folder("folder-cannot-be-synced");
-    storage::save(&folder, &Project::new(90.0, TimeSignature::new(3, 4))).unwrap();
+    disk::save(&folder, &Project::new(90.0, TimeSignature::new(3, 4))).unwrap();
     common::save_chat(&folder, &[], &[]).unwrap();
     let conversation = [says(storage::Speaker::User, "Synced?")];
 
     let [project_saved, chat_saved] = done_in_a_folder_that_can_be_written_but_not_opened(&folder, || {
-        [storage::save(&folder, &busy_project()), common::save_chat(&folder, &conversation, &[])]
+        [disk::save(&folder, &busy_project()), common::save_chat(&folder, &conversation, &[])]
     });
 
     for saved in [project_saved, chat_saved] {
@@ -1559,7 +1589,7 @@ fn a_save_that_cannot_sync_its_folder_after_moving_the_file_into_place_is_report
         assert!(matches!(error, StorageError::NotWritten(_)), "{error:?}");
         assert!(error.to_string().starts_with("it could not be written: "), "{error}");
     }
-    assert_eq!(storage::open(&folder).unwrap(), busy_project());
+    assert_eq!(disk::open(&folder).unwrap(), busy_project());
     assert_eq!(common::open_chat_beside_no_drums(&folder).unwrap().entries, conversation);
     assert_eq!(file_names_in(&folder), ["chat.json", "project.json"]);
 }
@@ -1571,7 +1601,7 @@ fn a_project_or_chat_file_that_links_out_of_its_folder_is_not_read_and_a_save_ke
     let other = root.join("Other.saw");
     let mut theirs = busy_project();
     theirs.apply(Command::AddTrack { name: "Private".to_string(), kind: TrackKind::Instrument(Sound::Synth) }).unwrap();
-    storage::save(&other, &theirs).unwrap();
+    disk::save(&other, &theirs).unwrap();
     let private = vec![says(storage::Speaker::User, "my own words")];
     common::save_chat(&other, &private, &[]).unwrap();
     let kept = (fs::read(other.join("project.json")).unwrap(), fs::read(other.join("chat.json")).unwrap());
@@ -1581,11 +1611,11 @@ fn a_project_or_chat_file_that_links_out_of_its_folder_is_not_read_and_a_save_ke
         std::os::unix::fs::symlink(Path::new("..").join("Other.saw").join(file), shared.join(file)).unwrap();
     }
 
-    assert_eq!(storage::open(&shared).unwrap_err().to_string(), "it could not be read: the project file lies outside the project folder");
+    assert_eq!(disk::open(&shared).unwrap_err().to_string(), "it could not be read: the project file lies outside the project folder");
     assert_eq!(common::open_chat_beside_no_drums(&shared).unwrap_err().to_string(), "it could not be read: the chat file lies outside the project folder");
 
     common::save_chat(&shared, &[], &[]).unwrap();
-    storage::save(&shared, &busy_project()).unwrap();
+    disk::save(&shared, &busy_project()).unwrap();
     for file in BOTH_FILES {
         assert!(fs::symlink_metadata(shared.join(file)).unwrap().is_file());
         let text = fs::read_to_string(shared.join(file)).unwrap();
@@ -1597,12 +1627,12 @@ fn a_project_or_chat_file_that_links_out_of_its_folder_is_not_read_and_a_save_ke
 #[test]
 fn a_project_or_chat_file_larger_than_saw_reads_is_refused_before_it_is_read() {
     let folder = song_folder("file-too-large");
-    storage::save(&folder, &busy_project()).unwrap();
+    disk::save(&folder, &busy_project()).unwrap();
     let sparse = |file: &str, bytes: u64| fs::File::create(folder.join(file)).unwrap().set_len(bytes).unwrap();
     sparse("project.json", (64 << 20) + 1);
     sparse("chat.json", (64 << 20) + 1);
     assert_eq!(
-        storage::open(&folder).unwrap_err().to_string(),
+        disk::open(&folder).unwrap_err().to_string(),
         "it could not be read: the project file is larger than the 64 MiB SAW reads"
     );
     assert_eq!(
@@ -1654,21 +1684,32 @@ fn a_file_of_more_tracks_than_a_project_holds_is_damaged_and_one_at_the_limit_op
 #[test]
 fn a_project_that_would_not_open_again_is_not_saved_and_the_saved_one_is_kept() {
     let folder = song_folder("would-not-open-again");
-    storage::save(&folder, &busy_project()).unwrap();
+    disk::save(&folder, &busy_project()).unwrap();
     let kept = fs::read(folder.join("project.json")).unwrap();
+
+    let error = disk::save(&folder, &a_project_with_a_note_too_long_to_open_again()).unwrap_err();
+
+    assert_eq!(error.to_string(), REFUSED_AS_WOULD_NOT_OPEN_AGAIN);
+    assert_eq!(fs::read(folder.join("project.json")).unwrap(), kept);
+    assert_eq!(file_names_in(&folder), ["project.json"]);
+}
+
+#[test]
+fn a_project_that_would_not_open_again_has_no_text_to_save_in_memory() {
+    let error = storage::project_text_to_save(&a_project_with_a_note_too_long_to_open_again()).unwrap_err();
+
+    assert_eq!(error.to_string(), REFUSED_AS_WOULD_NOT_OPEN_AGAIN);
+}
+
+const REFUSED_AS_WOULD_NOT_OPEN_AGAIN: &str =
+    "it could not be written: it would not open again, as it is damaged: a note in clip 2 has a length that is too long";
+
+fn a_project_with_a_note_too_long_to_open_again() -> Project {
     let mut unopenable = four_four();
     let track = unopenable.add_track("Synth");
     let clip = unopenable.add_clip(Clip::midi(BAR, vec![Note::new(C4, 0, (1 << 40) + 1, 96)]));
     unopenable.place_clip(track, clip, 0);
-
-    let error = storage::save(&folder, &unopenable).unwrap_err();
-
-    assert_eq!(
-        error.to_string(),
-        "it could not be written: it would not open again, as it is damaged: a note in clip 2 has a length that is too long"
-    );
-    assert_eq!(fs::read(folder.join("project.json")).unwrap(), kept);
-    assert_eq!(file_names_in(&folder), ["project.json"]);
+    unopenable
 }
 
 fn saved_with_an_empty_clip_inside_the_first() -> Value {
@@ -1736,8 +1777,8 @@ fn a_file_at_a_counters_ceiling_opens_refuses_the_edit_past_it_and_opens_again_o
         assert_eq!(refused, Err(saw_core::CommandError::NoIdsLeft), "{name}");
         assert_eq!(p, before, "{name}");
         let folder = song_folder(&format!("ceiling-{name}"));
-        storage::save(&folder, &p).unwrap();
-        assert_eq!(storage::open(&folder).unwrap(), p, "{name}");
+        disk::save(&folder, &p).unwrap();
+        assert_eq!(disk::open(&folder).unwrap(), p, "{name}");
     }
     let mut room_for_two = saved();
     room_for_two["next_id"] = json!(ceiling - 2);
@@ -1765,29 +1806,22 @@ fn compact_with_hidden_notes(count: u32) -> String {
 
 #[test]
 fn a_project_file_that_would_save_larger_than_saw_reads_is_refused_when_opened() {
-    let folder = song_folder("opens-so-saves");
-    fs::create_dir_all(&folder).unwrap();
     let compact = compact_with_hidden_notes(470_000);
     assert!(compact.len() < 64 << 20);
-    fs::write(folder.join("project.json"), &compact).unwrap();
 
-    let refused = storage::open(&folder).err().map(|e| e.to_string());
+    let refused = storage::project_from_saved_bytes(compact.into_bytes()).err().map(|e| e.to_string());
 
     assert_eq!(refused.as_deref(), Some("it could not be read: the project file, saved again, would be larger than the 64 MiB SAW reads"));
-    assert!(fs::read_to_string(folder.join("project.json")).unwrap() == compact);
 }
 
 #[test]
 fn a_chat_file_that_would_save_larger_than_saw_reads_is_refused_when_opened() {
-    let folder = song_folder("chat-opens-so-saves");
     let mut entries = vec![says(storage::Speaker::User, &"a".repeat((64 << 20) - (3 << 19)))];
     entries.extend((0..40_000).map(|_| says(storage::Speaker::User, "")));
     let compact = serde_json::to_string(&json!({ "format": "saw-chat", "version": 1, "entries": entries })).unwrap();
     assert!(compact.len() < 64 << 20);
-    fs::create_dir_all(&folder).unwrap();
-    fs::write(folder.join("chat.json"), &compact).unwrap();
 
-    let refused = common::open_chat_beside_no_drums(&folder).err().map(|e| e.to_string());
+    let refused = storage::chat_from_saved_bytes(compact.into_bytes(), std::time::SystemTime::UNIX_EPOCH, &std::collections::HashSet::new()).err().map(|e| e.to_string());
 
     assert_eq!(refused.as_deref(), Some("it could not be read: the chat file, saved again, would be larger than the 64 MiB SAW reads"));
 }
@@ -1964,15 +1998,15 @@ fn left_alone(at: &Path) -> bool {
 #[test]
 fn a_save_steps_past_a_folder_at_its_unfinished_name_and_leaves_that_folder_alone() {
     let folder = song_folder("unfinished-name-is-a-folder");
-    storage::save(&folder, &busy_project()).unwrap();
+    disk::save(&folder, &busy_project()).unwrap();
     let in_the_way = ["project.json.saving", "chat.json.saving"].map(|name| folder.join(name));
     in_the_way.iter().for_each(|at| plant_a_folder(at));
     let conversation = vec![says(storage::Speaker::User, "Kept?")];
 
-    storage::save(&folder, &busy_project()).unwrap();
+    disk::save(&folder, &busy_project()).unwrap();
     common::save_chat(&folder, &conversation, &[]).unwrap();
 
-    assert_eq!(storage::open(&folder).unwrap(), busy_project());
+    assert_eq!(disk::open(&folder).unwrap(), busy_project());
     assert_eq!(common::open_chat_beside_no_drums(&folder).unwrap().entries, conversation);
     assert!(in_the_way.iter().all(|at| left_alone(at)));
     assert_eq!(file_names_in(&folder), ["chat.json", "chat.json.saving", "project.json", "project.json.saving"]);
@@ -1981,7 +2015,7 @@ fn a_save_steps_past_a_folder_at_its_unfinished_name_and_leaves_that_folder_alon
 #[test]
 fn a_save_onto_a_folder_at_the_files_own_name_is_refused_naming_the_folder_in_the_way() {
     let folder = song_folder("file-name-is-a-folder");
-    storage::save(&folder, &busy_project()).unwrap();
+    disk::save(&folder, &busy_project()).unwrap();
     plant_a_folder(&folder.join("chat.json"));
 
     let error = common::save_chat(&folder, &[], &[]).unwrap_err();
@@ -1997,20 +2031,20 @@ fn a_save_onto_a_folder_at_the_files_own_name_is_refused_naming_the_folder_in_th
 #[test]
 fn a_save_with_folders_at_every_unfinished_name_it_tries_is_refused_saying_so_and_keeps_the_file_it_had() {
     let folder = song_folder("every-unfinished-name-is-a-folder");
-    storage::save(&folder, &busy_project()).unwrap();
+    disk::save(&folder, &busy_project()).unwrap();
     let in_the_way: Vec<PathBuf> = std::iter::once("project.json.saving".to_string())
         .chain((1..8).map(|n| format!("project.json.saving-{n}")))
         .map(|name| folder.join(name))
         .collect();
     in_the_way.iter().for_each(|at| plant_a_folder(at));
 
-    let error = storage::save(&folder, &Project::new(90.0, TimeSignature::new(3, 4))).unwrap_err();
+    let error = disk::save(&folder, &Project::new(90.0, TimeSignature::new(3, 4))).unwrap_err();
 
     assert_eq!(
         error.to_string(),
         "it could not be written: folders named project.json.saving and project.json.saving-1 to -7 are in the way in the project folder; move them and save again"
     );
-    assert_eq!(storage::open(&folder).unwrap(), busy_project());
+    assert_eq!(disk::open(&folder).unwrap(), busy_project());
     assert!(in_the_way.iter().all(|at| left_alone(at)));
 }
 
@@ -2201,7 +2235,7 @@ fn an_audio_file_that_is_a_pipe_or_links_to_one_is_refused_without_waiting() {
 
     for file in ["audio/pipe.wav", "audio/to-the-pipe.wav"] {
         let reading = folder.clone();
-        let refused = answered_without_waiting(&pipe, move || storage::audio_file_to_read(&reading, file)).unwrap_err();
+        let refused = answered_without_waiting(&pipe, move || disk::audio_file_to_read(&reading, file)).unwrap_err();
         assert_eq!(refused.to_string(), "the audio file is not an ordinary file", "{file}");
     }
 }
@@ -2213,7 +2247,7 @@ fn an_audio_file_that_links_outside_the_project_folder_is_refused() {
     fs::write(folder.parent().unwrap().join("elsewhere.wav"), "not the project's").unwrap();
     std::os::unix::fs::symlink(Path::new("..").join("..").join("elsewhere.wav"), folder.join("audio").join("linked.wav")).unwrap();
 
-    let refused = storage::audio_file_to_read(&folder, "audio/linked.wav").unwrap_err();
+    let refused = disk::audio_file_to_read(&folder, "audio/linked.wav").unwrap_err();
 
     assert_eq!(refused.to_string(), "the audio file lies outside the project folder");
 }
@@ -2226,12 +2260,12 @@ fn an_audio_file_inside_the_folder_is_found_at_its_resolved_path_and_every_name_
     std::os::unix::fs::symlink("take.wav", audio.join("linked.wav")).unwrap();
     fs::hard_link(audio.join("take.wav"), audio.join("hard-linked.wav")).unwrap();
     fs::write(audio.join("other.wav"), "another take").unwrap();
-    let take = storage::audio_file_to_read(&folder, "audio/take.wav").unwrap();
+    let take = disk::audio_file_to_read(&folder, "audio/take.wav").unwrap();
 
     assert_eq!(take.path, fs::canonicalize(audio.join("take.wav")).unwrap());
-    assert_eq!(storage::audio_file_to_read(&folder, "audio/linked.wav").unwrap(), take);
-    assert_eq!(storage::audio_file_to_read(&folder, "audio/hard-linked.wav").unwrap().identity, take.identity);
-    assert_ne!(storage::audio_file_to_read(&folder, "audio/other.wav").unwrap().identity, take.identity);
+    assert_eq!(disk::audio_file_to_read(&folder, "audio/linked.wav").unwrap(), take);
+    assert_eq!(disk::audio_file_to_read(&folder, "audio/hard-linked.wav").unwrap().identity, take.identity);
+    assert_ne!(disk::audio_file_to_read(&folder, "audio/other.wav").unwrap().identity, take.identity);
 }
 
 #[cfg(target_os = "macos")]
@@ -2239,7 +2273,7 @@ fn an_audio_file_inside_the_folder_is_found_at_its_resolved_path_and_every_name_
 fn an_audio_file_named_in_another_letter_case_is_the_same_file() {
     let folder = folder_with_audio("audio-in-another-case");
 
-    let as_named = storage::audio_file_to_read(&folder, "audio/take.wav").unwrap();
+    let as_named = disk::audio_file_to_read(&folder, "audio/take.wav").unwrap();
 
-    assert_eq!(storage::audio_file_to_read(&folder, "audio/TAKE.wav").unwrap(), as_named);
+    assert_eq!(disk::audio_file_to_read(&folder, "audio/TAKE.wav").unwrap(), as_named);
 }

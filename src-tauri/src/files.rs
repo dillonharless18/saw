@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use saw_core::disk;
 use saw_core::storage::{self, ChatEntry, LyricsCard, SavedChat, StorageError, UNTITLED};
 use saw_core::{Project, SavePoint, Session, SetAside, missing_audio_notice};
 use saw_engine::{AudioPool, audio_files, audio_missing, grouped_by_file};
@@ -46,7 +47,7 @@ fn last_project_marker(app: &AppHandle) -> Option<PathBuf> {
 
 fn remember_as_last(app: &AppHandle, folder: &Path) {
     if let Some(marker) = last_project_marker(app) {
-        storage::remember_last(&marker, folder);
+        disk::remember_last(&marker, folder);
     }
 }
 
@@ -155,7 +156,7 @@ fn save_in(state: &AppState, folder: PathBuf) -> Result<NamedProject, String> {
     let name = storage::project_name(&folder);
     let saved_before = known_folder(state)?;
     let (project, point) = end_drag_and_copy_to_save(&mut *lock(&state.session, "session")?);
-    storage::save_carrying_audio(saved_before.as_deref(), &folder, &project).map_err(|e| could_not_save_words(&name, &e))?;
+    disk::save_carrying_audio(saved_before.as_deref(), &folder, &project).map_err(|e| could_not_save_words(&name, &e))?;
     let project = mark_saved_in(state, point, folder)?;
     Ok(NamedProject { project, name })
 }
@@ -211,7 +212,7 @@ pub(crate) fn open_saved_project(
         return Ok(None);
     };
     let name = storage::project_name(&folder);
-    let project = storage::open(&folder).map_err(|e| could_not_open_words(&name, &e))?;
+    let project = disk::open(&folder).map_err(|e| could_not_open_words(&name, &e))?;
     let opened = replace_with_opened(&state, project, &folder)?;
     remember_as_last(&app, &folder);
     layouts::keep_the_window_layout(&app, &state);
@@ -245,7 +246,7 @@ fn replace_with_opened(state: &AppState, project: Project, folder: &Path) -> Res
 
 pub(crate) fn audio_read_for(project: &Project, folder: &Path, sample_rate: u32) -> AudioPool {
     let pool = AudioPool::new(sample_rate);
-    let found = audio_files(project).into_iter().map(|file| (file, storage::audio_file_to_read(folder, file)));
+    let found = audio_files(project).into_iter().map(|file| (file, disk::audio_file_to_read(folder, file)));
     let (to_read, _refused) = grouped_by_file(found);
     pool.read_each(to_read);
     pool
@@ -253,7 +254,7 @@ pub(crate) fn audio_read_for(project: &Project, folder: &Path, sample_rate: u32)
 
 fn session_opened_from(project: Project, folder: &Path) -> Session {
     let mut session = Session::new(project);
-    if let Ok(saved) = storage::open_chat(folder, &session.project().kit_tracks()) {
+    if let Ok(saved) = disk::open_chat(folder, &session.project().kit_tracks()) {
         session.keep_set_aside(saved.set_aside, saved.ids_named);
     }
     session
@@ -274,7 +275,7 @@ fn saved_chat(state: &AppState) -> Result<Option<SavedChat>, String> {
         return Ok(None);
     };
     let kit_tracks = lock(&state.session, "session")?.project().kit_tracks();
-    storage::open_chat(&folder, &kit_tracks).map(Some).map_err(|e| chat_not_shown_words(&e))
+    disk::open_chat(&folder, &kit_tracks).map(Some).map_err(|e| chat_not_shown_words(&e))
 }
 
 fn folder_once_the_conversation_is_read(state: &AppState) -> Result<Option<PathBuf>, String> {
@@ -322,7 +323,7 @@ impl ChatToWrite {
     }
 
     fn write(&self, entries: &[ChatEntry], lyrics: &[LyricsCard]) -> Result<(), String> {
-        storage::save_chat(&self.folder, entries, lyrics, &self.kept).map_err(|e| chat_not_saved_words(&e))
+        disk::save_chat(&self.folder, entries, lyrics, &self.kept).map_err(|e| chat_not_saved_words(&e))
     }
 }
 
@@ -360,7 +361,7 @@ pub(crate) fn reopen_last_project(app: &AppHandle, state: &AppState) {
         return;
     };
     let reopen = |folder: &Path| {
-        storage::open(folder)
+        disk::open(folder)
             .map_err(|e| why_not_reopened(e, folder, || folder.exists()))
             .and_then(|project| replace_with_opened(state, project, folder))
             .inspect(|_| layouts::keep_the_window_layout(app, state))
@@ -374,11 +375,11 @@ pub(crate) fn reopen_last_project(app: &AppHandle, state: &AppState) {
 }
 
 fn reopened_as_noted(marker: &Path, reopen: impl FnOnce(&Path) -> Result<Option<String>, String>) -> Option<String> {
-    let folder = storage::last_project(marker)?;
-    storage::forget_last(marker);
+    let folder = disk::last_project(marker)?;
+    disk::forget_last(marker);
     match reopen(&folder) {
         Ok(notice) => {
-            storage::remember_last(marker, &folder);
+            disk::remember_last(marker, &folder);
             notice
         }
         Err(why) => Some(not_reopened_notice(&storage::project_name(&folder), &why)),
@@ -623,7 +624,7 @@ mod tests {
     fn marker_noting_a_song(test: &str) -> (PathBuf, PathBuf) {
         let song = song_in_scratch(test);
         let marker = song.with_file_name(LAST_PROJECT_MARKER);
-        storage::remember_last(&marker, &song);
+        disk::remember_last(&marker, &song);
         (marker, song)
     }
 
@@ -636,7 +637,7 @@ mod tests {
             Ok(None)
         });
 
-        assert_eq!((notice, storage::last_project(&marker)), (None, Some(song)));
+        assert_eq!((notice, disk::last_project(&marker)), (None, Some(song)));
     }
 
     #[test]
@@ -645,7 +646,7 @@ mod tests {
 
         let notice = reopened_as_noted(&marker, |_| Ok(Some("The audio clip “Vox” is silent.".to_string())));
 
-        assert_eq!((notice, storage::last_project(&marker)), (Some("The audio clip “Vox” is silent.".to_string()), Some(song)));
+        assert_eq!((notice, disk::last_project(&marker)), (Some("The audio clip “Vox” is silent.".to_string()), Some(song)));
     }
 
     #[test]
@@ -655,7 +656,7 @@ mod tests {
         let notice = reopened_as_noted(&marker, |_| Err("it is not a SAW project".to_string()));
 
         assert_eq!(
-            (notice, storage::last_project(&marker)),
+            (notice, disk::last_project(&marker)),
             (Some("Could not reopen “Song”: it is not a SAW project. A new project was started instead.".to_string()), None)
         );
     }
@@ -667,7 +668,7 @@ mod tests {
         let stopped = std::panic::catch_unwind(|| reopened_as_noted(&marker, |_| panic!("stopped while reopening")));
 
         assert!(stopped.is_err());
-        assert_eq!(storage::last_project(&marker), None);
+        assert_eq!(disk::last_project(&marker), None);
     }
 
     #[test]
@@ -735,7 +736,7 @@ mod tests {
     }
 
     fn kept_in(folder: &Path) -> Vec<(u32, WhySetAside)> {
-        storage::open_chat(folder, &HashSet::new()).unwrap().set_aside.iter().map(|kept| (kept.proposal.id, kept.why)).collect()
+        disk::open_chat(folder, &HashSet::new()).unwrap().set_aside.iter().map(|kept| (kept.proposal.id, kept.why)).collect()
     }
 
     fn written_from(session: &Session, folder: &Path, entries: &[ChatEntry]) {
@@ -754,7 +755,7 @@ mod tests {
         written_from(&session, &folder, &a_card_for(open));
 
         assert_eq!(kept_in(&folder), [(open, WhySetAside::Saved), (rejected, WhySetAside::Rejected)]);
-        assert_eq!(storage::open_chat(&folder, &session.project().kit_tracks()).unwrap().entries, a_card_for(open));
+        assert_eq!(disk::open_chat(&folder, &session.project().kit_tracks()).unwrap().entries, a_card_for(open));
         assert_eq!(session.proposal().map(|open| open.id), Some(open));
     }
 

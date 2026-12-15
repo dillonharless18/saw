@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use saw_core::disk;
 use saw_core::storage;
 use saw_core::{AudioSource, Clip, Command, Project, Session, TimeSignature, TrackKind};
 
@@ -31,9 +32,9 @@ fn scratch(test: &str) -> PathBuf {
 
 fn saved_in(folder: &Path, with_its_take: bool) -> AppState {
     let project = a_take_on_bar_2();
-    storage::save(folder, &project).unwrap();
+    disk::save(folder, &project).unwrap();
     if with_its_take {
-        let take = storage::audio_file_in(folder, TAKE);
+        let take = disk::audio_file_in(folder, TAKE);
         std::fs::create_dir_all(take.parent().unwrap()).unwrap();
         std::fs::write(take, SAMPLES).unwrap();
     }
@@ -63,8 +64,8 @@ fn saving_as_a_new_folder_takes_the_audio_there_and_keeps_working_once_the_old_o
     assert_eq!(saved.name, "Song copy");
     assert_eq!(where_saved(&state), WhereSaved::In(new.clone()));
     assert!(!unsaved(&state));
-    assert_eq!(storage::open(&new).unwrap().tempo_bpm(), 90.0);
-    assert_eq!(std::fs::read(storage::audio_file_to_read(&new, TAKE).unwrap().path).unwrap(), SAMPLES);
+    assert_eq!(disk::open(&new).unwrap().tempo_bpm(), 90.0);
+    assert_eq!(std::fs::read(disk::audio_file_to_read(&new, TAKE).unwrap().path).unwrap(), SAMPLES);
 }
 
 #[test]
@@ -90,6 +91,6 @@ fn deleting_the_take_and_saving_leaves_its_file_in_the_project_folder() {
 
     save_in(&state, folder.clone()).unwrap();
 
-    assert!(storage::open(&folder).unwrap().tracks()[0].placements.is_empty());
-    assert_eq!(std::fs::read(storage::audio_file_in(&folder, TAKE)).unwrap(), SAMPLES);
+    assert!(disk::open(&folder).unwrap().tracks()[0].placements.is_empty());
+    assert_eq!(std::fs::read(disk::audio_file_in(&folder, TAKE)).unwrap(), SAMPLES);
 }

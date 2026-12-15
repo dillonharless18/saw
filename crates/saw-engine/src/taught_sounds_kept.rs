@@ -2,7 +2,8 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use saw_core::storage::{self, StorageError};
+use saw_core::disk;
+use saw_core::storage::StorageError;
 use saw_core::{HitSound, TaughtSoundId, TaughtSounds};
 
 use crate::beatbox::hits;
@@ -33,7 +34,7 @@ fn not_read_words(why: &StorageError) -> String {
 }
 
 pub fn taught_sounds_in(saw_folder: &Path) -> KeptSounds {
-    match storage::taught_sounds_read_in(&store_in(saw_folder)) {
+    match disk::taught_sounds_read_in(&store_in(saw_folder)) {
         Ok(read) if read.described_the_old_way => {
             KeptSounds { taught: described_from_clips(&read.taught, |id| clips_of(saw_folder, id)), refused: None }
         }
@@ -56,14 +57,14 @@ fn described_alone(clip: &MonoSound) -> Option<HitSound> {
 
 pub fn keep_taught_sounds(saw_folder: &Path, taught: &TaughtSounds, added: &[(TaughtSoundId, MonoSound)]) -> Result<(), String> {
     let store = store_in(saw_folder);
-    let kept = storage::taught_sounds_file_in(&store).map_err(|why| {
+    let kept = disk::taught_sounds_file_in(&store).map_err(|why| {
         format!("SAW did not keep this change to your taught sounds, so as not to write over a file it could not read: {why}.")
     })?;
     if let Some(why) = refusal_of_clips(taught, added) {
         return Err(why);
     }
     clear_clips_of_sounds_not_in(&store, &kept);
-    storage::write_taught_sounds_file(&store, taught).map_err(|why| format!("SAW could not keep your taught sounds: {why}."))?;
+    disk::write_taught_sounds_file(&store, taught).map_err(|why| format!("SAW could not keep your taught sounds: {why}."))?;
     added
         .iter()
         .try_for_each(|(id, clip)| add_clip(&clips_folder_of(&store, *id), clip))

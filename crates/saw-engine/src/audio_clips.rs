@@ -3,7 +3,7 @@ use std::io;
 use std::iter;
 use std::ops::Range;
 
-use saw_core::storage::{AudioFileFound, FileIdentity};
+use saw_core::disk::{AudioFileFound, FileIdentity};
 use saw_core::{AudioSource, ClipOnTimeline, MissingAudio, Project, Track};
 
 use crate::pool::{AudioId, FileToRead};

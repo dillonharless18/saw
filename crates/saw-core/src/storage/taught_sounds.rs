@@ -1,8 +1,6 @@
-use std::path::Path;
-
 use serde::{Deserialize, Serialize};
 
-use super::{FileKind, MIB, StorageError, Writing, as_text, damaged, file_text, parse_file, read_if_there, write_and_flush_to_disk, write_into_folder};
+use super::{FileKind, MIB, StorageError, as_text, damaged, file_text, parse_file};
 use crate::{Example, HeardAt, HitSound, PADS, Pad, TaughtSound, TaughtSoundId, TaughtSounds, colour_free};
 
 pub const TAUGHT_SOUNDS_FILE: &str = "taught-sounds.json";
@@ -11,19 +9,13 @@ const FIRST_VERSION_DESCRIBED_AS_NOW: u64 = 2;
 
 const NOT_AS_KEPT: &str = "a sound has no examples or a number that is not a number, or an id repeats or was never given out";
 
-const TAUGHT_SOUNDS_KIND: FileKind = FileKind {
+pub(crate) const TAUGHT_SOUNDS_KIND: FileKind = FileKind {
     called: "taught sounds file",
     format: "saw-taught-sounds",
     newest_version: 3,
     older_versions_pad_maps: &[],
     largest_bytes: 16 * MIB,
     refusal_when_not_this_format: || damaged("the taught sounds file is not one SAW wrote"),
-};
-
-const KEEPING: Writing = Writing {
-    a_folder: "a folder",
-    place_words: "SAW's taught-sounds folder",
-    retry_words: "try again",
 };
 
 #[derive(Serialize, Deserialize)]
@@ -129,24 +121,18 @@ pub fn taught_sounds_from_text(text: &str) -> Result<TaughtSounds, StorageError>
     taught_sounds_read_from_text(text).map(|read| read.taught)
 }
 
-pub fn taught_sounds_read_in(folder: &Path) -> Result<TaughtSoundsRead, StorageError> {
-    match read_if_there(folder, TAUGHT_SOUNDS_FILE, &TAUGHT_SOUNDS_KIND)? {
+pub fn taught_sounds_read_from_bytes(bytes: Option<Vec<u8>>) -> Result<TaughtSoundsRead, StorageError> {
+    match bytes {
         None => Ok(TaughtSoundsRead { taught: TaughtSounds::default(), described_the_old_way: false }),
         Some(bytes) => taught_sounds_read_from_text(&as_text(bytes, &TAUGHT_SOUNDS_KIND)?),
     }
 }
 
-pub fn taught_sounds_file_in(folder: &Path) -> Result<TaughtSounds, StorageError> {
-    taught_sounds_read_in(folder).map(|read| read.taught)
-}
-
-pub fn write_taught_sounds_file(folder: &Path, taught: &TaughtSounds) -> Result<(), StorageError> {
+pub fn taught_sounds_text_to_keep(taught: &TaughtSounds) -> Result<String, StorageError> {
     let text = taught_sounds_text(taught);
-    if !TAUGHT_SOUNDS_KIND.holds(text.len() as u64) {
-        return Err(StorageError::NotWritten(TAUGHT_SOUNDS_KIND.larger_than_read()));
-    }
+    TAUGHT_SOUNDS_KIND.check_fits_to_write(&text)?;
     if taught_sounds_from_text(&text).as_ref() != Ok(taught) {
         return Err(StorageError::NotWritten(format!("the taught sounds would not read back as they are: {NOT_AS_KEPT}")));
     }
-    write_into_folder(folder, TAUGHT_SOUNDS_FILE, &KEEPING, |unfinished| write_and_flush_to_disk(unfinished, text.as_bytes()))
+    Ok(text)
 }

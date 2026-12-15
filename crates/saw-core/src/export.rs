@@ -1,7 +1,8 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::storage::{StorageError, UNTITLED, Writing, write_and_flush_to_disk, write_into_folder};
+use crate::disk::{Writing, write_and_flush_to_disk, write_into_folder};
+use crate::storage::{StorageError, UNTITLED};
 use crate::{Project, ReverbSend, Track, TrackId, midi_file};
 
 const MIDI_ENDING: &str = "mid";

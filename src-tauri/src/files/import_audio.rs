@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use saw_core::storage;
+use saw_core::disk;
 use saw_core::tool_input::ClipChangeAsked;
 use saw_core::{Command, Project, Session, TimeSignature, TrackId, TrackKind};
 use saw_engine::{AudioId, AudioProcessor, Stereo, wav_file};
@@ -84,7 +84,7 @@ fn a_picked_wav_is_copied_into_the_projects_audio_folder_and_held_decoded_and_on
 
     let told = page_json(&picked);
     assert_eq!(told, serde_json::json!({ "pick": told["pick"], "name": "Vox take" }));
-    let copy = storage::audio_file_to_read(&importing.folder, "audio/Vox take.wav").unwrap().path;
+    let copy = disk::audio_file_to_read(&importing.folder, "audio/Vox take.wav").unwrap().path;
     assert_eq!(std::fs::read(copy).unwrap(), std::fs::read(&chosen).unwrap());
     let held = importing.state.audio.lock().unwrap().buffer(&AudioId::new("audio/Vox take.wav")).map(|b| b.frames().len());
     assert_eq!(held, Some(2 * DEVICE_RATE as usize));
@@ -102,7 +102,7 @@ fn a_second_file_of_the_same_name_is_copied_beside_the_first_under_a_number() {
 
     assert_eq!(picked_for(&importing.state, Importing::pick_of(&second)).unwrap().file, "audio/Vox 2.wav");
     assert!(picked_for(&importing.state, Importing::pick_of(&first)).is_err(), "only the latest pick waits");
-    assert!(storage::audio_file_in(&importing.folder, "audio/Vox.wav").exists());
+    assert!(disk::audio_file_in(&importing.folder, "audio/Vox.wav").exists());
 }
 
 #[test]
@@ -114,7 +114,7 @@ fn a_file_that_is_no_wav_is_refused_and_nothing_is_left_in_the_project() {
     let refused = take_in(&importing.state, &importing.folder, &chosen);
 
     assert!(refused.as_ref().is_err_and(|why| why.starts_with("Could not import “notes.wav”: it is not a WAV file SAW can read")), "{refused:?}");
-    assert!(!storage::audio_file_in(&importing.folder, "audio").exists() || std::fs::read_dir(storage::audio_file_in(&importing.folder, "audio")).unwrap().next().is_none());
+    assert!(!disk::audio_file_in(&importing.folder, "audio").exists() || std::fs::read_dir(disk::audio_file_in(&importing.folder, "audio")).unwrap().next().is_none());
 }
 
 #[test]
@@ -139,7 +139,7 @@ fn undoing_an_import_takes_the_clip_away_and_leaves_the_copied_file() {
     change(&importing.state, |session| Ok(session.undo()?.unwrap_or_default())).unwrap();
 
     assert!(importing.audio_tracks().is_empty());
-    assert!(storage::audio_file_in(&importing.folder, "audio/Vox.wav").exists());
+    assert!(disk::audio_file_in(&importing.folder, "audio/Vox.wav").exists());
 }
 
 #[test]
@@ -152,7 +152,7 @@ fn an_import_saved_and_opened_again_plays_from_the_projects_own_folder() {
     std::fs::remove_file(&chosen).unwrap();
 
     let (state, processor) = app_state_on_an_engine(Session::new(Project::empty_with_track_named("Synth", TimeSignature::new(4, 4))), DEVICE_RATE);
-    replace_with_opened(&state, storage::open(&importing.folder).unwrap(), &importing.folder).unwrap();
+    replace_with_opened(&state, disk::open(&importing.folder).unwrap(), &importing.folder).unwrap();
     let mut reopened = Importing { state, processor, ..importing };
 
     let (_, bar_2) = reopened.played_over_bars_1_and_2();
@@ -164,7 +164,7 @@ fn a_pick_taken_before_another_project_is_opened_is_never_placed_in_it() {
     let importing = a_saved_song("stale");
     let picked = importing.taken_in(&importing.a_wav_on_the_desktop("Vox.wav", 1));
 
-    replace_with_opened(&importing.state, storage::open(&importing.folder).unwrap(), &importing.folder).unwrap();
+    replace_with_opened(&importing.state, disk::open(&importing.folder).unwrap(), &importing.folder).unwrap();
 
     assert!(imported(&importing.state, Importing::pick_of(&picked), None, 1).is_err());
     assert!(importing.audio_tracks().is_empty());

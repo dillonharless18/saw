@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use saw_core::storage;
+use saw_core::disk;
 use saw_core::{AudioSource, Clip, Command, Project, TimeSignature, TrackKind};
 use saw_engine::{AudioId, AudioPool, FileToRead, READERS_AT_ONCE, ReadError, Stereo, audio_files, grouped_by_file, wav_file};
 
@@ -36,7 +36,7 @@ fn folder_with_one_take(test: &str) -> PathBuf {
 }
 
 fn to_read_in(folder: &Path, project: &Project) -> (Vec<FileToRead>, Vec<ReadError>) {
-    grouped_by_file(audio_files(project).into_iter().map(|file| (file, storage::audio_file_to_read(folder, file))))
+    grouped_by_file(audio_files(project).into_iter().map(|file| (file, disk::audio_file_to_read(folder, file))))
 }
 
 #[test]

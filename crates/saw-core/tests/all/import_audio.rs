@@ -1,6 +1,7 @@
 use crate::common;
 
 use common::{BAR, C4, four_four_bars_long, placed, quarter_note};
+use saw_core::disk;
 use saw_core::storage;
 use saw_core::{AudioOnto, AudioSource, Clip, ClipChange, Command, PickedAudio, Project, Session, Sound, TrackId, TrackKind};
 
@@ -197,9 +198,9 @@ fn a_file_copied_into_a_project_is_there_whole_with_no_unfinished_copy_beside_it
     let chosen = outside.join("Vox.wav");
     std::fs::write(&chosen, b"the samples").unwrap();
 
-    storage::copy_audio_in(&project, &chosen, "audio/Vox.wav").unwrap();
+    disk::copy_audio_in(&project, &chosen, "audio/Vox.wav").unwrap();
 
-    let found = storage::audio_file_to_read(&project, "audio/Vox.wav").unwrap();
+    let found = disk::audio_file_to_read(&project, "audio/Vox.wav").unwrap();
     assert_eq!(std::fs::read(found.path).unwrap(), b"the samples");
     let beside: Vec<_> = std::fs::read_dir(project.join("audio")).unwrap().map(|e| e.unwrap().file_name()).collect();
     assert_eq!(beside, ["Vox.wav"]);
@@ -220,9 +221,9 @@ fn audio_is_copied_into_a_project_only_through_folders_that_lie_inside_it() {
     std::fs::create_dir_all(project.join("inside")).unwrap();
     std::os::unix::fs::symlink(project.join("inside"), project.join("also")).unwrap();
 
-    let refused = storage::copy_audio_in(&project, &chosen, "audio/my vocal.wav").unwrap_err();
-    let deeper = storage::copy_audio_in(&project, &chosen, "audio/takes/my vocal.wav").unwrap_err();
-    let made_through = storage::copy_audio_in(&project, &chosen, "audio/new/my vocal.wav").unwrap_err();
+    let refused = disk::copy_audio_in(&project, &chosen, "audio/my vocal.wav").unwrap_err();
+    let deeper = disk::copy_audio_in(&project, &chosen, "audio/takes/my vocal.wav").unwrap_err();
+    let made_through = disk::copy_audio_in(&project, &chosen, "audio/new/my vocal.wav").unwrap_err();
 
     let words = "it could not be written: the audio could not be copied into the project: the audio folder lies outside the project folder";
     assert_eq!(refused.to_string(), words);
@@ -230,6 +231,6 @@ fn audio_is_copied_into_a_project_only_through_folders_that_lie_inside_it() {
     assert_eq!(made_through.to_string(), words);
     assert_eq!(std::fs::read_dir(&elsewhere).unwrap().map(|e| e.unwrap().file_name()).collect::<Vec<_>>(), ["takes"]);
     assert_eq!(std::fs::read_dir(elsewhere.join("takes")).unwrap().count(), 0);
-    storage::copy_audio_in(&project, &chosen, "also/my vocal.wav").unwrap();
+    disk::copy_audio_in(&project, &chosen, "also/my vocal.wav").unwrap();
     assert_eq!(std::fs::read(project.join("inside").join("my vocal.wav")).unwrap(), b"the user's take");
 }

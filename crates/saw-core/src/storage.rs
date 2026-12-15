@@ -1,7 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::fs::{self, File};
-use std::io::{ErrorKind, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::SystemTime;
 
 use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
@@ -10,9 +8,10 @@ use serde::{Deserialize, Deserializer, Serialize};
 mod taught_sounds;
 
 pub use taught_sounds::{
-    TAUGHT_SOUNDS_FILE, TaughtSoundsRead, taught_sounds_file_in, taught_sounds_from_text, taught_sounds_read_from_text,
-    taught_sounds_read_in, taught_sounds_text, write_taught_sounds_file,
+    TAUGHT_SOUNDS_FILE, TaughtSoundsRead, taught_sounds_from_text, taught_sounds_read_from_bytes, taught_sounds_read_from_text,
+    taught_sounds_text, taught_sounds_text_to_keep,
 };
+pub(crate) use taught_sounds::TAUGHT_SOUNDS_KIND;
 
 use crate::base64;
 use crate::clock::FrameClock;
@@ -795,23 +794,23 @@ fn file_text(file: &impl Serialize, kind: &FileKind) -> String {
     text
 }
 
-struct FileKind {
-    called: &'static str,
+pub(crate) struct FileKind {
+    pub(crate) called: &'static str,
     format: &'static str,
     newest_version: u64,
     older_versions_pad_maps: &'static [PadMap],
-    largest_bytes: u64,
+    pub(crate) largest_bytes: u64,
     refusal_when_not_this_format: fn() -> StorageError,
 }
 
 const MIB: u64 = 1 << 20;
 
 impl FileKind {
-    fn holds(&self, bytes: u64) -> bool {
+    pub(crate) fn holds(&self, bytes: u64) -> bool {
         bytes <= self.largest_bytes
     }
 
-    fn larger_than_read(&self) -> String {
+    pub(crate) fn larger_than_read(&self) -> String {
         format!("the {} is {}", self.called, self.more_than_read())
     }
 
@@ -834,7 +833,7 @@ impl FileKind {
     }
 }
 
-const PROJECT_KIND: FileKind = FileKind {
+pub(crate) const PROJECT_KIND: FileKind = FileKind {
     called: "project file",
     format: PROJECT_FORMAT,
     newest_version: PROJECT_VERSION,
@@ -1763,24 +1762,10 @@ pub(crate) fn note_fault(pitch: u8, velocity: u8, duration_ticks: u64) -> Option
     None
 }
 
-pub fn save(folder: &Path, project: &Project) -> Result<(), StorageError> {
-    write_whole(folder, PROJECT_FILE, &project_text_to_save(project)?)
-}
-
 pub fn project_text_to_save(project: &Project) -> Result<String, StorageError> {
     let text = text_that_opens_again(project)?;
     PROJECT_KIND.check_fits_to_write(&text)?;
     Ok(text)
-}
-
-pub fn save_carrying_audio(from: Option<&Path>, to: &Path, project: &Project) -> Result<(), StorageError> {
-    let text = text_that_opens_again(project)?;
-    if let Some(from) = from.filter(|from| !is_the_same_folder(from, to)) {
-        let mut carried = HashMap::new();
-        audio_files_named(project).into_iter().try_for_each(|file| carry_audio(from, to, file, &mut carried))?;
-    }
-    PROJECT_KIND.check_fits_to_write(&text)?;
-    write_whole(to, PROJECT_FILE, &text)
 }
 
 pub fn audio_files_named(project: &Project) -> Vec<&str> {
@@ -1800,35 +1785,6 @@ fn text_that_opens_again(project: &Project) -> Result<String, StorageError> {
     Ok(text)
 }
 
-fn is_the_same_folder(one: &Path, other: &Path) -> bool {
-    matches!((fs::canonicalize(one), fs::canonicalize(other)), (Ok(one), Ok(other)) if one == other)
-}
-
-fn carry_audio(from: &Path, to: &Path, file: &str, carried: &mut HashMap<FileIdentity, PathBuf>) -> Result<(), StorageError> {
-    let carry = |found: AudioFileFound| match carried.get(&found.identity) {
-        Some(copy) => linked_into_place(copy, to, file),
-        None => copied_into_place(&found.path, to, file).map(|()| {
-            carried.insert(found.identity, audio_file_in(to, file));
-        }),
-    };
-    audio_file_to_read(from, file)
-        .map_err(|e| e.to_string())
-        .and_then(carry)
-        .map_err(|why| StorageError::NotWritten(format!("the audio file {file} could not be copied: {why}")))
-}
-
-fn linked_into_place(copy: &Path, to: &Path, file: &str) -> Result<(), String> {
-    let named = audio_file_in(to, file);
-    if is_the_same_file(copy, &named) {
-        return Ok(());
-    }
-    put_into_its_folder(to, file, |unfinished| fs::hard_link(copy, unfinished))
-}
-
-fn is_the_same_file(one: &Path, other: &Path) -> bool {
-    matches!((fs::metadata(one), fs::metadata(other)), (Ok(a), Ok(b)) if identity_of(&a, one) == identity_of(&b, other))
-}
-
 pub const AUDIO_FOLDER: &str = "audio";
 const AUDIO_ENDING: &str = "wav";
 const NAME_OF_AN_UNNAMED_FILE: &str = "audio";
@@ -1843,34 +1799,6 @@ pub fn free_audio_file(chosen: &str, taken: impl Fn(&str) -> bool) -> String {
         .expect("there are more numbers than files")
 }
 
-pub fn copy_audio_in(folder: &Path, from: &Path, file: &str) -> Result<(), StorageError> {
-    copied_into_place(from, folder, file).map_err(|why| StorageError::NotWritten(format!("the audio could not be copied into the project: {why}")))
-}
-
-fn copied_into_place(source: &Path, to: &Path, file: &str) -> Result<(), String> {
-    put_into_its_folder(to, file, |unfinished| {
-        fs::copy(source, unfinished)?;
-        File::open(unfinished)?.sync_all()
-    })
-}
-
-fn put_into_its_folder(to: &Path, file: &str, put: impl FnOnce(&Path) -> std::io::Result<()>) -> Result<(), String> {
-    let (folders_inside, file_name) = file.rsplit_once('/').unwrap_or(("", file));
-    let folder = audio_file_in(to, folders_inside);
-    let made_inside = |folder: &Path| folder_inside(to, folder).map_err(|e| e.to_string());
-    made_inside(folder.ancestors().find(|made| made.exists()).unwrap_or(&folder))?;
-    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    made_inside(&folder)?;
-    put_beside_then_move_into_place(&folder, file_name, &SAVING, put)
-}
-
-fn folder_inside(to: &Path, folder: &Path) -> std::io::Result<()> {
-    if !to.exists() {
-        return Ok(());
-    }
-    inside(to, folder, AUDIO_FOLDER_CALLED).map(|_| ())
-}
-
 fn check_opens_again(text: &str) -> Result<(), StorageError> {
     match Project::from_file_text(text) {
         Ok(_) => Ok(()),
@@ -1878,121 +1806,7 @@ fn check_opens_again(text: &str) -> Result<(), StorageError> {
     }
 }
 
-fn write_whole(folder: &Path, file_name: &str, text: &str) -> Result<(), StorageError> {
-    write_into_folder(folder, file_name, &SAVING, |unfinished| write_and_flush_to_disk(unfinished, text.as_bytes()))
-}
-
-pub(crate) fn write_into_folder(
-    folder: &Path,
-    file_name: &str,
-    writing: &Writing,
-    put: impl FnOnce(&Path) -> std::io::Result<()>,
-) -> Result<(), StorageError> {
-    if is_taken_by_a_file(folder) {
-        return Err(StorageError::NotWritten(format!("there is a file of that name, which is not {}", writing.a_folder)));
-    }
-    fs::create_dir_all(folder).map_err(not_written)?;
-    put_beside_then_move_into_place(folder, file_name, writing, put).map_err(StorageError::NotWritten)
-}
-
-pub(crate) struct Writing {
-    pub(crate) a_folder: &'static str,
-    pub(crate) place_words: &'static str,
-    pub(crate) retry_words: &'static str,
-}
-
-const SAVING: Writing = Writing { a_folder: "a project folder", place_words: "the project folder", retry_words: "save again" };
-
 pub const UNTITLED: &str = "Untitled";
-
-fn put_beside_then_move_into_place(
-    folder: &Path,
-    file_name: &str,
-    writing: &Writing,
-    put: impl FnOnce(&Path) -> std::io::Result<()>,
-) -> Result<(), String> {
-    let finished = folder.join(file_name);
-    if is_a_folder(&finished) {
-        return Err(format!("a folder named {file_name} is in the way in {}; move it and {}", writing.place_words, writing.retry_words));
-    }
-    let unfinished = unfinished_name_clear_of_folders(folder, file_name, writing)?;
-    put_then_move(folder, &unfinished, &finished, put).map_err(|e| {
-        let _ = fs::remove_file(&unfinished);
-        e.to_string()
-    })
-}
-
-fn put_then_move(folder: &Path, unfinished: &Path, finished: &Path, put: impl FnOnce(&Path) -> std::io::Result<()>) -> std::io::Result<()> {
-    clear_away(unfinished)?;
-    put(unfinished)?;
-    fs::rename(unfinished, finished)?;
-    flush_folder_to_disk(folder)
-}
-
-const UNFINISHED_SUFFIX: &str = ".saving";
-const UNFINISHED_NAMES_TRIED: usize = 8;
-
-fn is_a_folder(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|found| found.is_dir())
-}
-
-fn unfinished_name_clear_of_folders(folder: &Path, file_name: &str, writing: &Writing) -> Result<PathBuf, String> {
-    let unfinished = format!("{file_name}{UNFINISHED_SUFFIX}");
-    std::iter::once(unfinished.clone())
-        .chain((1..UNFINISHED_NAMES_TRIED).map(|n| format!("{unfinished}-{n}")))
-        .map(|name| folder.join(name))
-        .find(|path| !is_a_folder(path))
-        .ok_or_else(|| {
-            format!(
-                "folders named {unfinished} and {unfinished}-1 to -{} are in the way in {}; move them and {}",
-                UNFINISHED_NAMES_TRIED - 1,
-                writing.place_words,
-                writing.retry_words
-            )
-        })
-}
-
-fn is_taken_by_a_file(folder: &Path) -> bool {
-    folder.exists() && !folder.is_dir()
-}
-
-#[cfg(unix)]
-fn flush_folder_to_disk(folder: &Path) -> std::io::Result<()> {
-    File::open(folder)?.sync_all()
-}
-
-#[cfg(not(unix))]
-fn flush_folder_to_disk(_folder: &Path) -> std::io::Result<()> {
-    Ok(())
-}
-
-pub(crate) fn write_and_flush_to_disk(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let mut file = File::create_new(path)?;
-    file.write_all(bytes)?;
-    file.sync_all()
-}
-
-fn clear_away(path: &Path) -> std::io::Result<()> {
-    match fs::remove_file(path) {
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
-        cleared => cleared,
-    }
-}
-
-fn not_written(e: std::io::Error) -> StorageError {
-    StorageError::NotWritten(e.to_string())
-}
-
-pub fn open(folder: &Path) -> Result<Project, StorageError> {
-    let bytes = read_whole(folder, PROJECT_FILE, &PROJECT_KIND).map_err(|e| {
-        if means_no_project_there(e.kind()) {
-            StorageError::NotAProject
-        } else {
-            not_read(e)
-        }
-    })?;
-    project_from_saved_bytes(bytes)
-}
 
 pub fn project_from_saved_bytes(bytes: Vec<u8>) -> Result<Project, StorageError> {
     let project = Project::from_file_text(&as_text(bytes, &PROJECT_KIND)?)?;
@@ -2000,95 +1814,8 @@ pub fn project_from_saved_bytes(bytes: Vec<u8>) -> Result<Project, StorageError>
     Ok(project)
 }
 
-fn read_whole(folder: &Path, file_name: &str, kind: &FileKind) -> std::io::Result<Vec<u8>> {
-    let path = folder.join(file_name);
-    let found = ordinary_file_at(&path, kind.called)?;
-    let path = inside(folder, &path, kind.called)?;
-    check_held(found.len(), kind)?;
-    let bytes = read_enough_to_tell_it_is_too_large(&path, kind.largest_bytes)?;
-    check_held(bytes.len() as u64, kind)?;
-    Ok(bytes)
-}
-
-fn ordinary_file_at(path: &Path, called: &str) -> std::io::Result<fs::Metadata> {
-    let found = fs::metadata(path)?;
-    if !found.is_file() {
-        return Err(std::io::Error::other(format!("the {called} is not an ordinary file")));
-    }
-    Ok(found)
-}
-
-fn inside(folder: &Path, path: &Path, called: &str) -> std::io::Result<PathBuf> {
-    let resolved = fs::canonicalize(path)?;
-    if !resolved.starts_with(fs::canonicalize(folder)?) {
-        return Err(std::io::Error::other(format!("the {called} lies outside the project folder")));
-    }
-    Ok(resolved)
-}
-
-fn check_held(bytes: u64, kind: &FileKind) -> std::io::Result<()> {
-    if !kind.holds(bytes) {
-        return Err(std::io::Error::other(kind.larger_than_read()));
-    }
-    Ok(())
-}
-
-fn read_enough_to_tell_it_is_too_large(path: &Path, largest_bytes: u64) -> std::io::Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    File::open(path)?.take(largest_bytes + 1).read_to_end(&mut bytes)?;
-    Ok(bytes)
-}
-
-fn means_no_project_there(kind: ErrorKind) -> bool {
-    matches!(kind, ErrorKind::NotFound | ErrorKind::NotADirectory)
-}
-
-fn not_read(e: std::io::Error) -> StorageError {
-    StorageError::NotRead(e.to_string())
-}
-
 fn as_text(bytes: Vec<u8>, kind: &FileKind) -> Result<String, StorageError> {
     String::from_utf8(bytes).map_err(|_| damaged(format!("the {} is not text", kind.called)))
-}
-
-pub fn audio_file_in(folder: &Path, file: &str) -> PathBuf {
-    file.split('/').fold(folder.to_path_buf(), |path, part| path.join(part))
-}
-
-const AUDIO_FILE_CALLED: &str = "audio file";
-const AUDIO_FOLDER_CALLED: &str = "audio folder";
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct FileIdentity(Identity);
-
-#[cfg(unix)]
-type Identity = (u64, u64);
-
-#[cfg(not(unix))]
-type Identity = PathBuf;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AudioFileFound {
-    pub path: PathBuf,
-    pub identity: FileIdentity,
-}
-
-pub fn audio_file_to_read(folder: &Path, file: &str) -> std::io::Result<AudioFileFound> {
-    let named = audio_file_in(folder, file);
-    let found = ordinary_file_at(&named, AUDIO_FILE_CALLED)?;
-    let path = inside(folder, &named, AUDIO_FILE_CALLED)?;
-    Ok(AudioFileFound { identity: identity_of(&found, &path), path })
-}
-
-#[cfg(unix)]
-fn identity_of(found: &fs::Metadata, _path: &Path) -> FileIdentity {
-    use std::os::unix::fs::MetadataExt;
-    FileIdentity((found.dev(), found.ino()))
-}
-
-#[cfg(not(unix))]
-fn identity_of(_found: &fs::Metadata, path: &Path) -> FileIdentity {
-    FileIdentity(path.to_path_buf())
 }
 
 pub fn project_name(folder: &Path) -> String {
@@ -2100,31 +1827,11 @@ pub fn project_name(folder: &Path) -> String {
     named.unwrap_or(folder.as_os_str()).to_string_lossy().into_owned()
 }
 
-pub fn remember_last(marker: &Path, folder: &Path) {
-    let Some(folder) = folder.to_str() else {
-        return;
-    };
-    if let Some(parent) = marker.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    let _ = fs::write(marker, folder);
-}
-
-pub fn last_project(marker: &Path) -> Option<PathBuf> {
-    let noted = fs::read_to_string(marker).ok()?;
-    let noted = noted.trim();
-    (!noted.is_empty()).then(|| PathBuf::from(noted))
-}
-
-pub fn forget_last(marker: &Path) {
-    let _ = fs::remove_file(marker);
-}
-
 pub const CHAT_FILE: &str = "chat.json";
 
 const CHAT_VERSION: u64 = 5;
 
-const CHAT_KIND: FileKind = FileKind {
+pub(crate) const CHAT_KIND: FileKind = FileKind {
     called: "chat file",
     format: "saw-chat",
     newest_version: CHAT_VERSION,
@@ -2314,10 +2021,6 @@ fn has_a_number_twice(lyrics: &[LyricsCard]) -> bool {
     !lyrics.iter().all(|card| seen.insert(card.id))
 }
 
-fn last_written(file: &Path) -> SystemTime {
-    fs::metadata(file).and_then(|found| found.modified()).unwrap_or_else(|_| SystemTime::now())
-}
-
 fn millis_since_1970(time: SystemTime) -> u64 {
     time.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
 }
@@ -2460,10 +2163,6 @@ fn within_what_the_conversation_leaves(held: usize, set_aside: &[SetAside]) -> &
     &set_aside[..fits]
 }
 
-pub fn save_chat(folder: &Path, entries: &[ChatEntry], lyrics: &[LyricsCard], set_aside: &[SetAside]) -> Result<(), StorageError> {
-    write_whole(folder, CHAT_FILE, &chat_text_to_save(entries, lyrics, set_aside)?)
-}
-
 pub fn chat_text_to_save(entries: &[ChatEntry], lyrics: &[LyricsCard], set_aside: &[SetAside]) -> Result<String, StorageError> {
     let held = items_in(entries) + items_in_lyrics(lyrics);
     if let Some(why) = holds_more_than_shown(held, "the conversation") {
@@ -2489,13 +2188,6 @@ fn chat_file_text(entries: &[ChatEntry], lyrics: &[LyricsCard], set_aside: &[Set
         set_aside: set_aside.iter().map(KeptFile::of).collect(),
     };
     file_text(&file, &CHAT_KIND)
-}
-
-pub fn open_chat(folder: &Path, kit_tracks: &HashSet<TrackId>) -> Result<SavedChat, StorageError> {
-    let Some(bytes) = read_if_there(folder, CHAT_FILE, &CHAT_KIND)? else {
-        return Ok(SavedChat::default());
-    };
-    chat_from_saved_bytes(bytes, last_written(&folder.join(CHAT_FILE)), kit_tracks)
 }
 
 pub fn chat_from_saved_bytes(bytes: Vec<u8>, last_written: SystemTime, kit_tracks: &HashSet<TrackId>) -> Result<SavedChat, StorageError> {
@@ -2529,19 +2221,9 @@ fn with_a_card_not_kept_as_discarded(entry: ChatEntry, set_aside: &[SetAside]) -
     if not_kept { ChatEntry { proposal: Some(PastProposal::Discarded), ..entry } } else { entry }
 }
 
-fn read_if_there(folder: &Path, file_name: &str, kind: &FileKind) -> Result<Option<Vec<u8>>, StorageError> {
-    match read_whole(folder, file_name, kind) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(not_read(e)),
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
-    use super::{PROJECT_KIND, PadAt, ProjectFile, audio_file_in, parse_file};
+    use super::{PROJECT_KIND, PadAt, ProjectFile, parse_file};
     use crate::{AudioSource, Clip, ClipId, Note, Pad, Project, Sound, TimeSignature, TrackKind};
 
     const ONE_BAR: u64 = 3840;
@@ -2552,13 +2234,6 @@ mod tests {
         drums: ClipId,
         bass: ClipId,
         take: ClipId,
-    }
-
-    #[test]
-    fn an_audio_clips_file_is_found_in_the_project_folder_part_by_part() {
-        let folder = Path::new("/projects/Song.saw");
-
-        assert_eq!(audio_file_in(folder, "audio/take 2.wav"), folder.join("audio").join("take 2.wav"));
     }
 
     fn take_source() -> AudioSource {

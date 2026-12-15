@@ -270,6 +270,7 @@ fn ask_where_to_export(app: &AppHandle, window: &tauri::WebviewWindow, panel: &E
 #[cfg(test)]
 mod tests {
     use super::*;
+    use saw_core::disk;
     use saw_core::{AudioSource, Clip, Command, Hearing, Note, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, midi_file};
     use saw_engine::{AudioId, AudioPool, EDGE_FADE_SECONDS, Render, Stereo, audio_regions, render_reverb_stem, render_stems, wav_file, wav_shape};
 
@@ -516,7 +517,7 @@ mod tests {
 
     fn a_second_of_audio_at_cd_rate(project_folder: &Path, file: &str) -> AudioSource {
         let level = vec![Stereo { left: TAKE_LEVEL, right: -TAKE_LEVEL }; A_SECOND_AT_CD_RATE];
-        let path = storage::audio_file_in(project_folder, file);
+        let path = disk::audio_file_in(project_folder, file);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, wav_file(&level, RATE)).unwrap();
         AudioSource { file: file.to_string(), start_frame: 0, frames: A_SECOND_AT_CD_RATE as u64, rate: RATE, trimmed_frames: 0 }
@@ -616,7 +617,7 @@ mod tests {
         let (state, _processor) = app_state_on_an_engine(Session::new(project.clone()), RATE);
         saved_in(&state, &project_folder);
         let as_it_was = stems_decoded_at_48_khz_from(&project_folder, &project);
-        std::fs::remove_file(storage::audio_file_in(&project_folder, VOX)).unwrap();
+        std::fs::remove_file(disk::audio_file_in(&project_folder, VOX)).unwrap();
         let folder = scratch("gone");
 
         let notice = export_into(&state, &folder, "Song").unwrap();
@@ -639,7 +640,7 @@ mod tests {
         add_audio_track_from_bar_2(&mut project, "Vox", a_second_of_audio_at_cd_rate(&project_folder, VOX));
         let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
         saved_in(&state, &project_folder);
-        std::fs::write(storage::audio_file_in(&project_folder, VOX), b"not a wav").unwrap();
+        std::fs::write(disk::audio_file_in(&project_folder, VOX), b"not a wav").unwrap();
         let folder = scratch("undecodable");
 
         let notice = export_into(&state, &folder, "Song").unwrap();

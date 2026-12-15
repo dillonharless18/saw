@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
 use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, kinds, labelled, project_with};
+use saw_core::disk;
 use saw_core::storage::{self, ChatEntry, PastProposal, PastSettingsChange, Speaker};
 use saw_core::{BarsCopy, Clip, Command, CommandError, MAX_TRACKS, Note, NoteRef, NotesWrite, PADS, Pad, Project, Session, SetAside, Sound, Takes, TimelineNote, TrackId, Transform, TransformTarget, WhySetAside, WriteError};
 
@@ -405,7 +406,7 @@ fn chat_of_version_keeping(test: &str, version: u64, parts: Vec<serde_json::Valu
     let kept = serde_json::json!({"id": 1, "why": "rejected", "set_aside_at": 0, "picked": 0, "variations": [{"label": "", "parts": parts}]});
     let file = serde_json::json!({"format": "saw-chat", "version": version, "entries": [], "set_aside": [kept]});
     fs::write(folder.join("chat.json"), file.to_string()).unwrap();
-    storage::open_chat(&folder, &project.kit_tracks())
+    disk::open_chat(&folder, &project.kit_tracks())
 }
 
 const PADS_BEFORE_GENERAL_MIDI: [(u8, Pad); 8] = [

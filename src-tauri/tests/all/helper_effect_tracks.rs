@@ -2,7 +2,8 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use saw_core::storage::{self, PROJECT_FILE};
+use saw_core::disk;
+use saw_core::storage::PROJECT_FILE;
 use saw_core::{Clip, Command, Note, PluginRef, Project, Session, Sound, TimeSignature, StripKey, TrackId};
 use saw_engine::{AudioProcessor, Effect, EngineHandle, RENDER_SAMPLE_RATE, ScaledAndRaised, Sequence, Stereo, create_engine, render_stem_playing_through_into};
 use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice, playing_through};
@@ -41,7 +42,7 @@ fn scratch(test: &str) -> PathBuf {
 }
 
 fn saved_json(folder: &Path, project: &Project) -> Value {
-    storage::save(folder, project).expect("the project is saved");
+    disk::save(folder, project).expect("the project is saved");
     serde_json::from_str(&std::fs::read_to_string(folder.join(PROJECT_FILE)).expect("the saved file")).expect("the saved file is JSON")
 }
 
@@ -61,7 +62,7 @@ fn opened_with_effects(test: &str, project: &Project, track: TrackId, effects: &
     let mut json = saved_json(&folder, project);
     track_in(&mut json, track)["effects"] = Value::Array(saved);
     std::fs::write(folder.join(PROJECT_FILE), json.to_string()).expect("the file is written");
-    let opened = storage::open(&folder).expect("the project opens");
+    let opened = disk::open(&folder).expect("the project opens");
     let _ = std::fs::remove_dir_all(&folder);
     opened
 }
@@ -283,8 +284,8 @@ fn an_effects_saved_state_is_given_to_its_helper_when_the_project_opens_and_save
     assert_eq!(heard, played_through_the_engines_own(&plain, vec![(track, scaled_by(A_QUARTER))], HALF_A_SECOND));
 
     let folder = scratch("state-again");
-    storage::save(&folder, &opened).expect("saved again");
-    assert_eq!(effects_of(&storage::open(&folder).expect("opens again"), track), vec![quieter_at(A_QUARTER)]);
+    disk::save(&folder, &opened).expect("saved again");
+    assert_eq!(effects_of(&disk::open(&folder).expect("opens again"), track), vec![quieter_at(A_QUARTER)]);
     let _ = std::fs::remove_dir_all(&folder);
 }
 
@@ -327,8 +328,8 @@ fn a_missing_effect_is_bypassed_shown_missing_and_leaves_its_saved_state_in_the_
 
     playing.helpers.settle();
     let folder = scratch("missing-again");
-    storage::save(&folder, &opened).expect("saved again");
-    assert_eq!(effects_of(&storage::open(&folder).expect("opens again"), track), vec![not_installed, plugin(QUIETER)]);
+    disk::save(&folder, &opened).expect("saved again");
+    assert_eq!(effects_of(&disk::open(&folder).expect("opens again"), track), vec![not_installed, plugin(QUIETER)]);
     let _ = std::fs::remove_dir_all(&folder);
 }
 

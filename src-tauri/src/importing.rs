@@ -3,6 +3,7 @@ use std::fs::File;
 use std::io::BufReader;
 use std::path::Path;
 
+use saw_core::disk;
 use saw_core::storage;
 use saw_core::{PickedAudio, Session, TrackId};
 use saw_engine::{AudioId, ReadError, wav_shape};
@@ -57,8 +58,8 @@ pub(crate) fn take_in(state: &AppState, folder: &Path, chosen: &Path) -> Result<
     let could_not = |why: String| format!("Could not import “{chosen_name}”: {why}");
     let shape = File::open(chosen).map_err(|e| ReadError::CannotOpen(e.to_string())).and_then(|file| wav_shape(BufReader::new(file))).map_err(|e| could_not(read_words(e)))?;
     let named = files_named_by_clips(&*lock(&state.session, "session")?);
-    let file = storage::free_audio_file(&chosen_name, |file| named.contains(file) || storage::audio_file_in(folder, file).exists());
-    storage::copy_audio_in(folder, chosen, &file).map_err(|e| could_not(e.to_string()))?;
+    let file = storage::free_audio_file(&chosen_name, |file| named.contains(file) || disk::audio_file_in(folder, file).exists());
+    disk::copy_audio_in(folder, chosen, &file).map_err(|e| could_not(e.to_string()))?;
     decoded_into_the_pool(state, folder, &file).map_err(could_not)?;
     let picked = PickedAudio { file, frames: shape.frames, rate: shape.rate };
     let name = picked.clip_name();
@@ -71,7 +72,7 @@ fn files_named_by_clips(session: &Session) -> HashSet<String> {
 }
 
 fn decoded_into_the_pool(state: &AppState, folder: &Path, file: &str) -> Result<(), String> {
-    let copy = storage::audio_file_to_read(folder, file).map_err(|e| read_words(ReadError::CannotOpen(e.to_string())))?.path;
+    let copy = disk::audio_file_to_read(folder, file).map_err(|e| read_words(ReadError::CannotOpen(e.to_string())))?.path;
     let pool = lock(&state.audio, "audio")?.clone();
     pool.read(AudioId::new(file), copy.clone()).finished().map(|_| ()).map_err(|e| {
         let _ = std::fs::remove_file(&copy);

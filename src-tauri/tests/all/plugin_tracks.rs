@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use saw_core::{Command, Note, PluginRef, Project, Session, StripKey, TrackId, storage};
+use saw_core::disk;
+use saw_core::{Command, Note, PluginRef, Project, Session, StripKey, TrackId};
 use saw_engine::{AudioProcessor, EngineHandle, KeyEvent, LiveKeys, PlayingThrough, Sequence, Stereo, create_engine, render_to_the_end_through};
 use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers};
 use saw_plugin_host::Deadline;
@@ -185,16 +186,16 @@ fn a_project_naming_a_plugin_that_is_not_installed_opens_with_its_track_missing_
     let not_installed = PluginRef { id: NOT_INSTALLED.to_string(), state: SAVED_STATE.to_vec() };
     session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(not_installed.clone()) }]).expect("the plugin is set");
     let (first, second) = (a_project_folder("first"), a_project_folder("second"));
-    storage::save(&first, session.project()).expect("the project is saved");
+    disk::save(&first, session.project()).expect("the project is saved");
 
-    let opened = storage::open(&first).expect("the project opens");
+    let opened = disk::open(&first).expect("the project opens");
     let mut playing = following(&opened);
     assert_eq!(playing.helpers.missing(), vec![track]);
     let notices = playing.helpers.newly_stopped(&opened, &[]);
     assert!(notices.iter().any(|notice| notice.strip == StripKey::Track(track) && notice.words.contains(NOT_INSTALLED)), "{notices:?}");
     assert_eq!(first_sounding(&playing.played(TWO_BEATS_AND_A_BIT)), None, "its track is silent");
 
-    storage::save(&second, &opened).expect("the project is saved again");
-    assert_eq!(instrument_of(&storage::open(&second).expect("it opens again"), track), Some(not_installed));
+    disk::save(&second, &opened).expect("the project is saved again");
+    assert_eq!(instrument_of(&disk::open(&second).expect("it opens again"), track), Some(not_installed));
     let _ = (std::fs::remove_dir_all(&first), std::fs::remove_dir_all(&second));
 }

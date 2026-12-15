@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use common::audio_takes::{Takes, a_synth_and_two_takes, claude, open_proposal_id, proposal_open, source, source_of};
 use common::{BAR, BAR_9, FOUR_BARS, assert_as_before_but_the_id_counter, placed};
+use saw_core::disk;
 use saw_core::storage;
 use saw_core::{ClipChange, ClipId, Command, HandStep, Project};
 
@@ -36,7 +37,7 @@ fn scratch(test: &str) -> PathBuf {
 }
 
 fn files_in_the_audio_folder(folder: &std::path::Path) -> Vec<String> {
-    let audio = storage::audio_file_in(folder, CHORUS_FILE).parent().unwrap().to_path_buf();
+    let audio = disk::audio_file_in(folder, CHORUS_FILE).parent().unwrap().to_path_buf();
     let mut names: Vec<String> = fs::read_dir(audio).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
     names.sort();
     names
@@ -66,16 +67,16 @@ fn the_file_an_audio_clip_and_its_duplicate_share_is_named_once_and_saved_once()
     let copy = the_copy(&takes);
     let scratch = scratch("saved-once");
     let (old, new) = (scratch.join("Song.saw"), scratch.join("Song copy.saw"));
-    storage::save(&old, takes.session.project()).unwrap();
+    disk::save(&old, takes.session.project()).unwrap();
     for file in ["audio/verse.wav", CHORUS_FILE] {
-        let path = storage::audio_file_in(&old, file);
+        let path = disk::audio_file_in(&old, file);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, file.as_bytes()).unwrap();
     }
 
     let named = storage::audio_files_named(takes.session.project());
-    storage::save_carrying_audio(Some(&old), &new, takes.session.project()).unwrap();
-    let reopened = storage::open(&new).unwrap();
+    disk::save_carrying_audio(Some(&old), &new, takes.session.project()).unwrap();
+    let reopened = disk::open(&new).unwrap();
 
     assert_eq!(named, vec!["audio/verse.wav", CHORUS_FILE]);
     assert_eq!(files_in_the_audio_folder(&new), vec!["chorus.wav", "verse.wav"]);

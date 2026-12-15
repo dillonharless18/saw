@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use saw_core::{Command, PluginRef, Project, Session, TrackId, storage};
+use saw_core::disk;
+use saw_core::{Command, PluginRef, Project, Session, TrackId};
 use saw_engine::{EngineHandle, create_engine};
 use saw_lib::plugin_helpers::{A_HELPER_SETTLES_WITHIN, A_WINDOW_OPENS_WITHIN, HelperStart, PLUGINS_START_WITHIN, PluginHelpers, edits_into, the_windows_settled_into};
 use saw_plugin_host::link::Helper;
@@ -194,9 +195,9 @@ fn a_state_changed_in_the_window_is_saved_with_the_project_and_restored_on_reope
     open.settled();
     let folder = a_folder("saved");
 
-    storage::save(&folder, open.session.project()).expect("the project is saved");
+    disk::save(&folder, open.session.project()).expect("the project is saved");
     drop(open);
-    let reopened: Project = storage::open(&folder).expect("the project opens");
+    let reopened: Project = disk::open(&folder).expect("the project opens");
     let track = reopened.tracks()[0].id;
     let mut open = followed(Session::new(reopened), track);
 

@@ -1,9 +1,7 @@
 use std::path::PathBuf;
 
-use saw_core::storage::{
-    StorageError, TAUGHT_SOUNDS_FILE, TaughtSoundsRead, taught_sounds_file_in, taught_sounds_from_text, taught_sounds_read_from_text, taught_sounds_text,
-    write_taught_sounds_file,
-};
+use saw_core::disk::{taught_sounds_file_in, write_taught_sounds_file};
+use saw_core::storage::{StorageError, TAUGHT_SOUNDS_FILE, TaughtSoundsRead, taught_sounds_from_text, taught_sounds_read_from_text, taught_sounds_text};
 use saw_core::{Example, HeardAt, HitSound, Pad, TaughtSound, TaughtSoundId, TaughtSounds};
 
 fn hit(brightness: f32, decay: f32) -> HitSound {

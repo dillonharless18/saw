@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_core::storage::{self, TAUGHT_SOUNDS_FILE};
+use saw_core::disk;
+use saw_core::storage::TAUGHT_SOUNDS_FILE;
 use saw_core::{HitSound, Pad, Project, TaughtSoundId, TaughtSounds};
 use saw_engine::{CLIPS_FOLDER, MonoSound, TAUGHT_SOUNDS_FOLDER, clip_of, clips_of, keep_split, keep_taught_sounds, taught_sounds_in};
 
@@ -132,7 +133,7 @@ fn the_store_sits_in_saws_own_folder_and_no_project_file_changes_when_it_does() 
     let project_folder = root.join("Song.saw");
     let mut project = Project::new(96.0, saw_core::TimeSignature::new(4, 4));
     project.add_track_playing("Drums", saw_core::Sound::DrumKit);
-    storage::save(&project_folder, &project).unwrap();
+    disk::save(&project_folder, &project).unwrap();
     let project_before = every_file_in(&project_folder);
 
     let (taught, kick, _) = kick_and_snare_taught(&saw_folder);

@@ -2007,6 +2007,8 @@ button.track-plugin-name {
 }
 
 .bus-row {
+  --mix-label-width: 28px;
+  --mix-readout-width: 4ch;
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 4px 8px;
@@ -2018,7 +2020,7 @@ button.track-plugin-name {
 }
 
 .bus-row .slider-label {
-  width: 28px;
+  width: var(--mix-label-width);
 }
 
 .labelled-slider {
@@ -3181,6 +3183,21 @@ button.chat-picture {
   width: auto;
   left: 0;
   height: 6px;
+}
+
+.master-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bus-row .master-meter {
+  grid-column: 2;
+}
+
+.master-meter.is-upright {
+  flex: none;
+  flex-direction: row;
 }
 
 .fader-decibels {

@@ -31,4 +31,13 @@ describe("the levels the engine reports", () => {
     await act(async () => bridge.emitLevels([{ track: KEYS, level: 1, clipped: true }]));
     expect([reading("Keys"), reading("Bass")]).toEqual(["clipping", "silent"]);
   });
+
+  it("move the master's two meters in Write, each side on its own, and a side left out reads silent", async () => {
+    const bridge = await renderApp();
+    expect([reading("Master left"), reading("Master right")]).toEqual(["silent", "silent"]);
+
+    await act(async () => bridge.emitMasterLevel([{ side: "right", level: 0.5, clipped: false }]));
+    expect([reading("Master left"), reading("Master right")]).toEqual(["silent", "-6 dB"]);
+    expect(screen.getByRole("meter", { name: "Master right: level" }).closest("[aria-label='Master']")).not.toBeNull();
+  });
 });

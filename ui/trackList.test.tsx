@@ -42,6 +42,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     restVolume: REST_VOLUME,
     playheadTick: 0,
     levels: [],
+    masterLevel: [],
     proposed: [],
     sounds: SOUNDS,
     plugins: { scanning: false, found: [], effects: [], missing: [], missingEffects: [] },

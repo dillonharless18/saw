@@ -1,4 +1,4 @@
-import { act, cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -28,6 +28,12 @@ describe("the browser preview", () => {
   it.each(SCENE_NAMES)("opens %s without the page failing", async (name) => {
     await showScene(name);
     expect(pageFailed()).toBeNull();
+  });
+
+  it.each(["meters", "mix-view"])("opens %s with the master's two meters reading, left louder than right", async (name) => {
+    await showScene(name);
+    const side = (which: string) => screen.getByRole("meter", { name: `Master ${which}: level` }).getAttribute("aria-valuetext");
+    await waitFor(() => expect([side("left"), side("right")]).toEqual(["-3 dB", "-4 dB"]));
   });
 
   it("opens the proposal scene with Claude's proposal showing", async () => {

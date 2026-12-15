@@ -1,9 +1,9 @@
 import { useState } from "react";
 
 import { followed } from "./automation";
-import type { LevelView, PluginsView, Tick, TrackSetting, TrackView } from "./bridge";
+import type { LevelView, MasterSideView, PluginsView, Tick, TrackSetting, TrackView } from "./bridge";
 import { EffectSlots } from "./EffectSlots";
-import { LevelMeter } from "./LevelMeter";
+import { LevelMeter, MasterMeter } from "./LevelMeter";
 import { MASTER_AT_REST, masterTitle, type MasterRowProps } from "./MasterRow";
 import { ReverbSliders, type ReverbRowProps } from "./ReverbRow";
 import { StripLayout } from "./StripLayout";
@@ -16,6 +16,7 @@ import type { TrackSliders } from "./trackSliders";
 export interface MixViewProps {
   tracks: readonly TrackView[];
   levels: readonly LevelView[];
+  masterLevel: readonly MasterSideView[];
   restVolume: number;
   playheadTick: Tick;
   plugins: PluginsView;
@@ -38,7 +39,7 @@ interface Carrying {
   onDrop(onto: TrackView): void;
 }
 
-type StripProps = Omit<MixViewProps, "tracks" | "levels" | "master" | "reverb"> & { track: TrackView; heard: LevelView | undefined; carrying: Carrying };
+type StripProps = Omit<MixViewProps, "tracks" | "levels" | "masterLevel" | "master" | "reverb"> & { track: TrackView; heard: LevelView | undefined; carrying: Carrying };
 
 const takesTheDrop = (carrying: Carrying, setOver: (over: boolean) => void) => (event: React.DragEvent) => {
   if (carrying.carried === null) return;
@@ -72,7 +73,7 @@ function ReverbStrip(reverb: ReverbRowProps) {
   );
 }
 
-function MasterStrip({ volume, setBy, onVolume, onDragStart, onDragEnd }: MasterRowProps) {
+function MasterStrip({ volume, setBy, heard, onVolume, onDragStart, onDragEnd }: MasterRowProps & { heard: readonly MasterSideView[] }) {
   return (
     <div className="mix-strip is-bus is-master" role="group" aria-label="Master strip">
       <StripLayout
@@ -84,6 +85,7 @@ function MasterStrip({ volume, setBy, onVolume, onDragStart, onDragEnd }: Master
             setBy={setBy}
             volume={volume}
             restVolume={MASTER_AT_REST}
+            meter={<MasterMeter heard={heard} upright />}
             onVolume={onVolume}
             onDragStart={onDragStart}
             onDragEnd={onDragEnd}
@@ -144,7 +146,7 @@ function useCarrying(onMoveEffect: EffectActions["onMoveEffect"]): Carrying {
   };
 }
 
-export function MixView({ tracks, levels, master, reverb, ...strip }: MixViewProps) {
+export function MixView({ tracks, levels, masterLevel, master, reverb, ...strip }: MixViewProps) {
   const carrying = useCarrying(strip.effectActions.onMoveEffect);
   return (
     <section className="mixer" aria-label="Mixer" onDragEnd={() => carrying.onCarry(null)}>
@@ -152,7 +154,7 @@ export function MixView({ tracks, levels, master, reverb, ...strip }: MixViewPro
         <ChannelStrip key={track.id} track={track} heard={levels.find((level) => level.track === track.id)} carrying={carrying} {...strip} />
       ))}
       <ReverbStrip {...reverb} />
-      <MasterStrip {...master} />
+      <MasterStrip {...master} heard={masterLevel} />
     </section>
   );
 }

@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use saw_core::TrackId;
 
@@ -16,6 +16,42 @@ pub struct TrackLevel {
 pub struct BusLevel {
     pub bus: BusId,
     pub peak: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MasterLevel {
+    pub left: f32,
+    pub right: f32,
+}
+
+impl MasterLevel {
+    pub const SILENT: MasterLevel = MasterLevel { left: SILENT, right: SILENT };
+
+    pub fn reaching(self, frame: Stereo) -> MasterLevel {
+        MasterLevel { left: self.left.max(frame.left.abs()), right: self.right.max(frame.right.abs()) }
+    }
+}
+
+#[derive(Default)]
+pub struct MasterMeter {
+    left: AtomicU32,
+    right: AtomicU32,
+}
+
+impl MasterMeter {
+    pub fn publish(&self, heard: MasterLevel) {
+        raise(&self.left, heard.left);
+        raise(&self.right, heard.right);
+    }
+
+    pub fn take(&self) -> MasterLevel {
+        let taken = |side: &AtomicU32| f32::from_bits(side.swap(SILENT.to_bits(), Ordering::Relaxed));
+        MasterLevel { left: taken(&self.left), right: taken(&self.right) }
+    }
+}
+
+fn raise(side: &AtomicU32, peak: f32) {
+    side.update(Ordering::Relaxed, Ordering::Relaxed, |bits| f32::from_bits(bits).max(peak).to_bits());
 }
 
 pub fn loudest_side(frame: Stereo) -> f32 {
@@ -184,6 +220,25 @@ mod tests {
         heard(&mut peaks, &meters, &one_too_many);
 
         assert_eq!(meters.take(), vec![TrackLevel { track: TrackId(0), peak: 0.5 }]);
+    }
+
+    #[test]
+    fn the_master_keeps_the_loudest_of_each_side_apart() {
+        let heard = [Stereo { left: 0.25, right: -0.5 }, Stereo { left: -0.75, right: 0.125 }, Stereo::centred(f32::NAN)];
+
+        let level = heard.into_iter().fold(MasterLevel::SILENT, MasterLevel::reaching);
+
+        assert_eq!(level, MasterLevel { left: 0.75, right: 0.5 });
+    }
+
+    #[test]
+    fn the_master_meter_hands_over_the_loudest_published_since_the_last_take_and_then_silence() {
+        let meter = MasterMeter::default();
+        meter.publish(MasterLevel { left: 0.5, right: 0.25 });
+        meter.publish(MasterLevel { left: 0.25, right: 1.5 });
+
+        assert_eq!(meter.take(), MasterLevel { left: 0.5, right: 1.5 });
+        assert_eq!(meter.take(), MasterLevel::SILENT);
     }
 
     #[test]

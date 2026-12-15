@@ -2,11 +2,11 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use saw_engine::{EngineHandle, TrackLevel};
+use saw_engine::{EngineHandle, MasterLevel, TrackLevel};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
-use crate::meter_hold::{Ballistics, MeterHold};
+use crate::meter_hold::{Ballistics, MeterHold, Side};
 
 pub(crate) const REPORT_INTERVAL: Duration = Duration::from_millis(33);
 
@@ -14,6 +14,7 @@ struct Report {
     tick: u64,
     transport: TransportView,
     heard: Vec<TrackLevel>,
+    master_heard: MasterLevel,
     sound_stopped: bool,
 }
 
@@ -24,6 +25,7 @@ fn report_once(engine: &Mutex<EngineHandle>) -> Option<Report> {
         tick: engine.playhead_tick(),
         transport: TransportView::of(&engine),
         heard: engine.take_levels(),
+        master_heard: engine.take_master_level(),
         sound_stopped: engine.sound_stopped_at(Instant::now()),
     })
 }
@@ -36,15 +38,19 @@ pub(crate) fn spawn_engine_reporter(app: AppHandle, engine: Arc<Mutex<EngineHand
         let mut levels_sent = LastSent::default();
         let mut sound_stopped = LastSent::default();
         let mut levels = MeterHold::default();
+        let mut master_sent = LastSent::default();
+        let mut master = MeterHold::<Side>::default();
         loop {
             thread::sleep(REPORT_INTERVAL);
             let Some(report) = report_once(&engine) else {
                 return;
             };
             levels = levels.after(&report.heard, ballistics);
+            master = master.after_the_master(report.master_heard, ballistics);
             emit_if_changed(&app, TRANSPORT_EVENT, &mut transport, report.transport);
             emit_if_changed(&app, PLAYHEAD_EVENT, &mut playhead, report.tick);
             emit_if_changed(&app, LEVELS_EVENT, &mut levels_sent, levels.view());
+            emit_if_changed(&app, MASTER_LEVEL_EVENT, &mut master_sent, master.sides_view());
             emit_if_changed(&app, SOUND_STOPPED_EVENT, &mut sound_stopped, report.sound_stopped);
         }
     });
@@ -59,6 +65,7 @@ fn emit_if_changed<T: PartialEq + Clone + Serialize>(app: &AppHandle, event: &st
 const PLAYHEAD_EVENT: &str = "playhead";
 const TRANSPORT_EVENT: &str = "transport";
 const LEVELS_EVENT: &str = "levels";
+const MASTER_LEVEL_EVENT: &str = "master-level";
 const SOUND_STOPPED_EVENT: &str = "sound-stopped";
 
 #[derive(Serialize, Clone, Copy, PartialEq)]
@@ -110,6 +117,7 @@ mod tests {
         assert!(playhead.changed_to(0), "back at the cycle's start");
         assert_eq!(PLAYHEAD_EVENT, "playhead");
         assert_eq!(LEVELS_EVENT, "levels");
+        assert_eq!(MASTER_LEVEL_EVENT, "master-level");
         assert_eq!(REPORT_INTERVAL, Duration::from_millis(33));
     }
 

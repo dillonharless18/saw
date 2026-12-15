@@ -153,6 +153,8 @@ import {
   type TransportView,
   type LevelView,
   NO_LEVELS,
+  type MasterSideView,
+  MASTER_SILENT,
   type Bridge,
   type ClipId,
   isAudioTrack,
@@ -392,6 +394,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
   const chat = useRef<ChatHandle>(null);
   const [transport, setTransport] = useState<TransportView>(STOPPED);
   const [levels, setLevels] = useState<readonly LevelView[]>(NO_LEVELS);
+  const [masterLevel, setMasterLevel] = useState<readonly MasterSideView[]>(MASTER_SILENT);
   const { playing } = transport;
   const takeUnderway = aTakeIsUnderway(transport);
   const takeAskedFor = useRef(false);
@@ -783,6 +786,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
   useEffect(() => bridge.onTransport(setTransport), [bridge]);
 
   useEffect(() => bridge.onLevels(setLevels), [bridge]);
+  useEffect(() => bridge.onMasterLevel(setMasterLevel), [bridge]);
 
   const [soundStopped, setSoundStopped] = useState(false);
   useEffect(() => bridge.onSoundStopped(setSoundStopped), [bridge]);
@@ -1751,6 +1755,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
               <MixView
                 tracks={whole.tracks}
                 levels={levels}
+                masterLevel={masterLevel}
                 restVolume={whole.restVolume}
                 playheadTick={playheadTick}
                 plugins={plugins}
@@ -1768,6 +1773,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
               tracks={whole.tracks}
               playheadTick={playheadTick}
               levels={levels}
+              masterLevel={masterLevel}
               shown={shown.trackId}
               othersShown={whole.othersShown}
               clipsShown={whole.clipsShown}

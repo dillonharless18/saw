@@ -1,10 +1,10 @@
-import type { LevelView } from "./bridge";
+import type { MasterSideView, MeterHeard } from "./bridge";
 import { meterFillOnTheFaderScale } from "./faderDecibels";
 import { METER_FLOOR_DBFS, meterReading } from "./meterReading";
 
 interface LevelMeterProps {
   name: string;
-  heard: LevelView | undefined;
+  heard: MeterHeard | undefined;
   upright?: boolean;
 }
 
@@ -26,6 +26,23 @@ export function LevelMeter({ name, heard, upright = false }: LevelMeterProps) {
       title={`${name}’s level: ${words}`}
     >
       {fill > 0 && <div className="level-meter-fill" style={upright ? { height: `${fill * 100}%` } : { width: `${fill * 100}%` }} />}
+    </div>
+  );
+}
+
+interface MasterMeterProps {
+  heard: readonly MasterSideView[];
+  upright?: boolean;
+}
+
+const MASTER_SIDES = ["left", "right"] as const;
+
+export function MasterMeter({ heard, upright = false }: MasterMeterProps) {
+  return (
+    <div className={upright ? "master-meter is-upright" : "master-meter"}>
+      {MASTER_SIDES.map((side) => (
+        <LevelMeter key={side} name={`Master ${side}`} heard={heard.find((each) => each.side === side)} upright={upright} />
+      ))}
     </div>
   );
 }

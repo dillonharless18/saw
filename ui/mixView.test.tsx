@@ -277,4 +277,23 @@ describe("the Reverb and Master strips", () => {
     expect(master.getAttribute("aria-orientation")).toBe("vertical");
     expect(master.getAttribute("aria-valuetext")).toBe("0.0 dB");
   });
+
+  it("give the master a meter for each side beside its fader, silent until the engine reports it", async () => {
+    const app = await renderApp();
+    await inMix(app);
+    const master = strip("Master");
+    const side = (name: string) => within(master).getByRole("meter", { name: `Master ${name}: level` });
+
+    expect([side("left"), side("right")].map((meter) => meter.getAttribute("aria-valuetext"))).toEqual(["silent", "silent"]);
+    expect([side("left"), side("right")].every((meter) => meter.closest(".fader-zone") !== null && meter.classList.contains("is-upright"))).toBe(true);
+
+    await act(async () =>
+      app.bridge.emitMasterLevel([
+        { side: "left", level: 1, clipped: true },
+        { side: "right", level: 0.5, clipped: false },
+      ]),
+    );
+    expect([side("left"), side("right")].map((meter) => meter.getAttribute("aria-valuetext"))).toEqual(["clipping", "-6 dB"]);
+    expect(side("left").classList.contains("is-clipped")).toBe(true);
+  });
 });

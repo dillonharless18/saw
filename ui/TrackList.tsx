@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 
 import {
   type LevelView,
+  type MasterSideView,
   type PluginsView,
   type Sound,
   type SoundView,
@@ -37,6 +38,7 @@ export interface TrackListProps {
   restVolume: number;
   playheadTick: Tick;
   levels: readonly LevelView[];
+  masterLevel: readonly MasterSideView[];
   proposed: readonly number[];
   sounds: readonly SoundView[];
   plugins: PluginsView;
@@ -533,6 +535,7 @@ export function TrackList({
   restVolume,
   playheadTick,
   levels,
+  masterLevel,
   proposed,
   sounds,
   plugins,
@@ -625,7 +628,7 @@ export function TrackList({
       </select>
       <div className="bus-rows">
         <ReverbRow {...reverb} />
-        <MasterRow {...master} />
+        <MasterRow {...master} heard={masterLevel} />
       </div>
     </nav>
   );

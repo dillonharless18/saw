@@ -99,7 +99,7 @@ pub use hum::{Heard, SungNote, hear, hear_analysed_at, hear_latest};
 pub use instrument::{Instrument, MOST_FRAMES_A_BLOCK, NoteEvent, SinePerNote};
 pub use keyboard::{FakeKeyboard, InputId, KeptOpen, KeyboardInput, Keyboards, KeysHeard, KeysRouted, KeysShowing, Listed, LiveEvent, MidiInputs, Port, play_keys};
 pub use live::LiveKeys;
-pub use meters::{BusLevel, TrackLevel};
+pub use meters::{BusLevel, MasterLevel, TrackLevel};
 pub use mic::DefaultMic;
 pub use midi::{Control, KeyEvent, MidiEvent, MidiReader, Pedal};
 pub use offline::{
@@ -133,7 +133,7 @@ use gains::Gains;
 use heartbeat::Heartbeat;
 use instrument::PlayedThrough;
 use master::MasterBus;
-use meters::{Meters, NO_TRACK, PeaksSoFar};
+use meters::{MasterMeter, Meters, NO_TRACK, PeaksSoFar};
 use metronome::{Click, Count, count_on};
 use live::{LiveKey, LiveVoices, Press, live_key_queue};
 use pan::{Pan, PanLaw};
@@ -717,6 +717,7 @@ struct Published {
     when_heard: HeardLatest,
     meters: Meters,
     bus_meters: Meters,
+    master_meter: MasterMeter,
 }
 
 pub struct EngineHandle {
@@ -758,6 +759,7 @@ pub struct AudioProcessor {
     chain_bus_slots: [Option<usize>; CHAINS_AT_ONCE],
     peaks: PeaksSoFar,
     bus_peaks: PeaksSoFar,
+    master_peak: MasterLevel,
     bus_slots: BusSlots,
     bus_strips: ChannelStrips,
     bus_inputs: Box<[[Stereo; BUS_SLOTS]; MOST_FRAMES_A_RUN]>,
@@ -833,6 +835,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             chain_bus_slots: [None; CHAINS_AT_ONCE],
             peaks: PeaksSoFar::default(),
             bus_peaks: PeaksSoFar::default(),
+            master_peak: MasterLevel::SILENT,
             bus_slots: BusSlots::NONE_HELD,
             bus_strips: ChannelStrips::new(sample_rate),
             bus_inputs: Box::new([[Stereo::SILENCE; BUS_SLOTS]; MOST_FRAMES_A_RUN]),
@@ -1049,6 +1052,10 @@ impl EngineHandle {
 
     pub fn take_bus_levels(&self) -> Vec<BusLevel> {
         self.published.bus_meters.take_buses()
+    }
+
+    pub fn take_master_level(&self) -> MasterLevel {
+        self.published.master_meter.take()
     }
 
     fn send(&mut self, command: Command) -> Sent {
@@ -1293,9 +1300,10 @@ impl AudioProcessor {
 
     fn heard_on_the_master(&mut self, mixed: Stereo, sent: f32, beside_the_strips: Stereo, master_level: f32) -> Stereo {
         let returned = self.next_reverb_return(sent);
-        let (master, heard) = self.master.carrying(mixed + returned, beside_the_strips, master_level);
+        let (master, carried) = self.master.carrying(mixed + returned, beside_the_strips, master_level);
         self.master = master;
-        heard
+        self.master_peak = self.master_peak.reaching(carried.met);
+        carried.heard
     }
 
     fn next_reverb_return(&mut self, sent: f32) -> Stereo {
@@ -1346,6 +1354,7 @@ impl AudioProcessor {
     fn publish(&mut self) {
         self.peaks.handed_to(&self.published.meters, self.sequence.tracks.iter().map(|mix| mix.track));
         self.bus_peaks.handed_to(&self.published.bus_meters, self.bus_slots.each_held().map(|held| held.unwrap_or(NO_TRACK)));
+        self.published.master_meter.publish(std::mem::replace(&mut self.master_peak, MasterLevel::SILENT));
         let published = &self.published;
         published.playhead_frame.store(self.position, Ordering::Relaxed);
         published.playhead_tick.store(self.sequence.tick_at(self.position), Ordering::Relaxed);

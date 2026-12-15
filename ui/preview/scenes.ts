@@ -1,4 +1,4 @@
-import type { AiAppsView, FileMenuItem, LevelView, NoteView, PluginsView, ProjectView, ProposalPart, ProposedNote, SavedChatEntry, SetAsideView, TakeHitView, TakeView, TaughtSoundView, TrackView } from "../bridge";
+import type { AiAppsView, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, ProjectView, ProposalPart, ProposedNote, SavedChatEntry, SetAsideView, TakeHitView, TakeView, TaughtSoundView, TrackView } from "../bridge";
 import type { ToolCall } from "../model/provider";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
@@ -11,7 +11,7 @@ export type Opening =
   | { type: "fileMenu"; item: FileMenuItem }
   | { type: "settings"; pane: SettingsPane }
   | { type: "soundSettings"; track: string }
-  | { type: "levels"; levels: LevelView[] }
+  | { type: "levels"; levels: LevelView[]; master: MasterSideView[] }
   | { type: "trackHeads"; hidden: TrackHeadPart[] }
   | { type: "takeNudge"; take: Omit<TakeView, "taught"> };
 
@@ -355,6 +355,11 @@ const PLAYING_LEVELS: LevelView[] = [
   { track: PAD_TRACK, level: 0.03, clipped: false },
 ];
 
+const PLAYING_MASTER: MasterSideView[] = [
+  { side: "left", level: 0.71, clipped: false },
+  { side: "right", level: 0.6, clipped: false },
+];
+
 const LENS_ASKED = "Open up the Keys chords in bars 5 to 8.";
 const LENS_SAID = "I spread the Keys chords in bars 5 to 8 into rising arpeggios. Have a listen.";
 const LENS_BARS = { startTick: 4 * BAR, endTick: SONG_BARS * BAR };
@@ -430,11 +435,11 @@ const SCENES: Record<string, () => Scene> = {
   "mix-view": () =>
     sceneOf("mix-view", song(BASS, { tracks: MIXED_THROUGH_EFFECTS, masterVolume: 85, reverbSize: 70, reverbMix: 35, arrangement: "mix" }), {
       plugins: EFFECTS_FOUND,
-      opening: { type: "levels", levels: PLAYING_LEVELS },
+      opening: { type: "levels", levels: PLAYING_LEVELS, master: PLAYING_MASTER },
     }),
   meters: () =>
     sceneOf("meters", song(BASS, { tracks: MIXED_TRACKS, masterVolume: 85, reverbSize: 70, reverbMix: 35 }), {
-      opening: { type: "levels", levels: PLAYING_LEVELS },
+      opening: { type: "levels", levels: PLAYING_LEVELS, master: PLAYING_MASTER },
     }),
   folded: () => sceneOf("folded", song(KEYS, { tracks: DRUMS_BASS_AND_PAD_FOLDED })),
   "bare-heads": () =>

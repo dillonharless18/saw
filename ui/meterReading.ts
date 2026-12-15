@@ -1,4 +1,4 @@
-import type { LevelView } from "./bridge";
+import type { MeterHeard } from "./bridge";
 
 export const METER_FLOOR_DBFS = -60;
 const FULL_SCALE_DBFS = 0;
@@ -16,7 +16,7 @@ const withoutNegativeZero = (value: number) => value + 0;
 
 const onTheScale = (dbfs: number) => Math.min(FULL_SCALE_DBFS, Math.max(METER_FLOOR_DBFS, dbfs));
 
-export function meterReading(heard: LevelView | undefined): MeterReading {
+export function meterReading(heard: MeterHeard | undefined): MeterReading {
   if (heard === undefined) return SILENT;
   const dbfs = onTheScale(20 * Math.log10(heard.level));
   const rounded = withoutNegativeZero(Math.round(dbfs));

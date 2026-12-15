@@ -1,5 +1,5 @@
 use saw_core::{Automated, ClickSound, Clip, Command, CurveEdit, Note, Pad, Project, Sound, SoundSettings, TimeSignature, TrackId};
-use saw_engine::{AudioProcessor, AudioRegion, Bus, BusId, Effect, HeardLater, KeyEvent, LiveKeys, Metronome, Moment, OutputTimestamp, SampleBuffer, ScaledAndRaised, Sequence, SinePerNote, Stereo, create_engine, voice_ring};
+use saw_engine::{AudioProcessor, AudioRegion, Bus, BusId, Effect, HeardLater, KeyEvent, LiveKeys, MasterLevel, Metronome, Moment, OutputTimestamp, SampleBuffer, ScaledAndRaised, Sequence, SinePerNote, Stereo, create_engine, voice_ring};
 
 use crate::counting;
 
@@ -197,6 +197,7 @@ fn the_audio_thread_neither_allocates_nor_frees_measuring_levels_through_effects
         let counted = allocations_and_frees_while(|| processor.process(&mut buffer, CHANNELS));
         assert_eq!(counted, 0, "block {block}");
         assert!(!handle.take_levels().is_empty(), "block {block} is measured");
+        assert_ne!(handle.take_master_level(), MasterLevel::SILENT, "block {block}'s master is measured");
     }
 }
 

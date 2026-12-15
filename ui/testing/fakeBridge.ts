@@ -82,6 +82,7 @@ import type {
   StepUndoResult,
   TransportView,
   LevelView,
+  MasterSideView,
   Unsubscribe,
   VariationView,
   WhySetAside,
@@ -2157,6 +2158,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     emitLevels: (_levels: readonly LevelView[]) => {},
     onLevels: listenedBy<readonly LevelView[]>((emit) => {
       fake.emitLevels = emit;
+    }),
+    emitMasterLevel: (_sides: readonly MasterSideView[]) => {},
+    onMasterLevel: listenedBy<readonly MasterSideView[]>((emit) => {
+      fake.emitMasterLevel = emit;
     }),
     emitSoundStopped: (_stopped: boolean) => {},
     onSoundStopped: listenedBy<boolean>((emit) => {

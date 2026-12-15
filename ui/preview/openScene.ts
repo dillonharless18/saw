@@ -30,6 +30,10 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
     fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${opening.track}: edit sound`) }));
     await screen.findByRole("dialog", { name: `${opening.track}: sound settings` });
   }
-  if (opening.type === "levels") await getConfig().asyncWrapper(async () => bridge.emitLevels(opening.levels));
+  if (opening.type === "levels")
+    await getConfig().asyncWrapper(async () => {
+      bridge.emitLevels(opening.levels);
+      bridge.emitMasterLevel(opening.master);
+    });
   if (opening.type === "trackHeads") await getConfig().asyncWrapper(async () => opening.hidden.forEach((part) => bridge.chooseTrackHeadFromMenu(part)));
 }

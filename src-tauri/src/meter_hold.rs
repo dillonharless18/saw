@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use saw_engine::TrackLevel;
+use saw_engine::{MasterLevel, TrackLevel};
 use serde::Serialize;
 
 const HOLD: Duration = Duration::from_millis(500);
@@ -63,6 +63,31 @@ impl MeterHold {
 
     pub(crate) fn view(&self) -> Vec<LevelView> {
         self.shown.iter().map(|shown| LevelView { track: shown.key, level: shown.level, clipped: shown.lit_for > 0 }).collect()
+    }
+}
+
+#[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Side {
+    Left,
+    Right,
+}
+
+#[derive(Debug, Serialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SideView {
+    side: Side,
+    level: f32,
+    clipped: bool,
+}
+
+impl MeterHold<Side> {
+    pub(crate) fn after_the_master(&self, heard: MasterLevel, ballistics: Ballistics) -> MeterHold<Side> {
+        self.after_hearing(&[(Side::Left, heard.left), (Side::Right, heard.right)], ballistics)
+    }
+
+    pub(crate) fn sides_view(&self) -> Vec<SideView> {
+        self.shown.iter().map(|shown| SideView { side: shown.key, level: shown.level, clipped: shown.lit_for > 0 }).collect()
     }
 }
 
@@ -207,5 +232,28 @@ mod tests {
         let hold = MeterHold::default().after(&[heard(KEYS, HALF)], ballistics());
 
         assert_eq!(page_json(hold.view()), serde_json::json!([{ "track": KEYS, "level": HALF, "clipped": false }]));
+    }
+
+    fn master(left: f32, right: f32) -> MasterLevel {
+        MasterLevel { left, right }
+    }
+
+    #[test]
+    fn the_masters_sides_are_held_and_light_clipped_each_on_its_own() {
+        let hold = MeterHold::default().after_the_master(master(FULL_SCALE, HALF), ballistics());
+
+        assert_eq!(page_json(hold.sides_view()), serde_json::json!([
+            { "side": "left", "level": FULL_SCALE, "clipped": true },
+            { "side": "right", "level": HALF, "clipped": false },
+        ]));
+
+        let held = (0..15).fold(hold, |hold, _| hold.after_the_master(MasterLevel::SILENT, ballistics()));
+        assert_eq!(held.sides_view().iter().map(|view| view.level).collect::<Vec<_>>(), vec![FULL_SCALE, HALF], "held like a track's");
+    }
+
+    #[test]
+    fn a_silent_master_reads_nothing_on_either_side() {
+        assert_eq!(MeterHold::default().after_the_master(MasterLevel::SILENT, ballistics()).sides_view(), vec![]);
+        assert_eq!(page_json(MeterHold::default().after_the_master(master(0.0, HALF), ballistics()).sides_view()), serde_json::json!([{ "side": "right", "level": HALF, "clipped": false }]));
     }
 }

@@ -876,9 +876,9 @@ mod chat {
 
     #[test]
     fn a_chat_saved_before_outside_apps_opens_with_no_apps_named() {
-        let text = String::from(include_str!("../fixtures/chat-v3.json"));
+        let text = include_str!("../fixtures/chat-v3.json");
 
-        let opened = common::open_chat_beside_no_drums(&text).unwrap();
+        let opened = common::open_chat_beside_no_drums(text).unwrap();
 
         assert!(!opened.entries.is_empty());
         assert!(opened.entries.iter().all(|entry| entry.app.is_none()));
@@ -933,16 +933,16 @@ mod chat {
         assert!(error.to_string().contains("two lyrics cards have the same number"), "{error}");
 
         let file = json!({ "format": "saw-chat", "version": 4, "entries": [], "lyrics": twice });
-        let text = String::from(&serde_json::to_string(&file).unwrap());
+        let text = serde_json::to_string(&file).unwrap();
         let error = common::open_chat_beside_no_drums(&text).unwrap_err();
         assert!(error.to_string().contains("two lyrics cards have the same number"), "{error}");
     }
 
     #[test]
     fn a_chat_saved_before_lyrics_opens_with_none() {
-        let text = String::from(include_str!("../fixtures/chat-v3.json"));
+        let text = include_str!("../fixtures/chat-v3.json");
 
-        let opened = common::open_chat_beside_no_drums(&text).unwrap();
+        let opened = common::open_chat_beside_no_drums(text).unwrap();
 
         assert!(!opened.entries.is_empty());
         assert!(opened.entries.iter().all(|entry| entry.lyrics.is_empty()));
@@ -964,15 +964,15 @@ mod chat {
         let error = storage::chat_text_to_save(&[], &lines_of(most + 1), &[]).unwrap_err();
         assert!(error.to_string().contains("holds more than the 50000"), "{error}");
         let file = json!({ "format": "saw-chat", "version": 4, "entries": [], "lyrics": lines_of(most + 1) });
-        let text = String::from(&serde_json::to_string(&file).unwrap());
+        let text = serde_json::to_string(&file).unwrap();
         assert_eq!(common::open_chat_beside_no_drums(&text).unwrap_err().to_string(), HELD);
     }
 
     #[test]
     fn a_chat_saved_before_step_lists_opens_with_none() {
-        let text = String::from(include_str!("../fixtures/chat-v2.json"));
+        let text = include_str!("../fixtures/chat-v2.json");
 
-        let opened = common::open_chat_beside_no_drums(&text).unwrap();
+        let opened = common::open_chat_beside_no_drums(text).unwrap();
 
         assert!(!opened.entries.is_empty());
         assert!(opened.entries.iter().all(|entry| entry.steps.is_empty()));
@@ -1005,9 +1005,9 @@ mod chat {
 
     #[test]
     fn a_chat_saved_before_summaries_opens_with_none_on_its_cards_and_its_set_aside_proposals() {
-        let text = String::from(include_str!("../fixtures/chat-v2.json"));
+        let text = include_str!("../fixtures/chat-v2.json");
 
-        let opened = common::open_chat_beside_no_drums(&text).unwrap();
+        let opened = common::open_chat_beside_no_drums(text).unwrap();
 
         let card_summaries = opened.entries.iter().filter_map(|entry| match &entry.proposal {
             Some(PastProposal::Accepted { tracks, .. }) => Some(tracks.iter().map(|row| row.summary.clone())),
@@ -1154,10 +1154,7 @@ mod chat {
 
     #[test]
     fn a_chat_file_that_cannot_be_understood_is_refused_saying_why() {
-        let with_file = |contents: &str| {
-            let text = String::from(contents);
-            common::open_chat_beside_no_drums(&text).unwrap_err()
-        };
+        let with_file = |contents: &str| common::open_chat_beside_no_drums(contents).unwrap_err();
 
         let cut_short = with_file("{\n  \"format\": \"saw-chat\",\n  \"vers");
         assert!(cut_short.to_string().starts_with("it is damaged: the chat file stops making sense at line "), "{cut_short}");
@@ -1178,9 +1175,8 @@ mod chat {
         let before_undone = r#"{"format": "saw-chat", "version": 1, "entries": [
             {"from": "claude", "text": "Here.", "proposal": {"outcome": "accepted", "variation": null, "added": 2}}
         ]}"#;
-        let text = String::from(before_undone);
         assert_eq!(
-            common::open_chat_beside_no_drums(&text).unwrap().entries,
+            common::open_chat_beside_no_drums(before_undone).unwrap().entries,
             vec![ChatEntry {
                 proposal: Some(PastProposal::Accepted { variation: None, added: 2, undone: false, tracks: Vec::new() }),
                 ..says(Speaker::Claude, "Here.")

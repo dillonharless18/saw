@@ -145,9 +145,8 @@ fn a_set_aside_card_saves_its_number_and_reads_as_discarded_once_its_proposal_is
 fn a_set_aside_card_without_its_number_or_with_one_larger_than_saw_gives_is_damage() {
     for card in [r#"{"outcome": "setaside"}"#, &format!(r#"{{"outcome": "setaside", "id": {}}}"#, u32::MAX)] {
         let file = format!(r#"{{"format": "saw-chat", "version": 2, "entries": [{{"from": "claude", "text": "Here.", "proposal": {card}}}]}}"#);
-        let text = String::from(file);
 
-        let error = common::open_chat_beside_no_drums(&text).unwrap_err().to_string();
+        let error = common::open_chat_beside_no_drums(&file).unwrap_err().to_string();
 
         assert!(error.starts_with("it is damaged: the chat file is not laid out as expected ("), "{card}: {error}");
     }
@@ -201,7 +200,7 @@ fn a_file_whose_kept_notes_take_it_over_what_saw_shows_is_refused_on_open() {
     let text = common::save_chat(&conversation_of(storage::MAX_CHAT_ITEMS - 10), &kept[..1]).unwrap();
     assert!(common::open_chat_beside_no_drums(&text).is_ok());
 
-    let text = String::from(text.replacen("\"entries\": [", "\"entries\": [{\"from\": \"user\", \"text\": \"\"},", 1));
+    let text = text.replacen("\"entries\": [", "\"entries\": [{\"from\": \"user\", \"text\": \"\"},", 1);
 
     assert_eq!(
         common::open_chat_beside_no_drums(&text).unwrap_err().to_string(),
@@ -211,9 +210,9 @@ fn a_file_whose_kept_notes_take_it_over_what_saw_shows_is_refused_on_open() {
 
 #[test]
 fn a_version_1_chat_file_opens_with_nothing_kept() {
-    let text = String::from(include_str!("../fixtures/chat.json"));
+    let text = include_str!("../fixtures/chat.json");
 
-    let opened = common::open_chat_beside_no_drums(&text).unwrap();
+    let opened = common::open_chat_beside_no_drums(text).unwrap();
 
     assert_eq!((opened.set_aside, opened.ids_named), (Vec::new(), Vec::new()));
     assert!(!opened.entries.is_empty());
@@ -223,7 +222,7 @@ fn opened_with_kept_edited(edit: impl FnOnce(&mut serde_json::Value)) -> Result<
     let text = common::save_chat(&[], &every_kind_set_aside()).unwrap();
     let mut file: serde_json::Value = serde_json::from_str(&text).unwrap();
     edit(&mut file["set_aside"]);
-    let text = String::from(file.to_string());
+    let text = file.to_string();
     common::open_chat_beside_no_drums(&text)
 }
 

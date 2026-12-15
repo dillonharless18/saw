@@ -566,7 +566,6 @@ fn an_audio_file_inside_the_folder_is_found_at_its_resolved_path_and_every_name_
     assert_ne!(disk::audio_file_to_read(&folder, "audio/other.wav").unwrap().identity, take.identity);
 }
 
-
 #[test]
 fn a_conversation_is_saved_beside_the_project_and_comes_back_exactly_leaving_the_project_alone() {
     let folder = song_folder("chat-round-trip");

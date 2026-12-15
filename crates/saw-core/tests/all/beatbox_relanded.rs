@@ -54,7 +54,7 @@ fn a_take_relanded_after_teaching_puts_the_taught_hit_on_its_pad_as_one_undo_ste
     assert_eq!(take.unclear(&boom_and_psh_taught()), 1);
     let steps = kit.session.done_step_ids().len();
 
-    let changed = kit.session.reland_beatbox(&[take.clone()], &slap_taught_as(Pad::LowTom)).unwrap();
+    let changed = kit.session.reland_beatbox(std::slice::from_ref(&take), &slap_taught_as(Pad::LowTom)).unwrap();
 
     assert!(changed);
     assert_eq!(pitches_from(&kit.session, kit.drums, 0), [as_landed[0], Pad::LowTom.pitch(), as_landed[2]]);

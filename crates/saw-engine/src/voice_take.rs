@@ -5,6 +5,7 @@ use saw_core::{PlacedHit, PlacedSungNote};
 use crate::beatbox::{Hit, hits};
 use crate::capture::CapturedBlock;
 use crate::hum::{Heard, SungNote, hear, hear_latest};
+use crate::wav::MonoSound;
 use crate::when_heard::{Moment, WhenHeard};
 
 const PASS_BREAK_DIVISOR: u64 = 10;
@@ -70,9 +71,17 @@ impl SungPass {
     }
 
     pub fn hits_heard(&self) -> Vec<PlacedHit> {
+        self.hits_heard_with_clips().into_iter().map(|(placed, _)| placed).collect()
+    }
+
+    pub fn hits_heard_with_clips(&self) -> Vec<(PlacedHit, MonoSound)> {
         hits(&self.samples, self.rates.mic)
             .into_iter()
-            .map(|Hit { start, loudness, sound, .. }| PlacedHit { start_frame: self.start_frame + self.rates.as_output_frames(start), loudness, sound })
+            .map(|Hit { start, length, loudness, sound }| {
+                let placed = PlacedHit { start_frame: self.start_frame + self.rates.as_output_frames(start), loudness, sound };
+                let clip = self.samples.get(start..(start + length).min(self.samples.len())).unwrap_or_default();
+                (placed, MonoSound { samples: clip.to_vec(), rate: self.rates.mic })
+            })
             .collect()
     }
 
@@ -187,6 +196,22 @@ mod tests {
         assert!(hit[0].start_frame.abs_diff(output_frames(1.25)) <= NEAR, "starts at {}", hit[0].start_frame);
         assert!(hit[1].start_frame.abs_diff(output_frames(2.0)) <= NEAR, "starts at {}", hit[1].start_frame);
         assert!(hit.iter().all(|hit| hit.loudness > 0.0 && hit.sound.low_share > 0.9), "{hit:?}");
+    }
+
+    #[test]
+    fn each_beatbox_hit_comes_with_its_clip_at_the_mic_rate() {
+        let take = [silence(0.25), thump(0.3), silence(0.45)].concat();
+        let anchors = [anchor(0.0, output_frames(1.0))];
+
+        let passes = passes_sung(&in_blocks(&take), MIC_RATE, &anchors, NO_CYCLE);
+        let heard = passes.iter().flat_map(SungPass::hits_heard_with_clips).collect::<Vec<_>>();
+
+        assert_eq!(heard.len(), 1, "{heard:?}");
+        let (_, clip) = &heard[0];
+        assert_eq!(clip.rate, MIC_RATE);
+        let seconds = clip.samples.len() as f32 / MIC_RATE as f32;
+        assert!(seconds > 0.05 && seconds <= 0.75, "{seconds}");
+        assert!(clip.samples.iter().any(|sample| sample.abs() > LOUD / 2.0));
     }
 
     #[test]

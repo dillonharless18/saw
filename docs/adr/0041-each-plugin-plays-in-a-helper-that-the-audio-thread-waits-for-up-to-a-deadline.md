@@ -45,6 +45,14 @@ decision 32; not checked again here).
   posting a semaphore never blocks, and nothing on the audio thread
   takes a lock or allocates. The helper sleeps on the semaphore, so an
   idle helper costs nothing.
+- **The helper answers on a real-time thread.** Its answering thread
+  asks macOS for the time-constraint policy before its first question:
+  a period of one 512-frame block at its sample rate, and half of that
+  for computation and constraint, the time the audio thread waits. At
+  normal priority a busy Mac woke it late: 7 helpers with 16 extra
+  CPU-bound processes overran 3 to 121 blocks in 750; real-time, none in
+  3,000 (bug 129's leg, 2026-12-15). If macOS refuses, the helper says
+  so on its log and answers at normal priority.
 - **The deadline is half the run's time, and at least a millisecond.**
   A slice the helper misses is silent on that track only. While the
   helper is still on an earlier question, the engine asks nothing more

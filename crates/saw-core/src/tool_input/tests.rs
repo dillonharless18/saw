@@ -824,6 +824,11 @@ fn put_words_on_notes_refuses_a_track_with_the_selection() {
 
 #[test]
 fn a_change_track_operation_is_about_plugins_exactly_when_the_plugin_operations_list_it() {
+    let mut listed: Vec<&str> = operations_of("change_track").iter().map(String::as_str).filter(|operation| PLUGIN_OPERATIONS.contains(operation)).collect();
+    let mut plugin_operations = PLUGIN_OPERATIONS.to_vec();
+    listed.sort_unstable();
+    plugin_operations.sort_unstable();
+    assert_eq!(listed, plugin_operations, "every plugin operation is one change_track lists");
     for operation in operations_of("change_track") {
         let fields = json!({
             "operation": operation, "track": "Bass", "name": "Low", "sound": "bass", "amount": 1, "plugin": "au:aumu:Smpl:ACME",

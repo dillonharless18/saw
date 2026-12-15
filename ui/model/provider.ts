@@ -41,6 +41,8 @@ export interface Picture {
   data: string;
 }
 
+export const NO_PICTURES: readonly Picture[] = [];
+
 export interface UserMessage {
   role: "user";
   text: string;

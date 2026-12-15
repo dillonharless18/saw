@@ -1,5 +1,5 @@
 import { messageOf } from "../errors";
-import type { ModelEvent, ModelMessage, ModelProvider, ModelRequest, ModelTurn, Picture, ToolCall, ToolResult, ToolSpec, UserMessage } from "./provider";
+import { NO_PICTURES, type ModelEvent, type ModelMessage, type ModelProvider, type ModelRequest, type ModelTurn, type Picture, type ToolCall, type ToolResult, type ToolSpec, type UserMessage } from "./provider";
 import { cutOffNote, workDoneIn, type WorkDone } from "./workDone";
 
 export interface Tool {
@@ -30,8 +30,6 @@ export type Outcome =
   | { status: "stopped"; text: string };
 
 export type Question = string | { text: string; pictures: readonly Picture[] };
-
-const NO_PICTURES: readonly Picture[] = [];
 
 export function userMessageOf(question: Question): UserMessage {
   const { text, pictures } = typeof question === "string" ? { text: question, pictures: NO_PICTURES } : question;

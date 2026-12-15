@@ -4,6 +4,7 @@ import type { Bridge, ChatSaved, LyricsCard, SavedChatEntry } from "../bridge";
 import { messageOf } from "../errors";
 import { savedEntry, whenToWrite, type AcceptedProposal, type Entry, type WhenToWrite } from "./entries";
 import { isWaitingForFirstSave } from "./waitingForFirstSave";
+import { MOST_PICTURE_DATA_KEPT, newestPicturesWithin } from "./pictures";
 import { whenToWriteWhatWaited } from "./waitingForMusicSave";
 import {
   aWriteEnds,
@@ -97,10 +98,8 @@ export function useSavedConversation({
   }, [bridge]);
 
   const conversation = useMemo(
-    (): SavedChatEntry[] => [
-      ...(earlier ?? []),
-      ...entries.map((entry) => savedEntry(entry, accepted, doneSteps)),
-    ],
+    (): SavedChatEntry[] =>
+      newestPicturesWithin([...(earlier ?? []), ...entries.map((entry) => savedEntry(entry, accepted, doneSteps))], MOST_PICTURE_DATA_KEPT),
     [earlier, entries, accepted, doneSteps],
   );
   const conversationText = useMemo(() => sentTextOf(conversation, lyrics), [conversation, lyrics]);

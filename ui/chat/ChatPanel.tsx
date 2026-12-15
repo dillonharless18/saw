@@ -84,7 +84,7 @@ import { withSteps } from "./stepList";
 import { useSavedConversation, type ConversationSaved } from "./savedConversation";
 import { SYSTEM_PROMPT, withContext } from "./systemPrompt";
 import { useApiKey } from "./useApiKey";
-import { NO_PICTURES, withoutPicture } from "./pictures";
+import { NO_PICTURES, roomFor, withoutPicture } from "./pictures";
 
 export type { AcceptedProposal } from "./entries";
 
@@ -181,6 +181,9 @@ export function ChatPanel({
   const [quoted, setQuoted] = useState<readonly MessagePart[]>(NOTHING_QUOTED);
   const [pictures, setPictures] = useState<readonly Picture[]>(NO_PICTURES);
   const [pictureNotice, setPictureNotice] = useState<string | null>(null);
+  const picturesNow = useRef(pictures);
+  picturesNow.current = pictures;
+  const picturesSent = useRef<readonly Picture[]>(NO_PICTURES);
   const [offered, setOffered] = useState<Offered | null>(null);
   const dictation = useDictation({ bridge, draft, setDraft, inputRef });
   const questionCards = useQuestionCards();
@@ -211,6 +214,7 @@ export function ChatPanel({
     forget();
     setEntries([]);
     modelHistory.current = [];
+    picturesSent.current = NO_PICTURES;
     writtenThisAnswer.current = null;
     appliedThisAnswer.current = [];
     lyricsThisAnswer.current = [];
@@ -362,15 +366,16 @@ export function ChatPanel({
 
   function send() {
     const question = sentParts(quoted, draft);
-    const shown = pictures;
-    if ((question.length === 0 && shown.length === 0) || !provider) return;
+    const sentPictures = pictures;
+    if ((question.length === 0 && sentPictures.length === 0) || !provider) return;
     dictation.stop();
     setDraft("");
     setQuoted(NOTHING_QUOTED);
     setPictures(NO_PICTURES);
     setPictureNotice(null);
-    if (shown.length === 0 && questionCards.answerWithMessage(shownText(question))) return;
-    startReply(question, shown, provider, false);
+    if (sentPictures.length === 0 && questionCards.answerWithMessage(shownText(question))) return;
+    picturesSent.current = [...picturesSent.current, ...sentPictures];
+    startReply(question, sentPictures, provider, false);
   }
 
   function carryOn() {
@@ -381,8 +386,9 @@ export function ChatPanel({
     setPictureNotice(null);
     const reads = await Promise.all(files.map(readPicture));
     const read = reads.flatMap((one) => ("picture" in one ? [one.picture] : []));
-    const refused = reads.flatMap((one) => ("refused" in one ? [one.refused] : []));
-    if (read.length > 0) setPictures((now) => [...now, ...read]);
+    const room = roomFor([...picturesSent.current, ...picturesNow.current], read);
+    const refused = [...reads.flatMap((one) => ("refused" in one ? [one.refused] : [])), ...(room.refused ? [room.refused] : [])];
+    if (room.taken.length > 0) setPictures([...picturesNow.current, ...room.taken]);
     if (refused.length > 0) setPictureNotice(refused.join(" "));
   }
 
@@ -584,7 +590,7 @@ export function ChatPanel({
           placeholder={draftPlaceholder(notesIn(selected).length)}
           draft={draft}
           answering={answering}
-          answersAQuestion={questionCards.waiting}
+          answersAQuestion={questionCards.waiting && pictures.length === 0}
           quoted={<QuotedAboveTheBox parts={quoted} onRemove={(place) => setQuoted(withoutPart(quoted, place))} />}
           pictures={<PicturesAboveTheBox pictures={pictures} onRemove={(place) => setPictures(withoutPicture(pictures, place))} />}
           pictureNotice={pictureNotice}

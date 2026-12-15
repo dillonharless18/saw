@@ -2,12 +2,14 @@ import { useState } from "react";
 
 import { pictureSource, type Picture } from "./pictures";
 
+const pictureKey = (picture: Picture, place: number) => `${place}:${picture.data.length}:${picture.data.slice(-16)}`;
+
 export function PicturesAboveTheBox({ pictures, onRemove }: { pictures: readonly Picture[]; onRemove(place: number): void }) {
   if (pictures.length === 0) return null;
   return (
     <div role="group" aria-label="Pictures in your message" className="chat-pictures">
       {pictures.map((picture, place) => (
-        <div key={place} className="chat-picture">
+        <div key={pictureKey(picture, place)} className="chat-picture">
           <img src={pictureSource(picture)} alt={`Picture ${place + 1}`} />
           <button type="button" className="chat-picture-remove" aria-label="Remove picture" onClick={() => onRemove(place)}>
             ×
@@ -22,6 +24,7 @@ function EnlargedPicture({ picture, onClose }: { picture: Picture; onClose(): vo
   return (
     <div
       role="dialog"
+      aria-modal="true"
       aria-label="Picture"
       className="chat-picture-large"
       onClick={onClose}
@@ -32,7 +35,16 @@ function EnlargedPicture({ picture, onClose }: { picture: Picture; onClose(): vo
       }}
     >
       <img src={pictureSource(picture)} alt="Picture" />
-      <button type="button" className="chat-picture-remove" aria-label="Close picture" autoFocus onClick={onClose}>
+      <button
+        type="button"
+        className="chat-picture-remove"
+        aria-label="Close picture"
+        autoFocus
+        onClick={(event) => {
+          event.stopPropagation();
+          onClose();
+        }}
+      >
         ×
       </button>
     </div>
@@ -46,7 +58,7 @@ export function SentPictures({ pictures }: { pictures: readonly Picture[] | unde
   return (
     <div className="chat-pictures">
       {pictures.map((picture, place) => (
-        <button key={place} type="button" className="chat-picture" aria-label={`Enlarge picture ${place + 1}`} onClick={() => setEnlarged(place)}>
+        <button key={pictureKey(picture, place)} type="button" className="chat-picture" aria-label={`Enlarge picture ${place + 1}`} onClick={() => setEnlarged(place)}>
           <img src={pictureSource(picture)} alt="" />
         </button>
       ))}

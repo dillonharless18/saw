@@ -92,3 +92,13 @@ session, which numbers new proposals after every number the file names.
   field and shows the entry as the notice "From Cursor" with its cards,
   which is what the user saw. A new speaker was not added for the apps,
   because an older SAW would read a speaker it does not know as damage.
+- Pictures sent in the chat (assistant-parity 03) are kept inside the
+  chat file, in an optional `pictures` field on a `ChatEntry`, each a
+  `mediaType` and its base64 `data`, with no version bump: a file without
+  it reads as no pictures, and an entry without pictures saves byte for
+  byte as before. Keeping them in the file, not as files of their own,
+  needs no new paths and leaves nothing to clean up; the cost is size. So
+  the chat file's cap rises from 16 to 64 MiB, and the pictures kept are
+  the newest that fit in 40 MiB of base64: older ones are left out of the
+  file, while their messages' words stay. An older SAW ignores the field,
+  but refuses a chat file over 16 MiB as too large.

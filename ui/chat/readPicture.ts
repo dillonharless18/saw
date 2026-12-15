@@ -1,4 +1,5 @@
-import { howToSend, isPictureType, refusalOf, unreadable, type Picture, type Size } from "./pictures";
+import type { PictureType } from "../model/provider";
+import { howToSend, notAPicture, pictureTypeOf, unreadable, type Picture, type Size } from "./pictures";
 
 export interface PictureDrawing {
   measure(file: Blob): Promise<Size>;
@@ -44,19 +45,18 @@ export const BROWSER_DRAWING: PictureDrawing = {
     }),
 };
 
-async function pictureOf(file: File, drawing: PictureDrawing): Promise<Picture> {
+async function pictureOf(file: File, mediaType: PictureType, drawing: PictureDrawing): Promise<Picture> {
   const measured = { ...(await drawing.measure(file)), bytes: file.size };
   const { redraw } = howToSend(measured);
   if (redraw) return { mediaType: "image/jpeg", data: await drawing.redraw(file, redraw) };
-  if (!isPictureType(file.type)) throw new Error("not a picture");
-  return { mediaType: file.type, data: await drawing.base64Of(file) };
+  return { mediaType, data: await drawing.base64Of(file) };
 }
 
 export async function readPicture(file: File, drawing: PictureDrawing = BROWSER_DRAWING): Promise<PictureRead> {
-  const refused = refusalOf(file);
-  if (refused) return { refused };
+  const mediaType = pictureTypeOf(file);
+  if (!mediaType) return { refused: notAPicture(file.name) };
   try {
-    return { picture: await pictureOf(file, drawing) };
+    return { picture: await pictureOf(file, mediaType, drawing) };
   } catch {
     return { refused: unreadable(file.name) };
   }

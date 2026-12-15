@@ -7,7 +7,8 @@ import type { SavedChatEntry } from "../bridge";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
-import { createScriptedProvider, says } from "../testing/scriptedProvider";
+import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
+import { claudeHasAnswered } from "../testing/askClaude";
 import type { PictureDrawing } from "./readPicture";
 
 beforeEach(useFixedRollSize);
@@ -23,8 +24,8 @@ const drawing: PictureDrawing = {
 
 const screenshot = (name = "plugin.png") => new File(["png"], name, { type: "image/png" });
 
-async function renderApp(replies: string[] = ["A compressor."], setUp: (bridge: ReturnType<typeof createFakeBridge>) => void = () => {}) {
-  const provider = createScriptedProvider(...replies.map((reply) => says(reply)));
+async function renderApp(replies: (string | Script)[] = ["A compressor."], setUp: (bridge: ReturnType<typeof createFakeBridge>) => void = () => {}) {
+  const provider = createScriptedProvider(...replies.map((reply) => (typeof reply === "string" ? says(reply) : reply)));
   const bridge = createFakeBridge(project);
   setUp(bridge);
   await renderLoaded(<App bridge={bridge} createProvider={() => provider} pictureDrawing={drawing} />);
@@ -35,6 +36,15 @@ const box = () => screen.getByLabelText("Ask Claude");
 const inTheMessage = () => screen.queryByRole("group", { name: "Pictures in your message" });
 const thumbnailsAboveTheBox = () => (inTheMessage() ? within(inTheMessage()!).queryAllByRole("img") : []);
 const paste = (...files: File[]) => fireEvent.paste(box(), { clipboardData: { files, types: ["Files"], getData: () => "" } });
+const pasteWithText = (text: string, ...files: File[]) => fireEvent.paste(box(), { clipboardData: { files, types: ["Files", "text/plain"], getData: () => text } });
+
+async function sentWithAPicture(user: ReturnType<typeof userEvent.setup>) {
+  paste(screenshot());
+  await waitFor(() => expect(thumbnailsAboveTheBox()).toHaveLength(1));
+  await user.click(box());
+  await user.keyboard("what is this?{Enter}");
+  await screen.findByText("A compressor.");
+}
 const drop = (...files: File[]) => fireEvent.drop(box(), { dataTransfer: { files, types: ["Files"] } });
 
 describe("pictures in the question box", () => {
@@ -116,6 +126,48 @@ describe("pictures in the question box", () => {
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Picture" })).toBeNull();
+  });
+
+  it("puts the large picture away with its × or a click on it", async () => {
+    const { user } = await renderApp();
+    await sentWithAPicture(user);
+
+    await user.click(screen.getByRole("button", { name: "Enlarge picture 1" }));
+    await user.click(screen.getByRole("button", { name: "Close picture" }));
+    expect(screen.queryByRole("dialog", { name: "Picture" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Enlarge picture 1" }));
+    await user.click(screen.getByRole("dialog", { name: "Picture" }));
+    expect(screen.queryByRole("dialog", { name: "Picture" })).toBeNull();
+  });
+
+  it("takes the pictures of a paste that also carries text, and lets the text into the box", async () => {
+    await renderApp();
+
+    const textGoesIn = pasteWithText("Cell A1", screenshot());
+
+    expect(textGoesIn).toBe(true);
+    await waitFor(() => expect(thumbnailsAboveTheBox()).toHaveLength(1));
+  });
+
+  it("sends a message with pictures as a new message while a question card waits, since a card takes words only", async () => {
+    const asking = { id: "q1", name: "ask_user", input: { questions: [{ question: "How fast?", choices: [{ label: "Keep 100 BPM", line: "" }, { label: "Push to 112 BPM", line: "" }], recommended: -1 }] } };
+    const { provider, user } = await renderApp([asks(asking), "A compressor."]);
+    await user.click(box());
+    await user.keyboard("make the chorus lift{Enter}");
+    await screen.findByRole("group", { name: "Claude asks" });
+    expect(screen.getByText(/Enter answers Claude's question with this/)).toBeTruthy();
+
+    paste(screenshot());
+    await waitFor(() => expect(thumbnailsAboveTheBox()).toHaveLength(1));
+    expect(screen.getByText(/Enter stops it and sends this instead/)).toBeTruthy();
+    await user.click(box());
+    await user.keyboard("like this plugin{Enter}");
+    await screen.findByText("A compressor.");
+    await claudeHasAnswered();
+
+    expect(within(await screen.findByRole("group", { name: "Claude asks" })).getByText("Not answered")).toBeTruthy();
+    expect(provider.requests.at(-1)?.messages.at(-1)).toMatchObject({ role: "user", pictures: [SHOT] });
   });
 
   it("keeps the pictures with the chat and shows them in the earlier conversation", async () => {

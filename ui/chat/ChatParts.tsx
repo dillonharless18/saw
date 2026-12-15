@@ -2,6 +2,7 @@ import type { KeyboardEvent, ReactNode, RefObject } from "react";
 
 import { DICTATION_KEY_NAME } from "../appKeys";
 import { stepsSummary } from "./stepList";
+import { carriesFiles, carriesText } from "./fileDrops";
 
 interface ChatHeaderProps {
   canClear: boolean;
@@ -140,8 +141,6 @@ function DictateButton({ listening, recording, onDictate }: DictateButtonProps) 
   );
 }
 
-const carriesFiles = (data: DataTransfer | null): data is DataTransfer => (data?.types ?? []).includes("Files");
-
 export function DraftBox({ inputRef, placeholder, draft, answering, answersAQuestion, quoted, pictures, pictureNotice, onFiles, onDraft, onKeyDown, onStop, dictation }: DraftBoxProps) {
   return (
     <div
@@ -168,7 +167,7 @@ export function DraftBox({ inputRef, placeholder, draft, answering, answersAQues
         onPaste={(event) => {
           const files = [...event.clipboardData.files];
           if (files.length === 0) return;
-          event.preventDefault();
+          if (!carriesText(event.clipboardData)) event.preventDefault();
           onFiles(files);
         }}
       />

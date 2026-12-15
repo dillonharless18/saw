@@ -24,12 +24,11 @@ pub fn beatboxed_pass(hits: &[PlacedHit], sample_rate: u32, project: &Project, t
     let starts: Vec<u64> = in_order.iter().map(|hit| project.tick_at_frame(hit.start_frame, sample_rate)).collect();
     let pitches: Vec<u8> = matched.iter().map(|matched| matched.pad.pitch()).collect();
     let velocities = velocities_from(&in_order.iter().map(|hit| f64::from(hit.loudness)).collect::<Vec<f64>>());
-    let notes = (0..in_order.len())
-        .map(|n| {
-            Note::new(pitches[n], starts[n], length_before_the_next_on_its_pad(n, &starts, &pitches), velocities[n])
-        })
-        .collect();
-    BeatboxedPass { notes, unclear: matched.iter().filter(|matched| !matched.clear).count() }
+    BeatboxedPass { notes: drum_notes(&starts, &velocities, &pitches), unclear: matched.iter().filter(|matched| !matched.clear).count() }
+}
+
+fn drum_notes(starts: &[u64], velocities: &[u8], pitches: &[u8]) -> Vec<Note> {
+    (0..starts.len()).map(|n| Note::new(pitches[n], starts[n], length_before_the_next_on_its_pad(n, starts, pitches), velocities[n])).collect()
 }
 
 fn length_before_the_next_on_its_pad(n: usize, starts: &[u64], pitches: &[u8]) -> u64 {

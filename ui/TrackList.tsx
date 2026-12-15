@@ -21,8 +21,7 @@ import { PluginByName, TrackPlugin } from "./TrackPlugin";
 import { EditSound, SoundByName } from "./TrackSoundButtons";
 import { RESCAN_PLUGINS, choiceOf, editsSoundSettings, isAnotherChoice, showsChange, soundLineOf, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
 import { anyWayFrom, usePointerDrag } from "./pianoRoll/pointerDrag";
-import { TrackMenu } from "./TrackMenu";
-import type { MenuAt } from "./useKeptOnScreen";
+import { MENU_KEYS, TrackMenu, useMenuOpener } from "./TrackMenu";
 import { soundsToAdd } from "./trackMenuBar";
 import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, onOthersTitle, othersHereTitle } from "./notesBehindWords";
 import { MuteAndSolo, PanControl, SendControl, Switch, TrackMix, flipsOnASpaceTap, type MixControlProps } from "./trackMixControls";
@@ -367,17 +366,6 @@ function BehindSwitches({ track, overruled, onTrackSetting }: BehindSwitchesProp
   );
 }
 
-const MENU_KEY = "ContextMenu";
-const MENU_KEYS = "Shift+F10 ContextMenu";
-
-const asksForMenu = (event: React.KeyboardEvent) =>
-  event.key === MENU_KEY || (event.key === "F10" && event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey);
-
-const menuUnder = (element: Element | null): MenuAt => {
-  const { left, bottom } = element?.getBoundingClientRect() ?? { left: 0, bottom: 0 };
-  return { x: left, y: bottom };
-};
-
 interface TrackRowProps
   extends Pick<
       TrackListProps,
@@ -423,7 +411,7 @@ function TrackRow({
   ...sounding
 }: TrackRowProps) {
   const { folded } = track;
-  const menu = useTrackMenu(isRenaming);
+  const menu = useMenuOpener(isRenaming, "button.track");
   return (
     <li className={rowClass(folded, isMoving, dropLine)} onContextMenu={menu.openAtPointer} onKeyDown={menu.openFromKeys}>
       <FoldArrow track={track} onFold={() => onTrackSetting(track.id, { type: "folded", on: !folded })} />
@@ -459,31 +447,6 @@ function TrackRow({
       )}
     </li>
   );
-}
-
-function useTrackMenu(isRenaming: boolean) {
-  const [at, setAt] = useState<MenuAt | null>(null);
-  const opener = useRef<HTMLElement | null>(null);
-  return {
-    at,
-    openAtPointer(event: React.MouseEvent<HTMLLIElement>) {
-      if (isRenaming) return;
-      event.preventDefault();
-      opener.current = null;
-      setAt({ x: event.clientX, y: event.clientY });
-    },
-    openFromKeys(event: React.KeyboardEvent<HTMLLIElement>) {
-      if (isRenaming || !asksForMenu(event)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      opener.current = event.target as HTMLElement;
-      setAt(menuUnder(event.currentTarget.querySelector("button.track")));
-    },
-    close() {
-      setAt(null);
-      opener.current?.focus();
-    },
-  };
 }
 
 const rowMiddles = (list: HTMLUListElement | null): number[] =>

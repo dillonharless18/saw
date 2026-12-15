@@ -46,6 +46,18 @@ fn a_track_with_an_instrument_saves_and_reopens_with_the_same_id_and_state() {
 }
 
 #[test]
+fn an_effect_saved_before_effects_could_be_switched_opens_on_and_only_an_off_effect_writes_its_switch() {
+    let mut file = saved_with_an_audio_track();
+    file["tracks"][VOCALS]["effects"] = json!([{ "id": "aufx:dely:ACME", "state": "" }, { "id": "aufx:verb:ACME", "state": "", "on": false }]);
+
+    let project = opened(&file);
+
+    assert_eq!(project.tracks()[VOCALS].effects_on, vec![true, false]);
+    let again: Value = serde_json::from_str(&project.to_file_text()).unwrap();
+    assert_eq!(again["tracks"][VOCALS]["effects"], json!([{ "id": "aufx:dely:ACME", "state": "" }, { "id": "aufx:verb:ACME", "state": "", "on": false }]));
+}
+
+#[test]
 fn a_track_with_two_effects_saves_and_reopens_with_both_in_order_with_their_states() {
     let mut file = saved_with_an_audio_track();
     file["tracks"][VOCALS]["effects"] = json!([

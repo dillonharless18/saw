@@ -112,6 +112,7 @@ pub enum Command {
         track: TrackId,
         place: usize,
         effect: PluginRef,
+        on: bool,
     },
     SetTrackEffect {
         track: TrackId,
@@ -123,6 +124,11 @@ pub enum Command {
         place: usize,
         to_track: TrackId,
         to_place: usize,
+    },
+    SwitchTrackEffect {
+        track: TrackId,
+        place: usize,
+        on: bool,
     },
     SetTrackSend {
         track: TrackId,
@@ -255,6 +261,7 @@ impl Command {
             | Command::RestoreTrackEffect { .. }
             | Command::SetTrackEffect { .. }
             | Command::MoveTrackEffect { .. }
+            | Command::SwitchTrackEffect { .. }
             | Command::SetTrackSend { .. }
             | Command::SetTrackSetting { .. }
             | Command::EditCurve { .. }
@@ -1186,9 +1193,10 @@ impl Project {
             Command::SetTrackInstrument { track, instrument } => self.set_track_instrument(track, instrument),
             Command::AddTrackEffect { track, effect } => self.add_track_effect(track, effect),
             Command::RemoveTrackEffect { track, place } => self.remove_track_effect(track, place),
-            Command::RestoreTrackEffect { track, place, effect } => self.restore_track_effect(track, place, effect),
+            Command::RestoreTrackEffect { track, place, effect, on } => self.restore_track_effect(track, place, effect, on),
             Command::SetTrackEffect { track, place, effect } => self.set_track_effect(track, place, effect),
             Command::MoveTrackEffect { track, place, to_track, to_place } => self.move_track_effect(track, place, to_track, to_place),
+            Command::SwitchTrackEffect { track, place, on } => self.switch_track_effect(track, place, on),
             Command::SetTrackSend { track, send } => self.set_track_send(track, send),
             Command::SetTrackSetting { track, setting } => self.replace_track_setting(track, setting),
             Command::RemoveTrack { track } => self.remove_track(track),
@@ -1411,10 +1419,10 @@ impl Project {
 
     fn add_track_effect(&mut self, track: TrackId, effect: PluginRef) -> Result<Applied, CommandError> {
         let place = self.tracks[self.track_index(track)?].effects.len();
-        self.restore_track_effect(track, place, effect)
+        self.restore_track_effect(track, place, effect, true)
     }
 
-    fn restore_track_effect(&mut self, track: TrackId, place: usize, effect: PluginRef) -> Result<Applied, CommandError> {
+    fn restore_track_effect(&mut self, track: TrackId, place: usize, effect: PluginRef, on: bool) -> Result<Applied, CommandError> {
         let index = self.track_index(track)?;
         if effect.has_no_id() {
             return Err(CommandError::NoPluginId);
@@ -1422,15 +1430,15 @@ impl Project {
         if place > self.tracks[index].effects.len() {
             return Err(CommandError::NoEffectThere { name: self.tracks[index].name.clone(), place });
         }
-        self.tracks[index].effects.insert(place, effect);
+        self.tracks[index].put_effect(place, effect, on);
         Ok((Vec::new(), Command::RemoveTrackEffect { track, place }))
     }
 
     fn remove_track_effect(&mut self, track: TrackId, place: usize) -> Result<Applied, CommandError> {
         let index = self.track_index(track)?;
         let place = self.effect_place(index, place)?;
-        let effect = self.tracks[index].effects.remove(place);
-        Ok((Vec::new(), Command::RestoreTrackEffect { track, place, effect }))
+        let (effect, on) = self.tracks[index].took_effect(place);
+        Ok((Vec::new(), Command::RestoreTrackEffect { track, place, effect, on }))
     }
 
     fn set_track_effect(&mut self, track: TrackId, place: usize, effect: PluginRef) -> Result<Applied, CommandError> {
@@ -1452,9 +1460,16 @@ impl Project {
         if to_place > room {
             return Err(CommandError::NoEffectThere { name: self.tracks[to].name.clone(), place: to_place });
         }
-        let effect = self.tracks[from].effects.remove(place);
-        self.tracks[to].effects.insert(to_place, effect);
+        let (effect, on) = self.tracks[from].took_effect(place);
+        self.tracks[to].put_effect(to_place, effect, on);
         Ok((Vec::new(), Command::MoveTrackEffect { track: to_track, place: to_place, to_track: track, to_place: place }))
+    }
+
+    fn switch_track_effect(&mut self, track: TrackId, place: usize, on: bool) -> Result<Applied, CommandError> {
+        let index = self.track_index(track)?;
+        let place = self.effect_place(index, place)?;
+        let was = std::mem::replace(&mut self.tracks[index].effects_on[place], on);
+        Ok((Vec::new(), Command::SwitchTrackEffect { track, place, on: was }))
     }
 
     fn replace_track_setting(&mut self, track: TrackId, setting: TrackSetting) -> Result<Applied, CommandError> {
@@ -2409,6 +2424,7 @@ impl Project {
             Command::MoveTrackEffect { track, place, to_track, to_place } => {
                 track == to_track && place == to_place && self.track_with(*track).is_some_and(|t| *place < t.effects.len())
             }
+            Command::SwitchTrackEffect { track, place, on } => self.track_with(*track).is_some_and(|t| t.effects_on.get(*place) == Some(on)),
             Command::SetTrackSend { track, send } => self.track_with(*track).is_some_and(|t| t.reverb_send.percent() == *send),
             Command::EditCurve { of, edit } => self.curve_edit_changes_nothing(*of, edit),
             Command::SetTrackSetting { track, setting } => self.track_with(*track).is_some_and(|t| t.setting_like(*setting) == *setting),

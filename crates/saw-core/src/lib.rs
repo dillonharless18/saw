@@ -502,6 +502,7 @@ pub struct Track {
     pub reverb_send: ReverbSend,
     pub instrument: Option<PluginRef>,
     pub effects: Vec<PluginRef>,
+    pub effects_on: Vec<bool>,
     pub automation: TrackAutomation,
     pub settings_tweaked: Option<SoundSettings>,
 }
@@ -524,6 +525,7 @@ impl Track {
             reverb_send: ReverbSend::NONE,
             instrument: None,
             effects: Vec::new(),
+            effects_on: Vec::new(),
             automation: TrackAutomation::default(),
             settings_tweaked: None,
         }
@@ -531,6 +533,19 @@ impl Track {
 
     pub fn sound(&self) -> Option<Sound> {
         self.kind.sound()
+    }
+
+    pub fn effects_switched(&self) -> impl Iterator<Item = (&PluginRef, bool)> {
+        self.effects.iter().zip(self.effects_on.iter().copied())
+    }
+
+    pub(crate) fn put_effect(&mut self, place: usize, effect: PluginRef, on: bool) {
+        self.effects.insert(place, effect);
+        self.effects_on.insert(place, on);
+    }
+
+    pub(crate) fn took_effect(&mut self, place: usize) -> (PluginRef, bool) {
+        (self.effects.remove(place), self.effects_on.remove(place))
     }
 
     pub fn sound_settings(&self) -> Option<SoundSettings> {

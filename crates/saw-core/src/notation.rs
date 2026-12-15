@@ -233,8 +233,13 @@ const TRACKS_HEADING: &str = "Tracks, in order, each with its clips and then how
 
 const VOLUME_AT_REST_PERCENT: u8 = 100;
 
-fn heard_through(effects: &[PluginRef]) -> Option<String> {
-    let named: Vec<String> = effects.iter().map(|effect| quoted_name(&effect.id)).collect();
+fn effect_said(effect: &PluginRef, on: bool) -> String {
+    let named = quoted_name(&effect.id);
+    if on { named } else { format!("{named} (switched off)") }
+}
+
+fn heard_through(track: &Track) -> Option<String> {
+    let named: Vec<String> = track.effects_switched().map(|(effect, on)| effect_said(effect, on)).collect();
     match named.as_slice() {
         [] => None,
         [one] => Some(format!("heard through the effect {one}")),
@@ -260,7 +265,7 @@ fn how_it_plays(track: &Track) -> [Option<String>; 4] {
     [
         track.instrument.as_ref().map(plays_the_plugin),
         sound_settings_said(track),
-        heard_through(&track.effects),
+        heard_through(track),
         track.sound().is_some_and(Sound::plays_one_note_at_a_time).then(|| format!("glide {} ms", track.glide_time.ms())),
     ]
 }

@@ -290,6 +290,8 @@ struct PluginFile {
 struct EffectFile {
     #[serde(flatten)]
     plugin: PluginFile,
+    #[serde(default = "on_unless_turned_off", skip_serializing_if = "is_on")]
+    on: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]
@@ -558,7 +560,7 @@ impl From<&Track> for TrackFile {
             pan: track.pan.towards_the_right(),
             reverb_send: track.reverb_send.percent(),
             instrument: track.instrument.as_ref().map(PluginFile::from),
-            effects: track.effects.iter().map(|effect| EffectFile { plugin: PluginFile::from(effect) }).collect(),
+            effects: track.effects_switched().map(|(effect, on)| EffectFile { plugin: PluginFile::from(effect), on }).collect(),
             volume_curve: points_file(&track.automation.volume),
             pan_curve: points_file(&track.automation.pan),
             reverb_send_curve: points_file(&track.automation.reverb_send),
@@ -1234,6 +1236,7 @@ impl TrackFile {
         self.check_kind_holds_its_clips(kind, &placed)?;
         let instrument = self.instrument(kind)?;
         let effects = self.effects()?;
+        let effects_on = self.effects.iter().map(|effect| effect.on).collect();
         let automation = self.automation()?;
         let settings_tweaked = self.settings_tweaked(kind)?;
         Ok(Track {
@@ -1251,6 +1254,7 @@ impl TrackFile {
             reverb_send,
             instrument,
             effects,
+            effects_on,
             automation,
             settings_tweaked,
             placements: self.placements.iter().map(ClipPlacement::from).collect(),

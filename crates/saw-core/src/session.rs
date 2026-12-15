@@ -1283,6 +1283,10 @@ fn what_it_plays(track: &Track, found: &PluginsFound) -> String {
     }
 }
 
+fn switch_word(on: bool) -> &'static str {
+    if on { "on" } else { "off" }
+}
+
 fn effect_in_place(name: &str, place: usize) -> String {
     format!("{} in place {}", quoted_name(name), place + 1)
 }
@@ -1309,6 +1313,7 @@ pub enum TrackChange<'a> {
     AddEffect { track: &'a str, effect: &'a str, found: &'a PluginsFound },
     RemoveEffect { track: &'a str, place: usize, found: &'a PluginsFound },
     MoveEffect { track: &'a str, place: usize, to: &'a str, found: &'a PluginsFound },
+    SwitchEffect { track: &'a str, place: usize, on: bool, found: &'a PluginsFound },
     SetSoundSettings { track: &'a str, said: &'a str },
     SetPluginControls { track: &'a str, place: u32, said: &'a str },
 }
@@ -1330,6 +1335,7 @@ pub enum TrackChangeError {
     SoundSettingsUnderAPlugin { track: String, plugin: String },
     PluginControls(ControlsNotSet),
     ControlsNotTaken(String),
+    EffectAlreadySwitched { track: String, place: usize, effect: String, on: bool },
     AlreadySo,
 }
 
@@ -1389,6 +1395,9 @@ impl fmt::Display for TrackChangeError {
             ),
             TrackChangeError::PluginControls(refused) => refused.fmt(f),
             TrackChangeError::ControlsNotTaken(reason) => write!(f, "the plugin did not take the controls: {reason}"),
+            TrackChangeError::EffectAlreadySwitched { track, place, effect, on } => {
+                write!(f, "the effect {} on the track {} is already {}.", effect_in_place(effect, *place), quoted_name(track), switch_word(*on))
+            }
             TrackChangeError::AlreadySo => write!(f, "the track is already as asked"),
         }
     }
@@ -2265,6 +2274,7 @@ impl Session {
             TrackChange::AddEffect { track, effect, found } => self.adding_effect(track, effect, found),
             TrackChange::RemoveEffect { track, place, found } => self.removing_effect(track, place, found),
             TrackChange::MoveEffect { track, place, to, found } => self.moving_effect(track, place, to, found),
+            TrackChange::SwitchEffect { track, place, on, found } => self.switching_effect(track, place, on, found),
             TrackChange::SetSoundSettings { track, said } => self.setting_sound_settings(track, said),
             TrackChange::SetPluginControls { track, place, said } => {
                 self.plugin_controls_to_set(track, place, said)?;
@@ -2403,6 +2413,18 @@ impl Session {
                 to_place + 1,
                 quoted_name(to)
             )],
+        })
+    }
+
+    fn switching_effect(&self, name: &str, place: usize, on: bool, found: &PluginsFound) -> Result<CardedStep, TrackChangeError> {
+        let track = self.track_for_change(name)?;
+        let effect = found.name_of(&self.effect_for_change(track, name, place, found)?.id).to_string();
+        if track.effects_on.get(place) == Some(&on) {
+            return Err(TrackChangeError::EffectAlreadySwitched { track: name.to_string(), place, effect, on });
+        }
+        Ok(CardedStep {
+            command: Command::SwitchTrackEffect { track: track.id, place, on },
+            lines: vec![format!("Switched {} the effect {} on the track {}", switch_word(on), effect_in_place(&effect, place), quoted_name(name))],
         })
     }
 

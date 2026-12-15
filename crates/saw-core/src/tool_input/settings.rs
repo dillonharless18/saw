@@ -190,6 +190,7 @@ pub enum TrackChangeAsked {
     AddEffect { track: String, plugin: String },
     RemoveEffect { track: String, place: usize },
     MoveEffect { track: String, place: usize, to: String },
+    SwitchEffect { track: String, place: usize, on: bool },
     SetSoundSettings { track: String, settings: String },
     SetPluginControls { track: String, place: u32, controls: String },
 }
@@ -213,6 +214,7 @@ impl TrackChangeAsked {
             TrackChangeAsked::AddEffect { track, plugin } => TrackChange::AddEffect { track, effect: plugin, found },
             TrackChangeAsked::RemoveEffect { track, place } => TrackChange::RemoveEffect { track, place: *place, found },
             TrackChangeAsked::MoveEffect { track, place, to } => TrackChange::MoveEffect { track, place: *place, to, found },
+            TrackChangeAsked::SwitchEffect { track, place, on } => TrackChange::SwitchEffect { track, place: *place, on: *on, found },
             TrackChangeAsked::SetSoundSettings { track, settings } => TrackChange::SetSoundSettings { track, said: settings },
             TrackChangeAsked::SetPluginControls { track, place, controls } => TrackChange::SetPluginControls { track, place: *place, said: controls },
         }
@@ -221,7 +223,9 @@ impl TrackChangeAsked {
     pub fn is_about_plugins(&self) -> bool {
         matches!(
             self,
-            TrackChangeAsked::SetPlugin { .. } | TrackChangeAsked::ClearPlugin { .. } | TrackChangeAsked::AddEffect { .. } | TrackChangeAsked::RemoveEffect { .. } | TrackChangeAsked::MoveEffect { .. }
+            TrackChangeAsked::SetPlugin { .. } | TrackChangeAsked::ClearPlugin { .. } | TrackChangeAsked::AddEffect { .. } | TrackChangeAsked::RemoveEffect { .. }
+                | TrackChangeAsked::MoveEffect { .. }
+                | TrackChangeAsked::SwitchEffect { .. }
         )
     }
 
@@ -266,6 +270,9 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
         "add_effect" => TrackChangeAsked::AddEffect { track, plugin: fields.needed("plugin", name)?.to_string() },
         "remove_effect" => TrackChangeAsked::RemoveEffect { track, place: fields.needed("amount", whole_from_one)? as usize - 1 },
         "move_effect" => TrackChangeAsked::MoveEffect { track, place: fields.needed("amount", whole_from_one)? as usize - 1, to: fields.named("name")? },
+        "effect_off" | "effect_on" => {
+            TrackChangeAsked::SwitchEffect { track, place: fields.needed("amount", whole_from_one)? as usize - 1, on: operation == "effect_on" }
+        }
         "set_sound_settings" => TrackChangeAsked::SetSoundSettings { track, settings: fields.needed("sound_settings", name)?.to_string() },
         "set_plugin_controls" => TrackChangeAsked::SetPluginControls {
             track,
@@ -314,6 +321,7 @@ fn change_track_needs() -> String {
          add_effect with track and plugin (the id of an effect plugin SAW has found), \
          remove_effect with track and amount (the effect's place among the track's effects, from 1), \
          move_effect with track, amount (the effect's place among the track's effects, from 1) and name (the track to move it onto, last among its effects), \
+         effect_off or effect_on with track and amount (the effect's place among the track's effects, from 1), \
          set_sound_settings with track and sound_settings (settings and values, such as \"breath 0.3, vibrato 0.01\", or \"default\"), \
          or set_plugin_controls with track, amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it with its value, such as \"Cutoff 1200, Shape Saw\")."
     )

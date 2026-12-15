@@ -338,3 +338,39 @@ fn claude_moving_an_effect_last_on_its_own_track_reorders_it_and_one_last_alread
     );
     assert_eq!(refusal(&mut band.session, moved(0, "Keys")), "nothing was changed: there is no track named \"Keys\". The tracks are: \"Synth\", \"Drums\", \"Vocals\".");
 }
+
+#[test]
+fn claude_switches_an_effect_off_and_on_as_one_step_each_with_a_card_keeping_a_proposal_open() {
+    let mut band = a_synth_drums_and_vocals();
+    let scan = the_scan();
+    band.session.change_track(TrackChange::AddEffect { track: "Synth", effect: ECHO, found: &scan }).unwrap();
+    band.session.change_track(TrackChange::AddEffect { track: "Synth", effect: DELAY, found: &scan }).unwrap();
+    let open = open_proposal_on(&mut band.session, "Synth", 1);
+    let switched = |place, on| TrackChange::SwitchEffect { track: "Synth", place, on, found: &scan };
+
+    let off = band.session.change_track(switched(1, false)).unwrap();
+
+    assert_eq!(off.changes, vec!["Switched off the effect \"Fake Delay\" in place 2 on the track \"Synth\"".to_string()]);
+    assert_eq!((off.proposal_set_aside, band.session.proposal()), (None, Some(&open)));
+    assert_eq!(band.session.project().tracks()[0].effects_on, vec![true, false]);
+    let on = band.session.change_track(switched(1, true)).unwrap();
+    assert_eq!(on.changes, vec!["Switched on the effect \"Fake Delay\" in place 2 on the track \"Synth\"".to_string()]);
+    band.session.undo().unwrap();
+    assert_eq!(band.session.project().tracks()[0].effects_on, vec![true, false]);
+}
+
+#[test]
+fn claude_switching_an_effect_to_how_it_is_or_in_no_such_place_is_refused() {
+    let mut band = a_synth_drums_and_vocals();
+    let scan = the_scan();
+    band.session.change_track(TrackChange::AddEffect { track: "Synth", effect: ECHO, found: &scan }).unwrap();
+    let switched = |place, on| TrackChange::SwitchEffect { track: "Synth", place, on, found: &scan };
+
+    assert_eq!(refusal(&mut band.session, switched(0, true)), "nothing was changed: the effect \"Fake Echo\" in place 1 on the track \"Synth\" is already on.");
+    band.session.change_track(switched(0, false)).unwrap();
+    assert_eq!(refusal(&mut band.session, switched(0, false)), "nothing was changed: the effect \"Fake Echo\" in place 1 on the track \"Synth\" is already off.");
+    assert_eq!(
+        refusal(&mut band.session, switched(1, false)),
+        "nothing was changed: the track \"Synth\" has no effect in place 2. Its effects are: \"Fake Echo\" in place 1."
+    );
+}

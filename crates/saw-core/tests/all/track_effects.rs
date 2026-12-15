@@ -282,3 +282,104 @@ fn an_open_proposal_stays_open_when_an_effect_is_moved() {
 
     assert_eq!(band.session.proposal(), Some(&open));
 }
+
+fn switched(track: TrackId, place: usize, on: bool) -> Vec<Command> {
+    vec![Command::SwitchTrackEffect { track, place, on }]
+}
+
+fn switches_of(s: &Session, track: TrackId) -> Vec<bool> {
+    track_of(s, track).effects_on.clone()
+}
+
+#[test]
+fn an_added_effect_is_on() {
+    let band = a_synth_through_the_lowpass_and_the_delay();
+
+    assert_eq!(switches_of(&band.session, band.synth), vec![true, true]);
+}
+
+#[test]
+fn switching_an_effect_off_and_on_is_one_undo_step_each_and_leaves_its_state_alone() {
+    let mut band = a_synth_through_the_lowpass_and_the_delay();
+    let synth = band.synth;
+    band.session.edit(set(synth, 1, effect(DELAY, &[4]))).unwrap();
+
+    let touched = band.session.edit(switched(synth, 1, false)).unwrap();
+
+    assert_eq!(touched, vec![], "a switch touches no note");
+    assert_eq!(switches_of(&band.session, synth), vec![true, false]);
+    assert_eq!(effects_of(&band.session, synth), vec![lowpass(), effect(DELAY, &[4])]);
+    assert_eq!(band.session.done_step_ids().len(), 4);
+    band.session.edit(switched(synth, 1, true)).unwrap();
+    assert_eq!(switches_of(&band.session, synth), vec![true, true]);
+    band.session.undo().unwrap();
+    assert_eq!(switches_of(&band.session, synth), vec![true, false]);
+    band.session.undo().unwrap();
+    assert_eq!(switches_of(&band.session, synth), vec![true, true]);
+    band.session.redo().unwrap();
+    assert_eq!(switches_of(&band.session, synth), vec![true, false]);
+}
+
+#[test]
+fn switching_an_effect_to_how_it_is_makes_no_step_and_no_such_place_is_refused() {
+    let mut band = a_synth_through_the_lowpass_and_the_delay();
+    let synth = band.synth;
+
+    band.session.edit(switched(synth, 0, true)).unwrap();
+
+    assert_eq!(band.session.done_step_ids().len(), 2);
+    assert_eq!(refused_changing_nothing(&mut band.session, switched(synth, 2, false)), "\"Synth\" has no effect in place 3");
+    assert_eq!(refused_changing_nothing(&mut band.session, switched(NO_TRACK, 0, false)), "there is no track 999");
+}
+
+#[test]
+fn an_effect_switched_off_stays_off_when_it_is_removed_and_put_back_or_moved() {
+    let mut band = a_synth_through_the_lowpass_and_the_delay();
+    let (synth, vocals) = (band.synth, band.vocals);
+    band.session.edit(switched(synth, 0, false)).unwrap();
+
+    band.session.edit(remove(synth, 0)).unwrap();
+    assert_eq!(switches_of(&band.session, synth), vec![true]);
+    band.session.undo().unwrap();
+    assert_eq!(switches_of(&band.session, synth), vec![false, true]);
+
+    band.session.edit(moved(synth, 0, vocals, 0)).unwrap();
+    assert_eq!((switches_of(&band.session, synth), switches_of(&band.session, vocals)), (vec![true], vec![false]));
+    band.session.undo().unwrap();
+    assert_eq!((switches_of(&band.session, synth), switches_of(&band.session, vocals)), (vec![false, true], vec![]));
+    band.session.edit(moved(synth, 0, synth, 1)).unwrap();
+    assert_eq!(switches_of(&band.session, synth), vec![true, false]);
+}
+
+#[test]
+fn an_open_proposal_stays_open_when_an_effect_is_switched() {
+    let mut band = a_synth_through_the_lowpass_and_the_delay();
+    let open = open_proposal_on(&mut band.session, "Synth", 1);
+    let step = switched(band.synth, 0, false);
+
+    assert!(!band.session.would_set_aside(&HandStep::Edit(step.clone())));
+    band.session.edit(step).unwrap();
+
+    assert_eq!(band.session.proposal(), Some(&open));
+}
+
+#[test]
+fn an_effect_switched_off_saves_and_reopens_off() {
+    let mut band = a_synth_through_the_lowpass_and_the_delay();
+    band.session.edit(switched(band.synth, 1, false)).unwrap();
+
+    let reopened = Project::from_file_text(&band.session.project().to_file_text()).unwrap();
+
+    let synth = reopened.tracks().iter().find(|t| t.id == band.synth).unwrap();
+    assert_eq!((synth.effects.clone(), synth.effects_on.clone()), (vec![lowpass(), delay()], vec![true, false]));
+}
+
+#[test]
+fn claudes_context_says_which_effects_are_off() {
+    let mut band = a_synth_through_the_lowpass_and_the_delay();
+    band.session.edit(switched(band.synth, 0, false)).unwrap();
+
+    let context = band.session.chat_context(&[], None);
+
+    assert!(line_of(&context, "Synth").contains(&format!("through the effects \"{LOWPASS}\" (switched off) then \"{DELAY}\"")), "{context}");
+}

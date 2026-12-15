@@ -40,6 +40,7 @@ import { KeyboardStatus } from "./KeyboardStatus";
 import { textIsSelectedOnPage } from "./keyPress";
 import { useKeysOnWhatIsShown } from "./useKeysOnWhatIsShown";
 import { TempoField } from "./TempoField";
+import { MixView } from "./MixView";
 import { TrackList } from "./TrackList";
 import { pluginPicked, soundPicked, type SoundChoice } from "./soundMenu";
 import { effectAdded, effectRemoved } from "./effectsMenu";
@@ -142,6 +143,7 @@ import {
   type PadView,
   type PluginStopped,
   type PluginsView,
+  type Arrangement,
   type LayoutChosen,
   type ProjectView,
   type Tick,
@@ -193,6 +195,7 @@ const GRID_NOT_CHANGED = "Could not change the Grid";
 const TOOLBAR_NOT_CHANGED = "Could not change the toolbar";
 const TRACK_HEADS_NOT_CHANGED = "Could not change the track heads";
 const LAYOUT_NOT_APPLIED = "Could not apply the layout";
+const ARRANGEMENT_NOT_SHOWN = "Could not switch between Write and Mix";
 const METRONOME_NOT_SWITCHED = "Could not switch the metronome";
 const COUNT_IN_NOT_SWITCHED = "Could not switch the count-in";
 const SNAP_NOT_SWITCHED = "Could not switch Snap";
@@ -629,6 +632,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   useEffect(() => bridge.onOpenCustomizeToolbar(() => openCustomizeToolbar.current()), [bridge]);
   const chooseLayout = useRef((_chosen: LayoutChosen) => {});
   useEffect(() => bridge.onLayoutChosen((chosen) => chooseLayout.current(chosen)), [bridge]);
+  const chooseArrangement = useRef((_arrangement: Arrangement) => {});
+  useEffect(() => bridge.onArrangementChosen((arrangement) => chooseArrangement.current(arrangement)), [bridge]);
   useEffect(
     () =>
       bridge.onExportFinished((finished) => {
@@ -1579,6 +1584,15 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   openCustomizeToolbar.current = () => {
     if (!dialogIsUp && whole) setCustomizing(true);
   };
+  chooseArrangement.current = (arrangement) => {
+    if (dialogIsUp || !whole) return;
+    void showSetting(bridge.setArrangement(arrangement), ARRANGEMENT_NOT_SHOWN);
+  };
+  const writeWith = (trackId: number) => {
+    chooseTrack(trackId);
+    void showSetting(bridge.setArrangement("write"), ARRANGEMENT_NOT_SHOWN);
+  };
+  const mixing = whole?.arrangement === "mix";
   chooseLayout.current = (chosen) => {
     if (dialogIsUp || !whole) return;
     if (chosen.type === "saveAs") setSavingLayout(true);
@@ -1684,7 +1698,38 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       )}
       <div inert={dialogIsUp} style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <div style={{ display: "flex", flex: 1, minWidth: 0 }}>
-          {shown && whole && (
+          {mixing && whole && (
+            <div className="mix-column">
+              {proposalInRoll && proposal && (
+                <ProposalBar open={proposal} stillWriting={claudeBusy} onAccept={acceptProposal} onReject={rejectProposal} onHear={hear} onPick={pickVariation} />
+              )}
+              <SongMap
+                tracks={whole.tracks}
+                showing={shown?.trackId ?? null}
+                lengthTicks={whole.lengthTicks}
+                ticksPerBar={whole.ticksPerBar}
+                cycle={whole.cycleRange}
+                cycling={whole.cycleOn}
+                playheadTick={playheadTick}
+                selectedClip={selectedClip}
+                onShowClip={showClip}
+              />
+              <MixView
+                tracks={whole.tracks}
+                levels={levels}
+                restVolume={whole.restVolume}
+                playheadTick={playheadTick}
+                plugins={plugins}
+                effectActions={effectActions}
+                sliders={sliders}
+                master={master}
+                reverb={reverb}
+                onTrackSetting={setTrackSetting}
+                onWrite={writeWith}
+              />
+            </div>
+          )}
+          {!mixing && shown && whole && (
             <TrackList
               tracks={whole.tracks}
               playheadTick={playheadTick}
@@ -1718,6 +1763,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
             />
           )}
           {soundWindow.shown && <SoundSettingsWindow key={soundWindow.shown.track.id} {...soundWindow.shown} sends={soundWindow.sends} onGlide={setGlideTime} onClose={soundWindow.close} />}
+          {!mixing && (
           <div className="roll-column">
             {proposalInRoll && proposal && (
               <ProposalBar open={proposal} stillWriting={claudeBusy} onAccept={acceptProposal} onReject={rejectProposal} onHear={hear} onPick={pickVariation} />
@@ -1777,6 +1823,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               />
             )}
           </div>
+          )}
         </div>
         <ChatPanel
           ref={chat}

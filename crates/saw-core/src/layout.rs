@@ -98,22 +98,48 @@ impl Project {
     }
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Arrangement {
+    #[default]
+    Write,
+    Mix,
+}
+
+impl Arrangement {
+    pub const READY_MADE: [Arrangement; 2] = [Arrangement::Write, Arrangement::Mix];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Arrangement::Write => "Write",
+            Arrangement::Mix => "Mix",
+        }
+    }
+}
+
+pub fn ready_made(name: &str) -> Option<Arrangement> {
+    Arrangement::READY_MADE.into_iter().find(|arrangement| arrangement.name().to_lowercase() == name.trim().to_lowercase())
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct SavedLayout {
     pub name: String,
     #[serde(default, deserialize_with = "read_or_default")]
     pub layout: Layout,
+    #[serde(default, deserialize_with = "read_or_default")]
+    pub arrangement: Arrangement,
 }
 
 pub fn saved_layouts_readable<'de, D: Deserializer<'de>>(kept: D) -> Result<Vec<SavedLayout>, D::Error> {
     let entries = Vec::<serde_json::Value>::deserialize(serde_json::Value::deserialize(kept)?).unwrap_or_default();
     let readable = entries.into_iter().filter_map(|entry| SavedLayout::deserialize(entry).ok());
-    Ok(readable.fold(Vec::new(), |list, entry| with_layout_saved_as(&list, &entry.name, entry.layout.clone()).unwrap_or(list)))
+    Ok(readable.fold(Vec::new(), |list, entry| with_entry_added(&list, entry.clone()).unwrap_or(list)))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LayoutRefused {
     NoName,
+    ReadyMade { asked: String },
     NameTaken { taken: String },
     NoSuchLayout { asked: String, saved: Vec<String> },
 }
@@ -122,19 +148,22 @@ impl fmt::Display for LayoutRefused {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             LayoutRefused::NoName => write!(f, "a layout needs a name"),
+            LayoutRefused::ReadyMade { asked } => write!(f, "{} is one of SAW\u{2019}s own layouts, {READY_MADE_WORDS}: choose another name", quoted_name(asked)),
             LayoutRefused::NameTaken { taken } => {
                 write!(f, "a layout is already named {}: choose another name, or use View \u{25b8} Layouts \u{25b8} Update Layout to change it", quoted_name(taken))
             }
-            LayoutRefused::NoSuchLayout { asked, saved } if saved.is_empty() => write!(f, "no layout is named {}: no layout has been saved yet", quoted_name(asked)),
+            LayoutRefused::NoSuchLayout { asked, saved } if saved.is_empty() => write!(f, "no layout is named {}: SAW\u{2019}s own are {READY_MADE_WORDS}, and no layout has been saved yet", quoted_name(asked)),
             LayoutRefused::NoSuchLayout { asked, saved } => {
                 let names: Vec<String> = saved.iter().map(|name| quoted_name(name)).collect();
-                write!(f, "no layout is named {}. The saved layouts are: {}", quoted_name(asked), names.join(", "))
+                write!(f, "no layout is named {}. SAW\u{2019}s own are {READY_MADE_WORDS}; the saved layouts are: {}", quoted_name(asked), names.join(", "))
             }
         }
     }
 }
 
 impl std::error::Error for LayoutRefused {}
+
+const READY_MADE_WORDS: &str = "\"Write\" and \"Mix\"";
 
 fn same_name(saved: &SavedLayout, name: &str) -> bool {
     saved.name.to_lowercase() == name.trim().to_lowercase()
@@ -152,20 +181,27 @@ pub fn layout_named<'a>(saved: &'a [SavedLayout], name: &str) -> Result<&'a Save
     saved.iter().find(|each| same_name(each, name)).ok_or_else(|| no_such(saved, name))
 }
 
-pub fn with_layout_saved_as(saved: &[SavedLayout], name: &str, layout: Layout) -> Result<Vec<SavedLayout>, LayoutRefused> {
-    let name = name.trim();
+fn with_entry_added(saved: &[SavedLayout], entry: SavedLayout) -> Result<Vec<SavedLayout>, LayoutRefused> {
+    let name = entry.name.trim().to_string();
     if name.is_empty() {
         return Err(LayoutRefused::NoName);
     }
-    if let Some(taken) = saved.iter().find(|each| same_name(each, name)) {
+    if let Some(taken) = saved.iter().find(|each| same_name(each, &name)) {
         return Err(LayoutRefused::NameTaken { taken: taken.name.clone() });
     }
-    Ok(saved.iter().cloned().chain([SavedLayout { name: name.to_string(), layout }]).collect())
+    Ok(saved.iter().cloned().chain([SavedLayout { name, ..entry }]).collect())
 }
 
-pub fn with_layout_updated(saved: &[SavedLayout], name: &str, layout: Layout) -> Result<Vec<SavedLayout>, LayoutRefused> {
+pub fn with_layout_saved_as(saved: &[SavedLayout], name: &str, layout: Layout, arrangement: Arrangement) -> Result<Vec<SavedLayout>, LayoutRefused> {
+    if ready_made(name).is_some() {
+        return Err(LayoutRefused::ReadyMade { asked: name.trim().to_string() });
+    }
+    with_entry_added(saved, SavedLayout { name: name.to_string(), layout, arrangement })
+}
+
+pub fn with_layout_updated(saved: &[SavedLayout], name: &str, layout: Layout, arrangement: Arrangement) -> Result<Vec<SavedLayout>, LayoutRefused> {
     layout_named(saved, name)?;
-    Ok(saved.iter().map(|each| if same_name(each, name) { SavedLayout { layout: layout.clone(), ..each.clone() } } else { each.clone() }).collect())
+    Ok(saved.iter().map(|each| if same_name(each, name) { SavedLayout { layout: layout.clone(), arrangement, ..each.clone() } } else { each.clone() }).collect())
 }
 
 pub fn without_layout(saved: &[SavedLayout], name: &str) -> Result<Vec<SavedLayout>, LayoutRefused> {

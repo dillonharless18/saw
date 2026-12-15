@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{new_session, saved_json};
-use saw_core::{Layout, LayoutRefused, Project, SavedLayout, ToolbarItem, TrackHeads, layout_named, with_layout_saved_as, with_layout_updated, without_layout};
+use saw_core::{Arrangement, Layout, LayoutRefused, Project, SavedLayout, ToolbarItem, TrackHeads, layout_named, ready_made, with_layout_saved_as, with_layout_updated, without_layout};
 use serde_json::json;
 
 fn mixing() -> Layout {
@@ -15,7 +15,7 @@ fn mixing() -> Layout {
 }
 
 fn saved(name: &str, layout: Layout) -> SavedLayout {
-    SavedLayout { name: name.to_string(), layout }
+    SavedLayout { name: name.to_string(), layout, arrangement: Arrangement::Write }
 }
 
 #[test]
@@ -112,17 +112,17 @@ fn a_layout_from_a_newer_saw_passes_over_the_parts_and_controls_it_does_not_know
 
 #[test]
 fn a_layout_is_saved_under_a_new_name_at_the_end_of_the_list() {
-    let list = with_layout_saved_as(&[saved("Write", Layout::default())], "  Mix ", mixing()).unwrap();
+    let list = with_layout_saved_as(&[saved("Bare", Layout::default())], "  Mixing ", mixing(), Arrangement::Mix).unwrap();
 
-    assert_eq!(list, [saved("Write", Layout::default()), saved("Mix", mixing())]);
+    assert_eq!(list, [saved("Bare", Layout::default()), SavedLayout { arrangement: Arrangement::Mix, ..saved("Mixing", mixing()) }]);
 }
 
 #[test]
 fn a_layout_needs_a_name_not_already_used_whatever_its_case() {
-    let list = [saved("Mix", mixing())];
+    let list = [saved("Mixing", mixing())];
 
-    assert_eq!(with_layout_saved_as(&list, "   ", Layout::default()), Err(LayoutRefused::NoName));
-    assert_eq!(with_layout_saved_as(&list, "mix", Layout::default()), Err(LayoutRefused::NameTaken { taken: "Mix".to_string() }));
+    assert_eq!(with_layout_saved_as(&list, "   ", Layout::default(), Arrangement::Write), Err(LayoutRefused::NoName));
+    assert_eq!(with_layout_saved_as(&list, "mixing", Layout::default(), Arrangement::Write), Err(LayoutRefused::NameTaken { taken: "Mixing".to_string() }));
     assert_eq!(
         LayoutRefused::NameTaken { taken: "Mix".to_string() }.to_string(),
         "a layout is already named \"Mix\": choose another name, or use View \u{25b8} Layouts \u{25b8} Update Layout to change it"
@@ -133,7 +133,10 @@ fn a_layout_needs_a_name_not_already_used_whatever_its_case() {
 fn updating_a_layout_keeps_its_name_and_place_and_takes_the_new_parts() {
     let list = [saved("Mix", Layout::default()), saved("Write", Layout::default())];
 
-    assert_eq!(with_layout_updated(&list, "mix", mixing()).unwrap(), [saved("Mix", mixing()), saved("Write", Layout::default())]);
+    assert_eq!(
+        with_layout_updated(&list, "mix", mixing(), Arrangement::Mix).unwrap(),
+        [SavedLayout { arrangement: Arrangement::Mix, ..saved("Mix", mixing()) }, saved("Write", Layout::default())]
+    );
 }
 
 #[test]
@@ -149,8 +152,59 @@ fn a_layout_is_found_by_its_name_whatever_its_case_and_an_unknown_name_lists_the
 
     assert_eq!(layout_named(&list, "MIX").unwrap(), &saved("Mix", mixing()));
     let refused = layout_named(&list, "mixing").unwrap_err();
-    assert_eq!(refused.to_string(), "no layout is named \"mixing\". The saved layouts are: \"Mix\", \"Write\"");
-    assert_eq!(with_layout_updated(&list, "mixing", mixing()), Err(refused.clone()));
+    assert_eq!(refused.to_string(), "no layout is named \"mixing\". SAW\u{2019}s own are \"Write\" and \"Mix\"; the saved layouts are: \"Mix\", \"Write\"");
+    assert_eq!(with_layout_updated(&list, "mixing", mixing(), Arrangement::Write), Err(refused.clone()));
     assert_eq!(without_layout(&list, "mixing"), Err(refused));
-    assert_eq!(layout_named(&[], "Mix").unwrap_err().to_string(), "no layout is named \"Mix\": no layout has been saved yet");
+    assert_eq!(layout_named(&[], "Mix").unwrap_err().to_string(), "no layout is named \"Mix\": SAW\u{2019}s own are \"Write\" and \"Mix\", and no layout has been saved yet");
+}
+
+#[test]
+fn write_and_mix_are_saws_own_layouts_found_by_name_whatever_its_case() {
+    assert_eq!(ready_made(" mix "), Some(Arrangement::Mix));
+    assert_eq!(ready_made("WRITE"), Some(Arrangement::Write));
+    assert_eq!(ready_made("Mixing"), None);
+    assert_eq!(Arrangement::default(), Arrangement::Write);
+}
+
+#[test]
+fn a_layout_cannot_be_saved_under_the_name_of_one_of_saws_own() {
+    let refused = with_layout_saved_as(&[], " Mix", mixing(), Arrangement::Mix).unwrap_err();
+
+    assert_eq!(refused, LayoutRefused::ReadyMade { asked: "Mix".to_string() });
+    assert_eq!(refused.to_string(), "\"Mix\" is one of SAW\u{2019}s own layouts, \"Write\" and \"Mix\": choose another name");
+}
+
+#[test]
+fn a_saved_layout_keeps_whether_it_was_in_write_or_mix_and_one_saved_before_was_in_write() {
+    let kept = serde_json::to_value(SavedLayout { arrangement: Arrangement::Mix, ..saved("Mixing", mixing()) }).unwrap();
+    assert_eq!(kept["arrangement"], "mix");
+
+    let older: SavedLayout = serde_json::from_value(json!({ "name": "Old", "layout": {} })).unwrap();
+    let unreadable: SavedLayout = serde_json::from_value(json!({ "name": "Odd", "layout": {}, "arrangement": "sideways" })).unwrap();
+
+    assert_eq!((older.arrangement, unreadable.arrangement), (Arrangement::Write, Arrangement::Write));
+}
+
+#[test]
+fn switching_between_write_and_mix_is_kept_for_saw_so_it_is_no_change_to_the_project_and_no_step_to_undo() {
+    let mut s = new_session();
+    let saved = s.save_point();
+    s.mark_saved(saved);
+
+    assert!(s.set_arrangement(Arrangement::Mix));
+
+    assert_eq!(s.arrangement(), Arrangement::Mix);
+    assert!(!s.has_unsaved_changes());
+    assert_eq!(s.undo().unwrap(), None);
+    assert!(!s.set_arrangement(Arrangement::Mix), "in Mix already: no change");
+}
+
+#[test]
+fn claude_is_told_when_the_window_is_in_mix() {
+    let mut s = new_session();
+    assert!(!s.chat_context(&[], None).contains("Mix layout"));
+
+    s.set_arrangement(Arrangement::Mix);
+
+    assert!(s.chat_context(&[], None).contains("The window is in the Mix layout"));
 }

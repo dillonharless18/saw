@@ -1,4 +1,4 @@
-use saw_core::{Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SOUNDS, Session, Sound, TimeSignature, TimelineNote, ToolbarItem, Track, TrackHeads, TrackId, TrackSetting, Variation, Which, WhySetAside};
+use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SOUNDS, Session, Sound, TimeSignature, TimelineNote, ToolbarItem, Track, TrackHeads, TrackId, TrackSetting, Variation, Which, WhySetAside};
 use serde::{Deserialize, Serialize};
 
 use crate::{ReverbPartDto, sound_called, sound_settings_page, waveforms};
@@ -22,6 +22,7 @@ pub(crate) struct ProjectView {
     pub(crate) grid_ticks: u64,
     pub(crate) toolbar_hidden: Vec<ToolbarItem>,
     pub(crate) track_heads: TrackHeads,
+    pub(crate) arrangement: Arrangement,
     pub(crate) record_input: RecordInput,
     pub(crate) key_snap: bool,
     pub(crate) metronome_on: bool,
@@ -578,6 +579,7 @@ impl ProjectView {
             grid_ticks: project.grid().ticks(),
             toolbar_hidden: project.toolbar_hidden().to_vec(),
             track_heads: project.track_heads(),
+            arrangement: session.arrangement(),
             record_input: project.record_input(),
             key_snap: project.key_snap(),
             metronome_on: project.metronome().is_on(),

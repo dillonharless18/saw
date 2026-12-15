@@ -11,7 +11,7 @@ async function askClaude(question: string, shows: string) {
 }
 
 export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<void> {
-  await screen.findByLabelText("Piano roll");
+  await (scene.project.arrangement === "mix" ? screen.findByRole("region", { name: "Mixer" }) : screen.findByLabelText("Piano roll"));
   const { opening } = scene;
   if (opening.type === "ask") await askClaude(opening.question, opening.shows);
   if (opening.type === "fileMenu") await getConfig().asyncWrapper(async () => bridge.chooseFromFileMenu(opening.item));

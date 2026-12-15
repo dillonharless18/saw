@@ -215,7 +215,7 @@ fn set_view_needs() -> String {
          pan_knobs (\"on\", \"off\", or \"{UNCHANGED}\"), send_knobs (\"on\", \"off\", or \"{UNCHANGED}\"), notes_behind_switches (\"on\", \"off\", or \"{UNCHANGED}\"), \
          theme (\"system\", \"light\", \"dark\", or \"{UNCHANGED}\"), \
          toolbar_hidden (every toolbar control to hide, from {toolbar_items}; [] to show them all, or [\"{UNCHANGED}\"]) \
-         layout (a saved layout's name, or empty to leave it) \
+         layout (\"Write\" or \"Mix\", SAW's own, or a saved layout's name, or empty to leave it) \
          and layout_action (\"{APPLY}\" to apply that layout, or with a name \"save\" to save the layout in the window under it, \"update\" to make that saved layout the one in the window, or \"delete\" to delete it)."
     )
 }

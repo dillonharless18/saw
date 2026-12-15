@@ -32,6 +32,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `connect-an-app` | Settings' AI Apps pane, opened from SAW ▸ Settings… over the song: the switch on, Claude Desktop connected and Cursor allowed. |
 | `plugins` | The song with Keys playing an instrument plugin the scan found, on a named sound, and Pad one that is missing. The "Sound menus" switch turns the name buttons into menus. |
 | `sound-settings` | The song with Vox Hook's sound settings window open, its Flute made breathier, with more vibrato and a longer release. |
+| `mix-view` | The mixed song in Mix (⌘2), as if playing: the song map above a channel strip for each track, Keys through three effects, then Reverb and Master at the right end. |
 | `meters` | The mixed song as if playing: each track's level meter still at one moment, Drums clipping, muted Vox Hook silent. |
 | `folded` | The mixed song with Drums, Bass and Pad folded to their name, M, S and Vol; Keys showing and Vox Hook open. |
 | `bare-heads` | The mixed song with View ▸ Track Heads' Pan, Send and Notes Behind Switches all off: each open head is its name, M, S, its sound line, and Vol; Duplicate, Delete and the two notes-behind switches are in its right-click menu. |

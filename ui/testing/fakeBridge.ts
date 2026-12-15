@@ -44,6 +44,7 @@ import type {
   OutsideWork,
   ProjectSettings,
   PluginKey,
+  Arrangement,
   LayoutChosen,
   ProjectView,
   MicHeardView,
@@ -295,6 +296,7 @@ export const emptyProject: ProjectView = {
   gridTicks: 240,
   toolbarHidden: [],
   trackHeads: TRACK_HEADS_ALL_SHOWN,
+  arrangement: "write",
   masterVolume: MASTER_AT_REST,
   masterVolumeCurve: [],
   reverbSize: REVERB_AT_REST,
@@ -976,9 +978,20 @@ export const FAKE_HELPER = "/Users/ada/Library/Application Support/com.saw.app/s
 
 export const NO_AI_APPS: AiAppsView = { on: false, notice: null, apps: [], helper: { path: FAKE_HELPER } };
 
-export type FakeLayout = Pick<ProjectView, "toolbarHidden" | "trackHeads" | "othersShown" | "clipsShown" | "soundMenus">;
+const READY_MADE: Record<string, Arrangement> = { write: "write", mix: "mix" };
 
-export const fakeLayoutOf = ({ toolbarHidden, trackHeads, othersShown, clipsShown, soundMenus }: ProjectView): FakeLayout => ({ toolbarHidden, trackHeads, othersShown, clipsShown, soundMenus });
+const readyMadeNamed = (name: string): Arrangement | null => READY_MADE[name.trim().toLowerCase()] ?? null;
+
+export type FakeLayout = Pick<ProjectView, "toolbarHidden" | "trackHeads" | "othersShown" | "clipsShown" | "soundMenus" | "arrangement">;
+
+export const fakeLayoutOf = ({ toolbarHidden, trackHeads, othersShown, clipsShown, soundMenus, arrangement }: ProjectView): FakeLayout => ({
+  toolbarHidden,
+  trackHeads,
+  othersShown,
+  clipsShown,
+  soundMenus,
+  arrangement,
+});
 
 const TAUGHT_PADS = ["kick", "snare", "clap", "low tom", "mid tom", "high tom", "closed hat", "open hat"] as const;
 
@@ -1113,6 +1126,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.savingLayoutCalls.push(name);
       const trimmed = name.trim();
       if (trimmed === "") throw new Error("nothing was changed: a layout needs a name.");
+      if (readyMadeNamed(trimmed) !== null) throw new Error(`nothing was changed: "${trimmed}" is one of SAW’s own layouts, "Write" and "Mix": choose another name.`);
       const taken = fake.savedLayouts.find((saved) => saved.name.toLowerCase() === trimmed.toLowerCase());
       if (taken) throw new Error(`nothing was changed: a layout is already named "${taken.name}": choose another name, or use View ▸ Layouts ▸ Update Layout to change it.`);
       fake.savedLayouts = [...fake.savedLayouts, { name: trimmed, layout: fakeLayoutOf(afterMixing) }];
@@ -1130,10 +1144,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     applyingLayoutCalls: [] as string[],
     async applyLayout(name: string): Promise<ProjectView> {
       fake.applyingLayoutCalls.push(name);
+      const readyMade = readyMadeNamed(name);
+      if (readyMade !== null) return fake.setArrangement(readyMade);
       const saved = fake.savedLayouts.find((each) => each.name.toLowerCase() === name.trim().toLowerCase());
       if (!saved) {
         const names = fake.savedLayouts.map((each) => `"${each.name}"`).join(", ");
-        throw new Error(`nothing was changed: no layout is named "${name}". The saved layouts are: ${names}.`);
+        throw new Error(`nothing was changed: no layout is named "${name}". SAW’s own are "Write" and "Mix"; the saved layouts are: ${names}.`);
       }
       afterMixing = { ...afterMixing, ...saved.layout, unsaved: true };
       return afterMixing;
@@ -1147,6 +1163,22 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
     chooseLayoutFromMenu(chosen: LayoutChosen) {
       fake.layoutChosenListeners.forEach((listener) => listener(chosen));
+    },
+    arrangementCalls: [] as Arrangement[],
+    async setArrangement(arrangement: Arrangement): Promise<ProjectView> {
+      fake.arrangementCalls.push(arrangement);
+      afterMixing = { ...afterMixing, arrangement };
+      return afterMixing;
+    },
+    arrangementChosenListeners: new Set<(arrangement: Arrangement) => void>(),
+    onArrangementChosen(callback: (arrangement: Arrangement) => void) {
+      fake.arrangementChosenListeners.add(callback);
+      return () => {
+        fake.arrangementChosenListeners.delete(callback);
+      };
+    },
+    chooseArrangementFromMenu(arrangement: Arrangement) {
+      fake.arrangementChosenListeners.forEach((listener) => listener(arrangement));
     },
     gridSteps: [] as number[],
     async setGridStep(step: number): Promise<void> {

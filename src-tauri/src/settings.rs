@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_core::{ClickSound, Layout, SavedLayout};
+use saw_core::{Arrangement, ClickSound, Layout, SavedLayout};
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
@@ -32,6 +32,8 @@ pub(crate) struct AppSettings {
     pub(crate) last_layout: Layout,
     #[serde(default, deserialize_with = "saw_core::saved_layouts_readable")]
     pub(crate) layouts: Vec<SavedLayout>,
+    #[serde(default, deserialize_with = "saw_core::read_or_default")]
+    pub(crate) arrangement: Arrangement,
 }
 
 impl Default for AppSettings {
@@ -45,6 +47,7 @@ impl Default for AppSettings {
             theme: Theme::default(),
             last_layout: Layout::DEFAULT,
             layouts: Vec::new(),
+            arrangement: Arrangement::Write,
         }
     }
 }
@@ -86,6 +89,7 @@ pub(crate) enum SettingChange {
     Theme(Theme),
     LastLayout(Layout),
     Layouts(Vec<SavedLayout>),
+    Arrangement(Arrangement),
 }
 
 pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettings {
@@ -98,6 +102,7 @@ pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettin
         SettingChange::Theme(theme) => AppSettings { theme, ..settings },
         SettingChange::LastLayout(last_layout) => AppSettings { last_layout, ..settings },
         SettingChange::Layouts(layouts) => AppSettings { layouts, ..settings },
+        SettingChange::Arrangement(arrangement) => AppSettings { arrangement, ..settings },
     }
 }
 
@@ -144,7 +149,8 @@ mod tests {
                 click: ClickSound::AS_BUILT,
                 theme: Theme::System,
                 last_layout: Layout::DEFAULT,
-                layouts: Vec::new()
+                layouts: Vec::new(),
+                arrangement: Arrangement::Write,
             }
         );
     }
@@ -175,8 +181,9 @@ mod tests {
         assert_eq!(changed(start.clone(), SettingChange::Theme(Theme::Dark)), AppSettings { theme: Theme::Dark, ..start.clone() });
         let mixing = Layout { clips_shown: true, ..Layout::DEFAULT };
         assert_eq!(changed(start.clone(), SettingChange::LastLayout(mixing.clone())), AppSettings { last_layout: mixing.clone(), ..start.clone() });
-        let saved = vec![SavedLayout { name: "Mix".to_string(), layout: mixing }];
-        assert_eq!(changed(start.clone(), SettingChange::Layouts(saved.clone())), AppSettings { layouts: saved, ..start });
+        let saved = vec![SavedLayout { name: "Mixing".to_string(), layout: mixing, arrangement: Arrangement::Mix }];
+        assert_eq!(changed(start.clone(), SettingChange::Layouts(saved.clone())), AppSettings { layouts: saved, ..start.clone() });
+        assert_eq!(changed(start.clone(), SettingChange::Arrangement(Arrangement::Mix)), AppSettings { arrangement: Arrangement::Mix, ..start });
     }
 
     #[test]
@@ -226,15 +233,28 @@ mod tests {
     #[test]
     fn the_saved_layouts_are_kept_and_one_that_cannot_be_read_or_has_no_name_or_a_name_taken_is_passed_over() {
         let file = settings_file_in(&scratch("layouts"));
-        let saved = vec![SavedLayout { name: "Mix".to_string(), layout: Layout { sound_menus: true, ..Layout::DEFAULT } }];
+        let saved = vec![SavedLayout { name: "Mixing".to_string(), layout: Layout { sound_menus: true, ..Layout::DEFAULT }, arrangement: Arrangement::Mix }];
 
         change_settings_in(&file, SettingChange::Layouts(saved.clone())).unwrap();
 
         assert_eq!(settings_in(&file).layouts, saved);
         assert!(settings_from(r#"{"undoClaudesMixChanges": true}"#).layouts.is_empty());
         let mixed = settings_from(r#"{"undoClaudesMixChanges": true, "layouts": [{"layout": {}}, {"name": " ", "layout": {}}, {"name": "Write", "layout": {"clipsShown": true, "zoom": 3}}, {"name": "write"}, 7]}"#);
-        assert_eq!(mixed.layouts, [SavedLayout { name: "Write".to_string(), layout: Layout { clips_shown: true, ..Layout::DEFAULT } }]);
+        assert_eq!(mixed.layouts, [SavedLayout { name: "Write".to_string(), layout: Layout { clips_shown: true, ..Layout::DEFAULT }, arrangement: Arrangement::Write }]);
         assert!(settings_from(r#"{"undoClaudesMixChanges": true, "layouts": "Mix"}"#).undo_claudes_mix_changes, "the other settings are kept");
+    }
+
+    #[test]
+    fn write_or_mix_is_kept_and_a_file_from_before_or_one_unreadable_opens_in_write() {
+        let file = settings_file_in(&scratch("arrangement"));
+
+        change_settings_in(&file, SettingChange::Arrangement(Arrangement::Mix)).unwrap();
+
+        assert_eq!(settings_in(&file).arrangement, Arrangement::Mix);
+        assert_eq!(settings_from(r#"{"undoClaudesMixChanges": true}"#).arrangement, Arrangement::Write);
+        let unreadable = settings_from(r#"{"undoClaudesMixChanges": true, "arrangement": "sideways"}"#);
+        assert_eq!(unreadable.arrangement, Arrangement::Write);
+        assert!(unreadable.undo_claudes_mix_changes, "the other settings are kept");
     }
 
     #[test]

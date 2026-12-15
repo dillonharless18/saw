@@ -154,6 +154,7 @@ fn get_project(state: tauri::State<'_, AppState>) -> Result<ProjectView, String>
 
 fn with_the_switch_of(old: &Session, mut new: Session) -> Session {
     new.set_mix_changes_undoable(old.mix_changes_are_undo_steps());
+    new.set_arrangement(old.arrangement());
     new
 }
 
@@ -797,6 +798,7 @@ pub fn run() {
             track_menu::show_track_menu,
             layouts::save_layout_as,
             layouts::apply_layout,
+            layouts::set_arrangement,
             layouts::update_layout,
             layouts::delete_layout,
             theme::theme,

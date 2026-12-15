@@ -12,7 +12,8 @@ use crate::tool_input::PluginControlsAsked;
 use crate::{AudioOnto, Clip, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, PluginNotPlayable, PluginRef, PluginsFound, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
 use crate::record_input::RecordInput;
 use crate::grid::Grid;
-use crate::layout::{Layout, TrackHeads};
+use crate::layout::{Arrangement, Layout, TrackHeads};
+use crate::mix::set_reporting_change;
 use crate::toolbar::ToolbarItem;
 use crate::recorded::{PassCommands, PassJoined, pass_commands, snapped};
 use crate::drag::{Drag, LiveSetting};
@@ -1196,6 +1197,13 @@ fn mix_settings(change: &MixChange, was_percent: u8) -> Vec<(TrackSetting, Strin
     .collect()
 }
 
+fn arrangement_in_words(arrangement: Arrangement) -> &'static str {
+    match arrangement {
+        Arrangement::Write => "",
+        Arrangement::Mix => "The window is in the Mix layout: the song map above the tracks as side-by-side channel strips, with no piano roll; set_view layout \"Write\" brings the piano roll back.\n",
+    }
+}
+
 fn mix_undo_in_words(undoable: bool) -> &'static str {
     if undoable {
         "Your mix_track changes are undo steps: Undo Claude's Mix Changes is on in SAW's Settings.\n"
@@ -1604,6 +1612,7 @@ pub struct Session {
     drag: Option<Drag>,
     audio_missing: MissingAudio,
     mix_changes_undoable: bool,
+    arrangement: Arrangement,
     plugin_controls: PluginControls,
 }
 
@@ -1638,6 +1647,7 @@ impl Session {
             drag: None,
             audio_missing: MissingAudio::none(),
             mix_changes_undoable: false,
+            arrangement: Arrangement::Write,
             plugin_controls: PluginControls::default(),
         }
     }
@@ -1715,6 +1725,14 @@ impl Session {
 
     pub fn set_mix_changes_undoable(&mut self, undoable: bool) {
         self.mix_changes_undoable = undoable;
+    }
+
+    pub fn arrangement(&self) -> Arrangement {
+        self.arrangement
+    }
+
+    pub fn set_arrangement(&mut self, arrangement: Arrangement) -> bool {
+        set_reporting_change(&mut self.arrangement, arrangement)
     }
 
     pub fn mix_track(&mut self, change: MixChange) -> Result<Vec<String>, MixError> {
@@ -1919,7 +1937,8 @@ impl Session {
         let open = self.open_proposal_told_to(ASSISTANT).unwrap_or_default();
         let controls = self.plugin_controls_in_words();
         let mix_undo = mix_undo_in_words(self.mix_changes_undoable);
-        format!("{selection_words}{tracks}{controls}{mix_undo}{open}")
+        let arrangement = arrangement_in_words(self.arrangement);
+        format!("{selection_words}{tracks}{controls}{mix_undo}{arrangement}{open}")
     }
 
     pub fn open_proposal_told_to(&self, asking: &Proposer) -> Option<String> {

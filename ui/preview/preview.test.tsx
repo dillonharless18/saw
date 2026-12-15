@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import { renderLoaded } from "../testing/renderLoaded";
+import { renderLoaded, renderLoadedInMix } from "../testing/renderLoaded";
 import { useFixedRollSize } from "../testing/rollFixture";
 import { openScene } from "./openScene";
 import { previewProps } from "./previewProps";
@@ -17,7 +17,7 @@ afterEach(cleanup);
 async function showScene(name: string) {
   const scene = sceneNamed(name) as Scene;
   const props = previewProps(scene);
-  await renderLoaded(<App {...props} />);
+  await (scene.project.arrangement === "mix" ? renderLoadedInMix : renderLoaded)(<App {...props} />);
   await openScene(scene, props.bridge);
   return props;
 }

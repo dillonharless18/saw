@@ -43,25 +43,25 @@ describe("View ▸ Layouts", () => {
   it("saves the layout in the window under the name typed in Save Layout As…, and closes the sheet", async () => {
     const app = await renderApp({ ...twoTracks, ...mixing });
 
-    await saveAsFromTheMenu(app, "Mix");
+    await saveAsFromTheMenu(app, "Mixing");
 
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Save Layout" })).toBeNull());
-    expect(app.bridge.savedLayouts).toEqual([{ name: "Mix", layout: mixing }]);
+    expect(app.bridge.savedLayouts).toEqual([{ name: "Mixing", layout: mixing }]);
     expect(shownAsEdited()).toBe(false);
   });
 
   it("refuses a name already used, saying so in the sheet, which stays open until Cancel", async () => {
     const app = await renderApp();
-    app.bridge.savedLayouts = [{ name: "Mix", layout: mixing }];
+    app.bridge.savedLayouts = [{ name: "Mixing", layout: mixing }];
 
-    await saveAsFromTheMenu(app, "mix");
+    await saveAsFromTheMenu(app, "mixing");
 
-    expect((await within(sheet()).findByRole("alert")).textContent).toContain('a layout is already named "Mix"');
+    expect((await within(sheet()).findByRole("alert")).textContent).toContain('a layout is already named "Mixing"');
     await app.user.type(within(sheet()).getByRole("textbox", { name: "Name" }), "ing");
     expect(within(sheet()).queryByRole("alert")).toBeNull();
     await app.user.click(within(sheet()).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog", { name: "Save Layout" })).toBeNull();
-    expect(app.bridge.savedLayouts).toEqual([{ name: "Mix", layout: mixing }]);
+    expect(app.bridge.savedLayouts).toEqual([{ name: "Mixing", layout: mixing }]);
   });
 
   it("does not offer Save with no name, and Escape closes the sheet", async () => {
@@ -77,11 +77,11 @@ describe("View ▸ Layouts", () => {
 
   it("applies a saved layout chosen from the menu to the project, which shows it and is Edited", async () => {
     const app = await renderApp();
-    app.bridge.savedLayouts = [{ name: "Mix", layout: mixing }];
+    app.bridge.savedLayouts = [{ name: "Mixing", layout: mixing }];
     expect(panKnob()).not.toBeNull();
     expect(pencil()).not.toBeNull();
 
-    act(() => app.bridge.chooseLayoutFromMenu({ type: "apply", name: "Mix" }));
+    act(() => app.bridge.chooseLayoutFromMenu({ type: "apply", name: "Mixing" }));
 
     await waitFor(() => expect(panKnob()).toBeNull());
     expect(pencil()).toBeNull();

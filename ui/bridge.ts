@@ -72,6 +72,8 @@ export interface MicHeardView {
 
 export type LayoutChosen = { type: "apply"; name: string } | { type: "saveAs" };
 
+export type Arrangement = "write" | "mix";
+
 export interface ProjectView {
   tempoBpm: number;
   timeSignature: TimeSignature;
@@ -94,6 +96,7 @@ export interface ProjectView {
   gridTicks: Tick;
   toolbarHidden: ToolbarHidden;
   trackHeads: TrackHeads;
+  arrangement: Arrangement;
   masterVolume: number;
   masterVolumeCurve: CurvePoint[];
   reverbSize: number;
@@ -733,6 +736,8 @@ export interface Bridge {
   updateLayout(name: string): Promise<void>;
   deleteLayout(name: string): Promise<void>;
   onLayoutChosen(callback: (chosen: LayoutChosen) => void): Unsubscribe;
+  setArrangement(arrangement: Arrangement): Promise<ProjectView>;
+  onArrangementChosen(callback: (arrangement: Arrangement) => void): Unsubscribe;
   setGridStep(step: number): Promise<void>;
   micName(): Promise<string | null>;
   startDictation(): Promise<DictationAnswer>;
@@ -1011,6 +1016,8 @@ export const tauriBridge: Bridge = {
   updateLayout: (name) => invoke<void>("update_layout", { name }),
   deleteLayout: (name) => invoke<void>("delete_layout", { name }),
   onLayoutChosen: (callback) => subscribe<LayoutChosen>("layout-chosen", callback),
+  setArrangement: (arrangement) => invoke<ProjectView>("set_arrangement", { arrangement }),
+  onArrangementChosen: (callback) => subscribe<Arrangement>("arrangement-chosen", callback),
   theme: () => invoke<Theme>("theme"),
   setTheme: (theme) => invoke<void>("set_theme", { theme }),
   onTheme: (callback) => subscribe<Theme>("theme", callback),

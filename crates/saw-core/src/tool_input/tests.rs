@@ -579,7 +579,7 @@ are the first beat of the first bar and the last beat of the last bar, whole num
 click_volume (a whole number from 0 to 100, or -1), click_pitch (a whole number of semitones from -12 to 12, or \"unchanged\"), click_length (a whole number of milliseconds from 10 to 100, or 0), \
 pan_knobs (\"on\", \"off\", or \"unchanged\"), send_knobs (\"on\", \"off\", or \"unchanged\"), notes_behind_switches (\"on\", \"off\", or \"unchanged\"), \
 theme (\"system\", \"light\", \"dark\", or \"unchanged\"), toolbar_hidden (every toolbar control to hide, from \"cycle\", \"metronome\", \"count_in\", \"record_input\", \
-\"key_snap\", \"record_snap\", \"pencil\", \"fit\", \"grid\", \"key\", \"meter\", \"bars\", \"tempo\", \"selection\", \"midi_keyboard\"; [] to show them all, or [\"unchanged\"]) layout (a saved layout's name, or empty to leave it) and layout_action (\"apply\" to apply that layout, or with a name \"save\" to save the layout in the window under it, \"update\" to make that saved layout the one in the window, or \"delete\" to delete it). Got ";
+\"key_snap\", \"record_snap\", \"pencil\", \"fit\", \"grid\", \"key\", \"meter\", \"bars\", \"tempo\", \"selection\", \"midi_keyboard\"; [] to show them all, or [\"unchanged\"]) layout (\"Write\" or \"Mix\", SAW's own, or a saved layout's name, or empty to leave it) and layout_action (\"apply\" to apply that layout, or with a name \"save\" to save the layout in the window under it, \"update\" to make that saved layout the one in the window, or \"delete\" to delete it). Got ";
     for fields in [
         json!({}),
         json!({ "show_start_bar": 3, "show_end_bar": 2 }),

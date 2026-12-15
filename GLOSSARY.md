@@ -94,6 +94,10 @@ _Avoid_: Layout (the whole set of view choices, below), control bar
 The set of view choices a project keeps together: the toolbar's hidden controls, the track-head parts shown (View ▸ Track Heads), the Song map, the Sound menus and whether other tracks' notes show behind. Each project keeps its own and reopens with it; changing any part marks it Edited without an undo step. A new project starts with the layout last used: the one in the window, or at launch the one `settings.json` keeps. A **saved layout** is a named copy kept for SAW as a whole, in View ▸ Layouts, which saves, updates and deletes them; applying one to a project sets every part at once. Claude applies one by name with set_view's `layout`, and saves, updates or deletes one with its `layout_action`.
 _Avoid_: Screenset, workspace (other DAWs' window arrangements)
 
+**Write and Mix**:
+SAW's own two layouts, the window's two arrangements of the same parts, on ⌘1 and ⌘2 and at the top of View ▸ Layouts. **Write** shows the track list and the piano roll. **Mix** shows the song map above a **channel strip** for each track, side by side (its effects, pan, reverb send, fader with its meter, solo and mute), with the Reverb and Master strips at the right end. The choice is kept for SAW as a whole, not with the project, and switching marks nothing Edited (ADR 62). A saved layout records which of the two it was in. The code calls the choice an `Arrangement`.
+_Avoid_: Mixer window, console (Mix is the same window, rearranged)
+
 **Settings window**:
 The window for settings that belong to SAW as a whole, not to a project: SAW ▸ Settings… (⌘,), with panes General, Sound, Appearance, Claude and AI Apps. Settings that belong to a project stay in the toolbar. It is drawn inside SAW's window, one at a time, and the song's keys wait while it is open (ADR 53). The settings are kept in `settings.json` in SAW's own folder. The code calls it `SettingsWindow` and each change a `SettingChange`.
 _Avoid_: Preferences, app settings dialog

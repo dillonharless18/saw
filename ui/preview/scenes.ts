@@ -270,6 +270,7 @@ const PLAYING_PLUGINS: TrackView[] = SONG_TRACKS.map((shown) =>
   shown.id === KEYS ? { ...shown, plugin: INSTRUMENT.id, pluginSound: "80's Sci-Fi Movie" } : shown.id === PAD_TRACK ? { ...shown, plugin: INSTRUMENT_NOT_INSTALLED } : shown,
 );
 const KEYS_THROUGH_EFFECTS: TrackView[] = SONG_TRACKS.map((shown) => (shown.id === KEYS ? { ...shown, effects: [LOWPASS.id, DELAY.id, NOT_INSTALLED] } : shown));
+const MIXED_THROUGH_EFFECTS: TrackView[] = MIXED_TRACKS.map((mixed) => (mixed.id === KEYS ? { ...mixed, effects: [LOWPASS.id, DELAY.id, NOT_INSTALLED] } : mixed));
 
 const HOOK_BREATHIER: TrackView[] = SONG_TRACKS.map((shown) =>
   shown.id === HOOK_TRACK && shown.soundSettings !== null
@@ -383,6 +384,11 @@ const SCENES: Record<string, () => Scene> = {
   "connect-an-app": () => sceneOf("connect-an-app", song(KEYS), { opening: { type: "settings", pane: "AI Apps" }, aiApps: TWO_APPS_ALLOWED }),
   "sound-settings": () =>
     sceneOf("sound-settings", song(HOOK_TRACK, { tracks: HOOK_BREATHIER }), { opening: { type: "soundSettings", track: "Vox Hook" } }),
+  "mix-view": () =>
+    sceneOf("mix-view", song(BASS, { tracks: MIXED_THROUGH_EFFECTS, masterVolume: 85, reverbSize: 70, reverbMix: 35, arrangement: "mix" }), {
+      plugins: EFFECTS_FOUND,
+      opening: { type: "levels", levels: PLAYING_LEVELS },
+    }),
   meters: () =>
     sceneOf("meters", song(BASS, { tracks: MIXED_TRACKS, masterVolume: 85, reverbSize: 70, reverbMix: 35 }), {
       opening: { type: "levels", levels: PLAYING_LEVELS },

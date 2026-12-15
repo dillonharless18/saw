@@ -30,6 +30,7 @@ async function renderApp(start = twoTracks) {
 
 const sheet = () => screen.getByRole("dialog", { name: "Save Layout" });
 const panKnob = () => within(screen.getByRole("navigation", { name: "Tracks" })).queryByRole("slider", { name: "Bass: pan" });
+const trackListWidth = () => Number(screen.getByRole("separator", { name: "Resize track list" }).getAttribute("aria-valuenow"));
 const pencil = () => screen.queryByRole("button", { name: /^Pencil/ });
 
 async function saveAsFromTheMenu(app: Awaited<ReturnType<typeof renderApp>>, name: string) {
@@ -87,6 +88,19 @@ describe("View ▸ Layouts", () => {
     expect(pencil()).toBeNull();
     await untilShownAsEdited();
     await waitFor(() => expect(app.bridge.ticked.at(-1)).toEqual(mixing.trackHeads));
+  });
+
+  it("brings back the pane widths a saved layout keeps when it is applied", async () => {
+    const app = await renderApp({ ...twoTracks, paneWidths: { trackList: 400, chat: 300 } });
+    await saveAsFromTheMenu(app, "Wide tracks");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Save Layout" })).toBeNull());
+    await app.user.dblClick(screen.getByRole("separator", { name: "Resize track list" }));
+    await waitFor(() => expect(trackListWidth()).toBe(280));
+
+    act(() => app.bridge.chooseLayoutFromMenu({ type: "apply", name: "Wide tracks" }));
+
+    await waitFor(() => expect(trackListWidth()).toBe(400));
+    expect(screen.getByRole("separator", { name: "Resize chat" }).getAttribute("aria-valuenow")).toBe("300");
   });
 
   it("says so when a layout chosen can no longer be applied", async () => {

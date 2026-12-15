@@ -1,4 +1,4 @@
-use saw_core::{Arrangement, Layout, Project, SavedLayout, Session, TimeSignature, ToolbarItem, TrackHeads};
+use saw_core::{Arrangement, Layout, PaneWidths, Project, SavedLayout, Session, TimeSignature, ToolbarItem, TrackHeads};
 
 use crate::layouts::{arranged, layout_applied, saved_from_the_window, updated_from_the_window, with_the_layout_of};
 use crate::made_new;
@@ -18,6 +18,7 @@ fn mixing() -> Layout {
         others_shown: false,
         clips_shown: true,
         sound_menus: true,
+        pane_widths: PaneWidths { track_list: 320, chat: 300 },
     }
 }
 

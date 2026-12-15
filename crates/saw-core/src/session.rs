@@ -12,7 +12,7 @@ use crate::tool_input::PluginControlsAsked;
 use crate::{AudioOnto, Clip, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, PluginNotPlayable, PluginRef, PluginsFound, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
 use crate::record_input::RecordInput;
 use crate::grid::Grid;
-use crate::layout::{Arrangement, Layout, TrackHeads};
+use crate::layout::{Arrangement, Layout, PaneWidths, TrackHeads};
 use crate::mix::set_reporting_change;
 use crate::toolbar::ToolbarItem;
 use crate::beatboxed::relanding;
@@ -1830,6 +1830,10 @@ impl Session {
 
     pub fn set_clips_shown(&mut self, shown: bool) -> bool {
         self.set_outside_undo(|project| project.set_clips_shown(shown))
+    }
+
+    pub fn set_pane_widths(&mut self, widths: PaneWidths) -> bool {
+        self.set_outside_undo(|project| project.set_pane_widths(widths))
     }
 
     pub fn set_sound_menus(&mut self, shown: bool) -> bool {

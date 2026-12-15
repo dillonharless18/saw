@@ -7,7 +7,7 @@ use crate::claudes_curves::curve_in_words;
 use crate::commands::span_words;
 use crate::repeats::reaches_into;
 
-use crate::{Clip, ClipId, Curve, CurveSetting, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PluginRef, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, ToolbarItem, Track, TrackId, TrackKind, sound_settings_differing};
+use crate::{Clip, ClipId, Curve, CurveSetting, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PaneWidths, PluginRef, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, ToolbarItem, Track, TrackId, TrackKind, sound_settings_differing};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -349,6 +349,13 @@ fn toolbar_hidden_unless_none(hidden: &[ToolbarItem]) -> String {
     format!(" The toolbar leaves out: {}.", names.join(", "))
 }
 
+fn pane_widths_unless_as_built(widths: PaneWidths) -> String {
+    if widths == PaneWidths::DEFAULT {
+        return String::new();
+    }
+    format!(" The track list is {} pixels wide and the chat {}.", widths.track_list, widths.chat)
+}
+
 fn beat_unless_a_quarter(ts: TimeSignature) -> String {
     match ts.denominator {
         4 => String::new(),
@@ -663,7 +670,7 @@ impl Project {
     fn facts(&self) -> String {
         let ts = self.time_signature;
         format!(
-            "{LEGEND}\nTempo {} bpm, time signature {}/{}{}. Cycle: {} up to {}{}. {} The project is {} long. {}{}{}{}{}{}\n",
+            "{LEGEND}\nTempo {} bpm, time signature {}/{}{}. Cycle: {} up to {}{}. {} The project is {} long. {}{}{}{}{}{}{}\n",
             self.tempo_bpm,
             ts.numerator,
             ts.denominator,
@@ -679,6 +686,7 @@ impl Project {
             when_the_count_in_is_off(self.count_in),
             when_snap_is_on(self.record_snap),
             toolbar_hidden_unless_none(self.toolbar_hidden()),
+            pane_widths_unless_as_built(self.pane_widths()),
         )
     }
 

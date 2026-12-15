@@ -24,7 +24,7 @@ use crate::reverb_settings::ReverbSettings;
 use crate::{
     Automated, AutomationPoint, Curve, CurveRefusal, Lyric, TrackAutomation, is_straight,
     AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
-    HARD_SIDE, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, Strip, Bus, BusId, MAX_BUSES, Output, REVERB_AT_REST, RecordInput, Grid, ToolbarItem, TrackHeads, ReverbPart, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackColour, TrackId, TrackKind, Wave,
+    HARD_SIDE, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, Strip, Bus, BusId, MAX_BUSES, Output, REVERB_AT_REST, RecordInput, Grid, ToolbarItem, TrackHeads, PaneWidths, ReverbPart, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackColour, TrackId, TrackKind, Wave,
 };
 
 pub const PROJECT_FILE: &str = "project.json";
@@ -93,6 +93,8 @@ struct ProjectFile {
     toolbar_hidden: Vec<ToolbarItem>,
     #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "all_shown")]
     track_heads: TrackHeadsFile,
+    #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "at_their_defaults")]
+    pane_widths: PaneWidthsFile,
     #[serde(default, skip_serializing_if = "records_keys")]
     record_input: RecordInput,
     #[serde(default, skip_serializing_if = "is_off")]
@@ -350,6 +352,35 @@ fn all_shown(heads: &TrackHeadsFile) -> bool {
     TrackHeads::from(*heads) == TrackHeads::ALL_SHOWN
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, Copy)]
+#[serde(from = "PaneWidths")]
+struct PaneWidthsFile {
+    track_list: u16,
+    chat: u16,
+}
+
+impl From<PaneWidths> for PaneWidthsFile {
+    fn from(PaneWidths { track_list, chat }: PaneWidths) -> Self {
+        PaneWidthsFile { track_list, chat }
+    }
+}
+
+impl From<PaneWidthsFile> for PaneWidths {
+    fn from(PaneWidthsFile { track_list, chat }: PaneWidthsFile) -> Self {
+        PaneWidths { track_list, chat }
+    }
+}
+
+impl Default for PaneWidthsFile {
+    fn default() -> Self {
+        PaneWidths::DEFAULT.into()
+    }
+}
+
+fn at_their_defaults(widths: &PaneWidthsFile) -> bool {
+    PaneWidths::from(*widths) == PaneWidths::DEFAULT
+}
+
 fn is_off(on: &bool) -> bool {
     !on
 }
@@ -517,6 +548,7 @@ impl Project {
             grid: self.grid,
             toolbar_hidden: self.toolbar_hidden.clone(),
             track_heads: self.track_heads.into(),
+            pane_widths: self.pane_widths.into(),
             record_input: self.record_input,
             key_snap: self.key_snap,
             metronome_on: self.metronome.is_on(),
@@ -1105,6 +1137,7 @@ impl ProjectFile {
             grid: self.grid,
             toolbar_hidden: self.toolbar_hidden.clone(),
             track_heads: self.track_heads.into(),
+            pane_widths: self.pane_widths.into(),
             record_input: self.record_input,
             key_snap: self.key_snap,
             metronome: Metronome::on_if(self.metronome_on),

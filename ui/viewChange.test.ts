@@ -232,6 +232,8 @@ describe("planView, every part at once and at its edges", () => {
         behindSwitches: true,
         theme: "dark",
         toolbarHidden: ["tempo"],
+        trackListWidth: 360,
+        chatWidth: null,
         layout: "Mix",
         layoutAction: null,
       }),
@@ -253,13 +255,14 @@ describe("planView, every part at once and at its edges", () => {
       trackHeads: { pan: false, send: null, notesBehind: true },
       theme: "dark",
       toolbarHidden: ["tempo"],
+      paneWidths: { trackList: 360, chat: null },
       layout: { name: "Mix", action: "apply" },
       settings: [
         { trackId: SYNTH, setting: { type: "shownOnOthers", on: true } },
         { trackId: SYNTH, setting: { type: "showsOthers", on: false } },
       ],
       done: [
-        'The layout "Mix" is applied: the toolbar, the track heads, the song map, the sound menus and the notes behind are as it keeps them, saved with the project and not an undo step',
+        'The layout "Mix" is applied: the toolbar, the track heads, the song map, the sound menus, the notes behind and the widths of the track list and the chat are as it keeps them, saved with the project and not an undo step',
         'The editor shows the track "Bass"',
         "The Grid is 240 ticks",
         "Bars 1 to 2 in view",
@@ -278,6 +281,7 @@ describe("planView, every part at once and at its edges", () => {
         "Each track head shows its notes-behind switches and hides its pan knob, saved with the project and not an undo step",
         "SAW's theme is set to Dark, kept for SAW as a whole and not an undo step",
         "The toolbar leaves out: Tempo. Their keys still work",
+        "The track list is 360 pixels wide, kept with the project's layout and not an undo step",
       ],
     });
   });
@@ -364,6 +368,7 @@ describe("planView, every part at once and at its edges", () => {
       trackHeads: null,
       theme: null,
       toolbarHidden: null,
+      paneWidths: null,
       layout: null,
       settings: [],
       done: ["The Grid is 480 ticks"],

@@ -22,6 +22,7 @@ const NOTHING_ASKED: ViewPlan = {
   trackHeads: null,
   theme: null,
   toolbarHidden: null,
+  paneWidths: null,
   layout: null,
   settings: [],
   done: [],
@@ -51,6 +52,7 @@ function bridgeTellingWhatIsSet() {
     setGrid: (ticks) => told(`grid ${ticks}`),
     setToolbarHidden: (hidden) => told(`toolbarHidden ${hidden.join(",")}`, now),
     setTrackHeads: (heads) => told(`trackHeads ${JSON.stringify(heads)}`, now),
+    setPaneWidths: (widths) => told(`paneWidths ${JSON.stringify(widths)}`, now),
     setTrackSetting: (trackId, setting) => told(`track ${trackId} ${JSON.stringify(setting)}`),
   };
   return { bridge, set };
@@ -105,6 +107,12 @@ describe("the settings a view plan asks for", () => {
     const plan: ViewPlan = { ...NOTHING_ASKED, layout: { name: "Mix", action: "apply" }, toolbarHidden: ["tempo"], trackHeads: { pan: true, send: null, notesBehind: null } };
 
     expect(await setInTurn(plan)).toEqual(["layout Mix", "toolbarHidden tempo", 'trackHeads {"pan":true,"send":false,"notesBehind":true}']);
+  });
+
+  it("change only the pane width asked for, keeping the other as the window has it", async () => {
+    const plan: ViewPlan = { ...NOTHING_ASKED, paneWidths: { trackList: null, chat: 420 } };
+
+    expect(await setInTurn(plan)).toEqual(['paneWidths {"trackList":280,"chat":420}']);
   });
 
   it("save, update or delete a layout last, so it keeps the rest of the change", async () => {

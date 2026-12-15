@@ -103,6 +103,7 @@ import { TRACK_HEADS_ALL_SHOWN, type TrackHeadPart, type TrackHeads } from "../t
 import type { TrackMenuChoice, TrackMenuLook } from "../trackMenuBar";
 import { TRACK_COLOURS } from "../trackColours";
 import { THEME_AS_BUILT, type Theme } from "../settings/theme";
+import { DEFAULT_PANE_WIDTHS, withinLimits, type PaneWidths } from "../paneWidths";
 
 export const REST_VOLUME = 1;
 export const MASTER_AT_REST = 100;
@@ -310,6 +311,7 @@ export const emptyProject: ProjectView = {
   gridTicks: 240,
   toolbarHidden: [],
   trackHeads: TRACK_HEADS_ALL_SHOWN,
+  paneWidths: DEFAULT_PANE_WIDTHS,
   arrangement: "write",
   masterVolume: MASTER_AT_REST,
   masterVolumeCurve: [],
@@ -1026,14 +1028,15 @@ const READY_MADE: Record<string, Arrangement> = { write: "write", mix: "mix" };
 
 const readyMadeNamed = (name: string): Arrangement | null => READY_MADE[name.trim().toLowerCase()] ?? null;
 
-export type FakeLayout = Pick<ProjectView, "toolbarHidden" | "trackHeads" | "othersShown" | "clipsShown" | "soundMenus" | "arrangement">;
+export type FakeLayout = Pick<ProjectView, "toolbarHidden" | "trackHeads" | "othersShown" | "clipsShown" | "soundMenus" | "paneWidths" | "arrangement">;
 
-export const fakeLayoutOf = ({ toolbarHidden, trackHeads, othersShown, clipsShown, soundMenus, arrangement }: ProjectView): FakeLayout => ({
+export const fakeLayoutOf = ({ toolbarHidden, trackHeads, othersShown, clipsShown, soundMenus, paneWidths, arrangement }: ProjectView): FakeLayout => ({
   toolbarHidden,
   trackHeads,
   othersShown,
   clipsShown,
   soundMenus,
+  paneWidths,
   arrangement,
 });
 
@@ -1114,6 +1117,14 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async setClipsShown(shown: boolean): Promise<ProjectView> {
       fake.clipsShownCalls.push(shown);
       afterMixing = { ...afterMixing, unsaved: true, clipsShown: shown };
+      return afterMixing;
+    },
+    paneWidthsCalls: [] as PaneWidths[],
+    async setPaneWidths(widths: PaneWidths): Promise<ProjectView> {
+      fake.paneWidthsCalls.push(widths);
+      const kept = { trackList: withinLimits("trackList", widths.trackList), chat: withinLimits("chat", widths.chat) };
+      const changed = kept.trackList !== afterMixing.paneWidths.trackList || kept.chat !== afterMixing.paneWidths.chat;
+      afterMixing = { ...afterMixing, unsaved: afterMixing.unsaved || changed, paneWidths: kept };
       return afterMixing;
     },
     soundMenusCalls: [] as boolean[],

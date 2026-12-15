@@ -57,6 +57,10 @@ project, but the track-head parts were kept for SAW as a whole (ADR 54).
   the project, with a default, and it is saved, applied and kept as last used
   with no further code in the shell.
 - The arrangement view's choice joins the layout once it exists.
+- The pane widths joined it so (ui-ux 43): `pane_widths`, the track list's
+  and the chat's widths in pixels, each brought within its pane's least and
+  most width as it is read or set, and left out of the project file at the
+  widths as built.
 - Upgrading loses the track-head parts hidden for SAW as a whole once: a
   project saved before this has no `track_heads`, so it opens with every part
   shown, and opening it keeps that as the layout last used. Accepted, as the

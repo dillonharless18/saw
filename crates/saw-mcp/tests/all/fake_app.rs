@@ -915,6 +915,28 @@ async fn an_app_sets_the_clicks_volume_pitch_and_length_through_the_editor() {
 }
 
 #[tokio::test]
+async fn an_app_widens_the_track_list_and_the_chat_through_the_editor() {
+    let session = shared();
+    let editor = FakeEditor::seeing(Selected::Notes(vec![]));
+    let mut cursor = cursor_seeing(Version::Stateless, &session, &editor).await;
+
+    let (told, refused) = cursor.call("set_view", json!({ "track_list_width": 360, "chat_width": 420 })).await;
+
+    assert!(!refused, "{told}");
+    assert_eq!(editor
+            .shown
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|asked| match asked {
+                ViewChangeAsked::View(view) => (view.track_list_width, view.chat_width),
+                ViewChangeAsked::NotesBehind(_) => (None, None),
+            })
+            .collect::<Vec<_>>(),
+        [(Some(360), Some(420))]);
+}
+
+#[tokio::test]
 async fn an_app_hides_and_shows_the_parts_of_the_track_heads_through_the_editor() {
     let session = shared();
     let editor = FakeEditor::seeing(Selected::Notes(vec![]));

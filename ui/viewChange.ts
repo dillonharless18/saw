@@ -8,6 +8,7 @@ import { clickAskedInWords, type ClickAsked } from "./settings/click";
 import { trackHeadsAskedInWords, type TrackHeadsAsked } from "./trackHeads";
 import { themeAskedInWords, type Theme } from "./settings/theme";
 import { toolbarHiddenInWords, type ToolbarHidden } from "./toolbar/toolbarItems";
+import { paneWidthsAskedInWords, type PaneWidthsAsked } from "./paneWidths";
 
 export type LayoutAction = "save" | "update" | "delete";
 
@@ -78,6 +79,8 @@ export interface ViewChangeSelecting<Select> {
   behindSwitches: boolean | LeftAsItIs;
   theme: Theme | LeftAsItIs;
   toolbarHidden: ToolbarHidden | LeftAsItIs;
+  trackListWidth: number | LeftAsItIs;
+  chatWidth: number | LeftAsItIs;
   layout: string | LeftAsItIs;
   layoutAction: LayoutAction | LeftAsItIs;
 }
@@ -110,6 +113,8 @@ export const NO_VIEW_CHANGE: ViewChange = {
   behindSwitches: null,
   theme: null,
   toolbarHidden: null,
+  trackListWidth: null,
+  chatWidth: null,
   layout: null,
   layoutAction: null,
 };
@@ -136,6 +141,7 @@ export interface ViewPlan {
   trackHeads: TrackHeadsAsked | NothingToDo;
   theme: Theme | NothingToDo;
   toolbarHidden: ToolbarHidden | NothingToDo;
+  paneWidths: PaneWidthsAsked | NothingToDo;
   layout: LayoutAsked | NothingToDo;
   settings: { trackId: TrackId; setting: TrackSetting }[];
   done: LineForClaude[];
@@ -189,6 +195,7 @@ const EMPTY_PLAN: ViewPlan = {
   trackHeads: null,
   theme: null,
   toolbarHidden: null,
+  paneWidths: null,
   layout: null,
   settings: [],
   done: [],
@@ -457,7 +464,7 @@ function themePart({ theme }: ViewToPlan): PlanPart {
   return theme === null ? NOTHING_TO_DO : { theme, done: [themeAskedInWords(theme)] };
 }
 
-const LAYOUT_PARTS = "the toolbar, the track heads, the song map, the sound menus and the notes behind";
+const LAYOUT_PARTS = "the toolbar, the track heads, the song map, the sound menus, the notes behind and the widths of the track list and the chat";
 
 const LAYOUT_ACTION_WORDS: Record<LayoutAsked["action"], (name: string) => string> = {
   apply: (name) => `The layout ${name} is applied: ${LAYOUT_PARTS} are as it keeps them, saved with the project and not an undo step`,
@@ -474,6 +481,12 @@ function layoutPart({ layout, layoutAction }: ViewToPlan): PlanPart {
 
 function toolbarPart({ toolbarHidden }: ViewToPlan): PlanPart {
   return toolbarHidden === null ? NOTHING_TO_DO : { toolbarHidden, done: [toolbarHiddenInWords(toolbarHidden)] };
+}
+
+function paneWidthsPart({ trackListWidth, chatWidth }: ViewToPlan): PlanPart {
+  const paneWidths: PaneWidthsAsked = { trackList: trackListWidth, chat: chatWidth };
+  const told = paneWidthsAskedInWords(paneWidths);
+  return told === null ? NOTHING_TO_DO : { paneWidths, done: [told] };
 }
 
 type BehindSwitch = "shownOnOthers" | "showsOthers";
@@ -528,6 +541,7 @@ export function planView(
     trackHeadsPart(change),
     themePart(change),
     toolbarPart(change),
+    paneWidthsPart(change),
   ]);
   if (plan.done.length === 0) throw new Error("nothing was changed: nothing was asked for.");
   return plan;

@@ -163,8 +163,7 @@ describe("the readout's room", () => {
     expect(declares(".slider-readout", "flex", "none")).toBe(true);
     expect(declares(".slider", "min-width", "0")).toBe(true);
     expect(declares(".labelled-slider", "min-width", "0")).toBe(true);
-    expect(declares(".track-list", "width", "280px")).toBe(true);
-    expect(declares(".track-list", "flex", "none")).toBe(true);
+    expect(declares(".track-list", "flex", "0 1 var\\(--track-list-width, 280px\\)")).toBe(true);
   });
 
   it("is eight characters for a volume, the widest dB (“−12.0 dB”), in each track head and the Write view's Master and Reverb rows", () => {

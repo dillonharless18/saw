@@ -51,6 +51,8 @@ import { masterSlider } from "./masterSlider";
 import { followed } from "./automation";
 import { reverbSliders } from "./reverbSliders";
 import { useLiveSlider } from "./useLiveSlider";
+import { PaneDivider } from "./PaneDivider";
+import { usePaneWidths } from "./usePaneWidths";
 import { FIRST_PANE, TEACHING_PANE, type SettingsPane } from "./settings/settingsPanes";
 import { SettingsWindow } from "./settings/SettingsWindow";
 import { SoundSettingsWindow } from "./SoundSettingsWindow";
@@ -1048,6 +1050,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
   }, []);
 
   const slider = useLiveSlider({ bridge, showSetting, editOrSay });
+  const paneWidths = usePaneWidths(whole, bridge, showSetting);
   const soundWindow = useSoundWindow(whole, slider, editOrSay);
   const { masterVolume, reverbSize, reverbMix } = mixOf(whole);
   const masterNow = followed(masterVolume, whole?.masterVolumeCurve ?? [], playheadTick);
@@ -1753,8 +1756,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
           )}
         </div>
       )}
-      <div inert={dialogIsUp} className="workspace">
-        <div className="workspace-middle">
+      <div inert={dialogIsUp} className="workspace" style={paneWidths.style}>
           {mixing && whole && (
             <div className="mix-column">
               {proposalBar}
@@ -1811,6 +1813,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
               sliders={sliders}
             />
           )}
+          {!mixing && shown && whole && <PaneDivider {...paneWidths.divider("trackList")} />}
           {soundWindow.shown && <SoundSettingsWindow key={soundWindow.shown.track.id} {...soundWindow.shown} sends={soundWindow.sends} onGlide={setGlideTime} onClose={soundWindow.close} />}
           {!mixing && (
             <div className="roll-column" style={colourOfTheShownTrack(whole?.tracks, shown?.trackId)}>
@@ -1859,7 +1862,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
               )}
             </div>
           )}
-        </div>
+        <PaneDivider {...paneWidths.divider("chat")} />
         <ChatPanel
           ref={chat}
           recording={takeUnderway}

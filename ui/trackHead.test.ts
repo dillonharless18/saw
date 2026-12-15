@@ -87,8 +87,9 @@ describe("one track's block", () => {
 });
 
 describe("the track list", () => {
-  it("is 280 px wide, a quarter wider than the 224 px it was, so a head's controls have room", () => {
-    expect(declares(".track-list", "width", "280px")).toBe(true);
+  it("is 280 px wide as built, a quarter wider than the 224 px it was, so a head's controls have room, and as wide as dragged after", () => {
+    expect(declares(".track-list", "flex", "0 1 var\\(--track-list-width, 280px\\)")).toBe(true);
+    expect(declares(".track-list", "min-width", "var\\(--track-list-least, 200px\\)")).toBe(true);
   });
 });
 

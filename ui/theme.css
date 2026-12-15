@@ -347,8 +347,8 @@ select:disabled {
 .chat {
   display: flex;
   flex-direction: column;
-  width: 340px;
-  flex-shrink: 0;
+  flex: 0 1 var(--chat-width, 340px);
+  min-width: var(--chat-least, 280px);
   min-height: 0;
   background: var(--surface);
   border-left: 1px solid var(--divider);
@@ -1302,10 +1302,33 @@ select:disabled {
   min-height: 0;
 }
 
-.workspace-middle {
-  display: flex;
-  flex: 1;
-  min-width: 0;
+.pane-divider {
+  position: relative;
+  z-index: 4;
+  flex: none;
+  width: 0;
+}
+
+.pane-divider::before {
+  content: "";
+  position: absolute;
+  inset: 0 -3px;
+  cursor: col-resize;
+}
+
+.pane-divider:hover::before,
+.pane-divider:focus-visible::before,
+.resizing-a-pane .pane-divider::before {
+  background: linear-gradient(to right, transparent 2px, var(--accent) 2px, var(--accent) 4px, transparent 4px);
+}
+
+.pane-divider:focus-visible {
+  outline: none;
+}
+
+.resizing-a-pane {
+  cursor: col-resize;
+  user-select: none;
 }
 
 .app-notice {
@@ -1362,8 +1385,8 @@ select:disabled {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 280px;
-  flex: none;
+  flex: 0 1 var(--track-list-width, 280px);
+  min-width: var(--track-list-least, 200px);
   padding: 8px;
   overflow-y: auto;
   background: var(--surface);
@@ -1649,9 +1672,9 @@ button.track-plugin-name {
 
 .roll-column {
   display: flex;
-  flex: 1;
+  flex: 1 1 0;
   flex-direction: column;
-  min-width: 0;
+  min-width: var(--middle-least, 0);
   min-height: 0;
 }
 
@@ -2887,9 +2910,9 @@ button.chat-picture {
 
 .mix-column {
   display: flex;
-  flex: 1;
+  flex: 1 1 0;
   flex-direction: column;
-  min-width: 0;
+  min-width: var(--middle-least, 0);
   min-height: 0;
 }
 

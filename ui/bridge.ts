@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { Checklist } from "./model/checklist";
 import type { Picture } from "./model/provider";
 import type { ClickSound } from "./settings/click";
+import type { PaneWidths } from "./paneWidths";
 import type { TrackHeadPart, TrackHeads } from "./trackHeads";
 import type { TrackColour } from "./trackColours";
 import type { TrackMenuChoice, TrackMenuLook } from "./trackMenuBar";
@@ -116,6 +117,7 @@ export interface ProjectView {
   gridTicks: Tick;
   toolbarHidden: ToolbarHidden;
   trackHeads: TrackHeads;
+  paneWidths: PaneWidths;
   arrangement: Arrangement;
   masterVolume: number;
   masterVolumeCurve: CurvePoint[];
@@ -756,6 +758,7 @@ export interface Bridge {
   setGrid(ticks: Tick): Promise<ProjectView>;
   setToolbarHidden(hidden: ToolbarHidden): Promise<ProjectView>;
   setTrackHeads(heads: TrackHeads): Promise<ProjectView>;
+  setPaneWidths(widths: PaneWidths): Promise<ProjectView>;
   tickTrackHeads(heads: TrackHeads): Promise<void>;
   onTrackHeadChosen(callback: (part: TrackHeadPart) => void): Unsubscribe;
   showTrackMenu(look: TrackMenuLook): Promise<void>;
@@ -1093,6 +1096,7 @@ export const tauriBridge: Bridge = {
   playTakeHit: (hit) => invoke<void>("play_take_hit", { hit }),
   takeFixed: () => invoke<ProjectView | null>("take_fixed"),
   setTrackHeads: (heads) => invoke<ProjectView>("set_track_heads", { heads }),
+  setPaneWidths: (widths) => invoke<ProjectView>("set_pane_widths", { widths }),
   tickTrackHeads: (heads) => invoke<void>("tick_track_heads", { heads }),
   onTrackHeadChosen: (callback) => subscribe<TrackHeadPart>("track-head-chosen", callback),
   showTrackMenu: (look) => invoke<void>("show_track_menu", { look }),

@@ -1,4 +1,5 @@
 use std::fmt;
+use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -41,6 +42,50 @@ pub(crate) fn heads_or_all_shown<'de, D: Deserializer<'de>>(kept: D) -> Result<T
     read_or_default(kept)
 }
 
+pub const TRACK_LIST_WIDTHS: RangeInclusive<u16> = 200..=480;
+pub const CHAT_WIDTHS: RangeInclusive<u16> = 280..=600;
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", from = "PaneWidthsKept")]
+pub struct PaneWidths {
+    pub track_list: u16,
+    pub chat: u16,
+}
+
+impl PaneWidths {
+    pub const DEFAULT: PaneWidths = PaneWidths { track_list: 280, chat: 340 };
+
+    pub fn within_limits(self) -> PaneWidths {
+        PaneWidths { track_list: within(self.track_list, &TRACK_LIST_WIDTHS), chat: within(self.chat, &CHAT_WIDTHS) }
+    }
+}
+
+impl Default for PaneWidths {
+    fn default() -> Self {
+        PaneWidths::DEFAULT
+    }
+}
+
+fn within(width: u16, limits: &RangeInclusive<u16>) -> u16 {
+    width.clamp(*limits.start(), *limits.end())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PaneWidthsKept {
+    #[serde(default, alias = "track_list", deserialize_with = "read_or_default")]
+    track_list: Option<u16>,
+    #[serde(default, deserialize_with = "read_or_default")]
+    chat: Option<u16>,
+}
+
+impl From<PaneWidthsKept> for PaneWidths {
+    fn from(PaneWidthsKept { track_list, chat }: PaneWidthsKept) -> Self {
+        let PaneWidths { track_list: track_list_by_default, chat: chat_by_default } = PaneWidths::DEFAULT;
+        PaneWidths { track_list: track_list.unwrap_or(track_list_by_default), chat: chat.unwrap_or(chat_by_default) }.within_limits()
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Layout {
@@ -54,10 +99,12 @@ pub struct Layout {
     pub clips_shown: bool,
     #[serde(default, deserialize_with = "read_or_default")]
     pub sound_menus: bool,
+    #[serde(default, deserialize_with = "read_or_default")]
+    pub pane_widths: PaneWidths,
 }
 
 impl Layout {
-    pub const DEFAULT: Layout = Layout { toolbar_hidden: Vec::new(), track_heads: TrackHeads::ALL_SHOWN, others_shown: true, clips_shown: false, sound_menus: false };
+    pub const DEFAULT: Layout = Layout { toolbar_hidden: Vec::new(), track_heads: TrackHeads::ALL_SHOWN, others_shown: true, clips_shown: false, sound_menus: false, pane_widths: PaneWidths::DEFAULT };
 }
 
 impl Default for Layout {
@@ -75,6 +122,14 @@ impl Project {
         set_reporting_change(&mut self.track_heads, heads)
     }
 
+    pub fn pane_widths(&self) -> PaneWidths {
+        self.pane_widths
+    }
+
+    pub fn set_pane_widths(&mut self, widths: PaneWidths) -> bool {
+        set_reporting_change(&mut self.pane_widths, widths.within_limits())
+    }
+
     pub fn layout(&self) -> Layout {
         Layout {
             toolbar_hidden: self.toolbar_hidden.clone(),
@@ -82,17 +137,19 @@ impl Project {
             others_shown: self.others_shown,
             clips_shown: self.clips_shown,
             sound_menus: self.sound_menus,
+            pane_widths: self.pane_widths,
         }
     }
 
     pub fn set_layout(&mut self, layout: Layout) -> bool {
-        let Layout { toolbar_hidden, track_heads, others_shown, clips_shown, sound_menus } = layout;
+        let Layout { toolbar_hidden, track_heads, others_shown, clips_shown, sound_menus, pane_widths } = layout;
         let changes = [
             self.set_toolbar_hidden(toolbar_hidden),
             self.set_track_heads(track_heads),
             self.set_others_shown(others_shown),
             self.set_clips_shown(clips_shown),
             self.set_sound_menus(sound_menus),
+            self.set_pane_widths(pane_widths),
         ];
         changes.contains(&true)
     }

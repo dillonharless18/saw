@@ -629,6 +629,7 @@ pub struct Project {
     grid: Grid,
     toolbar_hidden: Vec<ToolbarItem>,
     track_heads: TrackHeads,
+    pane_widths: PaneWidths,
     record_input: RecordInput,
     key_snap: bool,
     metronome: Metronome,
@@ -659,6 +660,7 @@ impl Project {
             grid: Grid::Sixteenth,
             toolbar_hidden: Vec::new(),
             track_heads: TrackHeads::ALL_SHOWN,
+            pane_widths: PaneWidths::DEFAULT,
             record_input: RecordInput::Keys,
             key_snap: false,
             metronome: Metronome::Off,
@@ -1141,7 +1143,7 @@ pub use pitches_named::{BadName, NoPitchesThere, NotesStartingInError};
 pub use notation::{BadLine, NOTE_NAMES, NotesError, RegionError, quoted_name};
 pub use record_input::RecordInput;
 pub use grid::Grid;
-pub use layout::{Arrangement, Layout, LayoutRefused, SavedLayout, TrackHeads, layout_named, layout_names, ready_made, saved_layouts_readable, with_layout_saved_as, with_layout_updated, without_layout};
+pub use layout::{Arrangement, CHAT_WIDTHS, Layout, LayoutRefused, PaneWidths, SavedLayout, TRACK_LIST_WIDTHS, TrackHeads, layout_named, layout_names, ready_made, saved_layouts_readable, with_layout_saved_as, with_layout_updated, without_layout};
 pub use lenient_read::read_or_default;
 pub use toolbar::{ToolbarItem, known_items_only};
 pub use recorded::{LeftOut, PassJoined};

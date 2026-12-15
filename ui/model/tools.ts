@@ -6,6 +6,7 @@ import { MOST_SENT } from "../reverbSend";
 import { NO_VIEW_CHANGE, REPLACE, SELECT_HOWS, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import { CLICK_PITCHES, CLICK_RANGES } from "../settings/click";
+import { DEFAULT_PANE_WIDTHS, PANE_LIMITS } from "../paneWidths";
 import { THEMES } from "../settings/theme";
 import { TOOLBAR_ITEMS } from "../toolbar/toolbarItems";
 import SOUND_SETTING_WORDS from "../../crates/saw-core/src/sound_setting_words.json";
@@ -980,7 +981,7 @@ export function setViewTool(
         "Change what the user is looking at in the editor, as they do by hand: which track is showing, the Grid " +
         "step (where their clicks land and how far the arrow keys move a note), which bars are in view (to zoom " +
         "or scroll to a passage; every bar of the project to show it all), and what is selected: some notes, " +
-        `or one clip; what R records on an instrument or drum track, the keyboard or the user's voice (a hum, or a beatbox on a drum track); whether a hum snaps to the key; whether the metronome clicks; whether R from stopped counts in a bar first; whether the user's recordings snap to the Grid step; how the metronome's click sounds (its volume, pitch and length, kept for SAW as a whole); and SAW's theme, System, Light or Dark (kept for SAW as a whole too); whether each track head shows its pan knob, its reverb send knob and its two notes-behind switches, and which controls the toolbar leaves out (kept with the project); whether the window is in Write or Mix (SAW's own layouts, kept for SAW as a whole); and a layout the user saved, by its name, which sets those and the song map, the sound menus and the notes behind at once. Give the ones to change and "", 0, -1, "${UNCHANGED}" or ["${UNCHANGED}"] for the rest. It changes nothing in the ` +
+        `or one clip; what R records on an instrument or drum track, the keyboard or the user's voice (a hum, or a beatbox on a drum track); whether a hum snaps to the key; whether the metronome clicks; whether R from stopped counts in a bar first; whether the user's recordings snap to the Grid step; how the metronome's click sounds (its volume, pitch and length, kept for SAW as a whole); and SAW's theme, System, Light or Dark (kept for SAW as a whole too); whether each track head shows its pan knob, its reverb send knob and its two notes-behind switches, which controls the toolbar leaves out and how wide the track list and the chat are (kept with the project); whether the window is in Write or Mix (SAW's own layouts, kept for SAW as a whole); and a layout the user saved, by its name, which sets those and the song map, the sound menus and the notes behind at once. Give the ones to change and "", 0, -1, "${UNCHANGED}" or ["${UNCHANGED}"] for the rest. It changes nothing in the ` +
         "music and is not a proposal. Use it when the user asks (\"show me the bass\", \"zoom in on bars 5 to 8\", " +
         "\"select the last two bars\", \"select the last beat of bar 4\", \"select only the hats in bars 1 to 4\", \"select the verse clip\", \"select the high C in bar 3\"). Select a clip or notes only when the user asks, " +
         "and do not change the track showing unasked: the user is working there, showing another track lets go " +
@@ -1167,10 +1168,26 @@ export function setViewTool(
               `Every toolbar control to leave out of the toolbar, the whole list: [] shows them all, ["${UNCHANGED}"] leaves it. Play, Record and the status are always shown, and a hidden control's key still works. ` +
               "Kept with the project, not an undo step; the user's too in View ▸ Customize Toolbar…. Set it only when the user asks (\"hide the tempo from the toolbar\"), giving the controls already hidden too.",
           },
+          track_list_width: {
+            type: "integer",
+            minimum: 0,
+            maximum: PANE_LIMITS.trackList.most,
+            description:
+              `How wide the track list at the window's left is, in pixels, from ${PANE_LIMITS.trackList.least} to ${PANE_LIMITS.trackList.most} (${DEFAULT_PANE_WIDTHS.trackList} as built); 0 leaves it. ` +
+              "The user's too by dragging its right edge. Part of the project's layout: kept with the project and in a layout saved, not an undo step. Set it only when the user asks (\"make the track list wider\"), moving it by about 60 to 100 for \"wider\" or \"narrower\" from the width <project_context> gives (as built when it gives none).",
+          },
+          chat_width: {
+            type: "integer",
+            minimum: 0,
+            maximum: PANE_LIMITS.chat.most,
+            description:
+              `How wide the chat at the window's right is, in pixels, from ${PANE_LIMITS.chat.least} to ${PANE_LIMITS.chat.most} (${DEFAULT_PANE_WIDTHS.chat} as built); 0 leaves it. ` +
+              "The user's too by dragging its left edge. Part of the project's layout: kept with the project and in a layout saved, not an undo step. Set it only when the user asks, moving it by about 60 to 100 for \"wider\" or \"narrower\" from the width <project_context> gives (as built when it gives none).",
+          },
           layout: {
             type: "string",
             description:
-              "\"Write\" or \"Mix\", SAW's own layouts, or the name of a layout the user saved in View ▸ Layouts, to apply; \"\" leaves it. \"Write\" shows the track list and piano roll, \"Mix\" the song map above the tracks as side-by-side channel strips with Reverb and Master at the right end; the two change nothing else, are kept for SAW as a whole and leave the project unedited (the user's ⌘1 and ⌘2). A saved layout also sets at once which toolbar controls and track-head parts show, the song map, the sound menus and whether other tracks' notes show behind, and Write or Mix as it was saved; it is applied before the other fields of this call, which then change it. " +
+              "\"Write\" or \"Mix\", SAW's own layouts, or the name of a layout the user saved in View ▸ Layouts, to apply; \"\" leaves it. \"Write\" shows the track list and piano roll, \"Mix\" the song map above the tracks as side-by-side channel strips with Reverb and Master at the right end; the two change nothing else, are kept for SAW as a whole and leave the project unedited (the user's ⌘1 and ⌘2). A saved layout also sets at once which toolbar controls and track-head parts show, the song map, the sound menus, whether other tracks' notes show behind and the widths of the track list and the chat, and Write or Mix as it was saved; it is applied before the other fields of this call, which then change it. " +
               "A saved layout's parts are saved with the project, not an undo step. A name that is neither SAW's own nor saved is refused with every name, so try the user's words first. Set it only when the user asks (\"switch to my mixing layout\").",
           },
           layout_action: {

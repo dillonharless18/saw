@@ -1,5 +1,6 @@
 import type { Bridge, ProjectView } from "./bridge";
 import { clickAfter, type ClickAsked } from "./settings/click";
+import { paneWidthsAfter } from "./paneWidths";
 import { trackHeadsAfter } from "./trackHeads";
 import type { LayoutAsked, ViewPlan } from "./viewChange";
 
@@ -7,7 +8,7 @@ type SettingsCall = (now: ProjectView) => Promise<ProjectView>;
 
 export type SettingsBridge = Pick<
   Bridge,
-  "applyLayout" | "saveLayoutAs" | "updateLayout" | "deleteLayout" | "setOthersShown" | "setRecordInput" | "setKeySnap" | "setMetronome" | "setCountIn" | "setRecordSnap" | "setClipsShown" | "setSoundMenus" | "setGrid" | "setToolbarHidden" | "setTrackHeads" | "setTrackSetting"
+  "applyLayout" | "saveLayoutAs" | "updateLayout" | "deleteLayout" | "setOthersShown" | "setRecordInput" | "setKeySnap" | "setMetronome" | "setCountIn" | "setRecordSnap" | "setClipsShown" | "setSoundMenus" | "setGrid" | "setToolbarHidden" | "setTrackHeads" | "setPaneWidths" | "setTrackSetting"
 >;
 
 const whenAsked = <T>(value: T | null, set: (value: T, now: ProjectView) => Promise<ProjectView>): SettingsCall[] =>
@@ -39,6 +40,7 @@ export function settingsCallsFor(plan: ViewPlan, bridge: SettingsBridge): Settin
     ...whenAsked(plan.gridTicks, (ticks) => bridge.setGrid(ticks)),
     ...whenAsked(plan.toolbarHidden, (hidden) => bridge.setToolbarHidden(hidden)),
     ...whenAsked(plan.trackHeads, (heads, now) => bridge.setTrackHeads(trackHeadsAfter(now.trackHeads, heads))),
+    ...whenAsked(plan.paneWidths, (asked, now) => bridge.setPaneWidths(paneWidthsAfter(now.paneWidths, asked))),
     ...plan.settings.map(({ trackId, setting }) => () => bridge.setTrackSetting(trackId, setting)),
     ...whenAsked(keptLast(plan.layout), ({ name, action }, now) => LAYOUT_CALLS[action](bridge, name, now)),
   ];

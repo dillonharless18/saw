@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{new_session, saved_json};
-use saw_core::{Arrangement, Layout, LayoutRefused, Project, SavedLayout, ToolbarItem, TrackHeads, layout_named, ready_made, saved_layouts_readable, with_layout_saved_as, with_layout_updated, without_layout};
+use saw_core::{Arrangement, CHAT_WIDTHS, Layout, LayoutRefused, PaneWidths, Project, SavedLayout, TRACK_LIST_WIDTHS, ToolbarItem, TrackHeads, layout_named, ready_made, saved_layouts_readable, with_layout_saved_as, with_layout_updated, without_layout};
 use serde_json::json;
 
 fn mixing() -> Layout {
@@ -11,6 +11,7 @@ fn mixing() -> Layout {
         others_shown: false,
         clips_shown: true,
         sound_menus: true,
+        pane_widths: PaneWidths { track_list: 360, chat: 420 },
     }
 }
 
@@ -21,7 +22,10 @@ fn saved(name: &str, layout: Layout) -> SavedLayout {
 #[test]
 fn a_new_project_has_the_default_layout() {
     assert_eq!(new_session().project().layout(), Layout::default());
-    assert_eq!(Layout::default(), Layout { toolbar_hidden: vec![], track_heads: TrackHeads::ALL_SHOWN, others_shown: true, clips_shown: false, sound_menus: false });
+    assert_eq!(
+        Layout::default(),
+        Layout { toolbar_hidden: vec![], track_heads: TrackHeads::ALL_SHOWN, others_shown: true, clips_shown: false, sound_menus: false, pane_widths: PaneWidths { track_list: 280, chat: 340 } }
+    );
 }
 
 #[test]
@@ -85,7 +89,7 @@ fn a_layout_kept_as_text_reads_back_the_same() {
 
     assert_eq!(
         text,
-        json!({ "toolbarHidden": ["pencil", "grid"], "trackHeads": { "pan": true, "send": true, "notesBehind": false }, "othersShown": false, "clipsShown": true, "soundMenus": true })
+        json!({ "toolbarHidden": ["pencil", "grid"], "trackHeads": { "pan": true, "send": true, "notesBehind": false }, "othersShown": false, "clipsShown": true, "soundMenus": true, "paneWidths": { "trackList": 360, "chat": 420 } })
     );
     assert_eq!(serde_json::from_value::<Layout>(text).unwrap(), mixing());
 }
@@ -245,4 +249,76 @@ fn a_saved_layout_naming_a_part_twice_reads_the_last_it_names() {
     let read = saved_layouts_readable(&mut kept).unwrap();
 
     assert_eq!(read.iter().map(|saved| (saved.name.as_str(), saved.layout.others_shown)).collect::<Vec<_>>(), [("B", false)]);
+}
+
+#[test]
+fn each_pane_keeps_within_its_least_and_most_width() {
+    assert_eq!((*TRACK_LIST_WIDTHS.start(), *TRACK_LIST_WIDTHS.end()), (200, 480));
+    assert_eq!((*CHAT_WIDTHS.start(), *CHAT_WIDTHS.end()), (280, 600));
+    assert_eq!(PaneWidths { track_list: 20, chat: 9000 }.within_limits(), PaneWidths { track_list: 200, chat: 600 });
+    assert_eq!(PaneWidths { track_list: 300, chat: 300 }.within_limits(), PaneWidths { track_list: 300, chat: 300 });
+}
+
+#[test]
+fn setting_the_pane_widths_keeps_them_within_limits_and_marks_the_project_unsaved_with_no_step_to_undo() {
+    let mut s = new_session();
+    let saved = s.save_point();
+    s.mark_saved(saved);
+
+    assert!(s.set_pane_widths(PaneWidths { track_list: 1000, chat: 300 }));
+
+    assert_eq!(s.project().pane_widths(), PaneWidths { track_list: 480, chat: 300 });
+    assert!(s.has_unsaved_changes());
+    assert_eq!(s.undo().unwrap(), None, "no step to undo");
+    assert!(!s.set_pane_widths(PaneWidths { track_list: 480, chat: 300 }), "set already: no change");
+}
+
+#[test]
+fn the_pane_widths_are_saved_with_the_project_and_left_out_at_their_defaults() {
+    let mut s = new_session();
+    assert_eq!(saved_json(s.project()).get("pane_widths"), None);
+
+    s.set_pane_widths(PaneWidths { track_list: 320, chat: 500 });
+
+    assert_eq!(saved_json(s.project())["pane_widths"], json!({ "track_list": 320, "chat": 500 }));
+    assert_eq!(Project::from_file_text(&s.project().to_file_text()).unwrap().pane_widths(), PaneWidths { track_list: 320, chat: 500 });
+}
+
+#[test]
+fn pane_widths_a_file_cannot_read_are_the_defaults_and_those_past_a_limit_are_brought_within_it() {
+    let mut file = saved_json(&Project::demo());
+    file["pane_widths"] = json!("wide");
+    assert_eq!(Project::from_file_text(&file.to_string()).unwrap().pane_widths(), PaneWidths::DEFAULT);
+
+    file["pane_widths"] = json!({ "track_list": 5000, "chat": "wide" });
+    assert_eq!(Project::from_file_text(&file.to_string()).unwrap().pane_widths(), PaneWidths { track_list: 480, chat: 340 });
+}
+
+#[test]
+fn a_saved_layout_brings_its_pane_widths_back() {
+    let mut s = new_session();
+    s.set_pane_widths(PaneWidths { track_list: 400, chat: 300 });
+    let list = with_layout_saved_as(&[], "Wide tracks", s.project().layout(), Arrangement::Write).unwrap();
+    s.set_pane_widths(PaneWidths::DEFAULT);
+
+    s.set_layout(layout_named(&list, "Wide tracks").unwrap().layout.clone());
+
+    assert_eq!(s.project().pane_widths(), PaneWidths { track_list: 400, chat: 300 });
+}
+
+#[test]
+fn a_layout_kept_with_pane_widths_past_a_limit_reads_them_within_it() {
+    let read: Layout = serde_json::from_value(json!({ "paneWidths": { "trackList": 10, "chat": 700 } })).unwrap();
+
+    assert_eq!(read.pane_widths, PaneWidths { track_list: 200, chat: 600 });
+}
+
+#[test]
+fn the_project_facts_give_the_pane_widths_once_moved_from_as_built() {
+    let mut s = new_session();
+    assert!(!s.project().overview().contains("pixels wide"), "nothing said at the widths as built");
+
+    s.set_pane_widths(PaneWidths { track_list: 360, chat: 300 });
+
+    assert!(s.project().overview().contains(" The track list is 360 pixels wide and the chat 300.\n"), "{}", s.project().overview());
 }

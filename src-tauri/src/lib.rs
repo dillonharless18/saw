@@ -39,6 +39,7 @@ mod leaving;
 mod menus;
 mod meter_hold;
 mod outside_apps;
+mod playback;
 pub mod effect_helpers;
 pub mod for_the_engine;
 pub mod helper_bundle;
@@ -111,7 +112,7 @@ struct AppState {
     recorder: Mutex<recorder::Gathering>,
     dictation: Mutex<dictation::Dictation>,
     editor: Arc<editor_route::EditorRoute>,
-    audio: Mutex<AudioPool>,
+    audio: Arc<Mutex<AudioPool>>,
     audio_picks: Mutex<importing::AudioPicks>,
     exporting: Arc<AtomicBool>,
     grid_step_sent: AtomicU64,
@@ -273,30 +274,11 @@ fn sequence_of(session: &Session, audio: &AudioPool, sample_rate: u32) -> Sequen
 }
 
 pub(crate) fn play_session<'a>(state: &'a AppState, session: MutexGuard<'a, Session>) -> Result<MutexGuard<'a, Session>, String> {
-    let starts = loaded(state, &session, |plugins, engine| plugins.planned(session.project(), engine))?;
-    if starts.is_empty() {
-        return Ok(session);
-    }
-    drop(session);
-    handed_over(state, starts.started())
+    state.playback().played(session)
 }
 
 pub(crate) fn handed_over(state: &AppState, started: helper_starts::Started) -> Result<MutexGuard<'_, Session>, String> {
-    let session = lock(&state.session, "session")?;
-    loaded(state, &session, |plugins, engine| plugins.handed_over(session.project(), started, engine))?;
-    Ok(session)
-}
-
-fn loaded<R>(state: &AppState, session: &Session, helpers: impl FnOnce(&mut plugin_helpers::PluginHelpers, &mut ForTheEngine) -> R) -> Result<R, String> {
-    let audio = lock(&state.audio, "audio")?.clone();
-    let sequence = sequence_of(session, &audio, state.sample_rate);
-    let mut plugins = lock(&state.plugins, "plugins")?;
-    let mut for_the_engine = ForTheEngine::default();
-    let made = helpers(&mut plugins, &mut for_the_engine);
-    let mut engine = lock(&state.engine, "engine")?;
-    for_the_engine.handed_to(&mut *engine);
-    engine.load(sequence);
-    Ok(made)
+    state.playback().handed_over(started)
 }
 
 fn change(
@@ -719,7 +701,7 @@ pub fn run() {
         recorder: Mutex::new(recorder::Gathering::from(recorded)),
         dictation: Mutex::new(dictation::Dictation::from(Box::new(apple_speech::AppleSpeech), Box::new(DefaultMic::default()))),
         editor: Arc::default(),
-        audio: Mutex::new(AudioPool::new(info.sample_rate)),
+        audio: Arc::new(Mutex::new(AudioPool::new(info.sample_rate))),
         audio_picks: Mutex::default(),
         exporting: Arc::default(),
         grid_step_sent: AtomicU64::default(),

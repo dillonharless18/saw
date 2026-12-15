@@ -1,4 +1,5 @@
-use saw_engine::{FakeVoice, InputInfo, Moment, PreparedBlock};
+use saw_core::HitSound;
+use saw_engine::{FakeVoice, InputInfo, Moment, PreparedBlock, hits};
 
 pub(crate) const MIC_RATE: u32 = 16_000;
 pub(crate) const MIC_BLOCK: usize = 160;
@@ -6,6 +7,7 @@ pub(crate) const MIC: &str = "Test Mic";
 pub(crate) const THUMP_HZ: f32 = 60.0;
 pub(crate) const A_HIT: f32 = 0.2;
 pub(crate) const SUNG: f32 = 0.5;
+pub(crate) const GAP_AFTER_EACH_HIT: f32 = 0.2;
 
 pub(crate) fn mic_hearing(samples: &[f32], from: Moment) -> FakeVoice {
     let blocks = samples
@@ -50,6 +52,24 @@ pub(crate) fn burst(loudness: f32) -> Vec<f32> {
 pub(crate) fn tick(loudness: f32) -> Vec<f32> {
     let noise = noise(A_HIT + 1.0 / MIC_RATE as f32, 11);
     dying_away(noise.windows(2).map(|pair| pair[1] - pair[0]).collect(), loudness, 0.015)
+}
+
+pub(crate) fn phrase_of(hits: &[Vec<f32>]) -> Vec<f32> {
+    let mut phrase = silence(0.1);
+    for hit in hits {
+        phrase.extend(hit);
+        phrase.extend(silence(GAP_AFTER_EACH_HIT));
+    }
+    phrase.extend(silence(0.3));
+    phrase
+}
+
+pub(crate) fn boom_ts_psh() -> Vec<f32> {
+    phrase_of(&[thump(0.5), tick(0.5), burst(0.5), tick(0.5), thump(0.5), burst(0.5)])
+}
+
+pub(crate) fn sounds_of(samples: &[f32]) -> Vec<HitSound> {
+    hits(samples, MIC_RATE).into_iter().map(|hit| hit.sound).collect()
 }
 
 pub(crate) struct TemporaryFolder(pub(crate) std::path::PathBuf);

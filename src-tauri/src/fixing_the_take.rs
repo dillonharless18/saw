@@ -3,7 +3,8 @@ use saw_engine::keep_taught_sounds;
 use serde::Serialize;
 
 use crate::humming::TakeToFix;
-use crate::teaching::{TaughtView, heard_on_the_output, pad_called, saw_folder, taught_now, taught_view};
+use crate::teaching::{heard_on_the_output, saw_folder, taught_now};
+use crate::teaching_rules::{TaughtView, pad_called, taught_view};
 use crate::{AppState, ProjectView, lock, play_session, track_of};
 
 const NO_SUCH_HIT: &str = "That hit is no longer in the take: record it again";

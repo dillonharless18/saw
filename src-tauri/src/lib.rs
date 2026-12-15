@@ -58,6 +58,7 @@ mod settings_window;
 mod sound_settings_page;
 mod takes;
 mod teaching;
+mod teaching_rules;
 mod toolbar;
 #[cfg(test)]
 mod testing;

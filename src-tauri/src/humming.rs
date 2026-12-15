@@ -9,7 +9,8 @@ use serde::Serialize;
 
 use tauri::AppHandle;
 
-use crate::teaching::{Aim, Phrase, TeachingAnswer};
+use crate::teaching::{Phrase, TeachingAnswer};
+use crate::teaching_rules::Aim;
 use crate::{AppState, files, track_of};
 
 const NEVER_WRAPS: Range<u64> = 0..u64::MAX;

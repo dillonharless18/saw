@@ -401,9 +401,9 @@ fn shown(control: &PluginControl, value: f32) -> String {
     with_unit(value, &control.unit)
 }
 
-fn one_set_asked(named: &[(&PluginControl, String)], piece: &str) -> Result<Option<ControlSet>, ControlsSetRefused> {
-    let listed = || named.iter().map(|(_, name)| name.clone()).collect();
-    let (control, name, said) = control_named(named, piece).ok_or_else(|| ControlsSetRefused::NotListed { said: piece.to_string(), listed: listed() })?;
+fn one_set_asked(told: &Told, piece: &str) -> Result<Option<ControlSet>, ControlsSetRefused> {
+    let listed = || told.named.iter().map(|(_, name)| name.clone()).collect();
+    let (control, name, said) = control_named(&told.named, piece).ok_or_else(|| ControlsSetRefused::NotListed { said: piece.to_string(), listed: listed() })?;
     let value = value_asked(control, name, said)?;
     let (now, was) = (shown(control, value), shown(control, control.value));
     Ok((now != was).then(|| ControlSet { id: control.id, value, change: format!("{name} {now} (was {was})") }))
@@ -415,7 +415,7 @@ pub fn controls_set_asked(controls: &[PluginControl], said: &str) -> Result<Vec<
     if pieces.is_empty() {
         return Err(ControlsSetRefused::NothingGiven);
     }
-    let asked: Vec<Option<ControlSet>> = pieces.into_iter().map(|piece| one_set_asked(&told.named, piece)).collect::<Result<_, _>>()?;
+    let asked: Vec<Option<ControlSet>> = pieces.into_iter().map(|piece| one_set_asked(&told, piece)).collect::<Result<_, _>>()?;
     let asked: Vec<ControlSet> = asked.into_iter().flatten().collect();
     Ok(asked.iter().enumerate().filter(|(at, set)| !asked[at + 1..].iter().any(|later| later.id == set.id)).map(|(_, set)| set.clone()).collect())
 }

@@ -29,6 +29,10 @@ tracks, 40 callbacks back to back: the third track was silent in 40 of
   so the track chains are worked side by side first, then the bus
   chains side by side.
 - An effect switched off and settled is neither told nor worked.
+- **The master's chain is worked alone**, after the buses and before
+  the master fader. Its effects are still each told their run just
+  before they are worked, as every chain's are, but nothing else is
+  rendering then, so there is nothing to overlap with.
 
 ## Consequences
 

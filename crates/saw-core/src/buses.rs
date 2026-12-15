@@ -1,7 +1,6 @@
 use crate::commands::Applied;
-use crate::mix::set_reporting_change;
 use crate::notation::quoted_name;
-use crate::{Command, CommandError, Pan, Project, ReverbSend, Strip, TrackId, track_name};
+use crate::{Command, CommandError, Pan, Project, ReverbSend, Strip, StripSetting, TrackId, track_name};
 
 pub const MAX_BUSES: usize = 64;
 
@@ -30,28 +29,6 @@ impl Output {
             Output::Master => None,
             Output::Bus(bus) => Some(bus),
         }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum StripSetting {
-    Muted(bool),
-    Soloed(bool),
-    Volume(f32),
-}
-
-impl Strip {
-    pub(crate) fn set(&mut self, setting: StripSetting) -> Result<bool, CommandError> {
-        Ok(match setting {
-            StripSetting::Muted(muted) => set_reporting_change(&mut self.muted, muted),
-            StripSetting::Soloed(soloed) => set_reporting_change(&mut self.soloed, soloed),
-            StripSetting::Volume(volume) => {
-                if !crate::mix::is_on_the_fader(volume) {
-                    return Err(CommandError::BadVolume);
-                }
-                set_reporting_change(&mut self.volume, volume)
-            }
-        })
     }
 }
 
@@ -93,6 +70,13 @@ impl Project {
         output.bus().and_then(|bus| self.bus_with(bus)).is_some_and(|bus| bus.strip.soloed)
     }
 
+    pub(crate) fn output_still_there(&self, output: Output) -> Output {
+        match output.bus() {
+            Some(bus) if self.bus_with(bus).is_none() => Output::Master,
+            _ => output,
+        }
+    }
+
     fn bus_index(&self, bus: BusId) -> Result<usize, CommandError> {
         self.buses.iter().position(|b| b.id == bus).ok_or(CommandError::UnknownBus(bus))
     }
@@ -127,16 +111,18 @@ impl Project {
     pub(crate) fn remove_bus(&mut self, bus: BusId) -> Result<Applied, CommandError> {
         let index = self.bus_index(bus)?;
         let removed = self.buses.remove(index);
-        let routed: Vec<TrackId> = self.tracks.iter().filter(|t| t.output == Output::Bus(bus)).map(|t| t.id).collect();
-        for track in self.tracks.iter_mut().filter(|t| t.output == Output::Bus(bus)) {
-            track.output = Output::Master;
-        }
+        let routed: Vec<TrackId> = self.tracks.iter_mut().filter(|t| t.output == Output::Bus(bus)).map(|t| {
+            t.output = Output::Master;
+            t.id
+        }).collect();
         Ok((Vec::new(), Command::RestoreBus { index, bus: removed, routed }))
     }
 
     pub(crate) fn restore_bus(&mut self, index: usize, bus: Bus, routed: Vec<TrackId>) -> Result<Applied, CommandError> {
-        let clashes = self.buses.iter().any(|b| b.id == bus.id || b.name == bus.name) || index > self.buses.len();
-        if clashes {
+        if index > self.buses.len() {
+            return Err(CommandError::NoBusPlace { place: index, buses: self.buses.len() });
+        }
+        if self.buses.iter().any(|b| b.id == bus.id || b.name == bus.name) {
             return Err(CommandError::BusExists(bus.id));
         }
         if let Some(missing) = routed.iter().find(|track| self.track_with(**track).is_none()) {

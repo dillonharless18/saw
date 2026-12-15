@@ -446,3 +446,30 @@ fn claude_is_not_told_a_track_on_a_soloed_bus_is_silent_and_is_told_what_a_soloe
     assert!(!snare_line.contains("silent"), "{snare_line}");
     assert!(context.contains("While a track or bus is soloed, only soloed tracks and the tracks on a soloed bus are heard.\n"), "{context}");
 }
+
+#[test]
+fn a_track_put_back_after_its_bus_has_gone_comes_back_on_the_master() {
+    let mut band = a_synth_and_snare();
+    let drums = add_bus(&mut band.session, "Drums");
+    route(&mut band.session, band.snare, Output::Bus(drums));
+    let mut project = band.session.project().clone();
+    let snare = project.tracks()[1].clone();
+    project.apply(Command::RemoveTrack { track: band.snare }).unwrap();
+    project.apply(Command::RemoveBus { bus: drums }).unwrap();
+
+    project.apply(Command::RestoreTrack { index: 1, track: snare, clips: Vec::new() }).unwrap();
+
+    assert_eq!(project.tracks()[1].output, Output::Master);
+    assert_eq!(Project::from_file_text(&project.to_file_text()).unwrap(), project);
+}
+
+#[test]
+fn a_bus_name_read_from_a_file_is_trimmed_as_a_given_one_is() {
+    let (project, _, _) = saved_with_a_bus();
+    let mut file: Value = serde_json::from_str(&project.to_file_text()).unwrap();
+    file["buses"][1]["name"] = json!("  Keys  ");
+
+    let opened = Project::from_file_text(&file.to_string()).unwrap();
+
+    assert_eq!(bus_names(&opened), ["Drums", "Keys"]);
+}

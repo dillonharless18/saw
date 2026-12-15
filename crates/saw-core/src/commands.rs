@@ -443,6 +443,7 @@ pub enum CommandError {
     UnknownTrack(TrackId),
     UnknownBus(BusId),
     BusExists(BusId),
+    NoBusPlace { place: usize, buses: usize },
     BadBusName { name: String },
     TooManyBuses { max: usize },
     NoTrackPlace { place: usize, tracks: usize },
@@ -542,6 +543,7 @@ impl fmt::Display for CommandError {
             CommandError::UnknownTrack(track) => write!(f, "there is no track {}", track.0),
             CommandError::UnknownBus(bus) => write!(f, "there is no bus {}", bus.0),
             CommandError::BusExists(bus) => write!(f, "bus {} is already in the project", bus.0),
+            CommandError::NoBusPlace { place, buses } => write!(f, "there is no place {} among the {buses} buses", place + 1),
             CommandError::BadBusName { name } => f.write_str(&bad_bus_name_words(name)),
             CommandError::TooManyBuses { max } => write!(f, "a project holds at most {max} buses; delete one before adding another"),
             CommandError::NoTrackPlace { place, tracks } => write!(f, "there is no place {} among the {tracks} tracks", place + 1),
@@ -1581,7 +1583,8 @@ impl Project {
             return Err(CommandError::TrackExists(track.id));
         }
         let id = track.id;
-        self.tracks.insert(index, track);
+        let output = self.output_still_there(track.output);
+        self.tracks.insert(index, Track { output, ..track });
         self.put_clips_back(clips);
         Ok((self.notes_on_track(id), Command::RemoveTrack { track: id }))
     }

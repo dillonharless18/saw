@@ -1,4 +1,27 @@
-use crate::{Pan, PluginRef, REST_VOLUME, ReverbSend};
+use crate::mix::{is_on_the_fader, set_reporting_change};
+use crate::{CommandError, Pan, PluginRef, REST_VOLUME, ReverbSend};
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum StripSetting {
+    Muted(bool),
+    Soloed(bool),
+    Volume(f32),
+}
+
+impl Strip {
+    pub(crate) fn set(&mut self, setting: StripSetting) -> Result<bool, CommandError> {
+        Ok(match setting {
+            StripSetting::Muted(muted) => set_reporting_change(&mut self.muted, muted),
+            StripSetting::Soloed(soloed) => set_reporting_change(&mut self.soloed, soloed),
+            StripSetting::Volume(volume) => {
+                if !is_on_the_fader(volume) {
+                    return Err(CommandError::BadVolume);
+                }
+                set_reporting_change(&mut self.volume, volume)
+            }
+        })
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Strip {

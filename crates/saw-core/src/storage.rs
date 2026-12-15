@@ -628,7 +628,7 @@ impl BusFile {
             effects: strip_effects(&what, &self.effects)?,
             effects_on: self.effects.iter().map(|effect| effect.on).collect(),
         };
-        Ok(Bus { id: BusId(self.id), name: self.name, strip })
+        Ok(Bus { id: BusId(self.id), name: crate::track_name(self.name.trim()), strip })
     }
 }
 
@@ -640,7 +640,7 @@ fn into_buses(buses: Vec<BusFile>) -> Result<Vec<Bus>, StorageError> {
     buses
         .into_iter()
         .map(|bus| {
-            if !names.insert(bus.name.clone()) {
+            if !names.insert(crate::track_name(bus.name.trim())) {
                 return Err(damaged(format!("two buses are called \"{}\"", bus.name)));
             }
             bus.into_bus()

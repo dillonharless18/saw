@@ -85,8 +85,8 @@ mod on_a_mac {
         let from = plugin.state().map_err(|refused| refused.to_string())?;
         let settles = 2 * CONTROLLERS_PROBED.len() + 1;
         eprintln!("Sending CC {} to {}, one at a time; this takes about {} seconds or more.", CONTROLLERS_PROBED.start(), CONTROLLERS_PROBED.end(), (SETTLED_FOR * u32::try_from(settles).unwrap_or(u32::MAX)).as_secs());
-        let tried = probe_controllers(&mut plugin, &from, CONTROLLERS_PROBED, &mut settle).map_err(|refused| format!("it would not take its own state back: {refused}"))?;
-        Ok(controllers_report(found, &tried))
+        let probe = probe_controllers(&mut plugin, &from, CONTROLLERS_PROBED, &mut settle).map_err(|refused| format!("it would not take its own state back: {refused}"))?;
+        Ok(controllers_report(found, &probe))
     }
 
     fn asked_for(found: &Found, asked: &Asked) -> Result<String, String> {

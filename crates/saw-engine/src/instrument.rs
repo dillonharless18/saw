@@ -18,6 +18,12 @@ pub enum NoteEvent {
     Control { controller: u8, value: u8 },
 }
 
+impl From<Control> for NoteEvent {
+    fn from(control: Control) -> NoteEvent {
+        NoteEvent::Control { controller: control.controller, value: control.value }
+    }
+}
+
 pub trait Instrument: Send {
     fn hear(&mut self, event: NoteEvent);
     fn process(&mut self, out: &mut [Stereo]);
@@ -196,7 +202,7 @@ impl PlayedThrough {
         if let Some(pedal) = control.pedal() {
             self.pedal_down = pedal == Pedal::Down;
         }
-        self.instrument.hear(NoteEvent::Control { controller: control.controller, value: control.value });
+        self.instrument.hear(NoteEvent::from(control));
     }
 
     pub fn let_go_of_every_live_note(&mut self) {

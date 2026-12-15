@@ -23,11 +23,11 @@ pub fn note_words(note: NoteAt) -> (u32, u32) {
 
 pub fn note_from_words(frame: u32, word: u32) -> Option<NoteAt> {
     let byte = |shift: u32| ((word >> shift) & BYTE) as u8;
-    let (pitch, velocity) = (byte(PITCH_SHIFT), byte(0));
+    let (first, second) = (byte(PITCH_SHIFT), byte(0));
     let event = match word >> KIND_SHIFT {
-        ON => NoteEvent::On { pitch, velocity },
-        OFF => NoteEvent::Off { pitch },
-        CONTROL => NoteEvent::Control { controller: pitch, value: velocity },
+        ON => NoteEvent::On { pitch: first, velocity: second },
+        OFF => NoteEvent::Off { pitch: first },
+        CONTROL => NoteEvent::Control { controller: first, value: second },
         _ => return None,
     };
     Some(NoteAt { frame, event })

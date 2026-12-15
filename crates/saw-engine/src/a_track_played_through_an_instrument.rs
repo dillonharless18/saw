@@ -347,10 +347,9 @@ pub(super) fn overhearing() -> (Box<dyn Instrument>, WhatItHeard) {
 }
 
 pub(super) fn stopped_and_played_through_what_hears(p: &Project, track: TrackId) -> (EngineHandle, AudioProcessor, WhatItHeard, LiveKeys) {
-    let heard = WhatItHeard::default();
-    let overheard = Overheard { sines: SinePerNote::new(SAMPLE_RATE), heard: heard.clone() };
+    let (overheard, heard) = overhearing();
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
-    handle.play_through(track, Box::new(overheard));
+    handle.play_through(track, overheard);
     handle.load(sequence_of(p));
     let keys = handle.take_live_keys().expect("the live keys");
     processor.apply_pending_commands();

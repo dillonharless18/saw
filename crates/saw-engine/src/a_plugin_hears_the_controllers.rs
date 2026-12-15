@@ -1,19 +1,16 @@
 use saw_core::{Pad, Project, Sound, TimeSignature, TrackId};
 
 use crate::a_track_played_through_an_instrument::{
-    A_FEW_FRAMES, TWO_BARS, WhatItHeard, project_playing, stopped_and_played_through_what_hears, strip,
+    A_FEW_FRAMES, TWO_BARS, WhatItHeard, overhearing, project_playing, stopped_and_played_through_what_hears, strip,
 };
 use crate::each_track_on_its_own_strip::{C4, E4, HALF_A_SECOND, LOUD, SAMPLE_RATE, frames, peak, sequence_of, with_muted};
+use crate::midi::SUSTAIN_PEDAL;
 use crate::{AudioProcessor, Control, EngineHandle, KeyEvent, LiveKeys, NoteEvent, create_engine};
 
 const MOD_WHEEL: Control = Control { controller: 1, value: 90 };
 const CHANNEL_VOLUME_OFF: Control = Control { controller: 7, value: 0 };
-const PEDAL_DOWN: Control = Control { controller: 64, value: 127 };
-const PEDAL_UP: Control = Control { controller: 64, value: 0 };
-
-fn heard_as(control: Control) -> NoteEvent {
-    NoteEvent::Control { controller: control.controller, value: control.value }
-}
+const PEDAL_DOWN: Control = Control { controller: SUSTAIN_PEDAL, value: 127 };
+const PEDAL_UP: Control = Control { controller: SUSTAIN_PEDAL, value: 0 };
 
 struct Playing {
     handle: EngineHandle,
@@ -65,7 +62,7 @@ fn a_live_controller_reaches_the_instrument_of_its_track_between_the_keys_around
 
     playing.down(track, C4).control(track, MOD_WHEEL).key(track, KeyEvent::Up { pitch: C4 });
 
-    assert_eq!(heard.events(), vec![NoteEvent::On { pitch: C4, velocity: LOUD }, heard_as(MOD_WHEEL), NoteEvent::Off { pitch: C4 }]);
+    assert_eq!(heard.events(), vec![NoteEvent::On { pitch: C4, velocity: LOUD }, NoteEvent::from(MOD_WHEEL), NoteEvent::Off { pitch: C4 }]);
 }
 
 #[test]
@@ -73,13 +70,13 @@ fn a_live_controller_for_one_instruments_track_never_reaches_another_instrument(
     let (mut p, track) = project_playing(Vec::new(), TWO_BARS);
     let other = p.add_track_playing("Other", Sound::Synth);
     let (mut playing, heard) = Playing::through_what_hears(&p, track);
-    let (other_instrument, other_heard) = crate::a_track_played_through_an_instrument::overhearing();
+    let (other_instrument, other_heard) = overhearing();
     playing.handle.play_through(other, other_instrument);
     playing.processor.apply_pending_commands();
 
     playing.control(track, MOD_WHEEL);
 
-    assert_eq!(heard.events(), vec![heard_as(MOD_WHEEL)]);
+    assert_eq!(heard.events(), vec![NoteEvent::from(MOD_WHEEL)]);
     assert_eq!(other_heard.events(), vec![]);
 }
 
@@ -91,7 +88,7 @@ fn a_muted_instrument_track_hears_a_live_controller_and_stays_silent() {
     playing.down(track, C4).control(track, MOD_WHEEL);
     let after = frames(&mut playing.processor, HALF_A_SECOND);
 
-    assert_eq!(heard.events(), vec![NoteEvent::On { pitch: C4, velocity: LOUD }, heard_as(MOD_WHEEL)]);
+    assert_eq!(heard.events(), vec![NoteEvent::On { pitch: C4, velocity: LOUD }, NoteEvent::from(MOD_WHEEL)]);
     assert_eq!(peak(strip(&after)), 0.0);
     assert_eq!(peak(after.iter().map(|frame| frame.out)), 0.0);
 }
@@ -125,7 +122,7 @@ fn all_keys_up_lifts_a_pedal_held_down_on_an_instrument() {
 
     playing.control(track, PEDAL_DOWN).all_up();
 
-    assert_eq!(heard.events(), vec![heard_as(PEDAL_DOWN), heard_as(PEDAL_UP)]);
+    assert_eq!(heard.events(), vec![NoteEvent::from(PEDAL_DOWN), NoteEvent::from(PEDAL_UP)]);
 }
 
 #[test]
@@ -135,7 +132,7 @@ fn all_keys_up_with_the_pedal_already_up_sends_no_pedal() {
 
     playing.control(track, PEDAL_DOWN).control(track, PEDAL_UP).all_up();
 
-    assert_eq!(heard.events(), vec![heard_as(PEDAL_DOWN), heard_as(PEDAL_UP)]);
+    assert_eq!(heard.events(), vec![NoteEvent::from(PEDAL_DOWN), NoteEvent::from(PEDAL_UP)]);
 }
 
 #[test]
@@ -148,5 +145,5 @@ fn an_instrument_handed_back_with_the_pedal_down_has_the_pedal_lifted() {
     playing.processor.apply_pending_commands();
     frames(&mut playing.processor, A_FEW_FRAMES);
 
-    assert_eq!(heard.events(), vec![heard_as(PEDAL_DOWN), heard_as(PEDAL_UP)]);
+    assert_eq!(heard.events(), vec![NoteEvent::from(PEDAL_DOWN), NoteEvent::from(PEDAL_UP)]);
 }

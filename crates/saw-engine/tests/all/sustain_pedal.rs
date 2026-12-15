@@ -1,5 +1,10 @@
+use std::sync::{Arc, Mutex};
+
 use saw_core::{Project, Sound, TimeSignature, TrackId};
-use saw_engine::{AudioProcessor, EngineHandle, FakeKeyboard, KeysShowing, Keyboards, Recorded, RecordedNote, RecordedNotes, Sequence, create_engine, play_keys};
+use saw_engine::{
+    AudioProcessor, EngineHandle, FakeKeyboard, Instrument, KeysShowing, Keyboards, NoteEvent, Recorded, RecordedNote, RecordedNotes, Sequence, Stereo,
+    create_engine, play_keys,
+};
 
 const NOTE_ON: u8 = 0x90;
 const NOTE_OFF: u8 = 0x80;
@@ -29,6 +34,8 @@ const PAST_A_RELEASE: usize = SAMPLE_RATE as usize / 4;
 const A_LISTEN: usize = SAMPLE_RATE as usize / 50;
 const HEARD: f32 = 1e-3;
 const PIANO: &str = "Piano";
+const MOD_WHEEL: u8 = 1;
+const HALF_WAY: u8 = 64;
 
 fn key_down(pitch: u8, velocity: u8) -> [u8; 3] {
     [NOTE_ON, pitch, velocity]
@@ -170,4 +177,49 @@ fn the_cycles_end_ends_a_note_the_pedal_holds_and_starts_none_in_the_next_pass()
 
     pianist.plays(PEDAL_UP);
     assert_eq!(pianist.notes(), vec![], "nothing in the next pass");
+}
+
+#[derive(Clone, Default)]
+struct Heard(Arc<Mutex<Vec<NoteEvent>>>);
+
+impl Instrument for Heard {
+    fn hear(&mut self, event: NoteEvent) {
+        self.0.lock().unwrap().push(event);
+    }
+
+    fn process(&mut self, out: &mut [Stereo]) {
+        out.fill(Stereo::SILENCE);
+    }
+
+    fn reset(&mut self) {}
+
+    fn latency_frames(&self) -> u32 {
+        0
+    }
+}
+
+#[test]
+fn while_recording_a_plugin_track_its_plugin_hears_the_controllers_whichever_track_shows_and_the_take_keeps_only_the_notes() {
+    let mut pianist = Pianist::recording(2);
+    let heard = Heard::default();
+    pianist.handle.play_through(pianist.track, Box::new(heard.clone()));
+    pianist.keys.show(None);
+    pianist.run(BLOCK_FRAMES);
+
+    pianist.plays(key_down(C4, FIRM)).plays([CONTROLLER, MOD_WHEEL, HALF_WAY]).plays(PEDAL_DOWN).run(A_BEAT_OF_FRAMES);
+    pianist.plays(key_up(C4)).plays(PEDAL_UP).run(BLOCK_FRAMES);
+
+    assert_eq!(
+        *heard.0.lock().unwrap(),
+        vec![
+            NoteEvent::On { pitch: C4, velocity: FIRM },
+            NoteEvent::Control { controller: MOD_WHEEL, value: HALF_WAY },
+            NoteEvent::Control { controller: SUSTAIN_PEDAL, value: DOWN },
+            NoteEvent::Control { controller: SUSTAIN_PEDAL, value: UP },
+            NoteEvent::Off { pitch: C4 },
+        ]
+    );
+    let take = pianist.notes();
+    assert_eq!(take.len(), 1, "{take:?}");
+    assert_eq!((take[0].pitch, take[0].velocity, take[0].start_tick), (C4, FIRM, A_BLOCK_OF_TICKS));
 }

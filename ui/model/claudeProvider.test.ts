@@ -56,6 +56,8 @@ async function run(events: AsyncIterable<ModelEvent>) {
   return { events: seen, turn: last.turn, streamed: seen.slice(0, -1) };
 }
 
+const OPUS_5_5 = "claude-opus-5-5";
+
 const QUESTION = [{ role: "user" as const, text: "what is in bar 1?" }];
 
 const ONE_HOUR_CACHE = { type: "ephemeral", ttl: "1h" };
@@ -121,7 +123,7 @@ describe("what the Claude adapter sends", () => {
     );
     expect(headers.get("anthropic-beta")).toContain("server-side-fallback-2026-07-01");
     expect(body).toMatchObject({
-      model: "claude-opus-5-5",
+      model: OPUS_5_5,
       stream: true,
       thinking: { type: "adaptive" },
       output_config: { effort: "medium" },
@@ -307,7 +309,6 @@ describe("what the Claude adapter reports", () => {
 });
 
 describe("what each call cost, as the Claude adapter reports it", () => {
-  const OPUS_5_5 = "claude-opus-5-5";
 
   it("reads the call's input, cache writes, cache reads and final output count", async () => {
     const { turn } = await run(replaying(TEXT_REPLY).provider.streamTurn(request(QUESTION)));

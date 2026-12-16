@@ -341,6 +341,10 @@ fn emit_or_say_why(app: &AppHandle, event: &str, payload: impl Serialize + Clone
     }
 }
 
+pub(crate) fn say_export_finished(app: &AppHandle, words: String, written: &Path) {
+    emit_or_say_why(app, EXPORT_FINISHED, ExportFinished { words, in_finder: Some(written.to_string_lossy().into_owned()) });
+}
+
 fn export_then_say_so(app: &AppHandle, job: ExportJob) {
     let midi = job.folder.join(midi_file_name(&job.project_name));
     let project_name = job.project_name.clone();

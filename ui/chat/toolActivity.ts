@@ -47,6 +47,7 @@ const SWITCHING_OFF = verb("Switching off", "Switched off", "switch off");
 const SWITCHING_ON = verb("Switching on", "Switched on", "switch on");
 const ASKING = verb("Asking", "Asked", "ask");
 const UPDATING = verb("Updating", "Updated", "update");
+const EXPORTING = verb("Exporting", "Exported", "export");
 
 const step = (verb: Verb, what: string): Step => ({ verb, what });
 
@@ -176,6 +177,7 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   update_checklist: () => step(UPDATING, "the checklist"),
   look_at_window: () => step(LOOKING, "at the window"),
   remember: () => step(SHOWING, "a preference to remember"),
+  export_track: (input) => step(EXPORTING, `${input.track} as MIDI`),
 };
 
 const SHOWN_IN_THE_CHAT_ITSELF: ReadonlySet<string> = new Set<ChatToolName>(["update_checklist"]);

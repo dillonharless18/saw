@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use midly::num::{u4, u7, u15, u24, u28};
 use midly::{Format, Header, MetaMessage, MidiMessage, Smf, Timing, TrackEvent, TrackEventKind};
 
-use crate::{HeardNote, Lyric, PPQ, Project, TimeSignature, TimelineNote, Track};
+use crate::{HeardNote, Lyric, PPQ, Project, TimeSignature, TimelineNote, Track, TrackId};
 
 const MICROSECONDS_A_MINUTE: f64 = 60_000_000.0;
 const MIDI_CLOCKS_A_QUARTER: u8 = 24;
@@ -29,19 +29,38 @@ pub fn midi_file(project: &Project, name: &str) -> Vec<u8> {
         .chain(instruments.iter().zip(&played).zip(channels_of(&instruments)).map(|((track, soundings), channel)| instrument(track, soundings, channel)))
         .map(in_deltas)
         .collect();
-    let smf = Smf { header: Header::new(Format::Parallel, Timing::Metrical(u15::new(PPQ as u16))), tracks };
+    written(Format::Parallel, tracks)
+}
+
+pub fn track_midi_file(project: &Project, track: TrackId) -> Option<Vec<u8>> {
+    let track = project.tracks().iter().find(|there| there.id == track).filter(|track| track.takes_notes())?;
+    let soundings = played_through(project.heard_notes_on(track), project.length_ticks());
+    let channel = channels_of(&[track])[0];
+    let mut events = song_start(project, &track.name);
+    events.extend(note_events(&soundings, channel));
+    events.push((project.length_ticks(), meta(MetaMessage::EndOfTrack)));
+    Some(written(Format::SingleTrack, vec![in_deltas(events)]))
+}
+
+fn written(format: Format, tracks: Vec<Vec<TrackEvent<'_>>>) -> Vec<u8> {
+    let smf = Smf { header: Header::new(format, Timing::Metrical(u15::new(PPQ as u16))), tracks };
     let mut bytes = Vec::new();
     smf.write_std(&mut bytes).expect("writing to memory cannot fail");
     bytes
 }
 
-fn conductor<'a>(project: &Project, name: &'a str) -> Vec<Timed<'a>> {
+fn song_start<'a>(project: &Project, name: &'a str) -> Vec<Timed<'a>> {
     vec![
         (0, meta(MetaMessage::TrackName(name.as_bytes()))),
         (0, meta(MetaMessage::Tempo(u24::new(microseconds_a_quarter(project.tempo_bpm()))))),
         (0, meta(time_signature(project.time_signature()))),
-        (project.length_ticks(), meta(MetaMessage::EndOfTrack)),
     ]
+}
+
+fn conductor<'a>(project: &Project, name: &'a str) -> Vec<Timed<'a>> {
+    let mut events = song_start(project, name);
+    events.push((project.length_ticks(), meta(MetaMessage::EndOfTrack)));
+    events
 }
 
 fn microseconds_a_quarter(bpm: f64) -> u32 {

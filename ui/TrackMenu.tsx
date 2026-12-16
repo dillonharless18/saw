@@ -11,8 +11,10 @@ export interface TrackMenuProps {
   at: MenuAt;
   several: boolean;
   overruled: boolean;
+  exportWords: string | null;
   onDuplicate(): void;
   onDelete(): void;
+  onExport(): void;
   onTrackSetting(setting: TrackSetting): void;
   onColour(colour: TrackColour): void;
   onClose(): void;
@@ -84,6 +86,8 @@ function BehindItems({ track, overruled, onTrackSetting }: BehindItemsProps) {
     </>
   );
 }
+
+const exportTitle = (name: string) => `Write ${name} alone as a MIDI file, with its notes, its words, the tempo and the time signature, where you choose.`;
 
 const colourTitle = (name: string, colour: TrackColour) => `Draw ${name} in ${colour}: its head, strip, song map row and clips. ⌘Z takes it back.`;
 
@@ -160,7 +164,7 @@ export function MenuPanel({ label, at, className, onClose, children }: MenuPanel
   );
 }
 
-export function TrackMenu({ track, at, several, overruled, onDuplicate, onDelete, onTrackSetting, onColour, onClose }: TrackMenuProps) {
+export function TrackMenu({ track, at, several, overruled, exportWords, onDuplicate, onDelete, onExport, onTrackSetting, onColour, onClose }: TrackMenuProps) {
   const choose = closingFirst(onClose);
   const chosen = (action: () => void) => () => choose(action);
   return (
@@ -171,6 +175,11 @@ export function TrackMenu({ track, at, several, overruled, onDuplicate, onDelete
       <button type="button" role="menuitem" title={deleteTitle(track.name, several)} disabled={!several} onClick={chosen(onDelete)}>
         Delete
       </button>
+      {exportWords !== null && (
+        <button type="button" role="menuitem" title={exportTitle(track.name)} onClick={chosen(onExport)}>
+          {exportWords}
+        </button>
+      )}
       {several && <BehindItems track={track} overruled={overruled} onTrackSetting={(setting) => choose(() => onTrackSetting(setting))} />}
       <div role="separator" className="track-menu-separator" />
       <ColourItems track={track} onColour={(colour) => choose(() => onColour(colour))} />

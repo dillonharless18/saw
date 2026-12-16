@@ -74,6 +74,7 @@ mod master_volume;
 mod meter;
 mod metronome;
 mod midi_file;
+mod singer;
 mod mix;
 mod move_audio_clip;
 mod move_audio_clip_to_track;

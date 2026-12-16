@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 
 import {
+  isAudioTrack,
   type LevelView,
   type MasterSideView,
   type PluginsView,
@@ -20,11 +21,12 @@ import { EffectsList, EffectsMenu, chainActionsOf, type EffectActions, type Stri
 import { trackChainOf, trackStrip } from "./effectsMenu";
 import { PluginByName, TrackPlugin } from "./TrackPlugin";
 import { EditSound, SoundByName } from "./TrackSoundButtons";
-import { RESCAN_PLUGINS, choiceOf, editsSoundSettings, isAnotherChoice, showsChange, soundLineOf, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
+import { RESCAN_PLUGINS, choiceOf, editsSoundSettings, isAnotherChoice, showsChange, soundLineOf, pluginName, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
 import { anyWayFrom, usePointerDrag } from "./pianoRoll/pointerDrag";
 import { MENU_KEYS, TrackMenu, useMenuOpener } from "./TrackMenu";
 import { trackColourStyle, type TrackColour } from "./trackColours";
 import { soundsToAdd } from "./trackMenuBar";
+import { exportTrackWords } from "./singers";
 import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, onOthersTitle, othersHereTitle } from "./notesBehindWords";
 import { MuteAndSolo, PanControl, ReverbSendControl, Switch, TrackMix, flipsOnASpaceTap, type MixControlProps } from "./trackMixControls";
 import { dropLineAt, gapUnder, oneStepFrom, placeForGap, type DropLine, type Step, type TrackMove } from "./trackOrder";
@@ -55,6 +57,7 @@ export interface TrackListProps {
   onOpenSound(trackId: number): void;
   effectActions: EffectActions;
   onDelete(trackId: number): void;
+  onExport(trackId: number): void;
   onTrackSetting(trackId: number, setting: TrackSetting): Promise<void>;
   onOthersShown(othersShown: boolean): void;
   onClipsShown(clipsShown: boolean): void;
@@ -388,6 +391,7 @@ interface TrackRowProps
   onDuplicate(trackId: number): void;
   onColour(trackId: number, colour: TrackColour): void;
   onDelete(trackId: number): void;
+  onExport(trackId: number): void;
 }
 
 const rowClass = (folded: boolean, isMoving: boolean, dropLine: DropLine) =>
@@ -409,6 +413,7 @@ function TrackRow({
   onDuplicate,
   onColour,
   onDelete,
+  onExport,
   onStartRename,
   onTrackSetting,
   sliders,
@@ -450,6 +455,8 @@ function TrackRow({
           overruled={!allShown}
           onDuplicate={() => onDuplicate(track.id)}
           onDelete={() => onDelete(track.id)}
+          exportWords={isAudioTrack(track) ? null : exportTrackWords(pluginName(track, sounding.plugins))}
+          onExport={() => onExport(track.id)}
           onTrackSetting={(setting) => void onTrackSetting(track.id, setting)}
           onColour={(colour) => onColour(track.id, colour)}
           onClose={menu.close}
@@ -524,6 +531,7 @@ export function TrackList({
   onOpenSound,
   effectActions,
   onDelete,
+  onExport,
   onTrackSetting,
   onOthersShown,
   onClipsShown,
@@ -581,6 +589,7 @@ export function TrackList({
             onOpenSound={onOpenSound}
             effectActions={effectActions}
             onDelete={onDelete}
+            onExport={onExport}
             onTrackSetting={onTrackSetting}
             sliders={sliders}
             onStartRename={() => setRenaming(track.id)}

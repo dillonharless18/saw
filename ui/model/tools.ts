@@ -1,4 +1,4 @@
-import { AUDIO, isBringBackRefused, type AudioPicked, type Bridge, CURVE_SETTINGS, type Lyrics, type LyricsCard, type MixResult, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView, type WriteResult } from "../bridge";
+import { AUDIO, isBringBackRefused, type AudioPicked, type TrackExported, type Bridge, CURVE_SETTINGS, type Lyrics, type LyricsCard, type MixResult, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView, type WriteResult } from "../bridge";
 import { messageOf } from "../errors";
 import { HARD_SIDE } from "../pan";
 import { MOST_REVERB } from "../reverbSettings";
@@ -10,6 +10,7 @@ import { DEFAULT_PANE_WIDTHS, PANE_LIMITS, SONG_MAP_HEIGHT_AS_BUILT } from "../p
 import { THEMES } from "../settings/theme";
 import { TOOLBAR_ITEMS } from "../toolbar/toolbarItems";
 import SOUND_SETTING_WORDS from "../../crates/saw-core/src/sound_setting_words.json";
+import { KNOWN_SINGERS } from "../singers";
 import type { Tool } from "./chat";
 import { checklistAsked, checklistTold, MOST_CHECKLIST_STEPS, STEP_STATES, type Checklist } from "./checklist";
 import type { Picture } from "./provider";
@@ -1601,6 +1602,47 @@ export function rememberTool(onRemember: (fact: string) => void): Tool {
   };
 }
 
+export const EXPORT_CANCELLED = "The user closed the save panel, so nothing was written.";
+
+const singersHowTo = KNOWN_SINGERS.map(({ singer, steps, ifTheWordsGoWrong }) => `For ${singer}: ${steps} ${ifTheWordsGoWrong}`).join(" ");
+
+export type ExportTrack = (name: string) => Promise<TrackExported | null>;
+
+export function exportTrackTool(exportTrack: ExportTrack, onExported: (exported: TrackExported) => void): Tool {
+  return {
+    spec: {
+      name: "export_track",
+      strict: false,
+      description:
+        "Write one track alone as a MIDI file, as the user can from the track's menu (Export Track as MIDI…, or Export for " +
+        "Synthesizer V… or Export for Vocaloid… when the track plays that singer's plugin): its notes, the words on its notes " +
+        "as lyric events, and the song's tempo and time signature. Use it to send a part to a singer, a track playing the " +
+        "Synthesizer V or Vocaloid plugin (find its plugin's name by the track's plugin id among the instrument plugins), or " +
+        "whenever the user wants one track as MIDI. A save panel opens for the user to choose where the file goes and its " +
+        "name; the result names the file written and the singer's next steps, or says the user cancelled. Tell the user the " +
+        `steps left, which are theirs to do in the singer's own window. ${singersHowTo} When a Synthesizer V part's words ` +
+        "arrive wrong, give the user the track's words in order as one line of text, one syllable per note, ready to paste " +
+        "with Insert Lyrics…. Everything inside a singer's window is out of your sight: the words, phonemes, language and " +
+        "tempo as set or edited there, its takes and its saved state; say so when asked about them. It changes nothing in the project.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          track: { type: "string", description: "The track to export, named exactly as the user's message lists it." },
+        },
+        required: ["track"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      const track = typeof input === "object" && input !== null && "track" in input && typeof input.track === "string" ? input.track : "";
+      const exported = await fromCore(exportTrack(track));
+      if (exported === null) return EXPORT_CANCELLED;
+      onExported(exported);
+      return exported.words;
+    },
+  };
+}
+
 export interface ToolWiring {
   bridge: Pick<
     Bridge,
@@ -1640,9 +1682,11 @@ export interface ToolWiring {
   askTheUser: AskTheUser;
   onChecklist: (checklist: Checklist) => void;
   lookAtWindow: () => Promise<Picture>;
+  exportTrack: ExportTrack;
+  onExported: (exported: TrackExported) => void;
 }
 
-export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember";
+export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track";
 
 export function claudeTools({
   bridge,
@@ -1665,6 +1709,8 @@ export function claudeTools({
   askTheUser,
   onChecklist,
   lookAtWindow,
+  exportTrack,
+  onExported,
 }: ToolWiring): Tool[] {
   return [
     readRegionTool(bridge),
@@ -1685,6 +1731,7 @@ export function claudeTools({
     askUserTool(askTheUser),
     updateChecklistTool(onChecklist),
     lookAtWindowTool(lookAtWindow),
+    exportTrackTool(exportTrack, onExported),
     setAsideProposalsTool(bridge, onBroughtBack),
   ];
 }

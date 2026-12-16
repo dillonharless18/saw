@@ -2,11 +2,16 @@ import { fireEvent, screen, within } from "@testing-library/react";
 
 import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS } from "../notesBehindWords";
 
-export type TrackMenuItem = "Duplicate" | "Delete" | "On others" | "Others here";
+type ExportItem = "Export Track as MIDI…" | "Export for Synthesizer V…" | "Export for Vocaloid…";
+
+export type TrackMenuItem = "Duplicate" | "Delete" | ExportItem | "On others" | "Others here";
 
 const WORDS: Record<TrackMenuItem, string> = {
   Duplicate: "Duplicate",
   Delete: "Delete",
+  "Export Track as MIDI…": "Export Track as MIDI…",
+  "Export for Synthesizer V…": "Export for Synthesizer V…",
+  "Export for Vocaloid…": "Export for Vocaloid…",
   "On others": ON_OTHERS_WORDS,
   "Others here": OTHERS_HERE_WORDS,
 };

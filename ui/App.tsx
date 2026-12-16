@@ -169,6 +169,7 @@ import {
   NOTHING_SELECTED,
   type Selected,
   type SetAsideView,
+  type TrackExported,
   type TrackId,
   type TrackView,
 } from "./bridge";
@@ -176,6 +177,7 @@ import {
 const DEFAULT_GRID = 240;
 
 const NOT_DUPLICATED = "Could not duplicate";
+const FILE_WORK_UNDER_WAY = "A save, open or export panel is already open in SAW; ask again once the user has closed it.";
 const NOT_PASTED = "Could not paste";
 const CLIP_NOT_SPLIT = "Could not split the clip";
 const CLIP_NOT_RENAMED = "Could not rename the clip";
@@ -567,6 +569,26 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
   );
 
   const openingNotice = useOpeningNotice(bridge, setNotice);
+  const exportTrack = useCallback(
+    (trackId: number) =>
+      withFile(async () => {
+        await bridge.exportTrack(trackId);
+      }),
+    [bridge, withFile],
+  );
+  const exportTrackForClaude = useCallback(
+    async (name: string): Promise<TrackExported | null> => {
+      if (projectWorkUnderWay.current) throw new Error(FILE_WORK_UNDER_WAY);
+      projectWorkUnderWay.current = true;
+      try {
+        return await bridge.exportTrackNamed(name);
+      } finally {
+        projectWorkUnderWay.current = false;
+      }
+    },
+    [bridge],
+  );
+
   const openAnother = useCallback(
     () =>
       withFile(async () => {
@@ -1747,6 +1769,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
               onOpenSound={soundWindow.open}
               effectActions={effectActions}
               onDelete={deleteTrack}
+              onExport={exportTrack}
               onTrackSetting={setTrackSetting}
               onOthersShown={setOthersShown}
               onClipsShown={setClipsShown}
@@ -1839,6 +1862,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
           onHear={hear}
           onPickVariation={pickVariation}
           onPickAudio={pickAudioForClaude}
+          onExportTrack={exportTrackForClaude}
           proposalInRoll={proposalInRoll}
           notesForWords={notesForWords}
         />

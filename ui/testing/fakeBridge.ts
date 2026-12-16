@@ -11,6 +11,7 @@ import type {
   AudioFileKey,
   PluginStopped,
   ExportFinished,
+  TrackExported,
   ExportProgress,
   PluginsView,
   AudioPick,
@@ -1740,6 +1741,21 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     onExportFinished: listenedBy<ExportFinished>((emit) => {
       fake.finishExport = emit;
     }),
+    tracksExported: [] as (TrackId | string)[],
+    trackExported: { words: "Exported “Vocal Guide.mid”.", fileName: "Vocal Guide.mid", inFinder: "/Songs/Vocal Guide.mid" } as TrackExported | null,
+    refuseTrackExport: null as string | null,
+    exportedTrack(track: TrackId | string): TrackExported | null {
+      fake.tracksExported.push(track);
+      if (fake.refuseTrackExport !== null) throw fake.refuseTrackExport;
+      if (fake.trackExported !== null) fake.finishExport({ words: fake.trackExported.words, inFinder: fake.trackExported.inFinder });
+      return fake.trackExported;
+    },
+    async exportTrack(trackId: TrackId): Promise<TrackExported | null> {
+      return fake.exportedTrack(trackId);
+    },
+    async exportTrackNamed(name: string): Promise<TrackExported | null> {
+      return fake.exportedTrack(name);
+    },
     shownInFinder: [] as string[],
     async showInFinder(path: string) {
       fake.shownInFinder.push(path);

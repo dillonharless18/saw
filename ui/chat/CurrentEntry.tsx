@@ -9,6 +9,7 @@ import { QuestionCards } from "./QuestionCardView";
 import { ChecklistView } from "./ChecklistView";
 import { SaidText, SentParts } from "./QuoteParts";
 import { LookedAtWindow, SentPictures } from "./PictureParts";
+import { ExportedCards } from "./ExportedCards";
 
 interface CurrentEntryProps {
   kinds: readonly KindOfChangeView[];
@@ -20,6 +21,7 @@ interface CurrentEntryProps {
   answers: ProposalAnswers;
   settingsCard(changes: readonly SettingsChange[]): ReactNode;
   rememberCards(ids: readonly number[] | undefined): ReactNode;
+  onShowInFinder(path: string): void;
   lyrics: readonly LyricsCard[];
   lyricsEditing: LyricsEditing;
   onCarryOn: (() => void) | null;
@@ -27,7 +29,7 @@ interface CurrentEntryProps {
   inRoll: boolean;
 }
 
-export function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBack, answers, settingsCard, rememberCards, lyrics, lyricsEditing, onCarryOn, stillWriting, inRoll }: CurrentEntryProps) {
+export function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBack, answers, settingsCard, rememberCards, onShowInFinder, lyrics, lyricsEditing, onCarryOn, stillWriting, inRoll }: CurrentEntryProps) {
   const { proposal } = entry;
   return (
     <div data-entry className={`chat-entry from-${entry.from}`}>
@@ -51,6 +53,7 @@ export function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onB
       <QuestionCards cards={entry.questions} onAnswer={null} />
       {rememberCards(entry.remembered)}
       <LookedAtWindow pictures={entry.lookedAt} />
+      <ExportedCards exported={entry.exported} onShowInFinder={onShowInFinder} />
       <StepList steps={entry.steps} />
       {entry.offersCarryOn && onCarryOn && (
         <button type="button" className="primary" onClick={onCarryOn}>

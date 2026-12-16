@@ -26,7 +26,8 @@ import { wordsOf, wordsSummary } from "../model/lyrics";
 import type { Checked } from "../model/toolRequests";
 import { ask, createInbox, userMessageOf, whenStopped, type ChatEvent, type Inbox } from "../model/chat";
 import type { ModelMessage, ModelProvider, Picture, UserMessage } from "../model/provider";
-import { claudeTools, rememberTool } from "../model/tools";
+import { claudeTools, rememberTool, type ExportTrack } from "../model/tools";
+import { ExportedCards } from "./ExportedCards";
 import {
   acceptedCardOf,
   BROUGHT_BACK,
@@ -164,6 +165,7 @@ export interface ChatPanelProps {
   onHear(side: Hearing): void;
   onPickVariation(trackId: TrackId | null, index: number): void;
   onPickAudio(): Promise<AudioPicked | null>;
+  onExportTrack: ExportTrack;
   recording: boolean;
   proposalInRoll: boolean;
   notesForWords: Checked<NotesForWords>;
@@ -200,6 +202,7 @@ export function ChatPanel({
   onHear,
   onPickVariation,
   onPickAudio,
+  onExportTrack,
   recording,
   proposalInRoll,
   notesForWords,
@@ -274,6 +277,8 @@ export function ChatPanel({
   changeView.current = onView;
   const pickAudio = useRef(onPickAudio);
   pickAudio.current = onPickAudio;
+  const exportTrack = useRef(onExportTrack);
+  exportTrack.current = onExportTrack;
   const openProposal = useRef(proposal);
   openProposal.current = proposal;
   const lyricsCards = useLyricsCards(lyrics, changeLyrics, bridge);
@@ -326,6 +331,8 @@ export function ChatPanel({
         hold((now) => ({ lookedAt: [...now.lookedAt, picture] }));
         return picture;
       },
+      exportTrack: (name) => exportTrack.current(name),
+      onExported: (exported) => hold((now) => ({ exported: [...now.exported, exported] })),
     });
   }, [bridge, scales, sounds, lyricsCards.addCard, lyricsCards.cards, lyricsCards.makeCurrent, questionCards.ask, readPicture]);
   const remember = useMemo(
@@ -563,6 +570,7 @@ export function ChatPanel({
   const closedCard = (id: number) => closedCardOf(id, keptFromEarlier);
 
   const rememberAnswers: RememberAnswers = { onAccept: rememberCards.accept, onReject: rememberCards.reject };
+  const showInFinder = (path: string) => void bridge.showInFinder(path).catch(() => undefined);
   const rememberCardsOf = (ids: readonly number[] | undefined) => <RememberCardsView ids={ids} cards={rememberCards.cards} answers={rememberAnswers} />;
 
   const settingsCard = (changes: readonly SettingsChange[]) => (
@@ -612,6 +620,7 @@ export function ChatPanel({
             answers={answers}
             settingsCard={settingsCard}
             rememberCards={rememberCardsOf}
+            onShowInFinder={showInFinder}
             lyrics={lyrics}
             lyricsEditing={lyricsEditing}
             onCarryOn={!answering && entry === entries.at(-1) ? carryOn : null}
@@ -630,6 +639,7 @@ export function ChatPanel({
             <LyricsCards ids={heldThisAnswer.current.lyrics} lyrics={lyrics} />
             <QuestionCards cards={questionCards.asked} onAnswer={questionCards.answer} />
             {rememberCardsOf(heldThisAnswer.current.remembered)}
+            <ExportedCards exported={heldThisAnswer.current.exported} onShowInFinder={showInFinder} />
             <StepList steps={pending.steps} />
           </LiveReply>
         )}

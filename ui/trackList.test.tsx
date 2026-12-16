@@ -30,6 +30,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     onOpenSound: vi.fn(),
     effectActions: { onEffect: vi.fn(), onOpen: vi.fn(), onRemove: vi.fn(), onSwitch: vi.fn() },
     onDelete: vi.fn(),
+    onExport: vi.fn(),
     onTrackSetting: vi.fn(async () => {}),
     onOthersShown: vi.fn(),
     onClipsShown: vi.fn(),
@@ -794,6 +795,7 @@ describe("a track's menu", () => {
     expect(Array.from(menu.querySelectorAll("[role^=menuitem]")).map((item) => item.getAttribute("aria-label") ?? item.textContent)).toEqual([
       "Duplicate",
       "Delete",
+      "Export Track as MIDI…",
       "Show this track’s notes on other tracks",
       "Show other tracks’ notes here",
       ...TRACK_COLOURS.map(colourWords),
@@ -814,6 +816,36 @@ describe("a track's menu", () => {
 
     expect(onDuplicate.mock.calls).toEqual([[BASS]]);
     expect(onDelete.mock.calls).toEqual([[BASS]]);
+  });
+
+  it("exports a track alone, named for the singer its plugin is, and closes", () => {
+    const singers = {
+      ...DLS_FOUND,
+      found: [
+        { id: "au:aumu:fake:svst", name: "Synthesizer V Studio 2", maker: "Test" },
+        { id: "au:aumu:fake:voca", name: "VOCALOID AU", maker: "Test" },
+      ],
+    };
+    const { onExport } = renderList({
+      plugins: singers,
+      tracks: [track(SYNTH, "Lead", { plugin: "au:aumu:fake:svst" }), track(BASS, "Choir", { plugin: "au:aumu:fake:voca" }), track(3, "Keys")],
+    });
+
+    const sung = trackMenuItem("Lead", "Export for Synthesizer V…");
+    expect(sung.title).toBe("Write Lead alone as a MIDI file, with its notes, its words, the tempo and the time signature, where you choose.");
+    fireEvent.click(sung);
+    expect(menuOf("Lead")).toBeNull();
+    chooseFromTrackMenu("Choir", "Export for Vocaloid…");
+    chooseFromTrackMenu("Keys", "Export Track as MIDI…");
+
+    expect(onExport.mock.calls).toEqual([[SYNTH], [BASS], [3]]);
+  });
+
+  it("offers no export for an audio track, which holds no notes", () => {
+    renderList({ tracks: [track(SYNTH, "Synth"), track(BASS, "Vocals", { sound: "audio" })] });
+
+    expect(queryTrackMenuItem("Vocals", "Export Track as MIDI…")).toBeNull();
+    expect(trackMenuItem("Synth", "Export Track as MIDI…")).toBeTruthy();
   });
 
   it("ticks a track's two switches for other tracks' notes, and flips them", () => {
@@ -885,7 +917,7 @@ describe("a track's menu", () => {
 
     expect(document.activeElement).toBe(within(menu).getByRole("menuitem", { name: "Duplicate" }));
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowDown" });
-    expect(document.activeElement).toBe(within(menu).getByRole("menuitemradio", { name: "Blue" }));
+    expect(document.activeElement).toBe(within(menu).getByRole("menuitem", { name: "Export Track as MIDI…" }));
     window.removeEventListener("keydown", heard);
     expect(heard).not.toHaveBeenCalled();
   });

@@ -2,7 +2,7 @@ use crate::common;
 
 use common::{BAR, C4, E4, G4, QUARTER, four_four_bars_long, quarter_note};
 use midly::{Format, MetaMessage, MidiMessage, Smf, Timing, TrackEvent, TrackEventKind};
-use saw_core::{Clip, ClipPlacement, Lyric, Note, PADS, Project, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, midi_file};
+use saw_core::{Clip, ClipPlacement, Lyric, Note, PADS, Project, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, midi_file, track_midi_file};
 
 const PROJECT_NAME: &str = "Night Drive";
 const BARS: u32 = 8;
@@ -545,4 +545,87 @@ fn a_lyric_in_any_script_is_written_as_its_utf8_bytes() {
         })
         .collect();
     assert_eq!(lyric_bytes, ["きら".as_bytes()]);
+}
+
+fn one_track(project: &Project, track: TrackId) -> Vec<u8> {
+    track_midi_file(project, track).expect("a track of notes makes a file")
+}
+
+fn first_at_the_start<'a, T>(track: &'a [TrackEvent<'a>], pick: impl Fn(MetaMessage<'a>) -> Option<T>) -> Option<T> {
+    metas(track).into_iter().filter(|(tick, _)| *tick == 0).find_map(|(_, meta)| pick(meta))
+}
+
+#[test]
+fn a_track_alone_is_one_midi_track_named_after_it_with_only_its_notes() {
+    let mut p = four_four_bars_long(BARS);
+    let bass = p.add_track_playing("Bass", Sound::Bass);
+    let voice = p.add_track("Vocal Guide");
+    place(&mut p, bass, BAR, vec![Note::new(C4, 0, HALF, 90)], 0);
+    place(&mut p, voice, BAR, vec![Note::new(E4, QUARTER, QUARTER, 70), Note::new(G4, HALF, QUARTER, 80)], BAR);
+
+    let bytes = one_track(&p, voice);
+    let smf = read(&bytes);
+
+    assert_eq!(smf.header.format, Format::SingleTrack);
+    assert_eq!(smf.header.timing, Timing::Metrical(960.into()));
+    assert_eq!(smf.tracks.len(), 1);
+    assert_eq!(name_of(&smf.tracks[0]), "Vocal Guide");
+    assert_eq!(notes_in(&smf.tracks[0]), [played(E4, BAR + QUARTER, QUARTER, 70), played(G4, BAR + HALF, QUARTER, 80)]);
+    assert_eq!(metas(&smf.tracks[0]).last(), Some(&(PROJECT_END, MetaMessage::EndOfTrack)));
+}
+
+#[test]
+fn a_track_alone_carries_the_songs_tempo_and_time_signature_from_the_start() {
+    let mut p = project_at(97.5, 6, 8);
+    let voice = p.add_track("Voice");
+
+    let bytes = one_track(&p, voice);
+    let smf = read(&bytes);
+
+    let tempo = first_at_the_start(&smf.tracks[0], |meta| match meta {
+        MetaMessage::Tempo(micros) => Some(micros.as_int()),
+        _ => None,
+    });
+    let signature = first_at_the_start(&smf.tracks[0], |meta| match meta {
+        MetaMessage::TimeSignature(numerator, power_of_two, clocks, thirty_seconds) => Some((numerator, power_of_two, clocks, thirty_seconds)),
+        _ => None,
+    });
+    assert_eq!(tempo, Some(615_385));
+    assert_eq!(signature, Some((6, 3, 12, 8)));
+}
+
+#[test]
+fn a_track_alone_with_words_has_each_word_just_before_its_note_and_without_words_has_none() {
+    let mut p = four_four_bars_long(BARS);
+    let voice = p.add_track("Voice");
+    let keys = p.add_track("Keys");
+    place(&mut p, voice, BAR, vec![sung_note(C4, 0, QUARTER, "noth-"), sung_note(E4, QUARTER, QUARTER, "ing"), sung_note(G4, HALF, QUARTER, "corazón")], 0);
+    place(&mut p, keys, BAR, vec![quarter_note(C4, 0), quarter_note(E4, QUARTER)], 0);
+
+    let sung_voice = one_track(&p, voice);
+    let plain_keys = one_track(&p, keys);
+
+    assert_eq!(sung_in(&read(&sung_voice).tracks[0]), [sung(0, "noth-", C4), sung(QUARTER, "ing", E4), sung(HALF, "corazón", G4)]);
+    assert_eq!(sung_in(&read(&plain_keys).tracks[0]), []);
+}
+
+#[test]
+fn a_kit_alone_plays_on_channel_10_and_any_other_track_alone_on_channel_1() {
+    let mut p = four_four_bars_long(BARS);
+    let keys = p.add_track("Keys");
+    let kit = p.add_track_playing("Drums", Sound::DrumKit);
+    place(&mut p, keys, BAR, vec![quarter_note(C4, 0)], 0);
+    place(&mut p, kit, BAR, vec![quarter_note(PADS[0].pitch(), 0)], 0);
+
+    assert_eq!(channels_in(&read(&one_track(&p, kit)).tracks[0]), [10]);
+    assert_eq!(channels_in(&read(&one_track(&p, keys)).tracks[0]), [1]);
+}
+
+#[test]
+fn an_audio_track_or_a_track_not_in_the_song_makes_no_file() {
+    let mut p = four_four_bars_long(BARS);
+    let audio = p.add_track_of_kind("Vocals", TrackKind::Audio);
+
+    assert_eq!(track_midi_file(&p, audio), None);
+    assert_eq!(track_midi_file(&p, TrackId(999)), None);
 }

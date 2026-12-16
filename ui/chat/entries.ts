@@ -1,4 +1,4 @@
-import type { KindCount, OutsideWork, PastProposal, PastSettingsChange, PickRow, ProposalView, SavedChatEntry, SetAsideView, TrackId, TrackRow, WhySetAside } from "../bridge";
+import type { KindCount, OutsideWork, PastProposal, PastSettingsChange, PickRow, ProposalView, SavedChatEntry, SetAsideView, TrackExported, TrackId, TrackRow, WhySetAside } from "../bridge";
 import { asLeftWhenTheReplyEnded, type Checklist } from "../model/checklist";
 import type { Picture } from "../model/provider";
 import { answersSaved, type QuestionCard } from "../model/questions";
@@ -38,6 +38,7 @@ export interface Cards {
   lookedAt?: Picture[];
   remembered?: number[];
   checklist?: Checklist;
+  exported?: TrackExported[];
 }
 
 export interface Entry extends Cards {
@@ -59,11 +60,12 @@ export interface UnclaimedCards {
   lookedAt: Picture[];
   remembered: number[];
   checklist: Checklist | null;
+  exported: TrackExported[];
 }
 
 export type HeldCards = Omit<UnclaimedCards, "questions">;
 
-export const NOTHING_HELD: HeldCards = { written: null, applied: [], lyrics: [], lookedAt: [], remembered: [], checklist: null };
+export const NOTHING_HELD: HeldCards = { written: null, applied: [], lyrics: [], lookedAt: [], remembered: [], checklist: null, exported: [] };
 
 export const NOTHING_UNCLAIMED: UnclaimedCards = { ...NOTHING_HELD, questions: [] };
 
@@ -73,7 +75,7 @@ export function claimCards(
   carded: ReadonlySet<number>,
 ): { cards: Cards; left: UnclaimedCards } {
   if (from === "user") return { cards: {}, left: unclaimed };
-  const { written, applied, lyrics, questions, lookedAt, remembered, checklist } = unclaimed;
+  const { written, applied, lyrics, questions, lookedAt, remembered, checklist, exported } = unclaimed;
   return {
     cards: {
       proposal: notYetCarded(written, carded),
@@ -83,6 +85,7 @@ export function claimCards(
       lookedAt: unlessEmpty(lookedAt),
       remembered: unlessEmpty(remembered),
       checklist: leftWhenTheReplyEnded(checklist),
+      exported: unlessEmpty(exported),
     },
     left: NOTHING_UNCLAIMED,
   };

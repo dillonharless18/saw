@@ -31,6 +31,7 @@ mod dictation;
 mod editions;
 mod editor_route;
 mod exporting;
+mod track_export;
 mod files;
 mod fixing_the_take;
 mod humming;
@@ -800,6 +801,8 @@ pub fn run() {
             files::save_project,
             exporting::export_to_logic,
             exporting::show_in_finder,
+            track_export::export_track,
+            track_export::export_track_named,
             files::open_saved_project,
             importing::pick_audio,
             importing::import_audio,

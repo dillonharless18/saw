@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { AudioPicked, NoteRef, Selected } from "../bridge";
 import { CLAUDE_WAITS, createFakeBridge, emptyProject, settingsAsked, SOUNDS, track } from "../testing/fakeBridge";
 import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
-import { changeClipTool, changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, pickVariationTool, pluginControlsTool, readRegionTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
+import { changeClipTool, changeTrackTool, claudeTools, copyBarsTool, exportTrackTool, NO_PROPOSALS, mixTrackTool, pickVariationTool, pluginControlsTool, readRegionTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
 import { TRANSFORM_OPERATION_TABLE } from "../testing/fakeToolChecks";
 import { SYSTEM_PROMPT } from "../chat/systemPrompt";
 import { isChatToolName } from "../chat/toolActivity";
@@ -1739,6 +1739,8 @@ describe("every tool the model is offered", () => {
     askTheUser: async () => "",
     onChecklist: () => {},
     lookAtWindow: async () => ({ mediaType: "image/png", data: "V0lORE9X" }),
+    exportTrack: async () => null,
+    onExported: () => {},
   });
 
   it("ends with the tool for proposals set aside", () => {
@@ -2973,5 +2975,21 @@ describe("Claude's changes while the user records", () => {
       changeTrackTool(bridge, () => {}, SOUNDS).run({ operation: "set_pan", track: "Hats", name: null, sound: "none", amount: -30 }),
     ).resolves.toBe('Done: Panned "Hats" C → L30.');
     await expect(setProjectTool(bridge, () => {}).run({ ...LEFT_AS_THEY_ARE, master_volume: 70 })).resolves.toBe("Done: Master volume 100% → 70%.");
+  });
+});
+
+describe("the export_track tool's how-to", () => {
+  const { description } = exportTrackTool(async () => null, () => {}).spec;
+
+  it("gives each singer's steps, the Spanish check and the Insert Lyrics fallback", () => {
+    expect(description).toMatch(/For Synthesizer V: in Synthesizer V's window, on a track of its own, choose File → Import → Import Project…, then New Project/);
+    expect(description).toMatch(/Spanish for Spanish words/);
+    expect(description).toMatch(/as one line of text, one syllable per note, ready to paste with Insert Lyrics…/);
+    expect(description).toMatch(/For Vocaloid: [^]*unlock the phonetic symbols[^]*Job → Convert Phonemes to Match Language/);
+  });
+
+  it("says what inside a singer's window is out of Claude's sight, and that it changes nothing", () => {
+    expect(description).toMatch(/Everything inside a singer's window is out of your sight: the words, phonemes, language and tempo as set or edited there/);
+    expect(description).toMatch(/It changes nothing in the project\.$/);
   });
 });

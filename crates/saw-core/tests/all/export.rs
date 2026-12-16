@@ -1,6 +1,6 @@
 use crate::common::track_names;
-use saw_core::export::{ReverbStemToWrite, SilentTracks, StemToWrite, export_of, midi_file_name, mix_file_name, stem_file_name};
-use saw_core::{Automated, Command, CurveEdit, Project, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
+use saw_core::export::{ReverbStemToWrite, SilentTracks, StemToWrite, export_of, midi_file_name, mix_file_name, stem_file_name, track_export, track_named};
+use saw_core::{Automated, Command, CurveEdit, PluginRef, Project, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, track_midi_file};
 
 #[test]
 fn a_name_a_file_cannot_hold_is_made_safe_and_an_empty_one_is_untitled() {
@@ -217,4 +217,61 @@ fn with_silent_tracks_included_the_mix_hears_every_track_with_no_mute_or_solo_as
     assert!(mix.silent_tracks().is_empty());
     assert!(mix.tracks().iter().all(|track| !track.strip.muted && !track.strip.soloed));
     assert_eq!(mix.tracks().iter().map(|track| track.output).collect::<Vec<_>>(), project.tracks().iter().map(|track| track.output).collect::<Vec<_>>());
+}
+
+const SYNTHESIZER_V_ID: &str = "au:aumu:fake:test";
+
+fn singing_through(project: &mut Project, track: TrackId, plugin: &str) {
+    project.apply(Command::SetTrackInstrument { track, instrument: Some(PluginRef { id: plugin.to_string(), state: Vec::new() }) }).unwrap();
+}
+
+fn names_of_found_plugins(id: &str) -> String {
+    if id == SYNTHESIZER_V_ID { "Synthesizer V Studio 2".to_string() } else { id.to_string() }
+}
+
+#[test]
+fn a_track_exported_alone_is_named_after_the_track_and_follows_the_singer_its_plugin_is() {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let vocal = project.add_track("Vocal: Guide");
+    let keys = project.add_track_playing("Keys", Sound::Synth);
+    singing_through(&mut project, vocal, SYNTHESIZER_V_ID);
+
+    let sung = track_export(&project, vocal, names_of_found_plugins).unwrap();
+    let played = track_export(&project, keys, names_of_found_plugins).unwrap();
+
+    assert_eq!(sung.file_name, "Vocal- Guide.mid");
+    assert_eq!(sung.bytes, track_midi_file(&project, vocal).unwrap());
+    assert_eq!(sung.singer.map(|singer| singer.singer.as_str()), Some("Synthesizer V"));
+    assert_eq!(sung.panel_title(), "Export for Synthesizer V: “Vocal: Guide” as one MIDI file, with its notes, words, tempo and time signature.");
+    assert!(sung.exported_words("Take 2.mid").starts_with("Exported “Take 2.mid” for Synthesizer V. Next,"));
+    assert_eq!(played.singer, None);
+    assert_eq!(played.panel_title(), "Export Track as MIDI: “Keys” as one MIDI file, with its notes, words, tempo and time signature.");
+}
+
+#[test]
+fn a_track_playing_another_plugin_is_no_singer() {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let keys = project.add_track("Keys");
+    singing_through(&mut project, keys, "au:aumu:dls :appl");
+
+    assert_eq!(track_export(&project, keys, |_| "DLSMusicDevice".to_string()).unwrap().singer, None);
+}
+
+#[test]
+fn an_audio_track_or_one_gone_is_not_exported_and_says_why() {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let vox = project.add_track_of_kind("Vox", TrackKind::Audio);
+
+    assert_eq!(track_export(&project, vox, names_of_found_plugins), Err("“Vox” is an audio track, which holds no notes to export.".to_string()));
+    assert_eq!(track_export(&project, TrackId(999), names_of_found_plugins), Err("That track is no longer in the song.".to_string()));
+}
+
+#[test]
+fn a_track_is_found_by_its_exact_name_or_the_tracks_are_listed() {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let vocal = project.add_track("Vocal Guide");
+    project.add_track("Keys");
+
+    assert_eq!(track_named(&project, "Vocal Guide"), Ok(vocal));
+    assert_eq!(track_named(&project, "vocal"), Err(r#"There is no track named "vocal". The tracks are: "Vocal Guide", "Keys"."#.to_string()));
 }

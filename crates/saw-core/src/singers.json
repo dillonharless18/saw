@@ -1,0 +1,19 @@
+{
+  "plain": "Export Track as MIDI",
+  "singers": [
+    {
+      "singer": "Synthesizer V",
+      "exportWords": "Export for Synthesizer V",
+      "pluginNameHas": "synthesizer v",
+      "steps": "in Synthesizer V's window, on a track of its own, choose File → Import → Import Project…, then New Project so it takes the song's tempo, and pick the file. Pick a voice, check that the Voice Panel's language matches the words (Spanish for Spanish words), then play.",
+      "ifTheWordsGoWrong": "If the words arrive wrong or missing, select the notes in Synthesizer V and paste the track's words, one syllable per note, with Insert Lyrics…."
+    },
+    {
+      "singer": "Vocaloid",
+      "exportWords": "Export for Vocaloid",
+      "pluginNameHas": "vocaloid",
+      "steps": "in Vocaloid's window, choose File → Import, keep the lyrics encoding UTF-8, and pick the file. Set the part's language and an English voice, select all its notes, unlock the phonetic symbols (the lock beside PHONETIC SYMBOL in the NOTE inspector), then choose Job → Convert Phonemes to Match Language, or every note sings \"a\".",
+      "ifTheWordsGoWrong": "If a word still sounds wrong, check its note's phonetic symbol is unlocked, then convert again."
+    }
+  ]
+}

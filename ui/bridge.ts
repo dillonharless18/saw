@@ -24,6 +24,12 @@ export interface ExportFinished {
   inFinder: string | null;
 }
 
+export interface TrackExported {
+  words: string;
+  fileName: string;
+  inFinder: string;
+}
+
 export type FoundPlugin = { id: string; name: string; maker: string };
 
 export const EFFECT_KINDS = ["EQ", "Dynamics", "Delay", "Reverb", "Modulation", "Distortion", "Filter", "Pitch", "Other"] as const;
@@ -837,6 +843,8 @@ export interface Bridge {
   exportToLogic(includeSilent: boolean): Promise<string | null>;
   onExportProgress(callback: (progress: ExportProgress) => void): Unsubscribe;
   onExportFinished(callback: (finished: ExportFinished) => void): Unsubscribe;
+  exportTrack(trackId: TrackId): Promise<TrackExported | null>;
+  exportTrackNamed(name: string): Promise<TrackExported | null>;
   showInFinder(path: string): Promise<void>;
   onPluginStopped(callback: (stopped: PluginStopped) => void): Unsubscribe;
   restartPlugin(of: EffectStrip): Promise<void>;
@@ -1097,6 +1105,8 @@ export const tauriBridge: Bridge = {
   exportToLogic: (includeSilent) => invoke<string | null>("export_to_logic", { includeSilent }),
   onExportProgress: (callback) => subscribe<ExportProgress>("export-progress", callback),
   onExportFinished: (callback) => subscribe<ExportFinished>("export-finished", callback),
+  exportTrack: (trackId) => invoke<TrackExported | null>("export_track", { trackId }),
+  exportTrackNamed: (name) => invoke<TrackExported | null>("export_track_named", { name }),
   showInFinder: (path) => invoke<void>("show_in_finder", { path }),
   onPluginStopped: (callback) => subscribe<PluginStopped>("plugin-stopped", callback),
   restartPlugin: (of) => invoke<void>("restart_plugin", { of }),

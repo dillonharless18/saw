@@ -10,8 +10,11 @@ use crate::{Writing, write_and_flush_to_disk, write_into_folder};
 const EXPORTING: Writing = Writing { a_folder: "a folder", place_words: "the export folder", retry_words: "export again" };
 
 pub fn export_midi(folder: &Path, project: &Project, name: &str) -> Result<PathBuf, StorageError> {
-    let bytes = midi_file(project, name);
-    export_file(folder, &midi_file_name(name), |unfinished| write_and_flush_to_disk(unfinished, &bytes))
+    export_bytes(folder, &midi_file_name(name), &midi_file(project, name))
+}
+
+pub fn export_bytes(folder: &Path, file_name: &str, bytes: &[u8]) -> Result<PathBuf, StorageError> {
+    export_file(folder, file_name, |unfinished| write_and_flush_to_disk(unfinished, bytes))
 }
 
 pub fn export_file(folder: &Path, file_name: &str, put: impl FnOnce(&Path) -> io::Result<()>) -> Result<PathBuf, StorageError> {

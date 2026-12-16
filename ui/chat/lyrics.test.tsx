@@ -259,9 +259,10 @@ describe("what Claude is told about lyrics", () => {
     expect(SYSTEM_PROMPT).toMatch(/copy the lyric of every note you write back unchanged, or it is cleared/);
   });
 
-  it("knows the user's export carries the lyrics to Vocaloid, which the user, not Claude, runs", () => {
-    expect(SYSTEM_PROMPT).toContain("To hear the words sung, the user exports (File > Export to Logic…): its MIDI file carries each note's lyric at the note's start");
-    expect(SYSTEM_PROMPT).toContain("whether it shows them on the notes is still to be checked by hand, so do not promise it");
+  it("knows a track goes to a singer as one MIDI file with its lyrics, from the track's menu or export_track, and the singer's window is the user's", () => {
+    expect(SYSTEM_PROMPT).toContain("To hear the words sung, the track goes to a singer, a Synthesizer V or Vocaloid plugin, as one MIDI file carrying each note's lyric at the note's start");
+    expect(SYSTEM_PROMPT).toContain("Export for Synthesizer V… or Export for Vocaloid… (Export Track as MIDI… for any other track) in the track's menu, or you call export_track");
+    expect(SYSTEM_PROMPT).toContain("the steps left in the singer's own window, which the user, not you, works in");
   });
 
   it("offers propose_lyrics as a tool that changes nothing at once, with every field required", async () => {

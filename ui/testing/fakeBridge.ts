@@ -187,6 +187,37 @@ function liveSettingOn(project: ProjectView, setting: LiveSetting): Partial<Proj
       return onTrack(setting.trackId, { reverbSend: setting.send });
     case "soundSettings":
       return onTrack(setting.trackId, soundSettingsSet(project, setting.trackId, setting.settings));
+    case "send":
+      return { tracks: withSendsOf(project.tracks, setting.of, (shown) => ({ sends: shown.sends.map((send) => (send.busId === setting.busId ? { ...send, amount: setting.amount } : send)) })) };
+  }
+}
+
+function withSendsOf(tracks: TrackView[], of: EffectStrip, change: (shown: TrackView) => Partial<TrackView>): TrackView[] {
+  return tracks.map((shown) => (of.strip === "track" && shown.id === of.track ? { ...shown, ...change(shown) } : shown));
+}
+
+function withSendsChanged(project: ProjectView, command: EditCommand): ProjectView {
+  switch (command.type) {
+    case "setSend":
+      return { ...project, ...liveSettingOn(project, { type: "send", of: command.of, busId: command.busId, amount: command.amount }) };
+    case "addSend":
+      return {
+        ...project,
+        tracks: withSendsOf(project.tracks, command.of, (shown) => ({
+          sends: [...shown.sends.slice(0, command.place), { busId: command.busId, amount: NOTHING_SENT, curve: [] }, ...shown.sends.slice(command.place)],
+          busesItMaySendTo: shown.busesItMaySendTo.filter((bus) => bus !== command.busId),
+        })),
+      };
+    case "removeSend":
+      return {
+        ...project,
+        tracks: withSendsOf(project.tracks, command.of, (shown) => ({
+          sends: shown.sends.filter((send) => send.busId !== command.busId),
+          busesItMaySendTo: [...shown.busesItMaySendTo, command.busId],
+        })),
+      };
+    default:
+      return project;
   }
 }
 
@@ -222,6 +253,7 @@ export function track(id: number, name: string, settings: Partial<TrackView> = {
     reverbSend: NOTHING_SENT,
     reverbSendCurve: [],
     sends: [],
+    busesItMaySendTo: [],
     muted: false,
     soloed: false,
     volume: REST_VOLUME,
@@ -964,6 +996,9 @@ const ALWAYS_LEAVES_THE_NOTES_ALONE: Record<EditCommand["type"], boolean> = {
   createClip: false,
   fillGaps: false,
   editCurve: true,
+  addSend: true,
+  removeSend: true,
+  setSend: true,
 };
 
 const CLIP_EDITS_THAT_LEAVE_AUDIO_CLIPS_NOTES_ALONE: ReadonlySet<EditCommand["type"]> = new Set(["moveClip", "deleteClip", "duplicateClip", "splitClip", "resizeClip", "loopClip"]);
@@ -1076,7 +1111,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     toggleCalls: 0,
     commands: [] as EditCommand[],
     respond: (command: EditCommand): EditResult => {
-      afterMixing = withTrackColourSet(withTrackMoved(withSoundSettingsSet(afterMixing, command), command), command);
+      afterMixing = withSendsChanged(withTrackColourSet(withTrackMoved(withSoundSettingsSet(afterMixing, command), command), command), command);
       return { project: afterMixing, notes: [] };
     },
     projectCalls: 0,

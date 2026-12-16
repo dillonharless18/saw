@@ -56,3 +56,17 @@ fn each_track_lists_its_sends_in_order_with_their_amounts_and_curves() {
         json!([{"busId": delay.0, "amount": 30, "curve": []}, {"busId": verb.0, "amount": 15, "curve": [{"tick": 960, "value": 60.0}]}])
     );
 }
+
+#[test]
+fn each_track_names_the_buses_it_may_still_send_to() {
+    let project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
+    let synth = project.tracks()[0].id;
+    let mut session = Session::new(project);
+    session.edit(vec![Command::AddBus { name: "Verb".into() }, Command::AddBus { name: "Delay".into() }]).unwrap();
+    let (verb, delay) = (session.project().buses()[0].id, session.project().buses()[1].id);
+    session.edit(vec![Command::AddSend { strip: StripKey::Track(synth), place: 0, bus: verb, amount: 30 }]).unwrap();
+
+    let view = page_json(ProjectView::of(&session));
+
+    assert_eq!(track_view(&view, "Synth")["busesItMaySendTo"], json!([delay.0]));
+}

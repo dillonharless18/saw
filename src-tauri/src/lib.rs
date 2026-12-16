@@ -427,6 +427,8 @@ enum LiveSettingDto {
     TrackSend { track_id: u32, send: u8 },
     #[serde(rename_all = "camelCase")]
     SoundSettings { track_id: u32, settings: Option<sound_settings_page::SoundSettingsDto> },
+    #[serde(rename_all = "camelCase")]
+    Send { of: view::StripDto, bus_id: u32, amount: u8 },
 }
 
 impl From<LiveSettingDto> for LiveSetting {
@@ -440,6 +442,7 @@ impl From<LiveSettingDto> for LiveSetting {
                 track: TrackId(track_id),
                 settings: settings.map(Into::into),
             },
+            LiveSettingDto::Send { of, bus_id, amount } => LiveSetting::Send { strip: of.into(), bus: saw_core::BusId(bus_id), amount },
         }
     }
 }
@@ -1041,6 +1044,69 @@ mod tests {
         assert_eq!(session.project().tracks()[0].strip.reverb_send.percent(), 0);
     }
 
+    fn session_with_a_bus() -> (Session, u32, u32) {
+        let mut session = demo_session();
+        session.edit(vec![Command::AddBus { name: "Verb".into() }]).unwrap();
+        let (track, bus) = (session.project().tracks()[0].id.0, session.project().buses()[0].id.0);
+        (session, track, bus)
+    }
+
+    #[test]
+    fn the_pages_words_for_a_send_to_a_bus_are_the_ones_read_here() {
+        let strip = StripKey::Track(TrackId(2));
+        let track = r#"{"strip":"track","track":2}"#;
+
+        assert_eq!(edit(&format!(r#"{{"type":"addSend","of":{track},"place":1,"busId":7}}"#)), Ok(Command::AddSend { strip, place: 1, bus: BusId(7), amount: 0 }));
+        assert_eq!(edit(&format!(r#"{{"type":"removeSend","of":{track},"busId":7}}"#)), Ok(Command::RemoveSend { strip, bus: BusId(7) }));
+        assert_eq!(edit(&format!(r#"{{"type":"setSend","of":{track},"busId":7,"amount":35}}"#)), Ok(Command::SetSend { strip, bus: BusId(7), amount: 35 }));
+        assert_eq!(
+            LiveSetting::from(live(&format!(r#"{{"type":"send","of":{track},"busId":7,"amount":35}}"#))),
+            LiveSetting::Send { strip, bus: BusId(7), amount: 35 }
+        );
+    }
+
+    #[test]
+    fn a_send_added_by_hand_starts_at_nothing_and_is_one_undo_step() {
+        let (mut session, track, bus) = session_with_a_bus();
+
+        session.edit(vec![edit(&format!(r#"{{"type":"addSend","of":{{"strip":"track","track":{track}}},"place":0,"busId":{bus}}}"#)).unwrap()]).unwrap();
+
+        let view = page_json(ProjectView::of(&session));
+        assert_eq!(view["tracks"][0]["sends"], serde_json::json!([{"busId": bus, "amount": 0, "curve": []}]));
+        assert_eq!(view["doneSteps"].as_array().map(Vec::len), Some(2));
+        session.undo().unwrap();
+        assert!(session.project().tracks()[0].strip.sends.is_empty());
+    }
+
+    #[test]
+    fn a_sends_live_change_and_the_drags_end_reach_the_core_as_one_step() {
+        let (mut session, track, bus) = session_with_a_bus();
+        let of = format!(r#"{{"strip":"track","track":{track}}}"#);
+        session.edit(vec![edit(&format!(r#"{{"type":"addSend","of":{of},"place":0,"busId":{bus}}}"#)).unwrap()]).unwrap();
+
+        let mid_drag = page_json(dragged(&mut session, live(&format!(r#"{{"type":"send","of":{of},"busId":{bus},"amount":40}}"#))).unwrap());
+        assert_eq!(mid_drag["tracks"][0]["sends"][0]["amount"], 40, "heard at once");
+        assert_eq!(mid_drag["doneSteps"].as_array().map(Vec::len), Some(2), "not yet a step");
+
+        let ended = page_json(drag_ended(&mut session));
+        assert_eq!(ended["doneSteps"].as_array().map(Vec::len), Some(3), "the drag is one step");
+        session.undo().unwrap();
+        assert_eq!(session.project().tracks()[0].strip.sends[0].amount.percent(), 0);
+    }
+
+    #[test]
+    fn a_send_taken_off_by_hand_is_one_undo_step() {
+        let (mut session, track, bus) = session_with_a_bus();
+        let of = format!(r#"{{"strip":"track","track":{track}}}"#);
+        session.edit(vec![edit(&format!(r#"{{"type":"addSend","of":{of},"place":0,"busId":{bus}}}"#)).unwrap()]).unwrap();
+
+        session.edit(vec![edit(&format!(r#"{{"type":"removeSend","of":{of},"busId":{bus}}}"#)).unwrap()]).unwrap();
+
+        assert!(session.project().tracks()[0].strip.sends.is_empty());
+        session.undo().unwrap();
+        assert_eq!(session.project().tracks()[0].strip.sends.len(), 1);
+    }
+
     #[test]
     fn the_pages_words_for_each_edit_are_the_ones_read_here() {
         assert_eq!(
@@ -1406,7 +1472,7 @@ mod tests {
         assert_eq!(
             keys_of(&project["tracks"][0]),
             [
-                "clips", "colour", "effects", "effectsOn", "folded", "glideMs", "id", "muted", "name", "outputBus", "pan", "panCurve", "plugin", "pluginSound", "reverbSend", "reverbSendCurve", "sends", "shownOnOthers", "showsOthers",
+                "busesItMaySendTo", "clips", "colour", "effects", "effectsOn", "folded", "glideMs", "id", "muted", "name", "outputBus", "pan", "panCurve", "plugin", "pluginSound", "reverbSend", "reverbSendCurve", "sends", "shownOnOthers", "showsOthers",
                 "soloed", "sound", "soundSettings", "volume", "volumeCurve",
             ]
         );

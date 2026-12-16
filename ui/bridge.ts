@@ -222,6 +222,7 @@ export interface TrackView {
   reverbSend: number;
   reverbSendCurve: CurvePoint[];
   sends: SendView[];
+  busesItMaySendTo: BusId[];
   muted: boolean;
   soloed: boolean;
   volume: FaderLevel;
@@ -315,6 +316,7 @@ export type LiveSetting =
   | { type: "reverb"; part: ReverbPart; percent: number }
   | { type: "trackPan"; trackId: TrackId; pan: number }
   | { type: "trackSend"; trackId: TrackId; send: number }
+  | { type: "send"; of: EffectStrip; busId: BusId; amount: number }
   | { type: "soundSettings"; trackId: TrackId; settings: SoundSettings | null };
 
 export type TrackChange =
@@ -736,7 +738,10 @@ export type EditCommand =
   | { type: "loopClip"; clipId: ClipId; endTick: Tick }
   | { type: "createClip"; trackId: TrackId; startTick: Tick; endTick: Tick; name: string }
   | { type: "fillGaps"; trackId: TrackId; startTick: Tick; endTick: Tick }
-  | { type: "editCurve"; of: Automated; edit: CurveEdit };
+  | { type: "editCurve"; of: Automated; edit: CurveEdit }
+  | { type: "addSend"; of: EffectStrip; place: number; busId: BusId }
+  | { type: "removeSend"; of: EffectStrip; busId: BusId }
+  | { type: "setSend"; of: EffectStrip; busId: BusId; amount: number };
 
 export type TrackSettingAutomated = "volume" | "pan" | "reverbSend";
 

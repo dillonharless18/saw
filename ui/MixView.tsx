@@ -1,12 +1,14 @@
 import { useState } from "react";
 
 import { followed } from "./automation";
-import type { LevelView, MasterSideView, PluginsView, Tick, TrackSetting, TrackView } from "./bridge";
+import type { BusView, LevelView, MasterSideView, PluginsView, Tick, TrackSetting, TrackView } from "./bridge";
 import { EffectSlots } from "./EffectSlots";
 import { LevelMeter, MasterMeter } from "./LevelMeter";
 import { MASTER_AT_REST, masterTitle, type MasterRowProps, type MasterShownProps } from "./MasterRow";
 import { ReverbSliders, type ReverbRowProps } from "./ReverbRow";
 import { StripLayout } from "./StripLayout";
+import { StripSends } from "./StripSends";
+import type { SendActions } from "./sendActions";
 import { MENU_KEYS, TrackColourMenu, useMenuOpener } from "./TrackMenu";
 import { trackColourStyle, type TrackColour } from "./trackColours";
 import { alongTheMasterTitle, chainActionsOf, ontoAnotherTrackTitle, type EffectActions, type MoveEffect, type StripEffects } from "./TrackEffects";
@@ -25,6 +27,8 @@ export interface MixViewProps {
   plugins: PluginsView;
   effectActions: EffectActions;
   sliders: TrackSliders;
+  buses: readonly BusView[];
+  sendActions: SendActions;
   master: MasterRowProps;
   masterEffects: StripEffects;
   onMoveEffect: MoveEffect;
@@ -130,7 +134,7 @@ function MasterStrip({ volume, setBy, heard, onVolume, onDragStart, onDragEnd, p
   );
 }
 
-function ChannelStrip({ track, heard, restVolume, playheadTick, plugins, effectActions, sliders, onTrackSetting, onColour, onWrite, carrying }: StripProps) {
+function ChannelStrip({ track, heard, restVolume, playheadTick, plugins, effectActions, sliders, buses, sendActions, onTrackSetting, onColour, onWrite, carrying }: StripProps) {
   const { over, ...dropTarget } = useDropTarget(carrying, "track", () => carrying.onDropOnTrack(track));
   const menu = useMenuOpener(false, ".mix-strip-name");
   return (
@@ -146,7 +150,12 @@ function ChannelStrip({ track, heard, restVolume, playheadTick, plugins, effectA
       <StripLayout
         heading="Effects"
         effects={<EffectSlots chain={trackChainOf(track, plugins)} plugins={plugins} actions={chainActionsOf(trackStrip(track), effectActions)} dragTitle={ontoAnotherTrackTitle} onCarry={(place) => carrying.onCarry({ from: { strip: "track", track }, place })} />}
-        sends={<ReverbSendSlider track={track} playheadTick={playheadTick} sliders={sliders} />}
+        sends={
+          <>
+            <ReverbSendSlider track={track} playheadTick={playheadTick} sliders={sliders} />
+            <StripSends name={track.name} of={trackStrip(track)} sends={track.sends} mayAddTo={track.busesItMaySendTo} buses={buses} playheadTick={playheadTick} actions={sendActions} />
+          </>
+        }
         pan={<PanControl track={track} playheadTick={playheadTick} sliders={sliders} />}
         fader={<TrackFader track={track} heard={heard} restVolume={restVolume} playheadTick={playheadTick} onTrackSetting={onTrackSetting} />}
         switches={<MuteAndSolo track={track} onTrackSetting={onTrackSetting} />}

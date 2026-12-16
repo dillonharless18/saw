@@ -3040,7 +3040,60 @@ button.chat-picture {
   flex: none;
   flex-direction: column;
   gap: 3px;
-  height: 38px;
+  height: 128px;
+  overflow-y: auto;
+}
+
+.mix-send {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-self: stretch;
+}
+
+.mix-strip-sends .mix-send .labelled-slider {
+  flex: 1;
+  min-width: 0;
+}
+
+.mix-strip-sends .slider-label {
+  flex: none;
+  width: 34px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mix-send .mix-send-remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 3ch;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--text-muted);
+  background: var(--surface);
+  opacity: 0;
+}
+
+.mix-send:hover .mix-send-remove,
+.mix-send-remove:focus-visible {
+  opacity: 1;
+}
+
+.mix-send-menu {
+  flex: none;
+  width: 100%;
+  height: var(--strip-slot-height);
+  min-height: 0;
+  padding-block: 0;
+  font-size: 12px;
+  text-align: center;
+  text-align-last: center;
 }
 
 .mix-strip-out {

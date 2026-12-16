@@ -322,6 +322,7 @@ pub(crate) struct TrackView {
     pub(crate) clips: Vec<ClipView>,
     pub(crate) output_bus: Option<u32>,
     pub(crate) sends: Vec<SendView>,
+    pub(crate) buses_it_may_send_to: Vec<u32>,
 }
 
 #[derive(Serialize)]
@@ -436,6 +437,7 @@ impl TrackView {
             effects_on: track.strip.effects_on.clone(),
             output_bus: track.output.bus().map(|bus| bus.0),
             sends: SendView::all_of(&track.strip),
+            buses_it_may_send_to: project.buses_it_may_send_to(StripKey::Track(track.id)).into_iter().map(|bus| bus.0).collect(),
             clips: project.clips_on(track).into_iter().map(|on| ClipView::of(project, on, missing)).collect(),
         }
     }
@@ -702,6 +704,8 @@ impl From<NoteRef> for NoteRefDto {
     }
 }
 
+const NOTHING_SENT_TO_A_NEW_SEND: u8 = 0;
+
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 #[serde(tag = "strip", rename_all = "camelCase")]
 pub(crate) enum StripDto {
@@ -889,6 +893,20 @@ pub(crate) enum CommandDto {
     EditCurve {
         of: AutomatedDto,
         edit: CurveEditDto,
+    },
+    AddSend {
+        of: StripDto,
+        place: usize,
+        bus_id: u32,
+    },
+    RemoveSend {
+        of: StripDto,
+        bus_id: u32,
+    },
+    SetSend {
+        of: StripDto,
+        bus_id: u32,
+        amount: u8,
     },
 }
 
@@ -1119,6 +1137,9 @@ impl TryFrom<CommandDto> for Command {
                 end_tick,
             },
             CommandDto::EditCurve { of, edit } => Command::EditCurve { of: of.into(), edit: edit.into() },
+            CommandDto::AddSend { of, place, bus_id } => Command::AddSend { strip: of.into(), place, bus: saw_core::BusId(bus_id), amount: NOTHING_SENT_TO_A_NEW_SEND },
+            CommandDto::RemoveSend { of, bus_id } => Command::RemoveSend { strip: of.into(), bus: saw_core::BusId(bus_id) },
+            CommandDto::SetSend { of, bus_id, amount } => Command::SetSend { strip: of.into(), bus: saw_core::BusId(bus_id), amount },
             CommandDto::SetKey { key: None } => Command::SetKey { key: None },
             CommandDto::SetKey {
                 key: Some(KeyDto { root, scale }),

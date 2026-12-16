@@ -1,4 +1,4 @@
-import type { AiAppsView, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, ProjectView, ProposalPart, ProposedNote, SavedChatEntry, SetAsideView, TakeHitView, TakeView, TaughtSoundView, TrackView } from "../bridge";
+import type { AiAppsView, BusView, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, ProjectView, ProposalPart, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, TrackView } from "../bridge";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
 import { clipOverBars, emptyProject, type FakeHit, NO_AI_APPS, track } from "../testing/fakeBridge";
@@ -320,6 +320,33 @@ const PLAYING_PLUGINS: TrackView[] = SONG_TRACKS.map((shown) =>
 const KEYS_THROUGH_EFFECTS: TrackView[] = SONG_TRACKS.map((shown) => (shown.id === KEYS ? { ...shown, effects: [LOWPASS.id, DELAY.id, NOT_INSTALLED], effectsOn: [true, false, true] } : shown));
 const MIXED_THROUGH_EFFECTS: TrackView[] = MIXED_TRACKS.map((mixed) => (mixed.id === KEYS ? { ...mixed, effects: [LOWPASS.id, DELAY.id, NOT_INSTALLED], effectsOn: [true, false, true] } : mixed));
 
+const ECHO_BUS = 1;
+const ROOM_BUS = 2;
+const PLATE_BUS = 3;
+const SEND_BUSES: BusView[] = [
+  { id: ECHO_BUS, name: "Echo" },
+  { id: ROOM_BUS, name: "Room" },
+  { id: PLATE_BUS, name: "Plate" },
+];
+const ALL_SEND_BUSES = SEND_BUSES.map((bus) => bus.id);
+
+const SENDING_TRACKS: TrackView[] = MIXED_THROUGH_EFFECTS.map((mixed) => {
+  const sends: Record<number, SendView[]> = {
+    [KEYS]: [
+      { busId: ECHO_BUS, amount: 35, curve: [] },
+      { busId: ROOM_BUS, amount: 20, curve: [] },
+    ],
+    [HOOK_TRACK]: [
+      { busId: ECHO_BUS, amount: 15, curve: [] },
+      { busId: ROOM_BUS, amount: 40, curve: [] },
+      { busId: PLATE_BUS, amount: 60, curve: [] },
+    ],
+    [PAD_TRACK]: [{ busId: PLATE_BUS, amount: 50, curve: [] }],
+  };
+  const its = sends[mixed.id] ?? [];
+  return { ...mixed, sends: its, busesItMaySendTo: ALL_SEND_BUSES.filter((bus) => !its.some((send) => send.busId === bus)) };
+});
+
 const HOOK_BREATHIER: TrackView[] = SONG_TRACKS.map((shown) =>
   shown.id === HOOK_TRACK && shown.soundSettings !== null
     ? { ...shown, soundSettings: { ...shown.soundSettings, breath: 0.15, vibratoDepth: 0.008, releaseS: 0.3 } }
@@ -444,6 +471,11 @@ const SCENES: Record<string, () => Scene> = {
     sceneOf("sound-settings", song(HOOK_TRACK, { tracks: HOOK_BREATHIER }), { opening: { type: "soundSettings", track: "Vox Hook" } }),
   "mix-view": () =>
     sceneOf("mix-view", song(BASS, { tracks: MIXED_THROUGH_EFFECTS, masterVolume: 85, reverbSize: 70, reverbMix: 35, arrangement: "mix" }), {
+      plugins: EFFECTS_FOUND,
+      opening: { type: "levels", levels: PLAYING_LEVELS, master: PLAYING_MASTER },
+    }),
+  "mix-sends": () =>
+    sceneOf("mix-sends", song(BASS, { tracks: SENDING_TRACKS, buses: SEND_BUSES, masterVolume: 85, reverbSize: 70, reverbMix: 35, arrangement: "mix" }), {
       plugins: EFFECTS_FOUND,
       opening: { type: "levels", levels: PLAYING_LEVELS, master: PLAYING_MASTER },
     }),

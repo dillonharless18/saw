@@ -58,6 +58,7 @@ import { SettingsWindow } from "./settings/SettingsWindow";
 import { NOTHING_SPENT, spentAfter, type CallUsage, type Spent } from "./model/usage";
 import { SoundSettingsWindow } from "./SoundSettingsWindow";
 import { trackSliders } from "./trackSliders";
+import { sendActions } from "./sendActions";
 import { firstNotShowing, neighbourAfter, showTrack, trackOf, trackToShowAfter, type TrackToShow } from "./tracks";
 import { useLiveNotesOn } from "./useLiveNotes";
 import { useSoundWindow } from "./useSoundWindow";
@@ -1007,6 +1008,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
   const master = useMemo(() => masterSlider(masterNow.value, masterNow.byCurve, slider), [masterNow.value, masterNow.byCurve, slider]);
   const reverb = useMemo(() => reverbSliders(reverbSize, reverbMix, slider), [reverbSize, reverbMix, slider]);
   const sliders = useMemo(() => trackSliders(slider), [slider]);
+  const sends = useMemo(() => sendActions(slider, editOrSay), [slider, editOrSay]);
 
   const pickRecordInput = useCallback((input: RecordInput) => showSetting(bridge.setRecordInput(input)), [bridge, showSetting]);
 
@@ -1706,6 +1708,8 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
                 plugins={plugins}
                 effectActions={effectActions}
                 sliders={sliders}
+                buses={whole.buses}
+                sendActions={sends}
                 master={master}
                 masterEffects={masterEffects}
                 onMoveEffect={moveEffect}

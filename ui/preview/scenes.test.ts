@@ -22,6 +22,7 @@ describe("the preview's scenes", () => {
       "connect-an-app",
       "sound-settings",
       "mix-view",
+      "mix-sends",
       "master-effects",
       "master-effects-write",
       "meters",

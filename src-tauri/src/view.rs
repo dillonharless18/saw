@@ -1042,19 +1042,19 @@ impl TryFrom<CommandDto> for Command {
                 track: TrackId(track_id),
                 instrument: plugin_id.map(|id| saw_core::PluginRef { id, state: Vec::new() }),
             },
-            CommandDto::AddTrackEffect { track_id, plugin_id } => Command::AddTrackEffect {
-                track: TrackId(track_id),
+            CommandDto::AddTrackEffect { track_id, plugin_id } => Command::AddEffect {
+                strip: StripKey::Track(TrackId(track_id)),
                 effect: saw_core::PluginRef { id: plugin_id, state: Vec::new() },
             },
-            CommandDto::RemoveTrackEffect { track_id, place } => Command::RemoveTrackEffect { track: TrackId(track_id), place },
+            CommandDto::RemoveTrackEffect { track_id, place } => Command::RemoveEffect { strip: StripKey::Track(TrackId(track_id)), place },
             CommandDto::MoveTrackEffect { track_id, place, to_track_id, to_place } => {
-                Command::MoveTrackEffect { track: TrackId(track_id), place, to_track: TrackId(to_track_id), to_place }
+                Command::MoveEffect { strip: StripKey::Track(TrackId(track_id)), place, to_strip: StripKey::Track(TrackId(to_track_id)), to_place }
             }
-            CommandDto::SwitchTrackEffect { track_id, place, on } => Command::SwitchTrackEffect { track: TrackId(track_id), place, on },
-            CommandDto::AddMasterEffect { plugin_id } => Command::AddMasterEffect { effect: saw_core::PluginRef { id: plugin_id, state: Vec::new() } },
-            CommandDto::RemoveMasterEffect { place } => Command::RemoveMasterEffect { place },
-            CommandDto::MoveMasterEffect { place, to_place } => Command::MoveMasterEffect { place, to_place },
-            CommandDto::SwitchMasterEffect { place, on } => Command::SwitchMasterEffect { place, on },
+            CommandDto::SwitchTrackEffect { track_id, place, on } => Command::SwitchEffect { strip: StripKey::Track(TrackId(track_id)), place, on },
+            CommandDto::AddMasterEffect { plugin_id } => Command::AddEffect { strip: StripKey::Master, effect: saw_core::PluginRef { id: plugin_id, state: Vec::new() } },
+            CommandDto::RemoveMasterEffect { place } => Command::RemoveEffect { strip: StripKey::Master, place },
+            CommandDto::MoveMasterEffect { place, to_place } => Command::MoveEffect { strip: StripKey::Master, place, to_strip: StripKey::Master, to_place },
+            CommandDto::SwitchMasterEffect { place, on } => Command::SwitchEffect { strip: StripKey::Master, place, on },
             CommandDto::SetGlideTime { track_id, ms } => Command::SetGlideTime { track: TrackId(track_id), ms },
             CommandDto::SetTrackPan { track_id, pan } => Command::SetTrackPan { track: TrackId(track_id), pan },
             CommandDto::SetTrackSend { track_id, send } => Command::SetTrackSend { track: TrackId(track_id), send },

@@ -32,7 +32,7 @@ fn a_track_through(effects: &[PluginRef]) -> Open {
     let (project, track) = project_playing(Vec::new());
     let mut session = Session::new(project);
     for effect in effects {
-        session.edit(vec![Command::AddTrackEffect { track, effect: effect.clone() }]).expect("the effect is added");
+        session.edit(vec![Command::AddEffect { strip: StripKey::Track(track), effect: effect.clone() }]).expect("the effect is added");
     }
     let point = session.save_point();
     session.mark_saved(point);

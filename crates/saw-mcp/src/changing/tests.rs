@@ -233,7 +233,7 @@ fn a_mix_change_is_said_to_be_an_undo_step_only_while_the_user_has_made_it_one()
 fn with_a_delay_read() -> (Session, saw_core::TrackId) {
     let mut s = session();
     let track = s.project().tracks()[0].id;
-    s.edit(vec![Command::AddTrackEffect { track, effect: PluginRef { id: DELAY.to_string(), state: vec![1] } }]).unwrap();
+    s.edit(vec![Command::AddEffect { strip: saw_core::StripKey::Track(track), effect: PluginRef { id: DELAY.to_string(), state: vec![1] } }]).unwrap();
     let delay_time = PluginControl { id: 0, name: "Delay Time".to_string(), unit: "s".to_string(), least: 0.0, most: 2.0, value: 1.0, value_names: Vec::new() };
     s.know_plugin_controls(PluginControls { read: vec![ControlsOf { track, place: PluginPlace::Effect(0), plugin: DELAY.to_string(), name: "AUDelay".to_string(), controls: vec![delay_time] }] });
     (s, track)
@@ -245,7 +245,7 @@ fn an_app_sets_a_plugins_controls_through_saws_plugins_as_one_step() {
     let asked_of_the_plugin = Mutex::new(None);
     let sets = |to_set: &ControlsToSet| {
         *asked_of_the_plugin.lock().unwrap() = Some(to_set.clone());
-        Ok(ControlsChanged { window_edits: Vec::new(), set: Command::SetTrackEffect { track, place: 0, effect: PluginRef { id: DELAY.to_string(), state: vec![2] } } })
+        Ok(ControlsChanged { window_edits: Vec::new(), set: Command::SetEffect { strip: saw_core::StripKey::Track(track), place: 0, effect: PluginRef { id: DELAY.to_string(), state: vec![2] } } })
     };
     let fields = json!({ "operation": "set_plugin_controls", "track": "Synth", "amount": 1, "controls": "Delay Time 0.5" });
 

@@ -138,7 +138,7 @@ fn an_instrument_that_never_takes_its_saved_state_is_given_up_on_within_its_time
 #[test]
 fn an_effect_that_never_takes_its_saved_state_is_given_up_on_within_its_time_and_counts_as_not_started() {
     let (project, tracks) = tracks(1);
-    let project = edited(project, vec![Command::AddTrackEffect { track: tracks[0], effect: with_state() }]);
+    let project = edited(project, vec![Command::AddEffect { strip: StripKey::Track(tracks[0]), effect: with_state() }]);
 
     let stand_in = a_helper_that_never_takes_a_state("effect");
     let opened = followed(helpers_starting(&stand_in), project);
@@ -150,7 +150,7 @@ fn an_effect_that_never_takes_its_saved_state_is_given_up_on_within_its_time_and
 #[test]
 fn many_plugins_that_never_take_their_states_are_given_up_on_within_the_time_for_all_of_them_at_once() {
     let (project, tracks) = tracks(MANY_TRACKS);
-    let plugins = tracks.iter().flat_map(|&track| [Command::SetTrackInstrument { track, instrument: Some(with_state()) }, Command::AddTrackEffect { track, effect: with_state() }]);
+    let plugins = tracks.iter().flat_map(|&track| [Command::SetTrackInstrument { track, instrument: Some(with_state()) }, Command::AddEffect { strip: StripKey::Track(track), effect: with_state() }]);
     let project = edited(project, plugins.collect());
 
     let stand_in = a_helper_that_never_takes_a_state("many");
@@ -179,12 +179,12 @@ fn a_running_instrument_that_never_takes_a_new_state_is_given_up_on_in_time_and_
 #[test]
 fn a_running_effect_that_never_takes_a_new_state_is_given_up_on_in_time_and_counts_as_not_started() {
     let (project, tracks) = tracks(1);
-    let running = edited(project, vec![Command::AddTrackEffect { track: tracks[0], effect: without_state() }]);
+    let running = edited(project, vec![Command::AddEffect { strip: StripKey::Track(tracks[0]), effect: without_state() }]);
     let stand_in = a_helper_that_never_takes_a_state("effect-restate");
     let started = followed(helpers_starting(&stand_in), running.clone());
     assert_eq!(started.helpers.missing_effects(), Vec::<(StripKey, usize)>::new(), "the stand-in starts with no state to take");
 
-    let restated = edited(running, vec![Command::SetTrackEffect { track: tracks[0], place: 0, effect: with_state() }]);
+    let restated = edited(running, vec![Command::SetEffect { strip: StripKey::Track(tracks[0]), place: 0, effect: with_state() }]);
     let followed = followed_on_its_own_thread(started.helpers, started.engine, restated);
 
     assert!(followed.took < ALL_AT_ONCE + SLACK_ON_A_BUSY_MACHINE, "given up on after {:?}", followed.took);

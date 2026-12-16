@@ -393,7 +393,7 @@ mod tests {
         with_no_helper_to_start(&state);
 
         let effect = PluginRef { id: "fake:quieter".to_string(), state: Vec::new() };
-        crate::change(&state, |session| session.edit(vec![Command::AddMasterEffect { effect }])).expect("the effect is added");
+        crate::change(&state, |session| session.edit(vec![Command::AddEffect { strip: StripKey::Master, effect }])).expect("the effect is added");
 
         let notices = notices_now(&state).expect("the locks");
         assert_eq!(notices.len(), 1);

@@ -48,7 +48,7 @@ fn playing(id: &str) -> Open {
 }
 
 fn through(id: &str) -> Open {
-    opened_with(|track| vec![Command::AddTrackEffect { track, effect: plugin(FAKE_QUIETER) }, Command::AddTrackEffect { track, effect: plugin(id) }])
+    opened_with(|track| vec![Command::AddEffect { strip: StripKey::Track(track), effect: plugin(FAKE_QUIETER) }, Command::AddEffect { strip: StripKey::Track(track), effect: plugin(id) }])
 }
 
 impl Open {
@@ -120,7 +120,7 @@ fn the_shell_lists_and_sets_an_effects_controls_by_its_place() {
     assert_eq!(listed.iter().map(|control| control.name.as_str()).collect::<Vec<_>>(), vec!["Level", "Param 2"]);
     let changed = open.helpers.set_effect_controls(StripKey::Track(open.track), 1, &[(LEVEL, 0.5)]).expect("the controls are set");
     let effect = PluginRef { id: FAKE_CONTROLS.to_string(), state: HALF.to_vec() };
-    assert_eq!(changed, ControlsChanged { window_edits: Vec::new(), set: Command::SetTrackEffect { track: open.track, place: 1, effect } });
+    assert_eq!(changed, ControlsChanged { window_edits: Vec::new(), set: Command::SetEffect { strip: StripKey::Track(open.track), place: 1, effect } });
     open.recorded(changed);
     assert_eq!(open.settled_after_quiet(), Vec::new(), "the set makes no second step");
 }
@@ -140,7 +140,7 @@ fn asked(place: u32) -> PluginControlsAsked {
 
 #[test]
 fn the_controls_of_every_running_plugin_are_read_once_started_and_reach_claude_through_the_session() {
-    let mut open = opened_with(|track| vec![Command::SetTrackInstrument { track, instrument: Some(plugin(FAKE_CONTROLS)) }, Command::AddTrackEffect { track, effect: plugin(FAKE_QUIETER) }]);
+    let mut open = opened_with(|track| vec![Command::SetTrackInstrument { track, instrument: Some(plugin(FAKE_CONTROLS)) }, Command::AddEffect { strip: StripKey::Track(track), effect: plugin(FAKE_QUIETER) }]);
     let names = |names: &[&str]| names.iter().map(|name| (*name).to_string()).collect::<Vec<_>>();
 
     assert_eq!(names_known(&mut open), vec![(PluginPlace::Instrument, names(&["Level", "Param 2"])), (PluginPlace::Effect(0), names(&[]))]);

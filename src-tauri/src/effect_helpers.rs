@@ -195,8 +195,8 @@ impl KeptSettings {
 
     fn setting(self, place: usize, effect: PluginRef) -> Command {
         match self {
-            KeptSettings::OnTheTrack(track) => Command::SetTrackEffect { track, place, effect },
-            KeptSettings::OnTheMaster => Command::SetMasterEffect { place, effect },
+            KeptSettings::OnTheTrack(track) => Command::SetEffect { strip: StripKey::Track(track), place, effect },
+            KeptSettings::OnTheMaster => Command::SetEffect { strip: StripKey::Master, place, effect },
         }
     }
 }
@@ -410,7 +410,7 @@ mod tests {
         let mut session = Session::new(project);
         assert!(effects_wanted(session.project()).is_empty());
 
-        session.edit(vec![Command::AddTrackEffect { track, effect: quieter(1) }, Command::AddMasterEffect { effect: lowpass() }]).expect("the effects are added");
+        session.edit(vec![Command::AddEffect { strip: StripKey::Track(track), effect: quieter(1) }, Command::AddEffect { strip: StripKey::Master, effect: lowpass() }]).expect("the effects are added");
 
         let wanted: Vec<StripKey> = effects_wanted(session.project()).into_iter().map(|(strip, _)| strip).collect();
         assert_eq!(wanted, vec![StripKey::Track(track), StripKey::Master]);
@@ -418,8 +418,8 @@ mod tests {
 
     #[test]
     fn a_master_effect_set_in_its_window_is_kept_as_the_masters_and_a_bus_effect_is_not_kept_yet() {
-        assert_eq!(setting_the_effect(StripKey::Master, 1, lowpass()), Some(Command::SetMasterEffect { place: 1, effect: lowpass() }));
-        assert_eq!(setting_the_effect(TRACK_1, 1, lowpass()), Some(Command::SetTrackEffect { track: TrackId(1), place: 1, effect: lowpass() }));
+        assert_eq!(setting_the_effect(StripKey::Master, 1, lowpass()), Some(Command::SetEffect { strip: StripKey::Master, place: 1, effect: lowpass() }));
+        assert_eq!(setting_the_effect(TRACK_1, 1, lowpass()), Some(Command::SetEffect { strip: StripKey::Track(TrackId(1)), place: 1, effect: lowpass() }));
         assert_eq!(setting_the_effect(StripKey::Bus(BusId(1)), 1, lowpass()), None);
     }
 

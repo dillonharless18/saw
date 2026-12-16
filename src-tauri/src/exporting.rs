@@ -798,7 +798,7 @@ mod tests {
     #[test]
     fn a_plugin_effect_on_the_master_is_started_for_the_mix_and_one_that_cannot_start_stops_the_export_naming_it() {
         let mut session = keys_bass_and_kit();
-        session.edit(vec![Command::AddMasterEffect { effect: lowpass() }]).unwrap();
+        session.edit(vec![Command::AddEffect { strip: saw_core::StripKey::Master, effect: lowpass() }]).unwrap();
         let folder = scratch("mix-master-plugin");
 
         let failed = export_with_no_plugin_helper(session, &folder);

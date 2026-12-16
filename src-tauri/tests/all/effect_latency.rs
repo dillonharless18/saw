@@ -23,7 +23,7 @@ fn a_track(lagging: bool) -> (Session, TrackId) {
     let mut session = Session::new(project);
     if lagging {
         let effect = PluginRef { id: LAGGING.to_string(), state: LAGGING_AT_FIRST_FRAMES.to_le_bytes().to_vec() };
-        session.edit(vec![Command::AddTrackEffect { track, effect }]).expect("the effect is added");
+        session.edit(vec![Command::AddEffect { strip: StripKey::Track(track), effect }]).expect("the effect is added");
     }
     (session, track)
 }

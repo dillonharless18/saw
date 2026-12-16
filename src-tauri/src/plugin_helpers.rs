@@ -483,7 +483,7 @@ impl PluginHelpers {
 
 #[cfg(test)]
 mod tests {
-    use saw_core::{Command, PluginRef, Project, Session, Sound, TimeSignature, Track, TrackId};
+    use saw_core::{Command, PluginRef, Project, Session, Sound, StripKey, TimeSignature, Track, TrackId};
 
     use super::{HelperChanges, HelperStart, PLUGINS_START_WITHIN, edits_into, helper_changes, not_started_notice, playing_the_mix_through, stopped_notice};
     use crate::kept_helper::NotStarted;
@@ -598,7 +598,7 @@ mod tests {
         assert!(named_in_the_failure(session.project()).contains("the plugin “fake:tone” could not start"));
 
         session.edit(vec![Command::SetTrackInstrument { track: piano, instrument: None }]).unwrap();
-        session.edit(vec![Command::AddTrackEffect { track: strings, effect: PluginRef { id: "AULowpass".to_string(), state: Vec::new() } }]).unwrap();
+        session.edit(vec![Command::AddEffect { strip: StripKey::Track(strings), effect: PluginRef { id: "AULowpass".to_string(), state: Vec::new() } }]).unwrap();
         assert!(named_in_the_failure(session.project()).contains("the plugin “AULowpass” could not start"));
     }
 }

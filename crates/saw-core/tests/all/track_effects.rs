@@ -33,15 +33,15 @@ fn delay() -> PluginRef {
 }
 
 fn add(track: TrackId, effect: PluginRef) -> Vec<Command> {
-    vec![Command::AddTrackEffect { track, effect }]
+    vec![Command::AddEffect { strip: saw_core::StripKey::Track(track), effect }]
 }
 
 fn remove(track: TrackId, place: usize) -> Vec<Command> {
-    vec![Command::RemoveTrackEffect { track, place }]
+    vec![Command::RemoveEffect { strip: saw_core::StripKey::Track(track), place }]
 }
 
 fn set(track: TrackId, place: usize, effect: PluginRef) -> Vec<Command> {
-    vec![Command::SetTrackEffect { track, place, effect }]
+    vec![Command::SetEffect { strip: saw_core::StripKey::Track(track), place, effect }]
 }
 
 fn track_of(s: &Session, track: TrackId) -> &Track {
@@ -223,7 +223,7 @@ fn a_sound_set_on_a_track_with_effects_keeps_them() {
 }
 
 fn moved(track: TrackId, place: usize, to_track: TrackId, to_place: usize) -> Vec<Command> {
-    vec![Command::MoveTrackEffect { track, place, to_track, to_place }]
+    vec![Command::MoveEffect { strip: saw_core::StripKey::Track(track), place, to_strip: saw_core::StripKey::Track(to_track), to_place }]
 }
 
 #[test]
@@ -284,7 +284,7 @@ fn an_open_proposal_stays_open_when_an_effect_is_moved() {
 }
 
 fn switched(track: TrackId, place: usize, on: bool) -> Vec<Command> {
-    vec![Command::SwitchTrackEffect { track, place, on }]
+    vec![Command::SwitchEffect { strip: saw_core::StripKey::Track(track), place, on }]
 }
 
 fn switches_of(s: &Session, track: TrackId) -> Vec<bool> {

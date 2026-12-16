@@ -37,6 +37,20 @@ impl Project {
             StripKey::Master => Some(&self.master),
         }
     }
+
+    pub(crate) fn strip_mut(&mut self, key: StripKey) -> Result<(&str, &mut Strip), CommandError> {
+        match key {
+            StripKey::Track(track) => {
+                let on = self.tracks.iter_mut().find(|there| there.id == track).ok_or(CommandError::UnknownTrack(track))?;
+                Ok((&on.name, &mut on.strip))
+            }
+            StripKey::Bus(bus) => {
+                let on = self.buses.iter_mut().find(|there| there.id == bus).ok_or(CommandError::UnknownBus(bus))?;
+                Ok((&on.name, &mut on.strip))
+            }
+            StripKey::Master => Ok((MASTER_NAME, &mut self.master)),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -128,14 +142,6 @@ impl Strip {
             return Err(CommandError::AnotherEffectThere { name: owner.to_string(), place, there: there.id.clone(), given: effect.id });
         }
         Ok(std::mem::replace(&mut self.effects[place], effect))
-    }
-
-    pub(crate) fn move_effect(&mut self, owner: &str, place: usize, to_place: usize) -> Result<(), CommandError> {
-        let place = self.effect_place(owner, place)?;
-        let to_place = self.effect_place(owner, to_place)?;
-        let (effect, on) = self.took_effect(place);
-        self.put_effect(to_place, effect, on);
-        Ok(())
     }
 
     pub(crate) fn switch_effect(&mut self, owner: &str, place: usize, on: bool) -> Result<bool, CommandError> {

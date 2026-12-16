@@ -17,8 +17,8 @@ pub(crate) fn keys_with_a_sampler_an_eq_and_a_delay() -> (Session, TrackId) {
     session
         .edit(vec![
             saw_core::Command::SetTrackInstrument { track: keys, instrument: Some(plugin(SAMPLER)) },
-            saw_core::Command::AddTrackEffect { track: keys, effect: plugin(EQ) },
-            saw_core::Command::AddTrackEffect { track: keys, effect: plugin(DELAY) },
+            saw_core::Command::AddEffect { strip: saw_core::StripKey::Track(keys), effect: plugin(EQ) },
+            saw_core::Command::AddEffect { strip: saw_core::StripKey::Track(keys), effect: plugin(DELAY) },
         ])
         .expect("the plugins go on the track");
     (session, keys)

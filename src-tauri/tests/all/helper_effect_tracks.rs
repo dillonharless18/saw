@@ -135,7 +135,7 @@ fn played_through_the_engines_own(project: &Project, effects: Vec<(TrackId, Box<
 
 fn switched_off(project: &Project, track: TrackId) -> Project {
     let mut session = Session::new(project.clone());
-    session.edit(vec![Command::SwitchTrackEffect { track, place: 0, on: false }]).expect("the effect is switched off");
+    session.edit(vec![Command::SwitchEffect { strip: StripKey::Track(track), place: 0, on: false }]).expect("the effect is switched off");
     session.project().clone()
 }
 
@@ -396,8 +396,8 @@ fn a_missing_effect_a_scan_now_finds_is_tried_again() {
 
 fn with_master_effects(project: &Project, effects: &[PluginRef], on: bool) -> Project {
     let mut session = Session::new(project.clone());
-    let added = effects.iter().map(|effect| Command::AddMasterEffect { effect: effect.clone() });
-    let switched = (0..effects.len()).filter(|_| !on).map(|place| Command::SwitchMasterEffect { place, on: false });
+    let added = effects.iter().map(|effect| Command::AddEffect { strip: StripKey::Master, effect: effect.clone() });
+    let switched = (0..effects.len()).filter(|_| !on).map(|place| Command::SwitchEffect { strip: StripKey::Master, place, on: false });
     session.edit(added.chain(switched).collect()).expect("the master's effects are added");
     session.project().clone()
 }

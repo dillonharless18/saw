@@ -24,23 +24,23 @@ fn delay() -> PluginRef {
 }
 
 fn add(effect: PluginRef) -> Vec<Command> {
-    vec![Command::AddMasterEffect { effect }]
+    vec![Command::AddEffect { strip: StripKey::Master, effect }]
 }
 
 fn remove(place: usize) -> Vec<Command> {
-    vec![Command::RemoveMasterEffect { place }]
+    vec![Command::RemoveEffect { strip: StripKey::Master, place }]
 }
 
 fn set(place: usize, effect: PluginRef) -> Vec<Command> {
-    vec![Command::SetMasterEffect { place, effect }]
+    vec![Command::SetEffect { strip: StripKey::Master, place, effect }]
 }
 
 fn moved(place: usize, to_place: usize) -> Vec<Command> {
-    vec![Command::MoveMasterEffect { place, to_place }]
+    vec![Command::MoveEffect { strip: StripKey::Master, place, to_strip: StripKey::Master, to_place }]
 }
 
 fn switched(place: usize, on: bool) -> Vec<Command> {
-    vec![Command::SwitchMasterEffect { place, on }]
+    vec![Command::SwitchEffect { strip: StripKey::Master, place, on }]
 }
 
 fn effects_of(project: &Project) -> Vec<PluginRef> {

@@ -170,7 +170,7 @@ fn with_a_delay_read() -> Session {
     let mut s = Session::new(project(2, 1));
     let synth = s.project().tracks()[0].id;
     let delay = PluginRef { id: "au:aufx:Dlay:ACME".to_string(), state: vec![1] };
-    s.edit(vec![Command::AddTrackEffect { track: synth, effect: delay }]).unwrap();
+    s.edit(vec![Command::AddEffect { strip: saw_core::StripKey::Track(synth), effect: delay }]).unwrap();
     let time = PluginControl { id: 0, name: "Delay Time".to_string(), unit: "s".to_string(), least: 0.0, most: 2.0, value: 1.0, value_names: Vec::new() };
     s.know_plugin_controls(PluginControls {
         read: vec![ControlsOf { track: synth, place: PluginPlace::Effect(0), plugin: "au:aufx:Dlay:ACME".to_string(), name: "Fake Delay".to_string(), controls: vec![time] }],

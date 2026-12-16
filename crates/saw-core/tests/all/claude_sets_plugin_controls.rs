@@ -14,7 +14,7 @@ fn refusal(said: &str) -> String {
 }
 
 fn eq_state_on(keys: TrackId, state: u8) -> Command {
-    Command::SetTrackEffect { track: keys, place: 0, effect: PluginRef { id: EQ.to_string(), state: vec![state] } }
+    Command::SetEffect { strip: saw_core::StripKey::Track(keys), place: 0, effect: PluginRef { id: EQ.to_string(), state: vec![state] } }
 }
 
 fn eq_state_now(session: &Session, keys: TrackId) -> Vec<u8> {

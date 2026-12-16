@@ -49,7 +49,7 @@ fn session_with_an_instrument_and_an_effect_on(count: usize) -> Session {
     let tracks: Vec<TrackId> = (0..count).map(|index| project.add_track_playing(&format!("Track {index}"), Sound::Synth)).collect();
     let plugin = PluginRef { id: THE_ID.to_string(), state: Vec::new() };
     let mut session = Session::new(project);
-    let plugins = tracks.iter().flat_map(|&track| [Command::SetTrackInstrument { track, instrument: Some(plugin.clone()) }, Command::AddTrackEffect { track, effect: plugin.clone() }]);
+    let plugins = tracks.iter().flat_map(|&track| [Command::SetTrackInstrument { track, instrument: Some(plugin.clone()) }, Command::AddEffect { strip: saw_core::StripKey::Track(track), effect: plugin.clone() }]);
     session.edit(plugins.collect()).expect("the plugins are set");
     session
 }

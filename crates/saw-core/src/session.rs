@@ -7,7 +7,7 @@ use std::time::SystemTime;
 use crate::commands::{BarSpan, FILE_STAYS, clip_at_bars_words, clip_words, clip_name_as_given, span_words, split_in_words};
 use crate::bars_and_beats::{AT_THE_BAR_LINE, BarsAndBeats, BeatRefused, STRAIGHT_AFTER_BAR, ticks_into_the_bar};
 use crate::cut::Cut;
-use crate::effects_asked::{EffectsAsked, MoveRefused};
+use crate::effects_asked::{EffectsAsked, MoveRefused, moving};
 use crate::words_put_on::{WordsError, WordsLeft};
 use crate::tool_input::PluginControlsAsked;
 use crate::{AudioOnto, Clip, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, PluginNotPlayable, PluginRef, PluginsFound, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
@@ -2497,7 +2497,7 @@ impl Session {
         let asked = self.effects_asked(name)?;
         let effect = found.effect_asked(id).map_err(TrackChangeError::Plugin)?;
         Ok(CardedStep {
-            command: asked.owner.adding(PluginRef { id: effect.id.clone(), state: Vec::new() }),
+            command: asked.adding(PluginRef { id: effect.id.clone(), state: Vec::new() }),
             lines: vec![format!("Added the effect {} to {}, in place {}", quoted_name(&effect.name), asked.words, asked.next_place() + 1)],
         })
     }
@@ -2513,7 +2513,7 @@ impl Session {
         let from = self.effects_asked(name)?;
         let effect = self.effect_for_change(&from, place, found)?;
         let onto = self.effects_asked(to)?;
-        let (command, to_place) = from.owner.moving(place, onto.owner, onto.next_place()).map_err(|refused| match refused {
+        let (command, to_place) = moving(from.key, place, onto.key, onto.next_place()).map_err(|refused| match refused {
             MoveRefused::AlreadyLast => TrackChangeError::EffectAlreadyLast { owner_words: onto.words.clone() },
             MoveRefused::BetweenTheMasterAndATrack => TrackChangeError::EffectBetweenTheMasterAndATrack,
         })?;
@@ -2537,7 +2537,7 @@ impl Session {
             return Err(TrackChangeError::EffectAlreadySwitched { owner_words: asked.words, place, effect, on });
         }
         Ok(CardedStep {
-            command: asked.owner.switching(place, on),
+            command: asked.switching(place, on),
             lines: vec![format!("Switched {} the effect {} on {}", switch_word(on), effect_in_place(&effect, place), asked.words)],
         })
     }
@@ -2546,7 +2546,7 @@ impl Session {
         let asked = self.effects_asked(name)?;
         let effect = self.effect_for_change(&asked, place, found)?;
         Ok(CardedStep {
-            command: asked.owner.removing(place),
+            command: asked.removing(place),
             lines: vec![format!("Removed the effect {} from place {} on {}", quoted_name(found.name_of(&effect.id)), place + 1, asked.words)],
         })
     }

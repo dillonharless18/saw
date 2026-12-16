@@ -236,7 +236,7 @@ fn claude_removes_an_effect_by_its_place_as_one_step_and_undo_puts_it_back_there
     let mut band = a_synth_drums_and_vocals();
     let scan = the_scan();
     let echo_turned = PluginRef { id: ECHO.to_string(), state: vec![3, 1] };
-    band.session.edit(vec![saw_core::Command::AddTrackEffect { track: band.synth, effect: echo_turned.clone() }]).unwrap();
+    band.session.edit(vec![saw_core::Command::AddEffect { strip: saw_core::StripKey::Track(band.synth), effect: echo_turned.clone() }]).unwrap();
     band.session.change_track(TrackChange::AddEffect { track: "Synth", effect: DELAY, found: &scan }).unwrap();
     let open = open_proposal_on(&mut band.session, "Synth", 1);
 
@@ -254,7 +254,7 @@ fn claude_removes_an_effect_by_its_place_as_one_step_and_undo_puts_it_back_there
 fn an_effect_no_scan_knows_is_removed_and_named_by_its_id() {
     let mut band = a_synth_drums_and_vocals();
     let gone = "au:aufx:Gone:ACME";
-    band.session.edit(vec![saw_core::Command::AddTrackEffect { track: band.synth, effect: PluginRef { id: gone.to_string(), state: vec![] } }]).unwrap();
+    band.session.edit(vec![saw_core::Command::AddEffect { strip: saw_core::StripKey::Track(band.synth), effect: PluginRef { id: gone.to_string(), state: vec![] } }]).unwrap();
 
     let made = band.session.change_track(TrackChange::RemoveEffect { track: "Synth", place: 0, found: &the_scan() }).unwrap();
 
@@ -310,7 +310,7 @@ fn claude_moves_an_effect_onto_another_track_last_among_its_effects_as_one_step_
     let mut band = a_synth_drums_and_vocals();
     let scan = the_scan();
     let echo_turned = PluginRef { id: ECHO.to_string(), state: vec![3, 1] };
-    band.session.edit(vec![saw_core::Command::AddTrackEffect { track: band.synth, effect: echo_turned.clone() }]).unwrap();
+    band.session.edit(vec![saw_core::Command::AddEffect { strip: saw_core::StripKey::Track(band.synth), effect: echo_turned.clone() }]).unwrap();
     band.session.change_track(TrackChange::AddEffect { track: "Vocals", effect: DELAY, found: &scan }).unwrap();
     let open = open_proposal_on(&mut band.session, "Synth", 1);
 

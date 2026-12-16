@@ -1185,7 +1185,6 @@ impl AudioProcessor {
             let run = self.gather_a_run(frames_left.min(MOST_FRAMES_A_RUN), frames_left);
             self.work_the_track_chains_beside_the_instruments(run);
             self.through_the_buses(run);
-            work_side_by_side(&mut self.chains, |chain| chain.bus().is_some(), run);
             for at in 0..run {
                 self.met_on_the_master[at] = self.what_meets_the_master(at);
             }
@@ -1411,6 +1410,7 @@ impl AudioProcessor {
             self.each_bus_over_the_run(run);
         }
         self.free_the_buses_gone_quiet();
+        work_side_by_side(&mut self.chains, |chain| chain.bus().is_some(), run);
     }
 
     fn each_bus_over_the_run(&mut self, run: usize) {

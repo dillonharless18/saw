@@ -153,6 +153,16 @@ fn an_old_bus_named_master_keeps_its_name_unasked_but_takes_no_new_master_name()
 }
 
 #[test]
+fn an_old_bus_named_master_given_its_own_name_beside_another_change_takes_that_change() {
+    let (mut session, master_bus, _) = opened_with_a_bus_named_master();
+
+    session.edit(vec![Command::RenameBus { bus: master_bus, name: "Master".into() }, Command::SetBusPan { bus: master_bus, pan: 20 }]).unwrap();
+
+    assert_eq!(bus(&session, master_bus).name, "Master");
+    assert_eq!(bus(&session, master_bus).strip.pan.towards_the_right(), 20);
+}
+
+#[test]
 fn renaming_an_old_bus_named_master_undoes_back_to_master_and_redoes() {
     let (mut session, master_bus, _) = opened_with_a_bus_named_master();
 

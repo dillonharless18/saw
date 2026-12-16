@@ -147,7 +147,7 @@ fn change_track_says() -> String {
          overview gives the settings that differ from the sound's own. set_plugin_controls: set controls of the plugin in place \
          amount on track (0 its instrument plugin, n its effect n), as controls says, as one step the user can undo; \
          plugin_controls lists them with where each is now. add_bus: a new bus called name (or left out for \"Bus\" and a number), \
-         a strip that tracks go to and that goes to Master, never into another bus. rename_bus: call the bus track name. \
+         a strip that tracks go to and that goes to Master, never into another bus; never called Master. rename_bus: call the bus track name. \
          delete_bus: take the bus track away; its tracks go to Master in the same step. route: send track to the bus name, \
          or to Master if name is left out. The overview says which bus a track goes to and lists the buses. \
          Adding or deleting a track sets an open proposal aside (the user can bring it back), and so does \

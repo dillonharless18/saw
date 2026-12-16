@@ -578,7 +578,7 @@ export function changeTrackTool(
               "clear_plugin: have track play its built-in sound again. add_effect: put the effect plugin plugin last among track's " +
               "effects. remove_effect: take the effect in place amount off track. move_effect: move the effect in place amount on track onto the track name, last among its effects. effect_off: switch the effect in place amount on track off. effect_on: switch it back on. set_sound_settings: set track's sound settings as sound_settings says. " +
               "set_plugin_controls: set the controls of the plugin in place amount on track as controls says. " +
-              'add_bus: a new bus called name (or "Bus" and a number if name is ""). rename_bus: call the bus track name. delete_bus: take the bus track away. ' +
+              'add_bus: a new bus called name (or "Bus" and a number if name is ""), never "Master". rename_bus: call the bus track name. delete_bus: take the bus track away. ' +
               'route: send track to the bus name, or to Master if name is "".',
           },
           track: {

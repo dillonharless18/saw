@@ -215,7 +215,7 @@ impl Project {
 
     pub(crate) fn bus_command_changes_nothing(&self, command: &Command) -> bool {
         match command {
-            Command::RenameBus { bus, name } => self.bus_with(*bus).is_some_and(|b| b.name == track_name(name.trim())),
+            Command::RenameBus { bus, name } | Command::RestoreBusName { bus, name } => self.bus_with(*bus).is_some_and(|b| b.name == track_name(name.trim())),
             Command::RouteTrack { track, output } => self.track_with(*track).is_some_and(|t| t.output == *output),
             Command::SetBusPan { bus, pan } => self.bus_with(*bus).is_some_and(|b| b.strip.pan.towards_the_right() == *pan),
             Command::SetBusSend { bus, send } => self.bus_with(*bus).is_some_and(|b| b.strip.reverb_send.percent() == *send),

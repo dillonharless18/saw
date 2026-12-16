@@ -31,7 +31,12 @@ pub struct Send {
     pub amount: SendAmount,
 }
 
-pub type SendPlaced = (StripKey, usize, Send);
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TakenSend {
+    pub strip: StripKey,
+    pub place: usize,
+    pub send: Send,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SendRefusal {
@@ -94,7 +99,7 @@ impl Project {
         let mut waiting: Vec<BusId> = start.into_iter().collect();
         while let Some(bus) = waiting.pop() {
             if reached.insert(bus) {
-                waiting.extend(self.bus_with(bus).into_iter().flat_map(|b| b.strip.sends.iter().map(|send| send.bus)));
+                waiting.extend(self.bus_with(bus).into_iter().flat_map(|b| b.strip.buses_sent_to()));
             }
         }
         reached
@@ -154,31 +159,31 @@ impl Project {
         self.strip(strip).and_then(|on| on.send_to(bus)).is_some_and(|send| send.amount.percent() == amount)
     }
 
-    pub(crate) fn sends_to_the_bus_taken(&mut self, bus: BusId) -> Vec<SendPlaced> {
+    pub(crate) fn sends_to_the_bus_taken(&mut self, bus: BusId) -> Vec<TakenSend> {
         let strips: Vec<StripKey> = self.tracks.iter().map(|t| StripKey::Track(t.id)).chain(self.buses.iter().map(|b| StripKey::Bus(b.id))).collect();
         strips
             .into_iter()
             .filter_map(|key| {
                 let (_, strip) = self.strip_mut(key).ok()?;
-                let place = strip.sends.iter().position(|send| send.bus == bus)?;
-                Some((key, place, strip.sends.remove(place)))
+                let place = strip.send_place(bus)?;
+                Some(TakenSend { strip: key, place, send: strip.sends.remove(place) })
             })
             .collect()
     }
 
-    pub(crate) fn check_sends_can_go_back(&self, sends: &[SendPlaced]) -> Result<(), CommandError> {
-        for (key, place, _) in sends {
-            let (name, strip) = self.strip_named(*key).ok_or(CommandError::SendRefused(SendRefusal::NoStrip(*key)))?;
-            if *place > strip.sends.len() {
-                return Err(CommandError::NoSendPlace { name: name.to_string(), place: *place });
+    pub(crate) fn check_sends_can_go_back(&self, sends: &[TakenSend]) -> Result<(), CommandError> {
+        for taken in sends {
+            let (name, strip) = self.strip_or_refusal(taken.strip)?;
+            if taken.place > strip.sends.len() {
+                return Err(CommandError::NoSendPlace { name: name.to_string(), place: taken.place });
             }
         }
         Ok(())
     }
 
-    pub(crate) fn put_sends_back(&mut self, sends: Vec<SendPlaced>) -> Result<(), CommandError> {
-        for (key, place, send) in sends {
-            self.strip_mut(key)?.1.sends.insert(place, send);
+    pub(crate) fn put_sends_back(&mut self, sends: Vec<TakenSend>) -> Result<(), CommandError> {
+        for taken in sends {
+            self.strip_mut(taken.strip)?.1.sends.insert(taken.place, taken.send);
         }
         Ok(())
     }
@@ -202,15 +207,27 @@ impl Project {
     }
 
     fn send_place(&self, strip: StripKey, bus: BusId) -> Result<usize, CommandError> {
-        let (name, on) = self.strip_named(strip).ok_or(CommandError::SendRefused(SendRefusal::NoStrip(strip)))?;
-        on.sends.iter().position(|send| send.bus == bus).ok_or_else(|| CommandError::NoSendTo {
+        let (name, on) = self.strip_or_refusal(strip)?;
+        on.send_place(bus).ok_or_else(|| CommandError::NoSendTo {
             name: name.to_string(),
             bus: self.bus_with(bus).map_or_else(|| format!("bus {}", bus.0), |b| b.name.clone()),
         })
     }
+
+    fn strip_or_refusal(&self, strip: StripKey) -> Result<(&str, &Strip), CommandError> {
+        self.strip_named(strip).ok_or(CommandError::SendRefused(SendRefusal::NoStrip(strip)))
+    }
 }
 
 impl Strip {
+    pub fn buses_sent_to(&self) -> impl Iterator<Item = BusId> + '_ {
+        self.sends.iter().map(|send| send.bus)
+    }
+
+    fn send_place(&self, bus: BusId) -> Option<usize> {
+        self.buses_sent_to().position(|to| to == bus)
+    }
+
     pub fn send_to(&self, bus: BusId) -> Option<&Send> {
         self.sends.iter().find(|send| send.bus == bus)
     }

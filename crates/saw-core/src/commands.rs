@@ -7,7 +7,7 @@ use crate::{
     SplitParts, SoundSettings, StripKey, clip_name, clip_spans, in_order, track_name,
 };
 use crate::buses::bad_bus_name_words;
-use crate::sends::{LOUDEST_SEND, SendPlaced, SendRefusal};
+use crate::sends::{LOUDEST_SEND, SendRefusal, TakenSend};
 use crate::strip::no_effect_there;
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
 use crate::pan::{HARD_SIDE, Pan};
@@ -251,7 +251,7 @@ pub enum Command {
         index: usize,
         bus: Bus,
         routed: Vec<TrackId>,
-        sends: Vec<SendPlaced>,
+        sends: Vec<TakenSend>,
     },
     RouteTrack {
         track: TrackId,

@@ -302,6 +302,16 @@ fn a_bus_reached_from_a_soloed_tracks_output_bus_is_kept_heard() {
     assert_eq!(band.session.project().buses_kept_heard_by_a_solo(), [band.drums, band.verb]);
 }
 
+#[test]
+fn a_soloed_bus_keeps_heard_the_buses_its_sends_reach() {
+    let mut band = a_band_with_two_buses();
+    add_send(&mut band.session, StripKey::Bus(band.drums), band.verb, 10);
+
+    band.session.set_bus_setting(band.drums, saw_core::StripSetting::Soloed(true)).unwrap();
+
+    assert_eq!(band.session.project().buses_kept_heard_by_a_solo(), [band.verb]);
+}
+
 fn with_sends() -> Band {
     let mut band = a_band_with_two_buses();
     add_send(&mut band.session, StripKey::Track(band.synth), band.verb, 15);

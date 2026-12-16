@@ -1,6 +1,6 @@
 use crate::commands::Applied;
 use crate::notation::quoted_name;
-use crate::sends::SendPlaced;
+use crate::sends::TakenSend;
 use crate::{Command, CommandError, Pan, Project, ReverbSend, Strip, StripSetting, Track, TrackId, track_name};
 
 pub const MAX_BUSES: usize = 64;
@@ -60,8 +60,8 @@ impl Project {
 
     pub fn buses_kept_heard_by_a_solo(&self) -> Vec<BusId> {
         let soloed_tracks = self.tracks.iter().filter(|t| t.strip.soloed);
-        let fed_by_soloed_tracks = soloed_tracks.flat_map(|t| t.output.bus().into_iter().chain(t.strip.sends.iter().map(|send| send.bus)));
-        let sent_from_soloed_buses = self.buses.iter().filter(|b| b.strip.soloed).flat_map(|b| b.strip.sends.iter().map(|send| send.bus));
+        let fed_by_soloed_tracks = soloed_tracks.flat_map(|t| t.output.bus().into_iter().chain(t.strip.buses_sent_to()));
+        let sent_from_soloed_buses = self.buses.iter().filter(|b| b.strip.soloed).flat_map(|b| b.strip.buses_sent_to());
         let reached = self.buses_reached_by_sends_from(fed_by_soloed_tracks.chain(sent_from_soloed_buses));
         self.buses.iter().filter(|bus| !bus.strip.soloed && reached.contains(&bus.id)).map(|bus| bus.id).collect()
     }
@@ -124,12 +124,12 @@ impl Project {
     pub(crate) fn remove_bus(&mut self, bus: BusId) -> Result<Applied, CommandError> {
         let index = self.bus_index(bus)?;
         let removed = self.buses.remove(index);
-        let routed = self.tracks_sent_to_the_master_from(bus);
+        let routed = self.send_its_tracks_to_the_master(bus);
         let sends = self.sends_to_the_bus_taken(bus);
         Ok((Vec::new(), Command::RestoreBus { index, bus: removed, routed, sends }))
     }
 
-    fn tracks_sent_to_the_master_from(&mut self, bus: BusId) -> Vec<TrackId> {
+    fn send_its_tracks_to_the_master(&mut self, bus: BusId) -> Vec<TrackId> {
         self.tracks
             .iter_mut()
             .filter(|t| t.output == Output::Bus(bus))
@@ -140,7 +140,7 @@ impl Project {
             .collect()
     }
 
-    pub(crate) fn restore_bus(&mut self, index: usize, bus: Bus, routed: Vec<TrackId>, sends: Vec<SendPlaced>) -> Result<Applied, CommandError> {
+    pub(crate) fn restore_bus(&mut self, index: usize, bus: Bus, routed: Vec<TrackId>, sends: Vec<TakenSend>) -> Result<Applied, CommandError> {
         if index > self.buses.len() {
             return Err(CommandError::NoBusPlace { place: index, buses: self.buses.len() });
         }

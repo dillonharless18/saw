@@ -1591,10 +1591,15 @@ impl Project {
     }
 
     fn clashes_on_restore(&self, index: usize, track: &Track, clips: &[ClipAt]) -> bool {
-        self.tracks.iter().any(|t| t.id == track.id || t.name == track.name)
-            || clips.iter().any(|(_, id, _)| self.clip(*id).is_some())
-            || index > self.tracks.len()
-            || clips.iter().enumerate().any(|(n, (place, _, _))| *place > self.clips.len() + n)
+        self.already_there_on_restore(track, clips) || !self.fits_on_restore(index, clips)
+    }
+
+    fn already_there_on_restore(&self, track: &Track, clips: &[ClipAt]) -> bool {
+        self.tracks.iter().any(|t| t.id == track.id || t.name == track.name) || clips.iter().any(|(_, id, _)| self.clip(*id).is_some())
+    }
+
+    fn fits_on_restore(&self, index: usize, clips: &[ClipAt]) -> bool {
+        index <= self.tracks.len() && clips.iter().enumerate().all(|(n, (place, _, _))| *place <= self.clips.len() + n)
     }
 
     fn notes_on_track(&self, id: TrackId) -> Vec<NoteRef> {

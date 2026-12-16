@@ -10,6 +10,12 @@ pub(crate) struct TrackSwitches {
     pub on_bus: Option<usize>,
 }
 
+impl TrackSwitches {
+    fn its_bus<'a>(&self, buses: &'a [Switches]) -> Option<&'a Switches> {
+        self.on_bus.and_then(|bus| buses.get(bus))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct HeardThroughTheSolos {
     pub tracks: Vec<bool>,
@@ -24,8 +30,8 @@ pub(crate) enum FromPlace {
 
 pub(crate) fn heard_through_the_solos(tracks: &[TrackSwitches], buses: &[Switches], sends: &[(FromPlace, usize)]) -> HeardThroughTheSolos {
     let any_soloed = tracks.iter().any(|track| track.switches.soloed) || buses.iter().any(|bus| bus.soloed);
-    let bus_soloed = |bus: Option<usize>| bus.and_then(|bus| buses.get(bus)).is_some_and(|bus| bus.soloed);
-    let track_heard = |track: &TrackSwitches| !track.switches.muted && (!any_soloed || track.switches.soloed || bus_soloed(track.on_bus));
+    let bus_soloed = |track: &TrackSwitches| track.its_bus(buses).is_some_and(|bus| bus.soloed);
+    let track_heard = |track: &TrackSwitches| !track.switches.muted && (!any_soloed || track.switches.soloed || bus_soloed(track));
     let kept = reached_by_a_solo(tracks, buses, sends);
     let bus_heard = |(place, bus): (usize, &Switches)| !bus.muted && (!any_soloed || bus.soloed || kept[place]);
     HeardThroughTheSolos { tracks: tracks.iter().map(track_heard).collect(), buses: buses.iter().enumerate().map(bus_heard).collect() }

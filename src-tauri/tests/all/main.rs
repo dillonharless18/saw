@@ -35,6 +35,8 @@ mod helpers_share_a_callback;
 #[cfg(target_os = "macos")]
 mod heavy_plugin_windows;
 #[cfg(target_os = "macos")]
+mod opening_steps;
+#[cfg(target_os = "macos")]
 mod plugin_controls;
 #[cfg(target_os = "macos")]
 mod plugin_tracks;

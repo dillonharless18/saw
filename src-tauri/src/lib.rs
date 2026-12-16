@@ -181,6 +181,16 @@ fn with_the_switch_of(old: &Session, mut new: Session) -> Session {
 }
 
 fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBuf>, audio: AudioPool) -> Result<ProjectView, String> {
+    replace_session_telling(state, replacement, folder, audio, |_| {})
+}
+
+fn replace_session_telling(
+    state: &AppState,
+    replacement: Session,
+    folder: Option<PathBuf>,
+    audio: AudioPool,
+    on_step: impl FnMut(helper_starts::OpeningStep),
+) -> Result<ProjectView, String> {
     let (view, starts) = {
         let mut session = session_taken_now(&state.session)?;
         let mut where_saved = lock(&state.where_saved, "where saved")?;
@@ -211,7 +221,7 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
     if starts.is_empty() {
         return Ok(view);
     }
-    Ok(ProjectView::of(&*handed_over(state, starts.started())?))
+    Ok(ProjectView::of(&*handed_over(state, starts.started_telling(on_step))?))
 }
 
 #[tauri::command]

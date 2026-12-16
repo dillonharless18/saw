@@ -100,6 +100,7 @@ import { ToolbarSlot, ToolbarZone } from "./ToolbarZone";
 import { ToolbarSwitch, type SwitchWords } from "./ToolbarSwitch";
 import { noticeShown } from "./soundStopped";
 import { useExportNotice } from "./useExportNotice";
+import { useOpeningNotice } from "./useOpeningNotice";
 import { MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES, VOICE_NOTICES, forgetHeadphonesTold, headphonesTold, rememberHeadphonesTold } from "./voiceNotices";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
 import { firstInTime, lyricChange, neighbourNote } from "./pianoRoll/lyricEditing";
@@ -564,16 +565,18 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     [askToIncludeSilent, bridge, withFile, exportNotice.starting, exportNotice.replied],
   );
 
+  const openingNotice = useOpeningNotice(bridge, setNotice);
   const openAnother = useCallback(
     () =>
       withFile(async () => {
-        const opened = await bridge.openProject();
+        openingNotice.began();
+        const opened = await bridge.openProject().finally(openingNotice.ended);
         if (opened === null) return;
         startOn(opened.project);
         setSavedAs(opened.name);
         setNotice(opened.notice);
       }),
-    [bridge, startOn, withFile],
+    [bridge, startOn, withFile, openingNotice.began, openingNotice.ended],
   );
 
   const { answer: saveFirstAnswer, ask: askToSaveFirst } = useQuestion();

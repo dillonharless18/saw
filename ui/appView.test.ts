@@ -17,6 +17,7 @@ import {
   noteRefsOf,
   notesSelectedWord,
   onlyNotesThere,
+  openingWords,
   readoutText,
   selectedOnTrack,
   selectionAfterChange,
@@ -52,6 +53,25 @@ describe("why a new project cannot be made now", () => {
       "Claude is still answering. Wait for it to finish before starting a new project.",
     );
     expect(newProjectBlockedBecause(false, false)).toBeNull();
+  });
+});
+
+describe("the words while a project opens", () => {
+  const dembow = { name: "dembow", started: 0, of: 0 };
+  const STILL = " Still starting a plugin. If it showed a window of its own, such as an update prompt, it may be waiting for your answer there.";
+
+  it("name the project before its plugins are known", () => {
+    expect(openingWords(dembow, false)).toBe("Opening “dembow”…");
+    expect(openingWords(dembow, true)).toBe("Opening “dembow”…");
+  });
+
+  it("count its plugins as they start", () => {
+    expect(openingWords({ ...dembow, started: 3, of: 10 }, false)).toBe("Opening “dembow”… starting plugins, 3 of 10.");
+  });
+
+  it("say after a long while that a plugin may be waiting on a window of its own", () => {
+    expect(openingWords({ ...dembow, started: 3, of: 10 }, true)).toBe(`Opening “dembow”… starting plugins, 3 of 10.${STILL}`);
+    expect(openingWords({ ...dembow, started: 10, of: 10 }, true)).toBe("Opening “dembow”… starting plugins, 10 of 10.");
   });
 });
 

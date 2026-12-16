@@ -391,6 +391,12 @@ export interface OpenedProject extends NamedProject {
   notice: string | null;
 }
 
+export interface ProjectOpening {
+  name: string;
+  started: number;
+  of: number;
+}
+
 export type AudioPick = number;
 
 export interface AudioPicked {
@@ -822,6 +828,7 @@ export interface Bridge {
   projectName(): Promise<string | null>;
   saveProject(saveAs: boolean): Promise<NamedProject | null>;
   openProject(): Promise<OpenedProject | null>;
+  onProjectOpening(callback: (opening: ProjectOpening) => void): Unsubscribe;
   exportToLogic(includeSilent: boolean): Promise<string | null>;
   onExportProgress(callback: (progress: ExportProgress) => void): Unsubscribe;
   onExportFinished(callback: (finished: ExportFinished) => void): Unsubscribe;
@@ -1081,6 +1088,7 @@ export const tauriBridge: Bridge = {
   projectName: () => invoke<string | null>("project_name"),
   saveProject: (saveAs) => invoke<NamedProject | null>("save_project", { saveAs }),
   openProject: () => invoke<OpenedProject | null>("open_saved_project"),
+  onProjectOpening: (callback) => subscribe<ProjectOpening>("project-opening", callback),
   exportToLogic: (includeSilent) => invoke<string | null>("export_to_logic", { includeSilent }),
   onExportProgress: (callback) => subscribe<ExportProgress>("export-progress", callback),
   onExportFinished: (callback) => subscribe<ExportFinished>("export-finished", callback),

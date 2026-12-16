@@ -20,7 +20,7 @@ pub const C5: u8 = 72;
 pub const LOUD: u8 = 110;
 pub const FAKE_TONE: &str = "fake:tone";
 pub const FAKE_HEAVY: &str = "fake:heavy";
-const FAKE_QUIETER: &str = "fake:quieter";
+pub const FAKE_QUIETER: &str = "fake:quieter";
 pub const LONG_ENOUGH_FOR_A_BUSY_MACHINE: Duration = Duration::from_secs(5);
 
 pub fn the_fake_helper() -> &'static Path {

@@ -45,6 +45,7 @@ import type {
   NotesWrite,
   NamedProject,
   OpenedProject,
+  ProjectOpening,
   NoteRef,
   OutsideWork,
   ProjectSettings,
@@ -1665,9 +1666,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     pickedInOpenPanel: null as NamedProject | null,
     refuseOpen: null as string | null,
     noticeOnOpen: null as string | null,
+    holdOpen: false,
+    finishOpen: () => {},
     async openProject(): Promise<OpenedProject | null> {
       fake.openCalls += 1;
       if (fake.pickedInOpenPanel === null) return null;
+      if (fake.holdOpen) await new Promise<void>((finished) => (fake.finishOpen = finished));
       if (fake.refuseOpen !== null) throw fake.refuseOpen;
       savedIn(fake.pickedInOpenPanel.name);
       reportStopped();
@@ -1675,6 +1679,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       keepWhatTheChatFileKept(fake.pickedInOpenPanel.name);
       return { ...fake.pickedInOpenPanel, notice: fake.noticeOnOpen };
     },
+    tellOpening: (_opening: ProjectOpening) => {},
+    onProjectOpening: listenedBy<ProjectOpening>((emit) => {
+      fake.tellOpening = emit;
+    }),
     exportCalls: 0,
     exportedSilent: [] as boolean[],
     noticeOnExport: "Exporting to “Untitled Export”…" as string | null,

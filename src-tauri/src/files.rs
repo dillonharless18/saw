@@ -10,9 +10,10 @@ use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::helper_starts::OpeningStep;
 use crate::menus;
 use crate::where_saved::{ChatHolds, ConversationWaits, Music, WhereSaved};
-use crate::{AppState, ProjectView, layouts, lock, session_taken_now, replace_session};
+use crate::{AppState, ProjectView, layouts, lock, replace_session_telling, session_taken_now};
 
 #[cfg(test)]
 mod audio_on_open;
@@ -208,8 +209,10 @@ pub(crate) fn open_saved_project(
         return Ok(None);
     };
     let name = storage::project_name(&folder);
+    let tell = |step: OpeningStep| tell_opening(&app, &name, step);
+    tell(OpeningStep { started: 0, of: 0 });
     let project = disk::open(&folder).map_err(|e| could_not_open_words(&name, &e))?;
-    let opened = replace_with_opened(&state, project, &folder)?;
+    let opened = replace_with_opened_telling(&state, project, &folder, tell)?;
     remember_as_last(&app, &folder);
     layouts::keep_the_window_layout(&app, &state);
     Ok(Some(OpenedProject { project: opened.view, name, notice: opened.notice }))
@@ -240,12 +243,30 @@ struct OpenedSession {
 }
 
 fn replace_with_opened(state: &AppState, project: Project, folder: &Path) -> Result<OpenedSession, String> {
+    replace_with_opened_telling(state, project, folder, |_| {})
+}
+
+fn replace_with_opened_telling(state: &AppState, project: Project, folder: &Path, on_step: impl FnMut(OpeningStep)) -> Result<OpenedSession, String> {
     let audio = audio_read_for(&project, folder, state.sample_rate);
     let missing = audio_missing(&project, |id| audio.buffer(id).is_some());
     let notice = missing_audio_notice(&project, &missing);
     let session = session_opened_from(project, folder).with_audio_missing(missing);
-    let view = replace_session(state, session, Some(folder.to_path_buf()), audio)?;
+    let view = replace_session_telling(state, session, Some(folder.to_path_buf()), audio, on_step)?;
     Ok(OpenedSession { view, notice })
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct OpeningView<'a> {
+    name: &'a str,
+    started: usize,
+    of: usize,
+}
+
+fn tell_opening(app: &AppHandle, name: &str, OpeningStep { started, of }: OpeningStep) {
+    if let Err(error) = app.emit(PROJECT_OPENING, OpeningView { name, started, of }) {
+        eprintln!("the page was not told how the open is going: {error}");
+    }
 }
 
 pub(crate) fn audio_read_for(project: &Project, folder: &Path, sample_rate: u32) -> AudioPool {
@@ -401,6 +422,7 @@ pub(crate) fn set_window_title(window: tauri::WebviewWindow, title: String) -> R
 }
 
 const FILE_MENU_CHOSEN: &str = "file-menu";
+const PROJECT_OPENING: &str = "project-opening";
 type FileItem = (&'static str, &'static str, Option<&'static str>);
 
 const FILE_MENU_GROUPS: [&[FileItem]; 3] = [

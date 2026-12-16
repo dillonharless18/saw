@@ -2,6 +2,7 @@ use std::io;
 
 use saw_core::{PluginRef, Project, StripKey, TrackId};
 use saw_plugin_host::link::Helper;
+use serde::Serialize;
 
 use crate::effect_helpers::{EffectBegun, chain_started, effects_of};
 use crate::plugin_helper::InAHelper;
@@ -25,6 +26,13 @@ impl Wanted {
         match self {
             Wanted::Instrument(track, plugin) => plugin_of(project, *track) == Some(plugin),
             Wanted::Effects(strip, effects) => effects_of(project, *strip) == effects.as_slice(),
+        }
+    }
+
+    fn plugins(&self) -> usize {
+        match self {
+            Wanted::Instrument(..) => 1,
+            Wanted::Effects(_, effects) => effects.len(),
         }
     }
 
@@ -79,9 +87,32 @@ impl Starts {
     }
 
     pub fn started(self) -> Started {
-        let Starts { start, starting, wanted } = self;
-        Started(wanted.into_iter().map(|wanted| wanted.begun(&start, starting)).collect())
+        self.started_telling(|_| {})
     }
+
+    pub fn started_telling(self, mut on_step: impl FnMut(OpeningStep)) -> Started {
+        let Starts { start, starting, wanted } = self;
+        let of = wanted.iter().map(Wanted::plugins).sum();
+        let mut started = 0;
+        on_step(OpeningStep { started, of });
+        Started(
+            wanted
+                .into_iter()
+                .map(|wanted| {
+                    started += wanted.plugins();
+                    let begun = wanted.begun(&start, starting);
+                    on_step(OpeningStep { started, of });
+                    begun
+                })
+                .collect(),
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct OpeningStep {
+    pub started: usize,
+    pub of: usize,
 }
 
 #[must_use = "what started is handed over under the locks"]

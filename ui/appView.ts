@@ -1,4 +1,4 @@
-import { noteKey, noteKeys, type KindOfChangeView, type NoteRef, type PadView, type ProjectView, type ProposalView, type SoundView } from "./bridge";
+import { noteKey, noteKeys, type KindOfChangeView, type NoteRef, type PadView, type ProjectOpening, type ProjectView, type ProposalView, type SoundView } from "./bridge";
 import { MASTER_AT_REST } from "./MasterRow";
 import { sungAs, type PlacedNote } from "./pianoRoll/editing";
 import { barsText, noteText, spanText, type Meter } from "./pianoRoll/noteText";
@@ -25,6 +25,18 @@ export function newProjectBlockedBecause(opening: boolean, claudeBusy: boolean):
   if (opening) return OPENING;
   if (claudeBusy) return CLAUDE_STILL_ANSWERING;
   return null;
+}
+
+const STILL_STARTING_A_PLUGIN =
+  "Still starting a plugin. If it showed a window of its own, such as an update prompt, it may be waiting for your answer there.";
+
+const pluginsLeftToStart = ({ started, of }: ProjectOpening) => of - started > 0;
+
+export function openingWords(opening: ProjectOpening, longWhile: boolean): string {
+  const named = `Opening “${opening.name}”…`;
+  if (opening.of === 0) return named;
+  const counted = `${named} starting plugins, ${opening.started} of ${opening.of}.`;
+  return longWhile && pluginsLeftToStart(opening) ? `${counted} ${STILL_STARTING_A_PLUGIN}` : counted;
 }
 
 export const windowTitle = (name: string, unsaved: boolean) => (unsaved ? `${name} — Edited` : name);

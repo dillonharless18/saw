@@ -23,6 +23,7 @@ const MODEL = "claude-opus-5-5";
 const MAX_TOKENS = 64_000;
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 const MAX_BROKEN_INPUT_RETRIES_IN_A_ROW = 2;
+const PROMPT_CACHE: Anthropic.Beta.BetaCacheControlEphemeral = { type: "ephemeral" };
 
 export interface ClaudeProviderOptions {
   apiKey: string;
@@ -142,7 +143,7 @@ const paramsOf = (request: ModelRequest): StreamParams => ({
   fallbacks: "default",
   thinking: { type: "adaptive" },
   output_config: { effort: "medium" },
-  cache_control: { type: "ephemeral" },
+  cache_control: PROMPT_CACHE,
   system: request.system,
   tools: request.tools.map(toolParam),
   messages: request.messages.map(toParam),

@@ -136,8 +136,15 @@ pub struct MissingEffectView {
     effect: usize,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NotRunning {
+    pub missing: Vec<TrackId>,
+    pub missing_effects: Vec<(StripKey, usize)>,
+}
+
 impl PluginsView {
-    pub fn of(scan: &PluginScan, missing: &[TrackId], missing_effects: &[(StripKey, usize)]) -> PluginsView {
+    pub fn of(scan: &PluginScan, not_running: &NotRunning) -> PluginsView {
+        let NotRunning { missing, missing_effects } = not_running;
         PluginsView {
             scanning: scan.is_scanning(),
             found: scan.of_kind(PluginKind::Instrument).map(FoundView::from).collect(),
@@ -185,7 +192,7 @@ mod tests {
     fn the_page_is_told_whether_a_scan_runs_what_it_found_each_effects_kind_and_which_tracks_and_master_miss_their_plugin_or_an_effect() {
         let scan = PluginScan { scanning: true, found: vec![lowpass(), dls()] };
         assert_eq!(
-            page_json(PluginsView::of(&scan, &[TrackId(3)], &[(StripKey::Track(TrackId(2)), 1), (StripKey::Master, 0)])),
+            page_json(PluginsView::of(&scan, &NotRunning { missing: vec![TrackId(3)], missing_effects: vec![(StripKey::Track(TrackId(2)), 1), (StripKey::Master, 0)] })),
             serde_json::json!({
                 "scanning": true,
                 "found": [{ "id": "au:aumu:dls :appl", "name": "DLSMusicDevice", "maker": "Apple" }],

@@ -12,7 +12,7 @@ use crate::helper_starts::Starts;
 use crate::effect_helpers::effects_of;
 use crate::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice, edits_into};
 use crate::plugin_controls::controls_followed;
-use crate::plugin_scan::{Find, PluginsView, name_of, rescan};
+use crate::plugin_scan::{Find, NotRunning, PluginsView, name_of, rescan};
 use crate::{AppState, ProjectView, handed_over, lock, session_taken_now, play_session, track_of};
 
 const PLUGIN_STOPPED: &str = "plugin-stopped";
@@ -98,16 +98,14 @@ fn found_now(state: &AppState) -> Result<Vec<Found>, String> {
     Ok(lock(&state.scan, "plugin scan")?.found().to_vec())
 }
 
-type Missing = (Vec<TrackId>, Vec<(StripKey, usize)>);
-
-fn missing_now(state: &AppState) -> Result<Missing, String> {
+fn not_running_now(state: &AppState) -> Result<NotRunning, String> {
     let plugins = lock(&state.plugins, "plugins")?;
-    Ok((plugins.missing(), plugins.missing_effects()))
+    Ok(NotRunning { missing: plugins.missing(), missing_effects: plugins.missing_effects() })
 }
 
 fn plugins_view(state: &AppState) -> Result<PluginsView, String> {
-    let (missing, missing_effects) = missing_now(state)?;
-    Ok(PluginsView::of(&*lock(&state.scan, "plugin scan")?, &missing, &missing_effects))
+    let not_running = not_running_now(state)?;
+    Ok(PluginsView::of(&*lock(&state.scan, "plugin scan")?, &not_running))
 }
 
 fn notices_now(state: &AppState) -> Result<Vec<PluginNotice>, String> {
@@ -202,9 +200,9 @@ pub(crate) fn settled(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-fn watched_once(app: &AppHandle, shown_missing: &mut Missing) -> Result<(), String> {
+fn watched_once(app: &AppHandle, shown: &mut NotRunning) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let (Ok(notices), Ok(edited), Ok(missing)) = (notices_now(&state), window_edits_taken(&state, PluginHelpers::window_edits), missing_now(&state)) else {
+    let (Ok(notices), Ok(edited), Ok(not_running)) = (notices_now(&state), window_edits_taken(&state, PluginHelpers::window_edits), not_running_now(&state)) else {
         return Err("a lock was poisoned".to_string());
     };
     controls_followed(&state, &found_now(&state)?)?;
@@ -214,8 +212,8 @@ fn watched_once(app: &AppHandle, shown_missing: &mut Missing) -> Result<(), Stri
         }
     }
     tell_the_page(app, edited);
-    if missing != *shown_missing {
-        *shown_missing = missing;
+    if not_running != *shown {
+        *shown = not_running;
         tell_of_plugins(app, &state);
     }
     Ok(())
@@ -223,10 +221,10 @@ fn watched_once(app: &AppHandle, shown_missing: &mut Missing) -> Result<(), Stri
 
 pub(crate) fn spawn_plugin_watcher(app: AppHandle) {
     thread::spawn(move || {
-        let mut shown_missing: Missing = (Vec::new(), Vec::new());
+        let mut shown = NotRunning::default();
         loop {
             thread::sleep(WATCHED_EVERY);
-            if watched_once(&app, &mut shown_missing).is_err() {
+            if watched_once(&app, &mut shown).is_err() {
                 return;
             }
         }
@@ -493,7 +491,7 @@ mod tests {
     }
 
     fn the_track_is_missing_once_given_up_on(state: &AppState, track: TrackId) {
-        assert_eq!(missing_now(state).expect("the locks").0, vec![track], "the plugin that never loaded was given up on and the engine told");
+        assert_eq!(not_running_now(state).expect("the locks").missing, vec![track], "the plugin that never loaded was given up on and the engine told");
     }
 
     #[test]
@@ -546,7 +544,7 @@ mod tests {
         let stand_in = a_helper_that_never_loads("scan");
         helpers_starting(&state, &stand_in);
         restarted(&state, track).expect("the locks");
-        assert_eq!(missing_now(&state).expect("the locks").0, vec![track], "the stand-in refuses to start until told to hang");
+        assert_eq!(not_running_now(&state).expect("the locks").missing, vec![track], "the stand-in refuses to start until told to hang");
         *state.scan.lock().unwrap() = crate::testing::scan_that_found(vec![dls()]);
         hanging(&stand_in);
 
@@ -572,7 +570,7 @@ mod tests {
             },
         );
 
-        assert_eq!(missing_now(&state).expect("the locks").0, Vec::<TrackId>::new(), "the start given up on was for a plugin no longer wanted");
+        assert_eq!(not_running_now(&state).expect("the locks").missing, Vec::<TrackId>::new(), "the start given up on was for a plugin no longer wanted");
     }
 
     #[test]

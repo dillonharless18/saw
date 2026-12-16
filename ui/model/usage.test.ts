@@ -70,7 +70,7 @@ describe("what a chat has spent", () => {
   });
 });
 
-describe("what a chat has spent", () => {
+describe("what bringing the earlier chat back cost", () => {
   const call = onOpus55({ input: 100, output: 10 });
 
   it("counts every call in the whole, and only the calls that bring the earlier chat back in what restoring it cost", () => {

@@ -37,13 +37,15 @@ function effectsOn(strip: MixStrip, effectsOnTheMaster: number): number {
   return effectsOnTheMaster;
 }
 
+export const takesTheEffect = (onto: MixStrip, carried: Carried | null): carried is Carried => carried?.from.strip === onto.strip;
+
 export function moveOnto(onto: MixStrip, carried: Carried | null, effectsOnTheMaster: number): EffectMove | null {
-  if (carried?.from.strip !== onto.strip) return null;
+  if (!takesTheEffect(onto, carried)) return null;
   return { from: effectStripOf(carried.from), place: carried.place, onto: effectStripOf(onto), effectsOnto: effectsOn(onto, effectsOnTheMaster) };
 }
 
 const takesTheDrop = (carrying: Carrying, onto: MixStrip, setOver: (over: boolean) => void) => (event: React.DragEvent) => {
-  if (carrying.carried?.from.strip !== onto.strip) return;
+  if (!takesTheEffect(onto, carrying.carried)) return;
   event.preventDefault();
   if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
   setOver(true);

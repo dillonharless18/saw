@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { effectStripOf, moveOnto, type MixStrip } from "./mixCarrying";
+import { effectStripOf, moveOnto, takesTheEffect, type MixStrip } from "./mixCarrying";
 import { bus, track } from "./testing/fakeBridge";
 
 const synth: MixStrip = { strip: "track", track: track(1, "Synth", { effects: ["a", "b"] }) };
@@ -35,5 +35,14 @@ describe("a drop moves the carried effect", () => {
     expect(moveOnto(drums, { from: synth, place: 0 }, 0)).toBeNull();
     expect(moveOnto(master, { from: drums, place: 0 }, 0)).toBeNull();
     expect(moveOnto(synth, { from: master, place: 0 }, 0)).toBeNull();
+  });
+});
+
+describe("a strip takes a carried effect", () => {
+  it("only from its own kind of strip, and only while one is carried", () => {
+    expect(takesTheEffect(keys, { from: drums, place: 0 })).toBe(true);
+    expect(takesTheEffect(master, { from: master, place: 0 })).toBe(true);
+    expect(takesTheEffect(bass, { from: drums, place: 0 })).toBe(false);
+    expect(takesTheEffect(bass, null)).toBe(false);
   });
 });

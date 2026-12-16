@@ -60,7 +60,7 @@ const QUESTION = [{ role: "user" as const, text: "what is in bar 1?" }];
 
 const ONE_HOUR_CACHE = { type: "ephemeral", ttl: "1h" };
 
-const OVERLOADED = () =>
+const overloadedResponse = () =>
   new Response(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } }), {
     status: 529,
     headers: { "content-type": "application/json", "retry-after-ms": "1" },
@@ -145,7 +145,7 @@ describe("what the Claude adapter sends", () => {
   it.each([
     ["a reply the fallback model finished", [FALLBACK_REPLY]],
     ["asking again after broken tool input", [GARBLED_TOOL_INPUT, TEXT_REPLY]],
-    ["the SDK retrying an overloaded API", [OVERLOADED(), TEXT_REPLY]],
+    ["the SDK retrying an overloaded API", [overloadedResponse(), TEXT_REPLY]],
   ])("asks for the 1-hour prompt cache on every request, including %s", async (_case, replies) => {
     const { provider, sent } = replaying(...replies);
     await run(provider.streamTurn(request(QUESTION)));

@@ -29,6 +29,26 @@ describe("what a call costs", () => {
     expect(costOf(call)).toBeCloseTo(5 + 10 + 0.5 + 25, 10);
   });
 
+  it.each([
+    ["claude-sonnet-5-5", 2 + 2.5 + 4 + 0.1 + 10],
+    ["claude-sonnet-5", 2 + 2.5 + 4 + 0.2 + 10],
+  ])("prices a million tokens of each kind on %s at its published rates", (model, dollars) => {
+    const call: CallUsage = { model, tokens: tokens({ input: MILLION, cacheWritten5m: MILLION, cacheWritten1h: MILLION, cacheRead: MILLION, output: MILLION }) };
+    expect(costOf(call)).toBeCloseTo(dollars, 10);
+  });
+
+  const onHaiku55 = (some: Partial<TokenUse>): CallUsage => ({ model: "claude-haiku-5-5", tokens: tokens(some) });
+
+  it("prices Haiku 5.5 at its rates for a prompt of up to 100,000 tokens", () => {
+    const call = onHaiku55({ input: 10_000, cacheWritten5m: 10_000, cacheWritten1h: 30_000, cacheRead: 50_000, output: 1_000 });
+    expect(costOf(call)).toBeCloseTo((10_000 * 0.1 + 10_000 * 0.125 + 30_000 * 0.2 + 50_000 * 0.01 + 1_000 * 0.5) / MILLION, 10);
+  });
+
+  it("prices Haiku 5.5 at its higher rates once the prompt, cache reads and writes included, is over 100,000 tokens", () => {
+    const call = onHaiku55({ input: 1, cacheWritten5m: 10_000, cacheWritten1h: 40_000, cacheRead: 50_000, output: 1_000 });
+    expect(costOf(call)).toBeCloseTo((1 * 0.5 + 10_000 * 0.625 + 40_000 * 1 + 50_000 * 0.05 + 1_000 * 2.5) / MILLION, 10);
+  });
+
   it("knows no price for a model it has no rates for", () => {
     expect(costOf({ model: "claude-unheard-of", tokens: tokens({ input: 10 }) })).toBeNull();
   });

@@ -109,9 +109,8 @@ import { firstInTime, lyricChange, neighbourNote } from "./pianoRoll/lyricEditin
 import type { LyricThen } from "./pianoRoll/LyricBox";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
 import { acceptedStep, changedRows, isPickedAlready } from "./chat/entries";
-import { createClaudeProvider } from "./model/claudeProvider";
+import { claudeAskingAsKept } from "./model/askingAsKept";
 import type { ModelProvider } from "./model/provider";
-import { CLAUDE_PROFILE } from "./model/providerProfile";
 import {
   copyOf,
   duplicateShift,
@@ -230,8 +229,6 @@ export interface AppProps {
   createProvider?: (apiKey: string) => ModelProvider;
   pictureDrawing?: PictureDrawing;
 }
-
-const claudeProvider = (apiKey: string) => createClaudeProvider({ apiKey, profile: CLAUDE_PROFILE });
 
 const STOPPED: TransportView = { playing: false, recording: false, countInBeat: null };
 
@@ -403,7 +400,8 @@ function ProjectFields({
   );
 }
 
-export default function App({ bridge, createProvider = claudeProvider, pictureDrawing = BROWSER_DRAWING }: AppProps) {
+export default function App({ bridge, createProvider: givenProvider, pictureDrawing = BROWSER_DRAWING }: AppProps) {
+  const createProvider = useMemo(() => givenProvider ?? claudeAskingAsKept(bridge), [givenProvider, bridge]);
   const readPictureHere = useCallback((file: File) => readPicture(file, pictureDrawing), [pictureDrawing]);
   useEffect(() => keepDroppedFilesFromOpening(window), []);
   const chatInput = useRef<HTMLTextAreaElement | HTMLInputElement>(null);

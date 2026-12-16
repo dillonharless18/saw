@@ -18,6 +18,7 @@ pub(crate) use editor_route::PageEditor;
 #[cfg(target_os = "macos")]
 mod apple_speech;
 mod asking;
+mod brain;
 mod click;
 mod theme;
 mod track_heads;
@@ -885,6 +886,8 @@ pub fn run() {
             layouts::delete_layout,
             theme::theme,
             theme::set_theme,
+            brain::brain,
+            brain::set_brain,
             outside_apps::connect::ai_apps,
             outside_apps::connect::set_letting_ai_apps_connect,
             outside_apps::connect::take_back_ai_app,

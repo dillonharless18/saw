@@ -112,6 +112,7 @@ import { TRACK_HEADS_ALL_SHOWN, type TrackHeadPart, type TrackHeads } from "../t
 import type { TrackMenuChoice, TrackMenuLook } from "../trackMenuBar";
 import { TRACK_COLOURS } from "../trackColours";
 import { THEME_AS_BUILT, type Theme } from "../settings/theme";
+import { TODAYS_BRAIN, type Brain } from "../model/brain";
 import { DEFAULT_PANE_WIDTHS, SONG_MAP_HEIGHT_AS_BUILT, withinLimits, type PaneWidths } from "../paneSizes";
 
 export const REST_VOLUME = 1;
@@ -1660,6 +1661,15 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       return () => {
         fake.themeListeners.delete(callback);
       };
+    },
+    keptBrain: TODAYS_BRAIN as Brain,
+    brainRefusal: null as string | null,
+    async brain(): Promise<Brain> {
+      return fake.keptBrain;
+    },
+    async setBrain(brain: Brain): Promise<void> {
+      if (fake.brainRefusal !== null) throw new Error(fake.brainRefusal);
+      fake.keptBrain = brain;
     },
     taughtSoundsKept: [] as TaughtView["sounds"],
     taughtSoundsRefused: null as string | null,

@@ -133,7 +133,7 @@ describe("AI Apps: Let AI Apps Connect and the apps allowed", () => {
 });
 
 describe("the keyboard and a screen reader", () => {
-  it("move between panes with the arrow keys, and Tab reaches the pane's switches, what Claude has cost, and Done", async () => {
+  it("move between panes with the arrow keys, and Tab reaches the pane's choices and switches, what Claude has cost, and Done", async () => {
     const { window, user } = await openSettings();
     await checkbox(window, "Ask Before Discarding a Proposal");
     within(window).getByRole("tab", { name: "General" }).focus();
@@ -141,9 +141,15 @@ describe("the keyboard and a screen reader", () => {
     await user.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}");
     expect(document.activeElement).toBe(within(window).getByRole("tab", { name: "Claude" }));
     expect(within(window).getByRole("tabpanel", { name: "Claude" })).toBeTruthy();
+    const model = await within(window).findByRole("radio", { name: "Opus 5.5" });
+    const effort = within(window).getByRole("radio", { name: "Medium" });
     const box = await checkbox(window, "Undo Claude's Mix Changes");
     const remembering = await checkbox(window, "Remember My Preferences");
 
+    await user.tab();
+    expect(document.activeElement).toBe(model);
+    await user.tab();
+    expect(document.activeElement).toBe(effort);
     await user.tab();
     expect(document.activeElement).toBe(box);
     await user.tab();

@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { Brain } from "./model/brain";
 import type { Checklist } from "./model/checklist";
 import type { Picture } from "./model/provider";
 import type { ClickSound } from "./settings/click";
@@ -926,6 +927,8 @@ export interface Bridge {
   theme(): Promise<Theme>;
   setTheme(theme: Theme): Promise<void>;
   onTheme(callback: (theme: Theme) => void): Unsubscribe;
+  brain(): Promise<Brain>;
+  setBrain(brain: Brain): Promise<void>;
   onOpenSettings(callback: () => void): Unsubscribe;
   onOpenCustomizeToolbar(callback: () => void): Unsubscribe;
   scales(): Promise<ScaleInfo[]>;
@@ -1215,6 +1218,8 @@ export const tauriBridge: Bridge = {
   theme: () => invoke<Theme>("theme"),
   setTheme: (theme) => invoke<void>("set_theme", { theme }),
   onTheme: (callback) => subscribe<Theme>("theme", callback),
+  brain: () => invoke<Brain>("brain"),
+  setBrain: (brain) => invoke<void>("set_brain", { brain }),
   onOpenSettings: (callback) => subscribe("open-settings", () => callback()),
   onOpenCustomizeToolbar: (callback) => subscribe("open-customize-toolbar", () => callback()),
   scales: () => invoke<ScaleInfo[]>("scales"),

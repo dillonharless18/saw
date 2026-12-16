@@ -5,6 +5,7 @@ use saw_core::{Arrangement, ClickSound, Layout, SavedLayout};
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
+use crate::brain::Brain;
 use crate::files;
 use crate::theme::Theme;
 
@@ -37,6 +38,8 @@ pub(crate) struct AppSettings {
     pub(crate) layouts: Vec<SavedLayout>,
     #[serde(default, deserialize_with = "saw_core::read_or_default")]
     pub(crate) arrangement: Arrangement,
+    #[serde(default, deserialize_with = "saw_core::read_or_default")]
+    pub(crate) brain: Brain,
 }
 
 impl Default for AppSettings {
@@ -52,6 +55,7 @@ impl Default for AppSettings {
             last_layout: Layout::DEFAULT,
             layouts: Vec::new(),
             arrangement: Arrangement::Write,
+            brain: Brain::default(),
         }
     }
 }
@@ -95,6 +99,7 @@ pub(crate) enum SettingChange {
     LastLayout(Layout),
     Layouts(Vec<SavedLayout>),
     Arrangement(Arrangement),
+    Brain(Brain),
 }
 
 pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettings {
@@ -109,6 +114,7 @@ pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettin
         SettingChange::LastLayout(last_layout) => AppSettings { last_layout, ..settings },
         SettingChange::Layouts(layouts) => AppSettings { layouts, ..settings },
         SettingChange::Arrangement(arrangement) => AppSettings { arrangement, ..settings },
+        SettingChange::Brain(brain) => AppSettings { brain, ..settings },
     }
 }
 
@@ -158,6 +164,7 @@ mod tests {
                 last_layout: Layout::DEFAULT,
                 layouts: Vec::new(),
                 arrangement: Arrangement::Write,
+                brain: Brain::default(),
             }
         );
     }
@@ -191,7 +198,9 @@ mod tests {
         assert_eq!(changed(start.clone(), SettingChange::LastLayout(mixing.clone())), AppSettings { last_layout: mixing.clone(), ..start.clone() });
         let saved = vec![SavedLayout { name: "Mixing".to_string(), layout: mixing, arrangement: Arrangement::Mix }];
         assert_eq!(changed(start.clone(), SettingChange::Layouts(saved.clone())), AppSettings { layouts: saved, ..start.clone() });
-        assert_eq!(changed(start.clone(), SettingChange::Arrangement(Arrangement::Mix)), AppSettings { arrangement: Arrangement::Mix, ..start });
+        assert_eq!(changed(start.clone(), SettingChange::Arrangement(Arrangement::Mix)), AppSettings { arrangement: Arrangement::Mix, ..start.clone() });
+        let sonnet = Brain { model: crate::brain::ClaudeModel::Sonnet5_5, ..Brain::default() };
+        assert_eq!(changed(start.clone(), SettingChange::Brain(sonnet)), AppSettings { brain: sonnet, ..start });
     }
 
     #[test]

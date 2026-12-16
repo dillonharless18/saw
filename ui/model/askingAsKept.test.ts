@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+
+import { claudeAskingAsKept } from "./askingAsKept";
+import { TODAYS_BRAIN, type Brain } from "./brain";
+import { TEXT_REPLY } from "./fixtures/claudeStreams";
+import { ModelError, type ModelEvent, type ModelRequest } from "./provider";
+
+const CLAUDES_REQUEST_BEFORE_PROFILES =
+  '{"model":"claude-opus-5-5","max_tokens":64000,"fallbacks":"default","thinking":{"type":"adaptive"},"output_config":{"effort":"medium"},' +
+  '"cache_control":{"type":"ephemeral","ttl":"1h"},"system":"You read music.","tools":[],"messages":[{"role":"user","content":"what is in bar 1?"}],"stream":true}';
+
+const REQUEST: ModelRequest = { system: "You read music.", tools: [], messages: [{ role: "user", text: "what is in bar 1?" }] };
+
+interface Sent {
+  rawBody: string;
+  body: Record<string, unknown>;
+  beta: string | null;
+}
+
+function askingWith(kept: { brain(): Promise<Brain> }) {
+  const sent: Sent[] = [];
+  const createProvider = claudeAskingAsKept(kept, async (_url, init) => {
+    const headers = new Headers(Object.fromEntries(init?.headers as Iterable<[string, string]>));
+    sent.push({ rawBody: String(init?.body), body: JSON.parse(String(init?.body)), beta: headers.get("anthropic-beta") });
+    return new Response(TEXT_REPLY, { status: 200, headers: { "content-type": "text/event-stream" } });
+  });
+  return { provider: createProvider("sk-test"), sent };
+}
+
+const keeping = (brain: Brain) => ({ brain: async () => brain });
+
+async function ask(events: AsyncIterable<ModelEvent>) {
+  for await (const _ of events);
+}
+
+describe("asking with the model and effort kept in Settings", () => {
+  it("sends today's request byte for byte with nothing chosen", async () => {
+    const { provider, sent } = askingWith(keeping(TODAYS_BRAIN));
+    await ask(provider.streamTurn(REQUEST));
+
+    expect(sent[0].rawBody).toBe(CLAUDES_REQUEST_BEFORE_PROFILES);
+    expect(sent[0].beta).toBe("server-side-fallback-2026-07-01");
+  });
+
+  it("changes only the model and effort the request carries", async () => {
+    const { provider, sent } = askingWith(keeping({ provider: "anthropic", model: "claude-sonnet-5-5", effort: "high" }));
+    await ask(provider.streamTurn(REQUEST));
+
+    expect(sent[0].body).toEqual({ ...JSON.parse(CLAUDES_REQUEST_BEFORE_PROFILES), model: "claude-sonnet-5-5", output_config: { effort: "high" } });
+    expect(sent[0].beta).toBe("server-side-fallback-2026-07-01");
+  });
+
+  it("asks Haiku 5.5 without the fallback it does not have", async () => {
+    const { provider, sent } = askingWith(keeping({ provider: "anthropic", model: "claude-haiku-5-5", effort: "low" }));
+    await ask(provider.streamTurn(REQUEST));
+
+    const { fallbacks: _, ...withoutFallbacks } = JSON.parse(CLAUDES_REQUEST_BEFORE_PROFILES);
+    expect(sent[0].body).toEqual({ ...withoutFallbacks, model: "claude-haiku-5-5", output_config: { effort: "low" } });
+    expect(sent[0].beta).toBeNull();
+  });
+
+  it("reads the setting again for each call, so a change is heard by the next ask", async () => {
+    let kept: Brain = TODAYS_BRAIN;
+    const { provider, sent } = askingWith({ brain: async () => kept });
+
+    await ask(provider.streamTurn(REQUEST));
+    kept = { provider: "anthropic", model: "claude-haiku-5-5", effort: "medium" };
+    await ask(provider.streamTurn(REQUEST));
+
+    expect(sent.map(({ body }) => body.model)).toEqual(["claude-opus-5-5", "claude-haiku-5-5"]);
+  });
+
+  it("says SAW could not read the setting, and asks no model, when the read fails", async () => {
+    const { provider, sent } = askingWith({ brain: () => Promise.reject(new Error("disk unreadable")) });
+
+    const asking = ask(provider.streamTurn(REQUEST));
+
+    await expect(asking).rejects.toThrow(ModelError);
+    await expect(asking).rejects.toThrow("SAW could not read which Claude model to ask, in Settings ▸ Claude: disk unreadable");
+    expect(sent).toEqual([]);
+  });
+});

@@ -3,11 +3,12 @@ import { useId, useMemo } from "react";
 import type { Bridge } from "../bridge";
 import { SpentSummary } from "../chat/SpentSummary";
 import type { Spent } from "../model/usage";
+import { BrainChoice, type BrainBridge } from "./BrainChoice";
 import { PreferencesList, type PreferencesBridge } from "./PreferencesList";
 import { SwitchRow, SwitchRowView } from "./SwitchRow";
 import { useKeptSwitch, type KeptSwitch } from "./useKeptSwitch";
 
-export type ClaudeBridge = PreferencesBridge & Pick<Bridge, "undoingClaudesMixChanges" | "setUndoingClaudesMixChanges" | "rememberingPreferences" | "setRememberingPreferences">;
+export type ClaudeBridge = PreferencesBridge & BrainBridge & Pick<Bridge, "undoingClaudesMixChanges" | "setUndoingClaudesMixChanges" | "rememberingPreferences" | "setRememberingPreferences">;
 
 export function ClaudePane({ bridge, spent }: { bridge: ClaudeBridge; spent: Spent }) {
   const mixUndo = useMemo<KeptSwitch>(
@@ -20,6 +21,7 @@ export function ClaudePane({ bridge, spent }: { bridge: ClaudeBridge; spent: Spe
   );
   return (
     <>
+      <BrainChoice bridge={bridge} />
       <SwitchRow kept={mixUndo} label="Undo Claude's Mix Changes">
         Command-Z takes back each mute, solo and volume change Claude makes. Off, Claude says what it set instead.
       </SwitchRow>

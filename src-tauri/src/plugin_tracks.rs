@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use saw_core::{Project, StripKey, TrackId};
+use saw_core::{PluginsNotRunning, Project, StripKey, TrackId};
 use saw_plugin_host::{Deadline, Found, Pressed};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -13,7 +13,7 @@ use crate::effect_helpers::effects_of;
 use crate::view::StripDto;
 use crate::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice, edits_into};
 use crate::plugin_controls::controls_followed;
-use crate::plugin_scan::{Find, NotRunning, PluginsView, name_of, rescan};
+use crate::plugin_scan::{Find, PluginsView, name_of, rescan};
 use crate::{AppState, ProjectView, handed_over, lock, session_taken_now, play_session, track_of};
 
 const PLUGIN_STOPPED: &str = "plugin-stopped";
@@ -87,9 +87,9 @@ fn found_now(state: &AppState) -> Result<Vec<Found>, String> {
     Ok(lock(&state.scan, "plugin scan")?.found().to_vec())
 }
 
-fn not_running_now(state: &AppState) -> Result<NotRunning, String> {
+fn not_running_now(state: &AppState) -> Result<PluginsNotRunning, String> {
     let plugins = lock(&state.plugins, "plugins")?;
-    Ok(NotRunning { missing: plugins.missing(), slow_to_start: plugins.slow_to_start(), starting: plugins.starting(), missing_effects: plugins.missing_effects() })
+    Ok(PluginsNotRunning { missing: plugins.missing(), slow_to_start: plugins.slow_to_start(), starting: plugins.starting(), missing_effects: plugins.missing_effects() })
 }
 
 fn plugins_view(state: &AppState) -> Result<PluginsView, String> {
@@ -189,7 +189,7 @@ pub(crate) fn settled(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-fn watched_once(app: &AppHandle, shown: &mut NotRunning) -> Result<(), String> {
+fn watched_once(app: &AppHandle, shown: &mut PluginsNotRunning) -> Result<(), String> {
     let state = app.state::<AppState>();
     let (Ok(notices), Ok(edited), Ok(not_running)) = (notices_now(&state), window_edits_taken(&state, PluginHelpers::window_edits), not_running_now(&state)) else {
         return Err("a lock was poisoned".to_string());
@@ -210,7 +210,7 @@ fn watched_once(app: &AppHandle, shown: &mut NotRunning) -> Result<(), String> {
 
 pub(crate) fn spawn_plugin_watcher(app: AppHandle) {
     thread::spawn(move || {
-        let mut shown = NotRunning::default();
+        let mut shown = PluginsNotRunning::default();
         loop {
             thread::sleep(WATCHED_EVERY);
             if watched_once(&app, &mut shown).is_err() {

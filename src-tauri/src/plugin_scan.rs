@@ -2,7 +2,7 @@ use std::io;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use saw_core::{EffectKind, PluginFound, PluginRef, PluginsFound, StripKey, TrackId};
+use saw_core::{EffectKind, PluginFound, PluginRef, PluginsFound, PluginsNotRunning, TrackId};
 use saw_plugin_host::{Found, PluginKind};
 use serde::Serialize;
 
@@ -139,21 +139,13 @@ pub struct MissingEffectView {
     effect: usize,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct NotRunning {
-    pub missing: Vec<TrackId>,
-    pub slow_to_start: Vec<TrackId>,
-    pub starting: Vec<TrackId>,
-    pub missing_effects: Vec<(StripKey, usize)>,
-}
-
 fn numbered(tracks: &[TrackId]) -> Vec<u32> {
     tracks.iter().map(|track| track.0).collect()
 }
 
 impl PluginsView {
-    pub fn of(scan: &PluginScan, not_running: &NotRunning) -> PluginsView {
-        let NotRunning { missing, slow_to_start, starting, missing_effects } = not_running;
+    pub fn of(scan: &PluginScan, not_running: &PluginsNotRunning) -> PluginsView {
+        let PluginsNotRunning { missing, slow_to_start, starting, missing_effects } = not_running;
         PluginsView {
             scanning: scan.is_scanning(),
             found: scan.of_kind(PluginKind::Instrument).map(FoundView::from).collect(),
@@ -170,6 +162,8 @@ impl PluginsView {
 mod tests {
     use std::sync::mpsc;
     use std::time::Duration;
+
+    use saw_core::StripKey;
 
     use super::*;
     use crate::testing::{dls_found as dls, lowpass_found as lowpass, page_json};
@@ -202,7 +196,7 @@ mod tests {
     fn the_page_is_told_whether_a_scan_runs_what_it_found_each_effects_kind_which_tracks_start_their_plugin_or_took_too_long_and_which_tracks_buses_and_master_miss_their_plugin_or_an_effect() {
         let scan = PluginScan { scanning: true, found: vec![lowpass(), dls()] };
         assert_eq!(
-            page_json(PluginsView::of(&scan, &NotRunning { missing: vec![TrackId(3), TrackId(5)], slow_to_start: vec![TrackId(5)], starting: vec![TrackId(4)], missing_effects: vec![(StripKey::Track(TrackId(2)), 1), (StripKey::Master, 0), (StripKey::Bus(saw_core::BusId(9)), 2)] })),
+            page_json(PluginsView::of(&scan, &PluginsNotRunning { missing: vec![TrackId(3), TrackId(5)], slow_to_start: vec![TrackId(5)], starting: vec![TrackId(4)], missing_effects: vec![(StripKey::Track(TrackId(2)), 1), (StripKey::Master, 0), (StripKey::Bus(saw_core::BusId(9)), 2)] })),
             serde_json::json!({
                 "scanning": true,
                 "found": [{ "id": "au:aumu:dls :appl", "name": "DLSMusicDevice", "maker": "Apple" }],

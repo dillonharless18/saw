@@ -1361,6 +1361,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     newProjectCalls: [] as TimeSignature[],
     async newProject(meter: TimeSignature): Promise<ProjectView> {
       fake.newProjectCalls.push(meter);
+      fake.reopenForgone = true;
       savedIn(null);
       reportStopped();
       forgetProposals();
@@ -1384,6 +1385,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     } as ProjectView,
     async newFromDemo(): Promise<ProjectView> {
       fake.demoCalls += 1;
+      fake.reopenForgone = true;
       savedIn(null);
       reportStopped();
       forgetProposals();
@@ -1450,14 +1452,14 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     lastProject: null as NamedProject | null,
     notReopened: null as string | null,
     noticeOnReopen: null as string | null,
-    reopenAsked: false,
+    reopenForgone: false,
     reopenCalls: 0,
     holdReopen: false,
     finishReopen: () => {},
     async reopenLastProject(): Promise<OpenedProject | null> {
       fake.reopenCalls += 1;
-      if (fake.reopenAsked) return null;
-      fake.reopenAsked = true;
+      if (fake.reopenForgone) return null;
+      fake.reopenForgone = true;
       if (fake.holdReopen) await new Promise<void>((finished) => (fake.finishReopen = finished));
       if (fake.notReopened !== null) throw fake.notReopened;
       const last = fake.lastProject;
@@ -1728,6 +1730,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (fake.pickedInOpenPanel === null) return null;
       if (fake.holdOpen) await new Promise<void>((finished) => (fake.finishOpen = finished));
       if (fake.refuseOpen !== null) throw fake.refuseOpen;
+      fake.reopenForgone = true;
       savedIn(fake.pickedInOpenPanel.name);
       reportStopped();
       forgetProposals();

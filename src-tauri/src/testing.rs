@@ -80,7 +80,7 @@ pub(crate) fn app_state_on(mut handle: EngineHandle, keyboard: FakeKeyboard, ses
         where_saved: Arc::new(Mutex::new(WhereSaved::NotYet)),
         opened: Arc::default(),
         outside_apps: Mutex::new(None),
-        reopen_asked: AtomicBool::default(),
+        reopen_forgone: AtomicBool::default(),
         voice: Mutex::new(Voice::from(Box::new(NoMic))),
         keeping_taught_sounds: Mutex::default(),
         takes: Mutex::default(),

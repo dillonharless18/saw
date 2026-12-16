@@ -113,7 +113,7 @@ struct AppState {
     where_saved: Arc<Mutex<WhereSaved>>,
     opened: Arc<AtomicU64>,
     outside_apps: Mutex<Option<saw_channel::Listening>>,
-    reopen_asked: AtomicBool,
+    reopen_forgone: AtomicBool,
     voice: Mutex<humming::Voice>,
     keeping_taught_sounds: Mutex<()>,
     takes: Mutex<takes::Takes>,
@@ -192,6 +192,7 @@ fn replace_session_telling(
     audio: AudioPool,
     on_step: impl FnMut(helper_starts::PluginsStarted),
 ) -> Result<ProjectView, String> {
+    state.reopen_forgone.store(true, Ordering::SeqCst);
     let (view, starts) = {
         let mut session = session_taken_now(&state.session)?;
         let mut where_saved = lock(&state.where_saved, "where saved")?;
@@ -722,7 +723,7 @@ pub fn run() {
         where_saved: Arc::new(Mutex::new(WhereSaved::NotYet)),
         opened: Arc::default(),
         outside_apps: Mutex::new(None),
-        reopen_asked: AtomicBool::default(),
+        reopen_forgone: AtomicBool::default(),
         voice: Mutex::new(humming::Voice::from(Box::new(DefaultMic::default()))),
         keeping_taught_sounds: Mutex::default(),
         takes: Mutex::default(),

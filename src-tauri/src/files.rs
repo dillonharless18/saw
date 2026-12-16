@@ -209,14 +209,24 @@ pub(crate) fn open_saved_project(
     let Some(folder) = folder_chosen_to_open(&app, &window) else {
         return Ok(None);
     };
-    let name = storage::project_name(&folder);
-    let tell = |step: PluginsStarted| tell_opening(&app, &name, step);
-    tell(PluginsStarted { started: 0, of: 0 });
-    let project = disk::open(&folder).map_err(|e| could_not_open_words(&name, &e))?;
-    let opened = replace_with_opened_telling(&state, project, &folder, tell)?;
+    let opened = opened_telling(&app, &state, &folder, |name, e| could_not_open_words(name, &e))?;
     remember_as_last(&app, &folder);
-    layouts::keep_the_window_layout(&app, &state);
-    Ok(Some(OpenedProject { project: opened.view, name, notice: opened.notice }))
+    Ok(Some(opened))
+}
+
+fn opened_telling(
+    app: &AppHandle,
+    state: &AppState,
+    folder: &Path,
+    refused: impl FnOnce(&str, StorageError) -> String,
+) -> Result<OpenedProject, String> {
+    let name = storage::project_name(folder);
+    let tell = |step: PluginsStarted| tell_opening(app, &name, step);
+    tell(PluginsStarted { started: 0, of: 0 });
+    let project = disk::open(folder).map_err(|e| refused(&name, e))?;
+    let opened = replace_with_opened_telling(state, project, folder, tell)?;
+    layouts::keep_the_window_layout(app, state);
+    Ok(OpenedProject { project: opened.view, name, notice: opened.notice })
 }
 
 fn folder_chosen_to_open(app: &AppHandle, window: &tauri::WebviewWindow) -> Option<PathBuf> {
@@ -399,11 +409,12 @@ fn not_reopened_notice(name: &str, why: &str) -> String {
 
 #[tauri::command(async)]
 pub(crate) fn reopen_last_project(app: AppHandle, state: tauri::State<'_, AppState>) -> Result<Option<OpenedProject>, String> {
-    reopen_once(&state.reopen_asked, || {
+    reopen_once(&state.reopen_forgone, || {
         let Some(marker) = last_project_marker(&app) else {
             return Ok(None);
         };
-        reopened_as_noted(&marker, |folder| reopened_from(&app, &state, folder)).transpose()
+        reopened_as_noted(&marker, |folder| opened_telling(&app, &state, folder, |_, e| why_not_reopened(e, folder, || folder.exists())))
+            .transpose()
     })
 }
 
@@ -412,16 +423,6 @@ fn reopen_once<T>(asked: &AtomicBool, reopen: impl FnOnce() -> Result<Option<T>,
         return Ok(None);
     }
     reopen()
-}
-
-fn reopened_from(app: &AppHandle, state: &AppState, folder: &Path) -> Result<OpenedProject, String> {
-    let name = storage::project_name(folder);
-    let tell = |step: PluginsStarted| tell_opening(app, &name, step);
-    tell(PluginsStarted { started: 0, of: 0 });
-    let project = disk::open(folder).map_err(|e| why_not_reopened(e, folder, || folder.exists()))?;
-    let opened = replace_with_opened_telling(state, project, folder, tell)?;
-    layouts::keep_the_window_layout(app, state);
-    Ok(OpenedProject { project: opened.view, name, notice: opened.notice })
 }
 
 fn reopened_as_noted<T>(marker: &Path, reopen: impl FnOnce(&Path) -> Result<T, String>) -> Option<Result<T, String>> {
@@ -680,6 +681,15 @@ mod tests {
         let second = reopen_once(&asked, || -> Result<Option<&str>, String> { panic!("reopened twice") });
 
         assert_eq!((first, second), (Ok(Some("dembow")), Ok(None)));
+    }
+
+    #[test]
+    fn the_last_project_is_not_reopened_over_a_project_opened_or_made_before_it_was_asked_for() {
+        let (state, _processor) = app_state_on_an_engine(Session::new(Project::demo()), 44_100);
+
+        crate::made_new(&state, Project::empty(saw_core::TimeSignature::new(4, 4))).unwrap();
+
+        assert_eq!(reopen_once(&state.reopen_forgone, || -> Result<Option<&str>, String> { panic!("reopened over it") }), Ok(None));
     }
 
     #[test]

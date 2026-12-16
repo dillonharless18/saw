@@ -759,18 +759,25 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     requestView("start");
   }, [seek, requestView]);
 
+  const reopenAtLaunch = useRef(reopenLast);
   useEffect(() => {
+    let mounted = true;
     Promise.all([bridge.getProject(), bridge.projectName()]).then(([launched, name]) => {
+      if (!mounted) return;
       setWhole(launched);
       setSavedAs(name);
-      reopenLast();
+      reopenAtLaunch.current();
     });
     bridge
       .scales()
       .then(setScales)
       .catch((error) => setNotice(`Could not list the scales, so the key cannot be changed: ${messageOf(error)}`));
-    return bridge.onPlayhead(setPlayheadTick);
-  }, [bridge, reopenLast]);
+    const stopFollowingThePlayhead = bridge.onPlayhead(setPlayheadTick);
+    return () => {
+      mounted = false;
+      stopFollowingThePlayhead();
+    };
+  }, [bridge]);
 
   useEffect(() => bridge.onTransport(setTransport), [bridge]);
 

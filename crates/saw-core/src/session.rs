@@ -2295,9 +2295,16 @@ impl Session {
         any_taken
     }
 
+    fn plugins_asked(&self, name: &str) -> Result<PluginsOn<'_>, TrackChangeError> {
+        if name.trim().is_empty() {
+            return Ok(PluginsOn::master(&self.project.master));
+        }
+        Ok(PluginsOn::track(self.track_for_change(name)?))
+    }
+
     fn plugin_controls_to_set(&self, name: &str, place: u32, said: &str) -> Result<(ControlsToSet, String), TrackChangeError> {
-        let track = self.track_for_change(name)?;
-        let carded = self.plugin_controls.to_set(&PluginsOn::track(track), PluginPlace::asked(place), said).map_err(TrackChangeError::PluginControls)?;
+        let strip = self.plugins_asked(name)?;
+        let carded = self.plugin_controls.to_set(&strip, PluginPlace::asked(place), said).map_err(TrackChangeError::PluginControls)?;
         Ok((carded.to_set, carded.card))
     }
 

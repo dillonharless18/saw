@@ -286,6 +286,7 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
         "set_curve" => return curve_asked(fields, |track, setting, points| TrackChangeAsked::SetCurve { track, setting, points }),
         "change_point" => return curve_asked(fields, |track, setting, points| TrackChangeAsked::ChangePoint { track, setting, points }),
         "add_effect" | "remove_effect" | "move_effect" | "effect_off" | "effect_on" => return effect_change_asked(fields, operation),
+        "set_plugin_controls" => return plugin_controls_set_asked(fields),
         _ => {}
     }
     let track = fields.named("track")?;
@@ -304,12 +305,15 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
         "set_plugin" => TrackChangeAsked::SetPlugin { track, plugin: fields.needed("plugin", name)?.to_string() },
         "clear_plugin" => TrackChangeAsked::ClearPlugin { track },
         "set_sound_settings" => TrackChangeAsked::SetSoundSettings { track, settings: fields.needed("sound_settings", name)?.to_string() },
-        "set_plugin_controls" => TrackChangeAsked::SetPluginControls {
-            track,
-            place: amount_in(fields, 0, i64::from(u32::MAX))? as u32,
-            controls: fields.needed("controls", name)?.to_string(),
-        },
         _ => return None,
+    })
+}
+
+fn plugin_controls_set_asked(fields: Fields) -> Option<TrackChangeAsked> {
+    Some(TrackChangeAsked::SetPluginControls {
+        track: track_or_master(fields, "track")?,
+        place: amount_in(fields, 0, i64::from(u32::MAX))? as u32,
+        controls: fields.needed("controls", name)?.to_string(),
     })
 }
 
@@ -368,7 +372,7 @@ fn change_track_needs() -> String {
          move_effect with track (\"\" for the master), amount (the effect's place among its effects, from 1) and name (the track to move it onto, last among its effects, or \"\" for the master), \
          effect_off or effect_on with track (\"\" for the master) and amount (the effect's place among its effects, from 1), \
          set_sound_settings with track and sound_settings (settings and values, such as \"breath 0.3, vibrato 0.01\", or \"default\"), \
-         set_plugin_controls with track, amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it with its value, such as \"Cutoff 1200, Shape Saw\"), \
+         set_plugin_controls with track (\"\" for the master), amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it with its value, such as \"Cutoff 1200, Shape Saw\"), \
          add_bus with name (or empty to have it numbered, \"Bus 1\"), rename_bus with track (the bus) and name, delete_bus with track (the bus), \
          or route with track and name (the bus it goes to, or empty for Master)."
     )

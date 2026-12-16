@@ -284,8 +284,8 @@ const TRACK_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Opera
     settings: sound_settings,
   })),
   set_plugin_controls: trackOperation(
-    { track: "needed", amount: "needed", controls: "needed" },
-    ({ track, amount, controls }) => ({ type: "setPluginControls", track, place: amount, controls }),
+    { track: "optional", amount: "needed", controls: "needed" },
+    ({ track, amount, controls }) => ({ type: "setPluginControls", track: track ?? "", place: amount, controls }),
     ({ amount }) => amount >= 0,
   ),
   add_bus: trackOperation({ name: "optional" }, ({ name }) => ({ type: "addBus", name })),
@@ -653,7 +653,7 @@ function changeTrack(fields: Fields, said: string): Checked<TrackChange> {
         'move_effect with track ("" for the master), amount (the effect\'s place among its effects, from 1) and name (the track to move it onto, last among its effects, or "" for the master), ' +
         'effect_off or effect_on with track ("" for the master) and amount (the effect\'s place among its effects, from 1), ' +
         'set_sound_settings with track and sound_settings (settings and values, such as "breath 0.3, vibrato 0.01", or "default"), ' +
-        "set_plugin_controls with track, amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it " +
+        `set_plugin_controls with track ("" for the master), amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it ` +
         'with its value, such as "Cutoff 1200, Shape Saw"), add_bus with name (or empty to have it numbered, "Bus 1"), ' +
         "rename_bus with track (the bus) and name, delete_bus with track (the bus), or route with track and name (the bus it goes to, or empty for Master).",
     );
@@ -901,14 +901,14 @@ const isWordsOrNone = orNull(isText);
 
 function pluginControls(fields: Fields, said: string): Checked<ToolRequests["plugin_controls"]> {
   const { track, place, words } = fields;
-  if (!isName(track) || !isPlace(place) || !isWordsOrNone(words)) {
+  if (!isWordsOrNone(track) || !isPlace(place) || !isWordsOrNone(words)) {
     return refusedQuoting(
       said,
-      "INVALID_INPUT: plugin_controls needs track (a track's name), place (0 for the track's instrument plugin, " +
+      `INVALID_INPUT: plugin_controls needs track (a track's name, or "" for the master), place (0 for the track's instrument plugin, ` +
         `n for its effect n) and words (words to narrow the list, or "" for every control).`,
     );
   }
-  return { request: { track: track.trim(), place, words: (words ?? "").trim() } };
+  return { request: { track: (track ?? "").trim(), place, words: (words ?? "").trim() } };
 }
 
 export const FAKE_TOOL_CHECKS: { readonly [Tool in ToolName]: (fields: Fields, said: string) => Checked<ToolRequests[Tool]> } = {

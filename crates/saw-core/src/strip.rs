@@ -24,7 +24,7 @@ impl fmt::Display for StripKey {
         match self {
             StripKey::Track(track) => write!(f, "track {}", track.0),
             StripKey::Bus(bus) => write!(f, "bus {}", bus.0),
-            StripKey::Master => write!(f, "the master"),
+            StripKey::Master => f.write_str(MASTER_WORDS),
         }
     }
 }
@@ -157,6 +157,7 @@ impl Strip {
 }
 
 pub(crate) const MASTER_NAME: &str = "Master";
+pub(crate) const MASTER_WORDS: &str = "the master";
 
 pub(crate) fn no_effect_there(owner: &str, place: usize) -> CommandError {
     CommandError::NoEffectThere { name: owner.to_string(), place }

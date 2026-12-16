@@ -1,9 +1,9 @@
 use std::cell::RefCell;
 
-use saw_core::{NO_PLUGINS_RUNNING, ON_OR_OFF, Command, ControlSet, ControlsChanged, ControlsToSet, PluginPlace, PluginRef, Session, TrackChange, TrackId, controls_set_asked};
+use saw_core::{NO_PLUGINS_RUNNING, ON_OR_OFF, Command, ControlSet, ControlsChanged, ControlsToSet, PluginControls, PluginPlace, PluginRef, Session, StripKey, TrackChange, TrackId, controls_set_asked};
 
 use crate::common;
-use crate::plugin_controls::{EQ, SAMPLER, all_read, ranged, eq_controls, keys_with_a_sampler_an_eq_and_a_delay, sampler_controls};
+use crate::plugin_controls::{EQ, SAMPLER, all_read, ranged, eq_controls, keys_with_a_sampler_an_eq_and_a_delay, master_eq_read, sampler_controls, with_an_eq_on_the_master};
 
 fn set(id: u32, value: f32, change: &str) -> ControlSet {
     ControlSet { id, value, change: change.to_string() }
@@ -108,7 +108,7 @@ fn claude_sets_an_effects_controls_through_the_plugin_as_one_carded_undo_step() 
         })
         .expect("the controls are set");
 
-    assert_eq!(asked.into_inner(), Some(ControlsToSet { track: keys, place: PluginPlace::Effect(0), settings: vec![(1, -6.0), (4, 0.0)] }));
+    assert_eq!(asked.into_inner(), Some(ControlsToSet { strip: StripKey::Track(keys), place: PluginPlace::Effect(0), settings: vec![(1, -6.0), (4, 0.0)] }));
     assert_eq!(made.changes, vec!["Controls of \"Fake EQ\", effect 1 on \"Keys\": Gain -6 dB (was 0 dB), Type Parametric (was Shelf)".to_string()]);
     assert_eq!(made.proposal_set_aside, None);
     assert_eq!(eq_state_now(&session, keys), vec![9]);
@@ -144,7 +144,7 @@ fn an_instrument_plugins_controls_are_place_0() {
         })
         .expect("the controls are set");
 
-    assert_eq!(asked.into_inner(), Some(ControlsToSet { track: keys, place: PluginPlace::Instrument, settings: vec![(0, 800.0)] }));
+    assert_eq!(asked.into_inner(), Some(ControlsToSet { strip: StripKey::Track(keys), place: PluginPlace::Instrument, settings: vec![(0, 800.0)] }));
     assert_eq!(made.changes, vec!["Controls of \"Fake Sampler\", the instrument on \"Keys\": Cutoff 800 Hz (was 1200 Hz)".to_string()]);
 }
 
@@ -234,4 +234,36 @@ fn a_set_that_leaves_the_plugins_state_as_it_was_records_nothing_and_says_so() {
         .expect_err("nothing to record");
 
     assert!(refused.to_string().contains("its saved state is the same as before"), "{refused}");
+}
+
+fn master_eq_state(session: &Session) -> Vec<u8> {
+    session.project().strip(StripKey::Master).expect("the master is there").effects[0].state.clone()
+}
+
+#[test]
+fn claude_sets_a_master_effects_controls_with_track_left_empty_as_one_carded_undo_step() {
+    let (mut session, _) = with_an_eq_on_the_master();
+    session.know_plugin_controls(PluginControls { read: vec![master_eq_read()] });
+    let asked = RefCell::new(None);
+    let master_eq_set = Command::SetEffect { strip: StripKey::Master, place: 0, effect: PluginRef { id: EQ.to_string(), state: vec![9] } };
+
+    let made = session
+        .change_track_with(TrackChange::SetPluginControls { track: "", place: 1, said: "Gain -6" }, |to_set| {
+            asked.replace(Some(to_set.clone()));
+            Ok(ControlsChanged { window_edits: Vec::new(), set: master_eq_set })
+        })
+        .expect("the controls are set");
+
+    assert_eq!(asked.into_inner(), Some(ControlsToSet { strip: StripKey::Master, place: PluginPlace::Effect(0), settings: vec![(1, -6.0)] }));
+    assert_eq!(made.changes, vec!["Controls of \"Fake EQ\", effect 1 on the master: Gain -6 dB (was 0 dB)".to_string()]);
+    assert_eq!(master_eq_state(&session), vec![9]);
+    session.undo().expect("the step undoes");
+    assert_eq!(master_eq_state(&session), vec![1]);
+}
+
+#[test]
+fn a_set_on_a_master_place_not_there_is_refused_before_asking_the_plugin() {
+    let (mut session, _) = with_an_eq_on_the_master();
+    let refused = session.change_track_with(TrackChange::SetPluginControls { track: "", place: 0, said: "Gain -6" }, not_asked).expect_err("no instrument");
+    assert_eq!(refused.to_string(), "nothing was changed: the master plays no instrument plugin, so it has no place 0.");
 }

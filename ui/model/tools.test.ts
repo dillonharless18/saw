@@ -57,7 +57,7 @@ describe("the plugin_controls tool", () => {
   it("refuses a track or place it cannot read, without asking the core for controls", async () => {
     const bridge = createFakeBridge();
     const tool = pluginControlsTool(bridge);
-    await expect(tool.run({ track: "", place: 0, words: "" })).rejects.toThrow("INVALID_INPUT: plugin_controls needs track");
+    await expect(tool.run({ track: 3, place: 0, words: "" })).rejects.toThrow("INVALID_INPUT: plugin_controls needs track");
     await expect(tool.run({ track: "Bass", place: -1, words: "" })).rejects.toThrow("INVALID_INPUT");
     await expect(tool.run({ track: "Bass", place: 1.5, words: "" })).rejects.toThrow("INVALID_INPUT");
     expect(bridge.pluginControlsCalls).toEqual([]);

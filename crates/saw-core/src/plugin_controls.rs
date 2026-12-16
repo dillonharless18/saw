@@ -3,7 +3,8 @@ use std::fmt;
 
 use crate::notation::{quoted, quoted_name};
 use crate::tool_input::PluginControlsAsked;
-use crate::{Command, PluginRef, Project, Track, TrackId};
+use crate::strip::MASTER_WORDS;
+use crate::{Command, PluginRef, Project, Strip, StripKey, Track};
 
 pub const ON_OR_OFF: &str = "on or off";
 const WORDS_THAT_NAME_NOTHING: [&str; 13] =
@@ -52,7 +53,7 @@ impl PluginPlace {
 }
 
 pub(crate) struct PluginsOn<'p> {
-    track: TrackId,
+    key: StripKey,
     words: String,
     instrument: Option<&'p PluginRef>,
     effects: &'p [PluginRef],
@@ -60,7 +61,11 @@ pub(crate) struct PluginsOn<'p> {
 
 impl<'p> PluginsOn<'p> {
     pub(crate) fn track(track: &'p Track) -> Self {
-        PluginsOn { track: track.id, words: quoted_name(&track.name), instrument: track.instrument.as_ref(), effects: &track.strip.effects }
+        PluginsOn { key: StripKey::Track(track.id), words: quoted_name(&track.name), instrument: track.instrument.as_ref(), effects: &track.strip.effects }
+    }
+
+    pub(crate) fn master(strip: &'p Strip) -> Self {
+        PluginsOn { key: StripKey::Master, words: MASTER_WORDS.to_string(), instrument: None, effects: &strip.effects }
     }
 
     fn places(&self) -> impl Iterator<Item = PluginPlace> + '_ {
@@ -70,7 +75,7 @@ impl<'p> PluginsOn<'p> {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ControlsOf {
-    pub track: TrackId,
+    pub strip: StripKey,
     pub place: PluginPlace,
     pub plugin: String,
     pub name: String,
@@ -226,6 +231,9 @@ fn listing(read: &ControlsOf, place: &str, words: &str) -> String {
 }
 
 fn strip_asked<'a>(project: &'a Project, name: &str) -> Result<PluginsOn<'a>, PluginControlsRefused> {
+    if name.trim().is_empty() {
+        return Ok(PluginsOn::master(&project.master));
+    }
     let track = project.tracks().iter().find(|track| track.name == name).ok_or_else(|| PluginControlsRefused::UnknownTrack {
         name: name.to_string(),
         known: project.tracks().iter().map(|track| track.name.clone()).collect(),
@@ -243,7 +251,7 @@ fn plugin_asked<'p>(strip: &PluginsOn<'p>, place: PluginPlace) -> Result<&'p Plu
 impl PluginControls {
     fn of(&self, strip: &PluginsOn, place: PluginPlace) -> Option<&ControlsOf> {
         let plugin = place.plugin_of(strip)?;
-        self.read.iter().find(|read| read.track == strip.track && read.place == place && read.plugin == plugin.id)
+        self.read.iter().find(|read| read.strip == strip.key && read.place == place && read.plugin == plugin.id)
     }
 
     fn read_at(&self, strip: &PluginsOn, place: PluginPlace) -> Result<&ControlsOf, PluginControlsRefused> {
@@ -264,12 +272,12 @@ impl PluginControls {
         if asked.is_empty() {
             return Err(ControlsNotSet::AlreadySo);
         }
-        let to_set = ControlsToSet { track: strip.track, place, settings: asked.iter().map(|set| (set.id, set.value)).collect() };
+        let to_set = ControlsToSet { strip: strip.key, place, settings: asked.iter().map(|set| (set.id, set.value)).collect() };
         Ok(ControlsSetCarded { to_set, card: controls_card(&read.name, &place.on(strip), &asked) })
     }
 
     pub(crate) fn know_set(&mut self, set: &ControlsToSet) {
-        let read = self.read.iter_mut().filter(|read| read.track == set.track && read.place == set.place);
+        let read = self.read.iter_mut().filter(|read| read.strip == set.strip && read.place == set.place);
         for control in read.flat_map(|read| read.controls.iter_mut()) {
             if let Some((_, value)) = set.settings.iter().rev().find(|(id, _)| *id == control.id) {
                 control.value = *value;
@@ -281,7 +289,9 @@ impl PluginControls {
         let lines: String = project
             .tracks()
             .iter()
-            .map(|track| self.counted_lines(&PluginsOn::track(track)))
+            .map(PluginsOn::track)
+            .chain([PluginsOn::master(&project.master)])
+            .map(|strip| self.counted_lines(&strip))
             .collect();
         if lines.is_empty() { String::new() } else { format!("{CONTEXT_HEADING}{lines}") }
     }
@@ -310,7 +320,7 @@ pub struct ControlSet {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ControlsToSet {
-    pub track: TrackId,
+    pub strip: StripKey,
     pub place: PluginPlace,
     pub settings: Vec<(u32, f32)>,
 }

@@ -22,14 +22,12 @@ pub fn controls_for_the_core(read: Vec<PlaceRead>, found: &[Found]) -> PluginCon
     PluginControls {
         read: read
             .into_iter()
-            .filter_map(|place| {
-                Some(ControlsOf {
-                    track: place.strip.track()?,
-                    place: place.place,
-                    name: name_of(found, &place.plugin).to_string(),
-                    controls: place.controls.iter().map(control_for_the_core).collect(),
-                    plugin: place.plugin,
-                })
+            .map(|place| ControlsOf {
+                strip: place.strip,
+                place: place.place,
+                name: name_of(found, &place.plugin).to_string(),
+                controls: place.controls.iter().map(control_for_the_core).collect(),
+                plugin: place.plugin,
             })
             .collect(),
     }
@@ -48,9 +46,10 @@ pub(crate) fn controls_followed(state: &AppState, found: &[Found]) -> Result<(),
 }
 
 pub fn controls_set_through(helpers: &mut PluginHelpers, to_set: &ControlsToSet) -> Result<ControlsChanged, String> {
-    let set = match to_set.place {
-        PluginPlace::Instrument => helpers.set_controls(to_set.track, &to_set.settings),
-        PluginPlace::Effect(place) => helpers.set_effect_controls(StripKey::Track(to_set.track), place, &to_set.settings),
+    let set = match (to_set.place, to_set.strip) {
+        (PluginPlace::Effect(place), strip) => helpers.set_effect_controls(strip, place, &to_set.settings),
+        (PluginPlace::Instrument, StripKey::Track(track)) => helpers.set_controls(track, &to_set.settings),
+        (PluginPlace::Instrument, strip) => return Err(format!("{strip} plays no instrument plugin")),
     };
     set.map_err(|error| error.to_string())
 }
@@ -82,7 +81,16 @@ mod tests {
         let core = controls_for_the_core(read, &found);
 
         let told = &core.read[0];
-        assert_eq!((told.track, told.place, told.plugin.as_str(), told.name.as_str()), (TrackId(2), PluginPlace::Effect(0), "au:aufx:Filt:ACME", "Filter"));
+        assert_eq!((told.strip, told.place, told.plugin.as_str(), told.name.as_str()), (StripKey::Track(TrackId(2)), PluginPlace::Effect(0), "au:aufx:Filt:ACME", "Filter"));
         assert_eq!((told.controls[0].id, told.controls[0].name.as_str(), told.controls[0].value), (7, "Cutoff", 1200.0));
+    }
+
+    #[test]
+    fn a_master_effects_controls_reach_the_core_on_the_master() {
+        let read = vec![PlaceRead { strip: StripKey::Master, place: PluginPlace::Effect(0), plugin: "au:aufx:Comp:ACME".to_string(), controls: Vec::new() }];
+
+        let core = controls_for_the_core(read, &[]);
+
+        assert_eq!((core.read[0].strip, core.read[0].place), (StripKey::Master, PluginPlace::Effect(0)));
     }
 }

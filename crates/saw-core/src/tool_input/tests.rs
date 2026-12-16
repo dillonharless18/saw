@@ -389,7 +389,7 @@ add_effect with track (\"\" for the master) and plugin (the id of an effect plug
 remove_effect with track (\"\" for the master) and amount (the effect's place among its effects, from 1), \
 move_effect with track (\"\" for the master), amount (the effect's place among its effects, from 1) and name (the track to move it onto, last among its effects, or \"\" for the master), \
 effect_off or effect_on with track (\"\" for the master) and amount (the effect's place among its effects, from 1), \
-set_sound_settings with track and sound_settings (settings and values, such as \"breath 0.3, vibrato 0.01\", or \"default\"), set_plugin_controls with track, amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it with its value, such as \"Cutoff 1200, Shape Saw\"), \
+set_sound_settings with track and sound_settings (settings and values, such as \"breath 0.3, vibrato 0.01\", or \"default\"), set_plugin_controls with track (\"\" for the master), amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it with its value, such as \"Cutoff 1200, Shape Saw\"), \
 add_bus with name (or empty to have it numbered, \"Bus 1\"), rename_bus with track (the bus) and name, delete_bus with track (the bus), \
 or route with track and name (the bus it goes to, or empty for Master). \
 Got {\"amount\":1001,\"operation\":\"set_glide\",\"track\":\"Bass\"}"
@@ -831,9 +831,19 @@ fn change_track_reads_an_empty_or_left_out_track_as_the_master_for_the_effect_op
 
 #[test]
 fn change_track_still_needs_a_track_for_the_operations_that_are_not_about_effects() {
-    for operation in ["set_plugin", "clear_plugin", "set_pan", "rename", "set_plugin_controls"] {
+    for operation in ["set_plugin", "clear_plugin", "set_pan", "rename"] {
         let fields = json!({ "operation": operation, "track": "", "name": "Low", "amount": 1, "plugin": "au:aumu:Smpl:ACME", "controls": "Cutoff 1200" });
         assert!(refusal("change_track", fields).starts_with("INVALID_INPUT: change_track needs operation"), "{operation}");
+    }
+}
+
+#[test]
+fn set_plugin_controls_with_track_empty_or_left_out_acts_on_the_master() {
+    for track in [json!(""), json!(null)] {
+        assert_eq!(
+            asked("change_track", json!({ "operation": "set_plugin_controls", "track": track, "amount": 1, "controls": "Threshold -20" })),
+            json!({ "type": "setPluginControls", "track": "", "place": 1, "controls": "Threshold -20" })
+        );
     }
 }
 

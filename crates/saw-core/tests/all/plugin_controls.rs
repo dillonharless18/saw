@@ -1,5 +1,5 @@
 use saw_core::tool_input::PluginControlsAsked;
-use saw_core::{ControlsOf, ON_OR_OFF, PluginControl, PluginControls, PluginPlace, PluginRef, Project, Session, TimeSignature, TrackId};
+use saw_core::{ControlsOf, ON_OR_OFF, PluginControl, PluginControls, PluginPlace, PluginRef, Project, Session, StripKey, TimeSignature, TrackId};
 
 pub(crate) const SAMPLER: &str = "au:aumu:Smpl:ACME";
 pub(crate) const EQ: &str = "au:aufx:NBEQ:ACME";
@@ -46,15 +46,25 @@ pub(crate) fn sampler_controls() -> Vec<PluginControl> {
     vec![ranged(0, "Cutoff", 20.0, 20_000.0, 1200.0, "Hz"), ranged(1, "Parameter 1", 0.0, 1.0, 0.5, ""), ranged(2, "Parameter 2", 0.0, 1.0, 0.25, "")]
 }
 
-pub(crate) fn read(track: TrackId, place: PluginPlace, plugin: &str, name: &str, controls: Vec<PluginControl>) -> ControlsOf {
-    ControlsOf { track, place, plugin: plugin.to_string(), name: name.to_string(), controls }
+pub(crate) fn read(strip: StripKey, place: PluginPlace, plugin: &str, name: &str, controls: Vec<PluginControl>) -> ControlsOf {
+    ControlsOf { strip, place, plugin: plugin.to_string(), name: name.to_string(), controls }
+}
+
+pub(crate) fn with_an_eq_on_the_master() -> (Session, TrackId) {
+    let (mut session, keys) = keys_with_a_sampler_an_eq_and_a_delay();
+    session.edit(vec![saw_core::Command::AddEffect { strip: StripKey::Master, effect: plugin(EQ) }]).expect("the EQ goes on the master");
+    (session, keys)
+}
+
+pub(crate) fn master_eq_read() -> ControlsOf {
+    read(StripKey::Master, PluginPlace::Effect(0), EQ, "Fake EQ", eq_controls())
 }
 
 pub(crate) fn all_read(keys: TrackId) -> PluginControls {
     PluginControls {
         read: vec![
-            read(keys, PluginPlace::Instrument, SAMPLER, "Fake Sampler", sampler_controls()),
-            read(keys, PluginPlace::Effect(0), EQ, "Fake EQ", eq_controls()),
+            read(StripKey::Track(keys), PluginPlace::Instrument, SAMPLER, "Fake Sampler", sampler_controls()),
+            read(StripKey::Track(keys), PluginPlace::Effect(0), EQ, "Fake EQ", eq_controls()),
         ],
     }
 }
@@ -143,7 +153,7 @@ fn a_track_place_or_plugin_not_there_or_not_yet_read_is_refused_in_words() {
 #[test]
 fn controls_read_of_a_plugin_no_longer_in_that_place_are_not_told() {
     let (mut session, keys) = keys_with_a_sampler_an_eq_and_a_delay();
-    session.know_plugin_controls(PluginControls { read: vec![read(keys, PluginPlace::Effect(1), EQ, "Fake EQ", eq_controls())] });
+    session.know_plugin_controls(PluginControls { read: vec![read(StripKey::Track(keys), PluginPlace::Effect(1), EQ, "Fake EQ", eq_controls())] });
 
     assert!(refused(&session, "Keys", 2, "").starts_with("SAW has not read the controls of effect 2"));
 }
@@ -178,4 +188,45 @@ fn the_controls_are_known_until_the_shell_hands_over_new_ones() {
     assert_eq!(session.plugin_controls_known(), &all_read(keys));
     session.know_plugin_controls(PluginControls::default());
     assert_eq!(session.plugin_controls_known(), &PluginControls::default());
+}
+
+#[test]
+fn claude_reads_a_master_effects_controls_with_track_left_empty() {
+    let (mut session, _) = with_an_eq_on_the_master();
+    session.know_plugin_controls(PluginControls { read: vec![master_eq_read()] });
+
+    assert_eq!(
+        listed(&session, "", 1, "gain"),
+        "\"Fake EQ\", effect 1 on the master, has 1 of its 5 controls named with \"gain\":\n\
+         Gain: -96 to 24 dB, now 0\n"
+    );
+}
+
+#[test]
+fn a_master_place_not_there_or_not_yet_read_is_refused_in_words() {
+    let (session, _) = with_an_eq_on_the_master();
+
+    assert_eq!(refused(&session, "", 0, ""), "the master plays no instrument plugin, so it has no place 0.");
+    assert_eq!(refused(&session, "", 2, ""), "the master has 1 effect, so it has no effect 2.");
+    assert!(refused(&session, "", 1, "").starts_with("SAW has not read the controls of effect 1 on the master yet"));
+}
+
+#[test]
+fn a_tracks_controls_read_are_not_taken_for_the_masters_effect_in_the_same_place() {
+    let (mut session, keys) = with_an_eq_on_the_master();
+    session.know_plugin_controls(all_read(keys));
+
+    assert!(refused(&session, "", 1, "").starts_with("SAW has not read the controls of effect 1 on the master yet"));
+}
+
+#[test]
+fn the_context_counts_the_master_effects_controls_after_the_tracks() {
+    let (mut session, keys) = with_an_eq_on_the_master();
+    let mut controls = all_read(keys);
+    controls.read.push(master_eq_read());
+    session.know_plugin_controls(controls);
+
+    let context = session.chat_context(&[], None);
+
+    assert!(context.contains("\"Fake EQ\", effect 1 on \"Keys\": 5 controls\n\"Fake EQ\", effect 1 on the master: 5 controls\n"), "{context}");
 }

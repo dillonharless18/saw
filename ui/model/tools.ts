@@ -124,7 +124,7 @@ export function pluginControlsTool(bridge: Pick<Bridge, "pluginControls" | "tool
       name: "plugin_controls",
       strict: false,
       description:
-        "Read the controls of one plugin on a track that you could set, as the plugin names them, one per line, each " +
+        "Read the controls of one plugin on a track, or of an effect on the master, that you could set, as the plugin names them, one per line, each " +
         'with its range and unit, its named values or on or off, and where it is now: for example "Cutoff: 20 to ' +
         '20000 Hz, now 1200". Controls that share a name are numbered ("Frequency 2"). Slots whose names say nothing ' +
         "of what they do are counted, not listed: a plugin may name a control only once the user assigns it to a slot in " +
@@ -133,8 +133,8 @@ export function pluginControlsTool(bridge: Pick<Bridge, "pluginControls" | "tool
       inputSchema: {
         type: "object",
         properties: propertiesOf("plugin_controls", {
-          track: { type: "string", description: "The plugin's track, named exactly as <project_context> lists it." },
-          place: { type: "integer", description: "0 for the track's instrument plugin, n for its effect n, in the order <project_context> gives them." },
+          track: { type: "string", description: 'The plugin\'s track, named exactly as <project_context> lists it, or "" for an effect on the master.' },
+          place: { type: "integer", description: "0 for the track's instrument plugin, n for its effect n (the master's effect n, with track \"\"), in the order <project_context> gives them." },
           words: {
             type: "string",
             description: 'Words to narrow the list to controls named with any of them, for example "filter, cutoff", or "" for every control.',
@@ -556,7 +556,7 @@ export function changeTrackTool(
         'fader, as the user adds them on the Master strip; a master effect moves only along the master\'s effects (track and name both ""), never onto a track. ' +
         "set_sound_settings changes the settings of the built-in sound a track plays, as the user can in its sound settings window: " +
         "one or more at once, as one step, or puts them back to the sound's own; it keeps an open proposal open. " +
-        "set_plugin_controls sets controls of a plugin on a track, as the user can turn them in the plugin's window: one or more at once, " +
+        "set_plugin_controls sets controls of a plugin on a track, or of an effect on the master with track \"\", as the user can turn them in the plugin's window: one or more at once, " +
         "as one step; the window follows, and it keeps an open proposal open. " +
         "add_bus, rename_bus and delete_bus make, rename and delete a bus, a strip that tracks go to and that goes to Master; route sends " +
         "a track to one bus or to Master. Deleting a bus sends its tracks to Master in the same step. Each keeps an open proposal open.",
@@ -584,7 +584,7 @@ export function changeTrackTool(
             description:
               "For duplicate, rename, delete, move, set_sound, set_glide, set_pan, set_send, set_curve, change_point, set_plugin, clear_plugin, add_effect, remove_effect, move_effect, effect_off, effect_on, set_sound_settings, set_plugin_controls and route: the track's name exactly as the user's message lists it, or as this " +
               'tool\'s result gave it if you have just added, duplicated or renamed it. For rename_bus and delete_bus: the bus\'s name, as the bus list gives it. ' +
-              'For add, add_bus, set_curve or change_point of master_volume, and add_effect, remove_effect, move_effect, effect_off or effect_on on the master: "".',
+              'For add, add_bus, set_curve or change_point of master_volume, and add_effect, remove_effect, move_effect, effect_off, effect_on or set_plugin_controls on the master: "".',
           },
           name: {
             type: "string",
@@ -607,7 +607,7 @@ export function changeTrackTool(
               `For set_send: the reverb send, 0 (nothing sent) to ${MOST_SENT}. ` +
               "For remove_effect, move_effect, effect_off and effect_on: the effect's place among the track's effects (or the master's, with track \"\"), as <project_context> gives them, 1 for the first. " +
               "For move: the track's new place among the tracks, as the track list gives them, 1 at the top. " +
-              "For set_plugin_controls: the plugin's place, 0 for the track's instrument plugin, n for its effect n, as plugin_controls takes it. Otherwise 0.",
+              "For set_plugin_controls: the plugin's place, 0 for the track's instrument plugin, n for its effect n (or the master's effect n, with track \"\"), as plugin_controls takes it. Otherwise 0.",
           },
           setting: {
             type: "string",

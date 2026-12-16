@@ -261,10 +261,15 @@ fn replace_with_opened(state: &AppState, project: Project, folder: &Path) -> Res
 fn replace_with_opened_telling(state: &AppState, project: Project, folder: &Path, on_step: impl FnMut(PluginsStarted)) -> Result<OpenedSession, String> {
     let audio = audio_read_for(&project, folder, state.sample_rate);
     let missing = audio_missing(&project, |id| audio.buffer(id).is_some());
-    let notice = missing_audio_notice(&project, &missing);
+    let notice = notices_joined([missing_audio_notice(&project, &missing)]);
     let session = session_opened_from(project, folder).with_audio_missing(missing);
     let view = replace_session_telling(state, session, Some(folder.to_path_buf()), audio, on_step)?;
     Ok(OpenedSession { view, notice })
+}
+
+fn notices_joined(notices: impl IntoIterator<Item = Option<String>>) -> Option<String> {
+    let told: Vec<String> = notices.into_iter().flatten().collect();
+    (!told.is_empty()).then(|| told.join(" "))
 }
 
 #[derive(Serialize, Clone)]

@@ -283,7 +283,13 @@ impl PlayedThrough {
 
     pub fn play_a_run_of(&mut self, notes: &[SequenceNote], now: Transport, cycle: Cycle, frames_left: usize) {
         let position = now.frame;
-        let heard_ahead = cycle.heard_ahead(position, self.lead());
+        self.hear_the_notes_reached_at(notes, cycle.heard_ahead(position, self.lead()));
+        let frames = frames_of_the_next_run(position, frames_left, self.next_changes(notes).chain(cycle.next_change_after(position)));
+        let lead = i64::try_from(self.lead()).unwrap_or(i64::MAX);
+        self.begin_a_run(frames, now.moved_by(lead));
+    }
+
+    fn hear_the_notes_reached_at(&mut self, notes: &[SequenceNote], heard_ahead: u64) {
         self.let_go_of_the_notes_ended_by(heard_ahead);
         while let Some(note) = notes.get(self.next_note).copied().filter(|note| note.start_frame <= heard_ahead) {
             if note.key.track == self.track && note.heard_until > note.start_frame {
@@ -291,11 +297,11 @@ impl PlayedThrough {
             }
             self.next_note += 1;
         }
+    }
+
+    fn next_changes<'a>(&'a self, notes: &[SequenceNote]) -> impl Iterator<Item = u64> + 'a {
         let next_start = notes.get(self.next_note).map(|note| note.start_frame);
-        let changes = next_start.into_iter().chain(self.ends_held()).map(|frame| frame.saturating_sub(self.lead())).chain(cycle.next_change_after(position));
-        let frames = frames_of_the_next_run(position, frames_left, changes);
-        let lead = i64::try_from(self.lead()).unwrap_or(i64::MAX);
-        self.begin_a_run(frames, now.moved_by(lead));
+        next_start.into_iter().chain(self.ends_held()).map(|frame| frame.saturating_sub(self.lead()))
     }
 
     pub fn begin_a_run(&mut self, frames: usize, now: Transport) {

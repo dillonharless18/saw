@@ -122,9 +122,10 @@ fn export_progress(folder: &Path, step: &ExportStep) -> ExportProgress {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ExportFinished {
     words: String,
-    shown: Option<String>,
+    in_finder: Option<String>,
 }
 
 fn panic_reason(panic: &(dyn Any + Send)) -> &str {
@@ -133,9 +134,9 @@ fn panic_reason(panic: &(dyn Any + Send)) -> &str {
 
 fn export_end(project_name: &str, midi: &Path, run: impl FnOnce() -> Result<String, String>) -> ExportFinished {
     match catch_unwind(AssertUnwindSafe(run)) {
-        Ok(Ok(words)) => ExportFinished { words, shown: Some(midi.to_string_lossy().into_owned()) },
-        Ok(Err(words)) => ExportFinished { words, shown: None },
-        Err(panic) => ExportFinished { words: stopped_unexpectedly_words(project_name, panic_reason(panic.as_ref())), shown: None },
+        Ok(Ok(words)) => ExportFinished { words, in_finder: Some(midi.to_string_lossy().into_owned()) },
+        Ok(Err(words)) => ExportFinished { words, in_finder: None },
+        Err(panic) => ExportFinished { words: stopped_unexpectedly_words(project_name, panic_reason(panic.as_ref())), in_finder: None },
     }
 }
 
@@ -283,8 +284,12 @@ fn put_stem(rendered: &Path, silence_after: u64, unfinished: &Path) -> io::Resul
     padding.finish()
 }
 
-fn files_in(export: &Export) -> usize {
-    1 + export.stems.len() + usize::from(export.reverb.is_some()) + usize::from(export.mix.is_some())
+fn files_of(export: &Export, project_name: &str) -> Vec<String> {
+    let midi = std::iter::once(midi_file_name(project_name));
+    let stems = export.stems.iter().map(|stem| stem.file_name.clone());
+    let reverb = export.reverb.iter().map(|reverb| reverb.file_name.clone());
+    let mix = export.mix.iter().map(|_| mix_file_name(project_name));
+    midi.chain(stems).chain(reverb).chain(mix).collect()
 }
 
 fn run_export(job: ExportJob, put: impl Fn(&Path, u64, &Path) -> io::Result<()>, mut on_step: impl FnMut(ExportStep)) -> Result<String, String> {
@@ -294,7 +299,7 @@ fn run_export(job: ExportJob, put: impl Fn(&Path, u64, &Path) -> io::Result<()>,
     if too_long_for_a_wav(export) {
         return Err(too_long_words(project_name));
     }
-    let of = files_in(export);
+    let of = files_of(export, project_name).len();
     let mut step = 0;
     let mut starting = |file_name: &str| {
         step += 1;
@@ -330,9 +335,9 @@ pub(crate) fn export_to_logic(app: AppHandle, window: tauri::WebviewWindow, stat
     Ok(Some(exporting_words(&folder)))
 }
 
-fn told(app: &AppHandle, event: &str, payload: impl Serialize + Clone) {
+fn emit_or_say_why(app: &AppHandle, event: &str, payload: impl Serialize + Clone) {
     if let Err(error) = app.emit(event, payload) {
-        eprintln!("the export's {event} was not shown: {error}");
+        eprintln!("the “{event}” event was not delivered: {error}");
     }
 }
 
@@ -340,11 +345,11 @@ fn export_then_say_so(app: &AppHandle, job: ExportJob) {
     let midi = job.folder.join(midi_file_name(&job.project_name));
     let project_name = job.project_name.clone();
     let folder = job.folder.clone();
-    let finished = export_end(&project_name, &midi, || run_export(job, put_stem, |step| told(app, EXPORT_PROGRESS, export_progress(&folder, &step))));
-    told(app, EXPORT_FINISHED, finished);
+    let finished = export_end(&project_name, &midi, || run_export(job, put_stem, |step| emit_or_say_why(app, EXPORT_PROGRESS, export_progress(&folder, &step))));
+    emit_or_say_why(app, EXPORT_FINISHED, finished);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn show_in_finder(path: String) -> Result<(), String> {
     let path = PathBuf::from(path);
     if !path.is_absolute() {
@@ -1105,6 +1110,22 @@ mod tests {
     }
 
     #[test]
+    fn the_files_told_are_the_files_the_export_writes_a_reverb_stem_among_them() {
+        let mut session = keys_bass_and_kit();
+        let keys = session.project().tracks()[0].id;
+        session.edit(vec![Command::SetTrackSend { track: keys, send: SENT_MORE_THAN_HALF }]).unwrap();
+        let (state, _processor) = app_state_on_an_engine(session, RATE);
+        let folder = scratch("steps-reverb");
+
+        let steps = steps_of(&state, &folder);
+
+        let mut told: Vec<String> = steps.iter().map(|step| step.file_name.clone()).collect();
+        told.sort();
+        assert_eq!(told, names_in(&folder));
+        assert!(steps.iter().enumerate().all(|(place, step)| step.step == place + 1 && step.of == steps.len()), "{steps:?}");
+    }
+
+    #[test]
     fn a_song_with_no_tracks_tells_only_its_midi_file() {
         let (state, _processor) = app_state_on_an_engine(Session::new(two_bars()), RATE);
         let folder = scratch("steps-no-tracks");
@@ -1123,24 +1144,31 @@ mod tests {
     const SHOWN: &str = "/Music/Song Export/Song.mid";
 
     #[test]
+    fn the_finished_words_reach_the_page_with_the_file_to_show_in_finder_named_in_finder() {
+        let finished = ExportFinished { words: "Exported".to_string(), in_finder: Some(SHOWN.to_string()) };
+
+        assert_eq!(serde_json::to_value(finished).unwrap(), serde_json::json!({ "words": "Exported", "inFinder": SHOWN }));
+    }
+
+    #[test]
     fn a_finished_export_ends_with_its_words_and_its_midi_file_to_show_in_finder() {
         let finished = export_end("Song", Path::new(SHOWN), || Ok("Exported “Song.mid” and no stems to “Song Export”: drag them into Logic at bar 1.".to_string()));
 
-        assert_eq!(finished, ExportFinished { words: "Exported “Song.mid” and no stems to “Song Export”: drag them into Logic at bar 1.".to_string(), shown: Some(SHOWN.to_string()) });
+        assert_eq!(finished, ExportFinished { words: "Exported “Song.mid” and no stems to “Song Export”: drag them into Logic at bar 1.".to_string(), in_finder: Some(SHOWN.to_string()) });
     }
 
     #[test]
     fn a_failed_export_ends_with_why_and_nothing_to_show() {
         let finished = export_end("Song", Path::new(SHOWN), || Err("Could not export “Song”: it could not be written: the disk is full".to_string()));
 
-        assert_eq!(finished, ExportFinished { words: "Could not export “Song”: it could not be written: the disk is full".to_string(), shown: None });
+        assert_eq!(finished, ExportFinished { words: "Could not export “Song”: it could not be written: the disk is full".to_string(), in_finder: None });
     }
 
     #[test]
     fn an_export_that_stops_part_way_with_a_panic_still_ends_saying_so_rather_than_exporting_for_ever() {
         let finished = export_end("Song", Path::new(SHOWN), || panic!("a plugin's answer was cut short"));
 
-        assert_eq!(finished, ExportFinished { words: "Could not export “Song”: the export stopped unexpectedly: a plugin's answer was cut short".to_string(), shown: None });
+        assert_eq!(finished, ExportFinished { words: "Could not export “Song”: the export stopped unexpectedly: a plugin's answer was cut short".to_string(), in_finder: None });
     }
 
     #[test]

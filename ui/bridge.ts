@@ -21,7 +21,7 @@ export interface ExportProgress {
 
 export interface ExportFinished {
   words: string;
-  shown: string | null;
+  inFinder: string | null;
 }
 
 export type FoundPlugin = { id: string; name: string; maker: string };

@@ -95,7 +95,7 @@ describe("choosing from the File menu", () => {
 });
 
 const SHOWN = "/Music/Song Export/Song.mid";
-const exported = (words: string) => ({ words, shown: SHOWN });
+const exported = (words: string) => ({ words, inFinder: SHOWN });
 const onBass = { now: "Exporting to “Song Export”: “02 Bass.wav”, 3 of 5…", still: "Still exporting to “Song Export”, on “02 Bass.wav”, 3 of 5…" };
 const onMix = { now: "Exporting to “Song Export”: “Song Mix.wav”, 5 of 5…", still: "Still exporting to “Song Export”, on “Song Mix.wav”, 5 of 5…" };
 const showInFinder = () => screen.queryByRole("button", { name: "Show in Finder" });
@@ -135,6 +135,35 @@ describe("Export to Logic, from start to end", () => {
     expect(notice()).toBe(onMix.still);
   });
 
+  it("leaves a notice from something else in place of the file it is on", async () => {
+    const { bridge, choose } = await renderApp();
+    await choose("exportToLogic");
+    act(() => bridge.stopPlugin({ strip: "track", track: 2, notice: "The plugin on “Keys” stopped." }));
+
+    act(() => bridge.tellExportProgress(onBass));
+
+    expect(notice()).toBe("The plugin on “Keys” stopped.");
+  });
+
+  it("starts afresh for a second export, without the first one's Show in Finder", async () => {
+    const { bridge, choose } = await renderApp();
+    vi.useFakeTimers();
+    await choose("exportToLogic");
+    act(() => bridge.finishExport(exported("Exported “Song.mid” and 3 stems to “Song Export”: drag them into Logic at bar 1.")));
+
+    bridge.noticeOnExport = "Exporting to “Song Export”…";
+    await choose("exportToLogic");
+    expect(notice()).toBe("Exporting to “Song Export”…");
+    expect(showInFinder()).toBeNull();
+    act(() => bridge.tellExportProgress(onBass));
+    expect(notice()).toBe(onBass.now);
+    await act(async () => vi.advanceTimersByTime(STILL_EXPORTING_AFTER_MS));
+    expect(notice()).toBe(onBass.still);
+    act(() => bridge.finishExport({ words: "Could not export “Song”: it could not be written: the disk is full", inFinder: null }));
+    expect(notice()).toBe("Could not export “Song”: it could not be written: the disk is full");
+    expect(showInFinder()).toBeNull();
+  });
+
   it("does not cover another notice with the file it is on", async () => {
     const { bridge, choose, user } = await renderApp();
     await choose("exportToLogic");
@@ -147,11 +176,11 @@ describe("Export to Logic, from start to end", () => {
 
   it("replaces the file it is on with the finished words, which stay and offer Show in Finder", async () => {
     const { bridge, choose, user } = await renderApp();
+    vi.useFakeTimers();
     await choose("exportToLogic");
     act(() => bridge.tellExportProgress(onBass));
 
     act(() => bridge.finishExport(exported("Exported “Song.mid” and 3 stems to “Song Export”: drag them into Logic at bar 1.")));
-    vi.useFakeTimers();
     await act(async () => vi.advanceTimersByTime(10 * STILL_EXPORTING_AFTER_MS));
 
     expect(notice()).toBe("Exported “Song.mid” and 3 stems to “Song Export”: drag them into Logic at bar 1.");
@@ -166,7 +195,7 @@ describe("Export to Logic, from start to end", () => {
     await choose("exportToLogic");
     act(() => bridge.tellExportProgress(onBass));
 
-    act(() => bridge.finishExport({ words: "Could not export “Song”: the export stopped unexpectedly: the disk went away", shown: null }));
+    act(() => bridge.finishExport({ words: "Could not export “Song”: the export stopped unexpectedly: the disk went away", inFinder: null }));
 
     expect(notice()).toBe("Could not export “Song”: the export stopped unexpectedly: the disk went away");
     expect(showInFinder()).toBeNull();

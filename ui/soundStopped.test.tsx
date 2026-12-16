@@ -53,7 +53,7 @@ describe("a sound output that stops", () => {
   it("lets another notice show, and says it again once that one is dismissed", async () => {
     const { bridge, user } = await renderApp();
     act(() => bridge.emitSoundStopped(true));
-    act(() => bridge.finishExport({ words: EXPORTED, shown: null }));
+    act(() => bridge.finishExport({ words: EXPORTED, inFinder: null }));
     expect(notice()).toBe(EXPORTED);
 
     await user.click(dismiss()!);
@@ -64,7 +64,7 @@ describe("a sound output that stops", () => {
   it("leaves another notice alone when the sound comes back", async () => {
     const { bridge } = await renderApp();
     act(() => bridge.emitSoundStopped(true));
-    act(() => bridge.finishExport({ words: EXPORTED, shown: null }));
+    act(() => bridge.finishExport({ words: EXPORTED, inFinder: null }));
 
     act(() => bridge.emitSoundStopped(false));
 

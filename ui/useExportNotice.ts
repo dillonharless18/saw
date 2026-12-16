@@ -4,14 +4,16 @@ import type { Bridge, ExportFinished, ExportProgress } from "./bridge";
 
 export const STILL_EXPORTING_AFTER_MS = 15_000;
 
-export const progressWords = (progress: ExportProgress, longWhile: boolean): string => (longWhile ? progress.still : progress.now);
+const progressWords = (progress: ExportProgress, longWhile: boolean): string => (longWhile ? progress.still : progress.now);
+
+export const exportWordsMayReplace = (now: string | null, ours: string | null, startedSinceOurs: boolean): boolean => startedSinceOurs || now === ours;
 
 type SetNotice = Dispatch<SetStateAction<string | null>>;
 
 export function useExportNotice(bridge: Bridge, setNotice: SetNotice) {
   const [finished, setFinished] = useState<ExportFinished | null>(null);
   const news = useRef(0);
-  const shown = useRef<string | null>(null);
+  const ourWords = useRef<string | null>(null);
   const startedSinceShown = useRef(false);
   const progress = useRef<ExportProgress | null>(null);
   const longWhile = useRef(false);
@@ -25,11 +27,11 @@ export function useExportNotice(bridge: Bridge, setNotice: SetNotice) {
 
   const showInPlaceOfOurs = useCallback(
     (words: string) => {
-      const ours = shown.current;
+      const ours = ourWords.current;
       const anyNotice = startedSinceShown.current;
-      shown.current = words;
+      ourWords.current = words;
       startedSinceShown.current = false;
-      setNotice((now) => (anyNotice || now === ours ? words : now));
+      setNotice((now) => (exportWordsMayReplace(now, ours, anyNotice) ? words : now));
     },
     [setNotice],
   );
@@ -63,7 +65,7 @@ export function useExportNotice(bridge: Bridge, setNotice: SetNotice) {
         news.current += 1;
         stopTiming();
         progress.current = null;
-        shown.current = null;
+        ourWords.current = null;
         startedSinceShown.current = false;
         setFinished(ended);
         setNotice(ended.words);
@@ -80,6 +82,7 @@ export function useExportNotice(bridge: Bridge, setNotice: SetNotice) {
 
   const replied = useCallback(
     (newsBefore: number, exporting: string | null) => {
+      if (exporting === null) startedSinceShown.current = false;
       if (exporting === null || news.current !== newsBefore) return;
       showInPlaceOfOurs(exporting);
       startTiming();

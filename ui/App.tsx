@@ -551,7 +551,12 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
         setSilentCount(silent);
         const includeSilent = silent > 0 && (await askToIncludeSilent());
         const newsBefore = exportNotice.starting();
-        exportNotice.replied(newsBefore, await bridge.exportToLogic(includeSilent));
+        let exporting: string | null = null;
+        try {
+          exporting = await bridge.exportToLogic(includeSilent);
+        } finally {
+          exportNotice.replied(newsBefore, exporting);
+        }
       }),
     [askToIncludeSilent, bridge, withFile, exportNotice.starting, exportNotice.replied],
   );
@@ -742,6 +747,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
   const [soundStopped, setSoundStopped] = useState(false);
   useEffect(() => bridge.onSoundStopped(setSoundStopped), [bridge]);
   const shownNotice = noticeShown(notice, soundStopped);
+  const exportInFinder = exportNotice.finished?.words === notice ? exportNotice.finished.inFinder : null;
 
   useEffect(() => {
     bridge.trackShowing(shownTrack).catch((error) => console.error("could not tell the keyboard which track shows:", error));
@@ -1662,8 +1668,8 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
               Teach Your Sounds…
             </button>
           )}
-          {exportNotice.finished?.shown != null && exportNotice.finished.words === notice && (
-            <button type="button" onClick={() => showExportInFinder(exportNotice.finished!.shown!)}>
+          {exportInFinder !== null && (
+            <button type="button" onClick={() => showExportInFinder(exportInFinder)}>
               Show in Finder
             </button>
           )}

@@ -114,7 +114,7 @@ fn a_selection_from_bar_0_is_refused_in_words_as_bars_count_from_1() {
     let refused = project.notes_starting_in_beats(track, beats(0, 0, 1, 0), EVERY_PITCH).expect_err("there is no bar 0");
 
     assert_eq!(refused, NotesStartingInError::Beats(BeatRefused::Uncounted(PositionRefused::BarZero)));
-    assert_eq!(refused.to_string(), "bars count from 1, so there is no bar 0; nothing is selected");
+    assert_eq!(refused.to_string(), "bars count from 1, so there is no bar 0, and so nothing is selected");
 }
 
 #[test]

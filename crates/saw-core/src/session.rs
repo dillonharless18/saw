@@ -11,7 +11,7 @@ use crate::cut::Cut;
 use crate::effects_asked::{EffectsAsked, MoveRefused};
 use crate::words_put_on::{WordsError, WordsLeft};
 use crate::tool_input::PluginControlsAsked;
-use crate::{AudioOnto, Clip, PositionRefused, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, PluginsOn, PluginNotPlayable, PluginRef, PluginsFound, PluginsNotRunning, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
+use crate::{AudioOnto, Clip, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, PluginsOn, PluginNotPlayable, PluginRef, PluginsFound, PluginsNotRunning, PositionRefused, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
 use crate::record_input::RecordInput;
 use crate::grid::Grid;
 use crate::layout::{Arrangement, Layout, PaneWidths, TrackHeads};
@@ -1487,7 +1487,7 @@ impl fmt::Display for ClipChangeError {
             ClipChangeError::UnknownTrack { name, known } => {
                 write!(f, "there is no track named {}. The tracks are: {}.", quoted_name(name), quoted(known))
             }
-            ClipChangeError::NoBarZero => f.write_str("bars count from 1, so there is no bar 0"),
+            ClipChangeError::NoBarZero => PositionRefused::BarZero.fmt(f),
             ClipChangeError::AlreadyNamed { at, name } => write!(f, "{at} is already named {}", quoted_name(name)),
             ClipChangeError::AlreadyStarts { clip, track, bar } => {
                 write!(f, "the clip {} on {} already starts at bar {bar}", quoted_name(clip), quoted_name(track))

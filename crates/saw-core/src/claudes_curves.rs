@@ -243,7 +243,7 @@ impl CurveAsked<'_> {
     fn placed(&self, point: &PointAsked) -> Result<Placed, CurveAskRefusal> {
         let tick = self.moment_of(&point.at)?;
         let at = self.project.position_at(tick);
-        if !self.project.tick_at(Position::new(LAST_BAR_OF_A_CURVE, 1, 0)).is_ok_and(|reach| tick <= reach) {
+        if self.project.tick_at(Position::new(LAST_BAR_OF_A_CURVE, 1, 0)).map_or(true, |reach| tick > reach) {
             return Err(CurveAskRefusal::PastReach { at });
         }
         if !self.setting.whole_range().contains(&point.value) {

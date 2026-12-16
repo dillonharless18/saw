@@ -99,7 +99,7 @@ impl fmt::Display for NotesStartingInError {
                 "the selection must start before it ends, but in bar {bar} it would start on beat {start_beat} and end after \
                  beat {end_beat}, so nothing is selected. Give an end beat the same as the start beat or later"
             ),
-            NotesStartingInError::Beats(BeatRefused::Uncounted(refused)) => write!(f, "{refused}; nothing is selected"),
+            NotesStartingInError::Beats(BeatRefused::Uncounted(refused)) => write!(f, "{refused}, and so nothing is selected"),
         }
     }
 }

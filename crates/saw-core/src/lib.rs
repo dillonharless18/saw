@@ -121,8 +121,8 @@ pub enum PositionRefused {
 impl std::fmt::Display for PositionRefused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            PositionRefused::BarZero => write!(f, "bars count from 1, so there is no bar 0"),
-            PositionRefused::BeatZero => write!(f, "beats count from 1, so there is no beat 0"),
+            PositionRefused::BarZero => f.write_str("bars count from 1, so there is no bar 0"),
+            PositionRefused::BeatZero => f.write_str("beats count from 1, so there is no beat 0"),
         }
     }
 }

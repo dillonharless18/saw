@@ -1,4 +1,4 @@
-# 73. SAW has no reverb of its own
+# 74. SAW has no reverb of its own
 
 ## Context
 

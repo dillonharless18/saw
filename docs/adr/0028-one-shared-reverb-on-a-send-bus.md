@@ -1,6 +1,6 @@
 # 28. One shared reverb on a send bus
 
-Superseded by ADR 73: SAW has no reverb of its own.
+Superseded by ADR 74: SAW has no reverb of its own.
 
 ## Context
 

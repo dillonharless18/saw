@@ -13,45 +13,49 @@ use crate::plugin_helpers::{A_WINDOW_OPENS_WITHIN, ANSWER_ITS_WINDOW, HelperChan
 use crate::plugin_scan::name_of;
 use crate::track_of;
 
-pub fn effect_stopped_notice(effect: &str, track: &Track) -> String {
-    format!("The effect “{effect}” on “{}” stopped, so that track is silent. Restart it to hear it again.", track.name)
+pub struct EffectOn {
+    strip: String,
+    when_stopped: &'static str,
+    without_it: &'static str,
 }
 
-pub fn effect_not_started_notice(effect: &str, track: &Track, why: &NotStarted) -> String {
+impl EffectOn {
+    pub fn track(track: &Track) -> Self {
+        EffectOn { strip: format!("“{}”", track.name), when_stopped: "so that track is silent", without_it: "so the track plays without it" }
+    }
+
+    pub fn master() -> Self {
+        EffectOn { strip: "Master".to_string(), when_stopped: "so nothing is heard", without_it: "so everything plays without it" }
+    }
+}
+
+pub fn effect_stopped_notice(effect: &str, on: &EffectOn) -> String {
+    format!("The effect “{effect}” on {} stopped, {}. Restart it to hear it again.", on.strip, on.when_stopped)
+}
+
+pub fn effect_not_started_notice(effect: &str, on: &EffectOn, why: &NotStarted) -> String {
     match why {
-        NotStarted::TookTooLong => format!("The effect “{effect}” on “{}” took too long to start, so the track plays without it. {ANSWER_ITS_WINDOW}", track.name),
+        NotStarted::TookTooLong => format!("The effect “{effect}” on {} took too long to start, {}. {ANSWER_ITS_WINDOW}", on.strip, on.without_it),
         NotStarted::Failed(why) => format!(
-            "The effect “{effect}” on “{}” is missing or could not start ({why}), so the track plays without it. Its settings are kept for when it can start. Restart it to try again.",
-            track.name
+            "The effect “{effect}” on {} is missing or could not start ({why}), {}. Its settings are kept for when it can start. Restart it to try again.",
+            on.strip, on.without_it
         ),
     }
 }
 
-pub fn master_effect_stopped_notice(effect: &str) -> String {
-    format!("The effect “{effect}” on Master stopped, so nothing is heard. Restart it to hear it again.")
-}
-
-pub fn master_effect_not_started_notice(effect: &str, why: &NotStarted) -> String {
-    match why {
-        NotStarted::TookTooLong => format!("The effect “{effect}” on Master took too long to start, so everything plays without it. {ANSWER_ITS_WINDOW}"),
-        NotStarted::Failed(why) => format!(
-            "The effect “{effect}” on Master is missing or could not start ({why}), so everything plays without it. Its settings are kept for when it can start. Restart it to try again."
-        ),
+fn effect_on(project: &Project, strip: StripKey) -> Option<EffectOn> {
+    match strip {
+        StripKey::Track(track) => track_of(project, track).map(EffectOn::track),
+        StripKey::Master => Some(EffectOn::master()),
+        StripKey::Bus(_) => None,
     }
 }
 
 fn notice_of(project: &Project, strip: StripKey, effect: &str, news: &News) -> Option<String> {
-    match strip {
-        StripKey::Track(track) => track_of(project, track).map(|on| match news {
-            News::Stopped => effect_stopped_notice(effect, on),
-            News::NotStarted(why) => effect_not_started_notice(effect, on, why),
-        }),
-        StripKey::Master => Some(match news {
-            News::Stopped => master_effect_stopped_notice(effect),
-            News::NotStarted(why) => master_effect_not_started_notice(effect, why),
-        }),
-        StripKey::Bus(_) => None,
-    }
+    effect_on(project, strip).map(|on| match news {
+        News::Stopped => effect_stopped_notice(effect, &on),
+        News::NotStarted(why) => effect_not_started_notice(effect, &on, why),
+    })
 }
 
 type Chain<'a> = (StripKey, &'a [PluginRef]);
@@ -340,8 +344,7 @@ mod tests {
     use saw_core::{Command, Session};
 
     use super::{
-        Switch, chain_changes, effect_not_started_notice, effect_stopped_notice, effects_wanted, master_effect_not_started_notice, master_effect_stopped_notice, setting_the_effect,
-        switched, switches_kept,
+        EffectOn, Switch, chain_changes, effect_not_started_notice, effect_stopped_notice, effects_wanted, setting_the_effect, switched, switches_kept,
     };
     use crate::kept_helper::NotStarted;
     use crate::plugin_helpers::HelperChanges;
@@ -362,26 +365,26 @@ mod tests {
         let mut project = Project::new(120.0, TimeSignature::new(4, 4));
         let id = project.add_track_playing("Strings", Sound::Synth);
         let track = project.tracks().iter().find(|t| t.id == id).expect("the track just added");
-        assert_eq!(effect_stopped_notice("AULowpass", track), "The effect “AULowpass” on “Strings” stopped, so that track is silent. Restart it to hear it again.");
+        assert_eq!(effect_stopped_notice("AULowpass", &EffectOn::track(track)), "The effect “AULowpass” on “Strings” stopped, so that track is silent. Restart it to hear it again.");
         assert_eq!(
-            effect_not_started_notice("AULowpass", track, &NotStarted::Failed("no such plugin".to_string())),
+            effect_not_started_notice("AULowpass", &EffectOn::track(track), &NotStarted::Failed("no such plugin".to_string())),
             "The effect “AULowpass” on “Strings” is missing or could not start (no such plugin), so the track plays without it. Its settings are kept for when it can start. Restart it to try again."
         );
         assert_eq!(
-            effect_not_started_notice("AULowpass", track, &NotStarted::TookTooLong),
+            effect_not_started_notice("AULowpass", &EffectOn::track(track), &NotStarted::TookTooLong),
             "The effect “AULowpass” on “Strings” took too long to start, so the track plays without it. A plugin that shows a window of its own while it loads, such as an update prompt, waits for your answer there. Restart it, then answer that window. Its settings are kept."
         );
     }
 
     #[test]
     fn the_notice_for_a_master_effect_says_what_is_heard_without_it() {
-        assert_eq!(master_effect_stopped_notice("AULowpass"), "The effect “AULowpass” on Master stopped, so nothing is heard. Restart it to hear it again.");
+        assert_eq!(effect_stopped_notice("AULowpass", &EffectOn::master()), "The effect “AULowpass” on Master stopped, so nothing is heard. Restart it to hear it again.");
         assert_eq!(
-            master_effect_not_started_notice("AULowpass", &NotStarted::Failed("no such plugin".to_string())),
+            effect_not_started_notice("AULowpass", &EffectOn::master(), &NotStarted::Failed("no such plugin".to_string())),
             "The effect “AULowpass” on Master is missing or could not start (no such plugin), so everything plays without it. Its settings are kept for when it can start. Restart it to try again."
         );
         assert_eq!(
-            master_effect_not_started_notice("AULowpass", &NotStarted::TookTooLong),
+            effect_not_started_notice("AULowpass", &EffectOn::master(), &NotStarted::TookTooLong),
             "The effect “AULowpass” on Master took too long to start, so everything plays without it. A plugin that shows a window of its own while it loads, such as an update prompt, waits for your answer there. Restart it, then answer that window. Its settings are kept."
         );
     }

@@ -97,7 +97,7 @@ import { useRememberCards } from "./useRememberCards";
 import { useApiKey } from "./useApiKey";
 import { NO_PICTURES, roomFor, withoutPicture } from "./pictures";
 import { SpentSummary } from "./SpentSummary";
-import { NOTHING_SPENT, spentAfter, tokenTotal, type CallUsage, type Spent } from "../model/usage";
+import { NOTHING_SPENT_IN_CHAT, spentInChatAfter, tokenTotal, type CallUsage, type SpentInChat } from "../model/usage";
 
 export type { AcceptedProposal } from "./entries";
 
@@ -218,7 +218,7 @@ export function ChatPanel({
   const seen = rowsSeen(lastSeen, proposal, setAside);
   if (seen !== lastSeen) setLastSeen(seen);
   const [confirmingClear, setConfirmingClear] = useState(false);
-  const [spent, setSpent] = useState<Spent>(NOTHING_SPENT);
+  const [spentInChat, setSpentInChat] = useState<SpentInChat>(NOTHING_SPENT_IN_CHAT);
   const [pending, setPending] = useState<Pending | null>(null);
   const [draft, setDraft] = useState("");
   const [quoted, setQuoted] = useState<readonly MessagePart[]>(NOTHING_QUOTED);
@@ -248,7 +248,6 @@ export function ChatPanel({
   earlierNow.current = { earlier, summary };
   const restoredOnce = useRef(false);
   const carryingEarlier = useRef(false);
-  const [restoredSpent, setRestoredSpent] = useState<Spent>(NOTHING_SPENT);
   const earlierSummarised = useMemo(() => comesBackSummarised(earlier ?? [], summary), [earlier, summary]);
   const inFlight = useRef<Reply | null>(null);
   const replySoFar = useRef<Pending>(NOTHING_YET);
@@ -261,8 +260,7 @@ export function ChatPanel({
   function clear() {
     forget();
     setEntries([]);
-    setSpent(NOTHING_SPENT);
-    setRestoredSpent(NOTHING_SPENT);
+    setSpentInChat(NOTHING_SPENT_IN_CHAT);
     modelHistory.current = [];
     picturesSent.current = NO_PICTURES;
     heldThisAnswer.current = NOTHING_HELD;
@@ -429,8 +427,8 @@ export function ChatPanel({
 
   function onEvent(event: ChatEvent) {
     if (event.type === "spent") {
-      setSpent((now) => spentAfter(now, event.calls));
-      if (carryingEarlier.current) setRestoredSpent((now) => spentAfter(now, event.calls));
+      const bringingBackTheEarlierChat = carryingEarlier.current;
+      setSpentInChat((now) => spentInChatAfter(now, event.calls, bringingBackTheEarlierChat));
       onSpent?.(event.calls);
     }
     replySoFar.current = pendingAfter(replySoFar.current, event);
@@ -684,8 +682,8 @@ export function ChatPanel({
         {newBelow && <NewMessageButton onClick={jumpToNewest} />}
       </div>
 
-      {tokenTotal(spent.tokens) > 0 && (
-        <SpentSummary label="This chat" name="What this chat cost" spent={spent} className="chat-spent" restored={restoredSpent} />
+      {tokenTotal(spentInChat.spent.tokens) > 0 && (
+        <SpentSummary label="This chat" name="What this chat cost" spent={spentInChat.spent} className="chat-spent" restored={spentInChat.restored} />
       )}
 
       {key.status === "ready" && !lyricsCards.listShown && <ReplyButton offered={offered} onReply={replyToOffered} />}

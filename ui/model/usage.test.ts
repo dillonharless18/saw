@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { NO_TOKENS, NOTHING_SPENT, costOf, spentAfter, tokenTotal, type CallUsage, type TokenUse } from "./usage";
+import { NO_TOKENS, NOTHING_SPENT, NOTHING_SPENT_IN_CHAT, costOf, spentAfter, spentInChatAfter, tokenTotal, type CallUsage, type TokenUse } from "./usage";
 
 const MILLION = 1_000_000;
 
@@ -67,5 +67,21 @@ describe("what a chat has spent", () => {
   it("leaves what was spent alone when there are no calls", () => {
     const spent = spentAfter(NOTHING_SPENT, [onOpus55({ input: 5 })]);
     expect(spentAfter(spent, [])).toEqual(spent);
+  });
+});
+
+describe("what a chat has spent", () => {
+  const call = onOpus55({ input: 100, output: 10 });
+
+  it("counts every call in the whole, and only the calls that bring the earlier chat back in what restoring it cost", () => {
+    const restoring = spentInChatAfter(NOTHING_SPENT_IN_CHAT, [call], true);
+    const asking = spentInChatAfter(restoring, [call], false);
+
+    expect(asking.spent).toEqual(spentAfter(NOTHING_SPENT, [call, call]));
+    expect(asking.restored).toEqual(spentAfter(NOTHING_SPENT, [call]));
+  });
+
+  it("spends nothing on restoring a chat that was never brought back", () => {
+    expect(spentInChatAfter(NOTHING_SPENT_IN_CHAT, [call], false).restored).toEqual(NOTHING_SPENT);
   });
 });

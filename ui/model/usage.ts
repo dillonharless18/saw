@@ -57,3 +57,15 @@ const withCall = (spent: Spent, call: CallUsage): Spent => {
 };
 
 export const spentAfter = (spent: Spent, calls: readonly CallUsage[]): Spent => calls.reduce(withCall, spent);
+
+export interface SpentInChat {
+  spent: Spent;
+  restored: Spent;
+}
+
+export const NOTHING_SPENT_IN_CHAT: SpentInChat = { spent: NOTHING_SPENT, restored: NOTHING_SPENT };
+
+export const spentInChatAfter = (now: SpentInChat, calls: readonly CallUsage[], bringingBackTheEarlierChat: boolean): SpentInChat => ({
+  spent: spentAfter(now.spent, calls),
+  restored: bringingBackTheEarlierChat ? spentAfter(now.restored, calls) : now.restored,
+});

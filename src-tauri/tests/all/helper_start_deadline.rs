@@ -14,6 +14,7 @@ use crate::common::{LONG_ENOUGH_FOR_A_BUSY_MACHINE, SAMPLE_RATE};
 const A_PLUGIN: Duration = Duration::from_secs(2);
 const ALL_AT_ONCE: Duration = Duration::from_secs(4);
 const SLACK_ON_A_BUSY_MACHINE: Duration = Duration::from_secs(2);
+const A_RESTATE_THEN_A_FRESH_START: Duration = A_PLUGIN.saturating_mul(2);
 const GIVEN_UP_ON_BY_NOW: Duration = Duration::from_secs(20);
 const A_SAVED_STATE: [u8; 3] = [1, 2, 3];
 const THE_ID: &str = "stand-in:never-takes-a-state";
@@ -183,7 +184,7 @@ fn a_running_instrument_that_never_takes_a_new_state_is_given_up_on_in_time_and_
     let restated = edited(running, vec![Command::SetTrackInstrument { track: tracks[0], instrument: Some(with_state()) }]);
     let followed = followed_on_its_own_thread(started.helpers, started.engine, restated);
 
-    assert!(followed.took < ALL_AT_ONCE + SLACK_ON_A_BUSY_MACHINE, "given up on after {:?}", followed.took);
+    assert!(followed.took < A_RESTATE_THEN_A_FRESH_START + SLACK_ON_A_BUSY_MACHINE, "given up on after {:?}", followed.took);
     assert_eq!(followed.helpers.missing(), tracks);
 }
 
@@ -198,7 +199,7 @@ fn a_running_effect_that_never_takes_a_new_state_is_given_up_on_in_time_and_coun
     let restated = edited(running, vec![Command::SetEffect { strip: StripKey::Track(tracks[0]), place: 0, effect: with_state() }]);
     let followed = followed_on_its_own_thread(started.helpers, started.engine, restated);
 
-    assert!(followed.took < ALL_AT_ONCE + SLACK_ON_A_BUSY_MACHINE, "given up on after {:?}", followed.took);
+    assert!(followed.took < A_RESTATE_THEN_A_FRESH_START + SLACK_ON_A_BUSY_MACHINE, "given up on after {:?}", followed.took);
     assert_eq!(followed.helpers.missing_effects(), vec![(StripKey::Track(tracks[0]), 0)]);
 }
 

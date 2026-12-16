@@ -503,10 +503,11 @@ mod tests {
     const THE_SHORTEST_START_DEADLINE: Duration = Duration::from_millis(200);
     const THE_LONGEST_START_DEADLINE: Duration = Duration::from_millis(12_800);
 
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[derive(Debug)]
     enum TheStart<Seen> {
         OutlastedTheChecks(Seen),
-        EndedTooSoon,
+        EndedBeforeTheStandInWasAskedToLoad,
+        EndedWhileTheChecksWereMade,
     }
 
     impl<Seen> TheStart<Seen> {
@@ -516,7 +517,8 @@ mod tests {
                     check(seen);
                     TheStart::OutlastedTheChecks(())
                 }
-                TheStart::EndedTooSoon => TheStart::EndedTooSoon,
+                TheStart::EndedBeforeTheStandInWasAskedToLoad => TheStart::EndedBeforeTheStandInWasAskedToLoad,
+                TheStart::EndedWhileTheChecksWereMade => TheStart::EndedWhileTheChecksWereMade,
             }
         }
     }
@@ -527,8 +529,14 @@ mod tests {
 
     fn at_the_shortest_start_deadline_that_outlasts_the_checks(name: &str, test: impl Fn(&StandIn, Duration) -> TheStart<()>) {
         let stand_in = a_helper_that_never_loads(name);
-        let outlasted = start_deadlines().any(|within| test(stand_in.afresh(), within) == TheStart::OutlastedTheChecks(()));
-        assert!(outlasted, "the plugin was still starting meanwhile, even given {THE_LONGEST_START_DEADLINE:?} to start");
+        let mut last = None;
+        for within in start_deadlines() {
+            match test(stand_in.afresh(), within) {
+                TheStart::OutlastedTheChecks(()) => return,
+                ended => last = Some((within, ended)),
+            }
+        }
+        panic!("the plugin start never outlasted the checks made meanwhile, so nothing was checked: at the longest deadline tried it {last:?}");
     }
 
     fn a_helper_that_never_loads(test: &str) -> StandIn {
@@ -592,9 +600,14 @@ mod tests {
     fn while_the_plugin_starts<Seen>(state: &AppState, stand_in: &StandIn, starts: impl FnOnce(&AppState) -> Result<(), String> + Send, meanwhile: impl FnOnce(&AppState) -> Seen) -> TheStart<Seen> {
         thread::scope(|scope| {
             let starting = scope.spawn(|| starts(state));
-            let seen = asked_to_load_before_the_start_ended(stand_in, &starting).then(|| meanwhile(state)).filter(|_| !starting.is_finished());
+            let start = if !asked_to_load_before_the_start_ended(stand_in, &starting) {
+                TheStart::EndedBeforeTheStandInWasAskedToLoad
+            } else {
+                let seen = meanwhile(state);
+                if starting.is_finished() { TheStart::EndedWhileTheChecksWereMade } else { TheStart::OutlastedTheChecks(seen) }
+            };
             starting.join().expect("the start does not panic").expect("the locks");
-            seen.map_or(TheStart::EndedTooSoon, TheStart::OutlastedTheChecks)
+            start
         })
     }
 

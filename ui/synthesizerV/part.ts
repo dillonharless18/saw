@@ -4,7 +4,7 @@ export const PART_FOR_SYNTHESIZER_V = "SAW part for Synthesizer V";
 export const PART_FROM_SYNTHESIZER_V = "Synthesizer V part for SAW";
 const PART_VERSION = 1;
 
-export interface SungNote {
+export interface LyricNote {
   pitch: number;
   startTick: number;
   durationTicks: number;
@@ -15,13 +15,13 @@ export interface SingerPart {
   track: string;
   tempoBpm: number;
   language: string;
-  notes: readonly SungNote[];
+  notes: readonly LyricNote[];
 }
 
 export interface PartSentBack {
   track: string;
   tempoBpm: number;
-  notes: (SungNote & { language: string })[];
+  notes: (LyricNote & { language: string })[];
 }
 
 interface NoteSentBack {
@@ -55,8 +55,11 @@ const bodyAfter = (heading: string, text: string): unknown => {
   }
 };
 
-const isBodySentBack = (body: unknown): body is BodySentBack =>
-  typeof body === "object" && body !== null && (body as BodySentBack).version === PART_VERSION && Array.isArray((body as BodySentBack).notes);
+const isBodySentBack = (body: unknown): body is BodySentBack => {
+  if (typeof body !== "object" || body === null) return false;
+  const { version, blicksPerQuarter, track, tempoBpm, notes } = body as BodySentBack;
+  return version === PART_VERSION && typeof blicksPerQuarter === "number" && blicksPerQuarter > 0 && typeof track === "string" && typeof tempoBpm === "number" && Array.isArray(notes);
+};
 
 export function partFromSynthesizerV(text: string, ticksPerQuarter: number): PartSentBack | null {
   const body = bodyAfter(PART_FROM_SYNTHESIZER_V, text);

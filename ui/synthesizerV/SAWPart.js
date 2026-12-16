@@ -66,19 +66,17 @@ function samePlace(a, b) {
 }
 
 function differs(a, b) {
-  return a.duration !== b.duration || a.lyrics !== b.lyrics || a.language !== b.language;
+  return a.duration !== b.duration || a.lyrics !== b.lyrics;
 }
 
 function editsFor(existing, wanted) {
   var matched = [];
-  var edits = { update: [], add: [], remove: [] };
+  var edits = { keep: [], add: [], remove: [] };
   wanted.forEach(function (want) {
     for (var index = 0; index < existing.length; index++) {
       if (!matched[index] && samePlace(existing[index], want)) {
         matched[index] = true;
-        if (differs(existing[index], want)) {
-          edits.update.push({ index: index, want: want });
-        }
+        edits.keep.push({ index: index, want: want, changed: differs(existing[index], want) });
         return;
       }
     }
@@ -92,7 +90,7 @@ function editsFor(existing, wanted) {
   return edits;
 }
 
-function languageTaken(note, language) {
+function trySetLanguage(note, language) {
   if (note.getLanguageOverride() !== language) {
     try {
       note.setLanguageOverride(language);
@@ -103,10 +101,14 @@ function languageTaken(note, language) {
   return note.getLanguageOverride() === language;
 }
 
-function written(note, want) {
-  note.setDuration(want.duration);
-  note.setLyrics(want.lyrics);
-  return languageTaken(note, want.language);
+function writeNote(note, want) {
+  if (note.getDuration() !== want.duration) {
+    note.setDuration(want.duration);
+  }
+  if (note.getLyrics() !== want.lyrics) {
+    note.setLyrics(want.lyrics);
+  }
+  return trySetLanguage(note, want.language);
 }
 
 function notesOf(group) {
@@ -131,9 +133,10 @@ function referenceTo(project, group) {
   for (var trackIndex = 0; trackIndex < project.getNumTracks(); trackIndex++) {
     var track = project.getTrack(trackIndex);
     for (var index = 0; index < track.getNumGroups(); index++) {
-      var target = track.getGroupReference(index).getTarget();
+      var reference = track.getGroupReference(index);
+      var target = reference.getTarget();
       if (target && target.getUUID() === group.getUUID()) {
-        return track.getGroupReference(index);
+        return reference;
       }
     }
   }
@@ -159,7 +162,7 @@ function referenceFor(project, track) {
   return reference;
 }
 
-function tempoMatched(project, bpm) {
+function matchTempo(project, bpm) {
   var timeAxis = project.getTimeAxis();
   if (timeAxis.getTempoMarkAt(0).bpm !== bpm) {
     timeAxis.addTempoMark(0, bpm);
@@ -173,8 +176,8 @@ function applyPart(part) {
   var notes = notesOf(group);
   var edits = editsFor(notes.map(noteNow), wantedNotes(part, reference.getTimeOffset()));
   var everyLanguageTaken = true;
-  edits.update.forEach(function (update) {
-    everyLanguageTaken = written(notes[update.index], update.want) && everyLanguageTaken;
+  edits.keep.forEach(function (kept) {
+    everyLanguageTaken = writeNote(notes[kept.index], kept.want) && everyLanguageTaken;
   });
   edits.remove.forEach(function (index) {
     group.removeNote(index);
@@ -184,15 +187,15 @@ function applyPart(part) {
     note.setTimeRange(want.onset, want.duration);
     note.setPitch(want.pitch);
     group.addNote(note);
-    everyLanguageTaken = written(note, want) && everyLanguageTaken;
+    everyLanguageTaken = writeNote(note, want) && everyLanguageTaken;
   });
-  tempoMatched(project, part.tempoBpm);
+  matchTempo(project, part.tempoBpm);
   return {
     track: part.track,
     tempoBpm: part.tempoBpm,
     language: part.language,
     added: edits.add.length,
-    changed: edits.update.length,
+    changed: edits.keep.filter(function (kept) { return kept.changed; }).length,
     removed: edits.remove.length,
     languageTaken: everyLanguageTaken
   };
@@ -221,24 +224,32 @@ function follow(lastText) {
   });
 }
 
-function partOut(reference) {
-  var group = reference.getTarget();
-  var timeOffset = reference.getTimeOffset();
+function partText(track, tempoBpm, timeOffset, notes) {
   return PART_FOR_SAW + "\n" + JSON.stringify({
     version: PART_VERSION,
     blicksPerQuarter: SV.QUARTER,
-    track: group.getScriptData(SAW_TRACK_KEY) || group.getName(),
-    tempoBpm: SV.getProject().getTimeAxis().getTempoMarkAt(0).bpm,
-    notes: notesOf(group).map(function (note) {
+    track: track,
+    tempoBpm: tempoBpm,
+    notes: notes.map(function (note) {
       return {
-        pitch: note.getPitch(),
-        onsetBlicks: note.getOnset() + timeOffset,
-        durationBlicks: note.getDuration(),
-        lyric: note.getLyrics(),
-        language: note.getLanguageOverride()
+        pitch: note.pitch,
+        onsetBlicks: note.onset + timeOffset,
+        durationBlicks: note.duration,
+        lyric: note.lyrics,
+        language: note.language
       };
     })
   });
+}
+
+function partOut(reference) {
+  var group = reference.getTarget();
+  return partText(
+    group.getScriptData(SAW_TRACK_KEY) || group.getName(),
+    SV.getProject().getTimeAxis().getTempoMarkAt(0).bpm,
+    reference.getTimeOffset(),
+    notesOf(group).map(noteNow)
+  );
 }
 
 function sendBack() {

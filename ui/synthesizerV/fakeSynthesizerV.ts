@@ -8,7 +8,6 @@ export interface FakeNote {
   getLyrics(): string;
   getLanguageOverride(): string;
   getPhonemes(): string;
-  setOnset(blicks: number): void;
   setDuration(blicks: number): void;
   setTimeRange(onset: number, duration: number): void;
   setPitch(pitch: number): void;
@@ -37,7 +36,6 @@ export interface FakeGroupReference {
 }
 
 export interface FakeTrack {
-  getName(): string;
   getNumGroups(): number;
   getGroupReference(index: number): FakeGroupReference;
   addGroupReference(reference: FakeGroupReference): number;
@@ -59,7 +57,6 @@ function fakeNote(takesLanguages: readonly string[]): FakeNote {
     getLyrics: () => at.lyrics,
     getLanguageOverride: () => at.language,
     getPhonemes: () => at.phonemes,
-    setOnset: (blicks) => void (at.onset = blicks),
     setDuration: (blicks) => void (at.duration = blicks),
     setTimeRange: (onset, duration) => void Object.assign(at, { onset, duration }),
     setPitch: (pitch) => void (at.pitch = pitch),
@@ -103,12 +100,11 @@ function fakeGroupReference(): FakeGroupReference {
   };
 }
 
-function fakeTrack(name: string, mainGroup: FakeNoteGroup): FakeTrack {
+function fakeTrack(mainGroup: FakeNoteGroup): FakeTrack {
   const main = fakeGroupReference();
   main.setTarget(mainGroup);
   const references = [main];
   return {
-    getName: () => name,
     getNumGroups: () => references.length,
     getGroupReference: (index) => references[index],
     addGroupReference: (reference) => references.push(reference) - 1,
@@ -121,7 +117,7 @@ export function fakeSynthesizerV(options: FakeSynthesizerVOptions = {}) {
   let uuids = 0;
   const nextUuid = () => `group-${++uuids}`;
   const library: FakeNoteGroup[] = [];
-  const track = fakeTrack("Track 1", fakeNoteGroup(nextUuid()));
+  const track = fakeTrack(fakeNoteGroup(nextUuid()));
   const tempoMarks = new Map<number, number>([[0, options.tempoBpm ?? 120]]);
   const waiting: (() => void)[] = [];
   const seen = {
@@ -141,7 +137,7 @@ export function fakeSynthesizerV(options: FakeSynthesizerVOptions = {}) {
     getTimeAxis: () => ({
       getTempoMarkAt: (blicks: number) => {
         const position = Math.max(...[...tempoMarks.keys()].filter((at) => at <= blicks));
-        return { position, bpm: tempoMarks.get(position) };
+        return { bpm: tempoMarks.get(position) };
       },
       addTempoMark: (blicks: number, bpm: number) => void tempoMarks.set(blicks, bpm),
     }),

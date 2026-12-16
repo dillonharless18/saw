@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { createFakeBridge } from "../testing/fakeBridge";
+import { BLICKS_PER_QUARTER } from "./fakeSynthesizerV";
 import { copyForSynthesizerV, PART_FOR_SYNTHESIZER_V, PART_FROM_SYNTHESIZER_V, partForSynthesizerV, partFromSynthesizerV, type SingerPart } from "./part";
 
 const TICKS_PER_QUARTER = 960;
-const BLICKS_PER_QUARTER = 705600000;
 
 const VERSE: SingerPart = {
   track: "Vox Hook",
@@ -57,6 +57,7 @@ describe("a part Synthesizer V sends back", () => {
     expect(partFromSynthesizerV("mi corazón late por ti", TICKS_PER_QUARTER)).toBeNull();
     expect(partFromSynthesizerV(sentBack({ version: 2, blicksPerQuarter: BLICKS_PER_QUARTER, track: "", tempoBpm: 96, notes: [] }), TICKS_PER_QUARTER)).toBeNull();
     expect(partFromSynthesizerV(`${PART_FROM_SYNTHESIZER_V}\n{"version":1,`, TICKS_PER_QUARTER)).toBeNull();
+    expect(partFromSynthesizerV(sentBack({ version: 1, track: "", tempoBpm: 96, notes: [] }), TICKS_PER_QUARTER)).toBeNull();
     expect(partFromSynthesizerV(partForSynthesizerV(VERSE, TICKS_PER_QUARTER), TICKS_PER_QUARTER)).toBeNull();
   });
 });

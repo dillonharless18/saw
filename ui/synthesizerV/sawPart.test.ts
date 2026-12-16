@@ -65,6 +65,26 @@ describe("SAW's script for Synthesizer V", () => {
     expect(host.seen.messages[0]).toContain("Synthesizer V would not take “spanish” from a script: set the group's language in the Voice Panel.");
   });
 
+  it("counts no note as changed when the same part comes again after its language was refused", () => {
+    const host = fakeSynthesizerV({ clipboard: copied({ ...VERSE, language: "spanish" }) });
+    run(host);
+
+    run(host);
+
+    expect(host.seen.messages[1]).toContain("0 notes added, 0 changed, 0 taken out");
+  });
+
+  it("changes a note's language alone without counting it as changed", () => {
+    const host = fakeSynthesizerV({ clipboard: copied(VERSE), takesLanguages: ["english", "spanish"] });
+    run(host);
+    host.seen.clipboard = copied({ ...VERSE, language: "spanish" });
+
+    run(host);
+
+    expect(notesOf(sawGroup(host)).map((note) => note.language)).toEqual(["spanish", "spanish", "spanish"]);
+    expect(host.seen.messages[1]).toContain("0 notes added, 0 changed, 0 taken out. The tempo is now 96 BPM, as in SAW. Each note sings in spanish.");
+  });
+
   it("takes Spanish when Synthesizer V does", () => {
     const host = fakeSynthesizerV({ clipboard: copied({ ...VERSE, language: "spanish" }), takesLanguages: ["english", "spanish"] });
 

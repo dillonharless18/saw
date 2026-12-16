@@ -88,6 +88,9 @@ import type {
   StepUndoResult,
   TransportView,
   LevelView,
+  BusLevelView,
+  BusSetting,
+  BusView,
   MasterSideView,
   Unsubscribe,
   VariationView,
@@ -190,12 +193,23 @@ function liveSettingOn(project: ProjectView, setting: LiveSetting): Partial<Proj
     case "soundSettings":
       return onTrack(setting.trackId, soundSettingsSet(project, setting.trackId, setting.settings));
     case "send":
-      return { tracks: withSendsOf(project.tracks, setting.of, (shown) => ({ sends: shown.sends.map((send) => (send.busId === setting.busId ? { ...send, amount: setting.amount } : send)) })) };
+      return withSendsOf(project, setting.of, (shown) => ({ sends: shown.sends.map((send) => (send.busId === setting.busId ? { ...send, amount: setting.amount } : send)) }));
+    case "busPan":
+      return { buses: withBus(project.buses, setting.busId, { pan: setting.pan }) };
+    case "busSend":
+      return { buses: withBus(project.buses, setting.busId, { reverbSend: setting.send }) };
   }
 }
 
-function withSendsOf(tracks: TrackView[], of: EffectStrip, change: (shown: TrackView) => Partial<TrackView>): TrackView[] {
-  return tracks.map((shown) => (of.strip === "track" && shown.id === of.track ? { ...shown, ...change(shown) } : shown));
+type Sending = Pick<TrackView, "sends" | "busesItMaySendTo">;
+
+const withBus = (buses: BusView[], busId: number, change: Partial<BusView>): BusView[] => buses.map((shown) => (shown.id === busId ? { ...shown, ...change } : shown));
+
+function withSendsOf(project: ProjectView, of: EffectStrip, change: (shown: Sending) => Partial<Sending>): Partial<ProjectView> {
+  return {
+    tracks: project.tracks.map((shown) => (of.strip === "track" && shown.id === of.track ? { ...shown, ...change(shown) } : shown)),
+    buses: project.buses.map((shown) => (of.strip === "bus" && shown.id === of.bus ? { ...shown, ...change(shown) } : shown)),
+  };
 }
 
 function withSendsChanged(project: ProjectView, command: EditCommand): ProjectView {
@@ -205,7 +219,7 @@ function withSendsChanged(project: ProjectView, command: EditCommand): ProjectVi
     case "addSend":
       return {
         ...project,
-        tracks: withSendsOf(project.tracks, command.of, (shown) => ({
+        ...withSendsOf(project, command.of, (shown) => ({
           sends: [...shown.sends.slice(0, command.place), { busId: command.busId, amount: NOTHING_SENT, curve: [] }, ...shown.sends.slice(command.place)],
           busesItMaySendTo: shown.busesItMaySendTo.filter((bus) => bus !== command.busId),
         })),
@@ -213,7 +227,7 @@ function withSendsChanged(project: ProjectView, command: EditCommand): ProjectVi
     case "removeSend":
       return {
         ...project,
-        tracks: withSendsOf(project.tracks, command.of, (shown) => ({
+        ...withSendsOf(project, command.of, (shown) => ({
           sends: shown.sends.filter((send) => send.busId !== command.busId),
           busesItMaySendTo: project.buses.map((bus) => bus.id).filter((bus) => bus === command.busId || shown.busesItMaySendTo.includes(bus)),
         })),
@@ -221,6 +235,73 @@ function withSendsChanged(project: ProjectView, command: EditCommand): ProjectVi
     default:
       return project;
   }
+}
+
+const withoutSendsTo = <Shown extends Sending>(shown: Shown, busId: number): Shown => ({
+  ...shown,
+  sends: shown.sends.filter((send) => send.busId !== busId),
+  busesItMaySendTo: shown.busesItMaySendTo.filter((bus) => bus !== busId),
+});
+
+function withBusesChanged(project: ProjectView, command: EditCommand): ProjectView {
+  switch (command.type) {
+    case "renameBus":
+      return { ...project, buses: withBus(project.buses, command.busId, { name: command.name }) };
+    case "removeBus":
+      return {
+        ...project,
+        buses: project.buses.filter((shown) => shown.id !== command.busId).map((shown) => withoutSendsTo(shown, command.busId)),
+        tracks: project.tracks.map((shown) => withoutSendsTo({ ...shown, outputBus: shown.outputBus === command.busId ? null : shown.outputBus }, command.busId)),
+      };
+    case "routeTrack":
+      return { ...project, tracks: project.tracks.map((shown) => (shown.id === command.trackId ? { ...shown, outputBus: command.busId } : shown)) };
+    case "setBusPan":
+      return { ...project, buses: withBus(project.buses, command.busId, { pan: command.pan }) };
+    case "setBusSend":
+      return { ...project, buses: withBus(project.buses, command.busId, { reverbSend: command.send }) };
+    default:
+      return project;
+  }
+}
+
+const firstFreeBusName = (buses: readonly BusView[]): string => {
+  const taken = new Set(buses.map((shown) => shown.name));
+  let n = 1;
+  while (taken.has(`Bus ${n}`)) n += 1;
+  return `Bus ${n}`;
+};
+
+export function bus(id: number, name: string, settings: Partial<BusView> = {}): BusView {
+  return {
+    id,
+    name,
+    volume: REST_VOLUME,
+    pan: PAN_CENTRE,
+    reverbSend: NOTHING_SENT,
+    muted: false,
+    soloed: false,
+    keptHeardBySolo: false,
+    keptHeardBy: [],
+    effects: [],
+    effectsOn: [],
+    sends: [],
+    busesItMaySendTo: [],
+    ...settings,
+  };
+}
+
+export function withANewBus(project: ProjectView, trackIds: readonly number[]): ProjectView {
+  const id = nextId([...project.buses.map((shown) => shown.id), ...project.tracks.map((shown) => shown.id)]) + 100;
+  const made = bus(id, firstFreeBusName(project.buses), { busesItMaySendTo: project.buses.map((shown) => shown.id) });
+  return {
+    ...project,
+    buses: [...project.buses.map((shown) => ({ ...shown, busesItMaySendTo: [...shown.busesItMaySendTo, id] })), made],
+    tracks: project.tracks.map((shown) => ({
+      ...shown,
+      outputBus: trackIds.includes(shown.id) ? id : shown.outputBus,
+      busesItMaySendTo: [...shown.busesItMaySendTo, id],
+    })),
+  };
 }
 
 function soundSettingsSet(project: ProjectView, trackId: number, settings: SoundSettings | null): Partial<TrackView> {
@@ -256,6 +337,7 @@ export function track(id: number, name: string, settings: Partial<TrackView> = {
     reverbSendCurve: [],
     sends: [],
     busesItMaySendTo: [],
+    outputBus: null,
     muted: false,
     soloed: false,
     volume: REST_VOLUME,
@@ -1001,6 +1083,11 @@ const ALWAYS_LEAVES_THE_NOTES_ALONE: Record<EditCommand["type"], boolean> = {
   addSend: true,
   removeSend: true,
   setSend: true,
+  renameBus: true,
+  removeBus: true,
+  routeTrack: true,
+  setBusPan: true,
+  setBusSend: true,
 };
 
 const CLIP_EDITS_THAT_LEAVE_AUDIO_CLIPS_NOTES_ALONE: ReadonlySet<EditCommand["type"]> = new Set(["moveClip", "deleteClip", "duplicateClip", "splitClip", "resizeClip", "loopClip"]);
@@ -1022,7 +1109,7 @@ function leavesTheNotesAlone(command: EditCommand, audioClips: ReadonlySet<numbe
 }
 
 function keepsAProposalOpen(step: HandStep, project: ProjectView): boolean {
-  if (step.type === "duplicateTrack") return true;
+  if (step.type === "duplicateTrack" || step.type === "newBus") return true;
   const commands = commandsOf(step);
   const audioClips = audioClipIds(project);
   return commands !== null && commands.length > 0 && commands.every((command) => leavesTheNotesAlone(command, audioClips));
@@ -1113,7 +1200,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     toggleCalls: 0,
     commands: [] as EditCommand[],
     respond: (command: EditCommand): EditResult => {
-      afterMixing = withSendsChanged(withTrackColourSet(withTrackMoved(withSoundSettingsSet(afterMixing, command), command), command), command);
+      afterMixing = withBusesChanged(withSendsChanged(withTrackColourSet(withTrackMoved(withSoundSettingsSet(afterMixing, command), command), command), command), command);
       return { project: afterMixing, notes: [] };
     },
     projectCalls: 0,
@@ -1872,6 +1959,13 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       afterMixing = { ...afterMixing, unsaved: true, tracks: afterMixing.tracks.map((t) => (t.id === trackId ? { ...t, ...changed } : t)) };
       return afterMixing;
     },
+    busSettingCalls: [] as { busId: number; setting: BusSetting }[],
+    async setBusSetting(busId: number, setting: BusSetting): Promise<ProjectView> {
+      fake.busSettingCalls.push({ busId, setting });
+      const changed: Partial<BusView> = setting.type === "volume" ? { volume: setting.volume } : { [setting.type]: setting.on };
+      afterMixing = { ...afterMixing, unsaved: true, buses: withBus(afterMixing.buses, busId, changed) };
+      return afterMixing;
+    },
     dragCalls: [] as LiveSetting[],
     refuseDrag: null as string | null,
     async dragSetting(setting: LiveSetting): Promise<ProjectView> {
@@ -1930,6 +2024,13 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async duplicateTrack(trackId: number): Promise<EditResult> {
       fake.duplicateCalls.push(trackId);
       return fake.respondDuplicate(trackId);
+    },
+    newBusCalls: [] as number[][],
+    async newBus(trackIds: number[]): Promise<EditResult> {
+      fake.newBusCalls.push(trackIds);
+      stepsMade += 1;
+      afterMixing = { ...withANewBus(afterMixing, trackIds), doneSteps: [...afterMixing.doneSteps, stepsMade], redoStep: null };
+      return { project: afterMixing, notes: [] };
     },
     async applyCommand(command: EditCommand): Promise<EditResult> {
       fake.commands.push(command);
@@ -2294,6 +2395,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     emitLevels: (_levels: readonly LevelView[]) => {},
     onLevels: listenedBy<readonly LevelView[]>((emit) => {
       fake.emitLevels = emit;
+    }),
+    emitBusLevels: (_levels: readonly BusLevelView[]) => {},
+    onBusLevels: listenedBy<readonly BusLevelView[]>((emit) => {
+      fake.emitBusLevels = emit;
     }),
     emitMasterLevel: (_sides: readonly MasterSideView[]) => {},
     onMasterLevel: listenedBy<readonly MasterSideView[]>((emit) => {

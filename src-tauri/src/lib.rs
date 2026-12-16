@@ -364,6 +364,18 @@ fn duplicate_track(state: tauri::State<'_, AppState>, track_id: u32) -> Result<E
     })
 }
 
+#[tauri::command(async)]
+fn new_bus(state: tauri::State<'_, AppState>, track_ids: Vec<u32>) -> Result<EditResult, String> {
+    change(&state, |session| {
+        let made = bus_made_for(session.project(), track_ids);
+        session.edit(made)
+    })
+}
+
+fn bus_made_for(project: &Project, track_ids: Vec<u32>) -> Vec<Command> {
+    project.commands_making_a_bus_for(&track_ids.into_iter().map(TrackId).collect::<Vec<_>>())
+}
+
 fn track_duplicated(project: &Project, track: TrackId) -> Command {
     let name = copy_name(project, track);
     Command::DuplicateTrack { track, name }
@@ -662,7 +674,7 @@ fn hand_step(project: &Project, picks: &importing::AudioPicks, step: HandStepDto
         HandStepDto::UndoStep { step } => HandStep::UndoStep(step),
         HandStepDto::AddTrack { sound } => HandStep::Edit(vec![track_added(project, kind_called(&sound)?)]),
         HandStepDto::DuplicateTrack { track_id } => HandStep::Edit(vec![track_duplicated(project, TrackId(track_id))]),
-        HandStepDto::NewBus { track_ids } => HandStep::Edit(project.commands_making_a_bus_for(&track_ids.into_iter().map(TrackId).collect::<Vec<_>>())),
+        HandStepDto::NewBus { track_ids } => HandStep::Edit(bus_made_for(project, track_ids)),
         HandStepDto::ImportAudio { pick, track_id, bar } => {
             HandStep::Edit(vec![project.audio_placed(track_id.map(TrackId), bar, importing::waiting(picks, pick)?).map_err(|e| e.to_string())?])
         }
@@ -880,6 +892,7 @@ pub fn run() {
             scales,
             set_track_setting,
             set_bus_setting,
+            new_bus,
             drag_setting,
             end_drag,
             set_others_shown,

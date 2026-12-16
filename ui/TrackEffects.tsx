@@ -108,6 +108,8 @@ export const openTitle = (effect: PlacedEffect) => `Open ${effect.label} in its 
 
 export const ontoAnotherTrackTitle = (label: string) => `Drag ${label} onto another track\u2019s strip to move it there, last among its effects, with its settings.`;
 
+export const ontoAnotherBusTitle = (label: string) => `Drag ${label} onto another bus\u2019s strip to move it there, last among its effects, with its settings.`;
+
 export const alongTheMasterTitle = (label: string) => `Drag ${label} onto the Master strip to move it last among its effects.`;
 
 export const removeTitle = (name: string, effect: PlacedEffect) => `Take ${effect.label} off ${name}.`;

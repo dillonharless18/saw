@@ -6,28 +6,41 @@ interface OnItsWay {
   caughtUp: Promise<void>;
 }
 
-export function useTrackVolumes(bridge: Bridge, showSetting: (result: Promise<ProjectView>) => Promise<void>) {
+type SendVolume = (id: number, volume: number) => Promise<void>;
+type ShowSetting = (result: Promise<ProjectView>) => Promise<void>;
+
+function useVolumesInTurn(send: SendVolume): SendVolume {
   const volumesOnTheirWay = useRef(new Map<number, OnItsWay>());
 
   return useCallback(
-    (trackId: number, volume: number): Promise<void> => {
-      const onItsWay = volumesOnTheirWay.current.get(trackId);
+    (id: number, volume: number): Promise<void> => {
+      const onItsWay = volumesOnTheirWay.current.get(id);
       if (onItsWay) {
         onItsWay.latest = volume;
         return onItsWay.caughtUp;
       }
       const sending: OnItsWay = { latest: volume, caughtUp: Promise.resolve() };
-      volumesOnTheirWay.current.set(trackId, sending);
+      volumesOnTheirWay.current.set(id, sending);
       sending.caughtUp = (async () => {
         let sent: number;
         do {
           sent = sending.latest;
-          await showSetting(bridge.setTrackSetting(trackId, { type: "volume", volume: sent }));
+          await send(id, sent);
         } while (sending.latest !== sent);
-        volumesOnTheirWay.current.delete(trackId);
+        volumesOnTheirWay.current.delete(id);
       })();
       return sending.caughtUp;
     },
-    [bridge, showSetting],
+    [send],
   );
+}
+
+export function useTrackVolumes(bridge: Bridge, showSetting: ShowSetting) {
+  const send = useCallback((trackId: number, volume: number) => showSetting(bridge.setTrackSetting(trackId, { type: "volume", volume })), [bridge, showSetting]);
+  return useVolumesInTurn(send);
+}
+
+export function useBusVolumes(bridge: Bridge, showSetting: ShowSetting) {
+  const send = useCallback((busId: number, volume: number) => showSetting(bridge.setBusSetting(busId, { type: "volume", volume })), [bridge, showSetting]);
+  return useVolumesInTurn(send);
 }

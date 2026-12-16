@@ -46,7 +46,8 @@ import { MixView } from "./MixView";
 import { TrackList } from "./TrackList";
 import { pluginPicked, soundPicked, type SoundChoice } from "./soundMenu";
 import { useEffectActions } from "./useEffectActions";
-import { useTrackVolumes } from "./useTrackVolumes";
+import { useBusVolumes, useTrackVolumes } from "./useTrackVolumes";
+import { busActions as busActionsOf } from "./busActions";
 import { masterSlider } from "./masterSlider";
 import { followed } from "./automation";
 import { reverbSliders } from "./reverbSliders";
@@ -161,6 +162,9 @@ import {
   type TransportView,
   type LevelView,
   NO_LEVELS,
+  type BusLevelView,
+  type BusSetting,
+  NO_BUS_LEVELS,
   type MasterSideView,
   NO_MASTER_SIDES,
   type Bridge,
@@ -205,6 +209,7 @@ const SOUND_NOT_CHANGED = "Could not change the sound";
 const NO_PLUGINS_YET: PluginsView = { scanning: true, found: [], effects: [], missing: [], missingEffects: [], missingBusEffects: [], missingMasterEffects: [], slowToStart: [], starting: [] };
 const GLIDE_NOT_CHANGED = "Could not change the glide time";
 const TRACK_NOT_CHANGED = "Could not change the track";
+const BUS_NOT_CHANGED = "Could not change the bus";
 const GRID_NOT_CHANGED = "Could not change the Grid";
 const TOOLBAR_NOT_CHANGED = "Could not change the toolbar";
 const TRACK_HEADS_NOT_CHANGED = "Could not change the track heads";
@@ -404,6 +409,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
   const chat = useRef<ChatHandle>(null);
   const [transport, setTransport] = useState<TransportView>(STOPPED);
   const [levels, setLevels] = useState<readonly LevelView[]>(NO_LEVELS);
+  const [busLevels, setBusLevels] = useState<readonly BusLevelView[]>(NO_BUS_LEVELS);
   const [masterLevel, setMasterLevel] = useState<readonly MasterSideView[]>(NO_MASTER_SIDES);
   const { playing } = transport;
   const takeUnderway = aTakeIsUnderway(transport);
@@ -782,6 +788,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
   useEffect(() => bridge.onTransport(setTransport), [bridge]);
 
   useEffect(() => bridge.onLevels(setLevels), [bridge]);
+  useEffect(() => bridge.onBusLevels(setBusLevels), [bridge]);
   useEffect(() => bridge.onMasterLevel(setMasterLevel), [bridge]);
 
   const [soundStopped, setSoundStopped] = useState(false);
@@ -1073,6 +1080,15 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     [bridge, showSetting, setTrackVolume],
   );
 
+  const showBusSetting = useCallback((result: Promise<ProjectView>) => showSetting(result, BUS_NOT_CHANGED), [showSetting]);
+  const setBusVolume = useBusVolumes(bridge, showBusSetting);
+  const setBusSetting = useCallback(
+    (busId: number, setting: BusSetting): Promise<void> =>
+      setting.type === "volume" ? setBusVolume(busId, setting.volume) : showBusSetting(bridge.setBusSetting(busId, setting)),
+    [bridge, showBusSetting, setBusVolume],
+  );
+  const buses = useMemo(() => busActionsOf(slider, stepOrSay, setBusSetting), [slider, stepOrSay, setBusSetting]);
+
   const setOthersShown = useCallback(
     (othersShown: boolean) => showSetting(bridge.setOthersShown(othersShown)),
     [bridge, showSetting],
@@ -1142,6 +1158,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
   const doTrackMenuAction = useRef(async (_: TrackMenuAction | null) => {});
   doTrackMenuAction.current = async (action) => {
     if (action?.type === "addTrack") addTrack(action.sound);
+    if (action?.type === "newBus") await buses.onNew([]);
     if (action?.type === "duplicateTrack") duplicateTrack(action.trackId);
     if (action?.type === "deleteTrack") deleteTrack(action.trackId);
     if (action?.type === "trackSetting") await setTrackSetting(action.trackId, action.setting);
@@ -1741,6 +1758,8 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
                 effectActions={effectActions}
                 sliders={sliders}
                 buses={whole.buses}
+                busLevels={busLevels}
+                busActions={buses}
                 sendActions={sends}
                 master={master}
                 masterEffects={masterEffects}

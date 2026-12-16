@@ -6,7 +6,7 @@ import App from "./App";
 import type { CurvePoint, EditCommand, ProjectView } from "./bridge";
 import { askClaudeAndLeaveTheBox } from "./testing/askClaude";
 import { discardPrompt, letTheAppTakeInTheAnswer, WROTE, writeCall } from "./testing/discardPrompt";
-import { createFakeBridge, track } from "./testing/fakeBridge";
+import { bus, createFakeBridge, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
 import { GRID_STEP, GUTTER, low, pinchOver, pressKey, project, ref, sentDuring, tickANoteIsAddedAt, useFixedRollSize } from "./testing/rollFixture";
 import { asks, createScriptedProvider, says } from "./testing/scriptedProvider";
@@ -93,7 +93,7 @@ const synthVolume = { setting: "volume", trackId: SYNTH };
 
 const VERB = 5;
 const withASendToVerb = (curve: CurvePoint[] = []): ProjectView =>
-  withSynth({ sends: [{ busId: VERB, amount: 20, curve }] }, { buses: [{ id: VERB, name: "Verb" }] });
+  withSynth({ sends: [{ busId: VERB, amount: 20, curve }] }, { buses: [bus(VERB, "Verb")] });
 const synthToVerb = { setting: "send", trackId: SYNTH, busId: VERB };
 
 describe("a send's own lane", () => {
@@ -117,7 +117,7 @@ describe("a send's own lane", () => {
     const { bridge } = await renderApp(withASendToVerb());
     await show("Send to Verb");
     await show("Volume");
-    bridge.respond = () => ({ project: withSynth({}, { buses: [{ id: VERB, name: "Verb" }] }), notes: [] });
+    bridge.respond = () => ({ project: withSynth({}, { buses: [bus(VERB, "Verb")] }), notes: [] });
 
     await click(laneArea("Volume"), { clientX: xOf(BAR) + 2, clientY: HALF_WAY_UP });
     await waitFor(() => expect(within(switches()).queryByRole("button", { name: "Send to Verb" })).toBeNull());

@@ -15,6 +15,9 @@
   --accent-text: #16171b;
   --lit-fill: color-mix(in srgb, var(--accent) 22%, transparent);
 
+  --bus: #6ea8ff;
+  --bus-fill: color-mix(in srgb, var(--bus) 10%, transparent);
+
   --grid-line: #23252b;
   --grid-bar-line: #5f6370;
   --key-white: #2c2f37;
@@ -87,6 +90,8 @@
 
   --accent: #d6336c;
   --accent-text: #ffffff;
+
+  --bus: #2a66c9;
 
   --grid-line: #e6e7eb;
   --grid-bar-line: #8e919b;
@@ -1969,6 +1974,13 @@ button.track-plugin-name {
   color: var(--text-muted);
 }
 
+.track-switch.is-implied[aria-pressed="false"] {
+  border-color: var(--accent);
+  border-style: dashed;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
 .track-switch.is-overruled[aria-pressed="true"] {
   border-color: var(--text-muted);
   border-style: dashed;
@@ -3015,6 +3027,94 @@ button.chat-picture {
 
 .mix-strip.is-drop-target {
   background: var(--lit-fill);
+}
+
+.mix-buses {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  margin-left: 6px;
+  border-left: 1px solid var(--divider);
+  background: var(--bus-fill);
+}
+
+.mixer > .mix-buses + .mix-strip.is-bus {
+  margin-left: auto;
+  border-left: 2px solid var(--divider);
+}
+
+.mix-buses-end {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  width: 60px;
+  padding: 8px 6px 6px;
+  border-right: 1px solid var(--divider);
+}
+
+.mix-group-label {
+  font-size: 9px;
+  line-height: 11px;
+  color: var(--bus);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.mix-new-bus {
+  flex: 1;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  color: var(--text-muted);
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+.mix-strip.is-user-bus .mix-strip-colour {
+  background: var(--bus);
+}
+
+.mix-strip.is-user-bus .mix-strip-foot .mix-strip-name {
+  color: var(--bus);
+}
+
+.mix-bus-from {
+  flex: none;
+  overflow: hidden;
+  font-size: 9px;
+  line-height: 11px;
+  color: var(--bus);
+  text-align: center;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mix-strip-name-box {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+}
+
+.mix-out {
+  width: 100%;
+  height: var(--strip-slot-height);
+  min-height: 0;
+  padding-block: 0;
+  font-size: 12px;
+}
+
+.mix-out.is-to-bus {
+  border-color: var(--bus);
+  color: var(--bus);
+}
+
+.mix-out.is-fixed {
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  border: 1px solid var(--divider);
+  border-radius: 3px;
+  color: var(--text-muted);
 }
 
 .mix-strip-heading {

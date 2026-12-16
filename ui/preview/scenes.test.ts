@@ -23,6 +23,7 @@ describe("the preview's scenes", () => {
       "sound-settings",
       "mix-view",
       "mix-sends",
+      "mix-buses",
       "master-effects",
       "master-effects-write",
       "meters",

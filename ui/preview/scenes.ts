@@ -1,7 +1,7 @@
-import type { AiAppsView, BusView, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, ProjectView, ProposalPart, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, TrackView } from "../bridge";
+import type { AiAppsView, BusLevelView, BusView, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, ProjectView, ProposalPart, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, TrackView } from "../bridge";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
-import { clipOverBars, emptyProject, type FakeHit, NO_AI_APPS, track } from "../testing/fakeBridge";
+import { bus, clipOverBars, emptyProject, type FakeHit, NO_AI_APPS, track } from "../testing/fakeBridge";
 import type { ToolCall } from "../model/provider";
 import { asks, callOn, says, spends, stalls, type Script } from "../testing/scriptedProvider";
 
@@ -11,7 +11,7 @@ export type Opening =
   | { type: "fileMenu"; item: FileMenuItem }
   | { type: "settings"; pane: SettingsPane }
   | { type: "soundSettings"; track: string }
-  | { type: "levels"; levels: LevelView[]; master: MasterSideView[] }
+  | { type: "levels"; levels: LevelView[]; master: MasterSideView[]; buses?: BusLevelView[] }
   | { type: "trackHeads"; hidden: TrackHeadPart[] }
   | { type: "takeNudge"; take: Omit<TakeView, "taught"> };
 
@@ -324,9 +324,9 @@ const ECHO_BUS = 1;
 const ROOM_BUS = 2;
 const PLATE_BUS = 3;
 const SEND_BUSES: BusView[] = [
-  { id: ECHO_BUS, name: "Echo" },
-  { id: ROOM_BUS, name: "Room" },
-  { id: PLATE_BUS, name: "Plate" },
+  bus(ECHO_BUS, "Echo"),
+  bus(ROOM_BUS, "Room"),
+  bus(PLATE_BUS, "Plate"),
 ];
 const ALL_SEND_BUSES = SEND_BUSES.map((bus) => bus.id);
 
@@ -346,6 +346,21 @@ const SENDING_TRACKS: TrackView[] = MIXED_THROUGH_EFFECTS.map((mixed) => {
   const its = sends[mixed.id] ?? [];
   return { ...mixed, sends: its, busesItMaySendTo: ALL_SEND_BUSES.filter((bus) => !its.some((send) => send.busId === bus)) };
 });
+
+const DRUM_BUS = 4;
+const VOCAL_BUS = 5;
+const ROUTED_BUSES: BusView[] = [
+  bus(DRUM_BUS, "Drum Bus", { effects: [LOWPASS.id], effectsOn: [true], reverbSend: 25, keptHeardBySolo: true, keptHeardBy: ["Drums"], busesItMaySendTo: [VOCAL_BUS] }),
+  bus(VOCAL_BUS, "Vocals", { volume: 0.8, pan: -10, busesItMaySendTo: [DRUM_BUS] }),
+];
+const ROUTED_TRACKS: TrackView[] = MIXED_THROUGH_EFFECTS.map((mixed) => {
+  const outputBus = mixed.id === DRUMS || mixed.id === BASS ? DRUM_BUS : mixed.id === HOOK_TRACK ? VOCAL_BUS : null;
+  return { ...mixed, outputBus, soloed: mixed.id === DRUMS, busesItMaySendTo: [DRUM_BUS, VOCAL_BUS] };
+});
+const PLAYING_BUS_LEVELS = [
+  { bus: DRUM_BUS, level: 0.6, clipped: false },
+  { bus: VOCAL_BUS, level: 0.3, clipped: false },
+];
 
 const HOOK_BREATHIER: TrackView[] = SONG_TRACKS.map((shown) =>
   shown.id === HOOK_TRACK && shown.soundSettings !== null
@@ -478,6 +493,11 @@ const SCENES: Record<string, () => Scene> = {
     sceneOf("mix-sends", song(BASS, { tracks: SENDING_TRACKS, buses: SEND_BUSES, masterVolume: 85, reverbSize: 70, reverbMix: 35, arrangement: "mix" }), {
       plugins: EFFECTS_FOUND,
       opening: { type: "levels", levels: PLAYING_LEVELS, master: PLAYING_MASTER },
+    }),
+  "mix-buses": () =>
+    sceneOf("mix-buses", song(BASS, { tracks: ROUTED_TRACKS, buses: ROUTED_BUSES, masterVolume: 85, reverbSize: 70, reverbMix: 35, arrangement: "mix" }), {
+      plugins: EFFECTS_FOUND,
+      opening: { type: "levels", levels: PLAYING_LEVELS, master: PLAYING_MASTER, buses: PLAYING_BUS_LEVELS },
     }),
   "master-effects": () =>
     sceneOf("master-effects", song(BASS, { tracks: MIXED_THROUGH_EFFECTS, masterVolume: 85, ...MASTER_THROUGH_EFFECTS, arrangement: "mix" }), {

@@ -18,8 +18,11 @@ export interface SwitchProps {
   on: boolean;
   title: string;
   overruled?: boolean;
+  impliedBy?: string;
   onFlip(): void;
 }
+
+const switchClass = (overruled: boolean, implied: boolean) => ["quiet", "track-switch", overruled && "is-overruled", implied && "is-implied"].filter(Boolean).join(" ");
 
 export const flipsOnASpaceTap = (onFlip: () => void) => (event: React.KeyboardEvent) => {
   if (!isSpaceTap(event)) return;
@@ -28,14 +31,15 @@ export const flipsOnASpaceTap = (onFlip: () => void) => (event: React.KeyboardEv
   onFlip();
 };
 
-export function Switch({ label, fullName, on, title, overruled = false, onFlip }: SwitchProps) {
+export function Switch({ label, fullName, on, title, overruled = false, impliedBy, onFlip }: SwitchProps) {
+  const implied = !on && impliedBy !== undefined;
   return (
     <button
       type="button"
-      className={overruled ? "quiet track-switch is-overruled" : "quiet track-switch"}
+      className={switchClass(overruled, implied)}
       aria-pressed={on}
       aria-label={fullName}
-      title={withOverruledNote(title, overruled)}
+      title={withOverruledNote(implied ? `${impliedBy} ${title}` : title, overruled)}
       onClick={clickGivingKeysBack(onFlip)}
       onKeyDown={flipsOnASpaceTap(onFlip)}
     >

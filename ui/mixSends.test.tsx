@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
 import type { ProjectView, SendView } from "./bridge";
 import { SLIDER_END_INSET } from "./Slider";
-import { createFakeBridge, track } from "./testing/fakeBridge";
+import { bus, createFakeBridge, track } from "./testing/fakeBridge";
 import { renderLoadedInMix } from "./testing/renderLoaded";
 import { project, useFixedRollSize } from "./testing/rollFixture";
 
@@ -24,9 +24,9 @@ const mixing = (sends: SendView[], busesItMaySendTo: number[]): ProjectView => (
   ...project,
   arrangement: "mix",
   buses: [
-    { id: VERB, name: "Verb" },
-    { id: DELAY, name: "Delay" },
-    { id: DRUMS, name: "Drums" },
+    bus(VERB, "Verb"),
+    bus(DELAY, "Delay"),
+    bus(DRUMS, "Drums"),
   ],
   tracks: [track(1, "Synth", { reverbSend: 10, sends, busesItMaySendTo })],
 });
@@ -76,7 +76,7 @@ describe("a track strip's Sends section", () => {
     topToBottom.slice(1).forEach((below, at) => {
       expect(topToBottom[at].compareDocumentPosition(below) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
-    expect(synth().getByText("Delay")).toBeTruthy();
+    expect(synth().getByText("Delay", { selector: ".slider-label" })).toBeTruthy();
   });
 
   it("shows a send that follows its curve at the curve's value, and says the curve sets it", async () => {

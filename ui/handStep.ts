@@ -18,6 +18,8 @@ export function sendHandStep(bridge: Bridge, step: HandStep): Promise<EditResult
       return bridge.addTrack(step.sound);
     case "duplicateTrack":
       return bridge.duplicateTrack(step.trackId);
+    case "newBus":
+      return bridge.newBus(step.trackIds);
     case "importAudio":
       return bridge.importAudio(step.pick, step.trackId, step.bar);
   }

@@ -1,10 +1,11 @@
 import { useState } from "react";
 
-import type { TrackView } from "./bridge";
+import type { BusView, TrackView } from "./bridge";
+import { busStrip } from "./busActions";
 import { MASTER_STRIP, trackStrip } from "./effectsMenu";
 import type { MoveEffect } from "./TrackEffects";
 
-export type CarriedFrom = { strip: "track"; track: TrackView } | { strip: "master" };
+export type CarriedFrom = { strip: "track"; track: TrackView } | { strip: "bus"; bus: BusView } | { strip: "master" };
 
 export interface Carried {
   from: CarriedFrom;
@@ -15,6 +16,7 @@ export interface Carrying {
   carried: Carried | null;
   onCarry(carried: Carried | null): void;
   onDropOnTrack(onto: TrackView): void;
+  onDropOnBus(onto: BusView): void;
   onDropOnMaster(): void;
 }
 
@@ -46,6 +48,10 @@ export function useCarrying(onMoveEffect: MoveEffect, effectsOnTheMaster: number
     onCarry: setCarried,
     onDropOnTrack(onto) {
       if (carried?.from.strip === "track") onMoveEffect(trackStrip(carried.from.track), carried.place, trackStrip(onto), onto.effects.length);
+      setCarried(null);
+    },
+    onDropOnBus(onto) {
+      if (carried?.from.strip === "bus") onMoveEffect(busStrip(carried.from.bus), carried.place, busStrip(onto), onto.effects.length);
       setCarried(null);
     },
     onDropOnMaster() {

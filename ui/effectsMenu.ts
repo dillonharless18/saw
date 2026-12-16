@@ -1,4 +1,4 @@
-import { EFFECT_KINDS, type EditCommand, type EffectKind, type EffectStrip, type FoundEffect, type HandStep, type PluginsView, type ProjectView, type TrackView } from "./bridge";
+import { EFFECT_KINDS, type BusView, type EditCommand, type EffectKind, type EffectStrip, type FoundEffect, type HandStep, type PluginsView, type ProjectView, type TrackView } from "./bridge";
 import { RESCAN_PLUGINS, pluginLabel } from "./soundMenu";
 
 export const NO_EFFECT_PICKED = "";
@@ -68,12 +68,22 @@ export const trackChainOf = (track: Pick<TrackView, "id" | "name" | "effects" | 
   ),
 });
 
+export const busChainOf = (bus: Pick<BusView, "id" | "name" | "effects" | "effectsOn">, plugins: PluginsView): EffectChain => ({
+  name: bus.name,
+  effects: placedEffectsOf(bus.effects, bus.effectsOn, plugins, (place) => plugins.missingBusEffects.some((missing) => missing.bus === bus.id && missing.effect === place)),
+});
+
 export const trackStrip = (track: Pick<TrackView, "id">): EffectStrip => ({ strip: "track", track: track.id });
 
 export const MASTER_STRIP: EffectStrip = { strip: "master" };
 
-const sameStrip = (one: EffectStrip, other: EffectStrip): boolean =>
-  one.strip === other.strip && (one.strip === "master" || (other.strip === "track" && one.track === other.track));
+const stripKey = (strip: EffectStrip): string => {
+  if (strip.strip === "track") return `track ${strip.track}`;
+  if (strip.strip === "bus") return `bus ${strip.bus}`;
+  return "master";
+};
+
+const sameStrip = (one: EffectStrip, other: EffectStrip): boolean => stripKey(one) === stripKey(other);
 
 const effectCommand = (command: EditCommand): HandStep => ({ type: "command", command });
 

@@ -44,6 +44,7 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
       await withinAct(() => {
         bridge.emitLevels(opening.levels);
         bridge.emitMasterLevel(opening.master);
+        bridge.emitBusLevels(opening.buses ?? []);
       });
       return;
     case "trackHeads":

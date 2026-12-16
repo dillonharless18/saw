@@ -22,6 +22,7 @@ export interface TrackMenuLook {
 
 export type TrackMenuChoice =
   | { type: "newTrack"; sound: Sound }
+  | { type: "newBus" }
   | { type: "duplicate" }
   | { type: "delete" }
   | { type: "shownOnOthers" }
@@ -29,6 +30,7 @@ export type TrackMenuChoice =
 
 export type TrackMenuAction =
   | { type: "addTrack"; sound: Sound }
+  | { type: "newBus" }
   | { type: "duplicateTrack"; trackId: TrackId }
   | { type: "deleteTrack"; trackId: TrackId }
   | { type: "trackSetting"; trackId: TrackId; setting: TrackSetting };
@@ -65,6 +67,7 @@ export function trackMenuLook(whole: ProjectView | null, shownTrack: TrackId | n
 
 export function trackMenuAction(choice: TrackMenuChoice, whole: ProjectView | null, shownTrack: TrackId | null): TrackMenuAction | null {
   if (choice.type === "newTrack") return { type: "addTrack", sound: choice.sound };
+  if (choice.type === "newBus") return whole === null ? null : { type: "newBus" };
   const selected = selectedOf(whole, shownTrack);
   if (selected === null) return null;
   const look = trackMenuLook(whole, shownTrack);

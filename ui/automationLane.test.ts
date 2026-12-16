@@ -30,7 +30,7 @@ import {
   type PointId,
 } from "./automationLane";
 import type { Curve } from "./automation";
-import { emptyProject, track } from "./testing/fakeBridge";
+import { bus, emptyProject, track } from "./testing/fakeBridge";
 
 const BAR = 3_840;
 const BEAT = 960;
@@ -82,7 +82,7 @@ describe("a lane's setting", () => {
 
   it("offers a lane for each of the track's sends, in their order, named after its bus", () => {
     const sends = [{ busId: 8, amount: 30, curve: [] }, { busId: 5, amount: 0, curve }];
-    const project = { ...emptyProject, buses: [{ id: 5, name: "Verb" }, { id: 8, name: "Delay" }], tracks: [track(3, "Synth", { sends })] };
+    const project = { ...emptyProject, buses: [bus(5, "Verb"), bus(8, "Delay")], tracks: [track(3, "Synth", { sends })] };
 
     expect(lanesFor(project, 3)).toEqual(["volume", "pan", "reverbSend", "send:8", "send:5", "masterVolume"]);
     expect([kindOf("send:5", project.buses).name, kindOf("send:5", project.buses).inWords]).toEqual(["Send to Verb", "send to Verb"]);

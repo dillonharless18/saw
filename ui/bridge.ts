@@ -10,7 +10,7 @@ import type { TrackMenuChoice, TrackMenuLook } from "./trackMenuBar";
 import type { Theme } from "./settings/theme";
 import type { ToolbarHidden } from "./toolbar/toolbarItems";
 
-export type EffectStrip = { strip: "track"; track: TrackId } | { strip: "master" };
+export type EffectStrip = { strip: "track"; track: TrackId } | { strip: "bus"; bus: BusId } | { strip: "master" };
 
 export type PluginStopped = EffectStrip & { notice: string };
 
@@ -48,7 +48,13 @@ export interface PluginsView {
   slowToStart: TrackId[];
   starting: TrackId[];
   missingEffects: MissingEffect[];
+  missingBusEffects: MissingBusEffect[];
   missingMasterEffects: number[];
+}
+
+export interface MissingBusEffect {
+  bus: BusId;
+  effect: number;
 }
 
 export type Tick = number;
@@ -167,7 +173,20 @@ export interface ProjectView {
 export interface BusView {
   id: BusId;
   name: string;
+  volume: FaderLevel;
+  pan: number;
+  reverbSend: number;
+  muted: boolean;
+  soloed: boolean;
+  keptHeardBySolo: boolean;
+  keptHeardBy: string[];
+  effects: string[];
+  effectsOn: boolean[];
+  sends: SendView[];
+  busesItMaySendTo: BusId[];
 }
+
+export type BusSetting = { type: "muted"; on: boolean } | { type: "soloed"; on: boolean } | { type: "volume"; volume: FaderLevel };
 
 export interface SendView {
   busId: BusId;
@@ -229,6 +248,7 @@ export interface TrackView {
   reverbSendCurve: CurvePoint[];
   sends: SendView[];
   busesItMaySendTo: BusId[];
+  outputBus: BusId | null;
   muted: boolean;
   soloed: boolean;
   volume: FaderLevel;
@@ -323,6 +343,8 @@ export type LiveSetting =
   | { type: "trackPan"; trackId: TrackId; pan: number }
   | { type: "trackSend"; trackId: TrackId; send: number }
   | { type: "send"; of: EffectStrip; busId: BusId; amount: number }
+  | { type: "busPan"; busId: BusId; pan: number }
+  | { type: "busSend"; busId: BusId; send: number }
   | { type: "soundSettings"; trackId: TrackId; settings: SoundSettings | null };
 
 export type TrackChange =
@@ -752,7 +774,12 @@ export type EditCommand =
   | { type: "editCurve"; of: Automated; edit: CurveEdit }
   | { type: "addSend"; of: EffectStrip; place: number; busId: BusId }
   | { type: "removeSend"; of: EffectStrip; busId: BusId }
-  | { type: "setSend"; of: EffectStrip; busId: BusId; amount: number };
+  | { type: "setSend"; of: EffectStrip; busId: BusId; amount: number }
+  | { type: "renameBus"; busId: BusId; name: string }
+  | { type: "removeBus"; busId: BusId }
+  | { type: "routeTrack"; trackId: TrackId; busId: BusId | null }
+  | { type: "setBusPan"; busId: BusId; pan: number }
+  | { type: "setBusSend"; busId: BusId; send: number };
 
 export type TrackSettingAutomated = "volume" | "pan" | "reverbSend";
 
@@ -911,11 +938,13 @@ export interface Bridge {
   onOpenCustomizeToolbar(callback: () => void): Unsubscribe;
   scales(): Promise<ScaleInfo[]>;
   setTrackSetting(trackId: TrackId, setting: TrackSetting): Promise<ProjectView>;
+  setBusSetting(busId: BusId, setting: BusSetting): Promise<ProjectView>;
   dragSetting(setting: LiveSetting): Promise<ProjectView>;
   endDrag(): Promise<ProjectView>;
   setOthersShown(shown: boolean): Promise<ProjectView>;
   addTrack(sound: Sound): Promise<EditResult>;
   duplicateTrack(trackId: TrackId): Promise<EditResult>;
+  newBus(trackIds: TrackId[]): Promise<EditResult>;
   applyCommand(command: EditCommand): Promise<EditResult>;
   applyCommands(commands: EditCommand[]): Promise<EditResult>;
   undo(): Promise<EditResult>;
@@ -954,6 +983,7 @@ export interface Bridge {
   onPlayhead(callback: (tick: Tick) => void): Unsubscribe;
   onTransport(callback: (transport: TransportView) => void): Unsubscribe;
   onLevels(callback: (levels: readonly LevelView[]) => void): Unsubscribe;
+  onBusLevels(callback: (levels: readonly BusLevelView[]) => void): Unsubscribe;
   onMasterLevel(callback: (sides: readonly MasterSideView[]) => void): Unsubscribe;
   onSoundStopped(callback: (stopped: boolean) => void): Unsubscribe;
   onRecorded(callback: (recorded: RecordedView) => void): Unsubscribe;
@@ -1054,6 +1084,14 @@ export interface LevelView {
 
 export const NO_LEVELS: readonly LevelView[] = [];
 
+export interface BusLevelView {
+  bus: BusId;
+  level: number;
+  clipped: boolean;
+}
+
+export const NO_BUS_LEVELS: readonly BusLevelView[] = [];
+
 export type MeterHeard = Pick<LevelView, "level" | "clipped">;
 
 export type MasterSide = "left" | "right";
@@ -1072,6 +1110,7 @@ export type HandStep =
   | { type: "undoStep"; step: StepId }
   | { type: "addTrack"; sound: Sound }
   | { type: "duplicateTrack"; trackId: TrackId }
+  | { type: "newBus"; trackIds: TrackId[] }
   | { type: "importAudio"; pick: AudioPick; trackId: TrackId | null; bar: number };
 
 function subscribe<Payload>(event: string, onPayload: (payload: Payload) => void): Unsubscribe {
@@ -1188,11 +1227,13 @@ export const tauriBridge: Bridge = {
   onOpenCustomizeToolbar: (callback) => subscribe("open-customize-toolbar", () => callback()),
   scales: () => invoke<ScaleInfo[]>("scales"),
   setTrackSetting: (trackId, setting) => invoke<ProjectView>("set_track_setting", { trackId, setting }),
+  setBusSetting: (busId, setting) => invoke<ProjectView>("set_bus_setting", { busId, setting }),
   dragSetting: (setting) => invoke<ProjectView>("drag_setting", { setting }),
   endDrag: () => invoke<ProjectView>("end_drag"),
   setOthersShown: (shown) => invoke<ProjectView>("set_others_shown", { shown }),
   addTrack: (sound) => invoke<EditResult>("add_track", { sound }),
   duplicateTrack: (trackId) => invoke<EditResult>("duplicate_track", { trackId }),
+  newBus: (trackIds) => invoke<EditResult>("new_bus", { trackIds }),
   applyCommand: (command) => invoke<EditResult>("apply_command", { command }),
   applyCommands: (commands) => invoke<EditResult>("apply_commands", { commands }),
   undo: () => invoke<EditResult>("undo"),
@@ -1231,6 +1272,7 @@ export const tauriBridge: Bridge = {
   onPlayhead: (callback) => subscribe<Tick>("playhead", callback),
   onTransport: (callback) => subscribe<TransportView>("transport", callback),
   onLevels: (callback) => subscribe<readonly LevelView[]>("levels", callback),
+  onBusLevels: (callback) => subscribe<readonly BusLevelView[]>("bus-levels", callback),
   onMasterLevel: (callback) => subscribe<readonly MasterSideView[]>("master-level", callback),
   onSoundStopped: (callback) => subscribe<boolean>("sound-stopped", callback),
   onRecorded: (callback) => subscribe<RecordedView>("recorded", callback),

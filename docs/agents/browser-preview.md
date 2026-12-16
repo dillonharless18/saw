@@ -37,6 +37,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `sound-settings` | The song with Vox Hook's sound settings window open, its Flute made breathier, with more vibrato and a longer release. |
 | `mix-view` | The mixed song in Mix (⌘2), as if playing: the song map above a channel strip for each track, Keys through three effects (the second switched off), then Reverb and Master at the right end. |
 | `mix-sends` | The mixed song in Mix with three buses, Echo, Room and Plate: Keys sends to two, Vox Hook to all three (its Add send greyed out), Pad to one, each send's amount on its own slider above Add send. |
+| `mix-buses` | The mixed song in Mix, as if playing, with two buses: Drums and Bass go to Drum Bus (through an effect, with a reverb send), Vox Hook to Vocals. Drums is soloed, so Drum Bus's S shows on in the lighter, dashed look. |
 | `master-effects` | The mixed song in Mix, as if playing, with the Master strip through three effects: two the scan found, the second switched off, and one missing. |
 | `master-effects-write` | The same master effects in Write: listed under the Master row's volume at the foot of the track list, with its Effects… menu. |
 | `meters` | The mixed song as if playing: each track's level meter still at one moment, Drums clipping, muted Vox Hook silent. |

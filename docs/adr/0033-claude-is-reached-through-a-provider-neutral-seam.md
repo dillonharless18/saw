@@ -18,6 +18,16 @@ changing.
   `StopReason` and `ModelError` are SAW's own types. Only an adapter
   (today `ui/model/claudeProvider.ts`) imports a provider's SDK, and
   another or a local model sits behind the same `ModelProvider`.
+- **An adapter builds its request from a profile, and the profile is
+  the adapter's, not the seam's.** `ui/model/providerProfile.ts` holds
+  `ProviderProfile`: the model, its output limit, and which of the
+  Anthropic Messages API's own options (betas, fallbacks, the prompt
+  cache, effort, thinking, strict tools, streamed tool input) a request
+  carries. The Claude adapter's pure `paramsOf(request, profile)` leaves
+  out what the profile does not send. Claude's profile is the only one
+  wired in; a local server that speaks the same API (api-cost spike 02)
+  would be another profile on the same adapter. The file imports no SDK,
+  so a setting can name a model or effort without reaching the adapter.
 - **One `streamTurn` call is one model turn.** It yields a
   `MoreReplyText` event (`type: "text"`) as each piece of the reply's
   text arrives, and a `FinishedTurn` event (`type: "turn"`) with the

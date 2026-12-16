@@ -23,7 +23,8 @@ its grammar.
   proposal for the user to hear and reject: `set_project`,
   `change_track`, `change_clip` and `mix_track` (which is not even an
   undo step). Each tool's `ToolSpec` says `strict`, and the provider
-  sends it as it is.
+  sends it as it is, unless its profile sends no `strict` at all (ADR
+  33), as a local model's would: the tool's own check still holds it.
 - **The rest are not strict.** `write_notes`, `copy_bars` and
   `transform_notes` open a proposal the user accepts or rejects;
   `read_region`, `set_view`, `set_notes_behind`, `pick_variation` and

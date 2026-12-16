@@ -87,7 +87,7 @@ const LOCAL_PROFILE: ProviderProfile = {
   fallbacks: false,
   promptCache: false,
   effort: null,
-  thinking: true,
+  thinking: false,
   strictTools: false,
   eagerToolInput: false,
 };
@@ -101,7 +101,7 @@ describe("the request each provider profile sends", () => {
     expect(sent[0].headers.get("anthropic-beta")).toBe("server-side-fallback-2026-07-01");
   });
 
-  it("leaves out betas, fallbacks, the cache, effort and strict tools for a local model, and asks for fewer tokens", async () => {
+  it("leaves out betas, fallbacks, the cache, effort, thinking and strict tools for a local model, and asks for fewer tokens", async () => {
     const { provider, sent } = replayingAs(LOCAL_PROFILE, TEXT_REPLY);
     await run(provider.streamTurn(request(QUESTION)));
 
@@ -109,7 +109,6 @@ describe("the request each provider profile sends", () => {
     expect(sent[0].body).toEqual({
       model: "gpt-oss:20b",
       max_tokens: 8_000,
-      thinking: { type: "adaptive" },
       system: "You read music.",
       tools: [{ name: "read_region", description: "Read notes", input_schema: READ_REGION.inputSchema }],
       messages: [{ role: "user", content: "what is in bar 1?" }],
@@ -366,7 +365,6 @@ describe("what the Claude adapter reports", () => {
 });
 
 describe("what each call cost, as the Claude adapter reports it", () => {
-
   it("reads the call's input, cache writes, cache reads and final output count", async () => {
     const { turn } = await run(replaying(TEXT_REPLY).provider.streamTurn(request(QUESTION)));
 

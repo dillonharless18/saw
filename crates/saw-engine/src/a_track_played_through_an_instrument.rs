@@ -816,3 +816,20 @@ fn an_instrument_hears_a_note_starting_inside_a_callback_at_its_frame_in_the_cal
     assert_eq!(*heard.lock().unwrap(), [(start_frame - BLOCK_FRAMES, NoteEvent::On { pitch: E4, velocity: LOUD })]);
     assert_eq!(*processed.lock().unwrap(), [BLOCK_FRAMES, BLOCK_FRAMES], "one run a callback");
 }
+
+#[test]
+fn a_note_on_a_pitch_ending_as_it_starts_inside_a_callback_is_heard_after_the_one_let_go_at_the_same_frame() {
+    let start_frame = TICKS_TO_A_NOTE_INSIDE_THE_SECOND_CALLBACK as usize * FRAMES_A_BEAT / BEAT as usize;
+    let notes = vec![Note::new(E4, 0, TICKS_TO_A_NOTE_INSIDE_THE_SECOND_CALLBACK, LOUD), Note::new(E4, TICKS_TO_A_NOTE_INSIDE_THE_SECOND_CALLBACK, BEAT, LOUD / 2)];
+    let (p, track) = project_playing(notes, TWO_BARS);
+    let (heard, processed) = (HeardAtLog::default(), Arc::default());
+    let (_handle, mut processor) = played_through(&p, track, Pan::CENTRE, Box::new(HeardAt { heard: Arc::clone(&heard), processed: Arc::clone(&processed) }));
+
+    on_two_channels(&mut processor, 2 * BLOCK_FRAMES);
+
+    let at = start_frame - BLOCK_FRAMES;
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [(0, NoteEvent::On { pitch: E4, velocity: LOUD }), (at, NoteEvent::Off { pitch: E4 }), (at, NoteEvent::On { pitch: E4, velocity: LOUD / 2 })]
+    );
+}

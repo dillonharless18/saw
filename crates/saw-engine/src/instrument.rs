@@ -87,6 +87,15 @@ impl SinePerNote {
         }
     }
 
+    fn take_the_events_heard_by(&mut self, at: usize, waiting: std::ops::Range<usize>) -> usize {
+        let due = waiting.clone().take_while(|place| self.heard_in_the_run[*place].0 <= at).count();
+        for place in waiting.take(due) {
+            let (_, event) = self.heard_in_the_run[place];
+            self.takes(event);
+        }
+        due
+    }
+
     fn next_sample(&mut self) -> f32 {
         let mut sum = 0.0;
         for sine in self.sines.iter_mut().flatten() {
@@ -99,25 +108,27 @@ impl SinePerNote {
 
 impl Instrument for SinePerNote {
     fn hear(&mut self, at: usize, event: NoteEvent) {
-        match self.heard_in_the_run.get_mut(self.heard_in_the_run_count).filter(|_| at > 0 || self.heard_in_the_run_count > 0) {
+        match self.heard_in_the_run.get_mut(self.heard_in_the_run_count).filter(|_| at > AT_THE_RUNS_START || self.heard_in_the_run_count > 0) {
             Some(in_the_run) => {
                 *in_the_run = (at, event);
                 self.heard_in_the_run_count += 1;
             }
-            None => self.takes(event),
+            None => {
+                let held = std::mem::take(&mut self.heard_in_the_run_count);
+                self.take_the_events_heard_by(usize::MAX, 0..held);
+                self.takes(event);
+            }
         }
     }
 
     fn process(&mut self, out: &mut [Stereo]) {
-        let heard = self.heard_in_the_run;
-        let mut taken = heard[..std::mem::take(&mut self.heard_in_the_run_count)].iter().peekable();
+        let heard = std::mem::take(&mut self.heard_in_the_run_count);
+        let mut taken = 0;
         for (at, frame) in out.iter_mut().enumerate() {
-            while let Some((_, event)) = taken.next_if(|(heard_at, _)| *heard_at <= at) {
-                self.takes(*event);
-            }
+            taken += self.take_the_events_heard_by(at, taken..heard);
             *frame = Stereo::centred(self.next_sample());
         }
-        taken.for_each(|(_, event)| self.takes(*event));
+        self.take_the_events_heard_by(usize::MAX, taken..heard);
     }
 
     fn reset(&mut self) {
@@ -441,6 +452,20 @@ mod tests {
         let sounding: Vec<usize> = out.iter().enumerate().filter(|(_, frame)| **frame != Stereo::SILENCE).map(|(at, _)| at).collect();
         assert_eq!(sounding.first(), Some(&101), "a sine starts at zero on its first frame");
         assert_eq!(sounding.last(), Some(&149));
+    }
+
+    #[test]
+    fn the_test_instrument_given_more_events_in_a_run_than_it_holds_still_takes_them_in_order() {
+        let mut sines = SinePerNote::new(SAMPLE_RATE);
+        for at in 1..=HEARD_AFTER_A_RUN {
+            sines.hear(at, NoteEvent::On { pitch: A4, velocity: LOUD });
+        }
+        sines.hear(HEARD_AFTER_A_RUN + 1, NoteEvent::Off { pitch: A4 });
+        let mut out = [Stereo::SILENCE; 400];
+
+        sines.process(&mut out);
+
+        assert_eq!(sines.sounding(), 0, "the note let go last is not left sounding");
     }
 
     #[test]

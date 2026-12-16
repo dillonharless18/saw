@@ -77,7 +77,8 @@ still sounded.
   as long as the load lasts, not only for a slice.
 - A run that a note splits off later in a callback gets what is left of
   the callback's share, which can be less than the half of its own run
-  it was given before.
+  it was given before. Since ADR 73 notes no longer split an
+  instrument's run; a loop's end still does.
 - Plugin effects are still asked one after another: a chain's effects
   depend on each other's output. They share the callback's half, so
   they cannot make the callback late, but when earlier effects use it

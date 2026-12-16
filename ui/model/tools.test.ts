@@ -2822,7 +2822,7 @@ describe("the set_aside_proposals tool", () => {
     const { bridge, setAside, broughtBack } = tool();
     bridge.savedAs = "Song";
     await setAsideTwice(bridge);
-    await bridge.saveChat([], []);
+    await bridge.saveChat([], [], null);
     bridge.pickedInOpenPanel = { name: "Waltz", project: bridge.demo };
     await bridge.openProject();
     expect(await setAside.run(LIST)).toBe("No proposals are set aside.");

@@ -548,9 +548,9 @@ describe("the fake bridge's conversation waiting for the first save, as the quit
 
   it("waits while a conversation with something in it has no folder to go to, and not once it is cleared", async () => {
     const fake = createFakeBridge(emptyProject);
-    expect(await fake.saveChat(question, [])).toBe("waitingForFirstSave");
+    expect(await fake.saveChat(question, [], null)).toBe("waitingForFirstSave");
     expect(fake.conversationWaiting).toBe(true);
-    await fake.saveChat([], []);
+    await fake.saveChat([], [], null);
     expect(fake.conversationWaiting).toBe(false);
   });
 
@@ -565,11 +565,11 @@ describe("the fake bridge's conversation waiting for the first save, as the quit
     ];
     for (const leave of leaves) {
       fake.savedAs = null;
-      await fake.saveChat(question, []);
+      await fake.saveChat(question, [], null);
       await leave();
       expect(fake.conversationWaiting).toBe(false);
     }
-    expect(await fake.saveChat(question, [])).toBe("written");
+    expect(await fake.saveChat(question, [], null)).toBe("written");
     expect(fake.conversationWaiting).toBe(false);
   });
 });
@@ -593,12 +593,12 @@ describe("the fake bridge's conversation in a saved project, held while the musi
     fake.savedAs = "Song";
     await fake.setTrackSetting(1, louder);
 
-    expect(await fake.saveChat(question, [])).toBe("waitingForMusicSave");
+    expect(await fake.saveChat(question, [], null)).toBe("waitingForMusicSave");
     expect(fake.chats).toEqual({});
     expect(fake.conversationWaiting).toBe(false);
 
     await fake.saveProject(false);
-    expect(await fake.saveChat(question, [])).toBe("written");
+    expect(await fake.saveChat(question, [], null)).toBe("written");
     expect(fake.chats.Song).toEqual(question);
   });
 });

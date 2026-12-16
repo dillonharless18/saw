@@ -11,7 +11,7 @@ import { shownAsEdited, shownName, untilShownAsEdited } from "../testing/project
 import { comesBefore } from "../testing/comesBefore";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
-import { asks, callOn, createScriptedProvider, says, spends, type Script } from "../testing/scriptedProvider";
+import { asks, callOn, createScriptedProvider, says, spends, stalls, type Script } from "../testing/scriptedProvider";
 import { RESTORED_LABEL } from "./SpentSummary";
 import { RESTORED_TOKEN_LIMIT, SUMMARY_SYSTEM, tokensAbout } from "./restoredHistory";
 import { answerUnsavedPrompt } from "../testing/unsavedPrompt";
@@ -385,6 +385,24 @@ describe("a saved conversation too long for Claude to get back whole", () => {
     expect(sentText(provider.requests[2].messages[0])).toContain(SUMMARY);
   });
 
+  it("stops while the summary is being made without a failure, and makes it with the next question", async () => {
+    const { bridge, provider, user } = await renderApp([stalls(), says(SUMMARY), says("Carrying on.")], withLongEarlier);
+    await screen.findByText(/^Turn 0\./);
+    await user.click(screen.getByLabelText("Ask Claude"));
+    await user.keyboard("what next?{Enter}");
+    await waitFor(() => expect(provider.requests).toHaveLength(1));
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull());
+    expect(screen.queryByText(/aborted/)).toBeNull();
+    expect(bridge.summariesIn[SONG] ?? null).toBeNull();
+
+    await askClaude(user, "go on", "Carrying on.");
+    expect(provider.requests[1].system).toBe(SUMMARY_SYSTEM);
+    const [restored, ...after] = provider.requests[2].messages;
+    expect(sentText(restored)).toContain(SUMMARY);
+    expect(JSON.stringify(after)).toContain("what next?");
+  });
+
   it("says so when the summary cannot be made, and tries again with the next question", async () => {
     const { bridge, provider, user } = await renderApp([new ModelError("network", "SAW could not reach Claude."), says(SUMMARY), says("Carrying on.")], withLongEarlier);
     await screen.findByText(/^Turn 0\./);
@@ -427,6 +445,17 @@ describe("clearing the chat", () => {
     expect(provider.requests[1].messages).toHaveLength(1);
     expect(JSON.stringify(provider.requests[1])).not.toContain("make it busier");
     expect(bridge.summariesIn[SONG] ?? null).toBeNull();
+  });
+
+  it("before the first question, leaves Claude nothing from the earlier conversation", async () => {
+    const { provider, user } = await renderApp([says("Fresh.")], withEarlier);
+    await screen.findByText("Two takes for you.");
+    await user.click(clearButton());
+    await user.click(within(confirmation()!).getByRole("button", { name: "Clear" }));
+
+    await askClaude(user, "hello", "Fresh.");
+    expect(provider.requests[0].messages).toHaveLength(1);
+    expect(JSON.stringify(provider.requests[0])).not.toContain("make it busier");
   });
 
   it("never touches the music, the undo history or an open proposal", async () => {

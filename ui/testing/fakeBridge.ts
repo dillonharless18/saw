@@ -1434,7 +1434,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async loadChat(): Promise<SavedChatEntry[]> {
       return fake.readFromTheChatFile(fake.chats, []);
     },
-    async saveChat(entries: SavedChatEntry[], lyrics: LyricsCard[], summary: ChatSummary | null = null): Promise<ChatSaved> {
+    async saveChat(entries: SavedChatEntry[], lyrics: LyricsCard[], summary: ChatSummary | null): Promise<ChatSaved> {
       fake.chatSaves.push(entries);
       if (fake.savedAs === null) {
         fake.conversationWaiting = entries.length > 0 || lyrics.length > 0;

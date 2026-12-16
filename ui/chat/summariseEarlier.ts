@@ -1,15 +1,9 @@
-import type { ChatSummary, SavedChatEntry } from "../bridge";
+import type { ChatSummary } from "../bridge";
 import type { ChatEvent } from "../model/chat";
-import { ModelError, type ModelProvider, type ModelRequest, type ModelTurn } from "../model/provider";
-import { SUMMARY_SYSTEM, summaryRequestText } from "./restoredHistory";
+import { ModelError, type ModelEvent, type ModelProvider, type ModelRequest, type ModelTurn } from "../model/provider";
+import { SUMMARY_SYSTEM, summaryRequestText, type Summarising } from "./restoredHistory";
 
 export const NO_SUMMARY = "Claude gave back no summary of the earlier conversation. Ask again to try once more.";
-
-export interface Summarising {
-  before: ChatSummary | null;
-  older: readonly SavedChatEntry[];
-  covers: number;
-}
 
 const summaryRequest = ({ before, older }: Summarising): ModelRequest => ({
   system: SUMMARY_SYSTEM,
@@ -17,9 +11,9 @@ const summaryRequest = ({ before, older }: Summarising): ModelRequest => ({
   tools: [],
 });
 
-async function lastTurnOf(events: AsyncIterable<{ type: string; turn?: ModelTurn }>): Promise<ModelTurn | null> {
+async function lastTurnOf(events: AsyncIterable<ModelEvent>): Promise<ModelTurn | null> {
   let last: ModelTurn | null = null;
-  for await (const event of events) if (event.turn) last = event.turn;
+  for await (const event of events) if (event.type === "turn") last = event.turn;
   return last;
 }
 

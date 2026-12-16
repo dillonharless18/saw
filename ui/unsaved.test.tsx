@@ -419,9 +419,9 @@ describe("a conversation in a never-saved project", () => {
     const { bridge, user } = await talkedTo((b) => (b.pickedInOpenPanel = waltz));
     await untilShownAsEdited();
     const saveChat = bridge.saveChat;
-    bridge.saveChat = async (entries, lyrics) => {
+    bridge.saveChat = async (entries, lyrics, summary) => {
       if (bridge.savedAs !== null) throw "The conversation could not be saved: it could not be written: the disk is full";
-      return saveChat(entries, lyrics);
+      return saveChat(entries, lyrics, summary);
     };
     await user.keyboard(OPEN);
     await answer(user, "Save");
@@ -485,8 +485,8 @@ describe("a conversation in a never-saved project", () => {
     const answers: (() => void)[] = [];
     const { bridge, user } = await renderApp(project, () => {}, [says(REPLY)]);
     const saveChat = bridge.saveChat;
-    bridge.saveChat = (entries, lyrics) =>
-      new Promise<ChatSaved>((resolve) => answers.push(() => void saveChat(entries, lyrics).then(resolve)));
+    bridge.saveChat = (entries, lyrics, summary) =>
+      new Promise<ChatSaved>((resolve) => answers.push(() => void saveChat(entries, lyrics, summary).then(resolve)));
     await askClaude(user, QUESTION, REPLY);
     await user.click(screen.getByRole("button", { name: "Clear chat" }));
     await user.click(within(screen.getByRole("alertdialog", { name: "Clear chat" })).getByRole("button", { name: "Clear" }));
@@ -518,8 +518,8 @@ describe("a conversation in a never-saved project", () => {
     const answers: (() => void)[] = [];
     const { bridge, user } = await renderApp(project, () => {}, [says(REPLY)]);
     const saveChat = bridge.saveChat;
-    bridge.saveChat = (entries, lyrics) =>
-      new Promise<ChatSaved>((resolve) => answers.push(() => void saveChat(entries, lyrics).then(resolve)));
+    bridge.saveChat = (entries, lyrics, summary) =>
+      new Promise<ChatSaved>((resolve) => answers.push(() => void saveChat(entries, lyrics, summary).then(resolve)));
     await askClaude(user, QUESTION, REPLY);
     await user.keyboard(NEW);
     await user.click(within(newDialog()!).getByRole("button", { name: "Create" }));

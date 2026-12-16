@@ -63,28 +63,43 @@ const restoredMessages = (summary: ChatSummary | null, entries: readonly SavedCh
 export const standsWithin = (summary: ChatSummary | null, saved: readonly SavedChatEntry[]): ChatSummary | null =>
   summary !== null && summary.covers <= saved.length ? summary : null;
 
-export const restoredHistory = (saved: readonly SavedChatEntry[], summary: ChatSummary | null): ModelMessage[] => {
+interface SummaryAndAfter {
+  kept: ChatSummary | null;
+  after: SavedChatEntry[];
+}
+
+function summaryAndAfter(saved: readonly SavedChatEntry[], summary: ChatSummary | null): SummaryAndAfter {
   const kept = standsWithin(summary, saved);
-  return restoredMessages(kept, saved.slice(kept?.covers ?? 0));
+  return { kept, after: saved.slice(kept?.covers ?? 0) };
+}
+
+export const restoredHistory = (saved: readonly SavedChatEntry[], summary: ChatSummary | null): ModelMessage[] => {
+  const { kept, after } = summaryAndAfter(saved, summary);
+  return restoredMessages(kept, after);
 };
 
-export type Restoring =
-  | { now: "ready"; history: ModelMessage[]; summarised: boolean }
-  | { now: "summarise"; before: ChatSummary | null; older: SavedChatEntry[]; covers: number };
+export interface Summarising {
+  before: ChatSummary | null;
+  older: readonly SavedChatEntry[];
+  covers: number;
+}
+
+export type Restoring = { now: "ready"; history: ModelMessage[]; summarised: boolean } | ({ now: "summarise" } & Summarising);
 
 function recentWithin(entries: readonly SavedChatEntry[], tokens: number): number {
   let used = 0;
   let from = entries.length;
-  while (from > 0 && used + tokensAbout(entryInWords(entries[from - 1])) <= tokens) {
-    used += tokensAbout(entryInWords(entries[from - 1]));
+  while (from > 0) {
+    const more = tokensAbout(entryInWords(entries[from - 1]));
+    if (used + more > tokens) break;
+    used += more;
     from -= 1;
   }
   return from;
 }
 
 export function restoring(saved: readonly SavedChatEntry[], summary: ChatSummary | null): Restoring {
-  const kept = standsWithin(summary, saved);
-  const after = saved.slice(kept?.covers ?? 0);
+  const { kept, after } = summaryAndAfter(saved, summary);
   if (tokensAbout(restoredText(kept, after)) <= RESTORED_TOKEN_LIMIT) {
     return { now: "ready", history: restoredMessages(kept, after), summarised: kept !== null };
   }

@@ -195,8 +195,8 @@ describe("a conversation whose write is answered only after undo took the music 
     const { bridge, user } = await acceptedAProposal();
     const saveChat = bridge.saveChat;
     const held: (() => void)[] = [];
-    bridge.saveChat = (entries, lyrics) => {
-      const answer = saveChat(entries, lyrics);
+    bridge.saveChat = (entries, lyrics, summary) => {
+      const answer = saveChat(entries, lyrics, summary);
       return new Promise<ChatSaved>((resolve) => held.push(() => void answer.then(resolve)));
     };
     await user.click(screen.getByRole("button", { name: "Clear chat" }));

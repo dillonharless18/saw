@@ -780,6 +780,13 @@ mod tests {
     }
 
     #[test]
+    fn known_bug_214_a_fresh_transcription_that_begins_with_the_same_word_replaces_the_words_before_it() {
+        let transcript = transcript_after(&["I want a drum loop", "I need"]);
+
+        assert_eq!(transcript.words(Some("I need")), Some("I need".to_string()));
+    }
+
+    #[test]
     fn first_words_are_compared_without_case_or_punctuation() {
         assert!(!starts_afresh(Some("well, then"), "Well then we go"));
         assert!(starts_afresh(Some("we were born"), "with nothing"));

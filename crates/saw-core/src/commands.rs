@@ -7,7 +7,7 @@ use crate::{
     SplitParts, SoundSettings, StripKey, clip_name, clip_spans, in_order, track_name,
 };
 use crate::buses::bad_bus_name_words;
-use crate::sends::{LOUDEST_SEND, SendRefusal, TakenSend};
+use crate::sends::{LOUDEST_SEND, Send, SendRefusal, TakenSend};
 use crate::strip::no_effect_there;
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
 use crate::pan::{HARD_SIDE, Pan};
@@ -275,6 +275,11 @@ pub enum Command {
         strip: StripKey,
         bus: BusId,
     },
+    RestoreSend {
+        strip: StripKey,
+        place: usize,
+        send: Send,
+    },
     SetSend {
         strip: StripKey,
         bus: BusId,
@@ -327,6 +332,7 @@ impl Command {
             | Command::SetBusSend { .. }
             | Command::AddSend { .. }
             | Command::RemoveSend { .. }
+            | Command::RestoreSend { .. }
             | Command::SetSend { .. } => true,
             Command::DeleteClip { clip }
             | Command::MoveClip { clip, .. }
@@ -1314,6 +1320,7 @@ impl Project {
             Command::SetBusSend { bus, send } => self.set_bus_send(bus, send),
             Command::AddSend { strip, place, bus, amount } => self.add_send(strip, place, bus, amount),
             Command::RemoveSend { strip, bus } => self.remove_send(strip, bus),
+            Command::RestoreSend { strip, place, send } => self.restore_send(strip, place, send),
             Command::SetSend { strip, bus, amount } => self.set_send(strip, bus, amount),
         }
     }

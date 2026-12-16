@@ -4,7 +4,7 @@ use std::ops::RangeInclusive;
 
 use crate::commands::Applied;
 use crate::notation::quoted_name;
-use crate::{BusId, Command, CommandError, Project, Strip, StripKey};
+use crate::{BusId, Command, CommandError, Curve, Project, Strip, StripKey};
 
 pub const LOUDEST_SEND: u8 = 100;
 
@@ -25,13 +25,20 @@ impl SendAmount {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Send {
     pub bus: BusId,
     pub amount: SendAmount,
+    pub curve: Curve,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+impl Send {
+    pub fn new(bus: BusId, amount: SendAmount) -> Send {
+        Send { bus, amount, curve: Curve::default() }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct TakenSend {
     pub strip: StripKey,
     pub place: usize,
@@ -138,14 +145,32 @@ impl Project {
         if place > on.sends.len() {
             return Err(CommandError::NoSendPlace { name: name.to_string(), place });
         }
-        on.sends.insert(place, Send { bus, amount });
+        on.sends.insert(place, Send::new(bus, amount));
         Ok((Vec::new(), Command::RemoveSend { strip, bus }))
     }
 
     pub(crate) fn remove_send(&mut self, strip: StripKey, bus: BusId) -> Result<Applied, CommandError> {
         let place = self.send_place(strip, bus)?;
-        let removed = self.strip_mut(strip)?.1.sends.remove(place);
-        Ok((Vec::new(), Command::AddSend { strip, place, bus, amount: removed.amount.percent() }))
+        let send = self.strip_mut(strip)?.1.sends.remove(place);
+        Ok((Vec::new(), Command::RestoreSend { strip, place, send }))
+    }
+
+    pub(crate) fn restore_send(&mut self, strip: StripKey, place: usize, send: Send) -> Result<Applied, CommandError> {
+        if let Some(refusal) = self.send_refusal(strip, send.bus) {
+            return Err(CommandError::SendRefused(refusal));
+        }
+        let bus = send.bus;
+        let (name, on) = self.strip_mut(strip)?;
+        if place > on.sends.len() {
+            return Err(CommandError::NoSendPlace { name: name.to_string(), place });
+        }
+        on.sends.insert(place, send);
+        Ok((Vec::new(), Command::RemoveSend { strip, bus }))
+    }
+
+    pub(crate) fn send_mut(&mut self, strip: StripKey, bus: BusId) -> Result<&mut Send, CommandError> {
+        let place = self.send_place(strip, bus)?;
+        Ok(&mut self.strip_mut(strip)?.1.sends[place])
     }
 
     pub(crate) fn set_send(&mut self, strip: StripKey, bus: BusId, amount: u8) -> Result<Applied, CommandError> {

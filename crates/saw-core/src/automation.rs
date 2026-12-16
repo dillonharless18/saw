@@ -1,7 +1,7 @@
 use std::ops::{Range, RangeInclusive};
 
 use crate::commands::Applied;
-use crate::{Command, CommandError, VOLUME_RANGE, MASTER_RANGE, MAX_TICKS, Pan, Project, ReverbSend, Track, TrackId};
+use crate::{BusId, Command, CommandError, VOLUME_RANGE, MASTER_RANGE, MAX_TICKS, Pan, Project, ReverbSend, SendAmount, StripKey, Track, TrackId};
 
 pub const MAX_AUTOMATION_POINTS: usize = 10_000;
 
@@ -13,6 +13,7 @@ pub enum Automated {
     Pan(TrackId),
     ReverbSend(TrackId),
     MasterVolume,
+    Send { from: StripKey, to: BusId },
 }
 
 impl Automated {
@@ -22,6 +23,7 @@ impl Automated {
             Automated::Pan(_) => as_values(Pan::RANGE),
             Automated::ReverbSend(_) => as_values(ReverbSend::RANGE),
             Automated::MasterVolume => as_values(MASTER_RANGE),
+            Automated::Send { .. } => as_values(SendAmount::RANGE),
         }
     }
 
@@ -29,6 +31,7 @@ impl Automated {
         match self {
             Automated::Volume(track) | Automated::Pan(track) | Automated::ReverbSend(track) => Some(track),
             Automated::MasterVolume => None,
+            Automated::Send { from, .. } => from.track(),
         }
     }
 }
@@ -416,7 +419,7 @@ impl Track {
             Automated::Volume(_) => Some(&self.automation.volume),
             Automated::Pan(_) => Some(&self.automation.pan),
             Automated::ReverbSend(_) => Some(&self.automation.reverb_send),
-            Automated::MasterVolume => None,
+            Automated::MasterVolume | Automated::Send { .. } => None,
         }
     }
 
@@ -425,7 +428,7 @@ impl Track {
             Automated::Volume(_) => Some(&mut self.automation.volume),
             Automated::Pan(_) => Some(&mut self.automation.pan),
             Automated::ReverbSend(_) => Some(&mut self.automation.reverb_send),
-            Automated::MasterVolume => None,
+            Automated::MasterVolume | Automated::Send { .. } => None,
         }
     }
 }
@@ -435,6 +438,7 @@ impl Project {
         match of {
             Automated::MasterVolume => Some(&self.master_volume_curve),
             Automated::Volume(track) | Automated::Pan(track) | Automated::ReverbSend(track) => self.track_with(track)?.curve_for(of),
+            Automated::Send { from, to } => self.strip(from)?.send_to(to).map(|send| &send.curve),
         }
     }
 
@@ -447,6 +451,7 @@ impl Project {
                 .find(|t| t.id == track)
                 .and_then(|t| t.curve_for_mut(of))
                 .ok_or(CommandError::UnknownTrack(track)),
+            Automated::Send { from, to } => self.send_mut(from, to).map(|send| &mut send.curve),
         }
     }
 

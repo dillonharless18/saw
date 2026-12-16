@@ -99,6 +99,7 @@ mod resize_audio_clip;
 mod resize_clip;
 mod reverb_settings;
 mod saved_set_aside;
+mod send_curves;
 mod sends;
 mod set_aside;
 mod settings;

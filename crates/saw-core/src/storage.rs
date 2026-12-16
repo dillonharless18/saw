@@ -23,14 +23,14 @@ use crate::reverb_settings::ReverbSettings;
 use crate::{
     Automated, AutomationPoint, Curve, CurveRefusal, Lyric, TrackAutomation, is_straight,
     AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
-    HARD_SIDE, LOUDEST_SEND, Send, SendAmount, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, Strip, Bus, BusId, MAX_BUSES, Output, REVERB_AT_REST, RecordInput, Grid, ToolbarItem, TrackHeads, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, ReverbPart, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackColour, TrackId, TrackKind, Wave,
+    HARD_SIDE, LOUDEST_SEND, Send, SendAmount, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, Strip, StripKey, Bus, BusId, MAX_BUSES, Output, REVERB_AT_REST, RecordInput, Grid, ToolbarItem, TrackHeads, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, ReverbPart, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackColour, TrackId, TrackKind, Wave,
 };
 
 pub const PROJECT_FILE: &str = "project.json";
 pub const FOLDER_EXTENSION: &str = "saw";
 
 const PROJECT_FORMAT: &str = "saw-project";
-const PROJECT_VERSION: u64 = 14;
+const PROJECT_VERSION: u64 = 15;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StorageError {
@@ -213,6 +213,8 @@ struct BusFile {
 struct SendFile {
     bus: u32,
     amount: u8,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    curve: Vec<PointFile>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]
@@ -660,10 +662,10 @@ impl From<&Track> for TrackFile {
 }
 
 fn send_files(strip: &Strip) -> Vec<SendFile> {
-    strip.sends.iter().map(|send| SendFile { bus: send.bus.0, amount: send.amount.percent() }).collect()
+    strip.sends.iter().map(|send| SendFile { bus: send.bus.0, amount: send.amount.percent(), curve: points_file(&send.curve) }).collect()
 }
 
-fn strip_sends(what: &str, sends: &[SendFile], bus_ids: &HashSet<u32>) -> Result<Vec<Send>, StorageError> {
+fn strip_sends(what: &str, from: StripKey, sends: &[SendFile], bus_ids: &HashSet<u32>) -> Result<Vec<Send>, StorageError> {
     sends
         .iter()
         .map(|send| {
@@ -672,7 +674,10 @@ fn strip_sends(what: &str, sends: &[SendFile], bus_ids: &HashSet<u32>) -> Result
             }
             let amount = SendAmount::of(send.amount)
                 .ok_or_else(|| damaged(format!("{what} has a send of {}, which is not from 0 to {LOUDEST_SEND}", send.amount)))?;
-            Ok(Send { bus: BusId(send.bus), amount })
+            let to = BusId(send.bus);
+            let curve = curve_from(&send.curve, Automated::Send { from, to })
+                .map_err(|refusal| damaged(format!("the curve of {what}'s send to bus {}: {refusal}", send.bus)))?;
+            Ok(Send { bus: to, amount, curve })
         })
         .collect()
 }
@@ -715,7 +720,7 @@ impl BusFile {
             reverb_send: strip_send(&what, self.reverb_send)?,
             effects: strip_effects(&what, &self.effects)?,
             effects_on: self.effects.iter().map(|effect| effect.on).collect(),
-            sends: strip_sends(&what, &self.sends, bus_ids)?,
+            sends: strip_sends(&what, StripKey::Bus(BusId(self.id)), &self.sends, bus_ids)?,
         };
         Ok(Bus { id: BusId(self.id), name: crate::track_name(self.name.trim()), strip })
     }
@@ -1475,7 +1480,7 @@ impl TrackFile {
         let instrument = self.instrument(kind)?;
         let effects = self.effects()?;
         let effects_on = self.effects.iter().map(|effect| effect.on).collect();
-        let sends = strip_sends(&self.what(), &self.sends, bus_ids)?;
+        let sends = strip_sends(&self.what(), StripKey::Track(TrackId(self.id)), &self.sends, bus_ids)?;
         let automation = self.automation()?;
         let settings_tweaked = self.settings_tweaked(kind)?;
         Ok(Track {

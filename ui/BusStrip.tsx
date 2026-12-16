@@ -127,9 +127,10 @@ interface BusNameProps {
   onStartRename(): void;
   onRenamed(): void;
   onRename: BusActions["onRename"];
+  onMenu(event: React.MouseEvent<HTMLElement>): void;
 }
 
-function BusName({ bus, renaming, onStartRename, onRenamed, onRename }: BusNameProps) {
+function BusName({ bus, renaming, onStartRename, onRenamed, onRename, onMenu }: BusNameProps) {
   if (renaming) return <NameBox name={bus.name} label="Bus name" className="mix-strip-name-box" onDone={renamedUnlessKept(bus.name, (name) => onRename(bus.id, name), onRenamed)} />;
   return (
     <button
@@ -138,6 +139,7 @@ function BusName({ bus, renaming, onStartRename, onRenamed, onRename }: BusNameP
       title={`Double-click to rename ${bus.name}. Right-click to rename or delete it.`}
       aria-keyshortcuts={MENU_KEYS}
       onDoubleClick={onStartRename}
+      onContextMenu={onMenu}
     >
       {bus.name}
     </button>
@@ -158,7 +160,6 @@ export function BusStrip({ bus, tracks, buses, heard, restVolume, playheadTick, 
       className={over ? "mix-strip is-user-bus is-drop-target" : "mix-strip is-user-bus"}
       role="group"
       aria-label={`${bus.name} strip`}
-      onContextMenu={menu.openAtPointer}
       onKeyDown={menu.openFromKeys}
       {...dropTarget}
     >
@@ -197,7 +198,9 @@ export function BusStrip({ bus, tracks, buses, heard, restVolume, playheadTick, 
         }
         switches={<BusSwitches bus={bus} actions={actions} />}
         note={<FedBy bus={bus} tracks={tracks} />}
-        name={<BusName bus={bus} renaming={renaming} onStartRename={() => setRenaming(true)} onRenamed={() => setRenaming(false)} onRename={actions.onRename} />}
+        name={
+          <BusName bus={bus} renaming={renaming} onStartRename={() => setRenaming(true)} onRenamed={() => setRenaming(false)} onRename={actions.onRename} onMenu={menu.openAtPointer} />
+        }
       />
       {menu.at && <BusMenu bus={bus} at={menu.at} onRename={() => setRenaming(true)} onDelete={() => void actions.onDelete(bus.id)} onClose={menu.close} />}
     </div>

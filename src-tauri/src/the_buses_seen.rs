@@ -25,8 +25,8 @@ fn the_page_lists_each_bus_with_its_strip_and_says_where_each_track_goes() {
     assert_eq!(
         view["buses"],
         json!([
-            {"id": drums.0, "name": "Drums", "volume": 0.5, "pan": -20, "reverbSend": 0, "muted": false, "soloed": false, "keptHeardBySolo": true, "keptHeardBy": ["Snare"], "effects": [], "effectsOn": [], "sends": [], "busesItMaySendTo": [keys.0]},
-            {"id": keys.0, "name": "Keys", "volume": 1.0, "pan": 0, "reverbSend": 0, "muted": true, "soloed": false, "keptHeardBySolo": false, "keptHeardBy": [], "effects": [], "effectsOn": [], "sends": [], "busesItMaySendTo": [drums.0]},
+            {"id": drums.0, "name": "Drums", "volume": 0.5, "pan": -20, "reverbSend": 0, "muted": false, "soloed": false, "keptHeardBy": ["Snare"], "effects": [], "effectsOn": [], "sends": [], "busesItMaySendTo": [keys.0]},
+            {"id": keys.0, "name": "Keys", "volume": 1.0, "pan": 0, "reverbSend": 0, "muted": true, "soloed": false, "keptHeardBy": [], "effects": [], "effectsOn": [], "sends": [], "busesItMaySendTo": [drums.0]},
         ])
     );
     assert_eq!(track_view(&view, "Snare")["outputBus"], json!(drums.0));

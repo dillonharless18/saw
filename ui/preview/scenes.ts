@@ -350,7 +350,7 @@ const SENDING_TRACKS: TrackView[] = MIXED_THROUGH_EFFECTS.map((mixed) => {
 const DRUM_BUS = 4;
 const VOCAL_BUS = 5;
 const ROUTED_BUSES: BusView[] = [
-  bus(DRUM_BUS, "Drum Bus", { effects: [LOWPASS.id], effectsOn: [true], reverbSend: 25, keptHeardBySolo: true, keptHeardBy: ["Drums"], busesItMaySendTo: [VOCAL_BUS] }),
+  bus(DRUM_BUS, "Drum Bus", { effects: [LOWPASS.id], effectsOn: [true], reverbSend: 25, keptHeardBy: ["Drums"], busesItMaySendTo: [VOCAL_BUS] }),
   bus(VOCAL_BUS, "Vocals", { volume: 0.8, pan: -10, busesItMaySendTo: [DRUM_BUS] }),
 ];
 const ROUTED_TRACKS: TrackView[] = MIXED_THROUGH_EFFECTS.map((mixed) => {

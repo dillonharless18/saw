@@ -3,6 +3,7 @@ import { commandStep } from "./handStep";
 import type { LiveSlider } from "./useLiveSlider";
 
 export const BUS_NOT_MADE = "Could not make the bus";
+export const BUS_NOT_CHANGED = "Could not change the bus";
 export const BUS_NOT_RENAMED = "Could not rename the bus";
 export const BUS_NOT_DELETED = "Could not delete the bus";
 export const TRACK_NOT_ROUTED = "Could not change where the track goes";

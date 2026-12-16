@@ -280,7 +280,6 @@ export function bus(id: number, name: string, settings: Partial<BusView> = {}): 
     reverbSend: NOTHING_SENT,
     muted: false,
     soloed: false,
-    keptHeardBySolo: false,
     keptHeardBy: [],
     effects: [],
     effectsOn: [],

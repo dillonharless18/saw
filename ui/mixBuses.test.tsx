@@ -212,7 +212,7 @@ describe("a bus strip's controls", () => {
 
 describe("a bus kept heard by a solo", () => {
   it("shows its S on in the lighter look, saying which track keeps it heard", async () => {
-    await renderApp(withBuses([bus(DRUMS, "Drums", { keptHeardBySolo: true, keptHeardBy: ["Snare"] })], DRUMS));
+    await renderApp(withBuses([bus(DRUMS, "Drums", { keptHeardBy: ["Snare"] })], DRUMS));
 
     const solo = strip("Drums").getByRole("button", { name: "Drums: solo" });
     expect(solo.classList.contains("is-implied")).toBe(true);
@@ -221,7 +221,7 @@ describe("a bus kept heard by a solo", () => {
   });
 
   it("names every soloed track keeping it heard", async () => {
-    await renderApp(withBuses([bus(DRUMS, "Drums", { keptHeardBySolo: true, keptHeardBy: ["Synth", "Snare", "Keys"] })]));
+    await renderApp(withBuses([bus(DRUMS, "Drums", { keptHeardBy: ["Synth", "Snare", "Keys"] })]));
 
     expect(strip("Drums").getByRole("button", { name: "Drums: solo" }).title).toMatch(/^On because Synth, Snare and Keys are soloed\./);
   });
@@ -232,5 +232,17 @@ describe("a bus kept heard by a solo", () => {
     expect(strip("Drums").getByRole("button", { name: "Drums: solo" }).classList.contains("is-implied")).toBe(false);
     expect(strip("Drums").getByRole("button", { name: "Drums: solo" }).getAttribute("aria-pressed")).toBe("true");
     expect(strip("Verb").getByRole("button", { name: "Verb: solo" }).classList.contains("is-implied")).toBe(false);
+  });
+});
+
+describe("a bus's menu", () => {
+  it("opens from the bus's name, not from its other controls", async () => {
+    await renderApp(withBuses([bus(DRUMS, "Drums")]));
+
+    fireEvent.contextMenu(strip("Drums").getByRole("slider", { name: "Drums: volume" }));
+    expect(screen.queryByRole("menu", { name: "Drums" })).toBeNull();
+
+    fireEvent.contextMenu(strip("Drums").getByRole("button", { name: "Drums" }));
+    expect(screen.getByRole("menu", { name: "Drums" })).toBeTruthy();
   });
 });

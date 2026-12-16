@@ -178,7 +178,6 @@ export interface BusView {
   reverbSend: number;
   muted: boolean;
   soloed: boolean;
-  keptHeardBySolo: boolean;
   keptHeardBy: string[];
   effects: string[];
   effectsOn: boolean[];

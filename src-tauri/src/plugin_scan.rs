@@ -169,13 +169,7 @@ impl PluginsView {
             slow_to_start: numbered(slow_to_start),
             starting: numbered(starting),
             missing_effects: missing_effects.iter().filter_map(|(strip, effect)| Some(MissingEffectView { track: strip.track()?.0, effect: *effect })).collect(),
-            missing_bus_effects: missing_effects
-                .iter()
-                .filter_map(|(strip, effect)| match strip {
-                    StripKey::Bus(bus) => Some(MissingBusEffectView { bus: bus.0, effect: *effect }),
-                    _ => None,
-                })
-                .collect(),
+            missing_bus_effects: missing_effects.iter().filter_map(|(strip, effect)| Some(MissingBusEffectView { bus: strip.bus()?.0, effect: *effect })).collect(),
             missing_master_effects: missing_effects.iter().filter(|(strip, _)| *strip == StripKey::Master).map(|(_, effect)| *effect).collect(),
         }
     }

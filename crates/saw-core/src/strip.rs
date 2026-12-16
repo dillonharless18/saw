@@ -17,6 +17,13 @@ impl StripKey {
             StripKey::Bus(_) | StripKey::Master => None,
         }
     }
+
+    pub fn bus(self) -> Option<BusId> {
+        match self {
+            StripKey::Bus(bus) => Some(bus),
+            StripKey::Track(_) | StripKey::Master => None,
+        }
+    }
 }
 
 impl fmt::Display for StripKey {

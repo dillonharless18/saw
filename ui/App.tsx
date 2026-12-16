@@ -46,8 +46,8 @@ import { MixView } from "./MixView";
 import { TrackList } from "./TrackList";
 import { pluginPicked, soundPicked, type SoundChoice } from "./soundMenu";
 import { useEffectActions } from "./useEffectActions";
-import { useBusVolumes, useTrackVolumes } from "./useTrackVolumes";
-import { busActions as busActionsOf } from "./busActions";
+import { useBusVolumes, useTrackVolumes } from "./useVolumesInTurn";
+import { BUS_NOT_CHANGED, busActions as busActionsOf } from "./busActions";
 import { masterSlider } from "./masterSlider";
 import { followed } from "./automation";
 import { reverbSliders } from "./reverbSliders";
@@ -164,6 +164,7 @@ import {
   NO_LEVELS,
   type BusLevelView,
   type BusSetting,
+  type BusId,
   NO_BUS_LEVELS,
   type MasterSideView,
   NO_MASTER_SIDES,
@@ -209,7 +210,6 @@ const SOUND_NOT_CHANGED = "Could not change the sound";
 const NO_PLUGINS_YET: PluginsView = { scanning: true, found: [], effects: [], missing: [], missingEffects: [], missingBusEffects: [], missingMasterEffects: [], slowToStart: [], starting: [] };
 const GLIDE_NOT_CHANGED = "Could not change the glide time";
 const TRACK_NOT_CHANGED = "Could not change the track";
-const BUS_NOT_CHANGED = "Could not change the bus";
 const GRID_NOT_CHANGED = "Could not change the Grid";
 const TOOLBAR_NOT_CHANGED = "Could not change the toolbar";
 const TRACK_HEADS_NOT_CHANGED = "Could not change the track heads";
@@ -1083,7 +1083,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
   const showBusSetting = useCallback((result: Promise<ProjectView>) => showSetting(result, BUS_NOT_CHANGED), [showSetting]);
   const setBusVolume = useBusVolumes(bridge, showBusSetting);
   const setBusSetting = useCallback(
-    (busId: number, setting: BusSetting): Promise<void> =>
+    (busId: BusId, setting: BusSetting): Promise<void> =>
       setting.type === "volume" ? setBusVolume(busId, setting.volume) : showBusSetting(bridge.setBusSetting(busId, setting)),
     [bridge, showBusSetting, setBusVolume],
   );

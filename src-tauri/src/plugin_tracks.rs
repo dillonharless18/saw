@@ -264,9 +264,8 @@ pub(crate) fn open_effect_window(state: tauri::State<'_, AppState>, of: StripDto
 
 fn strip_named(project: &Project, of: StripDto) -> Result<(String, String), String> {
     match of {
-        StripDto::Track { track } => track_of(project, TrackId(track)).map(|on| (on.name.clone(), format!("“{}”", on.name))).ok_or_else(|| format!("there is no track {track}")),
-        StripDto::Bus { bus } => project.bus_with(saw_core::BusId(bus)).map(|on| (on.name.clone(), format!("“{}”", on.name))).ok_or_else(|| format!("there is no bus {bus}")),
         StripDto::Master => Ok((MASTER.to_string(), MASTER.to_string())),
+        _ => project.strip_name(of.into()).map(|name| (name.to_string(), format!("“{name}”"))).ok_or_else(|| format!("there is no {}", StripKey::from(of))),
     }
 }
 

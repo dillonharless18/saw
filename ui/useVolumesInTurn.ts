@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import type { Bridge, ProjectView } from "./bridge";
+import type { Bridge, BusId, ProjectView, TrackId } from "./bridge";
 
 interface OnItsWay {
   latest: number;
@@ -36,11 +36,11 @@ function useVolumesInTurn(send: SendVolume): SendVolume {
 }
 
 export function useTrackVolumes(bridge: Bridge, showSetting: ShowSetting) {
-  const send = useCallback((trackId: number, volume: number) => showSetting(bridge.setTrackSetting(trackId, { type: "volume", volume })), [bridge, showSetting]);
+  const send = useCallback((trackId: TrackId, volume: number) => showSetting(bridge.setTrackSetting(trackId, { type: "volume", volume })), [bridge, showSetting]);
   return useVolumesInTurn(send);
 }
 
 export function useBusVolumes(bridge: Bridge, showSetting: ShowSetting) {
-  const send = useCallback((busId: number, volume: number) => showSetting(bridge.setBusSetting(busId, { type: "volume", volume })), [bridge, showSetting]);
+  const send = useCallback((busId: BusId, volume: number) => showSetting(bridge.setBusSetting(busId, { type: "volume", volume })), [bridge, showSetting]);
   return useVolumesInTurn(send);
 }

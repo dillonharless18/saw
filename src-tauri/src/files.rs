@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;
 
 use saw_disk as disk;
@@ -242,6 +243,7 @@ struct OpenedSession {
     notice: Option<String>,
 }
 
+#[cfg(test)]
 fn replace_with_opened(state: &AppState, project: Project, folder: &Path) -> Result<OpenedSession, String> {
     replace_with_opened_telling(state, project, folder, |_| {})
 }
@@ -395,26 +397,31 @@ fn not_reopened_notice(name: &str, why: &str) -> String {
     format!("Could not reopen “{name}”: {why}. A new project was started instead.")
 }
 
-pub(crate) fn reopen_last_project(app: &AppHandle, state: &AppState) {
-    let Some(marker) = last_project_marker(app) else {
-        return;
-    };
-    let reopen = |folder: &Path| {
-        disk::open(folder)
-            .map_err(|e| why_not_reopened(e, folder, || folder.exists()))
-            .and_then(|project| replace_with_opened(state, project, folder))
-            .inspect(|_| layouts::keep_the_window_layout(app, state))
-    };
-    let told = match reopened_as_noted(&marker, reopen) {
-        Some(Ok(opened)) => opened.notice,
-        Some(Err(refused)) => Some(refused),
-        None => None,
-    };
-    if let Some(told) = told
-        && let Ok(mut notice) = state.launch_notice.lock()
-    {
-        *notice = Some(told);
+#[tauri::command(async)]
+pub(crate) fn reopen_last_project(app: AppHandle, state: tauri::State<'_, AppState>) -> Result<Option<OpenedProject>, String> {
+    reopen_once(&state.reopen_asked, || {
+        let Some(marker) = last_project_marker(&app) else {
+            return Ok(None);
+        };
+        reopened_as_noted(&marker, |folder| reopened_from(&app, &state, folder)).transpose()
+    })
+}
+
+fn reopen_once<T>(asked: &AtomicBool, reopen: impl FnOnce() -> Result<Option<T>, String>) -> Result<Option<T>, String> {
+    if asked.swap(true, Ordering::SeqCst) {
+        return Ok(None);
     }
+    reopen()
+}
+
+fn reopened_from(app: &AppHandle, state: &AppState, folder: &Path) -> Result<OpenedProject, String> {
+    let name = storage::project_name(folder);
+    let tell = |step: PluginsStarted| tell_opening(app, &name, step);
+    tell(PluginsStarted { started: 0, of: 0 });
+    let project = disk::open(folder).map_err(|e| why_not_reopened(e, folder, || folder.exists()))?;
+    let opened = replace_with_opened_telling(state, project, folder, tell)?;
+    layouts::keep_the_window_layout(app, state);
+    Ok(OpenedProject { project: opened.view, name, notice: opened.notice })
 }
 
 fn reopened_as_noted<T>(marker: &Path, reopen: impl FnOnce(&Path) -> Result<T, String>) -> Option<Result<T, String>> {
@@ -425,11 +432,6 @@ fn reopened_as_noted<T>(marker: &Path, reopen: impl FnOnce(&Path) -> Result<T, S
             .inspect(|_| disk::remember_last(marker, &folder))
             .map_err(|why| not_reopened_notice(&storage::project_name(&folder), &why)),
     )
-}
-
-#[tauri::command]
-pub(crate) fn launch_notice(state: tauri::State<'_, AppState>) -> Result<Option<String>, String> {
-    Ok(lock(&state.launch_notice, "launch notice")?.take())
 }
 
 #[tauri::command]
@@ -668,6 +670,16 @@ mod tests {
         let marker = song.with_file_name(LAST_PROJECT_MARKER);
         disk::remember_last(&marker, &song);
         (marker, song)
+    }
+
+    #[test]
+    fn the_last_project_is_reopened_only_on_the_first_ask() {
+        let asked = AtomicBool::new(false);
+
+        let first = reopen_once(&asked, || Ok(Some("dembow")));
+        let second = reopen_once(&asked, || -> Result<Option<&str>, String> { panic!("reopened twice") });
+
+        assert_eq!((first, second), (Ok(Some("dembow")), Ok(None)));
     }
 
     #[test]

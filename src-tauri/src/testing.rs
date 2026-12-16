@@ -1,4 +1,4 @@
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex};
 
 use saw_core::{ClipId, NoteId, NoteRef, NotesWrite, Project, Session};
@@ -80,7 +80,7 @@ pub(crate) fn app_state_on(mut handle: EngineHandle, keyboard: FakeKeyboard, ses
         where_saved: Arc::new(Mutex::new(WhereSaved::NotYet)),
         opened: Arc::default(),
         outside_apps: Mutex::new(None),
-        launch_notice: Mutex::new(None),
+        reopen_asked: AtomicBool::default(),
         voice: Mutex::new(Voice::from(Box::new(NoMic))),
         keeping_taught_sounds: Mutex::default(),
         takes: Mutex::default(),

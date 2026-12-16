@@ -127,3 +127,61 @@ describe("opening a project whose plugins take a while", () => {
     await waitFor(() => expect(notice()).toBe("Could not open “dembow”: it is not a project"));
   });
 });
+
+async function launchingWithDembowLast() {
+  const bridge = createFakeBridge(project);
+  bridge.lastProject = dembow;
+  bridge.holdReopen = true;
+  await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+  await waitFor(() => expect(bridge.reopenCalls).toBe(1));
+  return bridge;
+}
+
+describe("reopening the last project at launch", () => {
+  it("asks for it once the page is up, and says it is opening with Open's words", async () => {
+    const bridge = await launchingWithDembowLast();
+
+    act(() => bridge.tellOpening({ name: "dembow", started: 0, of: 0 }));
+
+    expect(notice()).toBe("Opening “dembow”…");
+  });
+
+  it("counts the plugins as they start", async () => {
+    const bridge = await launchingWithDembowLast();
+
+    act(() => bridge.tellOpening({ name: "dembow", started: 3, of: 10 }));
+
+    expect(notice()).toBe("Opening “dembow”… starting plugins, 3 of 10.");
+  });
+
+  it("gives way to the reopened project, with its own notice", async () => {
+    const bridge = await launchingWithDembowLast();
+    bridge.noticeOnReopen = "The audio clip “Vox” is silent.";
+    act(() => bridge.tellOpening({ name: "dembow", started: 10, of: 10 }));
+
+    await act(async () => bridge.finishReopen());
+
+    await waitFor(() => expect(shownName()).toBe("dembow"));
+    expect(notice()).toBe("The audio clip “Vox” is silent.");
+  });
+
+  it("does nothing on Open while the last project is still reopening", async () => {
+    const bridge = await launchingWithDembowLast();
+    bridge.pickedInOpenPanel = dembow;
+    const user = userEvent.setup({ delay: null });
+
+    await user.keyboard(OPEN);
+    await act(async () => {});
+
+    expect(bridge.openCalls).toBe(0);
+  });
+
+  it("starts as it is, saying nothing, when there is no last project", async () => {
+    const bridge = createFakeBridge(project);
+
+    await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+
+    await waitFor(() => expect(bridge.reopenCalls).toBe(1));
+    expect(notice()).toBeNull();
+  });
+});

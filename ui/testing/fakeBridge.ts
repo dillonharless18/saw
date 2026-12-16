@@ -1447,11 +1447,24 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.keptIn[fake.savedAs] = keptToSave();
       return "written";
     },
+    lastProject: null as NamedProject | null,
     notReopened: null as string | null,
-    async launchNotice(): Promise<string | null> {
-      const notice = fake.notReopened;
-      fake.notReopened = null;
-      return notice;
+    noticeOnReopen: null as string | null,
+    reopenAsked: false,
+    reopenCalls: 0,
+    holdReopen: false,
+    finishReopen: () => {},
+    async reopenLastProject(): Promise<OpenedProject | null> {
+      fake.reopenCalls += 1;
+      if (fake.reopenAsked) return null;
+      fake.reopenAsked = true;
+      if (fake.holdReopen) await new Promise<void>((finished) => (fake.finishReopen = finished));
+      if (fake.notReopened !== null) throw fake.notReopened;
+      const last = fake.lastProject;
+      if (last === null) return null;
+      savedIn(last.name);
+      keepWhatTheChatFileKept(last.name);
+      return { ...last, notice: fake.noticeOnReopen };
     },
     titles: [] as string[],
     async setWindowTitle(title: string) {

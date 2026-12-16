@@ -113,7 +113,7 @@ struct AppState {
     where_saved: Arc<Mutex<WhereSaved>>,
     opened: Arc<AtomicU64>,
     outside_apps: Mutex<Option<saw_channel::Listening>>,
-    launch_notice: Mutex<Option<String>>,
+    reopen_asked: AtomicBool,
     voice: Mutex<humming::Voice>,
     keeping_taught_sounds: Mutex<()>,
     takes: Mutex<takes::Takes>,
@@ -722,7 +722,7 @@ pub fn run() {
         where_saved: Arc::new(Mutex::new(WhereSaved::NotYet)),
         opened: Arc::default(),
         outside_apps: Mutex::new(None),
-        launch_notice: Mutex::new(None),
+        reopen_asked: AtomicBool::default(),
         voice: Mutex::new(humming::Voice::from(Box::new(DefaultMic::default()))),
         keeping_taught_sounds: Mutex::default(),
         takes: Mutex::default(),
@@ -756,7 +756,6 @@ pub fn run() {
             theme::start_as_kept(app.handle());
             quit::answer_macos_quit_requests(app.handle());
             humming::taught_sounds_kept_for(app.handle(), &app.state::<AppState>());
-            files::reopen_last_project(app.handle(), &app.state::<AppState>());
             reporter::spawn_engine_reporter(app.handle().clone(), engine);
             recorder::spawn_recorder(app.handle().clone());
             keyboard::spawn_keyboard_watcher(app.handle().clone());
@@ -811,7 +810,7 @@ pub fn run() {
             files::save_chat,
             files::load_lyrics,
             files::load_chat_summary,
-            files::launch_notice,
+            files::reopen_last_project,
             files::set_window_title,
             quit::quit,
             quit::call_off_quit,

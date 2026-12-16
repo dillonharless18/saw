@@ -609,6 +609,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     [startOn, withFile, openingNotice.began, openingNotice.ended],
   );
   const openAnother = useCallback(() => showOpened(() => bridge.openProject()), [bridge, showOpened]);
+  const reopenLast = useCallback(() => showOpened(() => bridge.reopenLastProject()), [bridge, showOpened]);
 
   const { answer: saveFirstAnswer, ask: askToSaveFirst } = useQuestion();
   const pickAudio = useCallback(async (): Promise<AudioPicked | null> => {
@@ -759,15 +760,17 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
   }, [seek, requestView]);
 
   useEffect(() => {
-    bridge.getProject().then(setWhole);
-    bridge.projectName().then(setSavedAs);
-    bridge.launchNotice().then((notice) => notice && setNotice(notice));
+    Promise.all([bridge.getProject(), bridge.projectName()]).then(([launched, name]) => {
+      setWhole(launched);
+      setSavedAs(name);
+      reopenLast();
+    });
     bridge
       .scales()
       .then(setScales)
       .catch((error) => setNotice(`Could not list the scales, so the key cannot be changed: ${messageOf(error)}`));
     return bridge.onPlayhead(setPlayheadTick);
-  }, [bridge]);
+  }, [bridge, reopenLast]);
 
   useEffect(() => bridge.onTransport(setTransport), [bridge]);
 

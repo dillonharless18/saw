@@ -1467,7 +1467,6 @@ select:disabled {
 
 .opening-screen-card progress::-webkit-progress-value {
   background: var(--accent);
-  transition: width 0.2s ease-out;
 }
 
 .opening-spinner {
@@ -1487,7 +1486,7 @@ select:disabled {
 
 @media (prefers-reduced-motion: reduce) {
   .opening-spinner {
-    animation-duration: 2.4s;
+    animation: none;
   }
 }
 

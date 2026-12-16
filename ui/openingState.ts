@@ -18,7 +18,7 @@ export interface PluginsStarted {
   readonly of: number;
 }
 
-export type OpeningScreen =
+export type WindowShows =
   | { readonly kind: "project" }
   | { readonly kind: "blank" }
   | { readonly kind: "loading"; readonly name: string; readonly words: string; readonly progress: PluginsStarted | null };
@@ -39,7 +39,7 @@ export function openingAfter(state: OpeningState, event: OpeningEvent): OpeningS
   }
 }
 
-export function openingScreen(state: OpeningState): OpeningScreen {
+export function openingScreen(state: OpeningState): WindowShows {
   switch (state.kind) {
     case "idle":
     case "choosing":
@@ -53,4 +53,4 @@ export function openingScreen(state: OpeningState): OpeningScreen {
   }
 }
 
-export const coversTheProject = (screen: OpeningScreen) => screen.kind !== "project";
+export const coversTheProject = (screen: WindowShows) => screen.kind !== "project";

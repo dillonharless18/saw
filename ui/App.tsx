@@ -42,6 +42,7 @@ import { MixView } from "./MixView";
 import { newerProjectOf } from "./newerProject";
 import { OpeningScreen } from "./OpeningScreen";
 import { coversTheProject } from "./openingState";
+import { useFocusKeptUnder } from "./useFocusKeptUnder";
 import { PaneDivider } from "./PaneDivider";
 import type { LaneSetting } from "./automationLane";
 import type { Shown } from "./pianoRoll/frameState";
@@ -152,6 +153,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const files = useProjectFiles({ bridge, chat, fileWork, startOn, setWhole, setNotice, whole, unsaved, conversationWaitingForFirstSave, claudeBusy, takeUnderway, takeAskedFor });
   const { creating, opening, leaving: leavingNow, openingScreen } = files;
   const covered = coversTheProject(openingScreen);
+  useFocusKeptUnder(covered);
   const { leaving, cancelLeaving } = leavingNow;
   const exports = useExports({ bridge, latest, fileWork, notice, setNotice });
   const { plugins, pluginStopped, rescanPlugins, openPlugin, restartTrackPlugin, restartPlugin } = usePlugins({ bridge, setWhole, setNotice });
@@ -264,8 +266,8 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     setNotice,
   });
   const { dialogIsUp } = windows;
-  const writeWith = useArrangementMenus({ bridge, whole, dialogIsUp, chooseTrack, showSetting, saveLayoutAs: () => windows.setSavingLayout(true) });
-  useFileMenu(bridge, fileMenuAnswers(windows.up), {
+  const writeWith = useArrangementMenus({ bridge, whole, dialogIsUp: dialogIsUp || covered, chooseTrack, showSetting, saveLayoutAs: () => windows.setSavingLayout(true) });
+  useFileMenu(bridge, !covered && fileMenuAnswers(windows.up), {
     new: files.openNewDialog,
     open: files.open,
     save: () => files.save(false),
@@ -339,7 +341,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
       creating,
       inSettings: aSheetIsUp(windows.up),
       opening,
-      loading: covered,
+      covered,
       selected: mixing ? 0 : selection.length,
       chosenNotes: mixing ? [] : chosenNotes,
       clipboard: mixing && clipboard.current.holds === "notes" ? "nothing" : clipboard.current.holds,

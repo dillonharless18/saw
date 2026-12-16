@@ -27,6 +27,7 @@ describe("the loading screen", () => {
     const { container } = render(<OpeningScreen screen={{ kind: "blank" }} />);
 
     expect(container.querySelector(".opening-screen")?.textContent).toBe("");
+    expect(screen.getByRole("status").textContent).toBe("");
   });
 
   it("is not there while the project shows", () => {

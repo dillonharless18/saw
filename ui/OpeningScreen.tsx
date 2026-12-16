@@ -1,8 +1,13 @@
-import type { OpeningScreen as Shown } from "./openingState";
+import type { WindowShows } from "./openingState";
 
-export function OpeningScreen({ screen }: { readonly screen: Shown }) {
+export function OpeningScreen({ screen }: { readonly screen: WindowShows }) {
   if (screen.kind === "project") return null;
-  if (screen.kind === "blank") return <div className="opening-screen" />;
+  if (screen.kind === "blank")
+    return (
+      <div className="opening-screen" aria-busy="true">
+        <p role="status" />
+      </div>
+    );
   const { name, words, progress } = screen;
   return (
     <div className="opening-screen">

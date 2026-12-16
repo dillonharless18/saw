@@ -1,4 +1,4 @@
-import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -159,6 +159,26 @@ describe("opening a project whose plugins take a while", () => {
     expect(shownName()).toBe("Untitled");
   });
 
+  it("puts the keyboard back where it was when the open fails", async () => {
+    const bridge = createFakeBridge(project);
+    bridge.pickedInOpenPanel = dembow;
+    bridge.holdOpen = true;
+    await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+    const user = userEvent.setup({ delay: null });
+    const askBox = screen.getByLabelText("Ask Claude");
+    await user.click(askBox);
+    await user.keyboard(OPEN);
+    await waitFor(() => expect(bridge.openCalls).toBe(1));
+    act(() => bridge.tellOpening({ name: "dembow", started: 3, of: 10 }));
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    bridge.refuseOpen = "Could not open “dembow”: it is not a project";
+
+    await act(async () => bridge.finishOpen());
+
+    await waitFor(() => expect(cover()).toBeNull());
+    expect(document.activeElement).toBe(askBox);
+  });
+
   it("shows no loading screen when Open's panel is cancelled", async () => {
     const bridge = createFakeBridge(project);
     await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
@@ -231,6 +251,24 @@ describe("reopening the last project at launch", () => {
     expect(notice()).toBe("The audio clip “Vox” is silent.");
   });
 
+  it("leaves the File menu alone under the blank cover, so the reopen still comes and ends it", async () => {
+    const bridge = createFakeBridge(project);
+    bridge.lastProject = dembow;
+    const launched = bridge.getProject.bind(bridge);
+    let answer = () => {};
+    bridge.getProject = () => new Promise((given) => (answer = () => given(launched())));
+    await act(async () => {
+      render(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+    });
+
+    await act(async () => bridge.chooseFromFileMenu("saveAs"));
+    await act(async () => answer());
+
+    expect(bridge.saveCalls).toEqual([]);
+    await waitFor(() => expect(shownName()).toBe("dembow"));
+    expect(cover()).toBeNull();
+  });
+
   it("does nothing on Open while the last project is still reopening", async () => {
     const bridge = await launchingWithDembowLast();
     bridge.pickedInOpenPanel = dembow;
@@ -240,6 +278,20 @@ describe("reopening the last project at launch", () => {
     await act(async () => {});
 
     expect(bridge.openCalls).toBe(0);
+  });
+
+  it("shows the project behind, not a blank window, when the page cannot get the project at launch", async () => {
+    const bridge = createFakeBridge(project);
+    bridge.getProject = () => Promise.reject(new Error("no core"));
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await act(async () => {
+      render(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+    });
+
+    expect(cover()).toBeNull();
+    expect(behindTheCover()).toBe(false);
+    quiet.mockRestore();
   });
 
   it("starts as it is, saying nothing, when there is no last project", async () => {

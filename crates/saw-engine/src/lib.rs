@@ -779,7 +779,7 @@ pub struct AudioProcessor {
     bus_inputs: Box<[[Stereo; BUS_SLOTS]; MOST_FRAMES_A_RUN]>,
     run: Box<[RunFrame; MOST_FRAMES_A_RUN]>,
     met_on_the_master: Box<[Stereo; MOST_FRAMES_A_RUN]>,
-    from_the_buses: Box<[HeardAndSent; MOST_FRAMES_A_RUN]>,
+    from_each_bus: Box<[[HeardAndSent; BUS_SLOTS]; MOST_FRAMES_A_RUN]>,
     auditioned: DrumKit,
     auditioned_strips: ChannelStrips,
     live: LiveVoices,
@@ -862,7 +862,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             bus_inputs: Box::new([[Stereo::SILENCE; BUS_SLOTS]; MOST_FRAMES_A_RUN]),
             run: Box::new([RunFrame::SILENT; MOST_FRAMES_A_RUN]),
             met_on_the_master: Box::new([Stereo::SILENCE; MOST_FRAMES_A_RUN]),
-            from_the_buses: Box::new([HeardAndSent::NOTHING; MOST_FRAMES_A_RUN]),
+            from_each_bus: Box::new([[HeardAndSent::NOTHING; BUS_SLOTS]; MOST_FRAMES_A_RUN]),
             auditioned: DrumKit::new(sample_rate),
             auditioned_strips: ChannelStrips::as_written(sample_rate),
             live: LiveVoices::new(sample_rate),
@@ -1140,8 +1140,8 @@ struct HeardAndSent {
 impl HeardAndSent {
     const NOTHING: HeardAndSent = HeardAndSent { heard: Stereo::SILENCE, sent: NOTHING_SENT };
 
-    fn and(self, heard: Stereo, sent: f32) -> HeardAndSent {
-        HeardAndSent { heard: self.heard + heard, sent: self.sent + sent }
+    fn and(self, more: HeardAndSent) -> HeardAndSent {
+        HeardAndSent { heard: self.heard + more.heard, sent: self.sent + more.sent }
     }
 }
 
@@ -1394,14 +1394,16 @@ impl AudioProcessor {
     }
 
     fn each_bus_over_the_run(&mut self, run: usize) {
-        self.from_the_buses[..run].fill(HeardAndSent::NOTHING);
         let targets = self.bus_targets();
         let order = self.bus_slots.in_the_order(self.sequence.buses.iter().map(|mix| mix.bus));
         for slot in order.each() {
             self.a_bus_over_the_run(slot, targets[slot], run);
         }
         self.the_bus_chains_without_a_slot_take_silence(run);
-        for (frame, from_the_buses) in self.run[..run].iter_mut().zip(self.from_the_buses.iter()) {
+        let in_use = self.bus_slots.in_use();
+        let held = |slot: &usize| self.bus_slots.held_in(*slot).is_some();
+        for (frame, from_each_bus) in self.run[..run].iter_mut().zip(self.from_each_bus.iter()) {
+            let from_the_buses = (0..in_use).filter(held).fold(HeardAndSent::NOTHING, |all, slot| all.and(from_each_bus[slot]));
             frame.mixed = frame.mixed + from_the_buses.heard;
             frame.sent += from_the_buses.sent;
         }
@@ -1410,20 +1412,20 @@ impl AudioProcessor {
     fn a_bus_over_the_run(&mut self, slot: usize, target: StripLevels, run: usize) {
         let its_chains = self.chains_of_the_bus_slot(slot);
         for at in 0..run {
-            let levels = self.bus_strips.glide_one_to(slot, target);
+            let levels = self.bus_strips.glide_one_to(slot, target.gains, target.send);
             let mut signal = self.bus_inputs[at][slot];
             for place in its_chains.iter().flatten() {
                 self.chains[*place].take(at, std::mem::replace(&mut signal, Stereo::SILENCE), levels);
             }
             let heard = levels.heard(signal);
             self.bus_peaks.reach(slot, heard);
-            self.from_the_buses[at] = self.from_the_buses[at].and(heard, levels.sent(signal));
+            self.from_each_bus[at][slot] = HeardAndSent { heard, sent: levels.sent(signal) };
         }
     }
 
     fn chains_of_the_bus_slot(&self, slot: usize) -> [Option<usize>; CHAINS_HELD] {
         let mut places = [None; CHAINS_HELD];
-        let theirs = (0..self.chains.len()).filter(|place| self.chains[*place].bus().is_some() && self.chain_bus_slots[*place] == Some(slot));
+        let theirs = (0..self.chains.len()).filter(|place| self.chain_bus_slots[*place] == Some(slot));
         places.iter_mut().zip(theirs).for_each(|(held, place)| *held = Some(place));
         places
     }

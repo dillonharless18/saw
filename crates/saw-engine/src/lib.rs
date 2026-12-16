@@ -416,7 +416,7 @@ impl Sequence {
             regions,
             tracks,
             buses: Vec::new(),
-            sends: sends::sends_of(project),
+            sends: sends::sends_of(project, frame),
             sounds,
             reverb: ReverbSetting::of(project),
             master_level: project.master_level(),
@@ -438,7 +438,7 @@ impl Sequence {
     }
 
     fn keeping_the_sends_between_its_strips(self) -> Self {
-        let sends = self.sends.iter().copied().filter(|send| self.place_of_sender(send.from).is_some() && self.place_of_bus(send.to).is_some()).collect();
+        let sends = self.sends.iter().filter(|send| self.place_of_sender(send.from).is_some() && self.place_of_bus(send.to).is_some()).cloned().collect();
         Self { sends, ..self }
     }
 
@@ -1334,6 +1334,7 @@ impl AudioProcessor {
 
     fn gather_a_run(&mut self, most: usize, frames_left: usize) -> usize {
         self.place_the_sends();
+        self.sends.following_their_curves(&self.sequence.sends, self.position);
         let slots = self.place_the_chains_on_their_slots();
         self.run[0] = self.gathered(0, frames_left, &slots);
         let run = frames_of_the_engines_run(most, self.instruments.iter().map(PlayedThrough::frames_left_in_its_run));
@@ -2099,7 +2100,7 @@ impl AudioProcessor {
         self.strips.carry_over_to(gains);
         self.strips.carry_sends_over_to(sends);
         self.bus_slots = self.bus_slots.holding(seq.buses.iter().map(|mix| mix.bus));
-        self.sends.aimed_at(seq.sends.iter().copied());
+        self.sends.aimed_at(&seq.sends);
         let headings = carried(seq, old, self.strips.headings(), nothing_sounding, |slot| Heading::settled_at(self.destination_of(slot)));
         self.strips.head_to(std::array::from_fn(|slot| headings[slot].turned_to(self.destination_of(slot))));
         if nothing_sounding {
@@ -2129,7 +2130,8 @@ impl AudioProcessor {
     }
 
     fn settle_the_sends(&mut self) {
-        self.sends.aimed_at(self.sequence.sends.iter().copied());
+        self.sends.aimed_at(&self.sequence.sends);
+        self.sends.following_their_curves(&self.sequence.sends, self.position);
         self.sends.settle();
     }
 

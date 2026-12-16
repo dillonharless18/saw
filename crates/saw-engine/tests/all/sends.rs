@@ -1,4 +1,4 @@
-use saw_core::{BusId, Clip, Command, Note, Output, Project, Sound, StripKey, StripSetting, TimeSignature, TrackId, TrackSetting};
+use saw_core::{Automated, AutomationPoint, BusId, Clip, Command, CurveEdit, Note, Output, Project, Sound, StripKey, StripSetting, TimeSignature, TrackId, TrackSetting};
 use saw_engine::{AudioProcessor, Effect, EngineHandle, HeardLater, ScaledAndRaised, Sequence, SinePerNote, create_engine};
 
 const SAMPLE_RATE: u32 = 48_000;
@@ -101,6 +101,71 @@ fn assert_close(heard: &[f32], expected: &[f32]) {
 
 fn first_alone(band: &Band) -> Vec<f32> {
     played(&band.project.track_alone(band.first))
+}
+
+fn send_curve(project: &mut Project, from: StripKey, to: BusId, points: &[(u64, f32)]) {
+    let points = points.iter().map(|&(tick, value)| AutomationPoint::straight(tick, value)).collect();
+    project.apply(Command::EditCurve { of: Automated::Send { from, to }, edit: CurveEdit::Write { points } }).unwrap();
+}
+
+const FRAMES_A_TICK: usize = 25;
+const NOTE_STARTS: usize = (BAR as usize / 8) * FRAMES_A_TICK * CHANNELS;
+const SETTLED: f32 = 1e-4;
+
+fn assert_near(heard: &[f32], expected: &[f32]) {
+    assert_eq!(heard.len(), expected.len());
+    for (at, (heard, expected)) in heard.iter().zip(expected).enumerate() {
+        assert!((heard - expected).abs() <= SETTLED, "sample {at}: {heard} against {expected}");
+    }
+}
+
+#[test]
+fn a_send_with_a_curve_follows_the_curve_and_not_its_amount() {
+    let band = a_bar_of_two();
+    let mut project = band.project.track_alone(band.first);
+    let bus = a_bus(&mut project, "Plain");
+    send(&mut project, StripKey::Track(band.first), bus, ALL);
+    send_curve(&mut project, StripKey::Track(band.first), bus, &[(0, 50.0)]);
+
+    assert_close(&played(&project), &scaled(&first_alone(&band), 1.5));
+}
+
+#[test]
+fn a_send_follows_its_curve_up_while_playing() {
+    let band = a_bar_of_two();
+    let mut project = band.project.track_alone(band.first);
+    let bus = a_bus(&mut project, "Plain");
+    send(&mut project, StripKey::Track(band.first), bus, HALF);
+    let rises_at = 720;
+    send_curve(&mut project, StripKey::Track(band.first), bus, &[(0, 0.0), (rises_at, 0.0), (rises_at + 1, 100.0)]);
+    let rises = rises_at as usize * FRAMES_A_TICK * CHANNELS;
+    let settled = rises + 4_000 * CHANNELS;
+
+    let (heard, alone) = (played(&project), first_alone(&band));
+
+    assert!(NOTE_STARTS < rises && settled < heard.len());
+    assert!(sounds(&heard[..rises]));
+    assert_near(&heard[..rises], &alone[..rises]);
+    assert_near(&heard[settled..], &scaled(&alone[settled..], 2.0));
+}
+
+#[test]
+fn removing_a_send_with_a_curve_and_putting_it_back_sounds_as_before() {
+    let band = a_bar_of_two();
+    let mut project = band.project.track_alone(band.first);
+    let bus = a_bus(&mut project, "Plain");
+    send(&mut project, StripKey::Track(band.first), bus, ALL);
+    send_curve(&mut project, StripKey::Track(band.first), bus, &[(0, 25.0)]);
+    let before = played(&project);
+
+    let strip = StripKey::Track(band.first);
+    let taken = project.strip(strip).unwrap().sends[0].clone();
+    project.apply(Command::RemoveSend { strip, bus }).unwrap();
+    assert_close(&played(&project), &first_alone(&band));
+    project.apply(Command::RestoreSend { strip, place: 0, send: taken }).unwrap();
+
+    assert_close(&played(&project), &before);
+    assert_close(&before, &scaled(&first_alone(&band), 1.25));
 }
 
 #[test]

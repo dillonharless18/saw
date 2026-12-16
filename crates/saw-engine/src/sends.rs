@@ -1,5 +1,6 @@
 use crate::buses::BUS_SLOTS;
 use crate::effect_chain::MOST_FRAMES_A_RUN;
+use crate::frame_curve::FrameCurve;
 use crate::gains::{arrived, level_glide};
 use crate::stereo::Stereo;
 
@@ -12,16 +13,23 @@ pub(crate) enum Sender {
     Bus(u32),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct SendMix {
     pub from: Sender,
     pub to: u32,
     pub amount: f32,
+    pub curve: FrameCurve,
 }
 
-pub(crate) fn sends_of(project: &saw_core::Project) -> Vec<SendMix> {
+impl SendMix {
+    fn amount_at(&self, frame: u64) -> f32 {
+        self.curve.value_at(frame).map_or(self.amount, |percent| percent / f32::from(saw_core::LOUDEST_SEND))
+    }
+}
+
+pub(crate) fn sends_of(project: &saw_core::Project, frame_at: impl Fn(u64) -> u64 + Copy) -> Vec<SendMix> {
     let of = |from: Sender, strip: &saw_core::Strip| -> Vec<SendMix> {
-        strip.sends.iter().map(|send| SendMix { from, to: send.bus.0, amount: amount_of(send.amount) }).collect()
+        strip.sends.iter().map(|send| SendMix { from, to: send.bus.0, amount: amount_of(send.amount), curve: FrameCurve::of(&send.curve, frame_at) }).collect()
     };
     let from_tracks = project.tracks().iter().flat_map(|track| of(Sender::Track(track.id.0), &track.strip));
     let from_buses = project.buses().iter().flat_map(|bus| of(Sender::Bus(bus.id.0), &bus.strip));
@@ -45,10 +53,11 @@ struct HeldSend {
     start: f32,
     target: f32,
     placed: Option<(FromSlot, usize)>,
+    following: Option<usize>,
 }
 
 impl HeldSend {
-    const NONE: HeldSend = HeldSend { from: Sender::Track(0), to: 0, start: NOTHING, target: NOTHING, placed: None };
+    const NONE: HeldSend = HeldSend { from: Sender::Track(0), to: 0, start: NOTHING, target: NOTHING, placed: None, following: None };
 
     fn is(&self, send: &SendMix) -> bool {
         self.from == send.from && self.to == send.to
@@ -59,7 +68,7 @@ impl HeldSend {
     }
 
     fn is_done(&self) -> bool {
-        self.start == NOTHING && self.target == NOTHING
+        self.following.is_none() && self.start == NOTHING && self.target == NOTHING
     }
 }
 
@@ -85,14 +94,25 @@ impl HeldSends {
         &self.held[..self.len]
     }
 
-    pub fn aimed_at(&mut self, sends: impl Iterator<Item = SendMix> + Clone) {
+    pub fn aimed_at(&mut self, sends: &[SendMix]) {
         for held in self.held[..self.len].iter_mut() {
-            held.target = sends.clone().find(|send| held.is(send)).map_or(NOTHING, |send| send.amount);
+            let place = sends.iter().position(|send| held.is(send));
+            held.target = place.map_or(NOTHING, |place| sends[place].amount);
+            held.following = place.filter(|place| !sends[*place].curve.is_none());
         }
-        for send in sends {
-            if self.len < MOST_SENDS && !self.each().iter().any(|held| held.is(&send)) {
-                self.held[self.len] = HeldSend { from: send.from, to: send.to, start: NOTHING, target: send.amount, placed: None };
+        for (place, send) in sends.iter().enumerate() {
+            if self.len < MOST_SENDS && !self.each().iter().any(|held| held.is(send)) {
+                let following = (!send.curve.is_none()).then_some(place);
+                self.held[self.len] = HeldSend { from: send.from, to: send.to, start: NOTHING, target: send.amount, placed: None, following };
                 self.len += 1;
+            }
+        }
+    }
+
+    pub fn following_their_curves(&mut self, sends: &[SendMix], frame: u64) {
+        for held in self.held[..self.len].iter_mut() {
+            if let Some(send) = held.following.and_then(|place| sends.get(place)) {
+                held.target = send.amount_at(frame);
             }
         }
     }
@@ -178,7 +198,7 @@ mod tests {
     const A_RUN: usize = 512;
 
     fn to(bus: u32, amount: f32) -> SendMix {
-        SendMix { from: Sender::Track(7), to: bus, amount }
+        SendMix { from: Sender::Track(7), to: bus, amount, curve: FrameCurve::NONE }
     }
 
     fn placed(sends: &mut HeldSends) {
@@ -192,7 +212,7 @@ mod tests {
     #[test]
     fn a_new_send_glides_up_from_nothing_frame_by_frame_and_one_settled_is_at_its_amount_at_once() {
         let mut sends = HeldSends::new(SAMPLE_RATE);
-        sends.aimed_at([to(4, HALF)].into_iter());
+        sends.aimed_at(&[to(4, HALF)]);
         placed(&mut sends);
         let (first, last) = (amounts_at(&sends, 0)[0].2, amounts_at(&sends, A_RUN - 1)[0].2);
         assert!(0.0 < first && first < last && last < HALF, "{first} then {last}");
@@ -201,10 +221,43 @@ mod tests {
         assert_eq!(amounts_at(&sends, 0), vec![(2, 4, HALF)]);
     }
 
+    fn following(bus: u32, points: &[(u64, f32)]) -> SendMix {
+        let points = points.iter().map(|&(tick, value)| saw_core::AutomationPoint::straight(tick, value)).collect();
+        let lane = saw_core::Automated::Send { from: saw_core::StripKey::Track(saw_core::TrackId(7)), to: saw_core::BusId(bus) };
+        let curve = saw_core::Curve::checked(points, lane).unwrap();
+        SendMix { curve: FrameCurve::of(&curve, |tick| tick), ..to(bus, HALF) }
+    }
+
+    #[test]
+    fn a_send_following_its_curve_is_aimed_at_the_curves_value_and_held_while_the_curve_is_at_nothing() {
+        let mut sends = HeldSends::new(SAMPLE_RATE);
+        let sequence = [following(4, &[(0, 0.0), (1_000, 0.0), (1_001, 100.0)])];
+        sends.aimed_at(&sequence);
+        sends.following_their_curves(&sequence, 0);
+        sends.settle();
+        placed(&mut sends);
+        assert_eq!(amounts_at(&sends, 0), vec![(2, 4, 0.0)], "held at nothing, not let go");
+
+        sends.following_their_curves(&sequence, 2_000);
+        (0..40).for_each(|_| sends.ran(A_RUN));
+        assert_eq!(amounts_at(&sends, 0), vec![(2, 4, 1.0)]);
+    }
+
+    #[test]
+    fn a_send_following_a_curve_and_gone_from_the_sequence_is_let_go_once_it_glides_down() {
+        let mut sends = HeldSends::new(SAMPLE_RATE);
+        sends.aimed_at(&[following(4, &[(0, 0.0)])]);
+        sends.settle();
+        sends.aimed_at(&[]);
+        sends.settle();
+        placed(&mut sends);
+        assert!(amounts_at(&sends, 0).is_empty());
+    }
+
     #[test]
     fn a_run_carries_the_glide_on_from_where_it_reached_until_it_arrives() {
         let mut sends = HeldSends::new(SAMPLE_RATE);
-        sends.aimed_at([to(4, HALF)].into_iter());
+        sends.aimed_at(&[to(4, HALF)]);
         placed(&mut sends);
         let reached = amounts_at(&sends, A_RUN - 1)[0].2;
         sends.ran(A_RUN);
@@ -217,9 +270,9 @@ mod tests {
     #[test]
     fn a_send_gone_from_the_sequence_glides_down_and_is_then_let_go() {
         let mut sends = HeldSends::new(SAMPLE_RATE);
-        sends.aimed_at([to(4, HALF)].into_iter());
+        sends.aimed_at(&[to(4, HALF)]);
         sends.settle();
-        sends.aimed_at(std::iter::empty());
+        sends.aimed_at(&[]);
         placed(&mut sends);
         assert!(sends.reach_or_leave(4));
         assert!(amounts_at(&sends, 0)[0].2 > 0.0);
@@ -231,7 +284,7 @@ mod tests {
     #[test]
     fn a_send_whose_strip_or_bus_has_no_slot_is_held_but_not_heard() {
         let mut sends = HeldSends::new(SAMPLE_RATE);
-        sends.aimed_at([to(4, HALF), SendMix { from: Sender::Track(8), ..to(5, HALF) }].into_iter());
+        sends.aimed_at(&[to(4, HALF), SendMix { from: Sender::Track(8), ..to(5, HALF) }]);
         sends.settle();
         sends.placed_by(|track| (track == 7).then_some(2), |bus| (bus == 5).then_some(0));
         assert!(amounts_at(&sends, 0).is_empty());
@@ -240,8 +293,8 @@ mod tests {
     #[test]
     fn sends_between_buses_name_their_slots_and_a_bus_reads_only_its_own() {
         let mut sends = HeldSends::new(SAMPLE_RATE);
-        let from_bus = |from: u32, to: u32| SendMix { from: Sender::Bus(from), to, amount: HALF };
-        sends.aimed_at([from_bus(1, 3), from_bus(3, 6), to(6, HALF)].into_iter());
+        let from_bus = |from: u32, to: u32| SendMix { from: Sender::Bus(from), to, amount: HALF, curve: FrameCurve::NONE };
+        sends.aimed_at(&[from_bus(1, 3), from_bus(3, 6), to(6, HALF)]);
         sends.settle();
         placed(&mut sends);
         assert_eq!(sends.between_buses().collect::<Vec<_>>(), vec![(1, 3), (3, 6)]);
@@ -252,7 +305,7 @@ mod tests {
     #[test]
     fn no_more_sends_are_held_than_there_is_room_for() {
         let mut sends = HeldSends::new(SAMPLE_RATE);
-        sends.aimed_at((0..MOST_SENDS as u32 + 3).map(|bus| to(bus, HALF)));
+        sends.aimed_at(&(0..MOST_SENDS as u32 + 3).map(|bus| to(bus, HALF)).collect::<Vec<_>>());
         sends.settle();
         sends.placed_by(|_| Some(0), |_| Some(0));
         assert_eq!(sends.sent_by_each_track(0).count(), MOST_SENDS);

@@ -1,42 +1,64 @@
 import { useState } from "react";
 
-import type { BusView, TrackView } from "./bridge";
+import type { BusView, EffectStrip, TrackView } from "./bridge";
 import { busStrip } from "./busActions";
 import { MASTER_STRIP, trackStrip } from "./effectsMenu";
 import type { MoveEffect } from "./TrackEffects";
 
-export type CarriedFrom = { strip: "track"; track: TrackView } | { strip: "bus"; bus: BusView } | { strip: "master" };
+export type MixStrip = { strip: "track"; track: TrackView } | { strip: "bus"; bus: BusView } | { strip: "master" };
 
 export interface Carried {
-  from: CarriedFrom;
+  from: MixStrip;
   place: number;
 }
 
 export interface Carrying {
   carried: Carried | null;
   onCarry(carried: Carried | null): void;
-  onDropOnTrack(onto: TrackView): void;
-  onDropOnBus(onto: BusView): void;
-  onDropOnMaster(): void;
+  onDrop(onto: MixStrip): void;
 }
 
-const takesTheDrop = (carrying: Carrying, from: CarriedFrom["strip"], setOver: (over: boolean) => void) => (event: React.DragEvent) => {
-  if (carrying.carried?.from.strip !== from) return;
+export interface EffectMove {
+  from: EffectStrip;
+  place: number;
+  onto: EffectStrip;
+  effectsOnto: number;
+}
+
+export function effectStripOf(strip: MixStrip): EffectStrip {
+  if (strip.strip === "track") return trackStrip(strip.track);
+  if (strip.strip === "bus") return busStrip(strip.bus);
+  return MASTER_STRIP;
+}
+
+function effectsOn(strip: MixStrip, effectsOnTheMaster: number): number {
+  if (strip.strip === "track") return strip.track.effects.length;
+  if (strip.strip === "bus") return strip.bus.effects.length;
+  return effectsOnTheMaster;
+}
+
+export function moveOnto(onto: MixStrip, carried: Carried | null, effectsOnTheMaster: number): EffectMove | null {
+  if (carried?.from.strip !== onto.strip) return null;
+  return { from: effectStripOf(carried.from), place: carried.place, onto: effectStripOf(onto), effectsOnto: effectsOn(onto, effectsOnTheMaster) };
+}
+
+const takesTheDrop = (carrying: Carrying, onto: MixStrip, setOver: (over: boolean) => void) => (event: React.DragEvent) => {
+  if (carrying.carried?.from.strip !== onto.strip) return;
   event.preventDefault();
   if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
   setOver(true);
 };
 
-export function useDropTarget(carrying: Carrying, from: CarriedFrom["strip"], onDrop: () => void) {
+export function useDropTarget(carrying: Carrying, onto: MixStrip) {
   const [over, setOver] = useState(false);
   return {
     over,
-    onDragOver: takesTheDrop(carrying, from, setOver),
+    onDragOver: takesTheDrop(carrying, onto, setOver),
     onDragLeave: () => setOver(false),
     onDrop: (event: React.DragEvent) => {
       event.preventDefault();
       setOver(false);
-      onDrop();
+      carrying.onDrop(onto);
     },
   };
 }
@@ -46,16 +68,9 @@ export function useCarrying(onMoveEffect: MoveEffect, effectsOnTheMaster: number
   return {
     carried,
     onCarry: setCarried,
-    onDropOnTrack(onto) {
-      if (carried?.from.strip === "track") onMoveEffect(trackStrip(carried.from.track), carried.place, trackStrip(onto), onto.effects.length);
-      setCarried(null);
-    },
-    onDropOnBus(onto) {
-      if (carried?.from.strip === "bus") onMoveEffect(busStrip(carried.from.bus), carried.place, busStrip(onto), onto.effects.length);
-      setCarried(null);
-    },
-    onDropOnMaster() {
-      if (carried?.from.strip === "master") onMoveEffect(MASTER_STRIP, carried.place, MASTER_STRIP, effectsOnTheMaster);
+    onDrop(onto) {
+      const move = moveOnto(onto, carried, effectsOnTheMaster);
+      if (move) onMoveEffect(move.from, move.place, move.onto, move.effectsOnto);
       setCarried(null);
     },
   };

@@ -6,7 +6,7 @@ import { EffectSlots } from "./EffectSlots";
 import { busChainOf } from "./effectsMenu";
 import { Knob } from "./Knob";
 import { LevelMeter } from "./LevelMeter";
-import { useDropTarget, type Carrying } from "./mixCarrying";
+import { useDropTarget, type Carrying, type MixStrip } from "./mixCarrying";
 import { NameBox, renamedUnlessKept } from "./NameBox";
 import { HARD_SIDE, PAN_CENTRE, panInWords } from "./pan";
 import { MOST_SENT, NOTHING_SENT } from "./reverbSend";
@@ -153,7 +153,8 @@ function FedBy({ bus, tracks }: Pick<BusStripProps, "bus" | "tracks">) {
 
 export function BusStrip({ bus, tracks, buses, heard, restVolume, playheadTick, plugins, effectActions, sendActions, actions, carrying }: BusStripProps) {
   const [renaming, setRenaming] = useState(false);
-  const { over, ...dropTarget } = useDropTarget(carrying, "bus", () => carrying.onDropOnBus(bus));
+  const here: MixStrip = { strip: "bus", bus };
+  const { over, ...dropTarget } = useDropTarget(carrying, here);
   const menu = useMenuOpener(renaming, ".mix-strip-name");
   return (
     <div
@@ -171,7 +172,7 @@ export function BusStrip({ bus, tracks, buses, heard, restVolume, playheadTick, 
             plugins={plugins}
             actions={chainActionsOf(busStrip(bus), effectActions)}
             dragTitle={ontoAnotherBusTitle}
-            onCarry={(place) => carrying.onCarry({ from: { strip: "bus", bus }, place })}
+            onCarry={(place) => carrying.onCarry({ from: here, place })}
           />
         }
         sends={

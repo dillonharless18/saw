@@ -67,8 +67,8 @@ import { viewToPlan } from "./viewLookup";
 import { answerTo, NOTHING_ON_SCREEN } from "./editorAsked";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
-import { leavingStep, NOT_LEAVING, tellsTheShellWhenShown, type Asking, type Leaving, type LeavingEvent, type LeavingFor, type LeavingTheProjectFor } from "./leaving";
-import { onceDrawn } from "./onceDrawn";
+import type { LeavingTheProjectFor } from "./leaving";
+import { useLeaving } from "./useLeaving";
 import { appSettingsCallsFor, settingsCallsFor } from "./settingsCalls";
 import { useTheme } from "./useTheme";
 import { DiscardProposalDialog } from "./DiscardProposalDialog";
@@ -594,47 +594,15 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     setCreating(true);
   }, []);
 
-  const [leaving, setLeaving] = useState<Leaving>(NOT_LEAVING);
-  const leavingNow = useRef(leaving);
+  const { leaving, stepLeaving, cancelLeaving, saveThenLeave, leaveWithoutSaving } = useLeaving({
+    bridge,
+    projectWorkUnderWay,
+    showNewDialog,
+    openAnother,
+    setWhole,
+    showSaved,
+  });
   const askingToLeave = leaving.asking;
-  const stepLeaving = useCallback(
-    function step(event: LeavingEvent) {
-      const { next, action } = leavingStep(leavingNow.current, event);
-      leavingNow.current = next;
-      setLeaving(next);
-      const goAheadWith: Record<LeavingFor, () => void> = {
-        new: showNewDialog,
-        open: openAnother,
-        quit: () => void bridge.quit(),
-      };
-      const saveToLeave = async (startedFor: Asking | null) => {
-        projectWorkUnderWay.current = true;
-        let saved: NamedProject | null;
-        try {
-          saved = await bridge.saveProject(false);
-        } catch (error) {
-          projectWorkUnderWay.current = false;
-          return step({ kind: "musicSaveEnded", outcome: { failed: messageOf(error) } });
-        }
-        projectWorkUnderWay.current = false;
-        step({ kind: "musicSaveEnded", outcome: { saved: saved !== null } });
-        if (saved === null) return;
-        const conversation = await showSaved(saved);
-        step({ kind: "conversationSaved", startedFor, musicStillUnsaved: saved.project.unsaved, conversation });
-      };
-      switch (action.kind) {
-        case "goAhead":
-          return goAheadWith[action.for]();
-        case "callOffQuit":
-          return void bridge.callOffQuit();
-        case "saveMusic":
-          return void saveToLeave(next.asking);
-        case "reloadProject":
-          return void bridge.getProject().then(setWhole);
-      }
-    },
-    [bridge, openAnother, setWhole, showNewDialog, showSaved],
-  );
   const leave = useCallback(
     (leavingFor: LeavingTheProjectFor) => {
       const ask = (unsaved: boolean) => stepLeaving({ kind: "asked", for: leavingFor, unsaved });
@@ -746,19 +714,6 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     [bridge],
   );
 
-  useEffect(() => bridge.onQuitRequested(() => stepLeaving({ kind: "quitRequested" })), [bridge, stepLeaving]);
-
-  useEffect(() => {
-    if (!askingToLeave || !tellsTheShellWhenShown(askingToLeave.for)) return;
-    return onceDrawn(() => void bridge.quitPromptShown());
-  }, [bridge, askingToLeave]);
-
-  const cancelLeaving = useCallback(() => stepLeaving({ kind: "cancelled" }), [stepLeaving]);
-  const saveThenLeave = useCallback(
-    () => stepLeaving({ kind: "saveAsked", anotherUnderWay: projectWorkUnderWay.current }),
-    [stepLeaving],
-  );
-  const leaveWithoutSaving = useCallback(() => stepLeaving({ kind: "dontSave" }), [stepLeaving]);
 
   const seek = useCallback(
     (tick: number) => {

@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{BAR, C4, E4, G4, QUARTER, OneClip, one_clip_project, placed, project_with, refs, refs_of, summary};
-use saw_core::{Clip, ClipId, Command, CommandError, History, Lyric, Note, NoteRef, NotesWrite, Project, ProjectSettings, Session, TimeSignature, TrackId, WriteError};
+use saw_core::{Clip, ClipId, Command, CommandError, History, Lyric, MAX_BARS, Note, NoteRef, NotesWrite, Project, ProjectSettings, Session, TimeSignature, TrackId, WriteError};
 
 fn set_length(bars: u32) -> Command {
     Command::SetLength { bars }
@@ -359,4 +359,88 @@ fn a_new_end_that_would_leave_less_than_a_beat_of_the_loop_makes_the_loop_the_wh
     p.apply(set_length(2)).unwrap();
 
     assert_eq!(p.loop_range(), (0, 2 * BAR));
+}
+
+fn restore_extent(bars: u32, loop_range: (u64, u64), clip_lengths: Vec<(ClipId, u64)>) -> Command {
+    Command::RestoreExtent { bars, loop_range, clip_lengths }
+}
+
+fn refused_leaving_it_as_it_was(p: &Project, command: Command) -> CommandError {
+    let mut tried = p.clone();
+    let refusal = tried.apply(command).expect_err("a restore that does not hold is refused");
+    assert_eq!(&tried, p, "a refused restore changes nothing");
+    refusal
+}
+
+#[test]
+fn a_restored_extent_of_no_bars_or_past_the_most_bars_is_refused_as_a_length_would_be() {
+    let (p, _, _) = a_clip_over_the_whole_of_an_8_bar_project();
+
+    for bars in [0, MAX_BARS + 1] {
+        assert_eq!(refused_leaving_it_as_it_was(&p, restore_extent(bars, (0, BAR), Vec::new())), CommandError::BadLength { bars });
+    }
+}
+
+#[test]
+fn a_restored_cycle_outside_the_restored_length_is_refused_as_a_cycle_would_be() {
+    let (p, _, _) = a_clip_over_the_whole_of_an_8_bar_project();
+
+    for (start_tick, end_tick) in [(0, 5 * BAR), (2 * BAR, 2 * BAR), (3 * BAR, BAR)] {
+        assert_eq!(
+            refused_leaving_it_as_it_was(&p, restore_extent(4, (start_tick, end_tick), Vec::new())),
+            CommandError::BadLoop { start_tick, end_tick, length_ticks: 4 * BAR }
+        );
+    }
+}
+
+#[test]
+fn a_restored_cycle_shorter_than_a_beat_is_refused_as_a_cycle_would_be() {
+    let (p, _, _) = a_clip_over_the_whole_of_an_8_bar_project();
+
+    assert_eq!(
+        refused_leaving_it_as_it_was(&p, restore_extent(8, (0, QUARTER - 1), Vec::new())),
+        CommandError::CycleShorterThanABeat { start_tick: 0, end_tick: QUARTER - 1, ticks_per_beat: QUARTER }
+    );
+}
+
+#[test]
+fn a_restored_length_for_a_clip_that_is_not_there_is_refused() {
+    let (p, _, _) = a_clip_over_the_whole_of_an_8_bar_project();
+    let gone = ClipId(9_999);
+
+    assert_eq!(refused_leaving_it_as_it_was(&p, restore_extent(8, (0, 8 * BAR), vec![(gone, BAR)])), CommandError::UnknownClip(gone));
+}
+
+#[test]
+fn a_restored_clip_length_of_nothing_or_past_what_a_project_can_hold_is_refused() {
+    let (p, _, clip) = a_clip_over_the_whole_of_an_8_bar_project();
+    let name = p.clip(clip).unwrap().name().to_string();
+
+    assert_eq!(refused_leaving_it_as_it_was(&p, restore_extent(8, (0, 8 * BAR), vec![(clip, 0)])), CommandError::NoClipSpan);
+    assert_eq!(
+        refused_leaving_it_as_it_was(&p, restore_extent(8, (0, 8 * BAR), vec![(clip, u64::MAX)])),
+        CommandError::BeyondReach { clip: name }
+    );
+}
+
+#[test]
+fn a_restored_clip_length_that_runs_into_the_next_clip_on_its_track_is_refused() {
+    let (mut p, track, clip) = a_clip_over_the_whole_of_an_8_bar_project();
+    p.apply(set_length(12)).unwrap();
+    p.apply(Command::CreateClip { track, start_tick: 8 * BAR, end_tick: 12 * BAR, name: String::new() }).unwrap();
+    let track_name = p.tracks()[0].name.clone();
+
+    assert_eq!(
+        refused_leaving_it_as_it_was(&p, restore_extent(12, (0, 12 * BAR), vec![(clip, 8 * BAR + 1)])),
+        CommandError::ClipsWouldOverlap { track: track_name }
+    );
+}
+
+#[test]
+fn a_restored_clip_length_shorter_than_its_notes_is_kept() {
+    let (mut p, _, clip) = a_clip_over_the_whole_of_an_8_bar_project();
+
+    p.apply(restore_extent(8, (0, 8 * BAR), vec![(clip, QUARTER / 2)])).unwrap();
+
+    assert_eq!(clips_of(&p), [(clip, 0, QUARTER / 2)]);
 }

@@ -56,6 +56,11 @@ fn bad_length_states_the_range_and_what_was_given() {
 }
 
 #[test]
+fn clips_that_would_overlap_name_their_track() {
+    assert_eq!(CommandError::ClipsWouldOverlap { track: "Keys".to_string() }.to_string(), "clips on \"Keys\" would then overlap");
+}
+
+#[test]
 fn bad_tempo_states_the_range() {
     assert_eq!(CommandError::BadTempo.to_string(), "the tempo must be 20 to 300 bpm");
 }

@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use crate::{
     AudioOnto, Bus, BusId, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, Lyric, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Output, PluginRef, Project, Sound, TimeSignature, Track, TrackColour, TrackId, TrackKind,
-    SplitParts, SoundSettings, StripKey, clip_name, clip_spans, in_order, track_name,
+    SplitParts, SoundSettings, StripKey, any_overlap, clip_name, clip_spans, in_order, track_name,
 };
 use crate::buses::bad_bus_name_words;
 use crate::sends::{LOUDEST_SEND, Send, SendRefusal, TakenSend};
@@ -473,6 +473,7 @@ pub enum CommandError {
     NoTrackPlace { place: usize, tracks: usize },
     TrackExists(TrackId),
     ClipsDoNotFit,
+    ClipsWouldOverlap { track: String },
     LastTrack,
     TooManyTracks { max: usize },
     NoIdsLeft,
@@ -558,6 +559,7 @@ impl fmt::Display for CommandError {
             CommandError::BadLength { bars } => write!(f, "a project must be 1 to {MAX_BARS} bars long (got {bars})"),
             CommandError::NoStep => f.write_str("notes cannot be quantised to a step of no length"),
             CommandError::ClipsDoNotFit => f.write_str(CLIPS_DO_NOT_FIT),
+            CommandError::ClipsWouldOverlap { track } => write!(f, "clips on {} would then overlap", quoted_name(track)),
             CommandError::BadTrackName { name } => f.write_str(&bad_track_name_words(name)),
             CommandError::NoClipName => f.write_str("a clip needs a name"),
             CommandError::UnknownTrack(track) => write!(f, "there is no track {}", track.0),
@@ -1308,7 +1310,34 @@ impl Project {
     }
 
     fn restore_extent(&mut self, bars: u32, loop_range: (u64, u64), clip_lengths: Vec<(ClipId, u64)>) -> Result<Applied, CommandError> {
+        if !(1..=MAX_BARS).contains(&bars) {
+            return Err(CommandError::BadLength { bars });
+        }
+        self.check_cycle_inside(loop_range, u64::from(bars) * self.time_signature.ticks_per_bar())?;
+        self.check_clip_lengths(&clip_lengths)?;
         Ok((Vec::new(), self.set_extent(bars, loop_range, clip_lengths)))
+    }
+
+    fn check_clip_lengths(&self, clip_lengths: &[(ClipId, u64)]) -> Result<(), CommandError> {
+        for (clip, length_ticks) in clip_lengths {
+            self.clip(*clip).ok_or(CommandError::UnknownClip(*clip))?;
+            if *length_ticks == 0 {
+                return Err(CommandError::NoClipSpan);
+            }
+            if *length_ticks > MAX_TICKS {
+                return Err(CommandError::BeyondReach { clip: self.clip_name(*clip) });
+            }
+        }
+        match self.track_overlapping_with(clip_lengths) {
+            Some(track) => Err(CommandError::ClipsWouldOverlap { track: track.name.clone() }),
+            None => Ok(()),
+        }
+    }
+
+    fn track_overlapping_with(&self, restored: &[(ClipId, u64)]) -> Option<&Track> {
+        let mut lengths = clip_lengths(&self.clips);
+        lengths.extend(restored.iter().copied());
+        self.tracks.iter().find(|track| any_overlap(&in_order(clip_spans(&track.placements, |clip| lengths.get(&clip).copied()))))
     }
 
     fn set_tempo(&mut self, bpm: f64) -> Result<Applied, CommandError> {
@@ -2179,27 +2208,23 @@ impl Project {
         previous_tracks
     }
 
+    fn check_cycle_inside(&self, (start_tick, end_tick): (u64, u64), length_ticks: u64) -> Result<(), CommandError> {
+        if start_tick >= end_tick || end_tick > length_ticks {
+            return Err(CommandError::BadLoop { start_tick, end_tick, length_ticks });
+        }
+        if !self.time_signature.holds_a_beat((start_tick, end_tick)) {
+            return Err(CommandError::CycleShorterThanABeat { start_tick, end_tick, ticks_per_beat: self.time_signature.ticks_per_beat() });
+        }
+        Ok(())
+    }
+
     fn set_key(&mut self, key: Option<Key>) -> Result<Applied, CommandError> {
         let was = std::mem::replace(&mut self.key, key);
         Ok((Vec::new(), Command::SetKey { key: was }))
     }
 
     fn change_cycle(&mut self, start_tick: u64, end_tick: u64) -> Result<Applied, CommandError> {
-        let length_ticks = self.length_ticks();
-        if start_tick >= end_tick || end_tick > length_ticks {
-            return Err(CommandError::BadLoop {
-                start_tick,
-                end_tick,
-                length_ticks,
-            });
-        }
-        if !self.time_signature.holds_a_beat((start_tick, end_tick)) {
-            return Err(CommandError::CycleShorterThanABeat {
-                start_tick,
-                end_tick,
-                ticks_per_beat: self.time_signature.ticks_per_beat(),
-            });
-        }
+        self.check_cycle_inside((start_tick, end_tick), self.length_ticks())?;
         let (was_start, was_end) = std::mem::replace(&mut self.loop_range, (start_tick, end_tick));
         let inverse = Command::SetLoop {
             start_tick: was_start,

@@ -1413,8 +1413,8 @@ impl AudioProcessor {
 
     fn gathered(&mut self, at: usize, frames_left: usize, slots: &[Option<usize>; CHAINS_HELD]) -> RunFrame {
         self.positions_rendered.rendered(self.frames_rendered, self.position);
+        let master_level = self.master_level_at_the_transport();
         self.frames_rendered += 1;
-        let master_level = self.sequence.master_level_at(self.position);
         self.strips.clear();
         self.advance_fade();
         let click = self.next_click();
@@ -1999,6 +1999,10 @@ impl AudioProcessor {
     fn latency_after(&self, track: u32) -> u64 {
         let bus = slot_among(&self.sequence.tracks, track).and_then(|slot| self.sequence.bus_of(slot));
         bus.and_then(|bus| self.chain_on(Strip::Bus(bus))).map_or(0, |chain| chain.latency())
+    }
+
+    fn master_level_at_the_transport(&self) -> f32 {
+        self.sequence.master_level_at(self.position)
     }
 
     fn heard_past_the_master(&self, timestamp: OutputTimestamp) -> OutputTimestamp {

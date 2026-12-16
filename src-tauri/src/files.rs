@@ -404,25 +404,27 @@ pub(crate) fn reopen_last_project(app: &AppHandle, state: &AppState) {
             .map_err(|e| why_not_reopened(e, folder, || folder.exists()))
             .and_then(|project| replace_with_opened(state, project, folder))
             .inspect(|_| layouts::keep_the_window_layout(app, state))
-            .map(|opened| opened.notice)
     };
-    if let Some(told) = reopened_as_noted(&marker, reopen)
+    let told = match reopened_as_noted(&marker, reopen) {
+        Some(Ok(opened)) => opened.notice,
+        Some(Err(refused)) => Some(refused),
+        None => None,
+    };
+    if let Some(told) = told
         && let Ok(mut notice) = state.launch_notice.lock()
     {
         *notice = Some(told);
     }
 }
 
-fn reopened_as_noted(marker: &Path, reopen: impl FnOnce(&Path) -> Result<Option<String>, String>) -> Option<String> {
+fn reopened_as_noted<T>(marker: &Path, reopen: impl FnOnce(&Path) -> Result<T, String>) -> Option<Result<T, String>> {
     let folder = disk::last_project(marker)?;
     disk::forget_last(marker);
-    match reopen(&folder) {
-        Ok(notice) => {
-            disk::remember_last(marker, &folder);
-            notice
-        }
-        Err(why) => Some(not_reopened_notice(&storage::project_name(&folder), &why)),
-    }
+    Some(
+        reopen(&folder)
+            .inspect(|_| disk::remember_last(marker, &folder))
+            .map_err(|why| not_reopened_notice(&storage::project_name(&folder), &why)),
+    )
 }
 
 #[tauri::command]
@@ -672,32 +674,33 @@ mod tests {
     fn a_last_project_reopened_stays_the_last_project() {
         let (marker, song) = marker_noting_a_song("reopened-kept");
 
-        let notice = reopened_as_noted(&marker, |folder| {
+        let reopened = reopened_as_noted(&marker, |folder| {
             assert_eq!(folder, song);
-            Ok(None)
+            Ok("opened")
         });
 
-        assert_eq!((notice, disk::last_project(&marker)), (None, Some(song)));
+        assert_eq!((reopened, disk::last_project(&marker)), (Some(Ok("opened")), Some(song)));
     }
 
     #[test]
-    fn a_last_project_reopened_with_audio_missing_is_kept_and_its_notice_told() {
-        let (marker, song) = marker_noting_a_song("reopened-missing");
+    fn nothing_is_reopened_when_no_last_project_is_noted() {
+        let song = song_in_scratch("reopened-none");
+        let marker = song.with_file_name(LAST_PROJECT_MARKER);
 
-        let notice = reopened_as_noted(&marker, |_| Ok(Some("The audio clip “Vox” is silent.".to_string())));
+        let reopened = reopened_as_noted(&marker, |_| -> Result<(), String> { panic!("nothing to reopen") });
 
-        assert_eq!((notice, disk::last_project(&marker)), (Some("The audio clip “Vox” is silent.".to_string()), Some(song)));
+        assert_eq!(reopened, None);
     }
 
     #[test]
     fn a_last_project_not_reopened_is_forgotten_and_told() {
         let (marker, _) = marker_noting_a_song("reopened-refused");
 
-        let notice = reopened_as_noted(&marker, |_| Err("it is not a SAW project".to_string()));
+        let reopened = reopened_as_noted(&marker, |_| -> Result<(), String> { Err("it is not a SAW project".to_string()) });
 
         assert_eq!(
-            (notice, disk::last_project(&marker)),
-            (Some("Could not reopen “Song”: it is not a SAW project. A new project was started instead.".to_string()), None)
+            (reopened, disk::last_project(&marker)),
+            (Some(Err("Could not reopen “Song”: it is not a SAW project. A new project was started instead.".to_string())), None)
         );
     }
 
@@ -705,7 +708,7 @@ mod tests {
     fn a_last_project_whose_reopening_never_finishes_is_not_reopened_at_the_next_launch() {
         let (marker, _) = marker_noting_a_song("reopened-stopped");
 
-        let stopped = std::panic::catch_unwind(|| reopened_as_noted(&marker, |_| panic!("stopped while reopening")));
+        let stopped = std::panic::catch_unwind(|| reopened_as_noted(&marker, |_| -> Result<(), String> { panic!("stopped while reopening") }));
 
         assert!(stopped.is_err());
         assert_eq!(disk::last_project(&marker), None);

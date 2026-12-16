@@ -146,6 +146,7 @@ import {
   type LoopClip,
   type ResizeClip,
   type NamedProject,
+  type OpenedProject,
   type NoteRef,
   sameNote,
   type NoteView,
@@ -595,18 +596,19 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     [bridge, claimingFileWork],
   );
 
-  const openAnother = useCallback(
-    () =>
+  const showOpened = useCallback(
+    (open: () => Promise<OpenedProject | null>) =>
       withFile(async () => {
         openingNotice.began();
-        const opened = await bridge.openProject().finally(openingNotice.ended);
+        const opened = await open().finally(openingNotice.ended);
         if (opened === null) return;
         startOn(opened.project);
         setSavedAs(opened.name);
         setNotice(opened.notice);
       }),
-    [bridge, startOn, withFile, openingNotice.began, openingNotice.ended],
+    [startOn, withFile, openingNotice.began, openingNotice.ended],
   );
+  const openAnother = useCallback(() => showOpened(() => bridge.openProject()), [bridge, showOpened]);
 
   const { answer: saveFirstAnswer, ask: askToSaveFirst } = useQuestion();
   const pickAudio = useCallback(async (): Promise<AudioPicked | null> => {

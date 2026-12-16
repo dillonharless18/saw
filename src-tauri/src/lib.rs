@@ -1251,6 +1251,14 @@ mod tests {
     }
 
     #[test]
+    fn the_page_cannot_move_an_effect_between_the_master_and_a_track() {
+        let onto_a_track = r#"{"type":"moveEffect","of":{"strip":"master"},"place":0,"onto":{"strip":"track","track":1},"toPlace":0}"#;
+        let onto_the_master = r#"{"type":"moveEffect","of":{"strip":"track","track":1},"place":0,"onto":{"strip":"master"},"toPlace":0}"#;
+        assert!(edit(onto_a_track).is_err());
+        assert!(edit(onto_the_master).is_err());
+    }
+
+    #[test]
     fn the_master_is_given_moved_switched_or_loses_the_effect_the_page_names() {
         assert_eq!(
             edit(r#"{"type":"addEffect","of":{"strip":"master"},"pluginId":"au:aufx:lpas:appl"}"#),

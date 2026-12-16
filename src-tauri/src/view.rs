@@ -1056,7 +1056,12 @@ impl TryFrom<CommandDto> for Command {
             },
             CommandDto::AddEffect { of, plugin_id } => Command::AddEffect { strip: of.into(), effect: saw_core::PluginRef { id: plugin_id, state: Vec::new() } },
             CommandDto::RemoveEffect { of, place } => Command::RemoveEffect { strip: of.into(), place },
-            CommandDto::MoveEffect { of, place, onto, to_place } => Command::MoveEffect { strip: of.into(), place, to_strip: onto.into(), to_place },
+            CommandDto::MoveEffect { of, place, onto, to_place } => {
+                if (of == StripDto::Master) != (onto == StripDto::Master) {
+                    return Err("an effect moves only along the master or between tracks".to_string());
+                }
+                Command::MoveEffect { strip: of.into(), place, to_strip: onto.into(), to_place }
+            }
             CommandDto::SwitchEffect { of, place, on } => Command::SwitchEffect { strip: of.into(), place, on },
             CommandDto::SetGlideTime { track_id, ms } => Command::SetGlideTime { track: TrackId(track_id), ms },
             CommandDto::SetTrackPan { track_id, pan } => Command::SetTrackPan { track: TrackId(track_id), pan },

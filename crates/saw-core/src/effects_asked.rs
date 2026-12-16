@@ -8,17 +8,6 @@ pub(crate) enum MoveRefused {
     BetweenTheMasterAndATrack,
 }
 
-pub(crate) fn moving(strip: StripKey, place: usize, onto: StripKey, effects_onto: usize) -> Result<(Command, usize), MoveRefused> {
-    let to_place = effects_onto - usize::from(onto == strip);
-    if onto == strip && to_place == place {
-        return Err(MoveRefused::AlreadyLast);
-    }
-    if (strip == StripKey::Master) != (onto == StripKey::Master) {
-        return Err(MoveRefused::BetweenTheMasterAndATrack);
-    }
-    Ok((Command::MoveEffect { strip, place, to_strip: onto, to_place }, to_place))
-}
-
 pub(crate) struct EffectsAsked<'p> {
     pub key: StripKey,
     pub strip: &'p Strip,
@@ -44,6 +33,18 @@ impl<'p> EffectsAsked<'p> {
 
     pub(crate) fn removing(&self, place: usize) -> Command {
         Command::RemoveEffect { strip: self.key, place }
+    }
+
+    pub(crate) fn moving(&self, place: usize, onto: &EffectsAsked<'_>) -> Result<(Command, usize), MoveRefused> {
+        let (strip, onto_strip) = (self.key, onto.key);
+        let to_place = onto.next_place() - usize::from(onto_strip == strip);
+        if onto_strip == strip && to_place == place {
+            return Err(MoveRefused::AlreadyLast);
+        }
+        if (strip == StripKey::Master) != (onto_strip == StripKey::Master) {
+            return Err(MoveRefused::BetweenTheMasterAndATrack);
+        }
+        Ok((Command::MoveEffect { strip, place, to_strip: onto_strip, to_place }, to_place))
     }
 
     pub(crate) fn switching(&self, place: usize, on: bool) -> Command {

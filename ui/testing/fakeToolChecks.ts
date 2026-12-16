@@ -899,9 +899,11 @@ const isPlace = (value: unknown): value is number => isWhole(value) && value >= 
 
 const isWordsOrNone = orNull(isText);
 
+const isTrackOrMaster = orNull(isText);
+
 function pluginControls(fields: Fields, said: string): Checked<ToolRequests["plugin_controls"]> {
   const { track, place, words } = fields;
-  if (!isWordsOrNone(track) || !isPlace(place) || !isWordsOrNone(words)) {
+  if (!isTrackOrMaster(track) || !isPlace(place) || !isWordsOrNone(words)) {
     return refusedQuoting(
       said,
       `INVALID_INPUT: plugin_controls needs track (a track's name, or "" for the master), place (0 for the track's instrument plugin, ` +

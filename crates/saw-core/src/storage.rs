@@ -754,7 +754,7 @@ fn strip_send(what: &str, send: u8) -> Result<ReverbSend, StorageError> {
 }
 
 fn master_strip(effects: &[EffectFile]) -> Result<Strip, StorageError> {
-    Ok(Strip { effects: strip_effects("the master", effects)?, effects_on: effects.iter().map(|effect| effect.on).collect(), ..Strip::AT_REST })
+    Ok(Strip { effects: strip_effects(crate::strip::MASTER_WORDS, effects)?, effects_on: effects.iter().map(|effect| effect.on).collect(), ..Strip::AT_REST })
 }
 
 fn strip_effects(what: &str, effects: &[EffectFile]) -> Result<Vec<PluginRef>, StorageError> {

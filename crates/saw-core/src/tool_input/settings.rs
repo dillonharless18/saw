@@ -329,7 +329,7 @@ fn effect_change_asked(fields: Fields, operation: &str) -> Option<TrackChangeAsk
     })
 }
 
-fn track_or_master(fields: Fields, field: &str) -> Option<String> {
+pub(super) fn track_or_master(fields: Fields, field: &str) -> Option<String> {
     fields.optional(field, text).map(|given| given.map(trimmed).unwrap_or_default())
 }
 

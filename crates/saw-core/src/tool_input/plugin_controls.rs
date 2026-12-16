@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::fields::{Fields, refused_quoting, text, whole_in};
+use super::settings::track_or_master;
 
 const MOST_EFFECTS_ASKED: i64 = u16::MAX as i64;
 
@@ -16,7 +17,7 @@ n for its effect n) and words (words to narrow the list, or \"\" for every contr
 
 fn plugin_controls_asked(fields: Fields) -> Option<PluginControlsAsked> {
     Some(PluginControlsAsked {
-        track: fields.optional("track", text)?.unwrap_or_default().trim().to_string(),
+        track: track_or_master(fields, "track")?,
         place: u32::try_from(fields.needed("place", |value| whole_in(value, 0, MOST_EFFECTS_ASKED))?).ok()?,
         words: fields.optional("words", text)?.unwrap_or_default().trim().to_string(),
     })

@@ -45,8 +45,7 @@ import { TempoField } from "./TempoField";
 import { MixView } from "./MixView";
 import { TrackList } from "./TrackList";
 import { pluginPicked, soundPicked, type SoundChoice } from "./soundMenu";
-import { effectAdded, effectMoved, effectRemoved, effectSwitched, masterChainOf, masterEffectAdded, masterEffectMovedLast, masterEffectRemoved, masterEffectSwitched } from "./effectsMenu";
-import type { EffectActions, MasterEffects } from "./TrackEffects";
+import { useEffectActions } from "./useEffectActions";
 import { masterSlider } from "./masterSlider";
 import { followed } from "./automation";
 import { reverbSliders } from "./reverbSliders";
@@ -195,7 +194,6 @@ const TRACK_NOT_DELETED = "Could not delete the track";
 const TRACK_NOT_DUPLICATED = "Could not duplicate the track";
 const TRACK_NOT_MOVED = "Could not move the track";
 const SOUND_NOT_CHANGED = "Could not change the sound";
-const EFFECTS_NOT_CHANGED = "Could not change the effects";
 const NO_PLUGINS_YET: PluginsView = { scanning: true, found: [], effects: [], missing: [], missingEffects: [], missingMasterEffects: [], slowToStart: [], starting: [] };
 const GLIDE_NOT_CHANGED = "Could not change the glide time";
 const TRACK_NOT_CHANGED = "Could not change the track";
@@ -956,42 +954,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     [stepOrSay, rescanPlugins],
   );
 
-  const effectActions = useMemo<EffectActions>(
-    () => ({
-      onEffect: (track, choice) => {
-        if (choice.kind === "rescan") return rescanPlugins();
-        if (choice.kind === "effect") stepOrSay(effectAdded(track, choice.id), EFFECTS_NOT_CHANGED);
-      },
-      onOpenEffect: (trackId, place) => {
-        bridge.openEffectWindow(trackId, place).catch((error) => setNotice(messageOf(error)));
-      },
-      onRemoveEffect: (track, place) => stepOrSay(effectRemoved(track, place), EFFECTS_NOT_CHANGED),
-      onMoveEffect: (from, place, onto) => stepOrSay(effectMoved(from, place, onto), EFFECTS_NOT_CHANGED),
-      onSwitchEffect: (track, place, on) => stepOrSay(effectSwitched(track, place, on), EFFECTS_NOT_CHANGED),
-    }),
-    [bridge, stepOrSay, rescanPlugins],
-  );
-
-  const masterEffectsShown = whole?.masterEffects;
-  const masterEffectsOn = whole?.masterEffectsOn;
-  const masterEffects = useMemo<MasterEffects>(() => {
-    const chain = masterChainOf({ masterEffects: masterEffectsShown ?? [], masterEffectsOn: masterEffectsOn ?? [] }, plugins);
-    return {
-      chain,
-      actions: {
-        onEffect: (choice) => {
-          if (choice.kind === "rescan") return rescanPlugins();
-          if (choice.kind === "effect") stepOrSay(masterEffectAdded(choice.id), EFFECTS_NOT_CHANGED);
-        },
-        onOpen: (place) => {
-          bridge.openMasterEffectWindow(place).catch((error) => setNotice(messageOf(error)));
-        },
-        onRemove: (place) => stepOrSay(masterEffectRemoved(place), EFFECTS_NOT_CHANGED),
-        onSwitch: (place, on) => stepOrSay(masterEffectSwitched(place, on), EFFECTS_NOT_CHANGED),
-      },
-      onMoveLast: (place) => stepOrSay(masterEffectMovedLast(place, chain), EFFECTS_NOT_CHANGED),
-    };
-  }, [masterEffectsShown, masterEffectsOn, plugins, bridge, stepOrSay, rescanPlugins]);
+  const { effectActions, masterEffects } = useEffectActions({ bridge, whole, plugins, stepOrSay, rescanPlugins, setNotice });
 
   const setGlideTime = useCallback(
     (trackId: number, ms: number) => {

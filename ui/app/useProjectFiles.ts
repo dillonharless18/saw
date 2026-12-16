@@ -6,7 +6,7 @@ import type { ChatHandle } from "../chat/ChatPanel";
 import { messageOf } from "../errors";
 import type { LeavingTheProjectFor } from "../leaving";
 import { useLeaving } from "../useLeaving";
-import { useOpeningNotice } from "../useOpeningNotice";
+import { useOpeningNotice } from "../useOpeningScreen";
 import { useQuestion } from "../useQuestion";
 import type { SetNotice } from "./setNotice";
 import type { FileWork } from "./useFileWork";

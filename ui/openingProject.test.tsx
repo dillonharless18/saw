@@ -10,7 +10,7 @@ import { click, onLow, project } from "./testing/rollFixture";
 import { createScriptedProvider, says } from "./testing/scriptedProvider";
 import { answerUnsavedPrompt, unsavedPrompt } from "./testing/unsavedPrompt";
 import { shownName, untilShownAsEdited } from "./testing/projectTitle";
-import { STILL_OPENING_AFTER_MS } from "./useOpeningNotice";
+import { STILL_OPENING_AFTER_MS } from "./useOpeningScreen";
 
 afterEach(() => {
   vi.useRealTimers();

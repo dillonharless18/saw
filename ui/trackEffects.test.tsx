@@ -20,7 +20,7 @@ const TAPE: FoundEffect = { id: "au:aufx:Tape:ACME", name: "Tape", maker: "ACME"
 const NOT_INSTALLED = "au:aufx:vrb1:none";
 const NEW = "{Meta>}n{/Meta}";
 const UNDO = "{Meta>}z{/Meta}";
-const found: PluginsView = { scanning: false, found: [], effects: [LOWPASS, DELAY], missing: [], missingEffects: [], slowToStart: [], starting: [] };
+const found: PluginsView = { scanning: false, found: [], effects: [LOWPASS, DELAY], missing: [], missingEffects: [], slowEffects: [], startingEffects: [], slowToStart: [], starting: [] };
 const track = project.tracks[0];
 
 const withTrack = (changed: Partial<TrackView>): ProjectView => ({
@@ -179,10 +179,42 @@ describe("the effects on a track", () => {
 
     const missing = await screen.findByRole("status", { name: `${track.name}: effect 1, ${NOT_INSTALLED}, missing` });
     expect(missing.textContent).toBe("Missing");
-    expect(missing.title).toMatch(/not installed, could not load or took too long to start/);
+    expect(missing.title).toMatch(/not installed or could not load/);
     expect(screen.queryByRole("button", { name: `${track.name}: open effect 1, ${NOT_INSTALLED}` })).toBeNull();
     expect(button(`remove effect 1, ${NOT_INSTALLED}`)).toBeTruthy();
     expect(button("open effect 2, AUDelay (Apple)")).toBeTruthy();
+  });
+
+  it("offer Restart beside one that is missing, which restarts its track's plugins", async () => {
+    const { bridge, user } = await renderApp(through(NOT_INSTALLED, DELAY.id));
+    act(() => bridge.changePlugins({ ...found, missingEffects: [{ of: { strip: "track", track: track.id }, effect: 0 }] }));
+
+    await user.click(await screen.findByRole("button", { name: `${track.name}: restart effect 1, ${NOT_INSTALLED}` }));
+
+    expect(bridge.restartPluginCalls).toEqual([{ strip: "track", track: track.id }]);
+  });
+
+  it("say SAW is waiting for one still starting, that a window of its own may need an answer, and offer neither Open nor Restart", async () => {
+    const { bridge } = await renderApp(through(LOWPASS.id, DELAY.id));
+    act(() => bridge.changePlugins({ ...found, startingEffects: [{ of: { strip: "track", track: track.id }, effect: 0 }] }));
+
+    const starting = await screen.findByRole("status", { name: `${track.name}: effect 1, AULowpass (Apple), starting` });
+    expect(starting.textContent).toBe("Starting…");
+    expect(starting.title).toMatch(/SAW is waiting for AULowpass \(Apple\) to start.*window of its own.*waiting for your answer/);
+    expect(screen.queryByRole("button", { name: `${track.name}: open effect 1, AULowpass (Apple)` })).toBeNull();
+    expect(screen.queryByRole("button", { name: `${track.name}: restart effect 1, AULowpass (Apple)` })).toBeNull();
+  });
+
+  it("say one took too long to start, not that it is not installed, and offer Restart", async () => {
+    const { bridge } = await renderApp(through(LOWPASS.id, DELAY.id));
+    const late = [{ of: { strip: "track", track: track.id }, effect: 0 }] as const;
+    act(() => bridge.changePlugins({ ...found, missingEffects: [...late], slowEffects: [...late] }));
+
+    const shown = await screen.findByRole("status", { name: `${track.name}: effect 1, AULowpass (Apple), did not start` });
+    expect(shown.textContent).toBe("Didn't start");
+    expect(shown.title).toMatch(/took too long to start.*Restart it, then answer that window/);
+    expect(shown.title).not.toMatch(/not installed/);
+    expect(button("restart effect 1, AULowpass (Apple)")).toBeTruthy();
   });
 });
 

@@ -49,6 +49,8 @@ export interface PluginsView {
   slowToStart: TrackId[];
   starting: TrackId[];
   missingEffects: EffectPlace[];
+  slowEffects: EffectPlace[];
+  startingEffects: EffectPlace[];
 }
 
 export type Tick = number;

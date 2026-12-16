@@ -212,6 +212,8 @@ describe("a bus strip's effects", () => {
     effects: [LOWPASS],
     missing: [],
     missingEffects: [{ of: { strip: "bus", bus: VERB }, effect: 0 }],
+    slowEffects: [],
+    startingEffects: [],
     slowToStart: [],
     starting: [],
   };

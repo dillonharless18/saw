@@ -94,6 +94,8 @@ fn not_running_now(state: &AppState) -> Result<PluginsNotRunning, String> {
         slow_to_start: plugins.slow_to_start(),
         starting: plugins.starting(),
         missing_effects: plugins.missing_effects(),
+        slow_effects: plugins.slow_effects(),
+        starting_effects: plugins.starting_effects(),
         stopped: plugins.stopped(),
         stopped_effects: plugins.stopped_effects(),
     })

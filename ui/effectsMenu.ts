@@ -1,6 +1,6 @@
-import { EFFECT_KINDS, type BusView, type EditCommand, type EffectKind, type EffectStrip, type FoundEffect, type HandStep, type PluginsView, type ProjectView, type TrackView } from "./bridge";
+import { EFFECT_KINDS, type BusView, type EditCommand, type EffectKind, type EffectPlace, type EffectStrip, type FoundEffect, type HandStep, type PluginsView, type ProjectView, type TrackView } from "./bridge";
 import { busStrip } from "./busActions";
-import { RESCAN_PLUGINS, pluginLabel } from "./soundMenu";
+import { RESCAN_PLUGINS, pluginLabel, type PluginState } from "./soundMenu";
 
 export const NO_EFFECT_PICKED = "";
 
@@ -40,7 +40,7 @@ export const effectsLine = (plugins: PluginsView): string | null => {
 export interface PlacedEffect {
   place: number;
   label: string;
-  missing: boolean;
+  state: PluginState;
   on: boolean;
 }
 
@@ -62,14 +62,20 @@ const stripKey = (strip: EffectStrip): string => {
 
 const sameStrip = (one: EffectStrip, other: EffectStrip): boolean => stripKey(one) === stripKey(other);
 
-const isMissing = (plugins: PluginsView, strip: EffectStrip, place: number): boolean =>
-  plugins.missingEffects.some((missing) => sameStrip(missing.of, strip) && missing.effect === place);
+const listsThe = (places: readonly EffectPlace[], strip: EffectStrip, place: number): boolean =>
+  places.some((listed) => sameStrip(listed.of, strip) && listed.effect === place);
+
+export function effectStateOf(plugins: PluginsView, strip: EffectStrip, place: number): PluginState {
+  if (listsThe(plugins.startingEffects, strip, place)) return "starting";
+  if (!listsThe(plugins.missingEffects, strip, place)) return "running";
+  return listsThe(plugins.slowEffects, strip, place) ? "late" : "missing";
+}
 
 const placedEffectsOf = (effects: readonly string[], effectsOn: readonly boolean[], plugins: PluginsView, strip: EffectStrip): PlacedEffect[] =>
   effects.map((id, place) => ({
     place,
     label: labelOf(id, plugins),
-    missing: isMissing(plugins, strip, place),
+    state: effectStateOf(plugins, strip, place),
     on: effectsOn[place] ?? true,
   }));
 

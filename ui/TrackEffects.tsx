@@ -1,13 +1,14 @@
 import type { EffectStrip, PluginsView } from "./bridge";
 import { NO_EFFECT_PICKED, effectChoiceOf, effectGroups, effectsLine, type EffectChain, type EffectChoice, type PlacedEffect } from "./effectsMenu";
 import { choiceGivingKeysBack, clickGivingKeysBack } from "./givingKeysBack";
-import { RESCAN_PLUGINS } from "./soundMenu";
+import { RESCAN_PLUGINS, type PluginState } from "./soundMenu";
 
 export interface EffectActions {
   onEffect(of: EffectStrip, choice: EffectChoice): void;
   onOpen(of: EffectStrip, place: number): void;
   onRemove(of: EffectStrip, place: number): void;
   onSwitch(of: EffectStrip, place: number, on: boolean): void;
+  onRestart(of: EffectStrip): void;
 }
 
 export interface ChainActions {
@@ -15,6 +16,7 @@ export interface ChainActions {
   onOpen(place: number): void;
   onRemove(place: number): void;
   onSwitch(place: number, on: boolean): void;
+  onRestart(): void;
 }
 
 export interface StripEffects {
@@ -29,6 +31,7 @@ export const chainActionsOf = (of: EffectStrip, actions: EffectActions): ChainAc
   onOpen: (place) => actions.onOpen(of, place),
   onRemove: (place) => actions.onRemove(of, place),
   onSwitch: (place, on) => actions.onSwitch(of, place, on),
+  onRestart: () => actions.onRestart(of),
 });
 
 interface EffectsListProps {
@@ -101,8 +104,72 @@ export const switchTitle = (name: string, effect: PlacedEffect) =>
     ? `${effect.label} is on. Click to switch it off: ${name} is then heard without it, and as late as with it.`
     : `${effect.label} is off: ${name} is heard without it, and as late as with it. Click to switch it on.`;
 
-export const missingTitle = (name: string, effect: PlacedEffect) =>
-  `${effect.label} is not installed, could not load or took too long to start, so ${name} plays without it. Its settings are kept and come back once it starts.`;
+type NotRunning = Exclude<PluginState, "running">;
+
+interface EffectShown {
+  word: string;
+  spoken: string;
+  restarts: boolean;
+  title(name: string, effect: PlacedEffect): string;
+}
+
+const EFFECT_SHOWN: Record<NotRunning, EffectShown> = {
+  starting: {
+    word: "Starting…",
+    spoken: "starting",
+    restarts: false,
+    title: (name, effect) =>
+      `SAW is waiting for ${effect.label} to start, and ${name} plays without it until it has. If it opened a window of its own, such as an update prompt, it may be waiting for your answer there.`,
+  },
+  late: {
+    word: "Didn't start",
+    spoken: "did not start",
+    restarts: true,
+    title: (name, effect) =>
+      `${effect.label} took too long to start, so ${name} plays without it. An effect that shows a window of its own while it loads, such as an update prompt, waits for your answer there. Restart it, then answer that window. Its settings are kept.`,
+  },
+  missing: {
+    word: "Missing",
+    spoken: "missing",
+    restarts: true,
+    title: (name, effect) => `${effect.label} is not installed or could not load, so ${name} plays without it. Its settings are kept and come back once it starts.`,
+  },
+};
+
+interface NotRunningEffectProps {
+  name: string;
+  effect: PlacedEffect;
+  state: NotRunning;
+  className: string;
+  restart: { className: string; text: string };
+  onRestart(): void;
+  children(word: string): React.ReactNode;
+}
+
+export const RESTART_IN_A_LINE = { className: "quiet track-plugin", text: "Restart" };
+
+export function NotRunningEffect({ name, effect, state, className, restart, onRestart, children }: NotRunningEffectProps) {
+  const shown = EFFECT_SHOWN[state];
+  const named = effectNamed(effect);
+  return (
+    <>
+      <span className={className} role="status" aria-label={`${name}: ${named}, ${shown.spoken}`} title={shown.title(name, effect)}>
+        {children(shown.word)}
+      </span>
+      {shown.restarts && (
+        <button
+          type="button"
+          className={restart.className}
+          aria-label={`${name}: restart ${named}`}
+          title={`Start ${name}'s effects again, with their settings. The project is not changed.`}
+          onClick={clickGivingKeysBack(onRestart)}
+        >
+          {restart.text}
+        </button>
+      )}
+    </>
+  );
+}
 
 export const openTitle = (effect: PlacedEffect) => `Open ${effect.label} in its own window. What you set there is saved with the project.`;
 
@@ -136,10 +203,10 @@ function EffectLine({ name, effect, actions, onCarry }: EffectLineProps) {
       <span className="track-effect-name" title={effect.label}>
         {effect.label}
       </span>
-      {effect.missing ? (
-        <span className="track-plugin-missing" role="status" aria-label={`${name}: ${named}, missing`} title={missingTitle(name, effect)}>
-          Missing
-        </span>
+      {effect.state !== "running" ? (
+        <NotRunningEffect name={name} effect={effect} state={effect.state} className="track-plugin-missing" restart={RESTART_IN_A_LINE} onRestart={actions.onRestart}>
+          {(word) => word}
+        </NotRunningEffect>
       ) : (
         <button
           type="button"

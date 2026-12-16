@@ -14,7 +14,7 @@ afterEach(cleanup);
 
 const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", kind: "Filter" } as const;
 const DELAY = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple", kind: "Delay" } as const;
-const found: PluginsView = { scanning: false, found: [], effects: [LOWPASS, DELAY], missing: [], missingEffects: [], slowToStart: [], starting: [] };
+const found: PluginsView = { scanning: false, found: [], effects: [LOWPASS, DELAY], missing: [], missingEffects: [], slowEffects: [], startingEffects: [], slowToStart: [], starting: [] };
 
 const twoTracks: ProjectView = {
   ...project,
@@ -213,6 +213,23 @@ describe("an effect's slot in its strip", () => {
     expect(synth.queryByRole("button", { name: "Synth: open effect 1, AULowpass (Apple)" })).toBeNull();
     synth.getByRole("button", { name: "Synth: remove effect 1, AULowpass (Apple)" });
   });
+
+  it("says when the effect is still starting or took too long, and offers Restart in the slot for the late one", async () => {
+    const app = await renderApp();
+    const synthEffect = [{ of: { strip: "track", track: 1 }, effect: 0 }] as const;
+    act(() => app.bridge.changePlugins({ ...found, startingEffects: [...synthEffect] }));
+    await inMix(app);
+    const synth = within(strip("Synth"));
+    const starting = await waitFor(() => synth.getByRole("status", { name: "Synth: effect 1, AULowpass (Apple), starting" }));
+    expect(starting.textContent).toContain("Starting…");
+
+    act(() => app.bridge.changePlugins({ ...found, missingEffects: [...synthEffect], slowEffects: [...synthEffect] }));
+    const late = await waitFor(() => synth.getByRole("status", { name: "Synth: effect 1, AULowpass (Apple), did not start" }));
+    expect(late.textContent).toContain("Didn't start");
+    await app.user.click(synth.getByRole("button", { name: "Synth: restart effect 1, AULowpass (Apple)" }));
+
+    expect(app.bridge.restartPluginCalls).toEqual([{ strip: "track", track: 1 }]);
+  });
 });
 
 describe("an effect's On switch in its strip", () => {
@@ -361,6 +378,16 @@ describe("the Master strip's effect slots", () => {
     expect(master().queryByRole("button", { name: "Master: open effect 2, AUDelay (Apple)" })).toBeNull();
     master().getByRole("button", { name: "Master: remove effect 2, AUDelay (Apple)" });
     master().getByRole("button", { name: "Master: open effect 1, AULowpass (Apple)" });
+  });
+
+  it("offers Restart in a missing master effect's slot, which restarts the Master's effects", async () => {
+    const app = await renderApp(withMasterEffects);
+    act(() => app.bridge.changePlugins({ ...found, missingEffects: [{ of: { strip: "master" }, effect: 1 }] }));
+    await inMix(app);
+
+    await app.user.click(await waitFor(() => master().getByRole("button", { name: "Master: restart effect 2, AUDelay (Apple)" })));
+
+    expect(app.bridge.restartPluginCalls).toEqual([{ strip: "master" }]);
   });
 
   it("moves an effect dragged onto the Master strip last among its effects, as one edit", async () => {

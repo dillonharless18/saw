@@ -135,6 +135,10 @@ fn switched(kept: &[Switch], wanted: &[bool]) -> Vec<(usize, Switch)> {
     kept.iter().zip(wanted).enumerate().filter(|(_, (kept, wanted))| kept.on != **wanted).map(|(place, (kept, &on))| (place, Switch { on, ..*kept })).collect()
 }
 
+pub fn places_starting(wanted: &[PluginRef], running: &[Option<String>]) -> Vec<usize> {
+    wanted.iter().enumerate().filter(|(place, plugin)| running.get(*place).and_then(Option::as_deref) != Some(plugin.id.as_str())).map(|(place, _)| place).collect()
+}
+
 type KeptEffect = KeptHelper<Latency>;
 
 pub type EffectBegun = (PluginRef, io::Result<(Helper, EffectInAHelper)>);
@@ -312,12 +316,29 @@ impl EffectHelpers {
         self.chains.iter_mut().flat_map(stopped).collect()
     }
 
-    pub fn missing(&self) -> Vec<(StripKey, usize)> {
-        let not_started = |chain: &KeptChain| {
+    fn places_where(&self, is: impl Fn(&KeptEffect) -> bool) -> Vec<(StripKey, usize)> {
+        let places = |chain: &KeptChain| {
             let strip = chain.strip;
-            chain.effects.iter().enumerate().filter(|(_, kept)| kept.is_not_started()).map(move |(place, _)| (strip, place)).collect::<Vec<_>>()
+            chain.effects.iter().enumerate().filter(|(_, kept)| is(kept)).map(move |(place, _)| (strip, place)).collect::<Vec<_>>()
         };
-        self.chains.iter().flat_map(not_started).collect()
+        self.chains.iter().flat_map(places).collect()
+    }
+
+    pub fn missing(&self) -> Vec<(StripKey, usize)> {
+        self.places_where(KeptEffect::is_not_started)
+    }
+
+    pub fn slow_to_start(&self) -> Vec<(StripKey, usize)> {
+        self.places_where(|kept| kept.is_not_started() && kept.took_too_long())
+    }
+
+    fn running_ids(&mut self, strip: StripKey) -> Vec<Option<String>> {
+        let Some(chain) = self.chain_on(strip) else { return Vec::new() };
+        chain.effects.iter_mut().map(|kept| (!kept.is_down()).then(|| kept.plugin.id.clone())).collect()
+    }
+
+    pub fn starting<'a>(&mut self, chains: impl IntoIterator<Item = (StripKey, &'a [PluginRef])>) -> Vec<(StripKey, usize)> {
+        chains.into_iter().flat_map(|(strip, wanted)| places_starting(wanted, &self.running_ids(strip)).into_iter().map(move |place| (strip, place))).collect()
     }
 
     pub fn found(&self, project: &Project, found: &[Found]) -> Vec<Wanted> {
@@ -346,7 +367,7 @@ mod tests {
     use saw_core::{Command, Session};
 
     use super::{
-        EffectOn, Switch, chain_changes, effect_not_started_notice, effect_stopped_notice, effects_wanted, switched, switches_kept,
+        EffectOn, Switch, chain_changes, places_starting, effect_not_started_notice, effect_stopped_notice, effects_wanted, switched, switches_kept,
     };
     use crate::kept_helper::NotStarted;
     use crate::plugin_helpers::HelperChanges;
@@ -510,5 +531,12 @@ mod tests {
             switched(&kept, &[true, false, false]),
             vec![(1, Switch { on: false, in_the_engine: None }), (2, Switch { on: false, in_the_engine: Some(1) })]
         );
+    }
+
+    #[test]
+    fn the_places_of_a_chain_being_started_are_starting_but_those_already_running_the_same_effect() {
+        let running = [Some("fake:quieter".to_string()), None];
+        assert_eq!(places_starting(&[quieter(1), quieter(1), quieter(1)], &running), vec![1, 2]);
+        assert_eq!(places_starting(&[PluginRef { id: "fake:louder".to_string(), state: Vec::new() }], &running), vec![0]);
     }
 }

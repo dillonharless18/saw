@@ -70,6 +70,25 @@ fn a_missing_effect_is_said_by_its_place_with_the_strip_playing_without_it() {
 }
 
 #[test]
+fn an_effect_that_did_not_start_in_time_or_is_still_starting_is_said_so_with_the_strip_playing_without_it() {
+    let band = a_band();
+    let not_running = PluginsNotRunning {
+        missing_effects: vec![(StripKey::Track(band.keys), 0), (StripKey::Track(band.keys), 1)],
+        slow_effects: vec![(StripKey::Track(band.keys), 0)],
+        starting_effects: vec![(StripKey::Track(band.keys), 1), (band.drums, 0), (StripKey::Master, 0)],
+        ..PluginsNotRunning::default()
+    };
+    assert_eq!(
+        not_running.in_words(band.session.project()),
+        "Plugins not running, as the user sees on their strips, where each can be restarted:\n\
+         \"Keys\": its effect 1 did not start in time, so the track plays without it; a window of the effect's own, such as an update prompt, may be waiting for the user's answer\n\
+         \"Keys\": its effect 2 is missing or could not start, so the track plays without it\n\
+         the bus \"Drums\": its effect 1 is still starting, so the bus plays without it until it has\n\
+         Master: its effect 1 is still starting, so everything plays without it until it has\n"
+    );
+}
+
+#[test]
 fn a_plugin_or_effect_that_stopped_is_said_to_leave_its_strip_silent() {
     let band = a_band();
     let not_running = PluginsNotRunning {

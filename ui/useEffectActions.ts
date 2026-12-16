@@ -25,6 +25,9 @@ export function useEffectActions({ bridge, whole, plugins, stepOrSay, rescanPlug
       },
       onRemove: (of, place) => changeEffects(effectRemoved(of, place)),
       onSwitch: (of, place, on) => changeEffects(effectSwitched(of, place, on)),
+      onRestart: (of) => {
+        bridge.restartPlugin(of).catch((error) => setNotice(messageOf(error)));
+      },
     };
     const moveEffect: MoveEffect = (from, place, onto, effectsOnto) => changeEffects(effectMovedLast(from, place, onto, effectsOnto));
     return { effectActions, moveEffect };

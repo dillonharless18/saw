@@ -469,6 +469,18 @@ impl PluginHelpers {
         self.effects.missing()
     }
 
+    pub fn slow_effects(&self) -> Vec<(StripKey, usize)> {
+        self.effects.slow_to_start()
+    }
+
+    pub fn starting_effects(&mut self) -> Vec<(StripKey, usize)> {
+        let chains = self.pending.iter().filter_map(|wanted| match wanted {
+            Wanted::Effects(strip, effects) => Some((*strip, effects.as_slice())),
+            Wanted::Instrument(..) => None,
+        });
+        self.effects.starting(chains)
+    }
+
     pub fn start_found(&mut self, project: &Project, found: &[Found], engine: &mut impl PlaysPlugins) {
         let starts = self.planned_found(project, found);
         self.handed_over(project, starts.started(), engine);

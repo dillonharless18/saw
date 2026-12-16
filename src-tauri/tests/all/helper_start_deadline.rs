@@ -258,3 +258,76 @@ fn a_plugin_whose_helper_cannot_start_at_all_is_missing_but_not_slow_to_start() 
     assert_eq!(opened.helpers.missing(), tracks);
     assert_eq!(opened.helpers.slow_to_start(), Vec::<TrackId>::new());
 }
+
+fn with_an_effect(effects: usize) -> (Project, StripKey) {
+    let (project, tracks) = tracks(1);
+    let strip = StripKey::Track(tracks[0]);
+    (edited(project, (0..effects).map(|_| Command::AddEffect { strip, effect: without_state() }).collect()), strip)
+}
+
+#[test]
+fn an_effect_whose_load_outlasts_its_time_is_given_up_on_and_told_apart_from_one_not_there() {
+    let (project, strip) = with_an_effect(1);
+    let stand_in = a_helper_whose_load_takes("slow-effect", LONGER_THAN_A_PLUGIN_HAS);
+
+    let opened = followed(helpers_starting(&stand_in), project);
+
+    assert!(opened.took < A_PLUGIN + SLACK_ON_A_BUSY_MACHINE, "given up on after {:?}", opened.took);
+    assert_eq!(opened.helpers.missing_effects(), vec![(strip, 0)]);
+    assert_eq!(opened.helpers.slow_effects(), vec![(strip, 0)]);
+}
+
+#[test]
+fn a_restart_gives_an_effect_slow_to_load_the_time_all_plugins_have_at_once_so_it_starts() {
+    let (project, strip) = with_an_effect(1);
+    let stand_in = a_helper_whose_load_takes("slow-effect-restart", LONGER_THAN_A_PLUGIN_HAS);
+    let opened = followed(helpers_starting(&stand_in), project.clone());
+    assert_eq!(opened.helpers.slow_effects(), vec![(strip, 0)]);
+
+    let restarted = restarted_on_its_own_thread(opened.helpers, opened.engine, project, strip);
+
+    assert!(restarted.took < ALL_AT_ONCE + SLACK_ON_A_BUSY_MACHINE, "waited for {:?}", restarted.took);
+    assert_eq!(restarted.helpers.missing_effects(), Vec::<(StripKey, usize)>::new());
+    assert_eq!(restarted.helpers.slow_effects(), Vec::<(StripKey, usize)>::new());
+}
+
+#[test]
+fn an_effect_whose_helper_cannot_start_at_all_is_missing_but_not_slow_to_start() {
+    let (project, strip) = with_an_effect(1);
+    let nowhere = StandIn { folder: std::env::temp_dir().join(format!("saw-start-deadline-{}-effect-nowhere", std::process::id())), program: PathBuf::from("/no/such/saw-plugin-helper") };
+
+    let opened = followed(helpers_starting(&nowhere), project);
+
+    assert_eq!(opened.helpers.missing_effects(), vec![(strip, 0)]);
+    assert_eq!(opened.helpers.slow_effects(), Vec::<(StripKey, usize)>::new());
+}
+
+#[test]
+fn the_effects_of_a_chain_being_started_are_listed_as_starting_until_it_is_handed_over() {
+    let (project, strip) = with_an_effect(2);
+    let stand_in = a_helper_that_never_takes_a_state("effects-starting");
+    let mut helpers = helpers_starting(&stand_in);
+    let (mut engine, _processor) = create_engine(SAMPLE_RATE);
+
+    let starts = helpers.planned(&project, &mut engine);
+    assert_eq!(helpers.starting_effects(), vec![(strip, 0), (strip, 1)]);
+    helpers.handed_over(&project, starts.started(), &mut engine);
+
+    assert_eq!(helpers.starting_effects(), Vec::<(StripKey, usize)>::new());
+    assert_eq!(helpers.missing_effects(), Vec::<(StripKey, usize)>::new());
+}
+
+#[test]
+fn an_effect_added_to_a_running_chain_is_the_only_one_listed_as_starting() {
+    let (project, strip) = with_an_effect(1);
+    let stand_in = a_helper_that_never_takes_a_state("effect-added");
+    let running = followed(helpers_starting(&stand_in), project.clone());
+    let (mut helpers, mut engine) = (running.helpers, running.engine);
+
+    let added = edited(project, vec![Command::AddEffect { strip, effect: without_state() }]);
+    let starts = helpers.planned(&added, &mut engine);
+
+    assert_eq!(helpers.starting_effects(), vec![(strip, 1)], "the effect already playing is not said to be starting");
+    helpers.handed_over(&added, starts.started(), &mut engine);
+    assert_eq!(helpers.starting_effects(), Vec::<(StripKey, usize)>::new());
+}

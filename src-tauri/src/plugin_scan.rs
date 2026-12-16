@@ -2,7 +2,7 @@ use std::io;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use saw_core::{EffectKind, PluginFound, PluginRef, PluginsFound, PluginsNotRunning, TrackId};
+use saw_core::{EffectKind, PluginFound, PluginRef, PluginsFound, PluginsNotRunning, StripKey, TrackId};
 use saw_plugin_host::{Found, PluginKind};
 use serde::Serialize;
 
@@ -130,6 +130,8 @@ pub struct PluginsView {
     slow_to_start: Vec<u32>,
     starting: Vec<u32>,
     missing_effects: Vec<EffectPlaceView>,
+    slow_effects: Vec<EffectPlaceView>,
+    starting_effects: Vec<EffectPlaceView>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -139,13 +141,17 @@ pub struct EffectPlaceView {
     effect: usize,
 }
 
+fn placed(effects: &[(StripKey, usize)]) -> Vec<EffectPlaceView> {
+    effects.iter().map(|(strip, effect)| EffectPlaceView { of: StripDto::of(*strip), effect: *effect }).collect()
+}
+
 fn numbered(tracks: &[TrackId]) -> Vec<u32> {
     tracks.iter().map(|track| track.0).collect()
 }
 
 impl PluginsView {
     pub fn of(scan: &PluginScan, not_running: &PluginsNotRunning) -> PluginsView {
-        let PluginsNotRunning { missing, slow_to_start, starting, missing_effects, .. } = not_running;
+        let PluginsNotRunning { missing, slow_to_start, starting, missing_effects, slow_effects, starting_effects, .. } = not_running;
         PluginsView {
             scanning: scan.is_scanning(),
             found: scan.of_kind(PluginKind::Instrument).map(FoundView::from).collect(),
@@ -153,7 +159,9 @@ impl PluginsView {
             missing: numbered(missing),
             slow_to_start: numbered(slow_to_start),
             starting: numbered(starting),
-            missing_effects: missing_effects.iter().map(|(strip, effect)| EffectPlaceView { of: StripDto::of(*strip), effect: *effect }).collect(),
+            missing_effects: placed(missing_effects),
+            slow_effects: placed(slow_effects),
+            starting_effects: placed(starting_effects),
         }
     }
 }
@@ -163,7 +171,6 @@ mod tests {
     use std::sync::mpsc;
     use std::time::Duration;
 
-    use saw_core::StripKey;
 
     use super::*;
     use crate::testing::{dls_found as dls, lowpass_found as lowpass, page_json};
@@ -193,10 +200,10 @@ mod tests {
     }
 
     #[test]
-    fn the_page_is_told_whether_a_scan_runs_what_it_found_each_effects_kind_which_tracks_start_their_plugin_or_took_too_long_and_which_tracks_buses_and_master_miss_their_plugin_or_an_effect() {
+    fn the_page_is_told_whether_a_scan_runs_what_it_found_each_effects_kind_which_tracks_start_their_plugin_or_took_too_long_and_which_tracks_buses_and_master_miss_start_or_were_late_to_start_a_plugin_or_an_effect() {
         let scan = PluginScan { scanning: true, found: vec![lowpass(), dls()] };
         assert_eq!(
-            page_json(PluginsView::of(&scan, &PluginsNotRunning { missing: vec![TrackId(3), TrackId(5)], slow_to_start: vec![TrackId(5)], starting: vec![TrackId(4)], missing_effects: vec![(StripKey::Track(TrackId(2)), 1), (StripKey::Master, 0), (StripKey::Bus(saw_core::BusId(9)), 2)], ..PluginsNotRunning::default() })),
+            page_json(PluginsView::of(&scan, &PluginsNotRunning { missing: vec![TrackId(3), TrackId(5)], slow_to_start: vec![TrackId(5)], starting: vec![TrackId(4)], missing_effects: vec![(StripKey::Track(TrackId(2)), 1), (StripKey::Master, 0), (StripKey::Bus(saw_core::BusId(9)), 2)], slow_effects: vec![(StripKey::Master, 0)], starting_effects: vec![(StripKey::Track(TrackId(2)), 0)], ..PluginsNotRunning::default() })),
             serde_json::json!({
                 "scanning": true,
                 "found": [{ "id": "au:aumu:dls :appl", "name": "DLSMusicDevice", "maker": "Apple" }],
@@ -209,6 +216,8 @@ mod tests {
                     { "of": { "strip": "master" }, "effect": 0 },
                     { "of": { "strip": "bus", "bus": 9 }, "effect": 2 },
                 ],
+                "slowEffects": [{ "of": { "strip": "master" }, "effect": 0 }],
+                "startingEffects": [{ "of": { "strip": "track", "track": 2 }, "effect": 0 }],
             })
         );
     }

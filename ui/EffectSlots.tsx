@@ -1,7 +1,9 @@
 import type { PluginsView } from "./bridge";
 import type { EffectChain, PlacedEffect } from "./effectsMenu";
 import { clickGivingKeysBack } from "./givingKeysBack";
-import { EffectsMenu, carriedFrom, effectNamed, missingTitle, openTitle, removeTitle, switchTitle, type ChainActions } from "./TrackEffects";
+import { EffectsMenu, NotRunningEffect, carriedFrom, effectNamed, openTitle, removeTitle, switchTitle, type ChainActions } from "./TrackEffects";
+
+const RESTART_IN_A_SLOT = { className: "quiet effect-slot-restart", text: "↻" };
 
 interface EffectSlotsProps {
   chain: EffectChain;
@@ -33,10 +35,14 @@ function EffectSlot({ name, effect, actions, dragTitle, onCarry }: EffectSlotPro
         title={switchTitle(name, effect)}
         onClick={clickGivingKeysBack(() => actions.onSwitch(effect.place, !effect.on))}
       />
-      {effect.missing ? (
-        <span className="effect-slot-name is-missing" role="status" aria-label={`${name}: ${named}, missing`} title={missingTitle(name, effect)}>
-          <span className="effect-slot-missing">Missing</span> {effect.label}
-        </span>
+      {effect.state !== "running" ? (
+        <NotRunningEffect name={name} effect={effect} state={effect.state} className="effect-slot-name is-missing" restart={RESTART_IN_A_SLOT} onRestart={actions.onRestart}>
+          {(word) => (
+            <>
+              <span className="effect-slot-missing">{word}</span> {effect.label}
+            </>
+          )}
+        </NotRunningEffect>
       ) : (
         <button
           type="button"

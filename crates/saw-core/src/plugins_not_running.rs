@@ -6,6 +6,7 @@ const CONTEXT_HEADING: &str = "Plugins not running, as the user sees on their st
 const DID_NOT_START_IN_TIME: &str =
     "its plugin did not start in time, so the track is silent; a window of the plugin's own, such as an update prompt, may be waiting for the user's answer";
 const MISSING: &str = "its plugin is missing or could not start, so the track is silent";
+const EFFECTS_WINDOW_MAY_WAIT: &str = "a window of the effect's own, such as an update prompt, may be waiting for the user's answer";
 const STARTING: &str = "its plugin is still starting, so the track is silent until it has";
 const STOPPED: &str = "its plugin stopped, so the track is silent";
 
@@ -28,6 +29,8 @@ pub struct PluginsNotRunning {
     pub slow_to_start: Vec<TrackId>,
     pub starting: Vec<TrackId>,
     pub missing_effects: Vec<(StripKey, usize)>,
+    pub slow_effects: Vec<(StripKey, usize)>,
+    pub starting_effects: Vec<(StripKey, usize)>,
     pub stopped: Vec<TrackId>,
     pub stopped_effects: Vec<(StripKey, usize)>,
 }
@@ -52,13 +55,11 @@ impl PluginsNotRunning {
         let instruments = project.tracks().iter().filter_map(|track| {
             Some(Said { strip: StripKey::Track(track.id), called: quoted_name(&track.name), words: self.instrument_said(track.id)?.to_string() })
         });
-        let effect = move |&(strip, place): &(StripKey, usize), stopped: bool| {
-            let words = if stopped { stopped_effect_said(strip, place) } else { missing_effect_said(strip, place) };
-            Some(Said { strip, called: strip_called(project, strip)?, words })
-        };
-        let missing = self.missing_effects.iter().filter_map(move |at| effect(at, false));
-        let stopped = self.stopped_effects.iter().filter_map(move |at| effect(at, true));
-        instruments.chain(missing).chain(stopped)
+        let effect = move |&(strip, place): &(StripKey, usize), why: EffectDown| Some(Said { strip, called: strip_called(project, strip)?, words: effect_said(strip, place, why) });
+        let missing = self.missing_effects.iter().filter_map(move |at| effect(at, if self.slow_effects.contains(at) { EffectDown::DidNotStartInTime } else { EffectDown::Missing }));
+        let starting = self.starting_effects.iter().filter(|at| !self.missing_effects.contains(at)).filter_map(move |at| effect(at, EffectDown::Starting));
+        let stopped = self.stopped_effects.iter().filter_map(move |at| effect(at, EffectDown::Stopped));
+        instruments.chain(missing).chain(starting).chain(stopped)
     }
 
     fn instrument_said(&self, track: TrackId) -> Option<&'static str> {
@@ -76,22 +77,27 @@ impl PluginsNotRunning {
     }
 }
 
-fn stopped_effect_said(strip: StripKey, place: usize) -> String {
-    let heard = match strip {
-        StripKey::Track(_) => "the track is silent",
-        StripKey::Bus(_) => "the bus is silent",
-        StripKey::Master => "nothing is heard",
-    };
-    format!("its effect {} stopped, so {heard}", place + 1)
+#[derive(Clone, Copy)]
+enum EffectDown {
+    Missing,
+    DidNotStartInTime,
+    Starting,
+    Stopped,
 }
 
-fn missing_effect_said(strip: StripKey, place: usize) -> String {
-    let heard = match strip {
-        StripKey::Track(_) => "the track plays",
-        StripKey::Bus(_) => "the bus plays",
-        StripKey::Master => "everything plays",
+fn effect_said(strip: StripKey, place: usize, why: EffectDown) -> String {
+    let (silent, plays) = match strip {
+        StripKey::Track(_) => ("the track is silent", "the track plays"),
+        StripKey::Bus(_) => ("the bus is silent", "the bus plays"),
+        StripKey::Master => ("nothing is heard", "everything plays"),
     };
-    format!("its effect {} is missing or could not start, so {heard} without it", place + 1)
+    let effect = place + 1;
+    match why {
+        EffectDown::Missing => format!("its effect {effect} is missing or could not start, so {plays} without it"),
+        EffectDown::DidNotStartInTime => format!("its effect {effect} did not start in time, so {plays} without it; {EFFECTS_WINDOW_MAY_WAIT}"),
+        EffectDown::Starting => format!("its effect {effect} is still starting, so {plays} without it until it has"),
+        EffectDown::Stopped => format!("its effect {effect} stopped, so {silent}"),
+    }
 }
 
 fn strip_called(project: &Project, strip: StripKey) -> Option<String> {

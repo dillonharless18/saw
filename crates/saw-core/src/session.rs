@@ -2609,7 +2609,8 @@ impl Session {
         let of = self.curve_asked_for(name, setting)?;
         let none = Curve::EMPTY;
         let curve = self.project.curve(of).unwrap_or(&none);
-        let CardedCurveEdit { edit, line } = edit(CurveAsked { of, setting, track: name, curve, project: &self.project }).map_err(TrackChangeError::Curve)?;
+        let curve_name = setting.curve_of(name);
+        let CardedCurveEdit { edit, line } = edit(CurveAsked { of, setting, curve_name: &curve_name, curve, project: &self.project }).map_err(TrackChangeError::Curve)?;
         Ok(CardedStep { command: Command::EditCurve { of, edit }, lines: vec![line] })
     }
 

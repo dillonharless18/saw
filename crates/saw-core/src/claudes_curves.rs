@@ -130,7 +130,7 @@ impl CurveSetting {
         }
     }
 
-    fn curve_of(self, track: &str) -> String {
+    pub(crate) fn curve_of(self, track: &str) -> String {
         match self {
             CurveSetting::MasterVolume => "master volume curve".to_string(),
             _ => format!("{} curve on {}", self.name(), quoted_name(track)),
@@ -148,7 +148,7 @@ pub struct CardedCurveEdit {
 pub struct CurveAsked<'a> {
     pub of: Automated,
     pub setting: CurveSetting,
-    pub track: &'a str,
+    pub curve_name: &'a str,
     pub curve: &'a Curve,
     pub project: &'a Project,
 }
@@ -181,7 +181,7 @@ fn which_way_bent(percent: i64) -> String {
 impl CurveAsked<'_> {
     pub fn written(&self, points: &[PointAsked]) -> Result<CardedCurveEdit, CurveAskRefusal> {
         if points.is_empty() {
-            return Ok(CardedCurveEdit { edit: CurveEdit::Clear, line: format!("Cleared the {}", self.setting.curve_of(self.track)) });
+            return Ok(CardedCurveEdit { edit: CurveEdit::Clear, line: format!("Cleared the {}", self.curve_name) });
         }
         let placed = points.iter().map(|point| self.placed(point)).collect::<Result<Vec<_>, _>>()?;
         self.check_order(&placed)?;
@@ -292,7 +292,7 @@ impl CurveAsked<'_> {
             Some(0) => Ok(Which::First),
             Some(_) => Ok(Which::Second),
             None => Err(CurveAskRefusal::NoSuchPoint {
-                curve: self.setting.curve_of(self.track),
+                curve: self.curve_name.to_string(),
                 said: self.setting.in_words(asked.value),
                 at: self.project.position_at(asked.tick),
                 there: there.iter().map(|point| self.setting.in_words(self.setting.whole_of(point.value))).collect(),
@@ -326,7 +326,7 @@ impl CurveAsked<'_> {
     }
 
     fn card(&self, what: &str) -> String {
-        format!("{}: {what}", capitalised(&self.setting.curve_of(self.track)))
+        format!("{}: {what}", capitalised(self.curve_name))
     }
 }
 

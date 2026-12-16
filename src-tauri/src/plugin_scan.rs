@@ -129,12 +129,12 @@ pub struct PluginsView {
     missing: Vec<u32>,
     slow_to_start: Vec<u32>,
     starting: Vec<u32>,
-    missing_effects: Vec<MissingEffectView>,
+    missing_effects: Vec<EffectPlaceView>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct MissingEffectView {
+pub struct EffectPlaceView {
     of: StripDto,
     effect: usize,
 }
@@ -153,7 +153,7 @@ impl PluginsView {
             missing: numbered(missing),
             slow_to_start: numbered(slow_to_start),
             starting: numbered(starting),
-            missing_effects: missing_effects.iter().map(|(strip, effect)| MissingEffectView { of: StripDto::of(*strip), effect: *effect }).collect(),
+            missing_effects: missing_effects.iter().map(|(strip, effect)| EffectPlaceView { of: StripDto::of(*strip), effect: *effect }).collect(),
         }
     }
 }

@@ -7,6 +7,7 @@ import { AUDIO } from "./bridge";
 import { TrackList, type TrackListProps } from "./TrackList";
 import { TRACK_HEADS_ALL_SHOWN } from "./trackHeads";
 import { TRACK_COLOURS, colourWords } from "./trackColours";
+import { SYNTHESIZER_V_PLUGIN, VOCALOID_PLUGIN } from "./testing/singerPlugins";
 import { chooseFromTrackMenu, openTrackMenu, queryTrackHeadSwitch, queryTrackMenuItem, trackHeadSwitch, trackMenuItem } from "./testing/trackMenu";
 
 afterEach(cleanup);
@@ -822,8 +823,8 @@ describe("a track's menu", () => {
     const singers = {
       ...DLS_FOUND,
       found: [
-        { id: "au:aumu:fake:svst", name: "Synthesizer V Studio 2", maker: "Test" },
-        { id: "au:aumu:fake:voca", name: "VOCALOID AU", maker: "Test" },
+        { id: "au:aumu:fake:svst", name: SYNTHESIZER_V_PLUGIN, maker: "Test" },
+        { id: "au:aumu:fake:voca", name: VOCALOID_PLUGIN, maker: "Test" },
       ],
     };
     const { onExport } = renderList({

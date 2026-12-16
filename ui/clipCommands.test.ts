@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { AddNote, ClipView } from "./bridge";
-import { emptyClipOver, noteStep, oneEditOfNotes, splitAtThePlayhead } from "./clipCommands";
+import type { AddNote, ClipView, ProjectView } from "./bridge";
+import { clipOnTrack, emptyClipOver, noteStep, oneEditOfNotes, splitAtThePlayhead } from "./clipCommands";
 
 const BAR = 3_840;
 const VERSE = 4;
@@ -123,5 +123,22 @@ describe("an empty clip drawn on a track", () => {
       endTick: 12 * BAR,
       name: "",
     });
+  });
+});
+
+describe("the clip a track holds", () => {
+  const verse = { id: 4, startTick: 0 } as ClipView;
+  const chorus = { id: 5, startTick: 4 * BAR } as ClipView;
+  const song = { tracks: [{ id: 1, clips: [verse] }, { id: 2, clips: [chorus] }] } as Pick<ProjectView, "tracks">;
+
+  it("is found on its own track", () => {
+    expect(clipOnTrack(song, 2, 5)).toBe(chorus);
+  });
+
+  it("is not found on another track, with no track, with no clip or with no project", () => {
+    expect(clipOnTrack(song, 1, 5)).toBeUndefined();
+    expect(clipOnTrack(song, null, 5)).toBeUndefined();
+    expect(clipOnTrack(song, 1, null)).toBeUndefined();
+    expect(clipOnTrack(null, 1, 4)).toBeUndefined();
   });
 });

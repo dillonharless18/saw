@@ -87,20 +87,10 @@ function paintBehind(ctx: Ctx, colours: Colours, behind: Rect[]) {
   for (const rect of behind) strokeRect(ctx, rect);
 }
 
-function paintRepeats(ctx: Ctx, colours: Colours, repeats: ShadedRect[]) {
-  if (repeats.length === 0) return;
+function paintShadedNotes(ctx: Ctx, colours: Colours, shaded: ShadedRect[]) {
+  if (shaded.length === 0) return;
   ctx.fillStyle = colours.note;
-  for (const { alpha, rect } of repeats) {
-    ctx.globalAlpha = alpha;
-    fillRect(ctx, rect);
-  }
-  ctx.globalAlpha = 1;
-}
-
-function paintLive(ctx: Ctx, colours: Colours, live: ShadedRect[]) {
-  if (live.length === 0) return;
-  ctx.fillStyle = colours.note;
-  for (const { alpha, rect } of live) {
+  for (const { alpha, rect } of shaded) {
     ctx.globalAlpha = alpha;
     fillRect(ctx, rect);
   }
@@ -189,10 +179,10 @@ export function paintRoll(ctx: Ctx, colours: Colours, picture: RollPicture) {
   paintCells(ctx, colours, picture.cells);
   paintGridLines(ctx, colours, picture.lines, picture.gridArea.height);
   paintBehind(ctx, colours, picture.behind);
-  paintRepeats(ctx, colours, picture.repeats);
+  paintShadedNotes(ctx, colours, picture.repeats);
   for (const note of picture.notes) paintNote(ctx, colours, note);
   ctx.globalAlpha = 1;
-  paintLive(ctx, colours, picture.live);
+  paintShadedNotes(ctx, colours, picture.live);
   for (const outside of picture.outside) fill(ctx, colours, outside);
   for (const note of picture.added) paintAdded(ctx, colours, note);
   ctx.globalAlpha = 1;

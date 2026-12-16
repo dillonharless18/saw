@@ -811,7 +811,7 @@ fn restore(index: usize, track: saw_core::Track, clips: Vec<(usize, saw_core::Cl
 }
 
 #[test]
-fn a_track_to_restore_that_clashes_with_one_there_or_does_not_fit_is_refused_and_changes_nothing() {
+fn a_track_to_restore_that_clashes_with_one_there_or_does_not_fit_is_refused_for_its_own_reason_and_changes_nothing() {
     let mut p = empty();
     let synth = p.tracks()[0].clone();
     let synths_clip = synth.placements[0].clip;
@@ -819,19 +819,20 @@ fn a_track_to_restore_that_clashes_with_one_there_or_does_not_fit_is_refused_and
     let other = a_track_called("Other", &synth);
     let before = p.clone();
 
-    let clashes = [
-        ("its id is taken", synth.id, restore(1, saw_core::Track { name: "Other".to_string(), ..synth.clone() }, Vec::new())),
-        ("its name is taken", other.id, restore(1, a_track_called("Synth", &synth), Vec::new())),
-        ("one of its clips is there", other.id, restore(1, other.clone(), vec![(1, synths_clip, room())])),
-        ("its place is past the tracks", other.id, restore(2, other.clone(), Vec::new())),
+    let refusals = [
+        ("its id is taken", CommandError::TrackExists(synth.id), restore(1, saw_core::Track { name: "Other".to_string(), ..synth.clone() }, Vec::new())),
+        ("its name is taken", CommandError::TrackExists(other.id), restore(1, a_track_called("Synth", &synth), Vec::new())),
+        ("one of its clips is there", CommandError::TrackExists(other.id), restore(1, other.clone(), vec![(1, synths_clip, room())])),
+        ("its place is past the tracks", CommandError::NoTrackPlace { place: 2, tracks: 1 }, restore(2, other.clone(), Vec::new())),
         (
             "a clip's place is past the clips as they grow",
-            other.id,
+            CommandError::ClipsDoNotFit,
             restore(1, other.clone(), vec![(1, saw_core::ClipId(998), room()), (3, saw_core::ClipId(997), room())]),
         ),
+        ("it clashes and its place is past the tracks", CommandError::TrackExists(other.id), restore(2, a_track_called("Synth", &synth), Vec::new())),
     ];
-    for (why, refused, command) in clashes {
-        assert_eq!(p.apply(command), Err(CommandError::TrackExists(refused)), "{why}");
+    for (why, refused, command) in refusals {
+        assert_eq!(p.apply(command), Err(refused), "{why}");
         assert_eq!(p, before, "{why}: nothing changed");
     }
 }

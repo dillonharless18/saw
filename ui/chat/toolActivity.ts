@@ -43,6 +43,7 @@ const LOOKING = verb("Looking", "Looked", "look");
 const USING = verb("Using", "Used", "use");
 const SHOWING = verb("Showing", "Showed", "show");
 const REMOVING = verb("Removing", "Removed", "remove");
+const CHECKING = verb("Checking", "Checked", "check");
 const SWITCHING_OFF = verb("Switching off", "Switched off", "switch off");
 const SWITCHING_ON = verb("Switching on", "Switched on", "switch on");
 const ASKING = verb("Asking", "Asked", "ask");
@@ -181,6 +182,7 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   remember: () => step(SHOWING, "a preference to remember"),
   export_track: (input) => step(EXPORTING, `${input.track} as MIDI`),
   restart_plugin: (input) => step(RESTARTING, `the plugins on ${effectsOwner(input.track)}`),
+  check_lyric_stress: (input) => step(CHECKING, `the stress of the words on ${input.track}`),
 };
 
 const SHOWN_IN_THE_CHAT_ITSELF: ReadonlySet<string> = new Set<ChatToolName>(["update_checklist"]);

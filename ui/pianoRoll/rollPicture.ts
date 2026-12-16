@@ -22,6 +22,7 @@ export type Colour =
   | "noteBehind"
   | "noteProposed"
   | "noteLyric"
+  | "checkMark"
   | "playhead"
   | "cycleRegion"
   | "cycleRegionOff"
@@ -106,6 +107,7 @@ export interface RollPicture {
   behind: Rect[];
   repeats: ShadedRect[];
   notes: NotePaint[];
+  marks: Rect[];
   live: ShadedRect[];
   added: AddedPaint[];
   box: BoxPaint | null;
@@ -118,6 +120,7 @@ export interface RollPicture {
 export interface RollScene {
   project: ProjectView;
   behind: readonly NoteView[];
+  marked: readonly NoteRef[];
   live: readonly LiveNoteView[];
   vp: Viewport;
   playheadTick: number;
@@ -166,6 +169,15 @@ export function behindOutline(r: Rect): Rect {
 
 export function removalRing(r: Rect): Rect {
   return { x: r.x + 1, y: r.y + 1.5, width: Math.max(r.width - 2, 1), height: r.height - 3 };
+}
+
+export function markRing(r: Rect): Rect {
+  return { x: r.x - 1.5, y: r.y - 0.5, width: r.width + 2, height: r.height + 1 };
+}
+
+export function marksOf(notes: readonly NoteView[], marked: readonly NoteRef[], vp: Viewport): Rect[] {
+  const keys = noteKeys(marked);
+  return notes.filter((note) => keys.has(noteKey(note))).map((note) => markRing(noteRect(note, vp)));
 }
 
 export function addedOutline(r: Rect): Rect {
@@ -406,6 +418,7 @@ export function rollPicture(scene: RollScene): RollPicture {
     behind: scene.behind.map((note) => behindOutline(noteRect(note, vp))),
     repeats: repeatsOnTheShownTrack(project).map((repeat) => repeatPaint(repeat, vp)),
     notes: project.notes.map((note) => notePaint(note, state, vp)),
+    marks: marksOf(project.notes, scene.marked, vp),
     live: scene.live.map((note) => livePaint(note, vp)),
     added: (proposed?.added ?? []).map((note) => addedPaint(note, hearingProposal, vp)),
     box: boxPaint(drag),

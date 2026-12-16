@@ -1,0 +1,69 @@
+import { cleanup, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import App from "../App";
+import type { NoteView, ProjectView } from "../bridge";
+import type { ToolCall } from "../model/provider";
+import { askClaude } from "../testing/askClaude";
+import { createFakeBridge } from "../testing/fakeBridge";
+import { renderLoaded } from "../testing/renderLoaded";
+import { project, useFixedRollSize } from "../testing/rollFixture";
+import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
+
+beforeEach(useFixedRollSize);
+afterEach(cleanup);
+
+const BEAT = project.ticksPerBeat;
+const sung = (noteId: number, lyric: string, startTick: number, durationTicks: number): NoteView => ({
+  clipId: 1,
+  noteId,
+  trackId: 1,
+  pitch: 64,
+  startTick,
+  durationTicks,
+  velocity: 100,
+  lyric,
+});
+
+const theSkyIsGlimmerous: ProjectView = {
+  ...project,
+  notes: [sung(1, "the", 0, 2 * BEAT), sung(2, "sky", 2 * BEAT, BEAT), sung(3, "glimmerousish", 3 * BEAT, BEAT)],
+};
+
+const WHOLE_TRACK = { track: "Synth", start_bar: 0, end_bar: 0, language: "en", words: "" };
+const check: ToolCall = { id: "s1", name: "check_lyric_stress", input: WHOLE_TRACK };
+
+async function renderApp(scripts: Script[]) {
+  const provider = createScriptedProvider(...scripts);
+  await renderLoaded(<App bridge={createFakeBridge(theSkyIsGlimmerous)} createProvider={() => provider} />);
+  return { provider, user: userEvent.setup() };
+}
+
+const markedInTheRoll = () => Number(screen.getByLabelText("Piano roll").getAttribute("data-marked-notes"));
+
+describe("Claude's lyric stress check", () => {
+  it("tells Claude each mismatch and each unknown word, and marks the mismatched notes in the piano roll", async () => {
+    const { provider, user } = await renderApp([asks(check), says("The word 'the' lands on beat 1.")]);
+    expect(markedInTheRoll()).toBe(0);
+
+    await askClaude(user, "do my words sit right?", "The word 'the' lands on beat 1.");
+
+    const told = provider.requests[1].messages.at(-1);
+    expect(told).toMatchObject({ role: "toolResults", results: [{ callId: "s1", isError: false }] });
+    const content = told && "results" in told ? String(told.results[0].content) : "";
+    expect(content).toContain(`bar 1 beat 1 "the": weak word on the bar's first beat, held 2 beats`);
+    expect(content).toContain("Unknown words, not judged: glimmerousish.");
+    await waitFor(() => expect(markedInTheRoll()).toBe(1));
+  });
+
+  it("is refused for a track that isn't there, and marks nothing", async () => {
+    const elsewhere: ToolCall = { ...check, input: { ...WHOLE_TRACK, track: "Choir" } };
+    const { provider, user } = await renderApp([asks(elsewhere), says("There is no Choir track.")]);
+
+    await askClaude(user, "check the choir", "There is no Choir track.");
+
+    expect(provider.requests[1].messages.at(-1)).toMatchObject({ role: "toolResults", results: [{ callId: "s1", isError: true }] });
+    expect(markedInTheRoll()).toBe(0);
+  });
+});

@@ -50,6 +50,7 @@ import { NONE_LIVE } from "../useLiveNotes";
 const KEY_GUTTER = 44;
 export const PAD_GUTTER = 76;
 const NONE_BEHIND: readonly NoteView[] = [];
+const NONE_MARKED: readonly NoteRef[] = [];
 const NO_CLIPS: readonly ClipView[] = [];
 const NO_PEAKS: PeaksOf = async () => null;
 const NO_LANES: readonly LaneSetting[] = [];
@@ -71,6 +72,7 @@ function clearPageSelection() {
 export interface PianoRollProps {
   project: ProjectView;
   behind?: readonly NoteView[];
+  marked?: readonly NoteRef[];
   live?: readonly LiveNoteView[];
   clips?: readonly ClipView[];
   pads?: readonly PadView[] | null;
@@ -116,6 +118,7 @@ const clipHeldBy = (gesture: { clipId: ClipId } | null): ClipId | null => gestur
 export function PianoRoll({
   project,
   behind = NONE_BEHIND,
+  marked = NONE_MARKED,
   live = NONE_LIVE,
   clips = NO_CLIPS,
   pads = null,
@@ -213,9 +216,9 @@ export function PianoRoll({
     canvas.width = size.width * dpr;
     canvas.height = size.height * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const picture = rollPicture({ project, behind, live, vp, playheadTick, selection, drag, grid, cycle, rows: drawnRows, gutter });
+    const picture = rollPicture({ project, behind, marked, live, vp, playheadTick, selection, drag, grid, cycle, rows: drawnRows, gutter });
     paintRoll(ctx, rollColours(), picture);
-  }, [project, behind, live, pads, playheadTick, size, pianoRange.lowPitch, pianoRange.highPitch, view, themeVersion, selection, drag, grid, cycle.startTick, cycle.endTick, hoveredPitch]);
+  }, [project, behind, marked, live, pads, playheadTick, size, pianoRange.lowPitch, pianoRange.highPitch, view, themeVersion, selection, drag, grid, cycle.startTick, cycle.endTick, hoveredPitch]);
 
   const previewListener = useRef(onPreview);
   previewListener.current = onPreview;
@@ -404,6 +407,7 @@ export function PianoRoll({
             ref={canvasRef}
             aria-label={pads ? "Step grid" : "Piano roll"}
             data-notes-behind={behind.length}
+            data-marked-notes={marked.length}
             data-live-notes={live.length}
             onMouseDown={onMouseDown}
             onDoubleClick={openLyricUnder}

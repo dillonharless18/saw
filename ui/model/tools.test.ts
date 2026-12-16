@@ -1707,6 +1707,7 @@ describe("every tool the model is offered", () => {
     lookAtWindow: async () => ({ mediaType: "image/png", data: "V0lORE9X" }),
     exportTrack: async () => null,
     onExported: () => {},
+    checkLyricStress: async () => "",
   });
 
   it("ends with the tool for proposals set aside", () => {

@@ -13,6 +13,7 @@ import { useEditorAnswers } from "./app/useEditorAnswers";
 import { useEditResults } from "./app/useEditResults";
 import { useEngineFeeds } from "./app/useEngineFeeds";
 import { useExports } from "./app/useExports";
+import { useLyricStress } from "./app/useLyricStress";
 import { useFileMenu } from "./app/useFileMenu";
 import { useFileWork } from "./app/useFileWork";
 import { useLyricEditing } from "./app/useLyricEditing";
@@ -156,6 +157,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   useFocusKeptUnder(covered);
   const { leaving, cancelLeaving } = leavingNow;
   const exports = useExports({ bridge, latest, fileWork, notice, setNotice });
+  const lyricStress = useLyricStress(whole, project);
   const { plugins, pluginStopped, rescanPlugins, openPlugin, restartTrackPlugin, restartPlugin } = usePlugins({ bridge, setWhole, setNotice });
   const shownNotice = noticeShown(notice, soundStopped);
 
@@ -510,6 +512,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
                   key={projectsOpened}
                   project={shown.onRoll}
                   behind={shown.behind}
+                  marked={lyricStress.marked}
                   live={liveNotes}
                   clips={shown.clips}
                   pads={shown.pads}
@@ -583,6 +586,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             onPickVariation={pickVariation}
             onPickAudio={files.pickAudioForClaude}
             onExportTrack={exports.exportTrackForClaude}
+            onCheckLyricStress={lyricStress.check}
             proposalInRoll={proposalInRoll}
             notesForWords={notesForWords}
           />

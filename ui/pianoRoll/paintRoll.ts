@@ -18,6 +18,7 @@ const COLOUR_TOKENS: Record<Colour, string> = {
   noteBehind: "--note-behind",
   noteProposed: "--note-proposed",
   noteLyric: "--note-lyric",
+  checkMark: "--check-mark",
   playhead: "--playhead",
   cycleRegion: "--cycle-region",
   cycleRegionOff: "--cycle-region-off",
@@ -30,6 +31,7 @@ const COLOUR_TOKENS: Record<Colour, string> = {
 
 const REMOVAL_DASH = [3, 2];
 const PLAYHEAD_WIDTH = 2;
+const MARK_WIDTH = 2;
 
 export function rollColours(): Colours {
   return themeColours(COLOUR_TOKENS);
@@ -133,6 +135,15 @@ function paintNote(ctx: Ctx, colours: Colours, { ghost, body, removalRing, lyric
   paintLyric(ctx, colours, lyric);
 }
 
+function paintMarks(ctx: Ctx, colours: Colours, marks: Rect[]) {
+  if (marks.length === 0) return;
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = colours.checkMark;
+  ctx.lineWidth = MARK_WIDTH;
+  for (const rect of marks) strokeRect(ctx, rect);
+  ctx.lineWidth = 1;
+}
+
 function paintAdded(ctx: Ctx, colours: Colours, { fill: filled, outline, lyric }: AddedPaint) {
   if (filled) {
     ctx.fillStyle = colours.noteProposed;
@@ -182,6 +193,7 @@ export function paintRoll(ctx: Ctx, colours: Colours, picture: RollPicture) {
   paintShadedNotes(ctx, colours, picture.repeats);
   for (const note of picture.notes) paintNote(ctx, colours, note);
   ctx.globalAlpha = 1;
+  paintMarks(ctx, colours, picture.marks);
   paintShadedNotes(ctx, colours, picture.live);
   for (const outside of picture.outside) fill(ctx, colours, outside);
   for (const note of picture.added) paintAdded(ctx, colours, note);

@@ -14,6 +14,8 @@ import type { Tool } from "./chat";
 import { checklistAsked, checklistTold, MOST_CHECKLIST_STEPS, STEP_STATES, type Checklist } from "./checklist";
 import type { Picture } from "./provider";
 import { lyricsListed, lyricsMadeCurrent, lyricsVersionRead } from "./lyrics";
+import { stressCheckAsked, type StressCheckAsked } from "./lyricStressRun";
+import { LANGUAGES } from "./wordStress/port";
 import { preferenceAsked, MOST_PREFERENCE_CHARACTERS } from "./preferences";
 import { FEWEST_CHOICES, MOST_CHOICES, MOST_QUESTIONS, questionsAsked, type Question } from "./questions";
 import {
@@ -1653,6 +1655,47 @@ export function restartPluginTool(bridge: Pick<Bridge, "restartPluginNamed">): T
   };
 }
 
+export type CheckLyricStress = (asked: StressCheckAsked) => Promise<string>;
+
+export function checkLyricStressTool(check: CheckLyricStress): Tool {
+  return {
+    spec: {
+      name: "check_lyric_stress",
+      strict: false,
+      description:
+        "Check whether the words sung on a track fall naturally on the music: each syllable's stress, as the word is said, " +
+        "against where its note falls in the bar and how long it is held. It flags a weak syllable or word held on a strong " +
+        'beat (such as "the" held on beat 1) and a word whose weak syllable the music leans on while its stressed one passes ' +
+        'by ("singing" sung sing-ING). The result lists each mismatch by bar, beat and word, then any words SAW could not ' +
+        "judge: words it does not know are listed as unknown, never guessed. The mismatches are also marked on their notes in " +
+        "the piano roll when that track is shown. It reads the notes as they are, not an open proposal's. It changes " +
+        "nothing in the project. Explain what it finds in plain words; name the songwriting method behind it only when " +
+        "the user asks why. To fix a mismatch, propose it, never change it outright: other words with put_words_on_notes, or the " +
+        "notes moved with transform_notes or write_notes, each a proposal the user accepts or rejects.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          track: { type: "string", description: "The track to check, named exactly as listed." },
+          start_bar: { type: "integer", description: "First bar to check, counted from 1, or 0 with end_bar 0 for the whole track." },
+          end_bar: { type: "integer", description: "Last bar to check, inclusive, or 0 with start_bar 0 for the whole track." },
+          language: { type: "string", enum: [...LANGUAGES], description: "The language the words are in: en for English, es for Spanish." },
+          words: {
+            type: "string",
+            description:
+              'The words sung on these notes, as written, in order, so SAW knows where each word starts; or "" to let SAW ' +
+              "join the syllables on the notes into words itself (English only).",
+          },
+        },
+        required: ["track", "start_bar", "end_bar", "language", "words"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      return fromCore(check(requested(stressCheckAsked(input))));
+    },
+  };
+}
+
 export interface ToolWiring {
   bridge: Pick<
     Bridge,
@@ -1695,9 +1738,10 @@ export interface ToolWiring {
   lookAtWindow: () => Promise<Picture>;
   exportTrack: ExportTrack;
   onExported: (exported: TrackExported) => void;
+  checkLyricStress: CheckLyricStress;
 }
 
-export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin";
+export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress";
 
 export function claudeTools({
   bridge,
@@ -1722,6 +1766,7 @@ export function claudeTools({
   lookAtWindow,
   exportTrack,
   onExported,
+  checkLyricStress,
 }: ToolWiring): Tool[] {
   return [
     readRegionTool(bridge),
@@ -1744,6 +1789,7 @@ export function claudeTools({
     lookAtWindowTool(lookAtWindow),
     exportTrackTool(exportTrack, onExported),
     restartPluginTool(bridge),
+    checkLyricStressTool(checkLyricStress),
     setAsideProposalsTool(bridge, onBroughtBack),
   ];
 }

@@ -20,7 +20,7 @@ const overBarsFiveToEight: ProposalView = {
 };
 
 const pictureOf = (project: ProjectView) =>
-  rollPicture({ project, behind: [], live: [], vp, playheadTick: 0, selection: [], drag: null, grid: 240, cycle: { startTick: 0, endTick: SONG }, rows: [], gutter: 0 });
+  rollPicture({ project, behind: [], marked: [], live: [], vp, playheadTick: 0, selection: [], drag: null, grid: 240, cycle: { startTick: 0, endTick: SONG }, rows: [], gutter: 0 });
 
 describe("the roll with a proposal open", () => {
   const song: ProjectView = { ...emptyProject, trackId: 1, lengthTicks: SONG };

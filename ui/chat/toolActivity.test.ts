@@ -20,6 +20,7 @@ describe("what the panel says Claude is doing while a tool runs", () => {
     expect(describeToolCall(call("restart_plugin", { track: "Vocal Guide" }))).toBe("Restarting the plugins on Vocal Guide…");
     expect(stepWorded(call("restart_plugin", { track: "" }), "done")).toBe("Restarted the plugins on Master");
     expect(stepWorded(call("restart_plugin", { track: "Keys" }), "refused")).toBe("Couldn't restart the plugins on Keys");
+    expect(describeToolCall(call("check_lyric_stress", { track: "Vocals" }))).toBe("Checking the stress of the words on Vocals…");
   });
 
   it("names the plugin whose controls Claude reads by its place and track", () => {

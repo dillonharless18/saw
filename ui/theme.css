@@ -30,6 +30,7 @@
   --note-behind: rgb(255 255 255 / 0.32);
   --note-proposed: #8fe388;
   --note-lyric: #0b0c0f;
+  --check-mark: #ffb347;
   --card-accepted: #7ea6d8;
   --card-set-aside: #e3a948;
   --card-discarded: #8a8e98;
@@ -105,6 +106,7 @@
   --note-behind: rgb(0 0 0 / 0.38);
   --note-proposed: #2b9540;
   --note-lyric: #0b0c0f;
+  --check-mark: #c25e00;
   --card-accepted: #3b6fb0;
   --card-set-aside: #a86400;
   --card-discarded: #7b7e88;

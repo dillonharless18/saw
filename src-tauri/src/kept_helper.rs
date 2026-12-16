@@ -242,9 +242,8 @@ impl<R: Reported> KeptHelper<R> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
-
     use std::io;
+    use std::time::Instant;
 
     use saw_core::PluginRef;
 

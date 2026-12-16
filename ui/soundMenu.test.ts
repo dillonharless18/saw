@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PluginsView } from "./bridge";
-import { RESCAN_PLUGINS, choiceOf, pluginOptions, pluginsLine, pluginValue, soundPicked, soundValue, valueOf } from "./soundMenu";
+import { RESCAN_PLUGINS, choiceOf, pluginOptions, pluginStateOf, pluginsLine, pluginValue, soundPicked, soundValue, valueOf } from "./soundMenu";
 
 const DLS = { id: "au:aumu:dls :appl", name: "DLSMusicDevice", maker: "Apple" };
 const CHOIR = "au:aumu:choi:none";
@@ -21,6 +21,20 @@ describe("the sound menu", () => {
 
   it("lists the plugins found by name and maker", () => {
     expect(pluginOptions({ id: 1, plugin: null }, found)).toEqual([{ id: DLS.id, label: "DLSMusicDevice (Apple)" }]);
+  });
+
+  it("marks a track's own plugin as starting, or as not started in time, in place of missing", () => {
+    expect(pluginOptions({ id: 1, plugin: DLS.id }, { ...found, missing: [1], slowToStart: [1] })).toEqual([{ id: DLS.id, label: "DLSMusicDevice (Apple) (didn't start)" }]);
+    expect(pluginOptions({ id: 1, plugin: CHOIR }, { ...found, missing: [1], starting: [1] }).at(-1)).toEqual({ id: CHOIR, label: `${CHOIR} (starting…)` });
+  });
+
+  it("tells a track's plugin running, starting, late or missing, starting first", () => {
+    const track = { id: 1, plugin: CHOIR };
+    expect(pluginStateOf(track, found)).toBe("running");
+    expect(pluginStateOf({ id: 1, plugin: null }, { ...found, missing: [1] })).toBe("running");
+    expect(pluginStateOf(track, { ...found, missing: [1] })).toBe("missing");
+    expect(pluginStateOf(track, { ...found, missing: [1], slowToStart: [1] })).toBe("late");
+    expect(pluginStateOf(track, { ...found, missing: [1], slowToStart: [1], starting: [1] })).toBe("starting");
   });
 
   it("lists a track's own plugin even when the scan did not find it, marked missing once it fails to load", () => {

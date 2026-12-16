@@ -1,6 +1,6 @@
 import type { PluginsView, TrackId, TrackView } from "./bridge";
 import { clickGivingKeysBack } from "./givingKeysBack";
-import { pluginAndSound, pluginAndSoundSpoken, pluginName, pluginStateOf, type PluginState } from "./soundMenu";
+import { NOT_RUNNING_WORD, pluginAndSound, pluginAndSoundSpoken, pluginName, pluginStateOf, type PluginState } from "./soundMenu";
 
 interface TrackPluginProps {
   track: TrackView;
@@ -20,12 +20,12 @@ interface Shown {
 }
 
 const ANSWER_ITS_WINDOW =
-  "A plugin that shows a window of its own while it loads, such as an update prompt, waits for your answer there: Restart it, then answer that window.";
+  "A plugin that shows a window of its own while it loads, such as an update prompt, waits for your answer there. Restart it, then answer that window.";
 
 const SHOWN: Record<NotRunning, Shown> = {
   starting: {
     onItsOwn: "Starting…",
-    byName: "starting…",
+    byName: NOT_RUNNING_WORD.starting,
     spoken: "starting",
     restarts: false,
     whatHappened: (name) =>
@@ -33,14 +33,14 @@ const SHOWN: Record<NotRunning, Shown> = {
   },
   late: {
     onItsOwn: "Didn't start",
-    byName: "didn't start",
+    byName: NOT_RUNNING_WORD.late,
     spoken: "did not start",
     restarts: true,
     whatHappened: (name) => `The plugin ${name} plays through took too long to start, so ${name} is silent. ${ANSWER_ITS_WINDOW} Its settings are kept.`,
   },
   missing: {
     onItsOwn: "Plugin missing",
-    byName: "missing",
+    byName: NOT_RUNNING_WORD.missing,
     spoken: "missing",
     restarts: true,
     whatHappened: (name) => `The plugin ${name} plays through is not installed or could not load, so ${name} is silent. Its settings are kept and come back once it loads.`,

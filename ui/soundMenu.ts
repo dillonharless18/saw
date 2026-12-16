@@ -49,9 +49,6 @@ export const showsChange = (line: SoundLine) => line === "pluginName" || line ==
 
 export const isAnotherChoice = (track: Pick<TrackView, "sound" | "plugin">, value: string) => value !== valueOf(track);
 
-export const pluginIsMissing = (track: Pick<TrackView, "id" | "plugin">, plugins: PluginsView) =>
-  track.plugin !== null && plugins.missing.includes(track.id);
-
 export type PluginState = "running" | "starting" | "late" | "missing";
 
 export function pluginStateOf(track: Pick<TrackView, "id" | "plugin">, plugins: PluginsView): PluginState {
@@ -61,20 +58,24 @@ export function pluginStateOf(track: Pick<TrackView, "id" | "plugin">, plugins: 
   return plugins.slowToStart.includes(track.id) ? "late" : "missing";
 }
 
+export const NOT_RUNNING_WORD: Record<Exclude<PluginState, "running">, string> = { starting: "starting…", late: "didn't start", missing: "missing" };
+
+const labelledAs = (label: string, state: PluginState) => (state === "running" ? label : `${label} (${NOT_RUNNING_WORD[state]})`);
+
 export interface PluginOption {
   id: string;
   label: string;
 }
 
 export function pluginOptions(track: Pick<TrackView, "id" | "plugin">, plugins: PluginsView): PluginOption[] {
-  const missing = pluginIsMissing(track, plugins);
+  const state = pluginStateOf(track, plugins);
   const found = plugins.found.map((plugin) => ({
     id: plugin.id,
-    label: missing && plugin.id === track.plugin ? `${pluginLabel(plugin)} (missing)` : pluginLabel(plugin),
+    label: plugin.id === track.plugin ? labelledAs(pluginLabel(plugin), state) : pluginLabel(plugin),
   }));
   const own = track.plugin;
   if (own === null || found.some((option) => option.id === own)) return found;
-  return [...found, { id: own, label: missing ? `${own} (missing)` : own }];
+  return [...found, { id: own, label: labelledAs(own, state) }];
 }
 
 export const pluginsLine = (plugins: PluginsView): string | null => {

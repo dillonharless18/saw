@@ -1,3 +1,4 @@
+import { CLAUDE_OPUS_4_8, CLAUDE_OPUS_5, CLAUDE_OPUS_5_5 } from "./claudeModels";
 import type { TokenUse } from "./usage";
 
 export type PricePerMillionTokens = Readonly<Record<keyof TokenUse, number>>;
@@ -11,9 +12,9 @@ const OPUS_5_5: PricePerMillionTokens = { input: 4, cacheWritten5m: 5, cacheWrit
 const OPUS_5_AND_4_8: PricePerMillionTokens = { input: 5, cacheWritten5m: 6.25, cacheWritten1h: 10, cacheRead: 0.5, output: 25 };
 
 const PRICES = new Map<string, PricePerMillionTokens>([
-  ["claude-opus-5-5", OPUS_5_5],
-  ["claude-opus-5", OPUS_5_AND_4_8],
-  ["claude-opus-4-8", OPUS_5_AND_4_8],
+  [CLAUDE_OPUS_5_5, OPUS_5_5],
+  [CLAUDE_OPUS_5, OPUS_5_AND_4_8],
+  [CLAUDE_OPUS_4_8, OPUS_5_AND_4_8],
 ]);
 
 export const priceOf = (model: string): PricePerMillionTokens | null => PRICES.get(model) ?? null;

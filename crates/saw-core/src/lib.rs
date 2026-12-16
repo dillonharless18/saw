@@ -102,6 +102,14 @@ impl Position {
     pub fn new(bar: u32, beat: u32, tick: u64) -> Self {
         Self { bar, beat, tick }
     }
+
+    fn bars_before(self) -> u64 {
+        self.bar as u64 - 1
+    }
+
+    fn beats_before(self) -> u64 {
+        self.beat as u64 - 1
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -946,8 +954,7 @@ impl Project {
 
     pub fn tick_at(&self, position: Position) -> u64 {
         let ts = self.time_signature;
-        (position.bar as u64 - 1) * ts.ticks_per_bar()
-            + (position.beat as u64 - 1) * ts.ticks_per_beat()
+        position.bars_before() * ts.ticks_per_bar() + position.beats_before() * ts.ticks_per_beat()
             + position.tick
     }
 

@@ -3,8 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;
 
 use saw_disk as disk;
-use saw_core::storage::{self, ChatEntry, ChatSummary, LyricsCard, SavedChat, StorageError, UNTITLED};
-use saw_core::storage::OpenedFile;
+use saw_core::storage::{self, ChatEntry, ChatSummary, LyricsCard, OpenedFile, SavedChat, StorageError, UNTITLED};
 use saw_core::{Project, SavePoint, Session, SetAside, missing_audio_notice};
 use saw_engine::{AudioPool, audio_files, audio_missing, grouped_by_file};
 use serde::Serialize;

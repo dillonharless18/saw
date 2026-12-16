@@ -76,7 +76,7 @@ describe("one track's block", () => {
     expect(declares(".track-head .track-switch", "min-height", "24px")).toBe(true);
   });
 
-  it("draws the pan and send knobs 22 px across", () => {
+  it("draws the pan knob 22 px across", () => {
     expect(declares(".knob", "width", "22px")).toBe(true);
     expect(declares(".knob", "height", "22px")).toBe(true);
   });

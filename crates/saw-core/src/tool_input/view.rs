@@ -5,6 +5,7 @@ use serde::Serialize;
 use super::fields::{Fields, bar_number, refused_quoting, step_names, step_ticks, text, whole_from_one, whole_in, yes_or_no};
 use super::notes::BarsAsked;
 use super::settings::UNCHANGED;
+use super::the_old_reverb::refused_if_naming_the_old_reverb;
 use crate::{CHAT_WIDTHS, CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, SONG_MAP_HEIGHTS, TRACK_LIST_WIDTHS, ToolbarItem};
 
 const RECORD_INPUTS: [&str; 2] = ["keys", "voice"];
@@ -236,7 +237,7 @@ fn set_view_needs() -> String {
 }
 
 pub fn set_view(fields: Fields, said: &str) -> Result<ViewAsked, String> {
-    super::the_old_reverb::refused_if_naming_the_old_reverb(fields)?;
+    refused_if_naming_the_old_reverb(fields)?;
     view_asked(fields).ok_or_else(|| refused_quoting(&set_view_needs(), said))
 }
 

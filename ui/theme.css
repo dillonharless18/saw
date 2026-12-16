@@ -2125,10 +2125,6 @@ button.track-plugin-name {
   background: var(--meter-clipped);
 }
 
-.track-send {
-  display: flex;
-}
-
 .track-mix .slider-label {
   width: var(--mix-label-width);
 }

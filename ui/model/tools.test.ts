@@ -503,6 +503,17 @@ describe("the set_project tool and the old reverb", () => {
   });
 });
 
+describe("the set_view tool and the old reverb", () => {
+  it("says the Mix layout ends with Master, and names no Reverb strip or send knob", () => {
+    const { inputSchema } = setViewTool(createFakeBridge(), () => {}).spec;
+    const fields = (inputSchema as { properties: Record<string, { description?: string }> }).properties;
+
+    expect(fields.layout.description).toContain("channel strips with Master at the right end");
+    expect(JSON.stringify(inputSchema).toLowerCase()).not.toContain("reverb");
+    expect(fields.send_knobs).toBeUndefined();
+  });
+});
+
 describe("the set_project tool and the key", () => {
   const NOTHING = {
     length_bars: null,

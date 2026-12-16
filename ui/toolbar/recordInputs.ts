@@ -14,3 +14,5 @@ export const snapsAHumToTheKey = (whole: ProjectView, onDrumTrack: boolean) => w
 export const inputZoneHasControls = (whole: ProjectView, shownTrack: TrackId | null, onDrumTrack: boolean, onToolbar: (item: ToolbarItem) => boolean) =>
   onToolbar("record_snap") ||
   (takesARecordInput(whole, shownTrack) && (onToolbar("record_input") || (onToolbar("key_snap") && snapsAHumToTheKey(whole, onDrumTrack))));
+
+export const countsIn = (whole: ProjectView | null) => whole?.countInOn ?? true;

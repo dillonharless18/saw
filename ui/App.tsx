@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { keyOutcome, runKeyAction, TOOLBAR_KEYS, withKey, type KeyHandlers, type KeyPress } from "./appKeys";
+import { keyOutcome, runKeyAction, type KeyHandlers, type KeyPress } from "./appKeys";
 import { clipOnTrack, clipsOf, emptyClipOver, noteStep, oneEditOfNotes, splitAtThePlayhead } from "./clipCommands";
 import {
   anyStartsFrom,
@@ -15,16 +15,11 @@ import {
   kindsOf,
   mixOf,
   undoHistoryOf,
-  GRID_OPTIONS,
   gridLabel,
   newProjectBlockedBecause,
   noteRefsOf,
-  notesSelectedWord,
   onlyNotesThere,
   playsAPlugin,
-  readoutText,
-  selectionKey,
-  sharedVelocity,
   shiftedLater,
   tookBackStep,
   trackNameOf,
@@ -32,16 +27,12 @@ import {
   whereDraggedTo,
   windowTitle,
 } from "./appView";
-import { BarsField } from "./BarsField";
 import { keepDroppedFilesFromOpening } from "./chat/fileDrops";
 import { BROWSER_DRAWING, readPicture, type PictureDrawing } from "./chat/readPicture";
 import { messageOf, withFailureWords } from "./errors";
 import { NewProjectDialog } from "./NewProjectDialog";
-import { KeyPicker } from "./KeyPicker";
-import { KeyboardStatus } from "./KeyboardStatus";
 import { textIsSelectedOnPage } from "./keyPress";
 import { useKeysOnWhatIsShown } from "./useKeysOnWhatIsShown";
-import { TempoField } from "./TempoField";
 import { MixView } from "./MixView";
 import { TrackList } from "./TrackList";
 import { pluginPicked, soundPicked, type SoundChoice } from "./soundMenu";
@@ -50,7 +41,8 @@ import { useBusVolumes, useTrackVolumes } from "./useVolumesInTurn";
 import { BUS_NOT_CHANGED, busActions as busActionsOf } from "./busActions";
 import { masterSlider } from "./masterSlider";
 import { followed } from "./automation";
-import { inputZoneHasControls, recordsVoice, snapsAHumToTheKey, takesARecordInput } from "./toolbar/recordInputs";
+import { countsIn, recordsVoice } from "./toolbar/recordInputs";
+import { AppToolbar, type ToolbarActions } from "./toolbar/AppToolbar";
 import { reverbSliders } from "./reverbSliders";
 import { useLiveSlider } from "./useLiveSlider";
 import { PaneDivider } from "./PaneDivider";
@@ -69,7 +61,6 @@ import { clipCopied, EMPTY_CLIPBOARD, forAnotherProject, notesCopied, notesOn, t
 import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "./viewChange";
 import { viewToPlan } from "./viewLookup";
 import { answerTo, NOTHING_ON_SCREEN } from "./editorAsked";
-import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import type { LeavingTheProjectFor } from "./leaving";
 import { useLeaving } from "./useLeaving";
@@ -85,22 +76,16 @@ import { silentTrackCount } from "./silentTracks";
 import { importPlace } from "./audioImport";
 import { useOpenedKeyboards } from "./useOpenedKeyboards";
 import { RECORDING_REFUSALS, recordingAsked, whyRecordingIsRefused } from "./recordRefusal";
-import { MicReadout } from "./MicReadout";
 import { CustomizeToolbar } from "./toolbar/CustomizeToolbar";
 import { SaveLayoutSheet } from "./layouts/SaveLayoutSheet";
 import { flippedPart, TRACK_HEADS_ALL_SHOWN, type TrackHeads } from "./trackHeads";
 import { colourOfTheShownTrack, type TrackColour } from "./trackColours";
 import { trackMenuAction, trackMenuLook, type TrackMenuAction, type TrackMenuLook } from "./trackMenuBar";
 import { ToolbarMenu } from "./toolbar/ToolbarMenu";
-import { NONE_HIDDEN, shows, zoneShown, type ToolbarHidden, type ToolbarItem } from "./toolbar/toolbarItems";
+import { NONE_HIDDEN, type ToolbarHidden } from "./toolbar/toolbarItems";
 import type { MenuAt } from "./useKeptOnScreen";
-import { KeySnapSwitch } from "./KeySnapSwitch";
-import { RecordInputSwitch } from "./RecordInputSwitch";
 import { afterTheTake } from "./beatboxNotices";
-import { aTakeIsUnderway, PlayControls } from "./PlayControls";
-import { ToolbarKey } from "./ToolbarKey";
-import { ToolbarSlot, ToolbarZone } from "./ToolbarZone";
-import { ToolbarSwitch, type SwitchWords } from "./ToolbarSwitch";
+import { aTakeIsUnderway } from "./PlayControls";
 import { noticeShown } from "./soundStopped";
 import { useExportNotice } from "./useExportNotice";
 import { useOpeningNotice } from "./useOpeningNotice";
@@ -152,13 +137,11 @@ import {
   type NoteRef,
   sameNote,
   type NoteView,
-  type PadView,
   type PluginStopped,
   type PluginsView,
   type Arrangement,
   type LayoutChosen,
   type ProjectView,
-  type Tick,
   type RecordInput,
   type TransportView,
   type LevelView,
@@ -232,160 +215,8 @@ export interface AppProps {
 
 const STOPPED: TransportView = { playing: false, recording: false, countInBeat: null };
 
-function RecordInputControls({
-  bridge,
-  whole,
-  shownTrack,
-  onDrumTrack,
-  onPickInput,
-  onSetKeySnap,
-  shown,
-}: {
-  bridge: Bridge;
-  whole: ProjectView;
-  shownTrack: TrackId | null;
-  onDrumTrack: boolean;
-  onPickInput: (input: RecordInput) => void;
-  onSetKeySnap: (on: boolean) => void;
-  shown: (item: ToolbarItem) => boolean;
-}) {
-  if (!takesARecordInput(whole, shownTrack)) return null;
-  return (
-    <>
-      {shown("record_input") && <RecordInputSwitch bridge={bridge} input={whole.recordInput} onDrumTrack={onDrumTrack} onPick={onPickInput} />}
-      {shown("key_snap") && snapsAHumToTheKey(whole, onDrumTrack) && <KeySnapSwitch on={whole.keySnap} hasKey={whole.key !== null} onSet={onSetKeySnap} />}
-    </>
-  );
-}
-
-const isTextEntry = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
-
-const countsIn = (whole: ProjectView | null) => whole?.countInOn ?? true;
-
 const clipNamed = (whole: ProjectView | null, trackId: TrackId, clipId: ClipId) =>
   whole?.tracks.find((track) => track.id === trackId)?.clips.find((clip) => clip.id === clipId);
-
-const CYCLE_WORDS: SwitchWords = {
-  label: "Cycle",
-  whenOn: "Cycle on: play goes round the cycle's bars",
-  whenOff: "Cycle off: play runs from the playhead to the end of the project",
-  command: "toggleCycle",
-};
-
-const METRONOME_WORDS: SwitchWords = {
-  label: "Metronome",
-  whenOn: "Metronome on: it clicks while playing or recording",
-  whenOff: "Metronome off: no click while playing or recording",
-  command: "toggleMetronome",
-};
-
-const PENCIL_WORDS: SwitchWords = {
-  label: "Pencil",
-  whenOn: "Pencil: a click on empty grid draws a note, a drag draws a longer one",
-  whenOff: "Pencil: a click on empty grid draws a note, a drag draws a longer one",
-  command: "togglePencil",
-};
-
-const COUNT_IN_WORDS: SwitchWords = {
-  label: "Count-in",
-  whenOn: `Count-in on: ${TOOLBAR_KEYS.record} from stopped clicks one bar before recording`,
-  whenOff: `Count-in off: ${TOOLBAR_KEYS.record} from stopped records at once`,
-};
-
-const SNAP_WORDS: SwitchWords = {
-  label: "Snap",
-  whenOn: "Snap on: each pass recorded lands its notes' starts on the Grid step",
-  whenOff: "Snap off: a recording keeps its timing as played",
-};
-
-function SelectedCount({ count }: { count: number }) {
-  if (count === 0) return null;
-  return (
-    <p className="muted" style={{ margin: 0 }}>
-      {count} {notesSelectedWord(count)} selected
-    </p>
-  );
-}
-
-function SelectionReadout({ notes, meter, pads }: { notes: NoteView[]; meter: ProjectView; pads: PadView[] | null }) {
-  if (notes.length === 0) return null;
-  return (
-    <p role="status" aria-label="Selected notes" className="readout">
-      {readoutText(notes, meter, pads)}
-    </p>
-  );
-}
-
-function SelectionVelocity({
-  notes,
-  revision,
-  onChange,
-}: {
-  notes: NoteView[];
-  revision: number;
-  onChange: (notes: NoteView[]) => void;
-}) {
-  if (notes.length === 0) return null;
-  return (
-    <VelocityField
-      key={selectionKey(notes)}
-      velocity={sharedVelocity(notes)}
-      revision={revision}
-      onChange={(velocity) => onChange(notes.map((note) => ({ ...note, velocity })))}
-    />
-  );
-}
-
-function HearingStatus({ hearing, playing }: { hearing: Hearing; playing: boolean }) {
-  return (
-    <p role="status" aria-label="Now hearing" className={`hearing is-${hearing}`}>
-      {playing ? "Hearing" : "Stopped on"} the <strong>{hearing}</strong>
-      <span className="muted"> · A switches{playing ? "" : ` · ${TOOLBAR_KEYS.togglePlayback} plays`}</span>
-    </p>
-  );
-}
-
-function GridPicker({ grid, onPick }: { grid: Tick; onPick: (ticks: Tick) => void }) {
-  return (
-    <label className="muted">
-      Grid{" "}
-      <select aria-label="Grid" value={grid} onChange={(e) => onPick(Number(e.target.value))}>
-        {GRID_OPTIONS.map((o) => (
-          <option key={o.ticks} value={o.ticks}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-function ProjectFields({
-  project,
-  scales,
-  revision,
-  onEdit,
-  shown,
-}: {
-  project: ProjectView;
-  scales: ScaleInfo[];
-  revision: number;
-  onEdit: (command: EditCommand) => void;
-  shown: (item: ToolbarItem) => boolean;
-}) {
-  return (
-    <>
-      {shown("key") && <KeyPicker projectKey={project.key} scales={scales} onChange={(key) => onEdit({ type: "setKey", key })} />}
-      {shown("meter") && (
-        <p className="muted" style={{ margin: 0 }} aria-label="Time signature" title="The meter is fixed for the project">
-          {project.timeSignature.numerator}/{project.timeSignature.denominator}
-        </p>
-      )}
-      {shown("bars") && <BarsField bars={project.lengthBars} revision={revision} onChange={(bars) => onEdit({ type: "setLength", bars })} />}
-      {shown("tempo") && <TempoField bpm={project.tempoBpm} revision={revision} onChange={(bpm) => onEdit({ type: "setTempo", bpm })} />}
-    </>
-  );
-}
 
 export default function App({ bridge, createProvider: givenProvider, pictureDrawing = BROWSER_DRAWING }: AppProps) {
   const createProvider = useMemo(() => givenProvider ?? claudeAskingAsKept(bridge), [givenProvider, bridge]);
@@ -1104,7 +935,6 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     },
     [bridge, showSetting],
   );
-  const onToolbar = (item: ToolbarItem) => shows(toolbarHidden, item);
 
   const proposedTracks = proposedTracksOf(whole);
   const proposalId = whole?.proposal?.id;
@@ -1608,6 +1438,23 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     else void showSetting(bridge.applyLayout(chosen.name), LAYOUT_NOT_APPLIED);
   };
 
+  const toolbarActions: ToolbarActions = {
+    toggle,
+    record,
+    toggleCycle,
+    toggleMetronome,
+    toggleCountIn,
+    pickRecordInput,
+    setKeySnap,
+    toggleRecordSnap,
+    togglePencil,
+    fit,
+    setGrid,
+    edit,
+    setVelocities,
+    setToolbarMenuAt,
+  };
+
   const proposalBar = proposalInRoll && proposal && (
     <ProposalBar open={proposal} stillWriting={claudeBusy} onAccept={acceptProposal} onReject={rejectProposal} onHear={hear} onPick={pickVariation} />
   );
@@ -1629,81 +1476,27 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   );
   return (
     <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <header
-        className="toolbar"
-        inert={dialogIsUp}
-        onContextMenu={(event) => {
-          if (!whole || isTextEntry(event.target)) return;
-          event.preventDefault();
-          setToolbarMenuAt({ x: event.clientX, y: event.clientY });
-        }}
-      >
-        <div className="toolbar-row">
-          <ToolbarZone name="Transport">
-            <PlayControls transport={transport} countIn={countsIn(whole)} onToggle={toggle} onRecord={record} />
-          </ToolbarZone>
-          {whole && (
-            <>
-              {zoneShown(toolbarHidden, "Recording") && (
-                <ToolbarZone name="Recording">
-                  {onToolbar("cycle") && <ToolbarSwitch words={CYCLE_WORDS} on={whole.cycleOn} onToggle={toggleCycle} />}
-                  {onToolbar("metronome") && <ToolbarSwitch words={METRONOME_WORDS} on={whole.metronomeOn} onToggle={toggleMetronome} />}
-                  {onToolbar("count_in") && <ToolbarSwitch words={COUNT_IN_WORDS} on={whole.countInOn} onToggle={toggleCountIn} />}
-                </ToolbarZone>
-              )}
-              {inputZoneHasControls(whole, shownTrack, onDrumTrack, onToolbar) && (
-                <ToolbarZone name="Input">
-                  <RecordInputControls
-                    bridge={bridge}
-                    whole={whole}
-                    shownTrack={shownTrack}
-                    onDrumTrack={onDrumTrack}
-                    onPickInput={pickRecordInput}
-                    onSetKeySnap={setKeySnap}
-                    shown={onToolbar}
-                  />
-                  {onToolbar("record_snap") && <ToolbarSwitch words={SNAP_WORDS} on={whole.recordSnap} onToggle={toggleRecordSnap} />}
-                </ToolbarZone>
-              )}
-            </>
-          )}
-          <ToolbarSlot name="Status">
-            {proposal && <HearingStatus hearing={proposal.hearing} playing={playing} />}
-            <MicReadout bridge={bridge} takeUnderway={takeUnderway} />
-          </ToolbarSlot>
-        </div>
-        <div className="toolbar-row">
-          {zoneShown(toolbarHidden, "Editing") && (
-            <ToolbarZone name="Editing">
-              {onToolbar("pencil") && <ToolbarSwitch words={PENCIL_WORDS} on={pencil} onToggle={togglePencil} />}
-              {onToolbar("fit") && (
-                <button type="button" className="tool" title={withKey("Show the whole project", "fit")} aria-keyshortcuts={TOOLBAR_KEYS.fit} onClick={fit}>
-                  Fit
-                  <ToolbarKey command="fit" />
-                </button>
-              )}
-              {onToolbar("grid") && <GridPicker grid={grid} onPick={setGrid} />}
-            </ToolbarZone>
-          )}
-          {project && zoneShown(toolbarHidden, "Project") && (
-            <ToolbarZone name="Project">
-              <ProjectFields project={project} scales={scales} revision={coreAnswers} onEdit={edit} shown={onToolbar} />
-            </ToolbarZone>
-          )}
-          {onToolbar("selection") && (
-            <ToolbarSlot name="Selection">
-              <SelectedCount count={selection.length} />
-              {project && <SelectionReadout notes={selectedNotes} meter={project} pads={pads} />}
-              <SelectionVelocity notes={chosenNotes} revision={coreAnswers} onChange={setVelocities} />
-            </ToolbarSlot>
-          )}
-          {keyboards && onToolbar("midi_keyboard") && (
-            <ToolbarZone name="MIDI keyboard">
-              <KeyboardStatus opened={keyboards} />
-            </ToolbarZone>
-          )}
-        </div>
-      </header>
+      <AppToolbar
+        bridge={bridge}
+        whole={whole}
+        project={project}
+        shownTrack={shownTrack}
+        onDrumTrack={onDrumTrack}
+        transport={transport}
+        proposal={proposal}
+        toolbarHidden={toolbarHidden}
+        pencil={pencil}
+        grid={grid}
+        scales={scales}
+        coreAnswers={coreAnswers}
+        selection={selection}
+        selectedNotes={selectedNotes}
+        chosenNotes={chosenNotes}
+        pads={pads}
+        keyboards={keyboards}
+        dialogIsUp={dialogIsUp}
+        actions={toolbarActions}
+      />
       {shownNotice && (
         <div className="app-notice" inert={dialogIsUp}>
           <p role="alert">{shownNotice}</p>

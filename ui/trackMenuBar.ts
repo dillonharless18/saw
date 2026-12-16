@@ -58,7 +58,12 @@ const checkOf = (which: Switch, selected: TrackView | null, whole: ProjectView |
 
 export const ticksAsTheTrackHasIt = (choice: TrackMenuChoice) => choice.type === "shownOnOthers" || choice.type === "showsOthers";
 
-export function trackMenuLook(whole: ProjectView | null, shownTrack: TrackId | null): TrackMenuLook {
+export interface TrackFocus {
+  readonly whole: ProjectView | null;
+  readonly shownTrack: TrackId | null;
+}
+
+export function trackMenuLook({ whole, shownTrack }: TrackFocus): TrackMenuLook {
   const selected = selectedOf(whole, shownTrack);
   return {
     sounds: soundsToAdd(whole?.sounds ?? []),
@@ -69,7 +74,7 @@ export function trackMenuLook(whole: ProjectView | null, shownTrack: TrackId | n
   };
 }
 
-export function trackMenuAction(choice: TrackMenuChoice, whole: ProjectView | null, shownTrack: TrackId | null): TrackMenuAction | null {
+export function trackMenuAction(choice: TrackMenuChoice, { whole, shownTrack }: TrackFocus): TrackMenuAction | null {
   if (choice.type === "newTrack") return { type: "addTrack", sound: choice.sound };
   if (choice.type === "newBus") return whole === null ? null : { type: "newBus" };
   const selected = selectedOf(whole, shownTrack);

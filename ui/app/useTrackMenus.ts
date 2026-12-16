@@ -28,7 +28,7 @@ export interface TrackMenusShell {
 }
 
 export function useTrackMenus({ bridge, whole, shownTrack, latest, actions, setWhole, setNotice }: TrackMenusShell) {
-  const trackMenu = JSON.stringify(trackMenuLook(whole, shownTrack));
+  const trackMenu = JSON.stringify(trackMenuLook({ whole, shownTrack }));
   useEffect(() => {
     const look = JSON.parse(trackMenu) as TrackMenuLook;
     bridge.showTrackMenu(look).catch((why: unknown) => console.error(`The Track menu could not be updated: ${messageOf(why)}`));
@@ -45,8 +45,8 @@ export function useTrackMenus({ bridge, whole, shownTrack, latest, actions, setW
   useEffect(
     () =>
       bridge.onTrackMenuChosen((choice) => {
-        const tickedAsTheTrackHasIt = () => bridge.showTrackMenu(trackMenuLook(latest.current.whole, latest.current.shownTrack));
-        const done = doTrackMenuAction.current(trackMenuAction(choice, latest.current.whole, latest.current.shownTrack));
+        const tickedAsTheTrackHasIt = () => bridge.showTrackMenu(trackMenuLook(latest.current));
+        const done = doTrackMenuAction.current(trackMenuAction(choice, latest.current));
         if (ticksAsTheTrackHasIt(choice))
           void done.then(tickedAsTheTrackHasIt).catch((why: unknown) => console.error(`The Track menu could not be ticked: ${messageOf(why)}`));
       }),

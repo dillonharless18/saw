@@ -1145,6 +1145,7 @@ pub use effect_kind::EffectKind;
 pub use picks::Picks;
 pub use plugin_sound::plugin_sound_name;
 pub use plugin_controls::{ControlSet, ControlsChanged, ControlsNotSet, ControlsOf, ControlsSetRefused, ControlsToSet, controls_card, controls_set_asked, ON_OR_OFF, PluginControl, PluginControls, PluginControlsRefused, PluginPlace, says_what_it_does};
+pub(crate) use plugin_controls::PluginsOn;
 pub use plugin::{AudioUnitId, FourCharCode, PluginFormat, PluginFound, PluginId, PluginIdRefused, PluginNotPlayable, PluginRef, PluginRole, PluginsFound};
 pub use pitches_named::{BadName, NoPitchesThere, NotesStartingInError};
 pub use notation::{BadLine, NOTE_NAMES, NotesError, RegionError, quoted_name};

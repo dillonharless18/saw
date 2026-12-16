@@ -36,18 +36,35 @@ impl PluginPlace {
         }
     }
 
-    fn on(self, track: &Track) -> String {
+    fn on(self, strip: &PluginsOn) -> String {
         match self {
-            PluginPlace::Instrument => format!("the instrument on {}", quoted_name(&track.name)),
-            PluginPlace::Effect(place) => format!("effect {} on {}", place + 1, quoted_name(&track.name)),
+            PluginPlace::Instrument => format!("the instrument on {}", strip.words),
+            PluginPlace::Effect(place) => format!("effect {} on {}", place + 1, strip.words),
         }
     }
 
-    fn plugin_of(self, track: &Track) -> Option<&PluginRef> {
+    fn plugin_of<'p>(self, strip: &PluginsOn<'p>) -> Option<&'p PluginRef> {
         match self {
-            PluginPlace::Instrument => track.instrument.as_ref(),
-            PluginPlace::Effect(place) => track.strip.effects.get(place),
+            PluginPlace::Instrument => strip.instrument,
+            PluginPlace::Effect(place) => strip.effects.get(place),
         }
+    }
+}
+
+pub(crate) struct PluginsOn<'p> {
+    track: TrackId,
+    words: String,
+    instrument: Option<&'p PluginRef>,
+    effects: &'p [PluginRef],
+}
+
+impl<'p> PluginsOn<'p> {
+    pub(crate) fn track(track: &'p Track) -> Self {
+        PluginsOn { track: track.id, words: quoted_name(&track.name), instrument: track.instrument.as_ref(), effects: &track.strip.effects }
+    }
+
+    fn places(&self) -> impl Iterator<Item = PluginPlace> + '_ {
+        self.instrument.iter().map(|_| PluginPlace::Instrument).chain((0..self.effects.len()).map(PluginPlace::Effect))
     }
 }
 
@@ -74,8 +91,8 @@ pub struct PluginControls {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PluginControlsRefused {
     UnknownTrack { name: String, known: Vec<String> },
-    NoInstrument { track: String },
-    NoEffect { track: String, effects: usize, asked: usize },
+    NoInstrument { strip: String },
+    NoEffect { strip: String, effects: usize, asked: usize },
     NotRead { place: String },
 }
 
@@ -83,9 +100,9 @@ impl fmt::Display for PluginControlsRefused {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             PluginControlsRefused::UnknownTrack { name, known } => write!(f, "there is no track named {}. The tracks are: {}.", quoted_name(name), quoted(known)),
-            PluginControlsRefused::NoInstrument { track } => write!(f, "{} plays no instrument plugin, so it has no place 0.", quoted_name(track)),
-            PluginControlsRefused::NoEffect { track, effects, asked } => {
-                write!(f, "{} has {}, so it has no effect {asked}.", quoted_name(track), counted(*effects, "effect", "effects"))
+            PluginControlsRefused::NoInstrument { strip } => write!(f, "{strip} plays no instrument plugin, so it has no place 0."),
+            PluginControlsRefused::NoEffect { strip, effects, asked } => {
+                write!(f, "{strip} has {}, so it has no effect {asked}.", counted(*effects, "effect", "effects"))
             }
             PluginControlsRefused::NotRead { place } => write!(
                 f,
@@ -208,46 +225,47 @@ fn listing(read: &ControlsOf, place: &str, words: &str) -> String {
     format!("{plugin} has {} of its {all} controls named with {}:\n{}", lines.len(), quoted_name(words), lines.concat())
 }
 
-fn track_asked<'a>(project: &'a Project, name: &str) -> Result<&'a Track, PluginControlsRefused> {
-    project.tracks().iter().find(|track| track.name == name).ok_or_else(|| PluginControlsRefused::UnknownTrack {
+fn strip_asked<'a>(project: &'a Project, name: &str) -> Result<PluginsOn<'a>, PluginControlsRefused> {
+    let track = project.tracks().iter().find(|track| track.name == name).ok_or_else(|| PluginControlsRefused::UnknownTrack {
         name: name.to_string(),
         known: project.tracks().iter().map(|track| track.name.clone()).collect(),
-    })
+    })?;
+    Ok(PluginsOn::track(track))
 }
 
-fn plugin_asked(track: &Track, place: PluginPlace) -> Result<&PluginRef, PluginControlsRefused> {
-    place.plugin_of(track).ok_or_else(|| match place {
-        PluginPlace::Instrument => PluginControlsRefused::NoInstrument { track: track.name.clone() },
-        PluginPlace::Effect(asked) => PluginControlsRefused::NoEffect { track: track.name.clone(), effects: track.strip.effects.len(), asked: asked + 1 },
+fn plugin_asked<'p>(strip: &PluginsOn<'p>, place: PluginPlace) -> Result<&'p PluginRef, PluginControlsRefused> {
+    place.plugin_of(strip).ok_or_else(|| match place {
+        PluginPlace::Instrument => PluginControlsRefused::NoInstrument { strip: strip.words.clone() },
+        PluginPlace::Effect(asked) => PluginControlsRefused::NoEffect { strip: strip.words.clone(), effects: strip.effects.len(), asked: asked + 1 },
     })
 }
 
 impl PluginControls {
-    fn of(&self, track: &Track, place: PluginPlace) -> Option<&ControlsOf> {
-        let plugin = place.plugin_of(track)?;
-        self.read.iter().find(|read| read.track == track.id && read.place == place && read.plugin == plugin.id)
+    fn of(&self, strip: &PluginsOn, place: PluginPlace) -> Option<&ControlsOf> {
+        let plugin = place.plugin_of(strip)?;
+        self.read.iter().find(|read| read.track == strip.track && read.place == place && read.plugin == plugin.id)
     }
 
-    pub(crate) fn read_at(&self, track: &Track, place: PluginPlace) -> Result<&ControlsOf, PluginControlsRefused> {
-        plugin_asked(track, place)?;
-        self.of(track, place).ok_or_else(|| PluginControlsRefused::NotRead { place: place.on(track) })
+    fn read_at(&self, strip: &PluginsOn, place: PluginPlace) -> Result<&ControlsOf, PluginControlsRefused> {
+        plugin_asked(strip, place)?;
+        self.of(strip, place).ok_or_else(|| PluginControlsRefused::NotRead { place: place.on(strip) })
     }
 
     pub fn listed(&self, project: &Project, asked: &PluginControlsAsked) -> Result<String, PluginControlsRefused> {
-        let track = track_asked(project, &asked.track)?;
+        let strip = strip_asked(project, &asked.track)?;
         let place = PluginPlace::asked(asked.place);
-        let read = self.read_at(track, place)?;
-        Ok(listing(read, &place.on(track), &asked.words))
+        let read = self.read_at(&strip, place)?;
+        Ok(listing(read, &place.on(&strip), &asked.words))
     }
 
-    pub(crate) fn to_set(&self, track: &Track, place: PluginPlace, said: &str) -> Result<ControlsSetCarded, ControlsNotSet> {
-        let read = self.read_at(track, place).map_err(ControlsNotSet::Place)?;
+    pub(crate) fn to_set(&self, strip: &PluginsOn, place: PluginPlace, said: &str) -> Result<ControlsSetCarded, ControlsNotSet> {
+        let read = self.read_at(strip, place).map_err(ControlsNotSet::Place)?;
         let asked = controls_set_asked(&read.controls, said).map_err(|refused| ControlsNotSet::Values { plugin: read.name.clone(), refused })?;
         if asked.is_empty() {
             return Err(ControlsNotSet::AlreadySo);
         }
-        let to_set = ControlsToSet { track: track.id, place, settings: asked.iter().map(|set| (set.id, set.value)).collect() };
-        Ok(ControlsSetCarded { to_set, card: controls_card(&read.name, &place.on(track), &asked) })
+        let to_set = ControlsToSet { track: strip.track, place, settings: asked.iter().map(|set| (set.id, set.value)).collect() };
+        Ok(ControlsSetCarded { to_set, card: controls_card(&read.name, &place.on(strip), &asked) })
     }
 
     pub(crate) fn know_set(&mut self, set: &ControlsToSet) {
@@ -263,15 +281,14 @@ impl PluginControls {
         let lines: String = project
             .tracks()
             .iter()
-            .flat_map(|track| places_of(track).filter_map(move |place| Some((track, place, self.of(track, place)?))))
-            .map(|(track, place, read)| counted_line(read, &place.on(track)))
+            .map(|track| self.counted_lines(&PluginsOn::track(track)))
             .collect();
         if lines.is_empty() { String::new() } else { format!("{CONTEXT_HEADING}{lines}") }
     }
-}
 
-fn places_of(track: &Track) -> impl Iterator<Item = PluginPlace> + '_ {
-    track.instrument.iter().map(|_| PluginPlace::Instrument).chain((0..track.strip.effects.len()).map(PluginPlace::Effect))
+    fn counted_lines(&self, strip: &PluginsOn) -> String {
+        strip.places().filter_map(|place| Some(counted_line(self.of(strip, place)?, &place.on(strip)))).collect()
+    }
 }
 
 fn counted_line(read: &ControlsOf, place: &str) -> String {

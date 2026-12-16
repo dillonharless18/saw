@@ -33,7 +33,7 @@ fn amount_of(amount: saw_core::SendAmount) -> f32 {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum SlotFrom {
+pub(crate) enum FromSlot {
     Track(usize),
     Bus(usize),
 }
@@ -44,7 +44,7 @@ struct HeldSend {
     to: u32,
     start: f32,
     target: f32,
-    placed: Option<(SlotFrom, usize)>,
+    placed: Option<(FromSlot, usize)>,
 }
 
 impl HeldSend {
@@ -100,8 +100,8 @@ impl HeldSends {
     pub fn placed_by(&mut self, track_slot: impl Fn(u32) -> Option<usize>, bus_slot: impl Fn(u32) -> Option<usize>) {
         for held in self.held[..self.len].iter_mut() {
             let from = match held.from {
-                Sender::Track(track) => track_slot(track).map(SlotFrom::Track),
-                Sender::Bus(bus) => bus_slot(bus).map(SlotFrom::Bus),
+                Sender::Track(track) => track_slot(track).map(FromSlot::Track),
+                Sender::Bus(bus) => bus_slot(bus).map(FromSlot::Bus),
             };
             held.placed = from.zip(bus_slot(held.to));
         }
@@ -122,42 +122,42 @@ impl HeldSends {
     }
 
     fn let_go_of_the_done(&mut self) {
-        let mut kept = 0;
+        let mut still_held = 0;
         for place in 0..self.len {
             if !self.held[place].is_done() {
-                self.held[kept] = self.held[place];
-                kept += 1;
+                self.held[still_held] = self.held[place];
+                still_held += 1;
             }
         }
-        self.len = kept;
+        self.len = still_held;
     }
 
-    fn placed_at(&self, at: usize) -> impl Iterator<Item = (SlotFrom, usize, f32)> + '_ {
+    fn placed_at(&self, at: usize) -> impl Iterator<Item = (FromSlot, usize, f32)> + '_ {
         let kept = self.kept[at];
         self.each().iter().filter_map(move |held| held.placed.map(|(from, to)| (from, to, held.amount_at(kept))))
     }
 
     pub fn sent_by_each_track(&self, at: usize) -> impl Iterator<Item = (usize, usize, f32)> + '_ {
         self.placed_at(at).filter_map(|(from, to, amount)| match from {
-            SlotFrom::Track(slot) => Some((slot, to, amount)),
-            SlotFrom::Bus(_) => None,
+            FromSlot::Track(slot) => Some((slot, to, amount)),
+            FromSlot::Bus(_) => None,
         })
     }
 
-    pub fn sent_by(&self, sender: SlotFrom, at: usize) -> impl Iterator<Item = (usize, f32)> + '_ {
+    pub fn sent_by(&self, sender: FromSlot, at: usize) -> impl Iterator<Item = (usize, f32)> + '_ {
         self.placed_at(at).filter(move |(from, _, _)| *from == sender).map(|(_, to, amount)| (to, amount))
     }
 
     pub fn between_buses(&self) -> impl Iterator<Item = (usize, usize)> + Clone + '_ {
         self.each().iter().filter_map(|held| match held.placed {
-            Some((SlotFrom::Bus(from), to)) => Some((from, to)),
-            Some((SlotFrom::Track(_), _)) | None => None,
+            Some((FromSlot::Bus(from), to)) => Some((from, to)),
+            Some((FromSlot::Track(_), _)) | None => None,
         })
     }
 
-    pub fn touch(&self, bus_slot: usize) -> bool {
+    pub fn reach_or_leave(&self, bus_slot: usize) -> bool {
         self.each().iter().any(|held| match held.placed {
-            Some((from, to)) => to == bus_slot || from == SlotFrom::Bus(bus_slot),
+            Some((from, to)) => to == bus_slot || from == FromSlot::Bus(bus_slot),
             None => false,
         })
     }
@@ -221,11 +221,11 @@ mod tests {
         sends.settle();
         sends.aimed_at(std::iter::empty());
         placed(&mut sends);
-        assert!(sends.touch(4));
+        assert!(sends.reach_or_leave(4));
         assert!(amounts_at(&sends, 0)[0].2 > 0.0);
         (0..40).for_each(|_| sends.ran(A_RUN));
         assert!(amounts_at(&sends, 0).is_empty());
-        assert!(!sends.touch(4));
+        assert!(!sends.reach_or_leave(4));
     }
 
     #[test]
@@ -245,8 +245,8 @@ mod tests {
         sends.settle();
         placed(&mut sends);
         assert_eq!(sends.between_buses().collect::<Vec<_>>(), vec![(1, 3), (3, 6)]);
-        assert_eq!(sends.sent_by(SlotFrom::Bus(3), 0).collect::<Vec<_>>(), vec![(6, HALF)]);
-        assert!(sends.touch(1) && sends.touch(6) && !sends.touch(2));
+        assert_eq!(sends.sent_by(FromSlot::Bus(3), 0).collect::<Vec<_>>(), vec![(6, HALF)]);
+        assert!(sends.reach_or_leave(1) && sends.reach_or_leave(6) && !sends.reach_or_leave(2));
     }
 
     #[test]

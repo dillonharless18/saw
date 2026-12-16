@@ -220,6 +220,7 @@ mod tests {
     fn a_loop_passing_for_one_run_still_gives_every_bus_one_place() {
         let slots = BusSlots::NONE_HELD.holding([10, 11, 12].into_iter());
         let order = slots.in_the_order([10, 11, 12].into_iter(), [(0, 1), (1, 0), (2, 2)].into_iter());
+        assert_eq!(order, slots.in_the_order([10, 11, 12].into_iter(), [(0, 1), (1, 0), (2, 2)].into_iter()));
         let mut each: Vec<usize> = order.each().collect();
         each.sort_unstable();
         assert_eq!(each, vec![0, 1, 2]);

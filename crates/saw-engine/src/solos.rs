@@ -17,12 +17,12 @@ pub(crate) struct HeardThroughTheSolos {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum SentFrom {
+pub(crate) enum FromPlace {
     Track(usize),
     Bus(usize),
 }
 
-pub(crate) fn heard_through_the_solos(tracks: &[TrackSwitches], buses: &[Switches], sends: &[(SentFrom, usize)]) -> HeardThroughTheSolos {
+pub(crate) fn heard_through_the_solos(tracks: &[TrackSwitches], buses: &[Switches], sends: &[(FromPlace, usize)]) -> HeardThroughTheSolos {
     let any_soloed = tracks.iter().any(|track| track.switches.soloed) || buses.iter().any(|bus| bus.soloed);
     let bus_soloed = |bus: Option<usize>| bus.and_then(|bus| buses.get(bus)).is_some_and(|bus| bus.soloed);
     let track_heard = |track: &TrackSwitches| !track.switches.muted && (!any_soloed || track.switches.soloed || bus_soloed(track.on_bus));
@@ -31,15 +31,15 @@ pub(crate) fn heard_through_the_solos(tracks: &[TrackSwitches], buses: &[Switche
     HeardThroughTheSolos { tracks: tracks.iter().map(track_heard).collect(), buses: buses.iter().enumerate().map(bus_heard).collect() }
 }
 
-pub(crate) fn buses_kept_heard_by_a_solo(tracks: &[TrackSwitches], buses: &[Switches], sends: &[(SentFrom, usize)]) -> Vec<usize> {
+pub(crate) fn buses_kept_heard_by_a_solo(tracks: &[TrackSwitches], buses: &[Switches], sends: &[(FromPlace, usize)]) -> Vec<usize> {
     let kept = reached_by_a_solo(tracks, buses, sends);
     (0..buses.len()).filter(|&place| !buses[place].soloed && kept[place]).collect()
 }
 
-fn reached_by_a_solo(tracks: &[TrackSwitches], buses: &[Switches], sends: &[(SentFrom, usize)]) -> Vec<bool> {
-    let soloed = |from: SentFrom| match from {
-        SentFrom::Track(place) => tracks.get(place).is_some_and(|track| track.switches.soloed),
-        SentFrom::Bus(place) => buses.get(place).is_some_and(|bus| bus.soloed),
+fn reached_by_a_solo(tracks: &[TrackSwitches], buses: &[Switches], sends: &[(FromPlace, usize)]) -> Vec<bool> {
+    let soloed = |from: FromPlace| match from {
+        FromPlace::Track(place) => tracks.get(place).is_some_and(|track| track.switches.soloed),
+        FromPlace::Bus(place) => buses.get(place).is_some_and(|bus| bus.soloed),
     };
     let on_soloed_tracks = tracks.iter().filter(|track| track.switches.soloed).filter_map(|track| track.on_bus);
     let sent_from_solos = sends.iter().filter(|(from, _)| soloed(*from)).map(|(_, to)| *to);
@@ -48,7 +48,7 @@ fn reached_by_a_solo(tracks: &[TrackSwitches], buses: &[Switches], sends: &[(Sen
     while let Some(bus) = waiting.pop() {
         if bus < reached.len() && !reached[bus] {
             reached[bus] = true;
-            waiting.extend(sends.iter().filter(|(from, _)| *from == SentFrom::Bus(bus)).map(|(_, to)| *to));
+            waiting.extend(sends.iter().filter(|(from, _)| *from == FromPlace::Bus(bus)).map(|(_, to)| *to));
         }
     }
     reached
@@ -71,7 +71,7 @@ mod tests {
         heard_sending(tracks, buses, &[])
     }
 
-    fn heard_sending(tracks: &[TrackSwitches], buses: &[Switches], sends: &[(SentFrom, usize)]) -> (Vec<bool>, Vec<bool>) {
+    fn heard_sending(tracks: &[TrackSwitches], buses: &[Switches], sends: &[(FromPlace, usize)]) -> (Vec<bool>, Vec<bool>) {
         let heard = heard_through_the_solos(tracks, buses, sends);
         (heard.tracks, heard.buses)
     }
@@ -125,7 +125,7 @@ mod tests {
     fn a_bus_a_soloed_track_sends_to_is_kept_heard_and_so_is_every_bus_reached_from_it_by_sends() {
         let tracks = [track(SOLOED, None), track(PLAIN, None)];
         let buses = [PLAIN, PLAIN, PLAIN, PLAIN];
-        let sends = [(SentFrom::Track(0), 0), (SentFrom::Bus(0), 1), (SentFrom::Track(1), 2), (SentFrom::Bus(2), 3)];
+        let sends = [(FromPlace::Track(0), 0), (FromPlace::Bus(0), 1), (FromPlace::Track(1), 2), (FromPlace::Bus(2), 3)];
         assert_eq!(heard_sending(&tracks, &buses, &sends), (vec![true, false], vec![true, true, false, false]));
         assert_eq!(buses_kept_heard_by_a_solo(&tracks, &buses, &sends), vec![0, 1]);
     }
@@ -134,7 +134,7 @@ mod tests {
     fn the_buses_a_soloed_tracks_bus_and_a_soloed_bus_send_to_are_kept_heard_but_a_muted_one_stays_silent() {
         let tracks = [track(SOLOED, Some(0))];
         let buses = [PLAIN, PLAIN, SOLOED, MUTED, PLAIN];
-        let sends = [(SentFrom::Bus(0), 1), (SentFrom::Bus(2), 3), (SentFrom::Bus(2), 4)];
+        let sends = [(FromPlace::Bus(0), 1), (FromPlace::Bus(2), 3), (FromPlace::Bus(2), 4)];
         assert_eq!(heard_sending(&tracks, &buses, &sends).1, vec![true, true, true, false, true]);
         assert_eq!(buses_kept_heard_by_a_solo(&tracks, &buses, &sends), vec![0, 1, 3, 4]);
     }

@@ -1,5 +1,5 @@
 use saw_core::{BusId, Clip, Command, Note, Output, Project, Sound, StripKey, StripSetting, TimeSignature, TrackId, TrackSetting};
-use saw_engine::{AudioProcessor, Effect, EngineHandle, ScaledAndRaised, Sequence, SinePerNote, create_engine};
+use saw_engine::{AudioProcessor, Effect, EngineHandle, HeardLater, ScaledAndRaised, Sequence, SinePerNote, create_engine};
 
 const SAMPLE_RATE: u32 = 48_000;
 const CHANNELS: usize = 2;
@@ -15,6 +15,7 @@ const HALVED: ScaledAndRaised = ScaledAndRaised { scaled_by: 0.5, then_raised_by
 const HALF: u8 = 50;
 const A_QUARTER: u8 = 25;
 const ALL: u8 = 100;
+const LATENCY: usize = 300;
 
 struct Band {
     project: Project,
@@ -207,4 +208,21 @@ fn soloing_a_track_keeps_heard_the_buses_its_sends_reach_and_they_are_reported_k
     assert_eq!(kept, vec![reverb.0, after.0]);
     assert_eq!(band.project.buses_kept_heard_by_a_solo(), vec![reverb, after]);
     assert_close(&played(&band.project), &scaled(&first_alone(&band), 1.0 + 0.5 + 0.5 * 0.5));
+}
+
+#[test]
+fn a_bus_with_latency_sends_in_line_with_what_it_plays_itself() {
+    let band = a_bar_of_two();
+    let mut alone = band.project.track_alone(band.first);
+    let latent = a_bus(&mut alone, "Latent");
+    let plain = a_bus(&mut alone, "Plain");
+    route(&mut alone, band.first, latent);
+    let mut sending = alone.clone();
+    send(&mut sending, StripKey::Bus(latent), plain, ALL);
+    let late = || -> Vec<(BusId, Vec<Box<dyn Effect>>)> { vec![(latent, vec![Box::new(HeardLater::by(LATENCY))])] };
+
+    let itself = played_with(&alone, Vec::new(), late());
+
+    assert!(sounds(&itself));
+    assert_close(&played_with(&sending, Vec::new(), late()), &scaled(&itself, 2.0));
 }

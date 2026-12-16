@@ -416,7 +416,10 @@ fn a_restored_clip_length_of_nothing_or_past_what_a_project_can_hold_is_refused(
     let (p, _, clip) = a_clip_over_the_whole_of_an_8_bar_project();
     let name = p.clip(clip).unwrap().name().to_string();
 
-    assert_eq!(refused_leaving_it_as_it_was(&p, restore_extent(8, (0, 8 * BAR), vec![(clip, 0)])), CommandError::NoClipSpan);
+    assert_eq!(
+        refused_leaving_it_as_it_was(&p, restore_extent(8, (0, 8 * BAR), vec![(clip, 0)])),
+        CommandError::NoClipLength { clip: name.clone() }
+    );
     assert_eq!(
         refused_leaving_it_as_it_was(&p, restore_extent(8, (0, 8 * BAR), vec![(clip, u64::MAX)])),
         CommandError::BeyondReach { clip: name }
@@ -443,4 +446,33 @@ fn a_restored_clip_length_shorter_than_its_notes_is_kept() {
     p.apply(restore_extent(8, (0, 8 * BAR), vec![(clip, QUARTER / 2)])).unwrap();
 
     assert_eq!(clips_of(&p), [(clip, 0, QUARTER / 2)]);
+}
+
+#[test]
+fn a_corrupt_restore_in_a_step_is_refused_with_the_project_and_the_history_as_they_were() {
+    let (mut p, _, _) = a_clip_over_the_whole_of_an_8_bar_project();
+    let mut history = History::new();
+    history.apply(&mut p, vec![set_length(12)]).unwrap();
+    let (before, undo_before) = (p.clone(), history.undo_step_id());
+
+    let refused = history.apply(&mut p, vec![set_length(10), restore_extent(0, (0, BAR), Vec::new())]);
+
+    assert_eq!(refused, Err(CommandError::BadLength { bars: 0 }));
+    assert_eq!((&p, history.undo_step_id()), (&before, undo_before));
+    history.undo(&mut p).unwrap();
+    assert_eq!(p.length_bars(), 8);
+}
+
+#[test]
+fn a_restore_in_a_step_that_leaves_a_looped_clip_shorter_than_a_beat_is_refused() {
+    let OneClip { project: mut p, clip, .. } = one_clip_project(Clip::midi(BAR, vec![Note::new(C4, 0, QUARTER, 100)]), 0);
+    p.apply(set_length(8)).unwrap();
+    p.apply(Command::LoopClip { clip, end_tick: 4 * BAR }).unwrap();
+    let before = p.clone();
+    let mut history = History::new();
+
+    let refused = history.apply(&mut p, vec![restore_extent(8, (0, 8 * BAR), vec![(clip, QUARTER - 1)])]);
+
+    assert!(matches!(refused, Err(CommandError::LoopShorterThanABeat { .. })), "{refused:?}");
+    assert_eq!(p, before);
 }

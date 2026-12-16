@@ -474,6 +474,7 @@ pub enum CommandError {
     TrackExists(TrackId),
     ClipsDoNotFit,
     ClipsWouldOverlap { track: String },
+    NoClipLength { clip: String },
     LastTrack,
     TooManyTracks { max: usize },
     NoIdsLeft,
@@ -560,6 +561,7 @@ impl fmt::Display for CommandError {
             CommandError::NoStep => f.write_str("notes cannot be quantised to a step of no length"),
             CommandError::ClipsDoNotFit => f.write_str(CLIPS_DO_NOT_FIT),
             CommandError::ClipsWouldOverlap { track } => write!(f, "clips on {} would then overlap", quoted_name(track)),
+            CommandError::NoClipLength { clip } => write!(f, "{} would then last no time at all", quoted_name(clip)),
             CommandError::BadTrackName { name } => f.write_str(&bad_track_name_words(name)),
             CommandError::NoClipName => f.write_str("a clip needs a name"),
             CommandError::UnknownTrack(track) => write!(f, "there is no track {}", track.0),
@@ -1302,42 +1304,16 @@ impl Project {
     }
 
     fn set_length(&mut self, bars: u32) -> Result<Applied, CommandError> {
-        if !(1..=MAX_BARS).contains(&bars) {
-            return Err(CommandError::BadLength { bars });
-        }
+        check_length(bars)?;
         let cycle = self.cycle_for_length(bars);
         Ok((Vec::new(), self.set_extent(bars, cycle, Vec::new())))
     }
 
     fn restore_extent(&mut self, bars: u32, loop_range: (u64, u64), clip_lengths: Vec<(ClipId, u64)>) -> Result<Applied, CommandError> {
-        if !(1..=MAX_BARS).contains(&bars) {
-            return Err(CommandError::BadLength { bars });
-        }
-        self.check_cycle_inside(loop_range, u64::from(bars) * self.time_signature.ticks_per_bar())?;
-        self.check_clip_lengths(&clip_lengths)?;
+        check_length(bars)?;
+        check_cycle(self.time_signature, loop_range, u64::from(bars) * self.time_signature.ticks_per_bar())?;
+        check_clip_lengths(&self.tracks, &self.clips, &clip_lengths)?;
         Ok((Vec::new(), self.set_extent(bars, loop_range, clip_lengths)))
-    }
-
-    fn check_clip_lengths(&self, clip_lengths: &[(ClipId, u64)]) -> Result<(), CommandError> {
-        for (clip, length_ticks) in clip_lengths {
-            self.clip(*clip).ok_or(CommandError::UnknownClip(*clip))?;
-            if *length_ticks == 0 {
-                return Err(CommandError::NoClipSpan);
-            }
-            if *length_ticks > MAX_TICKS {
-                return Err(CommandError::BeyondReach { clip: self.clip_name(*clip) });
-            }
-        }
-        match self.track_overlapping_with(clip_lengths) {
-            Some(track) => Err(CommandError::ClipsWouldOverlap { track: track.name.clone() }),
-            None => Ok(()),
-        }
-    }
-
-    fn track_overlapping_with(&self, restored: &[(ClipId, u64)]) -> Option<&Track> {
-        let mut lengths = clip_lengths(&self.clips);
-        lengths.extend(restored.iter().copied());
-        self.tracks.iter().find(|track| any_overlap(&in_order(clip_spans(&track.placements, |clip| lengths.get(&clip).copied()))))
     }
 
     fn set_tempo(&mut self, bpm: f64) -> Result<Applied, CommandError> {
@@ -2208,23 +2184,13 @@ impl Project {
         previous_tracks
     }
 
-    fn check_cycle_inside(&self, (start_tick, end_tick): (u64, u64), length_ticks: u64) -> Result<(), CommandError> {
-        if start_tick >= end_tick || end_tick > length_ticks {
-            return Err(CommandError::BadLoop { start_tick, end_tick, length_ticks });
-        }
-        if !self.time_signature.holds_a_beat((start_tick, end_tick)) {
-            return Err(CommandError::CycleShorterThanABeat { start_tick, end_tick, ticks_per_beat: self.time_signature.ticks_per_beat() });
-        }
-        Ok(())
-    }
-
     fn set_key(&mut self, key: Option<Key>) -> Result<Applied, CommandError> {
         let was = std::mem::replace(&mut self.key, key);
         Ok((Vec::new(), Command::SetKey { key: was }))
     }
 
     fn change_cycle(&mut self, start_tick: u64, end_tick: u64) -> Result<Applied, CommandError> {
-        self.check_cycle_inside((start_tick, end_tick), self.length_ticks())?;
+        check_cycle(self.time_signature, (start_tick, end_tick), self.length_ticks())?;
         let (was_start, was_end) = std::mem::replace(&mut self.loop_range, (start_tick, end_tick));
         let inverse = Command::SetLoop {
             start_tick: was_start,
@@ -2652,6 +2618,49 @@ fn clip_beyond_reach(tracks: &[Track], clips: &[(ClipId, Clip)]) -> Option<ClipI
     let placed_beyond = |placed: &&ClipPlacement| [placed.start_tick, placed.offset_ticks, placed.loop_ticks].into_iter().any(|ticks| ticks > MAX_TICKS);
     let placed = tracks.iter().flat_map(|track| &track.placements).find(placed_beyond).map(|placed| placed.clip);
     placed.or_else(|| clips.iter().find(|(_, clip)| clip.length_ticks > MAX_TICKS).map(|(id, _)| *id))
+}
+
+fn check_length(bars: u32) -> Result<(), CommandError> {
+    if !(1..=MAX_BARS).contains(&bars) {
+        return Err(CommandError::BadLength { bars });
+    }
+    Ok(())
+}
+
+fn check_cycle(time_signature: TimeSignature, (start_tick, end_tick): (u64, u64), length_ticks: u64) -> Result<(), CommandError> {
+    if start_tick >= end_tick || end_tick > length_ticks {
+        return Err(CommandError::BadLoop { start_tick, end_tick, length_ticks });
+    }
+    if !time_signature.holds_a_beat((start_tick, end_tick)) {
+        return Err(CommandError::CycleShorterThanABeat { start_tick, end_tick, ticks_per_beat: time_signature.ticks_per_beat() });
+    }
+    Ok(())
+}
+
+fn check_clip_lengths(tracks: &[Track], clips: &[(ClipId, Clip)], restored: &[(ClipId, u64)]) -> Result<(), CommandError> {
+    let mut lengths = clip_lengths(clips);
+    for (id, length_ticks) in restored {
+        let clip = name_of_clip_in(clips, *id).ok_or(CommandError::UnknownClip(*id))?;
+        if *length_ticks == 0 {
+            return Err(CommandError::NoClipLength { clip });
+        }
+        if *length_ticks > MAX_TICKS {
+            return Err(CommandError::BeyondReach { clip });
+        }
+    }
+    lengths.extend(restored.iter().copied());
+    match tracks.iter().find(|track| clips_overlap_on(track, &lengths)) {
+        Some(track) => Err(CommandError::ClipsWouldOverlap { track: track.name.clone() }),
+        None => Ok(()),
+    }
+}
+
+fn name_of_clip_in(clips: &[(ClipId, Clip)], id: ClipId) -> Option<String> {
+    clips.iter().find(|(each, _)| *each == id).map(|(_, clip)| clip.name().to_string())
+}
+
+pub(crate) fn clips_overlap_on(track: &Track, lengths: &HashMap<ClipId, u64>) -> bool {
+    any_overlap(&in_order(clip_spans(&track.placements, |clip| lengths.get(&clip).copied())))
 }
 
 pub(crate) fn clip_lengths(clips: &[(ClipId, Clip)]) -> HashMap<ClipId, u64> {

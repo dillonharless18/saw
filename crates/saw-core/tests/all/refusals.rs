@@ -61,6 +61,11 @@ fn clips_that_would_overlap_name_their_track() {
 }
 
 #[test]
+fn a_clip_of_no_length_is_named() {
+    assert_eq!(CommandError::NoClipLength { clip: "Verse".to_string() }.to_string(), "\"Verse\" would then last no time at all");
+}
+
+#[test]
 fn bad_tempo_states_the_range() {
     assert_eq!(CommandError::BadTempo.to_string(), "the tempo must be 20 to 300 bpm");
 }

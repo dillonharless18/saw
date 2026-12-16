@@ -15,7 +15,7 @@ pub use taught_sounds::TAUGHT_SOUNDS_FILE_LIMIT;
 
 use crate::base64;
 use crate::clock::FrameClock;
-use crate::commands::{clip_lengths, looped_clip_shorter_than_a_beat};
+use crate::commands::{clip_lengths, clips_overlap_on, looped_clip_shorter_than_a_beat};
 use crate::sound_settings::tweak_kept;
 use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
@@ -1368,8 +1368,7 @@ fn check_each_clip_placed_once(tracks: &[Track]) -> Result<(), StorageError> {
 }
 
 fn check_clips_do_not_overlap(track: &Track, lengths: &HashMap<ClipId, u64>) -> Result<(), StorageError> {
-    let spans = crate::clip_spans(&track.placements, |clip| lengths.get(&clip).copied());
-    if crate::any_overlap(&crate::in_order(spans)) {
+    if clips_overlap_on(track, lengths) {
         return Err(damaged(format!("track \"{}\" has clips that overlap", track.name)));
     }
     Ok(())

@@ -252,14 +252,16 @@ pub(crate) fn export_to_logic(app: AppHandle, window: tauri::WebviewWindow, stat
     let job = take_export(&state, &folder, &panel.project_name, silent)?;
     std::thread::Builder::new()
         .name("export".to_string())
-        .spawn(move || {
-            let finished = run_export(job, put_stem).unwrap_or_else(|failed| failed);
-            if let Err(error) = app.emit(EXPORT_FINISHED, finished) {
-                eprintln!("the export's end was not shown: {error}");
-            }
-        })
+        .spawn(move || export_then_say_so(&app, job))
         .map_err(|error| could_not_start_words(&panel.project_name, &error))?;
     Ok(Some(exporting_words(&folder)))
+}
+
+fn export_then_say_so(app: &AppHandle, job: ExportJob) {
+    let finished = run_export(job, put_stem).unwrap_or_else(|failed| failed);
+    if let Err(error) = app.emit(EXPORT_FINISHED, finished) {
+        eprintln!("the export's end was not shown: {error}");
+    }
 }
 
 fn silent_tracks(include: bool) -> SilentTracks {

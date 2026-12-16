@@ -505,7 +505,7 @@ describe("the set_project tool and the old reverb", () => {
 
 describe("the set_view tool and the old reverb", () => {
   it("says the Mix layout ends with Master, and names no Reverb strip or send knob", () => {
-    const { inputSchema } = setViewTool(createFakeBridge(), () => {}).spec;
+    const { inputSchema } = setViewTool(createFakeBridge(), async () => ({ done: [], selection: null })).spec;
     const fields = (inputSchema as { properties: Record<string, { description?: string }> }).properties;
 
     expect(fields.layout.description).toContain("channel strips with Master at the right end");

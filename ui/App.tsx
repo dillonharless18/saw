@@ -46,6 +46,7 @@ import { MixView } from "./MixView";
 import { TrackList } from "./TrackList";
 import { pluginPicked, soundPicked, type SoundChoice } from "./soundMenu";
 import { useEffectActions } from "./useEffectActions";
+import { useTrackVolumes } from "./useTrackVolumes";
 import { masterSlider } from "./masterSlider";
 import { followed } from "./automation";
 import { reverbSliders } from "./reverbSliders";
@@ -1019,29 +1020,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     if (recordSnapOn) bridge.setGridStep(grid).catch(() => setNotice(SNAP_STEP_NOT_SENT));
   }, [bridge, recordSnapOn, grid]);
 
-  const volumesOnTheirWay = useRef(new Map<number, { latest: number; caughtUp: Promise<void> }>());
-
-  const setTrackVolume = useCallback(
-    (trackId: number, volume: number): Promise<void> => {
-      const onItsWay = volumesOnTheirWay.current.get(trackId);
-      if (onItsWay) {
-        onItsWay.latest = volume;
-        return onItsWay.caughtUp;
-      }
-      const sending = { latest: volume, caughtUp: Promise.resolve() };
-      volumesOnTheirWay.current.set(trackId, sending);
-      sending.caughtUp = (async () => {
-        let sent: number;
-        do {
-          sent = sending.latest;
-          await showSetting(bridge.setTrackSetting(trackId, { type: "volume", volume: sent }));
-        } while (sending.latest !== sent);
-        volumesOnTheirWay.current.delete(trackId);
-      })();
-      return sending.caughtUp;
-    },
-    [bridge, showSetting],
-  );
+  const setTrackVolume = useTrackVolumes(bridge, showSetting);
 
   const setTrackSetting = useCallback(
     (trackId: number, setting: TrackSetting): Promise<void> =>

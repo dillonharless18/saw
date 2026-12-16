@@ -509,10 +509,13 @@ mod tests {
         stand_in
     }
 
-    fn helpers_starting(state: &AppState, stand_in: &StandIn) {
-        let starts_within = crate::plugin_helpers::StartsWithin { a_plugin: A_PLUGIN_STARTS_WITHIN, all_at_once: A_PLUGIN_STARTS_WITHIN };
-        let program = stand_in.folder.join("stand-in-helper");
+    fn helpers_starting_within(state: &AppState, program: PathBuf, within: Duration) {
+        let starts_within = crate::plugin_helpers::StartsWithin { a_plugin: within, all_at_once: within };
         *state.plugins.lock().unwrap() = PluginHelpers::new(HelperStart { program, sample_rate: RATE, deadline: Deadline::SharedInEachCallback, starts_within });
+    }
+
+    fn helpers_starting(state: &AppState, stand_in: &StandIn) {
+        helpers_starting_within(state, stand_in.folder.join("stand-in-helper"), A_PLUGIN_STARTS_WITHIN);
     }
 
     fn hanging(stand_in: &StandIn) {
@@ -738,8 +741,7 @@ mod tests {
         let (project, track) = a_project_playing_the_plugin();
         let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
         let stand_in = a_helper_that_stops_when_told("claude-restarts-stopped");
-        let starts_within = crate::plugin_helpers::StartsWithin { a_plugin: A_PLUGIN_STARTS_WITHIN, all_at_once: A_PLUGIN_STARTS_WITHIN };
-        *state.plugins.lock().unwrap() = PluginHelpers::new(HelperStart { program: stand_in.folder.join("stand-in-helper"), sample_rate: RATE, deadline: Deadline::SharedInEachCallback, starts_within });
+        helpers_starting_within(&state, stand_in.folder.join("stand-in-helper"), A_PLUGIN_STARTS_WITHIN);
         restarted(&state, StripKey::Track(track)).expect("the plugin starts");
         assert_eq!(not_running_now(&state).expect("the locks"), PluginsNotRunning::default(), "the stand-in runs");
 

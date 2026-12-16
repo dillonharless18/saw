@@ -103,14 +103,31 @@ impl Position {
         Self { bar, beat, tick }
     }
 
-    fn bars_before(self) -> u64 {
-        self.bar as u64 - 1
+    fn bars_before(self) -> Result<u64, PositionRefused> {
+        (self.bar as u64).checked_sub(1).ok_or(PositionRefused::BarZero)
     }
 
-    fn beats_before(self) -> u64 {
-        self.beat as u64 - 1
+    fn beats_before(self) -> Result<u64, PositionRefused> {
+        (self.beat as u64).checked_sub(1).ok_or(PositionRefused::BeatZero)
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PositionRefused {
+    BarZero,
+    BeatZero,
+}
+
+impl std::fmt::Display for PositionRefused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PositionRefused::BarZero => write!(f, "bars count from 1, so there is no bar 0"),
+            PositionRefused::BeatZero => write!(f, "beats count from 1, so there is no beat 0"),
+        }
+    }
+}
+
+impl std::error::Error for PositionRefused {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Note {
@@ -952,10 +969,9 @@ impl Project {
         self.tracks.iter().flat_map(move |track| self.clips_placed_on(track).map(move |(placement, clip)| (track, placement, clip)))
     }
 
-    pub fn tick_at(&self, position: Position) -> u64 {
+    pub fn tick_at(&self, position: Position) -> Result<u64, PositionRefused> {
         let ts = self.time_signature;
-        position.bars_before() * ts.ticks_per_bar() + position.beats_before() * ts.ticks_per_beat()
-            + position.tick
+        Ok(position.bars_before()? * ts.ticks_per_bar() + position.beats_before()? * ts.ticks_per_beat() + position.tick)
     }
 
     pub fn clock(&self, sample_rate: u32) -> FrameClock {

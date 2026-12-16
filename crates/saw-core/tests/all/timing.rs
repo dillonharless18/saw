@@ -1,4 +1,4 @@
-use saw_core::{Clip, Command, FrameClock, MAX_TEMPO, MIN_TEMPO, Note, Position, Project, TimeSignature};
+use saw_core::{Clip, Command, FrameClock, MAX_TEMPO, MIN_TEMPO, Note, Position, PositionRefused, Project, TimeSignature};
 
 const TICKS_PER_QUARTER: u64 = 960;
 const EIGHTH: u64 = TICKS_PER_QUARTER / 2;
@@ -14,12 +14,23 @@ fn bar_and_beat_positions_convert_to_ticks_in_4_4() {
     let p = project(120.0, 4, 4);
     let four_four_bar = 4 * TICKS_PER_QUARTER;
 
-    assert_eq!(p.tick_at(Position::new(1, 1, 0)), 0);
-    assert_eq!(p.tick_at(Position::new(2, 1, 0)), 3_840);
+    assert_eq!(p.tick_at(Position::new(1, 1, 0)).unwrap(), 0);
+    assert_eq!(p.tick_at(Position::new(2, 1, 0)).unwrap(), 3_840);
     assert_eq!(3_840, four_four_bar);
     let bar_1_beat_3_plus_an_eighth = 2 * TICKS_PER_QUARTER + EIGHTH;
-    assert_eq!(p.tick_at(Position::new(1, 3, 480)), 2_400);
+    assert_eq!(p.tick_at(Position::new(1, 3, 480)).unwrap(), 2_400);
     assert_eq!(2_400, bar_1_beat_3_plus_an_eighth);
+}
+
+#[test]
+fn bars_and_beats_count_from_1_so_a_bar_0_or_a_beat_0_is_refused_by_name() {
+    let p = project(120.0, 4, 4);
+
+    assert_eq!(p.tick_at(Position::new(0, 1, 0)), Err(PositionRefused::BarZero));
+    assert_eq!(p.tick_at(Position::new(1, 0, 0)), Err(PositionRefused::BeatZero));
+    assert_eq!(p.tick_at(Position::new(0, 0, 0)), Err(PositionRefused::BarZero));
+    assert_eq!(PositionRefused::BarZero.to_string(), "bars count from 1, so there is no bar 0");
+    assert_eq!(PositionRefused::BeatZero.to_string(), "beats count from 1, so there is no beat 0");
 }
 
 #[test]
@@ -38,7 +49,7 @@ fn ticks_convert_to_sample_frames_at_the_project_tempo() {
 
     let compound = project(120.0, 6, 8);
     let tempo_counts_quarters_so_a_6_8_bar_of_three_is_one_and_a_half_seconds = FRAMES_PER_SECOND * 3 / 2;
-    assert_eq!(compound.frame_at_tick(compound.tick_at(Position::new(2, 1, 0)), SAMPLE_RATE), 72_000);
+    assert_eq!(compound.frame_at_tick(compound.tick_at(Position::new(2, 1, 0)).unwrap(), SAMPLE_RATE), 72_000);
     assert_eq!(72_000, tempo_counts_quarters_so_a_6_8_bar_of_three_is_one_and_a_half_seconds);
 }
 
@@ -51,8 +62,8 @@ fn a_clip_placed_twice_plays_its_notes_at_both_timeline_positions() {
     let clip = p.add_clip(Clip::midi(3_840, vec![Note::new(a3, 480, 240, 100)]));
     let track = p.add_track("Lead");
 
-    p.place_clip(track, clip, p.tick_at(Position::new(3, 1, 0)));
-    p.place_clip(track, clip, p.tick_at(Position::new(5, 1, 0)));
+    p.place_clip(track, clip, p.tick_at(Position::new(3, 1, 0)).unwrap());
+    p.place_clip(track, clip, p.tick_at(Position::new(5, 1, 0)).unwrap());
 
     let starts: Vec<u64> = p.timeline_notes().iter().map(|n| n.start_tick).collect();
     let (two_bars_in, four_bars_in) = (7_680, 15_360);
@@ -71,9 +82,9 @@ fn a_new_project_is_four_bars_long() {
 fn bar_and_beat_positions_convert_to_ticks_in_6_8_where_a_beat_is_an_eighth() {
     let p = project(120.0, 6, 8);
 
-    assert_eq!(p.tick_at(Position::new(1, 2, 0)), 480);
+    assert_eq!(p.tick_at(Position::new(1, 2, 0)).unwrap(), 480);
     assert_eq!(480, EIGHTH);
-    assert_eq!(p.tick_at(Position::new(3, 1, 0)), 5_760);
+    assert_eq!(p.tick_at(Position::new(3, 1, 0)).unwrap(), 5_760);
     assert_eq!(5_760, 2 * 6 * EIGHTH);
 }
 

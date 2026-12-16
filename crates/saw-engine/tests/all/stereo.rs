@@ -24,7 +24,7 @@ fn synth_bass_and_drums() -> Project {
         let track = p.add_track_playing("Track", sound);
         p.place_clip(track, clip, 0);
     }
-    p.set_loop(0, p.tick_at(Position::new(3, 1, 0)));
+    p.set_loop(0, p.tick_at(Position::new(3, 1, 0)).unwrap());
     p
 }
 

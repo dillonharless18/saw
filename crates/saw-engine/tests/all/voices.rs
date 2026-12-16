@@ -68,7 +68,7 @@ fn holding(sound: Sound, pitch: u8) -> (Project, TrackId) {
 
 fn holding_struck(sound: Sound, pitch: u8, velocity: u8) -> (Project, TrackId) {
     let mut p = Project::new(120.0, TimeSignature::new(4, 4));
-    p.set_loop(0, p.tick_at(Position::new(3, 1, 0)));
+    p.set_loop(0, p.tick_at(Position::new(3, 1, 0)).unwrap());
     let clip = p.add_clip(Clip::midi(TWO_BAR_LOOP_TICKS, vec![Note::new(pitch, 0, TWO_BAR_LOOP_TICKS, velocity)]));
     let track = p.add_track_playing("Track", sound);
     p.place_clip(track, clip, 0);
@@ -190,7 +190,7 @@ fn breathiness(samples: &[f32], hz: f32) -> f32 {
 
 fn a3_held_on_a_second_track(sound: Sound) -> Vec<f32> {
     let mut p = Project::new(120.0, TimeSignature::new(4, 4));
-    p.set_loop(0, p.tick_at(Position::new(3, 1, 0)));
+    p.set_loop(0, p.tick_at(Position::new(3, 1, 0)).unwrap());
     p.add_track_playing("Empty", sound);
     let clip = p.add_clip(Clip::midi(TWO_BAR_LOOP_TICKS, vec![Note::new(A3, 0, TWO_BAR_LOOP_TICKS, VELOCITY)]));
     let track = p.add_track_playing("Track", sound);
@@ -614,7 +614,7 @@ fn a_synth_and_a_bass_holding_the_same_note_are_both_heard() {
 fn every_note_of_a_big_chord_is_still_heard_after_its_sound_changes() {
     let chord = |sound: Sound| {
         let mut p = Project::new(120.0, TimeSignature::new(4, 4));
-        p.set_loop(0, p.tick_at(Position::new(3, 1, 0)));
+        p.set_loop(0, p.tick_at(Position::new(3, 1, 0)).unwrap());
         let whole_tones_up_from_a1_so_none_is_the_same = |n: u8| A1 + 2 * n;
         let notes = (0..MANY_NOTES).map(|n| Note::new(whole_tones_up_from_a1_so_none_is_the_same(n), 0, TWO_BAR_LOOP_TICKS, VELOCITY)).collect();
         let clip = p.add_clip(Clip::midi(TWO_BAR_LOOP_TICKS, notes));

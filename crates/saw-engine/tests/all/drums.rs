@@ -23,7 +23,7 @@ fn hit(pad: Pad, start_tick: u64) -> Hit {
 
 fn no_tracks_at_120_bpm_looping_two_bars() -> Project {
     let mut p = Project::new(120.0, TimeSignature::new(4, 4));
-    p.set_loop(0, p.tick_at(Position::new(3, 1, 0)));
+    p.set_loop(0, p.tick_at(Position::new(3, 1, 0)).unwrap());
     p
 }
 

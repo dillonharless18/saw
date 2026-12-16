@@ -1108,7 +1108,7 @@ impl Project {
                 ts.ticks_per_beat() - 1
             ));
         }
-        Ok(self.tick_at(Position::new(bar as u32, beat as u32, tick)))
+        self.tick_at(Position::new(bar as u32, beat as u32, tick)).map_err(|refused| format!("position `{text}`: {refused}"))
     }
 }
 

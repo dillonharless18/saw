@@ -35,7 +35,7 @@ fn project_with(notes: Vec<Note>) -> Project {
     let clip = p.add_clip(Clip::midi(TWO_BARS, notes));
     let track = p.add_track("Synth");
     p.place_clip(track, clip, 0);
-    p.set_loop(0, p.tick_at(Position::new(3, 1, 0)));
+    p.set_loop(0, p.tick_at(Position::new(3, 1, 0)).unwrap());
     p
 }
 
@@ -1121,7 +1121,7 @@ fn a_note_sounding_since_before_the_cycle_start_sounds_again_after_every_wrap() 
     let clip = project.add_clip(Clip::midi(4 * bar, vec![a4_from_bar_1_to_bar_5]));
     let track = project.add_track("Synth");
     project.place_clip(track, clip, 0);
-    let cycle_on_bars_3_and_4 = (project.tick_at(Position::new(3, 1, 0)), project.tick_at(Position::new(5, 1, 0)));
+    let cycle_on_bars_3_and_4 = (project.tick_at(Position::new(3, 1, 0)).unwrap(), project.tick_at(Position::new(5, 1, 0)).unwrap());
     project.set_loop(cycle_on_bars_3_and_4.0, cycle_on_bars_3_and_4.1);
     assert_eq!(project.loop_range(), cycle_on_bars_3_and_4);
     let (mut handle, mut processor) = engine_with(&project);

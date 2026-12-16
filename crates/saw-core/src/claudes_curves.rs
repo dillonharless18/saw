@@ -243,7 +243,7 @@ impl CurveAsked<'_> {
     fn placed(&self, point: &PointAsked) -> Result<Placed, CurveAskRefusal> {
         let tick = self.moment_of(&point.at)?;
         let at = self.project.position_at(tick);
-        if tick > self.project.tick_at(Position::new(LAST_BAR_OF_A_CURVE, 1, 0)) {
+        if !self.project.tick_at(Position::new(LAST_BAR_OF_A_CURVE, 1, 0)).is_ok_and(|reach| tick <= reach) {
             return Err(CurveAskRefusal::PastReach { at });
         }
         if !self.setting.whole_range().contains(&point.value) {
@@ -269,7 +269,7 @@ impl CurveAsked<'_> {
         if !(1..=u64::from(ts.numerator)).contains(&beat) || tick >= ts.ticks_per_beat() {
             return Err(refused());
         }
-        Ok(self.project.tick_at(Position::new(bar, beat as u32, tick)))
+        self.project.tick_at(Position::new(bar, beat as u32, tick)).map_err(|_| refused())
     }
 
     fn check_order(&self, placed: &[Placed]) -> Result<(), CurveAskRefusal> {

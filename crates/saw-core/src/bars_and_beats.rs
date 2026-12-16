@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::{Position, Project, TimeSignature};
+use crate::{Position, PositionRefused, Project, TimeSignature};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BarsAndBeats {
@@ -14,6 +14,7 @@ pub struct BarsAndBeats {
 pub enum BeatRefused {
     PastTheMeter { beat: u32, time_signature: TimeSignature },
     StartsAfterItsEnd { bar: u32, start_beat: u32, end_beat: u32 },
+    Uncounted(PositionRefused),
 }
 
 const FIRST_BEAT: u32 = 1;
@@ -41,8 +42,8 @@ impl BarsAndBeats {
         if start_bar == end_bar && first_beat > last_beat {
             return Err(BeatRefused::StartsAfterItsEnd { bar: start_bar, start_beat: first_beat, end_beat: last_beat });
         }
-        let start_tick = project.tick_at(Position::new(start_bar, first_beat, 0));
-        let after_the_last_beat = project.tick_at(Position::new(end_bar, last_beat, 0)) + time_signature.ticks_per_beat();
+        let start_tick = project.tick_at(Position::new(start_bar, first_beat, 0)).map_err(BeatRefused::Uncounted)?;
+        let after_the_last_beat = project.tick_at(Position::new(end_bar, last_beat, 0)).map_err(BeatRefused::Uncounted)? + time_signature.ticks_per_beat();
         Ok(start_tick..after_the_last_beat)
     }
 }

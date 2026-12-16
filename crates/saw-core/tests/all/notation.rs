@@ -40,7 +40,7 @@ fn positions_follow_the_time_signature() {
 #[test]
 fn naming_a_tick_and_looking_it_up_again_agree() {
     let p = Project::new(120.0, TimeSignature::new(6, 8));
-    assert_eq!(p.tick_at(p.position_at(4_321)), 4_321);
+    assert_eq!(p.tick_at(p.position_at(4_321)).unwrap(), 4_321);
 }
 
 #[test]

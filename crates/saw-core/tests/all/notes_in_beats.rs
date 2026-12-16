@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{BAR, C4, EIGHTH, QUARTER, four_four_bars_long, quarter_note};
-use saw_core::{BarsAndBeats, BeatRefused, Clip, NoteRef, NotesStartingInError, Pad, Project, Sound, TimeSignature, TrackId};
+use saw_core::{BarsAndBeats, BeatRefused, Clip, NoteRef, NotesStartingInError, Pad, PositionRefused, Project, Sound, TimeSignature, TrackId};
 
 const EVERY_PITCH: &str = "";
 const D4: u8 = 62;
@@ -105,6 +105,16 @@ fn in_six_eight_the_beats_are_eighths() {
 
     assert_eq!(found, refs_starting_in(&project, track, SIX_EIGHT_BAR + 4 * EIGHTH..2 * SIX_EIGHT_BAR));
     assert_eq!(found.len(), 2);
+}
+
+#[test]
+fn a_selection_from_bar_0_is_refused_in_words_as_bars_count_from_1() {
+    let OnTrack { project, track } = quarters_c_d_e_f_in_every_bar_of_four_four();
+
+    let refused = project.notes_starting_in_beats(track, beats(0, 0, 1, 0), EVERY_PITCH).expect_err("there is no bar 0");
+
+    assert_eq!(refused, NotesStartingInError::Beats(BeatRefused::Uncounted(PositionRefused::BarZero)));
+    assert_eq!(refused.to_string(), "bars count from 1, so there is no bar 0; nothing is selected");
 }
 
 #[test]

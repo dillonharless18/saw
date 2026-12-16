@@ -54,7 +54,7 @@ fn in_6_8_the_beat_is_the_eighth_note_six_to_a_bar() {
     let p = six_eight();
     assert_eq!(p.position_at(5 * EIGHTH), Position::new(1, 6, 0));
     assert_eq!(p.position_at(6 * EIGHTH), Position::new(2, 1, 0));
-    assert_eq!(p.tick_at(Position::new(2, 4, 0)), 9 * EIGHTH);
+    assert_eq!(p.tick_at(Position::new(2, 4, 0)).unwrap(), 9 * EIGHTH);
 }
 
 #[test]

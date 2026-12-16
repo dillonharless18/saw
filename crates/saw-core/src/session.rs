@@ -11,7 +11,7 @@ use crate::cut::Cut;
 use crate::effects_asked::{EffectsAsked, MoveRefused};
 use crate::words_put_on::{WordsError, WordsLeft};
 use crate::tool_input::PluginControlsAsked;
-use crate::{AudioOnto, Clip, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, PluginsOn, PluginNotPlayable, PluginRef, PluginsFound, PluginsNotRunning, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
+use crate::{AudioOnto, Clip, PositionRefused, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, PluginsOn, PluginNotPlayable, PluginRef, PluginsFound, PluginsNotRunning, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
 use crate::record_input::RecordInput;
 use crate::grid::Grid;
 use crate::layout::{Arrangement, Layout, PaneWidths, TrackHeads};
@@ -738,6 +738,7 @@ pub enum SettingsError {
     BadLoopBars { first: u32, last: u32, length_bars: u32 },
     BeatPastTheMeter { beat: u32, time_signature: TimeSignature },
     CycleStartsAfterItsEnd { bar: u32, start_beat: u32, end_beat: u32 },
+    Uncounted(PositionRefused),
     Refused(CommandError),
     AlreadySo,
 }
@@ -763,6 +764,7 @@ impl fmt::Display for SettingsError {
                 "the cycle must start before it ends, but in bar {bar} it would start on beat {start_beat} and end \
                  after beat {end_beat}. Give an end beat the same as the start beat or later."
             ),
+            SettingsError::Uncounted(refused) => write!(f, "the cycle cannot start or end there: {refused}."),
             SettingsError::Refused(reason) => write!(f, "{reason}"),
             SettingsError::AlreadySo => write!(f, "the project already has those settings"),
         }
@@ -776,6 +778,7 @@ impl From<BeatRefused> for SettingsError {
         match refused {
             BeatRefused::PastTheMeter { beat, time_signature } => SettingsError::BeatPastTheMeter { beat, time_signature },
             BeatRefused::StartsAfterItsEnd { bar, start_beat, end_beat } => SettingsError::CycleStartsAfterItsEnd { bar, start_beat, end_beat },
+            BeatRefused::Uncounted(refused) => SettingsError::Uncounted(refused),
         }
     }
 }

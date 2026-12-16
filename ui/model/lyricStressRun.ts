@@ -1,19 +1,17 @@
 import type { ProjectView, TrackId } from "../bridge";
 import type { Finding } from "./findings";
 import {
-  candidateWords,
   lyricStressCheck,
   startingIn,
   stressCheckTold,
   sungSyllables,
-  wordsJoined,
   wordsLinedUp,
   type Meter,
   type SungSyllable,
   type SungWord,
 } from "./lyricStress";
-import type { Checked } from "./toolRequests";
-import { isKnown, LANGUAGES, type Language, type StressAnswer, type StressSource } from "./wordStress/port";
+import { requested, type Checked } from "./toolRequests";
+import { LANGUAGES, type Language, type StressAnswer, type StressSource } from "./wordStress/port";
 
 export const WHOLE_TRACK = 0;
 
@@ -44,7 +42,7 @@ export function stressCheckAsked(input: unknown): Checked<StressCheckAsked> {
   if ((startBar === WHOLE_TRACK) !== (endBar === WHOLE_TRACK)) return refused("give both start_bar and end_bar, or 0 for both to check the whole track.");
   if (endBar < startBar) return refused("end_bar must not come before start_bar.");
   if (!isLanguage(language)) return refused(`language must be one of: ${LANGUAGES.join(", ")}.`);
-  if (typeof words !== "string") return refused('words must be the words sung, as written, or "".');
+  if (typeof words !== "string" || words.trim() === "") return refused("words must be the words sung on these notes, as written, in order.");
   return { request: { track, startBar, endBar, language, words } };
 }
 
@@ -72,13 +70,9 @@ export function stressCheckPlan(project: ProjectView, asked: StressCheckAsked): 
   return { request: { trackId: checked.id, syllables, meter: meterOf(project), where: `on ${checked.name}, bars ${startBar} to ${endBar}` } };
 }
 
-export function wordsToAsk(plan: StressCheckPlan, asked: StressCheckAsked): Checked<{ words: SungWord[] } | { candidates: string[] }> {
-  if (asked.words.trim() !== "") {
-    const linedUp = wordsLinedUp(plan.syllables, asked.words, plan.meter);
-    return "mismatch" in linedUp ? refused(`${linedUp.mismatch}. Give the words exactly as they are sung on these notes, or "" to let SAW find them.`) : { request: linedUp };
-  }
-  if (asked.language !== "en") return refused('for a language other than English, give the words as written in words, so SAW knows where each word starts.');
-  return { request: { candidates: candidateWords(plan.syllables) } };
+export function wordsToAsk(plan: StressCheckPlan, asked: StressCheckAsked): Checked<SungWord[]> {
+  const linedUp = wordsLinedUp(plan.syllables, asked.words, plan.meter);
+  return "mismatch" in linedUp ? refused(`${linedUp.mismatch}. Give the words exactly as they are sung on these notes.`) : { request: linedUp.words };
 }
 
 async function answersFor(keys: readonly string[], language: Language, source: StressSource): Promise<Map<string, StressAnswer>> {
@@ -87,18 +81,11 @@ async function answersFor(keys: readonly string[], language: Language, source: S
   return new Map(unique.map((key, at) => [key, answers[at]]));
 }
 
-const requested = <T>(checked: Checked<T>): T => {
-  if ("refusal" in checked) throw new Error(checked.refusal);
-  return checked.request;
-};
-
 export async function checkLyricStress(project: ProjectView, asked: StressCheckAsked, source: StressSource): Promise<StressChecked> {
   const plan = requested(stressCheckPlan(project, asked));
   if (plan.syllables.length === 0) return { told: `No sung syllables ${plan.where}: put words on the notes first.`, trackId: plan.trackId, findings: [] };
-  const toAsk = requested(wordsToAsk(plan, asked));
-  const keys = "words" in toAsk ? toAsk.words.map((word) => word.key) : toAsk.candidates;
-  const answers = await answersFor(keys, asked.language, source);
-  const words = "words" in toAsk ? toAsk.words : wordsJoined(plan.syllables, (key) => isKnown(answers.get(key)));
+  const words = requested(wordsToAsk(plan, asked));
+  const answers = await answersFor(words.map((word) => word.key), asked.language, source);
   const check = lyricStressCheck({ trackId: plan.trackId, words, answers, meter: plan.meter });
   return { told: stressCheckTold(check, plan.where), trackId: plan.trackId, findings: check.findings };
 }

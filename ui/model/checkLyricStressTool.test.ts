@@ -6,9 +6,9 @@ describe("the check_lyric_stress tool", () => {
   it("passes Claude's request on to the check and returns what it tells", async () => {
     const asked: StressCheckAsked[] = [];
     const tool = checkLyricStressTool(async (request) => (asked.push(request), "Checked 4 sung words on Vox, bars 1 to 2: no stress mismatches."));
-    const told = await tool.run({ track: "Vox", start_bar: 1, end_bar: 2, language: "en", words: "" });
+    const told = await tool.run({ track: "Vox", start_bar: 1, end_bar: 2, language: "en", words: "the sky" });
     expect(told).toBe("Checked 4 sung words on Vox, bars 1 to 2: no stress mismatches.");
-    expect(asked).toEqual([{ track: "Vox", startBar: 1, endBar: 2, language: "en", words: "" }]);
+    expect(asked).toEqual([{ track: "Vox", startBar: 1, endBar: 2, language: "en", words: "the sky" }]);
   });
 
   it("is refused for a request it can't read, without checking", async () => {

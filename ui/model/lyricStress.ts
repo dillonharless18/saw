@@ -6,8 +6,6 @@ export const LYRIC_STRESS = "lyric stress";
 
 export const HELD_ON = "-";
 
-export const MOST_SYLLABLES_IN_A_JOINED_WORD = 4;
-
 export interface Meter {
   ticksPerBeat: number;
   ticksPerBar: number;
@@ -59,34 +57,6 @@ export const startingIn = (syllables: readonly SungSyllable[], fromTick: number,
 
 const keysOfText = (text: string): string[] => text.split(/[\s\-–—]+/).map(wordKey).filter((key) => key !== "");
 
-const joinedKey = (syllables: readonly SungSyllable[]) => wordKey(syllables.map((syllable) => syllable.text).join(""));
-
-export function candidateWords(syllables: readonly SungSyllable[]): string[] {
-  const candidates = new Set<string>();
-  syllables.forEach((syllable, at) => {
-    if (syllable.shared) keysOfText(syllable.text).forEach((key) => candidates.add(key));
-    for (let count = 1; count <= MOST_SYLLABLES_IN_A_JOINED_WORD; count++) {
-      const run = syllables.slice(at, at + count);
-      if (run.length === count && run.every((each) => !each.shared)) candidates.add(joinedKey(run));
-    }
-  });
-  return [...candidates].filter((key) => key !== "");
-}
-
-export function wordsJoined(syllables: readonly SungSyllable[], isWord: (key: string) => boolean): SungWord[] {
-  const words: SungWord[] = [];
-  let at = 0;
-  while (at < syllables.length) {
-    const longest = [MOST_SYLLABLES_IN_A_JOINED_WORD, 3, 2]
-      .map((count) => syllables.slice(at, at + count))
-      .find((run) => run.length > 1 && run.every((each) => !each.shared) && isWord(joinedKey(run)));
-    const run = longest ?? [syllables[at]];
-    words.push({ key: joinedKey(run), syllables: run });
-    at += run.length;
-  }
-  return words;
-}
-
 export type LinedUp = { words: SungWord[] } | { mismatch: string };
 
 const barBeatOf = (tick: number, meter: Meter) => `bar ${barOf(tick, meter)} beat ${beatOf(tick, meter)}`;
@@ -135,19 +105,25 @@ export const barOf = (tick: number, meter: Meter) => Math.floor(tick / meter.tic
 
 export const beatOf = (tick: number, meter: Meter) => Math.round((1 + (tick % meter.ticksPerBar) / meter.ticksPerBeat) * 100) / 100;
 
+export const BEAT_STRENGTH = { barStart: 3, midBar: 2, onTheBeat: 1, between: 0 } as const;
+
 export function beatStrength(tick: number, meter: Meter): number {
   const inBar = tick % meter.ticksPerBar;
-  if (inBar === 0) return 3;
-  if (meter.beatsPerBar % 2 === 0 && meter.beatsPerBar > 2 && inBar * 2 === meter.ticksPerBar) return 2;
-  return inBar % meter.ticksPerBeat === 0 ? 1 : 0;
+  if (inBar === 0) return BEAT_STRENGTH.barStart;
+  if (meter.beatsPerBar % 2 === 0 && meter.beatsPerBar > 2 && inBar * 2 === meter.ticksPerBar) return BEAT_STRENGTH.midBar;
+  return inBar % meter.ticksPerBeat === 0 ? BEAT_STRENGTH.onTheBeat : BEAT_STRENGTH.between;
 }
+
+const BEAT_WEIGHS = 2;
+const HELD_A_BEAT = 1;
+const HELD_TWO_BEATS = 2;
 
 export function weightOf(syllable: SungSyllable, meter: Meter): number {
   const held = syllable.heldTicks / meter.ticksPerBeat;
-  return 2 * beatStrength(syllable.startTick, meter) + (held >= 1 ? 1 : 0) + (held >= 2 ? 1 : 0);
+  return BEAT_WEIGHS * beatStrength(syllable.startTick, meter) + (held >= HELD_A_BEAT ? 1 : 0) + (held >= HELD_TWO_BEATS ? 1 : 0);
 }
 
-const STRONG_BEAT = 2;
+const STRONG_BEAT = BEAT_STRENGTH.midBar;
 const CLEARLY_HEAVIER = 2;
 
 const beatsHeld = (syllable: SungSyllable, meter: Meter) => {
@@ -160,43 +136,74 @@ const strongBeatName = (tick: number, meter: Meter) => (tick % meter.ticksPerBar
 const shownAs = (syllables: readonly SungSyllable[], strong: number) =>
   syllables.map((syllable, place) => (place === strong ? syllable.text.toUpperCase() : syllable.text.toLowerCase())).join("-");
 
-function findingAt(trackId: TrackId, syllables: readonly SungSyllable[], at: SungSyllable, meter: Meter, about: string, what: string, why: string): Finding {
-  return {
-    checker: LYRIC_STRESS,
-    trackId,
-    notes: syllables.flatMap((syllable) => syllable.notes),
-    bar: barOf(at.startTick, meter),
-    beat: beatOf(at.startTick, meter),
-    about,
-    what,
-    why,
-  };
+interface Found {
+  word: SungWord;
+  marked: readonly SungSyllable[];
+  at: SungSyllable;
+  what: string;
+  why: string;
 }
 
-function wrongSyllable(trackId: TrackId, word: SungWord, stresses: readonly Stress[], meter: Meter): Finding | null {
+const findingOf = (trackId: TrackId, meter: Meter, { word, marked, at, what, why }: Found): Finding => ({
+  checker: LYRIC_STRESS,
+  trackId,
+  notes: marked.flatMap((syllable) => syllable.notes),
+  bar: barOf(at.startTick, meter),
+  beat: beatOf(at.startTick, meter),
+  about: word.key,
+  what,
+  why,
+});
+
+interface JudgedWord {
+  word: SungWord;
+  stresses: readonly Stress[];
+}
+
+interface SungStress {
+  syllable: SungSyllable;
+  stress: Stress | null;
+  judged: JudgedWord | null;
+}
+
+function wrongSyllable({ word, stresses }: JudgedWord, meter: Meter): Found | null {
   const strong = stresses.indexOf("primary");
   if (strong < 0 || word.syllables.length < 2) return null;
   const weights = word.syllables.map((syllable) => weightOf(syllable, meter));
   const leaned = weights.reduce((most, weight, place) => (weight > weights[most] ? place : most), 0);
   if (stresses[leaned] !== "unstressed" || weights[leaned] - weights[strong] < CLEARLY_HEAVIER) return null;
-  return findingAt(
-    trackId,
-    word.syllables,
-    word.syllables[leaned],
-    meter,
-    word.key,
-    `said ${shownAs(word.syllables, strong)}, sung ${shownAs(word.syllables, leaned)}`,
-    "the music leans on a weak syllable and passes over the strong one",
-  );
+  return {
+    word,
+    marked: word.syllables,
+    at: word.syllables[leaned],
+    what: `said ${shownAs(word.syllables, strong)}, sung ${shownAs(word.syllables, leaned)}`,
+    why: "the music leans on a weak syllable and passes over the strong one",
+  };
 }
 
-function weakOnStrongBeat(trackId: TrackId, word: SungWord, stresses: readonly Stress[], meter: Meter): Finding | null {
-  const weakHeld = word.syllables.find(
-    (syllable, place) => stresses[place] === "unstressed" && beatStrength(syllable.startTick, meter) >= STRONG_BEAT && syllable.heldTicks >= meter.ticksPerBeat,
-  );
-  if (!weakHeld) return null;
-  const what = word.syllables.length > 1 ? `weak syllable "${weakHeld.text}"` : "weak word";
-  return findingAt(trackId, [weakHeld], weakHeld, meter, word.key, `${what} on ${strongBeatName(weakHeld.startTick, meter)}, held ${beatsHeld(weakHeld, meter)}`, "a weak syllable held on a strong beat sounds stressed");
+const isWeakHeldOnAStrongBeat = ({ syllable, stress }: SungStress, meter: Meter) =>
+  stress === "unstressed" && beatStrength(syllable.startTick, meter) >= STRONG_BEAT && syllable.heldTicks >= meter.ticksPerBeat;
+
+function outweighsItsStressedNeighbours(sung: readonly SungStress[], at: number, meter: Meter): boolean {
+  const { syllable } = sung[at];
+  const weight = weightOf(syllable, meter);
+  const stressed = [sung[at - 1], sung[at + 1]].filter((neighbour) => neighbour?.stress === "primary").map((neighbour) => neighbour.syllable);
+  const onTheBarStart = beatStrength(syllable.startTick, meter) === BEAT_STRENGTH.barStart;
+  const heldLonger = stressed.every((neighbour) => neighbour.heldTicks < syllable.heldTicks);
+  return stressed.length > 0 && stressed.every((neighbour) => weightOf(neighbour, meter) <= weight) && (onTheBarStart || heldLonger);
+}
+
+function weakOnStrongBeat(sung: readonly SungStress[], at: number, meter: Meter): Found | null {
+  const { syllable, judged } = sung[at];
+  if (!judged || !isWeakHeldOnAStrongBeat(sung[at], meter) || !outweighsItsStressedNeighbours(sung, at, meter)) return null;
+  const what = judged.word.syllables.length > 1 ? `weak syllable "${syllable.text}"` : "weak word";
+  return {
+    word: judged.word,
+    marked: [syllable],
+    at: syllable,
+    what: `${what} on ${strongBeatName(syllable.startTick, meter)}, held ${beatsHeld(syllable, meter)}, outweighing the stressed syllables beside it`,
+    why: "a weak syllable held on a strong beat, heavier than the stressed syllables beside it, sounds stressed",
+  };
 }
 
 const stressesSung = (word: SungWord, stresses: readonly Stress[]): readonly Stress[] | null => {
@@ -211,28 +218,46 @@ export interface StressCheckInput {
   meter: Meter;
 }
 
-export function lyricStressCheck({ trackId, words, answers, meter }: StressCheckInput): StressCheck {
+function judged(words: readonly SungWord[], answers: ReadonlyMap<string, StressAnswer>): { check: StressCheck; sung: SungStress[] } {
   const check: StressCheck = { findings: [], unknown: [], notLinedUp: [], shared: 0, words: 0 };
+  const sung: SungStress[] = [];
+  const unjudged = (word: SungWord) => word.syllables.forEach((syllable) => sung.push({ syllable, stress: null, judged: null }));
   for (const word of words) {
     if (word.syllables.some((syllable) => syllable.shared)) {
       check.shared++;
+      unjudged(word);
       continue;
     }
     check.words++;
     const answer = answers.get(word.key);
+    const stresses = isKnown(answer) ? stressesSung(word, answer.stresses) : null;
     if (!isKnown(answer)) {
       if (!check.unknown.includes(word.key)) check.unknown.push(word.key);
-      continue;
-    }
-    const stresses = stressesSung(word, answer.stresses);
-    if (!stresses) {
+    } else if (!stresses) {
       check.notLinedUp.push(`${word.key} (${answer.stresses.length} syllables on ${word.syllables.length} notes)`);
+    }
+    if (!stresses) {
+      unjudged(word);
       continue;
     }
-    const found = wrongSyllable(trackId, word, stresses, meter) ?? weakOnStrongBeat(trackId, word, stresses, meter);
-    if (found) check.findings.push(found);
+    const judgedWord = { word, stresses };
+    word.syllables.forEach((syllable, place) => sung.push({ syllable, stress: stresses[place], judged: judgedWord }));
   }
-  return check;
+  return { check, sung };
+}
+
+export function lyricStressCheck({ trackId, words, answers, meter }: StressCheckInput): StressCheck {
+  const { check, sung } = judged(words, answers);
+  const found: Found[] = [];
+  const wordsFound = new Set<SungWord>();
+  sung.forEach(({ judged: judgedWord }, at) => {
+    if (!judgedWord || wordsFound.has(judgedWord.word)) return;
+    const mismatch = (judgedWord.word.syllables[0] === sung[at].syllable ? wrongSyllable(judgedWord, meter) : null) ?? weakOnStrongBeat(sung, at, meter);
+    if (!mismatch) return;
+    wordsFound.add(judgedWord.word);
+    found.push(mismatch);
+  });
+  return { ...check, findings: found.map((each) => findingOf(trackId, meter, each)) };
 }
 
 export const MOST_FINDINGS_TOLD = 24;

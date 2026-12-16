@@ -4,9 +4,9 @@ export const CMUDICT = "CMUdict";
 
 export const ENGLISH_WEAK_WORDS: ReadonlySet<string> = new Set(
   (
-    "a an the and but or nor so as if than that of to in on at by for from with up " +
-    "is am are was were be been has have had do does did can will shall may must " +
-    "my your his her its our their me him us them it"
+    "a an the and but or nor as if than of to in on at by for from with " +
+    "is am are was were be been " +
+    "my your his her its our their"
   ).split(" "),
 );
 

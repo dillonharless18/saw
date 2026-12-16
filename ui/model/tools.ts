@@ -27,7 +27,6 @@ import {
   LYRICS_LIST_OPERATIONS,
   CLIP_OPERATIONS,
   COPY_SOURCES,
-  type Checked,
   FULL_VOLUME,
   idsWithNames,
   LEAVE_VOLUME,
@@ -46,6 +45,7 @@ import {
   wordsToPut,
   OPERATIONS,
   propertiesOf,
+  requested,
   SET_ASIDE_OPERATIONS,
   RECORD_INPUTS,
   STEP_TICKS,
@@ -71,11 +71,6 @@ const choicesOnceKnown = (known: readonly Listed[], leave: string) =>
   known.length > 0 ? { enum: [...known.map((each) => each.id), leave] } : {};
 
 const oneOfOnceKnown = (known: readonly Listed[]) => (known.length > 0 ? ` One of: ${idsWithNames(known)}.` : "");
-
-function requested<Request>(checked: Checked<Request>): Request {
-  if ("refusal" in checked) throw new Error(checked.refusal);
-  return checked.request;
-}
 
 async function fromCore<T>(call: Promise<T>): Promise<T> {
   try {
@@ -1682,8 +1677,8 @@ export function checkLyricStressTool(check: CheckLyricStress): Tool {
           words: {
             type: "string",
             description:
-              'The words sung on these notes, as written, in order, so SAW knows where each word starts; or "" to let SAW ' +
-              "join the syllables on the notes into words itself (English only).",
+              "The words sung on these notes, as written, in order, so SAW knows where each word starts: from the lyrics card " +
+              "they came from, or read from the notes' lyrics with read_region.",
           },
         },
         required: ["track", "start_bar", "end_bar", "language", "words"],

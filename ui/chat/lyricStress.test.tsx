@@ -31,7 +31,7 @@ const theSkyIsGlimmerous: ProjectView = {
   notes: [sung(1, "the", 0, 2 * BEAT), sung(2, "sky", 2 * BEAT, BEAT), sung(3, "glimmerousish", 3 * BEAT, BEAT)],
 };
 
-const WHOLE_TRACK = { track: "Synth", start_bar: 0, end_bar: 0, language: "en", words: "" };
+const WHOLE_TRACK = { track: "Synth", start_bar: 0, end_bar: 0, language: "en", words: "the sky glimmerousish" };
 const check: ToolCall = { id: "s1", name: "check_lyric_stress", input: WHOLE_TRACK };
 
 async function renderApp(scripts: Script[]) {
@@ -52,7 +52,7 @@ describe("Claude's lyric stress check", () => {
     const told = provider.requests[1].messages.at(-1);
     expect(told).toMatchObject({ role: "toolResults", results: [{ callId: "s1", isError: false }] });
     const content = told && "results" in told ? String(told.results[0].content) : "";
-    expect(content).toContain(`bar 1 beat 1 "the": weak word on the bar's first beat, held 2 beats`);
+    expect(content).toContain(`bar 1 beat 1 "the": weak word on the bar's first beat, held 2 beats, outweighing the stressed syllables beside it`);
     expect(content).toContain("Unknown words, not judged: glimmerousish.");
     await waitFor(() => expect(markedInTheRoll()).toBe(1));
   });

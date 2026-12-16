@@ -7,6 +7,11 @@ export type Checked<Request> = { readonly request: Request } | { readonly refusa
 
 const refused = (refusal: string) => ({ refusal });
 
+export function requested<Request>(checked: Checked<Request>): Request {
+  if ("refusal" in checked) throw new Error(checked.refusal);
+  return checked.request;
+}
+
 export type Joining<Request> = Omit<Request, "into"> & { readonly extend: boolean };
 
 export const SUMMARY_EXAMPLE = "A four-on-the-floor kick with off-beat hats, busier in bar 8.";

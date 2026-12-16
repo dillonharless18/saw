@@ -5,6 +5,8 @@ import { messageOf } from "./errors";
 import { leavingStep, NOT_LEAVING, tellsTheShellWhenShown, type Asking, type Leaving, type LeavingEvent, type LeavingFor } from "./leaving";
 import { onceDrawn } from "./onceDrawn";
 
+type MusicSaved = NamedProject | null | { readonly failed: string };
+
 export interface LeavingShell {
   readonly bridge: Bridge;
   readonly projectWorkUnderWay: { current: boolean };
@@ -18,7 +20,7 @@ export function useLeaving({ bridge, projectWorkUnderWay, showNewDialog, openAno
   const [leaving, setLeaving] = useState<Leaving>(NOT_LEAVING);
   const leavingNow = useRef(leaving);
 
-  const saveMusic = useCallback(async (): Promise<NamedProject | null | { failed: string }> => {
+  const saveMusic = useCallback(async (): Promise<MusicSaved> => {
     projectWorkUnderWay.current = true;
     try {
       return await bridge.saveProject(false);

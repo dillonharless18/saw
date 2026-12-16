@@ -713,7 +713,6 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     [bridge],
   );
 
-
   const seek = useCallback(
     (tick: number) => {
       setPlayheadTick(tick);

@@ -15,7 +15,7 @@ import {
 } from "./effectsMenu";
 import type { EffectActions, MasterEffects } from "./TrackEffects";
 
-export const EFFECTS_NOT_CHANGED = "Could not change the effects";
+const EFFECTS_NOT_CHANGED = "Could not change the effects";
 
 export interface EffectsShell {
   readonly bridge: Bridge;

@@ -287,12 +287,16 @@ fn session_opened_from(project: Project, folder: &Path) -> Session {
 
 #[tauri::command]
 pub(crate) fn load_chat(state: tauri::State<'_, AppState>) -> Result<Vec<ChatEntry>, String> {
-    Ok(saved_chat(&state)?.map(|saved| saved.entries).unwrap_or_default())
+    saved_chat_part(&state, |saved| saved.entries)
 }
 
 #[tauri::command]
 pub(crate) fn load_lyrics(state: tauri::State<'_, AppState>) -> Result<Vec<LyricsCard>, String> {
-    Ok(saved_chat(&state)?.map(|saved| saved.lyrics).unwrap_or_default())
+    saved_chat_part(&state, |saved| saved.lyrics)
+}
+
+fn saved_chat_part<T: Default>(state: &AppState, part: impl FnOnce(SavedChat) -> T) -> Result<T, String> {
+    Ok(saved_chat(state)?.map(part).unwrap_or_default())
 }
 
 fn saved_chat(state: &AppState) -> Result<Option<SavedChat>, String> {

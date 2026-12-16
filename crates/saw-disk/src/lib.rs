@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use saw_core::storage::{
-    CHAT_FILE, CHAT_FILE_LIMIT, ChatEntry, FileLimit, LyricsCard, PROJECT_FILE, PROJECT_FILE_LIMIT, SavedChat, StorageError, audio_files_named,
+    CHAT_FILE, CHAT_FILE_LIMIT, ChatEntry, ChatSummary, FileLimit, LyricsCard, PROJECT_FILE, PROJECT_FILE_LIMIT, SavedChat, StorageError, audio_files_named,
     TAUGHT_SOUNDS_FILE, TAUGHT_SOUNDS_FILE_LIMIT, TaughtSoundsRead, chat_from_saved_bytes, chat_text_to_save, project_from_saved_bytes,
     project_text_to_save, taught_sounds_read_from_bytes, taught_sounds_text_to_keep,
 };
@@ -310,8 +310,8 @@ fn last_written(file: &Path) -> SystemTime {
     fs::metadata(file).and_then(|found| found.modified()).unwrap_or_else(|_| SystemTime::now())
 }
 
-pub fn save_chat(folder: &Path, entries: &[ChatEntry], lyrics: &[LyricsCard], set_aside: &[SetAside]) -> Result<(), StorageError> {
-    write_whole(folder, CHAT_FILE, &chat_text_to_save(entries, lyrics, set_aside)?)
+pub fn save_chat(folder: &Path, entries: &[ChatEntry], lyrics: &[LyricsCard], summary: Option<&ChatSummary>, set_aside: &[SetAside]) -> Result<(), StorageError> {
+    write_whole(folder, CHAT_FILE, &chat_text_to_save(entries, lyrics, summary, set_aside)?)
 }
 
 pub fn open_chat(folder: &Path, kit_tracks: &HashSet<TrackId>) -> Result<SavedChat, StorageError> {

@@ -36,7 +36,8 @@ session, which numbers new proposals after every number the file names.
 ## Consequences
 
 - A reopened conversation is shown as the user saw it, but nothing in the
-  file can give the model back its earlier tool calls or context.
+  file can give the model back its earlier tool calls or context. Claude
+  gets the conversation back in those words instead (ADR 72).
 - The chat file has its own format and version, apart from the project
   file. The bytes a save writes are pinned by
   `crates/saw-core/tests/fixtures/chat-v2.json`, and

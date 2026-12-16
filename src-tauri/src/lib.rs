@@ -810,6 +810,7 @@ pub fn run() {
             files::load_chat,
             files::save_chat,
             files::load_lyrics,
+            files::load_chat_summary,
             files::launch_notice,
             files::set_window_title,
             quit::quit,

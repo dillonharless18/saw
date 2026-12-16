@@ -66,6 +66,7 @@ import type {
   ProposalView,
   BringBackRefused,
   SavedChatEntry,
+  ChatSummary,
   LyricsCard,
   SetAsideView,
   SettingsResult,
@@ -1413,7 +1414,11 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.copied.push(text);
     },
     async loadLyrics(): Promise<LyricsCard[]> {
-      return fake.readFromTheChatFile(fake.lyricsIn);
+      return fake.readFromTheChatFile(fake.lyricsIn, []);
+    },
+    summariesIn: {} as Record<string, ChatSummary | null>,
+    async loadChatSummary(): Promise<ChatSummary | null> {
+      return fake.readFromTheChatFile(fake.summariesIn, null);
     },
     keptIn: {} as Record<string, KeptInTheChatFile>,
     chatSaves: [] as SavedChatEntry[][],
@@ -1421,15 +1426,15 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     musicUnsaved: project.unsaved,
     refuseChat: null as string | null,
     chatLoadGate: null as Promise<void> | null,
-    async readFromTheChatFile<T>(keptByName: Record<string, T[]>): Promise<T[]> {
+    async readFromTheChatFile<T>(keptByName: Record<string, T>, none: T): Promise<T> {
       if (fake.chatLoadGate) await fake.chatLoadGate;
       if (fake.refuseChat !== null) throw fake.refuseChat;
-      return fake.savedAs === null ? [] : (keptByName[fake.savedAs] ?? []);
+      return fake.savedAs === null ? none : (keptByName[fake.savedAs] ?? none);
     },
     async loadChat(): Promise<SavedChatEntry[]> {
-      return fake.readFromTheChatFile(fake.chats);
+      return fake.readFromTheChatFile(fake.chats, []);
     },
-    async saveChat(entries: SavedChatEntry[], lyrics: LyricsCard[]): Promise<ChatSaved> {
+    async saveChat(entries: SavedChatEntry[], lyrics: LyricsCard[], summary: ChatSummary | null = null): Promise<ChatSaved> {
       fake.chatSaves.push(entries);
       if (fake.savedAs === null) {
         fake.conversationWaiting = entries.length > 0 || lyrics.length > 0;
@@ -1438,6 +1443,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (fake.musicUnsaved) return "waitingForMusicSave";
       fake.chats[fake.savedAs] = entries;
       fake.lyricsIn[fake.savedAs] = lyrics;
+      fake.summariesIn[fake.savedAs] = summary;
       fake.keptIn[fake.savedAs] = keptToSave();
       return "written";
     },

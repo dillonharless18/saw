@@ -2182,6 +2182,18 @@ pub struct PastSettingsChange {
     pub undone: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatSummary {
+    pub text: String,
+    pub covers: u32,
+}
+
+impl ChatSummary {
+    fn stands_within(&self, entries: &[ChatEntry]) -> bool {
+        usize::try_from(self.covers).is_ok_and(|covers| covers <= entries.len())
+    }
+}
+
 #[derive(Serialize)]
 struct ChatFileOut<'a> {
     format: &'static str,
@@ -2189,6 +2201,8 @@ struct ChatFileOut<'a> {
     entries: &'a [ChatEntry],
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     lyrics: &'a [LyricsCard],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    summary: Option<&'a ChatSummary>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     set_aside: Vec<KeptFile>,
 }
@@ -2200,6 +2214,8 @@ struct ChatFileIn {
     #[serde(default)]
     lyrics: Vec<LyricsCard>,
     #[serde(default)]
+    summary: Option<ChatSummary>,
+    #[serde(default)]
     set_aside: Vec<KeptFile>,
 }
 
@@ -2207,6 +2223,7 @@ struct ChatFileIn {
 pub struct SavedChat {
     pub entries: Vec<ChatEntry>,
     pub lyrics: Vec<LyricsCard>,
+    pub summary: Option<ChatSummary>,
     pub set_aside: Vec<SetAside>,
     pub ids_named: Vec<u32>,
 }
@@ -2243,7 +2260,7 @@ fn within_what_the_conversation_leaves(held: usize, set_aside: &[SetAside]) -> &
     &set_aside[..fits]
 }
 
-pub fn chat_text_to_save(entries: &[ChatEntry], lyrics: &[LyricsCard], set_aside: &[SetAside]) -> Result<String, StorageError> {
+pub fn chat_text_to_save(entries: &[ChatEntry], lyrics: &[LyricsCard], summary: Option<&ChatSummary>, set_aside: &[SetAside]) -> Result<String, StorageError> {
     let held = items_in(entries) + items_in_lyrics(lyrics);
     if let Some(why) = holds_more_than_shown(held, "the conversation") {
         return Err(StorageError::NotWritten(why));
@@ -2252,19 +2269,20 @@ pub fn chat_text_to_save(entries: &[ChatEntry], lyrics: &[LyricsCard], set_aside
         return Err(StorageError::NotWritten(LYRICS_NUMBERED_TWICE.to_string()));
     }
     let set_aside = within_what_the_conversation_leaves(held, set_aside);
-    let text = chat_file_text(entries, lyrics, set_aside);
+    let text = chat_file_text(entries, lyrics, summary, set_aside);
     CHAT_KIND.check_fits_to_write(&text)?;
     Ok(text)
 }
 
 const LYRICS_NUMBERED_TWICE: &str = "two lyrics cards have the same number";
 
-fn chat_file_text(entries: &[ChatEntry], lyrics: &[LyricsCard], set_aside: &[SetAside]) -> String {
+fn chat_file_text(entries: &[ChatEntry], lyrics: &[LyricsCard], summary: Option<&ChatSummary>, set_aside: &[SetAside]) -> String {
     let file = ChatFileOut {
         format: CHAT_KIND.format,
         version: CHAT_KIND.newest_version,
         entries,
         lyrics,
+        summary,
         set_aside: set_aside.iter().map(KeptFile::of).collect(),
     };
     file_text(&file, &CHAT_KIND)
@@ -2283,10 +2301,11 @@ pub fn chat_from_saved_bytes(bytes: Vec<u8>, last_written: SystemTime, kit_track
     if let Some(why) = holds_more_than_shown(held, &format!("the {}", CHAT_KIND.called)) {
         return Err(StorageError::NotRead(why));
     }
-    CHAT_KIND.check_saves_again(&chat_file_text(&entries, &lyrics, &set_aside))?;
+    let summary = file.summary.filter(|summary| summary.stands_within(&entries));
+    CHAT_KIND.check_saves_again(&chat_file_text(&entries, &lyrics, summary.as_ref(), &set_aside))?;
     let ids_named = entries.iter().filter_map(id_named).collect();
     let entries = entries.into_iter().map(|entry| with_a_card_not_kept_as_discarded(entry, &set_aside)).collect();
-    Ok(SavedChat { entries, lyrics, set_aside, ids_named })
+    Ok(SavedChat { entries, lyrics, summary, set_aside, ids_named })
 }
 
 fn id_named(entry: &ChatEntry) -> Option<u32> {

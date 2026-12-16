@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import type { Bridge, ChatSaved, LyricsCard, SavedChatEntry } from "../bridge";
+import type { Bridge, ChatSaved, ChatSummary, LyricsCard, SavedChatEntry } from "../bridge";
 import { messageOf } from "../errors";
 import { savedEntry, whenToWrite, type AcceptedProposal, type Entry, type WhenToWrite } from "./entries";
 import { isWaitingForFirstSave } from "./waitingForFirstSave";
@@ -34,12 +34,14 @@ export interface SavedConversationInputs {
 
 export interface SavedConversation {
   earlier: SavedChatEntry[] | null;
+  summary: ChatSummary | null;
   earlierOnScreen: boolean;
   storageError: string | null;
   conversationLength: number;
   whenLoaded(): Promise<void>;
   save(): Promise<ConversationSaved>;
   forget(): void;
+  keepSummary(summary: ChatSummary): void;
   lyrics: LyricsCard[];
   changeLyrics(change: (cards: LyricsCard[]) => LyricsCard[]): void;
 }
@@ -55,7 +57,8 @@ function aLoadToWaitFor(): LoadToWaitFor {
   return { loaded, markLoaded };
 }
 
-const sentTextOf = (conversation: readonly SavedChatEntry[], lyrics: readonly LyricsCard[]) => JSON.stringify([conversation, lyrics]);
+const sentTextOf = (conversation: readonly SavedChatEntry[], lyrics: readonly LyricsCard[], summary: ChatSummary | null) =>
+  JSON.stringify([conversation, lyrics, summary]);
 
 export function useSavedConversation({
   bridge,
@@ -68,6 +71,7 @@ export function useSavedConversation({
 }: SavedConversationInputs): SavedConversation {
   const [earlier, setEarlier] = useState<SavedChatEntry[] | null>(null);
   const [lyrics, setLyrics] = useState<LyricsCard[]>([]);
+  const [summary, setSummary] = useState<ChatSummary | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
   const lastSent = useRef<string | null>(null);
   const keptNow = useRef(keptKey);
@@ -77,19 +81,20 @@ export function useSavedConversation({
 
   useEffect(function loadTheSavedConversation() {
     let current = true;
-    Promise.all([bridge.loadChat(), bridge.loadLyrics()])
-      .then(([saved, savedLyrics]) => {
+    Promise.all([bridge.loadChat(), bridge.loadLyrics(), bridge.loadChatSummary()])
+      .then(([saved, savedLyrics, savedSummary]) => {
         if (!current) return;
-        lastSent.current = sentTextOf(saved, savedLyrics);
+        lastSent.current = sentTextOf(saved, savedLyrics, savedSummary);
         keptLastSent.current = keptNow.current;
         setEarlier(saved);
+        setSummary(savedSummary);
         setLyrics((madeWhileLoading) => [...savedLyrics, ...madeWhileLoading]);
       })
       .catch((error) => {
         if (!current) return;
         setStorageError(`${messageOf(error)}. It will be replaced when this conversation is next saved.`);
         unreadableOnDisk.current = true;
-        lastSent.current = sentTextOf([], []);
+        lastSent.current = sentTextOf([], [], null);
         setEarlier([]);
       });
     return () => {
@@ -102,7 +107,7 @@ export function useSavedConversation({
       newestPicturesWithin([...(earlier ?? []), ...entries.map((entry) => savedEntry(entry, accepted, doneSteps))], MOST_PICTURE_DATA_KEPT),
     [earlier, entries, accepted, doneSteps],
   );
-  const conversationText = useMemo(() => sentTextOf(conversation, lyrics), [conversation, lyrics]);
+  const conversationText = useMemo(() => sentTextOf(conversation, lyrics, summary), [conversation, lyrics, summary]);
   const writeAskedBeforeLoaded = useRef(false);
   const loaded = earlier !== null;
   const [load] = useState(aLoadToWaitFor);
@@ -128,7 +133,7 @@ export function useSavedConversation({
     lastSent.current = conversationText;
     keptLastSent.current = keptKey;
     try {
-      const outcome = await bridge.saveChat(conversation, lyrics);
+      const outcome = await bridge.saveChat(conversation, lyrics, summary);
       if (outcome === "written") unreadableOnDisk.current = false;
       const [answered, latest] = aWriteIsAnswered(writes.current, thisWrite);
       writes.current = answered;
@@ -166,10 +171,23 @@ export function useSavedConversation({
 
   function forget() {
     setEarlier([]);
+    setSummary(null);
     setStorageError(null);
   }
 
   const whenLoaded = useCallback(() => load.loaded, [load]);
 
-  return { earlier, earlierOnScreen, storageError, conversationLength: conversation.length, whenLoaded, save, forget, lyrics, changeLyrics: setLyrics };
+  return {
+    earlier,
+    summary,
+    earlierOnScreen,
+    storageError,
+    conversationLength: conversation.length,
+    whenLoaded,
+    save,
+    forget,
+    keepSummary: setSummary,
+    lyrics,
+    changeLyrics: setLyrics,
+  };
 }

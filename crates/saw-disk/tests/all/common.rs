@@ -24,5 +24,5 @@ pub fn open_chat_beside_no_drums(folder: &Path) -> Result<SavedChat, StorageErro
 }
 
 pub fn save_chat(folder: &Path, entries: &[ChatEntry], set_aside: &[SetAside]) -> Result<(), StorageError> {
-    saw_disk::save_chat(folder, entries, &[], set_aside)
+    saw_disk::save_chat(folder, entries, &[], None, set_aside)
 }

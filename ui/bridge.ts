@@ -414,6 +414,11 @@ export interface AudioPicked {
 
 export type ChatSaved = "written" | "waitingForFirstSave" | "waitingForMusicSave";
 
+export interface ChatSummary {
+  text: string;
+  covers: number;
+}
+
 export interface SavedChatEntry {
   from: "user" | "claude" | "notice";
   text: string;
@@ -861,7 +866,8 @@ export interface Bridge {
   audioPeaks(fileKey: AudioFileKey): Promise<PeaksView | null>;
   loadChat(): Promise<SavedChatEntry[]>;
   loadLyrics(): Promise<LyricsCard[]>;
-  saveChat(entries: SavedChatEntry[], lyrics: LyricsCard[]): Promise<ChatSaved>;
+  loadChatSummary(): Promise<ChatSummary | null>;
+  saveChat(entries: SavedChatEntry[], lyrics: LyricsCard[], summary: ChatSummary | null): Promise<ChatSaved>;
   copyText(text: string): Promise<void>;
   launchNotice(): Promise<string | null>;
   setWindowTitle(title: string): Promise<void>;
@@ -1123,7 +1129,8 @@ export const tauriBridge: Bridge = {
   audioPeaks: (fileKey) => invoke<PeaksView | null>("audio_peaks", { fileKey }),
   loadChat: () => invoke<SavedChatEntry[]>("load_chat"),
   loadLyrics: () => invoke<LyricsCard[]>("load_lyrics"),
-  saveChat: (entries, lyrics) => invoke<ChatSaved>("save_chat", { entries, lyrics }),
+  loadChatSummary: () => invoke<ChatSummary | null>("load_chat_summary"),
+  saveChat: (entries, lyrics, summary) => invoke<ChatSaved>("save_chat", { entries, lyrics, summary }),
   copyText: (text) => navigator.clipboard.writeText(text),
   launchNotice: () => invoke<string | null>("launch_notice"),
   setWindowTitle: (title) => invoke<void>("set_window_title", { title }),

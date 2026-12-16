@@ -257,10 +257,10 @@ export function EmptyHint() {
   );
 }
 
-export function EarlierDivider() {
+export function EarlierDivider({ summarised }: { summarised: boolean }) {
   return (
     <div role="separator" aria-label="Earlier session" className="chat-divider">
-      Earlier session · Claude starts fresh from here
+      {summarised ? "Earlier session · Claude has the recent part and a summary of the rest" : "Earlier session · Claude has this conversation"}
     </div>
   );
 }

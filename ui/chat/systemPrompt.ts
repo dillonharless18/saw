@@ -96,9 +96,6 @@ export function systemFor(remembering: Remembering): string {
 
 export const offersRemember = (remembering: Remembering) => remembering.now === "on";
 
-export const EARLIER_CONVERSATION_NOTE =
-  "The user can see an earlier conversation with you about this project, from a previous session. You were not given it. If they refer to something from it that you cannot work out from the notes, say that you no longer have that conversation and ask what they mean.";
-
 export function withContext(context: string, question: string): string {
   return `<project_context>\n${context.trim()}\n</project_context>\n\n${question}`;
 }

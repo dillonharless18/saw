@@ -729,7 +729,7 @@ mod chat {
     use std::time::{Duration, SystemTime};
 
     use common::QUARTER;
-    use saw_core::storage::{ChatEntry, ChatPicture, ChecklistStepState, Lyrics, LyricsCard, LyricsSection, LyricsVersion, PastChecklist, PastChecklistStep, PastKindOfChange, PastProposal, PastSettingsChange, PastTrackChange, Speaker};
+    use saw_core::storage::{ChatEntry, ChatPicture, ChatSummary, ChecklistStepState, Lyrics, LyricsCard, LyricsSection, LyricsVersion, PastChecklist, PastChecklistStep, PastKindOfChange, PastProposal, PastSettingsChange, PastTrackChange, Speaker};
     use saw_core::{SetAside, Transform, TransformTarget};
 
     fn kind(kind: &str, notes: u32) -> PastKindOfChange {
@@ -937,16 +937,47 @@ mod chat {
         conversation.push(a_reply_showing_lyrics(7));
         let lyrics = [lyrics_edited_twice(), kept(8, 1_765_401_000_000, lyrics("Day Line", &["Let go"]), &[])];
 
-        let text = storage::chat_text_to_save(&conversation, &lyrics, &[]).unwrap();
+        let text = storage::chat_text_to_save(&conversation, &lyrics, None, &[]).unwrap();
 
         assert!(text.contains("\"Hold on, “hold” on\""));
         let opened = common::chat_opened_from(&text).unwrap();
         assert_eq!((opened.entries, opened.lyrics), (conversation, lyrics.to_vec()));
     }
 
+    fn a_summary_of(covers: u32) -> ChatSummary {
+        ChatSummary { text: "They wrote a bass line in D minor.".to_string(), covers }
+    }
+
+    #[test]
+    fn the_summary_claude_was_given_is_saved_with_the_conversation_and_comes_back() {
+        let conversation = conversation_with_every_kind_of_entry_and_card();
+
+        let text = storage::chat_text_to_save(&conversation, &[], Some(&a_summary_of(2)), &[]).unwrap();
+
+        assert_eq!(common::chat_opened_from(&text).unwrap().summary, Some(a_summary_of(2)));
+    }
+
+    #[test]
+    fn a_chat_file_saved_before_summaries_opens_with_none() {
+        let text = storage::chat_text_to_save(&conversation_with_every_kind_of_entry_and_card(), &[], None, &[]).unwrap();
+
+        assert_eq!(serde_json::from_str::<Value>(&text).unwrap().get("summary"), None);
+        assert_eq!(common::chat_opened_from(&text).unwrap().summary, None);
+    }
+
+    #[test]
+    fn a_summary_standing_for_more_messages_than_were_saved_is_left_out() {
+        let conversation = conversation_with_every_kind_of_entry_and_card();
+        let more_than_saved = u32::try_from(conversation.len()).unwrap() + 1;
+
+        let text = storage::chat_text_to_save(&conversation, &[], Some(&a_summary_of(more_than_saved)), &[]).unwrap();
+
+        assert_eq!(common::chat_opened_from(&text).unwrap().summary, None);
+    }
+
     #[test]
     fn the_lyrics_stay_when_the_conversation_is_cleared() {
-        let text = storage::chat_text_to_save(&[], &[lyrics_edited_twice()], &[]).unwrap();
+        let text = storage::chat_text_to_save(&[], &[lyrics_edited_twice()], None, &[]).unwrap();
 
         let opened = common::chat_opened_from(&text).unwrap();
         assert_eq!((opened.entries, opened.lyrics), (Vec::new(), vec![lyrics_edited_twice()]));
@@ -956,7 +987,7 @@ mod chat {
     fn two_lyrics_cards_with_one_number_are_not_saved_and_not_opened() {
         let twice = [lyrics_edited_twice(), lyrics_edited_twice()];
 
-        let error = storage::chat_text_to_save(&[], &twice, &[]).unwrap_err();
+        let error = storage::chat_text_to_save(&[], &twice, None, &[]).unwrap_err();
         assert!(error.to_string().contains("two lyrics cards have the same number"), "{error}");
 
         let file = json!({ "format": "saw-chat", "version": 4, "entries": [], "lyrics": twice });
@@ -985,10 +1016,10 @@ mod chat {
             [kept(1, 0, words.clone(), &[(0, words)])]
         };
         let most = (storage::MAX_CHAT_ITEMS - the_card_and_two_sections_three_times) / 3;
-        let text = storage::chat_text_to_save(&[], &lines_of(most), &[]).unwrap();
+        let text = storage::chat_text_to_save(&[], &lines_of(most), None, &[]).unwrap();
         assert!(common::chat_opened_from(&text).is_ok());
 
-        let error = storage::chat_text_to_save(&[], &lines_of(most + 1), &[]).unwrap_err();
+        let error = storage::chat_text_to_save(&[], &lines_of(most + 1), None, &[]).unwrap_err();
         assert!(error.to_string().contains("holds more than the 50000"), "{error}");
         let file = json!({ "format": "saw-chat", "version": 4, "entries": [], "lyrics": lines_of(most + 1) });
         let text = serde_json::to_string(&file).unwrap();
@@ -1048,7 +1079,7 @@ mod chat {
     #[test]
     fn the_chat_file_text_is_unchanged_byte_for_byte() {
         let kept = kept_for_the_fixture();
-        let text = storage::chat_text_to_save(&conversation_with_a_card_whose_proposal_is_kept(&kept), &[], &kept).unwrap();
+        let text = storage::chat_text_to_save(&conversation_with_a_card_whose_proposal_is_kept(&kept), &[], None, &kept).unwrap();
         assert_eq!(text, include_str!("../fixtures/chat-v5.json"));
     }
 

@@ -2,26 +2,20 @@ import { describe, expect, it } from "vitest";
 
 import { cardOf, lyricsContext } from "../model/lyrics";
 import { questionContext } from "./questionContext";
-import { EARLIER_CONVERSATION_NOTE, withContext } from "./systemPrompt";
+import { withContext } from "./systemPrompt";
 
 const told = "Tempo 120 bpm.\nNothing is selected.\n\n";
 
 describe("the context a question is sent with", () => {
   it("adds the Grid step and the bars in view, which the app knows and the core does not, after what the core told", () => {
-    expect(questionContext({ told, grid: "1/16", inView: "bars 1 to 4", earlierOnScreen: false, lyrics: [] })).toBe(
+    expect(questionContext({ told, grid: "1/16", inView: "bars 1 to 4", lyrics: [] })).toBe(
       "Tempo 120 bpm.\nNothing is selected.\nThe user's Grid step is 1/16. Their editor has bars 1 to 4 in view.",
     );
   });
 
   it("says nothing of the bars in view before the editor has said", () => {
-    expect(questionContext({ told, grid: "1/8", inView: null, earlierOnScreen: false, lyrics: [] })).toBe(
+    expect(questionContext({ told, grid: "1/8", inView: null, lyrics: [] })).toBe(
       "Tempo 120 bpm.\nNothing is selected.\nThe user's Grid step is 1/8.",
-    );
-  });
-
-  it("ends with a note about the earlier conversation while one is on screen", () => {
-    expect(questionContext({ told, grid: "1/8", inView: null, earlierOnScreen: true, lyrics: [] })).toBe(
-      `Tempo 120 bpm.\nNothing is selected.\nThe user's Grid step is 1/8.\n${EARLIER_CONVERSATION_NOTE}`,
     );
   });
 });
@@ -29,9 +23,9 @@ describe("the context a question is sent with", () => {
 describe("the lyrics in the context", () => {
   const lyrics = [cardOf(1, 0, { title: "Night Line", sections: [{ name: "Chorus", lines: ["Hold on tonight"] }] })];
 
-  it("come after the Grid step and before the note about the earlier conversation", () => {
-    expect(questionContext({ told, grid: "1/8", inView: null, earlierOnScreen: true, lyrics })).toBe(
-      `Tempo 120 bpm.\nNothing is selected.\nThe user's Grid step is 1/8.\n${lyricsContext(lyrics)}\n${EARLIER_CONVERSATION_NOTE}`,
+  it("come after the Grid step", () => {
+    expect(questionContext({ told, grid: "1/8", inView: null, lyrics })).toBe(
+      `Tempo 120 bpm.\nNothing is selected.\nThe user's Grid step is 1/8.\n${lyricsContext(lyrics)}`,
     );
   });
 });

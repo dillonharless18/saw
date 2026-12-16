@@ -4,14 +4,16 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ProjectView, SavedChatEntry } from "../bridge";
-import type { ToolCall } from "../model/provider";
+import { ModelError, type ModelMessage, type ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { shownAsEdited, shownName, untilShownAsEdited } from "../testing/projectTitle";
 import { comesBefore } from "../testing/comesBefore";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
-import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
+import { asks, callOn, createScriptedProvider, says, spends, type Script } from "../testing/scriptedProvider";
+import { RESTORED_LABEL } from "./SpentSummary";
+import { RESTORED_TOKEN_LIMIT, SUMMARY_SYSTEM, tokensAbout } from "./restoredHistory";
 import { answerUnsavedPrompt } from "../testing/unsavedPrompt";
 import { proposalBar } from "../testing/proposalBar";
 
@@ -70,6 +72,8 @@ const withEarlier = (bridge: Fake) => {
   inSong(bridge);
   bridge.chats[SONG] = earlier;
 };
+
+const sentText = (message: ModelMessage) => (message.role === "user" ? message.text : "");
 
 const divider = () => screen.queryByRole("separator", { name: "Earlier session" });
 const clearButton = () => screen.getByRole("button", { name: "Clear chat" }) as HTMLButtonElement;
@@ -227,14 +231,19 @@ describe("reopening a project with a saved conversation", () => {
     expect(within(proposalBar()).getByRole("button", { name: "Accept" })).toBeTruthy();
   });
 
-  it("sends the first question to Claude without the earlier conversation, and saves it after it", async () => {
-    const { bridge, provider, user } = await renderApp([says("One note now.")], withEarlier);
+  it("gives Claude the earlier conversation with the first question, once, and saves it after it", async () => {
+    const { bridge, provider, user } = await renderApp([says("One note now."), says("Still one.")], withEarlier);
     await screen.findByText("Two takes for you.");
+    expect(divider()!.textContent).toBe("Earlier session · Claude has this conversation");
     await askClaude(user, "and now?", "One note now.");
 
-    expect(provider.requests[0].messages).toHaveLength(1);
-    expect(JSON.stringify(provider.requests[0])).not.toContain("make it busier");
-    expect(JSON.stringify(provider.requests[0].messages)).toContain("earlier conversation with you");
+    const [restored, asked] = provider.requests[0].messages;
+    const said = sentText(restored);
+    for (const before of ["User: make it busier", "You: Two takes for you.", "accepted", "discarded", "Length 4 → 8 bars", "SAW: The reply was cut off"]) {
+      expect(said).toContain(before);
+    }
+    expect(sentText(asked)).toContain("and now?");
+    expect(JSON.stringify(provider.requests[0])).not.toContain("You were not given it");
     const reply = screen.getByText("One note now.");
     expect(comesBefore(divider()!, reply)).toBe(true);
     await waitFor(() =>
@@ -244,6 +253,20 @@ describe("reopening a project with a saved conversation", () => {
         { from: "claude", text: "One note now." },
       ]),
     );
+
+    await askClaude(user, "sure?", "Still one.");
+    const again = JSON.stringify(provider.requests[1].messages);
+    expect(again.split("make it busier")).toHaveLength(2);
+    expect(provider.requests[1].messages).toHaveLength(4);
+  });
+
+  it("shows what the first ask, which brought the earlier conversation back, cost", async () => {
+    const { user } = await renderApp([spends([callOn({ cacheWritten1h: 1_200, output: 30 })], "One note now.")], withEarlier);
+    await screen.findByText("Two takes for you.");
+    await askClaude(user, "and now?", "One note now.");
+
+    const cost = screen.getByRole("group", { name: "What this chat cost" });
+    expect(cost.textContent).toContain(`${RESTORED_LABEL}: 1,230 tokens`);
   });
 
   it("does not rewrite a conversation that has not changed", async () => {
@@ -315,6 +338,65 @@ describe("reopening a project with a saved conversation", () => {
   });
 });
 
+describe("a saved conversation too long for Claude to get back whole", () => {
+  const turns = 40;
+  const longEarlier: SavedChatEntry[] = Array.from({ length: turns }, (_, turn) => ({
+    from: turn % 2 === 0 ? "user" : "claude",
+    text: `Turn ${turn}. ${"la ".repeat(1_000)}`,
+  }));
+  const withLongEarlier = (bridge: Fake) => {
+    inSong(bridge);
+    bridge.chats[SONG] = longEarlier;
+  };
+  const SUMMARY = "You and the user built a 40-turn song.";
+  const reopen = async (bridge: Fake, user: ReturnType<typeof userEvent.setup>) => {
+    bridge.pickedInOpenPanel = { name: "Waltz", project };
+    await user.keyboard("{Meta>}o{/Meta}");
+    await waitFor(() => expect(shownName()).toBe("Waltz"));
+    bridge.pickedInOpenPanel = { name: SONG, project };
+    await user.keyboard("{Meta>}o{/Meta}");
+    await waitFor(() => expect(shownName()).toBe(SONG));
+    await screen.findByText(/^Turn 0\./);
+  };
+
+  it("is sent as a summary of the older part, made once and saved, and the recent turns in full", async () => {
+    const { bridge, provider, user } = await renderApp([says(SUMMARY), says("Carrying on."), says("Again.")], withLongEarlier);
+    await screen.findByText(/^Turn 0\./);
+    expect(divider()!.textContent).toBe("Earlier session · Claude has the recent part and a summary of the rest");
+    await askClaude(user, "what next?", "Carrying on.");
+
+    const [summarising, asked] = provider.requests;
+    expect(summarising.system).toBe(SUMMARY_SYSTEM);
+    expect(summarising.tools).toEqual([]);
+    expect(JSON.stringify(summarising.messages)).toContain("Turn 0.");
+    const restored = sentText(asked.messages[0]);
+    expect(restored).toContain(SUMMARY);
+    expect(restored).toContain(`Turn ${turns - 1}.`);
+    expect(restored).not.toContain("Turn 0.");
+    expect(tokensAbout(restored)).toBeLessThanOrEqual(RESTORED_TOKEN_LIMIT);
+    await waitFor(() => expect(bridge.summariesIn[SONG]).toEqual({ text: SUMMARY, covers: expect.any(Number) }));
+    const { covers } = bridge.summariesIn[SONG]!;
+    expect(restored).toContain(`Turn ${covers}.`);
+    expect(restored).not.toContain(`Turn ${covers - 1}.`);
+
+    await reopen(bridge, user);
+    await askClaude(user, "and now?", "Again.");
+    expect(provider.requests).toHaveLength(3);
+    expect(sentText(provider.requests[2].messages[0])).toContain(SUMMARY);
+  });
+
+  it("says so when the summary cannot be made, and tries again with the next question", async () => {
+    const { bridge, provider, user } = await renderApp([new ModelError("network", "SAW could not reach Claude."), says(SUMMARY), says("Carrying on.")], withLongEarlier);
+    await screen.findByText(/^Turn 0\./);
+    await askClaude(user, "what next?", "SAW could not reach Claude.");
+    expect(bridge.summariesIn[SONG] ?? null).toBeNull();
+
+    await askClaude(user, "what next?", "Carrying on.");
+    expect(provider.requests[1].system).toBe(SUMMARY_SYSTEM);
+    expect(sentText(provider.requests[2].messages[0])).toContain(SUMMARY);
+  });
+});
+
 describe("clearing the chat", () => {
   it("asks first, and Cancel keeps everything", async () => {
     const { bridge, user } = await renderApp([], withEarlier);
@@ -343,6 +425,8 @@ describe("clearing the chat", () => {
 
     await askClaude(user, "and now?", "Still two.");
     expect(provider.requests[1].messages).toHaveLength(1);
+    expect(JSON.stringify(provider.requests[1])).not.toContain("make it busier");
+    expect(bridge.summariesIn[SONG] ?? null).toBeNull();
   });
 
   it("never touches the music, the undo history or an open proposal", async () => {

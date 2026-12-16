@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use saw_disk as disk;
-use saw_core::storage::{self, ChatEntry, LyricsCard, SavedChat, StorageError, UNTITLED};
+use saw_core::storage::{self, ChatEntry, ChatSummary, LyricsCard, SavedChat, StorageError, UNTITLED};
 use saw_core::{Project, SavePoint, Session, SetAside, missing_audio_notice};
 use saw_engine::{AudioPool, audio_files, audio_missing, grouped_by_file};
 use serde::Serialize;
@@ -295,6 +295,11 @@ pub(crate) fn load_lyrics(state: tauri::State<'_, AppState>) -> Result<Vec<Lyric
     saved_chat_part(&state, |saved| saved.lyrics)
 }
 
+#[tauri::command]
+pub(crate) fn load_chat_summary(state: tauri::State<'_, AppState>) -> Result<Option<ChatSummary>, String> {
+    saved_chat_part(&state, |saved| saved.summary)
+}
+
 fn saved_chat_part<T: Default>(state: &AppState, part: impl FnOnce(SavedChat) -> T) -> Result<T, String> {
     Ok(saved_chat(state)?.map(part).unwrap_or_default())
 }
@@ -331,12 +336,17 @@ impl From<ConversationWaits> for ChatSaved {
 }
 
 #[tauri::command]
-pub(crate) fn save_chat(state: tauri::State<'_, AppState>, entries: Vec<ChatEntry>, lyrics: Vec<LyricsCard>) -> Result<ChatSaved, String> {
+pub(crate) fn save_chat(
+    state: tauri::State<'_, AppState>,
+    entries: Vec<ChatEntry>,
+    lyrics: Vec<LyricsCard>,
+    summary: Option<ChatSummary>,
+) -> Result<ChatSaved, String> {
     let chat = match where_the_conversation_sent_goes(&state, ChatHolds::of(&entries, &lyrics))? {
         Ok(chat) => chat,
         Err(waits) => return Ok(waits.into()),
     };
-    chat.write(&entries, &lyrics)?;
+    chat.write(&entries, &lyrics, summary.as_ref())?;
     Ok(ChatSaved::Written)
 }
 
@@ -351,8 +361,8 @@ impl ChatToWrite {
         Ok(ChatToWrite { folder, kept: session.set_aside_to_save(now) })
     }
 
-    fn write(&self, entries: &[ChatEntry], lyrics: &[LyricsCard]) -> Result<(), String> {
-        disk::save_chat(&self.folder, entries, lyrics, &self.kept).map_err(|e| chat_not_saved_words(&e))
+    fn write(&self, entries: &[ChatEntry], lyrics: &[LyricsCard], summary: Option<&ChatSummary>) -> Result<(), String> {
+        disk::save_chat(&self.folder, entries, lyrics, summary, &self.kept).map_err(|e| chat_not_saved_words(&e))
     }
 }
 
@@ -771,7 +781,7 @@ mod tests {
 
     fn written_from(session: &Session, folder: &Path, entries: &[ChatEntry]) {
         let saved = WhereSaved::In(folder.to_path_buf());
-        ChatToWrite::of(session, &saved, SystemTime::now()).expect("the music is saved").write(entries, &[]).unwrap();
+        ChatToWrite::of(session, &saved, SystemTime::now()).expect("the music is saved").write(entries, &[], None).unwrap();
     }
 
     #[test]

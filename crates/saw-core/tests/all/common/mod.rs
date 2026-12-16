@@ -267,5 +267,5 @@ pub fn chat_opened_from(text: &str) -> Result<saw_core::storage::SavedChat, saw_
 }
 
 pub fn chat_text(entries: &[saw_core::storage::ChatEntry], set_aside: &[saw_core::SetAside]) -> Result<String, saw_core::storage::StorageError> {
-    saw_core::storage::chat_text_to_save(entries, &[], set_aside)
+    saw_core::storage::chat_text_to_save(entries, &[], None, set_aside)
 }

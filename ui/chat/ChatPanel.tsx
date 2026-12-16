@@ -5,6 +5,7 @@ import {
   NOTHING_SELECTED,
   type AudioPicked,
   type Bridge,
+  type ChatSummary,
   type Hearing,
   type KindOfChangeView,
   type OutsideWork,
@@ -12,6 +13,7 @@ import {
   type NotesForWords,
   type ProjectView,
   type ProposalView,
+  type SavedChatEntry,
   type ScaleInfo,
   type Selected,
   type SetAsideView,
@@ -84,6 +86,8 @@ import { useLyricsCards } from "./useLyricsCards";
 import { draftKey, draftPlaceholder, keepsEnterOutOfTheBox, type DraftKeyAction } from "./draftKeys";
 import { canClear, showsEmptyHint, type PanelState } from "./panelRules";
 import { questionContext } from "./questionContext";
+import { comesBackSummarised, restoredHistory, restoring } from "./restoredHistory";
+import { summaryOf } from "./summariseEarlier";
 import { CARRY_ON, failureSaid, outcomeSaid, type Said } from "./replyOutcome";
 import { withSteps } from "./stepList";
 import { useSavedConversation, type ConversationSaved } from "./savedConversation";
@@ -231,7 +235,7 @@ export function ChatPanel({
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const { earlier, earlierOnScreen, storageError, conversationLength, whenLoaded, save, forget, lyrics, changeLyrics } = useSavedConversation({
+  const { earlier, summary, earlierOnScreen, storageError, conversationLength, whenLoaded, save, forget, keepSummary, lyrics, changeLyrics } = useSavedConversation({
     bridge,
     entries,
     accepted,
@@ -240,8 +244,12 @@ export function ChatPanel({
     musicUnsaved,
     onWaitingForFirstSave,
   });
-  const earlierOnScreenNow = useRef(earlierOnScreen);
-  earlierOnScreenNow.current = earlierOnScreen;
+  const earlierNow = useRef({ earlier, summary });
+  earlierNow.current = { earlier, summary };
+  const restoredOnce = useRef(false);
+  const carryingEarlier = useRef(false);
+  const [restoredSpent, setRestoredSpent] = useState<Spent>(NOTHING_SPENT);
+  const earlierSummarised = useMemo(() => comesBackSummarised(earlier ?? [], summary), [earlier, summary]);
   const inFlight = useRef<Reply | null>(null);
   const replySoFar = useRef<Pending>(NOTHING_YET);
   const stop = () => inFlight.current?.stop();
@@ -254,6 +262,7 @@ export function ChatPanel({
     forget();
     setEntries([]);
     setSpent(NOTHING_SPENT);
+    setRestoredSpent(NOTHING_SPENT);
     modelHistory.current = [];
     picturesSent.current = NO_PICTURES;
     heldThisAnswer.current = NOTHING_HELD;
@@ -421,6 +430,7 @@ export function ChatPanel({
   function onEvent(event: ChatEvent) {
     if (event.type === "spent") {
       setSpent((now) => spentAfter(now, event.calls));
+      if (carryingEarlier.current) setRestoredSpent((now) => spentAfter(now, event.calls));
       onSpent?.(event.calls);
     }
     replySoFar.current = pendingAfter(replySoFar.current, event);
@@ -518,10 +528,11 @@ export function ChatPanel({
     try {
       await Promise.race([whenLoaded(), whenStopped(signal)]);
       const told = await bridge.chatContext(selectedAsked.current, showing);
-      const context = questionContext({ told, grid: gridLabel(grid), inView, earlierOnScreen: earlierOnScreenNow.current, lyrics: lyricsCards.cards() });
+      const context = questionContext({ told, grid: gridLabel(grid), inView, lyrics: lyricsCards.cards() });
       const remembering = await rememberingNow();
       const setup = { provider, tools: offersRemember(remembering) ? [...tools, remember] : tools, system: systemFor(remembering) };
-      const result = await ask(setup, modelHistory.current, { text: withContext(context, forModel(question)), pictures }, onEvent, signal, inbox);
+      const history = await historyWithTheEarlierConversation(provider, signal);
+      const result = await ask(setup, history, { text: withContext(context, forModel(question)), pictures }, onEvent, signal, inbox);
       modelHistory.current = result.history;
       unread = result.unread;
       const { text, steps } = replySoFar.current;
@@ -531,10 +542,36 @@ export function ChatPanel({
       for (const said of withSteps([{ from: "notice", text: failure.notice }], replySoFar.current.steps)) add(said.from, said.text, said);
       if (failure.askForAnotherKey) askForAnotherKey();
     } finally {
+      carryingEarlier.current = false;
       inFlight.current = null;
       setPending(null);
       const next = askedNext(unread, afterStop);
       if (next) startLatestReply.current(next, providerNow.current ?? provider, false);
+    }
+  }
+
+  async function historyWithTheEarlierConversation(provider: ModelProvider, signal: AbortSignal): Promise<ModelMessage[]> {
+    if (restoredOnce.current) return modelHistory.current;
+    const { earlier: saved, summary: kept } = earlierNow.current;
+    const restored = await earlierHistory(provider, saved ?? [], kept, signal);
+    if (restored === null) return modelHistory.current;
+    restoredOnce.current = true;
+    carryingEarlier.current = restored.length > 0;
+    modelHistory.current = [...restored, ...modelHistory.current];
+    return modelHistory.current;
+  }
+
+  async function earlierHistory(provider: ModelProvider, saved: SavedChatEntry[], kept: ChatSummary | null, signal: AbortSignal): Promise<ModelMessage[] | null> {
+    const plan = restoring(saved, kept);
+    if (plan.now === "ready") return plan.history;
+    carryingEarlier.current = true;
+    try {
+      const made = await summaryOf(provider, plan, onEvent, signal);
+      keepSummary(made);
+      return restoredHistory(saved, made);
+    } catch (error) {
+      if (signal.aborted) return null;
+      throw error;
     }
   }
 
@@ -606,7 +643,7 @@ export function ChatPanel({
           </p>
         )}
         <EarlierConversation earlier={earlier} kinds={kindsOfChange} kept={keptFromEarlier} lyrics={lyrics} editing={lyricsEditing} />
-        {earlierOnScreen && <EarlierDivider />}
+        {earlierOnScreen && <EarlierDivider summarised={earlierSummarised} />}
         {showsEmptyHint(panel) && <EmptyHint />}
         {entries.map((entry) => (
           <CurrentEntry
@@ -647,7 +684,9 @@ export function ChatPanel({
         {newBelow && <NewMessageButton onClick={jumpToNewest} />}
       </div>
 
-      {tokenTotal(spent.tokens) > 0 && <SpentSummary label="This chat" name="What this chat cost" spent={spent} className="chat-spent" />}
+      {tokenTotal(spent.tokens) > 0 && (
+        <SpentSummary label="This chat" name="What this chat cost" spent={spent} className="chat-spent" restored={restoredSpent} />
+      )}
 
       {key.status === "ready" && !lyricsCards.listShown && <ReplyButton offered={offered} onReply={replyToOffered} />}
 

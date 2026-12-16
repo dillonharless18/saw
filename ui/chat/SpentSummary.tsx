@@ -1,15 +1,18 @@
 import { PRICES_READ_ON, PRICES_SOURCE } from "../model/prices";
-import type { Spent } from "../model/usage";
+import { tokenTotal, type Spent } from "../model/usage";
 import { spentBreakdown, spentSummary } from "./spentWords";
+
+export const RESTORED_LABEL = "The first ask, which brought the earlier conversation back";
 
 export interface SpentSummaryProps {
   label: string;
   name: string;
   spent: Spent;
   className?: string;
+  restored?: Spent;
 }
 
-export function SpentSummary({ label, name, spent, className = "" }: SpentSummaryProps) {
+export function SpentSummary({ label, name, spent, className = "", restored }: SpentSummaryProps) {
   return (
     <details className={`spent ${className}`.trim()} aria-label={name}>
       <summary>{spentSummary(label, spent)}</summary>
@@ -21,6 +24,7 @@ export function SpentSummary({ label, name, spent, className = "" }: SpentSummar
           </div>
         ))}
       </dl>
+      {restored && tokenTotal(restored.tokens) > 0 && <p>{spentSummary(RESTORED_LABEL, restored)}</p>}
       <p>
         Priced at Anthropic's published rates, read <time dateTime={PRICES_READ_ON}>{PRICES_READ_ON}</time> from{" "}
         <span className="spent-source">{PRICES_SOURCE.replace("https://", "")}</span>.

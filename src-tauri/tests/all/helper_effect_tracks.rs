@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use saw_disk as disk;
 use saw_core::storage::PROJECT_FILE;
-use saw_core::{Clip, Command, Note, PluginRef, Project, Session, Sound, TimeSignature, StripKey, TrackId};
+use saw_core::{BusId, Clip, Command, Note, Output, PluginRef, Project, Session, Sound, TimeSignature, StripKey, TrackId};
 use saw_engine::{AudioProcessor, Effect, EngineHandle, RENDER_SAMPLE_RATE, ScaledAndRaised, Sequence, Stereo, create_engine, render_stem_playing_through_into};
 use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice, playing_through};
 use saw_plugin_host::Deadline;
@@ -437,5 +437,49 @@ fn a_crashed_master_effects_helper_silences_the_mix_names_the_master_and_a_resta
     let Playing { handle, helpers, .. } = &mut playing;
     helpers.restart(&project, StripKey::Master, handle);
     assert!(sounds(&playing.next(BLOCK_FRAMES)), "the mix sounds again once restarted");
+    assert_eq!(playing.helpers.newly_stopped(&project, &[]), Vec::new(), "the new helper runs");
+}
+
+fn through_a_bus_with_effects(project: &Project, track: TrackId, effects: &[PluginRef]) -> (Project, BusId) {
+    let mut session = Session::new(project.clone());
+    session.edit(vec![Command::AddBus { name: "Drums".to_string() }]).expect("the bus is made");
+    let bus = session.project().buses()[0].id;
+    let added = effects.iter().map(|effect| Command::AddEffect { strip: StripKey::Bus(bus), effect: effect.clone() });
+    session.edit([Command::RouteTrack { track, output: Output::Bus(bus) }].into_iter().chain(added).collect()).expect("the track goes through the bus's effects");
+    (session.project().clone(), bus)
+}
+
+#[test]
+fn in_playback_a_track_through_a_bus_is_heard_through_the_buses_effect_in_a_helper_as_through_the_same_effect_in_the_engine() {
+    let (plain, track) = a_tune();
+    let (routed, _) = through_a_bus_with_effects(&plain, track, &[]);
+    let (project, bus) = through_a_bus_with_effects(&plain, track, &[plugin(QUIETER)]);
+
+    let heard = following(&project).next(HALF_A_SECOND);
+
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    handle.put_switched_effects_on_bus(saw_engine::BusId(bus.0), vec![scaled_by(THE_QUIETER_FAKES_FIRST_LEVEL)], &[true]);
+    handle.load(Sequence::from_project(&routed, SAMPLE_RATE));
+    handle.play();
+    assert!(sounds(&heard));
+    assert_eq!(heard, next_from(&mut processor, HALF_A_SECOND));
+    assert_ne!(heard, played_through_the_engines_own(&routed, Vec::new(), HALF_A_SECOND), "the bus is not heard dry");
+}
+
+#[test]
+fn a_crashed_bus_effects_helper_silences_the_bus_names_it_and_a_restart_brings_it_back() {
+    let (plain, track) = a_held_note(A4);
+    let (project, bus) = through_a_bus_with_effects(&plain, track, &[plugin(BRITTLE)]);
+    let mut playing = following_with(&project, Deadline::Fixed(A_SHORT_DEADLINE));
+
+    assert!(sounds(&playing.next(RUNS_BEFORE_IT_BREAKS * BLOCK_FRAMES)), "the bus sounds before it breaks");
+    playing.next((RUNS_PAST_THE_BREAK - RUNS_BEFORE_IT_BREAKS) * BLOCK_FRAMES);
+    let notices = playing.notices_once_stopped(&project);
+    assert_eq!(notices, vec![PluginNotice { strip: StripKey::Bus(bus), words: "The effect “fake:brittle” on “Drums” stopped, so that bus is silent. Restart it to hear it again.".to_string() }]);
+    assert!(!sounds(&playing.next(BLOCK_FRAMES)), "the track through the bus is not heard while the bus's effect is stopped");
+
+    let Playing { handle, helpers, .. } = &mut playing;
+    helpers.restart(&project, StripKey::Bus(bus), handle);
+    assert!(sounds(&playing.next(BLOCK_FRAMES)), "the bus sounds again once restarted");
     assert_eq!(playing.helpers.newly_stopped(&project, &[]), Vec::new(), "the new helper runs");
 }

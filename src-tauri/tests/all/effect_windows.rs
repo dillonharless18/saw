@@ -36,11 +36,16 @@ fn a_track_through(effects: &[PluginRef]) -> Open {
     }
     let point = session.save_point();
     session.mark_saved(point);
+    let (helpers, engine) = helpers_following(&session);
+    Open { session, track, helpers, engine }
+}
+
+fn helpers_following(session: &Session) -> (PluginHelpers, EngineHandle) {
     let (mut engine, _processor) = create_engine(SAMPLE_RATE);
     let start = HelperStart { program: the_fake_helper().to_path_buf(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN };
     let mut helpers = PluginHelpers::new(start);
     helpers.follow(session.project(), &mut engine);
-    Open { session, track, helpers, engine }
+    (helpers, engine)
 }
 
 impl Open {
@@ -72,6 +77,22 @@ fn a_change_in_an_effects_window_is_one_undo_step_on_that_effect_and_marks_the_p
     open.session.undo().expect("a step to undo");
     assert_eq!(open.effects(), vec![effect(FAKE_QUIETER, &[]), effect(FAKE_KNOB, &FULL)]);
     assert!(!open.session.has_unsaved_changes());
+}
+
+#[test]
+fn a_bus_effect_runs_while_playing_and_a_change_in_its_window_is_kept_on_that_bus() {
+    let (project, _) = project_playing(Vec::new());
+    let mut session = Session::new(project);
+    session.edit(vec![Command::AddBus { name: "Drums".to_string() }]).expect("the bus is made");
+    let bus = session.project().buses()[0].id;
+    session.edit(vec![Command::AddEffect { strip: StripKey::Bus(bus), effect: effect(FAKE_KNOB, &FULL) }]).expect("the effect is added");
+    let (mut helpers, _engine) = helpers_following(&session);
+
+    helpers.open_effect_window(StripKey::Bus(bus), 0, "Drums: Knob").expect("the bus's effect runs, so its window opens");
+    let edits = helpers.settle();
+
+    assert!(edits_into(&mut session, edits));
+    assert_eq!(session.project().bus_with(bus).expect("the bus").strip.effects, vec![effect(FAKE_KNOB, &HALF)]);
 }
 
 #[test]

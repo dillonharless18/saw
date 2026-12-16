@@ -14,35 +14,35 @@ use crate::plugin_scan::name_of;
 use crate::track_of;
 
 pub struct EffectOn {
-    strip: String,
+    called: String,
     when_stopped: &'static str,
     without_it: &'static str,
 }
 
 impl EffectOn {
     pub fn track(track: &Track) -> Self {
-        EffectOn { strip: format!("“{}”", track.name), when_stopped: "so that track is silent", without_it: "so the track plays without it" }
+        EffectOn { called: format!("“{}”", track.name), when_stopped: "so that track is silent", without_it: "so the track plays without it" }
     }
 
     pub fn bus(bus: &Bus) -> Self {
-        EffectOn { strip: format!("“{}”", bus.name), when_stopped: "so that bus is silent", without_it: "so the bus plays without it" }
+        EffectOn { called: format!("“{}”", bus.name), when_stopped: "so that bus is silent", without_it: "so the bus plays without it" }
     }
 
     pub fn master() -> Self {
-        EffectOn { strip: "Master".to_string(), when_stopped: "so nothing is heard", without_it: "so everything plays without it" }
+        EffectOn { called: "Master".to_string(), when_stopped: "so nothing is heard", without_it: "so everything plays without it" }
     }
 }
 
 pub fn effect_stopped_notice(effect: &str, on: &EffectOn) -> String {
-    format!("The effect “{effect}” on {} stopped, {}. Restart it to hear it again.", on.strip, on.when_stopped)
+    format!("The effect “{effect}” on {} stopped, {}. Restart it to hear it again.", on.called, on.when_stopped)
 }
 
 pub fn effect_not_started_notice(effect: &str, on: &EffectOn, why: &NotStarted) -> String {
     match why {
-        NotStarted::TookTooLong => format!("The effect “{effect}” on {} took too long to start, {}. {ANSWER_ITS_WINDOW}", on.strip, on.without_it),
+        NotStarted::TookTooLong => format!("The effect “{effect}” on {} took too long to start, {}. {ANSWER_ITS_WINDOW}", on.called, on.without_it),
         NotStarted::Failed(why) => format!(
             "The effect “{effect}” on {} is missing or could not start ({why}), {}. Its settings are kept for when it can start. Restart it to try again.",
-            on.strip, on.without_it
+            on.called, on.without_it
         ),
     }
 }
@@ -338,7 +338,7 @@ mod tests {
     use saw_core::{Command, Session};
 
     use super::{
-        EffectOn, Switch, chain_changes, effect_not_started_notice, effect_stopped_notice, effects_wanted, setting_the_effect, switched, switches_kept,
+        EffectOn, Switch, chain_changes, effect_not_started_notice, effect_stopped_notice, effects_wanted, switched, switches_kept,
     };
     use crate::kept_helper::NotStarted;
     use crate::plugin_helpers::HelperChanges;
@@ -402,7 +402,7 @@ mod tests {
         let track = project.add_track_playing("Strings", Sound::Synth);
         let mut session = Session::new(project);
         session.edit(vec![Command::AddBus { name: "Drums".to_string() }, Command::AddBus { name: "Dry".to_string() }]).expect("the buses are made");
-        let (drums, dry) = (session.project().buses()[0].id, session.project().buses()[1].id);
+        let drums = session.project().buses()[0].id;
 
         session
             .edit(vec![
@@ -414,7 +414,6 @@ mod tests {
 
         let wanted: Vec<StripKey> = effects_wanted(session.project()).into_iter().map(|(strip, _)| strip).collect();
         assert_eq!(wanted, vec![StripKey::Track(track), StripKey::Bus(drums), StripKey::Master]);
-        assert!(!wanted.contains(&StripKey::Bus(dry)));
     }
 
     #[test]
@@ -428,13 +427,6 @@ mod tests {
             effect_not_started_notice("AULowpass", &EffectOn::bus(bus), &NotStarted::Failed("no such plugin".to_string())),
             "The effect “AULowpass” on “Drums” is missing or could not start (no such plugin), so the bus plays without it. Its settings are kept for when it can start. Restart it to try again."
         );
-    }
-
-    #[test]
-    fn an_effect_set_in_its_window_is_kept_on_its_own_strip_whether_track_bus_or_master() {
-        for strip in [StripKey::Master, TRACK_1, StripKey::Bus(BusId(1))] {
-            assert_eq!(setting_the_effect(strip, 1, lowpass()), Command::SetEffect { strip, place: 1, effect: lowpass() });
-        }
     }
 
     #[test]

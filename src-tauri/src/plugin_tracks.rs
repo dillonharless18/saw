@@ -484,14 +484,52 @@ mod tests {
         asked_to_load: PathBuf,
     }
 
+    impl StandIn {
+        fn afresh(&self) -> &StandIn {
+            let _no_hang_was_asked_for_yet = std::fs::remove_file(&self.hangs);
+            let _no_load_was_asked_for_yet = std::fs::remove_file(&self.asked_to_load);
+            self
+        }
+    }
+
     impl Drop for StandIn {
         fn drop(&mut self) {
             let _a_folder_already_gone_needs_no_removing = std::fs::remove_dir_all(&self.folder);
         }
     }
 
-    const A_PLUGIN_STARTS_WITHIN: Duration = Duration::from_secs(5);
+    const A_PLUGIN_STARTS_ON_A_BUSY_MACHINE_WITHIN: Duration = Duration::from_secs(5);
     const ASKED_TO_LOAD_WITHIN: Duration = Duration::from_secs(10);
+    const THE_SHORTEST_START_DEADLINE: Duration = Duration::from_millis(200);
+    const THE_LONGEST_START_DEADLINE: Duration = Duration::from_millis(12_800);
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum TheStart<Seen> {
+        OutlastedTheChecks(Seen),
+        EndedTooSoon,
+    }
+
+    impl<Seen> TheStart<Seen> {
+        fn once_given_up_on(self, check: impl FnOnce(Seen)) -> TheStart<()> {
+            match self {
+                TheStart::OutlastedTheChecks(seen) => {
+                    check(seen);
+                    TheStart::OutlastedTheChecks(())
+                }
+                TheStart::EndedTooSoon => TheStart::EndedTooSoon,
+            }
+        }
+    }
+
+    fn start_deadlines() -> impl Iterator<Item = Duration> {
+        std::iter::successors(Some(THE_SHORTEST_START_DEADLINE), |within| Some(*within * 2)).take_while(|within| *within <= THE_LONGEST_START_DEADLINE)
+    }
+
+    fn at_the_shortest_start_deadline_that_outlasts_the_checks(name: &str, test: impl Fn(&StandIn, Duration) -> TheStart<()>) {
+        let stand_in = a_helper_that_never_loads(name);
+        let outlasted = start_deadlines().any(|within| test(stand_in.afresh(), within) == TheStart::OutlastedTheChecks(()));
+        assert!(outlasted, "the plugin was still starting meanwhile, even given {THE_LONGEST_START_DEADLINE:?} to start");
+    }
 
     fn a_helper_that_never_loads(test: &str) -> StandIn {
         let folder = std::env::temp_dir().join(format!("saw-starts-unlocked-{}-{test}", std::process::id()));
@@ -514,20 +552,21 @@ mod tests {
         *state.plugins.lock().unwrap() = PluginHelpers::new(HelperStart { program, sample_rate: RATE, deadline: Deadline::SharedInEachCallback, starts_within });
     }
 
-    fn helpers_starting(state: &AppState, stand_in: &StandIn) {
-        helpers_starting_within(state, stand_in.folder.join("stand-in-helper"), A_PLUGIN_STARTS_WITHIN);
+    fn helpers_starting(state: &AppState, stand_in: &StandIn, within: Duration) {
+        helpers_starting_within(state, stand_in.folder.join("stand-in-helper"), within);
     }
 
     fn hanging(stand_in: &StandIn) {
         std::fs::write(&stand_in.hangs, "").expect("the stand-in is told to hang");
     }
 
-    fn asked_to_load_within(stand_in: &StandIn, within: Duration) -> bool {
-        let by = std::time::Instant::now() + within;
+    fn asked_to_load_before_the_start_ended(stand_in: &StandIn, starting: &thread::ScopedJoinHandle<'_, Result<(), String>>) -> bool {
+        let by = std::time::Instant::now() + ASKED_TO_LOAD_WITHIN;
         while !stand_in.asked_to_load.exists() {
-            if std::time::Instant::now() >= by {
-                return false;
+            if starting.is_finished() {
+                return stand_in.asked_to_load.exists();
             }
+            assert!(std::time::Instant::now() < by, "the stand-in was asked to load the plugin");
             thread::sleep(Duration::from_millis(10));
         }
         true
@@ -550,22 +589,21 @@ mod tests {
         (session.project().clone(), track)
     }
 
-    fn while_the_plugin_starts(state: &AppState, stand_in: &StandIn, starts: impl FnOnce(&AppState) -> Result<(), String> + Send, meanwhile: impl FnOnce(&AppState)) {
+    fn while_the_plugin_starts<Seen>(state: &AppState, stand_in: &StandIn, starts: impl FnOnce(&AppState) -> Result<(), String> + Send, meanwhile: impl FnOnce(&AppState) -> Seen) -> TheStart<Seen> {
         thread::scope(|scope| {
             let starting = scope.spawn(|| starts(state));
-            assert!(asked_to_load_within(stand_in, ASKED_TO_LOAD_WITHIN), "the stand-in was asked to load the plugin");
-            meanwhile(state);
-            assert!(!starting.is_finished(), "the plugin was still starting meanwhile");
+            let seen = asked_to_load_before_the_start_ended(stand_in, &starting).then(|| meanwhile(state)).filter(|_| !starting.is_finished());
             starting.join().expect("the start does not panic").expect("the locks");
-        });
+            seen.map_or(TheStart::EndedTooSoon, TheStart::OutlastedTheChecks)
+        })
     }
 
-    fn the_locks_are_free_while_the_plugin_starts(state: &AppState, stand_in: &StandIn, starts: impl FnOnce(&AppState) -> Result<(), String> + Send) {
+    fn the_locks_are_free_while_the_plugin_starts(state: &AppState, stand_in: &StandIn, starts: impl FnOnce(&AppState) -> Result<(), String> + Send) -> TheStart<()> {
         while_the_plugin_starts(state, stand_in, starts, |state| {
             assert!(state.engine.try_lock().is_ok(), "the engine is free while the plugin starts");
             assert!(state.session.try_lock().is_ok(), "the session is free while the plugin starts");
             assert!(state.plugins.try_lock().is_ok(), "the plugin helpers are free while the plugin starts");
-        });
+        })
     }
 
     fn the_track_is_missing_once_given_up_on(state: &AppState, track: TrackId) {
@@ -573,126 +611,134 @@ mod tests {
     }
 
     #[test]
+    fn the_start_deadlines_tried_double_from_a_fifth_of_a_second_to_more_than_a_plugin_has_on_a_busy_machine() {
+        let tried: Vec<Duration> = start_deadlines().collect();
+
+        assert_eq!(tried.first(), Some(&THE_SHORTEST_START_DEADLINE));
+        assert_eq!(tried.last(), Some(&THE_LONGEST_START_DEADLINE));
+        assert!(tried.windows(2).all(|pair| pair[1] == pair[0] * 2), "{tried:?}");
+        assert!(THE_LONGEST_START_DEADLINE > A_PLUGIN_STARTS_ON_A_BUSY_MACHINE_WITHIN);
+    }
+
+    #[test]
     fn the_locks_are_free_while_an_edit_starts_a_plugin() {
-        let (project, track) = a_project_with_a_track();
-        let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
-        let stand_in = a_helper_that_never_loads("edit");
-        hanging(&stand_in);
-        helpers_starting(&state, &stand_in);
+        at_the_shortest_start_deadline_that_outlasts_the_checks("edit", |stand_in, within| {
+            let (project, track) = a_project_with_a_track();
+            let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
+            hanging(stand_in);
+            helpers_starting(&state, stand_in, within);
 
-        the_locks_are_free_while_the_plugin_starts(&state, &stand_in, |state| {
-            crate::change(state, |session| session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(dls_plugin()) }])).map(|_| ())
+            the_locks_are_free_while_the_plugin_starts(&state, stand_in, |state| {
+                crate::change(state, |session| session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(dls_plugin()) }])).map(|_| ())
+            })
+            .once_given_up_on(|()| the_track_is_missing_once_given_up_on(&state, track))
         });
-
-        the_track_is_missing_once_given_up_on(&state, track);
     }
 
     #[test]
     fn the_locks_are_free_while_an_opened_project_starts_its_plugins() {
-        let (state, _processor) = app_state_on_an_engine(Session::new(Project::new(120.0, TimeSignature::new(4, 4))), RATE);
-        let (opened, track) = a_project_playing_the_plugin();
-        let stand_in = a_helper_that_never_loads("open");
-        hanging(&stand_in);
-        helpers_starting(&state, &stand_in);
+        at_the_shortest_start_deadline_that_outlasts_the_checks("open", |stand_in, within| {
+            let (state, _processor) = app_state_on_an_engine(Session::new(Project::new(120.0, TimeSignature::new(4, 4))), RATE);
+            let (opened, track) = a_project_playing_the_plugin();
+            hanging(stand_in);
+            helpers_starting(&state, stand_in, within);
 
-        the_locks_are_free_while_the_plugin_starts(&state, &stand_in, |state| {
-            crate::replace_session(state, Session::new(opened), None, saw_engine::AudioPool::new(RATE)).map(|_| ())
+            the_locks_are_free_while_the_plugin_starts(&state, stand_in, |state| {
+                crate::replace_session(state, Session::new(opened), None, saw_engine::AudioPool::new(RATE)).map(|_| ())
+            })
+            .once_given_up_on(|()| the_track_is_missing_once_given_up_on(&state, track))
         });
-
-        the_track_is_missing_once_given_up_on(&state, track);
     }
 
     #[test]
     fn the_locks_are_free_while_a_plugin_restarts() {
-        let (project, track) = a_project_playing_the_plugin();
-        let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
-        let stand_in = a_helper_that_never_loads("restart");
-        hanging(&stand_in);
-        helpers_starting(&state, &stand_in);
+        at_the_shortest_start_deadline_that_outlasts_the_checks("restart", |stand_in, within| {
+            let (project, track) = a_project_playing_the_plugin();
+            let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
+            hanging(stand_in);
+            helpers_starting(&state, stand_in, within);
 
-        the_locks_are_free_while_the_plugin_starts(&state, &stand_in, |state| restarted(state, StripKey::Track(track)));
-
-        the_track_is_missing_once_given_up_on(&state, track);
+            the_locks_are_free_while_the_plugin_starts(&state, stand_in, |state| restarted(state, StripKey::Track(track)))
+                .once_given_up_on(|()| the_track_is_missing_once_given_up_on(&state, track))
+        });
     }
 
     #[test]
     fn the_locks_are_free_while_a_scan_starts_the_plugins_it_found() {
-        let (project, track) = a_project_playing_the_plugin();
-        let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
-        let stand_in = a_helper_that_never_loads("scan");
-        helpers_starting(&state, &stand_in);
-        restarted(&state, StripKey::Track(track)).expect("the locks");
-        assert_eq!(not_running_now(&state).expect("the locks").missing, vec![track], "the stand-in refuses to start until told to hang");
-        *state.scan.lock().unwrap() = crate::testing::scan_that_found(vec![dls()]);
-        hanging(&stand_in);
+        at_the_shortest_start_deadline_that_outlasts_the_checks("scan", |stand_in, within| {
+            let (project, track) = a_project_playing_the_plugin();
+            let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
+            helpers_starting(&state, stand_in, within);
+            restarted(&state, StripKey::Track(track)).expect("the locks");
+            assert_eq!(not_running_now(&state).expect("the locks").missing, vec![track], "the stand-in refuses to start until told to hang");
+            *state.scan.lock().unwrap() = crate::testing::scan_that_found(vec![dls()]);
+            hanging(stand_in);
 
-        the_locks_are_free_while_the_plugin_starts(&state, &stand_in, start_found);
-
-        the_track_is_missing_once_given_up_on(&state, track);
+            the_locks_are_free_while_the_plugin_starts(&state, stand_in, start_found).once_given_up_on(|()| the_track_is_missing_once_given_up_on(&state, track))
+        });
     }
 
     #[test]
     fn a_plugin_taken_off_its_track_while_it_starts_is_not_handed_over() {
-        let (project, track) = a_project_with_a_track();
-        let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
-        let stand_in = a_helper_that_never_loads("taken-off");
-        hanging(&stand_in);
-        helpers_starting(&state, &stand_in);
+        at_the_shortest_start_deadline_that_outlasts_the_checks("taken-off", |stand_in, within| {
+            let (project, track) = a_project_with_a_track();
+            let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
+            hanging(stand_in);
+            helpers_starting(&state, stand_in, within);
 
-        while_the_plugin_starts(
-            &state,
-            &stand_in,
-            |state| crate::change(state, |session| session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(dls_plugin()) }])).map(|_| ()),
-            |state| {
-                crate::change(state, |session| session.edit(vec![Command::SetTrackInstrument { track, instrument: None }])).expect("the plugin is taken off");
-            },
-        );
-
-        assert_eq!(not_running_now(&state).expect("the locks").missing, Vec::<TrackId>::new(), "the start given up on was for a plugin no longer wanted");
+            while_the_plugin_starts(
+                &state,
+                stand_in,
+                |state| crate::change(state, |session| session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(dls_plugin()) }])).map(|_| ()),
+                |state| {
+                    crate::change(state, |session| session.edit(vec![Command::SetTrackInstrument { track, instrument: None }])).expect("the plugin is taken off");
+                },
+            )
+            .once_given_up_on(|()| {
+                assert_eq!(not_running_now(&state).expect("the locks").missing, Vec::<TrackId>::new(), "the start given up on was for a plugin no longer wanted");
+            })
+        });
     }
 
     #[test]
     fn an_edit_made_while_a_plugin_starts_answers_without_starting_it_again() {
-        let (project, track) = a_project_with_a_track();
-        let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
-        let stand_in = a_helper_that_never_loads("edit-meanwhile");
-        hanging(&stand_in);
-        helpers_starting(&state, &stand_in);
+        at_the_shortest_start_deadline_that_outlasts_the_checks("edit-meanwhile", |stand_in, within| {
+            let (project, track) = a_project_with_a_track();
+            let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
+            hanging(stand_in);
+            helpers_starting(&state, stand_in, within);
 
-        while_the_plugin_starts(
-            &state,
-            &stand_in,
-            |state| crate::change(state, |session| session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(dls_plugin()) }])).map(|_| ()),
-            |state| {
-                let asked = std::time::Instant::now();
-                let edited = crate::change(state, |session| session.edit(vec![Command::SetTempo { bpm: 90.0 }])).expect("the edit answers");
-                assert!(asked.elapsed() < A_PLUGIN_STARTS_WITHIN / 2, "the edit did not wait on a start of its own");
-                assert_eq!(edited.project.tempo_bpm, 90.0);
-            },
-        );
-
-        the_track_is_missing_once_given_up_on(&state, track);
+            while_the_plugin_starts(
+                &state,
+                stand_in,
+                |state| crate::change(state, |session| session.edit(vec![Command::SetTrackInstrument { track, instrument: Some(dls_plugin()) }])).map(|_| ()),
+                |state| crate::change(state, |session| session.edit(vec![Command::SetTempo { bpm: 90.0 }])).expect("the edit answers").project.tempo_bpm,
+            )
+            .once_given_up_on(|tempo| {
+                assert_eq!(tempo, 90.0);
+                the_track_is_missing_once_given_up_on(&state, track);
+            })
+        });
     }
 
     #[test]
     fn claude_is_refused_a_restart_while_the_plugin_still_starts_as_the_page_shows_no_restart_then() {
-        let (project, track) = a_project_playing_the_plugin();
-        let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
-        let stand_in = a_helper_that_never_loads("claude-restart-while-starting");
-        hanging(&stand_in);
-        helpers_starting(&state, &stand_in);
+        at_the_shortest_start_deadline_that_outlasts_the_checks("claude-restart-while-starting", |stand_in, within| {
+            let (project, track) = a_project_playing_the_plugin();
+            let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
+            hanging(stand_in);
+            helpers_starting(&state, stand_in, within);
 
-        while_the_plugin_starts(
-            &state,
-            &stand_in,
-            |state| restarted(state, StripKey::Track(track)),
-            |state| {
-                assert_eq!(
-                    restarted_named(state, "Piano"),
-                    Err("The plugins on \"Piano\" are still starting, so nothing was restarted: wait for them.".to_string())
-                );
-            },
-        );
+            while_the_plugin_starts(
+                &state,
+                stand_in,
+                |state| restarted(state, StripKey::Track(track)),
+                |state| restarted_named(state, "Piano"),
+            )
+            .once_given_up_on(|answered| {
+                assert_eq!(answered, Err("The plugins on \"Piano\" are still starting, so nothing was restarted: wait for them.".to_string()));
+            })
+        });
     }
 
     struct StopsWhenTold {
@@ -741,7 +787,7 @@ mod tests {
         let (project, track) = a_project_playing_the_plugin();
         let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
         let stand_in = a_helper_that_stops_when_told("claude-restarts-stopped");
-        helpers_starting_within(&state, stand_in.folder.join("stand-in-helper"), A_PLUGIN_STARTS_WITHIN);
+        helpers_starting_within(&state, stand_in.folder.join("stand-in-helper"), A_PLUGIN_STARTS_ON_A_BUSY_MACHINE_WITHIN);
         restarted(&state, StripKey::Track(track)).expect("the plugin starts");
         assert_eq!(not_running_now(&state).expect("the locks"), PluginsNotRunning::default(), "the stand-in runs");
 

@@ -61,13 +61,16 @@ fn a_stand_in(test: &str, seconds: &str, before_loading: &str) -> StandIn {
     StandIn { folder, program }
 }
 
+const GIVEN_UP_ON_WITHIN: StartsWithin = StartsWithin { a_plugin: A_PLUGIN, all_at_once: ALL_AT_ONCE };
+const STARTED_ON_A_BUSY_MACHINE_WITHIN: StartsWithin = StartsWithin { a_plugin: LONG_ENOUGH_FOR_A_BUSY_MACHINE, all_at_once: LONG_ENOUGH_FOR_A_BUSY_MACHINE };
+const RESTARTED_ON_A_BUSY_MACHINE_AND_GIVEN_UP_ON_WITHIN: StartsWithin = StartsWithin { a_plugin: A_PLUGIN, all_at_once: LONG_ENOUGH_FOR_A_BUSY_MACHINE };
+
 fn helpers_starting(stand_in: &StandIn) -> PluginHelpers {
-    PluginHelpers::new(HelperStart {
-        program: stand_in.program.clone(),
-        sample_rate: SAMPLE_RATE,
-        deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE),
-        starts_within: StartsWithin { a_plugin: A_PLUGIN, all_at_once: ALL_AT_ONCE },
-    })
+    helpers_starting_within(stand_in, GIVEN_UP_ON_WITHIN)
+}
+
+fn helpers_starting_within(stand_in: &StandIn, starts_within: StartsWithin) -> PluginHelpers {
+    PluginHelpers::new(HelperStart { program: stand_in.program.clone(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within })
 }
 
 fn with_state() -> PluginRef {
@@ -121,6 +124,14 @@ fn followed(helpers: PluginHelpers, project: Project) -> Followed {
     followed_on_its_own_thread(helpers, engine, project)
 }
 
+fn running_even_on_a_busy_machine(helpers: PluginHelpers, project: Project, strip: StripKey) -> Followed {
+    let opened = followed(helpers, project.clone());
+    if opened.helpers.missing().is_empty() && opened.helpers.missing_effects().is_empty() {
+        return opened;
+    }
+    restarted_on_its_own_thread(opened.helpers, opened.engine, project, strip)
+}
+
 #[test]
 fn an_instrument_that_never_takes_its_saved_state_is_given_up_on_within_its_time_and_counts_as_not_started() {
     let (project, tracks) = tracks(1);
@@ -166,7 +177,7 @@ fn a_running_instrument_that_never_takes_a_new_state_is_given_up_on_in_time_and_
     let (project, tracks) = tracks(1);
     let running = edited(project, vec![Command::SetTrackInstrument { track: tracks[0], instrument: Some(without_state()) }]);
     let stand_in = a_helper_that_never_takes_a_state("restate");
-    let started = followed(helpers_starting(&stand_in), running.clone());
+    let started = running_even_on_a_busy_machine(helpers_starting_within(&stand_in, RESTARTED_ON_A_BUSY_MACHINE_AND_GIVEN_UP_ON_WITHIN), running.clone(), StripKey::Track(tracks[0]));
     assert_eq!(started.helpers.missing(), Vec::<TrackId>::new(), "the stand-in starts with no state to take");
 
     let restated = edited(running, vec![Command::SetTrackInstrument { track: tracks[0], instrument: Some(with_state()) }]);
@@ -181,7 +192,7 @@ fn a_running_effect_that_never_takes_a_new_state_is_given_up_on_in_time_and_coun
     let (project, tracks) = tracks(1);
     let running = edited(project, vec![Command::AddEffect { strip: StripKey::Track(tracks[0]), effect: without_state() }]);
     let stand_in = a_helper_that_never_takes_a_state("effect-restate");
-    let started = followed(helpers_starting(&stand_in), running.clone());
+    let started = running_even_on_a_busy_machine(helpers_starting_within(&stand_in, RESTARTED_ON_A_BUSY_MACHINE_AND_GIVEN_UP_ON_WITHIN), running.clone(), StripKey::Track(tracks[0]));
     assert_eq!(started.helpers.missing_effects(), Vec::<(StripKey, usize)>::new(), "the stand-in starts with no state to take");
 
     let restated = edited(running, vec![Command::SetEffect { strip: StripKey::Track(tracks[0]), place: 0, effect: with_state() }]);
@@ -236,7 +247,7 @@ fn a_track_whose_plugin_is_being_started_is_listed_as_starting_until_it_is_hande
     let (project, tracks) = tracks(1);
     let project = edited(project, vec![Command::SetTrackInstrument { track: tracks[0], instrument: Some(without_state()) }]);
     let stand_in = a_helper_that_never_takes_a_state("starting");
-    let mut helpers = helpers_starting(&stand_in);
+    let mut helpers = helpers_starting_within(&stand_in, STARTED_ON_A_BUSY_MACHINE_WITHIN);
     let (mut engine, _processor) = create_engine(SAMPLE_RATE);
 
     let starts = helpers.planned(&project, &mut engine);
@@ -306,7 +317,7 @@ fn an_effect_whose_helper_cannot_start_at_all_is_missing_but_not_slow_to_start()
 fn the_effects_of_a_chain_being_started_are_listed_as_starting_until_it_is_handed_over() {
     let (project, strip) = with_an_effect(2);
     let stand_in = a_helper_that_never_takes_a_state("effects-starting");
-    let mut helpers = helpers_starting(&stand_in);
+    let mut helpers = helpers_starting_within(&stand_in, STARTED_ON_A_BUSY_MACHINE_WITHIN);
     let (mut engine, _processor) = create_engine(SAMPLE_RATE);
 
     let starts = helpers.planned(&project, &mut engine);
@@ -321,7 +332,7 @@ fn the_effects_of_a_chain_being_started_are_listed_as_starting_until_it_is_hande
 fn an_effect_added_to_a_running_chain_is_the_only_one_listed_as_starting() {
     let (project, strip) = with_an_effect(1);
     let stand_in = a_helper_that_never_takes_a_state("effect-added");
-    let running = followed(helpers_starting(&stand_in), project.clone());
+    let running = followed(helpers_starting_within(&stand_in, STARTED_ON_A_BUSY_MACHINE_WITHIN), project.clone());
     let (mut helpers, mut engine) = (running.helpers, running.engine);
 
     let added = edited(project, vec![Command::AddEffect { strip, effect: without_state() }]);

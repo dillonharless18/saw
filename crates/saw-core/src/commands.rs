@@ -11,10 +11,8 @@ use crate::sends::{LOUDEST_SEND, Send, SendRefusal, TakenSend};
 use crate::strip::no_effect_there;
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
 use crate::pan::{HARD_SIDE, Pan};
-use crate::reverb_send::{MOST_SENT, ReverbSend};
 use crate::automation::{Automated, CurveEdit, CurveRefusal};
 use crate::mix::{MASTER_AT_REST, TrackSetting};
-use crate::reverb_settings::ReverbPart;
 use crate::cut::{Cut, LoopCut, cuts_over, cuts_under, loops_cut_short, parts_added};
 use crate::repeats::RepeatsHeard;
 use crate::notation::{its_notes, join_with_and, pads_with_pitches, quoted_name};
@@ -64,10 +62,6 @@ pub enum Command {
         bpm: f64,
     },
     SetMasterVolume {
-        percent: u8,
-    },
-    SetReverb {
-        part: ReverbPart,
         percent: u8,
     },
     AddTrack {
@@ -136,10 +130,6 @@ pub enum Command {
         strip: StripKey,
         place: usize,
         on: bool,
-    },
-    SetTrackSend {
-        track: TrackId,
-        send: u8,
     },
     SetTrackSetting {
         track: TrackId,
@@ -265,10 +255,6 @@ pub enum Command {
         bus: BusId,
         pan: i8,
     },
-    SetBusSend {
-        bus: BusId,
-        send: u8,
-    },
     AddSend {
         strip: StripKey,
         place: usize,
@@ -302,7 +288,6 @@ impl Command {
             | Command::SetCycling { .. }
             | Command::SetTempo { .. }
             | Command::SetMasterVolume { .. }
-            | Command::SetReverb { .. }
             | Command::SetLength { .. }
             | Command::RestoreExtent { .. }
             | Command::SetKey { .. }
@@ -322,7 +307,6 @@ impl Command {
             | Command::SetEffect { .. }
             | Command::MoveEffect { .. }
             | Command::SwitchEffect { .. }
-            | Command::SetTrackSend { .. }
             | Command::SetTrackSetting { .. }
             | Command::EditCurve { .. }
             | Command::MoveTrack { .. }
@@ -334,7 +318,6 @@ impl Command {
             | Command::RestoreBus { .. }
             | Command::RouteTrack { .. }
             | Command::SetBusPan { .. }
-            | Command::SetBusSend { .. }
             | Command::AddSend { .. }
             | Command::RemoveSend { .. }
             | Command::RestoreSend { .. }
@@ -501,9 +484,6 @@ pub enum CommandError {
     SoundChangeNeedsNoNotes { track: TrackId },
     BadVolume,
     BadMasterVolume,
-    BadReverb {
-        part: ReverbPart,
-    },
     NotAPad(Option<NoteRef>),
     BadLoop {
         start_tick: u64,
@@ -532,7 +512,6 @@ pub enum CommandError {
     BadSoundSetting { said: String },
     BadGlideTime { ms: u64 },
     BadPan { pan: i8 },
-    BadSend { send: u8 },
     Automation(CurveRefusal),
 }
 
@@ -617,7 +596,6 @@ impl fmt::Display for CommandError {
                 f,
                 "the master volume is from 0 (silent) to {MASTER_AT_REST} (as written): it turns the whole song down and cannot make it louder"
             ),
-            CommandError::BadReverb { part } => write!(f, "the reverb's {} is from {}", part.in_words(), part.its_range_in_words()),
             CommandError::NotAPad(r) => f.write_str(&not_a_pad_words(r)),
             CommandError::BadTempo => write!(f, "the tempo must be {MIN_TEMPO} to {MAX_TEMPO} bpm"),
             CommandError::BadLoop {
@@ -682,9 +660,6 @@ impl fmt::Display for CommandError {
                 f,
                 "a pan is a whole number from -{HARD_SIDE} (hard left) to {HARD_SIDE} (hard right), 0 at the centre (got {pan})"
             ),
-            CommandError::BadSend { send } => {
-                write!(f, "a reverb send is a whole number from 0 (nothing sent) to {MOST_SENT} (got {send})")
-            }
             CommandError::Automation(refusal) => refusal.fmt(f),
             CommandError::BadGlideTime { ms } => {
                 write!(f, "a glide time is a whole number of milliseconds from 0 to {MAX_GLIDE_MS} (got {ms})")
@@ -1271,7 +1246,6 @@ impl Project {
             Command::SetLength { bars } => self.set_length(bars),
             Command::SetTempo { bpm } => self.set_tempo(bpm),
             Command::SetMasterVolume { percent } => self.set_master_volume(percent),
-            Command::SetReverb { part, percent } => self.set_reverb(part, percent),
             Command::AddTrack { name, kind } => self.add_track_of(name, kind),
             Command::DuplicateTrack { track, name } => self.duplicate_track(track, name),
             Command::RenameTrack { track, name } => self.rename_track(track, name),
@@ -1288,7 +1262,6 @@ impl Project {
             Command::SetEffect { strip, place, effect } => self.set_effect(strip, place, effect),
             Command::MoveEffect { strip, place, to_strip, to_place } => self.move_effect(strip, place, to_strip, to_place),
             Command::SwitchEffect { strip, place, on } => self.switch_effect(strip, place, on),
-            Command::SetTrackSend { track, send } => self.set_track_send(track, send),
             Command::SetTrackSetting { track, setting } => self.replace_track_setting(track, setting),
             Command::RemoveTrack { track } => self.remove_track(track),
             Command::MoveTrack { track, place } => self.move_track(track, place),
@@ -1323,7 +1296,6 @@ impl Project {
             Command::RestoreBus { index, bus, routed, sends } => self.restore_bus(index, bus, routed, sends),
             Command::RouteTrack { track, output } => self.route_track(track, output),
             Command::SetBusPan { bus, pan } => self.set_bus_pan(bus, pan),
-            Command::SetBusSend { bus, send } => self.set_bus_send(bus, send),
             Command::AddSend { strip, place, bus, amount } => self.add_send(strip, place, bus, amount),
             Command::RemoveSend { strip, bus } => self.remove_send(strip, bus),
             Command::RestoreSend { strip, place, send } => self.restore_send(strip, place, send),
@@ -1350,11 +1322,6 @@ impl Project {
     fn set_master_volume(&mut self, percent: u8) -> Result<Applied, CommandError> {
         let was = self.replace_master_volume(percent)?;
         Ok((Vec::new(), Command::SetMasterVolume { percent: was }))
-    }
-
-    fn set_reverb(&mut self, part: ReverbPart, percent: u8) -> Result<Applied, CommandError> {
-        let was = self.replace_reverb(part, percent)?;
-        Ok((Vec::new(), Command::SetReverb { part, percent: was }))
     }
 
     fn add_track_of(&mut self, name: String, kind: TrackKind) -> Result<Applied, CommandError> {
@@ -1569,13 +1536,6 @@ impl Project {
         let was = self.track_with(track).ok_or(CommandError::UnknownTrack(track))?.setting_like(setting);
         self.set_track_setting(track, setting)?;
         Ok((Vec::new(), Command::SetTrackSetting { track, setting: was }))
-    }
-
-    fn set_track_send(&mut self, track: TrackId, send: u8) -> Result<Applied, CommandError> {
-        let index = self.track_index(track)?;
-        let send = ReverbSend::of(send).ok_or(CommandError::BadSend { send })?;
-        let was = std::mem::replace(&mut self.tracks[index].strip.reverb_send, send);
-        Ok((Vec::new(), Command::SetTrackSend { track, send: was.percent() }))
     }
 
     fn track_holds_notes(&self, index: usize) -> bool {
@@ -2498,7 +2458,6 @@ impl Project {
             Command::SetCycling { cycling } => *cycling == self.cycling,
             Command::SetTempo { bpm } => *bpm == self.tempo_bpm,
             Command::SetMasterVolume { percent } => *percent == self.master_volume(),
-            Command::SetReverb { part, percent } => *percent == self.reverb(*part),
             Command::SetKey { key } => *key == self.key,
             Command::RenameTrack { track, name } => {
                 self.track_with(*track).is_some_and(|t| t.name == track_name(name.trim()))
@@ -2520,7 +2479,6 @@ impl Project {
                 strip == to_strip && place == to_place && self.strip(*strip).is_some_and(|s| *place < s.effects.len())
             }
             Command::SwitchEffect { strip, place, on } => self.strip(*strip).is_some_and(|s| s.effects_on.get(*place) == Some(on)),
-            Command::SetTrackSend { track, send } => self.track_with(*track).is_some_and(|t| t.strip.reverb_send.percent() == *send),
             Command::SetSend { strip, bus, amount } => self.send_changes_nothing(*strip, *bus, *amount),
             Command::EditCurve { of, edit } => self.curve_edit_changes_nothing(*of, edit),
             Command::SetTrackSetting { track, setting } => self.track_with(*track).is_some_and(|t| t.setting_like(*setting) == *setting),

@@ -5,10 +5,10 @@ use common::{
     saved_track, summary, track_in,
 };
 use saw_core::storage::{self, StorageError};
-use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, Lyric, MASTER_AT_REST, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Pan, Project, REVERB_AT_REST, ReverbPart, ReverbSend, Session, Sound, StripKey, TimeSignature, TrackColour, TrackId, TrackKind, TrackSetting};
+use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, Lyric, MASTER_AT_REST, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Pan, Project, ReverbLeftBehind, SentToTheReverb, Session, StripSending, Sound, StripKey, TimeSignature, TrackColour, TrackId, TrackKind, TrackSetting};
 use serde_json::{Value, json};
 
-const NEWEST_PROJECT_VERSION: u64 = 15;
+const NEWEST_PROJECT_VERSION: u64 = 16;
 
 fn busy_project() -> Project {
     let mut p = Project::empty_with_track_named("Synth", TimeSignature::new(6, 8));
@@ -110,6 +110,7 @@ fn every_project_fixture_opens_from_its_bytes_in_memory_as_from_its_text() {
         include_str!("../fixtures/project-version-12.json"),
         include_str!("../fixtures/project-version-13.json"),
         include_str!("../fixtures/project-version-14.json"),
+        include_str!("../fixtures/project-version-15.json"),
         include_str!("../fixtures/project.json"),
     ];
     for text in fixtures {
@@ -141,27 +142,41 @@ fn a_file_without_the_master_volume_opens_with_it_at_100_and_it_is_not_written_w
 }
 
 #[test]
-fn the_reverbs_size_and_mix_are_saved_and_come_back() {
-    let mut p = busy_project();
-    p.apply(Command::SetReverb { part: ReverbPart::Size, percent: 80 }).unwrap();
-    p.apply(Command::SetReverb { part: ReverbPart::Mix, percent: 0 }).unwrap();
+fn a_version_15_file_with_the_old_reverb_opens_without_it_and_says_what_sent_to_it() {
+    let (p, bass) = with_a_bass_track();
+    let mut file = saved_json(&p);
+    file["version"] = json!(15);
+    file["reverb_size"] = json!(80);
+    file["reverb_mix"] = json!(101);
+    track_in(&mut file, bass)["reverb_send"] = json!(25);
+    file["tracks"][0]["reverb_send_curve"] = json!([{ "tick": 0, "value": 40.0 }]);
 
-    let text = p.to_file_text();
+    let opened = storage::opened_from_file_text(&file.to_string()).unwrap();
 
-    let file = serde_json::from_str::<Value>(&text).unwrap();
-    assert_eq!((&file["reverb_size"], &file["reverb_mix"]), (&json!(80), &json!(0)));
-    let opened = Project::from_file_text(&text).unwrap();
-    assert_eq!((opened.reverb(ReverbPart::Size), opened.reverb(ReverbPart::Mix)), (80, 0));
-    assert_eq!(opened, p);
+    assert_eq!(opened.project, p, "the old fields are read and dropped, even one out of range");
+    assert_eq!(
+        opened.reverb_left_behind.sent,
+        [
+            SentToTheReverb { strip: StripSending::Track, name: "Synth".into(), amount: 0, changed_over_the_song: true },
+            SentToTheReverb { strip: StripSending::Track, name: "Low end".into(), amount: 25, changed_over_the_song: false },
+        ]
+    );
+    let saved_again = opened.project.to_file_text();
+    assert!(!saved_again.contains("reverb"), "{saved_again}");
+    assert_eq!(storage::opened_from_file_text(&saved_again).unwrap().reverb_left_behind, ReverbLeftBehind::default());
 }
 
 #[test]
-fn a_file_without_the_reverbs_size_and_mix_opens_at_50_and_50_and_they_are_not_written_while_there() {
-    let file = saved();
+fn a_file_whose_tracks_sent_nothing_to_the_old_reverb_leaves_nothing_behind() {
+    let (p, bass) = with_a_bass_track();
+    let mut file = saved_json(&p);
+    file["version"] = json!(15);
+    file["reverb_size"] = json!(80);
+    track_in(&mut file, bass)["reverb_send"] = json!(0);
 
-    assert_eq!((file.get("reverb_size"), file.get("reverb_mix")), (None, None), "left out while at their default, as ADR 4 asks");
-    let opened = Project::from_file_text(&file.to_string()).unwrap();
-    assert_eq!((opened.reverb(ReverbPart::Size), opened.reverb(ReverbPart::Mix)), (REVERB_AT_REST, REVERB_AT_REST));
+    let opened = storage::opened_from_file_text(&file.to_string()).unwrap();
+
+    assert_eq!(opened.reverb_left_behind.notice(), None);
 }
 
 #[test]
@@ -374,6 +389,23 @@ fn a_version_14_file_from_before_send_curves_opens_under_the_newest_version_unch
 
     assert_eq!(saved_json(&opened), expected);
     assert_eq!(opened, project_with_every_field_set());
+}
+
+#[test]
+fn a_version_15_file_with_the_old_reverb_opens_under_the_newest_version_without_it_and_says_what_sent_to_it() {
+    let fixture = include_str!("../fixtures/project-version-15.json");
+    assert!(fixture.contains("\"version\": 15,"), "{fixture}");
+    let opened = storage::opened_from_saved_bytes(fixture.as_bytes().to_vec()).unwrap();
+
+    assert_eq!(opened.project, project_with_every_field_set());
+    assert_eq!(opened.project.to_file_text(), include_str!("../fixtures/project.json"));
+    assert_eq!(
+        opened.reverb_left_behind.sent,
+        [
+            SentToTheReverb { strip: StripSending::Track, name: "Synth".into(), amount: 30, changed_over_the_song: false },
+            SentToTheReverb { strip: StripSending::Track, name: "Bass".into(), amount: 0, changed_over_the_song: true },
+        ]
+    );
 }
 
 fn opened_saving_again_changed_only_in_its_version_and_colours(fixture: &str, version: u64) -> Project {
@@ -627,8 +659,6 @@ fn a_damaged_file_is_refused_saying_what_is_wrong() {
         ("meter", |f| f["time_signature"]["denominator"] = json!(3), "6/3 is not a time signature SAW can use"),
         ("tempo", |f| f["tempo_bpm"] = json!(900.0), "the tempo is 900 bpm; it must be 20 to 300"),
         ("master", |f| f["master_volume"] = json!(101), "the master volume is 101; it must be 0 to 100"),
-        ("reverb size", |f| f["reverb_size"] = json!(101), "the reverb's size is 101; it must be 0 to 100"),
-        ("reverb mix", |f| f["reverb_mix"] = json!(150), "the reverb's mix is 150; it must be 0 to 100"),
         ("length", |f| f["length_bars"] = json!(0), "the length is 0 bars; it must be 1 to 999"),
         ("loop", |f| f["loop"]["end_tick"] = json!(1_000_000), "the cycle does not lie inside the project"),
         ("empty loop", |f| f["loop"]["end_tick"] = json!(0), "the cycle does not lie inside the project"),
@@ -1511,59 +1541,6 @@ fn a_pan_past_a_hard_side_is_refused_as_damaged() {
     for not_a_pan in [json!(1.5), json!(300), json!("L30")] {
         let said = reopened_with_pan(&p, bass, not_a_pan.clone()).unwrap_err();
         assert!(said.starts_with("it is damaged: the project file is not laid out as expected ("), "{not_a_pan}: {said}");
-    }
-}
-
-fn sending(p: &Project, track: TrackId, percent: u8) -> Project {
-    let mut sending = p.clone();
-    sending.apply(Command::SetTrackSend { track, send: percent }).unwrap();
-    sending
-}
-
-fn reopened_with_send(p: &Project, track: TrackId, send: Value) -> Result<Project, String> {
-    let mut file = saved_json(p);
-    track_in(&mut file, track)["reverb_send"] = send;
-    Project::from_file_text(&file.to_string()).map_err(|refused| refused.to_string())
-}
-
-#[test]
-fn a_tracks_reverb_send_is_saved_and_opens_again_as_saved() {
-    let (p, bass) = with_a_bass_track();
-    let synth = p.tracks()[0].id;
-    let p = sending(&sending(&p, bass, 25), synth, 100);
-
-    let back = Project::from_file_text(&p.to_file_text()).unwrap();
-
-    assert_eq!(back, p);
-    assert_eq!(saved_track(&p, bass)["reverb_send"], json!(25));
-    assert_eq!(saved_track(&p, synth)["reverb_send"], json!(100));
-}
-
-#[test]
-fn a_track_saved_without_a_reverb_send_opens_sending_nothing_and_a_send_of_0_is_not_written() {
-    let (p, bass) = with_a_bass_track();
-    assert_eq!(saved_track(&p, bass).get("reverb_send"), None, "left out at 0, as ADR 4 asks");
-    let mut file = saved_json(&sending(&p, bass, 40));
-    for track in file["tracks"].as_array_mut().unwrap() {
-        track.as_object_mut().unwrap().remove("reverb_send");
-    }
-
-    let opened = Project::from_file_text(&file.to_string()).unwrap();
-
-    assert!(opened.tracks().iter().all(|t| t.strip.reverb_send == ReverbSend::NONE));
-}
-
-#[test]
-fn a_reverb_send_over_100_is_refused_as_damaged() {
-    let (p, bass) = with_a_bass_track();
-
-    assert_eq!(
-        reopened_with_send(&p, bass, json!(101)).unwrap_err(),
-        "it is damaged: track \"Low end\" has a reverb send of 101, which is not from 0 to 100"
-    );
-    for not_a_send in [json!(2.5), json!(-1), json!(300), json!("25")] {
-        let said = reopened_with_send(&p, bass, not_a_send.clone()).unwrap_err();
-        assert!(said.starts_with("it is damaged: the project file is not laid out as expected ("), "{not_a_send}: {said}");
     }
 }
 

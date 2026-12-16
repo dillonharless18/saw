@@ -361,7 +361,7 @@ fn the_audio_thread_neither_allocates_nor_frees_with_audio_through_play_load_tem
 
 fn curved_over_the_cycle_on_every_setting(mut p: Project) -> Project {
     let tracks: Vec<TrackId> = p.tracks().iter().map(|track| track.id).collect();
-    let on_every_track = tracks.iter().flat_map(|&track| [Automated::Volume(track), Automated::Pan(track), Automated::ReverbSend(track)]);
+    let on_every_track = tracks.iter().flat_map(|&track| [Automated::Volume(track), Automated::Pan(track)]);
     for of in on_every_track.chain([Automated::MasterVolume]) {
         let (low, high) = (*of.range().start(), *of.range().end());
         for (tick, value) in [(0, high), (BEAT, (low + high) / 2.0), (TWO_BARS - BEAT, low)] {

@@ -6,7 +6,7 @@ use std::time::SystemTime;
 
 use saw_core::storage::{
     CHAT_FILE, CHAT_FILE_LIMIT, ChatEntry, ChatSummary, FileLimit, LyricsCard, PROJECT_FILE, PROJECT_FILE_LIMIT, SavedChat, StorageError, audio_files_named,
-    TAUGHT_SOUNDS_FILE, TAUGHT_SOUNDS_FILE_LIMIT, TaughtSoundsRead, chat_from_saved_bytes, chat_text_to_save, project_from_saved_bytes,
+    TAUGHT_SOUNDS_FILE, TAUGHT_SOUNDS_FILE_LIMIT, TaughtSoundsRead, chat_from_saved_bytes, chat_text_to_save, OpenedFile, opened_from_saved_bytes,
     project_text_to_save, taught_sounds_read_from_bytes, taught_sounds_text_to_keep,
 };
 use saw_core::{Project, SetAside, TaughtSounds, TrackId};
@@ -188,6 +188,10 @@ fn not_written(e: std::io::Error) -> StorageError {
 }
 
 pub fn open(folder: &Path) -> Result<Project, StorageError> {
+    open_with_what_was_left_behind(folder).map(|opened| opened.project)
+}
+
+pub fn open_with_what_was_left_behind(folder: &Path) -> Result<OpenedFile, StorageError> {
     let bytes = read_whole(folder, PROJECT_FILE, &PROJECT_FILE_LIMIT).map_err(|e| {
         if means_no_project_there(e.kind()) {
             StorageError::NotAProject
@@ -195,7 +199,7 @@ pub fn open(folder: &Path) -> Result<Project, StorageError> {
             not_read(e)
         }
     })?;
-    project_from_saved_bytes(bytes)
+    opened_from_saved_bytes(bytes)
 }
 
 fn read_whole(folder: &Path, file_name: &str, limit: &FileLimit) -> std::io::Result<Vec<u8>> {

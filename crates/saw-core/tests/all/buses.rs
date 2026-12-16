@@ -431,7 +431,7 @@ fn saved_with_a_bus() -> (Project, BusId, TrackId) {
     route(&mut band.session, band.snare, Output::Bus(drums));
     band.session.set_bus_setting(drums, StripSetting::Volume(0.5)).unwrap();
     band.session.set_bus_setting(drums, StripSetting::Soloed(true)).unwrap();
-    band.session.edit(vec![Command::SetBusPan { bus: drums, pan: -30 }, Command::SetBusSend { bus: drums, send: 40 }]).unwrap();
+    band.session.edit(vec![Command::SetBusPan { bus: drums, pan: -30 }]).unwrap();
     (band.session.project().clone(), drums, band.snare)
 }
 
@@ -449,8 +449,8 @@ fn the_file_lists_each_bus_with_its_strip_and_names_a_tracks_bus_only_when_it_ha
     let (project, drums, snare) = saved_with_a_bus();
     let file: Value = serde_json::from_str(&project.to_file_text()).unwrap();
 
-    assert_eq!(file["version"], json!(15));
-    assert_eq!(file["buses"][0], json!({"id": drums.0, "name": "Drums", "muted": false, "soloed": true, "volume": 0.5, "pan": -30, "reverb_send": 40}));
+    assert_eq!(file["version"], json!(16));
+    assert_eq!(file["buses"][0], json!({"id": drums.0, "name": "Drums", "muted": false, "soloed": true, "volume": 0.5, "pan": -30}));
     assert_eq!(file["buses"][1], json!({"id": drums.0 + 1, "name": "Keys", "muted": false, "soloed": false, "volume": 1.0}));
     let tracks = file["tracks"].as_array().unwrap();
     let saved = |id: TrackId| tracks.iter().find(|t| t["id"] == id.0).unwrap();
@@ -506,21 +506,15 @@ fn a_file_with_a_bus_sharing_an_id_or_a_name_or_off_the_fader_is_refused_as_dama
 }
 
 #[test]
-fn a_buss_pan_and_send_are_undo_steps_like_a_tracks() {
+fn a_buss_pan_is_an_undo_step_like_a_tracks() {
     let mut band = a_synth_and_snare();
     let drums = add_bus(&mut band.session, "Drums");
 
     band.session.edit(vec![Command::SetBusPan { bus: drums, pan: 20 }]).unwrap();
-    band.session.edit(vec![Command::SetBusSend { bus: drums, send: 60 }]).unwrap();
-    assert_eq!((bus(&band.session, drums).strip.pan.towards_the_right(), bus(&band.session, drums).strip.reverb_send.percent()), (20, 60));
+    assert_eq!(bus(&band.session, drums).strip.pan.towards_the_right(), 20);
 
     band.session.undo().unwrap();
-    band.session.undo().unwrap();
     assert_eq!(bus(&band.session, drums).strip, saw_core::Strip::AT_REST);
-    assert_eq!(
-        refused_changing_nothing(&mut band.session, vec![Command::SetBusSend { bus: drums, send: 101 }]),
-        CommandError::BadSend { send: 101 }.to_string()
-    );
 }
 
 #[test]

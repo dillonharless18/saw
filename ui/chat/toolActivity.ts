@@ -91,7 +91,6 @@ const TRACK_CHANGES = everyListedOperation<Record<string, Describe>>("the chat's
   set_sound: (input) => step(CHANGING, `the sound of ${input.track} to ${input.sound}`),
   set_glide: (input) => step(SETTING, `the glide on ${input.track}`),
   set_pan: (input) => step(PANNING, `${input.track}`),
-  set_send: (input) => step(SENDING, `${input.track} to the reverb`),
   set_curve: () => THE_TRACKS,
   change_point: () => THE_TRACKS,
   set_plugin: (input) => step(CHANGING, `the sound of ${input.track} to a plugin`),

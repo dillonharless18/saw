@@ -228,7 +228,6 @@ describe("planView, every part at once and at its edges", () => {
         clickPitch: null,
         clickLength: 60,
         panKnobs: false,
-        sendKnobs: null,
         behindSwitches: true,
         theme: "dark",
         toolbarHidden: ["tempo"],
@@ -253,7 +252,7 @@ describe("planView, every part at once and at its edges", () => {
       clipsShown: true,
       soundMenus: true,
       click: { volume: 40, semitones: null, lengthMs: 60 },
-      trackHeads: { pan: false, send: null, notesBehind: true },
+      trackHeads: { pan: false, notesBehind: true },
       theme: "dark",
       toolbarHidden: ["tempo"],
       paneWidths: { trackList: 360, chat: null },
@@ -318,9 +317,9 @@ describe("planView, every part at once and at its edges", () => {
   });
 
   it("says which parts of the track heads are hidden in words", () => {
-    expect(plan({ sendKnobs: false })).toMatchObject({
-      trackHeads: { pan: null, send: false, notesBehind: null },
-      done: ["Each track head hides its reverb send knob, saved with the project and not an undo step"],
+    expect(plan({ panKnobs: false })).toMatchObject({
+      trackHeads: { pan: false, notesBehind: null },
+      done: ["Each track head hides its pan knob, saved with the project and not an undo step"],
     });
   });
 

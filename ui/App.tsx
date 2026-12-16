@@ -198,7 +198,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const settings = useSettingActions({ bridge, whole, grid, edit, setWhole, setNotice });
   const { showSetting, toggleCycle, toggleMetronome, setOthersShown, setClipsShown, setSoundMenus, toolbarHidden } = settings;
   const paneSizes = usePaneSizes(whole, bridge, showSetting);
-  const { soundWindow, master, reverb, sliders, sends, buses, setTrackSetting } = useMixWiring({ bridge, whole, playheadTick, showSetting, stepOrSay, editOrSay });
+  const { soundWindow, master, sliders, sends, buses, setTrackSetting } = useMixWiring({ bridge, whole, playheadTick, showSetting, stepOrSay, editOrSay });
 
   const proposedTracks = proposedTracksOf(whole);
   const proposalId = whole?.proposal?.id;
@@ -446,7 +446,6 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
               master={master}
               masterEffects={masterEffects}
               onMoveEffect={moveEffect}
-              reverb={reverb}
               onTrackSetting={setTrackSetting}
               onColour={setTrackColour}
               onWrite={writeWith}
@@ -490,7 +489,6 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             onSoundMenus={setSoundMenus}
             master={master}
             masterEffects={masterEffects}
-            reverb={reverb}
             sliders={sliders}
           />
         )}

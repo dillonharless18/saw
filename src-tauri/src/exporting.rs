@@ -12,7 +12,7 @@ use saw_core::storage::{self, StorageError, UNTITLED};
 use saw_core::{MissingAudio, Project, missing_audio_in_export_notice};
 use saw_engine::{
     AudioPool, AudioRegion, MOST_FRAMES_A_WAV_FILE_HOLDS, RENDER_SAMPLE_RATE, WavFileWriter, audio_missing, audio_regions,
-    most_frames_a_stem_runs, render_reverb_stem_playing_through_into, render_stem_playing_through_into, render_to_the_end_playing_through_into,
+    most_frames_a_stem_runs, render_stem_playing_through_into, render_to_the_end_playing_through_into,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
@@ -44,24 +44,22 @@ struct ExportPanel {
 fn export_panel(known: Option<&Path>, projects: Option<PathBuf>, export: &Export) -> ExportPanel {
     let project_name = known.map(storage::project_name).unwrap_or_else(|| UNTITLED.to_string());
     ExportPanel {
-        title: panel_title_words(&project_name, export.stems.len(), export.reverb.is_some(), export.mix.is_some()),
+        title: panel_title_words(&project_name, export.stems.len(), export.mix.is_some()),
         folder_name: format!("{project_name}{EXPORT_FOLDER_SUFFIX}"),
         start_in: known.and_then(Path::parent).map(Path::to_path_buf).or(projects),
         project_name,
     }
 }
 
-fn panel_title_words(project_name: &str, track_stems: usize, reverb_stem: bool, mix: bool) -> String {
+fn panel_title_words(project_name: &str, track_stems: usize, mix: bool) -> String {
     let midi = midi_file_name(project_name);
-    let wavs = match (track_stems, reverb_stem) {
-        (0, false) => return format!("{PANEL_TITLE}: a folder with only “{midi}”."),
-        (0, true) => "a WAV for the reverb".to_string(),
-        (1, _) => "a WAV for its 1 track".to_string(),
-        (many, _) => format!("a WAV for each of its {many} tracks"),
+    let wavs = match track_stems {
+        0 => return format!("{PANEL_TITLE}: a folder with only “{midi}”."),
+        1 => "a WAV for its 1 track".to_string(),
+        many => format!("a WAV for each of its {many} tracks"),
     };
-    let plus_reverb = if reverb_stem && track_stems > 0 { ", plus one for the reverb" } else { "" };
     let and_the_mix = if mix { format!(", and the whole mix as “{}”", mix_file_name(project_name)) } else { String::new() };
-    format!("{PANEL_TITLE}: a folder with “{midi}” and {wavs}{plus_reverb}{and_the_mix}.")
+    format!("{PANEL_TITLE}: a folder with “{midi}” and {wavs}{and_the_mix}.")
 }
 
 fn folder_name(folder: &Path) -> String {
@@ -223,7 +221,7 @@ fn rendered_wavs(
     helpers: &HelperStart,
     mut starting: impl FnMut(&str),
 ) -> Result<RenderedWavs, StorageError> {
-    let Export { project, stems, reverb, mix } = export;
+    let Export { project, stems, mix } = export;
     let mut rendered = RenderedWavs(Vec::new());
     for stem in stems.iter().cloned() {
         let track_stem = |wav: &mut WavFileWriter| {
@@ -232,14 +230,6 @@ fn rendered_wavs(
         };
         starting(&stem.file_name);
         rendered.0.push(rendered_beside(folder, stem.file_name, track_stem)?);
-    }
-    if let Some(reverb) = reverb.clone() {
-        let reverb_stem = |wav: &mut WavFileWriter| {
-            let HeldWhileRendering { helpers: _held_until_rendered, through } = playing_through(project, &reverb.sending, helpers)?;
-            render_reverb_stem_playing_through_into(project, &reverb.sending, regions, through, |block| wav.put(block))
-        };
-        starting(&reverb.file_name);
-        rendered.0.push(rendered_beside(folder, reverb.file_name, reverb_stem)?);
     }
     if let Some(mix) = mix {
         let whole_mix = |wav: &mut WavFileWriter| {
@@ -287,9 +277,8 @@ fn put_stem(rendered: &Path, silence_after: u64, unfinished: &Path) -> io::Resul
 fn files_of(export: &Export, project_name: &str) -> Vec<String> {
     let midi = std::iter::once(midi_file_name(project_name));
     let stems = export.stems.iter().map(|stem| stem.file_name.clone());
-    let reverb = export.reverb.iter().map(|reverb| reverb.file_name.clone());
     let mix = export.mix.iter().map(|_| mix_file_name(project_name));
-    midi.chain(stems).chain(reverb).chain(mix).collect()
+    midi.chain(stems).chain(mix).collect()
 }
 
 fn run_export(job: ExportJob, put: impl Fn(&Path, u64, &Path) -> io::Result<()>, mut on_step: impl FnMut(ExportStep)) -> Result<String, String> {
@@ -313,7 +302,7 @@ fn run_export(job: ExportJob, put: impl Fn(&Path, u64, &Path) -> io::Result<()>,
     for wav in rendered.each() {
         export_file(folder, &wav.file_name, |unfinished| put(&wav.rendered, longest - wav.frames, unfinished)).map_err(failed)?;
     }
-    let stems = export.stems.len() + usize::from(export.reverb.is_some());
+    let stems = export.stems.len();
     Ok(finished_words(exported_words(folder, project_name, stems, export.mix.is_some()), missing_audio_in_export_notice(project, &audio.missing)))
 }
 
@@ -380,7 +369,7 @@ mod tests {
     use super::*;
     use saw_disk as disk;
     use saw_core::{AudioSource, Clip, Command, Hearing, Note, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, midi_file};
-    use saw_engine::{AudioId, AudioPool, EDGE_FADE_SECONDS, Render, Stereo, audio_regions, render_reverb_stem, render_stems, render_to_the_end, wav_file, wav_shape};
+    use saw_engine::{AudioId, AudioPool, EDGE_FADE_SECONDS, Render, Stereo, audio_regions, render_stems, render_to_the_end, wav_file, wav_shape};
 
     use crate::testing::{app_state_on_an_engine, demo_session, rewrite_bar_1};
     use crate::where_saved::WhereSaved;
@@ -452,29 +441,6 @@ mod tests {
         }
     }
 
-    const SENT_MORE_THAN_HALF: u8 = 60;
-
-    #[test]
-    fn with_a_track_sending_to_the_reverb_the_export_writes_a_reverb_stem_numbered_after_the_tracks_and_as_long_as_them() {
-        let mut session = keys_bass_and_kit();
-        let keys = session.project().tracks()[0].id;
-        session.edit(vec![Command::SetTrackSend { track: keys, send: SENT_MORE_THAN_HALF }]).unwrap();
-        let project = session.project().clone();
-        let (state, _processor) = app_state_on_an_engine(session, RATE);
-        let folder = scratch("reverb-stem");
-
-        let notice = export_into(&state, &folder, "Song").unwrap();
-
-        assert_eq!(notice, "Exported “Song.mid”, 4 stems and “Song Mix.wav” to “Song Export”: drag them into Logic at bar 1.");
-        assert_eq!(names_in(&folder), ["01 Keys.wav", "02 Bass.wav", "03 Kit.wav", "04 Reverb.wav", "Song Mix.wav", "Song.mid"]);
-        let longest = STEMS.iter().map(|stem| frames_in(&folder.join(stem))).max().unwrap();
-        assert_eq!(frames_in(&folder.join("04 Reverb.wav")), longest);
-        let tracks: Vec<TrackId> = project.tracks().iter().map(|track| track.id).collect();
-        let mut reverb = render_reverb_stem(&project, &tracks, &[]).frames;
-        reverb.resize(longest as usize, Stereo::SILENCE);
-        assert_eq!(std::fs::read(folder.join("04 Reverb.wav")).unwrap(), wav_file(&reverb, RENDER_SAMPLE_RATE));
-    }
-
     fn keys_bass_and_kit_with(settings: &[(usize, TrackSetting)]) -> Session {
         let mut project = keys_bass_and_kit().project().clone();
         let tracks: Vec<TrackId> = project.tracks().iter().map(|track| track.id).collect();
@@ -539,27 +505,6 @@ mod tests {
         assert_eq!(names_in(&folder), ["01 Keys.wav", "02 Bass.wav", "03 Kit.wav", "Song Mix.wav", "Song.mid"]);
         assert_eq!(std::fs::read(folder.join("Song.mid")).unwrap(), midi_file(&project, "Song"));
         assert_stems_are(&folder, &project, &[("01 Keys.wav", 0), ("02 Bass.wav", 1), ("03 Kit.wav", 2)]);
-    }
-
-    #[test]
-    fn a_left_out_tracks_send_is_not_in_the_reverb_stem() {
-        let mut session = keys_bass_and_kit_with(&[(0, TrackSetting::Muted(true))]);
-        let tracks: Vec<TrackId> = session.project().tracks().iter().map(|track| track.id).collect();
-        let sends = tracks.iter().map(|&track| Command::SetTrackSend { track, send: SENT_MORE_THAN_HALF }).collect();
-        session.edit(sends).unwrap();
-        let folder = scratch("left-out-send");
-
-        let (_, project) = export_choosing(session, &folder, SilentTracks::LeaveOut);
-
-        assert_eq!(names_in(&folder), ["02 Bass.wav", "03 Kit.wav", "04 Reverb.wav", "Song Mix.wav", "Song.mid"]);
-        let longest = frames_in(&folder.join("02 Bass.wav"));
-        let mut without_keys = render_reverb_stem(&project, &tracks[1..], &[]).frames;
-        without_keys.resize(longest as usize, Stereo::SILENCE);
-        let reverb = std::fs::read(folder.join("04 Reverb.wav")).unwrap();
-        assert_eq!(reverb, wav_file(&without_keys, RENDER_SAMPLE_RATE));
-        let mut with_keys = render_reverb_stem(&project, &tracks, &[]).frames;
-        with_keys.resize(longest as usize, Stereo::SILENCE);
-        assert_ne!(reverb, wav_file(&with_keys, RENDER_SAMPLE_RATE), "the Keys send would change the Reverb stem");
     }
 
     #[test]
@@ -949,18 +894,9 @@ mod tests {
 
     #[test]
     fn the_panel_says_it_makes_a_folder_with_the_midi_file_and_a_wav_for_each_track_it_exports() {
-        assert_eq!(panel_title_words("Song", 3, false, true), "Export to Logic: a folder with “Song.mid” and a WAV for each of its 3 tracks, and the whole mix as “Song Mix.wav”.");
-        assert_eq!(panel_title_words("Song", 1, false, true), "Export to Logic: a folder with “Song.mid” and a WAV for its 1 track, and the whole mix as “Song Mix.wav”.");
-        assert_eq!(panel_title_words("Song", 0, false, false), "Export to Logic: a folder with only “Song.mid”.");
-    }
-
-    #[test]
-    fn the_panel_names_the_reverb_wav_when_a_track_sends_to_it() {
-        assert_eq!(
-            panel_title_words("Song", 2, true, true),
-            "Export to Logic: a folder with “Song.mid” and a WAV for each of its 2 tracks, plus one for the reverb, and the whole mix as “Song Mix.wav”."
-        );
-        assert_eq!(panel_title_words("Song", 0, true, false), "Export to Logic: a folder with “Song.mid” and a WAV for the reverb.");
+        assert_eq!(panel_title_words("Song", 3, true), "Export to Logic: a folder with “Song.mid” and a WAV for each of its 3 tracks, and the whole mix as “Song Mix.wav”.");
+        assert_eq!(panel_title_words("Song", 1, true), "Export to Logic: a folder with “Song.mid” and a WAV for its 1 track, and the whole mix as “Song Mix.wav”.");
+        assert_eq!(panel_title_words("Song", 0, false), "Export to Logic: a folder with only “Song.mid”.");
     }
 
     #[test]
@@ -1111,22 +1047,6 @@ mod tests {
 
         let expected = [step("Song.mid", 1, 5), step("01 Keys.wav", 2, 5), step("02 Bass.wav", 3, 5), step("03 Kit.wav", 4, 5), step("Song Mix.wav", 5, 5)];
         assert_eq!(steps, expected);
-    }
-
-    #[test]
-    fn the_files_told_are_the_files_the_export_writes_a_reverb_stem_among_them() {
-        let mut session = keys_bass_and_kit();
-        let keys = session.project().tracks()[0].id;
-        session.edit(vec![Command::SetTrackSend { track: keys, send: SENT_MORE_THAN_HALF }]).unwrap();
-        let (state, _processor) = app_state_on_an_engine(session, RATE);
-        let folder = scratch("steps-reverb");
-
-        let steps = steps_of(&state, &folder);
-
-        let mut told: Vec<String> = steps.iter().map(|step| step.file_name.clone()).collect();
-        told.sort();
-        assert_eq!(told, names_in(&folder));
-        assert!(steps.iter().enumerate().all(|(place, step)| step.step == place + 1 && step.of == steps.len()), "{steps:?}");
     }
 
     #[test]

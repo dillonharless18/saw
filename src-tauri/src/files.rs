@@ -4,6 +4,7 @@ use std::time::SystemTime;
 
 use saw_disk as disk;
 use saw_core::storage::{self, ChatEntry, ChatSummary, LyricsCard, SavedChat, StorageError, UNTITLED};
+use saw_core::storage::OpenedFile;
 use saw_core::{Project, SavePoint, Session, SetAside, missing_audio_notice};
 use saw_engine::{AudioPool, audio_files, audio_missing, grouped_by_file};
 use serde::Serialize;
@@ -20,6 +21,8 @@ use crate::{AppState, ProjectView, layouts, lock, replace_session_telling, sessi
 mod audio_on_open;
 #[cfg(test)]
 mod import_audio;
+#[cfg(test)]
+mod reverb_left_behind_on_open;
 #[cfg(test)]
 mod save_carries_audio;
 
@@ -223,8 +226,8 @@ fn opened_telling(
     let name = storage::project_name(folder);
     let tell = |step: PluginsStarted| tell_opening(app, &name, step);
     tell(PluginsStarted { started: 0, of: 0 });
-    let project = disk::open(folder).map_err(|e| refused(&name, e))?;
-    let opened = replace_with_opened_telling(state, project, folder, tell)?;
+    let file = disk::open_with_what_was_left_behind(folder).map_err(|e| refused(&name, e))?;
+    let opened = replace_with_opened_telling(state, file, folder, tell)?;
     layouts::keep_the_window_layout(app, state);
     Ok(OpenedProject { project: opened.view, name, notice: opened.notice })
 }
@@ -255,13 +258,14 @@ struct OpenedSession {
 
 #[cfg(test)]
 fn replace_with_opened(state: &AppState, project: Project, folder: &Path) -> Result<OpenedSession, String> {
-    replace_with_opened_telling(state, project, folder, |_| {})
+    replace_with_opened_telling(state, OpenedFile { project, reverb_left_behind: Default::default() }, folder, |_| {})
 }
 
-fn replace_with_opened_telling(state: &AppState, project: Project, folder: &Path, on_step: impl FnMut(PluginsStarted)) -> Result<OpenedSession, String> {
+fn replace_with_opened_telling(state: &AppState, file: OpenedFile, folder: &Path, on_step: impl FnMut(PluginsStarted)) -> Result<OpenedSession, String> {
+    let OpenedFile { project, reverb_left_behind } = file;
     let audio = audio_read_for(&project, folder, state.sample_rate);
     let missing = audio_missing(&project, |id| audio.buffer(id).is_some());
-    let notice = notices_joined([missing_audio_notice(&project, &missing)]);
+    let notice = notices_joined([missing_audio_notice(&project, &missing), reverb_left_behind.notice()]);
     let session = session_opened_from(project, folder).with_audio_missing(missing);
     let view = replace_session_telling(state, session, Some(folder.to_path_buf()), audio, on_step)?;
     Ok(OpenedSession { view, notice })

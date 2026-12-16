@@ -1,8 +1,6 @@
 import { AUDIO, isBringBackRefused, type AudioPicked, type Bridge, CURVE_SETTINGS, type Lyrics, type LyricsCard, type MixResult, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView, type TrackExported, type WriteResult } from "../bridge";
 import { messageOf } from "../errors";
 import { HARD_SIDE } from "../pan";
-import { MOST_REVERB } from "../reverbSettings";
-import { MOST_SENT } from "../reverbSend";
 import { NO_VIEW_CHANGE, REPLACE, SELECT_HOWS, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import { CLICK_PITCHES, CLICK_RANGES } from "../settings/click";
@@ -422,8 +420,8 @@ export function setProjectTool(
       strict: true,
       description:
         "Change the project's settings: its length in bars, the bars the cycle plays (or the beats of them), whether the cycle is on, the tempo, " +
-        `the key, the master volume and the shared reverb's size and mix. Give the ones to change and 0 for the rest ("${UNCHANGED}" for the cycle switch and the key, ` +
-        `${LEAVE_VOLUME} for the master volume and the reverb); any combination in one call is one step for the user to undo. ` +
+        `the key and the master volume. Give the ones to change and 0 for the rest ("${UNCHANGED}" for the cycle switch and the key, ` +
+        `${LEAVE_VOLUME} for the master volume); any combination in one call is one step for the user to undo. ` +
         "It takes effect at once (it is not a proposal): the user hears it, sees what changed in the chat, " +
         "and can undo it there. Length, then cycle, then tempo are applied in that order, so the cycle may " +
         "name bars that only exist at the new length. Shortening the project hides the notes beyond the new " +
@@ -491,18 +489,6 @@ export function setProjectTool(
               `The master fader, which turns the whole song down: 0 (silent) to ${FULL_VOLUME} (as written, the top), or ${LEAVE_VOLUME} to leave it. ` +
               "Only when the user asks for the whole song to be quieter, never to fix one track.",
           },
-          reverb_size: {
-            type: "integer",
-            description:
-              `The shared reverb's size: 0 (a small room) to ${MOST_REVERB} (a large hall), or ${LEAVE_VOLUME} to leave it. ` +
-              "Only when the user asks for a bigger or smaller room.",
-          },
-          reverb_mix: {
-            type: "integer",
-            description:
-              `How loud the shared reverb is heard, over every track sent to it: 0 (none of it heard) to ${MOST_REVERB}, or ${LEAVE_VOLUME} to leave it. ` +
-              "Only when the user asks for more or less reverb overall; more on one track is that track's send, with change_track.",
-          },
         }),
         required: [...listedFields("set_project")],
         additionalProperties: false,
@@ -541,13 +527,12 @@ export function changeTrackTool(
         "track that has notes cannot be changed to or from the drum kit (its notes would mean something else): add " +
         "a new track with the sound wanted instead. Adding or deleting a track sets a proposal of yours that is " +
         "still open aside (the user can bring it back), and so does changing a track that proposal writes to into or out of the drum kit. A rename, a " +
-        "duplicate, a move, any other change of sound, a glide time, a pan or a reverb send keeps it open. move puts a track in a new place " +
+        "duplicate, a move, any other change of sound, a glide time or a pan keeps it open. move puts a track in a new place " +
         "among the tracks, 1 at the top, and the others close up around it; reorder tracks only when the user asks. Adding with the sound \"audio\" makes an audio track: it holds no " +
         "notes and stays empty until audio is imported, and what it plays cannot be set. set_glide sets how long a track whose sound plays " +
         "one note at a time takes to slide into a note that overlaps the one before; it is refused on any other track. set_pan places a " +
-        "track between the left and right speakers, from -100 (hard left) through 0 (centre) to 100 (hard right). set_send sets how " +
-        "much of a track goes into the one shared reverb, from 0 (none, where every track starts) to 100. set_curve gives a track's " +
-        "volume, pan or reverb send, or the master volume, a curve: points at any moment, joined by ramps that may bend, that the " +
+        "track between the left and right speakers, from -100 (hard left) through 0 (centre) to 100 (hard right). set_curve gives a track's " +
+        "volume or pan, or the master volume, a curve: points at any moment, joined by ramps that may bend, that the " +
         "setting follows as the song plays; it replaces the curve's points from the first moment given to the last and keeps the rest, " +
         "so one point adds it, and no points clears the curve. change_point moves, deletes or bends one point and keeps the rest. set_plugin has a track play an instrument plugin SAW has found in place of its built-in " +
         "sound, and clear_plugin gives the track its built-in sound back. add_effect puts an effect plugin SAW has found at the end " +
@@ -573,7 +558,7 @@ export function changeTrackTool(
               'copy of track straight after it, with its notes, sound and settings, called name (or "<track> copy" ' +
               'if name is ""): for doubling a part, or for trying a change on a copy. rename: call ' +
               "track name. delete: take track away with its notes. move: put track in place amount among the tracks, 1 at the top. set_sound: have track play sound. set_glide: give " +
-              "track the glide time amount. set_pan: pan track to amount. set_send: send amount of track to the reverb. " +
+              "track the glide time amount. set_pan: pan track to amount. " +
               "set_curve: write points on the curve of setting. change_point: move or delete one point of the curve of setting. set_plugin: have track play the instrument plugin plugin. " +
               "clear_plugin: have track play its built-in sound again. add_effect: put the effect plugin plugin last among track's " +
               "effects. remove_effect: take the effect in place amount off track. move_effect: move the effect in place amount on track onto the track name, last among its effects. effect_off: switch the effect in place amount on track off. effect_on: switch it back on. set_sound_settings: set track's sound settings as sound_settings says. " +
@@ -584,7 +569,7 @@ export function changeTrackTool(
           track: {
             type: "string",
             description:
-              "For duplicate, rename, delete, move, set_sound, set_glide, set_pan, set_send, set_curve, change_point, set_plugin, clear_plugin, add_effect, remove_effect, move_effect, effect_off, effect_on, set_sound_settings, set_plugin_controls and route: the track's name exactly as the user's message lists it, or as this " +
+              "For duplicate, rename, delete, move, set_sound, set_glide, set_pan, set_curve, change_point, set_plugin, clear_plugin, add_effect, remove_effect, move_effect, effect_off, effect_on, set_sound_settings, set_plugin_controls and route: the track's name exactly as the user's message lists it, or as this " +
               'tool\'s result gave it if you have just added, duplicated or renamed it. For rename_bus and delete_bus: the bus\'s name, as the bus list gives it. ' +
               'For add, add_bus, set_curve or change_point of master_volume, and add_effect, remove_effect, move_effect, effect_off, effect_on or set_plugin_controls on the master: "".',
           },
@@ -606,7 +591,6 @@ export function changeTrackTool(
             description:
               `For set_glide: the glide time in milliseconds, 0 to ${MOST_GLIDE_MS} (0 is no slide). ` +
               `For set_pan: the pan, -${HARD_SIDE} (hard left) to ${HARD_SIDE} (hard right), 0 at the centre. ` +
-              `For set_send: the reverb send, 0 (nothing sent) to ${MOST_SENT}. ` +
               "For remove_effect, move_effect, effect_off and effect_on: the effect's place among the track's effects (or the master's, with track \"\"), as <project_context> gives them, 1 for the first. " +
               "For move: the track's new place among the tracks, as the track list gives them, 1 at the top. " +
               "For set_plugin_controls: the plugin's place, 0 for the track's instrument plugin, n for its effect n (or the master's effect n, with track \"\"), as plugin_controls takes it. Otherwise 0.",
@@ -615,7 +599,7 @@ export function changeTrackTool(
             type: "string",
             enum: [...CURVE_SETTINGS, NO_SETTING],
             description:
-              `For set_curve and change_point: the curve's setting, volume, pan or send of track, or master_volume (with track ""). Otherwise "${NO_SETTING}".`,
+              `For set_curve and change_point: the curve's setting, volume or pan of track, or master_volume (with track ""). Otherwise "${NO_SETTING}".`,
           },
           points: {
             type: "array",
@@ -627,7 +611,7 @@ export function changeTrackTool(
             },
             description:
               'For set_curve: the points, in the order they are heard. at is a moment, bar.beat.tick as <project_context> gives it ("3.2.000"; "3.2" and "3" are read too). ' +
-              `value is the setting's own: volume and master_volume 0 to 100, pan -${HARD_SIDE} to ${HARD_SIDE}, send 0 to ${MOST_SENT}. ` +
+              `value is the setting's own: volume and master_volume 0 to 100, pan -${HARD_SIDE} to ${HARD_SIDE}. ` +
               "bend, -100 to 100, bows the ramp from the point to the next up (above 0) or down (below 0) from straight (0). " +
               "Two points at one moment are an instant jump. [] clears the curve. " +
               "For change_point: the point as it is (its at and value), then what it becomes, its bend included; given alone, it is deleted. Otherwise [].",
@@ -990,7 +974,7 @@ export function setViewTool(
         "Change what the user is looking at in the editor, as they do by hand: which track is showing, the Grid " +
         "step (where their clicks land and how far the arrow keys move a note), which bars are in view (to zoom " +
         "or scroll to a passage; every bar of the project to show it all), and what is selected: some notes, " +
-        `or one clip; what R records on an instrument or drum track, the keyboard or the user's voice (a hum, or a beatbox on a drum track); whether a hum snaps to the key; whether the metronome clicks; whether R from stopped counts in a bar first; whether the user's recordings snap to the Grid step; how the metronome's click sounds (its volume, pitch and length, kept for SAW as a whole); and SAW's theme, System, Light or Dark (kept for SAW as a whole too); whether each track head shows its pan knob, its reverb send knob and its two notes-behind switches, which controls the toolbar leaves out and how wide the track list and the chat are (kept with the project); whether the window is in Write or Mix (SAW's own layouts, kept for SAW as a whole); and a layout the user saved, by its name, which sets those and the song map, the sound menus and the notes behind at once. Give the ones to change and "", 0, -1, "${UNCHANGED}" or ["${UNCHANGED}"] for the rest. It changes nothing in the ` +
+        `or one clip; what R records on an instrument or drum track, the keyboard or the user's voice (a hum, or a beatbox on a drum track); whether a hum snaps to the key; whether the metronome clicks; whether R from stopped counts in a bar first; whether the user's recordings snap to the Grid step; how the metronome's click sounds (its volume, pitch and length, kept for SAW as a whole); and SAW's theme, System, Light or Dark (kept for SAW as a whole too); whether each track head shows its pan knob and its two notes-behind switches, which controls the toolbar leaves out and how wide the track list and the chat are (kept with the project); whether the window is in Write or Mix (SAW's own layouts, kept for SAW as a whole); and a layout the user saved, by its name, which sets those and the song map, the sound menus and the notes behind at once. Give the ones to change and "", 0, -1, "${UNCHANGED}" or ["${UNCHANGED}"] for the rest. It changes nothing in the ` +
         "music and is not a proposal. Use it when the user asks (\"show me the bass\", \"zoom in on bars 5 to 8\", " +
         "\"select the last two bars\", \"select the last beat of bar 4\", \"select only the hats in bars 1 to 4\", \"select the verse clip\", \"select the high C in bar 3\"). Select a clip or notes only when the user asks, " +
         "and do not change the track showing unasked: the user is working there, showing another track lets go " +
@@ -1148,13 +1132,6 @@ export function setViewTool(
             description:
               `Whether each track head in the track list shows its small pan knob: "on" shows it, "off" hides it (the pan stays as it is), "${UNCHANGED}" leaves it. ` +
               "Kept with the project, not an undo step; the user's too in View ▸ Track Heads. Set it only when the user asks.",
-          },
-          send_knobs: {
-            type: "string",
-            enum: [...SWITCH],
-            description:
-              `Whether each track head shows its small reverb send knob: "on" shows it, "off" hides it (the send stays as it is), "${UNCHANGED}" leaves it. ` +
-              "Kept with the project, not an undo step. Set it only when the user asks.",
           },
           notes_behind_switches: {
             type: "string",

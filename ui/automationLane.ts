@@ -12,7 +12,7 @@ export type SendLane = `send:${BusId}`;
 
 export type LaneSetting = FixedLane | SendLane;
 
-const TRACK_LANES: readonly FixedLane[] = ["volume", "pan", "reverbSend"];
+const TRACK_LANES: readonly FixedLane[] = ["volume", "pan"];
 
 const SEND_LANE_PREFIX = "send:";
 
@@ -62,7 +62,6 @@ const panTyped = (text: string): number | null => {
 export const LANES: Readonly<Record<FixedLane, LaneKind>> = {
   volume: { setting: "volume", name: "Volume", inWords: "volume", low: 0, high: 1, step: 0.01, rest: 1, reads: (value) => percentOf(value * 100), typed: fractionTyped },
   pan: { setting: "pan", name: "Pan", inWords: "pan", low: -100, high: 100, step: 1, rest: 0, reads: (value) => panInWords(Math.round(value)), typed: panTyped },
-  reverbSend: { setting: "reverbSend", name: "Reverb send", inWords: "reverb send", low: 0, high: 100, step: 1, rest: 0, reads: percentOf, typed: percentTyped },
   masterVolume: { setting: "masterVolume", name: "Master volume", inWords: "master volume", low: 0, high: 100, step: 1, rest: 100, reads: percentOf, typed: percentTyped },
 };
 
@@ -109,8 +108,7 @@ export function laneOf(project: LaneProject, trackId: TrackId | null, setting: L
     return send ? { curve: send.curve, own: send.amount } : { curve: [], own: kindOf(setting).rest };
   }
   if (setting === "volume") return { curve: track.volumeCurve, own: track.volume };
-  if (setting === "pan") return { curve: track.panCurve, own: track.pan };
-  return { curve: track.reverbSendCurve, own: track.reverbSend };
+  return { curve: track.panCurve, own: track.pan };
 }
 
 const onStep = (value: number, kind: LaneKind) => clamp(Math.round(value / kind.step) * kind.step, kind.low, kind.high);

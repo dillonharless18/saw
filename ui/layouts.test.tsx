@@ -16,7 +16,7 @@ const twoTracks = { ...project, tracks: [track(1, "Synth"), track(2, "Bass", { s
 const mixing = fakeLayoutOf({
   ...twoTracks,
   toolbarHidden: ["pencil"],
-  trackHeads: { pan: false, send: true, notesBehind: true },
+  trackHeads: { pan: false, notesBehind: true },
   othersShown: true,
   clipsShown: false,
   soundMenus: false,

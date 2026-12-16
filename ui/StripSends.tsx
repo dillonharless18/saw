@@ -1,6 +1,6 @@
 import type { BusId, BusView, EffectStrip, SendView, Tick } from "./bridge";
 import { choiceGivingKeysBack, clickGivingKeysBack } from "./givingKeysBack";
-import { MOST_SENT, NOTHING_SENT } from "./reverbSend";
+import { MOST_SENT, NOTHING_SENT } from "./sendAmount";
 import { Slider } from "./Slider";
 import { busesToAdd, sendNamed, sendsShown, type SendActions, type SendShown } from "./sendActions";
 

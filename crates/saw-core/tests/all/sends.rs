@@ -388,23 +388,17 @@ fn a_soloed_bus_keeping_another_heard_by_its_send_is_named_for_it() {
 }
 
 #[test]
-fn a_buss_pan_and_reverb_send_drag_as_one_undo_step_each() {
+fn a_buss_pan_drag_is_one_undo_step() {
     let mut band = a_band_with_two_buses();
     let steps_before = band.session.done_step_ids().len();
 
     for pan in [-10, -20, -30] {
         band.session.drag(LiveSetting::BusPan { bus: band.drums, pan }).unwrap();
     }
-    for send in [10, 20] {
-        band.session.drag(LiveSetting::BusSend { bus: band.drums, send }).unwrap();
-    }
     band.session.end_drag();
 
-    let strip = &band.session.project().bus_with(band.drums).unwrap().strip;
-    assert_eq!((strip.pan.towards_the_right(), strip.reverb_send.percent()), (-30, 20));
-    assert_eq!(band.session.done_step_ids().len(), steps_before + 2);
-    band.session.undo().unwrap();
-    assert_eq!(band.session.project().bus_with(band.drums).unwrap().strip.reverb_send.percent(), 0);
+    assert_eq!(band.session.project().bus_with(band.drums).unwrap().strip.pan.towards_the_right(), -30);
+    assert_eq!(band.session.done_step_ids().len(), steps_before + 1);
     band.session.undo().unwrap();
     assert_eq!(band.session.project().bus_with(band.drums).unwrap().strip.pan.towards_the_right(), 0);
 }

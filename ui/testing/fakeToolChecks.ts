@@ -25,8 +25,6 @@ import {
 import { changeFrom, operationsChecking, type Operation } from "./operationFields";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import { HARD_SIDE } from "../pan";
-import { MOST_REVERB } from "../reverbSettings";
-import { MOST_SENT } from "../reverbSend";
 import { REPLACE, SELECT_HOWS, type Bars, type LayoutAction, type SelectHow, type ViewChange } from "../viewChange";
 import { SOUNDS } from "./fakeBridge";
 import { CLICK_RANGES } from "../settings/click";
@@ -182,7 +180,6 @@ const isGlideMs = (ms: number) => ms >= 0 && ms <= MOST_GLIDE_MS;
 
 const isPan = (pan: number) => pan >= -HARD_SIDE && pan <= HARD_SIDE;
 
-const isSend = (send: number) => send >= 0 && send <= MOST_SENT;
 
 const isCurveSetting = (value: unknown): value is CurveSetting => CURVE_SETTINGS.includes(value as CurveSetting);
 
@@ -245,11 +242,6 @@ const TRACK_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Opera
     { track: "needed", amount: "needed" },
     ({ track, amount }) => ({ type: "setPan", track, pan: amount }),
     ({ amount }) => isPan(amount),
-  ),
-  set_send: trackOperation(
-    { track: "needed", amount: "needed" },
-    ({ track, amount }) => ({ type: "setSend", track, send: amount }),
-    ({ amount }) => isSend(amount),
   ),
   set_curve: trackOperation({ track: "optional", setting: "needed", points: "needed" }, ({ track, setting, points }) => ({
     type: "setCurve",
@@ -583,32 +575,29 @@ function keyAsked(root: unknown, scale: unknown): KeyAsked | null {
   return note >= 0 && isText(scale) ? { key: { root: note, scale }, clearKey: false } : null;
 }
 
-const asksForAnySetting = ({ lengthBars, cycleStartBar, cycleOn, tempoBpm, key, clearKey, masterVolume, reverbSize, reverbMix }: ProjectSettings) =>
+const asksForAnySetting = ({ lengthBars, cycleStartBar, cycleOn, tempoBpm, key, clearKey, masterVolume }: ProjectSettings) =>
   lengthBars !== null ||
   cycleStartBar !== null ||
   cycleOn !== null ||
   tempoBpm !== null ||
   key !== null ||
   clearKey ||
-  masterVolume !== null ||
-  reverbSize !== null ||
-  reverbMix !== null;
+  masterVolume !== null;
 
 const SET_PROJECT_NEEDS =
   "INVALID_INPUT: set_project needs at least one of length_bars (a whole number from 1), " +
   "cycle_start_bar with cycle_end_bar (whole numbers from 1, both or neither; with them, cycle_start_beat and " +
   'cycle_end_beat, whole numbers from 1, for a cycle that starts or ends inside a bar), cycle ("on" or "off"), tempo_bpm (a number), ' +
   `the key (key_root, one of ${NOTE_NAMES.join(" ")}, with key_scale; or key_root "${NO_KEY}" with ` +
-  `key_scale "${UNCHANGED}"), master_volume (a whole number from 0 to ${FULL_VOLUME}), reverb_size and ` +
-  `reverb_mix (whole numbers from 0 to ${MOST_REVERB}); 0 leaves a setting alone, "${UNCHANGED}" leaves the cycle or ` +
-  `the key alone, and ${LEAVE_VOLUME} the master volume, the reverb's size or its mix.`;
+  `key_scale "${UNCHANGED}"), master_volume (a whole number from 0 to ${FULL_VOLUME}); ` +
+  `0 leaves a setting alone, "${UNCHANGED}" leaves the cycle or ` +
+  `the key alone, and ${LEAVE_VOLUME} the master volume.`;
 
 function settingsAsked(asked: Fields): ProjectSettings | null {
-  const { length_bars, tempo_bpm, key_root, key_scale, cycle: cycleOn = null, master_volume = null, reverb_size = null, reverb_mix = null } = asked;
+  const { length_bars, tempo_bpm, key_root, key_scale, cycle: cycleOn = null, master_volume = null } = asked;
   const cycle = cycleAsked(asked);
   const key = keyAsked(key_root, key_scale);
   if (!isBarOrNone(length_bars) || !isTempoOrNone(tempo_bpm) || !cycle || !isSwitchOrLeft(cycleOn) || !key || !isVolumeOrLeft(master_volume)) return null;
-  if (!isVolumeOrLeft(reverb_size) || !isVolumeOrLeft(reverb_mix)) return null;
   return {
     lengthBars: length_bars,
     ...cycle,
@@ -616,8 +605,6 @@ function settingsAsked(asked: Fields): ProjectSettings | null {
     tempoBpm: tempo_bpm,
     ...key,
     masterVolume: master_volume,
-    reverbSize: reverb_size,
-    reverbMix: reverb_mix,
   };
 }
 
@@ -643,8 +630,7 @@ function changeTrack(fields: Fields, said: string): Checked<TrackChange> {
         "move with track and amount (the place to move it to among the tracks, from 1 at the top), set_sound with track and sound, " +
         `set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to ${MOST_GLIDE_MS}), ` +
         `set_pan with track and amount (the pan: a whole number from -${HARD_SIDE}, hard left, to ${HARD_SIDE}, hard right, 0 at the centre), ` +
-        `set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to ${MOST_SENT}), ` +
-        'set_curve with setting (volume, pan, send or master_volume), track ("" for master_volume) and points (a list of ' +
+        'set_curve with setting (volume, pan or master_volume), track ("" for master_volume) and points (a list of ' +
         '{at, value, bend}, at a moment such as "3.2.000", value a whole number and bend one from -100 to 100, 0 straight; an empty list clears the curve), ' +
         "change_point with setting, track and points (the point as it is, then what it becomes, or alone to delete it), " +
         "set_plugin with track and plugin (the id of an instrument plugin SAW has found), clear_plugin with track, " +
@@ -777,7 +763,7 @@ function toolbarHiddenAsked(hidden: unknown): ToolbarHidden | null | typeof MALF
 }
 
 function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]> {
-  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_start_beat, select_end_beat, select_notes, select_pitches, select_how, record_input, key_snap, metronome, count_in, record_snap, clips_strip, sound_menus, click_volume, click_pitch, click_length, pan_knobs = null, send_knobs = null, notes_behind_switches = null, theme = null, toolbar_hidden = null, track_list_width = null, chat_width = null, song_map_height = null, layout = null, layout_action = null } =
+  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_start_beat, select_end_beat, select_notes, select_pitches, select_how, record_input, key_snap, metronome, count_in, record_snap, clips_strip, sound_menus, click_volume, click_pitch, click_length, pan_knobs = null, notes_behind_switches = null, theme = null, toolbar_hidden = null, track_list_width = null, chat_width = null, song_map_height = null, layout = null, layout_action = null } =
     withNamesTrimmed(fields);
   const toolbarHidden = toolbarHiddenAsked(toolbar_hidden);
   const clickPitch = clickPitchAsked(click_pitch);
@@ -809,7 +795,6 @@ function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]
     clickPitch === MALFORMED ||
     !isClickLengthOrLeft(click_length) ||
     !isSwitchOrLeft(pan_knobs) ||
-    !isSwitchOrLeft(send_knobs) ||
     !isSwitchOrLeft(notes_behind_switches) ||
     !isThemeOrLeft(theme) ||
     toolbarHidden === MALFORMED ||
@@ -819,7 +804,7 @@ function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]
     !isNameOrNone(layout) ||
     !isLayoutActionOrLeft(layout_action) ||
     (layout_action !== null && layout === null) ||
-    noneAsked(track, gridTicks, bars, selection, record_input, key_snap, metronome, count_in, record_snap, clips_strip, sound_menus, click_volume, clickPitch, click_length, pan_knobs, send_knobs, notes_behind_switches, theme, toolbarHidden, track_list_width, chat_width, song_map_height, layout)
+    noneAsked(track, gridTicks, bars, selection, record_input, key_snap, metronome, count_in, record_snap, clips_strip, sound_menus, click_volume, clickPitch, click_length, pan_knobs, notes_behind_switches, theme, toolbarHidden, track_list_width, chat_width, song_map_height, layout)
   ) {
     return refusedQuoting(
       said,
@@ -829,7 +814,7 @@ function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]
         `select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or "" for every pitch; "clip" with select_start_bar alone; or "notes" with select_notes naming them, one per line; select_how is "${REPLACE}" to make those notes the selection, or with "bars" or "notes" "add" to add them to it or "remove" to take them out of it, and "${REPLACE}" otherwise; select_pitches is "" unless select is "bars"; with "bars", select_start_beat and select_end_beat are the first beat of the first bar and the last beat of the last bar, whole numbers from 1, or 0 for the whole bar, and are 0 otherwise), record_input ("keys", "voice", or "${UNCHANGED}"), ` +
         `key_snap ("on", "off", or "${UNCHANGED}"), metronome ("on", "off", or "${UNCHANGED}"), count_in ("on", "off", or "${UNCHANGED}"), record_snap ("on", "off", or "${UNCHANGED}"), clips_strip ("on", "off", or "${UNCHANGED}"), sound_menus ("on", "off", or "${UNCHANGED}"), ` +
         `click_volume (a whole number from 0 to 100, or -1), click_pitch (a whole number of semitones from -12 to 12, or "${UNCHANGED}"), click_length (a whole number of milliseconds from 10 to 100, or 0), ` +
-        `pan_knobs ("on", "off", or "${UNCHANGED}"), send_knobs ("on", "off", or "${UNCHANGED}"), notes_behind_switches ("on", "off", or "${UNCHANGED}"), ` +
+        `pan_knobs ("on", "off", or "${UNCHANGED}"), notes_behind_switches ("on", "off", or "${UNCHANGED}"), ` +
         `theme ("system", "light", "dark", or "${UNCHANGED}"), ` +
         `toolbar_hidden (every toolbar control to hide, from ${TOOLBAR_ITEMS.map((item) => `"${item}"`).join(", ")}; [] to show them all, or ["${UNCHANGED}"]), ` +
         `track_list_width (the track list's width, a whole number of pixels from ${PANE_LIMITS.trackList.least} to ${PANE_LIMITS.trackList.most}, or 0), chat_width (the chat's width, a whole number of pixels from ${PANE_LIMITS.chat.least} to ${PANE_LIMITS.chat.most}, or 0), ` +
@@ -838,7 +823,7 @@ function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]
         'and layout_action ("apply" to apply that layout, or with a name "save" to save the layout in the window under it, "update" to make that saved layout the one in the window, or "delete" to delete it).',
     );
   }
-  return { request: { track, gridTicks, bars, select: selection, recordInput: record_input, keySnap: key_snap, metronome, countIn: count_in, recordSnap: record_snap, clipsShown: clips_strip, soundMenus: sound_menus, clickVolume: click_volume, clickPitch, clickLength: click_length, panKnobs: pan_knobs, sendKnobs: send_knobs, behindSwitches: notes_behind_switches, theme, toolbarHidden, trackListWidth: track_list_width, chatWidth: chat_width, songMapHeight: song_map_height, layout, layoutAction: layout_action } };
+  return { request: { track, gridTicks, bars, select: selection, recordInput: record_input, keySnap: key_snap, metronome, countIn: count_in, recordSnap: record_snap, clipsShown: clips_strip, soundMenus: sound_menus, clickVolume: click_volume, clickPitch, clickLength: click_length, panKnobs: pan_knobs, behindSwitches: notes_behind_switches, theme, toolbarHidden, trackListWidth: track_list_width, chatWidth: chat_width, songMapHeight: song_map_height, layout, layoutAction: layout_action } };
 }
 
 function setNotesBehind(fields: Fields, said: string): Checked<ToolRequests["set_notes_behind"]> {
@@ -913,17 +898,43 @@ function pluginControls(fields: Fields, said: string): Checked<ToolRequests["plu
   return { request: { track: (track ?? "").trim(), place, words: (words ?? "").trim() } };
 }
 
+const OLD_REVERB_FIELDS: readonly (readonly [string, string])[] = [
+  ["reverb_size", "the reverb's size"],
+  ["reverb_mix", "the reverb's mix"],
+  ["send_knobs", "the reverb send knob"],
+];
+
+const isGiven = (value: unknown) => value !== undefined && value !== null;
+
+function namedOfTheOldReverb({ operation, setting, ...fields }: Fields): string | null {
+  const field = OLD_REVERB_FIELDS.find(([name]) => isGiven(fields[name]));
+  if (field) return field[1];
+  if (operation === "set_send") return "the reverb send";
+  if ((operation === "set_curve" || operation === "change_point") && setting === "send") return "the reverb send's curve";
+  return null;
+}
+
+function refusedIfNamingTheOldReverb<Request>(check: (fields: Fields, said: string) => Checked<Request>) {
+  return (fields: Fields, said: string): Checked<Request> => {
+    const what = namedOfTheOldReverb(fields);
+    if (what === null) return check(fields, said);
+    return {
+      refusal: `INVALID_INPUT: nothing was changed: SAW no longer has a reverb of its own, so ${what} is gone. For reverb, put a reverb plugin on a bus and send tracks to that bus with sends.`,
+    };
+  };
+}
+
 export const FAKE_TOOL_CHECKS: { readonly [Tool in ToolName]: (fields: Fields, said: string) => Checked<ToolRequests[Tool]> } = {
   read_region: readRegion,
   write_notes: writeNotes,
   copy_bars: copyBars,
   transform_notes: transformNotes,
   put_words_on_notes: putWordsOnNotes,
-  set_project: setProject,
-  change_track: changeTrack,
+  set_project: refusedIfNamingTheOldReverb(setProject),
+  change_track: refusedIfNamingTheOldReverb(changeTrack),
   change_clip: changeClip,
   mix_track: mixTrack,
-  set_view: setView,
+  set_view: refusedIfNamingTheOldReverb(setView),
   set_notes_behind: setNotesBehind,
   set_aside_proposals: setAsideProposals,
   pick_variation: pickVariation,

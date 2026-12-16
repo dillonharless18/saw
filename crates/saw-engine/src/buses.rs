@@ -12,19 +12,18 @@ pub struct Bus {
     pub id: BusId,
     pub volume: f32,
     pub pan: saw_core::Pan,
-    pub reverb_send: saw_core::ReverbSend,
     pub muted: bool,
     pub soloed: bool,
 }
 
 impl Bus {
     pub fn new(id: BusId) -> Bus {
-        Bus { id, volume: saw_core::REST_VOLUME, pan: saw_core::Pan::CENTRE, reverb_send: saw_core::ReverbSend::NONE, muted: false, soloed: false }
+        Bus { id, volume: saw_core::REST_VOLUME, pan: saw_core::Pan::CENTRE, muted: false, soloed: false }
     }
 
     pub fn of_the_project(bus: &saw_core::Bus) -> Bus {
         let strip = &bus.strip;
-        Bus { id: BusId(bus.id.0), volume: strip.volume, pan: strip.pan, reverb_send: strip.reverb_send, muted: strip.muted, soloed: strip.soloed }
+        Bus { id: BusId(bus.id.0), volume: strip.volume, pan: strip.pan, muted: strip.muted, soloed: strip.soloed }
     }
 }
 
@@ -45,7 +44,6 @@ pub(crate) struct BusMix {
 impl BusMix {
     pub fn of(bus: &Bus) -> BusMix {
         let strip = StripMix::panned(saw_core::level_of_the_fader(bus.volume), PanLaw::Balance, Pan::of_the_project(bus.pan))
-            .sending(crate::sent_from_the_project(bus.reverb_send))
             .switched(Switches { muted: bus.muted, soloed: bus.soloed });
         BusMix { bus: bus.id.0, strip }
     }
@@ -227,9 +225,9 @@ mod tests {
     }
 
     #[test]
-    fn a_new_bus_is_at_rest_on_the_fader_centred_sending_nothing_and_neither_muted_nor_soloed() {
+    fn a_new_bus_is_at_rest_on_the_fader_centred_and_neither_muted_nor_soloed() {
         let bus = Bus::new(BusId(4));
         assert_eq!(bus.volume, saw_core::REST_VOLUME);
-        assert_eq!((bus.pan, bus.reverb_send, bus.muted, bus.soloed), (saw_core::Pan::CENTRE, saw_core::ReverbSend::NONE, false, false));
+        assert_eq!((bus.pan, bus.muted, bus.soloed), (saw_core::Pan::CENTRE, false, false));
     }
 }

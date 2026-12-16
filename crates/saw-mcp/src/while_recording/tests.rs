@@ -91,7 +91,7 @@ fn while_the_user_records_an_app_may_still_mix_read_and_finish_its_proposal() {
         ("project_overview", json!({})),
         ("list_proposals", json!({})),
         ("mix_track", json!({ "track": "Synth", "volume": 70, "muted": "" })),
-        ("set_project", json!({ "master_volume": 70, "reverb_size": 30, "reverb_mix": 20 })),
+        ("set_project", json!({ "master_volume": 70 })),
         ("change_track", json!({ "operation": "set_pan", "track": "Synth", "amount": -20 })),
     ] {
         let answer = while_recording(&mut s, tool, fields.clone());

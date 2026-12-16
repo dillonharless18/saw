@@ -15,8 +15,6 @@ pub struct TrackHeads {
     #[serde(default = "shown")]
     pub pan: bool,
     #[serde(default = "shown")]
-    pub send: bool,
-    #[serde(default = "shown")]
     pub notes_behind: bool,
 }
 
@@ -25,7 +23,7 @@ const fn shown() -> bool {
 }
 
 impl TrackHeads {
-    pub const ALL_SHOWN: TrackHeads = TrackHeads { pan: true, send: true, notes_behind: true };
+    pub const ALL_SHOWN: TrackHeads = TrackHeads { pan: true, notes_behind: true };
 }
 
 impl Default for TrackHeads {

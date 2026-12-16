@@ -2,10 +2,8 @@ import type { LevelView, Tick, TrackSetting, TrackView } from "./bridge";
 import { curveSetsIt, followed, type Followed } from "./automation";
 import { Fader } from "./Fader";
 import { Knob } from "./Knob";
-import { Slider } from "./Slider";
 import { LevelMeter } from "./LevelMeter";
 import { HARD_SIDE, PAN_CENTRE, panInWords } from "./pan";
-import { MOST_SENT, NOTHING_SENT } from "./reverbSend";
 import type { TrackSliders } from "./trackSliders";
 import { clickGivingKeysBack } from "./givingKeysBack";
 import { withOverruledNote } from "./notesBehindWords";
@@ -101,54 +99,6 @@ export function PanControl({ track, playheadTick, sliders }: MixControlProps) {
         readout={panInWords}
         title={(readout) => `${track.name}\u2019s pan: ${readout}. Drag up or down, or Option-click to centre it.`}
         onChange={(pan) => sliders.onPan(track.id, pan)}
-        onDragStart={sliders.onDragStart}
-        onDragEnd={sliders.onDragEnd}
-      />
-    </div>
-  );
-}
-
-type DragWay = "up or down" | "left or right";
-
-const sendTitle = (track: TrackView, way: DragWay) => (readout: string) =>
-  `${track.name}\u2019s reverb send: ${readout}. Drag ${way}, or Option-click to send nothing.`;
-
-export function ReverbSendSlider({ track, playheadTick, sliders }: MixControlProps) {
-  const send = followed(track.reverbSend, track.reverbSendCurve, playheadTick);
-  return (
-    <Slider
-      name={`${track.name}: reverb send`}
-      label="Reverb"
-      min={NOTHING_SENT}
-      max={MOST_SENT}
-      rest={NOTHING_SENT}
-      value={send.value}
-      setBy={setByCurve(send, track, "reverb send")}
-      readout={String}
-      title={sendTitle(track, "left or right")}
-      onChange={(send) => sliders.onReverbSend(track.id, send)}
-      onDragStart={sliders.onDragStart}
-      onDragEnd={sliders.onDragEnd}
-    />
-  );
-}
-
-export function ReverbSendControl({ track, playheadTick, sliders }: MixControlProps) {
-  const send = followed(track.reverbSend, track.reverbSendCurve, playheadTick);
-  return (
-    <div className="track-send">
-      <Knob
-        name={`${track.name}: reverb send`}
-        label="Send"
-        arc="fromStart"
-        min={NOTHING_SENT}
-        max={MOST_SENT}
-        rest={NOTHING_SENT}
-        value={send.value}
-        setBy={setByCurve(send, track, "reverb send")}
-        readout={String}
-        title={sendTitle(track, "up or down")}
-        onChange={(send) => sliders.onReverbSend(track.id, send)}
         onDragStart={sliders.onDragStart}
         onDragEnd={sliders.onDragEnd}
       />

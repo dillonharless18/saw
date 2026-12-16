@@ -44,7 +44,7 @@ describe("buses in Mix", () => {
     expect(strip("Verb").getByText("No track goes here")).toBeTruthy();
     expect(strip("Drums").getByRole("slider", { name: "Drums: volume" })).toBeTruthy();
     expect(strip("Drums").getByRole("slider", { name: "Drums: pan" })).toBeTruthy();
-    expect(strip("Drums").getByRole("slider", { name: "Drums: reverb send" })).toBeTruthy();
+    expect(strip("Drums").queryByRole("slider", { name: "Drums: reverb send" })).toBeNull();
     expect(strip("Drums").getByText("Master")).toBeTruthy();
   });
 
@@ -179,20 +179,14 @@ describe("a bus strip's controls", () => {
     expect(bridge.busSettingCalls).toEqual([{ busId: DRUMS, setting: { type: "volume", volume: 1 } }]);
   });
 
-  it("sends the bus's pan and reverb send as undo steps", async () => {
-    const { bridge } = await renderApp(withBuses([bus(DRUMS, "Drums", { pan: 10, reverbSend: 5 })]));
+  it("sends the bus's pan as an undo step", async () => {
+    const { bridge } = await renderApp(withBuses([bus(DRUMS, "Drums", { pan: 10 })]));
 
     await act(async () => {
       fireEvent.keyDown(strip("Drums").getByRole("slider", { name: "Drums: pan" }), { key: "ArrowRight" });
     });
-    await act(async () => {
-      fireEvent.keyDown(strip("Drums").getByRole("slider", { name: "Drums: reverb send" }), { key: "ArrowRight" });
-    });
 
-    expect(bridge.commands).toEqual([
-      { type: "setBusPan", busId: DRUMS, pan: 11 },
-      { type: "setBusSend", busId: DRUMS, send: 6 },
-    ]);
+    expect(bridge.commands).toEqual([{ type: "setBusPan", busId: DRUMS, pan: 11 }]);
   });
 
   it("lists the bus's own sends and offers the buses it may send to", async () => {

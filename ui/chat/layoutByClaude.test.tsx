@@ -14,7 +14,7 @@ afterEach(cleanup);
 
 const twoTracks = { ...project, tracks: [track(1, "Synth"), track(2, "Bass", { sound: "bass" })] };
 
-const mixing = fakeLayoutOf({ ...twoTracks, toolbarHidden: ["pencil"], trackHeads: { pan: false, send: true, notesBehind: true } });
+const mixing = fakeLayoutOf({ ...twoTracks, toolbarHidden: ["pencil"], trackHeads: { pan: false, notesBehind: true } });
 
 const viewCall = (id: string, input: object): ToolCall => ({
   id,
@@ -82,7 +82,7 @@ describe("a saved layout, by Claude", () => {
 
     await askClaude(user, "save a bare layout, update Mix to this, then delete Bare", "Done.");
 
-    expect(bridge.savedLayouts).toEqual([{ name: "Mixing", layout: { ...mixing, toolbarHidden: [], trackHeads: { pan: false, send: true, notesBehind: true } } }]);
+    expect(bridge.savedLayouts).toEqual([{ name: "Mixing", layout: { ...mixing, toolbarHidden: [], trackHeads: { pan: false, notesBehind: true } } }]);
     expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain('is saved as \\"Bare\\" in View ▸ Layouts');
     expect(JSON.stringify(provider.requests[3].messages.at(-1))).toContain('The saved layout \\"Bare\\" is deleted');
   });

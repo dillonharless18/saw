@@ -148,8 +148,6 @@ export interface ProjectView {
   buses: BusView[];
   masterEffects: string[];
   masterEffectsOn: boolean[];
-  reverbSize: number;
-  reverbMix: number;
   restVolume: FaderLevel;
   sounds: SoundView[];
   pads: PadView[];
@@ -169,7 +167,6 @@ export interface BusView {
   name: string;
   volume: FaderLevel;
   pan: number;
-  reverbSend: number;
   muted: boolean;
   soloed: boolean;
   keptHeardBy: string[];
@@ -237,8 +234,6 @@ export interface TrackView {
   glideMs: number;
   pan: number;
   panCurve: CurvePoint[];
-  reverbSend: number;
-  reverbSendCurve: CurvePoint[];
   sends: SendView[];
   busesItMaySendTo: BusId[];
   outputBus: BusId | null;
@@ -324,20 +319,13 @@ export interface ProjectSettings {
   key: KeyChoice | LeftAsItIs;
   clearKey: boolean;
   masterVolume: number | LeftAsItIs;
-  reverbSize: number | LeftAsItIs;
-  reverbMix: number | LeftAsItIs;
 }
-
-export type ReverbPart = "size" | "mix";
 
 export type LiveSetting =
   | { type: "masterVolume"; percent: number }
-  | { type: "reverb"; part: ReverbPart; percent: number }
   | { type: "trackPan"; trackId: TrackId; pan: number }
-  | { type: "trackSend"; trackId: TrackId; send: number }
   | { type: "send"; of: EffectStrip; busId: BusId; amount: number }
   | { type: "busPan"; busId: BusId; pan: number }
-  | { type: "busSend"; busId: BusId; send: number }
   | { type: "soundSettings"; trackId: TrackId; settings: SoundSettings | null };
 
 export type TrackChange =
@@ -349,7 +337,6 @@ export type TrackChange =
   | { type: "setSound"; track: string; sound: Sound }
   | { type: "setGlide"; track: string; ms: number }
   | { type: "setPan"; track: string; pan: number }
-  | { type: "setSend"; track: string; send: number }
   | { type: "setCurve"; track: string; setting: CurveSetting; points: PointAsked[] }
   | { type: "changePoint"; track: string; setting: CurveSetting; points: PointAsked[] }
   | { type: "setPlugin"; track: string; plugin: string }
@@ -365,7 +352,7 @@ export type TrackChange =
   | { type: "deleteBus"; bus: string }
   | { type: "route"; track: string; to: string };
 
-export const CURVE_SETTINGS = ["volume", "pan", "send", "master_volume"] as const;
+export const CURVE_SETTINGS = ["volume", "pan", "master_volume"] as const;
 
 export type CurveSetting = (typeof CURVE_SETTINGS)[number];
 
@@ -748,13 +735,11 @@ export type EditCommand =
   | { type: "switchEffect"; of: EffectStrip; place: number; on: boolean }
   | { type: "setGlideTime"; trackId: TrackId; ms: number }
   | { type: "setTrackPan"; trackId: TrackId; pan: number }
-  | { type: "setTrackSend"; trackId: TrackId; send: number }
   | { type: "setSoundSettings"; trackId: TrackId; settings: SoundSettings | null }
   | { type: "removeTrack"; trackId: TrackId }
   | { type: "moveTrack"; trackId: TrackId; place: number }
   | { type: "setTempo"; bpm: number }
   | { type: "setMasterVolume"; percent: number }
-  | { type: "setReverb"; part: ReverbPart; percent: number }
   | { type: "splitClip"; clipId: ClipId; bar: number }
   | { type: "renameClip"; clipId: ClipId; name: string }
   | { type: "deleteClip"; clipId: ClipId }
@@ -771,10 +756,9 @@ export type EditCommand =
   | { type: "renameBus"; busId: BusId; name: string }
   | { type: "removeBus"; busId: BusId }
   | { type: "routeTrack"; trackId: TrackId; busId: BusId | null }
-  | { type: "setBusPan"; busId: BusId; pan: number }
-  | { type: "setBusSend"; busId: BusId; send: number };
+  | { type: "setBusPan"; busId: BusId; pan: number };
 
-export type TrackSettingAutomated = "volume" | "pan" | "reverbSend";
+export type TrackSettingAutomated = "volume" | "pan";
 
 export type Automated = { setting: TrackSettingAutomated; trackId: TrackId } | { setting: "send"; trackId: TrackId; busId: BusId } | { setting: "masterVolume" };
 

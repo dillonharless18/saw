@@ -1,7 +1,7 @@
 use std::ops::{Range, RangeInclusive};
 
 use crate::commands::Applied;
-use crate::{BusId, Command, CommandError, VOLUME_RANGE, MASTER_RANGE, MAX_TICKS, Pan, Project, ReverbSend, SendAmount, StripKey, Track, TrackId};
+use crate::{BusId, Command, CommandError, VOLUME_RANGE, MASTER_RANGE, MAX_TICKS, Pan, Project, SendAmount, StripKey, Track, TrackId};
 
 pub const MAX_AUTOMATION_POINTS: usize = 10_000;
 
@@ -11,7 +11,6 @@ pub const MAX_AUTOMATION_TICK: u64 = MAX_TICKS;
 pub enum Automated {
     Volume(TrackId),
     Pan(TrackId),
-    ReverbSend(TrackId),
     MasterVolume,
     Send { from: StripKey, to: BusId },
 }
@@ -21,7 +20,6 @@ impl Automated {
         match self {
             Automated::Volume(_) => VOLUME_RANGE,
             Automated::Pan(_) => as_values(Pan::RANGE),
-            Automated::ReverbSend(_) => as_values(ReverbSend::RANGE),
             Automated::MasterVolume => as_values(MASTER_RANGE),
             Automated::Send { .. } => as_values(SendAmount::RANGE),
         }
@@ -29,7 +27,7 @@ impl Automated {
 
     pub fn track(self) -> Option<TrackId> {
         match self {
-            Automated::Volume(track) | Automated::Pan(track) | Automated::ReverbSend(track) => Some(track),
+            Automated::Volume(track) | Automated::Pan(track) => Some(track),
             Automated::MasterVolume => None,
             Automated::Send { from, .. } => from.track(),
         }
@@ -410,7 +408,6 @@ fn held_to(point: AutomationPoint, of: Automated) -> Result<AutomationPoint, Cur
 pub struct TrackAutomation {
     pub volume: Curve,
     pub pan: Curve,
-    pub reverb_send: Curve,
 }
 
 impl Track {
@@ -418,7 +415,6 @@ impl Track {
         match of {
             Automated::Volume(_) => Some(&self.automation.volume),
             Automated::Pan(_) => Some(&self.automation.pan),
-            Automated::ReverbSend(_) => Some(&self.automation.reverb_send),
             Automated::MasterVolume | Automated::Send { .. } => None,
         }
     }
@@ -427,7 +423,6 @@ impl Track {
         match of {
             Automated::Volume(_) => Some(&mut self.automation.volume),
             Automated::Pan(_) => Some(&mut self.automation.pan),
-            Automated::ReverbSend(_) => Some(&mut self.automation.reverb_send),
             Automated::MasterVolume | Automated::Send { .. } => None,
         }
     }
@@ -437,7 +432,7 @@ impl Project {
     pub fn curve(&self, of: Automated) -> Option<&Curve> {
         match of {
             Automated::MasterVolume => Some(&self.master_volume_curve),
-            Automated::Volume(track) | Automated::Pan(track) | Automated::ReverbSend(track) => self.track_with(track)?.curve_for(of),
+            Automated::Volume(track) | Automated::Pan(track) => self.track_with(track)?.curve_for(of),
             Automated::Send { from, to } => self.strip(from)?.send_to(to).map(|send| &send.curve),
         }
     }
@@ -445,7 +440,7 @@ impl Project {
     fn curve_mut(&mut self, of: Automated) -> Result<&mut Curve, CommandError> {
         match of {
             Automated::MasterVolume => Ok(&mut self.master_volume_curve),
-            Automated::Volume(track) | Automated::Pan(track) | Automated::ReverbSend(track) => self
+            Automated::Volume(track) | Automated::Pan(track) => self
                 .tracks
                 .iter_mut()
                 .find(|t| t.id == track)

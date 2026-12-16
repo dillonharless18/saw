@@ -1355,17 +1355,11 @@ mod tests {
                 tempo_bpm: Some(90.0),
                 key: Some(KeyChange::Set(Key::named(9, "minor").unwrap())),
                 master_volume: None,
-                reverb_size: None,
-                reverb_mix: None,
             })
         );
         assert_eq!(
             settings(&format!(r#"{{{NO_SETTINGS},"key":null,"clearKey":false,"masterVolume":70}}"#)),
             Ok(ProjectSettings { master_volume: Some(70), ..ProjectSettings::default() })
-        );
-        assert_eq!(
-            settings(&format!(r#"{{{NO_SETTINGS},"key":null,"clearKey":false,"reverbSize":80,"reverbMix":30}}"#)),
-            Ok(ProjectSettings { reverb_size: Some(80), reverb_mix: Some(30), ..ProjectSettings::default() })
         );
         assert_eq!(
             settings(&format!(r#"{{{NO_SETTINGS},"key":null,"clearKey":true}}"#)),
@@ -1588,9 +1582,7 @@ mod tests {
         assert_eq!(set_glide.as_change(&PluginsFound::default()), TrackChange::SetGlide { track: "Bass", ms: 200 });
         let set_pan = track_change(r#"{"type":"setPan","track":"Hats","pan":-30}"#);
         assert_eq!(set_pan.as_change(&PluginsFound::default()), TrackChange::SetPan { track: "Hats", pan: -30 });
-        let set_send = track_change(r#"{"type":"setSend","track":"Snare","send":25}"#);
-        assert_eq!(set_send.as_change(&PluginsFound::default()), TrackChange::SetSend { track: "Snare", send: 25 });
-        assert!([duplicate, rename, delete, set_sound, set_glide, set_pan, set_send].iter().all(|change| said_of_the_track_added(change).is_none()));
+        assert!([duplicate, rename, delete, set_sound, set_glide, set_pan].iter().all(|change| said_of_the_track_added(change).is_none()));
     }
 
     #[test]
@@ -2504,13 +2496,12 @@ mod tests {
             assert!(mix_asked(&state, asked(json!({ "track": "Synth", "muted": true, "soloed": null, "volumePercent": 60 }))).is_ok());
             for change in [
                 json!({ "type": "setPan", "track": "Synth", "pan": -20 }),
-                json!({ "type": "setSend", "track": "Synth", "send": 40 }),
                 json!({ "type": "setGlide", "track": "Synth", "ms": 120 }),
             ] {
                 let answer = track_change_asked(&state, asked(change.clone())).map(|_| ());
                 assert_eq!(answer, Ok(()), "change_track {change}");
             }
-            assert!(project_set(&state, settings(json!({ "masterVolume": 80, "reverbSize": 30, "reverbMix": 20 }))).is_ok());
+            assert!(project_set(&state, settings(json!({ "masterVolume": 80 }))).is_ok());
             let after = project_now(&state);
             assert_eq!(after["masterVolume"], 80, "{after}");
         }

@@ -246,7 +246,7 @@ describe("the system prompt", () => {
 
   it("says what can be automated, and with which operation", () => {
     expect(automation()).toContain(
-      "Automation: a track's volume, pan and reverb send, and the master volume, can each follow a curve over the song, which change_track writes; nothing else can be automated",
+      "Automation: a track's volume and pan, and the master volume, can each follow a curve over the song, which change_track writes; nothing else can be automated",
     );
     expect(automation()).toContain("its own value is not heard");
   });

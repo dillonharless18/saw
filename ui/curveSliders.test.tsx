@@ -68,20 +68,20 @@ describe("a slider whose setting has a curve", () => {
   it("shows the curve's value at the playhead as it moves", async () => {
     const { bridge } = await renderApp(
       withSynth(
-        { volume: 1, volumeCurve: ramp(0, 1), pan: 0, panCurve: ramp(-100, 100), reverbSend: 0, reverbSendCurve: ramp(100, 0) },
+        { volume: 1, volumeCurve: ramp(0, 1), pan: 0, panCurve: ramp(-100, 100) },
         { masterVolume: 100, masterVolumeCurve: ramp(100, 20) },
       ),
     );
-    const all = () => [shown("Synth: volume"), shown("Synth: pan"), shown("Synth: reverb send"), shown("Master: volume")];
+    const all = () => [shown("Synth: volume"), shown("Synth: pan"), shown("Master: volume")];
 
     await playheadAt(bridge, BAR_1);
-    expect(all()).toEqual([0, -100, 100, 100]);
+    expect(all()).toEqual([0, -100, 100]);
 
     await playheadAt(bridge, HALF_WAY_THROUGH_BAR_2);
-    expect(all()).toEqual([50, 0, 50, 60]);
+    expect(all()).toEqual([50, 0, 60]);
 
     await playheadAt(bridge, BAR_3);
-    expect(all()).toEqual([100, 100, 0, 20]);
+    expect(all()).toEqual([100, 100, 20]);
   });
 
   it("shows the curve's value where a seek puts the playhead", async () => {
@@ -101,9 +101,9 @@ describe("a slider whose setting has a curve", () => {
 
   it("can't be dragged, stepped with the keys or put back with Option-click", async () => {
     const { bridge } = await renderApp(
-      withSynth({ volumeCurve: ramp(0.5, 0.5), panCurve: ramp(-40, -40), reverbSendCurve: ramp(30, 30) }, { masterVolumeCurve: ramp(70, 70) }),
+      withSynth({ volumeCurve: ramp(0.5, 0.5), panCurve: ramp(-40, -40) }, { masterVolumeCurve: ramp(70, 70) }),
     );
-    const names = ["Synth: volume", "Synth: pan", "Synth: reverb send", "Master: volume"];
+    const names = ["Synth: volume", "Synth: pan", "Master: volume"];
 
     for (const name of names) {
       await dragAcross(name);
@@ -113,7 +113,7 @@ describe("a slider whose setting has a curve", () => {
     }
 
     expect(sent(bridge)).toEqual(NO_CALLS);
-    expect(names.map(shown)).toEqual([50, -40, 30, 70]);
+    expect(names.map(shown)).toEqual([50, -40, 70]);
   });
 
   it("says in its tooltip that the curve sets it, and is read-only", async () => {

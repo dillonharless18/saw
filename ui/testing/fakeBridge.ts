@@ -37,7 +37,6 @@ import type {
   KeyboardName,
   KeyChoice,
   LiveSetting,
-  ReverbPart,
   KindOfChangeView,
   Selected,
   NotesTransform,
@@ -99,7 +98,7 @@ import type {
 } from "../bridge";
 import type { ToolbarHidden } from "../toolbar/toolbarItems";
 import { HARD_SIDE, PAN_CENTRE, panInWords } from "../pan";
-import { MOST_SENT, NOTHING_SENT } from "../reverbSend";
+import { NOTHING_SENT } from "../sendAmount";
 import { AUDIO, playsOneNoteAtATime } from "../bridge";
 import SOUND_DEFAULTS from "./soundDefaults.json";
 import type { ToolName } from "../model/toolRequests";
@@ -117,12 +116,6 @@ import { DEFAULT_PANE_WIDTHS, SONG_MAP_HEIGHT_AS_BUILT, withinLimits, type PaneW
 
 export const REST_VOLUME = 1;
 export const MASTER_AT_REST = 100;
-export const REVERB_AT_REST = 50;
-const MOST_REVERB = 100;
-const CORE_REFUSES_A_REVERB_PAST_THE_TOP: Record<ReverbPart, string> = {
-  size: "nothing was changed: the reverb's size is from 0 (a small room) to 100 (a large hall)",
-  mix: "nothing was changed: the reverb's mix is from 0 (none of it heard) to 100 (as loud as it goes)",
-};
 const CORE_REFUSES_A_MASTER_PAST_THE_TOP =
   "nothing was changed: the master volume is from 0 (silent) to 100 (as written): it turns the whole song down and cannot make it louder";
 
@@ -174,9 +167,6 @@ const FAKE_PROJECT_BARS = 2;
 const GLIDE_AT_REST_MS = 50;
 const FAKE_TICKS_PER_BAR = 3_840;
 
-function reverbAt(part: ReverbPart, percent: number): Partial<ProjectView> {
-  return part === "size" ? { reverbSize: percent } : { reverbMix: percent };
-}
 
 function liveSettingOn(project: ProjectView, setting: LiveSetting): Partial<ProjectView> {
   const onTrack = (trackId: number, moved: Partial<TrackView>) => ({
@@ -185,20 +175,14 @@ function liveSettingOn(project: ProjectView, setting: LiveSetting): Partial<Proj
   switch (setting.type) {
     case "masterVolume":
       return { masterVolume: setting.percent };
-    case "reverb":
-      return reverbAt(setting.part, setting.percent);
     case "trackPan":
       return onTrack(setting.trackId, { pan: setting.pan });
-    case "trackSend":
-      return onTrack(setting.trackId, { reverbSend: setting.send });
     case "soundSettings":
       return onTrack(setting.trackId, soundSettingsSet(project, setting.trackId, setting.settings));
     case "send":
       return withSendsOf(project, setting.of, (shown) => ({ sends: shown.sends.map((send) => (send.busId === setting.busId ? { ...send, amount: setting.amount } : send)) }));
     case "busPan":
       return { buses: withBus(project.buses, setting.busId, { pan: setting.pan }) };
-    case "busSend":
-      return { buses: withBus(project.buses, setting.busId, { reverbSend: setting.send }) };
   }
 }
 
@@ -258,8 +242,6 @@ function withBusesChanged(project: ProjectView, command: EditCommand): ProjectVi
       return { ...project, tracks: project.tracks.map((shown) => (shown.id === command.trackId ? { ...shown, outputBus: command.busId } : shown)) };
     case "setBusPan":
       return { ...project, buses: withBus(project.buses, command.busId, { pan: command.pan }) };
-    case "setBusSend":
-      return { ...project, buses: withBus(project.buses, command.busId, { reverbSend: command.send }) };
     default:
       return project;
   }
@@ -278,7 +260,6 @@ export function bus(id: number, name: string, settings: Partial<BusView> = {}): 
     name,
     volume: REST_VOLUME,
     pan: PAN_CENTRE,
-    reverbSend: NOTHING_SENT,
     muted: false,
     soloed: false,
     keptHeardBy: [],
@@ -333,8 +314,6 @@ export function track(id: number, name: string, settings: Partial<TrackView> = {
     glideMs: GLIDE_AT_REST_MS,
     pan: PAN_CENTRE,
     panCurve: [],
-    reverbSend: NOTHING_SENT,
-    reverbSendCurve: [],
     sends: [],
     busesItMaySendTo: [],
     outputBus: null,
@@ -441,8 +420,6 @@ export const emptyProject: ProjectView = {
   buses: [],
   masterEffects: [],
   masterEffectsOn: [],
-  reverbSize: REVERB_AT_REST,
-  reverbMix: REVERB_AT_REST,
   restVolume: REST_VOLUME,
   sounds: SOUNDS,
   pads: PADS,
@@ -739,16 +716,6 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
   },
   setCurve: (before, change) => curveEdited(before, change, (curve, meter) => curveWritten(curve, change.setting, change.track, change.points, meter)),
   changePoint: (before, change) => curveEdited(before, change, (curve, meter) => pointChanged(curve, change.setting, change.track, change.points, meter)),
-  setSend: ({ tracks, notes }, change) => {
-    const sending = trackNamedOrRefused(tracks, change.track);
-    if (change.send > MOST_SENT) throw `nothing was changed: a reverb send is a whole number from 0 (nothing sent) to ${MOST_SENT} (got ${change.send})`;
-    if (sending.reverbSend === change.send) throw "nothing was changed: the track is already as asked";
-    return {
-      tracks: tracks.map((t) => (t === sending ? { ...t, reverbSend: change.send } : t)),
-      notes,
-      line: `Reverb send on "${change.track}" ${sending.reverbSend} → ${change.send}`,
-    };
-  },
   setPlugin: ({ tracks, notes }, change) => {
     const playing = trackNamedOrRefused(tracks, change.track);
     if (playing.plugin === change.plugin) throw "nothing was changed: the track is already as asked";
@@ -837,20 +804,18 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
 const CURVE_RANGES: Readonly<Record<CurveSetting, readonly [number, number]>> = {
   volume: [0, 100],
   pan: [-HARD_SIDE, HARD_SIDE],
-  send: [NOTHING_SENT, MOST_SENT],
   master_volume: [0, 100],
 };
 
-const CURVE_NAMES: Readonly<Record<CurveSetting, string>> = { volume: "volume", pan: "pan", send: "reverb send", master_volume: "master volume" };
+const CURVE_NAMES: Readonly<Record<CurveSetting, string>> = { volume: "volume", pan: "pan", master_volume: "master volume" };
 
-const TRACK_CURVES: Readonly<Record<Exclude<CurveSetting, "master_volume">, "volumeCurve" | "panCurve" | "reverbSendCurve">> = {
+const TRACK_CURVES: Readonly<Record<Exclude<CurveSetting, "master_volume">, "volumeCurve" | "panCurve">> = {
   volume: "volumeCurve",
   pan: "panCurve",
-  send: "reverbSendCurve",
 };
 
 const curveValueInWords = (setting: CurveSetting, value: number) =>
-  setting === "pan" ? panInWords(value) : setting === "send" ? `${value}` : `${value}%`;
+  setting === "pan" ? panInWords(value) : `${value}%`;
 
 const curveOf = (setting: CurveSetting, track: string) =>
   setting === "master_volume" ? "master volume curve" : `${CURVE_NAMES[setting]} curve on "${track}"`;
@@ -1025,19 +990,17 @@ export const settingsAsked = (changed: Partial<ProjectSettings>): ProjectSetting
   key: null,
   clearKey: false,
   masterVolume: null,
-  reverbSize: null,
-  reverbMix: null,
   ...changed,
 });
 
 export const CLAUDE_WAITS = "The user is recording. Say what you would do, and do it once they stop.";
 
-const MIX_SETTINGS: readonly (keyof ProjectSettings)[] = ["masterVolume", "reverbSize", "reverbMix"];
+const MIX_SETTINGS: readonly (keyof ProjectSettings)[] = ["masterVolume"];
 
 const settingsOnlyMix = (settings: ProjectSettings) =>
   Object.entries(settingsAsked({})).every(([field, empty]) => MIX_SETTINGS.includes(field as keyof ProjectSettings) || settings[field as keyof ProjectSettings] === empty);
 
-const MIX_TRACK_CHANGES: readonly TrackChange["type"][] = ["setPan", "setSend", "setGlide", "setCurve"];
+const MIX_TRACK_CHANGES: readonly TrackChange["type"][] = ["setPan", "setGlide", "setCurve"];
 
 const trackChangeOnlyMix = (change: TrackChange) => MIX_TRACK_CHANGES.includes(change.type);
 
@@ -1063,13 +1026,11 @@ const ALWAYS_LEAVES_THE_NOTES_ALONE: Record<EditCommand["type"], boolean> = {
   switchEffect: true,
   setGlideTime: true,
   setTrackPan: true,
-  setTrackSend: true,
   setSoundSettings: true,
   removeTrack: false,
   moveTrack: true,
   setTempo: true,
   setMasterVolume: true,
-  setReverb: true,
   splitClip: false,
   renameClip: true,
   deleteClip: false,
@@ -1087,7 +1048,6 @@ const ALWAYS_LEAVES_THE_NOTES_ALONE: Record<EditCommand["type"], boolean> = {
   removeBus: true,
   routeTrack: true,
   setBusPan: true,
-  setBusSend: true,
 };
 
 const CLIP_EDITS_THAT_LEAVE_AUDIO_CLIPS_NOTES_ALONE: ReadonlySet<EditCommand["type"]> = new Set(["moveClip", "deleteClip", "duplicateClip", "splitClip", "resizeClip", "loopClip"]);
@@ -2093,15 +2053,6 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (settings.masterVolume !== null) {
         changes.push(`Master volume ${after.masterVolume}% → ${settings.masterVolume}%`);
         after = { ...after, masterVolume: settings.masterVolume };
-      }
-      for (const [part, asked, name, was] of [
-        ["size", settings.reverbSize, "Reverb size", after.reverbSize],
-        ["mix", settings.reverbMix, "Reverb mix", after.reverbMix],
-      ] as const) {
-        if (asked === null) continue;
-        if (asked > MOST_REVERB) throw CORE_REFUSES_A_REVERB_PAST_THE_TOP[part];
-        changes.push(`${name} ${was} → ${asked}`);
-        after = { ...after, ...reverbAt(part, asked) };
       }
       stepsMade += 1;
       afterSteps = { ...after, doneSteps: [...afterSteps.doneSteps, stepsMade], redoStep: null };

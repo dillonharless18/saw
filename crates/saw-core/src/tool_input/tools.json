@@ -21,13 +21,13 @@
     "unused": {"track": "", "start_bar": 0, "end_bar": 0}
   },
   "set_project": {
-    "fields": ["length_bars", "cycle_start_bar", "cycle_end_bar", "cycle_start_beat", "cycle_end_beat", "cycle", "tempo_bpm", "key_root", "key_scale", "master_volume", "reverb_size", "reverb_mix"],
-    "unused": {"length_bars": 0, "cycle_start_bar": 0, "cycle_end_bar": 0, "cycle_start_beat": 0, "cycle_end_beat": 0, "tempo_bpm": 0, "key_root": "unchanged", "key_scale": "unchanged", "master_volume": -1, "reverb_size": -1, "reverb_mix": -1},
+    "fields": ["length_bars", "cycle_start_bar", "cycle_end_bar", "cycle_start_beat", "cycle_end_beat", "cycle", "tempo_bpm", "key_root", "key_scale", "master_volume"],
+    "unused": {"length_bars": 0, "cycle_start_bar": 0, "cycle_end_bar": 0, "cycle_start_beat": 0, "cycle_end_beat": 0, "tempo_bpm": 0, "key_root": "unchanged", "key_scale": "unchanged", "master_volume": -1},
     "switches": ["cycle"]
   },
   "change_track": {
     "fields": ["operation", "track", "name", "sound", "amount", "setting", "points", "plugin", "sound_settings", "controls"],
-    "operations": ["add", "duplicate", "rename", "delete", "move", "set_sound", "set_glide", "set_pan", "set_send", "set_curve", "change_point", "set_plugin", "clear_plugin", "add_effect", "remove_effect", "move_effect", "effect_off", "effect_on", "set_sound_settings", "set_plugin_controls", "add_bus", "rename_bus", "delete_bus", "route"],
+    "operations": ["add", "duplicate", "rename", "delete", "move", "set_sound", "set_glide", "set_pan", "set_curve", "change_point", "set_plugin", "clear_plugin", "add_effect", "remove_effect", "move_effect", "effect_off", "effect_on", "set_sound_settings", "set_plugin_controls", "add_bus", "rename_bus", "delete_bus", "route"],
     "unused": {"track": "", "name": "", "sound": "none", "setting": "none", "plugin": "", "sound_settings": "", "controls": ""}
   },
   "change_clip": {
@@ -41,9 +41,9 @@
     "switches": ["muted", "soloed"]
   },
   "set_view": {
-    "fields": ["track", "grid", "show_start_bar", "show_end_bar", "select", "select_start_bar", "select_end_bar", "select_notes", "select_pitches", "select_start_beat", "select_end_beat", "select_how", "record_input", "key_snap", "metronome", "count_in", "record_snap", "clips_strip", "sound_menus", "click_volume", "click_pitch", "click_length", "pan_knobs", "send_knobs", "notes_behind_switches", "theme", "toolbar_hidden", "track_list_width", "chat_width", "song_map_height", "layout", "layout_action"],
+    "fields": ["track", "grid", "show_start_bar", "show_end_bar", "select", "select_start_bar", "select_end_bar", "select_notes", "select_pitches", "select_start_beat", "select_end_beat", "select_how", "record_input", "key_snap", "metronome", "count_in", "record_snap", "clips_strip", "sound_menus", "click_volume", "click_pitch", "click_length", "pan_knobs", "notes_behind_switches", "theme", "toolbar_hidden", "track_list_width", "chat_width", "song_map_height", "layout", "layout_action"],
     "unused": {"track": "", "grid": "unchanged", "show_start_bar": 0, "show_end_bar": 0, "select": "unchanged", "select_start_bar": 0, "select_end_bar": 0, "select_notes": "", "select_pitches": "", "select_start_beat": 0, "select_end_beat": 0, "select_how": "replace", "record_input": "unchanged", "click_volume": -1, "click_pitch": "unchanged", "click_length": 0, "theme": "unchanged", "toolbar_hidden": ["unchanged"], "track_list_width": 0, "chat_width": 0, "song_map_height": 0, "layout": "", "layout_action": "apply"},
-    "switches": ["key_snap", "metronome", "count_in", "record_snap", "clips_strip", "sound_menus", "pan_knobs", "send_knobs", "notes_behind_switches"]
+    "switches": ["key_snap", "metronome", "count_in", "record_snap", "clips_strip", "sound_menus", "pan_knobs", "notes_behind_switches"]
   },
   "set_notes_behind": {
     "fields": ["all", "track", "on_others", "others_here"],

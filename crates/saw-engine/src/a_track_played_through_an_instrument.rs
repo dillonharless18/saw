@@ -697,9 +697,7 @@ fn the_most_instruments_the_engine_holds_sound_in_blocks_as_they_do_frame_by_fra
     }
 }
 
-const SENDING_ALL: f32 = 1.0;
-
-fn through_a_bus_beside_an_effect_on_another_track(send: f32) -> (Vec<Stereo>, f32) {
+fn through_a_bus_beside_an_effect_on_another_track() -> (Vec<Stereo>, f32) {
     let (mut p, instrument_track) = project_playing(a_long_c4(), TWO_BARS);
     let other_track = p.add_track_playing("Other", Sound::Synth);
     p.apply(Command::AddBus { name: "Bus".into() }).unwrap();
@@ -708,7 +706,7 @@ fn through_a_bus_beside_an_effect_on_another_track(send: f32) -> (Vec<Stereo>, f
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
     handle.play_through(instrument_track, Box::new(SinePerNote::new(SAMPLE_RATE)));
     handle.put_effects_on(other_track, vec![passed_through()]);
-    handle.load(sequence_of(&p).sending(instrument_track, send));
+    handle.load(sequence_of(&p));
     handle.play();
     let mut heard = Vec::new();
     let mut bus_peak = 0.0_f32;
@@ -720,14 +718,11 @@ fn through_a_bus_beside_an_effect_on_another_track(send: f32) -> (Vec<Stereo>, f
 }
 
 #[test]
-fn an_instrument_routed_to_a_bus_and_sending_beside_an_effect_on_another_track_is_heard_through_the_bus_and_the_reverb() {
-    let (dry, bus_peak) = through_a_bus_beside_an_effect_on_another_track(0.0);
-    let (sent, _) = through_a_bus_beside_an_effect_on_another_track(SENDING_ALL);
+fn an_instrument_routed_to_a_bus_beside_an_effect_on_another_track_is_heard_through_the_bus() {
+    let (heard, bus_peak) = through_a_bus_beside_an_effect_on_another_track();
 
-    assert!(peak(dry.iter().copied()) > 0.1, "the instrument is heard through the bus");
+    assert!(peak(heard.iter().copied()) > 0.1, "the instrument is heard through the bus");
     assert!(bus_peak > 0.1, "the bus meter reads the instrument: {bus_peak}");
-    let most_apart = dry.iter().zip(&sent).map(|(dry, sent)| apart(*dry, *sent)).fold(0.0, f32::max);
-    assert!(most_apart > ROUNDING, "the send reaches the reverb");
 }
 
 const TICKS_BETWEEN_AN_INSTRUMENTS_NOTES: u64 = 20;

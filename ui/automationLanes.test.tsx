@@ -712,13 +712,13 @@ describe("two shown lanes", () => {
 describe("keyboard users", () => {
   it("show and hide lanes from their switches", async () => {
     const { user } = await renderApp(withSynth());
-    laneSwitch("Reverb send").focus();
+    laneSwitch("Pan").focus();
 
     await user.keyboard("{Enter}");
-    expect(screen.getByRole("group", { name: "Reverb send lane" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Pan lane" })).toBeTruthy();
 
     await user.keyboard("{Enter}");
-    expect(screen.queryByRole("group", { name: "Reverb send lane" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Pan lane" })).toBeNull();
   });
 
   it("add a point at the playhead with Enter, with the value the curve has there", async () => {
@@ -732,12 +732,12 @@ describe("keyboard users", () => {
   });
 
   it("add a point at the track's own value where there is no curve yet", async () => {
-    const { bridge } = await renderApp(withSynth({ reverbSend: 30 }));
-    await show("Reverb send");
+    const { bridge } = await renderApp(withSynth({ pan: -30 }));
+    await show("Pan");
 
-    await key(lane("Reverb send"), "Enter");
+    await key(lane("Pan"), "Enter");
 
-    expect(curveEdits(bridge)).toEqual([edit({ setting: "reverbSend", trackId: SYNTH }, { type: "add", tick: 0, value: 30 })]);
+    expect(curveEdits(bridge)).toEqual([edit({ setting: "pan", trackId: SYNTH }, { type: "add", tick: 0, value: -30 })]);
   });
 
   it("move a point with the arrows, by a grid step sideways and a step of its setting up and down, and keep it chosen", async () => {

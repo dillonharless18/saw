@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { clipOverBars, emptyProject, MASTER_AT_REST, REST_VOLUME, REVERB_AT_REST, SOUNDS, track } from "./testing/fakeBridge";
+import { clipOverBars, emptyProject, MASTER_AT_REST, REST_VOLUME, SOUNDS, track } from "./testing/fakeBridge";
 import { AUDIO } from "./bridge";
 import { TrackList, type TrackListProps } from "./TrackList";
 import { TRACK_HEADS_ALL_SHOWN } from "./trackHeads";
@@ -54,8 +54,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     plugins: { scanning: false, found: [], effects: [], missing: [], missingEffects: [], slowToStart: [], starting: [] },
     master: { volume: MASTER_AT_REST, onVolume: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
     masterEffects: { chain: { name: "Master", effects: [] }, actions: { onEffect: () => {}, onOpen: () => {}, onRemove: () => {}, onSwitch: () => {} } },
-    reverb: { size: REVERB_AT_REST, mix: REVERB_AT_REST, onReverb: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
-    sliders: { onPan: async () => {}, onReverbSend: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
+    sliders: { onPan: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
     ...calls,
     ...props,
   };
@@ -105,15 +104,13 @@ describe("one track's block", () => {
     expect(lineOf(effects).textContent).toContain("Audio");
   });
 
-  it("gives Vol a line of its own, and puts the Pan and Send knobs, and nothing else, on the line under it", () => {
+  it("gives Vol a line of its own, and puts the Pan knob, and nothing else, on the line under it", () => {
     renderList();
     const mix = screen.getByRole("group", { name: "Bass: mix" });
     const toolsLine = within(mix.nextElementSibling as HTMLElement);
 
     expect(within(mix).getAllByRole("slider").map((slider) => slider.getAttribute("aria-label"))).toEqual(["Bass: volume"]);
-    const pan = toolsLine.getByRole("slider", { name: "Bass: pan" });
-    const send = toolsLine.getByRole("slider", { name: "Bass: reverb send" });
-    expect(comesBefore(pan, send)).toBe(true);
+    expect(toolsLine.getAllByRole("slider").map((slider) => slider.getAttribute("aria-label"))).toEqual(["Bass: pan"]);
     expect(toolsLine.queryAllByRole("button")).toEqual([]);
   });
 

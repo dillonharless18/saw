@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
 use saw_core::tool_input::{Fields, PLUGIN_OPERATIONS, ViewChangeAsked, fields_of, fields_read_for, operations_of, set_notes_behind, set_view};
-use saw_core::{AUDIO_WORD, CHAT_WIDTHS, CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, HARD_SIDE, MASTER_AT_REST, MAX_BARS, MAX_GLIDE_MS, MAX_TEMPO, MIN_TEMPO, MOST_REVERB, MOST_SENT, NOTE_NAMES, SCALES, SOUNDS, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, SONG_MAP_HEIGHTS, Session, TRACK_LIST_WIDTHS, ToolbarItem, sound_setting_ranges_in_words};
+use saw_core::{AUDIO_WORD, CHAT_WIDTHS, CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, HARD_SIDE, MASTER_AT_REST, MAX_BARS, MAX_GLIDE_MS, MAX_TEMPO, MIN_TEMPO, NOTE_NAMES, SCALES, SOUNDS, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, SONG_MAP_HEIGHTS, Session, TRACK_LIST_WIDTHS, ToolbarItem, sound_setting_ranges_in_words};
 use serde_json::{Map, Value, json};
 
 use crate::answers::{Asked, bars, overview, plugin_controls, proposals, seen_by};
@@ -91,7 +91,7 @@ const SET_VIEW_SAYS: &str = "Change what the user is looking at in SAW's editor,
 the Grid step, the bars in view (show_start_bar and show_end_bar), and what is selected: the notes of a track in some bars \
 (select \"bars\", from a beat of the first bar to a beat of the last with select_start_beat and select_end_beat, only select_pitches if given), one clip (select \"clip\" and a bar it plays in), named notes (select \
 \"notes\" with select_notes, one per line as read_bars gives them), each added to the selection or taken out of it with select_how, or \"none\"; what R records on an instrument track \
-(record_input), whether a hum snaps to the key (key_snap), whether the metronome clicks (metronome), whether R from stopped counts in a bar first (count_in), whether each pass recorded lands its notes' starts on the Grid step (record_snap), whether the song map shows above the piano roll, every track's clips across the whole song (clips_strip), whether each track picks its sound from a menu with an Open plugin button, rather than by a button with its plugin's name and a Change list (sound_menus), the metronome click's volume, pitch and length (click_volume, click_pitch, click_length) and SAW's theme, System, Light or Dark (theme), which are kept for SAW as a whole; whether each track head in the track list shows its pan knob, its reverb send knob and its two notes-behind switches (pan_knobs, send_knobs, notes_behind_switches), which controls the toolbar leaves out (toolbar_hidden), how wide the track list and the chat are (track_list_width, chat_width) and how tall the song map may grow (song_map_height), kept with the project; and a layout, SAW's own Write or Mix or one the user saved, by its name (layout); a saved one sets the toolbar, the track heads, the song map, the sound menus, whether other tracks' notes show behind, the pane widths and the song map's height, all at once, before the other fields given, or with layout_action saves the layout in the window under a new name, updates a saved layout to it, or deletes one. Give only the ones to change. It changes nothing in the music \
+(record_input), whether a hum snaps to the key (key_snap), whether the metronome clicks (metronome), whether R from stopped counts in a bar first (count_in), whether each pass recorded lands its notes' starts on the Grid step (record_snap), whether the song map shows above the piano roll, every track's clips across the whole song (clips_strip), whether each track picks its sound from a menu with an Open plugin button, rather than by a button with its plugin's name and a Change list (sound_menus), the metronome click's volume, pitch and length (click_volume, click_pitch, click_length) and SAW's theme, System, Light or Dark (theme), which are kept for SAW as a whole; whether each track head in the track list shows its pan knob and its two notes-behind switches (pan_knobs, notes_behind_switches), which controls the toolbar leaves out (toolbar_hidden), how wide the track list and the chat are (track_list_width, chat_width) and how tall the song map may grow (song_map_height), kept with the project; and a layout, SAW's own Write or Mix or one the user saved, by its name (layout); a saved one sets the toolbar, the track heads, the song map, the sound menus, whether other tracks' notes show behind, the pane widths and the song map's height, all at once, before the other fields given, or with layout_action saves the layout in the window under a new name, updates a saved layout to it, or deletes one. Give only the ones to change. It changes nothing in the music \
 and is not a proposal. Use it only when the user asks (\"show me the bass\", \"select the last two bars\"): showing another \
 track lets go of what they had selected, and what is selected is what their next key acts on.";
 
@@ -110,8 +110,7 @@ an open proposal stays open unless this says otherwise. Change it only when the 
 fn set_project_says() -> String {
     format!(
         "Change the project's settings: its length in bars, the bars the cycle plays (or beats of them), whether the \
-         cycle is on, the tempo, the key, the master volume, and the size and mix of the one reverb every track's send \
-         feeds. Give only the ones to change; together they are one step for the user to undo. Length, then cycle, then \
+         cycle is on, the tempo, the key and the master volume. Give only the ones to change; together they are one step for the user to undo. Length, then cycle, then \
          tempo apply in that order, so the cycle may name bars that only exist at the new length. Shortening the project \
          hides the notes past its new end without deleting them, and sets aside an open proposal that reaches past it; \
          lengthening brings them back and adds no clip. The key is a guide (its notes are marked in the editor) and \
@@ -120,8 +119,7 @@ fn set_project_says() -> String {
          the second part of a split one, still starts at the same moment of its audio, so the parts of a split no longer \
          meet exactly (a slower tempo repeats a little audio at the cut, a faster one skips a little); the answer says where \
          each audio clip's audio now runs out or how far it can be lengthened. The master volume turns the whole song down, never one track (that is mix_track's volume). Limits: \
-         1 to {MAX_BARS} bars, {MIN_TEMPO} to {MAX_TEMPO} bpm, 0 to {MASTER_AT_REST} for the master volume and 0 to \
-         {MOST_REVERB} for the reverb's size and mix. {AT_ONCE}"
+         1 to {MAX_BARS} bars, {MIN_TEMPO} to {MAX_TEMPO} bpm, and 0 to {MASTER_AT_REST} for the master volume. {AT_ONCE}"
     )
 }
 
@@ -135,8 +133,7 @@ fn change_track_says() -> String {
          sound; a track with notes cannot change to or from the drum kit. set_glide: how long a track playing one note at a \
          time slides into an overlapping note, amount milliseconds from 0 to {MAX_GLIDE_MS}. set_pan: place track between the \
          left and right speakers, amount from -{HARD_SIDE} (hard left) through 0 (the centre) to {HARD_SIDE} (hard right). \
-         set_send: how much of track goes into the one shared reverb, amount from 0 (none, where every track starts) to \
-         {MOST_SENT}. set_curve: change a track's volume, pan or send, or the master volume, over the song: points at moments \
+         set_curve: change a track's volume or pan, or the master volume, over the song: points at moments \
          (bar.beat.tick, as the overview gives them), joined by ramps (a fade-in over bars 1 to 4 is 0 at 1 and the \
          fader's value at 5), straight unless a point's bend, -100 to 100, bows the ramp leaving it above (up) or below \
          (down) the straight line; two points at one moment are an instant jump; the points replace the curve's from the first moment \
@@ -334,8 +331,6 @@ fn settings_fields() -> Arc<JsonObject> {
             "key_root" => json!({ "type": "string", "enum": roots, "description": "The key's root, with sharps (A# for B flat), with key_scale; or \"none\" alone to take the project out of its key." }),
             "key_scale" => json!({ "type": "string", "enum": scales, "description": "The key's scale, with a key_root note." }),
             "master_volume" => whole_up_to(MASTER_AT_REST, &format!("The master fader, which turns the whole song down: {MASTER_AT_REST} plays as written, 0 is silent. Only when the user asks for the whole song to be quieter, never to fix one track.")),
-            "reverb_size" => whole_up_to(MOST_REVERB, &format!("The shared reverb's size: 0 is a small room, {MOST_REVERB} a large hall. Only when the user asks for a bigger or smaller room.")),
-            "reverb_mix" => whole_up_to(MOST_REVERB, "How loud the shared reverb is heard, over every track sent to it: 0 is none of it. Only when the user asks for more or less reverb overall; more on one track is that track's send, with change_track set_send."),
             _ => return None,
         })
     })
@@ -349,11 +344,11 @@ fn track_fields() -> Arc<JsonObject> {
             "track" => text("The track changed, named as the overview gives it; for rename_bus and delete_bus, the bus. Not for add or add_bus."),
             "name" => text("For rename and rename_bus: the new name. For add, add_bus and duplicate: the new track's or bus's name, or left out for the usual one. For route: the bus, or left out for Master."),
             "sound" => json!({ "type": "string", "enum": sounds, "description": "For add and set_sound: what the track plays." }),
-            "amount" => json!({ "type": "integer", "minimum": -i64::from(HARD_SIDE), "description": format!("For set_glide: the glide time in milliseconds (0 is no slide). For set_pan: -{HARD_SIDE} (hard left) to {HARD_SIDE} (hard right), 0 at the centre. For set_send: how much of the track goes to the shared reverb, 0 (none) to {MOST_SENT}. For move: the track's new place, 1 at the top. For set_plugin_controls: the plugin's place, 0 the track's instrument plugin, n its effect n.") }),
-            "setting" => json!({ "type": "string", "enum": ["volume", "pan", "send", "master_volume"], "description": "For set_curve and change_point: the setting the curve changes over the song; master_volume belongs to no track, so give track as \"\" with it." }),
+            "amount" => json!({ "type": "integer", "minimum": -i64::from(HARD_SIDE), "description": format!("For set_glide: the glide time in milliseconds (0 is no slide). For set_pan: -{HARD_SIDE} (hard left) to {HARD_SIDE} (hard right), 0 at the centre. For move: the track's new place, 1 at the top. For set_plugin_controls: the plugin's place, 0 the track's instrument plugin, n its effect n.") }),
+            "setting" => json!({ "type": "string", "enum": ["volume", "pan", "master_volume"], "description": "For set_curve and change_point: the setting the curve changes over the song; master_volume belongs to no track, so give track as \"\" with it." }),
             "points" => json!({
                 "type": "array",
-                "description": format!("For set_curve: the curve's points, in the order they are heard, joined by ramps; at is a moment, bar.beat.tick such as \"3.2.000\" (\"3.2\" and \"3\" are read too), and two points at one moment are a jump. Values as the setting's own: volume and master_volume 0 to 100, pan -{HARD_SIDE} to {HARD_SIDE}, send 0 to {MOST_SENT}. They replace the curve's points from the first moment given to the last, keeping the rest; an empty list clears the curve. bend, -100 to 100 and 0 or left out for straight, bows the ramp from the point to the next above (up) or below (down) the straight line. For change_point: the point as it is, then what it becomes, its bend included; alone, it is deleted."),
+                "description": format!("For set_curve: the curve's points, in the order they are heard, joined by ramps; at is a moment, bar.beat.tick such as \"3.2.000\" (\"3.2\" and \"3\" are read too), and two points at one moment are a jump. Values as the setting's own: volume and master_volume 0 to 100, pan -{HARD_SIDE} to {HARD_SIDE}. They replace the curve's points from the first moment given to the last, keeping the rest; an empty list clears the curve. bend, -100 to 100 and 0 or left out for straight, bows the ramp from the point to the next above (up) or below (down) the straight line. For change_point: the point as it is, then what it becomes, its bend included; alone, it is deleted."),
                 "items": {
                     "type": "object",
                     "properties": { "at": { "type": "string" }, "value": { "type": "integer" }, "bend": { "type": "integer", "minimum": -100, "maximum": 100 } },
@@ -435,7 +430,6 @@ fn view_fields() -> Arc<JsonObject> {
             "click_pitch" => json!({ "type": "integer", "minimum": CLICK_SEMITONES.start(), "maximum": CLICK_SEMITONES.end(), "description": "How high the metronome's click sounds, in semitones from its own pitch (0), -12 to 12; the accented click stays a fourth above the plain one. Kept for SAW as a whole. Only when the user asks." }),
             "click_length" => json!({ "type": "integer", "minimum": CLICK_LENGTHS_MS.start(), "maximum": CLICK_LENGTHS_MS.end(), "description": "How long the metronome's click rings, in milliseconds, 10 to 100 (30 as built). Kept for SAW as a whole. Only when the user asks." }),
             "pan_knobs" => json!({ "type": "boolean", "description": "true to show a small pan knob in each track head in the track list; false to hide it, leaving the pan as it is. Kept with the project, not an undo step. Only when the user asks." }),
-            "send_knobs" => json!({ "type": "boolean", "description": "true to show a small reverb send knob in each track head; false to hide it, leaving the send as it is. Kept with the project. Only when the user asks." }),
             "notes_behind_switches" => json!({ "type": "boolean", "description": "true to show each track's two notes-behind switches on its head (its notes drawn on other tracks, other tracks' notes drawn here); false to hide them there, leaving them as they are and still in the track's right-click menu. Kept with the project. Only when the user asks." }),
             "theme" => json!({ "type": "string", "enum": ["system", "light", "dark"], "description": "SAW's colours: \"system\" follows macOS's light or dark appearance, \"light\" and \"dark\" hold SAW light or dark whatever macOS does. Kept for SAW as a whole, not the project, and not an undo step. Only when the user asks." }),
             "toolbar_hidden" => json!({ "type": "array", "items": { "type": "string", "enum": ToolbarItem::ALL.map(ToolbarItem::name) }, "description": "Every toolbar control to leave out of the toolbar, the whole list: [] shows them all. Play, Record and the status are always shown. A hidden control's key still works. Kept with the project, not an undo step. Only when the user asks (\"hide the tempo from the toolbar\")." }),

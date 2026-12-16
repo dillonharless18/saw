@@ -57,7 +57,7 @@ export function useTrackMenus({ bridge, whole, shownTrack, selectedTracks, lates
   const trackHeads = whole?.trackHeads ?? TRACK_HEADS_ALL_SHOWN;
   useEffect(() => {
     bridge.tickTrackHeads(trackHeads).catch((why: unknown) => console.error(`View ▸ Track Heads could not be ticked: ${messageOf(why)}`));
-  }, [bridge, trackHeads.pan, trackHeads.send, trackHeads.notesBehind]);
+  }, [bridge, trackHeads.pan, trackHeads.notesBehind]);
   const headsAsked = useRef<TrackHeads | null>(null);
   useEffect(
     () =>

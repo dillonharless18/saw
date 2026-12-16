@@ -8,7 +8,6 @@ export const BUS_NOT_RENAMED = "Could not rename the bus";
 export const BUS_NOT_DELETED = "Could not delete the bus";
 export const TRACK_NOT_ROUTED = "Could not change where the track goes";
 export const BUS_PAN_NOT_CHANGED = "Could not pan the bus";
-export const BUS_SEND_NOT_CHANGED = "Could not change the bus’s reverb send";
 
 export interface BusActions {
   onNew(trackIds: TrackId[]): Promise<boolean>;
@@ -16,7 +15,6 @@ export interface BusActions {
   onDelete(busId: BusId): Promise<boolean>;
   onRoute(trackId: TrackId, busId: BusId | null): Promise<boolean>;
   onPan(busId: BusId, pan: number): Promise<void>;
-  onReverbSend(busId: BusId, send: number): Promise<void>;
   onSetting(busId: BusId, setting: BusSetting): Promise<void>;
   onDragStart(): void;
   onDragEnd(): void;
@@ -35,12 +33,6 @@ export function busActions(slider: LiveSlider, stepOrSay: StepOrSay, onSetting: 
         live: { type: "busPan", busId, pan },
         step: { type: "setBusPan", busId, pan },
         refused: BUS_PAN_NOT_CHANGED,
-      }),
-    onReverbSend: (busId, send) =>
-      slider.move({
-        live: { type: "busSend", busId, send },
-        step: { type: "setBusSend", busId, send },
-        refused: BUS_SEND_NOT_CHANGED,
       }),
     onSetting,
     onDragStart: slider.onDragStart,

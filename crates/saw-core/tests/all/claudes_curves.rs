@@ -76,10 +76,8 @@ fn each_setting_has_its_own_words_on_the_card() {
     let card = |s: &mut Session, track, setting, points: &[PointAsked]| s.change_track(set_curve(track, setting, points)).unwrap().changes;
 
     assert_eq!(card(&mut band.session, "Strings", CurveSetting::Pan, &[at("1", -50), at("9", 50)]), vec!["Pan curve on \"Strings\": L50 at 1.1.000 → R50 at 9.1.000"]);
-    assert_eq!(card(&mut band.session, "Strings", CurveSetting::Send, &[at("3", 40)]), vec!["Reverb send curve on \"Strings\": 40 at 3.1.000"]);
     assert_eq!(card(&mut band.session, "", CurveSetting::MasterVolume, &[at("1", 100), at("9", 0)]), vec!["Master volume curve: 100% at 1.1.000 → 0% at 9.1.000"]);
     assert_eq!(band.points(Automated::Pan(band.strings)), vec![(0, -50.0), (8 * BAR, 50.0)]);
-    assert_eq!(band.points(Automated::ReverbSend(band.strings)), vec![(2 * BAR, 40.0)]);
     assert_eq!(band.points(Automated::MasterVolume), vec![(0, 100.0), (8 * BAR, 0.0)]);
 }
 
@@ -215,10 +213,6 @@ fn a_value_out_of_range_an_unknown_track_a_moment_there_is_not_or_a_third_point_
         "nothing was changed: a pan curve's values are whole numbers from -100 to 100 (got -101 at 1.1.000)"
     );
     assert_eq!(
-        band.refusal(set_curve("Strings", CurveSetting::Send, &[at("1", 101)])),
-        "nothing was changed: a reverb send curve's values are whole numbers from 0 to 100 (got 101 at 1.1.000)"
-    );
-    assert_eq!(
         band.refusal(set_curve("", CurveSetting::MasterVolume, &[at("1", 101)])),
         "nothing was changed: a master volume curve's values are whole numbers from 0 to 100 (got 101 at 1.1.000)"
     );
@@ -272,12 +266,12 @@ fn claude_is_told_each_curve_a_track_or_the_master_has_and_only_a_curves_ends_wh
     band.session.change_track(set_curve("Strings", CurveSetting::Pan, &[at("1", -50)])).unwrap();
     band.session.change_track(set_curve("", CurveSetting::MasterVolume, &[at("9", 100), at("10", 0)])).unwrap();
     let many: Vec<PointAsked> = (1..=9).map(|bar| at(&bar.to_string(), 10 * i64::from(bar))).collect();
-    band.session.change_track(set_curve("Synth", CurveSetting::Send, &many)).unwrap();
+    band.session.change_track(set_curve("Synth", CurveSetting::Volume, &many)).unwrap();
 
     let overview = band.session.project().overview();
 
     assert!(overview.contains("volume 80%, volume curve 0% at 1.1.000 → 80% at 5.1.000, pan curve L50 at 1.1.000)"), "{overview}");
-    assert!(overview.contains("reverb send curve of 9 points, 10 at 1.1.000 to 90 at 9.1.000"), "{overview}");
+    assert!(overview.contains("volume curve of 9 points, 10% at 1.1.000 to 90% at 9.1.000"), "{overview}");
     assert!(overview.contains(" Master volume curve 100% at 9.1.000 → 0% at 10.1.000."), "{overview}");
 }
 

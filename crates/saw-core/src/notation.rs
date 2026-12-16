@@ -7,7 +7,7 @@ use crate::claudes_curves::curve_in_words;
 use crate::commands::span_words;
 use crate::repeats::reaches_into;
 
-use crate::{Bus, Clip, ClipId, Curve, CurveSetting, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PaneWidths, PluginRef, Position, SONG_MAP_HEIGHT_AS_BUILT, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, Strip, TimeSignature, TimelineNote, ToolbarItem, Track, TrackId, TrackKind, sound_settings_differing};
+use crate::{Bus, Clip, ClipId, Curve, CurveSetting, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PaneWidths, PluginRef, Position, SONG_MAP_HEIGHT_AS_BUILT, Project, RepeatsHeard, Sound, Strip, TimeSignature, TimelineNote, ToolbarItem, Track, TrackId, TrackKind, sound_settings_differing};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -277,26 +277,25 @@ fn muted_or_soloed(strip: &Strip) -> [Option<String>; 2] {
     ]
 }
 
-fn levels_said(strip: &Strip) -> [Option<String>; 3] {
+fn levels_said(strip: &Strip) -> [Option<String>; 2] {
     let percent = strip.volume_percent();
     [
         (percent != VOLUME_AT_REST_PERCENT).then(|| format!("volume {percent}%")),
         (strip.pan != Pan::CENTRE).then(|| format!("pan {}", strip.pan.in_words())),
-        (strip.reverb_send != ReverbSend::NONE).then(|| format!("reverb send {}", strip.reverb_send.percent())),
     ]
 }
 
-fn how_it_is_heard(track: &Track, solos: Solos) -> [Option<String>; 6] {
+fn how_it_is_heard(track: &Track, solos: Solos) -> [Option<String>; 5] {
     let silenced_by_a_solo = solos.any && !track.strip.soloed && !solos.its_bus && !track.strip.muted;
     let [muted, soloed] = muted_or_soloed(&track.strip);
-    let [volume, pan, send] = levels_said(&track.strip);
-    [muted, soloed, silenced_by_a_solo.then(|| "silent while another track is soloed".to_string()), volume, pan, send]
+    let [volume, pan] = levels_said(&track.strip);
+    [muted, soloed, silenced_by_a_solo.then(|| "silent while another track is soloed".to_string()), volume, pan]
 }
 
 fn bus_said(bus: &Bus, kept_heard: bool) -> String {
     let [muted, soloed] = muted_or_soloed(&bus.strip);
     let kept = kept_heard.then(|| "kept heard by a soloed track".to_string());
-    let [volume, pan, _reverb_send_goes_with_mixer_30] = levels_said(&bus.strip);
+    let [volume, pan] = levels_said(&bus.strip);
     let said: Vec<String> = [muted, soloed, kept, volume, pan, heard_through(&bus.strip)].into_iter().flatten().collect();
     if said.is_empty() { String::new() } else { format!(" ({})", said.join(", ")) }
 }
@@ -515,7 +514,7 @@ impl Key {
     }
 }
 
-pub(crate) type SettingsInWords = [SettingInWords; 8];
+pub(crate) type SettingsInWords = [SettingInWords; 6];
 
 impl SettingInWords {
     pub(crate) fn changed_to(&self, after: &SettingInWords) -> String {
@@ -559,16 +558,6 @@ impl Project {
             SettingInWords {
                 name: "Master volume",
                 value: format!("{}%", self.master_volume()),
-                unit: "",
-            },
-            SettingInWords {
-                name: "Reverb size",
-                value: self.reverb(ReverbPart::Size).to_string(),
-                unit: "",
-            },
-            SettingInWords {
-                name: "Reverb mix",
-                value: self.reverb(ReverbPart::Mix).to_string(),
                 unit: "",
             },
         ]
@@ -720,14 +709,7 @@ impl Project {
     }
 
     fn the_mix_unless_at_rest(&self) -> String {
-        self.master_volume_unless_at_rest() + &self.master_effects_unless_none() + &self.reverb_unless_at_rest(ReverbPart::Size) + &self.reverb_unless_at_rest(ReverbPart::Mix)
-    }
-
-    fn reverb_unless_at_rest(&self, part: ReverbPart) -> String {
-        match self.reverb(part) {
-            REVERB_AT_REST => String::new(),
-            moved => format!(" Reverb {} {moved}.", part.in_words()),
-        }
+        self.master_volume_unless_at_rest() + &self.master_effects_unless_none()
     }
 
     fn master_volume_unless_at_rest(&self) -> String {
@@ -800,7 +782,7 @@ impl Project {
     }
 
     fn curves_said(&self, track: &Track) -> Vec<String> {
-        [(CurveSetting::Volume, &track.automation.volume), (CurveSetting::Pan, &track.automation.pan), (CurveSetting::Send, &track.automation.reverb_send)]
+        [(CurveSetting::Volume, &track.automation.volume), (CurveSetting::Pan, &track.automation.pan)]
             .into_iter()
             .filter_map(|(setting, curve)| self.curve_said(setting, curve))
             .collect()

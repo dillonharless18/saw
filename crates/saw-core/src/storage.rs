@@ -19,18 +19,17 @@ use crate::commands::{clip_lengths, looped_clip_shorter_than_a_beat};
 use crate::sound_settings::tweak_kept;
 use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
-use crate::reverb_settings::ReverbSettings;
 use crate::{
-    Automated, AutomationPoint, Curve, CurveRefusal, Lyric, TrackAutomation, is_straight,
+    Automated, AutomationPoint, Curve, CurveRefusal, Lyric, ReverbLeftBehind, TrackAutomation, is_straight,
     AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
-    HARD_SIDE, LOUDEST_SEND, Send, SendAmount, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, Strip, StripKey, Bus, BusId, MAX_BUSES, Output, REVERB_AT_REST, RecordInput, Grid, ToolbarItem, TrackHeads, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, ReverbPart, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackColour, TrackId, TrackKind, Wave,
+    HARD_SIDE, LOUDEST_SEND, Send, SendAmount, MASTER_AT_REST, MASTER_RANGE, PADS, Pad, Pan, PluginRef, Project, REST_VOLUME, Strip, StripKey, Bus, BusId, MAX_BUSES, Output, RecordInput, Grid, ToolbarItem, TrackHeads, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackColour, TrackId, TrackKind, Wave,
 };
 
 pub const PROJECT_FILE: &str = "project.json";
 pub const FOLDER_EXTENSION: &str = "saw";
 
 const PROJECT_FORMAT: &str = "saw-project";
-const PROJECT_VERSION: u64 = 15;
+const PROJECT_VERSION: u64 = 16;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StorageError {
@@ -108,10 +107,6 @@ struct ProjectFile {
     record_snap: bool,
     #[serde(default = "master_at_rest", skip_serializing_if = "master_is_at_rest")]
     master_volume: u8,
-    #[serde(default = "reverb_at_rest", skip_serializing_if = "reverb_is_at_rest")]
-    reverb_size: u8,
-    #[serde(default = "reverb_at_rest", skip_serializing_if = "reverb_is_at_rest")]
-    reverb_mix: u8,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     master_volume_curve: Vec<PointFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -168,8 +163,6 @@ struct TrackFile {
     glide_ms: u64,
     #[serde(default, skip_serializing_if = "is_centred")]
     pan: i8,
-    #[serde(default, skip_serializing_if = "sends_nothing")]
-    reverb_send: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     instrument: Option<PluginFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -182,8 +175,6 @@ struct TrackFile {
     volume_curve: Vec<PointFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pan_curve: Vec<PointFile>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    reverb_send_curve: Vec<PointFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sound_settings: Option<SoundSettingsFile>,
     placements: Vec<PlacementFile>,
@@ -201,8 +192,6 @@ struct BusFile {
     volume: f32,
     #[serde(default, skip_serializing_if = "is_centred")]
     pan: i8,
-    #[serde(default, skip_serializing_if = "sends_nothing")]
-    reverb_send: u8,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     effects: Vec<EffectFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -340,20 +329,18 @@ struct TrackHeadsFile {
     #[serde(default = "on_unless_turned_off")]
     pan: bool,
     #[serde(default = "on_unless_turned_off")]
-    send: bool,
-    #[serde(default = "on_unless_turned_off")]
     notes_behind: bool,
 }
 
 impl From<TrackHeads> for TrackHeadsFile {
-    fn from(TrackHeads { pan, send, notes_behind }: TrackHeads) -> Self {
-        TrackHeadsFile { pan, send, notes_behind }
+    fn from(TrackHeads { pan, notes_behind }: TrackHeads) -> Self {
+        TrackHeadsFile { pan, notes_behind }
     }
 }
 
 impl From<TrackHeadsFile> for TrackHeads {
-    fn from(TrackHeadsFile { pan, send, notes_behind }: TrackHeadsFile) -> Self {
-        TrackHeads { pan, send, notes_behind }
+    fn from(TrackHeadsFile { pan, notes_behind }: TrackHeadsFile) -> Self {
+        TrackHeads { pan, notes_behind }
     }
 }
 
@@ -438,14 +425,6 @@ fn master_is_at_rest(percent: &u8) -> bool {
     *percent == MASTER_AT_REST
 }
 
-fn reverb_at_rest() -> u8 {
-    REVERB_AT_REST
-}
-
-fn reverb_is_at_rest(percent: &u8) -> bool {
-    *percent == REVERB_AT_REST
-}
-
 fn on_unless_turned_off() -> bool {
     true
 }
@@ -479,10 +458,6 @@ fn rest_volume() -> f32 {
 
 fn is_centred(pan: &i8) -> bool {
     *pan == Pan::CENTRE.towards_the_right()
-}
-
-fn sends_nothing(send: &u8) -> bool {
-    *send == ReverbSend::NONE.percent()
 }
 
 fn glide_ms_at_rest() -> u64 {
@@ -589,8 +564,6 @@ impl Project {
             count_in_off: !self.count_in.is_on(),
             record_snap: self.record_snap,
             master_volume: self.master_volume,
-            reverb_size: self.reverb(ReverbPart::Size),
-            reverb_mix: self.reverb(ReverbPart::Mix),
             master_volume_curve: points_file(&self.master_volume_curve),
             master_effects: effect_files(&self.master),
             buses: self.buses.iter().map(BusFile::from).collect(),
@@ -647,14 +620,12 @@ impl From<&Track> for TrackFile {
             colour: Some(track.colour),
             glide_ms: track.glide_time.ms().into(),
             pan: track.strip.pan.towards_the_right(),
-            reverb_send: track.strip.reverb_send.percent(),
             instrument: track.instrument.as_ref().map(PluginFile::from),
             effects: effect_files(&track.strip),
             output_bus: track.output.bus().map(|bus| bus.0),
             sends: send_files(&track.strip),
             volume_curve: points_file(&track.automation.volume),
             pan_curve: points_file(&track.automation.pan),
-            reverb_send_curve: points_file(&track.automation.reverb_send),
             sound_settings: track.settings_tweaked.map(SoundSettingsFile::from),
             placements: track.placements.iter().map(PlacementFile::from).collect(),
         }
@@ -695,7 +666,6 @@ impl From<&Bus> for BusFile {
             soloed: bus.strip.soloed,
             volume: bus.strip.volume,
             pan: bus.strip.pan.towards_the_right(),
-            reverb_send: bus.strip.reverb_send.percent(),
             effects: effect_files(&bus.strip),
             sends: send_files(&bus.strip),
         }
@@ -717,7 +687,6 @@ impl BusFile {
             soloed: self.soloed,
             volume: strip_volume(&what, self.volume)?,
             pan: strip_pan(&what, self.pan)?,
-            reverb_send: strip_send(&what, self.reverb_send)?,
             effects: strip_effects(&what, &self.effects)?,
             effects_on: self.effects.iter().map(|effect| effect.on).collect(),
             sends: strip_sends(&what, StripKey::Bus(BusId(self.id)), &self.sends, bus_ids)?,
@@ -752,10 +721,6 @@ fn strip_volume(what: &str, volume: f32) -> Result<f32, StorageError> {
 
 fn strip_pan(what: &str, pan: i8) -> Result<Pan, StorageError> {
     Pan::of(pan).ok_or_else(|| damaged(format!("{what} has a pan of {pan}, which is not from -{HARD_SIDE} to {HARD_SIDE}")))
-}
-
-fn strip_send(what: &str, send: u8) -> Result<ReverbSend, StorageError> {
-    ReverbSend::of(send).ok_or_else(|| damaged(format!("{what} has a reverb send of {send}, which is not from 0 to {MOST_SENT}")))
 }
 
 fn master_strip(effects: &[EffectFile]) -> Result<Strip, StorageError> {
@@ -1187,7 +1152,6 @@ impl ProjectFile {
         let time_signature = self.time_signature.into_time_signature()?;
         check_tempo(self.tempo_bpm)?;
         check_master_volume(self.master_volume)?;
-        let reverb_settings = reverb_settings_of(self.reverb_size, self.reverb_mix)?;
         check_length(self.length_bars)?;
         let loop_range = self.loop_range.inside(project_length_ticks(self.length_bars, time_signature))?;
         check_cycle_length(loop_range, time_signature)?;
@@ -1235,7 +1199,6 @@ impl ProjectFile {
             master_volume: self.master_volume,
             master_volume_curve,
             master,
-            reverb_settings,
             next_id: self.next_id,
         };
         check_times_heard(&project)?;
@@ -1284,14 +1247,6 @@ fn check_master_volume(percent: u8) -> Result<(), StorageError> {
         return Err(damaged(format!("the master volume is {percent}; it must be 0 to {MASTER_AT_REST}")));
     }
     Ok(())
-}
-
-fn reverb_settings_of(size: u8, mix: u8) -> Result<ReverbSettings, StorageError> {
-    let read = |settings: ReverbSettings, part: ReverbPart, percent: u8| {
-        settings.with(part, percent)
-            .ok_or_else(|| damaged(format!("the reverb's {} is {percent}; it must be 0 to {MOST_REVERB}", part.in_words())))
-    };
-    read(read(ReverbSettings::AT_REST, ReverbPart::Size, size)?, ReverbPart::Mix, mix)
 }
 
 fn check_length(length_bars: u32) -> Result<(), StorageError> {
@@ -1474,7 +1429,6 @@ impl TrackFile {
         self.check_volume()?;
         let glide_time = self.glide_time()?;
         let pan = self.pan()?;
-        let reverb_send = self.reverb_send()?;
         let kind = self.kind()?;
         self.check_kind_holds_its_clips(kind, &placed)?;
         let instrument = self.instrument(kind)?;
@@ -1487,7 +1441,7 @@ impl TrackFile {
             id: TrackId(self.id),
             name: self.name,
             kind,
-            strip: Strip { muted: self.muted, soloed: self.soloed, volume: self.volume, pan, reverb_send, effects, effects_on, sends },
+            strip: Strip { muted: self.muted, soloed: self.soloed, volume: self.volume, pan, effects, effects_on, sends },
             output: Output::Master,
             shown_on_others: self.shown_on_others,
             shows_others: self.shows_others,
@@ -1512,7 +1466,6 @@ impl TrackFile {
         Ok(TrackAutomation {
             volume: self.curve(&self.volume_curve, Automated::Volume(id), "volume")?,
             pan: self.curve(&self.pan_curve, Automated::Pan(id), "pan")?,
-            reverb_send: self.curve(&self.reverb_send_curve, Automated::ReverbSend(id), "reverb send")?,
         })
     }
 
@@ -1578,10 +1531,6 @@ impl TrackFile {
 
     fn what(&self) -> String {
         format!("track \"{}\"", self.name)
-    }
-
-    fn reverb_send(&self) -> Result<ReverbSend, StorageError> {
-        strip_send(&self.what(), self.reverb_send)
     }
 
     fn pan(&self) -> Result<Pan, StorageError> {
@@ -1886,10 +1835,25 @@ fn check_opens_again(text: &str) -> Result<(), StorageError> {
 
 pub const UNTITLED: &str = "Untitled";
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct OpenedFile {
+    pub project: Project,
+    pub reverb_left_behind: ReverbLeftBehind,
+}
+
+pub fn opened_from_file_text(text: &str) -> Result<OpenedFile, StorageError> {
+    let project = Project::from_file_text(text)?;
+    Ok(OpenedFile { project, reverb_left_behind: ReverbLeftBehind::in_file_text(text) })
+}
+
+pub fn opened_from_saved_bytes(bytes: Vec<u8>) -> Result<OpenedFile, StorageError> {
+    let opened = opened_from_file_text(&as_text(bytes, &PROJECT_KIND)?)?;
+    PROJECT_KIND.check_saves_again(&opened.project.to_file_text())?;
+    Ok(opened)
+}
+
 pub fn project_from_saved_bytes(bytes: Vec<u8>) -> Result<Project, StorageError> {
-    let project = Project::from_file_text(&as_text(bytes, &PROJECT_KIND)?)?;
-    PROJECT_KIND.check_saves_again(&project.to_file_text())?;
-    Ok(project)
+    opened_from_saved_bytes(bytes).map(|opened| opened.project)
 }
 
 fn as_text(bytes: Vec<u8>, kind: &FileKind) -> Result<String, StorageError> {

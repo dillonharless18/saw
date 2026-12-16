@@ -23,8 +23,6 @@ impl SettingsAsked {
             key,
             clear_key,
             master_volume: _,
-            reverb_size: _,
-            reverb_mix: _,
         } = self;
         length_bars.is_none()
             && cycle_start_bar.is_none()
@@ -43,7 +41,6 @@ impl TrackChangeAsked {
         matches!(
             self,
             TrackChangeAsked::SetPan { .. }
-                | TrackChangeAsked::SetSend { .. }
                 | TrackChangeAsked::SetGlide { .. }
                 | TrackChangeAsked::SetCurve { .. }
                 | TrackChangeAsked::ChangePoint { .. }
@@ -62,7 +59,7 @@ mod tests {
     fn settings(changed: serde_json::Value) -> SettingsAsked {
         let mut asked = serde_json::json!({
             "lengthBars": null, "cycleStartBar": null, "cycleEndBar": null, "cycleStartBeat": null, "cycleEndBeat": null,
-            "cycleOn": null, "tempoBpm": null, "key": null, "clearKey": false, "masterVolume": null, "reverbSize": null, "reverbMix": null
+            "cycleOn": null, "tempoBpm": null, "key": null, "clearKey": false, "masterVolume": null
         });
         asked.as_object_mut().expect("an object").extend(changed.as_object().expect("an object").clone());
         serde_json::from_value(asked).expect("the page's words for set_project")
@@ -86,8 +83,8 @@ mod tests {
     }
 
     #[test]
-    fn set_project_is_only_mix_when_it_changes_nothing_but_the_master_volume_and_the_reverb() {
-        assert!(settings(serde_json::json!({ "masterVolume": 80, "reverbSize": 30, "reverbMix": 20 })).is_only_mix());
+    fn set_project_is_only_mix_when_it_changes_nothing_but_the_master_volume() {
+        assert!(settings(serde_json::json!({ "masterVolume": 80 })).is_only_mix());
         assert!(settings(serde_json::json!({})).is_only_mix());
 
         for moves_the_music in [
@@ -103,10 +100,9 @@ mod tests {
     }
 
     #[test]
-    fn change_track_is_only_mix_for_pan_send_glide_curves_and_buses() {
+    fn change_track_is_only_mix_for_pan_glide_curves_and_buses() {
         for mix in [
             serde_json::json!({ "type": "setPan", "track": "Synth", "pan": -20 }),
-            serde_json::json!({ "type": "setSend", "track": "Synth", "send": 40 }),
             serde_json::json!({ "type": "setGlide", "track": "Synth", "ms": 50 }),
             serde_json::json!({ "type": "setCurve", "track": "Synth", "setting": "volume", "points": [{ "at": "1", "value": 0, "bend": 0 }] }),
             serde_json::json!({ "type": "changePoint", "track": "Synth", "setting": "volume", "points": [{ "at": "1", "value": 0, "bend": 0 }] }),

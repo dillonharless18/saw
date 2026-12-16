@@ -1,5 +1,5 @@
-use saw_core::{AudioSource, HARD_SIDE, MASTER_AT_REST, MOST_SENT, Automated, Clip, Command, CurveEdit, Note, Pad, Project, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, Which, level_of_the_fader, level_of_the_master};
-use saw_engine::{AudioRegion, Cycling, RENDER_SAMPLE_RATE, SampleBuffer, Sequence, Stereo, audio_regions, create_engine, render_offline, render_reverb_stem, render_stem, render_to_the_end};
+use saw_core::{AudioSource, HARD_SIDE, MASTER_AT_REST, Automated, Clip, Command, CurveEdit, Note, Pad, Project, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, Which, level_of_the_fader, level_of_the_master};
+use saw_engine::{AudioRegion, Cycling, RENDER_SAMPLE_RATE, SampleBuffer, Sequence, Stereo, audio_regions, create_engine, render_offline, render_stem, render_to_the_end};
 
 const RATE: u32 = RENDER_SAMPLE_RATE;
 const BAR: u64 = 3_840;
@@ -57,11 +57,6 @@ impl Song {
         self
     }
 
-    fn sending(mut self, send: u8) -> Song {
-        self.project.apply(Command::SetTrackSend { track: self.track, send }).unwrap();
-        self
-    }
-
     fn exported(&self) -> Vec<f32> {
         lefts(&self.exported_in_stereo())
     }
@@ -72,10 +67,6 @@ impl Song {
 
     fn stem(&self) -> Vec<f32> {
         lefts(&render_stem(&self.project, self.track, &self.regions()).frames)
-    }
-
-    fn reverb_stem(&self) -> Vec<f32> {
-        lefts(&render_reverb_stem(&self.project, &[self.track], &self.regions()).frames)
     }
 
     fn cycled(&self, frames: usize) -> Vec<f32> {
@@ -312,34 +303,6 @@ fn a_pan_curve_from_hard_left_to_hard_right_moves_the_sound_across_the_bar() {
     assert!((lefts_along[4] - 1.0).abs() < NEAR_ENOUGH && (rights_along[4] - 1.0).abs() < NEAR_ENOUGH, "centred half way: {} and {}", lefts_along[4], rights_along[4]);
 }
 
-fn a_send_turned_up_over_bar_2() -> Song {
-    let song = a_tone_for_four_bars();
-    let track = song.track;
-    song.with_curve(Automated::ReverbSend(track), &[(BAR, 0.0), (2 * BAR, f32::from(MOST_SENT))])
-}
-
-#[test]
-fn a_send_curve_turned_up_over_a_bar_sends_nothing_before_it_and_more_and_more_into_the_reverb_stem_across_it() {
-    let reverb = a_send_turned_up_over_bar_2().reverb_stem();
-
-    assert!(loudness(in_bar(&reverb, 1)) < QUIET, "nothing sent before the first point");
-    let quarters: Vec<f32> = (0..4).map(|quarter| loudness(&reverb[BAR_FRAMES + quarter * BAR_FRAMES / 4..BAR_FRAMES + (quarter + 1) * BAR_FRAMES / 4])).collect();
-    assert!(quarters.windows(2).all(|pair| pair[0] < pair[1]), "rises across the bar: {quarters:?}");
-    let all_along = a_tone_for_four_bars().sending(MOST_SENT).reverb_stem();
-    let in_bar_4 = loudness(in_bar(&reverb, 4)) / loudness(in_bar(&all_along, 4));
-    assert!((in_bar_4 - 1.0).abs() < 0.1, "all sent after the last point, heard at {in_bar_4} of a send held up throughout");
-}
-
-#[test]
-fn a_send_curve_changes_how_much_reverb_the_mix_carries() {
-    let dry = a_tone_for_four_bars().exported();
-    let sending = a_send_turned_up_over_bar_2().exported();
-
-    let reverb_heard = |bar| loudness(&in_bar(&sending, bar).iter().zip(in_bar(&dry, bar)).map(|(with, without)| with - without).collect::<Vec<f32>>());
-    assert!(reverb_heard(1) < QUIET, "no reverb before the first point, heard at {}", reverb_heard(1));
-    assert!(reverb_heard(3) > 10.0 * QUIET, "reverb after the last, heard at {}", reverb_heard(3));
-}
-
 fn a_master_fade_over_bar_2() -> Song {
     a_tone_for_four_bars().with_curve(Automated::MasterVolume, &[(BAR, f32::from(MASTER_AT_REST)), (2 * BAR, 0.0)])
 }
@@ -361,20 +324,6 @@ fn a_master_curve_fades_the_whole_mix_out() {
 #[test]
 fn a_master_curve_leaves_the_stems_as_they_are() {
     assert_eq!(a_master_fade_over_bar_2().stem(), a_tone_for_four_bars().stem());
-}
-
-#[test]
-fn a_tracks_stem_stays_dry_whatever_its_send_curve() {
-    assert_eq!(a_send_turned_up_over_bar_2().stem(), a_tone_for_four_bars().stem());
-}
-
-#[test]
-fn the_reverb_stem_carries_no_dry_sound_whatever_a_pan_curve() {
-    let sending = a_tone_for_four_bars().sending(MOST_SENT);
-    let track = sending.track;
-    let panned = a_tone_for_four_bars().sending(MOST_SENT).with_curve(Automated::Pan(track), &[(0, -f32::from(HARD_SIDE))]);
-
-    assert_eq!(panned.reverb_stem(), sending.reverb_stem());
 }
 
 fn jumps_from_silent_to_full_at_bar_2_without_a_click(curved: &[f32], as_set: &[f32]) {

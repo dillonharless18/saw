@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use saw_core::tool_input::{Fields, ViewChangeAsked, set_notes_behind, set_view};
-use saw_core::{Clip, ControlsChanged, ControlsToSet, Note, NoteRef, NotesWrite, Output, OutsideWork, PPQ, Pan, Project, Proposer, ReverbPart, ReverbSend, Session, SteppedChange, TimeSignature, ToolbarItem};
+use saw_core::{Clip, ControlsChanged, ControlsToSet, Note, NoteRef, NotesWrite, Output, OutsideWork, PPQ, Pan, Project, Proposer, Session, SteppedChange, TimeSignature, ToolbarItem};
 use saw_mcp::{
     Answer, CHANGE_HELD, Doorkeeper, Editor, Gate, INSTRUCTIONS, LinesDone, Listed, User, asking_in_words, not_let_in_words, NOTHING_SELECTED, NO_NOTES_SELECTED, OpenSession, Opened, SawMcp, Seen, Selected, another_project_opened, bars,
     overview, proposals, serve,
@@ -964,7 +964,7 @@ async fn an_app_hides_and_shows_the_parts_of_the_track_heads_through_the_editor(
     let editor = FakeEditor::seeing(Selected::Notes(vec![]));
     let mut cursor = cursor_seeing(Version::Stateless, &session, &editor).await;
 
-    let (told, refused) = cursor.call("set_view", json!({ "pan_knobs": false, "send_knobs": true, "notes_behind_switches": false })).await;
+    let (told, refused) = cursor.call("set_view", json!({ "pan_knobs": false, "notes_behind_switches": false })).await;
 
     assert!(!refused, "{told}");
     assert_eq!(editor
@@ -973,11 +973,11 @@ async fn an_app_hides_and_shows_the_parts_of_the_track_heads_through_the_editor(
             .unwrap()
             .iter()
             .map(|asked| match asked {
-                ViewChangeAsked::View(view) => (view.pan_knobs, view.send_knobs, view.behind_switches),
-                ViewChangeAsked::NotesBehind(_) => (None, None, None),
+                ViewChangeAsked::View(view) => (view.pan_knobs, view.behind_switches),
+                ViewChangeAsked::NotesBehind(_) => (None, None),
             })
             .collect::<Vec<_>>(),
-        [(Some(false), Some(true), Some(false))]);
+        [(Some(false), Some(false))]);
 }
 
 #[tokio::test]
@@ -1581,20 +1581,21 @@ async fn an_app_makes_a_bus_routes_a_track_to_it_and_deletes_it_and_the_track_go
 }
 
 #[tokio::test]
-async fn an_app_pans_a_track_sends_it_to_the_reverb_and_sets_the_master_volume_and_the_reverb() {
+async fn an_app_pans_a_track_and_sets_the_master_volume_and_is_refused_the_old_reverb_with_a_pointer_to_sends() {
     let session = shared();
     let mut cursor = cursor_on(Version::Stateless, &session).await;
 
     let (panned, pan_refused) = cursor.call("change_track", json!({ "operation": "set_pan", "track": "Synth", "amount": -50 })).await;
+    let (mixed, mix_refused) = cursor.call("set_project", json!({ "master_volume": 80 })).await;
     let (sent, send_refused) = cursor.call("change_track", json!({ "operation": "set_send", "track": "Synth", "amount": 30 })).await;
-    let (mixed, mix_refused) = cursor.call("set_project", json!({ "master_volume": 80, "reverb_size": 70, "reverb_mix": 40 })).await;
+    let (sized, size_refused) = cursor.call("set_project", json!({ "master_volume": 70, "reverb_size": 70 })).await;
 
     assert!(!pan_refused && panned.starts_with("Done: Panned \"Synth\""), "{panned}");
-    assert!(!send_refused && sent.starts_with("Done: Reverb send on \"Synth\""), "{sent}");
     assert!(!mix_refused && mixed.starts_with("Done: "), "{mixed}");
+    for (refused, told) in [(send_refused, &sent), (size_refused, &sized)] {
+        assert!(refused && told.contains("SAW no longer has a reverb of its own") && told.contains("send tracks to that bus with sends"), "{told}");
+    }
     let s = session.lock().unwrap();
-    let synth = &s.project().tracks()[0];
-    assert_eq!((synth.strip.pan, synth.strip.reverb_send), (Pan::of(-50).unwrap(), ReverbSend::of(30).unwrap()));
+    assert_eq!(s.project().tracks()[0].strip.pan, Pan::of(-50).unwrap());
     assert_eq!(s.project().master_volume(), 80);
-    assert_eq!((s.project().reverb(ReverbPart::Size), s.project().reverb(ReverbPart::Mix)), (70, 40));
 }

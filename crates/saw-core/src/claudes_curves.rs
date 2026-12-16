@@ -4,7 +4,7 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::notation::{capitalised, join_with_and, quoted_name};
-use crate::{Automated, AutomationPoint, BEND_RANGE, Curve, CurveEdit, MASTER_RANGE, MAX_BARS, Pan, Position, Project, REST_VOLUME, ReverbSend, STRAIGHT, TrackId, Which};
+use crate::{Automated, AutomationPoint, BEND_RANGE, Curve, CurveEdit, MASTER_RANGE, MAX_BARS, Pan, Position, Project, REST_VOLUME, STRAIGHT, TrackId, Which};
 
 const PERCENT: RangeInclusive<i64> = 0..=100;
 const BEND_PERCENT: RangeInclusive<i64> = -100..=100;
@@ -15,7 +15,6 @@ pub const LAST_BAR_OF_A_CURVE: u32 = MAX_BARS + 1;
 pub enum CurveSetting {
     Volume,
     Pan,
-    Send,
     MasterVolume,
 }
 
@@ -86,7 +85,6 @@ impl CurveSetting {
         match self {
             CurveSetting::Volume => PERCENT,
             CurveSetting::Pan => i64::from(*Pan::RANGE.start())..=i64::from(*Pan::RANGE.end()),
-            CurveSetting::Send => i64::from(*ReverbSend::RANGE.start())..=i64::from(*ReverbSend::RANGE.end()),
             CurveSetting::MasterVolume => i64::from(*MASTER_RANGE.start())..=i64::from(*MASTER_RANGE.end()),
         }
     }
@@ -95,7 +93,6 @@ impl CurveSetting {
         match self {
             CurveSetting::Volume => "volume",
             CurveSetting::Pan => "pan",
-            CurveSetting::Send => "reverb send",
             CurveSetting::MasterVolume => "master volume",
         }
     }
@@ -108,7 +105,6 @@ impl CurveSetting {
         match self {
             CurveSetting::Volume => Automated::Volume(track),
             CurveSetting::Pan => Automated::Pan(track),
-            CurveSetting::Send => Automated::ReverbSend(track),
             CurveSetting::MasterVolume => Automated::MasterVolume,
         }
     }
@@ -131,7 +127,6 @@ impl CurveSetting {
         match self {
             CurveSetting::Volume | CurveSetting::MasterVolume => format!("{whole}%"),
             CurveSetting::Pan => i8::try_from(whole).ok().and_then(Pan::of).map_or_else(|| whole.to_string(), Pan::in_words),
-            CurveSetting::Send => whole.to_string(),
         }
     }
 

@@ -67,13 +67,13 @@ async function dragThePanThrough(...pans: number[]) {
 }
 
 describe("a track row's pan slider", () => {
-  it("runs from L100 to R100, resting at the centre, as a knob on the line under the row's fader, before the send", async () => {
+  it("runs from L100 to R100, resting at the centre, as a knob on the line under the row's fader", async () => {
     await renderApp();
 
     const mix = within(trackList()).getByRole("group", { name: "Hats: mix" });
     const names = (line: HTMLElement) => within(line).getAllByRole("slider").map((slider) => slider.getAttribute("aria-label"));
     expect(names(mix)).toEqual(["Hats: volume"]);
-    expect(names(mix.nextElementSibling as HTMLElement)).toEqual(["Hats: pan", "Hats: reverb send"]);
+    expect(names(mix.nextElementSibling as HTMLElement)).toEqual(["Hats: pan"]);
     expect(hatsPan().getAttribute("aria-valuemin")).toBe("-100");
     expect(hatsPan().getAttribute("aria-valuemax")).toBe("100");
     expect(position()).toBe(0);

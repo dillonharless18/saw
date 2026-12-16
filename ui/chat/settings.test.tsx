@@ -416,7 +416,7 @@ describe("what Claude can do to the project", () => {
     };
     expect(provider.requests[0].tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
     expect(properties.operation.enum).toContain("set_curve");
-    expect(properties.setting).toMatchObject({ type: "string", enum: ["volume", "pan", "send", "master_volume", "none"] });
+    expect(properties.setting).toMatchObject({ type: "string", enum: ["volume", "pan", "master_volume", "none"] });
     expect(properties.points).toMatchObject({ type: "array", items: { required: ["at", "value", "bend"] } });
     expect(required).toEqual(Object.keys(properties));
   });
@@ -433,17 +433,16 @@ describe("what Claude can do to the project", () => {
     expect(provider.requests[0].tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
   });
 
-  it("is offered set_project with two more fields for the reverb's size and mix, both integers and required, and no new tool", async () => {
+  it("is offered set_project with no field for the reverb, every field required, and no new tool", async () => {
     const { provider, user } = await renderApp();
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
 
     const tools = provider.requests[0].tools;
     const setProject = tools.find((tool) => tool.name === "set_project");
     const { properties, required } = setProject?.inputSchema as { properties: Record<string, { type: unknown }>; required: string[] };
-    expect(Object.keys(properties).slice(-3)).toEqual(["master_volume", "reverb_size", "reverb_mix"]);
-    expect(properties.reverb_size.type).toBe("integer");
-    expect(properties.reverb_mix.type).toBe("integer");
-    expect(Object.keys(properties)).toHaveLength(12);
+    expect(Object.keys(properties).at(-1)).toBe("master_volume");
+    expect(Object.keys(properties).filter((field) => field.startsWith("reverb"))).toEqual([]);
+    expect(Object.keys(properties)).toHaveLength(10);
     expect(required).toEqual(Object.keys(properties));
     expect(tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
     const offered = whatTheApiCounts(tools);
@@ -451,11 +450,8 @@ describe("what Claude can do to the project", () => {
     expect(offered.ofMoreThanOneType).toBe(0);
   });
 
-  it("is told a bigger room is the size, less reverb overall the mix, and more on one track that track's send", () => {
-    expect(SYSTEM_PROMPT).toContain('"a bigger room" or "more of a hall" is a larger size');
-    expect(SYSTEM_PROMPT).toContain('"less reverb overall" or "the whole thing is too wet" is a lower mix');
-    expect(SYSTEM_PROMPT).toContain("\"more reverb on the vocal\" is that track's send, change_track's set_send");
-    expect(SYSTEM_PROMPT).toContain("<project_context> gives the size and the mix when they are not 50");
+  it("is not told of a reverb of SAW's own, its size, its mix or a track's send to it", () => {
+    for (const gone of ["shared reverb", "reverb_size", "reverb_mix", "set_send", "reverb send", "Reverb stem"]) expect(SYSTEM_PROMPT).not.toContain(gone);
   });
 
   it("is told the master volume turns the whole song down, no higher than as written, only when the user asks, and never for one track", () => {
@@ -547,7 +543,7 @@ describe("what Claude can do to the project", () => {
 
   it("is told to pan only when asked, that a pan keeps a proposal open, and that pan is change_track's undo step and not mix_track's", () => {
     expect(SYSTEM_PROMPT).toContain("Pan only when the user asks, or as part of a mix they asked for");
-    expect(SYSTEM_PROMPT).toContain("Renaming, moving, duplicating, setting a glide time, panning, setting a reverb send and any other change of sound keep it open.");
+    expect(SYSTEM_PROMPT).toContain("Renaming, moving, duplicating, setting a glide time, panning and any other change of sound keep it open.");
     expect(SYSTEM_PROMPT).toContain(
       "A track's pan is not mix_track's: it is change_track's set_pan, and it is always an undo step with a card.",
     );
@@ -556,7 +552,7 @@ describe("what Claude can do to the project", () => {
 
   it("is told that while the user records its changes wait, and only reading, the view and the mix still work", () => {
     expect(SYSTEM_PROMPT).toContain("While they record, every change that would move their take or close a proposal is refused");
-    expect(SYSTEM_PROMPT).toContain("change_track other than set_pan, set_send, set_glide, set_curve and change_point, set_project other than the master volume and the reverb, and set_aside_proposals bring_back");
+    expect(SYSTEM_PROMPT).toContain("change_track other than set_pan, set_glide, set_curve and change_point, set_project other than the master volume, and set_aside_proposals bring_back");
     expect(SYSTEM_PROMPT).toContain("say what you would do, and do it once they stop; reading, set_view, set_notes_behind and the mix still work.");
   });
 
@@ -576,7 +572,7 @@ describe("what Claude can do to the project", () => {
     expect(SYSTEM_PROMPT).toContain("a slower tempo repeats a little audio at the cut and a faster one skips a little");
   });
 
-  it("is offered set_send as one more change_track operation through amount, with no tool or field added, none optional, none of more than one type, within the API's limits", async () => {
+  it("is offered change_track without set_send, with no tool or field added, none optional, none of more than one type, within the API's limits", async () => {
     const { provider, user } = await renderApp();
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
 
@@ -587,7 +583,7 @@ describe("what Claude can do to the project", () => {
       required: string[];
     };
     expect(tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
-    expect(properties.operation.enum).toContain("set_send");
+    expect(properties.operation.enum).not.toContain("set_send");
     expect(Object.keys(properties)).toHaveLength(10);
     expect(required).toEqual(Object.keys(properties));
     expect(properties.amount.type).toBe("integer");
@@ -596,15 +592,6 @@ describe("what Claude can do to the project", () => {
     expect(offered.ofMoreThanOneType).toBe(0);
   });
 
-  it("is told the reverb is one shared room each track's send puts it in, that more reverb on a track is its send, and never to turn a send up unasked", () => {
-    expect(SYSTEM_PROMPT).toContain(
-      "The reverb is one shared room that every track can be sent to, and each track's send, set_send's amount from 0 (none, where every track starts) to 100, decides how much of that track is in it",
-    );
-    expect(SYSTEM_PROMPT).toContain('"more reverb on the snare" means a higher send on the snare');
-    expect(SYSTEM_PROMPT).toContain("Never turn a send up unasked: only when the user asks for reverb on a track.");
-    expect(SYSTEM_PROMPT).toContain("Like a pan, a send is an undo step with a card, not mix_track's.");
-    expect(SYSTEM_PROMPT).toContain("The track list gives a track's reverb send when it is not 0.");
-  });
 
   it("is held to its tools' schemas only where a call changes the project at once, with no proposal in between", async () => {
     const { provider, user } = await renderApp();
@@ -690,17 +677,12 @@ describe("what Claude can do to the project", () => {
     expect(SYSTEM_PROMPT).toContain("you cannot export (the user exports from File > Export to Logic…)");
   });
 
-  it("is told each exported stem carries its track's pan and volume, dry and without the master volume", () => {
+  it("is told each exported stem carries its track's pan and volume, without the master volume, and that the stems together sound like the mix", () => {
     expect(SYSTEM_PROMPT).toContain(
-      "Each track's stem in that export is stereo and carries the track's pan and volume, but it is dry, with none of the reverb, and the master volume is not applied to it.",
+      "Each track's stem in that export is stereo and carries the track's pan and volume, and the master volume is not applied to it; played together, the stems sound like the mix before the master volume.",
     );
   });
 
-  it("is told the export writes a Reverb stem only when a send is turned up", () => {
-    expect(SYSTEM_PROMPT).toContain(
-      "When any track sends to the reverb, the export also writes one Reverb stem, numbered after the tracks' stems, holding the shared reverb at the project's size and mix; played together, the stems sound like the mix before the master volume. With every send at 0 there is no Reverb stem.",
-    );
-  });
 
   it("is told the export also writes the whole mix as one stereo WAV, through the buses and the master, as heard", () => {
     expect(SYSTEM_PROMPT).toContain(

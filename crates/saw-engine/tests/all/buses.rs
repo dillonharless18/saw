@@ -225,24 +225,6 @@ fn no_bus_is_reported_kept_heard_while_no_track_on_one_is_soloed() {
 }
 
 #[test]
-fn a_bus_sends_its_own_signal_to_the_reverb_and_a_track_on_it_sends_its_own_whatever_the_bus_fader() {
-    let band = a_bar_of_two();
-    let mut sending = alone(&band, band.first);
-    sending.apply(Command::SetTrackSend { track: band.first, send: 100 }).unwrap();
-    let quiet_bus = Bus { volume: 0.0, ..bus(DRUMS) };
-
-    let only_the_reverb = played(sequence(&sending, &[quiet_bus], &[(band.first, DRUMS)]), Vec::new());
-    assert!(sounds(&only_the_reverb), "the track's send is taken from the track");
-
-    let bus_sending = Bus { reverb_send: saw_core::ReverbSend::of(100).unwrap(), ..bus(DRUMS) };
-    let dry_track = alone(&band, band.first);
-    let with_the_bus_send = played(sequence(&dry_track, &[bus_sending], &[(band.first, DRUMS)]), Vec::new());
-    let without = played(sequence(&dry_track, &[bus(DRUMS)], &[(band.first, DRUMS)]), Vec::new());
-    assert!(with_the_bus_send.iter().zip(&without).any(|(a, b)| (a - b).abs() > HEARD), "the bus's send reaches the reverb");
-    assert!(!sounds(&played(sequence(&dry_track, &[Bus { muted: true, ..bus_sending }], &[(band.first, DRUMS)]), Vec::new())));
-}
-
-#[test]
 fn a_buses_meter_reads_what_the_bus_is_heard_at() {
     let band = a_bar_of_two();
     let at_half = Bus { volume: HALF_ON_THE_FADER, ..bus(DRUMS) };
@@ -292,21 +274,6 @@ fn a_latent_track_on_a_latent_bus_plays_in_line_beside_a_track_on_the_master() {
     let mut processor = processor;
 
     assert_close(&next(&mut processor, CALLS * A_CALL), &as_written);
-}
-
-#[test]
-fn a_tracks_send_on_a_latent_bus_reaches_the_reverb_in_line_with_one_on_the_master() {
-    let band = a_bar_of_two();
-    let mut sending = alone(&band, band.first);
-    sending.apply(Command::SetTrackSend { track: band.first, send: 100 }).unwrap();
-    let only_the_reverb = [Bus { volume: 0.0, ..bus(DRUMS) }];
-
-    let through_a_latent_bus = played(sequence(&sending, &only_the_reverb, &[(band.first, DRUMS)]), vec![(DRUMS, latent())]);
-    let through_a_bus = played(sequence(&sending, &only_the_reverb, &[(band.first, DRUMS)]), Vec::new());
-
-    assert!(sounds(&through_a_bus));
-    assert_eq!(first_heard(&through_a_latent_bus), first_heard(&through_a_bus));
-    assert_close(&through_a_latent_bus, &through_a_bus);
 }
 
 #[test]

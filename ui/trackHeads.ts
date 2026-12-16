@@ -1,12 +1,11 @@
 export interface TrackHeads {
   pan: boolean;
-  send: boolean;
   notesBehind: boolean;
 }
 
 export type TrackHeadsAsked = { [part in keyof TrackHeads]: boolean | null };
 
-export const TRACK_HEADS_ALL_SHOWN: TrackHeads = { pan: true, send: true, notesBehind: true };
+export const TRACK_HEADS_ALL_SHOWN: TrackHeads = { pan: true, notesBehind: true };
 
 export type TrackHeadPart = keyof TrackHeads;
 
@@ -15,14 +14,12 @@ export const flippedPart = (heads: TrackHeads, part: TrackHeadPart): TrackHeads 
 export function trackHeadsAfter(now: TrackHeads, asked: TrackHeadsAsked): TrackHeads {
   return {
     pan: asked.pan ?? now.pan,
-    send: asked.send ?? now.send,
     notesBehind: asked.notesBehind ?? now.notesBehind,
   };
 }
 
 const PART_WORDS: { [part in keyof TrackHeads]: string } = {
   pan: "pan knob",
-  send: "reverb send knob",
   notesBehind: "notes-behind switches",
 };
 

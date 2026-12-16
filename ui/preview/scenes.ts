@@ -119,7 +119,7 @@ const SONG_TRACKS: TrackView[] = [
   track(BASS, "Bass", { sound: "bass", clips: wholeSong(BASS, "Bassline") }),
   track(KEYS, "Keys", { sound: "epiano", clips: wholeSong(KEYS, "Chords") }),
   track(HOOK_TRACK, "Vox Hook", { sound: "flute", clips: [clipOverBars(HOOK_TRACK, "Hook", 5, 4, BAR)] }),
-  track(PAD_TRACK, "Pad", { sound: "warm-pad", reverbSend: 45, clips: wholeSong(PAD_TRACK, "Pad") }),
+  track(PAD_TRACK, "Pad", { sound: "warm-pad", clips: wholeSong(PAD_TRACK, "Pad") }),
 ];
 
 const SONG_NOTES: NoteView[] = [
@@ -156,9 +156,9 @@ const MIXED_TRACKS: TrackView[] = SONG_TRACKS.map((shown) => {
   const mixed: Record<number, Partial<TrackView>> = {
     [DRUMS]: { volume: 0.9 },
     [BASS]: { volume: 0.75, pan: -10 },
-    [KEYS]: { volume: 0.6, pan: 30, reverbSend: 25 },
-    [HOOK_TRACK]: { pan: -100, reverbSend: 60, muted: true },
-    [PAD_TRACK]: { volume: 0.5, reverbSend: 80 },
+    [KEYS]: { volume: 0.6, pan: 30 },
+    [HOOK_TRACK]: { pan: -100, muted: true },
+    [PAD_TRACK]: { volume: 0.5 },
   };
   return { ...shown, ...mixed[shown.id] };
 });
@@ -350,7 +350,7 @@ const SENDING_TRACKS: TrackView[] = MIXED_THROUGH_EFFECTS.map((mixed) => {
 const DRUM_BUS = 4;
 const VOCAL_BUS = 5;
 const ROUTED_BUSES: BusView[] = [
-  bus(DRUM_BUS, "Drum Bus", { effects: [LOWPASS.id], effectsOn: [true], reverbSend: 25, keptHeardBy: ["Drums"], busesItMaySendTo: [VOCAL_BUS] }),
+  bus(DRUM_BUS, "Drum Bus", { effects: [LOWPASS.id], effectsOn: [true], keptHeardBy: ["Drums"], busesItMaySendTo: [VOCAL_BUS] }),
   bus(VOCAL_BUS, "Vocals", { volume: 0.8, pan: -10, busesItMaySendTo: [DRUM_BUS] }),
 ];
 const ROUTED_TRACKS: TrackView[] = MIXED_THROUGH_EFFECTS.map((mixed) => {
@@ -441,7 +441,7 @@ const SCENES: Record<string, () => Scene> = {
   empty: () => sceneOf("empty", newProject),
   tracks: () => sceneOf("tracks", song(KEYS)),
   "piano-roll": () => sceneOf("piano-roll", song(HOOK_TRACK)),
-  mix: () => sceneOf("mix", song(BASS, { tracks: MIXED_TRACKS, masterVolume: 85, reverbSize: 70, reverbMix: 35 })),
+  mix: () => sceneOf("mix", song(BASS, { tracks: MIXED_TRACKS, masterVolume: 85 })),
   proposal: () =>
     sceneOf("proposal", newProject, {
       scripts: [asks(writeMelody), says(MELODY_SAID)],
@@ -485,17 +485,17 @@ const SCENES: Record<string, () => Scene> = {
   "sound-settings": () =>
     sceneOf("sound-settings", song(HOOK_TRACK, { tracks: HOOK_BREATHIER }), { opening: { type: "soundSettings", track: "Vox Hook" } }),
   "mix-view": () =>
-    sceneOf("mix-view", song(BASS, { tracks: MIXED_THROUGH_EFFECTS, masterVolume: 85, reverbSize: 70, reverbMix: 35, arrangement: "mix" }), {
+    sceneOf("mix-view", song(BASS, { tracks: MIXED_THROUGH_EFFECTS, masterVolume: 85, arrangement: "mix" }), {
       plugins: EFFECTS_FOUND,
       opening: { type: "levels", levels: PLAYING_LEVELS, master: PLAYING_MASTER },
     }),
   "mix-sends": () =>
-    sceneOf("mix-sends", song(BASS, { tracks: SENDING_TRACKS, buses: SEND_BUSES, masterVolume: 85, reverbSize: 70, reverbMix: 35, arrangement: "mix" }), {
+    sceneOf("mix-sends", song(BASS, { tracks: SENDING_TRACKS, buses: SEND_BUSES, masterVolume: 85, arrangement: "mix" }), {
       plugins: EFFECTS_FOUND,
       opening: { type: "levels", levels: PLAYING_LEVELS, master: PLAYING_MASTER },
     }),
   "mix-buses": () =>
-    sceneOf("mix-buses", song(BASS, { tracks: ROUTED_TRACKS, buses: ROUTED_BUSES, masterVolume: 85, reverbSize: 70, reverbMix: 35, arrangement: "mix" }), {
+    sceneOf("mix-buses", song(BASS, { tracks: ROUTED_TRACKS, buses: ROUTED_BUSES, masterVolume: 85, arrangement: "mix" }), {
       plugins: EFFECTS_FOUND,
       opening: { type: "levels", levels: PLAYING_LEVELS, master: PLAYING_MASTER, buses: PLAYING_BUS_LEVELS },
     }),
@@ -507,13 +507,13 @@ const SCENES: Record<string, () => Scene> = {
   "master-effects-write": () =>
     sceneOf("master-effects-write", song(KEYS, { tracks: MIXED_TRACKS, masterVolume: 85, ...MASTER_THROUGH_EFFECTS }), { plugins: MASTER_EFFECTS_FOUND }),
   meters: () =>
-    sceneOf("meters", song(BASS, { tracks: MIXED_TRACKS, masterVolume: 85, reverbSize: 70, reverbMix: 35 }), {
+    sceneOf("meters", song(BASS, { tracks: MIXED_TRACKS, masterVolume: 85 }), {
       opening: { type: "levels", levels: PLAYING_LEVELS, master: PLAYING_MASTER },
     }),
   folded: () => sceneOf("folded", song(KEYS, { tracks: DRUMS_BASS_AND_PAD_FOLDED })),
   "bare-heads": () =>
-    sceneOf("bare-heads", song(KEYS, { tracks: MIXED_TRACKS, masterVolume: 85, reverbSize: 70, reverbMix: 35 }), {
-      opening: { type: "trackHeads", hidden: ["pan", "send", "notesBehind"] },
+    sceneOf("bare-heads", song(KEYS, { tracks: MIXED_TRACKS, masterVolume: 85 }), {
+      opening: { type: "trackHeads", hidden: ["pan", "notesBehind"] },
     }),
   "notes-behind": () => sceneOf("notes-behind", song(KEYS, { tracks: SOME_NOTES_KEPT_APART })),
   "notes-behind-off": () => sceneOf("notes-behind-off", song(KEYS, { tracks: SOME_NOTES_KEPT_APART, othersShown: false })),

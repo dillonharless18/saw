@@ -91,7 +91,7 @@ fn between_two_points_a_curve_ramps_in_a_straight_line() {
 fn a_new_project_and_a_new_track_have_no_curves() {
     let song = a_song();
 
-    for of in [Automated::Volume(song.synth), Automated::Pan(song.synth), Automated::ReverbSend(song.synth), Automated::MasterVolume] {
+    for of in [Automated::Volume(song.synth), Automated::Pan(song.synth), Automated::MasterVolume] {
         assert_eq!(song.session.project().curve(of), Some(&Curve::EMPTY), "{of:?}");
     }
 }
@@ -102,7 +102,6 @@ fn each_setting_has_its_own_range() {
 
     assert_eq!(Automated::Volume(track).range(), 0.0..=1.0);
     assert_eq!(Automated::Pan(track).range(), -100.0..=100.0);
-    assert_eq!(Automated::ReverbSend(track).range(), 0.0..=100.0);
     assert_eq!(Automated::MasterVolume.range(), 0.0..=100.0);
 }
 
@@ -141,17 +140,17 @@ fn moving_a_point_is_one_undo_step_that_redo_puts_back() {
 #[test]
 fn deleting_a_point_is_one_undo_step_that_redo_puts_back() {
     let mut song = a_song();
-    let send = Automated::ReverbSend(song.synth);
-    song.edit(add(send, 0, 10.0));
-    song.edit(add(send, BAR, 80.0));
+    let master = Automated::MasterVolume;
+    song.edit(add(master, 0, 10.0));
+    song.edit(add(master, BAR, 80.0));
 
-    song.edit(delete(send, 0));
+    song.edit(delete(master, 0));
 
-    assert_eq!(song.points(send), [(BAR, 80.0)]);
+    assert_eq!(song.points(master), [(BAR, 80.0)]);
     song.session.undo().unwrap();
-    assert_eq!(song.points(send), [(0, 10.0), (BAR, 80.0)]);
+    assert_eq!(song.points(master), [(0, 10.0), (BAR, 80.0)]);
     song.session.redo().unwrap();
-    assert_eq!(song.points(send), [(BAR, 80.0)]);
+    assert_eq!(song.points(master), [(BAR, 80.0)]);
 }
 
 #[test]

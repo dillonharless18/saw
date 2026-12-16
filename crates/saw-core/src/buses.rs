@@ -1,7 +1,7 @@
 use crate::commands::Applied;
 use crate::notation::quoted_name;
 use crate::sends::TakenSend;
-use crate::{Command, CommandError, Pan, Project, ReverbSend, Strip, StripKey, StripSetting, Track, TrackId, track_name};
+use crate::{Command, CommandError, Pan, Project, Strip, StripKey, StripSetting, Track, TrackId, track_name};
 
 pub const MAX_BUSES: usize = 64;
 
@@ -218,19 +218,11 @@ impl Project {
         Ok((Vec::new(), Command::SetBusPan { bus, pan: was.towards_the_right() }))
     }
 
-    pub(crate) fn set_bus_send(&mut self, bus: BusId, send: u8) -> Result<Applied, CommandError> {
-        let index = self.bus_index(bus)?;
-        let send = ReverbSend::of(send).ok_or(CommandError::BadSend { send })?;
-        let was = std::mem::replace(&mut self.buses[index].strip.reverb_send, send);
-        Ok((Vec::new(), Command::SetBusSend { bus, send: was.percent() }))
-    }
-
     pub(crate) fn bus_command_changes_nothing(&self, command: &Command) -> bool {
         match command {
             Command::RenameBus { bus, name } | Command::RestoreBusName { bus, name } => self.bus_with(*bus).is_some_and(|b| b.name == track_name(name.trim())),
             Command::RouteTrack { track, output } => self.track_with(*track).is_some_and(|t| t.output == *output),
             Command::SetBusPan { bus, pan } => self.bus_with(*bus).is_some_and(|b| b.strip.pan.towards_the_right() == *pan),
-            Command::SetBusSend { bus, send } => self.bus_with(*bus).is_some_and(|b| b.strip.reverb_send.percent() == *send),
             _ => false,
         }
     }

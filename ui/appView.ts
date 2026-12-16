@@ -3,7 +3,6 @@ import { MASTER_AT_REST } from "./MasterRow";
 import { sungAs, type PlacedNote } from "./pianoRoll/editing";
 import { barsText, noteText, spanText, type Meter } from "./pianoRoll/noteText";
 import type { View } from "./pianoRoll/view";
-import { REVERB_AT_REST } from "./reverbSettings";
 import type { ShownProject } from "./tracks";
 
 export const GRID_OPTIONS = [
@@ -145,8 +144,6 @@ export const kindsOf = (whole: ProjectView | null): KindOfChangeView[] => whole?
 
 export const mixOf = (whole: ProjectView | null) => ({
   masterVolume: whole?.masterVolume ?? MASTER_AT_REST,
-  reverbSize: whole?.reverbSize ?? REVERB_AT_REST,
-  reverbMix: whole?.reverbMix ?? REVERB_AT_REST,
 });
 
 export const undoHistoryOf = (project: ProjectView | null) => ({

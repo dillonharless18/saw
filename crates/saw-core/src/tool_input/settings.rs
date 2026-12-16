@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+use super::the_old_reverb::refused_if_naming_the_old_reverb;
 use super::fields::{Fields, bar_number, name, number, refused_quoting, text, trimmed, whole, whole_from_one, whole_in, yes_or_no};
 use crate::notation::NOTE_NAMES;
-use crate::{AUDIO_WORD, PointAsked, ClipChange, CurveSetting, CycleAsked, Cycling, HARD_SIDE, Key, MOST_REVERB, MOST_SENT, KeyChange, MAX_GLIDE_MS, MixChange, PluginsFound, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
+use crate::{AUDIO_WORD, PointAsked, ClipChange, CurveSetting, CycleAsked, Cycling, HARD_SIDE, Key, KeyChange, MAX_GLIDE_MS, MixChange, PluginsFound, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
 
 const NO_KEY: &str = "none";
 pub(super) const UNCHANGED: &str = "unchanged";
@@ -30,8 +31,6 @@ pub struct SettingsAsked {
     pub key: Option<KeyAsked>,
     pub clear_key: bool,
     pub master_volume: Option<u8>,
-    pub reverb_size: Option<u8>,
-    pub reverb_mix: Option<u8>,
 }
 
 struct CycleFields {
@@ -86,8 +85,6 @@ fn settings_asked(fields: Fields) -> Option<SettingsAsked> {
         key,
         clear_key,
         master_volume: fields.optional("master_volume", a_percent)?,
-        reverb_size: fields.optional("reverb_size", a_percent)?,
-        reverb_mix: fields.optional("reverb_mix", a_percent)?,
     })
 }
 
@@ -105,8 +102,6 @@ impl SettingsAsked {
             tempo_bpm: self.tempo_bpm,
             key: self.key_change()?,
             master_volume: self.master_volume,
-            reverb_size: self.reverb_size,
-            reverb_mix: self.reverb_mix,
         })
     }
 
@@ -140,8 +135,6 @@ impl SettingsAsked {
             || self.key.is_some()
             || self.clear_key
             || self.master_volume.is_some()
-            || self.reverb_size.is_some()
-            || self.reverb_mix.is_some()
     }
 }
 
@@ -151,9 +144,8 @@ fn set_project_needs() -> String {
          cycle_start_bar with cycle_end_bar (whole numbers from 1, both or neither; with them, cycle_start_beat and \
          cycle_end_beat, whole numbers from 1, for a cycle that starts or ends inside a bar), cycle (\"on\" or \"off\"), \
          tempo_bpm (a number), the key (key_root, one of {}, with key_scale; or key_root \"{NO_KEY}\" with \
-         key_scale \"{UNCHANGED}\"), master_volume (a whole number from 0 to {FULL_VOLUME}), reverb_size and \
-         reverb_mix (whole numbers from 0 to {MOST_REVERB}); 0 leaves a setting alone, \"{UNCHANGED}\" leaves the cycle or \
-         the key alone, and {LEAVE_VOLUME} the master volume, the reverb's size or its mix.",
+         key_scale \"{UNCHANGED}\"), master_volume (a whole number from 0 to {FULL_VOLUME}); \
+         0 leaves a setting alone, \"{UNCHANGED}\" leaves the cycle or the key alone, and {LEAVE_VOLUME} the master volume.",
         NOTE_NAMES.join(" ")
     )
 }
@@ -164,6 +156,7 @@ fn no_such_scale(scale: &str) -> String {
 }
 
 pub fn set_project(fields: Fields, said: &str) -> Result<SettingsAsked, String> {
+    refused_if_naming_the_old_reverb(fields)?;
     let settings = settings_asked(fields).filter(SettingsAsked::asks_for_any).ok_or_else(|| refused_quoting(&set_project_needs(), said))?;
     match &settings.key {
         Some(key) if !SCALES.iter().any(|each| each.id == key.scale) => Err(no_such_scale(&key.scale)),
@@ -184,7 +177,6 @@ pub enum TrackChangeAsked {
     SetSound { track: String, sound: String },
     SetGlide { track: String, ms: u64 },
     SetPan { track: String, pan: i8 },
-    SetSend { track: String, send: u8 },
     SetCurve { track: String, setting: CurveSetting, points: Vec<PointAsked> },
     ChangePoint { track: String, setting: CurveSetting, points: Vec<PointAsked> },
     SetPlugin { track: String, plugin: String },
@@ -212,7 +204,6 @@ impl TrackChangeAsked {
             TrackChangeAsked::SetSound { track, sound } => TrackChange::SetSound { track, sound },
             TrackChangeAsked::SetGlide { track, ms } => TrackChange::SetGlide { track, ms: *ms },
             TrackChangeAsked::SetPan { track, pan } => TrackChange::SetPan { track, pan: *pan },
-            TrackChangeAsked::SetSend { track, send } => TrackChange::SetSend { track, send: *send },
             TrackChangeAsked::SetCurve { track, setting, points } => TrackChange::SetCurve { track, setting: *setting, points },
             TrackChangeAsked::ChangePoint { track, setting, points } => TrackChange::ChangePoint { track, setting: *setting, points },
             TrackChangeAsked::SetPlugin { track, plugin } => TrackChange::SetPlugin { track, plugin, found },
@@ -246,7 +237,6 @@ impl TrackChangeAsked {
             | TrackChangeAsked::SetSound { .. }
             | TrackChangeAsked::SetGlide { .. }
             | TrackChangeAsked::SetPan { .. }
-            | TrackChangeAsked::SetSend { .. }
             | TrackChangeAsked::SetCurve { .. }
             | TrackChangeAsked::ChangePoint { .. }
             | TrackChangeAsked::SetSoundSettings { .. }
@@ -301,7 +291,6 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
         "route" => TrackChangeAsked::Route { track, to: fields.named_if_given("name")?.unwrap_or_default() },
         "set_glide" => TrackChangeAsked::SetGlide { track, ms: amount_in(fields, 0, i64::from(MAX_GLIDE_MS))? as u64 },
         "set_pan" => TrackChangeAsked::SetPan { track, pan: amount_in(fields, -i64::from(HARD_SIDE), i64::from(HARD_SIDE))? as i8 },
-        "set_send" => TrackChangeAsked::SetSend { track, send: amount_in(fields, 0, i64::from(MOST_SENT))? as u8 },
         "set_plugin" => TrackChangeAsked::SetPlugin { track, plugin: fields.needed("plugin", name)?.to_string() },
         "clear_plugin" => TrackChangeAsked::ClearPlugin { track },
         "set_sound_settings" => TrackChangeAsked::SetSoundSettings { track, settings: fields.needed("sound_settings", name)?.to_string() },
@@ -362,8 +351,7 @@ fn change_track_needs() -> String {
          move with track and amount (the place to move it to among the tracks, from 1 at the top), set_sound with track and sound, \
          set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to {MAX_GLIDE_MS}), \
          set_pan with track and amount (the pan: a whole number from -{HARD_SIDE}, hard left, to {HARD_SIDE}, hard right, 0 at the centre), \
-         set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to {MOST_SENT}), \
-         set_curve with setting (volume, pan, send or master_volume), track (\"\" for master_volume) and points (a list of \
+         set_curve with setting (volume, pan or master_volume), track (\"\" for master_volume) and points (a list of \
          {{at, value, bend}}, at a moment such as \"3.2.000\", value a whole number and bend one from -100 to 100, 0 straight; an empty list clears the curve), \
          change_point with setting, track and points (the point as it is, then what it becomes, or alone to delete it), \
          set_plugin with track and plugin (the id of an instrument plugin SAW has found), clear_plugin with track, \
@@ -385,6 +373,7 @@ fn sounds_said() -> String {
 }
 
 pub fn change_track(fields: Fields, said: &str) -> Result<TrackChangeAsked, String> {
+    refused_if_naming_the_old_reverb(fields)?;
     let change = track_change_asked(fields).ok_or_else(|| refused_quoting(&change_track_needs(), said))?;
     match change.sound() {
         Some(sound) if TrackKind::called(sound).is_none() => Err(format!("INVALID_INPUT: there is no sound \"{sound}\". The sounds are {}.", sounds_said())),

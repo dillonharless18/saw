@@ -2,8 +2,7 @@ use crate::frame_curve::FrameCurve;
 use crate::gains::Gains;
 use crate::pan::{Pan, PanLaw};
 use crate::solos::Switches;
-use crate::strips::NOTHING_SENT;
-use crate::{SILENT, sent_of_the_value};
+use crate::SILENT;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct StripMix {
@@ -12,8 +11,6 @@ pub(crate) struct StripMix {
     pub law: PanLaw,
     pub panning: Gains,
     pub pan: FrameCurve,
-    pub send: f32,
-    pub reverb_send: FrameCurve,
     pub switches: Switches,
     pub heard: bool,
 }
@@ -21,7 +18,6 @@ pub(crate) struct StripMix {
 pub(crate) struct StripCurves {
     pub volume: FrameCurve,
     pub pan: FrameCurve,
-    pub reverb_send: FrameCurve,
 }
 
 impl StripMix {
@@ -32,8 +28,6 @@ impl StripMix {
             law,
             panning: law.gains(pan),
             pan: FrameCurve::NONE,
-            send: NOTHING_SENT,
-            reverb_send: FrameCurve::NONE,
             switches: Switches { muted: false, soloed: false },
             heard: true,
         }
@@ -48,19 +42,7 @@ impl StripMix {
     }
 
     pub fn following(self, curves: StripCurves) -> StripMix {
-        StripMix { volume: curves.volume, pan: curves.pan, reverb_send: curves.reverb_send, ..self }
-    }
-
-    pub fn sending(self, send: f32) -> StripMix {
-        StripMix { send, ..self }
-    }
-
-    pub fn dry(self) -> StripMix {
-        StripMix { send: NOTHING_SENT, reverb_send: FrameCurve::NONE, ..self }
-    }
-
-    pub fn only_sending(self) -> StripMix {
-        StripMix { panning: Gains::SILENT, pan: FrameCurve::NONE, ..self }
+        StripMix { volume: curves.volume, pan: curves.pan, ..self }
     }
 
     pub fn level_at(&self, frame: u64) -> f32 {
@@ -74,20 +56,12 @@ impl StripMix {
         self.pan.value_at(frame).map_or(self.panning, |value| self.law.gains(Pan::of_the_value(value)))
     }
 
-    fn send_at(&self, frame: u64) -> f32 {
-        self.reverb_send.value_at(frame).map_or(self.send, sent_of_the_value)
-    }
-
     pub fn is_silent_throughout(&self) -> bool {
         !self.heard || (self.volume.is_none() && self.level == SILENT)
     }
 
     pub fn gains_at(&self, frame: u64) -> Gains {
         self.panning_at(frame) * self.level_at(frame)
-    }
-
-    pub fn sent_at(&self, frame: u64) -> f32 {
-        self.level_at(frame) * self.send_at(frame)
     }
 }
 
@@ -115,23 +89,23 @@ mod tests {
 
     const HALF: f32 = 0.5;
 
-    fn at_half_sending_half() -> StripMix {
-        StripMix::panned(HALF, PanLaw::ConstantPower, Pan::CENTRE).sending(HALF)
+    fn at_half() -> StripMix {
+        StripMix::panned(HALF, PanLaw::ConstantPower, Pan::CENTRE)
     }
 
     #[test]
-    fn a_strip_the_solos_leave_heard_is_at_its_level_and_one_they_silence_is_silent_and_sends_nothing() {
-        let heard = at_half_sending_half();
-        assert_eq!((heard.level_at(0), heard.sent_at(0)), (HALF, HALF * HALF));
+    fn a_strip_the_solos_leave_heard_is_at_its_level_and_one_they_silence_is_silent() {
+        let heard = at_half();
+        assert_eq!(heard.level_at(0), HALF);
         assert!(!heard.is_silent_throughout());
-        let silenced = at_half_sending_half().heard_through_the_solos(false);
-        assert_eq!((silenced.level_at(0), silenced.sent_at(0), silenced.gains_at(0)), (SILENT, 0.0, Gains::SILENT));
+        let silenced = at_half().heard_through_the_solos(false);
+        assert_eq!((silenced.level_at(0), silenced.gains_at(0)), (SILENT, Gains::SILENT));
         assert!(silenced.is_silent_throughout());
     }
 
     #[test]
     fn a_strip_keeps_its_mute_and_solo_as_switched() {
         let switches = Switches { muted: true, soloed: true };
-        assert_eq!(at_half_sending_half().switched(switches).switches, switches);
+        assert_eq!(at_half().switched(switches).switches, switches);
     }
 }

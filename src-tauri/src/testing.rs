@@ -110,7 +110,7 @@ pub(crate) fn lowpass_found() -> saw_plugin_host::Found {
 pub(crate) fn settings_asked(changed: serde_json::Value) -> SettingsAsked {
     let mut asked = serde_json::json!({
         "lengthBars": null, "cycleStartBar": null, "cycleEndBar": null, "cycleStartBeat": null, "cycleEndBeat": null,
-        "cycleOn": null, "tempoBpm": null, "key": null, "clearKey": false, "masterVolume": null, "reverbSize": null, "reverbMix": null
+        "cycleOn": null, "tempoBpm": null, "key": null, "clearKey": false, "masterVolume": null
     });
     asked.as_object_mut().expect("an object").extend(changed.as_object().expect("an object").clone());
     serde_json::from_value(asked).expect("the page's words for set_project")

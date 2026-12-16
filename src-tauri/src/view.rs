@@ -1,8 +1,8 @@
-use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, Output, PADS, Pad, PaneWidths, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SOUNDS, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackSetting, Variation, Which, WhySetAside};
+use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, Output, PADS, Pad, PaneWidths, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, SOUNDS, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackSetting, Variation, Which, WhySetAside};
 use serde::{Deserialize, Serialize};
 
 use crate::effect_helpers::{effects_of, switches_of};
-use crate::{ReverbPartDto, editions, sound_called, sound_settings_page, waveforms};
+use crate::{editions, sound_called, sound_settings_page, waveforms};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -37,8 +37,6 @@ pub(crate) struct ProjectView {
     pub(crate) master_volume_curve: Vec<CurvePointView>,
     pub(crate) master_effects: Vec<String>,
     pub(crate) master_effects_on: Vec<bool>,
-    pub(crate) reverb_size: u8,
-    pub(crate) reverb_mix: u8,
     pub(crate) rest_volume: f32,
     pub(crate) sounds: Vec<SoundView>,
     pub(crate) pads: Vec<PadView>,
@@ -305,8 +303,6 @@ pub(crate) struct TrackView {
     pub(crate) glide_ms: u32,
     pub(crate) pan: i8,
     pub(crate) pan_curve: Vec<CurvePointView>,
-    pub(crate) reverb_send: u8,
-    pub(crate) reverb_send_curve: Vec<CurvePointView>,
     pub(crate) muted: bool,
     pub(crate) soloed: bool,
     pub(crate) volume: f32,
@@ -421,8 +417,6 @@ impl TrackView {
             glide_ms: track.glide_time.ms(),
             pan: track.strip.pan.towards_the_right(),
             pan_curve: CurvePointView::all_of(&track.automation.pan),
-            reverb_send: track.strip.reverb_send.percent(),
-            reverb_send_curve: CurvePointView::all_of(&track.automation.reverb_send),
             muted: track.strip.muted,
             soloed: track.strip.soloed,
             volume: track.strip.volume,
@@ -450,7 +444,6 @@ pub(crate) struct BusView {
     pub(crate) name: String,
     pub(crate) volume: f32,
     pub(crate) pan: i8,
-    pub(crate) reverb_send: u8,
     pub(crate) muted: bool,
     pub(crate) soloed: bool,
     pub(crate) kept_heard_by: Vec<String>,
@@ -471,7 +464,6 @@ impl BusView {
                 name: bus.name.clone(),
                 volume: bus.strip.volume,
                 pan: bus.strip.pan.towards_the_right(),
-                reverb_send: bus.strip.reverb_send.percent(),
                 muted: bus.strip.muted,
                 soloed: bus.strip.soloed,
                 kept_heard_by,
@@ -669,8 +661,6 @@ impl ProjectView {
             master_volume_curve: project.curve(Automated::MasterVolume).map(CurvePointView::all_of).unwrap_or_default(),
             master_effects: effects_of(project, StripKey::Master).iter().map(|effect| effect.id.clone()).collect(),
             master_effects_on: switches_of(project, StripKey::Master).to_vec(),
-            reverb_size: project.reverb(ReverbPart::Size),
-            reverb_mix: project.reverb(ReverbPart::Mix),
             rest_volume: REST_VOLUME,
             sounds: SOUNDS.iter().map(SoundView::of).collect(),
             pads: PADS.iter().map(PadView::of).collect(),
@@ -826,10 +816,6 @@ pub(crate) enum CommandDto {
         track_id: u32,
         pan: i8,
     },
-    SetTrackSend {
-        track_id: u32,
-        send: u8,
-    },
     SetSoundSettings {
         track_id: u32,
         settings: Option<sound_settings_page::SoundSettingsDto>,
@@ -849,10 +835,6 @@ pub(crate) enum CommandDto {
         bpm: f64,
     },
     SetMasterVolume {
-        percent: u8,
-    },
-    SetReverb {
-        part: ReverbPartDto,
         percent: u8,
     },
     SplitClip {
@@ -931,10 +913,6 @@ pub(crate) enum CommandDto {
         bus_id: u32,
         pan: i8,
     },
-    SetBusSend {
-        bus_id: u32,
-        send: u8,
-    },
 }
 
 #[derive(Deserialize)]
@@ -942,7 +920,6 @@ pub(crate) enum CommandDto {
 pub(crate) enum AutomatedDto {
     Volume { track_id: u32 },
     Pan { track_id: u32 },
-    ReverbSend { track_id: u32 },
     MasterVolume,
     Send { track_id: u32, bus_id: u32 },
 }
@@ -952,7 +929,6 @@ impl From<AutomatedDto> for Automated {
         match dto {
             AutomatedDto::Volume { track_id } => Automated::Volume(TrackId(track_id)),
             AutomatedDto::Pan { track_id } => Automated::Pan(TrackId(track_id)),
-            AutomatedDto::ReverbSend { track_id } => Automated::ReverbSend(TrackId(track_id)),
             AutomatedDto::MasterVolume => Automated::MasterVolume,
             AutomatedDto::Send { track_id, bus_id } => Automated::Send { from: StripKey::Track(TrackId(track_id)), to: saw_core::BusId(bus_id) },
         }
@@ -1105,7 +1081,6 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::SetCycling { on } => Command::SetCycling { cycling: Cycling::on_if(on) },
             CommandDto::SetTempo { bpm } => Command::SetTempo { bpm },
             CommandDto::SetMasterVolume { percent } => Command::SetMasterVolume { percent },
-            CommandDto::SetReverb { part, percent } => Command::SetReverb { part: part.into(), percent },
             CommandDto::RenameTrack { track_id, name } => Command::RenameTrack {
                 track: TrackId(track_id),
                 name,
@@ -1134,7 +1109,6 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::SwitchEffect { of, place, on } => Command::SwitchEffect { strip: of.into(), place, on },
             CommandDto::SetGlideTime { track_id, ms } => Command::SetGlideTime { track: TrackId(track_id), ms },
             CommandDto::SetTrackPan { track_id, pan } => Command::SetTrackPan { track: TrackId(track_id), pan },
-            CommandDto::SetTrackSend { track_id, send } => Command::SetTrackSend { track: TrackId(track_id), send },
             CommandDto::SetSoundSettings { track_id, settings } => Command::SetSoundSettings {
                 track: TrackId(track_id),
                 settings: settings.map(Into::into),
@@ -1177,7 +1151,6 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::RemoveBus { bus_id } => Command::RemoveBus { bus: saw_core::BusId(bus_id) },
             CommandDto::RouteTrack { track_id, bus_id } => Command::RouteTrack { track: TrackId(track_id), output: output_to(bus_id) },
             CommandDto::SetBusPan { bus_id, pan } => Command::SetBusPan { bus: saw_core::BusId(bus_id), pan },
-            CommandDto::SetBusSend { bus_id, send } => Command::SetBusSend { bus: saw_core::BusId(bus_id), send },
             CommandDto::SetKey { key: None } => Command::SetKey { key: None },
             CommandDto::SetKey {
                 key: Some(KeyDto { root, scale }),

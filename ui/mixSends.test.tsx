@@ -28,7 +28,7 @@ const mixing = (sends: SendView[], busesItMaySendTo: number[]): ProjectView => (
     bus(DELAY, "Delay"),
     bus(DRUMS, "Drums"),
   ],
-  tracks: [track(1, "Synth", { reverbSend: 10, sends, busesItMaySendTo })],
+  tracks: [track(1, "Synth", { sends, busesItMaySendTo })],
 });
 
 async function renderApp(start: ProjectView) {
@@ -65,14 +65,14 @@ async function drag(bus: string, first: number, ...rest: number[]) {
 }
 
 describe("a track strip's Sends section", () => {
-  it("lists each send in its order after the reverb send, named by its bus and showing its amount, with Add send last", async () => {
+  it("lists each send in its order, named by its bus and showing its amount, with Add send last", async () => {
     await renderApp(mixing([sent(DELAY, 30), sent(VERB, 15)], [DRUMS]));
 
     expect(shownSends()).toEqual([
       ["Synth: send to Delay", 30],
       ["Synth: send to Verb", 15],
     ]);
-    const topToBottom = [synth().getByRole("slider", { name: "Synth: reverb send" }), sendSlider("Delay"), sendSlider("Verb"), addMenu(), synth().getByRole("slider", { name: "Synth: pan" })];
+    const topToBottom = [sendSlider("Delay"), sendSlider("Verb"), addMenu(), synth().getByRole("slider", { name: "Synth: pan" })];
     topToBottom.slice(1).forEach((below, at) => {
       expect(topToBottom[at].compareDocumentPosition(below) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });

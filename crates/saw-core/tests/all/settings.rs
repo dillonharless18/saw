@@ -94,7 +94,7 @@ fn a_bad_value_changes_nothing_at_all_and_says_what_is_allowed() {
         (looping(0, 2), "nothing was changed: the cycle must run from one bar to the same or a later bar, within bars 1 to 4 (got 0 to 2). Make the project longer in the same call if the cycle should reach further."),
         (
             ProjectSettings::default(),
-            "nothing was changed: give at least one of the length, the cycle, the tempo, the key, the master volume and the reverb's size and mix",
+            "nothing was changed: give at least one of the length, the cycle, the tempo, the key and the master volume",
         ),
     ];
     for (settings, message) in cases {

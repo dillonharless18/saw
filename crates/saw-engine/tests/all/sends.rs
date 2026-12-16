@@ -273,18 +273,18 @@ fn a_track_played_through_an_instrument_sends_what_it_plays() {
 #[test]
 fn soloing_a_track_keeps_heard_the_buses_its_sends_reach_and_they_are_reported_kept_heard() {
     let mut band = a_bar_of_two();
-    let reverb = a_bus(&mut band.project, "Reverb");
+    let room = a_bus(&mut band.project, "Room");
     let after = a_bus(&mut band.project, "After");
     let other = a_bus(&mut band.project, "Other");
-    send(&mut band.project, StripKey::Track(band.first), reverb, HALF);
-    send(&mut band.project, StripKey::Bus(reverb), after, HALF);
+    send(&mut band.project, StripKey::Track(band.first), room, HALF);
+    send(&mut band.project, StripKey::Bus(room), after, HALF);
     send(&mut band.project, StripKey::Track(band.second), other, HALF);
     band.project.set_track_setting(band.first, TrackSetting::Soloed(true)).unwrap();
     let sequence = Sequence::from_project(&band.project, SAMPLE_RATE);
 
     let kept: Vec<u32> = sequence.buses_kept_heard_by_a_solo().iter().map(|bus| bus.0).collect();
-    assert_eq!(kept, vec![reverb.0, after.0]);
-    assert_eq!(band.project.buses_kept_heard_by_a_solo(), vec![reverb, after]);
+    assert_eq!(kept, vec![room.0, after.0]);
+    assert_eq!(band.project.buses_kept_heard_by_a_solo(), vec![room, after]);
     assert_close(&played(&band.project), &scaled(&first_alone(&band), 1.0 + 0.5 + 0.5 * 0.5));
 }
 
@@ -315,32 +315,17 @@ fn on_a_bus_sending_all_to_another(band: &Band) -> (Project, BusId) {
 }
 
 #[test]
-fn a_track_on_a_muted_bus_sends_nothing_to_another_bus_nor_the_reverb_and_both_come_back_on_unmute() {
+fn a_track_on_a_muted_bus_sends_nothing_to_another_bus_and_it_comes_back_on_unmute() {
     let band = a_bar_of_two();
     let (mut project, group) = on_a_bus_sending_all_to_another(&band);
-    project.apply(Command::SetTrackSend { track: band.first, send: ALL }).unwrap();
     let unmuted = played(&project);
     assert!(sounds(&unmuted));
 
     project.set_bus_setting(group, StripSetting::Muted(true)).unwrap();
-    assert!(!sounds(&played(&project)), "the bus, the send to another bus and the reverb send are all silent");
+    assert!(!sounds(&played(&project)), "the bus and the send to another bus are both silent");
 
     project.set_bus_setting(group, StripSetting::Muted(false)).unwrap();
     assert_close(&played(&project), &unmuted);
-}
-
-#[test]
-fn a_track_on_a_muted_bus_sends_nothing_to_the_reverb_alone() {
-    let band = a_bar_of_two();
-    let mut project = band.project.track_alone(band.first);
-    let group = a_bus(&mut project, "Group");
-    route(&mut project, band.first, group);
-    project.set_bus_setting(group, StripSetting::Volume(0.0)).unwrap();
-    project.apply(Command::SetTrackSend { track: band.first, send: ALL }).unwrap();
-    assert!(sounds(&played(&project)), "the track's reverb send is heard past its bus's fader");
-
-    project.set_bus_setting(group, StripSetting::Muted(true)).unwrap();
-    assert!(!sounds(&played(&project)));
 }
 
 fn a_steady_note_on_a_bus_heard_only_through_its_send() -> (Project, TrackId, BusId) {
@@ -405,27 +390,11 @@ fn a_soloed_track_on_a_muted_bus_keeps_heard_the_buses_its_sends_reach_as_before
 }
 
 #[test]
-fn muting_a_bus_while_its_track_sounds_through_the_reverb_glides_the_reverb_send_without_a_click() {
-    let (mut unmuted, track, group) = a_steady_note_on_a_bus_heard_only_through_its_send();
-    let other = unmuted.buses()[1].id;
-    unmuted.apply(Command::RemoveSend { strip: StripKey::Track(track), bus: other }).unwrap();
-    unmuted.apply(Command::SetTrackSend { track, send: ALL }).unwrap();
-    let mut muted = unmuted.clone();
-    muted.set_bus_setting(group, StripSetting::Muted(true)).unwrap();
-
-    let (steady, across, _) = the_step_on_loading(&unmuted, &muted, track);
-
-    assert!(steady > 0.0, "the reverb is heard before");
-    assert!(across <= steady * 1.5, "muting: {across} against a steady {steady}");
-}
-
-#[test]
 fn a_track_on_a_muted_bus_sends_nothing_where_its_sends_follow_curves() {
     let band = a_bar_of_two();
     let (mut project, group) = on_a_bus_sending_all_to_another(&band);
     let other = project.buses()[1].id;
     send_curve(&mut project, StripKey::Track(band.first), other, &[(0, 100.0)]);
-    project.apply(Command::EditCurve { of: Automated::ReverbSend(band.first), edit: CurveEdit::Write { points: vec![AutomationPoint::straight(0, 100.0)] } }).unwrap();
     assert!(sounds(&played(&project)));
 
     project.set_bus_setting(group, StripSetting::Muted(true)).unwrap();
@@ -434,14 +403,13 @@ fn a_track_on_a_muted_bus_sends_nothing_where_its_sends_follow_curves() {
 }
 
 #[test]
-fn a_muted_bus_sends_nothing_of_its_own_to_another_bus_nor_the_reverb() {
+fn a_muted_bus_sends_nothing_of_its_own_to_another_bus() {
     let band = a_bar_of_two();
     let mut project = band.project.track_alone(band.first);
     let group = a_bus(&mut project, "Group");
     let other = a_bus(&mut project, "Other");
     route(&mut project, band.first, group);
     send(&mut project, StripKey::Bus(group), other, ALL);
-    project.apply(Command::SetBusSend { bus: group, send: ALL }).unwrap();
     assert!(sounds(&played(&project)));
 
     project.set_bus_setting(group, StripSetting::Muted(true)).unwrap();

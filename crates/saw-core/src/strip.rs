@@ -1,7 +1,7 @@
 use std::fmt;
 
 use crate::mix::{is_on_the_fader, set_reporting_change};
-use crate::{BusId, CommandError, Pan, PluginRef, Project, REST_VOLUME, ReverbSend, Send, TrackId};
+use crate::{BusId, CommandError, Pan, PluginRef, Project, REST_VOLUME, Send, TrackId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StripKey {
@@ -93,7 +93,6 @@ pub struct Strip {
     pub soloed: bool,
     pub volume: f32,
     pub pan: Pan,
-    pub reverb_send: ReverbSend,
     pub effects: Vec<PluginRef>,
     pub effects_on: Vec<bool>,
     pub sends: Vec<Send>,
@@ -105,7 +104,6 @@ impl Strip {
         soloed: false,
         volume: REST_VOLUME,
         pan: Pan::CENTRE,
-        reverb_send: ReverbSend::NONE,
         effects: Vec::new(),
         effects_on: Vec::new(),
         sends: Vec::new(),

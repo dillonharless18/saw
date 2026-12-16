@@ -12,7 +12,6 @@ import {
   type TrackView,
 } from "./bridge";
 import { MasterRow, type MasterRowProps } from "./MasterRow";
-import { ReverbRow, type ReverbRowProps } from "./ReverbRow";
 import type { TrackHeads } from "./trackHeads";
 import type { TrackSliders } from "./trackSliders";
 import { clickGivingKeysBack, choiceGivingKeysBack } from "./givingKeysBack";
@@ -29,7 +28,7 @@ import { soundsToAdd } from "./trackMenuBar";
 import { howClicked, SELECT_HINT, type SelectHow } from "./trackSelection";
 import { exportTrackWords } from "./singers";
 import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, onOthersTitle, othersHereTitle } from "./notesBehindWords";
-import { MuteAndSolo, PanControl, ReverbSendControl, Switch, TrackMix, flipsOnASpaceTap, type MixControlProps } from "./trackMixControls";
+import { MuteAndSolo, PanControl, Switch, TrackMix, flipsOnASpaceTap, type MixControlProps } from "./trackMixControls";
 import { dropLineAt, gapUnder, oneStepFrom, placeForGap, type DropLine, type Step, type TrackMove } from "./trackOrder";
 
 export interface TrackListProps {
@@ -66,7 +65,6 @@ export interface TrackListProps {
   onSoundMenus(soundMenus: boolean): void;
   master: MasterRowProps;
   masterEffects: StripEffects;
-  reverb: ReverbRowProps;
   sliders: TrackSliders;
 }
 
@@ -341,13 +339,12 @@ function SoundOptions({ track, sounds, plugins }: Omit<SoundPickerProps, "onSoun
 
 type TrackToolsLineProps = MixControlProps & { trackHeads: TrackHeads };
 
-const showsToolsLine = ({ pan, send }: TrackHeads) => pan || send;
+const showsToolsLine = ({ pan }: TrackHeads) => pan;
 
 function TrackToolsLine({ track, playheadTick, sliders, trackHeads }: TrackToolsLineProps) {
   return (
     <div className="track-tools">
       {trackHeads.pan && <PanControl track={track} playheadTick={playheadTick} sliders={sliders} />}
-      {trackHeads.send && <ReverbSendControl track={track} playheadTick={playheadTick} sliders={sliders} />}
     </div>
   );
 }
@@ -549,7 +546,6 @@ export function TrackList({
   onSoundMenus,
   master,
   masterEffects,
-  reverb,
   sliders,
 }: TrackListProps) {
   const [renaming, setRenaming] = useState<number | null>(null);
@@ -626,7 +622,6 @@ export function TrackList({
         ))}
       </select>
       <div className="bus-rows">
-        <ReverbRow {...reverb} />
         <MasterRow {...master} heard={masterLevel} plugins={plugins} effects={masterEffects} />
       </div>
     </nav>

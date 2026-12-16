@@ -54,16 +54,10 @@ const jump = [
 
 describe("a lane's setting", () => {
   it("names each setting with its own range and words", () => {
-    expect([LANES.volume.name, LANES.pan.name, LANES.reverbSend.name, LANES.masterVolume.name]).toEqual([
-      "Volume",
-      "Pan",
-      "Reverb send",
-      "Master volume",
-    ]);
+    expect([LANES.volume.name, LANES.pan.name, LANES.masterVolume.name]).toEqual(["Volume", "Pan", "Master volume"]);
     expect(LANES.volume.reads(0.5)).toBe("50%");
     expect(LANES.pan.reads(-40)).toBe("L40");
     expect(LANES.pan.reads(0)).toBe("C");
-    expect(LANES.reverbSend.reads(30)).toBe("30%");
     expect(LANES.masterVolume.reads(70)).toBe("70%");
   });
 
@@ -76,7 +70,7 @@ describe("a lane's setting", () => {
 
   it("offers every lane with a track shown, and only the master's without one", () => {
     const project = { tracks: [track(3, "Synth")] };
-    expect(lanesFor(project, 3)).toEqual(["volume", "pan", "reverbSend", "masterVolume"]);
+    expect(lanesFor(project, 3)).toEqual(["volume", "pan", "masterVolume"]);
     expect(lanesFor(project, null)).toEqual(["masterVolume"]);
   });
 
@@ -84,7 +78,7 @@ describe("a lane's setting", () => {
     const sends = [{ busId: 8, amount: 30, curve: [] }, { busId: 5, amount: 0, curve }];
     const project = { ...emptyProject, buses: [bus(5, "Verb"), bus(8, "Delay")], tracks: [track(3, "Synth", { sends })] };
 
-    expect(lanesFor(project, 3)).toEqual(["volume", "pan", "reverbSend", "send:8", "send:5", "masterVolume"]);
+    expect(lanesFor(project, 3)).toEqual(["volume", "pan", "send:8", "send:5", "masterVolume"]);
     expect([kindOf("send:5", project.buses).name, kindOf("send:5", project.buses).inWords]).toEqual(["Send to Verb", "send to Verb"]);
     expect([kindOf("send:5").low, kindOf("send:5").high, kindOf("send:5").rest]).toEqual([0, 100, 0]);
     expect(automatedOf("send:5", 3)).toEqual({ setting: "send", trackId: 3, busId: 5 });
@@ -119,7 +113,7 @@ describe("a lane's picture", () => {
   it("reads a height back as a value held in the range and rounded to the setting's step", () => {
     expect(valueAtY(HEIGHT / 4, LANES.volume, HEIGHT)).toBe(0.75);
     expect(valueAtY(-10, LANES.pan, HEIGHT)).toBe(100);
-    expect(valueAtY(HEIGHT + 10, LANES.reverbSend, HEIGHT)).toBe(0);
+    expect(valueAtY(HEIGHT + 10, LANES.masterVolume, HEIGHT)).toBe(0);
     expect(valueAtY(HEIGHT / 3, LANES.masterVolume, HEIGHT)).toBe(67);
   });
 
@@ -346,7 +340,7 @@ describe("a point being dragged", () => {
 
 describe("showing and hiding lanes", () => {
   it("shows a hidden lane in its place among the shown ones and hides a shown one, leaving the others", () => {
-    const offered = ["volume", "pan", "reverbSend", "send:4", "masterVolume"] as const;
+    const offered = ["volume", "pan", "send:4", "masterVolume"] as const;
     expect(lanesToggled(["volume", "masterVolume"], "pan", offered)).toEqual(["volume", "pan", "masterVolume"]);
     expect(lanesToggled(["volume", "pan"], "volume", offered)).toEqual(["pan"]);
     expect(lanesToggled(["volume", "masterVolume"], "send:4", offered)).toEqual(["volume", "send:4", "masterVolume"]);
@@ -360,7 +354,7 @@ describe("showing and hiding lanes", () => {
 describe("typing a lane's value", () => {
   it("reads back what the lane shows, with or without its percent sign", () => {
     expect(["50%", "50", " 7.5 % "].map(LANES.volume.typed)).toEqual([0.5, 0.5, 0.075]);
-    expect(["40%", "40"].map(LANES.reverbSend.typed)).toEqual([40, 40]);
+    expect(["40%", "40"].map(LANES.masterVolume.typed)).toEqual([40, 40]);
     expect(LANES.masterVolume.typed("100%")).toBe(100);
   });
 
@@ -434,6 +428,6 @@ describe("a point named for its menu", () => {
     const [point] = lanePoints(curve);
     expect(typedPointOf(point, LANES.volume, meter)).toEqual({ value: "25%", position: "2.1.000" });
     expect(settingPointWords(point, LANES.volume, meter)).toBe("Set the volume point at 2.1.000: 25%");
-    expect(settingPointWords({ ...point, value: 40 }, LANES.reverbSend, meter)).toBe("Set the reverb send point at 2.1.000: 40%");
+    expect(settingPointWords({ ...point, value: 40 }, LANES.masterVolume, meter)).toBe("Set the master volume point at 2.1.000: 40%");
   });
 });

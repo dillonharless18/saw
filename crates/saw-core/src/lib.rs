@@ -639,7 +639,6 @@ pub struct Project {
     master_volume: u8,
     master_volume_curve: Curve,
     master: Strip,
-    reverb_settings: ReverbSettings,
     next_id: u32,
 }
 
@@ -672,7 +671,6 @@ impl Project {
             master_volume: MASTER_AT_REST,
             master_volume_curve: Curve::EMPTY,
             master: Strip::AT_REST,
-            reverb_settings: ReverbSettings::AT_REST,
             next_id: 1,
         };
         Self { loop_range: project.whole_project_cycle(), ..project }
@@ -1059,8 +1057,7 @@ mod missing_audio;
 mod mix;
 mod named_notes;
 mod pan;
-mod reverb_send;
-mod reverb_settings;
+mod reverb_left_behind;
 mod sound;
 mod sound_settings;
 mod sound_settings_asked;
@@ -1121,9 +1118,7 @@ pub use pan::{HARD_SIDE, Pan};
 pub use strip::{Strip, StripKey, StripSetting};
 pub use buses::{Bus, BusId, MAX_BUSES, Output};
 pub use sends::{LOUDEST_SEND, Send, SendAmount, SendRefusal, TakenSend};
-pub use reverb_settings::{MOST_REVERB, REVERB_AT_REST, ReverbPart};
-use reverb_settings::ReverbSettings;
-pub use reverb_send::{MOST_SENT, ReverbSend};
+pub use reverb_left_behind::{ReverbLeftBehind, SentToTheReverb, StripSending};
 pub use history::History;
 pub use lyric::{Lyric, LyricRefused, MAX_LYRIC_BYTES};
 pub use syllables::{Syllable, syllables_of};

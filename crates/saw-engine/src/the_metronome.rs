@@ -4,7 +4,6 @@ use saw_core::{ClickSound, Command, FrameClock, PADS, Project, Sound, TimeSignat
 
 use crate::each_track_on_its_own_strip::{ROUNDING, SAMPLE_RATE, apart, peak, sequence_of, two_tracks};
 use crate::metronome::{Click, Count, frames_of_a_click};
-use crate::reverb::given::LARGE_AND_LOUD;
 use crate::pan::Pan;
 use crate::stereo::Stereo;
 use crate::{AudioProcessor, EngineHandle, Metronome, Sequence, create_engine};
@@ -20,7 +19,6 @@ const HALF_A_BEAT: usize = BEAT / 2;
 const COUNTS_IN_TWO_BARS_AND_A_HALF_OF_4_4: u64 = 10;
 const COUNTS_IN_TWO_BARS_AND_A_HALF_OF_6_8: u64 = 15;
 const COUNTS_IN_TWO_BARS_OF_4_4: u64 = 8;
-const ALL_THE_WAY: f32 = 1.0;
 const SILENT_FADER: f32 = 0.0;
 const SILENT_BEFORE_A_CLICK: usize = 16;
 const TWO_BARS_AND_A_HALF_OF_4_4: usize = 5 * A_BAR_OF_4_4_AT_120 as usize / 2;
@@ -243,7 +241,7 @@ fn the_click_over_full_scale_music_and_previews_stays_within_full_scale() {
 }
 
 #[test]
-fn track_mute_solo_faders_pan_and_sends_leave_the_click_as_it_is_with_no_tracks() {
+fn track_mute_solo_faders_and_pan_leave_the_click_as_it_is_with_no_tracks() {
     let meter = TimeSignature::new(4, 4);
     let silent = silent_two_bars(meter);
     let alone = outs(&heard(&mut clicking(&silent).1, TWO_BARS_AND_A_HALF_OF_4_4));
@@ -252,7 +250,7 @@ fn track_mute_solo_faders_pan_and_sends_leave_the_click_as_it_is_with_no_tracks(
     mixed.set_track_setting(first, TrackSetting::Muted(true)).unwrap();
     mixed.set_track_setting(second, TrackSetting::Soloed(true)).unwrap();
     mixed.set_track_setting(second, TrackSetting::Volume(SILENT_FADER)).unwrap();
-    let sequence = sequence_of(&mixed).panned(second, Pan::HARD_LEFT).sending(second, ALL_THE_WAY).sending(first, ALL_THE_WAY);
+    let sequence = sequence_of(&mixed).panned(second, Pan::HARD_LEFT);
     let through_the_tracks = outs(&heard_with(playing_with_the_metronome(sequence, Metronome::On).1, TWO_BARS_AND_A_HALF_OF_4_4));
 
     assert_eq!(through_the_tracks, alone);
@@ -286,12 +284,3 @@ fn after_stop_no_new_click_is_struck_while_the_music_fades() {
     assert!(heard(&mut processor, BEAT).iter().all(|h| h.out == Stereo::SILENCE));
 }
 
-#[test]
-fn a_click_never_reaches_the_reverb_however_large_and_loud_it_is() {
-    let silent = silent_two_bars(TimeSignature::new(4, 4));
-    let dry = outs(&heard(&mut clicking(&silent).1, TWO_BARS_AND_A_HALF_OF_4_4));
-    let through_a_wet_reverb = sequence_of(&silent).with_reverb(LARGE_AND_LOUD);
-    let wet = outs(&heard_with(playing_with_the_metronome(through_a_wet_reverb, Metronome::On).1, TWO_BARS_AND_A_HALF_OF_4_4));
-
-    assert_eq!(wet, dry);
-}

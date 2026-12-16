@@ -15,13 +15,11 @@ const SUBMENU_TEXT: &str = "Track Heads";
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Part {
     Pan,
-    Send,
     NotesBehind,
 }
 
-const PARTS: [(Part, &str, &str); 3] = [
+const PARTS: [(Part, &str, &str); 2] = [
     (Part::Pan, "trackHeadPan", "Pan"),
-    (Part::Send, "trackHeadSend", "Send"),
     (Part::NotesBehind, "trackHeadNotesBehind", "Notes Behind Switches"),
 ];
 
@@ -32,7 +30,6 @@ pub(crate) fn part_chosen_by(id: &str) -> Option<Part> {
 pub(crate) fn shows(heads: TrackHeads, part: Part) -> bool {
     match part {
         Part::Pan => heads.pan,
-        Part::Send => heads.send,
         Part::NotesBehind => heads.notes_behind,
     }
 }
@@ -97,13 +94,13 @@ mod tests {
     #[test]
     fn the_page_hears_a_part_chosen_under_the_names_it_listens_for() {
         assert_eq!(TRACK_HEAD_CHOSEN, "track-head-chosen");
-        assert_eq!(PARTS.map(|(part, _, _)| serde_json::to_value(part).unwrap()), [serde_json::json!("pan"), serde_json::json!("send"), serde_json::json!("notesBehind")]);
+        assert_eq!(PARTS.map(|(part, _, _)| serde_json::to_value(part).unwrap()), [serde_json::json!("pan"), serde_json::json!("notesBehind")]);
     }
 
     #[test]
     fn the_menu_is_view_track_heads_with_one_check_item_for_each_part() {
         assert_eq!((VIEW_MENU_TITLE, SUBMENU_TEXT), ("View", "Track Heads"));
-        assert_eq!(PARTS.map(|(_, _, text)| text), ["Pan", "Send", "Notes Behind Switches"]);
+        assert_eq!(PARTS.map(|(_, _, text)| text), ["Pan", "Notes Behind Switches"]);
     }
 
     #[test]
@@ -117,8 +114,8 @@ mod tests {
 
     #[test]
     fn the_page_reads_the_parts_by_the_names_it_knows() {
-        let json = serde_json::to_value(TrackHeads { pan: false, send: true, notes_behind: false }).unwrap();
+        let json = serde_json::to_value(TrackHeads { pan: false, notes_behind: true }).unwrap();
 
-        assert_eq!(json, serde_json::json!({ "pan": false, "send": true, "notesBehind": false }));
+        assert_eq!(json, serde_json::json!({ "pan": false, "notesBehind": true }));
     }
 }

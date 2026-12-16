@@ -1,6 +1,6 @@
-use saw_core::{Automated, Clip, Command, CurveEdit, MASTER_AT_REST, Note, Output, Pad, Project, ReverbPart, Sound, StripKey, StripSetting, TimeSignature, TrackId, TrackSetting};
+use saw_core::{Automated, Clip, Command, CurveEdit, MASTER_AT_REST, Note, Output, Pad, Project, Sound, StripKey, StripSetting, TimeSignature, TrackId, TrackSetting};
 use saw_engine::{
-    AudioRegion, RENDER_SAMPLE_RATE, Render, SampleBuffer, Instrument, Sequence, SinePerNote, Stereo, create_engine, most_frames_a_stem_runs, render_reverb_stem, render_reverb_stem_into, render_reverb_stem_playing_through_into, render_stem, render_stem_into, render_stem_playing_through_into,
+    AudioRegion, RENDER_SAMPLE_RATE, Render, SampleBuffer, Instrument, Sequence, SinePerNote, Stereo, create_engine, most_frames_a_stem_runs, render_stem, render_stem_into, render_stem_playing_through_into,
     render_stems, render_to_the_end, render_to_the_end_through, BusId, Effect, HeardLater, PlayingThrough, ScaledAndRaised,
 };
 
@@ -373,8 +373,7 @@ fn pan(project: &mut Project, track: TrackId, pan: i8) {
     project.apply(Command::SetTrackPan { track, pan }).expect("the pan is on the slider");
 }
 
-fn sent_all_to_the_reverb_with_the_master_half_way(project: &mut Project, track: TrackId) {
-    send(project, track, SENT_ALL);
+fn with_the_master_half_way(project: &mut Project) {
     project.apply(Command::SetMasterVolume { percent: MASTER_HALF_WAY }).expect("the master is 0 to 100");
 }
 
@@ -426,22 +425,22 @@ fn a_centred_tracks_stem_is_the_track_alone_rendered_as_it_was_before_stems_carr
 }
 
 #[test]
-fn a_tracks_stem_holds_no_reverb_whatever_its_send_and_is_the_same_whatever_the_master_volume() {
+fn a_tracks_stem_is_the_same_whatever_the_master_volume() {
     let ThreeTracks { mut project, synth, .. } = synth_bass_and_drums_well_below_full_scale();
     let dry_at_the_top = render_stem(&project, synth, &[]);
-    sent_all_to_the_reverb_with_the_master_half_way(&mut project, synth);
+    with_the_master_half_way(&mut project);
 
     let stem = render_stem(&project, synth, &[]);
 
     assert_eq!(stem, dry_at_the_top);
     let played = render_to_the_end(&project.track_alone(synth), &[]);
-    assert!(furthest_apart(&padded_to(&played, stem.frames.len()), &stem.frames) > AUDIBLE, "the send and the master are heard in playback");
+    assert!(furthest_apart(&padded_to(&played, stem.frames.len()), &stem.frames) > AUDIBLE, "the master is heard in playback");
 }
 
 #[test]
-fn a_stem_handed_over_a_block_at_a_time_is_dry_and_before_the_master_too() {
+fn a_stem_handed_over_a_block_at_a_time_is_before_the_master_too() {
     let ThreeTracks { mut project, synth, .. } = synth_bass_and_drums_well_below_full_scale();
-    sent_all_to_the_reverb_with_the_master_half_way(&mut project, synth);
+    with_the_master_half_way(&mut project);
     let mut handed_over = Vec::new();
 
     render_stem_into(&project, synth, &[], |block| {
@@ -453,69 +452,16 @@ fn a_stem_handed_over_a_block_at_a_time_is_dry_and_before_the_master_too() {
     assert_eq!(handed_over, render_stem(&project, synth, &[]).frames);
 }
 
-const SENT_HALF: u8 = 50;
 const A_LITTLE_LEFT: i8 = -40;
 
-fn send(project: &mut Project, track: TrackId, send: u8) {
-    project.apply(Command::SetTrackSend { track, send }).expect("a send is 0 to 100");
-}
-
-fn reverb_stem_of_every_track(project: &Project) -> Render {
-    let every_track: Vec<TrackId> = project.tracks().iter().map(|track| track.id).collect();
-    render_reverb_stem(project, &every_track, &[])
-}
-
 #[test]
-fn a_track_sending_to_the_reverb_leaves_its_own_stem_dry_and_its_tail_rings_on_in_the_reverb_stem() {
-    let ThreeTracks { mut project, synth, .. } = synth_bass_and_drums_well_below_full_scale();
-    let dry = render_stem(&project, synth, &[]);
-    send(&mut project, synth, SENT_ALL);
-
-    let stem = render_stem(&project, synth, &[]);
-    let reverb = reverb_stem_of_every_track(&project);
-
-    assert_eq!(stem, dry, "the track's own stem holds none of the reverb");
-    let after_the_chord_has_died = frame_of_bar(2) + SYNTH_RELEASE_FRAMES + RING_OUT_BLOCK_FRAMES;
-    assert_eq!(heard_from(&stem, after_the_chord_has_died, A_TENTH_OF_A_SECOND), 0.0, "the dry chord has died away");
-    assert!(heard_from(&reverb, after_the_chord_has_died, A_TENTH_OF_A_SECOND) > AUDIBLE / 10.0, "the reverb's tail is still heard");
-}
-
-#[test]
-fn the_reverb_stem_holds_none_of_the_dry_tracks_so_with_the_mix_at_0_it_is_silent_from_its_first_frame() {
-    let ThreeTracks { mut project, synth, .. } = synth_bass_and_drums_well_below_full_scale();
-    send(&mut project, synth, SENT_ALL);
-    project.apply(Command::SetReverb { part: ReverbPart::Mix, percent: 0 }).expect("the mix is 0 to 100");
-
-    let reverb = reverb_stem_of_every_track(&project);
-
-    assert_eq!(peak(&reverb.frames), 0.0, "with the reverb's mix down, nothing is left to hear");
-}
-
-#[test]
-fn a_tracks_send_feeds_the_reverb_stem_whether_it_is_muted_or_another_track_is_soloed_and_whatever_the_master_volume() {
-    let ThreeTracks { mut project, synth, drums, .. } = synth_bass_and_drums_well_below_full_scale();
-    send(&mut project, synth, SENT_ALL);
-    let heard = reverb_stem_of_every_track(&project);
-
-    set_on_project(&mut project, synth, TrackSetting::Muted(true));
-    set_on_project(&mut project, drums, TrackSetting::Soloed(true));
-    project.apply(Command::SetMasterVolume { percent: MASTER_HALF_WAY }).expect("the master is 0 to 100");
-
-    assert!(peak(&heard.frames) > AUDIBLE);
-    assert_eq!(reverb_stem_of_every_track(&project), heard);
-}
-
-#[test]
-fn every_stem_with_the_reverb_stem_sums_to_the_whole_render_before_the_master_below_the_limiter() {
+fn every_stem_sums_to_the_whole_render_before_the_master_below_the_limiter() {
     let ThreeTracks { mut project, synth, bass, drums } = synth_bass_and_drums_well_below_full_scale();
-    send(&mut project, synth, SENT_ALL);
-    send(&mut project, drums, SENT_HALF);
     pan(&mut project, bass, A_LITTLE_LEFT);
     set_on_project(&mut project, bass, TrackSetting::Volume(HALF_WAY_UP_THE_FADER));
 
     let whole = render_to_the_end(&project, &[]);
-    let mut stems = render_stems(&project, &[synth, bass, drums], &[]);
-    stems.push(reverb_stem_of_every_track(&project));
+    let stems = render_stems(&project, &[synth, bass, drums], &[]);
 
     assert!(peak(&whole.frames) < FULL_SCALE, "the limiter leaves the mix alone at {}", peak(&whole.frames));
     let frames = stems.iter().map(|stem| stem.frames.len()).chain([whole.frames.len()]).max().unwrap_or(0);
@@ -523,21 +469,6 @@ fn every_stem_with_the_reverb_stem_sums_to_the_whole_render_before_the_master_be
     let summed: Vec<Stereo> = (0..frames).map(|frame| padded.iter().map(|stem| stem[frame]).sum()).collect();
     let apart = furthest_apart(&summed, &padded_to(&whole, frames));
     assert!(apart < ROUNDING, "the stems summed are {apart} from the whole render at most");
-}
-
-#[test]
-fn a_reverb_stem_handed_over_a_block_at_a_time_is_the_one_rendered_whole() {
-    let ThreeTracks { mut project, synth, bass, drums } = synth_bass_and_drums_well_below_full_scale();
-    send(&mut project, synth, SENT_ALL);
-    let mut handed_over = Vec::new();
-
-    render_reverb_stem_into(&project, &[synth, bass, drums], &[], |block| {
-        handed_over.extend_from_slice(block);
-        Ok::<(), ()>(())
-    })
-    .unwrap();
-
-    assert_eq!(handed_over, reverb_stem_of_every_track(&project).frames);
 }
 
 fn sines() -> Box<dyn Instrument> {
@@ -555,19 +486,15 @@ fn handed_over(render_into: impl FnOnce(&mut dyn FnMut(&[Stereo]) -> Result<(), 
 }
 
 #[test]
-fn a_track_playing_through_its_instrument_sends_what_the_instrument_plays_into_the_reverb_stem_and_the_stems_still_sum_to_the_whole() {
-    let ThreeTracks { mut project, synth, bass, drums } = synth_bass_and_drums_well_below_full_scale();
-    send(&mut project, synth, SENT_ALL);
-    let every_track = [synth, bass, drums];
+fn a_track_playing_through_its_instrument_has_what_the_instrument_plays_in_its_stem_and_the_stems_still_sum_to_the_whole() {
+    let ThreeTracks { project, synth, bass, drums } = synth_bass_and_drums_well_below_full_scale();
 
     let whole = render_to_the_end_through(&project, &[], PlayingThrough::instruments(vec![(synth, sines())]));
     let synth_stem = handed_over(|put| render_stem_playing_through_into(&project, synth, &[], PlayingThrough::instruments(vec![(synth, sines())]), put));
-    let reverb = handed_over(|put| render_reverb_stem_playing_through_into(&project, &every_track, &[], PlayingThrough::instruments(vec![(synth, sines())]), put));
-    let stems = [synth_stem, render_stem(&project, bass, &[]), render_stem(&project, drums, &[]), reverb.clone()];
-
-    let built_in = reverb_stem_of_every_track(&project);
+    let built_in = render_stem(&project, synth, &[]);
     let heard = BAR_FRAMES_AT_120_BPM;
-    assert!(furthest_apart(&reverb.frames[..heard], &built_in.frames[..heard]) > AUDIBLE / 10.0, "the reverb holds the instrument, not the built-in sound");
+    assert!(furthest_apart(&synth_stem.frames[..heard], &built_in.frames[..heard]) > AUDIBLE / 10.0, "the stem holds the instrument, not the built-in sound");
+    let stems = [synth_stem, render_stem(&project, bass, &[]), render_stem(&project, drums, &[])];
     assert!(peak(&whole.frames) < FULL_SCALE, "the limiter leaves the mix alone at {}", peak(&whole.frames));
     let frames = stems.iter().map(|stem| stem.frames.len()).chain([whole.frames.len()]).max().unwrap_or(0);
     let padded: Vec<Vec<Stereo>> = stems.iter().map(|stem| padded_to(stem, frames)).collect();
@@ -646,12 +573,11 @@ fn a_buses_effect_and_fader_are_heard_in_the_mixdown_and_in_no_stem() {
 }
 
 #[test]
-fn a_muted_bus_leaves_the_mixdown_silent_with_its_tracks_sends_to_another_bus_and_the_reverb() {
+fn a_muted_bus_leaves_the_mixdown_silent_with_its_tracks_sends_to_another_bus() {
     let mut on_a_bus = a_synth_on_a_bus();
     on_a_bus.project.apply(Command::AddBus { name: "Other".into() }).expect("a second bus is room enough");
     let other = on_a_bus.project.buses()[1].id;
     on_a_bus.project.apply(Command::AddSend { strip: StripKey::Track(on_a_bus.track), place: 0, bus: other, amount: SENT_ALL }).expect("the bus is in the project");
-    send(&mut on_a_bus.project, on_a_bus.track, SENT_ALL);
     assert!(peak(&render_to_the_end(&on_a_bus.project, &[]).frames) > AUDIBLE);
 
     on_a_bus.project.set_bus_setting(on_a_bus.bus, StripSetting::Muted(true)).expect("a bus can be muted");
@@ -719,17 +645,6 @@ fn a_master_effect_is_heard_in_the_mixdown_and_in_no_stem() {
     assert!(peak(to_the_projects_end(&dry)) > AUDIBLE);
     assert!(furthest_apart(to_the_projects_end(&mixdown), &scaled_frames(to_the_projects_end(&dry), HALVED.scaled_by)) < ROUNDING);
     assert_eq!(stem, render_stem(&project, track, &[]));
-}
-
-#[test]
-fn a_master_effect_is_in_no_reverb_stem() {
-    let ThreeTracks { mut project, synth, bass, drums } = synth_bass_and_drums_well_below_full_scale();
-    send(&mut project, synth, SENT_ALL);
-    let every_track = [synth, bass, drums];
-
-    let reverb = handed_over(|put| render_reverb_stem_playing_through_into(&project, &every_track, &[], through_the_master(HALVED), put));
-
-    assert_eq!(reverb, reverb_stem_of_every_track(&project));
 }
 
 #[test]

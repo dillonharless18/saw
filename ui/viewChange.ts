@@ -75,7 +75,6 @@ export interface ViewChangeSelecting<Select> {
   clickPitch: number | LeftAsItIs;
   clickLength: number | LeftAsItIs;
   panKnobs: boolean | LeftAsItIs;
-  sendKnobs: boolean | LeftAsItIs;
   behindSwitches: boolean | LeftAsItIs;
   theme: Theme | LeftAsItIs;
   toolbarHidden: ToolbarHidden | LeftAsItIs;
@@ -110,7 +109,6 @@ export const NO_VIEW_CHANGE: ViewChange = {
   clickPitch: null,
   clickLength: null,
   panKnobs: null,
-  sendKnobs: null,
   behindSwitches: null,
   theme: null,
   toolbarHidden: null,
@@ -458,8 +456,8 @@ function clickPart({ clickVolume, clickPitch, clickLength }: ViewToPlan): PlanPa
   return told === null ? NOTHING_TO_DO : { click, done: [told] };
 }
 
-function trackHeadsPart({ panKnobs, sendKnobs, behindSwitches }: ViewToPlan): PlanPart {
-  const trackHeads: TrackHeadsAsked = { pan: panKnobs, send: sendKnobs, notesBehind: behindSwitches };
+function trackHeadsPart({ panKnobs, behindSwitches }: ViewToPlan): PlanPart {
+  const trackHeads: TrackHeadsAsked = { pan: panKnobs, notesBehind: behindSwitches };
   const told = trackHeadsAskedInWords(trackHeads);
   return told === null ? NOTHING_TO_DO : { trackHeads, done: [told] };
 }

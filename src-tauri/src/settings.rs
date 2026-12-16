@@ -238,8 +238,8 @@ mod tests {
         change_settings_in(&file, SettingChange::LastLayout(bare.clone())).unwrap();
 
         assert_eq!(settings_in(&file).last_layout, bare);
-        let older = settings_from(r#"{"undoClaudesMixChanges": true, "toolbarHidden": ["tempo", "loudness_meter"], "trackHeads": {"send": false}}"#);
-        assert_eq!(older.last_layout, Layout { toolbar_hidden: vec![ToolbarItem::Tempo], track_heads: TrackHeads { send: false, ..TrackHeads::ALL_SHOWN }, ..Layout::DEFAULT });
+        let older = settings_from(r#"{"undoClaudesMixChanges": true, "toolbarHidden": ["tempo", "loudness_meter"], "trackHeads": {"pan": false}}"#);
+        assert_eq!(older.last_layout, Layout { toolbar_hidden: vec![ToolbarItem::Tempo], track_heads: TrackHeads { pan: false, ..TrackHeads::ALL_SHOWN }, ..Layout::DEFAULT });
         assert!(older.undo_claudes_mix_changes, "the other settings are kept");
         assert_eq!(settings_from(r#"{"undoClaudesMixChanges": true}"#).last_layout, Layout::DEFAULT);
         let unreadable = settings_from(r#"{"undoClaudesMixChanges": true, "toolbarHidden": "tempo", "trackHeads": {"pan": "hidden"}}"#);

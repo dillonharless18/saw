@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use saw_core::{BusId, Command, CommandError, Grid, HandStep, LiveSetting, CountInSwitch, Metronome, NoteRef, Pad, Project, RecordInput, ReverbPart, SCALES, Session, Sound, StripSetting, TrackKind, TimeSignature, Track, TrackId, TrackSetting};
+use saw_core::{BusId, Command, CommandError, Grid, HandStep, LiveSetting, CountInSwitch, Metronome, NoteRef, Pad, Project, RecordInput, SCALES, Session, Sound, StripSetting, TrackKind, TimeSignature, Track, TrackId, TrackSetting};
 use saw_engine::output::{OutputInfo, start_default_output};
 use saw_engine::{AudioPool, DefaultMic, EngineHandle, Keyboards, KeysShowing, Sent, Sequence, audio_regions};
 use security_framework::passwords::{get_generic_password, set_generic_password};
@@ -442,54 +442,30 @@ fn set_bus_setting(state: tauri::State<'_, AppState>, bus_id: u32, setting: BusS
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
-#[serde(rename_all = "camelCase")]
-enum ReverbPartDto {
-    Size,
-    Mix,
-}
-
-impl From<ReverbPartDto> for ReverbPart {
-    fn from(part: ReverbPartDto) -> Self {
-        match part {
-            ReverbPartDto::Size => ReverbPart::Size,
-            ReverbPartDto::Mix => ReverbPart::Mix,
-        }
-    }
-}
-
-#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
 #[serde(tag = "type", rename_all = "camelCase")]
 enum LiveSettingDto {
     MasterVolume { percent: u8 },
-    Reverb { part: ReverbPartDto, percent: u8 },
     #[serde(rename_all = "camelCase")]
     TrackPan { track_id: u32, pan: i8 },
-    #[serde(rename_all = "camelCase")]
-    TrackSend { track_id: u32, send: u8 },
     #[serde(rename_all = "camelCase")]
     SoundSettings { track_id: u32, settings: Option<sound_settings_page::SoundSettingsDto> },
     #[serde(rename_all = "camelCase")]
     Send { of: view::StripDto, bus_id: u32, amount: u8 },
     #[serde(rename_all = "camelCase")]
     BusPan { bus_id: u32, pan: i8 },
-    #[serde(rename_all = "camelCase")]
-    BusSend { bus_id: u32, send: u8 },
 }
 
 impl From<LiveSettingDto> for LiveSetting {
     fn from(setting: LiveSettingDto) -> Self {
         match setting {
             LiveSettingDto::MasterVolume { percent } => LiveSetting::MasterVolume { percent },
-            LiveSettingDto::Reverb { part, percent } => LiveSetting::Reverb { part: part.into(), percent },
             LiveSettingDto::TrackPan { track_id, pan } => LiveSetting::TrackPan { track: TrackId(track_id), pan },
-            LiveSettingDto::TrackSend { track_id, send } => LiveSetting::TrackSend { track: TrackId(track_id), send },
             LiveSettingDto::SoundSettings { track_id, settings } => LiveSetting::SoundSettings {
                 track: TrackId(track_id),
                 settings: settings.map(Into::into),
             },
             LiveSettingDto::Send { of, bus_id, amount } => LiveSetting::Send { strip: of.into(), bus: saw_core::BusId(bus_id), amount },
             LiveSettingDto::BusPan { bus_id, pan } => LiveSetting::BusPan { bus: BusId(bus_id), pan },
-            LiveSettingDto::BusSend { bus_id, send } => LiveSetting::BusSend { bus: BusId(bus_id), send },
         }
     }
 }
@@ -1008,44 +984,6 @@ mod tests {
     }
 
     #[test]
-    fn the_reverbs_size_and_mix_set_by_hand_reach_the_core_each_as_one_undo_step() {
-        let mut session = demo_session();
-
-        session.edit(vec![edit(r#"{"type":"setReverb","part":"size","percent":80}"#).unwrap()]).unwrap();
-        session.edit(vec![edit(r#"{"type":"setReverb","part":"mix","percent":30}"#).unwrap()]).unwrap();
-
-        let view = page_json(ProjectView::of(&session));
-        assert_eq!((&view["reverbSize"], &view["reverbMix"]), (&serde_json::json!(80), &serde_json::json!(30)));
-        assert_eq!(view["doneSteps"].as_array().map(Vec::len), Some(2));
-    }
-
-    #[test]
-    fn each_reverb_sliders_live_change_and_the_drags_end_reach_the_core() {
-        for (part, part_word, view_key) in [(ReverbPart::Size, "size", "reverbSize"), (ReverbPart::Mix, "mix", "reverbMix")] {
-            let mut session = demo_session();
-
-            let mid_drag = page_json(dragged(&mut session, live(&format!(r#"{{"type":"reverb","part":"{part_word}","percent":70}}"#))).unwrap());
-            assert_eq!(mid_drag[view_key], 70, "{part_word} heard at once");
-            assert_eq!(mid_drag["doneSteps"], serde_json::json!([]), "not yet a step");
-
-            let ended = page_json(drag_ended(&mut session));
-            assert_eq!(ended[view_key], 70);
-            assert_eq!(ended["doneSteps"].as_array().map(Vec::len), Some(1), "the drag is one step");
-            session.undo().unwrap();
-            assert_eq!(session.project().reverb(part), 50);
-        }
-    }
-
-    #[test]
-    fn a_live_reverb_size_past_the_top_is_refused_with_the_cores_reason() {
-        let mut session = demo_session();
-
-        let refused = dragged(&mut session, live(r#"{"type":"reverb","part":"size","percent":101}"#)).err().unwrap();
-
-        assert!(refused.contains("a large hall"), "{refused}");
-    }
-
-    #[test]
     fn a_tracks_pan_set_by_hand_reaches_the_core_as_one_undo_step() {
         let mut session = demo_session();
         let track = session.project().tracks()[0].id.0;
@@ -1070,33 +1008,6 @@ mod tests {
         assert_eq!(ended["doneSteps"].as_array().map(Vec::len), Some(1), "the drag is one step");
         session.undo().unwrap();
         assert_eq!(session.project().tracks()[0].strip.pan.towards_the_right(), 0);
-    }
-
-    #[test]
-    fn a_tracks_reverb_send_set_by_hand_reaches_the_core_as_one_undo_step() {
-        let mut session = demo_session();
-        let track = session.project().tracks()[0].id.0;
-
-        session.edit(vec![edit(&format!(r#"{{"type":"setTrackSend","trackId":{track},"send":25}}"#)).unwrap()]).unwrap();
-
-        let view = page_json(ProjectView::of(&session));
-        assert_eq!(view["tracks"][0]["reverbSend"], 25);
-        assert_eq!(view["doneSteps"].as_array().map(Vec::len), Some(1));
-    }
-
-    #[test]
-    fn a_reverb_sends_live_change_and_the_drags_end_reach_the_core() {
-        let mut session = demo_session();
-        let track = session.project().tracks()[0].id.0;
-
-        let mid_drag = page_json(dragged(&mut session, live(&format!(r#"{{"type":"trackSend","trackId":{track},"send":40}}"#))).unwrap());
-        assert_eq!(mid_drag["tracks"][0]["reverbSend"], 40, "heard at once");
-        assert_eq!(mid_drag["doneSteps"], serde_json::json!([]), "not yet a step");
-
-        let ended = page_json(drag_ended(&mut session));
-        assert_eq!(ended["doneSteps"].as_array().map(Vec::len), Some(1), "the drag is one step");
-        session.undo().unwrap();
-        assert_eq!(session.project().tracks()[0].strip.reverb_send.percent(), 0);
     }
 
     fn session_with_a_bus() -> (Session, u32, u32) {
@@ -1171,9 +1082,7 @@ mod tests {
         assert_eq!(edit(r#"{"type":"routeTrack","trackId":2,"busId":7}"#), Ok(Command::RouteTrack { track: TrackId(2), output: saw_core::Output::Bus(bus) }));
         assert_eq!(edit(r#"{"type":"routeTrack","trackId":2,"busId":null}"#), Ok(Command::RouteTrack { track: TrackId(2), output: saw_core::Output::Master }));
         assert_eq!(edit(r#"{"type":"setBusPan","busId":7,"pan":-20}"#), Ok(Command::SetBusPan { bus, pan: -20 }));
-        assert_eq!(edit(r#"{"type":"setBusSend","busId":7,"send":30}"#), Ok(Command::SetBusSend { bus, send: 30 }));
         assert_eq!(LiveSetting::from(live(r#"{"type":"busPan","busId":7,"pan":-20}"#)), LiveSetting::BusPan { bus, pan: -20 });
-        assert_eq!(LiveSetting::from(live(r#"{"type":"busSend","busId":7,"send":30}"#)), LiveSetting::BusSend { bus, send: 30 });
         assert_eq!(
             edit(r#"{"type":"addEffect","of":{"strip":"bus","bus":7},"pluginId":"au:x"}"#),
             Ok(Command::AddEffect { strip: StripKey::Bus(bus), effect: saw_core::PluginRef { id: "au:x".into(), state: Vec::new() } })
@@ -1573,7 +1482,7 @@ mod tests {
             keys_of(&project),
             [
                 "arrangement", "buses", "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "edition", "gridTicks", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterEffects", "masterEffectsOn", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "paneWidths", "proposal",
-                "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "reverbMix", "reverbSize", "setAside", "songMapHeight", "soundMenus", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "toolbarHidden", "trackHeads", "trackId",
+                "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "setAside", "songMapHeight", "soundMenus", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "toolbarHidden", "trackHeads", "trackId",
                 "tracks", "unsaved",
             ]
         );
@@ -1582,7 +1491,7 @@ mod tests {
         assert_eq!(
             keys_of(&project["tracks"][0]),
             [
-                "busesItMaySendTo", "clips", "colour", "effects", "effectsOn", "folded", "glideMs", "id", "muted", "name", "outputBus", "pan", "panCurve", "plugin", "pluginSound", "reverbSend", "reverbSendCurve", "sends", "shownOnOthers", "showsOthers",
+                "busesItMaySendTo", "clips", "colour", "effects", "effectsOn", "folded", "glideMs", "id", "muted", "name", "outputBus", "pan", "panCurve", "plugin", "pluginSound", "sends", "shownOnOthers", "showsOthers",
                 "soloed", "sound", "soundSettings", "volume", "volumeCurve",
             ]
         );
@@ -1621,10 +1530,6 @@ mod tests {
         assert_eq!(
             curve(r#"{"setting":"send","trackId":2,"busId":7}"#, r#"{"type":"add","tick":0,"value":40}"#),
             Ok(Command::EditCurve { of: Automated::Send { from: StripKey::Track(TrackId(2)), to: BusId(7) }, edit: CurveEdit::Add { tick: 0, value: 40.0 } })
-        );
-        assert_eq!(
-            curve(r#"{"setting":"reverbSend","trackId":2}"#, r#"{"type":"delete","tick":960,"which":"first"}"#),
-            Ok(Command::EditCurve { of: Automated::ReverbSend(TrackId(2)), edit: CurveEdit::Delete { tick: 960, which: Which::First } })
         );
         assert_eq!(
             curve(volume, r#"{"type":"moveSeveral","points":[{"tick":0,"which":"first"},{"tick":480,"which":"second"}],"byTicks":-240,"byValue":0.125}"#),
@@ -1696,7 +1601,6 @@ mod tests {
         assert_eq!(project["tracks"][0]["panCurve"], serde_json::json!([{ "tick": 0, "value": -100.0 }, { "tick": 3_840, "value": 50.0 }]));
         assert_eq!(project["masterVolumeCurve"], serde_json::json!([{ "tick": 960, "value": 20.0 }]));
         assert_eq!(project["tracks"][0]["volumeCurve"], serde_json::json!([]));
-        assert_eq!(project["tracks"][0]["reverbSendCurve"], serde_json::json!([]));
     }
 
     #[test]

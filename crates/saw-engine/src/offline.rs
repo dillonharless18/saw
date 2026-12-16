@@ -110,24 +110,6 @@ pub fn render_stem_playing_through_into<E>(
     rendered_into(Sequence::for_a_stem(project, track, RENDER_SAMPLE_RATE, regions), through.before_the_master(), put)
 }
 
-pub fn render_reverb_stem(project: &Project, sending: &[TrackId], regions: &[AudioRegion]) -> Render {
-    rendered(Sequence::for_the_reverb(project, sending, RENDER_SAMPLE_RATE, regions), PlayingThrough::default())
-}
-
-pub fn render_reverb_stem_into<E>(project: &Project, sending: &[TrackId], regions: &[AudioRegion], put: impl FnMut(&[Stereo]) -> Result<(), E>) -> Result<u64, E> {
-    render_reverb_stem_playing_through_into(project, sending, regions, PlayingThrough::default(), put)
-}
-
-pub fn render_reverb_stem_playing_through_into<E>(
-    project: &Project,
-    sending: &[TrackId],
-    regions: &[AudioRegion],
-    through: PlayingThrough,
-    put: impl FnMut(&[Stereo]) -> Result<(), E>,
-) -> Result<u64, E> {
-    rendered_into(Sequence::for_the_reverb(project, sending, RENDER_SAMPLE_RATE, regions), through.before_the_master(), put)
-}
-
 fn rendered_into<E>(sequence: Sequence, through: PlayingThrough, put: impl FnMut(&[Stereo]) -> Result<(), E>) -> Result<u64, E> {
     let (mut processor, end) = playing_to_the_end(sequence, through);
     past_what_the_master_holds_back(&mut processor);

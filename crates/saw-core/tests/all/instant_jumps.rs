@@ -137,13 +137,12 @@ fn either_point_of_a_jump_moves_on_its_own_in_one_undo_step() {
 #[test]
 fn either_point_of_a_jump_is_deleted_on_its_own_in_one_undo_step() {
     let mut song = a_song();
-    let send = Automated::ReverbSend(song.synth);
-    song.edit(add(send, BAR_5, 0.0));
-    song.edit(add(send, BAR_5, 100.0));
+    song.edit(add(MASTER, BAR_5, 0.0));
+    song.edit(add(MASTER, BAR_5, 100.0));
 
-    assert_eq!(song.one_undo_step(delete(send, BAR_5, Which::First), send), [(BAR_5, 100.0)]);
+    assert_eq!(song.one_undo_step(delete(MASTER, BAR_5, Which::First), MASTER), [(BAR_5, 100.0)]);
     song.session.undo().unwrap();
-    assert_eq!(song.one_undo_step(delete(send, BAR_5, Which::Second), send), [(BAR_5, 0.0)]);
+    assert_eq!(song.one_undo_step(delete(MASTER, BAR_5, Which::Second), MASTER), [(BAR_5, 0.0)]);
 }
 
 #[test]

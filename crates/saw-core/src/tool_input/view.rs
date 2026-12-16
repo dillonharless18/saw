@@ -42,7 +42,6 @@ pub struct ViewAsked {
     pub click_pitch: Option<i8>,
     pub click_length: Option<u8>,
     pub pan_knobs: Option<bool>,
-    pub send_knobs: Option<bool>,
     pub behind_switches: Option<bool>,
     pub theme: Option<&'static str>,
     pub toolbar_hidden: Option<Vec<ToolbarItem>>,
@@ -194,7 +193,6 @@ fn view_asked(fields: Fields) -> Option<ViewAsked> {
         click_pitch: fields.optional("click_pitch", click_pitch_of)?,
         click_length: fields.optional("click_length", click_length_of)?,
         pan_knobs: fields.optional("pan_knobs", yes_or_no)?,
-        send_knobs: fields.optional("send_knobs", yes_or_no)?,
         behind_switches: fields.optional("notes_behind_switches", yes_or_no)?,
         theme: theme_of(fields)?,
         toolbar_hidden: fields.optional("toolbar_hidden", toolbar_hidden_of)?,
@@ -227,7 +225,7 @@ fn set_view_needs() -> String {
          are the first beat of the first bar and the last beat of the last bar, whole numbers from 1, or 0 for the whole bar, and are 0 otherwise), record_input (\"keys\", \"voice\", or \"{UNCHANGED}\"), \
          key_snap (\"on\", \"off\", or \"{UNCHANGED}\"), metronome (\"on\", \"off\", or \"{UNCHANGED}\"), count_in (\"on\", \"off\", or \"{UNCHANGED}\"), record_snap (\"on\", \"off\", or \"{UNCHANGED}\"), clips_strip (\"on\", \"off\", or \"{UNCHANGED}\"), sound_menus (\"on\", \"off\", or \"{UNCHANGED}\"), \
          click_volume (a whole number from 0 to 100, or -1), click_pitch (a whole number of semitones from -12 to 12, or \"{UNCHANGED}\"), click_length (a whole number of milliseconds from 10 to 100, or 0), \
-         pan_knobs (\"on\", \"off\", or \"{UNCHANGED}\"), send_knobs (\"on\", \"off\", or \"{UNCHANGED}\"), notes_behind_switches (\"on\", \"off\", or \"{UNCHANGED}\"), \
+         pan_knobs (\"on\", \"off\", or \"{UNCHANGED}\"), notes_behind_switches (\"on\", \"off\", or \"{UNCHANGED}\"), \
          theme (\"system\", \"light\", \"dark\", or \"{UNCHANGED}\"), \
          toolbar_hidden (every toolbar control to hide, from {toolbar_items}; [] to show them all, or [\"{UNCHANGED}\"]), \
          track_list_width (the track list's width, a whole number of pixels from {track_list_least} to {track_list_most}, or 0), chat_width (the chat's width, a whole number of pixels from {chat_least} to {chat_most}, or 0), \
@@ -238,6 +236,7 @@ fn set_view_needs() -> String {
 }
 
 pub fn set_view(fields: Fields, said: &str) -> Result<ViewAsked, String> {
+    super::the_old_reverb::refused_if_naming_the_old_reverb(fields)?;
     view_asked(fields).ok_or_else(|| refused_quoting(&set_view_needs(), said))
 }
 

@@ -49,13 +49,13 @@ describe("Write and Mix", () => {
     expect(mixer()).toBeNull();
   });
 
-  it("shows Mix when ⌘2 is chosen: the song map above a strip for each track, then Reverb and Master at the right end, and no track list or piano roll", async () => {
+  it("shows Mix when ⌘2 is chosen: the song map above a strip for each track, then Master at the right end, and no track list or piano roll", async () => {
     const app = await renderApp();
 
     await inMix(app);
 
     expect(app.bridge.arrangementCalls).toEqual(["mix"]);
-    expect(strips().map((each) => each.getAttribute("aria-label"))).toEqual(["Synth strip", "Bass strip", "Reverb strip", "Master strip"]);
+    expect(strips().map((each) => each.getAttribute("aria-label"))).toEqual(["Synth strip", "Bass strip", "Master strip"]);
     expect(songMap()).not.toBeNull();
     expect(trackList()).toBeNull();
     expect(pianoRoll()).toBeNull();
@@ -92,7 +92,7 @@ describe("Write and Mix", () => {
 });
 
 describe("a track's strip", () => {
-  it("reads top to bottom like a mixer: effect slots, the reverb send, pan, the fader with its meter, its level, mute and solo, and the name at the foot", async () => {
+  it("reads top to bottom like a mixer: effect slots, pan, the fader with its meter, its level, mute and solo, and the name at the foot", async () => {
     const app = await renderApp();
     await inMix(app);
     const synth = within(strip("Synth"));
@@ -100,7 +100,6 @@ describe("a track's strip", () => {
     const topToBottom = [
       synth.getByRole("list", { name: "Synth: effects" }),
       synth.getByRole("combobox", { name: "Synth: add an effect" }),
-      synth.getByRole("slider", { name: "Synth: reverb send" }),
       synth.getByRole("slider", { name: "Synth: pan" }),
       synth.getByRole("slider", { name: "Synth: volume" }),
       synth.getByRole("meter", { name: "Synth: level" }),
@@ -122,7 +121,7 @@ describe("a track's strip", () => {
     expect(within(strip("Bass")).getByRole("option", { name: "+", selected: true })).not.toBeNull();
   });
 
-  it("has all its controls: its effects and their menu, pan, the reverb send, its fader and meter, mute and solo", async () => {
+  it("has all its controls: its effects and their menu, pan, its fader and meter, mute and solo", async () => {
     const app = await renderApp();
     await inMix(app);
     const synth = strip("Synth");
@@ -130,7 +129,6 @@ describe("a track's strip", () => {
     expect(within(within(synth).getByRole("list", { name: "Synth: effects" })).getAllByRole("listitem")[0].textContent).toContain("AULowpass (Apple)");
     within(synth).getByRole("combobox", { name: "Synth: add an effect" });
     within(synth).getByRole("slider", { name: "Synth: pan" });
-    within(synth).getByRole("slider", { name: "Synth: reverb send" });
     within(synth).getByRole("slider", { name: "Synth: volume" });
     within(synth).getByRole("meter", { name: "Synth: level" });
     within(synth).getByRole("button", { name: "Synth: solo" });
@@ -259,13 +257,11 @@ describe("an effect dragged between strips", () => {
   });
 });
 
-describe("the Reverb and Master strips", () => {
-  it("hold the reverb's size and mix and the master volume", async () => {
+describe("the Master strip", () => {
+  it("holds the master volume", async () => {
     const app = await renderApp();
     await inMix(app);
 
-    within(strip("Reverb")).getByRole("slider", { name: "Reverb: size" });
-    within(strip("Reverb")).getByRole("slider", { name: "Reverb: mix" });
     within(strip("Master")).getByRole("slider", { name: "Master: volume" });
   });
 

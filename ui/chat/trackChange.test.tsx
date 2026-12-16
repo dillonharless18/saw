@@ -1194,6 +1194,6 @@ describe("Claude and buses", () => {
   });
 
   it("is told that a muted bus silences its tracks' sends too", () => {
-    expect(SYSTEM_PROMPT).toContain("A muted bus is silent in full: the tracks going to it are heard nowhere, their reverb sends and their sends to other buses included");
+    expect(SYSTEM_PROMPT).toContain("A muted bus is silent in full: the tracks going to it are heard nowhere, their sends to other buses included");
   });
 });

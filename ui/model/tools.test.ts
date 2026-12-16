@@ -402,8 +402,6 @@ describe("the set_project tool", () => {
         "key_root",
         "key_scale",
         "master_volume",
-        "reverb_size",
-        "reverb_mix",
       ],
       additionalProperties: false,
     });
@@ -421,8 +419,6 @@ describe("the set_project tool and the master volume", () => {
     key_root: "unchanged",
     key_scale: "unchanged",
     master_volume: -1,
-    reverb_size: -1,
-    reverb_mix: -1,
   };
 
   it("turns the whole song down to 70, and the card says so", async () => {
@@ -486,84 +482,24 @@ describe("the set_project tool and the master volume", () => {
   });
 });
 
-describe("the set_project tool and the reverb's size and mix", () => {
-  const LEFT_AS_THEY_ARE = {
-    length_bars: 0,
-    cycle_start_bar: 0,
-    cycle_end_bar: 0,
-    cycle_start_beat: 0,
-    cycle_end_beat: 0,
-    tempo_bpm: 0,
-    key_root: "unchanged",
-    key_scale: "unchanged",
-    master_volume: -1,
-    reverb_size: -1,
-    reverb_mix: -1,
-  };
-
-  it("with reverb_size 80 and reverb_mix -1 changes only the size, and the card says so", async () => {
-    const bridge = createFakeBridge();
-    const cards: string[][] = [];
-    const tool = setProjectTool(bridge, (result) => cards.push(result.changes));
-
-    const result = await tool.run({ ...LEFT_AS_THEY_ARE, reverb_size: 80 });
-
-    expect(bridge.settingsCalls).toEqual([settingsAsked({ reverbSize: 80 })]);
-    expect(cards).toEqual([["Reverb size 50 → 80"]]);
-    expect(result).toBe("Done: Reverb size 50 → 80.");
-  });
-
-  it("takes the mix alone as asking for something", async () => {
-    const bridge = createFakeBridge();
-
-    await setProjectTool(bridge, () => {}).run({ ...LEFT_AS_THEY_ARE, reverb_mix: 0 });
-
-    expect(bridge.settingsCalls).toEqual([settingsAsked({ reverbMix: 0 })]);
-  });
-
-  it("refuses a size of 150 with the core's reason, and nothing changes", async () => {
-    const bridge = createFakeBridge();
-    const cards: unknown[] = [];
-
-    await expect(setProjectTool(bridge, (result) => cards.push(result)).run({ ...LEFT_AS_THEY_ARE, reverb_size: 150 })).rejects.toThrow(
-      "the reverb's size is from 0 (a small room) to 100 (a large hall)",
-    );
-    expect(bridge.settingsCalls).toEqual([settingsAsked({ reverbSize: 150 })]);
-    expect(cards).toEqual([]);
-  });
-
-  it("refuses a size or a mix that is not a whole number from 0, without the core acting on it", async () => {
+describe("the set_project tool and the old reverb", () => {
+  it("is refused when it names the reverb's size or mix, pointing to sends, and nothing changes", async () => {
     const bridge = createFakeBridge();
     const tool = setProjectTool(bridge, () => {});
+
     for (const field of ["reverb_size", "reverb_mix"]) {
-      for (const wrong of [-2, 80.5, "80", 256]) {
-        await expect(tool.run({ ...LEFT_AS_THEY_ARE, [field]: wrong })).rejects.toThrow("INVALID_INPUT");
-      }
+      await expect(tool.run({ master_volume: 70, [field]: 80 })).rejects.toThrow("SAW no longer has a reverb of its own");
     }
     expect(bridge.settingsCalls).toEqual([]);
   });
 
-  it("makes the master volume, the size and the mix one step together, on one card", async () => {
-    const bridge = createFakeBridge();
-    const cards: string[][] = [];
-    const tool = setProjectTool(bridge, (result) => cards.push(result.changes));
-
-    await tool.run({ ...LEFT_AS_THEY_ARE, master_volume: 70, reverb_size: 80, reverb_mix: 30 });
-
-    expect(bridge.settingsCalls).toEqual([settingsAsked({ masterVolume: 70, reverbSize: 80, reverbMix: 30 })]);
-    expect(cards).toEqual([["Master volume 100% → 70%", "Reverb size 50 → 80", "Reverb mix 50 → 30"]]);
-  });
-
-  it("says the size is the room and the mix how loud the reverb is heard, and points a track's reverb to its send", () => {
+  it("offers no reverb fields", () => {
     const { description, inputSchema } = setProjectTool(createFakeBridge(), () => {}).spec;
-    const fields = (inputSchema as { properties: Record<string, { type: string; description: string }> }).properties;
+    const fields = (inputSchema as { properties: Record<string, unknown> }).properties;
 
-    expect(description).toContain("the shared reverb's size and mix");
-    expect(fields.reverb_size.type).toBe("integer");
-    expect(fields.reverb_size.description).toContain("0 (a small room) to 100 (a large hall), or -1 to leave it");
-    expect(fields.reverb_mix.type).toBe("integer");
-    expect(fields.reverb_mix.description).toContain("How loud the shared reverb is heard");
-    expect(fields.reverb_mix.description).toContain("more on one track is that track's send, with change_track");
+    expect(description).not.toContain("reverb");
+    expect(fields.reverb_size).toBeUndefined();
+    expect(fields.reverb_mix).toBeUndefined();
   });
 });
 
@@ -972,7 +908,6 @@ describe("the change_track tool", () => {
       "set_sound",
       "set_glide",
       "set_pan",
-      "set_send",
       "set_curve",
       "change_point",
       "set_plugin",
@@ -1079,34 +1014,21 @@ describe("the change_track tool", () => {
     );
   });
 
-  it("sends a track to the reverb with set_send and amount 25, and the card says so", async () => {
-    const applied: string[][] = [];
-    const bridge = createFakeBridge({ ...emptyProject, tracks: [track(1, "Synth"), track(2, "Snare", { sound: "drums" })] });
-
-    const result = await changeTrackTool(bridge, ({ changes }) => applied.push(changes), SOUNDS).run(
-      call({ operation: "set_send", track: "Snare", amount: 25 }),
-    );
-
-    expect(bridge.trackChanges).toEqual([{ type: "setSend", track: "Snare", send: 25 }]);
-    expect(applied).toEqual([['Reverb send on "Snare" 0 → 25']]);
-    expect(result).toBe('Done: Reverb send on "Snare" 0 → 25.');
-  });
-
-  it("says in its description that a reverb send keeps an open proposal open", () => {
-    const { description } = changeTrackTool(createFakeBridge(), () => {}, SOUNDS).spec;
-
-    expect(description).toContain("a glide time, a pan or a reverb send keeps it open");
-  });
-
-  it("refuses set_send of 120 with the range as its reason, without the core acting on it", async () => {
+  it("refuses set_send and a curve of the send, pointing to sends, without the core acting on it", async () => {
     const { bridge, run } = tool();
 
-    for (const amount of [120, -1, 2.5, "25"]) {
-      await expect(run(call({ operation: "set_send", track: "Synth", amount })), String(amount)).rejects.toThrow(
-        "set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to 100)",
-      );
-    }
+    await expect(run(call({ operation: "set_send", track: "Synth", amount: 25 }))).rejects.toThrow(
+      "so the reverb send is gone. For reverb, put a reverb plugin on a bus and send tracks to that bus with sends.",
+    );
+    await expect(run(call({ operation: "set_curve", track: "Synth", setting: "send", points: [] }))).rejects.toThrow("so the reverb send's curve is gone");
     expect(bridge.trackChanges).toEqual([]);
+  });
+
+  it("says in its description that a pan keeps an open proposal open, and names no reverb", () => {
+    const { description } = changeTrackTool(createFakeBridge(), () => {}, SOUNDS).spec;
+
+    expect(description).toContain("a glide time or a pan keeps it open");
+    expect(description).not.toContain("reverb");
   });
 
   it("still takes every other operation, set_glide included, with amount 0 where it is not used", async () => {
@@ -1130,7 +1052,6 @@ describe("the change_track tool", () => {
     expect(properties.amount.type).toBe("integer");
     expect(properties.amount.description).toContain("For set_glide: the glide time in milliseconds, 0 to 1000");
     expect(properties.amount.description).toContain("For set_pan: the pan, -100 (hard left) to 100 (hard right), 0 at the centre.");
-    expect(properties.amount.description).toContain("For set_send: the reverb send, 0 (nothing sent) to 100.");
     expect(properties.amount.description).toContain("Otherwise 0.");
   });
 
@@ -2939,8 +2860,6 @@ describe("Claude's changes while the user records", () => {
     key_root: "unchanged",
     key_scale: "unchanged",
     master_volume: -1,
-    reverb_size: -1,
-    reverb_mix: -1,
   };
   const recording = () => {
     const bridge = createFakeBridge({ ...emptyProject, tracks: [track(1, "Synth"), track(2, "Hats", { sound: "drums" })] });

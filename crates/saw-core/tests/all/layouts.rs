@@ -47,7 +47,7 @@ fn applying_a_layout_sets_every_part_and_marks_the_project_unsaved_with_no_step_
 #[test]
 fn setting_the_track_heads_marks_the_project_unsaved_with_no_step_to_undo() {
     let mut s = new_session();
-    let bare = TrackHeads { pan: false, send: false, notes_behind: false };
+    let bare = TrackHeads { pan: false, notes_behind: false };
 
     assert!(s.set_track_heads(bare));
 
@@ -63,7 +63,7 @@ fn a_project_saved_with_a_layout_opens_with_it() {
 
     let back = Project::from_file_text(&s.project().to_file_text()).unwrap();
 
-    assert_eq!(saved_json(s.project())["track_heads"], json!({ "pan": true, "send": true, "notes_behind": false }));
+    assert_eq!(saved_json(s.project())["track_heads"], json!({ "pan": true, "notes_behind": false }));
     assert_eq!(back.layout(), mixing());
 }
 
@@ -90,7 +90,7 @@ fn a_layout_kept_as_text_reads_back_the_same() {
 
     assert_eq!(
         text,
-        json!({ "toolbarHidden": ["pencil", "grid"], "trackHeads": { "pan": true, "send": true, "notesBehind": false }, "othersShown": false, "clipsShown": true, "soundMenus": true, "paneWidths": { "trackList": 360, "chat": 420 }, "songMapHeight": 240 })
+        json!({ "toolbarHidden": ["pencil", "grid"], "trackHeads": { "pan": true, "notesBehind": false }, "othersShown": false, "clipsShown": true, "soundMenus": true, "paneWidths": { "trackList": 360, "chat": 420 }, "songMapHeight": 240 })
     );
     assert_eq!(serde_json::from_value::<Layout>(text).unwrap(), mixing());
 }

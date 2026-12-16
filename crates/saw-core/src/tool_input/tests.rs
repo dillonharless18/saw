@@ -232,8 +232,7 @@ fn set_project_reads_the_settings_named_the_rest_left_alone() {
         asked("set_project", json!({ "tempo_bpm": 96.5, "key_root": "F#", "key_scale": "dorian" })),
         json!({
             "lengthBars": null, "cycleStartBar": null, "cycleEndBar": null, "cycleStartBeat": null, "cycleEndBeat": null, "cycleOn": null,
-            "tempoBpm": 96.5, "key": { "root": 6, "scale": "dorian" }, "clearKey": false, "masterVolume": null,
-            "reverbSize": null, "reverbMix": null
+            "tempoBpm": 96.5, "key": { "root": 6, "scale": "dorian" }, "clearKey": false, "masterVolume": null
         })
     );
     assert_eq!(asked("set_project", json!({ "key_root": "none" }))["clearKey"], json!(true));
@@ -252,18 +251,18 @@ fn set_project_reads_the_master_volume_alone_as_asking_for_something_and_minus_1
 }
 
 #[test]
-fn set_project_reads_the_reverbs_size_and_mix_each_alone_as_asking_for_something_and_minus_1_as_leaving_it() {
-    for (field, read) in [("reverb_size", "reverbSize"), ("reverb_mix", "reverbMix")] {
-        assert_eq!(asked("set_project", json!({ field: 80 }))[read], json!(80));
-        assert_eq!(asked("set_project", json!({ field: 0 }))[read], json!(0));
-        assert_eq!(asked("set_project", json!({ field: 150 }))[read], json!(150), "the core gives the reason past 100");
-        for wrong in [json!({ field: -2 }), json!({ field: 80.5 }), json!({ field: 256 }), json!({ field: "80" })] {
-            assert!(refusal("set_project", wrong.clone()).starts_with("INVALID_INPUT: set_project needs"), "{wrong}");
-        }
+fn a_call_naming_the_old_reverb_is_refused_pointing_to_sends_whichever_tool_names_it() {
+    for (tool, fields) in [
+        ("set_project", json!({ "master_volume": 80, "reverb_size": 80 })),
+        ("set_project", json!({ "reverb_mix": -1 })),
+        ("change_track", json!({ "operation": "set_send", "track": "Snare", "amount": 25 })),
+        ("change_track", json!({ "operation": "set_curve", "track": "Snare", "setting": "send", "points": [] })),
+        ("set_view", json!({ "send_knobs": "on" })),
+    ] {
+        let words = refusal(tool, fields.clone());
+        assert!(words.starts_with("INVALID_INPUT: nothing was changed: SAW no longer has a reverb of its own"), "{tool} {fields}: {words}");
+        assert!(words.ends_with("send tracks to that bus with sends."), "{tool} {fields}: {words}");
     }
-    let left = super::fields_read_for("set_project", &json!({ "reverb_size": 80, "reverb_mix": -1 }));
-    let read = asked("set_project", left);
-    assert_eq!((&read["reverbSize"], &read["reverbMix"]), (&json!(80), &json!(null)), "-1 is the empty value");
 }
 
 #[test]
@@ -278,8 +277,8 @@ fn set_project_refuses_asking_for_nothing_a_flat_or_beats_without_their_bars() {
     let words = "INVALID_INPUT: set_project needs at least one of length_bars (a whole number from 1), cycle_start_bar with cycle_end_bar \
 (whole numbers from 1, both or neither; with them, cycle_start_beat and cycle_end_beat, whole numbers from 1, for a cycle that starts or ends inside a bar), \
 cycle (\"on\" or \"off\"), tempo_bpm (a number), the key (key_root, one of C C# D D# E F F# G G# A A# B, with key_scale; or key_root \"none\" with key_scale \"unchanged\"), \
-master_volume (a whole number from 0 to 100), reverb_size and reverb_mix (whole numbers from 0 to 100); 0 leaves a setting alone, \"unchanged\" leaves the cycle or \
-the key alone, and -1 the master volume, the reverb's size or its mix. Got ";
+master_volume (a whole number from 0 to 100); 0 leaves a setting alone, \"unchanged\" leaves the cycle or \
+the key alone, and -1 the master volume. Got ";
     for fields in [json!({}), json!({ "key_root": "Bb", "key_scale": "major" }), json!({ "cycle_start_beat": 2 }), json!({ "cycle": "sometimes" })] {
         assert_eq!(refusal("set_project", fields.clone()), format!("{words}{fields}"));
     }
@@ -301,9 +300,6 @@ fn change_track_reads_each_operation() {
     assert_eq!(asked("change_track", json!({ "operation": "set_pan", "track": "Hats", "amount": -30 })), json!({ "type": "setPan", "track": "Hats", "pan": -30 }));
     assert_eq!(asked("change_track", json!({ "operation": "set_pan", "track": "Hats", "amount": 100 })), json!({ "type": "setPan", "track": "Hats", "pan": 100 }));
     assert_eq!(asked("change_track", json!({ "operation": "set_pan", "track": "Hats", "amount": -100 })), json!({ "type": "setPan", "track": "Hats", "pan": -100 }));
-    assert_eq!(asked("change_track", json!({ "operation": "set_send", "track": "Snare", "amount": 25 })), json!({ "type": "setSend", "track": "Snare", "send": 25 }));
-    assert_eq!(asked("change_track", json!({ "operation": "set_send", "track": "Snare", "amount": 0 })), json!({ "type": "setSend", "track": "Snare", "send": 0 }));
-    assert_eq!(asked("change_track", json!({ "operation": "set_send", "track": "Snare", "amount": 100 })), json!({ "type": "setSend", "track": "Snare", "send": 100 }));
 }
 
 #[test]
@@ -324,7 +320,7 @@ fn change_track_reads_set_curve_with_its_setting_and_points_and_no_track_for_the
     );
     for (setting, points) in [(json!("none"), json!([])), (json!("tempo"), json!([])), (json!("pan"), json!(null)), (json!("pan"), json!([{ "bar": 1, "value": 1 }])), (json!("pan"), json!([{ "at": 3, "value": 1 }])), (json!("pan"), json!([{ "at": "3", "value": 1, "bend": 0.5 }]))] {
         let words = refusal("change_track", json!({ "operation": "set_curve", "track": "Hats", "setting": setting, "points": points }));
-        assert!(words.contains("set_curve with setting (volume, pan, send or master_volume)"), "{words}");
+        assert!(words.contains("set_curve with setting (volume, pan or master_volume)"), "{words}");
     }
 }
 
@@ -380,8 +376,7 @@ duplicate with track (and name, or empty to have it named after the original), r
 move with track and amount (the place to move it to among the tracks, from 1 at the top), set_sound with track and sound, \
 set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to 1000), \
 set_pan with track and amount (the pan: a whole number from -100, hard left, to 100, hard right, 0 at the centre), \
-set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to 100), \
-set_curve with setting (volume, pan, send or master_volume), track (\"\" for master_volume) and points (a list of \
+set_curve with setting (volume, pan or master_volume), track (\"\" for master_volume) and points (a list of \
 {at, value, bend}, at a moment such as \"3.2.000\", value a whole number and bend one from -100 to 100, 0 straight; an empty list clears the curve), \
 change_point with setting, track and points (the point as it is, then what it becomes, or alone to delete it), \
 set_plugin with track and plugin (the id of an instrument plugin SAW has found), clear_plugin with track, \
@@ -397,10 +392,6 @@ Got {\"amount\":1001,\"operation\":\"set_glide\",\"track\":\"Bass\"}"
     for past_a_side in [150, -101] {
         let words = refusal("change_track", json!({ "operation": "set_pan", "track": "Hats", "amount": past_a_side }));
         assert!(words.contains("set_pan with track and amount (the pan: a whole number from -100, hard left, to 100, hard right"), "{words}");
-    }
-    for past_the_top in [120, -1] {
-        let words = refusal("change_track", json!({ "operation": "set_send", "track": "Snare", "amount": past_the_top }));
-        assert!(words.contains("set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to 100)"), "{words}");
     }
 }
 
@@ -513,7 +504,7 @@ fn set_view_reads_what_to_show_and_select() {
         json!({
             "track": null, "gridTicks": 240, "bars": null,
             "select": { "startBar": 2, "endBar": 3, "startBeat": null, "endBeat": null, "pitches": "C4, kick", "how": "replace" }, "recordInput": null, "keySnap": null, "metronome": null, "countIn": null, "recordSnap": null, "clipsShown": null, "soundMenus": null,
-            "clickVolume": null, "clickPitch": null, "clickLength": null, "panKnobs": null, "sendKnobs": null, "behindSwitches": null, "theme": null, "toolbarHidden": null, "trackListWidth": null, "chatWidth": null, "songMapHeight": null, "layout": null, "layoutAction": null
+            "clickVolume": null, "clickPitch": null, "clickLength": null, "panKnobs": null, "behindSwitches": null, "theme": null, "toolbarHidden": null, "trackListWidth": null, "chatWidth": null, "songMapHeight": null, "layout": null, "layoutAction": null
         })
     );
     assert_eq!(asked("set_view", json!({ "clips_strip": true }))["clipsShown"], json!(true));
@@ -528,7 +519,6 @@ fn set_view_reads_what_to_show_and_select() {
     assert_eq!(asked("set_view", json!({ "click_length": 10 }))["clickLength"], json!(10));
     assert_eq!(asked("set_view", json!({ "click_length": 100 }))["clickLength"], json!(100));
     assert_eq!(asked("set_view", json!({ "pan_knobs": false }))["panKnobs"], json!(false));
-    assert_eq!(asked("set_view", json!({ "send_knobs": true }))["sendKnobs"], json!(true));
     assert_eq!(asked("set_view", json!({ "notes_behind_switches": false }))["behindSwitches"], json!(false));
     for theme in ["system", "light", "dark"] {
         assert_eq!(asked("set_view", json!({ "theme": theme }))["theme"], json!(theme));
@@ -586,7 +576,7 @@ select_notes naming them, one per line; select_how is \"replace\" to make those 
 are the first beat of the first bar and the last beat of the last bar, whole numbers from 1, or 0 for the whole bar, and are 0 otherwise), record_input (\"keys\", \"voice\", or \"unchanged\"), key_snap \
 (\"on\", \"off\", or \"unchanged\"), metronome (\"on\", \"off\", or \"unchanged\"), count_in (\"on\", \"off\", or \"unchanged\"), record_snap (\"on\", \"off\", or \"unchanged\"), clips_strip (\"on\", \"off\", or \"unchanged\"), sound_menus (\"on\", \"off\", or \"unchanged\"), \
 click_volume (a whole number from 0 to 100, or -1), click_pitch (a whole number of semitones from -12 to 12, or \"unchanged\"), click_length (a whole number of milliseconds from 10 to 100, or 0), \
-pan_knobs (\"on\", \"off\", or \"unchanged\"), send_knobs (\"on\", \"off\", or \"unchanged\"), notes_behind_switches (\"on\", \"off\", or \"unchanged\"), \
+pan_knobs (\"on\", \"off\", or \"unchanged\"), notes_behind_switches (\"on\", \"off\", or \"unchanged\"), \
 theme (\"system\", \"light\", \"dark\", or \"unchanged\"), toolbar_hidden (every toolbar control to hide, from \"cycle\", \"metronome\", \"count_in\", \"record_input\", \
 \"key_snap\", \"record_snap\", \"pencil\", \"fit\", \"grid\", \"key\", \"meter\", \"bars\", \"tempo\", \"selection\", \"midi_keyboard\"; [] to show them all, or [\"unchanged\"]), \
 track_list_width (the track list's width, a whole number of pixels from 200 to 480, or 0), chat_width (the chat's width, a whole number of pixels from 280 to 600, or 0), \

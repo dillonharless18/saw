@@ -19,7 +19,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `empty` | A new project: one Synth track, four bars, no notes. |
 | `tracks` | An eight-bar song in A minor with five tracks (Drums, Bass, Keys, Vox Hook, Pad); Keys showing. |
 | `piano-roll` | The same song with Vox Hook showing, the other tracks' notes behind. |
-| `mix` | The song mixed: volumes, pans and sends turned, Vox Hook muted, reverb and master changed. |
+| `mix` | The song mixed: volumes and pans turned, Vox Hook muted, the master changed. |
 | `proposal` | A new project after asking Claude for a melody: Claude's reply and the open proposal. |
 | `lens` | The song with Keys showing after asking Claude to open up bars 5 to 8: the proposal bar heading the piano roll on a green band, the bars outside 5 to 8 dimmed, and the chat's card one line. |
 | `writing` | A new project with Claude's melody proposed and its reply still running: the card says "Writing…" with a moving edge, and Accept waits. |
@@ -35,14 +35,14 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `connect-an-app` | Settings' AI Apps pane, opened from SAW ▸ Settings… over the song: the switch on, Claude Desktop connected and Cursor allowed. |
 | `plugins` | The song with Keys playing an instrument plugin the scan found, on a named sound, and Pad one that is missing. The "Sound menus" switch turns the name buttons into menus. |
 | `sound-settings` | The song with Vox Hook's sound settings window open, its Flute made breathier, with more vibrato and a longer release. |
-| `mix-view` | The mixed song in Mix (⌘2), as if playing: the song map above a channel strip for each track, Keys through three effects (the second switched off), then Reverb and Master at the right end. |
+| `mix-view` | The mixed song in Mix (⌘2), as if playing: the song map above a channel strip for each track, Keys through three effects (the second switched off), then Master at the right end. |
 | `mix-sends` | The mixed song in Mix with three buses, Echo, Room and Plate: Keys sends to two, Vox Hook to all three (its Add send greyed out), Pad to one, each send's amount on its own slider above Add send. |
-| `mix-buses` | The mixed song in Mix, as if playing, with two buses: Drums and Bass go to Drum Bus (through an effect, with a reverb send), Vox Hook to Vocals. Drums is soloed, so Drum Bus's S shows on in the lighter, dashed look. |
+| `mix-buses` | The mixed song in Mix, as if playing, with two buses: Drums and Bass go to Drum Bus (through an effect), Vox Hook to Vocals. Drums is soloed, so Drum Bus's S shows on in the lighter, dashed look. |
 | `master-effects` | The mixed song in Mix, as if playing, with the Master strip through three effects: two the scan found, the second switched off, and one missing. |
 | `master-effects-write` | The same master effects in Write: listed under the Master row's volume at the foot of the track list, with its Effects… menu. |
 | `meters` | The mixed song as if playing: each track's level meter still at one moment, Drums clipping, muted Vox Hook silent. |
 | `folded` | The mixed song with Drums, Bass and Pad folded to their name, M, S and Vol; Keys showing and Vox Hook open. |
-| `bare-heads` | The mixed song with View ▸ Track Heads' Pan, Send and Notes Behind Switches all off: each open head is its name, M, S, its sound line, and Vol; Duplicate, Delete and the two notes-behind switches are in its right-click menu. |
+| `bare-heads` | The mixed song with View ▸ Track Heads' Pan and Notes Behind Switches both off: each open head is its name, M, S, its sound line, and Vol; Duplicate, Delete and the two notes-behind switches are in its right-click menu. |
 | `notes-behind` | The mixed song with Keys showing: Drums' notes kept off the other tracks and the others' notes kept off Vox Hook, so each head's Notes line shows both switches on and off. |
 | `notes-behind-off` | The same with Show other tracks off: each head's two switches marked as having no effect, an on one with a dashed edge. |
 | `appearance` | Settings' Appearance pane, opened from SAW ▸ Settings… over the song: the Theme choice, System picked, so the page follows the browser's colour scheme. |

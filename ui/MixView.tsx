@@ -5,7 +5,6 @@ import { BusStrip } from "./BusStrip";
 import { EffectSlots } from "./EffectSlots";
 import { LevelMeter, MasterMeter } from "./LevelMeter";
 import { MASTER_AT_REST, masterTitle, type MasterRowProps, type MasterShownProps } from "./MasterRow";
-import { ReverbSliders, type ReverbRowProps } from "./ReverbRow";
 import { StripLayout } from "./StripLayout";
 import { StripSends } from "./StripSends";
 import type { SendActions } from "./sendActions";
@@ -17,7 +16,7 @@ import { useCarrying, useDropTarget, type Carrying, type MixStrip } from "./mixC
 import { UprightFader } from "./UprightFader";
 import { choiceGivingKeysBack, clickGivingKeysBack } from "./givingKeysBack";
 import { howClicked, SELECT_HINT, type SelectHow } from "./trackSelection";
-import { MuteAndSolo, PanControl, ReverbSendSlider, setByCurve } from "./trackMixControls";
+import { MuteAndSolo, PanControl, setByCurve } from "./trackMixControls";
 import type { TrackSliders } from "./trackSliders";
 
 export interface MixViewProps {
@@ -36,7 +35,6 @@ export interface MixViewProps {
   master: MasterRowProps;
   masterEffects: StripEffects;
   onMoveEffect: MoveEffect;
-  reverb: ReverbRowProps;
   onTrackSetting(trackId: number, setting: TrackSetting): Promise<void>;
   onColour(trackId: number, colour: TrackColour): void;
   onWrite(trackId: number): void;
@@ -44,7 +42,7 @@ export interface MixViewProps {
   onPick(trackId: number, how: SelectHow): void;
 }
 
-type StripProps = Omit<MixViewProps, "tracks" | "levels" | "busLevels" | "masterLevel" | "master" | "masterEffects" | "onMoveEffect" | "reverb" | "selected"> & {
+type StripProps = Omit<MixViewProps, "tracks" | "levels" | "busLevels" | "masterLevel" | "master" | "masterEffects" | "onMoveEffect" | "selected"> & {
   track: TrackView;
   isSelected: boolean;
   heard: LevelView | undefined;
@@ -96,14 +94,6 @@ function TrackOut({ track, buses, busActions }: Pick<StripProps, "track" | "buse
       ))}
       <option value={NEW_BUS_OUT}>New Bus…</option>
     </select>
-  );
-}
-
-function ReverbStrip(reverb: ReverbRowProps) {
-  return (
-    <div className="mix-strip is-bus" role="group" aria-label="Reverb strip">
-      <StripLayout heading="Reverb" effects={<ReverbSliders {...reverb} />} name={<span className="mix-strip-name">Reverb</span>} />
-    </div>
   );
 }
 
@@ -164,12 +154,7 @@ function ChannelStrip({ track, isSelected, heard, restVolume, playheadTick, plug
       <StripLayout
         heading="Effects"
         effects={<EffectSlots chain={trackChainOf(track, plugins)} plugins={plugins} actions={chainActionsOf(trackStrip(track), effectActions)} dragTitle={ontoAnotherTrackTitle} onCarry={(place) => carrying.onCarry({ from: here, place })} />}
-        sends={
-          <>
-            <ReverbSendSlider track={track} playheadTick={playheadTick} sliders={sliders} />
-            <StripSends name={track.name} of={trackStrip(track)} sends={track.sends} mayAddTo={track.busesItMaySendTo} buses={buses} playheadTick={playheadTick} actions={sendActions} />
-          </>
-        }
+        sends={<StripSends name={track.name} of={trackStrip(track)} sends={track.sends} mayAddTo={track.busesItMaySendTo} buses={buses} playheadTick={playheadTick} actions={sendActions} />}
         out={<TrackOut track={track} buses={buses} busActions={busActions} />}
         pan={<PanControl track={track} playheadTick={playheadTick} sliders={sliders} />}
         fader={<TrackFader track={track} heard={heard} restVolume={restVolume} playheadTick={playheadTick} onTrackSetting={onTrackSetting} />}
@@ -216,7 +201,7 @@ function Buses({ busLevels, busActions, ...strip }: BusesProps) {
   );
 }
 
-export function MixView({ tracks, levels, busLevels, masterLevel, master, masterEffects, onMoveEffect, reverb, selected, ...strip }: MixViewProps) {
+export function MixView({ tracks, levels, busLevels, masterLevel, master, masterEffects, onMoveEffect, selected, ...strip }: MixViewProps) {
   const carrying = useCarrying(onMoveEffect, masterEffects.chain.effects.length);
   return (
     <section className="mixer" aria-label="Mixer" onDragEnd={() => carrying.onCarry(null)}>
@@ -224,7 +209,6 @@ export function MixView({ tracks, levels, busLevels, masterLevel, master, master
         <ChannelStrip key={track.id} track={track} isSelected={selected.includes(track.id)} heard={levels.find((level) => level.track === track.id)} carrying={carrying} {...strip} />
       ))}
       <Buses tracks={tracks} busLevels={busLevels} carrying={carrying} {...strip} />
-      <ReverbStrip {...reverb} />
       <MasterStrip {...master} heard={masterLevel} plugins={strip.plugins} effects={masterEffects} carrying={carrying} />
     </section>
   );

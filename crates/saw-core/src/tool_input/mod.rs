@@ -4,6 +4,7 @@ mod placeholders;
 mod plugin_controls;
 mod settings;
 mod table;
+mod the_old_reverb;
 mod view;
 mod while_recording;
 

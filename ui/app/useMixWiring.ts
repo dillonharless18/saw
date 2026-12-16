@@ -5,7 +5,6 @@ import { followed } from "../automation";
 import type { Bridge, BusId, BusSetting, ProjectView, TrackSetting } from "../bridge";
 import { BUS_NOT_CHANGED, busActions as busActionsOf } from "../busActions";
 import { masterSlider } from "../masterSlider";
-import { reverbSliders } from "../reverbSliders";
 import { sendActions } from "../sendActions";
 import { trackSliders } from "../trackSliders";
 import { useLiveSlider } from "../useLiveSlider";
@@ -26,10 +25,9 @@ export interface MixShell {
 export function useMixWiring({ bridge, whole, playheadTick, showSetting, stepOrSay, editOrSay }: MixShell) {
   const slider = useLiveSlider({ bridge, showSetting, editOrSay });
   const soundWindow = useSoundWindow(whole, slider, editOrSay);
-  const { masterVolume, reverbSize, reverbMix } = mixOf(whole);
+  const { masterVolume } = mixOf(whole);
   const masterNow = followed(masterVolume, whole?.masterVolumeCurve ?? [], playheadTick);
   const master = useMemo(() => masterSlider(masterNow.value, masterNow.byCurve, slider), [masterNow.value, masterNow.byCurve, slider]);
-  const reverb = useMemo(() => reverbSliders(reverbSize, reverbMix, slider), [reverbSize, reverbMix, slider]);
   const sliders = useMemo(() => trackSliders(slider), [slider]);
   const sends = useMemo(() => sendActions(slider, editOrSay), [slider, editOrSay]);
 
@@ -52,5 +50,5 @@ export function useMixWiring({ bridge, whole, playheadTick, showSetting, stepOrS
   );
   const buses = useMemo(() => busActionsOf(slider, stepOrSay, setBusSetting), [slider, stepOrSay, setBusSetting]);
 
-  return { soundWindow, master, reverb, sliders, sends, buses, setTrackSetting };
+  return { soundWindow, master, sliders, sends, buses, setTrackSetting };
 }

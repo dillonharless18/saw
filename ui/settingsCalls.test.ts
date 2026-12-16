@@ -38,7 +38,7 @@ function bridgeTellingWhatIsSet() {
     return Promise.resolve(now);
   };
   const bridge: SettingsBridge = {
-    applyLayout: (name) => told(`layout ${name}`, { ...project, trackHeads: { pan: false, send: false, notesBehind: true } }),
+    applyLayout: (name) => told(`layout ${name}`, { ...project, trackHeads: { pan: false, notesBehind: true } }),
     saveLayoutAs: async (name) => void set.push(`save layout ${name}`),
     updateLayout: async (name) => void set.push(`update layout ${name}`),
     deleteLayout: async (name) => void set.push(`delete layout ${name}`),
@@ -106,9 +106,9 @@ describe("the settings a view plan asks for", () => {
   });
 
   it("apply the layout first, so the parts asked beside it change the layout applied, keeping its other parts", async () => {
-    const plan: ViewPlan = { ...NOTHING_ASKED, layout: { name: "Mix", action: "apply" }, toolbarHidden: ["tempo"], trackHeads: { pan: true, send: null, notesBehind: null } };
+    const plan: ViewPlan = { ...NOTHING_ASKED, layout: { name: "Mix", action: "apply" }, toolbarHidden: ["tempo"], trackHeads: { pan: true, notesBehind: null } };
 
-    expect(await setInTurn(plan)).toEqual(["layout Mix", "toolbarHidden tempo", 'trackHeads {"pan":true,"send":false,"notesBehind":true}']);
+    expect(await setInTurn(plan)).toEqual(["layout Mix", "toolbarHidden tempo", 'trackHeads {"pan":true,"notesBehind":true}']);
   });
 
   it("change only the pane width asked for, keeping the other as the window has it", async () => {

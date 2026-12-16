@@ -24,10 +24,6 @@ impl Heading {
         Heading { to, from: to, across: ARRIVED }
     }
 
-    pub fn to(self) -> Destination {
-        self.to
-    }
-
     pub fn turned_to(self, to: Destination) -> Heading {
         match to {
             _ if to == self.to => self,
@@ -91,7 +87,7 @@ mod tests {
         for at in [Destination::Master, Destination::Bus(1)] {
             assert_eq!(summed_at(back.split(SIGNAL), at), summed_at(partway.split(SIGNAL), at));
         }
-        assert_eq!(back.to(), Destination::Master);
+        assert_eq!(back.to, Destination::Master);
     }
 
     #[test]

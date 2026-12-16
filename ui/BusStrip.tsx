@@ -9,9 +9,7 @@ import { LevelMeter } from "./LevelMeter";
 import { useDropTarget, type Carrying, type MixStrip } from "./mixCarrying";
 import { NameBox, renamedUnlessKept } from "./NameBox";
 import { HARD_SIDE, PAN_CENTRE, panInWords } from "./pan";
-import { MOST_SENT, NOTHING_SENT } from "./reverbSend";
 import type { SendActions } from "./sendActions";
-import { Slider } from "./Slider";
 import { StripLayout } from "./StripLayout";
 import { StripSends } from "./StripSends";
 import { chainActionsOf, ontoAnotherBusTitle, type EffectActions } from "./TrackEffects";
@@ -35,24 +33,6 @@ export interface BusStripProps {
 }
 
 type BusControlProps = Pick<BusStripProps, "bus" | "actions">;
-
-function BusReverbSend({ bus, actions }: BusControlProps) {
-  return (
-    <Slider
-      name={`${bus.name}: reverb send`}
-      label="Reverb"
-      min={NOTHING_SENT}
-      max={MOST_SENT}
-      rest={NOTHING_SENT}
-      value={bus.reverbSend}
-      readout={String}
-      title={(readout) => `${bus.name}’s reverb send: ${readout}, taken after its fader. Drag left or right, or Option-click to send nothing.`}
-      onChange={(send) => actions.onReverbSend(bus.id, send)}
-      onDragStart={actions.onDragStart}
-      onDragEnd={actions.onDragEnd}
-    />
-  );
-}
 
 function BusPan({ bus, actions }: BusControlProps) {
   return (
@@ -175,12 +155,7 @@ export function BusStrip({ bus, tracks, buses, heard, restVolume, playheadTick, 
             onCarry={(place) => carrying.onCarry({ from: here, place })}
           />
         }
-        sends={
-          <>
-            <BusReverbSend bus={bus} actions={actions} />
-            <StripSends name={bus.name} of={busStrip(bus)} sends={bus.sends} mayAddTo={bus.busesItMaySendTo} buses={buses} playheadTick={playheadTick} actions={sendActions} />
-          </>
-        }
+        sends={<StripSends name={bus.name} of={busStrip(bus)} sends={bus.sends} mayAddTo={bus.busesItMaySendTo} buses={buses} playheadTick={playheadTick} actions={sendActions} />}
         out={
           <span className="mix-out is-fixed" title={`${bus.name} goes to Master. A bus never goes into another bus.`}>
             Master

@@ -37,7 +37,7 @@ fn applying_a_saved_layout_shows_it_and_marks_the_project_unsaved_with_no_step_t
     let view = page_json(layout_applied(&state, &saved(), "mixing").unwrap());
 
     assert_eq!(view["toolbarHidden"], serde_json::json!(["pencil"]));
-    assert_eq!(view["trackHeads"], serde_json::json!({ "pan": false, "send": true, "notesBehind": true }));
+    assert_eq!(view["trackHeads"], serde_json::json!({ "pan": false, "notesBehind": true }));
     assert_eq!((view["othersShown"].clone(), view["clipsShown"].clone(), view["soundMenus"].clone()), (false.into(), true.into(), true.into()));
     assert_eq!(view["unsaved"], true);
     assert_eq!(view["arrangement"], "mix", "a saved layout shows Write or Mix as it was saved");
@@ -109,11 +109,11 @@ fn new_and_new_from_demo_keep_the_layout_in_the_window_and_are_not_edited() {
 #[test]
 fn hiding_a_track_head_part_is_kept_with_the_project_and_is_no_step_to_undo() {
     let (state, _processor) = app_state_on_an_engine(a_new_project(), SAMPLE_RATE);
-    let bare = TrackHeads { pan: false, send: false, notes_behind: false };
+    let bare = TrackHeads { pan: false, notes_behind: false };
 
     let view = page_json(track_heads_set(&state, bare).unwrap());
 
-    assert_eq!(view["trackHeads"], serde_json::json!({ "pan": false, "send": false, "notesBehind": false }));
+    assert_eq!(view["trackHeads"], serde_json::json!({ "pan": false, "notesBehind": false }));
     assert_eq!(view["unsaved"], true);
     let mut session = state.session.lock().unwrap();
     assert_eq!(session.undo().unwrap(), None);

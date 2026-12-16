@@ -1,11 +1,10 @@
 use crate::notation::{quoted, quoted_name};
 use crate::singer::{self, Singer};
 use crate::storage::UNTITLED;
-use crate::{Project, ReverbSend, Track, TrackId, track_midi_file};
+use crate::{Project, TrackId, track_midi_file};
 
 pub const MIDI_ENDING: &str = "mid";
 const STEM_ENDING: &str = "wav";
-const REVERB_STEM_NAME: &str = "Reverb";
 const MIX_SUFFIX: &str = " Mix";
 const NOT_IN_A_FILE_NAME: [char; 3] = ['/', '\\', ':'];
 const IN_THEIR_PLACE: char = '-';
@@ -34,17 +33,10 @@ pub enum SilentTracks {
     Include,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ReverbStemToWrite {
-    pub sending: Vec<TrackId>,
-    pub file_name: String,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct Export {
     pub project: Project,
     pub stems: Vec<StemToWrite>,
-    pub reverb: Option<ReverbStemToWrite>,
     pub mix: Option<Project>,
 }
 
@@ -54,7 +46,7 @@ pub fn export_of(project: &Project, silent: SilentTracks) -> Export {
         SilentTracks::Include => Vec::new(),
     };
     let exported = project.without_tracks(&left_out);
-    Export { stems: stems_kept(project, &left_out), reverb: reverb_stem(&exported, project.tracks().len()), mix: mix_of(&exported, silent), project: exported }
+    Export { stems: stems_kept(project, &left_out), mix: mix_of(&exported, silent), project: exported }
 }
 
 fn mix_of(exported: &Project, silent: SilentTracks) -> Option<Project> {
@@ -72,20 +64,6 @@ fn stems_kept(project: &Project, left_out: &[TrackId]) -> Vec<StemToWrite> {
         .filter(|(track, _)| !left_out.contains(&track.id))
         .map(|(track, number)| StemToWrite { track: track.id, file_name: stem_file_name(number, &track.name) })
         .collect()
-}
-
-fn reverb_stem(exported: &Project, tracks_listed: usize) -> Option<ReverbStemToWrite> {
-    let tracks = exported.tracks();
-    let a_send_is_up = tracks.iter().any(sends_at_some_point);
-    a_send_is_up.then(|| ReverbStemToWrite {
-        sending: tracks.iter().map(|track| track.id).collect(),
-        file_name: stem_file_name(tracks_listed + 1, REVERB_STEM_NAME),
-    })
-}
-
-fn sends_at_some_point(track: &Track) -> bool {
-    let curve = &track.automation.reverb_send;
-    if curve.is_empty() { track.strip.reverb_send != ReverbSend::NONE } else { curve.points().iter().any(|point| point.value > 0.0) }
 }
 
 fn safe_for_a_file(name: &str) -> String {

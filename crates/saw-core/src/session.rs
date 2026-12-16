@@ -29,7 +29,7 @@ use crate::proposer::{Became, LastProposal, Proposer};
 use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
 use crate::notation::{AN_AUDIO_TRACK, SettingsInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
 use crate::{
-    AUDIO_WORD, Automated, CardedCurveEdit, Curve, CurveAsked, PointAsked, Changed, ClipId, ClipPlacement, CurveAskRefusal, CurveSetting, Cycling, CountInSwitch, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Project, RegionError, RepeatsHeard, ReverbPart, SOUNDS, Sound,
+    AUDIO_WORD, Automated, CardedCurveEdit, Curve, CurveAsked, PointAsked, Changed, ClipId, ClipPlacement, CurveAskRefusal, CurveSetting, Cycling, CountInSwitch, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Project, RegionError, RepeatsHeard, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId, TrackKind,
     TrackSetting, Transform, TransformError, TransformTarget, track_name,
 };
@@ -654,8 +654,6 @@ pub struct ProjectSettings {
     pub tempo_bpm: Option<f64>,
     pub key: Option<KeyChange>,
     pub master_volume: Option<u8>,
-    pub reverb_size: Option<u8>,
-    pub reverb_mix: Option<u8>,
 }
 
 impl ProjectSettings {
@@ -666,8 +664,6 @@ impl ProjectSettings {
             && self.tempo_bpm.is_none()
             && self.key.is_none()
             && self.master_volume.is_none()
-            && self.reverb_size.is_none()
-            && self.reverb_mix.is_none()
     }
 }
 
@@ -750,7 +746,7 @@ impl fmt::Display for SettingsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(NOTHING_CHANGED)?;
         match self {
-            SettingsError::NothingAsked => write!(f, "give at least one of the length, the cycle, the tempo, the key, the master volume and the reverb's size and mix"),
+            SettingsError::NothingAsked => write!(f, "give at least one of the length, the cycle, the tempo, the key and the master volume"),
             SettingsError::BadLoopBars { first, last, length_bars } => write!(
                 f,
                 "the cycle must run from one bar to the same or a later bar, within bars 1 to {length_bars} \
@@ -1320,7 +1316,6 @@ pub enum TrackChange<'a> {
     SetSound { track: &'a str, sound: &'a str },
     SetGlide { track: &'a str, ms: u64 },
     SetPan { track: &'a str, pan: i8 },
-    SetSend { track: &'a str, send: u8 },
     SetCurve { track: &'a str, setting: CurveSetting, points: &'a [PointAsked] },
     ChangePoint { track: &'a str, setting: CurveSetting, points: &'a [PointAsked] },
     SetPlugin { track: &'a str, plugin: &'a str, found: &'a PluginsFound },
@@ -2234,9 +2229,7 @@ impl Session {
         let tempo = settings.tempo_bpm.map(|bpm| Command::SetTempo { bpm });
         let key = settings.key.map(|change| Command::SetKey { key: change.key() });
         let master = settings.master_volume.map(|percent| Command::SetMasterVolume { percent });
-        let size = settings.reverb_size.map(|percent| Command::SetReverb { part: ReverbPart::Size, percent });
-        let mix = settings.reverb_mix.map(|percent| Command::SetReverb { part: ReverbPart::Mix, percent });
-        let commands = [length, cycle, cycling, tempo, key, master, size, mix].into_iter().flatten().collect();
+        let commands = [length, cycle, cycling, tempo, key, master].into_iter().flatten().collect();
         Ok(self.project.with_the_cycle_on_when_its_range_is_set(commands))
     }
 
@@ -2324,7 +2317,6 @@ impl Session {
             TrackChange::SetSound { track, sound } => self.setting_sound(track, sound),
             TrackChange::SetGlide { track, ms } => self.setting_glide(track, ms),
             TrackChange::SetPan { track, pan } => self.setting_pan(track, pan),
-            TrackChange::SetSend { track, send } => self.setting_send(track, send),
             TrackChange::SetCurve { track, setting, points } => self.editing_curve(track, setting, |asked| asked.written(points)),
             TrackChange::ChangePoint { track, setting, points } => self.editing_curve(track, setting, |asked| asked.point_changed(points)),
             TrackChange::SetPlugin { track, plugin, found } => self.setting_plugin(track, plugin, found),
@@ -2590,14 +2582,6 @@ impl Session {
         Ok(CardedStep {
             command: Command::SetTrackPan { track: track.id, pan },
             lines: vec![format!("Panned {} {} → {now}", quoted_name(name), track.strip.pan.in_words())],
-        })
-    }
-
-    fn setting_send(&self, name: &str, send: u8) -> Result<CardedStep, TrackChangeError> {
-        let track = self.track_for_change(name)?;
-        Ok(CardedStep {
-            command: Command::SetTrackSend { track: track.id, send },
-            lines: vec![format!("Reverb send on {} {} → {send}", quoted_name(name), track.strip.reverb_send.percent())],
         })
     }
 

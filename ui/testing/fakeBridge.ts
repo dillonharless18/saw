@@ -628,7 +628,8 @@ function busNamedOrRefused(buses: readonly BusView[], name: string): BusView {
 function stripNamedOrRefused({ tracks, buses }: Strips, name: string): TrackView | BusView {
   const found = tracks.find(named(name)) ?? buses.find(named(name));
   if (found) return found;
-  throw `nothing was changed: there is no track or bus named "${name}". The tracks are: ${tracks.map((t) => `"${t.name}"`).join(", ")}.`;
+  const busesSaid = buses.length === 0 ? "There are no buses." : `The buses are: ${buses.map((b) => `"${b.name}"`).join(", ")}.`;
+  throw `nothing was changed: there is no track or bus named "${name}". The tracks are: ${tracks.map((t) => `"${t.name}"`).join(", ")}. ${busesSaid}`;
 }
 
 type StripChange = Partial<Pick<BusView, "sends" | "busesItMaySendTo" | "effects" | "effectsOn">>;

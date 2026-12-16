@@ -2396,7 +2396,9 @@ impl Session {
     fn removing_send(&self, from: &str, to: &str) -> Result<CardedStep, TrackChangeError> {
         let (strip, on) = self.strip_for_change(from)?;
         let bus = self.bus_for_change(to)?;
-        let was = on.send_to(bus.id).map(|send| send.amount.percent()).unwrap_or_default();
+        let Some(was) = on.send_to(bus.id).map(|send| send.amount.percent()) else {
+            return Err(TrackChangeError::Refused(CommandError::NoSendTo { name: from.trim().to_string(), bus: bus.name.clone() }));
+        };
         Ok(CardedStep {
             command: Command::RemoveSend { strip, bus: bus.id },
             lines: vec![format!("{} no longer sends to the bus {} (it sent {was}%)", quoted_name(from.trim()), quoted_name(&bus.name))],
@@ -2553,11 +2555,13 @@ impl Session {
         if name.trim().is_empty() {
             return Ok(EffectsAsked::on_the_master(&self.project.master));
         }
-        if let Some(bus) = self.project.bus_called(name).filter(|_| self.project.track_called(name).is_err()) {
-            return Ok(EffectsAsked::on_the_bus(bus.id, &bus.name, &bus.strip));
+        match self.strip_for_change(name) {
+            Ok((StripKey::Bus(bus), strip)) => Ok(EffectsAsked::on_the_bus(bus, name.trim(), strip)),
+            _ => {
+                let track = self.track_for_change(name)?;
+                Ok(EffectsAsked::on_the_track(track.id, name, &track.strip))
+            }
         }
-        let track = self.track_for_change(name)?;
-        Ok(EffectsAsked::on_the_track(track.id, name, &track.strip))
     }
 
     fn adding_effect(&self, name: &str, id: &str, found: &PluginsFound) -> Result<CardedStep, TrackChangeError> {

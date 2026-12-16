@@ -1301,7 +1301,8 @@ describe("Claude and sends", () => {
     expect(SYSTEM_PROMPT).toContain("change_track's set_send has the track or bus in track send amount, 0 to 100, to the bus in name");
     expect(SYSTEM_PROMPT).toContain("a send that would come back round to the strip sending is refused as a loop");
     expect(SYSTEM_PROMPT).toContain("send it to a bus that already has a reverb (or a delay) among its effects");
-    expect(SYSTEM_PROMPT).toContain('make one named for it (add_bus with name "Reverb" or "Delay"), put one of the effect plugins SAW has found on it with add_effect');
+    expect(SYSTEM_PROMPT).toContain('make one named for it (add_bus with name "Reverb" or "Delay", or "Reverb Bus" or "Delay Bus" when a track already has that name), put one of the effect plugins SAW has found on it with add_effect');
+    expect(SYSTEM_PROMPT).toContain("A name in track is read as a track's first");
     expect(SYSTEM_PROMPT).toContain("When SAW has found no reverb (or delay) effect plugin, or is still looking for plugins, say so plainly and make no bus and no send");
     expect(SYSTEM_PROMPT).toContain("A bus takes effects as a track does");
     expect(SYSTEM_PROMPT).toContain("A send's curve is set_curve or change_point with setting send");

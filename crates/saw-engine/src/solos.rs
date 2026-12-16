@@ -37,7 +37,7 @@ pub(crate) fn heard_through_the_solos(tracks: &[TrackSwitches], buses: &[Switche
     HeardThroughTheSolos { tracks: tracks.iter().map(track_heard).collect(), buses: buses.iter().enumerate().map(bus_heard).collect() }
 }
 
-pub(crate) fn sending_past_the_mutes(tracks: &[TrackSwitches], buses: &[Switches]) -> Vec<bool> {
+pub(crate) fn sending_past_their_buses_mutes(tracks: &[TrackSwitches], buses: &[Switches]) -> Vec<bool> {
     tracks.iter().map(|track| !track.its_bus(buses).is_some_and(|bus| bus.muted)).collect()
 }
 
@@ -152,6 +152,6 @@ mod tests {
     #[test]
     fn a_track_sends_unless_the_bus_it_goes_to_is_muted_whatever_is_soloed() {
         let tracks = [track(PLAIN, None), track(PLAIN, Some(0)), track(SOLOED, Some(1)), track(MUTED, Some(2)), track(PLAIN, Some(5))];
-        assert_eq!(sending_past_the_mutes(&tracks, &[PLAIN, MUTED_AND_SOLOED, MUTED]), vec![true, true, false, false, true]);
+        assert_eq!(sending_past_their_buses_mutes(&tracks, &[PLAIN, MUTED_AND_SOLOED, MUTED]), vec![true, true, false, false, true]);
     }
 }

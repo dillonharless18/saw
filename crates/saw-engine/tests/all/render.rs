@@ -1,4 +1,4 @@
-use saw_core::{Automated, Clip, Command, CurveEdit, MASTER_AT_REST, Note, Output, Pad, Project, ReverbPart, Sound, StripSetting, TimeSignature, TrackId, TrackSetting};
+use saw_core::{Automated, Clip, Command, CurveEdit, MASTER_AT_REST, Note, Output, Pad, Project, ReverbPart, Sound, StripKey, StripSetting, TimeSignature, TrackId, TrackSetting};
 use saw_engine::{
     AudioRegion, RENDER_SAMPLE_RATE, Render, SampleBuffer, Instrument, Sequence, SinePerNote, Stereo, create_engine, most_frames_a_stem_runs, render_reverb_stem, render_reverb_stem_into, render_reverb_stem_playing_through_into, render_stem, render_stem_into, render_stem_playing_through_into,
     render_stems, render_to_the_end, render_to_the_end_through, BusId, Effect, HeardLater, PlayingThrough, ScaledAndRaised,
@@ -650,7 +650,7 @@ fn a_muted_bus_leaves_the_mixdown_silent_with_its_tracks_sends_to_another_bus_an
     let mut on_a_bus = a_synth_on_a_bus();
     on_a_bus.project.apply(Command::AddBus { name: "Other".into() }).expect("a second bus is room enough");
     let other = on_a_bus.project.buses()[1].id;
-    on_a_bus.project.apply(Command::AddSend { strip: saw_core::StripKey::Track(on_a_bus.track), place: 0, bus: other, amount: SENT_ALL }).expect("the bus is in the project");
+    on_a_bus.project.apply(Command::AddSend { strip: StripKey::Track(on_a_bus.track), place: 0, bus: other, amount: SENT_ALL }).expect("the bus is in the project");
     send(&mut on_a_bus.project, on_a_bus.track, SENT_ALL);
     assert!(peak(&render_to_the_end(&on_a_bus.project, &[]).frames) > AUDIBLE);
 

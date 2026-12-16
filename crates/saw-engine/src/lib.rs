@@ -479,9 +479,9 @@ impl Sequence {
 
     fn silencing_what_the_tracks_on_muted_buses_send(self) -> Self {
         let (switches_of_the_tracks, switches_of_the_buses, _) = self.switches();
-        let sending = solos::sending_past_the_mutes(&switches_of_the_tracks, &switches_of_the_buses);
-        let silenced: Vec<u32> = self.tracks.iter().zip(&sending).filter(|(_, sending)| !**sending).map(|(mix, _)| mix.track).collect();
-        let tracks = self.tracks.into_iter().map(|mix| if silenced.contains(&mix.track) { mix.with_strip(StripMix::dry) } else { mix }).collect();
+        let sending = solos::sending_past_their_buses_mutes(&switches_of_the_tracks, &switches_of_the_buses);
+        let silenced: HashSet<u32> = self.tracks.iter().zip(&sending).filter(|(_, sending)| !**sending).map(|(mix, _)| mix.track).collect();
+        let tracks = self.tracks.into_iter().zip(sending).map(|(mix, sending)| if sending { mix } else { mix.with_strip(StripMix::dry) }).collect();
         let sends = self.sends.into_iter().map(|send| match send.from {
             Sender::Track(track) if silenced.contains(&track) => send.silenced(),
             Sender::Track(_) | Sender::Bus(_) => send,

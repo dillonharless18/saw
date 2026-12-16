@@ -244,7 +244,7 @@ The one shared room every track can be sent to, an effect on its own bus whose s
 _Avoid_: room, echo (an echo is a delay), FX return
 
 **Send**:
-A strip's feed to a bus, taken after its fader: a track or a bus keeps a list of them, each to a different bus with an amount from 0 to 100, and a send that would reach back to its own bus is refused. The code calls it `Send`. Until SAW's own reverb goes (mixer 30), **reverb send** still names the older one:
+A strip's feed to a bus, taken after its fader: a track or a bus keeps a list of them, each to a different bus with an amount from 0 to 100, and a send that would reach back to its own bus is refused. A track on a muted bus sends nothing, neither its sends nor its reverb send, until the bus is unmuted; the bus's fader leaves them as they are. The code calls it `Send`. Until SAW's own reverb goes (mixer 30), **reverb send** still names the older one:
 how much of a track's sound goes to the reverb, taken after its fader, so a muted, silenced or turned-down track sends less or nothing in playback (the Reverb stem takes every send as if nothing were muted or soloed), and before its pan. A whole number from 0 (nothing sent, where it rests) to 100, set by the Reverb send slider under the track's pan. A drag of the slider is one undo step.
 _Avoid_: aux, wet amount
 

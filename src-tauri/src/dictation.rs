@@ -186,18 +186,21 @@ fn joined_words(kept: &str, current: Option<&str>) -> Option<String> {
     }
 }
 
-fn words_of(words: Option<&str>) -> Option<&str> {
+fn spoken(words: Option<&str>) -> Option<&str> {
     words.map(str::trim).filter(|words| !words.is_empty())
 }
 
 fn first_word(words: &str) -> Option<String> {
-    words.split_whitespace().map(|word| word.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>()).find(|word| !word.is_empty())
+    let from_its_first_letter = words.trim_start_matches(|c: char| !c.is_alphanumeric());
+    let word: String = from_its_first_letter.chars().take_while(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
+    (!word.is_empty()).then_some(word)
 }
 
 fn starts_afresh(seen: Option<&str>, now: &str) -> bool {
-    match words_of(seen).and_then(first_word) {
-        Some(before) => first_word(now).is_some_and(|after| after != before),
-        None => false,
+    let Some(seen) = spoken(seen).filter(|seen| seen.split_whitespace().nth(1).is_some()) else { return false };
+    match (first_word(seen), first_word(now)) {
+        (Some(before), Some(after)) => before != after,
+        _ => false,
     }
 }
 
@@ -209,18 +212,17 @@ struct Transcript {
 
 impl Transcript {
     fn heard(self, now: Option<&str>) -> Self {
-        let Some(now) = words_of(now) else { return self };
-        let kept = if starts_afresh(self.seen.as_deref(), now) { joined_words(&self.kept, self.seen.as_deref()).unwrap_or_default() } else { self.kept };
+        let Some(now) = spoken(now) else { return self };
+        let kept = if starts_afresh(self.seen.as_deref(), now) { self.words().unwrap_or_default() } else { self.kept };
         Self { kept, seen: Some(now.to_string()) }
     }
 
     fn task_ended(self, last: Option<&str>) -> Self {
-        let Self { kept, seen } = self.heard(last);
-        Self { kept: joined_words(&kept, seen.as_deref()).unwrap_or_default(), seen: None }
+        Self { kept: self.heard(last).words().unwrap_or_default(), seen: None }
     }
 
-    fn words(&self, now: Option<&str>) -> Option<String> {
-        joined_words(&self.kept, now)
+    fn words(&self) -> Option<String> {
+        joined_words(&self.kept, self.seen.as_deref())
     }
 }
 
@@ -260,10 +262,9 @@ impl Live {
         self.recognition.hear(samples);
     }
 
-    fn words(&mut self) -> Option<String> {
+    fn catch_up(&mut self) {
         let now = self.recognition.words();
         self.transcript = std::mem::take(&mut self.transcript).heard(now.as_deref());
-        self.transcript.words(now.as_deref())
     }
 }
 
@@ -304,8 +305,8 @@ impl Dictation {
             self.stop();
             return Some(Dictated::Ended(ended));
         }
-        let heard = live.words();
-        let words = untold_words(live.told.as_deref(), heard)?;
+        live.catch_up();
+        let words = untold_words(live.told.as_deref(), live.transcript.words())?;
         live.told = Some(words.clone());
         Some(Dictated::Words(words))
     }
@@ -740,50 +741,73 @@ mod tests {
     fn a_transcription_that_starts_afresh_after_a_pause_keeps_the_words_before_it() {
         let transcript = transcript_after(&["we were", "we were born", "With", "With nothing"]);
 
-        assert_eq!(transcript.words(Some("With nothing")), Some("we were born With nothing".to_string()));
+        assert_eq!(transcript.words(), Some("we were born With nothing".to_string()));
     }
 
     #[test]
     fn a_transcription_that_revises_its_own_words_replaces_them() {
         let transcript = transcript_after(&["make the", "make the base", "Make the bass louder"]);
 
-        assert_eq!(transcript.words(Some("Make the bass louder")), Some("Make the bass louder".to_string()));
+        assert_eq!(transcript.words(), Some("Make the bass louder".to_string()));
     }
 
     #[test]
     fn each_pause_in_a_task_keeps_the_words_before_it() {
         let transcript = transcript_after(&["we were born", "with nothing", "and we", "and we still have it"]);
 
-        assert_eq!(transcript.words(Some("and we still have it")), Some("we were born with nothing and we still have it".to_string()));
+        assert_eq!(transcript.words(), Some("we were born with nothing and we still have it".to_string()));
     }
 
     #[test]
     fn a_result_with_no_words_keeps_what_was_seen() {
         let transcript = Transcript::default().heard(Some("we were born")).heard(None).heard(Some(" ")).heard(Some("with nothing"));
 
-        assert_eq!(transcript.words(Some("with nothing")), Some("we were born with nothing".to_string()));
+        assert_eq!(transcript.words(), Some("we were born with nothing".to_string()));
     }
 
     #[test]
     fn a_task_whose_last_result_starts_afresh_keeps_the_words_before_it_and_its_own() {
         let transcript = transcript_after(&["we were born"]).task_ended(Some("with nothing"));
 
-        assert_eq!(transcript.words(None), Some("we were born with nothing".to_string()));
-        assert_eq!(transcript.heard(Some("again")).words(Some("again")), Some("we were born with nothing again".to_string()), "the next task starts with nothing seen");
+        assert_eq!(transcript.words(), Some("we were born with nothing".to_string()));
+        assert_eq!(transcript.heard(Some("again")).words(), Some("we were born with nothing again".to_string()), "the next task starts with nothing seen");
     }
 
     #[test]
     fn a_task_that_ends_with_no_words_keeps_the_words_it_showed() {
         let transcript = transcript_after(&["we were born"]).task_ended(None);
 
-        assert_eq!(transcript.words(None), Some("we were born".to_string()));
+        assert_eq!(transcript.words(), Some("we were born".to_string()));
     }
 
     #[test]
     fn known_bug_214_a_fresh_transcription_that_begins_with_the_same_word_replaces_the_words_before_it() {
         let transcript = transcript_after(&["I want a drum loop", "I need"]);
 
-        assert_eq!(transcript.words(Some("I need")), Some("I need".to_string()));
+        assert_eq!(transcript.words(), Some("I need".to_string()));
+    }
+
+    #[test]
+    fn early_partial_results_that_revise_their_first_word_replace_it() {
+        for (before, after) in [("I", "I'm going to"), ("we", "we're"), ("let", "let's go"), ("Four", "For the bass"), ("two", "2 bars"), ("drum", "drum-loop"), ("I", "I'm"), ("I'm", "I am going")] {
+            assert_eq!(transcript_after(&[before, after]).words(), Some(after.to_string()), "{before} then {after}");
+        }
+    }
+
+    #[test]
+    fn a_contraction_of_the_first_word_is_the_same_word() {
+        assert_eq!(transcript_after(&["we are", "we're born"]).words(), Some("we're born".to_string()));
+        assert_eq!(transcript_after(&["make the", "\"Make the bass\""]).words(), Some("\"Make the bass\"".to_string()));
+    }
+
+    #[test]
+    fn a_result_with_no_words_mid_task_still_shows_the_words_seen() {
+        assert_eq!(transcript_after(&["we were born", " "]).words(), Some("we were born".to_string()));
+    }
+
+    #[test]
+    fn known_bug_214_a_one_word_stretch_before_a_pause_is_replaced_by_the_next() {
+        assert_eq!(transcript_after(&["Yes", "make it louder"]).words(), Some("make it louder".to_string()));
     }
 
     #[test]
@@ -792,6 +816,7 @@ mod tests {
         assert!(starts_afresh(Some("we were born"), "with nothing"));
         assert!(!starts_afresh(None, "with nothing"));
         assert!(!starts_afresh(Some("  "), "with nothing"));
+        assert!(!starts_afresh(Some("we"), "with nothing"), "one word is still an early partial");
     }
 
     #[test]

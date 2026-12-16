@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import { followed } from "./automation";
 import type { BusView, LevelView, MasterSideView, PluginsView, Tick, TrackSetting, TrackView } from "./bridge";
 import { EffectSlots } from "./EffectSlots";
@@ -12,7 +10,8 @@ import type { SendActions } from "./sendActions";
 import { MENU_KEYS, TrackColourMenu, useMenuOpener } from "./TrackMenu";
 import { trackColourStyle, type TrackColour } from "./trackColours";
 import { alongTheMasterTitle, chainActionsOf, ontoAnotherTrackTitle, type EffectActions, type MoveEffect, type StripEffects } from "./TrackEffects";
-import { MASTER_STRIP, trackChainOf, trackStrip } from "./effectsMenu";
+import { trackChainOf, trackStrip } from "./effectsMenu";
+import { useCarrying, useDropTarget, type Carrying } from "./mixCarrying";
 import { UprightFader } from "./UprightFader";
 import { clickGivingKeysBack } from "./givingKeysBack";
 import { MuteAndSolo, PanControl, ReverbSendSlider, setByCurve } from "./trackMixControls";
@@ -38,46 +37,11 @@ export interface MixViewProps {
   onWrite(trackId: number): void;
 }
 
-type CarriedFrom = { strip: "track"; track: TrackView } | { strip: "master" };
-
-interface Carried {
-  from: CarriedFrom;
-  place: number;
-}
-
-interface Carrying {
-  carried: Carried | null;
-  onCarry(carried: Carried | null): void;
-  onDropOnTrack(onto: TrackView): void;
-  onDropOnMaster(): void;
-}
-
 type StripProps = Omit<MixViewProps, "tracks" | "levels" | "masterLevel" | "master" | "masterEffects" | "onMoveEffect" | "reverb"> & {
   track: TrackView;
   heard: LevelView | undefined;
   carrying: Carrying;
 };
-
-const takesTheDrop = (carrying: Carrying, from: CarriedFrom["strip"], setOver: (over: boolean) => void) => (event: React.DragEvent) => {
-  if (carrying.carried?.from.strip !== from) return;
-  event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-  setOver(true);
-};
-
-function useDropTarget(carrying: Carrying, from: CarriedFrom["strip"], onDrop: () => void) {
-  const [over, setOver] = useState(false);
-  return {
-    over,
-    onDragOver: takesTheDrop(carrying, from, setOver),
-    onDragLeave: () => setOver(false),
-    onDrop: (event: React.DragEvent) => {
-      event.preventDefault();
-      setOver(false);
-      onDrop();
-    },
-  };
-}
 
 type TrackFaderProps = Pick<StripProps, "track" | "heard" | "restVolume" | "playheadTick" | "onTrackSetting">;
 
@@ -174,22 +138,6 @@ function ChannelStrip({ track, heard, restVolume, playheadTick, plugins, effectA
       {menu.at && <TrackColourMenu track={track} at={menu.at} onColour={(colour) => onColour(track.id, colour)} onClose={menu.close} />}
     </div>
   );
-}
-
-function useCarrying(onMoveEffect: MoveEffect, effectsOnTheMaster: number): Carrying {
-  const [carried, setCarried] = useState<Carried | null>(null);
-  return {
-    carried,
-    onCarry: setCarried,
-    onDropOnTrack(onto) {
-      if (carried?.from.strip === "track") onMoveEffect(trackStrip(carried.from.track), carried.place, trackStrip(onto), onto.effects.length);
-      setCarried(null);
-    },
-    onDropOnMaster() {
-      if (carried?.from.strip === "master") onMoveEffect(MASTER_STRIP, carried.place, MASTER_STRIP, effectsOnTheMaster);
-      setCarried(null);
-    },
-  };
 }
 
 export function MixView({ tracks, levels, masterLevel, master, masterEffects, onMoveEffect, reverb, ...strip }: MixViewProps) {

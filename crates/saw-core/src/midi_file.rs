@@ -72,13 +72,18 @@ fn channels_of(instruments: &[&Track]) -> Vec<u8> {
 }
 
 fn instrument<'a>(track: &'a Track, soundings: &'a [Sounding], channel: u8) -> Vec<Timed<'a>> {
-    let mut notes: Vec<EdgeEvent<'a>> = soundings.iter().flat_map(|sounding| events_of(sounding, channel)).collect();
-    notes.sort_by_key(|(tick, edge, _)| (*tick, *edge));
-    let end = notes.last().map_or(0, |(tick, ..)| *tick);
+    let notes = note_events(soundings, channel);
+    let end = notes.last().map_or(0, |(tick, _)| *tick);
     std::iter::once((0, meta(MetaMessage::TrackName(track.name.as_bytes()))))
-        .chain(notes.into_iter().map(|(tick, _, kind)| (tick, kind)))
+        .chain(notes)
         .chain(std::iter::once((end, meta(MetaMessage::EndOfTrack))))
         .collect()
+}
+
+fn note_events(soundings: &[Sounding], channel: u8) -> Vec<Timed<'_>> {
+    let mut notes: Vec<EdgeEvent<'_>> = soundings.iter().flat_map(|sounding| events_of(sounding, channel)).collect();
+    notes.sort_by_key(|(tick, edge, _)| (*tick, *edge));
+    notes.into_iter().map(|(tick, _, kind)| (tick, kind)).collect()
 }
 
 #[derive(Debug, Clone, Copy)]

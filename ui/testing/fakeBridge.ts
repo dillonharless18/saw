@@ -98,7 +98,7 @@ import type {
 } from "../bridge";
 import type { ToolbarHidden } from "../toolbar/toolbarItems";
 import { HARD_SIDE, PAN_CENTRE, panInWords } from "../pan";
-import { NOTHING_SENT } from "../sendAmount";
+import { MOST_SENT, NOTHING_SENT } from "../sendAmount";
 import { AUDIO, playsOneNoteAtATime } from "../bridge";
 import SOUND_DEFAULTS from "./soundDefaults.json";
 import type { ToolName } from "../model/toolRequests";
@@ -524,7 +524,7 @@ const MOST_KEPT = 10;
 
 const isLabelled = (label: string) => label !== NO_LABEL;
 
-const named = (name: string) => (t: TrackView) => t.name === name;
+const named = (name: string) => (strip: { name: string }) => strip.name === name;
 
 const idOfTrackNamed = (project: ProjectView, name: string) => project.tracks.find(named(name))?.id;
 
@@ -607,13 +607,45 @@ const newProposal = (id: number, label: string, part: FakePart, nameOf: NameOf):
 
 interface TrackLists {
   tracks: TrackView[];
+  buses: BusView[];
   notes: NoteView[];
   ticksPerBar: number;
   ticksPerBeat: number;
   masterVolumeCurve: CurvePoint[];
 }
 
-type TracksChanged = Pick<TrackLists, "tracks" | "notes"> & { line: string; masterVolumeCurve?: CurvePoint[] };
+type TracksChanged = Pick<TrackLists, "tracks" | "notes"> & { line: string; masterVolumeCurve?: CurvePoint[]; buses?: BusView[] };
+
+type Strips = Pick<TrackLists, "tracks" | "buses">;
+
+function busNamedOrRefused(buses: readonly BusView[], name: string): BusView {
+  const found = buses.find(named(name));
+  if (found) return found;
+  const known = buses.length === 0 ? "There are no buses." : `The buses are: ${buses.map((b) => `"${b.name}"`).join(", ")}.`;
+  throw `nothing was changed: there is no bus named "${name}". ${known}`;
+}
+
+function stripNamedOrRefused({ tracks, buses }: Strips, name: string): TrackView | BusView {
+  const found = tracks.find(named(name)) ?? buses.find(named(name));
+  if (found) return found;
+  throw `nothing was changed: there is no track or bus named "${name}". The tracks are: ${tracks.map((t) => `"${t.name}"`).join(", ")}.`;
+}
+
+type StripChange = Partial<Pick<BusView, "sends" | "busesItMaySendTo" | "effects" | "effectsOn">>;
+
+const withStripChanged = ({ tracks, buses }: Strips, changed: TrackView | BusView, change: StripChange): Strips => ({
+  tracks: tracks.map((t) => (t === changed ? { ...t, ...change } : t)),
+  buses: buses.map((b) => (b === changed ? { ...b, ...change } : b)),
+});
+
+function withBusMade({ tracks, buses }: Strips, name: string): Strips {
+  const id = nextId([...buses.map((shown) => shown.id), ...tracks.map((shown) => shown.id)]) + 100;
+  const made = bus(id, name, { busesItMaySendTo: buses.map((shown) => shown.id) });
+  return {
+    buses: [...buses.map((shown) => ({ ...shown, busesItMaySendTo: [...shown.busesItMaySendTo, id] })), made],
+    tracks: tracks.map((shown) => ({ ...shown, busesItMaySendTo: [...shown.busesItMaySendTo, id] })),
+  };
+}
 
 const AUDIO_TRACK_NAME = "Audio";
 
@@ -714,8 +746,10 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
       line: `Panned "${change.track}" ${panInWords(panning.pan)} → ${panInWords(change.pan)}`,
     };
   },
-  setCurve: (before, change) => curveEdited(before, change, (curve, meter) => curveWritten(curve, change.setting, change.track, change.points, meter)),
-  changePoint: (before, change) => curveEdited(before, change, (curve, meter) => pointChanged(curve, change.setting, change.track, change.points, meter)),
+  setCurve: (before, change) =>
+    curveEdited(before, change, (curve, meter) => curveWritten(curve, change.setting, curveOf(change.setting, change.track, change.to), change.points, meter)),
+  changePoint: (before, change) =>
+    curveEdited(before, change, (curve, meter) => pointChanged(curve, change.setting, curveOf(change.setting, change.track, change.to), change.points, meter)),
   setPlugin: ({ tracks, notes }, change) => {
     const playing = trackNamedOrRefused(tracks, change.track);
     if (playing.plugin === change.plugin) throw "nothing was changed: the track is already as asked";
@@ -734,7 +768,15 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
       line: `The track "${change.track}" plays its built-in sound, ${soundName(playing.sound)}`,
     };
   },
-  addEffect: ({ tracks, notes }, change) => {
+  addEffect: ({ tracks, buses, notes }, change) => {
+    const onABus = tracks.some(named(change.track)) ? undefined : buses.find(named(change.track));
+    if (onABus) {
+      return {
+        ...withStripChanged({ tracks, buses }, onABus, { effects: [...onABus.effects, change.plugin], effectsOn: [...onABus.effectsOn, true] }),
+        notes,
+        line: `Added the effect "${change.plugin}" to the bus "${onABus.name}", in place ${onABus.effects.length + 1}`,
+      };
+    }
     const effected = trackNamedOrRefused(tracks, change.track);
     return {
       tracks: tracks.map((t) => (t === effected ? { ...t, effects: [...t.effects, change.plugin] } : t)),
@@ -791,13 +833,39 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
     if (plugin === null || plugin === undefined) throw `nothing was changed: "${change.track}" has no plugin in place ${change.place}.`;
     return { tracks, notes, line: `Controls of "${plugin}" on "${change.track}": ${change.controls}` };
   },
-  addBus: ({ tracks, notes }, change) => ({ tracks, notes, line: `Made the bus "${change.name ?? "Bus 1"}"` }),
+  addBus: ({ tracks, buses, notes }, change) => {
+    const name = change.name ?? firstFreeBusName(buses);
+    return { ...withBusMade({ tracks, buses }, name), notes, line: `Made the bus "${name}"` };
+  },
   renameBus: ({ tracks, notes }, change) => ({ tracks, notes, line: `Renamed the bus "${change.bus}" to "${change.name}"` }),
   deleteBus: ({ tracks, notes }, change) => ({ tracks, notes, line: `Deleted the bus "${change.bus}"` }),
-  route: ({ tracks, notes }, change) => {
-    trackNamedOrRefused(tracks, change.track);
-    const to = change.to === "" ? "Master" : `the bus "${change.to}"`;
-    return { tracks, notes, line: `"${change.track}" goes to ${to}` };
+  route: ({ tracks, buses, notes }, change) => {
+    const routed = trackNamedOrRefused(tracks, change.track);
+    const onto = change.to === "" ? null : busNamedOrRefused(buses, change.to);
+    const to = onto === null ? "Master" : `the bus "${onto.name}"`;
+    return { tracks: tracks.map((t) => (t === routed ? { ...t, outputBus: onto?.id ?? null } : t)), notes, line: `"${change.track}" goes to ${to}` };
+  },
+  setSend: ({ tracks, buses, notes }, change) => {
+    const from = stripNamedOrRefused({ tracks, buses }, change.track);
+    const to = busNamedOrRefused(buses, change.to);
+    const sends = `"${change.track}" sends ${change.amount}% to the bus "${to.name}"`;
+    const was = from.sends.find((send) => send.busId === to.id);
+    if (was === undefined) {
+      if (!from.busesItMaySendTo.includes(to.id)) throw `nothing was changed: "${change.track}" cannot send to "${to.name}"`;
+      const sent = { sends: [...from.sends, { busId: to.id, amount: change.amount, curve: [] }], busesItMaySendTo: from.busesItMaySendTo.filter((bus) => bus !== to.id) };
+      return { ...withStripChanged({ tracks, buses }, from, sent), notes, line: sends };
+    }
+    if (was.amount === change.amount) throw `nothing was changed: "${change.track}" already sends ${change.amount}% to "${to.name}"`;
+    const changed = { sends: from.sends.map((send) => (send === was ? { ...send, amount: change.amount } : send)) };
+    return { ...withStripChanged({ tracks, buses }, from, changed), notes, line: `${sends} (it sent ${was.amount}%)` };
+  },
+  removeSend: ({ tracks, buses, notes }, change) => {
+    const from = stripNamedOrRefused({ tracks, buses }, change.track);
+    const to = busNamedOrRefused(buses, change.to);
+    const was = from.sends.find((send) => send.busId === to.id);
+    if (was === undefined) throw `nothing was changed: "${change.track}" sends nothing to "${to.name}"`;
+    const taken = { sends: from.sends.filter((send) => send !== was), busesItMaySendTo: [...from.busesItMaySendTo, to.id] };
+    return { ...withStripChanged({ tracks, buses }, from, taken), notes, line: `"${change.track}" no longer sends to the bus "${to.name}" (it sent ${was.amount}%)` };
   },
 };
 
@@ -805,11 +873,12 @@ const CURVE_RANGES: Readonly<Record<CurveSetting, readonly [number, number]>> = 
   volume: [0, 100],
   pan: [-HARD_SIDE, HARD_SIDE],
   master_volume: [0, 100],
+  send: [0, MOST_SENT],
 };
 
-const CURVE_NAMES: Readonly<Record<CurveSetting, string>> = { volume: "volume", pan: "pan", master_volume: "master volume" };
+const CURVE_NAMES: Readonly<Record<CurveSetting, string>> = { volume: "volume", pan: "pan", master_volume: "master volume", send: "send" };
 
-const TRACK_CURVES: Readonly<Record<Exclude<CurveSetting, "master_volume">, "volumeCurve" | "panCurve">> = {
+const TRACK_CURVES: Readonly<Record<Exclude<CurveSetting, "master_volume" | "send">, "volumeCurve" | "panCurve">> = {
   volume: "volumeCurve",
   pan: "panCurve",
 };
@@ -817,20 +886,31 @@ const TRACK_CURVES: Readonly<Record<Exclude<CurveSetting, "master_volume">, "vol
 const curveValueInWords = (setting: CurveSetting, value: number) =>
   setting === "pan" ? panInWords(value) : `${value}%`;
 
-const curveOf = (setting: CurveSetting, track: string) =>
-  setting === "master_volume" ? "master volume curve" : `${CURVE_NAMES[setting]} curve on "${track}"`;
+const curveOf = (setting: CurveSetting, track: string, to: string) => {
+  if (setting === "master_volume") return "master volume curve";
+  if (setting === "send") return `send to "${to}" curve on "${track}"`;
+  return `${CURVE_NAMES[setting]} curve on "${track}"`;
+};
 
 type CurveEdited = { points: CurvePoint[]; line: string };
 
 function curveEdited(
-  { tracks, notes, ticksPerBar, ticksPerBeat, masterVolumeCurve }: TrackLists,
-  change: { track: string; setting: CurveSetting },
+  { tracks, buses, notes, ticksPerBar, ticksPerBeat, masterVolumeCurve }: TrackLists,
+  change: { track: string; setting: CurveSetting; to: string },
   edit: (curve: readonly CurvePoint[], meter: Meter) => CurveEdited,
 ): TracksChanged {
   const meter = { ticksPerBar, ticksPerBeat };
   if (change.setting === "master_volume") {
     const { points, line } = edit(masterVolumeCurve, meter);
     return { tracks, notes, line, masterVolumeCurve: points };
+  }
+  if (change.setting === "send") {
+    const from = stripNamedOrRefused({ tracks, buses }, change.track);
+    const to = busNamedOrRefused(buses, change.to);
+    const sent = from.sends.find((send) => send.busId === to.id);
+    if (sent === undefined) throw `nothing was changed: "${change.track}" sends nothing to "${to.name}"`;
+    const { points, line } = edit(sent.curve, meter);
+    return { ...withStripChanged({ tracks, buses }, from, { sends: from.sends.map((send) => (send === sent ? { ...send, curve: points } : send)) }), notes, line };
   }
   const curving = trackNamedOrRefused(tracks, change.track);
   const curve = TRACK_CURVES[change.setting];
@@ -839,8 +919,7 @@ function curveEdited(
   return { tracks: tracks.map((t) => (t === curving ? { ...t, [curve]: points } : t)), notes, line };
 }
 
-const curveCard = (setting: CurveSetting, track: string, what: string) => {
-  const whose = curveOf(setting, track);
+const curveCard = (whose: string, what: string) => {
   return `${whose[0].toUpperCase()}${whose.slice(1)}: ${what}`;
 };
 
@@ -869,8 +948,8 @@ function tickAsked(setting: CurveSetting, point: PointAsked, meter: Meter): numb
 
 const curveValueOf = (setting: CurveSetting, whole: number) => (setting === "volume" ? whole / 100 : whole);
 
-function curveWritten(before: readonly CurvePoint[], setting: CurveSetting, track: string, points: readonly PointAsked[], meter: Meter): CurveEdited {
-  if (points.length === 0) return { points: [], line: `Cleared the ${curveOf(setting, track)}` };
+function curveWritten(before: readonly CurvePoint[], setting: CurveSetting, whose: string, points: readonly PointAsked[], meter: Meter): CurveEdited {
+  if (points.length === 0) return { points: [], line: `Cleared the ${whose}` };
   const written = points.map((point) => asCurvePoint(setting, point, tickAsked(setting, point, meter)));
   const [first, last] = [written[0].tick, written[written.length - 1].tick];
   const replaced = before.filter((point) => point.tick >= first && point.tick <= last);
@@ -878,18 +957,18 @@ function curveWritten(before: readonly CurvePoint[], setting: CurveSetting, trac
   const inPlaceOf = replaced.length === 0 ? "" : `, in place of ${replaced.map((point) => pointSaid(setting, wholeOf(setting, point.value), point.tick, meter)).join(" and ")}`;
   return {
     points: [...before.filter((point) => point.tick < first), ...written, ...before.filter((point) => point.tick > last)],
-    line: curveCard(setting, track, `${said}${inPlaceOf}`),
+    line: curveCard(whose, `${said}${inPlaceOf}`),
   };
 }
 
-function pointChanged(before: readonly CurvePoint[], setting: CurveSetting, track: string, points: readonly PointAsked[], meter: Meter): CurveEdited {
+function pointChanged(before: readonly CurvePoint[], setting: CurveSetting, whose: string, points: readonly PointAsked[], meter: Meter): CurveEdited {
   const [from, to] = points;
   const fromTick = tickAsked(setting, from, meter);
   const place = before.findIndex((point) => point.tick === fromTick && wholeOf(setting, point.value) === from.value);
   const was = pointSaid(setting, from.value, fromTick, meter);
-  if (place < 0) throw `nothing was changed: the ${curveOf(setting, track)} has no point of ${was}`;
+  if (place < 0) throw `nothing was changed: the ${whose} has no point of ${was}`;
   const others = before.filter((_, at) => at !== place);
-  if (to === undefined) return { points: others, line: curveCard(setting, track, `deleted ${was}`) };
+  if (to === undefined) return { points: others, line: curveCard(whose, `deleted ${was}`) };
   const moved = asCurvePoint(setting, to, tickAsked(setting, to, meter));
   const seen: PointChangeSeen = {
     bentOnly: moved.tick === fromTick && to.value === from.value,
@@ -897,7 +976,7 @@ function pointChanged(before: readonly CurvePoint[], setting: CurveSetting, trac
     bend: to.bend,
   };
   const what = pointChangeSaid(was, pointBentSaid(setting, to, moved.tick, meter), seen);
-  return { points: [...others, moved].sort((a, b) => a.tick - b.tick), line: curveCard(setting, track, what) };
+  return { points: [...others, moved].sort((a, b) => a.tick - b.tick), line: curveCard(whose, what) };
 }
 
 interface PointChangeSeen {
@@ -2074,9 +2153,9 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     trackChanges: [] as TrackChange[],
     refuseTrackChange: null as string | null,
     respondTrackChange: (change: TrackChange): SettingsResult => {
-      const { tracks, notes, line, masterVolumeCurve = afterSteps.masterVolumeCurve } = changeTracks(afterSteps, change);
+      const { tracks, notes, line, masterVolumeCurve = afterSteps.masterVolumeCurve, buses = afterSteps.buses } = changeTracks(afterSteps, change);
       stepsMade += 1;
-      afterSteps = { ...afterSteps, tracks, notes, masterVolumeCurve, doneSteps: [...afterSteps.doneSteps, stepsMade], redoStep: null };
+      afterSteps = { ...afterSteps, tracks, buses, notes, masterVolumeCurve, doneSteps: [...afterSteps.doneSteps, stepsMade], redoStep: null };
       return { summary: `Done: ${line}.`, changes: [line], step: stepsMade, project: afterSteps };
     },
     async changeTrack(change: TrackChange): Promise<SettingsResult> {

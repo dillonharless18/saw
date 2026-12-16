@@ -1,4 +1,5 @@
 import { AUDIO, isBringBackRefused, type AudioPicked, type Bridge, CURVE_SETTINGS, type Lyrics, type LyricsCard, type MixResult, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView, type TrackExported, type WriteResult } from "../bridge";
+import { MOST_SENT } from "../sendAmount";
 import { messageOf } from "../errors";
 import { HARD_SIDE } from "../pan";
 import { NO_VIEW_CHANGE, REPLACE, SELECT_HOWS, type ViewChange, type ViewChanged } from "../viewChange";
@@ -533,7 +534,7 @@ export function changeTrackTool(
         "notes and stays empty until audio is imported, and what it plays cannot be set. set_glide sets how long a track whose sound plays " +
         "one note at a time takes to slide into a note that overlaps the one before; it is refused on any other track. set_pan places a " +
         "track between the left and right speakers, from -100 (hard left) through 0 (centre) to 100 (hard right). set_curve gives a track's " +
-        "volume or pan, or the master volume, a curve: points at any moment, joined by ramps that may bend, that the " +
+        "volume or pan, a send's amount, or the master volume, a curve: points at any moment, joined by ramps that may bend, that the " +
         "setting follows as the song plays; it replaces the curve's points from the first moment given to the last and keeps the rest, " +
         "so one point adds it, and no points clears the curve. change_point moves, deletes or bends one point and keeps the rest. set_plugin has a track play an instrument plugin SAW has found in place of its built-in " +
         "sound, and clear_plugin gives the track its built-in sound back. add_effect puts an effect plugin SAW has found at the end " +
@@ -547,7 +548,9 @@ export function changeTrackTool(
         "set_plugin_controls sets controls of a plugin on a track, or of an effect on the master with track \"\", as the user can turn them in the plugin's window: one or more at once, " +
         "as one step; the window follows, and it keeps an open proposal open. " +
         "add_bus, rename_bus and delete_bus make, rename and delete a bus, a strip that tracks go to and that goes to Master; route sends " +
-        "a track to one bus or to Master. Deleting a bus sends its tracks to Master in the same step. Each keeps an open proposal open.",
+        "a track to one bus or to Master. Deleting a bus sends its tracks to Master in the same step. The effect operations take a bus by its name in track too. " +
+        "set_send has a track or a bus send some of its sound, after its fader, to a bus, as the user adds a send in Mix, or changes how much it sends; " +
+        "remove_send takes the send off. A send that would come back round to the strip sending is refused. Each keeps an open proposal open.",
       inputSchema: {
         type: "object",
         properties: propertiesOf("change_track", {
@@ -565,19 +568,21 @@ export function changeTrackTool(
               "effects. remove_effect: take the effect in place amount off track. move_effect: move the effect in place amount on track onto the track name, last among its effects. effect_off: switch the effect in place amount on track off. effect_on: switch it back on. set_sound_settings: set track's sound settings as sound_settings says. " +
               "set_plugin_controls: set the controls of the plugin in place amount on track as controls says. " +
               'add_bus: a new bus called name (or "Bus" and a number if name is ""), never "Master". rename_bus: call the bus track name. delete_bus: take the bus track away. ' +
-              'route: send track to the bus name, or to Master if name is "".',
+              'route: send track to the bus name, or to Master if name is "". set_send: track sends amount to the bus name, added last among its sends, or changed if it sends there already. ' +
+              "remove_send: track stops sending to the bus name.",
           },
           track: {
             type: "string",
             description:
               "For duplicate, rename, delete, move, set_sound, set_glide, set_pan, set_curve, change_point, set_plugin, clear_plugin, add_effect, remove_effect, move_effect, effect_off, effect_on, set_sound_settings, set_plugin_controls and route: the track's name exactly as the user's message lists it, or as this " +
               'tool\'s result gave it if you have just added, duplicated or renamed it. For rename_bus and delete_bus: the bus\'s name, as the bus list gives it. ' +
+              "For add_effect, remove_effect, move_effect, effect_off and effect_on: a bus's name instead, for its effects. For set_send, remove_send and a send's set_curve or change_point: the track or bus sending. " +
               'For add, add_bus, set_curve or change_point of master_volume, and add_effect, remove_effect, move_effect, effect_off, effect_on or set_plugin_controls on the master: "".',
           },
           name: {
             type: "string",
             description:
-              'For rename and rename_bus: the new name. For add_bus: the bus\'s name, or "" for "Bus" and a number. For route: the bus, or "" for Master. For duplicate: the copy\'s name, or "" for "<track> copy". For move_effect: the track to move the effect onto, or "" to move a master effect last among the master\'s. For add: the part\'s role ("Lead", "Bass", "Drums"), not the name of its sound, or "" when no role is known ' +
+              'For rename and rename_bus: the new name. For add_bus: the bus\'s name, or "" for "Bus" and a number. For route: the bus, or "" for Master. For set_send, remove_send and set_curve or change_point of send: the bus sent to. For duplicate: the copy\'s name, or "" for "<track> copy". For move_effect: the track to move the effect onto, or "" to move a master effect last among the master\'s. For add: the part\'s role ("Lead", "Bass", "Drums"), not the name of its sound, or "" when no role is known ' +
               'to have it numbered by its place ("Track 2"). No two tracks have the same name. Otherwise "".',
           },
           sound: {
@@ -592,6 +597,7 @@ export function changeTrackTool(
             description:
               `For set_glide: the glide time in milliseconds, 0 to ${MOST_GLIDE_MS} (0 is no slide). ` +
               `For set_pan: the pan, -${HARD_SIDE} (hard left) to ${HARD_SIDE} (hard right), 0 at the centre. ` +
+              `For set_send: how much is sent, 0 (nothing) to ${MOST_SENT}. ` +
               "For remove_effect, move_effect, effect_off and effect_on: the effect's place among the track's effects (or the master's, with track \"\"), as <project_context> gives them, 1 for the first. " +
               "For move: the track's new place among the tracks, as the track list gives them, 1 at the top. " +
               "For set_plugin_controls: the plugin's place, 0 for the track's instrument plugin, n for its effect n (or the master's effect n, with track \"\"), as plugin_controls takes it. Otherwise 0.",
@@ -600,7 +606,7 @@ export function changeTrackTool(
             type: "string",
             enum: [...CURVE_SETTINGS, NO_SETTING],
             description:
-              `For set_curve and change_point: the curve's setting, volume or pan of track, or master_volume (with track ""). Otherwise "${NO_SETTING}".`,
+              `For set_curve and change_point: the curve's setting, volume or pan of track, send from track to the bus in name, or master_volume (with track ""). Otherwise "${NO_SETTING}".`,
           },
           points: {
             type: "array",
@@ -612,7 +618,7 @@ export function changeTrackTool(
             },
             description:
               'For set_curve: the points, in the order they are heard. at is a moment, bar.beat.tick as <project_context> gives it ("3.2.000"; "3.2" and "3" are read too). ' +
-              `value is the setting's own: volume and master_volume 0 to 100, pan -${HARD_SIDE} to ${HARD_SIDE}. ` +
+              `value is the setting's own: volume, master_volume and send 0 to 100, pan -${HARD_SIDE} to ${HARD_SIDE}. ` +
               "bend, -100 to 100, bows the ramp from the point to the next up (above 0) or down (below 0) from straight (0). " +
               "Two points at one moment are an instant jump. [] clears the curve. " +
               "For change_point: the point as it is (its at and value), then what it becomes, its bend included; given alone, it is deleted. Otherwise [].",

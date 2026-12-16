@@ -4,7 +4,8 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::notation::{capitalised, join_with_and, quoted_name};
-use crate::{Automated, AutomationPoint, BEND_RANGE, Curve, CurveEdit, MASTER_RANGE, MAX_BARS, Pan, Position, Project, REST_VOLUME, STRAIGHT, TrackId, Which};
+use crate::sends::SendAmount;
+use crate::{Automated, AutomationPoint, BEND_RANGE, Curve, CurveEdit, MASTER_RANGE, MAX_BARS, Pan, Position, Project, REST_VOLUME, STRAIGHT, Which};
 
 const PERCENT: RangeInclusive<i64> = 0..=100;
 const BEND_PERCENT: RangeInclusive<i64> = -100..=100;
@@ -16,6 +17,7 @@ pub enum CurveSetting {
     Volume,
     Pan,
     MasterVolume,
+    Send,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +88,7 @@ impl CurveSetting {
             CurveSetting::Volume => PERCENT,
             CurveSetting::Pan => i64::from(*Pan::RANGE.start())..=i64::from(*Pan::RANGE.end()),
             CurveSetting::MasterVolume => i64::from(*MASTER_RANGE.start())..=i64::from(*MASTER_RANGE.end()),
+            CurveSetting::Send => i64::from(*SendAmount::RANGE.start())..=i64::from(*SendAmount::RANGE.end()),
         }
     }
 
@@ -94,18 +97,7 @@ impl CurveSetting {
             CurveSetting::Volume => "volume",
             CurveSetting::Pan => "pan",
             CurveSetting::MasterVolume => "master volume",
-        }
-    }
-
-    pub(crate) fn of_a_track(self) -> bool {
-        self != CurveSetting::MasterVolume
-    }
-
-    pub(crate) fn automated(self, track: TrackId) -> Automated {
-        match self {
-            CurveSetting::Volume => Automated::Volume(track),
-            CurveSetting::Pan => Automated::Pan(track),
-            CurveSetting::MasterVolume => Automated::MasterVolume,
+            CurveSetting::Send => "send",
         }
     }
 
@@ -125,17 +117,22 @@ impl CurveSetting {
 
     fn in_words(self, whole: i64) -> String {
         match self {
-            CurveSetting::Volume | CurveSetting::MasterVolume => format!("{whole}%"),
+            CurveSetting::Volume | CurveSetting::MasterVolume | CurveSetting::Send => format!("{whole}%"),
             CurveSetting::Pan => i8::try_from(whole).ok().and_then(Pan::of).map_or_else(|| whole.to_string(), Pan::in_words),
         }
     }
 
-    pub(crate) fn curve_of(self, track: &str) -> String {
+    pub(crate) fn curve_of(self, track: &str, to: &str) -> String {
         match self {
             CurveSetting::MasterVolume => "master volume curve".to_string(),
+            CurveSetting::Send => format!("{} on {}", send_curve_name(to), quoted_name(track)),
             _ => format!("{} curve on {}", self.name(), quoted_name(track)),
         }
     }
+}
+
+pub(crate) fn send_curve_name(to: &str) -> String {
+    format!("send to {} curve", quoted_name(to))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -333,16 +330,19 @@ impl CurveAsked<'_> {
 const MOST_POINTS_SAID: usize = 8;
 
 pub(crate) fn curve_in_words(setting: CurveSetting, curve: &Curve, position: impl Fn(u64) -> String) -> Option<String> {
+    named_curve_in_words(setting, &format!("{} curve", setting.name()), curve, position)
+}
+
+pub(crate) fn named_curve_in_words(setting: CurveSetting, name: &str, curve: &Curve, position: impl Fn(u64) -> String) -> Option<String> {
     let said = |point: &AutomationPoint| {
         format!("{} at {}{}", setting.in_words(setting.whole_of(point.value)), position(point.tick), ramp_words(percent_of(point.bend)))
     };
     let points = curve.points();
     let (first, last) = (points.first()?, points.last()?);
-    let name = setting.name();
     if points.len() > MOST_POINTS_SAID {
-        return Some(format!("{name} curve of {} points, {} to {}", points.len(), said(first), said(last)));
+        return Some(format!("{name} of {} points, {} to {}", points.len(), said(first), said(last)));
     }
-    Some(format!("{name} curve {}", points.iter().map(said).collect::<Vec<_>>().join(" → ")))
+    Some(format!("{name} {}", points.iter().map(said).collect::<Vec<_>>().join(" → ")))
 }
 
 fn ramp_words(percent: i64) -> String {

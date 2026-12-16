@@ -18,7 +18,7 @@ use crate::layout::{Arrangement, Layout, PaneWidths, TrackHeads};
 use crate::mix::set_reporting_change;
 use crate::toolbar::ToolbarItem;
 use crate::beatboxed::relanding;
-use crate::{BeatboxedPass, Bus, BusId, LandedBeatbox, Output, StripSetting, TaughtSounds};
+use crate::{BeatboxedPass, Bus, BusId, LandedBeatbox, Output, Strip, StripKey, StripSetting, TaughtSounds};
 use crate::recorded::{PassCommands, PassJoined, pass_commands, placed_as_played, snapped};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
@@ -1316,8 +1316,8 @@ pub enum TrackChange<'a> {
     SetSound { track: &'a str, sound: &'a str },
     SetGlide { track: &'a str, ms: u64 },
     SetPan { track: &'a str, pan: i8 },
-    SetCurve { track: &'a str, setting: CurveSetting, points: &'a [PointAsked] },
-    ChangePoint { track: &'a str, setting: CurveSetting, points: &'a [PointAsked] },
+    SetCurve { track: &'a str, setting: CurveSetting, to: &'a str, points: &'a [PointAsked] },
+    ChangePoint { track: &'a str, setting: CurveSetting, to: &'a str, points: &'a [PointAsked] },
     SetPlugin { track: &'a str, plugin: &'a str, found: &'a PluginsFound },
     ClearPlugin { track: &'a str, found: &'a PluginsFound },
     AddEffect { track: &'a str, effect: &'a str, found: &'a PluginsFound },
@@ -1330,12 +1330,16 @@ pub enum TrackChange<'a> {
     RenameBus { bus: &'a str, name: &'a str },
     DeleteBus { bus: &'a str },
     Route { track: &'a str, to: &'a str },
+    SetSend { track: &'a str, to: &'a str, amount: u8 },
+    RemoveSend { track: &'a str, to: &'a str },
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum TrackChangeError {
     UnknownTrack { name: String, known: Vec<String> },
     UnknownBus { name: String, known: Vec<String> },
+    UnknownStrip { name: String, tracks: Vec<String>, buses: Vec<String> },
+    SendAlreadySo { from: String, to: String, amount: u8 },
     UnknownSound { word: String },
     NameTaken { name: String, known: Vec<String> },
     LastTrack { name: String },
@@ -1368,6 +1372,17 @@ impl fmt::Display for TrackChangeError {
             TrackChangeError::UnknownBus { name, known } => {
                 write!(f, "there is no bus named {}. The buses are: {}.", quoted_name(name), quoted(known))
             }
+            TrackChangeError::UnknownStrip { name, tracks, buses } if buses.is_empty() => {
+                write!(f, "there is no track or bus named {}. The tracks are: {}. There are no buses.", quoted_name(name), quoted(tracks))
+            }
+            TrackChangeError::UnknownStrip { name, tracks, buses } => write!(
+                f,
+                "there is no track or bus named {}. The tracks are: {}. The buses are: {}.",
+                quoted_name(name),
+                quoted(tracks),
+                quoted(buses)
+            ),
+            TrackChangeError::SendAlreadySo { from, to, amount } => write!(f, "{} already sends {amount}% to {}", quoted_name(from), quoted_name(to)),
             TrackChangeError::UnknownSound { word } => {
                 write!(f, "there is no sound \"{word}\". The sounds are: {}.", sounds_in_words())
             }
@@ -2332,8 +2347,8 @@ impl Session {
             TrackChange::SetSound { track, sound } => self.setting_sound(track, sound),
             TrackChange::SetGlide { track, ms } => self.setting_glide(track, ms),
             TrackChange::SetPan { track, pan } => self.setting_pan(track, pan),
-            TrackChange::SetCurve { track, setting, points } => self.editing_curve(track, setting, |asked| asked.written(points)),
-            TrackChange::ChangePoint { track, setting, points } => self.editing_curve(track, setting, |asked| asked.point_changed(points)),
+            TrackChange::SetCurve { track, setting, to, points } => self.editing_curve(track, setting, to, |asked| asked.written(points)),
+            TrackChange::ChangePoint { track, setting, to, points } => self.editing_curve(track, setting, to, |asked| asked.point_changed(points)),
             TrackChange::SetPlugin { track, plugin, found } => self.setting_plugin(track, plugin, found),
             TrackChange::ClearPlugin { track, found } => self.clearing_plugin(track, found),
             TrackChange::AddEffect { track, effect, found } => self.adding_effect(track, effect, found),
@@ -2349,7 +2364,43 @@ impl Session {
             TrackChange::RenameBus { bus, name } => self.renaming_bus(bus, name),
             TrackChange::DeleteBus { bus } => self.deleting_bus(bus),
             TrackChange::Route { track, to } => self.routing(track, to),
+            TrackChange::SetSend { track, to, amount } => self.setting_send(track, to, amount),
+            TrackChange::RemoveSend { track, to } => self.removing_send(track, to),
         }
+    }
+
+    fn strip_for_change(&self, name: &str) -> Result<(StripKey, &Strip), TrackChangeError> {
+        if let Ok(track) = self.project.track_called(name) {
+            return Ok((StripKey::Track(track.id), &track.strip));
+        }
+        self.project.bus_called(name).map(|bus| (StripKey::Bus(bus.id), &bus.strip)).ok_or_else(|| TrackChangeError::UnknownStrip {
+            name: name.trim().to_string(),
+            tracks: self.project.tracks().iter().map(|t| t.name.clone()).collect(),
+            buses: self.project.buses().iter().map(|bus| bus.name.clone()).collect(),
+        })
+    }
+
+    fn setting_send(&self, from: &str, to: &str, amount: u8) -> Result<CardedStep, TrackChangeError> {
+        let (strip, on) = self.strip_for_change(from)?;
+        let bus = self.bus_for_change(to)?;
+        let sends = format!("{} sends {amount}% to the bus {}", quoted_name(from.trim()), quoted_name(&bus.name));
+        let Some(was) = on.send_to(bus.id).map(|send| send.amount.percent()) else {
+            return Ok(CardedStep { command: Command::AddSend { strip, place: on.sends.len(), bus: bus.id, amount }, lines: vec![sends] });
+        };
+        if was == amount {
+            return Err(TrackChangeError::SendAlreadySo { from: from.trim().to_string(), to: bus.name.clone(), amount });
+        }
+        Ok(CardedStep { command: Command::SetSend { strip, bus: bus.id, amount }, lines: vec![format!("{sends} (it sent {was}%)")] })
+    }
+
+    fn removing_send(&self, from: &str, to: &str) -> Result<CardedStep, TrackChangeError> {
+        let (strip, on) = self.strip_for_change(from)?;
+        let bus = self.bus_for_change(to)?;
+        let was = on.send_to(bus.id).map(|send| send.amount.percent()).unwrap_or_default();
+        Ok(CardedStep {
+            command: Command::RemoveSend { strip, bus: bus.id },
+            lines: vec![format!("{} no longer sends to the bus {} (it sent {was}%)", quoted_name(from.trim()), quoted_name(&bus.name))],
+        })
     }
 
     fn bus_for_change(&self, name: &str) -> Result<&Bus, TrackChangeError> {
@@ -2502,6 +2553,9 @@ impl Session {
         if name.trim().is_empty() {
             return Ok(EffectsAsked::on_the_master(&self.project.master));
         }
+        if let Some(bus) = self.project.bus_called(name).filter(|_| self.project.track_called(name).is_err()) {
+            return Ok(EffectsAsked::on_the_bus(bus.id, &bus.name, &bus.strip));
+        }
         let track = self.track_for_change(name)?;
         Ok(EffectsAsked::on_the_track(track.id, name, &track.strip))
     }
@@ -2604,21 +2658,24 @@ impl Session {
         &self,
         name: &str,
         setting: CurveSetting,
+        to: &str,
         edit: impl FnOnce(CurveAsked) -> Result<CardedCurveEdit, CurveAskRefusal>,
     ) -> Result<CardedStep, TrackChangeError> {
-        let of = self.curve_asked_for(name, setting)?;
+        let of = self.curve_asked_for(name, setting, to)?;
         let none = Curve::EMPTY;
         let curve = self.project.curve(of).unwrap_or(&none);
-        let curve_name = setting.curve_of(name);
+        let curve_name = setting.curve_of(name, to.trim());
         let CardedCurveEdit { edit, line } = edit(CurveAsked { of, setting, curve_name: &curve_name, curve, project: &self.project }).map_err(TrackChangeError::Curve)?;
         Ok(CardedStep { command: Command::EditCurve { of, edit }, lines: vec![line] })
     }
 
-    fn curve_asked_for(&self, name: &str, setting: CurveSetting) -> Result<Automated, TrackChangeError> {
-        match (setting.of_a_track(), name.trim().is_empty()) {
-            (false, true) => Ok(Automated::MasterVolume),
-            (false, false) => Err(TrackChangeError::Curve(CurveAskRefusal::MasterHasNoTrack)),
-            (true, _) => Ok(setting.automated(self.track_for_change(name)?.id)),
+    fn curve_asked_for(&self, name: &str, setting: CurveSetting, to: &str) -> Result<Automated, TrackChangeError> {
+        match setting {
+            CurveSetting::MasterVolume if name.trim().is_empty() => Ok(Automated::MasterVolume),
+            CurveSetting::MasterVolume => Err(TrackChangeError::Curve(CurveAskRefusal::MasterHasNoTrack)),
+            CurveSetting::Volume => Ok(Automated::Volume(self.track_for_change(name)?.id)),
+            CurveSetting::Pan => Ok(Automated::Pan(self.track_for_change(name)?.id)),
+            CurveSetting::Send => Ok(Automated::Send { from: self.strip_for_change(name)?.0, to: self.bus_for_change(to)?.id }),
         }
     }
 

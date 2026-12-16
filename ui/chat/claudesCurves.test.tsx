@@ -51,7 +51,7 @@ describe("a curve Claude writes", () => {
     await askClaude(user, "fade the synth in over bars 1 to 4", "The synth fades in over bars 1 to 4.");
 
     expect(bridge.trackChanges).toEqual([
-      { type: "setCurve", track: "Synth", setting: "volume", points: [{ at: "1", value: 0, bend: 0 }, { at: "5", value: 80, bend: 0 }] },
+      { type: "setCurve", track: "Synth", setting: "volume", to: "", points: [{ at: "1", value: 0, bend: 0 }, { at: "5", value: 80, bend: 0 }] },
     ]);
     expect(volumeSlider().getAttribute("aria-readonly")).toBe("true");
     const shownAt = async (tick: number) => {
@@ -134,8 +134,8 @@ describe("a point Claude places, moves or deletes", () => {
     await askClaude(user, "then from silence to full at bar 5", "It jumps to full at bar 5.");
 
     expect(bridge.trackChanges).toEqual([
-      { type: "setCurve", track: "Synth", setting: "volume", points: [{ at: "3.2", value: 50, bend: 0 }] },
-      { type: "setCurve", track: "Synth", setting: "volume", points: [{ at: "5", value: 0, bend: 0 }, { at: "5", value: 100, bend: 0 }] },
+      { type: "setCurve", track: "Synth", setting: "volume", to: "", points: [{ at: "3.2", value: 50, bend: 0 }] },
+      { type: "setCurve", track: "Synth", setting: "volume", to: "", points: [{ at: "5", value: 0, bend: 0 }, { at: "5", value: 100, bend: 0 }] },
     ]);
     expect(screen.getByText('Volume curve on "Synth": 50% at 3.2.000')).toBeTruthy();
     expect(screen.getByText('Volume curve on "Synth": 0% at 5.1.000 → 100% at 5.1.000')).toBeTruthy();
@@ -156,8 +156,8 @@ describe("a point Claude places, moves or deletes", () => {
     await askClaude(user, "move the middle one and drop the last", "Moved one, deleted one.");
 
     expect(bridge.trackChanges.slice(1)).toEqual([
-      { type: "changePoint", track: "Synth", setting: "volume", points: [{ at: "3.1.000", value: 50, bend: 0 }, { at: "3.3", value: 60, bend: 0 }] },
-      { type: "changePoint", track: "Synth", setting: "volume", points: [{ at: "5", value: 80, bend: 0 }] },
+      { type: "changePoint", track: "Synth", setting: "volume", to: "", points: [{ at: "3.1.000", value: 50, bend: 0 }, { at: "3.3", value: 60, bend: 0 }] },
+      { type: "changePoint", track: "Synth", setting: "volume", to: "", points: [{ at: "5", value: 80, bend: 0 }] },
     ]);
     expect(screen.getByText('Volume curve on "Synth": moved 50% at 3.1.000 to 60% at 3.3.000')).toBeTruthy();
     expect(screen.getByText('Volume curve on "Synth": deleted 80% at 5.1.000')).toBeTruthy();
@@ -203,7 +203,7 @@ describe("a ramp Claude bends", () => {
     await askClaude(user, "a slow fade-in on the synth that starts gently", "The synth fades in slowly, starting gently.");
 
     expect(bridge.trackChanges).toEqual([
-      { type: "setCurve", track: "Synth", setting: "volume", points: [{ at: "1", value: 0, bend: -50 }, { at: "5", value: 80, bend: 0 }] },
+      { type: "setCurve", track: "Synth", setting: "volume", to: "", points: [{ at: "1", value: 0, bend: -50 }, { at: "5", value: 80, bend: 0 }] },
     ]);
     const shownAt = async (tick: number) => {
       await act(async () => bridge.emitPlayhead(tick));
@@ -235,7 +235,7 @@ describe("a ramp Claude bends", () => {
 
     await askClaude(user, "make it rise early", "The fade now rises early.");
 
-    expect(bridge.trackChanges.at(-1)).toEqual({ type: "changePoint", track: "Synth", setting: "volume", points: [{ at: "1", value: 0, bend: 0 }, { at: "1", value: 0, bend: 40 }] });
+    expect(bridge.trackChanges.at(-1)).toEqual({ type: "changePoint", track: "Synth", setting: "volume", to: "", points: [{ at: "1", value: 0, bend: 0 }, { at: "1", value: 0, bend: 40 }] });
     expect(screen.getByText('Volume curve on "Synth": bent the ramp from 0% at 1.1.000 up 40%')).toBeTruthy();
   });
 });
@@ -246,7 +246,7 @@ describe("the system prompt", () => {
 
   it("says what can be automated, and with which operation", () => {
     expect(automation()).toContain(
-      "Automation: a track's volume and pan, and the master volume, can each follow a curve over the song, which change_track writes; nothing else can be automated",
+      "Automation: a track's volume and pan, each send's amount, and the master volume, can each follow a curve over the song, which change_track writes; nothing else can be automated",
     );
     expect(automation()).toContain("its own value is not heard");
   });

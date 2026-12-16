@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::the_old_reverb::refused_if_naming_the_old_reverb;
 use super::fields::{Fields, bar_number, name, number, refused_quoting, text, trimmed, whole, whole_from_one, whole_in, yes_or_no};
 use crate::notation::NOTE_NAMES;
+use crate::sends::LOUDEST_SEND;
 use crate::{AUDIO_WORD, PointAsked, ClipChange, CurveSetting, CycleAsked, Cycling, HARD_SIDE, Key, KeyChange, MAX_GLIDE_MS, MixChange, PluginsFound, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
 
 const NO_KEY: &str = "none";
@@ -177,8 +178,8 @@ pub enum TrackChangeAsked {
     SetSound { track: String, sound: String },
     SetGlide { track: String, ms: u64 },
     SetPan { track: String, pan: i8 },
-    SetCurve { track: String, setting: CurveSetting, points: Vec<PointAsked> },
-    ChangePoint { track: String, setting: CurveSetting, points: Vec<PointAsked> },
+    SetCurve { track: String, setting: CurveSetting, to: String, points: Vec<PointAsked> },
+    ChangePoint { track: String, setting: CurveSetting, to: String, points: Vec<PointAsked> },
     SetPlugin { track: String, plugin: String },
     ClearPlugin { track: String },
     AddEffect { track: String, plugin: String },
@@ -191,6 +192,8 @@ pub enum TrackChangeAsked {
     RenameBus { bus: String, name: String },
     DeleteBus { bus: String },
     Route { track: String, to: String },
+    SetSend { track: String, to: String, amount: u8 },
+    RemoveSend { track: String, to: String },
 }
 
 impl TrackChangeAsked {
@@ -204,8 +207,8 @@ impl TrackChangeAsked {
             TrackChangeAsked::SetSound { track, sound } => TrackChange::SetSound { track, sound },
             TrackChangeAsked::SetGlide { track, ms } => TrackChange::SetGlide { track, ms: *ms },
             TrackChangeAsked::SetPan { track, pan } => TrackChange::SetPan { track, pan: *pan },
-            TrackChangeAsked::SetCurve { track, setting, points } => TrackChange::SetCurve { track, setting: *setting, points },
-            TrackChangeAsked::ChangePoint { track, setting, points } => TrackChange::ChangePoint { track, setting: *setting, points },
+            TrackChangeAsked::SetCurve { track, setting, to, points } => TrackChange::SetCurve { track, setting: *setting, to, points },
+            TrackChangeAsked::ChangePoint { track, setting, to, points } => TrackChange::ChangePoint { track, setting: *setting, to, points },
             TrackChangeAsked::SetPlugin { track, plugin } => TrackChange::SetPlugin { track, plugin, found },
             TrackChangeAsked::ClearPlugin { track } => TrackChange::ClearPlugin { track, found },
             TrackChangeAsked::AddEffect { track, plugin } => TrackChange::AddEffect { track, effect: plugin, found },
@@ -218,6 +221,8 @@ impl TrackChangeAsked {
             TrackChangeAsked::RenameBus { bus, name } => TrackChange::RenameBus { bus, name },
             TrackChangeAsked::DeleteBus { bus } => TrackChange::DeleteBus { bus },
             TrackChangeAsked::Route { track, to } => TrackChange::Route { track, to },
+            TrackChangeAsked::SetSend { track, to, amount } => TrackChange::SetSend { track, to, amount: *amount },
+            TrackChangeAsked::RemoveSend { track, to } => TrackChange::RemoveSend { track, to },
         }
     }
 
@@ -244,7 +249,9 @@ impl TrackChangeAsked {
             | TrackChangeAsked::AddBus { .. }
             | TrackChangeAsked::RenameBus { .. }
             | TrackChangeAsked::DeleteBus { .. }
-            | TrackChangeAsked::Route { .. } => false,
+            | TrackChangeAsked::Route { .. }
+            | TrackChangeAsked::SetSend { .. }
+            | TrackChangeAsked::RemoveSend { .. } => false,
         }
     }
 
@@ -273,8 +280,8 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
         return Some(TrackChangeAsked::AddBus { name: fields.named_if_given("name")? });
     }
     match operation {
-        "set_curve" => return curve_asked(fields, |track, setting, points| TrackChangeAsked::SetCurve { track, setting, points }),
-        "change_point" => return curve_asked(fields, |track, setting, points| TrackChangeAsked::ChangePoint { track, setting, points }),
+        "set_curve" => return curve_asked(fields, |track, setting, to, points| TrackChangeAsked::SetCurve { track, setting, to, points }),
+        "change_point" => return curve_asked(fields, |track, setting, to, points| TrackChangeAsked::ChangePoint { track, setting, to, points }),
         "add_effect" | "remove_effect" | "move_effect" | "effect_off" | "effect_on" => return effect_change_asked(fields, operation),
         "set_plugin_controls" => return plugin_controls_set_asked(fields),
         _ => {}
@@ -289,6 +296,8 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
         "rename_bus" => TrackChangeAsked::RenameBus { bus: track, name: fields.named("name")? },
         "delete_bus" => TrackChangeAsked::DeleteBus { bus: track },
         "route" => TrackChangeAsked::Route { track, to: fields.named_if_given("name")?.unwrap_or_default() },
+        "set_send" => TrackChangeAsked::SetSend { track, to: fields.named("name")?, amount: amount_in(fields, 0, i64::from(LOUDEST_SEND))? as u8 },
+        "remove_send" => TrackChangeAsked::RemoveSend { track, to: fields.named("name")? },
         "set_glide" => TrackChangeAsked::SetGlide { track, ms: amount_in(fields, 0, i64::from(MAX_GLIDE_MS))? as u64 },
         "set_pan" => TrackChangeAsked::SetPan { track, pan: amount_in(fields, -i64::from(HARD_SIDE), i64::from(HARD_SIDE))? as i8 },
         "set_plugin" => TrackChangeAsked::SetPlugin { track, plugin: fields.needed("plugin", name)?.to_string() },
@@ -322,8 +331,10 @@ pub(super) fn track_or_master(fields: Fields, field: &str) -> Option<String> {
     fields.optional(field, text).map(|given| given.map(trimmed).unwrap_or_default())
 }
 
-fn curve_asked(fields: Fields, asked: impl FnOnce(String, CurveSetting, Vec<PointAsked>) -> TrackChangeAsked) -> Option<TrackChangeAsked> {
-    Some(asked(track_or_master(fields, "track")?, fields.needed("setting", curve_setting)?, fields.needed("points", points_asked)?))
+fn curve_asked(fields: Fields, asked: impl FnOnce(String, CurveSetting, String, Vec<PointAsked>) -> TrackChangeAsked) -> Option<TrackChangeAsked> {
+    let setting = fields.needed("setting", curve_setting)?;
+    let to = if setting == CurveSetting::Send { fields.named("name")? } else { String::new() };
+    Some(asked(track_or_master(fields, "track")?, setting, to, fields.needed("points", points_asked)?))
 }
 
 fn curve_setting(value: &serde_json::Value) -> Option<CurveSetting> {
@@ -351,9 +362,9 @@ fn change_track_needs() -> String {
          move with track and amount (the place to move it to among the tracks, from 1 at the top), set_sound with track and sound, \
          set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to {MAX_GLIDE_MS}), \
          set_pan with track and amount (the pan: a whole number from -{HARD_SIDE}, hard left, to {HARD_SIDE}, hard right, 0 at the centre), \
-         set_curve with setting (volume, pan or master_volume), track (\"\" for master_volume) and points (a list of \
+         set_curve with setting (volume, pan, master_volume or send), track (\"\" for master_volume), name (for send, the bus sent to) and points (a list of \
          {{at, value, bend}}, at a moment such as \"3.2.000\", value a whole number and bend one from -100 to 100, 0 straight; an empty list clears the curve), \
-         change_point with setting, track and points (the point as it is, then what it becomes, or alone to delete it), \
+         change_point with setting, track, name (for send) and points (the point as it is, then what it becomes, or alone to delete it), \
          set_plugin with track and plugin (the id of an instrument plugin SAW has found), clear_plugin with track, \
          add_effect with track (\"\" for the master) and plugin (the id of an effect plugin SAW has found), \
          remove_effect with track (\"\" for the master) and amount (the effect's place among its effects, from 1), \
@@ -362,7 +373,9 @@ fn change_track_needs() -> String {
          set_sound_settings with track and sound_settings (settings and values, such as \"breath 0.3, vibrato 0.01\", or \"default\"), \
          set_plugin_controls with track (\"\" for the master), amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it with its value, such as \"Cutoff 1200, Shape Saw\"), \
          add_bus with name (or empty to have it numbered, \"Bus 1\"), rename_bus with track (the bus) and name, delete_bus with track (the bus), \
-         or route with track and name (the bus it goes to, or empty for Master)."
+         route with track and name (the bus it goes to, or empty for Master), \
+         set_send with track (the track or bus sending), name (the bus it sends to) and amount (0 to {LOUDEST_SEND}), \
+         or remove_send with track and name (the bus it sends to)."
     )
 }
 

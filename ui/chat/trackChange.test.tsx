@@ -6,7 +6,7 @@ import App from "../App";
 import type { ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
 import { clipOverBars, createFakeBridge, PADS, SOUNDS, track } from "../testing/fakeBridge";
-import { renderLoaded } from "../testing/renderLoaded";
+import { renderLoaded, renderLoadedInMix } from "../testing/renderLoaded";
 import { addNoteByHand, click, GUTTER, high, low, onLow, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { SYSTEM_PROMPT } from "./systemPrompt";
 import { asks, createScriptedProvider, offeredTool, says, type Script } from "../testing/scriptedProvider";
@@ -1219,5 +1219,92 @@ describe("a plugin Claude restarts", () => {
     expect(SYSTEM_PROMPT).toContain("lists the plugins that are not running");
     expect(SYSTEM_PROMPT).toContain("restart_plugin restarts them");
     expect(SYSTEM_PROMPT).toContain("a window of the plugin's own may be waiting for their answer");
+  });
+});
+
+describe("Claude and sends", () => {
+  const PLATE = "au:aufx:Plat:ACME";
+
+  it("sets up reverb for a track: a bus, a reverb on it and a send, each a line on the reply's card, and Mix shows the bus and the send", async () => {
+    const bridge = createFakeBridge({ ...project, arrangement: "mix" });
+    const provider = createScriptedProvider(
+      asks(trackCall("r1", { operation: "add_bus", name: "Reverb" })),
+      asks(trackCall("r2", { operation: "add_effect", track: "Reverb", plugin: PLATE })),
+      asks(trackCall("r3", { operation: "set_send", track: "Synth", name: "Reverb", amount: 25 })),
+      says("The synth sends to a Reverb bus through your plate now."),
+    );
+    await renderLoadedInMix(<App bridge={bridge} createProvider={() => provider} />);
+    const user = userEvent.setup();
+
+    await askClaude(user, "add some reverb to the synth", "The synth sends to a Reverb bus through your plate now.");
+
+    expect(bridge.trackChanges).toEqual([
+      { type: "addBus", name: "Reverb" },
+      { type: "addEffect", track: "Reverb", plugin: PLATE },
+      { type: "setSend", track: "Synth", to: "Reverb", amount: 25 },
+    ]);
+    expect(within(await card()).getAllByRole("list").map((change) => change.textContent)).toEqual([
+      'Made the bus "Reverb"',
+      `Added the effect "${PLATE}" to the bus "Reverb", in place 1`,
+      '"Synth" sends 25% to the bus "Reverb"',
+    ]);
+    const mixer = within(screen.getByRole("region", { name: "Mixer" }));
+    expect(mixer.getAllByRole("group", { name: /strip$/ }).map((strip) => strip.getAttribute("aria-label"))).toEqual(["Synth strip", "Reverb strip", "Master strip"]);
+    const synthStrip = within(mixer.getByRole("group", { name: "Synth strip" }));
+    expect(synthStrip.getByRole("slider", { name: "Synth: send to Reverb" }).getAttribute("aria-valuenow")).toBe("25");
+  });
+
+  it("changes a send, draws its curve and takes it off, by the bus in name", async () => {
+    const { bridge, user } = await renderApp([
+      asks(trackCall("s1", { operation: "add_bus", name: "Echo" })),
+      asks(trackCall("s2", { operation: "set_send", track: "Synth", name: "Echo", amount: 25 })),
+      asks(trackCall("s3", { operation: "set_send", track: "Synth", name: "Echo", amount: 40 })),
+      asks(trackCall("s4", { operation: "set_curve", track: "Synth", setting: "send", name: "Echo", points: [{ at: "1", value: 0, bend: 0 }, { at: "3", value: 40, bend: 0 }] })),
+      asks(trackCall("s5", { operation: "remove_send", track: "Synth", name: "Echo" })),
+      says("Tried it, and took it off again."),
+    ]);
+
+    await askClaude(user, "try an echo send on the synth, swell it in, then take it off", "Tried it, and took it off again.");
+
+    expect(bridge.trackChanges.slice(1)).toEqual([
+      { type: "setSend", track: "Synth", to: "Echo", amount: 25 },
+      { type: "setSend", track: "Synth", to: "Echo", amount: 40 },
+      { type: "setCurve", track: "Synth", setting: "send", to: "Echo", points: [{ at: "1", value: 0, bend: 0 }, { at: "3", value: 40, bend: 0 }] },
+      { type: "removeSend", track: "Synth", to: "Echo" },
+    ]);
+    expect(within(await card()).getAllByRole("list").map((change) => change.textContent).slice(1)).toEqual([
+      '"Synth" sends 25% to the bus "Echo"',
+      '"Synth" sends 40% to the bus "Echo" (it sent 25%)',
+      'Send to "Echo" curve on "Synth": 0% at 1.1.000 → 40% at 3.1.000',
+      '"Synth" no longer sends to the bus "Echo" (it sent 40%)',
+    ]);
+  });
+
+  it("hears a send that would loop back refused in the core's words, with no card", async () => {
+    const bridge = createFakeBridge(project);
+    bridge.refuseTrackChange = 'nothing was changed: a send from "Reverb" to "Echo" would make a loop: "Echo" already reaches "Reverb" through "Echo" → "Reverb"';
+    const { provider, user } = await renderApp(
+      [asks(trackCall("l1", { operation: "set_send", track: "Reverb", name: "Echo", amount: 20 })), says("That would loop, so I left it.")],
+      bridge,
+    );
+
+    await askClaude(user, "send the reverb to the echo", "That would loop, so I left it.");
+
+    expect(provider.requests[1].messages.at(-1)).toEqual({
+      role: "toolResults",
+      results: [{ callId: "l1", content: bridge.refuseTrackChange, isError: true }],
+    });
+    expect(screen.queryByRole("group", { name: "Project changed" })).toBeNull();
+  });
+
+  it("is told how to give reverb or delay through a bus and sends, and to say so when no reverb plugin is found", () => {
+    expect(SYSTEM_PROMPT).toContain("change_track's set_send has the track or bus in track send amount, 0 to 100, to the bus in name");
+    expect(SYSTEM_PROMPT).toContain("a send that would come back round to the strip sending is refused as a loop");
+    expect(SYSTEM_PROMPT).toContain("send it to a bus that already has a reverb (or a delay) among its effects");
+    expect(SYSTEM_PROMPT).toContain('make one named for it (add_bus with name "Reverb" or "Delay"), put one of the effect plugins SAW has found on it with add_effect');
+    expect(SYSTEM_PROMPT).toContain("When SAW has found no reverb (or delay) effect plugin, or is still looking for plugins, say so plainly and make no bus and no send");
+    expect(SYSTEM_PROMPT).toContain("A bus takes effects as a track does");
+    expect(SYSTEM_PROMPT).toContain("A send's curve is set_curve or change_point with setting send");
+    expect(SYSTEM_PROMPT).not.toContain("You cannot yet change a bus's fader, mute, solo, pan or effects");
   });
 });

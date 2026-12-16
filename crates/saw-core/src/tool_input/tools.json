@@ -27,7 +27,7 @@
   },
   "change_track": {
     "fields": ["operation", "track", "name", "sound", "amount", "setting", "points", "plugin", "sound_settings", "controls"],
-    "operations": ["add", "duplicate", "rename", "delete", "move", "set_sound", "set_glide", "set_pan", "set_curve", "change_point", "set_plugin", "clear_plugin", "add_effect", "remove_effect", "move_effect", "effect_off", "effect_on", "set_sound_settings", "set_plugin_controls", "add_bus", "rename_bus", "delete_bus", "route"],
+    "operations": ["add", "duplicate", "rename", "delete", "move", "set_sound", "set_glide", "set_pan", "set_curve", "change_point", "set_plugin", "clear_plugin", "add_effect", "remove_effect", "move_effect", "effect_off", "effect_on", "set_sound_settings", "set_plugin_controls", "add_bus", "rename_bus", "delete_bus", "route", "set_send", "remove_send"],
     "unused": {"track": "", "name": "", "sound": "none", "setting": "none", "plugin": "", "sound_settings": "", "controls": ""}
   },
   "change_clip": {

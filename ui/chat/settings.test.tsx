@@ -416,7 +416,7 @@ describe("what Claude can do to the project", () => {
     };
     expect(provider.requests[0].tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
     expect(properties.operation.enum).toContain("set_curve");
-    expect(properties.setting).toMatchObject({ type: "string", enum: ["volume", "pan", "master_volume", "none"] });
+    expect(properties.setting).toMatchObject({ type: "string", enum: ["volume", "pan", "master_volume", "send", "none"] });
     expect(properties.points).toMatchObject({ type: "array", items: { required: ["at", "value", "bend"] } });
     expect(required).toEqual(Object.keys(properties));
   });
@@ -451,7 +451,7 @@ describe("what Claude can do to the project", () => {
   });
 
   it("is not told of a reverb of SAW's own, its size, its mix or a track's send to it", () => {
-    for (const gone of ["shared reverb", "reverb_size", "reverb_mix", "set_send", "reverb send", "Reverb stem"]) expect(SYSTEM_PROMPT).not.toContain(gone);
+    for (const gone of ["shared reverb", "reverb_size", "reverb_mix", "reverb send", "Reverb stem"]) expect(SYSTEM_PROMPT).not.toContain(gone);
   });
 
   it("is told the master volume turns the whole song down, no higher than as written, only when the user asks, and never for one track", () => {
@@ -572,7 +572,7 @@ describe("what Claude can do to the project", () => {
     expect(SYSTEM_PROMPT).toContain("a slower tempo repeats a little audio at the cut and a faster one skips a little");
   });
 
-  it("is offered change_track without set_send, with no tool or field added, none optional, none of more than one type, within the API's limits", async () => {
+  it("is offered set_send and remove_send to a bus named in name, with no tool or field added, none optional, none of more than one type", async () => {
     const { provider, user } = await renderApp();
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
 
@@ -583,7 +583,7 @@ describe("what Claude can do to the project", () => {
       required: string[];
     };
     expect(tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
-    expect(properties.operation.enum).not.toContain("set_send");
+    expect(properties.operation.enum).toEqual(expect.arrayContaining(["set_send", "remove_send"]));
     expect(Object.keys(properties)).toHaveLength(10);
     expect(required).toEqual(Object.keys(properties));
     expect(properties.amount.type).toBe("integer");

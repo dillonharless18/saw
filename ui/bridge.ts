@@ -337,8 +337,8 @@ export type TrackChange =
   | { type: "setSound"; track: string; sound: Sound }
   | { type: "setGlide"; track: string; ms: number }
   | { type: "setPan"; track: string; pan: number }
-  | { type: "setCurve"; track: string; setting: CurveSetting; points: PointAsked[] }
-  | { type: "changePoint"; track: string; setting: CurveSetting; points: PointAsked[] }
+  | { type: "setCurve"; track: string; setting: CurveSetting; to: string; points: PointAsked[] }
+  | { type: "changePoint"; track: string; setting: CurveSetting; to: string; points: PointAsked[] }
   | { type: "setPlugin"; track: string; plugin: string }
   | { type: "clearPlugin"; track: string }
   | { type: "addEffect"; track: string; plugin: string }
@@ -350,9 +350,11 @@ export type TrackChange =
   | { type: "addBus"; name: string | null }
   | { type: "renameBus"; bus: string; name: string }
   | { type: "deleteBus"; bus: string }
-  | { type: "route"; track: string; to: string };
+  | { type: "route"; track: string; to: string }
+  | { type: "setSend"; track: string; to: string; amount: number }
+  | { type: "removeSend"; track: string; to: string };
 
-export const CURVE_SETTINGS = ["volume", "pan", "master_volume"] as const;
+export const CURVE_SETTINGS = ["volume", "pan", "master_volume", "send"] as const;
 
 export type CurveSetting = (typeof CURVE_SETTINGS)[number];
 

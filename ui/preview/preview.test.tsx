@@ -42,6 +42,15 @@ describe("the browser preview", () => {
     expect(within(proposalBar()).getByRole("button", { name: /Accept/ })).toBeTruthy();
   });
 
+  it("opens reverb with Claude's Reverb bus in Mix, through the reverb the scan found, and Keys sending 25% to it", async () => {
+    await showScene("reverb");
+    await screen.findByRole("group", { name: "Reverb strip" });
+    expect(screen.getByRole("group", { name: "Reverb strip" }).textContent).toContain("AUMatrixReverb");
+    const keys = within(screen.getByRole("group", { name: "Keys strip" }));
+    expect(keys.getByRole("slider", { name: "Keys: send to Reverb" }).getAttribute("aria-valuenow")).toBe("25");
+    expect(screen.getByRole("group", { name: "Project changed" }).textContent).toContain('"Keys" sends 25% to the bus "Reverb"');
+  });
+
   it("opens the thinking scene with Claude still replying", async () => {
     await showScene("thinking");
     expect(await screen.findByRole("button", { name: "Stop" })).toBeTruthy();

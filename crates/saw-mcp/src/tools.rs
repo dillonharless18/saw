@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
 use saw_core::tool_input::{Fields, PLUGIN_OPERATIONS, ViewChangeAsked, fields_of, fields_read_for, operations_of, set_notes_behind, set_view};
-use saw_core::{AUDIO_WORD, CHAT_WIDTHS, CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, HARD_SIDE, MASTER_AT_REST, MAX_BARS, MAX_GLIDE_MS, MAX_TEMPO, MIN_TEMPO, NOTE_NAMES, SCALES, SOUNDS, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, SONG_MAP_HEIGHTS, Session, TRACK_LIST_WIDTHS, ToolbarItem, sound_setting_ranges_in_words};
+use saw_core::{AUDIO_WORD, LOUDEST_SEND, CHAT_WIDTHS, CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, HARD_SIDE, MASTER_AT_REST, MAX_BARS, MAX_GLIDE_MS, MAX_TEMPO, MIN_TEMPO, NOTE_NAMES, SCALES, SOUNDS, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, SONG_MAP_HEIGHTS, Session, TRACK_LIST_WIDTHS, ToolbarItem, sound_setting_ranges_in_words};
 use serde_json::{Map, Value, json};
 
 use crate::answers::{Asked, bars, overview, plugin_controls, proposals, seen_by};
@@ -133,7 +133,7 @@ fn change_track_says() -> String {
          sound; a track with notes cannot change to or from the drum kit. set_glide: how long a track playing one note at a \
          time slides into an overlapping note, amount milliseconds from 0 to {MAX_GLIDE_MS}. set_pan: place track between the \
          left and right speakers, amount from -{HARD_SIDE} (hard left) through 0 (the centre) to {HARD_SIDE} (hard right). \
-         set_curve: change a track's volume or pan, or the master volume, over the song: points at moments \
+         set_curve: change a track's volume or pan, a send's amount, or the master volume, over the song: points at moments \
          (bar.beat.tick, as the overview gives them), joined by ramps (a fade-in over bars 1 to 4 is 0 at 1 and the \
          fader's value at 5), straight unless a point's bend, -100 to 100, bows the ramp leaving it above (up) or below \
          (down) the straight line; two points at one moment are an instant jump; the points replace the curve's from the first moment \
@@ -146,7 +146,10 @@ fn change_track_says() -> String {
          plugin_controls lists them with where each is now. add_bus: a new bus called name (or left out for \"Bus\" and a number), \
          a strip that tracks go to and that goes to Master, never into another bus; never called Master. rename_bus: call the bus track name. \
          delete_bus: take the bus track away; its tracks go to Master in the same step. route: send track to the bus name, \
-         or to Master if name is left out. The overview says which bus a track goes to and lists the buses. \
+         or to Master if name is left out. set_send: track (a track, or a bus by its name) sends amount, 0 to 100, of its sound after its \
+         fader to the bus name, added last among its sends or, if it already sends there, changed; a send that would loop back is refused. \
+         remove_send: track stops sending to the bus name. Reverb or delay for a track is a bus with that effect on it, sent to. \
+         The overview says which bus a track goes to, what each track and bus sends, and lists the buses. \
          Adding or deleting a track sets an open proposal aside (the user can bring it back), and so does \
          changing a track it writes to into or out of the drum kit. {AT_ONCE}"
     )
@@ -341,14 +344,14 @@ fn track_fields() -> Arc<JsonObject> {
     listed_fields(CHANGE_TRACK, &["operation"], |field| {
         Some(match field {
             "operation" => operations(CHANGE_TRACK),
-            "track" => text("The track changed, named as the overview gives it; for rename_bus and delete_bus, the bus. Not for add or add_bus."),
-            "name" => text("For rename and rename_bus: the new name. For add, add_bus and duplicate: the new track's or bus's name, or left out for the usual one. For route: the bus, or left out for Master."),
+            "track" => text("The track changed, named as the overview gives it; for rename_bus and delete_bus, the bus; for set_send, remove_send and a send's curve, the track or bus sending. Not for add or add_bus."),
+            "name" => text("For rename and rename_bus: the new name. For add, add_bus and duplicate: the new track's or bus's name, or left out for the usual one. For route: the bus, or left out for Master. For set_send, remove_send and a send's curve: the bus sent to."),
             "sound" => json!({ "type": "string", "enum": sounds, "description": "For add and set_sound: what the track plays." }),
-            "amount" => json!({ "type": "integer", "minimum": -i64::from(HARD_SIDE), "description": format!("For set_glide: the glide time in milliseconds (0 is no slide). For set_pan: -{HARD_SIDE} (hard left) to {HARD_SIDE} (hard right), 0 at the centre. For move: the track's new place, 1 at the top. For set_plugin_controls: the plugin's place, 0 the track's instrument plugin, n its effect n.") }),
-            "setting" => json!({ "type": "string", "enum": ["volume", "pan", "master_volume"], "description": "For set_curve and change_point: the setting the curve changes over the song; master_volume belongs to no track, so give track as \"\" with it." }),
+            "amount" => json!({ "type": "integer", "minimum": -i64::from(HARD_SIDE), "description": format!("For set_glide: the glide time in milliseconds (0 is no slide). For set_pan: -{HARD_SIDE} (hard left) to {HARD_SIDE} (hard right), 0 at the centre. For set_send: 0 (nothing sent) to {LOUDEST_SEND}. For move: the track's new place, 1 at the top. For set_plugin_controls: the plugin's place, 0 the track's instrument plugin, n its effect n.") }),
+            "setting" => json!({ "type": "string", "enum": ["volume", "pan", "master_volume", "send"], "description": "For set_curve and change_point: the setting the curve changes over the song; master_volume belongs to no track, so give track as \"\" with it; send is the send from track to the bus in name." }),
             "points" => json!({
                 "type": "array",
-                "description": format!("For set_curve: the curve's points, in the order they are heard, joined by ramps; at is a moment, bar.beat.tick such as \"3.2.000\" (\"3.2\" and \"3\" are read too), and two points at one moment are a jump. Values as the setting's own: volume and master_volume 0 to 100, pan -{HARD_SIDE} to {HARD_SIDE}. They replace the curve's points from the first moment given to the last, keeping the rest; an empty list clears the curve. bend, -100 to 100 and 0 or left out for straight, bows the ramp from the point to the next above (up) or below (down) the straight line. For change_point: the point as it is, then what it becomes, its bend included; alone, it is deleted."),
+                "description": format!("For set_curve: the curve's points, in the order they are heard, joined by ramps; at is a moment, bar.beat.tick such as \"3.2.000\" (\"3.2\" and \"3\" are read too), and two points at one moment are a jump. Values as the setting's own: volume, master_volume and send 0 to 100, pan -{HARD_SIDE} to {HARD_SIDE}. They replace the curve's points from the first moment given to the last, keeping the rest; an empty list clears the curve. bend, -100 to 100 and 0 or left out for straight, bows the ramp from the point to the next above (up) or below (down) the straight line. For change_point: the point as it is, then what it becomes, its bend included; alone, it is deleted."),
                 "items": {
                     "type": "object",
                     "properties": { "at": { "type": "string" }, "value": { "type": "integer" }, "bend": { "type": "integer", "minimum": -100, "maximum": 100 } },

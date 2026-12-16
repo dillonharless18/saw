@@ -48,6 +48,8 @@ impl TrackChangeAsked {
                 | TrackChangeAsked::RenameBus { .. }
                 | TrackChangeAsked::DeleteBus { .. }
                 | TrackChangeAsked::Route { .. }
+                | TrackChangeAsked::SetSend { .. }
+                | TrackChangeAsked::RemoveSend { .. }
         )
     }
 }
@@ -100,16 +102,18 @@ mod tests {
     }
 
     #[test]
-    fn change_track_is_only_mix_for_pan_glide_curves_and_buses() {
+    fn change_track_is_only_mix_for_pan_glide_curves_buses_and_sends() {
         for mix in [
             serde_json::json!({ "type": "setPan", "track": "Synth", "pan": -20 }),
             serde_json::json!({ "type": "setGlide", "track": "Synth", "ms": 50 }),
-            serde_json::json!({ "type": "setCurve", "track": "Synth", "setting": "volume", "points": [{ "at": "1", "value": 0, "bend": 0 }] }),
-            serde_json::json!({ "type": "changePoint", "track": "Synth", "setting": "volume", "points": [{ "at": "1", "value": 0, "bend": 0 }] }),
+            serde_json::json!({ "type": "setCurve", "track": "Synth", "setting": "volume", "to": "", "points": [{ "at": "1", "value": 0, "bend": 0 }] }),
+            serde_json::json!({ "type": "changePoint", "track": "Synth", "setting": "send", "to": "Reverb", "points": [{ "at": "1", "value": 0, "bend": 0 }] }),
             serde_json::json!({ "type": "addBus", "name": "Drums" }),
             serde_json::json!({ "type": "renameBus", "bus": "Drums", "name": "Kit" }),
             serde_json::json!({ "type": "deleteBus", "bus": "Drums" }),
             serde_json::json!({ "type": "route", "track": "Synth", "to": "Drums" }),
+            serde_json::json!({ "type": "setSend", "track": "Synth", "to": "Reverb", "amount": 20 }),
+            serde_json::json!({ "type": "removeSend", "track": "Synth", "to": "Reverb" }),
         ] {
             assert!(track_change(mix.clone()).is_only_mix(), "{mix}");
         }

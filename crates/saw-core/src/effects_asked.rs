@@ -1,6 +1,6 @@
 use crate::notation::quoted_name;
 use crate::strip::MASTER_NAME;
-use crate::{Command, PluginRef, Strip, StripKey, TrackId};
+use crate::{BusId, Command, PluginRef, Strip, StripKey, TrackId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MoveRefused {
@@ -17,6 +17,10 @@ pub(crate) struct EffectsAsked<'p> {
 impl<'p> EffectsAsked<'p> {
     pub(crate) fn on_the_track(track: TrackId, name: &str, strip: &'p Strip) -> Self {
         EffectsAsked { key: StripKey::Track(track), strip, words: format!("the track {}", quoted_name(name)) }
+    }
+
+    pub(crate) fn on_the_bus(bus: BusId, name: &str, strip: &'p Strip) -> Self {
+        EffectsAsked { key: StripKey::Bus(bus), strip, words: format!("the bus {}", quoted_name(name)) }
     }
 
     pub(crate) fn on_the_master(strip: &'p Strip) -> Self {

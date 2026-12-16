@@ -1560,6 +1560,27 @@ async fn over_2026_07_28_the_window_is_told_which_proposal_an_app_brought_back()
 }
 
 #[tokio::test]
+async fn an_app_sends_a_track_to_a_bus_draws_the_sends_curve_takes_it_off_and_a_loop_is_refused() {
+    let session = shared();
+    let mut cursor = cursor_on(Version::Stateless, &session).await;
+    cursor.call("change_track", json!({ "operation": "add_bus", "name": "Reverb" })).await;
+    cursor.call("change_track", json!({ "operation": "add_bus", "name": "Echo" })).await;
+
+    let (sent, send_refused) = cursor.call("change_track", json!({ "operation": "set_send", "track": "Synth", "name": "Reverb", "amount": 25 })).await;
+    let (curved, curve_refused) =
+        cursor.call("change_track", json!({ "operation": "set_curve", "track": "Synth", "setting": "send", "name": "Reverb", "points": [{ "at": "1", "value": 0 }, { "at": "3", "value": 40 }] })).await;
+    cursor.call("change_track", json!({ "operation": "set_send", "track": "Echo", "name": "Reverb", "amount": 30 })).await;
+    let (looped, loop_refused) = cursor.call("change_track", json!({ "operation": "set_send", "track": "Reverb", "name": "Echo", "amount": 10 })).await;
+    let (removed, remove_refused) = cursor.call("change_track", json!({ "operation": "remove_send", "track": "Synth", "name": "Reverb" })).await;
+
+    assert!(!send_refused && sent.starts_with("Done: \"Synth\" sends 25% to the bus \"Reverb\""), "{sent}");
+    assert!(!curve_refused && curved.starts_with("Done: Send to \"Reverb\" curve on \"Synth\": 0% at 1.1.000 → 40% at 3.1.000"), "{curved}");
+    assert!(loop_refused && looped.contains("would make a loop"), "{looped}");
+    assert!(!remove_refused && removed.starts_with("Done: \"Synth\" no longer sends to the bus \"Reverb\""), "{removed}");
+    assert!(session.lock().unwrap().project().tracks()[0].strip.sends.is_empty());
+}
+
+#[tokio::test]
 async fn an_app_makes_a_bus_routes_a_track_to_it_and_deletes_it_and_the_track_goes_back_to_master() {
     let session = shared();
     let mut cursor = cursor_on(Version::Stateless, &session).await;

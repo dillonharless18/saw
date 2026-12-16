@@ -107,6 +107,8 @@ const TRACK_CHANGES = everyListedOperation<Record<string, Describe>>("the chat's
   rename_bus: (input) => step(RENAMING, `the bus ${input.track} to ${input.name}`),
   delete_bus: (input) => step(DELETING, `the bus ${input.track}`),
   route: (input) => step(SENDING, `${input.track} to ${input.name ? `the bus ${input.name}` : MASTER}`),
+  set_send: (input) => step(SENDING, `${input.amount}% of ${input.track} to the bus ${input.name}`),
+  remove_send: (input) => step(REMOVING, `the send from ${input.track} to the bus ${input.name}`),
 });
 
 const theClip = (input: ToolInput) => `the ${input.track} clip in bar ${input.bar}`;

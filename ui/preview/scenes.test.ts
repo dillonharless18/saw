@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { SCENE_NAMES, sceneNamed } from "./scenes";
 
 describe("the preview's scenes", () => {
-  it("covers the screens critique 01 judged, apart from the macOS export panel, a track's effects, a turn of settings changes, tracks playing plugins, the Connect page, a sound's settings, the tracks' meters, the Mix layout's strips, the master's effects in Mix and Write, folded tracks, track heads with their pan, send and notes-behind switches hidden, each track's notes-behind switches with Show other tracks on and off, the theme in Settings, the song map, the side panes dragged wider, Settings' Beatbox pane with taught sounds, the Beatbox pane opened on a take by the nudge, a question card, a checklist part-way through, the proposal lens, a proposal Claude is still writing, a proposal card in each state, and the line saying what the chat cost", () => {
+  it("covers the screens critique 01 judged, apart from the macOS export panel, a track's effects, a turn of settings changes, tracks playing plugins, the Connect page, a sound's settings, the tracks' meters, the Mix layout's strips, Claude setting up reverb with a bus and a send, the master's effects in Mix and Write, folded tracks, track heads with their pan, send and notes-behind switches hidden, each track's notes-behind switches with Show other tracks on and off, the theme in Settings, the song map, the side panes dragged wider, Settings' Beatbox pane with taught sounds, the Beatbox pane opened on a take by the nudge, a question card, a checklist part-way through, the proposal lens, a proposal Claude is still writing, a proposal card in each state, and the line saying what the chat cost", () => {
     expect(SCENE_NAMES).toEqual([
       "empty",
       "tracks",
@@ -24,6 +24,7 @@ describe("the preview's scenes", () => {
       "mix-view",
       "mix-sends",
       "mix-buses",
+      "reverb",
       "master-effects",
       "master-effects-write",
       "meters",

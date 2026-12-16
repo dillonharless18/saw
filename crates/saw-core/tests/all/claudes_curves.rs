@@ -24,11 +24,11 @@ fn at(position: &str, value: i64) -> PointAsked {
 }
 
 fn set_curve<'a>(track: &'a str, setting: CurveSetting, points: &'a [PointAsked]) -> TrackChange<'a> {
-    TrackChange::SetCurve { track, setting, points }
+    TrackChange::SetCurve { track, setting, to: "", points }
 }
 
 fn change_point<'a>(track: &'a str, setting: CurveSetting, points: &'a [PointAsked]) -> TrackChange<'a> {
-    TrackChange::ChangePoint { track, setting, points }
+    TrackChange::ChangePoint { track, setting, to: "", points }
 }
 
 impl Band {

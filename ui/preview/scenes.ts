@@ -309,6 +309,15 @@ const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", ki
 const DELAY = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple", kind: "Delay" } as const;
 const NOT_INSTALLED = "au:aufx:Vrb1:Acme";
 const EFFECTS_FOUND: PluginsView = { ...NO_PLUGINS, effects: [LOWPASS, DELAY], missingEffects: [{ of: { strip: "track", track: KEYS }, effect: 2 }] };
+const MATRIX_REVERB = { id: "au:aufx:mrev:appl", name: "AUMatrixReverb", maker: "Apple", kind: "Reverb" } as const;
+const REVERB_FOUND: PluginsView = { ...NO_PLUGINS, effects: [LOWPASS, DELAY, MATRIX_REVERB] };
+const REVERB_ASKED = "Put some reverb on the keys.";
+const REVERB_SAID = "Keys sends 25% to a new Reverb bus, through your AUMatrixReverb.";
+const settingUpReverb = (id: string, input: object): ToolCall => ({
+  id,
+  name: "change_track",
+  input: { operation: "add_bus", track: "", name: "", sound: "none", amount: 0, setting: "none", points: [], plugin: "", sound_settings: "", controls: "", ...input },
+});
 const MASTER_THROUGH_EFFECTS = { masterEffects: [LOWPASS.id, DELAY.id, NOT_INSTALLED], masterEffectsOn: [true, false, true] };
 const MASTER_EFFECTS_FOUND: PluginsView = { ...EFFECTS_FOUND, missingEffects: [...EFFECTS_FOUND.missingEffects, { of: { strip: "master" }, effect: 2 }] };
 const INSTRUMENT = { id: "au:aumu:dls :appl", name: "DLSMusicDevice", maker: "Apple" };
@@ -498,6 +507,19 @@ const SCENES: Record<string, () => Scene> = {
     sceneOf("mix-buses", song(BASS, { tracks: ROUTED_TRACKS, buses: ROUTED_BUSES, masterVolume: 85, arrangement: "mix" }), {
       plugins: EFFECTS_FOUND,
       opening: { type: "levels", levels: PLAYING_LEVELS, master: PLAYING_MASTER, buses: PLAYING_BUS_LEVELS },
+    }),
+  reverb: () =>
+    sceneOf("reverb", song(BASS, { tracks: MIXED_TRACKS, masterVolume: 85, arrangement: "mix" }), {
+      plugins: REVERB_FOUND,
+      scripts: [
+        asks(
+          settingUpReverb("preview-reverb-bus", { operation: "add_bus", name: "Reverb" }),
+          settingUpReverb("preview-reverb-effect", { operation: "add_effect", track: "Reverb", plugin: MATRIX_REVERB.id }),
+          settingUpReverb("preview-reverb-send", { operation: "set_send", track: "Keys", name: "Reverb", amount: 25 }),
+        ),
+        says(REVERB_SAID),
+      ],
+      opening: { type: "ask", question: REVERB_ASKED, shows: REVERB_SAID },
     }),
   "master-effects": () =>
     sceneOf("master-effects", song(BASS, { tracks: MIXED_THROUGH_EFFECTS, masterVolume: 85, ...MASTER_THROUGH_EFFECTS, arrangement: "mix" }), {

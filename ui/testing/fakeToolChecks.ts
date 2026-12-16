@@ -1,4 +1,5 @@
 import { CURVE_SETTINGS, type PointAsked, type ClipChange, type CurveSetting, type MixChange, type NoteTransform, type ProjectSettings, type RecordInput, type TrackChange } from "../bridge";
+import { MOST_SENT } from "../sendAmount";
 import {
   type Checked,
   everyListedOperation,
@@ -208,6 +209,13 @@ const trackOperation = operationsChecking({
   controls: isName,
 });
 
+const curveOperation = (type: "setCurve" | "changePoint") =>
+  trackOperation(
+    { track: "optional", setting: "needed", name: "optional", points: "needed" },
+    ({ track, setting, name, points }) => ({ type, track: track ?? "", setting, to: setting === "send" ? (name ?? "") : "", points: pointsRead(points) }),
+    ({ setting, name }) => setting !== "send" || name !== null,
+  );
+
 const effectSwitched = (on: boolean) =>
   trackOperation(
     { track: "optional", amount: "needed" },
@@ -243,18 +251,8 @@ const TRACK_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Opera
     ({ track, amount }) => ({ type: "setPan", track, pan: amount }),
     ({ amount }) => isPan(amount),
   ),
-  set_curve: trackOperation({ track: "optional", setting: "needed", points: "needed" }, ({ track, setting, points }) => ({
-    type: "setCurve",
-    track: track ?? "",
-    setting,
-    points: pointsRead(points),
-  })),
-  change_point: trackOperation({ track: "optional", setting: "needed", points: "needed" }, ({ track, setting, points }) => ({
-    type: "changePoint",
-    track: track ?? "",
-    setting,
-    points: pointsRead(points),
-  })),
+  set_curve: curveOperation("setCurve"),
+  change_point: curveOperation("changePoint"),
   set_plugin: trackOperation({ track: "needed", plugin: "needed" }, ({ track, plugin }) => ({ type: "setPlugin", track, plugin })),
   clear_plugin: trackOperation({ track: "needed" }, ({ track }) => ({ type: "clearPlugin", track })),
   add_effect: trackOperation({ track: "optional", plugin: "needed" }, ({ track, plugin }) => ({ type: "addEffect", track: track ?? "", plugin })),
@@ -284,6 +282,12 @@ const TRACK_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Opera
   rename_bus: trackOperation({ track: "needed", name: "needed" }, ({ track, name }) => ({ type: "renameBus", bus: track, name })),
   delete_bus: trackOperation({ track: "needed" }, ({ track }) => ({ type: "deleteBus", bus: track })),
   route: trackOperation({ track: "needed", name: "optional" }, ({ track, name }) => ({ type: "route", track, to: name ?? "" })),
+  set_send: trackOperation(
+    { track: "needed", name: "needed", amount: "needed" },
+    ({ track, name, amount }) => ({ type: "setSend", track, to: name, amount }),
+    ({ amount }) => amount >= 0 && amount <= MOST_SENT,
+  ),
+  remove_send: trackOperation({ track: "needed", name: "needed" }, ({ track, name }) => ({ type: "removeSend", track, to: name })),
 });
 
 const clipOperation = operationsChecking({
@@ -630,9 +634,9 @@ function changeTrack(fields: Fields, said: string): Checked<TrackChange> {
         "move with track and amount (the place to move it to among the tracks, from 1 at the top), set_sound with track and sound, " +
         `set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to ${MOST_GLIDE_MS}), ` +
         `set_pan with track and amount (the pan: a whole number from -${HARD_SIDE}, hard left, to ${HARD_SIDE}, hard right, 0 at the centre), ` +
-        'set_curve with setting (volume, pan or master_volume), track ("" for master_volume) and points (a list of ' +
+        'set_curve with setting (volume, pan, master_volume or send), track ("" for master_volume), name (for send, the bus sent to) and points (a list of ' +
         '{at, value, bend}, at a moment such as "3.2.000", value a whole number and bend one from -100 to 100, 0 straight; an empty list clears the curve), ' +
-        "change_point with setting, track and points (the point as it is, then what it becomes, or alone to delete it), " +
+        "change_point with setting, track, name (for send) and points (the point as it is, then what it becomes, or alone to delete it), " +
         "set_plugin with track and plugin (the id of an instrument plugin SAW has found), clear_plugin with track, " +
         'add_effect with track ("" for the master) and plugin (the id of an effect plugin SAW has found), ' +
         'remove_effect with track ("" for the master) and amount (the effect\'s place among its effects, from 1), ' +
@@ -641,7 +645,9 @@ function changeTrack(fields: Fields, said: string): Checked<TrackChange> {
         'set_sound_settings with track and sound_settings (settings and values, such as "breath 0.3, vibrato 0.01", or "default"), ' +
         `set_plugin_controls with track ("" for the master), amount (0 for the instrument plugin, n for effect n) and controls (each control's name as plugin_controls lists it ` +
         'with its value, such as "Cutoff 1200, Shape Saw"), add_bus with name (or empty to have it numbered, "Bus 1"), ' +
-        "rename_bus with track (the bus) and name, delete_bus with track (the bus), or route with track and name (the bus it goes to, or empty for Master).",
+        "rename_bus with track (the bus) and name, delete_bus with track (the bus), route with track and name (the bus it goes to, or empty for Master), " +
+        `set_send with track (the track or bus sending), name (the bus it sends to) and amount (0 to ${MOST_SENT}), ` +
+        "or remove_send with track and name (the bus it sends to).",
     );
   }
   if ("sound" in change && !isKnown(change.sound, soundsTheCoreHas())) {
@@ -906,9 +912,12 @@ const OLD_REVERB_FIELDS: readonly (readonly [string, string])[] = [
 
 const isGiven = (value: unknown) => value !== undefined && value !== null;
 
-function namedOfTheOldReverb({ operation, setting, ...fields }: Fields): string | null {
-  const field = OLD_REVERB_FIELDS.find(([name]) => isGiven(fields[name]));
+const namesNoBus = (name: unknown) => !isText(name) || name.trim() === "";
+
+function namedOfTheOldReverb({ operation, setting, name, ...fields }: Fields): string | null {
+  const field = OLD_REVERB_FIELDS.find(([named]) => isGiven(fields[named]));
   if (field) return field[1];
+  if (!namesNoBus(name)) return null;
   if (operation === "set_send") return "the reverb send";
   if ((operation === "set_curve" || operation === "change_point") && setting === "send") return "the reverb send's curve";
   return null;

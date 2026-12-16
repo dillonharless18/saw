@@ -1580,7 +1580,7 @@ impl Project {
     }
 
     fn restore_track(&mut self, index: usize, track: Track, clips: Vec<ClipAt>) -> Result<Applied, CommandError> {
-        self.fits_on_restore(index, &track, &clips)?;
+        self.check_track_can_be_restored(index, &track, &clips)?;
         let id = track.id;
         let output = self.output_still_there(track.output);
         self.tracks.insert(index, Track { output, ..track });
@@ -1588,7 +1588,7 @@ impl Project {
         Ok((self.notes_on_track(id), Command::RemoveTrack { track: id }))
     }
 
-    fn fits_on_restore(&self, index: usize, track: &Track, clips: &[ClipAt]) -> Result<(), CommandError> {
+    fn check_track_can_be_restored(&self, index: usize, track: &Track, clips: &[ClipAt]) -> Result<(), CommandError> {
         if self.already_there_on_restore(track, clips) {
             return Err(CommandError::TrackExists(track.id));
         }
@@ -1602,7 +1602,8 @@ impl Project {
     }
 
     fn already_there_on_restore(&self, track: &Track, clips: &[ClipAt]) -> bool {
-        self.tracks.iter().any(|t| t.id == track.id || t.name == track.name) || clips.iter().any(|(_, id, _)| self.clip(*id).is_some())
+        self.tracks.iter().any(|t| t.id == track.id || t.name == track.name)
+            || clips.iter().any(|(_, id, _)| self.clip(*id).is_some())
     }
 
     fn clip_places_fit_on_restore(&self, clips: &[ClipAt]) -> bool {

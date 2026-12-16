@@ -26,7 +26,7 @@ import { MENU_KEYS, TrackMenu, useMenuOpener } from "./TrackMenu";
 import { trackColourStyle, type TrackColour } from "./trackColours";
 import { soundsToAdd } from "./trackMenuBar";
 import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, onOthersTitle, othersHereTitle } from "./notesBehindWords";
-import { MuteAndSolo, PanControl, SendControl, Switch, TrackMix, flipsOnASpaceTap, type MixControlProps } from "./trackMixControls";
+import { MuteAndSolo, PanControl, ReverbSendControl, Switch, TrackMix, flipsOnASpaceTap, type MixControlProps } from "./trackMixControls";
 import { dropLineAt, gapUnder, oneStepFrom, placeForGap, type DropLine, type Step, type TrackMove } from "./trackOrder";
 
 export interface TrackListProps {
@@ -336,7 +336,7 @@ function TrackToolsLine({ track, playheadTick, sliders, trackHeads }: TrackTools
   return (
     <div className="track-tools">
       {trackHeads.pan && <PanControl track={track} playheadTick={playheadTick} sliders={sliders} />}
-      {trackHeads.send && <SendControl track={track} playheadTick={playheadTick} sliders={sliders} />}
+      {trackHeads.send && <ReverbSendControl track={track} playheadTick={playheadTick} sliders={sliders} />}
     </div>
   );
 }

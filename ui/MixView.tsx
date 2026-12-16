@@ -13,7 +13,7 @@ import { alongTheMasterTitle, chainActionsOf, ontoAnotherTrackTitle, type Effect
 import { MASTER_STRIP, trackChainOf, trackStrip } from "./effectsMenu";
 import { UprightFader } from "./UprightFader";
 import { clickGivingKeysBack } from "./givingKeysBack";
-import { MuteAndSolo, PanControl, SendSlider, setByCurve } from "./trackMixControls";
+import { MuteAndSolo, PanControl, ReverbSendSlider, setByCurve } from "./trackMixControls";
 import type { TrackSliders } from "./trackSliders";
 
 export interface MixViewProps {
@@ -146,7 +146,7 @@ function ChannelStrip({ track, heard, restVolume, playheadTick, plugins, effectA
       <StripLayout
         heading="Effects"
         effects={<EffectSlots chain={trackChainOf(track, plugins)} plugins={plugins} actions={chainActionsOf(trackStrip(track), effectActions)} dragTitle={ontoAnotherTrackTitle} onCarry={(place) => carrying.onCarry({ from: { strip: "track", track }, place })} />}
-        sends={<SendSlider track={track} playheadTick={playheadTick} sliders={sliders} />}
+        sends={<ReverbSendSlider track={track} playheadTick={playheadTick} sliders={sliders} />}
         pan={<PanControl track={track} playheadTick={playheadTick} sliders={sliders} />}
         fader={<TrackFader track={track} heard={heard} restVolume={restVolume} playheadTick={playheadTick} onTrackSetting={onTrackSetting} />}
         switches={<MuteAndSolo track={track} onTrackSetting={onTrackSetting} />}

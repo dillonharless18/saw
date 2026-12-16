@@ -52,7 +52,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     master: { volume: MASTER_AT_REST, onVolume: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
     masterEffects: { chain: { name: "Master", effects: [] }, actions: { onEffect: () => {}, onOpen: () => {}, onRemove: () => {}, onSwitch: () => {} } },
     reverb: { size: REVERB_AT_REST, mix: REVERB_AT_REST, onReverb: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
-    sliders: { onPan: async () => {}, onSend: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
+    sliders: { onPan: async () => {}, onReverbSend: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
     ...calls,
     ...props,
   };

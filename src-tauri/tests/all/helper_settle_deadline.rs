@@ -4,13 +4,13 @@ use std::time::{Duration, Instant};
 
 use saw_core::{Command, PluginRef, Project, Session, Sound, TimeSignature, TrackId};
 use saw_engine::create_engine;
-use saw_lib::plugin_helpers::{A_HELPER_SETTLES_WITHIN, ALL_HELPERS_SETTLE_WITHIN, HelperStart, PLUGINS_START_WITHIN, PluginHelpers, the_windows_settled_into};
+use saw_lib::plugin_helpers::{A_HELPER_SETTLES_WITHIN, HelperStart, PLUGINS_START_WITHIN, PluginHelpers, the_windows_settled_into};
 use saw_plugin_host::{Deadline, Edited, Reply, edited_line, reply_line};
 
 use crate::common::{LONG_ENOUGH_FOR_A_BUSY_MACHINE, SAMPLE_RATE};
 
 const THE_ID: &str = "stand-in:slow-to-settle";
-const SETTLES_AFTER: &str = "0.4";
+const SETTLES_AFTER: &str = "0.2";
 const SLACK_ON_A_BUSY_MACHINE: Duration = Duration::from_secs(2);
 const MORE_TRACKS_THAN_THE_TIME_ALLOWS: usize = 12;
 const HELPERS: usize = 2 * MORE_TRACKS_THAN_THE_TIME_ALLOWS;
@@ -65,7 +65,7 @@ fn the_states_of(session: &Session) -> Vec<Vec<u8>> {
 fn many_helpers_slow_to_settle_are_asked_at_once_so_every_one_settles_in_the_time_of_one() {
     let settles_after = Duration::from_secs_f32(SETTLES_AFTER.parse().expect("seconds"));
     assert!(settles_after < A_HELPER_SETTLES_WITHIN, "each helper answers within its own time");
-    assert!(settles_after * HELPERS as u32 > ALL_HELPERS_SETTLE_WITHIN + SLACK_ON_A_BUSY_MACHINE, "settling every helper in turn takes longer than the time allowed");
+    assert!(settles_after * HELPERS as u32 > A_HELPER_SETTLES_WITHIN + SLACK_ON_A_BUSY_MACHINE, "settling every helper in turn takes longer than the test allows");
     let stand_in = a_helper_slow_to_settle("many");
     let mut session = session_with_an_instrument_and_an_effect_on(MORE_TRACKS_THAN_THE_TIME_ALLOWS);
     let start = HelperStart { program: stand_in.program.clone(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN };

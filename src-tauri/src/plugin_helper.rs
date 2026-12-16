@@ -7,19 +7,20 @@ use saw_engine::{Effect, Instrument, NoteEvent, Stereo, this_callback_so_far};
 use saw_plugin_host::link::{Answer, Asker, Helper, MOST_FRAMES};
 use saw_plugin_host::{Deadline, Frame, InACallback, NoteAt, Reply, Request};
 
-pub struct EffectInAHelper {
+struct Asking {
     asker: Asker,
     asked_ahead: Option<usize>,
     deadline: Deadline,
     sample_rate: u32,
+}
+
+pub struct EffectInAHelper {
+    asking: Asking,
     latency_frames: u32,
 }
 
 pub struct InAHelper {
-    asker: Asker,
-    asked_ahead: Option<usize>,
-    deadline: Deadline,
-    sample_rate: u32,
+    asking: Asking,
     latency_frames: u32,
     tail_frames: u32,
 }
@@ -92,12 +93,12 @@ pub fn started_in_a_helper(program: &Path, id: &str, sample_rate: u32, deadline:
 
 pub(crate) fn started_with_state(program: &Path, plugin: &PluginRef, sample_rate: u32, deadline: Deadline, by: Instant) -> io::Result<(Helper, InAHelper)> {
     let (helper, asker, (latency_frames, tail_frames)) = loaded_with_state(program, plugin, sample_rate, by)?;
-    Ok((helper, InAHelper { asker, asked_ahead: None, deadline, sample_rate, latency_frames, tail_frames }))
+    Ok((helper, InAHelper { asking: Asking::new(asker, deadline, sample_rate), latency_frames, tail_frames }))
 }
 
 pub(crate) fn effect_started_with_state(program: &Path, plugin: &PluginRef, sample_rate: u32, deadline: Deadline, by: Instant) -> io::Result<(Helper, EffectInAHelper)> {
     let (helper, asker, (latency_frames, _tail_frames)) = loaded_with_state(program, plugin, sample_rate, by)?;
-    Ok((helper, EffectInAHelper { asker, asked_ahead: None, deadline, sample_rate, latency_frames }))
+    Ok((helper, EffectInAHelper { asking: Asking::new(asker, deadline, sample_rate), latency_frames }))
 }
 
 fn no_time_left_to_start() -> io::Error {
@@ -132,6 +133,22 @@ fn heard_into(piece: &mut [Stereo], answer: Option<Answer<'_>>) {
     }
 }
 
+impl Asking {
+    fn new(asker: Asker, deadline: Deadline, sample_rate: u32) -> Asking {
+        Asking { asker, asked_ahead: None, deadline, sample_rate }
+    }
+
+    fn heard_into(&mut self, out: &mut [Stereo], in_turn: AskedInTurn) {
+        let asked_ahead = self.asked_ahead.take();
+        heard_as_asked_ahead_or_in_turn(&mut self.asker, asked_ahead, out, (self.deadline, self.sample_rate), in_turn);
+    }
+
+    fn reset(&mut self) {
+        self.asked_ahead = None;
+        self.asker.reset();
+    }
+}
+
 impl InAHelper {
     pub fn tail_frames(&self) -> u32 {
         self.tail_frames
@@ -140,21 +157,19 @@ impl InAHelper {
 
 impl Instrument for InAHelper {
     fn hear(&mut self, event: NoteEvent) {
-        self.asker.hear(at_the_runs_start(event));
+        self.asking.asker.hear(at_the_runs_start(event));
     }
 
     fn will_process(&mut self, frames: usize) {
-        self.asked_ahead = if frames <= MOST_FRAMES { self.asker.ask_ahead(frames) } else { None };
+        self.asking.asked_ahead = if frames <= MOST_FRAMES { self.asking.asker.ask_ahead(frames) } else { None };
     }
 
     fn process(&mut self, out: &mut [Stereo]) {
-        let asked_ahead = self.asked_ahead.take();
-        heard_as_asked_ahead_or_in_turn(&mut self.asker, asked_ahead, out, (self.deadline, self.sample_rate), asked_for_notes);
+        self.asking.heard_into(out, asked_for_notes);
     }
 
     fn reset(&mut self) {
-        self.asked_ahead = None;
-        self.asker.reset();
+        self.asking.reset();
     }
 
     fn latency_frames(&self) -> u32 {
@@ -191,18 +206,17 @@ fn heard_as_asked_ahead_or_in_turn(asker: &mut Asker, asked_ahead: Option<usize>
 
 impl Effect for EffectInAHelper {
     fn will_process(&mut self, audio: &[Stereo]) {
-        let fits = audio.len() <= MOST_FRAMES && time_left(self.deadline, audio.len(), self.sample_rate).is_some();
-        self.asked_ahead = if fits { self.asker.ask_through_ahead(as_frames(audio)) } else { None };
+        let asking = &mut self.asking;
+        let fits = audio.len() <= MOST_FRAMES && time_left(asking.deadline, audio.len(), asking.sample_rate).is_some();
+        asking.asked_ahead = if fits { asking.asker.ask_through_ahead(as_frames(audio)) } else { None };
     }
 
     fn process(&mut self, audio: &mut [Stereo]) {
-        let asked_ahead = self.asked_ahead.take();
-        heard_as_asked_ahead_or_in_turn(&mut self.asker, asked_ahead, audio, (self.deadline, self.sample_rate), asked_through);
+        self.asking.heard_into(audio, asked_through);
     }
 
     fn reset(&mut self) {
-        self.asked_ahead = None;
-        self.asker.reset();
+        self.asking.reset();
     }
 
     fn latency_frames(&self) -> u32 {

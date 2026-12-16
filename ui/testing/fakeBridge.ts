@@ -2305,6 +2305,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.lookAtWindowCalls += 1;
       return new Blob(["png"], { type: "image/png" });
     },
+    restartPluginNamedCalls: [] as string[],
+    restartPluginTold: 'Restarted the plugins on "Vocal Guide": they are running now.' as string,
+    async restartPluginNamed(track: string): Promise<string> {
+      fake.restartPluginNamedCalls.push(track);
+      return fake.restartPluginTold;
+    },
     pluginControlsCalls: [] as { track: string; place: number; words: string }[],
     pluginControlsListed: "\"Fake EQ\", effect 1 on \"Bass\", has 1 control:\nGain: -24 to 24 dB, now 0\n" as string,
     async pluginControls(track: string, place: number, words: string): Promise<string> {

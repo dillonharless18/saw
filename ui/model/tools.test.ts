@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { AudioPicked, NoteRef, Selected } from "../bridge";
 import { CLAUDE_WAITS, createFakeBridge, emptyProject, settingsAsked, SOUNDS, track } from "../testing/fakeBridge";
 import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
-import { changeClipTool, changeTrackTool, claudeTools, copyBarsTool, exportTrackTool, NO_PROPOSALS, mixTrackTool, pickVariationTool, pluginControlsTool, readRegionTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
+import { changeClipTool, changeTrackTool, claudeTools, copyBarsTool, exportTrackTool, NO_PROPOSALS, mixTrackTool, pickVariationTool, pluginControlsTool, readRegionTool, restartPluginTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
 import { TRANSFORM_OPERATION_TABLE } from "../testing/fakeToolChecks";
 import { SYSTEM_PROMPT } from "../chat/systemPrompt";
 import { isChatToolName } from "../chat/toolActivity";
@@ -41,6 +41,38 @@ describe("the read_region tool", () => {
   it("has a schema strict tool use accepts", () => {
     const { inputSchema } = readRegionTool(createFakeBridge()).spec;
     expect(inputSchema).toMatchObject({ required: ["start_bar", "end_bar"], additionalProperties: false });
+  });
+});
+
+describe("the restart_plugin tool", () => {
+  it("restarts the plugins of the track named, or of the master with no name, and gives the core's words", async () => {
+    const bridge = createFakeBridge();
+    const told = await restartPluginTool(bridge).run({ track: " Vocal Guide " });
+    expect(bridge.restartPluginNamedCalls).toEqual(["Vocal Guide"]);
+    expect(told).toBe(bridge.restartPluginTold);
+    await restartPluginTool(bridge).run({ track: "" });
+    expect(bridge.restartPluginNamedCalls[1]).toBe("");
+  });
+
+  it("refuses a track that is not text, without restarting anything", async () => {
+    const bridge = createFakeBridge();
+    await expect(restartPluginTool(bridge).run({ track: 3 })).rejects.toThrow("INVALID_INPUT: restart_plugin needs track");
+    await expect(restartPluginTool(bridge).run(null)).rejects.toThrow("INVALID_INPUT: restart_plugin needs track");
+    expect(bridge.restartPluginNamedCalls).toEqual([]);
+  });
+
+  it("passes on the core's refusal in words", async () => {
+    const bridge = createFakeBridge();
+    bridge.restartPluginNamed = async () => {
+      throw 'The plugins on "Keys" are all running, so nothing was restarted.';
+    };
+    await expect(restartPluginTool(bridge).run({ track: "Keys" })).rejects.toThrow('The plugins on "Keys" are all running, so nothing was restarted.');
+  });
+
+  it("is not strict, as it changes nothing in the project, and asks only for the track", () => {
+    const { spec } = restartPluginTool(createFakeBridge());
+    expect(spec.strict).toBe(false);
+    expect(spec.inputSchema).toMatchObject({ required: ["track"], additionalProperties: false });
   });
 });
 

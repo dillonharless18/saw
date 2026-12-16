@@ -857,6 +857,7 @@ export interface Bridge {
   showInFinder(path: string): Promise<void>;
   onPluginStopped(callback: (stopped: PluginStopped) => void): Unsubscribe;
   restartPlugin(of: EffectStrip): Promise<void>;
+  restartPluginNamed(track: string): Promise<string>;
   openPluginWindow(trackId: TrackId): Promise<void>;
   openEffectWindow(of: EffectStrip, place: number): Promise<void>;
   settleBeforeLeaving(): Promise<ProjectView>;
@@ -1136,6 +1137,7 @@ export const tauriBridge: Bridge = {
   showInFinder: (path) => invoke<void>("show_in_finder", { path }),
   onPluginStopped: (callback) => subscribe<PluginStopped>("plugin-stopped", callback),
   restartPlugin: (of) => invoke<void>("restart_plugin", { of }),
+  restartPluginNamed: (track) => invoke<string>("restart_plugin_named", { track }),
   openPluginWindow: (trackId) => invoke<void>("open_plugin_window", { track: trackId }),
   openEffectWindow: (of, place) => invoke<void>("open_effect_window", { of, place }),
   settleBeforeLeaving: () => invoke<ProjectView>("settle_before_leaving"),

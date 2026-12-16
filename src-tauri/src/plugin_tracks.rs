@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use saw_core::{PluginsNotRunning, Project, StripKey, TrackId};
+use saw_core::{PluginsNotRunning, Project, StripKey, TrackId, plugins_to_restart};
 use saw_plugin_host::{Deadline, Found, Pressed};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -90,6 +90,15 @@ fn found_now(state: &AppState) -> Result<Vec<Found>, String> {
 fn not_running_now(state: &AppState) -> Result<PluginsNotRunning, String> {
     let plugins = lock(&state.plugins, "plugins")?;
     Ok(PluginsNotRunning { missing: plugins.missing(), slow_to_start: plugins.slow_to_start(), starting: plugins.starting(), missing_effects: plugins.missing_effects() })
+}
+
+fn not_running_followed(state: &AppState) -> Result<PluginsNotRunning, String> {
+    let not_running = not_running_now(state)?;
+    let mut session = session_taken_now(&state.session)?;
+    if *session.plugins_not_running() != not_running {
+        session.know_plugins_not_running(not_running.clone());
+    }
+    Ok(not_running)
 }
 
 fn plugins_view(state: &AppState) -> Result<PluginsView, String> {
@@ -191,7 +200,7 @@ pub(crate) fn settled(app: &AppHandle) -> Result<(), String> {
 
 fn watched_once(app: &AppHandle, shown: &mut PluginsNotRunning) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let (Ok(notices), Ok(edited), Ok(not_running)) = (notices_now(&state), window_edits_taken(&state, PluginHelpers::window_edits), not_running_now(&state)) else {
+    let (Ok(notices), Ok(edited), Ok(not_running)) = (notices_now(&state), window_edits_taken(&state, PluginHelpers::window_edits), not_running_followed(&state)) else {
         return Err("a lock was poisoned".to_string());
     };
     controls_followed(&state, &found_now(&state)?)?;
@@ -286,6 +295,22 @@ fn restarted(state: &AppState, strip: StripKey) -> Result<(), String> {
     started_then_handed_over(state, |plugins, project| plugins.planned_restart(project, strip))
 }
 
+#[tauri::command(async)]
+pub(crate) fn restart_plugin_named(state: tauri::State<'_, AppState>, track: String) -> Result<String, String> {
+    restarted_named(&state, &track)
+}
+
+fn restarted_named(state: &AppState, name: &str) -> Result<String, String> {
+    let strip = {
+        let session = session_taken_now(&state.session)?;
+        let mut plugins = lock(&state.plugins, "plugins")?;
+        plugins_to_restart(session.project(), name, |strip| plugins.is_down(session.project(), strip))?
+    };
+    restarted(state, strip)?;
+    let not_running = not_running_followed(state)?;
+    Ok(not_running.restarted_in_words(session_taken_now(&state.session)?.project(), strip))
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
@@ -328,6 +353,45 @@ mod tests {
         assert!(notices[0].words.contains("“Piano” is missing or could not start"), "{}", notices[0].words);
         assert_eq!(notices_now(&state).expect("the locks"), Vec::new());
         assert_eq!(page_json(plugins_view(&state).expect("the locks"))["missing"], serde_json::json!([track.0]));
+    }
+
+    fn piano_with_a_plugin_that_cannot_start() -> (AppState, saw_engine::AudioProcessor) {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        let piano = project.add_track_playing("Piano", Sound::Synth);
+        project.add_track_playing("Bass", Sound::Synth);
+        let (state, processor) = app_state_on_an_engine(Session::new(project), RATE);
+        with_no_helper_to_start(&state);
+        let plugin = PluginRef { id: "fake:tone".to_string(), state: Vec::new() };
+        crate::change(&state, |session| session.edit(vec![Command::SetTrackInstrument { track: piano, instrument: Some(plugin) }])).expect("the plugin is set");
+        (state, processor)
+    }
+
+    #[test]
+    fn claude_is_told_once_the_watcher_looks_that_a_tracks_plugin_is_missing() {
+        let (state, _processor) = piano_with_a_plugin_that_cannot_start();
+        assert!(!session_taken_now(&state.session).expect("the lock").chat_context(&[], None).contains("Plugins not running"));
+
+        not_running_followed(&state).expect("the locks");
+
+        let context = session_taken_now(&state.session).expect("the lock").chat_context(&[], None);
+        assert!(context.contains("\"Piano\": its plugin is missing or could not start, so the track is silent\n"), "{context}");
+    }
+
+    #[test]
+    fn claude_restarts_a_tracks_plugin_by_its_name_and_is_told_it_still_did_not_start() {
+        let (state, _processor) = piano_with_a_plugin_that_cannot_start();
+
+        let told = restarted_named(&state, "Piano").expect("the restart is tried");
+
+        assert_eq!(told, "Restarted the plugins on \"Piano\", but not all of them are running: its plugin is missing or could not start, so the track is silent.");
+        assert!(session_taken_now(&state.session).expect("the lock").chat_context(&[], None).contains("\"Piano\": its plugin is missing"));
+    }
+
+    #[test]
+    fn claude_is_refused_a_restart_of_a_track_not_there_or_with_no_plugin() {
+        let (state, _processor) = piano_with_a_plugin_that_cannot_start();
+        assert_eq!(restarted_named(&state, "Keys"), Err("There is no track or bus named \"Keys\". The tracks are: \"Piano\", \"Bass\".".to_string()));
+        assert_eq!(restarted_named(&state, "Bass"), Err("\"Bass\" plays no plugin and has no effects, so there is nothing to restart.".to_string()));
     }
 
     #[test]

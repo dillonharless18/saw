@@ -64,6 +64,7 @@ export const TOOLS_OFFERED_IN_ORDER: readonly string[] = [
   "update_checklist",
   "look_at_window",
   "export_track",
+  "restart_plugin",
   "set_aside_proposals",
 ];
 

@@ -1197,3 +1197,27 @@ describe("Claude and buses", () => {
     expect(SYSTEM_PROMPT).toContain("A muted bus is silent in full: the tracks going to it are heard nowhere, their sends to other buses included");
   });
 });
+
+describe("a plugin Claude restarts", () => {
+  it("is restarted through SAW, with no card, and Claude is given what SAW says of it", async () => {
+    const { bridge, provider, user } = await renderApp([
+      asks({ id: "r1", name: "restart_plugin", input: { track: "Synth" } }),
+      says("I restarted the synth's plugin and it is running."),
+    ]);
+
+    await askClaude(user, "try the synth's plugin again", "I restarted the synth's plugin and it is running.");
+
+    expect(bridge.restartPluginNamedCalls).toEqual(["Synth"]);
+    expect(screen.queryByRole("group", { name: "Project changed" })).toBeNull();
+    expect(provider.requests[1].messages.at(-1)).toEqual({
+      role: "toolResults",
+      results: [{ callId: "r1", content: bridge.restartPluginTold, isError: false }],
+    });
+  });
+
+  it("is what Claude is told to do when a plugin <project_context> lists as not running is asked about or for", () => {
+    expect(SYSTEM_PROMPT).toContain("lists the plugins that are not running");
+    expect(SYSTEM_PROMPT).toContain("restart_plugin restarts them");
+    expect(SYSTEM_PROMPT).toContain("a window of the plugin's own may be waiting for their answer");
+  });
+});

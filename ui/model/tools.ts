@@ -20,6 +20,7 @@ import {
   lyricsAsked,
   lyricsListAsked,
   trackToExportAsked,
+  pluginsToRestartAsked,
   LYRICS_LIST_OPERATIONS,
   CLIP_OPERATIONS,
   COPY_SOURCES,
@@ -1620,6 +1621,32 @@ export function exportTrackTool(exportTrack: ExportTrack, onExported: (exported:
   };
 }
 
+export function restartPluginTool(bridge: Pick<Bridge, "restartPluginNamed">): Tool {
+  return {
+    spec: {
+      name: "restart_plugin",
+      strict: false,
+      description:
+        "Restart the plugins of a track, a bus or the master that are not running, as the user can with Restart on the strip or in its notice: " +
+        "an instrument plugin or an effect that is missing, did not start in time, is still starting, or stopped. " +
+        "<project_context> lists the plugins that are not running. SAW starts them again with their saved settings and waits for them; " +
+        "the result says whether they now run or what is still not running. It changes nothing in the project. " +
+        "Use it when the user asks to try a plugin again, or asks why a track is silent and agrees to a restart.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          track: { type: "string", description: 'The track or bus, named exactly as <project_context> lists it, or "" for the master.' },
+        },
+        required: ["track"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      return fromCore(bridge.restartPluginNamed(requested(pluginsToRestartAsked(input))));
+    },
+  };
+}
+
 export interface ToolWiring {
   bridge: Pick<
     Bridge,
@@ -1638,6 +1665,7 @@ export interface ToolWiring {
     | "claudeBringsBack"
     | "claudeMayChange"
     | "pickVariationNamed"
+    | "restartPluginNamed"
     | "toolRequest"
   >;
   scales: readonly ScaleInfo[];
@@ -1663,7 +1691,7 @@ export interface ToolWiring {
   onExported: (exported: TrackExported) => void;
 }
 
-export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track";
+export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin";
 
 export function claudeTools({
   bridge,
@@ -1709,6 +1737,7 @@ export function claudeTools({
     updateChecklistTool(onChecklist),
     lookAtWindowTool(lookAtWindow),
     exportTrackTool(exportTrack, onExported),
+    restartPluginTool(bridge),
     setAsideProposalsTool(bridge, onBroughtBack),
   ];
 }

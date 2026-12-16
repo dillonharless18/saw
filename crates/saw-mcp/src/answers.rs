@@ -59,7 +59,10 @@ fn no_such_tool(tool: &str) -> String {
 }
 
 pub fn overview(session: &Session, by: &Proposer) -> String {
-    session.project().overview_with(session.audio_missing()) + &session.plugin_controls_in_words() + &session.open_proposal_told_to(by).unwrap_or_default()
+    session.project().overview_with(session.audio_missing())
+        + &session.plugin_controls_in_words()
+        + &session.plugins_not_running_in_words()
+        + &session.open_proposal_told_to(by).unwrap_or_default()
 }
 
 pub fn plugin_controls(session: &Session, fields: &Value) -> Result<String, String> {

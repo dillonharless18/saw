@@ -808,6 +808,7 @@ pub fn run() {
             fixing_the_take::play_take_hit,
             fixing_the_take::take_fixed,
             plugin_tracks::restart_plugin,
+            plugin_tracks::restart_plugin_named,
             plugin_tracks::open_plugin_window,
             plugin_tracks::open_effect_window,
             leaving::settle_before_leaving,

@@ -11,7 +11,7 @@ use crate::cut::Cut;
 use crate::effects_asked::{EffectsAsked, MoveRefused};
 use crate::words_put_on::{WordsError, WordsLeft};
 use crate::tool_input::PluginControlsAsked;
-use crate::{AudioOnto, Clip, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, PluginsOn, PluginNotPlayable, PluginRef, PluginsFound, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
+use crate::{AudioOnto, Clip, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, PluginsOn, PluginNotPlayable, PluginRef, PluginsFound, PluginsNotRunning, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
 use crate::record_input::RecordInput;
 use crate::grid::Grid;
 use crate::layout::{Arrangement, Layout, PaneWidths, TrackHeads};
@@ -1652,6 +1652,7 @@ pub struct Session {
     mix_changes_undoable: bool,
     arrangement: Arrangement,
     plugin_controls: PluginControls,
+    plugins_not_running: PluginsNotRunning,
     acting_at: SystemTime,
 }
 
@@ -1688,6 +1689,7 @@ impl Session {
             mix_changes_undoable: false,
             arrangement: Arrangement::Write,
             plugin_controls: PluginControls::default(),
+            plugins_not_running: PluginsNotRunning::default(),
             acting_at: SystemTime::UNIX_EPOCH,
         }
     }
@@ -1710,6 +1712,18 @@ impl Session {
 
     pub fn plugin_controls_in_words(&self) -> String {
         self.plugin_controls.in_words(&self.project)
+    }
+
+    pub fn know_plugins_not_running(&mut self, not_running: PluginsNotRunning) {
+        self.plugins_not_running = not_running;
+    }
+
+    pub fn plugins_not_running(&self) -> &PluginsNotRunning {
+        &self.plugins_not_running
+    }
+
+    pub fn plugins_not_running_in_words(&self) -> String {
+        self.plugins_not_running.in_words(&self.project)
     }
 
     pub fn with_audio_missing(self, audio_missing: MissingAudio) -> Self {
@@ -1994,9 +2008,10 @@ impl Session {
         let tracks = self.project.tracks_in_words(track_in_editor, &self.audio_missing);
         let open = self.open_proposal_told_to(ASSISTANT).unwrap_or_default();
         let controls = self.plugin_controls_in_words();
+        let not_running = self.plugins_not_running_in_words();
         let mix_undo = mix_undo_in_words(self.mix_changes_undoable);
         let arrangement = arrangement_in_words(self.arrangement);
-        format!("{selection_words}{tracks}{controls}{mix_undo}{arrangement}{open}")
+        format!("{selection_words}{tracks}{controls}{not_running}{mix_undo}{arrangement}{open}")
     }
 
     pub fn open_proposal_told_to(&self, asking: &Proposer) -> Option<String> {

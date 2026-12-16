@@ -29,6 +29,7 @@ mod plugin_sound;
 mod clips_cut;
 mod clips_shown;
 mod instant_jumps;
+mod plugins_not_running;
 mod selected_points;
 mod sound_menus;
 mod sound_settings;

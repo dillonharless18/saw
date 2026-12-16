@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use saw_core::{Clip, Command, ControlsOf, MissingAudio, Note, NotesWrite, PPQ, PluginControl, PluginControls, PluginPlace, PluginRef, Project, Proposer, Session, TimeSignature};
+use saw_core::{Clip, Command, ControlsOf, MissingAudio, Note, NotesWrite, PPQ, PluginControl, PluginControls, PluginPlace, PluginRef, PluginsNotRunning, Project, Proposer, Session, TimeSignature};
 use serde_json::{Value, json};
 
 use super::{Asked, MOST_CHARS_A_RESULT, answer, no_plugins_running, asking_app, bars, last_that_fits, overview, proposals};
@@ -113,6 +113,18 @@ fn the_overview_is_the_projects_overview_and_the_open_proposal_as_told_to_the_ap
 
     assert!(told.starts_with(&s.project().overview()), "{told}");
     assert!(told.contains("A change you proposed is still open"), "{told}");
+}
+
+#[test]
+fn the_overview_says_which_plugins_are_not_running_so_an_app_can_say_why_a_track_is_silent() {
+    let mut s = Session::new(project(8, 4));
+    let synth = s.project().tracks()[0].id;
+    s.edit(vec![Command::SetTrackInstrument { track: synth, instrument: Some(PluginRef { id: "au:aumu:Voc5:YMH".to_string(), state: Vec::new() }) }]).unwrap();
+    s.know_plugins_not_running(PluginsNotRunning { missing: vec![synth], ..PluginsNotRunning::default() });
+
+    let told = overview(&s, &cursor());
+
+    assert!(told.contains("\"Synth\": its plugin is missing or could not start, so the track is silent\n"), "{told}");
 }
 
 #[test]

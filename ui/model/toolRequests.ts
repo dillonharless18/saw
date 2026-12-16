@@ -233,6 +233,13 @@ export function trackToExportAsked(input: unknown): Checked<string> {
   return typeof track === "string" && !isBlank(track) ? { request: track } : refused("INVALID_INPUT: track must name the track to export, exactly as listed.");
 }
 
+export function pluginsToRestartAsked(input: unknown): Checked<string> {
+  const { track } = fieldsOf(input);
+  return isText(track)
+    ? { request: track.trim() }
+    : refused('INVALID_INPUT: restart_plugin needs track: a track\'s or a bus\'s name, exactly as <project_context> lists it, or "" for the master.');
+}
+
 export function lyricsAsked(input: unknown): Checked<Lyrics> {
   const { title, sections } = fieldsOf(input);
   if (!isText(title)) return lyricsRefused("title must be text.");

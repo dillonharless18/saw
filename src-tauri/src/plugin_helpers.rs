@@ -324,6 +324,12 @@ impl PluginHelpers {
         self.kept.iter_mut().find(|kept| kept.track == track).is_none_or(|kept| kept.helper.is_down())
     }
 
+    pub fn is_down(&mut self, project: &Project, strip: StripKey) -> bool {
+        let starting = self.pending.iter().any(|pending| pending.strip() == strip);
+        let instrument_down = strip.track().is_some_and(|track| plugin_of(project, track).is_some() && self.instrument_is_down(track));
+        starting || instrument_down || self.effects.is_down(strip)
+    }
+
     pub fn restart(&mut self, project: &Project, strip: StripKey, engine: &mut impl PlaysPlugins) {
         let starts = self.planned_restart(project, strip);
         self.handed_over(project, starts.started(), engine);

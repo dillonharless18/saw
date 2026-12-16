@@ -32,7 +32,7 @@ describe("the effects menu's groups", () => {
 
 describe("a chain's missing effects", () => {
   const chained = { effects: ["a", "b"], effectsOn: [true, true] };
-  const missingOnBus7AtPlace1: PluginsView = {
+  const missingOnBus7AndTrack7: PluginsView = {
     ...plugins(),
     missingEffects: [
       { of: { strip: "bus", bus: 7 }, effect: 1 },
@@ -42,9 +42,9 @@ describe("a chain's missing effects", () => {
   const missingPlaces = (effects: { place: number; missing: boolean }[]) => effects.filter((each) => each.missing).map((each) => each.place);
 
   it("are the places missed on that strip alone, never a place missed on another kind of strip with the same number", () => {
-    expect(missingPlaces(busChainOf({ id: 7, name: "Verb", ...chained }, missingOnBus7AtPlace1).effects)).toEqual([1]);
-    expect(missingPlaces(busChainOf({ id: 8, name: "Delay", ...chained }, missingOnBus7AtPlace1).effects)).toEqual([]);
-    expect(missingPlaces(trackChainOf({ id: 7, name: "Keys", ...chained }, missingOnBus7AtPlace1).effects)).toEqual([0]);
-    expect(missingPlaces(masterChainOf({ masterEffects: ["a", "b"], masterEffectsOn: [true, true] }, missingOnBus7AtPlace1).effects)).toEqual([]);
+    expect(missingPlaces(busChainOf({ id: 7, name: "Verb", ...chained }, missingOnBus7AndTrack7).effects)).toEqual([1]);
+    expect(missingPlaces(busChainOf({ id: 8, name: "Delay", ...chained }, missingOnBus7AndTrack7).effects)).toEqual([]);
+    expect(missingPlaces(trackChainOf({ id: 7, name: "Keys", ...chained }, missingOnBus7AndTrack7).effects)).toEqual([0]);
+    expect(missingPlaces(masterChainOf({ masterEffects: ["a", "b"], masterEffectsOn: [true, true] }, missingOnBus7AndTrack7).effects)).toEqual([]);
   });
 });

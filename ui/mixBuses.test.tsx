@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
-import type { BusView, ProjectView } from "./bridge";
+import type { BusView, PluginsView, ProjectView } from "./bridge";
 import { bus, createFakeBridge, track } from "./testing/fakeBridge";
 import { renderLoadedInMix } from "./testing/renderLoaded";
 import { project, useFixedRollSize } from "./testing/rollFixture";
@@ -207,6 +207,29 @@ describe("a bus strip's controls", () => {
     act(() => bridge.emitBusLevels([{ bus: DRUMS, level: 1, clipped: false }]));
 
     expect(strip("Drums").getByRole("meter", { name: "Drums: level" }).getAttribute("aria-valuenow")).toBe("0");
+  });
+});
+
+describe("a bus strip's effects", () => {
+  const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", kind: "Filter" } as const;
+  const lowpassMissingOnVerb: PluginsView = {
+    scanning: false,
+    found: [],
+    effects: [LOWPASS],
+    missing: [],
+    missingEffects: [{ of: { strip: "bus", bus: VERB }, effect: 0 }],
+    slowToStart: [],
+    starting: [],
+  };
+
+  it("says when an effect is missing on that bus alone, not on another bus through the same effect", async () => {
+    const throughLowpass = { effects: [LOWPASS.id], effectsOn: [true] };
+    const { bridge } = await renderApp(withBuses([bus(DRUMS, "Drums", throughLowpass), bus(VERB, "Verb", throughLowpass)]));
+    act(() => bridge.changePlugins(lowpassMissingOnVerb));
+
+    await waitFor(() => strip("Verb").getByRole("status", { name: "Verb: effect 1, AULowpass (Apple), missing" }));
+    expect(strip("Drums").queryByRole("status", { name: "Drums: effect 1, AULowpass (Apple), missing" })).toBeNull();
+    strip("Drums").getByRole("button", { name: "Drums: open effect 1, AULowpass (Apple)" });
   });
 });
 

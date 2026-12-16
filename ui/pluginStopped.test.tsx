@@ -57,7 +57,7 @@ describe("a plugin that stopped", () => {
     const { bridge } = await renderApp();
     act(() => bridge.stopPlugin({ strip: "track", track: 2, notice: STOPPED }));
 
-    act(() => bridge.finishExport("Exported “Untitled.mid” and no stems to “Untitled Export”: drag them into Logic at bar 1."));
+    act(() => bridge.finishExport({ words: "Exported “Untitled.mid” and no stems to “Untitled Export”: drag them into Logic at bar 1.", shown: null }));
 
     expect(restart()).toBeNull();
   });

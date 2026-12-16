@@ -1,5 +1,8 @@
+use std::any::Any;
 use std::io;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -11,6 +14,7 @@ use saw_engine::{
     AudioPool, AudioRegion, MOST_FRAMES_A_WAV_FILE_HOLDS, RENDER_SAMPLE_RATE, WavFileWriter, audio_missing, audio_regions,
     most_frames_a_stem_runs, render_reverb_stem_playing_through_into, render_stem_playing_through_into, render_to_the_end_playing_through_into,
 };
+use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_dialog::DialogExt;
 
@@ -22,6 +26,9 @@ use crate::{AppState, session_taken_now};
 const EXPORT_FOLDER_SUFFIX: &str = " Export";
 const PANEL_TITLE: &str = "Export to Logic";
 const EXPORT_FINISHED: &str = "export-finished";
+const EXPORT_PROGRESS: &str = "export-progress";
+const NO_REASON_GIVEN: &str = "no reason was given";
+const NOT_SHOWN: &str = "Could not show the export in Finder.";
 const ALREADY_UNDER_WAY: &str = "An export is already under way; wait for it to finish.";
 const RENDERING_SUFFIX: &str = ".rendering";
 const SECONDS_AN_HOUR: u64 = 3_600;
@@ -86,6 +93,50 @@ fn could_not_export_words(project_name: &str, error: &StorageError) -> String {
 fn too_long_words(project_name: &str) -> String {
     let hours = MOST_FRAMES_A_WAV_FILE_HOLDS / u64::from(RENDER_SAMPLE_RATE) / SECONDS_AN_HOUR;
     format!("Could not export “{project_name}”: it lasts longer than a WAV file can hold, about {hours} hours; shorten the song or raise its tempo, then export again.")
+}
+
+fn stopped_unexpectedly_words(project_name: &str, reason: &str) -> String {
+    format!("Could not export “{project_name}”: the export stopped unexpectedly: {reason}")
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct ExportStep {
+    file_name: String,
+    step: usize,
+    of: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+struct ExportProgress {
+    now: String,
+    still: String,
+}
+
+fn export_progress(folder: &Path, step: &ExportStep) -> ExportProgress {
+    let ExportStep { file_name, step, of } = step;
+    let folder = folder_name(folder);
+    ExportProgress {
+        now: format!("Exporting to “{folder}”: “{file_name}”, {step} of {of}…"),
+        still: format!("Still exporting to “{folder}”, on “{file_name}”, {step} of {of}…"),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+struct ExportFinished {
+    words: String,
+    shown: Option<String>,
+}
+
+fn panic_reason(panic: &(dyn Any + Send)) -> &str {
+    panic.downcast_ref::<&str>().copied().or_else(|| panic.downcast_ref::<String>().map(String::as_str)).unwrap_or(NO_REASON_GIVEN)
+}
+
+fn export_end(project_name: &str, midi: &Path, run: impl FnOnce() -> Result<String, String>) -> ExportFinished {
+    match catch_unwind(AssertUnwindSafe(run)) {
+        Ok(Ok(words)) => ExportFinished { words, shown: Some(midi.to_string_lossy().into_owned()) },
+        Ok(Err(words)) => ExportFinished { words, shown: None },
+        Err(panic) => ExportFinished { words: stopped_unexpectedly_words(project_name, panic_reason(panic.as_ref())), shown: None },
+    }
 }
 
 fn could_not_start_words(project_name: &str, error: &io::Error) -> String {
@@ -163,7 +214,14 @@ fn rendered_beside(folder: &Path, file_name: String, render: impl FnOnce(&mut Wa
     Ok(RenderedWav { file_name, rendered, frames })
 }
 
-fn rendered_wavs(folder: &Path, export: &Export, project_name: &str, regions: &[AudioRegion], helpers: &HelperStart) -> Result<RenderedWavs, StorageError> {
+fn rendered_wavs(
+    folder: &Path,
+    export: &Export,
+    project_name: &str,
+    regions: &[AudioRegion],
+    helpers: &HelperStart,
+    mut starting: impl FnMut(&str),
+) -> Result<RenderedWavs, StorageError> {
     let Export { project, stems, reverb, mix } = export;
     let mut rendered = RenderedWavs(Vec::new());
     for stem in stems.iter().cloned() {
@@ -171,6 +229,7 @@ fn rendered_wavs(folder: &Path, export: &Export, project_name: &str, regions: &[
             let HeldWhileRendering { helpers: _held_until_rendered, through } = playing_through(project, &[stem.track], helpers)?;
             render_stem_playing_through_into(project, stem.track, regions, through, |block| wav.put(block))
         };
+        starting(&stem.file_name);
         rendered.0.push(rendered_beside(folder, stem.file_name, track_stem)?);
     }
     if let Some(reverb) = reverb.clone() {
@@ -178,6 +237,7 @@ fn rendered_wavs(folder: &Path, export: &Export, project_name: &str, regions: &[
             let HeldWhileRendering { helpers: _held_until_rendered, through } = playing_through(project, &reverb.sending, helpers)?;
             render_reverb_stem_playing_through_into(project, &reverb.sending, regions, through, |block| wav.put(block))
         };
+        starting(&reverb.file_name);
         rendered.0.push(rendered_beside(folder, reverb.file_name, reverb_stem)?);
     }
     if let Some(mix) = mix {
@@ -185,7 +245,9 @@ fn rendered_wavs(folder: &Path, export: &Export, project_name: &str, regions: &[
             let HeldWhileRendering { helpers: _held_until_rendered, through } = playing_the_mix_through(mix, helpers)?;
             render_to_the_end_playing_through_into(mix, regions, through, |block| wav.put(block))
         };
-        rendered.0.push(rendered_beside(folder, mix_file_name(project_name), whole_mix)?);
+        let file_name = mix_file_name(project_name);
+        starting(&file_name);
+        rendered.0.push(rendered_beside(folder, file_name, whole_mix)?);
     }
     Ok(rendered)
 }
@@ -221,16 +283,27 @@ fn put_stem(rendered: &Path, silence_after: u64, unfinished: &Path) -> io::Resul
     padding.finish()
 }
 
-fn run_export(job: ExportJob, put: impl Fn(&Path, u64, &Path) -> io::Result<()>) -> Result<String, String> {
+fn files_in(export: &Export) -> usize {
+    1 + export.stems.len() + usize::from(export.reverb.is_some()) + usize::from(export.mix.is_some())
+}
+
+fn run_export(job: ExportJob, put: impl Fn(&Path, u64, &Path) -> io::Result<()>, mut on_step: impl FnMut(ExportStep)) -> Result<String, String> {
     let ExportJob { export, project_folder, folder, project_name, helpers, .. } = &job;
     let project = &export.project;
     let failed = |error: StorageError| could_not_export_words(project_name, &error);
     if too_long_for_a_wav(export) {
         return Err(too_long_words(project_name));
     }
+    let of = files_in(export);
+    let mut step = 0;
+    let mut starting = |file_name: &str| {
+        step += 1;
+        on_step(ExportStep { file_name: file_name.to_string(), step, of });
+    };
+    starting(&midi_file_name(project_name));
     export_midi(folder, project, project_name).map_err(failed)?;
     let audio = audio_at_the_render_rate(project, project_folder.as_deref());
-    let rendered = rendered_wavs(folder, export, project_name, &audio.regions, helpers).map_err(failed)?;
+    let rendered = rendered_wavs(folder, export, project_name, &audio.regions, helpers, starting).map_err(failed)?;
     let longest = rendered.longest();
     for wav in rendered.each() {
         export_file(folder, &wav.file_name, |unfinished| put(&wav.rendered, longest - wav.frames, unfinished)).map_err(failed)?;
@@ -257,11 +330,28 @@ pub(crate) fn export_to_logic(app: AppHandle, window: tauri::WebviewWindow, stat
     Ok(Some(exporting_words(&folder)))
 }
 
-fn export_then_say_so(app: &AppHandle, job: ExportJob) {
-    let finished = run_export(job, put_stem).unwrap_or_else(|failed| failed);
-    if let Err(error) = app.emit(EXPORT_FINISHED, finished) {
-        eprintln!("the export's end was not shown: {error}");
+fn told(app: &AppHandle, event: &str, payload: impl Serialize + Clone) {
+    if let Err(error) = app.emit(event, payload) {
+        eprintln!("the export's {event} was not shown: {error}");
     }
+}
+
+fn export_then_say_so(app: &AppHandle, job: ExportJob) {
+    let midi = job.folder.join(midi_file_name(&job.project_name));
+    let project_name = job.project_name.clone();
+    let folder = job.folder.clone();
+    let finished = export_end(&project_name, &midi, || run_export(job, put_stem, |step| told(app, EXPORT_PROGRESS, export_progress(&folder, &step))));
+    told(app, EXPORT_FINISHED, finished);
+}
+
+#[tauri::command]
+pub(crate) fn show_in_finder(path: String) -> Result<(), String> {
+    let path = PathBuf::from(path);
+    if !path.is_absolute() {
+        return Err(NOT_SHOWN.to_string());
+    }
+    let shown = Command::new("open").arg("-R").arg(&path).status().map_err(|_| NOT_SHOWN.to_string())?;
+    if shown.success() { Ok(()) } else { Err(NOT_SHOWN.to_string()) }
 }
 
 fn silent_tracks(include: bool) -> SilentTracks {
@@ -295,7 +385,7 @@ mod tests {
     const KICK: u8 = 36;
 
     fn export_into(state: &AppState, folder: &Path, name: &str) -> Result<String, String> {
-        run_export(take_export(state, folder, name, SilentTracks::Include)?, put_stem)
+        run_export(take_export(state, folder, name, SilentTracks::Include)?, put_stem, |_| {})
     }
 
     fn names_in(folder: &Path) -> Vec<String> {
@@ -388,7 +478,7 @@ mod tests {
     fn export_choosing(session: Session, folder: &Path, silent: SilentTracks) -> (String, Project) {
         let project = session.project().clone();
         let (state, _processor) = app_state_on_an_engine(session, RATE);
-        let notice = run_export(take_export(&state, folder, "Song", silent).unwrap(), put_stem).unwrap();
+        let notice = run_export(take_export(&state, folder, "Song", silent).unwrap(), put_stem, |_| {}).unwrap();
         (notice, project)
     }
 
@@ -471,7 +561,7 @@ mod tests {
 
         let job = take_export(&state, &folder, "Song", SilentTracks::Include).unwrap();
         state.session.lock().unwrap().edit(vec![Command::SetTempo { bpm: 60.0 }]).unwrap();
-        run_export(job, put_stem).unwrap();
+        run_export(job, put_stem, |_| {}).unwrap();
 
         let rendered = stems_of(&as_taken);
         let slower = stems_of(state.session.lock().unwrap().project());
@@ -490,7 +580,7 @@ mod tests {
         let rendering = take_export(&state, &folder, "Song", SilentTracks::Include).unwrap();
 
         assert_eq!(take_export(&state, &folder, "Song", SilentTracks::Include).err(), Some(ALREADY_UNDER_WAY.to_string()));
-        run_export(rendering, put_stem).unwrap();
+        run_export(rendering, put_stem, |_| {}).unwrap();
         assert!(take_export(&state, &folder, "Song", SilentTracks::Include).is_ok());
     }
 
@@ -509,7 +599,7 @@ mod tests {
             Err(io::Error::other("the disk is full"))
         };
 
-        let failed = run_export(take_export(&state, &folder, "Song", SilentTracks::Include).unwrap(), second_fails_half_written);
+        let failed = run_export(take_export(&state, &folder, "Song", SilentTracks::Include).unwrap(), second_fails_half_written, |_| {});
 
         assert_eq!(failed, Err("Could not export “Song”: it could not be written: the disk is full".to_string()));
         assert_eq!(names_in(&folder), ["01 Keys.wav", "Song.mid"]);
@@ -778,7 +868,7 @@ mod tests {
         let (state, _processor) = app_state_on_an_engine(session, RATE);
         let mut job = take_export(&state, folder, "Song", SilentTracks::Include).unwrap();
         job.helpers.program = PathBuf::from("/no/such/saw-plugin-helper");
-        run_export(job, put_stem)
+        run_export(job, put_stem, |_| {})
     }
 
     fn assert_stopped_naming_the_plugin(failed: Result<String, String>, folder: &Path) {
@@ -991,5 +1081,89 @@ mod tests {
 
         assert_eq!(notice, "Exported “Song.mid” and no stems to “Song Export”: drag them into Logic at bar 1.");
         assert_eq!(names_in(&folder), ["Song.mid"]);
+    }
+
+    fn steps_of(state: &AppState, folder: &Path) -> Vec<ExportStep> {
+        let mut steps = Vec::new();
+        run_export(take_export(state, folder, "Song", SilentTracks::Include).unwrap(), put_stem, |step| steps.push(step)).unwrap();
+        steps
+    }
+
+    fn step(file_name: &str, step: usize, of: usize) -> ExportStep {
+        ExportStep { file_name: file_name.to_string(), step, of }
+    }
+
+    #[test]
+    fn an_export_tells_each_file_as_it_starts_on_it_counted_out_of_all_of_them() {
+        let (state, _processor) = app_state_on_an_engine(keys_bass_and_kit(), RATE);
+        let folder = scratch("steps");
+
+        let steps = steps_of(&state, &folder);
+
+        let expected = [step("Song.mid", 1, 5), step("01 Keys.wav", 2, 5), step("02 Bass.wav", 3, 5), step("03 Kit.wav", 4, 5), step("Song Mix.wav", 5, 5)];
+        assert_eq!(steps, expected);
+    }
+
+    #[test]
+    fn a_song_with_no_tracks_tells_only_its_midi_file() {
+        let (state, _processor) = app_state_on_an_engine(Session::new(two_bars()), RATE);
+        let folder = scratch("steps-no-tracks");
+
+        assert_eq!(steps_of(&state, &folder), [step("Song.mid", 1, 1)]);
+    }
+
+    #[test]
+    fn a_step_says_what_the_export_is_on_now_and_after_a_long_while_that_it_is_still_working() {
+        let progress = export_progress(Path::new("/Music/Song Export"), &step("02 Bass.wav", 3, 5));
+
+        assert_eq!(progress.now, "Exporting to “Song Export”: “02 Bass.wav”, 3 of 5…");
+        assert_eq!(progress.still, "Still exporting to “Song Export”, on “02 Bass.wav”, 3 of 5…");
+    }
+
+    const SHOWN: &str = "/Music/Song Export/Song.mid";
+
+    #[test]
+    fn a_finished_export_ends_with_its_words_and_its_midi_file_to_show_in_finder() {
+        let finished = export_end("Song", Path::new(SHOWN), || Ok("Exported “Song.mid” and no stems to “Song Export”: drag them into Logic at bar 1.".to_string()));
+
+        assert_eq!(finished, ExportFinished { words: "Exported “Song.mid” and no stems to “Song Export”: drag them into Logic at bar 1.".to_string(), shown: Some(SHOWN.to_string()) });
+    }
+
+    #[test]
+    fn a_failed_export_ends_with_why_and_nothing_to_show() {
+        let finished = export_end("Song", Path::new(SHOWN), || Err("Could not export “Song”: it could not be written: the disk is full".to_string()));
+
+        assert_eq!(finished, ExportFinished { words: "Could not export “Song”: it could not be written: the disk is full".to_string(), shown: None });
+    }
+
+    #[test]
+    fn an_export_that_stops_part_way_with_a_panic_still_ends_saying_so_rather_than_exporting_for_ever() {
+        let finished = export_end("Song", Path::new(SHOWN), || panic!("a plugin's answer was cut short"));
+
+        assert_eq!(finished, ExportFinished { words: "Could not export “Song”: the export stopped unexpectedly: a plugin's answer was cut short".to_string(), shown: None });
+    }
+
+    #[test]
+    fn a_panic_with_no_words_still_ends_saying_the_export_stopped() {
+        let finished = export_end("Song", Path::new(SHOWN), || std::panic::panic_any(7));
+
+        assert_eq!(finished.words, "Could not export “Song”: the export stopped unexpectedly: no reason was given");
+    }
+
+    #[test]
+    fn the_panicked_export_lets_the_next_one_start() {
+        let (state, _processor) = app_state_on_an_engine(keys_bass_and_kit(), RATE);
+        let folder = scratch("after-a-panic");
+        let job = take_export(&state, &folder, "Song", SilentTracks::Include).unwrap();
+
+        export_end("Song", Path::new(SHOWN), move || run_export(job, |_, _, _| panic!("the disk went away"), |_| {}));
+
+        assert!(take_export(&state, &folder, "Song", SilentTracks::Include).is_ok());
+        assert_eq!(names_in(&folder), ["Song.mid"], "no half-rendered WAV is left behind");
+    }
+
+    #[test]
+    fn show_in_finder_refuses_a_path_that_is_not_whole() {
+        assert_eq!(show_in_finder("Song Export/Song.mid".to_string()), Err(NOT_SHOWN.to_string()));
     }
 }

@@ -10,6 +10,8 @@ import type {
   TrackId,
   AudioFileKey,
   PluginStopped,
+  ExportFinished,
+  ExportProgress,
   PluginsView,
   AudioPick,
   AudioPicked,
@@ -1675,18 +1677,28 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     exportedSilent: [] as boolean[],
     noticeOnExport: "Exporting to “Untitled Export”…" as string | null,
     refuseExport: null as string | null,
-    finishedBeforeReplying: null as string | null,
+    finishedBeforeReplying: null as ExportFinished | null,
+    progressBeforeReplying: null as ExportProgress | null,
     async exportToLogic(includeSilent: boolean): Promise<string | null> {
       fake.exportCalls += 1;
       fake.exportedSilent.push(includeSilent);
       if (fake.refuseExport !== null) throw fake.refuseExport;
+      if (fake.progressBeforeReplying !== null) fake.tellExportProgress(fake.progressBeforeReplying);
       if (fake.finishedBeforeReplying !== null) fake.finishExport(fake.finishedBeforeReplying);
       return fake.noticeOnExport;
     },
-    finishExport: (_notice: string) => {},
-    onExportFinished: listenedBy<string>((emit) => {
+    tellExportProgress: (_progress: ExportProgress) => {},
+    onExportProgress: listenedBy<ExportProgress>((emit) => {
+      fake.tellExportProgress = emit;
+    }),
+    finishExport: (_finished: ExportFinished) => {},
+    onExportFinished: listenedBy<ExportFinished>((emit) => {
       fake.finishExport = emit;
     }),
+    shownInFinder: [] as string[],
+    async showInFinder(path: string) {
+      fake.shownInFinder.push(path);
+    },
     stopPlugin: (_stopped: PluginStopped) => {},
     onPluginStopped: listenedBy<PluginStopped>((emit) => {
       fake.stopPlugin = emit;

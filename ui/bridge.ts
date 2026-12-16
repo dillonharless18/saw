@@ -14,6 +14,16 @@ export type EffectStrip = { strip: "track"; track: TrackId } | { strip: "master"
 
 export type PluginStopped = EffectStrip & { notice: string };
 
+export interface ExportProgress {
+  now: string;
+  still: string;
+}
+
+export interface ExportFinished {
+  words: string;
+  shown: string | null;
+}
+
 export type FoundPlugin = { id: string; name: string; maker: string };
 
 export const EFFECT_KINDS = ["EQ", "Dynamics", "Delay", "Reverb", "Modulation", "Distortion", "Filter", "Pitch", "Other"] as const;
@@ -799,7 +809,9 @@ export interface Bridge {
   saveProject(saveAs: boolean): Promise<NamedProject | null>;
   openProject(): Promise<OpenedProject | null>;
   exportToLogic(includeSilent: boolean): Promise<string | null>;
-  onExportFinished(callback: (notice: string) => void): Unsubscribe;
+  onExportProgress(callback: (progress: ExportProgress) => void): Unsubscribe;
+  onExportFinished(callback: (finished: ExportFinished) => void): Unsubscribe;
+  showInFinder(path: string): Promise<void>;
   onPluginStopped(callback: (stopped: PluginStopped) => void): Unsubscribe;
   restartPlugin(of: EffectStrip): Promise<void>;
   openPluginWindow(trackId: TrackId): Promise<void>;
@@ -1056,7 +1068,9 @@ export const tauriBridge: Bridge = {
   saveProject: (saveAs) => invoke<NamedProject | null>("save_project", { saveAs }),
   openProject: () => invoke<OpenedProject | null>("open_saved_project"),
   exportToLogic: (includeSilent) => invoke<string | null>("export_to_logic", { includeSilent }),
-  onExportFinished: (callback) => subscribe<string>("export-finished", callback),
+  onExportProgress: (callback) => subscribe<ExportProgress>("export-progress", callback),
+  onExportFinished: (callback) => subscribe<ExportFinished>("export-finished", callback),
+  showInFinder: (path) => invoke<void>("show_in_finder", { path }),
   onPluginStopped: (callback) => subscribe<PluginStopped>("plugin-stopped", callback),
   restartPlugin: (of) => invoke<void>("restart_plugin", { of }),
   openPluginWindow: (trackId) => invoke<void>("open_plugin_window", { track: trackId }),

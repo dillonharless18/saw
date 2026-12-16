@@ -98,6 +98,7 @@ import { ToolbarKey } from "./ToolbarKey";
 import { ToolbarSlot, ToolbarZone } from "./ToolbarZone";
 import { ToolbarSwitch, type SwitchWords } from "./ToolbarSwitch";
 import { noticeShown } from "./soundStopped";
+import { useExportNotice } from "./useExportNotice";
 import { MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES, VOICE_NOTICES, forgetHeadphonesTold, headphonesTold, rememberHeadphonesTold } from "./voiceNotices";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
 import { firstInTime, lyricChange, neighbourNote } from "./pianoRoll/lyricEditing";
@@ -540,7 +541,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     [bridge, showSaved, withFile],
   );
 
-  const exportsFinished = useRef(0);
+  const exportNotice = useExportNotice(bridge, setNotice);
   const { answer: includeSilentAnswer, ask: askToIncludeSilent } = useQuestion();
   const [silentCount, setSilentCount] = useState(0);
   const exportToLogic = useCallback(
@@ -549,11 +550,10 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
         const silent = silentTrackCount(latest.current.whole?.tracks ?? []);
         setSilentCount(silent);
         const includeSilent = silent > 0 && (await askToIncludeSilent());
-        const finishedBefore = exportsFinished.current;
-        const exporting = await bridge.exportToLogic(includeSilent);
-        if (exporting !== null && exportsFinished.current === finishedBefore) setNotice(exporting);
+        const newsBefore = exportNotice.starting();
+        exportNotice.replied(newsBefore, await bridge.exportToLogic(includeSilent));
       }),
-    [askToIncludeSilent, bridge, withFile],
+    [askToIncludeSilent, bridge, withFile, exportNotice.starting, exportNotice.replied],
   );
 
   const openAnother = useCallback(
@@ -657,15 +657,6 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
   useEffect(() => bridge.onArrangementChosen((arrangement) => chooseArrangement.current(arrangement)), [bridge]);
   useEffect(
     () =>
-      bridge.onExportFinished((finished) => {
-        exportsFinished.current += 1;
-        setNotice(finished);
-      }),
-    [bridge],
-  );
-
-  useEffect(
-    () =>
       bridge.onPluginStopped((stopped) => {
         setPluginStopped(stopped);
         setNotice(stopped.notice);
@@ -691,6 +682,12 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
       .then(setPlugins)
       .catch((error) => setNotice(messageOf(error)));
   }, [bridge]);
+  const showExportInFinder = useCallback(
+    (shown: string) => {
+      bridge.showInFinder(shown).catch((error) => setNotice(messageOf(error)));
+    },
+    [bridge],
+  );
   const openPlugin = useCallback(
     (trackId: number) => {
       bridge.openPluginWindow(trackId).catch((error) => setNotice(messageOf(error)));
@@ -1663,6 +1660,11 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
           {teachingNudge !== null && teachingNudge === notice && (
             <button type="button" onClick={teachOnTheTake}>
               Teach Your Sounds…
+            </button>
+          )}
+          {exportNotice.finished?.shown != null && exportNotice.finished.words === notice && (
+            <button type="button" onClick={() => showExportInFinder(exportNotice.finished!.shown!)}>
+              Show in Finder
             </button>
           )}
           {pluginStopped?.notice === notice && (

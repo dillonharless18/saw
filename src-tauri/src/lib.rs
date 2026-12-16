@@ -786,6 +786,7 @@ pub fn run() {
             files::project_name,
             files::save_project,
             exporting::export_to_logic,
+            exporting::show_in_finder,
             files::open_saved_project,
             importing::pick_audio,
             importing::import_audio,

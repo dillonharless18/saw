@@ -1,17 +1,21 @@
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 import type { FileMenuItem, ProjectView } from "./bridge";
 import { createFakeBridge, track } from "./testing/fakeBridge";
 import { shownAsEdited, shownName } from "./testing/projectTitle";
 import { renderLoaded } from "./testing/renderLoaded";
+import { STILL_EXPORTING_AFTER_MS } from "./useExportNotice";
 import { project, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider, says, type Script } from "./testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 async function renderApp(open: ProjectView = project, scripts: Script[] = []) {
   const bridge = createFakeBridge(open);
@@ -90,6 +94,95 @@ describe("choosing from the File menu", () => {
   });
 });
 
+const SHOWN = "/Music/Song Export/Song.mid";
+const exported = (words: string) => ({ words, shown: SHOWN });
+const onBass = { now: "Exporting to “Song Export”: “02 Bass.wav”, 3 of 5…", still: "Still exporting to “Song Export”, on “02 Bass.wav”, 3 of 5…" };
+const onMix = { now: "Exporting to “Song Export”: “Song Mix.wav”, 5 of 5…", still: "Still exporting to “Song Export”, on “Song Mix.wav”, 5 of 5…" };
+const showInFinder = () => screen.queryByRole("button", { name: "Show in Finder" });
+
+describe("Export to Logic, from start to end", () => {
+  it("says which file the export is on as it goes", async () => {
+    const { bridge, choose } = await renderApp();
+    bridge.noticeOnExport = "Exporting to “Song Export”…";
+    await choose("exportToLogic");
+
+    act(() => bridge.tellExportProgress(onBass));
+
+    expect(notice()).toBe(onBass.now);
+  });
+
+  it("keeps the file it is on when that word comes before the exporting reply", async () => {
+    const { bridge, choose } = await renderApp();
+    bridge.progressBeforeReplying = onBass;
+
+    await choose("exportToLogic");
+
+    await waitFor(() => expect(bridge.exportCalls).toBe(1));
+    expect(notice()).toBe(onBass.now);
+  });
+
+  it("says it is still working after a long while, and on which file", async () => {
+    const { bridge, choose } = await renderApp();
+    vi.useFakeTimers();
+    await choose("exportToLogic");
+    act(() => bridge.tellExportProgress(onBass));
+
+    await act(async () => vi.advanceTimersByTime(STILL_EXPORTING_AFTER_MS - 1));
+    expect(notice()).toBe(onBass.now);
+    await act(async () => vi.advanceTimersByTime(1));
+    expect(notice()).toBe(onBass.still);
+    act(() => bridge.tellExportProgress(onMix));
+    expect(notice()).toBe(onMix.still);
+  });
+
+  it("does not cover another notice with the file it is on", async () => {
+    const { bridge, choose, user } = await renderApp();
+    await choose("exportToLogic");
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+
+    act(() => bridge.tellExportProgress(onBass));
+
+    expect(notice()).toBeNull();
+  });
+
+  it("replaces the file it is on with the finished words, which stay and offer Show in Finder", async () => {
+    const { bridge, choose, user } = await renderApp();
+    await choose("exportToLogic");
+    act(() => bridge.tellExportProgress(onBass));
+
+    act(() => bridge.finishExport(exported("Exported “Song.mid” and 3 stems to “Song Export”: drag them into Logic at bar 1.")));
+    vi.useFakeTimers();
+    await act(async () => vi.advanceTimersByTime(10 * STILL_EXPORTING_AFTER_MS));
+
+    expect(notice()).toBe("Exported “Song.mid” and 3 stems to “Song Export”: drag them into Logic at bar 1.");
+    vi.useRealTimers();
+    await user.click(showInFinder()!);
+    expect(bridge.shownInFinder).toEqual([SHOWN]);
+    expect(notice()).toBe("Exported “Song.mid” and 3 stems to “Song Export”: drag them into Logic at bar 1.");
+  });
+
+  it("says why a failed export failed, with nothing to show in Finder", async () => {
+    const { bridge, choose } = await renderApp();
+    await choose("exportToLogic");
+    act(() => bridge.tellExportProgress(onBass));
+
+    act(() => bridge.finishExport({ words: "Could not export “Song”: the export stopped unexpectedly: the disk went away", shown: null }));
+
+    expect(notice()).toBe("Could not export “Song”: the export stopped unexpectedly: the disk went away");
+    expect(showInFinder()).toBeNull();
+  });
+
+  it("offers Show in Finder only while the finished words are on show", async () => {
+    const { bridge, choose, user } = await renderApp();
+    await choose("exportToLogic");
+    act(() => bridge.finishExport(exported("Exported “Song.mid” and no stems to “Song Export”: drag them into Logic at bar 1.")));
+
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+
+    expect(showInFinder()).toBeNull();
+  });
+});
+
 describe("Export to Logic", () => {
   it("says it is exporting, then that it has finished, with the number of stems", async () => {
     const { bridge, choose } = await renderApp();
@@ -99,7 +192,7 @@ describe("Export to Logic", () => {
 
     expect(bridge.exportCalls).toBe(1);
     await waitFor(() => expect(notice()).toBe("Exporting to “Song Export”…"));
-    act(() => bridge.finishExport("Exported “Song.mid” and 3 stems to “Song Export”: drag them into Logic at bar 1."));
+    act(() => bridge.finishExport(exported("Exported “Song.mid” and 3 stems to “Song Export”: drag them into Logic at bar 1.")));
     expect(notice()).toBe("Exported “Song.mid” and 3 stems to “Song Export”: drag them into Logic at bar 1.");
     expect(bridge.saveCalls).toEqual([]);
   });
@@ -111,14 +204,14 @@ describe("Export to Logic", () => {
 
     await choose("exportToLogic");
     await waitFor(() => expect(bridge.exportCalls).toBe(1));
-    act(() => bridge.finishExport(finished));
+    act(() => bridge.finishExport(exported(finished)));
 
     expect(notice()).toBe(finished);
   });
 
   it("keeps the finished notice when the export finishes before the exporting reply arrives", async () => {
     const { bridge, choose } = await renderApp();
-    bridge.finishedBeforeReplying = "Exported “Untitled.mid” and no stems to “Untitled Export”: drag them into Logic at bar 1.";
+    bridge.finishedBeforeReplying = exported("Exported “Untitled.mid” and no stems to “Untitled Export”: drag them into Logic at bar 1.");
 
     await choose("exportToLogic");
 

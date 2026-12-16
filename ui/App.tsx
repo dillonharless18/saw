@@ -196,7 +196,7 @@ const TRACK_NOT_DUPLICATED = "Could not duplicate the track";
 const TRACK_NOT_MOVED = "Could not move the track";
 const SOUND_NOT_CHANGED = "Could not change the sound";
 const EFFECTS_NOT_CHANGED = "Could not change the effects";
-const NO_PLUGINS_YET: PluginsView = { scanning: true, found: [], effects: [], missing: [], missingEffects: [], missingMasterEffects: [] };
+const NO_PLUGINS_YET: PluginsView = { scanning: true, found: [], effects: [], missing: [], missingEffects: [], missingMasterEffects: [], slowToStart: [], starting: [] };
 const GLIDE_NOT_CHANGED = "Could not change the glide time";
 const TRACK_NOT_CHANGED = "Could not change the track";
 const GRID_NOT_CHANGED = "Could not change the Grid";
@@ -727,6 +727,12 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
   const openPlugin = useCallback(
     (trackId: number) => {
       bridge.openPluginWindow(trackId).catch((error) => setNotice(messageOf(error)));
+    },
+    [bridge],
+  );
+  const restartTrackPlugin = useCallback(
+    (trackId: TrackId) => {
+      bridge.restartPlugin(trackId).catch((error) => setNotice(messageOf(error)));
     },
     [bridge],
   );
@@ -1821,6 +1827,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
               onMove={moveTrack}
               onSound={setTrackSound}
               onOpenPlugin={openPlugin}
+              onRestartPlugin={restartTrackPlugin}
               onOpenSound={soundWindow.open}
               effectActions={effectActions}
               onDelete={deleteTrack}

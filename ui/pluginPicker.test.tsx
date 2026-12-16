@@ -14,7 +14,7 @@ afterEach(cleanup);
 
 const DLS = { id: "au:aumu:dls :appl", name: "DLSMusicDevice", maker: "Apple" };
 const NOT_INSTALLED = "au:aumu:choi:none";
-const found: PluginsView = { scanning: false, found: [DLS], effects: [], missing: [], missingEffects: [], missingMasterEffects: [] };
+const found: PluginsView = { scanning: false, found: [DLS], effects: [], missing: [], missingEffects: [], missingMasterEffects: [], slowToStart: [], starting: [] };
 const track = project.tracks[0];
 
 const playing = (plugin: string | null): ProjectView => ({
@@ -82,7 +82,7 @@ describe("picking a plugin for a track", () => {
   });
 
   it("shows what a finished scan found", async () => {
-    const { bridge } = await renderApp(withMenus, { scanning: true, found: [], effects: [], missing: [], missingEffects: [], missingMasterEffects: [] });
+    const { bridge } = await renderApp(withMenus, { scanning: true, found: [], effects: [], missing: [], missingEffects: [], missingMasterEffects: [], slowToStart: [], starting: [] });
     expect(pluginLines()).toEqual(["Looking for plugins…", "Rescan plugins"]);
 
     act(() => bridge.changePlugins(found));
@@ -98,7 +98,7 @@ describe("picking a plugin for a track", () => {
     await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
 
     act(() => bridge.changePlugins(found));
-    await act(async () => answer({ scanning: true, found: [], effects: [], missing: [], missingEffects: [], missingMasterEffects: [] }));
+    await act(async () => answer({ scanning: true, found: [], effects: [], missing: [], missingEffects: [], missingMasterEffects: [], slowToStart: [], starting: [] }));
 
     expect(pluginLines()).toEqual(["DLSMusicDevice (Apple)", "Rescan plugins"]);
   });
@@ -131,6 +131,59 @@ describe("a missing plugin", () => {
     expect(screen.queryByRole("button", { name: `${track.name}: open plugin` })).toBeNull();
     expect(soundMenu().value).toBe(`plugin:${NOT_INSTALLED}`);
     expect(pluginLines()).toContain(`${NOT_INSTALLED} (missing)`);
+  });
+});
+
+describe("a plugin that is starting, or did not start in time", () => {
+  const restart = () => screen.queryByRole("button", { name: `${track.name}: restart plugin` });
+
+  it("says SAW is waiting while it starts, that a window of the plugin's own may need an answer, and offers neither Open nor Restart", async () => {
+    const { bridge } = await renderApp(playing(NOT_INSTALLED));
+
+    act(() => bridge.changePlugins({ ...found, starting: [track.id] }));
+
+    const starting = await screen.findByRole("status", { name: `${track.name}: plugin starting` });
+    expect(starting.textContent).toBe("Starting…");
+    expect(starting.title).toMatch(/waiting for the plugin .* to start/);
+    expect(starting.title).toMatch(/window of its own, such as an update prompt, it may be waiting for your answer there/);
+    expect(screen.queryByRole("button", { name: `${track.name}: open plugin` })).toBeNull();
+    expect(restart()).toBeNull();
+  });
+
+  it("says it took too long, not that it is not installed, and offers Restart", async () => {
+    const { bridge } = await renderApp(playing(NOT_INSTALLED));
+
+    act(() => bridge.changePlugins({ ...found, missing: [track.id], slowToStart: [track.id] }));
+
+    const late = await screen.findByRole("status", { name: `${track.name}: plugin did not start` });
+    expect(late.textContent).toBe("Didn't start");
+    expect(late.title).toMatch(/took too long to start/);
+    expect(late.title).not.toMatch(/not installed/);
+    expect(restart()).not.toBeNull();
+  });
+
+  it("restarts the track's plugin from its head, missing or late, and leaves the project as it is", async () => {
+    const { bridge, user } = await renderApp(playing(NOT_INSTALLED));
+    act(() => bridge.changePlugins({ ...found, missing: [track.id] }));
+
+    await user.click(await waitFor(() => restart()!));
+
+    expect(bridge.restartPluginCalls).toEqual([track.id]);
+    expect(bridge.commands).toEqual([]);
+  });
+
+  it("shows the same by the plugin's name, with Restart beside it", async () => {
+    const { bridge } = await renderApp({ ...playing(NOT_INSTALLED), soundMenus: false });
+
+    act(() => bridge.changePlugins({ ...found, missing: [track.id], slowToStart: [track.id] }));
+
+    expect((await screen.findByRole("status", { name: `${track.name}: plugin ${NOT_INSTALLED} did not start` })).textContent).toBe(`${NOT_INSTALLED} (didn't start)`);
+    expect(restart()).not.toBeNull();
+
+    act(() => bridge.changePlugins({ ...found, starting: [track.id] }));
+
+    expect((await screen.findByRole("status", { name: `${track.name}: plugin ${NOT_INSTALLED} starting` })).textContent).toBe(`${NOT_INSTALLED} (starting…)`);
+    expect(restart()).toBeNull();
   });
 });
 

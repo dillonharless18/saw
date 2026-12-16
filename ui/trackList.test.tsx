@@ -26,6 +26,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     onSound: vi.fn(),
     onGlide: vi.fn(),
     onOpenPlugin: vi.fn(),
+    onRestartPlugin: vi.fn(),
     onOpenSound: vi.fn(),
     effectActions: { onEffect: vi.fn(), onOpenEffect: vi.fn(), onRemoveEffect: vi.fn(), onMoveEffect: vi.fn(), onSwitchEffect: vi.fn() },
     onDelete: vi.fn(),
@@ -47,7 +48,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     masterLevel: [],
     proposed: [],
     sounds: SOUNDS,
-    plugins: { scanning: false, found: [], effects: [], missing: [], missingEffects: [], missingMasterEffects: [] },
+    plugins: { scanning: false, found: [], effects: [], missing: [], missingEffects: [], missingMasterEffects: [], slowToStart: [], starting: [] },
     master: { volume: MASTER_AT_REST, onVolume: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
     masterEffects: { chain: { name: "Master", effects: [] }, actions: { onEffect: () => {}, onOpen: () => {}, onRemove: () => {}, onSwitch: () => {} }, onMoveLast: () => {} },
     reverb: { size: REVERB_AT_REST, mix: REVERB_AT_REST, onReverb: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
@@ -475,7 +476,7 @@ describe("a track that plays a plugin, with the sound menus showing", () => {
 });
 
 const DLS = { id: "au:aumu:dls :appl", name: "DLSMusicDevice", maker: "Apple" };
-const DLS_FOUND = { scanning: false, found: [DLS], effects: [], missing: [], missingEffects: [], missingMasterEffects: [] };
+const DLS_FOUND = { scanning: false, found: [DLS], effects: [], missing: [], missingEffects: [], missingMasterEffects: [], slowToStart: [], starting: [] };
 const optionLines = (menu: HTMLElement) => [...menu.querySelectorAll("option")].filter((option) => !option.hidden).map((option) => option.textContent);
 
 describe("a track that plays a plugin, picked by its name", () => {

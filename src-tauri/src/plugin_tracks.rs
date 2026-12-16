@@ -100,7 +100,7 @@ fn found_now(state: &AppState) -> Result<Vec<Found>, String> {
 
 fn not_running_now(state: &AppState) -> Result<NotRunning, String> {
     let plugins = lock(&state.plugins, "plugins")?;
-    Ok(NotRunning { missing: plugins.missing(), missing_effects: plugins.missing_effects() })
+    Ok(NotRunning { missing: plugins.missing(), slow_to_start: plugins.slow_to_start(), starting: plugins.starting(), missing_effects: plugins.missing_effects() })
 }
 
 fn plugins_view(state: &AppState) -> Result<PluginsView, String> {

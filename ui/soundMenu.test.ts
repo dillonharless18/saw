@@ -5,7 +5,7 @@ import { RESCAN_PLUGINS, choiceOf, pluginOptions, pluginsLine, pluginValue, soun
 
 const DLS = { id: "au:aumu:dls :appl", name: "DLSMusicDevice", maker: "Apple" };
 const CHOIR = "au:aumu:choi:none";
-const found: PluginsView = { scanning: false, found: [DLS], effects: [], missing: [], missingEffects: [], missingMasterEffects: [] };
+const found: PluginsView = { scanning: false, found: [DLS], effects: [], missing: [], missingEffects: [], missingMasterEffects: [], slowToStart: [], starting: [] };
 
 describe("the sound menu", () => {
   it("holds a track's plugin when it has one, and its built-in sound when not", () => {

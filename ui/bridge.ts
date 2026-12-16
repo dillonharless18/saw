@@ -27,6 +27,8 @@ export interface PluginsView {
   found: FoundPlugin[];
   effects: FoundEffect[];
   missing: TrackId[];
+  slowToStart: TrackId[];
+  starting: TrackId[];
   missingEffects: MissingEffect[];
   missingMasterEffects: number[];
 }

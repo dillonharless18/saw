@@ -11,7 +11,7 @@ use crate::effect_helpers::{EffectHelpers, effects_heard, effects_of, switches_o
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::{Begun, Started, Starts, Wanted, not_pending};
 pub use crate::kept_helper::{A_HELPER_SETTLES_WITHIN, ALL_HELPERS_SETTLE_WITHIN, CONTROLS_ANSWERED_WITHIN};
-use crate::kept_helper::{ControlsSet, Helping, KeptHelper, LatencyAndTail, News, Restating, settled_together, settling_by};
+use crate::kept_helper::{ControlsSet, Helping, KeptHelper, LatencyAndTail, News, NotStarted, Restating, settled_together, settling_by};
 pub use crate::plugin_helper::{PLUGINS_START_WITHIN, Starting, StartsWithin};
 use crate::plugin_helper::{EffectInAHelper, InAHelper, asked, asked_within, effect_started_with_state, started_with_state};
 use crate::plugin_scan::{name_of, now_found};
@@ -21,8 +21,17 @@ pub fn stopped_notice(plugin: &str, track: &Track) -> String {
     format!("The plugin “{plugin}” on “{}” stopped, so that track is silent. Restart it to hear it again.", track.name)
 }
 
-pub fn not_started_notice(plugin: &str, track: &Track, why: &str) -> String {
-    format!("The plugin “{plugin}” on “{}” is missing or could not start ({why}), so that track is silent. Its settings are kept for when it can start. Restart it to try again.", track.name)
+pub const ANSWER_ITS_WINDOW: &str =
+    "A plugin that shows a window of its own while it loads, such as an update prompt, waits for your answer there. Restart it, then answer that window. Its settings are kept.";
+
+pub fn not_started_notice(plugin: &str, track: &Track, why: &NotStarted) -> String {
+    match why {
+        NotStarted::TookTooLong => format!("The plugin “{plugin}” on “{}” took too long to start, so that track is silent. {ANSWER_ITS_WINDOW}", track.name),
+        NotStarted::Failed(why) => format!(
+            "The plugin “{plugin}” on “{}” is missing or could not start ({why}), so that track is silent. Its settings are kept for when it can start. Restart it to try again.",
+            track.name
+        ),
+    }
 }
 
 fn named_from<'a>(found: &'a [Found]) -> impl Fn(&'a Track) -> Option<(&'a str, &'a Track)> {
@@ -105,6 +114,10 @@ pub struct HelperStart {
 impl HelperStart {
     pub fn starting(&self) -> Starting {
         self.starts_within.from_now()
+    }
+
+    pub fn restarting(&self) -> Starting {
+        self.starts_within.for_a_restart().from_now()
     }
 
     pub fn started(&self, plugin: &PluginRef) -> io::Result<(Helper, InAHelper)> {
@@ -224,7 +237,7 @@ impl PluginHelpers {
             }
             Err(error) => {
                 engine.play_through(track, Box::new(Silent));
-                (Helping::NotStarted(error.to_string()), Err(error))
+                (Helping::NotStarted(NotStarted::of(&error)), Err(error))
             }
         };
         self.kept.push(Kept { track, helper: KeptHelper::new(plugin, helping), reported_changed: false });
@@ -295,7 +308,7 @@ impl PluginHelpers {
     pub fn planned_restart(&mut self, project: &Project, strip: StripKey) -> Starts {
         self.pending.retain(|pending| pending.strip() != strip);
         let effects_down = self.effects.is_down(strip);
-        let starting = self.start.starting();
+        let starting = self.start.restarting();
         let instrument = strip.track().filter(|&track| plugin_of(project, track).is_some() && (self.instrument_is_down(track) || !effects_down));
         let mut wanted = instruments_wanted(project, instrument);
         if effects_down {
@@ -398,6 +411,20 @@ impl PluginHelpers {
         self.not_started().map(|kept| kept.track).collect()
     }
 
+    pub fn slow_to_start(&self) -> Vec<TrackId> {
+        self.not_started().filter(|kept| kept.helper.took_too_long()).map(|kept| kept.track).collect()
+    }
+
+    pub fn starting(&self) -> Vec<TrackId> {
+        self.pending
+            .iter()
+            .filter_map(|wanted| match wanted {
+                Wanted::Instrument(track, _) => Some(*track),
+                Wanted::Effects(..) => None,
+            })
+            .collect()
+    }
+
     pub fn missing_effects(&self) -> Vec<(StripKey, usize)> {
         self.effects.missing()
     }
@@ -435,6 +462,7 @@ mod tests {
     use saw_core::{Command, PluginRef, Project, Session, Sound, TimeSignature, Track, TrackId};
 
     use super::{HelperChanges, edits_into, helper_changes, not_started_notice, stopped_notice};
+    use crate::kept_helper::NotStarted;
 
     fn strings(instrument: Option<PluginRef>) -> Track {
         let mut project = Project::new(120.0, TimeSignature::new(4, 4));
@@ -475,8 +503,16 @@ mod tests {
     #[test]
     fn the_notice_of_a_plugin_that_could_not_start_says_why_that_its_track_is_silent_and_its_settings_are_kept() {
         assert_eq!(
-            not_started_notice("fake:tone", &strings(Some(tone())), "no such plugin"),
+            not_started_notice("fake:tone", &strings(Some(tone())), &NotStarted::Failed("no such plugin".to_string())),
             "The plugin “fake:tone” on “Strings” is missing or could not start (no such plugin), so that track is silent. Its settings are kept for when it can start. Restart it to try again."
+        );
+    }
+
+    #[test]
+    fn the_notice_of_a_plugin_that_took_too_long_to_start_says_so_and_that_a_window_of_its_own_may_wait_for_an_answer() {
+        assert_eq!(
+            not_started_notice("VOCALOID", &strings(Some(tone())), &NotStarted::TookTooLong),
+            "The plugin “VOCALOID” on “Strings” took too long to start, so that track is silent. A plugin that shows a window of its own while it loads, such as an update prompt, waits for your answer there. Restart it, then answer that window. Its settings are kept."
         );
     }
 

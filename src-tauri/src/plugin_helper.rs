@@ -39,6 +39,10 @@ pub struct Starting {
 }
 
 impl StartsWithin {
+    pub fn for_a_restart(self) -> StartsWithin {
+        StartsWithin { a_plugin: self.all_at_once, ..self }
+    }
+
     pub fn from_now(self) -> Starting {
         Starting { all_by: Instant::now() + self.all_at_once, a_plugin: self.a_plugin }
     }

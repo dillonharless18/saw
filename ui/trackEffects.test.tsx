@@ -20,7 +20,7 @@ const TAPE: FoundEffect = { id: "au:aufx:Tape:ACME", name: "Tape", maker: "ACME"
 const NOT_INSTALLED = "au:aufx:vrb1:none";
 const NEW = "{Meta>}n{/Meta}";
 const UNDO = "{Meta>}z{/Meta}";
-const found: PluginsView = { scanning: false, found: [], effects: [LOWPASS, DELAY], missing: [], missingEffects: [], missingMasterEffects: [] };
+const found: PluginsView = { scanning: false, found: [], effects: [LOWPASS, DELAY], missing: [], missingEffects: [], missingMasterEffects: [], slowToStart: [], starting: [] };
 const track = project.tracks[0];
 
 const withTrack = (changed: Partial<TrackView>): ProjectView => ({
@@ -179,6 +179,7 @@ describe("the effects on a track", () => {
 
     const missing = await screen.findByRole("status", { name: `${track.name}: effect 1, ${NOT_INSTALLED}, missing` });
     expect(missing.textContent).toBe("Missing");
+    expect(missing.title).toMatch(/not installed, could not load or took too long to start/);
     expect(screen.queryByRole("button", { name: `${track.name}: open effect 1, ${NOT_INSTALLED}` })).toBeNull();
     expect(button(`remove effect 1, ${NOT_INSTALLED}`)).toBeTruthy();
     expect(button("open effect 2, AUDelay (Apple)")).toBeTruthy();

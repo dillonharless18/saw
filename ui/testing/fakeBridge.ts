@@ -1728,7 +1728,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     onPluginKey: listenedBy<PluginKey>((emit) => {
       fake.pressInPlugin = emit;
     }),
-    pluginsView: { scanning: false, found: [], effects: [], missing: [], missingEffects: [], missingMasterEffects: [] } as PluginsView,
+    pluginsView: { scanning: false, found: [], effects: [], missing: [], missingEffects: [], missingMasterEffects: [], slowToStart: [], starting: [] } as PluginsView,
     async plugins(): Promise<PluginsView> {
       return fake.pluginsView;
     },

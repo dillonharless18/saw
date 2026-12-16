@@ -69,13 +69,28 @@ pub fn settled_together<'a>(helpers: impl IntoIterator<Item = &'a mut Helper>, b
 
 pub enum Helping<R> {
     Running { helper: Helper, reported: R },
-    NotStarted(String),
+    NotStarted(NotStarted),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotStarted {
+    TookTooLong,
+    Failed(String),
+}
+
+impl NotStarted {
+    pub fn of(error: &io::Error) -> NotStarted {
+        match error.kind() {
+            io::ErrorKind::TimedOut => NotStarted::TookTooLong,
+            _ => NotStarted::Failed(error.to_string()),
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum News<'a> {
     Stopped,
-    NotStarted(&'a str),
+    NotStarted(&'a NotStarted),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,6 +168,10 @@ impl<R: Reported> KeptHelper<R> {
         matches!(self.helping, Helping::NotStarted(_))
     }
 
+    pub fn took_too_long(&self) -> bool {
+        matches!(self.helping, Helping::NotStarted(NotStarted::TookTooLong))
+    }
+
     pub fn is_down(&mut self) -> bool {
         self.running().is_none_or(Helper::has_stopped)
     }
@@ -225,16 +244,18 @@ impl<R: Reported> KeptHelper<R> {
 mod tests {
     use std::time::Instant;
 
+    use std::io;
+
     use saw_core::PluginRef;
 
-    use super::{Edits, Helping, KeptHelper, Latency, News, Restating};
+    use super::{Edits, Helping, KeptHelper, Latency, News, NotStarted, Restating};
 
     fn quieter(state: u8) -> PluginRef {
         PluginRef { id: "fake:quieter".to_string(), state: vec![state] }
     }
 
     fn missing() -> KeptHelper<Latency> {
-        KeptHelper::new(quieter(1), Helping::NotStarted("no such plugin".to_string()))
+        KeptHelper::new(quieter(1), Helping::NotStarted(NotStarted::Failed("no such plugin".to_string())))
     }
 
     #[test]
@@ -249,8 +270,20 @@ mod tests {
     #[test]
     fn a_helper_that_did_not_start_is_told_of_once_with_why() {
         let mut kept = missing();
-        assert_eq!(kept.untold().map(|(plugin, news)| (plugin.id.clone(), news)), Some(("fake:quieter".to_string(), News::NotStarted("no such plugin"))));
+        assert_eq!(kept.untold().map(|(plugin, news)| (plugin.id.clone(), news)), Some(("fake:quieter".to_string(), News::NotStarted(&NotStarted::Failed("no such plugin".to_string())))));
         assert!(kept.untold().is_none());
+    }
+
+    #[test]
+    fn a_start_that_ran_out_of_time_took_too_long_and_any_other_failure_keeps_its_words() {
+        assert_eq!(NotStarted::of(&io::Error::new(io::ErrorKind::TimedOut, "it did not answer in time")), NotStarted::TookTooLong);
+        assert_eq!(NotStarted::of(&io::Error::new(io::ErrorKind::NotFound, "no such plugin")), NotStarted::Failed("no such plugin".to_string()));
+    }
+
+    #[test]
+    fn only_a_helper_whose_start_ran_out_of_time_took_too_long() {
+        assert!(!missing().took_too_long());
+        assert!(KeptHelper::<Latency>::new(quieter(1), Helping::NotStarted(NotStarted::TookTooLong)).took_too_long());
     }
 
     #[test]

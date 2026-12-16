@@ -20,6 +20,7 @@ const THE_ID: &str = "stand-in:never-takes-a-state";
 const MANY_TRACKS: usize = 8;
 const MORE_TRACKS_THAN_THE_TIME_ALLOWS: usize = 20;
 const READY_AFTER_HALF_A_SECOND: &str = "0.5";
+const LONGER_THAN_A_PLUGIN_HAS: &str = "2.5";
 
 struct StandIn {
     folder: PathBuf,
@@ -37,13 +38,21 @@ fn a_helper_that_never_takes_a_state(test: &str) -> StandIn {
 }
 
 fn a_helper_ready_after_that_never_takes_a_state(test: &str, seconds: &str) -> StandIn {
+    a_stand_in(test, seconds, "")
+}
+
+fn a_helper_whose_load_takes(test: &str, seconds: &str) -> StandIn {
+    a_stand_in(test, "0", &format!("sleep {seconds} </dev/null >/dev/null 2>&1; "))
+}
+
+fn a_stand_in(test: &str, seconds: &str, before_loading: &str) -> StandIn {
     let folder = std::env::temp_dir().join(format!("saw-start-deadline-{}-{test}", std::process::id()));
     let _a_folder_left_by_an_earlier_run = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("the scratch folder is made");
     let program = folder.join("stand-in-helper");
     let refused = reply_line(&Reply::Refused { reason: "the stand-in answers only load and report".to_string() });
     let script = format!(
-        "#!/bin/sh\nsleep {seconds}\necho ready\nwhile read request rest; do\n  case \"$request\" in\n    load) echo '{}' ;;\n    report) echo '{}' ;;\n    set-state) exec sleep 600 ;;\n    *) echo '{refused}' ;;\n  esac\ndone\n",
+        "#!/bin/sh\nsleep {seconds}\necho ready\nwhile read request rest; do\n  case \"$request\" in\n    load) {before_loading}echo '{}' ;;\n    report) echo '{}' ;;\n    set-state) exec sleep 600 ;;\n    *) echo '{refused}' ;;\n  esac\ndone\n",
         reply_line(&Reply::Loaded),
         reply_line(&Reply::Report { latency_frames: 0, tail_frames: 0 }),
     );
@@ -95,6 +104,16 @@ fn followed_on_its_own_thread(mut helpers: PluginHelpers, mut engine: EngineHand
         let _the_test_may_have_given_up = done.send(Followed { took: began.elapsed(), helpers, engine });
     });
     finished.recv_timeout(GIVEN_UP_ON_BY_NOW).unwrap_or_else(|_| panic!("starting the plugins was still waiting after {GIVEN_UP_ON_BY_NOW:?}"))
+}
+
+fn restarted_on_its_own_thread(mut helpers: PluginHelpers, mut engine: EngineHandle, project: Project, strip: StripKey) -> Followed {
+    let (done, finished) = mpsc::channel();
+    thread::spawn(move || {
+        let began = Instant::now();
+        helpers.restart(&project, strip, &mut engine);
+        let _the_test_may_have_given_up = done.send(Followed { took: began.elapsed(), helpers, engine });
+    });
+    finished.recv_timeout(GIVEN_UP_ON_BY_NOW).unwrap_or_else(|_| panic!("restarting the plugin was still waiting after {GIVEN_UP_ON_BY_NOW:?}"))
 }
 
 fn followed(helpers: PluginHelpers, project: Project) -> Followed {
@@ -182,4 +201,60 @@ fn once_the_time_for_all_at_once_is_spent_the_plugins_left_are_not_started_at_al
 
     assert!(opened.took < ALL_AT_ONCE + SLACK_ON_A_BUSY_MACHINE, "given up on after {:?}", opened.took);
     assert_eq!(opened.helpers.missing(), tracks);
+}
+
+#[test]
+fn an_instrument_whose_load_outlasts_its_time_is_given_up_on_and_counts_as_not_started() {
+    let (project, tracks) = tracks(1);
+    let project = edited(project, vec![Command::SetTrackInstrument { track: tracks[0], instrument: Some(without_state()) }]);
+    let stand_in = a_helper_whose_load_takes("slow-load", LONGER_THAN_A_PLUGIN_HAS);
+
+    let opened = followed(helpers_starting(&stand_in), project);
+
+    assert!(opened.took < A_PLUGIN + SLACK_ON_A_BUSY_MACHINE, "given up on after {:?}", opened.took);
+    assert_eq!(opened.helpers.missing(), tracks);
+    assert_eq!(opened.helpers.slow_to_start(), tracks, "it is told apart from a plugin that is not there");
+}
+
+#[test]
+fn a_restart_gives_a_plugin_slow_to_load_the_time_all_plugins_have_at_once_so_it_starts() {
+    let (project, tracks) = tracks(1);
+    let project = edited(project, vec![Command::SetTrackInstrument { track: tracks[0], instrument: Some(without_state()) }]);
+    let stand_in = a_helper_whose_load_takes("slow-load-restart", LONGER_THAN_A_PLUGIN_HAS);
+    let opened = followed(helpers_starting(&stand_in), project.clone());
+    assert_eq!(opened.helpers.missing(), tracks);
+
+    let restarted = restarted_on_its_own_thread(opened.helpers, opened.engine, project, StripKey::Track(tracks[0]));
+
+    assert!(restarted.took < ALL_AT_ONCE + SLACK_ON_A_BUSY_MACHINE, "waited for {:?}", restarted.took);
+    assert_eq!(restarted.helpers.missing(), Vec::<TrackId>::new());
+    assert_eq!(restarted.helpers.slow_to_start(), Vec::<TrackId>::new());
+}
+
+#[test]
+fn a_track_whose_plugin_is_being_started_is_listed_as_starting_until_it_is_handed_over() {
+    let (project, tracks) = tracks(1);
+    let project = edited(project, vec![Command::SetTrackInstrument { track: tracks[0], instrument: Some(without_state()) }]);
+    let stand_in = a_helper_that_never_takes_a_state("starting");
+    let mut helpers = helpers_starting(&stand_in);
+    let (mut engine, _processor) = create_engine(SAMPLE_RATE);
+
+    let starts = helpers.planned(&project, &mut engine);
+    assert_eq!(helpers.starting(), tracks);
+    helpers.handed_over(&project, starts.started(), &mut engine);
+
+    assert_eq!(helpers.starting(), Vec::<TrackId>::new());
+    assert_eq!(helpers.missing(), Vec::<TrackId>::new());
+}
+
+#[test]
+fn a_plugin_whose_helper_cannot_start_at_all_is_missing_but_not_slow_to_start() {
+    let (project, tracks) = tracks(1);
+    let project = edited(project, vec![Command::SetTrackInstrument { track: tracks[0], instrument: Some(without_state()) }]);
+    let nowhere = StandIn { folder: std::env::temp_dir().join(format!("saw-start-deadline-{}-nowhere", std::process::id())), program: PathBuf::from("/no/such/saw-plugin-helper") };
+
+    let opened = followed(helpers_starting(&nowhere), project);
+
+    assert_eq!(opened.helpers.missing(), tracks);
+    assert_eq!(opened.helpers.slow_to_start(), Vec::<TrackId>::new());
 }

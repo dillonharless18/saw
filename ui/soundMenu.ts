@@ -52,6 +52,15 @@ export const isAnotherChoice = (track: Pick<TrackView, "sound" | "plugin">, valu
 export const pluginIsMissing = (track: Pick<TrackView, "id" | "plugin">, plugins: PluginsView) =>
   track.plugin !== null && plugins.missing.includes(track.id);
 
+export type PluginState = "running" | "starting" | "late" | "missing";
+
+export function pluginStateOf(track: Pick<TrackView, "id" | "plugin">, plugins: PluginsView): PluginState {
+  if (track.plugin === null) return "running";
+  if (plugins.starting.includes(track.id)) return "starting";
+  if (!plugins.missing.includes(track.id)) return "running";
+  return plugins.slowToStart.includes(track.id) ? "late" : "missing";
+}
+
 export interface PluginOption {
   id: string;
   label: string;

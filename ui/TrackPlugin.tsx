@@ -1,23 +1,63 @@
 import type { PluginsView, TrackId, TrackView } from "./bridge";
 import { clickGivingKeysBack } from "./givingKeysBack";
-import { pluginAndSound, pluginAndSoundSpoken, pluginIsMissing, pluginName } from "./soundMenu";
+import { pluginAndSound, pluginAndSoundSpoken, pluginName, pluginStateOf, type PluginState } from "./soundMenu";
 
 interface TrackPluginProps {
   track: TrackView;
   plugins: PluginsView;
   onOpenPlugin(trackId: TrackId): void;
+  onRestartPlugin(trackId: TrackId): void;
 }
 
-export function TrackPlugin({ track, plugins, onOpenPlugin }: TrackPluginProps) {
+type NotRunning = Exclude<PluginState, "running">;
+
+interface Shown {
+  onItsOwn: string;
+  byName: string;
+  spoken: string;
+  restarts: boolean;
+  whatHappened(name: string): string;
+}
+
+const ANSWER_ITS_WINDOW =
+  "A plugin that shows a window of its own while it loads, such as an update prompt, waits for your answer there: Restart it, then answer that window.";
+
+const SHOWN: Record<NotRunning, Shown> = {
+  starting: {
+    onItsOwn: "Starting…",
+    byName: "starting…",
+    spoken: "starting",
+    restarts: false,
+    whatHappened: (name) =>
+      `SAW is waiting for the plugin ${name} plays through to start. If the plugin opened a window of its own, such as an update prompt, it may be waiting for your answer there.`,
+  },
+  late: {
+    onItsOwn: "Didn't start",
+    byName: "didn't start",
+    spoken: "did not start",
+    restarts: true,
+    whatHappened: (name) => `The plugin ${name} plays through took too long to start, so ${name} is silent. ${ANSWER_ITS_WINDOW} Its settings are kept.`,
+  },
+  missing: {
+    onItsOwn: "Plugin missing",
+    byName: "missing",
+    spoken: "missing",
+    restarts: true,
+    whatHappened: (name) => `The plugin ${name} plays through is not installed or could not load, so ${name} is silent. Its settings are kept and come back once it loads.`,
+  },
+};
+
+export function TrackPlugin({ track, plugins, onOpenPlugin, onRestartPlugin }: TrackPluginProps) {
   if (track.plugin === null) return null;
+  const state = pluginStateOf(track, plugins);
   return (
     <div className="track-plugin-row">
-      {pluginIsMissing(track, plugins) ? (
-        <MissingPlugin track={track} label={`${track.name}: plugin missing`}>
-          Plugin missing
-        </MissingPlugin>
-      ) : (
+      {state === "running" ? (
         <OpenPlugin track={track} onOpenPlugin={onOpenPlugin} />
+      ) : (
+        <NotRunningPlugin track={track} shown={SHOWN[state]} label={`${track.name}: plugin ${SHOWN[state].spoken}`} onRestartPlugin={onRestartPlugin}>
+          {SHOWN[state].onItsOwn}
+        </NotRunningPlugin>
       )}
       {track.pluginSound !== null && <PluginSound track={track} sound={track.pluginSound} />}
     </div>
@@ -32,24 +72,37 @@ function PluginSound({ track, sound }: { track: TrackView; sound: string }) {
   );
 }
 
-interface MissingPluginProps extends Pick<TrackPluginProps, "track"> {
+interface NotRunningPluginProps extends Pick<TrackPluginProps, "track" | "onRestartPlugin"> {
+  shown: Shown;
   label: string;
   shownInFull?: string;
   className?: string;
   children: React.ReactNode;
 }
 
-function MissingPlugin({ track, label, shownInFull, className = "track-plugin-missing", children }: MissingPluginProps) {
-  const whatHappened = `The plugin ${track.name} plays through is not installed or could not load, so ${track.name} is silent. Its settings are kept and come back once it loads.`;
+function NotRunningPlugin({ track, shown, label, shownInFull, className = "track-plugin-missing", onRestartPlugin, children }: NotRunningPluginProps) {
+  const whatHappened = shown.whatHappened(track.name);
   return (
-    <span
-      className={className}
-      role="status"
-      aria-label={label}
-      title={shownInFull === undefined ? whatHappened : `${shownInFull} (missing). ${whatHappened}`}
+    <>
+      <span className={className} role="status" aria-label={label} title={shownInFull === undefined ? whatHappened : `${shownInFull} (${shown.byName}). ${whatHappened}`}>
+        {children}
+      </span>
+      {shown.restarts && <RestartPlugin track={track} onRestartPlugin={onRestartPlugin} />}
+    </>
+  );
+}
+
+function RestartPlugin({ track, onRestartPlugin }: Pick<TrackPluginProps, "track" | "onRestartPlugin">) {
+  return (
+    <button
+      type="button"
+      className="quiet track-plugin"
+      aria-label={`${track.name}: restart plugin`}
+      title={`Start the plugin ${track.name} plays through again, with its settings. The project is not changed.`}
+      onClick={clickGivingKeysBack(() => onRestartPlugin(track.id))}
     >
-      {children}
-    </span>
+      Restart
+    </button>
   );
 }
 
@@ -67,14 +120,23 @@ function OpenPlugin({ track, onOpenPlugin }: Pick<TrackPluginProps, "track" | "o
   );
 }
 
-export function PluginByName({ track, plugins, onOpenPlugin }: TrackPluginProps) {
+export function PluginByName({ track, plugins, onOpenPlugin, onRestartPlugin }: TrackPluginProps) {
   const name = pluginAndSound(track, plugins);
   const spoken = pluginAndSoundSpoken(track, plugins);
-  if (pluginIsMissing(track, plugins)) {
+  const state = pluginStateOf(track, plugins);
+  if (state !== "running") {
+    const shown = SHOWN[state];
     return (
-      <MissingPlugin track={track} label={`${track.name}: plugin ${spoken} missing`} shownInFull={name} className="track-plugin-missing track-plugin-name is-missing">
-        <PluginAndSoundText track={track} plugins={plugins} /> (missing)
-      </MissingPlugin>
+      <NotRunningPlugin
+        track={track}
+        shown={shown}
+        label={`${track.name}: plugin ${spoken} ${shown.spoken}`}
+        shownInFull={name}
+        className="track-plugin-missing track-plugin-name is-missing"
+        onRestartPlugin={onRestartPlugin}
+      >
+        <PluginAndSoundText track={track} plugins={plugins} /> ({shown.byName})
+      </NotRunningPlugin>
     );
   }
   return (

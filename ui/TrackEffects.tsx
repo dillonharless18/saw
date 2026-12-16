@@ -102,7 +102,7 @@ export const switchTitle = (name: string, effect: PlacedEffect) =>
     : `${effect.label} is off: ${name} is heard without it, and as late as with it. Click to switch it on.`;
 
 export const missingTitle = (name: string, effect: PlacedEffect) =>
-  `${effect.label} is not installed or could not load, so ${name} plays without it. Its settings are kept and come back once it loads.`;
+  `${effect.label} is not installed, could not load or took too long to start, so ${name} plays without it. Its settings are kept and come back once it starts.`;
 
 export const openTitle = (effect: PlacedEffect) => `Open ${effect.label} in its own window. What you set there is saved with the project.`;
 

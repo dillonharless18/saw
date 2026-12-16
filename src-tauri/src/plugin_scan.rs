@@ -125,6 +125,8 @@ pub struct PluginsView {
     found: Vec<FoundView>,
     effects: Vec<EffectView>,
     missing: Vec<u32>,
+    slow_to_start: Vec<u32>,
+    starting: Vec<u32>,
     missing_effects: Vec<MissingEffectView>,
     missing_master_effects: Vec<usize>,
 }
@@ -139,17 +141,25 @@ pub struct MissingEffectView {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NotRunning {
     pub missing: Vec<TrackId>,
+    pub slow_to_start: Vec<TrackId>,
+    pub starting: Vec<TrackId>,
     pub missing_effects: Vec<(StripKey, usize)>,
+}
+
+fn numbered(tracks: &[TrackId]) -> Vec<u32> {
+    tracks.iter().map(|track| track.0).collect()
 }
 
 impl PluginsView {
     pub fn of(scan: &PluginScan, not_running: &NotRunning) -> PluginsView {
-        let NotRunning { missing, missing_effects } = not_running;
+        let NotRunning { missing, slow_to_start, starting, missing_effects } = not_running;
         PluginsView {
             scanning: scan.is_scanning(),
             found: scan.of_kind(PluginKind::Instrument).map(FoundView::from).collect(),
             effects: scan.of_kind(PluginKind::Effect).map(EffectView::from).collect(),
-            missing: missing.iter().map(|track| track.0).collect(),
+            missing: numbered(missing),
+            slow_to_start: numbered(slow_to_start),
+            starting: numbered(starting),
             missing_effects: missing_effects.iter().filter_map(|(strip, effect)| Some(MissingEffectView { track: strip.track()?.0, effect: *effect })).collect(),
             missing_master_effects: missing_effects.iter().filter(|(strip, _)| *strip == StripKey::Master).map(|(_, effect)| *effect).collect(),
         }
@@ -189,15 +199,17 @@ mod tests {
     }
 
     #[test]
-    fn the_page_is_told_whether_a_scan_runs_what_it_found_each_effects_kind_and_which_tracks_and_master_miss_their_plugin_or_an_effect() {
+    fn the_page_is_told_whether_a_scan_runs_what_it_found_each_effects_kind_which_tracks_start_their_plugin_or_took_too_long_and_which_tracks_and_master_miss_their_plugin_or_an_effect() {
         let scan = PluginScan { scanning: true, found: vec![lowpass(), dls()] };
         assert_eq!(
-            page_json(PluginsView::of(&scan, &NotRunning { missing: vec![TrackId(3)], missing_effects: vec![(StripKey::Track(TrackId(2)), 1), (StripKey::Master, 0)] })),
+            page_json(PluginsView::of(&scan, &NotRunning { missing: vec![TrackId(3), TrackId(5)], slow_to_start: vec![TrackId(5)], starting: vec![TrackId(4)], missing_effects: vec![(StripKey::Track(TrackId(2)), 1), (StripKey::Master, 0)] })),
             serde_json::json!({
                 "scanning": true,
                 "found": [{ "id": "au:aumu:dls :appl", "name": "DLSMusicDevice", "maker": "Apple" }],
                 "effects": [{ "id": "au:aufx:lpas:appl", "name": "AULowpass", "maker": "Apple", "kind": "EQ" }],
-                "missing": [3],
+                "missing": [3, 5],
+                "slowToStart": [5],
+                "starting": [4],
                 "missingEffects": [{ "track": 2, "effect": 1 }],
                 "missingMasterEffects": [0],
             })

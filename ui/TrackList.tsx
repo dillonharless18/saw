@@ -51,6 +51,7 @@ export interface TrackListProps {
   onMove(trackId: number, place: number): Promise<unknown>;
   onSound(track: TrackView, choice: SoundChoice): void;
   onOpenPlugin(trackId: number): void;
+  onRestartPlugin(trackId: number): void;
   onOpenSound(trackId: number): void;
   effectActions: EffectActions;
   onDelete(trackId: number): void;
@@ -134,6 +135,7 @@ interface TrackBlockProps {
   onRename: TrackListProps["onRename"];
   onSound: TrackListProps["onSound"];
   onOpenPlugin: TrackListProps["onOpenPlugin"];
+  onRestartPlugin: TrackListProps["onRestartPlugin"];
   onOpenSound: TrackListProps["onOpenSound"];
   effectActions: EffectActions;
 }
@@ -214,18 +216,18 @@ function TrackNameLine({ isProposed, onGrab, onTrackSetting, ...naming }: TrackN
 
 type TrackSoundLinesProps = Pick<
   TrackBlockProps,
-  "track" | "sounds" | "plugins" | "soundMenus" | "onSound" | "onOpenPlugin" | "onOpenSound" | "effectActions"
+  "track" | "sounds" | "plugins" | "soundMenus" | "onSound" | "onOpenPlugin" | "onRestartPlugin" | "onOpenSound" | "effectActions"
 >;
 
-function TrackSoundLines({ track, sounds, plugins, soundMenus, onSound, onOpenPlugin, onOpenSound, effectActions }: TrackSoundLinesProps) {
+function TrackSoundLines({ track, sounds, plugins, soundMenus, onSound, onOpenPlugin, onRestartPlugin, onOpenSound, effectActions }: TrackSoundLinesProps) {
   return (
     <>
       <div className="track-menus">
-        <TrackSound track={track} sounds={sounds} plugins={plugins} soundMenus={soundMenus} onSound={onSound} onOpenPlugin={onOpenPlugin} onOpenSound={onOpenSound} />
+        <TrackSound track={track} sounds={sounds} plugins={plugins} soundMenus={soundMenus} onSound={onSound} onOpenPlugin={onOpenPlugin} onRestartPlugin={onRestartPlugin} onOpenSound={onOpenSound} />
         {showsChange(soundLineOf(track, soundMenus)) && <ChangeSound track={track} sounds={sounds} plugins={plugins} onSound={onSound} />}
         <EffectsMenu name={track.name} plugins={plugins} onEffect={(choice) => effectActions.onEffect(track, choice)} />
       </div>
-      {soundMenus && <TrackPlugin track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} />}
+      {soundMenus && <TrackPlugin track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} onRestartPlugin={onRestartPlugin} />}
       {soundMenus && editsSoundSettings(track) && <EditSound track={track} sounds={sounds} onOpenSound={onOpenSound} />}
       <EffectsList chain={trackChainOf(track, plugins)} actions={chainActionsOf(track, effectActions)} />
     </>
@@ -245,16 +247,16 @@ function ProposedMark({ track }: Pick<TrackBlockProps, "track">) {
   );
 }
 
-type TrackSoundProps = Pick<TrackBlockProps, "track" | "sounds" | "plugins" | "soundMenus" | "onSound" | "onOpenPlugin" | "onOpenSound">;
+type TrackSoundProps = Pick<TrackBlockProps, "track" | "sounds" | "plugins" | "soundMenus" | "onSound" | "onOpenPlugin" | "onRestartPlugin" | "onOpenSound">;
 
-function TrackSound({ track, sounds, plugins, soundMenus, onSound, onOpenPlugin, onOpenSound }: TrackSoundProps) {
+function TrackSound({ track, sounds, plugins, soundMenus, onSound, onOpenPlugin, onRestartPlugin, onOpenSound }: TrackSoundProps) {
   switch (soundLineOf(track, soundMenus)) {
     case "audio":
       return <AudioKind track={track} />;
     case "menu":
       return <SoundPicker track={track} sounds={sounds} plugins={plugins} onSound={onSound} />;
     case "pluginName":
-      return <PluginByName track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} />;
+      return <PluginByName track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} onRestartPlugin={onRestartPlugin} />;
     case "soundName":
       return <SoundByName track={track} sounds={sounds} onOpenSound={onOpenSound} />;
   }
@@ -373,7 +375,7 @@ function BehindSwitches({ track, overruled, onTrackSetting }: BehindSwitchesProp
 interface TrackRowProps
   extends Pick<
       TrackListProps,
-      "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onOpenPlugin" | "onOpenSound" | "effectActions" | "onTrackSetting" | "sliders" | "soundMenus" | "trackHeads"
+      "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onOpenPlugin" | "onRestartPlugin" | "onOpenSound" | "effectActions" | "onTrackSetting" | "sliders" | "soundMenus" | "trackHeads"
     >,
     Pick<TrackBlockProps, "track" | "isShown" | "isProposed" | "isRenaming" | "onStep" | "onGrab" | "onStartRename" | "onRenamed"> {
   heard: LevelView | undefined;
@@ -517,6 +519,7 @@ export function TrackList({
   onMove,
   onSound,
   onOpenPlugin,
+  onRestartPlugin,
   onOpenSound,
   effectActions,
   onDelete,
@@ -573,6 +576,7 @@ export function TrackList({
             onColour={onColour}
             onSound={onSound}
             onOpenPlugin={onOpenPlugin}
+            onRestartPlugin={onRestartPlugin}
             onOpenSound={onOpenSound}
             effectActions={effectActions}
             onDelete={onDelete}

@@ -7,6 +7,14 @@ const DID_NOT_START_IN_TIME: &str =
     "its plugin did not start in time, so the track is silent; a window of the plugin's own, such as an update prompt, may be waiting for the user's answer";
 const MISSING: &str = "its plugin is missing or could not start, so the track is silent";
 const STARTING: &str = "its plugin is still starting, so the track is silent until it has";
+const STOPPED: &str = "its plugin stopped, so the track is silent";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StripRunning {
+    Running,
+    Starting,
+    Down,
+}
 
 struct Said {
     strip: StripKey,
@@ -20,6 +28,8 @@ pub struct PluginsNotRunning {
     pub slow_to_start: Vec<TrackId>,
     pub starting: Vec<TrackId>,
     pub missing_effects: Vec<(StripKey, usize)>,
+    pub stopped: Vec<TrackId>,
+    pub stopped_effects: Vec<(StripKey, usize)>,
 }
 
 impl PluginsNotRunning {
@@ -28,13 +38,13 @@ impl PluginsNotRunning {
         if lines.is_empty() { String::new() } else { format!("{CONTEXT_HEADING}{lines}") }
     }
 
-    pub fn restarted_in_words(&self, project: &Project, strip: StripKey) -> String {
+    pub fn restarted_in_words(&self, project: &Project, strip: StripKey, still_down: bool) -> String {
         let called = strip_called(project, strip).unwrap_or_default();
         let still: Vec<String> = self.said_of_every_strip(project).filter(|said| said.strip == strip).map(|said| said.words).collect();
-        if still.is_empty() {
-            format!("Restarted the plugins on {called}: they are running now.")
-        } else {
-            format!("Restarted the plugins on {called}, but not all of them are running: {}.", still.join("; and "))
+        match (still_down, still.is_empty()) {
+            (false, _) => format!("Restarted the plugins on {called}: they are running now."),
+            (true, true) => format!("Restarted the plugins on {called}, but not all of them are running: one stopped again. Tell the user rather than restarting it again."),
+            (true, false) => format!("Restarted the plugins on {called}, but not all of them are running: {}.", still.join("; and ")),
         }
     }
 
@@ -42,8 +52,13 @@ impl PluginsNotRunning {
         let instruments = project.tracks().iter().filter_map(|track| {
             Some(Said { strip: StripKey::Track(track.id), called: quoted_name(&track.name), words: self.instrument_said(track.id)?.to_string() })
         });
-        let effects = self.missing_effects.iter().filter_map(|&(strip, place)| Some(Said { strip, called: strip_called(project, strip)?, words: effect_said(strip, place) }));
-        instruments.chain(effects)
+        let effect = move |&(strip, place): &(StripKey, usize), stopped: bool| {
+            let words = if stopped { stopped_effect_said(strip, place) } else { missing_effect_said(strip, place) };
+            Some(Said { strip, called: strip_called(project, strip)?, words })
+        };
+        let missing = self.missing_effects.iter().filter_map(move |at| effect(at, false));
+        let stopped = self.stopped_effects.iter().filter_map(move |at| effect(at, true));
+        instruments.chain(missing).chain(stopped)
     }
 
     fn instrument_said(&self, track: TrackId) -> Option<&'static str> {
@@ -53,13 +68,24 @@ impl PluginsNotRunning {
             Some(MISSING)
         } else if self.starting.contains(&track) {
             Some(STARTING)
+        } else if self.stopped.contains(&track) {
+            Some(STOPPED)
         } else {
             None
         }
     }
 }
 
-fn effect_said(strip: StripKey, place: usize) -> String {
+fn stopped_effect_said(strip: StripKey, place: usize) -> String {
+    let heard = match strip {
+        StripKey::Track(_) => "the track is silent",
+        StripKey::Bus(_) => "the bus is silent",
+        StripKey::Master => "nothing is heard",
+    };
+    format!("its effect {} stopped, so {heard}", place + 1)
+}
+
+fn missing_effect_said(strip: StripKey, place: usize) -> String {
     let heard = match strip {
         StripKey::Track(_) => "the track plays",
         StripKey::Bus(_) => "the bus plays",
@@ -82,20 +108,21 @@ fn strip_asked(project: &Project, name: &str) -> Result<StripKey, String> {
     if name.is_empty() {
         return Ok(StripKey::Master);
     }
-    let track = project.tracks().iter().find(|track| track.name == name).map(|track| StripKey::Track(track.id));
-    let bus = || project.buses().iter().find(|bus| bus.name == name).map(|bus| StripKey::Bus(bus.id));
-    track.or_else(bus).ok_or_else(|| no_such_strip(project, name))
+    match (project.track_called(name), project.bus_called(name)) {
+        (Ok(track), _) => Ok(StripKey::Track(track.id)),
+        (Err(_), Some(bus)) => Ok(StripKey::Bus(bus.id)),
+        (Err(tracks), None) => Err(no_such_strip(project, name, &tracks)),
+    }
 }
 
-fn no_such_strip(project: &Project, name: &str) -> String {
-    let tracks: Vec<String> = project.tracks().iter().map(|track| track.name.clone()).collect();
+fn no_such_strip(project: &Project, name: &str, tracks: &[String]) -> String {
     let buses: Vec<String> = project.buses().iter().map(|bus| bus.name.clone()).collect();
     let buses = if buses.is_empty() { String::new() } else { format!("; the buses are: {}", quoted(&buses)) };
-    format!("There is no track or bus named {}. The tracks are: {}{buses}.", quoted_name(name), quoted(&tracks))
+    format!("There is no track or bus named {}. The tracks are: {}{buses}.", quoted_name(name), quoted(tracks))
 }
 
 fn has_plugins(project: &Project, strip: StripKey) -> bool {
-    let instrument = strip.track().and_then(|track| project.tracks().iter().find(|there| there.id == track)).is_some_and(|track| track.instrument.is_some());
+    let instrument = strip.track().and_then(|track| project.track_with(track)).is_some_and(|track| track.instrument.is_some());
     instrument || project.strip(strip).is_some_and(|on| !on.effects.is_empty())
 }
 
@@ -106,14 +133,15 @@ fn nothing_to_restart(called: &str, strip: StripKey) -> String {
     }
 }
 
-pub fn plugins_to_restart(project: &Project, name: &str, is_down: impl FnOnce(StripKey) -> bool) -> Result<StripKey, String> {
+pub fn plugins_to_restart(project: &Project, name: &str, running: impl FnOnce(StripKey) -> StripRunning) -> Result<StripKey, String> {
     let strip = strip_asked(project, name)?;
     let called = strip_called(project, strip).unwrap_or_default();
     if !has_plugins(project, strip) {
         return Err(nothing_to_restart(&called, strip));
     }
-    if !is_down(strip) {
-        return Err(format!("The plugins on {called} are all running, so nothing was restarted."));
+    match running(strip) {
+        StripRunning::Down => Ok(strip),
+        StripRunning::Running => Err(format!("The plugins on {called} are all running, so nothing was restarted.")),
+        StripRunning::Starting => Err(format!("The plugins on {called} are still starting, so nothing was restarted: wait for them.")),
     }
-    Ok(strip)
 }

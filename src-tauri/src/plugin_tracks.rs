@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use saw_core::{PluginsNotRunning, Project, StripKey, TrackId, plugins_to_restart};
+use saw_core::{PluginsNotRunning, Project, StripKey, StripRunning, TrackId, plugins_to_restart};
 use saw_plugin_host::{Deadline, Found, Pressed};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -88,8 +88,15 @@ fn found_now(state: &AppState) -> Result<Vec<Found>, String> {
 }
 
 fn not_running_now(state: &AppState) -> Result<PluginsNotRunning, String> {
-    let plugins = lock(&state.plugins, "plugins")?;
-    Ok(PluginsNotRunning { missing: plugins.missing(), slow_to_start: plugins.slow_to_start(), starting: plugins.starting(), missing_effects: plugins.missing_effects() })
+    let mut plugins = lock(&state.plugins, "plugins")?;
+    Ok(PluginsNotRunning {
+        missing: plugins.missing(),
+        slow_to_start: plugins.slow_to_start(),
+        starting: plugins.starting(),
+        missing_effects: plugins.missing_effects(),
+        stopped: plugins.stopped(),
+        stopped_effects: plugins.stopped_effects(),
+    })
 }
 
 fn not_running_followed(state: &AppState) -> Result<PluginsNotRunning, String> {
@@ -300,15 +307,17 @@ pub(crate) fn restart_plugin_named(state: tauri::State<'_, AppState>, track: Str
     restarted_named(&state, &track)
 }
 
-fn restarted_named(state: &AppState, name: &str) -> Result<String, String> {
+fn restarted_named(state: &AppState, track: &str) -> Result<String, String> {
     let strip = {
         let session = session_taken_now(&state.session)?;
         let mut plugins = lock(&state.plugins, "plugins")?;
-        plugins_to_restart(session.project(), name, |strip| plugins.is_down(session.project(), strip))?
+        plugins_to_restart(session.project(), track, |strip| plugins.running_on(session.project(), strip))?
     };
     restarted(state, strip)?;
     let not_running = not_running_followed(state)?;
-    Ok(not_running.restarted_in_words(session_taken_now(&state.session)?.project(), strip))
+    let session = session_taken_now(&state.session)?;
+    let still_down = lock(&state.plugins, "plugins")?.running_on(session.project(), strip) != StripRunning::Running;
+    Ok(not_running.restarted_in_words(session.project(), strip, still_down))
 }
 
 #[cfg(test)]
@@ -658,5 +667,89 @@ mod tests {
         );
 
         the_track_is_missing_once_given_up_on(&state, track);
+    }
+
+    #[test]
+    fn claude_is_refused_a_restart_while_the_plugin_still_starts_as_the_page_shows_no_restart_then() {
+        let (project, track) = a_project_playing_the_plugin();
+        let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
+        let stand_in = a_helper_that_never_loads("claude-restart-while-starting");
+        hanging(&stand_in);
+        helpers_starting(&state, &stand_in);
+
+        while_the_plugin_starts(
+            &state,
+            &stand_in,
+            |state| restarted(state, StripKey::Track(track)),
+            |state| {
+                assert_eq!(
+                    restarted_named(state, "Piano"),
+                    Err("The plugins on \"Piano\" are still starting, so nothing was restarted: wait for them.".to_string())
+                );
+            },
+        );
+    }
+
+    struct StopsWhenTold {
+        folder: PathBuf,
+        stops: PathBuf,
+    }
+
+    impl Drop for StopsWhenTold {
+        fn drop(&mut self) {
+            let _a_folder_already_gone_needs_no_removing = std::fs::remove_dir_all(&self.folder);
+        }
+    }
+
+    fn a_helper_that_stops_when_told(test: &str) -> StopsWhenTold {
+        let folder = std::env::temp_dir().join(format!("saw-stops-when-told-{}-{test}", std::process::id()));
+        let _a_folder_left_by_an_earlier_run = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).expect("the scratch folder is made");
+        let stops = folder.join("stops");
+        let program = folder.join("stand-in-helper");
+        let refused = saw_plugin_host::reply_line(&saw_plugin_host::Reply::Refused { reason: "the stand-in answers only load and report".to_string() });
+        let script = format!(
+            "#!/bin/sh\n( while [ ! -e '{stops}' ]; do [ -d '{folder}' ] || exit 0; sleep 0.05; done; rm -f '{stops}'; kill $$ ) &\necho ready\nwhile read request rest; do\n  case \"$request\" in\n    load) echo '{}' ;;\n    report) echo '{}' ;;\n    *) echo '{refused}' ;;\n  esac\ndone\n",
+            saw_plugin_host::reply_line(&saw_plugin_host::Reply::Loaded),
+            saw_plugin_host::reply_line(&saw_plugin_host::Reply::Report { latency_frames: 0, tail_frames: 0 }),
+            stops = stops.display(),
+            folder = folder.display(),
+        );
+        std::fs::write(&program, script).expect("the stand-in is written");
+        std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).expect("the stand-in can run");
+        StopsWhenTold { folder, stops }
+    }
+
+    fn stopped_within(state: &AppState, track: TrackId, within: Duration) -> bool {
+        let by = std::time::Instant::now() + within;
+        while not_running_now(state).expect("the locks").stopped != vec![track] {
+            if std::time::Instant::now() >= by {
+                return false;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        true
+    }
+
+    #[test]
+    fn claude_is_refused_a_restart_of_a_running_plugin_and_restarts_one_that_stopped_and_is_told_it_runs() {
+        let (project, track) = a_project_playing_the_plugin();
+        let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
+        let stand_in = a_helper_that_stops_when_told("claude-restarts-stopped");
+        let starts_within = crate::plugin_helpers::StartsWithin { a_plugin: A_PLUGIN_STARTS_WITHIN, all_at_once: A_PLUGIN_STARTS_WITHIN };
+        *state.plugins.lock().unwrap() = PluginHelpers::new(HelperStart { program: stand_in.folder.join("stand-in-helper"), sample_rate: RATE, deadline: Deadline::SharedInEachCallback, starts_within });
+        restarted(&state, StripKey::Track(track)).expect("the plugin starts");
+        assert_eq!(not_running_now(&state).expect("the locks"), PluginsNotRunning::default(), "the stand-in runs");
+
+        assert_eq!(restarted_named(&state, "Piano"), Err("The plugins on \"Piano\" are all running, so nothing was restarted.".to_string()));
+
+        std::fs::write(&stand_in.stops, "").expect("the stand-in is told to stop");
+        assert!(stopped_within(&state, track, ASKED_TO_LOAD_WITHIN), "the stand-in stopped");
+        not_running_followed(&state).expect("the locks");
+        let context = session_taken_now(&state.session).expect("the lock").chat_context(&[], None);
+        assert!(context.contains("\"Piano\": its plugin stopped, so the track is silent\n"), "{context}");
+
+        assert_eq!(restarted_named(&state, "Piano"), Ok("Restarted the plugins on \"Piano\": they are running now.".to_string()));
+        assert!(!session_taken_now(&state.session).expect("the lock").chat_context(&[], None).contains("Plugins not running"));
     }
 }

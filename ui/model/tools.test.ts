@@ -48,7 +48,7 @@ describe("the restart_plugin tool", () => {
   it("restarts the plugins of the track named, or of the master with no name, and gives the core's words", async () => {
     const bridge = createFakeBridge();
     const told = await restartPluginTool(bridge).run({ track: " Vocal Guide " });
-    expect(bridge.restartPluginNamedCalls).toEqual(["Vocal Guide"]);
+    expect(bridge.restartPluginNamedCalls).toEqual([" Vocal Guide "]);
     expect(told).toBe(bridge.restartPluginTold);
     await restartPluginTool(bridge).run({ track: "" });
     expect(bridge.restartPluginNamedCalls[1]).toBe("");

@@ -304,6 +304,14 @@ impl EffectHelpers {
         self.chains.iter_mut().flat_map(|chain| &mut chain.effects).filter_map(KeptEffect::running)
     }
 
+    pub fn stopped(&mut self) -> Vec<(StripKey, usize)> {
+        let stopped = |chain: &mut KeptChain| {
+            let strip = chain.strip;
+            chain.effects.iter_mut().enumerate().filter_map(|(place, kept)| kept.has_stopped().then_some((strip, place))).collect::<Vec<_>>()
+        };
+        self.chains.iter_mut().flat_map(stopped).collect()
+    }
+
     pub fn missing(&self) -> Vec<(StripKey, usize)> {
         let not_started = |chain: &KeptChain| {
             let strip = chain.strip;

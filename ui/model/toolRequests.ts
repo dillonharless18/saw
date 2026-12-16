@@ -236,7 +236,7 @@ export function trackToExportAsked(input: unknown): Checked<string> {
 export function pluginsToRestartAsked(input: unknown): Checked<string> {
   const { track } = fieldsOf(input);
   return isText(track)
-    ? { request: track.trim() }
+    ? { request: track }
     : refused('INVALID_INPUT: restart_plugin needs track: a track\'s or a bus\'s name, exactly as <project_context> lists it, or "" for the master.');
 }
 

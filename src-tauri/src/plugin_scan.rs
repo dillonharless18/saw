@@ -145,7 +145,7 @@ fn numbered(tracks: &[TrackId]) -> Vec<u32> {
 
 impl PluginsView {
     pub fn of(scan: &PluginScan, not_running: &PluginsNotRunning) -> PluginsView {
-        let PluginsNotRunning { missing, slow_to_start, starting, missing_effects } = not_running;
+        let PluginsNotRunning { missing, slow_to_start, starting, missing_effects, .. } = not_running;
         PluginsView {
             scanning: scan.is_scanning(),
             found: scan.of_kind(PluginKind::Instrument).map(FoundView::from).collect(),
@@ -196,7 +196,7 @@ mod tests {
     fn the_page_is_told_whether_a_scan_runs_what_it_found_each_effects_kind_which_tracks_start_their_plugin_or_took_too_long_and_which_tracks_buses_and_master_miss_their_plugin_or_an_effect() {
         let scan = PluginScan { scanning: true, found: vec![lowpass(), dls()] };
         assert_eq!(
-            page_json(PluginsView::of(&scan, &PluginsNotRunning { missing: vec![TrackId(3), TrackId(5)], slow_to_start: vec![TrackId(5)], starting: vec![TrackId(4)], missing_effects: vec![(StripKey::Track(TrackId(2)), 1), (StripKey::Master, 0), (StripKey::Bus(saw_core::BusId(9)), 2)] })),
+            page_json(PluginsView::of(&scan, &PluginsNotRunning { missing: vec![TrackId(3), TrackId(5)], slow_to_start: vec![TrackId(5)], starting: vec![TrackId(4)], missing_effects: vec![(StripKey::Track(TrackId(2)), 1), (StripKey::Master, 0), (StripKey::Bus(saw_core::BusId(9)), 2)], ..PluginsNotRunning::default() })),
             serde_json::json!({
                 "scanning": true,
                 "found": [{ "id": "au:aumu:dls :appl", "name": "DLSMusicDevice", "maker": "Apple" }],

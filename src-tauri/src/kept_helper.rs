@@ -168,6 +168,10 @@ impl<R: Reported> KeptHelper<R> {
         matches!(self.helping, Helping::NotStarted(_))
     }
 
+    pub fn has_stopped(&mut self) -> bool {
+        self.running().is_some_and(Helper::has_stopped)
+    }
+
     pub fn took_too_long(&self) -> bool {
         matches!(self.helping, Helping::NotStarted(NotStarted::TookTooLong))
     }

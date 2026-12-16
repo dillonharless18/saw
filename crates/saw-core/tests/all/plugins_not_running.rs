@@ -1,7 +1,8 @@
-use saw_core::{Command, PluginRef, PluginsNotRunning, Project, Session, Sound, StripKey, TimeSignature, TrackId, plugins_to_restart};
+use saw_core::{Command, PluginRef, PluginsNotRunning, Project, Session, Sound, StripKey, StripRunning, TimeSignature, TrackId, plugins_to_restart};
 
-const NOTHING_DOWN: fn(StripKey) -> bool = |_| false;
-const ALL_DOWN: fn(StripKey) -> bool = |_| true;
+const NOTHING_DOWN: fn(StripKey) -> StripRunning = |_| StripRunning::Running;
+const ALL_DOWN: fn(StripKey) -> StripRunning = |_| StripRunning::Down;
+const ALL_STARTING: fn(StripKey) -> StripRunning = |_| StripRunning::Starting;
 
 struct Band {
     session: Session,
@@ -45,7 +46,7 @@ fn nothing_is_said_while_every_plugin_runs() {
 #[test]
 fn a_track_whose_plugin_is_missing_did_not_start_in_time_or_is_starting_is_said_to_be_silent_and_why() {
     let band = a_band();
-    let not_running = PluginsNotRunning { missing: vec![band.singer, band.keys], slow_to_start: vec![band.singer], starting: vec![band.bass], missing_effects: Vec::new() };
+    let not_running = PluginsNotRunning { missing: vec![band.singer, band.keys], slow_to_start: vec![band.singer], starting: vec![band.bass], ..PluginsNotRunning::default() };
     assert_eq!(
         not_running.in_words(band.session.project()),
         "Plugins not running, as the user sees on their strips, where each can be restarted:\n\
@@ -65,6 +66,24 @@ fn a_missing_effect_is_said_by_its_place_with_the_strip_playing_without_it() {
          \"Keys\": its effect 2 is missing or could not start, so the track plays without it\n\
          the bus \"Drums\": its effect 1 is missing or could not start, so the bus plays without it\n\
          Master: its effect 1 is missing or could not start, so everything plays without it\n"
+    );
+}
+
+#[test]
+fn a_plugin_or_effect_that_stopped_is_said_to_leave_its_strip_silent() {
+    let band = a_band();
+    let not_running = PluginsNotRunning {
+        stopped: vec![band.singer],
+        stopped_effects: vec![(StripKey::Track(band.keys), 0), (band.drums, 0), (StripKey::Master, 0)],
+        ..PluginsNotRunning::default()
+    };
+    assert_eq!(
+        not_running.in_words(band.session.project()),
+        "Plugins not running, as the user sees on their strips, where each can be restarted:\n\
+         \"Vocal Guide\": its plugin stopped, so the track is silent\n\
+         \"Keys\": its effect 1 stopped, so the track is silent\n\
+         the bus \"Drums\": its effect 1 stopped, so the bus is silent\n\
+         Master: its effect 1 stopped, so nothing is heard\n"
     );
 }
 
@@ -119,13 +138,26 @@ fn a_restart_of_plugins_that_all_run_is_refused_as_the_restart_button_is_not_sho
 }
 
 #[test]
+fn a_restart_of_plugins_still_starting_is_refused_as_the_page_shows_no_restart_while_they_start() {
+    let band = a_band();
+    assert_eq!(
+        plugins_to_restart(band.session.project(), "Vocal Guide", ALL_STARTING),
+        Err("The plugins on \"Vocal Guide\" are still starting, so nothing was restarted: wait for them.".to_string())
+    );
+}
+
+#[test]
 fn after_a_restart_claude_is_told_whether_the_strip_now_runs_or_what_is_still_down() {
     let band = a_band();
     let project = band.session.project();
-    assert_eq!(PluginsNotRunning::default().restarted_in_words(project, StripKey::Track(band.keys)), "Restarted the plugins on \"Keys\": they are running now.");
+    assert_eq!(PluginsNotRunning::default().restarted_in_words(project, StripKey::Track(band.keys), false), "Restarted the plugins on \"Keys\": they are running now.");
+    assert_eq!(
+        PluginsNotRunning::default().restarted_in_words(project, StripKey::Track(band.keys), true),
+        "Restarted the plugins on \"Keys\", but not all of them are running: one stopped again. Tell the user rather than restarting it again."
+    );
     let still = PluginsNotRunning { missing: vec![band.singer, band.keys], slow_to_start: vec![band.singer], missing_effects: vec![(StripKey::Master, 0)], ..PluginsNotRunning::default() };
     assert_eq!(
-        still.restarted_in_words(project, StripKey::Track(band.singer)),
+        still.restarted_in_words(project, StripKey::Track(band.singer), true),
         "Restarted the plugins on \"Vocal Guide\", but not all of them are running: its plugin did not start in time, so the track is silent; a window of the plugin's own, such as an update prompt, may be waiting for the user's answer."
     );
 }

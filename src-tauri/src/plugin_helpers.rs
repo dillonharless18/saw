@@ -2,7 +2,7 @@ use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Project, Session, StripKey, Track, TrackId};
+use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Project, Session, StripKey, StripRunning, Track, TrackId};
 use saw_engine::{BusId, Effect, Instrument, NoteEvent, PlayingThrough, Stereo};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Found, Parameter, Pressed, Reply, Request, Setting};
@@ -324,10 +324,12 @@ impl PluginHelpers {
         self.kept.iter_mut().find(|kept| kept.track == track).is_none_or(|kept| kept.helper.is_down())
     }
 
-    pub fn is_down(&mut self, project: &Project, strip: StripKey) -> bool {
-        let starting = self.pending.iter().any(|pending| pending.strip() == strip);
+    pub fn running_on(&mut self, project: &Project, strip: StripKey) -> StripRunning {
+        if self.pending.iter().any(|pending| pending.strip() == strip) {
+            return StripRunning::Starting;
+        }
         let instrument_down = strip.track().is_some_and(|track| plugin_of(project, track).is_some() && self.instrument_is_down(track));
-        starting || instrument_down || self.effects.is_down(strip)
+        if instrument_down || self.effects.is_down(strip) { StripRunning::Down } else { StripRunning::Running }
     }
 
     pub fn restart(&mut self, project: &Project, strip: StripKey, engine: &mut impl PlaysPlugins) {
@@ -439,6 +441,14 @@ impl PluginHelpers {
 
     pub fn missing(&self) -> Vec<TrackId> {
         self.not_started().map(|kept| kept.track).collect()
+    }
+
+    pub fn stopped(&mut self) -> Vec<TrackId> {
+        self.kept.iter_mut().filter_map(|kept| kept.helper.has_stopped().then_some(kept.track)).collect()
+    }
+
+    pub fn stopped_effects(&mut self) -> Vec<(StripKey, usize)> {
+        self.effects.stopped()
     }
 
     pub fn slow_to_start(&self) -> Vec<TrackId> {

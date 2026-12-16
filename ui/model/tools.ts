@@ -1628,10 +1628,10 @@ export function restartPluginTool(bridge: Pick<Bridge, "restartPluginNamed">): T
       strict: false,
       description:
         "Restart the plugins of a track, a bus or the master that are not running, as the user can with Restart on the strip or in its notice: " +
-        "an instrument plugin or an effect that is missing, did not start in time, is still starting, or stopped. " +
+        "an instrument plugin or an effect that is missing, did not start in time, or stopped. A plugin still starting is not restarted: wait for it. " +
         "<project_context> lists the plugins that are not running. SAW starts them again with their saved settings and waits for them; " +
         "the result says whether they now run or what is still not running. It changes nothing in the project. " +
-        "Use it when the user asks to try a plugin again, or asks why a track is silent and agrees to a restart.",
+        "Use it when the user asks to try a plugin again, or agrees when you offer one.",
       inputSchema: {
         type: "object",
         properties: {

@@ -204,11 +204,7 @@ pub(crate) fn open_saved_project(
     window: tauri::WebviewWindow,
     state: tauri::State<'_, AppState>,
 ) -> Result<Option<OpenedProject>, String> {
-    let mut panel = app.dialog().file().set_parent(&window).set_title("Open project");
-    if let Some(folder) = projects_folder(&app).filter(|folder| folder.is_dir()) {
-        panel = panel.set_directory(folder);
-    }
-    let Some(folder) = panel.blocking_pick_folder().and_then(|chosen| chosen.into_path().ok()) else {
+    let Some(folder) = folder_chosen_to_open(&app, &window) else {
         return Ok(None);
     };
     let name = storage::project_name(&folder);
@@ -217,6 +213,14 @@ pub(crate) fn open_saved_project(
     remember_as_last(&app, &folder);
     layouts::keep_the_window_layout(&app, &state);
     Ok(Some(OpenedProject { project: opened.view, name, notice: opened.notice }))
+}
+
+fn folder_chosen_to_open(app: &AppHandle, window: &tauri::WebviewWindow) -> Option<PathBuf> {
+    let mut panel = app.dialog().file().set_parent(window).set_title("Open project");
+    if let Some(folder) = projects_folder(app).filter(|folder| folder.is_dir()) {
+        panel = panel.set_directory(folder);
+    }
+    panel.blocking_pick_folder().and_then(|chosen| chosen.into_path().ok())
 }
 
 fn could_not_open_words(name: &str, error: &StorageError) -> String {

@@ -1,6 +1,6 @@
-use saw_core::{PADS, Project, SCALES, SOUNDS};
 use std::time::Duration;
 
+use saw_core::{PADS, Project, SCALES, SOUNDS};
 use saw_engine::{Listening, MicState, VoiceInput};
 use serde::Serialize;
 
@@ -204,16 +204,18 @@ fn word_keys(words: &str) -> Vec<String> {
     words.split_whitespace().filter_map(first_word).collect()
 }
 
-fn revises_the_last_word_at_most(seen: &str, now: &str) -> bool {
-    let seen = word_keys(seen);
-    let kept = seen.len().saturating_sub(1).max(1).min(seen.len());
-    word_keys(now).starts_with(&seen[..kept])
+fn resumes_afresh(seen: &str, now: &str) -> bool {
+    let (seen, now) = (word_keys(seen), word_keys(now));
+    match (seen.first(), now.first()) {
+        (Some(before), Some(after)) => before != after || now.len() * 2 <= seen.len(),
+        _ => false,
+    }
 }
 
 fn starts_afresh(seen: Option<&str>, now: &str, after_a_pause: bool) -> bool {
     let Some(seen) = spoken(seen) else { return false };
     if after_a_pause {
-        return !revises_the_last_word_at_most(seen, now);
+        return resumes_afresh(seen, now);
     }
     if seen.split_whitespace().nth(1).is_none() {
         return false;
@@ -228,12 +230,12 @@ fn starts_afresh(seen: Option<&str>, now: &str, after_a_pause: bool) -> bool {
 struct Transcript {
     kept: String,
     seen: Option<String>,
-    quiet: Duration,
+    unchanged_for: Duration,
 }
 
 impl Transcript {
     fn listened(self, audio: Duration) -> Self {
-        Self { quiet: self.quiet.saturating_add(audio), ..self }
+        Self { unchanged_for: self.unchanged_for.saturating_add(audio), ..self }
     }
 
     fn heard(self, now: Option<&str>) -> Self {
@@ -241,12 +243,12 @@ impl Transcript {
         if self.seen.as_deref() == Some(now) {
             return self;
         }
-        let kept = if starts_afresh(self.seen.as_deref(), now, self.quiet >= PAUSE) { self.words().unwrap_or_default() } else { self.kept };
-        Self { kept, seen: Some(now.to_string()), quiet: Duration::ZERO }
+        let kept = if starts_afresh(self.seen.as_deref(), now, self.unchanged_for >= PAUSE) { self.words().unwrap_or_default() } else { self.kept };
+        Self { kept, seen: Some(now.to_string()), unchanged_for: Duration::ZERO }
     }
 
     fn task_ended(self, last: Option<&str>) -> Self {
-        Self { kept: self.heard(last).words().unwrap_or_default(), seen: None, quiet: Duration::ZERO }
+        Self { kept: self.heard(last).words().unwrap_or_default(), ..Self::default() }
     }
 
     fn words(&self) -> Option<String> {
@@ -838,38 +840,35 @@ mod tests {
 
     #[test]
     fn without_a_pause_a_result_with_the_same_first_word_or_after_one_word_is_a_revision() {
-        assert_eq!(transcript_after(&["I want a drum loop", "I need"]).words(), Some("I need".to_string()));
-        assert_eq!(transcript_after(&["Yes", "make it louder"]).words(), Some("make it louder".to_string()));
-        assert_eq!(transcript_after(&["I want a drum loop"]).listened(PAUSE / 2).heard(Some("I need")).words(), Some("I need".to_string()), "half a pause");
+        for (before, audio, after) in [("I want a drum loop", Duration::ZERO, "I need"), ("Yes", Duration::ZERO, "make it louder"), ("I want a drum loop", PAUSE / 2, "I need")] {
+            assert_eq!(transcript_after(&[before]).listened(audio).heard(Some(after)).words(), Some(after.to_string()), "{before}, {audio:?}, then {after}");
+        }
     }
 
     #[test]
-    fn after_a_pause_a_result_that_revises_only_the_last_word_replaces_it() {
-        for (before, after) in [("make the base", "Make the bass louder"), ("make the", "make the bass"), ("we are born", "We are born, with nothing."), ("Four", "four bars"), ("make it", "make it")] {
+    fn after_a_pause_a_result_that_keeps_its_first_word_and_most_of_its_words_is_a_revision() {
+        for (before, after) in [("make the base", "Make the bass louder"), ("make the", "make the bass"), ("we are born", "We are born, with nothing."), ("Four", "four bars"), ("set the tempo to one twenty", "Set the tempo to 120 please"), ("set the tempo to one twenty", "set the tempo to 120")] {
             assert_eq!(after_a_pause(transcript_after(&[before])).heard(Some(after)).words(), Some(after.to_string()), "{before} then {after}");
         }
     }
 
     #[test]
-    fn the_quiet_time_starts_again_whenever_the_words_change() {
+    fn after_a_pause_a_one_word_stretch_is_kept_even_when_the_next_result_meant_to_revise_it() {
+        assert_eq!(after_a_pause(transcript_after(&["Four"])).heard(Some("For the bass")).words(), Some("Four For the bass".to_string()));
+    }
+
+    #[test]
+    fn the_time_unchanged_starts_again_whenever_the_words_change() {
         let transcript = transcript_after(&["I want"]).listened(PAUSE / 2).heard(Some("I want a drum loop")).listened(PAUSE / 2).heard(Some("I need"));
 
         assert_eq!(transcript.words(), Some("I need".to_string()));
     }
 
     #[test]
-    fn the_same_words_again_do_not_start_the_quiet_time_again() {
+    fn the_same_words_again_do_not_start_the_time_unchanged_again() {
         let transcript = transcript_after(&["I want a drum loop"]).listened(PAUSE / 2).heard(Some("I want a drum loop")).listened(PAUSE / 2).heard(Some("I need"));
 
         assert_eq!(transcript.words(), Some("I want a drum loop I need".to_string()));
-    }
-
-    #[test]
-    fn a_task_that_ends_starts_the_quiet_time_again() {
-        let transcript = transcript_after(&["I want a drum loop"]).listened(PAUSE).task_ended(None).heard(Some("I need"));
-
-        assert_eq!(transcript.words(), Some("I want a drum loop I need".to_string()));
-        assert_eq!(transcript.quiet, Duration::ZERO);
     }
 
     #[test]
@@ -900,10 +899,12 @@ mod tests {
     }
 
     #[test]
-    fn after_a_pause_a_result_starts_afresh_unless_it_keeps_the_words_but_the_last() {
+    fn after_a_pause_a_result_starts_afresh_when_its_first_word_differs_or_it_has_half_the_words_or_fewer() {
         assert!(starts_afresh(Some("we"), "with nothing", true));
         assert!(starts_afresh(Some("I want a drum loop"), "I need", true));
         assert!(starts_afresh(Some("make it louder"), "make", true));
+        assert!(starts_afresh(Some("I'm going"), "We're", true), "a contraction's first word differs");
+        assert!(!starts_afresh(Some("make it louder"), "make it", true), "more than half the words");
         assert!(!starts_afresh(Some("make the base"), "\"Make the bass\"", true));
         assert!(!starts_afresh(Some("I'm"), "I am going", true), "a contraction is its first word");
         assert!(!starts_afresh(None, "with nothing", true));

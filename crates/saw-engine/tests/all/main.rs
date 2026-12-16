@@ -23,6 +23,7 @@ mod plugins_told_the_transport;
 mod recorded_takes;
 mod render;
 mod sample_buffers;
+mod sends;
 mod samples;
 mod sound_settings;
 mod stereo;

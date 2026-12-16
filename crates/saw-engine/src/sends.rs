@@ -1,0 +1,269 @@
+use crate::buses::BUS_SLOTS;
+use crate::effect_chain::MOST_FRAMES_A_RUN;
+use crate::gains::{arrived, level_glide};
+use crate::stereo::Stereo;
+
+pub(crate) const MOST_SENDS: usize = 256;
+const NOTHING: f32 = 0.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Sender {
+    Track(u32),
+    Bus(u32),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct SendMix {
+    pub from: Sender,
+    pub to: u32,
+    pub amount: f32,
+}
+
+pub(crate) fn sends_of(project: &saw_core::Project) -> Vec<SendMix> {
+    let of = |from: Sender, strip: &saw_core::Strip| -> Vec<SendMix> {
+        strip.sends.iter().map(|send| SendMix { from, to: send.bus.0, amount: amount_of(send.amount) }).collect()
+    };
+    let from_tracks = project.tracks().iter().flat_map(|track| of(Sender::Track(track.id.0), &track.strip));
+    let from_buses = project.buses().iter().flat_map(|bus| of(Sender::Bus(bus.id.0), &bus.strip));
+    from_tracks.chain(from_buses).collect()
+}
+
+fn amount_of(amount: saw_core::SendAmount) -> f32 {
+    f32::from(amount.percent()) / f32::from(saw_core::LOUDEST_SEND)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SlotFrom {
+    Track(usize),
+    Bus(usize),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct HeldSend {
+    from: Sender,
+    to: u32,
+    start: f32,
+    target: f32,
+    placed: Option<(SlotFrom, usize)>,
+}
+
+impl HeldSend {
+    const NONE: HeldSend = HeldSend { from: Sender::Track(0), to: 0, start: NOTHING, target: NOTHING, placed: None };
+
+    fn is(&self, send: &SendMix) -> bool {
+        self.from == send.from && self.to == send.to
+    }
+
+    fn amount_at(&self, kept: f32) -> f32 {
+        self.target + (self.start - self.target) * kept
+    }
+
+    fn is_done(&self) -> bool {
+        self.start == NOTHING && self.target == NOTHING
+    }
+}
+
+pub(crate) struct HeldSends {
+    held: [HeldSend; MOST_SENDS],
+    len: usize,
+    kept: [f32; MOST_FRAMES_A_RUN],
+}
+
+impl HeldSends {
+    pub fn new(sample_rate: u32) -> HeldSends {
+        let kept_each_frame = 1.0 - level_glide(sample_rate);
+        let mut kept = [NOTHING; MOST_FRAMES_A_RUN];
+        let mut so_far = 1.0;
+        for at in kept.iter_mut() {
+            so_far *= kept_each_frame;
+            *at = so_far;
+        }
+        HeldSends { held: [HeldSend::NONE; MOST_SENDS], len: 0, kept }
+    }
+
+    fn each(&self) -> &[HeldSend] {
+        &self.held[..self.len]
+    }
+
+    pub fn aimed_at(&mut self, sends: impl Iterator<Item = SendMix> + Clone) {
+        for held in self.held[..self.len].iter_mut() {
+            held.target = sends.clone().find(|send| held.is(send)).map_or(NOTHING, |send| send.amount);
+        }
+        for send in sends {
+            if self.len < MOST_SENDS && !self.each().iter().any(|held| held.is(&send)) {
+                self.held[self.len] = HeldSend { from: send.from, to: send.to, start: NOTHING, target: send.amount, placed: None };
+                self.len += 1;
+            }
+        }
+    }
+
+    pub fn placed_by(&mut self, track_slot: impl Fn(u32) -> Option<usize>, bus_slot: impl Fn(u32) -> Option<usize>) {
+        for held in self.held[..self.len].iter_mut() {
+            let from = match held.from {
+                Sender::Track(track) => track_slot(track).map(SlotFrom::Track),
+                Sender::Bus(bus) => bus_slot(bus).map(SlotFrom::Bus),
+            };
+            held.placed = from.zip(bus_slot(held.to));
+        }
+    }
+
+    pub fn settle(&mut self) {
+        self.held[..self.len].iter_mut().for_each(|held| held.start = held.target);
+        self.let_go_of_the_done();
+    }
+
+    pub fn ran(&mut self, frames: usize) {
+        let kept = self.kept[frames.clamp(1, MOST_FRAMES_A_RUN) - 1];
+        for held in self.held[..self.len].iter_mut() {
+            let reached = held.amount_at(kept);
+            held.start = if arrived(reached, held.target) { held.target } else { reached };
+        }
+        self.let_go_of_the_done();
+    }
+
+    fn let_go_of_the_done(&mut self) {
+        let mut kept = 0;
+        for place in 0..self.len {
+            if !self.held[place].is_done() {
+                self.held[kept] = self.held[place];
+                kept += 1;
+            }
+        }
+        self.len = kept;
+    }
+
+    fn placed_at(&self, at: usize) -> impl Iterator<Item = (SlotFrom, usize, f32)> + '_ {
+        let kept = self.kept[at];
+        self.each().iter().filter_map(move |held| held.placed.map(|(from, to)| (from, to, held.amount_at(kept))))
+    }
+
+    pub fn sent_by_each_track(&self, at: usize) -> impl Iterator<Item = (usize, usize, f32)> + '_ {
+        self.placed_at(at).filter_map(|(from, to, amount)| match from {
+            SlotFrom::Track(slot) => Some((slot, to, amount)),
+            SlotFrom::Bus(_) => None,
+        })
+    }
+
+    pub fn sent_by(&self, sender: SlotFrom, at: usize) -> impl Iterator<Item = (usize, f32)> + '_ {
+        self.placed_at(at).filter(move |(from, _, _)| *from == sender).map(|(_, to, amount)| (to, amount))
+    }
+
+    pub fn between_buses(&self) -> impl Iterator<Item = (usize, usize)> + Clone + '_ {
+        self.each().iter().filter_map(|held| match held.placed {
+            Some((SlotFrom::Bus(from), to)) => Some((from, to)),
+            Some((SlotFrom::Track(_), _)) | None => None,
+        })
+    }
+
+    pub fn touch(&self, bus_slot: usize) -> bool {
+        self.each().iter().any(|held| match held.placed {
+            Some((from, to)) => to == bus_slot || from == SlotFrom::Bus(bus_slot),
+            None => false,
+        })
+    }
+}
+
+pub(crate) fn sent_into(inputs: &mut [Stereo; BUS_SLOTS], heard: Stereo, sends: impl Iterator<Item = (usize, f32)>) {
+    for (to, amount) in sends {
+        inputs[to] = inputs[to] + heard * amount;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SAMPLE_RATE: u32 = 48_000;
+    const HALF: f32 = 0.5;
+    const A_RUN: usize = 512;
+
+    fn to(bus: u32, amount: f32) -> SendMix {
+        SendMix { from: Sender::Track(7), to: bus, amount }
+    }
+
+    fn placed(sends: &mut HeldSends) {
+        sends.placed_by(|track| (track == 7).then_some(2), |bus| Some(bus as usize));
+    }
+
+    fn amounts_at(sends: &HeldSends, at: usize) -> Vec<(usize, usize, f32)> {
+        sends.sent_by_each_track(at).collect()
+    }
+
+    #[test]
+    fn a_new_send_glides_up_from_nothing_frame_by_frame_and_one_settled_is_at_its_amount_at_once() {
+        let mut sends = HeldSends::new(SAMPLE_RATE);
+        sends.aimed_at([to(4, HALF)].into_iter());
+        placed(&mut sends);
+        let (first, last) = (amounts_at(&sends, 0)[0].2, amounts_at(&sends, A_RUN - 1)[0].2);
+        assert!(0.0 < first && first < last && last < HALF, "{first} then {last}");
+
+        sends.settle();
+        assert_eq!(amounts_at(&sends, 0), vec![(2, 4, HALF)]);
+    }
+
+    #[test]
+    fn a_run_carries_the_glide_on_from_where_it_reached_until_it_arrives() {
+        let mut sends = HeldSends::new(SAMPLE_RATE);
+        sends.aimed_at([to(4, HALF)].into_iter());
+        placed(&mut sends);
+        let reached = amounts_at(&sends, A_RUN - 1)[0].2;
+        sends.ran(A_RUN);
+        let next = amounts_at(&sends, 0)[0].2;
+        assert!(reached < next && next < HALF);
+        (0..40).for_each(|_| sends.ran(A_RUN));
+        assert_eq!(amounts_at(&sends, 0), vec![(2, 4, HALF)]);
+    }
+
+    #[test]
+    fn a_send_gone_from_the_sequence_glides_down_and_is_then_let_go() {
+        let mut sends = HeldSends::new(SAMPLE_RATE);
+        sends.aimed_at([to(4, HALF)].into_iter());
+        sends.settle();
+        sends.aimed_at(std::iter::empty());
+        placed(&mut sends);
+        assert!(sends.touch(4));
+        assert!(amounts_at(&sends, 0)[0].2 > 0.0);
+        (0..40).for_each(|_| sends.ran(A_RUN));
+        assert!(amounts_at(&sends, 0).is_empty());
+        assert!(!sends.touch(4));
+    }
+
+    #[test]
+    fn a_send_whose_strip_or_bus_has_no_slot_is_held_but_not_heard() {
+        let mut sends = HeldSends::new(SAMPLE_RATE);
+        sends.aimed_at([to(4, HALF), SendMix { from: Sender::Track(8), ..to(5, HALF) }].into_iter());
+        sends.settle();
+        sends.placed_by(|track| (track == 7).then_some(2), |bus| (bus == 5).then_some(0));
+        assert!(amounts_at(&sends, 0).is_empty());
+    }
+
+    #[test]
+    fn sends_between_buses_name_their_slots_and_a_bus_reads_only_its_own() {
+        let mut sends = HeldSends::new(SAMPLE_RATE);
+        let from_bus = |from: u32, to: u32| SendMix { from: Sender::Bus(from), to, amount: HALF };
+        sends.aimed_at([from_bus(1, 3), from_bus(3, 6), to(6, HALF)].into_iter());
+        sends.settle();
+        placed(&mut sends);
+        assert_eq!(sends.between_buses().collect::<Vec<_>>(), vec![(1, 3), (3, 6)]);
+        assert_eq!(sends.sent_by(SlotFrom::Bus(3), 0).collect::<Vec<_>>(), vec![(6, HALF)]);
+        assert!(sends.touch(1) && sends.touch(6) && !sends.touch(2));
+    }
+
+    #[test]
+    fn no_more_sends_are_held_than_there_is_room_for() {
+        let mut sends = HeldSends::new(SAMPLE_RATE);
+        sends.aimed_at((0..MOST_SENDS as u32 + 3).map(|bus| to(bus, HALF)));
+        sends.settle();
+        sends.placed_by(|_| Some(0), |_| Some(0));
+        assert_eq!(sends.sent_by_each_track(0).count(), MOST_SENDS);
+    }
+
+    #[test]
+    fn a_send_adds_its_amount_of_what_is_heard_into_its_bus() {
+        let mut inputs = [Stereo::SILENCE; BUS_SLOTS];
+        let heard = Stereo { left: 0.5, right: -0.25 };
+        sent_into(&mut inputs, heard, [(1, HALF), (3, 1.0)].into_iter());
+        sent_into(&mut inputs, heard, [(1, HALF)].into_iter());
+        assert_eq!((inputs[0], inputs[1], inputs[3]), (Stereo::SILENCE, heard, heard));
+    }
+}

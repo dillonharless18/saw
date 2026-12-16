@@ -1,4 +1,4 @@
-use saw_core::{Automated, ClickSound, Clip, Command, CurveEdit, Note, Pad, Project, Sound, SoundSettings, TimeSignature, TrackId};
+use saw_core::{Automated, ClickSound, Clip, Command, CurveEdit, Note, Pad, Project, Sound, SoundSettings, StripKey, TimeSignature, TrackId};
 use saw_engine::{AudioProcessor, AudioRegion, Bus, BusId, Effect, HeardLater, KeyEvent, LiveKeys, MasterLevel, Metronome, Moment, OutputTimestamp, SampleBuffer, ScaledAndRaised, Sequence, SinePerNote, Stereo, create_engine, voice_ring};
 
 use crate::counting;
@@ -228,6 +228,40 @@ fn the_audio_thread_neither_allocates_nor_frees_routing_tracks_through_buses_wit
 
     handle.load(routed(&[Bus::new(keys)], &[(tracks[1], keys)]));
     assert_eq!(processed(&mut processor, &mut buffer), 0, "a bus removed");
+
+    handle.stop();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
+}
+
+#[test]
+fn the_audio_thread_neither_allocates_nor_frees_feeding_buses_by_sends_through_play_a_new_amount_a_bus_fed_by_a_bus_a_removal_and_stop() {
+    let mut p = synth_bass_and_drums();
+    let tracks: Vec<TrackId> = p.tracks().iter().map(|track| track.id).collect();
+    for name in ["Echo", "Room"] {
+        p.apply(Command::AddBus { name: name.into() }).unwrap();
+    }
+    let (echo, room) = (p.buses()[0].id, p.buses()[1].id);
+    let send = |p: &mut Project, strip: StripKey, bus: saw_core::BusId, amount: u8| p.apply(Command::AddSend { strip, place: 0, bus, amount }).unwrap();
+    send(&mut p, StripKey::Track(tracks[0]), echo, 40);
+    send(&mut p, StripKey::Track(tracks[2]), room, 60);
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = a_block();
+    handle.put_switched_effects_on_bus(BusId(echo.0), two_effects(), &[]);
+    handle.load(sequence_of(&p));
+    handle.play();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "play with sends");
+
+    p.apply(Command::SetSend { strip: StripKey::Track(tracks[0]), bus: echo, amount: 90 }).unwrap();
+    handle.load(sequence_of(&p));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a new amount");
+
+    send(&mut p, StripKey::Bus(echo), room, 50);
+    handle.load(sequence_of(&p));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a bus fed by a bus");
+
+    p.apply(Command::RemoveBus { bus: room }).unwrap();
+    handle.load(sequence_of(&p));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a bus removed with its sends");
 
     handle.stop();
     assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");

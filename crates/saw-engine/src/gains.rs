@@ -53,8 +53,11 @@ pub(crate) fn level_glide(sample_rate: u32) -> f32 {
 }
 
 pub(crate) fn glided(gain: f32, target: f32, glide: f32) -> f32 {
-    let apart = target - gain;
-    if apart.abs() < ARRIVED { target } else { gain + apart * glide }
+    if arrived(gain, target) { target } else { gain + (target - gain) * glide }
+}
+
+pub(crate) fn arrived(gain: f32, target: f32) -> bool {
+    (target - gain).abs() < ARRIVED
 }
 
 #[cfg(test)]

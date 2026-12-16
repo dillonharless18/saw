@@ -88,10 +88,15 @@ impl BusSlots {
         slots
     }
 
-    pub fn in_the_order(&self, buses: impl Iterator<Item = u32>) -> BusOrder {
-        let mut order = BusOrder::NONE;
-        buses.filter_map(|bus| self.slot_of(bus)).for_each(|slot| order.add(slot));
-        (0..BUS_SLOTS).filter(|slot| self.held[*slot].is_some()).for_each(|slot| order.add(slot));
+    pub fn in_the_order(&self, buses: impl Iterator<Item = u32>, feeding: impl Iterator<Item = (usize, usize)> + Clone) -> BusOrder {
+        let mut as_listed = BusOrder::NONE;
+        buses.filter_map(|bus| self.slot_of(bus)).for_each(|slot| as_listed.add(slot));
+        (0..BUS_SLOTS).filter(|slot| self.held[*slot].is_some()).for_each(|slot| as_listed.add(slot));
+        let waves = waves_of(feeding);
+        let mut order = BusOrder { waves, ..BusOrder::NONE };
+        for wave in 0..BUS_SLOTS {
+            as_listed.each().filter(|slot| waves[*slot] == wave).for_each(|slot| order.add(slot));
+        }
         order
     }
 
@@ -105,13 +110,18 @@ pub(crate) struct BusOrder {
     slots: [usize; BUS_SLOTS],
     placed: [bool; BUS_SLOTS],
     len: usize,
+    waves: [usize; BUS_SLOTS],
 }
 
 impl BusOrder {
-    const NONE: BusOrder = BusOrder { slots: [0; BUS_SLOTS], placed: [false; BUS_SLOTS], len: 0 };
+    const NONE: BusOrder = BusOrder { slots: [0; BUS_SLOTS], placed: [false; BUS_SLOTS], len: 0, waves: [0; BUS_SLOTS] };
 
     pub fn each(&self) -> impl Iterator<Item = usize> + '_ {
         self.slots[..self.len].iter().copied()
+    }
+
+    pub fn in_waves(&self) -> impl Iterator<Item = &[usize]> + '_ {
+        self.slots[..self.len].chunk_by(|first, next| self.waves[*first] == self.waves[*next])
     }
 
     fn add(&mut self, slot: usize) {
@@ -121,6 +131,24 @@ impl BusOrder {
             self.len += 1;
         }
     }
+}
+
+fn waves_of(feeding: impl Iterator<Item = (usize, usize)> + Clone) -> [usize; BUS_SLOTS] {
+    let mut waves = [0; BUS_SLOTS];
+    for _ in 0..BUS_SLOTS {
+        let mut moved = false;
+        for (from, to) in feeding.clone().filter(|(from, to)| from != to) {
+            let after = waves[from] + 1;
+            if waves[to] < after && after < BUS_SLOTS {
+                waves[to] = after;
+                moved = true;
+            }
+        }
+        if !moved {
+            break;
+        }
+    }
+    waves
 }
 
 #[cfg(test)]
@@ -152,15 +180,49 @@ mod tests {
     #[test]
     fn the_buses_are_worked_in_the_sequences_order_then_those_gone_from_it_in_slot_order() {
         let slots = BusSlots::NONE_HELD.holding([7, 3, 5, 8].into_iter()).freeing(|_, bus| bus == 3);
-        let order: Vec<usize> = slots.in_the_order([8, 7].into_iter()).each().collect();
+        let order: Vec<usize> = slots.in_the_order([8, 7].into_iter(), std::iter::empty()).each().collect();
         assert_eq!(order, vec![3, 0, 2]);
     }
 
     #[test]
     fn a_bus_the_sequence_names_without_a_slot_is_not_worked() {
         let slots = BusSlots::NONE_HELD.holding([4].into_iter());
-        assert_eq!(slots.in_the_order([9, 4].into_iter()).each().collect::<Vec<_>>(), vec![0]);
-        assert_eq!(BusSlots::NONE_HELD.in_the_order([9].into_iter()).each().count(), 0);
+        assert_eq!(slots.in_the_order([9, 4].into_iter(), std::iter::empty()).each().collect::<Vec<_>>(), vec![0]);
+        assert_eq!(BusSlots::NONE_HELD.in_the_order([9].into_iter(), std::iter::empty()).each().count(), 0);
+    }
+
+    fn waves(order: &BusOrder) -> Vec<Vec<usize>> {
+        order.in_waves().map(<[usize]>::to_vec).collect()
+    }
+
+    #[test]
+    fn a_bus_is_worked_after_every_bus_that_sends_to_it_and_buses_fed_by_none_come_first_in_the_sequences_order() {
+        let slots = BusSlots::NONE_HELD.holding([10, 11, 12, 13].into_iter());
+        let order = slots.in_the_order([10, 11, 12, 13].into_iter(), [(2, 0), (0, 1)].into_iter());
+        assert_eq!(waves(&order), vec![vec![2, 3], vec![0], vec![1]]);
+    }
+
+    #[test]
+    fn a_bus_fed_by_two_comes_after_the_later_of_them() {
+        let slots = BusSlots::NONE_HELD.holding([10, 11, 12, 13].into_iter());
+        let order = slots.in_the_order([13, 12, 11, 10].into_iter(), [(3, 1), (1, 0), (2, 0)].into_iter());
+        assert_eq!(waves(&order), vec![vec![3, 2], vec![1], vec![0]]);
+    }
+
+    #[test]
+    fn with_no_bus_feeding_another_every_bus_is_in_one_wave_as_listed() {
+        let slots = BusSlots::NONE_HELD.holding([10, 11].into_iter());
+        assert_eq!(waves(&slots.in_the_order([11, 10].into_iter(), std::iter::empty())), vec![vec![1, 0]]);
+        assert_eq!(waves(&BusSlots::NONE_HELD.in_the_order(std::iter::empty(), std::iter::empty())), Vec::<Vec<usize>>::new());
+    }
+
+    #[test]
+    fn a_loop_passing_for_one_run_still_gives_every_bus_one_place() {
+        let slots = BusSlots::NONE_HELD.holding([10, 11, 12].into_iter());
+        let order = slots.in_the_order([10, 11, 12].into_iter(), [(0, 1), (1, 0), (2, 2)].into_iter());
+        let mut each: Vec<usize> = order.each().collect();
+        each.sort_unstable();
+        assert_eq!(each, vec![0, 1, 2]);
     }
 
     #[test]

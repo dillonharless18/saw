@@ -48,6 +48,7 @@ mod reverb;
 mod route;
 mod sample_buffer;
 mod samples;
+mod sends;
 mod solos;
 mod sources;
 mod stereo;
@@ -151,7 +152,8 @@ use reverb::{Reverb, ReverbSetting};
 use route::Route;
 use sources::Sources;
 use buses::{BUS_SLOTS, BusMix, BusSlots};
-use solos::{Switches, TrackSwitches};
+use sends::{HeldSends, SendMix, Sender, SlotFrom, sent_into};
+use solos::{SentFrom, Switches, TrackSwitches};
 use strip_mix::{StripCurves, StripMix, TrackMix};
 use strips::{ChannelStrips, NOTHING_SENT, StripLevels};
 use synth::{NoteKey, Place, takes_over};
@@ -338,6 +340,7 @@ pub struct Sequence {
     regions: Vec<SequenceRegion>,
     tracks: Vec<TrackMix>,
     buses: Vec<BusMix>,
+    sends: Vec<SendMix>,
     sounds: Vec<TrackSound>,
     reverb: ReverbSetting,
     master_level: f32,
@@ -388,7 +391,7 @@ impl Sequence {
 
     fn dry(self) -> Self {
         let tracks = self.tracks.into_iter().map(|mix| mix.with_strip(StripMix::dry)).collect();
-        Self { tracks, ..self }
+        Self { tracks, sends: Vec::new(), ..self }
     }
 
     fn before_the_master(self) -> Self {
@@ -413,6 +416,7 @@ impl Sequence {
             regions,
             tracks,
             buses: Vec::new(),
+            sends: sends::sends_of(project),
             sounds,
             reverb: ReverbSetting::of(project),
             master_level: project.master_level(),
@@ -434,19 +438,33 @@ impl Sequence {
     }
 
     pub fn buses_kept_heard_by_a_solo(&self) -> Vec<BusId> {
-        let (tracks, buses) = self.switches();
-        solos::buses_kept_heard_by_a_soloed_track(&tracks, &buses).into_iter().map(|place| BusId(self.buses[place].bus)).collect()
+        let (tracks, buses, sends) = self.switches();
+        solos::buses_kept_heard_by_a_solo(&tracks, &buses, &sends).into_iter().map(|place| BusId(self.buses[place].bus)).collect()
     }
 
-    fn switches(&self) -> (Vec<TrackSwitches>, Vec<Switches>) {
+    fn switches(&self) -> (Vec<TrackSwitches>, Vec<Switches>, Vec<(SentFrom, usize)>) {
         let place_of = |bus: u32| self.buses.iter().position(|mix| mix.bus == bus);
         let tracks = self.tracks.iter().map(|mix| TrackSwitches { switches: mix.strip.switches, on_bus: mix.bus.and_then(place_of) }).collect();
-        (tracks, self.buses.iter().map(|mix| mix.strip.switches).collect())
+        let sent_from = |from: Sender| match from {
+            Sender::Track(track) => self.tracks.iter().position(|mix| mix.track == track).map(SentFrom::Track),
+            Sender::Bus(bus) => place_of(bus).map(SentFrom::Bus),
+        };
+        let sends = self.sends.iter().filter_map(|send| sent_from(send.from).zip(place_of(send.to))).collect();
+        (tracks, self.buses.iter().map(|mix| mix.strip.switches).collect(), sends)
+    }
+
+    fn sends_heard(&self) -> impl Iterator<Item = SendMix> + Clone + '_ {
+        let is_a_bus = |bus: u32| self.bus_mix(bus).is_some();
+        let is_there = move |from: Sender| match from {
+            Sender::Track(track) => self.tracks.iter().any(|mix| mix.track == track),
+            Sender::Bus(bus) => is_a_bus(bus),
+        };
+        self.sends.iter().copied().filter(move |send| is_there(send.from) && is_a_bus(send.to))
     }
 
     fn heard_through_the_solos(self) -> Self {
-        let (switches_of_the_tracks, switches_of_the_buses) = self.switches();
-        let heard = solos::heard_through_the_solos(&switches_of_the_tracks, &switches_of_the_buses);
+        let (switches_of_the_tracks, switches_of_the_buses, sends) = self.switches();
+        let heard = solos::heard_through_the_solos(&switches_of_the_tracks, &switches_of_the_buses, &sends);
         let tracks = self.tracks.into_iter().zip(heard.tracks).map(|(mix, heard)| mix.with_strip(|strip| strip.heard_through_the_solos(heard))).collect();
         let buses = self.buses.into_iter().zip(heard.buses).map(|(mix, heard)| BusMix { strip: mix.strip.heard_through_the_solos(heard), ..mix }).collect();
         Self { tracks, buses, ..self }
@@ -466,6 +484,7 @@ impl Sequence {
             regions: Vec::new(),
             tracks: Vec::new(),
             buses: Vec::new(),
+            sends: Vec::new(),
             sounds: Vec::new(),
             reverb: ReverbSetting::AT_REST,
             master_level: MasterBus::LEVEL_AS_WRITTEN,
@@ -782,6 +801,7 @@ pub struct AudioProcessor {
     master_peak: MasterLevel,
     bus_slots: BusSlots,
     bus_strips: ChannelStrips,
+    sends: Box<HeldSends>,
     bus_inputs: Box<[[Stereo; BUS_SLOTS]; MOST_FRAMES_A_RUN]>,
     run: Box<[RunFrame; MOST_FRAMES_A_RUN]>,
     met_on_the_master: Box<[Stereo; MOST_FRAMES_A_RUN]>,
@@ -865,6 +885,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             master_peak: MasterLevel::SILENT,
             bus_slots: BusSlots::NONE_HELD,
             bus_strips: ChannelStrips::new(sample_rate),
+            sends: Box::new(HeldSends::new(sample_rate)),
             bus_inputs: Box::new([[Stereo::SILENCE; BUS_SLOTS]; MOST_FRAMES_A_RUN]),
             run: Box::new([RunFrame::SILENT; MOST_FRAMES_A_RUN]),
             met_on_the_master: Box::new([Stereo::SILENCE; MOST_FRAMES_A_RUN]),
@@ -1250,6 +1271,9 @@ impl AudioProcessor {
                 let settled = settled_on_a_strip(route, levels, besides, played);
                 let frame = &mut self.run[owed.at];
                 frame.mixed = settled.headed.into_iter().fold(frame.mixed, |mixed, (to, heard)| headed_to(to, heard, mixed, &mut self.bus_inputs[owed.at]));
+                if let Route::Track(slot) = route {
+                    sent_into(&mut self.bus_inputs[owed.at], levels.heard(played), self.sends.sent_by(SlotFrom::Track(slot), owed.at));
+                }
                 frame.sent += settled.sent;
                 if let Some((slot, heard)) = settled.metered.filter(|(slot, _)| *slot < self.sequence.tracks.len().min(LEVEL_SLOTS)) {
                     self.peaks.reach(slot, heard);
@@ -1306,6 +1330,7 @@ impl AudioProcessor {
     }
 
     fn gather_a_run(&mut self, most: usize, frames_left: usize) -> usize {
+        self.aim_the_sends();
         let slots = self.place_the_chains_on_their_slots();
         self.run[0] = self.gathered(0, frames_left, &slots);
         let run = frames_of_the_engines_run(most, self.instruments.iter().map(PlayedThrough::frames_left_in_its_run));
@@ -1397,6 +1422,9 @@ impl AudioProcessor {
         self.record_once_counted_in();
         self.bus_inputs[at] = [Stereo::SILENCE; BUS_SLOTS];
         let mixed = self.strips.each_headed().fold(Stereo::SILENCE, |mixed, (to, heard)| headed_to(to, heard, mixed, &mut self.bus_inputs[at]));
+        for (slot, to, amount) in self.sends.sent_by_each_track(at) {
+            sent_into(&mut self.bus_inputs[at], self.strips.heard(slot), std::iter::once((to, amount)));
+        }
         RunFrame { mixed, sent: self.strips.sent(), beside_the_strips, master_level }
     }
 
@@ -1408,18 +1436,29 @@ impl AudioProcessor {
         }
         if self.bus_slots.in_use() > 0 {
             self.each_bus_over_the_run(run);
+        } else {
+            work_side_by_side(&mut self.chains, |chain| chain.bus().is_some(), run);
         }
         self.free_the_buses_gone_quiet();
-        work_side_by_side(&mut self.chains, |chain| chain.bus().is_some(), run);
+        self.sends.ran(run);
     }
 
     fn each_bus_over_the_run(&mut self, run: usize) {
         let targets = self.bus_targets();
-        let order = self.bus_slots.in_the_order(self.sequence.buses.iter().map(|mix| mix.bus));
-        for slot in order.each() {
-            self.a_bus_over_the_run(slot, targets[slot], run);
-        }
+        let order = self.bus_slots.in_the_order(self.sequence.buses.iter().map(|mix| mix.bus), self.sends.between_buses());
         self.the_bus_chains_without_a_slot_take_silence(run);
+        for (wave, slots) in order.in_waves().enumerate() {
+            for &slot in slots {
+                self.a_bus_over_the_run(slot, targets[slot], run);
+            }
+            let chain_bus_slots = self.chain_bus_slots;
+            let in_this_wave = |place: usize, chain: &EffectChain| chain.bus().is_some() && chain_bus_slots[place].map_or(wave == 0, |slot| slots.contains(&slot));
+            start_side_by_side(&mut self.chains, in_this_wave, run);
+            work_the_started_side_by_side(&mut self.chains, in_this_wave, run);
+            for &slot in slots {
+                self.send_from_the_bus(slot, run);
+            }
+        }
         let in_use = self.bus_slots.in_use();
         let held = |slot: &usize| self.bus_slots.held_in(*slot).is_some();
         for (frame, from_each_bus) in self.run[..run].iter_mut().zip(self.from_each_bus.iter()) {
@@ -1440,6 +1479,17 @@ impl AudioProcessor {
             let heard = levels.heard(signal);
             self.bus_peaks.reach(slot, heard);
             self.from_each_bus[at][slot] = HeardAndSent { heard, sent: levels.sent(signal) };
+        }
+    }
+
+    fn send_from_the_bus(&mut self, slot: usize, run: usize) {
+        if self.sends.sent_by(SlotFrom::Bus(slot), 0).next().is_none() {
+            return;
+        }
+        let its_chains = self.chains_of_the_bus_slot(slot);
+        for at in 0..run {
+            let heard = its_chains.iter().flatten().fold(self.from_each_bus[at][slot].heard, |heard, place| heard + self.chains[*place].heard(at));
+            sent_into(&mut self.bus_inputs[at], heard, self.sends.sent_by(SlotFrom::Bus(slot), at));
         }
     }
 
@@ -1465,6 +1515,9 @@ impl AudioProcessor {
             }
             let (send, parts, its_bus_chain) = (chain.sent(at), chain.headed(at), self.bus_chain_fed_by(chain.heads_to(at)));
             mixed = parts.into_iter().fold(mixed, |mixed, (to, heard)| headed_to(to, heard, mixed, &mut self.bus_inputs[at]));
+            if let Some(slot) = self.chain_slots[place] {
+                sent_into(&mut self.bus_inputs[at], chain.heard(at), self.sends.sent_by(SlotFrom::Track(slot), at));
+            }
             match its_bus_chain {
                 Some(bus_chain) => self.chains[bus_chain].passes_on(at, send),
                 None => sent += send,
@@ -1508,6 +1561,7 @@ impl AudioProcessor {
                 && self.bus_strips.gains()[slot] == Gains::SILENT
                 && self.bus_strips.sends()[slot] == NOTHING_SENT
                 && !self.a_track_goes_through(slot)
+                && !self.sends.touch(slot)
         };
         self.bus_slots = self.bus_slots.freeing(gone_quiet);
     }
@@ -2045,6 +2099,7 @@ impl AudioProcessor {
         let headings = carried(seq, old, self.strips.headings(), nothing_sounding, |slot| Heading::settled_at(self.destination_of(slot)));
         self.strips.head_to(std::array::from_fn(|slot| headings[slot].turned_to(self.destination_of(slot))));
         if nothing_sounding {
+            self.settle_the_sends();
             self.settle_the_buses();
             self.free_the_buses_gone_quiet();
         }
@@ -2064,8 +2119,21 @@ impl AudioProcessor {
         self.strips.settle_sends_at(|slot| seq.send_for(slot, position));
         self.master = self.master.settled_at(seq.master_level_at(position));
         self.strips.head_to(std::array::from_fn(|slot| Heading::settled_at(self.destination_of(slot))));
+        self.settle_the_sends();
         self.settle_the_buses();
         self.free_the_buses_gone_quiet();
+    }
+
+    fn settle_the_sends(&mut self) {
+        self.aim_the_sends();
+        self.sends.settle();
+    }
+
+    fn aim_the_sends(&mut self) {
+        let (sequence, bus_slots) = (&self.sequence, &self.bus_slots);
+        self.sends.aimed_at(sequence.sends_heard());
+        let track_slot = |track: u32| sequence.tracks.iter().position(|mix| mix.track == track).filter(|place| *place < LEVEL_SLOTS);
+        self.sends.placed_by(track_slot, |bus| bus_slots.slot_of(bus));
     }
 
     fn move_to(&mut self, frame: u64) {

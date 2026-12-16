@@ -1,0 +1,210 @@
+use saw_core::{BusId, Clip, Command, Note, Output, Project, Sound, StripKey, StripSetting, TimeSignature, TrackId, TrackSetting};
+use saw_engine::{AudioProcessor, Effect, EngineHandle, ScaledAndRaised, Sequence, SinePerNote, create_engine};
+
+const SAMPLE_RATE: u32 = 48_000;
+const CHANNELS: usize = 2;
+const BAR: u64 = 3_840;
+const SOFT: u8 = 60;
+const A3: u8 = 57;
+const E4: u8 = 64;
+const A_CALL: usize = 700;
+const CALLS: usize = 40;
+const HEARD: f32 = 1e-3;
+const ROUNDED_ON_ANOTHER_PATH: f32 = 1e-5;
+const HALVED: ScaledAndRaised = ScaledAndRaised { scaled_by: 0.5, then_raised_by: 0.0 };
+const HALF: u8 = 50;
+const A_QUARTER: u8 = 25;
+const ALL: u8 = 100;
+
+struct Band {
+    project: Project,
+    first: TrackId,
+    second: TrackId,
+}
+
+fn a_bar_of_two() -> Band {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let first = track_playing(&mut project, Sound::Synth, A3);
+    let second = track_playing(&mut project, Sound::Strings, E4);
+    Band { project, first, second }
+}
+
+fn track_playing(project: &mut Project, sound: Sound, pitch: u8) -> TrackId {
+    let clip = project.add_clip(Clip::midi(BAR, vec![Note::new(pitch, BAR / 8, BAR, SOFT)]));
+    let track = project.add_track_playing("Track", sound);
+    project.place_clip(track, clip, 0);
+    track
+}
+
+fn a_bus(project: &mut Project, name: &str) -> BusId {
+    project.apply(Command::AddBus { name: name.into() }).unwrap();
+    project.buses().last().unwrap().id
+}
+
+fn send(project: &mut Project, strip: StripKey, bus: BusId, amount: u8) {
+    let place = 0;
+    project.apply(Command::AddSend { strip, place, bus, amount }).unwrap();
+}
+
+fn route(project: &mut Project, track: TrackId, bus: BusId) {
+    project.apply(Command::RouteTrack { track, output: Output::Bus(bus) }).unwrap();
+}
+
+fn engine_playing(project: &Project, track_effects: Vec<(TrackId, Vec<Box<dyn Effect>>)>, bus_effects: Vec<(BusId, Vec<Box<dyn Effect>>)>) -> (EngineHandle, AudioProcessor) {
+    let (mut handle, processor) = create_engine(SAMPLE_RATE);
+    for (track, effects) in track_effects {
+        handle.put_effects_on(track, effects);
+    }
+    for (bus, effects) in bus_effects {
+        handle.put_switched_effects_on_bus(saw_engine::BusId(bus.0), effects, &[]);
+    }
+    handle.load(Sequence::from_project(project, SAMPLE_RATE));
+    handle.play();
+    (handle, processor)
+}
+
+fn next(processor: &mut AudioProcessor) -> Vec<f32> {
+    let mut heard = vec![f32::NAN; CALLS * A_CALL * CHANNELS];
+    for call in heard.chunks_mut(A_CALL * CHANNELS) {
+        processor.process(call, CHANNELS);
+    }
+    heard
+}
+
+fn played_with(project: &Project, track_effects: Vec<(TrackId, Vec<Box<dyn Effect>>)>, bus_effects: Vec<(BusId, Vec<Box<dyn Effect>>)>) -> Vec<f32> {
+    next(&mut engine_playing(project, track_effects, bus_effects).1)
+}
+
+fn played(project: &Project) -> Vec<f32> {
+    played_with(project, Vec::new(), Vec::new())
+}
+
+fn halved() -> Vec<Box<dyn Effect>> {
+    vec![Box::new(HALVED)]
+}
+
+fn scaled(samples: &[f32], by: f32) -> Vec<f32> {
+    samples.iter().map(|sample| sample * by).collect()
+}
+
+fn sounds(samples: &[f32]) -> bool {
+    samples.iter().any(|sample| sample.abs() > HEARD)
+}
+
+fn assert_close(heard: &[f32], expected: &[f32]) {
+    assert_eq!(heard.len(), expected.len());
+    for (at, (heard, expected)) in heard.iter().zip(expected).enumerate() {
+        assert!((heard - expected).abs() <= ROUNDED_ON_ANOTHER_PATH, "sample {at}: {heard} against {expected}");
+    }
+}
+
+fn first_alone(band: &Band) -> Vec<f32> {
+    played(&band.project.track_alone(band.first))
+}
+
+#[test]
+fn a_track_sending_to_two_buses_at_once_is_heard_through_both_after_its_fader_and_each_buses_own_effects() {
+    let band = a_bar_of_two();
+    let mut project = band.project.track_alone(band.first);
+    let (halving, plain) = (a_bus(&mut project, "Halving"), a_bus(&mut project, "Plain"));
+    send(&mut project, StripKey::Track(band.first), halving, HALF);
+    send(&mut project, StripKey::Track(band.first), plain, A_QUARTER);
+
+    let heard = played_with(&project, Vec::new(), vec![(halving, halved())]);
+
+    assert!(sounds(&heard));
+    assert_close(&heard, &scaled(&first_alone(&band), 1.0 + 0.5 * 0.5 + 0.25));
+}
+
+#[test]
+fn a_track_turned_down_sends_from_where_its_fader_leaves_it() {
+    let band = a_bar_of_two();
+    let mut project = band.project.track_alone(band.first);
+    let bus = a_bus(&mut project, "Plain");
+    send(&mut project, StripKey::Track(band.first), bus, ALL);
+    project.set_track_setting(band.first, TrackSetting::Volume(0.5)).unwrap();
+    let mut at_half = band.project.track_alone(band.first);
+    at_half.set_track_setting(band.first, TrackSetting::Volume(0.5)).unwrap();
+
+    assert_close(&played(&project), &scaled(&played(&at_half), 2.0));
+}
+
+#[test]
+fn a_send_into_a_muted_bus_is_silent_and_a_muted_track_sends_nothing() {
+    let band = a_bar_of_two();
+    let mut project = band.project.track_alone(band.first);
+    let bus = a_bus(&mut project, "Muted");
+    send(&mut project, StripKey::Track(band.first), bus, ALL);
+    project.set_bus_setting(bus, StripSetting::Muted(true)).unwrap();
+
+    assert_close(&played(&project), &first_alone(&band));
+
+    project.set_bus_setting(bus, StripSetting::Muted(false)).unwrap();
+    project.set_track_setting(band.first, TrackSetting::Muted(true)).unwrap();
+    assert!(!sounds(&played(&project)));
+}
+
+#[test]
+fn a_bus_fed_by_another_bus_hears_it_after_its_effects_whatever_order_the_buses_were_made_in() {
+    let band = a_bar_of_two();
+    let mut project = band.project.track_alone(band.first);
+    let fed = a_bus(&mut project, "Fed");
+    let feeding = a_bus(&mut project, "Feeding");
+    route(&mut project, band.first, feeding);
+    send(&mut project, StripKey::Bus(feeding), fed, ALL);
+
+    let heard = played_with(&project, Vec::new(), vec![(feeding, halved()), (fed, halved())]);
+
+    assert_close(&heard, &scaled(&first_alone(&band), 0.5 + 0.5 * 0.5));
+}
+
+#[test]
+fn a_track_through_its_own_effects_sends_what_they_give() {
+    let band = a_bar_of_two();
+    let mut project = band.project.track_alone(band.first);
+    let bus = a_bus(&mut project, "Plain");
+    send(&mut project, StripKey::Track(band.first), bus, ALL);
+
+    let heard = played_with(&project, vec![(band.first, halved())], Vec::new());
+
+    assert_close(&heard, &scaled(&first_alone(&band), 0.5 * 2.0));
+}
+
+#[test]
+fn a_track_played_through_an_instrument_sends_what_it_plays() {
+    let band = a_bar_of_two();
+    let alone = band.project.track_alone(band.first);
+    let mut project = alone.clone();
+    let bus = a_bus(&mut project, "Plain");
+    send(&mut project, StripKey::Track(band.first), bus, HALF);
+    let through_the_instrument = |project: &Project| {
+        let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+        handle.play_through(band.first, Box::new(SinePerNote::new(SAMPLE_RATE)));
+        handle.load(Sequence::from_project(project, SAMPLE_RATE));
+        handle.play();
+        next(&mut processor)
+    };
+
+    let dry = through_the_instrument(&alone);
+
+    assert!(sounds(&dry));
+    assert_close(&through_the_instrument(&project), &scaled(&dry, 1.5));
+}
+
+#[test]
+fn soloing_a_track_keeps_heard_the_buses_its_sends_reach_and_they_are_reported_kept_heard() {
+    let mut band = a_bar_of_two();
+    let reverb = a_bus(&mut band.project, "Reverb");
+    let after = a_bus(&mut band.project, "After");
+    let other = a_bus(&mut band.project, "Other");
+    send(&mut band.project, StripKey::Track(band.first), reverb, HALF);
+    send(&mut band.project, StripKey::Bus(reverb), after, HALF);
+    send(&mut band.project, StripKey::Track(band.second), other, HALF);
+    band.project.set_track_setting(band.first, TrackSetting::Soloed(true)).unwrap();
+    let sequence = Sequence::from_project(&band.project, SAMPLE_RATE);
+
+    let kept: Vec<u32> = sequence.buses_kept_heard_by_a_solo().iter().map(|bus| bus.0).collect();
+    assert_eq!(kept, vec![reverb.0, after.0]);
+    assert_eq!(band.project.buses_kept_heard_by_a_solo(), vec![reverb, after]);
+    assert_close(&played(&band.project), &scaled(&first_alone(&band), 1.0 + 0.5 + 0.5 * 0.5));
+}

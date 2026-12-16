@@ -254,7 +254,7 @@ impl Live {
                 }
                 NextTask::StartAgain { refusals } => self.refusals = refusals,
             }
-            self.transcript = std::mem::take(&mut self.transcript).task_ended(words.as_deref());
+            self.update_transcript(|transcript| transcript.task_ended(words.as_deref()));
             if self.recognition.start_again() == Availability::Unavailable {
                 self.failure = Some(Failure::Unavailable);
             }
@@ -264,7 +264,11 @@ impl Live {
 
     fn catch_up(&mut self) {
         let now = self.recognition.words();
-        self.transcript = std::mem::take(&mut self.transcript).heard(now.as_deref());
+        self.update_transcript(|transcript| transcript.heard(now.as_deref()));
+    }
+
+    fn update_transcript(&mut self, step: impl FnOnce(Transcript) -> Transcript) {
+        self.transcript = step(std::mem::take(&mut self.transcript));
     }
 }
 

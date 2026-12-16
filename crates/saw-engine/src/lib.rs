@@ -43,6 +43,7 @@ mod pool;
 mod recording;
 mod refused;
 mod regions;
+mod rendered_positions;
 mod resample;
 mod reverb;
 mod route;
@@ -85,6 +86,8 @@ mod the_reverb_on_the_send_bus;
 mod the_master_volume;
 #[cfg(test)]
 mod the_metronome;
+#[cfg(test)]
+mod the_playhead_drawn_is_heard;
 #[cfg(test)]
 mod the_click_sound;
 #[cfg(test)]
@@ -157,6 +160,7 @@ use solos::{FromPlace, Switches, TrackSwitches};
 use strip_mix::{StripCurves, StripMix, TrackMix};
 use strips::{ChannelStrips, NOTHING_SENT, StripLevels};
 use synth::{NoteKey, Place, takes_over};
+use rendered_positions::RenderedPositions;
 use when_heard::HeardLatest;
 
 pub const COMMAND_QUEUE_CAPACITY: usize = 256;
@@ -822,6 +826,7 @@ pub struct AudioProcessor {
     fade_gain: f32,
     fade_step: f32,
     frames_rendered: u64,
+    positions_rendered: RenderedPositions,
     latency_frames: u64,
     recording: Option<Recording>,
     counting_in: Option<CountIn>,
@@ -906,6 +911,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             fade_gain: 0.0,
             fade_step: 1.0 / (FADE_SECONDS * sample_rate as f32),
             frames_rendered: 0,
+            positions_rendered: RenderedPositions::starting_at(0),
             latency_frames: 0,
             recording: None,
             counting_in: None,
@@ -1406,6 +1412,7 @@ impl AudioProcessor {
     }
 
     fn gathered(&mut self, at: usize, frames_left: usize, slots: &[Option<usize>; CHAINS_HELD]) -> RunFrame {
+        self.positions_rendered.rendered(self.frames_rendered, self.position);
         self.frames_rendered += 1;
         let master_level = self.sequence.master_level_at(self.position);
         self.strips.clear();
@@ -1651,10 +1658,19 @@ impl AudioProcessor {
         self.published.runs.fetch_add(1, Ordering::Relaxed);
     }
 
-    fn publish_the_transport(&self) {
+    fn frame_heard_now(&mut self) -> u64 {
+        self.positions_rendered.rendered(self.frames_rendered, self.position);
+        let heard_now = self.rendered_frame_heard_now();
+        self.positions_rendered.forget_before(heard_now);
+        self.positions_rendered.heard_at(heard_now)
+    }
+
+    fn publish_the_transport(&mut self) {
+        let frame_heard = self.frame_heard_now();
+        let tick_heard = self.sequence.tick_at(frame_heard);
         let published = &self.published;
         published.playhead_frame.store(self.position, Ordering::Relaxed);
-        published.playhead_tick.store(self.sequence.tick_at(self.position), Ordering::Relaxed);
+        published.playhead_tick.store(tick_heard, Ordering::Relaxed);
         published.playing.store(self.playing, Ordering::Relaxed);
         published.recording.store(self.recording.is_some(), Ordering::Relaxed);
         let beat = self.counting_in.map_or(NO_COUNT_IN_BEAT, |count_in| u64::from(count_in.beat()));
@@ -1851,6 +1867,7 @@ impl AudioProcessor {
         self.carry_the_mix_over_from(&old);
         self.live.reroute(rerouted_after_a_load(&self.sequence, &self.strips));
         self.carry_the_recording_over_from(&old);
+        self.carry_the_positions_rendered_over_from(&old);
         self.hand_back_to_be_freed(old);
         self.place_at(self.position);
         self.lead_each_track_through_its_bus();
@@ -1871,6 +1888,12 @@ impl AudioProcessor {
         let Some(recording) = self.recording.as_mut() else { return };
         recording.heard.carried(heard_now, |frame| self.sequence.carried_from(old, frame));
         recording.heard.jumped(rendered, position);
+    }
+
+    fn carry_the_positions_rendered_over_from(&mut self, old: &Sequence) {
+        let heard_now = self.rendered_frame_heard_now();
+        let sequence = &self.sequence;
+        self.positions_rendered.carried(heard_now, |frame| sequence.carried_from(old, frame));
     }
 
     fn play_through(&mut self, track: u32, instrument: Box<dyn Instrument>) {

@@ -1,4 +1,4 @@
-use saw_core::{Clip, Command, Note, Output, Pad, Project, ReverbPart, Sound, StripSetting, TimeSignature, TrackId, TrackSetting};
+use saw_core::{Automated, Clip, Command, CurveEdit, Note, Output, Pad, Project, ReverbPart, Sound, StripSetting, TimeSignature, TrackId, TrackSetting};
 use saw_engine::{
     AudioRegion, RENDER_SAMPLE_RATE, Render, SampleBuffer, Instrument, Sequence, SinePerNote, Stereo, create_engine, most_frames_a_stem_runs, render_reverb_stem, render_reverb_stem_into, render_reverb_stem_playing_through_into, render_stem, render_stem_into, render_stem_playing_through_into,
     render_stems, render_to_the_end, render_to_the_end_through, BusId, Effect, HeardLater, PlayingThrough, ScaledAndRaised,
@@ -682,6 +682,13 @@ fn through_the_master(effect: impl Effect + 'static) -> PlayingThrough {
     PlayingThrough { master_effects: vec![Box::new(effect)], ..PlayingThrough::default() }
 }
 
+fn with_the_master_faded_out_over(mut project: Project, from: u64, to: u64) -> Project {
+    for (tick, value) in [(from, f32::from(saw_core::MASTER_AT_REST)), (to, 0.0)] {
+        project.apply(Command::EditCurve { of: Automated::MasterVolume, edit: CurveEdit::Add { tick, value } }).expect("a point on the master curve");
+    }
+    project
+}
+
 fn with_the_master_at(mut project: Project, percent: u8) -> Project {
     project.apply(Command::SetMasterVolume { percent }).expect("the master fader runs 0 to 100");
     project
@@ -741,4 +748,17 @@ fn a_latent_master_effect_leaves_the_mixdown_in_time_from_bar_1_to_the_last_of_i
 
     assert_eq!(mixdown.frames.len(), dry.frames.len());
     assert!(furthest_apart(&mixdown.frames, &dry.frames) < ROUNDING);
+}
+
+#[test]
+fn a_master_fade_behind_a_latent_master_effect_lands_where_it_is_drawn_in_the_mixdown() {
+    let (project, _) = a_soft_synth();
+    let fading = with_the_master_faded_out_over(project, bar(1) + 2 * QUARTER, bar(1) + 3 * QUARTER);
+    let without_the_effect = render_to_the_end(&fading, &[]);
+
+    let mixdown = render_to_the_end_through(&fading, &[], through_the_master(HeardLater::by(A_LATENT_EFFECTS_FRAMES)));
+
+    assert!(peak(&without_the_effect.frames[frame_of_bar(1) + 2 * QUARTER_FRAMES_AT_120_BPM..][..QUARTER_FRAMES_AT_120_BPM]) > AUDIBLE, "the fade is heard");
+    let apart = furthest_apart(&mixdown.frames, &without_the_effect.frames);
+    assert!(apart < ROUNDING, "the mixdown is {apart} from the same fade without the effect");
 }

@@ -1413,7 +1413,7 @@ impl AudioProcessor {
 
     fn gathered(&mut self, at: usize, frames_left: usize, slots: &[Option<usize>; CHAINS_HELD]) -> RunFrame {
         self.positions_rendered.rendered(self.frames_rendered, self.position);
-        let master_level = self.master_level_at_the_transport();
+        let master_level = self.master_level_heard_past_the_master();
         self.frames_rendered += 1;
         self.strips.clear();
         self.advance_fade();
@@ -1660,7 +1660,7 @@ impl AudioProcessor {
 
     fn note_the_position_and_forget_what_is_heard(&mut self) {
         self.positions_rendered.rendered(self.frames_rendered, self.position);
-        self.positions_rendered.forget_before(self.rendered_frame_heard_now());
+        self.positions_rendered.forget_before(self.rendered_frame_heard_now().min(self.rendered_frame_past_the_master()));
     }
 
     fn publish_the_transport(&mut self) {
@@ -2001,8 +2001,16 @@ impl AudioProcessor {
         bus.and_then(|bus| self.chain_on(Strip::Bus(bus))).map_or(0, |chain| chain.latency())
     }
 
-    fn master_level_at_the_transport(&self) -> f32 {
-        self.sequence.master_level_at(self.position)
+    fn master_level_heard_past_the_master(&self) -> f32 {
+        self.sequence.master_level_at(self.position_heard_past_the_master())
+    }
+
+    fn position_heard_past_the_master(&self) -> u64 {
+        self.positions_rendered.heard_at(self.rendered_frame_past_the_master())
+    }
+
+    fn rendered_frame_past_the_master(&self) -> u64 {
+        self.frames_rendered.saturating_sub(self.master_latency())
     }
 
     fn heard_past_the_master(&self, timestamp: OutputTimestamp) -> OutputTimestamp {

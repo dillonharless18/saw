@@ -4,6 +4,7 @@ use crate::{Project, ReverbSend, Track, TrackId};
 const MIDI_ENDING: &str = "mid";
 const STEM_ENDING: &str = "wav";
 const REVERB_STEM_NAME: &str = "Reverb";
+const MIX_SUFFIX: &str = " Mix";
 const NOT_IN_A_FILE_NAME: [char; 3] = ['/', '\\', ':'];
 const IN_THEIR_PLACE: char = '-';
 
@@ -13,6 +14,10 @@ pub fn midi_file_name(project_name: &str) -> String {
 
 pub fn stem_file_name(number: usize, track_name: &str) -> String {
     format!("{number:02} {}.{STEM_ENDING}", safe_for_a_file(track_name))
+}
+
+pub fn mix_file_name(project_name: &str) -> String {
+    format!("{}{MIX_SUFFIX}.{STEM_ENDING}", safe_for_a_file(project_name))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,6 +43,7 @@ pub struct Export {
     pub project: Project,
     pub stems: Vec<StemToWrite>,
     pub reverb: Option<ReverbStemToWrite>,
+    pub mix: Option<Project>,
 }
 
 pub fn export_of(project: &Project, silent: SilentTracks) -> Export {
@@ -46,7 +52,15 @@ pub fn export_of(project: &Project, silent: SilentTracks) -> Export {
         SilentTracks::Include => Vec::new(),
     };
     let exported = project.without_tracks(&left_out);
-    Export { stems: stems_kept(project, &left_out), reverb: reverb_stem(&exported, project.tracks().len()), project: exported }
+    Export { stems: stems_kept(project, &left_out), reverb: reverb_stem(&exported, project.tracks().len()), mix: mix_of(&exported, silent), project: exported }
+}
+
+fn mix_of(exported: &Project, silent: SilentTracks) -> Option<Project> {
+    let heard = match silent {
+        SilentTracks::LeaveOut => exported.clone(),
+        SilentTracks::Include => exported.with_no_track_muted_or_soloed(),
+    };
+    (!exported.tracks().is_empty()).then_some(heard)
 }
 
 fn stems_kept(project: &Project, left_out: &[TrackId]) -> Vec<StemToWrite> {

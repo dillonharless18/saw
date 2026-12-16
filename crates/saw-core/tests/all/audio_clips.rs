@@ -426,12 +426,12 @@ fn the_notice_names_every_silent_clip_in_track_order() {
 }
 
 #[test]
-fn the_export_notice_names_the_clip_silent_in_its_stem_and_its_file() {
+fn the_export_notice_names_the_clip_silent_in_its_stem_and_the_mix_and_its_file() {
     let with = a_take_on_an_audio_track();
 
     assert_eq!(
         missing_audio_in_export_notice(&with.project, &take_missing()).as_deref(),
-        Some("The audio clip “take 2” is silent in its stem: its file audio/take 2.wav is missing or cannot be read. Put it back in the project folder and export again.")
+        Some("The audio clip “take 2” is silent in its stem and in the mix: its file audio/take 2.wav is missing or cannot be read. Put it back in the project folder and export again.")
     );
 }
 
@@ -445,7 +445,7 @@ fn the_export_notice_names_every_silent_clip_in_track_order() {
 
     assert_eq!(
         missing_audio_in_export_notice(&with.project, &missing).as_deref(),
-        Some("2 audio clips are silent in their stems because their files are missing or cannot be read: “Vox” (audio/vox.wav), “take 2” (audio/take 2.wav). Put them back in the project folder and export again.")
+        Some("2 audio clips are silent in their stems and in the mix because their files are missing or cannot be read: “Vox” (audio/vox.wav), “take 2” (audio/take 2.wav). Put them back in the project folder and export again.")
     );
 }
 
@@ -456,7 +456,7 @@ fn a_silent_clip_placed_twice_is_named_once_in_either_notice() {
 
     assert_eq!(
         missing_audio_in_export_notice(&with.project, &take_missing()).as_deref(),
-        Some("The audio clip “take 2” is silent in its stem: its file audio/take 2.wav is missing or cannot be read. Put it back in the project folder and export again.")
+        Some("The audio clip “take 2” is silent in its stem and in the mix: its file audio/take 2.wav is missing or cannot be read. Put it back in the project folder and export again.")
     );
     assert!(missing_audio_notice(&with.project, &take_missing()).unwrap().starts_with("The audio clip “take 2” is silent:"));
 }

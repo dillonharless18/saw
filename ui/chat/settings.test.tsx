@@ -693,4 +693,10 @@ describe("what Claude can do to the project", () => {
       "When any track sends to the reverb, the export also writes one Reverb stem, numbered after the tracks' stems, holding the shared reverb at the project's size and mix; played together, the stems sound like the mix before the master volume. With every send at 0 there is no Reverb stem.",
     );
   });
+
+  it("is told the export also writes the whole mix as one stereo WAV, through the buses and the master, as heard", () => {
+    expect(SYSTEM_PROMPT).toContain(
+      "Beside the stems, the export writes the whole mix as one stereo WAV, \"<project> Mix.wav\", as long as the stems: every exported track through its effects and fader, the buses with their effects, then the master's effects, volume and limiter, as playback sounds; a muted track the user chose to include is heard in it, as in its stem.",
+    );
+  });
 });

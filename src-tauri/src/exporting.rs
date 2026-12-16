@@ -3,19 +3,19 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use saw_core::export::{Export, SilentTracks, export_of, midi_file_name};
+use saw_core::export::{Export, SilentTracks, export_of, midi_file_name, mix_file_name};
 use saw_disk::export::{export_file, export_midi};
 use saw_core::storage::{self, StorageError, UNTITLED};
 use saw_core::{MissingAudio, Project, missing_audio_in_export_notice};
 use saw_engine::{
     AudioPool, AudioRegion, MOST_FRAMES_A_WAV_FILE_HOLDS, RENDER_SAMPLE_RATE, WavFileWriter, audio_missing, audio_regions,
-    most_frames_a_stem_runs, render_reverb_stem_playing_through_into, render_stem_playing_through_into,
+    most_frames_a_stem_runs, render_reverb_stem_playing_through_into, render_stem_playing_through_into, render_to_the_end_playing_through_into,
 };
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::files::{audio_read_for, known_folder, projects_folder};
-use crate::plugin_helpers::{HeldWhileRendering, HelperStart, playing_through};
+use crate::plugin_helpers::{HeldWhileRendering, HelperStart, playing_the_mix_through, playing_through};
 use crate::plugin_tracks::offline_helper_start;
 use crate::{AppState, session_taken_now};
 
@@ -37,14 +37,14 @@ struct ExportPanel {
 fn export_panel(known: Option<&Path>, projects: Option<PathBuf>, export: &Export) -> ExportPanel {
     let project_name = known.map(storage::project_name).unwrap_or_else(|| UNTITLED.to_string());
     ExportPanel {
-        title: panel_title_words(&project_name, export.stems.len(), export.reverb.is_some()),
+        title: panel_title_words(&project_name, export.stems.len(), export.reverb.is_some(), export.mix.is_some()),
         folder_name: format!("{project_name}{EXPORT_FOLDER_SUFFIX}"),
         start_in: known.and_then(Path::parent).map(Path::to_path_buf).or(projects),
         project_name,
     }
 }
 
-fn panel_title_words(project_name: &str, track_stems: usize, reverb_stem: bool) -> String {
+fn panel_title_words(project_name: &str, track_stems: usize, reverb_stem: bool, mix: bool) -> String {
     let midi = midi_file_name(project_name);
     let wavs = match (track_stems, reverb_stem) {
         (0, false) => return format!("{PANEL_TITLE}: a folder with only “{midi}”."),
@@ -53,7 +53,8 @@ fn panel_title_words(project_name: &str, track_stems: usize, reverb_stem: bool) 
         (many, _) => format!("a WAV for each of its {many} tracks"),
     };
     let plus_reverb = if reverb_stem && track_stems > 0 { ", plus one for the reverb" } else { "" };
-    format!("{PANEL_TITLE}: a folder with “{midi}” and {wavs}{plus_reverb}.")
+    let and_the_mix = if mix { format!(", and the whole mix as “{}”", mix_file_name(project_name)) } else { String::new() };
+    format!("{PANEL_TITLE}: a folder with “{midi}” and {wavs}{plus_reverb}{and_the_mix}.")
 }
 
 fn folder_name(folder: &Path) -> String {
@@ -72,13 +73,10 @@ fn stems_words(count: usize) -> String {
     }
 }
 
-fn exported_words(folder: &Path, project_name: &str, stems: usize) -> String {
-    format!(
-        "Exported “{}” and {} to “{}”: drag them into Logic at bar 1.",
-        midi_file_name(project_name),
-        stems_words(stems),
-        folder_name(folder)
-    )
+fn exported_words(folder: &Path, project_name: &str, stems: usize, mix: bool) -> String {
+    let midi = midi_file_name(project_name);
+    let files = if mix { format!("“{midi}”, {} and “{}”", stems_words(stems), mix_file_name(project_name)) } else { format!("“{midi}” and {}", stems_words(stems)) };
+    format!("Exported {files} to “{}”: drag them into Logic at bar 1.", folder_name(folder))
 }
 
 fn could_not_export_words(project_name: &str, error: &StorageError) -> String {
@@ -165,8 +163,8 @@ fn rendered_beside(folder: &Path, file_name: String, render: impl FnOnce(&mut Wa
     Ok(RenderedWav { file_name, rendered, frames })
 }
 
-fn rendered_wavs(folder: &Path, export: &Export, regions: &[AudioRegion], helpers: &HelperStart) -> Result<RenderedWavs, StorageError> {
-    let Export { project, stems, reverb } = export;
+fn rendered_wavs(folder: &Path, export: &Export, project_name: &str, regions: &[AudioRegion], helpers: &HelperStart) -> Result<RenderedWavs, StorageError> {
+    let Export { project, stems, reverb, mix } = export;
     let mut rendered = RenderedWavs(Vec::new());
     for stem in stems.iter().cloned() {
         let track_stem = |wav: &mut WavFileWriter| {
@@ -181,6 +179,13 @@ fn rendered_wavs(folder: &Path, export: &Export, regions: &[AudioRegion], helper
             render_reverb_stem_playing_through_into(project, &reverb.sending, regions, through, |block| wav.put(block))
         };
         rendered.0.push(rendered_beside(folder, reverb.file_name, reverb_stem)?);
+    }
+    if let Some(mix) = mix {
+        let whole_mix = |wav: &mut WavFileWriter| {
+            let HeldWhileRendering { helpers: _held_until_rendered, through } = playing_the_mix_through(mix, helpers)?;
+            render_to_the_end_playing_through_into(mix, regions, through, |block| wav.put(block))
+        };
+        rendered.0.push(rendered_beside(folder, mix_file_name(project_name), whole_mix)?);
     }
     Ok(rendered)
 }
@@ -225,12 +230,13 @@ fn run_export(job: ExportJob, put: impl Fn(&Path, u64, &Path) -> io::Result<()>)
     }
     export_midi(folder, project, project_name).map_err(failed)?;
     let audio = audio_at_the_render_rate(project, project_folder.as_deref());
-    let rendered = rendered_wavs(folder, export, &audio.regions, helpers).map_err(failed)?;
+    let rendered = rendered_wavs(folder, export, project_name, &audio.regions, helpers).map_err(failed)?;
     let longest = rendered.longest();
     for stem in rendered.each() {
         export_file(folder, &stem.file_name, |unfinished| put(&stem.rendered, longest - stem.frames, unfinished)).map_err(failed)?;
     }
-    Ok(finished_words(exported_words(folder, project_name, rendered.each().len()), missing_audio_in_export_notice(project, &audio.missing)))
+    let stems = rendered.each().len() - usize::from(export.mix.is_some());
+    Ok(finished_words(exported_words(folder, project_name, stems, export.mix.is_some()), missing_audio_in_export_notice(project, &audio.missing)))
 }
 
 #[tauri::command(async)]
@@ -273,7 +279,7 @@ mod tests {
     use super::*;
     use saw_disk as disk;
     use saw_core::{AudioSource, Clip, Command, Hearing, Note, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, midi_file};
-    use saw_engine::{AudioId, AudioPool, EDGE_FADE_SECONDS, Render, Stereo, audio_regions, render_reverb_stem, render_stems, wav_file, wav_shape};
+    use saw_engine::{AudioId, AudioPool, EDGE_FADE_SECONDS, Render, Stereo, audio_regions, render_reverb_stem, render_stems, render_to_the_end, wav_file, wav_shape};
 
     use crate::testing::{app_state_on_an_engine, demo_session, rewrite_bar_1};
     use crate::where_saved::WhereSaved;
@@ -336,8 +342,8 @@ mod tests {
 
         let notice = export_into(&state, &folder, "Song").unwrap();
 
-        assert_eq!(notice, "Exported “Song.mid” and 3 stems to “Song Export”: drag them into Logic at bar 1.");
-        assert_eq!(names_in(&folder), ["01 Keys.wav", "02 Bass.wav", "03 Kit.wav", "Song.mid"]);
+        assert_eq!(notice, "Exported “Song.mid”, 3 stems and “Song Mix.wav” to “Song Export”: drag them into Logic at bar 1.");
+        assert_eq!(names_in(&folder), ["01 Keys.wav", "02 Bass.wav", "03 Kit.wav", "Song Mix.wav", "Song.mid"]);
         let lengths: Vec<u64> = STEMS.iter().map(|stem| frames_in(&folder.join(stem))).collect();
         assert!(lengths.iter().all(|&frames| frames == lengths[0]), "every stem is {} frames: {lengths:?}", lengths[0]);
         for (stem, render) in STEMS.iter().zip(stems_of(&project)) {
@@ -358,8 +364,8 @@ mod tests {
 
         let notice = export_into(&state, &folder, "Song").unwrap();
 
-        assert_eq!(notice, "Exported “Song.mid” and 4 stems to “Song Export”: drag them into Logic at bar 1.");
-        assert_eq!(names_in(&folder), ["01 Keys.wav", "02 Bass.wav", "03 Kit.wav", "04 Reverb.wav", "Song.mid"]);
+        assert_eq!(notice, "Exported “Song.mid”, 4 stems and “Song Mix.wav” to “Song Export”: drag them into Logic at bar 1.");
+        assert_eq!(names_in(&folder), ["01 Keys.wav", "02 Bass.wav", "03 Kit.wav", "04 Reverb.wav", "Song Mix.wav", "Song.mid"]);
         let longest = STEMS.iter().map(|stem| frames_in(&folder.join(stem))).max().unwrap();
         assert_eq!(frames_in(&folder.join("04 Reverb.wav")), longest);
         let tracks: Vec<TrackId> = project.tracks().iter().map(|track| track.id).collect();
@@ -401,8 +407,8 @@ mod tests {
 
         let (notice, project) = export_choosing(keys_bass_and_kit_with(&[(1, TrackSetting::Muted(true))]), &folder, SilentTracks::LeaveOut);
 
-        assert_eq!(notice, "Exported “Song.mid” and 2 stems to “Song Export”: drag them into Logic at bar 1.");
-        assert_eq!(names_in(&folder), ["01 Keys.wav", "03 Kit.wav", "Song.mid"]);
+        assert_eq!(notice, "Exported “Song.mid”, 2 stems and “Song Mix.wav” to “Song Export”: drag them into Logic at bar 1.");
+        assert_eq!(names_in(&folder), ["01 Keys.wav", "03 Kit.wav", "Song Mix.wav", "Song.mid"]);
         let midi = std::fs::read(folder.join("Song.mid")).unwrap();
         assert_eq!(midi, midi_file(&export_of(&project, SilentTracks::LeaveOut).project, "Song"));
         assert!(holds(&midi, "Keys") && holds(&midi, "Kit") && !holds(&midi, "Bass"), "the MIDI file has no track for Bass");
@@ -415,7 +421,7 @@ mod tests {
 
         let (_, project) = export_choosing(keys_bass_and_kit_with(&[(1, TrackSetting::Soloed(true))]), &folder, SilentTracks::LeaveOut);
 
-        assert_eq!(names_in(&folder), ["02 Bass.wav", "Song.mid"]);
+        assert_eq!(names_in(&folder), ["02 Bass.wav", "Song Mix.wav", "Song.mid"]);
         let midi = std::fs::read(folder.join("Song.mid")).unwrap();
         assert!(holds(&midi, "Bass") && !holds(&midi, "Keys") && !holds(&midi, "Kit"), "the MIDI file holds only Bass");
         assert_stems_are(&folder, &project, &[("02 Bass.wav", 1)]);
@@ -428,8 +434,8 @@ mod tests {
 
         let (notice, project) = export_choosing(keys_bass_and_kit_with(&settings), &folder, SilentTracks::Include);
 
-        assert_eq!(notice, "Exported “Song.mid” and 3 stems to “Song Export”: drag them into Logic at bar 1.");
-        assert_eq!(names_in(&folder), ["01 Keys.wav", "02 Bass.wav", "03 Kit.wav", "Song.mid"]);
+        assert_eq!(notice, "Exported “Song.mid”, 3 stems and “Song Mix.wav” to “Song Export”: drag them into Logic at bar 1.");
+        assert_eq!(names_in(&folder), ["01 Keys.wav", "02 Bass.wav", "03 Kit.wav", "Song Mix.wav", "Song.mid"]);
         assert_eq!(std::fs::read(folder.join("Song.mid")).unwrap(), midi_file(&project, "Song"));
         assert_stems_are(&folder, &project, &[("01 Keys.wav", 0), ("02 Bass.wav", 1), ("03 Kit.wav", 2)]);
     }
@@ -444,7 +450,7 @@ mod tests {
 
         let (_, project) = export_choosing(session, &folder, SilentTracks::LeaveOut);
 
-        assert_eq!(names_in(&folder), ["02 Bass.wav", "03 Kit.wav", "04 Reverb.wav", "Song.mid"]);
+        assert_eq!(names_in(&folder), ["02 Bass.wav", "03 Kit.wav", "04 Reverb.wav", "Song Mix.wav", "Song.mid"]);
         let longest = frames_in(&folder.join("02 Bass.wav"));
         let mut without_keys = render_reverb_stem(&project, &tracks[1..], &[]).frames;
         without_keys.resize(longest as usize, Stereo::SILENCE);
@@ -559,7 +565,7 @@ mod tests {
 
         let notice = export_into(&state, &folder, "Song").unwrap();
 
-        assert_eq!(notice, "Exported “Song.mid” and 1 stem to “Song Export”: drag them into Logic at bar 1.");
+        assert_eq!(notice, "Exported “Song.mid”, 1 stem and “Song Mix.wav” to “Song Export”: drag them into Logic at bar 1.");
         let stem = folder.join("01 Vox.wav");
         assert_eq!(wav_shape(std::fs::File::open(&stem).unwrap()).unwrap().rate, RENDER_SAMPLE_RATE);
         let frames = frames_read_back(&stem);
@@ -591,9 +597,9 @@ mod tests {
 
         let notice = export_into(&state, &folder, "Song").unwrap();
 
-        assert_eq!(notice, "Exported “Song.mid” and 5 stems to “Song Export”: drag them into Logic at bar 1.");
+        assert_eq!(notice, "Exported “Song.mid”, 5 stems and “Song Mix.wav” to “Song Export”: drag them into Logic at bar 1.");
         let stems = ["01 Keys.wav", "02 Vox.wav", "03 Bass.wav", "04 Kit.wav", "05 Gtr.wav"];
-        assert_eq!(names_in(&folder), [&stems[..], &["Song.mid"]].concat());
+        assert_eq!(names_in(&folder), [&stems[..], &["Song Mix.wav", "Song.mid"]].concat());
         for (stem, render) in stems.iter().zip(stems_decoded_at_48_khz_from(&project_folder, &project)) {
             assert_eq!(std::fs::read(folder.join(stem)).unwrap(), wav_file(&render.frames, render.sample_rate), "{stem}");
         }
@@ -625,9 +631,9 @@ mod tests {
 
         assert_eq!(
             notice,
-            "Exported “Song.mid” and 2 stems to “Song Export”: drag them into Logic at bar 1. The audio clip “Take 2” is silent in its stem: its file audio/Vox.wav is missing or cannot be read. Put it back in the project folder and export again."
+            "Exported “Song.mid”, 2 stems and “Song Mix.wav” to “Song Export”: drag them into Logic at bar 1. The audio clip “Take 2” is silent in its stem and in the mix: its file audio/Vox.wav is missing or cannot be read. Put it back in the project folder and export again."
         );
-        assert_eq!(names_in(&folder), ["01 Vox.wav", "02 Gtr.wav", "Song.mid"]);
+        assert_eq!(names_in(&folder), ["01 Vox.wav", "02 Gtr.wav", "Song Mix.wav", "Song.mid"]);
         let vox_stem = frames_read_back(&folder.join("01 Vox.wav"));
         assert!(vox_stem[..BAR_FRAMES_AT_120_BPM].iter().any(|frame| frame.left > TAKE_LEVEL / 2.0), "bar 1 is heard");
         assert!(vox_stem[BAR_FRAMES_AT_120_BPM..].iter().all(|frame| *frame == Stereo::SILENCE), "the missing clip's bar is silent");
@@ -646,7 +652,7 @@ mod tests {
 
         let notice = export_into(&state, &folder, "Song").unwrap();
 
-        assert!(notice.ends_with("is silent in its stem: its file audio/Vox.wav is missing or cannot be read. Put it back in the project folder and export again."), "{notice}");
+        assert!(notice.ends_with("is silent in its stem and in the mix: its file audio/Vox.wav is missing or cannot be read. Put it back in the project folder and export again."), "{notice}");
         assert!(frames_read_back(&folder.join("01 Vox.wav")).iter().all(|frame| *frame == Stereo::SILENCE));
     }
 
@@ -661,7 +667,7 @@ mod tests {
 
         let notice = export_into(&state, &scratch("no-folder"), "Untitled").unwrap();
 
-        assert!(notice.ends_with("The audio clip “Take 1” is silent in its stem: its file audio/Vox.wav is missing or cannot be read. Put it back in the project folder and export again."), "{notice}");
+        assert!(notice.ends_with("The audio clip “Take 1” is silent in its stem and in the mix: its file audio/Vox.wav is missing or cannot be read. Put it back in the project folder and export again."), "{notice}");
     }
 
     #[test]
@@ -690,7 +696,127 @@ mod tests {
 
         let notice = export_into(&state, &scratch("present"), "Song").unwrap();
 
-        assert_eq!(notice, "Exported “Song.mid” and 1 stem to “Song Export”: drag them into Logic at bar 1.");
+        assert_eq!(notice, "Exported “Song.mid”, 1 stem and “Song Mix.wav” to “Song Export”: drag them into Logic at bar 1.");
+    }
+
+    fn mix_in(folder: &Path) -> Vec<u8> {
+        std::fs::read(folder.join("Song Mix.wav")).unwrap()
+    }
+
+    fn mixdown_padded_to(project: &Project, frames: u64) -> Vec<u8> {
+        let mut mixdown = render_to_the_end(project, &[]).frames;
+        mixdown.resize(frames as usize, Stereo::SILENCE);
+        wav_file(&mixdown, RENDER_SAMPLE_RATE)
+    }
+
+    const HALF_THE_MASTER: u8 = 50;
+
+    #[test]
+    fn an_export_writes_the_whole_mix_beside_the_stems_as_the_engine_mixes_it_through_the_master_and_as_long_as_the_stems() {
+        let mut session = keys_bass_and_kit();
+        session.edit(vec![Command::SetMasterVolume { percent: HALF_THE_MASTER }]).unwrap();
+        let project = session.project().clone();
+        let folder = scratch("mix");
+
+        let (notice, _) = export_choosing(session, &folder, SilentTracks::Include);
+
+        assert_eq!(notice, "Exported “Song.mid”, 3 stems and “Song Mix.wav” to “Song Export”: drag them into Logic at bar 1.");
+        assert_eq!(names_in(&folder), ["01 Keys.wav", "02 Bass.wav", "03 Kit.wav", "Song Mix.wav", "Song.mid"]);
+        let stem_length = frames_in(&folder.join("01 Keys.wav"));
+        assert_eq!(frames_in(&folder.join("Song Mix.wav")), stem_length);
+        assert_eq!(wav_shape(std::fs::File::open(folder.join("Song Mix.wav")).unwrap()).unwrap().rate, RENDER_SAMPLE_RATE);
+        assert_eq!(mix_in(&folder), mixdown_padded_to(&project, stem_length));
+        let mut at_full = project.clone();
+        at_full.apply(Command::SetMasterVolume { percent: saw_core::MASTER_AT_REST }).unwrap();
+        assert_ne!(mix_in(&folder), mixdown_padded_to(&at_full, stem_length), "the master volume is heard in the mix");
+        assert_stems_are(&folder, &project, &[("01 Keys.wav", 0), ("02 Bass.wav", 1), ("03 Kit.wav", 2)]);
+    }
+
+    #[test]
+    fn a_muted_track_left_out_is_not_in_the_mix() {
+        let folder = scratch("mix-left-out");
+
+        let (_, project) = export_choosing(keys_bass_and_kit_with(&[(1, TrackSetting::Muted(true))]), &folder, SilentTracks::LeaveOut);
+
+        let without_bass = export_of(&project, SilentTracks::LeaveOut).project;
+        assert_eq!(mix_in(&folder), mixdown_padded_to(&without_bass, frames_in(&folder.join("01 Keys.wav"))));
+    }
+
+    #[test]
+    fn a_muted_track_included_is_heard_in_the_mix_as_in_its_stem() {
+        let folder = scratch("mix-included");
+
+        let (_, project) = export_choosing(keys_bass_and_kit_with(&[(1, TrackSetting::Muted(true))]), &folder, SilentTracks::Include);
+
+        let length = frames_in(&folder.join("01 Keys.wav"));
+        assert_eq!(mix_in(&folder), mixdown_padded_to(&project.with_no_track_muted_or_soloed(), length));
+        assert_ne!(mix_in(&folder), mixdown_padded_to(&project, length), "with its mute, Bass would be silent in the mix");
+    }
+
+    fn lowpass() -> saw_core::PluginRef {
+        saw_core::PluginRef { id: "AULowpass".to_string(), state: Vec::new() }
+    }
+
+    fn with_an_effect_on_a_bus(mut session: Session) -> Session {
+        session.edit(vec![Command::AddBus { name: "Drums".to_string() }]).unwrap();
+        let bus = session.project().buses()[0].clone();
+        let kit = session.project().tracks()[2].id;
+        let with_an_effect = saw_core::Bus { strip: saw_core::Strip { effects: vec![lowpass()], effects_on: vec![true], ..bus.strip.clone() }, ..bus.clone() };
+        session
+            .edit(vec![
+                Command::RemoveBus { bus: bus.id },
+                Command::RestoreBus { index: 0, bus: with_an_effect, routed: Vec::new() },
+                Command::RouteTrack { track: kit, output: saw_core::Output::Bus(bus.id) },
+            ])
+            .unwrap();
+        session
+    }
+
+    fn export_with_no_plugin_helper(session: Session, folder: &Path) -> Result<String, String> {
+        let (state, _processor) = app_state_on_an_engine(session, RATE);
+        let mut job = take_export(&state, folder, "Song", SilentTracks::Include).unwrap();
+        job.helpers.program = PathBuf::from("/no/such/saw-plugin-helper");
+        run_export(job, put_stem)
+    }
+
+    fn assert_stopped_naming_the_plugin(failed: Result<String, String>, folder: &Path) {
+        let failed = failed.unwrap_err();
+        assert!(failed.starts_with("Could not export “Song”: "), "{failed}");
+        assert!(failed.contains("the plugin “AULowpass” could not start"), "{failed}");
+        assert_eq!(names_in(folder), ["Song.mid"]);
+    }
+
+    #[test]
+    fn a_plugin_effect_on_a_bus_is_started_for_the_mix_and_one_that_cannot_start_stops_the_export_naming_it() {
+        let folder = scratch("mix-bus-plugin");
+
+        let failed = export_with_no_plugin_helper(with_an_effect_on_a_bus(keys_bass_and_kit()), &folder);
+
+        assert_stopped_naming_the_plugin(failed, &folder);
+    }
+
+    #[test]
+    fn a_plugin_effect_on_the_master_is_started_for_the_mix_and_one_that_cannot_start_stops_the_export_naming_it() {
+        let mut session = keys_bass_and_kit();
+        session.edit(vec![Command::AddMasterEffect { effect: lowpass() }]).unwrap();
+        let folder = scratch("mix-master-plugin");
+
+        let failed = export_with_no_plugin_helper(session, &folder);
+
+        assert_stopped_naming_the_plugin(failed, &folder);
+    }
+
+    #[test]
+    fn with_a_switched_off_effect_on_the_bus_and_none_on_the_master_the_mix_needs_no_plugin() {
+        let mut session = with_an_effect_on_a_bus(keys_bass_and_kit());
+        let bus = session.project().buses()[0].clone();
+        let switched_off = saw_core::Bus { strip: saw_core::Strip { effects_on: vec![false], ..bus.strip.clone() }, ..bus.clone() };
+        session.edit(vec![Command::RemoveBus { bus: bus.id }, Command::RestoreBus { index: 0, bus: switched_off, routed: vec![session.project().tracks()[2].id] }]).unwrap();
+        let folder = scratch("mix-switched-off");
+
+        let notice = export_with_no_plugin_helper(session, &folder).unwrap();
+
+        assert!(notice.contains("“Song Mix.wav”"), "{notice}");
     }
 
     fn scratch(test: &str) -> PathBuf {
@@ -722,26 +848,26 @@ mod tests {
 
     #[test]
     fn the_panel_says_it_makes_a_folder_with_the_midi_file_and_a_wav_for_each_track_it_exports() {
-        assert_eq!(panel_title_words("Song", 3, false), "Export to Logic: a folder with “Song.mid” and a WAV for each of its 3 tracks.");
-        assert_eq!(panel_title_words("Song", 1, false), "Export to Logic: a folder with “Song.mid” and a WAV for its 1 track.");
-        assert_eq!(panel_title_words("Song", 0, false), "Export to Logic: a folder with only “Song.mid”.");
+        assert_eq!(panel_title_words("Song", 3, false, true), "Export to Logic: a folder with “Song.mid” and a WAV for each of its 3 tracks, and the whole mix as “Song Mix.wav”.");
+        assert_eq!(panel_title_words("Song", 1, false, true), "Export to Logic: a folder with “Song.mid” and a WAV for its 1 track, and the whole mix as “Song Mix.wav”.");
+        assert_eq!(panel_title_words("Song", 0, false, false), "Export to Logic: a folder with only “Song.mid”.");
     }
 
     #[test]
     fn the_panel_names_the_reverb_wav_when_a_track_sends_to_it() {
         assert_eq!(
-            panel_title_words("Song", 2, true),
-            "Export to Logic: a folder with “Song.mid” and a WAV for each of its 2 tracks, plus one for the reverb."
+            panel_title_words("Song", 2, true, true),
+            "Export to Logic: a folder with “Song.mid” and a WAV for each of its 2 tracks, plus one for the reverb, and the whole mix as “Song Mix.wav”."
         );
-        assert_eq!(panel_title_words("Song", 0, true), "Export to Logic: a folder with “Song.mid” and a WAV for the reverb.");
+        assert_eq!(panel_title_words("Song", 0, true, false), "Export to Logic: a folder with “Song.mid” and a WAV for the reverb.");
     }
 
     #[test]
     fn the_panel_counts_the_tracks_the_export_keeps() {
         let session = keys_bass_and_kit_with(&[(0, TrackSetting::Muted(true))]);
         let title = |silent| export_panel(None, None, &export_of(session.project(), silent)).title;
-        assert_eq!(title(SilentTracks::Include), "Export to Logic: a folder with “Untitled.mid” and a WAV for each of its 3 tracks.");
-        assert_eq!(title(SilentTracks::LeaveOut), "Export to Logic: a folder with “Untitled.mid” and a WAV for each of its 2 tracks.");
+        assert_eq!(title(SilentTracks::Include), "Export to Logic: a folder with “Untitled.mid” and a WAV for each of its 3 tracks, and the whole mix as “Untitled Mix.wav”.");
+        assert_eq!(title(SilentTracks::LeaveOut), "Export to Logic: a folder with “Untitled.mid” and a WAV for each of its 2 tracks, and the whole mix as “Untitled Mix.wav”.");
     }
 
     #[test]
@@ -762,12 +888,16 @@ mod tests {
     fn an_export_names_the_folder_and_the_file_to_drag_or_says_why_it_failed() {
         assert_eq!(exporting_words(Path::new("/Music/SAW/Song Export")), "Exporting to “Song Export”…");
         assert_eq!(
-            exported_words(Path::new("/Music/SAW/Song Export"), "Song", 3),
-            "Exported “Song.mid” and 3 stems to “Song Export”: drag them into Logic at bar 1."
+            exported_words(Path::new("/Music/SAW/Song Export"), "Song", 3, true),
+            "Exported “Song.mid”, 3 stems and “Song Mix.wav” to “Song Export”: drag them into Logic at bar 1."
         );
         assert_eq!(
             could_not_start_words("Song", &io::Error::other("no threads left")),
             "Could not export “Song”: the export could not start: no threads left"
+        );
+        assert_eq!(
+            exported_words(Path::new("/Music/SAW/Song Export"), "Song", 0, false),
+            "Exported “Song.mid” and no stems to “Song Export”: drag them into Logic at bar 1."
         );
         assert_eq!(stems_words(1), "1 stem");
         assert_eq!(stems_words(0), "no stems");
@@ -792,7 +922,7 @@ mod tests {
 
         let notice = export_into(&state, &folder, "Song").unwrap();
 
-        assert_eq!(notice, "Exported “Song.mid” and 1 stem to “Song Export”: drag them into Logic at bar 1.");
+        assert_eq!(notice, "Exported “Song.mid”, 1 stem and “Song Mix.wav” to “Song Export”: drag them into Logic at bar 1.");
         assert_eq!(as_it_was(&state), before);
         assert_eq!(before.3, Some(proposal));
         assert_eq!(std::fs::read(folder.join("Song.mid")).unwrap(), midi_file(&before.4, "Song"));

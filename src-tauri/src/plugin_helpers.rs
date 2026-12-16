@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Project, Session, StripKey, Track, TrackId};
-use saw_engine::{Effect, Instrument, NoteEvent, PlayingThrough, Stereo};
+use saw_engine::{BusId, Effect, Instrument, NoteEvent, PlayingThrough, Stereo};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Found, Parameter, Pressed, Reply, Request, Setting};
 
@@ -147,25 +147,49 @@ fn could_not_start(plugin: &PluginRef) -> impl FnOnce(io::Error) -> io::Error + 
 }
 
 pub fn playing_through(project: &Project, tracks: &[TrackId], start: &HelperStart) -> io::Result<HeldWhileRendering> {
+    tracks_playing_through(project, tracks, start, start.starting())
+}
+
+fn tracks_playing_through(project: &Project, tracks: &[TrackId], start: &HelperStart, starting: Starting) -> io::Result<HeldWhileRendering> {
     let mut held = HeldWhileRendering { helpers: Vec::new(), through: PlayingThrough::default() };
-    let starting = start.starting();
     for &track in tracks {
         if let Some(plugin) = plugin_of(project, track) {
             let (helper, instrument) = start.started_within(plugin, starting).map_err(could_not_start(plugin))?;
             held.helpers.push(helper);
             held.through.instruments.push((track, Box::new(instrument)));
         }
-        let mut chain: Vec<Box<dyn Effect>> = Vec::new();
-        for plugin in effects_heard(project, StripKey::Track(track)) {
-            let (helper, effect) = start.started_effect_within(plugin, starting).map_err(could_not_start(plugin))?;
-            held.helpers.push(helper);
-            chain.push(Box::new(effect));
-        }
+        let chain = held.chain_started(project, StripKey::Track(track), start, starting)?;
         if !chain.is_empty() {
             held.through.effects.push((track, chain));
         }
     }
     Ok(held)
+}
+
+pub fn playing_the_mix_through(project: &Project, start: &HelperStart) -> io::Result<HeldWhileRendering> {
+    let tracks: Vec<TrackId> = project.tracks().iter().map(|track| track.id).collect();
+    let starting = start.starting();
+    let mut held = tracks_playing_through(project, &tracks, start, starting)?;
+    for bus in project.buses() {
+        let chain = held.chain_started(project, StripKey::Bus(bus.id), start, starting)?;
+        if !chain.is_empty() {
+            held.through.bus_effects.push((BusId(bus.id.0), chain));
+        }
+    }
+    held.through.master_effects = held.chain_started(project, StripKey::Master, start, starting)?;
+    Ok(held)
+}
+
+impl HeldWhileRendering {
+    fn chain_started(&mut self, project: &Project, strip: StripKey, start: &HelperStart, starting: Starting) -> io::Result<Vec<Box<dyn Effect>>> {
+        let mut chain: Vec<Box<dyn Effect>> = Vec::new();
+        for plugin in effects_heard(project, strip) {
+            let (helper, effect) = start.started_effect_within(plugin, starting).map_err(could_not_start(plugin))?;
+            self.helpers.push(helper);
+            chain.push(Box::new(effect));
+        }
+        Ok(chain)
+    }
 }
 
 pub const A_WINDOW_OPENS_WITHIN: Duration = Duration::from_secs(2);

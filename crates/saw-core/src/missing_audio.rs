@@ -77,6 +77,6 @@ pub fn missing_audio_notice(project: &Project, missing: &MissingAudio) -> Option
 }
 
 pub fn missing_audio_in_export_notice(project: &Project, missing: &MissingAudio) -> Option<String> {
-    let words = NoticeWords { silent_alone: "silent in its stem", silent_together: "silent in their stems", put_back_and: "export again" };
+    let words = NoticeWords { silent_alone: "silent in its stem and in the mix", silent_together: "silent in their stems and in the mix", put_back_and: "export again" };
     notice(&silent_clips(project, missing), words)
 }

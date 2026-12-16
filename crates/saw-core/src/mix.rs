@@ -35,7 +35,11 @@ impl Track {
     }
 
     fn heard_alone(&self) -> Track {
-        Track { strip: Strip { muted: false, soloed: false, ..self.strip.clone() }, output: Output::Master, ..self.clone() }
+        Track { output: Output::Master, ..self.unsilenced() }
+    }
+
+    fn unsilenced(&self) -> Track {
+        Track { strip: Strip { muted: false, soloed: false, ..self.strip.clone() }, ..self.clone() }
     }
 }
 
@@ -111,6 +115,10 @@ impl Project {
     pub fn without_tracks(&self, left_out: &[TrackId]) -> Project {
         let tracks = self.tracks.iter().filter(|t| !left_out.contains(&t.id)).cloned().collect();
         Project { tracks, ..self.clone() }
+    }
+
+    pub fn with_no_track_muted_or_soloed(&self) -> Project {
+        Project { tracks: self.tracks.iter().map(Track::unsilenced).collect(), ..self.clone() }
     }
 
     pub fn track_levels(&self) -> Vec<(TrackId, f32)> {

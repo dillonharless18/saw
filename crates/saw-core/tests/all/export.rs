@@ -1,5 +1,5 @@
 use crate::common::track_names;
-use saw_core::export::{ReverbStemToWrite, SilentTracks, StemToWrite, export_of, midi_file_name, stem_file_name};
+use saw_core::export::{ReverbStemToWrite, SilentTracks, StemToWrite, export_of, midi_file_name, mix_file_name, stem_file_name};
 use saw_core::{Automated, Command, CurveEdit, Project, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
 
 #[test]
@@ -167,4 +167,50 @@ fn a_send_curve_held_at_nothing_gives_no_reverb_stem_though_the_slider_is_up() {
     send_curve(&mut project, vox, &[(0, 0.0), (3_840, 0.0)]);
 
     assert_eq!(export_of(&project, SilentTracks::Include).reverb, None);
+}
+
+#[test]
+fn the_mix_is_named_for_the_project_made_safe() {
+    assert_eq!(mix_file_name("Song"), "Song Mix.wav");
+    assert_eq!(mix_file_name("A/B: C"), "A-B- C Mix.wav");
+    assert_eq!(mix_file_name("  "), "Untitled Mix.wav");
+}
+
+#[test]
+fn with_no_track_exported_there_is_no_mix() {
+    let (mut project, [keys, vox, bass, kit]) = keys_vox_bass_kit();
+    assert_eq!(export_of(&Project::new(120.0, TimeSignature::new(4, 4)), SilentTracks::Include).mix, None);
+    for track in [keys, vox, bass, kit] {
+        set(&mut project, track, TrackSetting::Muted(true));
+    }
+
+    assert_eq!(export_of(&project, SilentTracks::LeaveOut).mix, None);
+    assert!(export_of(&project, SilentTracks::Include).mix.is_some());
+}
+
+#[test]
+fn with_silent_tracks_left_out_the_mix_is_the_exported_project_as_heard() {
+    let (mut project, [keys, vox, bass, _]) = keys_vox_bass_kit();
+    set(&mut project, vox, TrackSetting::Muted(true));
+    set(&mut project, keys, TrackSetting::Soloed(true));
+    set(&mut project, bass, TrackSetting::Soloed(true));
+
+    let export = export_of(&project, SilentTracks::LeaveOut);
+
+    assert_eq!(export.mix, Some(export.project.clone()));
+    assert_eq!(track_names(&export.project), ["Keys", "Bass"]);
+}
+
+#[test]
+fn with_silent_tracks_included_the_mix_hears_every_track_with_no_mute_or_solo_as_its_stem_does() {
+    let (mut project, [keys, _, bass, _]) = keys_vox_bass_kit();
+    set(&mut project, keys, TrackSetting::Muted(true));
+    set(&mut project, bass, TrackSetting::Soloed(true));
+
+    let mix = export_of(&project, SilentTracks::Include).mix.unwrap();
+
+    assert_eq!(track_names(&mix), ["Keys", "Vox", "Bass", "Kit"]);
+    assert!(mix.silent_tracks().is_empty());
+    assert!(mix.tracks().iter().all(|track| !track.strip.muted && !track.strip.soloed));
+    assert_eq!(mix.tracks().iter().map(|track| track.output).collect::<Vec<_>>(), project.tracks().iter().map(|track| track.output).collect::<Vec<_>>());
 }

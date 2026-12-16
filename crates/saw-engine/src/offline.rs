@@ -66,7 +66,16 @@ pub fn render_to_the_end(project: &Project, regions: &[AudioRegion]) -> Render {
 }
 
 pub fn render_to_the_end_through(project: &Project, regions: &[AudioRegion], through: PlayingThrough) -> Render {
-    rendered(Sequence::to_the_end_of(project, RENDER_SAMPLE_RATE, regions), through)
+    Render { sample_rate: RENDER_SAMPLE_RATE, frames: collected(|put| render_to_the_end_playing_through_into(project, regions, through, put)) }
+}
+
+pub fn render_to_the_end_playing_through_into<E>(
+    project: &Project,
+    regions: &[AudioRegion],
+    through: PlayingThrough,
+    put: impl FnMut(&[Stereo]) -> Result<(), E>,
+) -> Result<u64, E> {
+    rendered_into(Sequence::to_the_end_of(project, RENDER_SAMPLE_RATE, regions), through, put)
 }
 
 fn rendered(sequence: Sequence, through: PlayingThrough) -> Render {

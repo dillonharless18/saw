@@ -59,24 +59,34 @@ const goAhead = (state: Leaving, asking: Asking): LeavingStep => ({
 export function leavingStep(state: Leaving, event: LeavingEvent): LeavingStep {
   switch (event.kind) {
     case "asked":
-      if (!event.unsaved) return leadsTo(state, { kind: "goAhead", for: event.for });
-      return leadsTo({ ...state, asking: state.asking ?? { for: event.for }, error: null });
+      return askedToLeave(state, event);
     case "quitRequested":
       return leadsTo({ ...state, asking: { for: "quit" }, error: null });
     case "dontSave":
       return state.asking ? goAhead(state, state.asking) : leadsTo(state);
     case "cancelled":
-      if (!state.asking) return leadsTo(state);
-      return leadsTo({ ...state, asking: null }, state.asking.for === "quit" ? { kind: "callOffQuit" } : NOTHING);
+      return state.asking ? cancelled(state, state.asking) : leadsTo(state);
     case "saveAsked":
-      if (!state.asking) return leadsTo(state);
-      if (event.anotherUnderWay) return leadsTo({ ...state, error: ANOTHER_SAVE_UNDER_WAY });
-      return leadsTo({ ...state, saving: true, error: null }, { kind: "saveMusic" });
+      return state.asking ? saveAsked(state, event) : leadsTo(state);
     case "musicSaveEnded":
       return leadsTo({ ...state, saving: false, error: "failed" in event.outcome ? event.outcome.failed : state.error });
     case "conversationSaved":
       return afterTheConversationSaved(state, event);
   }
+}
+
+function askedToLeave(state: Leaving, { for: leavingFor, unsaved }: Extract<LeavingEvent, { kind: "asked" }>): LeavingStep {
+  if (!unsaved) return leadsTo(state, { kind: "goAhead", for: leavingFor });
+  return leadsTo({ ...state, asking: state.asking ?? { for: leavingFor }, error: null });
+}
+
+function cancelled(state: Leaving, asking: Asking): LeavingStep {
+  return leadsTo({ ...state, asking: null }, asking.for === "quit" ? { kind: "callOffQuit" } : NOTHING);
+}
+
+function saveAsked(state: Leaving, { anotherUnderWay }: Extract<LeavingEvent, { kind: "saveAsked" }>): LeavingStep {
+  if (anotherUnderWay) return leadsTo({ ...state, error: ANOTHER_SAVE_UNDER_WAY });
+  return leadsTo({ ...state, saving: true, error: null }, { kind: "saveMusic" });
 }
 
 function afterTheConversationSaved(

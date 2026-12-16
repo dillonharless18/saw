@@ -49,6 +49,10 @@ describe("a click on a track head", () => {
     expect(afterClick(chosen([2, 3, 4], 4), ORDER, 2, 5, "range")).toEqual({ selection: { chosen: [4, 5], anchor: 4 }, show: 5 });
   });
 
+  it("with ⇧ ranges from the track showing once the last track clicked is gone", () => {
+    expect(afterClick(chosen([2, 9], 9), ORDER, 2, 4, "range")).toEqual({ selection: { chosen: [2, 3, 4], anchor: 2 }, show: 2 });
+  });
+
   it("with ⌘ adds the track to the selection, keeps showing the track showing, and starts the next range there", () => {
     const added = afterClick(NO_TRACKS_CHOSEN, ORDER, 1, 4, "toggle");
 

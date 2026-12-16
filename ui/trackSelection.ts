@@ -17,6 +17,8 @@ export interface ClickKeys {
   readonly metaKey: boolean;
 }
 
+export const SELECT_HINT = "\u21e7-click to select every track from the last one clicked to it, \u2318-click to add it to the selection or take it out.";
+
 export const NO_TRACKS_CHOSEN: TrackSelection = { chosen: [], anchor: null };
 
 export const howClicked = ({ shiftKey, metaKey }: ClickKeys): SelectHow => (metaKey ? "toggle" : shiftKey ? "range" : "only");
@@ -42,7 +44,10 @@ function rangeTo(clicked: TrackId, current: readonly TrackId[], anchor: TrackId 
 }
 
 function toggled(clicked: TrackId, current: readonly TrackId[], order: readonly TrackId[], shown: TrackId | null): AfterClick {
-  if (!current.includes(clicked)) return { selection: { chosen: order.filter((id) => id === clicked || current.includes(id)), anchor: clicked }, show: shown ?? clicked };
+  if (!current.includes(clicked)) {
+    const added = order.filter((id) => id === clicked || current.includes(id));
+    return { selection: { chosen: added, anchor: clicked }, show: shown ?? clicked };
+  }
   const chosen = current.filter((id) => id !== clicked);
   if (chosen.length === 0) return { selection: { chosen: current, anchor: clicked }, show: clicked };
   return { selection: { chosen, anchor: clicked }, show: showingAmong(chosen, shown, chosen[0]) };

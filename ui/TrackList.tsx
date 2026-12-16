@@ -26,7 +26,7 @@ import { anyWayFrom, usePointerDrag } from "./pianoRoll/pointerDrag";
 import { MENU_KEYS, TrackMenu, useMenuOpener } from "./TrackMenu";
 import { trackColourStyle, type TrackColour } from "./trackColours";
 import { soundsToAdd } from "./trackMenuBar";
-import { howClicked, type SelectHow } from "./trackSelection";
+import { howClicked, SELECT_HINT, type SelectHow } from "./trackSelection";
 import { exportTrackWords } from "./singers";
 import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, onOthersTitle, othersHereTitle } from "./notesBehindWords";
 import { MuteAndSolo, PanControl, ReverbSendControl, Switch, TrackMix, flipsOnASpaceTap, type MixControlProps } from "./trackMixControls";
@@ -76,13 +76,11 @@ const MENU_HINT = " Right-click, Control-click or press Shift-F10 for Duplicate,
 
 const MOVE_HINT = " Drag it, or press \u2325\u2191 or \u2325\u2193, to move it up or down the tracks.";
 
-const SELECT_HINT = " \u21e7-click to select every track from the last one clicked to it, \u2318-click to add it to the selection or take it out.";
-
 const shownWords = (name: string, isShown: boolean, isSelected: boolean) =>
   isShown ? `${name} is showing in the editor` : isSelected ? `${name} is selected` : `Show ${name} in the editor`;
 
-const showTitle = (name: string, isShown: boolean, isSelected: boolean, several: boolean) =>
-  `${shownWords(name, isShown, isSelected)}. Double-click or press F2 to rename it.${several ? MOVE_HINT + SELECT_HINT : ""}${MENU_HINT}`;
+const showTitle = (name: string, isShown: boolean, isSelected: boolean, amongOthers: boolean) =>
+  `${shownWords(name, isShown, isSelected)}. Double-click or press F2 to rename it.${amongOthers ? `${MOVE_HINT} ${SELECT_HINT}` : ""}${MENU_HINT}`;
 
 const nameClass = (isShown: boolean, isSelected: boolean) => ["track", isShown && "is-shown", isSelected && "is-selected"].filter(Boolean).join(" ");
 

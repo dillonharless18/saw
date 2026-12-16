@@ -178,8 +178,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     setPicked(NOTHING_SELECTED);
   }, []);
 
-  const trackSelection = useTrackSelection({ whole, shownTrack, projectsOpened, show: chooseTrack });
-  const selectedTracks = trackSelection.selected;
+  const { selected: selectedTracks, names: selectedTrackNames, pick: pickTrack } = useTrackSelection({ whole, shownTrack, projectsOpened, show: chooseTrack });
   latest.current.selectedTracks = selectedTracks;
 
   const showClip = useCallback(
@@ -452,7 +451,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
               onColour={setTrackColour}
               onWrite={writeWith}
               selected={selectedTracks}
-              onPick={trackSelection.pick}
+              onPick={pickTrack}
             />
           </div>
         )}
@@ -472,7 +471,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             sounds={whole.sounds}
             plugins={plugins}
             proposed={proposedTracks}
-            onPick={trackSelection.pick}
+            onPick={pickTrack}
             onAdd={addTrack}
             onRename={renameTrack}
             onDuplicate={duplicateTrack}
@@ -556,7 +555,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
           bridge={bridge}
           selected={onScreenSelection}
           showing={shownTrack}
-          tracksSelected={trackSelection.names}
+          tracksSelected={selectedTrackNames}
           grid={grid}
           inView={barsInView}
           onView={changeView}

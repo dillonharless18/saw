@@ -1684,14 +1684,13 @@ button.track-plugin-name {
   align-self: flex-start;
 }
 
-.track-list .track.is-selected {
+.track-list .track.is-selected,
+.track-list .track.is-shown {
   border-color: var(--accent);
   background: var(--lit-fill);
 }
 
 .track-list .track.is-shown {
-  border-color: var(--accent);
-  background: var(--lit-fill);
   color: var(--text);
   font-weight: 600;
 }

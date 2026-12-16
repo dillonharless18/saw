@@ -23,7 +23,7 @@ describe("the context a question is sent with", () => {
 describe("the tracks selected in the context", () => {
   it("names them when the user has selected several", () => {
     expect(questionContext({ told, grid: "1/8", inView: null, lyrics: [], tracksSelected: ["Kick", "Snare", "Hats"] })).toBe(
-      'Tempo 120 bpm.\nNothing is selected.\nThe user\'s Grid step is 1/8. They have selected the tracks "Kick", "Snare" and "Hats" in the track list.',
+      'Tempo 120 bpm.\nNothing is selected.\nThe user\'s Grid step is 1/8. They have selected the tracks "Kick", "Snare" and "Hats".',
     );
   });
 

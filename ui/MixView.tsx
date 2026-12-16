@@ -16,7 +16,7 @@ import { trackChainOf, trackStrip } from "./effectsMenu";
 import { useCarrying, useDropTarget, type Carrying, type MixStrip } from "./mixCarrying";
 import { UprightFader } from "./UprightFader";
 import { choiceGivingKeysBack, clickGivingKeysBack } from "./givingKeysBack";
-import { howClicked, type SelectHow } from "./trackSelection";
+import { howClicked, SELECT_HINT, type SelectHow } from "./trackSelection";
 import { MuteAndSolo, PanControl, ReverbSendSlider, setByCurve } from "./trackMixControls";
 import type { TrackSliders } from "./trackSliders";
 
@@ -142,7 +142,10 @@ function MasterStrip({ volume, setBy, heard, onVolume, onDragStart, onDragEnd, p
 const stripClass = (over: boolean, isSelected: boolean) => ["mix-strip", over && "is-drop-target", isSelected && "is-selected"].filter(Boolean).join(" ");
 
 const stripNameTitle = (track: TrackView, isSelected: boolean) =>
-  `${isSelected ? `${track.name} is selected. ` : ""}Show ${track.name} in the piano roll, in Write (\u23181). \u21e7-click to select every track from the last one clicked to it, \u2318-click to add it to the selection or take it out.`;
+  `${isSelected ? `${track.name} is selected. ` : ""}Show ${track.name} in the piano roll, in Write (\u23181). ${SELECT_HINT}`;
+
+const stripNameClicked = (trackId: number, how: SelectHow, { onWrite, onPick }: Pick<StripProps, "onWrite" | "onPick">) =>
+  how === "only" ? onWrite(trackId) : onPick(trackId, how);
 
 function ChannelStrip({ track, isSelected, heard, restVolume, playheadTick, plugins, effectActions, sliders, buses, busActions, sendActions, onTrackSetting, onColour, onWrite, onPick, carrying }: StripProps) {
   const here: MixStrip = { strip: "track", track };
@@ -177,10 +180,7 @@ function ChannelStrip({ track, isSelected, heard, restVolume, playheadTick, plug
             className="quiet mix-strip-name"
             title={stripNameTitle(track, isSelected)}
             aria-keyshortcuts={MENU_KEYS}
-            onClick={(event) => {
-              const how = howClicked(event);
-              clickGivingKeysBack(() => (how === "only" ? onWrite(track.id) : onPick(track.id, how)))(event);
-            }}
+            onClick={(event) => clickGivingKeysBack(() => stripNameClicked(track.id, howClicked(event), { onWrite, onPick }))(event)}
           >
             {track.name}
           </button>

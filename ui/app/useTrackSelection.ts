@@ -12,12 +12,18 @@ export interface TrackSelectionShell {
 
 export type PickTrack = (trackId: TrackId, how: SelectHow) => void;
 
+export interface TrackSelectionHands {
+  readonly selected: readonly TrackId[];
+  readonly names: readonly string[];
+  readonly pick: PickTrack;
+}
+
 interface ChosenInProject {
   readonly opened: number;
   readonly selection: TrackSelection;
 }
 
-export function useTrackSelection({ whole, shownTrack, projectsOpened, show }: TrackSelectionShell) {
+export function useTrackSelection({ whole, shownTrack, projectsOpened, show }: TrackSelectionShell): TrackSelectionHands {
   const [kept, setKept] = useState<ChosenInProject>({ opened: projectsOpened, selection: NO_TRACKS_CHOSEN });
   const selection = kept.opened === projectsOpened ? kept.selection : NO_TRACKS_CHOSEN;
   const tracks = whole?.tracks;

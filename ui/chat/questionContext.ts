@@ -13,7 +13,7 @@ export interface WhatTheAppKnows {
 const quoted = (name: string) => `"${name}"`;
 
 const tracksSelectedWords = (names: readonly string[]) =>
-  names.length < 2 ? "" : ` They have selected the tracks ${namesInWords(names.map(quoted))} in the track list.`;
+  names.length < 2 ? "" : ` They have selected the tracks ${namesInWords(names.map(quoted))}.`;
 
 export function questionContext({ told, grid, inView, lyrics, tracksSelected }: WhatTheAppKnows): string {
   const looking = inView === null ? "" : ` Their editor has ${inView} in view.`;

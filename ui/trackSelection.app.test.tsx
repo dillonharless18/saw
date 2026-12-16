@@ -76,6 +76,19 @@ describe("selecting several tracks in the track list", () => {
   });
 });
 
+describe("the selection and another project", () => {
+  it("is forgotten when another project opens, even one with the same tracks", async () => {
+    const { bridge, user } = await renderApp();
+    await clickWith(user, "Shift", head("Hats"));
+    expect(selectedHeads()).toEqual(["Kick", "Snare", "Hats"]);
+
+    bridge.pickedInOpenPanel = { project: fourTracks, name: "Other" };
+    await pressKey("o", { metaKey: true });
+
+    await waitFor(() => expect(selectedHeads()).toEqual(["Kick"]));
+  });
+});
+
 describe("selecting several tracks in Mix", () => {
   it("marks the selected strips, adding by ⌘-click and a range by ⇧-click on a strip's name", async () => {
     const { user } = await renderMix();

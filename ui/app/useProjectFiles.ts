@@ -6,7 +6,7 @@ import type { ChatHandle } from "../chat/ChatPanel";
 import { messageOf } from "../errors";
 import type { LeavingTheProjectFor } from "../leaving";
 import { useLeaving } from "../useLeaving";
-import { useOpeningNotice } from "../useOpeningScreen";
+import { useOpeningScreen } from "../useOpeningScreen";
 import { useQuestion } from "../useQuestion";
 import type { SetNotice } from "./setNotice";
 import type { FileWork } from "./useFileWork";
@@ -97,18 +97,18 @@ export function useProjectFiles({
     [bridge, showSaved, withFile],
   );
 
-  const openingNotice = useOpeningNotice(bridge, setNotice);
+  const { screen: openingScreen, began, ended } = useOpeningScreen(bridge);
   const showOpened = useCallback(
     (open: () => Promise<OpenedProject | null>) =>
       withFile(async () => {
-        openingNotice.began();
-        const opened = await open().finally(openingNotice.ended);
+        began();
+        const opened = await open().finally(ended);
         if (opened === null) return;
         startOn(opened.project);
         setSavedAs(opened.name);
         setNotice(opened.notice);
       }),
-    [startOn, withFile, openingNotice.began, openingNotice.ended],
+    [startOn, withFile, began, ended],
   );
   const openAnother = useCallback(() => showOpened(() => bridge.openProject()), [bridge, showOpened]);
   const reopenLast = useCallback(() => showOpened(() => bridge.reopenLastProject()), [bridge, showOpened]);
@@ -174,18 +174,24 @@ export function useProjectFiles({
   const reopenAtLaunch = useRef(reopenLast);
   useEffect(() => {
     let mounted = true;
-    Promise.all([bridge.getProject(), bridge.projectName()]).then(([launched, name]) => {
-      if (!mounted) return;
-      setWhole(launched);
-      setSavedAs(name);
-      reopenAtLaunch.current();
-    });
+    Promise.all([bridge.getProject(), bridge.projectName()])
+      .then(([launched, name]) => {
+        if (!mounted) return;
+        setWhole(launched);
+        setSavedAs(name);
+        reopenAtLaunch.current();
+      })
+      .catch((error) => {
+        console.error("could not show the project at launch:", error);
+        ended();
+      });
     return () => {
       mounted = false;
     };
-  }, [bridge]);
+  }, [bridge, ended]);
 
   return {
+    openingScreen,
     creating,
     setCreating,
     createError,

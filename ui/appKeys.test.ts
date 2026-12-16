@@ -31,6 +31,7 @@ const idle: KeyState = {
   creating: false,
   inSettings: false,
   opening: false,
+  loading: false,
   selected: 0,
   chosenNotes: [],
   clipboard: "nothing",
@@ -57,6 +58,9 @@ type Row = [string, KeyPress, Partial<KeyState>, ReturnType<typeof keyOutcome>];
 
 describe("the app's keyboard", () => {
   const rows: Row[] = [
+    ["the loading screen keeps Space from playing the project behind it", press(" "), { loading: true }, LEFT_ALONE],
+    ["the loading screen keeps ⌘S, ⌘Z and the selection's keys from the project behind it", cmd("s"), { loading: true, ...withNotes }, LEFT_ALONE],
+    ["the loading screen keeps ⌘. from the chat behind it", cmd("."), { loading: true }, LEFT_ALONE],
     ["⌘. stops Claude, even with the unsaved prompt up", cmd("."), { leaving: true }, taken({ type: "stopClaude" })],
     ["⌘. stops Claude while typing", cmd(".", { target: IN_TEXT }), {}, taken({ type: "stopClaude" })],
     ["Escape keeps the proposal while asked whether to discard it, before rejecting it", press("Escape"), askingToDiscard, taken({ type: "keepProposal" })],

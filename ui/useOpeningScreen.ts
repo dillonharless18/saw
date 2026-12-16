@@ -1,14 +1,12 @@
-import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 
-import { openingWords } from "./appView";
-import type { Bridge, ProjectOpening } from "./bridge";
+import type { Bridge } from "./bridge";
+import { AT_LAUNCH, openingAfter, openingScreen } from "./openingState";
 
 export const STILL_OPENING_AFTER_MS = 10_000;
 
-type SetNotice = Dispatch<SetStateAction<string | null>>;
-
-export function useOpeningNotice(bridge: Bridge, setNotice: SetNotice) {
-  const underWay = useRef(false);
+export function useOpeningScreen(bridge: Bridge) {
+  const [state, dispatch] = useReducer(openingAfter, AT_LAUNCH);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const stopTiming = useCallback(() => {
@@ -16,33 +14,25 @@ export function useOpeningNotice(bridge: Bridge, setNotice: SetNotice) {
     timer.current = null;
   }, []);
 
-  const show = useCallback(
-    (opening: ProjectOpening) => {
-      stopTiming();
-      setNotice(openingWords(opening, false));
-      timer.current = setTimeout(() => setNotice(openingWords(opening, true)), STILL_OPENING_AFTER_MS);
-    },
-    [setNotice, stopTiming],
-  );
-
   useEffect(
     () =>
       bridge.onProjectOpening((opening) => {
-        if (underWay.current) show(opening);
+        stopTiming();
+        dispatch({ type: "told", opening });
+        timer.current = setTimeout(() => dispatch({ type: "aWhile" }), STILL_OPENING_AFTER_MS);
       }),
-    [bridge, show],
+    [bridge, stopTiming],
   );
 
   useEffect(() => stopTiming, [stopTiming]);
 
-  const began = useCallback(() => {
-    underWay.current = true;
-  }, []);
+  const began = useCallback(() => dispatch({ type: "began" }), []);
 
   const ended = useCallback(() => {
-    underWay.current = false;
     stopTiming();
+    dispatch({ type: "ended" });
   }, [stopTiming]);
 
-  return { began, ended };
+  const screen = useMemo(() => openingScreen(state), [state]);
+  return { screen, began, ended };
 }

@@ -1,4 +1,4 @@
-import type { AiAppsView, BusLevelView, BusView, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, ProjectView, ProposalPart, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, TrackView } from "../bridge";
+import type { AiAppsView, BusLevelView, BusView, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, ProjectOpening, ProjectView, ProposalPart, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, TrackView } from "../bridge";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
 import { bus, clipOverBars, emptyProject, type FakeHit, NO_AI_APPS, track } from "../testing/fakeBridge";
@@ -13,7 +13,8 @@ export type Opening =
   | { type: "soundSettings"; track: string }
   | { type: "levels"; levels: LevelView[]; master: MasterSideView[]; buses?: BusLevelView[] }
   | { type: "trackHeads"; hidden: TrackHeadPart[] }
-  | { type: "takeNudge"; take: Omit<TakeView, "taught"> };
+  | { type: "takeNudge"; take: Omit<TakeView, "taught"> }
+  | { type: "projectOpening"; opening: ProjectOpening };
 
 export interface Scene {
   name: string;
@@ -573,6 +574,7 @@ const SCENES: Record<string, () => Scene> = {
       proposal: { range: { startTick: 0, endTick: NEW_PROJECT_BARS * BAR }, removed: [], added: MELODY },
       opening: { type: "ask", question: MELODY_ASKED, shows: MELODY_SAID },
     }),
+  "opening-project": () => sceneOf("opening-project", song(KEYS), { opening: { type: "projectOpening", opening: { name: "totoro house", started: 3, of: 10 } } }),
 };
 
 const SIXTEENTH_SECONDS = 0.15;

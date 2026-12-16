@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import { createFakeBridge } from "./testing/fakeBridge";
+import { renderLoaded } from "./testing/renderLoaded";
 
 afterEach(cleanup);
 
@@ -16,7 +17,7 @@ describe("transport keyboard control", () => {
   it("starts playback when Space is pressed", async () => {
     const bridge = createFakeBridge();
     const user = userEvent.setup();
-    render(<App bridge={bridge} />);
+    await renderLoaded(<App bridge={bridge} />);
 
     await user.keyboard(" ");
 
@@ -26,7 +27,7 @@ describe("transport keyboard control", () => {
 
   it("toggles once when Space is held down and auto-repeats", async () => {
     const bridge = createFakeBridge();
-    render(<App bridge={bridge} />);
+    await renderLoaded(<App bridge={bridge} />);
 
     // The OS sends one keydown, then repeated keydowns flagged `repeat`.
     fireEvent.keyDown(window, { code: "Space", key: " " });

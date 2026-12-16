@@ -1,4 +1,4 @@
-import { fireEvent, getConfig, screen } from "@testing-library/dom";
+import { fireEvent, getConfig, screen, waitFor } from "@testing-library/dom";
 
 import type { PreviewBridge } from "./previewProps";
 import type { Scene } from "./scenes";
@@ -46,6 +46,14 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
         bridge.emitMasterLevel(opening.master);
         bridge.emitBusLevels(opening.buses ?? []);
       });
+      return;
+    case "projectOpening":
+      await withinAct(() => bridge.chooseFromFileMenu("open"));
+      await waitFor(() => {
+        if (bridge.openCalls === 0) throw new Error("Open has not asked for a folder yet");
+      });
+      await withinAct(() => bridge.tellOpening(opening.opening));
+      await screen.findByRole("progressbar", { name: "Plugins started" });
       return;
     case "trackHeads":
       await withinAct(() => opening.hidden.forEach((part) => bridge.chooseTrackHeadFromMenu(part)));

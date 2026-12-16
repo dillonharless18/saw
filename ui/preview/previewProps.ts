@@ -22,6 +22,10 @@ export function previewProps(scene: Scene): AppProps & { bridge: PreviewBridge }
   bridge.nextTaughtId = Math.max(-1, ...scene.taughtSounds.map((sound) => sound.id)) + 1;
   bridge.phraseWillTeach = scene.phraseWillTeach;
   if (scene.opening.type === "takeNudge") bridge.takeKept = scene.opening.take;
+  if (scene.opening.type === "projectOpening") {
+    bridge.pickedInOpenPanel = { name: scene.opening.opening.name, project: scene.project };
+    bridge.holdOpen = true;
+  }
   if (scene.proposal) bridge.nextProposal = scene.proposal;
   if (scene.earlier) withEarlierChat(bridge, scene.earlier);
   const provider = createPreviewProvider(scene.scripts);

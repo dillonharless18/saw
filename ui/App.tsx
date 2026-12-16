@@ -40,6 +40,8 @@ import { notesForWords as notesForWordsOf } from "./model/toolRequests";
 import { NOTHING_SPENT, spentAfter, type CallUsage, type Spent } from "./model/usage";
 import { MixView } from "./MixView";
 import { newerProjectOf } from "./newerProject";
+import { OpeningScreen } from "./OpeningScreen";
+import { coversTheProject } from "./openingState";
 import { PaneDivider } from "./PaneDivider";
 import type { LaneSetting } from "./automationLane";
 import type { Shown } from "./pianoRoll/frameState";
@@ -148,7 +150,8 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const { takeAskedFor, seek, goToStart, toggle, record } = usePlaying({ bridge, chat, latest, takeUnderway, setPlayheadTick, requestView, setNotice });
   const fileWork = useFileWork(setNotice);
   const files = useProjectFiles({ bridge, chat, fileWork, startOn, setWhole, setNotice, whole, unsaved, conversationWaitingForFirstSave, claudeBusy, takeUnderway, takeAskedFor });
-  const { creating, opening, leaving: leavingNow } = files;
+  const { creating, opening, leaving: leavingNow, openingScreen } = files;
+  const covered = coversTheProject(openingScreen);
   const { leaving, cancelLeaving } = leavingNow;
   const exports = useExports({ bridge, latest, fileWork, notice, setNotice });
   const { plugins, pluginStopped, rescanPlugins, openPlugin, restartTrackPlugin, restartPlugin } = usePlugins({ bridge, setWhole, setNotice });
@@ -336,6 +339,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
       creating,
       inSettings: aSheetIsUp(windows.up),
       opening,
+      loading: covered,
       selected: mixing ? 0 : selection.length,
       chosenNotes: mixing ? [] : chosenNotes,
       clipboard: mixing && clipboard.current.holds === "notes" ? "nothing" : clipboard.current.holds,
@@ -391,205 +395,208 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     </>
   );
   return (
-    <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <AppToolbar
-        bridge={bridge}
-        whole={whole}
-        project={project}
-        shownTrack={shownTrack}
-        onDrumTrack={onDrumTrack}
-        transport={transport}
-        proposal={proposal}
-        toolbarHidden={toolbarHidden}
-        pencil={pencil}
-        grid={grid}
-        scales={scales}
-        coreAnswers={coreAnswers}
-        selection={selection}
-        selectedNotes={selectedNotes}
-        chosenNotes={chosenNotes}
-        pads={pads}
-        keyboards={keyboards}
-        dialogIsUp={dialogIsUp}
-        actions={toolbarActions}
-      />
-      <AppNotice
-        shownNotice={shownNotice}
-        notice={notice}
-        teachingNudge={teachingNudge}
-        exportInFinder={exports.exportInFinder}
-        pluginStopped={pluginStopped}
-        dialogIsUp={dialogIsUp}
-        onTeach={windows.teachOnTheTake}
-        onShowInFinder={exports.showExportInFinder}
-        onRestart={restartPlugin}
-        onDismiss={() => setNotice(null)}
-      />
-      <div inert={dialogIsUp} className="workspace" style={paneSizes.style}>
-        {mixing && whole && (
-          <div className="mix-column">
-            {proposalBar}
-            {songMap}
-            <MixView
+    <>
+      <main inert={covered} style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+        <AppToolbar
+          bridge={bridge}
+          whole={whole}
+          project={project}
+          shownTrack={shownTrack}
+          onDrumTrack={onDrumTrack}
+          transport={transport}
+          proposal={proposal}
+          toolbarHidden={toolbarHidden}
+          pencil={pencil}
+          grid={grid}
+          scales={scales}
+          coreAnswers={coreAnswers}
+          selection={selection}
+          selectedNotes={selectedNotes}
+          chosenNotes={chosenNotes}
+          pads={pads}
+          keyboards={keyboards}
+          dialogIsUp={dialogIsUp}
+          actions={toolbarActions}
+        />
+        <AppNotice
+          shownNotice={shownNotice}
+          notice={notice}
+          teachingNudge={teachingNudge}
+          exportInFinder={exports.exportInFinder}
+          pluginStopped={pluginStopped}
+          dialogIsUp={dialogIsUp}
+          onTeach={windows.teachOnTheTake}
+          onShowInFinder={exports.showExportInFinder}
+          onRestart={restartPlugin}
+          onDismiss={() => setNotice(null)}
+        />
+        <div inert={dialogIsUp} className="workspace" style={paneSizes.style}>
+          {mixing && whole && (
+            <div className="mix-column">
+              {proposalBar}
+              {songMap}
+              <MixView
+                tracks={whole.tracks}
+                levels={levels}
+                masterLevel={masterLevel}
+                restVolume={whole.restVolume}
+                playheadTick={playheadTick}
+                plugins={plugins}
+                effectActions={effectActions}
+                sliders={sliders}
+                buses={whole.buses}
+                busLevels={busLevels}
+                busActions={buses}
+                sendActions={sends}
+                master={master}
+                masterEffects={masterEffects}
+                onMoveEffect={moveEffect}
+                onTrackSetting={setTrackSetting}
+                onColour={setTrackColour}
+                onWrite={writeWith}
+                selected={selectedTracks}
+                onPick={pickTrack}
+              />
+            </div>
+          )}
+          {!mixing && shown && whole && (
+            <TrackList
               tracks={whole.tracks}
+              playheadTick={playheadTick}
               levels={levels}
               masterLevel={masterLevel}
+              shown={shown.trackId}
+              selected={selectedTracks}
+              othersShown={whole.othersShown}
+              clipsShown={whole.clipsShown}
+              soundMenus={whole.soundMenus}
+              trackHeads={trackHeads}
               restVolume={whole.restVolume}
-              playheadTick={playheadTick}
+              sounds={whole.sounds}
               plugins={plugins}
+              proposed={proposedTracks}
+              onPick={pickTrack}
+              onAdd={addTrack}
+              onRename={renameTrack}
+              onDuplicate={duplicateTrack}
+              onColour={setTrackColour}
+              onMove={moveTrack}
+              onSound={setTrackSound}
+              onOpenPlugin={openPlugin}
+              onRestartPlugin={restartTrackPlugin}
+              onOpenSound={soundWindow.open}
               effectActions={effectActions}
-              sliders={sliders}
-              buses={whole.buses}
-              busLevels={busLevels}
-              busActions={buses}
-              sendActions={sends}
+              onDelete={deleteTrack}
+              onExport={exports.exportTrack}
+              onTrackSetting={setTrackSetting}
+              onOthersShown={setOthersShown}
+              onClipsShown={setClipsShown}
+              onSoundMenus={setSoundMenus}
               master={master}
               masterEffects={masterEffects}
-              onMoveEffect={moveEffect}
-              onTrackSetting={setTrackSetting}
-              onColour={setTrackColour}
-              onWrite={writeWith}
-              selected={selectedTracks}
-              onPick={pickTrack}
+              sliders={sliders}
             />
-          </div>
-        )}
-        {!mixing && shown && whole && (
-          <TrackList
-            tracks={whole.tracks}
-            playheadTick={playheadTick}
-            levels={levels}
-            masterLevel={masterLevel}
-            shown={shown.trackId}
-            selected={selectedTracks}
-            othersShown={whole.othersShown}
-            clipsShown={whole.clipsShown}
-            soundMenus={whole.soundMenus}
-            trackHeads={trackHeads}
-            restVolume={whole.restVolume}
-            sounds={whole.sounds}
-            plugins={plugins}
-            proposed={proposedTracks}
-            onPick={pickTrack}
-            onAdd={addTrack}
-            onRename={renameTrack}
-            onDuplicate={duplicateTrack}
-            onColour={setTrackColour}
-            onMove={moveTrack}
-            onSound={setTrackSound}
-            onOpenPlugin={openPlugin}
-            onRestartPlugin={restartTrackPlugin}
-            onOpenSound={soundWindow.open}
-            effectActions={effectActions}
-            onDelete={deleteTrack}
-            onExport={exports.exportTrack}
-            onTrackSetting={setTrackSetting}
-            onOthersShown={setOthersShown}
-            onClipsShown={setClipsShown}
-            onSoundMenus={setSoundMenus}
-            master={master}
-            masterEffects={masterEffects}
-            sliders={sliders}
+          )}
+          {!mixing && shown && whole && <PaneDivider {...paneSizes.divider("trackList")} />}
+          {soundWindow.shown && <SoundSettingsWindow key={soundWindow.shown.track.id} {...soundWindow.shown} sends={soundWindow.sends} onGlide={setGlideTime} onClose={soundWindow.close} />}
+          {!mixing && (
+            <div className="roll-column" style={colourOfTheShownTrack(whole?.tracks, shown?.trackId)}>
+              {proposalBar}
+              {shown && whole?.clipsShown && songMap}
+              {shown && (
+                <PianoRoll
+                  key={projectsOpened}
+                  project={shown.onRoll}
+                  behind={shown.behind}
+                  live={liveNotes}
+                  clips={shown.clips}
+                  pads={shown.pads}
+                  home={shown.home}
+                  audio={shown.audio}
+                  peaksOf={bridge.audioPeaks}
+                  playheadTick={playheadTick}
+                  selection={selection}
+                  selectedClip={selectedClip}
+                  grid={grid}
+                  pencil={pencil}
+                  onEdit={editOnRoll}
+                  onAudition={auditionPad}
+                  onSelect={selectNotes}
+                  onSelectClip={selectClip}
+                  onRenameClip={renameClip}
+                  onDropClip={dropClip}
+                  tracksToSendTo={clipSendTargets}
+                  onMoveClipToTrack={dropClip}
+                  onCopyClipToTrack={copyClipToTrack}
+                  onResizeClip={resizeClip}
+                  onLoopClip={loopClip}
+                  onRepeatsPressed={setNotice}
+                  onDrawClip={drawClip}
+                  onSeek={seek}
+                  playing={playing}
+                  viewRequest={viewRequest}
+                  onViewChange={setInView}
+                  onPreview={showDragEffect}
+                  lanesShown={lanesShown}
+                  onLanesShown={setLanesShown}
+                  lyricOf={lyricOf}
+                  onOpenLyric={openLyric}
+                  onLyricDone={lyricDone}
+                />
+              )}
+            </div>
+          )}
+          <PaneDivider {...paneSizes.divider("chat")} />
+          <ChatPanel
+            ref={chat}
+            recording={takeUnderway}
+            key={projectsOpened}
+            onBusy={setClaudeBusy}
+            onSpent={addSessionSpent}
+            musicUnsaved={project?.unsaved ?? false}
+            onWaitingForFirstSave={setConversationWaitingForFirstSave}
+            bridge={bridge}
+            selected={onScreenSelection}
+            showing={shownTrack}
+            tracksSelected={selectedTrackNames}
+            grid={grid}
+            inView={barsInView}
+            onView={changeView}
+            sounds={soundsOf(whole)}
+            kindsOfChange={kindsOf(whole)}
+            createProvider={createProvider}
+            readPicture={readPictureHere}
+            scales={scales}
+            inputRef={chatInput}
+            proposal={proposal}
+            accepted={acceptedProposals}
+            setAside={whole?.setAside ?? NONE_SET_ASIDE}
+            onBringBack={bringBack}
+            {...undoHistoryOf(project)}
+            onUndoStep={undoStep}
+            onProject={showChangeMadeElsewhere}
+            onAccept={acceptProposal}
+            onReject={rejectProposal}
+            onHear={hear}
+            onPickVariation={pickVariation}
+            onPickAudio={files.pickAudioForClaude}
+            onExportTrack={exports.exportTrackForClaude}
+            proposalInRoll={proposalInRoll}
+            notesForWords={notesForWords}
           />
-        )}
-        {!mixing && shown && whole && <PaneDivider {...paneSizes.divider("trackList")} />}
-        {soundWindow.shown && <SoundSettingsWindow key={soundWindow.shown.track.id} {...soundWindow.shown} sends={soundWindow.sends} onGlide={setGlideTime} onClose={soundWindow.close} />}
-        {!mixing && (
-          <div className="roll-column" style={colourOfTheShownTrack(whole?.tracks, shown?.trackId)}>
-            {proposalBar}
-            {shown && whole?.clipsShown && songMap}
-            {shown && (
-              <PianoRoll
-                key={projectsOpened}
-                project={shown.onRoll}
-                behind={shown.behind}
-                live={liveNotes}
-                clips={shown.clips}
-                pads={shown.pads}
-                home={shown.home}
-                audio={shown.audio}
-                peaksOf={bridge.audioPeaks}
-                playheadTick={playheadTick}
-                selection={selection}
-                selectedClip={selectedClip}
-                grid={grid}
-                pencil={pencil}
-                onEdit={editOnRoll}
-                onAudition={auditionPad}
-                onSelect={selectNotes}
-                onSelectClip={selectClip}
-                onRenameClip={renameClip}
-                onDropClip={dropClip}
-                tracksToSendTo={clipSendTargets}
-                onMoveClipToTrack={dropClip}
-                onCopyClipToTrack={copyClipToTrack}
-                onResizeClip={resizeClip}
-                onLoopClip={loopClip}
-                onRepeatsPressed={setNotice}
-                onDrawClip={drawClip}
-                onSeek={seek}
-                playing={playing}
-                viewRequest={viewRequest}
-                onViewChange={setInView}
-                onPreview={showDragEffect}
-                lanesShown={lanesShown}
-                onLanesShown={setLanesShown}
-                lyricOf={lyricOf}
-                onOpenLyric={openLyric}
-                onLyricDone={lyricDone}
-              />
-            )}
-          </div>
-        )}
-        <PaneDivider {...paneSizes.divider("chat")} />
-        <ChatPanel
-          ref={chat}
-          recording={takeUnderway}
-          key={projectsOpened}
-          onBusy={setClaudeBusy}
-          onSpent={addSessionSpent}
-          musicUnsaved={project?.unsaved ?? false}
-          onWaitingForFirstSave={setConversationWaitingForFirstSave}
+        </div>
+        <AppDialogs
           bridge={bridge}
-          selected={onScreenSelection}
-          showing={shownTrack}
-          tracksSelected={selectedTrackNames}
-          grid={grid}
-          inView={barsInView}
-          onView={changeView}
-          sounds={soundsOf(whole)}
-          kindsOfChange={kindsOf(whole)}
-          createProvider={createProvider}
-          readPicture={readPictureHere}
-          scales={scales}
-          inputRef={chatInput}
-          proposal={proposal}
-          accepted={acceptedProposals}
-          setAside={whole?.setAside ?? NONE_SET_ASIDE}
-          onBringBack={bringBack}
-          {...undoHistoryOf(project)}
-          onUndoStep={undoStep}
-          onProject={showChangeMadeElsewhere}
-          onAccept={acceptProposal}
-          onReject={rejectProposal}
-          onHear={hear}
-          onPickVariation={pickVariation}
-          onPickAudio={files.pickAudioForClaude}
-          onExportTrack={exports.exportTrackForClaude}
-          proposalInRoll={proposalInRoll}
-          notesForWords={notesForWords}
+          files={files}
+          exports={exports}
+          windows={windows}
+          edits={edits}
+          sessionSpent={sessionSpent}
+          toolbarHidden={toolbarHidden}
+          setToolbarHidden={settings.setToolbarHidden}
         />
-      </div>
-      <AppDialogs
-        bridge={bridge}
-        files={files}
-        exports={exports}
-        windows={windows}
-        edits={edits}
-        sessionSpent={sessionSpent}
-        toolbarHidden={toolbarHidden}
-        setToolbarHidden={settings.setToolbarHidden}
-      />
-    </main>
+      </main>
+      <OpeningScreen screen={openingScreen} />
+    </>
   );
 }

@@ -35,6 +35,7 @@ export interface KeyState {
   creating: boolean;
   inSettings: boolean;
   opening: boolean;
+  loading: boolean;
   selected: number;
   chosenNotes: readonly VelocityNote[];
   clipboard: ClipboardHolds;
@@ -156,6 +157,8 @@ export function arrowMove(key: string, shift: boolean, gridTicks: number): { del
   if (timeWay === undefined || shift) return null;
   return { deltaTicks: timeWay * gridTicks, deltaPitch: 0 };
 }
+
+const loadingScreenOwnsKeys: Rule = (_press, state) => (state.loading ? passedOn(null) : NEXT_RULE);
 
 const stopClaude: Rule = (press) => (press.metaKey && press.key === "." ? taken({ type: "stopClaude" }) : NEXT_RULE);
 
@@ -353,6 +356,7 @@ const enterGoesToStart: Rule = (press, state) =>
   bareEnter(press) && !state.proposal ? takenOnce(press, { type: "goToStart" }) : NEXT_RULE;
 
 const RULES_IN_ORDER: readonly Rule[] = [
+  loadingScreenOwnsKeys,
   stopClaude,
   discardPromptOwnsKeys,
   unsavedPromptOwnsKeys,

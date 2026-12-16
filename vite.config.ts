@@ -24,6 +24,7 @@ export default defineConfig(() => ({
   },
   test: {
     environment: "jsdom",
+    isolate: false,
     setupFiles: ["./test-setup.ts"],
   },
 }));

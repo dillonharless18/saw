@@ -22,6 +22,10 @@ pub(crate) struct SendMix {
 }
 
 impl SendMix {
+    pub fn silenced(self) -> SendMix {
+        SendMix { amount: NOTHING, curve: FrameCurve::NONE, ..self }
+    }
+
     fn amount_at(&self, frame: u64) -> f32 {
         self.curve.value_at(frame).map_or(self.amount, fraction_sent)
     }

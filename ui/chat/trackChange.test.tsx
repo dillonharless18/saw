@@ -1192,4 +1192,8 @@ describe("Claude and buses", () => {
     expect(SYSTEM_PROMPT).toContain("deleting a bus sends its tracks to Master in the same step");
     expect(SYSTEM_PROMPT).toContain('The track list says "out to the bus');
   });
+
+  it("is told that a muted bus silences its tracks' sends too", () => {
+    expect(SYSTEM_PROMPT).toContain("A muted bus is silent in full: the tracks going to it are heard nowhere, their reverb sends and their sends to other buses included");
+  });
 });

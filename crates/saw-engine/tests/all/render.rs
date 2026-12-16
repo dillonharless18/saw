@@ -646,6 +646,20 @@ fn a_buses_effect_and_fader_are_heard_in_the_mixdown_and_in_no_stem() {
 }
 
 #[test]
+fn a_muted_bus_leaves_the_mixdown_silent_with_its_tracks_sends_to_another_bus_and_the_reverb() {
+    let mut on_a_bus = a_synth_on_a_bus();
+    on_a_bus.project.apply(Command::AddBus { name: "Other".into() }).expect("a second bus is room enough");
+    let other = on_a_bus.project.buses()[1].id;
+    on_a_bus.project.apply(Command::AddSend { strip: saw_core::StripKey::Track(on_a_bus.track), place: 0, bus: other, amount: SENT_ALL }).expect("the bus is in the project");
+    send(&mut on_a_bus.project, on_a_bus.track, SENT_ALL);
+    assert!(peak(&render_to_the_end(&on_a_bus.project, &[]).frames) > AUDIBLE);
+
+    on_a_bus.project.set_bus_setting(on_a_bus.bus, StripSetting::Muted(true)).expect("a bus can be muted");
+
+    assert_eq!(peak(&render_to_the_end(&on_a_bus.project, &[]).frames), 0.0);
+}
+
+#[test]
 fn a_bus_panned_hard_left_leaves_the_mixdowns_right_side_silent_and_its_tracks_stem_centred() {
     let mut on_a_bus = a_synth_on_a_bus();
     on_a_bus.project.apply(Command::SetBusPan { bus: on_a_bus.bus, pan: -100 }).expect("hard left is on the slider");

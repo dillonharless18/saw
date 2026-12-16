@@ -438,7 +438,7 @@ impl Sequence {
         let is_a_bus = |bus: &BusId| buses.iter().any(|mix| mix.bus == bus.0);
         let bus_named_for = |track: u32| outputs.iter().find(|(on, bus)| on.0 == track && is_a_bus(bus)).map(|(_, bus)| bus.0);
         let tracks = self.tracks.into_iter().map(|mix| TrackMix { bus: bus_named_for(mix.track), ..mix }).collect();
-        Self { tracks, buses, ..self }.keeping_the_sends_between_its_strips().heard_through_the_solos()
+        Self { tracks, buses, ..self }.keeping_the_sends_between_its_strips().heard_through_the_solos().silencing_what_the_tracks_on_muted_buses_send()
     }
 
     fn keeping_the_sends_between_its_strips(self) -> Self {
@@ -475,6 +475,18 @@ impl Sequence {
         let tracks = self.tracks.into_iter().zip(heard.tracks).map(|(mix, heard)| mix.with_strip(|strip| strip.heard_through_the_solos(heard))).collect();
         let buses = self.buses.into_iter().zip(heard.buses).map(|(mix, heard)| BusMix { strip: mix.strip.heard_through_the_solos(heard), ..mix }).collect();
         Self { tracks, buses, ..self }
+    }
+
+    fn silencing_what_the_tracks_on_muted_buses_send(self) -> Self {
+        let (switches_of_the_tracks, switches_of_the_buses, _) = self.switches();
+        let sending = solos::sending_past_the_mutes(&switches_of_the_tracks, &switches_of_the_buses);
+        let silenced: Vec<u32> = self.tracks.iter().zip(&sending).filter(|(_, sending)| !**sending).map(|(mix, _)| mix.track).collect();
+        let tracks = self.tracks.into_iter().map(|mix| if silenced.contains(&mix.track) { mix.with_strip(StripMix::dry) } else { mix }).collect();
+        let sends = self.sends.into_iter().map(|send| match send.from {
+            Sender::Track(track) if silenced.contains(&track) => send.silenced(),
+            Sender::Track(_) | Sender::Bus(_) => send,
+        }).collect();
+        Self { tracks, sends, ..self }
     }
 
     fn bus_mix(&self, bus: u32) -> Option<&BusMix> {

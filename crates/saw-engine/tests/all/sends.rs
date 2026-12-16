@@ -304,3 +304,102 @@ fn a_bus_with_latency_sends_in_line_with_what_it_plays_itself() {
     assert!(sounds(&itself));
     assert_close(&played_with(&sending, Vec::new(), late()), &scaled(&itself, 2.0));
 }
+
+fn on_a_bus_sending_all_to_another(band: &Band) -> (Project, BusId) {
+    let mut project = band.project.track_alone(band.first);
+    let group = a_bus(&mut project, "Group");
+    let other = a_bus(&mut project, "Other");
+    route(&mut project, band.first, group);
+    send(&mut project, StripKey::Track(band.first), other, ALL);
+    (project, group)
+}
+
+#[test]
+fn a_track_on_a_muted_bus_sends_nothing_to_another_bus_nor_the_reverb_and_both_come_back_on_unmute() {
+    let band = a_bar_of_two();
+    let (mut project, group) = on_a_bus_sending_all_to_another(&band);
+    project.apply(Command::SetTrackSend { track: band.first, send: ALL }).unwrap();
+    let unmuted = played(&project);
+
+    project.set_bus_setting(group, StripSetting::Muted(true)).unwrap();
+    assert!(!sounds(&played(&project)), "the bus, the send to another bus and the reverb send are all silent");
+
+    project.set_bus_setting(group, StripSetting::Muted(false)).unwrap();
+    assert!(sounds(&unmuted));
+    assert_close(&played(&project), &unmuted);
+}
+
+#[test]
+fn a_track_on_a_muted_bus_sends_nothing_to_the_reverb_alone() {
+    let band = a_bar_of_two();
+    let mut project = band.project.track_alone(band.first);
+    let group = a_bus(&mut project, "Group");
+    route(&mut project, band.first, group);
+    project.set_bus_setting(group, StripSetting::Volume(0.0)).unwrap();
+    project.apply(Command::SetTrackSend { track: band.first, send: ALL }).unwrap();
+    assert!(sounds(&played(&project)), "the track's reverb send is heard past its bus's fader");
+
+    project.set_bus_setting(group, StripSetting::Muted(true)).unwrap();
+    assert!(!sounds(&played(&project)));
+}
+
+fn a_steady_note_on_a_bus_heard_only_through_its_send() -> (Project, TrackId, BusId) {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let clip = project.add_clip(Clip::midi(4 * BAR, vec![Note::new(A3, 0, 4 * BAR, SOFT)]));
+    let track = project.add_track_playing("Track", Sound::Synth);
+    project.place_clip(track, clip, 0);
+    let group = a_bus(&mut project, "Group");
+    let other = a_bus(&mut project, "Other");
+    route(&mut project, track, group);
+    project.set_bus_setting(group, StripSetting::Volume(0.0)).unwrap();
+    send(&mut project, StripKey::Track(track), other, ALL);
+    (project, track, group)
+}
+
+fn largest_step(samples: &[f32]) -> f32 {
+    let left: Vec<f32> = samples.iter().step_by(CHANNELS).copied().collect();
+    left.windows(2).map(|two| (two[1] - two[0]).abs()).fold(0.0, f32::max)
+}
+
+fn the_step_on_loading(from: &Project, to: &Project, track: TrackId) -> (f32, f32, Vec<f32>) {
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    handle.play_through(track, Box::new(SinePerNote::new(SAMPLE_RATE)));
+    handle.load(Sequence::from_project(from, SAMPLE_RATE));
+    handle.play();
+    let before = next(&mut processor);
+    handle.load(Sequence::from_project(to, SAMPLE_RATE));
+    let after = next(&mut processor);
+    let mut across = before[before.len() - CHANNELS..].to_vec();
+    across.extend_from_slice(&after);
+    (largest_step(&before[before.len() / 2..]), largest_step(&across), after)
+}
+
+#[test]
+fn muting_and_unmuting_a_bus_while_its_track_sounds_through_a_send_glides_the_send_without_a_click() {
+    let (unmuted, track, group) = a_steady_note_on_a_bus_heard_only_through_its_send();
+    let mut muted = unmuted.clone();
+    muted.set_bus_setting(group, StripSetting::Muted(true)).unwrap();
+
+    let (steady, across, after) = the_step_on_loading(&unmuted, &muted, track);
+    assert!(across <= steady * 1.5, "muting: {across} against a steady {steady}");
+    assert!(!sounds(&after[after.len() / 2..]), "silent once muted");
+
+    let (steady, across, after) = the_step_on_loading(&muted, &unmuted, track);
+    assert_eq!(steady, 0.0);
+    let (heard_steady, _, _) = the_step_on_loading(&unmuted, &unmuted, track);
+    assert!(across <= heard_steady * 1.5, "unmuting: {across} against a steady {heard_steady}");
+    assert!(sounds(&after[after.len() / 2..]), "heard again once unmuted");
+}
+
+#[test]
+fn a_soloed_track_on_a_muted_bus_keeps_heard_the_buses_its_sends_reach_as_before() {
+    let band = a_bar_of_two();
+    let (mut project, group) = on_a_bus_sending_all_to_another(&band);
+    project.set_bus_setting(group, StripSetting::Muted(true)).unwrap();
+    project.set_track_setting(band.first, TrackSetting::Soloed(true)).unwrap();
+
+    let kept: Vec<BusId> = Sequence::from_project(&project, SAMPLE_RATE).buses_kept_heard_by_a_solo().iter().map(|bus| BusId(bus.0)).collect();
+
+    assert_eq!(kept, project.buses_kept_heard_by_a_solo());
+    assert_eq!(kept.len(), 2);
+}
